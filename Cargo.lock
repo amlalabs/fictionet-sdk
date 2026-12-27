@@ -851,7 +851,6 @@ dependencies = [
  "fictionet-interface-streams",
  "fictionet-kdf",
  "fictionet-net",
- "fictionet-network",
  "fictionet-proto-asn1",
  "fictionet-proto-charsets",
  "fictionet-proto-dhcp",
@@ -881,6 +880,7 @@ dependencies = [
  "fictionet-pz",
  "fictionet-simd",
  "fictionet-tls-rustls",
+ "fictionet-wire",
 ]
 
 [[package]]
@@ -1243,13 +1243,6 @@ dependencies = [
  "fictionet-layer-udp",
  "fictionet-net",
  "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
-]
-
-[[package]]
-name = "fictionet-network"
-version = "0.1.0"
-dependencies = [
- "fictionet-core",
 ]
 
 [[package]]
@@ -1649,6 +1642,13 @@ dependencies = [
  "fictionet-proto-http1",
  "rustls",
  "rustls-pki-types",
+]
+
+[[package]]
+name = "fictionet-wire"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
 ]
 
 [[package]]

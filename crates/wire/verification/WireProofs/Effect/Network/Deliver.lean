@@ -3,8 +3,8 @@ module
 public import WireProofs.Effect.Network.Schedule
 public import WireProofs.Effect.Setup.Config
 public import WireProofs.Record.Net
-import all FictionetNetwork.Groups.Network_deliver
-import all FictionetNetwork.Groups.Network_delivery
+import all FictionetWire.Groups.Network_deliver
+import all FictionetWire.Groups.Network_delivery
 
 @[expose] public section
 
@@ -28,8 +28,8 @@ theorem set_same {T : Type} (v : Slice T) (i : Usize) (h : i.val < v.val.length)
 /-- The machine-level outcome of `Network::deliver` when a packet is popped
 and delivered from `port`. -/
 structure DeliveredStep (m : Net) (port : Usize) (n : Nat) (hp : port.val < m.lanes.val.length)
-    (popped_due : fictionet_network.Due Packet) (lane' : Lane)
-    (d : fictionet_network.Delivery Packet) (m' : Net) : Prop where
+    (popped_due : fictionet_wire.Due Packet) (lane' : Lane)
+    (d : fictionet_wire.Delivery Packet) (m' : Net) : Prop where
   pos : 0 < (m.lanes.val[port.val]).scheduled.val
   same_except : NetSameExcept [.lanes, .firsts, .held, .delivered] m m'
   popped : Popped dueLt (m.lanes.val[port.val]).rows.val (m.lanes.val[port.val]).scheduled.val
@@ -42,21 +42,21 @@ structure DeliveredStep (m : Net) (port : Usize) (n : Nat) (hp : port.val < m.la
     if j = port.val then (get lane'.rows.val 0).map (fun x => x.deadline) else keyOf m.firsts j
   held_eq : m'.held.val = m.held.val - 1
   delivered_eq : m'.delivered.val = m.delivered.val + 1
-  delivery_eq : d = fictionet_network.Delivery.mk popped_due.source popped_due.ordinal popped_due.packet
+  delivery_eq : d = fictionet_wire.Delivery.mk popped_due.source popped_due.ordinal popped_due.packet
 
 /-- The four machine-level branches of `Network::deliver`. -/
 inductive DeliverRun (m : Net) (port : Usize) (n : Nat) :
-    Option (fictionet_network.Delivery Packet) → Net → Prop where
+    Option (fictionet_wire.Delivery Packet) → Net → Prop where
   | out_of_range (hge : n ≤ port.val) : DeliverRun m port n none m
   | empty (hp : port.val < m.lanes.val.length) (hz : (m.lanes.val[port.val]).scheduled.val = 0) :
       DeliverRun m port n none m
   | not_due (hp : port.val < m.lanes.val.length) (hpos : 0 < (m.lanes.val[port.val]).scheduled.val)
-      (first : fictionet_network.Due Packet)
+      (first : fictionet_wire.Due Packet)
       (hfirst : get (m.lanes.val[port.val]).rows.val 0 = some first)
       (hlate : tval m.now < first.deadline.val) :
       DeliverRun m port n none m
-  | delivered (hp : port.val < m.lanes.val.length) (popped_due : fictionet_network.Due Packet)
-      (lane' : Lane) (d : fictionet_network.Delivery Packet) (m' : Net)
+  | delivered (hp : port.val < m.lanes.val.length) (popped_due : fictionet_wire.Due Packet)
+      (lane' : Lane) (d : fictionet_wire.Delivery Packet) (m' : Net)
       (step : DeliveredStep m port n hp popped_due lane' d m') :
       DeliverRun m port n (some d) m'
 
@@ -69,9 +69,9 @@ theorem deliver_effect (c : NetworkSpec.Config) (m : Net) (hcfg : CInv m.config 
     (hdel : ∀ t (ht : t < m.lanes.val.length),
       0 < (m.lanes.val[t]).scheduled.val → m.delivered.val < U64.max)
     (port : Usize) :
-    fictionet_network.Network.deliver mem m port ⦃ x =>
+    fictionet_wire.Network.deliver mem m port ⦃ x =>
       DeliverRun m port c.links.length x.1 x.2 ⦄ := by
-  unfold fictionet_network.Network.deliver
+  unfold fictionet_wire.Network.deliver
   step with ports_spec m.config c hcfg as ⟨ports, hports⟩
   split
   · rename_i hge
@@ -115,7 +115,7 @@ theorem deliver_effect (c : NetworkSpec.Config) (m : Net) (hcfg : CInv m.config 
         exact DeliverRun.not_due hp hpos first hfirst (by scalar_tac)
       · rename_i hdue
         have hdue' : first.deadline.val ≤ tval m.now := by scalar_tac
-        step with pop_spec (fictionet_network.Due.Insts.Fictionet_networkHeapBefore Packet) dueLt
+        step with pop_spec (fictionet_wire.Due.Insts.Fictionet_wireHeapBefore Packet) dueLt
           due_order due_pure _ (m.lanes.val[port.val]).scheduled hheap
           as ⟨o1, rows1, hzero, hsome⟩
         obtain ⟨x, hpop⟩ := hsome hpos
@@ -174,7 +174,7 @@ theorem next_effect (c : NetworkSpec.Config) (m : Net) (hcfg : CInv m.config c)
     (hheld : ∀ t (ht : t < m.lanes.val.length), 0 < (m.lanes.val[t]).scheduled.val → 0 < m.held.val)
     (hdel : ∀ t (ht : t < m.lanes.val.length),
       0 < (m.lanes.val[t]).scheduled.val → m.delivered.val < U64.max) :
-    fictionet_network.Network.delivery mem m ⦃ x =>
+    fictionet_wire.Network.delivery mem m ⦃ x =>
       DeliverRun m m.«at» c.links.length x.1 x.2 ⦄ :=
   deliver_effect c m hcfg hll hfirsts hheaps hheld hdel m.«at»
 

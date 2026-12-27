@@ -2,10 +2,10 @@ module
 
 public import WireProofs.Lemmas.LookupBuild
 public import WireProofs.Effect.Core.Address
-import all FictionetNetwork.Groups.lookup_Routing_add
-import all FictionetNetwork.Groups.lookup_Routing_new
-import all FictionetNetwork.Groups.lookup_grow_loop_body
-import all FictionetNetwork.Groups.lookup_missing_loop_body
+import all FictionetWire.Groups.lookup_Routing_add
+import all FictionetWire.Groups.lookup_Routing_new
+import all FictionetWire.Groups.lookup_grow_loop_body
+import all FictionetWire.Groups.lookup_missing_loop_body
 
 @[expose] public section
 
@@ -22,12 +22,12 @@ namespace NetLookupBuild
 
 theorem missing_loop_unfold (nodes : Slice Node) (aligned : U128) (length : U8) (node : Usize)
     (at' : U32) :
-    fictionet_network.lookup.missing_loop nodes aligned length node at' =
-      Std.bind (fictionet_network.lookup.missing_loop.body nodes aligned length node at') (fun r =>
+    fictionet_wire.lookup.missing_loop nodes aligned length node at' =
+      Std.bind (fictionet_wire.lookup.missing_loop.body nodes aligned length node at') (fun r =>
         match r with
-        | cont x => fictionet_network.lookup.missing_loop nodes aligned length x.1 x.2
+        | cont x => fictionet_wire.lookup.missing_loop nodes aligned length x.1 x.2
         | done x => ok x) := by
-  unfold fictionet_network.lookup.missing_loop
+  unfold fictionet_wire.lookup.missing_loop
   conv_lhs => rw [loop]
   congr 1
   funext r
@@ -37,14 +37,14 @@ theorem missing_loop_spec (nodes : Slice Node) (len : Nat) (hw : WellFormed (tre
     (aligned : U128) (length : U8) (hlen : length.val ≤ 128) :
     ∀ (k : Nat) (node : Usize) (at' : U32), length.val - at'.val = k → at'.val ≤ length.val →
       walk (tree nodes.val len) aligned.val at'.val = some node.val →
-      fictionet_network.lookup.missing_loop nodes aligned length node at' ⦃ r =>
+      fictionet_wire.lookup.missing_loop nodes aligned length node at' ⦃ r =>
         r.val = need (tree nodes.val len) aligned.val length.val at'.val ⦄ := by
   intro k
   induction k with
   | zero =>
     intro node at' hk hle hwalk
     rw [missing_loop_unfold]
-    simp only [fictionet_network.lookup.missing_loop.body, lift, from_u8, bind_ok]
+    simp only [fictionet_wire.lookup.missing_loop.body, lift, from_u8, bind_ok]
     have hc : ¬ at' < UScalar.cast UScalarTy.U32 length := by
       intro h; have := cast_u8_u32 length; scalar_tac
     simp only [hc, ↓reduceIte, bind_ok, spec_ok]
@@ -53,7 +53,7 @@ theorem missing_loop_spec (nodes : Slice Node) (len : Nat) (hw : WellFormed (tre
   | succ k ih =>
     intro node at' hk hle hwalk
     rw [missing_loop_unfold]
-    simp only [fictionet_network.lookup.missing_loop.body, lift, from_u8, bind_ok]
+    simp only [fictionet_wire.lookup.missing_loop.body, lift, from_u8, bind_ok]
     have hc : at' < UScalar.cast UScalarTy.U32 length := by
       have := cast_u8_u32 length; scalar_tac
     simp only [hc, ↓reduceIte]
@@ -90,18 +90,18 @@ theorem missing_loop_spec (nodes : Slice Node) (len : Nat) (hw : WellFormed (tre
 /-- `missing` is what the path of the prefix lacks in the tree. -/
 theorem missing_spec (nodes : Slice Node) (len : Nat) (hw : WellFormed (tree nodes.val len) len)
     (aligned : U128) (length : U8) (hlen : length.val ≤ 128) :
-    fictionet_network.lookup.missing nodes aligned length ⦃ r =>
+    fictionet_wire.lookup.missing nodes aligned length ⦃ r =>
       r.val = need (tree nodes.val len) aligned.val length.val 0 ⦄ :=
   missing_loop_spec nodes len hw aligned length hlen _ 0#usize 0#u32 rfl (by simp) (by simp [walk])
 
 theorem grow_loop_unfold (nodes : Slice Node) (aligned : U128) (length : U8) (node : Usize)
     (at' : U32) (fresh : Usize) :
-    fictionet_network.lookup.grow_loop nodes aligned length node at' fresh =
-      Std.bind (fictionet_network.lookup.grow_loop.body aligned length nodes node at' fresh) (fun r =>
+    fictionet_wire.lookup.grow_loop nodes aligned length node at' fresh =
+      Std.bind (fictionet_wire.lookup.grow_loop.body aligned length nodes node at' fresh) (fun r =>
         match r with
-        | cont x => fictionet_network.lookup.grow_loop x.1 aligned length x.2.1 x.2.2.1 x.2.2.2
+        | cont x => fictionet_wire.lookup.grow_loop x.1 aligned length x.2.1 x.2.2.1 x.2.2.2
         | done x => ok x) := by
-  unfold fictionet_network.lookup.grow_loop
+  unfold fictionet_wire.lookup.grow_loop
   conv_lhs => rw [loop]
   congr 1
   funext r
@@ -116,7 +116,7 @@ theorem grow_loop_spec (six : Bool) (R : List Route) (aligned : U128) (length : 
       Inv six R (tree nodes.val fresh.val) →
       walk (tree nodes.val fresh.val) aligned.val at'.val = some node.val →
       fresh.val + need (tree nodes.val fresh.val) aligned.val length.val at'.val ≤ nodes.val.length →
-      fictionet_network.lookup.grow_loop nodes aligned length node at' fresh ⦃ r =>
+      fictionet_wire.lookup.grow_loop nodes aligned length node at' fresh ⦃ r =>
         GrowLoopPost six R nodes aligned length at' fresh r.1 r.2.1 r.2.2 ⦄ := by
   intro k
   induction k with
@@ -124,7 +124,7 @@ theorem grow_loop_spec (six : Bool) (R : List Route) (aligned : U128) (length : 
     intro nodes node at' fresh hk hle hfr inv hwalk hroom
     have he : at'.val = length.val := by omega
     rw [grow_loop_unfold]
-    simp only [fictionet_network.lookup.grow_loop.body, lift, from_u8, bind_ok]
+    simp only [fictionet_wire.lookup.grow_loop.body, lift, from_u8, bind_ok]
     have hc : ¬ at' < UScalar.cast UScalarTy.U32 length := by
       intro h; have := cast_u8_u32 length; scalar_tac
     simp only [hc, ↓reduceIte, bind_ok, spec_ok]
@@ -138,7 +138,7 @@ theorem grow_loop_spec (six : Bool) (R : List Route) (aligned : U128) (length : 
   | succ k ih =>
     intro nodes node at' fresh hk hle hfr inv hwalk hroom
     rw [grow_loop_unfold]
-    simp only [fictionet_network.lookup.grow_loop.body, lift, from_u8, bind_ok]
+    simp only [fictionet_wire.lookup.grow_loop.body, lift, from_u8, bind_ok]
     have hc : at' < UScalar.cast UScalarTy.U32 length := by
       have := cast_u8_u32 length; scalar_tac
     simp only [hc, ↓reduceIte]
@@ -175,10 +175,10 @@ theorem grow_loop_spec (six : Bool) (R : List Route) (aligned : U128) (length : 
       step as ⟨fresh1, hfresh1⟩
       step as ⟨at1, hat1⟩
       have hset : (back { n1 with next := a }).val =
-          (nodes.val.set fresh.val fictionet_network.lookup.Node.LEAF).set node.val { n1 with next := a } := by
+          (nodes.val.set fresh.val fictionet_wire.lookup.Node.LEAF).set node.val { n1 with next := a } := by
         rw [hback, hnodes1]; simp [Slice.set_val_eq]
       have hT1 : tree (back { n1 with next := a }).val fresh1.val =
-          (tree nodes.val fresh.val ++ [fictionet_network.lookup.Node.LEAF]).set node.val { n1 with next := a } := by
+          (tree nodes.val fresh.val ++ [fictionet_wire.lookup.Node.LEAF]).set node.val { n1 with next := a } := by
         rw [hset, hfresh1]
         exact tree_edge _ _ _ _ hnode hfl
       have hnT : (tree nodes.val fresh.val)[node.val]? = some n1 := by
@@ -231,12 +231,12 @@ theorem grow_spec (six : Bool) (R : List Route) (nodes : Slice Node) (len : Usiz
     (hal : alignedOf r.network.address = NetLookup.aligned p.address)
     (hrl : r.network.length = p.length.val) (hrp : r.port = port.val) (hlen : p.length.val ≤ 128)
     (hle : len.val ≤ nodes.val.length) (inv : Inv six R (tree nodes.val len.val)) :
-    fictionet_network.lookup.grow nodes len p port ⦃ res =>
+    fictionet_wire.lookup.grow nodes len p port ⦃ res =>
       res.2.val.length = nodes.val.length ∧
       match res.1 with
       | none => res.2 = nodes ∧ nodes.val.length - len.val < p.length.val
       | some fresh => GrowOk six R len p r res.2 fresh ⦄ := by
-  unfold fictionet_network.lookup.grow
+  unfold fictionet_wire.lookup.grow
   simp only [WireEffectCore.prefix_address_eq, WireEffectCore.prefix_length_eq, bind_ok]
   have hT := tree_length hle
   have hw : WellFormed (tree nodes.val len.val) len.val := by have := inv.wf; rwa [hT] at this
@@ -310,10 +310,10 @@ theorem grow_spec (six : Bool) (R : List Route) (nodes : Slice Node) (len : Usiz
 /-- `Routing::new` refuses memory with no row for a tree's root, and
 otherwise has no routes and two trees of one leaf each. -/
 theorem new_spec (routes : Slice (fictionet_core.addresses.Prefix × Usize)) (v4 v6 : Slice Node) :
-    fictionet_network.lookup.Routing.new (asRef _) (asMut _) (asRef _) (asMut _) routes v4 v6 ⦃ res =>
+    fictionet_wire.lookup.Routing.new (asRef _) (asMut _) (asRef _) (asMut _) routes v4 v6 ⦃ res =>
       (res.isSome ↔ 0 < v4.val.length ∧ 0 < v6.val.length) ∧
       ∀ r, res = some r → RoutingNewPost routes v4 v6 r ⦄ := by
-  unfold fictionet_network.lookup.Routing.new
+  unfold fictionet_wire.lookup.Routing.new
   simp only [asMut_ok, bind_ok, core.slice.Slice.is_empty, uncurry_apply_pair]
   by_cases h4 : v4.val.length = 0
   · simp only [Slice.length, h4, decide_true, ↓reduceIte, spec_ok]
@@ -329,14 +329,14 @@ theorem new_spec (routes : Slice (fictionet_core.addresses.Prefix × Usize)) (v4
       refine ⟨by simp; omega, fun r e => ?_⟩
       cases e
       subst hv62
-      have t4 : tree (v4.val.set (0#usize).val fictionet_network.lookup.Node.LEAF) (1#usize).val =
-          [fictionet_network.lookup.Node.LEAF] := tree_leaf v4.val (by omega)
-      have t6 : tree (v6.val.set (0#usize).val fictionet_network.lookup.Node.LEAF) (1#usize).val =
-          [fictionet_network.lookup.Node.LEAF] := tree_leaf v6.val (by omega)
+      have t4 : tree (v4.val.set (0#usize).val fictionet_wire.lookup.Node.LEAF) (1#usize).val =
+          [fictionet_wire.lookup.Node.LEAF] := tree_leaf v4.val (by omega)
+      have t6 : tree (v6.val.set (0#usize).val fictionet_wire.lookup.Node.LEAF) (1#usize).val =
+          [fictionet_wire.lookup.Node.LEAF] := tree_leaf v6.val (by omega)
       have hans : Answers
-          (fictionet_network.lookup.Routing.mk routes 0#usize
-            (v4.set 0#usize fictionet_network.lookup.Node.LEAF) 1#usize
-            (v6.set 0#usize fictionet_network.lookup.Node.LEAF) 1#usize) :=
+          (fictionet_wire.lookup.Routing.mk routes 0#usize
+            (v4.set 0#usize fictionet_wire.lookup.Node.LEAF) 1#usize
+            (v6.set 0#usize fictionet_wire.lookup.Node.LEAF) 1#usize) :=
         { added := by simp
           v4_len := by simp [Slice.set_val_eq]; omega
           v6_len := by simp [Slice.set_val_eq]; omega
@@ -358,14 +358,14 @@ prefix adds: with a row for the route and room for a whole prefix in each
 tree it never refuses. -/
 theorem add_spec (r : NetLookup.Routing) (h : Answers r) (p : fictionet_core.addresses.Prefix)
     (port : Usize) (hp : (specRoute (p, port)).network.Valid) :
-    fictionet_network.lookup.Routing.add (asRef _) (asMut _) (asRef _) (asMut _) r p port ⦃ res =>
+    fictionet_wire.lookup.Routing.add (asRef _) (asMut _) (asRef _) (asMut _) r p port ⦃ res =>
       (res.1 = false → res.2 = r) ∧
       (res.1 = true → RoutingAddPost r p port res.2) ∧
       (r.added.val < r.routes.val.length →
         (Fam false (NetHeader.specAddress p.address) → r.v4_len.val + 32 ≤ r.v4.val.length) →
         (Fam true (NetHeader.specAddress p.address) → r.v6_len.val + 128 ≤ r.v6.val.length) →
         res.1 = true) ⦄ := by
-  unfold fictionet_network.lookup.Routing.add
+  unfold fictionet_wire.lookup.Routing.add
   simp only [asMut_ok, bind_ok, WireEffectCore.prefix_address_eq, uncurry_apply_pair]
   have hsame : ∀ (q : NetLookup.Routing), q = r →
       ({ q with routes := r.routes, v4 := r.v4, v6 := r.v6 } : NetLookup.Routing) = r := by
@@ -468,7 +468,7 @@ theorem add_spec (r : NetLookup.Routing) (h : Answers r) (p : fictionet_core.add
 
 /-- The lookup answers the spec's route over the routes added, in order. -/
 theorem port_for_route (r : NetLookup.Routing) (h : Answers r) (wanted : fictionet_core.addresses.Address) :
-    fictionet_network.lookup.Routing.port_for (asRef _) (asMut _) (asRef _) (asMut _) r wanted ⦃ p =>
+    fictionet_wire.lookup.Routing.port_for (asRef _) (asMut _) (asRef _) (asMut _) r wanted ⦃ p =>
       p.map (·.val) = NetworkSpec.route ((addedOf r).map specRoute) (NetHeader.specAddress wanted) ⦄ := by
   have hT4 := tree_length h.v4_len
   have hT6 := tree_length h.v6_len

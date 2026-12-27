@@ -2,7 +2,7 @@ module
 
 public import WireProofs.Effect.Network.Deliver
 public import WireProofs.Inv.Net.Frame
-import all FictionetNetwork.Groups.Network_delivery
+import all FictionetWire.Groups.Network_delivery
 
 @[expose] public section
 
@@ -300,7 +300,7 @@ theorem mem_dueOf {s : NetworkSpec.State} {t : Nat} {h : NetworkSpec.Held} :
 
 /-- Each item of the link's heap is a row of the model at the port. -/
 theorem lane_row {s : NetworkSpec.State} {t : Nat} {l : Lane} {first : Option U128}
-    (li : LaneInv s t l first) {y : fictionet_network.Due Packet}
+    (li : LaneInv s t l first) {y : fictionet_wire.Due Packet}
     (my : y ∈ contents l.rows.val l.scheduled.val) : ∃ h ∈ dueOf s t, dueModel h = dueRow y := by
   have : dueRow y ∈ (dueOf s t).map dueModel := li.rows.mem_iff.1 (List.mem_map_of_mem my)
   obtain ⟨h, mh, e⟩ := List.mem_map.1 this
@@ -335,7 +335,7 @@ theorem none_ready {s : NetworkSpec.State} {t : Nat} {l : Lane} {first : Option 
 the row the spec chooses at the port. -/
 theorem root_chosen {s : NetworkSpec.State} {t : Nat} {l : Lane} {first : Option U128}
     (li : LaneInv s t l first) (d : (s.held.map (fun h => h.packet.ordinal)).Nodup)
-    {x : fictionet_network.Due Packet} (mx : x ∈ contents l.rows.val l.scheduled.val)
+    {x : fictionet_wire.Due Packet} (mx : x ∈ contents l.rows.val l.scheduled.val)
     (least : ∀ y ∈ contents l.rows.val l.scheduled.val, dueLt y x = false)
     (due : x.deadline.val ≤ s.now) :
     ∃ h, NetworkSpec.chosen s t = some h ∧ h ∈ dueOf s t ∧ dueModel h = dueRow x := by
@@ -372,7 +372,7 @@ that finds nothing ready. -/
 theorem idle {c : NetworkSpec.Config} {m : Net} {s : NetworkSpec.State} (inv : Inv c m s)
     {port : Nat} (hc : port < s.config.links.length → NetworkSpec.chosen s port = none) :
     Inv c m (NetworkSpec.next s port).1 ∧
-      (none : Option (fictionet_network.Delivery Packet)).map deliveryOf =
+      (none : Option (fictionet_wire.Delivery Packet)).map deliveryOf =
         (NetworkSpec.next s port).2.map NetworkSpec.Delivery.erase ∧
       m.config = m.config ∧ m.«at» = m.«at» := by
   rw [next_none hc]
@@ -397,7 +397,7 @@ theorem lane_pos_bounds {c : NetworkSpec.Config} {m : Net} {s : NetworkSpec.Stat
 
 theorem deliver_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
     (inv : Inv c m s) (r : NetReach.Reach c s) (port : Usize) :
-    fictionet_network.Network.deliver mem m port ⦃ x =>
+    fictionet_wire.Network.deliver mem m port ⦃ x =>
       Inv c x.2 (NetworkSpec.next s port.val).1 ∧
       x.1.map deliveryOf = (NetworkSpec.next s port.val).2.map NetworkSpec.Delivery.erase ∧
       x.2.config = m.config ∧ x.2.«at» = m.«at» ⦄ := by
@@ -474,7 +474,7 @@ theorem deliver_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
 /-- `Network::delivery` pulls at the port the machine is set to. -/
 theorem next_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
     (inv : Inv c m s) (r : NetReach.Reach c s) :
-    fictionet_network.Network.delivery mem m ⦃ x =>
+    fictionet_wire.Network.delivery mem m ⦃ x =>
       Inv c x.2 (NetworkSpec.next s m.«at».val).1 ∧
       x.1.map deliveryOf = (NetworkSpec.next s m.«at».val).2.map NetworkSpec.Delivery.erase ∧
       x.2.config = m.config ∧ x.2.«at» = m.«at» ⦄ :=

@@ -1,7 +1,7 @@
 module
 
 public import FictionetCore
-public import FictionetNetwork
+public import FictionetWire
 public import WireProofs.Lemmas.Basic
 
 @[expose] public section
@@ -35,7 +35,7 @@ theorem Order.asymm {lt : T → T → Bool} (o : Order lt) (a b : T) (h : lt a b
   | true => have := o.trans a b a h hb; rw [o.irrefl] at this; cases this
 
 /-- The translated test computes `lt` on every pair. -/
-def PureB (inst : fictionet_network.heap.Before T) (lt : T → T → Bool) : Prop :=
+def PureB (inst : fictionet_wire.heap.Before T) (lt : T → T → Bool) : Prop :=
   ∀ a b, inst.before a b = ok (lt a b)
 
 /-- The item in row `i`, if any. -/

@@ -59,7 +59,7 @@ theorem new_inv (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : CInv cfg c
     (horder : memory.order.val.length = c.links.length)
     (hplaces : memory.places.val.length = c.links.length)
     (htimes : memory.times.val.length = c.links.length) :
-    fictionet_network.Network.new mem cfg memory ⦃ r => ∃ m : Net, r = some m ∧
+    fictionet_wire.Network.new mem cfg memory ⦃ r => ∃ m : Net, r = some m ∧
       Inv c m (NetworkSpec.initial c) ∧ m.config = cfg ⦄ := by
   apply WP.spec_mono (new_spec cfg c h memory (by omega)
     (fun t ht _ _ => by rw [hrows t ht]) (by omega) (by omega) (by omega))
@@ -134,15 +134,15 @@ def sliceOf {α : Type} (l : List α) : Slice α := Slice.from (l.take Usize.max
 theorem sliceOf_val {α : Type} {l : List α} (h : l.length ≤ Usize.max) : (sliceOf l).val = l := by
   simp [sliceOf, List.take_of_length_le h]
 
-def zeroLink : fictionet_network.setup.Link :=
-  fictionet_network.setup.Link.mk 0#u64 0#usize
+def zeroLink : fictionet_wire.setup.Link :=
+  fictionet_wire.setup.Link.mk 0#u64 0#usize
 
 def zeroPrefix : fictionet_core.addresses.Prefix :=
   fictionet_core.addresses.Prefix.mk (.V4 (core.num.U32.to_be_bytes 0#u32)) 0#u8
 
-def linkOf (l : NetworkSpec.Link) : Option fictionet_network.setup.Link :=
+def linkOf (l : NetworkSpec.Link) : Option fictionet_wire.setup.Link :=
   match scalarOf .U64 l.delay, scalarOf .Usize l.holds with
-  | some d, some h => some (fictionet_network.setup.Link.mk d h)
+  | some d, some h => some (fictionet_wire.setup.Link.mk d h)
   | _, _ => none
 
 def addressOf : NetworkSpec.Address → Option fictionet_core.addresses.Address
@@ -153,7 +153,7 @@ def attachAll : NetSetup.Config → List NetworkSpec.Link → Result NetSetup.Co
   | cfg, [] => ok cfg
   | cfg, l :: ls => do
     let link ← need (linkOf l)
-    let (_, cfg) ← fictionet_network.setup.Config.attach mem cfg link
+    let (_, cfg) ← fictionet_wire.setup.Config.attach mem cfg link
     attachAll cfg ls
 
 def routeAll : NetSetup.Config → List NetworkSpec.Route → Result NetSetup.Config
@@ -164,31 +164,31 @@ def routeAll : NetSetup.Config → List NetworkSpec.Route → Result NetSetup.Co
     let port ← need (scalarOf .Usize r.port)
     let p ← fictionet_core.addresses.Prefix.new address length
     let p ← need p
-    let (b, cfg) ← fictionet_network.setup.Config.route mem cfg p port
+    let (b, cfg) ← fictionet_wire.setup.Config.route mem cfg p port
     if b then routeAll cfg rs else fail .panic
 
 def gatewayAll : NetSetup.Config → List NetworkSpec.Port → Result NetSetup.Config
   | cfg, [] => ok cfg
   | cfg, g :: gs => do
     let port ← need (scalarOf .Usize g)
-    let (b, cfg) ← fictionet_network.setup.Config.mark_gateway mem cfg port
+    let (b, cfg) ← fictionet_wire.setup.Config.mark_gateway mem cfg port
     if b then gatewayAll cfg gs else fail .panic
 
 /-- The rows of memory, by `Size`, a configuration's setup is given: each row
 starts as anything, here a zero link, no gateway, the default route and a
 leaf. -/
-def setupOf (size : fictionet_network.setup.Size) : Setup :=
-  fictionet_network.setup.Setup.mk
+def setupOf (size : fictionet_wire.setup.Size) : Setup :=
+  fictionet_wire.setup.Setup.mk
     (sliceOf (List.replicate size.ports.val zeroLink))
     (sliceOf (List.replicate size.ports.val false))
     (sliceOf (List.replicate size.routes.val (zeroPrefix, 0#usize)))
-    (sliceOf (List.replicate size.v4_nodes.val fictionet_network.lookup.Node.LEAF))
-    (sliceOf (List.replicate size.v6_nodes.val fictionet_network.lookup.Node.LEAF))
+    (sliceOf (List.replicate size.v4_nodes.val fictionet_wire.lookup.Node.LEAF))
+    (sliceOf (List.replicate size.v6_nodes.val fictionet_wire.lookup.Node.LEAF))
 
 /-- The configuration, built over the memory it is given with the translated
 setup calls. -/
 def buildOver (c : NetworkSpec.Config) (memory : Setup) : Result NetSetup.Config := do
-  let cfg ← fictionet_network.setup.Config.new mem memory
+  let cfg ← fictionet_wire.setup.Config.new mem memory
   let cfg ← need cfg
   let cfg ← attachAll cfg c.links
   let cfg ← routeAll cfg c.routes
@@ -200,15 +200,15 @@ def build (c : NetworkSpec.Config) : Result NetSetup.Config := do
   let ports ← need (scalarOf .Usize c.links.length)
   let v4 ← need (scalarOf .Usize (routesOf false c.routes))
   let v6 ← need (scalarOf .Usize (routesOf true c.routes))
-  let size ← fictionet_network.setup.Size.of ports v4 v6
+  let size ← fictionet_wire.setup.Size.of ports v4 v6
   let size ← need size
   buildOver c (setupOf size)
 
 /-- The network's own memory for a configuration: a lane per link with a row
 for each packet it holds, and a row per link in each part of `firsts`. -/
 def tablesOf (c : NetworkSpec.Config) : Tables :=
-  fictionet_network.Tables.mk
-    (sliceOf (c.links.map (fun l => fictionet_network.Lane.mk (sliceOf (List.replicate l.holds none)) 0#usize)))
+  fictionet_wire.Tables.mk
+    (sliceOf (c.links.map (fun l => fictionet_wire.Lane.mk (sliceOf (List.replicate l.holds none)) 0#usize)))
     (sliceOf (List.replicate c.links.length 0#usize))
     (sliceOf (List.replicate c.links.length none))
     (sliceOf (List.replicate c.links.length none))
@@ -296,7 +296,7 @@ theorem attachAll_spec (c0 : NetworkSpec.Config) :
     obtain ⟨k, hk', hkv⟩ := scalarOf_fits (ty := .Usize) (n := l.holds)
       (lt_usize (hfit l (by simp)))
     simp only [attachAll, linkOf, hd', hk', need, bind_ok]
-    let link : fictionet_network.setup.Link := fictionet_network.setup.Link.mk d k
+    let link : fictionet_wire.setup.Link := fictionet_wire.setup.Link.mk d k
     apply WP.spec_bind (attach_spec cfg c0 h link)
     intro res hres
     obtain ⟨o, cfg1⟩ := res
@@ -500,8 +500,8 @@ theorem build_spec (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) :
   have l1 := sliceOf_replicate size.ports.val zeroLink (by scalar_tac)
   have l2 := sliceOf_replicate size.ports.val false (by scalar_tac)
   have l3 := sliceOf_replicate size.routes.val (zeroPrefix, 0#usize) (by scalar_tac)
-  have l4 := sliceOf_replicate size.v4_nodes.val fictionet_network.lookup.Node.LEAF (by scalar_tac)
-  have l5 := sliceOf_replicate size.v6_nodes.val fictionet_network.lookup.Node.LEAF (by scalar_tac)
+  have l4 := sliceOf_replicate size.v4_nodes.val fictionet_wire.lookup.Node.LEAF (by scalar_tac)
+  have l5 := sliceOf_replicate size.v6_nodes.val fictionet_wire.lookup.Node.LEAF (by scalar_tac)
   apply WP.spec_mono (buildOver_spec c valid (setupOf size) (by simp only [setupOf]; omega)
     (by simp only [setupOf]; omega) (by simp only [setupOf]; omega)
     (by simp only [setupOf]; omega) (by simp only [setupOf]; omega) room.holds_fit)
@@ -524,7 +524,7 @@ theorem build_spec (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) :
 `new_inv` asks for. -/
 theorem tablesOf_spec (c : NetworkSpec.Config) (room : Room c) : TablesFit c (tablesOf c) := by
   have lanes : (tablesOf c).lanes.val =
-      c.links.map (fun l => fictionet_network.Lane.mk (sliceOf (List.replicate l.holds none)) 0#usize) :=
+      c.links.map (fun l => fictionet_wire.Lane.mk (sliceOf (List.replicate l.holds none)) 0#usize) :=
     sliceOf_val (by simpa using room.links_fit)
   refine
     { lanes_len := by rw [lanes, List.length_map]
@@ -564,13 +564,13 @@ def create (c : NetworkSpec.Config) : Option Net :=
   if Room c then
     (toOption (do
       let cfg ← build c
-      fictionet_network.Network.new mem cfg (tablesOf c))).join
+      fictionet_wire.Network.new mem cfg (tablesOf c))).join
   else none
 
 theorem create_spec (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) :
     (do
       let cfg ← build c
-      fictionet_network.Network.new mem cfg (tablesOf c)) ⦃ r =>
+      fictionet_wire.Network.new mem cfg (tablesOf c)) ⦃ r =>
       ∃ m : Net, r = some m ∧ CreatePost c m ⦄ := by
   have hb := build_spec c valid room
   obtain ⟨cfg, hcfg, hc, hs⟩ := toOption_spec hb

@@ -207,31 +207,31 @@ theorem view_represents (c : NetworkSpec.Config) (m : Net)
 
 /-- `config` answers the machine's configuration, the one it shows. -/
 theorem config_spec (m : Net) :
-    fictionet_network.Network.impl.config mem m ⦃ cfg => cfg = m.config ∧ specConfig cfg = (view m).config ⦄ := by
+    fictionet_wire.Network.impl.config mem m ⦃ cfg => cfg = m.config ∧ specConfig cfg = (view m).config ⦄ := by
   rw [config_eq]
   exact (spec_ok _).2 ⟨rfl, rfl⟩
 
 /-- `now` answers the machine's clock, the one it shows. -/
 theorem now_spec (m : Net) :
-    fictionet_network.Network.impl.now mem m ⦃ t => t = m.now ∧ tval t = (view m).now ⦄ := by
+    fictionet_wire.Network.impl.now mem m ⦃ t => t = m.now ∧ tval t = (view m).now ⦄ := by
   rw [now_eq]
   exact (spec_ok _).2 ⟨rfl, rfl⟩
 
 /-- `taken` answers the machine's count of packets taken, the one it shows. -/
 theorem taken_spec (m : Net) :
-    fictionet_network.Network.impl.taken mem m ⦃ n => n = m.taken ∧ n.val = (view m).taken ⦄ := by
+    fictionet_wire.Network.impl.taken mem m ⦃ n => n = m.taken ∧ n.val = (view m).taken ⦄ := by
   rw [taken_eq]
   exact (spec_ok _).2 ⟨rfl, rfl⟩
 
 /-- `delivered` answers the machine's count of packets delivered, the one it shows. -/
 theorem delivered_spec (m : Net) :
-    fictionet_network.Network.impl.delivered mem m ⦃ n => n = m.delivered ∧ n.val = (view m).delivered ⦄ := by
+    fictionet_wire.Network.impl.delivered mem m ⦃ n => n = m.delivered ∧ n.val = (view m).delivered ⦄ := by
   rw [delivered_eq]
   exact (spec_ok _).2 ⟨rfl, rfl⟩
 
 /-- `drops` answers the machine's drop counts, the ones it shows. -/
 theorem drops_spec (m : Net) :
-    fictionet_network.Network.impl.drops mem m ⦃ d => d = m.drops ∧ countsOf d = (view m).drops ⦄ := by
+    fictionet_wire.Network.impl.drops mem m ⦃ d => d = m.drops ∧ countsOf d = (view m).drops ⦄ := by
   rw [drops_eq]
   exact (spec_ok _).2 ⟨rfl, rfl⟩
 
@@ -239,7 +239,7 @@ theorem drops_spec (m : Net) :
 stands for a reachable model state, that is the number of rows it shows, and
 taken is delivered plus dropped plus held. -/
 theorem held_spec (m : Net) :
-    fictionet_network.Network.impl.held mem m ⦃ h => h = m.held ∧
+    fictionet_wire.Network.impl.held mem m ⦃ h => h = m.held ∧
       ∀ (c : NetworkSpec.Config) (s : NetworkSpec.State), Inv c m s → Reach c s →
         h.val = (view m).held.length ∧
         (view m).taken = (view m).delivered + (view m).drops.total + h.val ⦄ := by

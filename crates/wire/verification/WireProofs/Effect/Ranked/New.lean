@@ -2,9 +2,9 @@ module
 
 public import WireProofs.Lemmas.Ranked
 public import WireProofs.Effect.Heap.Ops
-import all FictionetNetwork.Groups.heap_Ranked
-import all FictionetNetwork.Groups.heap_Ranked_new
-import all FictionetNetwork.Groups.heap_Ranked_clear_all
+import all FictionetWire.Groups.heap_Ranked
+import all FictionetWire.Groups.heap_Ranked_new
+import all FictionetWire.Groups.heap_Ranked_clear_all
 
 @[expose] public section
 
@@ -24,12 +24,12 @@ namespace NetRanked
 every row of `rows` and `times`, with no id in the heap. -/
 theorem new_spec (order : Slice Usize) (rows : Slice (Option Usize)) (times : Slice (Option U128))
     (ids : Usize) :
-    fictionet_network.heap.Ranked.new (asRef _) (asMut _) (asRef _) (asMut _) (asRef _) (asMut _)
+    fictionet_wire.heap.Ranked.new (asRef _) (asMut _) (asRef _) (asMut _) (asRef _) (asMut _)
       order rows times ids ⦃ r =>
       (r.isSome ↔ ids.val ≤ order.val.length ∧ ids.val ≤ rows.val.length ∧
         ids.val ≤ times.val.length) ∧
       ∀ x : Rk, r = some x → RankedNewPost order rows times x ⦄ := by
-  unfold fictionet_network.heap.Ranked.new
+  unfold fictionet_wire.heap.Ranked.new
   simp only [asRef_ok, bind_ok]
   split
   · rename_i hlt
@@ -38,7 +38,7 @@ theorem new_spec (order : Slice Usize) (rows : Slice (Option Usize)) (times : Sl
     exact ⟨by simp; omega, fun _ e => by cases e⟩
   · rename_i hge
     have hge' : ids.val ≤ order.val.length := by scalar_tac
-    unfold fictionet_network.heap.Ranked.clear_all
+    unfold fictionet_wire.heap.Ranked.clear_all
     simp only [asMut_ok, bind_ok]
     step with vacate_spec rows (Slice.len rows) as ⟨v1, hb, hl1, hr1⟩
     rcases v1 with ⟨b, rows1⟩

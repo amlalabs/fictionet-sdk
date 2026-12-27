@@ -3,7 +3,7 @@
 #![allow(missing_docs)]
 
 use fictionet_core::{Address, Prefix, Time};
-use fictionet_network::{
+use fictionet_wire::{
     Config, Delivery, Due, Lane, Link, Memory, Network, Node, Setup, Size, Tables,
 };
 

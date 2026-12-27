@@ -1,6 +1,6 @@
 Regenerate this crate's translation from the repository root with
 `cargo xtask aeneas network`, then run `lake build` in this directory.
-The translation is `crates/wire/verification/generated/FictionetNetwork.lean`; it imports `FictionetCore`
+The translation is `crates/wire/verification/generated/FictionetWire.lean`; it imports `FictionetCore`
 for the core items it names.
 
 - `spec/`: the network's spec, a package of its own and spec only.

@@ -21,12 +21,12 @@ namespace NetSetup
 abbrev Bytes := Slice U8
 
 /-- The rows of one link. -/
-abbrev Rows := Slice (Option (fictionet_network.Due Bytes))
+abbrev Rows := Slice (Option (fictionet_wire.Due Bytes))
 
 /-- The network's memory, every part a slice read and written in place. -/
-def mem : fictionet_network.Memory Unit Bytes (Slice fictionet_network.setup.Link) (Slice Bool)
+def mem : fictionet_wire.Memory Unit Bytes (Slice fictionet_wire.setup.Link) (Slice Bool)
     (Slice (fictionet_core.addresses.Prefix × Usize)) (Slice NetLookup.Node) Rows
-    (Slice (fictionet_network.Lane Rows)) (Slice Usize) (Slice (Option Usize))
+    (Slice (fictionet_wire.Lane Rows)) (Slice Usize) (Slice (Option Usize))
     (Slice (Option U128)) where
   coreconvertAsRefSelf_PacketSliceU8Inst := asRef _
   coreconvertAsRefSelf_LinksSliceLinkInst := asRef _
@@ -71,17 +71,17 @@ def mem : fictionet_network.Memory Unit Bytes (Slice fictionet_network.setup.Lin
 @[simp] theorem mem_times_mut : mem.coreconvertAsMutSelf_TimesSliceOptionU128Inst = asMut _ := rfl
 
 /-- A configuration over slices. -/
-abbrev Config := fictionet_network.setup.Config Unit Bytes (Slice fictionet_network.setup.Link)
+abbrev Config := fictionet_wire.setup.Config Unit Bytes (Slice fictionet_wire.setup.Link)
   (Slice Bool) (Slice (fictionet_core.addresses.Prefix × Usize)) (Slice NetLookup.Node) Rows
-  (Slice (fictionet_network.Lane Rows)) (Slice Usize) (Slice (Option Usize)) (Slice (Option U128))
+  (Slice (fictionet_wire.Lane Rows)) (Slice Usize) (Slice (Option Usize)) (Slice (Option U128))
 
 /-- The memory a configuration is made from, as slices. -/
-abbrev Setup := fictionet_network.setup.Setup Unit Bytes (Slice fictionet_network.setup.Link)
+abbrev Setup := fictionet_wire.setup.Setup Unit Bytes (Slice fictionet_wire.setup.Link)
   (Slice Bool) (Slice (fictionet_core.addresses.Prefix × Usize)) (Slice NetLookup.Node) Rows
-  (Slice (fictionet_network.Lane Rows)) (Slice Usize) (Slice (Option Usize)) (Slice (Option U128))
+  (Slice (fictionet_wire.Lane Rows)) (Slice Usize) (Slice (Option Usize)) (Slice (Option U128))
 
 /-- The translation's link as the spec's. -/
-def specLink (l : fictionet_network.setup.Link) : NetworkSpec.Link := ⟨l.delay.val, l.holds.val⟩
+def specLink (l : fictionet_wire.setup.Link) : NetworkSpec.Link := ⟨l.delay.val, l.holds.val⟩
 
 /-- How many routes are of the family `six` names (IPv6 when true). -/
 def routesOf (six : Bool) (rs : List NetworkSpec.Route) : Nat :=

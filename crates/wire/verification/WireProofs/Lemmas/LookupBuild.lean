@@ -115,20 +115,20 @@ theorem firstAt_none (six : Bool) (R : List Route) (x d : Nat)
 
 /-! ## The empty tree -/
 
-theorem inv_leaf (six : Bool) : Inv six [] [fictionet_network.lookup.Node.LEAF] := by
-  have hc : ∀ n i, child [fictionet_network.lookup.Node.LEAF] n i = 0 := by
+theorem inv_leaf (six : Bool) : Inv six [] [fictionet_wire.lookup.Node.LEAF] := by
+  have hc : ∀ n i, child [fictionet_wire.lookup.Node.LEAF] n i = 0 := by
     intro n i
     rcases Nat.lt_or_ge n 1 with h | h
     · simp only [child, show n = 0 by omega, List.getElem?_cons_zero, leaf_next_get]
     · exact child_out _ _ _ (by simpa using h)
-  have hw : ∀ x d, walk [fictionet_network.lookup.Node.LEAF] x d = if d = 0 then some 0 else none := by
+  have hw : ∀ x d, walk [fictionet_wire.lookup.Node.LEAF] x d = if d = 0 then some 0 else none := by
     intro x d
     induction d with
     | zero => rfl
     | succ d ih =>
       simp only [walk, ih, hc]
       split <;> simp
-  have leaf_wf : WellFormed [fictionet_network.lookup.Node.LEAF] 1 := by
+  have leaf_wf : WellFormed [fictionet_wire.lookup.Node.LEAF] 1 := by
     refine ⟨by simp, by simp, fun n b hn => ?_⟩
     rw [hc]
     omega
@@ -435,8 +435,8 @@ theorem tree_length {nodes : List Node} {len : Nat} (h : len ≤ nodes.length) :
 /-- Hanging a fresh leaf in row `fresh` and pointing node `m` at it is, on the
 tree, the old tree with the leaf appended and `m` changed. -/
 theorem tree_edge (L : List Node) (fresh m : Nat) (v : Node) (hm : m < fresh) (hf : fresh < L.length) :
-    tree ((L.set fresh fictionet_network.lookup.Node.LEAF).set m v) (fresh + 1) =
-      (tree L fresh ++ [fictionet_network.lookup.Node.LEAF]).set m v := by
+    tree ((L.set fresh fictionet_wire.lookup.Node.LEAF).set m v) (fresh + 1) =
+      (tree L fresh ++ [fictionet_wire.lookup.Node.LEAF]).set m v := by
   apply List.ext_getElem?
   intro i
   simp only [tree, List.getElem?_take, List.getElem?_set, List.getElem?_append, List.length_set,
@@ -460,12 +460,12 @@ theorem inv_grow_edge (six : Bool) (R : List Route) (T : List Node) (y at' m s :
     (inv : Inv six R T) (hm : walk T y at' = some m) (hs : s = bitOf y at') (hs2 : s < 2)
     (hn : T[m]? = some n) (hc0 : child T m s = 0) (hf : f.val = T.length)
     (ha : a.val = n.next.val.set s f) :
-    Inv six R ((T ++ [fictionet_network.lookup.Node.LEAF]).set m { n with next := a }) ∧
-      walk ((T ++ [fictionet_network.lookup.Node.LEAF]).set m { n with next := a }) y (at' + 1) =
+    Inv six R ((T ++ [fictionet_wire.lookup.Node.LEAF]).set m { n with next := a }) ∧
+      walk ((T ++ [fictionet_wire.lookup.Node.LEAF]).set m { n with next := a }) y (at' + 1) =
         some T.length := by
   have hmlt := walk_lt y inv.wf _ _ hm
-  have hlt : m < (T ++ [fictionet_network.lookup.Node.LEAF]).length := by simp; omega
-  have hchild' : ∀ k i, child ((T ++ [fictionet_network.lookup.Node.LEAF]).set m { n with next := a }) k i =
+  have hlt : m < (T ++ [fictionet_wire.lookup.Node.LEAF]).length := by simp; omega
+  have hchild' : ∀ k i, child ((T ++ [fictionet_wire.lookup.Node.LEAF]).set m { n with next := a }) k i =
       if k = m ∧ i = s then T.length else child T k i := by
     intro k i
     by_cases hk : k = m
@@ -483,9 +483,9 @@ theorem inv_grow_edge (six : Bool) (R : List Route) (T : List Node) (y at' m s :
       · rw [List.getElem?_append_right hl, List.getElem?_eq_none hl]
         rcases Nat.lt_or_ge k (T.length + 1) with hl2 | hl2
         · simp only [show k - T.length = 0 by omega, List.getElem?_cons_zero, leaf_next_get]
-        · simp [List.getElem?_eq_none (show [fictionet_network.lookup.Node.LEAF].length ≤ k - T.length by
+        · simp [List.getElem?_eq_none (show [fictionet_wire.lookup.Node.LEAF].length ≤ k - T.length by
             simp; omega)]
-  have hport' : ∀ k, portAt ((T ++ [fictionet_network.lookup.Node.LEAF]).set m { n with next := a }) k =
+  have hport' : ∀ k, portAt ((T ++ [fictionet_wire.lookup.Node.LEAF]).set m { n with next := a }) k =
       portAt T k := by
     intro k
     by_cases hk : k = m
@@ -498,7 +498,7 @@ theorem inv_grow_edge (six : Bool) (R : List Route) (T : List Node) (y at' m s :
         rcases Nat.lt_or_ge k (T.length + 1) with hl2 | hl2
         · simp only [show k - T.length = 0 by omega, List.getElem?_cons_zero, Option.bind_some,
             Option.bind_none, leaf_port_eq, Option.map_none]
-        · simp [List.getElem?_eq_none (show [fictionet_network.lookup.Node.LEAF].length ≤ k - T.length by
+        · simp [List.getElem?_eq_none (show [fictionet_wire.lookup.Node.LEAF].length ≤ k - T.length by
             simp; omega)]
   exact inv_edge six R T _ y at' m s inv hm hs hc0 (by simp) hchild' hport'
 
@@ -585,7 +585,7 @@ structure Answers (r : NetLookup.Routing) : Prop where
   valid : ∀ e ∈ addedOf r, (specRoute e).network.Valid
 
 theorem tree_leaf (nodes : List Node) (h : 0 < nodes.length) :
-    tree (nodes.set 0 fictionet_network.lookup.Node.LEAF) 1 = [fictionet_network.lookup.Node.LEAF] := by
+    tree (nodes.set 0 fictionet_wire.lookup.Node.LEAF) 1 = [fictionet_wire.lookup.Node.LEAF] := by
   cases nodes with
   | nil => simp at h
   | cons x xs => simp [tree]

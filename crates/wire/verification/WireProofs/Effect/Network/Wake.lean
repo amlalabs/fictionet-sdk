@@ -2,7 +2,7 @@ module
 
 public import WireProofs.Effect.Network.Accessors
 public import WireProofs.Effect.Ranked.Ops
-import all FictionetNetwork.Groups.Network_wake
+import all FictionetWire.Groups.Network_wake
 
 @[expose] public section
 
@@ -25,8 +25,8 @@ structure WakeEffect (m : Net) (w : Option U128) (least : Option (Usize × U128)
   wake_eq : w.map (·.val) = least.map (fun p => max p.2.val (tval m.now))
 
 theorem wake_effect (m : Net) (n : Nat) (h : RInv u128Lt m.firsts n) :
-    fictionet_network.Network.wake mem m ⦃ w => ∃ least, WakeEffect m w least ⦄ := by
-  unfold fictionet_network.Network.wake
+    fictionet_wire.Network.wake mem m ⦃ w => ∃ least, WakeEffect m w least ⦄ := by
+  unfold fictionet_wire.Network.wake
   simp only [mem_order_ref, mem_order_mut, mem_places_ref, mem_places_mut, mem_times_ref,
     mem_times_mut]
   step with least_spec m.firsts n h as ⟨x1, n1, s1⟩

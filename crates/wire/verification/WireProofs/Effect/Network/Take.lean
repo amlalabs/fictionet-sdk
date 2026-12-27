@@ -1,7 +1,7 @@
 module
 
 public import WireProofs.Effect.Network.Arrive
-import all FictionetNetwork.Groups.Network_take_loop_body
+import all FictionetWire.Groups.Network_take_loop_body
 
 @[expose] public section
 
@@ -21,8 +21,8 @@ stands for the model's state after `take`, which a run reaches; the packets
 left with the host are the ones the model refuses; the notes gained are the
 model's; the configuration and the current port are unchanged. -/
 structure Taken (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
-    (inputs : List Packet) (notes : List (fictionet_network.Dropped Packet))
-    (m' : Net) (rest : List Packet) (notes' : List (fictionet_network.Dropped Packet)) : Prop where
+    (inputs : List Packet) (notes : List (fictionet_wire.Dropped Packet))
+    (m' : Net) (rest : List Packet) (notes' : List (fictionet_wire.Dropped Packet)) : Prop where
   inv : Inv c m' (NetworkSpec.take s m.«at».val (inputs.map bytesOf) []).1
   reach : NetReach.Reach c (NetworkSpec.take s m.«at».val (inputs.map bytesOf) []).1
   refused_eq : rest.map bytesOf = (NetworkSpec.take s m.«at».val (inputs.map bytesOf) []).2.2
@@ -34,22 +34,22 @@ structure Taken (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
 /-- The machine, the packets left and the notes the loop of `take` answers
 with, unpacked without deep numeric projections. -/
 def built (x : NetSetup.Config × Slice Lane × NetRanked.Rk × Usize × Time × U64 × U64 × U64 ×
-    fictionet_network.Counts × List Packet × List (fictionet_network.Dropped Packet)) :
-    Net × List Packet × List (fictionet_network.Dropped Packet) :=
+    fictionet_wire.Counts × List Packet × List (fictionet_wire.Dropped Packet)) :
+    Net × List Packet × List (fictionet_wire.Dropped Packet) :=
   let (cfg, lanes, firsts, r1) := x
   let (at_, now, held, r2) := r1
   let (taken, delivered, drops, r3) := r2
   let (rest, notes) := r3
-  (fictionet_network.Network.mk cfg lanes firsts at_ now held taken delivered drops, rest, notes)
+  (fictionet_wire.Network.mk cfg lanes firsts at_ now held taken delivered drops, rest, notes)
 
 theorem take_loop_unfold (m : Net) (inputs : List Packet)
-    (notes : List (fictionet_network.Dropped Packet)) :
-    fictionet_network.Network.take_loop mem listSource collect m inputs notes =
-      Std.bind (fictionet_network.Network.take_loop.body mem listSource collect m inputs notes)
+    (notes : List (fictionet_wire.Dropped Packet)) :
+    fictionet_wire.Network.take_loop mem listSource collect m inputs notes =
+      Std.bind (fictionet_wire.Network.take_loop.body mem listSource collect m inputs notes)
         (fun r => match r with
-          | cont x => fictionet_network.Network.take_loop mem listSource collect x.1 x.2.1 x.2.2
+          | cont x => fictionet_wire.Network.take_loop mem listSource collect x.1 x.2.1 x.2.2
           | done x => ok x) := by
-  unfold fictionet_network.Network.take_loop
+  unfold fictionet_wire.Network.take_loop
   conv_lhs => rw [loop]
   congr 1
   funext r
@@ -60,8 +60,8 @@ measure is their number): each is taken by `arrive` while `taken` can count
 it, and the rest stay with the host. -/
 theorem take_loop_spec (c : NetworkSpec.Config) :
     ∀ (inputs : List Packet) (m : Net) (s : NetworkSpec.State), Inv c m s →
-      NetReach.Reach c s → ∀ (notes : List (fictionet_network.Dropped Packet)), m.«at».val < c.links.length →
-      fictionet_network.Network.take_loop mem listSource collect m inputs notes ⦃ x =>
+      NetReach.Reach c s → ∀ (notes : List (fictionet_wire.Dropped Packet)), m.«at».val < c.links.length →
+      fictionet_wire.Network.take_loop mem listSource collect m inputs notes ⦃ x =>
         let res := built x
         Taken c m s inputs notes res.1 res.2.1 res.2.2 ⦄ := by
   intro inputs
@@ -69,7 +69,7 @@ theorem take_loop_spec (c : NetworkSpec.Config) :
   | nil =>
     intro m s inv r notes attached
     rw [take_loop_unfold]
-    simp only [fictionet_network.Network.take_loop.body, listSource]
+    simp only [fictionet_wire.Network.take_loop.body, listSource]
     split
     · simp only [bind_ok, uncurry_apply_pair, spec_ok, built]
       exact
@@ -93,7 +93,7 @@ theorem take_loop_spec (c : NetworkSpec.Config) :
     have hmax : core.num.U64.MAX.val = 2 ^ 64 - 1 := by
       simp [core.num.U64.MAX, U64.rMax]
     rw [take_loop_unfold]
-    simp only [fictionet_network.Network.take_loop.body, listSource]
+    simp only [fictionet_wire.Network.take_loop.body, listSource]
     split
     · rename_i hlt
       have room : s.taken + 1 < NetworkSpec.Limit := by
@@ -152,11 +152,11 @@ machine stands for the model's next state, the packets left with the host
 are the ones the model refuses, and the notes added are the model's. -/
 theorem take_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
     (inv : Inv c m s) (r : NetReach.Reach c s)
-    (inputs : List Packet) (notes : List (fictionet_network.Dropped Packet))
+    (inputs : List Packet) (notes : List (fictionet_wire.Dropped Packet))
     (attached : m.«at».val < c.links.length) :
-    fictionet_network.Network.take mem listSource collect m inputs notes ⦃ x =>
+    fictionet_wire.Network.take mem listSource collect m inputs notes ⦃ x =>
       Taken c m s inputs notes x.1 x.2.1 x.2.2 ⦄ := by
-  unfold fictionet_network.Network.take
+  unfold fictionet_wire.Network.take
   apply WP.spec_bind (take_loop_spec c inputs m s inv r notes attached)
   intro x hx
   rcases x with ⟨c0, v, r0, rest1⟩

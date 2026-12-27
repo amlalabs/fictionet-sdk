@@ -1,7 +1,7 @@
 module
 
 public import FictionetCore
-public import FictionetNetwork
+public import FictionetWire
 public import NetworkSpec
 public import WirePrelude
 public import AddressOctets

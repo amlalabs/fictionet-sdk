@@ -3,7 +3,7 @@ module
 public import WireProofs.Effect.Network.Accessors
 public import WireProofs.Effect.Heap.Ops
 public import WireProofs.Effect.Ranked.Ops
-import all FictionetNetwork.Groups.Network_schedule
+import all FictionetWire.Groups.Network_schedule
 
 @[expose] public section
 
@@ -29,20 +29,20 @@ theorem due_order : Order dueLt :=
 
 /-- `schedule` puts a row into the heap of the link to `target` and sets the
 link's key in `firsts` to its first due time. Nothing else changes. -/
-theorem schedule_spec (m : Net) (target : Usize) (row : fictionet_network.Due Packet) (n : Nat)
+theorem schedule_spec (m : Net) (target : Usize) (row : fictionet_wire.Due Packet) (n : Nat)
     (ht : target.val < m.lanes.val.length) (hn : target.val < n)
     (heap : Heap dueLt (m.lanes.val[target.val]).rows.val (m.lanes.val[target.val]).scheduled.val)
     (room : (m.lanes.val[target.val]).scheduled.val < (m.lanes.val[target.val]).rows.val.length)
     (firsts : RInv u128Lt m.firsts n) :
-    fictionet_network.Network.schedule mem m target row ⦃ m' =>
+    fictionet_wire.Network.schedule mem m target row ⦃ m' =>
       ∃ lane, SchedulePost m target row n ht m' lane ⦄ := by
-  unfold fictionet_network.Network.schedule
+  unfold fictionet_wire.Network.schedule
   simp only [mem, asMut_ok, bind_ok, uncurry_apply_pair]
   step as ⟨lane, back, hlane, hback⟩
   subst hlane hback
   have hsched : (m.lanes.val[target.val]).scheduled.val < Usize.max := by
     have := (m.lanes.val[target.val]).rows.property; omega
-  step with push_spec (fictionet_network.Due.Insts.Fictionet_networkHeapBefore Packet) dueLt
+  step with push_spec (fictionet_wire.Due.Insts.Fictionet_wireHeapBefore Packet) dueLt
     due_order due_pure _ _ row heap room as ⟨v, hheap, hperm, hlen⟩
   have hv0 : 0 < v.val.length := by have := hheap.le; omega
   step with first_due_spec v hv0 as ⟨o, ho⟩

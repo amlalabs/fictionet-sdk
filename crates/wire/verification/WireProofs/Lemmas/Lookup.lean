@@ -1,7 +1,7 @@
 module
 
 public import FictionetCore
-public import FictionetNetwork
+public import FictionetWire
 public import NetworkSpec
 public import WireProofs.Lemmas.Basic
 
@@ -20,7 +20,7 @@ open fictionet_core
 
 namespace NetLookup
 
-abbrev Node := fictionet_network.lookup.Node
+abbrev Node := fictionet_wire.lookup.Node
 
 /-- Bit `i` of a 128-bit value, counting from its first bit. -/
 def bitOf (x i : Nat) : Nat := x / 2 ^ (127 - i) % 2
@@ -102,7 +102,7 @@ def widthOf : fictionet_core.addresses.Address → Nat
   | .V4 _ => 32
   | .V6 _ => 128
 
-abbrev Routing := fictionet_network.lookup.Routing
+abbrev Routing := fictionet_wire.lookup.Routing
   (Slice (fictionet_core.addresses.Prefix × Usize)) (Slice Node)
 
 /-- The tree of an address's family. -/

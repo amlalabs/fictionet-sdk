@@ -230,7 +230,7 @@ end Keys
 /-- `wake` answers the spec's `wake`. -/
 theorem wake_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
     (inv : Inv c m s) (r : NetReach.Reach c s) :
-    fictionet_network.Network.wake mem m ⦃ w => w.map (·.val) = NetworkSpec.wake s ⦄ := by
+    fictionet_wire.Network.wake mem m ⦃ w => w.map (·.val) = NetworkSpec.wake s ⦄ := by
   have bounded := NetReach.bounded r
   apply WP.spec_mono (wake_effect m c.links.length inv.firsts)
   intro w ⟨least, hw⟩

@@ -1,7 +1,7 @@
 module
 
 public import WireProofs.Lemmas.Model
-import all FictionetNetwork.Groups.Network_step
+import all FictionetWire.Groups.Network_step
 
 @[expose] public section
 
@@ -18,19 +18,19 @@ open fictionet_core NetSetup NetModel
 namespace WireEffectNetwork
 
 theorem step_eq (m : Net) (now : Time) (inputs : List Packet)
-    (notes : List (fictionet_network.Dropped Packet)) :
-    fictionet_network.Network.step mem listSource collect m now inputs notes =
+    (notes : List (fictionet_wire.Dropped Packet)) :
+    fictionet_wire.Network.step mem listSource collect m now inputs notes =
       (do
         let t ← if m.now < now then ok now else ok m.now
-        let attached ← fictionet_network.setup.Config.attached mem m.config m.«at»
+        let attached ← fictionet_wire.setup.Config.attached mem m.config m.«at»
         let (m2, rest, notes2) ←
           if attached = true then
-            fictionet_network.Network.take mem listSource collect { m with now := t } inputs notes
+            fictionet_wire.Network.take mem listSource collect { m with now := t } inputs notes
           else
             ok ({ m with now := t }, inputs, notes)
-        let w ← fictionet_network.Network.wake mem m2
+        let w ← fictionet_wire.Network.wake mem m2
         ok ((attached, w), m2, rest, notes2)) := by
-  unfold fictionet_network.Network.step
+  unfold fictionet_wire.Network.step
   rfl
 
 end WireEffectNetwork

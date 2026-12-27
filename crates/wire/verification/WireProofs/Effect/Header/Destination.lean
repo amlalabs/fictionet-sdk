@@ -4,13 +4,13 @@ public import WireProofs.Lemmas.Header
 public import WireProofs.Effect.Core.Address
 public import CoreProofs.Effect.Addresses.V4
 public import CoreProofs.Effect.Addresses.V6
-import all FictionetNetwork.Groups.header_destination
-import all FictionetNetwork.Groups.header_ipv4_loop_body
-import all FictionetNetwork.Groups.header_ipv6_loop_body
+import all FictionetWire.Groups.header_destination
+import all FictionetWire.Groups.header_ipv4_loop_body
+import all FictionetWire.Groups.header_ipv6_loop_body
 
 @[expose] public section
 
-/-! # Effect lemmas for `fictionet_network.header`
+/-! # Effect lemmas for `fictionet_wire.header`
 
 The only module in `wire` that unfolds `header.ipv4_loop`, `header.ipv6_loop`,
 `header.ipv4`, `header.ipv6`, and `header.destination`.
@@ -26,23 +26,23 @@ namespace NetHeader
 theorem ipv4_loop_spec (bytes : Slice U8) (hlen : 20 ≤ bytes.val.length) :
     ∀ (k : Nat) (value : U32) (at' : Usize), 20 - at'.val = k → 16 ≤ at'.val → at'.val ≤ 20 →
       value.val = Wire.beNat ((bytes.val.drop 16).take (at'.val - 16)) →
-      fictionet_network.header.ipv4_loop bytes value at' ⦃ v =>
+      fictionet_wire.header.ipv4_loop bytes value at' ⦃ v =>
         v.val = Wire.beNat ((bytes.val.drop 16).take 4) ⦄ := by
   intro k
   induction k with
   | zero =>
     intro value at' hk h16 h20 hv
     have he : at'.val = 20 := by omega
-    rw [fictionet_network.header.ipv4_loop, loop]
-    simp only [fictionet_network.header.ipv4_loop.body]
+    rw [fictionet_wire.header.ipv4_loop, loop]
+    simp only [fictionet_wire.header.ipv4_loop.body]
     have hn : ¬ at' < 20#usize := by scalar_tac
     simp only [hn, ↓reduceIte, bind_ok, spec_ok]
     rw [hv, he]
   | succ k ih =>
     intro value at' hk h16 h20 hv
     have hlt : at'.val < 20 := by omega
-    rw [fictionet_network.header.ipv4_loop, loop]
-    simp only [fictionet_network.header.ipv4_loop.body]
+    rw [fictionet_wire.header.ipv4_loop, loop]
+    simp only [fictionet_wire.header.ipv4_loop.body]
     have hc : at' < 20#usize := by scalar_tac
     simp only [hc, ↓reduceIte]
     have hb := beNat_take_lt bytes.val 16 (at'.val - 16)
@@ -55,7 +55,7 @@ theorem ipv4_loop_spec (bytes : Slice U8) (hlen : 20 ≤ bytes.val.length) :
       rw [hi2, hi1]; simp
     step as ⟨value1, hvalue1⟩
     step as ⟨at1, hat1⟩
-    change fictionet_network.header.ipv4_loop bytes value1 at1 ⦃ v =>
+    change fictionet_wire.header.ipv4_loop bytes value1 at1 ⦃ v =>
       v.val = Wire.beNat ((bytes.val.drop 16).take 4) ⦄
     apply ih value1 at1 (by omega) (by omega) (by omega)
     have hstep := beNat_take_succ bytes.val 16 (at'.val - 16) (by omega)
@@ -68,23 +68,23 @@ theorem ipv4_loop_spec (bytes : Slice U8) (hlen : 20 ≤ bytes.val.length) :
 theorem ipv6_loop_spec (bytes : Slice U8) (hlen : 40 ≤ bytes.val.length) :
     ∀ (k : Nat) (value : U128) (at' : Usize), 40 - at'.val = k → 24 ≤ at'.val → at'.val ≤ 40 →
       value.val = Wire.beNat ((bytes.val.drop 24).take (at'.val - 24)) →
-      fictionet_network.header.ipv6_loop bytes value at' ⦃ v =>
+      fictionet_wire.header.ipv6_loop bytes value at' ⦃ v =>
         v.val = Wire.beNat ((bytes.val.drop 24).take 16) ⦄ := by
   intro k
   induction k with
   | zero =>
     intro value at' hk h24 h40 hv
     have he : at'.val = 40 := by omega
-    rw [fictionet_network.header.ipv6_loop, loop]
-    simp only [fictionet_network.header.ipv6_loop.body]
+    rw [fictionet_wire.header.ipv6_loop, loop]
+    simp only [fictionet_wire.header.ipv6_loop.body]
     have hn : ¬ at' < 40#usize := by scalar_tac
     simp only [hn, ↓reduceIte, bind_ok, spec_ok]
     rw [hv, he]
   | succ k ih =>
     intro value at' hk h24 h40 hv
     have hlt : at'.val < 40 := by omega
-    rw [fictionet_network.header.ipv6_loop, loop]
-    simp only [fictionet_network.header.ipv6_loop.body]
+    rw [fictionet_wire.header.ipv6_loop, loop]
+    simp only [fictionet_wire.header.ipv6_loop.body]
     have hc : at' < 40#usize := by scalar_tac
     simp only [hc, ↓reduceIte]
     have hb := beNat_take_lt bytes.val 24 (at'.val - 24)
@@ -97,7 +97,7 @@ theorem ipv6_loop_spec (bytes : Slice U8) (hlen : 40 ≤ bytes.val.length) :
       rw [hi2, hi1]; simp
     step as ⟨value1, hvalue1⟩
     step as ⟨at1, hat1⟩
-    change fictionet_network.header.ipv6_loop bytes value1 at1 ⦃ v =>
+    change fictionet_wire.header.ipv6_loop bytes value1 at1 ⦃ v =>
       v.val = Wire.beNat ((bytes.val.drop 24).take 16) ⦄
     apply ih value1 at1 (by omega) (by omega) (by omega)
     have hstep := beNat_take_succ bytes.val 24 (at'.val - 24) (by omega)
@@ -106,9 +106,9 @@ theorem ipv6_loop_spec (bytes : Slice U8) (hlen : 40 ≤ bytes.val.length) :
     omega
 
 theorem ipv4_spec (bytes : Slice U8) (hv : NetworkSpec.byte (specBytes bytes.val) 0 / 16 = 4) :
-    fictionet_network.header.ipv4 bytes ⦃ r =>
+    fictionet_wire.header.ipv4 bytes ⦃ r =>
       r.map specAddress = NetworkSpec.destination (specBytes bytes.val) ⦄ := by
-  unfold fictionet_network.header.ipv4
+  unfold fictionet_wire.header.ipv4
   have hspec : NetworkSpec.destination (specBytes bytes.val) =
       if 20 ≤ NetworkSpec.byte (specBytes bytes.val) 0 % 16 * 4 ∧
           NetworkSpec.byte (specBytes bytes.val) 0 % 16 * 4 ≤
@@ -176,9 +176,9 @@ theorem ipv4_spec (bytes : Slice U8) (hv : NetworkSpec.byte (specBytes bytes.val
           exact ite_none _ (by scalar_tac)
 
 theorem ipv6_spec (bytes : Slice U8) (hv : NetworkSpec.byte (specBytes bytes.val) 0 / 16 = 6) :
-    fictionet_network.header.ipv6 bytes ⦃ r =>
+    fictionet_wire.header.ipv6 bytes ⦃ r =>
       r.map specAddress = NetworkSpec.destination (specBytes bytes.val) ⦄ := by
-  unfold fictionet_network.header.ipv6
+  unfold fictionet_wire.header.ipv6
   have hspec : NetworkSpec.destination (specBytes bytes.val) =
       if 40 ≤ (specBytes bytes.val).length ∧
           40 + NetworkSpec.number (specBytes bytes.val) 4 2 = (specBytes bytes.val).length then
@@ -226,9 +226,9 @@ theorem ipv6_spec (bytes : Slice U8) (hv : NetworkSpec.byte (specBytes bytes.val
       exact ite_none _ (by scalar_tac)
 
 theorem destination_spec (bytes : Slice U8) :
-    fictionet_network.header.destination bytes ⦃ r =>
+    fictionet_wire.header.destination bytes ⦃ r =>
       r.map specAddress = NetworkSpec.destination (specBytes bytes.val) ⦄ := by
-  unfold fictionet_network.header.destination
+  unfold fictionet_wire.header.destination
   by_cases h0 : bytes.val.length = 0
   · have hz : Slice.len bytes = 0#usize := by scalar_tac
     simp only [hz, ↓reduceIte, spec_ok, Option.map_none]

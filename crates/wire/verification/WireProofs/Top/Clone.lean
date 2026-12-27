@@ -1,11 +1,11 @@
 module
 
 public import CoreProofs.Lemmas.Copies
-public import FictionetNetwork
-import all FictionetNetwork.Groups.heap_Ranked
-import all FictionetNetwork.Groups.lookup_Routing
-import all FictionetNetwork.Groups.lookup_Routing_Insts_CoreCloneClone_clone
-import all FictionetNetwork.Groups.setup_Config_Insts_CoreCloneClone_clone
+public import FictionetWire
+import all FictionetWire.Groups.heap_Ranked
+import all FictionetWire.Groups.lookup_Routing
+import all FictionetWire.Groups.lookup_Routing_Insts_CoreCloneClone_clone
+import all FictionetWire.Groups.setup_Config_Insts_CoreCloneClone_clone
 
 public section
 
@@ -22,7 +22,7 @@ standard library's, which the translation has no body for.
 -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_network Machines.Storage
+open fictionet_wire Machines.Storage
 
 namespace RouterClone
 

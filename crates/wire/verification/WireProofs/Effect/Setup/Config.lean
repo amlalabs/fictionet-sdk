@@ -2,16 +2,16 @@ module
 
 public import WireProofs.Inv.Config.Frame
 public import WireProofs.Effect.Lookup.Grow
-import all FictionetNetwork.Groups.setup_Config_attach
-import all FictionetNetwork.Groups.setup_Config_attached
-import all FictionetNetwork.Groups.setup_Config_impl_ports
-import all FictionetNetwork.Groups.setup_Config_is_gateway
-import all FictionetNetwork.Groups.setup_Config_link
-import all FictionetNetwork.Groups.setup_Config_mark_gateway
-import all FictionetNetwork.Groups.setup_Config_port_for
-import all FictionetNetwork.Groups.setup_Config_route
-import all FictionetNetwork.Groups.setup_Setup
-import all FictionetNetwork.Groups.setup_Config_new
+import all FictionetWire.Groups.setup_Config_attach
+import all FictionetWire.Groups.setup_Config_attached
+import all FictionetWire.Groups.setup_Config_impl_ports
+import all FictionetWire.Groups.setup_Config_is_gateway
+import all FictionetWire.Groups.setup_Config_link
+import all FictionetWire.Groups.setup_Config_mark_gateway
+import all FictionetWire.Groups.setup_Config_port_for
+import all FictionetWire.Groups.setup_Config_route
+import all FictionetWire.Groups.setup_Setup
+import all FictionetWire.Groups.setup_Config_new
 
 @[expose] public section
 
@@ -30,10 +30,10 @@ namespace NetSetup
 /-- `new` refuses memory with no row for a route tree's root, and otherwise
 makes the empty configuration over the memory it was given. -/
 theorem new_spec (memory : Setup) :
-    fictionet_network.setup.Config.new mem memory ⦃ r =>
+    fictionet_wire.setup.Config.new mem memory ⦃ r =>
       (r.isSome ↔ 0 < memory.v4.val.length ∧ 0 < memory.v6.val.length) ∧
       ∀ cfg, r = some cfg → ConfigNewPost memory cfg ⦄ := by
-  unfold fictionet_network.setup.Config.new
+  unfold fictionet_wire.setup.Config.new
   simp only [mem]
   step with NetLookupBuild.new_spec memory.routes memory.v4 memory.v6 as ⟨o, hs, ho⟩
   cases o with
@@ -45,7 +45,7 @@ theorem new_spec (memory : Setup) :
     refine ⟨by simpa using hs, fun cfg e => ?_⟩
     cases e
     have hr := ho routing rfl
-    have hinv : CInv (fictionet_network.setup.Config.mk memory.links 0#usize memory.gateways routing)
+    have hinv : CInv (fictionet_wire.setup.Config.mk memory.links 0#usize memory.gateways routing)
         empty :=
       { ports := rfl
         links_len := by simp [empty]
@@ -67,15 +67,15 @@ theorem new_spec (memory : Setup) :
 /-- `attach` adds a link at the next port, or refuses, changing nothing,
 when the memory has no row for another port. -/
 theorem attach_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg c)
-    (link : fictionet_network.setup.Link) :
-    fictionet_network.setup.Config.attach mem cfg link ⦃ r =>
+    (link : fictionet_wire.setup.Link) :
+    fictionet_wire.setup.Config.attach mem cfg link ⦃ r =>
       SameMemory r.2 cfg ∧
       (r.1 = none → r.2 = cfg) ∧
       (∀ port, r.1 = some port → port.val = c.links.length ∧
         CInv r.2 { c with links := c.links ++ [specLink link] }) ∧
       (c.links.length < cfg.links.val.length → c.links.length < cfg.gateways.val.length →
         r.1.isSome) ⦄ := by
-  unfold fictionet_network.setup.Config.attach
+  unfold fictionet_wire.setup.Config.attach
   simp only [mem, asMut_ok, bind_ok, uncurry_apply_pair]
   have hp := h.ports
   split
@@ -130,9 +130,9 @@ theorem attach_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg c)
 
 /-- `attached` says whether a port has a link. -/
 theorem attached_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg c) (port : Usize) :
-    fictionet_network.setup.Config.attached mem cfg port ⦃ b =>
+    fictionet_wire.setup.Config.attached mem cfg port ⦃ b =>
       b = decide (port.val < c.links.length) ⦄ := by
-  unfold fictionet_network.setup.Config.attached
+  unfold fictionet_wire.setup.Config.attached
   simp only [spec_ok, ← h.ports, decide_eq_decide]
   constructor <;> intro <;> scalar_tac
 
@@ -141,13 +141,13 @@ when the port has no link or the memory has no row for the route. -/
 theorem route_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg c)
     (p : fictionet_core.addresses.Prefix) (port : Usize)
     (hp : (specRoute (p, port)).network.Valid) :
-    fictionet_network.setup.Config.route mem cfg p port ⦃ r =>
+    fictionet_wire.setup.Config.route mem cfg p port ⦃ r =>
       SameMemory r.2 cfg ∧
       (r.1 = false → r.2 = cfg) ∧
       (r.1 = true → port.val < c.links.length ∧
         CInv r.2 { c with routes := c.routes ++ [specRoute (p, port)] }) ∧
       (port.val < c.links.length → RouteRoom cfg p → r.1 = true) ⦄ := by
-  unfold fictionet_network.setup.Config.route
+  unfold fictionet_wire.setup.Config.route
   step with attached_spec cfg c h port as ⟨b, hb⟩
   split
   · rename_i hbt
@@ -183,12 +183,12 @@ theorem route_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg c)
 
 /-- `mark_gateway` adds an attached port to the gateways, or refuses. -/
 theorem mark_gateway_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg c) (port : Usize) :
-    fictionet_network.setup.Config.mark_gateway mem cfg port ⦃ r =>
+    fictionet_wire.setup.Config.mark_gateway mem cfg port ⦃ r =>
       SameMemory r.2 cfg ∧
       (port.val < c.links.length → r.1 = true ∧
         CInv r.2 { c with gateways := c.gateways ++ [port.val] }) ∧
       (c.links.length ≤ port.val → r.1 = false ∧ r.2 = cfg) ⦄ := by
-  unfold fictionet_network.setup.Config.mark_gateway
+  unfold fictionet_wire.setup.Config.mark_gateway
   step with attached_spec cfg c h port as ⟨b, hb⟩
   split
   · rename_i hbt
@@ -219,9 +219,9 @@ theorem mark_gateway_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg 
 
 /-- `link` reads the link at a port. -/
 theorem link_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg c) (port : Usize) :
-    fictionet_network.setup.Config.link mem cfg port ⦃ l =>
+    fictionet_wire.setup.Config.link mem cfg port ⦃ l =>
       l.map specLink = c.links[port.val]? ⦄ := by
-  unfold fictionet_network.setup.Config.link
+  unfold fictionet_wire.setup.Config.link
   have hp := h.ports
   split
   · rename_i hge
@@ -237,9 +237,9 @@ theorem link_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg c) (port
 
 /-- `is_gateway` says whether a port is a gateway. -/
 theorem is_gateway_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg c) (port : Usize) :
-    fictionet_network.setup.Config.is_gateway mem cfg port ⦃ b =>
+    fictionet_wire.setup.Config.is_gateway mem cfg port ⦃ b =>
       (b = true ↔ port.val ∈ c.gateways) ⦄ := by
-  unfold fictionet_network.setup.Config.is_gateway
+  unfold fictionet_wire.setup.Config.is_gateway
   rw [h.gateways]
   have hp := h.ports
   split
@@ -255,16 +255,16 @@ theorem is_gateway_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg c)
     simp [hlt']
 
 theorem ports_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg c) :
-    fictionet_network.setup.Config.impl.ports mem cfg ⦃ n => n.val = c.links.length ⦄ := by
-  unfold fictionet_network.setup.Config.impl.ports
+    fictionet_wire.setup.Config.impl.ports mem cfg ⦃ n => n.val = c.links.length ⦄ := by
+  unfold fictionet_wire.setup.Config.impl.ports
   simp [h.ports]
 
 /-- `port_for` answers the spec's route. -/
 theorem config_port_for_spec (cfg : Config) (c : NetworkSpec.Config) (h : CInv cfg c)
     (wanted : fictionet_core.addresses.Address) :
-    fictionet_network.setup.Config.port_for mem cfg wanted ⦃ p =>
+    fictionet_wire.setup.Config.port_for mem cfg wanted ⦃ p =>
       p.map (·.val) = NetworkSpec.route c.routes (NetHeader.specAddress wanted) ⦄ := by
-  unfold fictionet_network.setup.Config.port_for
+  unfold fictionet_wire.setup.Config.port_for
   rw [← h.routes]
   exact port_for_route cfg.routing h.routing wanted
 

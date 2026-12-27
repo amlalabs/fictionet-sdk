@@ -127,7 +127,7 @@ theorem frame_drop {c : NetworkSpec.Config} {m m' : Net} {s : NetworkSpec.State}
 
 /-- A dropped packet: the counts move and nothing else. -/
 theorem inv_drop {c : NetworkSpec.Config} {m : Net} {s : NetworkSpec.State}
-    (inv : Inv c m s) (taken : U64) (drops : fictionet_network.Counts)
+    (inv : Inv c m s) (taken : U64) (drops : fictionet_wire.Counts)
     (reason : NetworkSpec.DropReason) (ht : taken.val = s.taken + 1)
     (hd : countsOf drops = s.drops.add reason) :
     Inv c { m with taken := taken, drops := drops }

@@ -1,10 +1,10 @@
 module
 
 public import WireProofs.Effect.Ranked.Order
-import all FictionetNetwork.Groups.heap_Ranked_clear
-import all FictionetNetwork.Groups.heap_Ranked_least
-import all FictionetNetwork.Groups.heap_Ranked_place
-import all FictionetNetwork.Groups.heap_Ranked_set
+import all FictionetWire.Groups.heap_Ranked_clear
+import all FictionetWire.Groups.heap_Ranked_least
+import all FictionetWire.Groups.heap_Ranked_place
+import all FictionetWire.Groups.heap_Ranked_set
 
 @[expose] public section
 
@@ -22,12 +22,12 @@ namespace NetRanked
 /-- `least` gives an id whose key no other key comes before, and nothing
 when no id has a key. -/
 theorem least_spec (r : Rk) (n : Nat) (h : RInv u128Lt r n) :
-    fictionet_network.heap.Ranked.least (asRef _) (asMut _) (asRef _) (asMut _)
+    fictionet_wire.heap.Ranked.least (asRef _) (asMut _) (asRef _) (asMut _)
       (asRef _) (asMut _) r ⦃ x =>
       (x = none ↔ ∀ j, keyOf r j = none) ∧
       ∀ id k, x = some (id, k) → keyOf r id.val = some k ∧
         ∀ j k', keyOf r j = some k' → u128Lt k' k = false ⦄ := by
-  unfold fictionet_network.heap.Ranked.least
+  unfold fictionet_wire.heap.Ranked.least
   simp only [asRef_ok, bind_ok]
   have hl := h.links
   have hla := hl.le
@@ -71,10 +71,10 @@ theorem least_spec (r : Rk) (n : Nat) (h : RInv u128Lt r n) :
 /-- `set` gives `id` the key `key` and leaves every other key. -/
 theorem set_spec (r : Rk) (n : Nat) (h : RInv u128Lt r n) (id : Usize) (key : U128)
     (hid : id.val < n) :
-    fictionet_network.heap.Ranked.set (asRef _) (asMut _) (asRef _) (asMut _)
+    fictionet_wire.heap.Ranked.set (asRef _) (asMut _) (asRef _) (asMut _)
       (asRef _) (asMut _) r id key ⦃ r' => RInv u128Lt r' n ∧
       ∀ j, keyOf r' j = if j = id.val then some key else keyOf r j ⦄ := by
-  unfold fictionet_network.heap.Ranked.set
+  unfold fictionet_wire.heap.Ranked.set
   simp only [asMut_ok, bind_ok]
   have hl := h.links
   have hla := hl.le
@@ -83,7 +83,7 @@ theorem set_spec (r : Rk) (n : Nat) (h : RInv u128Lt r n) (id : Usize) (key : U1
   have hln := hl.len_le
   step as ⟨times1, htimes1⟩
   subst htimes1
-  unfold fictionet_network.heap.Ranked.place
+  unfold fictionet_wire.heap.Ranked.place
   simp only [asMut_ok, bind_ok]
   step as ⟨o1, ho1⟩
   have hro : o1.map (·.val) = rowOf r id.val := by rw [ho1, rowOf_eq _ _ (by omega)]
@@ -100,14 +100,14 @@ theorem set_spec (r : Rk) (n : Nat) (h : RInv u128Lt r n) (id : Usize) (key : U1
         (∀ i, ((order'.val[i]?).map (·.val)).getD 0 = if i = r.len.val then id.val else ordAt r i) →
         ∀ (len1 : Usize), len1.val = r.len.val + 1 →
         (do
-          let (at1, r1) ← fictionet_network.heap.Ranked.up (asRef _) (asMut _) (asRef _) (asMut _)
+          let (at1, r1) ← fictionet_wire.heap.Ranked.up (asRef _) (asMut _) (asRef _) (asMut _)
             (asRef _) (asMut _)
             { r with
               order := order'
               len := len1
               rows := r.rows.set id (some r.len)
               times := r.times.set id (some key) } r.len
-          fictionet_network.heap.Ranked.down (asRef _) (asMut _) (asRef _) (asMut _)
+          fictionet_wire.heap.Ranked.down (asRef _) (asMut _) (asRef _) (asMut _)
             (asRef _) (asMut _) r1 at1)
           ⦃ r' => RInv u128Lt r' n ∧
             ∀ j, keyOf r' j = if j = id.val then some key else keyOf r j ⦄ := by
@@ -220,10 +220,10 @@ theorem set_spec (r : Rk) (n : Nat) (h : RInv u128Lt r n) (id : Usize) (key : U1
 
 /-- `clear` takes away the key of `id` and leaves every other key. -/
 theorem clear_spec (r : Rk) (n : Nat) (h : RInv u128Lt r n) (id : Usize) (hid : id.val < n) :
-    fictionet_network.heap.Ranked.clear (asRef _) (asMut _) (asRef _) (asMut _)
+    fictionet_wire.heap.Ranked.clear (asRef _) (asMut _) (asRef _) (asMut _)
       (asRef _) (asMut _) r id ⦃ r' => RInv u128Lt r' n ∧
       ∀ j, keyOf r' j = if j = id.val then none else keyOf r j ⦄ := by
-  unfold fictionet_network.heap.Ranked.clear
+  unfold fictionet_wire.heap.Ranked.clear
   simp only [asMut_ok, bind_ok]
   have hl := h.links
   have hla := hl.le

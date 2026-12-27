@@ -38,11 +38,11 @@ pub use fictionet_core::*;
 pub use fictionet_crypto as crypto;
 pub use fictionet_kdf as kdf;
 pub use fictionet_net as net;
-pub use fictionet_network as wire;
 pub use fictionet_pz as pz;
 pub use fictionet_simd as simd;
 #[cfg(feature = "rustls")]
 pub use fictionet_tls_rustls as tls_rustls;
+pub use fictionet_wire as wire;
 
 /// Parsers and encoders, one module per protocol message family.
 pub mod protocols {

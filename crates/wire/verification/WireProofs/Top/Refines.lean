@@ -36,9 +36,9 @@ namespace NetRefines
 
 /-- Postcondition of `Network::step` on a machine standing for `s`. -/
 structure StepPost (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
-    (now : Time) (inputs : List Packet) (notes : List (fictionet_network.Dropped Packet))
+    (now : Time) (inputs : List Packet) (notes : List (fictionet_wire.Dropped Packet))
     (out : Bool × Option U128) (m' : Net) (rest : List Packet)
-    (notes' : List (fictionet_network.Dropped Packet)) : Prop where
+    (notes' : List (fictionet_wire.Dropped Packet)) : Prop where
   inv : Inv c m' (NetworkSpec.step s (tval now) m.«at».val (inputs.map bytesOf)).1
   accepted_eq : out.1 = (NetworkSpec.step s (tval now) m.«at».val (inputs.map bytesOf)).2.accepted
   wake_eq : out.2.map (·.val) =
@@ -57,8 +57,8 @@ refuses, and the model's notes after the ones given. The configuration and
 the current port are unchanged. -/
 theorem step_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State) (inv : Inv c m s)
     (r : NetReach.Reach c s) (now : Time) (inputs : List Packet)
-    (notes : List (fictionet_network.Dropped Packet)) :
-    fictionet_network.Network.step mem listSource collect m now inputs notes ⦃ x =>
+    (notes : List (fictionet_wire.Dropped Packet)) :
+    fictionet_wire.Network.step mem listSource collect m now inputs notes ⦃ x =>
       StepPost c m s now inputs notes x.1 x.2.1 x.2.2.1 x.2.2.2 ⦄ := by
   have cfg : s.config = c := (NetReach.good r).config
   rw [step_eq]
@@ -119,7 +119,7 @@ def usizeSat (n : Nat) : Usize :=
 
 /-- What the translated `step` returns: whether the port has a link and the
 wake, the packets it did not take, and the notes of those it dropped. -/
-abbrev StepResult := (Bool × Option U128) × List Packet × List (fictionet_network.Dropped Packet)
+abbrev StepResult := (Bool × Option U128) × List Packet × List (fictionet_wire.Dropped Packet)
 
 /-- A step's answer as the spec shows it. -/
 def stepResult (r : StepResult) : NetworkSpec.VisibleStep :=
@@ -129,8 +129,8 @@ def stepResult (r : StepResult) : NetworkSpec.VisibleStep :=
 with the packets as a list and no notes yet. -/
 def stepCall (m : Net) (now : Time) (port : Nat) (packets : List Packet) :
     Result (Net × StepResult) := do
-  let (m1, _) ← fictionet_network.Network.impl.at mem m (usizeSat port)
-  let (out, m2, rest, notes) ← fictionet_network.Network.step mem listSource collect m1 now packets []
+  let (m1, _) ← fictionet_wire.Network.impl.at mem m (usizeSat port)
+  let (out, m2, rest, notes) ← fictionet_wire.Network.step mem listSource collect m1 now packets []
   ok (m2, (out, rest, notes))
 
 /-- A step. A time past 64 bits is not a world time and gets no answer. -/
@@ -143,14 +143,14 @@ def stepAt (m : Net) (now : Nat) (port : Nat) (packets : List Packet) :
 /-- The port picked with the translated `at`, then the network's translated
 `Network::delivery`. -/
 def nextCall (m : Net) (port : Nat) :
-    Result (Net × Option (fictionet_network.Delivery Packet)) := do
-  let (m1, _) ← fictionet_network.Network.impl.at mem m (usizeSat port)
-  let (o, m2) ← fictionet_network.Network.delivery mem m1
+    Result (Net × Option (fictionet_wire.Delivery Packet)) := do
+  let (m1, _) ← fictionet_wire.Network.impl.at mem m (usizeSat port)
+  let (o, m2) ← fictionet_wire.Network.delivery mem m1
   ok (m2, o)
 
 /-- A pull. -/
 def nextAt (m : Net) (port : Nat) :
-    Option (Net × Option (fictionet_network.Delivery Packet)) :=
+    Option (Net × Option (fictionet_wire.Delivery Packet)) :=
   NetCreate.toOption (nextCall m port)
 
 /-- The translated network as the spec's implementation. -/
@@ -158,7 +158,7 @@ def translated : NetworkSpec.Implementation where
   Machine := Net
   PacketBytes := Packet
   StepResult := StepResult
-  NextResult := Option (fictionet_network.Delivery Packet)
+  NextResult := Option (fictionet_wire.Delivery Packet)
   create := NetCreate.create
   step := stepAt
   next := nextAt
@@ -391,7 +391,7 @@ theorem new_represents (cfg : NetSetup.Config) (c : NetworkSpec.Config) (built :
     (horder : memory.order.val.length = c.links.length)
     (hplaces : memory.places.val.length = c.links.length)
     (htimes : memory.times.val.length = c.links.length) :
-    fictionet_network.Network.new mem cfg memory ⦃ r => ∃ m, r = some m ∧
+    fictionet_wire.Network.new mem cfg memory ⦃ r => ∃ m, r = some m ∧
       NetworkSpec.Represents translated m (NetworkSpec.initial c) ⦄ := by
   apply WP.spec_mono (NetCreate.new_inv cfg c built memory hlanes hrows horder hplaces htimes)
   rintro r ⟨m, rfl, inv, _⟩

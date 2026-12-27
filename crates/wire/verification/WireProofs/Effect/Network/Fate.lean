@@ -3,7 +3,7 @@ module
 public import WireProofs.Effect.Network.Schedule
 public import WireProofs.Effect.Header.Destination
 public import WireProofs.Effect.Setup.Config
-import all FictionetNetwork.Groups.Network_fate
+import all FictionetWire.Groups.Network_fate
 
 @[expose] public section
 
@@ -27,7 +27,7 @@ def Room (c : NetworkSpec.Config) (s : NetworkSpec.State) (t : Nat) : Prop :=
 reason, or the same row with its port and due time. A kept row's port has
 room. -/
 def FateIs (c : NetworkSpec.Config) (s : NetworkSpec.State) (p : NetworkSpec.Packet) :
-    fictionet_network.Fate → Prop
+    fictionet_wire.Fate → Prop
   | .Drop reason => NetworkSpec.fate s p = .drop (reasonOf reason)
   | .Due target due =>
     NetworkSpec.fate s p = .keep ⟨p, target.val, due.val⟩ ∧ Room c s target.val
@@ -35,9 +35,9 @@ def FateIs (c : NetworkSpec.Config) (s : NetworkSpec.State) (p : NetworkSpec.Pac
 /-- `fate` answers the spec's fate of the packet the model takes next. -/
 theorem fate_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
     (inv : Inv c m s) (r : NetReach.Reach c s) (source : Usize) (bytes : Slice U8) :
-    fictionet_network.Network.fate mem m source bytes ⦃ f =>
+    fictionet_wire.Network.fate mem m source bytes ⦃ f =>
       FateIs c s (arriving s source.val (NetHeader.specBytes bytes.val)) f ⦄ := by
-  unfold fictionet_network.Network.fate
+  unfold fictionet_wire.Network.fate
   have hcfg : s.config = c := (NetReach.good r).config
   subst hcfg
   have hC := inv.config

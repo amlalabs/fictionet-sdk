@@ -1,10 +1,10 @@
 module
 
 public import WireProofs.Lemmas.Ranked
-import all FictionetNetwork.Groups.heap_Ranked_down_loop_body
-import all FictionetNetwork.Groups.heap_Ranked_earlier
-import all FictionetNetwork.Groups.heap_Ranked_exchange
-import all FictionetNetwork.Groups.heap_Ranked_up_loop_body
+import all FictionetWire.Groups.heap_Ranked_down_loop_body
+import all FictionetWire.Groups.heap_Ranked_earlier
+import all FictionetWire.Groups.heap_Ranked_exchange
+import all FictionetWire.Groups.heap_Ranked_up_loop_body
 
 @[expose] public section
 
@@ -22,9 +22,9 @@ namespace NetRanked
 theorem earlier_spec (r : Rk) (n : Nat) (h : Links r n) (a b : Usize)
     (ha : a.val < r.len.val) (hb : b.val < r.len.val) (x y : U128)
     (hx : get (ks r) a.val = some x) (hy : get (ks r) b.val = some y) :
-    fictionet_network.heap.Ranked.earlier (asRef _) (asMut _) (asRef _) (asMut _)
+    fictionet_wire.heap.Ranked.earlier (asRef _) (asMut _) (asRef _) (asMut _)
       (asRef _) (asMut _) r a b ⦃ v => v = u128Lt x y ⦄ := by
-  unfold fictionet_network.heap.Ranked.earlier
+  unfold fictionet_wire.heap.Ranked.earlier
   simp only [asRef_ok, bind_ok]
   rw [get_ks, iteT ha] at hx
   rw [get_ks, iteT hb] at hy
@@ -48,10 +48,10 @@ theorem earlier_spec (r : Rk) (n : Nat) (h : Links r n) (a b : Usize)
 /-- `exchange` swaps two rows of the heap and keeps every id's key. -/
 theorem exchange_spec (r : Rk) (n : Nat) (h : Links r n) (a b : Usize)
     (ha : a.val < r.len.val) (hb : b.val < r.len.val) :
-    fictionet_network.heap.Ranked.exchange (asRef _) (asMut _) (asRef _) (asMut _)
+    fictionet_wire.heap.Ranked.exchange (asRef _) (asMut _) (asRef _) (asMut _)
       (asRef _) (asMut _) r a b ⦃ r' => Links r' n ∧ r'.len = r.len ∧
       (∀ j, keyOf r' j = keyOf r j) ∧ ks r' = sw (ks r) a.val b.val ⦄ := by
-  unfold fictionet_network.heap.Ranked.exchange
+  unfold fictionet_wire.heap.Ranked.exchange
   simp only [asMut_ok, bind_ok]
   have hla := h.le
   have hrl := h.rows_len
@@ -73,15 +73,15 @@ theorem exchange_spec (r : Rk) (n : Nat) (h : Links r n) (a b : Usize)
   exact exchange_post r n h a b ha hb first second hf hs
 
 theorem up_loop_unfold (r : Rk) (at' : Usize) :
-    fictionet_network.heap.Ranked.up_loop (asRef _) (asMut _) (asRef _) (asMut _)
+    fictionet_wire.heap.Ranked.up_loop (asRef _) (asMut _) (asRef _) (asMut _)
       (asRef _) (asMut _) r at' =
-      Std.bind (fictionet_network.heap.Ranked.up_loop.body (asRef _) (asMut _) (asRef _) (asMut _)
+      Std.bind (fictionet_wire.heap.Ranked.up_loop.body (asRef _) (asMut _) (asRef _) (asMut _)
         (asRef _) (asMut _) r at') (fun x =>
         match x with
-        | cont y => fictionet_network.heap.Ranked.up_loop (asRef _) (asMut _) (asRef _) (asMut _)
+        | cont y => fictionet_wire.heap.Ranked.up_loop (asRef _) (asMut _) (asRef _) (asMut _)
             (asRef _) (asMut _) y.1 y.2
         | done y => ok y) := by
-  unfold fictionet_network.heap.Ranked.up_loop
+  unfold fictionet_wire.heap.Ranked.up_loop
   simp only
   conv_lhs => rw [loop]
   congr 1
@@ -91,7 +91,7 @@ theorem up_loop_unfold (r : Rk) (at' : Usize) :
 theorem up_loop_spec (n : Nat) :
     ∀ (m : Nat) (r : Rk) (at' : Usize), at'.val = m → Links r n →
       HoleInv u128Lt (ks r) r.len.val at'.val →
-      fictionet_network.heap.Ranked.up_loop (asRef _) (asMut _) (asRef _) (asMut _)
+      fictionet_wire.heap.Ranked.up_loop (asRef _) (asMut _) (asRef _) (asMut _)
         (asRef _) (asMut _) r at' ⦃ x => UpLoopPost n r x.2 x.1 ⦄ := by
   intro m
   induction m using Nat.strong_induction_on with
@@ -99,7 +99,7 @@ theorem up_loop_spec (n : Nat) :
     intro r at' hm h inv
     have hal := inv.alt
     rw [up_loop_unfold]
-    simp only [fictionet_network.heap.Ranked.up_loop.body]
+    simp only [fictionet_wire.heap.Ranked.up_loop.body]
     split
     · rename_i hpos
       have hpos' : 0 < at'.val := by scalar_tac
@@ -148,15 +148,15 @@ theorem up_loop_spec (n : Nat) :
           at_lt := hal }
 
 theorem down_loop_unfold (r : Rk) (at' : Usize) :
-    fictionet_network.heap.Ranked.down_loop (asRef _) (asMut _) (asRef _) (asMut _)
+    fictionet_wire.heap.Ranked.down_loop (asRef _) (asMut _) (asRef _) (asMut _)
       (asRef _) (asMut _) r at' =
-      Std.bind (fictionet_network.heap.Ranked.down_loop.body (asRef _) (asMut _) (asRef _) (asMut _)
+      Std.bind (fictionet_wire.heap.Ranked.down_loop.body (asRef _) (asMut _) (asRef _) (asMut _)
         (asRef _) (asMut _) r at') (fun x =>
         match x with
-        | cont y => fictionet_network.heap.Ranked.down_loop (asRef _) (asMut _) (asRef _) (asMut _)
+        | cont y => fictionet_wire.heap.Ranked.down_loop (asRef _) (asMut _) (asRef _) (asMut _)
             (asRef _) (asMut _) y.1 y.2
         | done y => ok y) := by
-  unfold fictionet_network.heap.Ranked.down_loop
+  unfold fictionet_wire.heap.Ranked.down_loop
   simp only
   conv_lhs => rw [loop]
   congr 1
@@ -166,12 +166,12 @@ theorem down_loop_unfold (r : Rk) (at' : Usize) :
 /-- The `Ranked` a `down` loop returns. -/
 def ofParts (x : Slice Usize × Usize × Slice (Option Usize) × Slice (Option U128)) : Rk :=
   let (order, len, rows, times) := x
-  fictionet_network.heap.Ranked.mk order len rows times
+  fictionet_wire.heap.Ranked.mk order len rows times
 
 theorem down_loop_spec (n : Nat) :
     ∀ (m : Nat) (r : Rk) (at' : Usize), r.len.val - at'.val = m → at'.val ≤ r.len.val →
       Links r n → DownInv u128Lt (ks r) r.len.val at'.val →
-      fictionet_network.heap.Ranked.down_loop (asRef _) (asMut _) (asRef _) (asMut _)
+      fictionet_wire.heap.Ranked.down_loop (asRef _) (asMut _) (asRef _) (asMut _)
         (asRef _) (asMut _) r at' ⦃ x => RInv u128Lt (ofParts x) n ∧ (ofParts x).len = r.len ∧
         ∀ j, keyOf (ofParts x) j = keyOf r j ⦄ := by
   intro m
@@ -181,7 +181,7 @@ theorem down_loop_spec (n : Nat) :
     have hla := inv.le
     have hln := h.len_le
     rw [down_loop_unfold]
-    simp only [fictionet_network.heap.Ranked.down_loop.body]
+    simp only [fictionet_wire.heap.Ranked.down_loop.body]
     have self : ofParts (r.order, r.len, r.rows, r.times) = r := rfl
     have nochild : r.len.val ≤ 2 * at'.val + 1 → Heap u128Lt (ks r) r.len.val := by
       intro hge
@@ -200,7 +200,7 @@ theorem down_loop_spec (n : Nat) :
       have hself : ∀ d, Ge u128Lt (ks r) d d := by
         intro d u v hu hv; rw [hu] at hv; cases hv; exact u128_order.irrefl u
       have hchild : (if i2 < r.len then do
-            let b ← fictionet_network.heap.Ranked.earlier (asRef _) (asMut _) (asRef _) (asMut _)
+            let b ← fictionet_wire.heap.Ranked.earlier (asRef _) (asMut _) (asRef _) (asMut _)
               (asRef _) (asMut _) r i2 left
             if b = true then ok i2 else ok left
           else ok left) ⦃ c => (c.val = left.val ∨ c.val = left.val + 1) ∧ c.val < r.len.val ∧
@@ -276,10 +276,10 @@ theorem down_loop_spec (n : Nat) :
 /-- `down` restores the heap. -/
 theorem down_spec (n : Nat) (r : Rk) (at' : Usize) (hat : at'.val < r.len.val)
     (h : Links r n) (inv : DownInv u128Lt (ks r) r.len.val at'.val) :
-    fictionet_network.heap.Ranked.down (asRef _) (asMut _) (asRef _) (asMut _)
+    fictionet_wire.heap.Ranked.down (asRef _) (asMut _) (asRef _) (asMut _)
       (asRef _) (asMut _) r at' ⦃ r' => RInv u128Lt r' n ∧ r'.len = r.len ∧
       ∀ j, keyOf r' j = keyOf r j ⦄ := by
-  unfold fictionet_network.heap.Ranked.down
+  unfold fictionet_wire.heap.Ranked.down
   apply WP.spec_bind (down_loop_spec n _ r at' rfl (by omega) h inv)
   intro x ⟨hx1, hx2, hx3⟩
   rcases x with ⟨order, len, rows, times⟩
@@ -289,9 +289,9 @@ theorem down_spec (n : Nat) (r : Rk) (at' : Usize) (hat : at'.val < r.len.val)
 theorem up_down_spec (n : Nat) (r : Rk) (at' : Usize) (h : Links r n)
     (inv : HoleInv u128Lt (ks r) r.len.val at'.val) :
     (do
-      let (at1, r1) ← fictionet_network.heap.Ranked.up (asRef _) (asMut _) (asRef _) (asMut _)
+      let (at1, r1) ← fictionet_wire.heap.Ranked.up (asRef _) (asMut _) (asRef _) (asMut _)
         (asRef _) (asMut _) r at'
-      fictionet_network.heap.Ranked.down (asRef _) (asMut _) (asRef _) (asMut _)
+      fictionet_wire.heap.Ranked.down (asRef _) (asMut _) (asRef _) (asMut _)
         (asRef _) (asMut _) r1 at1)
       ⦃ r' => RInv u128Lt r' n ∧ r'.len = r.len ∧ ∀ j, keyOf r' j = keyOf r j ⦄ := by
   apply WP.spec_bind (up_loop_spec n _ r at' rfl h inv)

@@ -2,7 +2,7 @@ module
 
 public import WireProofs.Effect.Network.Fate
 public import WireProofs.Inv.Net.Frame
-import all FictionetNetwork.Groups.Network_arrive
+import all FictionetWire.Groups.Network_arrive
 
 @[expose] public section
 
@@ -19,8 +19,8 @@ namespace NetTake
 
 /-- Postcondition of `Network::arrive` on a machine standing for `s`. -/
 structure ArrivePost (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
-    (packet : Packet) (notes : List (fictionet_network.Dropped Packet))
-    (m' : Net) (notes' : List (fictionet_network.Dropped Packet)) : Prop where
+    (packet : Packet) (notes : List (fictionet_wire.Dropped Packet))
+    (m' : Net) (notes' : List (fictionet_wire.Dropped Packet)) : Prop where
   inv : Inv c m' (NetworkSpec.arrive s m.«at».val (bytesOf packet)).1
   notes_eq : ∃ ds, notes' = notes ++ ds ∧
     ds.map noteOf = (NetworkSpec.arrive s m.«at».val (bytesOf packet)).2.toList.map shown
@@ -32,10 +32,10 @@ the model's state after `arrive`, and the note added, if any, is the
 model's. -/
 theorem arrive_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
     (inv : Inv c m s) (r : NetReach.Reach c s) (packet : Packet)
-    (notes : List (fictionet_network.Dropped Packet)) (room : s.taken + 1 < NetworkSpec.Limit) :
-    fictionet_network.Network.arrive mem collect m packet notes ⦃ x =>
+    (notes : List (fictionet_wire.Dropped Packet)) (room : s.taken + 1 < NetworkSpec.Limit) :
+    fictionet_wire.Network.arrive mem collect m packet notes ⦃ x =>
       ArrivePost c m s packet notes x.1 x.2 ⦄ := by
-  unfold fictionet_network.Network.arrive
+  unfold fictionet_wire.Network.arrive
   have hgood := NetReach.good r
   have hacc : s.taken = s.delivered + s.drops.total + s.held.length := hgood.counted
   have hlim : s.taken + 1 < 2 ^ 64 := room
@@ -75,8 +75,8 @@ theorem arrive_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
         (m.lanes.val[target.val]).rows.val.length := by
       rw [old.count, inv.lane_len target.val htl, hroomOf]; exact hocc
     step as ⟨i1, hi1⟩
-    let dueEntry : fictionet_network.Due Packet :=
-      fictionet_network.Due.mk packet m.«at» m.taken due
+    let dueEntry : fictionet_wire.Due Packet :=
+      fictionet_wire.Due.mk packet m.«at» m.taken due
     apply WP.spec_bind (NetBasics.schedule_spec { m with held := i1, taken := i } target
       dueEntry c.links.length htl htc old.heap hsched inv.firsts)
     intro m' ⟨l', hsp⟩

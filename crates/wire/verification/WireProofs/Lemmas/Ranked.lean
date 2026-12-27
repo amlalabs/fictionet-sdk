@@ -1,7 +1,7 @@
 module
 
 public import FictionetCore
-public import FictionetNetwork
+public import FictionetWire
 public import WireProofs.Lemmas.Basic
 public import WireProofs.Lemmas.Heap
 
@@ -22,7 +22,7 @@ open fictionet_core NetBasic NetHeap
 namespace NetRanked
 
 /-- The `Ranked` of the network, over memory given as slices. -/
-abbrev Rk := fictionet_network.heap.Ranked (Slice Usize) (Slice (Option Usize)) (Slice (Option U128))
+abbrev Rk := fictionet_wire.heap.Ranked (Slice Usize) (Slice (Option Usize)) (Slice (Option U128))
 
 /-- Every row of a list is empty. -/
 def Empty {T : Type} (l : List (Option T)) : Prop := ∀ i : Nat, l[i]? = none ∨ l[i]? = some none

@@ -1613,7 +1613,7 @@ alone (`#rests_on_foundations`): one module per library. -/
 
 /-! ## `crates/wire/` -/
 
-@[default_target] lean_lib FictionetNetwork where
+@[default_target] lean_lib FictionetWire where
   srcDir := "crates/wire/verification/generated"
 
 @[default_target] lean_lib wire where

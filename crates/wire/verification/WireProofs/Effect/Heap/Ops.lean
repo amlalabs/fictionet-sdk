@@ -1,16 +1,16 @@
 module
 
 public import WireProofs.Lemmas.Heap
-import all FictionetNetwork.Groups.heap_earlier
-import all FictionetNetwork.Groups.heap_pop_loop_body
-import all FictionetNetwork.Groups.heap_push_loop_body
-import all FictionetNetwork.Groups.heap_smaller
-import all FictionetNetwork.Groups.heap_swap
-import all FictionetNetwork.Groups.heap_vacate_loop_body
+import all FictionetWire.Groups.heap_earlier
+import all FictionetWire.Groups.heap_pop_loop_body
+import all FictionetWire.Groups.heap_push_loop_body
+import all FictionetWire.Groups.heap_smaller
+import all FictionetWire.Groups.heap_swap
+import all FictionetWire.Groups.heap_vacate_loop_body
 
 @[expose] public section
 
-/-! # Effect lemmas for `fictionet_network.heap` plain-heap operations
+/-! # Effect lemmas for `fictionet_wire.heap` plain-heap operations
 
 The only module in `wire` that unfolds `heap.swap`, `heap.earlier`,
 `heap.push_loop`, `heap.push`, `heap.smaller`, `heap.pop_loop`, `heap.pop`,
@@ -26,8 +26,8 @@ variable {T : Type}
 
 theorem swap_spec (rows : Slice (Option T)) (a b : Usize) (ha : a.val < rows.val.length)
     (hb : b.val < rows.val.length) :
-    fictionet_network.heap.swap rows a b ⦃ r => r.val = sw rows.val a.val b.val ⦄ := by
-  unfold fictionet_network.heap.swap
+    fictionet_wire.heap.swap rows a b ⦃ r => r.val = sw rows.val a.val b.val ⦄ := by
+  unfold fictionet_wire.heap.swap
   step as ⟨o, back, ho, hback⟩
   step as ⟨o2, back1, ho2, hback1⟩
   · subst hback; simp [Slice.set_val_eq]; exact hb
@@ -46,12 +46,12 @@ theorem swap_spec (rows : Slice (Option T)) (a b : Usize) (ha : a.val < rows.val
   by_cases h1 : b.val = i <;> by_cases h2 : a.val = i <;> by_cases h3 : a.val = b.val <;>
     (try subst_vars) <;> simp_all
 
-theorem earlier_spec (inst : fictionet_network.heap.Before T) (lt : T → T → Bool) (hp : PureB inst lt)
+theorem earlier_spec (inst : fictionet_wire.heap.Before T) (lt : T → T → Bool) (hp : PureB inst lt)
     (rows : Slice (Option T)) (a b : Usize) (ha : a.val < rows.val.length)
     (hb : b.val < rows.val.length) (x y : T) (hx : get rows.val a.val = some x)
     (hy : get rows.val b.val = some y) :
-    fictionet_network.heap.earlier inst rows a b ⦃ r => r = lt x y ⦄ := by
-  unfold fictionet_network.heap.earlier
+    fictionet_wire.heap.earlier inst rows a b ⦃ r => r = lt x y ⦄ := by
+  unfold fictionet_wire.heap.earlier
   rw [get_eq _ _ ha] at hx
   rw [get_eq _ _ hb] at hy
   step as ⟨o, hoa⟩
@@ -65,31 +65,31 @@ theorem earlier_spec (inst : fictionet_network.heap.Before T) (lt : T → T → 
   rw [hp]
   simp
 
-theorem push_loop_unfold (inst : fictionet_network.heap.Before T) (rows : Slice (Option T))
+theorem push_loop_unfold (inst : fictionet_wire.heap.Before T) (rows : Slice (Option T))
     (at' : Usize) :
-    fictionet_network.heap.push_loop inst rows at' =
-      Std.bind (fictionet_network.heap.push_loop.body inst rows at') (fun r =>
+    fictionet_wire.heap.push_loop inst rows at' =
+      Std.bind (fictionet_wire.heap.push_loop.body inst rows at') (fun r =>
         match r with
-        | cont x => fictionet_network.heap.push_loop inst x.1 x.2
+        | cont x => fictionet_wire.heap.push_loop inst x.1 x.2
         | done x => ok x) := by
-  unfold fictionet_network.heap.push_loop
+  unfold fictionet_wire.heap.push_loop
   conv_lhs => rw [loop]
   congr 1
   funext r
   rcases r with ⟨a, b⟩ | x <;> rfl
 
-theorem push_loop_spec (inst : fictionet_network.heap.Before T) (lt : T → T → Bool) (o : Order lt)
+theorem push_loop_spec (inst : fictionet_wire.heap.Before T) (lt : T → T → Bool) (o : Order lt)
     (hp : PureB inst lt) (len : Nat) :
     ∀ (n : Nat) (rows : Slice (Option T)) (at' : Usize), at'.val = n →
       UpInv lt rows.val len at'.val →
-      fictionet_network.heap.push_loop inst rows at' ⦃ r => Heap lt r.val len ∧
+      fictionet_wire.heap.push_loop inst rows at' ⦃ r => Heap lt r.val len ∧
         (contents r.val len).Perm (contents rows.val len) ∧ r.val.length = rows.val.length ⦄ := by
   intro n
   induction n using Nat.strong_induction_on with
   | _ n ih =>
     intro rows at' hn inv
     rw [push_loop_unfold]
-    simp only [fictionet_network.heap.push_loop.body]
+    simp only [fictionet_wire.heap.push_loop.body]
     split
     · rename_i hpos
       have hpos' : 0 < at'.val := by scalar_tac
@@ -130,13 +130,13 @@ theorem push_loop_spec (inst : fictionet_network.heap.Before T) (lt : T → T �
       exact ⟨up_done inv (Or.inl hz'), List.Perm.refl _, trivial⟩
 
 /-- `push` adds an item to the heap, in the row after its last. -/
-theorem push_spec (inst : fictionet_network.heap.Before T) (lt : T → T → Bool) (o : Order lt)
+theorem push_spec (inst : fictionet_wire.heap.Before T) (lt : T → T → Bool) (o : Order lt)
     (hp : PureB inst lt) (rows : Slice (Option T)) (len : Usize) (item : T)
     (h : Heap lt rows.val len.val) (hroom : len.val < rows.val.length) :
-    fictionet_network.heap.push inst rows len item ⦃ r => Heap lt r.val (len.val + 1) ∧
+    fictionet_wire.heap.push inst rows len item ⦃ r => Heap lt r.val (len.val + 1) ∧
       (contents r.val (len.val + 1)).Perm (contents rows.val len.val ++ [item]) ∧
       r.val.length = rows.val.length ⦄ := by
-  unfold fictionet_network.heap.push
+  unfold fictionet_wire.heap.push
   step as ⟨o', back, ho, hback⟩
   step as ⟨rows1, hrows1⟩
   · subst hback; simp [Slice.set_val_eq]; exact hroom
@@ -172,14 +172,14 @@ theorem push_spec (inst : fictionet_network.heap.Before T) (lt : T → T → Boo
 
 /-- `smaller` picks the child that comes out first, the left among equals:
 neither child comes out before it. -/
-theorem smaller_spec (inst : fictionet_network.heap.Before T) (lt : T → T → Bool) (o : Order lt)
+theorem smaller_spec (inst : fictionet_wire.heap.Before T) (lt : T → T → Bool) (o : Order lt)
     (hp : PureB inst lt) (rows : Slice (Option T)) (len left : Usize)
     (hle : len.val ≤ rows.val.length)
     (full : ∀ i, i < len.val → (get rows.val i).isSome) (hl : left.val < len.val) :
-    fictionet_network.heap.smaller inst rows len left ⦃ c =>
+    fictionet_wire.heap.smaller inst rows len left ⦃ c =>
       (c.val = left.val ∨ c.val = left.val + 1) ∧ c.val < len.val ∧
       ∀ d, d < len.val → (d = left.val ∨ d = left.val + 1) → Ge lt rows.val d c.val ⦄ := by
-  unfold fictionet_network.heap.smaller
+  unfold fictionet_wire.heap.smaller
   have self : ∀ d, Ge lt rows.val d d := by
     intro d u v hu hv; rw [hu] at hv; cases hv; exact o.irrefl u
   step as ⟨right, hright⟩
@@ -217,24 +217,24 @@ theorem smaller_spec (inst : fictionet_network.heap.Before T) (lt : T → T → 
         cases hu; cases hv
         rw [← hb]; simpa using hbf
 
-theorem pop_loop_unfold (inst : fictionet_network.heap.Before T) (rows : Slice (Option T))
+theorem pop_loop_unfold (inst : fictionet_wire.heap.Before T) (rows : Slice (Option T))
     (rest at' : Usize) :
-    fictionet_network.heap.pop_loop inst rows rest at' =
-      Std.bind (fictionet_network.heap.pop_loop.body inst rest rows at') (fun r =>
+    fictionet_wire.heap.pop_loop inst rows rest at' =
+      Std.bind (fictionet_wire.heap.pop_loop.body inst rest rows at') (fun r =>
         match r with
-        | cont x => fictionet_network.heap.pop_loop inst x.1 rest x.2
+        | cont x => fictionet_wire.heap.pop_loop inst x.1 rest x.2
         | done x => ok x) := by
-  unfold fictionet_network.heap.pop_loop
+  unfold fictionet_wire.heap.pop_loop
   conv_lhs => rw [loop]
   congr 1
   funext r
   rcases r with ⟨a, b⟩ | x <;> rfl
 
-theorem pop_loop_spec (inst : fictionet_network.heap.Before T) (lt : T → T → Bool) (o : Order lt)
+theorem pop_loop_spec (inst : fictionet_wire.heap.Before T) (lt : T → T → Bool) (o : Order lt)
     (hp : PureB inst lt) (rest : Usize) :
     ∀ (n : Nat) (rows : Slice (Option T)) (at' : Usize), rest.val - at'.val = n → at'.val ≤ rest.val →
       DownInv lt rows.val rest.val at'.val →
-      fictionet_network.heap.pop_loop inst rows rest at' ⦃ r => Heap lt r.val rest.val ∧
+      fictionet_wire.heap.pop_loop inst rows rest at' ⦃ r => Heap lt r.val rest.val ∧
         (contents r.val rest.val).Perm (contents rows.val rest.val) ∧
         r.val.length = rows.val.length ⦄ := by
   intro n
@@ -243,7 +243,7 @@ theorem pop_loop_spec (inst : fictionet_network.heap.Before T) (lt : T → T →
     intro rows at' hn hat inv
     have hla := inv.le
     rw [pop_loop_unfold]
-    simp only [fictionet_network.heap.pop_loop.body]
+    simp only [fictionet_wire.heap.pop_loop.body]
     have nochild : rest.val ≤ 2 * at'.val + 1 → Heap lt rows.val rest.val := by
       intro hge
       apply down_done inv
@@ -293,12 +293,12 @@ theorem pop_loop_spec (inst : fictionet_network.heap.Before T) (lt : T → T →
       exact ⟨nochild (by omega), List.Perm.refl _, trivial⟩
 
 /-- `pop` takes out an item no item of the heap comes out before. -/
-theorem pop_spec (inst : fictionet_network.heap.Before T) (lt : T → T → Bool) (o : Order lt)
+theorem pop_spec (inst : fictionet_wire.heap.Before T) (lt : T → T → Bool) (o : Order lt)
     (hp : PureB inst lt) (rows : Slice (Option T)) (len : Usize) (h : Heap lt rows.val len.val) :
-    fictionet_network.heap.pop inst rows len ⦃ r =>
+    fictionet_wire.heap.pop inst rows len ⦃ r =>
       (len.val = 0 → r.1 = none ∧ r.2 = rows) ∧
       (0 < len.val → ∃ x, Popped lt rows.val len.val r.1 r.2.val x) ⦄ := by
-  unfold fictionet_network.heap.pop
+  unfold fictionet_wire.heap.pop
   have hle := h.le
   split
   · rename_i hz
@@ -382,12 +382,12 @@ end NetHeap
 namespace NetRanked
 
 theorem vacate_loop_unfold {T : Type} (rows : Slice (Option T)) (count at' : Usize) :
-    fictionet_network.heap.vacate_loop rows count at' =
-      Std.bind (fictionet_network.heap.vacate_loop.body count rows at') (fun r =>
+    fictionet_wire.heap.vacate_loop rows count at' =
+      Std.bind (fictionet_wire.heap.vacate_loop.body count rows at') (fun r =>
         match r with
-        | cont x => fictionet_network.heap.vacate_loop x.1 count x.2
+        | cont x => fictionet_wire.heap.vacate_loop x.1 count x.2
         | done x => ok x) := by
-  unfold fictionet_network.heap.vacate_loop
+  unfold fictionet_wire.heap.vacate_loop
   conv_lhs => rw [loop]
   congr 1
   funext r
@@ -397,7 +397,7 @@ theorem vacate_loop_unfold {T : Type} (rows : Slice (Option T)) (count at' : Usi
 theorem vacate_loop_spec {T : Type} (count : Usize) :
     ∀ (n : Nat) (rows : Slice (Option T)) (at' : Usize), count.val - at'.val = n →
       at'.val ≤ count.val → count.val ≤ rows.val.length →
-      fictionet_network.heap.vacate_loop rows count at' ⦃ r =>
+      fictionet_wire.heap.vacate_loop rows count at' ⦃ r =>
         r.val.length = rows.val.length ∧
         ∀ i : Nat, r.val[i]? = if at'.val ≤ i ∧ i < count.val then some none else rows.val[i]? ⦄ := by
   intro n
@@ -405,14 +405,14 @@ theorem vacate_loop_spec {T : Type} (count : Usize) :
   | zero =>
     intro rows at' hn hle hc
     rw [vacate_loop_unfold]
-    simp only [fictionet_network.heap.vacate_loop.body]
+    simp only [fictionet_wire.heap.vacate_loop.body]
     have hge : ¬ at' < count := by scalar_tac
     simp only [hge, ↓reduceIte, bind_ok, spec_ok]
     exact ⟨by simp, fun i => by rw [iteF (by omega)]⟩
   | succ n ih =>
     intro rows at' hn hle hc
     rw [vacate_loop_unfold]
-    simp only [fictionet_network.heap.vacate_loop.body]
+    simp only [fictionet_wire.heap.vacate_loop.body]
     have hlt : at' < count := by scalar_tac
     have hb : at'.val < rows.val.length := by omega
     simp only [hlt, ↓reduceIte]
@@ -440,10 +440,10 @@ theorem vacate_loop_spec {T : Type} (count : Usize) :
 /-- `vacate` empties the first `count` rows, or refuses and changes nothing
 when there are fewer. -/
 theorem vacate_spec {T : Type} (rows : Slice (Option T)) (count : Usize) :
-    fictionet_network.heap.vacate rows count ⦃ r =>
+    fictionet_wire.heap.vacate rows count ⦃ r =>
       (r.1 = decide (count.val ≤ rows.val.length)) ∧ r.2.val.length = rows.val.length ∧
       ∀ i : Nat, r.2.val[i]? = if r.1 ∧ i < count.val then some none else rows.val[i]? ⦄ := by
-  unfold fictionet_network.heap.vacate
+  unfold fictionet_wire.heap.vacate
   dsimp only
   split
   · rename_i hlt

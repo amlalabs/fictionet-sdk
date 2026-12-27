@@ -3,9 +3,9 @@ module
 public import WireProofs.Lemmas.Model
 public import WireProofs.Effect.Setup.Config
 public import WireProofs.Effect.Ranked.New
-import all FictionetNetwork.Groups.Network_new
-import all FictionetNetwork.Groups.prepare_loop_body
-import all FictionetNetwork.Groups.setup_Size_of
+import all FictionetWire.Groups.Network_new
+import all FictionetWire.Groups.prepare_loop_body
+import all FictionetWire.Groups.setup_Size_of
 
 @[expose] public section
 
@@ -60,7 +60,7 @@ structure NewNetPost (cfg : NetSetup.Config) (c : NetworkSpec.Config) (memory : 
   drops_zero : countsOf m.drops = (NetworkSpec.initial c).drops
 
 /-- Postcondition of `Size::of`. -/
-structure SizeOfPost (ports v4 v6 : Usize) (size : fictionet_network.setup.Size) : Prop where
+structure SizeOfPost (ports v4 v6 : Usize) (size : fictionet_wire.setup.Size) : Prop where
   ports_eq : size.ports = ports
   routes_eq : size.routes.val = v4.val + v6.val
   v4_nodes_eq : size.v4_nodes.val = 1 + 32 * v4.val
@@ -68,7 +68,7 @@ structure SizeOfPost (ports v4 v6 : Usize) (size : fictionet_network.setup.Size)
 
 theorem link_holds (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : CInv cfg c)
     (port : Usize) (hp : port.val < c.links.length) :
-    fictionet_network.setup.Config.link mem cfg port ⦃ o =>
+    fictionet_wire.setup.Config.link mem cfg port ⦃ o =>
       ∃ l, o = some l ∧ l.holds.val = roomOf c port.val ⦄ := by
   apply WP.spec_mono (link_spec cfg c h port)
   intro o ho
@@ -81,12 +81,12 @@ theorem link_holds (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : CInv cf
     simp only [roomOf, ← ho, Option.map_some, Option.getD_some, specLink]
 
 theorem prepare_loop_unfold (cfg : NetSetup.Config) (lanes : Slice Lane) (ports port : Usize) :
-    fictionet_network.prepare_loop mem cfg lanes ports port =
-      Std.bind (fictionet_network.prepare_loop.body mem cfg ports lanes port) (fun r =>
+    fictionet_wire.prepare_loop mem cfg lanes ports port =
+      Std.bind (fictionet_wire.prepare_loop.body mem cfg ports lanes port) (fun r =>
         match r with
-        | cont x => fictionet_network.prepare_loop mem cfg x.1 ports x.2
+        | cont x => fictionet_wire.prepare_loop mem cfg x.1 ports x.2
         | done x => ok x) := by
-  unfold fictionet_network.prepare_loop
+  unfold fictionet_wire.prepare_loop
   conv_lhs => rw [loop]
   congr 1
   funext r
@@ -98,7 +98,7 @@ theorem prepare_loop_spec (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : 
     (ports : Usize) (hports : ports.val = c.links.length) :
     ∀ (n : Nat) (lanes : Slice Lane) (port : Usize), ports.val - port.val = n →
       port.val ≤ ports.val → ports.val ≤ lanes.val.length → Roomy c lanes port.val →
-      fictionet_network.prepare_loop mem cfg lanes ports port ⦃ r =>
+      fictionet_wire.prepare_loop mem cfg lanes ports port ⦃ r =>
         r.1 = true ∧ r.2.val.length = lanes.val.length ∧
         ∀ t (ht : t < lanes.val.length) (ht' : t < r.2.val.length),
           (port.val ≤ t → t < ports.val →
@@ -109,7 +109,7 @@ theorem prepare_loop_spec (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : 
   | zero =>
     intro lanes port hn hle hlen hroomy
     rw [prepare_loop_unfold]
-    simp only [fictionet_network.prepare_loop.body]
+    simp only [fictionet_wire.prepare_loop.body]
     have hge : ¬ port < ports := by scalar_tac
     simp only [hge, ↓reduceIte, bind_ok]
     rw [spec_ok]
@@ -117,7 +117,7 @@ theorem prepare_loop_spec (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : 
   | succ n ih =>
     intro lanes port hn hle hlen hroomy
     rw [prepare_loop_unfold]
-    simp only [fictionet_network.prepare_loop.body]
+    simp only [fictionet_wire.prepare_loop.body]
     have hlt : port < ports := by scalar_tac
     have hpl : port.val < c.links.length := by scalar_tac
     simp only [hlt, ↓reduceIte]
@@ -165,12 +165,12 @@ theorem prepare_loop_spec (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : 
 row for each packet each link holds. -/
 theorem prepare_spec (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : CInv cfg c)
     (lanes : Slice Lane) (hlen : c.links.length ≤ lanes.val.length) (hroomy : Roomy c lanes 0) :
-    fictionet_network.prepare mem cfg lanes ⦃ r =>
+    fictionet_wire.prepare mem cfg lanes ⦃ r =>
       r.1 = true ∧ r.2.val.length = lanes.val.length ∧
       ∀ t (ht : t < lanes.val.length) (ht' : t < r.2.val.length),
         (t < c.links.length → Emptied (roomOf c t) (lanes.val[t]) (r.2.val[t])) ∧
         (c.links.length ≤ t → r.2.val[t] = lanes.val[t]) ⦄ := by
-  unfold fictionet_network.prepare
+  unfold fictionet_wire.prepare
   step with ports_spec cfg c h as ⟨ports, hports⟩
   split
   · rename_i hlt
@@ -190,9 +190,9 @@ theorem new_spec (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : CInv cfg 
     (hroomy : Roomy c memory.lanes 0) (horder : c.links.length ≤ memory.order.val.length)
     (hplaces : c.links.length ≤ memory.places.val.length)
     (htimes : c.links.length ≤ memory.times.val.length) :
-    fictionet_network.Network.new mem cfg memory ⦃ r =>
+    fictionet_wire.Network.new mem cfg memory ⦃ r =>
       ∃ m : Net, r = some m ∧ NewNetPost cfg c memory m ⦄ := by
-  unfold fictionet_network.Network.new
+  unfold fictionet_wire.Network.new
   simp only [mem_lanes_mut, asMut_ok, bind_ok, uncurry_apply_pair]
   step with prepare_spec cfg c h memory.lanes hlanes hroomy as ⟨b, lanes1, h1, h2, h3⟩
   subst h1
@@ -223,9 +223,9 @@ theorem new_spec (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : CInv cfg 
 IPv4 routes and `v6` IPv6 routes needs, when they fit a machine word. -/
 theorem size_of_spec (ports v4 v6 : Usize) (h4 : v4.val ≤ (Usize.max - 1) / 32)
     (h6 : v6.val ≤ (Usize.max - 1) / 128) (hs : v4.val + v6.val ≤ Usize.max) :
-    fictionet_network.setup.Size.of ports v4 v6 ⦃ o =>
+    fictionet_wire.setup.Size.of ports v4 v6 ⦃ o =>
       ∃ size, o = some size ∧ SizeOfPost ports v4 v6 size ⦄ := by
-  unfold fictionet_network.setup.Size.of
+  unfold fictionet_wire.setup.Size.of
   have hmax : (core.num.Usize.MAX).val = Usize.max := rfl
   step as ⟨i, hi⟩
   step as ⟨i1, hi1⟩
