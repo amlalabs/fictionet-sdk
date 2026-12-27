@@ -21,7 +21,7 @@ Window sizes are expressed in octets with explicit `smss > 0` (matching
 RFC 9438 §4.1's byte-unit formulation) alongside segment-unit forms
 (`*Segs`, recovered at `smss = 1`); all times are in seconds. Implementation
 limits, fixed-point scaling, and integer quantization error bounds belong in
-`layers/tcp/verification/`, not in this protocol specification.
+`crates/layers/tcp/verification/`, not in this protocol specification.
 
 | RFC 9438 section | Requirement | Definition |
 | --- | --- | --- |

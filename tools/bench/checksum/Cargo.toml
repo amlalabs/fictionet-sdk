@@ -20,7 +20,7 @@ cc = "1"
 [dev-dependencies]
 divan = "0.1"
 fictionet-bench-support = { path = "../support" }
-fictionet-codec = { path = "../../../base/codec" }
+fictionet-codec = { path = "../../../crates/base/codec" }
 internet-checksum = "=0.2.1"
 
 [[bench]]

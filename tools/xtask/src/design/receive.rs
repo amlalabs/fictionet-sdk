@@ -277,7 +277,7 @@ impl<'ast> Visit<'ast> for Calls {
 
 fn check_proof(root: &Path, proof: Proof, out: &mut impl Write) -> io::Result<bool> {
     let path = root
-        .join("layers/tcp/verification/TcpLayer")
+        .join("crates/layers/tcp/verification/TcpLayer")
         .join(proof.file);
     let exists = fs::exists(&path)?
         && text::lean(&fs::read_to_string(&path)?)
@@ -300,7 +300,7 @@ fn check_proof(root: &Path, proof: Proof, out: &mut impl Write) -> io::Result<bo
 }
 
 pub fn check(root: &Path, out: &mut impl Write) -> io::Result<bool> {
-    let source = root.join("layers/tcp/src");
+    let source = root.join("crates/layers/tcp/src");
     let mut unseen: BTreeSet<usize> = (0..SITES.len()).collect();
     let mut held = true;
     for path in text::files(&source, "rs")? {
@@ -345,7 +345,7 @@ pub fn check(root: &Path, out: &mut impl Write) -> io::Result<bool> {
         held = false;
         writeln!(
             out,
-            "error: tcp one receive path: missing {callee} call in layers/tcp/src/{file} {caller}"
+            "error: tcp one receive path: missing {callee} call in crates/layers/tcp/src/{file} {caller}"
         )?;
     }
     let mut checked = BTreeSet::new();

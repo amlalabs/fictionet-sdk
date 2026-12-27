@@ -2,7 +2,7 @@
 
 The spec in `DhcpProtoSpec.lean` and `DhcpBehavior.lean` states the RFCs
 (RFC 2131, RFC 2132, RFC 6842). This file lists every place the
-implementation in `engines/dhcp` knowingly does something the RFC text does
+implementation in `crates/engines/dhcp` knowingly does something the RFC text does
 not require, or picks one reading of text that allows several. Real peers'
 deviations are in `OBSERVED.md`, not here.
 

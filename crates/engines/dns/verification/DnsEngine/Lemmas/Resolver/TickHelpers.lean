@@ -1,0 +1,294 @@
+import DnsEngine.Inv.Resolver
+import DnsEngine.Record.Resolver.WithRow
+import DnsEngine.Effect.Lookup.Rotate
+import DnsEngine.Effect.Lookup.CountSend
+import DnsEngine.Effect.Lookup.ArmServer
+import DnsEngine.Effect.Lookup.Record
+import DnsEngine.Effect.Lookup.IsNext
+import DnsEngine.Effect.Tick.ClearQueries
+import DnsEngine.Effect.Tick.Finish
+import DnsEngine.Effect.Slots.RemoveAt
+import DnsEngine.Effect.Retry.Spend
+
+/-! # The invariant through `Transition.tick`
+
+Each translated function of `crates/engines/dns/src/tick.rs`, `retry.rs` and
+`lookup.rs` a tick runs keeps `Inv`: `finish` queues a failure that is never
+an absence, `send` queues a query whose question is its row's, whose ID and
+port are the draw, and whose UDP route `udp_route` chose, `start_open` and
+`close_idle` queue connects and closes, and nothing else writes the queue,
+the rows' questions and offers, or the draw (other than to clear it). -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns
+
+namespace DnsResolverInv
+
+
+variable {L S A C Q P X : Usize}
+
+/-! ## Rows -/
+
+theorem SameKey.trans {p q r : Pending S A} (h1 : SameKey p q) (h2 : SameKey q r) :
+    SameKey p r :=
+  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
+
+/-- `record` keeps a row's question, current name and offered size. -/
+theorem record_same (p : Pending S A) (server : Usize) (attempt : Attempt)
+    (delay : U64) (retry : U32) (all_in : Bool) :
+    Ok (lookup.record p server attempt delay retry all_in) (SameKey p) := by
+  intro p' h
+  have k := ((DnsEffect.Lookup.record_effect p p' server attempt delay retry all_in).mp h).same
+  have hq : p'.request = p.request := k .request (by decide)
+  exact ⟨by rw [hq], k .current (by decide), k .udpSize (by decide)⟩
+
+/-! ## The record of transmissions (RFC 1035 7.1) -/
+
+theorem spec_ok {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
+    ∃ v, m = ok v ∧ P v := by
+  cases m <;> simp_all
+
+theorem u32_succ {x z : U32} (h : x + 1#u32 = ok z) : z.val = x.val + 1 := by
+  have := UScalar.add_equiv x 1#u32
+  rw [h] at this
+  simp at this
+  omega
+
+theorem u32_pred {x z : U32} (h : x - 1#u32 = ok z) : z.val + 1 = x.val := by
+  have := UScalar.sub_equiv x 1#u32
+  rw [h] at this
+  simp at this
+  omega
+
+theorem usize_succ {x z : Usize} (h : x + 1#usize = ok z) : z.val = x.val + 1 := by
+  have := UScalar.add_equiv x 1#usize
+  rw [h] at this
+  simp at this
+  omega
+
+/-- `index_usize`, in bounds. -/
+theorem arr_index {α : Type _} {n : Usize} (v : Array α n) (i : Usize) (x : α)
+    (h : Array.index_usize v i = ok x) :
+    ∃ hi : i.val < n.val, x = v.val[i.val]'(by rw [v.property]; exact hi) := by
+  by_cases hs : i.val < n.val
+  · have hl : i.val < v.val.length := by rw [v.property]; exact hs
+    have hidx : Array.index_usize v i = ok (v.val[i.val]'hl) := by
+      simp [Array.index_usize, List.getElem?_eq_getElem hl]
+    rw [hidx, ok_eq_ok] at h
+    exact ⟨hs, h.symm⟩
+  · have hl : ¬ i.val < v.val.length := by rw [v.property]; exact hs
+    have hidx : Array.index_usize v i = fail .arrayOutOfBounds := by
+      simp [Array.index_usize, 
+        List.getElem?_eq_none (by omega : v.val.length ≤ i.val)]
+    rw [hidx] at h
+    exact absurd h fail_not_ok
+
+/-- `update`, in bounds. -/
+theorem arr_update {α : Type _} {n : Usize} (v : Array α n) (i : Usize) (x : α) (v' : Array α n)
+    (hi : i.val < n.val) (h : Array.update v i x = ok v') : v'.val = v.val.set i.val x := by
+  obtain ⟨w, hw, hwv⟩ := spec_ok (Array.update_spec v i x (by simpa [v.property] using hi))
+  rw [hw, ok_eq_ok] at h
+  subst h hwv
+  simp [Array.set_val_eq]
+
+theorem take_set_succ {α : Type _} (l : List α) (n : Nat) (x : α) (h : n < l.length) :
+    (l.set n x).take (n + 1) = l.take n ++ [x] := by
+  rw [List.take_add_one, List.getElem?_set_self h, List.take_set, List.set_eq_of_length_le (by simp)]
+  rfl
+
+theorem sendsIn_snoc (es : List Sent) (e : Sent) (j : Nat) (tcp : Bool) :
+    sendsIn (es ++ [e]) j tcp =
+      sendsIn es j tcp + (if e.server.val = j ∧ e.tcp = tcp then 1 else 0) := by
+  unfold sendsIn
+  rw [List.filter_append, List.length_append]
+  by_cases hc : e.server.val = j ∧ e.tcp = tcp
+  · obtain ⟨h1, h2⟩ := hc
+    simp [h1, h2]
+  · simp only [hc, ↓reduceIte]
+    have : (e.server.val == j && e.tcp == tcp) = false := by
+      simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne, ne_eq]
+      by_cases h1 : e.server.val = j
+      · exact Or.inr (fun h2 => hc ⟨h1, h2⟩)
+      · exact Or.inl h1
+    simp [this]
+
+/-- A server `is_next` picks has had fewer than `retry_limit` sends on the
+row's transport (`lookup::eligible`). -/
+theorem is_next_elig (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool)
+    (h : lookup.is_next p server retry all_in = ok true) (hs : server.val < S.val) :
+    (if p.tcp then (p.tcp_sends.val[server.val]'(by rw [p.tcp_sends.property]; exact hs)).val
+      else (p.udp_sends.val[server.val]'(by rw [p.udp_sends.property]; exact hs)).val) <
+      retry.val := by
+  rw [DnsEffect.Lookup.is_next_eq, ok_eq_ok] at h
+  unfold DnsEffect.Lookup.isNextAt DnsEffect.Lookup.eligibleAt DnsEffect.Lookup.sendsAt at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨-, hlt⟩, -⟩ := h
+  have hlt' := (UScalar.lt_equiv _ _).mp hlt
+  cases ht : p.tcp with
+  | true =>
+    simp only [ht, ↓reduceIte, List.getD, List.getElem?_eq_getElem
+      (show server.val < p.tcp_sends.val.length by rw [p.tcp_sends.property]; exact hs),
+      Option.getD_some] at hlt' ⊢
+    exact hlt'
+  | false =>
+    simp only [ht, Bool.false_eq_true, ↓reduceIte, List.getD, List.getElem?_eq_getElem
+      (show server.val < p.udp_sends.val.length by rw [p.udp_sends.property]; exact hs),
+      Option.getD_some] at hlt' ⊢
+    exact hlt'
+
+/-- RFC 1035 7.1: `record` of a send to an eligible server keeps the row's
+`RowOk`: one more entry in its record, one less unit of work, and the
+counter of that server and transport one higher and still within
+`retry_limit`. -/
+theorem record_rowOk {cfg : Config P X} (p : Pending S A) (server : Usize)
+    (attempt : Attempt) (delay : U64) (retry : U32) (all_in : Bool) (hrow : RowOk cfg p)
+    (hS : S.val ≤ 64) (hA : cfg.work_limit.val ≤ A.val) (hs : server.val < S.val)
+    (helig : (if p.tcp then (p.tcp_sends.val[server.val]'(by rw [p.tcp_sends.property]; exact hs)).val
+      else (p.udp_sends.val[server.val]'(by rw [p.udp_sends.property]; exact hs)).val) <
+      cfg.retry_limit.val) :
+    Ok (lookup.record p server attempt delay retry all_in) (RowOk cfg) := by
+  intro p' h
+  have hk := record_same p server attempt delay retry all_in p' h
+  have run := (DnsEffect.Lookup.record_effect p p' server attempt delay retry all_in).mp h
+  have hcn := run.counts
+  match run with
+  | .mk (p1 := p1) (p2 := p2) (sents := sents) (sc := sc) (n := n) (r := r) (rot := rot)
+      (log := log) (cnt := cnt) (arm := arm) .. =>
+  rw [DnsEffect.Lookup.arm_server_eq, ok.injEq] at arm
+  have fa := DnsEffect.Lookup.armed_frame
+    { p2 with
+      next := n, remaining := r, middle_size_tried := DnsEffect.Lookup.middleTried p2,
+      preferred := none } server
+  have k1 := ((DnsEffect.Lookup.rotate_effect _ _ _ _ _).mp rot).same
+  have k2 := ((DnsEffect.Lookup.count_send_effect _ _ _).mp cnt).same
+  have f1 : p'.sent = p2.sent := by rw [← arm]; exact fa .sent (by decide)
+  have f2 : p'.sent_count = p2.sent_count := by rw [← arm]; exact fa .sentCount (by decide)
+  have e1 : p'.sent = sents := f1.trans (k2 .sent (by decide))
+  have e2 : p'.sent_count = sc := f2.trans (k2 .sentCount (by decide))
+  have hs1 : p1.sent = p.sent := k1 .sent (by decide)
+  have hsc1 : p1.sent_count = p.sent_count := k1 .sentCount (by decide)
+  have htcp1 : p1.tcp = p.tcp := k1 .tcp (by decide)
+  have hwork := hcn.work
+  have hcur := hrow.current; have hnm := hrow.name_ok; have hqt := hrow.not_axfr
+  have hud := hrow.udp_size_le; have hco := hrow.count_ok; have hw := hco.work
+  have hlt : p1.sent_count.val < A.val := by rw [hsc1]; omega
+  cases log with
+  | full hf => omega
+  | room _ hinc =>
+  have hcast' : (DnsEffect.Lookup.sentEntry server p1.tcp).server.val = server.val := by
+    simp only [DnsEffect.Lookup.sentEntry, UScalar.cast_val_eq]
+    apply Nat.mod_eq_of_lt
+    show server.val < 2 ^ 8
+    omega
+  have hlen : p1.sent_count.val < p1.sent.val.length := by rw [p1.sent.property]; exact hlt
+  have hsc := usize_succ hinc
+  have hxt : (DnsEffect.Lookup.sentEntry server p1.tcp).tcp = p.tcp := htcp1
+  have hrec : recordOf p' = recordOf p ++ [DnsEffect.Lookup.sentEntry server p1.tcp] := by
+    unfold recordOf
+    rw [e1, e2, Std.Array.set_val_eq, hsc, take_set_succ _ _ _ hlen, hs1, hsc1]
+  obtain ⟨hq, hc, hu⟩ := hk
+  refine {
+    current := (by rw [hc, hq, hcur]),
+    name_ok := (by rw [hq]; exact hnm),
+    not_axfr := (by rw [hq]; exact hqt),
+    udp_size_le := (by rw [hu]; exact hud),
+    count_ok := {
+      work := ?_, udp_le := fun j => ?_, tcp_le := fun j => ?_,
+      udp_eq := fun j hjS => ?_, tcp_eq := fun j hjS => ?_ } }
+  · rw [e2, hsc, hsc1]
+    omega
+  · rw [hrec, sendsIn_snoc]
+    simp only [hxt, hcast']
+    · by_cases hc1 : server.val = j ∧ p.tcp = false
+      · obtain ⟨rfl, htf⟩ := hc1
+        have := hco.udp_eq server.val hs
+        simp only [htf, Bool.false_eq_true, ↓reduceIte] at helig
+        simp only [htf, and_self, ↓reduceIte]
+        omega
+      · simp only [hc1, ↓reduceIte]; exact hco.udp_le j
+  · rw [hrec, sendsIn_snoc]
+    simp only [hxt, hcast']
+    · by_cases hc1 : server.val = j ∧ p.tcp = true
+      · obtain ⟨rfl, htf⟩ := hc1
+        have := hco.tcp_eq server.val hs
+        simp only [htf, ↓reduceIte] at helig
+        simp only [htf, and_self, ↓reduceIte]
+        omega
+      · simp only [hc1, ↓reduceIte]; exact hco.tcp_le j
+  · rw [hrec, sendsIn_snoc]
+    simp only [hxt, hcast', hcn.udp j hjS, hco.udp_eq j hjS]
+    by_cases hjs : j = server.val
+    · subst hjs; simp
+    · have : ¬ server.val = j := fun h => hjs h.symm
+      simp [hjs, this]
+  · rw [hrec, sendsIn_snoc]
+    simp only [hxt, hcast', hcn.tcp j hjS, hco.tcp_eq j hjS]
+    by_cases hjs : j = server.val
+    · subst hjs; simp
+    · have : ¬ server.val = j := fun h => hjs h.symm
+      simp [hjs, this]
+
+/-! ## Finishing a lookup -/
+
+theorem clear_queries_inv {cfg : Config P X} {d : List (U16 × U16)}
+    (s : Dns L S A C Q P X) (slot : Usize) (h : Inv cfg d s) :
+    Ok (tick.Dns.clear_queries s slot) (Inv cfg d) := by
+  intro s' h'
+  match (DnsEffect.Tick.clear_queries_effect s s' slot).mp h' with
+  | .none .. => exact h
+  | .dropped (drop := drop) .. => exact h.output rfl (drop_where_good _ _ _ h.queue _ drop) rfl rfl
+
+theorem remove_at_rows {T : Type} {N : Usize} (inst : core.marker.Copy T) (s : slots.Slots T N)
+    (at_ : Usize) : Ok (slots.Slots.remove_at inst s at_) (fun s' => s'.rows = s.rows) :=
+  fun s' h => ((DnsEffect.Slots.remove_at_effect inst s s' at_).mp h).rows
+
+theorem finish_inv {cfg : Config P X} {d : List (U16 × U16)}
+    (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure) (h : Inv cfg d s)
+    (hwhy : why ≠ .NoData ∧ why ≠ .NameError) :
+    Ok (tick.Dns.finish s at_ why) (Inv cfg d) := by
+  intro s' h'
+  match (DnsEffect.Tick.finish_effect s s' at_ why).mp h' with
+  | .outside .. => exact h
+  | .failed (row := row) (lookups := lookups) (q := q) (remove := remove) (drop := drop)
+      (enqueue := enqueue) .. =>
+    refine enqueue_inv _ (Queued.Failed row.request.handle why) ?_ hwhy s' enqueue
+    exact h.output rfl (drop_where_good _ _ _ h.queue q drop) (remove_at_rows _ s.lookups at_ lookups remove) rfl
+
+theorem timeout_ok : Failure.Timeout ≠ .NoData ∧ Failure.Timeout ≠ .NameError := by
+  constructor <;> intro h <;> cases h
+theorem exhausted_ok : Failure.Exhausted ≠ .NoData ∧ Failure.Exhausted ≠ .NameError := by
+  constructor <;> intro h <;> cases h
+theorem no_servers_ok : Failure.NoServers ≠ .NoData ∧ Failure.NoServers ≠ .NameError := by
+  constructor <;> intro h <;> cases h
+theorem truncated_ok : Failure.Truncated ≠ .NoData ∧ Failure.Truncated ≠ .NameError := by
+  constructor <;> intro h <;> cases h
+theorem edns_unavailable_ok :
+    Failure.EdnsUnavailable ≠ .NoData ∧ Failure.EdnsUnavailable ≠ .NameError := by
+  constructor <;> intro h <;> cases h
+
+
+/-- A row written back with its key and its count kept keeps the invariant. -/
+theorem Inv.withRow {cfg : Config P X} {d : List (U16 × U16)}
+    {s : Dns L S A C Q P X} (h : Inv cfg d s) {slot : Usize} {row row' : Pending S A}
+    (read : Array.index_usize s.lookups.rows slot = ok row) (hk : SameKey row row')
+    (hc : SameCount row row') : Inv cfg d (DnsResolverRecord.withRow s slot row') := by
+  obtain ⟨hsl, rfl⟩ := rows_index _ _ _ read
+  exact h.row slot _ (rowOk_of_same (rowsOk_get h.rows slot hsl) hk hc) rfl rfl rfl rfl
+
+theorem spend_inv {cfg : Config P X} {d : List (U16 × U16)}
+    (s : Dns L S A C Q P X) (slot : Usize) (h : Inv cfg d s) :
+    Ok (retry.Dns.spend s slot) (Inv cfg d) := by
+  intro s' h'
+  match (DnsEffect.Retry.spend_effect s s' slot).mp h' with
+  | .spent (row := row) (rem := rem) (read := read) (take := take) .. =>
+    have hv := u32_pred take
+    have hc : SameCount row { row with remaining := rem } := {
+      sent := rfl
+      sent_count := rfl
+      udp_sends := rfl
+      tcp_sends := rfl
+      remaining_le := by simp only; omega }
+    exact (h.withRow (row' := { row with remaining := rem }) read ⟨rfl, rfl, rfl⟩ hc).same
+      rfl rfl rfl rfl
+  | .idle .. => exact h
+
+end DnsResolverInv
