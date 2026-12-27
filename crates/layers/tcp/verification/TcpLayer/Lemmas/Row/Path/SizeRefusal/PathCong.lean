@@ -7,7 +7,7 @@ import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
 `RowPathCong.of_segment_limit`: after `limit_segment` with
 `Limit::Segment cap` (`SegmentLimitRun`), the row's path facts hold against
 an incarnation whose path limit is the old one cut by `cap` when `cap`
-lowers it (at least the TCP header and `MIN_SEND_MSS`, below the old
+lowers it (at least the TCP header and `MIN_DEVICE_MSS`, below the old
 limit: the `.pathMtuReduced t cap` a `pathLimited` event logs), and the old
 one otherwise (a plain `unsentSeg … (.tooLarge cap)` logs no path event).
 -/
@@ -73,13 +73,13 @@ theorem RowPathCong.of_segment_limit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (h : RowPathCong deviceMtu row inc) {cap : U32} (run : SegmentLimitRun row cap row')
     (pl : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
       cfgPath deviceMtu rb key (rowIpVersion row) inc'.proto =
-        if fixedHeaderLen + minSendMss ≤ cap.val ∧ cap.val < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto
+        if fixedHeaderLen + leastDeviceMss ≤ cap.val ∧ cap.val < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto
         then cap.val else cfgPath deviceMtu rb key (rowIpVersion row) inc.proto) :
     RowPathCong deviceMtu row' inc' := by
   cases run with
   | small below =>
     exact h.of_cfgPath fun rb key => by
-      rw [pl rb key, ite_eq_right (by unfold fixedHeaderLen minSendMss; omega)]
+      rw [pl rb key, ite_eq_right (by unfold fixedHeaderLen leastDeviceMss; omega)]
   | written atLeast rawMssVal mssVal window =>
     rename_i rawMss mss c
     have optVal : (segmentOptions row).val = rowOptions row := by
@@ -97,7 +97,7 @@ theorem RowPathCong.of_segment_limit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
         simp only [Nat.min_def]; split_ifs <;> omega)
       (fun rb key => by
         rw [pl rb key]
-        unfold fixedHeaderLen minSendMss at *
+        unfold fixedHeaderLen leastDeviceMss at *
         simp only [Nat.min_def]
         split_ifs <;> omega)
 
@@ -120,7 +120,7 @@ theorem RowPathCong.of_segment_limit_reduced {Bf Rn : Type} {row row' : conn.Con
     (proto : inc'.proto = proj (entries inc.log ++ [.wire (.pathMtuReduced t cap.val)]))
     (incProto : inc.proto = proj (entries inc.log))
     (lowers : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-      fixedHeaderLen + minSendMss ≤ cap.val ∧ cap.val < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto) :
+      fixedHeaderLen + leastDeviceMss ≤ cap.val ∧ cap.val < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto) :
     RowPathCong deviceMtu row' inc' := by
   refine RowPathCong.of_segment_limit h run fun rb key => ?_
   rw [ite_eq_left (lowers rb key), proto]

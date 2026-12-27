@@ -28,7 +28,7 @@ theorem cut_facts_options_le {B E : Type} (row : conn.Conn B E) :
 /-- The facts of a written size refusal that the row records read. -/
 theorem SegmentLimitWrite.cut_facts {B E : Type} {row after : conn.Conn B E} {cap : Nat}
     (write : SegmentLimitWrite row after cap (match row.agreed.stamps with | .Off => 0 | .On => 12))
-    (atLeast : 48 ≤ cap - 20)
+    (atLeast : 28 ≤ cap - 20)
     (maxLimit : row.send.max.val < seq.LIMIT.val) (unaMax : row.send.una.val ≤ row.send.max.val) :
     ∃ (pathMss sendMss congestionMss congestionWindow : U64) (owes : Bool),
       (row.agreed.send_mss = row.congestion.mss → sendMss = congestionMss) ∧

@@ -77,6 +77,13 @@ pub enum Effect {
 /// be able to forward a datagram of 68 octets without further
 /// fragmentation"): a smaller one reported is not believed.
 pub const MTU_MIN_V4: u32 = 68;
+/// The send MSS before options that a device of `MTU_MIN_V4` octets leaves
+/// past the IP and TCP headers (68 - 40):
+/// the least a limit IP names for this host's own device sets. RFC 9293
+/// section 3.7.1 (MUST-16) takes "the largest transmission size permitted by
+/// the IP layer" with no floor, and IP sends no fragments of its own, so
+/// `MIN_SEND_MSS`, the floor of a peer's MSS option, does not bound it.
+pub const MIN_DEVICE_MSS: u64 = 28;
 /// The smallest IPv4 path MTU a notice sets: a smaller one reported is
 /// taken as this, as IP keeps the path (`fictionet_layer_ip::MIN_PMTU4`,
 /// Linux's `net.ipv4.route.min_pmtu`) and sends on it without DF.
@@ -296,14 +303,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// A direct refusal carries the full segment budget, with carrier
-    /// overhead already deducted. Reject limits below our supported MSS.
+    /// overhead already deducted. A limit below what the smallest device
+    /// leaves (`MIN_DEVICE_MSS`) is not followed.
     pub(crate) fn limit_segment(&mut self, limit: Limit, total: u16, header: u16) {
         let limit = match limit {
             Limit::PathMtu(mtu) => return self.path_mtu(mtu, total, header),
             Limit::Segment(cap) => cap,
         };
         let raw_mss = u64::from(limit).saturating_sub(20);
-        if raw_mss < crate::conn::MIN_SEND_MSS {
+        if raw_mss < MIN_DEVICE_MSS {
             return;
         }
         let options = match self.incarnation.agreed.stamps {

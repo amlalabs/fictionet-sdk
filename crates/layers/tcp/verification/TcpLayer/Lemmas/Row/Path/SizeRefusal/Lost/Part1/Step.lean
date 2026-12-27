@@ -86,10 +86,10 @@ theorem lost_part1
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (pm : U64)
     (pmVal : pm.val = min row.send_cold.path_mss.val (limit.val - 20))
-    (atLeast : 48 ≤ limit.val - 20)
+    (atLeast : 28 ≤ limit.val - 20)
     (sendFits : row.agreed.send_mss.val + rowOptions row ≤ limit.val - 20)
     (lowers : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-      fixedHeaderLen + minSendMss ≤ limit.val ∧
+      fixedHeaderLen + leastDeviceMss ≤ limit.val ∧
         limit.val < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto)
     (tx : Tx) (more : SendMore)
     (downOk : List.Forall₂ tcpReading.down

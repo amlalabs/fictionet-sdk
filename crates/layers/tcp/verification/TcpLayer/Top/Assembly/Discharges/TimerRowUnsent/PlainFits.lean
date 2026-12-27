@@ -38,12 +38,12 @@ theorem fits_of_kept {cfgOf : Std.Array U8 32#usize → LocalConfig} {log : List
     (reads : HostReads cfgOf key 0 tcpEndpointConfig log cs (tcpCookieTags cookieKey)) (named : nm ∈ names log)
     (last : cs nm = init ++ [inc]) (kept : lowersPath (cfgOf key) cs log nm inc.pair limit = false)
     (fits : tx.bytes.length ≤ pathLimit ((cfgOf key).pathVersion (pairVersion inc.pair)) inc.proto) :
-    limit < 68 ∨ tx.bytes.length ≤ limit := by
+    limit < 48 ∨ tx.bytes.length ≤ limit := by
   unfold lowersPath at kept
   rw [TcpLayerSizeRefusal.length_eq_own_sum (reads.1 nm named),
     TcpLayerSizeRefusal.current_total (cs nm) (c := inc) (by simp [last])] at kept
   have kept := of_decide_eq_false kept
-  change ¬ (20 + 48 ≤ limit ∧ limit < pathLimit _ inc.proto) at kept
+  change ¬ (20 + 28 ≤ limit ∧ limit < pathLimit _ inc.proto) at kept
   omega
 
 end TcpLayerTopAssemblyDischarges

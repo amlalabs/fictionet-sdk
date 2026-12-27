@@ -5,8 +5,8 @@ public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
-public import FictionetLayerTcp.Groups.conn_MIN_SEND_MSS
 public import FictionetLayerTcp.Groups.icmp_Limit
+public import FictionetLayerTcp.Groups.icmp_MIN_DEVICE_MSS
 public import FictionetLayerTcp.Groups.icmp_Conn_lower_send_mss
 public import FictionetLayerTcp.Groups.icmp_Conn_path_mtu
 public section
@@ -45,7 +45,7 @@ def icmp.Conn.limit_segment
   | icmp.Limit.Segment cap =>
     let i ← lift (core.convert.num.FromU64U32.from cap)
     let raw_mss ← lift (core.num.U64.saturating_sub i 20#u64)
-    if raw_mss < conn.MIN_SEND_MSS
+    if raw_mss < icmp.MIN_DEVICE_MSS
     then ok self
     else
       let (s, options) ←

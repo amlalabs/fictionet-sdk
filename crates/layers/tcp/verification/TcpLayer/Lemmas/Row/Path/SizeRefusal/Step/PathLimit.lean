@@ -38,7 +38,7 @@ theorem size_lowersPath (rb : Usize) (key : Std.Array U8 32#usize)
     (openFirst : Uniq.OpenFirst (subLog nm L))
     (live : ended inc.proto = false)
     (started : inc.proto ≠ [] ∨ ∃ e ∈ inc.own, e.isOpen = true)
-    (lowers : fixedHeaderLen + minSendMss ≤ cap ∧
+    (lowers : fixedHeaderLen + leastDeviceMss ≤ cap ∧
       cap < cfgPath deviceMtu rb key (pairVersion inc.pair) inc.proto) :
     lowersPath (tcpLocalConfigOf rb deviceMtu key) cs₀ L nm inc.pair cap = true := by
   have last : (cs nm).getLast? = some inc := by rw [selected]; simp

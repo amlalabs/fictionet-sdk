@@ -170,7 +170,7 @@ theorem size_refusal_send_lowered_step
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row limit 0#u16 0#u16 w hrun
   have loweredVal : w.agreed.send_mss.val < row.agreed.send_mss.val := lowered
-  obtain ⟨atLeast, write⟩ : 48 ≤ limit.val - 20 ∧
+  obtain ⟨atLeast, write⟩ : 28 ≤ limit.val - 20 ∧
       SegmentLimitWrite row w limit.val (match row.agreed.stamps with | .Off => 0 | .On => 12) := by
     rcases segRun.write with ⟨same, _⟩ | written
     · subst same; exact (Nat.lt_irrefl _ loweredVal).elim
@@ -397,7 +397,7 @@ theorem size_refusal_send_lowered_step
   have sendLowered : limit.val - 20 - rowOptions row < row.agreed.send_mss.val := by
     rw [← smssRead]; exact loweredVal
   have lowersAll : ∀ (rb : Usize) (key' : Std.Array U8 32#usize),
-      fixedHeaderLen + minSendMss ≤ limit.val ∧
+      fixedHeaderLen + leastDeviceMss ≤ limit.val ∧
         limit.val < cfgPath deviceMtu rb key' (rowIpVersion row) inc.proto :=
     fun rb key' => lowers_of_send_lowered hrm0 pathCong hft hci.device_mtu_range rb key' limit.val atLeast
       sendLowered

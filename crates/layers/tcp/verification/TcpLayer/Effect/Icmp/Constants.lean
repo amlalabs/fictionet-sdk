@@ -1,6 +1,6 @@
 import FictionetLayerTcp
 
-/-! # The constants of `icmp.rs`: the smallest path MTU each IP version allows
+/-! # The constants of `icmp.rs`: the smallest path MTU each IP version allows, and the least MSS a device leaves
 
 Each constant has two lemmas: `C_eq` states its value as the translation
 writes it, and `C_val` its value as a number. These are the only proofs that
@@ -21,5 +21,9 @@ theorem icmp.MTU_MIN_V4_val : icmp.MTU_MIN_V4.val = 68 := by rw [icmp.MTU_MIN_V4
 theorem icmp.MTU_MIN_V6_eq : icmp.MTU_MIN_V6 = 1280#u32 := by unfold icmp.MTU_MIN_V6; rfl
 
 theorem icmp.MTU_MIN_V6_val : icmp.MTU_MIN_V6.val = 1280 := by rw [icmp.MTU_MIN_V6_eq]; rfl
+
+theorem icmp.MIN_DEVICE_MSS_eq : icmp.MIN_DEVICE_MSS = 28#u64 := by unfold icmp.MIN_DEVICE_MSS; rfl
+
+theorem icmp.MIN_DEVICE_MSS_val : icmp.MIN_DEVICE_MSS.val = 28 := by rw [icmp.MIN_DEVICE_MSS_eq]; rfl
 
 end fictionet_layer_tcp

@@ -4,7 +4,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.PathLimit
 
 `lowersPath_last`: under the reading the row matches, a size refusal `limit`
 lowers the path limit of the record's current log exactly when it is at
-least the TCP header and `MIN_SEND_MSS` and below the log's path limit;
+least the TCP header and `MIN_DEVICE_MSS` and below the log's path limit;
 every other reading agrees (`lowersPath_hostReads_eq_any`).
 `cfgPath_indep`: the path limit of the TCP layer's configuration does not
 depend on its receive buffer or key. -/
@@ -54,7 +54,7 @@ theorem lowersPath_last (rb : Usize) (key : Std.Array U8 32#usize)
     (live : ended inc.proto = false)
     (started : inc.proto ≠ [] ∨ ∃ e ∈ inc.own, e.isOpen = true) (limit : Nat) :
     lowersPath (tcpLocalConfigOf rb deviceMtu key) cs₀ L nm inc.pair limit =
-      decide (fixedHeaderLen + minSendMss ≤ limit ∧
+      decide (fixedHeaderLen + leastDeviceMss ≤ limit ∧
         limit < cfgPath deviceMtu rb key (pairVersion inc.pair) inc.proto) := by
   have last : (cs nm).getLast? = some inc := by rw [selected]; simp
   have passiveFirst : Uniq.PassiveFirst (subLog nm L) := Uniq.passiveFirst_of_hostRules hR.2 nm

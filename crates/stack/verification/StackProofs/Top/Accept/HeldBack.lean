@@ -11,7 +11,7 @@ import TcpLayer.Top.Calls.SynNoReset
 `held_back`. TCP puts a segment off that IP refused for want of a route or of the source address (`TcpRel.lost_for`). A SYN
 has 40 octets at most (`TcpRel.lost_syn`), and no refusal names a limit under 48 over IPv4, or under 1240 over IPv6, which
 runs on no device of less than 1280 (`LostPlaced.large`, `TcpRel.dial_device6`): `held_syn`. A segment of text over IPv4
-fits the device and the limit that a refusal names, unless that is under 68 (`TcpRel.lost_size`): `text_fits`. -/
+fits the device and the limit that a refusal names, unless that is under 48 (`TcpRel.lost_size`): `text_fits`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

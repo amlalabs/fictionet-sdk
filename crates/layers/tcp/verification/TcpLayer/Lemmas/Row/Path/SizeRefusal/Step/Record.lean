@@ -100,7 +100,7 @@ theorem size_record_step_of {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg
     (timeWaitLive : timeWait inc.agreed inc.proto = true → t < twAnchor inc.agreed inc.proto + 2 * mslMs)
     (cap : Nat)
     (write : SegmentLimitWrite row w cap (match row.agreed.stamps with | .Off => 0 | .On => 12))
-    (lowers : fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto) :
+    (lowers : fixedHeaderLen + leastDeviceMss ≤ cap ∧ cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto) :
     ∃ current : Option CongestionVars,
       let next := sizeNext inc t cap current
       HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
@@ -158,9 +158,8 @@ theorem size_record_step_of {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg
       matched.not_ended matched.not_awaiting_rst matched.not_pending_abort lastAckLive
       timeWaitLive
       ⟨by
-        have floor := lowers.1
-        have floorVal : fixedHeaderLen + minSendMss = 68 := rfl
-        unfold fixedHeaderLen at floorVal ⊢
+        have floor : 20 + 28 ≤ cap := lowers.1
+        unfold fixedHeaderLen
         omega, limitBound⟩
   have traceTime : ∀ entry ∈ entries inc.log, entry.time ≤ t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR logTime named inc recorded
@@ -280,9 +279,8 @@ theorem size_record_step_of {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg
     · exact matched.path_room event old time limit kind
     · rcases kind with equal | impossible
       · cases equal
-        have floor := lowers.1
-        have floorVal : fixedHeaderLen + minSendMss = 68 := rfl
-        unfold fixedHeaderLen at floorVal ⊢
+        have floor : 20 + 28 ≤ cap := lowers.1
+        unfold fixedHeaderLen
         omega
       · cases impossible
 
@@ -301,10 +299,10 @@ theorem size_record_step {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} 
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (t : Nat) (logTime : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (timeWaitLive : timeWait inc.agreed inc.proto = true → t < twAnchor inc.agreed inc.proto + 2 * mslMs)
-    (cap : Nat) (atLeast : 48 ≤ cap - 20)
+    (cap : Nat) (atLeast : 28 ≤ cap - 20)
     (write : SegmentLimitWrite row w cap (match row.agreed.stamps with | .Off => 0 | .On => 12))
     (lowered : w.agreed.send_mss.val < row.agreed.send_mss.val) :
-    (fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto) ∧
+    (fixedHeaderLen + leastDeviceMss ≤ cap ∧ cap < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto) ∧
     ∃ current : Option CongestionVars,
       let next := sizeNext inc t cap current
       HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
