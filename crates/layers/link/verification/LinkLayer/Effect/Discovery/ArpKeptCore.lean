@@ -122,7 +122,7 @@ theorem dad_refused_step_kept {s s' : ArrayLink} {now : U64} {at_ : Usize}
 theorem owe_parameters_step_kept {s s' : ArrayLink}
     (h : discovery.Link.owe_parameters Mem s = ok s') : StepKept s s' := by
   cases (owe_parameters_effect Mem s s').mp h with
-  | full _ _ => exact .refl s
+  | full _ _ => exact .kept rfl
   | told _ queued => exact (owe_up_step_kept ((owe_up_effect Mem _ _ _ _).mpr queued)).before
 
 theorem routers_changed_step_kept {s s' : ArrayLink} {count : U64}

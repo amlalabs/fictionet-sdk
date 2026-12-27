@@ -561,9 +561,7 @@ private theorem toldOf_setObserved_act (cap : Option Nat) (n : _root_.Link.Calls
   by_cases h1 : d = n.routerTold
   · simp only [h1, ↓reduceIte]
   · simp only [h1, ↓reduceIte]
-    by_cases h2 : cap.any (· ≤ n.owedUp.length) = true
-    · simp only [h2, ↓reduceIte]
-    · simp only [h2, Bool.false_eq_true, ↓reduceIte]
+    split <;>
       simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry,
         _root_.Link.Calls.NdState.setEntry, hnot]
 

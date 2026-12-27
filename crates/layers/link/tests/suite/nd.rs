@@ -3680,3 +3680,37 @@ fn a_router_does_not_learn_from_an_advertisement_or_a_redirect() {
     );
     assert_eq!(l.nd.entry(YOU), None);
 }
+
+/// RFC 4861 section 6.3.4: the host takes the advertised MTU and hop limit, so
+/// IP hears of the last ones, however many notices wait.
+#[test]
+fn a_change_of_the_parameters_with_the_notices_full_is_handed_up_later() {
+    for lifetime in [1800, 0] {
+        let config = Config {
+            upward_notices: 1,
+            ..Config::DEFAULT
+        };
+        let mut l = Link::new(
+            &config,
+            Arenas::arrays(),
+            Medium::Ethernet,
+            OURS,
+            super::link_sources(7),
+            fictionet_layer_link::MTU,
+        )
+        .expect("one upward notice fits the default array layout");
+        install(&mut l, ME);
+        for now in [0, 1000, 2000] {
+            drain(&mut l, now);
+        }
+        let _ = pull_all(&mut l, 2000);
+        for (hops, mtu) in [(10, 1500), (20, 1500), (20, 1400)] {
+            let m = ra(hops, lifetime, 0, 0, Some(PEER), Some(mtu));
+            let f = icmp6(group_mac(ALL_NODES), PEER, ROUTER, ALL_NODES, 255, &m);
+            l.arrive(3000, Wire { bytes: &f });
+        }
+        let now = l.parameters();
+        assert_eq!((now.cur_hop_limit, now.link_mtu), (20, 1400));
+        assert_eq!(parameters_pulled(&mut l, 3000).last(), Some(&now));
+    }
+}

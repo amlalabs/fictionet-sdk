@@ -130,7 +130,7 @@ theorem queue_up {item : OwedUp} {limit : Usize} {queued : Bool} (run : Link.que
 
 theorem owe_parameters (run : discovery.Link.owe_parameters Mem a = ok b) : TellsNone a b := by
   cases (owe_parameters_effect Mem _ _).mp run with
-  | full => exact .refl a
+  | full => exact .same rfl rfl
   | told _ queued =>
     exact (queue_up ((queue_up_effect Mem _ _ _ _ _).mpr queued)
       (fun ready => ready.upward_notices.trans (by decide)) nofun).before

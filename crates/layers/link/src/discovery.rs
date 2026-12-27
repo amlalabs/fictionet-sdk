@@ -444,12 +444,16 @@ impl<M: Memory> Link<M> {
     }
 
     /// Owes IP the link's parameters; once owed, the router in them is the
-    /// one IP was told of.
+    /// one IP was told of. With no place for them that is
+    /// [`nd::PARAMETERS_UNTOLD`], so `pull_owed` owes them again once a
+    /// place is free.
     pub(super) fn owe_parameters(&mut self) {
         let parameters = self.parameters();
-        if self.owe_up(crate::OwedUp::Parameters(parameters)) {
-            self.nd.router_told = parameters.router;
-        }
+        self.nd.router_told = if self.owe_up(crate::OwedUp::Parameters(parameters)) {
+            parameters.router
+        } else {
+            nd::PARAMETERS_UNTOLD
+        };
     }
 
     /// The tentative address at `at` is a duplicate: never assigned (RFC

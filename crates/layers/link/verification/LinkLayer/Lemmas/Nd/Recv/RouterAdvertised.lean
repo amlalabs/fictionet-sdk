@@ -434,12 +434,15 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   have hlenRl : q1_rl.nd.owedUp.length = s1_rl.owed_up_len.val := by
     rw [inv1_rl.owed_up_eq]
     simp [ringElems]
-  have hbefore : (s2.owed_up_len.val, routerOf s2.nd.router_told) =
-      if (listed ∧ selected ≠ q1.nd.routerTold) ∧ q1.nd.owedUp.length < s1.upward_notices.val then
-        (q1.nd.owedUp.length + 1, selected) else (q1.nd.owedUp.length, q1.nd.routerTold) := by
+  have hbefore : s2.owed_up_len.val =
+        (if (listed ∧ selected ≠ q1.nd.routerTold) ∧ q1.nd.owedUp.length < s1.upward_notices.val then
+          q1.nd.owedUp.length + 1 else q1.nd.owedUp.length) ∧
+      routerOf s2.nd.router_told = if listed ∧ selected ≠ q1.nd.routerTold then
+        if q1.nd.owedUp.length < s1.upward_notices.val then selected else some _root_.Link.Calls.parametersUntold
+        else q1.nd.routerTold := by
     have ht : s2.nd.router_told = s1_rl.nd.router_told := by rw [hs2_eq]; rfl
     rw [hs2_len, ← hlenRl, ht, ← inv1_rl.router_told]
-    change (q1_rl.nd.owedUp.length, q1_rl.nd.routerTold) = _
+    change q1_rl.nd.owedUp.length = _ ∧ q1_rl.nd.routerTold = _
     by_cases hfo : fullOmit = false
     · by_cases roster : (q.nd.routers (ip6Of env.source)).isSome = dl_ra.isSome
       · simp [q1_rl, hfo, lifetimeTold, hq1_rd.1, roster, hlisted_eq, listed]
@@ -484,15 +487,10 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       (hntold : n.routerTold = q1.nd.routerTold) :
       { n with owedUp := owedUp_ra, routerTold := routerTold } =
         if changed ∨ (listed ∧ selected ≠ n.routerTold) then n.tell c.maxOwedUp selected else n := by
-    let requested := (listed ∧ selected ≠ n.routerTold) ∧ n.owedUp.length < s1.upward_notices.val
-    have before : (s2.owed_up_len.val, routerOf s2.nd.router_told) =
-        (if requested then n.owedUp.length + 1 else n.owedUp.length,
-         if requested then selected else n.routerTold) := by
-      rw [hbefore, ← hnup, ← hntold]
-      unfold requested
-      split <;> rfl
+    have before := hbefore
+    rw [← hnup, ← hntold] at before
     have notice := ra_notice n selected s1.upward_notices.val changed listed s2.owed_up_len.val
-      (routerOf s2.nd.router_told) (congrArg Prod.fst before) (congrArg Prod.snd before)
+      (routerOf s2.nd.router_told) before.1 before.2
     dsimp only at notice
     have ring := hs3_read
     change owedUp_ra = _root_.Link.Calls.pushOwedUp (some s2.upward_notices.val)
@@ -501,18 +499,18 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         { link_mtu := s2.nd.link_mtu, cur_hop_limit := s2.nd.cur_hop_limit, router := selectedRouter s2.nd })]
         else []) at ring
     have last := hs3_told
-    change s3.nd.router_told = (if report = true ∧ s2.owed_up_len.val < s2.upward_notices.val then
-      selectedRouter s2.nd else s2.nd.router_told) at last
+    change s3.nd.router_told = (if report then toldOnceOwed s2 (selectedRouter s2.nd) else s2.nd.router_told) at last
     have message1 : readParameters
         { link_mtu := nd_vars.link_mtu, cur_hop_limit := nd_vars.cur_hop_limit, router := selectedRouter s1_rl.nd } = n.vars.parameters selected := by
       rw [hnvars, readParameters_eq, hselected]
       rfl
     rw [hs2_read, hcap2, hmessage2, message1, ← inv1.owed_up_eq, ← hlen1, ← hnup, ← hs2_len, ← hnvars] at ring
     simp only [report_iff, ← hntold] at ring
-    have toldEq : routerTold = if (changed ∧ routerOf s2.nd.router_told = n.routerTold) ∧
-        s2.owed_up_len.val < s1.upward_notices.val then selected else routerOf s2.nd.router_told := by
+    have toldEq : routerTold = if changed ∧ routerOf s2.nd.router_told = n.routerTold then
+        if s2.owed_up_len.val < s1.upward_notices.val then selected else some _root_.Link.Calls.parametersUntold
+        else routerOf s2.nd.router_told := by
       unfold routerTold
-      rw [last, apply_ite routerOf]
+      rw [last, apply_ite routerOf, toldOnceOwed, apply_ite routerOf, routerOf_untold]
       simp only [hcap2, hselect2, report_iff, ← hntold]
     rwa [← ring, ← toldEq, ← inv1.maxOwedUp_eq] at notice
   have deviceMtuMatch : c.station.deviceMtu = c.deviceMtu :=

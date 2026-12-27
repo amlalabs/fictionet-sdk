@@ -20,6 +20,10 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
+/-- The router IP was told of once `s` owes it the parameters naming `router`. -/
+def toldOnceOwed (s : ArrayLink) (router : U128) : U128 :=
+  if s.owed_up_len.val < s.upward_notices.val then router else nd.PARAMETERS_UNTOLD
+
 /-- The router-set update may also append one parameters notice. -/
 structure RoutersChangedPost (s : ArrayLink) (count : U64) (s' : ArrayLink) : Prop where
   run : discovery.Link.routers_changed Mem s count = ok s'
@@ -30,8 +34,7 @@ structure RoutersChangedPost (s : ArrayLink) (count : U64) (s' : ArrayLink) : Pr
     owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
   len_le : s'.owed_up_len.val ≤ 32
   router_told : s'.nd.router_told =
-    if selectedRouter s.nd ≠ s.nd.router_told ∧ s.owed_up_len.val < s.upward_notices.val then selectedRouter s.nd
-    else s.nd.router_told
+    if selectedRouter s.nd ≠ s.nd.router_told then toldOnceOwed s (selectedRouter s.nd) else s.nd.router_told
   ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
     _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
       ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
@@ -82,7 +85,7 @@ theorem owe_parameters_spec (s : ArrayLink)
         owed_up := out.owed_up
         owed_up_len := out.owed_up_len } ∧
       out.owed_up_len.val ≤ 32 ∧
-      out.nd.router_told = (if s.owed_up_len.val < s.upward_notices.val then router else s.nd.router_told) ∧
+      out.nd.router_told = toldOnceOwed s router ∧
       (ringElems out.owed_up.val out.owed_up_start.val out.owed_up_len.val 32).map readOwedUp =
         _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
           ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
@@ -92,31 +95,31 @@ theorem owe_parameters_spec (s : ArrayLink)
   let parameters : fictionet_interface_packets.LinkParameters :=
     { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := router }
   obtain ⟨accepted, queued, post⟩ := owe_up_any_spec s (.Parameters parameters) head length limit
-  let out := if accepted then { queued with nd := { queued.nd with router_told := router } } else queued
+  let out : ArrayLink := { queued with
+    nd := { queued.nd with router_told := if accepted then router else nd.PARAMETERS_UNTOLD } }
   refine ⟨out, ?_, ?_, ?_, ?_, ?_⟩
   · have chosen : nd.Nd.default_router Mem s.nd = ok router := default_router_eq s.nd next
     exact LinkEffect.owe_parameters_run Mem chosen post.run
   · have frame := post.frame
-    cases accepted <;> simp only [out, Bool.false_eq_true, ↓reduceIte]
-    all_goals
-      generalize queued.owed_up = ring at frame ⊢
-      generalize queued.owed_up_len = used at frame ⊢
-      rw [frame]
-  · cases accepted <;> exact post.len_le
+    dsimp only [out]
+    generalize queued.owed_up = ring at frame ⊢
+    generalize queued.owed_up_len = used at frame ⊢
+    rw [frame]
+  · exact post.len_le
   · by_cases room : s.owed_up_len.val < s.upward_notices.val
     · obtain ⟨_, withRoom⟩ := owe_up_spec s (.Parameters parameters) head limit room
       have reported := post.run
       rw [withRoom.run, ok.injEq, Prod.mk.injEq] at reported
-      rw [ite_eq_left room]
+      rw [toldOnceOwed, ite_eq_left room]
       simp only [out, ← reported.1, ↓reduceIte]
       rfl
     · have notRoom : ¬ s.owed_up_len < s.upward_notices := room
       have reported := post.run
       rw [(LinkEffect.owe_up_effect Mem _ _ _ _).mpr (.full (Nat.le_of_not_lt notRoom)), ok.injEq,
         Prod.mk.injEq] at reported
-      rw [ite_eq_right room]
-      simp only [out, ← reported.1, ← reported.2, Bool.false_eq_true, ↓reduceIte]
-  · cases accepted <;> exact post.ring
+      rw [toldOnceOwed, ite_eq_right room]
+      simp only [out, ← reported.1, Bool.false_eq_true, ↓reduceIte]
+  · exact post.ring
 
 /-- With room, the current router report occupies one place and records the
 router named in that report. -/
@@ -131,7 +134,7 @@ theorem owe_parameters_with_room (s : ArrayLink)
   have len := congrArg List.length ring
   have notFull : ¬ s.upward_notices.val ≤ s.owed_up_len.val := by omega
   simp [_root_.Link.Calls.pushOwedUp, ringElems, notFull] at len
-  exact ⟨out, run, len, by simpa only [ite_eq_left room] using told⟩
+  exact ⟨out, run, len, by simpa only [toldOnceOwed, ite_eq_left room] using told⟩
 
 /-- The notices queued, and the report of the default router when IP was told of another. -/
 def noticesLeft (s : ArrayLink) : Nat :=
@@ -202,17 +205,7 @@ theorem routers_changed_spec (s : ArrayLink) (count : U64)
     · exact (LinkEffect.routers_changed_effect Mem _ _ _).mpr
         (.moved choose changed ((LinkEffect.owe_parameters_effect Mem _ _).mp wrote))
     · exact frame
-    · change out.nd.router_told =
-        (if s.owed_up_len.val < s.upward_notices.val then router else s.nd.router_told) at told
-      change out.nd.router_told =
-        (if router ≠ s.nd.router_told ∧ s.owed_up_len.val < s.upward_notices.val then router else s.nd.router_told)
-      by_cases room : s.owed_up_len.val < s.upward_notices.val
-      · rw [ite_eq_left ⟨changed, room⟩]
-        rw [ite_eq_left room] at told
-        exact told
-      · rw [ite_eq_right (fun both => room both.2)]
-        rw [ite_eq_right room] at told
-        exact told
+    · exact told.trans (ite_eq_left changed).symm
     · change _ =
         _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
           ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
@@ -223,8 +216,7 @@ theorem routers_changed_spec (s : ArrayLink) (count : U64)
   · refine ⟨base, ⟨?_, rfl, length, ?_, ?_⟩⟩
     · exact (LinkEffect.routers_changed_effect Mem _ _ _).mpr
         (.same (choose.trans (congrArg ok (not_not.mp changed))))
-    · change s.nd.router_told = if router ≠ s.nd.router_told ∧ s.owed_up_len.val < s.upward_notices.val then router else _
-      rw [ite_eq_right (fun candidate => changed candidate.1)]
+    · exact (ite_eq_right changed).symm
     · change (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp =
         _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
           ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
@@ -247,6 +239,10 @@ theorem toldOf_eq (cap : Option Nat) (n : _root_.Link.Calls.NdState) (d : Option
     ∃ o r, toldOf cap n d = { n with owedUp := o, routerTold := r } :=
   _root_.Link.Calls.NdState.eq_of_tellUnless rfl
 
+theorem routerOf_untold : routerOf nd.PARAMETERS_UNTOLD = some _root_.Link.Calls.parametersUntold := by
+  rw [nd.PARAMETERS_UNTOLD]
+  decide
+
 /-- `routers_changed`, read off its effect: from `s₀` related to `q`, a
 state `s₁` that changed only the generation, the router told of and the
 notices up, as `routers_changed` changes them, is related to `q` told of
@@ -256,9 +252,7 @@ theorem stateInv_told {c : _root_.Link.Calls.Config} {s₀ s₁ : ArrayLink}
     (same : ∀ p, p ∉ [LinkRecord.Part.ndGeneration, .ndRouterTold, .owedUp, .owedUpLen] → p.Same s₀ s₁)
     (len_le : s₁.owed_up_len.val ≤ 32)
     (told : s₁.nd.router_told =
-      if selectedRouter s₀.nd ≠ s₀.nd.router_told ∧ s₀.owed_up_len.val < s₀.upward_notices.val then
-        selectedRouter s₀.nd
-      else s₀.nd.router_told)
+      if selectedRouter s₀.nd ≠ s₀.nd.router_told then toldOnceOwed s₀ (selectedRouter s₀.nd) else s₀.nd.router_told)
     (ring : (ringElems s₁.owed_up.val s₁.owed_up_start.val s₁.owed_up_len.val 32).map readOwedUp =
       _root_.Link.Calls.pushOwedUp (some s₀.upward_notices.val)
         ((ringElems s₀.owed_up.val s₀.owed_up_start.val s₀.owed_up_len.val 32).map readOwedUp)
@@ -295,15 +289,15 @@ theorem stateInv_told {c : _root_.Link.Calls.Config} {s₀ s₁ : ArrayLink}
         rw [told]
         unfold toldOf
         by_cases eq : selectedRouter s₀.nd = s₀.nd.router_told
-        · rw [ite_eq_left (sameRouter.mpr eq), ite_eq_right (fun h => h.1 eq)]
+        · rw [ite_eq_left (sameRouter.mpr eq), ite_eq_right (not_not.mpr eq)]
           exact inv.router_told
-        · rw [ite_eq_right (fun h => eq (sameRouter.mp h))]
-          unfold _root_.Link.Calls.NdState.tell
+        · rw [ite_eq_right (fun h => eq (sameRouter.mp h)), ite_eq_left eq]
+          unfold _root_.Link.Calls.NdState.tell toldOnceOwed
           rw [inv.maxOwedUp_eq, length]
           by_cases room : s₀.owed_up_len.val < s₀.upward_notices.val
-          · rw [ite_eq_right (by simpa using room), ite_eq_left ⟨eq, room⟩]
-          · rw [ite_eq_left (by simpa using Nat.le_of_not_lt room), ite_eq_right (fun h => room h.2)]
-            exact inv.router_told
+          · rw [ite_eq_right (by simpa using room), ite_eq_left room]
+          · rw [ite_eq_left (by simpa using Nat.le_of_not_lt room), ite_eq_right room]
+            exact routerOf_untold.symm
       case owedUpEq =>
         have start : s₁.owed_up_start = s₀.owed_up_start := same .owedUpStart (by decide)
         have upward : s₁.upward_notices = s₀.upward_notices := same .upwardNotices (by decide)
@@ -331,11 +325,11 @@ theorem retry_router_report_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       owe_parameters_spec s inv.owed_up_start_lt inv.owed_up_len_le (by
         have := inv.upward_notices_le
         omega) inv.router_next.2
-    rw [ite_eq_left room] at told
+    rw [toldOnceOwed, ite_eq_left room] at told
     refine ⟨out, ?_, by simpa only [told] using frame, ?_⟩
     · simpa [changed] using run
     · apply stateInv_told inv (by frame_same [frame]) len
-      · rw [ite_eq_left ⟨changed, room⟩]
+      · rw [ite_eq_left changed, toldOnceOwed, ite_eq_left room]
         exact told
       · simpa only [ite_eq_left changed] using ring
   · have same : selectedRouter s.nd = s.nd.router_told := Classical.not_not.mp changed

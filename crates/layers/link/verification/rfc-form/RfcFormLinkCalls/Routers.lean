@@ -23,7 +23,7 @@ theorem NdState.tell_eq (n : NdState) (cap : Option Nat) (d : Option Ip6) :
     ∃ o r, n.tell cap d = { n with owedUp := o, routerTold := r } := by
   unfold NdState.tell
   split
-  · exact ⟨n.owedUp, n.routerTold, rfl⟩
+  · exact ⟨n.owedUp, _, rfl⟩
   · exact ⟨_, _, rfl⟩
 
 /-- A state that is `n` or `n` told of a router differs from `n` only in

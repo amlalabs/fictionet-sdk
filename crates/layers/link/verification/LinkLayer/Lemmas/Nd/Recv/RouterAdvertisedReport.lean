@@ -20,14 +20,14 @@ theorem ra_notice (n : NdState) (selected : Option Link.Nd.Ip6) (cap : Nat)
     (len : Nat) (told : Option Link.Nd.Ip6)
     (hLen : len = if (listed ∧ selected ≠ n.routerTold) ∧ n.owedUp.length < cap then
       n.owedUp.length + 1 else n.owedUp.length)
-    (hTold : told = if (listed ∧ selected ≠ n.routerTold) ∧ n.owedUp.length < cap then
-      selected else n.routerTold) :
+    (hTold : told = if listed ∧ selected ≠ n.routerTold then
+      if n.owedUp.length < cap then selected else some parametersUntold else n.routerTold) :
     let message := .parameters (n.vars.parameters selected)
     let extra := if n.owedUp.length < len then [message] else []
     let report := changed ∧ told = n.routerTold
     { n with
       owedUp := pushOwedUp (some cap) (n.owedUp ++ extra) (if report then [message] else [])
-      routerTold := if report ∧ len < cap then selected else told } =
+      routerTold := if report then if len < cap then selected else some parametersUntold else told } =
       if changed ∨ (listed ∧ selected ≠ n.routerTold) then n.tell (some cap) selected else n := by
   by_cases requested : listed ∧ selected ≠ n.routerTold
   · by_cases room : n.owedUp.length < cap
@@ -55,8 +55,7 @@ theorem advertisement_report (before s : ArrayLink) (told : U128)
         owed_up := out.owed_up
         owed_up_len := out.owed_up_len } ∧
       out.owed_up_len.val ≤ 32 ∧
-      out.nd.router_told = (if report = true ∧ s.owed_up_len.val < s.upward_notices.val
-        then router else s.nd.router_told) ∧
+      out.nd.router_told = (if report then toldOnceOwed s router else s.nd.router_told) ∧
       (ringElems out.owed_up.val out.owed_up_start.val out.owed_up_len.val 32).map readOwedUp =
         _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
           ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
@@ -65,16 +64,10 @@ theorem advertisement_report (before s : ArrayLink) (told : U128)
   intro report router
   by_cases changed : report = true
   · obtain ⟨out, run, frame, len, notified, ring⟩ := owe_parameters_spec s head length limit next
-    refine ⟨out, .report changed run, frame, len, ?_, ?_⟩
-    · by_cases room : s.owed_up_len.val < s.upward_notices.val
-      · rw [ite_eq_left ⟨changed, room⟩]
-        rwa [ite_eq_left room] at notified
-      · rw [ite_eq_right (fun both => room both.2)]
-        rwa [ite_eq_right room] at notified
+    refine ⟨out, .report changed run, frame, len, notified.trans (ite_eq_left changed).symm, ?_⟩
     · rw [ite_eq_left changed]
       exact ring
-  · refine ⟨s, .quiet (Bool.eq_false_iff.mpr changed), rfl, length, ?_, ?_⟩
-    · rw [ite_eq_right (fun both => changed both.1)]
+  · refine ⟨s, .quiet (Bool.eq_false_iff.mpr changed), rfl, length, (ite_eq_right changed).symm, ?_⟩
     · rw [ite_eq_right changed, _root_.Link.Calls.pushOwedUp_nil]
 
 end LinkLayerNdRecv

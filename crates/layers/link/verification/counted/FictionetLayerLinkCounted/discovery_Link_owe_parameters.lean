@@ -37,7 +37,10 @@ def discovery.Link.owe_parameters
   if b
   then
     _root_.Counted.C.pure { self1 with nd := { self1.nd with router_told := parameters.router } }
-  else _root_.Counted.C.pure self1
+  else
+    _root_.Counted.C.pure
+      { self1 with nd := { self1.nd with router_told := nd.PARAMETERS_UNTOLD }
+      }
 
 theorem discovery.Link.owe_parameters.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

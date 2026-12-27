@@ -114,6 +114,7 @@ public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_Nd_resolved
 public import FictionetLayerLink.Groups.nd_Nd_reachable_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_default_router
+public import FictionetLayerLink.Groups.nd_PARAMETERS_UNTOLD
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.discovery_Link_parameters
 public import FictionetLayerLink.Groups.discovery_Link_owe_parameters

@@ -63,6 +63,10 @@ pub const ALL_NODES: u128 = ndp::ALL_NODES;
 /// The all-routers group.
 pub const ALL_ROUTERS: u128 = ndp::ALL_ROUTERS;
 
+/// `Nd::router_told` while the parameters found no place among the notices to
+/// IP: a multicast address, so never a router's (RFC 4861 section 6.1.2).
+pub const PARAMETERS_UNTOLD: u128 = u128::MAX;
+
 /// The solicited-node group of `address`: `FF02::1:FF00:0/104` and the
 /// address's low 24 bits (RFC 4291 section 2.7.1).
 #[must_use]
@@ -1029,7 +1033,8 @@ pub struct Nd<M: Memory> {
     /// Counts the changes to the addresses' states and the routers.
     pub generation: u64,
     /// The default router last queued for IP in
-    /// [`LinkParameters`](fictionet_interface_packets::LinkParameters), zero for none.
+    /// [`LinkParameters`](fictionet_interface_packets::LinkParameters), zero
+    /// for none, [`PARAMETERS_UNTOLD`] while parameters wait for a place.
     pub router_told: u128,
     /// The Default Router List place the choice among routers not known
     /// reachable starts at, so they are chosen in turn (RFC 4861 section

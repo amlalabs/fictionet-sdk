@@ -3,7 +3,8 @@ import LinkLayer.Effect.OweUp
 
 /-! # `discovery.Link.owe_parameters`: IP is owed a report of the link's parameters
 
-The router reported is remembered as told only when the report found a place. -/
+The router reported is remembered as told when the report found a place, and
+`nd.PARAMETERS_UNTOLD` when it found none. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -16,10 +17,11 @@ variable {M A N O N6 R6 D6 Ow OU : Type _} (mem : memory.Memory M A N O N6 R6 D6
 
 /-- `OweParameters mem s s'`: `owe_parameters` on `s` leaves `s'`. -/
 inductive OweParameters (s : Link M A N O N6 R6 D6 Ow OU) : Link M A N O N6 R6 D6 Ow OU → Prop
-  /-- As many notices wait as the link may hold: nothing changes. -/
+  /-- As many notices wait as the link may hold: the parameters are untold. -/
   | full {p : fictionet_interface_packets.LinkParameters}
       (read : discovery.Link.parameters mem s = ok p)
-      (full : s.upward_notices.val ≤ s.owed_up_len.val) : OweParameters s s
+      (full : s.upward_notices.val ≤ s.owed_up_len.val) :
+      OweParameters s { s with nd := { s.nd with router_told := nd.PARAMETERS_UNTOLD } }
   /-- The report is queued, and its router is the one IP was told of. -/
   | told {p : fictionet_interface_packets.LinkParameters} {q : Link M A N O N6 R6 D6 Ow OU}
       (read : discovery.Link.parameters mem s = ok p)
@@ -59,7 +61,7 @@ theorem owe_parameters_run {s q : Link M A N O N6 R6 D6 Ow OU} {router : U128} {
       link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := router }) =
         ok (accepted, q)) :
     discovery.Link.owe_parameters mem s =
-      ok (if accepted then { q with nd := { q.nd with router_told := router } } else q) := by
+      ok { q with nd := { q.nd with router_told := if accepted then router else nd.PARAMETERS_UNTOLD } } := by
   have read := parameters_run mem chosen
   have queued := (owe_up_effect mem _ _ _ _).mp owe
   refine (owe_parameters_effect mem _ _).mpr ?_

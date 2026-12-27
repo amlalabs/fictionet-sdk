@@ -220,7 +220,7 @@ theorem StateAgree.tell_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAg
   unfold _root_.Link.Calls.NdState.tell
   rw [hlen]
   split
-  · exact h
+  · exact { h with routerTold_eq := rfl }
   · exact { h with
       owedUp_perm := by dsimp only; rw [hpar]; exact h.owedUp_perm.append_right _
       routerTold_eq := rfl }

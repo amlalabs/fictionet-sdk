@@ -10,7 +10,7 @@ import LinkLayer.Lemmas.Nd.Core.Apply6Repair
 import LinkLayer.Lemmas.Nd.Core.DadTimer
 import LinkLayer.Lemmas.Nd.Core.DropOwed
 import LinkLayer.Lemmas.Nd.Core.PassRouter
-import LinkLayer.Lemmas.Nd.Core.PassRouterLength
+import LinkLayer.Lemmas.Nd.Core.PassRouter
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Core.Router
@@ -285,10 +285,9 @@ structure Apply6ExistingSlotPurePost (s : ArrayLink) (place : Usize) (n : nd.Nei
   reachable_ms_eq : s1.nd.reachable_ms = s.nd.reachable_ms
   notices_eq : s1.upward_notices = s.upward_notices
   owed_up_len_ge : s.owed_up_len.val ≤ s1.owed_up_len.val
-  /-- The unreachable notice, and the parameters notice exactly when passing
-  the router over tells IP of a new default router. -/
+  /-- The unreachable notice at least. -/
   unreachable_len : (actions.queued = .Unreachable → s.owed_up_len.val < 32 →
-    s1.owed_up_len.val = s.owed_up_len.val + 1 + (if s1.nd.router_told ≠ s.nd.router_told then 1 else 0))
+    s.owed_up_len.val < s1.owed_up_len.val)
   others_kept : (∀ j < 8, j ≠ place.val → s1.nd.cache.val[j]? = s.nd.cache.val[j]?)
   unreachable_slot : (actions.queued = .Unreachable →
       (s.owed_up_len.val < 32 → ∃ dl : U64, dl.val = activeAt (s.now.val + s.unreachable_ms.val) ∧
@@ -386,11 +385,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
         own_len_eq := hs2_own_len.trans (by rw [hs1_nd]), retrans_ms_eq := hs2_retrans.trans (by rw [hs1_nd]),
         reachable_ms_eq := hs2_reach.trans (by rw [hs1_nd]),
         notices_eq := hs2_notices.trans (by rw [hs1_eq]), owed_up_len_ge := by omega,
-        unreachable_len := fun _ _ => by
-          have grown := hpass.len_eq
-          have told : s1.nd.router_told = s.nd.router_told := by rw [hs1_nd]
-          rw [told, hulen1] at grown
-          exact grown,
+        unreachable_len := fun _ _ => by omega,
         others_kept := fun j hj hjne => by rw [hs2_cache, hc_val, List.getElem?_set_ne (Ne.symm hjne)],
         unreachable_slot := fun _ => ⟨fun _ => ⟨dl, hdl_act, by rw [hs2_cache, hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)]⟩,
           fun h => absurd hroom h⟩,
