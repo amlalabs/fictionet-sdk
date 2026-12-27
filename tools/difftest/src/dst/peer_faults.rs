@@ -264,6 +264,26 @@ fn keep_alive_answered_below(seen: &[Seen]) -> Option<String> {
     None
 }
 
+/// Whether the peer may have closed by R2 before `until`, its `fin` not
+/// acknowledged till then. It closes at a timeout, sending nothing (RFC 9293
+/// 3.8.3 (b): at R2 "close the connection"; Linux `tcp_write_timeout` calls
+/// `tcp_write_err`, no RST): by its timer, within `RTO_MAX_US` of its last
+/// send. R2 may have passed by then (DST 1426500007688: ours by its R2 of
+/// 180 s).
+fn fin_past_r2(seen: &[Seen], fin: &Seen, until: i64) -> bool {
+    let again: Vec<i64> = seen
+        .iter()
+        .filter(|x| x.sent && x.way == Direction::In && x.at >= fin.at && !x.tcp.is_empty())
+        .filter(|x| !x.tcp.has(flag::RST) && x.at < until)
+        .map(|x| x.at)
+        .collect();
+    again.len() > 3
+        && again.last().is_some_and(|last| {
+            let closed_by = until.min(last.saturating_add(RTO_MAX_US));
+            closed_by - again[0] >= R2_US
+        })
+}
+
 /// The peer left its FIN unacknowledged, sent nothing for longer than any
 /// retransmission timeout, and then knew the connection no more: it went on
 /// with neither a retransmission nor the RST of an ABORT. One that sent
@@ -296,20 +316,7 @@ fn fin_given_up(seen: &[Seen]) -> Option<String> {
         .filter(|x| x.sent && x.way == Direction::In && x.at > last)
         .map(|x| x.at)
         .next()?;
-    let again: Vec<i64> = seen
-        .iter()
-        .filter(|x| x.sent && x.way == Direction::In && x.at >= fin.at && !x.tcp.is_empty())
-        .filter(|x| !x.tcp.has(flag::RST) && x.at < next)
-        .map(|x| x.at)
-        .collect();
-    // It closes at a timeout, sending nothing (RFC 9293 3.8.3 (b): at R2
-    // "close the connection"; Linux `tcp_write_timeout` calls
-    // `tcp_write_err`, no RST): by its timer, within `RTO_MAX_US` of its last
-    // send, and before the reset that shows it closed. R2 may have passed by
-    // then (DST 1426500007688: ours by its R2 of 180 s).
-    let closed_by = next.min(last.saturating_add(RTO_MAX_US));
-    let past_r2 = again.len() > 3 && closed_by - again[0] >= R2_US;
-    (next - last > SILENCE_US && !past_r2).then(|| {
+    (next - last > SILENCE_US && !fin_past_r2(seen, fin, next)).then(|| {
         format!(
             "the peer left its FIN at {} unacknowledged, sent nothing from {last} to {next} us, and then a reset",
             end.wrapping_sub(1)
@@ -635,6 +642,11 @@ fn fin_wait_2_given_up(seen: &[Seen]) -> Option<String> {
     let heard = seen.iter().position(|x| {
         x.way == Direction::Out && !x.sent && x.tcp.has(flag::ACK) && !lt(x.tcp.ack, end)
     })?;
+    // It gave its FIN up first (2818, formal>ours: every ACK of it was lost
+    // or never sent, for 230 s).
+    if fin_past_r2(seen, fin, seen[heard].at) {
+        return None;
+    }
     // It had acknowledged our FIN too: it was in LAST-ACK, which ends on
     // that ACK (RFC 9293 3.10.7.4 fifth step).
     if both_finished(seen) {
@@ -2285,6 +2297,24 @@ mod tests {
         assert!(fin_reset_early(false, &run(25_000, false)).is_none());
         assert!(fin_reset_early(true, &run(25_000, true)).is_none());
         assert!(fin_reset_early(true, &run(125_000, false)).is_none());
+    }
+
+    #[test]
+    fn a_fin_given_up_after_r2_is_not_forgotten() {
+        // 2818 (formal>ours): the first ACK of its FIN comes with text, 107 s
+        // after it sent the FIN for the last time; it answers with a reset.
+        let run = |sent: &[i64], heard: i64| {
+            let fin = (100, 500, flag::FIN | flag::ACK, 0);
+            let mut run: Vec<Seen> = sent.iter().map(|at| seen(*at, In, true, fin)).collect();
+            run.push(seen(heard, Out, true, (500, 101, flag::ACK, 9)));
+            run.push(seen(heard, Out, false, (500, 101, flag::ACK, 9)));
+            run.push(seen(heard, In, true, (101, 0, flag::RST, 0)));
+            fin_wait_2_given_up(&run).is_some()
+        };
+        let sent = [8, 1_008, 3_008, 7_008, 15_008, 31_008, 63_009, 123_009];
+        assert!(!run(&sent, 230_369));
+        assert!(run(&sent[..6], 40_000), "control: before R2");
+        assert!(run(&sent[..2], 230_369), "control: sent again only once");
     }
 
     #[test]
