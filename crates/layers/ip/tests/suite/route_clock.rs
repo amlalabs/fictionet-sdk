@@ -22,6 +22,7 @@ const FAR4: u32 = 0x0b00_0001;
 const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
 const GATEWAY6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00fe;
 const FAR6: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
+const YOU6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
 
 /// The layer's arenas in vectors, sized once when it is made.
 struct Heap;
@@ -444,4 +445,46 @@ fn an_address_change_leaves_no_ipv6_next_hop() {
     assert_eq!(h.requested.next_hop, Address::v6(GATEWAY6));
     l.wrap(80_000, &send4(), &mut [0u8; 40]);
     no_route6(&mut l);
+}
+
+/// A route added after a call at 1000 ended at 1000 already: a send right
+/// after the add does not go by it.
+#[test]
+fn a_send_after_a_route_that_ended_before_it_was_added_goes_by_the_default_gateway() {
+    let mut old = Vec::new();
+    for name in ["an IPv4 arrival", "prepare"] {
+        for (at, hop4, hop6) in [(999, YOU, YOU6), (1000, GATEWAY, GATEWAY6)] {
+            let mut config = Config::new(1500);
+            config.gateway4 = GATEWAY;
+            config.gateway6 = GATEWAY6;
+            let mut l = layer_with(config);
+            if name == "prepare" {
+                let _ = l.prepare(at);
+            } else {
+                arrive4(&mut l, at, &[0x45, 0, 0]);
+            }
+            assert!(l.host.add_route4(Route4 {
+                prefix: 0x0b00_0000,
+                prefix_len: 8,
+                gateway: YOU,
+                expires_at: 1000,
+            }));
+            assert!(l.host.add_route6(Route6 {
+                prefix: 0x2001_0db8 << 96,
+                prefix_len: 32,
+                gateway: YOU6,
+                expires_at: 1000,
+            }));
+            let to_far4 = send(Address::v4(ME), Address::v4(FAR4));
+            for (request, hop) in [(to_far4, Address::v4(hop4)), (send6(), Address::v6(hop6))] {
+                let Sending::Now(h) = l.header(&request) else {
+                    panic!("{name}: there is a route at {at}");
+                };
+                if h.requested.next_hop != hop {
+                    old.push((name, at, h.requested.next_hop));
+                }
+            }
+        }
+    }
+    assert_eq!(old, [], "sends by a route that has ended");
 }
