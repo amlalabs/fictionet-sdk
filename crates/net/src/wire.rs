@@ -3,7 +3,7 @@
 //!
 //! Only the address, protocol, and endpoint types are here. smoltcp's
 //! `wire` also holds packet parsers and emitters; the stack underneath uses
-//! Fictionet's own codecs (`fictionet::proto`), so this module does not
+//! Fictionet's own codecs (`fictionet::protocols`), so this module does not
 //! repeat them.
 
 #![deny(

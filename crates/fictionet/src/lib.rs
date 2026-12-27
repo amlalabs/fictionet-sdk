@@ -3,7 +3,7 @@
 //! Core's names are at the top level (`fictionet::Address`). The rest
 //! follows the repository's layout:
 //!
-//! - [`proto`]: parsers and encoders, one module per protocol message family.
+//! - [`protocols`]: parsers and encoders, one module per protocol message family.
 //! - [`interfaces`]: the records two neighboring layers or engines exchange.
 //! - [`engines`]: the protocol engines that run over the sockets.
 //! - [`net`]: a host of link, IP, UDP and TCP and its sockets, as one
@@ -18,7 +18,7 @@
 //! use fictionet::interfaces::{
 //!     byte_stream, datagrams, datagrams_with_ports, frames, packets, sockets, streams,
 //! };
-//! use fictionet::proto::{charsets, domain_names, httpsig, jose, json};
+//! use fictionet::protocols::{charsets, domain_names, httpsig, jose, json};
 //! use fictionet::{net, wire};
 //! ```
 //!
@@ -43,7 +43,7 @@ pub use fictionet_pz as pz;
 pub use fictionet_simd as simd;
 
 /// Parsers and encoders, one module per protocol message family.
-pub mod proto {
+pub mod protocols {
     pub use fictionet_proto_asn1::asn1;
     pub use fictionet_proto_charsets as charsets;
     pub use fictionet_proto_dhcp::dhcp;
