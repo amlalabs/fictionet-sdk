@@ -98,25 +98,23 @@
 
 ## An ICMP error about an IPv4 datagram has its quote cut to a small MTU
 
-- **Does** When the MTU is too small for an ICMP error with the datagram's
-  whole header and 8 octets of its data, the error goes with a shorter quote,
-  the longest that fits. The limit is the smaller of the link's MTU and the path
-  estimate for the error's destination, and the quote is cut only when that is
-  below 96 octets. A Fragmentation Needed that reports less than 552 is taken as
-  552, or as the path's current estimate if that is less; that no estimate falls
-  below the smaller of the link's MTU and 552 is not proved. The quoted
-  header itself can be cut: an MTU of 68 leaves 40 octets of quote, and a header
-  has up to 60. This holds for the Time Exceeded of a reassembly and for a
-  Destination Unreachable. Only an error whose own header has no options is cut,
-  and this host's errors never have any.
+- **Does** An ICMP error quotes as much of the datagram as fits in the smallest
+  of 576 octets, the link's MTU and the path estimate for the error's
+  destination. When that is below 96 octets, the datagram's whole header and 8
+  octets of its data may not fit, and the error goes with the shorter quote. No
+  path estimate is below the smaller of the link's MTU and 552, so this needs a
+  link with an MTU below 96. The quoted header itself can be cut: an MTU of 68
+  leaves 40 octets of quote, and a header has up to 60. This holds for the Time
+  Exceeded of a reassembly and for a Destination Unreachable. Only an error
+  whose own header has no options is cut, and this host's errors never have any.
   The whole error, sent in fragments, stays allowed too; this host sends the
   short one.
 - **RFC 1122 section 3.2.2** "Every ICMP error message includes the Internet
   header and at least the first 8 data octets of the datagram that triggered
   the error".
-- **Kind** Departs.
+- **Kind** Departs, on a link with an MTU below 96.
 - **Why** Linux does the same: `__icmp_send` (net/ipv4/icmp.c) cuts the quote to
-  the MTU. Sections 3.2.2.1 and 3.3.2 ask for the messages.
+  the MTU and to 576 octets. Sections 3.2.2.1 and 3.3.2 ask for the messages.
 - **Goes away** No.
 
 ## An ICMPv6 error that has no place, no first hop or no source is not sent
@@ -187,8 +185,8 @@
 
 - **Does** A Fragmentation Needed a transport took that reports an IPv4
   MTU below 552 leaves the path's estimate at 552 (or where it was, if less),
-  and holds the path there (`MIN_PMTU4`, `lower_pmtu4`). That no estimate falls
-  below the smaller of the link's MTU and 552 is not proved. TCP uses
+  and holds the path there (`MIN_PMTU4`, `lower_pmtu4`). No estimate falls
+  below the smaller of the link's MTU and 552. TCP uses
   `Want`, which sets DF except while the path is held. `Do` always sets DF
   and `Dont` always clears it. Datagrams with DF clear each get an
   Identification from the host counter (`ident4`) so routers can fragment
@@ -529,7 +527,7 @@
 ## Fewer IPv4 Identification counters than Linux
 
 - **Does** The host keeps 64 IPv4 Identification counters, in memory fixed
-  at setup (640 octets). A keyed hash of the source, destination and
+  at setup (648 octets). A keyed hash of the source, destination and
   protocol picks one, so tuples to different destinations can share a
   counter and wrap it together.
 - **RFC 6864 section 4.3** ">> Sources emitting non-atomic datagrams MUST
