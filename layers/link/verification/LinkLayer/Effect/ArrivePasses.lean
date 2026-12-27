@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Advance
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Medium
 
@@ -76,24 +77,27 @@ private theorem client_passes {source : Std.Array U8 6#usize} {kind : U16}
           | false => exact (Library.ok_pair_inj ran).2.symm.trans (discovery_passes message)
       · exact (Library.ok_pair_inj ran).2.symm
 
-/-- A frame that Link does not answer `Done` leaves Link as it was, or moves its clock. -/
+private theorem advanced {now clock : U64} (time : fictionet_core.layer.call_time now = ok clock) (med : s.medium = .Ethernet)
+    (adv : Link.advance mem { s with medium := .Ethernet } clock = ok s') : Link.advance mem s now = ok s' := by
+  obtain rfl := Library.ok_inj ((Machines.call_time_eq now).symm.trans time)
+  rwa [medium_same med, advance_eq, advancedLink_callNow, ← advance_eq mem] at adv
+
+/-- A frame that Link does not answer `Done` leaves Link as it was, or moves its clock to `now`. -/
 theorem arrive_passes {now : U64} {below : fictionet_interface_frames.Wire (Slice U8)}
     (ran : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
       mem s now below = ok (answer, s')) (more : answer ≠ .Done) :
-    s' = s ∨ ∃ clock, Link.advance mem s clock = ok s' := by
+    s' = s ∨ Link.advance mem s now = ok s' := by
   cases (arrive_effect mem s now below _).mp ran with
   | overLimitIp | overLimitEth => exact absurd rfl more
   | ip _ med => exact .inl (medium_same med)
-  | fast4 _ med adv => exact .inr ⟨_, by rwa [medium_same med] at adv⟩
-  | short _ med adv _ _ _ run =>
-    rw [medium_same med] at adv
+  | fast4 time med adv => exact .inr (advanced time med adv)
+  | short time med adv _ _ _ run =>
     rcases arrive_short_client_or_drop run with dropped | ⟨_, _, _, _, client⟩
     · exact absurd (Prod.mk.inj dropped).1 more
-    · exact .inr ⟨_, by rwa [client_passes client more]⟩
-  | eth _ med adv _ taken =>
-    rw [medium_same med] at adv
+    · exact .inr (client_passes client more ▸ advanced time med adv)
+  | eth time med adv _ taken =>
     cases taken with
     | decodeErr | tagged | otherUnicast | llc => exact absurd rfl more
-    | client _ _ _ _ _ _ _ client => exact .inr ⟨_, by rwa [client_passes client more]⟩
+    | client _ _ _ _ _ _ _ client => exact .inr (client_passes client more ▸ advanced time med adv)
 
 end LinkEffect

@@ -51,7 +51,7 @@ theorem _root_.StackGlue.Poll.WaitsKept.public_call (kept : WaitsKept p Before W
     have same := ipNativeUnified_group_kept (before := before.ifaceState.stack) reached.lower.lower.ip ran
     unfold MulticastKept at same
     rw [same]
-    exact stands.untold carried ⟨.refl _, groups_routed StackDriven.ipMem_laws, rfl, id⟩ rfl
+    exact stands.untold carried ⟨.refl _, groups_routed StackDriven.ipMem_laws, rfl, id, rfl, id⟩ rfl
   have polls := kept.polls m.base.medium
   have entered {eff timed cfg timestamp} := kept.entered (eff := eff) (timed := timed) (cfg := cfg)
     (timestamp := timestamp) stands reached.lower.ready later
@@ -82,16 +82,16 @@ theorem _root_.StackGlue.Poll.WaitsKept.public_call (kept : WaitsKept p Before W
     unfold Stack.set_receive_limit at ran
     obtain ⟨_, limited, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact stands.untold carried ⟨.set_receive_limit limited, .refl _, rfl, id⟩ rfl
+    exact stands.untold carried ⟨.set_receive_limit limited, .refl _, rfl, id, rfl, (·.set_receive_limit limited)⟩ rfl
   case setReassemblyTimeout ran =>
     rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩
-    · exact stands.untold carried ⟨.refl _, reassembly_timeout_routed, rfl, id⟩ rfl
+    · exact stands.untold carried ⟨.refl _, reassembly_timeout_routed, rfl, id, rfl, id⟩ rfl
     · exact stands
   case setHardwareAddr ran =>
     unfold Stack.set_hardware_addr at ran
     obtain ⟨⟨_, _⟩, set, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact stands.untold carried ⟨.set_hardware_addr set, .refl _, rfl, id⟩ rfl
+    exact stands.untold carried ⟨.set_hardware_addr set, .refl _, rfl, id, rfl, (·.set_hardware_addr set)⟩ rfl
   case learnNeighbour4 ran =>
     obtain ⟨_, _, _, -, -, told, rfl⟩ := StackEffect.learn_neighbour4_ran ran
     have count := unblocked_keeps_config_gen told

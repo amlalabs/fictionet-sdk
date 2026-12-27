@@ -162,8 +162,8 @@ theorem of_arp_keeps {changed : List LinkRecord.Part} (held : WaitsAt now a addr
 /-- One that writes no part that is read. -/
 theorem unread_keeps {changed : List LinkRecord.Part} (held : WaitsAt now a address t) (kept : StepKept a b)
     (keeps : LinkRecord.Keeps changed a b)
-    (apart : ∀ part ∈ [LinkRecord.Part.ndCache, .ndRouters, .now, .ndOwn, .ndOwnLen, .ndRetransMs, .ndDadTransmits, .owedUp,
-      .owedUpStart, .owedUpLen], part ∉ changed := by decide) : WaitsAt now b address t :=
+    (apart : ∀ part ∈ [LinkRecord.Part.ndCache, .ndRouters, .now, .ndOwn, .ndOwnLen, .ndRetransMs, .ndDadTransmits, .ndLinkMtu,
+      .owedUp, .owedUpStart, .owedUpLen], part ∉ changed := by decide) : WaitsAt now b address t :=
   held.unread (.of_keeps kept keeps fun part here => apart part (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ here)))
     (keeps.nd_cache (apart _ (by decide))) (keeps.nd_routers (apart _ (by decide)))
 
@@ -230,7 +230,7 @@ theorem row_step (held : WaitsAt now a address t) (tells : TellsNone a b) (read 
     (some_ : row.address ≠ 0#u128) (step : RowStep a now slot row b) : WaitsAt now b address t := by
   cases step with
   | same is => exact is ▸ held
-  | fails looks out run =>
+  | fails looks out _ run =>
     rcases FailureOwed.of_failed held.ready run with rfl | owed
     · exact held
     rcases fail_resolution6_steps held.distinct (by simpa using (List.getElem?_eq_some_iff.mp read).1) read rfl some_ run with
@@ -318,7 +318,7 @@ theorem timers (held : WaitsAt now a address t) (run : discovery.Link.timers Mem
       · exact (before.neighbour_timer read some_ timer).unsendable run
     | @router _ router _ _ _ read some_ over _ drop run =>
       have tells : TellsNone timed next :=
-        (TellsNone.routers_changed run).after (by rw [drop_router_frame Mem drop]; rfl)
+        (TellsNone.routers_changed run).after (by rw [drop_router_frame Mem drop]; rfl) rfl (by rw [drop_router_frame Mem drop])
       have keeps := routers_changed_keeps_parts Mem run
       refine before.kept tells (keeps.nd_cache.trans (by rw [drop_router_frame Mem drop])) fun le none_ => ?_
       rw [elapsed_spec, ok.injEq, decide_eq_true_eq] at over
@@ -532,7 +532,7 @@ theorem waitsUntil6Keeper : SendKeeper now (WaitsUntil6 · address t) where
       by_cases last : at_ = count
       · exact same last ▸ held.until
       · exact (held.of_arp_keeps (other last).keeps (other last).keeps.nd).until
-    | failDueArp _ run => exact (held.fail_due_arp run).until
+    | failDueArp _ _ run => exact (held.fail_due_arp run).until
 
 /-- No step of the sending side takes a notice from the queue. -/
 theorem noticeKeeper : SendKeeper now fun s => 0 < s.owed_up_len.val where
@@ -559,7 +559,7 @@ theorem noticeKeeper : SendKeeper now fun s => 0 < s.owed_up_len.val where
       by_cases last : at_ = count
       · exact same last ▸ owed
       · exact (other last).keeps.owed_up_len ▸ owed
-    | failDueArp _ run => exact failed run
+    | failDueArp _ _ run => exact failed run
 
 /-- Link owes IP a notice, or a frame to `address` that it refused is one it would refuse again up to `t`. -/
 def StillAsks6 (link : ArrayLink) (address : U128) (t : U64) : Prop :=

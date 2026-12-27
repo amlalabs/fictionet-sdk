@@ -21,6 +21,10 @@ theorem LinkCalled.places (called : LinkCalled config defers s) :
 theorem LinkCalled.notices (called : LinkCalled .DEFAULT defers s) : 0 < s.upward_notices.val := by
   rw [called.ready.2.2.2.2.2.2]; exact LinkConstants.default_notices
 
+/-- That is room for 16. -/
+theorem LinkCalled.notices_val (called : LinkCalled .DEFAULT defers s) : s.upward_notices.val = 16 := by
+  rw [called.ready.2.2.2.2.2.2]; exact LinkConstants.default_notices_val
+
 /-- The table of IPv6 addresses has four rows. -/
 theorem LinkCalled.own_len (called : LinkCalled config defers s) : s.nd.own_len.val ≤ 4 :=
   called.ready.1.own_len

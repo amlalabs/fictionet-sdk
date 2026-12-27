@@ -137,11 +137,11 @@ theorem pull_nothing_preserves {P : ArrayLink → Prop} {looks : Prop} (K : Send
     | nothing passes => exact (swept_advanced K held passes).holds
 
 /-- A frame that Link does not take itself keeps what the sending side keeps. -/
-theorem arrive_passes_preserves {P : ArrayLink → Prop} (K : ∀ {now}, SendKeeper now P)
+theorem arrive_passes_preserves {P : ArrayLink → Prop} (K : SendKeeper now P)
     {below : fictionet_interface_frames.Wire (Slice U8)}
     {answer : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device}
     (held : P a) (ran : linkTakes.arrive a now below = ok (answer, b)) (more : answer ≠ .Done) : P b := by
-  rcases arrive_passes ran more with rfl | ⟨_, advance⟩
+  rcases arrive_passes ran more with rfl | advance
   · exact held
   · exact (K.start held advance).holds
 

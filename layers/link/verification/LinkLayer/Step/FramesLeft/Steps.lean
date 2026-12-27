@@ -303,6 +303,6 @@ theorem send_frames (step : SendStep s s') (writes : ∀ {out out' : Slice U8} {
   | resolve4 run => exact resolve4_frames run
   | requestHeader run => exact request_header_frames run
   | writeRequest run => exact asks run
-  | failDueArp clock run => exact fail_due_arp_frames clock run
+  | failDueArp clock _ run => exact fail_due_arp_frames clock run
 
 end LinkLayerTop

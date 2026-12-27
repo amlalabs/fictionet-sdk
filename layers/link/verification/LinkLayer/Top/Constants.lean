@@ -21,6 +21,10 @@ theorem default_addresses : memory.Config.DEFAULT.addresses = 4#usize := by
 theorem default_notices : 0 < memory.Config.DEFAULT.upward_notices.val := by
   rw [LinkEffect.default_config_eq, LinkEffect.owed_up_eq]; decide
 
+/-- That is 16. -/
+theorem default_notices_val : memory.Config.DEFAULT.upward_notices.val = 16 := by
+  rw [LinkEffect.default_config_eq, LinkEffect.owed_up_eq]; rfl
+
 /-- By default a link holds the next lookup back for three seconds after one failed. -/
 theorem default_unreachable : memory.Config.DEFAULT.unreachable_ms = 3000#u64 := by
   rw [LinkEffect.default_config_eq, LinkEffect.unreachable_default_ms_eq]

@@ -41,7 +41,7 @@ theorem send_count_kept {a b : ArrayLink} (step : SendStep a b) : CountKept a b 
   | resolve4 run => exact resolve4_kept run
   | requestHeader run => exact request_header_kept run
   | writeRequest run => exact write_request_kept run
-  | failDueArp clock run => exact fail_due_arp_kept clock run
+  | failDueArp clock _ run => exact fail_due_arp_kept clock run
 
 theorem countKeeper (now : U64) (n : Nat) : SendKeeper now (Counted now n) where
   advance {s} old := ⟨old.cache.carry (old.cache.ready.unread rfl) old.cache.next rfl rfl old.cache.ownNonzero, by

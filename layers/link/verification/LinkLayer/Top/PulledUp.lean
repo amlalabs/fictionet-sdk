@@ -4,7 +4,7 @@ import LinkLayer.Top.TellsNone
 /-! # The notice a pull hands up
 
 A pull that hands up a notice runs its timers, takes the first item from the queue to IP, and may queue a report of the
-router in the place that is free now (`pull_owed_up`). -/
+router in the place that is free now, if the queue was full (`pull_owed_up`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkEffect LinkLayerArp LinkLayerReady LinkLayerState
@@ -39,11 +39,13 @@ private theorem retried {before popped : ArrayLink} (kept : popped.medium = befo
 theorem pull_owed_up {up : fictionet_interface_packets.ToIp (Slice U8)} (run : Link.pull_owed Mem a now = ok (.Up up, b)) :
     ∃ timed mid item popped, Swept Mem a now timed mid ∧ up = queuedNotice item ∧
       (LinkReady mid → TookNotice mid item popped) ∧ TellsNone popped b ∧ b.nd.cache = popped.nd.cache ∧
-        b.nd.routers = popped.nd.routers ∧ popped.nd = mid.nd ∧ popped.now = mid.now := by
+        b.nd.routers = popped.nd.routers ∧ popped.nd = mid.nd ∧ popped.now = mid.now ∧
+          (mid.owed_up_len ≠ mid.upward_notices → b = popped) := by
   cases (pull_owed_effect Mem _ _ _ _).mp run with
   | @up timed mid _ _ item capacity start used passes read found places next count retry =>
     refine ⟨timed, mid, item, _, passes, rfl, fun ready => ?_, retried (by rfl) retry,
-      by rw [retryAfterPop_fields Mem (by rfl) retry], by rw [retryAfterPop_fields Mem (by rfl) retry], rfl, rfl⟩
+      by rw [retryAfterPop_fields Mem (by rfl) retry], by rw [retryAfterPop_fields Mem (by rfl) retry], rfl, rfl,
+      fun room => Library.ok_inj (retry.symm.trans (ite_eq_right room))⟩
     obtain rfl := Library.ok_inj ((up_capacity_spec mid).symm.trans places)
     obtain ⟨_, ran, value⟩ := after_spec mid.owed_up_start 32#usize ready.owed_up_start (by clear * -; scalar_tac)
     obtain rfl := Library.ok_inj (next.symm.trans ran)

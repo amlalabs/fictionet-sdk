@@ -232,7 +232,7 @@ theorem WaitsUntil.arrive {below : fictionet_interface_frames.Wire (Slice U8)}
     {answer : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device}
     (waits : WaitsUntil a address t) (ran : linkTakes.arrive a now below = ok (answer, b)) (more : answer ≠ .Done) :
     WaitsUntil b address t := by
-  rcases arrive_passes ran more with rfl | ⟨_, advance⟩
+  rcases arrive_passes ran more with rfl | advance
   · exact waits
   · exact waitsKeeper.advanced waits advance
 

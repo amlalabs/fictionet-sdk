@@ -71,7 +71,8 @@ inductive SendStepIf (looks : Prop) (s : ArrayLink) : ArrayLink → Prop
       (run : Link.request_header Mem s = ok (o, s')) : SendStepIf looks s s'
   | writeRequest {s' : ArrayLink} {out out' : Slice U8} (run : Link.write_request Mem s out = ok (s', out')) :
       SendStepIf looks s s'
-  | failDueArp {s' : ArrayLink} {now : U64} (clock : now.val ≤ s.now.val) (run : Link.fail_due_arp Mem s now = ok s') :
+  | failDueArp {s' : ArrayLink} {now : U64} (clock : now.val ≤ s.now.val) (due : s.arp_due.val ≤ now.val)
+      (run : Link.fail_due_arp Mem s now = ok s') :
       SendStepIf looks s s'
 
 /-- A step of any call of the sending side. -/
@@ -83,7 +84,7 @@ theorem SendStepIf.any {a b : ArrayLink} (step : SendStepIf looks a b) : SendSte
   | resolve4 run => exact .resolve4 run
   | requestHeader run => exact .requestHeader run
   | writeRequest run => exact .writeRequest run
-  | failDueArp clock run => exact .failDueArp clock run
+  | failDueArp clock due run => exact .failDueArp clock due run
 
 /-- What the calls of the sending side at `now` keep: kept when the link's clock advances to `now`, when the hint of
 an IPv4 neighbour is set, and by each step once the clock advanced. -/
@@ -322,7 +323,7 @@ theorem swept_advanced (K : SendKeeperIf looks now P) {s timed swept : ArrayLink
   have arp := passes.arp
   split at arp
   · exact ⟨by rw [(LinkEffect.fail_due_arp_keeps_parts Mem arp).now]; exact ran.clock,
-      K.step ran.clock ran.holds (.failDueArp clock arp)⟩
+      K.step ran.clock ran.holds (.failDueArp clock ‹_› arp)⟩
   · rw [← Library.ok_inj arp]; exact ran
 
 end LinkLayerArp

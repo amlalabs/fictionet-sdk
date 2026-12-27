@@ -227,7 +227,7 @@ theorem testsRestKeeper : SendKeeper now (TestsRest now owed) where
       by_cases last : at_ = count
       · exact same last ▸ rests
       exact rests.unread_keeps (other last).keeps
-    | failDueArp _ run => exact rests.fail_due_arp run
+    | failDueArp _ _ run => exact rests.fail_due_arp run
 
 /-- With no timer due, no test is over. -/
 theorem tested_of_early {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q) {t : Nat}

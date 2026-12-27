@@ -96,11 +96,11 @@ variable (kept : WaitsCarried p Waits)
 include kept
 
 /-- Link hands its notices to IP, and the transports are told after each. -/
-private theorem WaitsCarried.drained {now : U64} {link ip u out} {s : Stack p.R p.MB}
-    (run : StackEffect.DrainRun (socketUpper p.tcp p.udp) now link ip u out) (waits : Waits { s with link, ip } u) :
+private theorem WaitsCarried.drained {link ip u out} {s : Stack p.R p.MB}
+    (run : StackEffect.DrainRun (socketUpper p.tcp p.udp) s.last_now link ip u out) (waits : Waits { s with link, ip } u) :
     Waits { s with link := out.1, ip := out.2.1 } out.2.2 ∧ out.2.2.config_gen = u.config_gen := by
   induction run with
-  | stop pull => exact ⟨kept.untold waits ⟨.pull pull, .refl _, rfl, id⟩, rfl⟩
+  | stop pull => exact ⟨kept.untold waits ⟨.pull pull, .refl _, rfl, id, rfl, fun held => (held.pull pull).1⟩, rfl⟩
   | taken _ told _ ih =>
     have ⟨last, count⟩ := ih (kept.told waits told _)
     exact ⟨last, count.trans (unblocked_keeps_config_gen told)⟩
@@ -205,7 +205,7 @@ theorem WaitsKept.polls (kept : WaitsKept p Before Waits) (medium : fictionet_la
   pulled held run := ⟨held.same rfl (by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; rfl), kept.pulled held.waits run⟩
   lookups turned held := by
     cases turned with
-    | turn _ stays => exact ⟨held.same rfl rfl, kept.untold held.waits ⟨.refl _, .refl _, rfl, stays⟩⟩
+    | turn _ stays => exact ⟨held.same rfl rfl, kept.untold held.waits ⟨.refl _, .refl _, rfl, stays, rfl, id⟩⟩
     | told _ _ told => exact ⟨held.same rfl (unblocked_keeps_config_gen told), kept.told held.waits told _⟩
   textWaits held run := ⟨held.same rfl rfl, kept.textWaits held.waits run⟩
   runTimers held run := ⟨held.same rfl rfl, kept.runTimers held.waits run⟩

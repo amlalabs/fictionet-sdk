@@ -252,7 +252,7 @@ theorem timer_step_kept {now : U64} {s s' : ArrayLink} (step : LinkLayerArp.Time
         | same is =>
           subst is
           exact absurd zero (Option.some.inj (read'.symm.trans read) ▸ held)
-        | fails _ _ fail =>
+        | fails _ _ _ fail =>
           rcases fail_resolution6_steps counted.distinct (by simpa using (List.getElem?_eq_some_iff.mp read).1) read rfl held fail with
             rfl | ⟨s1, s2, mid, deadline, queue, drop, marked, write, pass⟩
           · exact absurd zero (Option.some.inj (read'.symm.trans read) ▸ held)

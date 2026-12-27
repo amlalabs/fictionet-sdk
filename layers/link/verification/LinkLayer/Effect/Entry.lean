@@ -77,7 +77,7 @@ theorem Keeper.sending {P : ArrayLink → Prop} {heard : Slice U8 → Prop} {tak
     | resolve4 run => exact K.resolve4 old (Nat.le_refl _) run
     | requestHeader run => exact K.requestHeader old run
     | writeRequest run => exact K.writeRequest old run
-    | failDueArp clock run => exact K.failDueArp old clock run
+    | failDueArp clock _ run => exact K.failDueArp old clock run
 
 /-- Two properties that every step keeps are kept together. -/
 theorem Keeper.both {P Q : ArrayLink → Prop} {heard : Slice U8 → Prop} {taken moved : Prop} {told : U64 → Prop}

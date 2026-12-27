@@ -8,8 +8,7 @@ import IpLayer.Top.SendKeepsRouting
 
 `RoutedInv.record_hop4`: where every IPv4 route the record holds is the Redirect IP holds, or IP has no static IPv4
 routes, the next hop that the reading of IP gives a path from an address the host holds is the first hop of the record,
-at every clock. `wrap_routed`, `emit_routed` and `prepare_routed`: no send, of a transport or of IP, changes the reading in what a
-next hop depends on. -/
+at every clock. `keeps_routed`: a call that leaves the routing changes nothing that a next hop depends on. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost
@@ -157,25 +156,10 @@ theorem wrap_routed (laws : MemLaws mem) {send : fictionet_interface_datagrams.I
       ok (next, out')) : Keeps IpHostView.Routed mem ip next :=
   keeps_routed laws (wrap_keeps_routing run).routing
 
-/-- Writing a packet IP owes keeps every next hop. -/
-theorem emit_routed (laws : MemLaws mem) {out out' : Slice U8}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out =
-      ok (next, out')) : Keeps IpHostView.Routed mem ip next :=
-  keeps_routed laws (emit_keeps_routing run).routing
-
-/-- Asking for a packet IP owes keeps every next hop. -/
-theorem prepare_routed (laws : MemLaws mem)
-    {owed : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now =
-      ok (owed, next)) : Keeps IpHostView.Routed mem ip next :=
-  keeps_routed laws (prepare_keeps_routing run).routing
-
 #print axioms RoutedInv.record_hop4
 #print axioms IpHostView.Routed.next_hop4
 #print axioms reassembly_timeout_routed
 #print axioms groups_routed
 #print axioms wrap_routed
-#print axioms emit_routed
-#print axioms prepare_routed
 
 end IpLayerTop

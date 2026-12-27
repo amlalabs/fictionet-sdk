@@ -56,10 +56,11 @@ theorem told_stays {a b : ArrayLink} (start : a.owed_up_start.val < 32) {item ke
   | true => exact told_of_queue start places run ▸ List.mem_append_left _ told
   | false => cases (queue_up_effect Mem _ _ _ _ _).mp run; exact told
 
-/-- A step that leaves the tests and what is queued, and queues no report of an assigned address. -/
+/-- A step that leaves the tests, what is queued and the MTU for IPv6, and queues no report of an assigned address. -/
 structure TellsNone (a b : ArrayLink) : Prop where
   kept : StepKept a b
   tests : testParts b = testParts a
+  mtu : b.nd.link_mtu = a.nd.link_mtu
   told : LinkReady a → ∃ more, toldUp b = toldUp a ++ more ∧ ∀ address, .Address (.Assigned address) ∉ more
 
 namespace TellsNone
@@ -78,36 +79,39 @@ theorem failure (step : TellsNone a b) (ready : LinkReady a) {address : U128} (o
   obtain ⟨more, told, -⟩ := step.told ready
   exact show _ ∈ toldUp b from told ▸ List.mem_append_left more owed
 
-private theorem silent (kept : StepKept a b) (tests : testParts b = testParts a) (told : toldUp b = toldUp a) :
-    TellsNone a b := ⟨kept, tests, fun _ => ⟨[], by simp [told], by simp⟩⟩
+private theorem silent (kept : StepKept a b) (tests : testParts b = testParts a)
+    (mtu : b.nd.link_mtu = a.nd.link_mtu) (told : toldUp b = toldUp a) : TellsNone a b := ⟨kept, tests, mtu, fun _ => ⟨[], by simp [told], by simp⟩⟩
 
-theorem refl (a : ArrayLink) : TellsNone a a := silent (.refl a) rfl rfl
+theorem refl (a : ArrayLink) : TellsNone a a := silent (.refl a) rfl rfl rfl
 
 theorem trans (first : TellsNone a b) (next : TellsNone b c) : TellsNone a c := by
-  refine ⟨first.kept.trans next.kept, next.tests.trans first.tests, fun ready => ?_⟩
+  refine ⟨first.kept.trans next.kept, next.tests.trans first.tests, next.mtu.trans first.mtu, fun ready => ?_⟩
   obtain ⟨more, told, none_⟩ := first.told ready
   obtain ⟨rest, told', none'⟩ := next.told (first.kept.ready ready)
   exact ⟨more ++ rest, by rw [told', told, List.append_assoc], fun address => by simp [none_, none']⟩
 
 /-- A step that changes neither what `StepKept` reads nor the queue to IP. -/
-theorem same (parts : keptParts b = keptParts a) (queue : b.owed_up = a.owed_up) : TellsNone a b := by
+theorem same (parts : keptParts b = keptParts a) (queue : b.owed_up = a.owed_up)
+    (mtu : b.nd.link_mtu = a.nd.link_mtu := by exact rfl) : TellsNone a b := by
   have kept := StepKept.kept parts
   simp only [keptParts, readyParts, Prod.mk.injEq] at parts
-  exact silent kept (by simp only [testParts, parts]) (by simp only [toldUp, queue, parts])
+  exact silent kept (by simp only [testParts, parts]) mtu (by simp only [toldUp, queue, parts])
 
 /-- `step`, after a change to other parts. -/
 theorem after (step : TellsNone b c) (parts : keptParts b = keptParts a := by exact rfl)
-    (queue : b.owed_up = a.owed_up := by exact rfl) : TellsNone a c := (same parts queue).trans step
+    (queue : b.owed_up = a.owed_up := by exact rfl) (mtu : b.nd.link_mtu = a.nd.link_mtu := by exact rfl) : TellsNone a c :=
+  (same parts queue mtu).trans step
 
 /-- `step`, before a change to other parts. -/
 theorem before (step : TellsNone a b) (parts : keptParts c = keptParts b := by exact rfl)
-    (queue : c.owed_up = b.owed_up := by exact rfl) : TellsNone a c := step.trans (same parts queue)
+    (queue : c.owed_up = b.owed_up := by exact rfl) (mtu : c.nd.link_mtu = b.nd.link_mtu := by exact rfl) : TellsNone a c :=
+  step.trans (same parts queue mtu)
 
 /-- A step known to be one of `StepKept` that writes neither the tests nor the queue to IP. -/
 theorem of_keeps {changed : List LinkRecord.Part} (kept : StepKept a b) (keeps : LinkRecord.Keeps changed a b)
-    (apart : ∀ part ∈ [LinkRecord.Part.now, .ndOwn, .ndOwnLen, .ndRetransMs, .ndDadTransmits, .owedUp, .owedUpStart,
+    (apart : ∀ part ∈ [LinkRecord.Part.now, .ndOwn, .ndOwnLen, .ndRetransMs, .ndDadTransmits, .ndLinkMtu, .owedUp, .owedUpStart,
       .owedUpLen], part ∉ changed := by decide) : TellsNone a b := by
-  refine silent kept ?_ (told_of_keeps keeps fun part here => apart part (by revert part; decide))
+  refine silent kept ?_ (keeps.nd_link_mtu (apart _ (by decide))) (told_of_keeps keeps fun part here => apart part (by revert part; decide))
   simp only [testParts, keeps.now (apart _ (by decide)), keeps.nd_own (apart _ (by decide)),
     keeps.nd_own_len (apart _ (by decide)), keeps.nd_retrans_ms (apart _ (by decide)),
     keeps.nd_dad_transmits (apart _ (by decide))]
@@ -117,7 +121,7 @@ theorem queue_up {item : OwedUp} {limit : Usize} {queued : Bool} (run : Link.que
     (places : LinkReady a → limit.val ≤ 32) (other : ∀ address, item ≠ .Address (.Assigned address)) :
     TellsNone a b := by
   have keeps := queue_up_keeps_parts Mem run
-  refine ⟨queue_up_step_kept run places, by simp only [testParts, keeps.now, keeps.nd], fun ready => ?_⟩
+  refine ⟨queue_up_step_kept run places, by simp only [testParts, keeps.now, keeps.nd], by rw [keeps.nd], fun ready => ?_⟩
   cases queued with
   | true => exact ⟨_, told_of_queue ready.owed_up_start (places ready) run, fun address => by simp [(other address).symm]⟩
   | false =>
@@ -146,7 +150,7 @@ theorem remove_router {router : U128} (run : discovery.Link.remove_router Mem a 
   | none => exact .refl a
   | removed _ _ _ dropped changed =>
     exact (routers_changed ((routers_changed_effect Mem _ _ _).mpr changed)).after
-      (by rw [drop_router_frame Mem dropped]; rfl)
+      (by rw [drop_router_frame Mem dropped]; rfl) rfl (by rw [drop_router_frame Mem dropped])
 
 theorem give_up_place {row : nd.Neighbour6} {given : Bool}
     (run : discovery.Link.give_up_place Mem a row = ok (given, b)) : TellsNone a b := by
@@ -261,7 +265,7 @@ theorem sending6 {hop destination : U128} (run : discovery.Link.sending6 Mem a n
   obtain ⟨mid, dest, steps⟩ := sending6_steps run
   have first : TellsNone a mid := by
     cases dest with
-    | remembered set => exact .same (by rw [set_dest_frame Mem set]; rfl) rfl
+    | remembered set => exact .same (by rw [set_dest_frame Mem set]; rfl) rfl (by rw [set_dest_frame Mem set])
     | passed => exact .refl a
   refine first.trans ?_
   cases steps with
@@ -311,7 +315,8 @@ theorem timers (ready : LinkReady a)
       refine .trans ?_ (unsendable6 run)
       rcases timer with rfl | timer
       exacts [.refl _, neighbour_timer timer]
-    | router _ _ _ _ drop run => exact (routers_changed run).after (by rw [drop_router_frame Mem drop]; rfl)
+    | router _ _ _ _ drop run =>
+      exact (routers_changed run).after (by rw [drop_router_frame Mem drop]; rfl) rfl (by rw [drop_router_frame Mem drop])
     | due => exact .same rfl rfl
 
 end TellsNone

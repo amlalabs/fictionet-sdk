@@ -78,7 +78,7 @@ theorem same (rests : RowsRest now a) (cache : b.nd.cache = a.nd.cache) (retrans
     simpa only [ranOut, lasts, probes, retrans] using out)
 
 /-- One entry written. -/
-private theorem set (rests : RowsRest now a) (write : b.nd.cache.val = a.nd.cache.val.set slot new) (distinct : CacheNodup b)
+theorem set (rests : RowsRest now a) (write : b.nd.cache.val = a.nd.cache.val.set slot new) (distinct : CacheNodup b)
     (retrans : b.nd.retrans_ms = a.nd.retrans_ms) (cold : new.address ≠ 0#u128 → new.failed = true → new.entry.reach = .Incomplete)
     (probes : new.address ≠ 0#u128 → new.entry.reach = .Probe → new.since = now) (wait : 0 < a.nd.retrans_ms.val) : RowsRest now b := by
   refine ⟨distinct, fun row member some_ failed => ?_, fun row member some_ probe out => ?_⟩ <;> rw [write] at member <;>
@@ -123,7 +123,7 @@ private theorem of_inv {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
       exact this
 
 /-- Before Link's timer. -/
-private theorem of_early {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
+theorem of_early {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
     (early : now.val < a.due.val) : RowsRest now a :=
   of_inv inv fun row member some_ live owes probe => by
     have due := early.trans_le (inv.due_bound.2.2.1 row member some_).1
@@ -132,7 +132,7 @@ private theorem of_early {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.S
     exact due.trans_le (activeAt_le _)
 
 /-- One step at `now`. -/
-private theorem step (rests : RowsRest now a) (ready : LinkReady a) (step : CacheStep now a b)
+theorem step (rests : RowsRest now a) (ready : LinkReady a) (step : CacheStep now a b)
     (retrans : b.nd.retrans_ms = a.nd.retrans_ms) :
     RowsRest now b ∧ ∀ address, Resolved6 a address → Resolved6 b address ∨ NoneAsks a.nd := by
   have distinct := step.distinct rests.distinct
@@ -143,11 +143,11 @@ private theorem step (rests : RowsRest now a) (ready : LinkReady a) (step : Cach
     cases goes with
     | stays named known since cold =>
       have cold (some_ : new.address ≠ 0#u128) (failed : new.failed = true) : new.entry.reach = .Incomplete :=
-        (cold failed).elim (fun was => known.mp (rests.cold row member (named ▸ some_) was)) id
+        known.mp ((cold failed).elim (rests.cold row member (named ▸ some_)) (·.2.1.1))
       refine ⟨rests.set write distinct retrans cold (fun some_ probe => since (Bool.eq_false_iff.mpr fun failed => by
           rw [cold some_ failed] at probe; cases probe)) ready.retrans,
         fun address held => .inl (resolved_set read write held fun is looks => ⟨named.trans is, mt known.mpr looks⟩)⟩
-    | goes empty why =>
+    | goes _ empty why =>
       have none_ : new.address = 0#u128 ∧ new.entry.reach = .Incomplete := by rw [empty, no_neighbour6_eq]; exact ⟨rfl, rfl⟩
       refine ⟨rests.set write distinct retrans (fun some_ => absurd none_.1 some_) (fun some_ => absurd none_.1 some_)
         ready.retrans, fun address held => ?_⟩
@@ -214,7 +214,7 @@ private theorem run (kept : PlacesKept now a b) (reached : min now.val (U64.max 
 
 /-- Where `takes_known` answers no, the entry that a lookup replaces has no link address. -/
 private theorem _root_.LinkLayerTop.LookupTakes.victim_unresolved {hop : Std.Array U8 16#usize} {slot : Usize} {early : U64}
-    (takes : LookupTakes { b with now := early } c (core.num.U128.from_be_bytes hop) slot row new)
+    (takes : LookupTakes now { b with now := early } c (core.num.U128.from_be_bytes hop) slot row new)
     (unknown : Link.takes_known Mem b (.V6 hop) = ok false) : nd.Nd.resolved Mem b.nd row.address = ok none := by
   obtain ⟨claim, claimed, victim⟩ := takes.victim
   replace claimed : discovery.Link.claim_of Mem b (core.num.U128.from_be_bytes hop) .Multicast = ok claim := claimed
@@ -239,7 +239,7 @@ private theorem pulled {answer} (run : Link.pull_owed Mem a now = ok (answer, b)
   cases (pull_owed_effect Mem _ _ _ _).mp run with
   | nothing passes => exact ⟨_, _, passes, rfl, rfl, rfl, id⟩
   | up =>
-    obtain ⟨_, _, _, popped, passes, -, -, tells, cache, -, nd, clock⟩ := pull_owed_up run
+    obtain ⟨_, _, _, popped, passes, -, -, tells, cache, -, nd, clock, -⟩ := pull_owed_up run
     have parts := tells.tests
     simp only [testParts, Prod.mk.injEq] at parts
     exact ⟨_, _, passes, parts.1.trans clock, cache.trans (by rw [nd]), parts.2.2.2.1.trans (by rw [nd]),

@@ -25,14 +25,14 @@ structure Quietly (n : ArrayNd) (now : U64) (row : nd.Neighbour6) (after : Optio
   gone : after = none → row.failed = true ∨
     ranOut n now row = true ∧ (row.entry.reach = .Probe ∧ ¬ row.sent < nd.MAX_UNICAST_SOLICIT ∨ actions.queued = .Unreachable)
   givenUp : actions.queued = .Unreachable →
-    row.failed = false ∧ row.entry.reach = .Incomplete ∧ ranOut n now row = true
+    row.failed = false ∧ row.entry.reach = .Incomplete ∧ ranOut n now row = true ∧ ¬ row.sent < nd.MAX_MULTICAST_SOLICIT
   stays : ∀ en, after = some en → (row.entry.reach = .Incomplete ↔ en.reach = .Incomplete) ∧
     (discovery.same_reach row.entry.reach en.reach = ok false ∨ actions.solicit ≠ .Nothing)
 
 /-- What a step of the state machine makes of the entry `row` in the place `slot` when no message came from it. -/
 inductive RowStep (s : ArrayLink) (now : U64) (slot : Nat) (row : nd.Neighbour6) (s' : ArrayLink) : Prop
   | same (is : s' = s)
-  | fails (looks : LooksUp row) (out : ranOut s.nd now row = true)
+  | fails (looks : LooksUp row) (out : ranOut s.nd now row = true) (spent : ¬ row.sent < nd.MAX_MULTICAST_SOLICIT)
       (run : discovery.Link.fail_resolution6 Mem s now row.address = ok s')
   | forgets (w : RowWritten s s' slot row nd.NO_NEIGHBOUR6) (idle : ¬ LooksUp row)
       (over : row.failed = true ∨
@@ -51,8 +51,8 @@ theorem apply6_held {s s' : ArrayLink} {now : U64} {slot : Nat} {row : nd.Neighb
     cases routers with
     | remove removed => rw [quiet.routers] at removed; cases removed
     | keep =>
-      obtain ⟨live, waits, out⟩ := quiet.givenUp givenUp
-      exact .fails ⟨waits, live⟩ out fail
+      obtain ⟨live, waits, out, spent⟩ := quiet.givenUp givenUp
+      exact .fails ⟨waits, live⟩ out spent fail
   | kept settle rest =>
     obtain ⟨rfl, rfl, eight, size⟩ := apply6_held_settle distinct read held quiet.routers settle
     cases rest with
@@ -91,7 +91,7 @@ theorem apply6_held_kept {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6} {
     cases routers with
     | remove removed => rw [quiet.routers] at removed; cases removed
     | keep =>
-      obtain ⟨live, waits, out⟩ := quiet.givenUp givenUp
+      obtain ⟨live, waits, out, -⟩ := quiet.givenUp givenUp
       exact fail_kept read held live waits out fail
   | kept settle rest =>
     obtain ⟨rfl, rfl, eight, size⟩ := apply6_held_settle counted.distinct read held quiet.routers settle
@@ -161,7 +161,8 @@ theorem retrans_quiet {n : ArrayNd} {now : U64} {row : nd.Neighbour6} {after : O
     rw [soliciting_eq, ok.injEq] at solicit
     subst solicit
     exact ⟨by rw [no_actions_eq], nofun, fun no => by simp [no_actions_eq] at no, by rintro _ ⟨⟩; exact ⟨.rfl, .inr (by simp)⟩⟩
-  | incompleteUnreachable waits => exact ⟨by rw [no_actions_eq], fun _ => .inr ⟨out, .inr rfl⟩, fun _ => ⟨live, waits, out⟩, by rintro _ ⟨⟩⟩
+  | incompleteUnreachable waits spent =>
+    exact ⟨by rw [no_actions_eq], fun _ => .inr ⟨out, .inr rfl⟩, fun _ => ⟨live, waits, out, spent⟩, by rintro _ ⟨⟩⟩
   | probeUnreachable probes spent =>
     exact ⟨by rw [no_actions_eq], fun _ => .inr ⟨out, .inl ⟨probes, spent⟩⟩, fun no => by simp [no_actions_eq] at no, by rintro _ ⟨⟩⟩
   | idle still =>

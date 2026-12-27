@@ -17,7 +17,7 @@ namespace LinkDriven
 structure RowWritten (a b : ArrayLink) (at' : Nat) (old new : nd.Neighbour6) : Prop where
   read : a.nd.cache.val[at']? = some old
   write : b.nd.cache.val = a.nd.cache.val.set at' new
-  kept : LinkRecord.Keeps (.ndCache :: uncounted) a b
+  kept : LinkRecord.Keeps [.ndCache, .due, .owed, .owedStart, .owedLen, .ndNsUnheld] a b
 
 /-- The link-layer address of `row` is known. -/
 def Known (row : nd.Neighbour6) : Prop :=
