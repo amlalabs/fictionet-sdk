@@ -435,19 +435,23 @@ structure PartsRawQueued (q : Queue M P) (m : Meta) (first second : Slice U8) (m
   fits : at'.val + len.val ≤ pay.length
   metas : ∃ met' pay',
     refM.as_ref q'.meta = ok met' ∧ refP.as_ref q'.payload = ok pay' ∧
-    met'.length = met.length ∧ pay'.length = pay.length ∧
-    met'.val[(q.start.val + q.len.val) % met.length]? = some { m with offset := at', len := len } ∧
-    (pay'.val.drop at'.val).take len.val = first.val ++ second.val ∧
     (let gap := if at'.val < q.tail.val then pay.length - q.tail.val else 0
-    ∀ j, j < q.len.val → ∀ old ∈ met.val[(q.start.val + j) % met.length]?,
-      ∃ moved_m, met'.val[(q.start.val + j) % met.length]? = some moved_m ∧
-        moved_m.local = old.local ∧ moved_m.remote = old.remote ∧ moved_m.port = old.port ∧
-        moved_m.len = old.len ∧ moved_m.entry = old.entry ∧
-        moved_m.offset.val = old.offset.val + gap ∧
-        ((∀ m0 ∈ met.val[q.start.val]?, m0.offset.val ≤ old.offset.val) →
-          old.offset.val + old.len.val ≤ q.tail.val →
-          (pay'.val.drop moved_m.offset.val).take moved_m.len.val =
-          (pay.val.drop old.offset.val).take old.len.val))
+    if gap = 0 then
+      met'.val = met.val.set ((q.start.val + q.len.val) % met.length) { m with offset := at', len := len } ∧
+      pay'.val = pay.val.setSlice! at'.val (first.val ++ second.val)
+    else
+      met'.length = met.length ∧ pay'.length = pay.length ∧
+      met'.val[(q.start.val + q.len.val) % met.length]? = some { m with offset := at', len := len } ∧
+      (pay'.val.drop at'.val).take len.val = first.val ++ second.val ∧
+      ∀ j, j < q.len.val → ∀ old ∈ met.val[(q.start.val + j) % met.length]?,
+        ∃ moved_m, met'.val[(q.start.val + j) % met.length]? = some moved_m ∧
+          moved_m.local = old.local ∧ moved_m.remote = old.remote ∧ moved_m.port = old.port ∧
+          moved_m.len = old.len ∧ moved_m.entry = old.entry ∧
+          moved_m.offset.val = old.offset.val + gap ∧
+          ((∀ m0 ∈ met.val[q.start.val]?, m0.offset.val ≤ old.offset.val) →
+            old.offset.val + old.len.val ≤ q.tail.val →
+            (pay'.val.drop moved_m.offset.val).take moved_m.len.val =
+            (pay.val.drop old.offset.val).take old.len.val))
   start : q'.start = q.start
   len_succ : q'.len.val = q.len.val + 1
   tail : q'.tail.val = at'.val + len.val
@@ -519,6 +523,7 @@ theorem push_parts_raw_spec
       refM.as_ref ready.meta = ok met₁ ∧ refP.as_ref ready.payload = ok pay₁ ∧
       met₁.length = met.length ∧ pay₁.length = pay.length ∧
       ready.start = q.start ∧ ready.len = q.len ∧
+      (gap = 0 → met₁ = met ∧ pay₁ = pay) ∧
       (∀ j, j < q.len.val → ∀ old ∈ met.val[(q.start.val + j) % met.length]?,
         met₁.val[(q.start.val + j) % met.length]? = some (moved gap old) ∧
         (old.offset.val + gap ≤ Usize.max) ∧
@@ -547,19 +552,20 @@ theorem push_parts_raw_spec
         omega
       subst hge
       refine ⟨ready, met₁, pay₁, by rw [ite_eq_left front]; exact w.call, w.hmeta, w.hpay,
-        w.met_len, w.octets.length, w.start, w.len, fun j hj old hold => ?_⟩
+        w.met_len, w.octets.length, w.start, w.len, w.unchanged, fun j hj old hold => ?_⟩
       have hoff := hall j hj old hold
       refine ⟨w.slots j hj old hold, by have := w.gap_val; omega, fun hle hle2 => ?_⟩
       have hm0le : m0.offset.val ≤ old.offset.val := hle m0 h0
       exact ⟨w.octets.run hm0le hle2, Or.inl (by have := hwraps.at_zero; have := hwraps.before_first; omega)⟩
     · have front' : ¬ at'.val < q.tail.val := front
       have hg0 : gap = 0 := by rw [hgapdef, ite_eq_right front']
-      refine ⟨q, met, pay, by rw [ite_eq_right front], hm, hp, rfl, rfl, rfl, rfl, fun j hj old hold => ?_⟩
+      refine ⟨q, met, pay, by rw [ite_eq_right front], hm, hp, rfl, rfl, rfl, rfl,
+        fun _ => ⟨rfl, rfl⟩, fun j hj old hold => ?_⟩
       have hne : q.len.val ≠ 0 := by omega
       have hoff := (hs hne).2 j hj old hold
       rw [hg0, moved_zero, Nat.add_zero]
       exact ⟨hold, by omega, fun _ hle2 => ⟨rfl, Or.inr (by omega)⟩⟩
-  obtain ⟨ready, met₁, pay₁, hwr, hm₁, hp₁, hml₁, hpl₁, hst₁, hln₁, hready_slots⟩ := hready
+  obtain ⟨ready, met₁, pay₁, hwr, hm₁, hp₁, hml₁, hpl₁, hst₁, hln₁, hready_unch, hready_slots⟩ := hready
   obtain ⟨n1, q1, p1⟩ := put_spec refM mutM refP mutP hP ready at' first pay₁ hp₁ (by omega)
   obtain ⟨pay2, hp2, hp2v⟩ := p1.payload
   have hp2l : pay2.length = pay₁.length := by simp only [Slice.length]; rw [hp2v]; simp
@@ -601,20 +607,27 @@ theorem push_parts_raw_spec
     call := heq, full := fun h => by simp at h,
     queued := fun _ => ⟨at', len, {
       len_val := hlenf, fits := by omega,
-      metas := ⟨s5, pay3, hbM s5 (by rw [hs5l, hml₁]), hp3, hs5l, hp3l, ?_, ?_, ?_⟩,
+      metas := ⟨s5, pay3, hbM s5 (by rw [hs5l, hml₁]), hp3, ?_⟩,
       start := hq2s, len_succ := by show i5.val = _; rw [hi5v, hq2l]; rfl,
       tail := by show n2.val = _; rw [p2.next_val, p1.next_val, hlenf]; simp only [Slice.length]; omega }⟩ }⟩
-  · rw [hs5v, Slice.set_val_eq, ← hslot_eq, List.getElem?_set_self (by simpa using hslotlt)]
-  · rw [hp3eq, ← hDlen]
-    exact setSlice_reads _ _ _ hinside
-  · dsimp only
-    intro j hj old hold
-    obtain ⟨hslot1, hfit_old, hoct_old⟩ := hready_slots j hj old hold
-    refine ⟨moved gap old, ?_, rfl, rfl, rfl, rfl, rfl, moved_offset hfit_old, fun hm0 htail_old => ?_⟩
-    · rw [hs5v, Slice.set_val_eq, List.getElem?_set_ne (by rw [hslot_eq]; exact Ne.symm (mod_ne hj hqlt))]
-      exact hslot1
-    · obtain ⟨hkeep1, hdis⟩ := hoct_old hm0 htail_old
-      rw [moved_offset hfit_old, hp3eq, ← hkeep1]
-      exact setSlice_keeps _ _ _ _ _ hinside (by rw [hDlen]; exact hdis)
+  dsimp only
+  change if gap = 0 then _ else _
+  by_cases hg0 : gap = 0
+  · simp only [hg0, ↓reduceIte]
+    obtain ⟨rfl, rfl⟩ := hready_unch hg0
+    exact ⟨by rw [hs5v, Slice.set_val_eq, hslot_eq], hp3eq⟩
+  · simp only [hg0, ↓reduceIte]
+    refine ⟨hs5l, hp3l, ?_, ?_, ?_⟩
+    · rw [hs5v, Slice.set_val_eq, ← hslot_eq, List.getElem?_set_self (by simpa using hslotlt)]
+    · rw [hp3eq, ← hDlen]
+      exact setSlice_reads _ _ _ hinside
+    · intro j hj old hold
+      obtain ⟨hslot1, hfit_old, hoct_old⟩ := hready_slots j hj old hold
+      refine ⟨moved gap old, ?_, rfl, rfl, rfl, rfl, rfl, moved_offset hfit_old, fun hm0 htail_old => ?_⟩
+      · rw [hs5v, Slice.set_val_eq, List.getElem?_set_ne (by rw [hslot_eq]; exact Ne.symm (mod_ne hj hqlt))]
+        exact hslot1
+      · obtain ⟨hkeep1, hdis⟩ := hoct_old hm0 htail_old
+        rw [moved_offset hfit_old, hp3eq, ← hkeep1]
+        exact setSlice_keeps _ _ _ _ _ hinside (by rw [hDlen]; exact hdis)
 
 end UdpQueue

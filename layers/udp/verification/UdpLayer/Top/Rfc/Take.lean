@@ -164,25 +164,29 @@ theorem take_rfc
               (let gap := if at'.val < s.rx.tail.val then pay.length - s.rx.tail.val else 0
               ∃ met' pay' m sp c k, mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref q.meta = ok met' ∧
                 mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref q.payload = ok pay' ∧
-                met'.length = met.length ∧ pay'.length = pay.length ∧
-                met'.val[(s.rx.start.val + s.rx.len.val) % met.length]? = some m ∧
-                (pay'.val.drop at'.val).take data.length = data ∧
+                (if gap = 0 then
+                  met'.val = met.val.set ((s.rx.start.val + s.rx.len.val) % met.length) m ∧
+                  pay'.val = pay.val.setSlice! at'.val data
+                else
+                  met'.length = met.length ∧ pay'.length = pay.length ∧
+                  met'.val[(s.rx.start.val + s.rx.len.val) % met.length]? = some m ∧
+                  (pay'.val.drop at'.val).take data.length = data ∧
+                  ∀ j, j < s.rx.len.val → ∀ old ∈ met.val[(s.rx.start.val + j) % met.length]?,
+                    ∃ moved_m, met'.val[(s.rx.start.val + j) % met.length]? = some moved_m ∧
+                      moved_m.local = old.local ∧ moved_m.remote = old.remote ∧ moved_m.port = old.port ∧
+                      moved_m.len = old.len ∧ moved_m.entry = old.entry ∧
+                      moved_m.offset.val = old.offset.val + gap ∧
+                      ((∀ m0 ∈ met.val[s.rx.start.val]?, m0.offset.val ≤ old.offset.val) →
+                        old.offset.val + old.len.val ≤ s.rx.tail.val →
+                        (pay'.val.drop moved_m.offset.val).take moved_m.len.val =
+                        (pay.val.drop old.offset.val).take old.len.val)) ∧
                 m.local = dst ∧ m.remote = src ∧ m.offset = at' ∧ m.len.val = data.length ∧
                 d.srcPort = (if m.port.val = 0 then none else some m.port.val) ∧
                 m.entry = .Datagram sp c k ∧ k.val = a.options.length ∧
                 sp.map (fun x => match (generalizing := false) x with
                   | fictionet_core.addresses.Address.V4 y => octs y.val
                   | fictionet_core.addresses.Address.V6 y => octs y.val) = d.specificDestination ∧
-                (c = .Checked ↔ d.checksummed = true) ∧
-                ∀ j, j < s.rx.len.val → ∀ old ∈ met.val[(s.rx.start.val + j) % met.length]?,
-                  ∃ moved_m, met'.val[(s.rx.start.val + j) % met.length]? = some moved_m ∧
-                    moved_m.local = old.local ∧ moved_m.remote = old.remote ∧ moved_m.port = old.port ∧
-                    moved_m.len = old.len ∧ moved_m.entry = old.entry ∧
-                    moved_m.offset.val = old.offset.val + gap ∧
-                    ((∀ m0 ∈ met.val[s.rx.start.val]?, m0.offset.val ≤ old.offset.val) →
-                      old.offset.val + old.len.val ≤ s.rx.tail.val →
-                      (pay'.val.drop moved_m.offset.val).take moved_m.len.val =
-                      (pay.val.drop old.offset.val).take old.len.val)) ∧
+                (c = .Checked ↔ d.checksummed = true)) ∧
               q.start = s.rx.start ∧ q.len.val = s.rx.len.val + 1 ∧
               q.tail.val = at'.val + data.length) := by
   -- The notations' matches are elaborated in this file: their lemmas, restated here.
@@ -500,7 +504,7 @@ theorem take_rfc
         · obtain ⟨at', len, hpqo⟩ := htrue rfl
           have hlenv := hpqo.len_val
           have hat := hpqo.fits
-          obtain ⟨met', pay', hmq, hpq, hml, hpl, hslot_new, hpay_new, hmoved⟩ := hpqo.metas
+          obtain ⟨met', pay', hmq, hpq, hbody⟩ := hpqo.metas
           have hst := hpqo.start
           have hln := hpqo.len_succ
           have htl := hpqo.tail
@@ -512,11 +516,19 @@ theorem take_rfc
           · rw [List.map_append, hoptsv, hs2data]
           · simp only [List.length_append, Slice.length] at hlenv hat ⊢; omega
           · refine ⟨met', pay', (UdpBuild.queueMeta dst src sport at' len (.Datagram sp c (Slice.len opts))), sp, c,
-              Slice.len opts, hmq, hpq, hml, hpl, hslot_new, ?_, rfl, rfl, rfl,
+              Slice.len opts, hmq, hpq, ?_, rfl, rfl, rfl,
               by simp only [List.length_append, Slice.length] at hlenv ⊢; omega,
-              rfl, rfl, by rw [slice_len_val, hoptl], ?_, ?_, hmoved⟩
-            · rw [show (opts.val ++ s2.val).length = len.val by simp only [List.length_append, Slice.length] at hlenv ⊢; omega]
-              exact hpay_new
+              rfl, rfl, by rw [slice_len_val, hoptl], ?_, ?_⟩
+            · dsimp only at hbody ⊢
+              by_cases hg0 : (if at'.val < s.rx.tail.val then pay.length - s.rx.tail.val else 0) = 0
+              · simp only [hg0, ↓reduceIte] at hbody ⊢
+                exact hbody
+              · simp only [hg0, ↓reduceIte] at hbody ⊢
+                obtain ⟨hml, hpl, hslot_new, hpay_new, hmoved⟩ := hbody
+                refine ⟨hml, hpl, hslot_new, ?_, hmoved⟩
+                rw [show (opts.val ++ s2.val).length = len.val by
+                  simp only [List.length_append, Slice.length] at hlenv ⊢; omega]
+                exact hpay_new
             · rw [hDsd]
               cases sp with
               | none => rfl

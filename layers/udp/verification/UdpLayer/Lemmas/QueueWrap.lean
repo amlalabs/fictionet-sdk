@@ -421,6 +421,8 @@ structure WrapRawOut (q : Queue M P) (met : Slice Meta) (pay : Slice U8) (m0 : M
   /-- Every active entry is moved by `gap`. -/
   slots : ∀ j, j < q.len.val → ∀ old ∈ met.val[(q.start.val + j) % met.length]?,
     met'.val[(q.start.val + j) % met.length]? = some (moved gap old)
+  /-- When no gap was free after the tail, nothing moved. -/
+  unchanged : gap = 0 → met' = met ∧ pay' = pay
 
 /-- `wrap_runs` moves the octets from `m0.offset` to `q.tail` and shifts every
 active entry's offset by `pay.length - q.tail`. -/
@@ -442,7 +444,8 @@ theorem wrap_runs_raw (hM : Lawful refM mutM) (hP : Lawful refP mutP)
       have : gap.val = 0 := by rw [none_]; rfl
       omega
     refine ⟨0, q, met, pay, ?_, noGap.symm, hm, hp, rfl, rfl, rfl, noGap.symm,
-      ⟨rfl, fun _ _ => rfl, fun _ _ _ => rfl⟩, fun j _ old hold => by rw [moved_zero]; exact hold⟩
+      ⟨rfl, fun _ _ => rfl, fun _ _ _ => rfl⟩, fun j _ old hold => by rw [moved_zero]; exact hold,
+      fun _ => ⟨rfl, rfl⟩⟩
     unfold Queue.wrap_runs
     simp [hp, hgap, none_]
   have gapPos : 0 < gap.val := by
@@ -476,7 +479,8 @@ theorem wrap_runs_raw (hM : Lawful refM mutM) (hP : Lawful refP mutP)
   obtain ⟨last, hlast, lastVal⟩ := ok_of_spec (Usize.add_spec (x := q.tail) (y := gap) (by omega))
   have lastIs : last.val = pay.length := by omega
   refine ⟨gap.val, { q with «meta» := metas', payload := t', tail := last }, met', pay', ?_, by omega,
-    naming.metas, read', naming.length, rfl, rfl, lastIs, octets, fun j hj old hold => ?_⟩
+    naming.metas, read', naming.length, rfl, rfl, lastIs, octets, fun j hj old hold => ?_,
+    fun h0 => absurd h0 (Nat.ne_of_gt gapPos)⟩
   · unfold Queue.wrap_runs Queue.move_octets
     simp only [hp, Std.bind_ok, hgap, none_, ↓reduceIte, hm, hfirst, moving, naming.call, hlast]
   · have hlt := Nat.mod_lt (q.start.val + j) hent
