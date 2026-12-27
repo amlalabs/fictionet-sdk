@@ -50,19 +50,19 @@ theorem request_from_address (four : Four st) (step : IpNativeRoutedStep c st e 
     obtain ⟨step, -, -⟩ := step
     cases e with
     | normal e =>
-      obtain ⟨⟨-, _, ⟨⟨_, step, -⟩, -⟩, -⟩, -⟩ := step
+      obtain ⟨⟨-, _, ⟨_, step, -⟩, -⟩, -⟩ := step
       rcases unsent_event asked gave with ⟨_, _, why, rfl⟩ | ⟨_, _, rfl⟩
       · obtain ⟨⟨_, own⟩, goes, long⟩ := unsent_from (ch := ipChoices) (why := why) step tcp
         exact ⟨has_address own, firstHop_four routers four.named goes v4 long⟩
       · exact (not_six step.1).elim
     | routed e _ sg4 sg6 =>
-      obtain ⟨-, -, -, -, -, _, ⟨⟨_, step, -⟩, -⟩, -⟩ := step
+      obtain ⟨-, -, -, -, -, _, ⟨_, step, -⟩, -⟩ := step
       rcases unsent_event asked gave with ⟨_, _, why, rfl⟩ | ⟨_, _, rfl⟩
       · obtain ⟨⟨_, own⟩, goes, long⟩ := unsent_from (ch := ipChoices) (why := why) step tcp
         exact ⟨has_address (c := c) own, firstHop_four (static_four routers sg4 sg6) four.named goes v4 long⟩
       · exact (not_six step.1).elim
     | taken e _ address sg4 sg6 =>
-      obtain ⟨-, -, -, taking, -, -, _, ⟨⟨_, step, -⟩, -⟩, -⟩ := step
+      obtain ⟨-, -, -, taking, -, -, _, ⟨_, step, -⟩, -⟩ := step
       rcases unsent_event asked gave with ⟨_, _, why, rfl⟩ | ⟨_, _, rfl⟩
       · obtain ⟨⟨_, own⟩, goes, long⟩ := unsent_from (ch := ipChoices) (why := why) step tcp
         refine ⟨?_, firstHop_four (cfg := hostConfigTaking (hostConfigWithStatic (st.hostConfig c) sg4 sg6) address)
@@ -118,19 +118,19 @@ theorem request_from_marked (held : ∀ cidr ∈ st.q.six.held, Marked st.q.six 
     obtain ⟨step, -, -⟩ := step
     cases e with
     | normal e =>
-      obtain ⟨⟨-, _, ⟨⟨_, step, -⟩, -⟩, -⟩, -⟩ := step
+      obtain ⟨⟨-, _, ⟨_, step, -⟩, -⟩, -⟩ := step
       rcases unsent_event asked gave with ⟨now, clock, why, rfl⟩ | ⟨now, why, rfl⟩
       · exact (not_four (now := now) (clock := clock) (why := why) step).elim
       · obtain ⟨_, own⟩ := unsent_from6 (ch := ipChoices) (now := now) (why := why) step tcp
         exact marked_own held own
     | routed e =>
-      obtain ⟨-, -, -, -, -, _, ⟨⟨_, step, -⟩, -⟩, -⟩ := step
+      obtain ⟨-, -, -, -, -, _, ⟨_, step, -⟩, -⟩ := step
       rcases unsent_event asked gave with ⟨now, clock, why, rfl⟩ | ⟨now, why, rfl⟩
       · exact (not_four (now := now) (clock := clock) (why := why) step).elim
       · obtain ⟨_, own⟩ := unsent_from6 (ch := ipChoices) (now := now) (why := why) step tcp
         exact marked_own (c := c) held own
     | taken =>
-      obtain ⟨-, -, -, taking, -, -, _, ⟨⟨_, step, -⟩, -⟩, -⟩ := step
+      obtain ⟨-, -, -, taking, -, -, _, ⟨_, step, -⟩, -⟩ := step
       rcases unsent_event asked gave with ⟨now, clock, why, rfl⟩ | ⟨now, why, rfl⟩
       · exact (not_four (now := now) (clock := clock) (why := why) step).elim
       · obtain ⟨_, own⟩ := unsent_from6 (ch := ipChoices) (now := now) (why := why) step tcp

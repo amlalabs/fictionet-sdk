@@ -128,6 +128,7 @@ theorem ip_meets_rfc_prepare
   have hinv6_1 := P.post.v6_inv
   have hnow_nil := P.post.now_idle
   have hnow_cons := P.post.now_moved
+  have hids1 := P.post.ids
   have hruns1 := P.post.runs
   have hio1 := P.post.silent
   have hnil := P.post.owed_nil_none
@@ -135,10 +136,9 @@ theorem ip_meets_rfc_prepare
   have hcons := P.post.front
   have hndue1 := P.post.not_due
   set E := P.ag ++ P.ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ P.es with hE
-  obtain ⟨hrun1C, hrun1CH⟩ := runs_append_steps hrunC hHq hruns1
+  obtain ⟨hrun1C, hrun1CH⟩ := runs_append_steps hrunC hHq hids1
     (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (hio1 e he).1 (hio1 e he).2.1)
     (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (hio1 e he).2.1)
-    (fun e he => Whole.keepsOwed4_of_silent (H := H) (ch := ipChoices) (hio1 e he).1 (hio1 e he).2.1 (hio1 e he).2.2.2.1)
   have hrun1 := hrun1C.runs
   have hkept1 := kept_step (xs := []) hrun1 hkept
     (by simp [Whole.below_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookBelow, List.flatMap_eq_nil_iff.mpr (fun e he => (hio1 e he).1)])
@@ -238,7 +238,7 @@ theorem ip_meets_rfc_prepare
         have hqr2 := hem.q_reasm_eq
         have hstep2 := hem.step
         have hinv2 := hem.inv
-        obtain ⟨hrun2C, hrun2CH⟩ := runs_snocAny hrun1C hHq1 hstep2 (by not_reconfig) (by not_sets_host)
+        obtain ⟨hrun2C, hrun2CH⟩ := runs_snocAny hrun1C hHq1 hstep2 (by not_reconfig) (by not_sets_host) hem.ids
         have hrun2 := hrun2C.runs
         have hkept2 := kept_step (xs := [.down (.unit hd.requested out'.val)]) hrun2 (by simpa using hkept1)
           (by simp [Machines.Calls.tookBelow, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
@@ -272,6 +272,7 @@ theorem ip_meets_rfc_prepare
         have hstep2 := hun.step
         have hinv2 := hun.inv
         obtain ⟨hrun2C, hrun2CH⟩ := runs_snoc_nr hrun1C hHq1 hstep2 (by not_reconfig) (by not_sets_host)
+          (.kept rfl hun.ident4_eq hun.now_eq)
         have hrun2 := hrun2C.runs
         have hkept2 := kept_step (xs := [.down (.request hd.requested), .unsent why]) hrun2 (by simpa using hkept1)
           (by simp [Machines.Calls.tookBelow, RfcFormIpReading.ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, ipSendRefusalOf_eq])

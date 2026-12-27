@@ -40,9 +40,7 @@ private theorem deliver_ip_held_upper_run {start out : Ip} {before after : S} {n
   unfold deliver_ip_held at run
   obtain ⟨held, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨delivered, _⟩, handoff, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, learned⟩, error, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  cases (Library.ok_pair_inj run).2
+  obtain ⟨_, _, error⟩ := Library.bind_ok_inv run
   have follow := error_taken_upper_run error
   cases held with
   | none =>

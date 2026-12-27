@@ -193,7 +193,7 @@ theorem max_sizes4_observed
         ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ =
       s.host.config.mtu.val)
     (entries : Slice PathMtu4) (view : Pmtu4View mem s.host entries)
-    (floor : ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) :
+    (floor : ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → min 552 s.host.config.mtu.val ≤ row.mtu.val) :
     ∃ ans : U32 × U32,
       Ip.max_sizes4 mem s now query = ok ans ∧
       Whole.MaxSizesWithPmtu4 cfg paths

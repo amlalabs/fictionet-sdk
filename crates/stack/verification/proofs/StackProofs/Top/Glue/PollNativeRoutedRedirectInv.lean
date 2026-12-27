@@ -15,7 +15,8 @@ import IpLayer.Top.Report4
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
 import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
-import StackProofs.Top.Glue.PollEntryIpNativeHeader
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
+import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollStaticRouteSendReplay
 import IpLayer.Top.LaterClock
 import IpLayer.Top.Routed.PathsHop
@@ -83,7 +84,7 @@ theorem IpNativeRoutedInv.with_now {c e4 e6 r4 r6 g4 g6 s q}
   { h with
     pmax := h.pmax.frame rfl rfl rfl, routeCache := h.routeCache.advance_now hle
     limitLeNow := le_trans h.limitLeNow hle, nowBelowMax := hlt
-    sent4Ids := h.sent4Ids.advance hle, agedLe := le_trans h.agedLe hle }
+    agedLe := le_trans h.agedLe hle }
 
 theorem IpNativeRoutedInv.age_step {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (t : Nat)

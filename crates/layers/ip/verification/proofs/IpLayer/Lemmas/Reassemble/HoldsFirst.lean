@@ -2,9 +2,9 @@ import IpLayer.Inv.Reasm
 
 /-! # The first fragment that covers a position
 
-What `firstAt` finds, octets that stay in place (`HoldsFirst.same`), and what a datagram of first octets is:
-one the rules allow (`ReassemblesFirst.reassembles`), whose first 8 octets came in one fragment
-(`ReassemblesFirst.first_block`). -/
+What `firstAt` finds, octets that stay in place (`HoldsFirst.same`) and what they are (`HoldsFirst.octets`), and what a
+datagram of first octets is: the same after more fragments (`ReassemblesFirst.append`), one the rules allow
+(`ReassemblesFirst.reassembles`), whose first 8 octets came in one fragment (`ReassemblesFirst.first_block`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -27,6 +27,28 @@ theorem HoldsFirst.same {old new : Slice U8} {base dataMax : Nat} {fragments : L
   obtain ⟨mem, _, below⟩ := firstAt_some first
   rw [stays pos (Nat.lt_of_lt_of_le below (fits f mem))]
   exact held pos f first
+
+/-- Where the first octets are held, a datagram of them is read. -/
+theorem HoldsFirst.octets {bs : Slice U8} {base n : Nat} {fragments : List Fragment} {output : List UInt8}
+    (held : HoldsFirst bs base fragments) (whole : ReassemblesFirst fragments n output) :
+    wire ((bs.val.drop base).take n) = output := by
+  refine List.ext_getElem? fun pos => ?_
+  by_cases inside : pos < n
+  · have there : pos < output.length := by rw [whole.1]; exact inside
+    obtain ⟨f, first, octet⟩ := whole.2 pos _ (List.getElem?_eq_getElem there)
+    obtain ⟨u, at_, same⟩ := held pos f first
+    rw [List.getElem?_eq_getElem there, wire, List.getElem?_map, List.getElem?_take_of_lt inside, List.getElem?_drop, at_]
+    exact same.symm.trans octet
+  · rw [List.getElem?_eq_none (by rw [wire_length, List.length_take]; omega),
+      List.getElem?_eq_none (by rw [whole.1]; omega)]
+
+/-- Fragments that come later change no octet of a datagram of first octets. -/
+theorem ReassemblesFirst.append {fragments : List Fragment} {n : Nat} {output : List UInt8}
+    (whole : ReassemblesFirst fragments n output) (more : List Fragment) :
+    ReassemblesFirst (fragments ++ more) n output :=
+  ⟨whole.1, fun pos byte held =>
+    let ⟨f, first, octet⟩ := whole.2 pos byte held
+    ⟨f, by rw [firstAt, List.find?_append, show fragments.find? _ = some f from first, Option.some_or], octet⟩⟩
 
 /-- The rules take each octet from any fragment that covers it (RFC 791 3.2). -/
 theorem ReassemblesFirst.reassembles {fragments : List Fragment} {n : Nat} {output : List UInt8}

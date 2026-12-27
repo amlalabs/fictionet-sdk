@@ -45,7 +45,7 @@ theorem timeExceeded4_response {cfg : HostConfig} {e4 : List Cidr4}
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv) (hdst_bv : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv)
     (hs24_nz : srcU.val / 2 ^ 24 ≠ 0) (hs28_n15 : srcU.val / 2 ^ 28 ≠ 15)
     (noError : ¬ zeroNoErrorAbout4 z)
-    (hquote_w_8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
+    (quoted : Icmp4Quote z.invoking (wire quote.val))
     (encoded : Ipv4Encodes out bytes) (hwh : Ipv4Whole out) (limit : out.header.ttl.toNat ≠ 0)
     (hpr_o : out.header.protocol.toNat = 1) (hsrc_o : out.header.src = from_.bv) (hdst_o : out.header.dst = srcU.bv)
     (hx_o : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload) :
@@ -105,25 +105,6 @@ theorem timeExceeded4_response {cfg : HostConfig} {e4 : List Cidr4}
     encodes := ⟨bytes, encoded⟩, protocol_icmp := hpr_o
     dst_eq := by dsimp only; rw [hdst_o, hsrc_bv]
     payload_encodes := hx_o, error_for := ⟨hfo0, hmf1, wire quote.val, rfl⟩
-    quote := by rw [hquote_w_8]; exact ⟨List.take_prefix _ _, by simp⟩ }
-
-/-- The quote native `timed_out` tests: the first `min k 8` octets after the header `hl` of a
-first fragment of `hl + k` octets. For an ICMP fragment, `is_icmp_error` of it is
-`zeroNoErrorAbout4`. -/
-theorem zeroNoErrorAbout4_iff_quote {z : Zero} {q : List UInt8} {hl k n : Nat}
-    (hp : v4Protocol z.invoking = 1) (hhl : v4HeaderLen z.invoking = hl)
-    (hlen : z.invoking.length = hl + k) (hn : n = min k 8)
-    (hq : q = (z.invoking.drop hl).take n) :
-    zeroNoErrorAbout4 z ↔ icmp4NoErrorAbout q = true := by
-  unfold zeroNoErrorAbout4
-  rw [hhl, hq]
-  have same : icmp4NoErrorAbout ((z.invoking.drop hl).take n) = icmp4NoErrorAbout (z.invoking.drop hl) := by
-    rcases hd : z.invoking.drop hl with _ | ⟨a, t⟩
-    · simp
-    · have hk : 0 < k := by
-        have := congrArg List.length hd; simp only [List.length_drop, List.length_cons] at this; omega
-      obtain ⟨m, hm⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-      rw [hm]; simp [icmp4NoErrorAbout, byteAt]
-  rw [same]; exact ⟨fun h => h.2, fun h => ⟨hp, h⟩⟩
+    quote := quoted }
 
 end IpLayerTop

@@ -10,7 +10,7 @@ import IpLayer.Top.Join.OwedSameLimit4
 
 /-! # `v4::timed_out`, the Time Exceeded about an IPv4 reassembly
 
-`timed_out4_run`: what it does on any host. The slot gives the first fragment, its addresses and the quote; the host
+`timed_out4_run`: what it does on any host. The slot gives the first fragment, as it came, and its addresses; the host
 decides whether an error is sent (`v4::may_report4`, `v4::is_icmp_error`). -/
 
 open Aeneas Aeneas.Std Result
@@ -27,9 +27,8 @@ private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Re
     (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
   rw [hx, bind_ok, hf]
 
-/-- The first fragment `z` of an IPv4 reassembly, from `source` to `destination`, with the `quote` of its header and
-the 64 bits after it. -/
-structure Quoted4 (z : Zero) (source destination : U32) (quote : Slice U8) : Prop where
+/-- The first fragment `z` of an IPv4 reassembly, from `source` to `destination`. -/
+structure FirstPart4 (z : Zero) (source destination : U32) : Prop where
   trusted : V4HeaderTrusted z.invoking
   first : v4FragmentOffset z.invoking = 0
   more : v4MF z.invoking = true
@@ -37,24 +36,22 @@ structure Quoted4 (z : Zero) (source destination : U32) (quote : Slice U8) : Pro
   source_octets : source4 z.invoking = natBytes 4 source.val
   destination_octets : destination4 z.invoking = natBytes 4 destination.val
   remote : loopback4 (destination4 z.invoking) = false
-  quoted : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8)
-  short : quote.length ≤ 68
 
 private theorem word_of_octets {b : List UInt8} {at_ : Nat} {word : U32} (octets : slice b at_ 4 = natBytes 4 word.val) :
     word.val = be32 b at_ := by
   rw [← beNat_slice4, octets, beNat_natBytes]
   exact (Nat.mod_eq_of_lt (u32_lt word)).symm
 
-theorem Quoted4.source_val {z : Zero} {source destination : U32} {quote : Slice U8}
-    (kept : Quoted4 z source destination quote) : source.val = v4Src z.invoking := word_of_octets kept.source_octets
+theorem FirstPart4.source_val {z : Zero} {source destination : U32}
+    (kept : FirstPart4 z source destination) : source.val = v4Src z.invoking := word_of_octets kept.source_octets
 
-theorem Quoted4.destination_val {z : Zero} {source destination : U32} {quote : Slice U8}
-    (kept : Quoted4 z source destination quote) : destination.val = v4Dst z.invoking :=
+theorem FirstPart4.destination_val {z : Zero} {source destination : U32}
+    (kept : FirstPart4 z source destination) : destination.val = v4Dst z.invoking :=
   word_of_octets kept.destination_octets
 
 /-- The addresses as the rules read them from the fragment. -/
-theorem Quoted4.words {z : Zero} {source destination : U32} {quote : Slice U8}
-    (kept : Quoted4 z source destination quote) :
+theorem FirstPart4.words {z : Zero} {source destination : U32}
+    (kept : FirstPart4 z source destination) :
     IpLayerTop.wireSource4 z.invoking = source ∧ IpLayerTop.wireDestination4 z.invoking = destination := by
   constructor <;> apply UScalar.eq_of_val_eq
   · show (BitVec.ofNat 32 (v4Src z.invoking)).toNat = _
@@ -62,37 +59,8 @@ theorem Quoted4.words {z : Zero} {source destination : U32} {quote : Slice U8}
   · show (BitVec.ofNat 32 (v4Dst z.invoking)).toNat = _
     rw [BitVec.toNat_ofNat, ← kept.destination_val, Nat.mod_eq_of_lt (u32_lt destination)]
 
-/-- The quote starts with a whole IPv4 header. -/
-theorem Quoted4.quote_ok {z : Zero} {source destination : U32} {quote : Slice U8}
-    (kept : Quoted4 z source destination quote) :
-    (wire quote.val).length ≥ 20 ∧ v4Version (wire quote.val) = 4 ∧ v4Ihl (wire quote.val) ≥ 5 ∧
-      (wire quote.val).length ≥ v4HeaderLen (wire quote.val) := by
-  obtain ⟨long, version, ihl, header, _⟩ := kept.trusted
-  have first : byteAt (wire quote.val) 0 = byteAt z.invoking 0 := by
-    rw [kept.quoted]; unfold byteAt; simp
-  have words : v4Ihl (wire quote.val) = v4Ihl z.invoking := by unfold v4Ihl; rw [first]
-  have length : (wire quote.val).length = min (v4HeaderLen z.invoking + 8) z.invoking.length := by
-    rw [kept.quoted, List.length_take]
-  refine ⟨?_, by unfold v4Version at version ⊢; rw [first]; exact version, by rw [words]; exact ihl, ?_⟩
-  · rw [length]; unfold v4HeaderLen; omega
-  · rw [length]; unfold v4HeaderLen at header ⊢; rw [words]; omega
-
-/-- Two parts written one after the other are what the buffer starts with. -/
-private theorem take_two_parts {α : Type} (buf a b : List α) (room : a.length + b.length ≤ buf.length) :
-    ((buf.setSlice! 0 a).setSlice! a.length b).take (a.length + b.length) = a ++ b := by
-  have one : buf.setSlice! 0 a = a ++ buf.drop a.length := by
-    unfold List.setSlice!
-    simp [Nat.min_eq_left (show a.length ≤ buf.length by omega)]
-  have room_ : a.length + b.length ≤ (a ++ buf.drop a.length).length := by simp; omega
-  rw [one]
-  unfold List.setSlice!
-  rw [Nat.min_eq_left (by omega)]
-  dsimp only
-  rw [List.take_length, List.take_left]
-  exact List.take_left' (by simp)
-
 /-- **`v4::timed_out`.** The slot `at_` holds the start of the first fragment `z`. A fragment that came by a link
-multicast or broadcast gets no error. Any other one gets the Time Exceeded about `quote`, from the address
+multicast or broadcast gets no error. Any other one gets the Time Exceeded that quotes it, from the address
 `source_for_error4` picks, when it was for an address of the host, its source is one host's, and it is no ICMP error. -/
 theorem timed_out4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
     {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (wf : ReasmWf mem r) {at_ : Usize}
@@ -103,14 +71,15 @@ theorem timed_out4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
     (headed : 0 < (slots.val[at_.val]'inside).head.val) (four : (slots.val[at_.val]'inside).key.version = .V4)
     {k : FictionetSpec.Ip.Host.Key} {entry : FictionetSpec.Ip.Host.Reassembly}
     (same : SlotMatches cfg r.data_max.val octets at_.val (slots.val[at_.val]'inside) k entry) :
-    ∃ z source destination quote, entry.zero = some z ∧ Quoted4 z source destination quote ∧
+    ∃ z source destination datagram, entry.zero = some z ∧ FirstPart4 z source destination ∧
+      wire datagram.val = z.invoking ∧
       ∀ (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (cast : v4.Cast4),
         v4.Host.addressed4 mem host source destination .Unicast = ok cast →
         v4.timed_out mem host r at_ now =
           if z.linkGroup = false ∧ cast = .Ours ∧ source.val / 2 ^ 24 ≠ 0 ∧ source.val / 2 ^ 28 ≠ 15 ∧
               ¬ zeroNoErrorAbout4 z then do
             let from_ ← v4.source_for_error4 mem host destination source
-            let cut ← v4.cut_to_fit host.config.mtu quote
+            let cut ← v4.cut_to_fit mem host source datagram
             v4.send mem host (from_, source) (.V4TimeExceeded 1#u8) cut
           else ok host := by
   obtain ⟨_, slotRun⟩ := reasm_slot_spec mem r at_ wf below slots hss
@@ -130,62 +99,38 @@ theorem timed_out4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
   replace h20 : 20 ≤ sl.head.val := h20
   replace h60 : sl.head.val ≤ 60 := h60
   replace header : v4HeaderLen z.invoking = sl.head.val := header
-  -- the quote
+  -- the fragment
+  obtain ⟨_, _, slices⟩ := wf.memSlices
+  cases Library.ok_inj (hss.symm.trans slices.slots_ref)
+  have used : sl.phase ≠ .Free := by rw [gathering]; intro no; cases no
   obtain ⟨_, unit, unitPost⟩ := reasm_unit_spec mem r at_ wf below (by
     intro slots' again _
     obtain rfl := Library.ok_inj (hss.symm.trans again)
-    change sl.phase ≠ .Free
-    rw [gathering]; intro no; cases no) slots octets hss hbs
+    exact used) slots octets hss hbs
   have unitIs := unitPost.val_append
   have unitLen := unitPost.len_eq
   rw [← slIs] at unitIs unitLen
-  let few : Usize := if sl.zero < 8#usize then sl.zero else 8#usize
-  have fewRun : (if sl.zero < 8#usize then ok sl.zero else ok 8#usize) = ok few := by
-    dsimp only [few]; split_ifs <;> rfl
-  have fewIs : few.val = min sl.zero.val 8 := by dsimp only [few]; split_ifs <;> scalar_tac
-  obtain ⟨total, totalRun, totalIs⟩ := ok_of_spec (Usize.add_spec (x := sl.head) (y := few) (by scalar_tac))
-  let buf0 := Array.repeat 68#usize 0#u8
-  obtain ⟨sa, backa, saRun, wina⟩ := array_to_mut_ok buf0 { «end» := sl.head } (by scalar_tac)
-  obtain ⟨s1, s1Run, s1Is, s1Len⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := sl.head } unit
-      (by show sl.head.val ≤ unit.length; omega))
-  obtain ⟨s2, s2Run, s2Is⟩ := ok_of_spec
-    (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 sa s1 (by rw [wina.length_eq, s1Len]))
-  obtain ⟨s3, backb, s3Run, winb⟩ := array_range_mut_ok (backa s2) { start := sl.head, «end» := total }
-    (by show sl.head.val ≤ total.val; omega) (by show total.val ≤ (68#usize : Usize).val; change total.val ≤ 68; omega)
-  have s3Len := winb.length_eq
-  dsimp only at s3Len
-  obtain ⟨s4, s4Run, s4Is, s4Len⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := few } sl.zero_quote.to_slice
-      (by show few.val ≤ sl.zero_quote.to_slice.length; simp [Array.to_slice, Slice.length]; omega))
-  dsimp only [Array.to_slice] at s4Is s4Len
-  obtain ⟨s5, s5Run, s5Is⟩ := ok_of_spec
-    (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s3 s4 (by rw [s3Len, s4Len, totalIs]; omega))
-  obtain ⟨quote, quoteRun, quoteIs, quoteLen⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := total } (backb s5).to_slice
-      (by show total.val ≤ (backb s5).to_slice.length; simp [Array.to_slice, Slice.length]; omega))
-  dsimp only at quoteIs quoteLen
-  have firstPart : wire s1.val = z.header ∧ s1.val.length = sl.head.val := by
+  have reached : sl.zero.val ≤ if sl.total = reasm.UNKNOWN then sl.reach.val else sl.total.val := by
+    have kept := (slices.slot_wf at_.val below).zeroBound used
+    split
+    · exact kept
+    · rename_i known
+      exact Nat.le_trans kept (((slices.slot_wf at_.val below).totalBound used).resolve_left known).1
+  obtain ⟨total, totalRun, totalIs⟩ := ok_of_spec (Usize.add_spec (x := sl.head) (y := sl.zero) (by scalar_tac))
+  obtain ⟨datagram, datagramRun, datagramIs, datagramLen⟩ := ok_of_spec
+    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := total } unit
+      (by show total.val ≤ unit.length; omega))
+  have octetsIs : wire datagram.val = z.invoking := by
     have length : (slotHeadBytes octets r.data_max.val at_.val sl.head.val).length = sl.head.val := by
       have same := congrArg List.length headIs
       rw [wire_length, ← taken, List.length_take] at same
       omega
-    refine ⟨?_, s1Len⟩
-    rw [s1Is, unitIs, ← headIs, List.slice]
-    exact congrArg wire (List.take_left' length)
-  have secondPart : wire s4.val = (z.invoking.drop sl.head.val).take (min sl.zero.val 8) ∧ s4.val.length = few.val := by
-    refine ⟨?_, s4Len⟩
-    rw [s4Is, List.slice, fewIs]; simpa using restIs
-  have quoteW : wire quote.val = z.invoking.take (sl.head.val + min sl.zero.val 8) := by
-    have parts : quote.val = s1.val ++ s4.val := by
-      have buffer : (backb s5).val = (buf0.val.setSlice! 0 s1.val).setSlice! s1.val.length s4.val := by
-        rw [winb.back_eq s5, s5Is, wina.back_eq s2, s2Is, firstPart.2]
-      have both := take_two_parts buf0.val s1.val s4.val (by
-        have : buf0.val.length = 68 := by simp [buf0]
-        rw [firstPart.2, secondPart.2]; omega)
-      rw [← both, ← buffer, quoteIs, firstPart.2, secondPart.2, ← totalIs]
-      simp [List.slice, Array.to_slice]
-    rw [parts, wire_append, firstPart.1, secondPart.1, ← taken, List.take_add]
+    have first : datagram.val = slotHeadBytes octets r.data_max.val at_.val sl.head.val ++
+        (octets.val.drop (slotBase r.data_max.val at_.val + 128)).take sl.zero.val := by
+      rw [datagramIs, unitIs, List.slice, List.drop_zero, Nat.sub_zero, totalIs, List.take_append, length,
+        List.take_of_length_le (by omega), Nat.add_sub_cancel_left, slotDataBytes, List.slice, List.take_take,
+        Nat.min_eq_left (by omega)]
+    rw [first, wire_append, headIs, ← taken, gathers.data_held.octets restIs, List.take_append_drop]
   -- the addresses
   have source32 : (UScalar.cast .U32 sl.key.source : U32).val = sl.key.source.val := by
     rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt canonical.1
@@ -193,7 +138,7 @@ theorem timed_out4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
     rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt canonical.2.1
   set source : U32 := UScalar.cast .U32 sl.key.source
   set destination : U32 := UScalar.cast .U32 sl.key.destination
-  refine ⟨z, source, destination, quote, zero, {
+  refine ⟨z, source, destination, datagram, zero, {
     trusted, first, more
     kept := by
       rw [← taken]; unfold destination4 slice
@@ -203,13 +148,7 @@ theorem timed_out4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
     remote := by
       unfold destined4 at destined
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at destined
-      exact destined.1
-    quoted := by
-      rw [quoteW, header]
-      by_cases few_ : sl.zero.val ≤ 8
-      · rw [Nat.min_eq_left few_, List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
-      · rw [Nat.min_eq_right (by omega)]
-    short := by rw [quoteLen, totalIs]; omega }, fun host now cast class_ => ?_⟩
+      exact destined.1 }, octetsIs, fun host now cast class_ => ?_⟩
   -- the run
   cases castIs : sl.cast with
   | Multicast | Broadcast =>
@@ -234,21 +173,21 @@ theorem timed_out4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
         (not_congr ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩)
     have fits : ((sl.head < v4.HEADER) || (sl.head > 60#usize)) = false := by
       rw [IpEffect.v4_HEADER_eq]; simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; constructor <;> scalar_tac
-    have enough : ¬ (Slice.len unit < sl.head) := by change ¬ (unit.length < sl.head.val); omega
+    have enough : ¬ (Slice.len unit < total) := by change ¬ (unit.length < total.val); omega
     have opened : v4.timed_out mem host r at_ now =
         if (decide (cast = .Ours) && (s24 != 0#u32) && (s28 != 15#u32)) then
           if sl.key.protocol = v4.ICMP then do
-            let message ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8) quote
+            let message ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8) datagram
               { start := sl.head }
             let error ← v4.is_icmp_error message
             if error then ok host
             else do
               let from_ ← v4.source_for_error4 mem host destination source
-              let cut ← v4.cut_to_fit host.config.mtu quote
+              let cut ← v4.cut_to_fit mem host source datagram
               v4.send mem host (from_, source) (.V4TimeExceeded 1#u8) cut
           else do
             let from_ ← v4.source_for_error4 mem host destination source
-            let cut ← v4.cut_to_fit host.config.mtu quote
+            let cut ← v4.cut_to_fit mem host source datagram
             v4.send mem host (from_, source) (.V4TimeExceeded 1#u8) cut
         else ok host := by
       unfold v4.timed_out
@@ -256,10 +195,9 @@ theorem timed_out4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
       rw [castIs]
       refine step_bind (a := (.Unicast, true)) rfl ?_
       simp only [↓reduceIte, fits, Bool.false_eq_true]
-      refine step_bind unitPost.ok_eq ?_
+      refine step_bind unitPost.ok_eq (step_bind totalRun ?_)
       simp only [enough, ↓reduceIte]
-      refine step_bind fewRun (step_bind totalRun (step_bind saRun (step_bind s1Run (step_bind s2Run
-        (step_bind s3Run (step_bind s4Run (step_bind s5Run (step_bind quoteRun ?_))))))))
+      refine step_bind datagramRun ?_
       simp only [lift, bind_ok]
       exact step_bind class_ (step_bind mayRun rfl)
     rw [opened]
@@ -270,11 +208,12 @@ theorem timed_out4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cf
     have icmpIs : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
     by_cases icmp : sl.key.protocol = v4.ICMP
     · obtain ⟨message, messageRun, messageIs, _⟩ := ok_of_spec
-        (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec { start := sl.head } quote
-          (by show sl.head.val ≤ quote.length; rw [quoteLen, totalIs]; omega))
+        (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec { start := sl.head } datagram
+          (by show sl.head.val ≤ datagram.length; rw [datagramLen]; show _ ≤ total.val; omega))
       dsimp only at messageIs
-      have about := IpLayerTop.zeroNoErrorAbout4_iff_quote (q := wire message.val) (by rw [protocolIs, icmp, icmpIs]; rfl)
-        header whole rfl (by rw [messageIs, wire_drop, quoteW, List.drop_take]; congr 1; omega)
+      have about : zeroNoErrorAbout4 z ↔ icmp4NoErrorAbout (wire message.val) = true := by
+        rw [messageIs, wire_drop, octetsIs, ← header]
+        exact and_iff_right (by rw [protocolIs, icmp, icmpIs]; rfl)
       rw [ite_eq_left icmp]
       refine step_bind messageRun (step_bind (v4_is_icmp_error_spec message) ?_)
       by_cases error : icmp4NoErrorAbout (wire message.val) = true

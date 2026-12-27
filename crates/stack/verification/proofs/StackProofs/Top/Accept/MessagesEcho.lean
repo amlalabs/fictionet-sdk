@@ -100,37 +100,48 @@ theorem echo_accepted (echo : PlainEcho held most p) (addressed : Addressed4 cfg
 /-- Header facts that a datagram's octets show. -/
 theorem meaning_header {b : List UInt8} {sending ts : Bool} {d : Ipv4Datagram}
     (meaning : ipv4Meaning b sending ts = some d) :
-    d.header.ihl = BitVec.ofNat 4 (v4Ihl b) ∧ d.header.df = v4DF b ∧ d.header.src = BitVec.ofNat 32 (v4Src b) ∧
+    d.header.ihl = BitVec.ofNat 4 (v4Ihl b) ∧ d.header.src = BitVec.ofNat 32 (v4Src b) ∧
       d.header.protocol.toNat = v4Protocol b := by
   unfold ipv4Meaning at meaning; dsimp only at meaning
   split at meaning
   · split at meaning
-    · cases meaning; exact ⟨rfl, rfl, rfl, Nat.mod_eq_of_lt (Witness.byteAt_lt b 9)⟩
+    · cases meaning; exact ⟨rfl, rfl, Nat.mod_eq_of_lt (Witness.byteAt_lt b 9)⟩
     · cases meaning
   · cases meaning
 
-/-- What the host keeps of every ICMPv4 message it owes: TOS 0, a header without options, and Don't Fragment. -/
+/-- What the host keeps of every ICMPv4 message it owes: TOS 0, a header without options, and no fragment. -/
 def OwedHead (f : StackBoundary.Frame) : Prop := f.tos = 0 ∧ IpLayerSend.OwedHeader4 f.bytes
 
-/-- With Don't Fragment, a reply is owed as one frame. -/
+/-- When no frame is a fragment, a reply is owed as one frame. It carries the reply `out`, or a datagram with the data and
+the addresses of `out` when `out` is longer than the frame may be. -/
 theorem one_frame {limit : Nat} {out : Ipv4Datagram} {owe : List StackBoundary.Frame}
     (carried : Carries4Reply limit out owe) (icmp : out.header.protocol.toNat = 1) (heads : ∀ f ∈ owe, OwedHead f) :
-    ∃ f, owe = [f] ∧ Ipv4Encodes out f.bytes ∧ out.header.ihl.toNat = 5 ∧ out.header.tos.toNat = 0 := by
-  rcases carried with ⟨f, rfl, carries, -⟩ | ⟨-, dgs, fragments, same, each⟩
-  · obtain ⟨tos, head⟩ := heads f (List.mem_singleton_self f)
-    have header := meaning_header carries.1.2.2.2.2
-    refine ⟨f, rfl, carries.1, ?_, carries.2.symm.trans tos⟩
-    rw [header.1, v4Ihl, (head (header.2.2.2 ▸ icmp)).1]; rfl
-  · exfalso
-    obtain ⟨whole, some_, -, -, -, pieces⟩ := fragments
-    obtain ⟨g, rest, rfl⟩ := List.exists_cons_of_ne_nil some_
+    ∃ f d, owe = [f] ∧ Ipv4Encodes d f.bytes ∧ Ipv4Whole d ∧ d.header.ihl.toNat = 5 ∧ d.header.tos.toNat = 0 ∧
+      d.payload = out.payload ∧ d.header.ttl = out.header.ttl ∧ d.header.protocol = out.header.protocol ∧
+      d.header.src = out.header.src ∧ d.header.dst = out.header.dst ∧ (d = out ∨ limit < out.header.totalLength.toNat) := by
+  have read {f : StackBoundary.Frame} {d : Ipv4Datagram} (member : f ∈ owe) (carries : Carries4 d f)
+      (protocol : d.header.protocol = out.header.protocol) :
+      Ipv4Whole d ∧ d.header.ihl.toNat = 5 ∧ d.header.tos.toNat = 0 := by
+    obtain ⟨tos, head⟩ := heads f member
+    obtain ⟨ihl, -, kind⟩ := meaning_header carries.1.2.2.2.2
+    obtain ⟨-, -, -, mf, offset, -⟩ := IpLayerTop.meaning4_reads carries.1.2.2.2.2
+    obtain ⟨first, last, zero⟩ := head (by rw [← kind, protocol, icmp])
+    exact ⟨⟨offset.trans zero, mf.trans last⟩, by rw [ihl, v4Ihl, first]; rfl, carries.2.symm.trans tos⟩
+  rcases carried with ⟨f, rfl, carries, -⟩ | ⟨long, dgs, ⟨-, some_, -, -, joined, pieces⟩, same, each⟩
+  · obtain ⟨whole, ihl, tos⟩ := read List.mem_cons_self carries rfl
+    exact ⟨f, out, rfl, carries.1, whole, ihl, tos, rfl, rfl, rfl, rfl, rfl, .inl rfl⟩
+  · obtain ⟨d, rest, rfl⟩ := List.exists_cons_of_ne_nil some_
     obtain ⟨f, frames, rfl⟩ := List.exists_cons_of_ne_nil (l := owe) (by rintro rfl; simp at same)
-    have carries := (each (g, f) (by simp)).1
-    have header := meaning_header carries.1.2.2.2.2
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, kept, -, -, protocol, -⟩ := pieces 0 g rfl
-    have set := ((heads f List.mem_cons_self).2 (header.2.2.2 ▸ protocol ▸ icmp)).2
-    rw [← header.2.1, kept, whole] at set
-    cases set
+    obtain ⟨-, -, -, -, more, -, -, -, -, -, -, -, ttl, protocol, src, dst, -⟩ := pieces 0 d rfl
+    have carries := (each (d, f) (by simp)).1
+    obtain ⟨whole, ihl, tos⟩ := read List.mem_cons_self carries protocol
+    obtain rfl : rest = [] := by
+      by_contra others
+      have := (more (by simpa using List.length_pos_iff.mpr others)).1
+      rw [whole.2] at this
+      cases this
+    obtain rfl : frames = [] := by simpa using same
+    exact ⟨f, d, rfl, carries.1, whole, ihl, tos, by simpa using joined, ttl, protocol, src, dst, .inr long⟩
 
 /-- IP's rules leave one frame owed for a plain Echo Request, its reply, or none when the reply has no first hop. -/
 theorem echo_owed {ch : Choices} {now : Nat} {st st' : HostPaths} {act : Icmp4Action}
@@ -164,7 +175,7 @@ theorem echo_owed {ch : Choices} {now : Nat} {st st' : HostPaths} {act : Icmp4Ac
     simp only [v4IsThisNetwork, src, srcWord]; exact other.1
   have target : v4ReplyTarget d = d.header.src := by simp [v4ReplyTarget, options]
   rcases allowed.2.2.2 with ⟨out, rfl, -, -, reply⟩ | ⟨rfl, dropped⟩
-  · obtain ⟨-, whole, ttl, -, -, -, -, -, c, id, sq, data, data', reads', from_, protocol, message, size, back⟩ := reply
+  · obtain ⟨-, -, ttl, -, -, -, -, -, c, id, sq, data, data', reads', from_, protocol, message, size, back⟩ := reply
     rw [payload, (echo_meaning echo).2] at reads'
     cases reads'
     have dstIs : out.header.src = BitVec.ofNat 32 (long p 16) := by
@@ -173,20 +184,23 @@ theorem echo_owed {ch : Choices} {now : Nat} {st st' : HostPaths} {act : Icmp4Ac
       rw [← src]; simpa [ReturnRouteRule, options] using back
     rcases outcome.1 with ⟨carried, -⟩ | ⟨rfl, away⟩
     · left
-      obtain ⟨f, rfl, encodes, ihl, tos⟩ := one_frame carried protocol heads
+      obtain ⟨f, d, rfl, encodes, whole, ihl, tos, same, ttl', protocol', src', dst', fitted⟩ := one_frame carried protocol heads
       refine ⟨f, rfl, fun b bytes => ?_⟩
       have whole_ : data' = ipWire (p.drop 28) := by
         cases frag with
         | true => exact size
         | false =>
-          have fits : out.header.ihl.toNat * 4 + 8 + (ipWire (p.drop 28)).length ≤
-              min cfg.mtu4 (st.sendLimit cfg (key4Datagram out)) := by
+          simp only [Bool.false_eq_true, ↓reduceIte] at size
+          split at size
+          · exact size
+          · rename_i long
             have := room (key4Datagram out) rfl
-            rw [ihl, ipWire_length, List.length_drop]; omega
-          simpa only [Bool.false_eq_true, ↓reduceIte, fits] using size
-      rw [whole_] at message
-      exact answersEcho_of_encodes (bytes ▸ encodes) whole ihl tos (by omega) protocol
-        (by rw [dstIs, dstWord]) (by rw [srcIs, srcWord]) message
+            rcases fitted with rfl | cut
+            · rw [ihl, ipWire_length, List.length_drop] at long; omega
+            · exact absurd size.2 cut.ne'
+      rw [whole_, ← same] at message
+      exact answersEcho_of_encodes (bytes ▸ encodes) whole ihl tos (by rw [ttl']; omega) (by rw [protocol', protocol])
+        (by rw [src', dstIs, dstWord]) (by rw [dst', srcIs, srcWord]) message
         (Nat.mod_eq_of_lt (word_lt p 24)) (Nat.mod_eq_of_lt (word_lt p 26)) least
     · refine .inr ⟨rfl, ⟨out.header.tos⟩, ?_⟩
       simpa [key4Datagram, dstIs, srcIs, dstWord, srcWord] using away

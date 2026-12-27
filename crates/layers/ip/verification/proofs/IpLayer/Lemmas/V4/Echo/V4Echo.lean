@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Id4.IdsOwe
 import IpLayer.Lemmas.V4.Base.V4Send
 import IpLayer.Lemmas.V4.Echo.EchoAnswer
 import IpLayer.Top.Runs.TakenState
@@ -27,9 +28,12 @@ structure V4EchoPost
   run : r = ok h'
   limit_last : h'.limit.last = s.host.limit.last
   now_kept : h'.now = s.host.now
-  outcome : (s.host.icmp.len.val = s.host.icmp.count.val ∧ IpInv mem c e4 e6 g4 g6 { s with host := h' } q) ∨
+  outcome : (s.host.icmp.len.val = s.host.icmp.count.val ∧
+         IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) [] (IpLayerId4.hostIds h') ∧
+         IpInv mem c e4 e6 g4 g6 { s with host := h' } q) ∨
        (∃ act owe,
           Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths w link act owe q.paths ∧
+          IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds h') ∧
           IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe })
 
 /-- IPv4 Echo replies directly to an admitted request, discards forbidden targets,
@@ -55,10 +59,11 @@ theorem v4_echo_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : 
       rw [plain]; exact first) t
   rw [plain] at outcome
   rcases outcome with ⟨rfl, answer⟩ | ⟨_, owe, sent, outcome⟩
-  · exact ⟨_, run, rfl, rfl, .inr ⟨_, _, answer, by simpa using hinv⟩⟩
+  · exact ⟨_, run, rfl, rfl, .inr ⟨_, _, answer, .undrawn (.refl _) (by simp), by simpa using hinv⟩⟩
   · have inv := sent.ip_inv hinv
-    refine ⟨h', run, by rw [sent.kept], by rw [sent.kept], outcome.imp (fun ⟨none_, full⟩ => ⟨full, ?_⟩)
-      fun ⟨act, answer⟩ => ⟨act, owe, answer, inv⟩⟩
+    have ids := sent.ids hinv.owed hinv.ident4Key hinv.nowBelowMax
+    refine ⟨h', run, by rw [sent.kept], by rw [sent.kept], outcome.imp (fun ⟨none_, full⟩ => ⟨full, none_ ▸ ids, ?_⟩)
+      fun ⟨act, answer⟩ => ⟨act, owe, answer, ids, inv⟩⟩
     simpa [none_] using inv
 
 end IpLayerV4

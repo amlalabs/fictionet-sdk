@@ -8,7 +8,7 @@ import IpLayer.Top.Routed.Echo6
 An Echo Request is answered, or the ring of owed messages is full. Any other message leaves nothing. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
@@ -26,9 +26,9 @@ private theorem RoutedAt.echo_room (at_ : RoutedAt mem c₀ h s st) (again : cal
     ∃ host q, Quiet6 mem c₀ h now s st host q ∧ host.now = now ∧ q.aged = st.q.aged ∧
       (if s.host.icmp.len >= s.host.icmp.count then Host.settle_owed mem s.host now else ok s.host) = ok host := by
   split
-  · obtain ⟨host, left, before, run, drops, between, -, settled, redirect, -, -, -, late⟩ :=
+  · obtain ⟨host, left, before, run, drops, between, -, settled, redirect, idle, -, -, -, late⟩ :=
       at_.settles now now.val
-    exact ⟨host, _, ⟨settled, ⟨before, drops, between⟩, redirect, rfl, rfl, rfl⟩,
+    exact ⟨host, _, ⟨settled, ⟨before, drops, between⟩, redirect, idle, rfl, rfl, rfl⟩,
       late.elim (·.trans clock) fun late => UScalar.eq_of_val_eq (by rw [late, again, clock, max_self]), rfl, run⟩
   · exact ⟨s.host, st.q, .start at_, clock, rfl, rfl⟩
 
@@ -50,7 +50,7 @@ private theorem HeldAt.unanswered (held : HeldAt k entry stx sty) (at_ : RoutedA
     nofun (by not_sets_host) id rfl rfl rfl
     (fun qx with_ => takenStep_of_plain rfl ⟨entry, n, z, body, code, with_.mem, key, live, fits, finished, bytes, ecn,
       same, link, ?_, position, sty.q.paths, sty.q.sent6Frag, accepted, ?_, ?_⟩)
-    (fun qx with_ host_ => ?_) (fun _ owed => none_owed owed) at_ rfl clock rfl rfl
+    (fun qx with_ host_ => ?_) (fun _ owed => none_owed owed) at_ rfl clock rfl rfl rfl
   · cases act <;> first | rfl | exact up _ _ rfl
   · rw [with_.state_eq]; exact answer
   · have after := with_.released
@@ -132,11 +132,13 @@ theorem HeldAt.message (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ 
   have left := told.left at2
   have redirect := hostSameCore_redirOf told.core
   have time' : host'.now = now := told.core.now_eq.trans time
+  have ids : hostIds host' = hostIds host := hostIds_same told.core.ident4 told.core.now_eq
   refine ⟨host', run.trans told.run, ?_⟩
   by_cases fits_ : q.owed.length < q.ring
   swap
   · obtain ⟨rfl, -⟩ := told.full at2.inv fits_
-    refine held.dropped at_ ⟨by simpa using left, quieted.first, redirect.trans quieted.redirect, quieted.same⟩ time'
+    refine held.dropped at_ ⟨by simpa using left, by rw [ids]; exact quieted.first, redirect.trans quieted.redirect,
+      by rw [ids]; exact quieted.idle, quieted.same⟩ time'
       aged' to_
       key (.inr ⟨_, _, done, accepted.2.1, by omega,
         .inl ⟨offset.val, accepted.2.2, accepted.1, clean, _, _, _, _, means⟩⟩)
@@ -145,7 +147,7 @@ theorem HeldAt.message (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ 
     id rfl rfl rfl (fun qx with_ => takenStep_of_plain rfl
       ⟨entry, n, z, body, code, with_.mem, key, live, fits, finished, bytes, ecn, same, link, ?_, offset.val, q.paths,
         q.sent6Frag, (accepted6_hostConfigWithStatic_iff _ none _ _ _ _).mpr accepted, ?_, ?_⟩)
-    (fun qx with_ host_ => ?_) (fun more owed => ?_) left redirect time' rfl rfl
+    (fun qx with_ host_ => ?_) (fun more owed => ?_) left redirect time' ids rfl rfl
   · have := selectRoute6_longest h.routes6 header.source now
     rwa [picked] at this
   · cases act <;> first | rfl | exact absurd rfl (told.alone _ _)

@@ -178,7 +178,7 @@ theorem ipNativeEvolvedInv_link_parameters
       Host.link_parameters (ipMem R MB) s.host p = ok host ∧
       host.now = s.host.now ∧ host.six = s.host.six ∧
       host.address_limits = s.host.address_limits ∧ host.config = s.host.config ∧
-      redirOf host = redirOf s.host ∧
+      redirOf host = redirOf s.host ∧ host.ident4 = s.host.ident4 ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkMtu seen) q' ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host } q' := by
   intro seen q'
@@ -198,7 +198,8 @@ theorem ipNativeEvolvedInv_link_parameters
       rw [current, payload, mtu]; omega
     have bound : min c.mtu.val 1280 ≤ (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 ∧
         (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 ≤ c.mtu.val := by rw [current, mtu]; omega
-    refine ⟨host, run, by rw [shape], by rw [shape], by rw [shape], by rw [shape], by rw [shape]; rfl, hStep, ?_⟩
+    refine ⟨host, run, by rw [shape], by rw [shape], by rw [shape], by rw [shape], by rw [shape]; rfl, by rw [shape],
+      hStep, ?_⟩
     rw [shape]
     exact { hinv with
       pmax :=
@@ -215,7 +216,7 @@ theorem ipNativeEvolvedInv_link_parameters
     subst host
     have unchanged : q' = q := by
       simp only [q', linkMtuAfter, seen, RfcFormIpReading.ipLinkParametersOf, ite_eq_right valid]
-    exact ⟨s.host, run, rfl, rfl, rfl, rfl, rfl, hStep, unchanged.symm ▸ hinv⟩
+    exact ⟨s.host, run, rfl, rfl, rfl, rfl, rfl, rfl, hStep, unchanged.symm ▸ hinv⟩
 
 /-- When no IPv6 addresses are configured (`s.host.six.len = 0#usize`),
 `SixFitBounds s` holds automatically at any native MTU `68..65535`. -/

@@ -23,7 +23,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 /-- What holds of IP goes on when a router was silent, at the later clock. -/
 theorem IpInv.after_silence (inv : IpInv mem c e4 e6 g4 g6 s q) (now : U64) (hop : fictionet_core.addresses.Address) :
     ∃ s', afterSilence mem true now hop s = ok s' ∧ IpInv mem c e4 e6 g4 g6 s' q ∧
-      s'.host.now.val = max (callNow now).val s.host.now.val := by
+      s'.host.now.val = max (callNow now).val s.host.now.val ∧ s'.host.ident4 = s.host.ident4 := by
   have below := inv.nowBelowMax
   have small := callNow_val now
   have clock := set_now_route_cache_eq mem s.host (callNow now)
@@ -32,7 +32,7 @@ theorem IpInv.after_silence (inv : IpInv mem c e4 e6 g4 g6 s q) (now : U64) (hop
   obtain ⟨_, -, table4, -⟩ := inv.memLaws.lawR4 s.host.routes4
   obtain ⟨_, -, table6, -⟩ := inv.memLaws.lawR6 s.host.routes6
   obtain ⟨host, passes, passed⟩ := set_now_pass_default table4 table6 clock hop
-  refine ⟨{ s with host }, by simp only [afterSilence, ↓reduceIte, clock, Std.bind_ok, passes], ?_, ?_⟩
+  refine ⟨{ s with host }, by simp only [afterSilence, ↓reduceIte, clock, Std.bind_ok, passes], ?_, ?_, ?_⟩
   · have timed := IpLayerV4.ipInv_with_now inv later (by omega) (by omega)
     rw [passed.host]
     refine IpInvFrame.inv_frame timed [.last4, .last4Until, .last6, .last6Until, .default4, .default6] [] (by ip_frame_same)
@@ -61,6 +61,7 @@ theorem IpInv.after_silence (inv : IpInv mem c e4 e6 g4 g6 s q) (now : U64) (hop
         · exact inv.last6 src dst nh same
       · cases cleared.symm.trans same
   · rw [passed.host]; exact value
+  · rw [passed.host]
 
 /-- The rules go on with IP: at most one event `age` at the clock of the call. -/
 theorem IpRelAt.after_silence (rel : IpRelAt mem H c e4 e6 g4 g6 ct zeroOk s l h q) (silent : Bool) (now : U64)
@@ -70,9 +71,9 @@ theorem IpRelAt.after_silence (rel : IpRelAt mem H c e4 e6 g4 g6 ct zeroOk s l h
   cases silent with
   | false => exact ⟨s, [], q, rfl, by simpa using rel, by simp [Machines.Rfc.At]⟩
   | true =>
-    obtain ⟨s', run, inv, clock⟩ := IpInv.after_silence rel.inv now hop
+    obtain ⟨s', run, inv, clock, same⟩ := IpInv.after_silence rel.inv now hop
     obtain ⟨ev, qa, age⟩ := IpLayerAge.ip_age inv s'.host.now.val (by have := rel.inv.agedLe; omega) le_rfl
-    refine ⟨s', [ev], qa, run, rel.aged_to age (by omega), fun x here t timed => ?_⟩
+    refine ⟨s', [ev], qa, run, rel.aged_to age (IpLayerId4.hostIds_idle same (by omega)), fun x here t timed => ?_⟩
     obtain rfl := List.mem_singleton.mp here
     rw [Whole.io_time age.time_eq, Option.some.injEq] at timed
     change _ = max (Machines.callTime now) ((Whole.wholeAnyIds4 H ipChoices).latest l)

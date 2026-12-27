@@ -12,7 +12,7 @@ import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 with the step of the clock when the call moved it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
-open IpLayerWire IpLayerHost IpLayerTop
+open IpLayerWire IpLayerHost IpLayerTop IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
@@ -84,7 +84,9 @@ theorem IpNativeUnifiedAt.native (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six�
 step has a time (`sync`). -/
 theorem IpNativeUnifiedAt.close_v6_fragment
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (quiet : EventTailFrom IpEvQuiet l₀ l)
-    (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' }) (shows : UnifiedFragmentSuffix c₀ h xs es)
+    (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' })
+    (ids : RoutedIdsRun c₀ st (hostIds s.host) es { st with q := q' } (hostIds s'.host))
+    (shows : UnifiedFragmentSuffix c₀ h xs es)
     (left : RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
     (table : q'.six = st.q.six)
     (settled : SameSettled s s') (limit4 : s'.host.limit4 = s.host.limit4)
@@ -98,7 +100,9 @@ theorem IpNativeUnifiedAt.close_v6_fragment
       OnTime r l (es ++ extra) t t := by
   intro r
   have close {q : Whole.State} {log : List IpNativeRoutedEv}
-      (ran : Machines.Rfc.Runs (· = st) (JudgedStep c₀) log { st with q }) (obs : UnifiedFragmentSuffix c₀ h xs log)
+      (ran : Machines.Rfc.Runs (· = st) (JudgedStep c₀) log { st with q })
+      (ids : RoutedIdsRun c₀ st (hostIds s.host) log { st with q } (hostIds s'.host))
+      (obs : UnifiedFragmentSuffix c₀ h xs log)
       (here : RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q })
       (table : q.six = st.q.six) (routes : q.paths.routes = st.q.paths.routes)
       (clock : s'.host.now.val = r.latest (l ++ log)) (aged : q.aged = s'.host.now.val) (atTime : r.At t log) :
@@ -109,21 +113,20 @@ theorem IpNativeUnifiedAt.close_v6_fragment
       (JudgedStep.hops4 ran (fun e inside => let ⟨_, event⟩ := obs.events e inside; event.ruled)
         (fun e inside => plain e (List.mem_append_right _ inside)) (fitsClock_of_latest clock)
         (atSt.defaultHops fun e inside => plain e (List.mem_append_left _ inside))).hops
-    have result := atSt.of_routed_suffix (steps_of_judged ran) hops live settled limit4 redirect routes here.stored
+    have result := atSt.of_routed_suffix ids hops live settled limit4 redirect routes here.stored
       clock aged obs.below obs.above obs.up obs.down obs.quiet4 (.inr ran) obs.taken
     exact ⟨result, table, quiet.append (fun e he => let ⟨_, event⟩ := obs.events e he; ipEvQuiet_of_preservesSix (event.preservesSix c₀)), atTime,
-      ipNativeRouted_onTime_of_runs atSt.runsInit (fun k entry member _ => atSt.inv.sound k entry member)
-        result.runsInit live.heldNone (live.owedFits atSt.mtu_eq_base) atTime⟩
+      atSt.onTime result atTime⟩
   rcases sync with ⟨aged, clock⟩ | nowT
-  · exact ⟨[], q', by rw [List.append_nil]; exact close run shows left table routes clock aged timed⟩
-  · obtain ⟨age, q, step, between, here, same⟩ := left.ages
+  · exact ⟨[], q', by rw [List.append_nil]; exact close run ids shows left table routes clock aged timed⟩
+  · obtain ⟨age, q, step, still, between, here, same⟩ := left.ages
     have shown := between.shows (c₀ := c₀)
     have stamped : r.time age = some s'.host.now.val := between.timed
     have judged := run.snoc (JudgedStep.of_reasoned step (shown.above age List.mem_cons_self))
     have obs : UnifiedFragmentSuffix c₀ (h ++ xs) [] [age] :=
       .of_shows (.snoc (log := []) (.nil rfl) step.1) shown (fun e member => by
         rw [List.mem_singleton.mp member]; exact ⟨_, .inl between⟩) rfl rfl rfl rfl
-    refine ⟨[age], q, close judged (by simpa only [List.append_nil] using shows.append obs) here
+    refine ⟨[age], q, close judged (ids.snoc step.1 (still _)) (by simpa only [List.append_nil] using shows.append obs) here
       ((congrArg (·.six) same).trans table) ((congrArg (·.paths.routes) same).trans routes) ?_
       (congrArg (·.aged) same) (at_append timed fun e member time when => ?_)⟩
     · have before : r.latest (l ++ es) ≤ t := by

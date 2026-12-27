@@ -29,7 +29,7 @@ theorem handed_reached : IpNativeRoutedRuns settings addresses [] [] noAddress6 
   have accepted : Accepted4 cfg (datagram 42) .unicast ipChoices.timestampOption := by
     unfold Accepted4 WellFormed4 Host.Whole4 Addressed4 Clean4 optionsFault4 routeOpen4 ChecksumVerifies
     decide +kernel
-  refine .snoc start_reached ⟨IpEvolvedStep.normal id _ (by intro h; cases h)
+  refine .snoc start_reached.runsAny ⟨IpEvolvedStep.normal id _ (by intro h; cases h)
     ⟨.inl ⟨?_, .inl ⟨accepted, udp.symm, by decide, by decide +kernel, some hostIp4, [hostIp4], ?_, ?_, rfl⟩, ?_, ?_⟩,
       rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
   · show (options4 (datagram 42)).any sourceRoute = false

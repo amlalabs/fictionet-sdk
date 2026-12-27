@@ -29,7 +29,7 @@ theorem arrive_icmp6 {c₀ : Config} {h : Hosted}
         ∃ protocol e out act, a = .Up (.Upward (.Error protocol e)) ∧ ReadUp6 (.Upward (.Error protocol e)) (.upward out) ∧
           ev = .icmp6 (callNow now).val (wire p.val) group out act []) := by
   rcases at_.arrive_message6 now forward group decode upper with ⟨s', st0, run, answered⟩ |
-    ⟨s1, host, q, at1, redirect, message, accepted, -, quiet, ⟨time, aged, -, run⟩ | ⟨-, asks, -⟩⟩
+    ⟨s1, host, q, at1, redirect, idle, message, accepted, -, quiet, ⟨time, aged, -, run⟩ | ⟨-, asks, -⟩⟩
   · exact ⟨.Done, s', st0, st0, _, none, run, answered, rfl, .inl ⟨rfl, .inl rfl⟩⟩
   on_goal 2 => exact absurd asks.1 other
   obtain ⟨a, out, act, ran, step, told⟩ := v6_icmp_told mem (cfg := hostConfigTaking h.host _) (fun _ => rfl) host q
@@ -37,8 +37,8 @@ theorem arrive_icmp6 {c₀ : Config} {h : Hosted}
   rw [ran, bind_ok] at run
   have none_ : ({ q with owed := q.owed ++ [] } : Whole.State) = q := by simp
   refine ⟨a, { s1 with host }, { st with q }, _, .icmp6 (callNow now).val (wire p.val) group out act [], none, run,
-    quiet.answered (host' := host) at1 redirect message accepted nofun (by rw [none_]; exact step) (fun request => ?_)
-      (by simp) (by rw [none_]; exact quiet.left) rfl time, by simp, ?_⟩
+    quiet.answered (host' := host) at1 redirect idle message accepted nofun (by rw [none_]; exact step) (fun request => ?_)
+      (by simp) (by rw [none_]; exact quiet.left) rfl rfl time, by simp, ?_⟩
   · obtain ⟨position, here, -, -, _, _, _, _, means⟩ := request
     cases accepted.2.2.symm.trans here
     obtain ⟨type, long⟩ := type_of_meaning means

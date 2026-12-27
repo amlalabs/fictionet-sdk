@@ -1,6 +1,8 @@
 import IpLayer.Top.Routes.Ordered4
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusals
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsV6
+import StackProofs.Top.Glue.PollAnyIpSender4Refused
+import StackProofs.Top.Glue.PollAnyIpSendEvent
 import StackProofs.Top.Glue.PollNativeStaticRoute4Replay
 import IpLayer.Top.Form.EndOwes4
 

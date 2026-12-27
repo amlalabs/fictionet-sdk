@@ -43,26 +43,6 @@ theorem ipEvolvedStep_routedWrap6_of_replay
   rw [routedWrap6PathView_eq_staticRoutePathView st.q.paths redir]
   exact replay
 
-/-- Every `.routedWrap6` step restores the persistent route list verbatim. -/
-theorem ipEvolvedStep_routedWrap6_preserves_routes
-    {c₀ : Config}
-    {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {address : TakenAddress} {sg6 : Option U128}
-    (step : IpEvolvedStep c₀ st (.routedWrap6 ev lookupNow address sg6) st') :
-    st'.q.paths.routes = st.q.paths.routes := by
-  obtain ⟨_, _, _, _, _, _, _, _, ⟨_, _, rfl⟩, rfl⟩ := step
-  rfl
-
-/-- Every `.routedWrap6` step preserves persistent route lookup at every key:
-if no persistent entry existed before `wrap`, none exists afterward. -/
-theorem ipEvolvedStep_routedWrap6_preserves_route_lookup
-    {c₀ : Config}
-    {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {address : TakenAddress} {sg6 : Option U128}
-    (step : IpEvolvedStep c₀ st (.routedWrap6 ev lookupNow address sg6) st')
-    (k : PathKey) :
-    st'.q.paths.route k = st.q.paths.route k := by
-  unfold HostPaths.route
-  rw [ipEvolvedStep_routedWrap6_preserves_routes step]
-
 /-! ### Operative IPv6 static-route wrap on `IpNativeEvolvedAt` -/
 
 /-! ### Off-link static IPv6 witness separating `.routedWrap6` from `.routed` -/
@@ -72,6 +52,4 @@ theorem ipEvolvedStep_routedWrap6_preserves_route_lookup
 end NativeRoute6OperativeWrap
 
 #print axioms ipEvolvedStep_routedWrap6_of_replay
-#print axioms ipEvolvedStep_routedWrap6_preserves_routes
-#print axioms ipEvolvedStep_routedWrap6_preserves_route_lookup
 end StackGlue.Poll

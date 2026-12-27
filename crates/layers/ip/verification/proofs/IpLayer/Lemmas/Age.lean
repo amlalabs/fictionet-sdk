@@ -2,6 +2,7 @@ import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Lemmas.PmtuHeld
 import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Lemmas.Id4.IdsStep
 
 /-! # The host clock moves on: the learned path MTUs age (`Whole.Ev.age`)
 
@@ -53,6 +54,13 @@ structure AgeAt
   /-- Only the learned estimates and the time they were aged change. -/
   state_eq : qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths },
                            aged := t }
+
+/-- Ageing the estimates touches no counter of IPv4 Identifications. -/
+theorem AgeAt.silent4 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q qa : Whole.State}
+    {t : Nat} {ev : Whole.Ev} (aged : AgeAt mem c e4 e6 g4 g6 s q t ev qa) : ev.Silent4 := by
+  obtain ⟨_, _, rfl⟩ := aged.is_age
+  trivial
 
 /-- **The host ages its estimates.** From `IpInv`, at any `t` between the time the estimates
 were last aged and the host clock, one silent `age` event at `t` forgets exactly the learned

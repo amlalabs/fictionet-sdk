@@ -89,13 +89,13 @@ variable {start : IpEvolvedState → Prop} {l es : List IpNativeRoutedEv}
 section
 
 variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
-  {g4 : List U32} {g6 : List U128} {s' : StackDriven.IpState R MB} {limit : icmp.Limit} {before t : Nat}
+  {g4 : List U32} {g6 : List U128} {s' : StackDriven.IpState R MB} {limit : icmp.Limit} {before : Whole.Ids4} {t : Nat}
   {q q' : Whole.State} {above : List Whole.FromTransport} {up : List Whole.Up}
 
 /-- So the call that takes a delivery back, or lets a held one go, keeps every event explained. -/
 theorem RoutedV4Returned.control
     (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st limit before t q above up s' es q')
-    (counted : ErrorsCounted limit before (errors4 l))
+    (counted : ErrorsCounted limit before.now (errors4 l))
     (came : ∀ p link why, .handBack p link why ∈ above → SenderCame4 (l.flatMap (ipNativeRoutedBelow c₀)) p)
     (run : AccountedLog c₀ start l { st with q := q }) :
     AccountedLog c₀ start (l ++ es) { st with q := q' } := by
@@ -128,7 +128,7 @@ theorem RoutedV4Returned.control
 /-- And with no Redirect it keeps `DefaultHops4`. -/
 theorem RoutedV4Returned.hops4
     (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st limit before t q above up s' es q') {past : List Nat}
-    (counted : ErrorsCounted limit before past) (fits : ∀ e ∈ es, FitsClock c₀ e)
+    (counted : ErrorsCounted limit before.now past) (fits : ∀ e ∈ es, FitsClock c₀ e)
     (hops : DefaultHops4 c₀ l { st with q := q }) : DefaultHops4 c₀ (l ++ es) { st with q := q' } := by
   have plain : ∀ e ∈ es, TakesNoRedirect c₀ e := fun _ inside _ _ shown =>
     absurd (returned.obs.below ▸ List.mem_flatMap_of_mem inside shown) List.not_mem_nil

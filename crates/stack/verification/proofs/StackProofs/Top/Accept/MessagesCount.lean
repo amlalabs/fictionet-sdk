@@ -57,12 +57,12 @@ variable {V : Type} {up : Upper V} {u : V} {now : U64} {ip ip' : StackEffect.Sta
 
 private theorem lesson_counts {from_ : StackEffect.StackIp R MB} (made : errorTakenCalls up from_ u now = ok calls) (ran : IpCallsRan calls ip ip')
     (within : ErrorsWithin ip.host.limit4 n) :
-    ErrorsWithin ip'.host.limit4 n ∧ (HeldIpv6 (ipMem R MB) ip → HeldIpv6 (ipMem R MB) ip') := by
+    ErrorsWithin ip'.host.limit4 n := by
   unfold errorTakenCalls at made
   obtain ⟨⟨lesson, _⟩, _, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
   cases lesson with
-  | none => cases Library.ok_inj made; cases ran; exact ⟨within, id⟩
+  | none => cases Library.ok_inj made; cases ran; exact within
   | some lesson =>
     obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
     cases Library.ok_inj made
@@ -70,7 +70,7 @@ private theorem lesson_counts {from_ : StackEffect.StackIp R MB} (made : errorTa
     | call one rest =>
       cases rest
       cases one with
-      | pathTooBig run => exact ⟨(quiet_errors n).path_too_big run within, path_too_big_held_ipv6 run⟩
+      | pathTooBig run => exact (quiet_errors n).path_too_big run within
 
 /-- The release of a completed IPv6 datagram counts none. -/
 private theorem held_counts (made : heldCalls up ip u now = ok calls) (ran : IpCallsRan calls ip ip')
@@ -80,22 +80,18 @@ private theorem held_counts (made : heldCalls up ip u now = ok calls) (ran : IpC
   obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
   obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
-  obtain ⟨_, learned, made⟩ := Library.bind_ok_inv made
-  obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
-  simp only [uncurry_apply_pair] at made
   obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
+  obtain ⟨_, learned, made⟩ := Library.bind_ok_inv made
   cases Library.ok_inj made
-  obtain ⟨_, lesson, last⟩ := ran.split
-  obtain ⟨still, keepSix⟩ := lesson_counts learned lesson within
-  cases last with
-  | call one rest =>
-    cases rest
+  cases ran with
+  | call one lesson =>
     cases one with
     | release run =>
-      have sameErr := kept_of (release_held_ipv6_reads StackDriven.ipMem_laws run (keepSix six))
+      have sameErr := kept_of (release_held_ipv6_reads StackDriven.ipMem_laws run six)
       dsimp only [ipHostView, tablesView] at sameErr
+      refine lesson_counts learned lesson ?_
       rw [ErrorsWithin, (Prod.mk.inj sameErr).1]
-      exact still
+      exact within
 
 /-- A datagram that a transport refused and that is no ICMP message makes the frame it came in no Echo Request. -/
 private theorem refused_not_echo {handed} {why}
@@ -167,7 +163,7 @@ private theorem packet_counts {set : sockets.SocketSet TM UM TE B G C O UE U P R
       have still : ∀ {k}, ErrorsWithin mid.host.limit4 k → ErrorsWithin ip'.host.limit4 k := fun held => by
         cases error with
         | false => cases Library.ok_inj learned; cases last; exact held
-        | true => exact (lesson_counts learned last held).1
+        | true => exact lesson_counts learned last held
       cases why with
       | none => cases refused; exact .inl (still here)
       | some why =>

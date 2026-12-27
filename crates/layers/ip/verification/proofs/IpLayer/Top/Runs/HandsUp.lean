@@ -104,13 +104,13 @@ theorem ipEvolvedStep_paid {e : IpEvolvedEv} (inv : IpLayerRuns.SpecInv st.q) (s
     Paid st.q st'.q (ipEvolvedUp c₀ e) (ipEvolvedBelow c₀ e) := by
   cases e with
   | normal =>
-    obtain ⟨⟨_, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩, -⟩ := step
+    obtain ⟨⟨_, _, ⟨_, step, rfl⟩, rfl⟩, -⟩ := step
     exact (hostStep_paid (q := { st.q with sent4 := [] }) inv step :)
   | routed =>
-    obtain ⟨_, _, _, _, _, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := step
     exact (step_paid (q := { st.q with sent4 := [] }) inv step :)
   | taken =>
-    obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := step
     exact (takenStep_paid (q := { st.q with sent4 := [] }) inv step :)
   | routedWrap4 =>
     have held := (ipEvolvedStep_routedWrap4_frame_fields step).2.2.2.2.2.1

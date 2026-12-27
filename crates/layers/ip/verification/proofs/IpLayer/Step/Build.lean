@@ -65,7 +65,7 @@ structure IpBuilt
   /-- The counters start at zero, under the configured key. -/
   ident4_new : s₀.host.ident4 =
     ⟨EndpointsProofs.foldKey config.ipv4_id_key, Std.Array.repeat 64#usize 0#u16,
-      Std.Array.repeat 64#usize 0#u64⟩
+      Std.Array.repeat 64#usize 0#u64, 0#u64⟩
   groups4_any : ∀ x, g4'.any (fun g => decide (g = x)) = groups4.val.any (fun g => decide (g = x))
   groups6_any : ∀ x, g6'.any (fun g => decide (g = x)) = groups6.val.any (fun g => decide (g = x))
 
@@ -414,7 +414,7 @@ theorem ip_build_spec
   have hr4_eq : ip4.reasm = r0 := hreasm_eq.trans hr0
   have ids : ip4.host.ident4 =
       ⟨EndpointsProofs.foldKey config.ipv4_id_key, Std.Array.repeat 64#usize 0#u16,
-      Std.Array.repeat 64#usize 0#u64⟩ := by
+      Std.Array.repeat 64#usize 0#u64, 0#u64⟩ := by
     rw [post3.ident4_eq, post2.ident4_eq, post1.ident4_eq, post0.ident4_eq, hostEq, rH.outEq]
     rfl
   refine ⟨g4', g6',
@@ -482,7 +482,6 @@ theorem ip_build_spec
           (by rw [hr4_eq, hnew0.count_eq, hneed_sl]; exact hslots_pos)
           (by rw [hicmp_eq, rI.countEq, hneed_msg]; exact hmsg_pos)).1
       ident4Key := by rw [ids]
-      sent4Ids := Ipv4IdCountedHistory.empty (by rw [ids]; exact IpLayerId4.counters_new _)
       heldNone := rfl
       holdNone := by
         show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hnew0.holding_eq, hnew0.count_eq]

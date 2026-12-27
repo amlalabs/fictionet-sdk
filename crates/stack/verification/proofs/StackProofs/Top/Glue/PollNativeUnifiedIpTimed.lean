@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.IpSameReading
 import StackProofs.Top.Glue.PollControlRunSteps
 import StackProofs.Top.Glue.PollNativeDefaultHops4
 import StackProofs.Top.Glue.PollNativeErrorsCounted4
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 import StackProofs.Top.Glue.PollNativeRoutedLiftExpire
 import StackProofs.Top.Glue.PollNativeRoutedStepSettings
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepared
@@ -36,7 +37,7 @@ structure UnifiedTimedSteps
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (st : IpEvolvedState) (now : U64)
     (s3 : StackDriven.IpState R MB) (st2 : IpEvolvedState) (E : List IpNativeRoutedEv) : Prop where
   fitted : SameFitted s s3
-  runs_E : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ E) st2
+  runs_E : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor (IpLayerId4.hostIds s3.host) (l ++ E) st2
   between : ∀ e ∈ E, Between (callNow now).val e
   meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.tried4 = st.tried4 ∧
     st2.tried6 = st.tried6 ∧ st2.q.six = st.q.six ∧ st2.q.paths.routes = st.q.paths.routes
@@ -68,24 +69,6 @@ theorem latest_all_some_routed
         ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (e2 :: rest2)) = t
       rw [he, hih]; simp
 
-theorem kept_append_silent_routed
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-    {l es : List IpNativeRoutedEv} {h : List IpEv} {st' : IpEvolvedState}
-    (hrun : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st')
-    (hkept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
-    (hsil : ∀ e ∈ es, ipNativeRoutedBelow c₀ e = [] ∧ ipNativeRoutedAbove c₀ e = [] ∧
-      ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = []) :
-    Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) h := by
-  refine ⟨⟨st', hrun⟩, ?_, ?_, ?_, ?_⟩
-  · simpa [ipNativeRoutedRfc, Machines.Rfc.ofSteps, List.flatMap_append,
-      List.flatMap_eq_nil_iff.mpr (fun e he => (hsil e he).1)] using hkept.below
-  · simpa [ipNativeRoutedRfc, Machines.Rfc.ofSteps, List.flatMap_append,
-      List.flatMap_eq_nil_iff.mpr (fun e he => (hsil e he).2.1)] using hkept.above
-  · simpa [Machines.Rfc.madeUp, ipNativeRoutedRfc, Machines.Rfc.ofSteps, List.flatMap_append,
-      List.flatMap_eq_nil_iff.mpr (fun e he => (hsil e he).2.2.1)] using hkept.up
-  · simpa [Machines.Rfc.madeDown, ipNativeRoutedRfc, Machines.Rfc.ofSteps, List.flatMap_append,
-      List.flatMap_eq_nil_iff.mpr (fun e he => (hsil e he).2.2.2)] using hkept.down
-
 /-- The relation holds after such a call, with the events of the call and at most one more: the clock of
 the rules moves to the clock of the call. -/
 theorem IpNativeUnifiedAt.timed_tail
@@ -114,10 +97,8 @@ theorem IpNativeUnifiedAt.timed_tail
   · have hE_nil : E = [] := hstill.2
     have hnow_same : s3.host.now = s.host.now := hstill.1
     have haged_same : st2.q.aged = s3.host.now.val := by rw [sp.aged_nil hE_nil, hnow_same]; exact atSt.aged
-    have hrun_nil : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ []) st2 := by
+    have hrun_nil : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor (IpLayerId4.hostIds s3.host) (l ++ []) st2 := by
       simpa [hE_nil] using sp.runs_E
-    have hrunInit_nil : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ []) st2 :=
-      runs_any_start hrun_nil
     exact ⟨[], st2, {
       cfgBase := by rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
       addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
@@ -133,7 +114,7 @@ theorem IpNativeUnifiedAt.timed_tail
         exact hns.imp id (fun clean entry member => clean entry (by rw [← sp.meta_eq.2.2.2.2.2]; exact member))
       clean6 := atSt.clean6.of_subset_routes (fun entry member =>
         Or.inl (by rw [← sp.meta_eq.2.2.2.2.2]; exact member))
-      kept := kept_append_silent_routed hrunInit_nil atSt.kept (fun _ hm => nomatch hm)
+      kept := kept_native_routed_silent hrun_nil atSt.kept (fun _ hm => nomatch hm)
       control := atSt.control.longer fun run => by
         have ends := sp.explained.extends run
         rwa [hE_nil] at ends
@@ -159,11 +140,9 @@ theorem IpNativeUnifiedAt.timed_tail
     have hStepNat : IpNativeRoutedStep c₀ st2 ageEv st_fin :=
       ⟨(IpEvolvedStep.normal id q_fin (by simp [Whole.Ev.Reconfig]) (by
         change Whole.Step (st2.hostConfig c₀) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge)), IpEvolvedEv.noEnd4 rfl⟩
-    have hrun_fin : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ es) st_fin := by
+    have hrun_fin : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor (IpLayerId4.hostIds s3.host) (l ++ es) st_fin := by
       rw [show l ++ es = (l ++ E) ++ [ageEv] by simp [es, List.append_assoc]]
-      exact sp.runs_E.snoc hStepNat
-    have hrunInit_fin : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st_fin :=
-      runs_any_start hrun_fin
+      exact sp.runs_E.snoc hStepNat (.still rfl)
     have between : ∀ e ∈ es, Between (callNow now).val e :=
       List.forall_mem_append.mpr ⟨sp.between, List.forall_mem_singleton.mpr rfl⟩
     have hsil_es : ∀ e ∈ es, e.SilentAt c₀ (callNow now).val := fun e he => (between e he).silent
@@ -200,7 +179,7 @@ theorem IpNativeUnifiedAt.timed_tail
       v6_entries := by
         show ReasmV6Inv (hostOf c e4 e6 st2.groups4 st2.groups6) q_fin.reasm
         rw [sp.same.groups4, sp.same.groups6, hqFinEq]; exact sp.inv6_2
-      kept := kept_append_silent_routed hrunInit_fin atSt.kept
+      kept := kept_native_routed_silent hrun_fin atSt.kept
         (fun e he => ⟨(hsil_es e he).1, (hsil_es e he).2.1, (hsil_es e he).2.2.1, (hsil_es e he).2.2.2.1⟩)
       control := atSt.control.longer explained.extends
       left := atSt.left.append_log
@@ -209,7 +188,7 @@ theorem IpNativeUnifiedAt.timed_tail
         have ⟨old, new⟩ := List.forall_mem_append.mp plain
         (AccountedRun.hops4 explained (fun e he => .of_between (between e he)) new
           (fitsClock_of_latest hnow_fin) (atSt.defaultHops old)).hops
-      errors := atSt.errors_after sp.fitted.limit4_eq (errorTimes4_silent hrun_fin (List.subset_append_right _ _)
+      errors := atSt.errors_after sp.fitted.limit4_eq (errorTimes4_silent hrun_fin.runs (List.subset_append_right _ _)
         (List.flatMap_eq_nil_iff.mpr fun e he => (hsil_es e he).2.1))
       now_eq := hnow_fin, aged := by dsimp only [st_fin]; rw [hqFinEq, hs3_call] },
       (fun e he => ipEvQuiet_of_preservesSix (IpNativeRoutedEv.preservesSix_of_time_some (hsil_es e he).2.2.2.2)),

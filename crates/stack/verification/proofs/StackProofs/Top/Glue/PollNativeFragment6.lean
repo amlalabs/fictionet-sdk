@@ -23,7 +23,7 @@ theorem IpNativeUnifiedAt.routedAt
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s st := by
   refine atSt.inv.at_ atSt.v6_entries ?_ atSt.hostConfig_eq (by rw [atSt.cfgBase]) atSt.addrs4Eq
-    atSt.routes4Eq atSt.routes6Eq atSt.noStale4 atSt.clean6
+    atSt.routes4Eq atSt.routes6Eq atSt.noStale4 atSt.clean6 (by rw [atSt.cfgBase])
   rintro ⟨k, r⟩ member ⟨n, z, finished⟩
   have held := (ipNativeRoutedRuns_specInv atSt.runsInit).2 k r n z member finished
   rw [atSt.inv.heldNone] at held
@@ -38,8 +38,8 @@ theorem routedEv_preservesSix {ev : Whole.Ev} (ordinary : ¬ ev.Reconfig) (t : U
 
 /-- No step of a fragment's arrival writes the IPv6 table. -/
 theorem _root_.IpLayerTop.Fragment6.preservesSix {hosted : Hosted} {now : U64} {p : List UInt8} {group : Bool}
-    {a s'} {es : List IpNativeRoutedEv} {st' : IpEvolvedState}
-    (post : Fragment6 (ipMem R MB) c₀ hosted now p group st a s' es st') : ∀ e ∈ es, e.PreservesSix := by
+    {a s'} {es : List IpNativeRoutedEv} {st' : IpEvolvedState} {i : Ids4}
+    (post : Fragment6 (ipMem R MB) c₀ hosted now p group st i a s' es st') : ∀ e ∈ es, e.PreservesSix := by
   intro e member
   rcases post.events e member with between | ⟨_, _, _, ordinary, rfl⟩
   · exact IpNativeRoutedEv.preservesSix_of_time_some (between.timed (c₀ := c₀))

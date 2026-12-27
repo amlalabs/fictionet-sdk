@@ -46,6 +46,12 @@ variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : 
 theorem SilentRun6.nil : SilentRun6 c e4 e6 g4 g6 t q1 [] q1 :=
   { runs := .nil rfl, silent := fun _ h => (by cases h), state_eq := rfl }
 
+/-- The run keeps the counters of IPv4 Identifications. -/
+theorem SilentRun6.ids {i : Whole.Ids4} (run : SilentRun6 c e4 e6 g4 g6 t q1 ag qa) :
+    IpLayerId4.IdsRun (hostOf c e4 e6 g4 g6) c q1 i ag qa i :=
+  .silent run.runs (fun e inside => by
+    rcases (run.silent e inside).2.2.2.2.2 with ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, -⟩ <;> rfl) (.refl _) fun _ => rfl
+
 /-- The run goes on with the drops that make room in the full ring. -/
 theorem SilentRun6.drops {now : Nat} {expiry : U64} {gone rest : List StackBoundary.Frame} {unanswered : Prop}
     (run : SilentRun6 c e4 e6 g4 g6 t q1 ag qa)

@@ -23,7 +23,7 @@ structure IpControlAt (hosts : Whole.Hosts) (cfg : Config)
     (v4 : List Cidr4) (v6 : IpLayerHost.Addresses6) (g4 : List U32) (g6 : List U128)
     (ctor : Whole.State → Prop) (ip : StackDriven.IpState R MB)
     (log : List Whole.Ev) (calls : List IpControlEv) (q : Whole.State) : Prop where
-  runs : DrawsRun hosts ctor log q
+  runs : DrawsRun hosts ctor (IpLayerId4.counterOf cfg) (IpLayerId4.hostIds ip.host) log q
   host : IpLayerTop.HostIs hosts q (hostOf cfg v4 v6 g4 g6)
   inv : IpInv (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 ip q
   entries : ReasmV6Inv (hostOf cfg v4 v6 g4 g6) q.reasm
@@ -75,7 +75,7 @@ theorem set {s after : Stack R MB} {active : Bool}
     cases m : s.link.medium <;> cases active <;> simp only [m, Bool.false_eq_true, ↓reduceIte] at h <;>
       rw [← Library.ok_inj h]
   obtain ⟨runs, host⟩ := runs_snoc_nr live.runs live.host post.step (by simp [Whole.Ev.Reconfig]) (by simp [Whole.Ev.SetsHost])
-    (owedAtomic_of_ok post.inv.owedOk)
+    (.kept rfl post.ident4_eq (by rw [same]))
   rw [← next]
   refine ⟨runs, host, post.inv, ?_, kept, ?_, ?_, live.anyIpOff⟩
   · rw [next]

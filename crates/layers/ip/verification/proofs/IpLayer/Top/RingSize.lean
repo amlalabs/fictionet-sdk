@@ -26,11 +26,11 @@ private theorem takenStep_ring {wide cfg : HostConfig} {q q' : Whole.State} {ev 
 
 private theorem evolvedStep_ring {e : IpEvolvedEv} (hs : IpEvolvedStep c₀ st e st') : st'.q.ring = st.q.ring := by
   cases e with
-  | normal _ => obtain ⟨⟨_, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩, -⟩ := hs; exact (hostStep_counts step).2
-  | routed _ _ _ _ => obtain ⟨_, _, _, _, _, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩ := hs; exact (step_counts step).2
-  | taken _ _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩ := hs; exact (takenStep_ring step :)
+  | normal _ => obtain ⟨⟨_, _, ⟨_, step, rfl⟩, rfl⟩, -⟩ := hs; exact (hostStep_counts step).2
+  | routed _ _ _ _ => obtain ⟨_, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := hs; exact (step_counts step).2
+  | taken _ _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := hs; exact (takenStep_ring step :)
   | routedWrap4 _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩, rfl⟩ := hs; exact (step_counts step).2
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, ⟨_, step, rfl⟩, rfl⟩, rfl⟩ := hs; exact (step_counts step).2
   | routedWrap6 _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := hs; exact (step_counts step).2
   | commit _ => obtain ⟨_, rfl⟩ := hs; rfl

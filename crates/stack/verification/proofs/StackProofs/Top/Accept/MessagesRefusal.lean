@@ -41,7 +41,7 @@ theorem refusal_owed {st : HostPaths} {why : HandBack} {owe : List StackBoundary
     have := room (key4Datagram full) rfl
     have := shorter.1
     omega
-  obtain ⟨-, -, -, -, -, may, whole, -, protocol, dst, message, cause, quoted⟩ := error
+  obtain ⟨-, -, -, -, -, may, -, -, protocol, dst, message, cause, quoted⟩ := error
   dsimp only at dst cause quoted
   have code : ∃ code : BitVec 8, code.toNat = refusalCode why ∧ ∃ q, x = .destinationUnreachable code none q := by
     cases why with
@@ -52,18 +52,20 @@ theorem refusal_owed {st : HostPaths} {why : HandBack} {owe : List StackBoundary
   have quoteIs : q = ipWire (p.take q.length) := by rw [ipWire_take]; exact List.prefix_iff_eq_take.mp part
   rw [quoteIs] at message
   rw [header, ipWire_length] at least
-  obtain ⟨f, rfl, encodes, ihl, tos⟩ := one_frame carried protocol heads
+  obtain ⟨f, d, rfl, encodes, whole, ihl, tos, same, ttl', protocol', src', dst', -⟩ := one_frame carried protocol heads
+  rw [← same] at message
   refine .inr ⟨f, rfl, fun b bytes => ?_⟩
   obtain ⟨source, short⟩ := from_ f (List.mem_singleton_self f)
-  have src : out.header.src.toNat = long p 16 := by
+  have src : d.header.src.toNat = long p 16 := by
     have same : v4Src f.bytes = long p 16 := by
       rw [v4Src, ← beNat_slice4, show slice f.bytes 12 4 = slice (ipWire p) 16 4 from source, beNat_slice4, be32_ipWire]
-    rw [(meaning_header encodes.2.2.2.2).2.2.1, same]
+    rw [(meaning_header encodes.2.2.2.2).2.1, same]
     exact Nat.mod_eq_of_lt (long_lt p 16)
   rw [← codeIs]
-  refine unreachable4_of_encodes (bytes ▸ encodes) whole ihl tos may.1 protocol src ?_ ?_ message
+  refine unreachable4_of_encodes (bytes ▸ encodes) whole ihl tos (by rw [ttl']; exact may.1)
+    (by rw [protocol', protocol]) src ?_ ?_ message
     (List.take_prefix _ _) (by rw [List.length_take]; omega) (by rw [← ipWire_length b, ← bytes]; exact short)
-  · rw [dst, v4Src, be32_ipWire]; exact Nat.mod_eq_of_lt (long_lt p 12)
+  · rw [dst', dst, v4Src, be32_ipWire]; exact Nat.mod_eq_of_lt (long_lt p 12)
   · rw [codeIs]; cases why <;> simp [refusalCode]
 
 end StackAccept

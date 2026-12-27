@@ -154,7 +154,7 @@ theorem EndedSlot6.routed_inv {tableCfg : HostConfig}
         reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)),
         errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } := by
   have at_ := (hinv.withNow heff_ge heff_lt).owing (o := hostOwed h1) ended.last ended.owes ended.core.icmp_count
-    ended.size ended.limit (by show h1.limit4.tokens.val ≤ 10; rw [ended.core.limit4]; exact hinv.limit4) (fun f same => by
+    ended.size (congrArg _ ended.core.ident4) ended.limit (by show h1.limit4.tokens.val ≤ 10; rw [ended.core.limit4]; exact hinv.limit4) (fun f same => by
       obtain ⟨_, fits, _, goes⟩ := ended.sent f (by simpa using same)
       exact ⟨fits, goes.tos, goes.header4⟩)
   rw [← ended.kept] at at_

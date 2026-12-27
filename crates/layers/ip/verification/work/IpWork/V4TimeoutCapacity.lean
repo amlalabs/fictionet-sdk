@@ -53,13 +53,12 @@ theorem v4.timed_out_capacity_work
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
       (core.slice.index.SliceIndexRangeToUsizeSlice U8)) a r = ok (v, back) → v.length ≤ n.val :=
       fun _ a r v back h => Counted.array_mut_range_to_length a r v back h
-  have hCut := v4.cut_to_fit_capacity
+  have hCut := v4.cut_to_fit_capacity memoryMemoryInst
   unfold v4.timed_out
   bound_walk_split
   all_goals
     bound_prep
-    try simp only [show (0#usize : Usize).val = 0 from rfl, show (8#usize : Usize).val = 8 from rfl,
-      show (68#usize : Usize).val = 68 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
+    try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
     clear hArr hArrMut hCut hUnit hSize
     simp only [Nat.mul_add, Nat.sub_sub] at *
     try refine Nat.le_sub_of_add_le ?_

@@ -122,15 +122,15 @@ theorem quiet {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
     obtain ⟨step, -, -⟩ := step
     cases ev with
     | normal ev =>
-      obtain ⟨⟨-, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩, -⟩ := step
+      obtain ⟨⟨-, _, ⟨q', step, rfl⟩, rfl⟩, -⟩ := step
       obtain ⟨same, moves⟩ := hostStep_quiet step below above none
       exact ⟨⟨after_quiet (H := st.hosts c₀) below, same.sent4⟩, moves⟩
     | routed ev =>
-      obtain ⟨-, -, -, -, -, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨-, -, -, -, -, _, ⟨q', step, rfl⟩, rfl⟩ := step
       obtain ⟨same, moves⟩ := step_quiet (H := st.hosts c₀) step below above none
       exact ⟨⟨after_quiet (H := st.hosts c₀) below, same.sent4⟩, moves⟩
     | taken ev =>
-      obtain ⟨-, -, -, -, -, -, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨-, -, -, -, -, -, _, ⟨q', step, rfl⟩, rfl⟩ := step
       obtain ⟨same, moves⟩ := takenStep_quiet (H := st.hosts c₀) step below above none
       exact ⟨⟨after_quiet (H := st.hosts c₀) below, same.sent4⟩, moves⟩
     | routedWrap4 =>
@@ -180,7 +180,7 @@ theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
       obtain ⟨_, _, _, _, rfl, -⟩ := step
       simp [ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Rfc.ofSteps] at above
     | normal ev =>
-      obtain ⟨⟨-, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩, -⟩ := step
+      obtain ⟨⟨-, _, ⟨q', step, rfl⟩, rfl⟩, -⟩ := step
       cases ev <;> simp [ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Rfc.ofSteps] at above
       case handBack4 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
@@ -190,7 +190,7 @@ theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
         obtain ⟨rfl, rfl, rfl⟩ := above
         exact (six rfl).elim
     | routed ev =>
-      obtain ⟨-, -, -, -, -, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨-, -, -, -, -, _, ⟨q', step, rfl⟩, rfl⟩ := step
       cases ev <;> simp [ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Rfc.ofSteps] at above
       case handBack4 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
@@ -200,7 +200,7 @@ theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
         obtain ⟨rfl, rfl, rfl⟩ := above
         exact (six rfl).elim
     | taken ev =>
-      obtain ⟨-, -, -, -, -, -, _, ⟨⟨q', step, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨-, -, -, -, -, -, _, ⟨q', step, rfl⟩, rfl⟩ := step
       cases ev <;> simp [ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Rfc.ofSteps] at above
       case handBack4 =>
         obtain ⟨rfl, rfl, rfl⟩ := above

@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderWrap
 import IpLayer.Lemmas.Send.HeaderSpecV4
-import IpLayer.Lemmas.Id4.SentCounted
+import IpLayer.Lemmas.Id4.Sends
 
 /-! Helper lemmas for native `68..65535` IPv4 header admission, IPv4
 identification history, and `IpNativeEvolvedInv`-preserving `Ip.wrap` core. -/
@@ -22,7 +22,7 @@ section NativeHeaderV4Aux
 variable {R MB : Usize}
 
 /-- Core IPv4 `Ip.wrap` step on `IpNativeEvolvedInv` across `68..65535`, returning
-the wrapped host, datagram, identification uniqueness, the kept Redirect, and
+the wrapped host, datagram, what it does to the counters of Identifications, the kept Redirect, and
 parametric `IpNativeEvolvedInv` rebuild for any compatible `paths_fin`. -/
 theorem ipNativeEvolvedInv_wrap4_core
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
@@ -53,7 +53,9 @@ theorem ipNativeEvolvedInv_wrap4_core
       Ipv4Encodes dg (wire out'.val) ∧
       dg.header.totalLength.toNat = out'.length ∧
       dg.header.tos.toNat = rq.tos.val ∧
-      SentCounted4 (EndpointsProofs.foldKey c.ipv4_id_key) (q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)]) ∧
+      (∀ req hop fr, IpLayerId4.IdsStep c q (IpLayerId4.hostIds s.host)
+        (.send4 host_new.now.val 0 req (.sent hop [dg]) [fr] .sent)
+        { q with sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] } (IpLayerId4.hostIds host_new)) ∧
       redirOf host_new = redirOf s.host ∧
       (∀ paths_fin, RoutedPaths c (redirOf s.host) s.host.redirect4_router paths_fin → paths_fin.paths = q.paths.paths →
         IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
@@ -84,14 +86,18 @@ theorem ipNativeEvolvedInv_wrap4_core
     ipNativeEvolvedInv_wrap4_exact hinv entries pmtuView floorHeld rfl hsrc_eq hdst_eq
       hsrc_ok identification after allocation hwb.write_eq
   have hnow_eff : host_new.now.val = eff.val := by rw [hnow_new, heff_val]
-  obtain ⟨hkey', hsaved'⟩ := IpLayerId4.wrapped4_history
-    (tuple := ⟨src32, dst32, rq.protocol⟩) (df := (sendOf rq []).df4 floorHeld) (id := identification)
-    (mdl := (hostOf c e4 e6 g4 g6).mdl) hinv.sent4Ids rfl (by rw [hnow_eff]; exact hlater)
-    (by rw [hnow_eff]; exact hsafe) (hostOf_mdl_pos c e4 e6 g4 g6) hwb.df_eq hwb.atomic hwb.key_eq
-    hwb.identification_eq hid_sel
+  have hids (req : Send) (hop : List UInt8) (fr : StackBoundary.Frame) := IpLayerId4.idsStep_send4 (c := c) (q := q)
+    (q' := { q with sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] }) (clockMs := 0) (req := req)
+    (r := .sent hop [dg]) (frames := [fr]) (u := .sent) (tuple := ⟨src32, dst32, rq.protocol⟩)
+    (by rw [hnow_eff]; exact hlater) (by rw [hnow_eff]; exact hsafe) hinv.ident4Key rfl (hostOf_mdl_pos c e4 e6 g4 g6)
+    (IpLayerId4.waiting_told hinv.owed) hwb.df_eq hwb.atomic hwb.key_eq hwb.identification_eq hid_sel
+  have hkey' : host_new.ident4.key = s.host.ident4.key := by
+    rcases hid_sel with ⟨_, same⟩ | ⟨_, _, _, issue⟩
+    · rw [same]
+    · exact issue.key
   refine ⟨host_new, out', dg, hwrap, hwb.length_eq, hwb.drop_eq, hnow_new, hnow_eff,
     hicmp_n, hwb.built, hwb.encodes, by rw [hwb.total_length, hwb.length_eq],
-    hwb.tos_eq, (hsaved'.sentCountedAs (hkey'.trans hinv.ident4Key)), hredir_n, fun paths_fin hpaths_fin hpmtu_paths_eq => ?_⟩
+    hwb.tos_eq, fun req hop fr => (hids req hop fr).2, hredir_n, fun paths_fin hpaths_fin hpmtu_paths_eq => ?_⟩
   exact { hinv with
     cfgEq := hcfg_n.trans hcfg
     pmax := {
@@ -132,7 +138,6 @@ theorem ipNativeEvolvedInv_wrap4_core
     nowBelowMax := by show host_new.now.val < U64.max; rw [hnow_eff]; exact hsafe
     paths := by show RoutedPaths c (redirOf host_new) host_new.redirect4_router _; rw [hredir_n, hrouter_n]; exact hpaths_fin
     ident4Key := hkey'.trans hinv.ident4Key
-    sent4Ids := hsaved'
     routes4Len := by show host_new.routes4_len.val ≤ 8; rw [hr4l_n]; exact hinv.routes4Len
     routes4Take := by rw [← hinv.routes4Take, triedRoutes4, triedRoutes4, liveRoutes4, liveRoutes4, hr4_n, hr4l_n, hd4_n]
     routes6Len := by show host_new.routes6_len.val ≤ 8; rw [hr6l_n]; exact hinv.routes6Len

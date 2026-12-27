@@ -96,8 +96,4 @@ def OwedByRoute (c₀ : Config) (st st' : IpEvolvedState) (e : IpNativeRoutedEv)
 def ReasonedStep (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
   IpNativeRoutedStep c₀ st e st' ∧ Reasoned6 c₀ st e ∧ OwedByRoute c₀ st st' e
 
-/-- A run of such steps. -/
-abbrev ReasonedRun (c₀ : Config) (st : IpEvolvedState) (es : List IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
-  Machines.Rfc.Runs (· = st) (ReasonedStep c₀) es st'
-
 end IpLayerTop

@@ -572,6 +572,7 @@ theorem reasm_open_spec
           rw [hnf_eq]; change ((0#u8).val &&& 9) ≠ 9
           rw [show (0#u8).val = 0 by scalar_tac]; decide
         head_zero_iff := ⟨fun _ => rfl, fun _ => by rw [hnf_eq]; change (0#usize).val = 0; scalar_tac⟩
+        headless := fun _ _ h => nomatch h
         zero_source_route := fun _ _ h => nomatch h
         zero_kept := fun _ h => nomatch h }
     intro b hb

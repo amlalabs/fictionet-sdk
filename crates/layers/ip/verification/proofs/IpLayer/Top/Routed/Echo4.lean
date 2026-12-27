@@ -31,10 +31,13 @@ theorem RoutedInv.echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     {request : fictionet_proto_ip.icmp.Echo} {taking : TakenAddress}
     (takes : taking = (hostView c e4 e6 r4 r6 s.host).arrivesFor4 h.source h.destination)
     (asked : EchoAsked (hostConfigTaking (hostOf c e4 e6 g4 g6) taking) e4 (wire p.val) link h request) (t : Nat) :
-    ∃ h', v4.echo mem s.host h request p = ok h' ∧ h' = { s.host with icmp := h'.icmp } ∧
-      ((s.host.icmp.len.val = s.host.icmp.count.val ∧ RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := h' } q) ∨
+    ∃ h', v4.echo mem s.host h request p = ok h' ∧ h' = { s.host with icmp := h'.icmp, ident4 := h'.ident4 } ∧
+      ((s.host.icmp.len.val = s.host.icmp.count.val ∧
+          IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) [] (IpLayerId4.hostIds h') ∧
+          RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := h' } q) ∨
         ∃ act owe, Answer4 (askedHost c e4 e6 r4 g4 g6 s.host.now h.source taking) ipChoices t q.paths (wire p.val) link
             act owe q.paths ∧
+          IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds h') ∧
           RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } ∧
           ∀ f ∈ owe, byteAt f.bytes 0 / 16 = 4 ∧
             OrderedFirstHopWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taking) r4 r6 q.paths s.host.now.val
@@ -55,11 +58,12 @@ theorem RoutedInv.echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
       obtain ⟨_, found, _⟩ := first.mp hop
       rw [none_] at found; cases found) t
   rcases outcome with ⟨rfl, answer⟩ | ⟨_, owe, sent, outcome⟩
-  · exact ⟨_, run, rfl, .inr ⟨_, [], answer, by simpa using inv, nofun⟩⟩
+  · exact ⟨_, run, rfl, .inr ⟨_, [], answer, .undrawn (.refl _) nofun, by simpa using inv, nofun⟩⟩
   · have left := sent.routed_inv inv
-    refine ⟨h', run, sent.kept, outcome.imp (fun ⟨none_, full⟩ => ⟨full, by simpa [none_] using left⟩)
-      fun ⟨act, answer⟩ => ⟨act, owe, answer, left, fun f inside => ?_⟩⟩
-    rcases sent.outcome with ⟨none_, _⟩ | ⟨next, _, _, one, found, frame⟩
+    have ids := sent.ids inv.owed inv.ident4Key inv.nowBelowMax
+    refine ⟨h', run, sent.kept, outcome.imp (fun ⟨none_, full⟩ => ⟨full, none_ ▸ ids, by simpa [none_] using left⟩)
+      fun ⟨act, answer⟩ => ⟨act, owe, answer, ids, left, fun f inside => ?_⟩⟩
+    rcases sent.outcome with ⟨none_, _⟩ | ⟨next, _, _, one, found, frame, _⟩
     · simp [none_] at inside
     · obtain rfl := List.mem_singleton.mp (one ▸ inside)
       refine ⟨frame.version, ?_⟩
@@ -186,12 +190,14 @@ theorem RoutedInv.deliver_echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
       ((hostView c e4 e6 r4 r6 before).arrivesFor4 h.source h.destination)).local4 (destination4 (wire p.val)) = true) :
     let t := max (callNow now).val s.host.now.val
     ∃ host1 host', v4.deliver mem s.host now h { cast := .Ours, link } p = ok (.Done, host') ∧ host1.now.val = t ∧
-      host1.address_limits = s.host.address_limits ∧ host' = { host1 with icmp := host'.icmp } ∧
+      host1.address_limits = s.host.address_limits ∧ host1.ident4 = s.host.ident4 ∧
+      host' = { host1 with icmp := host'.icmp, ident4 := host'.ident4 } ∧
       redirOf host1 = redirOf s.host ∧ RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := host1 } q ∧
       let taking := (hostView c e4 e6 r4 r6 host1).arrivesFor4 h.source h.destination
       ((host' = host1 ∧ (hostView c e4 e6 r4 r6 host1).sends4 h.destination = false) ∨
         ∃ act owe, Whole.Step (askedHost c e4 e6 r4 g4 g6 host1.now h.source taking) ipChoices q
             (.icmp4 t (wire p.val) (castOf link) .none act owe) { q with owed := q.owed ++ owe } ∧
+          IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds host') ∧
           RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := host' } { q with owed := q.owed ++ owe } ∧
           ∀ f ∈ owe, byteAt f.bytes 0 / 16 = 4 ∧
             OrderedFirstHopWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taking) r4 r6 q.paths t
@@ -199,7 +205,7 @@ theorem RoutedInv.deliver_echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
   have info := taken_ingress_spec p
   rw [taken, WP.spec_ok] at info
   obtain ⟨info, allowed⟩ := info
-  obtain ⟨host1, ticks, clock, limits, ring, redirect, after⟩ := inv.ticks4 now
+  obtain ⟨host1, ticks, clock, limits, ring, same, redirect, after⟩ := inv.ticks4 now
   obtain ⟨request, message, run⟩ := echo_run taken icmp checks long kind link mem now
   replace run := run s.host
   dsimp only at run
@@ -210,7 +216,7 @@ theorem RoutedInv.deliver_echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
   rw [octets] at own
   cases sends : (hostView c e4 e6 r4 r6 host1).sends4 h.destination with
   | false =>
-    refine ⟨host1, host1, ?_, clock, limits, rfl, redirect, after, .inl ⟨rfl, sends⟩⟩
+    refine ⟨host1, host1, ?_, clock, limits, same, rfl, redirect, after, .inl ⟨rfl, sends⟩⟩
     obtain ⟨_, read, fits, _⟩ := after.addr4
     rw [run, v4_echo_silent ⟨_, read, fits⟩ request info.well_formed info.header_len_eq info.total_len_eq long
       (by rw [after.reads.sends4_run, sends]), bind_ok]
@@ -225,8 +231,8 @@ theorem RoutedInv.deliver_echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
         (IpAdmissionView.taking_local4 (hostView c e4 e6 r4 r6 host1) e6 g4 g6 _ _ _).mpr own', after.single4 own'⟩
     obtain ⟨host', echoed, kept, outcome⟩ := after.echo4 (by rw [redirect]; exact fresh) rfl asked
       (max (callNow now).val s.host.now.val)
-    refine ⟨host1, host', by rw [run, echoed, bind_ok], clock, limits, kept, redirect, after, .inr ?_⟩
-    rcases outcome with ⟨full, _⟩ | ⟨act, owe, answer, left, first⟩
+    refine ⟨host1, host', by rw [run, echoed, bind_ok], clock, limits, same, kept, redirect, after, .inr ?_⟩
+    rcases outcome with ⟨full, _⟩ | ⟨act, owe, answer, ids, left, first⟩
     · dsimp only at full; rw [ring] at full; omega
     · refine ⟨act, owe, StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
         icmp_protocol := protocol
@@ -235,7 +241,8 @@ theorem RoutedInv.deliver_echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
           have quote := quoted.error_quote
           rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at quote; cases quote
         answer, rerouted := IpLayerRedirect.rerouted_refl _ _ _
-        state_eq := by simp [RfcFormIpReading.ipHostChoices] }, left, ?_⟩
+        state_eq := by simp [RfcFormIpReading.ipHostChoices] },
+        ids.after (IpLayerId4.hostIds_idle same (clock ▸ le_max_right _ _)), left, ?_⟩
       rw [← clock]; exact first
 
 end IpLayerTop

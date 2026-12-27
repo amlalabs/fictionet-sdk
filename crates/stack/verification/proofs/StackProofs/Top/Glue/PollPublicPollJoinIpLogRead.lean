@@ -115,24 +115,24 @@ theorem ipOwedOutputsOf_of_send {log : List IpNativeRoutedEv}
     (asked : Whole.FromTransport.send request ∈ ipNativeRoutedAbove c₀ ev) (silent : ipNativeRoutedUp c₀ ev = []) :
     ipOwedOutputsOf ev = [] ∧ ipNativeRoutedDown c₀ ev ≠ [] := by
   obtain ⟨_, run⟩ := allowed
-  obtain ⟨_, _, step⟩ := runs_step run ev listed
+  obtain ⟨_, _, step⟩ := runs_step (ipNativeRoutedRfcIds4_allowed run) ev listed
   cases ev with
   | evolved ev =>
     replace step := step.1
     cases ev with
     | normal ev =>
-      obtain ⟨⟨_, _, ⟨⟨_, step, _⟩, _⟩, _⟩, _⟩ := step
+      obtain ⟨⟨_, _, ⟨_, step, _⟩, _⟩, _⟩ := step
       cases ev <;> first | (cases asked; done) |
         exact Whole.FromTransport.noConfusion (List.mem_singleton.mp asked) |
         (dsimp only [Whole.HostStep] at step; exact send_hands (c₀ := c₀) step asked silent)
     | routed ev =>
-      obtain ⟨_, _, _, _, _, _, ⟨⟨_, step, _⟩, _⟩, _⟩ := step
+      obtain ⟨_, _, _, _, _, _, ⟨_, step, _⟩, _⟩ := step
       exact send_hands (c₀ := c₀) step asked silent
     | taken ev =>
       obtain ⟨_, _, _, _, _, _, _, taken, _⟩ := step
       have plain : sendsError6 ev = false := by
         cases ev <;> first | rfl | exact Whole.FromTransport.noConfusion (List.mem_singleton.mp asked) | cases asked
-      obtain ⟨⟨_, step, _⟩, _⟩ := taken.plain plain
+      obtain ⟨_, step, _⟩ := taken.plain plain
       exact send_hands (c₀ := c₀) step asked silent
     | routedWrap4 ev =>
       obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step

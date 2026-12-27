@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
@@ -21,13 +22,6 @@ section UnifiedIpCoreOps
 
 variable {R MB : Usize}
 
-private theorem unified_forall₂_snoc {α β : Type} {P : α → β → Prop}
-    {xs : List α} {ys : List β} {x : α} {y : β}
-    (h : List.Forall₂ P xs ys) (hxy : P x y) : List.Forall₂ P (xs ++ [x]) (ys ++ [y]) := by
-  induction h with
-  | nil => exact .cons hxy .nil
-  | cons hab _ ih => exact .cons hab ih
-
 theorem ipNativeUnifiedRel_call_maxSizes_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -46,50 +40,16 @@ theorem ipNativeUnifiedRel_call_maxSizes_quiet
   let ev : IpNativeRoutedEv :=
     .evolved (.normal (.maxSizes ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩
       ans.1.val ans.2.val))
-  have hRuns' := atSt.snoc_normal hstep (by simp [Whole.Ev.Reconfig])
-  have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
-    runs_any_start hRuns'
-  have hB : ipNativeRoutedBelow c₀ ev = [] := rfl
-  have hA : ipNativeRoutedAbove c₀ ev = [.maxSizes
-    ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩] := rfl
-  have hU : ipNativeRoutedUp c₀ ev = [.maxSizes ans.1.val ans.2.val] := rfl
-  have hD : ipNativeRoutedDown c₀ ev = [] := rfl
-  have hKept' : Kept r RfcFormIpReading.ipReading (l ++ [ev])
-      (h ++ [.above (.call (.maxSizes query)), .up (.answer (.sizes ans))]) := by
-    refine ⟨⟨st, hRunsInit'⟩, ?_, ?_, ?_, ?_⟩
-    · simpa [tookBelow_append, tookBelow, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps,
-        hB, List.flatMap_append] using atSt.kept.below
-    · change (l ++ [ev]).flatMap (ipNativeRoutedAbove c₀) =
-        tookAbove RfcFormIpReading.ipReading []
-          (h ++ [.above (.call (.maxSizes query)), .up (.answer (.sizes ans))])
-      rw [List.flatMap_append, List.flatMap_singleton, hA, tookAbove_append]
-      exact congrArg (· ++ [Whole.FromTransport.maxSizes
-        ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩]) atSt.kept.above
-    · have up : RfcFormIpReading.ipReading.up (.answer (.sizes ans)) (.maxSizes ans.1.val ans.2.val) :=
-        ⟨rfl, rfl⟩
-      simpa [Machines.Rfc.madeUp, ups_append, ups, Ev.asUp, List.filterMap_cons, List.filterMap_nil,
-        r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, hU, List.flatMap_append] using
-        unified_forall₂_snoc atSt.kept.up up
-    · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
-        List.filterMap_nil, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using
-        atSt.kept.down
+  have ids := CountedRun.one (c₀ := c₀) (i' := IpLayerId4.hostIds s.host)
+    (atSt.step_normal hstep (by simp [Whole.Ev.Reconfig])) (.still rfl)
   have hAt : r.At (r.clock l now) [ev] := fun x hx _ ht => by
     simp only [List.mem_singleton] at hx; subst hx; cases ht
-  have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  exact ⟨ans, [ev], hans, ⟨⟨c, e4, e6, r4, r6, st, { atSt with
-    tables := .trans (by keeps_tables) atSt.tables
-    places := atSt.places.kept (by keeps_places), runs := hRuns'
-    kept := hKept'
-    control := atSt.control.step (atSt.step_normal hstep (by simp [Whole.Ev.Reconfig]))
-    left := atSt.left.append (by simp)
-    noRedirect := atSt.noRedirect_after
-    hops := atSt.hops_step (atSt.step_normal hstep (by simp [Whole.Ev.Reconfig]))
-    errors := atSt.errors_after
-    now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩,
-    htail.snoc (by simp [ev, IpEvQuiet])⟩, hAt,
-    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-      hRunsInit' atSt.inv.heldNone
-      (atSt.inv.owedFits hMtu) hAt⟩
+  have after := atSt.of_routed_suffix (xs := [.above (.call (.maxSizes query)), .up (.answer (.sizes ans))]) ids
+    (atSt.hops_after ids.runs) atSt.inv (.refl _) rfl rfl rfl atSt.v6_entries
+    (by rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero])
+    atSt.aged rfl rfl (.cons ⟨rfl, rfl⟩ .nil) .nil
+  exact ⟨ans, [ev], hans, ⟨⟨c, e4, e6, r4, r6, _, after⟩, htail.snoc (by simp [ev, IpEvQuiet])⟩, hAt,
+    atSt.onTime after hAt⟩
 
 theorem ipNativeUnifiedRel_call_maxSizes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -142,7 +102,7 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
     unfold Ip.path_too_big; rw [htick_ok, htickT]
   have hfam : ∃ s' q',
       Ip.path_too_big (ipMem R MB) { s with host := { s.host with now := eff } } now t = ok s' ∧
-      s'.host.now = eff ∧
+      s'.host.now = eff ∧ s'.host.ident4 = s.host.ident4 ∧
       Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices qa
         (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)) q' ∧
       IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' ∧
@@ -151,72 +111,37 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
     cases hdest : t.destination with
     | V4 d => exact ipNativeRoutedInv_path_report_v4 now t d hdest hInvA (by rw [hShapeA]) hnowT
     | V6 d => exact ipNativeRoutedInv_path_report_v6 now t d hdest hInvA (by rw [hShapeA]) hnowT
-  obtain ⟨s', q', hrunT, hnow', hStepP, hInv', hroutes', hreasm', haged', hRedir'⟩ := hfam
+  obtain ⟨s', q', hrunT, hnow', hident', hStepP, hInv', hroutes', hreasm', haged', hRedir'⟩ := hfam
   have hrun : Ip.path_too_big (ipMem R MB) s now t = ok s' := hsame.trans hrunT
   let eva : IpNativeRoutedEv := .evolved (.normal (.age eff.val k4 k6))
   let evp : IpNativeRoutedEv := .evolved (.normal (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)))
   have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
     (IpEvolvedState.hostConfig_of_now (q := st.q) (q' := qa) (by rw [hShapeA]) (by rw [hShapeA])
       (by rw [hShapeA]) (by rw [hShapeA])).trans atSt.hostConfig_eq
-  have more : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [eva, evp] { st with q := q' } :=
-    .snoc (log := [eva]) (.snoc (log := []) (.nil rfl) (atSt.step_normal hStepA (by simp [Whole.Ev.Reconfig]))) ⟨(IpEvolvedStep.normal id q' (by simp [Whole.Ev.Reconfig]) (by
+  have ids := (CountedRun.one (c₀ := c₀) (atSt.step_normal hStepA (by simp [Whole.Ev.Reconfig]))
+    (.silent rfl (IpLayerId4.hostIds_idle (host' := s'.host) hident' (by rw [hnow']; exact heff_ge)))).snoc
+    (ev := evp) (st' := { st with q := q' }) ⟨(IpEvolvedStep.normal id q' (by simp [Whole.Ev.Reconfig]) (by
       change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
-      rw [hHostA]; exact hStepP)), IpEvolvedEv.noEnd4 rfl⟩
-  have hRunsP := runs_append_list atSt.runs more
-  have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
-    runs_any_start hRunsP
+      rw [hHostA]; exact hStepP)), IpEvolvedEv.noEnd4 rfl⟩ (.still rfl)
   have hRoutesEq : q'.paths.routes = st.q.paths.routes := by
     rw [hroutes', hShapeA]
-  have hB : [eva, evp].flatMap (ipNativeRoutedBelow c₀) = [] := rfl
-  have hA : [eva, evp].flatMap (ipNativeRoutedAbove c₀) =
-      [.pathTooBig (RfcFormIpReading.ipReportOf t)] := rfl
-  have hU : [eva, evp].flatMap (ipNativeRoutedUp c₀) = [.pathTaken] := rfl
-  have hD : [eva, evp].flatMap (ipNativeRoutedDown c₀) = [] := rfl
-  have hKept' : Kept r RfcFormIpReading.ipReading (l ++ [eva, evp])
-      (h ++ [.above (.call (.pathTooBig t)), .up (.answer .taken)]) := by
-    refine ⟨⟨_, hRunsInit'⟩, ?_, ?_, ?_, ?_⟩
-    · simpa only [tookBelow_append, tookBelow, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps,
-        List.flatMap_append, hB, List.append_nil] using atSt.kept.below
-    · change (l ++ [eva, evp]).flatMap (ipNativeRoutedAbove c₀) =
-        tookAbove RfcFormIpReading.ipReading [] (h ++ [.above (.call (.pathTooBig t)), .up (.answer .taken)])
-      rw [List.flatMap_append, hA, tookAbove_append]
-      exact congrArg (· ++ [Whole.FromTransport.pathTooBig (RfcFormIpReading.ipReportOf t)]) atSt.kept.above
-    · have up : RfcFormIpReading.ipReading.up (.answer .taken) .pathTaken := trivial
-      simpa only [Machines.Rfc.madeUp, ups_append, ups, Ev.asUp, List.filterMap_cons, List.filterMap_nil,
-        r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, List.flatMap_append, hU, List.filterMap_append] using
-        unified_forall₂_snoc atSt.kept.up up
-    · simpa only [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
-        List.filterMap_nil, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, List.flatMap_append, hD, List.filterMap_append,
-        List.append_nil] using atSt.kept.down
   have hAt : r.At (r.clock l now) [eva, evp] := by
     intro x hx tx htx
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl <;> (
       change some eff.val = some tx at htx; injection htx with htx; omega)
-  have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  exact ⟨s', [eva, evp], hrun, ⟨⟨c, e4, e6, r4, r6, { st with q := q' }, { atSt with
-    tables := .trans (by keeps_tables) atSt.tables
-    places := atSt.places.kept (by keeps_places), runs := hRunsP, inv := hInv'
-    noStale4 := atSt.noStale4.imp id (fun hns e hm hv4 => by
-      rw [hRedir']; exact hns e (hRoutesEq ▸ hm) hv4)
-    clean6 := atSt.clean6.of_same_routes hRoutesEq
-    v6_entries := by show ReasmV6Inv _ q'.reasm; rw [hreasm', hShapeA]; exact atSt.v6_entries
-    kept := hKept'
-    control := atSt.control.after more
-    left := atSt.left.append (by simp)
-    noRedirect := atSt.noRedirect_after hRedir'.trans
-    hops := atSt.hops_after more
-    errors := atSt.errors_after
-    now_eq := by
-      rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp, IpLayerTop.latest_append,
-        IpLayerTop.latest_append, latest_singleton_some _ _ eff.val rfl,
-        latest_singleton_some _ _ eff.val rfl, ← atSt.now_eq, hnow']; omega
-    aged := by show q'.aged = s'.host.now.val; rw [haged', hShapeA, hnow'] }⟩,
+  have after := atSt.of_routed_suffix (xs := [.above (.call (.pathTooBig t)), .up (.answer .taken)]) ids
+    (atSt.hops_after ids.runs) hInv' (by same_settled) (by keeps_limit4) hRedir' hRoutesEq
+    (by rw [hreasm', hShapeA]; exact atSt.v6_entries)
+    (by
+      rw [IpLayerTop.latest_append, ← atSt.now_eq, hnow']
+      change eff.val = max s.host.now.val (max eff.val (max eff.val 0))
+      omega)
+    (by rw [haged', hShapeA, hnow']) rfl rfl (.cons trivial .nil) .nil
+  exact ⟨s', [eva, evp], hrun, ⟨⟨c, e4, e6, r4, r6, _, after⟩,
     htail.append (fun e he => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at he
-      rcases he with rfl | rfl <;> simp [eva, evp, IpEvQuiet])⟩, hAt,
-    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-      hRunsInit' hInv'.heldNone (hInv'.owedFits hMtu) hAt⟩
+      rcases he with rfl | rfl <;> simp [eva, evp, IpEvQuiet])⟩, hAt, atSt.onTime after hAt⟩
 
 theorem ipNativeUnifiedRel_call_pathTooBig
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}

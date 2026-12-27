@@ -46,7 +46,7 @@ def GatherRead.Same : GatherRead →
 /-- One field of `SlotGathering`. -/
 inductive Fld where
   | totalLast | reachEq | fragmentsOk | blocksMarked | dataHeld | ecnEq | ecnNoMix
-  | headZeroIff | zeroSourceRoute | zeroKept
+  | headZeroIff | headless | zeroSourceRoute | zeroKept
   deriving DecidableEq, Repr
 
 /-- Each field's exact statement in `SlotGathering destined dataMax bs i sl q`. -/
@@ -64,6 +64,7 @@ def Fld.holds (destined : List UInt8 → Bool) (dataMax i : Nat) :
   | .ecnEq, sl, q, _ => sl.ecn.val = (q.fragments.map Fragment.ecn).foldl (fun acc c => acc ||| 2 ^ c) 0
   | .ecnNoMix, sl, _, _ => (sl.ecn.val &&& 9) ≠ 9
   | .headZeroIff, sl, q, _ => sl.head.val = 0 ↔ q.zero = none
+  | .headless, _, q, _ => q.zero = none → ∀ f ∈ q.fragments, f.start ≠ 0
   | .zeroSourceRoute, sl, q, _ => sl.key.version = .V4 → ∀ z, q.zero = some z →
       v4HeaderLen z.header = z.header.length ∧
       Whole.SourceRouteAllowed4 RfcFormIpReading.ipHostChoices z.header
@@ -76,8 +77,7 @@ def Fld.holds (destined : List UInt8 → Bool) (dataMax i : Nat) :
          20 ≤ sl.head.val ∧ sl.head.val ≤ 60 ∧
          z.invoking.length = sl.head.val + sl.zero.val ∧
          z.invoking.take sl.head.val = z.header ∧
-         wire (sl.zero_quote.val.take (min sl.zero.val 8)) =
-           (z.invoking.drop sl.head.val).take (min sl.zero.val 8) ∧
+         ReassemblesFirst q.fragments sl.zero.val (z.invoking.drop sl.head.val) ∧
          FictionetSpec.Ip.V4HeaderTrusted z.invoking ∧
          FictionetSpec.Ip.v4FragmentOffset z.invoking = 0 ∧
          FictionetSpec.Ip.v4MF z.invoking = true ∧
@@ -110,6 +110,7 @@ def Fld.reads : Fld → List GatherRead
   | .ecnEq => [.slot .ecn, .entry .fragments]
   | .ecnNoMix => [.slot .ecn]
   | .headZeroIff => [.slot .head, .entry .zero]
+  | .headless => [.entry .zero, .entry .fragments]
   | .zeroSourceRoute => [.slot .key, .entry .zero]
   | .zeroKept => [.slot .head, .slot .cast, .slot .key, .slot .zero, .slot .zeroQuote,
       .slot .next, .slot .field, .entry .zero, .entry .fragments, .bytes]
@@ -131,6 +132,7 @@ theorem gathering_iff (destined : List UInt8 → Bool) (dataMax : Nat) (bs : Sli
     · exact h.ecn_eq
     · exact h.ecn_no_mix
     · exact h.head_zero_iff
+    · exact h.headless
     · exact h.zero_source_route
     · exact h.zero_kept
   · intro h
@@ -143,6 +145,7 @@ theorem gathering_iff (destined : List UInt8 → Bool) (dataMax : Nat) (bs : Sli
         ecn_eq := h .ecnEq
         ecn_no_mix := h .ecnNoMix
         head_zero_iff := h .headZeroIff
+        headless := h .headless
         zero_source_route := h .zeroSourceRoute
         zero_kept := h .zeroKept }
 
@@ -197,6 +200,11 @@ theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same sl q bs sl' q' bs')
     have hz : q'.zero = q.zero := ha (.entry .zero) (by simp [Fld.reads])
     show sl'.head.val = 0 ↔ q'.zero = none
     rw [hh, hz]; exact h
+  | headless =>
+    have hz : q'.zero = q.zero := ha (.entry .zero) (by simp [Fld.reads])
+    have hfr : q'.fragments = q.fragments := ha (.entry .fragments) (by simp [Fld.reads])
+    show q'.zero = none → ∀ f ∈ q'.fragments, f.start ≠ 0
+    rw [hz, hfr]; exact h
   | zeroSourceRoute =>
     have hk : sl'.key = sl.key := ha (.slot .key) (by simp [Fld.reads])
     have hz : q'.zero = q.zero := ha (.entry .zero) (by simp [Fld.reads])

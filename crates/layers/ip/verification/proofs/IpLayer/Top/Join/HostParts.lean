@@ -5,8 +5,8 @@ import FictionetLayerIp.Groups.Acquiring
 
 `Ip::release` answers a refused datagram it holds with an ICMP error
 (`v4::refused`, `v6::refused`): it changes the error rate limits
-(`limit`, `limit4`) and the queue of ICMP messages owed (`icmp`), the part
-`hostOwed` names. `Ip::told` lowers a path MTU (`Ip::path_too_big`): it
+(`limit`, `limit4`), the queue of ICMP messages owed (`icmp`) and the counters
+of the IPv4 Identifications they draw (`ident4`), the part `hostOwed` names. `Ip::told` lowers a path MTU (`Ip::path_too_big`): it
 changes the IPv4 and IPv6 path-MTU tables and their flags (`pmtu4`,
 `has_pmtu4`, `pmtu6`, `has_pmtu6`), the part `hostPaths` names. Both move
 the clock (`Host::tick`). `withPaths` and `withOwed` put a part back.
@@ -33,29 +33,30 @@ abbrev withPaths (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (p : P4 × Bool × P
     Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
   { h with pmtu4 := p.1, has_pmtu4 := p.2.1, pmtu6 := p.2.2.1, has_pmtu6 := p.2.2.2 }
 
-/-- What the host owes: the ICMPv6 and ICMPv4 error rate limits and the
-ICMP messages owed. -/
+/-- What the host owes: the ICMPv6 and ICMPv4 error rate limits, the ICMP messages owed, and
+the counters of the IPv4 Identifications they draw. -/
 abbrev hostOwed (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
-    icmp.Limit × icmp.Limit × icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
-  (h.limit, h.limit4, h.icmp)
+    icmp.Limit × icmp.Limit × icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 × id4.Identifications :=
+  (h.limit, h.limit4, h.icmp, h.ident4)
 
 /-- The host owing `o`. -/
 abbrev withOwed (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (o : icmp.Limit × icmp.Limit × icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
+    (o : icmp.Limit × icmp.Limit × icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 × id4.Identifications) :
     Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
-  { h with limit := o.1, limit4 := o.2.1, icmp := o.2.2 }
+  { h with limit := o.1, limit4 := o.2.1, icmp := o.2.2.1, ident4 := o.2.2.2 }
 
 /-- The host owing what `r` owes, its IPv4 error rate limit its own: what
 answering an echo request, ending a reassembly or sending an ICMPv6 error
 does, since only an IPv4 error for a refused datagram counts in `limit4`. -/
 abbrev withOwedSameLimit4 (h r : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
-  withOwed h (r.limit, h.limit4, r.icmp)
+  withOwed h (r.limit, h.limit4, r.icmp, r.ident4)
 
 /-- After a call that keeps all but what the host owes, the host is the one before it, owing what it owes now. -/
 theorem kept_of_owed {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {x : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}
-    {part : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → icmp.Limit × icmp.Limit × icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {part : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 →
+      icmp.Limit × icmp.Limit × icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 × id4.Identifications}
     (owed : x = Std.bind x (fun r => ok (withOwed h (part r)))) (ran : x = ok h') : h' = withOwed h (hostOwed h') := by
   rw [ran, bind_ok] at owed
   obtain ⟨_, rfl⟩ : ∃ o, h' = withOwed h o := ⟨_, Library.ok_inj owed⟩

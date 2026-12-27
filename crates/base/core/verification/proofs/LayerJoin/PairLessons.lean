@@ -205,18 +205,14 @@ variable {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL} {up : layer.Takes U Ab Ab' 
   {valid : Lesson → Prop} {lesson : U → Option Lesson} {g : U → U}
 
 /-- **The lessons of a join with a quiet upper layer**: the upper part from
-`LearnsQuiet.upper`, the lower layer's `told` and `release` as given. -/
+`LearnsQuiet.upper`, the lower layer's `told` as given. -/
 theorem JoinLessons.of_quiet (q : LearnsQuiet up learns I₂ valid lesson g)
     (told : ∀ {l h now x}, okT now → I₁ l h → valid x →
-      ∃ l', tells.told l now x = ok l' ∧ I₁ l' h)
-    (release : ∀ {l l' h h' now x k}, okT now → HeldOn lo backM I₁ l h now →
-      lo.HoldsInst.release l now k = ok l' → I₁ l' h' → valid x →
-      ∃ l₁ l₂, tells.told l now x = ok l₁ ∧ lo.HoldsInst.release l₁ now k = ok l₂ ∧ I₁ l₂ h') :
+      ∃ l', tells.told l now x = ok l' ∧ I₁ l' h) :
     JoinLessons lo up tells learns I₁ I₂ backM backU okT valid :=
   have u := q.upper (backU := backU) (okT := okT)
   { learned := u.1
     told := told
-    release := release
     held := u.2.1
     compat := u.2.2 }
 

@@ -28,7 +28,7 @@ inductive Fld where
   | memLaws | cfgEq | cfgOk | pmax | addr4 | addr6 | groups4Len | groups4Take | groups6Len
   | groups6Take | last4 | last4Redir | redirGateway | redirStands | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
   | icmpSizeMtu | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
-  | ident4Key | sent4Ids | heldNone | anyIp | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
+  | ident4Key | heldNone | anyIp | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
   | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4 | loopback | gateway4 | timeout4 | timeoutHalf | sixLen | six | sixFit
   deriving DecidableEq, Repr
 
@@ -62,7 +62,6 @@ def Fld.reads : Fld → List Part
   | .nowBelowMax => [.now]
   | .paths => [.redirect4Src, .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw]
   | .ident4Key => [.ident4]
-  | .sent4Ids => [.ident4, .now]
   | .heldNone => []
   | .anyIp => []
   | .routes4Empty => [.routes4Len]
@@ -117,7 +116,6 @@ def Fld.specReads : Fld → List SpecPart
   | .nowBelowMax => []
   | .paths => [.paths]
   | .ident4Key => []
-  | .sent4Ids => [.sent4]
   | .heldNone => [.held]
   | .anyIp => [.anyIp]
   | .routes4Empty => []
@@ -179,7 +177,7 @@ def Fld.holds (f : Fld)
   | .reasm => ReasmInv mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm
   | .reasmV4Ok => ∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) →
       ∀ redir st, PathsInv c redir st → RedirUsable e4 c redir →
-        V4ExpirableWith (hostOf c e4 e6 g4 g6) st (OwedFrameOk c e4 e6 g4 g6 redir) r
+        V4ExpirableWith (hostOf c e4 e6 g4 g6) st (RestFrameOk c e4 e6 g4 g6 redir) r
   | .owed => Owes mem s.host.icmp q.owed
   | .icmpCountHalf => s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   | .icmpSizeMtu => c.mtu.val ≤ s.host.icmp.size.val
@@ -191,8 +189,6 @@ def Fld.holds (f : Fld)
   | .nowBelowMax => s.host.now.val < U64.max
   | .paths => PathsInv c (redirOf s.host) q.paths
   | .ident4Key => s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
-  | .sent4Ids => Ipv4IdCountedHistory U64.max (EndpointsProofs.ipv4IdCounter s.host.ident4.key 64) s.host.now.val
-    (IpLayerId4.counters s.host.ident4) q.sent4
   | .heldNone => q.held = none
   | .anyIp => q.anyIp = c.any_ip
   | .routes4Empty => s.host.routes4_len = 0#usize
@@ -254,7 +250,6 @@ theorem Fld.ofInv
   | nowBelowMax => exact h.nowBelowMax
   | paths => exact h.paths
   | ident4Key => exact h.ident4Key
-  | sent4Ids => exact h.sent4Ids
   | heldNone => exact h.heldNone
   | anyIp => exact h.anyIp
   | routes4Empty => exact h.routes4Empty
@@ -461,12 +456,6 @@ theorem Fld.frame (f : Fld)
   | ident4Key =>
     have ids : s'.host.ident4 = s.host.ident4 := ha .ident4 (by decide)
     simp only [Fld.holds, ids] at h ⊢
-    exact h
-  | sent4Ids =>
-    have ids : s'.host.ident4 = s.host.ident4 := ha .ident4 (by decide)
-    have clock : s'.host.now = s.host.now := ha .now (by decide)
-    have history : q'.sent4 = q.sent4 := hq .sent4 (by decide)
-    simp only [Fld.holds, ids, clock, history] at h ⊢
     exact h
   | heldNone =>
     have g0 : q'.held = q.held := hq .held (by decide)

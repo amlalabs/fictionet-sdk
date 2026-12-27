@@ -1,11 +1,14 @@
 import IpLayer.Lemmas.Reassemble.SlotCalls
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Lemmas.Id4.IdsOwe
 import IpLayer.Lemmas.Arrive.IpMoves
 import IpLayer.Lemmas.Reassemble.EndSlot
 import IpLayer.Lemmas.V4.Base.V4Send
 import IpLayer.Lemmas.V6.Reasm.V6TimedOut
 import IpLayer.Top.Error4.EndQuiet
 import IpLayer.Top.Routed.At
+import IpLayer.Top.Routed.PathRoom4
+import IpLayer.Top.Runs.Counted4
 import IpLayer.Top.Runs.EndOwes4
 
 /-! # `Ip::end_slot` on an IPv4 reassembly
@@ -31,7 +34,7 @@ structure Reported4 (c : Config) (cfg : HostConfig) (view : IpAdmissionView) (pa
     (view.arrivesFor4 (wireSource4 z.invoking) (wireDestination4 z.invoking)).v4.isSome = true
   reply : TakenExpire4ReplyOk c cfg paths (view.arrivesFor4 (wireSource4 z.invoking) (wireDestination4 z.invoking))
     (selectRoute4 view.tried4 (wireSource4 z.invoking) view.stored) z [f]
-  small : f.bytes.length ≤ 96
+  small : f.bytes.length ≤ 576
   sent : ∃ from_ next meaning quote cut out, view.nextHop4 view.stored from_ (wireSource4 z.invoking) 0#u8 = some next ∧
     SentFrame4 c from_ (wireSource4 z.invoking) meaning quote cut next f out
 
@@ -45,11 +48,13 @@ structure EndedSlot4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (owe : List StackBoundary.Frame) : Prop extends FreedSlot mem tableCfg s.reasm q.reasm atIdx ss hvl r1 where
   run : Ip.end_slot mem s atIdx eff = ok { s with host := h1, reasm := r1 }
-  /-- Only the messages owed change. -/
-  kept : h1 = { s.host with now := eff, icmp := h1.icmp }
+  /-- Only the messages owed change, and the counters they draw from. -/
+  kept : h1 = { s.host with now := eff, icmp := h1.icmp, ident4 := h1.ident4 }
   owes : Owes mem h1.icmp (q.owed ++ owe)
   icmp_count : h1.icmp.count = s.host.icmp.count
   icmp_size : h1.icmp.size = s.host.icmp.size
+  key : h1.ident4.key = s.host.ident4.key
+  ids : IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds h1)
   outcome :
     let cfg := hostOf c e4 e6 g4 g6
     let view := hostView c e4 e6 r4 r6 { s.host with now := eff }
@@ -79,13 +84,14 @@ theorem end_slot4_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
         Quiet4 (hostOf c e4 e6 g4 g6) (hostView c e4 e6 r4 r6 { s.host with now := eff }) z) :
       ∃ h1 r1 owe, EndedSlot4 mem c e4 e6 r4 r6 g4 g6 tableCfg s q atIdx eff ss hvl r h1 r1 owe :=
     ⟨_, r1, [], { freed with
-      run := ran, kept := rfl, owes := by simpa using hinv.owed, icmp_count := rfl, icmp_size := rfl
+      run := ran, kept := rfl, owes := by simpa using hinv.owed, icmp_count := rfl, icmp_size := rfl, key := rfl
+      ids := .undrawn (IpLayerId4.hostIds_idle rfl heff_ge) (fun _ m => absurd m List.not_mem_nil)
       outcome := .inl ⟨rfl, why⟩ }⟩
   by_cases first : (ss.val[atIdx.val]'hvl).phase = .Gathering ∧ 0 < (ss.val[atIdx.val]'hvl).head.val
   swap
   · exact quiet (run _ (ite_eq_right first)) ((same.no_first first).imp id .inl)
   have now_ := hinv.withNow heff_ge heff_lt
-  obtain ⟨z, source, destination, quote, zero, kept, timed⟩ :=
+  obtain ⟨z, source, destination, datagram, zero, kept, octets, timed⟩ :=
     timed_out4_run table.wf hat hss hbs hvl first.1 first.2 four same
   obtain ⟨cast, class_, ours⟩ := now_.class4 kept
   replace timed := timed _ eff cast class_
@@ -106,23 +112,29 @@ theorem end_slot4_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   obtain ⟨sourceIs, destinationIs⟩ := kept.words
   have room : 28 ≤ c.mtu.val := by have := hinv.cfgOk.mtu_ge; split_ifs at this <;> omega
   obtain ⟨from_, picked, which⟩ := reads.source_for_error4_run destination source
-  obtain ⟨cut, cutRun, cutSent, fits⟩ := cut_to_fit_sent (whole := quote) room (by have := kept.short; omega)
+  have quoting := cut_to_fit_quotes (now_.path_room4 source) (by rw [hinv.cfgEq]; exact room) datagram
+  rw [show ({ s.host with now := eff } : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6).config = c from hinv.cfgEq, octets] at quoting
+  obtain ⟨quote, cut, cutRun, cutSent, quoted, fits⟩ := quoting
   obtain ⟨h1, owe, sent⟩ := v4_send_hop hinv.memLaws (host := { s.host with now := eff }) hinv.cfgEq room
     hinv.cfgOk.mtu_le hinv.owed hinv.icmpSizeMtu hinv.icmpCountHalf from_ source (.V4TimeExceeded 1#u8) cutSent
-    (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ kept.quote_ok (by have := hinv.cfgOk.mtu_le; scalar_tac)
+    (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ (quote_header quoted.quote kept.trusted)
+      (by have := hinv.cfgOk.mtu_le; scalar_tac)
     (reads.next_hop4_for_run from_ source 0#u8)
   have ran := run h1 (by
-    rw [ite_eq_left ⟨alone, isOurs, named, notClassE, noError⟩, picked, bind_ok, hinv.cfgEq, cutRun, bind_ok, sent.run])
+    rw [ite_eq_left ⟨alone, isOurs, named, notClassE, noError⟩, picked, bind_ok, cutRun, bind_ok, sent.run])
+  have ids := (sent.ids hinv.owed hinv.ident4Key heff_lt).after (IpLayerId4.hostIds_idle (host := s.host) rfl heff_ge)
   have owedLen := hinv.owed.frames_len
-  rcases sent.outcome with ⟨rfl, big | silent | full⟩ | ⟨next, f, out, rfl, found, frame⟩
+  rcases sent.outcome with ⟨rfl, _, big | silent | full⟩ | ⟨next, f, out, rfl, found, frame, _⟩
   · omega
   · refine ⟨h1, r1, [], { freed with
       run := ran, kept := sent.kept, owes := sent.owes, icmp_count := sent.count, icmp_size := sent.size
+      key := sent.key, ids
       outcome := .inl ⟨rfl, .inr (.inr (.inr ⟨z, zero, .noHop ?_⟩))⟩ }⟩
     rw [sourceIs, destinationIs]
     exact reads.source_for_error4_silent picked silent
   · refine ⟨h1, r1, [], { freed with
       run := ran, kept := sent.kept, owes := sent.owes, icmp_count := sent.count, icmp_size := sent.size
+      key := sent.key, ids
       outcome := .inl ⟨rfl, .inr (.inr (.inl ?_))⟩ }⟩
     rw [hinv.ringFrozen, owedLen]; exact Nat.le_of_eq full.symm
   · have lives : r.abandoned = false := by
@@ -131,12 +143,13 @@ theorem end_slot4_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       · rw [first.1] at given; cases given
     refine ⟨h1, r1, [f], { freed with
       run := ran, kept := sent.kept, owes := sent.owes, icmp_count := sent.count, icmp_size := sent.size
+      key := sent.key, ids
       outcome := .inr ⟨z, f, rfl, zero, lives, ?_, {
         ours := ?_
         reply := by
           rw [sourceIs, destinationIs, now_.tried4]
-          exact now_.reply4 fresh kept alone named notClassE noError valid own which found frame
-        small := by have := kept.short; have := cutSent.length_le; have := frame.length_eq; omega
+          exact now_.reply4 fresh kept quoted alone named notClassE noError valid own which found frame
+        small := by have := quoted.short; have := cutSent.length_le; have := frame.length_eq; omega
         sent := ⟨from_, next, _, quote, cut, out, by rw [sourceIs]; exact found, by rw [sourceIs]; exact frame⟩ }⟩ }⟩
     · have more := sent.owes.frames_len
       have most := sent.owes.len_le
@@ -175,7 +188,7 @@ structure EndSlot4Post
   six : h1.six = s.host.six := by rfl
   icmp_count : h1.icmp.count = s.host.icmp.count
   icmp_len : h1.icmp.len.val ≤ s.host.icmp.len.val + 1
-  /-- Every owed frame fits the IPv4 minimum MTU's quote. -/
+  ids : IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds h1)
   owe_size : ∀ f ∈ owe, f.bytes.length ≤ 1280
   /-- The slot is freed and every other slot is kept. -/
   slots_free : ∀ ss1, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ss1 →
@@ -192,7 +205,7 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c c₀ : Config}
 
 theorem EndedSlot4.frame (ended : EndedSlot4 mem c e4 e6 r4 r6 g4 g6 tableCfg s q atIdx eff ss hvl r h1 r1 owe)
     {f : StackBoundary.Frame} (member : f ∈ owe) :
-    f.bytes.length ≤ 96 ∧ f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes) := by
+    f.bytes.length ≤ 576 ∧ f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes) := by
   rcases ended.outcome with ⟨rfl, _⟩ | ⟨z, f', rfl, _, _, _, report⟩
   · cases member
   · obtain rfl := List.mem_singleton.mp member
@@ -206,7 +219,7 @@ theorem EndedSlot4.routed_inv (ended : EndedSlot4 mem c e4 e6 r4 r6 g4 g6 tableC
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
       { q with owed := q.owed ++ owe
                reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } := by
-  have at_ := (hinv.withNow heff_ge heff_lt).owing4 ended.owes ended.icmp_count ended.icmp_size
+  have at_ := (hinv.withNow heff_ge heff_lt).owing4 ended.owes ended.icmp_count ended.icmp_size ended.key
     fun f member => (ended.frame member).2
   rw [← ended.kept] at at_
   exact at_.ending ended.table (fun _ member => (List.mem_filter.mp member).1) ended.count ended.data_max ended.holding
@@ -218,12 +231,15 @@ theorem EndedSlot4.routed_step (ended : EndedSlot4 mem c e4 e6 r4 r6 g4 g6 table
     (four : (ss.val[atIdx.val]'hvl).key.version = .V4)
     (entry : (keyOf (ss.val[atIdx.val]'hvl).key, r) ∈ q.reasm) (unfinished : ¬ ∃ n z, Finished r n z)
     (due : r.deadline ≤ eff.val) {st : IpEvolvedState} (state : st.q = q) (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (rows4 : st.tried4 = r4) :
+    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (rows4 : st.tried4 = r4)
+    (idKey : c.ipv4_id_key = c₀.ipv4_id_key) :
     ∃ ev, ReasonedStep c₀ st ev
         { st with q := { q with owed := q.owed ++ owe
                                 reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } } ∧
-      ev.reasmEnd = some (eff.val, keyOf (ss.val[atIdx.val]'hvl).key) := by
+      ev.reasmEnd = some (eff.val, keyOf (ss.val[atIdx.val]'hvl).key) ∧
+      ∀ st', RoutedIds c₀ st (IpLayerId4.hostIds s.host) ev st' (IpLayerId4.hostIds h1) := by
   subst state
+  have ids := ended.ids.of_key idKey
   have now_ := hinv.withNow heff_ge heff_lt
   set view := hostView c e4 e6 r4 r6 { s.host with now := eff } with viewIs
   have key : ∃ a b p i, keyOf (ss.val[atIdx.val]'hvl).key = .v4 a b p i := by
@@ -243,7 +259,7 @@ theorem EndedSlot4.routed_step (ended : EndedSlot4 mem c e4 e6 r4 r6 g4 g6 table
     ⟨⟨r, entry, key, due, unfinished, why, by simp [hinv.heldNone]⟩, trivial, fun _ _ rule => by cases rule⟩
   rcases ended.outcome with ⟨none_, why⟩ | ⟨z, f, one, zero, live, room, report⟩
   · exact ⟨_, ordered (.inl ⟨none_, why.imp id (.imp id (.imp id fun ⟨z, zero, quiet⟩ =>
-      ⟨z, zero, quiet.quietEnd4 now_ fresh host rows4 rfl (takes _)⟩))⟩), rfl⟩
+      ⟨z, zero, quiet.quietEnd4 now_ fresh host rows4 rfl (takes _)⟩))⟩), rfl, fun _ => ids⟩
   have reply : TakenExpire4ReplyOk c₀ (st.hostConfig c₀) st.q.paths (st.takenFor4 eff z.invoking)
       (selectRoute4 st.tried4 (wireSource4 z.invoking) eff) z owe := by
     have given := report.reply
@@ -255,7 +271,7 @@ theorem EndedSlot4.routed_step (ended : EndedSlot4 mem c e4 e6 r4 r6 g4 g6 table
   | some _ =>
     have step := expire4_owes_step entry key due unfinished zero live (by rw [taken]; rfl) reply
     simp only [hinv.heldNone, reduceCtorEq, ↓reduceIte] at step
-    refine ⟨_, ⟨by simpa only [hinv.heldNone] using step, by trivial, fun _ _ rule more owed f inside => ?_⟩, by exact rfl⟩
+    refine ⟨_, ⟨by simpa only [hinv.heldNone] using step, by trivial, fun _ _ rule more owed f inside => ?_⟩, by exact rfl, fun _ => ids⟩
     cases rule
     obtain rfl := List.append_cancel_left owed
     obtain ⟨_, _, _, _, _, _, _, sent⟩ := report.sent
@@ -266,7 +282,7 @@ theorem EndedSlot4.routed_step (ended : EndedSlot4 mem c e4 e6 r4 r6 g4 g6 table
   | none =>
     have empty : st.takenFor4 eff z.invoking = {} := by
       rw [takes] at taken ⊢; exact (view.arrivesFor4_named _ _).2.1 taken
-    refine ⟨_, ordered (.inr ⟨z, zero, live, room, ?_, ?_⟩), rfl⟩
+    refine ⟨_, ordered (.inr ⟨z, zero, live, room, ?_, ?_⟩), rfl, fun _ => ids⟩
     · rw [host]
       exact report.ours.resolve_right (by rw [← takes, taken]; simp)
     · rw [empty] at reply
@@ -288,11 +304,13 @@ theorem EndedSlot4.inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c 
                reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } := by
   have now_ := ipInv_with_now hinv eff heff_ge heff_lt
   rw [ended.kept]
-  refine IpInvFrame.inv_frame now_ [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .reasmMemory, .reasmSlots, .reasmEarliest]
-    [.owed, .reasm] (by ip_frame_same [ended.icmp_count, ended.icmp_size, ended.count, ended.data_max, ended.holding])
+  refine IpInvFrame.inv_frame now_ [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .ident4, .reasmMemory, .reasmSlots,
+    .reasmEarliest] [.owed, .reasm]
+      (by ip_frame_same [ended.icmp_count, ended.icmp_size, ended.count, ended.data_max, ended.holding])
     (by ip_frame_same) (by
       ip_frame_rest
       case owed => exact ended.owes
+      case ident4Key => exact ended.key.trans hinv.ident4Key
       case owedOk =>
         intro f member
         rcases List.mem_append.mp member with old | new
@@ -336,7 +354,7 @@ theorem end_slot4_spec
   have key : ∃ a b p i, keyOf (ss.val[atIdx.val]'hvl).key = .v4 a b p i := by
     unfold keyOf; rw [hv4]; exact ⟨_, _, _, _, rfl⟩
   have keeps {α : Type} (part : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → α)
-      (same : part { s.host with now := eff, icmp := h1.icmp } = part s.host) : part h1 = part s.host := by
+      (same : part { s.host with now := eff, icmp := h1.icmp, ident4 := h1.ident4 } = part s.host) : part h1 = part s.host := by
     rw [ended.kept]; exact same
   refine ⟨h1, r1, owe, { ended with
     slots_free := ended.slots_freed

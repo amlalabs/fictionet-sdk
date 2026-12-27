@@ -45,7 +45,7 @@ theorem tcp_source {p : PublicProfile} {m : PublicModel p} (reached : PublicCros
   have wire := (RfcFormIpReading.ipReading_transport_wire dg 6#u8 _ reads).1
   obtain ⟨_, families⟩ := reads
   obtain ⟨_, runs⟩ := reached.ip.allowed
-  have far := IpLayerTop.ipNativeRoutedRuns_source runs made (by decide)
+  have far := IpLayerTop.ipNativeRoutedRuns_source (IpLayerTop.ipNativeRoutedRfcIds4_allowed runs) made (by decide)
   have source : d.source = match dg.endpoints with
       | .V4 source _ => natBytes 4 source.val
       | .V6 source _ => natBytes 16 source.val := by

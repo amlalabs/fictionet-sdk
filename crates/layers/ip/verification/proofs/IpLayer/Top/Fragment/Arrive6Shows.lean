@@ -7,7 +7,7 @@ They are a run of steps with their reasons, take the packet from the link once a
 the time of the call or none. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerAcceptance.Runs
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerAcceptance.Runs IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
@@ -73,22 +73,27 @@ theorem shows_all {now : Nat} {es : List IpNativeRoutedEv} (each : ∀ e ∈ es,
 
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {h : Hosted} {p : List UInt8} {group : Bool}
   {a : fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken}
-  {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {es : List IpNativeRoutedEv}
+  {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {es : List IpNativeRoutedEv} {i i' : Ids4}
+
+/-- An event that ends such a reassembly leaves the counters. -/
+theorem Ends6.leaves {now : Nat} {ev : Whole.Ev} (ends : Ends6 now ev) : ev.Silent4 ∨ ev.Answers6 := by
+  cases ev <;> first | exact ends.elim | exact .inl rfl | exact .inr trivial
 
 /-- The steps are a run, each with its reason. -/
-theorem Fragment6.run (post : Fragment6 mem c₀ h now p group st a s' es st') : ReasonedRun c₀ st es st' := by
+theorem Fragment6.run (post : Fragment6 mem c₀ h now p group st i a s' es st') :
+    ReasonedRun c₀ st i es st' (hostIds s'.host) := by
   cases post with
-  | dropped first _ _ drop _ => exact first.snoc drop
+  | dropped first _ kind drop _ => exact first.snoc drop (routedEv_ids drop.1 (.inl (kind ▸ rfl)))
   | kept first _ keep rest =>
-    obtain ⟨turns, after, st2, rfl, more, _, last⟩ := rest
-    have two := IpLayerExpire.runs_append (first.snoc keep) more
-    rcases last with ⟨_, rfl, rfl, _⟩ | ⟨_, _, room, st3, ev, router, rfl, run, _, _, _, step⟩ | ⟨_, rfl, rfl, _⟩
-    · simpa using two
-    · simpa using IpLayerExpire.runs_append two (run.snoc step)
-    · simpa using two
+    obtain ⟨turns, after, st2, i2, rfl, more, _, last⟩ := rest
+    have two := (first.snoc keep (routedEv_ids keep.1 (.inl rfl))).append more
+    rcases last with ⟨_, rfl, rfl, _, idle⟩ | ⟨_, _, room, st3, ev, router, rfl, run, _, ends, _, step⟩ | ⟨_, rfl, rfl, _, idle⟩
+    · simpa using two.idle idle
+    · simpa using two.append (run.snoc step (routedEv_ids step.1 ends.leaves))
+    · simpa using two.idle idle
 
 /-- **They take the packet once and show nothing else.** -/
-theorem Fragment6.shows (post : Fragment6 mem c₀ h now p group st a s' es st') :
+theorem Fragment6.shows (post : Fragment6 mem c₀ h now p group st i a s' es st') :
     Shows6 c₀ now.val es [.input (.ipv6 p group)] := by
   have one (ev : Whole.Ev) (address router) {below}
       (shown : ipNativeRoutedBelow c₀ (.evolved (.normal ev)) = below)
@@ -105,8 +110,8 @@ theorem Fragment6.shows (post : Fragment6 mem c₀ h now p group st a s' es st')
     refine (shows_all fun e member => (quiet e member).shows).append (x := []) ?_
     cases kind
     exact one _ _ _ rfl rfl rfl rfl (.inl rfl)
-  | @kept _ _ _ _ _ _ _ position field _ quiet _ rest =>
-    obtain ⟨turns, after, st2, rfl, _, each, last⟩ := rest
+  | @kept _ _ _ _ _ _ _ position field _ _ quiet _ rest =>
+    obtain ⟨turns, after, st2, i2, rfl, _, each, last⟩ := rest
     refine (shows_all fun e member => (quiet e member).shows).append (x := []) ?_
     refine (one (.frag6 now.val p group position field) _ none rfl rfl rfl rfl (.inr rfl)).append (y := []) ?_
     refine Shows6.append (x := []) (y := []) (shows_all fun e member => ?_) ?_
@@ -124,13 +129,13 @@ theorem Fragment6.shows (post : Fragment6 mem c₀ h now p group st a s' es st')
       · exact shows_all fun _ no => by cases no
 
 /-- A run of no step stays where it is. -/
-theorem ReasonedRun.stays (run : ReasonedRun c₀ st es st') (none_ : es = []) : st' = st := by
-  cases run with
+theorem ReasonedRun.stays (run : ReasonedRun c₀ st i es st' i') (none_ : es = []) : st' = st := by
+  cases run.runs with
   | nil same => exact same
   | snoc _ _ => simp at none_
 
 /-- Without a step that has a time, the state of the rules is as it was. -/
-theorem Fragment6.still (post : Fragment6 mem c₀ h now p group st a s' es st')
+theorem Fragment6.still (post : Fragment6 mem c₀ h now p group st i a s' es st')
     (untimed : ∀ e ∈ es, ipNativeRoutedTime c₀ e = none) : st' = st := by
   cases post with
   | @dropped _ before _ _ first quiet _ _ _ =>
@@ -146,15 +151,15 @@ theorem Fragment6.still (post : Fragment6 mem c₀ h now p group st a s' es st')
     cases time
 
 /-- The call answers that it is done, in a state between two calls, or it holds the packet put together. -/
-theorem Fragment6.arrival (post : Fragment6 mem c₀ h now p group st a s' es st') :
+theorem Fragment6.arrival (post : Fragment6 mem c₀ h now p group st i a s' es st') :
     (a = .Done ∧ RoutedAt mem c₀ h s' st') ∨
       (a = .Held ∧ Holds6 mem c₀ h now (st.takenFor6 c₀ now p) s' st' ∧
         ∃ e ∈ es, ipNativeRoutedTime c₀ e = some now.val) := by
   cases post with
   | dropped _ _ _ _ left => exact .inl ⟨rfl, left⟩
   | kept _ _ _ rest =>
-    obtain ⟨_, _, _, _, _, _, last⟩ := rest
-    rcases last with ⟨rfl, _, _, left⟩ | ⟨rfl, left, _⟩ | ⟨rfl, _, _, held⟩
+    obtain ⟨_, _, _, _, _, _, _, last⟩ := rest
+    rcases last with ⟨rfl, _, _, left, _⟩ | ⟨rfl, left, _⟩ | ⟨rfl, _, _, held, _⟩
     · exact .inl ⟨rfl, left⟩
     · exact .inl ⟨rfl, left⟩
     · exact .inr ⟨rfl, held, _, List.mem_append_right _ List.mem_cons_self, (routedEv_shows _ _ _ _).2.2.2.2⟩

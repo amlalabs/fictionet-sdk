@@ -25,10 +25,11 @@ structure V4DeliverSettledHost
     (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h1 } q0
   limit_last : h1.limit.last = s.host.limit.last
+  ident4_eq : h1.ident4 = s.host.ident4
   none_dropped : (ds = [] → h1 = s.host)
   now_eq : (ds ≠ [] → h1.now.val = max (min now.val (U64.max - 1)) s.host.now.val)
 
-/-- The step `e` from the settled state `q0` to `q'` that delivers the datagram `p`, by name. -/
+/-- The step `e` from the settled host `h1` and state `q0` to `q'` that delivers the datagram `p`, by name. -/
 structure V4DeliverStepped
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
@@ -39,9 +40,10 @@ structure V4DeliverStepped
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (e : Whole.Ev) (q' : Whole.State) :
+    (h1 h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (e : Whole.Ev) (q' : Whole.State) :
     Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 e q'
+  ids : IpLayerId4.IdsStep c q0 (IpLayerId4.hostIds h1) e q' (IpLayerId4.hostIds h')
   below : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.input (.ipv4 (wire p.val) (castOf link))]
   above : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = []
   up : (match (generalizing := false) a with
@@ -73,6 +75,7 @@ structure V4DeliverBailed
     Prop where
   arrival_done : a = .Done
   limit_last : h'.limit.last = s.host.limit.last
+  ident4_eq : h'.ident4 = s.host.ident4
   control : ∀ link, Whole.controlOnly (hostOf c e4 e6 g4 g6) [] (.input (.ipv4 (wire p.val) link))
   /-- The owed queue, settled at the arrival's time, still holds a message. -/
   owed_left : IpLayerFrontFitting.LeftOwed mem s.host now
@@ -103,13 +106,13 @@ structure V4DeliverSettled
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
     (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (ds : List StackBoundary.Frame) (q0 : Whole.State) : Prop where
+    (ds : List StackBoundary.Frame) (q0 : Whole.State) (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
         (ds.map (Whole.Ev.outTooBig t)) q0
   q0_eq : q0 = { q with owed := q0.owed }
   now_ticked : ds ≠ [] → h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val
-  host : ∃ h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, V4DeliverSettledHost mem c e4 e6 g4 g6 s now ds q0 h1
-  outcome : (∃ e q', V4DeliverStepped mem c e4 e6 g4 g6 s q now t link p a h' q0 e q') ∨
+  host : V4DeliverSettledHost mem c e4 e6 g4 g6 s now ds q0 h1
+  outcome : (∃ e q', V4DeliverStepped mem c e4 e6 g4 g6 s q now t link p a h1 h' q0 e q') ∨
    V4DeliverBailed mem c e4 e6 g4 g6 s q now p a h' ds q0
 
 /-- What `v4.deliver` does with a whole IPv4 datagram `p`: its run to the arrival `a` and host
@@ -128,7 +131,7 @@ structure V4DeliverPost
     (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (a, h')
   not_refused : match (generalizing := false) a with | .Refused _ | .Held => False | _ => True
-  settle : ∃ (ds : List StackBoundary.Frame) (q0 : Whole.State),
-    V4DeliverSettled mem c e4 e6 g4 g6 s q now t link p a h' ds q0
+  settle : ∃ (ds : List StackBoundary.Frame) (q0 : Whole.State) (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
+    V4DeliverSettled mem c e4 e6 g4 g6 s q now t link p a h' ds q0 h1
 
 end IpLayerV4

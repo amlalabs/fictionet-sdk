@@ -132,14 +132,13 @@ theorem Joining6.filled {end_ total : Usize} {ecn : U8} {reach : Usize}
       post.data_max post.holding post.earliest post.slots_ok post.memory_ok post.slots_len post.memory_len
       (post.slots_other post.slots_len) post.memory_other within3 gathers3 deadline3 keyed3 turn3 (post.slot_matches within3)
     exact ⟨whole, r3, post.run complete, keeps⟩
-  · have same : (joined6 host (wire p.val) at_f.val h.field.val (cast != .Unicast) base).zero = base.zero := by
+  · have later (zero : base.zero = none) : (piece6 (wire p.val) (limit6 (wire p.val)) at_f.val).start ≠ 0 := fun at_zero =>
+      first ⟨UScalar.eq_of_val_eq (piece.start_eq.symm.trans at_zero),
+        UScalar.eq_of_val_eq (held.head_zero_iff.mpr zero)⟩
+    have same : (joined6 host (wire p.val) at_f.val h.field.val (cast != .Unicast) base).zero = base.zero := by
       cases zero : base.zero with
       | some z => simp only [joined6, zero]
-      | none =>
-        have later : (piece6 (wire p.val) (limit6 (wire p.val)) at_f.val).start ≠ 0 := fun at_zero =>
-          first ⟨UScalar.eq_of_val_eq (piece.start_eq.symm.trans at_zero),
-            UScalar.eq_of_val_eq (held.head_zero_iff.mpr zero)⟩
-        simp only [joined6, zero, zeroIf6, later, ↓reduceIte]
+      | none => simp only [joined6, zero, zeroIf6, later zero, ↓reduceIte]
     obtain ⟨whole, complete, keeps⟩ := j.settled a apart
       (fun z zero => by
         rw [same] at zero
@@ -151,7 +150,7 @@ theorem Joining6.filled {end_ total : Usize} {ecn : U8} {reach : Usize}
         (joined6 host (wire p.val) at_f.val h.field.val (cast != .Unicast) base)
         (piece6 (wire p.val) (limit6 (wire p.val)) at_f.val) slots slots2 octets octets2 j.gathering.inside within within2
         j.gathering.slices.memory_fit filled.long aligned rfl gathers keyed old j.stored.2.1 apart piece.start_eq
-        (piece.finish.trans end_val.symm) (by have := a.some_; omega) rfl rfl rfl rfl same own filled.headers
+        (piece.finish.trans end_val.symm) (by have := a.some_; omega) rfl rfl rfl rfl same later own filled.headers
         (fun pos below => by
           split_ifs with inn
           · rfl

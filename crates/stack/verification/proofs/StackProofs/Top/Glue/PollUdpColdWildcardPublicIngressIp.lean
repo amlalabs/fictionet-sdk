@@ -61,9 +61,7 @@ private theorem udp_ingress_deliver_ip_held
   unfold deliver_ip_held at run
   obtain ⟨held, read, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨delivered, _⟩, handed, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _⟩, learned, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  cases (Library.ok_pair_inj run).2
+  obtain ⟨_, _, learned⟩ := Library.bind_ok_inv run
   cases held with
   | none =>
     cases (Library.ok_pair_inj handed).1

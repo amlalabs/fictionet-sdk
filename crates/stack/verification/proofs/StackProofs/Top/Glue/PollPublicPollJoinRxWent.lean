@@ -47,7 +47,7 @@ theorem deliver_ip_held_none_eq (s : Stack R MB) (u told : upper.Transports T X 
   have lowerHeld : (networkTakes R MB).held ⟨link, ip, inner⟩ = ok none := held
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held
     (StackEffect.Tx.ipMem R MB) ip = _ at held
-  have lesson := StackGlue.teach_eq tcp udp { s with link, ip }
+  have lesson (ip : StackDriven.IpState R MB) := StackGlue.teach_eq tcp udp { s with link, ip }
     ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ inner s.last_now
   dsimp only at lesson
   unfold Stack.deliver_frame StackGlue.joinedDelivery StackGlue.ifaceArrive
@@ -62,12 +62,7 @@ theorem deliver_ip_held_none_eq (s : Stack R MB) (u told : upper.Transports T X 
           fictionet_layer_udp.PROTOCOL, turn, holder⟩)) := by
     unfold layer.held_through deliver_ip_held
     rw [lowerHeld, held]
-    simp only [bind_ok, uncurry_apply_pair]
-    rw [lesson]
-    simp only [Std.bind_assoc, bind_ok, uncurry_apply_pair, layer.Chain.Insts.Fictionet_coreLayerHolds.release]
-    refine congrArg (Std.bind _) (funext fun taught => ?_)
-    obtain ⟨_, _⟩ := taught
-    simp only [Std.bind_assoc, bind_ok, uncurry_apply_pair]
+    simp only [Std.bind_assoc, bind_ok, uncurry_apply_pair, layer.Chain.Insts.Fictionet_coreLayerHolds.release, lesson]
   simp only [through, deliver_ip_packet, first.goes_on, ipHeld, bind_ok, uncurry_apply_pair, Std.bind_assoc]
   refine congrArg (Std.bind _) (funext fun taught => ?_)
   obtain ⟨_, ⟨_, _⟩⟩ := taught

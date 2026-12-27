@@ -39,6 +39,7 @@ structure RedirectReply
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with paths := st', owed := owed' }
   limit_last : h'.limit.last = s.host.limit.last
   now_kept : h'.now = s.host.now
+  ident4_eq : h'.ident4 = s.host.ident4
 
 /-- What `v4.handle_redirect` does with a received ICMPv4 Redirect `w`. -/
 structure HandleRedirectPost
@@ -132,12 +133,12 @@ theorem handle_redirect_spec
     · refine ⟨.discard, q.paths, q.owed, {
         answer := ⟨fun _ => ⟨d_m, hdm, fun hno => False.elim (by obtain ⟨e, he⟩ := herr; exact hno e he),
           fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩,
-        rerouted := rerouted_refl _ _ _, inv := hinv, limit_last := rfl, now_kept := rfl }⟩
+        rerouted := rerouted_refl _ _ _, inv := hinv, limit_last := rfl, now_kept := rfl, ident4_eq := rfl }⟩
     · push Not at herr
       obtain ⟨act, hans⟩ := hok_noerr (fun e => herr e)
       exact ⟨act, q.paths, q.owed, {
       answer := hans,
-      rerouted := rerouted_refl _ _ _, inv := hinv, limit_last := rfl, now_kept := rfl }⟩
+      rerouted := rerouted_refl _ _ _, inv := hinv, limit_last := rfl, now_kept := rfl, ident4_eq := rfl }⟩
   -- Helper to produce `Icmp4HasError` witness directly:
   have herr_disc : (∃ e, Icmp4HasError (payload4 w) e) →
       ∃ act st' owed', RedirectReply mem c e4 e6 g4 g6 s q t w link s.host act st' owed' := by
@@ -145,7 +146,7 @@ theorem handle_redirect_spec
     refine ⟨.discard, q.paths, q.owed, {
       answer := ⟨fun _ => ⟨d_m, hdm, fun hno => False.elim (hno e (by rw [hdm_pay]; exact he)),
       fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩,
-      rerouted := rerouted_refl _ _ _, inv := hinv, limit_last := rfl, now_kept := rfl }⟩
+      rerouted := rerouted_refl _ _ _, inv := hinv, limit_last := rfl, now_kept := rfl, ident4_eq := rfl }⟩
   by_cases hlt28 : Slice.len msg < 28#usize
   · refine ⟨s.host, { run := by unfold v4.handle_redirect; simp [hlt28], reply := ?_ }⟩
     apply herr_disc
@@ -670,7 +671,7 @@ theorem handle_redirect_spec
               fun ⟨e, he⟩ => False.elim (hno_err e he)⟩,
              fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
                unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩,
-            rerouted := hrerouted, inv := hinv', limit_last := rfl, now_kept := rfl }⟩
+            rerouted := hrerouted, inv := hinv', limit_last := rfl, now_kept := rfl, ident4_eq := rfl }⟩
 
 end IpLayerV4
 

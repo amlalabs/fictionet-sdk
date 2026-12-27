@@ -6,7 +6,7 @@ import IpLayer.Top.Routed.Wrong6
 As in `arrive_wrong6`, a Parameter Problem is owed for it, or it is dropped, or the ring of owed messages is full. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
@@ -46,6 +46,7 @@ theorem HeldAt.wrong (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h 
     rw [at_.inv.ringFrozen, at_.inv.owed.frames_len]
     exact full.ge
   have redirect := hostSameCore_redirOf told.core
+  have ids : hostIds host = hostIds s.host := hostIds_same told.core.ident4 told.core.now_eq
   have left := told.at_ told.wrote at_ clock
   by_cases over : OverPadded6 (hostConfigTaking h.host (sty.takenFor6 c₀ now (wire made.val))) (wire made.val)
   · -- The rules drop it in silence, and the host owes no message about its unknown option.
@@ -56,12 +57,12 @@ theorem HeldAt.wrong (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h 
     obtain ⟨es, st', last, same, routes, six, moved, time⟩ := held.silent (s := { s with host })
       (by simpa [Whole.State.owe] using left) (told.core.now_eq.trans clock) aged done to_
       (OverPadded6.unread over).1 (OverPadded6.unread over).2 (.inl (.inr (.inr (.inr (.inl over)))))
-    exact ⟨host, told.run, es, st', last, same, routes, six, moved.trans redirect, time⟩
+    exact ⟨host, told.run, es, st', by rw [← ids]; exact last, same, routes, six, moved.trans redirect, time⟩
   have refused := refused6_of_stops decode ipsec named stops addressed over
   refine ⟨host, told.run, held.ends at_ (.start at_) aged to_
     (ev := .completeReasmReject6 now.val k (wire made.val) (cast != .Unicast) err owe) (router := none) nofun
     (by not_sets_host) id rfl rfl rfl (fun qx with_ => ?_) (fun qx with_ host_ => ?_) (fun more owed => ?_)
-    left redirect (told.core.now_eq.trans clock) rfl rfl⟩
+    left redirect (told.core.now_eq.trans clock) ids rfl rfl⟩
   · obtain ⟨n, z, body, code, key, live, fits, finished, bytes, ecn, same, group⟩ := done
     refine ⟨entry, n, z, body, code, with_.mem, key, live, fits, finished, bytes, ecn, same, group, ?_, ?_⟩
     · rw [with_.state_eq]; exact told.step.1

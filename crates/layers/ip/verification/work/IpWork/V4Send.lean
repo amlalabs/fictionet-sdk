@@ -45,6 +45,8 @@ theorem v4.send.work
         cases hop with
         | none => exact Bounded.pure_le _ _
         | some hop =>
+          refine Bounded.bind_sub (Host.identification_lifetime.bounded memoryMemoryInst host)
+            (fun _ _ _ => ?_) (by cost_norm; omega)
           apply Bounded.bind_sub (icmp.Icmp.slot.bounded memoryMemoryInst host.icmp)
           · intro slot cost hslot
             rcases slot with ⟨view, restore⟩
@@ -100,6 +102,9 @@ theorem v4.send.work
                         apply Bounded.bind_sub (fictionet_proto_ip.Counted.icmp.seal4.work sealView)
                         · intro sealed _ _
                           rcases sealed with ⟨_, sealedBytes⟩
+                          dsimp only
+                          refine Bounded.bind_sub (id4.Identifications.take.bounded _ _ _ _ _)
+                            (fun ⟨_, _⟩ _ _ => ?_) (by cost_norm; omega)
                           dsimp only
                           apply Bounded.bind_sub (fictionet_proto_ip.Counted.ipv4.write.work _ _)
                           · intro written _ _

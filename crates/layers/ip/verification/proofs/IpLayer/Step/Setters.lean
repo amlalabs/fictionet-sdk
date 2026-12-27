@@ -71,7 +71,6 @@ theorem ipInv_setHost (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   case base.last6 => exact hinv.last6
   case base.icmpSizeMtu => exact hinv.icmpSizeMtu
   case base.paths => exact hinv.paths
-  case base.sent4Ids => exact hinv.sent4Ids
   case base.anyIp => exact hinv.anyIp
   case base.expiry6Min => exact hinv.expiry6Min
   case base.expiry4Min => exact hinv.expiry4Min
@@ -87,6 +86,7 @@ structure SetLoopbackPost
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (loopback : Bool)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
   set_eq : Ip.set_loopback mem s loopback = ok s'
+  ident4_eq : s'.host.ident4 = s.host.ident4
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.setLoopback loopback) q'
   inv : IpInv mem { c with loopback } e4 e6 g4 g6 s' q'
 
@@ -103,7 +103,7 @@ theorem set_loopback_spec
   have inv := ipInv_setHost mem hinv loopback c.reassembly_timeout_ms kept loopback q.timeout4 rfl
     hinv.timeout4
   obtain rfl := hinv.cfgEq
-  exact ⟨_, _, { set_eq := rfl, step := rfl, inv := inv }⟩
+  exact ⟨_, _, { set_eq := rfl, ident4_eq := rfl, step := rfl, inv := inv }⟩
 
 /-- What `Ip.set_reassembly_timeout_ms` gives, and the formal host's step by the same call: the
 call is taken exactly when `reassemblyTimeoutOk` takes the time-out, and then the new time-out is
@@ -115,6 +115,7 @@ structure SetReassemblyTimeoutPost
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
   set_eq : Ip.set_reassembly_timeout_ms mem s ms = ok (accepted, s')
   accepted_eq : accepted = RfcFormIpReading.reassemblyTimeoutOk ms.val
+  ident4_eq : s'.host.ident4 = s.host.ident4
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.setReassemblyTimeout ms.val accepted) q'
   inv : IpInv mem (if accepted then { c with reassembly_timeout_ms := ms } else c) e4 e6 g4 g6 s' q'
 
@@ -130,13 +131,13 @@ theorem set_reassembly_timeout_ms_spec
   by_cases taken : RfcFormIpReading.reassemblyTimeoutOk ms.val = true
   · have inv := ipInv_setHost mem hinv c.loopback ms taken q.loopback ms.val hinv.loopback rfl
     obtain rfl := hinv.cfgEq
-    refine ⟨true, _, _, { set_eq := ?_, accepted_eq := taken.symm, step := ?_, inv := inv }⟩
+    refine ⟨true, _, _, { set_eq := ?_, accepted_eq := taken.symm, ident4_eq := by rfl, step := ?_, inv := inv }⟩
     · unfold Ip.set_reassembly_timeout_ms
       have hc : decide (0 < ms.val ∧ ms.val ≤ U64.max / 2) = true := taken
       simp only [IpLayerConfigValid.reassembly_timeout_valid_eq, bind_ok, hc, ↓reduceIte]
     · exact ⟨taken.symm, Or.inl ⟨taken, rfl⟩⟩
   · have refused : RfcFormIpReading.reassemblyTimeoutOk ms.val = false := by simpa using taken
-    refine ⟨false, s, q, { set_eq := ?_, accepted_eq := refused.symm, step := ?_, inv := hinv }⟩
+    refine ⟨false, s, q, { set_eq := ?_, accepted_eq := refused.symm, ident4_eq := rfl, step := ?_, inv := hinv }⟩
     · unfold Ip.set_reassembly_timeout_ms
       have hc : decide (0 < ms.val ∧ ms.val ≤ U64.max / 2) = false := refused
       simp only [IpLayerConfigValid.reassembly_timeout_valid_eq, bind_ok, hc, Bool.false_eq_true,

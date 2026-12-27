@@ -238,8 +238,7 @@ theorem publicOuter_lessons : JoinLessons (receiving (networkStill p.R p.MB)) (t
             stamped⟩, none_⟩) (fun _ _ _ => trivial))
         (configured_udp_learns_quiet PUdp (fun at_ => (udpLaws m).2.2.2.2 at_) (fun _ _ _ => trivial)))
       (by rintro s h now x rfl at_ -; exact publicIp_told spec cap x at_)
-  exact JoinLessons.upperFromBelow
-    { whole with release := fun time held ran reached ok => whole.release time ⟨held.drop, held.held⟩ ran reached ok }
+  exact JoinLessons.upperFromBelow { whole with }
 
 include spec udpLaws in
 theorem publicOuter_lookups : JoinResolution (receiving (networkStill p.R p.MB)) (transportsTakes PTcp PUdp) (NetInv takes) TransportInv

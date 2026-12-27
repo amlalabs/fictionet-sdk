@@ -89,7 +89,7 @@ theorem expire4_owes_step {k : Key} {r : Reassembly} {z : Zero} {now : U64} {owe
   refine ⟨⟨id, (fun no => by cases no), .inr rfl, IpEvolvedState.takenFor4_taking now _,
     fun gw chosen => ⟨_, by
       have longest := selectRoute4_longest_of_mem (order := st.tried4) (rows := st.routes4) (fun _ => mem_triedOrder) (wireSource4 z.invoking) now
-      rwa [chosen] at longest⟩, (fun _ no => by cases no), _, .quietTaken ?_, rfl⟩,
+      rwa [chosen] at longest⟩, (fun _ no => by cases no), _, .of_taken ?_, rfl⟩,
     rfl, rfl, r, z, entry, zero, rfl, taken, rfl, reply⟩
   obtain ⟨some_, owed, full, out, x, response, cut, fits, _⟩ := reply
   exact StepExpireReasm4Facts.step (ch := ipChoices) (r := r) {

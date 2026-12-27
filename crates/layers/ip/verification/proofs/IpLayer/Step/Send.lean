@@ -27,6 +27,7 @@ structure SetAcquiring4Post
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (acquiring : Bool)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
   set_eq : Ip.set_acquiring4 mem s acquiring = ok s'
+  ident4_eq : s'.host.ident4 = s.host.ident4
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.setAcquiring4 acquiring) q'
   inv : IpInv mem c e4 e6 g4 g6 s' q'
 
@@ -39,7 +40,7 @@ theorem set_acquiring4_spec
     ∃ s' q', SetAcquiring4Post mem c e4 e6 g4 g6 s q acquiring s' q' := by
   let s' := { s with host := { s.host with acquiring4 := if acquiring then .OnLink else .No } }
   let q' := { q with acquiring4 := acquiring }
-  refine ⟨s', q', { set_eq := ?_, step := rfl, inv := ?_ }⟩
+  refine ⟨s', q', { set_eq := ?_, ident4_eq := rfl, step := rfl, inv := ?_ }⟩
   · cases acquiring <;> rfl
   · refine IpInvFrame.inv_frame hinv [.acquiring4] [.acquiring4] (by ip_frame_same) (by ip_frame_same) ?_
     ip_frame_rest
@@ -55,6 +56,7 @@ structure LinkParametersPost
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
   run : Host.link_parameters mem s.host p = ok host
   now_eq : host.now = s.host.now
+  ident4_eq : host.ident4 = s.host.ident4
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkMtu (RfcFormIpReading.ipLinkParametersOf p)) q'
   inv : IpInv mem c e4 e6 g4 g6 { s with host := host } q'
 
@@ -91,7 +93,7 @@ theorem link_parameters_inv
         (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 ≤ c.mtu.val := by
       rw [current, mtu]
       omega
-    refine ⟨host, q', { run := run, now_eq := by rw [shape], step := step, inv := ?_ }⟩
+    refine ⟨host, q', { run := run, now_eq := by rw [shape], ident4_eq := by rw [shape], step := step, inv := ?_ }⟩
     rw [shape]
     refine IpInvFrame.inv_frame inv [.payloadMax, .linkMtu6] [.linkMtu6] (by ip_frame_same) (by ip_frame_same) ?_
     ip_frame_rest
@@ -106,7 +108,7 @@ theorem link_parameters_inv
     subst host
     have unchanged : q' = q := by
       simp only [q', linkMtuAfter, seen, RfcFormIpReading.ipLinkParametersOf, ite_eq_right valid]
-    exact ⟨s.host, q', { run := run, now_eq := rfl, step := step, inv := unchanged.symm ▸ inv }⟩
+    exact ⟨s.host, q', { run := run, now_eq := rfl, ident4_eq := rfl, step := step, inv := unchanged.symm ▸ inv }⟩
 
 /-- Under `PathsInv`, a frame within the least of the link MTU and 1280 octets
 fits every path. -/
@@ -200,6 +202,7 @@ structure EmitPost
   owed_eq : q'.owed = rest
   step : Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q (.out t f) q'
   inv : IpInv mem c e4 e6 g4 g6 s' q'
+  ids : IpLayerId4.IdsStep c q (IpLayerId4.hostIds s.host) (.out t f) q' (IpLayerId4.hostIds s'.host)
 
 theorem emit_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -229,15 +232,22 @@ theorem emit_spec
   have hout_wire := hpopPost.out_wire; have howes' := hpopPost.owes; have hcnt := hpopPost.count_eq
   have hsz := hpopPost.size_eq
   obtain ⟨hfh, paths', hcache, hpaths'⟩ := hfhop q.paths hinv.paths
+  obtain ⟨life, lifetime, lasts⟩ := identification_lifetime_spec mem { s.host with now := eff }
+  obtain ⟨ident4, hold, key, same, held⟩ := IpLayerId4.left_spec s.host.ident4 eff life
   let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
-    { s with host := { s.host with now := eff, icmp := q_icmp } }
+    { s with host := { s.host with now := eff, icmp := q_icmp, ident4 } }
+  have ids {q' : Whole.State} (step : Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q (.out eff.val f) q') :
+      IpLayerId4.IdsStep c q (IpLayerId4.hostIds s.host) (.out eff.val f) q' (IpLayerId4.hostIds s'.host) :=
+    .out step (hostOf_mdl_pos c e4 e6 g4 g6) heff_ge same
+      (held.ge.trans' (Nat.le_max_left _ _)) (held.ge.trans' (by
+        rw [lasts, hinv.cfgEq]
+        exact Nat.le_max_right _ _))
   have hemit : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem s now out =
       ok (s', out') := by
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
     rw [htick, bind_ok]
-    change (icmp.Icmp.pop_into mem s.host.icmp out >>= fun (i, out1) =>
-      ok ({ s with host := { s.host with now := eff, icmp := i } }, out1)) = ok (s', out')
-    rw [hpop, bind_tc_ok]
+    simp only [Std.uncurry_apply_pair, lifetime, hold, hpop, bind_ok]
+    rfl
   by_cases his6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true
   · let q' : Whole.State :=
       { q with owed := rest, paths := paths',
@@ -250,7 +260,7 @@ theorem emit_spec
       · simpa only [his6, ↓reduceIte] using Nat.le_trans (hfit his6) (Nat.min_le_right _ _)
       · simp [his6, q']
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-      IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .now] [.paths, .owed, .sent6]
+      IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .now, .ident4] [.paths, .owed, .sent6]
           (by ip_frame_same [hpopPost.count_eq, hpopPost.size_eq])
           (by ip_frame_same)
           (by
@@ -261,17 +271,16 @@ theorem emit_spec
             case agedLe => exact Nat.le_trans hinv.agedLe heff_ge
             case nowBelowMax => exact by show eff.val < U64.max; have := hinv.nowBelowMax; omega
             case paths => exact hpaths'
-            case sent4Ids => exact hinv.sent4Ids.advance heff_ge
+            case ident4Key => exact key.trans hinv.ident4Key
             case pmtu => exact hinv.pmtu.withPaths hcache.2.2.1)
     exact ⟨s', out', q',
       { emit_eq := hemit, length_eq := hout_len, wire_eq := hout_wire, now_val := heff_val, count_eq := hcnt,
-        reasm_eq := rfl, q_reasm_eq := rfl, owed_eq := rfl, step := hstep, inv := hinv' }⟩
+        reasm_eq := rfl, q_reasm_eq := rfl, owed_eq := rfl, step := hstep, inv := hinv', ids := ids hstep }⟩
   · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
       Bool.eq_false_iff.mpr his6
     have hflen4 : f.bytes.length ≤ c.mtu.val := hflen
     obtain ⟨dg, hdgOwed⟩ := owed_ipv4 (hfv4 his6_f).1
     have hdg := hdgOwed.meaning; have hfo := hdgOwed.offset_zero
-    have hdg_at : Ipv4Atomic dg := ⟨hdgOwed.df, hdgOwed.mf, hfo⟩
     have alive : 0 < (hostOf c e4 e6 g4 g6).mdl := by simp [hostOf, RfcFormIpReading.ipHostOf]
     let q' : Whole.State :=
       { q with owed := rest, paths := paths', sent4 := q.sent4 ++ [(eff.val, (hostOf c e4 e6 g4 g6).mdl, dg)] }
@@ -286,7 +295,7 @@ theorem emit_spec
       · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
         exact ⟨dg, hdg, by simpa [hfo] using (Whole.uniqueEach_single _ _ dg).2 alive, by simp [q', hfo]⟩
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-      IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .now] [.paths, .owed, .sent4]
+      IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .now, .ident4] [.paths, .owed, .sent4]
           (by ip_frame_same [hpopPost.count_eq, hpopPost.size_eq])
           (by ip_frame_same)
           (by
@@ -297,11 +306,11 @@ theorem emit_spec
             case agedLe => exact Nat.le_trans hinv.agedLe heff_ge
             case nowBelowMax => exact by show eff.val < U64.max; have := hinv.nowBelowMax; omega
             case paths => exact hpaths'
-            case sent4Ids => exact (hinv.sent4Ids.advance heff_ge).append_atomic alive hdg_at
+            case ident4Key => exact key.trans hinv.ident4Key
             case pmtu => exact hinv.pmtu.withPaths hcache.2.2.1)
     exact ⟨s', out', q',
       { emit_eq := hemit, length_eq := hout_len, wire_eq := hout_wire, now_val := heff_val, count_eq := hcnt,
-        reasm_eq := rfl, q_reasm_eq := rfl, owed_eq := rfl, step := hstep, inv := hinv' }⟩
+        reasm_eq := rfl, q_reasm_eq := rfl, owed_eq := rfl, step := hstep, inv := hinv', ids := ids hstep }⟩
 
 /-- `Ip.unsent` drops the first owed frame `f` and gives `s'` at the same clock; the formal host steps to
 `q'` with `rest` owed, related again. -/
@@ -323,6 +332,8 @@ structure UnsentPost
   owed_eq : q'.owed = rest
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.outUnsent f (sendRefusalOf why)) q'
   inv : IpInv mem c e4 e6 g4 g6 s' q'
+  /-- The counters are kept. -/
+  ident4_eq : s'.host.ident4 = s.host.ident4
 
 theorem unsent_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -356,7 +367,7 @@ theorem unsent_spec
           case owedOk => exact fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx))
   exact ⟨s', q',
     { unsent_eq := hunsent, now_eq := rfl, deferred_eq := rfl, count_eq := hcnt, reasm_eq := rfl, q_reasm_eq := rfl,
-      owed_eq := rfl, step := hstep, inv := hinv' }⟩
+      owed_eq := rfl, step := hstep, inv := hinv', ident4_eq := rfl }⟩
 
 /-- RFC 1122 3.4 `GET_MAXSIZES` API call (`Ip.max_sizes4`) refines `Whole.Step.maxSizes`. -/
 theorem max_sizes4_spec
@@ -580,6 +591,7 @@ structure WantPost
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   want_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s'
   now_eq : s'.host.now = s.host.now
+  ident4_eq : s'.host.ident4 = s.host.ident4
   count_eq : s'.host.icmp.count = s.host.icmp.count
   reasm_eq : s'.reasm = s.reasm
   inv : IpInv mem c e4 e6 g4 g6 s' q
@@ -597,7 +609,7 @@ theorem want_spec
   have hhf : Host.header_for mem s.host rq = ok o := hho.header_eq
   obtain ⟨wake, run⟩ := want_of_header mem now ⟨o, hhf⟩
   exact ⟨_, {
-    want_eq := run, now_eq := rfl, count_eq := rfl, reasm_eq := rfl,
+    want_eq := run, now_eq := rfl, ident4_eq := rfl, count_eq := rfl, reasm_eq := rfl,
     inv := IpInvFrame.inv_frame hinv [.wantWake] []
       (by ip_frame_same) (by ip_frame_same) (by ip_frame_rest) }⟩
 

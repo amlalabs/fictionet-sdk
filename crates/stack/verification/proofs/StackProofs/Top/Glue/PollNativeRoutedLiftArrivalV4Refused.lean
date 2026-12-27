@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Suffix
 import StackProofs.Top.Glue.PollNativeHanded4
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4GatherHeld
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4IcmpFull
 import IpLayer.Lemmas.Redirect
 
 /-! What the upper layer may do with a native IPv4 delivery: hand a datagram
@@ -15,6 +14,7 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
+open IpLayerId4
 
 set_option autoImplicit false
 
@@ -59,14 +59,15 @@ variable {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
 rate of IPv4 errors before the call. -/
 structure RoutedV4Returned (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (st : IpEvolvedState) (limit : icmp.Limit) (before t : Nat) (q : Whole.State) (above : List Whole.FromTransport) (up : List Whole.Up)
+    (st : IpEvolvedState) (limit : icmp.Limit) (before : Whole.Ids4) (t : Nat) (q : Whole.State)
+    (above : List Whole.FromTransport) (up : List Whole.Up)
     (s' : StackDriven.IpState R MB) (es : List IpNativeRoutedEv) (q' : Whole.State) : Prop where
-  suffix : RoutedV4Suffix c₀ { st with q := q } before t es s'.host.now.val q'
+  suffix : RoutedV4Suffix c₀ { st with q := q } before t es (hostIds s'.host) q'
   obs : RoutedV4Obs c₀ es [] above up
   ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q'
-  counted : ∀ past, ErrorsCounted limit before past →
+  counted : ∀ past, ErrorsCounted limit before.now past →
     ErrorsCounted s'.host.limit4 s'.host.now.val (past ++ errorTimes4 es)
-  answered : ∀ past, ErrorsCounted limit before past → RefusalsAnswered4 c₀ { st with q := q } past above es q'
+  answered : ∀ past, ErrorsCounted limit before.now past → RefusalsAnswered4 c₀ { st with q := q } past above es q'
 
 /-- The upper layer hands a delivered IPv4 datagram back. -/
 theorem routed_v4_refused_datagram
@@ -76,8 +77,8 @@ theorem routed_v4_refused_datagram
     (reads : refusal_of why = ok (some (dg, which)))
     (handed : HandedUp4 c e4 e6 st.groups4 st.groups6 s.host now (wire dg.packet.val)) :
     ∃ s' es q', (ipTakes R MB).refused s now why = ok s' ∧
-      RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.limit4 s.host.now.val (max (callTime now) s.host.now.val) q
-        [.handBack (wire dg.packet.val) (castOf dg.link)
+      RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.limit4 (hostIds s.host) (max (callTime now) s.host.now.val)
+        q [.handBack (wire dg.packet.val) (castOf dg.link)
           (match which with | .Protocol => .noTransport | .Port => .noPort)] [] s' es q' := by
   obtain ⟨eff, _, tick⟩ := host_tick_val (ipMem R MB) s.host now
   have tickRun := tick.run
@@ -105,15 +106,15 @@ theorem routed_v4_refused_datagram
     arrivalEv4_step host ordinary (.inr rfl) takenFor4_named.2.1
       (takenFor4_taking (ready.inv.with_now later bounded) host (by rw [base.cfgBase]) base.addrs4Eq base.routes4Eq
         none fun _ no => by cases no) (fun _ no => by cases no) step
-  have one := RoutedV4Suffix.at_clock (st := { st with q := q }) (n0 := s.host.now.val) (t := eff.val)
-    native (arrivalEv4_preservesSix ordinary _ _ _) (reads4.2.2.2.2.trans rfl)
-  rw [← clock] at one
+  have one := RoutedV4Suffix.at_clock (st := { st with q := q }) (t := eff.val) native
+    (arrivalEv4_ids _ _ _ ((refused.ids.after (hostIds_idle (host := s.host) rfl later)).of_key base.idKey)) clock
+    (arrivalEv4_preservesSix ordinary _ _ _) (reads4.2.2.2.2.trans rfl)
   obtain ⟨tail, q', suffix, tailObs, ready', aging⟩ := RoutedV4Suffix.close (s' := s') (base.at_state q) one refused.inv
-    ready.v6_entries (by rw [v4_refused_keeps_redirect refused.run]; exact ready.noStale) ready.clean6 (Or.inr rfl)
+    ready.v6_entries (by rw [v4_refused_keeps_redirect refused.run]; exact ready.noStale) ready.clean6 (Or.inr clock)
   refine ⟨s', [ev] ++ tail, q',
     ip_refused_step_ev s now eff _ host' why dg which b0 ver reads tickRun nonEmptyRun first shift
     (by simp only [ipv4, ↓reduceIte]; exact refused.run), ?_, ?_, ready', fun past counted => ?_, fun past counted => ?_⟩
-  · rw [← atCall, ← clock]; simpa only [clock] using suffix
+  · rw [← atCall]; exact suffix
   · exact (RoutedV4Obs.one (reads4.1.trans rfl) (reads4.2.1.trans (by cases which <;> rfl)) (reads4.2.2.1.trans rfl)
       (reads4.2.2.2.1.trans rfl)).quiet tailObs
   · change ErrorsCounted host'.limit4 host'.now.val _
@@ -138,13 +139,14 @@ theorem routed_v4_refused_error
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s q) (now : U64) (t : Nat)
     (pr : U8) (err : fictionet_interface_datagrams.Errored (Slice U8)) :
     (ipTakes R MB).refused s now (.Neither (.Upward (.Error pr err))) = ok s ∧
-      RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.limit4 s.host.now.val t q
+      RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.limit4 (hostIds s.host) t q
         [.errorBack pr.val (RfcFormIpReading.ipErrorOf err)] [] s
         [.evolved (.normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf err)))] q := by
   have ordinary : ¬ (Whole.Ev.errorBack pr.val (RfcFormIpReading.ipErrorOf err)).Reconfig := by
     simp [Whole.Ev.Reconfig]
-  refine ⟨?_, .untimed (st := { st with q := q }) (base.normal ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4 ordinary rfl) ordinary rfl,
-    .one rfl rfl rfl rfl, ready, fun past counted => by
+  refine ⟨?_, .untimed (st := { st with q := q })
+      (base.normal ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4 ordinary rfl)
+      (.still rfl) rfl ordinary rfl, .one rfl rfl rfl rfl, ready, fun past counted => by
       change ErrorsCounted _ _ (past ++ [])
       rw [List.append_nil]; exact counted, fun _ _ _ _ _ no => by simp at no⟩
   dsimp only [ipTakes]

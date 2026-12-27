@@ -67,7 +67,7 @@ theorem Echoed6.left (told : Echoed6 mem h.config h.addresses4 h.addresses6 h.ro
     RoutedAt mem c₀ h { s with host } { st with q := { st.q with owed := st.q.owed ++ owe } } := by
   have limit : (hostOwed host).1 = s.host.limit := told.limit
   have inv := at_.inv.owing (o := hostOwed host) (more := []) (by rw [limit]; exact at_.inv.limitLeNow) told.owes
-    told.count told.size (by rw [limit]; simpa using at_.inv.limit) (by
+    told.count told.size (congrArg _ told.core.ident4) (by rw [limit]; simpa using at_.inv.limit) (by
       rw [show (hostOwed host).2.1 = s.host.limit4 from told.core.limit4]; exact at_.inv.limit4)
     fun f member =>
       have ⟨_, _, fits, goes, _⟩ := told.sent f member
@@ -106,7 +106,7 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
         let cfg := hostConfigTaking (st.hostConfig c₀) (st.takenFor6 c₀ (callNow now) (wire p.val))
         Unanswered6 mem c₀ h (callNow now) s st s' (Addressed6 cfg (wire p.val) ∧ EchoRequest6 cfg (wire p.val))) := by
   rcases at_.arrive_message6 now forward group decode upper with ⟨s', st0, run, answered⟩ |
-    ⟨s1, host, q, at1, redirect, message, accepted, names, quiet, last⟩
+    ⟨s1, host, q, at1, redirect, idle, message, accepted, names, quiet, last⟩
   · exact ⟨s', run, .inl ⟨st0, st0, _, none, answered, .inl rfl⟩⟩
   rcases request_reads message request with ⟨reads, error⟩ | ⟨code, echo, reads, clean, means⟩
   · -- A message with an error is dropped, and asks for no place in the ring.
@@ -117,15 +117,15 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
     dsimp only at run
     rw [bind_ok] at run
     refine ⟨_, run, .inl ⟨{ st with q }, _, .icmp6 (callNow now).val (wire p.val) group .none .discard [], none,
-      quiet.answered (host' := host) at1 redirect message accepted nofun
+      quiet.answered (host' := host) at1 redirect idle message accepted nofun
         (StepIcmp6Facts.step { upward := rfl, accepted, state_eq := rfl
                                answer := ⟨fun no => absurd error.choose_spec (no _), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩ })
-        (fun ⟨position, here, _, clean, _⟩ => ?_) (by simp) (by simpa using quiet.left) rfl time, .inr ⟨_, _, rfl⟩⟩⟩
+        (fun ⟨position, here, _, clean, _⟩ => ?_) (by simp) (by simpa using quiet.left) rfl rfl time, .inr ⟨_, _, rfl⟩⟩⟩
     cases accepted.2.2.symm.trans here
     exact absurd error.choose_spec (clean _)
   rcases last with ⟨time, aged, room, run⟩ | ⟨rfl, -, full, left, late, run⟩
   case inr =>
-    refine ⟨_, run, .inr ⟨quiet.left, quiet.redirect.trans redirect, late, full, left, ?_⟩⟩
+    refine ⟨_, run, .inr ⟨quiet.left, quiet.redirect.trans redirect, idle.trans quiet.idle, late, full, left, ?_⟩⟩
     rw [at_.host]
     exact ⟨accepted.2.1, offset.val, accepted.2.2, accepted.1, clean, _, _, _, _, means⟩
   have at2 := quiet.left
@@ -137,13 +137,14 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
   dsimp only at run
   rw [ran, bind_ok, bind_ok] at run
   refine ⟨_, run, .inl ⟨{ st with q }, _, .icmp6 (callNow now).val (wire p.val) group .none act owe,
-    selectRoute6 h.routes6 header.source (callNow now), quiet.answered at1 redirect message accepted
+    selectRoute6 h.routes6 header.source (callNow now), quiet.answered at1 redirect idle message accepted
       (fun gw picked => ⟨header.source.bv, by
         have := selectRoute6_longest h.routes6 header.source (callNow now); rwa [picked] at this⟩)
       (StepIcmp6Facts.step
         { upward := ?_, accepted := (accepted6_hostConfigWithStatic_iff _ none _ _ _ _).mpr accepted, state_eq := rfl
           answer := ?_ }) (fun _ => ?_) (fun f member => ?_)
-      (told.left at2) (hostSameCore_redirOf told.core) (told.core.now_eq.trans time), .inr ⟨_, _, rfl⟩⟩⟩
+      (told.left at2) (hostSameCore_redirOf told.core)
+      (IpLayerId4.hostIds_same told.core.ident4 told.core.now_eq) (told.core.now_eq.trans time), .inr ⟨_, _, rfl⟩⟩⟩
   · cases act <;> first | rfl | exact absurd rfl (told.alone _ _)
   · have answer := told.answer (callNow now).val (room ⟨request, clean⟩)
     dsimp only at answer

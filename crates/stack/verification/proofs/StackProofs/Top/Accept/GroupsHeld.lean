@@ -96,13 +96,7 @@ theorem GroupsHeld.start {initial : p.State} {start : PublicNetStart p initial} 
   obtain ⟨_, _, _, _, _, st, held⟩ := reached.lower.lower.ip
   have ready := held.multicastReady
   have whole := held.inv
-  have runs := held.runs
-  have empty := made.ipLog
-  have fresh : ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart st := by
-    generalize m.ipLog = log at runs empty
-    cases runs with
-    | nil init => exact init
-    | _ => simp at empty
+  have fresh := ipNativeRoutedRuns_nil_inv (made.ipLog ▸ held.runsInit)
   have none4 : liveGroups4 initial.ifaceState.stack.ip = [] := whole.groups4Take.trans fresh.1.2.2.1
   have none6 : liveGroups6 initial.ifaceState.stack.ip = [] := whole.groups6Take.trans fresh.1.2.2.2.1
   exact ⟨ready.groups4, ready.groups6, by simp [none4], by simp [none6], by simp [none4], by simp [none6]⟩

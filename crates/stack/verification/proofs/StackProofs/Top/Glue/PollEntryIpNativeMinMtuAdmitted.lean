@@ -84,7 +84,7 @@ theorem IpNativeEvolvedAt.runsInit
     IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l st :=
   runs_any_start atSt.runs
 
-theorem IpNativeEvolvedAt.snoc_counted
+theorem IpNativeEvolvedAt.snoc_any
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
@@ -92,15 +92,15 @@ theorem IpNativeEvolvedAt.snoc_counted
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState} {q' : Whole.State} {ev : Whole.Ev}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hStep : CountedIds4 c (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) st.q ev q')
+    (hStep : Whole.StepAnyIds4 (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
     (hNr : ¬ ev.Reconfig)
     (quiet : ¬ ev.SetsHost := by not_sets_host)
     (stays : st.after ev q' = { st with q := q' } := by rfl) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
-  .snoc atSt.runs (IpEvolvedStep.counted_stays quiet q' hNr (by
-    change CountedIds4 c₀ (Whole.Step (st.hostConfig c₀) ipChoices) st.q ev q'
-    rw [atSt.hostConfig_eq]; exact hStep.of_key (by rw [atSt.cfgBase])) stays)
+  .snoc atSt.runs (IpEvolvedStep.any_stays quiet q' hNr (anyIds4_iff.2 (by
+    change Whole.StepAnyIds4 (st.hostConfig c₀) ipChoices st.q ev q'
+    rw [atSt.hostConfig_eq]; exact hStep)) stays)
 
 theorem IpNativeEvolvedAt.snoc_normal
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -113,11 +113,10 @@ theorem IpNativeEvolvedAt.snoc_normal
     (hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
     (hNr : ¬ ev.Reconfig)
     (quiet : ¬ ev.SetsHost := by not_sets_host)
-    (silent : ev.readsIds4 = false := by rfl)
     (stays : st.after ev q' = { st with q := q' } := by rfl) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
-  atSt.snoc_counted (.quiet hStep silent) hNr quiet stays
+  atSt.snoc_any (.of_step hStep) hNr quiet stays
 
 theorem IpNativeEvolvedRel.with_retry
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -175,17 +174,6 @@ theorem IpNativeEvolvedRel.set_acquiring4_step
       show s.host.now.val = _
       rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩
 
-theorem ipNativeEvolvedRel_lower_progress
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
-    (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    ∃ s', (ipTakes R MB).LayerInst.lower_progress s = ok s' ∧
-      IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s' l h := by
-  rcases IpEffect.ip_lower_progress_effect (ipMem R MB) s with kept | cleared
-  · exact ⟨s, kept, rel⟩
-  · exact ⟨_, cleared, rel.with_retry _ _⟩
-
 /-- Every active reassembly slot's deadline is at least `s.reasm.earliest` (below `U64.max`). -/
 theorem ipNativeEvolvedInv_earliest_le_first_timeout
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
@@ -224,6 +212,5 @@ theorem ipNativeEvolvedInv_earliest_le_first_timeout
 end NativeOrdinaryAndAdmitted
 
 #print axioms IpNativeEvolvedRel.set_acquiring4_step
-#print axioms ipNativeEvolvedRel_lower_progress
 #print axioms ipNativeEvolvedInv_earliest_le_first_timeout
 end StackGlue.Poll

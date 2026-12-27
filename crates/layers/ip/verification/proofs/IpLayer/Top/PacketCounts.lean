@@ -81,14 +81,6 @@ theorem arrive_ipv6_held {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {n
     · cases done
     · exact six
 
-/-- A path-MTU lesson keeps a held IPv6 reassembly. -/
-theorem path_too_big_held_ipv6 {mem : Mem} {ip next : IpState} {now : U64}
-    {lesson : fictionet_interface_datagrams.TooBig}
-    (ran : Ip.path_too_big mem ip now lesson = ok next) (six : HeldIpv6 mem ip) :
-    HeldIpv6 mem next := by
-  unfold HeldIpv6 at six ⊢
-  rwa [path_too_big_reasm ran]
-
 /-- Releasing a held IPv6 reassembly leaves the IPv4 error rate limit unchanged. -/
 theorem release_held_ipv6_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now : U64}
     {why : Option (Option Refused)}

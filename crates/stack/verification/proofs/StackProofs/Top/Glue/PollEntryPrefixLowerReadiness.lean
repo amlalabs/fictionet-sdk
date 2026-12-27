@@ -214,11 +214,8 @@ theorem deliver_ip_packet_clock_le {U : Type} (upperInst : Upper U)
     obtain ⟨_, -, hheld⟩ := Library.bind_ok_inv hheld
     obtain ⟨⟨_, ref1⟩, -, hheld⟩ := Library.bind_ok_inv hheld
     simp only [Std.uncurry_apply_pair] at hheld
-    obtain ⟨⟨ip3, _⟩, het, hheld⟩ := Library.bind_ok_inv hheld
-    simp only [Std.uncurry_apply_pair] at hheld
-    obtain ⟨ip4, hrel, hheld⟩ := Library.bind_ok_inv hheld
-    cases (Library.ok_pair_inj hheld).1
-    exact ip_release_clock_le hrel (hErrorTaken het h1le) hnow
+    obtain ⟨_, hrel, het⟩ := Library.bind_ok_inv hheld
+    exact hErrorTaken het (ip_release_clock_le hrel h1le hnow)
 
 private theorem sync_link_due_ready {st st' : Stack R MB}
     (hsync : Stack.sync_link_due st = ok st')

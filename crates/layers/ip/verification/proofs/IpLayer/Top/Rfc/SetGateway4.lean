@@ -66,9 +66,9 @@ theorem ipRelHosts_set_gateway4
     live.inv live.host.owed now g learned
   have gw' := gatewayOf_gateway4 gw g
   obtain ⟨routes, owed', _, revalidated, next⟩ := post.step
-  have runs : DrawsRun hosts ct
+  have runs : DrawsRun hosts ct (IpLayerId4.counterOf c) (IpLayerId4.hostIds written.host)
       (log ++ [.setGateway4 (ipGateway4 g) ((learned.map redirect4Fields).map ipTakenRedirect)]) q' :=
-    live.runs.snoc (Whole.hostStepAnyIds4_of_hostStep post.step) (owedAtomic_of_ok post.inv.owedOk)
+    live.runs.snoc (Whole.hostStepAnyIds4_of_hostStep post.step) (IpLayerId4.IdsStep.kept rfl post.ident4_eq post.clock)
   have host : HostIs hosts q' (hostOf { c with gateway4 := g } e4 e6 g4 g6) :=
     ⟨hostsOf_now configured gw' post.inv.six post.inv.gateway4 post.inv.loopback post.inv.timeout4,
       by rw [next]; exact revalidated4_owedSource revalidated live.host.owed⟩

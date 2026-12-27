@@ -135,7 +135,7 @@ theorem notice_address_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
     have hnow' : s'.host.now = s.host.now := by rw [hhost]
     have hstepH : Whole.HostStep H ipChoices q
         (.linkAddress (RfcFormIpReading.ipAddressReportOf r_)) q := Or.inl ⟨heq, rfl⟩
-    have hrun'C := hrq.runs.snoc (Whole.hostStepAnyIds4_of_hostStep hstepH) (by owed_atomic)
+    have hrun'C := hrq.runs.snoc (Whole.hostStepAnyIds4_of_hostStep hstepH) (IpLayerId4.IdsStep.kept rfl (by rw [hhost]) hnow')
     have hrun' := hrun'C.runs
     refine ⟨s', { arrive := harrive _ s' hrun hlower, at_ := ?_, onTime := ?_, rel := ?_ },
       by rw [hhost]; exact (lower_progress_shape mem hlower).trans (by rw [quiet rfl])⟩
@@ -174,7 +174,7 @@ theorem notice_address_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
       s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
     have h6 : Ip.address6 mem s (callNow now) r_ = ok s2 := by
       rw [hrun]; exact post.run
-    obtain ⟨s', done, shape⟩ := reconfigured_done mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl rfl
+    obtain ⟨s', done, shape⟩ := reconfigured_done mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl rfl rfl
       six1 haddr hlen _ hconf (by rw [report_gateway, hgw]; exact hinv.six.gateway)
       (by rw [report_router, hrt]; exact hinv.six.router)
       (.linkAddress (RfcFormIpReading.ipAddressReportOf r_)) (fun q'' hr => Or.inr ⟨hne, hr⟩) rfl

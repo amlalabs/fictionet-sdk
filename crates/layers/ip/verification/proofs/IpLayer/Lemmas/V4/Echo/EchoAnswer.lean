@@ -346,7 +346,7 @@ theorem v4_echo_answer (laws : MemLaws mem) (config : host.config = c) (low : 28
       (.V4EchoReply request) (.inl (Eq.refl cut)) (.echoReply 0 request.identifier.bv request.sequence.bv (wire cut.val))
       rfl trivial (small.trans (by scalar_tac)) next
     refine ⟨h', run.trans post.run, .inr ⟨cut, owe, post, ?_⟩⟩
-    rcases post.outcome with ⟨none_, big | noHop | full⟩ | ⟨_, f, out, one, _, frame⟩
+    rcases post.outcome with ⟨none_, _, big | noHop | full⟩ | ⟨_, f, out, one, _, frame, _⟩
     · omega
     · obtain ⟨out, bytes, reply⟩ := direct_echo_reply_witness h.destination h.source c.hop_limit request.identifier.bv
         request.sequence.bv (wire cut.val) (by rw [wire_length]; exact small.trans high)

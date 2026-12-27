@@ -34,6 +34,7 @@ structure SetGateway4Post
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
   set_eq : Ip.set_gateway4 mem s now g learned = ok s'
   clock : s'.host.now = s.host.now
+  ident4_eq : s'.host.ident4 = s.host.ident4
   step : Whole.GatewaySet4 hosts q (RfcFormIpReading.ipGateway4 g)
     ((learned.map redirect4Fields).map RfcFormIpReading.ipTakenRedirect) q'
   inv : IpInv mem { c with gateway4 := g } e4 e6 g4 g6 s' q'
@@ -109,7 +110,6 @@ theorem ipInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   case base.icmpSizeMtu => dsimp only; rw [size]; exact hinv.icmpSizeMtu
   case base.addr6 => exact hinv.addr6
   case base.last6 => exact hinv.last6
-  case base.sent4Ids => exact hinv.sent4Ids
   case base.anyIp => exact hinv.anyIp
   case base.expiry6Min => exact hinv.expiry6Min
   case base.expiry4Min => exact hinv.expiry4Min
@@ -135,6 +135,7 @@ theorem set_gateway4_recheck (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     (chosen : Whole.RoutesSet4 (hostOf { c with gateway4 := g } e4 e6 g4 g6) q
       (RfcFormIpReading.ipGateway4 g) spec routes) :
     ∃ after q', Host.revalidate_owed mem kept now .V4 = ok after ∧ after.now = s.host.now ∧
+      after.ident4 = s.host.ident4 ∧
       Whole.GatewaySet4 hosts q (RfcFormIpReading.ipGateway4 g) spec q' ∧
       IpInv mem { c with gateway4 := g } e4 e6 g4 g6 { s with host := after } q' := by
   obtain ⟨src, dst, tos, set, gwy, router, keptEq⟩ := k.shape
@@ -184,7 +185,7 @@ theorem set_gateway4_recheck (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
         paths := { q.paths with routes := routes }
         owed := IpLayerDropTo.nativeRechecked mem kept .V4 (core.cmp.impls.OrdU64.max now kept.now)
           q.owed },
-    run4, by rw [final], ?_, ?_⟩
+    run4, by rw [final], by rw [final], ?_, ?_⟩
   · unfold Whole.GatewaySet4
     dsimp only
     rw [hnow]
@@ -206,20 +207,22 @@ theorem set_gateway4_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   cases learned with
   | none =>
     obtain ⟨own, h, kept, take, keep, k⟩ := gateway4_own mem hinv now g
-    obtain ⟨after, q', run, clock, step, inv⟩ :=
+    obtain ⟨after, q', run, clock, ident4_eq, step, inv⟩ :=
       set_gateway4_recheck mem configured gw hinv held now g none kept _ k rfl
     exact ⟨{ s with host := after }, q',
       { set_eq := (set_gateway4_own mem s _ now g).mpr ⟨own, h, kept, take, keep, run, rfl⟩
         clock := clock
+        ident4_eq := ident4_eq
         step := step
         inv := inv }⟩
   | some r =>
     obtain ⟨own, h, kept, routes, take, keep, k, chosen⟩ := gateway4_learned mem hinv now g r
-    obtain ⟨after, q', run, clock, step, inv⟩ :=
+    obtain ⟨after, q', run, clock, ident4_eq, step, inv⟩ :=
       set_gateway4_recheck mem configured gw hinv held now g _ kept routes k chosen
     exact ⟨{ s with host := after }, q',
       { set_eq := (set_gateway4_learned mem s _ now g r).mpr ⟨own, h, kept, take, keep, run, rfl⟩
         clock := clock
+        ident4_eq := ident4_eq
         step := step
         inv := inv }⟩
 

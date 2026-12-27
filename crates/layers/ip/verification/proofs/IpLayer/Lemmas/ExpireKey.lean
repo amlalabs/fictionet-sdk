@@ -22,7 +22,8 @@ structure ArrivalPre
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop where
-  runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) pre q0
+  /-- The events run, and draw the Identifications of what they owe. -/
+  ids : IpLayerId4.IdsRun (hostOf c e4 e6 g4 g6) c q (IpLayerId4.hostIds s.host) pre q0 (IpLayerId4.hostIds s1.host)
   /-- Every event is the end of one reassembly, with what it owes. -/
   expiries : ∀ e ∈ pre, ExpiryAt e t
   /-- With nothing logged, nothing changes. -/
@@ -33,13 +34,20 @@ structure ArrivalPre
   reasm_sub : ∀ e ∈ q0.reasm, e ∈ q.reasm
   limit_kept : LimitKept pre s s1 q q0
 
+/-- The run of the events. -/
+theorem ArrivalPre.runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {t : Nat} {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {q q0 : Whole.State} {pre : List Whole.Ev} (before : ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre) :
+    Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) pre q0 :=
+  before.ids.runs
+
 /-- An arrival that ends no reassembly logs nothing ahead of its own event. -/
 theorem ArrivalPre.refl
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) :
     ArrivalPre mem c e4 e6 g4 g6 t s s q q [] :=
-  { runs := .nil rfl, expiries := fun _ h => (nomatch h), none_expired := fun _ => rfl,
+  { ids := .nil, expiries := fun _ h => (nomatch h), none_expired := fun _ => rfl,
     now_eq := fun h => absurd rfl h, reasm_sub := fun _ h => h, limit_kept := fun _ => ⟨rfl, rfl⟩ }
 
 /-- The events take nothing from another layer, give it nothing, and happen at `t`. -/
@@ -219,7 +227,7 @@ theorem expire_key_spec
       rwa [hfound.key_eq] at h
     refine ⟨s1, q1, es, {
       run := ?_,
-      arrival_pre := { runs := P.runs, expiries := P.expiries, none_expired := P.none_expired, now_eq := P.now_eq,
+      arrival_pre := { ids := P.ids, expiries := P.expiries, none_expired := P.none_expired, now_eq := P.now_eq,
                        reasm_sub := P.reasm_sub, limit_kept := P.limit_kept },
       inv := P.inv, inv6 := P.inv6, count := P.count_eq, data_max := P.data_max_eq,
       config := P.inv.cfgEq.trans hinv.cfgEq.symm, now_le := P.now_le, sent4 := P.sent4_eq,
@@ -228,7 +236,7 @@ theorem expire_key_spec
     · have hne : ¬ idx = s.reasm.count := fun h => by rw [h] at hlt; exact Nat.lt_irrefl _ hlt
       rw [expire_key_run mem s key eff idx hfind.ok_eq, ite_eq_right hne]
       exact P.run
-    · rcases (expiries_reasm P.runs P.expiries).2.1 e he with stays | ⟨ev, hev, ends⟩
+    · rcases (expiries_reasm P.ids.runs P.expiries).2.1 e he with stays | ⟨ev, hev, ends⟩
       · exact stays
       · rcases own with none_ | ⟨ev', single, ends'⟩
         · rw [none_] at hev; cases hev
@@ -242,7 +250,7 @@ theorem expire_key_spec
       ip_expire_spec mem c e4 e6 g4 g6 s q eff hinv hinv6 hunf heff_ge heff_lt
     refine ⟨s1, q1, es, {
       run := ?_,
-      arrival_pre := { runs := P.runs, expiries := P.expiries, none_expired := P.none_expired, now_eq := P.now_eq,
+      arrival_pre := { ids := P.ids, expiries := P.expiries, none_expired := P.none_expired, now_eq := P.now_eq,
                        reasm_sub := P.reasm_sub, limit_kept := P.limit_kept },
       inv := P.inv, inv6 := P.inv6, count := P.count_eq, data_max := P.data_max_eq,
       config := P.inv.cfgEq.trans hinv.cfgEq.symm, now_le := ?_, sent4 := P.sent4_eq,

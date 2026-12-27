@@ -56,6 +56,7 @@ structure ExpireKey4RoutedPost
   reasm_subset : ∀ e ∈ q0.reasm, e ∈ st.q.reasm
   /-- Each end of a reassembly has its reason, or its route. -/
   explained : AccountedRun c₀ st pre { st with q := q0 }
+  ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) pre { st with q := q0 } (IpLayerId4.hostIds s1.host)
 
 /-- `Ip.expire_key` on the key of an IPv4 datagram. -/
 theorem expire_key4_routed
@@ -106,7 +107,8 @@ theorem expire_key4_routed
     paths_eq := by rw [all.rest]
     redir_eq := all.redirect
     reasm_subset := all.kept
-    explained := swept.settings ▸ all.toEnded.accounted }⟩
+    explained := swept.settings ▸ all.toEnded.accounted
+    ids := swept.settings ▸ all.toEnded.ids }⟩
 
 #print axioms expire_key4_routed
 

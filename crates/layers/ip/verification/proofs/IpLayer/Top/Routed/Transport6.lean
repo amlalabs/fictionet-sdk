@@ -93,14 +93,14 @@ theorem arrive_transport6 {c₀ : Config} {h : Hosted}
           ∃ position, Accepted6 (hostConfigTaking h.host taken) (wire d.packet.val) protocol.val position) := by
   intro taken
   rcases at_.arrive_decoded6 now forward group decode (by rcases tail with ⟨_, is⟩ | ⟨_, _, is, _⟩ <;> rw [is] <;> nofun)
-    with ⟨s', st0, run, answered⟩ | ⟨s1, at1, clock, -, redirect, -, addressed, names, called⟩
+    with ⟨s', st0, run, answered⟩ | ⟨s1, at1, clock, -, redirect, idle, -, addressed, names, called⟩
   · exact ⟨.Done, s', st0, .none, run, answered, .inl ⟨rfl, rfl⟩⟩
   obtain ⟨whole, limit, -, -, to_, -, -⟩ := decode6_readback p header decode
   have there : destination6 (wire p.val) = natBytes 16 header.destination.val := by rw [destination6_eq _ whole.1, to_]
   rcases tail with ⟨offset, none_⟩ | ⟨protocol, offset, upper, other⟩
   · have walk : walked (hostConfigTaking h.host taken) (wire p.val) = .noNext := by
       rw [walked, walkFrom_taking]; exact noNext_of_decode decode none_
-    obtain ⟨st0, answered⟩ := at1.silent6 (now := callNow now) clock redirect group there
+    obtain ⟨st0, answered⟩ := at1.silent6 (now := callNow now) clock redirect idle group there
       (fun _ => recv6_silent (fun _ _ accepted => by cases walk.symm.trans accepted.2.2) fun _ input => by
         obtain ⟨_, here⟩ := input.2.2.1; cases walk.symm.trans here)
       (.inl (.inr (.inr (.inr (.inr (.inl walk))))))
@@ -116,7 +116,7 @@ theorem arrive_transport6 {c₀ : Config} {h : Hosted}
   rw [deliver_transport6 upper other] at called
   by_cases long : U32.max < header.end.val
   · rw [ite_eq_left long, bind_ok] at called
-    obtain ⟨st0, answered⟩ := at1.long6 clock redirect group decode upper long
+    obtain ⟨st0, answered⟩ := at1.long6 clock redirect idle group decode upper long
     exact ⟨.Done, s1, st0, .none, called, answered, .inl ⟨rfl, rfl⟩⟩
   rw [ite_eq_right long] at called
   have accepted : Accepted6 (hostConfigTaking h.host taken) (wire p.val) protocol.val offset.val :=
@@ -127,7 +127,7 @@ theorem arrive_transport6 {c₀ : Config} {h : Hosted}
   have grouped : ((if group then .Multicast else .Unicast : fictionet_interface_packets.LinkCast) != .Unicast) = group := by
     cases group <;> simp
   rw [grouped] at received
-  obtain ⟨st0, answered⟩ := at1.answers_recv6 (now := callNow now) clock redirect group there
+  obtain ⟨st0, answered⟩ := at1.answers_recv6 (now := callNow now) clock redirect idle group there
     (out := .transport protocol.val record)
     (fun _ => ⟨.inl ⟨received, fun ⟨_, icmp⟩ => other (UScalar.eq_of_val_eq (Walk.upper.inj (accepted.2.2.symm.trans icmp.2.2)).1),
       fun position kept => (Whole.Accepted6.not_fragment accepted position kept).elim⟩, rfl⟩)

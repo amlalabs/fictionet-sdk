@@ -50,7 +50,8 @@ private theorem overwrite_len (b v : Bytes) (off : Nat) (h : off + v.length ≤ 
   simp only [List.length_append, ht, hd]
   omega
 
-private theorem withChecksum_len (b : Bytes) (off : Nat) (h : off + 2 ≤ b.length) :
+/-- A checksum written where there is room for it leaves the length. -/
+theorem withChecksum_len (b : Bytes) (off : Nat) (h : off + 2 ≤ b.length) :
     (withChecksum b off).length = b.length := by
   unfold withChecksum
   dsimp only

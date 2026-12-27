@@ -27,7 +27,7 @@ def join : IpGroupCall where
 def joining : IpNativeRoutedEv := .evolved (.setting (.group join))
 
 theorem joined_reached : IpNativeRoutedRuns settings addresses [] [] noAddress6 [joining] (join.state start) :=
-  .snoc start_reached
+  .snoc start_reached.runsAny
     ⟨⟨⟨.added ⟨by decide, by unfold mldReportableGroup; decide⟩ (by decide) (by decide), rfl⟩, rfl, rfl, rfl⟩,
     IpEvolvedEv.noEnd4 rfl⟩
 

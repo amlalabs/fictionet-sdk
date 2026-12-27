@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
@@ -20,13 +21,6 @@ namespace StackGlue.Poll
 section UnifiedIpCoreOps
 
 variable {R MB : Usize}
-
-private theorem unified_forall₂_snoc {α β : Type} {P : α → β → Prop}
-    {xs : List α} {ys : List β} {x : α} {y : β}
-    (h : List.Forall₂ P xs ys) (hxy : P x y) : List.Forall₂ P (xs ++ [x]) (ys ++ [y]) := by
-  induction h with
-  | nil => exact .cons hxy .nil
-  | cons hab _ ih => exact .cons hab ih
 
 theorem ipNativeUnifiedRel_want_of_header_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -98,19 +92,11 @@ theorem ipNativeUnifiedRel_prepared_emit_quiet
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
   obtain ⟨⟨c, e4, e6, r4, r6, state, related⟩, htail⟩ := rel
-  obtain ⟨s', out', frame, keep4, keep6, after, ran, _, hdown, step1, stepAge,
-      inv', routesKept, reasmKept, nowEq, agedEq⟩ :=
+  obtain ⟨s', out', frame, keep4, keep6, q', ran, hdown, ids, inv', routesKept, reasmKept, nowEq, agedEq⟩ :=
     ipNativeRoutedInv_prepared_emit now out related.cfgBase related.addrs4Eq related.inv front length (fits related)
-  have hRedirEq := ip_emit_keeps_redirect ran
   let effVal := max (Machines.callTime now) s.host.now.val
   let ev : IpNativeRoutedEv := .evolved (.configuredOut effVal frame)
   let ageEvent : IpNativeRoutedEv := .evolved (.normal (.age effVal keep4 keep6))
-  have hRuns : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
-      (l ++ [ev, ageEvent]) after := by
-    rw [show l ++ [ev, ageEvent] = (l ++ [ev]) ++ [ageEvent] by simp]
-    exact (related.runs.snoc step1).snoc stepAge
-  have hRunsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev, ageEvent]) after :=
-    runs_any_start hRuns
   have effClock : effVal = r.clock l now := by
     rw [show r.clock l now = max (Machines.callTime now) (r.latest l) by rfl, ← related.now_eq]
   have hAt : r.At (r.clock l now) [ev, ageEvent] := by
@@ -121,62 +107,19 @@ theorem ipNativeUnifiedRel_prepared_emit_quiet
     · obtain rfl := List.mem_singleton.mp member
       change some effVal = some t at timedEvent
       exact (Option.some.inj timedEvent).symm.trans effClock
-  have hB : [ev, ageEvent].flatMap (ipNativeRoutedBelow c₀) = [] := rfl
-  have hA : [ev, ageEvent].flatMap (ipNativeRoutedAbove c₀) = [] := rfl
-  have hU : [ev, ageEvent].flatMap (ipNativeRoutedUp c₀) = [] := rfl
-  have hD : [ev, ageEvent].flatMap (ipNativeRoutedDown c₀) = [.frame frame] := rfl
-  have hKept : Kept r RfcFormIpReading.ipReading (l ++ [ev, ageEvent])
-      (h ++ [.down (.unit hd.requested out'.val)]) := by
-    refine ⟨⟨_, hRunsInit⟩, ?_, ?_, ?_, ?_⟩
-    · simpa [tookBelow_append, tookBelow, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps,
-        hB, List.flatMap_append] using related.kept.below
-    · simpa [tookAbove_append, tookAbove, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps,
-        hA, List.flatMap_append] using related.kept.above
-    · simpa [Machines.Rfc.madeUp, ups_append, ups, Ev.asUp, List.filterMap_cons, List.filterMap_nil,
-        r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, hU, List.flatMap_append] using related.kept.up
-    · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
-        List.filterMap_nil, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using
-        unified_forall₂_snoc related.kept.down hdown
-  have hMtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
-  refine ⟨s', out', [ev, ageEvent], ran, ⟨⟨c, e4, e6, r4, r6, after, ?_⟩,
+  have after := related.of_routed_suffix (xs := [.down (.unit hd.requested out'.val)]) ids
+    (related.hops_after ids.runs) inv' (by same_settled)
+    (SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws ran)).limit4_eq (ip_emit_keeps_redirect ran) routesKept
+    (reasmKept ▸ related.v6_entries)
+    (by
+      rw [IpLayerTop.latest_append, nowEq, ← related.now_eq]
+      change _ = max s.host.now.val (max effVal (max effVal 0))
+      omega)
+    (agedEq.trans nowEq.symm) rfl rfl .nil (.cons hdown .nil)
+  exact ⟨s', out', [ev, ageEvent], ran, ⟨⟨c, e4, e6, r4, r6, _, after⟩,
     htail.append (fun e he => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at he
-      rcases he with rfl | rfl <;> simp [ev, ageEvent, IpEvQuiet])⟩, hAt, ?_⟩
-  · have ⟨⟨⟨_, _, _, stateEq⟩, _⟩, _⟩ := stepAge
-    have hShape : after = { state with q := after.q } := by
-      rw [stateEq]; rfl
-    exact {
-      cfgBase := by show c = { after.settings c₀ with gateway4 := after.gateway4, gateway6 := c.gateway6 }
-                    rw [hShape]; exact related.cfgBase
-      addrs4Eq := by show after.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
-      routes4Eq := by show after.tried4 = r4; rw [hShape]; exact related.routes4Eq
-      routes6Eq := by show after.tried6 = r6; rw [hShape]; exact related.routes6Eq
-      tables := by show liveTables _ = (after.routes4, after.routes6); rw [hShape]; exact .trans (by keeps_tables) related.tables
-      places := related.places.kept (by keeps_places)
-      runs := hRuns
-      inv := by rw [hShape]; exact inv'
-      noStale4 := related.noStale4.imp id (fun hns e hm hv4 => by
-        rw [hRedirEq]; exact hns e (routesKept ▸ hm) hv4)
-      clean6 := related.clean6.of_same_routes routesKept
-      v6_entries := by show ReasmV6Inv _ after.q.reasm; rw [reasmKept]; exact related.v6_entries
-      kept := hKept
-      control := related.control.after (.snoc (log := [_]) (.snoc (log := []) (.nil rfl) step1) stepAge)
-      left := related.left.append (by simp)
-      noRedirect := related.noRedirect_after hRedirEq.trans
-      hops := related.hops_after (.snoc (log := [_]) (.snoc (log := []) (.nil rfl) step1) stepAge)
-      errors := related.errors_after (SameFitted.of (IpLayerTop.emit_reads StackDriven.ipMem_laws ran)).limit4_eq
-      now_eq := by
-        change s'.host.now.val = r.latest (l ++ [ev, ageEvent])
-        have hLatest : r.latest [ev, ageEvent] = effVal := by
-          change r.latest ([ev] ++ [ageEvent]) = _
-          rw [IpLayerTop.latest_append, latest_singleton_some _ _ _ rfl,
-            latest_singleton_some _ _ _ rfl, Nat.max_self]
-        rw [IpLayerTop.latest_append, hLatest, nowEq, ← related.now_eq]
-        exact (Nat.max_eq_right (Nat.le_max_right _ _)).symm
-      aged := agedEq.trans nowEq.symm }
-  · exact ipNativeRouted_onTime_of_runs related.runsInit
-      (fun k a member _ => related.inv.sound k a member) hRunsInit inv'.heldNone
-      (inv'.owedFits hMtu) hAt
+      rcases he with rfl | rfl <;> simp [ev, ageEvent, IpEvQuiet])⟩, hAt, related.onTime after hAt⟩
 
 /-- Consume the prepared head frame and record its emitted wire bytes on
 `IpNativeUnifiedRel`, emitting `.evolved (.configuredOut eff frame)` followed
@@ -214,61 +157,19 @@ theorem ipNativeUnifiedRel_prepared_unsent_quiet
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
   obtain ⟨⟨c, e4, e6, r4, r6, state, related⟩, htail⟩ := rel
-  obtain ⟨s', frame, next, ran, hreq, step, inv', routesKept, reasmKept, nowEq, agedEq⟩ :=
+  obtain ⟨s', frame, q', ran, hreq, ids, inv', routesKept, reasmKept, nowEq, agedEq⟩ :=
     ipNativeRoutedInv_prepared_unsent now why related.cfgBase related.inv front
-  have hRedirEq := ip_unsent_keeps_redirect ran
   let ev : IpNativeRoutedEv :=
     .evolved (.configuredOutUnsent frame (RfcFormIpReading.ipSendRefusalOf why))
-  have hRuns := related.runs.snoc step
-  have hRunsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) next :=
-    runs_any_start hRuns
   have hAt : r.At (r.clock l now) [ev] := fun x hx _ ht => by
     simp only [List.mem_singleton] at hx; subst hx; cases ht
-  have hKept : Kept r RfcFormIpReading.ipReading (l ++ [ev])
-      (h ++ [.down (.request hd.requested), .unsent why]) := by
-    refine ⟨⟨_, hRunsInit⟩, ?_, ?_, ?_, ?_⟩
-    · simpa [tookBelow_append, tookBelow, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps,
-        ipNativeRoutedBelow, ipEvolvedBelow, ev, RfcFormIpReading.ipReading, List.flatMap_append]
-        using congrArg (· ++ [Whole.Below.unsent (RfcFormIpReading.ipSendRefusalOf why)]) related.kept.below
-    · simpa [tookAbove_append, tookAbove, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps,
-        ipNativeRoutedAbove, ipEvolvedAbove, ev, List.flatMap_append] using related.kept.above
-    · simpa [Machines.Rfc.madeUp, ups_append, ups, Ev.asUp, List.filterMap_cons, List.filterMap_nil,
-        r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedUp, ipEvolvedUp, ev,
-        List.flatMap_append] using related.kept.up
-    · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
-        List.filterMap_nil, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedDown,
-        ipEvolvedDown, ev, List.flatMap_append] using unified_forall₂_snoc related.kept.down hreq
-  have hMtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
-  have ⟨⟨_, _, _, _, stateEq⟩, _⟩ := step
-  have hShape : next = { state with q := next.q } := by
-    rw [stateEq]
-  refine ⟨s', [ev], ran, ⟨⟨c, e4, e6, r4, r6, next, {
-    cfgBase := by show c = { next.settings c₀ with gateway4 := next.gateway4, gateway6 := c.gateway6 }
-                  rw [hShape]; exact related.cfgBase
-    addrs4Eq := by show next.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
-    routes4Eq := by show next.tried4 = r4; rw [hShape]; exact related.routes4Eq
-    routes6Eq := by show next.tried6 = r6; rw [hShape]; exact related.routes6Eq
-    tables := by show liveTables _ = (next.routes4, next.routes6); rw [hShape]; exact .trans (by keeps_tables) related.tables
-    places := related.places.kept (by keeps_places)
-    runs := hRuns
-    inv := by rw [hShape]; exact inv'
-    noStale4 := related.noStale4.imp id (fun hns e hm hv4 => by
-      rw [hRedirEq]; exact hns e (routesKept ▸ hm) hv4)
-    clean6 := related.clean6.of_same_routes routesKept
-    v6_entries := by show ReasmV6Inv _ next.q.reasm; rw [reasmKept]; exact related.v6_entries
-    kept := hKept
-    control := related.control.step step
-    left := related.left.append (by simp)
-    noRedirect := related.noRedirect_after hRedirEq.trans
-    hops := related.hops_step step
-    errors := related.errors_after
-    now_eq := by
-      rw [nowEq, related.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
-    aged := by show next.q.aged = s'.host.now.val; rw [agedEq, nowEq]; exact related.aged }⟩,
-    htail.snoc (by simp [ev, IpEvQuiet])⟩, hAt,
-    ipNativeRouted_onTime_of_runs related.runsInit
-      (fun k a member _ => related.inv.sound k a member) hRunsInit inv'.heldNone
-      (inv'.owedFits hMtu) hAt⟩
+  have after := related.of_routed_suffix (xs := [.down (.request hd.requested), .unsent why]) ids
+    (related.hops_after ids.runs) inv' (by same_settled) (by keeps_limit4) (ip_unsent_keeps_redirect ran) routesKept
+    (reasmKept ▸ related.v6_entries)
+    (by rw [nowEq, related.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero])
+    (by rw [agedEq, nowEq]; exact related.aged) rfl rfl .nil (.cons hreq .nil)
+  exact ⟨s', [ev], ran, ⟨⟨c, e4, e6, r4, r6, _, after⟩, htail.snoc (by simp [ev, IpEvQuiet])⟩, hAt,
+    related.onTime after hAt⟩
 
 /-- Discard the prepared head frame on `IpNativeUnifiedRel`, recording its
 request and refusal via `.evolved (.configuredOutUnsent ...)`. -/

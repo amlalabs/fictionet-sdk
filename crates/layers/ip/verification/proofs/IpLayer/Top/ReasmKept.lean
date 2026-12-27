@@ -81,8 +81,7 @@ theorem wrap_reasm {send out out'}
 
 theorem emit_reasm {out out'} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
     ip'.reasm = ip.reasm := by
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  iterate 4 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
   rfl
 

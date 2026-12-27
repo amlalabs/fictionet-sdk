@@ -24,20 +24,20 @@ theorem IpEvolvedState.after_of_below (c₀ : Config) {st : IpEvolvedState} {ev 
     | true => exact absurd (List.mem_singleton_self _) (told hop)
   | _ => rfl
 
-/-- `IpEvolvedStep.counted` for an event that leaves the default route in use. -/
-theorem IpEvolvedStep.counted_stays {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev}
+/-- `IpEvolvedStep.any` for an event that leaves the default route in use. -/
+theorem IpEvolvedStep.any_stays {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev}
     (quiet : ¬ ev.SetsHost) (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
-    (step : CountedIds4 c₀ (Whole.Step ((st.hosts c₀).now st.q) ipChoices) st.q ev q')
+    (step : AnyIds4 (Whole.Step ((st.hosts c₀).now st.q) ipChoices) st.q ev q')
     (stays : st.after ev q' = { st with q := q' } := by rfl) :
     IpEvolvedStep c₀ st (.normal ev) { st with q := q' } :=
-  stays ▸ .counted quiet q' ordinary step
+  stays ▸ .any quiet q' ordinary step
 
 /-- `IpEvolvedStep.normal` for an event that leaves the default route in use. -/
 theorem IpEvolvedStep.normal_stays {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev}
     (quiet : ¬ ev.SetsHost) (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
     (step : Whole.Step ((st.hosts c₀).now st.q) ipChoices st.q ev q')
-    (silent : ev.readsIds4 = false := by reads_no_ids4) (stays : st.after ev q' = { st with q := q' } := by rfl) :
+    (stays : st.after ev q' = { st with q := q' } := by rfl) :
     IpEvolvedStep c₀ st (.normal ev) { st with q := q' } :=
-  .counted_stays quiet q' ordinary (.quiet step silent) stays
+  .any_stays quiet q' ordinary (.of_step step) stays
 
 end IpLayerTop

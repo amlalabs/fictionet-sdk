@@ -427,25 +427,25 @@ theorem answer6_held {c : HostConfig} {ch : Choices} {now : Nat} {st st' : HostP
     | _ => exact none_owed owes.1
 
 /-- What `rfc/ip` rejects an IPv6 packet with goes from one of the node's unicast addresses. -/
-theorem reject6_held {ch : Choices} {now : Nat} {past : List Nat} {p : List UInt8} {group : Bool}
+theorem reject6_sent {ch : Choices} {now : Nat} {past : List Nat} {p : List UInt8} {group : Bool}
     {e : Ipv6Error} {owe : Option StackBoundary.Frame} (answer : Reject6 cfg ch now past p group e owe) :
-    ∀ f, owe = some f → OwedSourceHeld cfg f := by
+    ∀ f, owe = some f → Sent6 cfg f := by
   rintro f rfl
   obtain ⟨_, report, ⟨_, sent⟩, shape⟩ := answer
   cases report with
   | none => cases shape
-  | some r => exact (report6_sent rfl sent shape.1).held
+  | some r => exact report6_sent rfl sent shape.1
 
 /-- What `rfc/ip` answers a packet handed back with goes from one of the node's unicast addresses. -/
-theorem handBack6_held {ch : Choices} {now : Nat} {past : List Nat} {p : List UInt8} {group : Bool}
+theorem handBack6_sent {ch : Choices} {now : Nat} {past : List Nat} {p : List UInt8} {group : Bool}
     {why : HandBack} {owe : Option StackBoundary.Frame}
     (answer : HandBack6 cfg ch now past p group why owe) :
-    ∀ f, owe = some f → OwedSourceHeld cfg f := by
+    ∀ f, owe = some f → Sent6 cfg f := by
   rintro f rfl
   obtain ⟨_, _, _, _, report, _, _, sent, shape⟩ := answer
   cases report with
   | none => cases shape
-  | some r => exact (report6_sent rfl sent shape.1).held
+  | some r => exact report6_sent rfl sent shape.1
 
 /-- The messages owed after a route changed keep their octets, so their sources. -/
 theorem forall₂_held {owed owed' : List StackBoundary.Frame} {st : HostPaths}
@@ -481,7 +481,7 @@ theorem step_owedSource {ch : Choices} {q q' : State} {e : Ev} (step : Step cfg 
     refine both held (fun f member => ?_)
     have some_ := Option.mem_toList.mp member
     rcases answer with sent | silent
-    · exact reject6_held sent f some_
+    · exact (reject6_sent sent f some_).held
     · rw [silent.1] at some_; cases some_
   case icmp6 =>
     obtain ⟨_, _, _, _, accepted, answer, rfl⟩ := step
@@ -498,7 +498,7 @@ theorem step_owedSource {ch : Choices} {q q' : State} {e : Ev} (step : Step cfg 
     refine both held (fun f member => ?_)
     have some_ := Option.mem_toList.mp member
     rcases answer with sent | silent
-    · exact handBack6_held sent f some_
+    · exact (handBack6_sent sent f some_).held
     · rw [silent.1] at some_; cases some_
   case expireReasm4 =>
     obtain ⟨_, _, _, _, _, answer, rfl⟩ := step
@@ -521,7 +521,7 @@ theorem step_owedSource {ch : Choices} {q q' : State} {e : Ev} (step : Step cfg 
     refine both held (fun f member => ?_)
     have some_ := Option.mem_toList.mp member
     rcases answer with sent | silent
-    · exact reject6_held sent f some_
+    · exact (reject6_sent sent f some_).held
     · rw [silent.1] at some_; cases some_
   case out =>
     obtain ⟨rest, _, front, _, _, _, _, after⟩ := step

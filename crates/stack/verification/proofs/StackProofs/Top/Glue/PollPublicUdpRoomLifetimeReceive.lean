@@ -66,8 +66,7 @@ private theorem ip_packet_aged (storage : UdpStorageLaws (memOf udp)) (entriesLa
     unfold deliver_ip_held at held
     obtain ⟨record, _, held⟩ := Library.bind_ok_inv held
     obtain ⟨⟨mid, _⟩, handed, held⟩ := Library.bind_ok_inv held
-    obtain ⟨⟨_, _⟩, read, held⟩ := Library.bind_ok_inv held
-    pop held; cases (Library.ok_pair_inj held).2
+    obtain ⟨_, _, read⟩ := Library.bind_ok_inv held
     have first : UdpTableAged udp heard.udp mid.udp := by
       cases record with
       | none => cases (Library.ok_pair_inj handed).1; exact .refl _

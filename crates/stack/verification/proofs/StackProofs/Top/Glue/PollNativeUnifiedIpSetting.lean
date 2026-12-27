@@ -1,4 +1,6 @@
+import IpLayer.Top.Runs.GroupAtomic4
 import IpLayer.Top.Runs.GroupHop4
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollEntryIpSettingEvolved
 import StackProofs.Top.Glue.PollPublicMulticastApplication
@@ -54,19 +56,18 @@ theorem IpNativeEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : Addr
 setting but the reassembly timeout, which IP answers. -/
 theorem IpNativeUnifiedAt.kept_setting
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st} {st' : IpEvolvedState} {ev : IpSettingEv}
+    {i : Whole.Ids4}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (step : IpSettingStep c₀ st ev st') (quiet : ∀ ms ok, ev ≠ .timeout ms ok) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
-      (l ++ [.evolved (.setting ev)]) st' ∧
+    (step : IpSettingStep c₀ st ev st') (ids : RoutedIds c₀ st (IpLayerId4.hostIds s.host) (.evolved (.setting ev)) st' i)
+    (quiet : ∀ ms ok, ev ≠ .timeout ms ok) :
+    RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ [.evolved (.setting ev)]) st' ∧
     Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       (l ++ [.evolved (.setting ev)]) h ∧
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ [.evolved (.setting ev)]) =
       (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l ∧
     Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ [.evolved (.setting ev)]) st' := by
-  have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
-      (l ++ [.evolved (.setting ev)]) st' := .snoc atSt.runs ⟨step, IpEvolvedEv.noEnd4 rfl⟩
-  have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.evolved (.setting ev)]) st' :=
-    runs_any_start runs
+  have logged : IpNativeRoutedStep c₀ st (.evolved (.setting ev)) st' := ⟨step, IpEvolvedEv.noEnd4 rfl⟩
+  have runs := atSt.runs.snoc logged ids
   have above : ipNativeRoutedAbove c₀ (.evolved (.setting ev)) = [] := by
     cases ev with
     | timeout ms ok => exact absurd rfl (quiet ms ok)
@@ -75,15 +76,8 @@ theorem IpNativeUnifiedAt.kept_setting
     cases ev with
     | timeout ms ok => exact absurd rfl (quiet ms ok)
     | _ => rfl
-  refine ⟨runs, ⟨⟨_, init⟩,
-      by simpa [ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedBelow, ipEvolvedBelow,
-          List.flatMap_append] using atSt.kept.below,
-      by simpa [ipNativeRoutedRfc, Machines.Rfc.ofSteps, above,
-          List.flatMap_append] using atSt.kept.above,
-      by simpa [Machines.Rfc.madeUp, ipNativeRoutedRfc, Machines.Rfc.ofSteps, up,
-          List.flatMap_append] using atSt.kept.up,
-      by simpa [Machines.Rfc.madeDown, ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedDown,
-          ipEvolvedDown, List.flatMap_append] using atSt.kept.down⟩, ?_, atSt.control.step ⟨step, IpEvolvedEv.noEnd4 rfl⟩⟩
+  refine ⟨runs, kept_native_routed_silent runs atSt.kept (List.forall_mem_singleton.mpr ⟨rfl, above, up, rfl⟩), ?_,
+    atSt.control.step logged⟩
   rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
 
 /-- The addresses the relation names are the live ones. -/
@@ -147,7 +141,10 @@ theorem IpNativeUnifiedAt.group_step
           · cases added)
   have step : IpSettingStep c₀ st (.group change) (change.state st) := ⟨tables, by rw [whole.six.held, ← live6]; rfl,
     groupCallOf_born atSt.multicastReady (live4.trans atSt.addrs4Eq.symm) whole.ringFrozen, rfl⟩
-  obtain ⟨runs, history, latest, control⟩ := atSt.kept_setting step (fun _ _ same => by cases same)
+  have idle : (IpLayerId4.hostIds before.ip.host).Idle (IpLayerId4.hostIds out.ip.host) :=
+    IpLayerId4.hostIds_idle (by rw [kept]) (by rw [now])
+  obtain ⟨runs, history, latest, control⟩ := atSt.kept_setting step
+    ⟨idle.now, idle.left, .inl ⟨idle.counters, change.bornIn_atomic st⟩⟩ (fun _ _ same => by cases same)
   exact { atSt with
     places := atSt.places.kept (by rw [kept]; rfl), tables := .trans (by rw [kept]; rfl) atSt.tables, runs := runs, inv := inv
     noStale4 := by rw [redirect]; exact atSt.noStale4

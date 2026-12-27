@@ -404,45 +404,6 @@ theorem network_told_eq {s s' : Network R MB} {now : U64} {x}
   cases Library.ok_inj h
   exact ⟨u', hu', rfl⟩
 
-theorem network_release_eq {s s' : Network R MB} {now : U64} {k}
-    (h : (networkTakes R MB).HoldsInst.release s now k = ok s') :
-    ∃ u', (ipTakes R MB).HoldsInst.release s.upper now k = ok u' ∧ s' = { s with upper := u' } := by
-  change (do let u' ← (ipTakes R MB).HoldsInst.release s.upper now k; ok { s with upper := u' }) = ok s' at h
-  obtain ⟨u', hu', h⟩ := Library.bind_ok_inv h
-  cases Library.ok_inj h
-  exact ⟨u', hu', rfl⟩
-
-private theorem heldOn_network_ipCeiling_to_base {T : U64} {s : Network R MB} {h} {now : U64}
-    (held : HeldOn (networkTakes R MB) (pairBack bk₂)
-      (Unlessoned ipLessonCall ipLessonAnswer
-        (ChainInv linkTakes (ipTakes R MB) (fun s h => ∃ l, Rel₁ s l h) (IpRelAtCeiling Rel₂ T)))
-      s h now) :
-    HeldOn (networkTakes R MB) (pairBack bk₂)
-      (Unlessoned ipLessonCall ipLessonAnswer
-        (ChainInv linkTakes (ipTakes R MB) (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h)))
-      s h now ∧ s.upper.host.now.val ≤ callTime T := by
-  have toBase : ∀ {t k}, Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv linkTakes (ipTakes R MB) (fun s h => ∃ l, Rel₁ s l h) (IpRelAtCeiling Rel₂ T)) t k →
-      Unlessoned ipLessonCall ipLessonAnswer
-        (ChainInv linkTakes (ipTakes R MB) (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h)) t k :=
-    fun ⟨hC, hc, heq⟩ => ⟨hC, (chainInv_ipCeiling_to_base hc).1, heq⟩
-  have hClk : s.upper.host.now.val ≤ callTime T := by
-    obtain ⟨s', hrel, ⟨_, hc, _⟩⟩ := held.drop
-    obtain ⟨u', hu', rfl⟩ := network_release_eq hrel
-    have hr := IpLayerTop.release_host (ipMem R MB) s.upper s.upper.host now none (fun _ _ => by simp)
-    change Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release (ipMem R MB) s.upper now none = ok u' at hu'
-    rw [hu', bind_ok] at hr
-    have hHost : u'.host = s.upper.host := by simpa using congrArg Ip.host (Library.ok_inj hr)
-    have hle := (chainInv_ipCeiling_to_base hc).2
-    simpa [hHost] using hle
-  refine ⟨⟨?_, ?_⟩, hClk⟩
-  · obtain ⟨s', er, hi⟩ := held.drop; exact ⟨s', er, toBase hi⟩
-  · obtain ⟨o, eo, ko⟩ := held.held
-    refine ⟨o, eo, fun x hx => ?_⟩
-    obtain ⟨⟨s', er, hi⟩, kr⟩ := ko x hx
-    exact ⟨⟨s', er, toBase hi⟩, fun why hw =>
-      let ⟨k', ek, s'', er', hi'⟩ := kr why hw; ⟨k', ek, s'', er', toBase hi'⟩⟩
-
 /-- Inner Link-IP `JoinCalls` lifted to `IpRelAtCeiling Rel₂ T`. -/
 theorem AdmittedClockJoinedBundle.innerJoinCallsAt (bundle : Bundle) (T : U64) :
     JoinCalls linkTakes.LayerInst (ipTakes R MB).LayerInst (IpRelAtCeiling Rel₂ T) where
@@ -481,25 +442,15 @@ theorem AdmittedClockJoinedBundle.outerJoinLessonsAt (bundle : Bundle) (T : U64)
       (pairBack bk₂) (pairBackUp (fun _ _ => True) (fun _ _ => True))
       (fun now => now = T) (fun _ => True) := by
   have hT : callTime T = T.val := callTime_eq_val_of_lt_max hCap
-  refine ⟨⟨⟨bundle.join.learned, ?_⟩, ?_, fun _ held => bundle.join.held trivial held⟩,
+  refine ⟨⟨⟨bundle.join.learned, ?_⟩, fun _ held => bundle.join.held trivial held⟩,
     fun _ hL hR hi => bundle.join.compat trivial hL hR hi⟩
-  · rintro l h now x hnow ⟨hC, hc, heq⟩ hv
-    subst now
-    obtain ⟨hcBase, hclk⟩ := chainInv_ipCeiling_to_base hc
-    obtain ⟨l', htold, ⟨hC', hc', heq'⟩⟩ := bundle.join.told trivial ⟨hC, hcBase, heq⟩ hv
-    obtain ⟨u', hptb, rfl⟩ := network_told_eq htold
-    exact ⟨_, htold, hC', chainInv_ipCeiling_of_base hc'
-      (hT.symm ▸ ip_path_too_big_clock_le hptb (hT ▸ hclk) le_rfl), heq'⟩
-  · rintro l l' h h' now x k hnow held hrel ⟨hC', hc', heq'⟩ hv
-    subst now
-    obtain ⟨heldBase, hclk⟩ := heldOn_network_ipCeiling_to_base held
-    obtain ⟨l₁, l₂, htold, hrel', ⟨hC2, hc2, heq2⟩⟩ :=
-      bundle.join.release trivial heldBase hrel ⟨hC', (chainInv_ipCeiling_to_base hc').1, heq'⟩ hv
-    obtain ⟨u₁, hptb, rfl⟩ := network_told_eq htold
-    obtain ⟨u₂, hrelIp, rfl⟩ := network_release_eq hrel'
-    have hclk1 : u₁.host.now.val ≤ T.val := ip_path_too_big_clock_le hptb (hT ▸ hclk) le_rfl
-    exact ⟨_, _, htold, hrel', hC2, chainInv_ipCeiling_of_base hc2
-      (hT.symm ▸ ip_release_clock_le hrelIp hclk1 le_rfl), heq2⟩
+  rintro l h now x hnow ⟨hC, hc, heq⟩ hv
+  subst now
+  obtain ⟨hcBase, hclk⟩ := chainInv_ipCeiling_to_base hc
+  obtain ⟨l', htold, ⟨hC', hc', heq'⟩⟩ := bundle.join.told trivial ⟨hC, hcBase, heq⟩ hv
+  obtain ⟨u', hptb, rfl⟩ := network_told_eq htold
+  exact ⟨_, htold, hC', chainInv_ipCeiling_of_base hc'
+    (hT.symm ▸ ip_path_too_big_clock_le hptb (hT ▸ hclk) le_rfl), heq'⟩
 
 /-- Outer Network-Transports `JoinResolution` lifted to `IpRelAtCeiling Rel₂ T` at
 `okT := fun now => now = T`. -/
@@ -558,7 +509,7 @@ theorem AdmittedClockJoinedBundle.networkLawfulAt (bundle : Bundle) (T : U64) (h
       sz₂ sz₁d (fun now => now = T)
       (ChainInside linkTakes (ipTakes R MB) (fun _ _ => False) (fun _ _ => False)) :=
   chain_lawful (tells := StackHeadlineJoin.linkTold) (learns := StackHeadlineJoin.ipLearns (ipMem R MB))
-    (StackHeadlineJoin.link_ip_lessons (ipMem R MB) (okT := fun now => now = T)).toHeldLessons
+    (StackHeadlineJoin.link_ip_lessons (ipMem R MB) (backM := bk₁) (okT := fun now => now = T)).toHeldLessons
     (bundle.innerJoinCallsAt T) (bundle.innerResAt T)
     (Lawful.weaken_okT (fun _ _ => trivial) bundle.m₁.lawful)
     (Answers.weaken_okT (fun _ _ => trivial) bundle.m₁.answers)

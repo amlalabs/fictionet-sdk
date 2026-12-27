@@ -140,15 +140,11 @@ private theorem header_spec_v6_now
               show q.aged ≤ eff.val; have := hinv.limitLeNow; have := hinv.agedLe; have := hw6.now_val; omega
             case nowBelowMax =>
               show eff.val < U64.max; have := hinv.nowBelowMax; have := hw6.now_val; omega
-            case sent4Ids =>
-              exact hinv.sent4Ids.advance (by
-                show s.host.now.val ≤ eff.val
-                have := hw6.now_val
-                omega)
             case paths => exact hpaths'
             case pmtu => exact hinv.pmtu.withPaths hcache'.2.2.1)
     exact ⟨s', out', .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',
-      hw6.wrap_eq, hwb.length_eq, hwb.drop_eq, .of_step hstep, rfl, rfl, rfl, rfl, rfl, hw6.now_val, rfl, rfl, rfl, hinv'⟩
+      hw6.wrap_eq, hwb.length_eq, hwb.drop_eq, .of_step hstep, rfl, rfl, rfl, rfl, rfl, hw6.now_val, rfl, rfl, rfl, hinv',
+      .silent rfl (IpLayerId4.hostIds_idle rfl (by have := hw6.now_val; simp only [s']; omega))⟩
   · have hnh_eq : addrOf hd.requested.next_hop = natBytes 16 nh.val := by
       simp [hd, addrOf, u128_to_be_bytes_wire]
     intro t why
@@ -620,7 +616,7 @@ theorem wrap_ipv4_admitted
         Host.identification_lifetime mem s.host = ok lifetime ∧
         id4.Identifications.take s.host.ident4
           ⟨core.num.U32.from_be_bytes src, core.num.U32.from_be_bytes dst, rq.protocol⟩
-          clock lifetime = ok (id, s'.host.ident4) ∧ d.header.identification.toNat = id.val) := by
+          clock lifetime (s.host.icmp.len > 0#usize) = ok (id, s'.host.ident4) ∧ d.header.identification.toNat = id.val) := by
   let clock := if callNow now > s.host.now then callNow now else s.host.now
   have clockEq : (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) =
       ok clock := by unfold clock; split <;> rfl
@@ -651,18 +647,18 @@ theorem wrap_ipv4_admitted
   rcases cache : s.host.last4 with ⟨c, _⟩
   simp only [uncurry_apply_pair, source, destination, lift, bind_ok, cache] at run
   obtain ⟨host, cacheEq, run⟩ := CodecMeaning.bind_eq_ok run
-  have kept : host.ident4 = s.host.ident4 ∧ host.now = clock ∧
+  have kept : host.ident4 = s.host.ident4 ∧ host.now = clock ∧ host.icmp = s.host.icmp ∧
       Host.identification_lifetime mem host = Host.identification_lifetime mem s.host ∧
       Host.send_df4 mem host rq.df_mode (core.num.U32.from_be_bytes dst) =
         Host.send_df4 mem { s.host with now := clock } rq.df_mode (core.num.U32.from_be_bytes dst) := by
     split at cacheEq
     · obtain ⟨_, _, rfl⟩ := IpEffect.cache_hop4_writes cacheEq
-      exact ⟨rfl, rfl, rfl, by cases rq.df_mode <;> rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, by cases rq.df_mode <;> rfl⟩
     · simp only [ok.injEq] at cacheEq
       subst host
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨df, selected, run⟩ := CodecMeaning.bind_eq_ok run
-  rw [kept.2.2.2] at selected
+  rw [kept.2.2.2.2] at selected
   cases df with
   | Set =>
     simp only [bind_ok] at run
@@ -678,8 +674,8 @@ theorem wrap_ipv4_admitted
     simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at made
     obtain ⟨rfl, rfl⟩ := made
     simp only [bind_ok] at run
-    rw [kept.2.2.1] at life
-    rw [kept.1, kept.2.1] at take
+    rw [kept.2.2.2.1] at life
+    rw [kept.1, kept.2.1, kept.2.2.1] at take
     obtain ⟨d, enc, total, mf, off, clear, ident, table⟩ :=
       finish { host with ident4 := ids } _ run
     refine ⟨d, enc, total, mf, off, ?_⟩

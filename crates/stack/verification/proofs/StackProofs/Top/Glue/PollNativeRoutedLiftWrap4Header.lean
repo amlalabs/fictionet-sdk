@@ -50,7 +50,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
       NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected ∧
       LongestPrefixRoute4 (r4.map toSpecRoute4) (addr4 req.destination) st.q.aged (selected.map UScalar.bv) ∧
       Ipv4Encodes dg frame.bytes ∧
-      SentCounted4 (EndpointsProofs.foldKey c₀.ipv4_id_key) after.sent4 ∧
+      RoutedIds c₀ st (IpLayerId4.hostIds s.host) ev { st with q := after } (IpLayerId4.hostIds s'.host) ∧
       IpWrapFieldsPreserved s s' now ∧
       s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' after ∧
@@ -80,10 +80,9 @@ theorem ipNativeRoutedInv_wrap4_of_header
       (staticRoutePathView st.q.paths (redirOf s.host) false)
       ⟨false, natBytes 4 src.val, natBytes 4 dst.val, rq.tos.val⟩ (natBytes 4 hop.val) :=
     (inv.sender_firstHop4 source destination longest _).mpr ⟨hop, native, rfl⟩
-  obtain ⟨host', out', dg, q', wrap, outLen, suffix, clock, rfl, inv', same, replay⟩ :=
+  obtain ⟨host', out', dg, q', wrap, outLen, suffix, clock, rfl, inv', same, ids, replay⟩ :=
     ipNativeRoutedInv_wrap4_static_replay_rebuild inv aged source destination ttl sourceOk dstDefined
       dstNotLoopback limit fits now out (by rw [outSize, bytes, length]) first
-  have counted := inv'.sent4Ids.sentCountedAs (inv'.ident4Key.trans (congrArg EndpointsProofs.foldKey idKey))
   let req := sendOf rq (wire (out.val.drop 20))
   have dstEq : addr4 req.destination = dst.bv := by
     simp only [req, RfcFormIpReading.ipSendOf, destination, RfcFormIpReading.ipAddrOf,
@@ -107,10 +106,10 @@ theorem ipNativeRoutedInv_wrap4_of_header
     exact (facts.hands_link.2 (dg, _) (List.mem_singleton.mpr rfl)).2.1
   have last6 := ip_wrap4_keeps_last6 source wrap
   have step := ipEvolvedStep_routedWrap4_of_replay (c₀ := c₀) taking
-    (longest4_set best) bound (by rw [cfgEq]; exact replay) counted
+    (longest4_set best) bound (by rw [cfgEq]; exact replay)
   refine ⟨selected, { s with host := host' }, out', dg, wrap, outLen,
     by simpa only [length] using suffix, clock, choice', by simpa only [length] using longest',
-    encodes, counted, ip_wrap_fields_preserved wrap, last6.1, last6.2, inv',
+    encodes, by rwa [IpLayerId4.IdsStep, IpLayerId4.counterOf, idKey] at ids, ip_wrap_fields_preserved wrap, last6.1, last6.2, inv',
     by rw [same]; exact noStale, ?_⟩
   exact ⟨by simpa only [length, nextHop, (addrOf_v4 hop).2, traffic, mdlEq] using step, IpEvolvedEv.noEnd4 rfl⟩
 

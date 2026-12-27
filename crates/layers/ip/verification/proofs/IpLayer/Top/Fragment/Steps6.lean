@@ -1,5 +1,6 @@
 import IpLayer.Top.Rfc.AcquisitionCompletionSteps
 import IpLayer.Top.Routed.At
+import IpLayer.Top.Routed.ReasonedRun
 
 /-! # The steps of the rules for an IPv6 fragment that arrives
 
@@ -7,7 +8,7 @@ import IpLayer.Top.Routed.At
 (`Last6`, `Holds6`). -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines
 
@@ -44,50 +45,51 @@ structure Holds6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : C
         (ipCompletionNativeLayer mem).HoldsInst.release s at_ (some kept) =
           (ipCompletionNativeLayer mem).refused free at_ why
 
-/-- How the packet put together last ends, from the state `st` of the rules, with the steps `es`: the fragment waits, its
-datagram ends with nothing for a transport, or IP holds the packet for one. -/
+/-- How the packet put together last ends, from the state `st` of the rules and the counters `i`, with the steps `es`:
+the fragment waits, its datagram ends with nothing for a transport, or IP holds the packet for one. -/
 abbrev Last6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config) (h : Hosted) (now : U64)
-    (address : TakenAddress) (st : IpEvolvedState)
+    (address : TakenAddress) (st : IpEvolvedState) (i : Whole.Ids4)
     (a : fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (es : List IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
-  (a = .Done ∧ es = [] ∧ st' = st ∧ RoutedAt mem c₀ h s' st') ∨
+  (a = .Done ∧ es = [] ∧ st' = st ∧ RoutedAt mem c₀ h s' st' ∧ i.Idle (hostIds s'.host)) ∨
     (a = .Done ∧ RoutedAt mem c₀ h s' st' ∧ ∃ room st0 ev router,
-      es = room ++ [routedEv ev now address router] ∧ ReasonedRun c₀ st room st0 ∧
+      es = room ++ [routedEv ev now address router] ∧ ReasonedRun c₀ st i room st0 (hostIds s'.host) ∧
       (∀ e ∈ room, Between now.val e) ∧ Ends6 now.val ev ∧ ipNativeRoutedUp c₀ (routedEv ev now address router) = [] ∧
       ReasonedStep c₀ st0 (routedEv ev now address router) st') ∨
-    (a = .Held ∧ es = [] ∧ st' = st ∧ Holds6 mem c₀ h now address s' st')
+    (a = .Held ∧ es = [] ∧ st' = st ∧ Holds6 mem c₀ h now address s' st' ∧ i.Idle (hostIds s'.host))
 
 /-- What the steps `es` make of a fragment that `st` holds: each datagram it finishes that is a fragment itself is kept
 as one, after the reassemblies that are due, and the last one ends as `Last6` says. -/
 def Turned6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config) (h : Hosted) (now : U64)
-    (address : TakenAddress) (st : IpEvolvedState)
+    (address : TakenAddress) (st : IpEvolvedState) (i : Whole.Ids4)
     (a : fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (es : List IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
-  ∃ turns after st2, es = turns ++ after ∧ ReasonedRun c₀ st turns st2 ∧
+  ∃ turns after st2 i2, es = turns ++ after ∧ ReasonedRun c₀ st i turns st2 i2 ∧
     (∀ e ∈ turns, Between now.val e ∨ ∃ k full g position field,
       e = routedEv (.completeReasmFrag6 now.val k full g position field) now address none) ∧
-    Last6 mem c₀ h now address st2 a s' after st'
+    Last6 mem c₀ h now address st2 i2 a s' after st'
 
 /-- What becomes at `now` of the packet `p`, a fragment, with the answer `a`, the state `s'` and the steps `es` of the
-rules from `st` to `st'`. First reassemblies end at their deadline. Then it is dropped, or it is kept. When it finishes
-its reassembly and the packet put together is a fragment itself, that one is kept too, and so on. In the end the
-fragment waits, the last packet ends with nothing for a transport, or IP holds it for one. -/
+rules from `st` to `st'`, which take the counters from `i` to those of `s'`. First reassemblies end at their deadline.
+Then it is dropped, or it is kept. When it finishes its reassembly and the packet put together is a fragment itself,
+that one is kept too, and so on. In the end the fragment waits, the last packet ends with nothing for a transport, or
+IP holds it for one. -/
 inductive Fragment6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config) (h : Hosted)
-    (now : U64) (p : List UInt8) (group : Bool) (st : IpEvolvedState) :
+    (now : U64) (p : List UInt8) (group : Bool) (st : IpEvolvedState) (i : Whole.Ids4) :
     fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken →
       Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → List IpNativeRoutedEv → IpEvolvedState → Prop where
   | dropped {s'} {before : List IpNativeRoutedEv} {st0 : IpEvolvedState} {ev : Whole.Ev}
-      (first : ReasonedRun c₀ st before st0) (quiet : ∀ e ∈ before, Between now.val e)
+      (first : ReasonedRun c₀ st i before st0 (hostIds s'.host)) (quiet : ∀ e ∈ before, Between now.val e)
       (kind : ev = .recv6 p group .none)
       (drop : ReasonedStep c₀ st0 (routedEv ev now (st.takenFor6 c₀ now p) none) st0)
       (left : RoutedAt mem c₀ h s' st0) :
-      Fragment6 mem c₀ h now p group st .Done s' (before ++ [routedEv ev now (st.takenFor6 c₀ now p) none]) st0
+      Fragment6 mem c₀ h now p group st i .Done s' (before ++ [routedEv ev now (st.takenFor6 c₀ now p) none]) st0
   | kept {a s'} {before es : List IpNativeRoutedEv} {st0 st1 st' : IpEvolvedState} {position field : Nat}
-      (first : ReasonedRun c₀ st before st0) (quiet : ∀ e ∈ before, Between now.val e)
+      {i0 : Whole.Ids4} (first : ReasonedRun c₀ st i before st0 i0) (quiet : ∀ e ∈ before, Between now.val e)
       (keep : ReasonedStep c₀ st0
         (routedEv (.frag6 now.val p group position field) now (st.takenFor6 c₀ now p) none) st1)
-      (rest : Turned6 mem c₀ h now (st.takenFor6 c₀ now p) st1 a s' es st') :
-      Fragment6 mem c₀ h now p group st a s'
+      (rest : Turned6 mem c₀ h now (st.takenFor6 c₀ now p) st1 i0 a s' es st') :
+      Fragment6 mem c₀ h now p group st i a s'
         (before ++ routedEv (.frag6 now.val p group position field) now (st.takenFor6 c₀ now p) none :: es) st'
 
 /-- What the arrival of a fragment leaves as it was: only the state of the rules between two calls changes, and in it
@@ -105,6 +107,6 @@ abbrev Gathers6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Co
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (st : IpEvolvedState) (cast : fictionet_interface_packets.LinkCast)
     (p : Slice U8) (header : fictionet_proto_ip.ipv6.Packet) (at_f : Usize) : Prop :=
   ∃ a s' es st', v6.gather mem s now cast p header at_f = ok (a, s') ∧
-    Fragment6 mem c₀ h now (wire p.val) (cast != .Unicast) st a s' es st' ∧ Stays6 c₀ now s st s' es st'
+    Fragment6 mem c₀ h now (wire p.val) (cast != .Unicast) st (hostIds s.host) a s' es st' ∧ Stays6 c₀ now s st s' es st'
 
 end IpLayerTop

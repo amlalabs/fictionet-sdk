@@ -237,11 +237,9 @@ theorem ifaceArrive_control_eq
           obtain ⟨_, -, hret3⟩ := Library.bind_ok_inv hstep
           cases Library.ok_inj hret3
           exact ⟨h1, h2, h3⟩
-    obtain ⟨⟨n3, u3⟩, htch, hrel⟩ := Library.bind_ok_inv hheld
+    obtain ⟨_, hnr, htch⟩ := Library.bind_ok_inv hheld
     obtain ⟨hnp3, hf, hs, ht⟩ := teach_keeps_control tcpMem udpMem htch
-    obtain ⟨n4, hnr, hret4⟩ := Library.bind_ok_inv hrel
-    cases Library.ok_inj hret4
-    exact ⟨(network_release_keeps_pending hnr).trans (hnp3.trans hnp), rfl,
+    exact ⟨hnp3.trans ((network_release_keeps_pending hnr).trans hnp), rfl,
       hf.trans hu1.1, hs.trans hu1.2.1, ht.trans hu1.2.2⟩
 
 /-! ## Non-error arrival preserves both `too_big` lesson slots -/
@@ -497,11 +495,8 @@ theorem ifaceArrive_preserves_too_big_none
           obtain ⟨_, -, hret3⟩ := Library.bind_ok_inv hstep
           cases Library.ok_inj hret3
           exact h0
-    obtain ⟨⟨n3, u3⟩, htch, hrel⟩ := Library.bind_ok_inv hheld
-    have hclear := teach_clears_when_one_none tcpMem udpMem oneNone htch
-    obtain ⟨n4, -, hret4⟩ := Library.bind_ok_inv hrel
-    cases Library.ok_inj hret4
-    exact hclear
+    obtain ⟨_, -, htch⟩ := Library.bind_ok_inv hheld
+    exact teach_clears_when_one_none tcpMem udpMem oneNone htch
 
 #print axioms ifaceArrive_control_eq
 #print axioms pair_arrive_non_error_keeps_too_big

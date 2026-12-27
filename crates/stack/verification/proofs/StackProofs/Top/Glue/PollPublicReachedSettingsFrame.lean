@@ -209,8 +209,7 @@ private theorem deliver_ip_held (frame : TcpPhaseFrame tcp I) {i i' : StackDrive
   unfold _root_.fictionet_stack.deliver_ip_held at run
   obtain ⟨held, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨mid, _⟩, handed, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _⟩, read, run⟩ := Library.bind_ok_inv run
-  pop run; cases (Library.ok_pair_inj run).2
+  obtain ⟨_, _, read⟩ := Library.bind_ok_inv run
   refine frame.error_taken read ?_
   cases held with
   | none => cases (Library.ok_pair_inj handed).1; exact start

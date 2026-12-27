@@ -159,7 +159,7 @@ theorem Unheld6.step (groups : Unheld6 st) (hops : OwnHops st) (step : IpNativeR
     replace step := step.1
     cases ev with
     | normal ev =>
-      obtain ⟨⟨quiet, _, ⟨⟨_, host, rfl⟩, -⟩, rfl⟩, same⟩ := step
+      obtain ⟨⟨quiet, _, ⟨_, host, rfl⟩, rfl⟩, same⟩ := step
       have held : st.q.six.held = [] := congrArg (·.held) same ▸ none_
       by_cases settings : ev.Reconfig
       · cases ev with
@@ -175,11 +175,11 @@ theorem Unheld6.step (groups : Unheld6 st) (hops : OwnHops st) (step : IpNativeR
         | _ => exact settings.elim
       · exact (taken_group (takenStep_self.2 ((hostStep_iff settings).1 host)) (own held) (own held) (groups held) :)
     | routed =>
-      obtain ⟨_, _, _, _, _, _, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
       have held : st.q.six.held = [] := (congrArg (·.held) (Whole.step_six whole) :) ▸ none_
       exact (taken_group (takenStep_self.2 whole) (own held) (own held) (groups held) :)
     | taken _ _ address =>
-      obtain ⟨_, _, _, taking, _, _, _, ⟨⟨_, taken, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨_, _, _, taking, _, _, _, ⟨_, taken, rfl⟩, rfl⟩ := step
       have held : st.q.six.held = [] := (congrArg (·.held) (takenStep_six taken) :) ▸ none_
       have some_ (x) : address.v6 ≠ some x := fun named => by
         have := (taking.v6 x named).1
@@ -188,7 +188,7 @@ theorem Unheld6.step (groups : Unheld6 st) (hops : OwnHops st) (step : IpNativeR
         simpa [hostConfigTaking, TakenAddress.names6, Option.eq_none_iff_forall_ne_some.mpr some_] using own held a
       exact (taken_group taken wide (own held) (groups held) :)
     | routedWrap4 =>
-      obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨_, whole, rfl⟩, rfl⟩, rfl⟩ := step
       obtain ⟨-, _, -, -, -, -, rfl⟩ := whole
       exact groups none_
     | routedWrap6 =>

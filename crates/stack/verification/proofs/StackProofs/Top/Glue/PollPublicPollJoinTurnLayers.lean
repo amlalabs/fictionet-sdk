@@ -91,7 +91,8 @@ theorem turnNet_lawful (small : m.base.mtu.val ≤ 65535) :
     (_root_.Link.Calls.linkSizedDownFor m.base.mtu) (fun now => now = T)
     (ChainInside linkTakes (ipStill p.R p.MB) (fun _ _ => False) (fun _ _ => False)) :=
   chain_lawful (tells := linkTold) (learns := ipLearns (ipMem p.R p.MB))
-    (JoinLessons.of_stutter (ipLearns_stutter (ipMem p.R p.MB))).toHeldLessons turnInner_calls turnInner_lookups
+    (JoinLessons.of_stutter (lo := linkTakes) (backM := RfcFormIpReading.ipBack) (ipLearns_stutter (ipMem p.R p.MB))).toHeldLessons
+    turnInner_calls turnInner_lookups
     publicLink_lawful publicLink_answers
     (turnIp_lawful spec cap) (fun s s' rq hd _ run => IpLayerPads.pads_nothing (ipMem p.R p.MB) s s' rq hd trivial run)
     ((Nat.le_add_right _ _).trans (iface_bounds_le_usize_max m.base.mtu small)) (publicLink_hands linkMtu)

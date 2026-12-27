@@ -259,7 +259,6 @@ theorem IpNativeEvolvedInv.set_now_monotone
           exact ⟨hHeld, t₀, ht₀.trans hle, hhop, hlim⟩ }
     limitLeNow := h.limitLeNow.trans hle
     nowBelowMax := hcall_lt
-    sent4Ids := h.sent4Ids.advance hle
     agedLe := h.agedLe.trans hle }⟩
 
 /-- Unconditional post-`prepare` finite-wake theorem: whenever `s.host` has a

@@ -8,8 +8,7 @@ import StackProofs.Lemmas.IpLessons
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
 import IpLayer.Top.SetNow
 
-/-! Lifted non-header / non-arrival operations on `IpNativeRoutedInv` &
-`IpNativeRoutedRel`:
+/-! Lifted non-header / non-arrival operations on `IpNativeRoutedInv`:
 * `Ip.set_acquiring4`, `Ip.max_sizes4`, `Ip.wake`,
 * IPv4 & IPv6 `Ip.path_too_big` preserving active Redirect, static routes,
   `q.paths.routes`, and `IpNativeStaticRoutes6Clean`,
@@ -124,6 +123,7 @@ theorem ipNativeRoutedInv_path_report_v4
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hnow : min now.val (U64.max - 1) ≤ s.host.now.val) :
     ∃ s' q', Ip.path_too_big (ipMem R MB) s now t = ok s' ∧ s'.host.now = s.host.now ∧
+      s'.host.ident4 = s.host.ident4 ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.pathTooBig s.host.now.val (RfcFormIpReading.ipReportOf t)) q' ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧
@@ -156,7 +156,7 @@ theorem ipNativeRoutedInv_path_report_v4
     rw [← u32_from_be_bytes_wire d, addr4_natBytes]
   have hmtu4 : (hostOf c e4 e6 g4 g6).mtu4 = s.host.config.mtu.val := by rw [hcfg]; rfl
   refine ⟨{ s with host := { s.host with pmtu4 := p, has_pmtu4 := learned } },
-    { q with paths := q.paths, pmtu4 := c4 }, by rw [hrun, hlower, bind_ok], rfl, ?_, ?_, rfl, rfl, rfl, rfl⟩
+    { q with paths := q.paths, pmtu4 := c4 }, by rw [hrun, hlower, bind_ok], rfl, rfl, ?_, ?_, rfl, rfl, rfl, rfl⟩
   · refine ⟨q.paths, c4, ?_, rfl⟩
     unfold Whole.PathReported; rw [hr6]; simp only [Bool.false_eq_true, ↓reduceIte]
     refine ⟨trivial, ?_⟩
@@ -199,6 +199,7 @@ theorem ipNativeRoutedInv_path_report_v6
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hnow : min now.val (U64.max - 1) ≤ s.host.now.val) :
     ∃ s' q', Ip.path_too_big (ipMem R MB) s now t = ok s' ∧ s'.host.now = s.host.now ∧
+      s'.host.ident4 = s.host.ident4 ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.pathTooBig s.host.now.val (RfcFormIpReading.ipReportOf t)) q' ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧
@@ -274,12 +275,13 @@ theorem ipNativeRoutedInv_path_report_v6
   have keep : t.mtu.val < 1280 ∨ q.pmtu6Slots = 0 ∨ q.paths.estimate cfg k ≤ t.mtu.val →
       Ip.path_too_big (ipMem R MB) s now t = ok { s with host := s.host } →
       ∃ s' q', Ip.path_too_big (ipMem R MB) s now t = ok s' ∧ s'.host.now = s.host.now ∧
+      s'.host.ident4 = s.host.ident4 ∧
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.pathTooBig s.host.now.val rep) q' ∧
         IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧
         q'.paths.routes = q.paths.routes ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged ∧
       redirOf s'.host = redirOf s.host :=
     fun hcase hok => ⟨{ s with host := s.host }, { q with paths := q.paths, pmtu4 := q.pmtu4 },
-      hok, rfl, ⟨q.paths, q.pmtu4, keepRep hcase, rfl⟩, hinv, rfl, rfl, rfl, rfl⟩
+      hok, rfl, rfl, ⟨q.paths, q.pmtu4, keepRep hcase, rfl⟩, hinv, rfl, rfl, rfl, rfl⟩
   by_cases hge : UScalar.cast .Usize t.mtu >= v6.MTU_MIN
   · have hmtu_u : (UScalar.cast .Usize t.mtu : Usize).val = t.mtu.val := U32.cast_Usize_val_eq t.mtu
     have h1280_v : v6.MTU_MIN.val = 1280 := by unfold v6.MTU_MIN; rfl
@@ -320,7 +322,7 @@ theorem ipNativeRoutedInv_path_report_v6
               IpLayerPmtu.pmtuPaths (IpLayerPmtu.held6 q.aged expiry (updated.val.take q.pmtu6Slots))
             rw [hslotOf, sameCount, htake, aged, held6_set _ _ _ hx],
             by show IpLayerPmtu.TableOk c.mtu.val (updated.val.take q.pmtu6Slots); rw [sameCount, ← hinv.mtuEq]; exact tbl'⟩ }
-      exact ⟨_, _, hrun, rfl, ⟨P, q.pmtu4, hrep, rfl⟩, hinv', rfl, rfl, rfl, rfl⟩
+      exact ⟨_, _, hrun, rfl, rfl, ⟨P, q.pmtu4, hrep, rfl⟩, hinv', rfl, rfl, rfl, rfl⟩
     · have hcase : t.mtu.val < 1280 ∨ q.pmtu6Slots = 0 ∨ q.paths.estimate cfg k ≤ t.mtu.val := by
         by_cases hz : count = 0
         · exact Or.inr (Or.inl (by rw [sameCount]; exact hz))
@@ -465,7 +467,7 @@ theorem IpNativeRoutedInv.set_now_monotone
           obtain ⟨hHeld, t₀, ht₀, hhop, hlim⟩ := h.routeCache.last6_valid src dst nh hl
           exact ⟨hHeld, t₀, ht₀.trans hle, hhop, hlim⟩ }
     limitLeNow := h.limitLeNow.trans hle, nowBelowMax := hcall_lt
-    sent4Ids := h.sent4Ids.advance hle, agedLe := h.agedLe.trans hle }⟩
+    agedLe := h.agedLe.trans hle }⟩
 
 /-- Unconditional `Sending.Later` clause on `IpNativeRoutedInv`. -/
 theorem ipNativeRoutedInv_header_later_clause

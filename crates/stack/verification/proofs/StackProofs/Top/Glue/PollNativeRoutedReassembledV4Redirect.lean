@@ -16,7 +16,6 @@ import IpLayer.Top.Report4
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Echo
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.V4.Base.SpecDestChoice

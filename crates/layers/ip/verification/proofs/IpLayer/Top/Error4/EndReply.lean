@@ -125,25 +125,6 @@ theorem RoutedInv.first_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     · simp [IpAdmissionView.takenFrom4, takes, free]
     · rename_i closed; rw [ite_eq_right closed] at named; cases named
 
-/-- Every frame of a reply without a type of service goes from the reply's source to its destination. -/
-theorem key4_of_carries4Reply {limit : Nat} {out : Ipv4Datagram} {frames : List StackBoundary.Frame}
-    (carries : Carries4Reply limit out frames) {f : StackBoundary.Frame} (inside : f ∈ frames) (tos : f.tos = 0) :
-    Whole.key4 f.bytes = ⟨false, natBytes 4 out.header.src.toNat, natBytes 4 out.header.dst.toNat, 0⟩ := by
-  obtain ⟨d, carried, src, dst⟩ : ∃ d, Carries4 d f ∧ d.header.src = out.header.src ∧ d.header.dst = out.header.dst := by
-    rcases carries with ⟨_, rfl, carried, _⟩ | ⟨_, pieces, fragments, length, each⟩
-    · simp only [List.mem_singleton] at inside; subst inside; exact ⟨out, carried, rfl, rfl⟩
-    · obtain ⟨j, low, rfl⟩ := List.getElem_of_mem inside
-      have low' : j < pieces.length := by omega
-      have pair : (pieces[j]'low', frames[j]'low) ∈ pieces.zip frames := by
-        have both : j < (pieces.zip frames).length := by simp [List.length_zip, length]; omega
-        rw [← List.getElem_zip (l := pieces) (l' := frames) (i := j) (h := both)]
-        exact List.getElem_mem both
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, src, dst, _⟩ :=
-        fragments.2.2.2.2.2 j (pieces[j]'low') (List.getElem?_eq_getElem low')
-      exact ⟨pieces[j]'low', (each _ pair).1, src, dst⟩
-  rw [key4_of_carries4 carried]; unfold Whole.key4Datagram
-  rw [src, dst, show d.header.tos.toNat = 0 by rw [← carried.2, tos]]
-
 /-- Where the host has no next hop back to `source`, neither from the destination of the fragment nor from an address
 it holds, no error about the fragment is valid. -/
 theorem RoutedInv.no_reply4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
@@ -168,7 +149,8 @@ theorem RoutedInv.no_reply4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
 with the destination it takes in, and goes to its first hop. -/
 theorem RoutedInv.reply4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) {z : Zero} {source destination from_ next : U32}
-    {quote cut : Slice U8} {f : StackBoundary.Frame} {out : Ipv4Datagram} (kept : Quoted4 z source destination quote)
+    {quote cut : Slice U8} {f : StackBoundary.Frame} {out : Ipv4Datagram} (kept : FirstPart4 z source destination)
+    (quoted : Quotes c.mtu.val z.invoking quote)
     (alone : z.linkGroup = false) (named : source.val / 2 ^ 24 ≠ 0) (notClassE : source.val / 2 ^ 28 ≠ 15)
     (noError : ¬ zeroNoErrorAbout4 z)
     (valid : validSource4 (hostOf c e4 e6 g4 g6) (source4 z.invoking) = true)
@@ -195,11 +177,11 @@ theorem RoutedInv.reply4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
       (view.arrivesFor4 source destination)) (broadcast4_hostOf_iff c e4 e6 g4 g6) (broadcastTo4_hostOf_iff c e4 e6 g4 g6)
     ((IpAdmissionView.taking_local4 view e6 g4 g6 _ _ _).mpr own) (inv.single4 own) (inv.single4 ours) sourceFacts kept.trusted
     kept.first kept.more alone kept.kept kept.destination_octets (word kept.source_val) (word kept.destination_val) named
-    notClassE noError kept.quoted sent.carries.1.choose_spec sent.unfragmented
+    notClassE noError quoted.quote sent.carries.1.choose_spec sent.unfragmented
     (by rw [sent.ttl_eq]; have := inv.cfgOk.hop_limit_pos; omega) sent.protocol_icmp sent.src_eq sent.dst_eq
     sent.payload_encodes
   obtain ⟨part, cut, fits⟩ := carries4Reply_of_carriesCut (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6)
-    q.paths sent.carries kept.quoted sent.fits
+    q.paths sent.carries quoted sent.fits
   refine ⟨by simp, noError, out, part, _, response, cut, fits, fun f' inside => ?_⟩
   obtain rfl := List.mem_singleton.mp inside
   exact ⟨sent.fits, sent.tos, by rw [sent.key4, sent.next_hop]; exact (inv.first_hop4 fresh own).mpr ⟨next, found, rfl⟩⟩

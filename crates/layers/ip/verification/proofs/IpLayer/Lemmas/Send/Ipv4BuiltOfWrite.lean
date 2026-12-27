@@ -232,9 +232,9 @@ private structure OwedStep (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 
 
 private theorem drain_owed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32))
-    (Keep : List Whole.Ev → Whole.State → Prop)
-    (keeps : DrainKeeps H (hostOf c e4 e6 g4 g6) ipChoices (OwedFrameOk c e4 e6 g4 g6 redir) Keep) :
-    ∀ (fs : List StackBoundary.Frame) (t : Nat) (l : List Whole.Ev) (q : Whole.State),
+    (Keep : List Whole.Ev → Whole.State → Prop) {P : StackBoundary.Frame → Prop} {t : Nat}
+    (keeps : DrainKeeps H (hostOf c e4 e6 g4 g6) ipChoices t P Keep) :
+    ∀ (fs : List StackBoundary.Frame) (l : List Whole.Ev) (q : Whole.State),
       H.now q = hostOf c e4 e6 g4 g6 →
       IpLayerRuns.Runs H ipChoices l q → Keep l q →
       IpLayerRuns.OnTimeLog H ipChoices l →
@@ -244,12 +244,12 @@ private theorem drain_owed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 
   intro fs
   induction fs with
   | nil =>
-    intro t l q _ hrun hkeep hlog hnil hreasm hheld _ _
+    intro l q _ hrun hkeep hlog hnil hreasm hheld _ _
     exact ⟨[], q,
       { runs := by simpa using hrun, keep := by simpa using hkeep, on_time := by simpa using hlog, own := (fun _ h => by cases h),
         time_ge := (fun _ h => by cases h), owed_nil := hnil, reasm_nil := hreasm, held_none := hheld }⟩
   | cons f rest ih =>
-    intro t l q hH hrun hkeep hlog hcons hreasm hheld hpaths hokfs
+    intro l q hH hrun hkeep hlog hcons hreasm hheld hpaths hokfs
     obtain ⟨hflen, _, hfv4, hfhop⟩ := hokfs f List.mem_cons_self
     obtain ⟨hfh, paths', hcache, hpaths'⟩ := hfhop q.paths hpaths
     have hstep_ex : ∃ ev q1, OwedStep c e4 e6 g4 g6 redir t f rest q ev q1 := by
@@ -276,8 +276,7 @@ private theorem drain_owed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 
       · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
           Bool.eq_false_iff.mpr his6
         have hflen4 : f.bytes.length ≤ c.mtu.val := hflen
-        obtain ⟨dg, hdg, hdf, hmf, hfo⟩ := (hfv4 his6_f).1
-        have hdg_at : Ipv4Atomic dg := ⟨hdf, hmf, hfo⟩
+        obtain ⟨dg, hdg, -, hfo⟩ := (hfv4 his6_f).1
         have huniq1 : Ipv4IdentificationUniqueEach
             ([] ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)]) :=
           (Whole.uniqueEach_single _ _ _).2 (hostOf_mdl_pos c e4 e6 g4 g6)
@@ -307,15 +306,15 @@ private theorem drain_owed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 
       Whole.StepAnyIds4.host (by rw [hH]; exact hstep) hnr
     have hrun1 : IpLayerRuns.Runs H ipChoices (l ++ [ev]) q1 := Machines.Rfc.Runs.snoc hrun hstep1
     have hkeep1 : Keep (l ++ [ev]) q1 :=
-      keeps l q ev q1 hkeep hH (by rcases hev with rfl | rfl <;> trivial) hstep1 fun x hx =>
-        Or.inl (by rw [hcons]; exact List.mem_cons_of_mem _ (ho1 ▸ hx))
+      keeps l q ev q1 hkeep hH (by rcases hev with rfl | rfl <;> trivial) hstep1
+        (by rcases hev with rfl | rfl <;> exact fun _ m => absurd m List.not_mem_nil)
     have hH1 : H.now q1 = hostOf c e4 e6 g4 g6 := by
       rw [Whole.stepAnyIds4_now (H := H) hstep (by rcases hev with rfl | rfl <;> exact id)]; exact hH
     have hlog1 : IpLayerRuns.OnTimeLog H ipChoices (l ++ [ev]) :=
       IpLayerRuns.onTimeLog_snoc hlog hrun (fun _ _ ⟨k, r, hm, _⟩ => by
         rw [hreasm] at hm; cases hm)
     obtain ⟨ext, q', hd⟩ :=
-      ih t (l ++ [ev]) q1 hH1 hrun1 hkeep1 hlog1 ho1 hr1 hh1 hp1
+      ih (l ++ [ev]) q1 hH1 hrun1 hkeep1 hlog1 ho1 hr1 hh1 hp1
         (fun x hx => hokfs x (List.mem_cons_of_mem _ hx))
     refine ⟨ev :: ext, q',
       { runs := by simpa [List.append_assoc] using hd.runs
@@ -388,8 +387,8 @@ private theorem now_of_timed_ext (H : Whole.Hosts) {ch : Whole.Choices} :
 
 /-- **A related state whose reassemblies are not past their deadline at `t` can still be finished from
 `t`**: expire the slots earliest deadline first, each at its own deadline (all are at `t` or later),
-then send what is owed. Whatever the draining events keep (`DrainKeeps`) holds of
-the finished log. -/
+then send what is owed. What holds at a time and later (`Keep`), and the draining events keep (`DrainKeeps`), holds of
+the finished log at some time. -/
 theorem drain_of_not_overdue
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
@@ -398,11 +397,13 @@ theorem drain_of_not_overdue
     (hH : H.now q = hostOf c e4 e6 g4 g6)
     (hrun : IpLayerRuns.Runs H ipChoices l q)
     (hinv : IpInv0 mem c e4 e6 g4 g6 s q) (hlog : LogOnTime H l) (t : Nat)
-    (hno : ¬ q.Overdue t) (Keep : List Whole.Ev → Whole.State → Prop)
-    (keeps : DrainKeeps H (hostOf c e4 e6 g4 g6) ipChoices
-      (OwedFrameOk c e4 e6 g4 g6 (redirOf s.host)) Keep) (hkeep : Keep l q) :
+    (hno : ¬ q.Overdue t) (Keep : Nat → List Whole.Ev → Whole.State → Prop)
+    (keeps : ∀ at_, DrainKeeps H (hostOf c e4 e6 g4 g6) ipChoices at_
+      (RestFrameOk c e4 e6 g4 g6 (redirOf s.host)) (Keep at_))
+    (later : ∀ {m n : Nat} {l : List Whole.Ev} {q : Whole.State}, m ≤ n → Keep m l q → Keep n l q)
+    {now : Nat} (hkeep : Keep now l q) :
     ∃ ext q', (∀ e ∈ ext, (Whole.wholeAnyIds4 H ipChoices).Own e) ∧ (Whole.wholeAnyIds4 H ipChoices).From t ext ∧
-      Whole.WholeFinished H ipChoices (l ++ ext) q' ∧ Keep (l ++ ext) q' := by
+      Whole.WholeFinished H ipChoices (l ++ ext) q' ∧ ∃ at_, Keep at_ (l ++ ext) q' := by
   have hunf := hinv.unfinished hrun
   have hdl : ∀ e ∈ q.reasm, t ≤ e.2.deadline := by
     intro e he
@@ -411,7 +412,7 @@ theorem drain_of_not_overdue
       { mem := he, unfinished := hunf e he, past_deadline := by omega })
   obtain ⟨D⟩ :=
     reasm_drain_recoverable_with_owe H (hostOf c e4 e6 g4 g6) ipChoices
-      (OwedFrameOk c e4 e6 g4 g6 (redirOf s.host)) Keep keeps l q t hinv.heldNone hH hrun hkeep hlog hunf hdl
+      (RestFrameOk c e4 e6 g4 g6 (redirOf s.host)) (Keep now) (keeps now) l q t hinv.heldNone hH hrun hkeep hlog hunf hdl
       (fun k r hm hk => hinv.reasmV4Ok k r hm hk (redirOf s.host) q.paths hinv.paths hinv.redir_usable)
   have hdrain_post := D.post
   have ht_le := hdrain_post.t_le
@@ -428,19 +429,19 @@ theorem drain_of_not_overdue
     rw [howed1, List.mem_append] at hf
     rcases hf with h1 | h2
     · exact hinv.owedOk f h1
-    · exact hadded_ok f h2
+    · exact (hadded_ok f h2).1
   obtain ⟨ext2, q2, hd2⟩ :=
-    drain_owed H c e4 e6 g4 g6 (redirOf s.host) Keep keeps D.q'.owed D.T (l ++ D.ext) D.q'
+    drain_owed H c e4 e6 g4 g6 (redirOf s.host) (Keep (max D.T now)) (keeps _) D.q'.owed (l ++ D.ext) D.q'
       (by
         rw [now_of_timed_ext H D.ext hrun hrun1 (fun e he => by
           obtain ⟨te, htm, _⟩ := (hio1 e he).timed; exact ⟨te, htm⟩)]
-        exact hH) hrun1 hdrain_post.keep hlog1 rfl hreasm1 hheld1
+        exact hH) hrun1 (later (Nat.le_max_right _ _) hdrain_post.keep) hlog1 rfl hreasm1 hheld1
       (by rw [hpaths1]; exact hinv.paths) hok_all
   refine ⟨D.ext ++ ext2, q2, ?_, ?_,
     { runs := by simpa [List.append_assoc] using hd2.runs, owed_nil := hd2.owed_nil,
       reasm_nil := hd2.reasm_nil, held_none := hd2.held_none,
       on_time := by rw [← List.append_assoc]; exact hd2.on_time },
-    by rw [← List.append_assoc]; exact hd2.keep⟩
+    _, by rw [← List.append_assoc]; exact hd2.keep⟩
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
     · exact ⟨(hio1 e h1).below_nil, (hio1 e h1).above_nil⟩
@@ -450,7 +451,7 @@ theorem drain_of_not_overdue
     · obtain ⟨te, htm, hle, _⟩ := (hio1 e h1).timed
       rw [show (Whole.wholeAnyIds4 H ipChoices).time e = _ from htm, Option.some.injEq] at ht0
       omega
-    · exact Nat.le_trans ht_le (hd2.time_ge e h2 t0 ht0)
+    · exact (ht_le.trans (Nat.le_max_left _ _)).trans (hd2.time_ge e h2 t0 ht0)
 
 /-- A related state whose reassemblies are not past their deadline at `t` can still be finished from
 `t` (`drain_of_not_overdue`). -/
@@ -465,7 +466,7 @@ theorem recoverable_of_not_overdue
     (hno : ¬ q.Overdue t) :
     (Whole.wholeAnyIds4 H ipChoices).Recoverable l t := by
   obtain ⟨ext, q', own, from', fin, -⟩ := drain_of_not_overdue mem H c e4 e6 g4 g6 s l q hH hrun hinv hlog t
-    hno (fun _ _ => True) (fun _ _ _ _ _ _ _ _ _ => trivial) trivial
+    hno (fun _ _ _ => True) (fun _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ => id) (now := 0) trivial
   exact ⟨ext, own, from', fin.finished⟩
 
 /-- **Conversely**, a log that can still be finished from `t` kept its deadlines, and no unfinished reassembly of

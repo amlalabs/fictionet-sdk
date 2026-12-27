@@ -135,9 +135,7 @@ theorem deliver_ip_packet_marks {i i' : StackDriven.IpState R MB} {tick p answer
     unfold deliver_ip_held at run
     obtain ⟨held, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨mid, _⟩, off, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨_, _⟩, read, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    cases (Library.ok_pair_inj run).2
+    obtain ⟨_, _, read⟩ := Library.bind_ok_inv run
     have first : TcpRoomMarksSame b.tcp mid.tcp := by
       cases held with
       | none => cases (Library.ok_pair_inj off).1; exact .refl _

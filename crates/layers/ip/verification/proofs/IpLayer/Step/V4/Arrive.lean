@@ -12,6 +12,7 @@ This file: `step_bind`, `v4_arrive_spec`. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble
 open IpLayerExpire (ArrivalPre)
+open IpLayerId4 (IdsStep hostIds)
 open IpLayerV6 (ReasmV6Inv)
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
@@ -47,20 +48,21 @@ structure V4ArriveAfterPre
   outcome : (a = .Done ∧ s' = s1 ∧
      (∀ link, Whole.controlOnly (hostOf c e4 e6 g4 g6) [] (.input (.ipv4 (wire p.val) link))) ∧
      IpLayerFrontFitting.LeftOwed mem s.host now) ∨
-   ∃ ev q',
-   Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
+   ∃ ev q' i,
+   Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧ IdsStep c q0 (hostIds s1.host) ev q' i ∧
    (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv4 (wire p.val) (castOf link))] ∧
    (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = [] ∧
    (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = [] ∧
    (((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∧ s'.host.now = s1.host.now) ∨
     ((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
    ((a = .Done ∧ (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
-     ((IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q0.errors6) ∨
+     ((IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q0.errors6 ∧ i = hostIds s'.host) ∨
       (∃ drops left ev2 q2,
         s'.host.now.val = t ∧
         IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) t c.path_mtu_expiry_ms.2 q' drops left
           (IpLayerFrontFitting.RingRefuses (hostOf c e4 e6 g4 g6) { q' with owed := left } ev2) ∧
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q' with owed := left } ev2 q2 ∧
+        IdsStep c { q' with owed := left } i ev2 q2 (hostIds s'.host) ∧
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev2 = [] ∧
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev2 = [] ∧
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev2 = [] ∧
@@ -73,9 +75,9 @@ structure V4ArriveAfterPre
     (∃ u u', a = .Up u ∧ (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧
       ReadUp4 u u' ∧
       (∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4) ∧
-      IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q0.errors6) ∨
+      IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q0.errors6 ∧ i = hostIds s'.host) ∨
     (a = .Held ∧ s'.host.now.val = t ∧ (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
-      Nonempty (V4HeldData mem c e4 e6 g4 g6 s' q') ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q0.errors6))
+      Nonempty (V4HeldData mem c e4 e6 g4 g6 s' q') ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q0.errors6 ∧ i = hostIds s'.host))
 
 /-- What `v4.arrive` does with the IPv4 packet `p`: its run to the arrival `a` and state `s'`,
 never a refusal, and the events before it and what it refines. -/
@@ -123,8 +125,9 @@ theorem v4_arrive_spec
           fun hf => absurd ⟨hf.left, hf.right.left, allowed⟩ htaken⟩, rfl⟩
       · exact ⟨Or.inr ⟨allowed, rfl⟩, rfl⟩
     exact ⟨.Done, s, by unfold v4.arrive; rw [hot, bind_ok], trivial,
-      s, q, [], Or.inl (.refl ..), hinv, rfl, rfl, Or.inr ⟨.recv4 (wire p.val) (castOf link) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
-        Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, rfl, rfl⟩⟩⟩⟩
+      s, q, [], Or.inl (.refl ..), hinv, rfl, rfl, Or.inr
+        ⟨.recv4 (wire p.val) (castOf link) .none, q, _, hstep, .still rfl, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
+        Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, rfl, rfl, rfl⟩⟩⟩⟩
   | some h =>
     obtain ⟨hwf, hclean, _, hmean_ex, hhl, htl, htos, hid, _, hmf, hfo, _, hpr, hsrc, hdst⟩ := htaken.left
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
@@ -148,12 +151,12 @@ theorem v4_arrive_spec
           inv := hinv,
           sent4 := rfl,
           limit_last := rfl,
-          outcome := Or.inr ⟨.recv4 (wire p.val) (castOf link) out, q, hstep, rfl, rfl, rfl,
+          outcome := Or.inr ⟨.recv4 (wire p.val) (castOf link) out, q, _, hstep, .still rfl, rfl, rfl, rfl,
             Or.inl ⟨rfl, rfl⟩, ?_⟩ }⟩ }⟩
       · rcases result with ⟨rfl, _⟩ | ⟨up, rfl, _, _⟩ <;> trivial
       · rcases result with ⟨rfl, rfl⟩ | ⟨up, rfl, read, packet⟩
-        · exact Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, rfl, rfl⟩⟩
-        · refine Or.inr (Or.inl ⟨up, .upward out, rfl, ?_, read, packet, hinv, rfl, rfl⟩)
+        · exact Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, rfl, rfl, rfl⟩⟩
+        · refine Or.inr (Or.inl ⟨up, .upward out, rfl, ?_, read, packet, hinv, rfl, rfl, rfl⟩)
           cases out with
           | none =>
             cases up with
@@ -183,7 +186,7 @@ theorem v4_arrive_spec
         have harr_op : v4.arrive mem s now link p = ok (a, s') := by
           unfold v4.arrive; refine step_bind hot ?_; refine step_bind hac ?_; refine step_bind hmatch_f ?_
           simp only [Bool.false_eq_true, ↓reduceIte, v4.is_fragment, bind_ok, hfrag, hfr_op]
-        rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, hnow', q1, htaken⟩ | ⟨rfl, hnow', q1, hheld⟩ | ⟨rfl, hnow', q', discarded⟩
+        rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, hnow', q1, i, htaken⟩ | ⟨rfl, hnow', q1, hheld⟩ | ⟨rfl, hnow', q', discarded⟩
         · subst hs_eq
           exact ⟨.Done, s', {
             run := harr_op,
@@ -193,8 +196,8 @@ theorem v4_arrive_spec
               inv := hinv1,
               sent4 := hs4x,
               limit_last := hlim',
-              outcome := Or.inr ⟨.recv4 (wire p.val) (castOf link) .none, q0, hst,
-                rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, rfl, Or.inl ⟨hinv1, hs4x, rfl⟩⟩⟩ }⟩ }⟩
+              outcome := Or.inr ⟨.recv4 (wire p.val) (castOf link) .none, q0, _, hst, .still rfl,
+                rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, rfl, Or.inl ⟨hinv1, hs4x, rfl, rfl⟩⟩⟩ }⟩ }⟩
         · refine ⟨.Done, s', {
             run := harr_op,
             not_refused := trivial,
@@ -203,12 +206,12 @@ theorem v4_arrive_spec
               inv := hinv1,
               sent4 := hs4x,
               limit_last := hlim',
-              outcome := Or.inr ⟨_, q1, htaken.step,
+              outcome := Or.inr ⟨_, q1, i, htaken.step, .silent rfl htaken.idle,
                 rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl, ?_⟩⟩ }⟩ }⟩
-          rcases htaken.after with ⟨hi, a1, b1⟩ | ⟨drops, left, ev2, q2, room, hq⟩
-          · exact Or.inl ⟨hi, a1.trans hs4x, b1⟩
-          · exact Or.inr ⟨drops, left, ev2, q2, hnow', room, hq.step, hq.below_nil, hq.above_nil, hq.up_nil, hq.down_nil,
-              hq.time_ok, hq.inv, hq.sent4_eq.trans hs4x, hq.errors6_eq, hq.silent, hq.not_kept⟩
+          rcases htaken.after with ⟨hi, a1, b1, same⟩ | ⟨drops, left, ev2, q2, room, hq⟩
+          · exact Or.inl ⟨hi, a1.trans hs4x, b1, same⟩
+          · exact Or.inr ⟨drops, left, ev2, q2, hnow', room, hq.step, hq.ids, hq.below_nil, hq.above_nil, hq.up_nil,
+              hq.down_nil, hq.time_ok, hq.inv, hq.sent4_eq.trans hs4x, hq.errors6_eq, hq.silent, hq.not_kept⟩
         · exact ⟨.Held, s', {
             run := harr_op,
             not_refused := trivial,
@@ -217,10 +220,10 @@ theorem v4_arrive_spec
               inv := hinv1,
               sent4 := hs4x,
               limit_last := hlim',
-              outcome := Or.inr ⟨_, q1, hheld.step,
+              outcome := Or.inr ⟨_, q1, _, hheld.step, .silent rfl hheld.idle,
                 rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩,
                 Or.inr (Or.inr ⟨rfl, hnow', rfl, hheld.data, hheld.sent4_eq.trans hs4x,
-                  hheld.errors6_eq⟩)⟩ }⟩ }⟩
+                  hheld.errors6_eq, rfl⟩)⟩ }⟩ }⟩
         · exact ⟨.Done, s', {
             run := harr_op,
             not_refused := trivial,
@@ -229,10 +232,10 @@ theorem v4_arrive_spec
               inv := hinv1,
               sent4 := hs4x,
               limit_last := hlim',
-              outcome := Or.inr ⟨.discardOverlap4 t (wire p.val) (castOf link), q', discarded.step,
+              outcome := Or.inr ⟨.discardOverlap4 t (wire p.val) (castOf link), q', _, discarded.step, .silent rfl discarded.idle,
                 rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl,
                   Or.inl ⟨discarded.inv, discarded.sent4_eq.trans hs4x,
-                    discarded.errors6_eq⟩⟩⟩ }⟩ }⟩
+                    discarded.errors6_eq, rfl⟩⟩⟩ }⟩ }⟩
       · have hfrag_f : (h.more_fragments || (h.fragment_offset != 0#u16)) = false := Bool.eq_false_iff.mpr hfrag
         have hwh : Whole4 (wire p.val) := by
           simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hfrag_f
@@ -254,28 +257,29 @@ theorem v4_arrive_spec
         have harr_op : v4.arrive mem s now link p = ok (a, { s with host := h' }) := by
           unfold v4.arrive; refine step_bind hot ?_; refine step_bind hac ?_; refine step_bind hmatch_f ?_
           simp only [Bool.false_eq_true, ↓reduceIte, v4.is_fragment, bind_ok, hfrag_f, hdel_op]; rfl
-        obtain ⟨ds, q0, hset⟩ := hres
+        obtain ⟨ds, q0, h1, hset⟩ := hres
         have hruns0 := hset.runs
         have hq0 := hset.q0_eq
         have hnow0 := hset.now_ticked
-        obtain ⟨h1, hinv1, hlim1, hnil1, hcons1⟩ := hset.host
+        obtain ⟨hinv1, hlim1, hids1, hnil1, hcons1⟩ := hset.host
         have hres := hset.outcome
-        rcases hres with ⟨ev, q', hst, hbel, habv, hup, hdwn, htm, hinv', hlim', hs4', he6'⟩ |
-            ⟨rfl, hlim0, hctl, hrest, hinv0, hnil0⟩
+        rcases hres with ⟨ev, q', hst, hids, hbel, habv, hup, hdwn, htm, hinv', hlim', hs4', he6'⟩ |
+            ⟨rfl, hlim0, hids0, hctl, hrest, hinv0, hnil0⟩
         · refine ⟨a, { s with host := h' }, {
             run := harr_op,
             not_refused := by cases a <;> simp at ha_ok ⊢,
             after_pre := ⟨{ s with host := h1 }, q0, ds.map (Whole.Ev.outTooBig t), {
               arrival_pre := Or.inr ⟨ds, [],
-                { pre_eq := (List.append_nil _).symm, ag_io := fun _ h => (by cases h), runs := hruns0,
+                { pre_eq := (List.append_nil _).symm, ag_io := fun _ h => (by cases h), ag_silent := fun _ h => (by cases h),
+                  runs := hruns0,
                   state_eq := IpLayerFrontFitting.owedAged_of_owed hq0, inv := hinv1,
-                  host_only := ⟨h1, rfl⟩, limit_last := hlim1,
+                  host_only := ⟨h1, rfl⟩, limit_last := hlim1, ident4_eq := hids1,
                   none_dropped := fun hd => by rw [hnil1 (by simpa using hd)],
                   now_eq := fun hd => (hcons1 (by simpa using hd)).trans htc.symm }⟩,
               inv := hinv1,
               sent4 := by rw [hq0],
               limit_last := hlim'.trans hlim1.symm,
-              outcome := Or.inr ⟨ev, q', hst, hbel, habv, hdwn, ?_, ?_⟩ }⟩ }⟩
+              outcome := Or.inr ⟨ev, q', _, hst, hids, hbel, habv, hdwn, ?_, ?_⟩ }⟩ }⟩
           · rcases htm with ⟨htn, hnw⟩ | ⟨hts, hnw⟩
             · refine Or.inl ⟨htn, ?_⟩
               by_cases hd : ds = []
@@ -283,19 +287,20 @@ theorem v4_arrive_spec
               · exact UScalar.eq_of_val_eq ((hnow0 hd).trans (hcons1 hd).symm)
             · exact Or.inr ⟨hts, hnw.trans htc.symm⟩
           · cases a with
-            | Done => exact Or.inl ⟨rfl, hup, Or.inl ⟨hinv', hs4', he6'.trans (by rw [hq0])⟩⟩
+            | Done => exact Or.inl ⟨rfl, hup, Or.inl ⟨hinv', hs4', he6'.trans (by rw [hq0]), rfl⟩⟩
             | Up u =>
               obtain ⟨u', hup_eq, hru, htr⟩ := hup
-              exact Or.inr (Or.inl ⟨u, u', rfl, hup_eq, hru, htr, hinv', hs4', he6'.trans (by rw [hq0])⟩)
+              exact Or.inr (Or.inl ⟨u, u', rfl, hup_eq, hru, htr, hinv', hs4', he6'.trans (by rw [hq0]), rfl⟩)
             | Held | Refused _ => exact False.elim ha_ok
         · exact ⟨.Done, { s with host := h' }, {
             run := harr_op,
             not_refused := trivial,
             after_pre := ⟨{ s with host := h' }, q0, ds.map (Whole.Ev.outTooBig t), {
               arrival_pre := Or.inr ⟨ds, [],
-                { pre_eq := (List.append_nil _).symm, ag_io := fun _ h => (by cases h), runs := hruns0,
+                { pre_eq := (List.append_nil _).symm, ag_io := fun _ h => (by cases h), ag_silent := fun _ h => (by cases h),
+                  runs := hruns0,
                   state_eq := IpLayerFrontFitting.owedAged_of_owed hq0, inv := hinv0,
-                  host_only := ⟨h', rfl⟩, limit_last := hlim0,
+                  host_only := ⟨h', rfl⟩, limit_last := hlim0, ident4_eq := hids0,
                   none_dropped := fun hd => by rw [hnil0 (by simpa using hd)],
                   now_eq := fun hd => (hnow0 (by simpa using hd)).trans htc.symm }⟩,
               inv := hinv0,

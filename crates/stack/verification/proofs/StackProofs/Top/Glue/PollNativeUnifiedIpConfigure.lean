@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
@@ -58,11 +59,9 @@ theorem IpNativeUnifiedAt.commit_step
       gateway4 := change.gateway4, addrs4 := change.addrs4
       routes4 := change.routes4, default4 := 0, routes6 := change.routes6, default6 := 0
       q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.tried4⟩ st.q }
-  have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
-      (l ++ [.evolved (.commit change)]) after := .snoc atSt.runs ⟨⟨fits, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
-  have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.evolved (.commit change)]) after :=
-    runs_any_start runs
   have now := post.aux.stable.now
+  have step : IpNativeRoutedStep c₀ st (.evolved (.commit change)) after := ⟨⟨fits, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+  have runs := atSt.runs.snoc step (IpLayerId4.hostIds_idle post.aux.ident4Eq (by rw [now]))
   refine ⟨{
     cfgBase := by
       show { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } = _
@@ -72,16 +71,8 @@ theorem IpNativeUnifiedAt.commit_step
     noStale4 := Or.inr fun entry member _ => by rw [redirect]; exact mem_redirectRoutes member
     clean6 := fun _ _ member => redirectRoutes_ipv4 member
     v6_entries := atSt.v6_entries
-    kept := ⟨⟨_, init⟩,
-      by simpa [ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedBelow, ipEvolvedBelow,
-          List.flatMap_append] using atSt.kept.below,
-      by simpa [ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedAbove, ipEvolvedAbove,
-          List.flatMap_append] using atSt.kept.above,
-      by simpa [Machines.Rfc.madeUp, ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedUp,
-          ipEvolvedUp, List.flatMap_append] using atSt.kept.up,
-      by simpa [Machines.Rfc.madeDown, ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedDown,
-          ipEvolvedDown, List.flatMap_append] using atSt.kept.down⟩
-    control := atSt.control.step (st' := after) ⟨⟨fits, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+    kept := kept_native_routed_silent runs atSt.kept (List.forall_mem_singleton.mpr ⟨rfl, rfl, rfl, rfl⟩)
+    control := atSt.control.step step
     left := atSt.left.append_log
     noRedirect := atSt.noRedirect_after fun none_ => post.redirect.elim (fun unset => by simp [redirOf, unset]) (·.trans none_)
     hops := fun plain =>

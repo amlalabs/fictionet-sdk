@@ -46,8 +46,8 @@ theorem reconfigured_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     {c : Config} {e6 : Addresses6} (hc : GatewayOf c₀ c) {q : Whole.State}
     (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
     (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) (hinv1 : IpInv mem c e4 e6 g4 g6 s1 q1)
-    (hnow1 : s1.host.now = s.host.now) (haged1 : q1.aged = q.aged) (hreasm1 : q1.reasm = q.reasm)
-    (howed1 : q1.owed = q.owed)
+    (hnow1 : s1.host.now = s.host.now) (hids1 : s1.host.ident4 = s.host.ident4)
+    (haged1 : q1.aged = q.aged) (hreasm1 : q1.reasm = q.reasm) (howed1 : q1.owed = q.owed)
     (six1 : Configured6) (haddr : six1.addresses = s1.host.six.addresses) (hlen : six1.len = s1.host.six.len)
     (v : Whole.Six) (hconf : v.configured = IpLayerSend.configuredOf six1)
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
@@ -66,7 +66,8 @@ theorem reconfigured_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     (s2 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (post : IpLayerSix.Apply6Post mem { s1 with host := { s1.host with six := six1 } } (callNow now) q1.owed s2)
     (run : ∀ s3, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s2 = ok s3 →
-      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem).arrive s now b = ok (.Done, s3)) :
+      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem).arrive s now b = ok (.Done, s3))
+    (silent : ev.Silent4 := by rfl) :
     IpArrives mem H c₀ e4 g4 g6 ct s l h now b := by
   have hrun := hrq.runsInit
   have hnow2 : s2.host.now = s.host.now := by rw [post.shape]; exact hnow1
@@ -86,7 +87,8 @@ theorem reconfigured_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     rw [show H.now { q1 with six := { v with held := v.assigned } } = _ from hH3]
     exact hkept, rfl⟩
   have hheld := IpLayerOwedKept.revalidated_held hinv1 (by rw [howed1]; exact hrq.host.owed) hkept
-  have hrun3C := hrq.runs.snoc (Whole.hostStepAnyIds4_of_hostStep hstep) (by owed_atomic)
+  have hrun3C := hrq.runs.snoc (Whole.hostStepAnyIds4_of_hostStep hstep)
+    (IpLayerId4.IdsStep.kept silent (by rw [hhost, post.shape]; exact hids1) hnow3)
   have hrun3 := hrun3C.runs
   refine ⟨.Done, s3, run s3 hlower, trivial, Or.inl ⟨[ev], ⟨fun _ => ⟨_, _, hgw, _,
     { aged := ?_, runs := hrun3C, host := ⟨hH3, hheld⟩, inv := hinv3, v6_entries := ?_, kept := ?_,

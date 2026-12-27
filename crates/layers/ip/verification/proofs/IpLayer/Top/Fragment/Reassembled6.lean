@@ -11,7 +11,7 @@ The last fragment has come, and slot `i` has the whole datagram `k`. IP holds th
 reassembly ends, or the packet is a fragment itself and goes on as one. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerReassemble IpLayerAcceptance.Runs
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerReassemble IpLayerAcceptance.Runs IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines
 
@@ -35,7 +35,7 @@ theorem RoutedAt.reassembled6 (at_ : RoutedAt mem c₀ h s st) (again : callNow 
     (addressed : Addressed6 (hostConfigTaking h.host (st.takenFor6 c₀ now p)) p) :
     (∃ a s' es st', v6.reassembled mem { s with reasm := r' } now i = ok ((a, none), s') ∧
       Last6 mem c₀ h now (st.takenFor6 c₀ now p)
-        { st with q := { st.q with reasm := st.q.keep k entry, held := some k } } a s' es st' ∧
+        { st with q := { st.q with reasm := st.q.keep k entry, held := some k } } (hostIds s.host) a s' es st' ∧
       st' = { st with q := st'.q } ∧ st'.q.paths.routes = st.q.paths.routes ∧ st'.q.six = st.q.six ∧
       redirOf s'.host = redirOf s.host ∧ s'.host.now = now) ∨
     ∃ r_made r_free cast made header at_f,
@@ -81,7 +81,7 @@ theorem RoutedAt.reassembled6 (at_ : RoutedAt mem c₀ h s st) (again : callNow 
   cases above with
   | some above =>
     obtain ⟨kept, holds, unit, version⟩ := into.holds
-    refine .inl ⟨.Held, _, [], _, into.held reads holds.ok_eq, .inr (.inr ⟨rfl, rfl, rfl, ?_⟩),
+    refine .inl ⟨.Held, _, [], _, into.held reads holds.ok_eq, .inr (.inr ⟨rfl, rfl, rfl, ?_, .refl _⟩),
       rfl, rfl, rfl, rfl, clock⟩
     have holds6 := at_.holds6 aged next.inv.pairwise stored rest_eq (rest_eq ▸ holds.held_inv)
       (holds.count_eq.trans (into.count.trans next.count))

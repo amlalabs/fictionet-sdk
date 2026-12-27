@@ -12,7 +12,7 @@ import IpLayer.Top.Rfc.NoticeAddress
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
-open IpLayerSend IpLayerV4 IpLayerV6 IpLayerExpire
+open IpLayerSend IpLayerV4 IpLayerV6 IpLayerExpire IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
@@ -41,6 +41,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
   have hnow_eq := hrq.now_eq
   have hclk : r.clock l now = max (min now.val (U64.max - 1)) s.host.now.val := by
     simp only [Machines.Rfc.clock, Machines.callTime, r, hnow_eq]
+  have late : s.host.now.val ≤ r.clock l now := hclk ▸ Nat.le_max_right _ _
   have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.count_pos
   cases b with
   | Packet pkt =>
@@ -59,7 +60,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
       have harr' : m.arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') :=
         (arrive_ipv4 hinv.routes4Empty now p link).trans harr
       refine ⟨a, s', harr', by cases a <;> exact trivial, ?_⟩
-      obtain ⟨hrun_preC, hH_pre, hio_pre, hnow1pre, haged_pre⟩ := pre_of_arrival hpre hHq hrunC hinv1
+      obtain ⟨hrun_preC, hH_pre, hio_pre, hnow1pre, haged_pre⟩ := pre_of_arrival hpre late hHq hrunC
       have hrun_pre := hrun_preC.runs
       have hpf :=
         pre_facts mem H c e4 e6 g4 g6 now (r.clock l now) hrun hinv hkept hnow_eq hclk hrun_pre hH_pre hinv1 hio_pre hnow1pre
@@ -87,11 +88,11 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
         clear hC
         omega
       rcases hres with ⟨rfl, hs_eq, control, hfits⟩ |
-        ⟨ev, q', hstep, hbel, habv, hdwn, htm, hbody⟩
+        ⟨ev, q', i, hstep, hids, hbel, habv, hdwn, htm, hbody⟩
       · right
         obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s') hrun
           (fun k r hm _ => hinv.sound k r hm)
-          { runs := hrun_preC, host := hH_pre, inv := by rw [hs_eq]; exact hinv1, v6_entries := hinv6_pre,
+          { runs := by rw [hs_eq]; exact hrun_preC, host := hH_pre, inv := by rw [hs_eq]; exact hinv1, v6_entries := hinv6_pre,
             kept := kept_offered _ hkept_pre, now_eq := by rw [hs_eq]; exact hnow_pre }
           hat_pre (by rw [hs_eq, ← hclk_pre]; exact hmove_pre _ _ hinv1.agedLe (Or.inl rfl) (Or.inl rfl))
         exact ⟨rfl, howes_of_fits now hinv hinv6 (hinv.unfinished hrun) hfits, controlOnly_of_now hrun hHq.now (control (castOf link)), es_c, ⟨c, e6, hc, q_c, hrel_c⟩,
@@ -109,20 +110,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
           hkept_pre => hkept, hnow_pre => hnow_eq
         have hclk : r.clock l now = max (min now.val (U64.max - 1)) s.host.now.val := by
           simp only [Machines.Rfc.clock, Machines.callTime, r, hnow_eq]
-        have howed' : Whole.OwedAtomic ipChoices q' := by
-          rcases hbody with ⟨-, -, ⟨inv, -⟩ | ⟨drops, left, ev2, q2, -, room, step2, bel2, abv2, -, dwn2, -, inv2, -⟩⟩ |
-            ⟨_, _, -, -, -, -, inv, -⟩ | ⟨-, -, -, ⟨hhd⟩, -⟩
-          · owed_atomic
-          · have made := IpLayerV6.SilentRun6.nil.drops (t := r.clock l now) room room.full
-            have io := made.silent
-            exact owedAtomic_before_steps made.runs
-              (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (io e he).1 (io e he).2.1)
-              (fun e he => Whole.keepsOwed4_of_silent (H := H) (ch := ipChoices) (io e he).1 (io e he).2.1 (io e he).2.2.2.1)
-              (owedAtomic_before_step step2 (Whole.not_reconfig_of_below_nil bel2 abv2)
-                (Whole.keepsOwed4_of_silent bel2 abv2 dwn2) (by owed_atomic))
-          · owed_atomic
-          · exact owedAtomic_of_ok hhd.hostInv.owedOk
-        obtain ⟨hrun1C, hrun1CH⟩ := runs_snoc_nr hrunC hH_pre hstep (by not_reconfig) (by not_sets_host) howed'
+        obtain ⟨hrun1C, hrun1CH⟩ := runs_snoc_nr hrunC hH_pre hstep (by not_reconfig) (by not_sets_host) hids
         have hrun1 := hrun1C.runs
         have hnot6_1 : ∀ t p0 g0 pos0 fld0, ev ≠ .frag6 t p0 g0 pos0 fld0 := by
           intro t p0 g0 pos0 fld0 heq; rw [heq] at hbel; cases hbel
@@ -132,8 +120,10 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
           rcases htm with ⟨htn, hnw⟩ | ⟨hts, hnw⟩
           · erw [hnw, latest_singleton_none _ _ htn]; simp
           · erw [hnw, latest_singleton_some _ _ _ hts, hclk]; omega
-        rcases hbody with ⟨rfl, hup, hdone⟩ | ⟨u, u', rfl, hup, hru, htr, hinv', _, _⟩ | ⟨rfl, hnow_t, hup, ⟨hhd⟩, _, _⟩
-        · rcases hdone with ⟨hinv', _, _⟩ | ⟨drops, left, ev2, q2, hnow_t, room, hstep2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, _, _, _, hnotKept⟩
+        rcases hbody with ⟨rfl, hup, hdone⟩ | ⟨u, u', rfl, hup, hru, htr, hinv', _, _, rfl⟩ |
+          ⟨rfl, hnow_t, hup, ⟨hhd⟩, _, _, rfl⟩
+        · rcases hdone with ⟨hinv', _, _, rfl⟩ |
+            ⟨drops, left, ev2, q2, hnow_t, room, hstep2, hids2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, _, _, _, hnotKept⟩
           · have hkept' := kept_step (xs := .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer .Done) hrun1 hkept
               (by simp [Whole.below_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, hbel, ipWire_eq_wire, ipCastOf_eq])
               (by simp [Whole.above_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookAbove, Machines.Calls.answer, habv])
@@ -159,14 +149,11 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
             rw [List.nil_append] at hag
             generalize drops.map (Whole.Ev.outTooBig (r.clock l now)) = ag at hag
             have hagio := hag.silent
-            have hrunAg := runs_append_steps hrun1C hrun1CH hag.runs
+            have hrunAg := runs_append_steps hrun1C hrun1CH hag.ids
               (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (hagio e he).1 (hagio e he).2.1)
               (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (hagio e he).2.1)
-              (fun e he => Whole.keepsOwed4_of_silent (H := H) (ch := ipChoices) (hagio e he).1 (hagio e he).2.1 (hagio e he).2.2.2.1)
-              (owedAtomic_before_step hstep2 (Whole.not_reconfig_of_below_nil hbel2 habv2)
-                (Whole.keepsOwed4_of_silent hbel2 habv2 hdwn2) (by owed_atomic))
-            have hrun2 := runs_snoc_nr hrunAg.1 hrunAg.2 hstep2 (by not_reconfig) (by not_sets_host)
-            have hrun2C : DrawsRun H ct
+            have hrun2 := runs_snoc_nr hrunAg.1 hrunAg.2 hstep2 (by not_reconfig) (by not_sets_host) hids2
+            have hrun2C : DrawsRun H ct (counterOf c) (hostIds s'.host)
                 (l ++ ([ev] ++ ag ++ [ev2])) q2 := by
               rw [show l ++ ([ev] ++ ag ++ [ev2]) = ((l ++ [ev]) ++ ag) ++ [ev2] by simp]
               exact hrun2.1
@@ -301,7 +288,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
           (fun _ h => by cases h),
           fun hrec => by simpa using hrec⟩
       · left
-        obtain ⟨hrun_preC, hH_pre, hio_pre, hnow1pre, haged_pre⟩ := pre_of_arrival hpre hHq hrunC hinv1
+        obtain ⟨hrun_preC, hH_pre, hio_pre, hnow1pre, haged_pre⟩ := pre_of_arrival hpre late hHq hrunC
         have hrun_pre := hrun_preC.runs
         have hpf :=
           pre_facts mem H c e4 e6 g4 g6 now (r.clock l now) hrun hinv hkept hnow_eq hclk hrun_pre hH_pre hinv1 hio_pre hnow1pre
@@ -340,17 +327,20 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
         have hclk : r.clock l now = max (min now.val (U64.max - 1)) s.host.now.val := by
           simp only [Machines.Rfc.clock, Machines.callTime, r, hnow_eq]
         rw [hlc_ne] at hbel
-        have extend := fun owed : Whole.OwedAtomic ipChoices q' =>
-          runs_snoc_nr hrunC hH_pre hstep (by not_reconfig) (by not_sets_host) owed
+        have extend {i : Ids4} (idle : (hostIds s.host).Idle i) :=
+          runs_snoc_nr hrunC hH_pre hstep (by not_reconfig) (by not_sets_host) (.taken6 hstep hbel idle)
+        have later : s.host.now.val ≤ s'.host.now.val := by
+          rcases htm with ⟨-, h⟩ | ⟨-, h⟩ <;> rw [h]
+          rw [hclk]; exact Nat.le_max_right _ _
         have hnow1 : s'.host.now.val = r.latest (l ++ [ev]) := by
           rw [latest_append, ← hnow_eq]
           rcases htm with ⟨htn, hnw⟩ | ⟨hts, hnw⟩
           · erw [hnw, latest_singleton_none _ _ htn]; simp
           · erw [hnw, latest_singleton_some _ _ _ hts, hclk]; omega
-        rcases hbody with ⟨hup, ⟨rfl, hinv', hinv6', _⟩ | ⟨hnow_t, es, qn, turns, hends⟩⟩ |
-          ⟨u, u', rfl, hup, hru, htr, hinv', hinv6', _⟩
+        rcases hbody with ⟨hup, ⟨rfl, hinv', hinv6', _, same⟩ | ⟨hnow_t, i, idle, es, qn, turns, hends⟩⟩ |
+          ⟨u, u', rfl, hup, hru, htr, hinv', hinv6', _, same⟩
         · -- the packet is refused, or changes nothing further
-          obtain ⟨hrun1C, hrun1CH⟩ := extend (by owed_atomic)
+          obtain ⟨hrun1C, hrun1CH⟩ := extend (hostIds_idle same later)
           have hrun1 := hrun1C.runs
           have hkept' := kept_step (xs := .below (.Packet (.Ipv6 p mc)) :: Machines.Calls.answer .Done) hrun1 hkept
             (by simp [Whole.below_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, hbel, ipWire_eq_wire])
@@ -383,21 +373,9 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
             have s := turns.quiet (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) e he
             ⟨s.below, s.above, s.up, s.down, s.time⟩
           have hfixed : ∀ e ∈ es, ¬ e.Reconfig := fun e he => Whole.not_reconfig_of_below_nil (hquiet e he).1 (hquiet e he).2.1
-          have hkeeps : ∀ e ∈ es, e.KeepsOwed4 := fun e he =>
-            Whole.keepsOwed4_of_silent (hquiet e he).1 (hquiet e he).2.1 (hquiet e he).2.2.2.1
-          have howedN : Whole.OwedAtomic ipChoices qn := by
-            rcases hends with ⟨-, inv, -⟩ | ⟨-, ag, qa, ev2, q2, aged, last⟩ | ⟨-, ⟨hhd⟩, -⟩
-            · owed_atomic
-            · have io := aged.silent
-              exact owedAtomic_before_steps aged.runs
-                (fun e he => Whole.not_reconfig_of_below_nil (io e he).1 (io e he).2.1)
-                (fun e he => Whole.keepsOwed4_of_silent (io e he).1 (io e he).2.1 (io e he).2.2.2.1)
-                (owedAtomic_before_step last.step (Whole.not_reconfig_of_below_nil last.below last.above)
-                  (Whole.keepsOwed4_of_silent last.below last.above last.down) (owedAtomic_of_ok last.inv.owedOk))
-            · exact owedAtomic_of_ok hhd.hostInv.owedOk
-          obtain ⟨hrun1C, hrun1CH⟩ := extend (owedAtomic_before_steps turns.runs hfixed hkeeps howedN)
-          obtain ⟨hrunEC, hrunECH⟩ := runs_append_steps hrun1C hrun1CH turns.runs hfixed
-            (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (hquiet e he).2.1) hkeeps howedN
+          obtain ⟨hrun1C, hrun1CH⟩ := extend idle
+          obtain ⟨hrunEC, hrunECH⟩ := runs_append_steps hrun1C hrun1CH turns.ids hfixed
+            (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (hquiet e he).2.1)
           rw [List.append_assoc] at hrunEC
           have hrunE := hrunEC.runs
           have hat_es : r.At (r.clock l now) ([ev] ++ es) := fun x hx t' ht' => by
@@ -432,9 +410,9 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
                 on_time := hon_c,
                 held_then := (fun h => by cases h),
                 refused := (fun _ h => by cases h), rests := (fun h => by cases h) }⟩
-          · obtain ⟨ag', hagRuns, hagio⟩ : ∃ ag', Machines.Rfc.Runs (· = q') (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) ag' qa ∧
+          · obtain ⟨ag', hagRuns, hagio⟩ : ∃ ag', IdsRun (hostOf c e4 e6 g4 g6) c q' i ag' qa (hostIds s'.host) ∧
                 ∀ e ∈ ag', Silent e :=
-              ⟨es ++ ag, IpLayerExpire.runs_append turns.runs hag.runs, fun e he => (List.mem_append.mp he).elim (hquiet e)
+              ⟨es ++ ag, IpLayerExpire.runs_append turns.ids hag.ids, fun e he => (List.mem_append.mp he).elim (hquiet e)
                 fun inside => have s := hag.silent e inside; ⟨s.1, s.2.1, s.2.2.1, s.2.2.2.1, s.2.2.2.2.1⟩⟩
             have hstep2 := hsilent.step; have hbel2 := hsilent.below; have habv2 := hsilent.above
             have hup2 := hsilent.up; have hdwn2 := hsilent.down; have htm2 := hsilent.time
@@ -444,11 +422,9 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
             have hrunAg := runs_append_steps hrun1C hrun1CH hagRuns
               (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (hagio e he).1 (hagio e he).2.1)
               (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (hagio e he).2.1)
-              (fun e he => Whole.keepsOwed4_of_silent (H := H) (ch := ipChoices) (hagio e he).1 (hagio e he).2.1 (hagio e he).2.2.2.1)
-              (owedAtomic_before_step hstep2 (Whole.not_reconfig_of_below_nil hbel2 habv2)
-                (Whole.keepsOwed4_of_silent hbel2 habv2 hdwn2) (by owed_atomic))
             have hrun2 := runs_snoc_nr hrunAg.1 hrunAg.2 hstep2 (by not_reconfig) (by not_sets_host)
-            have hrun2C : DrawsRun H ct
+              (hsilent.ids (.refl _))
+            have hrun2C : DrawsRun H ct (counterOf c) (hostIds s'.host)
                 (l ++ ([ev] ++ ag ++ [ev2])) q2 := by
               rw [show l ++ ([ev] ++ ag ++ [ev2]) = ((l ++ [ev]) ++ ag) ++ [ev2] by simp]
               exact hrun2.1
@@ -507,7 +483,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
                   held_then := (fun _ => (heldThen_v6 mem c e4 e6 g4 g6 now hrunEC hrunECH hkept' hnowE
                 (by rw [hnow_t, hclk]; exact Nat.le_max_left _ _) hhd).mono (fun _ _ _ hr => ⟨c, e6, hc, hr⟩)),
                   refused := (fun _ h => by cases h), rests := (fun _ => V6HeldData.rests hc now hrunEC hrunECH hhd) }⟩
-        · obtain ⟨hrun1C, hrun1CH⟩ := extend (by owed_atomic)
+        · obtain ⟨hrun1C, hrun1CH⟩ := extend (hostIds_idle same later)
           have hrun1 := hrun1C.runs
           have hkept' := kept_step (xs := .below (.Packet (.Ipv6 p mc)) :: Machines.Calls.answer (.Up u)) hrun1 hkept
             (by simp [Whole.below_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, hbel, ipWire_eq_wire])

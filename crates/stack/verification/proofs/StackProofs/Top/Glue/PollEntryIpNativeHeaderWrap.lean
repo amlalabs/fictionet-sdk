@@ -45,8 +45,8 @@ theorem ipNativeEvolvedInv_wrap4_exact
       else ∃ lifetime : U64,
         Host.identification_lifetime (ipMem R MB) s.host = ok lifetime ∧
         lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
-        id4.Identifications.take s.host.ident4 tuple eff lifetime = ok (id, after) ∧
-        IpLayerId4.Issue s.host.ident4 after tuple eff lifetime id)
+        id4.Identifications.take s.host.ident4 tuple eff lifetime (s.host.icmp.len > 0#usize) = ok (id, after) ∧
+        IpLayerId4.Issue s.host.ident4 after tuple eff lifetime (s.host.icmp.len > 0#usize) id)
     (hw : fictionet_proto_ip.ipv4.write out
         { tos := rq.tos, identification := id,
           dont_fragment := (sendOf rq []).df4 floorHeld, ttl := rq.hop_limit.getD c.hop_limit,
@@ -75,7 +75,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
           lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
           IpLayerId4.Issue s.host.ident4 host_new.ident4
             ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
-            host_new.now lifetime id) ∧
+            host_new.now lifetime (s.host.icmp.len > 0#usize) id) ∧
       (∀ d nh, host_new.last4 = (d, some nh) →
         host_new.redirect4_set = false ∧
         ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
@@ -129,7 +129,7 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
       (ipLayer R MB).wrap s now rq out = ok ({ s with host := host_new }, out') ∧
       host_new.now.val = max (Machines.callTime now) s.host.now.val ∧
       host_new.icmp = s.host.icmp ∧
-      redirOf host_new = redirOf s.host ∧
+      redirOf host_new = redirOf s.host ∧ host_new.ident4 = s.host.ident4 ∧
       Last6Fresh r6 { s with host := host_new } ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q := by
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
@@ -231,7 +231,7 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
             hop_limit := rq.hop_limit.getD c.hop_limit, source := src128, destination := dst128 } >>=
         fun (_, out1) => ok ({ hBase with last6 := (a, b, c0), last6_until := hBase.last6_until }, out1)) = _
       rw [hw, bind_tc_ok]
-    refine ⟨{ hBase with last6 := last6_new }, ?_, heff_val, rfl, rfl, fun hne => absurd rfl hne,
+    refine ⟨{ hBase with last6 := last6_new }, ?_, heff_val, rfl, rfl, rfl, fun hne => absurd rfl hne,
       { hinvBase with
         pmax := hinvBase.pmax.frame rfl rfl rfl
         routeCache := {
@@ -327,11 +327,12 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
       · simpa [host_new, href] using hdead_gt
       · simp only [host_new, href, ↓reduceIte] at hne ⊢
         exact hfresh1 hr6 hne
-    have preserved : host_new.icmp = s.host.icmp ∧ redirOf host_new = redirOf s.host := by
+    have preserved : host_new.icmp = s.host.icmp ∧ redirOf host_new = redirOf s.host ∧
+        host_new.ident4 = s.host.ident4 := by
       rw [set_now_route_cache_eq] at hset1
       cases Library.ok_inj hset1
-      exact ⟨rfl, rfl⟩
-    refine ⟨host_new, ?_, hnow_new, preserved.1, preserved.2, hfresh_new, {
+      exact ⟨rfl, rfl, rfl⟩
+    refine ⟨host_new, ?_, hnow_new, preserved.1, preserved.2.1, preserved.2.2, hfresh_new, {
       hinv1 with
       pmax := hinv1.pmax.frame rfl rfl rfl
       routeCache := {
@@ -374,7 +375,7 @@ theorem ipNativeEvolvedInv_wrap6_exact
       host_new.icmp = s.host.icmp ∧
       Last6Fresh r6 { s with host := host_new } ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q := by
-  obtain ⟨host', wrapped, clock, icmp, _, fresh, inv⟩ :=
+  obtain ⟨host', wrapped, clock, icmp, _, _, fresh, inv⟩ :=
     ipNativeEvolvedInv_wrap6_exact_with_redirect hinv hMono6 hsrc_eq hdst_eq hw
   exact ⟨host', wrapped, clock, icmp, fresh, inv⟩
 

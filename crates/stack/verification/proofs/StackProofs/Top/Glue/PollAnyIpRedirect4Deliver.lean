@@ -40,7 +40,7 @@ theorem RoutedRedirectTaken.event {w : List UInt8} {link : StackBoundary.LinkCas
     ∃ (h' : StackHost R MB) (act : Icmp4Action) (paths : HostPaths) (owed : List StackBoundary.Frame)
       (sg : Option U32) (taken : RedirectTaking),
       v4.handle_redirect (ipMem R MB) s.host sender msg = ok h' ∧ h'.now = s.host.now ∧
-      h'.limit.last = s.host.limit.last ∧ taken.arrived = arrived ∧ taken.asked = asked ∧
+      h'.limit.last = s.host.limit.last ∧ h'.ident4 = s.host.ident4 ∧ taken.arrived = arrived ∧ taken.asked = asked ∧
       (∀ gw, sg = some gw → ∃ dst, LongestPrefixRoute4 (r4.map toSpecRoute4) dst s.host.now.val (some gw.bv)) ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with paths := paths, owed := owed } ∧
       (r4 = [] ∨ NoStaleRoute4 (redirOf h') paths) ∧
@@ -51,10 +51,10 @@ theorem RoutedRedirectTaken.event {w : List UInt8} {link : StackBoundary.LinkCas
           (st.q.aged = s.host.now.val ∧ arrived.val ≤ s.host.now.val)) ∧ st.Taking c₀ arrived asked (some w)) →
         RedirectAnswer4 c₀ st s.host.now.val w link act sg taken paths ∧
         RedirectRerouted4 c₀ st s.host.now.val paths q.owed owed := by
-  obtain ⟨h', act, paths, owed, run, now_, limit, answer, inv', moved, stale, keep⟩ := did
+  obtain ⟨h', act, paths, owed, run, now_, limit, ids, answer, inv', moved, stale, keep⟩ := did
   obtain ⟨_, viewCfg, viewAddrs, viewRoutes⟩ := inv.reading
   refine ⟨h', act, paths, owed, selectRoute4 r4 (wireDestination4 ((payload4 w).drop 8)) s.host.now,
-    (ipAdmissionView s.host).redirectTaking arrived asked w, run, now_, limit, rfl, rfl, ?_, inv', stale, keep,
+    (ipAdmissionView s.host).redirectTaking arrived asked w, run, now_, limit, ids, rfl, rfl, ?_, inv', stale, keep,
     fun cfg anyIp addresses routes4 paths_ askedOk => ?_⟩
   · intro gw is
     have longest := selectRoute4_longest r4 (wireDestination4 ((payload4 w).drop 8)) s.host.now
@@ -96,7 +96,7 @@ theorem native_v4_deliver_redirect_taking
         (owed : List StackBoundary.Frame) (taking : RedirectTaking),
       v4.deliver (ipMem R MB) s.host now h { cast := cast, link := link } p = ok (.Done, host') ∧
       taking.arrived = s.host.now ∧ taking.asked = takenFor4 s.host (wire p.val) ∧
-      host'.now.val = t ∧
+      host'.now.val = t ∧ host'.ident4 = s.host.ident4 ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { q with paths := paths, owed := owed } ∧
       (r4 = [] ∨ NoStaleRoute4 (redirOf host') paths) ∧ host'.limit.last = s.host.limit.last ∧
       IpNativeRoutedStep c₀ { st with q := q }
@@ -127,7 +127,7 @@ theorem native_v4_deliver_redirect_taking
   have isRedirect : IpEffect.IcmpDatagram h p msg 0#u16 :=
     ⟨taken, icmp, hmsg_op, by rw [hcsum_op, sumZero]⟩
   have normalizedVal : min now.val (U64.max - 1) = now.val := by rw [← callNow_val, normalized]
-  obtain ⟨eff, host1, ticks, clock, effVal, _, _, limit, _, _, redirect, beforeRedirect⟩ := native_routed_tick_and_set_now4 hinv now
+  obtain ⟨eff, host1, ticks, clock, effVal, _, _, limit, _, _, redirect, same, beforeRedirect⟩ := native_routed_tick_and_set_now4 hinv now
   have atTime : host1.now.val = t := by rw [clock, effVal, normalizedVal]
   have noStale' : r4 = [] ∨ NoStaleRoute4 (redirOf host1) q.paths := by rw [redirect]; exact hns
   obtain ⟨d, meaning, payload⟩ := hmean_ex
@@ -138,7 +138,7 @@ theorem native_v4_deliver_redirect_taking
     moved_.imp id fun before => UScalar.eq_of_val_eq (atTime.trans (Nat.max_eq_right before))
   have did := native_v4_redirect_taking beforeRedirect noStale' (wire p.val) hwf hwh hclean hp1v
     (castOf link) no6 plain (fun _ named => takenFor4_sent hinv beforeRedirect still named) haddr d meaning payload h.source hsrc msg hmsg_w h8m hcv ht5 host1.now.val s.host.now
-  obtain ⟨host', action, paths, owed, sg, taking', redirected, nowKept, limitKept, arrivedIs, askedIs, selected,
+  obtain ⟨host', action, paths, owed, sg, taking', redirected, nowKept, limitKept, idsKept, arrivedIs, askedIs, selected,
     inv, stale, keep, told⟩ := did.event beforeRedirect
   obtain ⟨answer, moved⟩ := told (st := { st with q := q }) cfg anyIp addresses routes4 rfl
     (.inr ⟨.inl aged.symm, taking0⟩)
@@ -151,7 +151,7 @@ theorem native_v4_deliver_redirect_taking
     RecvIcmp4QuotedFields.none_of fun quoted => by
       have quote := quoted.error_quote; rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at quote; cases quote
   refine ⟨host', sg, action, paths, owed, taking', run, arrivedIs, askedIs,
-    (congrArg (fun time : U64 => time.val) nowKept).trans atTime, inv, stale,
+    (congrArg (fun time : U64 => time.val) nowKept).trans atTime, idsKept.trans same, inv, stale,
     by rw [limitKept]; exact congrArg (fun lim => lim.last) limit, ?_⟩
   show IpNativeRoutedStep c₀ _ (.routedRedirect4 t none _ _ _ _ _) _
   rw [← atTime]

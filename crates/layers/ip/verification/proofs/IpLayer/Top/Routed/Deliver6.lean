@@ -10,7 +10,7 @@ An Echo Request asks for a place in the ring of owed messages. When the ring is 
 longer fit their paths go first; when it is full still, the packet goes unanswered. Any other message goes on. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerFrontFitting IpLayerAcceptance.Runs
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerFrontFitting IpLayerAcceptance.Runs IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
@@ -77,7 +77,8 @@ theorem RoutedAt.deliver6 (at_ : RoutedAt mem c₀ h s st)
 one. -/
 theorem Quiet6.answered {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     {s0 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (quiet : Quiet6 mem c₀ h now s st host q) (at_ : RoutedAt mem c₀ h s st)
-    (redirect : redirOf s.host = redirOf s0.host) (message : Message6 p header offset)
+    (redirect : redirOf s.host = redirOf s0.host) (idle : (hostIds s0.host).Idle (hostIds s.host))
+    (message : Message6 p header offset)
     (accepted : Accepted6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) (wire p.val) 58 offset.val)
     {group : Bool} {out : Host.Upward} {act : Icmp6Action} {owe : List StackBoundary.Frame} {router : Option U128}
     (selected : ∀ gw, router = some gw →
@@ -92,7 +93,7 @@ theorem Quiet6.answered {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q :
     (goes : ∀ f ∈ owe, OrderedFirstHopWithStatic (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) h.routes4
       h.routes6 q.paths q.aged (if byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes) f.nextHop)
     (left : RoutedAt mem c₀ h { s with host := host' } { st with q := { q with owed := q.owed ++ owe } })
-    (kept : redirOf host' = redirOf host) (late : host'.now = now) :
+    (kept : redirOf host' = redirOf host) (ids : hostIds host' = hostIds host) (late : host'.now = now) :
     Answered6 mem c₀ h now s0 st (.icmp6 now.val (wire p.val) group out act owe) (st.takenFor6 c₀ now (wire p.val)) router
       { st with q } { s with host := host' } { st with q := { q with owed := q.owed ++ owe } } := by
   have taken := quiet.taken at_ now (wire p.val)
@@ -102,7 +103,8 @@ theorem Quiet6.answered {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q :
     (ev := .icmp6 now.val (wire p.val) group out act owe) there (by not_sets_host) id rfl (fun _ => .inr rfl)
     (at_.longest6 selected) (by rw [taken, quiet.left.host]; exact step)
   obtain ⟨before, run, between⟩ := quiet.first
-  refine ⟨⟨before, run, between, .inr late⟩, ⟨by rw [taken] at moved; exact moved, ?_, ?_⟩, left, ⟨rfl, quiet.same⟩,
+  refine ⟨⟨before, by rw [ids]; exact run.after idle, between, .inr late⟩,
+    ⟨by rw [taken] at moved; exact moved, ?_, ?_⟩, left, ⟨rfl, quiet.same⟩,
     kept.trans (quiet.redirect.trans redirect)⟩
   · unfold Reasoned6
     rw [← taken, routedEv_rule, taken, quiet.left.host]
@@ -135,7 +137,7 @@ theorem RoutedAt.arrive_message6 (at_ : RoutedAt mem c₀ h s st) (now : U64)
     let taken := st.takenFor6 c₀ (callNow now) (wire p.val)
     (∃ s' st0, arrives = ok (.Done, s') ∧
         Answered6 mem c₀ h (callNow now) s st (.recv6 (wire p.val) group .none) taken none st0 s' st0) ∨
-      ∃ s1 host q, RoutedAt mem c₀ h s1 st ∧ redirOf s1.host = redirOf s.host ∧
+      ∃ s1 host q, RoutedAt mem c₀ h s1 st ∧ redirOf s1.host = redirOf s.host ∧ (hostIds s.host).Idle (hostIds s1.host) ∧
         Message6 p header offset ∧ Accepted6 (hostConfigTaking h.host taken) (wire p.val) 58 offset.val ∧
         (∀ d, taken.v6 = some d → d = header.destination ∧ unicastSource6 d = true) ∧
         Quiet6 mem c₀ h (callNow now) s1 st host q ∧
@@ -149,7 +151,7 @@ theorem RoutedAt.arrive_message6 (at_ : RoutedAt mem c₀ h s st) (now : U64)
             arrives = ok (.Done, { s1 with host }))) := by
   intro arrives taken
   rcases at_.arrive_decoded6 now forward group decode (by rw [upper]; nofun) with dropped |
-    ⟨s1, at1, clock, reached, redirect, waits, addressed, names, called⟩
+    ⟨s1, at1, clock, reached, redirect, idle, waits, addressed, names, called⟩
   · exact .inl dropped
   rw [upper] at called
   dsimp only at called
@@ -157,15 +159,16 @@ theorem RoutedAt.arrive_message6 (at_ : RoutedAt mem c₀ h s st) (now : U64)
   · obtain ⟨_, -, run⟩ := deliver_icmp6 (mem := mem) (host := s1.host) (now := callNow now)
       (link := if group then .Multicast else .Unicast) decode upper
     rw [run, ite_eq_left long, bind_ok] at called
-    obtain ⟨st0, answered⟩ := at1.long6 clock redirect group decode upper long
+    obtain ⟨st0, answered⟩ := at1.long6 clock redirect idle group decode upper long
     exact .inl ⟨s1, st0, called, answered⟩
   have again : callNow (callNow now) = callNow now := UScalar.eq_of_val_eq (by rw [callNow_val, callNow_val]; omega)
   have accepted := accepted6_taking.mpr ⟨(decode6_readback p header decode).1, addressed, walked_of_decode decode upper⟩
   have message : Message6 p header offset := .of_decode decode upper (by omega)
   rcases at1.deliver6 (p := p) (link := if group then .Multicast else .Unicast) decode upper long again reached with
     ⟨host, q, quiet, time, aged, room, run⟩ | ⟨host, quiet, asks, full, left, late, run⟩
-  · exact .inr ⟨s1, host, q, at1, redirect, message, accepted, names, quiet, .inl ⟨time, aged, room, called.trans (by rw [run])⟩⟩
-  · exact .inr ⟨s1, host, st.q, at1, redirect, message, accepted, names, quiet,
+  · exact .inr ⟨s1, host, q, at1, redirect, idle, message, accepted, names, quiet,
+      .inl ⟨time, aged, room, called.trans (by rw [run])⟩⟩
+  · exact .inr ⟨s1, host, st.q, at1, redirect, idle, message, accepted, names, quiet,
       .inr ⟨rfl, asks, full, waits left,
         late.elim (fun same => clock.imp (fun stays => ⟨stays.1, same.trans stays.2⟩) same.trans) .inr,
         called.trans (by rw [run, bind_ok]; rfl)⟩⟩

@@ -93,13 +93,13 @@ private theorem routed_step_six_origin {c : Config} {s s' : IpEvolvedState} {e :
     cases e with
     | normal e =>
       cases whole
-      obtain ⟨⟨_, _, ⟨⟨_, took, -⟩, -⟩, rfl⟩, -⟩ := step
+      obtain ⟨⟨_, _, ⟨_, took, -⟩, rfl⟩, -⟩ := step
       have origin := hostStep_six_origin took six
       exact origin
     | routed e now sg4 sg6 =>
       cases whole
       obtain ⟨_, nonConfig, _, _, _, _, took, rfl⟩ := step
-      obtain ⟨_, hs, -⟩ := took.toAny.hostFixed nonConfig
+      obtain ⟨_, hs, -⟩ := (anyIds4_iff.1 took).hostFixed nonConfig
       have origin := hostStep_six_origin hs six
       exact origin
     | taken e lookup address sg4 sg6 =>
@@ -107,11 +107,11 @@ private theorem routed_step_six_origin {c : Config} {s s' : IpEvolvedState} {e :
       obtain ⟨_, nonConfig, _, _, _, _, _, took, rfl⟩ := step
       cases error : sendsError6 ev with
       | false =>
-        obtain ⟨_, hs, -⟩ := (took.plain error).toAny.hostFixed nonConfig
+        obtain ⟨_, hs, -⟩ := (anyIds4_iff.1 (took.plain error)).hostFixed nonConfig
         have origin := hostStep_six_origin hs six
         exact origin
       | true =>
-        obtain ⟨⟨_, took, -⟩, -⟩ := took
+        obtain ⟨_, took, -⟩ := took
         cases ev with
         | reject6 => exact .inl ⟨_, _, rfl⟩
         | completeReasmReject6 =>
@@ -176,7 +176,7 @@ theorem ipNativeRouted_kept_six_from_below
     {e : IpNativeRoutedEv} (logged : e ∈ log) {ev : Whole.Ev} (whole : StackAccept.wholeEvent e = some ev)
     (six : aboutSix ev = true) : ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h := by
   obtain ⟨_, run⟩ := kept.allowed
-  exact kept_taken_v6 kept (routed_runs_six_origin run logged whole six)
+  exact kept_taken_v6 kept (routed_runs_six_origin (ipNativeRoutedRfcIds4_allowed run) logged whole six)
 
 theorem ipNativeRouted_kept_v6_transport_from_below
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -188,6 +188,6 @@ theorem ipNativeRouted_kept_v6_transport_from_below
     ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h := by
   obtain ⟨pr', d, made, source⟩ := read_v6_transport kept.up handed v6
   obtain ⟨_, run⟩ := kept.allowed
-  exact kept_taken_v6 kept (routed_runs_v6_transport_origin run source made)
+  exact kept_taken_v6 kept (routed_runs_v6_transport_origin (ipNativeRoutedRfcIds4_allowed run) source made)
 
 end StackGlue.Poll

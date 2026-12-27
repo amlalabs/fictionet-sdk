@@ -57,6 +57,7 @@ structure CompletedStep4
   down : r.down ev = []
   time : r.time ev = none ∨ r.time ev = some now
   read : ReadUp4 hd.u u
+  silent4 : ev.Silent4
 
 /-- Passing up the held record observes the same notice at completion. -/
 theorem V4HeldData.completed_step
@@ -75,7 +76,8 @@ theorem V4HeldData.completed_step
       up := rfl,
       down := rfl,
       time := Or.inl rfl,
-      read := up }⟩
+      read := up,
+      silent4 := rfl }⟩
     exact StepCompleteReasm4Facts.step
         { r := hd.r, n := hd.n, z := hd.z, body := hd.body, code := hd.code, mem := hd.memQ,
           key_v4 := hd.kV4, finished := hd.finished, fits := hd.fitLimit, reassembles := hd.reasmBody,
@@ -90,7 +92,8 @@ theorem V4HeldData.completed_step
       up := rfl,
       down := rfl,
       time := Or.inr rfl,
-      read := up }⟩
+      read := up,
+      silent4 := rfl }⟩
     exact StepCompleteReasmIcmp4Facts.step
         { r := hd.r, n := hd.n, z := hd.z, body := hd.body, code := hd.code, mem := hd.memQ,
           key_v4 := hd.kV4, finished := hd.finished, fits := hd.fitLimit, reassembles := hd.reasmBody,

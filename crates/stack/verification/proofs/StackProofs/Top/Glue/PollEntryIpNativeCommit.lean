@@ -163,7 +163,6 @@ theorem IpNativeEvolvedInv.commit
     nowBelowMax := by rw [now]; exact inv.nowBelowMax
     paths := by rw [redirect, post.redirectRouter]; exact inv.paths.configured rfl
     ident4Key := by rw [aux.ident4Eq]; exact inv.ident4Key
-    sent4Ids := by rw [aux.ident4Eq, now]; exact inv.sent4Ids
     routes4Len := post.bounds.routes4Len
     routes4Take := rfl
     routes6Len := post.bounds.routes6Len

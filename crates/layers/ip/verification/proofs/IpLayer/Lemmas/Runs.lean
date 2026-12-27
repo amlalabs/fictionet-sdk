@@ -65,8 +65,8 @@ abbrev Start (H : Whole.Hosts) (q : Whole.State) : Prop :=
 
 /-- A run of the whole-host spec with the IPv4 Identification rule left out
 (`Whole.HostStepAnyIds4`): every other rule of `HostStep` holds at each step.
-The IP layer keeps the rule it gives in its place over the datagrams sent
-(`IpInv.sent4Ids`, `Ipv4IdCountedHistory`). -/
+The IP layer keeps the rule it gives in its place over the datagrams drawn
+(`IpLayerId4.DrawsRun`). -/
 abbrev Runs (H : Whole.Hosts) (ch : Whole.Choices) (l : List Whole.Ev) (q : Whole.State) : Prop :=
   Machines.Rfc.Runs (Start H) (Whole.HostStepAnyIds4 H ch) l q
 

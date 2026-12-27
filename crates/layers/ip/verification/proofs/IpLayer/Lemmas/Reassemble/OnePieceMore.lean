@@ -3,7 +3,8 @@ import IpLayer.Lemmas.Reassemble.HoldsFirst
 /-! # A reassembly with one more fragment
 
 For `r`, which is `q` with the fragment `g`: `piece_last` (the fragment its end comes from),
-`piece_blocks` (the slot's marked blocks) and `piece_data` (its octets, each of the first fragment). -/
+`piece_blocks` (the slot's marked blocks), `piece_data` (its octets, each of the first fragment) and `piece_first` (its
+first octets, when `g` is the first fragment at offset zero). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -93,5 +94,30 @@ theorem piece_data {base dataMax start finish : Nat} {writes : Bool} {old new da
     refine ⟨_, rfl, ?_⟩
     unfold Fragment.byteAt
     rw [ite_eq_left low, hg_bytes, wire, List.getElem?_map, List.getElem?_eq_getElem inside, Option.map_some]
+
+/-- The data of `g`, the first fragment at offset zero, is where the datagram of `r` starts: a fragment that covers none
+of it, or all, covers none, for no other holds the first octet. -/
+theorem piece_first {finish : Nat} {writes : Bool} {data : Slice U8} (headless : ∀ f ∈ q.fragments, f.start ≠ 0)
+    (frags : r.fragments = q.fragments ++ [g]) (hg_start : g.start = 0) (hg_finish : g.finish = finish)
+    (hg_bytes : g.bytes = wire data.val)
+    (covered : ∀ pos, 0 ≤ pos → pos < finish →
+      (writes = false ↔ ∃ f ∈ q.fragments, f.start ≤ pos ∧ pos < f.finish)) :
+    ReassemblesFirst r.fragments data.length (wire data.val) := by
+  subst hg_finish
+  have length : g.finish = data.length := by
+    unfold Fragment.finish; rw [hg_start, hg_bytes, wire_length, Nat.zero_add]
+  refine ⟨wire_length _, fun pos byte held => ?_⟩
+  have inside : pos < g.finish := by
+    have := (List.getElem?_eq_some_iff.mp held).1
+    rw [wire_length] at this
+    rw [length]; exact this
+  have wrote : writes ≠ false := fun no =>
+    let ⟨f, mem, low, _⟩ := (covered 0 (Nat.le_refl 0) (by omega)).1 no
+    headless f mem (Nat.le_zero.mp low)
+  have alone : firstAt q.fragments pos = none := List.find?_eq_none.mpr fun f mem covers =>
+    wrote ((covered pos (Nat.zero_le _) inside).2 ⟨f, mem, of_decide_eq_true covers⟩)
+  refine ⟨g, ?_, by rw [Fragment.byteAt, ite_eq_left (by omega), hg_start, Nat.sub_zero, hg_bytes]; exact held⟩
+  rw [frags, firstAt, List.find?_append, show q.fragments.find? _ = none from alone, Option.none_or]
+  exact List.find?_cons_of_pos (decide_eq_true ⟨by omega, inside⟩)
 
 end IpLayerReassemble

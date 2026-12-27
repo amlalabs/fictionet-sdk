@@ -41,9 +41,7 @@ theorem IpNativeUnifiedAt.notice_done_quiet
       (l ++ es) (h ++ .below b :: Machines.Calls.answer .Done) st') :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now b :=
   ⟨.Done, s', run, trivial, .inl ⟨es, fun _ => ⟨⟨_, _, _, _, _, _, next⟩, htail.append hquiet⟩, at_,
-    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm)
-      next.runsInit next.inv.heldNone (next.inv.owedFits next.mtu_eq_base) at_,
-    nofun, nofun⟩⟩
+    atSt.onTime next at_, nofun, nofun⟩⟩
 
 /-- Quiet-tail arrival clause of a notice that answers `Done` and adds one quiet untimed event. -/
 theorem IpNativeUnifiedAt.notice_arrives_quiet
@@ -72,9 +70,7 @@ theorem IpNativeUnifiedAt.notice_arrives
     intro x hx t ht
     rw [List.mem_singleton.mp hx, untimed] at ht; cases ht
   exact ⟨.Done, s', run, trivial, Or.inl ⟨[ev], fun _ => ⟨_, _, _, _, _, _, next⟩, hAt,
-    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm)
-      next.runsInit next.inv.heldNone
-      (next.inv.owedFits next.mtu_eq_base) hAt,
+    atSt.onTime next hAt,
     (fun held => by cases held), (fun _ up => by cases up)⟩⟩
 
 /-- Quiet-tail notice that changes Six: adds one `configuredReconfig6` event (which is `IpEvQuiet`). -/
@@ -84,7 +80,8 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
     (htail : EventTailFrom IpEvQuiet l₀ l)
     (s1 : StackDriven.IpState R MB) (q1 : Whole.State)
     (inv1 : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1)
-    (hnow1 : s1.host.now = s.host.now) (haged1 : q1.aged = st.q.aged) (hreasm1 : q1.reasm = st.q.reasm)
+    (hnow1 : s1.host.now = s.host.now) (hident1 : s1.host.ident4 = s.host.ident4) (haged1 : q1.aged = st.q.aged)
+    (hreasm1 : q1.reasm = st.q.reasm)
     (hredir1 : redirOf s1.host = redirOf s.host) (hpaths1 : q1.paths = st.q.paths)
     (six1 : Configured6) (haddr : six1.addresses = s1.host.six.addresses) (hlen : six1.len = s1.host.six.len)
     (hMtuOk : installedAssigned6 s1 six1 ≠ [] → 1280 ≤ c.mtu.val)
@@ -126,7 +123,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
           paths := strip6 q1.paths
           owed := q1.owed.filterMap ((st.reconfigView c₀ e6' (gatewayOf six1)).recheck .V6 now6) } }
   have hReport : SixAfterReport st.places6 st.q.six evW six' :=
-    (atSt.places.kept settled.limits).reported (ipNativeRoutedRuns_places6 atSt.runs) rfl made differs
+    (atSt.places.kept settled.limits).reported (ipNativeRoutedRuns_places6 atSt.runs.runs) rfl made differs
   have hHeld : six'.held = e6'.held.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) := inv3.six.held
   have hNetworks : six'.configured.map (·.cidr) = e6'.configured.map cidr6Of := by
     show v.configured.map (·.cidr) = _
@@ -141,7 +138,8 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
     rcases hCase with ⟨lp, rfl, hq1⟩ | ⟨ar, rfl, hq1⟩
     · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
     · right; refine ⟨ar, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
-  have hRuns := atSt.runs.snoc hStep
+  have hRuns := atSt.runs.snoc hStep (i' := IpLayerId4.hostIds s3.host)
+    (IpLayerId4.hostIds_idle (by rw [hhost, post.shape]; exact hident1) (by rw [hnow3]))
   refine atSt.notice_arrives_quiet (ev := ev) htail (ipEvQuiet_of_configuredReconfig6 ..) rfl (run s3 hlower)
     (st' := st') (c' := { c with gateway6 := gatewayOf six1 }) { atSt with
       cfgBase := by
@@ -158,7 +156,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
         rw [hpaths1]; exact noStaleRoute4_strip6 atSt.noStale4
       clean6 := routes6Clean_strip6 r6 q1.paths
       v6_entries := by show ReasmV6Inv _ q1.reasm; rw [hreasm1]; exact atSt.v6_entries
-      kept := kept_native_routed_append (runs_any_start hRuns) atSt.kept
+      kept := kept_native_routed_append hRuns atSt.kept
         ((List.flatMap_singleton ..).trans hB) rfl .nil .nil
       control := atSt.control.step hStep (by rcases hCase with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl)
       left := atSt.left.append (by simp)
@@ -176,7 +174,8 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (s1 : StackDriven.IpState R MB) (q1 : Whole.State)
     (inv1 : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1)
-    (hnow1 : s1.host.now = s.host.now) (haged1 : q1.aged = st.q.aged) (hreasm1 : q1.reasm = st.q.reasm)
+    (hnow1 : s1.host.now = s.host.now) (hident1 : s1.host.ident4 = s.host.ident4) (haged1 : q1.aged = st.q.aged)
+    (hreasm1 : q1.reasm = st.q.reasm)
     (hredir1 : redirOf s1.host = redirOf s.host) (hpaths1 : q1.paths = st.q.paths)
     (six1 : Configured6) (haddr : six1.addresses = s1.host.six.addresses) (hlen : six1.len = s1.host.six.len)
     (hMtuOk : installedAssigned6 s1 six1 ≠ [] → 1280 ≤ c.mtu.val)
@@ -197,7 +196,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
         (ipMem R MB) s2 = ok s3 →
       (ipTakes R MB).arrive s now b = ok (.Done, s3)) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b :=
-  (atSt.reconfig6_arrives_quiet (l₀ := l) (.refl) s1 q1 inv1 hnow1 haged1 hreasm1 hredir1 hpaths1
+  (atSt.reconfig6_arrives_quiet (l₀ := l) (.refl) s1 q1 inv1 hnow1 hident1 haged1 hreasm1 hredir1 hpaths1
     six1 haddr hlen hMtuOk v hconf hvgw hvrt evW made settled hCase hB s2 post differs run).imp (·.1)
 
 end StackGlue.Poll

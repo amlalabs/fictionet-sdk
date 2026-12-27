@@ -161,6 +161,7 @@ theorem slotGathering_weaken_destined {d₁ d₂ : List UInt8 → Bool}
   ecn_eq := h.ecn_eq
   ecn_no_mix := h.ecn_no_mix
   head_zero_iff := h.head_zero_iff
+  headless := h.headless
   zero_source_route := h.zero_source_route
   zero_kept := fun z hz => by
     obtain ⟨h1, h2, h3, h4⟩ := h.zero_kept z hz
@@ -223,7 +224,6 @@ theorem with_now (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
       hinv.pmax.mtu6_floor, hinv.pmax.mtu6_le⟩
     limitLeNow := Nat.le_trans hinv.limitLeNow hge
     nowBelowMax := hlt
-    sent4Ids := hinv.sent4Ids.advance hge
     agedLe := Nat.le_trans hinv.agedLe hge }
 
 /-- Native `Host.set_now` at a monotonic clock `callNow now ≥ s.host.now` preserves

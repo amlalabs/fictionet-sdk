@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-variable {c₀ : Config} {k : Key} {r : Reassembly} {stx sty sty' : IpEvolvedState} {t : Nat}
+variable {c₀ : Config} {k : Key} {r : Reassembly} {stx stx' sty sty' : IpEvolvedState} {t : Nat}
 
 /-- `stx` is `sty` with the finished reassembly `r` of `k` still in it, held in one of the slots. -/
 structure HeldAt (k : Key) (r : Reassembly) (stx sty : IpEvolvedState) : Prop where
@@ -143,7 +143,7 @@ theorem HeldAt.step (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : B
         (went.silentHost quiet.ordinary.2.2))
       refine ⟨{ sty with q := qx' }, ⟨?_, untimed, trivial⟩, held', rfl, ends fewer⟩
       have moved := IpEvolvedStep.normal (c₀ := c₀) (st := stx) silent qx' quiet.ordinary.1
-        (by rw [same, state] at lifted ⊢; exact lifted) quiet.ordinary.2.2
+        (by rw [same, state] at lifted ⊢; exact lifted)
       rw [quiet.after, same] at moved; rw [same]; exact moved
     | routed ev at_ four six =>
       obtain ⟨silent, ordinary, clock, four_, six_, q', went, rfl⟩ := step
@@ -154,7 +154,7 @@ theorem HeldAt.step (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : B
       · rw [state]; exact clock
       · rw [same]; exact four_
       · rw [same]; exact six_
-      · rw [same, state] at lifted ⊢; exact .quiet lifted quiet.ordinary.2.2
+      · rw [same, state] at lifted ⊢; exact .of_step lifted
       · rw [quiet.after, same]
     | taken ev at_ address four six =>
       obtain ⟨silent, ordinary, clock, takes, four_, six_, q', went, rfl⟩ := step
@@ -168,7 +168,7 @@ theorem HeldAt.step (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : B
       · rw [same]; exact four_
       · rw [same]; exact six_
       · rw [same, state] at lifted ⊢
-        refine .quietTaken ?_ quiet.ordinary.2.2
+        refine .of_taken ?_
         rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> exact lifted
       · rw [quiet.after, same]
       · rcases quiet with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> try trivial
@@ -183,14 +183,24 @@ theorem HeldAt.step (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : B
       exact between.elim
     | _ => exact between.elim
 
+/-- What it does to the counters. -/
+private theorem HeldAt.ids {i i' : Ids4} (h : HeldAt k r stx sty) (h' : HeldAt k r stx' sty') {e : IpNativeRoutedEv}
+    (ids : RoutedIds c₀ sty i e sty' i') : RoutedIds c₀ stx i e stx' i' := by
+  rw [h.same, h.held.state_eq, h'.same, h'.held.state_eq]
+  cases e with
+  | evolved e => cases e <;> exact ids
+  | _ => exact ids
+
 /-- A run of them. -/
-theorem HeldAt.run (h : HeldAt k r stx sty) {es : List IpNativeRoutedEv} (run : ReasonedRun c₀ sty es sty')
-    (between : ∀ e ∈ es, Between t e) : ∃ stx', ReasonedRun c₀ stx es stx' ∧ HeldAt k r stx' sty' := by
+theorem HeldAt.run {i i' : Ids4} (h : HeldAt k r stx sty) {es : List IpNativeRoutedEv}
+    (run : ReasonedRun c₀ sty i es sty' i') (between : ∀ e ∈ es, Between t e) :
+    ∃ stx', ReasonedRun c₀ stx i es stx' i' ∧ HeldAt k r stx' sty' := by
   induction run with
-  | nil start => subst start; exact ⟨stx, .nil rfl, h⟩
-  | snoc _ step ih =>
+  | nil => exact ⟨stx, .nil, h⟩
+  | snoc _ step ids ih =>
     obtain ⟨mid, ran, held⟩ := ih fun e inside => between e (List.mem_append_left _ inside)
     obtain ⟨stx', last, held'⟩ := held.step (between _ (List.mem_append_right _ List.mem_cons_self)) step
-    exact ⟨stx', ran.snoc last, held'⟩
+    exact ⟨stx', ran.snoc last (held.ids held' ids), held'⟩
+  | idle _ idle ih => obtain ⟨stx', ran, held⟩ := ih between; exact ⟨stx', ran.idle idle, held⟩
 
 end IpLayerTop

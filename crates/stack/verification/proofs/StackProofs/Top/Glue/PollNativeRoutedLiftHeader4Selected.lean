@@ -194,17 +194,17 @@ theorem ipEvolvedStep_routed4_of_selected
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128} {st : IpEvolvedState} {rq : IpSend U32 Unit} {sa da : Array U8 4#usize}
     {ev : Whole.Ev} {dst : BitVec 32} {selected : Option U32} {clock : U64}
-    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (idKey : c.ipv4_id_key = c₀.ipv4_id_key)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.tried4 = r4)
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
     (steady : ¬ ev.Reconfig) (plain : sendsError6 ev = false) (datagram : arrivingDatagram ev = none)
     (aged : clock.val = st.q.aged) (ordered : OrderedRoute4Match r4 dst clock.val selected)
-    (step : CountedIds4 c (Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
-      (senderOf c e4 e6 r4 r6 clock rq)) ipChoices) st.q ev st.q)
+    (step : Whole.StepAnyIds4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
+      (senderOf c e4 e6 r4 r6 clock rq)) ipChoices st.q ev st.q)
     (quiet : ¬ ev.SetsHost := by not_sets_host) (stays : st.after ev st.q = st := by rfl) :
     IpEvolvedStep c₀ st
       (sendEv ev clock (senderOf c e4 e6 r4 r6 clock rq) selected none) st := by
-  refine sendEv_step (q' := st.q) steady plain aged ?_ datagram ?_ (fun _ h => nomatch h) (by rw [host]; exact step.of_key idKey) quiet stays
+  refine sendEv_step (q' := st.q) steady plain aged ?_ datagram ?_ (fun _ h => nomatch h) (by rw [host]; exact step) quiet stays
   · rw [senderOf_v4 source destination]
     exact senderAddress4_taking anyIp addressed rows host
   · rintro gateway rfl

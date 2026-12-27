@@ -16,8 +16,8 @@ upper layer, in the shapes of `Lessons.learned`, `HeldLessons.held` and
   is the relation after a release that changes nothing);
 * `lessons_compat`: a refusal kept before `learned` is kept after it.
 
-`join_lessons` puts them together with the lower layer's `told` and
-`release` into `JoinLessons` for a join with TCP directly above. -/
+`join_lessons` puts them together with the lower layer's `told`
+into `JoinLessons` for a join with TCP directly above. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core
@@ -111,7 +111,7 @@ theorem lessons_compat {okT : U64 → Prop} {u u' v : Tcp M Bf Rn Rw Ow}
 
 /-- **The lessons of a join with TCP directly above a layer `lo`**: TCP's
 part is `lessons_learned`, `lessons_held` and `lessons_compat`; the lower
-layer's part (`told`, `release`) is taken as given. -/
+layer's part (`told`) is taken as given. -/
 theorem join_lessons {L Bl₀ Rf₀ Rd₀ KL Q₀ A₀ : Type}
     {lo : layer.Takes L Bl₀ Bl Rf₀ Rf Rd Rd₀ Nr KL}
     {tells : layer.Told L fictionet_interface_datagrams.TooBig}
@@ -120,9 +120,6 @@ theorem join_lessons {L Bl₀ Rf₀ Rd₀ KL Q₀ A₀ : Type}
     {valid : fictionet_interface_datagrams.TooBig → Prop}
     (told : ∀ {l h now x}, okT now → I₁ l h → valid x →
       ∃ l', tells.told l now x = ok l' ∧ I₁ l' h)
-    (release : ∀ {l l' h h' now x k}, okT now → HeldOn lo backM I₁ l h now →
-      lo.HoldsInst.release l now k = ok l' → I₁ l' h' → valid x →
-      ∃ l₁ l₂, tells.told l now x = ok l₁ ∧ lo.HoldsInst.release l₁ now k = ok l₂ ∧ I₁ l₂ h')
     (good : ∀ s l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       ∀ x, s.too_big = some x → valid x) :
     JoinLessons lo (tcpTakes mem) tells (tcpLearns mem) I₁
@@ -132,7 +129,6 @@ theorem join_lessons {L Bl₀ Rf₀ Rd₀ KL Q₀ A₀ : Type}
     obtain ⟨l, H⟩ := kept
     exact good _ l _ H)
   told := told
-  release := release
   held := fun {_ _ _} _ held => lessons_held held (by
     obtain ⟨_, rel, l, H⟩ := held.drop
     rw [release_eq] at rel

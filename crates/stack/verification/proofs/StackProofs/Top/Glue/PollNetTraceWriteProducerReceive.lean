@@ -55,12 +55,10 @@ private theorem held_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64} {
   obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
   obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
-  obtain ⟨_, lesson, made⟩ := Library.bind_ok_inv made
-  obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
-  simp only [uncurry_apply_pair] at made
   obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
+  obtain ⟨_, lesson, made⟩ := Library.bind_ok_inv made
   cases Library.ok_inj made
-  rw [ipCallsWriting_append, error_quiet lesson]; rfl
+  exact (error_quiet lesson : ipCallsWriting _ = [])
 
 private theorem packet_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64} {packet : _}
     {calls : List (IpCallAt R MB)} (made : packetCalls up ip u now packet = ok calls) : ipCallsWriting calls = [] := by

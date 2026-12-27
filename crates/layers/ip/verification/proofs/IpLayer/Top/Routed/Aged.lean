@@ -2,11 +2,12 @@ import IpLayer.Lemmas.PmtuHeld
 import IpLayer.Top.Routed.At
 import IpLayer.Top.Routed.Event6
 import IpLayer.Top.Routed.Frame
+import IpLayer.Top.Runs.Counted4
 
 /-! # The learned path MTUs age, on a host with any static routes -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
@@ -50,12 +51,13 @@ theorem RoutedAt.age (at_ : RoutedAt mem c₀ h s st) {t : Nat} (after : st.q.ag
     rw [IpLayerPmtu.estimates4_keep, cache4]
     exact (IpLayerPmtu.ipv4CacheAtN_age after _ _ _).symm
 
-/-- The event `age` at the host's own time, as a step of IP's record. -/
+/-- The event `age` at the host's own time, as a step of IP's record. It leaves the counters. -/
 theorem RoutedAt.ages (at_ : RoutedAt mem c₀ h s st) :
-    ∃ e q, ReasonedStep c₀ st e { st with q } ∧ Between s.host.now.val e ∧ RoutedAt mem c₀ h s { st with q } ∧
+    ∃ e q, ReasonedStep c₀ st e { st with q } ∧ (∀ i, RoutedIds c₀ st i e { st with q } i) ∧
+      Between s.host.now.val e ∧ RoutedAt mem c₀ h s { st with q } ∧
       q = { st.q with pmtu4 := q.pmtu4, paths := { st.q.paths with paths := q.paths.paths }, aged := s.host.now.val } := by
   obtain ⟨keep4, keep6, q, aged, here, same⟩ := at_.age at_.inv.agedLe le_rfl
   exact ⟨.evolved (.normal (.age s.host.now.val keep4 keep6)), q, ⟨⟨IpEvolvedStep.normal (by not_sets_host) q id aged, IpEvolvedEv.noEnd4 rfl⟩, trivial,
-    owedByRoute_none (by rw [same])⟩, rfl, here, same⟩
+    owedByRoute_none (by rw [same])⟩, fun _ => .still rfl, rfl, here, same⟩
 
 end IpLayerTop

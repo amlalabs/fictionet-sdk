@@ -169,7 +169,7 @@ theorem lower_path_announced_eq
 
 /-- Lowering an IPv4 path estimate from a transport-validated `TooBig` report
 changes only the IPv4 path MTU table, matches `Pmtu4Cache.learn` at `h.now` for
-unicast destinations, preserves the `[68, link]` bounds and every other bucket,
+unicast destinations, preserves the `[min 552 link, link]` bounds and every other bucket,
 and never raises an existing estimate. -/
 theorem lower_path_observed
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
@@ -180,7 +180,7 @@ theorem lower_path_observed
     (hexp : 0 < h.config.path_mtu_expiry_ms.1.val)
     (entries : Slice PathMtu4) (view : IpLayerPmtu.Pmtu4View mem h entries)
     (bounds : ∀ row ∈ entries.val.take h.path_mtu_entries.1.val,
-      row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val ∧ row.mtu.val ≤ link) :
+      row.mtu ≠ 0#u16 → min 552 link ≤ row.mtu.val ∧ row.mtu.val ≤ link) :
     ∃ (p : P4) (learned : Bool) (updated : Slice PathMtu4),
       v4.lower_path mem h dst t = ok { h with pmtu4 := p, has_pmtu4 := learned } ∧
       IpLayerPmtu.Pmtu4View mem { h with pmtu4 := p, has_pmtu4 := learned } updated ∧
@@ -190,7 +190,7 @@ theorem lower_path_observed
            link dst.bv (t.mtu.val % 65536) t.quoted.1.val t.quoted.2.val
          else IpLayerPmtu.ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1) ∧
       (∀ row ∈ updated.val.take h.path_mtu_entries.1.val,
-        row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val ∧ row.mtu.val ≤ link) ∧
+        row.mtu ≠ 0#u16 → min 552 link ≤ row.mtu.val ∧ row.mtu.val ≤ link) ∧
       (∀ other : U32,
         other.val % h.path_mtu_entries.1.val ≠ dst.val % h.path_mtu_entries.1.val →
         IpLayerPmtu.pathSlot4 updated h.path_mtu_entries.1.val other =
@@ -206,7 +206,7 @@ theorem lower_path_observed
       (∀ i, (h.path_mtu_entries.1.val ≤ i ∨ i ≠ dst.val % h.path_mtu_entries.1.val) →
         updated.val[i]? = entries.val[i]?) := by
   have floor : ∀ row ∈ entries.val.take h.path_mtu_entries.1.val,
-      row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val :=
+      row.mtu ≠ 0#u16 → min 552 link ≤ row.mtu.val :=
     fun row hmem hne => (bounds row hmem hne).1
   by_cases unicast : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
   · rcases hq : t.quoted with ⟨total, headerLen⟩
@@ -289,11 +289,11 @@ theorem lower_path_observed
           unfold corrected
           split <;> rfl
         simp only [correctRun, bind_ok]
-        obtain ⟨mtu, plateauRun, mtuVal, mtuFloor⟩ :=
+        obtain ⟨mtu, plateauRun, mtuVal, -⟩ :=
           IpLayerPmtu.lower_path_plateau mem h dst corrected
         rw [plateauRun]
         obtain ⟨out, updated, post⟩ :=
-          IpLayerPmtu.lower_pmtu4_observed mem laws h dst mtu link hlink hwidth hpayload mtuFloor hexp entries view bounds
+          IpLayerPmtu.lower_pmtu4_observed mem laws h dst mtu link hlink hwidth hpayload hexp entries view bounds
         have sameCount : out.path_mtu_entries.1 = h.path_mtu_entries.1 :=
           congrArg (fun a => a.path_mtu_entries.1) post.frame
         have hcacheEq : IpLayerPmtu.ipv4CacheAt updated h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1 =
@@ -338,7 +338,7 @@ theorem lower_path_observed
                 max_eq_left (Nat.le_of_not_gt large)]
               rfl
           obtain ⟨out, updated, post⟩ := IpLayerPmtu.lower_pmtu4_observed mem laws h dst mtu link
-            hlink hwidth hpayload (by rw [mtuVal]; exact le_max_left _ _) hexp entries view bounds
+            hlink hwidth hpayload hexp entries view bounds
           have sameCount : out.path_mtu_entries.1 = h.path_mtu_entries.1 :=
             congrArg (fun a => a.path_mtu_entries.1) post.frame
           refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, ?_, post.other_slots, ?_, post.rows_other⟩

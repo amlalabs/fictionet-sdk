@@ -93,13 +93,7 @@ private theorem any_ip_start {initial : p.State} {start : PublicNetStart p initi
     initial.ifaceState.stack.ip.host.config.any_ip = false := by
   obtain ⟨c, _, _, _, _, st, held⟩ := reached.lower.lower.ip
   obtain ⟨_, _, -, -, cfg⟩ := made.ipCfg
-  have runs := held.runs
-  have empty := made.ipLog
-  have fresh : ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart st := by
-    generalize m.ipLog = log at runs empty
-    cases runs with
-    | nil init => exact init
-    | _ => simp at empty
+  have fresh := ipNativeRoutedRuns_nil_inv (made.ipLog ▸ held.runsInit)
   have native : initial.ifaceState.stack.ip.host.config.any_ip = c.any_ip :=
     congrArg (·.any_ip) held.inv.cfgEq
   have model : c.any_ip = st.anyIp := congrArg (·.any_ip) held.cfgBase

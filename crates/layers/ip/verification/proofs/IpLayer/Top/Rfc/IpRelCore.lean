@@ -14,7 +14,7 @@ set for `ip_no_hangs` (`runsInit` reads the runs from `Initial`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
-open IpLayerSend IpLayerV4 IpLayerV6
+open IpLayerSend IpLayerV4 IpLayerV6 IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
@@ -57,8 +57,8 @@ structure IpRelPre
     (ct : Whole.State → Prop) (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) (q : Whole.State) : Prop where
   /-- `l` runs to `q` by steps with the IPv4 Identification rule left out, with
-  the record of the draws they make (`DrawsRun`). -/
-  runs : DrawsRun H ct l q
+  the record of the draws they make, which the host's counters stand against (`DrawsRun`). -/
+  runs : DrawsRun H ct (counterOf c) (hostIds s.host) l q
   /-- The configuration of the addresses and router `q` holds is `c`'s with the addresses `e6`. -/
   host : HostIs H q (hostOf c e4 e6 g4 g6)
   inv : IpInv mem c e4 e6 g4 g6 s q
@@ -169,54 +169,25 @@ theorem IpRelPre.runsInit
     IpLayerRuns.Runs H ipChoices l q :=
   r.runs.runs
 
-/-- An owed frame of the IP layer is atomic when it is an IPv4 one. -/
-theorem owedFrameOk_atomic {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
-    {g6 : List U128} {redir : Option (U32 × U32 × U8 × U32)} (f : StackBoundary.Frame)
-    (ok : OwedFrameOk c e4 e6 g4 g6 redir f) (d : Ipv4Datagram)
-    (hd : Whole.owedDatagram4 ipChoices f = some d) : Ipv4Atomic d := by
-  unfold Whole.owedDatagram4 at hd
-  split at hd
-  · cases hd
-  · rename_i v4
-    obtain ⟨-, -, four, -⟩ := ok
-    obtain ⟨⟨d', m, df, mf', off⟩, -⟩ := four (Bool.eq_false_iff.mpr v4)
-    have m' : ipv4Meaning f.bytes false ipChoices.timestampOption = some d' := m
-    rw [m'] at hd
-    simp only [off, ↓reduceIte, Option.some.injEq] at hd
-    subst hd
-    exact ⟨df, mf', off⟩
-
-/-- Every IPv4 message a state of the IP layer owes is atomic (`OwedFrameOk`). -/
-theorem owedAtomic_of_ok {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
-    {g6 : List U128} {redir : Option (U32 × U32 × U8 × U32)} {q : Whole.State}
-    (ok : ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 redir f) : Whole.OwedAtomic ipChoices q :=
-  fun f mf => owedFrameOk_atomic f (ok f mf)
-
-/-- Every IPv4 message owed is atomic, from the invariant of IP's state in the context. -/
-macro "owed_atomic" : tactic =>
-  `(tactic| first
-    | exact owedAtomic_of_ok (IpInv0.owedOk (IpInv.toIpInv0 (by assumption)))
-    | exact owedAtomic_of_ok (IpInv0.owedOk (by assumption)))
-
 /-- One more event of the configuration the host has now, the IPv4 Identification rule left out, not one
 that may reconfigure it or set the loopback setting or reassembly timeout, extends the run, and the host
 keeps its configuration. -/
-theorem runs_snocAny {H : Whole.Hosts} {cfg : HostConfig} {ct : Whole.State → Prop}
+theorem runs_snocAny {H : Whole.Hosts} {cfg : HostConfig} {ct : Whole.State → Prop} {c : Config} {i i' : Ids4}
     {l : List Whole.Ev} {q q' : Whole.State} {e : Whole.Ev}
-    (h1 : DrawsRun H ct l q) (hH : HostIs H q cfg)
+    (h1 : DrawsRun H ct (counterOf c) i l q) (hH : HostIs H q cfg)
     (st : Whole.StepAnyIds4 cfg ipChoices q e q') (hr : ¬ e.Reconfig) (hs : ¬ e.SetsHost)
-    (owed : Whole.OwedAtomic ipChoices q' := by owed_atomic) :
-    DrawsRun H ct (l ++ [e]) q' ∧ HostIs H q' cfg :=
-  ⟨h1.snoc (Whole.StepAnyIds4.host (by rw [hH.now]; exact st) hr) owed, hH.stepAny st hs⟩
+    (ids : IdsStep c q i e q' i') :
+    DrawsRun H ct (counterOf c) i' (l ++ [e]) q' ∧ HostIs H q' cfg :=
+  ⟨h1.snoc (Whole.StepAnyIds4.host (by rw [hH.now]; exact st) hr) ids, hH.stepAny st hs⟩
 
 /-- `runs_snocAny` of a step of `Whole.Step`. -/
-theorem runs_snoc_nr {H : Whole.Hosts} {cfg : HostConfig} {ct : Whole.State → Prop}
+theorem runs_snoc_nr {H : Whole.Hosts} {cfg : HostConfig} {ct : Whole.State → Prop} {c : Config} {i i' : Ids4}
     {l : List Whole.Ev} {q q' : Whole.State} {e : Whole.Ev}
-    (h1 : DrawsRun H ct l q) (hH : HostIs H q cfg)
+    (h1 : DrawsRun H ct (counterOf c) i l q) (hH : HostIs H q cfg)
     (st : Whole.Step cfg ipChoices q e q') (hr : ¬ e.Reconfig) (hs : ¬ e.SetsHost)
-    (owed : Whole.OwedAtomic ipChoices q' := by owed_atomic) :
-    DrawsRun H ct (l ++ [e]) q' ∧ HostIs H q' cfg :=
-  runs_snocAny h1 hH (.of_step st) hr hs owed
+    (ids : IdsStep c q i e q' i') :
+    DrawsRun H ct (counterOf c) i' (l ++ [e]) q' ∧ HostIs H q' cfg :=
+  runs_snocAny h1 hH (.of_step st) hr hs ids
 
 /-- `runs_snoc_nr` of a run without its record of draws. -/
 theorem runsInit_snoc_nr {H : Whole.Hosts} {cfg : HostConfig}
@@ -232,11 +203,11 @@ theorem IpRelPre.snocAny
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q q' : Whole.State}
-    {e : Whole.Ev} (r : IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q)
+    {e : Whole.Ev} {i' : Ids4} (r : IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q)
     (st : Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q e q') (hr : ¬ e.Reconfig)
-    (hs : ¬ e.SetsHost) (owed : Whole.OwedAtomic ipChoices q' := by owed_atomic) :
-    DrawsRun H ct (l ++ [e]) q' ∧ HostIs H q' (hostOf c e4 e6 g4 g6) :=
-  runs_snocAny r.runs r.host st hr hs owed
+    (hs : ¬ e.SetsHost) (ids : IdsStep c q (hostIds s.host) e q' i') :
+    DrawsRun H ct (counterOf c) i' (l ++ [e]) q' ∧ HostIs H q' (hostOf c e4 e6 g4 g6) :=
+  runs_snocAny r.runs r.host st hr hs ids
 
 /-- `runs_snoc_nr` from a related state. -/
 theorem IpRelPre.snoc
@@ -244,52 +215,30 @@ theorem IpRelPre.snoc
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q q' : Whole.State}
-    {e : Whole.Ev} (r : IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q)
+    {e : Whole.Ev} {i' : Ids4} (r : IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q)
     (st : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q') (hr : ¬ e.Reconfig)
-    (hs : ¬ e.SetsHost) (owed : Whole.OwedAtomic ipChoices q' := by owed_atomic) :
-    DrawsRun H ct (l ++ [e]) q' ∧ HostIs H q' (hostOf c e4 e6 g4 g6) :=
-  runs_snocAny r.runs r.host (.of_step st) hr hs owed
+    (hs : ¬ e.SetsHost) (ids : IdsStep c q (hostIds s.host) e q' i') :
+    DrawsRun H ct (counterOf c) i' (l ++ [e]) q' ∧ HostIs H q' (hostOf c e4 e6 g4 g6) :=
+  runs_snocAny r.runs r.host (.of_step st) hr hs ids
 
-/-- With every IPv4 message owed after an event that lets none leave atomic, so was every one owed before. -/
-theorem owedAtomic_before_step {cfg : HostConfig} {q q' : Whole.State} {e : Whole.Ev}
-    (st : Whole.Step cfg ipChoices q e q') (hr : ¬ e.Reconfig) (keeps : e.KeepsOwed4)
-    (owed : Whole.OwedAtomic ipChoices q') : Whole.OwedAtomic ipChoices q := by
-  have before := Whole.owedAtomic_before (Whole.StepAnyIds4.hostFixed (.of_step st) hr) keeps owed
-  exact before
-
-/-- `owedAtomic_before_step` over a run of such events. -/
-theorem owedAtomic_before_steps {cfg : HostConfig} {q q' : Whole.State} {es : List Whole.Ev}
-    (run : Machines.Rfc.Runs (· = q) (Whole.Step cfg ipChoices) es q')
-    (hr : ∀ e ∈ es, ¬ e.Reconfig) (keeps : ∀ e ∈ es, e.KeepsOwed4)
-    (owed : Whole.OwedAtomic ipChoices q') : Whole.OwedAtomic ipChoices q := by
-  induction run with
-  | nil eq => subst eq; exact owed
-  | @snoc es0 q0 q1 e _ step ih =>
-    have last := List.mem_append_right es0 (List.mem_singleton_self e)
-    exact ih (fun e' he' => hr e' (List.mem_append_left _ he'))
-      (fun e' he' => keeps e' (List.mem_append_left _ he'))
-      (owedAtomic_before_step step (hr e last) (keeps e last) owed)
-
-/-- A run of events of one configuration, none of which may reconfigure the host, set its loopback setting
-or reassembly timeout, or let an owed IPv4 message leave, from the state a run reached extends that run, and
-the host keeps its configuration. -/
-theorem runs_append_steps {H : Whole.Hosts} {cfg : HostConfig} {ct : Whole.State → Prop}
+/-- A run of events of one configuration, none of which may reconfigure the host or set its loopback setting or
+reassembly timeout, from the state a run reached extends that run, and the host keeps its configuration. -/
+theorem runs_append_steps {H : Whole.Hosts} {cfg : HostConfig} {ct : Whole.State → Prop} {c : Config} {i i' : Ids4}
     {l es : List Whole.Ev} {q q' : Whole.State}
-    (h1 : DrawsRun H ct l q) (hH : HostIs H q cfg)
-    (h2 : Machines.Rfc.Runs (· = q) (Whole.Step cfg ipChoices) es q')
-    (hr : ∀ e ∈ es, ¬ e.Reconfig) (hs : ∀ e ∈ es, ¬ e.SetsHost)
-    (keeps : ∀ e ∈ es, e.KeepsOwed4) (owed : Whole.OwedAtomic ipChoices q' := by owed_atomic) :
-    DrawsRun H ct (l ++ es) q' ∧ HostIs H q' cfg := by
+    (h1 : DrawsRun H ct (counterOf c) i l q) (hH : HostIs H q cfg) (h2 : IdsRun cfg c q i es q' i')
+    (hr : ∀ e ∈ es, ¬ e.Reconfig) (hs : ∀ e ∈ es, ¬ e.SetsHost) :
+    DrawsRun H ct (counterOf c) i' (l ++ es) q' ∧ HostIs H q' cfg := by
+  unfold IdsRun at h2
+  generalize last : (q', i') = p at h2
+  obtain ⟨rfl, rfl⟩ : p.1 = q' ∧ p.2 = i' := last ▸ ⟨rfl, rfl⟩
+  clear last
   induction h2 with
-  | nil heq => subst heq; simpa using And.intro h1 hH
-  | @snoc es0 q0 q1 e _ hstep ih =>
+  | nil start => subst start; simpa using And.intro h1 hH
+  | @snoc es0 _ _ e _ step ih =>
     have last := List.mem_append_right es0 (List.mem_singleton_self e)
-    have hre := hr e last
-    have before := owedAtomic_before_step hstep hre (keeps e last) owed
     obtain ⟨r0, h0⟩ := ih (fun e' he' => hr e' (List.mem_append_left _ he'))
       (fun e' he' => hs e' (List.mem_append_left _ he'))
-      (fun e' he' => keeps e' (List.mem_append_left _ he')) before
     rw [← List.append_assoc]
-    exact runs_snoc_nr r0 h0 hstep hre (hs e last) owed
+    exact runs_snoc_nr r0 h0 step.1 (hr e last) (hs e last) step.2
 
 end IpLayerTop

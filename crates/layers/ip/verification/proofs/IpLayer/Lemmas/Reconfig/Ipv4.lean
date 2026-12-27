@@ -160,11 +160,11 @@ may under the new. -/
 theorem v4Expirable_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : Addresses6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (r : Reassembly)
     (h : ∀ st, PathsInv c redir st → RedirUsable e4 c redir →
-      V4ExpirableWith (hostOf c e4 e6 g4 g6) st (OwedFrameOk c e4 e6 g4 g6 redir) r)
+      V4ExpirableWith (hostOf c e4 e6 g4 g6) st (RestFrameOk c e4 e6 g4 g6 redir) r)
     (st : HostPaths) (hp : PathsInv { c with gateway6 := gw } redir st)
     (hru : RedirUsable e4 { c with gateway6 := gw } redir) :
     V4ExpirableWith (hostOf { c with gateway6 := gw } e4 e6' g4 g6) st
-      (OwedFrameOk { c with gateway6 := gw } e4 e6' g4 g6 redir) r := by
+      (RestFrameOk { c with gateway6 := gw } e4 e6' g4 g6 redir) r := by
   have stripped := pathsInv_strip6 (c := { c with gateway6 := gw }) (c' := c) rfl rfl hp
   have back : ∀ k hop, k.ipv6 = false →
       FirstHop (hostOf { c with gateway6 := gw } e4 e6' g4 g6) st k hop →
@@ -195,8 +195,8 @@ theorem v4Expirable_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' 
         out := rep.out
         x := rep.x
         owe_ne := rep.owe_ne
-        owe_ok := fun f hf => owedFrameOk_reconfig4 c gw e4 e6 e6' g4 g6 redir f
-          (carries4Reply_not_ipv6 rep.carries f hf) (rep.owe_ok f hf)
+        owe_ok := fun f hf => (rep.owe_ok f hf).imp_left (owedFrameOk_reconfig4 c gw e4 e6 e6' g4 g6 redir f
+          (carries4Reply_not_ipv6 rep.carries f hf))
         zero_eq := rep.zero_eq
         not_abandoned := rep.not_abandoned
         owed_about := rep.owed_about

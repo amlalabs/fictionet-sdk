@@ -207,7 +207,7 @@ def IpNativeRoutedEv.leavesRoute : IpNativeRoutedEv → Bool
 private theorem routedWrap4_routing {ev : Whole.Ev} {now : Nat} {address : TakenAddress} {sg : Option U32}
     {redir : Option (U32 × U32 × U8 × U32)} (step : IpEvolvedStep c₀ s (.routedWrap4 ev now address sg redir) s') :
     SameRouting s.q.paths s'.q.paths := by
-  obtain ⟨_, _, _, _, _, _, _, rfl, -, -, -, -, ⟨_, ⟨⟨_, sent, rfl⟩, -⟩, rfl⟩, rfl⟩ := step
+  obtain ⟨_, _, _, _, _, _, _, rfl, -, -, -, -, ⟨_, ⟨_, sent, rfl⟩, rfl⟩, rfl⟩ := step
   obtain ⟨-, _, ⟨_, -, _, ⟨-, -, cached, -⟩, -⟩, -, -, -, rfl⟩ := sent
   exact ⟨rfl, cached.1⟩
 
@@ -251,8 +251,8 @@ private theorem SameRoute4.evolved {ev : IpEvolvedEv} (same : SameRoute4 s.q.pat
     (one : IpEvolvedStep c₀ s ev s') (two : IpEvolvedStep c₀ t ev t') : SameRoute4 s'.q.paths t'.q.paths := by
   cases ev with
   | normal ev =>
-    obtain ⟨⟨silent, _, ⟨⟨_, one, rfl⟩, -⟩, rfl⟩, -⟩ := one
-    obtain ⟨⟨-, _, ⟨⟨_, two, rfl⟩, -⟩, rfl⟩, -⟩ := two
+    obtain ⟨⟨silent, _, ⟨_, one, rfl⟩, rfl⟩, -⟩ := one
+    obtain ⟨⟨-, _, ⟨_, two, rfl⟩, rfl⟩, -⟩ := two
     by_cases settings : ev.Reconfig
     · obtain ⟨route, keeps, keeps'⟩ := same
       exact ⟨route, (keeps.host (q := { s.q with sent4 := [] }) settings silent one :),
@@ -262,14 +262,14 @@ private theorem SameRoute4.evolved {ev : IpEvolvedEv} (same : SameRoute4 s.q.pat
       exact (SameRoute4.whole (p := { s.q with sent4 := [] }) (q := { t.q with sent4 := [] }) same quiet
         (not_failure (e := .normal) told) ((hostStep_iff settings).1 one) two :)
   | routed =>
-    obtain ⟨_, _, _, _, _, _, ⟨⟨_, one, rfl⟩, -⟩, rfl⟩ := one
-    obtain ⟨_, _, _, _, _, _, ⟨⟨_, two, rfl⟩, -⟩, rfl⟩ := two
+    obtain ⟨_, _, _, _, _, _, ⟨_, one, rfl⟩, rfl⟩ := one
+    obtain ⟨_, _, _, _, _, _, ⟨_, two, rfl⟩, rfl⟩ := two
     rw [← host.host] at two
     exact (SameRoute4.whole (p := { s.q with sent4 := [] }) (q := { t.q with sent4 := [] }) same quiet
       (not_failure (e := (.routed · _ _ _)) told) one two :)
   | taken =>
-    obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, one, rfl⟩, -⟩, rfl⟩ := one
-    obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, two, rfl⟩, -⟩, rfl⟩ := two
+    obtain ⟨_, _, _, _, _, _, _, ⟨_, one, rfl⟩, rfl⟩ := one
+    obtain ⟨_, _, _, _, _, _, _, ⟨_, two, rfl⟩, rfl⟩ := two
     rw [← host.host] at two
     exact (SameRoute4.taken (p := { s.q with sent4 := [] }) (q := { t.q with sent4 := [] }) same quiet
       (not_failure (e := (.taken · _ _ _ _)) told) one two :)

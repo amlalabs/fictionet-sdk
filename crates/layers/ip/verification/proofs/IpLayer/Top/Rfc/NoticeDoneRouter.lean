@@ -99,7 +99,8 @@ theorem notice_parameters_new_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms M
     · cases hq
   obtain ⟨s', done, shape⟩ := reconfigured_done mem H c₀ e4 g4 g6 hH (now := now) (b := .Parameters p_) hc hrq
     { s with host := host2 } q'
-    hinv1 hnow1 haged (IpLayerRuns.step_frame hstep (fun h => h)).1 (by rw [← hq1]) { host2.six with router := p_.router } rfl rfl
+    hinv1 hnow1 hlp.ident4_eq haged (IpLayerRuns.step_frame hstep (fun h => h)).1
+    (by rw [← hq1]) { host2.six with router := p_.router } rfl rfl
     { q'.six with router := (RfcFormIpReading.ipLinkParametersOf p_).router }
     hinv1.six.configured hinv1.six.gateway rfl (.linkMtu (RfcFormIpReading.ipLinkParametersOf p_))
     (fun q'' hr => Or.inr ⟨hrouter, by rw [hq1, ← hq'six]; exact hr⟩) rfl

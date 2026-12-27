@@ -3,6 +3,7 @@ import IpLayer.Lemmas.V6.Reasm.V6Held
 import IpLayer.Lemmas.V6.Send.V6Parameter
 import IpLayer.Lemmas.SpecFields.HostStep
 import IpLayer.Top.Join.AgedRun6
+import IpLayer.Lemmas.Id4.SixOwes
 
 /-! # What a held IPv6 reassembly carries
 
@@ -115,6 +116,8 @@ structure SilentStep6
     (q1 : Whole.State) (ev : Whole.Ev) (q2 : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 ev q2
   silent : IpLayerFrontFitting.SilentForPath (hostOf c e4 e6 g4 g6) q1 ev := by exact trivial
+  /-- What it owes, if anything, are IPv6 packets. -/
+  undrawn : ev.Silent4 ∨ ev.Answers6 := by first | exact .inl rfl | exact .inr trivial
   not_kept : ∀ t k p group position field, ev ≠ .completeReasmFrag6 t k p group position field := by nofun
   below : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
   above : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
@@ -125,5 +128,13 @@ structure SilentStep6
   inv : IpInv mem c e4 e6 g4 g6 s' q2
   table : tableOk q2.reasm
   sent4_eq : q2.sent4 = q.sent4
+
+/-- It draws no Identification. -/
+theorem SilentStep6.ids {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {t : Nat} {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {q q1 q2 : Whole.State} {tableOk : List (Key × Reassembly) → Prop} {ev : Whole.Ev} {i i' : Whole.Ids4}
+    (silent : SilentStep6 mem c e4 e6 g4 g6 t s' q tableOk q1 ev q2) (idle : i.Idle i') :
+    IpLayerId4.IdsStep c q1 i ev q2 i' :=
+  silent.undrawn.elim (Whole.Ids4.Step.silent · idle) (IpLayerId4.IdsStep.six silent.step · idle)
 
 end IpLayerV6

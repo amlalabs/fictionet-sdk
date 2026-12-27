@@ -116,7 +116,7 @@ theorem IpNativeUnifiedRel.transport_route_history {R MB : Usize}
   intro prefixLog event suffixLog shape
   obtain ⟨_, _, _, _, _, _, atSt⟩ := live
   rw [shape] at atSt
-  obtain ⟨before, after, reached, step⟩ := native_runs_occurrence atSt.runs
+  obtain ⟨before, after, reached, step⟩ := native_runs_occurrence atSt.runs.runs
   exact ⟨before, after, reached, step, step.transport_route⟩
 
 #print axioms IpNativeRoutedStep.transport_route

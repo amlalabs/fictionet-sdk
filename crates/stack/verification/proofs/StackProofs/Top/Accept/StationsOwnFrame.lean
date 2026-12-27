@@ -38,7 +38,7 @@ structure OwedRight (g : Program) (step : Step) (e4 : List Cidr4) (f : StackBoun
     if Straight (netsOf e4) (v4Src f.bytes) (v4Dst f.bytes) ∨ v4Dst f.bytes = 0 ∨ ToAll (netsOf e4) (v4Dst f.bytes) ∨
         v4Dst f.bytes / 2 ^ 28 = 14 then hop.val = v4Dst f.bytes
     else NextHop (netsOf e4) g.routes made (v4Src f.bytes) (v4Dst f.bytes) hop.val ∧ bcastHop4 e4 hop = false
-  timely : made = step.now ∨ v4DF f.bytes = true ∧ ∃ came ∈ g.got ++ step.read.map (step.now, ·),
+  timely : made = step.now ∨ (v4MF f.bytes = false ∧ v4FragmentOffset f.bytes = 0) ∧ ∃ came ∈ g.got ++ step.read.map (step.now, ·),
     ∃ packet, _root_.Link.Eth.carried (came.2.map _root_.Link.ofWire) = some (_root_.Link.Eth.etherTypeIPv4, packet) ∧
       IpLayerTop.Answers4 packet f.bytes ∧ came.1 ≤ made ∧ made ≤ step.now
 
@@ -125,9 +125,9 @@ theorem LowerProduced.station {D : Type} {s' : Stack R MB} {now at_ : time.Insta
     rw [← source, ← destination] at goes
     refine rightStation_of_hop (link := entry.link) settings.held settings.valid ?_ (fun row member live => ?_)
       (by rwa [is, List.take_append_of_le_length (by omega)]) (destination ▸ right.somewhere) goes
-      (right.timely.imp_right fun ⟨uncut, came, there, _, came_, replies, since, before⟩ =>
+      (right.timely.imp_right fun ⟨whole, came, there, _, came_, replies, since, before⟩ =>
         ⟨(octet_carried (i := 9) carried (by omega)).trans replies.1.1, came, there,
-          repliesTo_of_answers came_ carried header uncut replies, since, before⟩) single
+          repliesTo_of_answers came_ carried header whole replies, since, before⟩) single
     · rw [BroadcastsOf, same, count]; exact settings.broadcasts
     · obtain ⟨old, member, live, address, link⟩ := rows row member live
       rw [← address, ← link]; exact heard old member live

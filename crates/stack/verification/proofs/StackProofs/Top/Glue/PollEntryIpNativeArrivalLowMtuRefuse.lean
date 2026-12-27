@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryIpNativeArrivalNotices
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps
 
 /-! Low-MTU (`68..575`) native structural invariants on `IpNativeEvolvedInv`:

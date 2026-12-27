@@ -30,11 +30,11 @@ theorem IpNativeUnifiedAt.header_never_v4_quiet
     ∃ es, IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
         (h ++ [.above (.request rq), .up (.never why)]) ∧
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
-  obtain ⟨ev, step, six, below, above, up, down, untimed⟩ :=
-    ipNativeRoutedInv_header_never4_event atSt.inv atSt.aged atSt.hostConfig_eq (by rw [atSt.cfgBase])
+  obtain ⟨ev, step, ids, six, below, above, up, down, untimed⟩ :=
+    ipNativeRoutedInv_header_never4_event atSt.inv atSt.aged atSt.hostConfig_eq
       (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination header
   exact atSt.record_header_never_quiet htail rq why now ev (ipEvQuiet_of_evolved_preservesSix six)
-    step below above up down untimed
+    step ids below above up down untimed
 
 theorem IpNativeUnifiedAt.header_never_v4
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
@@ -70,15 +70,15 @@ theorem IpNativeUnifiedAt.headerRefusal_v4_quiet
   obtain ⟨g, refused, reason⟩ := configured_headerRefusal_ok s hd.len f selectedLink
   refine ⟨g, refused, reason, fun now => ?_⟩
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-  obtain ⟨_, _, reasonSh, e, step, six, below, above, up, down, untimed⟩ :=
+  obtain ⟨_, _, reasonSh, e, step, ids, six, below, above, up, down, untimed⟩ :=
     ipNativeRoutedInv_header_refusal4_event atSt.inv atSt.aged
-      atSt.hostConfig_eq (by rw [atSt.cfgBase]) (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination header f selectedLink (r.clock l now)
+      atSt.hostConfig_eq (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination header f selectedLink (r.clock l now)
   let ev : IpNativeRoutedEv := .evolved e
-  have localRun : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [ev] st := by
-    have initial : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [] st := .nil rfl
-    exact .snoc initial ⟨step, IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above above)⟩
+  have localRun := CountedRun.one (S := IpNativeRoutedStep c₀) (ev := ev)
+    ⟨step, IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above above)⟩
+    (ids (IpLayerId4.hostIds s.host))
   let xs : List IpEv := [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]
-  have reached := atSt.of_routed_suffix (xs := xs) localRun (atSt.hops_after localRun (touchesHops4_of_request above))
+  have reached := atSt.of_routed_suffix (xs := xs) localRun (atSt.hops_after localRun.runs (touchesHops4_of_request above))
     atSt.inv (.refl s) rfl rfl rfl atSt.v6_entries
     (by rw [IpLayerTop.latest_append, latest_singleton_none r ev untimed, Nat.max_zero]; exact atSt.now_eq)
     atSt.aged
@@ -97,10 +97,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v4_quiet
     rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time
     cases time
   exact ⟨[ev], ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail.snoc (ipEvQuiet_of_evolved_preservesSix six)⟩, timed,
-    fun _ later => ipNativeRouted_onTime_from_of_runs atSt.runsInit
-      (fun k a member _ => atSt.inv.sound k a member) reached.runsInit atSt.inv.heldNone
-      (atSt.inv.owedFits atSt.mtu_eq_base) timed
-      rfl later⟩
+    fun _ => atSt.onTime_from reached timed rfl⟩
 
 theorem IpNativeUnifiedAt.headerRefusal_v4
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}

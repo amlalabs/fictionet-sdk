@@ -68,20 +68,21 @@ theorem call_path_too_big (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     unfold Ip.path_too_big
     rw [htick_ok, htickT]
   have hfam : ∃ s' q', Ip.path_too_big mem { s with host := { s.host with now := eff } } now t = ok s' ∧
-      s'.host.now = eff ∧
+      s'.host.now = eff ∧ s'.host.ident4 = s.host.ident4 ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qa
         (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)) q' ∧
       IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.reasm = qa.reasm ∧ q'.aged = qa.aged := by
     cases hdest : t.destination with
     | V4 d => exact IpLayerPathReport.path_report_v4 mem c e4 e6 g4 g6 _ qa now t d hdest A.inv A.aged_eq hnowT
     | V6 d => exact IpLayerPathReport.path_report_v6 mem c e4 e6 g4 g6 _ qa now t d hdest A.inv A.aged_eq hnowT
-  obtain ⟨s', q', hrunT, hnow', hstepP, hinv', hreasm', haged'⟩ := hfam
+  obtain ⟨s', q', hrunT, hnow', same, hstepP, hinv', hreasm', haged'⟩ := hfam
   let evp : Whole.Ev := .pathTooBig eff.val (RfcFormIpReading.ipReportOf t)
   have hrunA := runs_snoc_nr hrunC hHq A.step
-    (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil A.above_nil) (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil)
-    (owedAtomic_of_ok A.inv.owedOk)
-  have hrunP := runs_snoc_nr hrunA.1 hrunA.2 hstepP id id
-  have hrun'C : DrawsRun H ct
+    (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil A.above_nil)
+    (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil)
+    (.silent A.silent4 (IpLayerId4.hostIds_idle (host := s.host) (host' := { s.host with now := eff }) rfl heff_ge))
+  have hrunP := runs_snoc_nr hrunA.1 hrunA.2 hstepP id id (.kept rfl same hnow')
+  have hrun'C : DrawsRun H ct (IpLayerId4.counterOf c) (IpLayerId4.hostIds s'.host)
       (l ++ [eva, evp]) q' := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
     exact hrunP.1

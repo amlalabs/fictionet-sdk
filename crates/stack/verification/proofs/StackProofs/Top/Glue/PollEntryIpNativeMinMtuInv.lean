@@ -230,8 +230,6 @@ structure IpNativeEvolvedInv
   nowBelowMax : s.host.now.val < U64.max
   paths : RoutedPaths c (redirOf s.host) s.host.redirect4_router q.paths
   ident4Key : s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
-  sent4Ids : Ipv4IdCountedHistory U64.max (EndpointsProofs.ipv4IdCounter s.host.ident4.key 64) s.host.now.val
-    (IpLayerId4.counters s.host.ident4) q.sent4
   heldNone : q.held = none
   routes4Len : s.host.routes4_len.val ≤ 8
   routes4Take : triedRoutes4 s = r4

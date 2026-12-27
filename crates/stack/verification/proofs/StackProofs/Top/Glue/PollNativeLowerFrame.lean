@@ -29,6 +29,7 @@ theorem ip_emit_length {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     out'.length = out.length := by
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at h
   obtain ⟨⟨_, host⟩, _, h⟩ := Library.bind_ok_inv h
+  iterate 2 obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨_, _⟩, hPop, h⟩ := Library.bind_ok_inv h
   cases (Library.ok_pair_inj h).2
   unfold fictionet_layer_ip.icmp.Icmp.pop_into at hPop

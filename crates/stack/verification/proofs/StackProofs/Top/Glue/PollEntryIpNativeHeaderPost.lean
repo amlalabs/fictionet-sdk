@@ -94,7 +94,6 @@ structure IpNativeHeaderPost
              Ipv4Built (sendHost c e4 e6 g4 g6 r4 r6 s.host.now rq) 0 (sendOf rq (wire (out.val.drop 20))) dg (floorHeld := floorHeld) ∧
              Ipv4Encodes dg (wire out'.val) ∧
              dg.header.totalLength.toNat = out'.length ∧
-             SentCounted4 (EndpointsProofs.foldKey c.ipv4_id_key) q'.sent4 ∧
              q'.sent4 = q.sent4 ++ [(s'.host.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)]
          | .V6 da =>
            ∃ sa, rq.source = .V6 sa ∧
@@ -138,7 +137,7 @@ structure IpNativeHeaderRfcPost
         (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
         out'.length = out.length ∧
         out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-        CountedIds4 c (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) q e q' ∧ ¬ e.Reconfig ∧
+        Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q e q' ∧ ¬ e.Reconfig ∧
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
           [.send (sendOf rq (wire (out.val.drop hd.len.val)))] ∧
@@ -150,7 +149,7 @@ structure IpNativeHeaderRfcPost
         q'.reasm = q.reasm ∧ q'.aged = q.aged ∧
         IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q') ∧
     (∀ (_t : Nat) (why : fictionet_interface_datagrams.SendRefusal),
-      ∃ e, CountedIds4 c (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) q e q ∧ ¬ e.Reconfig ∧
+      ∃ e, Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q e q ∧ ¬ e.Reconfig ∧
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
           [.request (RfcFormIpReading.ipRequestOf rq)] ∧
@@ -166,7 +165,7 @@ structure IpNativeHeaderRfcPost
       Busy m s'' now ∧ ∀ s3, m.LayerInst.prepare s'' now = ok (none, s3) →
         ∃ w, m.LayerInst.wake s3 = ok w ∧ w.val ≠ U64.max
   never : ∀ f, o = .Never f → ∀ (_t : Nat),
-    ∃ e, CountedIds4 c (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) q e q ∧ ¬ e.Reconfig ∧
+    ∃ e, Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q e q ∧ ¬ e.Reconfig ∧
       (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
       (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
         [.request (RfcFormIpReading.ipRequestOf rq)] ∧

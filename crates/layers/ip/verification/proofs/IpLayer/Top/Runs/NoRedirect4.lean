@@ -104,7 +104,7 @@ private theorem ipEvolvedStep_route4 {ev : IpEvolvedEv} (stored : ReasmNoRedirec
     NoNewRoute4 st.q st'.q := by
   cases ev with
   | normal ev =>
-    obtain ⟨⟨_, _, ⟨⟨_, host, rfl⟩, -⟩, rfl⟩, -⟩ := step
+    obtain ⟨⟨_, _, ⟨_, host, rfl⟩, rfl⟩, -⟩ := step
     by_cases settings : ev.Reconfig
     · intro e member _
       cases ev with
@@ -116,10 +116,10 @@ private theorem ipEvolvedStep_route4 {ev : IpEvolvedEv} (stored : ReasmNoRedirec
       | _ => exact settings.elim
     · exact (wholeStep_route4 (q := { st.q with sent4 := [] }) stored plain (quiet _ _ rfl) ((hostStep_iff settings).1 host) :)
   | routed =>
-    obtain ⟨_, _, _, _, _, _, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
     exact (wholeStep_route4 (q := { st.q with sent4 := [] }) stored plain (quiet _ _ rfl) whole :)
   | taken =>
-    obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, taken, rfl⟩, -⟩, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, _, ⟨_, taken, rfl⟩, rfl⟩ := step
     exact (takenStep_route4 (q := { st.q with sent4 := [] }) stored plain (quiet _ _ rfl) taken :)
   | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; exact absurd trivial (quiet _ _ rfl)
   | routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; exact absurd trivial (quiet _ _ rfl)

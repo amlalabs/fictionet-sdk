@@ -11,7 +11,7 @@ IP has a theorem on each kind of packet. Here is what the stack reads of them al
 (`Took6`), or leaves it unanswered since the ring of owed messages is full (`Unanswered6`). -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerV6 IpLayerAcceptance.Runs
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerId4 IpLayerV6 IpLayerAcceptance.Runs
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
@@ -59,7 +59,7 @@ structure Took6 (c₀ : Config) (hosted : Hosted) (now : U64) (s : StackDriven.I
     (h : List IpEv) (p : Slice U8) (group : Bool)
     (a : fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken)
     (s' : StackDriven.IpState R MB) (es : List IpNativeRoutedEv) (st' : IpEvolvedState) : Prop where
-  run : ReasonedRun c₀ st es st'
+  run : ReasonedRun c₀ st (hostIds s.host) es st' (hostIds s'.host)
   events : ∀ e ∈ es, Arrived6 now e
   tells : Tells c₀ h (.below (.Packet (.Ipv6 p group)) :: answer a) es
   untold : ∀ e ∈ es, ipNativeRoutedAbove c₀ e = []
@@ -95,7 +95,8 @@ theorem _root_.IpLayerTop.Answered6.took {router : Option U128} {taken : TakenAd
   obtain ⟨below, above, up, down, time⟩ := routedEv_shows (c₀ := c₀) ev now taken router
   have shown : Shows6 c₀ now.val before [] := shows_all fun e member => (quiet e member).shows
   refine ⟨before ++ [routedEv ev now taken router], {
-    run := first.snoc answered.step
+    run := first.snoc answered.step (routedEv_ids answered.step.1 (by
+      rcases takes with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> first | exact .inl rfl | exact .inr trivial))
     events := fun e member => (List.mem_append.mp member).imp (quiet e) fun last =>
       ⟨ev, taken, router, ordinary, List.mem_singleton.mp last⟩
     tells := ⟨?_, ?_, ?_, ?_⟩

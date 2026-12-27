@@ -76,7 +76,7 @@ private theorem ip_meets_rfc_with_acquisition_exceptIds4
       obtain ⟨c, e6, hc, q, hrq⟩ := live.1
       rw [ipRfcWithCompletion_latest] at rec
       exact ip_quiet_end mem hrq.inv wake never fun owed reasm =>
-        finished_of_counted (IpRestable.counted hc hrq.runs hrq.inv.toIpInv0) owed reasm hrq.inv.heldNone
+        finished_of_draws (ipIdCounter_eq hc ▸ hrq.runs) owed reasm hrq.inv.heldNone
           (not_overdue_of_recoverable mem hosts c e4 e6 g4 g6 s l q hrq.runsInit hrq.inv _ rec).1)
     ipRfcIds4_controls (fun live => live.1.restable.finish)
     (fun {s l h s'} now b live ran => by

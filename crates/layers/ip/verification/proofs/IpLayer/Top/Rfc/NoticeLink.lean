@@ -47,7 +47,7 @@ theorem notice_failure (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       nextHop := RfcFormIpReading.ipAddrOf f.next_hop }
   have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkFailure f') q :=
     ⟨q.paths, Or.inl rfl, rfl⟩
-  obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host)
+  obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host) (.still rfl)
   have hrun' := hrun'C.runs
   have hkept' := kept_step (xs := .below (.Packet (.Failure f)) :: Machines.Calls.answer .Done) hrun' hkept
     (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, f']; rfl)
@@ -74,8 +74,9 @@ theorem notice_unreachable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     IpArrives mem H c₀ e4 g4 g6 ct s l h now (.Unreachable u_) := by
   obtain ⟨c, e6, gateway, q, rel⟩ := hrel
   let ev := Whole.Ev.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop) u_.silent
-  obtain ⟨s1, given, clock, inv⟩ := IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q rel.inv u_.next_hop
+  obtain ⟨s1, given, clock, hids1, inv⟩ := IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q rel.inv u_.next_hop
   obtain ⟨runs, host⟩ := rel.snoc (step_hopLost _ q u_.next_hop u_.silent) (by not_reconfig) (by not_sets_host)
+    (.kept rfl hids1 clock)
   have latest : (Whole.wholeAnyIds4 H ipChoices).latest (l ++ [ev]) = (Whole.wholeAnyIds4 H ipChoices).latest l := by
     rw [latest_append, latest_singleton_none _ _ rfl]; simp
   have rel1 : IpRelAt mem H c e4 e6 g4 g6 ct _ s1 (l ++ [ev]) (h ++ .below (.Unreachable u_) :: Machines.Calls.answer .Done)
@@ -95,7 +96,9 @@ theorem notice_unreachable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   rw [List.append_assoc, List.singleton_append] at rel2
   have runs2 := rel2.runsInit
   refine ⟨.Done, s', ?_, trivial, .inl ⟨ev :: es, fun _ => ⟨c, e6, gateway, q2,
-    { rel2 with inv := inv', now_eq := by rw [same]; exact rel2.now_eq, aged := by rw [same]; exact rel2.aged }⟩, at_,
+    { rel2 with
+      runs := by rw [same]; exact rel2.runs
+      inv := inv', now_eq := by rw [same]; exact rel2.now_eq, aged := by rw [same]; exact rel2.aged }⟩, at_,
     onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q2 rel.runsInit rel.inv rel2.host.now runs2 inv' _ at_, nofun, nofun, nofun⟩⟩
   exact (IpEffect.arrive_unreachable_effect u_).trans (by simp only [given, left, lower, Std.bind_ok])
 
@@ -134,7 +137,8 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
       rw [hsame]; rfl
     have hstepH : Whole.HostStep H ipChoices q (.linkMtu (RfcFormIpReading.ipLinkParametersOf p_)) q' :=
       Or.inl ⟨hrouter, by rw [hHq.now]; exact hstep⟩
-    have hrun'C := hrunC.snoc (Whole.hostStepAnyIds4_of_hostStep hstepH) (by owed_atomic)
+    have hrun'C := hrunC.snoc (Whole.hostStepAnyIds4_of_hostStep hstepH)
+      (IpLayerId4.IdsStep.kept rfl (by rw [hhost]; exact hlp.ident4_eq) hnow')
     have hrun'CH : HostIs H q' (hostOf c e4 e6 g4 g6) := hHq.step hstep (by not_sets_host)
     have hrun' := hrun'C.runs
     have hqr : q'.reasm = q.reasm := (IpLayerRuns.step_frame hstep (fun h => h)).1
@@ -183,7 +187,8 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
       rcases IpLayerRuns.step_aged hstep with hq | hq
       · exact hq
       · cases hq
-    refine reconfigured_arrives mem H c₀ e4 g4 g6 hH hc hrq { s with host := host } q' hinv1 hnow1 haged
+    refine reconfigured_arrives mem H c₀ e4 g4 g6 hH hc hrq { s with host := host } q' hinv1 hnow1
+      hlp.ident4_eq haged
       (IpLayerRuns.step_frame hstep (fun h => h)).1 (by rw [← hq1]) { host.six with router := p_.router } rfl rfl
       { q'.six with router := (RfcFormIpReading.ipLinkParametersOf p_).router }
       hinv1.six.configured hinv1.six.gateway rfl (.linkMtu (RfcFormIpReading.ipLinkParametersOf p_))

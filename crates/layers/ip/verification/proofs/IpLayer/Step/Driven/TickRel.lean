@@ -39,7 +39,7 @@ theorem ip_tick_keeps
   obtain rfl : host' = host'' := by
     rw [run, ok.injEq] at run'
     exact run'
-  rcases moved with same | ⟨-, hval, ev, qa, A⟩
+  rcases moved with same | ⟨shape, hval, ev, qa, A⟩
   · have hs : { s with host := host' } = s := by rw [same]
     rw [hs]
     refine ⟨[], ⟨⟨q, by simpa using hrq⟩, fun _ hx => by simp at hx, ?_⟩⟩
@@ -51,7 +51,7 @@ theorem ip_tick_keeps
       rw [← hrq.now_eq, hval]
       unfold Machines.callTime
       omega
-    have at_ := hrq.aged_to A (by dsimp only; omega)
+    have at_ := hrq.aged_to A (IpLayerId4.hostIds_idle (by rw [shape]) (hval ▸ Nat.le_max_left _ _))
     have hat : r.At (r.clock l now) [ev] := by
       intro x hx t' ht'
       simp only [List.mem_singleton] at hx

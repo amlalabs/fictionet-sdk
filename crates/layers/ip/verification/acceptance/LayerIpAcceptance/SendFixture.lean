@@ -106,6 +106,7 @@ theorem testRq_header
     split
     · rename_i live
       have floor := IpLayerPmtu.pathSlot4_floor entries _ 3221225986#u32 (fun row hmem hne => (pmtuFloor row hmem hne).1) live.1
+      rw [show s₀.host.config.mtu.val = 1280 from by rw [hinv0.cfgEq]; rfl] at floor
       omega
     · omega
   have hlast4_nh : ∀ nh, s₀.host.last4 = (3221225986#u32, some nh) → nh = 3221225986#u32 := by

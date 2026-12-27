@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
+import StackProofs.Top.Glue.PollNativeRoutedArrivalV4Redirect
+import StackProofs.Top.Glue.PollNativeRoutedLiftPrepareStages
 import StackProofs.Top.Glue.PollNetTraceStepQuietMeets
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
@@ -84,7 +86,7 @@ theorem IpNativeUnifiedRel.waiting_at_clock {c₀ e4₀ g4 g6 six₀ ctor s l h}
     ∃ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st ∧ st.ControlOnlyAt c₀ s.host.now.val b := by
   obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
   exact ⟨st, atSt.runsInit, by
-    rw [atSt.now_eq]; exact ipNativeRoutedRfc_controlOnly.1 control st atSt.runsInit⟩
+    rw [atSt.now_eq]; exact atSt.runs.waits control⟩
 
 #print axioms IpNativeUnifiedRel.waiting_at_clock
 
@@ -92,7 +94,7 @@ theorem IpNativeUnifiedRel.waiting_at_clock {c₀ e4₀ g4 g6 six₀ ctor s l h}
 theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs} {s' : StackDriven.IpState R MB}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q' })
+    (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q' } (IpLayerId4.hostIds s'.host))
     (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q' })
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (settled : SameSettled s s')
@@ -112,9 +114,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     (taken : ∀ b, .offered b ∉ xs := by simp) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
       { st with q := q' } := by
-  have runs := runs_append_list atSt.runs run
-  have runsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) _ :=
-    runs_any_start runs
+  have runs := atSt.runs.append ids
   exact {
     cfgBase := atSt.cfgBase
     addrs4Eq := atSt.addrs4Eq
@@ -129,7 +129,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     noRedirect := atSt.noRedirect_after redirect
     hops
     v6_entries := reasm
-    kept := kept_native_routed_append runsInit atSt.kept below above up down
+    kept := kept_native_routed_append runs atSt.kept below above up down
     now_eq := now
     errors := atSt.errors_after limit4 quiet4
     aged
@@ -141,7 +141,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
 theorem IpNativeUnifiedAt.of_routed_suffix
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs} {s' : StackDriven.IpState R MB}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q' })
+    (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q' } (IpLayerId4.hostIds s'.host))
     (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q' })
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (settled : SameSettled s s')
@@ -161,13 +161,13 @@ theorem IpNativeUnifiedAt.of_routed_suffix
     (taken : ∀ b, .offered b ∉ xs := by simp) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
       { st with q := q' } :=
-  atSt.of_routed_suffix_with_paths run hops inv settled limit4
+  atSt.of_routed_suffix_with_paths ids hops inv settled limit4
     redirect.trans
     (atSt.noStale4.imp id (fun clean e member ipv4 => by
       rw [redirect]
       exact clean e (routes ▸ member) ipv4))
     (atSt.clean6.of_same_routes routes) reasm now aged below above up down quiet4
-    (atSt.control.covered (about.elim (runs_judged run) id)) taken
+    (atSt.control.covered (about.elim (runs_judged ids.runs) id)) taken
 
 /-- IP leaves an IPv6 packet alone while its ring of owed messages is full: the packet is an Echo Request, or has an
 error that ends its processing. -/

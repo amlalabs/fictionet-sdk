@@ -80,7 +80,7 @@ theorem path_report_v6
     (hd : t.destination = .V6 d)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hnow : min now.val (U64.max - 1) ≤ s.host.now.val) :
-    ∃ s' q', Ip.path_too_big mem s now t = ok s' ∧ s'.host.now = s.host.now ∧
+    ∃ s' q', Ip.path_too_big mem s now t = ok s' ∧ s'.host.now = s.host.now ∧ s'.host.ident4 = s.host.ident4 ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.pathTooBig s.host.now.val (RfcFormIpReading.ipReportOf t)) q' ∧
       IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged := by
@@ -166,11 +166,11 @@ theorem path_report_v6
         rw [ite_eq_right (fun h => by rw [hrm] at h; omega)]
   have keep : t.mtu.val < 1280 ∨ q.pmtu6Slots = 0 ∨ q.paths.estimate cfg k ≤ t.mtu.val →
       Ip.path_too_big mem s now t = ok { s with host := s.host } →
-      ∃ s' q', Ip.path_too_big mem s now t = ok s' ∧ s'.host.now = s.host.now ∧
+      ∃ s' q', Ip.path_too_big mem s now t = ok s' ∧ s'.host.now = s.host.now ∧ s'.host.ident4 = s.host.ident4 ∧
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.pathTooBig s.host.now.val r) q' ∧
         IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged := by
     intro hcase hok
-    exact ⟨{ s with host := s.host }, { q with paths := q.paths, pmtu4 := q.pmtu4 }, hok, rfl,
+    exact ⟨{ s with host := s.host }, { q with paths := q.paths, pmtu4 := q.pmtu4 }, hok, rfl, rfl,
       ⟨q.paths, q.pmtu4, keepRep hcase, rfl⟩, hinv, rfl, rfl⟩
   by_cases hge : UScalar.cast .Usize t.mtu >= v6.MTU_MIN
   · have hmtu_u : (UScalar.cast .Usize t.mtu : Usize).val = t.mtu.val := U32.cast_Usize_val_eq t.mtu
@@ -222,7 +222,7 @@ theorem path_report_v6
           · show IpLayerPmtu.TableOk c.mtu.val (updated.val.take q.pmtu6Slots)
             rw [sameCount, ← hcfg]
             exact tbl'
-      exact ⟨_, _, hrun, rfl, ⟨P, q.pmtu4, hrep, rfl⟩, hinv', rfl, rfl⟩
+      exact ⟨_, _, hrun, rfl, rfl, ⟨P, q.pmtu4, hrep, rfl⟩, hinv', rfl, rfl⟩
     · have hcase : t.mtu.val < 1280 ∨ q.pmtu6Slots = 0 ∨ q.paths.estimate cfg k ≤ t.mtu.val := by
         by_cases hz : count = 0
         · exact Or.inr (Or.inl (by rw [sameCount]; exact hz))

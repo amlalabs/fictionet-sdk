@@ -5,7 +5,7 @@ import RfcFormIpHostAnyIds4
 `wholeAnyIds4`: `whole` with the runs of `HostStepAnyIds4`. The proofs about IP
 work on it, for no other rule reads the IPv4 datagrams sent. Every log a
 related state reaches meets the rule the host keeps in its place, so the
-theorems at the top name `wholeExceptIds4` (`IpLayer.Lemmas.Id4.Counted`). -/
+theorems at the top name `wholeExceptIds4` (`IpLayer.Lemmas.Id4.DrawsRun`). -/
 
 set_option autoImplicit false
 

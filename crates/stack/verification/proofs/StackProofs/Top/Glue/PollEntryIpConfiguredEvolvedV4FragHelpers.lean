@@ -5,7 +5,6 @@ import IpLayer.Top.Routes.HeldAddress4
 import IpLayer.Top.Admission.Class4
 import IpLayer.Top.Routes.Select4
 import IpLayer.Effect.V4.DeliverIcmp
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Echo
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.V4.Base.SpecDestChoice

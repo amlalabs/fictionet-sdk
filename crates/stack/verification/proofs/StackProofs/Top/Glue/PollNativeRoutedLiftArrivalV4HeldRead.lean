@@ -11,6 +11,7 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
+open IpLayerId4
 
 set_option autoImplicit false
 
@@ -48,6 +49,7 @@ structure RoutedV4HeldRead (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
   reads : ReadUp4 u up
   /-- A silent completion of the reassembly keeps the log on time. -/
   completes : ∃ evC qC, IpNativeRoutedStep c₀ { st with q := q } evC { st with q := qC } ∧
+    RoutedIds c₀ { st with q := q } (hostIds s.host) evC { st with q := qC } (hostIds s.host) ∧
     ipNativeRoutedBelow c₀ evC = [] ∧ ipNativeRoutedAbove c₀ evC = [] ∧
     (ipNativeRoutedTime c₀ evC = none ∨ ipNativeRoutedTime c₀ evC = some t) ∧ evC.PreservesSix ∧
     qC.held = none ∧ (∀ f ∈ qC.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) ∧ AnswerRule4 c₀ { st with q := q } evC
@@ -56,13 +58,13 @@ structure RoutedV4HeldRead (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
       ∃ ev address, evC.rule = some (ev, address) ∧ handsUp4 ev = some (wire dg.packet.val)
   sound : ∀ k r, (k, r) ∈ q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r
   drop : ∃ s' es q', (ipTakes R MB).HoldsInst.release s now none = ok s' ∧
-    RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.limit4 s.host.now.val t q [.releaseHeld] [] s' es q'
+    RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.limit4 (hostIds s.host) t q [.releaseHeld] [] s' es q'
   accept : ∃ s' es q', (ipTakes R MB).HoldsInst.release s now none = ok s' ∧
-    RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.limit4 s.host.now.val t q [] [up] s' es q'
+    RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.limit4 (hostIds s.host) t q [] [up] s' es q'
   refuse : ∀ why, RfcFormIpReading.ipBackUp why u → ∃ k above, (ipTakes R MB).held_refused s why = ok k ∧
     V4RefusalRead why above ∧
     ∃ s' es q', (ipTakes R MB).HoldsInst.release s now (some k) = ok s' ∧
-      RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.limit4 s.host.now.val t q above [up] s' es q'
+      RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.limit4 (hostIds s.host) t q above [up] s' es q'
 
 /-- Read every upper call on a completed IPv4 reassembly. The model is aged to the call's clock, at
 which the host judged the datagram, so the events of an address taken in are events of that clock. -/
@@ -101,10 +103,11 @@ theorem routed_v4_held_read
     rw [← host0] at judged ⊢
     exact judged.host_eq invRel
   -- the completion event that hands the held unit up
-  obtain ⟨ev, up, stepC, ordinary, quiet, ⟨kind, silent, kept⟩, belowW, aboveW, upW, downW, timeW, reads, handsW⟩ : ∃ ev up,
+  obtain ⟨ev, up, stepC, ordinary, quiet, ⟨kind, silent, unowed, kept⟩, belowW, aboveW, upW, downW, timeW, reads, handsW⟩ : ∃ ev up,
       TakenStep (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) (asTaken4 s.host w))
         (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev qRel ∧ ¬ ev.Reconfig ∧
-      arrivingDatagram ev = none ∧ (ev.AtArrival4 ∧ answer4 ev = [] ∧ (Asks4 ev → qRel.owed = q.owed ++ owedMadeBy ev)) ∧
+      arrivingDatagram ev = none ∧ (ev.AtArrival4 ∧ answer4 ev = [] ∧ ev.Silent4 ∧
+        (Asks4 ev → qRel.owed = q.owed ++ owedMadeBy ev)) ∧
       ipNativeRoutedBelow c₀ (.evolved (.normal ev)) = [] ∧ ipNativeRoutedAbove c₀ (.evolved (.normal ev)) = [] ∧
       ipNativeRoutedUp c₀ (.evolved (.normal ev)) = [up] ∧ ipNativeRoutedDown c₀ (.evolved (.normal ev)) = [] ∧
       (ipNativeRoutedTime c₀ (.evolved (.normal ev)) = none ∨
@@ -119,7 +122,7 @@ theorem routed_v4_held_read
         ⟨held.r, held.n, held.z, held.body, held.code, held.memQ, held.kV4, held.finished, fits,
           held.reasmBody, held.reasmEcn, held.fullEq, held.linkEq, recv, (fun h => notIcmp h.1),
           by simp [qRel, held.heldEq]⟩,
-        by simp [Whole.Ev.Reconfig], rfl, ⟨trivial, rfl, False.elim⟩, rfl, rfl, rfl, rfl, Or.inl rfl, reads,
+        by simp [Whole.Ev.Reconfig], rfl, ⟨trivial, rfl, rfl, False.elim⟩, rfl, rfl, rfl, rfl, Or.inl rfl, reads,
         fun _ _ _ => rfl⟩
     · obtain ⟨act, answer⟩ := answers t q.paths
       rw [hostM] at fits recv accepted answer
@@ -128,7 +131,8 @@ theorem routed_v4_held_read
         ⟨held.r, held.n, held.z, held.body, held.code, held.memQ, held.kV4, held.finished, fits,
           held.reasmBody, held.reasmEcn, held.fullEq, held.linkEq, icmp, accepted.1, recv, q.paths, q.owed, answer4_loopback.mp answer,
           IpLayerRedirect.rerouted_refl _ _ _, by simp [qRel, held.heldEq, RfcFormIpReading.ipHostChoices]⟩,
-        by simp [Whole.Ev.Reconfig], rfl, ⟨trivial, rfl, fun _ => (List.append_nil _).symm⟩, rfl, rfl, rfl, rfl, Or.inr rfl, reads,
+        by simp [Whole.Ev.Reconfig], rfl, ⟨trivial, rfl, rfl, fun _ => (List.append_nil _).symm⟩, rfl, rfl, rfl, rfl,
+        Or.inr rfl, reads,
         fun _ _ unit => by rw [unit] at reads; exact reads.elim⟩
   let evC := arrivalEv4 ev s.host.now (asTaken4 s.host w) none
   obtain ⟨readBelow, readAbove, readUp, readDown, readTime⟩ :=
@@ -146,26 +150,27 @@ theorem routed_v4_held_read
       (by rw [quiet]; exact ⟨takingHeld.v4, takingHeld.v6, takingHeld.source⟩) (fun _ no => by cases no) stepC
       (endsReasm4_of_up (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) upW)
       (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) aboveW)
-      (Whole.readsIds4_of_silent (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6))
-        (H' := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (ch' := ipChoices) aboveW downW)
       (IpEvolvedState.after_of_below c₀ belowW)
-  have suffixC : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [evC] t qRel := by
-    rw [atClock]; exact .one (st := { st with q := q }) routedC ordinaryC timeC (answerRule4_quiet kind silent kept)
+  have idsC : RoutedIds c₀ { st with q := q } (hostIds s.host) evC { st with q := qRel } (hostIds s.host) :=
+    arrivalEv4_ids _ _ _ (.still unowed)
+  have suffixC : RoutedV4Suffix c₀ { st with q := q } (hostIds s.host) t [evC] (hostIds s.host) qRel :=
+    .one (st := { st with q := q }) routedC idsC atClock atClock ordinaryC timeC (answerRule4_quiet kind silent kept)
   have obsC : RoutedV4Obs c₀ [evC] [] [] [up] := .one belowC aboveC upC downC
-  have readyRel : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [evC] sRel.host.now.val qRel := by
-    rw [clockRel]; exact suffixC
+  have readyRel : RoutedV4Suffix c₀ { st with q := q } (hostIds s.host) t [evC] (hostIds sRel.host) qRel := by
+    rw [host0]; exact suffixC
   -- drop
   let evD : Whole.Ev := .releaseHeld t held.k (some (wire held.unit.val, castOf held.cast))
   have stepD : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q evD qRel :=
     ⟨held.heldEq, held.r, held.n, held.z, q.paths, q.pmtu4, held.memQ, held.finished,
       by simp [RfcFormIpReading.ipHostChoices], by simp [RfcFormIpReading.ipHostChoices], by simp [qRel]⟩
   have ordinaryD : ¬ evD.Reconfig := by simp [evD, Whole.Ev.Reconfig]
-  have suffixD : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [.evolved (.normal evD)] sRel.host.now.val qRel := by
-    rw [clockRel]
-    exact .at_clock (st := { st with q := q }) (base.normal six invRel.gateway4 invRel.loopback invRel.timeout4 ordinaryD stepD) ordinaryD rfl
+  have suffixD : RoutedV4Suffix c₀ { st with q := q } (hostIds s.host) t [.evolved (.normal evD)] (hostIds sRel.host) qRel := by
+    rw [host0]
+    exact .at_clock (st := { st with q := q }) (base.normal six invRel.gateway4 invRel.loopback invRel.timeout4 ordinaryD stepD)
+      (.still rfl) atClock ordinaryD rfl
   have obsD : RoutedV4Obs c₀ [.evolved (.normal evD)] [] [.releaseHeld] [] := .one rfl rfl rfl rfl
   have closeRel {es : List IpNativeRoutedEv} {s' : StackDriven.IpState R MB} {owed : List StackBoundary.Frame}
-      (suffix : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t es s'.host.now.val { qRel with owed := owed })
+      (suffix : RoutedV4Suffix c₀ { st with q := q } (hostIds s.host) t es (hostIds s'.host) { qRel with owed := owed })
       (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' { qRel with owed := owed })
       (redirect : redirOf s'.host = redirOf s.host) (clock : s'.host.now.val = t) :=
     RoutedV4Suffix.close (base.at_state q) suffix inv v6Rel (by rw [redirect]; exact noStale) clean6 (Or.inr clock)
@@ -178,12 +183,12 @@ theorem routed_v4_held_read
   have refuseWith (which : Refused) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (pr : U8)
       (unit : held.u = .Upward (.Transport pr dg)) :
       ∃ s' es q', (ipTakes R MB).HoldsInst.release s now (some (some which)) = ok s' ∧
-        RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.limit4 s.host.now.val t q
+        RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.limit4 (hostIds s.host) t q
           [.handBack (wire dg.packet.val) (castOf dg.link)
             (match which with | .Protocol => .noTransport | .Port => .noPort)] [up] s' es q' := by
     obtain ⟨packet, link⟩ := held.transportEq pr dg unit
     obtain ⟨s', owe, release, inv, _, redirect, _, refused⟩ := v4_held_routed_release held now (some (some which))
-    obtain ⟨clock', stepH, message⟩ := refused which rfl
+    obtain ⟨clock', stepH, idsH, message⟩ := refused which rfl
     have clock : s'.host.now.val = t := by rw [clock', atClock]; rw [callTime] at called; omega
     let hb : HandBack := match which with | .Protocol => .noTransport | .Port => .noPort
     let evW : Whole.Ev := .handBack4 t (wire held.unit.val) (castOf held.cast) hb owe
@@ -202,9 +207,9 @@ theorem routed_v4_held_read
     have routedH : IpNativeRoutedStep c₀ { st with q := qRel } evH { st with q := { qRel with owed := qRel.owed ++ owe } } :=
       arrivalEv4_step (hostQ rfl rfl rfl rfl) ordinaryH (.inr (by rw [atClock]; rfl)) takenFor4_named.2.1 takingH
         (fun _ no => by cases no) step
-    have suffixH := suffixC.append (.at_clock (t := t) (n0 := t) (st := { st with q := qRel }) routedH
-      (arrivalEv4_preservesSix ordinaryH _ _ _) (timeH.trans rfl))
-    obtain ⟨tail, q', suffix, quiet, ready, aging⟩ := closeRel (by rw [clock]; exact suffixH) inv redirect clock
+    have suffixH := suffixC.append (.at_clock (t := t) (st := { st with q := qRel }) routedH
+      (arrivalEv4_ids _ _ _ (idsH.of_key base.idKey)) clock (arrivalEv4_preservesSix ordinaryH _ _ _) (timeH.trans rfl))
+    obtain ⟨tail, q', suffix, quiet, ready, aging⟩ := closeRel suffixH inv redirect clock
     refine ⟨s', _, q', release, suffix, ?_, ready, fun past counted => ?_, fun past counted => ?_⟩
     rotate_left
     · have message := message noStale
@@ -244,7 +249,7 @@ theorem routed_v4_held_read
   refine ⟨up, {
     held := v4_held_routed_held held
     reads := reads
-    completes := ⟨_, qRel, routedC, belowC, aboveC, timeC, ordinaryC, rfl, invRel.owedFits base.mtu,
+    completes := ⟨_, qRel, routedC, idsC, belowC, aboveC, timeC, ordinaryC, rfl, invRel.owedFits base.mtu,
       answerRule4_quiet kind silent kept, fun pr dg unit => ⟨ev, (by unfold evC arrivalEv4; split <;> exact ⟨_, rfl⟩ :
         ∃ address, evC.rule = some (ev, address)).imp fun _ rule =>
           ⟨rule, by rw [(held.transportEq pr dg unit).1]; exact handsW pr dg unit⟩⟩⟩
@@ -277,8 +282,10 @@ theorem routed_v4_held_read
           have clock : s'.host.now.val = t := by rw [host]; exact atClock
           let evE : Whole.Ev := .errorBack pr.val (RfcFormIpReading.ipErrorOf e)
           have ordinaryE : ¬ evE.Reconfig := by simp [evE, Whole.Ev.Reconfig]
-          have suffixE := suffixC.append (.untimed (base.normal (q := qRel) six invRel.gateway4 invRel.loopback invRel.timeout4 ordinaryE rfl) ordinaryE rfl)
-          obtain ⟨tail, q', suffix, quiet, ready, aging⟩ := closeRel (by rw [clock]; exact suffixE) inv' (by rw [host]) clock
+          have suffixE := suffixC.append (.untimed
+            (base.normal (q := qRel) six invRel.gateway4 invRel.loopback invRel.timeout4 ordinaryE rfl)
+            (.still rfl) rfl ordinaryE rfl)
+          obtain ⟨tail, q', suffix, quiet, ready, aging⟩ := closeRel (by rw [host]; exact suffixE) inv' (by rw [host]) clock
           exact ⟨none, [.errorBack pr.val (RfcFormIpReading.ipErrorOf e)], held_refused_error s pr e,
             fun h => by simp [tookAbove, RfcFormIpReading.ipReading],
             s', _, q', release, suffix, RoutedV4Obs.quiet (obsC.append (.one rfl rfl rfl rfl)) quiet, ready, counts

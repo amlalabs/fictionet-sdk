@@ -22,6 +22,7 @@ structure IgmpPacketRead (kind : Igmp2Kind) (src dst group : U32) (b : List UInt
   options : d.header.options = [.routerAlert 0#16]
   ttl : d.header.ttl.toNat = 1
   protocol : d.header.protocol.toNat = igmpProtocol
+  atomic : Ipv4Atomic d
   message : Igmp2Encodes { kind := kind, maxRespTime := 0#8, group := group.bv } d.payload
 
 theorem IgmpPacketRead.alert {kind : Igmp2Kind} {src dst group : U32} {b : List UInt8}
@@ -69,7 +70,8 @@ theorem igmpPacket_read (kind : igmp.Kind) (notQuery : kind ≠ .Query) (src dst
           [(20, .tlv 148 4 [0, 0])] := by rw [alert_framed]
         erw [items]; rfl)
   refine ⟨d, { encodes := ?_, source := ?_, destination := ?_, options := ?_, ttl := f.ttl_eq
-               protocol := f.protocol_eq, message := by rw [f.payload_eq]; exact encodes }⟩
+               protocol := f.protocol_eq, atomic := ⟨f.df_eq, f.mf_eq, f.offset_eq⟩,
+               message := by rw [f.payload_eq]; exact encodes }⟩
   · rw [igmpPacket_eq, ← octets]
     unfold igmpHeader
     rw [hc, hdr]

@@ -47,13 +47,11 @@ theorem UpperRead.deliver_ip_held (read : UpperRead above hosts f now) {ip ip' :
   obtain ⟨held, heldRun, run⟩ := Library.bind_ok_inv run
   rw [heldRun, Std.bind_ok]
   obtain ⟨⟨next, refused⟩, handed, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨ip₁, last⟩, taught, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, released, run⟩ := Library.bind_ok_inv run
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+  obtain ⟨_, released, taught⟩ := Library.bind_ok_inv run
   cases held with
   | none =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj handed
-    simp only [Std.bind_ok, Std.uncurry_apply_pair, read.error_taken taught, released]
+    simp only [Std.bind_ok, Std.uncurry_apply_pair, released, read.error_taken taught]
   | some record =>
     obtain ⟨⟨refusal, mid⟩, arrived, handed⟩ := Library.bind_ok_inv handed
     obtain ⟨answer, answered, handed⟩ := Library.bind_ok_inv handed
@@ -61,11 +59,11 @@ theorem UpperRead.deliver_ip_held (read : UpperRead above hosts f now) {ip ip' :
     cases refusal with
     | none =>
       obtain rfl := Library.ok_inj answered
-      simp only [read.arrive arrived, Std.bind_ok, Std.uncurry_apply_pair, read.error_taken taught, released]
+      simp only [read.arrive arrived, Std.bind_ok, Std.uncurry_apply_pair, released, read.error_taken taught]
     | some why =>
       obtain ⟨_, given, same_⟩ := Library.bind_ok_inv answered
       obtain rfl := Library.ok_inj same_
-      simp only [read.arrive arrived, given, Std.bind_ok, Std.uncurry_apply_pair, read.error_taken taught, released]
+      simp only [read.arrive arrived, given, Std.bind_ok, Std.uncurry_apply_pair, released, read.error_taken taught]
 
 theorem UpperRead.deliver_ip_packet (read : UpperRead above hosts f now) {ip ip' : StackDriven.IpState R MB} {u u' : U}
     {packet refusal} (run : deliver_ip_packet above ip u now packet = ok (refusal, ip', u')) :

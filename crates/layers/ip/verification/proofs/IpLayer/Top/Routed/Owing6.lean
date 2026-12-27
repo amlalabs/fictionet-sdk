@@ -9,7 +9,7 @@ import IpLayer.Top.Routed.Frame
 The call writes the messages owed and the limits on errors (`wrote`), and the host agrees with the rules after it. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
@@ -27,7 +27,8 @@ theorem Owing6.at_ (owing : Owing6 mem h.config h.addresses6 h.routes6 { s with 
     RoutedAt mem c₀ h { s with host := host' } { st with q := { st.q.owe st.q.paths owe with
       errors6 := st.q.errors6 ++ (owe.map fun _ => now.val).toList } } := by
   have inv := at_.inv.owing (o := hostOwed host') (by rw [clock]; exact owing.last) owing.owes owing.core.icmp_count
-    owing.size owing.limit (by show host'.limit4.tokens.val ≤ 10; rw [owing.core.limit4]; exact at_.inv.limit4)
+    owing.size (congrArg _ owing.core.ident4) owing.limit
+      (by show host'.limit4.tokens.val ≤ 10; rw [owing.core.limit4]; exact at_.inv.limit4)
     (fun f inside => by
       obtain ⟨_, fits, _, goes⟩ := owing.sent f (by simpa using inside)
       exact ⟨fits, goes.tos, goes.header4⟩)
@@ -49,19 +50,21 @@ theorem Owing6.goes {taken : TakenAddress} (at_ : RoutedAt mem c₀ h s st)
 /-- One event of the rules about the packet `p`, at the time of the call, says what the host owes for it. -/
 theorem Owing6.answered (owing : Owing6 mem h.config h.addresses6 h.routes6 { s1 with host } st.q now host' owe)
     (wrote : host' = withOwed host (hostOwed host')) (at_ : RoutedAt mem c₀ h { s1 with host } st)
-    (clock : host.now = now) (redirect : redirOf host = redirOf s.host) {p : List UInt8} {destination : U128}
-    (to_ : destination6 p = natBytes 16 destination.val) {ev : Whole.Ev} (quiet : ¬ ev.SetsHost)
+    (clock : host.now = now) (redirect : redirOf host = redirOf s.host) (idle : (hostIds s.host).Idle (hostIds host))
+    {p : List UInt8} {destination : U128} (to_ : destination6 p = natBytes 16 destination.val) {ev : Whole.Ev}
+    (quiet : ¬ ev.SetsHost)
     (ordinary : ¬ ev.Reconfig) (other : endsReasm4 ev = false)
     (time : ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some now.val)
     (step : TakenStep (hostConfigTaking h.host (st.takenFor6 c₀ now p)) h.host ipChoices st.q ev
       { st.q.owe st.q.paths owe with errors6 := st.q.errors6 ++ (owe.map fun _ => now.val).toList })
-    (reasoned : Reasoned6 c₀ st (routedEv ev now (st.takenFor6 c₀ now p) none))
-    (silent : ev.readsIds4 = false := by reads_no_ids4) :
+    (reasoned : Reasoned6 c₀ st (routedEv ev now (st.takenFor6 c₀ now p) none)) :
     ∃ st', Answered6 mem c₀ h now s st ev (st.takenFor6 c₀ now p) none st { s1 with host := host' } st' := by
   refine ⟨_, {
-    first := ⟨[], .nil rfl, List.forall_mem_nil _, .inr (owing.core.now_eq.trans clock)⟩
+    first := ⟨[], by
+      rw [hostIds_same (host := host) (host' := host') owing.core.ident4 owing.core.now_eq]
+      exact .idle .nil idle, List.forall_mem_nil _, .inr (owing.core.now_eq.trans clock)⟩
     step := ⟨routedEv_step (router := none) to_ quiet ordinary other (fun _ => .inr time) nofun
-      (by rw [at_.host]; exact step) silent (by cases ev <;> first | rfl | cases time), reasoned, ?_⟩
+      (by rw [at_.host]; exact step) (by cases ev <;> first | rfl | cases time), reasoned, ?_⟩
     left := owing.at_ wrote at_ clock
     same := ⟨rfl, rfl, rfl, rfl⟩
     redirect := (hostSameCore_redirOf owing.core).trans redirect }⟩

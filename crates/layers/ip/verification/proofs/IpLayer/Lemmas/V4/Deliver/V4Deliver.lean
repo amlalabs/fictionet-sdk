@@ -94,13 +94,15 @@ theorem v4_deliver_spec
       refine ⟨a, host1, {
         run
         not_refused := by rcases told with ⟨rfl, -⟩ | ⟨_, rfl, -⟩ <;> trivial
-        settle := ⟨[], q, {
+        settle := ⟨[], q, s.host, {
           runs := .nil rfl
           q0_eq := rfl
           now_ticked := absurd rfl
-          host := ⟨s.host, { inv := hinv, limit_last := rfl, none_dropped := fun _ => rfl, now_eq := absurd rfl }⟩
+          host := { inv := hinv, limit_last := rfl, ident4_eq := rfl, none_dropped := fun _ => rfl, now_eq := absurd rfl }
           outcome := .inl ⟨.icmp4 t (wire p.val) (castOf link) out act [], q, {
-            step, below := rfl, above := rfl, down := rfl
+            step
+            ids := .silent rfl (IpLayerId4.hostIds_idle (by rw [hhost1_eq]) (by rw [hhost1_eq]; exact heff_ge))
+            below := rfl, above := rfl, down := rfl
             up := by
               rcases told with ⟨rfl, rfl⟩ | ⟨u, rfl, reads, _, _, error⟩
               · rfl
@@ -157,7 +159,7 @@ theorem v4_deliver_spec
         have hnow' := hreply.now_kept
         refine ⟨h', ⟨{
           act := act, paths := st', owed := owed', run := ?_, answer := hans,
-          rerouted := hrer, inv := hinv', now_eq := by rw [hnow']; exact heffx',
+          rerouted := hrer, inv := hinv', ident4_eq := hreply.ident4_eq, now_eq := by rw [hnow']; exact heffx',
           limit_last := hlim' }⟩⟩
         refine (htick_bindx hx effx _ htickx hinvx.routes4Empty).trans ?_
         simp only [hred_run, bind_ok]
@@ -171,20 +173,21 @@ theorem v4_deliver_spec
       refine ⟨.Done, h', {
         run := hdeliv_ok,
         not_refused := trivial,
-        settle := ⟨[], q, {
+        settle := ⟨[], q, s.host, {
           runs := .nil rfl,
           q0_eq := rfl,
           now_ticked := (fun h => absurd rfl h),
-          host := ⟨s.host, {
-              inv := hinv, limit_last := rfl,
+          host := {
+              inv := hinv, limit_last := rfl, ident4_eq := rfl,
               none_dropped := (fun _ => rfl),
-              now_eq := (fun h => absurd rfl h) }⟩,
+              now_eq := (fun h => absurd rfl h) },
           outcome := Or.inl ?_ }⟩ }⟩
       refine ⟨.icmp4 t (wire p.val) (castOf link) .none hR.act [], { q with paths := hR.paths, owed := hR.owed }, {
           step := StepIcmp4Facts.step (paths := hR.paths) (owed' := hR.owed) {
             icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none (.inl ht5),
             answer := hans, rerouted := hrer,
             state_eq := by simp [RfcFormIpReading.ipHostChoices] },
+          ids := .silent rfl (IpLayerId4.hostIds_idle hR.ident4_eq (by rw [hnow']; exact Nat.le_max_right _ _)),
           below := rfl,
           above := rfl,
           up := rfl,
@@ -232,12 +235,13 @@ theorem v4_deliver_spec
       have hlim' := hecho_post.limit_last
       have hnow' := hecho_post.now_kept
       have hres := hecho_post.outcome
-      rcases hres with ⟨hpos, _⟩ | ⟨act, owe, hans, hinv'⟩
+      rcases hres with ⟨hpos, _⟩ | ⟨act, owe, hans, hids, hinv'⟩
       · exfalso
         have h1 : hx.icmp.len.val = hx.icmp.count.val := hpos
         omega
       · refine ⟨h', act, owe, {
           run := ?_, answer := hans, inv := hinv',
+          ids := hids.after (IpLayerId4.hostIds_idle rfl (by rw [heffx]; exact Nat.le_max_left _ _)),
           now_eq := by rw [hnow']; exact heffx', limit_last := hlim' }⟩
         refine (htick_bindx hx effx _ htickx hinvx.routes4Empty).trans ?_
         simp only [bind_ok, hi2, hi3, hi5, hi6, lift, hecho]
@@ -265,16 +269,16 @@ theorem v4_deliver_spec
       · refine ⟨.Done, { s.host with icmp := settled.ring, now := settled.clock }, {
           run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte],
           not_refused := trivial,
-          settle := ⟨settled.drops, settled.state, {
+          settle := ⟨settled.drops, settled.state, { s.host with icmp := settled.ring, now := settled.clock }, {
             runs := hft.runs,
             q0_eq := hq0,
             now_ticked := hncons,
-            host := ⟨{ s.host with icmp := settled.ring, now := settled.clock }, {
-                inv := hinv0, limit_last := rfl,
+            host := {
+                inv := hinv0, limit_last := rfl, ident4_eq := rfl,
                 none_dropped := (fun hd => by rw [hft.same hd, hnnil hd]),
-                now_eq := hncons }⟩,
+                now_eq := hncons },
             outcome := Or.inr {
-                arrival_done := rfl, limit_last := rfl, control := fun _ => ⟨hwh, hp1v, h8, hcv, ht8, hloc_w⟩, owed_left := ?_,
+                arrival_done := rfl, limit_last := rfl, ident4_eq := rfl, control := fun _ => ⟨hwh, hp1v, h8, hcv, ht8, hloc_w⟩, owed_left := ?_,
                 inv := hinv0, none_dropped := fun hd => by rw [hft.same hd, hnnil hd] } }⟩ }⟩
         have hcnt : settled.ring.count.val = s.host.icmp.count.val := by rw [hft.count]
         have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.count_pos
@@ -290,20 +294,21 @@ theorem v4_deliver_spec
         refine ⟨.Done, h', {
           run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte]; exact hk,
           not_refused := trivial,
-          settle := ⟨settled.drops, settled.state, {
+          settle := ⟨settled.drops, settled.state, { s.host with icmp := settled.ring, now := settled.clock }, {
             runs := hft.runs,
             q0_eq := hq0,
             now_ticked := fun _ => hnow',
-            host := ⟨{ s.host with icmp := settled.ring, now := settled.clock }, {
-                inv := hinv0, limit_last := rfl,
+            host := {
+                inv := hinv0, limit_last := rfl, ident4_eq := rfl,
                 none_dropped := (fun hd => by rw [hft.same hd, hnnil hd]),
-                now_eq := hncons }⟩,
+                now_eq := hncons },
             outcome := Or.inl ?_ }⟩ }⟩
         refine ⟨.icmp4 t (wire p.val) (castOf link) .none act owe, { settled.state with owed := settled.state.owed ++ owe }, {
             step := StepIcmp4Facts.step (paths := settled.state.paths) (owed' := settled.state.owed) {
               icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none (.inr ht8),
               answer := hans, rerouted := rerouted_refl _ _ _,
               state_eq := by simp [RfcFormIpReading.ipHostChoices] },
+            ids := hE.ids,
             below := rfl,
             above := rfl,
             up := rfl,
@@ -327,20 +332,21 @@ theorem v4_deliver_spec
       refine ⟨.Done, h', {
         run := hdeliv_ok,
         not_refused := trivial,
-        settle := ⟨[], q, {
+        settle := ⟨[], q, s.host, {
           runs := .nil rfl,
           q0_eq := rfl,
           now_ticked := (fun h => absurd rfl h),
-          host := ⟨s.host, {
-              inv := hinv, limit_last := rfl,
+          host := {
+              inv := hinv, limit_last := rfl, ident4_eq := rfl,
               none_dropped := (fun _ => rfl),
-              now_eq := (fun h => absurd rfl h) }⟩,
+              now_eq := (fun h => absurd rfl h) },
           outcome := Or.inl ?_ }⟩ }⟩
       refine ⟨.icmp4 t (wire p.val) (castOf link) .none act owe, { q with owed := q.owed ++ owe }, {
           step := StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
             icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none (.inr ht8),
             answer := hans, rerouted := rerouted_refl _ _ _,
             state_eq := by simp [RfcFormIpReading.ipHostChoices] },
+          ids := hE.ids,
           below := rfl,
           above := rfl,
           up := rfl,
@@ -375,14 +381,14 @@ theorem v4_deliver_spec
     refine ⟨.Up (.Upward (.Transport h.protocol dg)), s.host, {
       run := hdeliv_ok,
       not_refused := trivial,
-      settle := ⟨[], q, {
+      settle := ⟨[], q, s.host, {
         runs := .nil rfl,
         q0_eq := rfl,
         now_ticked := (fun h => absurd rfl h),
-        host := ⟨s.host, {
-            inv := hinv, limit_last := rfl,
+        host := {
+            inv := hinv, limit_last := rfl, ident4_eq := rfl,
             none_dropped := (fun _ => rfl),
-            now_eq := (fun h => absurd rfl h) }⟩,
+            now_eq := (fun h => absurd rfl h) },
         outcome := Or.inl ?_ }⟩ }⟩
     refine ⟨.recv4 (wire p.val) (castOf link) (.transport (v4Protocol (wire p.val))
         (received4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) spec_d ifaces)), q, {
@@ -391,6 +397,7 @@ theorem v4_deliver_spec
           upper := by simp [hostOf, RfcFormIpReading.ipHostOf, hp1v], dest_spec := spec_d,
           interfaces := ifaces, spec_dest := hsp_d, interface_addresses := hif_d, received := rfl }),
         fun h => hp1v h.left, fun h => absurd hwh h.right.right.right⟩, rfl⟩,
+        ids := .still rfl,
         below := rfl,
         above := rfl,
         up := ⟨_, rfl, ⟨hpr, hrdg⟩, fun _ _ heq => by

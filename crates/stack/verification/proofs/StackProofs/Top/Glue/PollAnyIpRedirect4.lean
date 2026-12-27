@@ -55,7 +55,7 @@ def RoutedRedirectTaken (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (link : StackBoundary.LinkCast) (sender : U32) (msg : Slice U8) (arrived : U64) (asked : TakenAddress) : Prop :=
   ∃ (h' : StackHost R MB) (act : Icmp4Action) (paths : HostPaths) (owed : List StackBoundary.Frame),
     v4.handle_redirect (ipMem R MB) s.host sender msg = ok h' ∧ h'.now = s.host.now ∧
-    h'.limit.last = s.host.limit.last ∧
+    h'.limit.last = s.host.limit.last ∧ h'.ident4 = s.host.ident4 ∧
     Answer4 (redirectHost (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
         (selectRoute4 r4 (wireDestination4 ((payload4 w).drop 8)) s.host.now) none)
       ((ipAdmissionView s.host).redirectTaking arrived asked w)) ipChoices t q.paths w link act [] paths ∧
@@ -205,7 +205,7 @@ theorem native_v4_redirect_taking
   have hkept (act : Icmp4Action) (run : v4.handle_redirect mem s.host sender msg = ok s.host)
       (answer : Answer4 wide ipChoices t q.paths w link act [] q.paths) :
       RoutedRedirectTaken c e4 e6 r4 r6 g4 g6 s q t w link sender msg arrived asked :=
-    ⟨s.host, act, q.paths, q.owed, run, rfl, rfl, answer, hinv, reroutedTaking_refl _ _ _ _ _ _, hns, fun _ there _ => there⟩
+    ⟨s.host, act, q.paths, q.owed, run, rfl, rfl, rfl, answer, hinv, reroutedTaking_refl _ _ _ _ _ _, hns, fun _ there _ => there⟩
   have hdiscard : (∃ e, Icmp4HasError d_m.payload e) → Answer4 wide ipChoices t q.paths w link .discard [] q.paths :=
     fun ⟨e, he⟩ => ⟨fun _ => ⟨d_m, hdm, fun no => (no e he).elim, fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
   -- An answer to a Redirect without an error of its own: none, for a quote that cannot be read,
@@ -694,7 +694,7 @@ theorem native_v4_redirect_taking
             rw [rerouteFrame_of _ _ _ on1, frameKey_of_onPath4_routed on1]
             exact firstAfter _ _ _ _ (oldHop back other is)
           · exact .inl (by rw [rerouteFrame_of_not _ _ _ on1])
-  exact ⟨h', _, st', owed', followed, rfl, rfl, update st' (redirect_followed accepted hred_ok only_), hinv',
+  exact ⟨h', _, st', owed', followed, rfl, rfl, rfl, update st' (redirect_followed accepted hred_ok only_), hinv',
     rerouted, .inr hno_stale', fun e there six => by
       simp only [st', routedRedirectPaths, List.mem_cons, List.mem_filter] at there
       rcases there with rfl | ⟨old, _⟩

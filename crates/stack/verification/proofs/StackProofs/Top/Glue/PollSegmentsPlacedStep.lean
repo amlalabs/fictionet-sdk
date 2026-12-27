@@ -50,7 +50,7 @@ theorem PublicCrossed.segments_placed (crossed : PublicCrossed p m) {Q A : Type}
     ((flatMap_project CallsEv.down (fun _ _ => rfl) tcpLog).symm ▸ tcpDown) (fun e here => ?_) (fun e here => ?_)
     ipBelow ipAbove ipUp ipDown linkAbove linkUp lower upper merged answered one
   · obtain ⟨_, _, _, _, step⟩ := LinkMtu.runs_mem ipRuns (List.mem_append_right _ here)
-    exact ⟨_, _, step⟩
+    exact ⟨_, _, step.1⟩
   · obtain ⟨_, _, _, before, step⟩ := LinkMtu.runs_mem linkRuns (List.mem_append_right _ here)
     exact ⟨_, _, runs_owe_notices before, step⟩
 

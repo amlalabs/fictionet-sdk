@@ -81,7 +81,8 @@ theorem IpNativeUnifiedAt.any_ip_step
       rw [bytes, tos]
       exact whole.owedWire old inside)
   obtain ⟨runs, history, latest, control⟩ := atSt.kept_setting (ev := .anyIp on reading)
-    (st' := reading.state c₀ st on) ⟨fits, rfl⟩ (fun _ _ same => by cases same)
+    (st' := reading.state c₀ st on) ⟨fits, rfl⟩
+    (IpLayerId4.hostIds_idle (host' := out.ip.host) (by rw [kept.ip]) (by rw [now])) (fun _ _ same => by cases same)
   exact { atSt with
     cfgBase := by
       show { c with any_ip := on } = _

@@ -5,7 +5,6 @@ import IpLayer.Lemmas.V4.Refused
 import IpLayer.Top.Routes.HeldAddress4
 import IpLayer.Top.Admission.Class4
 import IpLayer.Top.Routes.Select4
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Echo
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.V4.Base.SpecDestChoice
@@ -18,6 +17,8 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedOwed
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
 import IpLayer.Lemmas.Reassemble.ReasmUnitMut
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
+import IpLayer.Lemmas.V4.Echo.V4Echo
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
 import IpLayer.Top.Rfc.IpRefusedV6

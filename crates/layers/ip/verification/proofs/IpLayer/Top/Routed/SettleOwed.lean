@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Top.Routed.At
 import IpLayer.Top.Routed.Frame
+import IpLayer.Top.Routed.ReasonedRun
 import IpLayer.Top.Runs.EndOwes4
 import IpLayer.Top.SetNow
 
@@ -10,7 +11,7 @@ import IpLayer.Top.SetNow
 the first messages owed no longer fit their paths and are dropped (`settles`, `settle_owed`). -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerFrontFitting Machines
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerFrontFitting Machines IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
@@ -86,12 +87,13 @@ theorem RoutedAt.set_now (at_ : RoutedAt mem c₀ h s st) (run : Host.set_now me
   at_.with_host (at_.inv.set_now run).1 (at_.inv.set_now run).2
 
 /-- **`settle_owed` drops the first messages owed while they do not fit their paths**, each with an event of the rules
-at any time `t` one asks for. A message still owed is what `LeftOwed` names. -/
+at any time `t` one asks for, and leaves the counters. A message still owed is what `LeftOwed` names. -/
 theorem RoutedAt.settles (at_ : RoutedAt mem c₀ h s st) (now : U64) (t : Nat) :
     ∃ host left before, Host.settle_owed mem s.host now = ok host ∧
-      ReasonedRun c₀ st before { st with q := { st.q with owed := left } } ∧ (∀ e ∈ before, Between t e) ∧
+      ReasonedRun c₀ st (hostIds s.host) before { st with q := { st.q with owed := left } } (hostIds host) ∧
+      (∀ e ∈ before, Between t e) ∧
       left <:+ st.q.owed ∧ RoutedAt mem c₀ h { s with host } { st with q := { st.q with owed := left } } ∧
-      redirOf host = redirOf s.host ∧ host.icmp.count = s.host.icmp.count ∧
+      redirOf host = redirOf s.host ∧ (hostIds s.host).Idle (hostIds host) ∧ host.icmp.count = s.host.icmp.count ∧
       (0 < host.icmp.len.val → LeftOwed mem s.host now) ∧
       host.want_wake = s.host.want_wake ∧
       (host.now = s.host.now ∨ host.now.val = max (callNow now).val s.host.now.val) := by
@@ -116,7 +118,7 @@ theorem RoutedAt.settles (at_ : RoutedAt mem c₀ h s st) (now : U64) (t : Nat) 
         routed_frame_rest
         case owed => exact fitted.owes
         case owedWire => exact fun f member => at_.inv.owedWire f (suffix.subset member))) rfl
-  have run : ReasonedRun c₀ st (gone.map fun f => .evolved (.normal (.outTooBig t f)))
+  have run : Rfc.Runs (· = st) (ReasonedStep c₀) (gone.map fun f => .evolved (.normal (.outTooBig t f)))
       { st with q := { st.q with owed := left } } := by
     have run := drops_run (S := ReasonedStep c₀) (fun owed => { st with q := { st.q with owed } })
       (fun f => .evolved (.normal (.outTooBig t f))) left gone fun f member rest => by
@@ -144,6 +146,9 @@ theorem RoutedAt.settles (at_ : RoutedAt mem c₀ h s st) (now : U64) (t : Nat) 
     intro e member
     obtain ⟨f, _, rfl⟩ := List.mem_map.mp member
     exact rfl
+  have run : ReasonedRun c₀ st (hostIds s.host) _ _ (hostIds s.host) := .still run fun e member _ _ => by
+    obtain ⟨f, _, rfl⟩ := List.mem_map.mp member
+    exact IdsStep.still rfl
   have still : 0 < next.len.val → LeftOwed mem s.host now := fun some_ => ⟨_, _, _, next, view.read, cut, front, some_⟩
   rw [settle_owed_reads view.read cut front]
   split
@@ -151,16 +156,18 @@ theorem RoutedAt.settles (at_ : RoutedAt mem c₀ h s st) (now : U64) (t : Nat) 
     obtain ⟨at_, same, value⟩ := dropped.ticked post.run
     dsimp only at same value
     subst same
-    exact ⟨_, left, _, by rw [post.run, bind_ok]; rfl, run, between, suffix, at_, rfl, fitted.count, still, rfl,
-      .inr value⟩
-  · exact ⟨_, left, _, rfl, run, between, suffix, dropped, rfl, fitted.count, still, rfl, .inl rfl⟩
+    have idle : (hostIds s.host).Idle (hostIds { s.host with icmp := next, now := eff }) :=
+      hostIds_idle rfl ((le_max_right _ _).trans_eq value.symm)
+    exact ⟨_, left, _, by rw [post.run, bind_ok]; rfl, run.idle idle, between, suffix, at_, rfl, idle, fitted.count, still,
+      rfl, .inr value⟩
+  · exact ⟨_, left, _, rfl, run, between, suffix, dropped, rfl, .refl _, fitted.count, still, rfl, .inl rfl⟩
 
 /-- The state that leaves. -/
 theorem RoutedAt.settle_owed (at_ : RoutedAt mem c₀ h s st) (run : Host.settle_owed mem s.host now = ok host) :
     ∃ left, RoutedAt mem c₀ h { s with host } { st with q := { st.q with owed := left } } ∧
       host.want_wake = s.host.want_wake ∧
       s.host.now.val ≤ host.now.val ∧ host.now.val ≤ max (callNow now).val s.host.now.val := by
-  obtain ⟨_, left, _, ran, _, _, _, left_, _, _, _, wake, clock⟩ := at_.settles now 0
+  obtain ⟨_, left, _, ran, _, _, _, left_, _, _, _, _, wake, clock⟩ := at_.settles now 0
   cases Library.ok_inj (ran.symm.trans run)
   replace clock := clock.imp_left (congrArg UScalar.val)
   exact ⟨left, left_, wake, by omega, by omega⟩

@@ -22,10 +22,9 @@ private def cfg : HostConfig := start.hostConfig settings
 private theorem normal {q q' : Whole.State} {ev : Whole.Ev} (reconfig : ¬ ev.Reconfig) (kind : ¬ ev.SetsHost)
     (noEnd : endsReasm4 ev = false)
     (step : Whole.Step ((hostWith q).hostConfig settings) ipChoices q ev q')
-    (silent : ev.readsIds4 = false := by reads_no_ids4)
     (stays : (hostWith q).after ev q' = hostWith q' := by rfl) :
     IpNativeRoutedStep settings (hostWith q) (.evolved (.normal ev)) (hostWith q') :=
-  ⟨IpEvolvedStep.normal_stays kind _ reconfig step silent stays, IpEvolvedEv.noEnd4 noEnd⟩
+  ⟨IpEvolvedStep.normal_stays kind _ reconfig step stays, IpEvolvedEv.noEnd4 noEnd⟩
 
 /-! ## A fragment the host keeps -/
 
@@ -33,7 +32,7 @@ private theorem normal {q q' : Whole.State} {ev : Whole.Ev} (reconfig : ¬ ev.Re
 theorem frag4_holds : ∃ st, IpNativeRoutedRuns settings addresses [] [] noAddress6 [] st ∧
     IpNativeRoutedStep settings st arrival half ∧
     Explained settings [] st arrival ∧ RoutedOwn settings st half arrival ∧ Arrived settings st arrival := by
-  have run := half_reached
+  have run := half_reached.runsAny
   generalize log : [arrival] = l at run
   cases run with
   | nil => cases log
@@ -96,7 +95,7 @@ theorem fullTable4_holds : IpNativeRoutedStep settings (hostWith full) newcomer 
 theorem fullTable4_gives_way {after : IpEvolvedState}
     (step : IpNativeRoutedStep settings (hostWith full) newcomer after) :
     ∃ r, after.q.reasm = [(Host.key4 icmp4Frag0, r)] := by
-  obtain ⟨⟨⟨_, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩, -⟩, -⟩ := step
+  obtain ⟨⟨⟨_, _, ⟨_, step, rfl⟩, rfl⟩, -⟩, -⟩ := step
   obtain ⟨_, _, _, _, _, _, r, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := (hostStep_iff id).1 step <;>
     exact ⟨r, by simp [hostWith, full, half, State.keep, key4_frag4a_ne_icmp]⟩
 

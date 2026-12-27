@@ -46,11 +46,9 @@ theorem ip_expire_keeps
   obtain ⟨s1, q1, es, run, P, ht⟩ :=
     ip_expire_keeps_inv mem c e4 e6 g4 g6 now hrun hinv hinv6 hle
   let eff := callNow now
-  obtain ⟨hrun1C, hH1⟩ := runs_append_steps hrunC hrq.host P.runs
+  obtain ⟨hrun1C, hH1⟩ := runs_append_steps hrunC hrq.host P.ids
     (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (P.io e he).below (P.io e he).above)
     (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (P.io e he).above)
-    (fun e he => Whole.keepsOwed4_of_silent (H := H) (ch := ipChoices) (P.io e he).below (P.io e he).above (P.io e he).down)
-    (owedAtomic_of_ok P.inv.owedOk)
   have hrun1 := hrun1C.runs
   have hnow1 : (es = [] ∧ s1.host.now.val = s.host.now.val) ∨ (es ≠ [] ∧ s1.host.now.val = eff.val) := by
     by_cases hes : es = []

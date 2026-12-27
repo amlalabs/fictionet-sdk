@@ -128,6 +128,7 @@ theorem v4_held_routed_release
           (.handBack4 s'.host.now.val (wire hd.unit.val) (castOf hd.cast)
             (match which with | .Protocol => .noTransport | .Port => .noPort) owe)
           { qRel with owed := qRel.owed ++ owe } ∧
+        IpLayerId4.IdsOwe c qRel.owed (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds s'.host) ∧
         (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths →
           RefusedMessage4 (hostTaking4 c e4 e6 g4 g6 { s.host with now := s'.host.now } (wire hd.unit.val)) r4 r6 qRel
             s'.host.now.val (wire hd.unit.val) (castOf hd.cast) s.host.limit4 s'.host.limit4 owe)) := by
@@ -196,6 +197,7 @@ theorem v4_held_routed_release
         (fun h => by rcases h with h | h <;> cases h), fun w hw => ?_⟩
       injection hw with hw; injection hw with hw; subst hw
       exact ⟨hnow_h', by rw [href.now_kept]; cases which <;> exact href.step,
+        href.ids.after (IpLayerId4.hostIds_idle rfl heff_ge),
         fun noStale => by rw [href.now_kept]; exact href.message rfl noStale⟩
 
 #print axioms v4_refused_keeps_redirect

@@ -221,6 +221,7 @@ theorem IpEgressClockReadyAt.of_emit {tick : U64} {s next : StackDriven.IpState 
       (ipMem R MB) s tick out = ok (next, out') at ran
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at ran
     rw [ipNative_host_tick_at_settled_clock s.host tick atTick.ge, Std.bind_ok, Std.uncurry_apply_pair] at ran
+    iterate 2 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
     simp only [Std.uncurry_apply_pair] at ran
     cases (Library.ok_pair_inj ran).1

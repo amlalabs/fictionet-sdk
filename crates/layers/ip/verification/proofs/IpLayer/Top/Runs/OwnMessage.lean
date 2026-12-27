@@ -1,3 +1,4 @@
+import IpLayer.Top.Form.Draws4
 import IpLayer.Top.Join.V6UpFromBelow
 import IpLayer.Top.Multicast.WriteMldPacket
 import IpLayer.Top.Rfc.RunsLatestKept
@@ -170,11 +171,11 @@ private theorem takenStep_owesOwn {wide cfg : HostConfig} {q q' : Whole.State} {
   all_goals exact step_owesOwn (cfg := wide) step none_ own
 
 /-- The rule for the IPv4 Identifications reads neither the reassemblies nor the messages owed. -/
-private theorem counted_owesOwn {c₀ : Config} {move : Whole.State → Whole.Ev → Whole.State → Prop} {P : Prop}
+private theorem anyIds4_owesOwn {move : Whole.State → Whole.Ev → Whole.State → Prop} {P : Prop}
     {q q' : Whole.State} {ev : Whole.Ev}
     (moves : ∀ {q q'}, move q ev q' → OwesOwn kept q → OwesOwn kept q' ∧ P)
-    (step : CountedIds4 c₀ move q ev q') (own : OwesOwn kept q) : OwesOwn kept q' ∧ P := by
-  obtain ⟨⟨_, one, rfl⟩, -⟩ := step
+    (step : AnyIds4 move q ev q') (own : OwesOwn kept q) : OwesOwn kept q' ∧ P := by
+  obtain ⟨_, one, rfl⟩ := step
   exact (moves one ⟨own.reasm, own.short⟩).imp_left fun next => ⟨next.reasm, next.short⟩
 
 /-- An event with no packet leaves the host owing only messages of its own while none is handed back, and
@@ -196,16 +197,16 @@ private theorem ipNativeRoutedStep_owesOwn {c₀ : Config} {st st' : IpEvolvedSt
     cases ev with
     | normal ev =>
       obtain ⟨⟨-, q', step, rfl⟩, -⟩ := step
-      exact counted_owesOwn (hostStep_owesOwn (H := st.hosts c₀) · none_) step own
+      exact anyIds4_owesOwn (hostStep_owesOwn (H := st.hosts c₀) · none_) step own
     | routed ev =>
       obtain ⟨-, -, -, -, -, q', step, rfl⟩ := step
-      exact counted_owesOwn (step_owesOwn (H := st.hosts c₀) · none_) step own
+      exact anyIds4_owesOwn (step_owesOwn (H := st.hosts c₀) · none_) step own
     | taken ev =>
       obtain ⟨-, -, -, -, -, -, q', step, rfl⟩ := step
-      exact counted_owesOwn (takenStep_owesOwn (H := st.hosts c₀) · none_) step own
+      exact anyIds4_owesOwn (takenStep_owesOwn (H := st.hosts c₀) · none_) step own
     | routedWrap4 =>
       obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨transient, step, rfl⟩, rfl⟩ := step
-      obtain ⟨next, up⟩ := counted_owesOwn (step_owesOwn (H := st.hosts c₀) · none_) step ⟨own.reasm, own.short⟩
+      obtain ⟨next, up⟩ := anyIds4_owesOwn (step_owesOwn (H := st.hosts c₀) · none_) step ⟨own.reasm, own.short⟩
       exact ⟨⟨next.reasm, next.short⟩, up⟩
     | routedWrap6 =>
       obtain ⟨_, _, _, _, rfl, _, _, _, ⟨transient, step, rfl⟩, rfl⟩ := step

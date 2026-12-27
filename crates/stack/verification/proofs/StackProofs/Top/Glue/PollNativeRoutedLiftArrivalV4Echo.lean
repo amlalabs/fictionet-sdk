@@ -2,7 +2,7 @@ import IpLayer.Top.Routed.Echo4
 import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
 import StackProofs.Top.Glue.PollNativeRouter4Hop
 import StackProofs.Top.Glue.PollNativeRoutedArrivalV4Redirect
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
+import StackProofs.Top.Glue.PollNativeRoutedLiftPrepareStages
 
 /-! # A whole IPv4 Echo Request to an address of the host, held or taken in
 
@@ -46,13 +46,14 @@ theorem native_v4_deliver_echo_routed
         (s.host.icmp.len.val < s.host.icmp.count.val ∧ host = s.host ∧ state = q ∧ pre = [])) ∧
       v4.deliver (ipMem R MB) s.host now h { cast := .Ours, link := link } p = ok (.Done, host') ∧
       ((host' = host ∧ host.icmp.count.val ≤ host.icmp.len.val ∧ LeftOwed (ipMem R MB) s.host now) ∨
-        ∃ host1, host1.now.val = t ∧ host'.now = host1.now ∧ redirOf host' = redirOf host ∧
+        ∃ host1, host1.now.val = t ∧ host1.ident4 = host.ident4 ∧ host'.now = host1.now ∧ redirOf host' = redirOf host ∧
           IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } state ∧
           ((host' = host1 ∧ (ipAdmissionView host1).sends4 h.destination = false) ∨
           ∃ action owe,
             Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
                 (selectRoute4 r4 h.source host1.now) none) (takenFor4 host1 (wire p.val))) ipChoices state
               (.icmp4 t (wire p.val) (castOf link) .none action owe) { state with owed := state.owed ++ owe } ∧
+            IpLayerId4.IdsOwe c state.owed (IpLayerId4.hostIds host) owe (IpLayerId4.hostIds host') ∧
             IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with owed := state.owed ++ owe } ∧
             RoutedOwe4 (hostTaking4 c e4 e6 g4 g6 host1 (wire p.val)) r4 r6 state.paths t owe)) := by
   have info := taken_ingress_spec p
@@ -66,7 +67,8 @@ theorem native_v4_deliver_echo_routed
       (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf host) state.paths) (room : host.icmp.len.val < host.icmp.count.val)
       (lower : s.host.now.val ≤ host.now.val) (upper : host.now.val ≤ max now.val s.host.now.val) :
       ∃ host', v4.deliver (ipMem R MB) host now h { cast := .Ours, link := link } p = ok (.Done, host') ∧
-        ∃ host1, host1.now.val = max now.val s.host.now.val ∧ host'.now = host1.now ∧ redirOf host' = redirOf host ∧
+        ∃ host1, host1.now.val = max now.val s.host.now.val ∧ host1.ident4 = host.ident4 ∧ host'.now = host1.now ∧
+          redirOf host' = redirOf host ∧
           IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } state ∧
           ((host' = host1 ∧ (ipAdmissionView host1).sends4 h.destination = false) ∨
           ∃ action owe,
@@ -74,21 +76,22 @@ theorem native_v4_deliver_echo_routed
                 (selectRoute4 r4 h.source host1.now) none) (takenFor4 host1 (wire p.val))) ipChoices state
               (.icmp4 (max now.val s.host.now.val) (wire p.val) (castOf link) .none action owe)
               { state with owed := state.owed ++ owe } ∧
+            IpLayerId4.IdsOwe c state.owed (IpLayerId4.hostIds host) owe (IpLayerId4.hostIds host') ∧
             IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with owed := state.owed ++ owe } ∧
             RoutedOwe4 (hostTaking4 c e4 e6 g4 g6 host1 (wire p.val)) r4 r6 state.paths (max now.val s.host.now.val) owe) := by
-    obtain ⟨host1, host', run, clock, limits, kept, redirect, after, outcome⟩ :=
+    obtain ⟨host1, host', run, clock, limits, same, kept, redirect, after, outcome⟩ :=
       inv.routed.deliver_echo4 fresh now taken icmp whole checks long kind room addressed own
     have time : max (callNow now).val host.now.val = max now.val s.host.now.val := by rw [normalized]; omega
     dsimp only at clock outcome
     rw [time] at clock outcome
     have after : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } state :=
       .of_routed after (by rw [limits]; exact inv.six.held_assigned)
-    refine ⟨host', run, host1, clock, by rw [kept], by rw [kept]; exact redirect, after, ?_⟩
+    refine ⟨host', run, host1, clock, same, by rw [kept], by rw [kept]; exact redirect, after, ?_⟩
     have sends := Library.ok_inj
       ((after.routed.reads.sends4_run h.destination).symm.trans (after.reading.1.sends4_run h.destination))
     unfold hostTaking4
     rw [← sends, after.takenFor4_eq info.source_eq info.destination_eq]
-    refine outcome.imp_right fun ⟨action, owe, step, left, first⟩ => ⟨action, owe, step, .of_routed left ?_, first⟩
+    refine outcome.imp_right fun ⟨action, owe, step, ids, left, first⟩ => ⟨action, owe, step, ids, .of_routed left ?_, first⟩
     rw [kept, limits]; exact inv.six.held_assigned
   by_cases full : s.host.icmp.count.val ≤ s.host.icmp.len.val
   · obtain ⟨host, state, pre, settled⟩ := native_settle_owed_for_routed_arrival hinv now normalized aged

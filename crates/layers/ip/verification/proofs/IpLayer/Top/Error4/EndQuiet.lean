@@ -43,7 +43,7 @@ inductive Quiet4 (cfg : HostConfig) (view : IpAdmissionView) (z : Zero) : Prop
 
 section Suppressed
 
-variable {z : Zero} {source destination : U32} {quote : Slice U8}
+variable {z : Zero} {source destination : U32}
 
 theorem suppressed4_of_group (group : z.linkGroup = true) : Suppressed4 (hostOf c e4 e6 g4 g6) z := by
   unfold Suppressed4 Icmp4ErrorSuppressed Icmp4ErrorForbidden
@@ -53,7 +53,7 @@ private theorem word_bv {a : U32} {n : Nat} (value : a.val = n) : BitVec.ofNat 3
   BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, ← value, Nat.mod_eq_of_lt (u32_lt a)]; rfl)
 
 /-- A fragment to a broadcast or multicast address gets no error. -/
-theorem _root_.IpLayerV4.Quoted4.suppressed_destination (kept : Quoted4 z source destination quote)
+theorem _root_.IpLayerV4.FirstPart4.suppressed_destination (kept : FirstPart4 z source destination)
     (many : IsBcast4 e4 destination ∨ destination.val / 2 ^ 28 = 14) : Suppressed4 (hostOf c e4 e6 g4 g6) z := by
   unfold Suppressed4 Icmp4ErrorSuppressed Icmp4ErrorForbidden v4IsMulticast
   dsimp only
@@ -61,7 +61,7 @@ theorem _root_.IpLayerV4.Quoted4.suppressed_destination (kept : Quoted4 z source
   exact .inl (.inr (many.elim .inl fun group => .inr (.inl group)))
 
 /-- A fragment whose source is not one host's gets no error. -/
-theorem _root_.IpLayerV4.Quoted4.suppressed_source (kept : Quoted4 z source destination quote)
+theorem _root_.IpLayerV4.FirstPart4.suppressed_source (kept : FirstPart4 z source destination)
     (bad : source.val / 2 ^ 24 = 0 ∨ source.val / 2 ^ 28 = 15 ∨
       validSource4 (hostOf c e4 e6 g4 g6) (source4 z.invoking) = false) : Suppressed4 (hostOf c e4 e6 g4 g6) z := by
   rw [kept.source_octets, Bool.eq_false_iff, ne_eq, validSource4_hostOf_iff, not_not] at bad
@@ -85,7 +85,7 @@ end Suppressed
 /-- The host finds a class for the fragment. One for itself has a valid source, and the host holds its destination or
 takes it in. -/
 theorem RoutedInv.class4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {z : Zero} {source destination : U32}
-    {quote : Slice U8} (kept : Quoted4 z source destination quote) :
+    (kept : FirstPart4 z source destination) :
     ∃ cast, v4.Host.addressed4 mem s.host source destination .Unicast = ok cast ∧
       (cast = .Ours → validSource4 (hostOf c e4 e6 g4 g6) (source4 z.invoking) = true ∧
         ((hostView c e4 e6 r4 r6 s.host).holds4 destination = true ∨
@@ -100,7 +100,7 @@ theorem RoutedInv.class4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {z : Zero
 
 /-- A fragment the host does not find for itself, or whose source is not one host's, leaves it quiet. -/
 theorem RoutedInv.quiet4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {z : Zero} {source destination : U32}
-    {quote : Slice U8} (kept : Quoted4 z source destination quote) {cast : v4.Cast4}
+    (kept : FirstPart4 z source destination) {cast : v4.Cast4}
     (class_ : v4.Host.addressed4 mem s.host source destination .Unicast = ok cast)
     (silent : ¬ (cast = .Ours ∧ source.val / 2 ^ 24 ≠ 0 ∧ source.val / 2 ^ 28 ≠ 15)) :
     Quiet4 (hostOf c e4 e6 g4 g6) (hostView c e4 e6 r4 r6 s.host) z := by

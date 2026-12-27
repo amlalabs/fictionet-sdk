@@ -58,23 +58,16 @@ private theorem held_record_join
   unfold deliver_ip_held layer.held_through
   rw [lowerHeld, held]
   simp only [upperRun, arrived, bind_ok, uncurry_apply_pair]
-  have lesson := teach_eq tcp udp s pair inner s.last_now
+  have lesson (ip : StackEffect.StackIp R MB) := teach_eq tcp udp { s with ip } pair inner s.last_now
+  dsimp only at lesson
   cases answer <;>
     simp only [arrivalRefusal, lesson, release, Std.bind_assoc, bind_ok, uncurry_apply_pair,
       layer.Chain.Insts.Fictionet_coreLayerTakes.held_refused,
       layer.Chain.Insts.Fictionet_coreLayerHolds.release]
-  case' Refused =>
-    congr 1
-    funext refusal
-  all_goals
-    congr 1
-    funext taught
-    obtain ⟨ip, transports⟩ := taught
-    simp [Std.bind_assoc]
 
 /-- Both public arrival paths forward a held record, once the delivery has told
-the transports of a route that ends (`told`), apply any path
-lesson, then release IP's held packet with the same refusal. They return
+the transports of a route that ends (`told`), release IP's held packet with
+the same refusal, then apply any path lesson. They return
 identical layer states and the same cached Link deadline. -/
 theorem deliver_ip_held_eq (s : Stack R MB) (u told : upper.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))

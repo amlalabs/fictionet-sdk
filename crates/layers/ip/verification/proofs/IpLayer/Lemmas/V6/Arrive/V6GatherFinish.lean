@@ -31,7 +31,7 @@ theorem V6ReassembledNested.settles
     (clock : s.host.now = now) (now_lt : now.val < U64.max) {before : Whole.State} (sent : q.sent4 = before.sent4) :
     ∃ a s', v6.completed mem s now i = ok (a, s') ∧ s'.host.now = now ∧
       Settles6 mem c e4 e6 g4 g6 now.val (ReasmV6Carried (hostOf c e4 e6 g4 g6) live)
-        (V6HeldCarried mem c e4 e6 g4 g6 live) before { q with held := some k } a s' := by
+        (V6HeldCarried mem c e4 e6 g4 g6 live) before { q with held := some k } (IpLayerId4.hostIds s.host) a s' := by
   have props := decode_fragment_props c e4 e6 g4 g6 made h at_f nested.decoded nested.tail
   obtain ⟨a, s', ran, s1, q0, pre, arrival⟩ := smaller { s with reasm := r1 }
     { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) } fewer nested.inv table unfinished now now.val
@@ -49,13 +49,13 @@ theorem V6ReassembledNested.settles
   refine ⟨a, s', nested.completed c nested.inv.memLaws clock ran, at_now, ?_⟩
   rcases arrival.body with ⟨rfl, rfl, step⟩ | taken
   · rcases (step_recv6_facts step).recv with ⟨silent, no_echo, why⟩ | ⟨-, -, large⟩
-    · exact nested.completes.settles_dropped still arrival.pre_ok.runs arrival.pre_ok.expiries silent no_echo why
+    · exact nested.completes.settles_dropped still arrival.pre_ok.ids arrival.pre_ok.expiries silent no_echo why
         (arrival.sent4_eq.trans sent) arrival.inv arrival.table
     · have small := props.payload_le
       unfold limit6 payloadLength6 at large
       omega
-  · obtain ⟨q1, step, settled⟩ := taken.next
-    exact nested.completes.settles still arrival.pre_ok.runs arrival.pre_ok.expiries step (arrival.sent4_eq.trans sent)
-      settled
+  · obtain ⟨q1, _, step, idle, settled⟩ := taken.next
+    exact nested.completes.settles still arrival.pre_ok.ids arrival.pre_ok.expiries step idle
+      (arrival.sent4_eq.trans sent) settled
 
 end IpLayerV6

@@ -1,4 +1,5 @@
-import IpLayer.Lemmas.Id4.DrawnSent
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
+import RfcFormIpHostDraws4
 
 /-! # The log decides what was drawn
 
@@ -14,6 +15,11 @@ owed. -/
 def Ev.draws4 (ch : Choices) : Ev → List Ipv4Datagram
   | .send4 _ _ _ (.sent _ (d :: _)) _ _ => [d]
   | e => e.owes.filterMap (owedDatagram4 ch)
+
+theorem draws4_out_drawn (added : List (Nat × Nat × Ipv4Datagram)) (a : Draws4) :
+    (a.out added).drawn = a.drawn := by
+  unfold Draws4.out
+  split <;> rfl
 
 theorem owe_drawn (ch : Choices) :
     ∀ (fs : List StackBoundary.Frame) (a : Draws4),

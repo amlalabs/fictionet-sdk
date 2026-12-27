@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollNativeConfigureInstalls4
-import StackProofs.Top.Glue.PollNativeIpv4RouteOrder
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
-import StackProofs.Top.Glue.PollNativeStaticRoute4WrapReplay
+import StackProofs.Top.Glue.PollNativeStaticRoute4Replay
 import StackProofs.Effect.AddressCount
 import IpLayer.Top.Routed.PathsHop
 
@@ -67,13 +66,6 @@ def orderWitnessRoutingUnicastFirst (exp : U64) : fictionet_layer_ip.given.Routi
 private theorem orderWitness_bcast_true : bcastHop4 [orderWitnessCidr4] orderWitnessBcastRouter = true := by decide
 private theorem orderWitness_unicast_false : bcastHop4 [orderWitnessCidr4] orderWitnessUnicastRouter = false := by decide
 
-private theorem orderWitness_not_direct (c : Config) :
-    direct4 (hostOf c [orderWitnessCidr4] ⟨[], []⟩ [] [])
-      (natBytes 4 orderWitnessSrc4.val) (natBytes 4 orderWitnessDst4.val) = false := by
-  unfold direct4 connected4 sameNet4 broadcastTo4 hostOf RfcFormIpReading.ipHostOf
-  dsimp only [orderWitnessCidr4, orderWitnessSrc4, orderWitnessDst4]
-  decide
-
 private theorem orderWitness_rowBcast_matches (exp : U64) (now : Nat) (hnow : now < exp.val) :
     routeMatches4 now orderWitnessDst4.bv (toSpecRoute4 (orderWitnessRowBcast exp)) := by
   refine ⟨hnow, ?_, ?_, ?_⟩
@@ -123,12 +115,6 @@ theorem orderWitness_not_noBcastTie_both_orders (exp : U64) (now : Nat) (hnow : 
   exact ⟨hCheck _ (by simp) (by simp) (by intro r hr; simp at hr; exact hr),
     hCheck _ (by simp) (by simp) (by intro r hr; simp at hr; exact hr.symm)⟩
 
-private theorem u32_from_to_be_bytes (x : U32) :
-    core.num.U32.from_be_bytes (core.num.U32.to_be_bytes x) = x :=
-  UScalar.eq_of_val_eq (by
-    rw [u32_from_be_bytes_val, u32_to_be_bytes_wire, beNat_natBytes]
-    exact Nat.mod_eq_of_lt (by simpa [UScalarTy.numBits] using x.hBounds))
-
 private theorem orderWitness_mask24 : mask4 24#u8 = ok 4294967040#u32 := by
   obtain ⟨m, hm, hmbv⟩ := ok_of_spec (IpLayerRoutes.mask4_bv 24#u8)
   have : m = 4294967040#u32 := UScalar.eq_of_val_eq (by
@@ -139,11 +125,6 @@ private theorem orderWitness_mask24 : mask4 24#u8 = ok 4294967040#u32 := by
 private theorem orderWitness_src_shift : orderWitnessSrc4 >>> 24#i32 = ok 10#u32 := by
   obtain ⟨y, hy, hyv, _⟩ := ok_of_spec
     (U32.ShiftRight_IScalar_spec (x := orderWitnessSrc4) (y := 24#i32) (by decide) (by decide))
-  rw [hy]; congr 1; exact UScalar.eq_of_val_eq (by rw [hyv, Nat.shiftRight_eq_div_pow]; decide)
-
-private theorem orderWitness_dst_shift : orderWitnessDst4 >>> 24#i32 = ok 192#u32 := by
-  obtain ⟨y, hy, hyv, _⟩ := ok_of_spec
-    (U32.ShiftRight_IScalar_spec (x := orderWitnessDst4) (y := 24#i32) (by decide) (by decide))
   rw [hy]; congr 1; exact UScalar.eq_of_val_eq (by rw [hyv, Nat.shiftRight_eq_div_pow]; decide)
 
 private theorem orderWitness_add01 : (0#usize : Usize) + 1#usize = ok 1#usize := by
@@ -162,15 +143,6 @@ private theorem orderWitness_array_take_slice {α : Type} {arr : Array α 8#usiz
       (core.slice.index.SliceIndexRangeToUsizeSlice α)) arr { «end» := len } = ok sl' := hsl'
   have hEq : sl = sl' := Result.ok_injective (h.symm.trans hArrEq)
   subst hEq; simpa [List.slice, Array.val_to_slice] using hslv
-
-private theorem orderWitness_holds_src
-    {c : Config} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv c [orderWitnessCidr4] ⟨[], n6⟩ r4 r6 g4 g6 s q) :
-    Host.holds4 (ipMem R MB) s.host orderWitnessSrc4 = ok true := by
-  obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
-  obtain ⟨b, hb, hbeq⟩ := ok_of_spec (holds4_spec (ipMem R MB) s.host s4 hs4 hs4le orderWitnessSrc4)
-  rw [hb, hbeq, hs4eq]; simp [orderWitnessCidr4]
 
 /-- With no IPv6 address asked for, none is held or configured. -/
 private theorem orderWitness_no_addrs6 {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize}
@@ -368,279 +340,6 @@ theorem orderWitness_configure_both_orders_accepted
     by rw [hA4A, hR4A]; exact hNotTieA, by rw [hA4B, hR4B]; exact hNotTieB,
     ⟨_, _, fun off => by simp [IpCommit.state, IpCommit.redirect, redirOf, off, redirectRoutes], atA⟩,
     ⟨_, _, fun off => by simp [IpCommit.state, IpCommit.redirect, redirOf, off, redirectRoutes], atB⟩⟩
-
-/-- **Order A (`[rowBcast, rowUnicast]`) native effects:**
-proves earliest-index lookup selects `10.0.0.255` at index `0`, native
-`next_hop4_for_at` refuses it with `ok none` (matching `¬ ∃ hop, OrderedFirstHopWithStatic`
-while unordered `FirstHopWithStatic` still admits row `1`!), `Host.header_for`
-returns `ok (.Never .NoRoute)` with full operative `IpNativeHeaderClause` (ZERO
-`Routes4NoBcastTie`), and `v4.send` (ICMPv4 Time Exceeded) queues zero owed frames
-explicitly by `.hopRefused` (distinct from oversize silence and ring full). -/
-theorem orderWitness_bcast_first_native_effects
-    {c₀ c : Config} {e4₀ : List Cidr4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
-    {exp : U64} (hnow : s.host.now.val < exp.val)
-    (hredir : s.host.redirect4_set = false) (hpaths : st.q.paths.routes = [])
-    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c [orderWitnessCidr4] ⟨[], n6⟩
-      [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] r6 s l h st) :
-    let r4 := [orderWitnessRowBcast exp, orderWitnessRowUnicast exp]
-    let k : PathKey := ⟨false, natBytes 4 orderWitnessSrc4.val, natBytes 4 orderWitnessDst4.val, 0⟩
-    OrderedRoute4Winner r4 orderWitnessDst4.bv s.host.now.val 0 (orderWitnessRowBcast exp) ∧
-    routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 orderWitnessDst4 s.host.now =
-      ok (some orderWitnessBcastRouter) ∧
-    Host.next_hop4_for_at (ipMem R MB) s.host orderWitnessSrc4 orderWitnessDst4 0#u8 s.host.now = ok none ∧
-    (¬ ∃ hop, OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] ⟨[], n6⟩ st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val k hop) ∧
-    (∃ hop, FirstHopWithStatic (hostOf c [orderWitnessCidr4] ⟨[], n6⟩ st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val k hop) ∧
-    (∀ (rq : IpSend U32 Unit),
-      rq.source = .V4 (core.num.U32.to_be_bytes orderWitnessSrc4) →
-      rq.destination = .V4 (core.num.U32.to_be_bytes orderWitnessDst4) →
-      rq.tos = 0#u8 → (rq.hop_limit.getD c.hop_limit).val ≠ 0 →
-      Host.header_for (ipMem R MB) s.host rq = ok (.Never .NoRoute) ∧
-      IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq) ∧
-    (∀ (data : Slice U8),
-      (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
-        v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val) →
-      28 + data.length ≤ c.mtu.val →
-      s.host.icmp.len.val < s.host.icmp.count.val →
-      ∃ h', v4.send (ipMem R MB) s.host (orderWitnessSrc4, orderWitnessDst4) (.V4TimeExceeded 1#u8) data = ok h' ∧
-        h'.icmp.len = s.host.icmp.len ∧
-        OrderedTimeExceededOutcome c [orderWitnessCidr4] ⟨[], n6⟩ r4 r6 st.groups4 st.groups6 s st.q
-          orderWitnessSrc4 orderWitnessDst4 data data h' []) := by
-  let r4 := [orderWitnessRowBcast exp, orderWitnessRowUnicast exp]
-  let k : PathKey := ⟨false, natBytes 4 orderWitnessSrc4.val, natBytes 4 orderWitnessDst4.val, 0⟩
-  have hWin : OrderedRoute4Winner r4 orderWitnessDst4.bv s.host.now.val 0 (orderWitnessRowBcast exp) := by
-    refine ⟨by simp [r4], rfl, orderWitness_rowBcast_matches exp s.host.now.val hnow, ?_, ?_⟩
-    · intro j hj _
-      match j with
-      | 0 => simp [r4, orderWitnessRowBcast]
-      | 1 => simp [r4, orderWitnessRowBcast, orderWitnessRowUnicast]
-      | n + 2 => simp [r4] at hj
-    · intro j hj; omega
-  have hOrd : OrderedRoute4Match r4 orderWitnessDst4.bv s.host.now.val (some orderWitnessBcastRouter) :=
-    ⟨0, orderWitnessRowBcast exp, hWin, rfl⟩
-  obtain ⟨sel, tableRun, hOrd', nhRun⟩ :=
-    ipNative_next_hop4_at_ordered_lookup atSt.inv orderWitnessSrc4 orderWitnessDst4 0#u8 s.host.now
-      (own_source4_of_held atSt.inv.addr4 ⟨orderWitnessCidr4, by simp, rfl⟩)
-  have hsel : sel = some orderWitnessBcastRouter := hOrd'.unique hOrd
-  subst hsel
-  have hredNone : redirOf s.host = none := by simp [redirOf, hredir]
-  have hHopNone : hop4Routed c [orderWitnessCidr4] s.host.redirect4_router (redirOf s.host) (some orderWitnessBcastRouter)
-      orderWitnessSrc4 orderWitnessDst4 0#u8 = none := by
-    unfold hop4Routed hop4WithStatic staticOrDefault4
-    simp [orderWitness_not_direct c, gatewayHop4, orderWitness_bcast_true]
-  rw [hHopNone] at nhRun
-  have hNoStale : NoStaleRoute4 (redirOf s.host) st.q.paths := noStaleRoute4_nil _ _ hpaths
-  have hRedirUsable : RedirUnicast [orderWitnessCidr4] (redirOf s.host) s.host.redirect4_router := fun _ _ _ _ hr => by
-    rw [hredNone] at hr; cases hr
-  have hNoOrd : ¬ ∃ hop, OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] ⟨[], n6⟩ st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val k hop :=
-    fun ⟨_, first⟩ => by
-      obtain ⟨_, some_, _⟩ := (routed_orderedFirstHopWithStatic_iff_orderedHop4 (tos := 0#u8) atSt.inv.paths hRedirUsable
-        (.inr hNoStale) hOrd).mp first
-      exact nomatch hHopNone.symm.trans some_
-  have hYesUnord : ∃ hop, FirstHopWithStatic (hostOf c [orderWitnessCidr4] ⟨[], n6⟩ st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val k hop := by
-    refine ⟨natBytes 4 orderWitnessUnicastRouter.val, .static4 orderWitnessUnicastRouter.bv rfl ?_ ?_ ?_ ?_⟩
-    · simp only [direct, Bool.false_eq_true, ↓reduceIte]; rw [direct4_indep]; exact orderWitness_not_direct c
-    · intro e he; unfold HostPaths.route at he; rw [hpaths] at he; simp at he
-    · rw [addr4_natBytes]
-      refine ⟨toSpecRoute4 (orderWitnessRowUnicast exp), by simp [r4],
-        orderWitness_rowUnicast_matches exp s.host.now.val hnow, rfl, ?_⟩
-      intro r' hr' _
-      simp only [r4, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hr'
-      rcases hr' with rfl | rfl <;>
-        simp [toSpecRoute4, orderWitnessRowBcast, orderWitnessRowUnicast]
-    · exact legal_of_not_bcastHop4 c [orderWitnessCidr4] ⟨[], n6⟩ st.groups4 st.groups6 k rfl orderWitnessUnicastRouter orderWitness_unicast_false
-  refine ⟨hWin, tableRun, nhRun, hNoOrd, hYesUnord, ?_, ?_⟩
-  · intro rq hsrc hdst htos httl
-    have hfb_src := u32_from_to_be_bytes orderWitnessSrc4
-    have hfb_dst := u32_from_to_be_bytes orderWitnessDst4
-    have hcached : IpEffect.cachedHop4 s.host.last4 orderWitnessDst4 = none := by
-      simp [IpEffect.cachedHop4, atSt.inv.routeCache.last4_empty]
-    have hhdr4 : fictionet_layer_ip.Host.header4 (ipMem R MB) s.host rq orderWitnessDst4 none = ok (.Never .NoRoute) := by
-      obtain ⟨entries, pmtuView, _, _, _⟩ := atSt.inv.pmtu4
-      obtain ⟨most, hmost, _⟩ := IpLayerPmtu.payload_max4_native (ipMem R MB) s.host entries pmtuView orderWitnessDst4
-      unfold fictionet_layer_ip.Host.header4; rw [hmost, bind_ok]; unfold header_to; simp
-    have hhdr : Host.header_for (ipMem R MB) s.host rq = ok (.Never .NoRoute) := by
-      apply (IpEffect.header_for_effect (ipMem R MB) s.host rq (.Never .NoRoute)).mpr
-      have httl_ne : IpEffect.ttl4 s.host rq ≠ 0#u8 := by
-        unfold IpEffect.ttl4; rw [atSt.inv.cfgEq]; intro hz; exact httl (congrArg UScalar.val hz)
-      exact .held hdst hsrc httl_ne (by rw [hfb_src]; exact orderWitness_src_shift) (by decide)
-        (by rw [hfb_src]; exact orderWitness_holds_src atSt.inv)
-        (.routed (by rw [hfb_dst]; exact orderWitness_dst_shift) (by decide) (by decide)
-          (.lookup (Or.inr (by rw [hfb_dst]; exact hcached)) (by rw [hfb_src, hfb_dst, htos]; exact nhRun))
-          .none (by rw [hfb_dst]; exact hhdr4))
-    obtain ⟨_, _, _, hclause⟩ := ipNativeEvolvedAt_header_noRoute_v4_ordered atSt (Or.inr hNoStale) hdst hhdr
-    exact ⟨hhdr, hclause⟩
-  · intro data hq hfit hroom
-    obtain ⟨h', owe, hrun, _, hout⟩ :=
-      native_v4_send_time_exceeded_ordered_outcome atSt.inv orderWitnessSrc4 orderWitnessDst4 data data
-        (Or.inl rfl) hfit hq
-        (own_source4_of_held atSt.inv.addr4 ⟨orderWitnessCidr4, by simp, rfl⟩)
-    cases hout with
-    | ringFull _ _ hfull => omega
-    | hopRefused howe hsame sel' tbl' ord' noH noFH =>
-      subst howe
-      exact ⟨h', hrun, hsame, .hopRefused rfl hsame sel' tbl' ord' noH noFH⟩
-    | queued sel' nh _ _ _ _ tbl' ord' hopEq _ _ _ _ _ _ _ _ _ =>
-      have : sel' = some orderWitnessBcastRouter := ord'.unique hOrd
-      subst this; rw [hHopNone] at hopEq; cases hopEq
-
-/-- **Order B (`[rowUnicast, rowBcast]`) native effects:**
-proves earliest-index lookup selects `10.0.0.2` at index `0`, native
-`next_hop4_for_at` returns `ok (some 10.0.0.2)` (satisfying `OrderedFirstHopWithStatic`),
-`Host.header_for` returns `ok (.Now hd)` with `hd.requested.next_hop = .V4 (bytes 10.0.0.2)`
-and `(ipLayer R MB).wrap` emits the exact packet preserving payload bytes, and
-`v4.send` (ICMPv4 Time Exceeded) queues exactly 1 owed frame with next-hop `10.0.0.2`,
-exact wire length `28 + data.length`, `Carries4`, `Icmp4Encodes`, and `OrderedFirstHopWithStatic`. -/
-theorem orderWitness_unicast_first_native_effects
-    {c₀ c : Config} {e4₀ : List Cidr4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
-    {exp : U64} (hnow : s.host.now.val < exp.val)
-    (hredir : s.host.redirect4_set = false) (hpaths : st.q.paths.routes = [])
-    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c [orderWitnessCidr4] ⟨[], n6⟩
-      [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] r6 s l h st) :
-    let r4 := [orderWitnessRowUnicast exp, orderWitnessRowBcast exp]
-    let k : PathKey := ⟨false, natBytes 4 orderWitnessSrc4.val, natBytes 4 orderWitnessDst4.val, 0⟩
-    OrderedRoute4Winner r4 orderWitnessDst4.bv s.host.now.val 0 (orderWitnessRowUnicast exp) ∧
-    routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 orderWitnessDst4 s.host.now =
-      ok (some orderWitnessUnicastRouter) ∧
-    Host.next_hop4_for_at (ipMem R MB) s.host orderWitnessSrc4 orderWitnessDst4 0#u8 s.host.now =
-      ok (some orderWitnessUnicastRouter) ∧
-    OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] ⟨[], n6⟩ st.groups4 st.groups6) r4 r6 st.q.paths
-        s.host.now.val
-      k (natBytes 4 orderWitnessUnicastRouter.val) ∧
-    (∀ (rq : IpSend U32 Unit) (most : U32) (now : U64) (out : Slice U8),
-      rq.source = .V4 (core.num.U32.to_be_bytes orderWitnessSrc4) →
-      rq.destination = .V4 (core.num.U32.to_be_bytes orderWitnessDst4) →
-      rq.tos = 0#u8 → (rq.hop_limit.getD c.hop_limit).val ≠ 0 →
-      Host.payload_max4 (ipMem R MB) s.host orderWitnessDst4 = ok most →
-      rq.payload.val ≤ most.val → out.length = 20 + rq.payload.val →
-      (∃ hd, Host.header_for (ipMem R MB) s.host rq = ok (.Now hd) ∧
-        hd.len = 20#usize ∧
-        hd.requested.next_hop = .V4 (core.num.U32.to_be_bytes orderWitnessUnicastRouter)) ∧
-      (∃ (s' : StackDriven.IpState R MB) (out' : Slice U8) (dg : Ipv4Datagram),
-        (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
-        out'.length = out.length ∧ out'.val.drop 20 = out.val.drop 20 ∧
-        s'.host.now.val = max (callTime now) s.host.now.val ∧
-        StaticRouteSendReplay4
-          (hostConfigWithStatic (hostOf c [orderWitnessCidr4] ⟨[], n6⟩ st.groups4 st.groups6) (some orderWitnessUnicastRouter) none)
-          st.q none
-          (.send4 s'.host.now.val 0 (sendOf rq (wire (out.val.drop 20)))
-            (.sent (natBytes 4 orderWitnessUnicastRouter.val) [dg])
-            [⟨addrOf (.V4 (core.num.U32.to_be_bytes orderWitnessUnicastRouter)), wire out'.val, rq.tos.val⟩] .sent)
-          { st.q with sent4 := st.q.sent4 ++ [(s'.host.now.val, (hostOf c [orderWitnessCidr4] ⟨[], n6⟩ st.groups4 st.groups6).mdl, dg)] })) ∧
-    (∀ (data : Slice U8),
-      (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
-        v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val) →
-      28 + data.length ≤ c.mtu.val →
-      s.host.icmp.len.val < s.host.icmp.count.val →
-      ∃ h' f dg,
-        v4.send (ipMem R MB) s.host (orderWitnessSrc4, orderWitnessDst4) (.V4TimeExceeded 1#u8) data = ok h' ∧
-        h'.icmp.len.val = s.host.icmp.len.val + 1 ∧
-        f.nextHop = natBytes 4 orderWitnessUnicastRouter.val ∧
-        f.bytes.length = 28 + data.length ∧ f.tos = 0 ∧
-        Carries4 dg f ∧ Ipv4Whole dg ∧
-        dg.header.src = orderWitnessSrc4.bv ∧ dg.header.dst = orderWitnessDst4.bv ∧
-        Icmp4Encodes (.timeExceeded 1 (wire data.val)) dg.payload ∧
-        OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] ⟨[], n6⟩ st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val
-          k (natBytes 4 orderWitnessUnicastRouter.val)) := by
-  let r4 := [orderWitnessRowUnicast exp, orderWitnessRowBcast exp]
-  let k : PathKey := ⟨false, natBytes 4 orderWitnessSrc4.val, natBytes 4 orderWitnessDst4.val, 0⟩
-  have hWin : OrderedRoute4Winner r4 orderWitnessDst4.bv s.host.now.val 0 (orderWitnessRowUnicast exp) := by
-    refine ⟨by simp [r4], rfl, orderWitness_rowUnicast_matches exp s.host.now.val hnow, ?_, ?_⟩
-    · intro j hj _
-      match j with
-      | 0 => simp [r4, orderWitnessRowUnicast]
-      | 1 => simp [r4, orderWitnessRowUnicast, orderWitnessRowBcast]
-      | n + 2 => simp [r4] at hj
-    · intro j hj; omega
-  have hOrd : OrderedRoute4Match r4 orderWitnessDst4.bv s.host.now.val (some orderWitnessUnicastRouter) :=
-    ⟨0, orderWitnessRowUnicast exp, hWin, rfl⟩
-  obtain ⟨sel, tableRun, hOrd', nhRun⟩ :=
-    ipNative_next_hop4_at_ordered_lookup atSt.inv orderWitnessSrc4 orderWitnessDst4 0#u8 s.host.now
-      (own_source4_of_held atSt.inv.addr4 ⟨orderWitnessCidr4, by simp, rfl⟩)
-  have hsel : sel = some orderWitnessUnicastRouter := hOrd'.unique hOrd
-  subst hsel
-  have hredNone : redirOf s.host = none := by simp [redirOf, hredir]
-  have hHopSome : hop4Routed c [orderWitnessCidr4] s.host.redirect4_router (redirOf s.host) (some orderWitnessUnicastRouter)
-      orderWitnessSrc4 orderWitnessDst4 0#u8 = some orderWitnessUnicastRouter := by
-    unfold hop4Routed hop4WithStatic staticOrDefault4
-    simp [orderWitness_not_direct c, hredNone, gatewayHop4, orderWitness_unicast_false]
-  rw [hHopSome] at nhRun
-  have hNoStale : NoStaleRoute4 (redirOf s.host) st.q.paths := noStaleRoute4_nil _ _ hpaths
-  have hRedirUsable : RedirUnicast [orderWitnessCidr4] (redirOf s.host) s.host.redirect4_router := fun _ _ _ _ hr => by
-    rw [hredNone] at hr; cases hr
-  have hOrdFH : OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] ⟨[], n6⟩ st.groups4 st.groups6) r4 r6 st.q.paths
-      s.host.now.val k (natBytes 4 orderWitnessUnicastRouter.val) :=
-    (routed_orderedFirstHopWithStatic_iff_orderedHop4 (tos := 0#u8) atSt.inv.paths hRedirUsable (.inr hNoStale) hOrd).mpr
-      ⟨_, hHopSome, rfl⟩
-  refine ⟨hWin, tableRun, nhRun, hOrdFH, ?_, ?_⟩
-  · intro rq most now out hsrc hdst htos httl hmost hfits houtSz
-    have hfb_src := u32_from_to_be_bytes orderWitnessSrc4
-    have hfb_dst := u32_from_to_be_bytes orderWitnessDst4
-    have hcached : IpEffect.cachedHop4 s.host.last4 orderWitnessDst4 = none := by
-      simp [IpEffect.cachedHop4, atSt.inv.routeCache.last4_empty]
-    constructor
-    · have httl_ne : IpEffect.ttl4 s.host rq ≠ 0#u8 := by
-        unfold IpEffect.ttl4; rw [atSt.inv.cfgEq]; intro hz; exact httl (congrArg UScalar.val hz)
-      obtain ⟨entries, pmtuView, _, _, _⟩ := atSt.inv.pmtu4
-      obtain ⟨most', hmost', hmostVal⟩ := IpLayerPmtu.payload_max4_native (ipMem R MB) s.host entries pmtuView orderWitnessDst4
-      have hmeq : most = most' := Result.ok_injective (hmost.symm.trans hmost')
-      have hmtu_le := (nativeConfigOk_mtu4_ge_68 atSt.inv.cfgOk).2
-      have hmost_le : most.val ≤ 65535 := by
-        rw [hmeq, hmostVal, atSt.inv.pmax.payload4]; split <;> omega
-      have hadd_ok : 20 + rq.payload.val ≤ U32.max := by
-        have : (65555 : Nat) ≤ U32.max := by simp [U32.max, U32.numBits]
-        omega
-      obtain ⟨bytesU, hbytes_op, _⟩ := ok_of_spec (U32.add_spec (x := 20#u32) (y := rq.payload) hadd_ok)
-      have hlen20 : fictionet_interface_datagrams.length 20#usize = ok 20#u32 := by
-        obtain ⟨l20, hl20, hl20v⟩ := DatagramsEffect.length_val 20#usize
-        have : l20 = 20#u32 := UScalar.eq_of_val_eq (by simpa using hl20v)
-        rw [hl20, this]
-      have hhdr_to : header_to rq v4.HEADER most (some (.V4 (core.num.U32.to_be_bytes orderWitnessUnicastRouter))) =
-          ok (.Now { len := 20#usize,
-                     requested := { next_hop := .V4 (core.num.U32.to_be_bytes orderWitnessUnicastRouter),
-                                    bytes := bytesU, tos := rq.tos },
-                     least := 0#usize }) := by
-        unfold header_to v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN
-        have hngt : ¬ (rq.payload > most) := by show ¬ (rq.payload.val > most.val); omega
-        simp only [hngt, ↓reduceIte, hlen20, bind_ok, hbytes_op]
-      have hhdr4 := IpEffect.header4_now (ipMem R MB) hmost hhdr_to
-      refine ⟨{ len := 20#usize,
-                requested := { next_hop := .V4 (core.num.U32.to_be_bytes orderWitnessUnicastRouter),
-                               bytes := bytesU, tos := rq.tos },
-                least := 0#usize }, ?_, rfl, rfl⟩
-      apply (IpEffect.header_for_effect (ipMem R MB) s.host rq _).mpr
-      exact .held hdst hsrc httl_ne (by rw [hfb_src]; exact orderWitness_src_shift) (by decide)
-        (by rw [hfb_src]; exact orderWitness_holds_src atSt.inv)
-        (.routed (by rw [hfb_dst]; exact orderWitness_dst_shift) (by decide) (by decide)
-          (.lookup (Or.inr (by rw [hfb_dst]; exact hcached)) (by rw [hfb_src, hfb_dst, htos]; exact nhRun))
-          (.some (addrOf_v4 orderWitnessUnicastRouter).1)
-          (by rw [hfb_dst]; exact hhdr4))
-    · obtain ⟨s', out', dg, hwrap, hlen, hdrop, hclk, -, -, -, replay⟩ :=
-        ipNative_route4_wrap_replay atSt.inv atSt.aged hsrc hdst httl
-          (by rw [hfb_src]; decide) (by rw [hfb_src]; decide)
-          (by rw [hfb_dst]; decide) (by rw [hfb_dst]; decide)
-          (by rw [hfb_dst]; exact tableRun)
-          (by rw [hfb_src, hfb_dst, htos]; exact nhRun)
-          (by rw [hfb_dst]; exact hmost) hfits now out houtSz
-      rw [hredNone] at replay
-      exact ⟨s', out', dg, hwrap, hlen, hdrop, hclk, replay⟩
-  · intro data hq hfit hroom
-    obtain ⟨h', owe, hrun, _, hout⟩ :=
-      native_v4_send_time_exceeded_ordered_outcome atSt.inv orderWitnessSrc4 orderWitnessDst4 data data
-        (Or.inl rfl) hfit hq
-        (own_source4_of_held atSt.inv.addr4 ⟨orderWitnessCidr4, by simp, rfl⟩)
-    cases hout with
-    | ringFull _ _ hfull => omega
-    | hopRefused _ _ sel' _ ord' noH _ =>
-      have : sel' = some orderWitnessUnicastRouter := ord'.unique hOrd
-      subst this; rw [hHopSome] at noH; cases noH
-    | queued sel' nh f dg _ hinc _ ord' hopEq _ hfnh hflen hftos hcar hwh hsrc hdst henc =>
-      have : sel' = some orderWitnessUnicastRouter := ord'.unique hOrd
-      subst this; rw [hHopSome, Option.some.injEq] at hopEq; subst hopEq
-      exact ⟨h', f, dg, hrun, hinc, hfnh, hflen, hftos, hcar.carries hfit, hwh, hsrc, hdst, henc, hOrdFH⟩
 
 end OrderedIpv4RouteWitness
 

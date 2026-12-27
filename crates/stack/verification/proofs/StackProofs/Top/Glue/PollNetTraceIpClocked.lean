@@ -87,12 +87,10 @@ theorem heldCalls_clocked (made : heldCalls up ip u now = ok calls) : IpCallsAt 
   obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
   obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
-  obtain ⟨lesson, learned, made⟩ := Library.bind_ok_inv made
-  obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
-  simp only [uncurry_apply_pair] at made
   obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
+  obtain ⟨_, learned, made⟩ := Library.bind_ok_inv made
   obtain rfl := Library.ok_inj made
-  exact (errorTakenCalls_clocked learned).append (.cons rfl (.none _))
+  exact .cons rfl (errorTakenCalls_clocked learned)
 
 theorem packetCalls_clocked {packet : fictionet_interface_packets.ToIp (Slice U8)}
     (made : packetCalls up ip u now packet = ok calls) : IpCallsAt now calls := by

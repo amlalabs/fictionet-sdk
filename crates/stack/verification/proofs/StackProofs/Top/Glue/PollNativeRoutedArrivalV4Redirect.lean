@@ -19,7 +19,7 @@ variable {R MB : Usize}
 /-- Update `s.reasm` and `q.reasm` inside `IpNativeRoutedInv`. -/
 private theorem routed_set_now_preserves_icmp_redir {h h' : StackHost R MB} {now : U64}
     (hs : Host.set_now (ipMem R MB) h now = ok h') :
-    h'.icmp = h.icmp ∧ redirOf h' = redirOf h ∧ h'.redirect4_set = h.redirect4_set := by
+    h'.icmp = h.icmp ∧ redirOf h' = redirOf h ∧ h'.ident4 = h.ident4 := by
   unfold Host.set_now at hs; rw [call_time_eq, bind_ok] at hs
   split_ifs at hs <;> (simp only [bind_ok] at hs; have := Result.ok_injective hs; subst this; exact ⟨rfl, rfl, rfl⟩)
 
@@ -33,19 +33,20 @@ theorem native_routed_tick_and_set_now4 {c : Config} {e4 : List Cidr4} {e6 : Add
         if h1.routes4_len != 0#usize then Host.set_now (ipMem R MB) h1 now1 else ok h1) = ok h' ∧
       h'.now = eff ∧ eff.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
       eff.val < U64.max ∧ s.host.now.val ≤ eff.val ∧ h'.limit = s.host.limit ∧ h'.config = s.host.config ∧
-      h'.icmp = s.host.icmp ∧ redirOf h' = redirOf s.host ∧ IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
+      h'.icmp = s.host.icmp ∧ redirOf h' = redirOf s.host ∧ h'.ident4 = s.host.ident4 ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
   obtain ⟨eff, h1, htick⟩ := host_tick_val (ipMem R MB) s.host now; have hh1 := htick.host_eq; subst hh1
   have heff_val : eff.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [htick.eff_val]; exact Nat.max_comm _ _
   have heff_ge : s.host.now.val ≤ eff.val := by rw [heff_val]; exact Nat.le_max_right _ _
   have heff_lt : eff.val < U64.max := by have := hinv.nowBelowMax; omega
   have hinv1 := hinv.with_now heff_ge heff_lt
   by_cases hr4 : s.host.routes4_len = 0#usize
-  · refine ⟨eff, { s.host with now := eff }, ?_, rfl, heff_val, heff_lt, heff_ge, rfl, rfl, rfl, rfl, hinv1⟩
+  · refine ⟨eff, { s.host with now := eff }, ?_, rfl, heff_val, heff_lt, heff_ge, rfl, rfl, rfl, rfl, rfl, hinv1⟩
     rw [htick.run, bind_ok]; change (if s.host.routes4_len != 0#usize then _ else _) = _; simp [hr4]
   · have hct_eff : callNow eff = eff := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
     obtain ⟨h2, hset, hnow2, hlim2, _, _, hinv2⟩ := hinv1.with_set_now eff (by rw [hct_eff])
-    obtain ⟨hicmp2, hred2, _⟩ := routed_set_now_preserves_icmp_redir hset
-    refine ⟨eff, h2, ?_, hnow2.trans hct_eff, heff_val, heff_lt, heff_ge, hlim2, by rw [hinv2.cfgEq, hinv.cfgEq], hicmp2, hred2, hinv2⟩
+    obtain ⟨hicmp2, hred2, hid2⟩ := routed_set_now_preserves_icmp_redir hset
+    refine ⟨eff, h2, ?_, hnow2.trans hct_eff, heff_val, heff_lt, heff_ge, hlim2, by rw [hinv2.cfgEq, hinv.cfgEq], hicmp2, hred2, hid2, hinv2⟩
     rw [htick.run, bind_ok]; change (if s.host.routes4_len != 0#usize then _ else _) = _
     simp only [show (s.host.routes4_len != 0#usize) = true by simpa using hr4, ↓reduceIte]; exact hset
 
@@ -103,6 +104,7 @@ structure RoutedArrivalSettlePost
   keepsSix : state.six = q.six
   keepsRedirect : redirOf host = redirOf s.host
   keepsLimit : host.limit = s.host.limit
+  keepsIds : host.ident4 = s.host.ident4
   inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host } state
   aged : state.aged = host.now.val
   clock_ge : s.host.now.val ≤ host.now.val
@@ -151,7 +153,7 @@ theorem native_settle_owed_for_routed_arrival {c : Config} {e4 : List Cidr4} {e6
   · have same : settled.ring = s.host.icmp := settled.settled.same noDrops
     exact ⟨s.host, q, [], {
       run := by rw [effect, same]; simp, runs := .nil rfl, timed := by simp, ordinary := by simp
-      keepsRoutes := rfl, keepsSix := rfl, keepsRedirect := rfl, keepsLimit := rfl, inv := inv, aged := aged
+      keepsRoutes := rfl, keepsSix := rfl, keepsRedirect := rfl, keepsLimit := rfl, keepsIds := rfl, inv := inv, aged := aged
       clock_ge := le_refl _, clock_le := Nat.le_max_right _ _, unchanged := fun _ => ⟨rfl, rfl⟩
       advanced := fun h => absurd rfl h, dropped := fun h => absurd rfl h, eventsShape := Or.inl rfl
       left := by simpa only [same] using left }⟩
@@ -195,7 +197,7 @@ theorem native_settle_owed_for_routed_arrival {c : Config} {e4 : List Cidr4} {e6
         (fun d => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp d; exact congrArg some effVal)
       ordinary := fun ev mem => (List.mem_cons.mp mem).elim (fun h => by subst h; simp [Whole.Ev.Reconfig])
         (fun d => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp d; simp [Whole.Ev.Reconfig])
-      keepsRoutes := rfl, keepsSix := by rw [state'_eq]; exact sixEq, keepsRedirect := rfl, keepsLimit := rfl, inv := inv'
+      keepsRoutes := rfl, keepsSix := by rw [state'_eq]; exact sixEq, keepsRedirect := rfl, keepsLimit := rfl, keepsIds := rfl, inv := inv'
       aged := by rw [state'_eq]; exact ageEq, clock_ge := effGe, clock_le := effVal.le
       unchanged := by simp [events], advanced := fun _ => effVal
       dropped := fun _ => by change settled.ring.len.val < s.host.icmp.len.val; omega

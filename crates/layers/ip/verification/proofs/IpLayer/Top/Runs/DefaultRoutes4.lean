@@ -27,12 +27,12 @@ theorem ipNativeRoutedStep_host4 (setting : e.settingClock = none) (quiet : Send
     replace step := step.1
     cases ev with
     | normal ev =>
-      obtain ⟨⟨_, _, ⟨⟨_, host, rfl⟩, -⟩, rfl⟩, -⟩ := step
+      obtain ⟨⟨_, _, ⟨_, host, rfl⟩, rfl⟩, -⟩ := step
       refine ⟨.after, host.gateway4.trans ?_⟩
       cases ev <;> first | rfl | exact absurd trivial (quiet _ _ rfl)
-    | routed => obtain ⟨_, _, _, _, _, _, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩ := step; exact ⟨.after, (Whole.step_gateway4 whole :)⟩
+    | routed => obtain ⟨_, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step; exact ⟨.after, (Whole.step_gateway4 whole :)⟩
     | taken =>
-      obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, taken, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, _, ⟨_, taken, rfl⟩, rfl⟩ := step
       exact ⟨.after, (ipEvolved_takenStep_gateway4 taken :)⟩
     | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; exact absurd trivial (quiet _ _ rfl)
     | routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; exact absurd trivial (quiet _ _ rfl)

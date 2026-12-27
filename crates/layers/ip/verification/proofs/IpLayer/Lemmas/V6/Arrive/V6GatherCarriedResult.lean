@@ -15,11 +15,12 @@ namespace IpLayerV6
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
-/-- An IPv6 fragment taken in (`frag6`), and what becomes of it (`Settles6`). -/
+/-- An IPv6 fragment taken in from `s` and `q` (`frag6`), and what becomes of it (`Settles6`). -/
 structure FragTaken6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
-    (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (at_f : Usize) (field : Nat) (q : Whole.State)
+    (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (at_f : Usize) (field : Nat)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (a : fictionet_core.layer.Arrival
             (fictionet_interface_datagrams.Up
               (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -29,9 +30,9 @@ structure FragTaken6
     (tableOk : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly) → Prop)
     (heldOk : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Whole.State → Prop) : Prop where
   clock : s'.host.now.val = t
-  next : ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+  next : ∃ q1 i, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.frag6 t (wire p.val) (cast != .Unicast) at_f.val field) q1 ∧
-      Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q q1 a s'
+      (IpLayerId4.hostIds s.host).Idle i ∧ Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q q1 i a s'
 
 /-- What the arrival of an IPv6 fragment does from the state `s`, `q` that remains once the reassembly of its
 key past its deadline has ended (see `FragBody` for IPv4): a drop is `recv6` with no output, or the fragment is taken
@@ -53,7 +54,7 @@ abbrev FragBody6
       fun state log => Nonempty (V6HeldData mem c e4 e6 g4 g6 state log)) : Prop :=
   (a = .Done ∧ s' = s ∧
     Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (cast != .Unicast) .none) q) ∨
-  FragTaken6 mem c e4 e6 g4 g6 t cast p at_f field q a s' tableOk heldOk
+  FragTaken6 mem c e4 e6 g4 g6 t cast p at_f field s q a s' tableOk heldOk
 
 /-- Changing only retained certificates preserves the same source events,
 returned state and completed or held outcome. -/
@@ -75,8 +76,8 @@ theorem FragBody6.map
     FragBody6 mem c e4 e6 g4 g6 t eff cast p at_f field s q a s' after heldAfter := by
   rcases body with drop | taken
   · exact Or.inl drop
-  · obtain ⟨q1, step, settled⟩ := taken.next
-    exact Or.inr ⟨taken.clock, q1, step, settled.map tableMap heldMap⟩
+  · obtain ⟨q1, i, step, idle, settled⟩ := taken.next
+    exact Or.inr ⟨taken.clock, q1, i, step, idle, settled.map tableMap heldMap⟩
 
 /-- An IPv6 fragment's arrival from `s`, `q`: the expiry `pre` logged ahead of it, the state `s1`, `q0`
 it leaves, and what the fragment then does (`FragBody6`). -/

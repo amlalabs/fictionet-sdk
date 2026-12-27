@@ -54,7 +54,7 @@ fragment, which may be too short for what the text reads. -/
 theorem repliesTo_of_answers {came frame : List U8} {p f pad : List UInt8}
     (came_ : _root_.Link.Eth.carried (came.map _root_.Link.ofWire) = some (_root_.Link.Eth.etherTypeIPv4, p))
     (carries : ipWire (frame.drop 14) = f ++ pad) (header : 20 ≤ f.length)
-    (uncut : v4DF f = true)
+    (uncut : v4MF f = false ∧ v4FragmentOffset f = 0)
     (answers : IpLayerTop.Answers4 p f) : RepliesTo came frame := by
   have octets {i : Nat} (inside : i < f.length) := octet_carried carries inside
   have words {i : Nat} (inside : i + 2 ≤ f.length) : word frame (14 + i) = be16 f i :=
@@ -66,7 +66,7 @@ theorem repliesTo_of_answers {came frame : List U8} {p f pad : List UInt8}
   · rw [link_be32At, longs (i := 16) (by omega), be32_slice, be32_slice]
     exact congrArg (beNat · 0 4) sender.symm
   · rw [words (i := 6) (by omega)] at zero
-    have fits := whole uncut
+    have fits := whole uncut.1 uncut.2
     have said := first zero
     have inside : (payload4 f).length ≤ f.length - v4HeaderLen f := by simp [payload4, slice, v4HeaderLen]
     rw [length, octets (by split_ifs at fits <;> omega)]

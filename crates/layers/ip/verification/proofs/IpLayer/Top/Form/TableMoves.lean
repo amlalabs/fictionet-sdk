@@ -71,10 +71,10 @@ theorem IpEvolvedMove.keeps_table {st st' : IpEvolvedState} {ev : IpEvolvedEv}
   | normal e => exact absurd rfl (plain e)
   | commit change => exact absurd rfl (commit change)
   | configuredReconfig6 e e6 gw now six => exact absurd rfl (report e e6 gw now six)
-  | routed => obtain ⟨_, _, _, _, _, _, ⟨⟨_, step, rfl⟩, _⟩, rfl⟩ := move; exact ⟨(Whole.step_six step :), rfl⟩
-  | taken => obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, step, rfl⟩, _⟩, rfl⟩ := move; exact ⟨(takenStep_six step :), rfl⟩
+  | routed => obtain ⟨_, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := move; exact ⟨(Whole.step_six step :), rfl⟩
+  | taken => obtain ⟨_, _, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := move; exact ⟨(takenStep_six step :), rfl⟩
   | routedWrap4 =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, ⟨⟨_, step, rfl⟩, _⟩, rfl⟩, rfl⟩ := move
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, ⟨_, step, rfl⟩, rfl⟩, rfl⟩ := move
     exact ⟨(Whole.step_six step :), rfl⟩
   | routedWrap6 =>
     obtain ⟨_, _, _, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := move
@@ -96,10 +96,10 @@ theorem IpEvolvedStep.beside {a b a' b' : IpEvolvedState} {ev : IpEvolvedEv} (al
     IpEvolvedStep c₀ b ev b' ∧ TableAlike a' b' := by
   cases ev with
   | normal ev =>
-    obtain ⟨⟨quiet, _, ⟨⟨_, one, rfl⟩, _⟩, rfl⟩, kept⟩ := first
-    obtain ⟨quiet', _, ⟨⟨_, two, rfl⟩, counted⟩, rfl⟩ := second
+    obtain ⟨⟨quiet, _, ⟨_, one, rfl⟩, rfl⟩, kept⟩ := first
+    obtain ⟨quiet', _, ⟨_, two, rfl⟩, rfl⟩ := second
     have kept' := hostStep_six_alike quiet (by exact alike.1) one (by exact kept) two
-    exact ⟨⟨⟨quiet', _, ⟨⟨_, two, rfl⟩, counted⟩, rfl⟩, kept'⟩, alike.of_kept ⟨kept, rfl⟩ ⟨kept', rfl⟩⟩
+    exact ⟨⟨⟨quiet', _, ⟨_, two, rfl⟩, rfl⟩, kept'⟩, alike.of_kept ⟨kept, rfl⟩ ⟨kept', rfl⟩⟩
   | commit =>
     obtain ⟨_, rfl⟩ := first
     exact ⟨second, by obtain ⟨_, rfl⟩ := second; exact ⟨rfl, alike.2⟩⟩
@@ -155,7 +155,7 @@ abbrev IpNativeRoutedMoves (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) 
 
 /-- On a log the form allows, and on each first part of it, a run of the moves is a run of the steps. -/
 theorem ipNativeRouted_runs_iff {log pre post : List IpNativeRoutedEv}
-    (allowed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Allowed log) (part : log = pre ++ post)
+    (allowed : (ipNativeRoutedRfcAnyIds4 c₀ e4₀ g4 g6 six₀).Allowed log) (part : log = pre ++ post)
     (st : IpEvolvedState) :
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ pre st ↔ IpNativeRoutedMoves c₀ e4₀ g4 g6 six₀ pre st :=
   runs_prefix_iff (strong := IpNativeRoutedStep c₀)
@@ -164,8 +164,8 @@ theorem ipNativeRouted_runs_iff {log pre post : List IpNativeRoutedEv}
 
 /-- `Finished` asks of an allowed log what it would ask of the runs of the moves. -/
 theorem ipNativeRouted_finished_iff {log : List IpNativeRoutedEv}
-    (allowed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Allowed log) :
-    (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Finished log ↔
+    (allowed : (ipNativeRoutedRfcAnyIds4 c₀ e4₀ g4 g6 six₀).Allowed log) :
+    (ipNativeRoutedRfcAnyIds4 c₀ e4₀ g4 g6 six₀).Finished log ↔
       (∃ st, IpNativeRoutedMoves c₀ e4₀ g4 g6 six₀ log st ∧
         st.q.owed = [] ∧ st.q.reasm = [] ∧ st.q.held = none) ∧
       ∀ pre e post st t, log = pre ++ e :: post → IpNativeRoutedMoves c₀ e4₀ g4 g6 six₀ pre st →
@@ -177,10 +177,10 @@ theorem ipNativeRouted_finished_iff {log : List IpNativeRoutedEv}
 
 /-- `controlOnly` asks of an allowed log what it would ask of the runs of the moves. -/
 theorem ipNativeRouted_controlOnly_iff {log : List IpNativeRoutedEv} {b : Whole.Below}
-    (allowed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Allowed log) :
-    (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).controlOnly log b ↔
+    (allowed : (ipNativeRoutedRfcAnyIds4 c₀ e4₀ g4 g6 six₀).Allowed log) :
+    (ipNativeRoutedRfcAnyIds4 c₀ e4₀ g4 g6 six₀).controlOnly log b ↔
       ∀ st, IpNativeRoutedMoves c₀ e4₀ g4 g6 six₀ log st →
-        st.ControlOnlyAt c₀ ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest log) b :=
+        st.ControlOnlyAt c₀ ((ipNativeRoutedRfcAnyIds4 c₀ e4₀ g4 g6 six₀).latest log) b :=
   ipNativeRouted_controlOnly.trans (forall_congr' fun st =>
     imp_congr_left (ipNativeRouted_runs_iff allowed (List.append_nil log).symm st))
 

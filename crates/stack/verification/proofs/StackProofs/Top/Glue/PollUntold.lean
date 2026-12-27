@@ -158,10 +158,8 @@ private theorem packet {ip ip' : StackDriven.IpState R MB} {now : U64} {packet}
     unfold deliver_ip_held at held
     obtain ⟨_, -, held⟩ := Library.bind_ok_inv held
     obtain ⟨⟨_, _⟩, -, held⟩ := Library.bind_ok_inv held
-    obtain ⟨⟨_, _⟩, error, held⟩ := Library.bind_ok_inv held
-    obtain ⟨_, released, held⟩ := Library.bind_ok_inv held
-    cases (Library.ok_pair_inj held).1
-    exact ((release_routing released).trans (error_taken error)).trans (arrive_routing StackDriven.ipMem_laws arrived nofun)
+    obtain ⟨_, released, error⟩ := Library.bind_ok_inv held
+    exact ((error_taken error).trans (release_routing released)).trans (arrive_routing StackDriven.ipMem_laws arrived nofun)
   | Up =>
     refine ⟨u, .inl ⟨rfl, ?_⟩, last⟩
     obtain ⟨err, -, ran⟩ := Library.bind_ok_inv ran

@@ -41,6 +41,8 @@ structure RoutedAt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ :
   addresses4 : st.addrs4 = h.addresses4
   routes4 : st.tried4 = h.routes4
   routes6 : st.tried6 = h.routes6
+  /-- The secret that picks the counters of the Identifications stays. -/
+  idKey : h.config.ipv4_id_key = c₀.ipv4_id_key
   /-- With IPv4 routes, an IPv4 entry of the rules is the Redirect in force. -/
   entries4 : h.routes4 ≠ [] → ∀ e ∈ st.q.paths.routes, e.key.ipv6 = false →
     ∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧

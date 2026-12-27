@@ -38,6 +38,7 @@ structure EchoAnswered
   run : ran
   answer : Answer4 (hostOf c e4 e6 g4 g6) ipChoices t qx.paths (wire p.val) (castOf link) act owe qx.paths
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { qx with owed := qx.owed ++ owe }
+  ids : IpLayerId4.IdsOwe c qx.owed (IpLayerId4.hostIds hx) owe (IpLayerId4.hostIds h')
   now_eq : h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val
   limit_last : h'.limit.last = hx.limit.last
 
@@ -57,6 +58,7 @@ structure RedirectAnswered
   answer : Answer4 (hostOf c e4 e6 g4 g6) ipChoices t qx.paths (wire p.val) (castOf link) act [] paths
   rerouted : Rerouted (hostOf c e4 e6 g4 g6) paths qx.owed owed
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { qx with paths := paths, owed := owed }
+  ident4_eq : h'.ident4 = hx.ident4
   now_eq : h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val
   limit_last : h'.limit.last = hx.limit.last
 

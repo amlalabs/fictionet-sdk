@@ -51,7 +51,10 @@ theorem ip_built_rel
         hslots_pos hicmp_pos,
       hsix.symm, hgw.symm, hlb.symm, hto.symm, hslots.symm⟩
   refine ⟨q₀,
-    { runs := .start hstart (hct _ rfl rfl)
+    { runs := .start hstart (hct _ rfl rfl) fun b => by
+        by_cases inside : b < 64 <;>
+          simp [IpLayerId4.hostIds, IpLayerId4.counters, hb.ident4_new, Std.Array.repeat, List.getD_eq_getElem?_getD,
+            inside, -List.reduceReplicate]
       host := ⟨hostsOf_now hH (by unfold GatewayOf; rfl) hinv0.six hinv0.gateway4 hinv0.loopback hinv0.timeout4,
         fun _ member => by cases member⟩
       inv := hinv0

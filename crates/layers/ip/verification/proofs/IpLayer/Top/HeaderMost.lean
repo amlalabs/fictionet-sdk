@@ -43,6 +43,7 @@ theorem RoutedInv.payload_limit4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) 
   rw [IpLayerPmtu.ipv4CacheAt, ← aged, ← learned, IpLayerPmtu.limit_estimates4] at limit
   have low := IpLayerPmtu.pathSlot4_floor entries ip.host.path_mtu_entries.1.val destination
     fun row here some_ => (floor row here some_).1
+  rw [inv.cfgEq] at low
   have least : 68 ≤ c.mtu.val := by have := inv.cfgOk.mtu_ge; split at this <;> omega
   refine ⟨most, read, ?_⟩
   rw [limit, value, inv.pmax.payload4]

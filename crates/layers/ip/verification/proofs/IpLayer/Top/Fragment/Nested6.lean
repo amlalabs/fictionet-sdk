@@ -28,7 +28,7 @@ private theorem HeldAt.instead (held : HeldAt k r stx sty) {ev ev' : Whole.Ev} (
     (instead : ∀ cfg q', Whole.Step cfg ipChoices sty.q ev q' → Whole.Step cfg ipChoices stx.q ev' q')
     (reason : Reasoned6 c₀ stx (routedEv ev' now address none))
     (step : ReasonedStep c₀ sty (routedEv ev now address none) st')
-    (reads : ev.readsIds4 = false ∧ ev'.readsIds4 = false := by exact ⟨rfl, rfl⟩)
+    (reads : ev.readsIds4 = false := by rfl)
     (stays : ∀ (st : IpEvolvedState) q, st.after ev q = { st with q } ∧ st.after ev' q = { st with q } := by
       exact fun _ _ => ⟨rfl, rfl⟩) :
     ReasonedStep c₀ stx (routedEv ev' now address none) st' := by
@@ -45,16 +45,16 @@ private theorem HeldAt.instead (held : HeldAt k r stx sty) {ev ev' : Whole.Ev} (
       refine ⟨⟨silent, ordinary.2, ?_, ?_, nofun, nofun, q', ?_, ?_⟩, IpEvolvedEv.noEnd4 untimed⟩
       · rw [state]; exact clock.imp_right time.trans
       · rw [same, state, datagram]; exact { takes with }
-      · have went := instead _ _ ((went.plain plain.1).silentStep ordinary.1 reads.1)
+      · have went := instead _ _ ((went.plain plain.1).silentStep ordinary.1 reads)
         rw [same, state] at went ⊢
-        exact .quietTaken (takenStep_of_plain plain.2 went) reads.2
+        exact .of_taken (takenStep_of_plain plain.2 went)
       · rw [(stays _ _).2, same]
     · rename_i free
       rw [ite_eq_right free]
       obtain ⟨⟨⟨_, q', went, rfl⟩, -⟩, -⟩ := moved
-      have went := instead _ _ ((Whole.hostStep_iff ordinary.1).1 (went.silentHost reads.1))
+      have went := instead _ _ ((Whole.hostStep_iff ordinary.1).1 (went.silentHost reads))
       have moved := IpEvolvedStep.normal (c₀ := c₀) (st := stx) silent q' ordinary.2 (by
-        rw [same, state] at went ⊢; exact went) reads.2
+        rw [same, state] at went ⊢; exact went)
       rw [(stays _ _).2, same] at moved
       rw [(stays _ _).1, same]
       exact ⟨moved, IpEvolvedEv.noEnd4 untimed⟩
@@ -69,14 +69,15 @@ private theorem HeldAt.instead (held : HeldAt k r stx sty) {ev ev' : Whole.Ev} (
 /-- **A packet put together that is a fragment itself goes on as that fragment does.** -/
 theorem Fragment6.nested {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {a : fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken}
-    {es : List IpNativeRoutedEv} (post : Fragment6 mem c₀ h now full group sty a s' es st') (held : HeldAt k r stx sty)
+    {es : List IpNativeRoutedEv} {i : Ids4} (post : Fragment6 mem c₀ h now full group sty i a s' es st')
+    (held : HeldAt k r stx sty)
     (done : Completes6 k r full group) (short : limit6 full < 2 ^ 32) :
-    ∃ es', Turned6 mem c₀ h now (sty.takenFor6 c₀ now full) stx a s' es' st' := by
+    ∃ es', Turned6 mem c₀ h now (sty.takenFor6 c₀ now full) stx i a s' es' st' := by
   cases post with
   | @dropped _ before _ ev first quiet kind drop left =>
     obtain ⟨stx0, ran, held0⟩ := held.run first quiet
     cases kind
-    refine ⟨_, [], _, stx, rfl, .nil rfl, List.forall_mem_nil _, .inr (.inl ⟨rfl, left, before, stx0,
+    refine ⟨_, [], _, stx, i, rfl, .nil, List.forall_mem_nil _, .inr (.inl ⟨rfl, left, before, stx0,
       .completeReasm6 k full group .none, none, rfl, ran, quiet, trivial, ?_, ?_⟩)⟩
     · rw [(routedEv_shows _ _ _ _).2.2.1]; rfl
     · refine held0.instead (ev := .recv6 full group .none) (by not_sets_host) ⟨id, id⟩ ⟨rfl, rfl⟩ rfl rfl rfl
@@ -90,9 +91,9 @@ theorem Fragment6.nested {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
         dsimp only at reason ⊢
         rw [show released stx0.q k = _ from held0.held.released, held0.same, held0.held.state_eq]
         exact reason
-  | @kept _ _ before es st0 st1 _ position field first quiet keep rest =>
+  | @kept _ _ before es st0 st1 _ position field _ first quiet keep rest =>
     obtain ⟨stx0, ran, held0⟩ := held.run first quiet
-    obtain ⟨turns, after, st2, rfl, more, each, last⟩ := rest
+    obtain ⟨turns, after, st2, i2, rfl, more, each, last⟩ := rest
     have kept := held0.instead (ev := .frag6 now.val full group position field)
       (ev' := .completeReasmFrag6 now.val k full group position field) (by not_sets_host) ⟨id, id⟩ ⟨rfl, rfl⟩ rfl rfl rfl
       (fun cfg q' step => done.kept held0.held step) (by
@@ -103,8 +104,8 @@ theorem Fragment6.nested {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
         rw [show released stx0.q k = _ from held0.held.released, held0.same, held0.held.state_eq]
         exact reason) keep
     refine ⟨_, before ++ routedEv (.completeReasmFrag6 now.val k full group position field) now
-      (sty.takenFor6 c₀ now full) none :: turns, after, st2, rfl, ?_, fun e inside => ?_, last⟩
-    · simpa using IpLayerExpire.runs_append (ran.snoc kept) more
+      (sty.takenFor6 c₀ now full) none :: turns, after, st2, i2, rfl, ?_, fun e inside => ?_, last⟩
+    · simpa using (ran.snoc kept (routedEv_ids kept.1 (.inl rfl))).append more
     · rcases List.mem_append.mp inside with inside | inside
       · exact .inl (quiet e inside)
       · rcases List.mem_cons.mp inside with rfl | inside

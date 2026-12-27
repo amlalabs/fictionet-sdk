@@ -97,11 +97,14 @@ structure SlotGathering (destined : List UInt8 → Bool) (dataMax : Nat) (bs : S
   /-- The fragments never mix Not-ECT (bit 0) with CE (bit 3). -/
   ecn_no_mix : (sl.ecn.val &&& 9) ≠ 9
   head_zero_iff : sl.head.val = 0 ↔ q.zero = none
+  /-- Before the headers are kept, no fragment came at offset zero. -/
+  headless : q.zero = none → ∀ f ∈ q.fragments, f.start ≠ 0
   /-- A retained IPv4 first header contains the full IHL and has passed ingress policy. -/
   zero_source_route : sl.key.version = .V4 → ∀ z, q.zero = some z →
     FictionetSpec.Ip.v4HeaderLen z.header = z.header.length ∧
       FictionetSpec.Ip.Host.Whole.SourceRouteAllowed4 RfcFormIpReading.ipHostChoices z.header
-  /-- The kept headers and quote of the offset-zero fragment. -/
+  /-- The kept headers of the offset-zero fragment. An IPv4 slot still holds the data that came with them; an IPv6 slot
+  holds it behind the kept Fragment header. -/
   zero_kept : ∀ z, q.zero = some z →
       0 < sl.head.val ∧ sl.head.val ≤ 128 ∧
       z.linkGroup = (linkOf sl.cast != .unicast) ∧
@@ -111,8 +114,7 @@ structure SlotGathering (destined : List UInt8 → Bool) (dataMax : Nat) (bs : S
          20 ≤ sl.head.val ∧ sl.head.val ≤ 60 ∧
          z.invoking.length = sl.head.val + sl.zero.val ∧
          z.invoking.take sl.head.val = z.header ∧
-         wire (sl.zero_quote.val.take (min sl.zero.val 8)) =
-           (z.invoking.drop sl.head.val).take (min sl.zero.val 8) ∧
+         ReassemblesFirst q.fragments sl.zero.val (z.invoking.drop sl.head.val) ∧
          FictionetSpec.Ip.V4HeaderTrusted z.invoking ∧
          FictionetSpec.Ip.v4FragmentOffset z.invoking = 0 ∧
          FictionetSpec.Ip.v4MF z.invoking = true ∧

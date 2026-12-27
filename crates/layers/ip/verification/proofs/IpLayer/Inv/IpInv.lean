@@ -1,6 +1,6 @@
 import Ip.Facts.Machines
 import IpLayer.Effect.Identification4
-import IpLayer.Lemmas.Id4.CountedSent
+import IpLayer.Lemmas.Id4.HostIds
 import IpLayer.Inv.Owes
 import IpLayer.Inv.Limit
 import IpLayer.Inv.Reasm
@@ -32,13 +32,14 @@ namespace IpLayerSend
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- The header of an ICMPv4 message that the host owes: no options (first octet 0x45), and Don't Fragment set. -/
-def OwedHeader4 (b : List UInt8) : Prop := v4Protocol b = 1 → byteAt b 0 = 69 ∧ v4DF b = true
+/-- An ICMPv4 message that the host owes has no options, so its first octet is 0x45, and is no fragment. -/
+def OwedHeader4 (b : List UInt8) : Prop :=
+  v4Protocol b = 1 → byteAt b 0 = 69 ∧ v4MF b = false ∧ v4FragmentOffset b = 0
 
 /-- An owed ICMP frame `f` is ready for `Whole.Step.out`: within the host's
 link MTU `c.mtu` (an IPv6 one must also fit its path when it goes, `out`, or is
 dropped, `outTooBig`), with TOS 0,
-carrying an atomic unfragmented IPv4 datagram (`DF=1, MF=0, FO=0`) with no wrong option
+carrying a whole IPv4 datagram (`MF=0, FO=0`) with no wrong option
 (`Clean4`) and an `OwedHeader4` when IPv4,
 and its next hop is a valid `FirstHop` with `CacheAfterSend` preserving
 `PathsInv c redir` from any `PathsInv c redir` state. -/
@@ -49,10 +50,15 @@ def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
   let k := if is6 then Whole.key6 f.bytes else Whole.key4 f.bytes
   f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
   (is6 = false → (∃ d, ipv4Meaning f.bytes false true = some d ∧
-    d.header.df = true ∧ d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0) ∧
+    d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0) ∧
     byteAt f.bytes 0 / 16 = 4 ∧ Clean4 f.bytes ∧ OwedHeader4 f.bytes) ∧
   ∀ st, PathsInv c redir st → FirstHop (hostOf c e4 e6 g4 g6) st k f.nextHop ∧
     ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st k f.nextHop st' ∧ PathsInv c redir st'
+
+/-- An owed frame the RFC host may add when it comes to rest without the code: it draws no Identification. -/
+def RestFrameOk (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
+    (redir : Option (U32 × U32 × U8 × U32)) (f : StackBoundary.Frame) : Prop :=
+  OwedFrameOk c e4 e6 g4 g6 redir f ∧ ∀ d, Whole.owedDatagram4 ipChoices f = some d → Ipv4Atomic d
 
 theorem OwedFrameOk.header4 {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {f : StackBoundary.Frame} (ok : OwedFrameOk c e4 e6 g4 g6 redir f)
@@ -86,14 +92,14 @@ theorem PayloadMax.frame {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : 
     mtu6_le := by rw [mtu6]; exact h.mtu6_le }
 
 /-- The native IPv4 cache represents the abstract buckets as they hold at time `aged`
-(a bucket expired by then is forgotten), respects the IPv4 floor and the link MTU, and
+(a bucket expired by then is forgotten), has no estimate above the link MTU or below 552 octets and that MTU, and
 outlasts each held bucket's last Datagram Too Big by at least five minutes (`Times4`). -/
 abbrev Pmtu4Related (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (aged : Nat) (cache : Whole.Pmtu4Cache) : Prop :=
   ∃ entries, IpLayerPmtu.Pmtu4View mem h entries ∧
     IpLayerPmtu.estimates4 cache = IpLayerPmtu.ipv4CacheAtN entries h.path_mtu_entries.1.val aged
       h.config.path_mtu_expiry_ms.1 ∧
-    (∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val ∧ row.mtu.val ≤ h.config.mtu.val) ∧
+    (∀ row ∈ entries.val, row.mtu ≠ 0#u16 → min 552 h.config.mtu.val ≤ row.mtu.val ∧ row.mtu.val ≤ h.config.mtu.val) ∧
     IpLayerPmtu.Times4 entries h.path_mtu_entries.1.val aged h.config.path_mtu_expiry_ms.1 cache
 
 /-- The native IPv6 buckets represent the learned RFC path estimates that hold at time `aged`
@@ -155,7 +161,7 @@ structure IpInv0
   reasm : ReasmInv mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm
   reasmV4Ok : ∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) →
     ∀ redir st, PathsInv c redir st → RedirUsable e4 c redir →
-      V4ExpirableWith (hostOf c e4 e6 g4 g6) st (OwedFrameOk c e4 e6 g4 g6 redir) r
+      V4ExpirableWith (hostOf c e4 e6 g4 g6) st (RestFrameOk c e4 e6 g4 g6 redir) r
   owed : Owes mem s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   /-- A ring slot holds a frame of the link MTU. -/
@@ -173,12 +179,6 @@ structure IpInv0
   paths : PathsInv c (redirOf s.host) q.paths
   /-- The counters' key is the configured one, folded as `Host::new` folds it. -/
   ident4Key : s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
-  /-- Every IPv4 datagram sent, with the lifetime in force at its send, against the native
-  counters: two non-atomic ones with one identity, the later sent while the earlier may be
-  alive, have 65,535 draws of their counter between them; and each one still alive is held by
-  its counter, whose next Identification follows it by the draws since. -/
-  sent4Ids : Ipv4IdCountedHistory U64.max (EndpointsProofs.ipv4IdCounter s.host.ident4.key 64) s.host.now.val
-    (IpLayerId4.counters s.host.ident4) q.sent4
   heldNone : q.held = none
   /-- The RFC state's `any_ip` setting is the configuration's. -/
   anyIp : q.anyIp = c.any_ip

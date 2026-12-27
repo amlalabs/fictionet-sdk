@@ -175,9 +175,7 @@ private theorem deliver_ip_packet_given {ip ip' : StackDriven.IpState R MB} {bef
     unfold deliver_ip_held at through
     obtain ⟨record, held, through⟩ := Library.bind_ok_inv through
     obtain ⟨⟨_, _⟩, gave, through⟩ := Library.bind_ok_inv through
-    obtain ⟨⟨_, _⟩, taught, through⟩ := Library.bind_ok_inv through
-    obtain ⟨_, _, through⟩ := Library.bind_ok_inv through
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj through
+    obtain ⟨_, _, taught⟩ := Library.bind_ok_inv through
     have kept := error_taken_kept taught
     cases record with
     | none =>

@@ -1,14 +1,12 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftWrap6
-import StackProofs.Top.Glue.PollEntryIpNativeHeader
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
+import StackProofs.Top.Glue.PollNativeLowerQuietCache
 
 /-! State-level IPv4 and IPv6 `header` specification on `IpNativeRoutedInv`
 across the full `68..65535` device MTU range and arbitrary live static routes
 `r4`/`r6` (including `c.gateway4 = 0#u32` and broadcast defaults):
-1. `IpNativeRoutedInv.toEvolvedV6Only` + `IpNativeRoutedHeaderPost` &
-   `IpNativeRoutedHeaderRfcPost`;
-2. `ipNativeRoutedInv_header_v4`, `ipNativeRoutedInv_header_v4_rfc`,
-   `ipNativeRoutedInv_header_v6`, `ipNativeRoutedInv_header_v6_rfc`, and
-   unconditional `ipNativeRoutedInv_header_totality`. -/
+1. `IpNativeRoutedInv.toEvolvedV6Only` and `IpNativeRoutedHeaderPost`;
+2. `ipNativeRoutedInv_header_v4` and the totality `ipNativeRoutedInv_header_totality`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
@@ -133,7 +131,6 @@ structure IpNativeRoutedHeaderPost
            ∃ dg, ∃ floorHeld : Bool,
              Ipv4Built (sendHost c e4 e6 g4 g6 r4 r6 s.host.now rq) 0 (sendOf rq (wire (out.val.drop 20))) dg (floorHeld := floorHeld) ∧
              Ipv4Encodes dg (wire out'.val) ∧ dg.header.totalLength.toNat = out'.length ∧
-             SentCounted4 (EndpointsProofs.foldKey c.ipv4_id_key) q'.sent4 ∧
              q'.sent4 = q.sent4 ++ [(s'.host.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)]
          | .V6 da =>
            ∃ sa, rq.source = .V6 sa ∧
@@ -156,60 +153,6 @@ structure IpNativeRoutedHeaderPost
       Busy m s'' now ∧ ∀ s3, m.LayerInst.prepare s'' now = ok (none, s3) →
         ∃ w, m.LayerInst.wake s3 = ok w ∧ w.val ≠ U64.max
   never : ∀ f, o = .Never f → NativeHeaderRefusal c e4 e6 r4 r6 g4 g6 s q rq f
-
-/-- Routed counterpart of `IpNativeHeaderRfcPost` on `IpNativeRoutedInv`
-(with `IpNativeStaticRoutes6Clean` preservation across `wrap`). -/
-structure IpNativeRoutedHeaderRfcPost
-    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
-    (r4 : List routes.Route4) (r6 : List routes.Route6)
-    (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State)
-    (rq : IpSend U32 Unit)
-    (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal) : Prop where
-  header_eq : Host.header_for (ipMem R MB) s.host rq = ok o
-  now : ∀ hd, o = .Now hd →
-    hd.len.val ≤ c.mtu.val ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val ∧
-    (∀ (now : U64) (t : Nat) (out : Slice U8),
-      t = max (Machines.callTime now) s.host.now.val →
-      out.length = hd.requested.bytes.val →
-      ∃ s' out' e q',
-        (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
-        out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-        CountedIds4 c (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) q e q' ∧ ¬ e.Reconfig ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
-          [.send (sendOf rq (wire (out.val.drop hd.len.val)))] ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [] ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e =
-          [.frame ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩] ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t ∧
-        s'.host.now.val = t ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged ∧
-        (IpNativeStaticRoutes6Clean r6 q.paths → IpNativeStaticRoutes6Clean r6 q'.paths) ∧
-        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q') ∧
-    (∀ (_t : Nat) (why : fictionet_interface_datagrams.SendRefusal),
-      ∃ e, CountedIds4 c (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) q e q ∧ ¬ e.Reconfig ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
-          [.request (RfcFormIpReading.ipRequestOf rq)] ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused (sendRefusalOf why)] ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e =
-          [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val] ∧
-        (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none)
-  later : o = .Later →
-    let m := ipTakes R MB
-    ∀ (now : U64) s'', m.LayerInst.want s now rq = ok s'' →
-      ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨
-        ∃ waiting, m.LayerInst.header s'' rq = ok (.Later, waiting)) →
-      Busy m s'' now ∧ ∀ s3, m.LayerInst.prepare s'' now = ok (none, s3) →
-        ∃ w, m.LayerInst.wake s3 = ok w ∧ w.val ≠ U64.max
-  never : ∀ f, o = .Never f → ∀ (_t : Nat),
-    ∃ e, CountedIds4 c (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) q e q ∧ ¬ e.Reconfig ∧
-      (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
-      (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
-        [.request (RfcFormIpReading.ipRequestOf rq)] ∧
-      (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused (sendRefusalOf f)] ∧
-      (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
-      (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none
 
 /-- Full native `68..65535` IPv4 `header` specification on `IpNativeRoutedInv`
 for arbitrary live static routes `r4`/`r6` and arbitrary `c.gateway4`. -/
@@ -251,7 +194,8 @@ theorem ipNativeRoutedInv_header_v4
     obtain ⟨most4, cap, most4Value⟩ := IpLayerPmtu.payload_max4_native (ipMem R MB) s.host entries pmtuView dst32
     set e4slot := IpLayerPmtu.pathSlot4 entries s.host.path_mtu_entries.1.val dst32 with he4slot
     have hslotFloor : e4slot.mtu ≠ 0#u16 → 68 ≤ e4slot.mtu.val :=
-      IpLayerPmtu.pathSlot4_floor entries _ dst32 (fun row hmem hne => (pmtuFloor row hmem hne).1)
+      IpLayerPmtu.pathSlot4_floor entries _ dst32 (fun row hmem hne =>
+        (le_min (by decide) (by rw [hcfg]; exact hmtu_lo)).trans (pmtuFloor row hmem hne).1)
     have hmost4_link : most4.val ≤ c.mtu.val - 20 := by rw [most4Value, hinv.pmax.payload4]; split <;> omega
     have cacheLimit : q.pmtu4.limit c.mtu.val dst32.bv = most4.val + 20 := by
       rw [← IpLayerPmtu.limit_estimates4, pmtuRead, aged, ← IpLayerPmtu.ipv4CacheAt_eq_N,
@@ -365,12 +309,12 @@ theorem ipNativeRoutedInv_header_v4
                     configured_headerRefusal_ok s hd.len⟩
                   intro now out _ hout_len
                   obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, _, hicmp_n, hbuilt,
-                    henc, htot, _, huniq', _, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
+                    henc, htot, _, _, _, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
                   exact ⟨{ s with host := host_new }, out',
                     { q with sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] },
                     hwrap, hlen, hdrop, hnow_new, by simp [hicmp_n], rfl, rfl, rfl,
                     id,
-                    by simpa only [hdst_eq] using ⟨dg, _, hbuilt, henc, htot, huniq', rfl⟩,
+                    by simpa only [hdst_eq] using ⟨dg, _, hbuilt, henc, htot, rfl⟩,
                     hmkInv q.paths hinv.paths rfl⟩
                 later := fun h => (nomatch h), never := fun _ h => nomatch h }⟩
       by_cases hs0 : src32.val / 2 ^ 24 = 0
@@ -472,143 +416,6 @@ theorem ipNativeRoutedInv_header_v4
                 exact ⟨e, he, UScalar.eq_of_val_eq hval_eq.symm⟩
               · rw [hdg_src] at hs00; omega)
 
-/-- Full `68..65535` IPv4 `Whole.Step` header specification on `IpNativeRoutedInv` when `r4 = []`. -/
-theorem ipNativeRoutedInv_header_v4_rfc
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    {rq : IpSend U32 Unit} {da : Array U8 4#usize}
-    (hinv : IpNativeRoutedInv c e4 e6 [] r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
-    (hdst_eq : rq.destination = .V4 da) :
-    ∃ o, IpNativeRoutedHeaderRfcPost c e4 e6 [] r6 g4 g6 s q rq o := by
-  obtain ⟨o, hr⟩ := ipNativeEvolvedInv_header_v4_rfc hinv aged hdst_eq
-  refine ⟨o, {
-    header_eq := hr.header_eq
-    now := fun hd ho => by
-      obtain ⟨h1, h2, h3, hwrap, hunsent⟩ := hr.now hd ho
-      refine ⟨h1, h2, h3, fun now t out hclk hout => ?_, hunsent⟩
-      obtain ⟨s', out', e, q', hw, hl, hd', hst, hnr, hb, ha, hu, hdw, ht, hnow', hre, hag, hinv'⟩ :=
-        hwrap now t out hclk hout
-      have hclean6 : IpNativeStaticRoutes6Clean r6 q.paths → IpNativeStaticRoutes6Clean r6 q'.paths := by
-        intro hc
-        cases e with
-        | send4 t0 cl req res frs u =>
-          have hreq : req = sendOf rq (wire (out.val.drop hd.len.val)) := by
-            simp only [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Whole.FromTransport.send.injEq] at ha
-            simpa only [wire_drop] using ha
-          subst hreq
-          obtain ⟨⟨_, step, sent⟩, -⟩ := hst
-          obtain ⟨paths', hsf⟩ := Whole.step_send4_facts step
-          have hpeq : q'.paths = paths' :=
-            (congrArg Whole.State.paths sent).trans (congrArg Whole.State.paths hsf.state_eq)
-          rw [hpeq]
-          cases res with
-          | sent hop wire4 =>
-            obtain ⟨_, _, dg, hsendable, _⟩ := hsf.send
-            have hcache := hsendable.2.2.1
-            have hfv4 : (sendKey (sendOf rq (wire (out.val.drop hd.len.val)))).ipv6 = false := by
-              simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, hdst_eq]
-            exact hc.of_subset_routes fun e0 he0 => by
-              rcases hcache.2.2.2.1 e0 he0 with hwas | hsame
-              · left; exact hwas
-              · right; rw [hsame]; exact hfv4
-          | refused =>
-            rw [hsf.hands_link] at hdw; simp [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps] at hdw
-          | localError =>
-            exact absurd rfl hsf.not_local_error
-        | send6 t0 req frs u =>
-          exfalso
-          have hreq : req = sendOf rq (wire (out.val.drop hd.len.val)) := by
-            simp only [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Whole.FromTransport.send.injEq] at ha
-            simpa only [wire_drop] using ha
-          subst hreq
-          obtain ⟨_, _, hsf6⟩ := Whole.step_send6_facts (hst.silentStep hnr rfl)
-          have h16 := hsf6.ipv6
-          simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire] at h16
-        | _ => simp [Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps] at ha
-      exact ⟨s', out', e, q', hw, hl, hd', hst, hnr, hb, ha, hu, hdw, ht, hnow', hre, hag, hclean6, hinv'⟩
-    later := hr.later
-    never := hr.never }⟩
-
-/-- Full `68..65535` IPv6 `header` specification on `IpNativeRoutedInv` for
-arbitrary live static routes `r4`/`r6`. -/
-theorem ipNativeRoutedInv_header_v6
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    {rq : IpSend U32 Unit} {da : Array U8 16#usize}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
-    (aged : q.aged = s.host.now.val)
-    (hdst_eq : rq.destination = .V6 da) :
-    ∃ o, IpNativeRoutedHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o := by
-  let sV6 : StackDriven.IpState R MB := { s with host := { s.host with redirect4_set := false, last4 := (0#u32, none) } }
-  let qV6 : Whole.State := { q with paths := { q.paths with routes := q.paths.routes.filter (fun e => e.key.ipv6) } }
-  obtain ⟨o, hp⟩ := ipNativeEvolvedInv_header_v6 hinv.toEvolvedV6Only aged hdst_eq
-  have hhf : Host.header_for (ipMem R MB) s.host rq = ok o := by
-    rw [← header_for_v6_eq_cleared s rq da hdst_eq]; exact hp.header_eq
-  refine ⟨o, {
-    header_eq := hhf, layer_header_eq := layer_header_of_host hhf
-    now := fun hd ho => by
-      obtain ⟨h1, h2, h3, h4, h5, h6, hwrapV6, _⟩ := hp.now hd ho
-      refine ⟨h1, h2, h3, h4, h5, by simpa only [hdst_eq] using h6, ?_, configured_headerRefusal_ok s hd.len⟩
-      intro now out hMono hout
-      obtain ⟨sV6', out', qV6', hwrap0, hlen, hdrop, hnow0, _, _, _, _, hbuilt6, _⟩ :=
-        hwrapV6 now out (by simpa only [hdst_eq] using hMono) hout
-      simp only [hdst_eq] at h6 hbuilt6
-      obtain ⟨sa, nh, hsrc_eq, hlen40, hnh, hConf⟩ := h6
-      obtain ⟨sa', hsrc', hbuilt, hfit, _, _⟩ := hbuilt6
-      have hsrc_same : sa' = sa := addresses.Address.V6.inj (hsrc'.symm.trans hsrc_eq); subst sa'
-      have hw : fictionet_proto_ip.ipv6.write out
-          { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol,
-            hop_limit := rq.hop_limit.getD c.hop_limit, source := core.num.U128.from_be_bytes sa,
-            destination := core.num.U128.from_be_bytes da } = ok (true, out') := by
-        change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-          (ipMem R MB) sV6 now rq out = _ at hwrap0
-        unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at hwrap0
-        rw [call_time_eq, bind_ok] at hwrap0
-        obtain ⟨eff', _, hwrap0⟩ := Library.bind_ok_inv hwrap0
-        simp only [hsrc_eq, hdst_eq] at hwrap0
-        obtain ⟨⟨host1, hl⟩, hstep1, hwrap0⟩ := Library.bind_ok_inv hwrap0
-        have hhl : hl = rq.hop_limit.getD c.hop_limit := by
-          cases hrl : rq.hop_limit with
-          | none => simp only [hrl, ok.injEq, Prod.mk.injEq] at hstep1; rw [← hstep1.2, hinv.cfgEq]; rfl
-          | some x => simp only [hrl, ok.injEq, Prod.mk.injEq] at hstep1; rw [← hstep1.2]; rfl
-        obtain ⟨host2, _, hwrap0⟩ := Library.bind_ok_inv hwrap0
-        obtain ⟨⟨h3, out1⟩, hw6, hok⟩ := Library.bind_ok_inv hwrap0
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hok)
-        rw [hhl] at hw6
-        unfold wrap6 at hw6
-        simp only [lift, bind_ok] at hw6
-        obtain ⟨_, _, hw6⟩ := Library.bind_ok_inv hw6
-        obtain ⟨⟨b, out2⟩, hwr, hok2⟩ := Library.bind_ok_inv hw6
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hok2)
-        have hout40 : 40 ≤ out.length := by rw [hout, hlen40]; change 40 ≤ 40 + rq.payload.val; omega
-        have hout_le : out.length - 40 ≤ 65535 := by
-          have hmtu_hi : c.mtu.val ≤ 65535 := (nativeConfigOk_mtu4_ge_68 hinv.cfgOk).2
-          have hle65 : out.length ≤ 65575 := by
-            rw [← hlen]
-            exact Nat.le_trans hfit (Nat.le_trans (Nat.min_le_left _ _) (Nat.le_trans hinv.pmax.mtu6_le (by omega)))
-          omega
-        let og6 : fictionet_proto_ip.ipv6.Outgoing :=
-          { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol,
-            hop_limit := rq.hop_limit.getD c.hop_limit, source := core.num.U128.from_be_bytes sa,
-            destination := core.num.U128.from_be_bytes da }
-        obtain ⟨⟨b3, out3⟩, hwr3, hb3, _⟩ := ok_of_spec (Ipv6Write.ipv6_write_ok out og6 hout40 hout_le (by show 0 < 2 ^ 20; decide))
-        have hbt : b = true := (Prod.mk.inj (Library.ok_inj (hwr.symm.trans hwr3))).1.trans hb3
-        rw [hbt] at hwr; exact hwr
-      obtain ⟨host_new, hwrap, hnow_new, hicmp_n, hfresh_new, hinv_new⟩ :=
-        ipNativeEvolvedInv_wrap6_exact hinv (by simpa only [hdst_eq] using hMono) hsrc_eq hdst_eq hw
-      let q' : Whole.State := { q with sent6 := q.sent6 ++ [(source6 (wire out'.val), destination6 (wire out'.val))] }
-      have hinv' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q' :=
-        { hinv_new with pmax := hinv_new.pmax.frame rfl rfl rfl }
-      exact ⟨{ s with host := host_new }, out', q', hwrap, hlen, hdrop, hnow_new, by simp [hicmp_n],
-        rfl, rfl, rfl, id, by simpa only [hdst_eq] using ⟨sa, hsrc_eq, hbuilt, hfit, hfresh_new, rfl⟩, hinv'⟩
-    later := fun hl => ipNativeRoutedInv_header_later_clause hinv (hl ▸ hhf)
-    never := fun f hf => by
-      have hnev := hp.never f hf
-      simp only [NativeHeaderRefusal, hdst_eq] at hnev ⊢
-      exact hnev }⟩
-
 /-- Unconditional totality of `Host.header_for` on `IpNativeRoutedInv` across
 the full `68..65535` device MTU range and arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeRoutedInv_header_totality
@@ -632,8 +439,6 @@ end RoutedLiftHeaderInv
 #print axioms filter_v6_route_eq
 #print axioms firstHop_v6_filter_iff
 #print axioms ipNativeRoutedInv_header_v4
-#print axioms ipNativeRoutedInv_header_v4_rfc
-#print axioms ipNativeRoutedInv_header_v6
 #print axioms ipNativeRoutedInv_header_totality
 
 end StackGlue.Poll

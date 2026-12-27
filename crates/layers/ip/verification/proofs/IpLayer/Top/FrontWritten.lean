@@ -36,6 +36,7 @@ theorem _root_.IpLayerQueue.Owes.next {owed : List StackBoundary.Frame} (owes : 
     obtain ⟨_, same, length, -, hop, -⟩ := some_ f rest rfl
     cases same
     obtain ⟨⟨_, _⟩, tick, ran⟩ := Library.bind_ok_inv ran
+    iterate 2 obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨⟨_, _⟩, pop, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
     cases Library.ok_inj ((host_tick_spec mem ip.host now).symm.trans tick)

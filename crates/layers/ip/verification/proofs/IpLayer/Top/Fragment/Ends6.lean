@@ -9,7 +9,7 @@ The rules still hold its reassembly, and one event ends that with the packet (`H
 the packet (`HeldAt.silent`), or the reassembly is dropped (`HeldAt.dropped`). -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
@@ -24,13 +24,13 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 Redirect changes from `s` and `sty`, the states without it. -/
 def Ended6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config) (h : Hosted) (now : U64)
     (address : TakenAddress) (stx sty : IpEvolvedState) (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
-  ∃ es st', Last6 mem c₀ h now address stx .Done s' es st' ∧ st' = { sty with q := st'.q } ∧
+  ∃ es st', Last6 mem c₀ h now address stx (hostIds s.host) .Done s' es st' ∧ st' = { sty with q := st'.q } ∧
     st'.q.paths.routes = sty.q.paths.routes ∧ st'.q.six = sty.q.six ∧ redirOf s'.host = redirOf s.host ∧
     s'.host.now = now
 
 /-- No event at all shows nothing. -/
 theorem Quiet6.start (at_ : RoutedAt mem c₀ h s sty) : Quiet6 mem c₀ h now s sty s.host sty.q :=
-  ⟨at_, ⟨[], .nil rfl, by simp⟩, rfl, rfl, rfl, rfl⟩
+  ⟨at_, ⟨[], .nil, by simp⟩, rfl, .refl _, rfl, rfl, rfl⟩
 
 /-- Nothing more is owed. -/
 theorem none_owed {owed more : List StackBoundary.Frame} (same : owed = owed ++ more)
@@ -57,7 +57,8 @@ theorem HeldAt.ends (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h s
       OrderedFirstHopWithStatic (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) h.routes4 h.routes6 q.paths now.val
         (if byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes) f.nextHop)
     (left : RoutedAt mem c₀ h { s with host := host' } { sty with q := q' }) (redirect : redirOf host' = redirOf host)
-    (clock : host'.now = now) (routes : q'.paths.routes = q.paths.routes) (six : q'.six = q.six) :
+    (clock : host'.now = now) (ids : hostIds host' = hostIds host) (routes : q'.paths.routes = q.paths.routes)
+    (six : q'.six = q.six) :
     Ended6 mem c₀ h now (sty.takenFor6 c₀ now p) stx sty s { s with host := host' } := by
   obtain ⟨before, run, between⟩ := quiet.first
   obtain ⟨stx0, ran, held0⟩ := held.run run between
@@ -70,12 +71,12 @@ theorem HeldAt.ends (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h s
   have time : qx.aged = now.val := by rw [state]; exact aged
   have moved := routedEv_step (c₀ := c₀) (st := { sty with q := qx }) (router := router) to_ silent ordinary other
     (fun _ => .inl time.symm) (at_.longest6 selected)
-    (by rw [taken, host_]; exact step qx with_) (by cases ev <;> first | rfl | exact ends.elim)
+    (by rw [taken, host_]; exact step qx with_)
     (by cases ev <;> first | rfl | exact ends.elim)
   rw [taken] at moved
   have rule : (routedEv ev now (sty.takenFor6 c₀ now p) router).rule = some (ev, sty.takenFor6 c₀ now p) := by
     rw [← taken]; exact routedEv_rule
-  refine ⟨_, { sty with q := q' }, .inr (.inl ⟨rfl, left, before, _, ev, router, rfl, ran, between, ends,
+  refine ⟨_, { sty with q := q' }, .inr (.inl ⟨rfl, left, before, _, ev, router, rfl, by rw [ids]; exact ran, between, ends,
     (routedEv_shows _ _ _ _).2.2.1.trans nothing, moved, ?_, ?_⟩), rfl, routes.trans quiet.same.1, six.trans quiet.same.2.1,
     redirect.trans quiet.redirect, clock⟩
   · have reason := reason qx with_ host_
@@ -111,7 +112,7 @@ theorem HeldAt.silent (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h
       rw [host_, show released qx k = sty.q from with_.released]
       exact .inl (why.imp (fun dropped => by rw [at_.inv.loopback]; exact dropped) .inl))
     (fun _ owed => none_owed owed)
-    at_ rfl clock rfl rfl
+    at_ rfl clock rfl rfl rfl
 
 /-- **The reassembly is dropped**: its packet is too long, or it asks for a message and the ring of owed messages is
 full. -/
@@ -134,7 +135,7 @@ theorem HeldAt.dropped (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ 
   refine held.ends at_ quiet aged to_ (ev := .dropReasm6 k) (router := none) nofun (by not_sets_host) id rfl trivial rfl
     (fun qx with_ => takenStep_of_plain rfl ⟨entry, with_.mem, six, .inl ⟨n, z, finished, ?_⟩, with_.released.symm⟩)
     (fun qx with_ host_ => ?_) (fun _ owed => none_owed owed)
-    quiet.left rfl clock rfl rfl
+    quiet.left rfl clock rfl rfl rfl
   · refine why.imp (fun long => ⟨rfl, long⟩) fun ⟨body, code, bytes, ecn, addressed, full, asks⟩ =>
       ⟨by rw [with_.state_eq]; exact full, body, code, bytes, ecn, asks.imp ?_ ?_⟩
     · exact fun ⟨position, walk, formed, _⟩ => ⟨position, formed, addressed, walk⟩

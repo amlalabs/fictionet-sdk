@@ -86,11 +86,8 @@ theorem deliver_ip_packet_keeps_ip_property (keep : IpAnswerKeeper P) {U : Type}
     obtain ⟨_, -, hheld⟩ := Library.bind_ok_inv hheld
     obtain ⟨⟨_, _⟩, -, hheld⟩ := Library.bind_ok_inv hheld
     simp only [Std.uncurry_apply_pair] at hheld
-    obtain ⟨⟨_, _⟩, het, hheld⟩ := Library.bind_ok_inv hheld
-    simp only [Std.uncurry_apply_pair] at hheld
-    obtain ⟨_, hrel, hheld⟩ := Library.bind_ok_inv hheld
-    cases (Library.ok_pair_inj hheld).1
-    exact (h1.trans (hErrorTaken het)).trans (keep.release hrel)
+    obtain ⟨_, hrel, het⟩ := Library.bind_ok_inv hheld
+    exact (h1.trans (keep.release hrel)).trans (hErrorTaken het)
 
 private theorem finish_ip_packet_keeps_ip {U : Type} (upperInst : Upper U)
     {st st' : Stack R MB} {l : ArrayLink} {i : StackDriven.IpState R MB} {u u' : U}

@@ -176,7 +176,7 @@ theorem emit_held4 {out out'}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
     held4 ip'.host = held4 ip.host := by
   obtain ⟨_, tick, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  iterate 3 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
   exact (ticked tick :)
 

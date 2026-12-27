@@ -45,6 +45,7 @@ theorem ip_emit_clock (here : Base ip l h) {out written : Slice U8}
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at run
   obtain ⟨⟨_, moved⟩, ticked, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
+  iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
   rw [← (Library.ok_pair_inj run).1]
   change moved.now.val = max (callTime now) ((Rfc).latest l)

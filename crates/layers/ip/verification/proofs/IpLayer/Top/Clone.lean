@@ -40,7 +40,7 @@ theorem identifications_copies : Copies id4.Identifications.Insts.CoreCloneClone
   have «until» : core.array.CloneArray.clone core.clone.CloneU64 x.until = ok x.until :=
     copies_array (c := core.clone.CloneU64) (fun _ => rfl) _ x.until
   have key : (BuiltinClone (U64 × U64)).clone x.key = ok x.key := rfl
-  simp [id4.Identifications.Insts.CoreCloneClone.clone, key, next, «until»]
+  simp [id4.Identifications.Insts.CoreCloneClone.clone, key, next, «until», lift]
 
 section
 

@@ -40,9 +40,10 @@ theorem IpNativeRoutedInv.at_ (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.
     (stored : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm) (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (anyIp : st.anyIp = c.any_ip) (addresses4 : st.addrs4 = e4)
     (routes4 : st.tried4 = r4) (routes6 : st.tried6 = r6)
-    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths) (clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths) :
+    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths) (clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths)
+    (idKey : c.ipv4_id_key = c₀.ipv4_id_key) :
     RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, g4, g6⟩ s st :=
-  { inv := inv.routed, stored, unfinished, host, anyIp, addresses4, routes4, routes6
+  { inv := inv.routed, stored, unfinished, host, anyIp, addresses4, routes4, routes6, idKey
     entries4 := noStale.resolve_left, entries6 := clean6 }
 
 section Ended
@@ -57,7 +58,7 @@ theorem _root_.IpLayerTop.Ended.native
 
 /-- The text asks of each end what IP gives. -/
 theorem _root_.IpLayerTop.Ended.accounted : AccountedRun c₀ st es st1 :=
-  runs_step_mem ended.run fun e inside _ _ one =>
+  runs_step_mem ended.run.runs fun e inside _ _ one =>
     let ⟨_, _, named, _⟩ := ended.ends e inside
     accountedStep_of_reasoned one named
 
@@ -66,7 +67,7 @@ theorem _root_.IpLayerTop.Ended.runs : Machines.Rfc.Runs (· = st) (IpNativeRout
 
 theorem _root_.IpLayerTop.Ended.none_expired (none_ : es = []) : s1 = s ∧ st1 = st := by
   subst none_
-  exact ⟨ended.idle.elim (·.2) fun some_ => absurd rfl some_.1, runs_nil_eq (init := (· = st)) ended.run⟩
+  exact ⟨ended.idle.elim (·.2) fun some_ => absurd rfl some_.1, runs_nil_eq (init := (· = st)) ended.run.runs⟩
 
 theorem _root_.IpLayerTop.Ended.now_eq (some_ : es ≠ []) : s1.host.now = clock :=
   ended.idle.elim (fun none_ => absurd none_.1 some_) (·.2)

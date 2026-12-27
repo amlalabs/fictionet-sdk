@@ -108,15 +108,15 @@ theorem ipNativeRoutedStep_floor4 {c₀ : Config} {st st' : IpEvolvedState} {e :
     | normal ev =>
       obtain ⟨⟨_, q', host, rfl⟩, -⟩ := step
       by_cases settings : ev.Reconfig
-      · have frame := Whole.HostStepAnyIds4.reconfig_frame host.1 settings
+      · have frame := Whole.HostStepAnyIds4.reconfig_frame host settings
         exact frame.2.2.2.2.2.2.2.2.2.2.2.1 ▸ held
-      · obtain ⟨⟨_, one, rfl⟩, -⟩ := host
+      · obtain ⟨_, one, rfl⟩ := host
         exact (wholeStep_floor4 (q := { st.q with sent4 := [] }) ((Whole.hostStep_iff settings).1 one) held :)
     | routed =>
-      obtain ⟨_, _, _, _, _, _, ⟨⟨_, one, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, ⟨_, one, rfl⟩, rfl⟩ := step
       exact (wholeStep_floor4 (q := { st.q with sent4 := [] }) one held :)
     | taken ev =>
-      obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, one, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, _, ⟨_, one, rfl⟩, rfl⟩ := step
       cases error : sendsError6 ev with
       | false => exact (wholeStep_floor4 (q := { st.q with sent4 := [] }) (takenStep_plain error one) held :)
       | true =>
@@ -125,7 +125,7 @@ theorem ipNativeRoutedStep_floor4 {c₀ : Config} {st st' : IpEvolvedState} {e :
         | completeReasmReject6 => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := one; exact held
         | _ => cases error
     | routedWrap4 =>
-      obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨⟨_, one, rfl⟩, -⟩, rfl⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨_, one, rfl⟩, rfl⟩, rfl⟩ := step
       exact (wholeStep_floor4 (q := { st.q with sent4 := [], paths := _ }) one held :)
     | routedWrap6 =>
       obtain ⟨_, _, _, _, rfl, _, _, _, ⟨_, one, rfl⟩, rfl⟩ := step

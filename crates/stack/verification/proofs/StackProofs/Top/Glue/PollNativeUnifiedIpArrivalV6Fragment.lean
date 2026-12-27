@@ -41,22 +41,22 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
   have fit := (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual))
   have shown := post.shows
   have run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' } :=
-    runs_step_mem post.run fun e inside _ _ one => .of_reasoned one (shown.above e inside)
+    runs_step_mem post.run.runs fun e inside _ _ one => .of_reasoned one (shown.above e inside)
   have shows : UnifiedFragmentSuffix c₀ h [.below (.Packet (.Ipv6 p mc))] es :=
     .of_shows (steps_of_judged run) shown (fun e inside => ⟨_, post.events e inside⟩)
       (by simp [tookBelow, RfcFormIpReading.ipReading, ipWire_eq_ev]) rfl rfl rfl
   have timed : r.At (callTime now) es := at_callTime shown.timed
   refine ⟨a, s', actual, by rcases post.arrival with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> trivial, .inl ?_⟩
   rcases post.arrival with ⟨rfl, left⟩ | ⟨rfl, held, e, inside, stamped⟩
-  · obtain ⟨extra, q, here, _, tail, at_, onTime⟩ := atSt.close_v6_fragment htail run shows left table fit.settled
-      fit.limit4_eq redirect routes admitted timed
+  · obtain ⟨extra, q, here, _, tail, at_, onTime⟩ := atSt.close_v6_fragment htail run (post.run.mono And.left) shows left table
+      fit.settled fit.limit4_eq redirect routes admitted timed
       (atSt.in_time (clock.imp_left fun ⟨same, untimed⟩ => ⟨same, congrArg (·.q) (post.still untimed), untimed⟩))
     exact ⟨es ++ extra, fun _ => ⟨⟨_, _, _, _, _, _, here⟩, tail⟩, by rw [clocked]; exact at_,
       by rw [clocked]; exact onTime, (fun no => by cases no), (fun _ no => by cases no)⟩
   · have atNow : s'.host.now = callNow now := clock.resolve_left fun ⟨_, untimed⟩ => by
       cases (untimed e inside).symm.trans stamped
-    obtain ⟨onTime, holds⟩ := atSt.held_v6_fragment htail now run shows held table fit.settled fit.limit4_eq
-      redirect routes admitted atNow timed
+    obtain ⟨onTime, holds⟩ := atSt.held_v6_fragment htail now run (post.run.mono And.left) shows held table
+      fit.settled fit.limit4_eq redirect routes admitted atNow timed
     exact ⟨es, fun no => absurd rfl no, by rw [clocked]; exact timed, by rw [clocked]; exact onTime, fun _ => holds,
       (fun _ no => by cases no)⟩
 

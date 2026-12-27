@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftBase
 import IpLayer.Top.Admission.Arrive4
 import IpLayer.Top.Admission.Words4
 import IpLayer.Top.Error4.EndReply
+import IpLayer.Top.Runs.Counted4
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
 
 /-! # The host and the event of an IPv4 arrival, with `any_ip` on or off
@@ -173,6 +174,13 @@ theorem arrivalEv4_reads (ev : Whole.Ev) (t : U64) (address : TakenAddress) (sg4
   unfold arrivalEv4
   cases address.v4 <;> cases sg4 <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
+/-- The event does to the Identification counters what the model step does. -/
+theorem arrivalEv4_ids {ev : Whole.Ev} {st' : IpEvolvedState} {i i' : Whole.Ids4} (t : U64) (address : TakenAddress)
+    (sg4 : Option U32) (ids : IpLayerId4.IdsStep c₀ st.q i ev st'.q i') :
+    RoutedIds c₀ st i (arrivalEv4 ev t address sg4) st' i' := by
+  unfold arrivalEv4
+  cases address.v4 <;> cases sg4 <;> exact ids
+
 /-- What the stack takes in for a datagram, the state of the relation may take in at its clock. -/
 theorem takenFor4_taking (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (host : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6)
@@ -226,7 +234,6 @@ theorem arrivalEv4_step {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 
         (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices q ev q')
     (other : endsReasm4 ev = false := by rfl)
     (quiet : ¬ ev.SetsHost := by not_sets_host)
-    (silent : ev.readsIds4 = false := by reads_no_ids4)
     (stays : ({ st with q := q } : IpEvolvedState).after ev q' = { st with q := q' } := by rfl) :
     IpNativeRoutedStep c₀ { st with q := q } (arrivalEv4 ev t address sg4) { st with q := q' } := by
   rw [← stays]
@@ -234,17 +241,17 @@ theorem arrivalEv4_step {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 
   cases named : address.v4 with
   | some d =>
     refine ⟨⟨quiet, ordinary, clock, taking, selected, (fun _ no => by cases no), q', ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
-    rw [host]; exact .quietTaken step silent
+    rw [host]; exact .of_taken step
   | none =>
     rw [none_ named, hostConfigTaking_none, takenStep_self] at step
     cases sg4 with
     | none =>
-      refine ⟨(IpEvolvedStep.normal quiet q' ordinary ?_ silent), IpEvolvedEv.noEnd4 other⟩
+      refine ⟨(IpEvolvedStep.normal quiet q' ordinary ?_), IpEvolvedEv.noEnd4 other⟩
       change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
       rw [host]; exact step
     | some gw =>
       refine ⟨⟨quiet, ordinary, clock, selected, (fun _ no => by cases no), q', ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
-      rw [host]; exact .quiet step silent
+      rw [host]; exact .of_step step
 
 /-- With `any_ip` off nothing is taken in. -/
 theorem takenFor4_off {host : StackDifftest.StackHost R MB} (off : host.config.any_ip = false)

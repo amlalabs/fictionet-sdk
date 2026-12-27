@@ -89,9 +89,11 @@ structure PreparePost
         max (min now.val (U64.max - 1)) s.host.now.val < U64.max →
         (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.deadline < U64.max) →
         activeSlots mem s' < activeSlots mem s
-  /-- The ageing of the learned estimates, the drops and then the expiries run from `q` to `q'`. -/
-  runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
+  /-- The ageing of the learned estimates, the drops and then the expiries run from `q` to `q'`, and only the expiries
+  draw Identifications. -/
+  ids : IpLayerId4.IdsRun (hostOf c e4 e6 g4 g6) c q (IpLayerId4.hostIds s.host)
         (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es) q'
+        (IpLayerId4.hostIds s'.host)
   /-- The events take and give nothing and are at the call's time. -/
   silent : ∀ e ∈ ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es,
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
@@ -117,6 +119,16 @@ structure PreparePost
               (q'.paths.sendLimit (q'.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 f.bytes)))
   /-- No reassembly left is due at the call's time. -/
   not_due : ∀ kr ∈ q'.reasm, max (min now.val (U64.max - 1)) s.host.now.val < kr.2.deadline
+
+/-- The run of the events. -/
+theorem PreparePost.runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q' : Whole.State}
+    {now : U64} {o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
+    {ag es : List Whole.Ev} {ds : List StackBoundary.Frame}
+    (post : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) :
+    Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
+      (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es) q' :=
+  post.ids.runs
 
 /-- What `Ip.prepare` answers and leaves, with the facts `PreparePost` states about them. -/
 structure PrepareOut
@@ -169,12 +181,13 @@ theorem ip_prepare_out
   have callClockLt : max (callNow now).val s.host.now.val < U64.max :=
     max_lt (Nat.lt_of_le_of_lt hn_le (Nat.sub_lt (Nat.zero_lt_of_lt hnow_lt) (by decide))) hnow_lt
   -- The path MTU clock, and the learned estimates aged to it.
-  obtain ⟨h0c, qa, ag, hclk, hc_eq, hinvc, hruns_ag, hag_io, hag_nil, hag_cons, hqa_shape, hqa_aged,
+  obtain ⟨h0c, qa, ag, hclk, hc_eq, hinvc, hruns_ag, hag_silent, hag_io, hag_nil, hag_cons, hqa_shape, hqa_aged,
       hc_max⟩ : ∃ (h0c : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qa : Whole.State) (ag : List Whole.Ev),
       Host.path_mtu_clock mem h0 (callNow now) = ok h0c ∧
       h0c = { s.host with want_wake := ww1, now := h0c.now } ∧
       IpInv mem c e4 e6 g4 g6 { s with host := h0c } qa ∧
       Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) ag qa ∧
+      (∀ e ∈ ag, e.Silent4) ∧
       (∀ e ∈ ag,
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = [] ∧
@@ -197,7 +210,8 @@ theorem ip_prepare_out
         IpLayerV4.ipInv_with_now hinv0 eff hge (heffT ▸ callClockLt)
       obtain ⟨ev, qa, hage⟩ := IpLayerAge.ip_age hinv_c eff.val
         (Nat.le_trans hinv.agedLe hge) (le_refl _)
-      refine ⟨{ h0 with now := eff }, qa, [ev], ?_, rfl, hage.inv, ?_, ?_, fun h => absurd h (List.cons_ne_nil _ _),
+      refine ⟨{ h0 with now := eff }, qa, [ev], ?_, rfl, hage.inv, ?_,
+        List.forall_mem_singleton.mpr hage.silent4, ?_, fun h => absurd h (List.cons_ne_nil _ _),
         fun _ => heffT, (by rw [hage.aged_eq]; exact hage.state_eq), fun _ => ?_, ?_⟩
       · rw [IpLayerPmtu.path_mtu_clock_eq, ite_eq_left learned, htick, bind_ok]; rfl
       · exact IpLayerFrontFitting.runs_cons hage.step (.nil rfl)
@@ -212,7 +226,7 @@ theorem ip_prepare_out
         omega
     · have hidle : Host.path_mtu_clock mem h0 (callNow now) = ok h0 := by
         rw [IpLayerPmtu.path_mtu_clock_eq, ite_eq_right learned]
-      refine ⟨h0, q, [], hidle, rfl, hinv0, .nil rfl, fun _ h => (by cases h), fun _ => ⟨rfl, rfl⟩,
+      refine ⟨h0, q, [], hidle, rfl, hinv0, .nil rfl, fun _ h => (by cases h), fun _ h => (by cases h), fun _ => ⟨rfl, rfl⟩,
         fun h => absurd rfl h, rfl, fun h6 => ?_, rfl⟩
       exact absurd (by simp [h6]) learned
   have hc_icmp : h0c.icmp = s.host.icmp := by rw [hc_eq]
@@ -289,7 +303,7 @@ theorem ip_prepare_out
   have hnow_nil2 := hexpPost.now_kept; have hnow_cons2 := hexpPost.now_eq
   have hact2 := hexpPost.active_slots; have hlen2 := hexpPost.icmp_len_le
   have hsub2 := hexpPost.reasm_sub; have hearl2 := hexpPost.earliest_after
-  have hprog2 := hexpPost.progress; have hruns2 := hexpPost.runs; have hio2 := hexpPost.io
+  have hprog2 := hexpPost.progress; have hruns2 := hexpPost.ids.runs; have hio2 := hexpPost.io
   have hndue2 := hexpPost.not_due; have hgrow2 := hexpPost.grows
   have hexp' :
       (if s.reasm.earliest != core.num.U64.MAX then do
@@ -448,7 +462,7 @@ theorem ip_prepare_out
       count_eq := by rw [hhost]; exact hcnt_s2,
       deferral := hdeferral, retry_wait := hwaiting, deferred_none := ho_dead, now_idle := ?_,
       now_moved := ?_, active_eq := ?_, owed_len_le := ?_, owed_kept := ?_, reasm_sub := ?_, earliest_gt := ?_, earliest_late := ?_,
-      progress := ?_, runs := ?_, silent := ?_, none_left := ?_,
+      progress := ?_, ids := ?_, silent := ?_, none_left := ?_,
       none_left_deferred := hleft_deferred,
       owed_nil_none := ?_, none_owed_nil := hnone_nil, front := ?_, not_due := ?_ } }⟩
   all_goals try rw [← callNow_val]
@@ -495,7 +509,25 @@ theorem ip_prepare_out
     rw [hactive]
     exact hprog2 (by rw [ht1]; exact hle) (by rw [ht1]; exact hlt)
       (hdl.imp id (fun hdl kr hkr => hdl kr (by rw [← hq1reasm]; exact hkr)))
-  · rw [List.append_assoc]; exact runs_append hruns_ag (runs_append hruns1 hruns2)
+  · have same : h1.ident4 = s.host.ident4 := by rw [hsettlePost.ident4_eq, hc_eq]
+    have clock : ag ++ ds.map (Whole.Ev.outTooBig (max (callNow now).val s.host.now.val)) = [] → h1.now = s.host.now := by
+      intro none_
+      obtain ⟨no_age, no_drop⟩ := List.append_eq_nil_iff.mp none_
+      rw [hnow_nil1 (List.map_eq_nil_iff.mp no_drop), (hag_nil no_age).1]
+    have later : s.host.now.val ≤ h1.now.val := by
+      by_cases hd : ds = []
+      · rw [hnow_nil1 hd]
+        by_cases hag : ag = []
+        · exact (congrArg (·.now.val) (hag_nil hag).1).ge
+        · exact (hag_cons hag).ge.trans' (Nat.le_max_right _ _)
+      · exact (hnow_cons1 hd).ge.trans' (Nat.le_max_right _ _)
+    refine runs_append (IpLayerId4.IdsRun.silent (runs_append hruns_ag hruns1) (fun e he => ?_)
+      (IpLayerId4.hostIds_idle same later) fun none_ => ?_) hexpPost.ids
+    · rcases List.mem_append.mp he with aged | dropped
+      · exact hag_silent e aged
+      · obtain ⟨_, _, rfl⟩ := List.mem_map.mp dropped
+        trivial
+    · exact IpLayerId4.hostIds_same same (clock none_)
   · intro e he
     rcases List.mem_append.mp he with h | h
     · rcases List.mem_append.mp h with h | h

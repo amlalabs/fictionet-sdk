@@ -70,7 +70,7 @@ theorem ipEvolvedStep_tables {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : Na
     (st'.routes4, st'.routes6) = (st.routes4, st.routes6) := by
   cases e with
   | commit | setting => cases timed
-  | _ => simp only [IpEvolvedStep, TableByReport, IpEvolvedMove, IpEvolvedMoveIds4] at step; grind
+  | _ => simp only [IpEvolvedStep, TableByReport, IpEvolvedMove] at step; grind
 
 /-- An event with a time of its own leaves every setting as it was, the RFC state's loopback
 setting, IPv4 reassembly timeout and IPv4 default gateway included. -/
@@ -84,12 +84,12 @@ theorem ipEvolvedStep_keeps_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
     cases e with
     | normal ev =>
       obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs
-      exact (Whole.HostStepAnyIds4.gateway4 hst.1).trans (gateway4_after_of_not_setsHost (not_setsHost_of_timed (ev := ev) timed) _)
+      exact (Whole.HostStepAnyIds4.gateway4 hst).trans (gateway4_after_of_not_setsHost (not_setsHost_of_timed (ev := ev) timed) _)
     | routed ev _ _ _ =>
-      obtain ⟨_, _, _, _, _, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩ := hs
+      obtain ⟨_, _, _, _, _, _, ⟨q', hst, rfl⟩, rfl⟩ := hs
       exact (Whole.step_gateway4 hst :)
     | taken ev _ _ _ _ =>
-      obtain ⟨_, _, _, _, _, _, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩ := hs
+      obtain ⟨_, _, _, _, _, _, _, ⟨q', hst, rfl⟩, rfl⟩ := hs
       exact (ipEvolved_takenStep_gateway4 hst :)
     | routedWrap4 _ _ _ _ _ => exact ipEvolvedStep_routedWrap4_gateway4 hs
     | routedWrap6 _ _ _ _ => exact ipEvolvedStep_routedWrap6_gateway4 hs
@@ -100,17 +100,17 @@ theorem ipEvolvedStep_keeps_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
     cases e with
     | normal ev =>
       obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs
-      obtain ⟨lb, tm⟩ := Whole.HostStepAnyIds4.loopback_timeout4 hst.1
+      obtain ⟨lb, tm⟩ := Whole.HostStepAnyIds4.loopback_timeout4 hst
       obtain ⟨lb', tm'⟩ := lbto_after_of_not_setsHost (not_setsHost_of_timed (ev := ev) timed) st.q.loopback
         st.q.timeout4
       exact ⟨lb.trans lb', tm.trans tm'⟩
     | routed ev _ _ _ =>
-      obtain ⟨_, _, _, _, _, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩ := hs
+      obtain ⟨_, _, _, _, _, _, ⟨q', hst, rfl⟩, rfl⟩ := hs
       obtain ⟨lb', tm'⟩ := lbto_after_of_not_setsHost (not_setsHost_of_timed (ev := ev) timed) st.q.loopback
         st.q.timeout4
       exact ⟨(Whole.step_loopback hst).trans lb', (Whole.step_timeout4 hst).trans tm'⟩
     | taken ev _ _ _ _ =>
-      obtain ⟨_, _, _, _, _, _, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩ := hs
+      obtain ⟨_, _, _, _, _, _, _, ⟨q', hst, rfl⟩, rfl⟩ := hs
       obtain ⟨lb, tm⟩ := ipEvolved_takenStep_lbto hst
       obtain ⟨lb', tm'⟩ := lbto_after_of_not_setsHost (not_setsHost_of_timed (ev := ev) timed) st.q.loopback
         st.q.timeout4

@@ -52,7 +52,7 @@ private theorem transport_wrap_v4_suffix
       NativeTransportWrapSuffix c₀ e4₀ g4 g6 six₀ ctor s s' l h rq hd now out out' := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   obtain ⟨selected, s', out', dg, actual, wroteLen, suffix, clock, _,
-      _, _, _, _, _, _, inv, noStale, wrapStep⟩ :=
+      _, _, ids, _, _, _, inv, noStale, wrapStep⟩ :=
     ipNativeRoutedInv_wrap4_of_header atSt.inv atSt.aged
       atSt.hostConfig_eq (by rw [atSt.cfgBase]) (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination header now out length
   have fitted := SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws actual).mono fun _ _ => IpLayerTop.Wrapped.fitted)
@@ -75,10 +75,7 @@ private theorem transport_wrap_v4_suffix
     refine ⟨(IpEvolvedStep.normal id q₂ (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
     change Whole.Step (st.hostConfig c₀) ipChoices q₁ _ q₂
     rwa [atSt.hostConfig_eq]
-  have localRun : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q₂ } := by
-    have initial : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [] st :=
-      .nil rfl
-    exact .snoc (.snoc initial wrapStep') ageStep
+  have localRun := (CountedRun.one (c₀ := c₀) wrapStep' ids).snoc (i' := IpLayerId4.hostIds s'.host) ageStep (.still rfl)
   have eff : s'.host.now.val = r.clock l now := by
     rw [clock, show r.clock l now = max (callTime now) (r.latest l) by rfl, ← atSt.now_eq]
   have timed : r.At (r.clock l now) es := by
@@ -109,20 +106,17 @@ private theorem transport_wrap_v4_suffix
     exact noStale.imp id (fun h entry member ipv4 => h entry (routes ▸ member) ipv4)
   have clean' : IpNativeStaticRoutes6Clean r6 q₂.paths :=
     atSt.clean6.of_same_routes routes
-  have reached := atSt.of_routed_suffix_with_paths localRun (atSt.hops_after localRun)
+  have reached := atSt.of_routed_suffix_with_paths localRun (atSt.hops_after localRun.runs)
     after fitted.settled fitted.limit4_eq (Prod.mk.inj (wrap_held4 actual)).2.trans noStale' clean'
     (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down rfl
-    (atSt.control.after localRun) (by simp [xs])
+    (atSt.control.after localRun.runs) (by simp [xs])
   have frameEvent : NativeTransportFrameEvent s'.host.now.val s.host.now.val
       (sendOf rq (wire (out.val.drop hd.len.val))) frame ev := by
     rw [← atSt.aged]
     exact .v4 _ selected dg (redirOf s.host)
   refine ⟨s', out', actual, ev, k4, k6, frameEvent, wroteLen, suffix,
     ⟨c, e4, e6, r4, r6, _, reached⟩, timed,
-    ipNativeRouted_onTime_of_runs atSt.runsInit
-      (fun k a member _ => atSt.inv.sound k a member)
-      reached.runsInit after.heldNone
-      (after.owedFits atSt.mtu_eq_base) timed⟩
+    atSt.onTime reached timed⟩
 
 private theorem transport_wrap_v6_suffix
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
@@ -138,7 +132,7 @@ private theorem transport_wrap_v6_suffix
     ∃ s' out', (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
       NativeTransportWrapSuffix c₀ e4₀ g4 g6 six₀ ctor s s' l h rq hd now out out' := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-  obtain ⟨selected, s', out', actual, wroteLen, suffix, clock, _, redirect, inv, wrapStep⟩ :=
+  obtain ⟨selected, s', out', actual, wroteLen, suffix, clock, _, redirect, ident, inv, wrapStep⟩ :=
     ipNativeRoutedInv_wrap6_of_header atSt.inv atSt.aged
       atSt.sendView destination header now admitted out length
   have fitted := SameFitted.of ((IpLayerTop.wrap_reads StackDriven.ipMem_laws actual).mono fun _ _ => IpLayerTop.Wrapped.fitted)
@@ -160,10 +154,9 @@ private theorem transport_wrap_v6_suffix
     refine ⟨(IpEvolvedStep.normal id q₂ (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
     change Whole.Step (st.hostConfig c₀) ipChoices q₁ _ q₂
     rwa [atSt.hostConfig_eq]
-  have localRun : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q₂ } := by
-    have initial : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [] st :=
-      .nil rfl
-    exact .snoc (.snoc initial wrapStep') ageStep
+  have localRun := (CountedRun.one (c₀ := c₀) wrapStep' (.silent rfl
+    (IpLayerId4.hostIds_idle ident (by rw [clock]; exact Nat.le_max_right _ _)))).snoc
+    (i' := IpLayerId4.hostIds s'.host) ageStep (.still rfl)
   have eff : s'.host.now.val = r.clock l now := by
     rw [clock, show r.clock l now = max (callTime now) (r.latest l) by rfl, ← atSt.now_eq]
   have timed : r.At (r.clock l now) es := by
@@ -189,7 +182,7 @@ private theorem transport_wrap_v6_suffix
   have down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀)) := by
     apply List.Forall₂.cons _ .nil
     simp [RfcFormIpReading.ipReading, frame, ipAddrOf_eq, ipWire_eq_ev]
-  have reached := atSt.of_routed_suffix localRun (atSt.hops_after localRun)
+  have reached := atSt.of_routed_suffix localRun (atSt.hops_after localRun.runs)
     after fitted.settled fitted.limit4_eq redirect
     (by rw [shape]) (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down
     (taken := by simp [xs])
@@ -199,10 +192,7 @@ private theorem transport_wrap_v6_suffix
     exact .v6 _ selected
   refine ⟨s', out', actual, ev, k4, k6, frameEvent, wroteLen, suffix,
     ⟨c, e4, e6, r4, r6, _, reached⟩, timed,
-    ipNativeRouted_onTime_of_runs atSt.runsInit
-      (fun k a member _ => atSt.inv.sound k a member)
-      reached.runsInit after.heldNone
-      (after.owedFits atSt.mtu_eq_base) timed⟩
+    atSt.onTime reached timed⟩
 
 /-- The actual native wrap extends the same reached IP history with the
 request-indexed transport event and the corresponding native age event. -/

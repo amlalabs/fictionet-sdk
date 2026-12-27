@@ -32,7 +32,8 @@ theorem tcp_destination_nonzero {p : PublicProfile} {m : PublicModel p} (reached
     ¬ ∀ octet ∈ wireOf (tcpDgDestination dg.endpoints), octet = 0 := by
   intro zeros
   obtain ⟨rfl, d, made, reads⟩ := tcp_received reached came
-  obtain ⟨_, runs⟩ := reached.ip.allowed
+  obtain ⟨_, drawn⟩ := reached.ip.allowed
+  have runs := ipNativeRoutedRfcIds4_allowed drawn
   have wire := RfcFormIpReading.ipReading_transport_wire dg 6#u8 _ reads
   unfold RfcFormIpReading.ipDatagramWire at wire
   rcases reads.2 with four | six

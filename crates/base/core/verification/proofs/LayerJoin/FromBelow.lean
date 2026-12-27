@@ -231,18 +231,14 @@ variable {L U Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' N KL KU Lesson : Type}
   {P : Bl → Prop}
 
 /-- The lower layer's half of a join's lessons keeps what came from below:
-telling it a lesson, or releasing its held unit, takes nothing from below. -/
-theorem HeldLessons.fromBelow (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid) :
-    HeldLessons lo up tells learns (fun s h => I₁ s h ∧ FromBelow P h) I₂ backM backU okT valid where
+telling it a lesson takes nothing from below. -/
+theorem HeldLessons.fromBelow (lessons : HeldLessons up tells learns I₁ I₂ backU okT valid) :
+    HeldLessons up tells learns (fun s h => I₁ s h ∧ FromBelow P h) I₂ backU okT valid where
   learned := lessons.learned
   told := by
     rintro l h now x hok ⟨i, fb⟩ hv
     obtain ⟨l', e, i'⟩ := lessons.told hok i hv
     exact ⟨l', e, i', fb⟩
-  release := by
-    rintro l l' h h' now x k hok held e ⟨i, fb⟩ hv
-    obtain ⟨l₁, l₂, et, er, i'⟩ := lessons.release hok (held.mono fun _ _ j => j.1) e i hv
-    exact ⟨l₁, l₂, et, er, i', fb⟩
   held := lessons.held
 
 /-- `HeldLessons.fromBelow` with the upper layer's `compat`. -/
@@ -258,7 +254,6 @@ theorem JoinLessons.upperFromBelow {P : Ab → Prop}
     obtain ⟨o, u', e, i', good⟩ := lessons.learned i
     exact ⟨o, u', e, ⟨i', fb⟩, good⟩
   told := lessons.told
-  release := lessons.release
   held := fun hok k => by
     obtain ⟨-, -, -, fb⟩ := k.drop
     obtain ⟨o, u', e, k', good⟩ := lessons.held hok (k.mono fun _ _ j => j.1)

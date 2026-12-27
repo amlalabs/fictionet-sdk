@@ -165,9 +165,9 @@ theorem emit_keeps_routing {out out' : Slice U8}
       ok (next, out')) :
     KeepsRouting ip.host next.host := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at run
-  iterate 2
-    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-    simp only [Std.uncurry_apply_pair] at run
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
   cases (Library.ok_pair_inj run).1
   exact .trans (tick_keeps (by assumption)) (by same_routing)
 

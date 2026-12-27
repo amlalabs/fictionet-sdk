@@ -6,7 +6,6 @@ import IpLayer.Top.Admission.Class4
 import IpLayer.Top.Routes.Select4
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import StackProofs.Top.Glue.PollEntryIpConfiguredReasmWire
-import IpLayer.Top.Error4.Send
 
 /-! The IPv4 host after its clock went on, on `IpEvolvedInv`. -/
 

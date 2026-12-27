@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollAnyIpSend6Event
-import StackProofs.Top.Glue.PollEntryIpNativeHeader
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
+import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import IpLayer.Top.NotOwnAnswer6
 
 /-! The header the host gives an IPv6 send, from any source it sends from: what the header says,

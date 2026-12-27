@@ -106,7 +106,7 @@ theorem Routers6.step (known : Routers6 R st) (names : NamesRouters c R e) (step
     replace step := step.1
     cases ev with
     | normal =>
-      obtain ⟨⟨quiet, _, ⟨⟨_, host, rfl⟩, -⟩, rfl⟩, same⟩ := step
+      obtain ⟨⟨quiet, _, ⟨_, host, rfl⟩, rfl⟩, same⟩ := step
       exact known.kept same rfl (hostStep_routes6 (q := { st.q with sent4 := [] }) quiet known.gateways known.routes host :)
     | commit change =>
       obtain ⟨fits, rfl⟩ := step
@@ -121,12 +121,12 @@ theorem Routers6.step (known : Routers6 R st) (names : NamesRouters c R e) (step
       · cases report <;> exact ⟨known.gateway, known.link, known.static, known.routes.filter _⟩
     | routed =>
       have table := (IpEvolvedStep.move step).keeps_table (by simp) (by simp) (by simp)
-      obtain ⟨-, -, -, -, chosen, _, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨-, -, -, -, chosen, _, ⟨_, whole, rfl⟩, rfl⟩ := step
       exact known.kept table.1 rfl (takenStep_toward (q := { st.q with sent4 := [] })
         (takenStep_self.2 whole) (known.withStatic chosen) nofun known.routes :)
     | taken _ _ address sg4 sg6 =>
       have table := (IpEvolvedStep.move step).keeps_table (by simp) (by simp) (by simp)
-      obtain ⟨-, -, -, -, -, chosen, _, ⟨⟨_, taken, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨-, -, -, -, -, chosen, _, ⟨_, taken, rfl⟩, rfl⟩ := step
       exact known.kept table.1 rfl (takenStep_toward (q := { st.q with sent4 := [] })
         (wide := hostConfigTaking (hostConfigWithStatic (st.hostConfig c) sg4 sg6) address) taken
         (known.withStatic (sg4 := sg4) chosen) nofun known.routes :)
@@ -184,15 +184,15 @@ theorem Routers6.asked (known : Routers6 R st) (step : IpNativeRoutedStep c st e
     replace step := step.1
     cases e with
     | normal e =>
-      obtain ⟨⟨-, _, ⟨⟨_, step, -⟩, -⟩, -⟩, -⟩ := step
+      obtain ⟨⟨-, _, ⟨_, step, -⟩, -⟩, -⟩ := step
       have plain : ¬ e.Reconfig := by
         rcases unsent_event asked gave with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact id
       exact unsent_toward (takenStep_self.2 ((Whole.hostStep_iff plain).1 step)) known.gateways known.routes asked gave six
     | routed =>
-      obtain ⟨-, -, -, -, chosen, _, ⟨⟨_, step, -⟩, -⟩, -⟩ := step
+      obtain ⟨-, -, -, -, chosen, _, ⟨_, step, -⟩, -⟩ := step
       exact unsent_toward (takenStep_self.2 step) (known.withStatic chosen) known.routes asked gave six
     | taken _ _ _ sg4 =>
-      obtain ⟨-, -, -, -, -, chosen, _, ⟨⟨_, step, -⟩, -⟩, -⟩ := step
+      obtain ⟨-, -, -, -, -, chosen, _, ⟨_, step, -⟩, -⟩ := step
       exact unsent_toward step (known.withStatic (sg4 := sg4) chosen) known.routes asked gave six
     | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, -⟩ := step; exact absurd (List.mem_singleton.mp asked) nofun
     | routedWrap6 => obtain ⟨_, _, _, _, rfl, -⟩ := step; exact absurd (List.mem_singleton.mp asked) nofun

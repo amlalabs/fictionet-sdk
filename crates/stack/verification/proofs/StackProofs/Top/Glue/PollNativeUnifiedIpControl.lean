@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeUnifiedIpWakeReassembly
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
@@ -39,49 +40,19 @@ theorem IpNativeUnifiedRel.set_acquiring4_step
   have hSet : Ip.set_acquiring4 (ipMem R MB) s enabled = ok s' := by
     unfold Ip.set_acquiring4; cases enabled <;> rfl
   let q' : Whole.State := { st.q with acquiring4 := enabled }
-  have hRuns' := atSt.snoc_normal (q' := q') (ev := .setAcquiring4 enabled) rfl (by simp [Whole.Ev.Reconfig])
-  have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀
-      (l ++ [.evolved (.normal (.setAcquiring4 enabled))]) { st with q := q' } :=
-    runs_any_start hRuns'
   have hInv' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
     { atSt.inv with
       pmax := atSt.inv.pmax.frame rfl rfl rfl
       routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩
       acquiring4 := by cases enabled <;> rfl }
-  let event : IpNativeRoutedEv := .evolved (.normal (.setAcquiring4 enabled))
-  have hB : ipNativeRoutedBelow c₀ event = [] := rfl
-  have hA : ipNativeRoutedAbove c₀ event = [.setAcquiring4 enabled] := rfl
-  have hU : ipNativeRoutedUp c₀ event = [] := rfl
-  have hD : ipNativeRoutedDown c₀ event = [] := rfl
-  have actualAbove : tookAbove RfcFormIpReading.ipReading ([] ++ h)
-      [.above (.call (.acquiring enabled))] = [.setAcquiring4 enabled] := rfl
-  have hKept' : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
-      (l ++ [event])
-      (h ++ [.above (.call (.acquiring enabled))]) := by
-    refine ⟨⟨_, hRunsInit'⟩, ?_, ?_, ?_, ?_⟩
-    · simpa [tookBelow_append, tookBelow, ipNativeRoutedRfc, Machines.Rfc.ofSteps,
-        hB, List.flatMap_append] using atSt.kept.below
-    · change (l ++ [event]).flatMap (ipNativeRoutedAbove c₀) =
-        tookAbove RfcFormIpReading.ipReading [] (h ++ [.above (.call (.acquiring enabled))])
-      rw [List.flatMap_append, List.flatMap_singleton, hA, tookAbove_append, actualAbove]
-      exact congrArg (· ++ [Whole.FromTransport.setAcquiring4 enabled]) atSt.kept.above
-    · simpa [Machines.Rfc.madeUp, ups_append, ups, Ev.asUp, List.filterMap_cons, List.filterMap_nil,
-        ipNativeRoutedRfc, Machines.Rfc.ofSteps, hU, List.flatMap_append]
-        using atSt.kept.up
-    · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
-        List.filterMap_nil, ipNativeRoutedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using atSt.kept.down
-  exact ⟨s', hSet, rfl, c, e4, e6, r4, r6, { st with q := q' }, { atSt with
-    tables := .trans (by keeps_tables) atSt.tables
-    places := atSt.places.kept (by keeps_places), runs := hRuns', inv := hInv'
-    kept := hKept'
-    control := atSt.control.step (atSt.step_normal (q' := q') (ev := .setAcquiring4 enabled) rfl (by simp [Whole.Ev.Reconfig]))
-    left := atSt.left.append (by simp)
-    noRedirect := atSt.noRedirect_after
-    hops := atSt.hops_step (atSt.step_normal (q' := q') (ev := .setAcquiring4 enabled) rfl (by simp [Whole.Ev.Reconfig]))
-    errors := atSt.errors_after
-    now_eq := by
+  have ids := CountedRun.one (c₀ := c₀) (i' := IpLayerId4.hostIds s'.host)
+    (atSt.step_normal (q' := q') (ev := .setAcquiring4 enabled) rfl (by simp [Whole.Ev.Reconfig])) (.still rfl)
+  exact ⟨s', hSet, rfl, c, e4, e6, r4, r6, _, atSt.of_routed_suffix (xs := [.above (.call (.acquiring enabled))]) ids
+    (atSt.hops_after ids.runs) hInv' (by same_settled) rfl rfl rfl atSt.v6_entries
+    (by
       show s.host.now.val = _
-      rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩
+      rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero])
+    atSt.aged rfl rfl .nil .nil⟩
 
 theorem ipNativeUnifiedRel_pull_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -159,17 +130,13 @@ theorem ipNativeUnifiedRel_wake_or_finishes
   intro r
   obtain ⟨w, hw_ok, before⟩ := ipNativeUnifiedRel_wake_by_reassembly rel
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  refine ⟨w, hw_ok, fun ⟨ext0, _, hlogFin0⟩ t => ?_⟩
-  have hlog : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l := fun pre e post st' tx heq hpre htx =>
-    hlogFin0 pre e (post ++ ext0) st' tx (by simp [heq, List.append_assoc]) hpre htx
-  have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
+  refine ⟨w, hw_ok, fun ⟨_, finished⟩ t => ?_⟩
   by_cases hov : st.q.Overdue t
   · obtain ⟨k, r0, hm, _, hlt⟩ := hov
     obtain ⟨finite, due⟩ := before st atSt.runsInit k r0 hm
     exact Or.inl ⟨finite, due.trans_lt hlt⟩
-  · exact Or.inr (ipNativeRouted_finishes_of_not_overdue atSt.runsInit hlog
-      atSt.inv.heldNone
-      (atSt.inv.owedFits hMtu) t hov)
+  · exact Or.inr (ipNativeRouted_finishes_of_not_overdue atSt.floor atSt.runs (.of_finishes finished)
+      atSt.inv.heldNone (atSt.inv.owedFits atSt.mtu_eq_base) t hov)
 
 theorem ipNativeUnifiedRel_wake_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}

@@ -83,7 +83,7 @@ noncomputable def hostNewState {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _} (confi
     has_pmtu4 := false
     has_pmtu6 := false
     ident4 := ⟨EndpointsProofs.foldKey config.ipv4_id_key, Std.Array.repeat 64#usize 0#u16,
-      Std.Array.repeat 64#usize 0#u64⟩
+      Std.Array.repeat 64#usize 0#u64, 0#u64⟩
     link_mtu6 := 0#u32
     acquiring4 := Acquiring.No
     pmtu4 := w.pmtu4Back w.pmtu4Filled

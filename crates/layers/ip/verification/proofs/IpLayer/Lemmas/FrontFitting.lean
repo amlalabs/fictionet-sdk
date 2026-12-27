@@ -49,7 +49,6 @@ theorem ipInv_with_now
         ip_frame_rest
         case limitLeNow => exact Nat.le_trans hinv.limitLeNow hge
         case nowBelowMax => exact hlt
-        case sent4Ids => exact hinv.sent4Ids.advance hge
         case agedLe => exact Nat.le_trans hinv.agedLe hge)
 
 end IpLayerV4
@@ -129,13 +128,33 @@ structure SettleDrops
     (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [] ∧
     (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
     (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t
+  /-- They touch no counter of IPv4 Identifications. -/
+  ag_silent : ∀ e ∈ ag, e.Silent4
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) pre q0
   state_eq : q0 = { q with owed := q0.owed, pmtu4 := q0.pmtu4, paths := { q.paths with paths := q0.paths.paths }, aged := q0.aged }
   inv : IpInv mem c e4 e6 g4 g6 s1 q0
   host_only : ∃ h1, s1 = { s with host := h1 }
   limit_last : s1.host.limit.last = s.host.limit.last
+  ident4_eq : s1.host.ident4 = s.host.ident4
   none_dropped : pre = [] → s1 = s
   now_eq : pre ≠ [] → s1.host.now.val = t
+
+/-- The run of the events with the counters of IPv4 Identifications, which stay. -/
+theorem SettleDrops.ids {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
+    {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {t : Nat} {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {q q0 : Whole.State} {pre : List Whole.Ev} {ds : List StackBoundary.Frame} {ag : List Whole.Ev}
+    (drops : SettleDrops mem c e4 e6 g4 g6 t s s1 q q0 pre ds ag) (late : s.host.now.val ≤ t) :
+    IpLayerId4.IdsRun (hostOf c e4 e6 g4 g6) c q (IpLayerId4.hostIds s.host) pre q0 (IpLayerId4.hostIds s1.host) := by
+  refine .silent drops.runs (fun e member => ?_) (IpLayerId4.hostIds_idle drops.ident4_eq ?_)
+    fun none_ => by rw [drops.none_dropped none_]
+  · rw [drops.pre_eq] at member
+    rcases List.mem_append.mp member with dropped | aged
+    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp dropped
+      trivial
+    · exact drops.ag_silent e aged
+  · by_cases none_ : pre = []
+    · rw [drops.none_dropped none_]
+    · exact late.trans (drops.now_eq none_).ge
 
 /-- What an arrival logs ahead of its own event when it settles the owed queue first (`Host.settle_owed`)
 and, when it then reads the learned estimates at its time, ages them (`SettleDrops`). -/
@@ -153,8 +172,8 @@ theorem settlePre_nil
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     SettlePre mem c e4 e6 g4 g6 t s s q q [] :=
   ⟨[], [],
-    { pre_eq := rfl, ag_io := fun _ h => (by cases h), runs := .nil rfl,
-      state_eq := owedAged_of_owed rfl, inv := hinv, host_only := ⟨s.host, rfl⟩, limit_last := rfl,
+    { pre_eq := rfl, ag_io := fun _ h => (by cases h), ag_silent := fun _ h => (by cases h), runs := .nil rfl,
+      state_eq := owedAged_of_owed rfl, inv := hinv, host_only := ⟨s.host, rfl⟩, limit_last := rfl, ident4_eq := rfl,
       none_dropped := fun _ => rfl, now_eq := fun h => absurd rfl h }⟩
 
 /-- The drops `ds` from `q` to `q1`, then one silent `age` event `ev` at `t` to `qa`, after which the
@@ -175,13 +194,15 @@ theorem settlePre_aged
       (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t)
     (shape : qa = { q1 with pmtu4 := qa.pmtu4, paths := { q1.paths with paths := qa.paths.paths }, aged := t })
     (inv : IpInv mem c e4 e6 g4 g6 { s with host := h1 } qa)
-    (limit : h1.limit.last = s.host.limit.last) (clock : h1.now.val = t) :
+    (silent : ev.Silent4) (limit : h1.limit.last = s.host.limit.last) (counters : h1.ident4 = s.host.ident4)
+    (clock : h1.now.val = t) :
     SettlePre mem c e4 e6 g4 g6 t s { s with host := h1 } q qa (ds.map (Whole.Ev.outTooBig t) ++ [ev]) :=
   ⟨ds, [ev],
     { pre_eq := rfl,
       ag_io := fun e he => (by simp only [List.mem_singleton] at he; subst he; exact io),
+      ag_silent := List.forall_mem_singleton.mpr silent,
       runs := Machines.Rfc.Runs.snoc runs step, state_eq := owedAged_of_age h1eq shape, inv := inv,
-      host_only := ⟨h1, rfl⟩, limit_last := limit, none_dropped := fun h => absurd h (by simp),
+      host_only := ⟨h1, rfl⟩, limit_last := limit, ident4_eq := counters, none_dropped := fun h => absurd h (by simp),
       now_eq := fun _ => clock }⟩
 
 /-- What `Icmp.front_fitting_loop` leaves from `s` and the records `q` at time `t`: the head frames

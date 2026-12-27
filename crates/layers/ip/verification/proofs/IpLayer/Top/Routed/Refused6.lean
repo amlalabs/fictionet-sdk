@@ -9,7 +9,7 @@ import IpLayer.Top.Routed.SettleOwed
 /-! # The layer above hands an IPv6 datagram back -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
@@ -41,7 +41,8 @@ theorem refused_datagram6 (at_ : RoutedAt mem c₀ h s st) {now t : U64}
       (st' = { st with q := st'.q } ∧ st'.q.paths.routes = st.q.paths.routes ∧ st'.q.six = st.q.six) ∧
       (owe = none → QuietError6 h.host h.routes4 h.routes6 st.q t.val (wire d.packet.val)
         (IpLayerV4.castOf d.link != .unicast)) ∧
-      s'.host = withOwed { s.host with now := t } (hostOwed s'.host) ∧ s'.host.limit4 = s.host.limit4 := by
+      s'.host = withOwed { s.host with now := t } (hostOwed s'.host) ∧ s'.host.limit4 = s.host.limit4 ∧
+      s'.host.ident4 = s.host.ident4 := by
   obtain ⟨protocol, position, accepted, other⟩ := accepted
   obtain ⟨long, version, -⟩ := id accepted.1
   obtain ⟨eff, _, tick⟩ := host_tick_val mem s.host now
@@ -56,11 +57,12 @@ theorem refused_datagram6 (at_ : RoutedAt mem c₀ h s st) {now t : U64}
       natBytes 16 (⟨BitVec.ofNat 128 (v6Dst (wire d.packet.val))⟩ : U128).val := by
     rw [destination6_eq _ long]
     exact congrArg (natBytes 16) (Nat.mod_eq_of_lt (beNat_lt (wire d.packet.val) 24 16)).symm
-  obtain ⟨st', answered⟩ := back.toOwing6.answered (s := s) wrote ticked rfl rfl to_ (by not_sets_host) id rfl rfl
+  obtain ⟨st', answered⟩ := back.toOwing6.answered (s := s) wrote ticked rfl rfl
+    (hostIds_idle rfl (clock ▸ le_max_right _ _)) to_ (by not_sets_host) id rfl rfl
     back.step (by unfold Reasoned6; rw [routedEv_rule]; trivial)
   exact ⟨_, owe, st', ip_refused_step mem s now _ _ host' why d which first six names tick.run read.not_empty
     read.first_eq read.shift_eq (by rw [ite_eq_left six_]; exact back.run), answered.step,
     answered.left, ⟨answered.same.1, answered.same.2.1, answered.same.2.2.1⟩,
-    fun none_ => back.quiet none_ _ _ accepted other, wrote, back.core.limit4⟩
+    fun none_ => back.quiet none_ _ _ accepted other, wrote, back.core.limit4, back.core.ident4⟩
 
 end IpLayerTop

@@ -5,7 +5,8 @@ import IpLayer.Top.Error4.Whole
 /-! # The path of an ICMPv4 error, and the reply it is
 
 A frame that carries an error, whole or cut, has the path key of the whole one (`key4_of_carriesCut`), and is a reply
-the rules allow within the limit of its path (`carries4Reply_of_carriesCut`). -/
+the rules allow within the limit of its path (`carries4Reply_of_carriesCut`). So has every frame of a reply
+(`key4_of_carries4Reply`). -/
 
 open Aeneas Aeneas.Std
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend
@@ -54,7 +55,7 @@ theorem key4_of_carriesCut {mtu : Nat} {quote : Slice U8} {full : Ipv4Datagram} 
 theorem carries4Reply_of_carriesCut {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {quote : Slice U8} {full : Ipv4Datagram} {f : StackBoundary.Frame}
     {orig : List UInt8} (paths : HostPaths) (sent : CarriesCut c.mtu.val quote full f)
-    (quoted : wire quote.val = orig.take (v4HeaderLen orig + 8)) (fits : f.bytes.length ≤ c.mtu.val) :
+    (quoted : Quotes c.mtu.val orig quote) (fits : f.bytes.length ≤ c.mtu.val) :
     let limit := min (hostOf c e4 e6 g4 g6).mtu4
       (paths.sendLimit (hostOf c e4 e6 g4 g6) (key4Datagram full))
     ∃ out, (out = full ∨ QuoteCut limit orig full out) ∧ Carries4Reply limit out [f] := by
@@ -66,5 +67,24 @@ theorem carries4Reply_of_carriesCut {c : Config} {e4 : List Cidr4} {e6 : Address
   dsimp only
   rw [limit]
   exact sent.reply quoted fits
+
+/-- Every frame of a reply without a type of service goes from the reply's source to its destination. -/
+theorem key4_of_carries4Reply {limit : Nat} {out : Ipv4Datagram} {frames : List StackBoundary.Frame}
+    (carries : Carries4Reply limit out frames) {f : StackBoundary.Frame} (inside : f ∈ frames) (tos : f.tos = 0) :
+    Whole.key4 f.bytes = ⟨false, natBytes 4 out.header.src.toNat, natBytes 4 out.header.dst.toNat, 0⟩ := by
+  obtain ⟨d, carried, src, dst⟩ : ∃ d, Carries4 d f ∧ d.header.src = out.header.src ∧ d.header.dst = out.header.dst := by
+    rcases carries with ⟨_, rfl, carried, _⟩ | ⟨_, pieces, fragments, length, each⟩
+    · simp only [List.mem_singleton] at inside; subst inside; exact ⟨out, carried, rfl, rfl⟩
+    · obtain ⟨j, low, rfl⟩ := List.getElem_of_mem inside
+      have low' : j < pieces.length := by omega
+      have pair : (pieces[j]'low', frames[j]'low) ∈ pieces.zip frames := by
+        have both : j < (pieces.zip frames).length := by simp [List.length_zip, length]; omega
+        rw [← List.getElem_zip (l := pieces) (l' := frames) (i := j) (h := both)]
+        exact List.getElem_mem both
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, src, dst, _⟩ :=
+        fragments.2.2.2.2.2 j (pieces[j]'low') (List.getElem?_eq_getElem low')
+      exact ⟨pieces[j]'low', (each _ pair).1, src, dst⟩
+  rw [key4_of_carries4 carried]; unfold Whole.key4Datagram
+  rw [src, dst, show d.header.tos.toNat = 0 by rw [← carried.2, tos]]
 
 end IpLayerTop

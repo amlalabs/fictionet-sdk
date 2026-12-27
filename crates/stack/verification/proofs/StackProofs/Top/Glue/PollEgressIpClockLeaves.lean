@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeV4Slot
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import IpLayer.Effect.PathMtuClock
+import IpLayer.Top.Join.RefusedOwedOnly
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_prepare
@@ -71,28 +72,10 @@ private theorem ip_v4_send_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ends : U32 × U32} {msg : fictionet_proto_ip.icmp.Message} {data : Slice U8}
     (hs : fictionet_layer_ip.v4.send mem h ends msg data = ok h') : h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
-  unfold fictionet_layer_ip.v4.send at hs
-  pop hs; pop hs; split at hs
-  · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-  · obtain ⟨o, _, hs⟩ := Library.bind_ok_inv hs
-    cases o with
-    | none => cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-    | some _ =>
-      obtain ⟨⟨o1, _⟩, _, hs⟩ := Library.bind_ok_inv hs
-      simp only [Std.uncurry_apply_pair] at hs
-      cases o1 with
-      | none => cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-      | some _ =>
-        dsimp +zetaHave only at hs
-        split at hs
-        · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-        · pop2 hs; pop2 hs; pop hs; pop2 hs; pop2 hs; pop2 hs
-          split at hs
-          · pop2 hs; pop2 hs; pop2 hs
-            split at hs
-            · pop hs; cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-            · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-          · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
+  have frame := IpLayerTop.v4_send_owed mem h ends msg data
+  rw [hs, Std.bind_ok, ok.injEq] at frame
+  rw [frame]
+  exact ⟨rfl, rfl⟩
 
 private theorem ip_v4_timed_out_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -101,21 +84,12 @@ private theorem ip_v4_timed_out_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {at_ : Usize} {now : U64}
     (ht : fictionet_layer_ip.v4.timed_out mem h g at_ now = ok h') : h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
   unfold fictionet_layer_ip.v4.timed_out at ht
-  pop ht; pop2 ht; split at ht
-  · split at ht
-    · cases Library.ok_inj ht; exact ⟨rfl, rfl⟩
-    · pop ht; split at ht
-      · cases Library.ok_inj ht; exact ⟨rfl, rfl⟩
-      · pop ht; pop ht; pop2 ht; pop ht; pop ht; pop2 ht; pop ht; pop ht; pop ht
-        pop ht; pop ht; pop ht; pop ht
-        split at ht
-        · split at ht
-          · pop ht; pop ht; split at ht
-            · cases Library.ok_inj ht; exact ⟨rfl, rfl⟩
-            · pop ht; pop ht; exact ip_v4_send_keeps ht
-          · pop ht; pop ht; exact ip_v4_send_keeps ht
-        · cases Library.ok_inj ht; exact ⟨rfl, rfl⟩
-  · cases Library.ok_inj ht; exact ⟨rfl, rfl⟩
+  repeat' first
+    | (cases Library.ok_inj ht; exact ⟨rfl, rfl⟩)
+    | exact ip_v4_send_keeps ht
+    | split at ht
+    | pop2 ht
+    | pop ht
 
 private theorem ip_v6_send_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -529,7 +503,7 @@ theorem ip_emit_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at h
   obtain ⟨⟨_, h1⟩, htick, h⟩ := Library.bind_ok_inv h
   simp only [Std.uncurry_apply_pair] at h
-  pop2 h; cases (Library.ok_pair_inj h).1
+  pop h; pop h; pop2 h; cases (Library.ok_pair_inj h).1
   simpa only using ip_host_tick_clock_le htick hs hn
 
 /-- `Ip.unsent` leaves `ip.host.now` unchanged. -/

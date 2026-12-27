@@ -38,11 +38,11 @@ theorem ipNativeUnifiedAt_expire
     rw [atSt.inv.heldNone] at held; simp at held
   obtain ⟨post, events, last, ran, ended⟩ := expire_routed
     (atSt.inv.at_ atSt.v6_entries open_ atSt.hostConfig_eq (by rw [atSt.cfgBase]) atSt.addrs4Eq
-      atSt.routes4Eq atSt.routes6Eq atSt.noStale4 atSt.clean6) now (by rw [callNow_val]; exact hClk)
+      atSt.routes4Eq atSt.routes6Eq atSt.noStale4 atSt.clean6 (by rw [atSt.cfgBase])) now (by rw [callNow_val]; exact hClk)
   have rest {α : Type} (read : IpEvolvedState → α) := congrArg read ended.rest
   obtain ⟨es, final, reached, quiet, -, -, timed, -⟩ := atSt.timed_tail hClk (s3 := post) (st2 := last) (E := events) {
     fitted := SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)
-    runs_E := ipNativeRouted_runs_append atSt.runs ended.runs
+    runs_E := atSt.runs.append ended.ids
     between := ended.between
     meta_eq := ⟨rest (·.gateway4), rest (·.addrs4), rest (·.tried4), rest (·.tried6), rest (·.q.six),
       rest (·.q.paths.routes)⟩

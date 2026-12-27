@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpTimed
 import StackProofs.Top.Glue.PollEntryIpNativePrepareStages
 
 /-! Full native `Ip.prepare`, `emit`, `unsent`, and `deferred` refinement over
-`IpNativeRoutedRel` across the full `68..65535` device MTU range under ONLY
+`IpNativeUnifiedRel` across the full `68..65535` device MTU range under ONLY
 `r4 = [] ∨ NoStaleRoute4` (ZERO `Routes4NoBcastTie`, ZERO `redirGw4`, ZERO
 `noRedir4`, preserving `RoutedPaths` and `IpNativeStaticRoutes6Clean`). -/
 
@@ -153,16 +153,6 @@ private theorem ipHeadFitsAt_of_same_first_pf
         dsimp only at hcheck1 ⊢
         rw [← path_payload6_empty_clock_pf active link v6.destination eff1 eff2 expiry hlen]; exact hcheck1
 
-private theorem routedOnTimeLog_of_recoverable
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-    {log : List IpNativeRoutedEv} {time : Nat}
-    (recoverable : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Recoverable log time) :
-    RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ log := by
-  obtain ⟨extension, _, _, _, valid⟩ := recoverable
-  intro pre ev post st t splitLog runs eventTime
-  exact valid pre ev (post ++ extension) st t
-    (by rw [splitLog]; simp [List.append_assoc]) runs eventTime
-
 /-- Native preparation keeps the exact reached route configuration, records
 the silent maintenance interval with quiet events and returns the checked queue head or quiet end. -/
 theorem ipNativeUnifiedAt_prepare_spec_quiet
@@ -202,18 +192,17 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
   have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   obtain ⟨o, s3, st1, st2, E, sp⟩ :=
     ipNativeRouted_prepare_stages_from now atSt.inv atSt.v6_entries atSt.hostConfig_eq atSt.cfgBase atSt.addrs4Eq
-      atSt.routes4Eq atSt.routes6Eq (ipNativeRoutedRuns_specInv atSt.runsInit) atSt.runs atSt.noStale4 atSt.clean6 hClk
+      atSt.routes4Eq atSt.routes6Eq (ipNativeRoutedRuns_specInv atSt.runsInit) atSt.noStale4 atSt.clean6 hClk
   obtain ⟨es, st_fin, hAtFin, hQuiet_es, hTimer, hRoutesEq, hAt_es, hFinOwed, hFinReasm⟩ :=
     atSt.timed_tail hClk (s3 := s3) (st2 := st2) (E := E) { sp with
+      runs_E := sp.ids atSt.runs
       fitted := SameFitted.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws sp.prep_ok) }
   have hns_fin : r4 = [] ∨ NoStaleRoute4 (redirOf s3.host) st_fin.q.paths := by
     rw [sp.redir_eq]
     exact hns.imp id (fun h0 e he => h0 e (by rw [← hRoutesEq]; exact he))
   have hclean6_fin : IpNativeStaticRoutes6Clean r6 st.q.paths → IpNativeStaticRoutes6Clean r6 st_fin.q.paths :=
     fun hc => hc.of_subset_routes (fun e he => Or.inl (by rw [← hRoutesEq]; exact he))
-  have hOnTime0 : OnTime r l es (r.clock l now) (r.clock l now) :=
-    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => hinv.sound k r0 hm)
-      hAtFin.runsInit hAtFin.inv.heldNone (hAtFin.inv.owedFits hMtu) hAt_es
+  have hOnTime0 : OnTime r l es (r.clock l now) (r.clock l now) := atSt.onTime hAtFin hAt_es
   refine ⟨o, s3, es, st_fin, sp.prep_ok, hAtFin, hQuiet_es, hns_fin, hclean6_fin, hTimer, hAt_es, ?_, ?_⟩
   · intro hd ho
     refine ⟨hOnTime0, fun hgt1280 => ?_⟩
@@ -252,9 +241,8 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
       exact ipNativeUnifiedPreparedFrameFits_of_head_check hEnt3 hAct3 hFits3 rel' frame rest' hq' hv6'
   · intro _
     refine ⟨fun hrec => ?_, fun _ => ⟨fun _ _ _ hdue => hdue, fun w hw_ok hw_max hrec => ?_⟩⟩
-    · have hrec1 := hOnTime0 hrec
-      have hlog1 := routedOnTimeLog_of_recoverable hrec1
-      refine ipNativeRouted_recoverable_of_not_overdue hAtFin.runsInit hlog1 hAtFin.inv.heldNone
+    · obtain ⟨_, _, _, finished⟩ := hOnTime0 hrec
+      refine ipNativeRouted_recoverable_of_not_overdue hAtFin.floor hAtFin.runs (.of_finishes finished) hAtFin.inv.heldNone
         (hAtFin.inv.owedFits hMtu) (r.clock l now + 1) ?_
       rintro ⟨k0, r0, hm0, _, hlt0⟩
       have hnd := sp.not_due (k0, r0) (by rw [← hFinReasm]; exact hm0)
@@ -265,9 +253,9 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
       rw [hw_ok, Result.ok.injEq] at hw0_ok; subst hw0_ok
       show QuietEnd true m s3 (r.Finished (l ++ es))
       by_cases hnil_q : st_fin.q.owed = []
-      · have hlog1 := routedOnTimeLog_of_recoverable hrec
-        exact Or.inl ⟨⟨st_fin, hAtFin.runsInit, hnil_q, (hwk.max_idle hnil_q hw_max).1,
-          hAtFin.inv.heldNone⟩, hlog1⟩
+      · obtain ⟨_, _, _, finished⟩ := hrec
+        exact Or.inl (hAtFin.runs.finished (.of_finishes finished) hnil_q (hwk.max_idle hnil_q hw_max).1
+          hAtFin.inv.heldNone)
       · have hpos : 0 < U64.max := by simp [U64.max, U64.numBits]
         cases hret3 : s3.retry with
         | none =>

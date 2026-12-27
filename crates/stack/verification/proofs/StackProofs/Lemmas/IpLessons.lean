@@ -1,17 +1,12 @@
 import StackProofs.Lemmas.IpToldRecorded
 import StackProofs.Lemmas.JoinParts
 import StackProofs.Lemmas.HeadlineInnerJoin
-import IpLayer.Top.Join.ReleaseTold
 
 /-! # IP's lessons below a join
 
 Telling IP a `TooBig` is its `pathTooBig` call (`IpLayerTop.ip_told_as_call`),
 so a join reads IP, or the chain of Link and IP, by its relation with the
-lesson events taken out (`Unlessoned ipLessonCall ipLessonAnswer`). Telling
-commutes with `release` (`IpLayerTop.ip_release_told_commute`), and telling
-is total wherever a `release` with no refusal answers and telling after it
-does: such a `release` keeps the host, and telling reads only the ticked
-host (`IpLayerTop.release_host`, `IpLayerTop.told_ticked`). So the join's
+lesson events taken out (`Unlessoned ipLessonCall ipLessonAnswer`). The join's
 lessons hold for IP below the transports (`ip_lessons`) and for the chain of
 Link and IP below them (`link_ip_lessons_below`), with any upper layer whose
 lesson is quiet. -/
@@ -36,38 +31,6 @@ path too big. -/
 abbrev ipApi (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) RfcFormIpReading.IpCall RfcFormIpReading.IpAnswer :=
   IpLayerTop.ipTransportApi mem
-
-/-- **Telling IP is total after a `release` that answers no refusal**: that
-`release` keeps the host, and telling reads only the ticked host. -/
-theorem ip_told_total (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {l s₁ t : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
-    {x : fictionet_interface_datagrams.TooBig}
-    (e₁ : (ipTakes mem).HoldsInst.release l now none = ok s₁)
-    (et : (ipTold mem).told s₁ now x = ok t) : ∃ l₁, (ipTold mem).told l now x = ok l₁ := by
-  change Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem l now none = ok s₁ at e₁
-  change Ip.path_too_big mem s₁ now x = ok t at et
-  change ∃ l₁, Ip.path_too_big mem l now x = ok l₁
-  have hr : Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem l now none =
-      Std.bind (Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem l now none)
-        (fun z => ok { z with host := l.host }) :=
-    IpLayerTop.release_host mem l l.host now none (fun _ _ => by simp)
-  rw [e₁, bind_ok] at hr
-  have hs : s₁.host = l.host := by
-    have := congrArg Ip.host (Library.ok_inj hr)
-    simpa using this
-  obtain ⟨n1, H1, ht⟩ := IpLayerTop.tick_ok mem l.host now
-  have ht' : Host.tick mem s₁.host now = ok (n1, H1) := hs ▸ ht
-  rw [IpLayerTop.told_ticked mem (x := s₁) (y := l) x ht' ht, et, bind_ok]
-  exact ⟨_, rfl⟩
-
-/-- Telling IP commutes with its `release`. -/
-theorem ip_commute (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {l l₁ l' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
-    {x : fictionet_interface_datagrams.TooBig} {k : Option (Option Refused)}
-    (et : (ipTold mem).told l now x = ok l₁)
-    (er : (ipTakes mem).HoldsInst.release l now k = ok l') :
-    ∃ l₂, (ipTakes mem).HoldsInst.release l₁ now k = ok l₂ ∧ (ipTold mem).told l' now x = ok l₂ :=
-  IpLayerTop.ip_release_told_commute mem et er
 
 section Rec
 
@@ -167,9 +130,6 @@ theorem ip_lessons (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     JoinLessons (ipTakes mem) up (ipTold mem) learns (Unlessoned ipLessonCall ipLessonAnswer I) I₂
       backM backU okT valid :=
   JoinLessons.of_quiet q (told_recorded rec)
-    (release_of_told_commute (lo := ipTakes mem) (tells := ipTold mem) (backM := backM)
-      (I := Unlessoned ipLessonCall ipLessonAnswer I) (okT := okT) (valid := valid)
-      (told_recorded rec) (ip_told_total mem) (ip_commute mem))
 
 /-- The chain of Link and IP's lesson instance: telling it tells IP. -/
 abbrev linkIpTold (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
@@ -179,20 +139,6 @@ abbrev linkIpTold (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
 /-- The chain of Link and IP. -/
 abbrev linkIpTakes (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
   chainT (ipTakes mem) linkTakes linkTold (ipLearns mem)
-
-theorem linkIp_release_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (l : layer.Chain ArrayLink (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) _ _ _) (now : U64)
-    (k : Option (Option Refused)) :
-    (linkIpTakes mem).HoldsInst.release l now k =
-      Std.bind ((ipTakes mem).HoldsInst.release l.upper now k) (fun t => ok { l with upper := t }) :=
-  rfl
-
-theorem linkIp_told_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (l : layer.Chain ArrayLink (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) _ _ _) (now : U64)
-    (x : fictionet_interface_datagrams.TooBig) :
-    (linkIpTold mem).told l now x =
-      Std.bind ((ipTold mem).told l.upper now x) (fun t => ok { l with upper := t }) :=
-  rfl
 
 /-- **The Link-IP chain's lessons below a quiet upper layer**: the chain
 read by `ChainInv` of Link's and IP's invariants with the lesson events
@@ -238,33 +184,11 @@ theorem link_ip_lessons_below (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
       I s' (h ++ [.above (.call q), .up (.answer a)]) ∧ ipLessonCall q = true ∧ ipLessonAnswer a = true) :
     JoinLessons (linkIpTakes mem) up (linkIpTold mem) learns
       (Unlessoned ipLessonCall ipLessonAnswer (ChainInv linkTakes (ipTakes mem) I₁ I)) I₂
-      backM backU okT valid := by
-  refine JoinLessons.of_quiet q (told_recorded (chain_told_recorded rec))
-    (release_of_told_commute (lo := linkIpTakes mem) (tells := linkIpTold mem) (backM := backM)
-      (I := Unlessoned ipLessonCall ipLessonAnswer (ChainInv linkTakes (ipTakes mem) I₁ I))
-      (okT := okT) (valid := valid) (told_recorded (chain_told_recorded rec)) ?_ ?_)
-  · intro l s₁ t now x e₁ et
-    rw [linkIp_release_eq] at e₁
-    obtain ⟨u₁, eu, e₁⟩ := Library.bind_ok_inv e₁
-    obtain rfl := Library.ok_inj e₁
-    rw [linkIp_told_eq] at et
-    obtain ⟨u₂, eu₂, -⟩ := Library.bind_ok_inv et
-    obtain ⟨u, e⟩ := ip_told_total mem eu eu₂
-    exact ⟨_, by rw [linkIp_told_eq, e, bind_ok]⟩
-  · intro l l₁ l' now x k et er
-    rw [linkIp_told_eq] at et
-    obtain ⟨u₁, eu₁, et⟩ := Library.bind_ok_inv et
-    obtain rfl := Library.ok_inj et
-    rw [linkIp_release_eq] at er
-    obtain ⟨u', eu', er⟩ := Library.bind_ok_inv er
-    obtain rfl := Library.ok_inj er
-    obtain ⟨u₂, e₂, e₂'⟩ := ip_commute mem eu₁ eu'
-    exact ⟨{ l with upper := u₂ }, by rw [linkIp_release_eq, e₂, bind_ok],
-      by rw [linkIp_told_eq, e₂', bind_ok]⟩
+      backM backU okT valid :=
+  JoinLessons.of_quiet q (told_recorded (chain_told_recorded rec))
 
 end StackIpLessons
 
-#print axioms StackIpLessons.ip_told_total
 #print axioms StackIpLessons.ip_told_rec
 #print axioms StackIpLessons.ip_told_rec_within
 #print axioms StackIpLessons.ip_lessons

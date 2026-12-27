@@ -39,17 +39,17 @@ theorem CarriesCut.key {mtu : Nat} {quote : Slice U8} {full : Ipv4Datagram} {f :
   · exact ⟨_, carries, rfl⟩
   · exact ⟨out, carries, by unfold key4Datagram; rw [header]⟩
 
-/-- The frame is the reply the rules allow about `orig`, when the quote is the header of `orig` and
-eight octets more. -/
+/-- The frame is the reply the rules allow about `orig`, which `quote` quotes. -/
 theorem CarriesCut.reply {mtu : Nat} {quote : Slice U8} {full : Ipv4Datagram} {f : StackBoundary.Frame}
-    {orig : List UInt8} (sent : CarriesCut mtu quote full f)
-    (quoted : wire quote.val = orig.take (v4HeaderLen orig + 8)) (fits : f.bytes.length ≤ mtu) :
+    {orig : List UInt8} (sent : CarriesCut mtu quote full f) (quoted : Quotes mtu orig quote)
+    (fits : f.bytes.length ≤ mtu) :
     ∃ out, (out = full ∨ QuoteCut mtu orig full out) ∧ Carries4Reply mtu out [f] := by
   obtain ⟨_, out, carries, whole⟩ := sent
   refine ⟨out, whole.imp_right fun ⟨small, rest⟩ => ⟨?_, rest⟩, .inl ⟨f, rfl, carries, fits⟩⟩
-  have length := congrArg List.length quoted
-  rw [wire_length, List.length_take] at length
+  have inside := quoted.quote.1.length_le
+  rw [wire_length] at inside
   have : quote.val.length = quote.length := rfl
+  have := quoted.tight
   omega
 
 private theorem checksummed_of_same {a b : List UInt8} (sum : a = withChecksum a 2)

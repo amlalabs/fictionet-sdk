@@ -40,7 +40,7 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
     (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Parameters p_) := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
-  obtain ⟨host, params, hnow1, hsix1, -, -, hredir1, -, inv1⟩ :=
+  obtain ⟨host, params, hnow1, hsix1, -, -, hredir1, hident1, -, inv1⟩ :=
     ipNativeEvolvedInv_link_parameters atSt.inv p_
   have settled : SameSettled s { s with host := host } :=
     (SameFitted.of (IpLayerTop.link_parameters_reads StackDriven.ipMem_laws params)).settled
@@ -57,10 +57,11 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
       show (if p_.router = 0#u128 then none else some (natBytes 16 p_.router.val)) = routerOf host.six.router
       rw [same]; rfl
     have step : IpNativeRoutedStep c₀ st (.evolved (.normal (.linkMtu seen))) { st with q := q' } :=
-      ⟨⟨⟨id, q', .quietHost (Or.inl ⟨seenRouter, by
+      ⟨⟨⟨id, q', .of_host (Or.inl ⟨seenRouter, by
         dsimp only [q']
         rw [show (st.hosts c₀).now st.q = hostOf c e4 e6 st.groups4 st.groups6 from atSt.hostConfig_eq, hostOf_mtu6]⟩), rfl⟩, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
-    have runs := atSt.runs.snoc step
+    have runs := atSt.runs.snoc step (i' := IpLayerId4.hostIds s'.host)
+      (.kept rfl (by rw [hhost]; exact hident1) hnow')
     exact atSt.notice_arrives_quiet (ev := .evolved (.normal (.linkMtu seen))) htail (ipEvQuiet_of_normal _) rfl
       (arrive_parameters now p_ params router lower)
       (st' := { st with q := q' }) { atSt with
@@ -69,7 +70,7 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
         runs := runs
         inv := inv'
         noStale4 := by rw [hhost]; show r4 = [] ∨ NoStaleRoute4 (redirOf host) _; rw [hredir1]; exact atSt.noStale4
-        kept := kept_native_routed_append (runs_any_start runs) atSt.kept
+        kept := kept_native_routed_append runs atSt.kept
           rfl rfl .nil .nil
         control := atSt.control.step step
         left := atSt.left.append (by simp)
@@ -87,7 +88,7 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
       unfold Ip.router6
       have changed : (host.six.router != p_.router) = true := by simpa using same
       simp only [changed, ↓reduceIte]; exact post.run
-    exact atSt.reconfig6_arrives_quiet htail { s with host := host } q' inv1 hnow1 rfl rfl hredir1 rfl six1 rfl rfl
+    exact atSt.reconfig6_arrives_quiet htail { s with host := host } q' inv1 hnow1 hident1 rfl rfl hredir1 rfl six1 rfl rfl
       inv1.mtu_of_installed { st.q.six with router := seen.router } inv1.six.configured inv1.six.gateway rfl (.linkMtu seen)
       rfl settled
       (Or.inl ⟨seen, rfl, by dsimp only [q']; rw [atSt.hostConfig_eq, hostOf_mtu6]⟩)

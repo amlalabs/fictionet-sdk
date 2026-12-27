@@ -108,60 +108,10 @@ theorem wake_step
 
 end IpConfiguredControlAt
 
-/-- Native `Ip.emit` continuation on `IpConfiguredInv`: pops the head frame `f`
-of `q.owed = f :: rest` (both live IPv6 owed frames and legacy IPv4 owed frames),
-writes exact `f.bytes` into `out'`, advances `host.now`, and preserves
-`IpConfiguredInv` at `{ q with owed := rest }`. -/
-theorem IpConfiguredInv.emit_owed_native
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    {f : StackBoundary.Frame} {rest : List StackBoundary.Frame} {out : Slice U8}
-    (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
-    (howed : q.owed = f :: rest) (now : U64) (hlen : out.length = f.bytes.length) :
-    ∃ s' out',
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-        (StackEffect.Tx.ipMem R MB) s now out = ok (s', out') ∧
-      out'.length = f.bytes.length ∧ wire out'.val = f.bytes ∧
-      s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
-      IpConfiguredInv c e4 e6 r4 r6 g4 g6 s' { q with owed := rest } := by
-  let eff : U64 := if callNow now > s.host.now then callNow now else s.host.now
-  have htick : Host.tick (StackEffect.Tx.ipMem R MB) s.host now = ok (eff, { s.host with now := eff }) :=
-    host_tick_spec (StackEffect.Tx.ipMem R MB) s.host now
-  have heff_val : eff.val = max (min now.val (U64.max - 1)) s.host.now.val :=
-    ipEff_val now s.host.now
-  have heff_ge : s.host.now.val ≤ eff.val := by omega
-  obtain ⟨q_icmp, out', hpop⟩ :=
-    pop_into_spec (StackEffect.Tx.ipMem R MB) s.host.icmp f rest out (howed ▸ hinv.owed) hlen
-  let s' : StackDriven.IpState R MB :=
-    { s with host := { s.host with now := eff, icmp := q_icmp } }
-  have hemit : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-      (StackEffect.Tx.ipMem R MB) s now out = ok (s', out') := by
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-    rw [htick, bind_ok]
-    change (icmp.Icmp.pop_into (StackEffect.Tx.ipMem R MB) s.host.icmp out >>= fun (i, out1) =>
-      ok ({ s with host := { s.host with now := eff, icmp := i } }, out1)) = ok (s', out')
-    rw [hpop.run, bind_tc_ok]
-  refine ⟨s', out', hemit, hpop.out_length, hpop.out_wire, heff_val, { hinv with
-    pmax := hinv.pmax.frame rfl rfl rfl
-    owed := hpop.owes
-    icmpCountHalf := by show q_icmp.count.val + q_icmp.count.val ≤ Usize.max; rw [hpop.count_eq]; exact hinv.icmpCountHalf
-    icmpSizeMtu := by show c.mtu.val ≤ q_icmp.size.val; rw [hpop.size_eq]; exact hinv.icmpSizeMtu
-    icmpSizeMax := by show q_icmp.size.val ≤ 65535; rw [hpop.size_eq]; exact hinv.icmpSizeMax
-    owedWire := fun x hx => hinv.owedWire x (by rw [howed]; exact List.mem_cons_of_mem _ hx)
-    owedOk6 := fun hr6 x hx hne => hinv.owedOk6 hr6 x (by rw [howed]; exact List.mem_cons_of_mem _ hx) hne
-    limitLeNow := Nat.le_trans hinv.limitLeNow heff_ge
-    nowBelowMax := by show eff.val < U64.max; have := hinv.nowBelowMax; omega
-    sent4Ids := hinv.sent4Ids.advance heff_ge
-    agedLe := Nat.le_trans hinv.agedLe heff_ge
-    ringFrozen := by show q.ring = q_icmp.count.val; rw [hpop.count_eq]; exact hinv.ringFrozen }⟩
-
 end OrdinaryOperations
 
 #print axioms IpConfiguredControlAt.next_hop4_lookup
 #print axioms IpConfiguredControlAt.next_hop6_lookup
 #print axioms IpConfiguredControlAt.pull_step
 #print axioms IpConfiguredControlAt.wake_step
-#print axioms IpConfiguredInv.emit_owed_native
-
 end StackGlue.Poll

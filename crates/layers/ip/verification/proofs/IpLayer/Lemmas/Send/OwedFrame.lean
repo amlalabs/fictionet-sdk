@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
+import IpLayer.Lemmas.SpecFields.Meaning4
 
 /-! # The IPv4 datagram an owed frame carries, by name
 
@@ -14,17 +15,16 @@ namespace IpLayerSend
 /-- The facts of the IPv4 datagram `d` an owed frame `f` carries, by name. -/
 structure OwedIpv4 (f : StackBoundary.Frame) (d : Ipv4Datagram) : Prop where
   meaning : ipv4Meaning f.bytes false true = some d
-  df : d.header.df = true
   mf : d.header.mf = false
   offset_zero : d.header.fragmentOffset.toNat = 0
 
 /-- The datagram of an owed IPv4 frame, read by name. -/
 theorem owed_ipv4 {f : StackBoundary.Frame}
     (h : ∃ d, ipv4Meaning f.bytes false true = some d ∧
-      d.header.df = true ∧ d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0) :
+      d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0) :
     ∃ d, OwedIpv4 f d := by
-  obtain ⟨d, meaning, df, mf, offset_zero⟩ := h
-  exact ⟨d, { meaning := meaning, df := df, mf := mf, offset_zero := offset_zero }⟩
+  obtain ⟨d, meaning, mf, offset_zero⟩ := h
+  exact ⟨d, { meaning := meaning, mf := mf, offset_zero := offset_zero }⟩
 
 /-- A read IPv4 datagram with no options starts with the octet 0x45. -/
 theorem first_octet {b : List UInt8} {sending ts : Bool} {d : Ipv4Datagram}
@@ -42,14 +42,10 @@ theorem first_octet {b : List UInt8} {sending ts : Bool} {d : Ipv4Datagram}
 
 theorem owedHeader4_of {b : List UInt8} {sending ts : Bool} {d : Ipv4Datagram}
     (meaning : ipv4Meaning b sending ts = some d) (version : byteAt b 0 / 16 = 4)
-    (ihl : d.header.ihl.toNat = 5) (df : d.header.df = true) : OwedHeader4 b := by
-  refine fun _ => ⟨first_octet meaning version ihl, ?_⟩
-  unfold ipv4Meaning at meaning; dsimp only at meaning
-  split at meaning
-  · split at meaning
-    · cases meaning; exact df
-    · cases meaning
-  · cases meaning
+    (ihl : d.header.ihl.toNat = 5) (mf : d.header.mf = false) (offset : d.header.fragmentOffset.toNat = 0) :
+    OwedHeader4 b := by
+  obtain ⟨-, -, -, mf', offset', -⟩ := IpLayerTop.meaning4_reads meaning
+  exact fun _ => ⟨first_octet meaning version ihl, mf' ▸ mf, offset' ▸ offset⟩
 
 theorem encoded6_shape {cfg : Ipv6Config} {packet : Ipv6Packet} {b : List UInt8} (encodes : Ipv6Encodes cfg packet b) :
     b.length ≥ 40 ∧ v6Version b = 6 := by

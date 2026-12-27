@@ -128,7 +128,6 @@ theorem routedInv_iff :
       | limitLeNow => exact h.limitLeNow
       | nowBelowMax => exact h.nowBelowMax
       | ident4Key => exact h.ident4Key
-      | sent4Ids => exact h.sent4Ids
       | heldNone => exact h.heldNone
       | expiry6Min => exact h.expiry6Min
       | expiry4Min => exact h.expiry4Min
@@ -192,7 +191,6 @@ theorem routedInv_iff :
         nowBelowMax := h (.base .nowBelowMax),
         paths := h .paths,
         ident4Key := h (.base .ident4Key),
-        sent4Ids := h (.base .sent4Ids),
         heldNone := h (.base .heldNone),
         routes4Take := h .routes4Take,
         routes6Take := h .routes6Take,
@@ -309,29 +307,29 @@ theorem RoutedInv.withNow (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {now : U64
     routed_frame_rest
     case limitLeNow => exact Nat.le_trans h.limitLeNow forward
     case nowBelowMax => exact below
-    case sent4Ids => exact h.sent4Ids.advance forward
     case agedLe => exact Nat.le_trans h.agedLe forward
     case routeCache =>
       exact ⟨h.routeCache.last4_empty, fun src dst nh same => by
         obtain ⟨own, t₀, early, hop, valid⟩ := h.routeCache.last6_valid src dst nh same
         exact ⟨own, t₀, Nat.le_trans early forward, hop, valid⟩⟩)
 
-/-- The host owes other messages and has other error limits: `frames` come to those it owed, and `more` to the
+/-- The host owes other messages and has other error limits and counters: `frames` come to those it owed, and `more` to the
 times of its ICMPv6 errors. -/
 theorem RoutedInv.owing (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
-    {o : icmp.Limit × icmp.Limit × icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {o : icmp.Limit × icmp.Limit × icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 × id4.Identifications}
     {frames : List StackBoundary.Frame} {more : List Nat} (last : o.1.last.val ≤ s.host.now.val)
-    (owes : Owes mem o.2.2 (q.owed ++ frames)) (count : o.2.2.count = s.host.icmp.count)
-    (size : o.2.2.size = s.host.icmp.size) (limit : LimitInv o.1 (q.errors6 ++ more))
+    (owes : Owes mem o.2.2.1 (q.owed ++ frames)) (count : o.2.2.1.count = s.host.icmp.count)
+    (size : o.2.2.1.size = s.host.icmp.size) (key : o.2.2.2.key = s.host.ident4.key) (limit : LimitInv o.1 (q.errors6 ++ more))
     (limit4 : o.2.1.tokens.val ≤ 10)
     (wire : ∀ f ∈ frames, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes)) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := withOwed s.host o }
       { q with owed := q.owed ++ frames, errors6 := q.errors6 ++ more } :=
-  routedInv_frame h [.limit, .limit4, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed, .errors6]
+  routedInv_frame h [.limit, .limit4, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .ident4] [.owed, .errors6]
     (by ip_frame_same [count, size]) (by ip_frame_same) (by
       routed_frame_rest
       case limitLeNow => exact last
       case owed => exact owes
+      case ident4Key => exact key.trans h.ident4Key
       case limit => exact limit
       case limit4 => exact limit4
       case owedWire =>

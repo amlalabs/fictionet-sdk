@@ -31,7 +31,7 @@ def errorTakenCalls (ip : StackIp) (u : U) (now : U64) : Result Calls := do
     let after ← Ip.path_too_big (ipMem R MB) ip now lesson
     ok [⟨.pathTooBig lesson, now, ip, after⟩]
 
-/-- `deliver_ip_held`: the lesson, then the release, which answers a refusal. -/
+/-- `deliver_ip_held`: the release, which answers a refusal, then the lesson. -/
 def heldCalls (ip : StackIp) (u : U) (now : U64) : Result Calls := do
   let record ← (ipTakes R MB).held ip
   let (u, why) ← match record with
@@ -44,10 +44,9 @@ def heldCalls (ip : StackIp) (u : U) (now : U64) : Result Calls := do
           let back ← (ipTakes R MB).held_refused ip why
           ok (some back)
       ok (u, back)
-  let lesson ← errorTakenCalls up ip u now
-  let (told, _) ← error_taken up ip u now
-  let after ← (ipTakes R MB).HoldsInst.release told now why
-  ok (lesson ++ [⟨.release why, now, told, after⟩])
+  let after ← (ipTakes R MB).HoldsInst.release ip now why
+  let lesson ← errorTakenCalls up after u now
+  ok (⟨.release why, now, ip, after⟩ :: lesson)
 
 /-- `deliver_ip_packet`: the arrival, then what its answer asks. A refusal comes before the
 lesson of an error. The upper layer's answers are those it gives after it was told of a route that ends. -/

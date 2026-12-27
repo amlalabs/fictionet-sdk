@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpSettingTimeout
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
 
 /-! # `set_reassembly_timeout` on the relation the final trace reads
@@ -23,43 +24,28 @@ take the timeout. -/
 def timeoutCalls (ms : U64) (answer : Bool) : List IpEv :=
   .above (.call (.reassemblyTimeout ms)) :: if answer then [] else [.up (.answer .refused)]
 
-private theorem forall₂_append_of {α β : Type} {rel : α → β → Prop} {a a' : List α} {b b' : List β}
-    (first : List.Forall₂ rel a b) (rest : List.Forall₂ rel a' b') :
-    List.Forall₂ rel (a ++ a') (b ++ b') := by
-  induction first with
-  | nil => simpa using rest
-  | cons head _ ih => exact .cons head ih
-
 /-- The setting event takes the call from above and, when refused, hands the refusal up. The
 log is still allowed and its clock stays. -/
 theorem IpNativeUnifiedAt.kept_timeout
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st} {st' : IpEvolvedState} {ms : U64} {answer : Bool}
+    {i : Whole.Ids4}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (step : IpSettingStep c₀ st (.timeout ms answer) st') :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
-      (l ++ [.evolved (.setting (.timeout ms answer))]) st' ∧
+    (step : IpSettingStep c₀ st (.timeout ms answer) st') (idle : (IpLayerId4.hostIds s.host).Idle i) :
+    RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ [.evolved (.setting (.timeout ms answer))]) st' ∧
     Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       (l ++ [.evolved (.setting (.timeout ms answer))]) (h ++ timeoutCalls ms answer) ∧
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ [.evolved (.setting (.timeout ms answer))]) =
       (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l ∧
     Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ [.evolved (.setting (.timeout ms answer))]) st' := by
-  have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
-      (l ++ [.evolved (.setting (.timeout ms answer))]) st' := .snoc atSt.runs ⟨step, IpEvolvedEv.noEnd4 rfl⟩
-  have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.evolved (.setting (.timeout ms answer))]) st' :=
-    runs_any_start runs
-  refine ⟨runs, ⟨⟨_, init⟩, ?_, ?_, ?_, ?_⟩, ?_, atSt.control.step ⟨step, IpEvolvedEv.noEnd4 rfl⟩⟩
-  · rw [List.flatMap_append, tookBelow_append, atSt.kept.below]
-    exact congrArg (tookBelow RfcFormIpReading.ipReading [] h ++ ·) (by cases answer <;> rfl)
-  · rw [List.flatMap_append, tookAbove_append, atSt.kept.above]
-    exact congrArg (tookAbove RfcFormIpReading.ipReading [] h ++ ·) (by cases answer <;> rfl)
-  · rw [ups_append, Machines.Rfc.madeUp, List.flatMap_append]
-    refine forall₂_append_of atSt.kept.up ?_
-    cases answer
+  have logged : IpNativeRoutedStep c₀ st (.evolved (.setting (.timeout ms answer))) st' := ⟨step, IpEvolvedEv.noEnd4 rfl⟩
+  have runs := atSt.runs.snoc logged idle
+  refine ⟨runs, kept_native_routed_append runs atSt.kept ?_ ?_ ?_ ?_, ?_, atSt.control.step logged⟩
+  · cases answer <;> rfl
+  · cases answer <;> rfl
+  · cases answer
     · exact .cons trivial .nil
     · exact .nil
-  · rw [downs_append, Machines.Rfc.madeDown, List.flatMap_append]
-    refine forall₂_append_of atSt.kept.down ?_
-    cases answer <;> exact .nil
+  · cases answer <;> exact .nil
   · rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
 
 /-- `set_reassembly_timeout` on the relation, for any duration. A timeout IP takes is stored in
@@ -79,7 +65,7 @@ theorem IpNativeUnifiedAt.timeout_step
   · rw [ite_eq_left rfl, ite_eq_left rfl]
     obtain ⟨runs, history, latest, control⟩ := atSt.kept_timeout
       (st' := { st with timeout4 := ms, q := { st.q with timeout4 := ms.val } })
-      (IpSettingStep.timeout_iff.mpr ⟨taken.symm, rfl⟩)
+      (IpSettingStep.timeout_iff.mpr ⟨taken.symm, rfl⟩) (IpLayerId4.hostIds_idle rfl le_rfl)
     exact {
       cfgBase := by
         show { c with reassembly_timeout_ms := ms } = _
@@ -97,7 +83,7 @@ theorem IpNativeUnifiedAt.timeout_step
       aged := atSt.aged }
   · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
     obtain ⟨runs, history, latest, control⟩ := atSt.kept_timeout (st' := st)
-      (IpSettingStep.timeout_iff.mpr ⟨refused.symm, rfl⟩)
+      (IpSettingStep.timeout_iff.mpr ⟨refused.symm, rfl⟩) (IpLayerId4.hostIds_idle rfl le_rfl)
     exact { atSt with
       runs := runs
       kept := history, control := control, left := atSt.left.append (by simp [timeoutCalls])

@@ -13,7 +13,7 @@ which `GatewayOf` allows. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
-open IpLayerSend IpLayerV4 IpLayerV6
+open IpLayerSend IpLayerV4 IpLayerV6 IpLayerId4
 open Machines.Calls
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open RfcFormIpReading
@@ -24,7 +24,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- One more event that changes the host the log runs under, taken under the configuration the
+/-- One more event that changes the host the log runs under and owes nothing, taken under the configuration the
 host has now, extends a run; the host then has the configuration `c'` the invariant holds for. -/
 theorem IpRelPre.snoc_sets_host
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
@@ -35,10 +35,11 @@ theorem IpRelPre.snoc_sets_host
     (hH : HostsOf H c₀ e4 g4 g6) (hc' : GatewayOf c₀ c')
     (r : IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q)
     (st : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q') (hr : ¬ e.Reconfig)
-    (inv' : IpInv mem c' e4 e6 g4 g6 s' q') :
-    DrawsRun H ct (l ++ [e]) q' ∧
+    (inv' : IpInv mem c' e4 e6 g4 g6 s' q') (same : s'.host.ident4 = s.host.ident4) (clock : s'.host.now = s.host.now)
+    (silent : e.Silent4 := by rfl) (key : counterOf c' = counterOf c := by rfl) :
+    DrawsRun H ct (counterOf c') (hostIds s'.host) (l ++ [e]) q' ∧
       HostIs H q' (hostOf c' e4 e6 g4 g6) :=
-  ⟨r.runs.snoc (Whole.StepAnyIds4.host (.of_step (by rw [r.host.now]; exact st)) hr) (by owed_atomic),
+  ⟨key ▸ r.runs.snoc (Whole.StepAnyIds4.host (.of_step (by rw [r.host.now]; exact st)) hr) (IdsStep.kept silent same clock),
     hostsOf_now hH hc' inv'.six inv'.gateway4 inv'.loopback inv'.timeout4,
     (IpLayerOwedSource.step_owedSource st r.host.owed : ∀ f ∈ q'.owed,
       IpLayerOwedSource.OwedSourceHeld (hostOf c e4 e6 g4 g6) f)⟩
@@ -74,7 +75,7 @@ theorem ipRelHosts_set_any_ip
   have next : q' = { q with anyIp := on } := post.step
   have gw' : GatewayOf c₀ { c with any_ip := on } := gatewayOf_anyIp gw on
   obtain ⟨runs, host⟩ := live.snoc_sets_host configured gw' post.step
-    (by simp [Whole.Ev.Reconfig]) post.inv
+    (by simp [Whole.Ev.Reconfig]) post.inv post.ident4_eq post.clock
   have kept := kept_step
     (xs := [.above (.call (.anyIp on))])
     (runs.runs) live.kept
@@ -122,7 +123,7 @@ theorem ipRelHosts_set_loopback
   have gw' : GatewayOf c₀ { c with loopback := on } :=
     gatewayOf_setHost gw on c.reassembly_timeout_ms
   obtain ⟨runs, host⟩ := live.snoc_sets_host configured gw' post.step
-    (by simp [Whole.Ev.Reconfig]) post.inv
+    (by simp [Whole.Ev.Reconfig]) post.inv post.ident4_eq sameClock
   have kept := kept_step
     (xs := [.above (.call (.loopback on))])
     (runs.runs) live.kept
@@ -174,7 +175,7 @@ theorem ipRelHosts_set_reassembly_timeout
       have gw' : GatewayOf c₀ { c with reassembly_timeout_ms := ms } :=
         gatewayOf_setHost gw c.loopback ms
       obtain ⟨runs, host⟩ := live.snoc_sets_host configured gw' step
-        (by simp [Whole.Ev.Reconfig]) inv
+        (by simp [Whole.Ev.Reconfig]) inv post.ident4_eq sameClock
       have kept := kept_step
         (xs := [.above (.call (.reassemblyTimeout ms))])
         (runs.runs) live.kept
@@ -199,7 +200,7 @@ theorem ipRelHosts_set_reassembly_timeout
       rw [hacc] at taken; cases taken
     · have next := no.2
       obtain ⟨runs, host⟩ := live.snoc_sets_host configured gw step
-        (by simp [Whole.Ev.Reconfig]) inv
+        (by simp [Whole.Ev.Reconfig]) inv post.ident4_eq sameClock
       have kept := kept_step
         (xs := [.above (.call (.reassemblyTimeout ms)), .up (.answer .refused)])
         (runs.runs) live.kept

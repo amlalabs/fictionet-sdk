@@ -76,9 +76,9 @@ theorem ipNativeEvolvedInv_header_v6_both
         never := fun f hf _ => by
           injection hf with hf; subst hf
           exact ⟨.send6Refused (RfcFormIpReading.ipRequestOf rq) .arguments,
-            .quiet ⟨fun pay hpay => ⟨hv6_send pay, (fun h => by cases h),
+            .of_step ⟨fun pay hpay => ⟨hv6_send pay, (fun h => by cases h),
                 Or.inr ⟨rfl, Or.inl ⟨rfl, hbad pay hpay⟩⟩,
-                (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ hf => by cases hf)⟩, rfl⟩ rfl,
+                (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ hf => by cases hf)⟩, rfl⟩,
             by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩ }⟩
   cases hsrc_eq : rq.source with
   | V4 sa =>
@@ -275,9 +275,9 @@ theorem ipNativeEvolvedInv_header_v6_both
                         rw [hkey, Whole.firstHop_cfg6] at hfh
                         exact hfh6 ⟨nh, hfh⟩
                       exact ⟨.send6Refused (RfcFormIpReading.ipRequestOf rq) .noRoute,
-                        .quiet ⟨fun pay _ => ⟨hv6_send pay, (fun h => by cases h),
+                        .of_step ⟨fun pay _ => ⟨hv6_send pay, (fun h => by cases h),
                             Or.inr ⟨rfl, Or.inr (Or.inl ⟨rfl, hno pay⟩)⟩,
-                            (fun _ _ => Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))), (fun _ _ _ hf => by cases hf)⟩, rfl⟩ rfl,
+                            (fun _ _ => Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))), (fun _ _ _ hf => by cases hf)⟩, rfl⟩,
                         by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩ }⟩
               | some nh =>
                 have hr6_le : r6cap.val ≤ most6.val := payloadWithinLinkCap hmost6_val hr6capv
@@ -340,11 +340,11 @@ theorem ipNativeEvolvedInv_header_v6_both
                             rw [show wire (buf.val.drop 40) = [] by rw [wire_drop]; exact mkBuf_drop 40 [] hbuf_max] at hbuilt_buf
                             exact ⟨_, hbuilt_buf⟩
                         exact ⟨.send6Refused (RfcFormIpReading.ipRequestOf rq) .tooLarge,
-                          .quiet ⟨fun pay hpay => ⟨hv6_send pay, (fun h => by cases h),
+                          .of_step ⟨fun pay hpay => ⟨hv6_send pay, (fun h => by cases h),
                               Or.inr ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, hbuilt_disj pay hpay,
                                 ⟨natBytes 16 nh.val, hfh_key pay⟩⟩))⟩,
                               (fun _ _ => Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩)))),
-                              (fun _ _ _ hf => by cases hf)⟩, rfl⟩ rfl,
+                              (fun _ _ _ hf => by cases hf)⟩, rfl⟩,
                           by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩ }⟩
                 · have hbig' : ¬ rq.payload > most6 := fun h => hbig (Nat.lt_of_le_of_lt hr6_le h)
                   have found : Host.hop6_for (ipMem R MB) s.host rq dst128 =
@@ -482,12 +482,12 @@ theorem ipNativeEvolvedInv_header_v6_both
                               pmtu := hinv_new.pmtu.withPaths hcache'.2.2.1 }
                           exact ⟨{ s with host := host_new }, out',
                             .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',
-                            hwrap, hwb.length_eq, hwb.drop_eq, .quiet hstep rfl, by simp [Whole.Ev.Reconfig],
+                            hwrap, hwb.length_eq, hwb.drop_eq, .of_step hstep, by simp [Whole.Ev.Reconfig],
                             rfl, rfl, rfl, rfl, rfl, hnow_new.trans hclock.symm, rfl, rfl, hinv'⟩
                         · intro t why
                           refine ⟨.send6Unsent t (RfcFormIpReading.ipRequestOf rq)
                               (sendRefusalOf why) (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val,
-                            .quiet ⟨fun pay hpay => ?_, rfl⟩ rfl, by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
+                            .of_step ⟨fun pay hpay => ?_, rfl⟩, by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
                           have hpay : pay.length = rq.payload.val := hpay
                           dsimp only; rw [RfcFormIpReading.ipRequestOf_send]
                           have hbuf_max : 40 + pay.length ≤ Usize.max := by
@@ -521,19 +521,6 @@ theorem ipNativeEvolvedInv_header_v6
     ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o :=
   let ⟨o, hp, _⟩ := ipNativeEvolvedInv_header_v6_both hinv aged hdst_eq
   ⟨o, hp⟩
-
-/-- Full native `68..65535` IPv6 `Whole.Step` header specification on
-`IpNativeEvolvedInv` when `r6 = []`. -/
-theorem ipNativeEvolvedInv_header_v6_rfc
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    {rq : IpSend U32 Unit} {da : Array U8 16#usize}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 [] g4 g6 s q) (aged : q.aged = s.host.now.val)
-    (hdst_eq : rq.destination = .V6 da) :
-    ∃ o, IpNativeHeaderRfcPost c e4 e6 r4 [] g4 g6 s q rq o :=
-  let ⟨o, _, hr⟩ := ipNativeEvolvedInv_header_v6_both hinv aged hdst_eq
-  ⟨o, hr rfl⟩
 
 private theorem header_v6_total_native
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
@@ -637,7 +624,6 @@ end NativeHeaderV6
 
 #print axioms ipNativeEvolvedInv_header_v6_both
 #print axioms ipNativeEvolvedInv_header_v6
-#print axioms ipNativeEvolvedInv_header_v6_rfc
 #print axioms ipNativeEvolvedInv_header_totality
 
 end StackGlue.Poll

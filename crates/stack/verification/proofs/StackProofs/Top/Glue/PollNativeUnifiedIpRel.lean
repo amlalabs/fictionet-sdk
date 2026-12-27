@@ -5,7 +5,8 @@ import StackProofs.Top.Control.LeftOnly
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollNativeUnifiedIpOrigin
 import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
-import StackProofs.Top.Glue.PollEntryIpNativeHeader
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
+import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 import StackProofs.Top.Glue.PollNativeErrorsCounted4
 import StackProofs.Top.Glue.PollNativeErrorsCounted4Start
@@ -53,7 +54,7 @@ structure IpNativeUnifiedAt
   routes6Eq : st.tried6 = r6
   tables : liveTables s = (st.routes4, st.routes6)
   places : IpPlaces six₀ s
-  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l st
+  runs : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor (IpLayerId4.hostIds s.host) l st
   inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   noStale4 : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths
   clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths
@@ -108,7 +109,7 @@ theorem IpNativeUnifiedAt.runsInit
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st :=
-  runs_any_start atSt.runs
+  atSt.runs.runsAny
 
 /-- With no Redirect taken, all that its next events need. -/
 theorem IpNativeUnifiedAt.defaultHops
@@ -162,6 +163,33 @@ theorem IpNativeUnifiedAt.mtu_eq_base
     c.mtu = c₀.mtu := by
   rw [atSt.cfgBase]
 
+theorem IpNativeUnifiedAt.floor
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    68 ≤ c₀.mtu.val := by
+  rw [← atSt.mtu_eq_base]
+  exact (nativeConfigOk_mtu4_ge_68 atSt.inv.cfgOk).1
+
+/-- The events between two related states, all at the time `t`, are on time. -/
+theorem IpNativeUnifiedAt.onTime
+    {c₀ c c' e4₀ e4 e4' e6 e6' r4 r4' r6 r6' g4 g6 six₀ ctor s s' l es h h' st st' t}
+    (before : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (after : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s' (l ++ es) h' st')
+    (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) :
+    OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t :=
+  ipNativeRouted_onTime_of_runs before.floor before.runsInit (fun k r inside _ => before.inv.sound k r inside)
+    after.runs after.inv.heldNone (after.inv.owedFits after.mtu_eq_base) timed
+
+/-- The same at every later time, when the reassembly table is as it was. -/
+theorem IpNativeUnifiedAt.onTime_from
+    {c₀ c c' e4₀ e4 e4' e6 e6' r4 r4' r6 r6' g4 g6 six₀ ctor s s' l es h h' st st' t t'}
+    (before : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (after : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s' (l ++ es) h' st')
+    (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) (kept : st'.q.reasm = st.q.reasm) (later : t ≤ t') :
+    OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t' t' :=
+  ipNativeRouted_onTime_from_of_runs before.floor before.runsInit (fun k r inside _ => before.inv.sound k r inside)
+    after.runs after.inv.heldNone (after.inv.owedFits after.mtu_eq_base) timed kept later
+
 /-- IP's MTU at every related state is the one it was made with. -/
 theorem IpNativeUnifiedRel.host_mtu {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -176,41 +204,22 @@ theorem IpNativeUnifiedAt.step_normal
     {ev : Whole.Ev} {q' : Whole.State}
     (hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q') (hnr : ¬ ev.Reconfig)
     (other : endsReasm4 ev = false := by rfl)
-    (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4)
-    (stays : st.after ev q' = { st with q := q' } := by rfl) :
+    (quiet : ¬ ev.SetsHost := by not_sets_host) (stays : st.after ev q' = { st with q := q' } := by rfl) :
     IpNativeRoutedStep c₀ st (.evolved (.normal ev)) { st with q := q' } := by
-  refine ⟨(IpEvolvedStep.normal_stays quiet q' hnr ?_ silent stays), IpEvolvedEv.noEnd4 other⟩
+  refine ⟨(IpEvolvedStep.normal_stays quiet q' hnr ?_ stays), IpEvolvedEv.noEnd4 other⟩
   show Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
   rw [atSt.hostConfig_eq]; exact hstep
 
 theorem IpNativeUnifiedAt.snoc_normal
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    {ev : Whole.Ev} {q' : Whole.State}
+    {ev : Whole.Ev} {q' : Whole.State} {i : Whole.Ids4}
     (hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q') (hnr : ¬ ev.Reconfig)
+    (ids : IpLayerId4.IdsStep c₀ st.q (IpLayerId4.hostIds s.host) ev q' i)
     (other : endsReasm4 ev = false := by rfl)
-    (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4)
-    (stays : st.after ev q' = { st with q := q' } := by rfl) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
-      (l ++ [.evolved (.normal ev)]) { st with q := q' } :=
-  atSt.runs.snoc (atSt.step_normal hstep hnr other quiet silent stays)
-
-theorem IpNativeUnifiedAt.toRoutedAt
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st where
-  cfgBase := atSt.cfgBase
-  addrs4Eq := atSt.addrs4Eq
-  routes4Eq := atSt.routes4Eq
-  routes6Eq := atSt.routes6Eq
-  places := atSt.places
-  runs := atSt.runs
-  inv := atSt.inv
-  clean6 := atSt.clean6
-  v6_entries := atSt.v6_entries
-  kept := atSt.kept
-  now_eq := atSt.now_eq
-  aged := atSt.aged
+    (quiet : ¬ ev.SetsHost := by not_sets_host) (stays : st.after ev q' = { st with q := q' } := by rfl) :
+    RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ [.evolved (.normal ev)]) { st with q := q' } :=
+  atSt.runs.snoc (atSt.step_normal hstep hnr other quiet stays) ids
 
 theorem IpNativeUnifiedRel.kept
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
@@ -335,9 +344,8 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
         (some s.stack.ip.reasm.data_max.val) six₀.table with
         loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
       IpNativeUnifiedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] := by
-  obtain ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, hrel⟩ :=
-    ipNativeRoutedRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s hNew
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := hrel
+  obtain ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, ⟨c, e4, e6, r4, r6, st, atSt⟩, _⟩ :=
+    ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s hNew
   have hInit : ipEvolvedStart (initStackIpConfig mtu loopback ipv4Ids.seed) [] [] [] publicInitialSix
       (fun q => q = { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
@@ -345,25 +353,26 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
         loopback := (initStackIpConfig mtu loopback ipv4Ids.seed).loopback
         timeout4 := (initStackIpConfig mtu loopback ipv4Ids.seed).reassembly_timeout_ms.val }) st := by
     have hr := atSt.runs
-    generalize hl : ([] : List IpNativeRoutedEv) = l0 at hr
+    generalize hl : ([] : List IpEvolvedEv) = l0 at hr
     cases hr with
     | nil h0 => exact h0
     | snoc _ _ => exact absurd hl.symm (List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _))
-  obtain ⟨-, -, none4, -, none6, -, initial, hosts, -⟩ := id hInit
+  have hRuns := RoutedDrawsRun.start hInit (counters_of_iface_new hNew)
+  have ⟨_, hAllowed, _⟩ := hRuns.allowed
+  obtain ⟨-, -, none4, -, none6, -, initial, -, -⟩ := id hInit
   have hr4 : r4 = [] := by rw [← atSt.routes4Eq, triedOrder_eq_nil]; exact none4
   have hr6 : r6 = [] := by rw [← atSt.routes6Eq, triedOrder_eq_nil]; exact none6
-  have hAssNil : st.q.six.assigned = [] := by rw [hosts.1]; rfl
-  have hAssFromNil : assignedFrom s.stack.ip.host.six 0 = [] := by
-    have hMap := assigned_configuredOf s.stack.ip.host.six st.q.six atSt.inv.six.configured
-    rw [hAssNil] at hMap
-    exact List.map_eq_nil_iff.mp hMap.symm
   exact ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr,
     c, e4, e6, r4, r6, st,
     { atSt with
-      inv := atSt.inv
+      places := atSt.places.kept (by keeps_places)
+      runs := hRuns
       tables := Prod.ext ((triedRoutes4_eq_nil.mp (atSt.inv.routes4Take.trans hr4)).trans none4.symm)
         ((triedRoutes6_eq_nil.mp (atSt.inv.routes6Take.trans hr6)).trans none6.symm)
       noStale4 := Or.inl hr4
+      clean6 := by subst hr6; exact .of_empty _
+      kept := ⟨⟨_, hAllowed⟩, rfl, rfl, .nil, .nil⟩
+      now_eq := by simpa [Machines.Rfc.latest, ipNativeRoutedRfc, ipNativeEvolvedRfc] using atSt.now_eq
       noRedirect := fun _ => Option.eq_none_iff_forall_ne_some.mpr fun ⟨rs, rd, rt, rg⟩ learned => by
         have entry := List.mem_of_find?_eq_some (atSt.inv.paths.inForce rs rd rt rg learned)
         rw [initial.1.1] at entry; cases entry

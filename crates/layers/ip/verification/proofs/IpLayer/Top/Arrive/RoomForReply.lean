@@ -94,7 +94,7 @@ private theorem silent_of_aged {H : Whole.Hosts} {c : Config} {e4 : List Cidr4} 
     answered := by rcases kind with ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩, _⟩ <;> exact id }
 
 private theorem silent_of_turns {H : Whole.Hosts} {hc : HostConfig} {t : Nat} {q1 qn : Whole.State} {es : List Whole.Ev}
-    (turns : Turns6 hc ipChoices t q1 es qn) : ∀ e ∈ es, SilentAt H t e := fun e inside => by
+    {c : Config} {i i' : Whole.Ids4} (turns : Turns6 hc c t q1 i es qn i') : ∀ e ∈ es, SilentAt H t e := fun e inside => by
   rcases turns.events e inside with ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ | ⟨_, _, _, _, _, rfl⟩ <;>
     exact { below := rfl, above := rfl, up := rfl, down := rfl, time := rfl, answered := id }
 
@@ -185,11 +185,11 @@ private theorem hostRuns_before {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
     {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {t : Nat}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {pre : List Whole.Ev}
     (before : IpLayerExpire.ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
-      IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre)
+      IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) (late : s.host.now.val ≤ t)
     (host : HostIs H q (hostOf c e4 e6 g4 g6)) :
     Machines.Rfc.Runs (· = q) (Whole.HostStep H ipChoices) pre q0 ∧ HostIs H q0 (hostOf c e4 e6 g4 g6) := by
-  obtain ⟨steps, io, -⟩ := steps_before_arrival before
-  exact hostRuns_append (P := (· = q)) (.nil rfl) host steps
+  obtain ⟨steps, io, -⟩ := steps_before_arrival before late
+  exact hostRuns_append (P := (· = q)) (.nil rfl) host steps.runs
     (fun e i => Whole.not_reconfig_of_below_nil (io e i).1 (io e i).2.1)
     (fun e i => Whole.not_setsHost_of_above_nil (io e i).2.1)
 
@@ -215,8 +215,9 @@ theorem arrive_makes_room {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
     change (Whole.wholeAnyIds4 H ipChoices).clock l now = _
     simp only [Machines.Rfc.clock, Machines.callTime, rel.now_eq]
   have hbelow := hinv.nowBelowMax
+  have late := hclk ▸ Nat.le_max_right (min now.val (U64.max - 1)) ip.host.now.val
   have unfinished : Unfinished q := hinv.unfinished hrun
-  generalize (Whole.whole H ipChoices).clock l now = t at hclk ⊢
+  generalize (Whole.whole H ipChoices).clock l now = t at hclk late ⊢
   -- The events `pre`, the packet's own `ev`, and what comes after it.
   have joined {pre ag : List Whole.Ev} {q0 q1 qa q2 : Whole.State} {ev ev2 : Whole.Ev}
       (hpre : Machines.Rfc.Runs (· = q) (Whole.HostStep H ipChoices) pre q0) (host0 : HostIs H q0 (hostOf c e4 e6 g4 g6))
@@ -313,11 +314,12 @@ theorem arrive_makes_room {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
     have same := post.run.symm.trans ((arrive_ipv4 hinv.routes4Empty now p link).symm.trans run)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj same)
     obtain ⟨s1, q0, pre, after⟩ := post.after_pre
-    obtain ⟨hpre, host0⟩ := hostRuns_before after.arrival_pre rel.host
-    have io := (steps_before_arrival after.arrival_pre).2.1
-    rcases after.outcome with ⟨-, -, control, -⟩ | ⟨ev, q1, step, hbel, habv, hdown, htm, body⟩
+    obtain ⟨hpre, host0⟩ := hostRuns_before after.arrival_pre late rel.host
+    have io := (steps_before_arrival after.arrival_pre late).2.1
+    rcases after.outcome with ⟨-, -, control, -⟩ | ⟨ev, q1, _, step, -, hbel, habv, hdown, htm, body⟩
     · exact absurd (control .unicast).1 fragment
-    · rcases body with ⟨-, hup, ⟨inv', -, -⟩ | ⟨drops, left, ev2, q2, -, room, step2, hbel2, habv2, hup2, hdown2, htm2, inv2, -, -, path, -⟩⟩ |
+    · rcases body with ⟨-, hup, ⟨inv', -, -⟩ |
+          ⟨drops, left, ev2, q2, -, room, step2, -, hbel2, habv2, hup2, hdown2, htm2, inv2, -, -, path, -⟩⟩ |
         ⟨_, _, no, _⟩ | ⟨no, _⟩
       · exact ⟨pre, q0, ev, q1, alone hpre host0 io step hbel habv hup hdown (htm.imp (·.1) (·.1)), inv'⟩
       · have aged := SilentRun6.nil.drops (t := t) room room.full
@@ -336,15 +338,16 @@ theorem arrive_makes_room {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj same)
     rcases body with ⟨-, -, -, whole⟩ | ⟨s1, q0, pre, before, -, -, -, ev, q1, step, hbel, habv, hdown, htm, body⟩
     · exact (whole.elim fragment.1 fragment.2).elim
-    · obtain ⟨hpre, host0⟩ := hostRuns_before before rel.host
-      have io := (steps_before_arrival before).2.1
+    · obtain ⟨hpre, host0⟩ := hostRuns_before before late rel.host
+      have io := (steps_before_arrival before late).2.1
       rw [castIs] at hbel
-      rcases body with ⟨hup, ⟨-, inv', -, -⟩ | ⟨-, es, qn, turns, ends⟩⟩ | ⟨_, _, no, _⟩
+      rcases body with ⟨hup, ⟨-, inv', -, -⟩ | ⟨-, _, -, es, qn, turns, ends⟩⟩ | ⟨_, _, no, _⟩
       · exact ⟨pre, q0, ev, q1, alone hpre host0 io step hbel habv hup hdown (htm.imp (·.1) (·.1)), inv'⟩
       · rcases ends with ⟨-, inv', -, -⟩ | ⟨-, ag, qa, ev2, q2, aged, ends⟩ | ⟨no, _⟩
         · -- the fragment waits: the last turn is the last event
-          obtain ⟨runs, events⟩ := turns
-          have all := silent_of_turns (H := H) ⟨runs, events⟩
+          obtain ⟨ids, events⟩ := turns
+          have all := silent_of_turns (H := H) ⟨ids, events⟩
+          have runs := ids.runs
           cases runs with
           | nil start =>
             subst start
@@ -359,7 +362,7 @@ theorem arrive_makes_room {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
             · rcases kind with ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ | ⟨_, _, _, _, _, rfl⟩ <;> exact refused.elim
         · obtain ⟨drops, room⟩ := aged.room
           exact ⟨_, qa, ev2, q2, joined hpre host0 io step hbel habv hup hdown (htm.imp (·.1) (·.1))
-            (IpLayerExpire.runs_append turns.runs aged.runs)
+            (IpLayerExpire.runs_append turns.ids.runs aged.runs)
             (fun e i => (List.mem_append.mp i).elim (silent_of_turns turns e) (silent_of_aged aged.toSilentRun6 e))
             ends.step ends.below ends.above ends.up ends.down ends.silent ends.time (fits_after_drop ends.step room), ends.inv⟩
         · cases no

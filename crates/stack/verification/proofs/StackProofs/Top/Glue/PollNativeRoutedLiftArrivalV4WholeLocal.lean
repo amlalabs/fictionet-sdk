@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4View
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
+import StackProofs.Top.Glue.PollNativeRoutedLiftPrepareStages
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Echo
-import StackProofs.Top.Glue.PollNativeRoutedLiftHeader
 import StackProofs.Top.Glue.PollNativeRoutedArrivalV4Redirect
 import StackProofs.Top.Glue.PollAnyIpV4ArrivalTransport
 
@@ -15,6 +14,7 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
+open IpLayerId4
 
 set_option autoImplicit false
 
@@ -87,7 +87,9 @@ private theorem v4_receive_done (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready 
     (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q (.recv4 (wire p.val) (castOf link) .none) st.q) :
     RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link .Done s := by
   have ordinary : ¬ (Whole.Ev.recv4 (wire p.val) (castOf link) .none).Reconfig := by simp [Whole.Ev.Reconfig]
-  exact .done (.untimed (base.normal (q := st.q) ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4 ordinary step) ordinary rfl) (.one rfl rfl rfl rfl) ready
+  exact .done (.untimed
+    (base.normal (q := st.q) ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4 ordinary step)
+    (.still rfl) rfl ordinary rfl) (.one rfl rfl rfl rfl) ready
 
 theorem routed_v4_malformed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
@@ -127,8 +129,10 @@ theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   rcases arrival.outcome with ⟨rfl, rfl⟩ | ⟨u, rfl, readUp, packet⟩
   · exact v4_receive_done base ready now p link t arrival.step
   · have ordinary : ¬ (Whole.Ev.recv4 (wire p.val) (castOf link) out).Reconfig := by simp [Whole.Ev.Reconfig]
-    have suffix : RoutedV4Suffix c₀ st s.host.now.val t [.evolved (.normal (.recv4 (wire p.val) (castOf link) out))]
-        s.host.now.val st.q := .untimed (base.normal (q := st.q) inv.six inv.gateway4 inv.loopback inv.timeout4 ordinary arrival.step) ordinary rfl
+    have suffix : RoutedV4Suffix c₀ st (hostIds s.host) t [.evolved (.normal (.recv4 (wire p.val) (castOf link) out))]
+        (hostIds s.host) st.q := .untimed
+          (base.normal (q := st.q) inv.six inv.gateway4 inv.loopback inv.timeout4 ordinary arrival.step)
+          (.still rfl) rfl ordinary rfl
     cases out with
     | none => cases u with | Upward value => cases value <;> exact False.elim readUp | _ => exact False.elim readUp
     | error _ _ =>
@@ -252,7 +256,8 @@ theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     exact parts.well_formed.fields.version_4
   have ordinary : ¬ (Whole.Ev.recv4 (wire p.val) (castOf link) out).Reconfig := by simp [Whole.Ev.Reconfig]
   exact ⟨.Up up, s, run,
-    .up (.untimed (base.normal (q := st.q) inv.six inv.gateway4 inv.loopback inv.timeout4 ordinary step) ordinary rfl) (.one rfl rfl rfl rfl) ready readUp
+    .up (.untimed (base.normal (q := st.q) inv.six inv.gateway4 inv.loopback inv.timeout4 ordinary step)
+    (.still rfl) rfl ordinary rfl) (.one rfl rfl rfl rfl) ready readUp
       (Or.inr ⟨header.protocol, dg, rfl, positive, version, by
         rw [packetWire]
         refine .of_arrival inv entered (p := wire p.val) parts.source_bytes parts.destination_bytes fun _ =>
@@ -320,7 +325,7 @@ theorem routed_v4_transport_taken_arrival (base : RoutedV4Base c₀ c e4 r4 r6 s
     (takenFor4 s.host (wire p.val)) none
   exact ⟨.Up up, s, routed_v4_whole_call taken info whole classRun (by nofun) delivered,
     .up (.untimed (base.arrival ready ordinary info.well_formed.1 (fun _ is => (Option.some.inj is).symm) step)
-      (arrivalEv4_preservesSix ordinary _ _ _) (reads.2.2.2.2.trans rfl))
+      (arrivalEv4_ids _ _ _ (.still rfl)) rfl (arrivalEv4_preservesSix ordinary _ _ _) (reads.2.2.2.2.trans rfl))
       (.one (reads.1.trans rfl) (reads.2.1.trans rfl) (reads.2.2.1.trans rfl) (reads.2.2.2.1.trans rfl)) ready
       ⟨info.protocol_eq, read⟩ (Or.inr ⟨header.protocol, dg, rfl, positive, version, by
         have parts := datagram4_header_eq (wire p.val) info.well_formed

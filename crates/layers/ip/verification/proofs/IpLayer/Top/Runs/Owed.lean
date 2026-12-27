@@ -174,12 +174,12 @@ theorem ipEvolvedStep_owed {c₀ : Config}
   cases ev with
   | normal ev =>
     obtain ⟨⟨_, _, host, rfl⟩, -⟩ := step
-    exact hostStep_owed host.1
+    exact hostStep_owed host
   | routed ev =>
-    obtain ⟨_, _, _, _, _, _, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
     have kept := wholeStep_owed whole; exact kept
   | taken ev =>
-    obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, taken, rfl⟩, -⟩, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, _, ⟨_, taken, rfl⟩, rfl⟩ := step
     have kept := takenStep_owed taken; exact kept
   | setting ev =>
     cases ev with
@@ -195,7 +195,7 @@ theorem ipEvolvedStep_owed {c₀ : Config}
       obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step
       cases ok <;> simp [owedSent, owedMade]
   | routedWrap4 ev =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, ⟨_, whole, rfl⟩, rfl⟩, rfl⟩ := step
     have kept := wholeStep_owed whole; exact kept
   | routedWrap6 ev =>
     obtain ⟨_, _, _, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step

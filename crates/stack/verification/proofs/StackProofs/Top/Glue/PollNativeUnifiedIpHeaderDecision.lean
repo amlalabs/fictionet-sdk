@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepared
-import StackProofs.Top.Glue.PollNativeRoutedLiftHeader
+import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 
 /-! The actual clock-free header decision on the unified native relation. -/
 

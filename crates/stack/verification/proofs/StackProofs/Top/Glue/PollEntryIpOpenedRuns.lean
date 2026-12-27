@@ -28,16 +28,16 @@ theorem ipEvolvedStep_untimed_keeps {st st' : IpEvolvedState} {e : IpEvolvedEv}
       (fun _ some' => by rw [none] at some'; cases some')
   cases e with
   | normal ev =>
-    obtain ⟨⟨_, _, ⟨any, -⟩, rfl⟩, -⟩ := hs
+    obtain ⟨⟨_, _, any, rfl⟩, -⟩ := hs
     by_cases hr : ev.Reconfig
     · rw [(Whole.HostStepAnyIds4.reconfig_frame any hr).1]; exact hmem
     · obtain ⟨q', hst, rfl⟩ := any
       exact (step untimed ((Whole.hostStep_iff hr).1 hst) :)
   | routed ev _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩ := hs
+    obtain ⟨_, _, _, _, _, _, ⟨q', hst, rfl⟩, rfl⟩ := hs
     exact (step untimed hst :)
   | taken ev _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩ := hs
+    obtain ⟨_, _, _, _, _, _, _, ⟨q', hst, rfl⟩, rfl⟩ := hs
     exact (takenStep_untimed_keeps (q := { st.q with sent4 := [] }) hinv hst hmem hun hsound untimed :)
   | routedWrap4 _ _ _ _ _ => rw [(ipEvolvedStep_routedWrap4_frame_fields hs).2.2.2.2.1]; exact hmem
   | routedWrap6 _ _ _ => rw [(ipEvolvedStep_routedWrap6_frame_fields hs).2.2.2.2.1]; exact hmem

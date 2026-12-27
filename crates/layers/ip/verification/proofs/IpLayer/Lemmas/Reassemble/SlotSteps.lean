@@ -1,4 +1,5 @@
 import IpLayer.Inv.Reasm.SlotMatches
+import IpLayer.Lemmas.Reassemble.HoldsFirst
 
 /-! # Two steps of a reassembly slot that keep `SlotMatches`
 
@@ -127,6 +128,12 @@ theorem SlotMatches.placed_nonfirst4
       fragments_ok := hfrags_new, blocks_marked := hblks_new, data_held := hdat_new
       ecn_eq := by rw [h3eq]; exact hecn'_fold, ecn_no_mix := by rw [h3eq]; exact hecn'_nmix
       head_zero_iff := by rw [h3eq]; simpa only [hzr_eq] using hG0.head_zero_iff
+      headless := fun none_ f mem => by
+        rw [hzr_eq] at none_
+        rcases List.mem_append.mp mem with old | new
+        · exact hG0.headless none_ f old
+        · rw [List.mem_singleton.mp new, hg_start]
+          exact fun zero => hfirst0 ⟨UScalar.eq_of_val_eq zero, UScalar.eq_of_val_eq (hG0.head_zero_iff.mpr none_)⟩
       zero_kept := fun z hz => by
         dsimp only at hz; rw [hzr_eq] at hz; rw [h3eq]; dsimp only
         have hzk := hG0.zero_kept z hz
@@ -134,7 +141,7 @@ theorem SlotMatches.placed_nonfirst4
         refine ⟨hzk.1, hzk.2.1, hzk.2.2.1, ?_⟩
         have h4 := hzk.2.2.2; rw [hv40] at h4 ⊢
         refine ⟨by rw [hsame_hd]; exact h4.1, h4.2.1, h4.2.2.1, h4.2.2.2.1, h4.2.2.2.2.1,
-          h4.2.2.2.2.2.1, h4.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.2.1,
+          h4.2.2.2.2.2.1.append [g], h4.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.2.1,
           h4.2.2.2.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.2.2.2.2.1,
           h4.2.2.2.2.2.2.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
           h4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_⟩

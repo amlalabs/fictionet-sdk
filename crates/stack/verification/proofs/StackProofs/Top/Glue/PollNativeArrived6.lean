@@ -21,7 +21,7 @@ def Arrived6 (now : U64) (e : IpNativeRoutedEv) : Prop :=
 /-- The events of a fragment's arrival. -/
 theorem _root_.IpLayerTop.Fragment6.events {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hosted : Hosted} {group : Bool} {a s'}
-    {es : List IpNativeRoutedEv} (post : Fragment6 mem c₀ hosted now p group st a s' es st') :
+    {es : List IpNativeRoutedEv} {i : Ids4} (post : Fragment6 mem c₀ hosted now p group st i a s' es st') :
     ∀ e ∈ es, Arrived6 now e := by
   intro e member
   cases post with
@@ -30,7 +30,7 @@ theorem _root_.IpLayerTop.Fragment6.events {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Ty
     · exact .inl (quiet e early)
     · exact .inr ⟨_, _, _, kind ▸ ⟨id, id⟩, List.mem_singleton.mp last⟩
   | kept _ quiet _ rest =>
-    obtain ⟨turns, after, _, rfl, _, each, last⟩ := rest
+    obtain ⟨turns, after, _, _, rfl, _, each, last⟩ := rest
     rcases List.mem_append.mp member with early | later
     · exact .inl (quiet e early)
     rcases List.mem_cons.mp later with rfl | later

@@ -2,6 +2,7 @@ import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.IpReadingBridge
 import IpLayer.Top.Rfc.IpRelClose
 import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Lemmas.Id4.SixOwes
 
 /-! # Datagrams the IP layer refuses (`Ip.refused`, IPv4 and IPv6)
 
@@ -158,7 +159,7 @@ theorem ip_refused_v4
         let ev' : Whole.Ev := .errorBack pr.val (RfcFormIpReading.ipErrorOf e)
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev' q :=
           rfl
-        obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host)
+        obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host) (.still rfl)
         have hrun' := hrun'C.runs
         have hkept' := kept_step (xs := [.above (.refusal (.Neither (.Upward (.Error pr e))))]) hrun' hkept
           (by simp [Machines.Calls.tookBelow, ev', Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
@@ -208,6 +209,7 @@ theorem ip_refused_v4
         let ev' : Whole.Ev := .handBack4 (r.clock l now) (wire d.packet.val) (castOf d.link) .noTransport owe
         let q' : Whole.State := { q with owed := q.owed ++ owe }
         obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host)
+          (hrefused.ids.after (IpLayerId4.hostIds_idle rfl heff_ge))
         have hrun' := hrun'C.runs
         have hkept' := kept_step (xs := [.above (.refusal (.Neither (.Upward (.Transport pr d))))]) hrun' hkept
           (by simp [Machines.Calls.tookBelow, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
@@ -259,6 +261,7 @@ theorem ip_refused_v4
     let ev' : Whole.Ev := .handBack4 (r.clock l now) (wire d.packet.val) (castOf d.link) .noPort owe
     let q' : Whole.State := { q with owed := q.owed ++ owe }
     obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host)
+      (hrefused.ids.after (IpLayerId4.hostIds_idle rfl heff_ge))
     have hrun' := hrun'C.runs
     have hkept' := kept_step (xs := [.above (.refusal (.Refused ⟨d⟩))]) hrun' hkept
       (by simp [Machines.Calls.tookBelow, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
@@ -323,7 +326,7 @@ theorem ip_refused_v6
         let ev' : Whole.Ev := .errorBack pr.val (RfcFormIpReading.ipErrorOf e)
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev' q :=
           rfl
-        obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host)
+        obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host) (.still rfl)
         have hrun' := hrun'C.runs
         have hkept' := kept_step (xs := [.above (.refusal (.Neither (.Upward (.Error pr e))))]) hrun' hkept
           (by simp [Machines.Calls.tookBelow, ev', Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
@@ -366,7 +369,7 @@ theorem ip_refused_v6
             (by simp only [hver_eq6, ↓reduceIte, hrf.refused_ok])
         let ev' : Whole.Ev := .handBack6 eff.val (wire d.packet.val) (castOf d.link) .noTransport owe
         obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hrf.step (by not_reconfig) (by not_sets_host)
-          (owedAtomic_of_ok hrf.inv.owedOk)
+          (.six hrf.step trivial (IpLayerId4.hostIds_idle hrf.core.ident4 (by rw [hrf.core.now_eq]; exact heff_ge)))
         have hrun' := hrun'C.runs
         have hinv6' := reasmV6Inv_of_step hrf.step (by nofun) (by nofun) hinv6
         have hkept' := kept_step (xs := [.above (.refusal (.Neither (.Upward (.Transport pr d))))]) hrun' hkept
@@ -415,7 +418,7 @@ theorem ip_refused_v6
         (by simp only [hver_eq6, ↓reduceIte, hrf.refused_ok])
     let ev' : Whole.Ev := .handBack6 eff.val (wire d.packet.val) (castOf d.link) .noPort owe
     obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hrf.step (by not_reconfig) (by not_sets_host)
-          (owedAtomic_of_ok hrf.inv.owedOk)
+          (.six hrf.step trivial (IpLayerId4.hostIds_idle hrf.core.ident4 (by rw [hrf.core.now_eq]; exact heff_ge)))
     have hrun' := hrun'C.runs
     have hinv6' := reasmV6Inv_of_step hrf.step (by nofun) (by nofun) hinv6
     have hkept' := kept_step (xs := [.above (.refusal (.Refused ⟨d⟩))]) hrun' hkept

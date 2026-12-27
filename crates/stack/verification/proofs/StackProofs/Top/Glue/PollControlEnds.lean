@@ -89,7 +89,7 @@ theorem answered4_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
         obtain ⟨step, evolved, -⟩ := step
         cases e <;> cases is_ <;> first
           | exact (Bool.false_ne_true evolved.symm).elim
-          | (obtain ⟨-, -, -, -, -, -, _, ⟨⟨_, ended, rfl⟩, -⟩, rfl⟩ := step
+          | (obtain ⟨-, -, -, -, -, -, _, ⟨_, ended, rfl⟩, rfl⟩ := step
              obtain ⟨_, facts⟩ := step_expire_reasm4_facts (takenStep_plain rfl ended)
              rw [facts.state_eq])
       | _ => cases is_

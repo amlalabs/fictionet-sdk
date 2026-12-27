@@ -286,39 +286,20 @@ theorem Lessons.teach (lessons : Lessons tells learns I₁ I₂ okT valid)
   obtain ⟨l',u',et,il,iu,-⟩ := lessons.teach_read hok left right
   exact ⟨l',u',et,il,iu⟩
 
-/-- A lesson can reach a held lower layer after it computes the refusal
-answer but before it releases the unit. That release keeps its history.
-Reading the lesson of a holding upper layer must preserve its held unit. -/
-structure HeldLessons (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
-    (up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU)
+/-- Reading the lesson of a holding upper layer preserves its held unit. -/
+structure HeldLessons (up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU)
     (tells : layer.Told L Lesson) (learns : layer.Learns U Lesson)
     (I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
     (I₂ : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop)
-    (backM : Ur → Ab → Prop) (backU : Ur' → Ab' → Prop)
+    (backU : Ur' → Ab' → Prop)
     (okT : U64 → Prop) (valid : Lesson → Prop) : Prop
     extends Lessons tells learns I₁ I₂ okT valid where
-  release : ∀ {l l' h h' now x k}, okT now → HeldOn lo backM I₁ l h now →
-    lo.HoldsInst.release l now k = ok l' → I₁ l' h' → valid x →
-    ∃ l₁ l₂, tells.told l now x = ok l₁ ∧ lo.HoldsInst.release l₁ now k = ok l₂ ∧ I₁ l₂ h'
   held : ∀ {u h now}, okT now → HeldOn up backU I₂ u h now →
     ∃ o u', learns.learned u = ok (o,u') ∧ HeldOn up backU I₂ u' h now ∧
       ∀ x, o = some x → valid x
 
-theorem HeldLessons.teach_release
-    (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
-    {l u l' h h' z now k} (hok : okT now) (held : HeldOn lo backM I₁ l h now)
-    (release : lo.HoldsInst.release l now k = ok l') (left : I₁ l' h') (right : I₂ u z) :
-    ∃ l₁ l₂ u', layer.teach learns tells l u now = ok (l₁,u') ∧
-      lo.HoldsInst.release l₁ now k = ok l₂ ∧ I₁ l₂ h' ∧ I₂ u' z := by
-  obtain ⟨o,u',learn,j,good⟩ := lessons.learned right
-  cases o with
-  | none => exact ⟨l,l',u', by simp [layer.teach, learn],release,left,j⟩
-  | some x =>
-    obtain ⟨l₁,l₂,tell,release',i⟩ := lessons.release hok held release left (good x rfl)
-    exact ⟨l₁,l₂,u', by simp [layer.teach, learn, tell],release',i,j⟩
-
 theorem HeldLessons.teach_held
-    (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
+    (lessons : HeldLessons up tells learns I₁ I₂ backU okT valid)
     {l u h z now} (hok : okT now) (left : I₁ l h) (held : HeldOn up backU I₂ u z now) :
     ∃ l' u', layer.teach learns tells l u now = ok (l',u') ∧ I₁ l' h ∧ HeldOn up backU I₂ u' z now := by
   obtain ⟨o,u',learn,j,good⟩ := lessons.held hok held
@@ -425,7 +406,7 @@ theorem chain_heldOn {s : layer.Chain L U Rq' Rq N}
 `held_through`: the chain's invariant holds after it, with the arrival taken
 and every record the upper layer handed up from that unit let go (`lost`). `hand` is asked of that unit
 alone. -/
-theorem chain_held {headerUp : Option (U → Prop)} (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
+theorem chain_held {headerUp : Option (U → Prop)} (lessons : HeldLessons up tells learns I₁ I₂ backU okT valid)
     (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
@@ -450,10 +431,10 @@ theorem chain_held {headerUp : Option (U → Prop)} (lessons : HeldLessons lo up
   cases o with
   | none =>
     obtain ⟨s₁', er, j₁⟩ := k₁.drop
-    obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (i₂)
+    obtain ⟨l',u',et,il,iu⟩ := lessons.teach hok j₁ (i₂)
     refine ⟨l', u', ?_, [], .inl ⟨eo, rfl⟩, _, h₂, il, iu, ⟨?_, ?_, ?_, ?_⟩,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simp [layer.held_through, et, rel, eo, er]
+    · simp [layer.held_through, et, eo, er]
     all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
   | some x =>
     obtain ⟨⟨s₁', er, j₁⟩, kr⟩ := ko x rfl
@@ -461,43 +442,43 @@ theorem chain_held {headerUp : Option (U → Prop)} (lessons : HeldLessons lo up
     rcases j₂ with ⟨ls₂, j₂, hk₂⟩ | ⟨rfl, j₂⟩
     · cases a₂ with
       | Done =>
-        obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (j₂ (by intro c; cases c))
+        obtain ⟨l',u',et,il,iu⟩ := lessons.teach hok j₁ (j₂ (by intro c; cases c))
         refine ⟨l', u', ?_, [], .inr ⟨x, _, s₂, eo, e₂, rfl⟩, _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
           ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · simp [layer.held_through, et, rel, eo, e₂, er]
+        · simp [layer.held_through, et, eo, e₂, er]
         all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
       | Up y =>
         have canUp : ∃ t now b y t', up.arrive t now b = ok (.Up y, t') :=
           ⟨s.upper, now, x, y, s₂, e₂⟩
-        obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (j₂ (by intro c; cases c))
+        obtain ⟨l',u',et,il,iu⟩ := lessons.teach hok j₁ (j₂ (by intro c; cases c))
         refine ⟨l', u', ?_, [Told.record y],
           .inr ⟨x, _, s₂, eo, e₂, rfl⟩, _, _, il, iu,
           ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · simp [layer.held_through, et, rel, eo, e₂, er]
+        · simp [layer.held_through, et, eo, e₂, er]
         all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, canHold, canUp]
       | Held =>
         obtain ⟨s₂', er₂, j₂'⟩ := (hk₂ rfl).drop
-        obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (j₂')
+        obtain ⟨l',u',et,il,iu⟩ := lessons.teach hok j₁ (j₂')
         refine ⟨l', u', ?_, [], .inr ⟨x, _, s₂, eo, e₂, rfl⟩, _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
           ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · simp [layer.held_through, et, rel, eo, e₂, er₂, er]
+        · simp [layer.held_through, et, eo, e₂, er₂, er]
         all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
       | Refused why =>
         obtain ⟨kk, ek, s₁'', er', j₁'⟩ := kr why hb₂
-        obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er' j₁' (j₂ (by intro c; cases c))
+        obtain ⟨l',u',et,il,iu⟩ := lessons.teach hok j₁' (j₂ (by intro c; cases c))
         refine ⟨l', u', ?_, [], .inr ⟨x, _, s₂, eo, e₂, rfl⟩, _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
           ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · simp [layer.held_through, et, rel, eo, e₂, ek, er']
+        · simp [layer.held_through, et, eo, e₂, ek, er']
         all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
-    · obtain ⟨_,l',u',et,rel,il,iu⟩ := lessons.teach_release hok k₁ er j₁ (j₂)
+    · obtain ⟨l',u',et,il,iu⟩ := lessons.teach hok j₁ (j₂)
       refine ⟨l', u', ?_, [], .inr ⟨x, _, s₂, eo, e₂, rfl⟩, _, _, il, iu, ⟨?_, ?_, ?_, ?_⟩,
         ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simp [layer.held_through, et, rel, eo, e₂, er]
+      · simp [layer.held_through, et, eo, e₂, er]
       all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
 
 /-- An arrival at a chain. `hand` is asked of the records this arrival hands to the upper layer, and what the
 chain hands up or lets go is the upper layer's answer to such a record. -/
-theorem chain_arrive_handed {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
+theorem chain_arrive_handed {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (lessons : HeldLessons up tells learns I₁ I₂ backU okT valid)
     (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo) (ha : Answers lo backM I₁ okT okL)
     (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
     {s : layer.Chain L U Rq' Rq N}
@@ -581,7 +562,7 @@ theorem chain_arrive_handed {headerLo : Option (L → Prop)} {headerUp : Option 
     · exact chain_arrive_effect.2 (.done e₁ eu')
     all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
 
-theorem chain_arrive {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
+theorem chain_arrive {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (lessons : HeldLessons up tells learns I₁ I₂ backU okT valid)
     (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo) (ha : Answers lo backM I₁ okT okL)
     (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp) (hand : HandsOff I₁ okU)
     {s : layer.Chain L U Rq' Rq N}

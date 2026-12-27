@@ -47,11 +47,11 @@ theorem lost_made_fragment_refused
 theorem Fragment6.answers {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {h : Hosted}
     {a : fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken}
     {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {es : List IpNativeRoutedEv}
-    (post : Fragment6 mem c₀ h now p group st a s' es st') : a = .Done ∨ a = .Held := by
+    {i : Ids4} (post : Fragment6 mem c₀ h now p group st i a s' es st') : a = .Done ∨ a = .Held := by
   cases post with
   | dropped => exact .inl rfl
   | kept _ _ _ rest =>
-    obtain ⟨_, _, _, _, _, _, last⟩ := rest
+    obtain ⟨_, _, _, _, _, _, _, last⟩ := rest
     rcases last with ⟨done, _⟩ | ⟨done, _⟩ | ⟨held, _⟩
     · exact .inl done
     · exact .inl done

@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Id4.HostIds
 import IpLayer.Top.Rfc.IpReadingBridge
 import IpLayer.Top.Routed.Aged
 import IpLayer.Top.Routed.Unreachable
@@ -10,7 +11,7 @@ The rules take the notice as one event, `linkUnreachable`. When the link says th
 rules moves on first, and the default routes are tried from the next one on. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerDropTo
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerDropTo IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 
 set_option autoImplicit false
@@ -46,6 +47,23 @@ theorem HostGaveUp.passed (gave : HostGaveUp mem rows4 rows6 now notice before a
   have same : after.now = _ := congrArg (·.now) passed.host
   exact ⟨same ▸ later_clock now before.now, same ▸ passed.default4, same ▸ passed.default6⟩
 
+/-- IP draws no Identification when it gives a hop up. -/
+theorem HostGaveUp.idle (gave : HostGaveUp mem rows4 rows6 now notice before after) : (hostIds before).Idle (hostIds after) := by
+  cases heard : notice.silent with
+  | false =>
+    obtain ⟨_, same⟩ := gave
+    rw [heard] at same
+    cases same
+    exact .refl _
+  | true =>
+    have clock := (gave.passed heard).1
+    obtain ⟨_, moved⟩ := gave
+    rw [heard, ite_eq_left rfl] at moved
+    obtain ⟨_, timed, passed⟩ := moved
+    rw [set_now_route_cache_eq] at timed
+    cases Library.ok_inj timed
+    exact hostIds_idle (congrArg (·.ident4) passed.host) (by omega)
+
 /-- A host that forgets what goes through a hop may forget the aged path MTUs before. -/
 private theorem aged_before_lost {hop : fictionet_core.addresses.Address} {q last : Whole.State} {t : Nat}
     {keep4 : Nat → Bool} {keep6 : PathEntry → Bool} (aged : Whole.Aged (hopLost hop q) t keep4 keep6 last) :
@@ -65,6 +83,7 @@ theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st) (laws : Mem
       Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
         mem s now (.Unreachable notice) = ok (.Done, s') ∧
       Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) (es ++ [.evolved (.normal lost)]) st' ∧
+      (hostIds s.host).Idle (hostIds s'.host) ∧
       RoutedAt mem c₀ { h with routes4 := st'.tried4, routes6 := st'.tried6 } s' st' ∧ q.six = st.q.six ∧
       (es = [] ∧ q = st.q ∧ s'.host.now = s.host.now ∨
         (∃ keep4 keep6, es = [.evolved (.normal (.age s'.host.now.val keep4 keep6))]) ∧ q.aged = s'.host.now.val ∧
@@ -108,7 +127,7 @@ theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st) (laws : Mem
   cases heard : notice.silent with
   | false =>
     obtain ⟨clock, stays4, stays6⟩ := gave.answered heard
-    refine ⟨s', [], st.q, run, .snoc (log := []) (.nil rfl) (lose st.q), ?_, rfl, .inl ⟨rfl, rfl, clock⟩⟩
+    refine ⟨s', [], st.q, run, .snoc (log := []) (.nil rfl) (lose st.q), gave.idle, ?_, rfl, .inl ⟨rfl, rfl, clock⟩⟩
     simpa only [IpEvolvedState.after, IpEvolvedState.passed4, IpEvolvedState.passed6, lost, heard] using
       at' (stays4 ▸ tried4) (stays6 ▸ tried6)
   | true =>
@@ -119,7 +138,7 @@ theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st) (laws : Mem
     obtain ⟨q, ages, rfl⟩ := aged_before_lost aged
     obtain ⟨time, six⟩ : q.aged = s'.host.now.val ∧ q.six = st.q.six := by obtain ⟨-, -, rfl⟩ := ages; exact ⟨rfl, rfl⟩
     refine ⟨s', [.evolved (.normal (.age s'.host.now.val keep4 keep6))], q, run,
-      .snoc (.snoc (log := []) (.nil rfl) ⟨.normal (by not_sets_host) q id ages, IpEvolvedEv.noEnd4 rfl⟩) (lose q), ?_,
+      .snoc (.snoc (log := []) (.nil rfl) ⟨.normal (by not_sets_host) q id ages, IpEvolvedEv.noEnd4 rfl⟩) (lose q), gave.idle, ?_,
       six, .inr ⟨⟨_, _, rfl⟩, time, clock⟩⟩
     simpa only [IpEvolvedState.after, IpEvolvedState.passed4, IpEvolvedState.passed6, lost, heard, time, ipAddrOf_eq] using left
 

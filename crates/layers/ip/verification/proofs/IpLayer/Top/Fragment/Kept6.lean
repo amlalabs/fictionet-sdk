@@ -14,7 +14,7 @@ import IpLayer.Top.Runs.TakenStep
 table it leaves. `frag6_told`: a fragment it keeps had no reason to be dropped. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerReassemble IpLayerAcceptance.Runs
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerReassemble IpLayerAcceptance.Runs IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines
 
@@ -49,7 +49,8 @@ theorem _root_.IpLayerV6.Next6.routed {tables : HostConfig} {r' : reasm.Reassemb
 the state of the rules has the time of the call. -/
 theorem RoutedAt.expires6 (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.val ≤ now.val) (again : callNow now = now)
     {key : reasm.Key} (canonical : KeyCanonical key) :
-    ∃ s1 before st1 tables, Ip.expire_key mem s key now = ok s1 ∧ ReasonedRun c₀ st before st1 ∧
+    ∃ s1 before st1 tables, Ip.expire_key mem s key now = ok s1 ∧
+      ReasonedRun c₀ st (hostIds s.host) before st1 (hostIds { s1.host with now }) ∧
       (∀ e ∈ before, Between now.val e) ∧ RoutedAt mem c₀ h { s1 with host := { s1.host with now } } st1 ∧
       st1.q.aged = now.val ∧ protocolConfig6 tables = protocolConfig6 h.host ∧
       Ready6 mem tables st1.q now.val s1.reasm (keyOf key) ∧ s1.reasm.data_max = s.reasm.data_max ∧
@@ -63,12 +64,12 @@ theorem RoutedAt.expires6 (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.v
     · rw [clocked]
   have clocked : RoutedAt mem c₀ h { s1 with host := { s1.host with now } } st1 :=
     ended.at_.with_host (left := st1.q.owed) (ended.at_.inv.withNow reached small) rfl
-  obtain ⟨e, q, ages, between, at1, same⟩ := clocked.ages
+  obtain ⟨e, q, ages, still, between, at1, same⟩ := clocked.ages
   obtain ⟨tables, native, table⟩ := clocked.table6
   have entries : q.reasm = st1.q.reasm := by rw [same]
   have slots : st1.q.slots = s1.reasm.count.val := clocked.inv.slotsFrozen
-  refine ⟨s1, _, _, tables, run, ended.run.snoc ages, fun e inside => ?_, at1, by rw [same], native, ?_, ended.data_max,
-    ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨s1, _, _, tables, run, (ended.run.idle (hostIds_idle (host' := { s1.host with now }) rfl reached)).snoc ages (still _),
+    fun e inside => ?_, at1, by rw [same], native, ?_, ended.data_max, ?_, ?_, ?_, ?_, ?_⟩
   · rcases List.mem_append.mp inside with inside | inside
     · exact ended.between e inside
     · rw [List.mem_singleton.mp inside]; exact between
@@ -98,10 +99,9 @@ theorem reasonedStep6 {p : List UInt8} {destination : U128} (to_ : destination6 
     (aged : st.q.aged = now.val) {ev : Whole.Ev} (silent : ¬ ev.SetsHost) (ordinary : ¬ ev.Reconfig)
     (other : endsReasm4 ev = false) (plain : sendsError6 ev = false) {q : Whole.State}
     (step : Whole.Step (hostConfigTaking (st.hostConfig c₀) (st.takenFor6 c₀ now p)) ipChoices st.q ev q)
-    (owed : q.owed = st.q.owed) (reason : Reasoned6 c₀ st (routedEv ev now (st.takenFor6 c₀ now p) none))
-    (reads : ev.readsIds4 = false := by reads_no_ids4) (stays : st.after ev q = { st with q } := by rfl) :
+    (owed : q.owed = st.q.owed) (reason : Reasoned6 c₀ st (routedEv ev now (st.takenFor6 c₀ now p) none)) (stays : st.after ev q = { st with q } := by rfl) :
     ReasonedStep c₀ st (routedEv ev now (st.takenFor6 c₀ now p) none) { st with q } :=
-  ⟨routedEv_step (router := none) to_ silent ordinary other (fun _ => .inl aged.symm) nofun (takenStep_of_plain plain step) reads
+  ⟨routedEv_step (router := none) to_ silent ordinary other (fun _ => .inl aged.symm) nofun (takenStep_of_plain plain step)
     stays,
     reason, owedByRoute_none owed⟩
 

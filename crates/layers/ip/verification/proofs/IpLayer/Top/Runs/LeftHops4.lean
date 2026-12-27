@@ -166,7 +166,7 @@ theorem ipNativeRoutedStep_left4 {c₀ : Config} {st st' : IpEvolvedState} {e : 
     replace step := step.1
     cases ev with
     | normal ev =>
-      obtain ⟨⟨_, _, ⟨⟨_, host, rfl⟩, -⟩, rfl⟩, -⟩ := step
+      obtain ⟨⟨_, _, ⟨_, host, rfl⟩, rfl⟩, -⟩ := step
       refine ⟨.after, ?_⟩
       by_cases settings : ev.Reconfig
       · cases ev with
@@ -178,13 +178,13 @@ theorem ipNativeRoutedStep_left4 {c₀ : Config} {st st' : IpEvolvedState} {e : 
         | _ => exact settings.elim
       · exact (takenStep_left4 leaves (takenStep_self.2 ((hostStep_iff settings).1 host)) :)
     | routed =>
-      obtain ⟨_, _, _, _, _, _, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
       exact ⟨.after, (takenStep_left4 leaves (takenStep_self.2 whole) :)⟩
     | taken =>
-      obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, taken, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, _, ⟨_, taken, rfl⟩, rfl⟩ := step
       exact ⟨.after, (takenStep_left4 leaves taken :)⟩
     | routedWrap4 =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, ⟨⟨_, whole, rfl⟩, -⟩, rfl⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨_, ⟨_, whole, rfl⟩, rfl⟩, rfl⟩ := step
       have left := takenStep_left4 leaves (takenStep_self.2 whole)
       exact ⟨.of_q, left⟩
     | routedWrap6 =>

@@ -1,12 +1,13 @@
 import Ip.Witnesses.HostPaths
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
-import IpLayer.Top.Form.EvolvedStep
+import IpLayer.Top.Form.Draws4
+import IpLayer.Top.Runs.TakenStep
 import RfcFormIpHostDraws4Refuses
 
 /-! A host that sends one IPv4 Identification twice within a millisecond is refused by the counted
 rule, whatever its counters: by `Ipv4IdentificationCounted` itself (`counted_refuses_twice`), by the
 host rules with it (`wholeExceptIds4_refuses_twice`) and by the steps of the routed form
-(`countedIds4_refuses_twice`). Nothing else is wrong with the two sends: each is a step of the host
+(`countedIds4_refuses_twice`). Nothing else is wrong with the two sends of the host rules: each is a step
 that every other rule allows, and the first alone is allowed. -/
 
 set_option autoImplicit false
@@ -137,16 +138,23 @@ theorem wholeExceptIds4_refuses_twice (counter : BitVec 32 → BitVec 32 → Nat
     exact counted_refuses_back_to_back counter first second ⟨rfl, rfl, rfl, rfl⟩ nonLoop_fragments nonLoop_fragments
       (by decide) (by decide : 1 < 0 + 120000)
 
-/-- The steps of the routed form refuse the second send after every start of the counters, and allow the
-first; the second breaks no other rule. -/
-theorem countedIds4_refuses_twice (c₀ : fictionet_layer_ip.Config) (ch : Choices) :
-    IpLayerTop.CountedIds4 c₀ (HostStep oneHost ch) before (sends 0) (after [0]) ∧
-      HostStepAnyIds4 oneHost ch (after [0]) (sends 1) (after [0, 1]) ∧
-      ∀ q, ¬ IpLayerTop.CountedIds4 c₀ (HostStep oneHost ch) (after [0]) (sends 1) q := by
-  refine ⟨⟨first_any ch, fun _ => counted_once _ nonLoopDatagram⟩, second_any ch, ?_⟩
-  rintro q ⟨⟨q₁, step, rfl⟩, counted⟩
-  simp only [HostStep, sends, Step] at step
-  obtain ⟨-, _, -, -, -, -, rfl⟩ := step
-  exact counted_refuses_twice _ nonLoop_fragments (counted rfl)
+/-- The routed form refuses the second of two sends in a row with one identity, neither atomic, while the first may be alive:
+from every state of the host and every start of its counters. -/
+theorem countedIds4_refuses_twice (c₀ : fictionet_layer_ip.Config) {st st₁ st₂ : IpEvolvedState} {a a₁ a₂ : Draws4}
+    {t₁ c₁ t₂ c₂ : Nat} {req₁ req₂ : Send} {x₁ x₂ : List UInt8} {d₁ d₂ : Ipv4Datagram}
+    {fr₁ fr₂ : List StackBoundary.Frame} {u₁ u₂ : StackBoundary.SendResult}
+    (first : RoutedDraws4 (countedIds4 c₀) c₀ (st, a) (.evolved (.normal (.send4 t₁ c₁ req₁ (.sent x₁ [d₁]) fr₁ u₁))) (st₁, a₁))
+    (second : RoutedDraws4 (countedIds4 c₀) c₀ (st₁, a₁) (.evolved (.normal (.send4 t₂ c₂ req₂ (.sent x₂ [d₂]) fr₂ u₂))) (st₂, a₂))
+    (same : SameIpv4Datagram d₁ d₂) (fragments₁ : ¬ Ipv4Atomic d₁) (fragments₂ : ¬ Ipv4Atomic d₂) (later : t₁ ≤ t₂) :
+    t₁ + (st.hostConfig c₀).mdl ≤ t₂ := by
+  obtain ⟨⟨⟨⟨-, q₁, one, rfl⟩, table⟩, -⟩, draws, kept⟩ := first
+  obtain ⟨⟨⟨⟨-, q₂, two, rfl⟩, -⟩, -⟩, draws', kept'⟩ := second
+  have slots : q₁.slots = st.q.slots := by
+    obtain ⟨_, step, rfl⟩ := one
+    exact (step_slots ((hostStep_iff id).1 step) :)
+  have hosts : ({ st with q := q₁ } : IpEvolvedState).hosts c₀ = st.hosts c₀ := by
+    simp only [IpEvolvedState.hosts, IpEvolvedState.settings, show q₁.six = st.q.six from table, slots]
+  refine Nat.le_of_not_lt fun alive => counted_refuses_back_to_back _ (H := st.hosts c₀) (ch := IpLayerHost.ipChoices)
+    ⟨one, draws, fun _ => kept⟩ ⟨hosts ▸ two, hosts ▸ draws', fun _ => kept'⟩ same fragments₁ fragments₂ later alive
 
 end IpLayerTop.SentTwice

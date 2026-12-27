@@ -21,6 +21,7 @@ section RoutedRunTheory
 open scoped Classical
 
 variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
+  {ctor : Whole.State → Prop} {i : Whole.Ids4}
 
 /-- A run of the older relation in which no event ends an IPv4 reassembly is one
 of the routed relation. -/
@@ -94,7 +95,9 @@ theorem ipNativeRouted_overdue_not_recoverable {l : List IpNativeRoutedEv} {st0 
     (hrun0 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st0)
     (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (over : st0.q.Overdue t) : ¬ (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Recoverable l t := by
-  intro ⟨ext0, _, hfrom0, ⟨⟨stf, hfinRun0, _, hreFin0, _⟩, hlogFin0⟩⟩
+  intro ⟨ext0, _, hfrom0, finished⟩
+  have hlogFin0 := RoutedOnTimeLog.of_finished finished
+  obtain ⟨⟨_, hfinRun0, _, hreFin0, _⟩, _⟩ := finished
   obtain ⟨k, r, hm, hu, hlate⟩ := over
   have hkeep : ∀ ex : List IpNativeRoutedEv, (∃ rest, ext0 = ex ++ rest) →
       ∀ st', IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ ex) st' → (k, r) ∈ st'.q.reasm := by
@@ -110,22 +113,21 @@ theorem ipNativeRouted_overdue_not_recoverable {l : List IpNativeRoutedEv} {st0 
       exact ipNativeRouted_step_keeps_entry (ipNativeRoutedRuns_specInv h1) hs1 hk1 hu
         (hsound0 k r hm hu) hlate (fun te hte => hfrom0 e (by rw [hext]; simp) te hte)
         (fun te hte => hlogFin0 (l ++ ex0) e rest st1 te (by rw [hext]; simp [List.append_assoc]) h1 hte)
-  have := hkeep ext0 ⟨[], by simp⟩ stf hfinRun0
+  have := hkeep ext0 ⟨[], by simp⟩ _ (ipNativeRoutedRfcIds4_allowed hfinRun0)
   rw [hreFin0] at this; cases this
 
 /-- Complete `OnTime` bridge for `ipNativeRoutedRfc`. -/
 theorem ipNativeRouted_onTime_of_runs {l es : List IpNativeRoutedEv} {st0 st : IpEvolvedState} {t : Nat}
-    (hrun0 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st0)
+    (floor : 68 ≤ c₀.mtu.val) (hrun0 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st0)
     (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
-    (hrun : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st)
+    (hrun : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ es) st)
     (hheld : st.q.held = none)
     (howed : ∀ f ∈ st.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0)
     (hat : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) :
     OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t := by
   intro hrec0
-  obtain ⟨ext0, _, _, ⟨_, hlogFin0⟩⟩ := id hrec0
-  have hlog0 : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l := fun pre e post st' tx heq hpre htx =>
-    hlogFin0 pre e (post ++ ext0) st' tx (by simp [heq, List.append_assoc]) hpre htx
+  obtain ⟨ext0, _, _, finished⟩ := id hrec0
+  have hlog0 := RoutedOnTimeLog.of_finishes finished
   have hno0 : ¬ st0.q.Overdue t := fun over => ipNativeRouted_overdue_not_recoverable hrun0 hsound0 over hrec0
   have hExt : ∀ (es' : List IpNativeRoutedEv) (st' : IpEvolvedState),
       IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es') st' →
@@ -149,15 +151,15 @@ theorem ipNativeRouted_onTime_of_runs {l es : List IpNativeRoutedEv} {st0 st : I
         · rw [hn] at hte; cases hte
         · rw [hs, Option.some.injEq] at hte; subst hte; exact hno1),
         fun hov => hno1 (ipNativeRouted_overdue_mono hs1 heAt hov)⟩
-  obtain ⟨hlog, hno⟩ := hExt es st hrun hat
-  exact ipNativeRouted_recoverable_of_not_overdue hrun hlog hheld howed t hno
+  obtain ⟨hlog, hno⟩ := hExt es st hrun.runsAny hat
+  exact ipNativeRouted_recoverable_of_not_overdue floor hrun hlog hheld howed t hno
 
 /-- The events of one call at `at_` that leave the open reassemblies as they were miss no deadline
 at `at_`, nor at any time after it: what was not overdue before them is not overdue after them. -/
 theorem ipNativeRouted_onTime_from_of_runs {l es : List IpNativeRoutedEv} {st0 st : IpEvolvedState} {at_ : Nat}
-    (hrun0 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st0)
+    (floor : 68 ≤ c₀.mtu.val) (hrun0 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st0)
     (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
-    (hrun : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st)
+    (hrun : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ es) st)
     (hheld : st.q.held = none)
     (howed : ∀ f ∈ st.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0)
     (hat : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At at_ es)
@@ -167,12 +169,9 @@ theorem ipNativeRouted_onTime_from_of_runs {l es : List IpNativeRoutedEv} {st0 s
   have settled : ¬ st.q.Overdue t := fun over =>
     ipNativeRouted_overdue_not_recoverable hrun0 hsound0
       (by unfold Whole.State.Overdue at over ⊢; rwa [kept] at over) finishable
-  obtain ⟨ext, _, _, ⟨_, onLog⟩⟩ :=
-    ipNativeRouted_onTime_of_runs hrun0 hsound0 hrun hheld howed hat (finishable.mono later)
-  exact ipNativeRouted_recoverable_of_not_overdue hrun
-    (fun pre e post st' tx eq before time =>
-      onLog pre e (post ++ ext) st' tx (by simp [eq, List.append_assoc]) before time)
-    hheld howed t settled
+  obtain ⟨ext, _, _, finished⟩ :=
+    ipNativeRouted_onTime_of_runs floor hrun0 hsound0 hrun hheld howed hat (finishable.mono later)
+  exact ipNativeRouted_recoverable_of_not_overdue floor hrun (.of_finishes finished) hheld howed t settled
 
 end RoutedRunTheory
 

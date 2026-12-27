@@ -11,7 +11,7 @@ This file: `ArriveGoal`, `arrive_goal_of_pre`, `PreFacts`, `pre_facts`, `steps_b
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
-open IpLayerSend IpLayerV4 IpLayerV6
+open IpLayerSend IpLayerV4 IpLayerV6 IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
@@ -139,14 +139,15 @@ theorem pre_facts
     rcases hnow1 with ⟨_, hn⟩ | ⟨_, hn⟩ <;> (first | (rw [hn]; omega) | rw [hn])
   · exact onTime_of_runs mem H c e4 e6 g4 g6 s s1 l pre q q0 hrun hinv hH0.now hrun_pre hinv1 _ hat
 
-/-- The events before an arrival are steps of the host with nothing in or out, at the arrival's time. -/
+/-- The events before an arrival are steps of the host with nothing in or out, at the arrival's time, and take the
+counters of IPv4 Identifications to the host's. -/
 theorem steps_before_arrival
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {t : Nat}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {pre : List Whole.Ev}
     (hpre : IpLayerExpire.ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
-      IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) :
-    Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) pre q0 ∧
+      IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) (late : s.host.now.val ≤ t) :
+    IdsRun (hostOf c e4 e6 g4 g6) c q (hostIds s.host) pre q0 (hostIds s1.host) ∧
     (∀ e ∈ pre,
       (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
       (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = [] ∧
@@ -155,12 +156,12 @@ theorem steps_before_arrival
       (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t) ∧
     ((pre = [] ∧ s1.host.now.val = s.host.now.val) ∨ (pre ≠ [] ∧ s1.host.now.val = t)) := by
   rcases hpre with hpre | ⟨ds, ag, hdrops⟩
-  · refine ⟨hpre.runs, fun e he => ⟨(hpre.io e he).below, (hpre.io e he).above, (hpre.io e he).up,
+  · refine ⟨hpre.ids, fun e he => ⟨(hpre.io e he).below, (hpre.io e he).above, (hpre.io e he).up,
       (hpre.io e he).down, (hpre.io e he).time⟩, ?_⟩
     by_cases hp : pre = []
     · exact Or.inl ⟨hp, by rw [hpre.none_expired hp]⟩
     · exact Or.inr ⟨hp, hpre.now_eq hp⟩
-  · refine ⟨hdrops.runs, fun e he => ?_, ?_⟩
+  · refine ⟨hdrops.ids late, fun e he => ?_, ?_⟩
     · rw [hdrops.pre_eq] at he
       rcases List.mem_append.mp he with h | h
       · obtain ⟨f, _, rfl⟩ := List.mem_map.mp h
@@ -178,10 +179,10 @@ theorem pre_of_arrival
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {t : Nat} {ct : Whole.State → Prop}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l pre : List Whole.Ev}
     (hpre : IpLayerExpire.ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
-      IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre)
+      IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) (late : s.host.now.val ≤ t)
     {H : Whole.Hosts} (hH : HostIs H q (hostOf c e4 e6 g4 g6))
-    (hrun : DrawsRun H ct l q) (hinv : IpInv mem c e4 e6 g4 g6 s1 q0) :
-    DrawsRun H ct (l ++ pre) q0 ∧
+    (hrun : DrawsRun H ct (counterOf c) (hostIds s.host) l q) :
+    DrawsRun H ct (counterOf c) (hostIds s1.host) (l ++ pre) q0 ∧
     HostIs H q0 (hostOf c e4 e6 g4 g6) ∧
     (∀ e ∈ pre,
       (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
@@ -191,13 +192,11 @@ theorem pre_of_arrival
       (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t) ∧
     ((pre = [] ∧ s1.host.now.val = s.host.now.val) ∨ (pre ≠ [] ∧ s1.host.now.val = t)) ∧
     (q0.aged = q.aged ∨ q0.aged = t) := by
-  obtain ⟨steps, io, clock⟩ := steps_before_arrival hpre
+  obtain ⟨steps, io, clock⟩ := steps_before_arrival hpre late
   obtain ⟨hrun', hH'⟩ := runs_append_steps hrun hH steps
     (fun e he => Whole.not_reconfig_of_below_nil (io e he).1 (io e he).2.1)
     (fun e he => Whole.not_setsHost_of_above_nil (io e he).2.1)
-    (fun e he => Whole.keepsOwed4_of_silent (io e he).1 (io e he).2.1 (io e he).2.2.2.1)
-    (owedAtomic_of_ok hinv.owedOk)
-  exact ⟨hrun', hH', io, clock, IpLayerRuns.runs_aged_at steps (fun e he => Or.inr (io e he).2.2.2.2)⟩
+  exact ⟨hrun', hH', io, clock, IpLayerRuns.runs_aged_at steps.runs (fun e he => Or.inr (io e he).2.2.2.2)⟩
 
 /-- The reassembly table of the state an IPv4 arrival's `pre` events leave has no IPv6 slot the arrival's
 state had not. -/

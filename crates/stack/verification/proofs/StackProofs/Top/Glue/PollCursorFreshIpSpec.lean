@@ -12,7 +12,6 @@ import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import IpLayer.Lemmas.V4.Echo.V4Echo
 import IpLayer.Top.Routed.PathsHop
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Settle
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Echo
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.V4.Base.SpecDestChoice
@@ -30,7 +29,6 @@ import StackProofs.Top.Glue.PollNativeReasmSweep
 import IpLayer.Lemmas.V4.EndSlot
 import IpLayer.Top.LaterClock
 import IpLayer.Top.Error4.TimeExceeded
-import StackProofs.Top.Glue.PollEntryIpTimeoutFrame
 import StackProofs.Top.Glue.PollNativeKeyEndsLog
 import IpLayer.Lemmas.Expire
 import IpLayer.Lemmas.V4.Arrive.V4Fragment
@@ -59,6 +57,10 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalSettle
 import IpLayer.Top.Report4
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
+import StackProofs.Top.Glue.PollEntryIpNativePrepareOwed
+import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
+import IpLayer.Top.Join.RefusedOwedOnly
+import IpLayer.Top.Join.HostParts
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
@@ -84,24 +86,6 @@ theorem IpRelAtFreshClock.to_ceiling {E : Type}
     {tick : U64} {s : StackDriven.IpState R MB} {h : List PollIpEv}
     (rel : IpRelAtFreshClock Rel tick s h) : IpRelAtCeiling Rel tick s h :=
   ⟨rel.1, rel.2.ceiling⟩
-
-/-- The native header decision leaves the state unchanged and fits the IP
-packet bound everywhere that the ordinary native relation is reached. -/
-theorem ipNativeEvolvedRel_header_decision
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {log : List IpEvolvedEv} {hist : List IpEv}
-    (rq : IpSend U32 Unit)
-    (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s log hist) :
-    ∃ o, (ipLayer R MB).header s rq = ok (o, s) ∧
-      ∀ hd, o = .Now hd →
-        hd.len.val ≤ RfcFormIpReading.ipMaxPacketLen ∧ hd.least.val ≤ RfcFormIpReading.ipMaxPacketLen := by
-  obtain ⟨o, decision⟩ := ipNativeEvolvedRel_header_totality rq rel
-  refine ⟨o, layer_header_of_host decision, ?_⟩
-  intro hd ready
-  subst o
-  obtain ⟨bound, least, _⟩ := IpLayerPads.header_shape (ipMem R MB) _ rq hd decision
-  exact ⟨bound.trans (by decide), by rw [least]; exact Nat.zero_le _⟩
 
 section HeaderAtCursor
 
@@ -260,7 +244,6 @@ theorem IpAdmittedClockSpec.answersAtFresh
 end HeaderAtCursor
 
 #print axioms IpRelAtFreshClock.to_ceiling
-#print axioms ipNativeEvolvedRel_header_decision
 #print axioms IpAdmittedClockSpec.headerAtFresh
 #print axioms IpAdmittedClockSpec.lawfulAtFresh
 #print axioms IpAdmittedClockSpec.answersAtFresh

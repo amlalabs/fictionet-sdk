@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollEntryIpNativeHeader
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
+import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollStaticRouteSendReplay
 
 /-! The step of `.routedWrap4`, made from a static-route send replay with the source of the send
@@ -12,10 +13,6 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host Machines
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-theorem routedWrap4PathView_eq_staticRoutePathView
-    (st : HostPaths) (redir : Option (U32 × U32 × U8 × U32)) :
-    routedWrap4PathView st redir = staticRoutePathView st redir false := rfl
 
 /-- Construct `IpEvolvedStep` on `.routedWrap4`
 directly from `StaticRouteSendReplay` and the pre-state Redirect binding. -/
@@ -32,16 +29,14 @@ theorem ipEvolvedStep_routedWrap4_of_replay
       (st.q.paths.route (redirectPathKey rs rd rt)).map (·.gateway) = some (natBytes 4 rg.val))
     (replay : StaticRouteSendReplay4
       (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 none) address)
-      st.q redir (.send4 now clock req (.sent hop [dg]) [fr] .sent) q')
-    (counted : SentCounted4 (EndpointsProofs.foldKey c₀.ipv4_id_key) q'.sent4) :
+      st.q redir (.send4 now clock req (.sent hop [dg]) [fr] .sent) q') :
     IpEvolvedStep c₀ st
       (.routedWrap4 (.send4 now clock req (.sent hop [dg]) [fr] .sent) st.q.aged address sg4 redir)
       { st with q := q' } :=
   ⟨now, clock, req, hop, dg, fr, q', rfl, rfl, taking, longest, redirBound, by
     obtain ⟨transient, step, rfl⟩ := replay
-    exact ⟨transient, .of_any step fun _ => counted, rfl⟩, rfl⟩
+    exact ⟨transient, anyIds4_iff.2 step, rfl⟩, rfl⟩
 
-#print axioms routedWrap4PathView_eq_staticRoutePathView
 #print axioms ipEvolvedStep_routedWrap4_of_replay
 
 end StackGlue.Poll

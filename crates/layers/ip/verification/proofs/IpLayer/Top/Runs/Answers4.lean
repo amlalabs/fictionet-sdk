@@ -1,5 +1,6 @@
 import Ip.Facts.EncodeUnique
 import IpLayer.Lemmas.SpecFields.Icmp4Error
+import IpLayer.Lemmas.SpecFields.Meaning4
 import IpLayer.Lemmas.SpecFields.WireFacts
 import IpLayer.Lemmas.V4.Base.Icmp4Meaning
 import IpLayer.Lemmas.V4.Route.SourceRouteFraming
@@ -13,11 +14,11 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-/-- An ICMP message to a host. One that nobody may cut (DF) has its header: 8 octets of an Echo Reply, and of an error
-14, up to the Identification it quotes. -/
+/-- An ICMP message to a host. One that is no fragment has its header: 8 octets of an Echo Reply, and of an error 14, up
+to the Identification it quotes. -/
 def Message4 (f : List UInt8) : Prop :=
   v4Protocol f = 1 ∧ v4Dst f ≠ 0 ∧
-    (v4DF f = true → (if byteAt f (v4HeaderLen f) = 0 then 8 else 14) ≤ (payload4 f).length)
+    (v4MF f = false → v4FragmentOffset f = 0 → (if byteAt f (v4HeaderLen f) = 0 then 8 else 14) ≤ (payload4 f).length)
 
 /-- The ICMP message `f` answers the IPv4 packet `p`. It goes to the sender of `p`; an Echo Reply has the
 identifier and the sequence number of the request, and an error quotes the header of `p`, of which the
@@ -46,43 +47,29 @@ theorem payload4_byte {b data : List UInt8} (starts : payload4 b <+: data) {i : 
     (inside : i < (payload4 b).length) : byteAt b (v4HeaderLen b + i) = byteAt data i := by
   simpa [beNat] using payload4_reads starts (m := 1) inside
 
-/-- What a datagram read from octets says of its addresses and its data. -/
-theorem meaning4_reads {b : List UInt8} {sending stamps : Bool} {d : Ipv4Datagram}
-    (h : ipv4Meaning b sending stamps = some d) :
-    20 ≤ b.length ∧ source4 b = natBytes 4 d.header.src.toNat ∧ destination4 b = natBytes 4 d.header.dst.toNat ∧
-    d.header.mf = v4MF b ∧ d.header.fragmentOffset.toNat = v4FragmentOffset b ∧
-    d.payload = payload4 b := by
-  unfold ipv4Meaning at h
-  dsimp only at h
-  split at h
-  · rename_i shape
-    split at h
-    · cases h
-      have src : v4Src b < 2 ^ 32 := IpLayerWire.beNat_lt b 12 4
-      have dst : v4Dst b < 2 ^ 32 := IpLayerWire.beNat_lt b 16 4
-      have part : v4FragmentOffset b < 2 ^ 13 := Nat.mod_lt _ (by decide)
-      refine ⟨shape.1, ?_, ?_, rfl, ?_, rfl⟩
-      · simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt src]
-        exact IpLayerWireFacts.slice_natBytes b 12 4 (by omega)
-      · simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt dst]
-        exact IpLayerWireFacts.slice_natBytes b 16 4 (by omega)
-      · simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt part]
-    · cases h
-  · cases h
-
-/-- What such a datagram says of its protocol, its destination and its flag DF. -/
-theorem meaning4_kind {b : List UInt8} {sending stamps : Bool} {d : Ipv4Datagram}
-    (h : ipv4Meaning b sending stamps = some d) :
-    d.header.protocol.toNat = v4Protocol b ∧ d.header.dst = BitVec.ofNat 32 (v4Dst b) ∧ d.header.df = v4DF b := by
-  unfold ipv4Meaning at h
-  dsimp only at h
-  split at h
-  · split at h
-    · cases h
-      have protocol : v4Protocol b < 2 ^ 8 := Witness.byteAt_lt b 9
-      exact ⟨by simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt protocol], rfl, rfl⟩
-    · cases h
-  · cases h
+/-- Of the fragments of a datagram only the first is at offset 0. -/
+private theorem fragments_first {mtu : Nat} {out : Ipv4Datagram} {dgs : List Ipv4Datagram}
+    (fragments : Ipv4Fragmentation mtu out dgs) {i : Nat} (inside : i < dgs.length)
+    (zero : dgs[i].header.fragmentOffset.toNat = 0) : i = 0 := by
+  obtain ⟨-, -, -, -, -, all⟩ := fragments
+  by_contra later
+  have held := (all 0 dgs[0] (List.getElem?_eq_getElem (by omega))).2.1 (by omega)
+  have place := (all i dgs[i] (List.getElem?_eq_getElem inside)).2.2.2.1
+  rw [zero] at place
+  obtain ⟨a, rest, cut⟩ : ∃ a rest, dgs.take i = a :: rest ∧ a = dgs[0] := by
+    cases dgs with
+    | nil => simp at inside
+    | cons a rest => exact ⟨a, rest.take (i - 1), by
+        obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero later; simp, rfl⟩
+  have grows : ∀ (l : List Nat) (n : Nat), n ≤ l.foldl (· + ·) n := by
+    intro l; induction l with
+    | nil => simp
+    | cons x _ ih => intro n; exact Nat.le_trans (Nat.le_add_right n x) (ih (n + x))
+  have some_ : 0 < a.payload.length := by rw [cut.2]; exact List.length_pos_iff.mpr held
+  rw [cut.1] at place
+  simp only [List.map_cons, List.foldl_cons] at place
+  have := grows (rest.map (fun g => g.payload.length)) (0 + a.payload.length)
+  omega
 
 /-- Each frame of an answer goes where the answer goes, and the frame at offset 0 starts its
 data: with all of it, or with 8 octets or more. -/
@@ -99,31 +86,12 @@ theorem carries4Reply_reads {limit : Nat} {out : Ipv4Datagram} {owe : List Stack
     have insideD : i < dgs.length := by omega
     have encodes := (each (dgs[i], owe[i]) (List.mem_iff_getElem.mpr ⟨i, by simp; omega, by simp⟩)).1.1
     obtain ⟨_, _, dst, _, offset, payload⟩ := meaning4_reads encodes.2.2.2.2
+    have whole_ := fragments
     obtain ⟨_, _, _, _, joined, all⟩ := fragments
-    obtain ⟨_, some_, _, place, more, _, _, _, _, _, _, _, _, _, _, dst', _⟩ :=
+    obtain ⟨_, some_, _, _, more, _, _, _, _, _, _, _, _, _, _, dst', _⟩ :=
       all i dgs[i] (List.getElem?_eq_getElem insideD)
     refine ⟨by rw [dst]; dsimp only; rw [dst'], fun zero => ?_⟩
-    have first : i = 0 := by
-      by_contra later
-      have held := (all 0 dgs[0] (List.getElem?_eq_getElem (by omega))).2.1 (by omega)
-      dsimp only at offset
-      rw [← offset] at zero
-      rw [zero] at place
-      obtain ⟨a, rest, cut⟩ : ∃ a rest, dgs.take i = a :: rest ∧ a = dgs[0] := by
-        cases dgs with
-        | nil => simp at insideD
-        | cons a rest => exact ⟨a, rest.take (i - 1), by
-            obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero later; simp, rfl⟩
-      have grows : ∀ (l : List Nat) (n : Nat), n ≤ l.foldl (· + ·) n := by
-        intro l; induction l with
-        | nil => simp
-        | cons x _ ih => intro n; exact Nat.le_trans (Nat.le_add_right n x) (ih (n + x))
-      have some_ : 0 < a.payload.length := by rw [cut.2]; exact List.length_pos_iff.mpr held
-      rw [cut.1] at place
-      simp only [List.map_cons, List.foldl_cons] at place
-      have := grows (rest.map (fun g => g.payload.length)) (0 + a.payload.length)
-      omega
-    subst first
+    obtain rfl := fragments_first whole_ insideD (offset.trans zero)
     rw [← payload, ← joined]
     match dgs with
     | [d] => simp
@@ -139,27 +107,32 @@ theorem carries4Reply_message {limit : Nat} {out : Ipv4Datagram} {owe : List Sta
     (whole : (if byteAt out.payload 0 = 0 then 8 else 14) ≤ out.payload.length) {f : StackBoundary.Frame}
     (member : f ∈ owe) : Message4 f.bytes := by
   have reads {d : Ipv4Datagram} (encodes : Ipv4Encodes d f.bytes) (protocol : d.header.protocol = out.header.protocol)
-      (dst : d.header.dst = out.header.dst) (same : v4DF f.bytes = true → d.payload = out.payload) :
+      (dst : d.header.dst = out.header.dst) (same : v4MF f.bytes = false → v4FragmentOffset f.bytes = 0 → d.payload = out.payload) :
       Message4 f.bytes := by
-    obtain ⟨kind, to_, uncut⟩ := meaning4_kind encodes.2.2.2.2
-    refine ⟨by rw [← kind, protocol, icmp], fun zero => host ?_, fun set_ => ?_⟩
+    obtain ⟨kind, to_, -⟩ := meaning4_kind encodes.2.2.2.2
+    refine ⟨by rw [← kind, protocol, icmp], fun zero => host ?_, fun last first => ?_⟩
     · rw [← dst, to_, zero]; rfl
     · have all : payload4 f.bytes = out.payload := by
-        rw [← (meaning4_reads encodes.2.2.2.2).2.2.2.2.2, same set_]
+        rw [← (meaning4_reads encodes.2.2.2.2).2.2.2.2.2, same last first]
       rw [← Nat.add_zero (v4HeaderLen _), payload4_byte List.prefix_rfl (by rw [all]; split at whole <;> omega), all]
       exact whole
   rcases carries with ⟨g, rfl, ⟨encodes, _⟩, _⟩ | ⟨_, dgs, fragments, same, each⟩
   · rw [List.mem_singleton.mp member] at reads ⊢
-    exact reads encodes rfl rfl fun _ => rfl
+    exact reads encodes rfl rfl fun _ _ => rfl
   · obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
     have insideD : i < dgs.length := by omega
     have encodes := (each (dgs[i], owe[i]) (List.mem_iff_getElem.mpr ⟨i, by simp; omega, by simp⟩)).1.1
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, df, _, _, protocol, _, dst, _⟩ :=
+    obtain ⟨-, -, -, -, more, -, -, -, -, -, -, -, -, protocol, -, dst, -⟩ :=
       fragments.2.2.2.2.2 i dgs[i] (List.getElem?_eq_getElem insideD)
-    refine reads encodes protocol dst fun set_ => ?_
-    have off := (meaning4_kind encodes.2.2.2.2).2.2
-    rw [set_, df, fragments.1] at off
-    cases off
+    refine reads encodes protocol dst fun last first => ?_
+    obtain ⟨-, -, -, mf, offset, -⟩ := meaning4_reads encodes.2.2.2.2
+    obtain rfl := fragments_first fragments insideD (offset.trans first)
+    have one : dgs.length = 1 := by
+      by_contra others
+      rw [last, (more (by omega)).1] at mf
+      cases mf
+    obtain ⟨d, rfl⟩ := List.length_eq_one_iff.mp one
+    simpa using fragments.2.2.2.2.1
 
 /-- An answer of 8 octets of data or less is not cut. -/
 theorem carries4Reply_whole {limit : Nat} {out : Ipv4Datagram} {owe : List StackBoundary.Frame}

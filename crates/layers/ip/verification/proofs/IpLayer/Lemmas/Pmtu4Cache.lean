@@ -74,20 +74,20 @@ theorem ipv4CacheOf_write (entries : Slice PathMtu4) (count : Nat) (index : Usiz
     have ne : i ≠ index.val := by omega
     simp [hleft, hright, ne]
 
-theorem pathSlot4_floor_take (entries : Slice PathMtu4) (count : Nat) (dst : U32)
-    (floor : ∀ row ∈ entries.val.take count, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) :
+theorem pathSlot4_floor_take (entries : Slice PathMtu4) (count : Nat) (dst : U32) {least : Nat}
+    (floor : ∀ row ∈ entries.val.take count, row.mtu ≠ 0#u16 → least ≤ row.mtu.val) :
     (pathSlot4 entries count dst).mtu ≠ 0#u16 →
-      68 ≤ (pathSlot4 entries count dst).mtu.val := by
+      least ≤ (pathSlot4 entries count dst).mtu.val := by
   unfold pathSlot4
   rw [List.getD_eq_getElem?_getD]
   cases selected : (entries.val.take count)[dst.val % count]? with
   | none => simp [empty4]
   | some row => exact floor row (List.mem_of_getElem? selected)
 
-theorem pathSlot4_floor (entries : Slice PathMtu4) (count : Nat) (dst : U32)
-    (floor : ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) :
+theorem pathSlot4_floor (entries : Slice PathMtu4) (count : Nat) (dst : U32) {least : Nat}
+    (floor : ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → least ≤ row.mtu.val) :
     (pathSlot4 entries count dst).mtu ≠ 0#u16 →
-      68 ≤ (pathSlot4 entries count dst).mtu.val :=
+      least ≤ (pathSlot4 entries count dst).mtu.val :=
   pathSlot4_floor_take entries count dst (fun row hmem => floor row (List.mem_of_mem_take hmem))
 
 /-- The abstract cache contains the unexpired occupied buckets at the given time. -/

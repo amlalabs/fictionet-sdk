@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V4.Arrive.V4FragmentKeepZero
+import IpLayer.Lemmas.V4.Arrive.FragBody
 import IpLayer.Lemmas.ExpireKey
 import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Inv.Reasm.FrameTactic
@@ -9,8 +10,7 @@ import IpLayer.Inv.IpInv.FrameTactic
 This file: `V4FragmentAfterPre`, `V4FragmentPost` and `FragmentRun4` (what `v4.fragment` gives),
 and the slot facts the proof of `v4_fragment_spec` uses: `v4_fragment_free_drop` (freeing the
 slot), `v4_fragment_past_last_drops` (a fragment past the known last one drops the reassembly),
-`v4_fragment_new_fragments`, `v4_fragment_reasm_inv` and `v4_fragment_slot_matches` (the slot
-after the new piece is written). -/
+`v4_fragment_new_fragments` and `v4_fragment_reasm_inv` (the table after the new piece is written). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble
@@ -277,6 +277,7 @@ theorem v4_fragment_past_last_drops
     ∀ (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
     ∀ (q : State),
     IpInv mem c e4 e6 g4 g6 s q →
+    s.host.now.val ≤ eff.val →
     ((∃ a s', FragmentRun4 mem c e4 e6 g4 g6 t link p s_o now s q a s') →
         ∃ a s', V4FragmentPost mem c e4 e6 g4 g6 s_o q_o now t link p a s') →
     ∀ (atIdx : Usize),
@@ -362,7 +363,7 @@ theorem v4_fragment_past_last_drops
                         turn := ss0.val[UScalar.val atIdx].turn } ∧
                   endU ≠ reasm.UNKNOWN)) →
     ∃ a s', V4FragmentPost mem c e4 e6 g4 g6 s_o q_o now t link p a s' := by
-  intro eff heff_val endU key s q hinv fin atIdx r0 ss0 bs0 hvl0 q_base hgath0
+  intro eff heff_val endU key s q hinv heff_ge fin atIdx r0 ss0 bs0 hvl0 q_base hgath0
     hmatch0 k g z0 qrRest hg_finish hg_more r_new qr1 hmem_qr1 q1 hstep1_drop discard_overlap hqr1_filter hk_v4 host_eff
     hinv_free_drop discardPastLast r1 hwf1 hcnt1 hdm1 hhold1 hmem1 ss1 hss1 hss1_len htot0 hreach0
     hends hm1_iff hm0_iff
@@ -436,17 +437,20 @@ theorem v4_fragment_past_last_drops
       run := hrun
       limit_last := rfl
       body := Or.inr (Or.inr (Or.inr ⟨rfl, heff_val, { q with reasm := qrRest }, {
-        step := discard_overlap overlap, inv := hinv2, sent4_eq := rfl, errors6_eq := rfl }⟩)) }⟩
+        step := discard_overlap overlap, inv := hinv2, sent4_eq := rfl, errors6_eq := rfl
+        idle := IpLayerId4.hostIds_idle rfl heff_ge }⟩)) }⟩
   · obtain ⟨q1x, hstep1x, hreasm, hdrop_lift⟩ := hstep1_drop overlap
     have hin : (k, r_new) ∈ q1x.reasm := by rw [hreasm]; exact hmem_qr1
     exact fin ⟨.Done, { s with host := host_eff, reasm := r2 }, {
       run := hrun
       limit_last := rfl
-      body := Or.inr (Or.inl ⟨rfl, heff_val, q1x, {
+      body := Or.inr (Or.inl ⟨rfl, heff_val, q1x, IpLayerId4.hostIds host_eff, {
         step := hstep1x
+        idle := IpLayerId4.hostIds_idle rfl heff_ge
         after := Or.inr ⟨[], _, .dropReasm4 k, { q with reasm := qrRest },
           .nil (IpLayerFrontFitting.not_ringRefuses_drop4 hin hk_v4 hreason), {
           step := hdrop_lift _ hdrop_ev
+          ids := .still rfl
           below_nil := rfl
           above_nil := rfl
           up_nil := rfl
@@ -692,182 +696,5 @@ theorem v4_fragment_reasm_inv
       refine ⟨i, by rw [hcntc]; exact hi, hilenc, by rw [hss_ne i hilenc hine]; exact hact, ?_⟩
       rw [hss_ne i hilenc hine, hdmc]
       exact slotMatches_of_mem_eq hrinv0.wf.dataMaxAligned hblen_i hbscl (hbs_ot i hine) hmt0
-
-/-- The slot `atIdx` after the piece is written matches the new reassembly `r_new`. -/
-theorem v4_fragment_slot_matches
-    (c : Config)
-    (e4 : List Cidr4)
-    (e6 : Addresses6)
-    (g4 : List U32)
-    (g6 : List U128)
-    (link : fictionet_interface_packets.LinkCast)
-    (p : Slice U8)
-    (h : fictionet_proto_ip.ipv4.Header) :
-    let key : reasm.Key :=
-        { source := core.convert.num.FromU128U32.from h.source,
-          destination := core.convert.num.FromU128U32.from h.destination,
-          id := core.convert.num.FromU32U16.from h.identification,
-          version := .V4, protocol := h.protocol };
-    ∀ (hkey_eq : keyOf key = Host.key4 (wire p.val)),
-    ∀ (atIdx : Usize),
-    ∀ (r0 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
-    ∀ (hat_lt0 : atIdx.val < r0.count.val),
-    ∀ (ss0 : Slice reasm.Slot),
-    ∀ (bs0 : Slice U8),
-    ∀ (hcnt0_le : UScalar.val r0.count ≤ ss0.length),
-    ∀ (hblen0 : UScalar.val r0.count * slotBytesNat (UScalar.val r0.data_max) ≤ bs0.length),
-    ∀ (hvl0 : UScalar.val atIdx < ss0.val.length),
-    ∀ (q_base : Reassembly),
-    ∀ (hkey0 : ss0.val[UScalar.val atIdx].key = key),
-    ∀ (hmatch0 : SlotMatches (hostOf c e4 e6 g4 g6) (UScalar.val r0.data_max) bs0 (UScalar.val atIdx) ss0.val[UScalar.val atIdx]
-          (keyOf key) q_base),
-    let k := Host.key4 (wire p.val);
-    let g := piece4 (wire p.val);
-    let z0 := zeroIf4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) g;
-    let r_new : FictionetSpec.Ip.Host.Reassembly :=
-        { q_base with
-          fragments := q_base.fragments ++ [g],
-          last := if g.more then q_base.last else some g.finish,
-          zero := match q_base.zero with | some z' => some z' | none => z0 };
-    ∀ (hzero0 : ∀ (z : Host.Zero),
-          q_base.zero = some z →
-            0 < UScalar.val ss0.val[UScalar.val atIdx].head ∧
-              UScalar.val ss0.val[UScalar.val atIdx].head ≤ 128 ∧
-                z.linkGroup = (linkOf ss0.val[UScalar.val atIdx].cast != StackBoundary.LinkCast.unicast) ∧
-                  match ss0.val[UScalar.val atIdx].key.version with
-                  | reasm.Version.V4 =>
-                    wire
-                          (slotHeadBytes bs0 (UScalar.val r0.data_max) (UScalar.val atIdx)
-                            (UScalar.val ss0.val[UScalar.val atIdx].head)) =
-                        z.header ∧
-                      20 ≤ UScalar.val ss0.val[UScalar.val atIdx].head ∧
-                        UScalar.val ss0.val[UScalar.val atIdx].head ≤ 60 ∧
-                          z.invoking.length =
-                              UScalar.val ss0.val[UScalar.val atIdx].head + UScalar.val ss0.val[UScalar.val atIdx].zero ∧
-                            List.take (UScalar.val ss0.val[UScalar.val atIdx].head) z.invoking = z.header ∧
-                              wire
-                                    (List.take (min (UScalar.val ss0.val[UScalar.val atIdx].zero) (8))
-                                      ss0.val[UScalar.val atIdx].zero_quote.val) =
-                                  List.take (min (UScalar.val ss0.val[UScalar.val atIdx].zero) (8))
-                                    (List.drop (UScalar.val ss0.val[UScalar.val atIdx].head) z.invoking) ∧
-                                V4HeaderTrusted z.invoking ∧
-                                  v4FragmentOffset z.invoking = 0 ∧
-                                    v4MF z.invoking = true ∧
-                                      v4HeaderLen z.invoking = UScalar.val ss0.val[UScalar.val atIdx].head ∧
-                                        v4TotalLength z.invoking = z.invoking.length ∧
-                                          source4 z.invoking =
-                                              natBytes (4)
-                                                (UScalar.val ss0.val[UScalar.val atIdx].key.source %
-                                                  2 ^ 32) ∧
-                                            destination4 z.invoking =
-                                                natBytes (4)
-                                                  (UScalar.val ss0.val[UScalar.val atIdx].key.destination %
-                                                    2 ^ 32) ∧
-                                              destined4 (hostOf c e4 e6 g4 g6) (destination4 z.invoking) = true ∧
-                                                v4Protocol z.invoking = UScalar.val ss0.val[UScalar.val atIdx].key.protocol ∧
-                                                  byteAt z.header (1) % 4 ∈
-                                                    List.map Fragment.ecn q_base.fragments
-                  | reasm.Version.V6 =>
-                    UScalar.val ss0.val[UScalar.val atIdx].zero ≤ UScalar.val r0.data_max ∧
-                      UScalar.val ss0.val[UScalar.val atIdx].next = z.nextHeader ∧
-                        UScalar.val ss0.val[UScalar.val atIdx].field = z.nextHeaderField ∧
-                          (wire
-                                    (slotHeadBytes bs0 (UScalar.val r0.data_max) (UScalar.val atIdx)
-                                      (UScalar.val ss0.val[UScalar.val atIdx].head))).set
-                                (UScalar.val ss0.val[UScalar.val atIdx].field)
-                                (UInt8.ofNat (UScalar.val ss0.val[UScalar.val atIdx].next)) =
-                              z.header ∧
-                            z.invoking =
-                                wire
-                                      (slotHeadBytes bs0 (UScalar.val r0.data_max) (UScalar.val atIdx)
-                                        (UScalar.val ss0.val[UScalar.val atIdx].head)) ++
-                                    wire ss0.val[UScalar.val atIdx].zero_quote.val ++
-                                  wire
-                                    (slotDataBytes bs0 (UScalar.val r0.data_max) (UScalar.val atIdx)
-                                      (UScalar.val ss0.val[UScalar.val atIdx].zero)) ∧
-                              byteAt z.header (1) / 16 % 4 ∈
-                                  List.map Fragment.ecn q_base.fragments ∧
-                                ∃ f0 ∈ q_base.fragments,
-                                  f0.start = 0 ∧
-                                    f0.finish = UScalar.val ss0.val[UScalar.val atIdx].zero ∧ f0.more = true),
-    ∀ (newTot : Usize),
-    ∀ (htot1 : newTot = reasm.UNKNOWN ∧ r_new.last = none ∨ newTot ≠ reasm.UNKNOWN ∧ r_new.last = some (UScalar.val newTot)),
-    ∀ (ecn' : U8),
-    ecn'.val = (r_new.fragments.map Fragment.ecn).foldl (fun acc x => acc ||| 2 ^ x) 0 →
-    (ecn'.val &&& 9) ≠ 9 →
-    ∀ (ss3 : Slice reasm.Slot),
-    ∀ (bs3 : Slice U8),
-    ∀ (newReach : Usize),
-    bs3.length = bs0.length →
-    (∀ pos, slotBase r0.data_max.val atIdx.val ≤ pos → pos < slotBase r0.data_max.val atIdx.val + 128 →
-        bs3.val[pos]? = bs0.val[pos]?) →
-    ∀ (hvl3 : atIdx.val < ss3.val.length),
-    ss3.val[atIdx.val]'hvl3 =
-        { ss0.val[atIdx.val]'hvl0 with total := newTot, ecn := ecn', reach := newReach } →
-    (∀ f ∈ r_new.fragments, Aligned f ∧ f.start % 8 = 0 ∧ f.finish ≤ r0.data_max.val ∧ f.ecn < 4 ∧
-        (f.more = false → r_new.last = some f.finish)) →
-    newReach.val = r_new.reach →
-    (∀ n, r_new.last = some n → ∃ f ∈ r_new.fragments, f.more = false ∧ f.finish = n) →
-    (∀ b < r0.data_max.val / 8,
-        bs3.val[slotBlocksOff r0.data_max.val atIdx.val + b]? = some 1#u8 ↔
-          ∃ f ∈ r_new.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish) →
-    (HoldsFirst bs3 (slotBase r0.data_max.val atIdx.val + 128) r_new.fragments) →
-    r_new.zero = q_base.zero →
-    SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'hvl3) k r_new := by
-  intro key hkey_eq atIdx r0 hat_lt0 ss0 bs0 hcnt0_le hblen0 hvl0 q_base hkey0
-    hmatch0 k g z0 r_new hzero0 newTot htot1 ecn' hecn'_fold hecn'_nmix ss3 bs3 newReach
-    hbs3_len hbs3_hd hvl3 hsl3_eq hfrags_new hreach_new hlw_new hblks_new hdat_new hrnew_z
-  rw [hsl3_eq]
-  refine hmatch0.frame [.slot .total, .slot .ecn, .slot .reach, .entry .fragments, .entry .last,
-    .entry .zero, .bytes] (by reasm_same [hkey_eq]) ?_
-  reasm_rest
-  case lastWitness => exact fun _ => hlw_new
-  case gathering =>
-    intro hg
-    refine (hmatch0.gathering hg).frame [.slot .total, .slot .ecn, .slot .reach, .entry .fragments,
-      .entry .last, .bytes] (by reasm_same [hrnew_z]) ?_
-    reasm_rest
-    case totalLast => exact htot1
-    case reachEq => exact hreach_new
-    case fragmentsOk => exact hfrags_new
-    case blocksMarked => exact hblks_new
-    case dataHeld => exact hdat_new
-    case ecnEq => exact hecn'_fold
-    case ecnNoMix => exact hecn'_nmix
-    case zeroKept =>
-      intro z hz
-      rw [hrnew_z] at hz
-      obtain ⟨hpos, hle128, hlg, hv4m⟩ := hzero0 z hz
-      refine ⟨hpos, hle128, hlg, ?_⟩
-      rw [hkey0] at hv4m ⊢; dsimp only [key] at hv4m ⊢
-      obtain ⟨hsh_w, h20, h60, hinv_l, hinv_t, hzq, htr, hfoz, hmfz, hhlz, htlz, hsz, hdz, hdestz, hprz, hecnf⟩ := hv4m
-      have hhead_same : slotHeadBytes bs3 r0.data_max.val atIdx.val (ss0.val[atIdx.val]'hvl0).head.val =
-          slotHeadBytes bs0 r0.data_max.val atIdx.val (ss0.val[atIdx.val]'hvl0).head.val := by
-        unfold slotHeadBytes
-        have hsb : slotBase r0.data_max.val atIdx.val + 128 ≤ bs0.val.length := by
-          have hsb0 := Nat.le_trans (Nat.mul_le_mul_right _ hat_lt0) hblen0
-          unfold slotBase slotBytesNat at hsb0 ⊢; rw [Nat.succ_mul] at hsb0
-          simp only [Slice.length] at hsb0; omega
-        have hsb3 : slotBase r0.data_max.val atIdx.val + 128 ≤ bs3.val.length := by
-          simp only [Slice.length] at hbs3_len; omega
-        apply List.ext_getElem
-        · simp only [List.slice_length, hbs3_len]
-        · intro j hj1 hj2
-          have hj_lt : j < (ss0.val[atIdx.val]'hvl0).head.val := by
-            rw [List.slice_length] at hj1
-            have : min (slotBase r0.data_max.val atIdx.val + 128) bs3.val.length =
-                slotBase r0.data_max.val atIdx.val + 128 := Nat.min_eq_left hsb3
-            omega
-          have h1 := List.getElem?_slice (slotBase r0.data_max.val atIdx.val + 128 - (ss0.val[atIdx.val]'hvl0).head.val)
-            (slotBase r0.data_max.val atIdx.val + 128) j bs3.val ⟨hsb3, by omega⟩
-          have h2 := List.getElem?_slice (slotBase r0.data_max.val atIdx.val + 128 - (ss0.val[atIdx.val]'hvl0).head.val)
-            (slotBase r0.data_max.val atIdx.val + 128) j bs0.val ⟨hsb, by omega⟩
-          have h3 := hbs3_hd (slotBase r0.data_max.val atIdx.val + 128 - (ss0.val[atIdx.val]'hvl0).head.val + j)
-            (by omega) (by omega)
-          rw [List.getElem?_eq_getElem hj1] at h1; rw [List.getElem?_eq_getElem hj2] at h2
-          exact Option.some.inj (h1.trans (h3.trans h2.symm))
-      refine ⟨by rw [hhead_same]; exact hsh_w, h20, h60, hinv_l, hinv_t, hzq, htr, hfoz, hmfz, hhlz, htlz,
-        hsz, hdz, hdestz, hprz, ?_⟩
-      simp only [r_new, List.map_append, List.mem_append]; exact Or.inl hecnf
 
 end IpLayerV4

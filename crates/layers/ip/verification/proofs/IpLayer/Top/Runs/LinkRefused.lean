@@ -90,14 +90,14 @@ theorem IpNativeRoutedStep.link_refused {c : fictionet_layer_ip.Config} {st st' 
     obtain ⟨step, -⟩ := step
     cases e with
     | normal e =>
-      obtain ⟨⟨-, _, ⟨⟨_, step, -⟩, -⟩, -⟩, -⟩ := step
+      obtain ⟨⟨-, _, ⟨_, step, -⟩, -⟩, -⟩ := step
       have some_ := of_refused up
       cases e <;> first | exact some_.elim | exact whole_link_refused link step up
     | routed e =>
-      obtain ⟨-, -, -, -, -, _, ⟨⟨_, step, -⟩, -⟩, -⟩ := step
+      obtain ⟨-, -, -, -, -, _, ⟨_, step, -⟩, -⟩ := step
       exact whole_link_refused link step up
     | taken e =>
-      obtain ⟨-, -, -, -, -, -, _, ⟨⟨_, step, -⟩, -⟩, -⟩ := step
+      obtain ⟨-, -, -, -, -, -, _, ⟨_, step, -⟩, -⟩ := step
       have some_ := of_refused up
       cases e <;> first | exact some_.elim | exact whole_link_refused link step up
     | routedWrap4 e =>

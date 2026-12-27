@@ -1,9 +1,10 @@
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.Send.Ipv6BuiltOfWrite
-import IpLayer.Effect.Identification4
+import IpLayer.Lemmas.Id4.Sends
 import IpLayer.Effect.Host.CacheHop4
 import IpLayer.Effect.Host.HeaderAnyIp4
+import IpLayer.Effect.Host.IdentificationLifetime
 import IpLayer.Effect.Ip.Wake
 import IpLayer.Lemmas.SpecFields.HostPaths
 import IpLayer.Lemmas.SpecFields.HostStep
@@ -42,21 +43,6 @@ theorem select_df4
       simp [sendOf, RfcFormIpReading.ipSendOf, Send.df4, mode]
   | Do => simp [sendOf, RfcFormIpReading.ipSendOf, Send.df4, mode]
 
-/-- The clock window used by the native allocator is the RFC host MDL. -/
-theorem identification_lifetime_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
-    ∃ lifetime, Host.identification_lifetime mem host = ok lifetime ∧
-      lifetime.val = max 120000 (max 1 host.config.reassembly_timeout_ms.val) := by
-  unfold Host.identification_lifetime
-  by_cases greater : host.config.reassembly_timeout_ms.val > 120000
-  · have native : host.config.reassembly_timeout_ms > 120000#u64 := greater
-    exact ⟨host.config.reassembly_timeout_ms, by simp [native], by omega⟩
-  · have native : ¬ host.config.reassembly_timeout_ms > 120000#u64 := greater
-    refine ⟨120000#u64, by simp [native], ?_⟩
-    change 120000 = max 120000 (max 1 host.config.reassembly_timeout_ms.val)
-    omega
-
 /-- `wrap` of an IPv4 request writes the header and leaves the clock, the last-route cache and the
 identifications changed. The cache is the one before, empty, or the next hop to the destination for
 every source held and every TOS: that last one only with no Redirect and no static route. -/
@@ -81,8 +67,8 @@ theorem wrap4_writes
       else ∃ lifetime : U64,
         Host.identification_lifetime mem ip.host = ok lifetime ∧
         lifetime.val = max 120000 (max 1 ip.host.config.reassembly_timeout_ms.val) ∧
-        id4.Identifications.take ip.host.ident4 tuple eff lifetime = ok (id, after) ∧
-        IpLayerId4.Issue ip.host.ident4 after tuple eff lifetime id)
+        id4.Identifications.take ip.host.ident4 tuple eff lifetime (ip.host.icmp.len > 0#usize) = ok (id, after) ∧
+        IpLayerId4.Issue ip.host.ident4 after tuple eff lifetime (ip.host.icmp.len > 0#usize) id)
     (write : fictionet_proto_ip.ipv4.write out
         { tos := rq.tos, identification := id,
           dont_fragment := (sendOf rq []).df4 floorHeld, ttl := rq.hop_limit.getD ip.host.config.hop_limit,
@@ -102,7 +88,7 @@ theorem wrap4_writes
           lifetime.val = max 120000 (max 1 ip.host.config.reassembly_timeout_ms.val) ∧
           IpLayerId4.Issue ip.host.ident4 after
             ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
-            eff lifetime id) := by
+            eff lifetime (ip.host.icmp.len > 0#usize) id) := by
   obtain ⟨s4, read, fits, same⟩ := addr4
   set src := core.num.U32.from_be_bytes sa
   set dst := core.num.U32.from_be_bytes da
@@ -195,7 +181,7 @@ structure Wrapped4
         lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
         IpLayerId4.Issue s.host.ident4 host_new.ident4
           ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
-          host_new.now lifetime id
+          host_new.now lifetime (s.host.icmp.len > 0#usize) id
   acquiring4 : host_new.acquiring4 = s.host.acquiring4
   v4 : host_new.v4 = s.host.v4
   v4_len : host_new.v4_len = s.host.v4_len
@@ -247,8 +233,8 @@ theorem wrap4_no_routes
       else ∃ lifetime : U64,
         Host.identification_lifetime mem s.host = ok lifetime ∧
         lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
-        id4.Identifications.take s.host.ident4 tuple eff lifetime = ok (id, after) ∧
-        IpLayerId4.Issue s.host.ident4 after tuple eff lifetime id)
+        id4.Identifications.take s.host.ident4 tuple eff lifetime (s.host.icmp.len > 0#usize) = ok (id, after) ∧
+        IpLayerId4.Issue s.host.ident4 after tuple eff lifetime (s.host.icmp.len > 0#usize) id)
     (_hdst_nz : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 0)
     (hw : fictionet_proto_ip.ipv4.write out
         { tos := rq.tos, identification := id,
@@ -416,8 +402,7 @@ theorem wrap6_no_routes
 
 /-- What `Ip.header` answers on the request `rq`, `o`, and what `Ip.want` and `Ip.wrap` then do.
 A sent or refused IPv4 request is a step with the IPv4 Identification rule left
-out (`Whole.StepAnyIds4`); the invariant keeps the rule the host draws by
-(`IpInv.sent4Ids`). -/
+out (`Whole.StepAnyIds4`), and `IdsStep` says what it drew. -/
 structure HeaderSpecFor
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
@@ -450,7 +435,8 @@ structure HeaderSpecFor
           s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
           s'.host.icmp.count = s.host.icmp.count ∧
           s'.reasm = s.reasm ∧ q'.reasm = q.reasm ∧
-          IpInv mem c e4 e6 g4 g6 s' q') ∧
+          IpInv mem c e4 e6 g4 g6 s' q' ∧
+          IpLayerId4.IdsStep c q (IpLayerId4.hostIds s.host) e q' (IpLayerId4.hostIds s'.host)) ∧
       (∀ (_t : Nat) (why : fictionet_interface_datagrams.SendRefusal),
         ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧

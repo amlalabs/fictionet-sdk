@@ -321,6 +321,7 @@ theorem ip_emit_after_prepare_burst_lt {ip ip1 ip2 : StackDriven.IpState R MB} {
   have some_ := some_ (by exact nofun)
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at hemit
   obtain ⟨⟨_, ticked⟩, ticking, hemit⟩ := Library.bind_ok_inv hemit
+  iterate 2 obtain ⟨_, _, hemit⟩ := Library.bind_ok_inv hemit
   obtain ⟨⟨queue, _⟩, popping, hemit⟩ := Library.bind_ok_inv hemit
   cases Library.ok_inj hemit
   have same := tick_queue ticking

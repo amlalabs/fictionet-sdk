@@ -45,8 +45,8 @@ private theorem IpNativeUnifiedAt.address_unchanged_quiet
   obtain ⟨s', lower, hhost, inv'⟩ := (atSt.inv.with_refused refused).lower_progress
   let rep := RfcFormIpReading.ipAddressReportOf r_
   have step : IpNativeRoutedStep c₀ st (.evolved (.normal (.linkAddress rep))) st :=
-    ⟨⟨⟨id, st.q, .quietHost (Or.inl ⟨same, rfl⟩), rfl⟩, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
-  have runs := atSt.runs.snoc step
+    ⟨⟨⟨id, st.q, .of_host (Or.inl ⟨same, rfl⟩), rfl⟩, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+  have runs := atSt.runs.snoc step (i' := IpLayerId4.hostIds s'.host) (by rw [hhost]; exact .still rfl)
   exact atSt.notice_arrives_quiet (ev := .evolved (.normal (.linkAddress rep))) htail (ipEvQuiet_of_normal _) rfl
     (arrive_address now r_ report lower) (st' := st) { atSt with
       places := atSt.places.kept (by rw [hhost]; rfl)
@@ -54,7 +54,7 @@ private theorem IpNativeUnifiedAt.address_unchanged_quiet
       runs := runs
       inv := inv'
       noStale4 := by rw [hhost]; exact atSt.noStale4
-      kept := kept_native_routed_append (runs_any_start runs) atSt.kept
+      kept := kept_native_routed_append runs atSt.kept
         rfl rfl .nil .nil
       control := atSt.control.step step
       left := atSt.left.append (by simp)
@@ -84,7 +84,7 @@ private theorem IpNativeUnifiedAt.address_changed_quiet
     atSt.inv.routes6Take
     st.q.owed atSt.inv.owed atSt.inv.icmpCountHalf
   let rep := RfcFormIpReading.ipAddressReportOf r_
-  exact atSt.reconfig6_arrives_quiet htail s st.q atSt.inv rfl rfl rfl rfl rfl six1 haddr hlen
+  exact atSt.reconfig6_arrives_quiet htail s st.q atSt.inv rfl rfl rfl rfl rfl rfl six1 haddr hlen
     (fun _ => by rw [atSt.mtu_eq_base]; exact h1280)
     (st.q.six.report rep) changed
     (by rw [hgw]; unfold Whole.Six.report; cases rep <;> exact atSt.inv.six.gateway)

@@ -164,7 +164,8 @@ def V4FragBodyRouted
   (a = .Done ∧ s'.host.now.val = t ∧
     ∃ q1, Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1 ∧
       ((IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧
-          q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths ∧ redirOf s'.host = redirOf s.host) ∨
+          q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths ∧ redirOf s'.host = redirOf s.host ∧
+          s'.host.ident4 = s.host.ident4) ∨
        (∃ drops left ev2 q2, RoomMade (hostOf c e4 e6 g4 g6) t c.path_mtu_expiry_ms.2 q1 drops left
             (RingRefusesRouted (hostOf c e4 e6 g4 g6) { q1 with owed := left } ev2) ∧
           V4SilentRouted c₀ c e4 e6 r4 r6 g4 g6 s s' { q1 with owed := left } q2 t ev2 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧
@@ -173,11 +174,13 @@ def V4FragBodyRouted
     ∃ q1, Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1 ∧
       Nonempty (V4HeldRouted c e4 e6 r4 r6 g4 g6 s' q1) ∧
       ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧
-      q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths ∧ redirOf s'.host = redirOf s.host) ∨
+      q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths ∧ redirOf s'.host = redirOf s.host ∧
+      s'.host.ident4 = s.host.ident4) ∨
   (a = .Done ∧ s'.host.now.val = t ∧
     ∃ q', Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.discardOverlap4 t (wire p.val) (castOf link)) q' ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧
-      q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6 ∧ q'.paths = q.paths ∧ redirOf s'.host = redirOf s.host)
+      q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6 ∧ q'.paths = q.paths ∧ redirOf s'.host = redirOf s.host ∧
+      s'.host.ident4 = s.host.ident4)
 
 /-- Run `reasm.Reassembly.complete` and (when complete) `v4_reassembled_routed`. -/
 theorem v4_frag_finish_routed
@@ -246,7 +249,7 @@ theorem v4_frag_finish_routed
         (fun hc => absurd (hb3_iff.mpr hc) (by simp))
     refine ⟨.Done, { s with host := host_eff, reasm := r_cur }, ?_, rfl,
       Or.inr (Or.inl ⟨rfl, heff_val, { q with reasm := qr1 }, hstep1 hnfin,
-        Or.inl ⟨hinv_q1, hinv6_q1, rfl, rfl, rfl, rfl⟩⟩)⟩
+        Or.inl ⟨hinv_q1, hinv6_q1, rfl, rfl, rfl, rfl, rfl⟩⟩)⟩
     have hcomp' : reasm.Reassembly.complete mem r_cur atIdx = ok false := hcomp
     rw [hcomp', bind_ok]; rfl
   | true =>
@@ -271,10 +274,10 @@ theorem v4_frag_finish_routed
       have hcomp' : reasm.Reassembly.complete mem r_cur atIdx = ok true := hcomp
       rw [hcomp', bind_ok]; simp only [↓reduceIte]; exact hreas.run
     refine ⟨a', s', hrun', hreas.limit_last, ?_⟩
-    rcases hreas.outcome with ⟨rfl, hhd, hred⟩ | ⟨rfl, drops, left, ev2, q2, hmade, hsil, hsub⟩
+    rcases hreas.outcome with ⟨rfl, hhd, hred, hids⟩ | ⟨rfl, drops, left, ev2, q2, hmade, hsil, hsub⟩
     · exact Or.inr (Or.inr (Or.inl ⟨rfl, by rw [hreas.now_kept]; exact heff_val,
         { q with reasm := qr1, held := some k }, hstep_h, hhd, hinv6_q1,
-        rfl, rfl, rfl, hred⟩))
+        rfl, rfl, rfl, hred, hids⟩))
     · refine Or.inr (Or.inl ⟨rfl, by rw [hreas.now_kept]; exact heff_val,
         { q with reasm := qr1, held := some k }, hstep_h,
         Or.inr ⟨drops, left, ev2, q2, by rw [← heff_val]; exact hmade.frame id,
@@ -409,7 +412,7 @@ theorem v4_frag_past_last_routed
   refine ⟨r2, hfree2, ?_⟩
   by_cases overlap : g.PartialOverlap q_base.fragments
   · exact Or.inr (Or.inr (Or.inr ⟨rfl, heff_val, { q with reasm := qrRest }, discard_overlap overlap,
-      hinv2, hinv6_rest, rfl, rfl, rfl, rfl⟩))
+      hinv2, hinv6_rest, rfl, rfl, rfl, rfl, rfl⟩))
   · obtain ⟨q1x, hstep1x, hs4x, he6x, hpx, hreasm, hdrop_lift⟩ := hstep1_drop overlap
     have hin : (k, r_new) ∈ q1x.reasm := by rw [hreasm]; exact hmem_qr1
     exact Or.inr (Or.inl ⟨rfl, heff_val, q1x, hstep1x,
@@ -422,6 +425,7 @@ theorem v4_frag_past_last_routed
         rule := fun _ _ _ _ _ => answerRule4_normal trivial rfl
         below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl
         time_ok := Or.inl rfl, keepsSix := by intro hr; cases hr
+        ids := fun _ _ _ => .silent rfl ⟨heff_val.ge, rfl, rfl⟩
         inv := hinv2
         no_stale := fun hns' => by simpa [hpx, redirOf] using hns'
         routes6 := fun e he _ => by rw [hpx]; exact he

@@ -10,7 +10,7 @@ import IpLayer.Top.Fragment.Unread6
 whole may leave a fragment again, which goes to the table without that datagram's reassembly, so there are fewer. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerReassemble IpLayerAcceptance.Runs
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerReassemble IpLayerAcceptance.Runs IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines
 
@@ -23,23 +23,23 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {c₀ : Config} {h : Hosted} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState} {now : U64}
 
 /-- After the steps `first`, which take nothing, the fragment does what it does from there. -/
-private theorem Fragment6.after {p : List UInt8} {group : Bool} {st1 st' : IpEvolvedState}
+theorem Fragment6.after {p : List UInt8} {group : Bool} {st1 st' : IpEvolvedState}
     {a : fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken}
     {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {before es : List IpNativeRoutedEv}
-    (post : Fragment6 mem c₀ h now p group st1 a s' es st') (first : ReasonedRun c₀ st before st1)
+    {i i1 : Whole.Ids4} (post : Fragment6 mem c₀ h now p group st1 i1 a s' es st') (first : ReasonedRun c₀ st i before st1 i1)
     (quiet : ∀ e ∈ before, Between now.val e) (taken : st1.takenFor6 c₀ now p = st.takenFor6 c₀ now p) :
-    Fragment6 mem c₀ h now p group st a s' (before ++ es) st' := by
+    Fragment6 mem c₀ h now p group st i a s' (before ++ es) st' := by
   have all : ∀ {more}, (∀ e ∈ more, Between now.val e) → ∀ e ∈ before ++ more, Between now.val e :=
     fun each e inside => (List.mem_append.mp inside).elim (quiet e) (each e)
   cases post with
   | dropped then_ each kind drop left =>
     rw [taken] at drop ⊢
     rw [← List.append_assoc]
-    exact .dropped (IpLayerExpire.runs_append first then_) (all each) kind drop left
+    exact .dropped (first.append then_) (all each) kind drop left
   | kept then_ each keep rest =>
     rw [taken] at keep rest ⊢
     rw [← List.append_assoc]
-    exact .kept (IpLayerExpire.runs_append first then_) (all each) keep rest
+    exact .kept (first.append then_) (all each) keep rest
 
 variable {cast : fictionet_interface_packets.LinkCast} {p : Slice U8} {position field : Nat} {tables : HostConfig}
   {answer : Option Usize} {r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -63,7 +63,7 @@ private theorem RoutedAt.keeps6 (at_ : RoutedAt mem c₀ h s st) (again : callNo
     ∃ a s' es st', (match answer with
         | none => ok (.Done, { s with reasm := r' })
         | some i => v6.completed mem { s with reasm := r' } now i) = ok (a, s') ∧
-      Fragment6 mem c₀ h now (wire p.val) (cast != .Unicast) st a s' es st' ∧ Stays6 c₀ now s st s' es st' := by
+      Fragment6 mem c₀ h now (wire p.val) (cast != .Unicast) st (hostIds s.host) a s' es st' ∧ Stays6 c₀ now s st s' es st' := by
   have room : room6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) st.q = s.reasm.data_max.val := by
     rw [room6, at_.inv.reassemblyData4]; rfl
   have slots := at_.inv.slotsFrozen
@@ -77,8 +77,9 @@ private theorem RoutedAt.keeps6 (at_ : RoutedAt mem c₀ h s st) (again : callNo
       exact frag6_told step at_.inv.loopback some_ near (room ▸ fits))
   cases keeps with
   | waits step next open_ =>
-    exact ⟨_, _, _, _, rfl, .kept (.nil rfl) (List.forall_mem_nil _) (keep step rfl)
-      ⟨[], [], _, rfl, .nil rfl, List.forall_mem_nil _, .inl ⟨rfl, rfl, rfl, next.routed native at_ open_⟩⟩,
+    exact ⟨_, _, _, _, rfl, .kept .nil (List.forall_mem_nil _) (keep step rfl)
+      ⟨[], [], _, _, rfl, .nil, List.forall_mem_nil _,
+        .inl ⟨rfl, rfl, rfl, next.routed native at_ open_, .refl _⟩⟩,
       rfl, rfl, rfl, rfl, .inr clock⟩
   | @ends _ k entry q1 rest keyed step stored unfit rest_eq sub dropped next =>
     have left : RoutedAt mem c₀ h { s with reasm := r' } { st with q := { st.q with reasm := rest } } :=
@@ -101,8 +102,8 @@ private theorem RoutedAt.keeps6 (at_ : RoutedAt mem c₀ h s st) (again : callNo
         refine ⟨entry, stored, unfit.imp_right fun ⟨last, extra, past⟩ => .inl ?_⟩
         exact ⟨last, past.final_mem, past.final, extra, past.mem, past.past⟩)
     rw [same] at drop
-    refine ⟨_, _, _, _, rfl, .kept (.nil rfl) (List.forall_mem_nil _) (keep step rfl)
-      ⟨[], _, _, rfl, .nil rfl, List.forall_mem_nil _, .inr (.inl ⟨rfl, left, [], _, .dropReasm6 k, none, rfl, .nil rfl,
+    refine ⟨_, _, _, _, rfl, .kept .nil (List.forall_mem_nil _) (keep step rfl)
+      ⟨[], _, _, _, rfl, .nil, List.forall_mem_nil _, .inr (.inl ⟨rfl, left, [], _, .dropReasm6 k, none, rfl, .nil,
         List.forall_mem_nil _, trivial, ?_, drop⟩)⟩,
       rfl, rfl, rfl, rfl, .inr clock⟩
     rw [(routedEv_shows _ _ _ _).2.2.1]; rfl
@@ -112,8 +113,8 @@ private theorem RoutedAt.keeps6 (at_ : RoutedAt mem c₀ h s st) (again : callNo
         (fun _ _ _ same => (Key.v6.inj (keyed.symm.trans same)).2.1) addressed with
       ⟨a, s', es, st', run, last, same, routes, six, redirect, late⟩ |
       ⟨r_made, r_free, cast', made, header, at_f, nested, there, left⟩
-    · exact ⟨a, s', _, st', v6_completed_once run, .kept (.nil rfl) (List.forall_mem_nil _) kept
-        ⟨[], es, _, rfl, .nil rfl, List.forall_mem_nil _, last⟩, same, routes, six, redirect, .inr late⟩
+    · exact ⟨a, s', _, st', v6_completed_once run, .kept .nil (List.forall_mem_nil _) kept
+        ⟨[], es, _, _, rfl, .nil, List.forall_mem_nil _, last⟩, same, routes, six, redirect, .inr late⟩
     · have taken : ({ st with q := { st.q with reasm := st.q.reasm.filter fun e => decide (e.1 ≠ k) } } :
           IpEvolvedState).takenFor6 c₀ now (wire made.val) = st.takenFor6 c₀ now (wire p.val) :=
         takenFor6_same rfl rfl rfl rfl there now
@@ -130,7 +131,8 @@ private theorem RoutedAt.keeps6 (at_ : RoutedAt mem c₀ h s st) (again : callNo
         nested.completes ((fragment_short props.walk_eq).trans_lt (by decide))
       rw [taken] at turned
       exact ⟨a, s', _, st', nested.completed h.config at_.inv.memLaws clock run,
-        .kept (.nil rfl) (List.forall_mem_nil _) kept turned, same, routes, six, redirect, .inr (late.elim (fun stays => stays.1.trans clock) id)⟩
+        .kept .nil (List.forall_mem_nil _) kept turned, same, routes, six, redirect,
+        .inr (late.elim (fun stays => stays.1.trans clock) id)⟩
 
 /-- **`v6.gather`** on a fragment that the host takes in. -/
 theorem RoutedAt.gather6 {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState}

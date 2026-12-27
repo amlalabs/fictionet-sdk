@@ -20,10 +20,7 @@ import IpLayer.Top.Runs.QuietEnd4
    exact operative transitions for ordered IPv4 reassembly expiry (admitting
    broadcast-tie silence) and routed IPv4 Redirect delivery/reassembly (admitting
    zero/broadcast default routers and nonempty owed-frame eviction rerouting),
-   preserving empty-route, no-tie, and IPv6 route-cache cleanliness projections.
-3. State-level `IpNativeRoutedAt` / `IpNativeRoutedRel` carrying
-   `IpNativeRoutedInv` and `IpNativeStaticRoutes6Clean`, with startup from
-   `InterfaceOf.new`. -/
+   preserving empty-route, no-tie, and IPv6 route-cache cleanliness projections. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -42,7 +39,7 @@ variable {R MB : Usize}
 
 /-! ## Section 1: `RoutedPaths` static-view, eviction, and cache lemmas -/
 
-/-! ## Section 2: Operative `IpNativeRoutedEv` / `IpNativeRoutedStep` / `IpNativeRoutedRel` -/
+/-! ## Section 2: What a routed step keeps of the host -/
 
 /-- An event that is no setter call keeps the loopback setting and the reassembly timeout. -/
 theorem takenStep_keeps_host {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
@@ -80,27 +77,6 @@ theorem endsReasm4_of_up {H : Whole.Hosts} {ch : Whole.Choices} {ev : Whole.Ev} 
   cases ev with
   | expireReasm4 => cases up
   | _ => rfl
-
-/-- What may be left waiting, at the last time of the log as the rule itself reads it. -/
-theorem ipNativeRoutedRfc_controlOnly {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {log : List IpNativeRoutedEv} {b : Whole.Below} :
-    (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).controlOnly log b ↔
-      ∀ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st →
-        st.ControlOnlyAt c₀ ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest log) b := by
-  have same : ∀ es : List IpNativeRoutedEv, (Machines.Rfc.ofSteps
-      (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True)) (IpNativeRoutedStep c₀)
-      (fun st => st.q.owed = [] ∧ st.q.reasm = [] ∧ st.q.held = none)
-      (ipNativeRoutedBelow c₀) (ipNativeRoutedAbove c₀) (ipNativeRoutedUp c₀)
-      (ipNativeRoutedDown c₀) (ipNativeRoutedTime c₀)).latest es =
-      (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest es := by
-    intro es
-    induction es with
-    | nil => rfl
-    | cons e es ih => simp only [Machines.Rfc.latest, ih]; rfl
-  rw [← same]
-  exact Iff.rfl
-
-#print axioms ipNativeRoutedRfc_controlOnly
 
 /-- Every `IpEvolvedStep` that ends no IPv4 reassembly embeds into `IpNativeRoutedStep`. -/
 theorem ipEvolvedStep_imp_routed {c₀ : Config}
@@ -158,88 +134,10 @@ theorem ipNativeRoutedRuns_routes6Clean
     exact ipNativeRoutedStep_preserves_routes6Clean hStep hCleanA fun ev hev =>
       hAll es ev qa qb hPre (hev ▸ hStep) ⟨[], by rw [hev]⟩
 
-/-- State-level routed relation carrying `IpNativeRoutedInv` and
-`IpNativeStaticRoutes6Clean` over `IpNativeRoutedRuns`. -/
-structure IpNativeRoutedAt
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
-    (r4 : List routes.Route4) (r6 : List routes.Route6)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
-    (st : IpEvolvedState) : Prop where
-  cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
-  addrs4Eq : st.addrs4 = e4
-  routes4Eq : st.tried4 = r4
-  routes6Eq : st.tried6 = r6
-  places : IpPlaces six₀ s
-  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l st
-  inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
-  clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths
-  v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
-  kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h
-  now_eq : s.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l
-  aged : st.q.aged = s.host.now.val
-
-macro_rules
-  | `(tactic| ip_places) => `(tactic| exact (IpNativeRoutedAt.places (by assumption)).kept (by keeps_places))
-
-/-- Existential routed native IP relation. -/
-def IpNativeRoutedRel
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv) : Prop :=
-  ∃ c e4 e6 r4 r6 st, IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st
-
-/-- Unconditional `InterfaceOf.new` startup into `IpNativeRoutedRel` at the
-empty log `[]` and empty history `[]`. -/
-theorem ipNativeRoutedRel_start_of_iface_new {D : Type}
-    (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
-    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
-    ∃ (mtu : Usize) (loopback : Bool),
-      s.cx.device_ip_mtu.val = mtu.val ∧ 68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧
-      max 576 mtu.val ≤ s.stack.ip.reasm.data_max.val + 20 ∧
-      IpPayloadFitsMtu s.stack.ip ∧ IpEgressMtu mtu s.stack.ip ∧
-      let cfg := initStackIpConfig mtu loopback ipv4Ids.seed
-      let six₀ := publicInitialSix
-      let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
-        s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) six₀.table with
-        loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
-      IpNativeRoutedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] := by
-  obtain ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, hrel, _⟩ :=
-    ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s hNew
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := hrel
-  have hs : ipEvolvedStart (initStackIpConfig mtu loopback ipv4Ids.seed) [] [] [] publicInitialSix
-      (fun q => q = { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
-        s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
-        loopback := (initStackIpConfig mtu loopback ipv4Ids.seed).loopback
-        timeout4 := (initStackIpConfig mtu loopback ipv4Ids.seed).reassembly_timeout_ms.val }) st := by
-    have hr := atSt.runs
-    generalize hl : ([] : List IpEvolvedEv) = l at hr
-    cases hr with
-    | nil h0 => exact h0
-    | snoc _ _ => exact absurd hl.symm (List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _))
-  have hsTrue : ipEvolvedStart (initStackIpConfig mtu loopback ipv4Ids.seed) [] [] [] publicInitialSix
-      (fun _ => True) st :=
-    ⟨hs.1, hs.2.1, hs.2.2.1, hs.2.2.2.1, hs.2.2.2.2.1, hs.2.2.2.2.2.1, hs.2.2.2.2.2.2.1, hs.2.2.2.2.2.2.2.1, trivial⟩
-  refine ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, c, e4, e6, r4, r6, st,
-    { atSt with
-      places := atSt.places.kept (by keeps_places)
-      runs := .nil hs
-      clean6 := by
-        have : r6 = [] := atSt.routes6Eq.symm.trans (triedOrder_eq_nil.mpr hs.2.2.2.2.1)
-        rw [this]; exact IpNativeStaticRoutes6Clean.of_empty _
-      kept := ⟨⟨st, .nil hsTrue⟩, rfl, rfl, .nil, .nil⟩
-      now_eq := by simpa [Machines.Rfc.latest, ipNativeRoutedRfc, ipNativeEvolvedRfc] using atSt.now_eq }⟩
-
 end RoutedLiftBase
 
 #print axioms ipEvolvedStep_imp_routed
 #print axioms ipNativeRoutedStep_preserves_routes6Clean
 #print axioms ipNativeRoutedRuns_routes6Clean
-#print axioms ipNativeRoutedRel_start_of_iface_new
 
 end StackGlue.Poll

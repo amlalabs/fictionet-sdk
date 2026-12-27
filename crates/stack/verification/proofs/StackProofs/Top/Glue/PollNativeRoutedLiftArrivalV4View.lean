@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.IpSameReading
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
 /-! One native IPv4 arrival, described once at the local routed state, gives
@@ -23,6 +24,7 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
+open IpLayerId4
 
 set_option autoImplicit false
 
@@ -57,11 +59,11 @@ inductive RoutedV4Arrival (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (s : StackDriven.IpState R MB) (st : IpEvolvedState) (t : Nat) (now : U64)
     (p : Slice U8) (link : fictionet_interface_packets.LinkCast) :
     layer.Arrival V4Up fictionet_interface_packets.Taken → StackDriven.IpState R MB → Prop
-  | done {s' es q} (suffix : RoutedV4Suffix c₀ st s.host.now.val t es s'.host.now.val q)
+  | done {s' es q} (suffix : RoutedV4Suffix c₀ st (hostIds s.host) t es (hostIds s'.host) q)
       (obs : RoutedV4Obs c₀ es [.input (.ipv4 (wire p.val) (castOf link))] [] [])
       (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q) :
       RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st t now p link .Done s'
-  | up {u up s' es q} (suffix : RoutedV4Suffix c₀ st s.host.now.val t es s'.host.now.val q)
+  | up {u up s' es q} (suffix : RoutedV4Suffix c₀ st (hostIds s.host) t es (hostIds s'.host) q)
       (obs : RoutedV4Obs c₀ es [.input (.ipv4 (wire p.val) (castOf link))] [] [up])
       (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q) (reads : ReadUp4 u up) (returnable : V4Returnable c e4 e6 g4 g6 s'.host now u)
       (sender : SentBy4 (wire p.val) u) :
@@ -70,16 +72,16 @@ inductive RoutedV4Arrival (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
       (control : st.ControlOnlyAt c₀ s'.host.now.val (.input (.ipv4 (wire p.val) (castOf link))))
       (left : LeftOwed (ipMem R MB) s.host (callNow now))
       (full : s'.host.icmp.count.val ≤ s'.host.icmp.len.val)
-      (suffix : RoutedV4Suffix c₀ st s.host.now.val t es s'.host.now.val q)
+      (suffix : RoutedV4Suffix c₀ st (hostIds s.host) t es (hostIds s'.host) q)
       (obs : RoutedV4Obs c₀ es [] [] []) (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q) :
       RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st t now p link .Done s'
-  | held {s' es q u up} (suffix : RoutedV4Suffix c₀ st s.host.now.val t es s'.host.now.val q)
+  | held {s' es q u up} (suffix : RoutedV4Suffix c₀ st (hostIds s.host) t es (hostIds s'.host) q)
       (obs : RoutedV4Obs c₀ es [.input (.ipv4 (wire p.val) (castOf link))] [] [])
       (atClock : s'.host.now.val = t)
       (read : RoutedV4HeldRead c₀ c e4 e6 r4 r6 g4 g6 s' st q t now u up) :
       RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st t now p link .Held s'
 
-/-- The arrival clause of `IpNativeRoutedArrives`, over any state relation. -/
+/-- What an arrival at `now` does, over any state relation. -/
 def V4ArrivesOn (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : StartSix)
     (Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
@@ -117,7 +119,7 @@ structure RoutedV4View (c₀ c : Config) (e4₀ e4 : List Cidr4) (e6 : Addresses
   release : ∀ {a now o b}, Reads a → (ipTakes R MB).HoldsInst.release a now o = ok b → Reads b
   close : ∀ {a q l h}, Reads a →
     RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 a q →
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l { st with q := q } →
+    RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor (hostIds a.host) l { st with q := q } →
     Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h →
     a.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l →
     (counts → ErrorsCounted a.host.limit4 a.host.now.val (errorTimes4 l)) →
@@ -130,12 +132,12 @@ structure RoutedV4View (c₀ c : Config) (e4₀ e4 : List Cidr4) (e6 : Addresses
 structure RoutedV4Log (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) (st : IpEvolvedState) (counts : Prop)
     (l₀ l : List IpNativeRoutedEv) (h : List IpEv) (limit : icmp.Limit)
-    (redirect : Option (U32 × U32 × U8 × U32)) (clock : Nat) (q : Whole.State) : Prop where
-  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l { st with q := q }
+    (redirect : Option (U32 × U32 × U8 × U32)) (i : Whole.Ids4) (q : Whole.State) : Prop where
+  runs : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i l { st with q := q }
   kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h
-  latest : clock = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l
+  latest : i.now = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l
   sound : ∀ k r, (k, r) ∈ q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r
-  errors : counts → ErrorsCounted limit clock (errorTimes4 l)
+  errors : counts → ErrorsCounted limit i.now (errorTimes4 l)
   control : counts → Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l { st with q := q }
   left : counts → IpLeftOnly c₀ e4₀ g4 g6 six₀ ctor l h
   plain : counts → (∀ ev ∈ l, TakesNoRedirect c₀ ev) → redirect = none ∧ DefaultHops4 c₀ l { st with q := q }
@@ -148,38 +150,36 @@ variable {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
   {six₀ : StartSix} {ctor : Whole.State → Prop} {st : IpEvolvedState} {counts : Prop}
   {Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop}
   {Reads : StackDriven.IpState R MB → Prop}
-  {l₀ l es : List IpNativeRoutedEv} {h xs : List IpEv} {n n' t : Nat} {q q' : Whole.State}
+  {l₀ l es : List IpNativeRoutedEv} {h xs : List IpEv} {i i' : Whole.Ids4} {t : Nat} {q q' : Whole.State}
   {limit limit' : icmp.Limit} {redirect redirect' : Option (U32 × U32 × U8 × U32)}
   {below : List Whole.Below} {above : List Whole.FromTransport} {up : List Whole.Up}
 
-theorem RoutedV4Log.runsInit (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h limit redirect n q) :
+theorem RoutedV4Log.runsInit (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h limit redirect i q) :
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l { st with q := q } :=
-  runs_any_start log.runs
+  log.runs.runsAny
 
 /-- Append one call's events to a reached log. The call left no packet alone. -/
 theorem RoutedV4Log.append
-    (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h limit redirect n q)
-    (suffix : RoutedV4Suffix c₀ { st with q := q } n t es n' q') (le : n ≤ t)
+    (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h limit redirect i q)
+    (suffix : RoutedV4Suffix c₀ { st with q := q } i t es i' q') (le : i.now ≤ t)
     (obs : RoutedV4Obs c₀ es below above up)
     (belowEq : below = tookBelow RfcFormIpReading.ipReading h xs)
     (aboveEq : above = tookAbove RfcFormIpReading.ipReading h xs)
     (upEq : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) up)
     (downEq : downs xs = [])
     (sound : ∀ k r, (k, r) ∈ q'.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
-    (counted : ∀ past, ErrorsCounted limit n past → ErrorsCounted limit' n' (past ++ errorTimes4 es))
-    (control : ErrorsCounted limit n (errorTimes4 l) →
+    (counted : ∀ past, ErrorsCounted limit i.now past → ErrorsCounted limit' i'.now (past ++ errorTimes4 es))
+    (control : ErrorsCounted limit i.now (errorTimes4 l) →
       AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l { st with q := q } →
       AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ es) { st with q := q' })
-    (plain : ErrorsCounted limit n (errorTimes4 l) → (∀ ev ∈ es, TakesNoRedirect c₀ ev) → redirect = none →
+    (plain : ErrorsCounted limit i.now (errorTimes4 l) → (∀ ev ∈ es, TakesNoRedirect c₀ ev) → redirect = none →
       DefaultHops4 c₀ l { st with q := q } → redirect' = none ∧ DefaultHops4 c₀ (l ++ es) { st with q := q' })
     (taken : ∀ b, .offered b ∉ xs := by simp) :
-    RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ (l ++ es) (h ++ xs) limit' redirect' n' q' := by
-  have runs := runs_append_list log.runs suffix.runs
-  have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) _ :=
-    runs_any_start runs
+    RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ (l ++ es) (h ++ xs) limit' redirect' i' q' := by
+  have runs := log.runs.append suffix.ids
   exact {
     runs := runs
-    kept := kept_native_routed_append init log.kept (obs.below.trans belowEq) (obs.above.trans aboveEq)
+    kept := kept_native_routed_append runs log.kept (obs.below.trans belowEq) (obs.above.trans aboveEq)
       (by rw [obs.up]; exact upEq) (by rw [obs.down, downEq]; exact .nil)
     latest := suffix.latest log.latest le
     sound := sound
@@ -194,19 +194,19 @@ theorem RoutedV4Log.append
 
 /-- One packet more is left alone, and the state reached has the reason. -/
 theorem RoutedV4Log.leave {b : fictionet_interface_packets.ToIp (Slice U8)}
-    (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h limit redirect n q)
+    (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h limit redirect i q)
     (control : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).controlOnly l
       (RfcFormIpReading.ipReading.below (downs h) (.record b)))
     (busy : StackAccept.ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l { st with q := q } →
       StackAccept.IpBusy c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l
         (RfcFormIpReading.ipReading.below (downs h) (.record b))) :
-    RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l (h ++ [.offered b]) limit redirect n q :=
+    RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l (h ++ [.offered b]) limit redirect i q :=
   { log with
     kept := log.kept.offered b
     left := fun counts => (log.left counts).leave log.kept control fun covered => busy (log.control counts covered).control }
 
 /-- Every appended event is at the call clock. -/
-theorem RoutedV4Suffix.at_call (suffix : RoutedV4Suffix c₀ st n t es n' q) :
+theorem RoutedV4Suffix.at_call (suffix : RoutedV4Suffix c₀ st i t es i' q) :
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es := by
   intro e member time when
   change ipNativeRoutedTime c₀ e = some time at when
@@ -214,18 +214,18 @@ theorem RoutedV4Suffix.at_call (suffix : RoutedV4Suffix c₀ st n t es n' q) :
   · rw [quiet] at when; cases when
   · rw [atCall] at when; exact (Option.some.inj when).symm
 
-theorem RoutedV4Suffix.fits (suffix : RoutedV4Suffix c₀ st n t es n' q) (small : t < 2 ^ 64) : ∀ e ∈ es, FitsClock c₀ e :=
+theorem RoutedV4Suffix.fits (suffix : RoutedV4Suffix c₀ st i t es i' q) (small : t < 2 ^ 64) : ∀ e ∈ es, FitsClock c₀ e :=
   fun e inside _ when => (suffix.timed e inside).elim (fun none_ => by cases none_.symm.trans when)
     fun some_ => Option.some.inj (some_.symm.trans when) ▸ small
 
 /-- The appended events keep the log finishable on time. -/
 theorem RoutedV4Log.onTime
-    (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h limit redirect n q)
-    (next : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ (l ++ es) (h ++ xs) limit' redirect' n' q')
+    (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h limit redirect i q)
+    (next : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ (l ++ es) (h ++ xs) limit' redirect' i' q') (floor : 68 ≤ c₀.mtu.val)
     (heldNone : q'.held = none) (owed : ∀ f ∈ q'.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0)
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) :
     OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t :=
-  ipNativeRouted_onTime_of_runs log.runsInit log.sound next.runsInit heldNone owed timed
+  ipNativeRouted_onTime_of_runs floor log.runsInit log.sound next.runs heldNone owed timed
 
 /-- One more silent timely event after `es` shows `es` itself is timely. -/
 theorem routed_onTime_of_own {evD : IpNativeRoutedEv}
@@ -251,16 +251,17 @@ theorem routed_onTime_of_own {evD : IpNativeRoutedEv}
 
 /-- A returned call only reads the base of its state. -/
 theorem RoutedV4Returned.rebase {b : StackDriven.IpState R MB} {q0 : Whole.State}
-    (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 { st with q := q0 } limit n t q above up b es q') :
-    RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st limit n t q above up b es q' :=
+    (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 { st with q := q0 } limit i t q above up b es q') :
+    RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st limit i t q above up b es q' :=
   ⟨returned.suffix, returned.obs, returned.ready, returned.counted, returned.answered⟩
 
 /-- Read one returned call back on the relation, on time. -/
 theorem RoutedV4Returned.reached {b : StackDriven.IpState R MB}
     (view : RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st counts l₀ Rel Reads)
     (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h limit redirect n q) (le : n ≤ t)
-    (small : t < 2 ^ 64) (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st limit n t q above up b es q') (reads : Reads b)
+    (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h limit redirect i q) (le : i.now ≤ t)
+    (small : t < 2 ^ 64)
+    (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st limit i t q above up b es q') (reads : Reads b)
     (same : redirOf b.host = redirect)
     (belowEq : [] = tookBelow RfcFormIpReading.ipReading h xs)
     (aboveEq : above = tookAbove RfcFormIpReading.ipReading h xs)
@@ -275,7 +276,7 @@ theorem RoutedV4Returned.reached {b : StackDriven.IpState R MB}
     (fun counted run => returned.control (by rw [errors4_eq]; exact counted) came run)
     (fun counted _ unset before => ⟨same.trans unset, returned.hops4 counted (returned.suffix.fits small) before⟩) taken
   exact ⟨view.close reads returned.ready next.runs next.kept next.latest next.errors next.control next.left next.plain next.tail, returned.suffix.at_call,
-    log.onTime next inv.heldNone (inv.owedFits base.mtu)
+    log.onTime next (base.mtu ▸ (nativeConfigOk_mtu4_ge_68 inv.cfgOk).1) inv.heldNone (inv.owedFits base.mtu)
       returned.suffix.at_call⟩
 
 /-- A local native arrival is the full arrival clause on the relation. -/
@@ -285,7 +286,7 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
     (view : RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st counts l₀ Rel Reads)
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (before : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s q)
     (reads : Reads s)
-    (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h s.host.limit4 (redirOf s.host) s.host.now.val q)
+    (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h s.host.limit4 (redirOf s.host) (hostIds s.host) q)
     (waits : LeftOwed (ipMem R MB) s.host (callNow now) →
       OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now)
     (run : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s'))
@@ -294,21 +295,22 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
     V4ArrivesOn c₀ e4₀ g4 g6 six₀ Rel s l h now (.Packet (.Ipv4 p link)) := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let t := max (callTime now) s.host.now.val
-  have clock : r.clock l now = t := by simp only [r, t, Machines.Rfc.clock, log.latest]
+  have clock : r.clock l now = t := congrArg (max (callTime now)) log.latest.symm
+  have floor : 68 ≤ c₀.mtu.val := base.mtu ▸ (nativeConfigOk_mtu4_ge_68 before.inv.cfgOk).1
   have le : s.host.now.val ≤ t := Nat.le_max_right _ _
   have small : t < 2 ^ 64 := Nat.max_lt.mpr ⟨(callNow_val now).symm.trans_lt (callNow now).hBounds, s.host.now.hBounds⟩
   have reads' := view.arrive reads run
   have quiet {es : List IpNativeRoutedEv} {q' : Whole.State} {b u}
-      (suffix : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t es s'.host.now.val q')
+      (suffix : RoutedV4Suffix c₀ { st with q := q } (hostIds s.host) t es (hostIds s'.host) q')
       (obs : RoutedV4Obs c₀ es b [] u) :=
     suffix.counts_none obs le (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws run)).limit4_eq (fun _ _ _ no => by cases no)
   have control {es : List IpNativeRoutedEv} {q' : Whole.State} {b u}
-      (suffix : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t es s'.host.now.val q')
+      (suffix : RoutedV4Suffix c₀ { st with q := q } (hostIds s.host) t es (hostIds s'.host) q')
       (obs : RoutedV4Obs c₀ es b [] u) (_ : ErrorsCounted s.host.limit4 s.host.now.val (errorTimes4 l))
       (before : AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l { st with q := q }) :=
     suffix.answered.control obs.none_back before
   have routes {es : List IpNativeRoutedEv} {q' : Whole.State} {b u}
-      (suffix : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t es s'.host.now.val q')
+      (suffix : RoutedV4Suffix c₀ { st with q := q } (hostIds s.host) t es (hostIds s'.host) q')
       (obs : RoutedV4Obs c₀ es b [] u) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
       (_ : ErrorsCounted s.host.limit4 s.host.now.val (errorTimes4 l))
       (plain : ∀ ev ∈ es, TakesNoRedirect c₀ ev) (unset : redirOf s.host = none)
@@ -335,14 +337,14 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
       (quiet suffix obs) (control suffix obs)
       (routes suffix obs ready)
     exact ⟨.Done, s', run, trivial, Or.inl ⟨_, fun _ => view.close reads' ready next.runs next.kept next.latest next.errors next.control next.left next.plain next.tail,
-      suffix.at_call, log.onTime next ready.inv.heldNone (owedWire ready) suffix.at_call,
+      suffix.at_call, log.onTime next floor ready.inv.heldNone (owedWire ready) suffix.at_call,
       (fun no => by cases no), (fun _ no => by cases no)⟩⟩
   | @waiting _ es q1 asks left full suffix obs ready =>
     have settled := log.append (xs := []) suffix le obs rfl rfl .nil rfl
       (fun k r member _ => ready.inv.sound k r member) (quiet suffix obs) (control suffix obs) (routes suffix obs ready)
     rw [List.append_nil] at settled
     have allowed : r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record (.Packet (.Ipv4 p link)))) :=
-      ipNativeRouted_controlOnly.mpr fun reached runs => by
+      ipNativeRoutedRfc_controlOnly fun reached runs => by
         obtain ⟨_, addresses, _⟩ := ipNativeRoutedRuns_det runs settled.runsInit
         rw [← settled.latest]
         change reached.ControlOnlyAt c₀ _ (.input (.ipv4 (wire p.val) (RfcFormIpReading.ipCastOf link)))
@@ -354,7 +356,7 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
       ⟨_, run, by rwa [ready.inv.ringFrozen, ready.inv.owed.frames_len], asks.isEcho4⟩
     exact ⟨.Done, s', run, trivial, Or.inr ⟨rfl, waits left, _, allowed,
       view.close reads' ready next.runs next.kept next.latest next.errors next.control next.left next.plain next.tail,
-      suffix.at_call, log.onTime next ready.inv.heldNone (owedWire ready) suffix.at_call⟩⟩
+      suffix.at_call, log.onTime next floor ready.inv.heldNone (owedWire ready) suffix.at_call⟩⟩
   | @up u up _ es q1 suffix obs ready readUp returnable sender =>
     have next := log.append (xs := [.below (.Packet (.Ipv4 p link)), .up (.record u)]) suffix le obs
       (by simp [tookBelow, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
@@ -366,7 +368,7 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
       rw [← next.latest]
       exact clockAfter next.latest (suffix.after_le le) (Nat.le_max_left _ _) (suffix.clock.imp (·.1) (·.1))
     refine ⟨.Up u, s', run, trivial, Or.inl ⟨es, fun _ => view.close reads' ready next.runs next.kept next.latest next.errors next.control next.left next.plain next.tail,
-      suffix.at_call, log.onTime next ready.inv.heldNone (owedWire ready) suffix.at_call,
+      suffix.at_call, log.onTime next floor ready.inv.heldNone (owedWire ready) suffix.at_call,
       (fun no => by cases no), ?_⟩⟩
     intro u' same why back
     obtain rfl : u = u' := layer.Arrival.Up.inj same
@@ -375,7 +377,8 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
       clockAfter next.latest (suffix.after_le le) (Nat.le_max_left _ _) (suffix.clock.imp (·.1) (·.1))
     have finish {b' es' q'' above} (call : (ipTakes R MB).refused s' now why = ok b')
         (readWhy : V4RefusalRead why above)
-        (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s'.host.limit4 s'.host.now.val t q1 above [] b' es' q'') :
+        (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s'.host.limit4 (hostIds s'.host) t q1 above
+          [] b' es' q'') :
         ∃ s'' es', (ipTakes R MB).refused s' now why = ok s'' ∧
           Rel s'' (l ++ es ++ es') (h ++ .below (.Packet (.Ipv4 p link)) :: answer (.Up u) ++ [.above (.refusal why)]) ∧
           r.At t es' ∧ OnTime r (l ++ es) es' t t := by
@@ -414,23 +417,23 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
         suffix.answered.hops4 obs.none_back plain (suffix.fits small) hops⟩)
     have clock' : r.clock (l ++ es) now = t := by
       simp only [Machines.Rfc.clock]
-      rw [← next.latest, atClock]
+      rw [← next.latest, show (hostIds s'.host).now = t from atClock]
       exact Nat.max_eq_right (Nat.le_max_left _ _)
     have leAfter : s'.host.now.val ≤ t := le_of_eq atClock
     obtain ⟨onTime, came⟩ : OnTime r l es t t ∧ ∀ pr dg, u = .Upward (.Transport pr dg) →
         SenderCame4 ((l ++ es).flatMap (ipNativeRoutedBelow c₀)) (wire dg.packet.val) := by
-      obtain ⟨evC, qC, step, below, above, time, six, heldNone, owed, rule, hands⟩ := read.completes
-      have one : RoutedV4Suffix c₀ { st with q := q1 } s'.host.now.val t [evC] t qC := by
-        rw [atClock]; exact .one (st := { st with q := q1 }) step six time rule
-      have runs := runs_append_list next.runsInit one.runs
+      obtain ⟨evC, qC, step, ids, below, above, time, six, heldNone, owed, rule, hands⟩ := read.completes
+      have one : RoutedV4Suffix c₀ { st with q := q1 } (hostIds s'.host) t [evC] (hostIds s'.host) qC :=
+        .one (st := { st with q := q1 }) step ids atClock atClock six time rule
+      have runs := next.runs.append one.ids
       refine ⟨?_, fun pr dg unit => ?_⟩
       swap
       · obtain ⟨ev, address, is_, up⟩ := hands pr dg unit
-        have came := ipNativeRoutedRuns_handsUp4 runs (List.mem_append_right _ (List.mem_singleton_self _)) is_ up
+        have came := ipNativeRoutedRuns_handsUp4 runs.runsAny (List.mem_append_right _ (List.mem_singleton_self _)) is_ up
         rwa [List.flatMap_append, List.flatMap_singleton, below, List.append_nil] at came
       rw [List.append_assoc] at runs
       exact routed_onTime_of_own below above time
-        (ipNativeRouted_onTime_of_runs log.runsInit log.sound runs heldNone owed (by
+        (ipNativeRouted_onTime_of_runs floor log.runsInit log.sound runs heldNone owed (by
           intro e member te when
           rcases List.mem_append.mp member with first | last
           · exact suffix.at_call e first te when
@@ -505,7 +508,7 @@ theorem routed_v4_enter
         else ok s.host) = ok hE ∧
       RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := hE } q1 ∧
       q1.reasm = st.q.reasm ∧
-      RoutedV4Suffix c₀ st s.host.now.val (max (callTime now) s.host.now.val) pre hE.now.val q1 ∧
+      RoutedV4Suffix c₀ st (hostIds s.host) (max (callTime now) s.host.now.val) pre (hostIds hE) q1 ∧
       RoutedV4Obs c₀ pre [] [] [] ∧
       max (callTime now) hE.now.val = max (callTime now) s.host.now.val ∧
       (LeftOwed (ipMem R MB) hE (callNow now) → LeftOwed (ipMem R MB) s.host (callNow now)) ∧
@@ -544,8 +547,8 @@ theorem routed_v4_enter
       .one (ev := .evolved (.normal (.age (max (callTime now) s.host.now.val) k4 k6))) rfl rfl rfl rfl, by rw [clock, ← Nat.max_assoc, Nat.max_self],
       fun left => native_leftOwed_of_set_now set limit left,
       .inr (by rw [clock, tick]; exact Nat.le_max_left _ _)⟩
-    rw [clock]
-    exact .at_clock native (fun reconfig => by cases reconfig) rfl
+    exact .at_clock native (.silent rfl (hostIds_idle (by rw [set_now_clock_and_caches set])
+      ((Nat.le_max_right _ _).trans_eq clock.symm))) clock (fun reconfig => by cases reconfig) rfl
 
 /-- A held read does not look at the model state stored with the settings. -/
 theorem RoutedV4HeldRead.any_q
@@ -578,7 +581,7 @@ theorem RoutedV4Arrival.entered
     {q1 : Whole.State} {pre : List IpNativeRoutedEv} {t : Nat} {now : U64} {p : Slice U8}
     {link : fictionet_interface_packets.LinkCast}
     {a : layer.Arrival V4Up fictionet_interface_packets.Taken} {s' : StackDriven.IpState R MB}
-    (suffix : RoutedV4Suffix c₀ st s.host.now.val t pre hE.now.val q1)
+    (suffix : RoutedV4Suffix c₀ st (hostIds s.host) t pre (hostIds hE) q1)
     (obs : RoutedV4Obs c₀ pre [] [] [])
     (left : LeftOwed (ipMem R MB) hE (callNow now) → LeftOwed (ipMem R MB) s.host (callNow now))
     (arrival : RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 { s with host := hE } { st with q := q1 } t now p link a s') :

@@ -165,7 +165,7 @@ theorem ipNativeEvolvedInv_max_sizes4
     { hostOf c e4 e6 g4 g6 with emtu4 := Whole.emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 } q.paths
     (by rw [hcfg]; exact hlo) (by rw [hcfg]; exact hhi)
     (by rw [hcfg]; exact hinv.pmax.payload4) hrecv hsend
-    entries view (fun row hmem hne => (floor row hmem hne).1)
+    entries view (fun row hmem hne => (le_min (by decide) (by rw [hcfg]; exact hlo)).trans (floor row hmem hne).1)
   refine ⟨ans, hans, ?_, rfl⟩
   change Whole.MaxSizesWithPmtu4 _ _ (IpLayerPmtu.estimates4 q.pmtu4) _ _ _
   rw [cache, aged, ← IpLayerPmtu.ipv4CacheAt_eq_N]

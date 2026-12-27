@@ -1,8 +1,12 @@
+import IpLayer.Top.Form.RunsBeside
+import IpLayer.Top.Runs.Counted4
 import IpLayer.Top.Runs.EndOwes4
 import IpLayer.Top.Runs.Routed
+import IpLayer.Top.Runs.UndrawnEnd4
 
 /-! A log of IP's rules with no reassembly overdue can be finished in time, by events that are no
-call: the open reassemblies end one after another as each is due, then the owed messages go. -/
+call: the open reassemblies end one after another as each is due, then the owed messages go. A reassembly that ends
+owes a Time Exceeded with Don't Fragment set or none, so no counter of Identifications draws. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_ip
@@ -16,7 +20,8 @@ namespace IpLayerTop
 
 open scoped Classical
 
-variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
+variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
+  {i : Whole.Ids4}
 
 /-- The events by which IP ends what a log leaves open, with no call and nothing from the link: a
 reassembly ends by its timeout, and an owed message goes out, or is dropped when it is longer than
@@ -44,16 +49,21 @@ private theorem min_deadline_entry (due : Key × Reassembly → Nat) :
       · omega
       · exact hmin x hx'
 
-private theorem drain_routed_reasm :
+/-- Messages that draw nothing leave the counters. -/
+private theorem undrawn_ids {st : IpEvolvedState} {owe : List StackBoundary.Frame} (undrawn : Undrawn4 owe) :
+    IpLayerId4.IdsOwe c₀ st.q.owed i owe i :=
+  ⟨le_rfl, rfl, .inl ⟨rfl, undrawn⟩⟩
+
+private theorem drain_routed_reasm (floor : 68 ≤ c₀.mtu.val) :
     ∀ (n : Nat) (l : List IpNativeRoutedEv) (st : IpEvolvedState) (t : Nat),
       st.q.reasm.length = n →
-      IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st →
+      RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i l st →
       RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l →
       st.q.held = none →
       (∀ f ∈ st.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) →
       (∀ e ∈ st.q.reasm, t ≤ e.2.deadline) →
       ∃ ext st' T, t ≤ T ∧
-        IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ ext) st' ∧
+        RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ ext) st' ∧
         RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ (l ++ ext) ∧
         (∀ e ∈ ext, (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own e ∧ e.finishes = true) ∧
         (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).From t ext ∧
@@ -70,12 +80,12 @@ private theorem drain_routed_reasm :
       set d := r.deadline with hd
       have htd : t ≤ d := hdl (k, r) hmem
       have hunf : ∀ e ∈ st.q.reasm, ¬ ∃ m z, Finished e.2 m z := fun e he ⟨m, z, hf⟩ => by
-        have := (ipNativeRoutedRuns_specInv hrun).2 e.1 e.2 m z he hf
+        have := (ipNativeRoutedRuns_specInv hrun.runsAny).2 e.1 e.2 m z he hf
         rw [hheld] at this; simp at this
       have hno : ¬ st.q.Overdue d := fun ⟨k1, r1, hm1, _, hl1⟩ => by
         have hle1 : d ≤ r1.deadline := hmin (k1, r1) hm1; omega
       have hstepEx : ∃ ev st1,
-          IpNativeRoutedStep c₀ st ev st1 ∧
+          IpNativeRoutedStep c₀ st ev st1 ∧ RoutedIds c₀ st i ev st1 i ∧
           ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own ev ∧ ev.finishes = true) ∧
           ipNativeRoutedTime c₀ ev = some d ∧
           st1.q.reasm = st.q.reasm.filter (fun p => decide (p.1 ≠ k)) ∧
@@ -89,15 +99,18 @@ private theorem drain_routed_reasm :
             ⟨r, hmem, ⟨s, dst, id, hk⟩, le_refl _, hunf (k, r) hmem, trivial, by simp [Whole.State.owe]⟩
           exact ⟨.evolved (.normal (.expireReasm6 d k none)), _,
             ⟨(IpEvolvedStep.normal (by exact fun no => no) _ (by intro h; cases h) hStep6), IpEvolvedEv.noEnd4 rfl⟩,
+            .still (by rfl),
             ⟨⟨rfl, rfl⟩, rfl⟩, rfl, by simp [hk], by simp [hheld], howed⟩
         | v4 s dst pr id =>
           have silent (quiet : r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
               ∃ z, r.zero = some z ∧ st.QuietEnd4 c₀ d z) : ∃ ev st1,
-              IpNativeRoutedStep c₀ st ev st1 ∧ ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own ev ∧ ev.finishes = true) ∧
+              IpNativeRoutedStep c₀ st ev st1 ∧ RoutedIds c₀ st i ev st1 i ∧
+              ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own ev ∧ ev.finishes = true) ∧
               ipNativeRoutedTime c₀ ev = some d ∧ st1.q.reasm = st.q.reasm.filter (fun p => decide (p.1 ≠ k)) ∧
               st1.q.held = none ∧ (∀ f ∈ st1.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) :=
             ⟨.orderedExpire4 d k [], _,
               ⟨r, hmem, ⟨s, dst, pr, id, hk⟩, le_refl _, hunf (k, r) hmem, Or.inl ⟨rfl, quiet⟩, rfl⟩,
+              undrawn_ids (fun _ none_ => by cases none_),
               ⟨⟨rfl, rfl⟩, rfl⟩, rfl, rfl, by simp [hheld], by simpa using howed⟩
           rw [← hk]
           cases hz : r.zero with
@@ -112,9 +125,11 @@ private theorem drain_routed_reasm :
           · obtain ⟨at_, isD, taken⟩ := taken
             by_cases reply : ∃ fs, TakenExpire4ReplyOk c₀ (st.hostConfig c₀) st.q.paths (st.takenFor4 at_ z.invoking)
                 (selectRoute4 st.tried4 (wireSource4 z.invoking) at_) z fs
-            · obtain ⟨fs, reply⟩ := reply
+            · obtain ⟨_, reply⟩ := reply
+              obtain ⟨g, undrawn, reply⟩ := reply.undrawn floor
               refine ⟨_, _, expire4_owes_step hmem ⟨s, dst, pr, id, hk⟩ (by omega) (hunf (k, r) hmem)
-                hz hab taken reply, ⟨⟨rfl, rfl⟩, rfl⟩, congrArg some isD, rfl, by simp [hheld], fun f inside => ?_⟩
+                hz hab taken reply, undrawn_ids undrawn, ⟨⟨rfl, rfl⟩, rfl⟩, congrArg some isD, rfl,
+                by simp [hheld], fun f inside => ?_⟩
               rcases List.mem_append.mp inside with old | new
               · exact howed f old
               · obtain ⟨_, _, _, _, _, _, _, _, sizes⟩ := reply; exact ⟨(sizes f new).1, (sizes f new).2.1⟩
@@ -125,19 +140,21 @@ private theorem drain_routed_reasm :
             | false => exact silent (Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr ⟨free, Or.inl hloc⟩)⟩)))
             | true =>
               by_cases reply : ∃ fs, OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.tried4 st.routes6 st.q.paths d z fs
-              · obtain ⟨fs, reply⟩ := reply
-                refine ⟨.orderedExpire4 d k fs, _,
+              · obtain ⟨_, reply⟩ := reply
+                obtain ⟨g, undrawn, reply⟩ := reply.undrawn floor
+                refine ⟨.orderedExpire4 d k [g], _,
                   ⟨r, hmem, ⟨s, dst, pr, id, hk⟩, le_refl _, hunf (k, r) hmem,
-                    Or.inr ⟨z, hz, hab, by omega, hloc, reply⟩, rfl⟩,
+                    Or.inr ⟨z, hz, hab, by omega, hloc, reply⟩, rfl⟩, undrawn_ids undrawn,
                   ⟨⟨rfl, rfl⟩, rfl⟩, rfl, rfl, by simp [hheld], fun f inside => ?_⟩
                 rcases List.mem_append.mp inside with old | new
                 · exact howed f old
                 · obtain ⟨_, _, _, _, _, _, _, _, sizes⟩ := reply; exact ⟨(sizes f new).1, (sizes f new).2.1⟩
               · exact silent (Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr ⟨free, Or.inr reply⟩)⟩)))
-      obtain ⟨ev, st1, hst1, hown1, htm1, hre1, hhe1, how1⟩ := hstepEx
-      have hrun1 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st1 := .snoc hrun hst1
+      obtain ⟨ev, st1, hst1, ids1, hown1, htm1, hre1, hhe1, how1⟩ := hstepEx
+      have hrun1 := hrun.snoc hst1 ids1
       have hlog1 : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ (l ++ [ev]) :=
-        ipNativeRouted_onTimeLog_snoc hlog hrun (fun te hte => by rw [htm1, Option.some.injEq] at hte; subst hte; exact hno)
+        ipNativeRouted_onTimeLog_snoc hlog hrun.runsAny
+          (fun te hte => by rw [htm1, Option.some.injEq] at hte; subst hte; exact hno)
       have hlt : st1.q.reasm.length < n := by
         rw [← hlen, hre1]; exact List.length_filter_lt_length_iff_exists.mpr ⟨(k, r), hmem, by simp⟩
       obtain ⟨ext2, st', T, hdT, hrun2, hlog2, hown2, hfrom2, hre2, hhe2, how2⟩ :=
@@ -152,13 +169,13 @@ private theorem drain_routed_reasm :
         · exact le_trans htd (hfrom2 x hx' tx htx)
 
 private theorem drain_routed_owed :
-    ∀ (fs : List StackBoundary.Frame) (l : List IpNativeRoutedEv) (st : IpEvolvedState) (T : Nat),
+    ∀ (fs : List StackBoundary.Frame) (i : Whole.Ids4) (l : List IpNativeRoutedEv) (st : IpEvolvedState) (T : Nat),
       st.q.owed = fs → st.q.reasm = [] → st.q.held = none →
       (∀ f ∈ fs, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) →
-      IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st →
+      RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i l st → i.now ≤ T →
       RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l →
-      ∃ ext st',
-        IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ ext) st' ∧
+      ∃ ext st' i',
+        RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i' (l ++ ext) st' ∧
         RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ (l ++ ext) ∧
         (∀ e ∈ ext, (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own e ∧ e.finishes = true) ∧
         (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).From T ext ∧
@@ -166,38 +183,43 @@ private theorem drain_routed_owed :
   intro fs
   induction fs with
   | nil =>
-    intro l st T how hre hhe _ hrun hlog
-    exact ⟨[], st, by simpa using hrun, by simpa using hlog,
+    intro i l st T how hre hhe _ hrun _ hlog
+    exact ⟨[], st, i, by simpa using hrun, by simpa using hlog,
       fun _ h => by simp at h, fun _ h => by simp at h, how, hre, hhe⟩
   | cons f rest ih =>
-    intro l st T hcons hre hhe hwire hrun hlog
+    intro i l st T hcons hre hhe hwire hrun early hlog
     set cfg := st.hostConfig c₀
     set is6 := decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6)
     have hfW := hwire f List.mem_cons_self
-    have hstepEx : ∃ ev st1,
-        IpNativeRoutedStep c₀ st ev st1 ∧
+    have hstepEx : ∃ ev st1 i1,
+        IpNativeRoutedStep c₀ st ev st1 ∧ RoutedIds c₀ st i ev st1 i1 ∧ i1.now ≤ T ∧
         ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own ev ∧ ev.finishes = true) ∧
         ipNativeRoutedTime c₀ ev = some T ∧
         st1.q.owed = rest ∧ st1.q.reasm = [] ∧ st1.q.held = none := by
       by_cases hBig : is6 = true ∧
           min (st.q.cfg6 cfg).mtu6 (st.q.paths.sendLimit (st.q.cfg6 cfg) (Whole.key6 f.bytes)) <
             f.bytes.length
-      · exact ⟨.evolved (.normal (.outTooBig T f)), { st with q := { st.q with owed := rest } },
+      · exact ⟨.evolved (.normal (.outTooBig T f)), { st with q := { st.q with owed := rest } }, i,
           ⟨(IpEvolvedStep.normal id _ (by intro h; cases h) ⟨rest, hcons, hBig.1, hBig.2, rfl⟩), IpEvolvedEv.noEnd4 rfl⟩,
+          .still (by rfl), early,
           ⟨⟨rfl, rfl⟩, rfl⟩, rfl, rfl, hre, hhe⟩
-      · refine ⟨.evolved (.configuredOut T f), _,
-          ⟨⟨rest, hcons, hfW.1, hfW.2, fun h6 => ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩, ⟨⟨rfl, rfl⟩, rfl⟩, rfl, rfl, hre, hhe⟩
-        have hle : f.bytes.length ≤ min (st.q.cfg6 cfg).mtu6
-            (st.q.paths.sendLimit (st.q.cfg6 cfg) (Whole.key6 f.bytes)) := by
-          by_contra hlt; exact hBig ⟨h6, by omega⟩
-        exact ⟨le_trans hle (Nat.min_le_left _ _), le_trans hle (Nat.min_le_right _ _)⟩
-    obtain ⟨ev, st1, hst1, hown1, htm1, ho1, hr1, hh1⟩ := hstepEx
-    have hrun1 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st1 := .snoc hrun hst1
+      · refine ⟨.evolved (.configuredOut T f), _, ⟨i.counters, max i.left (T + (st.hostConfig c₀).mdl), T⟩,
+          ⟨⟨rest, hcons, hfW.1, hfW.2, fun h6 => ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩,
+          ⟨early, rfl, le_max_left _ _, fun t life d sent => ?_⟩, le_rfl, ⟨⟨rfl, rfl⟩, rfl⟩, rfl, rfl, hre, hhe⟩
+        · have hle : f.bytes.length ≤ min (st.q.cfg6 cfg).mtu6
+              (st.q.paths.sendLimit (st.q.cfg6 cfg) (Whole.key6 f.bytes)) := by
+            by_contra hlt; exact hBig ⟨h6, by omega⟩
+          exact ⟨le_trans hle (Nat.min_le_left _ _), le_trans hle (Nat.min_le_right _ _)⟩
+        · obtain ⟨_, _, same⟩ := List.mem_map.mp sent
+          cases same
+          exact ⟨rfl, lt_max_of_lt_left (show 0 < 120000 by decide), (Nat.min_le_left _ _).trans (le_max_right _ _)⟩
+    obtain ⟨ev, st1, i1, hst1, ids1, early1, hown1, htm1, ho1, hr1, hh1⟩ := hstepEx
+    have hrun1 := hrun.snoc hst1 ids1
     have hlog1 : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ (l ++ [ev]) :=
-      ipNativeRouted_onTimeLog_snoc hlog hrun (fun _ _ ⟨_, _, hm, _⟩ => by rw [hre] at hm; cases hm)
-    obtain ⟨ext2, st', hrun2, hlog2, hown2, hfrom2, ho2, hr2, hh2⟩ :=
-      ih (l ++ [ev]) st1 T ho1 hr1 hh1 (fun x hx => hwire x (List.mem_cons_of_mem _ hx)) hrun1 hlog1
-    refine ⟨ev :: ext2, st', by simpa [List.append_assoc] using hrun2,
+      ipNativeRouted_onTimeLog_snoc hlog hrun.runsAny (fun _ _ ⟨_, _, hm, _⟩ => by rw [hre] at hm; cases hm)
+    obtain ⟨ext2, st', i', hrun2, hlog2, hown2, hfrom2, ho2, hr2, hh2⟩ :=
+      ih i1 (l ++ [ev]) st1 T ho1 hr1 hh1 (fun x hx => hwire x (List.mem_cons_of_mem _ hx)) hrun1 early1 hlog1
+    refine ⟨ev :: ext2, st', i', by simpa [List.append_assoc] using hrun2,
       by simpa [List.append_assoc] using hlog2, ?_, ?_, ho2, hr2, hh2⟩
     · intro x hx; rcases List.mem_cons.mp hx with rfl | hx'; exact hown1; exact hown2 x hx'
     · intro x hx tx htx
@@ -205,10 +227,19 @@ private theorem drain_routed_owed :
       · rw [show (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).time x = some T from htm1, Option.some.injEq] at htx; omega
       · exact hfrom2 x hx' tx htx
 
+/-- A run that leaves nothing owed, open or held, with no reassembly overdue before a timed event, is a finished log. -/
+theorem RoutedDrawsRun.finished {l : List IpNativeRoutedEv} {st : IpEvolvedState}
+    (run : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i l st) (onTime : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l)
+    (owed : st.q.owed = []) (open_ : st.q.reasm = []) (held : st.q.held = none) :
+    (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Finished l :=
+  let ⟨a, allowed, _⟩ := run.allowed
+  ⟨⟨(st, a), allowed, owed, open_, held⟩,
+    fun pre e post p t whole before => onTime pre e post p.1 t whole (ipNativeRoutedRfcIds4_allowed before)⟩
+
 /-- With no reassembly overdue at `t`, IP finishes the log from `t` on by the events of `finishes`
 alone: with no call, and with every setting as it was. -/
 theorem ipNativeRouted_finishes_of_not_overdue {l : List IpNativeRoutedEv} {st : IpEvolvedState}
-    (hrun : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st)
+    (floor : 68 ≤ c₀.mtu.val) (hrun : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i l st)
     (hlog : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l)
     (hheld : st.q.held = none)
     (howed : ∀ f ∈ st.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0)
@@ -219,29 +250,43 @@ theorem ipNativeRouted_finishes_of_not_overdue {l : List IpNativeRoutedEv} {st :
   have hdl : ∀ e ∈ st.q.reasm, t ≤ e.2.deadline := by
     intro ⟨k, r⟩ hmem
     have hunf : ¬ ∃ m z, Finished r m z := fun ⟨m, z, hf⟩ => by
-      have := (ipNativeRoutedRuns_specInv hrun).2 k r m z hmem hf; rw [hheld] at this; simp at this
+      have := (ipNativeRoutedRuns_specInv hrun.runsAny).2 k r m z hmem hf; rw [hheld] at this; simp at this
     by_contra hlt; apply hno; exact ⟨k, r, hmem, hunf, by exact Nat.lt_of_not_le hlt⟩
   obtain ⟨ext1, st1, T, htT, hrun1, hlog1, hown1, hfrom1, hre1, hhe1, how1⟩ :=
-    drain_routed_reasm st.q.reasm.length l st t rfl hrun hlog hheld howed hdl
-  obtain ⟨ext2, st2, hrun2, hlog2, hown2, hfrom2, how2, hre2, hhe2⟩ :=
-    drain_routed_owed st1.q.owed (l ++ ext1) st1 T rfl hre1 hhe1 how1 hrun1 hlog1
-  refine ⟨ext1 ++ ext2, ?_, ?_, ⟨st2, by simpa [List.append_assoc] using hrun2, how2, hre2, hhe2⟩,
-    by simpa [List.append_assoc] using hlog2⟩
+    drain_routed_reasm floor st.q.reasm.length l st t rfl hrun hlog hheld howed hdl
+  obtain ⟨ext2, st2, _, hrun2, hlog2, hown2, hfrom2, how2, hre2, hhe2⟩ :=
+    drain_routed_owed st1.q.owed i (l ++ ext1) st1 (max T i.now) rfl hre1 hhe1 how1 hrun1 (le_max_right _ _) hlog1
+  rw [List.append_assoc] at hrun2 hlog2
+  refine ⟨ext1 ++ ext2, ?_, ?_, hrun2.finished hlog2 how2 hre2 hhe2⟩
   · intro x hx; rcases List.mem_append.mp hx with h1 | h2; exact hown1 x h1; exact hown2 x h2
   · intro x hx tx htx
     rcases List.mem_append.mp hx with h1 | h2
     · exact hfrom1 x h1 tx htx
-    · exact le_trans htT (hfrom2 x h2 tx htx)
+    · exact (htT.trans (le_max_left _ _)).trans (hfrom2 x h2 tx htx)
+
+/-- In a finished log no reassembly was overdue before a timed event. -/
+theorem RoutedOnTimeLog.of_finished {l : List IpNativeRoutedEv}
+    (finished : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Finished l) : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l := by
+  obtain ⟨⟨_, run, _⟩, onTime⟩ := finished
+  intro pre e post st t whole before timed over
+  obtain ⟨p, first⟩ := runs_prefix (whole ▸ run)
+  exact onTime pre e post p t whole first timed
+    (ipNativeRouted_overdue_runs before (ipNativeRoutedRfcIds4_allowed first) over)
+
+/-- The same in a log that some events finish. -/
+theorem RoutedOnTimeLog.of_finishes {l ext : List IpNativeRoutedEv}
+    (finished : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Finished (l ++ ext)) : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l :=
+  fun pre e post st t whole => RoutedOnTimeLog.of_finished finished pre e (post ++ ext) st t (by simp [whole])
 
 /-- With no reassembly overdue at `t`, the log can be finished from `t` on. -/
 theorem ipNativeRouted_recoverable_of_not_overdue {l : List IpNativeRoutedEv} {st : IpEvolvedState}
-    (hrun : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st)
+    (floor : 68 ≤ c₀.mtu.val) (hrun : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i l st)
     (hlog : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l)
     (hheld : st.q.held = none)
     (howed : ∀ f ∈ st.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0)
     (t : Nat) (hno : ¬ st.q.Overdue t) :
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Recoverable l t :=
-  let ⟨ext, own, from_, finished⟩ := ipNativeRouted_finishes_of_not_overdue hrun hlog hheld howed t hno
+  let ⟨ext, own, from_, finished⟩ := ipNativeRouted_finishes_of_not_overdue floor hrun hlog hheld howed t hno
   ⟨ext, fun e inside => (own e inside).1, from_, finished⟩
 
 #print axioms ipNativeRouted_finishes_of_not_overdue

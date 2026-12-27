@@ -1,3 +1,4 @@
+import IpLayer.Top.ReadsNoIds4
 import IpLayer.Top.Routed.Reasons6
 import IpLayer.Top.Runs.EndOwes4
 import IpLayer.Top.Runs.EvolvedStep
@@ -51,8 +52,7 @@ theorem routedEv_step {destination : U128} (to_ : destination6 p = natBytes 16 d
       ∃ dst, LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst now.val (some gw.bv))
     {q : Whole.State}
     (step : TakenStep (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) none router) (st.takenFor6 c₀ now p))
-      (hostConfigWithStatic (st.hostConfig c₀) none router) ipChoices st.q ev q)
-    (silent : ev.readsIds4 = false := by reads_no_ids4) (stays : st.after ev q = { st with q } := by rfl) :
+      (hostConfigWithStatic (st.hostConfig c₀) none router) ipChoices st.q ev q) (stays : st.after ev q = { st with q } := by rfl) :
     IpNativeRoutedStep c₀ st (routedEv ev now (st.takenFor6 c₀ now p) router) { st with q } := by
   have there : (⟨addr6 (destination6 p)⟩ : U128) = destination := by rw [to_, addr6_natBytes]
   rw [← stays]
@@ -67,7 +67,7 @@ theorem routedEv_step {destination : U128} (to_ : destination6 p = natBytes 16 d
     replace taken := And.intro taken.1.2 taken.2
     rw [to_] at taken
     refine ⟨⟨quiet, ordinary, clock (.inl rfl), ⟨nofun, fun _ named => ?_, nofun⟩, nofun, selected, q,
-      .quietTaken step silent, rfl⟩,
+      .of_taken step, rfl⟩,
       IpEvolvedEv.noEnd4 other⟩
     cases named
     exact taken
@@ -75,8 +75,8 @@ theorem routedEv_step {destination : U128} (to_ : destination6 p = natBytes 16 d
     rw [ite_eq_right free] at clock ⊢
     rw [hostConfigTaking_none, takenStep_self] at step
     cases router with
-    | none => exact ⟨IpEvolvedStep.normal quiet q ordinary step silent, IpEvolvedEv.noEnd4 other⟩
-    | some gw => exact ⟨⟨quiet, ordinary, clock (.inr rfl) |>.imp_left id, nofun, selected, q, .quiet step silent, rfl⟩,
+    | none => exact ⟨IpEvolvedStep.normal quiet q ordinary step, IpEvolvedEv.noEnd4 other⟩
+    | some gw => exact ⟨⟨quiet, ordinary, clock (.inr rfl) |>.imp_left id, nofun, selected, q, .of_step step, rfl⟩,
         IpEvolvedEv.noEnd4 other⟩
 
 /-- The step of the rules inside such an event, when it sends no error. -/

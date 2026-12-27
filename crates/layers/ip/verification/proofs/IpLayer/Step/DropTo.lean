@@ -174,13 +174,13 @@ theorem unreachable_spec
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hop : fictionet_core.addresses.Address) :
-    ∃ s', Ip.unreachable mem s hop = ok s' ∧ s'.host.now = s.host.now ∧
+    ∃ s', Ip.unreachable mem s hop = ok s' ∧ s'.host.now = s.host.now ∧ s'.host.ident4 = s.host.ident4 ∧
       IpInv mem c e4 e6 g4 g6 s' (hopLost hop q) := by
   obtain ⟨i, hdropPost⟩ :=
     drop_to_spec mem hinv.memLaws s.host.icmp q.owed hop hinv.owed hinv.icmpCountHalf
   have hi := hdropPost.run; have hc := hdropPost.count_eq; have hsz := hdropPost.size_eq
   have hO := hdropPost.owes
-  refine ⟨_, unreachable_run hi, rfl, ?_⟩
+  refine ⟨_, unreachable_run hi, rfl, rfl, ?_⟩
   exact
     IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .redirect4Set, .deferredAt] [.owed, .paths]
         (by ip_frame_same [hdropPost.count_eq, hdropPost.size_eq])

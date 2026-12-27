@@ -348,6 +348,7 @@ theorem v6_gather_keep_zero_spec
             change sl4.head.val = 0 at h0; rw [hsl4_fields] at h0; dsimp only at h0
             rw [Slice.len_val, hs2l] at h0; omega,
            fun h0 => by rw [hrnew_z] at h0; cases h0⟩
+        headless := fun none_ => nomatch hrnew_z.symm.trans none_
         zero_source_route := fun hv => by
           change sl4.key.version = .V4 at hv
           rw [hsl4_fields] at hv
@@ -496,7 +497,7 @@ theorem v6_gather_nonfirst_slot_match (tables : HostConfig)
     (hrnew_first : r_new.first = q_base.first)
     (hrnew_deadline : r_new.deadline = q_base.deadline)
     (hrnew_ab : r_new.abandoned = q_base.abandoned)
-    (hrnew_z : r_new.zero = q_base.zero)
+    (hrnew_z : r_new.zero = q_base.zero) (unheaded : q_base.zero = none → g.start ≠ 0)
     (hsl3_eq : ss3.val[atIdx.val]'hvl3 = { ss0.val[atIdx.val]'hvl0 with total := newTot, ecn := ecn', reach := newReach })
     (hbs3_hd : ∀ pos, slotBase r0.data_max.val atIdx.val ≤ pos → pos < slotBase r0.data_max.val atIdx.val + 128 →
       bs3.val[pos]? = bs0.val[pos]?)
@@ -535,6 +536,12 @@ theorem v6_gather_nonfirst_slot_match (tables : HostConfig)
     case dataHeld => exact hdat_new
     case ecnEq => exact hecn'_fold
     case ecnNoMix => exact hecn'_nmix
+    case headless =>
+      intro none_ f mem
+      rw [hrnew_z] at none_
+      rcases List.mem_append.mp (hrnew_frags ▸ mem) with old | new
+      · exact hG0.headless none_ f old
+      · rw [List.mem_singleton.mp new]; exact unheaded none_
     case zeroKept =>
       intro z hz
       rw [hrnew_z] at hz

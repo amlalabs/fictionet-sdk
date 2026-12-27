@@ -11,8 +11,8 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- What the program set or configured is as it was: the configuration but for its IPv6 gateway, which
-a Router Advertisement can change, the IPv4 and IPv6 addresses, the static routes, the limits, the
-groups, and the counters of the IPv4 Identification. -/
+a Router Advertisement can change, the IPv4 and IPv6 addresses, the static routes, the limits and
+the groups. -/
 theorem arrive_settings {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (laws : MemLaws mem)
     {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
@@ -26,14 +26,13 @@ theorem arrive_settings {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (l
       ip'.host.address_limits = ip.host.address_limits ∧
       ip'.host.groups4 = ip.host.groups4 ∧ ip'.host.groups4_len = ip.host.groups4_len ∧
       ip'.host.groups6 = ip.host.groups6 ∧ ip'.host.groups6_len = ip.host.groups6_len ∧
-      ip'.host.six.addresses = ip.host.six.addresses ∧ ip'.host.six.len = ip.host.six.len ∧
-      ip'.host.ident4 = ip.host.ident4 := by
+      ip'.host.six.addresses = ip.host.six.addresses ∧ ip'.host.six.len = ip.host.six.len := by
   have link := (IpLayerMoves.ip_arrive_moves laws run).1
   have same := link.moves.host.settings
   simp only [IpLayerMoves.hostSettings, Prod.mk.injEq] at same
   obtain ⟨config, ⟨v4, v4_len⟩, ⟨r4, r4_len, -⟩, ⟨r6, r6_len, -⟩, ⟨routes, addresses⟩, ⟨g4, g4_len⟩,
-    ⟨g6, g6_len⟩, -, ident, -⟩ := same
+    ⟨g6, g6_len⟩, -, -⟩ := same
   exact ⟨config, v4, v4_len, r4, r4_len, r6, r6_len, routes, addresses, g4, g4_len, g6, g6_len,
-    link.places.1, link.places.2, ident⟩
+    link.places.1, link.places.2⟩
 
 end IpLayerTop

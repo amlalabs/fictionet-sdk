@@ -105,13 +105,13 @@ private theorem ipNativeRoutedStep_source {e : IpNativeRoutedEv} (step : IpNativ
     replace step := step.1
     cases e with
     | normal =>
-      obtain ⟨⟨_, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩, -⟩ := step
+      obtain ⟨⟨_, _, ⟨_, step, rfl⟩, rfl⟩, -⟩ := step
       exact hostStep_source step up other
     | routed =>
-      obtain ⟨_, _, _, _, _, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := step
       exact step_source step up other
     | taken =>
-      obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := step
       exact takenStep_source step up other
     | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, -⟩ := step; cases up
     | routedWrap6 => obtain ⟨_, _, _, _, rfl, -⟩ := step; cases up
@@ -283,13 +283,13 @@ private theorem ipNativeRoutedStep_zero_destination_broadcast {e : IpNativeRoute
     replace step := step.1
     cases e with
     | normal =>
-      obtain ⟨⟨_, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩, -⟩ := step
+      obtain ⟨⟨_, _, ⟨_, step, rfl⟩, rfl⟩, -⟩ := step
       exact hostStep_zero_destination_broadcast step up other zero
     | routed =>
-      obtain ⟨_, _, _, _, _, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := step
       exact step_zero_destination_broadcast step up other zero
     | taken =>
-      obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := step
       exact takenStep_zero_destination_broadcast step up other zero
     | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, -⟩ := step; cases up
     | routedWrap6 => obtain ⟨_, _, _, _, rfl, -⟩ := step; cases up
@@ -328,13 +328,13 @@ private theorem ipNativeRoutedStep_zero_destination6 {e : IpNativeRoutedEv}
     replace step := step.1
     cases e with
     | normal =>
-      obtain ⟨⟨_, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩, -⟩ := step
+      obtain ⟨⟨_, _, ⟨_, step, rfl⟩, rfl⟩, -⟩ := step
       simpa [IpEvolvedState.hostConfig, Whole.Hosts.now] using hostStep_zero_destination6 step up other zero
     | routed =>
-      obtain ⟨_, _, _, _, _, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨_, _, _, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := step
       simpa [hostConfigWithStatic] using step_zero_destination6 step up other zero
     | taken =>
-      obtain ⟨_, _, _, taking, _, _, _, ⟨⟨_, step, rfl⟩, -⟩, rfl⟩ := step
+      obtain ⟨_, _, _, taking, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := step
       have own := takenStep_zero_destination6 step up other zero
       simp only [hostConfigTaking, hostConfigWithStatic, Bool.or_eq_true] at own
       rcases own with held | named

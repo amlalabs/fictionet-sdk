@@ -50,7 +50,7 @@ private theorem IpEvolvedStep.wrap_keeps {ev : IpEvolvedEv} (step : IpEvolvedSte
     (wrap : (∃ e now address router redirect, ev = .routedWrap4 e now address router redirect) ∨
       ∃ e now address router, ev = .routedWrap6 e now address router) : SamePlaces s' s := by
   rcases wrap with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩
-  · obtain ⟨_, _, _, _, _, _, _, rfl, -, -, -, -, ⟨_, ⟨⟨_, sent, rfl⟩, -⟩, rfl⟩, rfl⟩ := step
+  · obtain ⟨_, _, _, _, _, _, _, rfl, -, -, -, -, ⟨_, ⟨_, sent, rfl⟩, rfl⟩, rfl⟩ := step
     exact ⟨Whole.step_agedAfter sent, rfl, rfl⟩
   · obtain ⟨_, _, _, _, rfl, -, -, -, ⟨_, sent, rfl⟩, rfl⟩ := step
     exact ⟨Whole.step_agedAfter sent, rfl, rfl⟩
@@ -64,16 +64,16 @@ private theorem SamePlaces.evolved {ev : IpEvolvedEv} (same : SamePlaces s t) (r
     SamePlaces s' t' := by
   cases ev with
   | normal =>
-    obtain ⟨⟨-, _, ⟨⟨_, one, rfl⟩, -⟩, rfl⟩, -⟩ := one
-    obtain ⟨⟨-, _, ⟨⟨_, two, rfl⟩, -⟩, rfl⟩, -⟩ := two
+    obtain ⟨⟨-, _, ⟨_, one, rfl⟩, rfl⟩, -⟩ := one
+    obtain ⟨⟨-, _, ⟨_, two, rfl⟩, rfl⟩, -⟩ := two
     exact same.after routes4 routes6 (hostStep_agedAfter one :) (hostStep_agedAfter two :)
   | routed =>
-    obtain ⟨-, -, -, -, -, _, ⟨⟨_, one, rfl⟩, -⟩, rfl⟩ := one
-    obtain ⟨-, -, -, -, -, _, ⟨⟨_, two, rfl⟩, -⟩, rfl⟩ := two
+    obtain ⟨-, -, -, -, -, _, ⟨_, one, rfl⟩, rfl⟩ := one
+    obtain ⟨-, -, -, -, -, _, ⟨_, two, rfl⟩, rfl⟩ := two
     exact same.after routes4 routes6 (Whole.step_agedAfter one :) (Whole.step_agedAfter two :)
   | taken =>
-    obtain ⟨-, -, -, -, -, -, _, ⟨⟨_, one, rfl⟩, -⟩, rfl⟩ := one
-    obtain ⟨-, -, -, -, -, -, _, ⟨⟨_, two, rfl⟩, -⟩, rfl⟩ := two
+    obtain ⟨-, -, -, -, -, -, _, ⟨_, one, rfl⟩, rfl⟩ := one
+    obtain ⟨-, -, -, -, -, -, _, ⟨_, two, rfl⟩, rfl⟩ := two
     exact same.after routes4 routes6 (takenStep_agedAfter one :) (takenStep_agedAfter two :)
   | routedWrap4 => exact same.of_kept (one.wrap_keeps (.inl ⟨_, _, _, _, _, rfl⟩)) (two.wrap_keeps (.inl ⟨_, _, _, _, _, rfl⟩))
   | routedWrap6 => exact same.of_kept (one.wrap_keeps (.inr ⟨_, _, _, _, rfl⟩)) (two.wrap_keeps (.inr ⟨_, _, _, _, rfl⟩))

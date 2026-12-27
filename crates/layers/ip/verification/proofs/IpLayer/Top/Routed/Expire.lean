@@ -1,11 +1,12 @@
 import IpLayer.Lemmas.Expire
+import IpLayer.Top.Routed.ReasonedRun
 
 /-! # The reassemblies whose time has come end
 
 `expire_routed`: what the public `Ip::expire` leaves, in the steps of the rules, on a host with any static routes. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerReassemble IpLayerV4 IpLayerV6 IpLayerAcceptance.Runs
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerReassemble IpLayerV4 IpLayerV6 IpLayerAcceptance.Runs IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines (callNow callNow_val)
 
@@ -19,8 +20,9 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 structure Ended (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config) (h : Hosted) (clock : U64)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (st : IpEvolvedState) (es : List IpNativeRoutedEv)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (st' : IpEvolvedState) : Prop where
-  /-- Each step has its reason: a Time Exceeded to the first hop of its own path, or why none is owed. -/
-  run : ReasonedRun c₀ st es st'
+  /-- Each step has its reason: a Time Exceeded to the first hop of its own path, which draws its Identification, or why
+  none is owed. -/
+  run : ReasonedRun c₀ st (hostIds s.host) es st' (hostIds s'.host)
   at_ : RoutedAt mem c₀ h s' st'
   /-- Each step ends one reassembly, whose deadline has come. -/
   ends : ∀ e ∈ es, ∃ k r, e.reasmEnd = some (clock.val, k) ∧ (k, r) ∈ st.q.reasm ∧ r.deadline ≤ clock.val
@@ -57,7 +59,7 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c₀ : Config} {
   {s s1 s2 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st st1 st2 : IpEvolvedState} {es es1 : List IpNativeRoutedEv}
 
 theorem Ended.refl (at_ : RoutedAt mem c₀ h s st) : Ended mem c₀ h clock s st [] s st where
-  run := .nil rfl
+  run := .nil
   at_ := at_
   ends := fun _ none_ => by cases none_
   left := by simp
@@ -70,6 +72,11 @@ theorem Ended.refl (at_ : RoutedAt mem c₀ h s st) : Ended mem c₀ h clock s s
   deferral := ⟨rfl, rfl⟩
   limit := fun _ => rfl
   idle := .inl ⟨rfl, rfl⟩
+
+/-- The counters alone. -/
+theorem Ended.ids (ended : Ended mem c₀ h clock s st es s1 st1) :
+    RoutedIdsRun c₀ st (hostIds s.host) es st1 (hostIds s1.host) :=
+  ended.run.mono And.left
 
 theorem Ended.kept (ended : Ended mem c₀ h clock s st es s1 st1) : ∀ e ∈ st1.q.reasm, e ∈ st.q.reasm :=
   fun _ member => (List.mem_filter.mp (ended.left ▸ member)).1
@@ -89,7 +96,7 @@ private theorem between_of_end {t : Nat} {e : IpNativeRoutedEv} (step : IpNative
 
 theorem Ended.between (ended : Ended mem c₀ h clock s st es s1 st1) : ∀ e ∈ es, Between clock.val e := by
   have ends := ended.ends
-  have run := ended.run
+  have run := ended.run.runs
   clear ended
   generalize st1 = last at run
   induction run with
@@ -107,7 +114,7 @@ theorem Ended.redirect (ended : Ended mem c₀ h clock s st es s1 st1) : redirOf
 
 theorem Ended.trans (first : Ended mem c₀ h clock s st es s1 st1) (second : Ended mem c₀ h clock s1 st1 es1 s2 st2) :
     Ended mem c₀ h clock s st (es ++ es1) s2 st2 where
-  run := IpLayerExpire.runs_append first.run second.run
+  run := first.run.append second.run
   at_ := second.at_
   ends := fun e member => (List.mem_append.mp member).elim (first.ends e) fun member =>
     have ⟨k, r, named, entry, due⟩ := second.ends e member
@@ -144,6 +151,7 @@ theorem Ended.one (at_ : RoutedAt mem c₀ h s st) {i : Usize} {slots : Slice re
       reasm := st.q.reasm.filter fun p => decide (p.1 ≠ keyOf (slots.val[i.val]'inside).key)
       owed := st.q.owed ++ more, errors6 })
     (step : ReasonedStep c₀ st e { st with q })
+    (ids : RoutedIds c₀ st (hostIds s.host) e { st with q } (hostIds host))
     (named : e.reasmEnd = some (clock.val, keyOf (slots.val[i.val]'inside).key))
     (inv : RoutedInv mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6
       { s with host, reasm := table } q)
@@ -155,7 +163,7 @@ theorem Ended.one (at_ : RoutedAt mem c₀ h s st) {i : Usize} {slots : Slice re
   subst after
   have redirect : redirOf host = redirOf s.host := by rw [kept]; rfl
   exact {
-    run := (Machines.Rfc.Runs.nil (init := (· = st)) rfl).snoc step
+    run := .one step ids
     at_ := { at_ with
       inv
       stored := reasmV6Inv_filter at_.stored _
@@ -192,9 +200,9 @@ theorem RoutedAt.end_slot (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.v
     have fresh := Classical.or_iff_not_imp_left.mpr at_.entries4
     obtain ⟨host, r1, owe, ended⟩ := end_slot4_routed at_.inv fresh table later small below found.slots_ref
       found.memory_ref inside active version entry.slot_matches
-    obtain ⟨e, step, named⟩ := ended.routed_step at_.inv later small fresh version entry.mem unfinished
-      entry.past_timeout rfl at_.host at_.anyIp at_.addresses4 at_.routes4
-    exact ⟨_, e, _, ended.run, .one at_ ended.toFreedSlot entry.mem entry.past_timeout rfl step named
+    obtain ⟨e, step, named, ids⟩ := ended.routed_step at_.inv later small fresh version entry.mem unfinished
+      entry.past_timeout rfl at_.host at_.anyIp at_.addresses4 at_.routes4 at_.idKey
+    exact ⟨_, e, _, ended.run, .one at_ ended.toFreedSlot entry.mem entry.past_timeout rfl step (ids _) named
       (ended.routed_inv at_.inv later small) (fun f member => Nat.le_trans (ended.frame member).1 (by decide))
       (by rw [ended.kept]) (fun _ => by rw [ended.kept]), named, ended.slots_freed⟩
   | V6 =>
@@ -202,7 +210,8 @@ theorem RoutedAt.end_slot (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.v
       (reasmV6Inv_stored at_.stored) i clock later small below slots octets found.slots_ref found.memory_ref inside
       active version r entry.mem entry.slot_matches unfinished entry.past_timeout
     exact ⟨_, _, _, ended.run, .one at_ ended.toFreedSlot entry.mem entry.past_timeout rfl
-      (ended.routed_step at_.inv at_.entries6 entry.mem at_.host at_.routes4 at_.routes6) rfl
+      (ended.routed_step at_.inv at_.entries6 entry.mem at_.host at_.routes4 at_.routes6)
+      (IdsStep.six ended.step trivial (hostIds_idle ended.core.ident4 (later.trans_eq (congrArg _ ended.core.now.symm)))) rfl
       (ended.routed_inv at_.inv later small) (fun f member => (ended.sent f (by simpa using member)).1) ended.kept
       (fun four => absurd (by unfold keyOf; rw [version]) (four _ _ _)), rfl, ended.slots_freed⟩
 

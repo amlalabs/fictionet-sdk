@@ -12,7 +12,7 @@ import StackProofs.Top.Glue.PollNativeWhole6
 By IP's own theorem on a datagram handed back (`refused_datagram6`). An ICMP error handed back changes nothing. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerV4
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerId4 IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
@@ -32,6 +32,7 @@ structure TookBack6 (c₀ : Config) (hosted : Hosted) (now : U64) (s : StackDriv
       (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8))))
     (s' : StackDriven.IpState R MB) (es : List IpNativeRoutedEv) (st' : IpEvolvedState) : Prop where
   run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es st'
+  ids : RoutedIdsRun c₀ st (hostIds s.host) es st' (hostIds s'.host)
   events : ∀ e ∈ es, Arrived6 now e
   tells : Tells c₀ h [.above (.refusal why)] es
   quiet4 : errorTimes4 es = []
@@ -57,11 +58,13 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem R MB) c₀ ho
       ∃ s' es st', (ipTakes R MB).refused s now why = ok s' ∧
         TookBack6 c₀ hosted (callNow now) s st h why s' es st' := by
     have accepted := datagram protocol d is_
-    obtain ⟨s', owe, st', run, step, left, same, quiet, host, limit4⟩ := refused_datagram6 at_ (now := now)
+    obtain ⟨s', owe, st', run, step, left, same, quiet, host, limit4, ident4⟩ := refused_datagram6 at_ (now := now)
       (Nat.max_eq_left ((callNow_val now).symm ▸ admitted)).symm names accepted
     refine ⟨s', _, st', run, {
       run := .snoc (log := []) (.nil rfl) (judged_handBack6 step accepted.choose_spec.choose_spec.1.1.2.1
         fun none_ => by rw [at_.host, at_.routes4, at_.routes6]; exact quiet none_)
+      ids := (CountedRun.one step.1 (routedEv_ids step.1 (.inr trivial))).after
+        (hostIds_idle ident4 (by rw [host, callNow_val]; exact admitted))
       events := fun e inside => .inr ⟨_, _, _, ⟨id, id⟩, List.mem_singleton.mp inside⟩
       tells := ⟨?_, ?_, ?_, ?_⟩
       quiet4 := by unfold routedEv; split <;> rfl
@@ -83,6 +86,7 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem R MB) c₀ ho
         refused_error _ s now protocol e, {
           run := .snoc (log := []) (.nil rfl) (judgedStep_plain ⟨.normal id _ id rfl, IpEvolvedEv.noEnd4 rfl⟩
             (by rintro _ ⟨⟩; rfl))
+          ids := .one ⟨.normal id _ id rfl, IpEvolvedEv.noEnd4 rfl⟩ (.still rfl)
           events := fun e inside => .inr ⟨_, {}, none, ⟨id, id⟩, List.mem_singleton.mp inside⟩
           tells := ⟨rfl, by simp [ipNativeRoutedAbove, ipEvolvedAbove, tookAbove, RfcFormIpReading.ipReading,
             Whole.whole, Machines.Rfc.ofSteps], .nil, .nil⟩

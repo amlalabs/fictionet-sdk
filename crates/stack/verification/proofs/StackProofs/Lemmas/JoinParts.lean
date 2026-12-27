@@ -6,10 +6,6 @@ import LayerOnTime
 
 Facts about any join, used to assemble the four-layer joins of the stack:
 
-* `release_of_told_commute`: the `release` clause of `JoinLessons.of_quiet`
-  for a lower layer whose `told` keeps its invariant, is total wherever a
-  `release` with no refusal answers and telling after it does, and commutes
-  with `release`.
 * `fromBelow_of_linked`: what a layer took from below is what the layer below
   it handed up (`Linked`), so a fact of every record the layer below handed up
   is one of every record the layer above took.
@@ -24,38 +20,6 @@ open Machines Machines.Calls
 set_option autoImplicit false
 
 namespace StackJoinParts
-
-section Release
-
-variable {L Bl Ab Rq Ur Rd Rf Q A N K Lesson : Type}
-
-/-- **The `release` clause of a join's lessons from `told` and `release`
-commuting.** A lower layer whose `told` keeps its invariant, is total
-wherever a `release` with no refusal answers and telling after it does,
-and commutes with `release`, tells before a `release` as after it. -/
-theorem release_of_told_commute {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N K}
-    {tells : layer.Told L Lesson} {backM : Ur → Ab → Prop}
-    {I : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop} {okT : U64 → Prop} {valid : Lesson → Prop}
-    (told : ∀ {l h now x}, okT now → I l h → valid x → ∃ l', tells.told l now x = ok l' ∧ I l' h)
-    (total : ∀ {l s₁ t now x}, lo.HoldsInst.release l now none = ok s₁ →
-      tells.told s₁ now x = ok t → ∃ l₁, tells.told l now x = ok l₁)
-    (commute : ∀ {l l₁ l' now x k}, tells.told l now x = ok l₁ →
-      lo.HoldsInst.release l now k = ok l' →
-      ∃ l₂, lo.HoldsInst.release l₁ now k = ok l₂ ∧ tells.told l' now x = ok l₂) :
-    ∀ {l l' h h' now x k}, okT now → HeldOn lo backM I l h now →
-      lo.HoldsInst.release l now k = ok l' → I l' h' → valid x →
-      ∃ l₁ l₂, tells.told l now x = ok l₁ ∧ lo.HoldsInst.release l₁ now k = ok l₂ ∧ I l₂ h' := by
-  intro l l' h h' now x k ht held hrel i' hv
-  obtain ⟨s₁, e₁, i₁⟩ := held.drop
-  obtain ⟨t, et, -⟩ := told ht i₁ hv
-  obtain ⟨l₁, el₁⟩ := total e₁ et
-  obtain ⟨l₂, er, et'⟩ := commute el₁ hrel
-  obtain ⟨l₂', et'', i⟩ := told ht i' hv
-  rw [et'] at et''
-  obtain rfl := Result.ok_injective et''
-  exact ⟨l₁, l₂, el₁, er, i⟩
-
-end Release
 
 section Linked
 
@@ -127,7 +91,6 @@ end Within
 
 end StackJoinParts
 
-#print axioms StackJoinParts.release_of_told_commute
 #print axioms StackJoinParts.fromBelow_of_linked
 #print axioms StackJoinParts.joinCalls_of_want
 #print axioms StackJoinParts.LearnsQuiet.within

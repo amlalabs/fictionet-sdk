@@ -41,17 +41,15 @@ theorem deliver_ip_held_calls (run : deliver_ip_held up ip u now = ok (ip', u'))
   obtain ⟨record, held, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨asked, why⟩, answered, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
-  obtain ⟨⟨told, heard⟩, lesson, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨after, released, run⟩ := Library.bind_ok_inv run
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+  obtain ⟨after, released, lesson⟩ := Library.bind_ok_inv run
   obtain ⟨calls, made, ran⟩ := error_taken_calls lesson
-  refine ⟨calls ++ [⟨.release why, now, told, after⟩], ?_, ran.trans (.one (.release released))⟩
+  refine ⟨⟨.release why, now, ip, after⟩ :: calls, ?_, .call (.release released) ran⟩
   unfold heldCalls
   rw [show (StackDriven.Prepare.ipTakes R MB).held ip = ok record from held, bind_ok]
   refine (congrArg (Std.bind · _) (show _ = ok (asked, why) from answered)).trans ?_
-  simp only [bind_ok, uncurry_apply_pair, made, lesson]
-  exact (congrArg (Std.bind · _) (show _ = ok after from released)).trans (bind_ok _ _)
+  simp only [bind_ok, uncurry_apply_pair]
+  refine (congrArg (Std.bind · _) (show _ = ok after from released)).trans ?_
+  rw [bind_ok, made, bind_ok]
 
 theorem deliver_ip_packet_calls {packet : fictionet_interface_packets.ToIp (Slice U8)}
     {refusal : Option fictionet_interface_packets.Taken}

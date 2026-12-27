@@ -44,7 +44,7 @@ structure LowerPmtu4Post
   cache_eq : ipv4CacheAt updated out.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1 =
     (ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1).lower link dst.bv mtu.val
   bounds : ∀ row ∈ updated.val.take out.path_mtu_entries.1.val,
-    row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val ∧ row.mtu.val ≤ link
+    row.mtu ≠ 0#u16 → min 552 link ≤ row.mtu.val ∧ row.mtu.val ≤ link
   slot_on_update :
     lower4Updated entries h.path_mtu_entries.1.val link h.now h.config.path_mtu_expiry_ms.1 dst mtu →
     let row := pathSlot4 updated h.path_mtu_entries.1.val dst
@@ -67,15 +67,15 @@ theorem lower_pmtu4_observed
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (dst : U32) (mtu : U16) (link : Nat)
     (hlink : 68 ≤ link) (hwidth : link ≤ 65535)
-    (hpayload : h.payload_max.1.val = link - 20) (hmtu : 68 ≤ mtu.val)
+    (hpayload : h.payload_max.1.val = link - 20)
     (hexp : 0 < h.config.path_mtu_expiry_ms.1.val)
     (entries : Slice PathMtu4) (view : Pmtu4View mem h entries)
     (bounds : ∀ row ∈ entries.val.take h.path_mtu_entries.1.val,
-      row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val ∧ row.mtu.val ≤ link) :
+      row.mtu ≠ 0#u16 → min 552 link ≤ row.mtu.val ∧ row.mtu.val ≤ link) :
     ∃ out updated, LowerPmtu4Post mem h dst mtu link entries out updated := by
   classical
   have floor : ∀ row ∈ entries.val.take h.path_mtu_entries.1.val,
-      row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val :=
+      row.mtu ≠ 0#u16 → min 552 link ≤ row.mtu.val :=
     fun row hmem hne => (bounds row hmem hne).1
   obtain ⟨r, hr, hrv⟩ := payload_max4_native mem h entries view dst
   have hlimit : r.val + 20 =
@@ -104,13 +104,13 @@ theorem lower_pmtu4_observed
   let cache := ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1
   let current := cache.limit link dst.bv
   let candidate := cache.candidate link dst.bv mtu.val
-  have currentFloor : 68 ≤ current := by
+  have currentFloor : min 552 link ≤ current := by
     dsimp only [current, cache]
     rw [ipv4CacheAt_limit]
     split
     · rename_i held
-      exact Nat.le_min.mpr ⟨hlink, pathSlot4_floor_take entries _ dst floor held.1⟩
-    · exact hlink
+      exact Nat.le_min.mpr ⟨Nat.min_le_right _ _, pathSlot4_floor_take entries _ dst floor held.1⟩
+    · exact Nat.min_le_right _ _
   have currentWidth : current ≤ 65535 := Nat.le_trans hcur_le hwidth
   obtain ⟨threshold, hthreshold, htval⟩ :=
     ok_of_spec (UScalar.add_spec (x := r) (y := UScalar.cast .U32 v4.HEADER) (by scalar_tac))
@@ -288,14 +288,9 @@ theorem lower_pmtu4_observed
   · have updateCases := shouldIff.mp doesUpdate
     have candidateLower : candidate ≤ current := by
       rcases updateCases with hlt | ⟨heq, _⟩ <;> omega
-    have candidateFloor : 68 ≤ candidate := by
-      by_cases low : mtu.val < 552
-      · change 68 ≤ if mtu.val < 552 then min current 552 else mtu.val
-        rw [ite_eq_left low]
-        exact Nat.le_min.mpr ⟨currentFloor, by decide⟩
-      · change 68 ≤ if mtu.val < 552 then min current 552 else mtu.val
-        rw [ite_eq_right low]
-        exact hmtu
+    have candidateFloor : min 552 link ≤ candidate := by
+      change min 552 link ≤ if mtu.val < 552 then min current 552 else mtu.val
+      split <;> omega
     have rowMtu : row.mtu.val = candidate := normVal
     have occupied : row.mtu ≠ 0#u16 := fun zero => by
       rw [zero] at rowMtu

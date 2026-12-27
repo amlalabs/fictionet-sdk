@@ -23,21 +23,21 @@ theorem ipEvolvedStep_reasm_entry
   cases ev with
   | normal e =>
     obtain ⟨⟨_, q, took, rfl⟩, -⟩ := step
-    have entries := hostStep_reasm_entry took.1
+    have entries := hostStep_reasm_entry took
     exact entries
   | routed e now sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, q, took, rfl⟩ := step
-    have entries := hostStep_reasm_entry (took.toAny.hostFixed nonConfig)
+    have entries := hostStep_reasm_entry ((anyIds4_iff.1 took).hostFixed nonConfig)
     exact entries
   | taken e lookup address sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, _, q, took, rfl⟩ := step
     cases error : sendsError6 e with
     | true =>
-      obtain ⟨⟨_, one, rfl⟩, -⟩ := took
+      obtain ⟨_, one, rfl⟩ := took
       have kept := takenStep_error_reasm error one
       exact fun _ held => .inl (kept _ held)
     | false =>
-      have entries := hostStep_reasm_entry ((took.plain error).toAny.hostFixed nonConfig)
+      have entries := hostStep_reasm_entry ((anyIds4_iff.1 (took.plain error)).hostFixed nonConfig)
       exact entries
   | setting _ =>
     intro kr held
@@ -101,18 +101,18 @@ theorem ipEvolvedStep_v6_transport_origin
   cases ev with
   | normal e =>
     obtain ⟨⟨_, q, took, rfl⟩, -⟩ := step
-    have origin := hostStep_v6_transport_origin took.1 (pr' := pr) source
+    have origin := hostStep_v6_transport_origin took (pr' := pr) source
     exact origin made
   | routed e now sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, q, took, rfl⟩ := step
-    have origin := hostStep_v6_transport_origin (took.toAny.hostFixed nonConfig) (pr' := pr) source
+    have origin := hostStep_v6_transport_origin ((anyIds4_iff.1 took).hostFixed nonConfig) (pr' := pr) source
     exact origin made
   | taken e lookup address sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, _, q, took, rfl⟩ := step
     cases error : sendsError6 e with
     | true => cases e <;> first | (cases error; done) | cases made
     | false =>
-      have origin := hostStep_v6_transport_origin ((took.plain error).toAny.hostFixed nonConfig)
+      have origin := hostStep_v6_transport_origin ((anyIds4_iff.1 (took.plain error)).hostFixed nonConfig)
         (pr' := pr) source
       exact origin made
   | routedWrap4 _ _ _ _ _ =>

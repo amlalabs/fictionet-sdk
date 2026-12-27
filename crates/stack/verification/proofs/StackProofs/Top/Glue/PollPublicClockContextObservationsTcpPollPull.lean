@@ -48,8 +48,7 @@ theorem deliver_frame_tcp_polled {st st' : Stack R MB} {ss after : Socks} {frame
     unfold deliver_ip_held at hh
     obtain ⟨held, _, hh⟩ := Library.bind_ok_inv hh
     obtain ⟨⟨mid, _⟩, hoff, hh⟩ := Library.bind_ok_inv hh
-    obtain ⟨⟨_, _⟩, hread, hh⟩ := Library.bind_ok_inv hh
-    pop hh; cases (Library.ok_pair_inj hh).2
+    obtain ⟨_, _, hread⟩ := Library.bind_ok_inv hh
     have h1 : TcpSocketsPolled tcp reads b.tcp mid.tcp := by
       cases held with
       | none => cases (Library.ok_pair_inj hoff).1; exact .refl _

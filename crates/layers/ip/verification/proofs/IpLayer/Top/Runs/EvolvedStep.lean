@@ -26,7 +26,7 @@ theorem ipEvolvedStep_routedWrap4_frame_fields
     st'.gateway4 = st.gateway4 ∧ st'.addrs4 = st.addrs4 ∧
     st'.routes4 = st.routes4 ∧ st'.routes6 = st.routes6 ∧
     st'.q.reasm = st.q.reasm ∧ st'.q.held = st.q.held ∧ st'.q.six = st.q.six := by
-  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨⟨transient, hst, rfl⟩, _⟩, rfl⟩, rfl⟩ := hs
+  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨transient, hst, rfl⟩, rfl⟩, rfl⟩ := hs
   obtain ⟨_, hfacts⟩ := Whole.step_send4_facts hst
   have htr := hfacts.state_eq
   dsimp only at htr
@@ -52,7 +52,7 @@ theorem ipEvolvedStep_routedWrap4_lbto
     (hs : IpEvolvedStep c₀ st
       (.routedWrap4 ev lookupNow address sg4 redir) st') :
     st'.q.loopback = st.q.loopback ∧ st'.q.timeout4 = st.q.timeout4 := by
-  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨⟨transient, hst, rfl⟩, _⟩, rfl⟩, rfl⟩ := hs
+  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨transient, hst, rfl⟩, rfl⟩, rfl⟩ := hs
   exact ⟨Whole.step_loopback hst, Whole.step_timeout4 hst⟩
 
 theorem ipEvolvedStep_routedWrap6_lbto
@@ -68,7 +68,7 @@ theorem ipEvolvedStep_routedWrap4_gateway4
     (hs : IpEvolvedStep c₀ st
       (.routedWrap4 ev lookupNow address sg4 redir) st') :
     st'.q.gateway4 = st.q.gateway4 := by
-  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨⟨transient, hst, rfl⟩, _⟩, rfl⟩, rfl⟩ := hs
+  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨transient, hst, rfl⟩, rfl⟩, rfl⟩ := hs
   have kept := Whole.step_gateway4 hst
   exact kept
 
@@ -85,15 +85,15 @@ theorem ipEvolvedStep_specInv {st st' : IpEvolvedState} {e : IpEvolvedEv}
     IpLayerRuns.SpecInv st'.q := by
   cases e with
   | normal ev =>
-    obtain ⟨⟨_, _, ⟨⟨_, hst, rfl⟩, _⟩, rfl⟩, -⟩ := hs
+    obtain ⟨⟨_, _, ⟨_, hst, rfl⟩, rfl⟩, -⟩ := hs
     have kept := IpLayerRuns.specInv_hostStep (q := { st.q with sent4 := [] }) hinv hst
     exact kept
   | routed ev _ sg4 sg6 =>
-    obtain ⟨_, _, _, _, _, _, ⟨⟨_, hst, rfl⟩, _⟩, rfl⟩ := hs
+    obtain ⟨_, _, _, _, _, _, ⟨_, hst, rfl⟩, rfl⟩ := hs
     have kept := IpLayerRuns.specInv_step (q := { st.q with sent4 := [] }) hinv hst
     exact kept
   | taken ev _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, hst, rfl⟩, _⟩, rfl⟩ := hs
+    obtain ⟨_, _, _, _, _, _, _, ⟨_, hst, rfl⟩, rfl⟩ := hs
     have kept := takenStep_specInv (q := { st.q with sent4 := [] }) hinv hst
     exact kept
   | routedWrap4 _ _ _ _ _ =>
@@ -195,24 +195,23 @@ theorem ipEvolved_takenStep_lbto {wide cfg : HostConfig} {q q' : Whole.State} {e
     have step := takenStep_plain rfl hs
     exact ⟨Whole.step_loopback step, Whole.step_timeout4 step⟩
 
-/-- A counted step for an address only taken in is one of the wider host, unless it sends an ICMPv6 error. -/
-theorem CountedIds4.plain {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
-    (plain : sendsError6 ev = false) (step : CountedIds4 c₀ (TakenStep wide cfg ipChoices) q ev q') :
-    CountedIds4 c₀ (Whole.Step wide ipChoices) q ev q' := by
-  obtain ⟨⟨q₁, one, same⟩, counted⟩ := step
-  exact ⟨⟨q₁, takenStep_plain plain one, same⟩, counted⟩
+/-- A step for an address only taken in is one of the wider host, unless it sends an ICMPv6 error. -/
+theorem AnyIds4.plain {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} (plain : sendsError6 ev = false)
+    (step : AnyIds4 (TakenStep wide cfg ipChoices) q ev q') : AnyIds4 (Whole.Step wide ipChoices) q ev q' := by
+  obtain ⟨q₁, one, same⟩ := step
+  exact ⟨q₁, takenStep_plain plain one, same⟩
 
-/-- A counted step that reads none of the IPv4 datagrams sent is a step of the rules (`CountedIds4.quiet`). -/
-theorem CountedIds4.silentStep {cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
-    (step : CountedIds4 c₀ (Whole.Step cfg ipChoices) q ev q') (ordinary : ¬ ev.Reconfig)
+/-- A step that reads none of the IPv4 datagrams sent is a step of the rules. -/
+theorem AnyIds4.silentStep {cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
+    (step : AnyIds4 (Whole.Step cfg ipChoices) q ev q') (ordinary : ¬ ev.Reconfig)
     (silent : ev.readsIds4 = false) : Whole.Step cfg ipChoices q ev q' :=
-  step.toAny.step ordinary silent
+  (anyIds4_iff.1 step).step ordinary silent
 
-/-- The same for a step of the host (`CountedIds4.quietHost`). -/
-theorem CountedIds4.silentHost {H : Whole.Hosts} {q q' : Whole.State} {ev : Whole.Ev}
-    (step : CountedIds4 c₀ (Whole.HostStep H ipChoices) q ev q') (silent : ev.readsIds4 = false) :
+/-- The same for a step of the host. -/
+theorem AnyIds4.silentHost {H : Whole.Hosts} {q q' : Whole.State} {ev : Whole.Ev}
+    (step : AnyIds4 (Whole.HostStep H ipChoices) q ev q') (silent : ev.readsIds4 = false) :
     Whole.HostStep H ipChoices q ev q' :=
-  (Whole.hostStep_iff_anyIds4 ..).2 ⟨step.1, fun reads => by rw [silent] at reads; cases reads⟩
+  (Whole.hostStep_iff_anyIds4 ..).2 ⟨step, fun reads => by rw [silent] at reads; cases reads⟩
 
 /-- A `TakenStep` keeps the IPv4 default gateway of the RFC state. -/
 theorem ipEvolved_takenStep_gateway4 {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
@@ -239,18 +238,18 @@ theorem ipEvolvedStep_slots {st st' : IpEvolvedState} {e : IpEvolvedEv}
     (hs : IpEvolvedStep c₀ st e st') : st'.q.slots = st.q.slots := by
   cases e with
   | normal ev =>
-    obtain ⟨⟨_, _, ⟨⟨_, hst, rfl⟩, _⟩, rfl⟩, -⟩ := hs
+    obtain ⟨⟨_, _, ⟨_, hst, rfl⟩, rfl⟩, -⟩ := hs
     by_cases hre : ev.Reconfig
     · exact (hst.reconfig_frame hre).2.2.2.1
     · simpa using step_slots ((Whole.hostStep_iff hre).1 hst)
   | routed ev _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, ⟨⟨_, hst, rfl⟩, _⟩, rfl⟩ := hs
+    obtain ⟨_, _, _, _, _, _, ⟨_, hst, rfl⟩, rfl⟩ := hs
     simpa using step_slots hst
   | taken ev _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, ⟨⟨_, hst, rfl⟩, _⟩, rfl⟩ := hs
+    obtain ⟨_, _, _, _, _, _, _, ⟨_, hst, rfl⟩, rfl⟩ := hs
     simpa using takenStep_slots hst
   | routedWrap4 _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨⟨_, hst, rfl⟩, _⟩, rfl⟩, rfl⟩ := hs
+    obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨_, hst, rfl⟩, rfl⟩, rfl⟩ := hs
     simpa using step_slots hst
   | routedWrap6 _ _ _ _ =>
     obtain ⟨_, _, _, _, rfl, _, _, _, ⟨_, hst, rfl⟩, rfl⟩ := hs
@@ -286,7 +285,7 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     ipEvolved_hostConfig_congr hg4 hg6 hgw he4 hsi hlb hto4 hqg
   cases e with
   | normal ev =>
-    obtain ⟨⟨_, _, ⟨⟨q1', hs1, rfl⟩, _⟩, rfl⟩, -⟩ := h1; obtain ⟨⟨_, _, ⟨⟨q2', hs2, rfl⟩, _⟩, rfl⟩, -⟩ := h2
+    obtain ⟨⟨_, _, ⟨q1', hs1, rfl⟩, rfl⟩, -⟩ := h1; obtain ⟨⟨_, _, ⟨q2', hs2, rfl⟩, rfl⟩, -⟩ := h2
     have hH : (s1.hosts c₀).hostAt = (s2.hosts c₀).hostAt := by
       simp only [IpEvolvedState.hosts, hostsOfConfig, hg4, hg6, hgw, he4]
     obtain ⟨a, b, c, d, e⟩ :=
@@ -298,16 +297,16 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
         rw [(ipEvolved_hostStep_of_hostAt hH hs1).gateway4, hs2.gateway4]
         exact congrArg _ hqg⟩
   | routed ev _ sg4 sg6 =>
-    obtain ⟨_, _, _, _, _, _, ⟨⟨q1', hs1, rfl⟩, _⟩, rfl⟩ := h1
-    obtain ⟨_, _, _, _, _, _, ⟨⟨q2', hs2, rfl⟩, _⟩, rfl⟩ := h2
+    obtain ⟨_, _, _, _, _, _, ⟨q1', hs1, rfl⟩, rfl⟩ := h1
+    obtain ⟨_, _, _, _, _, _, ⟨q2', hs2, rfl⟩, rfl⟩ := h2
     rw [hCfg] at hs1
     obtain ⟨a, b⟩ := IpLayerRuns.step_det (by exact hpw) (by exact hre) (by exact hhe) (by exact hslots) hs1 hs2
     obtain ⟨d, e⟩ := ipEvolved_step_lbto_det (by exact hlb) (by exact hto4) hs1 hs2
     exact ⟨hgw, he4, hr4, hr6, a, b, (Whole.step_six hs1).trans (hsi.trans (Whole.step_six hs2).symm), d, e,
       (Whole.step_gateway4 hs1).trans (hqg.trans (Whole.step_gateway4 hs2).symm)⟩
   | taken ev _ address sg4 sg6 =>
-    obtain ⟨_, _, _, _, _, _, _, ⟨⟨q1', hs1, rfl⟩, _⟩, rfl⟩ := h1
-    obtain ⟨_, _, _, _, _, _, _, ⟨⟨q2', hs2, rfl⟩, _⟩, rfl⟩ := h2
+    obtain ⟨_, _, _, _, _, _, _, ⟨q1', hs1, rfl⟩, rfl⟩ := h1
+    obtain ⟨_, _, _, _, _, _, _, ⟨q2', hs2, rfl⟩, rfl⟩ := h2
     obtain ⟨a, b⟩ := takenStep_det (by rw [hCfg]) (by exact hpw) (by exact hre) (by exact hhe) (by exact hslots) hs1 hs2
     obtain ⟨d1, e1⟩ := ipEvolved_takenStep_lbto hs1
     obtain ⟨d2, e2⟩ := ipEvolved_takenStep_lbto hs2

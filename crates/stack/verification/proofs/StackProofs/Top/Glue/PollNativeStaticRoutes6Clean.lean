@@ -1,9 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpRedirectRoutes
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsAux
-import StackProofs.Top.Glue.PollNativeStaticRoute4WrapReplay
 import StackProofs.Top.Glue.PollNativeRoute4OperativeRefusal
 import StackProofs.Top.Glue.PollNativeRoute4WrapStep
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusals
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import IpLayer.Lemmas.V4.Refused
@@ -17,7 +15,6 @@ import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import IpLayer.Lemmas.V4.Echo.V4Echo
 import IpLayer.Top.Routed.PathsHop
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Settle
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Echo
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.V4.Base.SpecDestChoice
@@ -35,7 +32,6 @@ import StackProofs.Top.Glue.PollNativeReasmSweep
 import IpLayer.Lemmas.V4.EndSlot
 import IpLayer.Top.LaterClock
 import IpLayer.Top.Error4.TimeExceeded
-import StackProofs.Top.Glue.PollEntryIpTimeoutFrame
 import StackProofs.Top.Glue.PollNativeKeyEndsLog
 import IpLayer.Lemmas.Expire
 import IpLayer.Lemmas.V4.Arrive.V4Fragment
@@ -64,6 +60,14 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalSettle
 import IpLayer.Top.Report4
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
+import StackProofs.Top.Glue.PollNativeStaticRoute4Replay
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsV6
+import StackProofs.Top.Glue.PollAnyIpSender4Refused
+import StackProofs.Top.Glue.PollAnyIpSendEvent
+import StackProofs.Top.Glue.PollEntryIpNativePrepareOwed
+import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
+import IpLayer.Top.Join.RefusedOwedOnly
+import IpLayer.Top.Join.HostParts
 import StackProofs.Top.Glue.PollEntryIpNativeCacheClock
 
 /-! IPv6 persistent route-cache cleanliness across evolved traces, unconditional
@@ -429,7 +433,7 @@ theorem ipEvolvedStep_preserves_routes6Clean
     IpNativeStaticRoutes6Clean st'.routes6 st'.q.paths := by
   cases e with
   | normal ev =>
-    obtain ⟨⟨quiet, _, ⟨⟨q', hst, rfl⟩, -⟩, rfl⟩, -⟩ := step
+    obtain ⟨⟨quiet, _, ⟨q', hst, rfl⟩, rfl⟩, -⟩ := step
     by_cases hrc : ev.Reconfig
     · cases ev with
       | linkMtu l =>
@@ -452,14 +456,14 @@ theorem ipEvolvedStep_preserves_routes6Clean
             cases ev <;> first | trivial | exact stepClean.resolve_left empty) hstep
         exact clean.of_subset_routes hsub
   | routed ev _ sg4 sg6 =>
-    obtain ⟨_, _, _, _, _, _, ⟨⟨q', hstep, rfl⟩, -⟩, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, ⟨q', hstep, rfl⟩, rfl⟩ := step
     by_cases empty : st.routes6 = []
     · rw [empty]; exact IpNativeStaticRoutes6Clean.of_empty _
     · have hsub := whole_step_routes_subset (by
           cases ev <;> first | trivial | exact stepClean.resolve_left empty) hstep
       exact clean.of_subset_routes hsub
   | taken ev _ _ sg4 sg6 =>
-    obtain ⟨_, _, _, _, _, _, _, ⟨⟨q', hstep, rfl⟩, -⟩, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, _, ⟨q', hstep, rfl⟩, rfl⟩ := step
     by_cases empty : st.routes6 = []
     · rw [empty]; exact IpNativeStaticRoutes6Clean.of_empty _
     · have hsub := takenStep_routes_subset (by
@@ -555,8 +559,8 @@ theorem ipNative_wrap4_breaks_last6Fresh_on_clock_advance
       else ∃ lifetime : U64,
         Host.identification_lifetime (ipMem R MB) s.host = ok lifetime ∧
         lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
-        id4.Identifications.take s.host.ident4 tuple eff lifetime = ok (id, after) ∧
-        IpLayerId4.Issue s.host.ident4 after tuple eff lifetime id)
+        id4.Identifications.take s.host.ident4 tuple eff lifetime (s.host.icmp.len > 0#usize) = ok (id, after) ∧
+        IpLayerId4.Issue s.host.ident4 after tuple eff lifetime (s.host.icmp.len > 0#usize) id)
     (hw : fictionet_proto_ip.ipv4.write out
         { tos := rq.tos, identification := id,
           dont_fragment := (sendOf rq []).df4 floorHeld, ttl := rq.hop_limit.getD c.hop_limit,

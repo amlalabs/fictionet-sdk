@@ -28,15 +28,17 @@ structure V4SendPost
     (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
     (x : Icmp4Message) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : v4.send mem s.host (from_, to_) msg data = ok h'
-  kept : h' = { s.host with icmp := h'.icmp }
+  kept : h' = { s.host with icmp := h'.icmp, ident4 := h'.ident4 }
   count : h'.icmp.count = s.host.icmp.count
   outcome :
     ((c.mtu.val < 28 + data.length ∨
         hop4For c e4 (redirOf s.host) from_ to_ 0#u8 = none ∨
         s.host.icmp.len.val = s.host.icmp.count.val) ∧
+      IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) [] (IpLayerId4.hostIds h') ∧
       IpInv mem c e4 e6 g4 g6 { s with host := h' } q) ∨
     ∃ nh f out, hop4For c e4 (redirOf s.host) from_ to_ 0#u8 = some nh ∧
       SentFrame4 c from_ to_ x data data nh f out ∧
+      IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) [f] (IpLayerId4.hostIds h') ∧
       IpInv mem c e4 e6 g4 g6 { s with host := h' } (q.owe q.paths (some f))
 
 /-- A frame `v4.send` queues for the next hop of a host without static routes may be owed. -/
@@ -46,11 +48,10 @@ theorem _root_.IpLayerTop.SentFrame4.owed_ok {c : Config} {from_ to_ nh : U32} {
     (e6 : Addresses6) (g4 : List U32) (g6 : List U128) : OwedFrameOk c e4 e6 g4 g6 redir f := by
   have key := sent.key4
   obtain ⟨_, carried, carries, same⟩ := sent.carries
-  have header : carried.header.ihl.toNat = 5 ∧ carried.header.df = true ∧ carried.header.mf = false ∧
-      carried.header.fragmentOffset.toNat = 0 := by
+  have header : carried.header.ihl.toNat = 5 ∧ carried.header.mf = false ∧ carried.header.fragmentOffset.toNat = 0 := by
     rcases same with rfl | ⟨_, _, _, header⟩
-    · exact ⟨sent.ihl_eq, sent.dont_fragment, sent.unfragmented.2, sent.unfragmented.1⟩
-    · rw [header]; exact ⟨sent.ihl_eq, sent.dont_fragment, sent.unfragmented.2, sent.unfragmented.1⟩
+    · exact ⟨sent.ihl_eq, sent.unfragmented.2, sent.unfragmented.1⟩
+    · rw [header]; exact ⟨sent.ihl_eq, sent.unfragmented.2, sent.unfragmented.1⟩
   have version := sent.version
   have first := first_octet carries.1.fields.meaning version header.1
   have four : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false := decide_eq_false (by omega)
@@ -83,14 +84,15 @@ theorem _root_.IpLayerTop.Sent4.ip_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re 
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } := by
   rw [sent.kept]
-  exact IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
+  exact IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .ident4] [.owed]
     (by ip_frame_same [sent.count, sent.size]) (by ip_frame_same) (by
       ip_frame_rest
       case owed => exact sent.owes
+      case ident4Key => exact sent.key.trans hinv.ident4Key
       case owedOk =>
         intro f member
         refine (List.mem_append.mp member).elim (hinv.owedOk f) fun member => ?_
-        rcases sent.outcome with ⟨none_, _⟩ | ⟨_, _, _, one, hop, frame⟩
+        rcases sent.outcome with ⟨none_, _⟩ | ⟨_, _, _, one, hop, frame, _⟩
         · simp [none_] at member
         · obtain rfl := List.mem_singleton.mp (one ▸ member)
           exact frame.owed_ok hop e6 g4 g6)
@@ -120,9 +122,10 @@ theorem v4_send_spec
   obtain ⟨h', owe, sent⟩ := v4_send_hop hinv.memLaws hinv.cfgEq (by omega) mtu_le hinv.owed hinv.icmpSizeMtu
     hinv.icmpCountHalf from_ to_ msg (.inl rfl) x hmsg_ok hquote_ok hfit_u32 (next_hop4_of_inv hinv from_ to_)
   have inv := sent.ip_inv hinv
+  have ids := sent.ids hinv.owed hinv.ident4Key hinv.nowBelowMax
   refine ⟨h', { run := sent.run, kept := sent.kept, count := sent.count, outcome := ?_ }⟩
-  rcases sent.outcome with ⟨none_, why⟩ | ⟨nh, f, out, one, hop_, frame⟩
-  · exact .inl ⟨why, by simpa [none_] using inv⟩
-  · exact .inr ⟨nh, f, out, hop_, frame, by rw [one] at inv; exact inv⟩
+  rcases sent.outcome with ⟨rfl, _, why⟩ | ⟨nh, f, out, rfl, hop_, frame, _⟩
+  · exact .inl ⟨why, ids, by simpa using inv⟩
+  · exact .inr ⟨nh, f, out, hop_, frame, ids, inv⟩
 
 end IpLayerV4

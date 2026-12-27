@@ -12,7 +12,6 @@ import IpLayer.Effect.Initialization4
 import IpLayer.Effect.Host.HeaderAnyIp4
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Lemmas.SpecFields.StepAnyIds4
-import IpLayer.Lemmas.Id4.Wrapped
 import IpLayer.Effect.Constants
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
@@ -134,12 +133,13 @@ theorem allocation4
       else ∃ lifetime : U64,
         Host.identification_lifetime mem h = ok lifetime ∧
         lifetime.val = max 120000 (max 1 h.config.reassembly_timeout_ms.val) ∧
-        id4.Identifications.take h.ident4 tuple eff lifetime = ok (id, after) ∧
-        IpLayerId4.Issue h.ident4 after tuple eff lifetime id := by
+        id4.Identifications.take h.ident4 tuple eff lifetime (h.icmp.len > 0#usize) = ok (id, after) ∧
+        IpLayerId4.Issue h.ident4 after tuple eff lifetime (h.icmp.len > 0#usize) id := by
   cases df with
   | true => exact ⟨0#u16, h.ident4, rfl, rfl⟩
   | false =>
     obtain ⟨id, after, take, issue⟩ := IpLayerId4.take_issue h.ident4 ⟨src, dst, rq.protocol⟩ eff life
+      (h.icmp.len > 0#usize)
     exact ⟨id, after, life, duration, bounded, take, issue⟩
 
 theorem header_spec_v4
@@ -197,8 +197,9 @@ theorem header_spec_v4
     obtain ⟨entries, pmtuView, pmtuRead, pmtuFloor, pmtuTimes⟩ := hinv.pmtu4
     obtain ⟨most4, cap, most4Value⟩ := IpLayerPmtu.payload_max4_native mem s.host entries pmtuView dst32
     set e4slot := IpLayerPmtu.pathSlot4 entries s.host.path_mtu_entries.1.val dst32 with he4slot
-    have hslotFloor : e4slot.mtu ≠ 0#u16 → 68 ≤ e4slot.mtu.val :=
-      IpLayerPmtu.pathSlot4_floor entries _ dst32 (fun row hmem hne => (pmtuFloor row hmem hne).1)
+    have hslotFloor : e4slot.mtu ≠ 0#u16 → min 552 c.mtu.val ≤ e4slot.mtu.val := by
+      rw [← hinv.cfgEq]
+      exact IpLayerPmtu.pathSlot4_floor entries _ dst32 (fun row hmem hne => (pmtuFloor row hmem hne).1)
     have hmost4_link : most4.val ≤ c.mtu.val - 20 := by
       rw [most4Value, hpmax.payload4]
       split <;> omega
@@ -207,7 +208,7 @@ theorem header_spec_v4
         hpmax.payload4]
       have hlo := (hostOf_mtu4_ge_576 hinv.cfgOk).1
       by_cases holds : IpLayerPmtu.holds4 e4slot dst32 s.host.now s.host.config.path_mtu_expiry_ms.1
-      · have h68 := hslotFloor holds.1
+      · have least := hslotFloor holds.1
         simp only [← he4slot, holds, ↓reduceIte]
         omega
       · simp only [← he4slot, holds, ↓reduceIte]
@@ -478,20 +479,20 @@ theorem header_spec_v4
                   rw [currentLimit, hwb.total_length, hout_val]
                   have payloadFits : rq.payload.val ≤ most4.val := by scalar_tac
                   omega
-                have time : t = host_new.now.val := clock.trans hw4.now_val.symm
-                have saved := (IpLayerId4.wrapped4_history
-                  (tuple := ⟨src32, dst32, rq.protocol⟩)
-                  (df := (sendOf rq []).df4 floorHeld) (id := identification)
-                  (mdl := (hostOf c e4 e6 g4 g6).mdl)
-                  hinv.sent4Ids time later
-                  (by have := hinv.nowBelowMax; have := hw4.now_val; omega)
-                  (hostOf_mdl_pos c e4 e6 g4 g6) hwb.df_eq hwb.atomic hwb.key_eq
-                  hwb.identification_eq hw4.identification)
+                obtain rfl : t = host_new.now.val := clock.trans hw4.now_val.symm
                 let q' : Whole.State :=
-                  { q with paths := paths', sent4 := q.sent4 ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] }
+                  { q with paths := paths', sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] }
+                have saved := IpLayerId4.idsStep_send4 (c := c) (q := q) (q' := q') (clockMs := 0)
+                  (req := sendOf rq (wire (out.val.drop 20))) (r := .sent (natBytes 4 nh.val) [dg]) (frames := [fr]) (u := .sent)
+                  (tuple := ⟨src32, dst32, rq.protocol⟩) later
+                  (by have := hinv.nowBelowMax; have := hw4.now_val; omega) hinv.ident4Key rfl
+                  (hostOf_mdl_pos c e4 e6 g4 g6) (IpLayerId4.waiting_told hinv.owed) hwb.df_eq hwb.atomic hwb.key_eq
+                  hwb.identification_eq hw4.identification
                 have hstep : Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q
-                    (.send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent) q' := by
-                  refine Whole.StepAnyIds4.of_empty (q₁ := { q' with sent4 := [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] })
+                    (.send4 host_new.now.val 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent)
+                    q' := by
+                  refine Whole.StepAnyIds4.of_empty
+                    (q₁ := { q' with sent4 := [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] })
                     (Whole.StepSend4Facts.step (paths := paths')
                       { not_local_error := (by intro h; cases h),
                         send := ⟨keep4, fun i drop occupied =>
@@ -547,14 +548,13 @@ theorem header_spec_v4
                         case nowBelowMax =>
                           simp only [s']; have := hinv.nowBelowMax; have := hw4.now_val; omega
                         case paths => exact (congrArg (PathsInv c · paths') hw4.redir).mpr hpaths'
-                        case sent4Ids => exact saved.2
                         case ident4Key => exact saved.1.trans hinv.ident4Key
                         case pmtu =>
                           simp only [Pmtu6Related, IpLayerPmtu.Pmtu6View, s', q', hw4.pmtu6,
                             hw4.path_mtu_entries, hw4.has_pmtu6, hw4.config]
                           exact hinv.pmtu.withPaths hcache'.2.2.1)
-                exact ⟨s', out', .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
-                  q', hw4.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw4.now_val, by simp [s', hw4.icmp], rfl, rfl, hinv'⟩
+                exact ⟨s', out', .send4 host_new.now.val 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
+                  q', hw4.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw4.now_val, by simp [s', hw4.icmp], rfl, rfl, hinv', saved.2⟩
               · have hnh_eq : addrOf hd.requested.next_hop = natBytes 4 nh.val := by
                   simp [hd, addrOf, u32_to_be_bytes_wire]
                 intro t why

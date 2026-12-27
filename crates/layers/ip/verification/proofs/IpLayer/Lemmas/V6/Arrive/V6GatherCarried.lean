@@ -57,13 +57,13 @@ private theorem Keeps6.settles {p : Slice U8} {group : Bool} {position field : N
       s'.host.now = s.host.now ∧ ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
           (.frag6 s.host.now.val (wire p.val) group position field) q1 ∧
         Settles6 mem c e4 e6 g4 g6 s.host.now.val (ReasmV6Carried (hostOf c e4 e6 g4 g6) live)
-          (V6HeldCarried mem c e4 e6 g4 g6 live) q q1 a s' := by
+          (V6HeldCarried mem c e4 e6 g4 g6 live) q q1 (IpLayerId4.hostIds s.host) a s' := by
   cases keeps with
   | waits step next open_ =>
     exact ⟨_, _, rfl, rfl, _, step, .waits (next.ipInv inv) ⟨next.stored, fun _ => next.stored⟩ rfl⟩
   | ends keyed step stored unfit rest_eq _ dropped next =>
     have six : ∃ s d i, _ = Key.v6 s d i := ⟨_, _, _, keyed⟩
-    exact ⟨_, _, rfl, rfl, _, step, .silent ⟨[], _, .dropReasm6 _, _,
+    exact ⟨_, _, rfl, rfl, _, step, .silent (s' := { s with reasm := r' }) ⟨[], _, .dropReasm6 _, _,
       AgedRun6.nil (IpLayerFrontFitting.not_ringRefuses_drop6 stored six (unfit.reason _ _)),
       { step := StepDropReasm6Facts.step_of (mem := stored) (key_v6 := six) (state_eq := rest_eq ▸ dropped)
           (reason := unfit.reason _ _ _)
@@ -79,6 +79,7 @@ private theorem Keeps6.settles {p : Slice U8} {group : Bool} {position field : N
         bytes (wire p.val) addressed fun _ _ _ same => (Key.v6.inj (keyed.symm.trans same)).2.1 with
       ⟨a, s', post⟩ | ⟨r_made, r_free, cast, made, h, at_f, nested⟩
     · refine ⟨a, s', v6_completed_once post.reassembled_ok, post.core.now_eq, _, step, ?_⟩
+      rw [← IpLayerId4.hostIds_same (host := s.host) (host' := s'.host) post.core.ident4 post.core.now_eq]
       rcases post.outcome with ⟨rfl, ⟨data⟩⟩ | ⟨rfl, ag, qa, ev, q2, aged, silent⟩
       · exact .held ⟨data, fun input => reasmV6Inv_filter (carried.2 input) _⟩ rfl
       · have no_fragment : ∀ t p group position field, ev ≠ .frag6 t p group position field := by
@@ -152,7 +153,9 @@ private theorem gather_of_smaller {live : Prop} (inv : IpInv mem c e4 e6 g4 g6 s
     cases answer <;> exact ran
   · rw [clock]
     obtain ⟨at_, q2, step, settled⟩ := becomes
-    exact .inr ⟨congrArg UScalar.val at_, q2, step, settled⟩
+    exact .inr
+      ⟨congrArg UScalar.val at_, q2, _, step, IpLayerId4.hostIds_idle (host' := { s1.host with now := eff }) rfl expired.now_le,
+      settled⟩
 
 /-- **Specification of `v6.gather`** on a decoded IPv6 fragment (`h.tail = .Fragment at_f`): the fragment is
 dropped, or `Ip::expire_key` first ends the expired reassemblies it must, and then

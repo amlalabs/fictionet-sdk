@@ -48,14 +48,12 @@ private theorem UpperBack.deliver_ip_held (back : UpperBack above hosts f now) {
   obtain ⟨held, heldRun, run⟩ := Library.bind_ok_inv run
   rw [heldRun, Std.bind_ok]
   obtain ⟨⟨next, refused⟩, handed, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨ip₁, last⟩, taught, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, released, run⟩ := Library.bind_ok_inv run
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+  obtain ⟨_, released, taught⟩ := Library.bind_ok_inv run
   cases held with
   | none =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj handed
     obtain ⟨u', taught, same⟩ := back.error_taken taught
-    exact ⟨u', by simp only [Std.bind_ok, Std.uncurry_apply_pair, taught, released], same⟩
+    exact ⟨u', by simp only [Std.bind_ok, Std.uncurry_apply_pair, released, taught], same⟩
   | some record =>
     obtain ⟨⟨refusal, _⟩, arrived, handed⟩ := Library.bind_ok_inv handed
     obtain ⟨mid, own, rfl⟩ := back.arrive arrived
@@ -65,11 +63,11 @@ private theorem UpperBack.deliver_ip_held (back : UpperBack above hosts f now) {
     cases refusal with
     | none =>
       obtain rfl := Library.ok_inj answered
-      exact ⟨u', by simp only [own, Std.bind_ok, Std.uncurry_apply_pair, taught, released], same⟩
+      exact ⟨u', by simp only [own, Std.bind_ok, Std.uncurry_apply_pair, released, taught], same⟩
     | some why =>
       obtain ⟨_, given, same_⟩ := Library.bind_ok_inv answered
       obtain rfl := Library.ok_inj same_
-      exact ⟨u', by simp only [own, given, Std.bind_ok, Std.uncurry_apply_pair, taught, released], same⟩
+      exact ⟨u', by simp only [own, given, Std.bind_ok, Std.uncurry_apply_pair, released, taught], same⟩
 
 private theorem UpperBack.deliver_ip_packet (back : UpperBack above hosts f now) {ip ip' : StackDriven.IpState R MB} {u : U}
     {v : V} {packet refusal} (run : deliver_ip_packet hosts ip (f u) now packet = ok (refusal, ip', v)) :

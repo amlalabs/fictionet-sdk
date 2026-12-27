@@ -41,7 +41,7 @@ theorem arrive_fit {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now : U
     {below : fictionet_interface_packets.ToIp (Slice U8)} {taken}
     (run : (Takes mem).arrive ip now below = ok (taken, next)) : SameFit ip.host next.host := by
   obtain ⟨config, -, -, table4, count4, table6, count6, routes, addresses, groups4, joined4, groups6, joined6, -,
-    configured, -⟩ := IpLayerTop.arrive_settings laws run
+    configured⟩ := IpLayerTop.arrive_settings laws run
   unfold SameFit fitted settled
   rw [table4, count4, table6, count6, routes, addresses, groups4, joined4, groups6, joined6, configured,
     IpLayerTop.arrive_limit4 laws run, show next.host.config.mtu = ip.host.config.mtu from congrArg (·.mtu) config,
@@ -135,6 +135,7 @@ theorem emit_fit {mem : Mem} {ip next : IpState} {now : U64} {out out' : Slice U
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at run
   obtain ⟨⟨_, _⟩, tick, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
+  iterate 2 pop run
   pop2 run
   cases (Library.ok_pair_inj run).1
   have ticked := tick_fit tick

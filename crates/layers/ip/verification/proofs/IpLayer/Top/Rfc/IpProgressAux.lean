@@ -307,10 +307,9 @@ theorem ip_progress_aux
     have hw_lt_max : w.val < U64.max := by
       have h1 : w.val ≤ U64.max := by scalar_tac
       omega
-    obtain ⟨hrun1C, -⟩ := runs_append_steps hrunC hrq.host hruns1
+    obtain ⟨hrun1C, -⟩ := runs_append_steps hrunC hrq.host hp.ids
       (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (hio1 e he).1 (hio1 e he).2.1)
       (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (hio1 e he).2.1)
-      (fun e he => Whole.keepsOwed4_of_silent (H := H) (ch := ipChoices) (hio1 e he).1 (hio1 e he).2.1 (hio1 e he).2.2.2.1)
     have hrun1 := hrun1C.runs
     have hlat1_le : r.latest (l ++ (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es)) ≤
         r.clock l now := by

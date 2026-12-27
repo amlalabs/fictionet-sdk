@@ -36,10 +36,10 @@ structure V4ReassembledPost
   run : v4.reassembled mem s now atIdx = ok (a, s')
   limit_last : s'.host.limit.last = s.host.limit.last
   now_kept : s'.host.now = s.host.now
-  outcome : (a = .Held ∧ Nonempty (V4HeldData mem c e4 e6 g4 g6 s' { q with held := some k })) ∨
+  outcome : (a = .Held ∧ s'.host.ident4 = s.host.ident4 ∧ Nonempty (V4HeldData mem c e4 e6 g4 g6 s' { q with held := some k })) ∨
    (a = .Done ∧ ∃ drops rest ev q', IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 { q with held := some k } drops rest
         (IpLayerFrontFitting.RingRefuses (hostOf c e4 e6 g4 g6) { q with held := some k, owed := rest } ev) ∧
-      QuietStep mem c e4 e6 g4 g6 t q s' { q with held := some k, owed := rest } ev q')
+      QuietStep mem c e4 e6 g4 g6 t q s' (IpLayerId4.hostIds s.host) { q with held := some k, owed := rest } ev q')
 
 /-- Freeing slot `atIdx` of `rx` gives `r1`, which keeps `ReasmInv` with the reassemblies `qr`
 and `r0`'s count, size and held slot. -/
@@ -408,7 +408,7 @@ theorem v4_reassembled_spec
       run := hrun,
       limit_last := rfl,
       now_kept := rfl,
-      outcome := Or.inl ⟨rfl, ⟨?_⟩⟩ }⟩
+      outcome := Or.inl ⟨rfl, rfl, ⟨?_⟩⟩ }⟩
     exact
       { idx := atIdx, k := k, r := r, n := sl.total.val, z := z, body := body, code := ecn.val,
         cast := sl.cast, unit := unit1, u := u,
@@ -469,6 +469,7 @@ theorem v4_reassembled_spec
           up_nil := rfl
           down_nil := rfl
           time_ok := Or.inl rfl
+          ids := .still rfl
           inv := hinv_drop r1 hr1.inv hr1.count_eq hr1.data_max_eq hr1.holding_eq
           sent4_eq := rfl
           errors6_eq := rfl }⟩ }⟩
@@ -520,6 +521,7 @@ StepCompleteReasmIcmp4Facts.step {
           up_nil := rfl
           down_nil := rfl
           time_ok := Or.inr rfl
+          ids := .still rfl
           inv := inv
           sent4_eq := rfl
           errors6_eq := rfl }⟩ }⟩
@@ -530,10 +532,11 @@ StepCompleteReasmIcmp4Facts.step {
         v4Protocol (wire unit1.val) = 1 →
         ring.len.val = ring.count.val →
         h'.limit.last = s.host.limit.last → h'.now = s.host.now →
+        IpLayerId4.IdsOwe c rest (IpLayerId4.hostIds s.host) [] (IpLayerId4.hostIds h') →
         IpInv mem c e4 e6 g4 g6 { s with host := h', reasm := r1 } { q with reasm := qrRest, owed := rest } →
         (v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 })) →
         ∃ a s', V4ReassembledPost mem c e4 e6 g4 g6 s q now t atIdx k a s' := by
-      intro h' ring drops rest room hp1v hpos hlim' hnow' hinv' hrun
+      intro h' ring drops rest room hp1v hpos hlim' hnow' hids hinv' hrun
       have hq_ne : q.ring ≤ rest.length := by
         have hl := room.inv.owed.frames_len
         have hr := room.inv.ringFrozen
@@ -559,6 +562,7 @@ StepCompleteReasmIcmp4Facts.step {
           up_nil := rfl
           down_nil := rfl
           time_ok := Or.inl rfl
+          ids := hids
           inv := hinv'
           sent4_eq := rfl
           errors6_eq := rfl }⟩ }⟩
@@ -669,8 +673,8 @@ StepCompleteReasmIcmp4Facts.step {
                   hot, bind_ok, hicmp_n, hp1, hac, hmsg_op, hcsum_op, hok_mc_t,
                   hkind_op, hac_ours, IpEffect.castNot, IpEffect.castOurs, hk8, decide_true, Bool.and_self,
                   hroom_run, hi7, hi8, hi10, hi11, lift, hecho, r_mut, hfree]
-              rcases hres with ⟨hpos, hinv'⟩ | ⟨act, owe, hans, hinv'⟩
-              · exact hdrop_icmp_busy h' ring drops rest room hp1v hpos hlim' hnow' hinv' hrun_echo
+              rcases hres with ⟨hpos, hids, hinv'⟩ | ⟨act, owe, hans, hids, hinv'⟩
+              · exact hdrop_icmp_busy h' ring drops rest room hp1v hpos hlim' hnow' hids hinv' hrun_echo
               · have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) .none := by
                   refine RecvIcmp4QuotedFields.none_of fun hquoted => ?_
                   have heq4 := hquoted.error_quote
@@ -714,6 +718,7 @@ StepCompleteReasmIcmp4Facts.step {
                     up_nil := rfl
                     down_nil := rfl
                     time_ok := Or.inr rfl
+                    ids := hids
                     inv := hinv'
                     sent4_eq := rfl
                     errors6_eq := rfl }⟩ }⟩
@@ -784,6 +789,7 @@ StepCompleteReasmIcmp4Facts.step {
                       up_nil := rfl
                       down_nil := rfl
                       time_ok := Or.inr rfl
+                      ids := .silent rfl (IpLayerId4.hostIds_idle hreply.ident4_eq (by rw [hnow']))
                       inv := hinv'
                       sent4_eq := rfl
                       errors6_eq := rfl }⟩ }⟩

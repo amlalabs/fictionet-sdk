@@ -52,9 +52,7 @@ private theorem frame_held (live : Ready ss) {i i' : StackDriven.IpState R MB} {
   unfold deliver_ip_held at run
   obtain ⟨held, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨middle, _⟩, offered, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _⟩, readLesson, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  cases (Library.ok_pair_inj run).2
+  obtain ⟨_, _, readLesson⟩ := Library.bind_ok_inv run
   apply frame_error upper learned _ readLesson
   cases held with
   | none => cases (Library.ok_pair_inj offered).1; exact live

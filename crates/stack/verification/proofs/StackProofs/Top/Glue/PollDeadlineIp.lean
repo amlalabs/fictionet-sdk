@@ -32,11 +32,10 @@ theorem IpNativeUnifiedRel.waiting_deadline (rel : IpNativeUnifiedRel c₀ e4₀
   have inv := atSt.inv
   have latest : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l = 0 := atSt.now_eq.symm.trans zero
   have never (q : Whole.State) : ¬ q.Overdue 0 := fun ⟨_, _, _, _, late⟩ => Nat.not_lt_zero _ late
-  have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   constructor
   · rw [latest]
-    refine ipNativeRouted_recoverable_of_not_overdue atSt.runsInit (fun pre e post q t split _ timed => ?_) inv.heldNone
-      (inv.owedFits mtu) 0 (never _)
+    refine ipNativeRouted_recoverable_of_not_overdue atSt.floor atSt.runs (fun pre e post q t split _ timed => ?_) inv.heldNone
+      (inv.owedFits atSt.mtu_eq_base) 0 (never _)
     have early := IpLayerTop.le_latest_of_mem (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) t l ⟨e, by rw [split]; simp, timed⟩
     obtain rfl : t = 0 := by omega
     exact never _

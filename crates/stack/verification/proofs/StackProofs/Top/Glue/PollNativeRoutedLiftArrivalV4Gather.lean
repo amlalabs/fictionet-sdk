@@ -49,6 +49,7 @@ structure V4FragmentRoutedPost
     RoutedFragmentEnds c₀ (FragDrop4 (hostOf cM e4M e6 g4 g6) st.q (wire p.val) ∧ a = .Done ∧ s' = s)
       (Host.key4 (wire p.val)) t s st s1 q0 pre ∧
     AccountedRun c₀ st pre { st with q := q0 } ∧
+    RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) pre { st with q := q0 } (IpLayerId4.hostIds s1.host) ∧
     IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q0 ∧
     ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm ∧
     q0.sent4 = st.q.sent4 ∧ q0.aged = st.q.aged ∧ q0.paths = st.q.paths ∧
@@ -70,7 +71,7 @@ theorem v4_fragment_routed
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (hunf : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
-    (clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths)
+    (clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths) (idKey : c.ipv4_id_key = c₀.ipv4_id_key)
     (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header)
@@ -128,7 +129,7 @@ theorem v4_fragment_routed
       ∃ a s', V4FragmentRoutedPost c₀ c cM e4 e4M e6 r4 r6 g4 g6 s st now t link p a s' :=
     fun hrun hfd => ⟨.Done, s, {
       run := hrun, not_refused := trivial, limit_last := fun _ => rfl
-      after_pre := ⟨s, q, [], .inl ⟨⟨hfd, rfl, rfl⟩, rfl, rfl, rfl⟩, .nil rfl, hinv, hinv6, rfl, rfl, rfl, rfl,
+      after_pre := ⟨s, q, [], .inl ⟨⟨hfd, rfl, rfl⟩, rfl, rfl, rfl⟩, .nil rfl, .nil, hinv, hinv6, rfl, rfl, rfl, rfl,
         Or.inl ⟨rfl, rfl, hstep_drop_frag q hfd⟩⟩ }⟩
   by_cases hbad_align : (h.more_fragments && (¬ bmul)) = true
   · refine hdrop0 (by
@@ -203,7 +204,7 @@ theorem v4_fragment_routed
     unfold keyOf Host.key4; dsimp only [key]; rw [hks_v, hkd_v, hki_v, ← hsrc_nb, ← hdst_nb, hpr, hid]
   rename' s => s_o, q => q_o, hinv => hinv_o, hinv6 => hinv6_o
   obtain ⟨s, q, pre, hexp⟩ := expire_key4_routed
-    (hinv_o.at_ hinv6_o hunf hHost hAny hA4 hR4Eq hR6Eq hns clean6) hinv_o hcanon rfl heff_ge heff_lt
+    (hinv_o.at_ hinv6_o hunf hHost hAny hA4 hR4Eq hR6Eq hns clean6 idKey) hinv_o hcanon rfl heff_ge heff_lt
   have hinvT := hexp.inv
   have hinv6 := hexp.v6_entries
   have hns_s : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths := by
@@ -250,7 +251,7 @@ theorem v4_fragment_routed
         exact fin .Done _ run trivial rfl (.inr (.inr (.inr ⟨rfl, heff_val, _, ended,
           (hinv.with_now hexp.now_le heff_lt).with_reasm_eq r _ table count dataMax holding
             (fun _ _ held => hinv.sound _ _ (kept _ held)) (fun _ _ _ _ _ held => hinv.v4Live _ _ _ _ _ (kept _ held)),
-          fun _ _ held => hinv6 _ _ (kept _ held), rfl, rfl, rfl, rfl⟩)))
+          fun _ _ held => hinv6 _ _ (kept _ held), rfl, rfl, rfl, rfl, rfl⟩)))
     have hempty : core.slice.Slice.is_empty data = ok false := by
       simp only [core.slice.Slice.is_empty, hno_data, decide_false]
     have hdata_ne : (piece4 (wire p.val)).bytes ≠ [] := fun none_ =>
@@ -340,13 +341,7 @@ theorem v4_fragment_routed
             let (s3, as_mut_back) ← mem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut r4.slots
             let (slot, index_mut_back) ← Slice.index_mut_usize s3 atIdx
             let i10 := Slice.len data
-            let i11 := Slice.len data
-            let qlen ← if i11 < 8#usize then ok (Slice.len data) else ok 8#usize
-            let (s4, index_mut_back1) ← core.array.Array.index_mut
-              (core.ops.index.IndexMutSlice (core.slice.index.SliceIndexRangeToUsizeSlice U8)) slot.zero_quote { «end» := qlen }
-            let s5 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) data { «end» := qlen }
-            let s6 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s4 s5
-            let t_sl := as_mut_back (index_mut_back { slot with zero := i10, cast := link, zero_quote := index_mut_back1 s6 })
+            let t_sl := as_mut_back (index_mut_back { slot with zero := i10, cast := link })
             let b3 ← reasm.Reassembly.complete mem { r4 with slots := t_sl } atIdx
             if b3 then v4.reassembled mem { s with host := host_eff, reasm := { r4 with slots := t_sl } } eff atIdx
             else ok (fictionet_core.layer.Arrival.Done, { s with host := host_eff, reasm := { r4 with slots := t_sl } })
@@ -477,7 +472,7 @@ theorem v4_fragment_routed
           by_cases overlap : g.PartialOverlap q_base.fragments
           · exact fin .Done { s with host := host_eff, reasm := r3 } hrun3 trivial rfl
               (Or.inr (Or.inr (Or.inr ⟨rfl, heff_val, { q with reasm := qrRest }, discard_overlap overlap,
-                hinv3, hinv6_rest, rfl, rfl, rfl, rfl⟩)))
+                hinv3, hinv6_rest, rfl, rfl, rfl, rfl, rfl⟩)))
           · obtain ⟨q1x, hstep1x, hs4x, he6x, hpx, hreasm, hdrop_lift⟩ := hstep1_drop overlap
             have hin : (k, r_new) ∈ q1x.reasm := by rw [hreasm]; exact hmem_qr1
             exact fin .Done { s with host := host_eff, reasm := r3 } hrun3 trivial rfl
@@ -491,6 +486,7 @@ theorem v4_fragment_routed
                   rule := fun _ _ _ _ _ => answerRule4_normal trivial rfl
                   below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl
                   time_ok := Or.inl rfl, keepsSix := by intro hr; cases hr
+                  ids := fun _ _ _ => .silent rfl ⟨heff_val.ge, rfl, rfl⟩
                   inv := hinv3
                   no_stale := fun hns' => by simpa [hpx, redirOf, host_eff] using hns'
                   routes6 := fun e he _ => by rw [hpx]; exact he
@@ -541,7 +537,7 @@ theorem v4_fragment_routed
               rw [hafter_mark, hrp, bind_ok]; dsimp only; rw [bind_ok, hfree4, bind_ok]; rfl
             exact fin .Done { s with host := host_eff, reasm := r4 } hrun trivial rfl
               (Or.inr (Or.inr (Or.inr ⟨rfl, heff_val, { q with reasm := qrRest }, discard_overlap hover,
-                hinv4, hinv6_rest, rfl, rfl, rfl, rfl⟩)))
+                hinv4, hinv6_rest, rfl, rfl, rfl, rfl, rfl⟩)))
           have hp_in : placed = .In := by cases placed with | In => rfl | Overlap => exact (rejected rfl).elim
           have ⟨hwf3, hcnt3, hdm3, hhold3, hearl3⟩ :
               ReasmWf mem r3 ∧ r3.count = r2.count ∧ r3.data_max = r2.data_max ∧
@@ -612,7 +608,7 @@ theorem v4_fragment_routed
               by_contra hmf_f; apply hnwh
               exact ⟨by rw [← hmf]; exact Bool.eq_false_iff.mpr hmf_f,
                 by rw [← hfo]; have := hstart_eq; rw [hstart0] at this; change 0 = 8 * _ at this; omega⟩
-            obtain ⟨r5, ss5, bs4, hkeep⟩ := v4_fragment_keep_zero_spec_at mem cM e4M e6 g4 g6 link p h hwf allowed haddr
+            obtain ⟨r5, ss5, bs4, hkeep⟩ := v4_fragment_keep_zero_spec mem cM e4M e6 g4 g6 link p h hwf allowed haddr
               hhl htl hhl_tl hmf hfo hpr hsrc_nb hdst_nb data hdata_len hdata_w key hks_v hkd_v rfl rfl k hkey_eq
               r_new hrnew_z g (by rw [hg_ecn, htos]; rfl) (List.mem_append_right _ List.mem_cons_self)
               (by have := hstart_eq; rw [hstart0] at this; change 0 = 8 * _ at this; rw [hfo]; omega)
@@ -621,7 +617,9 @@ theorem v4_fragment_routed
               (hcnt3.trans (hmark.count_eq.trans hends.count_eq)) (hdm3.trans (hmark.data_max_eq.trans hends.data_max_eq))
               (hearl3.trans (hmark.earliest_eq.trans hends.earliest_eq)) (hhold3.trans (hmark.holding_eq.trans hends.holding_eq))
               hsl3.slots_ref hsl3.memory_ref hss3_len hbs3l newTot ecn' newReach (by rw [hnr_val, hend_eq, hstart0]; simp)
-              hss3_set hbs3_ot htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new hecn'_fold hecn'_nmix
+              hss3_set hbs3_ot htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new
+              (piece_first (hG0.headless hqbase_znone) rfl hg_start0 hg_finish hg_bytes
+                (fun pos _ => hkept pos (by rw [hstart0]; exact Nat.zero_le _))) hecn'_fold hecn'_nmix
               q_base
               (by
                 have hm : SlotMatches mCfg r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) (keyOf key) q_base := by
@@ -703,7 +701,7 @@ theorem v4_fragment_routed
   exact ⟨a, s', {
     run := hrun, not_refused := hnr
     limit_last := fun no => hlim.trans (hexp.limit_last (by rw [heff_val, hkey_eq]; exact no))
-    after_pre := ⟨s, q, pre, .inr hpre_ok, hexp.explained, hinvT, hinv6, hexp.sent4, hexp.aged_eq, hexp.paths_eq, hexp.redir_eq, hbody⟩ }⟩
+    after_pre := ⟨s, q, pre, .inr hpre_ok, hexp.explained, hexp.ids, hinvT, hinv6, hexp.sent4, hexp.aged_eq, hexp.paths_eq, hexp.redir_eq, hbody⟩ }⟩
 
 
 end StackGlue.Poll

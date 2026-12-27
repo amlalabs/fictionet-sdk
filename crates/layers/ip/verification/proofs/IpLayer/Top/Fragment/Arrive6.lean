@@ -6,7 +6,7 @@ import IpLayer.Top.Fragment.Gather6
 header, in the steps of the rules (`Whole.Step`), with static routes and without. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines
 
@@ -28,14 +28,14 @@ theorem arrive_fragment6 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
       ok (.Ok header))
     (fragment : header.tail = .Fragment offset) :
     ∃ a s' es st', (ipCompletionNativeLayer mem).arrive s now (.Packet (.Ipv6 p group)) = ok (a, s') ∧
-      Fragment6 mem c₀ h (callNow now) (wire p.val) group st a s' es st' ∧
+      Fragment6 mem c₀ h (callNow now) (wire p.val) group st (hostIds s.host) a s' es st' ∧
       st' = { st with q := st'.q } ∧ st'.q.paths.routes = st.q.paths.routes ∧ st'.q.six = st.q.six ∧
       redirOf s'.host = redirOf s.host ∧
       ((s'.host.now = s.host.now ∧ ∀ e ∈ es, ipNativeRoutedTime c₀ e = none) ∨ s'.host.now = callNow now) := by
   obtain ⟨whole, -, -, from_, to_, -, -⟩ := decode6_readback p header decode
   have there : destination6 (wire p.val) = natBytes 16 header.destination.val := by rw [destination6_eq _ whole.1, to_]
   have again : callNow (callNow now) = callNow now := UScalar.eq_of_val_eq (by rw [callNow_val, callNow_val]; omega)
-  obtain ⟨s1, at1, clock, reached, redirect, -, called⟩ := at_.arrive6 forward p group
+  obtain ⟨s1, at1, clock, reached, redirect, idle, -, called⟩ := at_.arrive6 forward p group
   obtain ⟨good, ours, source, mine, meant⟩ := at1.inv.ends6 whole.1 from_ to_
   rw [← at1.taken6 (clock.imp_left And.left) there] at meant
   have grouped : ((if group then .Multicast else .Unicast : fictionet_interface_packets.LinkCast) != .Unicast) = group := by
@@ -49,7 +49,8 @@ theorem arrive_fragment6 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
       at1.gather6 (cast := if group then .Multicast else .Unicast) (clock.imp_left And.left) reached again decode fragment
         (meant.mpr ⟨rfl, rfl⟩)
     rw [grouped] at post
-    exact ⟨a, s', es, st', called.trans (delivers.trans run), post, same, routes, six, redirect'.trans redirect,
+    exact ⟨a, s', es, st', called.trans (delivers.trans run),
+      post.after (before := []) (.idle .nil idle) (List.forall_mem_nil _) rfl, same, routes, six, redirect'.trans redirect,
       late.elim (fun stays => clock.imp (fun first => ⟨by rw [stays.1, first.2], stays.2⟩) fun at_now => stays.1.trans at_now)
         .inr⟩
   · have foreign := mt meant.mp both
@@ -58,7 +59,7 @@ theorem arrive_fragment6 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
         (fun _ => recv6_silent (fun _ _ accepted => foreign accepted.2.1) fun _ input => (foreign input.2.1).elim)
         fun _ _ _ => .inl (.inl (.inr (.inr (.inl (.inl foreign)))))
     refine ⟨.Done, s1, _, st0, called.trans (v6_arrive_not_ours decode source fun sends => ?_),
-      .dropped first quiet rfl drop left, same, routes, six, redirect, ?_⟩
+      .dropped (first.after idle) quiet rfl drop left, same, routes, six, redirect, ?_⟩
     · rw [mine, Bool.eq_false_iff.mpr fun is => both ⟨sends, is⟩]
     · rcases clock with ⟨-, same⟩ | at_now
       · refine still.imp (fun none_ => ⟨same, fun e inside => ?_⟩) id

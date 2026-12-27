@@ -73,13 +73,16 @@ theorem waiting_sound : IpLayerRuns.Sound waiting where
     rw [List.mem_singleton.mp inside, frag4a_more] at final
     cases final
 
-theorem start_reached : IpNativeRoutedRuns settings addresses [] [] noAddress6 [] start :=
-  .nil ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl,
-    ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide, by decide, rfl, rfl, rfl, rfl⟩,
-    ⟨rfl, rfl, rfl, rfl, rfl⟩, trivial⟩
+/-- The counters of Identifications, none used. -/
+def counters : Ids4 := ⟨fun _ => (0, 0), 0, 0⟩
 
-theorem half_reached : IpNativeRoutedRuns settings addresses [] [] noAddress6 [arrival] half := by
-  refine .snoc start_reached ⟨IpEvolvedStep.normal id _ (by intro h; cases h) ?_, IpEvolvedEv.noEnd4 rfl⟩
+theorem start_reached : RoutedDrawsRun settings addresses [] [] noAddress6 (fun _ => True) counters [] start :=
+  .start ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl,
+    ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide, by decide, rfl, rfl, rfl, rfl⟩,
+    ⟨rfl, rfl, rfl, rfl, rfl⟩, trivial⟩ fun _ => rfl
+
+theorem half_reached : RoutedDrawsRun settings addresses [] [] noAddress6 (fun _ => True) counters [arrival] half := by
+  refine .snoc start_reached ⟨IpEvolvedStep.normal id _ (by intro h; cases h) ?_, IpEvolvedEv.noEnd4 rfl⟩ (.still rfl)
   have input := frag4a_input
   refine ⟨rfl, input.1, ⟨?_, ?_⟩, ?_, input.2.2.2, ⟨frag4a_aligned, frag4a_data⟩, waiting,
     .inl ⟨fun r inside => (List.not_mem_nil inside).elim, nofun, ?_⟩, .inl ⟨waiting_open, rfl⟩⟩
@@ -89,7 +92,7 @@ theorem half_reached : IpNativeRoutedRuns settings addresses [] [] noAddress6 [a
   · rw [frag4a_more]; rfl
 
 theorem half_onTime : RoutedOnTimeLog settings addresses [] [] noAddress6 [arrival] :=
-  ipNativeRouted_onTimeLog_snoc (l := []) (fun pre e post _ _ is => by simp at is) start_reached
+  ipNativeRouted_onTimeLog_snoc (l := []) (fun pre e post _ _ is => by simp at is) start_reached.runsAny
     fun _ _ ⟨_, _, inside, _⟩ => by cases inside
 
 /-- At its deadline, 60000, the host still finishes the log with no call. -/
@@ -97,7 +100,7 @@ theorem half_finishes : ∃ ext,
     (∀ e ∈ ext, (ipNativeRoutedRfc settings addresses [] [] noAddress6).Own e ∧ e.finishes = true) ∧
       (ipNativeRoutedRfc settings addresses [] [] noAddress6).From 60000 ext ∧
       (ipNativeRoutedRfc settings addresses [] [] noAddress6).Finished ([arrival] ++ ext) :=
-  ipNativeRouted_finishes_of_not_overdue half_reached half_onTime rfl (fun _ inside => by cases inside)
+  ipNativeRouted_finishes_of_not_overdue (by decide) half_reached half_onTime rfl (fun _ inside => by cases inside)
     60000 fun ⟨_, _, inside, _, late⟩ => by
       cases List.mem_singleton.mp inside
       exact absurd late (by decide)
@@ -106,7 +109,7 @@ theorem half_finishes : ∃ ext,
 theorem half_unfinished :
     ¬ (ipNativeRoutedRfc settings addresses [] [] noAddress6).Finished [arrival] := by
   rintro ⟨⟨st, run, _, none_, _⟩, _⟩
-  have same := (ipNativeRoutedRuns_det run half_reached).2.2.2.2.1
+  have same := (ipNativeRoutedRuns_det (ipNativeRoutedRfcIds4_allowed run) half_reached.runsAny).2.2.2.2.1
   rw [none_] at same
   cases same
 

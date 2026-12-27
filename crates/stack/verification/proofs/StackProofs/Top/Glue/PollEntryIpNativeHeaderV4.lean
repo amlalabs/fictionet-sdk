@@ -1,14 +1,8 @@
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV4Aux
 import IpLayer.Top.Routed.PathsHop
 
-/-! Full native `68..65535` IPv4 `header` / `wrap` / `headerRefusal` / `Later` /
-`Never` specification on `IpNativeEvolvedInv`:
-1. `ipNativeEvolvedInv_header_v4`: exact `IpNativeHeaderPost` across the entire
-   `68..65535` link MTU range with arbitrary live static routes `r4`/`r6` (zero
-   `Last6Fresh` premise);
-2. `ipNativeEvolvedInv_header_v4_rfc`: exact `IpNativeHeaderRfcPost` (`Whole.Step`
-   events `.send4`, `.send4Unsent`, `.send4Refused`) across the entire `68..65535`
-   link MTU range when `r4 = []`. -/
+/-! `ipNativeEvolvedInv_header_v4`: what `header` and `wrap` do with an IPv4 packet (`IpNativeHeaderPost`), for every link MTU
+from 68 and every static route table. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
@@ -41,7 +35,6 @@ theorem ipNativeEvolvedInv_header_v4_both
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨hmtu_lo, hmtu_hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
   have hcfg := hinv.cfgEq
-  have counted := hinv.sent4Ids.sentCountedAs hinv.ident4Key
   let refusalFloor := q.paths.floorHeld (sendKey (sendOf rq []))
   have mkArg : ∀ (hhf : Host.header_for (ipMem R MB) s.host rq = ok (.Never .Arguments))
       (hbad : ∀ pay : List UInt8, pay.length = rq.payload.val →
@@ -59,8 +52,8 @@ theorem ipNativeEvolvedInv_header_v4_both
         never := fun f hf t => by
           injection hf with hf; subst hf
           exact ⟨.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .arguments,
-            .of_any (.of_empty_same ⟨fun pay hpay => ⟨⟨rfl, fun ⟨_, dg, _, hs, _⟩ => hbad pay hpay ⟨dg, hs.1⟩⟩,
-                Or.inl ⟨rfl, hbad pay hpay⟩⟩, Whole.uniqueEach_nil, rfl⟩) fun _ => counted,
+            .of_empty_same ⟨fun pay hpay => ⟨⟨rfl, fun ⟨_, dg, _, hs, _⟩ => hbad pay hpay ⟨dg, hs.1⟩⟩,
+                Or.inl ⟨rfl, hbad pay hpay⟩⟩, Whole.uniqueEach_nil, rfl⟩,
             by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩ }⟩
   cases hsrc_eq : rq.source with
   | V6 sa =>
@@ -78,7 +71,8 @@ theorem ipNativeEvolvedInv_header_v4_both
     obtain ⟨most4, cap, most4Value⟩ := IpLayerPmtu.payload_max4_native (ipMem R MB) s.host entries pmtuView dst32
     set e4slot := IpLayerPmtu.pathSlot4 entries s.host.path_mtu_entries.1.val dst32 with he4slot
     have hslotFloor : e4slot.mtu ≠ 0#u16 → 68 ≤ e4slot.mtu.val :=
-      IpLayerPmtu.pathSlot4_floor entries _ dst32 (fun row hmem hne => (pmtuFloor row hmem hne).1)
+      IpLayerPmtu.pathSlot4_floor entries _ dst32 (fun row hmem hne =>
+        (le_min (by decide) (by rw [hcfg]; exact hmtu_lo)).trans (pmtuFloor row hmem hne).1)
     have hmost4_link : most4.val ≤ c.mtu.val - 20 := by
       rw [most4Value, hinv.pmax.payload4]; split <;> omega
     have cacheLimit : q.pmtu4.limit c.mtu.val dst32.bv = most4.val + 20 := by
@@ -185,8 +179,8 @@ theorem ipNativeEvolvedInv_header_v4_both
                     simpa [sendKey, sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, hdst_eq,
                       RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, src32, dst32, ← u32_from_be_bytes_wire] using hfh4
                   exact ⟨.send4Refused t t (RfcFormIpReading.ipRequestOf rq) .noRoute,
-                    .of_any (.of_empty_same ⟨fun pay _ => ⟨⟨rfl, fun ⟨nh, _, _, hs, _⟩ => hno pay ⟨nh, hs.2.1⟩⟩,
-                        Or.inr (Or.inl ⟨rfl, hno pay⟩)⟩, Whole.uniqueEach_nil, rfl⟩) fun _ => counted,
+                    .of_empty_same ⟨fun pay _ => ⟨⟨rfl, fun ⟨nh, _, _, hs, _⟩ => hno pay ⟨nh, hs.2.1⟩⟩,
+                        Or.inr (Or.inl ⟨rfl, hno pay⟩)⟩, Whole.uniqueEach_nil, rfl⟩,
                     by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩ }⟩
           | some nh =>
             by_cases hbig : rq.payload > most4
@@ -267,9 +261,9 @@ theorem ipNativeEvolvedInv_header_v4_both
                         rw [show wire (buf.val.drop 20) = [] by rw [wire_drop]; exact mkBuf_drop 20 [] hbuf_max] at hbuilt_buf
                         exact ⟨dg, hbuilt_buf⟩
                     exact ⟨.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .tooLarge,
-                      .of_any (.of_empty_same ⟨fun pay hpay => ⟨⟨rfl, hno_fit pay hpay⟩,
+                      .of_empty_same ⟨fun pay hpay => ⟨⟨rfl, hno_fit pay hpay⟩,
                           Or.inr (Or.inr ⟨rfl, by have built := hbuilt_disj pay hpay; rw [asIs hr4nil] at built; exact built, ⟨natBytes 4 nh.val, hfh_key pay⟩⟩)⟩,
-                        Whole.uniqueEach_nil, rfl⟩) fun _ => counted,
+                        Whole.uniqueEach_nil, rfl⟩,
                       by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩ }⟩
             · have hle_pay : rq.payload.val ≤ c.mtu.val - 20 := by
                 have : rq.payload.val ≤ most4.val := by scalar_tac
@@ -301,11 +295,11 @@ theorem ipNativeEvolvedInv_header_v4_both
                       configured_headerRefusal_ok s hd.len⟩
                     intro now out _ hout_len
                     obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, _, hicmp_n, hbuilt,
-                      henc, htot, _, huniq', _, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
+                      henc, htot, _, _, _, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
                     exact ⟨{ s with host := host_new }, out',
                       { q with sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] },
                       hwrap, hlen, hdrop, hnow_new, by simp [hicmp_n], rfl, rfl, rfl,
-                      by simpa only [hdst_eq] using ⟨dg, _, hbuilt, henc, htot, huniq', rfl⟩,
+                      by simpa only [hdst_eq] using ⟨dg, _, hbuilt, henc, htot, rfl⟩,
                       hmkInv q.paths hinv.paths rfl⟩
                   later := fun h => (nomatch h), never := fun _ h => nomatch h }
               · intro hr4nil
@@ -325,7 +319,7 @@ theorem ipNativeEvolvedInv_header_v4_both
                     · intro now t out hclock hout_len
                       have hout_val : out.length = 20 + rq.payload.val := by simpa [hd, bytes4] using hout_len
                       obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, hnow_eff, _, hbuilt,
-                        henc, htot, htos, huniq', _, hmkInv⟩ := hWrapCore now out hout_val
+                        henc, htot, htos, _, _, hmkInv⟩ := hWrapCore now out hout_val
                       let fr : StackBoundary.Frame :=
                         ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
                       have hkey_eq : sendKey (sendOf rq (wire (out.val.drop 20))) =
@@ -360,9 +354,9 @@ theorem ipNativeEvolvedInv_header_v4_both
                         have : rq.payload.val ≤ most4.val := by scalar_tac
                         omega
                       let q' : Whole.State := { q with paths := paths', sent4 := q.sent4 ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] }
-                      have hstep : CountedIds4 c (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) q
+                      have hstep : Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q
                           (.send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent) q' :=
-                        .of_any (.of_empty (q₁ := { q' with sent4 := [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] })
+                        .of_empty (q₁ := { q' with sent4 := [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] })
                           (Whole.StepSend4Facts.step (paths := paths')
                           { not_local_error := fun h => by cases h
                             send := ⟨keep4, fun i drop occupied =>
@@ -372,8 +366,7 @@ theorem ipNativeEvolvedInv_header_v4_both
                               simp only [List.zip_cons_cons, List.zip_nil_right, List.mem_singleton, forall_eq]
                               exact ⟨hnh_eq, henc, by simp [fr, hostOf, RfcFormIpReading.ipHostOf, hlen, hout_val]; omega,
                                 by simp [fr, hd, htos]⟩⟩
-                            result_up := rfl, ident_unique := (Whole.uniqueEach_single _ _ _).2 (hostOf_mdl_pos c e4 e6 g4 g6), state_eq := rfl }))
-                          fun _ => by dsimp only [q']; rw [ht_eq]; exact huniq'
+                            result_up := rfl, ident_unique := (Whole.uniqueEach_single _ _ _).2 (hostOf_mdl_pos c e4 e6 g4 g6), state_eq := rfl })
                       refine ⟨{ s with host := host_new }, out',
                         .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
                         q', hwrap, hlen, hdrop, hstep, by simp [Whole.Ev.Reconfig],
@@ -382,7 +375,7 @@ theorem ipNativeEvolvedInv_header_v4_both
                     · intro t why
                       refine ⟨.send4Unsent t 0 (RfcFormIpReading.ipRequestOf rq)
                           (sendRefusalOf why) (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val,
-                        .quiet ⟨fun pay hpay => ?_, rfl⟩ rfl, by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
+                        .of_step ⟨fun pay hpay => ?_, rfl⟩, by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
                       have hpay : pay.length = rq.payload.val := hpay
                       dsimp only; rw [RfcFormIpReading.ipRequestOf_send]
                       have hbuf_max : 20 + pay.length ≤ Usize.max := by
@@ -506,23 +499,8 @@ theorem ipNativeEvolvedInv_header_v4
   let ⟨o, hp, _⟩ := ipNativeEvolvedInv_header_v4_both hinv aged hdst_eq
   ⟨o, hp⟩
 
-/-- Full native `68..65535` IPv4 `Whole.Step` header specification on
-`IpNativeEvolvedInv` when `r4 = []`. -/
-theorem ipNativeEvolvedInv_header_v4_rfc
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    {rq : IpSend U32 Unit} {da : Array U8 4#usize}
-    (hinv : IpNativeEvolvedInv c e4 e6 [] r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
-    (hdst_eq : rq.destination = .V4 da) :
-    ∃ o, IpNativeHeaderRfcPost c e4 e6 [] r6 g4 g6 s q rq o :=
-  let ⟨o, _, hr⟩ := ipNativeEvolvedInv_header_v4_both hinv aged hdst_eq
-  ⟨o, hr rfl⟩
-
 end NativeHeaderV4
 
 #print axioms ipNativeEvolvedInv_header_v4_both
 #print axioms ipNativeEvolvedInv_header_v4
-#print axioms ipNativeEvolvedInv_header_v4_rfc
-
 end StackGlue.Poll

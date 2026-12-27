@@ -93,7 +93,7 @@ theorem ip_meets_rfc_aux
       have hnow_eq := hrq.now_eq
       obtain ⟨ans, hans_ok, hstep⟩ := max_sizes4_spec mem c e4 e6 g4 g6 s q now qy hinv hrq.aged
       let ev : Whole.Ev := .maxSizes ⟨false, natBytes 4 qy.1.val, natBytes 4 qy.2.1.val, qy.2.2.val⟩ ans.1.val ans.2.val
-      obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host)
+      obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host) (.still rfl)
       have hrun' := hrun'C.runs
       have hkept' := kept_step (xs := [.above (.call (.maxSizes qy)), .up (.answer (.sizes ans))]) hrun' hkept
         (by simp [Machines.Calls.tookBelow, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
@@ -151,8 +151,10 @@ theorem ip_meets_rfc_aux
         have hclk : r.clock l now = max (min now.val (U64.max - 1)) s.host.now.val := by
           simp only [Machines.Rfc.clock, Machines.callTime, r, hnow_eq]
         obtain ⟨s', out', e, q', hwrap_ok, hout'_len, hdrop', hstep, hbel, habv, hup, hdwn, htm,
-          hnow', _, _, hqr', hinv'⟩ := hwrap_spec now (r.clock l now) out hclk hout_eq
-        obtain ⟨hrun'C, hrun'CH⟩ := hrq.snocAny hstep (by intro hr; cases e <;> simp only [Ev.Reconfig] at hr <;> cases habv) (by intro hs; cases e <;> simp only [Ev.SetsHost] at hs <;> cases habv)
+          hnow', _, _, hqr', hinv', hids⟩ := hwrap_spec now (r.clock l now) out hclk hout_eq
+        obtain ⟨hrun'C, hrun'CH⟩ := hrq.snocAny hstep
+          (by intro hr; cases e <;> simp only [Ev.Reconfig] at hr <;> cases habv)
+          (by intro hs; cases e <;> simp only [Ev.SetsHost] at hs <;> cases habv) hids
         have hrun' := hrun'C.runs
         have hpad_eq : Machines.Calls.pad hd.least.val out'.val = out'.val :=
           Machines.Calls.pad_of_le (by rw [hleast0]; exact Nat.zero_le _)
@@ -192,7 +194,9 @@ theorem ip_meets_rfc_aux
         obtain ⟨g, forward, sameReason⟩ := mapped
         refine ⟨g, forward, fun now => ?_⟩
         obtain ⟨e, hstep, hbel, habv, hup, hdwn, htm⟩ := hunsent_spec (r.clock l now) f
-        obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by intro hr; cases e <;> simp only [Ev.Reconfig] at hr <;> cases habv) (by intro hs; cases e <;> simp only [Ev.SetsHost] at hs <;> cases habv)
+        obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by intro hr; cases e <;> simp only [Ev.Reconfig] at hr <;> cases habv)
+          (by intro hs; cases e <;> simp only [Ev.SetsHost] at hs <;> cases habv)
+          (.still (by cases e <;> first | rfl | cases habv))
         have hrun' := hrun'C.runs
         have hkept' := kept_step (xs := [.above (.request rq), .down (.request hd.requested),
             .unsent f, .up (.never g)]) hrun' hkept
@@ -230,7 +234,9 @@ theorem ip_meets_rfc_aux
       exact Or.inr ⟨finite, positive⟩
     · intro f ho_eq now
       obtain ⟨e, hstep, hbel, habv, hup, hdwn, htm⟩ := hnever_case f ho_eq (r.clock l now)
-      obtain ⟨hrun'C, hrun'CH⟩ := hrq.snocAny hstep (by intro hr; cases e <;> simp only [Ev.Reconfig] at hr <;> cases habv) (by intro hs; cases e <;> simp only [Ev.SetsHost] at hs <;> cases habv)
+      obtain ⟨hrun'C, hrun'CH⟩ := hrq.snocAny hstep
+        (by intro hr; cases e <;> simp only [Ev.Reconfig] at hr <;> cases habv)
+        (by intro hs; cases e <;> simp only [Ev.SetsHost] at hs <;> cases habv) (.still (by cases e <;> first | rfl | cases habv))
       have hrun' := hrun'C.runs
       have hkept' := kept_step (xs := [.above (.request rq), .up (.never f)]) hrun' hkept
         (by simp [Whole.below_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookBelow, hbel])
@@ -258,7 +264,14 @@ theorem ip_meets_rfc_aux
     have hnow' := hwt.now_eq
     have hinv' := hwt.inv
     refine ⟨s', [], hwant_ok,
-      ⟨c, e6, hc, q, { aged := by rw [hnow']; exact hrq.aged, runs := by simpa using hrunC, host := hHq, inv := hinv', v6_entries := hinv6, kept := by simpa using hkept, now_eq := by rw [hnow']; simpa using hnow_eq }⟩,
+      ⟨c, e6, hc, q,
+        { aged := by rw [hnow']; exact hrq.aged
+          runs := by rw [IpLayerId4.hostIds_same hwt.ident4_eq hnow']; simpa using hrunC
+          host := hHq
+          inv := hinv'
+          v6_entries := hinv6
+          kept := by simpa using hkept
+          now_eq := by rw [hnow']; simpa using hnow_eq }⟩,
       (fun _ h => by cases h),
       fun hrec => by simpa using hrec⟩
   · -- `prepare`

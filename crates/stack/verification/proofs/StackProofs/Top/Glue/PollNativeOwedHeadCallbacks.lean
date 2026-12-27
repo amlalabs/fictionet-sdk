@@ -1,3 +1,5 @@
+import IpLayer.Effect.Host.IdentificationLifetime
+import IpLayer.Effect.Identification4
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Lemmas.StackMemory
 import IpLayer.Lemmas.Queue.SlotPush
@@ -7,7 +9,7 @@ import IpLayer.Lemmas.Host.IsDirect4Loop
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
 open fictionet_interface_packets fictionet_interface_datagrams
-open IpLayerWire IpLayerQueue IpLayerHost
+open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
@@ -73,7 +75,8 @@ theorem native_owed_emit_id {Id : Type} [BEq Id] [LawfulBEq Id]
       Owes (ipMem R MB) after.host.icmp (rest.map Prod.snd) ∧
       written.length = packet.bytes.length ∧ wire written.val = packet.bytes ∧
       after.host.now.val = max s.host.now.val (min now.val (U64.max - 1)) ∧
-      after = { s with host := { s.host with now := after.host.now, icmp := after.host.icmp } } := by
+      after = { s with host := { s.host with
+        now := after.host.now, icmp := after.host.icmp, ident4 := after.host.ident4 } } := by
   obtain ⟨id, packet, rest, head⟩ := native_owed_front_id pending owed unique front
   have aligned : Owes (ipMem R MB) s.host.icmp (packet :: rest.map Prod.snd) := by
     rw [head.selected] at owed
@@ -83,9 +86,9 @@ theorem native_owed_emit_id {Id : Type} [BEq Id] [LawfulBEq Id]
   obtain ⟨clock, ticked, tick⟩ := host_tick_val (ipMem R MB) s.host now
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at emit
   rw [tick.run, bind_ok, tick.host_eq] at emit
-  change (icmp.Icmp.pop_into (ipMem R MB) s.host.icmp before >>= fun (ring', out') =>
-    ok ({ s with host := { s.host with now := clock, icmp := ring' } }, out')) = ok (after, written) at emit
-  rw [popped.run, bind_tc_ok] at emit
+  obtain ⟨life, lifetime, -⟩ := identification_lifetime_spec (ipMem R MB) { s.host with now := clock }
+  obtain ⟨_, hold, -⟩ := IpLayerId4.left_spec s.host.ident4 clock life
+  simp only [Std.uncurry_apply_pair, lifetime, hold, popped.run, bind_ok] at emit
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok.injEq.mp emit).symm
   exact ⟨id, packet, rest, head, popped.owes, popped.out_length, popped.out_wire, tick.eff_val, rfl⟩
 

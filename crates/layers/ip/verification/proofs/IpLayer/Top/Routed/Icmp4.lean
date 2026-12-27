@@ -37,14 +37,14 @@ theorem RoutedInv.deliver_quiet4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (
     let t := max (callNow now).val s.host.now.val
     ∃ a host out act, v4.deliver mem s.host now h { cast, link } p = ok (a, host) ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.icmp4 t (wire p.val) (castOf link) out act []) q ∧
-      host.now.val = t ∧ host.address_limits = s.host.address_limits ∧
+      host.now.val = t ∧ host.ident4 = s.host.ident4 ∧ host.address_limits = s.host.address_limits ∧
       RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host } q ∧
       ((a = .Done ∧ out = .none) ∨
         ∃ u, a = .Up u ∧ ReadUp4 u (.upward out) ∧ ∃ pr err, u = .Upward (.Error pr err)) := by
-  obtain ⟨host, ticks, clock, limits, -, -, after⟩ := inv.ticks4 now
+  obtain ⟨host, ticks, clock, limits, -, same, -, after⟩ := inv.ticks4 now
   obtain ⟨a, out, act, run, step, told⟩ := IpLayerV4.deliver_quiet4 q (max (callNow now).val s.host.now.val) taken icmp whole named
     known ⟨_, inv.cfgOk.at1280⟩ (fun _ => after.addr4) addressed ours broadcast multicast ticks quiet
-  exact ⟨a, host, out, act, run, step, clock, limits, after, told⟩
+  exact ⟨a, host, out, act, run, step, clock, same, limits, after, told⟩
 
 /-- **A message that asks for nothing, to an address `d` the host only takes in.** -/
 theorem RoutedInv.deliver_quiet_taken4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (now : U64)
@@ -59,15 +59,15 @@ theorem RoutedInv.deliver_quiet_taken4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
     ∃ a host out act, v4.deliver mem s.host now h { cast := .Ours, link } p = ok (a, host) ∧
       Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) { v4 := some h.destination }) ipChoices q
         (.icmp4 t (wire p.val) (castOf link) out act []) q ∧
-      host.now.val = t ∧ host.address_limits = s.host.address_limits ∧
+      host.now.val = t ∧ host.ident4 = s.host.ident4 ∧ host.address_limits = s.host.address_limits ∧
       RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host } q ∧
       ((a = .Done ∧ out = .none) ∨
         ∃ u, a = .Up u ∧ ReadUp4 u (.upward out) ∧ ∃ pr err, u = .Upward (.Error pr err)) := by
-  obtain ⟨host, ticks, clock, limits, -, -, after⟩ := inv.ticks4 now
-  have same := hostOf_withTaken4 free
+  obtain ⟨host, ticks, clock, limits, -, same, -, after⟩ := inv.ticks4 now
+  have wider := hostOf_withTaken4 free
   -- Only the loopback setting differs, which no test of the addresses reads.
   have addressed' : Addressed4 (hostOf (ownSources c) (withTaken4 e4 h.destination) e6 g4 g6) (wire p.val)
-      (castOf link) := by rw [same]; exact addressed
+      (castOf link) := by rw [wider]; exact addressed
   have own : IsLocal4 (withTaken4 e4 h.destination) h.destination := isLocal4_withTaken4.mpr (.inr rfl)
   obtain ⟨a, out, act, run, ⟨protocol, accepted, received, paths, owed, answer, rerouted, left⟩, told⟩ :=
     IpLayerV4.deliver_quiet4 (c := ownSources c) (e4 := withTaken4 e4 h.destination) q (max (callNow now).val s.host.now.val) taken
@@ -75,8 +75,8 @@ theorem RoutedInv.deliver_quiet_taken4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
       (absurd rfl ·) addressed' ⟨fun _ => ⟨addressed', own, link_⟩, fun _ => rfl⟩
       ⟨by nofun, fun is => absurd own is.2.2⟩ ⟨by nofun, fun is => absurd own is.not_local⟩ ticks
       fun checks long => ⟨(quiet checks long).1, fun is => (quiet checks long).2 is.1⟩
-  rw [same] at accepted received answer rerouted
+  rw [wider] at accepted received answer rerouted
   exact ⟨a, host, out, act, run, ⟨protocol, accepted, received, paths, owed, answer4_loopback.mp answer,
-    by simpa only [Rerouted, firstHop_loopback] using rerouted, left⟩, clock, limits, after, told⟩
+    by simpa only [Rerouted, firstHop_loopback] using rerouted, left⟩, clock, same, limits, after, told⟩
 
 end IpLayerTop

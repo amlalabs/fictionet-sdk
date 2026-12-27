@@ -1,19 +1,12 @@
-import StackProofs.Top.Glue.PollEntryIpNativeHeader
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
+import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollStaticRouteSendReplay
 import StackProofs.Top.Glue.PollNativeStaticRoute4Replay
 
-/-! Helper lemmas for pre-offer `.Never` refusal branches across the full native
-`68..65535` link MTU range and arbitrary installed static route tables:
-1. `IpNativeEvolvedAt.snoc_routed` and `ipNativeEvolvedRel_never_clause_of_step`
-   for lifting both `.normal` and `.routed` refusal steps into the still-operative
-   `IpNativeEvolvedRel`;
-2. Exhaustive characterization of `Host.header_for = ok (.Never f)` showing that
-   only `.Arguments`, `.NoRoute`, and `.TooLarge` are reachable (`.LocalNetwork`
-   and `.AddressUnreachable6` are provably unreachable);
-3. Buildability and size-failure extractors for `.Never (.TooLarge _)` in both
-   IPv4 and IPv6 directly from `IpEffect.header_for_effect`;
-4. Operative (`st.q.paths`) and candidate provisional (`staticRoutePathView`)
-   first-hop and no-route witnesses for arbitrary installed static routes. -/
+/-! What a refusal of `Host.header_for` says, for every link MTU from 68 and every static route table:
+
+* `ipNative_header_never_variant_cases`: it is `.Arguments`, `.NoRoute` or `.TooLarge`;
+* `ipNative_send4_no_fit_of_tooLarge`: an IPv4 packet refused as too large does not fit. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
@@ -30,102 +23,6 @@ namespace StackGlue.Poll
 section NativeHeaderRefusalsAux
 
 variable {R MB : Usize}
-
-private theorem refusals_forall₂_snoc {α β : Type} {P : α → β → Prop}
-    {xs : List α} {ys : List β} {x : α} {y : β}
-    (h : List.Forall₂ P xs ys) (hxy : P x y) : List.Forall₂ P (xs ++ [x]) (ys ++ [y]) := by
-  induction h with
-  | nil => exact .cons hxy .nil
-  | cons hab _ ih => exact .cons hab ih
-
-/-- Lift a routed `Whole.Step` into the still-operative `IpEvolvedStep`. -/
-theorem IpNativeEvolvedAt.step_routed
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
-    {st : IpEvolvedState} {q' : Whole.State} {ev : Whole.Ev}
-    {sg4 : Option U32} {sg6 : Option U128}
-    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hNr : ¬ ev.Reconfig)
-    (hLpm4 : ∀ gw, sg4 = some gw → ∃ dst4,
-      LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 s.host.now.val (some gw.bv))
-    (hLpm6 : ∀ gw, sg6 = some gw → ∃ dst6,
-      LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv))
-    (hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 sg6) ipChoices st.q ev q')
-    (quiet : ¬ ev.SetsHost := by not_sets_host) (silent : ev.readsIds4 = false := by reads_no_ids4)
-    (stays : st.after ev q' = { st with q := q' } := by rfl) :
-    IpEvolvedStep c₀ st (.routed ev st.q.aged sg4 sg6) { st with q := q' } := by
-  refine ⟨quiet, hNr, Or.inl rfl, ?_, ?_, q', .quiet ?_ silent, stays.symm⟩
-  · intro gw hgw
-    rw [atSt.aged]
-    exact (hLpm4 gw hgw).imp fun _ best => longest4_set (atSt.routes4Eq ▸ best)
-  · intro gw hgw
-    rw [atSt.aged]
-    exact (hLpm6 gw hgw).imp fun _ best => longest6_set (atSt.routes6Eq ▸ best)
-  · rw [atSt.hostConfig_eq]
-    exact hStep
-
-/-- Lift any single timeless refusal step (either `.normal` or `.routed`) on
-`IpNativeEvolvedAt` directly into `IpNativeHeaderClause` on unmodified
-`IpNativeEvolvedRel`. -/
-theorem ipNativeEvolvedRel_never_clause_of_step
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
-    {rq : IpSend U32 Unit} {f : fictionet_interface_datagrams.SendRefusal}
-    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hHeader : Host.header_for (ipMem R MB) s.host rq = ok (.Never f))
-    (hStep : Nat → ∃ e : IpEvolvedEv,
-      IpEvolvedStep c₀ st e st ∧
-      ipEvolvedBelow c₀ e = [] ∧
-      ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)] ∧
-      ipEvolvedUp c₀ e = [.refused (sendRefusalOf f)] ∧
-      ipEvolvedDown c₀ e = [] ∧
-      ipEvolvedTime c₀ e = none) :
-    IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
-  dsimp only [IpNativeHeaderClause]
-  let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
-  have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  refine ⟨.Never f, hHeader, (fun _ bad => by cases bad), (fun bad => by cases bad), ?_⟩
-  intro f' same now
-  injection same with same
-  subst same
-  obtain ⟨e, hSt, hB, hA, hU, hD, hT⟩ := hStep (r.clock l now)
-  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
-      (l ++ [e]) st := .snoc atSt.runs hSt
-  have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [e]) st :=
-    runs_any_start hRuns'
-  have hKept' : Kept r RfcFormIpReading.ipReading (l ++ [e])
-      (h ++ [.above (.request rq), .up (.never f)]) := by
-    refine ⟨⟨_, hRunsInit'⟩, ?_, ?_, ?_, ?_⟩
-    · simpa [tookBelow_append, tookBelow, r, ipNativeEvolvedRfc, Machines.Rfc.ofSteps,
-        hB, List.flatMap_append] using atSt.kept.below
-    · simpa [tookAbove_append, tookAbove, RfcFormIpReading.ipReading, r, ipNativeEvolvedRfc,
-        Machines.Rfc.ofSteps, hA, List.flatMap_append, ipSendOf_eq] using
-        congrArg (· ++ [Whole.FromTransport.request (RfcFormIpReading.ipRequestOf rq)]) atSt.kept.above
-    · simpa [Machines.Rfc.madeUp, ups_append, ups, Ev.asUp, List.filterMap_cons,
-        List.filterMap_nil, r, ipNativeEvolvedRfc, Machines.Rfc.ofSteps,
-        hU, List.flatMap_append] using
-        refusals_forall₂_snoc atSt.kept.up
-          (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq])
-    · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
-        List.filterMap_nil, r, ipNativeEvolvedRfc, Machines.Rfc.ofSteps, hD,
-        List.flatMap_append] using atSt.kept.down
-  have hAt : r.At (r.clock l now) [e] := fun x hx _ ht' => by
-    simp only [List.mem_singleton] at hx
-    subst x
-    rw [show r.time e = none from hT] at ht'
-    cases ht'
-  exact ⟨[e], ⟨c, e4, e6, r4, r6, st, { atSt with
-    places := atSt.places.kept (by keeps_places)
-    runs := hRuns', kept := hKept'
-    now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r e hT, Nat.max_zero] }⟩, hAt,
-    ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-      hRunsInit' atSt.inv.heldNone (atSt.inv.owedFits hMtu) hAt⟩
 
 /-- Only `.Arguments`, `.NoRoute`, and `.TooLarge` can be returned as
 `Host.header_for = ok (.Never f)`. Both `.LocalNetwork` and
@@ -213,8 +110,6 @@ theorem ipNative_send4_no_fit_of_tooLarge
 
 end NativeHeaderRefusalsAux
 
-#print axioms IpNativeEvolvedAt.step_routed
-#print axioms ipNativeEvolvedRel_never_clause_of_step
 #print axioms ipNative_header_never_variant_cases
 #print axioms ipNative_send4_no_fit_of_tooLarge
 

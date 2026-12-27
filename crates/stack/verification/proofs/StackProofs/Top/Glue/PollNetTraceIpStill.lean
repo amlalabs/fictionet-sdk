@@ -83,15 +83,10 @@ theorem heldCalls_plain (made : heldCalls up ip u now = ok calls) : ∀ call ∈
   obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
   obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
-  obtain ⟨lesson, learned, made⟩ := Library.bind_ok_inv made
-  obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
-  simp only [uncurry_apply_pair] at made
   obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
+  obtain ⟨_, learned, made⟩ := Library.bind_ok_inv made
   obtain rfl := Library.ok_inj made
-  intro call here
-  rcases List.mem_append.mp here with here | here
-  · exact errorTakenCalls_plain learned call here
-  · obtain rfl := List.mem_singleton.mp here; trivial
+  exact List.forall_mem_cons.mpr ⟨trivial, errorTakenCalls_plain learned⟩
 
 theorem packetCalls_still {packet : fictionet_interface_packets.ToIp (Slice U8)} (named : ReasmNamed6 ip)
     (made : packetCalls up ip u now packet = ok calls) : ∀ call ∈ calls, call.Idle := by

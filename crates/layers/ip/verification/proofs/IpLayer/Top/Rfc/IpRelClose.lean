@@ -53,9 +53,9 @@ theorem IpRelPre.close_with_quiet
       rfl, fun _ member => Or.inl member⟩
   · have ht : s.host.now.val = t := hmove.resolve_left hq
     obtain ⟨ev, qa, A⟩ := IpLayerAge.ip_age pre.inv s.host.now.val pre.inv.agedLe (Nat.le_refl _)
-    obtain ⟨hrun1, hH1⟩ := pre.snoc A.step (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil A.above_nil) (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil)
-      (owedAtomic_of_ok A.inv.owedOk)
-    have hrun' : DrawsRun H ct (l ++ (es ++ [ev])) qa := by
+    obtain ⟨hrun1, hH1⟩ := pre.snoc A.step (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil A.above_nil)
+      (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil) (.still A.silent4)
+    have hrun' : DrawsRun H ct (IpLayerId4.counterOf c) (IpLayerId4.hostIds s.host) (l ++ (es ++ [ev])) qa := by
       rw [← List.append_assoc]; exact hrun1
     have hat' : (Whole.wholeAnyIds4 H ipChoices).At t (es ++ [ev]) := by
       intro x hx t' ht'

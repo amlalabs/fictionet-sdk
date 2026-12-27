@@ -1,118 +1,45 @@
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Entry
-import StackProofs.Top.Glue.PollNativeRoutedLiftPrepareStages
+import IpLayer.Top.Runs.Counted4
+import RfcFormIpReading
 
-/-! Rfc-form routed arrival observations and the whole IPv4 Redirect branch. -/
+/-! The record of a run of the routed host after one more call. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
-open IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerFrontFitting
-open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
+open Aeneas Aeneas.Std
+open fictionet_layer_ip
+open IpLayerTop
+open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls
-open StackEffect.Tx (ipMem)
-open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
+  {i : Whole.Ids4} {l es : List IpNativeRoutedEv} {h xs : List IpEv} {st' : IpEvolvedState}
 
-/-- Exact arrival clause over
-`ipNativeRoutedRfc` and `IpNativeRoutedRel`, including `Hands`, `HeldThen`,
-`refused`, `LeftOwed` control-only drops, `r.At`, and `OnTime`. -/
-def IpNativeRoutedArrives
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
-    (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
-  let m := ipTakes R MB
-  let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-  let Rel := IpNativeRoutedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor
-  ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands RfcFormIpReading.ipBack b a ∧
-    ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-      (a = .Held → HeldThen m r RfcFormIpReading.ipBackUp Rel s' (l ++ es) (h ++ [.below b]) now) ∧
-      ∀ u, a = .Up u → ∀ why, RfcFormIpReading.ipBackUp why u →
-        ∃ s'' es', m.refused s' now why = ok s'' ∧
-          Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
-          r.At (r.clock (l ++ es) now) es' ∧
-          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
-     (a = .Done ∧ (OwesPrepare m s now ∨ HeldBack m s now) ∧
-      ∃ es, r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
-        Rel s' (l ++ es) (h ++ [.offered b]) ∧
-        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
+/-- The events of one call beside the history it adds. -/
+theorem kept_native_routed_append (run : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ es) st')
+    (kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
+    (below : es.flatMap (ipNativeRoutedBelow c₀) = tookBelow RfcFormIpReading.ipReading h xs)
+    (above : es.flatMap (ipNativeRoutedAbove c₀) = tookAbove RfcFormIpReading.ipReading h xs)
+    (up : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) (es.flatMap (ipNativeRoutedUp c₀)))
+    (down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀))) :
+    Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs) where
+  allowed := let ⟨_, allowed, _⟩ := run.allowed; ⟨_, allowed⟩
+  below := by rw [List.flatMap_append, tookBelow_append, List.nil_append, kept.below]; exact congrArg _ below
+  above := by rw [List.flatMap_append, tookAbove_append, List.nil_append, kept.above]; exact congrArg _ above
+  up := by rw [Rfc.madeUp, List.flatMap_append, ups_append]; exact List.rel_append kept.up up
+  down := by rw [Rfc.madeDown, List.flatMap_append, downs_append]; exact List.rel_append kept.down down
 
-theorem kept_native_routed_append
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {l es : List IpNativeRoutedEv} {h xs : List IpEv} {st' : IpEvolvedState}
-    (hRun' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st')
-    (hKept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
-    (hB : es.flatMap (ipNativeRoutedBelow c₀) = tookBelow RfcFormIpReading.ipReading h xs)
-    (hA : es.flatMap (ipNativeRoutedAbove c₀) = tookAbove RfcFormIpReading.ipReading h xs)
-    (hU : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) (es.flatMap (ipNativeRoutedUp c₀)))
-    (hD : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀))) :
-    Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs) := by
-  have forall2_append : ∀ {α β : Type} {P : α → β → Prop} {a₁ a₂ : List α} {b₁ b₂ : List β},
-      List.Forall₂ P a₁ b₁ → List.Forall₂ P a₂ b₂ → List.Forall₂ P (a₁ ++ a₂) (b₁ ++ b₂) := by
-    intro α β P a₁ a₂ b₁ b₂ h1 h2
-    induction h1 with
-    | nil => exact h2
-    | cons hp _ ih => exact .cons hp ih
-  refine ⟨⟨st', hRun'⟩, ?_, ?_, ?_, ?_⟩
-  · change (l ++ es).flatMap (ipNativeRoutedBelow c₀) = _
-    have hkb : l.flatMap (ipNativeRoutedBelow c₀) = tookBelow RfcFormIpReading.ipReading [] h := hKept.below
-    rw [List.flatMap_append, tookBelow_append, List.nil_append, hkb, hB]
-  · change (l ++ es).flatMap (ipNativeRoutedAbove c₀) = _
-    have hka : l.flatMap (ipNativeRoutedAbove c₀) = tookAbove RfcFormIpReading.ipReading [] h := hKept.above
-    rw [List.flatMap_append, tookAbove_append, List.nil_append, hka, hA]
-  · change List.Forall₂ _ (ups (h ++ xs)) ((l ++ es).flatMap (ipNativeRoutedUp c₀))
-    rw [List.flatMap_append, ups_append]; exact forall2_append hKept.up hU
-  · change List.Forall₂ _ (downs (h ++ xs)) ((l ++ es).flatMap (ipNativeRoutedDown c₀))
-    rw [List.flatMap_append, downs_append]; exact forall2_append hKept.down hD
-
-/-- Append the exact untimed routed receive for a native no-output IPv4
-arrival that leaves the whole IP state unchanged. -/
-theorem ipNativeRoutedAt_arrive_v4_no_output
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
-    (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
-    (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (run : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (.Done, s))
-    (step : IpNativeRoutedStep c₀ st
-      (.evolved (.normal (.recv4 (wire p.val) (castOf link) .none))) st) :
-    IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
-  let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-  let t := r.clock l now
-  let b := fictionet_interface_packets.ToIp.Packet (.Ipv4 p link)
-  have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have initRuns {es endState} (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
-      (IpNativeRoutedStep c₀) (l ++ es) endState) :
-      IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) endState :=
-    runs_any_start runs
-  let ev : IpNativeRoutedEv := .evolved (.normal (.recv4 (wire p.val) (castOf link) .none))
-  have runs := atSt.runs.snoc step
-  have kept : Kept r RfcFormIpReading.ipReading (l ++ [ev]) (h ++ [.below b]) :=
-    kept_native_routed_append (initRuns runs) atSt.kept
-      (by simp [ev, b, ipNativeRoutedBelow, ipEvolvedBelow, tookBelow, RfcFormIpReading.ipReading,
-        Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_ev, ipCastOf_eq_ev])
-      (by simp [ev, ipNativeRoutedAbove, ipEvolvedAbove, tookAbove, Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [ev, b, ipNativeRoutedUp, ipEvolvedUp, ups, Whole.whole, Machines.Rfc.ofSteps])
-      (by simp [ev, b, ipNativeRoutedDown, ipEvolvedDown, downs, Whole.whole, Machines.Rfc.ofSteps])
-  have atTime : r.At t [ev] := by
-    intro x hx time atTime
-    simp only [List.mem_singleton] at hx
-    subst x
-    cases atTime
-  have related : IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ [ev]) (h ++ [.below b]) :=
-    ⟨c, e4, e6, r4, r6, st, { atSt with
-      runs := runs
-      kept := kept
-      now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero] }⟩
-  exact ⟨.Done, s, run, trivial, Or.inl ⟨[ev], fun _ => related, atTime,
-    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k value mem _ => atSt.inv.sound k value mem)
-      (initRuns runs) atSt.inv.heldNone (atSt.inv.owedFits mtu) atTime,
-    (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
+/-- Events that nothing around IP sees leave the history. -/
+theorem kept_native_routed_silent (run : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ es) st')
+    (kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
+    (silent : ∀ e ∈ es, ipNativeRoutedBelow c₀ e = [] ∧ ipNativeRoutedAbove c₀ e = [] ∧ ipNativeRoutedUp c₀ e = [] ∧
+      ipNativeRoutedDown c₀ e = []) :
+    Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) h := by
+  have none_ {β : Type} {read : IpNativeRoutedEv → List β} (nothing : ∀ e ∈ es, read e = []) : es.flatMap read = [] :=
+    List.flatMap_eq_nil_iff.mpr nothing
+  simpa using kept_native_routed_append (xs := []) run kept (none_ fun e inside => (silent e inside).1)
+    (none_ fun e inside => (silent e inside).2.1) (by rw [none_ fun e inside => (silent e inside).2.2.1]; exact .nil)
+    (by rw [none_ fun e inside => (silent e inside).2.2.2]; exact .nil)
 
 end StackGlue.Poll

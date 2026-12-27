@@ -20,7 +20,7 @@ def Completes6 (k : Key) (r : Reassembly) (full : List UInt8) (group : Bool) : P
     group = z.linkGroup
 
 variable {cfg : HostConfig} {ch : Choices} {k : Key} {r : Reassembly} {full : List UInt8} {group : Bool}
-  {q q' qx qy qy' : Whole.State} {t : Nat}
+  {q q' qx qy qy' : Whole.State} {t : Nat} {c : Config} {i i' : Whole.Ids4}
 
 /-- `qx` is `qy` with the finished reassembly `r` of `k` still in it, held. -/
 structure WithHeld (k : Key) (r : Reassembly) (qx qy : Whole.State) : Prop where
@@ -90,37 +90,45 @@ theorem WithHeld.expiry (h : WithHeld k r qx qy) {e : Whole.Ev} (expiry : IpLaye
     · exact (without_other mem rest apart).2
     · simp [none_]
 
+/-- An event does the same to the counters of IPv4 Identifications in both. -/
+theorem WithHeld.ids (h : WithHeld k r qx qy) {qx' : Whole.State} (h' : WithHeld k r qx' qy') {e : Whole.Ev}
+    (step : IpLayerId4.IdsStep c qy i e qy' i') : IpLayerId4.IdsStep c qx i e qx' i' := by
+  rw [h.state_eq, h'.state_eq]
+  exact step
+
 /-- So does every one that a run ends. -/
 theorem WithHeld.expiries (h : WithHeld k r qx qy) {pre : List Whole.Ev}
-    (runs : Machines.Rfc.Runs (· = qy) (Whole.Step cfg ch) pre qy')
-    (expiries : ∀ e ∈ pre, IpLayerExpire.ExpiryAt e t) :
-    ∃ qx', Machines.Rfc.Runs (· = qx) (Whole.Step cfg ch) pre qx' ∧ WithHeld k r qx' qy' := by
-  induction runs with
-  | nil start => subst start; exact ⟨qx, .nil rfl, h⟩
-  | snoc before step ih =>
-    obtain ⟨mid, ran, held⟩ := ih fun e inside => expiries e (List.mem_append_left _ inside)
-    obtain ⟨qx', last, held', -⟩ := held.expiry (expiries _ (List.mem_append_right _ List.mem_cons_self)) step
-    exact ⟨qx', ran.snoc last, held'⟩
+    (run : IpLayerId4.IdsRun cfg c qy i pre qy' i') (expiries : ∀ e ∈ pre, IpLayerExpire.ExpiryAt e t) :
+    ∃ qx', IpLayerId4.IdsRun cfg c qx i pre qx' i' ∧ WithHeld k r qx' qy' := by
+  unfold IpLayerId4.IdsRun at run
+  generalize last : (qy', i') = p at run
+  induction run generalizing qy' i' with
+  | nil start => cases last.trans start; exact ⟨qx, .nil, h⟩
+  | snoc _ step ih =>
+    subst last
+    obtain ⟨mid, ran, held⟩ := ih (fun e inside => expiries e (List.mem_append_left _ inside)) rfl
+    obtain ⟨qx', moved, held', -⟩ := held.expiry (expiries _ (List.mem_append_right _ List.mem_cons_self)) step.1
+    exact ⟨qx', ran.snoc moved (held.ids held' step.2), held'⟩
 
 /-- The events `es` at `t` from `q` to `q'`: each packet put together is a fragment of the next reassembly, after the
-expiry of those past their deadline. -/
-structure Turns6 (cfg : HostConfig) (ch : Choices) (t : Nat) (q : Whole.State) (es : List Whole.Ev) (q' : Whole.State) :
-    Prop where
-  runs : Machines.Rfc.Runs (· = q) (Whole.Step cfg ch) es q'
+expiry of those past their deadline. They take the counters of IPv4 Identifications from `i` to `i'`. -/
+structure Turns6 (cfg : HostConfig) (c : Config) (t : Nat) (q : Whole.State) (i : Whole.Ids4) (es : List Whole.Ev)
+    (q' : Whole.State) (i' : Whole.Ids4) : Prop where
+  ids : IpLayerId4.IdsRun cfg c q i es q' i'
   events : ∀ e ∈ es, IpLayerExpire.ExpiryAt e t ∨
     ∃ k full group position field, e = .completeReasmFrag6 t k full group position field
 
 /-- No such event. -/
-theorem Turns6.nil : Turns6 cfg ch t q [] q := ⟨.nil rfl, fun _ inside => by cases inside⟩
+theorem Turns6.nil : Turns6 cfg c t q i [] q i := ⟨.nil, fun _ inside => by cases inside⟩
 
 /-- One turn ahead of others: the expiry, then the packet kept as a fragment. -/
-theorem Turns6.cons {pre es : List Whole.Ev} {qp q1 : Whole.State} {position field : Nat}
-    (expired : Machines.Rfc.Runs (· = q) (Whole.Step cfg ch) pre qp)
+theorem Turns6.cons {pre es : List Whole.Ev} {qp q1 : Whole.State} {ip i1 : Whole.Ids4}
+    {position field : Nat} (expired : IpLayerId4.IdsRun cfg c q i pre qp ip)
     (expiries : ∀ e ∈ pre, IpLayerExpire.ExpiryAt e t)
-    (kept : Whole.Step cfg ch qp (.completeReasmFrag6 t k full group position field) q1)
-    (rest : Turns6 cfg ch t q1 es q') :
-    Turns6 cfg ch t q (pre ++ [.completeReasmFrag6 t k full group position field] ++ es) q' where
-  runs := IpLayerExpire.runs_append (expired.snoc kept) rest.runs
+    (kept : Whole.Step cfg ipChoices qp (.completeReasmFrag6 t k full group position field) q1) (idle : ip.Idle i1)
+    (rest : Turns6 cfg c t q1 i1 es q' i') :
+    Turns6 cfg c t q i (pre ++ [.completeReasmFrag6 t k full group position field] ++ es) q' i' where
+  ids := IpLayerExpire.runs_append (expired.snoc kept (.silent rfl idle)) rest.ids
   events := fun e inside => by
     rcases List.mem_append.mp inside with inside | inside
     · rcases List.mem_append.mp inside with inside | inside
@@ -129,8 +137,8 @@ theorem Turns6.cons {pre es : List Whole.Ev} {qp q1 : Whole.State} {position fie
     · exact rest.events e inside
 
 /-- They take nothing from another layer, give it nothing, and happen at `t`. -/
-theorem Turns6.quiet {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {es : List Whole.Ev}
-    (turns : Turns6 cfg ch t q es q') : ∀ e ∈ es, IpLayerExpire.QuietAt c e4 e6 g4 g6 e t := fun e inside => by
+theorem Turns6.quiet {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {es : List Whole.Ev}
+    (turns : Turns6 cfg c t q i es q' i') : ∀ e ∈ es, IpLayerExpire.QuietAt c e4 e6 g4 g6 e t := fun e inside => by
   rcases turns.events e inside with expiry | ⟨k, full, group, position, field, rfl⟩
   · exact expiry.quiet c e4 e6 g4 g6
   · exact { below := rfl, above := rfl, up := rfl, down := rfl, time := rfl }
@@ -138,26 +146,27 @@ theorem Turns6.quiet {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- What becomes of the fragment that `q1` has taken, with `s'` and the answer `a`: after the turns its reassembly
-takes, it waits, its packet is held for delivery, or the reassembly ends in silence. -/
+takes, it waits, its packet is held for delivery, or the reassembly ends in silence. The turns take the counters of IPv4
+Identifications from `i` to those of `s'`. -/
 def Settles6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (tableOk : List (Key × Reassembly) → Prop) (heldOk : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Whole.State → Prop)
-    (q q1 : Whole.State)
+    (q q1 : Whole.State) (i : Whole.Ids4)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
-  ∃ es qn, Turns6 (hostOf c e4 e6 g4 g6) ipChoices t q1 es qn ∧
+  ∃ es qn, Turns6 (hostOf c e4 e6 g4 g6) c t q1 i es qn (IpLayerId4.hostIds s'.host) ∧
     ((a = .Done ∧ IpInv mem c e4 e6 g4 g6 s' qn ∧ tableOk qn.reasm ∧ qn.sent4 = q.sent4) ∨
      (a = .Done ∧ ∃ ag qa ev q2, AgedRun6 c e4 e6 g4 g6 t qn ag qa ev ∧
        SilentStep6 mem c e4 e6 g4 g6 t s' q tableOk qa ev q2) ∨
      (a = .Held ∧ heldOk s' qn ∧ qn.sent4 = q.sent4))
 
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+  {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
   {tableOk before after : List (Key × Reassembly) → Prop}
   {heldOk heldBefore heldAfter : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Whole.State → Prop} {q1 q0 : Whole.State}
   {a : fictionet_core.layer.Arrival
@@ -169,36 +178,39 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- The fragment waits. -/
 theorem Settles6.waits (inv : IpInv mem c e4 e6 g4 g6 s' q1) (table : tableOk q1.reasm) (sent : q1.sent4 = q.sent4) :
-    Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q q1 .Done s' := ⟨[], q1, .nil, .inl ⟨rfl, inv, table, sent⟩⟩
+    Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q q1 (IpLayerId4.hostIds s'.host) .Done s' :=
+  ⟨[], q1, .nil, .inl ⟨rfl, inv, table, sent⟩⟩
 
 /-- Its reassembly ends in silence. -/
 theorem Settles6.silent (ends : ∃ ag qa ev q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ev ∧
     SilentStep6 mem c e4 e6 g4 g6 t s' q tableOk qa ev q2) :
-    Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q q1 .Done s' := ⟨[], q1, .nil, .inr (.inl ⟨rfl, ends⟩)⟩
+    Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q q1 (IpLayerId4.hostIds s'.host) .Done s' :=
+  ⟨[], q1, .nil, .inr (.inl ⟨rfl, ends⟩)⟩
 
 /-- Its packet is held for delivery. -/
 theorem Settles6.held (held : heldOk s' q1) (sent : q1.sent4 = q.sent4) :
-    Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q q1 .Held s' := ⟨[], q1, .nil, .inr (.inr ⟨rfl, held, sent⟩)⟩
+    Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q q1 (IpLayerId4.hostIds s'.host) .Held s' :=
+  ⟨[], q1, .nil, .inr (.inr ⟨rfl, held, sent⟩)⟩
 
 /-- Other facts about the table and the held packet do not change the events. -/
 theorem Settles6.map (table : ∀ qr, before qr → after qr) (held : ∀ s q, heldBefore s q → heldAfter s q)
-    (h : Settles6 mem c e4 e6 g4 g6 t before heldBefore q q1 a s') :
-    Settles6 mem c e4 e6 g4 g6 t after heldAfter q q1 a s' := by
+    (h : Settles6 mem c e4 e6 g4 g6 t before heldBefore q q1 i a s') :
+    Settles6 mem c e4 e6 g4 g6 t after heldAfter q q1 i a s' := by
   obtain ⟨es, qn, turns, ⟨done, inv, ok, sent⟩ | ⟨done, ag, qa, ev, q2, aged, silent⟩ | ⟨held_, ok, sent⟩⟩ := h
   · exact ⟨es, qn, turns, .inl ⟨done, inv, table _ ok, sent⟩⟩
   · exact ⟨es, qn, turns, .inr (.inl ⟨done, ag, qa, ev, q2, aged, { silent with table := table _ silent.table }⟩)⟩
   · exact ⟨es, qn, turns, .inr (.inr ⟨held_, held _ _ ok, sent⟩)⟩
 
 /-- The fragment waits, its reassembly ends, or its packet is held. -/
-theorem Settles6.answers (h : Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q q1 a s') : a = .Done ∨ a = .Held := by
+theorem Settles6.answers (h : Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q q1 i a s') : a = .Done ∨ a = .Held := by
   obtain ⟨_, _, _, ⟨done, _⟩ | ⟨done, _⟩ | ⟨held, _⟩⟩ := h
   · exact .inl done
   · exact .inl done
   · exact .inr held
 
 /-- The same since a state with the same records of sent datagrams. -/
-theorem Settles6.since (h : Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q0 q1 a s') (sent : q0.sent4 = q.sent4) :
-    Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q q1 a s' := by
+theorem Settles6.since (h : Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q0 q1 i a s') (sent : q0.sent4 = q.sent4) :
+    Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q q1 i a s' := by
   obtain ⟨es, qn, turns, ⟨done, inv, ok, same⟩ | ⟨done, ag, qa, ev, q2, aged, silent⟩ | ⟨held, ok, same⟩⟩ := h
   · exact ⟨es, qn, turns, .inl ⟨done, inv, ok, same.trans sent⟩⟩
   · exact ⟨es, qn, turns, .inr (.inl ⟨done, ag, qa, ev, q2, aged, { silent with sent4_eq := silent.sent4_eq.trans sent }⟩)⟩
@@ -206,24 +218,25 @@ theorem Settles6.since (h : Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q0 q1 a 
 
 /-- A packet put together that is kept as a fragment settles as that fragment does. -/
 theorem Completes6.settles (done : Completes6 k r full group) (h : WithHeld k r qx qy) {pre : List Whole.Ev}
-    (expired : Machines.Rfc.Runs (· = qy) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) pre q0)
+    {i0 i1 : Whole.Ids4} (expired : IpLayerId4.IdsRun (hostOf c e4 e6 g4 g6) c qy i pre q0 i0)
     (expiries : ∀ e ∈ pre, IpLayerExpire.ExpiryAt e t) {position field : Nat}
     (kept : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 (.frag6 t full group position field) q1)
-    (sent : q0.sent4 = q.sent4) (rest : Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q0 q1 a s') :
-    Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q qx a s' := by
+    (idle : i0.Idle i1) (sent : q0.sent4 = q.sent4)
+    (rest : Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q0 q1 i1 a s') :
+    Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q qx i a s' := by
   obtain ⟨qp, ran, still⟩ := h.expiries expired expiries
   obtain ⟨es, qn, turns, ends⟩ := rest.since sent
-  exact ⟨_, qn, .cons ran expiries (done.kept still kept) turns, ends⟩
+  exact ⟨_, qn, .cons ran expiries (done.kept still kept) idle turns, ends⟩
 
 /-- One that is a fragment to drop ends its reassembly in silence, after the expiry before it. -/
 theorem Completes6.settles_dropped (done : Completes6 k r full group) (h : WithHeld k r qx qy) {pre : List Whole.Ev}
-    (expired : Machines.Rfc.Runs (· = qy) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) pre q0)
+    (expired : IpLayerId4.IdsRun (hostOf c e4 e6 g4 g6) c qy i pre q0 (IpLayerId4.hostIds s'.host))
     (expiries : ∀ e ∈ pre, IpLayerExpire.ExpiryAt e t) (silent : Recv6 (hostOf c e4 e6 g4 g6) full group .none)
     (no_echo : ¬ ∃ position, Accepted6 (hostOf c e4 e6 g4 g6) full 58 position)
     (why : ∀ position, Frag6Input (hostOf c e4 e6 g4 g6) full position →
       FragDrop6 (hostOf c e4 e6 g4 g6) ipChoices full position)
     (sent : q0.sent4 = q.sent4) (inv : IpInv mem c e4 e6 g4 g6 s' q0) (ok : tableOk q0.reasm) :
-    Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q qx .Done s' := by
+    Settles6 mem c e4 e6 g4 g6 t tableOk heldOk q qx i .Done s' := by
   obtain ⟨qp, ran, still⟩ := h.expiries expired expiries
   exact ⟨pre, qp, ⟨ran, fun e inside => .inl (expiries e inside)⟩, .inr (.inl ⟨rfl, [], qp, _, q0, AgedRun6.nil,
     { step := done.dropped still silent no_echo why, below := rfl, above := rfl, up := rfl, down := rfl, time := .inl rfl,

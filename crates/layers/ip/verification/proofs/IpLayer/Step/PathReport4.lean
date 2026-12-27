@@ -56,7 +56,7 @@ theorem path_report_v4
     (hd : t.destination = .V4 d)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hnow : min now.val (U64.max - 1) ≤ s.host.now.val) :
-    ∃ s' q', Ip.path_too_big mem s now t = ok s' ∧ s'.host.now = s.host.now ∧
+    ∃ s' q', Ip.path_too_big mem s now t = ok s' ∧ s'.host.now = s.host.now ∧ s'.host.ident4 = s.host.ident4 ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.pathTooBig s.host.now.val (RfcFormIpReading.ipReportOf t)) q' ∧
       IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged := by
@@ -93,7 +93,7 @@ theorem path_report_v4
   have hmtu4 : (hostOf c e4 e6 g4 g6).mtu4 = s.host.config.mtu.val := by
     rw [hcfg]; rfl
   refine ⟨{ s with host := { s.host with pmtu4 := p, has_pmtu4 := learned } },
-    { q with paths := q.paths, pmtu4 := c4 }, by rw [hrun, hlower, bind_ok], rfl, ?_, ?_, rfl, rfl⟩
+    { q with paths := q.paths, pmtu4 := c4 }, by rw [hrun, hlower, bind_ok], rfl, rfl, ?_, ?_, rfl, rfl⟩
   · refine ⟨q.paths, c4, ?_, rfl⟩
     unfold Whole.PathReported
     rw [hr6]

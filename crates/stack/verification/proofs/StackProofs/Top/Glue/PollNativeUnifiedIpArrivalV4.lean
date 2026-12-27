@@ -106,7 +106,7 @@ theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 
     {a : StackDriven.IpState R MB} {q : Whole.State} {l' : List IpNativeRoutedEv} {h' : List IpEv}
     (settled : SameSettled s a)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 a q)
-    (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l' { st with q := q })
+    (runs : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor (IpLayerId4.hostIds a.host) l' { st with q := q })
     (kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l' h')
     (latest : a.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l')
     (errors : ErrorsCounted a.host.limit4 a.host.now.val (errorTimes4 l'))
@@ -193,7 +193,8 @@ theorem ipNativeUnifiedAt_arrive_v4_quiet {l₀ : List IpNativeRoutedEv}
   exact RoutedV4Arrival.arrives (atSt.routedV4View_quiet (l₀ := l₀)) base ready (.refl s)
     { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq
       sound := fun k r member _ => atSt.inv.sound k r member
-      errors := fun _ => atSt.now_eq.symm ▸ atSt.errors, control := fun _ => atSt.control, left := fun _ => atSt.left
+      errors := fun _ => show ErrorsCounted _ s.host.now _ from atSt.now_eq ▸ atSt.errors,
+      control := fun _ => atSt.control, left := fun _ => atSt.left
       plain := fun _ taken => have ⟨stored, routes, hops⟩ := atSt.defaultHops taken; ⟨atSt.noRedirect taken, stored, ⟨routes.gateway, routes.learned⟩, hops⟩
       tail := htail }
     (fun left => atSt.waiting_of_leftOwed now clock left) run arrival

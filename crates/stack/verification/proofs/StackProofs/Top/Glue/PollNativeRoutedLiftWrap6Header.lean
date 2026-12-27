@@ -74,7 +74,7 @@ theorem ipNativeRoutedInv_wrap6_of_header
       (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       s'.host.now.val = max (callTime now) s.host.now.val ∧
-      Last6Fresh r6 s' ∧ redirOf s'.host = redirOf s.host ∧
+      Last6Fresh r6 s' ∧ redirOf s'.host = redirOf s.host ∧ s'.host.ident4 = s.host.ident4 ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' after ∧
       IpNativeRoutedStep c₀ st ev { st with q := after } := by
   set dst := core.num.U128.from_be_bytes da
@@ -84,7 +84,7 @@ theorem ipNativeRoutedInv_wrap6_of_header
   obtain ⟨selected, hLongest, hHopEq⟩ := hConf
   have houtLen40 : out.length = 40 + rq.payload.val := outSize.trans hBytes40
   obtain ⟨out', hwb⟩ := args.write e4 g4 g6 r4 nh out (by omega) (by omega)
-  obtain ⟨host', hWrap, hNow', _, hRedir, hFresh', hInv'⟩ :=
+  obtain ⟨host', hWrap, hNow', _, hRedir, hIdent, hFresh', hInv'⟩ :=
     ipNativeEvolvedInv_wrap6_exact_with_redirect inv (fun _ => hMono) args.source destination hwb.write_eq
   let s' : StackDriven.IpState R MB := { s with host := host' }
   let frame : StackBoundary.Frame :=
@@ -143,7 +143,7 @@ theorem ipNativeRoutedInv_wrap6_of_header
       ⟨s.host.now, aged.symm, view.taking _⟩ hLongestReq
     simpa only [hHostCfg] using replay
   refine ⟨selected, s', out', hWrap, hwb.length_eq, by simpa only [hLenVal] using hwb.drop_eq,
-    hNow', hFresh', hRedir, hInvAfter, ?_⟩
+    hNow', hFresh', hRedir, hIdent, hInvAfter, ?_⟩
   rw [hLenVal]
   exact ⟨step, IpEvolvedEv.noEnd4 rfl⟩
 

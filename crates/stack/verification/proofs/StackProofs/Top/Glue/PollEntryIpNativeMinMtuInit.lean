@@ -272,7 +272,6 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
             (by rw [hsEq]; show 0 < ip0.reasm.count.val; rw [hr0, hnew0.count_eq, hneed_sl]; exact hslots_pos)
             (by rw [hsEq]; show 0 < owed.count.val; rw [rI.countEq, hneed_msg]; exact hmsg_pos)).1
       ident4Key := by rw [hsEq]; rfl
-      sent4Ids := Ipv4IdCountedHistory.empty (by rw [hsEq]; exact IpLayerId4.counters_new _)
       heldNone := rfl
       routes4Len := by rw [hsEq]; show (0#usize : Usize).val ≤ 8; decide
       routes4Take := by rw [hsEq]; show (wH.rt4Back wH.rt4Filled).val.take (0#usize : Usize).val = []; rfl

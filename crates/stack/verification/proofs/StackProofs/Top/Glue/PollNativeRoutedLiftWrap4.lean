@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
-import StackProofs.Top.Glue.PollEntryIpNativeHeader
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
+import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollStaticRouteSendReplay
 
 /-! Lifted IPv4 `Ip.wrap`, lookup, clock, `Later`, and static-route send-replay
@@ -62,6 +63,7 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
       q' = { q with sent4 := q.sent4 ++ [(host_new.now.val, cfg.mdl, dg)] } ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q' ∧
       redirOf host_new = redirOf s.host ∧
+      IpLayerId4.IdsStep c q (IpLayerId4.hostIds s.host) ev q' (IpLayerId4.hostIds host_new) ∧
       StaticRouteSendReplay4 cfg q (redirOf s.host) ev q' := by
   dsimp only
   set src32 := core.num.U32.from_be_bytes sa
@@ -72,9 +74,10 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
   have hmost4_eq : most4' = most4 := by simpa using cap'.symm.trans hmost4_cap
   subst hmost4_eq
   set e4slot := IpLayerPmtu.pathSlot4 entries s.host.path_mtu_entries.1.val dst32 with he4slot
-  have hslotFloor : e4slot.mtu ≠ 0#u16 → 68 ≤ e4slot.mtu.val :=
-    IpLayerPmtu.pathSlot4_floor entries _ dst32 (fun row hmem hne => (pmtuFloor row hmem hne).1)
   have h68m := (nativeConfigOk_mtu4_ge_68 hinv.cfgOk).1
+  have hslotFloor : e4slot.mtu ≠ 0#u16 → 68 ≤ e4slot.mtu.val :=
+    IpLayerPmtu.pathSlot4_floor entries _ dst32 (fun row hmem hne =>
+      (le_min (by decide) (by rw [hinv.cfgEq]; exact h68m)).trans (pmtuFloor row hmem hne).1)
   have hmost4_link : most4'.val ≤ c.mtu.val - 20 := by rw [most4Value, hinv.pmax.payload4]; split <;> omega
   have cacheLimit : q.pmtu4.limit c.mtu.val dst32.bv = most4'.val + 20 := by
     rw [← IpLayerPmtu.limit_estimates4, pmtuRead, aged, ← IpLayerPmtu.ipv4CacheAt_eq_N,
@@ -83,7 +86,7 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
     · have h68 := hslotFloor holds.1; simp only [← he4slot, holds, ↓reduceIte]; omega
     · simp only [← he4slot, holds, ↓reduceIte]; omega
   obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, hnow_eff, _, hbuilt,
-      henc, htot, htos, huniq', hredir_n, hmkInv⟩ :=
+      henc, htot, htos, hids, hredir_n, hmkInv⟩ :=
     ipNativeEvolvedInv_wrap4_core hinv pmtuView hsrc_eq hdst_eq httl_nz hsrc_ok hdst0 hdst_nlb
       (hle_pay.trans hmost4_link) now out hout_val
   let req := sendOf rq (wire (out.val.drop 20))
@@ -122,7 +125,7 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
       (fun h => by simp [cfg, hostConfigTaking, hostConfigWithStatic, hostOf, RfcFormIpReading.ipHostOf] at h)
       (Or.inl ⟨hfit, rfl⟩) (hkey_eq.symm ▸ hfirst) hhands (hostOf_mdl_pos c e4 e6 g4 g6)
   exact ⟨host_new, out', dg, _, hwrap, hlen, hdrop, hnow_new, rfl,
-    hmkInv q.paths hinv.paths rfl, hredir_n, replay⟩
+    hmkInv q.paths hinv.paths rfl, hredir_n, hids _ _ _, replay⟩
 
 end RoutedLiftWrap4
 

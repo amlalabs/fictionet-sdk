@@ -1,5 +1,5 @@
 import IpLayer.Top.Rfc.IpMeetsRfcAux
-import IpLayer.Lemmas.Id4.Counted
+import IpLayer.Lemmas.Id4.Drained
 import LayerRfc.OtherRuns
 import RfcFormIpAcquisitionCompletion
 
@@ -7,12 +7,12 @@ import RfcFormIpAcquisitionCompletion
 
 The proofs about IP work on `Whole.wholeAnyIds4`, `rfc/ip`'s host with the IPv4 Identification rule
 left out. Here the rule comes back as `Ipv4IdentificationCounted`, over the counters the host itself
-picks (`ipIdCounter`): every log a related state has reached meets it (`IpRestable.counted`), and so
+picks (`ipIdCounter`): every log a related state has reached meets it (`IpRestable.allowed`), and so
 does every way the host comes to rest from there (`IpRestable.finish`), so the layer meets
 `Whole.wholeExceptIds4` (`ip_meets_rfc_exceptIds4`). -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble IpLayerSend
+open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble IpLayerSend IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 set_option autoImplicit false
 
@@ -89,27 +89,12 @@ theorem ipRfcIds4_controls {config : Config} {H : Whole.Hosts} (l : List Whole.E
   fun p run => c p.1 (runs_of_ids4 run)
 
 /-- The host picks its counters by the key it was built with. -/
-theorem ipIdCounter_eq
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (hc : GatewayOf c₀ c)
-    (inv : IpInv0 mem c e4 e6 g4 g6 s q) :
-    ipIdCounter c₀ = EndpointsProofs.ipv4IdCounter s.host.ident4.key 64 := by
+theorem ipIdCounter_eq {c₀ c : Config} (hc : GatewayOf c₀ c) : counterOf c = ipIdCounter c₀ := by
   have same : c.ipv4_id_key = c₀.ipv4_id_key := by
     unfold GatewayOf at hc
     rw [hc]
-  rw [ipIdCounter, inv.ident4Key, same, IpEffect.id4_BUCKETS_eq]
+  rw [ipIdCounter, counterOf, same, IpEffect.id4_BUCKETS_eq]
   rfl
-
-/-- The run of a restable log meets the rule of the counters the host picks. -/
-theorem IpRestable.counted
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
-    {ct : Whole.State → Prop} {l : List Whole.Ev} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {q : Whole.State} (hc : GatewayOf c₀ c) (run : DrawsRun H ct l q)
-    (inv : IpInv0 mem c e4 e6 g4 g6 s q) : CountedRun H ct (ipIdCounter c₀) l q := by
-  rw [ipIdCounter_eq hc inv]
-  exact run.counted inv.sent4Ids.counted inv.sent4Ids.ordered
 
 /-- What the counters' rule asks at the log of a related state: the RFC allows it. -/
 theorem IpRestable.allowed
@@ -117,12 +102,13 @@ theorem IpRestable.allowed
     {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {l : List Whole.Ev} (r : IpRestable mem H c₀ e4 g4 g6 ct l) :
     (ipRfcIds4 c₀ H).Allowed l := by
-  obtain ⟨c, e6, s, q, hc, run, -, inv⟩ := r
-  obtain ⟨a, runs⟩ := (IpRestable.counted hc run inv).rfc
+  obtain ⟨c, e6, s, q, hc, run, -⟩ := r
+  rw [ipIdCounter_eq hc] at run
+  obtain ⟨a, runs⟩ := run.rfc
   exact ⟨Whole.leftOutIds4_uniqueEach H ipChoices, _, runs⟩
 
-theorem finished_of_counted {config : Config} {H : Whole.Hosts} {ct : Whole.State → Prop}
-    {l : List Whole.Ev} {q : Whole.State} (run : CountedRun H ct (ipIdCounter config) l q)
+theorem finished_of_draws {config : Config} {H : Whole.Hosts} {ct : Whole.State → Prop} {i : Whole.Ids4}
+    {l : List Whole.Ev} {q : Whole.State} (run : DrawsRun H ct (ipIdCounter config) i l q)
     (owed : q.owed = []) (reasm : q.reasm = []) (held : q.held = none)
     (time : IpLayerRuns.OnTimeLog H ipChoices l) : (ipRfcIds4 config H).Finished l := by
   obtain ⟨a, runs⟩ := run.rfc
@@ -137,11 +123,12 @@ theorem IpRestable.finish
     (rec : (Whole.wholeAnyIds4 H ipChoices).Recoverable l t) : (ipRfcIds4 c₀ H).Recoverable l t := by
   obtain ⟨c, e6, s, q, hc, run, now, inv⟩ := r
   obtain ⟨time, due⟩ := not_overdue_of_recoverable_sound H l q run.runs (fun k r m _ => inv.sound k r m) t rec
-  obtain ⟨ext, q', own, from', fin, keep⟩ := drain_of_not_overdue mem H c e4 e6 g4 g6 s l q now run.runs inv
-    time t due (CountedRun H ct (ipIdCounter c₀))
-    (countedRun_drainKeeps (hostOf_mdl_pos c e4 e6 g4 g6) owedFrameOk_atomic)
-    (IpRestable.counted hc run inv)
-  exact ⟨ext, own, from', finished_of_counted keep fin.owed_nil fin.reasm_nil fin.held_none fin.on_time⟩
+  rw [ipIdCounter_eq hc] at run
+  obtain ⟨ext, q', own, from', fin, _, _, rest, -⟩ := drain_of_not_overdue mem H c e4 e6 g4 g6 s l q now run.runs inv
+    time t due (DrawsRunBy H ct (ipIdCounter c₀))
+    (drawsRunBy_drainKeeps (hostOf_mdl_pos c e4 e6 g4 g6) fun _ ok => ok.2)
+    (fun le ⟨i, run, early⟩ => ⟨i, run, early.trans le⟩) ⟨_, run, le_rfl⟩
+  exact ⟨ext, own, from', finished_of_draws rest fin.owed_nil fin.reasm_nil fin.held_none fin.on_time⟩
 
 /-- An arrival that holds a datagram is on time under the counters' rule. -/
 theorem IpHeldRests.finish
@@ -232,7 +219,7 @@ theorem ip_meets_rfc_exceptIds4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
     (fun {s l h w} rel wake never rec quiet => by
       obtain ⟨c, e6, hc, q, hrq⟩ := rel
       exact ip_quiet_end mem hrq.inv wake never fun owed reasm =>
-        finished_of_counted (IpRestable.counted hc hrq.runs hrq.inv.toIpInv0) owed reasm hrq.inv.heldNone
+        finished_of_draws (ipIdCounter_eq hc ▸ hrq.runs) owed reasm hrq.inv.heldNone
           (not_overdue_of_recoverable mem H c e4 e6 g4 g6 s l q hrq.runsInit hrq.inv _ rec).1)
     ipRfcIds4_controls (fun rel => rel.restable.finish)
     (fun now b rel ran => ip_arrives_held mem H c₀ e4 g4 g6 hH now b rel ran)

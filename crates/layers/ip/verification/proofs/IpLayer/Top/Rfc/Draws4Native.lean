@@ -29,11 +29,10 @@ theorem IpRelHosts.follows4
     (run : Machines.Rfc.Runs (Whole.StartDraws4 H) (Whole.StepDraws4 keeps H ipChoices) l p) (b : Nat) :
     Ipv4IdFollows (IpLayerId4.counters s.host.ident4 b) (lastDraw4 (ipIdCounter c₀) b p.2.drawn) := by
   obtain ⟨c, e6, hc, q, hrq⟩ := rel
-  obtain ⟨a, own, agree⟩ := hrq.runs
-  have drawn := Whole.drawn_of_steps (fun _ s => s.2) (fun _ _ _ s => s) own
-  rw [Whole.drawn_of_runs run, ← drawn, ipIdCounter_eq hc hrq.inv.toIpInv0,
-    agree.drawn.lastDraw]
-  exact hrq.inv.sent4Ids.follows b
+  obtain ⟨a, own, -, counted⟩ := hrq.runs
+  have drawn := Whole.drawn_of_steps (fun _ s => s.1.2.2) (fun _ _ _ s => ⟨s.1, s.2.1⟩) own
+  rw [Whole.drawn_of_runs run, ← drawn, ← ipIdCounter_eq hc]
+  exact counted.follows b
 
 /-- **Every host `Ip.build` makes draws its IPv4 Identifications where the spec's record does.** One
 relation holds of the built host, meets `rfc/ip` with the counters' rule, and in each of its states the

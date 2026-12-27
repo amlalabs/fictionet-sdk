@@ -29,6 +29,7 @@ structure SetAnyIpPost
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
   set_eq : Ip.set_any_ip mem s now on = ok s'
   clock : s'.host.now = s.host.now
+  ident4_eq : s'.host.ident4 = s.host.ident4
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.setAnyIp on) q'
   inv : IpInv mem { c with any_ip := on } e4 e6 g4 g6 s' q'
 
@@ -85,7 +86,6 @@ theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   case base.last6 => exact hinv.last6
   case base.icmpSizeMtu => dsimp only; rw [size]; exact hinv.icmpSizeMtu
   case base.paths => exact hinv.paths
-  case base.sent4Ids => exact hinv.sent4Ids
   case base.expiry6Min => exact hinv.expiry6Min
   case base.expiry4Min => exact hinv.expiry4Min
   case base.dataRoom => exact hinv.dataRoom
@@ -130,6 +130,7 @@ theorem set_any_ip_spec
   refine ⟨{ s with host := last }, { q with anyIp := on }, {
     set_eq := ?_
     clock := by rw [final]
+    ident4_eq := by rw [final]
     step := rfl
     inv := ?_ }⟩
   · unfold Ip.set_any_ip

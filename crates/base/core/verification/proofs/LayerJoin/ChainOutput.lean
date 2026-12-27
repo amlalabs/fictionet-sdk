@@ -692,7 +692,7 @@ theorem chain_prepare {headerUp : Option (U → Prop)} (retries : JoinCalls lo.L
 takes refusals of what it hands up, its upper layer is lawful and refuses
 only with refusals that hold the record it was given, as the lower layer
 reads them, and their lengths add up inside a `usize`. -/
-theorem chain_lawful (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
+theorem chain_lawful (lessons : HeldLessons up tells learns I₁ I₂ backU okT valid)
     (retries : JoinCalls lo.LayerInst up.LayerInst I₂) (res : JoinResolution lo up I₁ I₂ okT)
     (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL) (ha : Answers lo backM I₁ okT okL)
     (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU) (hpu : PadsNothing up (fun t => ∃ h, I₂ t h))
@@ -721,7 +721,7 @@ structure JoinLessons (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
     (I₂ : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop)
     (backM : Ur → Ab → Prop) (backU : Ur' → Ab' → Prop)
     (okT : U64 → Prop) (valid : Lesson → Prop) : Prop
-    extends HeldLessons lo up tells learns I₁ I₂ backM backU okT valid where
+    extends HeldLessons up tells learns I₁ I₂ backU okT valid where
   compat : ∀ {u u' v o h now why}, okT now → learns.learned u = ok (o,u') →
     up.refused u now why = ok v → I₂ v h → ∃ v', up.refused u' now why = ok v' ∧ I₂ v' h
 
@@ -737,7 +737,6 @@ theorem JoinLessons.of_stutter
     JoinLessons lo up tell read I₁ I₂ backM backU okT (fun _ => False) where
   learned := fun {s h} kept => ⟨none, s, stutter s, kept, by simp⟩
   told := fun _ _ impossible => False.elim impossible
-  release := fun _ _ _ _ impossible => False.elim impossible
   held := fun {s h now} _ held => ⟨none, s, stutter s, held, by simp⟩
   compat := by
     intro s s' v o h now why _ learned answer kept

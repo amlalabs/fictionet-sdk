@@ -94,7 +94,7 @@ theorem v4Expirable_of_reasmInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
     (h : ReasmInv mem (hostOf c e4 e6 g4 g6) r qr) :
     ∀ k x, (k, x) ∈ qr → (∃ s d p i, k = .v4 s d p i) →
       ∀ redir st, PathsInv c redir st → RedirUsable e4 c redir →
-        V4ExpirableWith (hostOf c e4 e6 g4 g6) st (OwedFrameOk c e4 e6 g4 g6 redir) x := by
+        V4ExpirableWith (hostOf c e4 e6 g4 g6) st (RestFrameOk c e4 e6 g4 g6 redir) x := by
   intro k x hk hv4 redir st hp hru
   obtain ⟨ss, bs, hsl⟩ := h.wf.memSlices
   obtain ⟨-, -, found⟩ := h.matchSlices ss bs hsl.slots_ref hsl.memory_ref
