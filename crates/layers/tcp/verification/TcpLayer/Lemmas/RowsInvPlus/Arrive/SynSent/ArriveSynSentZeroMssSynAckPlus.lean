@@ -288,7 +288,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
   obtain ⟨cm0, resetRun0, -, -⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    { rowC with owes := true } notSynRecv
+    { rowC with owes := true } notSynRecv (congrArg TcpLayerReset.closeReport state)
   have nativeArrive := TcpLayerTopHandshakeSynSentProcessStep.arrive_syn_sent_zeroMss_synAck_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -387,7 +387,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
   obtain ⟨cm, resetRun, deferred, sound⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    replyRow replyNotSynRecv
+    replyRow replyNotSynRecv (congrArg TcpLayerReset.closeReport state)
   have closedEq : closed = resetRow replyRow cm := ok_inj (closedRun.symm.trans resetRun)
   subst closedEq
   obtain ⟨tosZero, hopNone⟩ := resetMarks.1 (Or.inl rfl)

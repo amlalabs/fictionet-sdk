@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+import TcpLayer.Lemmas.Recoverable.ReportSound
 
 open TcpProtoSpec
 open TcpLayerTopHandshakeUserTrace
@@ -458,7 +459,7 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
       · refine ⟨fun i ti ci hi => ?_, fun i ti ie' hi _ => ?_⟩
         · have hilt : i < tr.length := lt_of_getElem?_append_not_mem hi (by
             cases kind <;> simp [suf, PreEstRxKind.suffix]
-            intro _; unfold resetReport; split <;> simp)
+            intro _; unfold resetReport; (repeat' split) <;> simp)
           rw [getElem?_append_lt hilt] at hi; exact hIcmp.1 i ti ci hi
         · have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.1 ti ie')
           rw [getElem?_append_lt hilt] at hi
@@ -721,79 +722,7 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
     · intro i ti r hi
       by_cases hilt : i < tr.length
       · rw [getElem?_append_lt hilt] at hi
-        have hrs := hRepSound i ti r hi
-        cases r with
-        | closedNormally =>
-          obtain ⟨j, tc, cl, hir, hj, hfin⟩ := hrs
-          have hji := lt_of_inResponse hir
-          exact ⟨j, tc, cl, by rwa [inResponse_append_le tr suf (by omega)],
-            by rwa [getElem?_append_lt (by omega)], hfin⟩
-        | aborted =>
-          rcases hrs with ⟨j, x0, m0, hir, hj, hact⟩ | ⟨j, tc, hir, hj⟩ | ⟨j, tc, hir, hj⟩ |
-            ⟨j, tu, hir, hj⟩ | ⟨j, trc, hir, hj⟩
-          · have hji := lt_of_inResponse hir
-            exact Or.inl ⟨j, x0, m0, by rwa [inResponse_append_le tr suf (by omega)],
-              by rwa [getElem?_append_lt (by omega)], hact⟩
-          · have hji := lt_of_inResponse hir
-            exact Or.inr (Or.inl ⟨j, tc, by rwa [inResponse_append_le tr suf (by omega)],
-              by rwa [getElem?_append_lt (by omega)]⟩)
-          · have hji := lt_of_inResponse hir
-            exact Or.inr (Or.inr (Or.inl ⟨j, tc, by rwa [inResponse_append_le tr suf (by omega)],
-              by rwa [getElem?_append_lt (by omega)]⟩))
-          · have hji := lt_of_inResponse hir
-            exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, by rwa [inResponse_append_le tr suf (by omega)],
-              by rwa [getElem?_append_lt (by omega)]⟩)))
-          · have hji := lt_of_inResponse hir
-            exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_append_le tr suf (by omega)],
-              by rwa [getElem?_append_lt (by omega)]⟩)))
-        | refused =>
-          obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
-          have hji := lt_of_inResponse hir
-          exact ⟨j, x, m, by rwa [inResponse_append_le tr suf (by omega)],
-            by rwa [getElem?_append_lt (by omega)], hact,
-            by rwa [take_append_le tr suf (by omega)]⟩
-        | closing =>
-          obtain ⟨j, tu, hir, hj, hph, hq⟩ := hrs
-          have hji := lt_of_inResponse hir
-          exact ⟨j, tu, by rwa [inResponse_append_le tr suf (by omega)],
-            by rwa [getElem?_append_lt (by omega)], by rwa [take_append_le tr suf (by omega)],
-            by rwa [take_append_le tr suf (by omega)]⟩
-        | urgent n =>
-          obtain ⟨j, x0, m0, hji, hire, hj, hact, hest, hfin, uOff, huo, hcu, hup, hn⟩ := hrs
-          exact ⟨j, x0, m0, hji, by rwa [hre_eq j (by omega)],
-            by rwa [getElem?_append_lt (by omega)], hact,
-            by rwa [take_append_le tr suf (by omega)], by rwa [take_append_le tr suf (by omega)],
-            uOff, by rwa [take_append_le tr suf (by omega)], by rwa [take_append_le tr suf (by omega)],
-            by rwa [take_append_le tr suf (by omega)], by rwa [take_append_le tr suf (by omega)]⟩
-        | icmp ipv6 typ code =>
-          obtain ⟨j, t0, ie', hir, hj, h1, h2, h3, h4, h5⟩ := hrs
-          have hji := lt_of_inResponse hir
-          exact ⟨j, t0, ie', by rwa [inResponse_append_le tr suf (by omega)],
-            by rwa [getElem?_append_lt (by omega)], h1, h2, h3, h4,
-            by rwa [take_append_le tr suf (by omega)]⟩
-        | excessiveRetransmission =>
-          rw [take_append_le tr suf (by omega)]; exact hrs
-        | userTimeout =>
-          rcases hrs with ⟨j, te, hir, hj, hexp⟩ | ⟨j, tc, hir, hj, hexp⟩
-          · have hji := lt_of_inResponse hir
-            exact Or.inl ⟨j, te, by rwa [inResponse_append_le tr suf (by omega)],
-              by rwa [getElem?_append_lt (by omega)], by rwa [take_append_le tr suf (by omega)]⟩
-          · have hji := lt_of_inResponse hir
-            exact Or.inr ⟨j, tc, by rwa [inResponse_append_le tr suf (by omega)],
-              by rwa [getElem?_append_lt (by omega)], by rwa [take_append_le tr suf (by omega)]⟩
-        | abandoned n =>
-          rcases hrs with ⟨j, x, m, hir, hj, hact, hposq, hleq⟩ |
-              ⟨j, tc, c, hir, hj, hc, hposq, hleq⟩
-          · have hji := lt_of_inResponse hir
-            exact Or.inl ⟨j, x, m, by rwa [inResponse_append_le tr suf (by omega)],
-              by rwa [getElem?_append_lt (by omega)], hact,
-              by rwa [take_append_le tr suf (by omega)],
-              by rwa [take_append_le tr suf (by omega)]⟩
-          · have hji := lt_of_inResponse hir
-            exact Or.inr ⟨j, tc, c, by rwa [inResponse_append_le tr suf (by omega)],
-              by rwa [getElem?_append_lt (by omega)], hc,
-              by rwa [take_append_le tr suf (by omega)],
-              by rwa [take_append_le tr suf (by omega)]⟩
+        exact TcpLayerReportSound.append (hRepSound i ti r hi) hi
       · rw [List.getElem?_append_right (by omega)] at hi
         cases kind with
         | stayLive | toListen =>
@@ -815,9 +744,10 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
             exact ⟨tr.length, x, m, inResponse_next _ tr.length,
               by simp [tr', suf, PreEstRxKind.suffix, List.getElem?_append_right], hact_kind.1 rfl,
               by simp only [tr', List.take_left]; exact hph⟩
-          · simp only [resetReport, hph, ↓reduceIte]
+          · simp only [resetReport, hph, hntw, Bool.false_eq_true, ↓reduceIte]
             exact Or.inl ⟨tr.length, x, m, inResponse_next _ tr.length,
-              by simp [tr', suf, PreEstRxKind.suffix, List.getElem?_append_right], hact_kind.1 rfl⟩
+              by simp [tr', suf, PreEstRxKind.suffix, List.getElem?_append_right], hact_kind.1 rfl,
+              by simp only [tr', List.take_left]; exact hntw⟩
     · have receivedOffer : TimestampOfferOkWith staleOffer a (tr ++ [.received x m]) reopened :=
         timestampOfferOkWith_snoc (fun _ _ h => nomatch h)
           (fun _ _ eq h => by

@@ -119,7 +119,7 @@ theorem arrive_reset_sync_spec {B E : Type}
       c'.recv_buffer = c.recv_buffer ∧
       c'.early.len = 0#usize ∧
       c'.sacked.len = 0#usize ∧
-      c'.reports.close = .Aborted ∧
+      c'.reports.close = TcpLayerReset.closeReport c.state ∧
       c'.reports.pending = true ∧
       RingWf lwB c'.send_buffer ∧
       RingWf lwB c'.recv_buffer ∧
@@ -133,19 +133,10 @@ theorem arrive_reset_sync_spec {B E : Type}
       c'.now = c.now := by
   have notSynRcvd : TcpLayerStateRead.synReceived c.incarnation.state = false := by
     cases hst : c.incarnation.state <;> first | exact absurd hst hne | rfl
-  have reported : TcpLayerReset.reported c =
-      { c with
-        incarnation.ended := some (TcpLayerReset.endReason c)
-        reports := { c.reports with close := .Aborted, pending := true } } := by
-    simp only [TcpLayerReset.reported, TcpLayerReset.closeReport, notSynRcvd, Bool.false_eq_true,
-      ↓reduceIte]
-  obtain ⟨c2, hc2, hc2eq, -, hdef2⟩ := arrive_close_row_spec bR bM eR eM
-    { c with
-      incarnation.ended := some (TcpLayerReset.endReason c)
-      reports := { c.reports with close := .Aborted, pending := true } }
-  rw [← reported] at hc2
-  have hc2_tx : c2.send_buffer = c.send_buffer := by rw [hc2eq]
-  have hc2_rx : c2.recv_buffer = c.recv_buffer := by rw [hc2eq]
+  obtain ⟨c2, hc2, hc2eq, -, hdef2⟩ :=
+    arrive_close_row_spec bR bM eR eM (TcpLayerReset.reported c)
+  have hc2_tx : c2.send_buffer = c.send_buffer := by rw [hc2eq]; rfl
+  have hc2_rx : c2.recv_buffer = c.recv_buffer := by rw [hc2eq]; rfl
   obtain ⟨rtx, hrtx, hrtx_st, -, hrtx_len, hrtx_wf, -⟩ :=
     ring_clear_spec lwB c2.send_buffer (by rw [hc2_tx]; exact hwf_tx)
   have hcl_early := TcpEffect.runs_clear_eq eR eM c2.early
@@ -169,18 +160,18 @@ theorem arrive_reset_sync_spec {B E : Type}
   · rw [hc3eq]; exact hc2_rx
   · rw [hc3eq]
   · rw [hc3eq]
-  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]; rfl
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]; rfl
   · rw [hc3eq]; exact hrtx_wf
   · rw [hc3eq]; show RingWf lwB c2.recv_buffer; rw [hc2_rx]; exact hwf_rx
   · rw [hc3eq]; dsimp only [c1]; rw [hrtx_st, hc2_tx]
   · rw [hc3eq]; dsimp only [c1]; rw [hc2_rx]
-  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]; rfl
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]; rfl
   · show (c3.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0; rw [hdef3]; exact hdef2
-  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
-  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]; rfl
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]; rfl
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]; rfl
 
 theorem arrive_reset_sync_rtt_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}

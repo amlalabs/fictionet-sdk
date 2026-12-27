@@ -450,7 +450,8 @@ theorem zwp_acked_frame_spec (c : conn.Conn B E) :
     exact ⟨_, run, rfl, deferred, rfl, sound⟩
 
 /-- Total spec for `arrive.Conn.reset` in any non-`SynReceived` state. -/
-theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.State.SynReceived) :
+theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.State.SynReceived)
+    {report : conn.CloseReport} (told : TcpLayerReset.closeReport c.incarnation.state = report) :
     ∃ cm : U8,
       let c1 : conn.Conn B E :=
         closedRow { c with
@@ -458,7 +459,7 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.
               early := { c.early with len := 0#usize, dropped := 0#u64 },
               sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
               incarnation.ended := some (TcpLayerReset.endReason c),
-              reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } }
+              reports := { c.reports with close := report, pending := true } }
       arrive.Conn.reset iR iM eR eM c = ok { c1 with incarnation.cold_mask := cm } ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       ColdMaskSound { c1 with incarnation.cold_mask := cm } := by
@@ -468,7 +469,7 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.
           early := { c.early with len := 0#usize, dropped := 0#u64 },
           sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
           incarnation.ended := some (TcpLayerReset.endReason c),
-          reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } }
+          reports := { c.reports with close := report, pending := true } }
   obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c1
   have hdef0 : (cm.val &&& conn.COLD_DEFERRED.val) = 0 := by
     rw [hdef]
@@ -485,19 +486,13 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.
   refine ⟨cm, ?_, hdef0, hsound⟩
   have notSynRcvd : TcpLayerStateRead.synReceived c.incarnation.state = false := by
     cases hst : c.incarnation.state <;> first | exact absurd hst hns | rfl
-  have reported : TcpLayerReset.reported c =
-      { c with
-        incarnation.ended := some (TcpLayerReset.endReason c)
-        reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } } := by
-    simp only [TcpLayerReset.reported, TcpLayerReset.closeReport, notSynRcvd, Bool.false_eq_true,
-      ↓reduceIte]
   have closeRow : arrive.Conn.close_row iR iM eR eM (TcpLayerReset.reported c) =
       ok (TcpLayerTopCloseSpec.closedRow
         { c with
           incarnation.ended := some (TcpLayerReset.endReason c)
-          reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } }) := by
-    rw [reported]
-    exact TcpLayerTopCloseSpec.close_row_spec iR iM eR eM _
+          reports := { c.reports with close := report, pending := true } }) := by
+    rw [← told]
+    exact TcpLayerTopCloseSpec.close_row_spec iR iM eR eM (TcpLayerReset.reported c)
   have notBack : (TcpLayerStateRead.synReceived c.incarnation.state &&
       TcpLayerReturnsToListen.returnsToListen c) = false := by simp [notSynRcvd]
   have run := TcpLayerReset.ResetRun.close (iR := iR) (iM := iM) (eR := eR) (eM := eM) (row := c)
@@ -584,6 +579,7 @@ theorem arrive_open_syn_runs_challenge (c : conn.Conn B E) (seg : arrive.Seg)
 /-- Total spec for `arrive.Conn.arrive_reset` in any non-`SynReceived` state. -/
 theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)
     (hns : c.incarnation.state ≠ conn.State.SynReceived)
+    {report : conn.CloseReport} (told : TcpLayerReset.closeReport c.incarnation.state = report)
     (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val)
     (hW : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824) :
     ∃ pos : U64, seq.lift_seq c.incarnation.recv.next sequence = ok pos ∧
@@ -595,7 +591,7 @@ theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)
                 early := { c.early with len := 0#usize, dropped := 0#u64 },
                 sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
                 incarnation.ended := some (TcpLayerReset.endReason c),
-                reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } } with
+                reports := { c.reports with close := report, pending := true } } with
               incarnation.cold_mask := cm } ∧
             (cm.val &&& conn.COLD_DEFERRED.val) = 0 ∧
             ColdMaskSound c') ∧
@@ -617,7 +613,7 @@ theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨pos, hpos, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sequence (by omega))
   by_cases heq : pos = c.incarnation.recv.next
-  · obtain ⟨cm, hrst, hdef0, hsound⟩ := reset_sync_spec iR iM eR eM c hns
+  · obtain ⟨cm, hrst, hdef0, hsound⟩ := reset_sync_spec iR iM eR eM c hns told
     refine ⟨pos, hpos, _, ?_, (fun _ => ⟨cm, rfl, hdef0, hsound⟩),
       (fun hne => absurd heq hne), (fun hne => absurd heq hne)⟩
     unfold arrive.Conn.arrive_reset

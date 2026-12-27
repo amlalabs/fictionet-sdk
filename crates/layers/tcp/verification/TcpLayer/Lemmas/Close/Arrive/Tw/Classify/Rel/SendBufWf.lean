@@ -267,7 +267,7 @@ structure TwResetRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64) : Pr
   keep_alive_owed : c'.keep_alive_owed = conn.KeepAlive.No
   reopen_tw_far : c'.incarnation.tw_at_far = false
   rtt_config : c'.rtt_config = row.rtt_config
-  reports : c'.reports = { row.reports with close := conn.CloseReport.Aborted, pending := true }
+  reports : c'.reports = { row.reports with close := conn.CloseReport.Normal, pending := true }
   retrans : c'.retrans = { row.retrans with first_handoff := .None }
   next_rtt_config : c'.next_rtt_config = row.next_rtt_config
   /-- The reset clears the flight table (`close_row`). -/

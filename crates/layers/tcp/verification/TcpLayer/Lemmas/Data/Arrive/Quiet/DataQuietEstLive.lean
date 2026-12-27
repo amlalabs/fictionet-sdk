@@ -470,7 +470,7 @@ theorem dataQuiet_open_step
     obtain ⟨pos, hpos, c', hres', hat, -, -⟩ := TcpLayerTopCloseArriveSyncSpec.arrive_reset_sync_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row0 sg.seq hns env.next_lim env.wnd_le
+      row0 sg.seq hns (TcpLayerReset.closeReport_aborted hns (open_data_state_ne openRow).2.1) env.next_lim env.wnd_le
     rw [hres] at hres'
     obtain rfl := Result.ok_injective hres'
     have hsq : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
@@ -533,7 +533,7 @@ theorem dataQuiet_open_step
       (fun hadv => rel1b.host_queue.advice_owed_sound hadv at_ row0 hslot1b)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl (Or.inl ⟨rfl, rfl⟩)
-      (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
+      (by rw [env.phase]; rfl) rfl rfl rfl
       hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound (le_refl _)
     obtain ⟨hR1, hAt, hOT⟩ := H

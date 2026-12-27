@@ -214,13 +214,17 @@ theorem closeReportOk_same (a a' : Agreed) {tr : List (Entry Message)}
   unfold CloseReportOk resetReport at hR ⊢
   have hp : ∀ j, phase a (proj (tr.take j)) = phase a' (proj (tr.take j)) :=
     fun j => phase_same a a' (same_take h j)
-  simpa only [hp] using hR
+  have hw : ∀ j, timeWait a (proj (tr.take j)) = timeWait a' (proj (tr.take j)) :=
+    fun j => TcpLayerTopAgreedSameEventCommon.timeWait_agreed a a' (same_take h j)
+  simpa only [hp, hw] using hR
 
 theorem reportSoundOk_same (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry Message)}
     (h : Same a a' (proj tr)) (hR : ReportSoundOk cfg a tr) : ReportSoundOk cfg a' tr := by
   unfold ReportSoundOk at hR ⊢
   have hp : ∀ j, phase a (proj (tr.take j)) = phase a' (proj (tr.take j)) :=
     fun j => phase_same a a' (same_take h j)
+  have hw : ∀ j, timeWait a (proj (tr.take j)) = timeWait a' (proj (tr.take j)) :=
+    fun j => TcpLayerTopAgreedSameEventCommon.timeWait_agreed a a' (same_take h j)
   have hq : ∀ j, queued a (tr.take j) = queued a' (tr.take j) :=
     fun j => queued_same a a' (same_take h j)
   have hs : ∀ j (e : IcmpError Message),
@@ -246,7 +250,7 @@ theorem reportSoundOk_same (cfg : EndpointConfig) (a a' : Agreed) {tr : List (En
     refine ⟨j, x, m, hji, hie, hj, hproc, ?_⟩
     simpa only [TcpLayerTopDataAgreedIndep.phase_agreed_indep a a', peerFinSeq_same a a' h1,
       rxUrgentOffset_same a a' h1, rcvUpOffset_same a a' h1] using rest
-  | _ => simpa only [hp, hq, hs, hst, hre, hth, hpa, hu, he] using this
+  | _ => simpa only [hp, hw, hq, hs, hst, hre, hth, hpa, hu, he] using this
 
 /-! ## No pending obligations -/
 

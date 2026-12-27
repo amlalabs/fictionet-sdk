@@ -499,8 +499,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `reports.abandoned`), else CLOSED with flushed buffers, the octets
     /// received in order kept for RECEIVE (`receive_refusal`), and
     /// `CloseReport::Refused` from any other SYN-RECEIVED ("the connection
-    /// was refused; signal the user "connection refused"") or
-    /// `CloseReport::Aborted` (MUST-12).
+    /// was refused; signal the user "connection refused""), and in TIME-WAIT,
+    /// where both FINs are acknowledged, `CloseReport::Normal` as at the 2 MSL
+    /// timeout, or `CloseReport::Aborted` (MUST-12).
     #[cold]
     #[inline(never)]
     pub(crate) const fn reset(&mut self) {
@@ -508,10 +509,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if back {
             self.passive_back_to_listen();
         } else {
-            self.reports.close = if matches!(self.incarnation.state, State::SynReceived) {
-                CloseReport::Refused
-            } else {
-                CloseReport::Aborted
+            self.reports.close = match self.incarnation.state {
+                State::SynReceived => CloseReport::Refused,
+                State::TimeWait => CloseReport::Normal,
+                _ => CloseReport::Aborted,
             };
             self.reports.pending = true;
             // Refused while our SYN was not acknowledged.

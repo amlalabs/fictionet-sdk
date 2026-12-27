@@ -358,7 +358,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
   obtain ⟨lifted_seq, hlifted, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq (by omega))
   refine ⟨lifted_seq, hlifted, ?_⟩
   by_cases hrst_b : ((seg.flags &&& arrive.RST) != 0#u8) = true
-  · obtain ⟨_, _, c', har, _, _, _⟩ := arrive_reset_sync_spec iR iM eR eM c seg.seq hns hrx_lim hW
+  · obtain ⟨_, _, c', har, _, _, _⟩ := arrive_reset_sync_spec iR iM eR eM c seg.seq hns rfl hrx_lim hW
     refine ⟨c', ?_, (fun _ => har),
       (fun h => absurd (hrst_b.symm.trans h) (by decide)),
       (fun h => absurd (hrst_b.symm.trans h) (by decide))⟩

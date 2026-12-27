@@ -111,7 +111,7 @@ theorem arrive_reset_step_rel
     (hchal : row'.challenge = row.challenge)
     (hreopen_tw : row'.tw_at_far = false)
     (hcrep : (crep = .Aborted ∧ rep = .aborted) ∨ (crep = .Refused ∧ rep = .refused))
-    (hrep_ph : rep = resetReport inc.agreed inc.proto)
+    (hrep_ph : rep = if phase inc.agreed inc.proto = .synReceived then .refused else .aborted)
     (hreports : row'.reports = { row.reports with close := crep, pending := true })
     (hrx_edge : row'.recv.edge = row.recv.edge)
     (hrx_next : row'.recv.next = row.recv.next)
