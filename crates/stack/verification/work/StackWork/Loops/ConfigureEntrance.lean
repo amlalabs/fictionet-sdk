@@ -149,8 +149,6 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
         (8 * ipv4RoundWork) := by
     intro host link kept broadcasts count
     apply (Stack.configure_loop1_fixed_work addrs4 count4 host link kept broadcasts count 0#usize).mono
-    change (count4.val - (0#usize).val) *
-      (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + count4.val) + 6 + (8 + fictionet_layer_link.Counted.Link.rearmWork 8)) ≤ 8 * ipv4RoundWork
     exact Nat.mul_le_mul (by omega) (by unfold ipv4RoundWork; omega)
   have fourth : ∀ link, Bounded (Stack.configure_loop3 addrs6 self.last_now count6 link 0#usize)
       (8 * (9 + R)) := by
