@@ -419,12 +419,15 @@ theorem begin_renewal_spec {OFFERS OUT : Usize}
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (_ht2b : ∀ t, l.t2 = some t → t.val ≤ self.now.val + 2 ^ 61)
     (_hexpb : ∀ t, l.expires = some t → t.val ≤ self.now.val + 2 ^ 61)
-    (w : U32) (hw : EInst.word entropy self.entropy_index = ok w) :
+    (w : U32) (hw : EInst.word entropy self.entropy_index = ok w)
+    (hdraw : (if rebinding then l.expires else l.t2) = none →
+      ∀ i : U64, i.val = self.entropy_index.val + 1 →
+        ∃ x, EInst.bounded entropy i 2000#u64 = ok x) :
     Nonempty (BeginRenewalResult asRef cl inst EInst self entropy rebinding l xs) := by
   let c0 : Client B M V D W S OFFERS OUT := { self with
     phase := DhcpEffect.renewPhase rebinding,
     started_at := DhcpEffect.renewStart self rebinding }
-  obtain ⟨xid, ei', hnt, -⟩ := new_transaction_spec asRef cl inst EInst c0 entropy he w hw
+  obtain ⟨xid, ei', hnt, ⟨hei, -⟩⟩ := new_transaction_spec asRef cl inst EInst c0 entropy he w hw
   let self1 : Client B M V D W S OFFERS OUT := { c0 with
     xid := xid, last_xid := some xid, entropy_index := ei', tries := 1#u64,
     request_at := self.now }
@@ -458,17 +461,22 @@ theorem begin_renewal_spec {OFFERS OUT : Usize}
         | .Discover => true | _ => self1.discover_sent,
       outputs := q' } : Client B M V D W S OFFERS OUT) = cE at hemit
   have hEnow : cE.now = self.now := by rw [← hE]
-  obtain ⟨c', hsr⟩ : ∃ c', Client.schedule_renewal asRef cl inst cE
+  have hEei : cE.entropy_index = ei' := by rw [← hE]
+  obtain ⟨c', hsr⟩ : ∃ c', Client.schedule_renewal asRef cl inst EInst cE entropy
       (if rebinding then l.expires else l.t2) = ok c' := by
     cases htgt : (if rebinding then l.expires else l.t2) with
-    | none => exact ⟨_, DhcpEffect.schedule_renewal_none_eq asRef cl inst cE⟩
+    | none =>
+      have hei' : ei'.val = self.entropy_index.val + 1 := hei
+      obtain ⟨r⟩ := DhcpEngineSend.schedule_retry_backoff asRef cl inst EInst cE entropy
+        (by rw [hEnow]; exact hn) (by rw [hEei]; omega) (by rw [hEei]; exact hdraw htgt ei' hei')
+      exact ⟨_, r.result⟩
     | some t =>
-      obtain ⟨t', h, -⟩ := DhcpEffect.schedule_renewal_some_ok asRef cl inst cE t
+      obtain ⟨t', h, -⟩ := DhcpEffect.schedule_renewal_some_ok asRef cl inst EInst cE entropy t
         (by rw [hEnow]; exact hn)
       exact ⟨_, h⟩
-  obtain ⟨na, rfl, -⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst hsr
+  obtain ⟨na, ei2, rfl, -⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst hsr
   exact ⟨{
-    client' := { cE with next_at := na }
+    client' := { cE with next_at := some na, entropy_index := ei2 }
     send := send
     outputs := q'
     xid := xid
@@ -515,12 +523,14 @@ theorem fire_renew_spec {OFFERS OUT : Usize}
     (ht2b : ∀ t, l.t2 = some t → t.val ≤ self.now.val + 2 ^ 61)
     (hexpb : ∀ t, l.expires = some t → t.val ≤ self.now.val + 2 ^ 61)
     (w : U32) (hw : EInst.word entropy self.entropy_index = ok w)
+    (hdraw : l.t2 = none → ∀ i : U64, i.val = self.entropy_index.val + 1 →
+      ∃ x, EInst.bounded entropy i 2000#u64 = ok x)
     (s : Dhcp.ClientState) (href : ClientRefines inst self s) :
     Nonempty (FireRenewResult asRef cl inst EInst self entropy l xs vals s) := by
   have ht := timer_renew_spec asRef cl inst self l t1 hp hl hc hnotexp ht1 hdue
   obtain ⟨rb⟩ :=
     begin_renewal_spec asRef cl inst EInst self entropy false l xs hq hroom
-      hl hn he ht2b hexpb w hw
+      hl hn he ht2b hexpb w hw hdraw
   have hsph : s.phase = .bound := by rw [href.phase, hp]; rfl
   have hslease : s.lease = some (leaseOf l) := by rw [href.lease, hl]; rfl
   let m : Dhcp.Message := DhcpEngineSend.sendToMessage self.config vals.val rb.send
@@ -586,12 +596,14 @@ theorem fire_rebind_spec {OFFERS OUT : Usize}
     (ht2b : ∀ t, l.t2 = some t → t.val ≤ self.now.val + 2 ^ 61)
     (hexpb : ∀ t, l.expires = some t → t.val ≤ self.now.val + 2 ^ 61)
     (w : U32) (hw : EInst.word entropy self.entropy_index = ok w)
+    (hdraw : l.expires = none → ∀ i : U64, i.val = self.entropy_index.val + 1 →
+      ∃ x, EInst.bounded entropy i 2000#u64 = ok x)
     (s : Dhcp.ClientState) (href : ClientRefines inst self s) :
     Nonempty (FireRebindResult asRef cl inst EInst self entropy l xs vals s) := by
   have ht := timer_rebind_spec asRef cl inst self l t2 hp hl hc hnotexp ht2 hdue
   obtain ⟨rb⟩ :=
     begin_renewal_spec asRef cl inst EInst self entropy true l xs hq hroom
-      hl hn he ht2b hexpb w hw
+      hl hn he ht2b hexpb w hw hdraw
   have hsph : s.phase = .renewing := by rw [href.phase, hp]; rfl
   have hslease : s.lease = some (leaseOf l) := by rw [href.lease, hl]; rfl
   let m : Dhcp.Message := DhcpEngineSend.sendToMessage self.config vals.val rb.send

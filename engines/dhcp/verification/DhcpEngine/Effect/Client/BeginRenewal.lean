@@ -54,7 +54,7 @@ theorem begin_renewal_eq (c : Client B M V D W S OFFERS OUT) (entropy : E) (rb :
       let c1 ← Client.new_transaction asRef cl inst EInst
         { c with phase := renewPhase rb, started_at := renewStart c rb } entropy
       let c2 ← Client.emit asRef cl inst c1 (renewKind c rb)
-      Client.schedule_renewal asRef cl inst c2 (renewTarget c rb)) := by
+      Client.schedule_renewal asRef cl inst EInst c2 entropy (renewTarget c rb)) := by
   unfold Client.begin_renewal renewKind renewTarget
   cases hl : c.lease <;> cases hp : c.phase <;> cases rb <;>
     simp [renewPhase, renewStart, hp]

@@ -74,12 +74,12 @@ def Client.begin_renewal
       Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         self1 (Kind.Rebind address)
     Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      MemoryInst self2 expires
+      MemoryInst EntropyInst self2 entropy expires
   else
     let self2 ←
       Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         self1 (Kind.Renew address server)
     Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      MemoryInst self2 t2
+      MemoryInst EntropyInst self2 entropy t2
 
 end fictionet_engine_dhcp

@@ -117,14 +117,6 @@ theorem start_inform_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
       omega
   }⟩
 
-/-- `Client.schedule_renewal` that returned `ok` sets only the
-retransmission moment. -/
-theorem schedule_renewal_of_ok (c c₁ : Client B M V D W S OFFERS OUT) (tg : Option U64)
-    (h : Client.schedule_renewal asRef cl inst c tg = ok c₁) :
-    ∃ nt, c₁ = { c with next_at := nt } := by
-  obtain ⟨na, e, -⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst h
-  exact ⟨na, e⟩
-
 /-- Result of `Client.begin_renewal` from BOUND: picked xid, emitted message,
 updated queue, next timer, and xid rule. -/
 structure RenewResult (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
@@ -133,7 +125,8 @@ structure RenewResult (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l 
   ei : U64
   send : Send
   outputs : fictionet_core.queue.Queue (Output B) OUT
-  next_at : Option U64
+  next_at : U64
+  ei_next : U64
   message : Client.message asRef cl inst { c with
       phase := Phase.Renewing, started_at := c.now, lease := some l, xid := xid, last_xid := some xid,
       entropy_index := ei, tries := 1#u64, request_at := c.now }
@@ -141,8 +134,9 @@ structure RenewResult (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l 
   queue_holds : QueueProofs.Holds outputs (xs ++ [.Send send])
   client_eq : c₁ = { c with
       phase := Phase.Renewing, started_at := c.now, lease := some l, xid := xid, last_xid := some xid,
-      entropy_index := ei, tries := 1#u64, request_at := c.now, outputs := outputs, next_at := next_at }
-  ei_val : ei.val = c.entropy_index.val + 1
+      tries := 1#u64, request_at := c.now, outputs := outputs,
+      next_at := some next_at, entropy_index := ei_next }
+  ei_next_le : ei_next.val ≤ c.entropy_index.val + 2
   xid_rule : EInst.word entropy c.entropy_index = ok xid ∨
     (c.config.transaction_identifiers = .Sequential ∧
       ∃ prev, c.last_xid = some prev ∧ xid = U32.wrapping_add prev 1#u32)
@@ -165,11 +159,11 @@ theorem renew_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l : 
     (by exact he) hc₂
   obtain ⟨c₃, hc₃, h⟩ := bind_ok_inv _ _ _ h
   obtain ⟨send, q, hm, ⟨rfl, hq'⟩⟩ := emit_of_ok asRef cl inst _ c₃ _ xs (by exact hq) hroom hc₃
-  obtain ⟨nt, rfl⟩ := schedule_renewal_of_ok asRef cl inst _ c₁ _ h
+  obtain ⟨nt, ei2, rfl, -, hei2⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst h
   exact ⟨{
-    xid := x, ei := ei, send := send, outputs := q, next_at := nt
+    xid := x, ei := ei, send := send, outputs := q, next_at := nt, ei_next := ei2
     message := by rw [← hl]; exact hm, queue_holds := hq', client_eq := by rw [← hl]; rfl
-    ei_val := hei, xid_rule := hx
+    ei_next_le := by dsimp only at hei hei2; omega, xid_rule := hx
   }⟩
 
 /-- Result of `Client.release`: picked xid, emitted message, updated queue,

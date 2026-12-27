@@ -39,12 +39,12 @@ theorem renew_ok :
   obtain ⟨rb⟩ :=
     begin_renew_inv asRef cl inst EInst entropy c c₁ l _ hinv.queue hroom hl hp he hbeg
   have hc₁ := rb.client_eq
-  have hei := rb.ei'_val
+  have hei := rb.ei_next_le
   have hx := rb.xid_pick
   have hm := rb.message
   have hq' := rb.queue_holds
   set x := rb.xid
-  set ei' := rb.ei'
+  set ei' := rb.ei_next
   set send := rb.send
   set q' := rb.outputs
   set n := rb.next_at
@@ -273,12 +273,12 @@ theorem rebind_ok :
   obtain ⟨rb⟩ :=
     begin_rebind_inv asRef cl inst EInst entropy c c₁ l _ hinv.queue hroom hl hp he hbeg
   have hc₁ := rb.client_eq
-  have hei := rb.ei'_val
+  have hei := rb.ei_next_le
   have hx := rb.xid_pick
   have hm := rb.message
   have hq' := rb.queue_holds
   set x := rb.xid
-  set ei' := rb.ei'
+  set ei' := rb.ei_next
   set send := rb.send
   set q' := rb.outputs
   set n := rb.next_at

@@ -121,6 +121,35 @@ fn bound(run: &mut Run, lease: u32) -> u64 {
     sent
 }
 
+/// RFC 2131 section 4.1: "The client MUST adopt a retransmission strategy
+/// that incorporates a randomized exponential backoff algorithm to
+/// determine the delay between retransmissions": about 4, 8, 16, 32 and then
+/// 64 seconds, each within a second. A lease that never ends has no T2 and
+/// no expiry to time a renewal by (section 4.4.5).
+#[test]
+fn an_unanswered_renewal_of_an_infinite_lease_is_sent_again() {
+    for draw in ALL_DRAWS {
+        let mut run = Run::new(config(HW), draw);
+        bound(&mut run, u32::MAX);
+        run.drain();
+        run.command(Command::RenewEarly);
+        renew_shape(&only(&run.drain(), SendType::Request), ADDRESS, SERVER);
+        let mut xid = 0;
+        for delay in [4000, 8000, 16_000, 32_000, 64_000, 64_000] {
+            let sent = run.now();
+            let events = run.until(sent + 70_000, |o| !sends(o).is_empty());
+            let (moment, outputs) = events.last().expect("the renewal is sent again");
+            let renew = only(outputs, SendType::Request);
+            renew_shape(&renew, ADDRESS, SERVER);
+            let waited = moment - sent;
+            assert!((delay - 1000..=delay + 1000).contains(&waited), "{waited}");
+            xid = renew.xid;
+        }
+        run.receive(ack(xid, u32::MAX).bytes());
+        assert_eq!(run.c.phase(), Phase::Bound);
+    }
+}
+
 #[test]
 fn a_second_server_answering_a_rebinding_client_takes_over_the_lease() {
     // RFC 2131 section 4.4.5: in REBINDING the client broadcasts and takes

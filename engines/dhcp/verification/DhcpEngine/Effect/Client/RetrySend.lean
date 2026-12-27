@@ -46,7 +46,7 @@ inductive RetrySendRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (old : 
       (prepared : RetryPrepared asRef cl inst c old c₁)
       (resend : Client.resend asRef cl inst c₁ = ok (.Renewal kind target))
       (emit : Client.emit asRef cl inst c₁ kind = ok c₂)
-      (renewal : Client.schedule_renewal asRef cl inst c₂ target = ok c₃) :
+      (renewal : Client.schedule_renewal asRef cl inst EInst c₂ entropy target = ok c₃) :
       RetrySendRun c entropy old c₃
   | nothing {c₁ : Client B M V D W S OFFERS OUT}
       (prepared : RetryPrepared asRef cl inst c old c₁)
