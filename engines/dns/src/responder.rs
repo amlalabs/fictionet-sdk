@@ -116,8 +116,9 @@ pub struct Limits {
     pub blocked: usize,
     /// Octets of names and RDATA, over all zones and blocked names.
     pub octets: usize,
-    /// Records one reply may carry. A reply that would need more is
-    /// answered SERVFAIL with no data (RFC 1035 section 4.1.1: "the name
+    /// Records one reply may carry, with the addresses it must add for the
+    /// targets of its records (RFC 3596 section 3). A reply that would need
+    /// more is answered SERVFAIL with no data (RFC 1035 section 4.1.1: "the name
     /// server was unable to process this query").
     pub reply_records: usize,
 }
