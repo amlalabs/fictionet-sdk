@@ -630,6 +630,41 @@ fn a_frame_tagged_with_vlan_0_is_taken_as_an_untagged_one() {
     }
 }
 
+/// A priority tag is outside the MTU, as in Linux (`VLAN_ETH_HLEN`): a
+/// datagram of the whole device MTU is taken behind one, on a jumbo link
+/// too, and a frame of one octet more than the link takes is refused.
+#[test]
+fn a_datagram_of_the_whole_mtu_is_taken_behind_a_priority_tag() {
+    for mtu in [1500, 1978, 1979, 1983, 9000] {
+        let mut l = Link::new(
+            &Config::DEFAULT,
+            Arenas::arrays(),
+            Medium::Ethernet,
+            OURS,
+            super::link_sources(1),
+            mtu,
+        )
+        .expect("the default layout");
+        l.addresses[0] = ME;
+        l.addresses_len = 1;
+        let mtu = mtu as usize;
+        let whole = tagged(OURS, PEER, 0, 0x0800, &vec![0x45; mtu]);
+        let Arrival::Up(ToIp::Packet(IpInput::Ipv4 { bytes, .. })) =
+            l.arrive(1, Wire { bytes: &whole })
+        else {
+            panic!("{mtu}: a datagram of the MTU behind a priority tag goes to IP");
+        };
+        assert_eq!(bytes.len(), mtu);
+        let longest = (HEADER + 4 + mtu).max(1996);
+        let over = tagged(OURS, PEER, 0, 0x0800, &vec![0x45; longest + 1 - HEADER - 4]);
+        assert!(
+            matches!(l.arrive(1, Wire { bytes: &over }), Arrival::Done),
+            "{mtu}: a tagged frame of {} octets is refused",
+            longest + 1
+        );
+    }
+}
+
 /// One tag of type 8100 is read (rfc/link DEVIATIONS.md, Priority-tagged
 /// frames): a second one behind it, or one of type 88A8, is dropped.
 #[test]
