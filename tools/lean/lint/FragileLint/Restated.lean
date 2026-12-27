@@ -3,7 +3,7 @@ import FragileLint.Statement
 /-!
 The `restated` rule: a theorem that states what a shared lemma already
 states. The shared lemmas are the public theorems of the libraries `codec`
-and `core` (`base/codec/verification`, `base/core/verification` in the root
+and `core` (`crates/base/codec/verification`, `crates/base/core/verification` in the root
 `lakefile.lean`), found among the file's imports; "states the same" is
 `declKey` (`FragileLint.Statement`). The fix is to delete the copy and use
 the shared lemma.
@@ -49,7 +49,7 @@ def sharedTheorems : CommandElabM (Std.HashMap UInt64 Name) := do
 
 register_option fragile.restated : Bool := {
   defValue := false
-  descr := "report the restated rule: a theorem that states what a shared lemma of base/codec or base/core states (set in a library's leanOptions once the library has no such copy)"
+  descr := "report the restated rule: a theorem that states what a shared lemma of crates/base/codec or crates/base/core states (set in a library's leanOptions once the library has no such copy)"
 }
 
 /-- Whether the rule runs: where it is reported (`fragile.restated`, or
