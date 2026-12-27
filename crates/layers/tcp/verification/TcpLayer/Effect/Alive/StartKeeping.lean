@@ -32,6 +32,7 @@ def startKeepingRow (row : conn.Conn B E) : conn.Conn B E :=
           keep_alive_owed := .No
           probes_unanswered := 0#u8
           last_heard := row.now
+          idle_timeout_from := row.now
           keep_alive_from := row.now } }
 
 /-- The effect lemma of `Conn::start_keeping`. -/

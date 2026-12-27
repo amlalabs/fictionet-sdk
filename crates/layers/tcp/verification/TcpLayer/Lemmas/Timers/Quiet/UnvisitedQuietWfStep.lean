@@ -291,7 +291,7 @@ theorem idle_due_false_gt {B E : Type}
   | rearm _ hb2 hb3 _ rearm =>
     obtain ⟨b4, c1, hb4, hc1, hc2⟩ := rearm_steps _ _ rearm
     obtain ⟨hka1, hs1, hn1, ho1, hr1, hsn1, hrtt1, hrc1, hag1, htr1, hta1, htt1, htp1, hreo1,
-      hkm1, hum1, hpu1, hpa1, hlh1, hos1, hkf1⟩ := hka_step_gt row c1 b4 hb4 hc1
+      hkm1, hum1, hpu1, hpa1, -, hos1, hkf1⟩ := hka_step_gt row c1 b4 hb4 hc1
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     have hgt_ut_row : now.val < row.incarnation.user_timeout_at.val := by
       rw [TcpLayerTier1.reached_eq_le_lt] at hb2
@@ -330,24 +330,25 @@ theorem idle_due_false_gt {B E : Type}
           | .owed .. | .owedAck .. | .restart .. => rfl)
     have hwaits1 : TcpEffect.resendUntil c1 = TcpEffect.resendUntil row ∧
         TcpEffect.undelivered c1 = TcpEffect.undelivered row ∧
-        TcpEffect.undeliveredSince c1 = TcpEffect.undeliveredSince row := by
+        TcpEffect.undeliveredSince c1 = TcpEffect.undeliveredSince row ∧
+        c1.incarnation.idle_timeout_from = row.incarnation.idle_timeout_from := by
       cases b4 with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at hc1
         obtain rfl := (Prod.mk.inj (ok_inj hc1)).2
-        exact ⟨rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl⟩
       | true =>
         simp only [↓reduceIte] at hc1
         match (TcpEffect.keep_alive_due_effect iR iM eR eM row now (false, c1)).mp hc1 with
-        | .owed .. | .owedAck .. | .restart .. => exact ⟨rfl, rfl, rfl⟩
+        | .owed .. | .owedAck .. | .restart .. => exact ⟨rfl, rfl, rfl, rfl⟩
     have hut_gt : now.val < userTimeoutDeadline c1 := by
       have hut_ge_row : userTimeoutDeadline row ≤ userTimeoutDeadline c1 := by
         unfold userTimeoutDeadline
         dsimp only [conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered, conn.Conn.retrans,
           conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
           conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
-        simp only [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hlh1, hrtt1, hho1,
-          hop_rt1.2, hwaits1.1, hwaits1.2.1, hwaits1.2.2, hleft1]
+        simp only [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hrtt1, hho1,
+          hop_rt1.2, hwaits1.1, hwaits1.2.1, hwaits1.2.2.1, hwaits1.2.2.2, hleft1]
         split_ifs <;> first
           | exact le_rfl
           | exact max_le_max le_rfl (min_le_min (Nat.add_le_add_right hkf1 _) le_rfl)

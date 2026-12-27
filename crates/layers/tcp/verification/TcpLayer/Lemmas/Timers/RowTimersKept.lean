@@ -38,6 +38,7 @@ theorem RowTimers.kept {row row' : conn.Conn B E} (h : RowTimers row)
     (hlast_ka : row'.last_keep_alive = row.last_keep_alive)
     (hout_since : row'.retrans.retry_since = row.retrans.retry_since)
     (hlast_heard : row'.last_heard = row.last_heard)
+    (hut_clock : row'.incarnation.idle_timeout_from = row.incarnation.idle_timeout_from)
     (hnow_ge : row.now.val ≤ row'.now.val)
     (hmark : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (howes : row.owes = true → row'.owes = true) :
@@ -98,7 +99,7 @@ theorem RowTimers.kept {row row' : conn.Conn B E} (h : RowTimers row)
         unfold TcpEffect.undelivered
         rw [hsd, hrt0]
       unfold userTimeoutDeadline at hut_eq ⊢
-      rw [hut_at, hstate, hprobe_ans, hut_ms, hsend, hout_since, hka_ms, hprobes, hlast_heard, hka_from, hrtt,
+      rw [hut_at, hstate, hprobe_ans, hut_ms, hsend, hout_since, hka_ms, hprobes, hut_clock, hka_from, hrtt,
         hho_eq, hrt_eq, htm_eq, hleft_eq, hund, TcpEffect.undeliveredSince_congr hsend hretrans]
       exact hut_eq
   timers_wake_eq := by rw [htimers]; exact h.timers_wake_eq

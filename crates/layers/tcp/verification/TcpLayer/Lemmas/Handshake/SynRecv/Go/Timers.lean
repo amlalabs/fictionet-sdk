@@ -554,7 +554,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
           · -- the state kept: the row `c5` read through `IdleView`
             have v : IdleView c5 c' :=
               ⟨kSt6.trans hst, kIdle5, kKao5, kKam5, kUtm5, kSend5, kKaf5, kPr5, kRtt5, kPa5, kOs5,
-                kLh5, kKa6.trans kKa56, kUt6.trans kUt56, kNow5, by rw [kTm]; exact t_idle6,
+                Prod.ext kLh5 (by rw [hc', frame6]), kKa6.trans kKa56, kUt6.trans kUt56, kNow5, by rw [kTm]; exact t_idle6,
                 by rw [kTm]; exact t_rt', kReopen5, kRetrans5, kSc5, kLka5⟩
             exact hcl.congr v (by rw [hc', frame6]) (Or.inl (by
               rw [h5st]; rcases h2st with h | h | h <;> rw [h] <;> nofun))

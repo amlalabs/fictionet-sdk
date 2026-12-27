@@ -41,6 +41,7 @@ inductive Run (row : conn.Conn B E) (now : U64) : conn.Conn B E → Prop
               keep_alive_owed := conn.KeepAlive.No,
               probes_unanswered := 0#u8,
               last_heard := now,
+              idle_timeout_from := now,
               keep_alive_from := now,
               last_keep_alive := seq.FAR } } = ok row') :
       Run row now row'
@@ -109,6 +110,7 @@ theorem heard_on_eq (row : conn.Conn B E) (now : U64) (h : row.incarnation.idle 
               keep_alive_owed := conn.KeepAlive.No,
               probes_unanswered := 0#u8,
               last_heard := now,
+              idle_timeout_from := now,
               keep_alive_from := now,
               last_keep_alive := seq.FAR } } := by
   unfold alive.Conn.heard

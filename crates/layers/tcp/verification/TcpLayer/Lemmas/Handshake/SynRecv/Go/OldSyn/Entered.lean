@@ -111,6 +111,7 @@ theorem entered_shape {c2 c3 c4 p c5 : conn.Conn B E} {sg : arrive.Seg} {ce isAc
         keep_alive_owed := c5.incarnation.keep_alive_owed
         probes_unanswered := c5.incarnation.probes_unanswered
         last_heard := c5.incarnation.last_heard
+        idle_timeout_from := c5.incarnation.idle_timeout_from
         keep_alive_from := c5.incarnation.keep_alive_from
         last_keep_alive := c5.incarnation.last_keep_alive
         timers := c5.incarnation.timers

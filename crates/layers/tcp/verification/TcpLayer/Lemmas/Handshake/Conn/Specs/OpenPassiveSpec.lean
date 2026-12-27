@@ -190,6 +190,7 @@ theorem start_idle_spec {B E : Type}
               incarnation.probes_unanswered := 0#u8,
               incarnation.probe_answered := conn.Answered.No,
               incarnation.last_heard := c.now,
+              incarnation.idle_timeout_from := c.now,
               incarnation.keep_alive_from := c.now,
               incarnation.timers := { c.incarnation.timers with idle := idle1, wake := w },
               incarnation.keep_alive_at := ka,
@@ -202,12 +203,14 @@ theorem start_idle_spec {B E : Type}
               incarnation.probes_unanswered := 0#u8,
               incarnation.probe_answered := conn.Answered.No,
               incarnation.last_heard := c.now,
+              incarnation.idle_timeout_from := c.now,
               incarnation.keep_alive_from := c.now } ∧
       ut.val = userTimeoutDeadline { c with
               incarnation.keep_alive_owed := conn.KeepAlive.No,
               incarnation.probes_unanswered := 0#u8,
               incarnation.probe_answered := conn.Answered.No,
               incarnation.last_heard := c.now,
+              incarnation.idle_timeout_from := c.now,
               incarnation.keep_alive_from := c.now } := by
   rw [TcpEffect.start_idle_arm]
   obtain ⟨ka, ut, idle1, w, h, hmin, hw, -, hka_dl, hut_dl⟩ := arm_idle_spec bR bM eR eM
@@ -216,6 +219,7 @@ theorem start_idle_spec {B E : Type}
         incarnation.probes_unanswered := 0#u8,
         incarnation.probe_answered := conn.Answered.No,
         incarnation.last_heard := c.now,
+        incarnation.idle_timeout_from := c.now,
         incarnation.keep_alive_from := c.now }
   exact ⟨ka, ut, idle1, w, h, hmin, hw, hka_dl, hut_dl (fun hc => by cases hc)⟩
 
@@ -256,6 +260,7 @@ theorem heard_spec {B E : Type}
           incarnation.keep_alive_owed := conn.KeepAlive.No,
           incarnation.probes_unanswered := 0#u8,
           incarnation.last_heard := now,
+          incarnation.idle_timeout_from := now,
           incarnation.keep_alive_from := now, incarnation.last_keep_alive := seq.FAR }
     refine ⟨_, harm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, (fun h => by cases h), (fun hst => ?_)⟩

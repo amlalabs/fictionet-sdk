@@ -67,7 +67,8 @@ abbrev holdFinLoop {B E : Type}
       c.incarnation.congestion c.incarnation.wait_v6 c.incarnation.rtt c.incarnation.min_rtt_sample
       c.incarnation.rtt_config c.incarnation.opened c.incarnation.isn
       c.incarnation.probes_unanswered c.incarnation.probe_answered c.incarnation.tw_at_far
-      c.incarnation.last_heard c.incarnation.keep_alive_from c.incarnation.last_keep_alive
+      c.incarnation.last_heard c.incarnation.idle_timeout_from
+      c.incarnation.keep_alive_from c.incarnation.last_keep_alive
       c.incarnation.keep_alive_at
       c.incarnation.user_timeout_at c.incarnation.ended c.incarnation.soft_error
       c.incarnation.retrans c.incarnation.karn c.incarnation.challenge

@@ -307,6 +307,7 @@ theorem conn_mk_eta {Bf Rn : Type} (c : conn.Conn Bf Rn) :
         probes_unanswered := c.incarnation.probes_unanswered,
         probe_answered := c.incarnation.probe_answered,
         last_heard := c.incarnation.last_heard,
+        idle_timeout_from := c.incarnation.idle_timeout_from,
         keep_alive_from := c.incarnation.keep_alive_from,
         last_keep_alive := c.incarnation.last_keep_alive,
         keep_alive_at := c.incarnation.keep_alive_at,

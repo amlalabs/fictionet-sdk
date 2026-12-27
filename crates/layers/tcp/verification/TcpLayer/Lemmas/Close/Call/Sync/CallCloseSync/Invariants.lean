@@ -469,7 +469,7 @@ theorem close_sync_invariants
                 have clocks := (hrows.connected hslI hft_r)
                 have hnb_fw := arm_idle_finWait1_notBefore hi hwfI.user_timeout_ms_ok
                   (Nat.le_trans clocks.retry_since hX.1)
-                  (Nat.le_trans clocks.last_heard hX.1) b2_iss_le hne_fut
+                  (Nat.le_trans clocks.keep_alive_from hX.1) b2_iss_le hne_fut
                 rcases hnb_fw.1.2 with ⟨hka_ne, _⟩ | ⟨_, hms_ne, _, _, hdisj⟩
                 · exact absurd rfl hka_ne
                 · exact ⟨by rw [hr1_eq']; exact hms_ne, hft1, by rw [hr1_eq']; exact hdisj⟩

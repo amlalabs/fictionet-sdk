@@ -156,6 +156,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
       probes_unanswered := 0#u8
       probe_answered := .No
       last_heard := 0#u64
+      idle_timeout_from := 0#u64
       keep_alive_from := 0#u64
       last_keep_alive := 0#u64
       keep_alive_at := 0#u64
@@ -229,6 +230,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
       probes_unanswered := 0#u8
       probe_answered := .No
       last_heard := 0#u64
+      idle_timeout_from := 0#u64
       keep_alive_from := 0#u64
       last_keep_alive := 0#u64
       keep_alive_at := 0#u64

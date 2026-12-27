@@ -42,6 +42,7 @@ def alive.Conn.start_keeping
                 keep_alive_owed := conn.KeepAlive.No,
                 probes_unanswered := 0#u8,
                 last_heard := self.now,
+                idle_timeout_from := self.now,
                 keep_alive_from := self.now
             }
       }

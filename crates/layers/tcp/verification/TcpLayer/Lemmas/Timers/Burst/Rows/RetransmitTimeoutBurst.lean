@@ -307,7 +307,7 @@ theorem retransmit_timeout_burst {B E : Type}
           rw [ite_eq_left (covered.2 (userTimeoutDeadline_after_backoff (before := row) (after := r_re) covered.1
             ⟨keep TcpEffect.userTimeoutReads, keep (fun y => y.incarnation.idle), fun _ _ => .inr ⟨hdue,
               (keep (fun y => y.incarnation.retrans.retransmissions)).symm ▸ counted before, hleft⟩⟩
-            on (keep fun y => (y.settings.keep_alive_ms, y.incarnation.probes_unanswered, y.incarnation.last_heard,
+            on (keep fun y => (y.settings.keep_alive_ms, y.incarnation.probes_unanswered, y.incarnation.idle_timeout_from,
               y.incarnation.keep_alive_from)) grows hretx_zero reached))]
         · exact Nat.zero_le _
       exact Or.inr (Or.inr ⟨keep probeAnsBit, hcm_def.trans hb1,

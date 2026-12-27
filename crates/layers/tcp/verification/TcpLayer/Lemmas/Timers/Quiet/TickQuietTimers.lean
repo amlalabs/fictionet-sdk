@@ -106,9 +106,9 @@ private theorem waiting_idle_later {B E : Type}
     (due : before.incarnation.timers.retransmit.val ≤ now.val ∧ before.incarnation.timers.retransmit.val < seq.FAR.val)
     (reads : TcpEffect.userTimeoutReads marked = TcpEffect.userTimeoutReads before)
     (idle : marked.incarnation.idle = before.incarnation.idle)
-    (probes : (marked.settings.keep_alive_ms, marked.incarnation.probes_unanswered, marked.incarnation.last_heard,
+    (probes : (marked.settings.keep_alive_ms, marked.incarnation.probes_unanswered, marked.incarnation.idle_timeout_from,
         marked.incarnation.keep_alive_from) =
-      (before.settings.keep_alive_ms, before.incarnation.probes_unanswered, before.incarnation.last_heard,
+      (before.settings.keep_alive_ms, before.incarnation.probes_unanswered, before.incarnation.idle_timeout_from,
         before.incarnation.keep_alive_from))
     (count : marked.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions ∨
       marked.incarnation.retrans.retransmissions =

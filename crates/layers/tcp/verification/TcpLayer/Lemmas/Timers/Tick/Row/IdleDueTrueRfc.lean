@@ -179,7 +179,7 @@ theorem idle_due_true_rfc {Bf Rn : Type}
               (TcpEffect.resendUntil row).val
         else min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
-        max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+        max (min (row.incarnation.idle_timeout_from.val + row.settings.user_timeout_ms.val) seq.FAR.val)
           (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
       else seq.FAR.val) := by
     rw [userTimeoutDeadline_of_hasFourTuple row hft hnot_tw]
@@ -201,7 +201,7 @@ theorem idle_due_true_rfc {Bf Rn : Type}
               (TcpEffect.resendUntil row).val
         else min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
-        max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+        max (min (row.incarnation.idle_timeout_from.val + row.settings.user_timeout_ms.val) seq.FAR.val)
           (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
       else seq.FAR.val) < seq.FAR.val := by
     rw [← hut_body, ← hut_eq]; exact hut_lt

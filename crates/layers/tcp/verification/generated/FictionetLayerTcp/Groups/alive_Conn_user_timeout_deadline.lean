@@ -93,7 +93,8 @@ def alive.Conn.user_timeout_deadline
             (self.incarnation.probes_unanswered >= 2#u8)
           then
             let by_idle ←
-              lift (core.num.U64.saturating_add self.incarnation.last_heard
+              lift (core.num.U64.saturating_add
+                self.incarnation.idle_timeout_from
                 self.settings.user_timeout_ms)
             let i ←
               conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst

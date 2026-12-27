@@ -619,8 +619,7 @@ structure RowMatchesInc {Bf Rn : Type}
   orphan_release : HasFourTuple row.state → row.state ≠ .TimeWait →
     row.send.fin ≠ .None → row.orphaned = true → OrphanReleaseRecorded row (entries inc.log)
   /-- When a keep-alive is owed after unanswered probes, every processed arrival precedes the
-  row's clock by at least `keep_alive_ms` (`set_user_timeout` can bump `last_heard`, so this
-  holds directly against `rxs` instead of `last_heard`). -/
+  row's clock by at least `keep_alive_ms`. -/
   ka_owed_rxs_due : HasFourTuple row.state →
     row.keep_alive_owed = conn.KeepAlive.Owed →
     row.send.max = row.send.una →

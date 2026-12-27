@@ -176,7 +176,7 @@ theorem userTimeoutDeadline_noncl {B E : Type} (row : conn.Conn B E)
               (TcpEffect.resendUntil row).val
         else min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
-        max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+        max (min (row.incarnation.idle_timeout_from.val + row.settings.user_timeout_ms.val) seq.FAR.val)
           (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
       else seq.FAR.val := by
   cases state : row.incarnation.state <;> cases answered : row.incarnation.probe_answered <;>
@@ -312,7 +312,9 @@ theorem sent_pre6_bridge {B E : Type}
       (c_tup.incarnation.probe_answered = self5.incarnation.probe_answered ∨
         (self5.incarnation.probe_answered = conn.Answered.Yes ∧ c_tup.incarnation.probe_answered = conn.Answered.No)) ∧
       c_tup.reset = self5.reset ∧ c_tup.settings.keep_alive_ms = self5.settings.keep_alive_ms ∧
-      c_tup.settings.user_timeout_ms = self5.settings.user_timeout_ms ∧ c_tup.incarnation.last_heard = self5.incarnation.last_heard ∧
+      c_tup.settings.user_timeout_ms = self5.settings.user_timeout_ms ∧
+      (c_tup.incarnation.last_heard, c_tup.incarnation.idle_timeout_from) =
+        (self5.incarnation.last_heard, self5.incarnation.idle_timeout_from) ∧
       c_tup.incarnation.keep_alive_from = self5.incarnation.keep_alive_from ∧ (((end1 ≠ plan.seq ∧ self5.incarnation.retrans.first_handoff = .None ∧
           (self5.incarnation.timers.retransmit = seq.FAR ∨ self5.incarnation.ecn.timer_hold = true) ∧
           prevMax = self5.incarnation.send.una) →
@@ -347,7 +349,9 @@ theorem sent_pre6_bridge {B E : Type}
     (c_pre6.incarnation.probe_answered = self5.incarnation.probe_answered ∨
       (self5.incarnation.probe_answered = conn.Answered.Yes ∧ c_pre6.incarnation.probe_answered = conn.Answered.No)) ∧
     c_pre6.reset = self5.reset ∧ c_pre6.settings.keep_alive_ms = self5.settings.keep_alive_ms ∧
-    c_pre6.settings.user_timeout_ms = self5.settings.user_timeout_ms ∧ c_pre6.incarnation.last_heard = self5.incarnation.last_heard ∧
+    c_pre6.settings.user_timeout_ms = self5.settings.user_timeout_ms ∧
+      (c_pre6.incarnation.last_heard, c_pre6.incarnation.idle_timeout_from) =
+        (self5.incarnation.last_heard, self5.incarnation.idle_timeout_from) ∧
     c_pre6.incarnation.keep_alive_from = self5.incarnation.keep_alive_from ∧ (((end1 ≠ plan.seq ∧ self5.incarnation.retrans.first_handoff = .None ∧
           (self5.incarnation.timers.retransmit = seq.FAR ∨ self5.incarnation.ecn.timer_hold = true) ∧
           prevMax = self5.incarnation.send.una) →

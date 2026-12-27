@@ -492,6 +492,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
           keep_alive_owed := .No
           probes_unanswered := 0#u8
           last_heard := c2.now
+          idle_timeout_from := c2.now
           keep_alive_from := c2.now, last_keep_alive := seq.FAR } }
     have hheard : alive.Conn.heard mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

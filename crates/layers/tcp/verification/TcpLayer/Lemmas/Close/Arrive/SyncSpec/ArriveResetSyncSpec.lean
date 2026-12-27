@@ -378,6 +378,7 @@ theorem heard_spec (c : conn.Conn B E) (now : U64) :
           incarnation.keep_alive_owed := conn.KeepAlive.No,
           incarnation.probes_unanswered := 0#u8,
           incarnation.last_heard := now,
+          incarnation.idle_timeout_from := now,
           incarnation.keep_alive_from := now, incarnation.last_keep_alive := seq.FAR }
         ∃ tm : conn.Timers,
           c' = { c1 with
@@ -400,6 +401,7 @@ theorem heard_spec (c : conn.Conn B E) (now : U64) :
       incarnation.keep_alive_owed := conn.KeepAlive.No,
       incarnation.probes_unanswered := 0#u8,
       incarnation.last_heard := now,
+      incarnation.idle_timeout_from := now,
       incarnation.keep_alive_from := now, incarnation.last_keep_alive := seq.FAR }
     obtain ⟨idl, w, harm, hidlv, hwv⟩ := arm_idle_general_spec iR iM eR eM c1
     refine ⟨_, ?_, (fun h => by cases h), fun _ =>

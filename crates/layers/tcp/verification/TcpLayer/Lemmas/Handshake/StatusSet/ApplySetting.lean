@@ -138,6 +138,7 @@ theorem apply_setting_wf {B E : Type}
       (hmask_eq : (c0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by rfl) →
       (howes : c.owes = true → c0.owes = true := by exact id) →
+      (hut_clock : c0.incarnation.idle_timeout_from = c.incarnation.idle_timeout_from := by rfl) →
       (c0.timers.idle.val = min c0.keep_alive_at.val c0.user_timeout_at.val ∧
        (c0.keep_alive_ms = seq.FAR → c0.keep_alive_owed = conn.KeepAlive.No) ∧
        (c0.idle = conn.Idle.Off →
@@ -151,7 +152,7 @@ theorem apply_setting_wf {B E : Type}
       (c0.timers.idle ≠ seq.FAR →
         IdleEligibleOrUserTimeoutActive c0 ∧ ∃ t_arm, t_arm ≤ c0.now.val ∧ t_arm < c0.timers.idle.val) := by
     intro c0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 hka_intvl_eq hopen_eq hretrans_eq hmask_eq
-      howes
+      howes hut_clock
     have hka_d : keepAliveDeadline c0 = keepAliveDeadline c := by
       unfold keepAliveDeadline; rw [h1, h2, h3, h5, h7, h8, h11, h13, h17, hka_intvl_eq]
     have hho_d : TcpEffect.halfOpenPassive c0 = TcpEffect.halfOpenPassive c := by
@@ -171,7 +172,7 @@ theorem apply_setting_wf {B E : Type}
       unfold TcpEffect.undelivered
       rw [hsd, hrt0]
     have hut_d : userTimeoutDeadline c0 = userTimeoutDeadline c := by
-      unfold userTimeoutDeadline; rw [h1, h2, h3, h5, h6, h8, h11, h12, h13, h14, hho_d, hcnt_eq, hrt_eq, hleft_eq, hund,
+      unfold userTimeoutDeadline; rw [h1, h2, h3, h5, h6, h8, hut_clock, h12, h13, h14, hho_d, hcnt_eq, hrt_eq, hleft_eq, hund,
         TcpEffect.undeliveredSince_congr h2 hretrans_eq]
     have hie : IdleEligibleOrUserTimeoutActive c0 ↔ IdleEligibleOrUserTimeoutActive c := by
       unfold IdleEligibleOrUserTimeoutActive; rw [h1, h2, h4, h5, h6, h7, h9, h10, h13, h14, hund]
@@ -268,15 +269,6 @@ theorem apply_setting_wf {B E : Type}
       obtain ⟨i2, hi2, hi2_far, hi2_fin⟩ := clamp_idle_ms_spec ms
       rw [hi2] at hcl
       obtain rfl := ok_inj hcl
-      let heard : U64 := if c1.user_timeout_ms = seq.FAR then c1.now else c1.last_heard
-      have heard_le (four : HasFourTuple c1.state) : heard.val ≤ c1.now.val := by
-        dsimp only [heard]; split
-        · exact Nat.le_refl _
-        · exact (h1_tm four).2.2
-      have heard_at : heard = c.now ∨ (c.idle = conn.Idle.On ∧ heard = c.last_heard) := by
-        dsimp only [heard]; split
-        · exact Or.inl h1_now
-        · exact h1_lh
       have hi2_fin' : ms ≠ seq.FAR → i2.val = tcpClampIdleMs ms.val := fun h => by
         rw [hi2_fin h]; unfold tcpClampIdleMs; split_ifs <;> omega
       have hi2_wf : i2 = seq.FAR ∨ (1 ≤ i2.val ∧ i2.val ≤ seq.FAR.val / 4) := by
@@ -299,61 +291,60 @@ theorem apply_setting_wf {B E : Type}
           have : i2.val = seq.FAR.val := congrArg UScalar.val hif
           omega
         · exact hi2_far
-      let c2 : conn.Conn B E :=
-        { c1 with
-          owes := match c1.incarnation.state with | .Closed => c1.owes | _ => true
-          settings.user_timeout_ms := i2
-          incarnation.last_heard := heard }
+      let c2 := TcpEffect.setUserTimeoutBeforeSettle c1 i2
       change alive.Conn.settle_idle bR bM eR eM c2 = ok _ at hsettle
       obtain ⟨idl, hsidl, hidl_iff⟩ := settle_idle_wf bR bM eR eM c2
       rw [hsidl] at hsettle
       obtain rfl := ok_inj hsettle
-      have hc2_tm : HasFourTuple c1.state →
-          c1.keep_alive_from.val ≤ c1.now.val ∧ c1.retrans.retry_since.val ≤ c1.now.val ∧ heard.val ≤ c1.now.val :=
-        fun hft => ⟨(h1_tm hft).1, (h1_tm hft).2.1, heard_le hft⟩
       obtain ⟨ka, ut, idle1, w, harm_eq, hmin, hw, hcl_w, hkow', hoff', hka_dl, hut_dl, hut_v, hpos⟩ :=
         arm_idle_full_spec bR bM eR eM
-          { c2 with incarnation.idle := idl } (by simpa [c2, h1_ka] using hka_ms) hi2_wf hidl_iff
-          (by simpa [c2] using h1_kow) (by intro hft; rw [h1_snd]; exact hiss_le (h1_st ▸ hft)) hc2_tm
-          (Or.inr (Or.inl (by simpa [c2, h1_cfg] using hka_intvl.1)))
+          { c2 with incarnation.idle := idl } (by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle, h1_ka] using hka_ms) hi2_wf hidl_iff
+          (by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using h1_kow) (by
+            intro hft
+            change c1.send.iss.val ≤ c1.send.una.val
+            rw [h1_snd]
+            exact hiss_le (h1_st ▸ hft)) h1_tm
+          (Or.inr (Or.inl (by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle, h1_cfg] using hka_intvl.1)))
       rw [harm_eq] at harm
       obtain rfl := ok_inj harm
-      refine ⟨hpres, by simpa [c2] using congrArg conn.Reports.urgent_remaining h1_rep,
-        by simpa [c2] using congrArg conn.RetransLimits.probe_since h1_ret,
-        by simpa [c2] using h1_hrx, by simpa [c2] using h1_lrx,
-        by simpa [c2] using congrArg conn.EcnState.ece_owed h1_ecn,
-        by simpa [c2] using congrArg conn.EcnState.cwr_owed h1_ecn,
-        by simpa [c2] using congrArg conn.EcnState.reduced_until h1_ecn,
-        by simpa [c2] using congrArg conn.EcnState.timer_hold h1_ecn,
-        by simpa [c2] using h1_karn, by simpa [c2] using h1_pa, h1_ple, h1_clear, (fun _ => h1_ka),
-        (fun _ => heard_at), (fun _ => h1_kaf),
-        (fun _ h => by simpa [c2, h1_cfg] using h),
-        h1_cms, by simpa [c2, h1_ad] using hack_le, by simpa [c2, h1_ch, h1_cfg] using hchal_le,
-        by simpa [c2, h1_ka] using hka_ms, hi2_wf,
-        by simpa [c2, h1_cfg] using hka_intvl, by simpa [c2, h1_cfg] using hka_probes,
-        hidl_iff, ?_, hc2_tm,
+      refine ⟨hpres, by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using congrArg conn.Reports.urgent_remaining h1_rep,
+        by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using congrArg conn.RetransLimits.probe_since h1_ret,
+        by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using h1_hrx, by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using h1_lrx,
+        by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using congrArg conn.EcnState.ece_owed h1_ecn,
+        by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using congrArg conn.EcnState.cwr_owed h1_ecn,
+        by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using congrArg conn.EcnState.reduced_until h1_ecn,
+        by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using congrArg conn.EcnState.timer_hold h1_ecn,
+        by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using h1_karn, by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using h1_pa, h1_ple, h1_clear, (fun _ => h1_ka),
+        (fun _ => h1_lh), (fun _ => h1_kaf),
+        (fun _ h => by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle, h1_cfg] using h),
+        h1_cms, by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle, h1_ad] using hack_le, by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle, h1_ch, h1_cfg] using hchal_le,
+        by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle, h1_ka] using hka_ms, hi2_wf,
+        by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle, h1_cfg] using hka_intvl, by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle, h1_cfg] using hka_probes,
+        hidl_iff, ?_, h1_tm,
         ⟨hmin, hkow', hoff', fun _ => ⟨hka_dl, hut_dl⟩,
           KaOwedDue.frame (h1_due hidle_dl.2.2.2.2) rfl rfl rfl rfl rfl rfl rfl (le_refl _)
             (ready := fun _ st => .inl (by
               have st : TcpEffect.KeepAliveEligible c1.incarnation.state := st
-              rcases st with h | h | h <;> simp [c2, h]))⟩, hut_v, hpos,
-        by simpa [c2] using h1_nag, by simpa [c2] using congrArg conn.Settings.algorithm h1_cfg,
-        by simpa [c2] using congrArg conn.Settings.r2_ms h1_cfg,
-        (fun ms' h => by cases h; dsimp only [c2]; exact ⟨hi2_far_iff, hi2_fin'⟩),
+              rcases st with h | h | h <;> simp [c2, TcpEffect.setUserTimeoutBeforeSettle, h]))⟩, hut_v, hpos,
+        by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using h1_nag, by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using congrArg conn.Settings.algorithm h1_cfg,
+        by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using congrArg conn.Settings.r2_ms h1_cfg,
+        (fun ms' h => by cases h; dsimp only [c2, TcpEffect.setUserTimeoutBeforeSettle]; exact ⟨hi2_far_iff, hi2_fin'⟩),
         (fun h => False.elim (h ms rfl)),
         (fun _ h => by cases h), (fun _ => h1_ka),
-        by simpa [c2] using congrArg conn.Settings.reports h1_cfg,
-        by simpa [c2] using h1_tos, by simpa [c2] using h1_hl,
-        fun _ => ⟨by simp [c2, TcpLayerUser.connSynTimestampOffer, h1_cfg, h1_sc], by simpa [c2] using congrArg conn.EcnState.enabled h1_ecn⟩,
-          fun _ offered => by simpa [c2, TcpLayerUser.connSynTimestampOffer, h1_cfg, h1_sc] using offered,
-          by simpa [c2] using congrArg conn.SendCold.ts_offset h1_sc⟩
+        by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using congrArg conn.Settings.reports h1_cfg,
+        by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using h1_tos, by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using h1_hl,
+        fun _ => ⟨by simp [c2, TcpEffect.setUserTimeoutBeforeSettle, TcpLayerUser.connSynTimestampOffer, h1_cfg, h1_sc], by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using congrArg conn.EcnState.enabled h1_ecn⟩,
+          fun _ offered => by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle, TcpLayerUser.connSynTimestampOffer, h1_cfg, h1_sc] using offered,
+          by simpa [c2, TcpEffect.setUserTimeoutBeforeSettle] using congrArg conn.SendCold.ts_offset h1_sc⟩
       intro hlis
       have hlis_c : c.state = .Listen := h1_st ▸ hlis
       obtain ⟨h1, h2, h3, h4⟩ := hlis_of_wake hlis_c
       have hi_far : idle1 = seq.FAR := (hcl_w (Or.inr hlis)).2.2
       apply UScalar.eq_of_val_eq
       dsimp only
-      rw [hw, h1_tim, h1, h2, h3, h4, hi_far]
+      have wake : w.val = min c1.timers.retransmit.val
+          (min c1.timers.persist.val (min c1.timers.time_wait.val (min c1.timers.ack.val idle1.val))) := hw
+      rw [wake, h1_tim, h1, h2, h3, h4, hi_far]
       simp
   | KeepAliveMs ms =>
     rewrite [conn.Conn.apply_setting_eq] at hset

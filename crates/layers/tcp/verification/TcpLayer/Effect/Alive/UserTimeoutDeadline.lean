@@ -14,7 +14,8 @@ never (`FAR`) with the user timeout off, in CLOSED, LISTEN or TIME-WAIT
 (`inactive`), or while the peer answers zero-window probes (MUST-37); with a
 segment undelivered, the timeout after `undeliveredSince`; with keep-alives on,
 nothing undelivered and two keep-alives or more unanswered, the later of the
-timeout after the row was last heard and a full RTO after the last keep-alive;
+timeout after the later of the last arrival and timeout enablement, and a
+full RTO after the last keep-alive;
 else never. `user_timeout_deadline_eq` is the only proof that unfolds
 `alive.Conn.user_timeout_deadline`.
 -/
@@ -52,7 +53,7 @@ def userTimeoutAt (row : conn.Conn B E) : U64 :=
     if halfOpenPassive row then halfOpenUserTimeoutAt row
     else core.num.U64.saturating_add (undeliveredSince row) row.settings.user_timeout_ms
   else if (row.settings.keep_alive_ms != seq.FAR) && (row.incarnation.probes_unanswered >= 2#u8) then
-    greater (core.num.U64.saturating_add row.incarnation.last_heard row.settings.user_timeout_ms)
+    greater (core.num.U64.saturating_add row.incarnation.idle_timeout_from row.settings.user_timeout_ms)
       (core.num.U64.saturating_add row.incarnation.keep_alive_from (fullLimit (rtoMs row)))
   else seq.FAR
 

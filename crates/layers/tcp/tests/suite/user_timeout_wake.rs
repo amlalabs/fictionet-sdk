@@ -174,3 +174,26 @@ fn a_timeout_already_past_is_due_now() {
         assert!(wake <= w.now, "over since 1100, but polled at {wake}");
     }
 }
+
+#[test]
+fn enabling_user_timeout_preserves_the_next_keep_alive() {
+    let (mut w, name, first) = connected(u64::MAX, 4000);
+    let setting = TcpSetting::KeepAliveMs(100_000);
+    assert_eq!(
+        w.call(0, TcpHostCall::Set { name, setting }),
+        TcpHostAnswer::Taken
+    );
+    w.now = Layer::wake(&w.hosts[0]);
+    let probe = w.send_one(0).expect("the first keep-alive");
+    assert_eq!(seq_of(&probe), first.wrapping_sub(1));
+
+    let next = Layer::wake(&w.hosts[0]);
+    w.now += 1;
+    assert!(w.now < next);
+    set(&mut w, name, 5_000);
+    assert_eq!(Layer::wake(&w.hosts[0]), next);
+
+    w.now = next;
+    let probe = w.send_one(0).expect("the next keep-alive");
+    assert_eq!(seq_of(&probe), first.wrapping_sub(1));
+}

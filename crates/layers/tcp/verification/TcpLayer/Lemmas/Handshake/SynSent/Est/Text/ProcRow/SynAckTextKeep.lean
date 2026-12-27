@@ -135,9 +135,10 @@ theorem TextShape.idle_fields {c y : conn.Conn B E} (h : TextShape c y) :
     y.probes_unanswered = c.probes_unanswered ∧ y.rtt = c.rtt ∧
     y.user_timeout_ms = c.user_timeout_ms ∧ y.probe_answered = c.probe_answered ∧
     y.retrans = c.retrans ∧ y.last_heard = c.last_heard ∧
-    y.idle = c.idle ∧ y.last_keep_alive = c.last_keep_alive := by
+    y.idle = c.idle ∧ y.last_keep_alive = c.last_keep_alive ∧
+    y.incarnation.idle_timeout_from = c.incarnation.idle_timeout_from := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem TextShape.keep_alive_intvl_ms {c y : conn.Conn B E} (h : TextShape c y) :
     y.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms := by
@@ -172,7 +173,8 @@ theorem userTimeoutDeadline_open {c d : conn.Conn B E}
     (answered : d.probe_answered = c.probe_answered)
     (retrans : d.retrans = c.retrans)
     (ms : d.keep_alive_ms = c.keep_alive_ms)
-    (probes : d.probes_unanswered = c.probes_unanswered) (heard : d.last_heard = c.last_heard)
+    (probes : d.probes_unanswered = c.probes_unanswered)
+    (clock : d.incarnation.idle_timeout_from = c.incarnation.idle_timeout_from)
     (since : d.keep_alive_from = c.keep_alive_from) (rtt : d.rtt = c.rtt) :
     userTimeoutDeadline d = userTimeoutDeadline c := by
   have hho_c : TcpEffect.halfOpenPassive c = false := by
@@ -181,7 +183,7 @@ theorem userTimeoutDeadline_open {c d : conn.Conn B E}
     have hho_d : TcpEffect.halfOpenPassive d = false := by
       simp [TcpEffect.halfOpenPassive, TcpEffect.inSynReceived, show d.incarnation.state = _ from hd]
     simp only [userTimeoutDeadline, hc, hd, hho_c, hho_d, Bool.false_eq_true, ↓reduceIte,
-      undelivered_open send retrans, TcpEffect.undeliveredSince_congr send retrans, utms, send, answered, retrans, ms, probes, heard, since, rtt])
+      undelivered_open send retrans, TcpEffect.undeliveredSince_congr send retrans, utms, send, answered, retrans, ms, probes, clock, since, rtt])
 
 /-- `arm_idle` on a CLOSE-WAIT row with the idle fields of an ESTABLISHED row
 `c` whose idle deadlines are exact sets the same deadlines and idle timer. -/
@@ -195,6 +197,7 @@ theorem arm_values {c c2 : conn.Conn B E} {idl : U64}
     (answered : c2.probe_answered = c.probe_answered)
     (retrans : c2.retrans = c.retrans)
     (heard : c2.last_heard = c.last_heard)
+    (clock : c2.incarnation.idle_timeout_from = c.incarnation.idle_timeout_from)
     (lka : c2.last_keep_alive = c.last_keep_alive)
     (hiss : c.send.iss.val ≤ c.send.una.val)
     (idleMin : c.timers.idle.val = min c.keep_alive_at.val c.user_timeout_at.val)
@@ -207,7 +210,7 @@ theorem arm_values {c c2 : conn.Conn B E} {idl : U64}
   have hka : keepAliveDeadline c2 = keepAliveDeadline c :=
     keepAliveDeadline_open hc (Or.inr h2) owed ms send since probes rtt lka heard intvl
   have hut : userTimeoutDeadline c2 = userTimeoutDeadline c :=
-    userTimeoutDeadline_open hc (Or.inr h2) utms send answered retrans ms probes heard since rtt
+    userTimeoutDeadline_open hc (Or.inr h2) utms send answered retrans ms probes clock since rtt
   obtain ⟨k1, k2⟩ := idleOn hon
   have e1 : keepAliveVal c2 = c.keep_alive_at := UScalar.eq_of_val_eq (by
     rw [TcpLayerTopCloseArriveSpec.keepAliveVal_val_eq_keepAliveDeadline, hka, k1])
@@ -254,10 +257,10 @@ theorem arrive_fin_keep (lwB : PoolProofs.Lawful iR iM) {c b n : conn.Conn B E}
       omega, rfl, rfl⟩, nextBound⟩
   · obtain ⟨idl, w, nshape, hidl, hw⟩ := on idle
     obtain ⟨f_owed, f_ms, f_send, f_since, f_probes, f_rtt, f_utms, f_ans, f_os, f_heard,
-      f_idle, f_lka⟩ := TextShape.idle_fields shape
+      f_idle, f_lka, f_clock⟩ := TextShape.idle_fields shape
     have hon : c.idle = .On := f_idle.symm.trans idle
     obtain ⟨eka, eut, eidl⟩ := arm_values hidl (c := c) hc rfl f_owed f_ms f_send f_since f_probes
-      f_rtt f_utms f_ans f_os f_heard f_lka hiss idleMin idleOn hon
+      f_rtt f_utms f_ans f_os f_heard f_clock f_lka hiss idleMin idleOn hon
       (by change b.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms
           exact TextShape.keep_alive_intvl_ms shape)
     rw [nshape]

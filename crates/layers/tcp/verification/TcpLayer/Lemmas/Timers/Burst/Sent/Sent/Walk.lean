@@ -149,7 +149,7 @@ theorem sent_walk {B E : Type}
   have hs5_core := sent_selected_fields c self1 self2 self3 self4 self5 next1 max1 _ _
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq
   obtain ⟨s5_st, s5_res, s5_rxt, s5_kao, s5_kaf, s5_os, s5_pr, s5_iss, s5_una, s5_nxt, s5_max, s5_win,
-    s5_rtt, s5_isn, s5_pa, s5_rst, s5_kms, s5_ums, s5_lh, s5_reo3, s5_tw, s5_ret, s5_id, s5_cm, s5_lka⟩ := hs5_core
+    s5_rtt, s5_isn, s5_pa, s5_rst, s5_kms, s5_ums, -, s5_reo3, s5_tw, s5_ret, s5_id, s5_cm, s5_lka⟩ := hs5_core
   have tailShape := sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
   have armShape := sent_arm_idle_keep iR iM eR eM idle c_pre6 self6 hs6_op
   clear remainder hs6
@@ -363,7 +363,8 @@ theorem sent_walk {B E : Type}
         hrto hka_ms hut_ms hidle hidle_iff hs2_idle hs3_st hpa_eq
         cp_st cp_ao cp_res cp_kao cp_snd cp_rtt cp_isn cp_pr cp_rst cp_kms cp_ums cp_lh cp_kaf userClock cp_reo
         cp_rxt cp_tw cp_ack cp_id cp_cm cp_ret cp_lka s5_st s5_kao s5_kaf s5_pr s5_iss s5_una
-        s5_win s5_rtt s5_kms s5_ums s5_lh s5_ret s5_id s5_cm s5_lka hs6_op
+        s5_win s5_rtt s5_kms s5_ums
+        (by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]) s5_ret s5_id s5_cm s5_lka hs6_op
         (by
           change self6_cold.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms
           rw [hs6_cold_f.1]
@@ -606,7 +607,7 @@ private theorem sent_first_frame {B E : Type}
   have hs5_core := sent_selected_fields c self1 self2 self3 self4 self5 next1 max1 _ _
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq
   obtain ⟨s5_st, s5_res, s5_rxt, s5_kao, s5_kaf, s5_os, s5_pr, s5_iss, s5_una, s5_nxt, s5_max, s5_win,
-    s5_rtt, s5_isn, s5_pa, s5_rst, s5_kms, s5_ums, s5_lh, s5_reo3, s5_tw, s5_ret, s5_id, s5_cm, s5_lka⟩ := hs5_core
+    s5_rtt, s5_isn, s5_pa, s5_rst, s5_kms, s5_ums, -, s5_reo3, s5_tw, s5_ret, s5_id, s5_cm, s5_lka⟩ := hs5_core
   have tailShape := sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
   have armShape := sent_arm_idle_keep iR iM eR eM idle c_pre6 self6 hs6_op
   obtain ⟨hc1_shape, hs7_shape, _⟩ := tailShape
@@ -735,7 +736,7 @@ theorem sent_rxt_frame {B E : Type}
   have hs5_core := sent_selected_fields c self1 self2 self3 self4 self5 next1 max1 _ _
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq
   obtain ⟨s5_st, s5_res, s5_rxt, s5_kao, s5_kaf, s5_os, s5_pr, s5_iss, s5_una, s5_nxt, s5_max, s5_win,
-    s5_rtt, s5_isn, s5_pa, s5_rst, s5_kms, s5_ums, s5_lh, s5_reo3, s5_tw, s5_ret, s5_id, s5_cm, s5_lka⟩ := hs5_core
+    s5_rtt, s5_isn, s5_pa, s5_rst, s5_kms, s5_ums, -, s5_reo3, s5_tw, s5_ret, s5_id, s5_cm, s5_lka⟩ := hs5_core
   have tailShape := sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
   have armShape := sent_arm_idle_keep iR iM eR eM idle c_pre6 self6 hs6_op
   obtain ⟨hc1_shape, hs7_shape, _⟩ := tailShape

@@ -44,7 +44,7 @@ def finWait1UserTimeout {B E : Type} (c : conn.Conn B E) : U64 :=
       (c.send.una > c.send.iss) then seq.FAR
   else if TcpEffect.undelivered c then core.num.U64.saturating_add (TcpEffect.undeliveredSince c) c.user_timeout_ms
   else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
-    TcpEffect.greater (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+    TcpEffect.greater (core.num.U64.saturating_add c.incarnation.idle_timeout_from c.user_timeout_ms)
       (core.num.U64.saturating_add c.keep_alive_from (TcpEffect.fullLimit (TcpEffect.rtoMs c)))
   else seq.FAR
 
