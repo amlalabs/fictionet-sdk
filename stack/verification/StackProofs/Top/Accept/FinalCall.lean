@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.Answered
 import StackProofs.Top.Accept.AnsweredMessage
 import StackProofs.Top.Accept.SynFrameTime
 import StackProofs.Top.Accept.AnswersKeptStep
@@ -5,7 +6,6 @@ import StackProofs.Top.Accept.AtRestRefused
 import StackProofs.Top.Accept.CallItems
 import StackProofs.Top.Accept.DialsTimedStep
 import StackProofs.Top.Accept.FinalDone
-import StackProofs.Top.Accept.FinalOpenAnswered
 import StackProofs.Top.Accept.FinalRecords
 import StackProofs.Top.Accept.FinalShows
 import StackProofs.Top.Accept.Hop6
@@ -27,11 +27,7 @@ import StackProofs.Top.Glue.PollNetTraceStepLowerShown
 `callReplays` is `CallReplays` for the code's offsets, the steps of the run (`RunStepOf`) and what
 stands between two calls (`Stands`): from a state that stands, a call has its step, what came on record in
 it, what the program was told and TCP's time, with every clause `Replay.next` asks, and the state
-stands again.
-
-It is NOT proved: it rests on every open lemma of the FinalOpen files. Proved here from what stands:
-that the ledger is kept by every call (`keepsProgram`), and of what stands
-again the model, the records, the TCP table, the settings and what the single clauses carry. -/
+stands again. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -92,7 +88,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
       (tcp.inTime.host_clock with_.program c.there with_.holds with_.records)
     installs := c.stood.installs.step fun a new => (shows.settings.link4 _ new).2 a rfl }
 
-/-- **The law of one call.** NOT proved: see the FinalOpen files. -/
+/-- **The law of one call.** -/
 theorem callReplays (s : Settings) (n : Nat) :
     CallReplays (p := p) codeOffsets s (fun _ _ _ => RunStepOf) (Stands codeOffsets s n) := by
   intro iface iface' sockets sockets' D driver device left call g r stands
@@ -113,7 +109,7 @@ theorem callReplays (s : Settings) (n : Nat) :
           if took : step.refused = [] then stoodAfter.late sending took else c.lateRefused sending took
         left :=
           if took : step.refused = [] then stoodAfter.left ran.shown sending took else left_of_refused hold took _
-        answered := fun room => FinalOpen.answered c sending tells room _
+        answered := fun room => c.answered sending tells room _ stoodAfter
         answeredMessage := c.answeredMessage sending
         link := c.allDoneLink sending
         ip := c.allDoneIp sending

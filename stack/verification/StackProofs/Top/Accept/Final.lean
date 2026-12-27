@@ -12,10 +12,7 @@ from: the settings of a made network (`made_as_run`), a reached model of it
 
 Why over the steps the code made: the text's `StepOf` holds the frames a step wrote and the lengths it
 refused only by what the device says it kept, so on a device that keeps nothing a proof could choose
-them. `RunStepOf` fixes them to the device calls of the run, and no reader has to wonder.
-
-It is NOT PROVED: `callReplays` rests on the open lemmas of the FinalOpen files, each of which is a
-`sorry`. The list of them is what the final theorem still lacks. -/
+them. `RunStepOf` fixes them to the device calls of the run, and no reader has to wonder. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -61,8 +58,7 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       answers := .start s _
       installs := .start run.asked }⟩
 
-/-- **The whole stack, for the steps the code made.** NOT PROVED: it rests on the open lemmas of the
-FinalOpen files. -/
+/-- **The whole stack, for the steps the code made.** -/
 theorem runMeetsRfc : RunMeetsRfc := by
   refine ⟨codeOffsets, ?_⟩
   intro p initial start last final calls
@@ -72,8 +68,7 @@ theorem runMeetsRfc : RunMeetsRfc := by
     Allowed.of_calls (callReplays s m.linkLog.length) calls (stands_start start run made reached)
   exact ⟨s, steps, run.asked, listed, allowed⟩
 
-/-- **The whole stack.** The text's statement follows: a step of the run is a step the text shows. NOT
-PROVED, as `runMeetsRfc`. -/
+/-- **The whole stack.** The text's statement follows: a step of the run is a step the text shows. -/
 theorem programMeetsRfc : ProgramMeetsRfc := programMeetsRfc_of_run runMeetsRfc
 
 #print axioms programMeetsRfc

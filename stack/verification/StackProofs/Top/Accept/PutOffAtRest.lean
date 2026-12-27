@@ -53,14 +53,14 @@ theorem Stood.segments_wait (stood : Stood codeOffsets s n state m g r) (rest : 
     exact waits away view hop reads held route
 
 /-- `remote` is named by an active OPEN on TCP's record, or a datagram came from it. -/
-private def FarEnd (m : PublicModel p) (remote : AddressesRoutes.Address) : Prop :=
+def FarEnd (m : PublicModel p) (remote : AddressesRoutes.Address) : Prop :=
   (∃ id, ∃ x ∈ subLog id (toHostLog (TcpLayerTopJoin.project m.tcpLog)), ∃ port w t here b route,
       w.address = remote ∧ x.opens = some (.active port w) ∧ x.ev = .entry (.user t (.openActive here b route))) ∨
     ∃ number datagram, .below (.Upward (.Transport number datagram)) ∈ m.tcpEvents ∧
       tcpDgSource datagram.endpoints = remote ∧ unspecifiedSource remote = false
 
 /-- Such an address is of a host outside. -/
-private theorem Stood.away4 (stood : Stood codeOffsets s n state m g r) {destination : U32}
+theorem Stood.away4 (stood : Stood codeOffsets s n state m g r) {destination : U32}
     (far : FarEnd m (.v4 destination.bv)) : Away4 destination := by
   rcases far with ⟨id, x, inside, port, w, t, here, b, route, same, opens, is⟩ | ⟨_, datagram, came_, source, specified⟩
   · obtain ⟨a, address, good⟩ :=
@@ -80,7 +80,7 @@ private theorem Stood.away4 (stood : Stood codeOffsets s n state m g r) {destina
       exact ⟨by simpa [unspecifiedSource, AddressesRoutes.thisNetwork4] using specified, far⟩
     | V6 => rw [ends] at source; cases source
 
-private theorem Stood.away6 (stood : Stood codeOffsets s n state m g r) {destination : U128}
+theorem Stood.away6 (stood : Stood codeOffsets s n state m g r) {destination : U128}
     (far : FarEnd m (.v6 destination.bv)) : Away6 destination := by
   rcases far with ⟨id, x, inside, port, w, t, here, b, route, same, opens, is⟩ | ⟨_, datagram, came_, source, specified⟩
   · obtain ⟨a, address, good⟩ :=
