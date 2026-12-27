@@ -2399,3 +2399,28 @@ fn an_application_close_ends_a_half_closed_connection() {
     server.round(&mut pipe, true, Time(5));
     assert_eq!(server.seen.last(), Some(&Seen::Closed));
 }
+
+/// RFC 9110 7.8: a client sends its whole request before it uses the new
+/// protocol, so a server hands nothing over while content is to come.
+#[test]
+fn no_connection_is_handed_over_inside_a_request() {
+    let switch = pairs(&[("Connection", "upgrade"), ("Upgrade", "websocket")]);
+    let mut server = End::new(config(), true);
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
+    let head = b"POST / HTTP/1.1\r\nHost: h\r\nConnection: upgrade\r\n\
+        Upgrade: websocket\r\nContent-Length: 5\r\n\r\nhe";
+    let mut raw = Raw::new(vec![head.to_vec()], false);
+    for left in [b"llo".to_vec(), Vec::new()] {
+        for _ in 0..50 {
+            raw.round(&mut pipe);
+            server.round(&mut pipe, true, Time(0));
+        }
+        let answer = response(101, &switch, &Body::None, BodyKind::Switched);
+        server.commands.0.push_back(answer);
+        server.round(&mut pipe, true, Time(0));
+        assert_eq!(server.engine.live(), !left.is_empty());
+        raw.left.push_back(left);
+    }
+    assert_eq!(content_of(&server.seen, 0), b"hello");
+    assert!(server.engine.rest().is_none());
+}

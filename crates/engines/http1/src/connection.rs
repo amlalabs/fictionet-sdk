@@ -428,8 +428,8 @@ impl<const PENDING: usize> Rules<PENDING> {
     }
 
     /// A 101 to the oldest request may go (RFC 9110 7.8): it offered the
-    /// upgrade, is HTTP/1.1, got the 100 it asked for, and no error
-    /// response is owed.
+    /// upgrade, is HTTP/1.1, is all received, got the 100 it asked for, and
+    /// no error response is owed.
     pub const fn upgrade_allowed(&self) -> bool {
         if self.stop_processing {
             return false;
@@ -437,7 +437,7 @@ impl<const PENDING: usize> Rules<PENDING> {
         let Some(info) = self.oldest() else {
             return false;
         };
-        if info.error.is_some() | !info.traits.modern | !info.upgrade {
+        if info.error.is_some() | !info.received | !info.traits.modern | !info.upgrade {
             return false;
         }
         if info.expect.expects & !info.expect.sent100 {
@@ -446,7 +446,8 @@ impl<const PENDING: usize> Rules<PENDING> {
         self.may_close()
     }
 
-    /// A 2xx to the oldest request, a CONNECT, may go (RFC 9110 9.3.6).
+    /// A 2xx to the oldest request, a CONNECT, may go once all of it is
+    /// received (RFC 9110 9.3.6).
     pub const fn tunnel_allowed(&self) -> bool {
         if self.stop_processing {
             return false;
@@ -454,7 +455,7 @@ impl<const PENDING: usize> Rules<PENDING> {
         let Some(info) = self.oldest() else {
             return false;
         };
-        if info.error.is_some() {
+        if info.error.is_some() | !info.received {
             return false;
         }
         self.may_close()
