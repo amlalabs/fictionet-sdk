@@ -464,9 +464,8 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
             by_cases hkarp : kind = ARP
             · simp only [hkarp, ↓reduceIte] at hE
               have hf_arp : f.payload = .typed _root_.Link.Eth.etherTypeArp (sub.val.map _root_.Link.ofWire) := by rw [hf_typed, hkarp, arp_val]
-              rcases LinkLayerArp.arp_frame_spec_kept inv1 b f sub hrec_f hrecog hftag hf_arp with
-                ⟨hfull, harpf_eq⟩ | ⟨_, s', es2, q', harpf_ok, hrun2, hbel2, hab2, hup2, hdn2, htm2, inv', table2, requests2, keeps2⟩
-              · rw [harpf_eq] at hE
+              by_cases full : s1.owed_len = 8#usize
+              · have hfull : s1.owed_len.val = 8 := congrArg UScalar.val full
                 -- Step 1: `if s1.now ≥ s1.due then timers Mem s1 s1.now else ok s1 = ok s_t`
                 have hstep_t : ∃ s_t es_t q_t,
                     (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t ∧
@@ -517,9 +516,11 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     (_root_.Link.Calls.rfc c).time e = some s1.now.val := fun e he => (hsil_pre e he).time_eq
                 have timely (unmissed : q1.nd.missedDeadline = false) (onTime : ¬ Late c q1.nd now1.val) :=
                   runs_silent_preserves_not_overdue hrun_pre (silent_of_quiet hsil_pre) unmissed onTime (owedNsMatched_of_stateInv inv1)
-                rw [htim_ok, Std.bind_ok, hpr_ok, Std.bind_ok] at hE
-                by_cases hsp_full : s_p.owed_len = 8#usize
-                · rw [ite_eq_left hsp_full, Std.bind_ok] at hE
+                have settle : LinkEffect.arpSettle s1 = ok s_p := by
+                  rw [LinkEffect.arpSettle, ite_eq_left full, htim_ok, Std.bind_ok, hpr_ok]
+                by_cases unread : LinkEffect.ArpUnread s_p sub
+                · have hsp_full := unread.1
+                  rw [LinkEffect.arp_frame_unread settle unread, Std.bind_ok] at hE
                   have hst_pos : s_t.owed_len > 0#usize := by
                     by_contra hnot
                     have hst0 : s_t.owed_len.val = 0 := by
@@ -565,12 +566,9 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     hdn_pre htm_pre inv_p priorArp timely
                     (.inr ⟨rfl, howes_arp, by rw [hsp_full]; decide, hctrl_arp, hbel_pre, hup_pre⟩)
                     (.inl ⟨f, _, _, hrec_f, hf_typed⟩) (.inl (keeps_of_quiet hsil_pre))⟩
-                · rw [ite_eq_right hsp_full] at hE
-                  have hlt8 : s_p.owed_len.val < 8 := by
-                    have hne : s_p.owed_len.val ≠ 8 := fun e => hsp_full (UScalar.eq_of_val_eq e)
-                    have := inv_p.owed_len_le; omega
+                · rw [LinkEffect.arp_frame_read settle (LinkLayerArp.asked_by_total inv_p sub) unread] at hE
                   obtain ⟨s', received, _, forgot, q', _, arp_post, _, table, _, _⟩ :=
-                    LinkLayerArp.arp_spec_kept inv_p b f sub hrec_f hrecog hftag hf_arp hlt8
+                    LinkLayerArp.arp_spec_kept inv_p b f sub hrec_f hrecog hftag hf_arp unread
                   let es_a := received ++ forgot
                   have harp_ok := arp_post.run
                   have hrun_a := arp_post.runs
@@ -595,8 +593,13 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                         unmissed' onTime' (owedNsMatched_of_stateInv inv_p))
                     (.inl ⟨by rw [List.flatMap_append, hbel_pre, hbel_a]; rfl, by rw [List.flatMap_append, hup_pre, hup_a]; rfl⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)
                     (.inl (List.forall_mem_append.mpr ⟨keeps_of_quiet hsil_pre, arp_post.keeps⟩))⟩
-              · rw [harpf_ok, Std.bind_ok] at hE
-                have hno_nd_2 := hno_nd_of_arp f _ hrec_f hf_arp q1 q' es2 hrun2 hbel2
+              · have unread : ¬ LinkEffect.ArpUnread s1 sub := fun unread => full unread.1
+                obtain ⟨s', received, _, forgot, q', _, arp_post, _, table2, _, _⟩ :=
+                  LinkLayerArp.arp_spec_kept inv1 b f sub hrec_f hrecog hftag hf_arp unread
+                obtain ⟨harp_ok, hrun2, hbel2, hab2, hup2, hdn2, htm2, inv', requests2, keeps2⟩ := arp_post
+                rw [LinkEffect.arp_frame_read (ite_eq_right full) (LinkLayerArp.asked_by_total inv1 sub) unread,
+                  harp_ok, Std.bind_ok] at hE
+                have hno_nd_2 := hno_nd_of_arp f _ hrec_f hf_arp q1 q' (received ++ forgot) hrun2 hbel2
                 exact ⟨.Done, s', _, q', arrived start hnow1_val (hE0.trans hE.symm) (.inl rfl) hrun2 hab2 hdn2 htm2 inv'
                   ⟨fun _ _ entry member _ => table2 entry member, fun requests => requests2 fun row member at_ stamp => by
                     rw [start.arp]; exact requests row member at_ stamp⟩

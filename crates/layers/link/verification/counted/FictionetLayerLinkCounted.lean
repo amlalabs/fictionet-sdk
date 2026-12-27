@@ -26,6 +26,7 @@ public import FictionetLayerLinkCounted.Link_arp_frame
 public import FictionetLayerLinkCounted.Link_arp_group4
 public import FictionetLayerLinkCounted.Link_arrive_short
 public import FictionetLayerLinkCounted.Link_ask_at
+public import FictionetLayerLinkCounted.Link_asked_by
 public import FictionetLayerLinkCounted.Link_broadcast4_loop
 public import FictionetLayerLinkCounted.Link_broadcast_hop4
 public import FictionetLayerLinkCounted.Link_cached_link

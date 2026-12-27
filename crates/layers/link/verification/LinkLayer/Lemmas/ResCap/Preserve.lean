@@ -239,7 +239,7 @@ private theorem learn_preserves_resCapInv {s s' : ArrayLink} {addr : U32}
     exact ⟨cap.replace_arp here (hset _) rfl
       (by simp [isPendingArp, LinkEffect.learnedRow]), nodup⟩
 
-private theorem arp_preserves_resCapInv {s s' : ArrayLink} {now : U64} {p : Slice U8}
+theorem arp_preserves_resCapInv {s s' : ArrayLink} {now : U64} {p : Slice U8}
     (hr : ResCapInv s) (h : Link.arp Mem s now p = ok s') :
     ResCapInv s' := by
   cases (LinkEffect.arp_effect Mem s now p s').mp h with

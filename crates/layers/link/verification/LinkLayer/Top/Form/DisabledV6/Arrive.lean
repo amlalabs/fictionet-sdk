@@ -381,19 +381,22 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
               · by_cases hka : kind = ARP
                 · have hf_pay_arp : f.payload = .typed etherTypeArp (sub.val.map _root_.Link.ofWire) := by
                     rw [hf_pay', hka, LinkLayerEthArrive.arp_val]
-                  by_cases hfull : s1.owed_len.val = 8
-                  · have hnot_due : ¬ (s1.now ≥ s1.due) := by
-                      change ¬ (now1 ≥ s.due); rw [inv.nd_empty.due_max]
-                      intro hge; have hge' : (core.num.U64.MAX).val ≤ now1.val := hge; have hlt' : now1.val < U64.max := hlt_max; rw [u64_max_val] at hge'; omega
+                  have hnot_due : ¬ (s1.now ≥ s1.due) := by
+                    change ¬ (now1 ≥ s.due); rw [inv.nd_empty.due_max]
+                    intro hge; have hge' : (core.num.U64.MAX).val ≤ now1.val := hge; have hlt' : now1.val < U64.max := hlt_max; rw [u64_max_val] at hge'; omega
+                  -- Pruning leaves the ARP queue as it is.
+                  have hpr : discovery.Link.prune_owed Mem s1 s1.now = ok s1 :=
+                    prune_owed_noop hnot_due inv1.shadow.owed_start_lt inv1.shadow.owed_len_le inv1.nd_empty.owed_no_nd
+                  have settle : LinkEffect.arpSettle s1 = ok s1 := by
+                    simp only [LinkEffect.arpSettle, ite_eq_right hnot_due, Std.bind_ok, hpr, ite_self]
+                  by_cases unread : LinkEffect.ArpUnread s1 sub
+                  · have queueFull : s1.owed_len = 8#usize := unread.1
+                    have hfull : s1.owed_len.val = 8 := congrArg UScalar.val queueFull
                     have hpos_o : s1.owed_len > 0#usize := by change (0 : Nat) < s1.owed_len.val; omega
-                    have hpr : discovery.Link.prune_owed Mem s1 s1.now = ok s1 :=
-                      prune_owed_noop hnot_due inv1.shadow.owed_start_lt inv1.shadow.owed_len_le inv1.nd_empty.owed_no_nd
-                    have queueFull : s1.owed_len = 8#usize := UScalar.eq_of_val_eq hfull
                     have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
                       rw [harr_client]; unfold Link.client
                       rw [hown_ok, Std.bind_ok, hown_f, ho_in, Std.bind_ok, ho_none hk4 hk6]
-                      simp only [Bool.false_eq_true, hka, ↓reduceIte, LinkEffect.arp_frame_eq, queueFull,
-                        ite_eq_right hnot_due, Std.bind_ok, hpr]
+                      simp only [Bool.false_eq_true, hka, ↓reduceIte, LinkEffect.arp_frame_unread settle unread, Std.bind_ok]
                     have howes : Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now := by
                       have startBelowCapacity : s1.owed_start.val < 8 := inv1.shadow.owed_start_lt
                       obtain ⟨item, hitem, -⟩ := Library.ok_of_spec
@@ -426,10 +429,9 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
                         · rw [hnone] at ht0; cases ht0
                         · rw [hsome] at ht0; exact Option.some.inj ht0.symm),
                       disabledV6EthConfig_onTime body1.runs body1.inv _ _, linkConfigKept_logs_no_setting body.kept body1.kept (by simp) (by simp), tickRecord body1.runs⟩⟩
-                  · have howed_lt : s1.owed_len.val < 8 := by have hle8 : s1.owed_len.val ≤ 8 := inv1.shadow.owed_len_le; omega
-                    obtain ⟨s2_sh, observed, mid, forgot, q2_sh, beforeForget, post_arp,
+                  · obtain ⟨s2_sh, observed, mid, forgot, q2_sh, beforeForget, post_arp,
                         suffix, heldPairs, removed, _⟩ :=
-                      arp_spec_kept inv1.shadow raw f sub hf_rec hrecog hftag0 hf_pay_arp howed_lt
+                      arp_spec_kept inv1.shadow raw f sub hf_rec hrecog hftag0 hf_pay_arp unread
                     let s2 : ArrayLink := withMtu s.device_mtu s2_sh
                     obtain ⟨harp_real, hd2, hnd2, hdue2, hnow2, hou2, hous2, houl2, hno_nd2⟩ :=
                       arp_withMtu s.device_mtu (shadowLink s1) s1.now sub s2_sh post_arp.run
@@ -505,15 +507,10 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
                           (LinkLayerProgress.no_deferred_of_flatMap_below post_arp.below_out (by simp)))
                     obtain ⟨es_fl, q2_fl, hrun_fl, hsil_fl, hclk_fl, hfresh_fl, inv2_sh', hnd2_fl, hdups2_fl, -⟩ :=
                       disabled_flush_arp hsh_inv2 inv1.q_ipv6_disabled inv1.q_missed_false inv1.q_link_mtu hne2
-                    have room : s1.owed_len ≠ 8#usize := fun eq => hfull (congrArg (·.val) eq)
-                    have harp_frame_sh : Link.arp_frame Mem (shadowLink s1) sub = ok s2_sh := by
-                      have roomShadow : (shadowLink s1).owed_len ≠ 8#usize := room
-                      rw [LinkEffect.arp_frame_eq, ite_eq_right roomShadow, Std.bind_ok, ite_eq_right roomShadow]
-                      exact post_arp.run
                     have hcap2 : ResolutionCapacity (shadowLink s2) := by
                       rw [hsh_s2]
-                      exact (LinkLayerResCap.arp_frame_preserves_resCapInv
-                        ⟨inv1.cap, inv1.shadow.cache_nodup, inv1.shadow.upward_notices_le⟩ harp_frame_sh).1
+                      exact (LinkLayerResCap.arp_preserves_resCapInv
+                        ⟨inv1.cap, inv1.shadow.cache_nodup, inv1.shadow.upward_notices_le⟩ post_arp.run).1
                     have hs2_nd_arp : s2.nd = s1.nd := by
                       have h1 : s2.nd = { s2_sh.nd with link_mtu := s.device_mtu } := rfl
                       have h2 : (shadowLink s1).nd = { s.nd with link_mtu := 1500#u32 } := rfl
@@ -532,7 +529,7 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
                       rw [harr_client]; unfold Link.client
                       rw [hown_ok, Std.bind_ok, hown_f, ho_in, Std.bind_ok, ho_none hk4 hk6]
                       simp only [Bool.false_eq_true, hka, ↓reduceIte]
-                      rw [LinkEffect.arp_frame_eq, ite_eq_right room, Std.bind_ok, ite_eq_right room, harp_real, Std.bind_ok]
+                      rw [LinkEffect.arp_frame_read settle (asked_by_total inv1.shadow sub) unread, harp_real, Std.bind_ok]
                     have hrun_es := runs_append (runs_append hrun_t hrun_arp) hrun_fl
                     have body2 := body.extend_normal hrun_es (xs := .below below :: Machines.Calls.answer .Done)
                       (by

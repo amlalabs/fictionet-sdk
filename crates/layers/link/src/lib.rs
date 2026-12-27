@@ -2162,9 +2162,8 @@ impl<M: Memory> Link<M> {
     }
 
     /// An ARP packet from a frame, read at the link's time. While the queue
-    /// of frames owed is full, the packet is not read: the link owes the
-    /// layer below a frame and has no room for a reply, and the packet is
-    /// lost as one lost on the wire.
+    /// of frames owed is full there is no room for a reply, and a request for
+    /// this host is not read: it is lost as one lost on the wire.
     fn arp_frame(&mut self, p: &[u8]) {
         let now = self.now;
         if self.owed_len == self.owed.as_ref().len() {
@@ -2173,10 +2172,22 @@ impl<M: Memory> Link<M> {
             }
             self.prune_owed(now);
         }
-        if self.owed_len == self.owed.as_ref().len() {
+        if self.owed_len == self.owed.as_ref().len() && self.asked_by(p) {
             return;
         }
         self.arp(now, p);
+    }
+
+    /// Whether the ARP packet `p` asks for an address of this host's.
+    fn asked_by(&self, p: &[u8]) -> bool {
+        match fictionet_proto_link::arp::decode(p) {
+            Ok(d) => {
+                (d.header.operation.get() == 1)
+                    && (d.header.protocol_len == 4)
+                    && self.ours(be32(p, d.target_protocol.start))
+            }
+            Err(_) => false,
+        }
     }
 
     /// The header of the ARP request that goes next, if one is ready at the
