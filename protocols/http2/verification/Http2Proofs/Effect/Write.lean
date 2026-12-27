@@ -207,6 +207,10 @@ def isServer : http2.Role → Bool
   | .Client => false
   | .Server => true
 
+theorem role_is_client (role : http2.Role) :
+    http2.Role.Insts.CoreCmpPartialEqRole.eq role .Client = ok (!isServer role) := by
+  cases role <;> simp [http2.Role.Insts.CoreCmpPartialEqRole.eq, http2.Role.read_discriminant, isServer]
+
 /-- `server_enables_push`, on the setting's numbers. -/
 theorem server_push_eq (role : http2.Role) (st : http2.Setting) :
     http2.server_enables_push role st = ok (isServer role &&
@@ -379,7 +383,7 @@ def payRawN (role : http2.Role) (f : http2.Frame) (st : List U8) (fb : List U8) 
       some (4, some l.span, fb)
     else none
   | .PushPromise pr frag _ =>
-    if pr.val = 0 ∨ 2147483647 < pr.val then none
+    if isServer role = false ∨ pr.val = 0 ∨ 2147483647 < pr.val then none
     else some (5, some frag, fb ++ (core.num.U32.to_be_bytes pr).val)
   | .Ping a => some (6, none, fb ++ a.val)
   | .GoAway last code dbg =>
@@ -489,6 +493,11 @@ theorem emit_payload_effect (role : http2.Role) (f : http2.Frame) (st : Slice U8
     · have hb' : (pri.isSome != bitN flags.val 5) = true := bne_iff_ne.mpr hb
       simp [hb', hb, WP.spec_ok]
   case PushPromise pr frag pad =>
+    cases role with
+    | Client => simp [role_is_client, isServer]
+    | Server =>
+    simp only [role_is_client, isServer, Bool.not_true, bind_ok, Bool.true_eq_false, false_or,
+      Bool.false_eq_true, ↓reduceIte]
     have hmw := max_window_val
     by_cases h0 : pr.val = 0 ∨ 2147483647 < pr.val
     · have : pr = 0#u32 ∨ pr > http2.MAX_WINDOW := by

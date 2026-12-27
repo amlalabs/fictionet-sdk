@@ -40,7 +40,8 @@ def SendRules (role : http2.Role) : Http2.Frame → Prop
   | .priority s p => s ≠ 0 ∧ Http2.prioritySendViolations p = []
   | .rstStream s _ => s ≠ 0
   | .settings _ ps => ps.flatMap (Http2.settingSendViolations (roleOf role)) = []
-  | .pushPromise s _ pad promised _ => s ≠ 0 ∧ Http2.padSendViolations pad = [] ∧ promised ≠ 0
+  | .pushPromise s _ pad promised _ => s ≠ 0 ∧ Http2.padSendViolations pad = [] ∧ promised ≠ 0 ∧
+      role = .Server
   | .ping _ _ => True
   | .goaway _ _ _ => True
   | .windowUpdate _ inc => inc ≠ 0
