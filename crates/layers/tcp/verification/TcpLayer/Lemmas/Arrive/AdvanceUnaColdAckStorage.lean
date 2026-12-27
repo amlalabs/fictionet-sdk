@@ -232,9 +232,9 @@ theorem advance_una_cold_storage_frame (x d : conn.Conn B E) (una ack acked : U6
       (refreshFrame refresh)
   | .ece_not_fast (self2 := sampled) (clear_ok := clear) (sample_ok := sample)
       (refresh_ok := refresh) .. =>
-    have beforeClear : AckStorageFrame full x (TcpEffect.advanceUnaColdEceNotFast sampled) :=
+    have beforeClear : AckStorageFrame full x (TcpEffect.advanceUnaColdEceNotFast sampled acked) :=
       show AckStorageFrame full x sampled from sampleFrame clear sample
-    exact (beforeClear.trans (clearLossFrame (TcpEffect.advanceUnaColdEceNotFast sampled))).trans
+    exact (beforeClear.trans (clearLossFrame (TcpEffect.advanceUnaColdEceNotFast sampled acked))).trans
       (refreshFrame refresh)
   | .plain_fast (self4 := recovered) (self5 := afterTail) (clear_ok := clear) (sample_ok := sample)
       (ep_ok := ep) (cc_step := cc) (acked_ok := ackedRun) (tail := tail) (refresh_ok := refresh) .. =>

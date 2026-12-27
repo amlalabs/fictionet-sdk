@@ -370,14 +370,16 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       · rw [hc3, hdr.2.2.1, s2Recover]
       · rw [hc3]; exact hdr.2.2.2.trans s2Ss
     · rw [hb] at h3
-      obtain ⟨pass, r, hc3, hk3, epoch⟩ := TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_ece_with_epoch (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
+      obtain ⟨pass, r, hc3, hk3, began, epoch⟩ :=
+        TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_ece_with_epoch
+          (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
         hnf2
       have hhy := TcpLayerCongestionHyStartOnly.hyAcked self2.congestion ack self2.send.max pass r
       refine ⟨(by rw [hc3, hhy] : advanced.congestion.mss = self2.congestion.mss).trans s2Mss,
         congrArg congestion.Congestion.duplicate_acks hc3,
         congrArg congestion.Congestion.recovery hc3, ?_, ?_, ?_, ?_⟩
       · rw [hk3.2.2.2.2, s2Prev, hprev, prevAfter_zero]
-      · exact fun _ => ⟨by rw [hc3, hhy]; exact s2Cwnd, fun active => eceEpoch (by rwa [← epoch])⟩
+      · exact fun _ => ⟨by rw [hc3, hhy]; exact s2Cwnd, fun active => eceEpoch (by rwa [epoch] at active)⟩
       · exact (by rw [hc3, hhy] : advanced.congestion.recover = self2.congestion.recover).trans s2Recover
       · rw [hc3]
         exact (TcpLayerTopDataGeneralGoAdvCong.hyAcked_ssthresh_le _ _ _ _ _).trans s2Ss

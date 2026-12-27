@@ -1,5 +1,7 @@
 import FictionetLayerTcp.Groups.congestion_icbrt_loop
 import Library
+import TcpLayer.Effect.Congestion.Flight
+import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Seq.Min64
 import FictionetLayerTcp.Groups.arrive_Conn_advance_una_cold
@@ -27,8 +29,9 @@ cold-path and congestion-control updates for an advancing ACK:
      `cwnd` at `c.cwnd`, clears `duplicate_acks`, runs `recovery_acked`, and
      refreshes the cold mask.
    - `ece_not_fast`: when `ece_block` is `true` and `self2` was not in `Fast`
-     recovery, clears `duplicate_acks` and `recovery`, clears `prev_loss_end`
-     if reached, and refreshes the cold mask.
+     recovery, clears `duplicate_acks` and `recovery`, starts the CUBIC pause
+     if the sender is application-limited, clears `prev_loss_end` if reached,
+     and refreshes the cold mask.
    - `plain_fast`: when `ece_block` is `false` and `self2` was in `Fast`
      recovery, runs Reno `congestion.new_ack` or Cubic `advance_una_cubic`,
      runs `recovery_acked`, runs `finish_fast_recovery` if `recover < ack`, and
@@ -111,16 +114,42 @@ def advanceUnaColdEceFastStayRow (self3 : conn.Conn B E) (c : congestion.Congest
             cwnd := lesser self3.incarnation.congestion.cwnd c.cwnd,
             duplicate_acks := 0#u64 } } }
 
-/-- Updated row on an ECE-blocked ACK outside `Fast` recovery: clears
-`duplicate_acks` and sets `recovery` to `Recovery.None`. -/
-def advanceUnaColdEceNotFast (self3 : conn.Conn B E) : conn.Conn B E :=
-  { self3 with
-    incarnation :=
-      { self3.incarnation with
-        congestion :=
-          { self3.incarnation.congestion with
-            duplicate_acks := 0#u64,
-            recovery := congestion.Recovery.None } } }
+/-- The start of the CUBIC pause after an advancing ACK from an application-limited sender. -/
+def cubicLimitedAckStart {B : Type _} {E : Type _} (row : conn.Conn B E) (acked : U64) : U64 :=
+  let send := row.incarnation.send
+  let queued := core.num.U64.saturating_sub (UScalar.cast .U64 row.send_buffer.len)
+    (core.num.U64.saturating_sub send.next send.una)
+  let flight := core.num.U64.saturating_sub send.max send.una
+  let began := row.incarnation.cc.cubic.limited_since
+  match row.settings.algorithm with
+  | .Reno => began
+  | .Cubic =>
+    if acked > 0#u64 ∧ queued = 0#u64 ∧ flight < row.incarnation.congestion.cwnd then
+      lesser began row.now
+    else began
+
+/-- Recording a CUBIC pause changes only its start time. -/
+theorem note_cubic_limited_ack_eq {B : Type _} {E : Type _}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (acked : U64) :
+    arrive.Conn.note_cubic_limited_ack iR iM eR eM row acked =
+      ok { row with incarnation.cc.cubic.limited_since := cubicLimitedAckStart row acked } := by
+  unfold arrive.Conn.note_cubic_limited_ack cubicLimitedAckStart
+  cases algorithm : row.settings.algorithm
+  · have settings : { row.settings with algorithm := .Reno } = row.settings := by rw [← algorithm]
+    simp [settings]
+  · have settings : { row.settings with algorithm := .Cubic } = row.settings := by rw [← algorithm]
+    simp only [settings, bind_ok, uncurry_apply_pair, conn.Conn.unsent_eq, Congestion.flight_eq,
+      sub0_eq, min64_eq]
+    split_ifs <;> simp_all
+
+/-- The ACK clears duplicate ACKs and recovery and can start the CUBIC pause. -/
+def advanceUnaColdEceNotFast (row : conn.Conn B E) (acked : U64) : conn.Conn B E :=
+  { row with
+    incarnation.congestion.duplicate_acks := 0#u64
+    incarnation.congestion.recovery := .None
+    incarnation.cc.cubic.limited_since := cubicLimitedAckStart row acked }
 
 /-- Whether a non-fast ACK clears `prev_loss_end`: true when `prev_loss_end` is
 nonzero and `ack` has reached either `prev_loss_end` or `SND.MAX`. -/
@@ -245,7 +274,7 @@ inductive AdvanceUnaColdRun (self : conn.Conn B E) (una ack acked : U64)
       (ece : eceBlock = true)
       (not_fast : self2.incarnation.congestion.recovery ≠ congestion.Recovery.Fast)
       (refresh_ok : conn.Conn.refresh_cold_mask iR iM eR eM
-        (advanceUnaColdClearPrevLoss (advanceUnaColdEceNotFast self2) ack) = ok out) :
+        (advanceUnaColdClearPrevLoss (advanceUnaColdEceNotFast self2 acked) ack) = ok out) :
       AdvanceUnaColdRun self una ack acked stamps eceBlock out
   /-- Plain (non-ECE) ACK in `Fast` recovery: runs `ep_round_ack`, Reno or Cubic
   new-ACK congestion update, `recovery_acked`, optional `finish_fast_recovery`,
@@ -326,7 +355,7 @@ private def congestionBody (self2 self3 : conn.Conn B E) (una ack acked : U64)
           { self3.incarnation.congestion with duplicate_acks := 0#u64 } acked ack
         arrive.Conn.recovery_acked iR iM eR eM (advanceUnaColdEceFastStayRow self3 c)
     else
-      ok (advanceUnaColdEceNotFast self3)
+      ok (advanceUnaColdEceNotFast self3 acked)
   else do
     let selfMid ← plainCcBody iR iM eR eM self3 una ack acked
     if recoveryFastFlag self2.incarnation.congestion.recovery then
@@ -392,7 +421,8 @@ private theorem advance_una_cold_body (self : conn.Conn B E) (una ack acked : U6
     cases eceBlock
     · cases self3.settings.algorithm <;> rfl
     · cases recoveryFastFlag self2.incarnation.congestion.recovery
-      · rfl
+      · rw [note_cubic_limited_ack_eq]
+        rfl
       · by_cases hgt : ack > self2.incarnation.congestion.recover
         · simp only [hgt, ↓reduceIte, max64_eq, min64_eq, bind_ok]
         · simp only [hgt, ↓reduceIte]
@@ -616,11 +646,11 @@ theorem advance_una_cold_of_run {self : conn.Conn B E} {una ack acked : U64}
       unfold epStepBody
       simp only [hfast, Bool.false_eq_true, ↓reduceIte]
     have hcong : congestionBody iR iM eR eM self2 self2 una ack acked eceBlock =
-        ok (advanceUnaColdEceNotFast self2) := by
+        ok (advanceUnaColdEceNotFast self2 acked) := by
       unfold congestionBody
       simp only [ece, hfast, Bool.false_eq_true, ↓reduceIte]
-    have htail : tailBody iR iM eR eM self2 (advanceUnaColdEceNotFast self2) ack =
-        ok (advanceUnaColdClearPrevLoss (advanceUnaColdEceNotFast self2) ack) := by
+    have htail : tailBody iR iM eR eM self2 (advanceUnaColdEceNotFast self2 acked) ack =
+        ok (advanceUnaColdClearPrevLoss (advanceUnaColdEceNotFast self2 acked) ack) := by
       unfold tailBody
       simp only [hfast, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     simp only [clear_ok, prune_ok, sample_ok, hep, hcong, htail, bind_ok, refresh_ok]

@@ -1,4 +1,5 @@
 import TcpWork.Explore.Tactic
+import TcpLayer.Effect.Arrive.AdvanceUnaCold
 import FictionetLayerTcpCounted.congestion_icbrt_loop
 import TcpWork.Keeps.ConnConnClearLimitedTransmit
 import TcpWork.Calls.AssembleRunsPruneBelow
@@ -18,6 +19,17 @@ open Aeneas Aeneas.Std Result Counted
 set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
+
+theorem arrive.Conn.note_cubic_limited_ack.keeps {B : Type _} {E : Type _}
+    (iR : core.convert.AsRef B (Slice Std.U8)) (iM : core.convert.AsMut B (Slice Std.U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (acked : Std.U64) (out : conn.Conn B E) (cost : Nat)
+    (run : (arrive.Conn.note_cubic_limited_ack iR iM eR eM row acked).run = ok (out, cost)) :
+    Grows row out 0 0 0 := by
+  have step := (arrive.Conn.note_cubic_limited_ack.erase iR iM eR eM row acked out).mpr ⟨cost, run⟩
+  rw [TcpEffect.note_cubic_limited_ack_eq] at step
+  obtain rfl := (Library.ok_inj step).symm
+  exact ⟨le_rfl, le_rfl, le_rfl⟩
 
 theorem arrive.Conn.advance_una_cold.keeps {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

@@ -5,8 +5,10 @@
 //! updated due to application-limited behavior" (section 4.2).
 
 use crate::common::{
-    A_TO_B, B_TO_A, FireTimers, Host, Opens, Opts, drain, pair, row_receive, row_send, row_set,
+    A_TO_B, B_TO_A, F_ECE, FireTimers, Host, Opens, Opts, drain, pair, row_receive, row_send,
+    row_set, with_flags,
 };
+use fictionet_core::layer::Layer;
 use fictionet_interface_streams::tcp::TcpSetting;
 use fictionet_layer_tcp::{Recovery, Syns};
 
@@ -61,8 +63,13 @@ impl Link {
 
     /// A CUBIC sender in congestion avoidance after a loss, `rounds` in.
     fn avoiding(rounds: usize) -> Self {
+        Self::avoiding_with_ecn(rounds, false)
+    }
+
+    fn avoiding_with_ecn(rounds: usize, ecn: bool) -> Self {
         let opts = Opts {
             cubic_a: true,
+            ecn,
             bytes: 262_144,
             ..Opts::PLAIN
         };
@@ -367,4 +374,65 @@ fn idle_within_the_restart_window_keeps_the_avoidance_stage() {
     let resumed = w.hosts[0].rows[0].incarnation.cc.cubic;
     assert_eq!(w.now - resumed.t_epoch, elapsed);
     assert_eq!(resumed.limited_since, u64::MAX);
+}
+
+/// Retransmit a lost window, with its last ACK optionally echoing ECN.
+fn after_timeout(echo: bool) -> Link {
+    let mut link = Link::avoiding_with_ecn(8, true);
+    let text = vec![1; link.cwnd() as usize];
+    let _ = row_send(&mut link.a, 0, &text);
+    assert!(drain(&mut link.a, link.now).len() > 1);
+    let due = link.a.wake();
+    assert!(due > link.now && due < u64::MAX);
+    link.now = due;
+
+    for _ in 0..200 {
+        let sent = drain(&mut link.a, link.now);
+        assert!(!sent.is_empty(), "the lost flight still has a retry");
+        link.now += 50;
+        let mut acks = Vec::new();
+        for segment in &sent {
+            let _ = link.b.take(&A_TO_B, segment, Syns::Taken, link.now);
+            acks.append(&mut drain(&mut link.b, link.now));
+        }
+        let ready = link.b.row_unread(0);
+        row_receive(&mut link.b, 0, ready).expect("the octets are ready");
+        acks.append(&mut drain(&mut link.b, link.now));
+        link.now += 50;
+        let last = acks.last().expect("an ACK");
+        let row = &link.a.rows[0].incarnation;
+        if crate::common::ack_of(last) == row.send.max as u32 {
+            assert!(row.cc.cubic.epoch_active);
+            assert_eq!(row.ecn.reduced_until, row.send.max);
+            let ack = if echo {
+                with_flags(&B_TO_A, last, F_ECE, 0)
+            } else {
+                last.clone()
+            };
+            let _ = link.a.take(&B_TO_A, &ack, Syns::Taken, link.now);
+            return link;
+        }
+        for ack in &acks {
+            let _ = link.a.take(&B_TO_A, ack, Syns::Taken, link.now);
+        }
+    }
+    panic!("the lost flight was not acknowledged");
+}
+
+#[test]
+fn an_ecn_echo_before_idle_leaves_idle_time_out() {
+    let mut plain = after_timeout(false);
+    let mut echo = after_timeout(true);
+    assert_eq!(plain.cwnd(), echo.cwnd());
+    let idle = 100;
+    assert!(idle < echo.a.rows[0].rto_ms());
+    plain.now += idle;
+    echo.now += idle;
+    plain.full();
+    echo.full();
+    assert_eq!(
+        plain.elapsed(),
+        echo.elapsed(),
+        "CUBIC elapsed time after idle"
+    );
 }

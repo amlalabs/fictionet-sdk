@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Arrive.AdvanceUnaCold
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -210,7 +211,8 @@ theorem advance_una_cold_retx (y d : conn.Conn B E) (una ack acked : U64)
       · obtain ⟨a1, -, a3⟩ := recovery_acked_retx iR iM eR eM _ _ hx4
         exact ⟨by rw [a1, k5.2], fun _ => a3, fun e => by cases e⟩
     · cases wf <;> simp only [Bool.false_eq_true, ↓reduceIte] at hx4
-      · rw [← ok_inj hx4]
+      · rw [TcpEffect.note_cubic_limited_ack_eq] at hx4
+        rw [← ok_inj hx4]
         exact ⟨rfl, fun e => (by cases e), fun _ => rfl⟩
       · by_cases over : ack > x1.incarnation.congestion.recover
         · simp only [over, ↓reduceIte] at hx4

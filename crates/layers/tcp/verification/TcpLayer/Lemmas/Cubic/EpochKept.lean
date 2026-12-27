@@ -23,4 +23,10 @@ structure EpochKept (cb cb' : congestion.Cubic) : Prop where
 theorem EpochKept.of_eq {cb cb' : congestion.Cubic} (same : cb' = cb) : EpochKept cb cb' := by
   subst same; exact ⟨rfl, rfl, rfl, rfl⟩
 
+/-- Starting an application-limited interval keeps the current epoch. -/
+theorem EpochKept.of_pause {cb cb' : congestion.Cubic} {began : U64}
+    (same : cb' = { cb with limited_since := began }) : EpochKept cb cb' := by
+  subst same
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
 end TcpLayerCubic

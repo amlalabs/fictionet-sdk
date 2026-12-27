@@ -18,6 +18,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_ep_round_ack
 public import FictionetLayerTcp.Groups.congestion_new_ack
 public import FictionetLayerTcp.Groups.assemble_Runs_prune_below
 public import FictionetLayerTcp.Groups.arrive_Conn_advance_una_cubic
+public import FictionetLayerTcp.Groups.arrive_Conn_note_cubic_limited_ack
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -188,7 +189,9 @@ def arrive.Conn.advance_una_cold
                   }
             }
       else
-        ok
+        arrive.Conn.note_cubic_limited_ack coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self3
               with
@@ -204,7 +207,7 @@ def arrive.Conn.advance_una_cold
                           recovery := congestion.Recovery.None
                       }
                 }
-          }
+          } acked
     else
       do
       let self5 ←
