@@ -19,12 +19,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::BROADCAST]
-    Source: 'engines/dhcp/src/lib.rs'
+    Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible] def BROADCAST : Std.U32 := 4294967295#u32
 
 /-- [fictionet_engine_dhcp::broadcast_address]:
-    Source: 'engines/dhcp/src/lib.rs' -/
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
 def broadcast_address
   (address : Std.U32) (mask : Std.U32) : Result Std.U32 := do
   let i ← lift (mask ||| 1#u32)

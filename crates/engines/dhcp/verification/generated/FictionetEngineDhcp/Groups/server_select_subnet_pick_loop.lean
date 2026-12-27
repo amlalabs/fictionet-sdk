@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::select::subnet_pick]: loop 0:
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 @[rust_loop]
 def server.select.subnet_pick_loop
   (s : Slice server.config.Pool) (s1 : Slice server.config.SubnetParam)
@@ -49,7 +49,7 @@ def server.select.subnet_pick_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::select::subnet_pick]:
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 @[expose, reducible]
 def server.select.subnet_pick
   (config : server.config.Config) (pool : Std.Usize) (code : Std.U8) :

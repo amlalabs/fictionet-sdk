@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::clock_finish]:
-    Source: 'protocols/asn1/src/asn1.rs' -/
+    Source: 'crates/protocols/asn1/src/asn1.rs' -/
 def asn1.clock_finish
   (clock : Std.U64) (day : Std.U64) (days : Std.U64) (utc : Bool)
   (offset : Std.U64) (negative : Bool) :

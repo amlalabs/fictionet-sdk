@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::select::stored_pick]:
-    Source: 'engines/dhcp/src/server/select.rs' -/
+    Source: 'crates/engines/dhcp/src/server/select.rs' -/
 def server.select.stored_pick
   (params : server.Params) (code : Std.U8) : Result server.select.Pick := do
   let b ← server.select.timer_code code

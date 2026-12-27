@@ -19,7 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::X25519_BYTES]
-    Source: 'protocols/x509/src/x509.rs' -/
+    Source: 'crates/protocols/x509/src/x509.rs' -/
 @[global_simps, irreducible]
 def x509.X25519_BYTES : Array Std.U8 3#usize :=
   Array.make 3#usize [ 43#u8, 101#u8, 110#u8 ]

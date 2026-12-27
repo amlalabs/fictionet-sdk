@@ -19,12 +19,12 @@ set_option maxRecDepth 8192
 
 namespace fictionet_net
 /-- [fictionet_net::net::OnUnwind]
-    Source: 'net/src/net.rs' -/
+    Source: 'crates/net/src/net.rs' -/
 @[expose, reducible]
 def net.OnUnwind (F : Type _) := F
 
 /-- [fictionet_net::net::{impl core::ops::drop::Drop for fictionet_net::net::OnUnwind<F>}::drop]:
-    Source: 'net/src/net.rs'
+    Source: 'crates/net/src/net.rs'
     Visibility: public -/
 def net.OnUnwind.Insts.CoreOpsDropDrop.drop
   {F : Type _} (coreopsfunctionFnMutFTupleTupleInst : core.ops.function.FnMut F
@@ -35,7 +35,7 @@ def net.OnUnwind.Insts.CoreOpsDropDrop.drop
   ok t
 
 /-- Trait implementation: [fictionet_net::net::{impl core::ops::drop::Drop for fictionet_net::net::OnUnwind<F>}]
-    Source: 'net/src/net.rs' -/
+    Source: 'crates/net/src/net.rs' -/
 @[expose, reducible]
 def net.OnUnwind.Insts.CoreOpsDropDrop {F : Type _}
   (coreopsfunctionFnMutFTupleTupleInst : core.ops.function.FnMut F Unit Unit) :

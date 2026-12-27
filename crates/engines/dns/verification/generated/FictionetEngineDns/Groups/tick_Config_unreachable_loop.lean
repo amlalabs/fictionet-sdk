@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Config<P, X>}::unreachable]: loop 0:
-    Source: 'engines/dns/src/tick.rs' -/
+    Source: 'crates/engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.Config.unreachable_loop
   {P : Std.Usize} {X : Std.Usize} {S : Std.Usize} (self : Config P X)
@@ -54,7 +54,7 @@ def tick.Config.unreachable_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Config<P, X>}::unreachable]:
-    Source: 'engines/dns/src/tick.rs' -/
+    Source: 'crates/engines/dns/src/tick.rs' -/
 def tick.Config.unreachable
   {P : Std.Usize} {X : Std.Usize} {S : Std.Usize} (self : Config P X)
   (request : Lookup S) :

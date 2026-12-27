@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::wake::Awaits]
-    Source: 'engines/dns/src/wake.rs' -/
+    Source: 'crates/engines/dns/src/wake.rs' -/
 structure wake.Awaits where
   remote : Endpoint
   retry : Std.U32

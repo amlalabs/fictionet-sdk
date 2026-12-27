@@ -24,7 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::wake::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Pending<S, A>> for fictionet_engine_dns::wake::Awaits}::test]:
-    Source: 'engines/dns/src/wake.rs'
+    Source: 'crates/engines/dns/src/wake.rs'
     Visibility: public -/
 def wake.Awaits.Insts.Fictionet_engine_dnsTableTestPending.test
   {S : Std.Usize} {A : Std.Usize} (self : wake.Awaits) (row : Pending S A) :
@@ -37,7 +37,7 @@ def wake.Awaits.Insts.Fictionet_engine_dnsTableTestPending.test
   else ok false
 
 /-- Trait implementation: [fictionet_engine_dns::wake::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Pending<S, A>> for fictionet_engine_dns::wake::Awaits}]
-    Source: 'engines/dns/src/wake.rs' -/
+    Source: 'crates/engines/dns/src/wake.rs' -/
 @[expose, reducible]
 def wake.Awaits.Insts.Fictionet_engine_dnsTableTestPending (S : Std.Usize) (A :
   Std.Usize) : table.Test wake.Awaits (Pending S A) := {

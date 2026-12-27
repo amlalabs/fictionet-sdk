@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::budget::default_broadcast_legal]:
-    Source: 'engines/dhcp/src/server/budget.rs' -/
+    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
 def server.budget.default_broadcast_legal
   (config : server.config.Config) (pool : Std.Usize) : Result Bool := do
   let b ← Codes.has config.recognized 28#u8

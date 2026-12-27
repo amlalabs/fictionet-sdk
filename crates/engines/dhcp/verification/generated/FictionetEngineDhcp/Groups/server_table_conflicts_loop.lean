@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::conflicts]: loop 0:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[rust_loop]
 def server.table.conflicts_loop
   (a : server.Params) (b : server.Params) (same_lease : Bool) (i : Std.Usize) :
@@ -39,7 +39,7 @@ def server.table.conflicts_loop
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::table::conflicts]:
-    Source: 'engines/dhcp/src/server/table.rs' -/
+    Source: 'crates/engines/dhcp/src/server/table.rs' -/
 @[expose, reducible]
 def server.table.conflicts
   (a : server.Params) (b : server.Params) (same_lease : Bool) :
