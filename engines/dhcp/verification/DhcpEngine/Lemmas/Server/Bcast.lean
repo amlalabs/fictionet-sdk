@@ -155,7 +155,8 @@ theorem fits_bcast (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     (hp : p.val < c.pools.val.length) :
     (∀ sp ∈ allSpans c p 28#u8, LegalB c p hp (Dhcp.word32 (spanOf c.values.val sp) 0)) ∧
     (codesHas c.recognized (oct 28#u8) = true →
-      LegalB c p hp (ip ((c.pools.val[p.val]'hp).network ||| ~~~ (c.pools.val[p.val]'hp).mask))) := by
+      LegalB c p hp (ip (DhcpEffect.broadcastAddress (c.pools.val[p.val]'hp).network
+        (c.pools.val[p.val]'hp).mask))) := by
   obtain ⟨-, hb⟩ := (DhcpServerBudget.fits_true c).1 hc.fits
   obtain ⟨hcb, hdb⟩ := (DhcpServerBudget.broadcasts_legal_true c).1 hb p hp
   refine ⟨fun sp hsp => ?_, fun hr => ?_⟩

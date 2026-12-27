@@ -225,8 +225,7 @@ theorem want_bcast (c : server.config.Config) (hc : CfgOk c) (p : Usize)
           Option.some.injEq] at hv
         subst hv
         rw [hnet, subnetMask_eq c hc p hp]
-        simp only [DhcpHostDefaults.Value.bytes, DhcpHostDefaults.broadcastAddress,
-          word32_wordBytes, ← ip_or_not]
+        simp only [DhcpHostDefaults.Value.bytes, word32_wordBytes, ← ip_broadcast]
         exact (fits_bcast c hc p hp).2 hrec
       · simp at h
     · exact absurd h (by decide)

@@ -17,7 +17,7 @@ use super::config::{Config, Span, octets};
 use super::request::Request;
 use super::table::{param_of, same_octets, span_is_key};
 use super::{Key, Params};
-use crate::{Duration, host_requirement_bytes};
+use crate::{Duration, broadcast_address, host_requirement_bytes};
 
 /// The most options a reply carries: each takes at least two octets of the
 /// options field.
@@ -215,7 +215,7 @@ fn default_pick(config: Config<'_>, pool: usize, code: u8) -> Pick {
     }
     if code == 28 {
         let p = config.pools[pool];
-        return Pick::Default(4, address_octets(p.network | !p.mask));
+        return Pick::Default(4, address_octets(broadcast_address(p.network, p.mask)));
     }
     let (length, bytes) = host_requirement_bytes(&config.host, code);
     if length == 0 {

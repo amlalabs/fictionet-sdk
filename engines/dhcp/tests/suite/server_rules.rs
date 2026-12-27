@@ -509,6 +509,26 @@ fn a_broadcast_address_is_judged_under_the_masks_of_its_own_pool() {
 }
 
 #[test]
+fn a_subnet_of_two_addresses_has_the_limited_broadcast_address() {
+    // RFC 3021 section 2.2: "The limited broadcast MUST be used for all
+    // broadcast traffic on a point-to-point link with a 31-bit subnet mask
+    // assigned to it." The other address of the subnet is a host.
+    let other = SERVER ^ 1;
+    let mut link = pool(other, other, Authority::Extends);
+    link.network = SERVER & 0xffff_fffe;
+    link.mask = 0xffff_fffe;
+    let pools = [link];
+    let mut cfg = config(&pools);
+    cfg.recognized = Codes([1 << 28, 0, 0, 0]);
+    let mut s = server(cfg, 1);
+    let mut m = msg(1, 1, 1);
+    m.prl = Some(vec![1, 28]);
+    let offer = send_on(&mut s, &m, SERVER);
+    assert_eq!(offer.got, Got::Offer(other));
+    assert_eq!(offer.word(28), Some(0xffff_ffff));
+}
+
+#[test]
 fn a_relayed_subnet_names_the_servers_own_address() {
     // RFC 2131 section 4.1: "If the server has received a message through
     // a DHCP relay agent, the server SHOULD choose an address from the

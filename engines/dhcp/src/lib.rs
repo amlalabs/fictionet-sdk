@@ -72,6 +72,17 @@ pub use values::{configuration_code, valid};
 /// The limited broadcast address 255.255.255.255.
 pub const BROADCAST: u32 = 0xffff_ffff;
 
+/// The broadcast address of `address`'s subnet under `mask` (RFC 1122
+/// section 3.3.6). A subnet of one or two addresses has none of its own:
+/// "The limited broadcast MUST be used" (RFC 3021 section 2.2).
+const fn broadcast_address(address: u32, mask: u32) -> u32 {
+    if mask | 1 == BROADCAST {
+        BROADCAST
+    } else {
+        address | !mask
+    }
+}
+
 /// The largest clock reading, entropy index and try count the client
 /// takes. Every deadline is a reading plus at most `2^42` milliseconds, so
 /// no sum overflows. A call that would pass it is refused.
@@ -2449,7 +2460,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         if !self.parameter(m, 28) {
             if !self.fallback_broadcast {
                 broadcast = match self.mask(m) {
-                    Some(mask) => Some(address | !mask),
+                    Some(mask) => Some(broadcast_address(address, mask)),
                     None => None,
                 };
             }
@@ -2480,7 +2491,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             None
         } else {
             match self.fallback_mask {
-                Some(mask) => Some(address | !mask),
+                Some(mask) => Some(broadcast_address(address, mask)),
                 None => None,
             }
         };

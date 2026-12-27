@@ -419,6 +419,39 @@ fn an_address_no_host_may_use_is_never_configured() {
     assert!(configured.is_empty(), "configured: {configured:x?}");
 }
 
+#[test]
+fn a_subnet_of_one_or_two_addresses_has_the_limited_broadcast_address() {
+    // RFC 3021 section 2.2: "The limited broadcast MUST be used for all
+    // broadcast traffic on a point-to-point link with a 31-bit subnet mask
+    // assigned to it." A subnet of one address has no other broadcast
+    // address either.
+    for (last, broadcast) in [
+        (252, ADDRESS | 3),
+        (254, ip(255, 255, 255, 255)),
+        (255, ip(255, 255, 255, 255)),
+    ] {
+        let mask = [255, 255, 255, last];
+        let mut run = Run::new(config(HW), Draw::Middle);
+        let discover = run.discover();
+        run.receive(
+            Reply::new(OFFER, discover.xid, ADDRESS, HW)
+                .server(SERVER)
+                .seconds(51, 1000)
+                .option(1, &mask)
+                .bytes(),
+        );
+        let request = only(&run.drain(), SendType::Request);
+        run.receive(
+            Reply::new(ACK, request.xid, ADDRESS, HW)
+                .server(SERVER)
+                .seconds(51, 1000)
+                .option(1, &mask)
+                .bytes(),
+        );
+        assert_eq!(run.clear(ADDRESS).broadcast, Some(broadcast), "{last}");
+    }
+}
+
 /// A remembered lease on a fresh client's clock (RFC 2131 section 3.2).
 fn remembered(expires: u64) -> Lease<Buf> {
     // The configuration of a lease from the server, kept by the host.

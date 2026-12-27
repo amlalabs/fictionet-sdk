@@ -18,7 +18,7 @@
 //! put together on one pool.
 
 use super::config::{Config, octets};
-use crate::host_requirement_bytes;
+use crate::{broadcast_address, host_requirement_bytes};
 
 /// The octets of a reply the server sends in a 576-octet datagram (RFC 2131
 /// section 2: 576 less 20 octets of IP header and 8 of UDP header).
@@ -309,7 +309,7 @@ fn default_broadcast_legal(config: Config<'_>, pool: usize) -> bool {
         return true;
     }
     let p = config.pools[pool];
-    broadcast_legal(config, pool, p.network | !p.mask)
+    broadcast_legal(config, pool, broadcast_address(p.network, p.mask))
 }
 
 /// Every broadcast address a reply can carry legal under every mask that

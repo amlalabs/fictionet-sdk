@@ -171,9 +171,24 @@ theorem host_req_bytes_spec (h : HostContext) (hk : 7200 ≤ h.keepalive_interva
   exact ⟨0#usize, Array.repeat 4#usize 0#u8,
     DhcpEffect.host_requirement_bytes_none h code hf h38, ⟨by simp, by simp [hnone]⟩⟩
 
-theorem ip_or_not (a b : U32) : ip (a ||| ~~~b) = ip a ||| ~~~ ip b := by
+theorem ip_or (a b : U32) : ip (a ||| b) = ip a ||| ip b := by
   apply UInt32.eq_of_toBitVec_eq
-  simp only [ip, DhcpEngineValues.u32_ofNat_toBitVec, UInt32.toBitVec_or, UInt32.toBitVec_not]
+  simp only [ip, DhcpEngineValues.u32_ofNat_toBitVec, UInt32.toBitVec_or]
+  rfl
+
+theorem ip_not (a : U32) : ip (~~~a) = ~~~ip a := by
+  apply UInt32.eq_of_toBitVec_eq
+  simp only [ip, DhcpEngineValues.u32_ofNat_toBitVec, UInt32.toBitVec_not]
+  rfl
+
+/-- The address the code derives is the rules' broadcast address. -/
+theorem ip_broadcast (a m : U32) : ip (DhcpEffect.broadcastAddress a m) =
+    DhcpHostDefaults.broadcastAddress (ip a) (ip m) := by
+  have h : ip m ||| 1 = 0xffffffff ↔ m ||| 1#u32 = 4294967295#u32 := by
+    rw [show (1 : UInt32) = ip 1#u32 from rfl, ← ip_or]
+    exact ⟨fun e => ip_inj e, congrArg ip⟩
+  simp only [DhcpEffect.broadcastAddress, DhcpHostDefaults.broadcastAddress, h, apply_ite ip,
+    ip_or, ip_not]
   rfl
 
 /-- The shape of a default: none, or at most four octets. -/
@@ -198,14 +213,14 @@ theorem default_pick_spec (c : server.config.Config) (hc : CfgOk c) (p : Usize)
   by_cases h28 : code = 28#u8
   · subst h28
     obtain ⟨a, ha, hav⟩ := address_octets_spec
-      ((c.pools.val[p.val]'hp).network ||| ~~~ (c.pools.val[p.val]'hp).mask)
+      (DhcpEffect.broadcastAddress (c.pools.val[p.val]'hp).network (c.pools.val[p.val]'hp).mask)
     refine ⟨_, DhcpServerSelect.default_pick_broadcast c p a (by rw [codes_has_spec, hcr]) hp ha,
       by simp [DefaultShape], fun prm => ?_⟩
     have hal : a.val.length = 4 := by simp
     simp only [pickBytes, Option.map_some, DhcpHostDefaults.subnetDefault,
       show (oct 28#u8).toNat = 28 from rfl, beq_self_eq_true, ↓reduceIte,
-      DhcpHostDefaults.Value.bytes, DhcpHostDefaults.broadcastAddress]
-    rw [← ip_or_not, ← hav, show (4#usize : Usize).val = 4 from rfl, List.take_of_length_le (by omega)]
+      DhcpHostDefaults.Value.bytes]
+    rw [← ip_broadcast, ← hav, show (4#usize : Usize).val = 4 from rfl, List.take_of_length_le (by omega)]
   · obtain ⟨len, a, hl, ⟨hl4, hlv⟩⟩ := host_req_bytes_spec c.host hc.keepalive code
     rw [DhcpServerSelect.default_pick_host c p code len a (by rw [codes_has_spec, hcr]) h28 hl]
     have hne : ((oct code).toNat == 28) = false := by
