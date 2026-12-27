@@ -3,7 +3,7 @@ import TcpProtoSpec.TcpAuditR3Witnesses
 /-! # Witnesses for IP's size refusal before a path reduction
 
 The native run `a_size_refusal_right_after_an_ignored_icmp_error_lowers_the_send_mss`
-(`layers/tcp/tests/suite/icmp_paths.rs`): the connection ignores an ICMP Port
+(`crates/layers/tcp/tests/suite/icmp_paths.rs`): the connection ignores an ICMP Port
 Unreachable that quotes a sequence number outside its flight, and then IP
 refuses the next SEND as too large (`SendRefusal::TooLarge(1000)`), which
 lowers the send MSS to 980 with no input in between. The log records IP's

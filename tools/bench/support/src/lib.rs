@@ -40,7 +40,7 @@
 //! ```toml
 //! [dev-dependencies]
 //! divan = "0.1"
-//! fictionet-bench-support = { path = "../../tools/bench/support" }
+//! fictionet-bench-support = { path = "support" }
 //!
 //! [[bench]]
 //! name = "parse"
