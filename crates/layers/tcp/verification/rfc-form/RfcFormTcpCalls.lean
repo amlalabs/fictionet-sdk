@@ -28,9 +28,9 @@ reads `HostForm.form` for a layer of calls:
 * `abortOwe` + `flushAbort`: queue an `ABORT` `<RST>` in `OwedState.aborts`
   (matching per-row `Reset::Owed`), then move it onto `OwedState.replies` when
   `offer_reset` / `flush_row_reset` flushes the row.
-* `sendReply` / `sendConnReply`: pop the oldest queued reset from
-  `OwedState.replies` and hand it down to IP.
-* `unsentReply` / `unsentConnReply`: IP answered the oldest queued reset's
+* `sendReply` / `sendConnReply`: pop the oldest reset queued to its remote
+  address from `OwedState.replies` (`takeOldestTo`) and hand it down to IP.
+* `unsentReply` / `unsentConnReply`: IP answered such a reset's
   SEND with a refusal (`StackBoundary.SendRefusal`, RFC 1122 §3.4); pop it
   from `OwedState.replies`.
 * `droppedReply`: the layer below answered `Sending::Later` for the oldest
@@ -159,15 +159,16 @@ inductive CallsEv (Message : Type) where
   /-- Moving record `nm`'s per-row abort reset from `OwedState.aborts` onto the
   back of `OwedState.replies` (`offer_reset` / `flush_row_reset`). -/
   | flushAbort (t : Nat) (nm : Nat)
-  /-- Emitting the oldest queued CLOSED/LISTEN reset reply down to IP. -/
+  /-- Emitting a queued CLOSED/LISTEN reset reply down to IP: the oldest reply
+  to its remote address (`takeOldestTo`), as in the three events below. -/
   | sendReply (t : Nat) (a : Arriving) (reply : Segment) (bytes : Bytes)
-  /-- Dropping the oldest queued CLOSED/LISTEN reset reply after IP refused
+  /-- Dropping a queued CLOSED/LISTEN reset reply after IP refused
   its SEND (RFC 1122 §3.4). -/
   | unsentReply (t : Nat) (a : Arriving) (reply : Segment) (bytes : Bytes)
       (reason : IpRefusal)
-  /-- Emitting the oldest queued connection `<RST>` down to IP. -/
+  /-- Emitting a queued connection `<RST>` down to IP. -/
   | sendConnReply (t : Nat) (source destination : Address) (tx : Tx) (more : SendMore)
-  /-- Dropping the oldest queued connection `<RST>` after IP refused its SEND
+  /-- Dropping a queued connection `<RST>` after IP refused its SEND
   (RFC 1122 §3.4). -/
   | unsentConnReply (t : Nat) (source destination : Address) (tx : Tx) (more : SendMore)
       (reason : IpRefusal)
@@ -298,9 +299,27 @@ inductive QueuedReply where
   | reply (a : Arriving) (seg : Segment) (bytes : Bytes)
   | conn (source destination : Address) (tx : Tx) (more : SendMore)
 
+/-- The address a queued reply goes to. -/
+def QueuedReply.remote : QueuedReply → Address
+  | .reply a _ _ => a.source
+  | .conn _ destination _ _ => destination
+
+/-- The oldest reply queued to `remote`, of either kind, and the others in
+their order. It may go before an older one to another address: RFC 4861
+§7.2.2, "the sender MUST, for each neighbor, retain a small queue of packets
+waiting for address resolution to complete"; for IPv4 RFC 1122 §2.3.2.2 (a
+SHOULD, for "each set of packets destined to the same unresolved IP address")
+and Linux (`__neigh_event_send`). Replies to one host keep their order; between
+two hosts, behind one router or not, no order is promised. -/
+def takeOldestTo (remote : Address) : List QueuedReply → Option (QueuedReply × List QueuedReply)
+  | [] => none
+  | reply :: rest =>
+    if reply.remote = remote then some (reply, rest)
+    else (takeOldestTo remote rest).map fun (taken, left) => (taken, reply :: left)
+
 /-- Two-stage pending reset state matching `Tcp`:
-* `replies`: FIFO ring matching `Tcp::owed` (CLOSED/LISTEN replies, bad-ACK
-  connection resets, and flushed abort resets).
+* `replies`: the replies in the order they came to be owed, matching `Tcp::owed`
+  (CLOSED/LISTEN replies, bad-ACK connection resets, and flushed abort resets).
 * `aborts`: per-row abort resets held in `Conn::reset = Reset::Owed` until
   `flushAbort` moves them onto `replies`. -/
 structure OwedState where
@@ -317,9 +336,9 @@ def eraseFirstAbort (nm : Nat) : List (Nat × QueuedReply) → List (Nat × Queu
 /-- Step the two-stage pending reset state across one call-layer event. Returns
 `none` if a bundled reply appears inside `.host`, if `flushAbort` names no
 pending abort reset, if `sendReply`/`unsentReply`/`sendConnReply`/`unsentConnReply`
-does not match the oldest queued entry of `st.replies`, or if `droppedReply`
-finds no queued entry or comes at a time other than the clock's ceiling
-`2^64 - 2`. -/
+does not match the oldest entry of `st.replies` to its remote address, or if
+`droppedReply` finds no queued entry or comes at a time other than the clock's
+ceiling `2^64 - 2`. -/
 def owedStep (st : OwedState) : CallsEv Message → Option OwedState
   | .host e => if noDeferredReply e then some st else none
   | .closedOwe _ a r bs => some { st with replies := st.replies ++ [.reply a r bs] }
@@ -337,22 +356,22 @@ def owedStep (st : OwedState) : CallsEv Message → Option OwedState
     | some (_, item) =>
       some { replies := st.replies ++ [item], aborts := eraseFirstAbort nm st.aborts }
   | .sendReply _ a r bs =>
-    match st.replies with
-    | .reply a' r' bs' :: rest =>
+    match takeOldestTo a.source st.replies with
+    | some (.reply a' r' bs', rest) =>
       if a'.destination = a.destination ∧ a'.source = a.source ∧ r' = r ∧ bs' = bs then
         some { st with replies := rest }
       else none
     | _ => none
   | .unsentReply _ a r bs _ =>
-    match st.replies with
-    | .reply a' r' bs' :: rest =>
+    match takeOldestTo a.source st.replies with
+    | some (.reply a' r' bs', rest) =>
       if a'.destination = a.destination ∧ a'.source = a.source ∧ r' = r ∧ bs' = bs then
         some { st with replies := rest }
       else none
     | _ => none
   | .sendConnReply _ src dst tx more =>
-    match st.replies with
-    | .conn src' dst' tx' more' :: rest =>
+    match takeOldestTo dst st.replies with
+    | some (.conn src' dst' tx' more', rest) =>
       if src' = src ∧ dst' = dst ∧ tx'.seg = tx.seg ∧ tx'.bytes = tx.bytes ∧
          tx'.ect = tx.ect ∧ tx'.dontFragment = tx.dontFragment ∧
          more'.diffserv = more.diffserv ∧ more'.ttl = more.ttl then
@@ -360,8 +379,8 @@ def owedStep (st : OwedState) : CallsEv Message → Option OwedState
       else none
     | _ => none
   | .unsentConnReply _ src dst tx more _ =>
-    match st.replies with
-    | .conn src' dst' tx' more' :: rest =>
+    match takeOldestTo dst st.replies with
+    | some (.conn src' dst' tx' more', rest) =>
       if src' = src ∧ dst' = dst ∧ tx'.seg = tx.seg ∧ tx'.bytes = tx.bytes ∧
          tx'.ect = tx.ect ∧ tx'.dontFragment = tx.dontFragment ∧
          more'.diffserv = more.diffserv ∧ more'.ttl = more.ttl then
