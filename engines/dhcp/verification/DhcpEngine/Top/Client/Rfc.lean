@@ -66,6 +66,12 @@ scoped notation "clUses " p:max =>
     | Phase.Renewing => true
     | Phase.Rebinding => true
     | _ => false) p)
+scoped notation "clHolds " p:max =>
+  ((fun x : Phase =>
+    match x with
+    | Phase.Selecting => true
+    | Phase.Requesting => true
+    | _ => false) p)
 
 /-! ## The configuration's octets (`hwOf`, `spanOctets`, `clientIdOf`,
 `valsOf`) and a received message (`msgOf`) -/
@@ -92,12 +98,9 @@ scoped notation "clMsg " asRef:max r:max =>
       | .ok rd => rd.msg
       | .error _ => Dhcp.Examples.discoverMessage
     | _ => Dhcp.Examples.discoverMessage)
-scoped notation "clOffers " asRef:max c:max =>
-  ((((c).offers.val.take (c).offer_count.val).filterMap id).map
-    (fun o : Offer _ => clMsg asRef o.message))
 
 /-! ## The client's state as the RFC spec reads it (`stateOf`); the ghost
-fields are `(lastDst, broadcastTried, noReuse)` -/
+fields are `(lastDst, broadcastTried, noReuse, offers)` -/
 
 scoped notation "clState " asRef:max inst:max c:max g:max =>
   ({ phase := clPhase (c).phase
@@ -106,7 +109,7 @@ scoped notation "clState " asRef:max inst:max c:max g:max =>
      processStartedAt := (c).started_at.val
      discoverSecs := clU16 (c).discover_secs
      discoverDst := clIp (c).discover_destination
-     offers := clOffers asRef c
+     offers := if clHolds (c).phase then (g).2.2.2 else []
      chosen := (c).chosen.map (fun o : Offer _ => clMsg asRef o.message)
      lease := (c).lease.map (fun l : Lease _ => clLease l)
      remembered := if clUses (c).phase then (c).lease.map (fun l : Lease _ => clLease l)
@@ -118,7 +121,7 @@ scoped notation "clState " asRef:max inst:max c:max g:max =>
      clientId := (clCid (c).config (clVals inst c).val).map (fun l : List U8 => clOcts l)
      htype := clOct (c).config.htype
      hw := clOcts (clHw (c).config)
-     noReuse := (g).2.2
+     noReuse := (g).2.2.1
      checking := (c).candidate.map (fun l : Lease _ => clLease l)
      minLease := (c).config.lease_seconds_min.val } : Dhcp.ClientState)
 
@@ -265,30 +268,35 @@ scoped notation "clGhostNext " g:max s:max e:max c':max out:max =>
     match e with
       | .recv m _ _ =>
         if (s).phase = .rebooting ∧ clPhase (c').phase = .init ∧ m.msgType = some .nak then
-          ((s).remembered.map (fun l : Dhcp.Lease => l.addr)).toList ++ (g).2.2
-        else (g).2.2
+          ((s).remembered.map (fun l : Dhcp.Lease => l.addr)).toList ++ (g).2.2.1
+        else (g).2.2.1
       | .checked false _ =>
         match (s).checking with
-        | some l => if (s).phase = .requesting then (g).2.2.filter (fun a => a ≠ l.addr)
-          else (g).2.2
-        | none => (g).2.2
-      | _ => (g).2.2) : Dhcp.IPv4 × Bool × List Dhcp.IPv4)
+        | some l => if (s).phase = .requesting then (g).2.2.1.filter (fun a => a ≠ l.addr)
+          else (g).2.2.1
+        | none => (g).2.2.1
+      | _ => (g).2.2.1,
+    match e with
+      | .boot _ _ => []
+      | .recv m _ _ =>
+        @ite _ ((s).phase = .selecting ∧ (s).matches m ∧ Dhcp.selectableOffer m)
+          (Classical.propDecidable _) ((g).2.2.2 ++ [m]) (g).2.2.2
+      | .retransmit _ =>
+        if (s).phase = .selecting ∧ clIp (c').xid ≠ (s).xid then [] else (g).2.2.2
+      | _ => (g).2.2.2) : Dhcp.IPv4 × Bool × List Dhcp.IPv4 × List Dhcp.Message)
 
 /-! ## The RFC event of a due timer and of a command (`eventOf`,
 `commandEvent`) -/
 
-scoped notation "clEventOf " asRef:max cl:max inst:max c:max t:max =>
+scoped notation "clEventOf " asRef:max c:max t:max =>
   (match t with
     | Timer.Expire => some (Dhcp.ClientEvent.expire (c).now.val)
     | Timer.CandidateExpire => some (.expire (c).now.val)
     | Timer.Rebind => some (.timeT2 (c).now.val)
     | Timer.Renew => some (.timeT1 (c).now.val)
     | Timer.Choose =>
-      match (Client.first_acceptable asRef cl inst c).match with
-      | .ok row =>
-        match (c).offers.val[row.val]? with
-        | some (some o) => some (.select (clMsg asRef o.message) (c).now.val)
-        | _ => none
+      match (c).offers.val[0]? with
+      | some (some o) => some (.select (clMsg asRef o.message) (c).now.val)
       | _ => none
     | Timer.Start =>
       match (c).phase with
@@ -319,7 +327,7 @@ scoped notation "clPumped " C:max asRef:max cl:max inst:max EInst:max entropy:ma
       (Client.fire asRef cl inst EInst x entropy = ok (false, x) ∧ x' = x ∧ r = []) ∨
       ∃ t x₁ r', Client.timer asRef cl inst x = ok (some t) ∧
         Client.fire asRef cl inst EInst x entropy = ok (true, x₁) ∧ ih x₁ x' r' ∧
-        r = (x, clEventOf asRef cl inst x t, x₁) :: r')
+        r = (x, clEventOf asRef x t, x₁) :: r')
     fuel c c' rest)
 scoped notation "clUntaken " c:max a:max o:max =>
   (match a with
@@ -367,11 +375,11 @@ scoped notation "clStagesOf " C:max asRef:max cl:max inst:max EInst:max entropy:
 scoped notation "clSteps " C:max asRef:max inst:max n:max g:max ss:max =>
   (List.foldr
     (fun (st : C × Option Dhcp.ClientEvent × C)
-        (ih : Dhcp.IPv4 × Bool × List Dhcp.IPv4 →
+        (ih : Dhcp.IPv4 × Bool × List Dhcp.IPv4 × List Dhcp.Message →
           List (Dhcp.ClientRunStep ×
             (C × Option Dhcp.ClientEvent × C)) ×
-          (Dhcp.IPv4 × Bool × List Dhcp.IPv4))
-        (h : Dhcp.IPv4 × Bool × List Dhcp.IPv4) =>
+          (Dhcp.IPv4 × Bool × List Dhcp.IPv4 × List Dhcp.Message))
+        (h : Dhcp.IPv4 × Bool × List Dhcp.IPv4 × List Dhcp.Message) =>
       match st.2.1 with
       | none => ih h
       | some e =>
@@ -386,10 +394,10 @@ scoped notation "clTrace " C:max asRef:max inst:max n:max stages:max k:max =>
   ((List.range k).foldl
     (fun (pre : List (Dhcp.ClientRunStep ×
         (C × Option Dhcp.ClientEvent × C)) ×
-        (Dhcp.IPv4 × Bool × List Dhcp.IPv4)) (i : Nat) =>
+        (Dhcp.IPv4 × Bool × List Dhcp.IPv4 × List Dhcp.Message)) (i : Nat) =>
       (pre.1 ++ (clSteps C asRef inst n pre.2 (stages i)).1,
         (clSteps C asRef inst n pre.2 (stages i)).2))
-    ([], (Dhcp.limitedBroadcast, false, [])))
+    ([], (Dhcp.limitedBroadcast, false, [], [])))
 
 /-! ## The random words of a trace and the strategy (`drawAt`, `wordAt`,
 `contextAt`, `srcOf`, `retryCenter`, `pol`) -/
@@ -487,8 +495,9 @@ variable {B M V D W S E : Type} {OFFERS OUT : Usize}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M V D W S) (EInst : Entropy E)
 
-/-- The ghost fields as a triple. -/
-def gT (g : Ghost) : Dhcp.IPv4 × Bool × List Dhcp.IPv4 := (g.lastDst, g.broadcastTried, g.noReuse)
+/-- The ghost fields as a tuple. -/
+def gT (g : Ghost) : Dhcp.IPv4 × Bool × List Dhcp.IPv4 × List Dhcp.Message :=
+  (g.lastDst, g.broadcastTried, g.noReuse, g.offers)
 
 /-- A stage as a triple. -/
 def sT (st : Stage (Client B M V D W S OFFERS OUT)) :

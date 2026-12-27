@@ -5,7 +5,7 @@ import DhcpEngine.Effect.Result
 
 Form: Run + iff (`ChooseRun`, `choose_effect`).
 
-`choose` selects the offer in row `row` (RFC 2131 §4.4.1, SELECTING): a copy
+`choose` selects the offer in row 0 (RFC 2131 §4.4.1, SELECTING): a copy
 of it (`OfferCopy`), REQUESTING with its 'xid', one try, the request timed
 from now, the collection window closed; then the DHCPREQUEST selecting it
 queued (`Client.emit`) and the first retransmission timed
@@ -48,23 +48,23 @@ def chooseAddress (offer : Option (Offer B)) : U32 :=
   | some o => o.message.reading.header.yiaddr
 
 /-- A run of `Client::choose`. -/
-inductive ChooseRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (row : Usize) :
+inductive ChooseRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
     Client B M V D W S OFFERS OUT → Prop
   | run {o offer : Option (Offer B)} {c₁ c₂ : Client B M V D W S OFFERS OUT}
-      (index : Array.index_usize c.offers row = ok o)
+      (index : Array.index_usize c.offers 0#usize = ok o)
       (copy : OfferCopy cl o offer)
       (emit : Client.emit asRef cl inst
         { c with choose_at := none, phase := Phase.Requesting, xid := chooseXid c offer,
                  tries := 1#u64, request_at := c.now, chosen := offer }
         (Kind.Select (chooseXid c offer) (chooseServer offer) (chooseAddress offer)) = ok c₁)
       (retry : Client.schedule_retry asRef cl inst EInst c₁ entropy = ok c₂) :
-      ChooseRun c entropy row c₂
+      ChooseRun c entropy c₂
 
 /-- The effect lemma of `Client::choose`. -/
-theorem choose_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (row : Usize)
+theorem choose_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
     (c' : Client B M V D W S OFFERS OUT) :
-    Client.choose asRef cl inst EInst c entropy row = ok c' ↔
-      ChooseRun asRef cl inst EInst c entropy row c' := by
+    Client.choose asRef cl inst EInst c entropy = ok c' ↔
+      ChooseRun asRef cl inst EInst c entropy c' := by
   unfold Client.choose
   constructor
   · intro h

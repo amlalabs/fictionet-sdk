@@ -36,7 +36,7 @@ theorem start_ok :
     obtain ⟨L, hL⟩ := Option.isSome_iff_exists.1 hs
     obtain ⟨a, w, ei, ⟨send, hd⟩⟩ := start_reboot_spec asRef cl inst EInst entropy c c₁ L hst
       (itemsOf c.outputs) hI.queue (room_lt _ _ hroom) hF.1 hF.2.1 hp hL
-    have hev : eventOf asRef cl inst c .Start = some (.boot (some (leaseOf L)) c.now.val) := by
+    have hev : eventOf asRef c .Start = some (.boot (some (leaseOf L)) c.now.val) := by
       unfold eventOf; simp [hp, hL]
     rw [hev]
     exact start_reboot_ok asRef cl inst EInst vals entropy c c₁ g T hI hp L hL hcand hroom a w ei
@@ -48,7 +48,7 @@ theorem start_ok :
       | some _ => exact absurd ⟨hp, by rw [hrm]; rfl⟩ hrb
     obtain ⟨a, w, ei, ⟨send, hd⟩⟩ := start_discover_spec asRef cl inst EInst entropy c c₁ hst
       (itemsOf c.outputs) hI.queue (room_lt _ _ hroom) hF.1 hF.2.1 hr
-    have hev : eventOf asRef cl inst c .Start = some (.boot none c.now.val) := by
+    have hev : eventOf asRef c .Start = some (.boot none c.now.val) := by
       unfold eventOf
       rcases hph with hp | hp
       · rw [hp]

@@ -6,8 +6,8 @@ Reading a message rebuilds the option index and may reuse the scratch
 arena; neither is part of the client's state as the RFC reads it
 (`stateOf`). A receive that changes nothing else keeps the invariant
 (`inv_frame`): from a stopped client it is no step (`recv_stopped`), from
-any other it is the spec step that leaves the state as it was, a discard
-(`recv_noop`). -/
+any other it is the spec step that takes the message for an offer received,
+or leaves the state as it was, a discard (`recv_noop`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -38,7 +38,8 @@ theorem recv_stopped {config : ClientConfig} {vals : Slice U8} {entropy : E}
     omega
 
 /-- A receive the client does not act on, from a client that is not
-stopped, is the spec step that leaves the state as it was. -/
+stopped, is the spec step that collects the message, for a selectable
+DHCPOFFER its preferences refuse, else the one that discards it. -/
 theorem recv_noop {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (c : Client B M V D W S OFFERS OUT) (g : Ghost)
     (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (i : dhcp.Index) (scr : S)
@@ -48,30 +49,49 @@ theorem recv_noop {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (hlease : ∀ l, c.lease = some l → rch c.now l.expires = false ∧
       (c.phase = .Bound → rch c.now l.t1 = false) ∧ (c.phase = .Renewing → rch c.now l.t2 = false))
     (hnext : c.candidate = none → retryOf c ≠ none → rch c.now c.next_at = false)
-    (hstep : Dhcp.ClientStep (stateOf asRef inst c g) (.recv msg false c.now.val)
-      (stateOf asRef inst c g) []) :
+    (hstep : ¬ ((stateOf asRef inst c g).phase = .selecting ∧
+        (stateOf asRef inst c g).matches msg ∧ Dhcp.selectableOffer msg) →
+      Dhcp.ClientStep (stateOf asRef inst c g) (.recv msg false c.now.val)
+        (stateOf asRef inst c g) []) :
     StageConcl asRef inst EInst config vals entropy g T
         ⟨c, some (.recv msg false c.now.val), reread c i scr⟩ ∧
       Grow c (reread c i scr) ∧ Settles asRef cl inst EInst entropy 3 (reread c i scr) := by
   have hnt : T ≠ [] := fun h => hp (hinv.start h).1
-  have hg : ghostNext g (stateOf asRef inst c g) (.recv msg false c.now.val) (reread c i scr) [] = g := by
-    apply ghost_recv_keep
+  have hg := ghost_recv_offers g (stateOf asRef inst c g) msg c.now.val (reread c i scr) (by
     rintro ⟨h1, h2, -⟩
-    simp only [stateOf] at h1
-    rw [h1] at h2
-    cases h2
+    exact absurd (h1.symm.trans h2) (by decide))
+  have hstate : Dhcp.ClientStep (stateOf asRef inst c g) (.recv msg false c.now.val)
+      (stateOf asRef inst (reread c i scr)
+        (ghostNext g (stateOf asRef inst c g) (.recv msg false c.now.val) (reread c i scr) [])) []
+      ∧ ∀ x ∈ g.offers, x ∈ (ghostNext g (stateOf asRef inst c g) (.recv msg false c.now.val)
+        (reread c i scr) []).offers := by
+    by_cases hc : (stateOf asRef inst c g).phase = .selecting ∧
+        (stateOf asRef inst c g).matches msg ∧ Dhcp.selectableOffer msg
+    · have hkeep : holdsOffers c.phase = true := by
+        have h1 : phaseOf c.phase = .selecting := hc.1
+        cases h : c.phase <;> rw [h] at h1 <;> first | rfl | cases h1
+      have hs := Dhcp.ClientStep.collect (stateOf asRef inst c g) msg false c.now.val hc.1 hc.2.1 hc.2.2
+      rw [hg]
+      simp only [ghostNext, hc, and_self, ↓reduceIte]
+      refine ⟨?_, fun x hx => List.mem_append_left _ hx⟩
+      rw [show (stateOf asRef inst c g).offers = g.offers from ite_eq_left hkeep] at hs
+      show Dhcp.ClientStep _ _ { stateOf asRef inst c g with
+        offers := if holdsOffers c.phase then g.offers ++ [msg] else [] } []
+      rwa [ite_eq_left hkeep]
+    · rw [hg]
+      simp only [ghostNext, hc, ↓reduceIte]
+      exact ⟨hstep hc, fun x hx => hx⟩
   have hinv' := inv_frame asRef inst EInst c g T i scr hinv hfl
   refine ⟨?_, ⟨rfl, Nat.le_add_right _ _, Nat.le_add_right _ _⟩,
     settles3 asRef cl inst EInst entropy _ ⟨hinv.shape.started_le, hinv.now_le⟩⟩
   apply recv_round asRef inst EInst config vals entropy g T c (reread c i scr) msg hinv hnt
   · simp [sendsIn]
   · rfl
-  · rw [hg]; exact hstep
+  · exact hstate.1
   · exact quiet_expiry asRef inst c g _ rfl (fun l hl => (hlease l hl).1)
   · exact quiet_timers asRef inst c g _ _ rfl (fun l hl => (hlease l hl).2)
   · exact quiet_deadline asRef inst EInst c g T hinv hnext
-  · rw [hg]
-    intro hw
+  · intro hw
     exact ⟨hw, rfl, (state_waiting asRef inst c g hw).1, rfl⟩
   · rfl
   · exact hinv'.config_eq
@@ -82,6 +102,7 @@ theorem recv_noop {config : ClientConfig} {vals : Slice U8} {entropy : E}
   · exact hinv'.scratch_room
   · rw [hg]; exact hinv.no_reuse
   · rw [hg]; exact hinv.tried
+  · exact fun hp k hk o ho => hstate.2 _ (hinv.collected hp k hk o ho)
 
 end Noop
 

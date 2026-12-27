@@ -191,14 +191,17 @@ theorem retry_selecting_ok
   have hlbl : labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send =
       .discover Dhcp.limitedBroadcast := by
     simp [labelOf, hsph, hdst, hbc]
+  -- a new 'xid' starts the collection of offers again
+  let g' : Ghost := { g with
+    lastDst := Dhcp.limitedBroadcast, broadcastTried := true,
+    offers := if ofU32 x = ofU32 c.xid then g.offers else [] }
   have hg : ghostNext g (stateOf asRef inst c g) (.retransmit c.now.val) c₁
       (outsOf c.config vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]) =
-      { g with lastDst := Dhcp.limitedBroadcast, broadcastTried := true } := by
-    simp [ghostNext, outsOf, hlbl, initSend, Dhcp.ClientEvent.isRetransmit, hmdst]
-  have hoff0 : ∀ c' : Client B M V D W S OFFERS OUT, c'.offer_count = 0#usize →
-      offersOf asRef c' = [] := by
-    intro c' h; unfold offersOf; rw [h]; rfl
-  have hstate : stateOf asRef inst c₁ { g with lastDst := Dhcp.limitedBroadcast, broadcastTried := true } =
+      g' := by
+    have hx1 : c₁.xid = x := by rw [hc₁]
+    have hx0 : (stateOf asRef inst c g).xid = ofU32 c.xid := rfl
+    simp [ghostNext, outsOf, hlbl, initSend, Dhcp.ClientEvent.isRetransmit, hmdst, hsph, hx1, hx0, g']
+  have hstate : stateOf asRef inst c₁ g' =
       { stateOf asRef inst c g with
         xid := ofU32 x,
         sentAt := if ofU32 x = (stateOf asRef inst c g).xid then (stateOf asRef inst c g).sentAt
@@ -219,17 +222,16 @@ theorem retry_selecting_ok
     · obtain ⟨hds, hoc, hoa⟩ := hsame hxe
       rw [hds, hoc, hoa]
       subst hxe
-      simp [stateOf, retryOrigin, hp, offersOf, valsOf, hbc]
-    · obtain ⟨hds, hoc⟩ := hnew hxe
-      rw [hds]
+      simp [stateOf, retryOrigin, hp, holdsOffers, valsOf, hbc, g']
+    · rw [(hnew hxe).1]
       have hne : ofU32 x ≠ ofU32 c.xid := fun h => hxe (DhcpEngineClient.ofU32_inj h)
-      simp [stateOf, retryOrigin, hp, hxe, hne, valsOf, hbc, hoff0, hoc]
+      simp [stateOf, retryOrigin, hp, hxe, hne, valsOf, hbc, g']
       rfl
   have hnow : c₁.now = c.now := by rw [hc₁]
   have hcid : (stateOf asRef inst c g).clientId = sessionCid c.config vals := by
     simp only [stateOf, hvals]; rfl
   have hwait' : (stateOf asRef inst c₁
-      { g with lastDst := Dhcp.limitedBroadcast, broadcastTried := true }).retryWaiting = true := by
+      g').retryWaiting = true := by
     rw [hstate]; simpa [Dhcp.ClientState.retryWaiting] using hwait
   have hkts : DhcpEngineSend.kindToClientSend
       { retryClient c x i ei2 with
@@ -259,7 +261,7 @@ theorem retry_selecting_ok
     obtain ⟨hretry', hsome', hsent'⟩ := retry_next asRef inst EInst c.config vals entropy c c₁ g T hinv
       hwait hst.next
       ⟨stateOf asRef inst c g, .retransmit c.now.val,
-        stateOf asRef inst c₁ { g with lastDst := Dhcp.limitedBroadcast, broadcastTried := true },
+        stateOf asRef inst c₁ g',
         outsOf c.config vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]⟩
       rfl rfl hwait' ⟨c, some (.retransmit c.now.val), c₁⟩ ei2 xb t
       (by show c₁.entropy_index.val = _; rw [hc₁]; exact hei') hb
@@ -350,7 +352,18 @@ theorem retry_selecting_ok
           | tried =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
             intro _
-            simp [triedOf, hc₁]
+            simp [triedOf, hc₁, g']
+          | collected =>
+            dsimp only [DhcpClientInvFrame.Fld.holds]
+            intro _ k hk o ho
+            rw [hc₁] at hk ho
+            by_cases hxe : x = c.xid
+            · obtain ⟨-, hoc, hoa⟩ := hsame hxe
+              rw [hoc] at hk
+              rw [hoa] at ho
+              simpa [g', hxe] using hinv.collected hp k hk o ho
+            · rw [(hnew hxe).2] at hk
+              exact absurd hk (Nat.not_lt_zero _)
           | ctxSome => exact fun _ => hsome'
           | _ => exact absurd hf (by decide))
   case step =>
@@ -358,7 +371,7 @@ theorem retry_selecting_ok
     refine stepOk_last EInst c.config vals entropy T _ _ ?_ ?_ ?_ ?_ ?_ ?_ hi
     · refine ⟨?_, ⟨rfl, rfl⟩, ?_, ⟨⟨?_, ?_⟩, ?_⟩⟩
       · show Dhcp.ClientStep (stateOf asRef inst c g) (.retransmit c.now.val)
-          (stateOf asRef inst c₁ { g with lastDst := Dhcp.limitedBroadcast, broadcastTried := true })
+          (stateOf asRef inst c₁ g')
           [(labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send,
             DhcpEngineSend.sendToMessage c.config vals.val send)]
         rw [hlbl, hstate, ← hmx]

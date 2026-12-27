@@ -32,8 +32,7 @@ def Client.collect
   B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
   Clause2_Scratch)
   (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch OFFERS OUT) (message : Received B) (server : Std.U32)
-  (acceptable : Bool) :
+  Clause2_Scratch OFFERS OUT) (message : Received B) (server : Std.U32) :
   Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
     Clause2_Scratch OFFERS OUT)
   := do
@@ -46,8 +45,7 @@ def Client.collect
         Array.index_mut_usize self.offers self.offer_count
       let a1 := index_mut_back o
       let a2 ←
-        Array.update a1 self.offer_count (some ({ message, server, acceptable }
-          : Offer B))
+        Array.update a1 self.offer_count (some ({ message, server } : Offer B))
       let i1 ← self.offer_count + 1#usize
       ok (i1, a2)
     else ok (self.offer_count, self.offers)

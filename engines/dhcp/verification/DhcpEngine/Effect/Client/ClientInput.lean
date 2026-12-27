@@ -9,7 +9,7 @@ Form: Run + iff (`SelectingRun`, `InputRun`, `input_effect`).
 `input` takes a server's message. One of another transaction changes
 nothing. Otherwise the client indexes its options and checks that it names
 this client (`Client.identified`); a message that does, the phase takes
-(`InputAfter`): SELECTING collects a usable DHCPOFFER (`SelectingRun`), a
+(`InputAfter`): SELECTING collects a DHCPOFFER its preferences accept (`SelectingRun`), a
 phase with a request outstanding hands it to `Client.answer`, INFORMING takes
 a DHCPACK with `Client.inform_ack`, and every other phase ignores it.
 `input_effect` states a run as `InputRun`; it is the only proof that
@@ -35,15 +35,23 @@ inductive SelectingRun (c : Client B M V D W S OFFERS OUT) (m : Received B) :
   | noServer {c2 : Client B M V D W S OFFERS OUT} (kind : m.reading.kind = .Offer)
       (host : host_address m.reading.header.yiaddr = ok true)
       (word : Client.word asRef cl inst c m 54#u8 = ok (none, c2)) : SelectingRun c m c2
+  | refused {c4 : Client B M V D W S OFFERS OUT} (kind : m.reading.kind = .Offer)
+      (host : host_address m.reading.header.yiaddr = ok true) (server : U32)
+      (c2 : Client B M V D W S OFFERS OUT)
+      (word : Client.word asRef cl inst c m 54#u8 = ok (some server, c2))
+      (lease : Option Duration) (c3 : Client B M V D W S OFFERS OUT)
+      (duration : Client.duration_option asRef cl inst c2 m 51#u8 = ok (lease, c3))
+      (accept : Client.acceptable asRef cl inst c3 m server lease = ok (false, c4)) :
+      SelectingRun c m c4
   | offered {c' : Client B M V D W S OFFERS OUT} (kind : m.reading.kind = .Offer)
       (host : host_address m.reading.header.yiaddr = ok true) (server : U32)
       (c2 : Client B M V D W S OFFERS OUT)
       (word : Client.word asRef cl inst c m 54#u8 = ok (some server, c2))
       (lease : Option Duration) (c3 : Client B M V D W S OFFERS OUT)
       (duration : Client.duration_option asRef cl inst c2 m 51#u8 = ok (lease, c3))
-      (acceptable : Bool) (c4 : Client B M V D W S OFFERS OUT)
-      (accept : Client.acceptable asRef cl inst c3 m server lease = ok (acceptable, c4))
-      (collect : Client.collect asRef cl inst c4 m server acceptable = ok c') :
+      (c4 : Client B M V D W S OFFERS OUT)
+      (accept : Client.acceptable asRef cl inst c3 m server lease = ok (true, c4))
+      (collect : Client.collect asRef cl inst c4 m server = ok c') :
       SelectingRun c m c'
 
 /-- What the phase does with a message that names the client. -/
@@ -140,7 +148,12 @@ theorem input_to_run {c : Client B M V D W S OFFERS OUT} {entropy : E} {m : Rece
               rw [uncurry_apply_pair] at h
               obtain ⟨⟨acc, c4⟩, ha, h⟩ := bind_eq_ok.mp h
               rw [uncurry_apply_pair] at h
-              exact .offered hk hb1 s1 c2 hw ls c3 hd acc c4 ha h
+              cases acc
+              · simp only [Bool.false_eq_true, ↓reduceIte] at h
+                rw [← ok_inj h]
+                exact .refused hk hb1 s1 c2 hw ls c3 hd ha
+              · simp only [↓reduceIte] at h
+                exact .offered hk hb1 s1 c2 hw ls c3 hd c4 ha h
         | Discover | Request | Decline | Ack | Nak | Release | Inform =>
           simp only [hk] at h
           rw [← ok_inj h]
@@ -171,7 +184,10 @@ theorem input_of_run {c : Client B M V D W S OFFERS OUT} {entropy : E} {m : Rece
       | other hk => cases hk' : m.reading.kind <;> first | rfl | exact absurd hk' hk
       | notHost hk hb1 => simp only [hk, hb1, bind_ok, Bool.false_eq_true, ↓reduceIte]
       | noServer hk hb1 hw => simp only [hk, hb1, bind_ok, ↓reduceIte, hw, uncurry_apply_pair]
-      | offered hk hb1 _ _ hw _ _ hd _ _ ha hc =>
+      | refused hk hb1 _ _ hw _ _ hd ha =>
+        simp only [hk, hb1, bind_ok, ↓reduceIte, hw, hd, ha, uncurry_apply_pair,
+          Bool.false_eq_true]
+      | offered hk hb1 _ _ hw _ _ hd _ ha hc =>
         simp only [hk, hb1, bind_ok, ↓reduceIte, hw, hd, ha, uncurry_apply_pair]
         exact hc
     | answered hp ha => rcases hp with hp | hp | hp | hp <;> simp only [hp] <;> exact ha

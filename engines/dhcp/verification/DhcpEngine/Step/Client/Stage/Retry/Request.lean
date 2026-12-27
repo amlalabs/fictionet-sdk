@@ -90,7 +90,7 @@ theorem retry_requesting_ok
   have hg : ghostNext g (stateOf asRef inst c g) (.retransmit c.now.val) c₁
       (outsOf c.config vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]) =
       { g with lastDst := Dhcp.limitedBroadcast, broadcastTried := true } := by
-    simp [ghostNext, outsOf, hlbl, initSend, Dhcp.ClientEvent.isRetransmit, hmdst]
+    simp [ghostNext, outsOf, hlbl, initSend, Dhcp.ClientEvent.isRetransmit, hmdst, hsph]
   have hstate : stateOf asRef inst c₁ { g with lastDst := Dhcp.limitedBroadcast, broadcastTried := true } =
       { stateOf asRef inst c g with
         xid := ofU32 x,
@@ -104,9 +104,9 @@ theorem retry_requesting_ok
     rw [hc₁]
     by_cases hxe : x = c.xid
     · subst hxe
-      simp [stateOf, retryOrigin, hp, offersOf, valsOf]
+      simp [stateOf, retryOrigin, hp, holdsOffers, valsOf]
     · have hne : ofU32 x ≠ ofU32 c.xid := fun h => hxe (DhcpEngineClient.ofU32_inj h)
-      simp [stateOf, retryOrigin, hp, hxe, hne, offersOf, valsOf]
+      simp [stateOf, retryOrigin, hp, hxe, hne, holdsOffers, valsOf]
   have hnow : c₁.now = c.now := by rw [hc₁]
   have hcid : (stateOf asRef inst c g).clientId = sessionCid c.config vals := by
     simp only [stateOf, hvals]; rfl
@@ -212,6 +212,7 @@ theorem retry_requesting_ok
             dsimp only [DhcpClientInvFrame.Fld.holds]
             intro _
             simp [triedOf, hc₁]
+          | collected => exact fun h => by rw [hc₁] at h; cases hp.symm.trans h
           | ctxSome => exact fun _ => hsome'
           | _ => exact absurd hf (by decide))
   case step =>

@@ -52,7 +52,7 @@ theorem give_up_inform_step (vals : Slice U8) (entropy : E)
   have hg' : ghostNext g (stateOf asRef inst c g) (.giveUp c.now.val) c₁ [] = g := rfl
   have hstate : stateOf asRef inst c₁ g = { stateOf asRef inst c g with phase := .informed } := by
     subst hc₁
-    simp [stateOf, hp, phaseOf, usesLease, offersOf, valsOf]
+    simp [stateOf, hp, phaseOf, usesLease, holdsOffers, valsOf]
   let r : Dhcp.ClientRunStep := ⟨stateOf asRef inst c g, .giveUp c.now.val,
     stateOf asRef inst c₁ g, []⟩
   let st : Stage (Client B M V D W S OFFERS OUT) := ⟨c, some (.giveUp c.now.val), c₁⟩
@@ -147,6 +147,7 @@ theorem give_up_inform_step (vals : Slice U8) (entropy : E)
               exact (fun h => by
                 rw [f_phase] at h
                 rcases h with h | h | h | h <;> cases h)
+            | collected => exact fun h => by rw [f_phase] at h; cases h
             | ctxSome =>
               exact (fun hw => by
                 have : r.s'.retryWaiting = true := hw

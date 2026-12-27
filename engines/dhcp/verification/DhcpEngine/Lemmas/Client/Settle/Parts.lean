@@ -218,10 +218,10 @@ structure ChoosePost (c c₁ : Client B M V D W S OFFERS OUT) : Prop where
   next_at_unreached : rch c.now c₁.next_at = false
 
 /-- The fields the timers read after `Client.choose`. -/
-theorem choose_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (row : Usize)
-    (h : Client.choose asRef cl inst EInst c entropy row = ok c₁) :
+theorem choose_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
+    (h : Client.choose asRef cl inst EInst c entropy = ok c₁) :
     ChoosePost c c₁ := by
-  cases (DhcpEffect.choose_effect asRef cl inst EInst c entropy row c₁).mp h with
+  cases (DhcpEffect.choose_effect asRef cl inst EInst c entropy c₁).mp h with
   | run ho hc hc₂ h =>
   obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ _ _ hc₂
   obtain ⟨t, ei, rfl, ht⟩ := schedule_retry_post asRef cl inst EInst _ _ entropy h
@@ -452,18 +452,14 @@ theorem give_up_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
 /-- `Client.fire_ordinary` that fired ran the timer's code. -/
 theorem fire_ordinary_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (t : Timer)
     (h : Client.fire_ordinary asRef cl inst EInst c entropy t = ok (true, c₁)) :
-    (t = .Choose ∧ ((∃ row, Client.choose asRef cl inst EInst c entropy row = ok c₁) ∨
-      c₁ = { c with choose_at := none })) ∨
+    (t = .Choose ∧ Client.choose asRef cl inst EInst c entropy = ok c₁) ∨
     (t = .Start ∧ Client.start asRef cl inst EInst c entropy = ok c₁) ∨
     (t = .Retry ∧ Client.retry asRef cl inst EInst c entropy = ok c₁) ∨
     ((t ≠ .Choose ∧ t ≠ .Start ∧ t ≠ .Retry) ∧
       Client.give_up asRef cl inst EInst c entropy = ok c₁) := by
   obtain ⟨-, hm⟩ := DhcpClientStart.fire_ordinary_true asRef cl inst EInst entropy c c₁ t h
   cases t
-  case Choose =>
-    obtain ⟨row, -, hr | ⟨-, e⟩⟩ := hm
-    · exact Or.inl ⟨rfl, Or.inl ⟨row, hr.2⟩⟩
-    · exact Or.inl ⟨rfl, Or.inr e⟩
+  case Choose => exact Or.inl ⟨rfl, hm⟩
   case Start => exact Or.inr (Or.inl ⟨rfl, hm⟩)
   case Retry => exact Or.inr (Or.inr (Or.inl ⟨rfl, hm⟩))
   all_goals exact Or.inr (Or.inr (Or.inr ⟨⟨by simp, by simp, by simp⟩, hm⟩))

@@ -121,6 +121,8 @@ theorem recv_back {config : ClientConfig} {vals : Slice U8} {entropy : E}
     · exact hno
     · intro h
       simp [c₁] at h
+    · intro h
+      simp [c₁] at h
   · show e.val ≤ c.entropy_index.val + 4
     rw [he, hei]; omega
   · exact settles3 asRef cl inst EInst entropy _

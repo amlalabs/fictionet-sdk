@@ -42,8 +42,7 @@ theorem restart_state (c : Client B M V D W S OFFERS OUT) (g : Ghost) (t ei : U6
       { stateOf asRef inst c g with
         phase := .init, lease := none, remembered := none, chosen := none, offers := [],
         informAddr := none, checking := none } := by
-  have h0 : (0#usize).val = 0 := rfl
-  simp [stateOf, offersOf, usesLease, phaseOf, valsOf, h0]
+  simp [stateOf, holdsOffers, usesLease, phaseOf, valsOf]
 
 /-- An expiry, a lease under check's expiry or a restart adds no
 retransmission context and keeps the last 'xid'. -/
@@ -181,6 +180,7 @@ theorem restart_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g
                   · rw [hc'] at hl; cases hl
                   · rw [hw'] at hw; cases hw
                 | tried => exact fun h => by simp [c₂] at h
+                | collected => exact fun h => by simp [c₂] at h
                 | ctxSome => exact fun h => by rw [hw'] at h; cases h
                 | _ => exact absurd hf (by decide))
   · intro i hi hle
@@ -230,18 +230,18 @@ theorem restart_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g
         fun t hp ht => e2 (by rw [hs0]; exact hp) t ht,
         fun t hp ht => e3 (by rw [hs0]; exact hp) t ht⟩
 
-/-- A lease in use: BOUND, RENEWING or REBINDING, with no offer, no INFORM
-address and no lease under check. -/
+/-- A lease in use: BOUND, RENEWING or REBINDING, with no INFORM address and
+no lease under check. -/
 theorem lease_in_use (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : Ghost)
     (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
     (c : Client B M V D W S OFFERS OUT) (L : Lease B)
     (hinv : Inv asRef inst EInst config vals entropy c g T) (hL : c.lease = some L) :
-    (c.phase = .Bound ∨ c.phase = .Renewing ∨ c.phase = .Rebinding) ∧ c.offer_count = 0#usize ∧
+    (c.phase = .Bound ∨ c.phase = .Renewing ∨ c.phase = .Rebinding) ∧
       c.inform_address = none ∧ c.candidate = none := by
   have hu : usesLease c.phase = true := hinv.shape.lease_phase (by rw [hL]; rfl)
   have hph : c.phase = .Bound ∨ c.phase = .Renewing ∨ c.phase = .Rebinding := by
     cases hp : c.phase <;> rw [hp] at hu <;> simp [usesLease] at hu ⊢
-  refine ⟨hph, (hinv.shape.lease_clean hu).1, ?_, ?_⟩
+  refine ⟨hph, ?_, ?_⟩
   · cases hi : c.inform_address with
     | none => rfl
     | some _ =>
@@ -259,7 +259,7 @@ theorem expire_ok : ExpireOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
   have hcalm : Calm c := ⟨hinv.shape.started_le, hinv.now_le⟩
   have htm := timer_of_timer asRef cl inst c _ hcalm ht
   obtain ⟨L, hL, hx⟩ := expire_due c htm
-  obtain ⟨hph, hoff, hinf, hcand⟩ := lease_in_use asRef inst EInst config vals entropy g T c L hinv hL
+  obtain ⟨hph, hinf, hcand⟩ := lease_in_use asRef inst EInst config vals entropy g T c L hinv hL
   rw [fire_eq_some asRef cl inst EInst entropy c .Expire (calm_start c hcalm) htm] at hf
   unfold fireBody at hf
   obtain ⟨c₂, hc₂, hf⟩ := bind_ok_inv _ _ _ hf
@@ -277,7 +277,7 @@ theorem expire_ok : ExpireOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
   simp only [Result.ok.injEq] at hn3
   subst hn3
   obtain ⟨t, ei, a, ⟨rfl, htlt, hei⟩⟩ := restart_eq asRef cl inst EInst _ c₂ entropy 0#u64 hr3
-  have hev : eventOf asRef cl inst c .Expire = some (.expire c.now.val) := rfl
+  have hev : eventOf asRef c .Expire = some (.expire c.now.val) := rfl
   rw [hev]
   have hswait : (stateOf asRef inst c g).retryWaiting = false := by
     rcases hph with h | h | h <;> simp [stateOf, Dhcp.ClientState.retryWaiting, phaseOf, h]
@@ -286,8 +286,7 @@ theorem expire_ok : ExpireOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
       informAddr := none, checking := none } : Dhcp.ClientState) =
       { stateOf asRef inst c g with
         phase := .init, lease := none, remembered := none, chosen := none } := by
-    have h0 : (0#usize).val = 0 := rfl
-    simp [stateOf, offersOf, hoff, hinf, hcand, h0]
+    rcases hph with h | h | h <;> simp [stateOf, holdsOffers, hinf, hcand, h]
   have hstep : Dhcp.ClientStep (stateOf asRef inst c g) (.expire c.now.val)
       { stateOf asRef inst c g with
         phase := .init, lease := none, remembered := none, chosen := none, offers := [],
@@ -329,7 +328,7 @@ theorem candidate_expire_ok : CandidateExpireOk (OFFERS := OFFERS) (OUT := OUT) 
   simp only [Result.ok.injEq, Prod.mk.injEq, true_and] at hf
   subst hf
   obtain ⟨t, ei, a, ⟨rfl, htlt, hei⟩⟩ := restart_eq asRef cl inst EInst c c₂ entropy 0#u64 hc₂
-  have hev : eventOf asRef cl inst c .CandidateExpire = some (.expire c.now.val) := rfl
+  have hev : eventOf asRef c .CandidateExpire = some (.expire c.now.val) := rfl
   rw [hev]
   have hswait : (stateOf asRef inst c g).retryWaiting = false := by
     simp [stateOf, Dhcp.ClientState.retryWaiting, hL]

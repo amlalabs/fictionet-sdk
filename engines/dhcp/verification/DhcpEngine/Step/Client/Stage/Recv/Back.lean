@@ -67,7 +67,7 @@ theorem recv_inform {config : ClientConfig} {vals : Slice U8} {entropy : E}
       have := (hinv.shape.candidate_phase (by rw [hl]; rfl)).1
       rw [hp] at this; rcases this with h | h <;> cases h
   have hg : ghostNext g s (.recv msg false c.now.val) c₁ [] = g := by
-    apply ghost_recv_keep
+    apply ghost_recv_keep _ _ _ _ _ (by simp [hs, stateOf, hp, phaseOf])
     rintro ⟨h1, -, -⟩
     rw [hs] at h1
     simp only [stateOf, hp, phaseOf] at h1
@@ -130,6 +130,8 @@ theorem recv_inform {config : ClientConfig} {vals : Slice U8} {entropy : E}
   · exact hshape
   · exact hfl
   · rw [hg]; exact hinv.no_reuse
+  · intro h
+    simp [c₁] at h
   · intro h
     simp [c₁] at h
 

@@ -52,15 +52,22 @@ theorem inv_frame {config : ClientConfig} {vals : Slice U8} {entropy : E}
 theorem state_reread (c : Client B M V D W S OFFERS OUT) (i : dhcp.Index) (scr : S) (g : Ghost) :
     stateOf asRef inst (reread c i scr) g = stateOf asRef inst c g := rfl
 
-/-- A receive leaves the ghost as it was unless it takes the client from
-REBOOTING to INIT. -/
-theorem ghost_recv_keep (g : Ghost) (s : Dhcp.ClientState) (msg : Dhcp.Message) (now : Nat)
+/-- A receive that does not take the client from REBOOTING to INIT changes
+the ghost only in the offers received. -/
+theorem ghost_recv_offers (g : Ghost) (s : Dhcp.ClientState) (msg : Dhcp.Message) (now : Nat)
     (c₁ : Client B M V D W S OFFERS OUT)
     (h : ¬ (s.phase = .rebooting ∧ phaseOf c₁.phase = .init ∧ msg.msgType = some .nak)) :
-    ghostNext g s (.recv msg false now) c₁ [] = g := by
-  unfold ghostNext
-  simp only [List.filter_nil, List.getLast?_nil, h, ↓reduceIte]
+    ghostNext g s (.recv msg false now) c₁ [] =
+      { g with offers := (ghostNext g s (.recv msg false now) c₁ []).offers } := by
+  simp only [ghostNext, List.filter_nil, List.getLast?_nil, h, ↓reduceIte]
 
+/-- Outside SELECTING a receive leaves the ghost as it was unless it takes
+the client from REBOOTING to INIT. -/
+theorem ghost_recv_keep (g : Ghost) (s : Dhcp.ClientState) (msg : Dhcp.Message) (now : Nat)
+    (c₁ : Client B M V D W S OFFERS OUT) (hs : s.phase ≠ .selecting)
+    (h : ¬ (s.phase = .rebooting ∧ phaseOf c₁.phase = .init ∧ msg.msgType = some .nak)) :
+    ghostNext g s (.recv msg false now) c₁ [] = g := by
+  simp only [ghostNext, List.filter_nil, List.getLast?_nil, h, hs, false_and, ↓reduceIte]
 
 end Frame
 

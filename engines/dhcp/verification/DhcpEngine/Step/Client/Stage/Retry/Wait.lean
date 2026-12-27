@@ -71,7 +71,7 @@ theorem retry_renewing_ok
     simp [labelOf, hsl, hsph]
   have hg : ghostNext g (stateOf asRef inst c g) (.retransmit c.now.val) c₁
       (outsOf c.config vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]) = g := by
-    simp [ghostNext, outsOf, hlbl, initSend]
+    simp [ghostNext, outsOf, hlbl, initSend, hsph]
   have hstate : stateOf asRef inst c₁ g =
       { stateOf asRef inst c g with
         xid := ofU32 x,
@@ -80,9 +80,9 @@ theorem retry_renewing_ok
     rw [hc₁]
     by_cases hxe : x = c.xid
     · subst hxe
-      simp [stateOf, retryOrigin, hp, offersOf, valsOf]
+      simp [stateOf, retryOrigin, hp, holdsOffers, valsOf]
     · have hne : ofU32 x ≠ ofU32 c.xid := fun h => hxe (DhcpEngineClient.ofU32_inj h)
-      simp [stateOf, retryOrigin, hp, hxe, hne, offersOf, valsOf]
+      simp [stateOf, retryOrigin, hp, hxe, hne, holdsOffers, valsOf]
   have hmx : (DhcpEngineSend.sendToMessage c.config vals.val send).xid = ofU32 x := by
     rw [hsend]; rfl
   have hprl : send.prl = .Configured := by rw [hsend]; rfl

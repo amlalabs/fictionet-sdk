@@ -110,7 +110,8 @@ theorem release_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
           phase := .init, lease := none, remembered := none, chosen := none } := by
     show stateOf asRef inst R (oneStep asRef inst g st e).2 = _
     rw [hg']
-    simp [stateOf, R, cM, hcho0, hcand0, offersOf, usesLease, phaseOf, valsOf]
+    rcases hph with h | h | h <;>
+      simp [stateOf, R, cM, hcho0, hcand0, holdsOffers, usesLease, phaseOf, valsOf, h]
   let r := (oneStep asRef inst g st e).1
   have hsl : (stateOf asRef inst c g).lease = some (leaseOf l) := by simp [stateOf, hl]
   have hsph : (stateOf asRef inst c g).phase = .bound ∨ (stateOf asRef inst c g).phase = .renewing ∨
@@ -283,6 +284,7 @@ theorem release_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
                 simp [stateOf, hcand0] at hl'
               · rw [hwait] at hw'; cases hw'
             | tried => exact fun h' => by rcases h' with h' | h' | h' | h' <;> simp [R] at h'
+            | collected => exact fun h => by simp [R] at h
             | ctxSome =>
               exact (fun h' => by
                 rw [hg'] at h'

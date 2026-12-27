@@ -118,7 +118,7 @@ variable {B M V D W S E : Type} {OFFERS OUT : Usize}
 
 /-- The step a stage with event `e` is, and the ghost after it
 (`stepsOf` on that stage alone). -/
-def oneStep (g : Ghost) (st : Stage (Client B M V D W S OFFERS OUT)) (e : Dhcp.ClientEvent) :
+noncomputable def oneStep (g : Ghost) (st : Stage (Client B M V D W S OFFERS OUT)) (e : Dhcp.ClientEvent) :
     Dhcp.ClientRunStep × Ghost :=
   let s := stateOf asRef inst st.before g
   let out := outsOf st.before.config (valsOf inst st.before) s e (sendsIn st.before st.after)

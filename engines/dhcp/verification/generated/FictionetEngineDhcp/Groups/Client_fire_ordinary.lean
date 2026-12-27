@@ -8,7 +8,6 @@ public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_output_room
 public import FictionetEngineDhcp.Groups.Client_start
 public import FictionetEngineDhcp.Groups.Client_choose
-public import FictionetEngineDhcp.Groups.Client_first_acceptable_loop
 public import FictionetEngineDhcp.Groups.Client_retry
 public import FictionetEngineDhcp.Groups.Client_give_up
 public section
@@ -69,16 +68,10 @@ def Client.fire_ordinary
           MemoryInst EntropyInst self entropy
       ok (true, self1)
     | Timer.Choose =>
-      let row ←
-        Client.first_acceptable coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          MemoryInst self
-      if row < OFFERS
-      then
-        let self1 ←
-          Client.choose coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            MemoryInst EntropyInst self entropy row
-        ok (true, self1)
-      else ok (true, { self with choose_at := none })
+      let self1 ←
+        Client.choose coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst EntropyInst self entropy
+      ok (true, self1)
     | Timer.Start =>
       let self1 ←
         Client.start coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
