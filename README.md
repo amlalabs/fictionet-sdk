@@ -81,7 +81,7 @@ heap. [`crates/fictionet-c`](crates/fictionet-c/) is its C API.
 The Rust code is translated to Lean 4. There a theorem says that whatever
 packets arrive and whatever calls the program makes, what the TCP/IP stack
 does is allowed by the RFCs of its four layers, apart from the departures we
-list. The router, TLS and the other protocols are not part of that theorem.
+list.
 [docs/proofs.md](docs/proofs.md) says what it covers, what it does not, and
 how to check it yourself.
 

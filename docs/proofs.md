@@ -6,12 +6,13 @@ covers, what it does not, what it rests on, and how to check it.
 
 ## The final theorem, in everyday words
 
-Take any network that `fictionet::net` makes. Let any packets arrive, in any
+Take any network that `Builder::build` makes. Let any packets arrive, in any
 order, damaged or hostile. Let the program make any calls, with any arguments,
 and poll early, late or not at all. After every call:
 
 - **What it does is allowed.** Everything the link, IP, UDP and TCP layers did
-  is allowed by their RFCs, at the settings the program asked for.
+  is allowed by their RFCs, at the settings the program asked for, apart from the
+  [departures](#the-rfc-rules-and-where-we-depart) we list.
 - **The packets are the real ones.** The frames that the RFC rules are checked
   on are the ones the device gave and took in that call. An IPv4 packet on
   Ethernet goes to the station that is its next hop.
@@ -38,61 +39,37 @@ waiting frames, and the random stream for port numbers has bytes left.
 
 ## What it does not cover
 
-**Other code**
+**Other code.** The router, TLS, the other protocols, the C API, your device and
+your program. Many of the protocol crates and the DHCP, DNS and HTTP/1 engines
+have proofs of their own. `ConnectedUdp`, a public type of the UDP crate that the
+stack does not use, has none.
 
-- The router, TLS, and every protocol and engine crate. Many of the protocol
-  crates and the DHCP, DNS and HTTP/1 engines have proofs of their own, apart
-  from this theorem. The router is tested beside Linux.
-- The C API.
-- Your device and the program around the stack.
-- `Builder::build_in` (memory you declare yourself), `phy::Loopback`, and the
-  calls that take a closure to write or to set options (`send_with`,
-  `listen_with` and the like). They are not translated.
+**The calls of `fictionet::net`.** The theorem is about the calls of the `stack`
+crate, which these pass on. That they do is proved, in
+[`NetProofs`](../crates/net/verification/NetProofs/), for the calls that open,
+use and close sockets, and so is that `Builder::build` makes the network you
+asked for. For the polls and the calls on addresses, routes and groups it is
+stated, and not yet proved as a whole. Nor is it proved what a refused `listen` or
+`connect` leaves behind. A `connect` to an IPv4 address with no route is taken and
+waits, where its documentation says it is refused. `Builder::build_in`,
+`phy::Loopback` and the calls that take a closure to write or to set options
+(`send_with`, `listen_with`) are not translated, so nothing is proved of them.
 
-**The thin layer on top**
-
-The theorem is about the calls of the `stack` crate. The calls of
-`fictionet::net` pass them on, and that is proved apart, in
-[`NetProofs`](../crates/net/verification/NetProofs/): for the calls that move
-data, for the calls on an open socket, and for `Builder::build`. For the rest
-it is proved in part. Open are what a refused `listen` or `connect` leaves
-behind, that a `connect` with no route is refused, and, stated but not proved
-as a whole, the polls and the interface settings.
-
-**Parts of the behavior**
-
-- A run is a finite list of calls. Nothing says that a connection makes
-  progress for ever.
-- After the device refused a frame, what still waits may stay until the next
-  poll. If the device takes one frame a poll and the program joins or leaves a
-  multicast group before each, data may wait for ever.
-- A packet that needs an answer is lost if the queue of answers is full.
-- A frame is tied to the record of TCP by its content, but the refusal of a
-  segment by IP is not tied to that one segment. A stack that swapped the fate
-  of two segments, one refused and one sent, would not be caught.
-- The octets of the answers to pings and to closed ports are compared with the
-  frames for plain IPv4. All other messages, and the next hop over IPv6, are
-  judged by the layers' rules alone.
-- Later keep-alives, later Router Solicitations, and data behind an unanswered
-  window probe have no time limit once a deadline was missed.
-- The first Router Solicitation, when the first poll comes more than a second
-  after the address was given.
-- For IPv6, `source_for` gives an address of the interface, not always the best
-  one by RFC 6724. Nothing is said of what `draw_port` and `udp_max_sizes` give.
-- That secrets cannot be guessed.
-- How much work a whole poll takes. There are bounds for many single calls, in the
-  `work` folders, but they are not among the main theorems.
-- Floods. No table grows, so memory cannot run out, but an attacker can fill
-  the places for new connections and for fragments.
-
-`WholeStack.lean` has the full list, under "What it does not say".
+**What the statement leaves open.**
+[WholeStack.lean](../crates/stack/verification/StackProofs/Acceptance/WholeStack.lean)
+lists it under "What it does not say". Three points are not in that list. If IP
+refuses one TCP segment and sends another, a stack that mixed up the two would not
+be caught. Nothing is said of how much work a poll takes. And an attacker can fill
+the places for new connections and for fragments, though never use more memory.
 
 ## What it rests on
 
 - [Charon](https://github.com/AeneasVerif/charon) and
   [Aeneas](https://github.com/AeneasVerif/aeneas) translate the Rust correctly.
 - Lean is correct. The proof uses only Lean's three standard axioms:
-  `propext`, `Classical.choice` and `Quot.sound`.
+  `propext`, `Classical.choice` and `Quot.sound`. The translated UDP and IP code
+  declares four more, for comparing pairs, `mem::take` and `Option::default`, and
+  the theorem uses none of them.
 - Aeneas's model of the Rust standard library is right about slices and `Vec`.
   The theorem holds for all memory that reads back what was written to it. This
   is proved for arrays, slices and `Vec` from that model. That the types
