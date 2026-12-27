@@ -61,14 +61,31 @@ Each is a feature of `fictionet-difftest`, off by default:
 | `freertos` | FreeRTOS-Plus-TCP 4.4.2 on kernel 11.1.0 | `FREERTOS_TCP_SRC`, `FREERTOS_KERNEL_SRC` |
 | `gvisor` | gVisor's network stack, needs Go 1.27.3 or later | |
 | `rattle` | [rattle-network](https://github.com/roflcopterpanda/rattle-network) 0.3.0, built by you | `RATTLE_NETWORK_DIR` |
+| `formal-tcpip` | [Formal-TCPIP](https://github.com/briliant-ben/Formal-TCPIP), commit `c712455af280` | `FORMAL_TCPIP_SRC` |
 
 ```sh
 LWIP_SRC=/path/to/lwip cargo run --release -p fictionet-difftest \
     --features lwip --bin difftest -- --sim-only
 ```
 
-`rattle` loads a library you built into this process, so run it as a user without
-rights.
+`rattle` and `formal-tcpip` run other people's native code in this process. Run
+them as a user without rights, with no network and no secrets in reach.
+
+### Formal-TCPIP
+
+It is compiled from the source tree that `FORMAL_TCPIP_SRC` names. None of its
+code is in this repository.
+
+```sh
+FORMAL_TCPIP_SRC=/path/to/Formal-TCPIP cargo run --release -p fictionet-difftest \
+    --features formal-tcpip --bin difftest -- --sim-only
+```
+
+It adds the columns `formal>ours`, `formal>smol`, `ours>formal` and
+`smol>formal`, and `formal>linux`, which stays empty with `--sim-only`. It takes
+part in `dst`, where a seed may draw it as the simulated peer. `DST_PEER=formal`
+makes it that peer for every seed; `ours`, `smol`, `lwip`, `gvisor` and `rattle`
+name the others.
 
 ## packetdrill
 
