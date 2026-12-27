@@ -62,7 +62,7 @@ def raFrameB : Request := ⟨xMac, yMac, none, .typed etherTypeIPv6 (raHeaderB +
 def raFB : Frame := ⟨xMac, yMac, none, .typed etherTypeIPv6 (raHeaderB ++ raWireB)⟩
 
 theorem carriesB : CarriesNd (Model.frame raFrameB) raFB raIp raWireB := by
-  refine ⟨⟨.envelope, true, Or.inl (by decide +kernel)⟩, rfl, _, rfl, ?_, by decide +kernel⟩
+  refine ⟨⟨.envelope, true, Or.inl (by decide +kernel)⟩, (fun _ tagged => nomatch tagged), _, rfl, ?_, by decide +kernel⟩
   refine ⟨raHeaderB, raWireB, none, by decide +kernel, by decide, by decide, by decide +kernel,
     by decide, by decide, by decide, ?_, by decide +kernel, rfl⟩
   exact .upper true

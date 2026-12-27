@@ -50,7 +50,8 @@ theorem Arp.ofFrame_of_ethFrameFor {src : Bytes} {p : Arp.Packet} {toHw : Option
     apply Eth.Frame.client_typed
     simp [Eth.received, hbody]
   have untagged : (Eth.received r pad).tag = none := by simp [Eth.received, htag]
-  simp only [Arp.ofFrame, untagged, client, ite_true, Arp.decode_bytes p hp]
+  simp only [Arp.ofFrame, Eth.Frame.NoVlan, untagged, reduceCtorEq, false_implies,
+    implies_true, client, ite_true, Arp.decode_bytes p hp]
 
 /-- The request a station broadcasts on a cache miss reaches ARP whole. -/
 theorem Arp.EthRequestEncodes.delivers {st : Arp.Station} {tbl : Arp.Table} {pro : Nat}
@@ -147,7 +148,7 @@ theorem Nd.EncodesInEthernet.receives {s : Nd.Sender} {cause : Nd.Cause} {body :
     src, dst, chain, len, cd⟩, -⟩ := h
   obtain ⟨pad, -, dec⟩ := Eth.decode_of_encodes ethEnc
   refine ⟨Eth.received r pad, packet ++ pad, ⟨.envelope, true, Or.inl dec⟩,
-    by simp [Eth.received, untagged], by simp [Eth.received, hbody], ?_⟩
+    by simp [Eth.Frame.NoVlan, Eth.received, untagged], by simp [Eth.received, hbody], ?_⟩
   have b4 : be16At (packet ++ pad) 4 = payload.length := by
     rw [hp, List.append_assoc, ← plen]
     simp only [be16At]

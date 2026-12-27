@@ -167,9 +167,9 @@ theorem HandsUp.unrecognized {r : Recognition} {f : Frame}
   unfold HandsUp at h
   simpa only [hn, false_and, ↓reduceIte] using h
 
-/-- A tagged frame goes nowhere. -/
+/-- A frame on a VLAN goes nowhere. -/
 theorem HandsUp.tagged {r : Recognition} {f : Frame}
-    {out : Option (StackBoundary.IpInput Bytes)} (h : HandsUp r f out) (ht : f.tag ≠ none) :
+    {out : Option (StackBoundary.IpInput Bytes)} (h : HandsUp r f out) (ht : ¬ f.NoVlan) :
     out = none := by
   unfold HandsUp at h
   simpa only [ht, false_and, and_false, ↓reduceIte] using h
@@ -179,7 +179,7 @@ go to IP. -/
 theorem tagged_not_up (r : Recognition) (src : Mac) (d : Bytes) (x : StackBoundary.IpInput Bytes) :
     ¬ HandsUp r ⟨r.station, src, some (tciOf 0 42), .typed etherTypeIPv4 d⟩ (some x) := by
   intro h
-  exact absurd (h.tagged (by simp)) (by simp)
+  exact absurd (h.tagged (by unfold Frame.NoVlan; simp [tciOf])) (by simp)
 
 /-- Positive: the same frame untagged goes to IP whole, as unicast. -/
 theorem untagged_up (r : Recognition) (src : Mac) (d : Bytes) :
@@ -190,7 +190,20 @@ theorem untagged_up (r : Recognition) (src : Mac) (d : Bytes) :
     exact absurd hi (by decide)
   have hc : cast r.station = .unicast := by simp [cast, hb, r.station_individual]
   unfold HandsUp
-  rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨r.recognizes_station, rfl, fun ⟨_, h, _⟩ => by rw [hc] at h; cases h⟩)]
+  rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨r.recognizes_station, by unfold Frame.NoVlan; simp, fun ⟨_, h, _⟩ => by rw [hc] at h; cases h⟩)]
+  simp [HandsUpClient, hc]
+
+/-- Positive: the same frame with a tag of VLAN number 0 and priority 5 goes to IP
+whole, as unicast. -/
+theorem priority_tagged_up (r : Recognition) (src : Mac) (d : Bytes) :
+    HandsUp r ⟨r.station, src, some (tciOf 0xA0 0), .typed etherTypeIPv4 d⟩ (some (.ipv4 d .unicast)) := by
+  have hb : r.station ≠ broadcast := fun h => by
+    have hi := r.station_individual
+    rw [h] at hi
+    exact absurd hi (by decide)
+  have hc : cast r.station = .unicast := by simp [cast, hb, r.station_individual]
+  unfold HandsUp
+  rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨r.recognizes_station, by unfold Frame.NoVlan; simp [tciOf], fun ⟨_, h, _⟩ => by rw [hc] at h; cases h⟩)]
   simp [HandsUpClient, hc]
 
 /-- Every frame has exactly one recommended hand-up. -/
@@ -200,7 +213,7 @@ theorem handsUpRecommended_unique {r : Recognition} {f : Frame}
   obtain ⟨ha, ra⟩ := ha
   obtain ⟨hb, rb⟩ := hb
   unfold HandsUp at ha hb
-  by_cases hr : r.Recognizes f.dst ∧ f.tag = none ∧ ¬ OwnMulticast r f
+  by_cases hr : r.Recognizes f.dst ∧ f.NoVlan ∧ ¬ OwnMulticast r f
   swap
   · simp only [hr, ↓reduceIte] at ha hb; rw [ha, hb]
   simp only [hr] at ha hb

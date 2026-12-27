@@ -130,7 +130,7 @@ theorem must_hand_up (data : Bytes) :
   have sent : ¬ Eth.OwnMulticast xRecognition ⟨xMac, yMac, none, .typed Eth.etherTypeIPv4 data⟩ := by
     rintro ⟨hs, -, -⟩
     exact absurd hs (show yMac ≠ xMac by decide)
-  simp only [Eth.HandsUp, own, sent, not_false_eq_true, and_self, ↓reduceIte,
+  simp only [Eth.HandsUp, own, sent, not_false_eq_true, ↓reduceIte,
     Eth.HandsUpClient] at h
   cases h
 

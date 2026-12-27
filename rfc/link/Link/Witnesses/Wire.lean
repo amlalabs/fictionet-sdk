@@ -252,9 +252,27 @@ theorem sends_arp_request :
   refine ⟨Eth.received arpRequestFrame pad, dec, ?_⟩
   have wf : Arp.WellFormed Examples.arpRequest := by unfold Arp.WellFormed; decide
   have untagged : (Eth.received arpRequestFrame pad).tag = none := rfl
-  simp only [Arp.ofFrame, untagged, ↓reduceIte]
+  simp only [Arp.ofFrame, Eth.Frame.NoVlan, untagged, reduceCtorEq, false_implies,
+    implies_true, ↓reduceIte]
   rw [Eth.Frame.client_typed (data := Arp.bytes Examples.arpRequest ++ pad) rfl]
   simp only [ite_true, Arp.decode_bytes _ wf]
+
+/-- That request behind a tag of VLAN number 0 and priority 5 is read as ARP; the
+same request on VLAN 42 is not. The last part starts from the bytes on
+the wire. -/
+theorem reads_arp_behind_priority_tag :
+    (Arp.ofFrame ⟨Eth.broadcast, arpRequestFrame.src, some (Eth.tciOf 0xA0 0),
+        .typed Eth.etherTypeArp (Arp.bytes Examples.arpRequest)⟩ = some (.ok Examples.arpRequest))
+    ∧ Arp.ofFrame ⟨Eth.broadcast, arpRequestFrame.src, some (Eth.tciOf 0 42),
+        .typed Eth.etherTypeArp (Arp.bytes Examples.arpRequest)⟩ = none
+    ∧ ∃ f, Eth.decodeFor .envelope false
+        (Eth.broadcast.toList ++ arpRequestFrame.src.toList ++ [0x81, 0x00, 0xA0, 0x00, 0x08, 0x06]
+          ++ Arp.bytes Examples.arpRequest ++ List.replicate 18 0) = .ok f
+      ∧ Arp.ofFrame f = some (.ok Examples.arpRequest) := by
+  refine ⟨by decide +kernel, by decide +kernel,
+    ⟨Eth.broadcast, arpRequestFrame.src, some (Eth.tciOf 0xA0 0),
+      .typed Eth.etherTypeArp (Arp.bytes Examples.arpRequest ++ List.replicate 18 0)⟩,
+    by decide +kernel, by decide +kernel⟩
 
 /-- `ndEncode` writes that solicitation, and a router reading it with
 `ndReceive` acts on it. -/

@@ -25,6 +25,23 @@ is, why, and whether it is meant to go away. Kinds are as in
   Solicitations every millisecond.
 - **Goes away:** no.
 
+## Priority-tagged frames: one tag of type 8100
+
+- **Does:** a frame whose VLAN tag has number 0 is received as if it had no tag
+  (`Eth.Frame.NoVlan`). Only one tag is read, and only a tag of type 8100. A
+  frame with a second tag behind the first, or with a tag of type 88A8, is
+  dropped, also when all its numbers are 0.
+- **IEEE 802.1Q table 9-2:** a tag with VID 0 "contains only priority
+  information; no VID is present in the frame". RFC 894, RFC 826 and RFC 2464
+  do not speak about tags.
+- **Kind:** Adds a limit.
+- **Why:** taking the frame at all is what Linux v7.4 does
+  (`__netif_receive_skb_core`, `net/core/dev.c`). The limit is our choice. Linux
+  goes further: `eth_type_vlan` (`include/linux/if_vlan.h`) accepts the types
+  8100 and 88A8, and up to 8 tags in a row (`VLAN_MAX_DEPTH`) are taken off
+  while each number is 0.
+- **Goes away:** no.
+
 ## Bounded ARP table: peer places give way first
 
 - **Does:** the ARP table holds a configured maximum number of entries. A place

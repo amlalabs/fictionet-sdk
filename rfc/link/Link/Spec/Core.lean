@@ -1,4 +1,4 @@
-import Link.Spec.Wire
+import Link.Spec.Wire.NoVlan
 
 section
 
@@ -379,35 +379,87 @@ def EncodesInEthernetUpTo (maxMtu : Nat) (s : Sender) (cause : Cause) (body : Bo
       ∧ Ipv6PacketMatches layer true ip icmp packet
       ∧ (ip.securityOverhead = 0 ∨ ProtectedRedirectMaximal layer s cause body opts packet)
 
-/-- Receive composition at the IPv6 delivery boundary. The IP layer first
-applies its option actions and routing rules; `wire` is the actual Ethernet
-frame and its payload length separates IPv6 from Ethernet padding (RFC
-2464 section 3). Only an untagged frame of type 86DD carries IPv6 (RFC 2464
-section 3); a tagged frame's type field is 8100, so a tagged frame has no
-reception here. Fragment headers, a broken chain, an option whose action is
-to discard the packet (RFC 8200 section 4.2), and failed AH/ESP
-authentication have no `Ipv6PacketMatches` witness and are silently
-discarded (RFC 6980 section 5; RFC 4861 section 11.2); the ICMP Parameter
-Problem RFC 8200 asks for under such an option is the IP layer's to send.
-Otherwise every ND validation rule still applies to the exact recovered
-message. -/
+/--
+WHAT THIS IS
+  The complete rule for receiving: `out` is an allowed reaction of the receiver
+  `rx` when the bytes `wire` arrive as an Ethernet frame. A reaction is either
+  "discard" or "accept this message with these options".
+
+HOW IT WORKS
+  1. Read the frame. Only a frame of type 86DD carries IPv6 (RFC 2464 section 3).
+     It must belong to no particular VLAN: no VLAN tag, or a tag with VLAN
+     number 0, which says only how urgent the frame is (`Eth.Frame.NoVlan`; this
+     part is LINUX). For any other frame this rule allows no reaction at all: it
+     says nothing about it.
+  2. Cut off the filler behind the packet. The packet says how long it is.
+  3. Look for an ND message in the packet, by `Ipv6PacketMatches`.
+     If there is one, the ND rules decide (`Receives`). They still check
+     everything: Hop Limit, checksum, addresses, options.
+     If there is none, the packet is discarded without an answer.
+
+WHAT ENDS UP DISCARDED IN STEP 3
+  A Fragment header (RFC 6980 section 5). A broken chain of headers. An option
+  that says "discard" (RFC 8200 section 4.2). A failed IPsec check: "Packets that
+  fail authentication checks MUST be silently discarded" (RFC 4861 section 11.2).
+  For some options RFC 8200 also wants an ICMP Parameter Problem sent. That is
+  the IP layer's job, which deals with options and routing before ND sees the
+  message.
+
+LINUX
+  `ip6_rcv_core` (net/ipv6/ip6_input.c) cuts the packet to 40 plus its Payload
+  Length in the same way. Tags are treated the same way too: a frame tagged with
+  VLAN number 0 has its tag removed and is received like an untagged one
+  (`__netif_receive_skb_core`, net/core/dev.c). A frame for any other virtual
+  network that has no interface of its own is dropped.
+-/
 def ReceivesInEthernet (rx : Receiver) (wire : Bytes) (out : Outcome)
     (layer : Ipv6Layer := {}) : Prop :=
-  ∃ f data, Eth.Receives wire (.ok f) ∧ f.tag = none ∧ f.payload = .typed Eth.etherTypeIPv6 data
+  -- The bytes can be read as a frame `f`, of no particular VLAN and of type
+  -- 86DD, with `data` in it.
+  ∃ f data, Eth.Receives wire (.ok f) ∧ f.NoVlan ∧ f.payload = .typed Eth.etherTypeIPv6 data
+    -- The packet is the first 40 bytes and then as many as its Payload Length
+    -- (bytes 4 and 5) says. Anything behind that is filler. If fewer bytes are
+    -- there, the lengths do not match below and the packet is discarded.
     ∧ let packet := data.take (40 + be16At data 4)
+      -- `binding ip icmp`: this packet has the fields `ip` and carries the
+      -- message `icmp`. `false` means that it is a received packet.
       let binding := fun ip icmp => Ipv6PacketMatches layer false ip icmp packet
+      -- There is such a message, and the ND rules allow the reaction `out`.
       ((∃ ip icmp, binding ip icmp ∧ Receives rx ip icmp out)
+        -- Or there is none, and the only allowed reaction is to discard.
         ∨ ((¬ ∃ ip icmp, binding ip icmp) ∧ out = .discard))
 
-/-- Profile clause for `ReceivesInEthernet` (`rfc/link/DEVIATIONS.md`, Departs
-from RFC 2464 section 2): uses `ReceivesConfigured` so MTU options are checked
-against `rx.configuredMtu` when set. When `rx.configuredMtu` is `none` or at
-most 1500, equivalent to canonical `ReceivesInEthernet`. -/
+/--
+WHAT THIS IS
+  The same receiving rule for a link that may be set up for packets above 1500
+  bytes.
+
+WHAT CHANGES
+  One thing. A Router Advertisement can carry an option that announces the
+  link's MTU. RFC 2464 section 2 has a host ignore a value above 1500. Here, if an
+  MTU is configured (`rx.configuredMtu`), values up to that one are used, also
+  above 1500. On a link configured for 9000 bytes, an announced 9000 is taken.
+  If nothing is configured, or at most 1500 is, it is meant to be the same rule
+  as `ReceivesInEthernet`. The one part that differs, `ReceivesConfigured`, is
+  proved to be the same as `Receives` in that case
+  (`Nd.receivesConfigured_iff_receives`, in `Link/Facts/Wire.lean`).
+
+WHERE IT COMES FROM
+  A departure from RFC 2464 section 2, made to work like Linux. The reason is in
+  `rfc/link/DEVIATIONS.md`, in the entry on the ND MTU option.
+
+LINUX
+  `ndisc_router_discovery` (net/ipv6/ndisc.c) refuses an announced MTU only if it
+  is below 1280 or above the device's own MTU.
+-/
 def ReceivesInEthernetConfigured (rx : Receiver) (wire : Bytes) (out : Outcome)
     (layer : Ipv6Layer := {}) : Prop :=
-  ∃ f data, Eth.Receives wire (.ok f) ∧ f.tag = none ∧ f.payload = .typed Eth.etherTypeIPv6 data
+  -- The frame is read as above: no particular VLAN, type 86DD.
+  ∃ f data, Eth.Receives wire (.ok f) ∧ f.NoVlan ∧ f.payload = .typed Eth.etherTypeIPv6 data
+    -- The filler is cut off as above.
     ∧ let packet := data.take (40 + be16At data 4)
       let binding := fun ip icmp => Ipv6PacketMatches layer false ip icmp packet
+      -- The one difference: `ReceivesConfigured` stands where `Receives` was.
       ((∃ ip icmp, binding ip icmp ∧ ReceivesConfigured rx ip icmp out)
         ∨ ((¬ ∃ ip icmp, binding ip icmp) ∧ out = .discard))
 

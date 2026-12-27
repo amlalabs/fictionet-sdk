@@ -160,7 +160,7 @@ theorem ex_up {q : State} (hq : P1 q) : ∃ q', Step ka q eUp q' :=
 
 /-- Y's solicitation decodes from its frame. -/
 theorem carries1 : CarriesNd (Model.frame nsFrame) nsF nsIp1 ns1 := by
-  refine ⟨⟨.envelope, true, Or.inl (by decide +kernel)⟩, rfl, _, rfl, ?_, by decide +kernel⟩
+  refine ⟨⟨.envelope, true, Or.inl (by decide +kernel)⟩, (fun _ tagged => nomatch tagged), _, rfl, ?_, by decide +kernel⟩
   refine ⟨nsHeader, ns1, none, by decide +kernel, by decide, by decide, by decide +kernel, by decide,
     by decide, by decide, ?_, by decide +kernel, rfl⟩
   exact .upper true

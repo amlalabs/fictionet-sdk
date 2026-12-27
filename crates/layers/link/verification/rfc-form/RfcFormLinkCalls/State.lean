@@ -385,14 +385,14 @@ def mtus (os : List Option') : List Nat :=
   os.filterMap fun | .mtu v => some v | _ => none
 
 /-- A frame whose IPv6 packet carries a Neighbor Discovery message: the
-frame decodes untagged (a tagged frame has no reception, `Nd.ReceivesInEthernet`), its
+frame is on no VLAN (a frame of a VLAN has no reception, `Nd.ReceivesInEthernet`), its
 type is IPv6, and its packet (the data up to the length
 the IPv6 header gives, the rest being the frame's pad, RFC 2464 section 3)
 binds an ICMPv6 message `icmp` with IPv6 fields `ip`
 (`Nd.Ipv6PacketMatches`, as `Nd.ReceivesInEthernet` reads it) whose type
 is a Neighbor Discovery message's (`Nd.kindOf`). -/
 def CarriesNd (b : Bytes) (f : Frame) (ip : IpFields) (icmp : Bytes) : Prop :=
-  Eth.Receives b (.ok f) ∧ f.tag = none ∧ ∃ data, f.payload = .typed etherTypeIPv6 data ∧
+  Eth.Receives b (.ok f) ∧ f.NoVlan ∧ ∃ data, f.payload = .typed etherTypeIPv6 data ∧
     Ipv6PacketMatches {} false ip icmp (data.take (40 + be16At data 4)) ∧
     (kindOf (byteAt icmp 0)).isSome = true
 

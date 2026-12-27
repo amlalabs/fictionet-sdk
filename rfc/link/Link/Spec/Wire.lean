@@ -1827,20 +1827,6 @@ def EthFrameFor (src : Bytes) (p : Packet) (toHw : Option Bytes) (r : Eth.Reques
      | some hw => r.dst.toList = hw)
   ∧ r.tag = none
 
-/-- An ARP packet received in an Ethernet frame: the frame's type is 0x0806
-and the packet decodes from its data (pad included, ignored after tpa).
-The frame is an RFC 894 type frame or an RFC 1042 packet (RFC 1122 section
-2.3.3; `Eth.Frame.client`), untagged: a tagged frame's type field is the
-C-tag's 8100, not ether_type$ADDRESS_RESOLUTION, and the station is one
-untagged interface (as `EthFrameFor` sends), so a tagged frame carries no
-ARP packet for it. -/
-def ofFrame (f : Eth.Frame) : Option (Except Error Packet) :=
-  if f.tag = none then
-    match f.client with
-    | some (et, d) => if et = Eth.etherTypeArp then some (decode d) else none
-    | none => none
-  else none
-
 end Arp
 
 /-! ## Part 3. Neighbor Discovery (RFC 4861 section 4) -/

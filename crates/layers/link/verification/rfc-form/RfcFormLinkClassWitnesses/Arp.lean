@@ -492,8 +492,8 @@ theorem peer_multicast_up :
   have ho : ¬ OwnMulticast xGroups (groupFrame yMac) := fun ⟨h, _, _⟩ => absurd h (by decide)
   have hc : cast groupMac = .multicast := by decide
   unfold HandsUp
-  rw [ite_eq_left (show xGroups.Recognizes (groupFrame yMac).dst ∧ (groupFrame yMac).tag = none ∧
-    ¬ OwnMulticast xGroups (groupFrame yMac) from ⟨hr, rfl, ho⟩)]
+  rw [ite_eq_left (show xGroups.Recognizes (groupFrame yMac).dst ∧ (groupFrame yMac).NoVlan ∧
+    ¬ OwnMulticast xGroups (groupFrame yMac) from ⟨hr, (fun _ tagged => nomatch tagged), ho⟩)]
   simp [HandsUpClient, groupFrame, hc]
 
 /-- Negative: X's own multicast IPv4 packet cannot be handed up. -/

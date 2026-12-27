@@ -552,7 +552,7 @@ theorem tagged_decodes : Eth.decodeFor .envelope false taggedFrame = .ok taggedD
   decide +kernel
 
 theorem tagged_no_arp : Arp.ofFrame taggedDecoded = none := by
-  simp [Arp.ofFrame, taggedDecoded]
+  simp [Arp.ofFrame, Frame.NoVlan, taggedDecoded, tciOf]
 
 theorem tagged_request_not_arp (t : Nat) (chk : Arp.OptionalChecks) (p : Arp.Packet) (q' : State) :
     ¬ Step y ⟨[], [], [], 0, []⟩ (.arp taggedFrame taggedDecoded t chk p) q' := by
@@ -563,7 +563,7 @@ theorem tagged_request_not_arp (t : Nat) (chk : Arp.OptionalChecks) (p : Arp.Pac
 theorem tagged_request_dropped :
     Step y ⟨[], [], [], 0, []⟩ (.ip taggedFrame taggedDecoded none) ⟨[], [], [], 0, []⟩ :=
   ⟨⟨.envelope, false, Or.inl tagged_decodes⟩, tagged_no_arp,
-    by unfold HandsUp; simp [taggedDecoded], rfl⟩
+    by unfold HandsUp Frame.NoVlan; simp [taggedDecoded, tciOf], rfl⟩
 
 /-! ### Bounded memory (call 6)
 

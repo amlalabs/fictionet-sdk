@@ -442,18 +442,31 @@ def OwnMulticast (r : Recognition) (f : Frame) : Prop :=
 instance (r : Recognition) (f : Frame) : Decidable (OwnMulticast r f) := by
   unfold OwnMulticast; infer_instance
 
-/-- What the link hands IP for a received frame, at the station `r`: only a
-frame `r` recognizes is the station's (IEEE 802.3 clauses 4.2.4.1.1 and
-4.2.9, at `Recognition`), and it goes to IP as `HandsUpClient` says, unless
-it is a multicast IPv4 packet the station sent (`OwnMulticast`, RFC 1112
-section 7.3); any other goes nowhere. The station is one untagged
-interface: an IPv4 frame's type field is 0800 (RFC 894, "The type field of
-the Ethernet frame must contain the value hexadecimal 0800") and an IPv6
-frame's 86DD (RFC 2464 section 3), and a tagged frame's type field is the
-C-tag's 8100, so a tagged frame, on any VLAN, goes nowhere. Witnesses
-`tagged_not_up` and `untagged_up`. -/
+/--
+WHAT THIS IS
+  The whole rule for what goes up to IP. `r` is how our card is set up, `f` the
+  received frame, and `out` what IP gets. A frame passes only if three things are
+  true:
+  1. It is ours (`Recognizes`: IEEE 802.3 clauses 4.2.4.1.1 and 4.2.9).
+  2. It belongs to no particular VLAN (`Frame.NoVlan`): it has no VLAN tag, or one with
+     VLAN number 0, which says only how urgent the frame is. A VLAN tag is four extra
+     bytes that put a frame on one of several separate networks sharing one cable.
+  3. It is not our own multicast IPv4 packet coming back (RFC 1112 section 7.3).
+  Then `HandsUpClient` says what IP gets. Otherwise IP gets nothing.
+
+FRAMES WITH A VLAN TAG
+  Our interface is one plain network without VLANs. A frame on VLAN 42 is not for it. If
+  we took it, traffic could leak from one VLAN into another. A frame with VLAN number 0 is
+  on no VLAN, so we take it, and IP gets what is behind the tag. The RFCs do not speak
+  about tags. This is LINUX: `__netif_receive_skb_core` (`net/core/dev.c`). The examples
+  `tagged_not_up`, `priority_tagged_up` and `untagged_up` check the three cases.
+
+A FRAME THAT PASSES MUST GO UP
+  For a frame of type 0x0800 or 0x86DD that passes, the rule leaves no freedom: IP
+  gets it, even if what is inside is nonsense. Judging that is IP's work.
+-/
 def HandsUp (r : Recognition) (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) : Prop :=
-  if r.Recognizes f.dst ∧ f.tag = none ∧ ¬ OwnMulticast r f then HandsUpClient f out else out = none
+  if r.Recognizes f.dst ∧ f.NoVlan ∧ ¬ OwnMulticast r f then HandsUpClient f out else out = none
 
 /-- A multicast IPv4 packet the station sent goes nowhere. -/
 theorem HandsUp.own {r : Recognition} {f : Frame}
@@ -462,13 +475,23 @@ theorem HandsUp.own {r : Recognition} {f : Frame}
   unfold HandsUp at h
   simpa only [ho, not_true_eq_false, and_false, ↓reduceIte] using h
 
-/-- The allowed hand-ups with the SHOULD of RFC 1122 section 2.3.3: an
-RFC 1042 packet holding an IPv4 datagram, in a frame the station
-recognizes, goes to IP. -/
+/--
+WHAT THIS IS
+  The stricter form of `HandsUp` for a machine that also follows the recommendation:
+  an IPv4 packet in the RFC 1042 format is not dropped.
+
+THE RFC (RFC 1122 section 2.3.3)
+  A host "SHOULD be able to receive RFC-1042 packets, intermixed with RFC-894
+  packets". `HandsUp` leaves this open, because a SHOULD may be left out for a good
+  reason. This definition is for claiming that we do follow it.
+-/
 def HandsUpRecommended (r : Recognition) (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) :
     Prop :=
+  -- Everything `HandsUp` requires,
   HandsUp r f out ∧
-  ∀ llc data, r.Recognizes f.dst → f.tag = none → ¬ OwnMulticast r f → f.payload = .llc llc →
+  -- and: if the frame is ours, belongs to no particular VLAN, is not our own multicast
+  -- packet, and carries IPv4 in the RFC 1042 format, then IP gets that packet.
+  ∀ llc data, r.Recognizes f.dst → f.NoVlan → ¬ OwnMulticast r f → f.payload = .llc llc →
     snapClient llc = some (etherTypeIPv4, data) → out = some (.ipv4 data (cast f.dst))
 
 /-! ## What the link does with what IP sends (RFC 826, RFC 894; RFC 1122 2.3.2, 2.4)
