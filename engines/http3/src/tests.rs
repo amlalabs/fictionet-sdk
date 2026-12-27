@@ -197,6 +197,61 @@ fn stops_before_control_do_not_block_startup() {
     assert!(matches!(commands[1], Lower::Settings { stream: 2 }));
 }
 
+/// Requests that end before their HEADERS each owe a Stream Cancellation,
+/// which waits for the decoder stream (RFC 9204 section 4.4.2). However many
+/// there are, and whenever they come, the critical streams still open.
+#[test]
+fn owed_cancellations_leave_room_for_the_critical_streams() {
+    /// Resets new requests until the engine takes no more.
+    fn fill(engine: &mut Engine, next: &mut u64) {
+        loop {
+            assert!(engine.take(Event::PeerOpen(*next)));
+            let taken = engine.take(Event::Reset {
+                stream: *next,
+                error: Error::RequestCancelled,
+            });
+            *next += 4;
+            if !taken {
+                return;
+            }
+            let _ = upper_all(engine);
+        }
+    }
+    let mut tight = config(Role::Server);
+    tight.capacity.mandatory = tight.settings_count + 9;
+    for filled in 0..4 {
+        let mut engine = Engine::new(tight, ESTABLISHED).expect("valid configuration");
+        let mut next = 0;
+        for (turn, stream) in [(0, 3), (2, 7)] {
+            if turn == 2 && next == 0 {
+                assert!(engine.take(Event::PeerOpen(next)));
+                assert!(engine.take(Event::Reset {
+                    stream: next,
+                    error: Error::RequestCancelled,
+                }));
+                next += 4;
+            }
+            if filled == turn {
+                fill(&mut engine, &mut next);
+            }
+            assert!(engine.take(Event::SendOpportunity));
+            let request = request_in(&lower_all(&mut engine));
+            if filled == turn + 1 {
+                fill(&mut engine, &mut next);
+            }
+            assert!(engine.take(Event::Opened { request, stream }));
+            let commands = lower_all(&mut engine);
+            assert!(matches!(commands[0], Lower::Prefix { .. }));
+        }
+        // The decoder stream sent what was owed, so there is room again.
+        assert!(engine.take(Event::PeerOpen(next)));
+        assert!(engine.take(Event::Reset {
+            stream: next,
+            error: Error::RequestCancelled,
+        }));
+    }
+}
+
 /// RFC 9114 section 6.2.1: a second peer control stream is a connection
 /// error of type H3_STREAM_CREATION_ERROR.
 #[test]

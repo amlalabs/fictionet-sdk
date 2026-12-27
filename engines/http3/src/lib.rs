@@ -965,6 +965,20 @@ enum Transition {
     },
 }
 
+/// Whether a transition may owe the decoder a Stream Cancellation.
+fn may_owe(transition: &Transition) -> bool {
+    match transition {
+        Transition::PeerRejected(_) => true,
+        Transition::Goaway { .. } => true,
+        Transition::Cancel { .. } => true,
+        Transition::Abort { .. } => true,
+        Transition::Reject { .. } => true,
+        Transition::StopReading { .. } => true,
+        Transition::TooLarge { .. } => true,
+        _ => false,
+    }
+}
+
 /// Whether a stream direction is unidirectional.
 fn is_uni(direction: &Direction) -> bool {
     match direction {
@@ -1930,7 +1944,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 }
             }
             Some((transition, charge)) => {
-                if self.reserve(&charge) {
+                if self.reserve(&transition, &charge) {
                     self.commit(transition);
                     Ok(())
                 } else if world(&event) {
@@ -1946,20 +1960,38 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     pub fn ready(&self, event: &Event) -> bool {
         match self.prepare(event) {
             None => false,
-            Some((_, charge)) => self.reserve(&charge),
+            Some((transition, charge)) => self.reserve(&transition, &charge),
         }
     }
 
     /// The queues after a transition fit the capacity (`Output.reserve`).
     /// The mandatory charge counts the owed QPACK feedback; no section is
-    /// retained, so that charge is zero.
-    fn reserve(&self, charge: &Charge) -> bool {
+    /// retained, so that charge is zero. An owed Stream Cancellation keeps
+    /// its charge until the decoder stream is open, so what may owe one
+    /// leaves the room to open the critical streams.
+    fn reserve(&self, transition: &Transition, charge: &Charge) -> bool {
         let capacity = self.config.capacity;
+        let room = if may_owe(transition) {
+            self.startup_room()
+        } else {
+            0
+        };
         (charge.application <= capacity.lower)
-            & (charge.mandatory <= capacity.mandatory)
+            & (charge.mandatory + room <= capacity.mandatory)
             & (charge.upper <= capacity.upper)
             & (charge.application_items <= capacity.lower_items)
             & (charge.upper_items <= capacity.upper_items)
+    }
+
+    /// The charge of the next critical stream this engine has to open.
+    fn startup_room(&self) -> u64 {
+        if self.missing(Critical::Control) {
+            return self.startup_cost(Critical::Control);
+        }
+        if self.config.decoder_required & self.missing(Critical::Decoder) {
+            return self.startup_cost(Critical::Decoder);
+        }
+        0
     }
 
     /// The event the spec's scheduler takes for an offered opportunity,
