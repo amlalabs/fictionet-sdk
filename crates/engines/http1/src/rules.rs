@@ -252,6 +252,13 @@ const fn automatic_context() -> ResponseContext {
     }
 }
 
+/// The longest line of `error_head`, a Date field.
+pub const ERROR_LINE: usize = 35;
+
+/// The octets of its fields: Content-Length, Date and Connection, each with
+/// its CRLF, and the empty line.
+pub const ERROR_FIELDS: usize = 77;
+
 fn error_head<K: proto::Knowledge, const LINES: usize>(
     encoder: &mut proto::Encoder<K, LINES>,
     request: &RequestFacts,
@@ -1908,7 +1915,7 @@ impl<
         let Some(exchange) = self.rules.oldest() else {
             return None;
         };
-        let date = self.clock.date(Time(self.now));
+        let date = self.date();
         let ctx = response_context(
             &request.request,
             head.octets(),
@@ -2294,6 +2301,14 @@ impl<
         true
     }
 
+    /// The date now, if the clock gives one that a Date field may hold.
+    fn date(&self) -> Option<[u8; 29]> {
+        match self.clock.date(Time(self.now)) {
+            Some(date) if proto::imf_fixdate(&date) => Some(date),
+            _ => None,
+        }
+    }
+
     // ---- The engine's own work (`Input.drive`, `tick`) ----
 
     /// The piece of the engine's own work that is enabled and has room,
@@ -2365,7 +2380,7 @@ impl<
         let Some(request) = self.exchanges.get(self.oldest) else {
             return;
         };
-        let date = self.clock.date(Time(self.now));
+        let date = self.date();
         let ctx = response_context(
             &request.request,
             &[],
@@ -2415,7 +2430,7 @@ impl<
         let Some(request) = self.exchanges.get(self.oldest) else {
             return;
         };
-        let date = self.clock.date(Time(self.now));
+        let date = self.date();
         let Some((prefix, head)) = error_head(
             &mut self.encoder,
             &request.request,

@@ -565,11 +565,12 @@ impl<
 > Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
     /// A connection just established (`initial`). There is none unless the
-    /// decoder fits its limits and the queues have room for one exchange,
+    /// decoder fits its limits, the queues have room for one exchange,
     /// `PENDING + 5` events, one command's writes plus the input response
-    /// reservation, and one content piece.
+    /// reservation, and one content piece, and a server's limits take the
+    /// response to a request it can't read.
     pub fn new(config: Config, server: bool, knowledge: K, clock: C) -> Option<Self> {
-        if !Self::fits(config) {
+        if !Self::fits(config, server) {
             return None;
         }
         let decoder = if server {
@@ -625,7 +626,7 @@ impl<
     }
 
     /// Check static capacities before constructing any of the queues.
-    const fn fits(config: Config) -> bool {
+    const fn fits(config: Config, server: bool) -> bool {
         if (PENDING < 1) || (USER < 6) || (WIRE < rules::RULE_WRITES + rules::READ_WRITES) {
             return false;
         }
@@ -639,7 +640,11 @@ impl<
         {
             return false;
         }
-        true
+        let limits = &config.decoder.limits;
+        !server
+            || ((LINES >= 3)
+                & (limits.max_field_line >= rules::ERROR_LINE)
+                & (limits.max_header >= rules::ERROR_FIELDS))
     }
 
     /// The head of the last `Event::RequestHead` pulled. Valid until the

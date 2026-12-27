@@ -2319,3 +2319,48 @@ PUT /b HTTP/1.1\r\nHost: h\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n"
             .collect::<Vec<_>>()
     );
 }
+
+/// What a server whose clock gives `date` answers to a request without a
+/// Host, if there is such a server.
+fn refuses_with(config: Config, date: [u8; 29]) -> Option<Vec<u8>> {
+    struct Gives([u8; 29]);
+    impl crate::Clock for Gives {
+        fn date(&self, _: Time) -> Option<[u8; 29]> {
+            Some(self.0)
+        }
+    }
+    type Server = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, Gives>;
+    let mut server = Server::new(config, true, AppKnowledge, Gives(date))?;
+    let request = Octets::new(Buf::of(b"GET / HTTP/1.1\r\n\r\n"));
+    server.take_event(Time(0), StreamEvent::Data { span: request });
+    let mut answer = Vec::new();
+    while let Some(StreamCommand::Write { span }) = server.stream_command() {
+        answer.extend_from_slice(span.bytes());
+    }
+    Some(answer)
+}
+
+/// The limits hold for what the engine writes too, so a server has none
+/// that its own error response does not fit in.
+#[test]
+fn a_server_takes_no_limits_its_error_response_is_over() {
+    let limits: [fn(&mut Limits) -> &mut usize; 2] =
+        [|l| &mut l.max_header, |l| &mut l.max_field_line];
+    for (limit, least) in limits.into_iter().zip([77, 35]) {
+        let mut config = config();
+        *limit(&mut config.decoder.limits) = least;
+        let answer = refuses_with(config, *b"Mon, 27 Jul 2009 12:28:53 GMT").unwrap();
+        assert_eq!(status_of(&answer), b"400");
+        *limit(&mut config.decoder.limits) = least - 1;
+        assert!(Engine::new(config, true, AppKnowledge, NoClock).is_none());
+        assert!(Engine::new(config, false, AppKnowledge, NoClock).is_some());
+    }
+}
+
+/// RFC 9110 6.6.1: what is no date goes in no Date field.
+#[test]
+fn a_clock_without_a_date_does_not_stop_an_error_response() {
+    let answer = refuses_with(config(), [b'x'; 29]).unwrap();
+    assert_eq!(status_of(&answer), b"400");
+    assert!(!answer.windows(5).any(|name| name == b"Date:"));
+}
