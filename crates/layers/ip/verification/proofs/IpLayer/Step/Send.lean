@@ -498,7 +498,7 @@ theorem ipv4_send_current_path_rfc
             Host.identification_lifetime mem s.host = ok lifetime ∧
             id4.Identifications.take s.host.ident4
               ⟨core.num.U32.from_be_bytes src, core.num.U32.from_be_bytes dst, rq.protocol⟩
-              clock lifetime = ok (id, s'.host.ident4) ∧
+              clock lifetime (s.host.icmp.len > 0#usize) = ok (id, s'.host.ident4) ∧
             d.header.identification.toNat = id.val)) := by
   have capRun := IpLayerPmtu.max_sizes4_send_result query
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at route
