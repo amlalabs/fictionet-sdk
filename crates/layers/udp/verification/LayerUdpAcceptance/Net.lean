@@ -104,8 +104,8 @@ theorem udp_new_net_default :
     (arenas := defaultArenas) (b := .Off) (ad := noAddrs) (n := 1#usize) oneRow_ok
     { entries := by decide
       payload := by decide
-      entries_total := by change 2 * 1 * 8 ≤ _; omega
-      payload_total := by change 2 * 1 * 8192 ≤ _; omega
+      entries_total := by change 2 * 1 * 8 < _; omega
+      payload_total := by change 2 * 1 * 8192 < _; omega
       source4 := fun _ => init_g4
       source6 := fun _ => init_g6
       addresses := noAddrs_reads
