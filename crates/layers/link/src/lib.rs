@@ -2120,7 +2120,7 @@ impl<M: Memory> Link<M> {
     /// 4.2.4.2.2 leaves a short frame to the receiving station): a virtual
     /// device (`virtio-net`, `veth`, `tap`) sends a frame without the
     /// padding a wire adds. One whole by the length its packet gives is
-    /// taken as the padded frame would be, untagged and addressed to this
+    /// taken as the padded frame would be, on no VLAN and addressed to this
     /// station; any other is dropped. Its packet's own length bounds what
     /// IP reads, so no padding is added.
     #[cold]
@@ -2129,10 +2129,15 @@ impl<M: Memory> Link<M> {
         if !complete_short(octets) {
             return Arrival::Done;
         }
-        let kind = (u16::from(octets[12]) << 8) | u16::from(octets[13]);
-        if kind == 0x8100 {
-            return Arrival::Done;
-        }
+        let outer = (u16::from(octets[12]) << 8) | u16::from(octets[13]);
+        let (kind, start) = if outer == 0x8100 {
+            if on_a_vlan((u16::from(octets[14]) << 8) | u16::from(octets[15])) {
+                return Arrival::Done;
+            }
+            ((u16::from(octets[16]) << 8) | u16::from(octets[17]), 18)
+        } else {
+            (outer, HEADER)
+        };
         let destination = [
             octets[0], octets[1], octets[2], octets[3], octets[4], octets[5],
         ];
@@ -2143,7 +2148,7 @@ impl<M: Memory> Link<M> {
         if matches!(cast, LinkCast::Unicast) & (destination != self.address) {
             return Arrival::Done;
         }
-        self.client(from, kind, cast, &octets[HEADER..])
+        self.client(from, kind, cast, &octets[start..])
     }
 
     /// Whether a frame from `from` of type `kind` addressed as `cast` is a
@@ -2397,6 +2402,13 @@ const fn input_of(kind: u16, cast: LinkCast, bytes: &[u8]) -> Option<IpInput<&[u
     None
 }
 
+/// Whether a tag of control information `control` puts its frame on a VLAN:
+/// the number 0 says that the tag holds only a priority (IEEE 802.1Q table
+/// 9-2).
+const fn on_a_vlan(control: u16) -> bool {
+    control & 0x0fff != 0
+}
+
 /// Whether `frame`, shorter than [`MIN_FRAME`], is a whole Ethernet II
 /// frame by its inner protocol's length: an ARP packet with both
 /// addresses, an IPv4 packet of its total length, or an IPv6 packet of its
@@ -2497,10 +2509,10 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
         let Ok(frame) = fictionet_proto_link::ethernet::decode_up_to(octets, longest) else {
             return Arrival::Done;
         };
-        // The station is one untagged interface: an IP frame's type field is
-        // 0800 (RFC 894) or 86DD (RFC 2464 section 3) and an ARP frame's 0806
-        // (RFC 826), and a tagged frame's is 8100, so none is this station's.
-        if frame.tag.is_some() {
+        // The station is one interface on no VLAN: a frame of a VLAN is not
+        // for it, and one whose tag gives only a priority is taken as one with
+        // no tag, as in Linux (__netif_receive_skb_core).
+        if matches!(frame.tag, Some(control) if on_a_vlan(control)) {
             return Arrival::Done;
         }
         let destination = frame.destination;
