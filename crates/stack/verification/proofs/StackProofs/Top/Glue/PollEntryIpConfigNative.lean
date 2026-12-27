@@ -11,8 +11,7 @@ import IpLayer.Step.Send
 /-! Pure native whole-call characterizations of all 6 IP-layer configuration
 operations in `applyIpRoutesCall` (`PollEntryRoutesSpec.lean`), effective
 IPv4/IPv6 lookup readbacks (tracking replaced IPv4 addresses, replaced default
-routers, and nonempty installed static routes), and the concrete IPv4 address /
-default-router replacement + nonempty installed route witness.
+routers, and nonempty installed static routes).
 
 Note on pending IP reports: `Ip.pull` natively returns `.Nothing` on every
 state (`IpLayerSend.pull_spec`); actual pending IP-to-transport failure reports

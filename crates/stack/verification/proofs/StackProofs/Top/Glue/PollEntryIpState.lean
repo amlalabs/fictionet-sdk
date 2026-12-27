@@ -46,16 +46,6 @@ local notation "takes" => StackDriven.Prepare.ipTakes R MB
 local notation "arriveFn" =>
   Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
 
-theorem of_hosts {base : Config} {original : List IpLayerTop.IpEv}
-    (rel : IpRelHosts ipMem hosts base v4 g4 g6 ctor ip log original)
-    (off : ip.host.config.any_ip = false) :
-    ∃ cfg v6 q, GatewayOf base cfg ∧
-      IpControlAt hosts cfg v4 v6 g4 g6 ctor ip log (original.map ipHostEvent) q := by
-  obtain ⟨c, e, gateway, state, old⟩ := rel
-  exact ⟨c, e, state, gateway, old.runs, old.host, old.inv, old.v6_entries,
-    ip_control_of_kept old.kept, old.now_eq, old.aged,
-    old.inv.cfgEq ▸ off⟩
-
 theorem runs_init (live : AtIp ip log calls q) : IpLayerRuns.Runs hosts ipChoices log q :=
   live.runs.runs
 
@@ -124,7 +114,6 @@ theorem ipv6 (live : AtIp ip log calls q) (tick : U64) (mc : Bool) (p : Slice U8
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
   simp only [call_time_eq, empty, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, cast, read]
 
-#print axioms of_hosts
 #print axioms set
 #print axioms ipv4
 #print axioms ipv6
