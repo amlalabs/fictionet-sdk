@@ -576,8 +576,8 @@ theorem remove_router_spec (s : ArrayLink) (router : U128)
 /-- Updating a router lifetime can change the reported default router only after a router-set change. -/
 structure RouterLifetimeReadback (s after : ArrayLink) : Prop where
   router_told : after.nd.router_told =
-    if after.nd.generation ≠ s.nd.generation ∧ selectedRouter after.nd ≠ s.nd.router_told ∧
-      s.owed_up_len.val < s.upward_notices.val then selectedRouter after.nd else s.nd.router_told
+    if after.nd.generation ≠ s.nd.generation ∧ selectedRouter after.nd ≠ s.nd.router_told then
+      toldOnceOwed s (selectedRouter after.nd) else s.nd.router_told
   ring : (ringElems after.owed_up.val after.owed_up_start.val after.owed_up_len.val 32).map readOwedUp =
     _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
       ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
@@ -630,7 +630,8 @@ theorem router_lifetime_readback {s after : ArrayLink} {now : U64} {router : U12
       rw [genEq]
       exact iff_true_intro (router_generation_advance_ne s.nd.generation)
     constructor
-    · simpa only [advanced, true_and, selectedEq] using report.router_told
+    · simp only [advanced, true_and, selectedEq]
+      exact report.router_told
     · simpa only [advanced, true_and, selectedEq] using report.ring
   have scheduled {before out : ArrayLink} {due : U64}
       (reads : RouterLifetimeReadback s before) (h : Link.schedule Mem before due = ok out) :

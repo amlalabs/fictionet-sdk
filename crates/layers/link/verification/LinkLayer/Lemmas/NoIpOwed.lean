@@ -32,7 +32,7 @@ theorem NoIpOwed.act (none_ : NoIpOwed n) (a : _root_.Link.Nd.Ip6) (acts : List 
 theorem NoIpOwed.tell (none_ : NoIpOwed n) (router : Option _root_.Link.Nd.Ip6) : NoIpOwed (n.tell cap router) := by
   unfold NdState.tell
   split
-  · exact none_
+  · exact none_.same rfl
   · exact none_.push (cap := cap) (by simp) (.inr rfl)
 
 theorem NoIpOwed.reports (none_ : NoIpOwed n) {reports : List StackBoundary.AddressReport}

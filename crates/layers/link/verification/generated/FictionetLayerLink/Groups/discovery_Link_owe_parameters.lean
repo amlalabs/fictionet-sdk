@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.nd_PARAMETERS_UNTOLD
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.discovery_Link_parameters
 public section
@@ -45,6 +46,9 @@ def discovery.Link.owe_parameters
   if b
   then
     ok { self1 with nd := { self1.nd with router_told := parameters.router } }
-  else ok self1
+  else
+    ok
+      { self1 with nd := { self1.nd with router_told := nd.PARAMETERS_UNTOLD }
+      }
 
 end fictionet_layer_link
