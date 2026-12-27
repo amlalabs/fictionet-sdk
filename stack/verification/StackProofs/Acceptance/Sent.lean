@@ -424,7 +424,9 @@ inductive Sender where
   | reset (q : QueuedReply)
   | datagram (number : Nat)
 
-/-- A packet of `who` that could go now, had it the link address of its next hop, goes first to `hop`. -/
+/-- A packet of `who` that could go now, had it the link address of its next hop, may go first to `hop`. There can be more than
+one: of two default routers, or of two IPv6 routes of one prefix length, the RFCs leave it to the host which it takes (RFC 4191 3.2
+has the preference as the only "tie-breaker"). -/
 inductive Wants (addressing : iface.Addressing) (now : Nat) (hop : List UInt8) : Sender → Prop where
   /-- The RFC's reading of a record lets a fresh connection with no event follow one that is over (`Follows`). No program
   asked for that one: a dial has begun, with the program's OPEN. -/
@@ -481,11 +483,12 @@ def Went (more : Records) (a : _root_.Link.Nd.Ip6) : Sender → Prop
 
 /-- Link gave up the place of `a` in the poll, `who` had a packet for `a` before it and has one after it, and none went. "Once
 address resolution completes, the node transmits any queued packets" (RFC 4861 7.2.2). `Full6` alone would let the packet wait,
-for `a` may not be solicited again yet. -/
+for `a` may not be solicited again yet. A packet that may go by another hop too may wait for that one. -/
 structure LeftBehind (more : Records) (addressing : iface.Addressing) (now : Nat) (a : _root_.Link.Nd.Ip6) (who : Sender) : Prop where
   gave : GaveUp s r more a
   before : Wants o s r g addressing now a.toList who
   still : Wants o s (r.and more) g addressing now a.toList who
+  noOther : ∀ hop, Wants o s (r.and more) g addressing now hop who → hop = a.toList
   none_ : ¬ Went o s r more a who
 
 /-- Nothing that may go is left, at the time `clock`; with `noRoom`, the device refused a frame. -/
