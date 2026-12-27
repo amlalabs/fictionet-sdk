@@ -125,7 +125,7 @@ pub fn from_peer(port: u16, segment: &Segment, options: &[u8]) -> Vec<u8> {
     s.extend(port.to_be_bytes());
     s.extend(segment.seq.to_be_bytes());
     s.extend(segment.ack.to_be_bytes());
-    s.extend([0x50 + (options.len() as u8 / 4 << 4), segment.flags]);
+    s.extend([0x50 + ((options.len() as u8 / 4) << 4), segment.flags]);
     s.extend(segment.window.to_be_bytes());
     s.extend([0, 0, 0, 0]);
     s.extend(options);
