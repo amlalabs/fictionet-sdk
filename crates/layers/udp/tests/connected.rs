@@ -144,18 +144,26 @@ fn refusals_carry_the_inner_capacity() {
     ));
 }
 
-/// Hands `left` a router's Fragmentation Needed about a datagram from `from`
-/// to `to`, with next-hop MTU 60, and takes what `left` learned of the path.
-fn fragmentation_needed(left: &mut ConnectedUdp, from: Peer, to: Peer) -> Option<TooBig> {
-    let mut quoted = vec![0u8; 36];
-    quoted[28..30].copy_from_slice(&from.port.to_be_bytes());
-    quoted[30..32].copy_from_slice(&to.port.to_be_bytes());
+/// Hands `left` a router's Fragmentation Needed or Packet Too Big about a
+/// datagram from `from` to `to`, with next-hop MTU `mtu`, and takes what
+/// `left` learned of the path.
+fn path_error(left: &mut ConnectedUdp, from: Peer, to: Peer, mtu: u32) -> Option<TooBig> {
+    let ipv6 = matches!(to.address, Address::V6(_));
+    let header_len = if ipv6 { 40 } else { 20 };
+    let upper = 8 + header_len;
+    let mut quoted = vec![0u8; upper + 8];
+    quoted[upper..upper + 2].copy_from_slice(&from.port.to_be_bytes());
+    quoted[upper + 2..upper + 4].copy_from_slice(&to.port.to_be_bytes());
     let ends = |source: Address, destination: Address| match (source, destination) {
         (Address::V4(source), Address::V4(destination)) => DatagramEndpoints::V4 {
             source: u32::from_be_bytes(source),
             destination: u32::from_be_bytes(destination),
         },
-        _ => panic!("IPv4 only"),
+        (Address::V6(source), Address::V6(destination)) => DatagramEndpoints::V6 {
+            source: u128::from_be_bytes(source),
+            destination: u128::from_be_bytes(destination),
+        },
+        _ => panic!("one family"),
     };
     let arrival = Takes::arrive(
         left,
@@ -164,18 +172,18 @@ fn fragmentation_needed(left: &mut ConnectedUdp, from: Peer, to: Peer) -> Option
             protocol: 17,
             e: Errored {
                 packet: &quoted,
-                control_endpoints: ends(Address::V4([10, 0, 0, 9]), OUTER_LEFT.address),
+                control_endpoints: ends(to.address, from.address),
                 quoted_endpoints: ends(from.address, to.address),
-                quoted_ip_len: 100,
-                quoted_header_len: 20,
+                quoted_ip_len: if ipv6 { 0 } else { 100 },
+                quoted_header_len: header_len as u16,
                 icmp: IcmpMessage {
-                    kind: 3,
-                    code: 4,
-                    rest: [0, 0, 0, 60],
+                    kind: if ipv6 { 2 } else { 3 },
+                    code: if ipv6 { 0 } else { 4 },
+                    rest: mtu.to_be_bytes(),
                 },
                 start: 0,
-                upper: 28,
-                end: 36,
+                upper: upper as u32,
+                end: quoted.len() as u32,
                 protocol: 17,
                 hop_limit: 64,
                 fragment_header: false,
@@ -201,14 +209,46 @@ fn a_path_error_lowers_the_limit_of_its_own_flow_alone() {
         (address(OUTER_LEFT), OUTER_RIGHT),
         (OUTER_LEFT, address(OUTER_RIGHT)),
     ] {
-        assert!(fragmentation_needed(&mut left, from, to).is_none());
+        assert!(path_error(&mut left, from, to, 68).is_none());
         assert!(matches!(left.header(&request(992)), Sending::Now(_)));
     }
-    let lesson = fragmentation_needed(&mut left, OUTER_LEFT, OUTER_RIGHT).unwrap();
-    assert_eq!((lesson.destination, lesson.mtu), (OUTER_RIGHT.address, 60));
+    let lesson = path_error(&mut left, OUTER_LEFT, OUTER_RIGHT, 68).unwrap();
+    assert_eq!((lesson.destination, lesson.mtu), (OUTER_RIGHT.address, 68));
     assert!(left.learned().is_none(), "the lesson is taken once");
     assert!(matches!(
-        left.header(&request(33)),
-        Sending::Never(SendRefusal::TooLarge(32))
+        left.header(&request(41)),
+        Sending::Never(SendRefusal::TooLarge(40))
+    ));
+}
+
+#[test]
+fn a_path_error_keeps_the_least_mtu_of_ipv4() {
+    let (mut left, _) = pair(1_000);
+    path_error(&mut left, OUTER_LEFT, OUTER_RIGHT, 28);
+    assert!(matches!(left.header(&request(40)), Sending::Now(_)));
+    assert!(matches!(
+        left.header(&request(41)),
+        Sending::Never(SendRefusal::TooLarge(40))
+    ));
+}
+
+#[test]
+fn a_path_error_below_the_least_mtu_of_ipv6_is_ignored() {
+    let peer = |last: u8, port: u16| {
+        let mut octets = [0xfd; 16];
+        octets[15] = last;
+        Peer {
+            address: Address::V6(octets),
+            port,
+        }
+    };
+    let (local, remote) = (peer(3, 10003), peer(4, 10004));
+    let mut left = ConnectedUdp::new(local, remote, LEFT, RIGHT, INNER, 1_400).unwrap();
+    path_error(&mut left, local, remote, 1_279);
+    assert!(matches!(left.header(&request(1_392)), Sending::Now(_)));
+    path_error(&mut left, local, remote, 1_280);
+    assert!(matches!(
+        left.header(&request(1_233)),
+        Sending::Never(SendRefusal::TooLarge(1_232))
     ));
 }
