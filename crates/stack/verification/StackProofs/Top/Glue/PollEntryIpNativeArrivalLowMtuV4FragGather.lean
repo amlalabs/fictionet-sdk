@@ -1,3 +1,4 @@
+import IpLayer.Top.Fragment.Empty4
 import IpLayer.Top.Fragment.FullTable
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragHelpers
 import StackProofs.Top.Glue.PollNativeExpireKey4
@@ -252,38 +253,17 @@ theorem v4_fragment_native
   by_cases hno_data : data.length = 0
   · have hbytes : (piece4 (wire p.val)).bytes = [] :=
       List.eq_nil_of_length_eq_zero ((congrArg List.length hdata_w.symm).trans ((wire_length _).trans hno_data))
-    obtain ⟨ss0, bs0, found, hfind⟩ := reasm_find_spec mem mCfg s.reasm q.reasm key hrinv_s hcanon
-    have hrun := IpLayerV4.v4_fragment_no_data_run link hot hstart_op hdata_op hno_data (by omega) heff_ok hexp.run hfind.ok_eq
-    by_cases hfound : found < s.reasm.count
-    · obtain ⟨hvl0, base, hslot⟩ := hfind.found (by scalar_tac)
-      have hbase : (Host.key4 (wire p.val), base) ∈ q.reasm := hkey_eq ▸ hslot.mem
-      obtain ⟨r, hfree, hinv'⟩ := reasm_free_drop_native hinv eff hexp.now_le heff_lt
-        found s.reasm s.reasm q.reasm (q.reasm.filter fun e => decide (e.1 ≠ Host.key4 (wire p.val))) key _ ss0 bs0
-        (by scalar_tac) rfl rfl rfl hrinv_s hfind.slots_ref hfind.memory_ref hvl0
-        (hslot.gathering (hinv.v4Live _ _ _ _ base hbase)) hslot.key_eq hkey_eq
-        (fun _ he => (List.mem_filter.mp he).1) (fun _ he => by simpa using (List.mem_filter.mp he).2)
-        (fun _ _ hne => by simp [hne]) (pairwise_filter hrinv_s.pairwise _) hrinv_s.wf rfl rfl rfl rfl
-        (fun ssx hssx => by
-          obtain rfl := Result.ok_injective (hssx.symm.trans hfind.slots_ref)
-          exact ⟨rfl, fun _ _ _ => rfl, fun _ => rfl⟩) rfl
-      exact fin .Done { s with host := { s.host with now := eff }, reasm := r }
-        (by rw [hrun]; simp only [hfound, ↓reduceIte, hfree, bind_ok]) trivial rfl
-        (.inr (.inr (.inr ⟨rfl, heff_val, _, _, rfl,
-          StepDiscardOverlap4Facts.step {
-            held_none := hinv.heldNone
-            input := ⟨hwf, hclean, haddr, hnwh⟩
-            source_route_allowed := allowed
-            aligned := haligned
-            reassembly := base
-            mem := hbase
-            before_deadline := heff_val ▸ hexp.ends.unexpired base hslot.mem
-            ends := .inl hbytes
-            state_eq := rfl },
-          hinv', fun k0 r0 hm hk0 => hinv6 k0 r0 (List.mem_filter.mp hm).1 hk0, rfl, rfl, rfl, rfl⟩)))
-    · have hnone : ∀ r, (Host.key4 (wire p.val), r) ∉ q.reasm := fun r hm =>
-        hfind.missing (UScalar.eq_of_val_eq (by have := hfind.le_count; scalar_tac)) r (hkey_eq ▸ hm)
-      exact fin .Done s (by rw [hrun]; simp only [hfound, ↓reduceIte]) trivial rfl
-        (.inl ⟨rfl, rfl, hstep_drop_frag q (.inr (.inr ⟨hbytes, hnone⟩))⟩)
+    rcases v4_fragment_no_data hot ⟨hwf, hclean, haddr, hnwh⟩ hbytes (hstart_eq.ge.trans (by omega)) heff_ok rfl
+      hcanon hkey_eq hexp.run hrinv_s hinv.heldNone hexp.ends.unexpired with
+      ⟨run, dropped⟩ | ⟨r, run, ended, table, count, dataMax, holding⟩
+    · exact fin .Done s run trivial rfl (.inl ⟨rfl, rfl, dropped⟩)
+    · rw [heff_val] at ended
+      have kept : ∀ e ∈ q.reasm.filter (fun e => decide (e.1 ≠ Host.key4 (wire p.val))), e ∈ q.reasm :=
+        fun _ held => (List.mem_filter.mp held).1
+      exact fin .Done _ run trivial rfl (.inr (.inr (.inr ⟨rfl, heff_val, _, _, rfl, ended,
+        (hinv.with_now hexp.now_le heff_lt).with_reasm_eq r _ table count dataMax holding
+          (fun _ _ held => hinv.sound _ _ (kept _ held)) (fun _ _ _ _ _ held => hinv.v4Live _ _ _ _ _ (kept _ held)),
+        fun _ _ held => hinv6 _ _ (kept _ held), rfl, rfl, rfl, rfl⟩)))
   have hempty : core.slice.Slice.is_empty data = ok false := by
     simp only [core.slice.Slice.is_empty, hno_data, decide_false]
   have hdata_ne : (piece4 (wire p.val)).bytes ≠ [] := fun none_ =>

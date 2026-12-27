@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.V4.Reasm.FragmentPlacement
 import IpLayer.Lemmas.V4.Arrive.V4FragmentSlot
-import IpLayer.Lemmas.V4.Arrive.V4FragmentEmpty
+import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Top.Fragment.Empty4
 import IpLayer.Lemmas.V4.SlotFor4
 import IpLayer.Lemmas.SpecFields.FragEvent4
 import Library
@@ -40,6 +41,28 @@ private theorem full_none_due {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
     rw [List.length_cons] at fewer
     have := IpLayerExpire.reasm_length_le before
     omega
+
+/-- The invariant holds of a table that keeps some of the reassemblies, with its sizes and its holding mark. -/
+private theorem inv_kept {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (inv : IpInv mem c e4 e6 g4 g6 s q)
+    {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {left : List (Key × Reassembly)}
+    (table : ReasmInv mem (hostOf c e4 e6 g4 g6) r left) (count : r.count = s.reasm.count)
+    (dataMax : r.data_max = s.reasm.data_max) (holding : r.holding = s.reasm.holding)
+    (kept : ∀ e ∈ left, e ∈ q.reasm) :
+    IpInv mem c e4 e6 g4 g6 { s with reasm := r } { q with reasm := left } :=
+  IpInvFrame.inv_frame inv [.reasmMemory, .reasmSlots, .reasmHolding, .reasmEarliest] [.reasm]
+    (by ip_frame_same [count, dataMax])
+    (by ip_frame_same)
+    (by
+      ip_frame_rest
+      case reasm => exact table
+      case reasmV4Ok => exact fun k0 r0 held => inv.reasmV4Ok k0 r0 (kept _ held)
+      case sound => exact fun k0 r0 held => inv.sound k0 r0 (kept _ held)
+      case v4Live => exact fun s0 d0 p0 i0 r0 held => inv.v4Live s0 d0 p0 i0 r0 (kept _ held)
+      case holdNone =>
+        show r.holding = r.count
+        rw [holding, count]; exact inv.holdNone)
 
 /-- Full specification of `v4.fragment` on an addressed IPv4 fragment (`¬ Whole4`). A fragment that cannot be
 kept is dropped before anything else happens. Otherwise `Ip::expire_key` first ends the reassembly of the
@@ -274,32 +297,19 @@ theorem v4_fragment_spec
   by_cases hno_data : data.length = 0
   · have hbytes : (piece4 (wire p.val)).bytes = [] :=
       List.eq_nil_of_length_eq_zero ((congrArg List.length hdata_w.symm).trans ((wire_length _).trans hno_data))
-    obtain ⟨_, _, found, hfind⟩ := reasm_find_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm key hinv.reasm hcanon
-    have hrun := v4_fragment_no_data_run link hot hstart_op hdata_op hno_data (by omega) heff_ok hexp_op hfind.ok_eq
-    by_cases hfound : found < s.reasm.count
-    · obtain ⟨r, base, hfree, hbase, hinv'⟩ :=
-        v4_fragment_ends hinv hkey_eq heff_ge heff_lt hfind.ok_eq (by scalar_tac)
-      refine fin ⟨.Done, { s with host := { s.host with now := eff }, reasm := r }, {
-        run := by rw [hrun]; simp only [hfound, ↓reduceIte, hfree, bind_ok],
-        limit_last := rfl,
+    rcases v4_fragment_no_data hot ⟨hwf, hclean, haddr, hnwh⟩ hbytes (hstart_eq.ge.trans (Nat.le_of_add_right_le hfit_dm_o)) heff_ok rfl
+      hcanon hkey_eq hexp_op hinv.reasm hinv.heldNone hkey_fresh with
+      ⟨run, dropped⟩ | ⟨r, run, ended, table, count, dataMax, holding⟩
+    · exact fin ⟨.Done, s, { run := run, limit_last := rfl, body := .inl ⟨rfl, rfl, dropped⟩ }⟩
+    · rw [heff_val] at ended
+      exact fin ⟨.Done, _, {
+        run := run
+        limit_last := rfl
         body := .inr (.inr (.inr ⟨rfl, heff_val, _, {
-          step := StepDiscardOverlap4Facts.step {
-            held_none := hinv.heldNone
-            input := ⟨hwf, hclean, haddr, hnwh⟩
-            source_route_allowed := allowed
-            aligned := haligned
-            reassembly := base
-            mem := hbase
-            before_deadline := heff_val ▸ hkey_fresh base (hkey_eq ▸ hbase)
-            ends := .inl hbytes
-            state_eq := rfl }
-          inv := hinv', sent4_eq := rfl, errors6_eq := rfl }⟩)) }⟩
-    · have hnone : ∀ r, (Host.key4 (wire p.val), r) ∉ q.reasm := fun r hm =>
-        hfind.missing (UScalar.eq_of_val_eq (by have := hfind.le_count; scalar_tac)) r (hkey_eq ▸ hm)
-      exact fin ⟨.Done, s, {
-        run := by rw [hrun]; simp only [hfound, ↓reduceIte],
-        limit_last := rfl,
-        body := .inl ⟨rfl, rfl, hstep_drop_frag q (.inr (.inr ⟨hbytes, hnone⟩))⟩ }⟩
+          step := ended
+          inv := inv_kept (ipInv_with_now hinv eff heff_ge heff_lt) table count dataMax holding
+            fun _ held => (List.mem_filter.mp held).1
+          sent4_eq := rfl, errors6_eq := rfl }⟩)) }⟩
   have hempty : core.slice.Slice.is_empty data = ok false := by
     simp only [core.slice.Slice.is_empty, hno_data, decide_false]
   have hdata_ne : (piece4 (wire p.val)).bytes ≠ [] := fun none_ =>

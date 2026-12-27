@@ -155,16 +155,6 @@ structure FoundSlot (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re
   mem : (keyOf key, q) ∈ qr
   slot_matches : SlotMatches cfg r.data_max.val bs idx.val (ss.val[idx.val]'h) (keyOf key) q
 
-/-- A found slot whose reassembly has not given up is gathering. -/
-theorem FoundSlot.gathering {cfg : HostConfig} {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)} {key : reasm.Key}
-    {ss : Slice reasm.Slot} {bs : Slice U8} {idx : Usize} {h : idx.val < ss.val.length}
-    {q : FictionetSpec.Ip.Host.Reassembly} (slot : FoundSlot cfg r qr key ss bs idx h q)
-    (live : q.abandoned = false) : (ss.val[idx.val]'h).phase = .Gathering := by
-  rcases slot.slot_matches.phaseMatch with ⟨gathering, _⟩ | ⟨_, abandoned⟩
-  · exact gathering
-  · rw [live] at abandoned; cases abandoned
-
 /-- What `reasm.Reassembly.find` returns under `ReasmInv`: the index of the active slot with `key` and its
 matching entry, or `r.count` when `qr` has no entry for `key`. -/
 structure FindPost
