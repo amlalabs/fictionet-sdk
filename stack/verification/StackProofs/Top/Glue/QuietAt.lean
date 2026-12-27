@@ -27,6 +27,8 @@ structure QuietAt {p : PublicProfile} (m next : PublicModel p) (seen : List (Pub
   /-- Link read no frame once the loop began. -/
   unread : PublicObservation.Unread (quiet ++ rest)
   received : m.Follows received mb
+  /-- Until `begun` Link gave a place away only for a neighbor heard of. -/
+  placed : LinkPlaced m mb.linkLog
   quiet : mb.Follows quiet mm
   rest : mm.Follows rest next
   reachedBegun : PublicReached p begun mb

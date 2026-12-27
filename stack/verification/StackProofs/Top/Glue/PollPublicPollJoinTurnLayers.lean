@@ -31,7 +31,7 @@ abbrev PublicIpTurn : StackDriven.IpState p.R p.MB → List PollIpEv → Prop :=
 
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
-local notation "NetInv" => ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m T) (PublicIpTurn m T)
+local notation "NetInv" => ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m T False) (PublicIpTurn m T)
 local notation "TransportInv" => fun pair h =>
   PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpOn m) pair h ∧ FromBelow (TcpHears heard) h
 
@@ -57,7 +57,7 @@ theorem turnInner_calls : JoinCalls linkTakes.LayerInst (ipStill p.R p.MB).Layer
     obtain ⟨v, run, kept⟩ := (publicIpBoundary m).still.lowerProgress rel
     exact ⟨v, run, ⟨l, kept, st⟩, clock.of_lower_progress run⟩
 
-theorem turnInner_lookups : JoinResolution linkTakes (ipStill p.R p.MB) (PublicLinkSince m T) (PublicIpTurn m T)
+theorem turnInner_lookups : JoinResolution linkTakes (ipStill p.R p.MB) (PublicLinkSince m T False) (PublicIpTurn m T)
     (fun now => now = T) where
   takeFailed rel := ⟨none, _, rfl, by simpa using rel⟩
   failed token _ _ _ := fun ⟨⟨l, rel, st⟩, clock⟩ =>

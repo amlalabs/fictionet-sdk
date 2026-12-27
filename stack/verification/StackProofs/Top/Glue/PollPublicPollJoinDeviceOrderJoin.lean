@@ -50,14 +50,15 @@ private theorem rows_plain {rows : List (PublicStepRow p.recording)} {m next : P
     {seen : List (PublicObservation p.recording)} (made : PublicStepRows p.recording rows m seen next) :
     PublicStepRows p (rows.map rowPlain) m.plain (seen.map PublicObservation.plain) next.plain := by
   induction made with
-  | @done m _ _ follows unread =>
-    exact .done (PublicModel.Follows.plain (start := m.plain) follows) (unread.plain)
-  | @step row _ m _ _ _ _ follows made stands unread _ ih =>
+  | @done m _ _ follows unread placed =>
+    exact .done (PublicModel.Follows.plain (start := m.plain) follows) (unread.plain) placed
+  | @step row _ m _ _ _ _ follows made stands unread placed _ ih =>
     rw [List.map_append, List.map_append]
     refine .step (row := rowPlain row) (PublicModel.Follows.plain (start := m.plain) follows)
       (PublicModel.Follows.plain (start := row.before.plain) made)
-      ⟨fun turn is_ => ?_, fun turn is_ => ?_, stands.alone⟩
-      (unread.imp_right fun unread => by rw [← List.map_append]; exact unread.plain) ih
+      ⟨fun turn is_ => ?_, fun turn is_ => ?_, stands.alone,
+        fun none_ => congrArg PublicModel.plain (stands.still none_)⟩
+      (unread.imp_right fun unread => by rw [← List.map_append]; exact unread.plain) placed ih
     · obtain ⟨⟨dev, entries⟩, start⟩ := stands.starts turn is_
       exact ⟨dev, PublicReached.plain (p := p) (state := ⟨turn.iface, dev, turn.sockets⟩) (entries := entries) start⟩
     · obtain ⟨synced, clock, link, ⟨dev, entries⟩, finish⟩ := stands.transport turn is_

@@ -14,25 +14,6 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-theorem LearnShownWithForget.settingAt {R MB : Usize} {medium : fictionet_layer_link.Medium}
-    {before after : Stack R MB} {address : U32} {mac : Std.Array U8 6#usize} {events : List LinkConfigEv} {time : Nat}
-    (shown : LearnShownWithForget medium before after address mac events)
-    (clock : medium = .Ethernet → time = before.last_now.val) : ∀ e ∈ events, SettingAt time e := by
-  cases medium with
-  | Ip => obtain rfl := shown; exact fun _ no => nomatch no
-  | Ethernet =>
-    rw [clock rfl]
-    obtain ⟨own, ⟨just, _⟩, ⟨_, rfl⟩ | ⟨_, forgot, rfl, lost⟩⟩ := shown
-    · exact onlyTime_settings just
-    · intro e member
-      rcases List.mem_append.mp member with earlier | erased
-      · rcases List.mem_append.mp earlier with timed | taught
-        · exact onlyTime_settings just e timed
-        · exact List.mem_singleton.mp taught ▸ trivial
-      · obtain ⟨forget, occurred, rfl⟩ := List.mem_map.mp erased
-        obtain ⟨entry, _, _, rfl⟩ := lost forget occurred
-        exact .inr (.inr (.inl ⟨entry.1, entry.2, rfl⟩))
-
 /-- Link's events are settings at the clock of the call, and IP's have no time of their own. -/
 theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
     {seen : List (PublicObservation p)} (saw : call.Saw m next seen) (noPoll : call.isPoll = false)

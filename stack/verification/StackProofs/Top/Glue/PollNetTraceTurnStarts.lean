@@ -46,12 +46,12 @@ end TurnsAlong
 theorem NoTurns.append (first : NoTurns a) (second : NoTurns b) : NoTurns (a ++ b) :=
   List.forall_mem_append.mpr ⟨first, second⟩
 
-private theorem PullSteps.no_turns {s : Stack p.R p.MB} {set : p.Sockets} (made : PullSteps p s set steps) :
+theorem PullSteps.no_turns {s : Stack p.R p.MB} {set : p.Sockets} (made : PullSteps p s set steps) :
     NoTurns steps := by
   obtain ⟨_, -, rfl⟩ := made
   simp [NoTurns]
 
-private theorem RoutesSteps.no_turns {timed cfg : p.Iface} (made : RoutesSteps p timed cfg steps) :
+theorem RoutesSteps.no_turns {timed cfg : p.Iface} (made : RoutesSteps p timed cfg steps) :
     NoTurns steps := by
   unfold RoutesSteps at made
   split at made
@@ -64,7 +64,7 @@ private theorem FrameSteps.no_turns {acquiring : Bool} {s : p.State}
   | stop => simp [NoTurns]
   | frame _ _ _ _ _ ih => simpa [NoTurns] using ih
 
-private theorem ReceiveSteps.no_turns {cfg : p.Iface} {dev : p.D} {first : p.Sockets} {acquiring : Bool} {input}
+theorem ReceiveSteps.no_turns {cfg : p.Iface} {dev : p.D} {first : p.Sockets} {acquiring : Bool} {input}
     (made : ReceiveSteps p cfg now dev first acquiring input steps) : NoTurns steps := by
   cases made with
   | regular _ _ before _ frames _ pull => exact (before.no_turns.append frames.no_turns).append pull.no_turns

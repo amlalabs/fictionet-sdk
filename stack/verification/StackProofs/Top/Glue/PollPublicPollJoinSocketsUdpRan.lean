@@ -49,7 +49,7 @@ theorem PublicPollAt.udpRan {next : p.UdpTable} (at_ : PublicPollAt p before mod
     ordinary.map .udpStep ++ log.map .udp ++ ends.map (fun e => .udpEnded e.1 e.2), ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
     ⟨quiet, .of_entries rfl noTcp, ⟨items, by rwa [shown], errors⟩, noSteps ▸ .of_none, .same rfl⟩,
     .same rfl rfl rfl rfl, at_.of_same_link rfl rfl rfl { at_.lower with } at_.tcp ?_ ?_ synced,
-      ⟨rfl, rfl, rfl⟩, rfl, rfl,
+      .same, rfl, rfl,
       (List.append_nil _).symm, (List.append_nil _).symm, ran, logged⟩
   · constructor <;> try exact ledgerKept
     all_goals simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,

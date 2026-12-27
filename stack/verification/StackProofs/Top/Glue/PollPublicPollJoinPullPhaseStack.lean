@@ -30,7 +30,7 @@ private theorem same_tables_ran {before : p.State} {m : PublicModel p} {next : p
     PublicPollRan p before (before.withSockets next) m (PublicNoDevice before (before.withSockets next))
       (fun last => PublicSynced p (before.withSockets next) last ∧ PublicBookStill m last) := by
   refine .of_same_model rfl rfl rfl rfl (at_.sameTables synced tcp udp)
-    ⟨synced.sameTables tcp udp, rfl, rfl, rfl⟩ rfl ⟨marks, congrArg (·.entries) tcp, congrArg (·.entries) udp⟩
+    ⟨synced.sameTables tcp udp, .same⟩ rfl ⟨marks, congrArg (·.entries) tcp, congrArg (·.entries) udp⟩
     (host := congrArg (·.host) tcp)
 
 /-- TCP's reports, then UDP's unless it owes none and nothing waits. -/
@@ -75,7 +75,7 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : Stack p.R 
   intro m at_ synced
   obtain ⟨_, _, _, _, kept, copy⟩ := maintenance_sync_generation run
   cases changed with
-  | false => rw [kept rfl]; exact .still at_ ⟨synced, rfl, rfl, rfl⟩
+  | false => rw [kept rfl]; exact .still at_ ⟨synced, .same⟩
   | true =>
     have copy := copy rfl
     obtain ⟨link, ip, _, clock, due, _⟩ := copied_preserves_layers copy
@@ -119,7 +119,7 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : Stack p.R 
         rw [ip]; exact SameSettled.refl _
       · change PublicOwedAt copied.ip _ _; rw [ip]; exact at_.lower.owed
     exact .of_same_model rfl (congrArg (·.receive_limit) link) rfl rfl
-      (at_.of_same_link rfl rfl rfl lower at_.tcp at_.udp at_.crossed at_.synced) ⟨synced, rfl, rfl, rfl⟩ clock
+      (at_.of_same_link rfl rfl rfl lower at_.tcp at_.udp at_.crossed at_.synced) ⟨synced, .same⟩ clock
 
 #print axioms public_reports_ran
 #print axioms public_copy_ran

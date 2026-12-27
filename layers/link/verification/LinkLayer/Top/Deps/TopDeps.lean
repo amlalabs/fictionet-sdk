@@ -101,7 +101,7 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
       s'.now = s.now ∧ s'.addresses_len = s.addresses_len ∧
       s'.neighbours = s.neighbours ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
       s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-      rank s' ≤ rank s
+      rank s' ≤ rank s ∧ ∀ e ∈ es, KeepsPlaces e
   prune_owed_spec : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
     StateInv c s q →
     ∃ s' es q',
@@ -166,7 +166,7 @@ private theorem pull_scan_arp {c : _root_.Link.Calls.Config}
   ∃ s2 arpEvents q2,
     (if now1 ≥ swept.arp_due then Link.fail_due_arp Mem swept now1 else ok swept) = ok s2 ∧
     Machines.Rfc.Runs (fun x => x = sweptState) (_root_.Link.Calls.Step c) arpEvents q2 ∧
-    (∀ e ∈ arpEvents, LinkSilentAt c now1.val e) ∧
+    (∀ e ∈ arpEvents, QuietAt c now1.val e) ∧
     StateInv c s2 q2 ∧ SolicitAtInv s2 ∧ s2.now = now1 ∧
     (CleanAt c swept sweptState now1.val → CleanAt c s2 q2 now1.val) ∧
     (s2.owed_up_len = 0#usize → s2 = swept) := by
@@ -176,7 +176,8 @@ private theorem pull_scan_arp {c : _root_.Link.Calls.Config}
     obtain ⟨events, next, arp_failure_scan_runs_post⟩ :=
       arp_failure_scan_runs trace sweptInv sweptClock
     have run := arp_failure_scan_runs_post.runs
-    have silent := arp_failure_scan_runs_post.silent
+    have silent : ∀ e ∈ events, QuietAt c now1.val e := fun e member =>
+      ⟨arp_failure_scan_runs_post.silent e member, arp_failure_scan_runs_post.keeps e member⟩
     have valid := arp_failure_scan_runs_post.inv
     have frame := arp_failure_scan_runs_post.frame
     have stable := arp_failure_scan_runs_post.nd_stable
@@ -217,6 +218,7 @@ structure PullOwedSpecPost (c : _root_.Link.Calls.Config) (deps : TopDeps c) (s 
   arp_table_sublist : q'.arp.table.Sublist q.arp.table
   arp_pairs : ∀ entry, ArpEntryHasRow { s with now := s'.now } entry → ArpEntryHasRow s' entry
   arp_requests : ArpRequestsRecorded s q → ArpRequestsRecorded s' q'
+  keeps : ∀ e ∈ es, KeepsPlaces e
 
 /-- `pull_owed` executes cleanly, pops `owed_up` when non-empty (emitting `Step.up`), and preserves
 `StateInv`, `SolicitAtInv`, and `SettledAt`. -/
@@ -232,7 +234,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   have inv1 := start.inv
   have hsol1 : SolicitAtInv s1 := solicitAtInv_tick hsol now1
   -- Step 2: optional `timers`
-  obtain ⟨swept, tickEvents, sweptState, htm, tickRun, tickBelow, tickAbove, tickUp, tickDown, tickTime, sweptInv, sweptSolicit, sweptClean, sweptClock, sweptRank⟩ :
+  obtain ⟨swept, tickEvents, sweptState, htm, tickRun, tickBelow, tickAbove, tickUp, tickDown, tickTime, sweptInv, sweptSolicit, sweptClean, sweptClock, sweptRank, tickKeeps⟩ :
       ∃ swept tickEvents sweptState,
         (if s1.now >= s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok swept ∧
         Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) tickEvents sweptState ∧
@@ -245,19 +247,21 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         StateInv c swept sweptState ∧ SolicitAtInv swept ∧
         (CleanAt c s1 q1 now1.val → CleanAt c swept sweptState now1.val) ∧
         swept.now = now1 ∧
-        deps.rank swept ≤ deps.rank s1 := by
+        deps.rank swept ≤ deps.rank s1 ∧ ∀ e ∈ tickEvents, KeepsPlaces e := by
     by_cases hge : s1.now >= s1.due
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hge)]
       obtain ⟨swept, tickEvents, sweptState, htm, tickRun, tickBelow, tickAbove, tickUp, tickDown, tickTime, sweptInv, hcl2,
-        hs2n, -, -, -, -, -, hrk2⟩ := deps.timers_spec inv1 hge
+        hs2n, -, -, -, -, -, hrk2, keeps⟩ := deps.timers_spec inv1 hge
       exact ⟨swept, tickEvents, sweptState, htm, tickRun, tickBelow, tickAbove, tickUp, tickDown, tickTime, sweptInv,
-        (timers_now_solicit htm).2 hsol1, hcl2, hs2n, hrk2⟩
+        (timers_now_solicit htm).2 hsol1, hcl2, hs2n, hrk2, keeps⟩
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hge)]
-      exact ⟨s1, [], q1, rfl, .nil rfl, rfl, rfl, rfl, rfl, by simp, inv1, hsol1, id, rfl, le_refl _⟩
+      exact ⟨s1, [], q1, rfl, .nil rfl, rfl, rfl, rfl, rfl, by simp, inv1, hsol1, id, rfl, le_refl _, by simp⟩
   obtain ⟨s2, arpEvents, q2, scanRead, scanRun, quiet, inv2, hsol2, hs2_now, scanClean, unchanged⟩ :=
     pull_scan_arp sweptInv sweptSolicit sweptClock
   let es2 := tickEvents ++ arpEvents
   have hrun2 := runs_append tickRun scanRun
+  have keeps : ∀ e ∈ es1 ++ es2, KeepsPlaces e := List.forall_mem_append.mpr
+    ⟨start.keeps, List.forall_mem_append.mpr ⟨tickKeeps, keeps_of_quiet quiet⟩⟩
   have hb2 : es2.flatMap (_root_.Link.Calls.rfc c).below = [] := by
     rw [List.flatMap_append, tickBelow, List.flatMap_eq_nil_iff.mpr (fun e he => (quiet e he).below_nil), List.nil_append]
   have ha2 : es2.flatMap (_root_.Link.Calls.rfc c).above = [] := by
@@ -326,7 +330,8 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       rank_le := fun _ => hrank_le h0
       arp_table_sublist := keptRfc.1
       arp_pairs := livePairs
-      arp_requests := requests }⟩
+      arp_requests := requests
+      keeps }⟩
     · exact LinkEffect.pull_owed_none Mem passes h0
     · rw [← hnow1_val]
       exact timeOk
@@ -444,7 +449,8 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       arp_requests := fun prior => by
         obtain ⟨_, _, same⟩ := _root_.Link.Calls.step_up_frame step
         rw [frame, same]
-        exact requests prior }⟩
+        exact requests prior
+      keeps := List.forall_mem_append.mpr ⟨keeps, by simp [event, KeepsPlaces]⟩ }⟩
     · rw [LinkEffect.pull_owed_first Mem passes (mem_owed_up_ref _) hitem (up_capacity_spec _) hnxt
         popLen, retry, Std.bind_ok]
     · rw [List.flatMap_append, List.flatMap_append, start.below_nil, hb2]; rfl

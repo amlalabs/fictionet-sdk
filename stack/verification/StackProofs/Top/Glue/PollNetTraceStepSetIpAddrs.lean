@@ -50,7 +50,7 @@ private theorem addresses_given {p : PublicProfile} {before : p.State} {model : 
         follows, frames, device := by rw [device]
         ipSteps := ⟨[⟨⟨.own, [_]⟩, model, model⟩],
           .inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, .inr ⟨other, by cases answer <;> rfl⟩⟩,
-          .own follows calls rfl rfl rfl List.prefix_rfl (configurationSeen_reads link ip).2.2.1⟩
+          .own follows (.settings adds.settingAt rfl) calls rfl rfl rfl List.prefix_rfl (configurationSeen_reads link ip).2.2.1⟩
         bypass := fun _ here => by simp [configurationSeen] at here
         read := fun _ here => by rw [read] at here; cases here
         overLimit := fun _ here => by rw [over] at here; cases here }, there⟩

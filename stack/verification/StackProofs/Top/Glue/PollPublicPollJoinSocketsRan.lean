@@ -143,7 +143,7 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
         PublicObservation.linkSteps, List.filterMap_map] using at_.tcp_placed above live,
       by simpa [PublicObservation.tcpSteps, List.filterMap_map] using texts⟩,
     ⟨rfl, .refl _ _, .refl _ _, stamped⟩,
-    at_.tcpStepped mtu above live, rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, (List.append_nil _).symm,
+    at_.tcpStepped mtu above live, rfl, .same, rfl, rfl, rfl, rfl, (List.append_nil _).symm,
       (List.append_nil _).symm⟩
   · constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,

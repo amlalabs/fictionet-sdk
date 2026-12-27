@@ -35,6 +35,7 @@ private theorem lookups_stand {start : p.State} {face : p.Iface} {set : p.Socket
   starts _ is_ := Option.some.inj is_ ▸ ⟨start.dev, at_⟩
   transport _ is_ := nomatch is_
   alone _ is_ := nomatch is_
+  still := nofun
 
 /-- What the turn of the lookups calls IP with sends nothing and gives it no unit. -/
 private theorem settle_idle {ended : EgressEnd} {start : p.State} {calls : List (IpCallAt p.R p.MB)}
@@ -64,7 +65,7 @@ private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets}
       fun _ base _ sent => ⟨here.keep rfl base, ?_, sent.2⟩) (by rw [ipCallsOf_one]; exact chain) rfl
     (fun _ _ h => ⟨⟨h.1.synced, h.1.medium⟩, h.2⟩)
     fun saw units => ⟨_, rfl, .one saw.follows
-      ⟨fun _ is_ => by cases is_; exact ⟨dev, at_⟩, fun _ is_ => (by cases is_), fun _ is_ => by cases is_⟩
+      ⟨fun _ is_ => by cases is_; exact ⟨dev, at_⟩, fun _ is_ => (by cases is_), fun _ is_ => (by cases is_), nofun⟩
       (NoFrameCame.sent.unread saw.device saw.frames),
       .none (by rw [List.map_singleton, units, none_, List.append_nil]) (by rw [saw.follows.ended]; exact List.prefix_append ..)
         (at_.accepted_grows saw.there saw.follows) (at_.none_sent saw.there saw.follows units) (by simp)⟩⟩
@@ -124,7 +125,7 @@ private theorem settle_sent {start out : p.State} {ended : EgressEnd} {marked : 
     ((laws.settle run m at_ here.synced).weaken (fun _ h => h)
     fun _ base _ h => ⟨⟨h.1, by rw [base]; exact here.medium⟩, h.2⟩)
     (by rw [ipCallsOf_one]; exact ran) (by rw [ipCallsOf_one]; exact settle_idle listed) ⟨_, listed, rfl⟩
-    (fun _ _ h => ⟨h.synced, h.medium⟩) fun saw units unsent => ⟨_, rfl, .one saw.follows (lookups_stand at_)
+    (fun _ _ h => ⟨h.synced, h.medium⟩) fun saw _ units unsent => ⟨_, rfl, .one saw.follows (lookups_stand at_)
       (NoFrameCame.noDevice.unread saw.device saw.frames),
       .none units (by rw [saw.follows.ended]; exact List.prefix_append ..) (at_.accepted_grows saw.there saw.follows) unsent
         (by simp)⟩)

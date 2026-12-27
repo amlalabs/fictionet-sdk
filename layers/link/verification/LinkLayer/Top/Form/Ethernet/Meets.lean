@@ -154,7 +154,7 @@ theorem linkConfigRel_progress_spec (c₀ : _root_.Link.Calls.Config) :
         LinkEffect.PrepareTimers Mem s1 s2 ∧
         StateInv c s2 q2 ∧ s2.now = now1 ∧ deps.rank s2 ≤ deps.rank s1 := by
       by_cases hge : s1.now >= s1.due
-      · obtain ⟨s2, -, q2, htm, -, -, -, -, -, -, inv2, -, hs2n, -, -, -, -, -, hrk2⟩ :=
+      · obtain ⟨s2, -, q2, htm, -, -, -, -, -, -, inv2, -, hs2n, -, -, -, -, -, hrk2, -⟩ :=
           deps.timers_spec inv1 hge
         exact ⟨s2, q2, .due hge htm, inv2, hs2n, hrk2⟩
       · exact ⟨s1, cs.state.at now1.val, .early hge, inv1, rfl, le_refl _⟩

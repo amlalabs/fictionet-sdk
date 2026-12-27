@@ -125,7 +125,7 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
     case device => exact none_ _ fun _ => rfl
     case ipSteps =>
       exact ⟨[⟨⟨.own, [_]⟩, model, model⟩], rfl,
-        .own follows calls rfl rfl rfl List.prefix_rfl (none_ _ fun _ => rfl)⟩
+        .own follows (.settings (shown.settingAt fun _ => rfl) rfl) calls rfl rfl rfl List.prefix_rfl (none_ _ fun _ => rfl)⟩
     case frames =>
       exact (congrArg linkDeviceFrames (none_ _ fun _ => rfl)).trans (none_ _ fun _ => rfl).symm
     case bypass => intro _ found; obtain ⟨_, _, other⟩ := List.mem_map.mp found; cases other

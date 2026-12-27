@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.PollSettlement
 import StackProofs.Top.Glue.LoopBegun
-import StackProofs.Top.Glue.PollNetTraceIpPoll
+import StackProofs.Top.Glue.PollNetTraceTurnStarts
 
 /-! # The egress loop of a poll whose frames the device all took
 
@@ -20,7 +20,7 @@ variable {p : PublicProfile} {before after : p.State}
 structure EgressRan (before after : p.State) (steps : List (IpStepMade p.R p.MB p.TransportTurn)) (timestamp : time.Instant)
     (isIp udpEmpty : Bool) (now : time.Instant) (start out : p.State) : Prop where
   loop : ∃ received changed first egress, LoopBegun p before timestamp isIp udpEmpty received now start ∧
-    steps = first ++ egress ∧ EgressSteps p isIp udpEmpty now start received egress ∧
+    steps = first ++ egress ∧ NoTurns first ∧ EgressSteps p isIp udpEmpty now start received egress ∧
     EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out received changed true
   sweep : ∃ swept, sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp out.sockets = ok (swept, after.sockets)
   iface : after.ifaceState = out.ifaceState
@@ -53,15 +53,17 @@ theorem RunStepOf.egress_ran {call : PublicCall p before after} {step : Step} (r
   | poll =>
     obtain ⟨_, _, _, _, _, clear, entry, _, answered, sweep, same⟩ := answered_loop_after_poll run
     obtain rfl := clear.mp took
-    obtain ⟨_, _, _, _, _, _, _, _, _, -, -, -, entry', -, -, egress, rfl⟩ := made
+    obtain ⟨_, _, _, _, _, _, _, _, _, -, -, -, entry', routes, receive, egress, rfl⟩ := made
     obtain rfl := Library.ok_inj (entry.symm.trans entry')
-    exact ⟨_, _, _, _, _, _, ⟨_, _, _, _, .poll entry, rfl, egress, answered⟩, ⟨_, sweep⟩, congrArg (·.ifaceState) same.symm⟩
+    exact ⟨_, _, _, _, _, _, ⟨_, _, _, _, .poll entry, rfl, routes.no_turns.append receive.no_turns, egress, answered⟩,
+      ⟨_, sweep⟩, congrArg (·.ifaceState) same.symm⟩
   | pollEgress =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, clear, run, answered⟩ := answered_loop_after_poll_egress run
     obtain rfl := clear.mp took
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, run', -, -, -, egress, rfl⟩ := made
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, run', -, routes, pull, egress, rfl⟩ := made
     obtain ⟨rfl, rfl, rfl⟩ := egress_once run run'
-    exact ⟨_, _, _, _, _, _, ⟨_, _, _, _, .egress run, rfl, egress, answered⟩, ⟨_, run.sweep⟩, congrArg (·.ifaceState) run.final⟩
+    exact ⟨_, _, _, _, _, _, ⟨_, _, _, _, .egress run, rfl, routes.no_turns.append pull.no_turns, egress, answered⟩,
+      ⟨_, run.sweep⟩, congrArg (·.ifaceState) run.final⟩
   | _ => cases sending
 
 #print axioms RunStepOf.egress_ran

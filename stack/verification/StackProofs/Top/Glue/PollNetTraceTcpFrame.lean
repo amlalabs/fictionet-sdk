@@ -104,7 +104,7 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
   obtain ⟨steps, live, quiet, onRecord, texts, timed⟩ := ran.stepped_left reached.tcp
   obtain ⟨linkSteps, links, ipSteps, ips, udpSteps, udps, ends, deviceFrames, none_, read, over⟩ :=
     seen_others (p := p) steps calls
-  refine ⟨steps, quiet, onRecord, timed _ (.refl _ _), texts, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
+  refine ⟨steps, quiet, onRecord, timed _ (.refl _ _), texts, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl rfl
     List.prefix_rfl links ?_ ?_ ?_ ?_, reached.of_same_link rfl rfl rfl ?_ live ?_ ?_ ?_⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
     constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil,

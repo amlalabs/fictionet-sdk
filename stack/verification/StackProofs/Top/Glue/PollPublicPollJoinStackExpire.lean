@@ -50,7 +50,7 @@ theorem public_expire_law (p : PublicProfile) : PublicExpireLaw p := by
   have alone : LowerAlone [] [] := ⟨⟨rfl, rfl⟩, rfl, rfl⟩
   refine .lower_alone (owed := ⟨ip⟩) (applied := m.applied) (target := m.linkTarget) (le := []) (ie := ie) at_ ?_ alone
     rfl rfl rfl rfl ipQuiet nofun (by rw [List.append_nil]; exact .refl _ _) stamped nofun
-    ⟨(ipOwedOutputs_append _ _).trans (by rw [quiet, List.append_nil]), alone.units rfl⟩
+    ⟨⟨(ipOwedOutputs_append _ _).trans (by rw [quiet, List.append_nil]), alone.units rfl⟩, rfl, .same (List.append_nil _)⟩
   have went : ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
       (unlimitedStack { before.ifaceState.stack with ip }) m.linkTarget (m.linkLog ++ []) (m.linkEvents ++ [])
       (m.ipLog ++ ie) (m.ipEvents ++ []) := by

@@ -24,14 +24,14 @@ theorem public_pull_phase_law {p : PublicProfile} (spec : PublicIpSpec p) : Publ
   have reports := public_reports_ran (before := ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩)
     calls.reports
   have copy := public_copy_ran (before := ⟨{ before.ifaceState with stack := drained }, before.dev, pulled⟩) calls.copy
-  refine PublicSyncedStep.then .trans notices (PublicSyncedStep.then .trans reports.sent
-    (PublicSyncedStep.then .trans copy.sent ?_ .inl) .inl) .inl
+  refine PublicSyncedStep.then .trans notices (PublicSyncedStep.then .trans reports.received
+    (PublicSyncedStep.then .trans copy.received ?_ .inl) .inl) .inl
   cases calls.sync with
-  | same | current => exact fun _ at_ synced => .still at_ ⟨synced, rfl, rfl⟩
+  | same | current => exact fun _ at_ synced => .still at_ ⟨synced, PublicBookStill.received .same⟩
   | synced _ sync =>
     exact (show PublicSyncedStep p PublicBookStill _ _ from fun m at_ _ =>
       public_slow_sync_law p (before := ⟨{ before.ifaceState with stack := copied }, before.dev, pulled⟩) sync m at_ |>.weaken (fun _ h => h)
-        fun _ _ _ h => ⟨h.1, h.2.1⟩).sent
+        fun _ _ _ h => ⟨h.1, h.2.1⟩).received
 
 #print axioms public_pull_phase_law
 

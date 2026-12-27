@@ -112,23 +112,18 @@ theorem Lawful.reachAt {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q 
 
 theorem chain_lower_pull_none_at
     {L U Bl Ab Ab' Rf Ur Ur' Rq Rq' Rd N KL KU Q A Q' A' : Type}
-    {headerEvidence : Option (L → Prop)}
     {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
-    {api : Api L Q A} {bound : Nat} {back : Rf → Bl → Prop} {backMid : Ur → Ab → Prop}
     {lowerInv : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
     {upperInv : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
-    {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
-    {okT : U64 → Prop} {inside : L → U64 → Prop} {arrivalOk : Bl → Prop}
-    (lawful : Lawful lo api bound back backMid lowerInv sizedMid sizedDown okT inside arrivalOk headerEvidence)
     {state : layer.Chain L U Rq' Rq N} {tick : U64} {lower : L}
+    (pulls : ∀ {s h}, lowerInv s h → ∃ p s', lo.pull s tick = ok (p, s') ∧ lowerInv s' (h ++ pulled p))
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
-    (timeOk : okT tick)
     (inv : ChainInv lo up lowerInv upperInv state history)
     (idle : lo.pull state.lower tick = ok (.Nothing, lower)) :
     ChainInv lo up lowerInv upperInv { state with lower } history := by
   obtain ⟨h1, h2, related, frame⟩ := inv
-  obtain ⟨report, written, pull, kept⟩ := lawful.pull tick timeOk related
+  obtain ⟨report, written, pull, kept⟩ := pulls related
   rw [idle] at pull
   simp only [ok.injEq, Prod.mk.injEq] at pull
   obtain ⟨rfl, rfl⟩ := pull
@@ -270,7 +265,7 @@ theorem chain_schedule_reachAt
             have eq := (chainScheduleApi.call_idle_pull idle).symm.trans returned
             simp only [ok.injEq, Prod.mk.injEq] at eq
             obtain ⟨_, rfl⟩ := eq
-            exact ⟨h, chain_lower_pull_none_at lowerLaws hnow inv idle⟩
+            exact ⟨h, chain_lower_pull_none_at (lowerLaws.pull _ hnow) inv idle⟩
           · simp [chainScheduleApi, current] at returned
             obtain ⟨_, rfl⟩ := returned
             exact ⟨h, inv⟩

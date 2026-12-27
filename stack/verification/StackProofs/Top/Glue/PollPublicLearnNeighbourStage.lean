@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws
 import StackProofs.Top.Glue.PollConfigureLinkClockRel
 import LinkLayer.Top.Form.DisabledV6.Clock
 import LinkLayer.Top.Form.Setters.LearnStep
+import LinkLayer.Top.Form.SettingAt
 import LinkLayer.Top.LimitKept
 import StackProofs.Top.Glue.PollPublicLearnNeighbourModel
 import LinkLayer.Effect.ReceiveLimit.Arp
@@ -95,6 +96,25 @@ theorem LearnShownWithForget.event {medium : Medium} {e : LinkConfigEv} {events 
     · rcases List.mem_append.mp member with early | later
       · exact (List.mem_append.mp early).elim normal (fun taught => .inr (List.mem_singleton.mp taught))
       · exact normal later
+
+/-- Teaching logs only settings, at the clock of the stack. -/
+theorem LearnShownWithForget.settingAt {medium : Medium} {events : List LinkConfigEv} {time : Nat}
+    (shown : LearnShownWithForget medium before after address mac events)
+    (clock : medium = .Ethernet → time = before.last_now.val) : ∀ e ∈ events, SettingAt time e := by
+  cases medium with
+  | Ip => obtain rfl := shown; exact fun _ no => nomatch no
+  | Ethernet =>
+    rw [clock rfl]
+    obtain ⟨own, ⟨just, _⟩, ⟨_, rfl⟩ | ⟨_, forgot, rfl, lost⟩⟩ := shown
+    · exact onlyTime_settings just
+    · intro e member
+      rcases List.mem_append.mp member with earlier | erased
+      · rcases List.mem_append.mp earlier with timed | taught
+        · exact onlyTime_settings just e timed
+        · exact List.mem_singleton.mp taught ▸ trivial
+      · obtain ⟨forget, occurred, rfl⟩ := List.mem_map.mp erased
+        obtain ⟨entry, _, _, rfl⟩ := lost forget occurred
+        exact .inr (.inr (.inl ⟨entry.1, entry.2, rfl⟩))
 
 theorem LearnShownWithForget.of_taught {events : List LinkConfigEv} {own : List _root_.Link.Calls.Ev}
     (time : OnlyTime before.last_now.val own ∧ .tick before.last_now.val ∈ own)

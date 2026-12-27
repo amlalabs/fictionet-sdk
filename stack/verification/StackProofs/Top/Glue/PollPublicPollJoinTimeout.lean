@@ -79,7 +79,7 @@ theorem PublicReached.timeout_set {before : p.State} {m : PublicModel p} (reache
     follows := seen
     device := by rw [shown]; exact device
     ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one,
-      .own seen calls rfl (alone.units rfl) rfl List.prefix_rfl
+      .own seen (.same (List.append_nil _)) calls rfl (alone.units rfl) rfl List.prefix_rfl
         (by simp [lowerSeen, PublicObservation.links, List.filterMap_map])⟩
     frames := by simp [lowerSeen, PublicObservation.links, PublicObservation.deviceLinkFrames, linkDeviceFrames,
       List.filterMap_map]

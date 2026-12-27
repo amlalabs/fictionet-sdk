@@ -97,7 +97,7 @@ private theorem drain_table {now : U64} {link : StackEffect.DrainLink} {ip : Sta
 /-- Every native pull of Link before the transports' reports. -/
 theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained : Stack p.R p.MB}
     {heard : p.Sockets} (run : PullPhaseNotices p.tcp p.udp before.ifaceState.stack before.sockets drained heard) :
-    PublicSyncedStep p PublicNoneSent before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ := by
+    PublicSyncedStep p PublicReceived before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ := by
   intro m at_ synced
   have table : UdpTableAged p.udp before.sockets.udp heard.udp := by
     cases run with
@@ -112,7 +112,7 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       unfold Stack.drain_link_up
       exact bind_ran ((StackEffect.drain_link_up_loop_iff ..).2 loop) (bind_ran deadline rfl)
   rcases native with ⟨rfl, rfl⟩ | native
-  · exact .still at_ ⟨synced, rfl, rfl⟩
+  · exact .still at_ ⟨synced, PublicBookStill.received .same⟩
   obtain ⟨nativeFree, limit⟩ := drain_link_up_unlimited native
   have writes := drain_writes native
   obtain ⟨ready, clock⟩ := drain_link_up_keeps_ready (socketUpper p.tcp p.udp) native at_.lower.ready
@@ -120,7 +120,7 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
   have ipClock : (unlimitedStack before.ifaceState.stack).ip.host.now.val ≤ Machines.callTime before.ifaceState.stack.last_now := by
     rw [callTime]; exact at_.lower.ready.ipClock
   obtain ⟨link, from_, _, joined⟩ := at_.joined synced (clock := PublicAtMost p before.ifaceState.stack.last_now) ⟨ipClock, .nil⟩ initControl
-    (heard := False)
+    (heard := False) (takes := True)
   obtain ⟨sources, addresses, sizes, _⟩ := drain_link_up_keeps_udp_source_fields (socketUpper p.tcp p.udp) native
   let start : p.Iface := { before.ifaceState with stack := { unlimitedStack before.ifaceState.stack with link } }
   have routes := drain_link_up_keeps_installed_routes (socketUpper p.tcp p.udp) native
@@ -149,14 +149,16 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       PublicPollRan p before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ m
         (PublicNoDevice before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩)
         (fun next => PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ next ∧
-          PublicNoneSent m next) := by
+          PublicReceived m next) := by
     obtain ⟨H, after, quiet, up, written⟩ := publicJoined_drain spec m.base.linkMtu cap (public_udp_lawful_since p) at_ synced
       (s := start) (control := initControl) rfl joined native'
     exact (PublicJoinedSince.ran (before := before) (control := initControl) (H := H) (shown := []) at_ after (·.2)
       (frame (after.synced at_ synced)) (·.elim (drain_link_up_marks native).marked (·.elim False.elim up)) written
       (fun _ no => nomatch no) (device := PublicNoDevice before _) ⟨rfl, rfl⟩ quiet.frames.symm (fun _ no => nomatch no)
       (.inl quiet.came)
-      (fun _ no => nomatch no) fun _ no => nomatch no).weaken (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩
+      (fun _ no => nomatch no) fun _ no => nomatch no).weaken (fun _ h => h) 
+        fun _ base _ ⟨same, sent, ⟨_, events, _, none_⟩, _, placed⟩ =>
+          ⟨same, ⟨sent, PublicModel.units_of_none events none_⟩, base, placed trivial⟩
   rcases from_ with rfl | ⟨target, staged, reached, rfl⟩
   · exact whole nativeFree
   · rcases m.base.linkClock.pull_bridge staged reached with idle | advances
@@ -173,7 +175,7 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       have same_ : drained = before.ifaceState.stack := by
         rw [writes, link, due, show drained.ip = before.ifaceState.stack.ip from sameIp]
       subst same_
-      exact .still at_ ⟨synced, rfl, rfl⟩
+      exact .still at_ ⟨synced, PublicBookStill.received .same⟩
     · exact whole (drain_link_up_of_first_pull_eq advances nativeFree)
 
 #print axioms public_notices_ran

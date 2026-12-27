@@ -109,31 +109,34 @@ theorem PublicPollRan.idle_ {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
     (chain : IpCallsRan (ipCallsOf steps) a.ifaceState.stack.ip b.ifaceState.stack.ip)
     (idle : ∀ call ∈ ipCallsOf steps, call.Idle) (listed : made steps)
     (keep : ∀ (next : PublicModel p) owed, e next → e { next with owed := owed })
-    (rows : ∀ {next seen}, PublicPollSeen p a b m d next seen T told →
+    (rows : ∀ {next seen}, PublicPollSeen p a b m d next seen T told → e next →
       next.transportUnits = m.transportUnits ++ ipCallsUnits (ipCallsOf steps) →
       (∀ {k id wire}, ¬ PublicSentSince m next k id wire) →
       ∃ rows : List (PublicStepRow p), rows.map (·.step) = steps ∧ PublicStepRows p rows m seen next ∧
         PublicEndsMade p rows m next) :
     PublicPollMade (T := T) (told := told) p a b m d made e :=
-  PublicPollRan.booked (w := fun next => next.transportUnits = m.transportUnits) at_
+  PublicPollRan.booked (w := fun next => e next ∧ next.transportUnits = m.transportUnits) at_
     (ran.weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, by
       unfold PublicSentBy; rw [ipCallsSent_still fun call here => (idle call here).1, List.append_nil]; exact h.2.sent,
-      h.2.units⟩) chain listed (fun next owed h => ⟨keep next owed h.1, h.2⟩)
-    fun saw units => rows saw (by
+      h.1, h.2.units⟩) chain listed (fun next owed h => ⟨keep next owed h.1, keep next owed h.1, h.2.2⟩)
+    fun saw ⟨here, units⟩ => rows saw here (by
       rw [units, ipCallsUnits_none fun call here => (idle call here).2, List.append_nil])
       (at_.none_sent saw.there saw.follows units)
 
 /-- A step whose calls send nothing and give IP no unit, with no native states of its own. -/
 theorem PublicPollRan.still_ {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (at_ : PublicPollAt p a m)
-    (ran : PublicPollRan (T := T) (told := told) p a b m d fun next => e next ∧ PublicNoneSent m next)
+    (ran : PublicPollRan (T := T) (told := told) p a b m d fun next => e next ∧ PublicReceived m next)
     (chain : IpCallsRan (ipCallsOf steps) a.ifaceState.stack.ip b.ifaceState.stack.ip)
     (idle : ∀ call ∈ ipCallsOf steps, call.Idle) (listed : made steps)
     (keep : ∀ (next : PublicModel p) owed, e next → e { next with owed := owed })
     (others : ∀ step ∈ steps, step.kind.states = Option.none := by simp)
     (came : (∃ step ∈ steps.head?, ∃ frame, step.kind = .frame frame) ∨ NoFrameCame d := by exact .inr NoFrameCame.noDevice) :
     PublicPollMade (T := T) (told := told) p a b m d made e :=
-  ran.idle_ at_ chain idle listed keep fun saw units unsent =>
-    PublicEndsMade.of_plain at_ saw.there saw.follows units unsent others (came.imp_right (·.unread saw.device saw.frames))
+  PublicPollMade.weaken (PublicPollRan.idle_ (e := fun next => e next ∧ LinkPlaced m next.linkLog) at_
+    (ran.weaken (fun _ h => h) fun _ _ _ h => ⟨⟨h.1, h.2.placed⟩, h.2.toPublicNoneSent⟩) chain idle listed
+    (fun next owed h => ⟨keep next owed h.1, h.2⟩) fun saw here units unsent =>
+      PublicEndsMade.of_plain at_ saw.there saw.follows units unsent others (came.imp_right (·.unread saw.device saw.frames)) here.2)
+    (fun _ h => h) fun _ _ _ h => h.1
 
 /-- A run that leaves IP where it was calls it not at all. -/
 theorem PublicPollRan.madeNone (at_ : PublicPollAt p a m)
@@ -142,13 +145,13 @@ theorem PublicPollRan.madeNone (at_ : PublicPollAt p a m)
     PublicPollMade (T := T) (told := told) p a b m d (PublicNoSteps p) e := by
   obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, here, still⟩ := ran
   exact ⟨[], next, seen, rfl, ⟨follows, dev, frames, bypass, read, over, limit, quiet, timed, there⟩, here,
-    by rw [still.owed]; exact .none _, .done follows (came.unread dev frames),
+    by rw [still.owed]; exact .none _, .done follows (came.unread dev frames) still.placed,
     .none (by rw [still.units]; exact (List.append_nil _).symm) (by rw [follows.ended]; exact List.prefix_append ..)
       (at_.accepted_grows there follows) (at_.none_sent there follows still.units) (by simp)⟩
 
 theorem PublicPollMade.still (at_ : PublicPollAt p a m) (extra : e m) :
     PublicPollMade p a a m (PublicNoDevice a a) (PublicNoSteps p) e :=
-  PublicPollRan.madeNone at_ (.still at_ ⟨extra, rfl, rfl, rfl⟩)
+  PublicPollRan.madeNone at_ (.still at_ ⟨extra, .same⟩)
 
 /-! Steps that take no device, and steps that write frames at one clock of the poll. -/
 

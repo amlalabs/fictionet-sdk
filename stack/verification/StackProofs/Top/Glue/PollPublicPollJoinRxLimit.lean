@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.PlacesHeard
 import LinkLayer.Top.ArriveReads
 import StackProofs.Top.Glue.PollLinkSettingsStamped
 import StackProofs.Top.Glue.PollPublicPollJoinState
@@ -192,7 +193,8 @@ theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s 
     ∃ es, m.base.link.Rel₁ (unlimitedStack s').link (m.linkLog ++ es) m.linkEvents ∧
       (∀ e ∈ es, LinkEvNormal e) ∧ Stamped m.linkRules m.linkLog s.last_now (m.linkLog ++ es) ∧
       (m.base.medium = .Ethernet → link.now.val < U64.max → LinkArpRecord m.base.linkCfg link m.linkLog →
-        LinkArpRecord m.base.linkCfg (unlimitedStack s').link (m.linkLog ++ es)) := by
+        LinkArpRecord m.base.linkCfg (unlimitedStack s').link (m.linkLog ++ es)) ∧
+      LinkPlacesHeard m.base.linkCfg m.linkLog es := by
   have bridge : linkTakes.arrive (unlimitedStack s).link s.last_now { bytes := Slice.new U8 } =
       linkTakes.arrive link s.last_now { bytes := Slice.new U8 } := by
     rcases from_ with rfl | ⟨target, staged, reached, rfl⟩
@@ -208,7 +210,7 @@ theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s 
       change unboundedReceive s'.link = _
       rw [same_]; exact (Library.ok_pair_inj bridge).2
     exact ⟨[], by rw [whole, List.append_nil]; exact rel, by simp, by rw [List.append_nil]; exact .refl _ _,
-      fun eth => by rw [← medium, ip] at eth; cases eth⟩
+      fun eth => (by rw [← medium, ip] at eth; cases eth), .quiet nofun⟩
   · rw [LinkLayerTop.arrive_empty (s := (unlimitedStack s).link) ethernet, LinkLayerTop.arrive_empty (kind.trans ethernet)] at bridge
     have whole : (unlimitedStack s').link = LinkEffect.advancedLink link s.last_now := by
       rw [← (Library.ok_pair_inj bridge).2]
@@ -235,7 +237,7 @@ theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s 
       (requestsPutOff_of_no_request6 fun _ _ _ _ here => by
         obtain ⟨_, _, same⟩ := List.mem_map.mp here
         cases same),
-      fun _ within kept => whole.symm ▸ record within kept⟩
+      fun _ within kept => whole.symm ▸ record within kept, .settings (onlyTime_settings just)⟩
 
 /-- An over-limit frame keeps the old Link log shape and stamps. -/
 theorem OverLimitDelivery.linkWent {U : Type} {above : Upper U} {s s' : Stack p.R p.MB} {u u' : U}

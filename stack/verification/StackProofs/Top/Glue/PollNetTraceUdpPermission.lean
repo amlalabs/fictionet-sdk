@@ -117,7 +117,7 @@ theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached 
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, none_, read, over⟩ :=
     udpRan_seen_others (p := p) run items
   refine ⟨fun call device ip =>
-    .stepless ?_ (none_ ▸ device) ip rfl rfl rfl ⟨[], numbers.symm⟩ links ?_ ?_ ?_ ?_,
+    .stepless ?_ (none_ ▸ device) ip rfl rfl rfl rfl ⟨[], numbers.symm⟩ links ?_ ?_ ?_ ?_,
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp ⟨rows.carrier table ordinals'.source_positions,
       ⟨q', tagged, st', ordinals'⟩, ledger.imp fun owing held => ⟨held.1.map _ (PublicUdpOrdinalEntry.mapSource_stays
         fun e => (keeps e).1), ⟨held.2.slot.trans (by rw [slot.1]), fun id here => ?_⟩⟩, rooms,

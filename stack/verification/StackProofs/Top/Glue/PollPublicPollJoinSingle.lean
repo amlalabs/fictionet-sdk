@@ -84,8 +84,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
         PublicPollRan.madeNone at_ ⟨m', [], .refl m', rfl, rfl, (fun _ here => nomatch here),
           (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
           PublicPollKept.of_none (before := ready) (after := { ready with dev }) rfl rfl (.refl _),
-          .same rfl rfl rfl rfl, at_.of_same_link rfl rfl rfl at_.lower at_.tcp at_.udp at_.crossed at_.synced, synced,
-          rfl, rfl, rfl⟩
+          .same rfl rfl rfl rfl, at_.of_same_link rfl rfl rfl at_.lower at_.tcp at_.udp at_.crossed at_.synced, synced, .same⟩
       refine ((asked.then (made₂ := PublicNoSteps p) (told := True) (fun _ _ at_ synced => ((PublicPollRan.madeNone at_
         ((laws.finishPoll (before := { ready with dev }) finish rfl _ at_ synced).arrivalMark _)).weaken
           (d := fun events => events = []) (fun _ quiet => quiet.1) fun _ _ _ _ => rests).tells fun _ => trivial) ?_ ?_

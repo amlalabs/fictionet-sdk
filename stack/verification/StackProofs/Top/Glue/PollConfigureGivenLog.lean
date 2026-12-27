@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinRoutesExact
 
 An install names an address asked for, an IPv6 withdrawal one left out, and a broadcast setting the broadcasts of the
 networks asked for. A configuration with the addresses Link was given makes no call, so it sets nothing
-(`ConfigurationAdds.normal_given`). -/
+(`ConfigurationAdds.only_time`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerTop LinkLayerForm LinkLayerState
@@ -133,22 +133,23 @@ theorem ConfigureLinkCallsOf.none_given {calls : List ConfigureLinkCall}
     exact stages.broadcasts_new ready fits (Bool.eq_false_iff.mpr other) given.broadcasts
   simp [NativeStackConfigureStages.linkCallList, same]
 
-/-- So it sets nothing there. -/
-theorem ConfigurationAdds.normal_given (adds : ConfigurationAdds cfg prior time before after requested accepted link ip)
+/-- So it sets nothing there: Link's clock moved, and no more. -/
+theorem ConfigurationAdds.only_time (adds : ConfigurationAdds cfg prior time before after requested accepted link ip)
     (ready : TablesReady before) (fits : FitsTables before.link requested)
-    (given : LinkGiven before.link requested) : ∀ e ∈ link, LinkEvNormal e := by
+    (given : LinkGiven before.link requested) :
+    ∃ own, LinkLayerState.OnlyTime time own ∧ link = own.map .normal := by
   cases accepted with
-  | false => obtain ⟨rfl, -⟩ := adds; exact fun _ no => nomatch no
+  | false => obtain ⟨rfl, -⟩ := adds; exact ⟨[], List.forall_mem_nil _, rfl⟩
   | true =>
-    obtain ⟨-, _, made, own, _, -, rfl, logs, _⟩ := adds
+    obtain ⟨-, _, made, own, _, just, rfl, logs, _⟩ := adds
     obtain rfl := made.none_given ready fits given
     cases logs
-    simpa only [List.flatten_nil, List.append_nil] using linkEvNormal_map_normal own
+    exact ⟨own, just, List.append_nil _⟩
 
 #print axioms ConfigurationAdds.broadcasts
 #print axioms ConfigurationAdds.requests6
 #print axioms ConfigurationAdds.installs4
 #print axioms ConfigureLinkCallsOf.none_given
-#print axioms ConfigurationAdds.normal_given
+#print axioms ConfigurationAdds.only_time
 
 end StackGlue.Poll

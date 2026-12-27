@@ -32,7 +32,7 @@ private theorem receive_loop_ran (laws : PublicPollStepLaws p) {now : time.Insta
       (PublicPollRan.madeNone at_ (b := ⟨s, d₁, ss⟩) (d := (· = [])) (e := PublicSynced p ⟨s, d₁, ss⟩)
       ⟨m, [], .refl m, rfl, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here),
         (fun _ here => nomatch here), rfl, .of_none rfl rfl (.refl _), .same rfl rfl rfl rfl,
-        at_.of_same_link rfl rfl rfl at_.lower at_.tcp at_.udp at_.crossed at_.synced, synced, rfl, rfl, rfl⟩).weaken
+        at_.of_same_link rfl rfl rfl at_.lower at_.tcp at_.udp at_.crossed at_.synced, synced, .same⟩).weaken
       (by rintro _ rfl; exact ⟨[], .none none_, rfl⟩) fun _ _ _ h => h
     exact idle.map fun _ none => by rw [show _ = [] from none]; exact .stop none_
   | @step s stack d d₁ d₂ ss ss₁ received frame result taken delivered released _ ih =>

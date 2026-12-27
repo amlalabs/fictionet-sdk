@@ -40,7 +40,8 @@ theorem nudStep_knows {old : Option Entry} {ev : Event} {entry : Entry} (is : (n
   | none => cases ev <;> simp_all [nudStep]; subst is; simp at known
   | some was =>
     refine ⟨was, rfl, fun incomplete => known ?_⟩
-    cases ev <;> grind [nudStep]
+    cases ev <;> simp only [nudStep, incomplete, reduceCtorEq, ↓reduceIte] at is <;> (try split at is) <;> cases is <;>
+      exact incomplete
 
 theorem entry (old : Ip6 → Option Entry) (b : Ip6) (ev : Event) :
     LearnsNone old fun x => if x = b then (nudStep (old b) ev).1 else old x := by
@@ -189,18 +190,25 @@ theorem gives_place {c : Config} {q q' : State} {e : Ev} {a : Ip6} (step : _root
       · simp [NdState.setEntry]
       · exact none_
 
-/-- An event of Link's own rules that takes in no message. -/
-def Untaught (e : LinkEvent) : Prop := ∃ own, e = .rule own ∧ NoMessage own
+/-- The event takes in no message. A setting takes in none. -/
+def Untaught (e : LinkEvent) : Prop := ∀ own, e = .rule own → NoMessage own
+
+theorem link_step_learns_none {c : Config} {q q' : LinkHost} {e : LinkEvent} (step : LinkStep c q e q') (quiet : Untaught e) :
+    LearnsNone q.state.nd.cache q'.state.nd.cache := by
+  cases e with
+  | rule own => obtain ⟨-, _, step, rfl⟩ := step; exact step_learns_none step (quiet own rfl)
+  | address4 | address6 => obtain ⟨_, step, rfl⟩ := step; exact step_learns_none step trivial
+  | broadcasts | station | neighbour => subst step; exact .same rfl
+  | dropped => obtain ⟨-, rfl⟩ := step; exact .same rfl
 
 theorem runs_learn_none {c : Config} {q q' : LinkHost} {es : List LinkEvent} (run : Machines.Rfc.Runs (· = q) (LinkStep c) es q')
     (quiet : ∀ e ∈ es, Untaught e) : LearnsNone q.state.nd.cache q'.state.nd.cache := by
   induction run with
   | nil first => subst first; exact .same rfl
   | snoc _ step ih =>
-    obtain ⟨_, rfl, none_⟩ := quiet _ (List.mem_append_right _ (List.mem_singleton_self _))
-    obtain ⟨-, _, step, rfl⟩ := step
+    have last := link_step_learns_none step (quiet _ (List.mem_append_right _ (List.mem_singleton_self _)))
     exact ⟨fun a known => (ih fun e member => quiet e (List.mem_append_left _ member)).known a
-      ((step_learns_none step none_).known a known)⟩
+      (last.known a known)⟩
 
 /-- **A neighbor whose address Link has kept its place**, over a piece of the record that takes in no message. -/
 theorem place_kept {c : Config} {init : LinkHost → Prop} {log after : List LinkEvent} {e : Ev} {q : LinkHost} {a : Ip6}

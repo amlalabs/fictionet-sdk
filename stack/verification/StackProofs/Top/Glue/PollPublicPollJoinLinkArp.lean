@@ -287,7 +287,8 @@ theorem PublicBase.call_arp_record (base : PublicBase p) {before after : StackDr
     exact prior.1.call_arp_record returned.1 ordinary run within record
 
 /-- The actual Ethernet receive, its optional upper refusal, and both ARP
-facts on the exact Link log of each returned state. -/
+facts on the exact Link log of each returned state. With IPv6 on, it gives a place away
+only for a neighbor its message names. -/
 theorem PublicBase.arrive_arp_record (base : PublicBase p) {before after : StackDriven.LinkState}
     {l : List LinkConfigEv} {h : List PollLinkEv} {now : U64}
     {frame : fictionet_interface_frames.Wire (Slice U8)}
@@ -299,14 +300,17 @@ theorem PublicBase.arrive_arp_record (base : PublicBase p) {before after : Stack
     (∃ es, base.link.Rel₁ after (l ++ es) (h ++ .below frame :: answer answer_) ∧
       Stamped base.link.r₁ l now (l ++ es) ∧ (∀ ev ∈ es, LinkEvNormal ev) ∧
       LinkLayerForm.LinkArpRecord base.linkCfg after (l ++ es) ∧
+      (1280 ≤ base.mtu.val → LinkLayerForm.LinkPlacesForHeard base.linkCfg l es) ∧
       (∀ packet, answer_ = .Up packet → ∀ why, ∃ next tail,
         StackDriven.Prepare.linkTakes.refused after now why = ok next ∧
         base.link.Rel₁ next (l ++ es ++ tail) (h ++ .below frame :: answer answer_ ++ [.above (.refusal why)]) ∧
         Stamped base.link.r₁ l now (l ++ es ++ tail) ∧ (∀ ev ∈ tail, LinkEvNormal ev) ∧
-        LinkLayerForm.LinkArpRecord base.linkCfg next (l ++ es ++ tail))) ∨
+        LinkLayerForm.LinkArpRecord base.linkCfg next (l ++ es ++ tail) ∧
+        (1280 ≤ base.mtu.val → LinkLayerForm.LinkPlacesForHeard base.linkCfg (l ++ es) tail))) ∨
     (answer_ = .Done ∧ ∃ es, base.link.Rel₁ after (l ++ es) (h ++ [.offered frame]) ∧
       Stamped base.link.r₁ l now (l ++ es) ∧ (∀ ev ∈ es, LinkEvNormal ev) ∧
       LinkLayerForm.LinkArpRecord base.linkCfg after (l ++ es) ∧
+      (1280 ≤ base.mtu.val → LinkLayerForm.LinkPlacesForHeard base.linkCfg l es) ∧
       (LinkLeftOnly base.link.r₁ l h → LinkLeftOnly base.link.r₁ (l ++ es) (h ++ [.offered frame]))) := by
   have shape := base.linkRel
   rw [eth] at shape
@@ -323,7 +327,7 @@ theorem PublicBase.arrive_arp_record (base : PublicBase p) {before after : Stack
     subst actual
     subst out
     rcases result with took | offered
-    · obtain ⟨es, returned, at_, time, _, refuses, plain, keeps, _⟩ := took
+    · obtain ⟨es, returned, at_, time, _, refuses, plain, keeps, places⟩ := took
       have here : Stamped (LinkLayerForm.linkConfigRfc base.linkCfg) l now (l ++ es) := ⟨es, rfl, at_, time⟩
       have there := And.intro returned (limited.trans initial.2)
       have relation : base.link.Rel₁ after (l ++ es) (h ++ .below frame :: answer answer_) := by
@@ -335,11 +339,12 @@ theorem PublicBase.arrive_arp_record (base : PublicBase p) {before after : Stack
       have bound := base.arp_clock_lt_of_stamped eth prior relation early (base.linkRfc.symm ▸ here)
       have afterArp := keeps bound record
       exact .inl ⟨es, there, here, (fun e member => LinkConfigEv.normal_of_not_setting (plain e member)),
-        afterArp, fun packet up why => by
-          obtain ⟨out, tail, run, there, timed, on, normal, kept⟩ := refuses packet up why trivial
+        afterArp, fun _ => places, fun packet up why => by
+          obtain ⟨out, tail, run, there, timed, on, normal, kept, places⟩ := refuses packet up why trivial
           exact ⟨out, tail, run, ⟨there, (LinkLayerTop.refused_keeps_receive_limit run).trans (limited.trans initial.2)⟩,
-            here.grow timed on, fun e member => LinkConfigEv.normal_of_not_setting (normal e member), kept afterArp⟩⟩
-    · obtain ⟨done, _, waits, control, es, returned, at_, time, plain, keeps, _⟩ := offered
+            here.grow timed on, fun e member => LinkConfigEv.normal_of_not_setting (normal e member), kept afterArp,
+            fun _ => places⟩⟩
+    · obtain ⟨done, _, waits, control, es, returned, at_, time, plain, keeps, places⟩ := offered
       have here : Stamped (LinkLayerForm.linkConfigRfc base.linkCfg) l now (l ++ es) := ⟨es, rfl, at_, time⟩
       have there := And.intro returned (limited.trans initial.2)
       have relation : base.link.Rel₁ after (l ++ es) (h ++ [.offered frame]) := by
@@ -350,7 +355,7 @@ theorem PublicBase.arrive_arp_record (base : PublicBase p) {before after : Stack
         exact there
       have bound := base.arp_clock_lt_of_stamped eth prior relation early (base.linkRfc.symm ▸ here)
       exact .inr ⟨done, es, there, here, (fun e member => LinkConfigEv.normal_of_not_setting (plain e member)),
-        keeps bound record, fun left => left.append_log.leave
+        keeps bound record, fun _ => places, fun left => left.append_log.leave
           (StackAccept.kept_of_offered ((LinkLayerForm.linkConfigRel_logsOwn base.linkCfg).kept returned))
           control (returned.not_finished waits)⟩
   · rw [ite_eq_right ipv6] at initial ⊢
@@ -365,13 +370,14 @@ theorem PublicBase.arrive_arp_record (base : PublicBase p) {before after : Stack
       have afterArp := keeps record
       exact .inl ⟨es, ⟨returned notHeld, limited.trans initial.2⟩, here,
         (fun e member => LinkConfigEv.normal_of_not_setting (plain e member)),
-        afterArp, fun packet up why => by
+        afterArp, (absurd · ipv6), fun packet up why => by
           obtain ⟨out, tail, run, there, timed, on, normal, kept⟩ := refuses packet up why trivial
           exact ⟨out, tail, run, ⟨there, (LinkLayerTop.refused_keeps_receive_limit run).trans (limited.trans initial.2)⟩,
-            here.grow timed on, fun e member => LinkConfigEv.normal_of_not_setting (normal e member), kept afterArp⟩⟩
+            here.grow timed on, fun e member => LinkConfigEv.normal_of_not_setting (normal e member), kept afterArp,
+            (absurd · ipv6)⟩⟩
     · obtain ⟨done, _, waits, control, es, returned, at_, time, plain, keeps⟩ := offered
       exact .inr ⟨done, es, ⟨returned, limited.trans initial.2⟩, ⟨es, rfl, at_, time⟩,
-        (fun e member => LinkConfigEv.normal_of_not_setting (plain e member)), keeps record,
+        (fun e member => LinkConfigEv.normal_of_not_setting (plain e member)), keeps record, (absurd · ipv6),
         fun left => left.append_log.leave
           (StackAccept.kept_of_offered ((LinkLayerForm.disabledV6EthConfigRel_logsOwn base.linkCfg).kept returned))
           control (returned.not_finished waits)⟩
@@ -385,29 +391,31 @@ theorem PublicBase.pull_arp_record (base : PublicBase p) {before : StackDriven.L
     ∃ answer_ after es, linkTakes.pull before now = ok (answer_, after) ∧
       base.link.Rel₁ after (l ++ es) (h ++ pulled answer_) ∧ Stamped base.link.r₁ l now (l ++ es) ∧
       (∀ ev ∈ es, LinkEvNormal ev) ∧ LinkLayerForm.LinkArpRecord base.linkCfg after (l ++ es) ∧
+      (1280 ≤ base.mtu.val → LinkLayerForm.LinkPlacesForHeard base.linkCfg l es) ∧
       (∀ packet, answer_ = .Up packet → ∀ why, ∃ next tail,
         linkTakes.refused after now why = ok next ∧
         base.link.Rel₁ next (l ++ es ++ tail) (h ++ [.up (.record packet), .above (.refusal why)]) ∧
         Stamped base.link.r₁ l now (l ++ es ++ tail) ∧ (∀ ev ∈ tail, LinkEvNormal ev) ∧
-        LinkLayerForm.LinkArpRecord base.linkCfg next (l ++ es ++ tail)) := by
+        LinkLayerForm.LinkArpRecord base.linkCfg next (l ++ es ++ tail) ∧
+        (1280 ≤ base.mtu.val → LinkLayerForm.LinkPlacesForHeard base.linkCfg (l ++ es) tail)) := by
   rw [base.linkRel, eth] at prior ⊢
   rw [base.linkRfc]
   unfold configuredLinkLogRelForMedium at prior ⊢
   dsimp only at prior ⊢
   by_cases ipv6 : 1280 ≤ base.mtu.val
   · rw [ite_eq_left ipv6] at prior ⊢
-    obtain ⟨answer_, after, es, run, returned, timed, on, refused, normal, pairs, requests⟩ :=
+    obtain ⟨answer_, after, es, run, returned, timed, on, refused, normal, pairs, requests, places⟩ :=
       LinkLayerForm.linkConfigRel_pull_with_arp_record now prior.1
     have limit := (LinkLayerTop.pull_keeps_receive_limit run).trans prior.2
     have clock := (Stamped.refl (r := LinkLayerForm.linkConfigRfc base.linkCfg) l now).grow timed on
     have arp := And.intro (pairs early record.1) (requests record.2)
     refine ⟨answer_, after, es, run, ⟨returned, limit⟩, clock,
-      fun ev member => LinkConfigEv.normal_of_not_setting (normal ev member), arp, ?_⟩
+      fun ev member => LinkConfigEv.normal_of_not_setting (normal ev member), arp, fun _ => places, ?_⟩
     intro packet up why
-    obtain ⟨next, tail, again, returned, timed, on, normal, pairs, requests⟩ := refused packet up why trivial
+    obtain ⟨next, tail, again, returned, timed, on, normal, pairs, requests, places⟩ := refused packet up why trivial
     exact ⟨next, tail, again, ⟨returned, (LinkLayerTop.refused_keeps_receive_limit again).trans limit⟩,
       clock.grow timed on, fun ev member => LinkConfigEv.normal_of_not_setting (normal ev member),
-      ⟨pairs arp.1, requests arp.2⟩⟩
+      ⟨pairs arp.1, requests arp.2⟩, fun _ => places⟩
   · rw [ite_eq_right ipv6] at prior ⊢
     obtain ⟨answer_, after, es, run, returned, timed, on, refused, normal, keeps⟩ :=
       LinkLayerForm.disabledV6EthConfigRel_pull_with_arp_record now prior.1
@@ -415,11 +423,12 @@ theorem PublicBase.pull_arp_record (base : PublicBase p) {before : StackDriven.L
     have clock := (Stamped.refl (r := LinkLayerForm.linkConfigRfc base.linkCfg) l now).grow timed on
     have arp := keeps record
     refine ⟨answer_, after, es, run, ⟨returned, limit⟩, clock,
-      fun ev member => LinkConfigEv.normal_of_not_setting (normal ev member), arp, ?_⟩
+      fun ev member => LinkConfigEv.normal_of_not_setting (normal ev member), arp, (absurd · ipv6), ?_⟩
     intro packet up why
     obtain ⟨next, tail, again, returned, timed, on, normal, keeps⟩ := refused packet up why trivial
     exact ⟨next, tail, again, ⟨returned, (LinkLayerTop.refused_keeps_receive_limit again).trans limit⟩,
-      clock.grow timed on, fun ev member => LinkConfigEv.normal_of_not_setting (normal ev member), keeps arp⟩
+      clock.grow timed on, fun ev member => LinkConfigEv.normal_of_not_setting (normal ev member), keeps arp,
+      (absurd · ipv6)⟩
 
 /-- Interpret a native pull using one selected suffix on either medium. -/
 theorem PublicBase.pulled_with_arp_record (base : PublicBase p) {before after : StackDriven.LinkState}

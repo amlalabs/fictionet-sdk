@@ -56,11 +56,11 @@ theorem CallRan.quiet_at (c : CallRan codeOffsets s n call m next seen entries c
   have stood := c.stood
   have reached := stood.with_.reached
   obtain ⟨_, made, rows⟩ := c.ordered.valid.ipSteps
-  obtain ⟨timestamp, isIp, udpEmpty, now, begun, out, ⟨received, _, _, _, begins, listed, egress, loop⟩, ⟨_, sweep⟩, iface⟩ :=
+  obtain ⟨timestamp, isIp, udpEmpty, now, begun, out, ⟨received, _, _, _, begins, listed, none_, egress, loop⟩, ⟨_, sweep⟩, iface⟩ :=
     c.ran.egress_ran sending took made
   obtain ⟨lowerFirst, _, mid, choice, quiet, lookups, ran⟩ := egress.quiet_row loop
-  obtain ⟨_, _, _, _, _, parts, before_, between, last, unread, thereBegun, thereMid⟩ :=
-    rows.models.quiet_parts listed (fun step here => (egress.along step here).1) lowerFirst lookups
+  obtain ⟨_, _, _, _, _, parts, before_, between, last, unread, thereBegun, thereMid, placed⟩ :=
+    rows.models.quiet_parts listed none_ (fun step here => (egress.along step here).1) lowerFirst lookups
   have ⟨kind, here⟩ := begins.public_ reached
   -- What the calls between two polls left true comes to `begun`, and so to `mid`.
   have waits {Before Waits : Stack p.R p.MB → p.Sockets → Prop} (kept : WaitsKept p Before Waits)
@@ -95,7 +95,7 @@ theorem CallRan.quiet_at (c : CallRan codeOffsets s n call m next seen entries c
     | poll entry => exact poll_before_egress_leaves_udp_out reached entry
     | egress => exact nofun
   exact ⟨begun, mid, _, _, _, _, _, {
-    parts, received := before_, quiet := between, rest := last, unread, reachedBegun := thereBegun, reached := thereMid
+    parts, received := before_, placed, quiet := between, rest := last, unread, reachedBegun := thereBegun, reached := thereMid
     clock := ⟨clock, afterClock.trans clock⟩
     places := clock ▸ places
     nonePutOff

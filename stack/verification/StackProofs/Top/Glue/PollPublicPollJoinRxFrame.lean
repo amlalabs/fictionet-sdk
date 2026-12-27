@@ -37,11 +37,11 @@ variable {p : PublicProfile}
 /-- The joined layers where nothing has passed: each layer at its history. -/
 private theorem PublicJoinedSince.at_rest {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64}
     {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
-    {heard : Prop} {state : p.State} {control : Control}
-    (link : PublicLinkSince m T (unlimitedStack state.ifaceState.stack).link [])
+    {heard takes : Prop} {state : p.State} {control : Control}
+    (link : PublicLinkSince m T takes (unlimitedStack state.ifaceState.stack).link [])
     (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip [])
     (pair : PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpOn m) (publicView state control).upper []) :
-    PublicJoinedSince m host T clock heard (publicView state control) [] := by
+    PublicJoinedSince m host T clock heard takes (publicView state control) [] := by
   exact ⟨[], [], ⟨[], ⟨[], [], link,
     ⟨.start ip, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
     KeepsDeferrals.nil⟩, rfl⟩, ⟨pair, fromBelow_nil⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩
@@ -95,7 +95,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
   let after : p.State := ⟨{ before.ifaceState with stack }, released, set⟩
   rcases deliver_frame_limit run with ⟨fits, limit, free⟩ | ⟨long, over⟩
   · obtain ⟨link, from_, _, joined⟩ := at_.joined synced (clock := PublicAtMost p before.ifaceState.stack.last_now)
-      ceiling initControl (heard := SocketsMarked set)
+      ceiling initControl (heard := SocketsMarked set) (takes := True)
     let start : p.Iface := { before.ifaceState with stack := { unlimitedStack before.ifaceState.stack with link } }
     have whole : Stack.deliver_frame (socketUpper p.tcp p.udp) start.stack before.sockets frame =
         ok (unlimitedStack stack, set) := by
@@ -110,9 +110,10 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       (·.elim (deliver_frame_keeps_marks run).marked (·.elim id up)) written
       (by simp [PublicObservation.ofDevice]) rfl frames.symm (by simp) (.inr quiet)
       (by simpa [PublicObservation.framesRead] using fits) (by simp [PublicObservation.framesOverLimit])).weaken
-        (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩
+        (fun _ h => h) fun _ base _ ⟨same, sent, ⟨_, events, _, none_⟩, _, placed⟩ =>
+          ⟨same, ⟨sent, PublicModel.units_of_none events none_⟩, base, placed trivial⟩
   · have rested : PublicJoinedSince m (tcpAtMtu before.sockets.tcp.host m.base.mtu) before.ifaceState.stack.last_now
-        (PublicAtMost p before.ifaceState.stack.last_now) False (publicView after initControl) [] := by
+        (PublicAtMost p before.ifaceState.stack.last_now) False True (publicView after initControl) [] := by
       obtain ⟨link, from_, rel, ipRel⟩ : ∃ link, PublicLinkFrom m before link ∧
           m.base.link.Rel₁ link m.linkLog m.linkEvents ∧
           IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart before.ifaceState.stack.ip m.ipLog
@@ -127,7 +128,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       obtain rfl := Library.ok_inj (heard.symm.trans
         (pair_unblocked_socket_eq p.tcp p.udp before.ifaceState.stack.turn initControl.holder over.told).1)
       have old := at_.link_arp_at from_ rel
-      obtain ⟨es, linkNext, linkNorm, linkStamped, keeps⟩ := over.linkWentWithArpRecord at_.lower.medium from_ rel
+      obtain ⟨es, linkNext, linkNorm, linkStamped, keeps, places⟩ := over.linkWentWithArpRecord at_.lower.medium from_ rel
       have new : LinkArpAt m.base (unlimitedStack stack).link (m.linkLog ++ es) := fun eth =>
         ⟨m.base.arp_clock_lt_of_stamped eth rel linkNext (old eth).1 linkStamped,
           keeps eth (old eth).1 (old eth).2⟩
@@ -135,7 +136,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
         (by
           refine ⟨es, ?_⟩
           rw [List.append_nil]
-          exact ⟨⟨⟨⟨linkNext, EventTailFrom.refl.append linkNorm⟩, at_.linkLeft.append_log⟩, new⟩, linkStamped⟩) ⟨ipNext, rfl⟩ ?_ ?_
+          exact ⟨⟨⟨⟨linkNext, EventTailFrom.refl.append linkNorm⟩, at_.linkLeft.append_log⟩, new, fun _ _ _ => ⟨es, rfl, places⟩⟩, linkStamped⟩) ⟨ipNext, rfl⟩ ?_ ?_
       · refine ⟨?_, .nil⟩
         change stack.ip.host.now.val ≤ _
         rw [ip_unblocked_keeps_now over.ip]; exact ceiling.1
@@ -152,7 +153,8 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       (.none (unblocked_kept over.told))
       (by simp [PublicObservation.ofDevice]) rfl rfl (by simp) (.inl rfl)
       (by simp [PublicObservation.framesRead]) (by simpa [PublicObservation.framesOverLimit] using long)).weaken
-        (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩
+        (fun _ h => h) fun _ base _ ⟨same, sent, ⟨_, events, _, none_⟩, _, placed⟩ =>
+          ⟨same, ⟨sent, PublicModel.units_of_none events none_⟩, base, placed trivial⟩
 
 #print axioms public_frame_law
 

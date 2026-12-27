@@ -26,6 +26,7 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   have ⟨given, fits⟩ := reached.lower.held.shown
   obtain ⟨rfl, held⟩ := reached.lower.held.routes_due ready run
   obtain ⟨link, ip, -, adds, after⟩ := reached.configured run rfl rfl rfl held
+  obtain ⟨own, -, linkIs⟩ := adds.only_time ready fits given
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
   obtain ⟨linkRead, ipRead, _, _, tcpStep, tcpRead, _, udpRead, _⟩ := configurationSeen_reads (p := p) link ip
   have clock := (routes_due_clock (timed := before.ifaceState) (cfg := next)
@@ -34,7 +35,7 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
     changed := fun _ => pending
     addressing := congrArg (·.cx.addressing) run.returned
     noIpSetting := by rw [ipRead]; exact adds.noIpSetting
-    linkNormal := by rw [linkRead]; exact adds.normal_given ready fits given
+    linkNormal := by rw [linkRead]; exact linkIs ▸ linkEvNormal_map_normal own
     commitOfRoutes := by
       intro ch he
       rw [ipRead, adds.1] at he
@@ -51,7 +52,7 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
     (fun _ here => by rw [over] at here; cases here),
     (stack_configure_unbounded run.native).2, quiet.kept tcpStep tcpRead udpRead rfl rfl, ⟨clock, stamps.1, stamps.2, .refl _ _⟩, after, ?_⟩
   have none_ := ipOwed_quiet (es := ip) (more := []) reached.lower.lower.ip (by rw [List.append_nil]; exact after.lower.lower.ip) rfl
-  refine ⟨?_, rfl⟩
+  refine ⟨⟨?_, rfl⟩, rfl, .settings adds.settingAt rfl⟩
   change ipOwedOutputs (m.ipLog ++ ip) = _
   rw [ipOwedOutputs_append, none_, List.append_nil]
 

@@ -158,6 +158,7 @@ structure TimersTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : 
   keep_ms_eq : s'.keep_ms = s.keep_ms
   arp_due_eq : s'.arp_due = s.arp_due
   owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
+  keeps : ∀ e ∈ es, KeepsPlaces e
 
 /-- Bridge for `LinkLayerTop.TopDeps.timers_spec` (all non-rank conjuncts). -/
 theorem timers_top_spec {c : _root_.Link.Calls.Config}
@@ -185,7 +186,8 @@ theorem timers_top_spec {c : _root_.Link.Calls.Config}
                         neighbours_eq := hnb,
                         keep_ms_eq := hkm,
                         arp_due_eq := had,
-                        owed_up_len_le := hup_mono }⟩
+                        owed_up_len_le := hup_mono,
+                        keeps := keeps_of_quiet timers_post.silent }⟩
   intro hclean
   obtain ⟨hnm', hnod'⟩ := runs_silent_preserves_not_overdue hruns hsil hclean.1 hclean.2.1 (owedNsMatched_of_stateInv inv)
   exact hnow' ▸ cleanAt_of_not_overdue inv' hnm' (hnow'.symm ▸ hnod')

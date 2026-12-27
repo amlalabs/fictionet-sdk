@@ -29,7 +29,8 @@ theorem linkConfigRel_refused_tail_with_arp_record {c₀ : _root_.Link.Calls.Con
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
       (∀ e ∈ es', ¬ e.IsSetting) ∧
       (LinkArpTableHeld c₀ s' l → LinkArpTableHeld c₀ s'' (l ++ es')) ∧
-      (LinkArpRequestsRecorded c₀ s' l → LinkArpRequestsRecorded c₀ s'' (l ++ es')) := by
+      (LinkArpRequestsRecorded c₀ s' l → LinkArpRequestsRecorded c₀ s'' (l ++ es')) ∧
+      LinkPlacesForHeard c₀ l es' := by
   obtain ⟨href, hst_t, hbt, hat', hut, hdt, htt, -⟩ := refused_spec body_r.inv now why
   have hrun_t : Machines.Rfc.Runs (fun z => z = cs.state)
       (_root_.Link.Calls.Step (effectiveConfig c₀ cs)) [.station .taken] cs.state :=
@@ -57,7 +58,8 @@ theorem linkConfigRel_refused_tail_with_arp_record {c₀ : _root_.Link.Calls.Con
         plain := body_r.plain.event }⟩,
     hat_ok, hon', by simp,
     fun pairs => ⟨cs, by simpa using linkConfigRuns_append_normal body_r.runs hrun_t, pairs.read body_r.runs⟩,
-    fun requests => ⟨cs, by simpa using linkConfigRuns_append_normal body_r.runs hrun_t, requests.read body_r.runs⟩⟩
+    fun requests => ⟨cs, by simpa using linkConfigRuns_append_normal body_r.runs hrun_t, requests.read body_r.runs⟩,
+    ⟨[.station .taken], rfl, .inl (by simp [KeepsPlaces])⟩⟩
 
 /-- Pulling an actual notice or finding none keeps the ARP record before the callback. -/
 theorem linkConfigRel_pull_with_arp_record {c₀ : _root_.Link.Calls.Config}
@@ -76,16 +78,17 @@ theorem linkConfigRel_pull_with_arp_record {c₀ : _root_.Link.Calls.Config}
           ((linkConfigRfc c₀).clock (l ++ es) now) ∧
         (∀ e ∈ es', ¬ e.IsSetting) ∧
         (LinkArpTableHeld c₀ s' (l ++ es) → LinkArpTableHeld c₀ s'' (l ++ es ++ es')) ∧
-        (LinkArpRequestsRecorded c₀ s' (l ++ es) → LinkArpRequestsRecorded c₀ s'' (l ++ es ++ es'))) ∧
+        (LinkArpRequestsRecorded c₀ s' (l ++ es) → LinkArpRequestsRecorded c₀ s'' (l ++ es ++ es')) ∧
+        LinkPlacesForHeard c₀ (l ++ es) es') ∧
       (∀ e ∈ es, ¬ e.IsSetting) ∧
       (s.now.val < U64.max → LinkArpTableHeld c₀ s l → LinkArpTableHeld c₀ s' (l ++ es)) ∧
-      (LinkArpRequestsRecorded c₀ s l → LinkArpRequestsRecorded c₀ s' (l ++ es)) := by
+      (LinkArpRequestsRecorded c₀ s l → LinkArpRequestsRecorded c₀ s' (l ++ es)) ∧ LinkPlacesForHeard c₀ l es := by
   obtain ⟨cs, body⟩ := hrel
   by_cases hfast : (s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)
   · refine ⟨.Nothing, s, [], ?_, ⟨cs, by simpa [Machines.Calls.pulled] using body⟩,
       by simp [Machines.Rfc.At], (fun hrec => by simpa using hrec), (fun _ hc => by cases hc), by simp,
       fun _ held => by simpa only [List.append_nil] using held, fun requests => by
-        simpa only [List.append_nil] using requests⟩
+        simpa only [List.append_nil] using requests, ⟨[], rfl, .inl (by simp)⟩⟩
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
     rw [ite_eq_left_of_eq_true _ _ (eq_true hfast)]
@@ -113,13 +116,13 @@ theorem linkConfigRel_pull_with_arp_record {c₀ : _root_.Link.Calls.Config}
         hclk_q' post.clean post.puts
     refine ⟨p, s', es_all.map LinkConfigEv.normal, hpull, fpost.rel, fpost.at_time, fpost.on_time, ?_,
       linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept)
-        (linkEvents_map_normal _) (linkUncalled_pulled p), ?_, ?_⟩
+        (linkEvents_map_normal _) (linkUncalled_pulled p), ?_, ?_, fpost.places body (.inl post.keeps)⟩
     · intro x hp_up why _
       subst hp_up
-      obtain ⟨s'', es', href, hrel'', hat'', hon'', normal, pairs, requests⟩ :=
+      obtain ⟨s'', es', href, hrel'', hat'', hon'', normal, pairs, requests, places⟩ :=
         linkConfigRel_refused_tail_with_arp_record fpost.body now why
       exact ⟨s'', es', href, by simpa [Machines.Calls.pulled, List.append_assoc] using hrel'',
-        hat'', hon'', normal, pairs, requests⟩
+        hat'', hon'', normal, pairs, requests, places⟩
     · intro early prior
       refine ⟨_, fpost.body.runs, fun entry member => ?_⟩
       have previous := post.arp_table_sublist.subset (fpost.table_sublist.subset member)
@@ -328,7 +331,8 @@ theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
             ((linkConfigRfc c₀).clock (l ++ es) now)
             ((linkConfigRfc c₀).clock (l ++ es) now) ∧
           (∀ e ∈ es', ¬ e.IsSetting) ∧
-          (LinkArpRecord c₀ s' (l ++ es) → LinkArpRecord c₀ s'' (l ++ es ++ es'))) ∧
+          (LinkArpRecord c₀ s' (l ++ es) → LinkArpRecord c₀ s'' (l ++ es ++ es')) ∧
+          LinkPlacesForHeard c₀ (l ++ es) es') ∧
         (∀ e ∈ es, ¬ e.IsSetting) ∧
         (s'.now.val < U64.max → LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es)) ∧
         LinkPlacesForHeard c₀ l es) ∨
@@ -383,9 +387,9 @@ theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
     · intro hheld; rcases post.cases with h | ⟨_, h⟩ <;> rw [h] at hheld <;> cases hheld
     · intro x ha_up why _
       subst ha_up
-      obtain ⟨s'', es', href, hrel'', hat'', hon'', hnormal'', table, requests⟩ :=
+      obtain ⟨s'', es', href, hrel'', hat'', hon'', hnormal'', table, requests, places⟩ :=
         linkConfigRel_refused_tail_with_arp_record fpost.body now why
-      exact ⟨s'', es', href, by simpa [List.append_assoc] using hrel'', hat'', hon'', hnormal'', fun record => ⟨table record.1, requests record.2⟩⟩
+      exact ⟨s'', es', href, by simpa [List.append_assoc] using hrel'', hat'', hon'', hnormal'', fun record => ⟨table record.1, requests record.2⟩, places⟩
   · right
     obtain ⟨es_all, _, fpost⟩ :=
       finish_linkConfigRel body post.runs (xs := [.offered below])

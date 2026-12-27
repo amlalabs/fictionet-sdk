@@ -177,7 +177,7 @@ noncomputable def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps 
     have h14 := timers_top_post.arp_due_eq
     have h15 := timers_top_post.owed_up_len_le
     exact ⟨s', es, q', htm, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h13, h14, h15,
-      LinkLayerWakeProgress.timers_rank_le inv htm⟩
+      LinkLayerWakeProgress.timers_rank_le inv htm, timers_top_post.keeps⟩
   prune_owed_spec := fun {s q} inv => by
     obtain ⟨s', es, q', prune_owed_top_post⟩ := prune_owed_top_spec inv
     have hpr := prune_owed_top_post.run
