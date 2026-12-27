@@ -197,12 +197,12 @@ impl Tag {
                 return Err(Error::Tag);
             }
             if self.constructed
-                && (matches!(self.number, 1 | 2 | 5 | 6 | 10)
+                && (matches!(self.number, 1 | 2 | 5 | 6 | 9 | 10 | 13)
                     || rules == Rules::Der && self.string())
             {
                 return Err(Error::Constructed);
             }
-            if !self.constructed && matches!(self.number, 16 | 17) {
+            if !self.constructed && matches!(self.number, 8 | 11 | 16 | 17) {
                 return Err(Error::Primitive);
             }
         }
@@ -597,7 +597,7 @@ impl Check {
             2 | 10 => integer_byte(self.count, self.first, byte),
             3 => bits_byte(self.count, byte),
             5 => Err(Error::Null),
-            6 => self.oid_byte(byte),
+            6 | 13 => self.oid_byte(byte),
             12 => self.utf8(byte),
             18 => text_byte(is_numeric(u32::from(byte))),
             19 => text_byte(is_printable(u32::from(byte))),
@@ -899,7 +899,7 @@ impl Check {
             1 => boolean_finish(self.count),
             2 | 10 => integer_finish(self.count),
             3 => bits_finish(self.count, self.first, self.last, rules),
-            6 => oid_finish(self.count, self.continued),
+            6 | 13 => oid_finish(self.count, self.continued),
             12 => text_finish(self.digits == 0),
             28 | 30 => text_finish((self.digits == 0) & !self.escape),
             23 | 24 => self.time_finish(rules),
