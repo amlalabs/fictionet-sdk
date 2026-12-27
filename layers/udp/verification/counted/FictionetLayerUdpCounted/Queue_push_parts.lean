@@ -4,6 +4,7 @@ public import FictionetLayerUdp.Groups.Queue_push_parts
 import all FictionetLayerUdp.Groups.Queue_push_parts
 public import FictionetLayerUdpCounted.Queue_place
 public import FictionetLayerUdpCounted.Queue_put
+public import FictionetLayerUdpCounted.Queue_wrap_runs_loop
 public import FictionetLayerUdpCounted.total
 public import FictionetLayerUdpCounted.wrap_slot
 public import CoreProofs.Lemmas.CountedBound
@@ -42,24 +43,31 @@ def Queue.push_parts
     match o1 with
     | none => _root_.Counted.C.pure (false, self)
     | some «at» =>
-      let (next, self1) ←
+      let self1 ←
+        if «at» < self.tail
+        then
+          Queue.wrap_runs coreconvertAsRefMSliceMetaInst
+            coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
+            coreconvertAsMutPSliceU8Inst self
+        else _root_.Counted.C.pure self
+      let (next, self2) ←
         Queue.put coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-          coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «at»
-          first
-      let (next1, self2) ←
+          coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self1
+          «at» first
+      let (next1, self3) ←
         Queue.put coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
-          coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self1 next
+          coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self2 next
           second
-      let s1 ← _root_.Counted.storage (coreconvertAsRefMSliceMetaInst.as_ref self2.meta)
+      let s1 ← _root_.Counted.storage (coreconvertAsRefMSliceMetaInst.as_ref self3.meta)
       let entries := Slice.len s1
-      let i2 ← _root_.Counted.lift (self2.start + self2.len)
+      let i2 ← _root_.Counted.lift (self3.start + self3.len)
       let slot ← wrap_slot i2 entries
       let (s2, as_mut_back) ←
-        _root_.Counted.storage (coreconvertAsMutMSliceMetaInst.as_mut self2.meta)
+        _root_.Counted.storage (coreconvertAsMutMSliceMetaInst.as_mut self3.meta)
       let s3 ← _root_.Counted.lift (Slice.update s2 slot { m with offset := «at», len })
-      let i3 ← _root_.Counted.lift (self2.len + 1#usize)
+      let i3 ← _root_.Counted.lift (self3.len + 1#usize)
       let t := as_mut_back s3
-      _root_.Counted.C.pure (true, { self2 with «meta» := t, len := i3, tail := next1 })
+      _root_.Counted.C.pure (true, { self3 with «meta» := t, len := i3, tail := next1 })
 
 theorem Queue.push_parts.up
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
@@ -71,6 +79,7 @@ theorem Queue.push_parts.up
     Up (fictionet_layer_udp.Queue.push_parts coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self m first second) (Queue.push_parts coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self m first second) := by
   have := @fictionet_layer_udp.Counted.total.up
   have := @fictionet_layer_udp.Counted.Queue.place.up
+  have := @fictionet_layer_udp.Counted.Queue.wrap_runs.up
   have := @fictionet_layer_udp.Counted.Queue.put.up
   have := @fictionet_layer_udp.Counted.wrap_slot.up
   unfold fictionet_layer_udp.Queue.push_parts Queue.push_parts
@@ -86,6 +95,7 @@ theorem Queue.push_parts.down
     Down (fictionet_layer_udp.Queue.push_parts coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self m first second) (Queue.push_parts coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self m first second) := by
   have := @fictionet_layer_udp.Counted.total.down
   have := @fictionet_layer_udp.Counted.Queue.place.down
+  have := @fictionet_layer_udp.Counted.Queue.wrap_runs.down
   have := @fictionet_layer_udp.Counted.Queue.put.down
   have := @fictionet_layer_udp.Counted.wrap_slot.down
   unfold fictionet_layer_udp.Queue.push_parts Queue.push_parts

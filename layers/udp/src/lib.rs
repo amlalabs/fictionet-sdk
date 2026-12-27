@@ -416,6 +416,9 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         let Some(at) = self.place(len) else {
             return false;
         };
+        if at < self.tail {
+            self.wrap_runs();
+        }
         let mut next = self.put(at, first);
         next = self.put(next, second);
         let entries = self.meta.as_ref().len();
