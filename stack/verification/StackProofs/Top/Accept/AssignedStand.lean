@@ -145,14 +145,20 @@ theorem AssignedStand.step {call : PublicCall p before after} (stand : AssignedS
     have spares := spares_marked stand reached there follows saw held runs marked
     exact stand.carried reached there follows ethernet (List.append_nil _).symm (follows.ipLog ▸ runs) marked spares
 
-/-- **An IPv6 address that the host of the rules holds is assigned at Link.** -/
-theorem AssignedStand.of_own6 (stand : AssignedStand before m) (reached : PublicReached p before m) {st : IpEvolvedState}
+/-- An IPv6 address that the host of the rules holds is one that IP has marked as assigned. -/
+theorem marked_of_own6 (reached : PublicReached p before m) {st : IpEvolvedState}
     (runs : IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix m.ipLog st)
-    (own : (st.hostConfig m.base.ipCfg).own6 (natBytes 16 a.val) = true) : LinkAssigned before.ifaceState.stack.link a := by
+    (own : (st.hostConfig m.base.ipCfg).own6 (natBytes 16 a.val) = true) : Marked st.q.six (natBytes 16 a.val) := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
   obtain ⟨-, -, -, -, -, -, six⟩ := ipNativeRoutedRuns_det runs at_.runsInit
   obtain ⟨cidr, here, same⟩ := List.any_eq_true.mp own
   rw [six, at_.inv.six.held_assigned, ← six] at here
-  exact stand.assigned _ runs a (marked_of_assigned ⟨cidr, List.mem_of_mem_take here, (beq_iff_eq.mp same).symm⟩)
+  exact marked_of_assigned ⟨cidr, List.mem_of_mem_take here, (beq_iff_eq.mp same).symm⟩
+
+/-- **An IPv6 address that the host of the rules holds is assigned at Link.** -/
+theorem AssignedStand.of_own6 (stand : AssignedStand before m) (reached : PublicReached p before m) {st : IpEvolvedState}
+    (runs : IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix m.ipLog st)
+    (own : (st.hostConfig m.base.ipCfg).own6 (natBytes 16 a.val) = true) : LinkAssigned before.ifaceState.stack.link a :=
+  stand.assigned _ runs a (marked_of_own6 reached runs own)
 
 end StackAcceptJoin
