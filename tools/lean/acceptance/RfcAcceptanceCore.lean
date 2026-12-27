@@ -6,8 +6,8 @@ import RfcPinsStale
 
 `#rfc_acceptance` passes only if a named theorem states that the translated
 Rust meets the RFC spec, and `#rfc_coverage` reports which rules of the RFC
-spec such theorems cover. Each crate keeps them in an acceptance file in its
-`verification` folder, a module of the build (`<Lib>Acceptance.lean`, the root of
+spec such theorems cover. Each crate keeps them in an acceptance file in the
+`acceptance` folder of its `verification` folder, a module of the build (`<Lib>Acceptance.lean`, the root of
 the library `<lib>Acceptance`); `crates/base/core/verification/README.md` says how to
 write one.
 
@@ -125,7 +125,8 @@ def Library.builds (lib : Library) (m : Name) : Bool :=
 
 /-- What a check needs to know about the files on disk. -/
 structure Context where
-  /-- The acceptance file's folder (real path): its library's source folder. -/
+  /-- The `verification` folder (real path) of the acceptance file's crate. The
+  file is in its `acceptance` folder, the crate's proofs in its `proofs` folder. -/
   here : String
   /-- The SDK's top folder. -/
   root : String
@@ -178,6 +179,10 @@ def readLibraries (root : String) : IO (Array Library) := do
     return { name, srcDir := ← real ((root : System.FilePath) / srcDir),
              roots := roots.map (·.toName), globs }
 
+/-- Where the hand-written Lean of the acceptance file's crate is, from the
+crate's `verification` folder: the acceptance file and the crate's proofs. -/
+def ownFolders : List String := ["/acceptance", "/proofs"]
+
 /-- A crate's `verification` folder: it holds the crate's translation. -/
 def translationHost (folder : String) : IO Bool := do
   let path : System.FilePath := folder
@@ -199,7 +204,10 @@ initialize contextRef : IO.Ref (Option Context) ← IO.mkRef none
 def context : CommandElabM Context := do
   if let some ctx ← contextRef.get then return ctx
   let file ← real (← getFileName)
-  let here := ((file : System.FilePath).parent.getD ".").toString
+  let folder := (file : System.FilePath).parent.getD "."
+  unless folder.fileName == some "acceptance" do
+    throwError "#rfc_acceptance: {file} is not in the `acceptance` folder of a crate's `verification` folder"
+  let here := (folder.parent.getD folder).toString
   let some root ← sdkRoot here
     | throwError "#rfc_acceptance: {file} is not inside the SDK (no folder above it has rust-toolchain.toml and rfc/)"
   let leanLib ← real (← getLibDir (← getBuildDir))
@@ -306,7 +314,7 @@ def moduleSource (ctx : Context) (module : Name) : IO Source := do
       if let some (aeneas, host) ← generated lib module p.source then
         pure (.translation aeneas host)
       else if ctx.rfcFolders.contains lib.srcDir then pure (.rfc lib.srcDir)
-      else if lib.srcDir == ctx.here then pure .own
+      else if ownFolders.any (lib.srcDir == ctx.here ++ ·) then pure .own
       else if frameworkFolders.any (fun f => within lib.srcDir (ctx.root ++ "/" ++ f)) then
         pure .framework
       else pure (.other (lib.srcDir.dropPrefix (ctx.root ++ "/")).toString)

@@ -18,10 +18,11 @@ repository, checks them.
 
 A crate's top theorems pass the RFC acceptance test only if they state
 that the translated Rust meets the RFC spec. Each crate that claims this
-keeps an acceptance file in its `verification` folder, named after the
-folder's library: `<Lib>Acceptance.lean` (`ProtoUdpAcceptance.lean` for
-`protoUdp`). It is the one module of the library `<lib>Acceptance` in the
-root `lakefile.lean`, which has the same source folder, so `lake build`
+keeps an acceptance file in the `acceptance` folder of its `verification`
+folder, named after the crate's proof library: `<Lib>Acceptance.lean`
+(`ProtoUdpAcceptance.lean` for `protoUdp`). It is the one module of the
+library `<lib>Acceptance` in the root `lakefile.lean`, whose source folder
+that is, so `lake build`
 checks it with everything else, in parallel and with warnings as errors:
 a refused theorem, pin or coverage fails the build like any error. An
 acceptance file whose imports and source did not change comes from Lake's

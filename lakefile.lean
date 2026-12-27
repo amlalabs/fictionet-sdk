@@ -11,8 +11,8 @@ Aeneas translation (`cargo xtask aeneas` writes it to
 which `cargo xtask counted` writes to `<crate>/verification/counted`), each tree
 of hand-written proofs, each RFC
 spec under `rfc/` and each tool under `tools/lean`. A tree with an RFC
-acceptance file also has `<lib>Acceptance`, its proof library's source folder
-with that one module (`<Lib>Acceptance.lean`), so `lake build` checks the
+acceptance file also has `<lib>Acceptance`, the `acceptance` folder beside its
+proofs with that one module (`<Lib>Acceptance.lean`), so `lake build` checks the
 acceptance file with the proofs, and needs the input file `<lib>AcceptancePins`,
 the file's pin manifest (`<Lib>Acceptance.pins`, which `cargo xtask update-pin`
 writes), so a changed manifest checks the file again. Every hand-written library
