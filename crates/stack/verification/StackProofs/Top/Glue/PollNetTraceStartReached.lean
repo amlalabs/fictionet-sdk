@@ -1,3 +1,4 @@
+import UdpLayer.Top.NewFacts
 import StackProofs.Top.Glue.PollNetTraceStartLower
 import StackProofs.Top.Glue.PollNetTraceStartUdp
 import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsStart
@@ -19,13 +20,8 @@ theorem udp_new_no_report {UM U P Rows Addr : Type} {mem : fictionet_layer_udp.m
     {cfg : fictionet_layer_udp.memory.Config} {host : fictionet_layer_udp.memory.HostConfig}
     {arenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
     {u : fictionet_layer_udp.Udp UM U P Rows Addr}
-    (ran : fictionet_layer_udp.Udp.new mem cfg host arenas = ok (some u)) : u.send_error = none := by
-  unfold fictionet_layer_udp.Udp.new at ran
-  repeat' first
-    | (cases Library.ok_inj ran; done)
-    | (obtain rfl := Option.some.inj (Library.ok_inj ran); rfl)
-    | split at ran
-    | obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+    (ran : fictionet_layer_udp.Udp.new mem cfg host arenas = ok (some u)) : u.send_error = none :=
+  (UdpLayerTop.udp_new_made _ _ _ _ _ ran).layerSendError
 
 /-- A fresh socket set has no datagram and no lookup on record, and no source check made. -/
 theorem publicUdpStart_of_new {state : p.State} (start : PublicNetStart p state) :

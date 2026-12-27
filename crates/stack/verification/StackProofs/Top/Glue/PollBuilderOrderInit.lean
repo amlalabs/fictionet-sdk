@@ -1,3 +1,4 @@
+import UdpLayer.Top.NewFacts
 import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollStackConfigGen
@@ -124,32 +125,11 @@ theorem udp_new_cold_host_fields
     udpState.size4_max = 0#usize ∧
     udpState.size6_max = 0#usize ∧
     udpState.addresses = udpArenas.addresses := by
-  unfold fictionet_layer_udp.Udp.new at startUdp
-  split at startUdp
-  · cases Library.ok_inj startUdp
-  obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-  split at startUdp
-  · cases Library.ok_inj startUdp
-  obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-  split at startUdp
-  · cases Library.ok_inj startUdp
-  obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-  obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-  split at startUdp
-  · cases Library.ok_inj startUdp
-  obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-  obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-  split at startUdp
-  · cases Library.ok_inj startUdp
-  obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-  split at startUdp
-  · obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-    obtain ⟨s4Out, hs4Out, startUdp⟩ := Library.bind_ok_inv startUdp
-    obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-    obtain rfl := Option.some.inj (Library.ok_inj startUdp)
-    rw [hZero4] at hs4Out
-    exact ⟨Library.ok_inj (hs4Out.symm.trans hSrc4), hZero6, hSize4, hSize6, rfl⟩
-  · cases Library.ok_inj startUdp
+  have made := UdpLayerTop.udp_new_made _ _ _ _ _ startUdp
+  have ran := made.s4Run
+  rw [hZero4] at ran
+  exact ⟨made.layerSource4.trans (Library.ok_inj (ran.symm.trans hSrc4)), made.layerSource6.trans hZero6,
+    made.layerSize4Max.trans hSize4, made.layerSize6Max.trans hSize6, made.layerAddresses⟩
 
 /-- Exact cold builder-order initialization witness matching
 `crates/net/src/iface/owned.rs::owned_on` and `crates/net/src/iface/arenas.rs::set_on`:

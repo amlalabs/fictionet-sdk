@@ -1,4 +1,5 @@
 import UdpLayer.Lemmas.Sim.New
+import UdpLayer.Top.PutOffOnly
 
 /-! # The rows of a new UDP layer are bound to nothing, and their send queues have the places asked for -/
 
@@ -49,7 +50,17 @@ theorem udp_new_rows_places (rows : RowsLawful mem.fictionet_corelayerRowsSelf_R
   obtain ⟨_, _, rfl, fits⟩ := row_was mem rows new read
   exact ⟨_, fits.tx_meta, fits.tx_entries⟩
 
+/-- A host `Udp::new` made has put nothing off. -/
+theorem udp_new_put_off_nothing (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {cfg : memory.Config} {host : memory.HostConfig} {arenas : memory.Arenas X M P R AD} {udp : Udp X M P R AD}
+    (new : Udp.new mem cfg host arenas = ok (some udp)) {t : Nat}
+    {Q : fictionet_core.addresses.Address → fictionet_core.addresses.Address → U8 → Prop} : PutOffOnly mem t Q udp :=
+  .none_ fun read => by
+    obtain ⟨_, _, rfl, _⟩ := row_was mem rows new read
+    rfl
+
 #print axioms udp_new_rows_unbound
+#print axioms udp_new_put_off_nothing
 #print axioms udp_new_rows_places
 
 end UdpLayerTop

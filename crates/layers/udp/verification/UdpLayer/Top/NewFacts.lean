@@ -143,7 +143,7 @@ private theorem find_source4Test_eq_ne_zero (xs : List U32)
     · have hbne : (x != 0#u32) = true := bne_iff_ne.mpr h0
       simp [h0, hbne]
 
-private theorem source4Of_eq_find_ne_zero (source4 : U32) (ad : UdpEffect.AddressLists)
+theorem source4Of_eq_find_ne_zero (source4 : U32) (ad : UdpEffect.AddressLists)
     (hNoGroup : UdpEffect.anyGroupOf ad = false) :
     UdpEffect.source4Of source4 ad =
       (if source4 ≠ 0#u32 then source4 else (ad.v4.val.find? (· ≠ 0#u32)).getD 0#u32) := by

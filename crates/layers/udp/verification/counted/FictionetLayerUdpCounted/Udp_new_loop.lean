@@ -87,48 +87,52 @@ def Udp.new
         then _root_.Counted.C.pure none
         else
           let need ← memory.layout config
-          let count ←
-            _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
-              arenas.rows)
-          if count < need.rows
+          if (need.entries_total = core.num.Usize.MAX) || (need.payload_total =
+            core.num.Usize.MAX)
           then _root_.Counted.C.pure none
           else
-            let b4 ←
-              memory.queues_fit
-                memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-                memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-                memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-                memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-                arenas.rows need
-            if b4
-            then
-              let rows ←
-                Udp.new_loop memoryMemoryInst count arenas.rows 0#usize
-              let i ←
-                source4_of memoryMemoryInst.AddressListInst host.source4
-                  arenas.addresses
-              let bm ← BootstrapMode.configured memoryMemoryInst
-              _root_.Counted.C.pure (some
-                {
-                  rows,
-                  turn := 0#usize,
-                  chosen := core.num.Usize.MAX,
-                  source4 := i,
-                  source6 := host.source6,
-                  addresses := arenas.addresses,
-                  size4_max := host.size4_max,
-                  size6_max := host.size6_max,
-                  send_error := none,
-                  send_error_at := 0#usize,
-                  ephemeral_key := host.ephemeral_key,
-                  ephemeral_binds := 0#u64,
-                  deferred_at := core.num.U64.MAX,
-                  bootstrap := bm,
-                  too_big := none,
-                  config
-                })
-            else _root_.Counted.C.pure none
+            let count ←
+              _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
+                arenas.rows)
+            if count < need.rows
+            then _root_.Counted.C.pure none
+            else
+              let b4 ←
+                memory.queues_fit
+                  memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                  memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                  memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+                  memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
+                  arenas.rows need
+              if b4
+              then
+                let rows ←
+                  Udp.new_loop memoryMemoryInst count arenas.rows 0#usize
+                let i ←
+                  source4_of memoryMemoryInst.AddressListInst host.source4
+                    arenas.addresses
+                let bm ← BootstrapMode.configured memoryMemoryInst
+                _root_.Counted.C.pure (some
+                  {
+                    rows,
+                    turn := 0#usize,
+                    chosen := core.num.Usize.MAX,
+                    source4 := i,
+                    source6 := host.source6,
+                    addresses := arenas.addresses,
+                    size4_max := host.size4_max,
+                    size6_max := host.size6_max,
+                    send_error := none,
+                    send_error_at := 0#usize,
+                    ephemeral_key := host.ephemeral_key,
+                    ephemeral_binds := 0#u64,
+                    deferred_at := core.num.U64.MAX,
+                    bootstrap := bm,
+                    too_big := none,
+                    config
+                  })
+              else _root_.Counted.C.pure none
 
 theorem Udp.new_loop.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

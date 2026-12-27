@@ -25,6 +25,14 @@ def emptySocket (config : memory.Config) : VecUdpRow :=
   { port := 0#u16, deferred := false, wait_v6 := .None, address := none, checked4 := .Unchecked,
     checked6 := .Unchecked, remote := none, bootstrap := .Off, rx := emptyQueue config, tx := emptyQueue config }
 
+/-- `usize::MAX` is odd, so an even total that fits a `usize` is below it. -/
+private theorem even_below_max {a b : Nat} (fits : 2 * a * b ≤ Usize.max) : 2 * a * b < Usize.max := by
+  have odd : Usize.max % 2 = 1 := by
+    rw [Usize.max_def]
+    cases System.Platform.numBits_eq <;> simp [Usize.numBits, *]
+  rw [Nat.mul_assoc] at fits ⊢
+  omega
+
 /-- `Udp::new` on `config.sockets` unbound sockets, with no addresses yet, always answers when the queues'
 totals fit `usize`: a host exactly when each queue has an entry and at least 1452 octets. -/
 theorem vec_udp_new_answers (boot : Bootstrap) (config : memory.Config)
@@ -40,7 +48,7 @@ theorem vec_udp_new_answers (boot : Bootstrap) (config : memory.Config)
     config { memory.HostConfig.ZERO with ephemeral_key := key }
     { rows := same (emptySocket config) config.sockets, addresses := memory.AddressesArrayU324ArrayU1284.NONE }
     (count := config.sockets) (boot := boot) rfl ((vec_count _).trans (congrArg ok (same_len _ _)))
-    reads metas bytes
+    reads
     (fun i sock below read => by
       obtain rfl : sock = emptySocket config := same_row read
       exact ⟨_, _, _, _, rfl, rfl, rfl, rfl⟩)
@@ -68,8 +76,8 @@ theorem vec_udp_new_answers (boot : Bootstrap) (config : memory.Config)
       change (vecRows VecUdpRow).row (same (emptySocket config) config.sockets) i = ok (some (emptySocket config))
       rw [vec_row, same_val, List.getElem?_replicate, ite_eq_left below]⟩
   exact ⟨made, run, takes.trans ⟨fun ⟨t, _, _⟩ => ⟨t.entries, t.payload⟩, fun ⟨entries, payload⟩ =>
-    ⟨⟨entries, payload, .inl (by simp [memory.HostConfig.ZERO]), .inl (by simp [memory.HostConfig.ZERO]), no_group, no_any_ip,
-      le_rfl⟩, populated, sized⟩⟩,
+    ⟨⟨entries, payload, even_below_max metas, even_below_max bytes, .inl (by simp [memory.HostConfig.ZERO]),
+      .inl (by simp [memory.HostConfig.ZERO]), no_group, no_any_ip, le_rfl⟩, populated, sized⟩⟩,
     fun s is => Library.ok_inj ((vec_count s.rows).symm.trans (rows s is))⟩
 
 end StackEffect

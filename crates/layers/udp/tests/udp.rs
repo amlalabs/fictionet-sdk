@@ -227,6 +227,33 @@ fn arenas_that_differ_from_the_layout_are_refused() {
     );
 }
 
+/// Settings whose queues together do not fit a `usize` are refused, for
+/// each of the three limits.
+#[test]
+fn settings_too_large_for_a_usize_are_refused() {
+    let huge = usize::MAX / 2 + 1;
+    for config in [
+        Config {
+            sockets: huge,
+            ..CONFIG
+        },
+        Config {
+            entries: huge,
+            ..CONFIG
+        },
+        Config {
+            payload_bytes: huge,
+            ..CONFIG
+        },
+    ] {
+        let arenas = Arenas {
+            rows: vec![row(0), row(0)],
+            addresses: Addresses::NONE,
+        };
+        assert!(Udp::<Heap>::new(&config, &HostConfig::ZERO, arenas).is_none());
+    }
+}
+
 /// Storage whose places may be empty, exercising custom `Rows` tables.
 struct OptionalRows(Vec<Option<Row>>);
 

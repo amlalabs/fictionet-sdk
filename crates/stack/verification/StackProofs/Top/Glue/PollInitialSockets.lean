@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Start.ResolutionWaiters
 import TcpLayer.Top.Join.ResolutionSettleMeets
 import UdpLayer.Step.New
 import UdpLayer.Top.CallForm
+import UdpLayer.Top.NewWas
 import StackProofs.Effect.Stack.SocketSetNew
 
 /-! Initial transport and socket-set invariants established directly by
@@ -264,44 +265,14 @@ theorem udp_new_initial_rows
         ∃ old, (udpRowOps).row udpArenas.rows i = ok (some old) ∧
           sock = { UdpQueue.closed old with
             deferred := false, tx := UdpQueue.cleared old.tx, wait_v6 := .None } := by
-  have hRowsOk := udp_new_rowsOk (udp := udp) hURows
-  unfold fictionet_layer_udp.Udp.new at startUdp
-  split at startUdp
-  · cases Library.ok_inj startUdp
-  obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-  split at startUdp
-  · cases Library.ok_inj startUdp
-  obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-  split at startUdp
-  · cases Library.ok_inj startUdp
-  obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-  obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-  split at startUdp
-  · cases Library.ok_inj startUdp
-  obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-  obtain ⟨count, hCnt, startUdp⟩ := Library.bind_ok_inv startUdp
-  split at startUdp
-  · cases Library.ok_inj startUdp
-  obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-  split at startUdp
-  · obtain ⟨rows', hLoop, startUdp⟩ := Library.bind_ok_inv startUdp
-    obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-    obtain ⟨_, -, startUdp⟩ := Library.bind_ok_inv startUdp
-    obtain rfl := Option.some.inj (Library.ok_inj startUdp)
-    obtain ⟨rows₁, hnl⟩ := UdpLayerSim.new_loop_spec Udp hRowsOk count count.val 0#usize
-      udpArenas.rows (by simp) (by simp) hCnt
-    obtain rfl := Library.ok_inj (hnl.loop.symm.trans hLoop)
-    refine ⟨rfl, rfl, rfl, rfl, count, hnl.row_count, fun i sock hi hRead => ?_⟩
-    obtain ⟨old, _, hAcc⟩ := hRowsOk.law.agree udpArenas.rows i
-    obtain ⟨hAbsent, hReset⟩ := hnl.after i (Nat.zero_le _) hi
-    cases old with
-    | none =>
-      rw [hAbsent hAcc.row] at hRead
-      cases Library.ok_inj hRead
-    | some sock0 =>
-      have hEq := Option.some.inj (Library.ok_inj ((hReset sock0 hAcc.row).symm.trans hRead))
-      exact ⟨sock0, hAcc.row, hEq.symm⟩
-  · cases Library.ok_inj startUdp
+  obtain ⟨_, _, _, _, fresh⟩ := UdpLayerTop.udp_new_host startUdp
+  obtain ⟨count, _, counted, closed⟩ := UdpLayerTop.udp_new_closes hURows startUdp
+  refine ⟨by rw [fresh], by rw [fresh], by rw [fresh], by rw [fresh], count, counted, fun i sock inside read => ?_⟩
+  obtain ⟨old, _, was⟩ := (udp_new_rowsOk (udp := udp) hURows).law.agree udpArenas.rows i
+  obtain ⟨absent, reset⟩ := closed i inside
+  cases old with
+  | none => rw [absent was.row] at read; cases Library.ok_inj read
+  | some old => exact ⟨old, was.row, (Option.some.inj (Library.ok_inj ((reset old was.row).symm.trans read))).symm⟩
 
 /-- Initial UDP layer fields from `Udp::new`, including `chosen = Usize.MAX`,
 `too_big = none`, row count, and empty TX queues on every slot. -/

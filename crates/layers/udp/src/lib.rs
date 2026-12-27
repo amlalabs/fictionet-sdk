@@ -1052,8 +1052,9 @@ where
 
 impl<M: Memory> Udp<M> {
     /// The layer for `config` and `host` on the arenas `arenas`; `None` when
-    /// `config.entries == 0`, a configured host address is a group address,
-    /// the addresses carry `any_ip`, there are fewer rows than
+    /// `config.entries == 0`, the queues together do not fit a `usize`, a
+    /// configured host address is a group address, the addresses carry
+    /// `any_ip`, there are fewer rows than
     /// `layout(config)` says, a place below `count()` holds no socket, or a
     /// socket's queues are not of its sizes.
     /// Clears every socket row and its queues so the returned layer starts
@@ -1073,6 +1074,9 @@ impl<M: Memory> Udp<M> {
             return None;
         }
         let need = layout(config);
+        if (need.entries_total == usize::MAX) | (need.payload_total == usize::MAX) {
+            return None;
+        }
         let count = arenas.rows.count();
         if count < need.rows {
             return None;

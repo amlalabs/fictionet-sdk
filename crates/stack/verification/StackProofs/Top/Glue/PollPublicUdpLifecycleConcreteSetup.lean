@@ -2,10 +2,9 @@ import StackProofs.Top.Glue.PollConfiguredPublicApplications
 import FictionetLayerUdp.Groups.Queue_front
 import FictionetLayerUdp.Groups.Queue_data
 import FictionetLayerUdp.Groups.Queue_pop_front
-import UdpLayer.Effect.AnyGroup
-import UdpLayer.Effect.Source4Of
 import UdpLayer.Top.InUse
-import UdpLayer.Top.New
+import StackProofs.Top.Glue.PollRowsReadInjectiveVec
+import UdpLayer.Top.NewOnClosed
 import TcpLayer.Top.Calls.InUse
 import TcpLayer.Top.Calls.Sizes
 import StackProofs.Effect.Stack.SocketSetNew
@@ -57,16 +56,6 @@ theorem usize_max_ge_2 : 2 ≤ Usize.max := by
 theorem usize_max_ge_1 : 1 ≤ Usize.max := by
   have := usize_max_ge_6000; omega
 
-private theorem half_usize_max_spec :
-    ∃ half : Usize, (core.num.Usize.MAX / 2#usize : Result Usize) = ok half ∧ 3000 ≤ half.val := by
-  obtain ⟨q, hq, hqv⟩ := StackDifftest.ok_of_spec (Usize.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide))
-  refine ⟨q, hq, ?_⟩
-  have hM : core.num.Usize.MAX.val = Usize.max := by simp [core.num.Usize.MAX, Usize.max]
-  have h6000 := usize_max_ge_6000
-  rw [hqv, hM]
-  change 3000 ≤ Usize.max / 2
-  omega
-
 /-- Helper building a `Slice` from a short list (`l.length ≤ 1452`). -/
 def mkSlice {α : Type} (l : List α) (h : l.length ≤ 1452) : Slice α :=
   Slice.from l (le_trans h usize_max_ge_1452)
@@ -99,18 +88,9 @@ theorem concretePayloadSlice_length (b0 b1 : U8) :
     (concretePayloadSlice b0 b1).length = 1452 := by
   simp [concretePayloadSlice, mkSlice_length, udpZeroTail1450_length]
 
-theorem concretePayloadSlice_len (b0 b1 : U8) :
-    (concretePayloadSlice b0 b1).len = 1452#usize := by
-  apply UScalar.eq_of_val_eq
-  simpa [Slice.len_val] using concretePayloadSlice_length b0 b1
-
 /-- Concrete 2-slot metadata slice. -/
 def concreteMetaSlice (m0 m1 : fictionet_layer_udp.Meta) : Slice fictionet_layer_udp.Meta :=
   mkSlice [m0, m1] (by simp)
-
-theorem concreteMetaSlice_len (m0 m1 : fictionet_layer_udp.Meta) :
-    (concreteMetaSlice m0 m1).len = 2#usize :=
-  mkSlice_len [m0, m1] (by simp) 2#usize rfl
 
 /-- Concrete empty queue meeting `MIN_RECEIVE_BUFFER = 1452` and `entries = 2`. -/
 def concreteEmptyQueue :
@@ -204,81 +184,36 @@ private theorem concreteUdpEntries_len : concreteUdpEntries.len = 2#usize :=
 private theorem concreteUdpEntries_length : concreteUdpEntries.length = 2 := by
   simp [concreteUdpEntries, mkSlice_length]
 
-private theorem concrete_udp_queues_fit :
-    fictionet_layer_udp.memory.queues_fit
-      (borrowUdpMemory .Off).coreconvertAsRefSelf_MetaSliceMetaInst
-      (borrowUdpMemory .Off).coreconvertAsMutSelf_MetaSliceMetaInst
-      (borrowUdpMemory .Off).coreconvertAsRefSelf_PayloadSliceU8Inst
-      (borrowUdpMemory .Off).coreconvertAsMutSelf_PayloadSliceU8Inst
-      (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst
-      concreteUdpArenas.rows
-      { rows := 2#usize, entries := 2#usize, payload_bytes := 1452#usize,
-        entries_total := 8#usize, payload_total := 5808#usize } = ok true := by
-  unfold fictionet_layer_udp.memory.queues_fit
-  obtain ⟨half, hHalf, hHalfGe⟩ := half_usize_max_spec
-  have hCnt : (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.count
-      concreteUdpArenas.rows = ok 2#usize := by
-    simp [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.count,
+/-- `concreteUdpArenas` holds two rows. -/
+theorem concrete_udp_rows_count :
+    (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.count concreteUdpArenas.rows = ok 2#usize := by
+  simp [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.count,
+    core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
+    Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
+    concreteUdpArenas_rows_len]
+
+/-- Each of the two rows holds `concreteEmptySocket`. -/
+theorem concrete_udp_row (i : Usize) (inside : i.val < 2) :
+    (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.row concreteUdpArenas.rows i =
+      ok (some concreteEmptySocket) := by
+  obtain rfl | rfl : i = 0#usize ∨ i = 1#usize :=
+    (show i.val = 0 ∨ i.val = 1 by omega).imp (UScalar.eq_of_val_eq ·) (UScalar.eq_of_val_eq ·) <;>
+  · simp only [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row,
       core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
       Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-      concreteUdpArenas_rows_len]
-  rw [hHalf, Std.bind_ok, hCnt, Std.bind_ok]
-  have hNot2Gt : ¬ ((2#usize : Usize) > half) := by
-    intro h; have : (2#usize : Usize).val > half.val := h
-    change 2 > half.val at this; omega
-  have hNot1452Gt : ¬ ((1452#usize : Usize) > half) := by
-    intro h; have : (1452#usize : Usize).val > half.val := h
-    change 1452 > half.val at this; omega
-  have h2 : fictionet_layer_udp.memory.queues_fit_loop
-      (borrowUdpMemory .Off).coreconvertAsRefSelf_MetaSliceMetaInst
-      (borrowUdpMemory .Off).coreconvertAsRefSelf_PayloadSliceU8Inst
-      (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst
-      concreteUdpArenas.rows
-      { rows := 2#usize, entries := 2#usize, payload_bytes := 1452#usize,
-        entries_total := 8#usize, payload_total := 5808#usize } half 2#usize 2#usize = ok true := by
-    unfold fictionet_layer_udp.memory.queues_fit_loop
-    simp
-  have hAsMeta : ∀ s, (borrowUdpMemory .Off).coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s = ok s :=
-    fun _ => rfl
-  have hAsPay : ∀ s, (borrowUdpMemory .Off).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref s = ok s :=
-    fun _ => rfl
-  have h1 : fictionet_layer_udp.memory.queues_fit_loop
-      (borrowUdpMemory .Off).coreconvertAsRefSelf_MetaSliceMetaInst
-      (borrowUdpMemory .Off).coreconvertAsRefSelf_PayloadSliceU8Inst
-      (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst
-      concreteUdpArenas.rows
-      { rows := 2#usize, entries := 2#usize, payload_bytes := 1452#usize,
-        entries_total := 8#usize, payload_total := 5808#usize } half 2#usize 1#usize = ok true := by
-    unfold fictionet_layer_udp.memory.queues_fit_loop
-    simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte]
-    have hR1 : (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.row
-        concreteUdpArenas.rows 1#usize = ok (some concreteEmptySocket) := by
-      simp only [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row,
-        core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-        Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-        core.slice.Slice.get, core.slice.index.Usize.get, Std.bind_ok]
-      rw [slice_getElem?_eq_val]
-      simp [concreteUdpArenas, mkSlice_val]
-    have hAdd : (1#usize : Usize) + 1#usize = ok 2#usize := StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl
-    rw [hR1, Std.bind_ok]
-    simp only [concreteEmptySocket, concreteEmptyQueue, hAsMeta, hAsPay, Std.bind_ok,
-      concretePayloadSlice_len, concreteMetaSlice_len, bne_self_eq_false,
-      hNot2Gt, hNot1452Gt, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, hAdd, h2]
-  unfold fictionet_layer_udp.memory.queues_fit_loop
-  simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte]
-  have hR0 : (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.row
-      concreteUdpArenas.rows 0#usize = ok (some concreteEmptySocket) := by
-    simp only [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row,
-      core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-      Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-      core.slice.Slice.get, core.slice.index.Usize.get, Std.bind_ok]
-    rw [slice_getElem?_eq_val]
-    simp [concreteUdpArenas, mkSlice_val]
-  have hAdd : (0#usize : Usize) + 1#usize = ok 1#usize := StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl
-  rw [hR0, Std.bind_ok]
-  simp only [concreteEmptySocket, concreteEmptyQueue, hAsMeta, hAsPay, Std.bind_ok,
-    concretePayloadSlice_len, concreteMetaSlice_len, bne_self_eq_false,
-    hNot2Gt, hNot1452Gt, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, hAdd, h1]
+      core.slice.Slice.get, core.slice.index.Usize.get, Std.bind_ok,
+      slice_getElem?_eq_val, concreteUdpArenas, mkSlice_val]
+    rfl
+
+/-- `concreteEmptySocket`'s queues have two entries and 1452 octets each. -/
+theorem concrete_udp_socket_fits :
+    UdpLayerSim.QueuesFit (borrowUdpMemory .Off).coreconvertAsRefSelf_MetaSliceMetaInst
+      (borrowUdpMemory .Off).coreconvertAsRefSelf_PayloadSliceU8Inst concreteEmptySocket 2 1452 (Usize.max / 2)
+      ⟨concreteEmptyQueue.meta, concreteEmptyQueue.payload, concreteEmptyQueue.meta, concreteEmptyQueue.payload⟩ := by
+  have metas : concreteEmptyQueue.meta.length = 2 := mkSlice_length _ (by simp)
+  have bytes : concreteEmptyQueue.payload.length = 1452 := concretePayloadSlice_length _ _
+  have room := usize_max_ge_6000
+  refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> dsimp only <;> omega
 
 /-- `Tcp::new` makes a host from `concreteTcpArenas`, which hold no row and one owed reset. -/
 theorem concrete_tcp_new (key : Std.Array U8 32#usize) :
@@ -328,122 +263,15 @@ theorem concrete_standard_arenas_and_socketSet_new_witness :
       fictionet_layer_udp.Udp.new (borrowUdpMemory .Off) concreteUdpCfg concreteUdpHost concreteUdpArenas =
         ok (some udpState) ∧
       udpState.rows = concreteUdpArenas.rows := by
-    unfold fictionet_layer_udp.Udp.new
-    have hMin : fictionet_layer_udp.MIN_RECEIVE_BUFFER = 1452#usize := by
-      unfold fictionet_layer_udp.MIN_RECEIVE_BUFFER; rfl
-    have hMul1 : (2#usize : Usize) * 2#usize = ok 4#usize := by
-      obtain ⟨x, hx, hxv⟩ := StackDifftest.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 2#usize)
-        (by have := usize_max_ge_6000; scalar_tac))
-      rwa [show x = 4#usize from UScalar.eq_of_val_eq hxv] at hx
-    have hMul2 : (4#usize : Usize) * 2#usize = ok 8#usize := by
-      obtain ⟨x, hx, hxv⟩ := StackDifftest.ok_of_spec (Usize.mul_spec (x := 4#usize) (y := 2#usize)
-        (by have := usize_max_ge_6000; scalar_tac))
-      rwa [show x = 8#usize from UScalar.eq_of_val_eq hxv] at hx
-    have hMul3 : (4#usize : Usize) * 1452#usize = ok 5808#usize := by
-      obtain ⟨x, hx, hxv⟩ := StackDifftest.ok_of_spec (Usize.mul_spec (x := 4#usize) (y := 1452#usize)
-        (by have := usize_max_ge_6000; scalar_tac))
-      rwa [show x = 5808#usize from UScalar.eq_of_val_eq hxv] at hx
-    have hLayoutUdp : fictionet_layer_udp.memory.layout concreteUdpCfg =
-        ok { rows := 2#usize, entries := 2#usize, payload_bytes := 1452#usize,
-             entries_total := 8#usize, payload_total := 5808#usize } := by
-      unfold fictionet_layer_udp.memory.layout
-      simp only [concreteUdpCfg, hMul1, hMul2, hMul3, Std.bind_ok]
-    have hAddr : concreteUdpArenas.addresses = concreteUdpAddresses := rfl
-    have hReads : UdpEffect.ReadsAs (borrowUdpMemory .Off).AddressListInst concreteUdpAddresses
-        { v4 := concreteUdpAddresses.v4.to_slice
-          v6 := concreteUdpAddresses.v6.to_slice
-          any_ip := false } :=
-      ⟨rfl, rfl, rfl⟩
-    have hG4 : fictionet_layer_udp.group4 0x0a000001#u32 = ok false := by
-      rw [UdpEffect.group4_eq]; congr 1
-    have hG6 : fictionet_layer_udp.group6 0#u128 = ok false := by
-      rw [UdpEffect.group6_eq]; congr 1
-    have hAnyG : fictionet_layer_udp.any_group (borrowUdpMemory .Off).AddressListInst concreteUdpAddresses =
-        ok false := by
-      rw [UdpEffect.any_group_eq hReads]; congr 1
-    have hAnyIp : (borrowUdpMemory .Off).AddressListInst.any_ip concreteUdpAddresses = ok false := rfl
-    have hRowsCnt : (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.count
-        concreteUdpArenas.rows = ok 2#usize := by
-      simp [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.count,
-        core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-        Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-        concreteUdpArenas_rows_len]
-    have hNewLoop : fictionet_layer_udp.Udp.new_loop (borrowUdpMemory .Off) 2#usize
-        concreteUdpArenas.rows 0#usize = ok concreteUdpArenas.rows := by
-      have h2 : fictionet_layer_udp.Udp.new_loop (borrowUdpMemory .Off) 2#usize
-          concreteUdpArenas.rows 2#usize = ok concreteUdpArenas.rows := by
-        unfold fictionet_layer_udp.Udp.new_loop
-        simp
-      have hCloseId : Socket.close
-          (borrowUdpMemory .Off).coreconvertAsRefSelf_MetaSliceMetaInst
-          (borrowUdpMemory .Off).coreconvertAsMutSelf_MetaSliceMetaInst
-          (borrowUdpMemory .Off).coreconvertAsRefSelf_PayloadSliceU8Inst
-          (borrowUdpMemory .Off).coreconvertAsMutSelf_PayloadSliceU8Inst
-          concreteEmptySocket = ok concreteEmptySocket := by
-        unfold Socket.close Queue.clear
-        simp [concreteEmptySocket, concreteEmptyQueue]
-      have hClrTx : Queue.clear
-          (borrowUdpMemory .Off).coreconvertAsRefSelf_MetaSliceMetaInst
-          (borrowUdpMemory .Off).coreconvertAsMutSelf_MetaSliceMetaInst
-          (borrowUdpMemory .Off).coreconvertAsRefSelf_PayloadSliceU8Inst
-          (borrowUdpMemory .Off).coreconvertAsMutSelf_PayloadSliceU8Inst
-          concreteEmptySocket.tx = ok concreteEmptyQueue := rfl
-      have hSockRec :
-          { concreteEmptySocket with
-            deferred := false, wait_v6 := fictionet_layer_udp.WaitV6.None, tx := concreteEmptyQueue } =
-          concreteEmptySocket := rfl
-      have h1 : fictionet_layer_udp.Udp.new_loop (borrowUdpMemory .Off) 2#usize
-          concreteUdpArenas.rows 1#usize = ok concreteUdpArenas.rows := by
-        unfold fictionet_layer_udp.Udp.new_loop
-        simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte]
-        have hMut1 : (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
-            concreteUdpArenas.rows 1#usize =
-            ok (some concreteEmptySocket, fun o => concreteUdpArenas.rows.set_opt 1#usize o) := by
-          simp only [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row_mut,
-            core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
-            Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut,
-            core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair]
-          rw [slice_getElem?_eq_val]
-          simp [concreteUdpArenas, mkSlice_val]
-        have hBack1 : concreteUdpArenas.rows.set_opt 1#usize (some concreteEmptySocket) =
-            concreteUdpArenas.rows := by
-          apply Slice.ext; simp [concreteUdpArenas, Slice.set_opt_val_eq, list_set_opt_some, mkSlice_val]
-        have hAdd1 : (1#usize : Usize) + 1#usize = ok 2#usize :=
-          StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl
-        simp only [hMut1, Std.bind_ok, uncurry_apply_pair, hCloseId, hClrTx, hSockRec, hBack1, hAdd1, h2]
-      unfold fictionet_layer_udp.Udp.new_loop
-      simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte]
-      have hMut0 : (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
-          concreteUdpArenas.rows 0#usize =
-          ok (some concreteEmptySocket, fun o => concreteUdpArenas.rows.set_opt 0#usize o) := by
-        simp only [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row_mut,
-          core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
-          Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut,
-          core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair]
-        rw [slice_getElem?_eq_val]
-        simp [concreteUdpArenas, mkSlice_val]
-      have hBack0 : concreteUdpArenas.rows.set_opt 0#usize (some concreteEmptySocket) =
-          concreteUdpArenas.rows := by
-        apply Slice.ext; simp [concreteUdpArenas, Slice.set_opt_val_eq, list_set_opt_some, mkSlice_val]
-      have hAdd0 : (0#usize : Usize) + 1#usize = ok 1#usize :=
-        StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl
-      simp only [hMut0, Std.bind_ok, uncurry_apply_pair, hCloseId, hClrTx, hSockRec, hBack0, hAdd0, h1]
-    have hSrc4 : fictionet_layer_udp.source4_of (borrowUdpMemory .Off).AddressListInst
-        0x0a000001#u32 concreteUdpAddresses = ok 0x0a000001#u32 := by
-      rw [UdpEffect.source4_of_eq hReads]; congr 1
-    have hBoot : fictionet_layer_udp.BootstrapMode.configured (borrowUdpMemory .Off) =
-        ok { mode := .Off, memory := () } := by
-      unfold fictionet_layer_udp.BootstrapMode.configured borrowUdpMemory
-      simp [Std.bind_ok]
-    rw [hLayoutUdp]
-    simp only [concreteUdpCfg, concreteUdpHost, hAddr, hMin,
-      show ¬ ((2#usize : Usize) = 0#usize) by decide,
-      show ¬ ((1452#usize : Usize) < 1452#usize) by decide,
-      show ¬ ((2#usize : Usize) < 2#usize) by decide,
-      Bool.false_or, Bool.false_eq_true, ↓reduceIte,
-      hG4, hG6, hAnyG, hAnyIp, Bool.and_false, Std.bind_ok,
-      hRowsCnt, concrete_udp_queues_fit, hNewLoop, hSrc4, hBoot]
-    exact ⟨_, rfl, rfl⟩
+    have most := usize_max_ge_6000
+    have reads : UdpEffect.ReadsAs (borrowUdpMemory .Off).AddressListInst concreteUdpAddresses
+        ⟨concreteUdpAddresses.v4.to_slice, concreteUdpAddresses.v6.to_slice, false⟩ := ⟨rfl, rfl, rfl⟩
+    exact ⟨_, UdpLayerTop.udp_new_on_closed (borrowUdpStorageLaws .Off).rows
+      (sliceRows_injective _) rfl reads (config := concreteUdpCfg) (host := concreteUdpHost)
+      ⟨by decide, by decide, show 2 * 2 * 2 < Usize.max by omega, show 2 * 2 * 1452 < Usize.max by omega,
+        .inr rfl, .inl rfl, rfl, rfl, le_rfl⟩
+      concrete_udp_rows_count fun i inside => ⟨_, _, _, _, _, concrete_udp_row i inside, concrete_udp_socket_fits⟩,
+      rfl⟩
   obtain ⟨udpState, hUdpState, hUdpStateRows⟩ := hUdpNew
   -- 3. Construct `SocketSet.new` on `(tcpHost, Slice.new _)` and `(udpState, concreteUdpEntries)`.
   have hSockNew : ∃ ss,
@@ -471,10 +299,7 @@ theorem concrete_standard_arenas_and_socketSet_new_witness :
     have hUdpRows2 : (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.count
         udpState.rows = ok 2#usize := by
       rw [hUdpStateRows]
-      simp [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.count,
-        core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-        Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-        concreteUdpArenas_rows_len]
+      exact concrete_udp_rows_count
     let t : sockets.tcp.TcpSockets _ _ _ _ _ _ :=
       { set := 7#u32, host := tcpHost, entries := Slice.new sockets.TcpEntry, count := 0#usize,
         receive_bytes := concreteCapacities.tcp_receive, send_bytes := concreteCapacities.tcp_send,
