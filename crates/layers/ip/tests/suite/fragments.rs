@@ -567,7 +567,7 @@ fn mms_r_is_what_a_slot_reassembles() {
         .map(|(b, n)| data_in(b, n)),
         [1504, 1480, 8984, 8976, 0, 0]
     );
-    for data in [0, 8, 552, 1480, 8984, 65_472] {
+    for data in [0, 8, 552, 1480, 8984, 65_472, 65_536] {
         assert_eq!(data_in(4 * slot_bytes(data), 4), data, "{data}");
     }
     assert_eq!([100, 576, 1500, 9000].map(emtu_r), [576, 576, 1500, 9000]);
@@ -1424,6 +1424,34 @@ fn an_echo_request_to_an_ipv6_group_is_answered_from_the_host_s_address() {
         assert_eq!(&out[0][44..], &echo[4..], "identifier, number and data");
         assert_eq!(checksum6(ME6, YOU6, 58, &out[0][40..]), 0);
     }
+}
+
+/// An Echo Request in a jumbogram (RFC 2675) whose message has `length`
+/// octets, and the fragments of the reply a host with the largest places owes.
+fn reply_to_jumbogram(length: usize) -> Vec<Vec<u8>> {
+    let mut l = layer_with(Limits::new(65_536));
+    let mut echo = vec![0u8; length];
+    echo[..8].copy_from_slice(&[128, 0, 0, 0, 0, 7, 0, 1]);
+    let sum = checksum6(YOU6, ME6, 58, &echo);
+    echo[2..4].copy_from_slice(&sum.to_be_bytes());
+    let mut payload = vec![58, 0, 194, 4];
+    payload.extend_from_slice(&(8 + length as u32).to_be_bytes());
+    payload.extend_from_slice(&echo);
+    let mut p = v6(0, YOU6, ME6, &payload);
+    p[4..6].fill(0);
+    assert!(done(l.arrive(0, v6in(&p))));
+    drain(&mut l, 0)
+}
+
+/// The longest Echo Reply has 65,535 octets after its IPv6 header, what Payload
+/// Length can say. A reply one octet longer would need a jumbogram, and the
+/// host sends none (RFC 2675 section 1).
+#[test]
+fn an_echo_reply_is_no_longer_than_payload_length_can_say() {
+    let out = reply_to_jumbogram(65_535);
+    let data: usize = out.iter().map(|packet| packet.len() - 48).sum();
+    assert_eq!(data, 65_535);
+    assert!(reply_to_jumbogram(65_536).is_empty());
 }
 
 #[test]

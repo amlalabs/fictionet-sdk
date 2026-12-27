@@ -1798,13 +1798,14 @@ fn the_configured_constructor_takes_1500_and_9000() {
     assert!(made(9000, fits(9000)));
 }
 
-/// No ICMP message is past 65,535 octets, the 16-bit Total Length of a
-/// datagram (RFC 791 section 3.1), whatever the limits ask.
+/// The place of an ICMP message holds the reply to the longest datagram a
+/// slot takes, whatever the limits ask: at most an IPv6 header and the
+/// longest payload in whole blocks of eight octets (RFC 8200 section 3).
 #[test]
-fn no_message_is_past_the_ip_length() {
+fn the_place_of_a_message_holds_the_longest_reply() {
     for data in [1480, 8984, 65_472, 65_535, usize::MAX] {
         let need = layout(&Limits::new(data));
-        assert!(need.message_bytes <= 65_535, "{data}");
+        assert!(need.message_bytes <= 40 + 65_536, "{data}");
         assert_eq!(need.message_bytes, need.data_max + 40, "{data}");
     }
 }

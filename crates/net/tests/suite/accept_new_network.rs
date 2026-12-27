@@ -65,7 +65,7 @@ const fn holds(r: usize) -> usize {
     } else {
         (r / 4 - 128) / 9 * 8
     };
-    if data < 65472 { data } else { 65472 }
+    if data < 65536 { data } else { 65536 }
 }
 
 fn one_arena<const R: usize, const MB: usize>(

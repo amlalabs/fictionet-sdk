@@ -128,6 +128,10 @@ fn fragments6(data: &[u8]) -> Vec<Vec<u8>> {
 /// What the socket reads after `packets` came, one a poll. The network holds
 /// its reassembly arena inline and is larger than a test thread's stack, so
 /// it is made on a thread with more.
+#[expect(
+    clippy::large_stack_frames,
+    reason = "the network holds an arena for the longest datagram inline"
+)]
 fn read_after(cidr: Cidr, packets: Vec<Vec<u8>>) -> Option<Vec<u8>> {
     let run = move || {
         let mut wire = Wire {
@@ -169,26 +173,26 @@ fn read_after(cidr: Cidr, packets: Vec<Vec<u8>>) -> Option<Vec<u8>> {
 fn an_ipv4_datagram_of_65464_octets_in_fragments_is_read() {
     let data = data(65_464);
     let cidr = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
-    assert!(read_after(cidr, fragments4(&data)) == Some(data));
+    assert!(read_after(cidr, fragments4(&data)).is_some_and(|read| read == data));
 }
 
 #[test]
 fn the_longest_ipv4_datagram_in_fragments_is_read() {
     let data = data(65_507);
     let cidr = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
-    assert!(read_after(cidr, fragments4(&data)) == Some(data));
+    assert!(read_after(cidr, fragments4(&data)).is_some_and(|read| read == data));
 }
 
 #[test]
 fn an_ipv6_datagram_of_65464_octets_in_fragments_is_read() {
     let data = data(65_464);
     let cidr = Cidr::new(Address::V6(DST6), 64).unwrap();
-    assert!(read_after(cidr, fragments6(&data)) == Some(data));
+    assert!(read_after(cidr, fragments6(&data)).is_some_and(|read| read == data));
 }
 
 #[test]
 fn the_longest_ipv6_datagram_in_fragments_is_read() {
     let data = data(65_527);
     let cidr = Cidr::new(Address::V6(DST6), 64).unwrap();
-    assert!(read_after(cidr, fragments6(&data)) == Some(data));
+    assert!(read_after(cidr, fragments6(&data)).is_some_and(|read| read == data));
 }

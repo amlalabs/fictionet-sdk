@@ -32,8 +32,8 @@ use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Address4Request, AddressRequest};
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6,
-    Config as IpConfig, FREE, HEADER4, Ip, Limits as IpLimits, Memory as IpMemory, Message,
-    NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6, PMTU4_SLOTS,
+    Config as IpConfig, FREE, HEADER4, Ip, LENGTH_MAX, Limits as IpLimits, Memory as IpMemory,
+    Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6, PMTU4_SLOTS,
     PMTU6_SLOTS, PathMtu4, Pmtu6, QUEUE, ROUTES as IP_ROUTES, Refusal as IpRefusal, Route4, Route6,
     SLOTS, Slot, data_answered, data_in, mask4, reassembly_bytes, reassembly_data, reply_bytes,
 };
@@ -79,9 +79,13 @@ pub const fn message_arena(mtu: usize) -> usize {
 
 /// The largest link MTU an interface with `reassembly` and `messages` octets
 /// of arena uses: the longest IPv4 datagram its IP reassembles and answers.
+///
+/// It is at most the 65,535 octets of the longest datagram (RFC 791 section
+/// 3.1).
 #[must_use]
 pub const fn arena_mtu(reassembly: usize, messages: usize) -> usize {
-    arena_data(reassembly, messages) + HEADER4
+    let mtu = arena_data(reassembly, messages) + HEADER4;
+    if mtu < LENGTH_MAX { mtu } else { LENGTH_MAX }
 }
 
 /// The most data octets of a datagram a stack with `reassembly` and

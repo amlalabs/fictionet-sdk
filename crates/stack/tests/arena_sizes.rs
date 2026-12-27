@@ -26,7 +26,7 @@ fn an_arena_past_a_usize_is_usize_max() {
 /// datagram holds.
 #[test]
 fn arenas_of_any_size_have_an_mtu() {
-    assert_eq!(arena_mtu(usize::MAX, usize::MAX), 65_492);
+    assert_eq!(arena_mtu(usize::MAX, usize::MAX), 65_535);
     assert_eq!(arena_mtu(usize::MAX, 0), 20);
     assert_eq!(arena_mtu(0, usize::MAX), 20);
 }

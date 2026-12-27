@@ -21,10 +21,11 @@ pub const SLOTS: usize = 4;
 /// The most octets of headers a slot keeps in front of the data: an IPv4
 /// header (at most sixty) or an IPv6 packet's Per-Fragment headers.
 pub const HEAD: usize = 128;
-/// The most octets of data a slot holds, whatever the memory: the
-/// largest multiple of eight that leaves room for an IPv4 header within
-/// Total Length's 65,535.
-pub const DATA_MAX: usize = 65_472;
+/// The most octets of data a slot holds, whatever the memory: the 65,535
+/// of the longest IPv6 payload (RFC 8200 section 3) in whole blocks of
+/// eight. A datagram that completes longer than its length field can say
+/// is dropped then.
+pub const DATA_MAX: usize = 65_536;
 /// The end of a datagram whose last fragment has not come.
 const UNKNOWN: usize = usize::MAX;
 
