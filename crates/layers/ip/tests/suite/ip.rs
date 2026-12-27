@@ -17,6 +17,8 @@ use fictionet_layer_ip::{
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::ipv4;
 
+use super::repeated::Repeated;
+
 /// The header the IPv4 codec reads of `p`, as a host it is for reads it.
 fn header4(p: &[u8]) -> Option<ipv4::Header> {
     ipv4::decode(p, Direction::Deliver).ok()
@@ -1639,19 +1641,19 @@ fn an_unrecognized_option_after_a_jumbo_payload_length_is_answered() {
 }
 
 /// A packet of 2^32 - 1 octets of payload, all Routing headers, with an
-/// unrecognized Routing Type in the one at `wrong`.
-fn routing_headers_past_32_bits(wrong: usize) -> Vec<u8> {
-    let mut p = vec![0u8; 40 + 0xffff_ffff];
+/// unrecognized Routing Type in the one at `wrong`. The headers from 48 on
+/// lie each 2048 octets, so blocks of 2 MiB repeat and share their memory.
+fn routing_headers_past_32_bits(wrong: usize) -> Repeated {
+    let mut block = vec![0u8; 1 << 21];
+    for at in (48..block.len()).step_by(2048) {
+        block[at..at + 2].copy_from_slice(&[43, 255]);
+    }
+    let mut p = Repeated::new(&block, 40 + 0xffff_ffff);
     p[..48].copy_from_slice(&v6(0, YOU6, ME6, &[43, 0, 0xc2, 4, 0xff, 0xff, 0xff, 0xff]));
     p[4..6].fill(0);
-    let mut at = 48;
-    while at < 1 << 32 {
-        let len = 2048.min((1 << 32) - at);
-        p[at] = 43;
-        p[at + 1] = (len / 8 - 1) as u8;
-        at += len;
-    }
-    p[at] = 17;
+    // The last header before 2^32 ends there, and one more follows.
+    p[(1 << 32) - 2000 + 1] = (2000 / 8 - 1) as u8;
+    p[1 << 32] = 17;
     p[wrong + 2..wrong + 4].fill(1);
     p
 }
