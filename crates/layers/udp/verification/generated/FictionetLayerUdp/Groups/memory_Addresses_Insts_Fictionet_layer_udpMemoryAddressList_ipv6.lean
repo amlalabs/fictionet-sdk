@@ -18,9 +18,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::{impl fictionet_layer_udp::memory::AddressList for fictionet_layer_udp::memory::Addresses<V4, V6>}::ipv6]:
     Source: 'crates/layers/udp/src/memory.rs'

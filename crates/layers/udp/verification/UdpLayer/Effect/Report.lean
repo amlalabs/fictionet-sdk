@@ -120,14 +120,6 @@ private theorem port_read (high low : U8) : ∃ z port : U16,
   rw [core.convert.num.FromU16U8.from_val_eq] at value
   exact ⟨z, _, shifted, rfl, by rw [or_low z low high.val value, be16_val]⟩
 
-/-- Four octets or more, one by one. -/
-theorem four_octets {quoted : Slice U8} (long : 4 ≤ quoted.length) :
-    ∃ b0 b1 b2 b3 rest, quoted.val = b0 :: b1 :: b2 :: b3 :: rest := by
-  have long' : 4 ≤ quoted.val.length := long
-  generalize quoted.val = l at long'
-  match l, long' with
-  | b0 :: b1 :: b2 :: b3 :: rest, _ => exact ⟨b0, b1, b2, b3, rest, rfl⟩
-
 /-- `report` answers every error, as `ReportRuns` says. -/
 theorem report_spec (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {s : Udp X M P R AD} {n : Usize}
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n) {a : UdpEffect.AddressLists}

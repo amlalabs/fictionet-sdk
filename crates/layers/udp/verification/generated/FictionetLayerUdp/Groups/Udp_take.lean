@@ -10,10 +10,10 @@ public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetPz.Groups.byteorder_U16_get
+public import FictionetLayerUdp.Groups.source_invalid
+public import FictionetLayerUdp.Groups.checksum_ok
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.memory_Config
-public import FictionetLayerUdp.Groups.checksum_ok
-public import FictionetLayerUdp.Groups.source_invalid
 public import FictionetLayerUdp.Groups.unanswerable
 public import FictionetLayerUdp.Groups.specific
 public import FictionetLayerUdp.Groups.acquiring
@@ -35,9 +35,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::take]:

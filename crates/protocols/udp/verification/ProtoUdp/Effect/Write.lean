@@ -16,8 +16,9 @@ import all FictionetProtoUdp.Groups.datagram_write_header
 otherwise seeds the checksum with `begin`, feeds the payload bytes when
 `Checksum::Computed`, seals the header with `seal`, and returns `(true, out)`.
 
-`write_effect` states all four outcomes as `WriteRun`. This is the only file
-that unfolds `datagram.write`. -/
+`write_effect` states all four outcomes as `WriteRun`, and
+`write_header_of_write` what `datagram::write_header` does on the two parts.
+This is the only file that unfolds either. -/
 
 @[expose] public section
 
@@ -336,6 +337,64 @@ theorem write_to_run {addresses : datagram.Addresses} {source destination : Std.
         obtain ⟨hdr, hs, hret⟩ := Library.bind_ok_inv h3
         cases Library.ok_inj hret
         exact .wrote h1 h2 (.omitted hrb (split_seal_to_run sp hsize (seal_to_run hs)))
+
+private theorem write_header_length {addresses : datagram.Addresses} {source destination : U16}
+    {checksum : datagram.Checksum} {header data written : Slice U8} {wrote : Bool}
+    (eight : header.length = 8)
+    (ran : datagram.write_header addresses source destination checksum header data =
+      ok (wrote, written)) :
+    written.length = 8 := by
+  have whole : Slice.len header = udp.HEADER_LEN := by
+    apply UScalar.eq_of_val_eq
+    rw [Slice.len_val, eight, header_len_eq]
+    rfl
+  simp only [datagram.write_header, whole, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    at ran
+  obtain ⟨most, _, ran⟩ := Library.bind_ok_inv ran
+  by_cases large : Slice.len data > most
+  · simp only [large, ↓reduceIte] at ran
+    cases Library.ok_inj ran
+    exact eight
+  simp only [large, ↓reduceIte] at ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, sealed, result⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj result
+  obtain ⟨moved⟩ := seal_move (Nat.le_of_eq eight.symm) (Nat.le_of_eq eight.symm)
+    (seal_to_run sealed)
+  have size := congrArg List.length moved.2.before_eq
+  rw [List.length_append, List.length_drop, moved.2.length_eq] at size
+  scalar_tac
+
+/-- `write_header` on a header and its data does what `write` does on the two
+as one slice. -/
+theorem write_header_of_write {addresses : datagram.Addresses} {source destination : U16}
+    {checksum : datagram.Checksum} {header data octets : Slice U8} {out : Bool × Slice U8}
+    (eight : header.length = 8) (joined : octets.val = header.val ++ data.val)
+    (h : datagram.write addresses source destination checksum octets = ok out) :
+    ∃ written, datagram.write_header addresses source destination checksum header data =
+        ok (out.1, written) ∧ written.length = 8 ∧ out.2.val = written.val ++ data.val := by
+  have long : ¬ Slice.len octets < udp.HEADER_LEN := by
+    have size := congrArg List.length joined
+    rw [List.length_append] at size
+    rw [header_len_eq]
+    scalar_tac
+  obtain ⟨sp⟩ := split_packet octets long
+  have same : sp.header = header := Slice.ext _ _ (by
+    rw [sp.header_val, joined]
+    exact List.take_left' eight)
+  have rest : sp.data = data := Slice.ext _ _ (by
+    rw [sp.data_val, joined]
+    exact List.drop_left' eight)
+  simp only [datagram.write, long, ↓reduceIte, sp.call, bind_ok, uncurry_apply_pair] at h
+  obtain ⟨⟨wrote, written⟩, ran, result⟩ := Library.bind_ok_inv h
+  cases Library.ok_inj result
+  rw [same, rest] at ran
+  have size := write_header_length eight ran
+  exact ⟨written, ran, size, by rw [sp.joined _ size, rest]⟩
 
 private theorem split_payload_eval {octets : Slice U8} (sp : SplitPacket octets)
     {sum sum1 : fictionet_codec.checksum.Internet} (h : WritePayload octets sum sum1) :

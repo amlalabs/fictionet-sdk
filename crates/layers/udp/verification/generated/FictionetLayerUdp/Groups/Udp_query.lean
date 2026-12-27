@@ -6,10 +6,10 @@ public import FictionetCore.Groups.addresses_Address_v4
 public import FictionetCore.Groups.addresses_Address_v6
 public import FictionetInterfaceDatagrams.Groups.Query
 public import FictionetInterfaceDatagrams.Groups.Reply
-public import FictionetLayerUdp.Groups.LENGTH4_MAX
-public import FictionetLayerUdp.Groups.LENGTH6_MAX
 public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
+public import FictionetLayerUdp.Groups.LENGTH4_MAX
+public import FictionetLayerUdp.Groups.LENGTH6_MAX
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.memory_Config
 public section
@@ -27,9 +27,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::query]:

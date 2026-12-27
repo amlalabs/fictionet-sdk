@@ -3,16 +3,18 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
+use fictionet_core::layer::{Arrival, Layer, Learns, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, DfMode, IpSend, LinkCast,
-    SendRefusal, Specific, Up, Upward,
+    Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, DfMode, Errored, IcmpMessage,
+    IpSend, LinkCast, SendRefusal, Specific, TooBig, Up, Upward,
 };
 use fictionet_layer_udp::{ConnectedUdp, Peer};
 
 const INNER: u8 = 6;
 const LEFT: Address = Address::V4([10, 0, 0, 1]);
 const RIGHT: Address = Address::V4([10, 0, 0, 2]);
+/// The first octets of a datagram the binding carried.
+const INSIDE: [u8; 8] = *b"segment.";
 const OUTER_LEFT: Peer = Peer {
     address: Address::V4([10, 0, 0, 3]),
     port: 10003,
@@ -44,13 +46,35 @@ fn request(payload: u32) -> IpSend<u32, ()> {
     }
 }
 
+/// The endpoints of a packet from `source` to `destination`.
+fn ends(source: Address, destination: Address) -> DatagramEndpoints {
+    match (source, destination) {
+        (Address::V4(source), Address::V4(destination)) => DatagramEndpoints::V4 {
+            source: u32::from_be_bytes(source),
+            destination: u32::from_be_bytes(destination),
+        },
+        (Address::V6(source), Address::V6(destination)) => DatagramEndpoints::V6 {
+            source: u128::from_be_bytes(source),
+            destination: u128::from_be_bytes(destination),
+        },
+        _ => panic!("one family"),
+    }
+}
+
+/// A UDP endpoint on IPv6.
+fn peer6(last: u8, port: u16) -> Peer {
+    let mut octets = [0xfd; 16];
+    octets[15] = last;
+    Peer {
+        address: Address::V6(octets),
+        port,
+    }
+}
+
 fn outer(packet: &[u8]) -> Datagram<&[u8]> {
     Datagram {
         packet,
-        endpoints: DatagramEndpoints::V4 {
-            source: u32::from_be_bytes([10, 0, 0, 3]),
-            destination: u32::from_be_bytes([10, 0, 0, 4]),
-        },
+        endpoints: ends(OUTER_LEFT.address, OUTER_RIGHT.address),
         traffic_class: 0,
         delivery: DatagramDelivery::Unicast,
         source_class: DatagramSource::Unicast,
@@ -142,4 +166,214 @@ fn refusals_carry_the_inner_capacity() {
         Layer::header(&mut left, &wrong),
         Sending::Never(SendRefusal::Arguments)
     ));
+}
+
+/// What a binding hands up of an ICMP error: the protocol and endpoints it is
+/// for, the message, and the octets quoted.
+type HandedUp = (u8, (Address, Address), IcmpMessage, Vec<u8>);
+
+/// Hands `left` the ICMP error `icmp` about a datagram from `from` to `to`
+/// with this Checksum field, which carried `INSIDE`.
+fn error_about(
+    left: &mut ConnectedUdp,
+    (from, to): (Peer, Peer),
+    checksum: u16,
+    icmp: IcmpMessage,
+) -> Option<HandedUp> {
+    let ipv6 = matches!(to.address, Address::V6(_));
+    let header_len = if ipv6 { 40 } else { 20 };
+    let upper = 8 + header_len;
+    let mut packet = vec![0u8; upper];
+    for field in [from.port, to.port, 8 + INSIDE.len() as u16, checksum] {
+        packet.extend(field.to_be_bytes());
+    }
+    packet.extend(INSIDE);
+    let arrival = Takes::arrive(
+        left,
+        1,
+        Up::Upward(Upward::Error {
+            protocol: 17,
+            e: Errored {
+                packet: &packet,
+                control_endpoints: ends(to.address, from.address),
+                quoted_endpoints: ends(from.address, to.address),
+                quoted_ip_len: if ipv6 { 0 } else { 100 },
+                quoted_header_len: header_len as u16,
+                icmp,
+                start: 0,
+                upper: upper as u32,
+                end: packet.len() as u32,
+                protocol: 17,
+                hop_limit: 64,
+                fragment_header: false,
+                specific: Specific::Destination,
+            },
+        }),
+    );
+    match arrival {
+        Arrival::Done => None,
+        Arrival::Up(Up::Upward(Upward::Error { protocol, e })) => {
+            assert_eq!(e.protocol, protocol);
+            let between = e.quoted_endpoints.addresses();
+            Some((protocol, between, e.message(), e.quoted().to_vec()))
+        }
+        _ => panic!("an error goes up as an error"),
+    }
+}
+
+/// Hands `left` a router's Fragmentation Needed or Packet Too Big about a
+/// datagram from `from` to `to`, with next-hop MTU `mtu`, and takes what
+/// `left` learned of the path.
+fn path_error(left: &mut ConnectedUdp, from: Peer, to: Peer, mtu: u32) -> Option<TooBig> {
+    let (kind, code) = if matches!(to.address, Address::V6(_)) {
+        (2, 0)
+    } else {
+        (3, 4)
+    };
+    let rest = mtu.to_be_bytes();
+    error_about(left, (from, to), 1, IcmpMessage { kind, code, rest });
+    left.learned()
+}
+
+#[test]
+fn a_path_error_lowers_the_limit_of_its_own_flow_alone() {
+    let (mut left, _) = pair(1_000);
+    let port = |peer: Peer| Peer { port: 9, ..peer };
+    let address = |peer: Peer| Peer {
+        address: LEFT,
+        ..peer
+    };
+    for (from, to) in [
+        (port(OUTER_LEFT), OUTER_RIGHT),
+        (OUTER_LEFT, port(OUTER_RIGHT)),
+        (address(OUTER_LEFT), OUTER_RIGHT),
+        (OUTER_LEFT, address(OUTER_RIGHT)),
+    ] {
+        assert!(path_error(&mut left, from, to, 68).is_none());
+        assert!(matches!(left.header(&request(992)), Sending::Now(_)));
+    }
+    let lesson = path_error(&mut left, OUTER_LEFT, OUTER_RIGHT, 68).unwrap();
+    assert_eq!((lesson.destination, lesson.mtu), (OUTER_RIGHT.address, 68));
+    assert!(left.learned().is_none(), "the lesson is taken once");
+    assert!(matches!(
+        left.header(&request(41)),
+        Sending::Never(SendRefusal::TooLarge(40))
+    ));
+}
+
+#[test]
+fn a_path_error_keeps_the_least_mtu_of_ipv4() {
+    let (mut left, _) = pair(1_000);
+    path_error(&mut left, OUTER_LEFT, OUTER_RIGHT, 28);
+    assert!(matches!(left.header(&request(40)), Sending::Now(_)));
+    assert!(matches!(
+        left.header(&request(41)),
+        Sending::Never(SendRefusal::TooLarge(40))
+    ));
+}
+
+#[test]
+fn a_path_error_below_the_least_mtu_of_ipv6_is_ignored() {
+    let (local, remote) = (peer6(3, 10003), peer6(4, 10004));
+    let mut left = ConnectedUdp::new(local, remote, LEFT, RIGHT, INNER, 1_400).unwrap();
+    path_error(&mut left, local, remote, 1_279);
+    assert!(matches!(left.header(&request(1_392)), Sending::Now(_)));
+    path_error(&mut left, local, remote, 1_280);
+    assert!(matches!(
+        left.header(&request(1_233)),
+        Sending::Never(SendRefusal::TooLarge(1_232))
+    ));
+}
+
+#[test]
+fn a_datagram_without_a_checksum_is_taken_over_ipv4_alone() {
+    for (from, to, taken) in [
+        (OUTER_LEFT, OUTER_RIGHT, true),
+        (peer6(3, 10003), peer6(4, 10004), false),
+    ] {
+        let binding = ConnectedUdp::new(to, from, RIGHT, LEFT, INNER, 1_000).unwrap();
+        let mut frame = [0u8; 12];
+        frame[0..2].copy_from_slice(&from.port.to_be_bytes());
+        frame[2..4].copy_from_slice(&to.port.to_be_bytes());
+        frame[5] = 12;
+        let mut takes = |checksum: u8| {
+            frame[7] = checksum;
+            let arrived = Datagram {
+                endpoints: ends(from.address, to.address),
+                ..outer(&frame)
+            };
+            binding.receive(arrived).is_some()
+        };
+        assert_eq!(takes(0), taken);
+        assert!(!takes(1), "a wrong checksum");
+    }
+}
+
+#[test]
+fn an_icmp_error_goes_up_as_one_about_the_carried_datagram() {
+    let (local6, remote6) = (peer6(3, 10003), peer6(4, 10004));
+    let other = |peer: Peer| Peer { port: 9, ..peer };
+    for (local, remote, messages) in [
+        (
+            OUTER_LEFT,
+            OUTER_RIGHT,
+            [(3, 3), (3, 1), (3, 4), (11, 0), (12, 0)],
+        ),
+        (local6, remote6, [(1, 4), (1, 3), (2, 0), (3, 0), (4, 0)]),
+    ] {
+        let mut left = ConnectedUdp::new(local, remote, LEFT, RIGHT, INNER, 1_400).unwrap();
+        let ipv4 = matches!(local.address, Address::V4(_));
+        let message = |(kind, code)| IcmpMessage {
+            kind,
+            code,
+            rest: [0, 0, 5, 0],
+        };
+        for icmp in messages.map(message) {
+            let up = Some((INNER, (LEFT, RIGHT), icmp, INSIDE.to_vec()));
+            assert_eq!(error_about(&mut left, (local, remote), 1, icmp), up);
+            for pair in [
+                (other(local), remote),
+                (local, other(remote)),
+                (remote, local),
+            ] {
+                assert_eq!(error_about(&mut left, pair, 1, icmp), None);
+            }
+            // The binding sends no zero checksum: over IPv6 the quote is not
+            // its own (RFC 6936 section 4, item 10).
+            let unchecked = error_about(&mut left, (local, remote), 0, icmp);
+            assert_eq!(unchecked.is_some(), ipv4);
+        }
+        // Source Quench is an ICMPv4 message (RFC 6633 section 5).
+        if ipv4 {
+            let quench = error_about(&mut left, (local, remote), 1, message((4, 0)));
+            assert_eq!(quench, None);
+        }
+    }
+}
+
+#[test]
+fn a_datagram_from_a_loopback_address_outside_the_host_is_dropped() {
+    let peer = |address, port| Peer { address, port };
+    let mut loopback6 = [0; 16];
+    loopback6[15] = 1;
+    for (from, to) in [
+        (peer(Address::V4([127, 0, 0, 1]), 10_002), OUTER_LEFT),
+        (peer(Address::V6(loopback6), 10_004), peer6(3, 10_003)),
+    ] {
+        let sender = ConnectedUdp::new(from, to, LEFT, RIGHT, INNER, 1_400).unwrap();
+        let binding = ConnectedUdp::new(to, from, RIGHT, LEFT, INNER, 1_400).unwrap();
+        let mut frame = [0; 9];
+        let (header, payload) = frame.split_at_mut(8);
+        assert!(sender.write_header(&request(1), header, payload));
+        let takes = |from_outside| {
+            let arrived = Datagram {
+                endpoints: ends(from.address, to.address),
+                from_outside,
+                ..outer(&frame)
+            };
+            binding.receive(arrived).is_some()
+        };
+        assert!(takes(false), "the host sends to itself");
+        assert!(!takes(true), "RFC 1122 4.1.3.6");
+    }
 }

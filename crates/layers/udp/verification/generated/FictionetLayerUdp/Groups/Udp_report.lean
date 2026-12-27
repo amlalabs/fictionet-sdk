@@ -16,11 +16,11 @@ public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_specific_
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
+public import FictionetLayerUdp.Groups.zero_checksum
 public import FictionetLayerUdp.Groups.PROTOCOL
 public import FictionetLayerUdp.Groups.Socket_receive_port
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.memory_Config
-public import FictionetLayerUdp.Groups.zero_checksum
 public import FictionetLayerUdp.Groups.Udp_own
 public import FictionetLayerUdp.Groups.Udp_sender_loop
 public section
@@ -38,9 +38,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::report]:

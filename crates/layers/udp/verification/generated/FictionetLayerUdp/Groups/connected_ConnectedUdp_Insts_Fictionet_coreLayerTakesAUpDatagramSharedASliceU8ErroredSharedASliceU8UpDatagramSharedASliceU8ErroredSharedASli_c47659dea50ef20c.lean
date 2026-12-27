@@ -35,9 +35,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_udp::connected::ConnectedUdp}::arrive]:
     Source: 'crates/layers/udp/src/connected.rs'
@@ -76,8 +73,14 @@ def
     | fictionet_interface_datagrams.Upward.Error i e =>
       match i with
       | 17#uscalar =>
-        let self1 ← connected.ConnectedUdp.path_error self e
-        ok (fictionet_core.layer.Arrival.Done, self1)
+        let (o, self1) ← connected.ConnectedUdp.path_error self e
+        match o with
+        | none => ok (fictionet_core.layer.Arrival.Done, self1)
+        | some e1 =>
+          ok (fictionet_core.layer.Arrival.Up
+            (fictionet_interface_datagrams.Up.Upward
+            (fictionet_interface_datagrams.Upward.Error self1.protocol e1)),
+            self1)
       | _ => ok (fictionet_core.layer.Arrival.Done, self)
   | fictionet_interface_datagrams.Up.ProbeDue _ _ =>
     ok (fictionet_core.layer.Arrival.Done, self)

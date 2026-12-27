@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Learns
 public import FictionetInterfaceDatagrams.Groups.TooBig
-public import FictionetLayerUdp.Groups.core_mem_take
-public import FictionetLayerUdp.Groups.core_option_Option_Insts_CoreDefaultDefault_default
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,9 +20,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::connected::{impl fictionet_core::layer::Learns<fictionet_interface_datagrams::TooBig> for fictionet_layer_udp::connected::ConnectedUdp}::learned]:
     Source: 'crates/layers/udp/src/connected.rs'
@@ -34,9 +29,7 @@ def connected.ConnectedUdp.Insts.Fictionet_coreLayerLearnsTooBig.learned
   Result ((Option fictionet_interface_datagrams.TooBig) ×
     connected.ConnectedUdp)
   := do
-  let (o, o1) ←
-    core.mem.take (core.option.Option.Insts.CoreDefaultDefault
-      fictionet_interface_datagrams.TooBig) self.outer_lesson
+  let (o, o1) := core.option.Option.take self.outer_lesson
   ok (o, { self with outer_lesson := o1 })
 
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl fictionet_core::layer::Learns<fictionet_interface_datagrams::TooBig> for fictionet_layer_udp::connected::ConnectedUdp}]

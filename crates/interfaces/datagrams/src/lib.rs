@@ -954,14 +954,19 @@ impl<'a> Errored<&'a [u8]> {
     }
 
     /// The reported transport-octet limit, when the error contains an MTU.
+    ///
+    /// An IPv4 MTU counts as at least 68 octets (RFC 1191 section 3), and an
+    /// IPv6 one below 1280 is discarded (RFC 8201 section 4).
     #[must_use]
     pub const fn transport_limit(self) -> Option<u32> {
-        match self.too_big() {
-            Some(report) if report.mtu != 0 => {
-                Some(report.mtu.saturating_sub(self.quoted_header_len as u32))
-            }
-            _ => None,
+        let Some(TooBig { mtu, .. }) = self.too_big() else {
+            return None;
+        };
+        if mtu == 0 || (self.ipv6() && mtu < 1280) {
+            return None;
         }
+        let mtu = if mtu < 68 { 68 } else { mtu };
+        Some(mtu.saturating_sub(self.quoted_header_len as u32))
     }
 
     /// The ICMP type, code and type-specific octets.
