@@ -726,6 +726,48 @@ fn zone_rules_are_kept() {
     assert_eq!(s.records(), before);
 }
 
+/// RFC 6672 section 2.3: "DNAME RRs MUST NOT appear at the same owner name
+/// as an NS RR unless the owner name is the zone apex".
+#[test]
+fn a_dname_and_an_ns_record_share_only_the_origin() {
+    let (zone, cut) = (name("example."), name("d.example."));
+    let (ns, target) = (name("ns.other."), name("target.test."));
+    for (first, second) in [((NS, &ns), (DNAME, &target)), ((DNAME, &target), (NS, &ns))] {
+        let mut s = server();
+        let z = s
+            .add_zone(
+                &zone,
+                1,
+                600,
+                &soa("ns.other.", 60),
+                rec(&zone, NS, 600, &ns),
+            )
+            .expect("the zone");
+        s.add_record(z, rec(&cut, first.0, 600, first.1))
+            .expect("the first record");
+        let before = s.records();
+        assert_eq!(
+            s.add_record(z, rec(&cut, second.0, 600, second.1)),
+            Err(Refusal::Conflict)
+        );
+        assert_eq!(s.records(), before);
+    }
+    let mut s = server();
+    let z = s
+        .add_zone(
+            &zone,
+            1,
+            600,
+            &soa("ns.other.", 60),
+            rec(&zone, NS, 600, &ns),
+        )
+        .expect("the zone");
+    s.add_record(z, rec(&zone, DNAME, 600, &target))
+        .expect("a DNAME at the origin");
+    s.add_record(z, rec(&zone, NS, 600, &name("ns2.other.")))
+        .expect("an NS record beside it");
+}
+
 #[test]
 fn child_zone_shares_the_cut() {
     let mut s = server();
