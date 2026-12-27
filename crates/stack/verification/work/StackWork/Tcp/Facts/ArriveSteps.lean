@@ -57,10 +57,10 @@ theorem arrive_row_work (mem : memory.Memory M Bf Rn Rw Ow) (R E F S V L : Nat) 
     unfold ArriveSized at h ⊢
     rw [he, hs, hf]
     exact h
-  row row key decoded seg bytes network sp dp ce tw now h hL :=
+  row row key _ decoded seg bytes network sp dp ce tw now h hL :=
     (arrive_row_with_bounded _ _ _ _ row key decoded seg bytes network sp dp ce tw now
       (S := S) (V := V) h.1 h.2.1 h.2.2 hL).mono (by unfold arriveRowStepsBound; omega)
-  row_mtu row key decoded seg bytes network sp dp ce tw now mtu h hL :=
+  row_mtu row key _ decoded seg bytes network sp dp ce tw now mtu h hL :=
     (arrive_row_with_mtu_bounded _ _ _ _ row key decoded seg bytes network sp dp ce tw now mtu
       (S := S) (V := V) h.1 h.2.1 h.2.2 hL).mono (by unfold arriveRowStepsBound; omega)
   una row ack stamps h :=

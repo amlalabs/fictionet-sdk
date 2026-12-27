@@ -71,7 +71,7 @@ partial def rowWorkCloseCore (hr hT : Ident) (hk? : Option Ident) (depth : Nat) 
       for hrun in runs do
         let s ← saveState
         try
-          evalTactic (← `(tactic| refine $hk _ _ _ _ _ _ ?_ $hrun))
+          evalTactic (← `(tactic| refine $hk _ _ _ _ _ _ _ ?_ $hrun))
           rowWorkCloseCore hr hT hk? (depth - 1)
           return
         catch _ => s.restore

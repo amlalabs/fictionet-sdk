@@ -141,8 +141,8 @@ spec TcpProtoSpec.Core.Segment TcpProtoSpec.IpVersion 4570608075572283569
 spec TcpProtoSpec.Endpoint.Mandatory TcpProtoSpec.IsnClockDrivenOk 6802016125277933287
 spec TcpProtoSpec.Endpoint.Mandatory TcpProtoSpec.IsnClockDrivenOkWith 7633038384477464266
 spec TcpProtoSpec.Core.Config TcpProtoSpec.IsnClockIndependent 6299615667285063461
-spec TcpProtoSpec.Core.Config TcpProtoSpec.IsnClockOk 15299162756653161568
-spec TcpProtoSpec.Core.Should TcpProtoSpec.IsnFormulaOk 18309663316977923264
+spec TcpProtoSpec.Core.Config TcpProtoSpec.IsnClockOk 262792446113023202
+spec TcpProtoSpec.Core.Should TcpProtoSpec.IsnFormulaOk 17290713156236687676
 spec TcpProtoSpec.Core.Config TcpProtoSpec.IsnKeyedOk 12989544662000921970
 spec TcpProtoSpec.Endpoint.KeepAlive TcpProtoSpec.KeepAliveOk 6568512520049800909
 framework RfcFormTcp TcpProtoSpec.Linked 2658819973338061799
@@ -384,7 +384,7 @@ spec TcpProtoSpec.Core.RecvState TcpProtoSpec.isProbe 11717884514997259752
 spec TcpProtoSpec.Endpoint.Ecn TcpProtoSpec.isRecoveryDeflation 17200582570910854646
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.isSackDupAck 15796750722918227068
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.isTwSynDrop 14081220623024702490
-spec TcpProtoSpec.Core.Config TcpProtoSpec.isnCountsPerMs 69349287075693338
+spec TcpProtoSpec.Core.Config TcpProtoSpec.isnMicrosPerCount 7308589242456108156
 spec TcpProtoSpec.Core.Log TcpProtoSpec.keepAliveForm 552796911466544530
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.keepAliveNow 10537976184440537017
 spec TcpProtoSpec.Endpoint.TimeoutClose TcpProtoSpec.keepAlivesUnanswered 10443038429026838874
