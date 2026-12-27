@@ -1024,19 +1024,20 @@ const fn clock_finish(
         return Err(Error::Time);
     }
     let local = hour * 60 + minute;
-    let (utc_minute, utc_last_day) = if negative {
+    if negative {
         let sum = local + offset;
         if sum < 1440 {
-            (sum, day == days)
-        } else {
-            (sum - 1440, day + 1 == days)
+            if sum == 1439 && day == days {
+                return Ok(());
+            }
+        } else if sum - 1440 == 1439 && day + 1 == days {
+            return Ok(());
         }
     } else if local >= offset {
-        (local - offset, day == days)
-    } else {
-        (local + 1440 - offset, day == 1)
-    };
-    if (utc_minute == 23 * 60 + 59) & utc_last_day {
+        if local - offset == 1439 && day == days {
+            return Ok(());
+        }
+    } else if local + 1440 - offset == 1439 && day == 1 {
         return Ok(());
     }
     Err(Error::Time)

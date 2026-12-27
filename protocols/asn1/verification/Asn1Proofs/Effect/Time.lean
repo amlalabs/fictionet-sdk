@@ -106,29 +106,33 @@ theorem clock_finish_effect (clock day days : U64) (utc : Bool) :
           obtain ⟨loc, hloc, hlocv⟩ := Library.ok_of_spec (U64.add_spec (x := i1) (y := mi) (by scalar_tac))
           have hge0 : loc ≥ 0#u64 := by scalar_tac
           obtain ⟨u, hu, huv⟩ := Library.ok_of_spec (U64.sub_spec (x := loc) (y := 0#u64) (by scalar_tac))
-          obtain ⟨m23, hm23, hm23v⟩ := Library.ok_of_spec (U64.mul_spec (x := 23#u64) (y := 60#u64) (by scalar_tac))
-          obtain ⟨a59, ha59, ha59v⟩ := Library.ok_of_spec (U64.add_spec (x := m23) (y := 59#u64) (by scalar_tac))
-          simp only [hi1, hloc, hge0, hu, hm23, ha59, ↓reduceIte, bind_tc_ok, bind_ok]
+          simp only [hi1, hloc, hge0, hu, ↓reduceIte, bind_tc_ok, bind_ok]
           have huv_eq : u.val = h.val * 60 + mi.val := by scalar_tac
-          have ha59_eq : a59.val = 1439 := by scalar_tac
-          have hiff : (u = a59) ↔ (clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59) := by
+          have hiff : (u = 1439#u64) ↔ (clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59) := by
             rw [eq_iff_val]
+            have : (1439#u64 : U64).val = 1439 := rfl
             omega
-          by_cases hlast : u = a59 ∧ day = days
-          · obtain ⟨hu1439, hdd⟩ := hlast
+          by_cases hu1439 : u = 1439#u64
+          · simp only [hu1439, ↓reduceIte]
             have ⟨h23, m59⟩ := hiff.mp hu1439
-            simp [hu1439, hdd, hutcF, show clock.val % 100 = 60 by omega, h23, m59,
-              show clock.val / 10000 ≤ 23 by omega, show clock.val / 100 % 100 ≤ 59 by omega]
-          · have hbf : ((u = a59) && (day = days)) = false := by
-              cases hb1 : decide (u = a59) <;> cases hb2 : decide (day = days) <;> simp_all
-            rw [hbf]
-            simp only [Bool.false_eq_true, ↓reduceIte]
+            by_cases hdd : day = days
+            · simp [hdd, hutcF, show clock.val % 100 = 60 by omega, h23, m59,
+                show clock.val / 10000 ≤ 23 by omega, show clock.val / 100 % 100 ≤ 59 by omega]
+            · simp only [hdd, ↓reduceIte]
+              have hno : ¬ (clock.val % 100 < 60 ∨ (utc = false ∧ clock.val % 100 = 60 ∧
+                  clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59 ∧ day = days)) := by
+                intro hok
+                rcases hok with hlt60 | ⟨_, _, _, _, hdd'⟩
+                · omega
+                · exact hdd hdd'
+              simp [hno]
+          · simp only [hu1439, ↓reduceIte]
             have hno : ¬ (clock.val % 100 < 60 ∨ (utc = false ∧ clock.val % 100 = 60 ∧
                 clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59 ∧ day = days)) := by
               intro hok
-              rcases hok with hlt60 | ⟨_, _, h23, m59, hdd⟩
+              rcases hok with hlt60 | ⟨_, _, h23, m59, _⟩
               · omega
-              · exact hlast ⟨hiff.mpr ⟨h23, m59⟩, hdd⟩
+              · exact hu1439 (hiff.mpr ⟨h23, m59⟩)
             simp [hno]
 
 theorem full_year_effect (y : U64) (hy : y.val < 1000000) (utc : Bool) :
