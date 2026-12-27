@@ -33,6 +33,11 @@ theorem PublicTextStood.same (same : next = host) : PublicTextStood m host next 
   subst same
   exact .later .refl steps
 
+/-- The TCP host is given another time in microseconds. -/
+theorem PublicTextStood.clocked (micros : U64) : PublicTextStood m host { host with micros } [] := by
+  rw [PublicTextStood, List.append_nil]
+  exact .of_call (fun _ timed => timed) fun _ _ from_ => from_
+
 /-- Between two hosts that have the interface's device MTU. -/
 theorem PublicTextStood.of_synced {state : p.State} (synced : PublicSynced p state m)
     (mtu : next.device_mtu = m.base.mtu)
