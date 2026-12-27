@@ -179,8 +179,8 @@ def tooLargeChosenBound (F R : Nat) : Nat := 10000 + 30 * F + 3 * R
 /-- One row's `plan_row`: a first SYN's ISS seated (its SipHash over the
 four-tuple at most `309` steps), one plan (`planBound`) and at most one
 build, whose header writes each of the `E` early runs (`8 * E`); the rest of
-its fixed steps, the build's included, at most `450`. -/
-def planRowBound (R E F S : Nat) : Nat := 450 + planBound R F S + 8 * E
+its fixed steps, a wait resumed and the build included, at most `452`. -/
+def planRowBound (R E F S : Nat) : Nat := 452 + planBound R F S + 8 * E
 
 /-- One `Tcp.offer`: the row read, ticked unless it was put off below and its
 user timeout is not reached (`151` steps), planned at most twice (a restart
