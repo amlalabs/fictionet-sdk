@@ -8,6 +8,7 @@
 //! - [`engines`]: the protocol engines that run over the sockets.
 //! - [`net`]: a host of link, IP, UDP and TCP and its sockets, as one
 //!   network.
+//! - [`router`]: a router between ports, with rules a program writes.
 //! - [`wire`]: the wire between hosts.
 //! - [`codec`] (the codec building blocks and the byte parsers,
 //!   `codec::Parse`), [`crypto`], [`kdf`], [`pz`] and
@@ -19,7 +20,7 @@
 //!     byte_stream, datagrams, datagrams_with_ports, frames, packets, sockets, streams,
 //! };
 //! use fictionet::protocols::{charsets, domain_names, httpsig, jose, json};
-//! use fictionet::{net, wire};
+//! use fictionet::{net, router, wire};
 //! ```
 //!
 //! The stack and its layers are under [`net`], and not re-exported:
@@ -39,6 +40,7 @@ pub use fictionet_crypto as crypto;
 pub use fictionet_kdf as kdf;
 pub use fictionet_net as net;
 pub use fictionet_pz as pz;
+pub use fictionet_router as router;
 pub use fictionet_simd as simd;
 #[cfg(feature = "rustls")]
 pub use fictionet_tls_rustls as tls_rustls;
