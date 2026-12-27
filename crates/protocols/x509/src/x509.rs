@@ -1619,6 +1619,111 @@ mod tests {
         refused(Kind::Rdn, &tlv(0x31, &[]));
         refused(Kind::Name, &sequence(&[&tlv(0x31, &[])]));
     }
+    fn emit_tbs_cert_list(
+        sig_alg: &[u8],
+        authority: &[u8],
+        updated: &[u8],
+        revoked: &[u8],
+    ) -> Result<Vec<u8>, Error> {
+        let mut source = Vec::new();
+        let mut push = |part: &[u8]| {
+            let start = source.len();
+            source.extend_from_slice(part);
+            Span {
+                start,
+                end: source.len(),
+            }
+        };
+        let fields = TbsCertList {
+            version: Span::EMPTY,
+            signature: push(sig_alg),
+            issuer: push(authority),
+            this_update: push(updated),
+            next_update: Span::EMPTY,
+            revoked: push(revoked),
+            extensions: Span::EMPTY,
+        };
+        let emitted = fields.emitter(&source)?;
+        Ok(same_in_any_room(|| emitted.clone()))
+    }
+    #[test]
+    fn x509_crl_accepts_absent_and_nonempty_revoked_certificates() -> Result<(), Error> {
+        let sig_alg = alg(oid::ED25519, &[]);
+        let authority = name(b"ca");
+        let updated = time();
+        let sig = tlv(3, &[0, 7]);
+        let one_revoked = sequence(&[&sequence(&[&tlv(2, &[1]), &updated])]);
+
+        let tbs_absent = sequence(&[&sig_alg, &authority, &updated]);
+        let tbs_one = sequence(&[&sig_alg, &authority, &updated, &one_revoked]);
+        for (tbs_wire, revoked) in [(&tbs_absent, &[][..]), (&tbs_one, one_revoked.as_slice())] {
+            let crl_wire = sequence(&[tbs_wire.as_slice(), &sig_alg, &sig]);
+            cuts(Kind::TbsCertList, tbs_wire)?;
+            cuts(Kind::Crl, &crl_wire)?;
+            assert_eq!(
+                view::read(
+                    &mut TbsCertList::parser(),
+                    tbs_wire,
+                    0,
+                    &mut Tree::default(),
+                )?,
+                tbs_wire.len()
+            );
+            assert_eq!(
+                view::read(&mut Crl::parser(), &crl_wire, 0, &mut Tree::default())?,
+                crl_wire.len()
+            );
+            assert_eq!(
+                emit_tbs_cert_list(&sig_alg, &authority, &updated, revoked)?,
+                *tbs_wire
+            );
+        }
+        Ok(())
+    }
+    #[test]
+    fn x509_crl_forbids_empty_revoked_certificates() {
+        let sig_alg = alg(oid::ED25519, &[]);
+        let authority = name(b"ca");
+        let updated = time();
+        let sig = tlv(3, &[0, 7]);
+        let empty_revoked = sequence(&[]);
+        let tbs_empty = sequence(&[&sig_alg, &authority, &updated, &empty_revoked]);
+        let crl_empty = sequence(&[&tbs_empty, &sig_alg, &sig]);
+
+        refused(Kind::TbsCertList, &tbs_empty);
+        refused(Kind::Crl, &crl_empty);
+        assert!(matches!(
+            view::read(
+                &mut TbsCertList::parser(),
+                &tbs_empty,
+                0,
+                &mut Tree::default(),
+            ),
+            Err(Error::Shape)
+        ));
+        assert!(matches!(
+            view::read(&mut Crl::parser(), &crl_empty, 0, &mut Tree::default()),
+            Err(Error::Shape)
+        ));
+        assert!(matches!(
+            emit_tbs_cert_list(&sig_alg, &authority, &updated, &empty_revoked),
+            Err(Error::Shape)
+        ));
+
+        let v2_empty = sequence(&[
+            &tlv(2, &[1]),
+            &sig_alg,
+            &authority,
+            &updated,
+            &empty_revoked,
+            &tlv(
+                0xa0,
+                &sequence(&[&extension(oid::CRL_NUMBER, false, &tlv(2, &[1]))]),
+            ),
+        ]);
+        refused(Kind::TbsCertList, &v2_empty);
+        refused(Kind::Crl, &sequence(&[&v2_empty, &sig_alg, &sig]));
+    }
     #[test]
     fn x509_basic_constraints_and_named_bits_obey_their_value_rules() {
         refused(Kind::BasicConstraints, &sequence(&[&tlv(1, &[0])]));
@@ -3703,8 +3808,8 @@ impl Frame {
             AuthorityKeyIdentifier, Certificate, CertificateExtensions, Crl, CrlDistributionPoints,
             CrlExtensions, DistributionPoint, DistributionPointName, ExplicitVersion,
             ExtendedKeyUsage, Extension, Extensions, GeneralName, GeneralNames, IssuerAltName,
-            OtherValue, PublicKeyInfo, Rdn, RelativeName, RevokedCertificate, SubjectAltName,
-            TbsCertList, TbsCertificate, Validity,
+            OtherValue, PublicKeyInfo, Rdn, RelativeName, Revoked, RevokedCertificate,
+            SubjectAltName, TbsCertList, TbsCertificate, Validity,
         };
         match self.kind {
             Certificate | Crl | Extension => self.next == 3,
@@ -3731,7 +3836,8 @@ impl Frame {
             | IssuerAltName
             | GeneralNames
             | CrlDistributionPoints
-            | AuthorityInfoAccess => self.count != 0,
+            | AuthorityInfoAccess
+            | Revoked => self.count != 0,
             DistributionPoint => present(self.fields[0]) | present(self.fields[2]),
             AuthorityKeyIdentifier => present(self.fields[1]) == present(self.fields[2]),
             _ => true,

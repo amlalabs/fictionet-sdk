@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::complete]:
-    Source: 'crates/protocols/x509/src/x509.rs' -/
+    Source: 'protocols/x509/src/x509.rs' -/
 def x509.Frame.complete (self : x509.Frame) : Result Bool := do
   match self.kind with
   | x509.Kind.Certificate => ok (self.next = 3#usize)
@@ -84,7 +84,7 @@ def x509.Frame.complete (self : x509.Frame) : Result Bool := do
   | x509.Kind.ExplicitVersion => ok (self.next = 1#usize)
   | x509.Kind.CertificateExtensions => ok (self.next = 1#usize)
   | x509.Kind.CrlExtensions => ok (self.next = 1#usize)
-  | x509.Kind.Revoked => ok true
+  | x509.Kind.Revoked => ok (self.count != 0#usize)
   | x509.Kind.GeneralNames => ok (self.count != 0#usize)
   | x509.Kind.RelativeName => ok (self.count != 0#usize)
   | x509.Kind.OtherValue => ok (self.next = 1#usize)
