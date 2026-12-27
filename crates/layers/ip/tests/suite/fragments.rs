@@ -1497,7 +1497,7 @@ fn an_ipv4_fragment_with_no_data_is_dropped() {
     let out = drain(&mut l, 61_000);
     assert_eq!(out.len(), 1);
     assert_eq!((out[0][20], out[0][21]), (11, 1));
-    assert_eq!(&out[0][28..], &first[..28], "its header and eight octets");
+    assert_eq!(out[0][28..], first, "the first fragment that has data");
 }
 
 /// One that comes while fragments of its datagram are on hand ends that
@@ -1927,6 +1927,40 @@ fn a_destination_unreachable_quotes_as_much_as_576_octets_hold() {
                 assert_eq!(internet(&out[0][..20]), 0);
                 assert_eq!(internet(&out[0][20..]), 0);
             }
+        }
+    }
+}
+
+/// A Time Exceeded quotes as much of the first fragment, as it came, as 576 octets and the path's
+/// MTU hold, like a Destination Unreachable, whatever other fragments came.
+#[test]
+fn a_time_exceeded_quotes_as_much_as_576_octets_hold() {
+    for path in [560, 576, 1500] {
+        for data in [8, 16, 512, 528, 1000] {
+            let mut l = ip();
+            l.path_too_big(
+                0,
+                fictionet_interface_datagrams::TooBig {
+                    destination: Address::v4(YOU),
+                    mtu: path,
+                    quoted: (1501, 20),
+                },
+            );
+            let first = frag4(17, 16, 0, true, 0, &counting(data));
+            let later = frag4(17, 16, (data / 8 + 1) as u16, true, 0, &[0xee; 16]);
+            assert!(done(l.arrive(0, v4in(&later))));
+            assert!(done(l.arrive(1, v4in(&first))));
+            assert!(done(l.arrive(2, v4in(&first))));
+            let out = drain(&mut l, 60_000);
+            assert_eq!(out.len(), 1, "path MTU {path}, {data} octets of data");
+            assert_eq!((out[0][20], out[0][21]), (11, 1));
+            let quoted = first.len().min((path as usize).min(576) - 28);
+            assert_eq!(
+                &out[0][28..],
+                &first[..quoted],
+                "path MTU {path}, {data} octets of data"
+            );
+            assert_eq!(internet(&out[0][20..]), 0);
         }
     }
 }
