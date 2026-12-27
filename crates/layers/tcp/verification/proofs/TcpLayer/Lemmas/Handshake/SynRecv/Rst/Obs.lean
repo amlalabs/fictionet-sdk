@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -205,8 +206,12 @@ theorem ecn_observers_snoc_quiet :
   have hsn : x.seg.isNonEcnSetup = false := by simp [Segment.isNonEcnSetup, Segment.isSyn, hq.syn]
   refine ⟨?_, ?_, ?_, ?_, eceOn_snoc_sent p x⟩
   · rw [ectEver_snoc_sent]; simp [hq.ect]
-  · unfold ecnMayMark; rw [txs_snoc_sent, peerSyns_snoc_sent]; simp [hse, hsn]
-  · unfold ecnRequired; rw [txs_snoc_sent, peerSyns_snoc_sent]; simp [hse]
+  · unfold ecnMayMark
+    rw [TcpLayerEcnRefused.ecnRefused_snoc (peerSyns_snoc_sent p x) rfl, txs_snoc_sent, peerSyns_snoc_sent]
+    simp [hse, hsn]
+  · unfold ecnRequired
+    rw [TcpLayerEcnRefused.ecnRefused_snoc (peerSyns_snoc_sent p x) rfl, txs_snoc_sent]
+    simp [hse]
   · rw [cwrPending_snoc_sent]; simp [newData, hq.rst]
 
 theorem sentAcks_snoc_quiet : sentAcks a (p ++ [.sent x]) = sentAcks a p := by

@@ -221,11 +221,7 @@ theorem goRowReads : (GoRowReads cookieKey deviceMtu) := by
         (fun _ => show row.send.iss.val < row.send.max.val by omega) on
     have hcw := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
     have after := (keeps x rfl rfl).2 stays old
-    rw [hproto]
-    unfold TcpProtoSpec.ecnMayMark at after ⊢
-    rw [TcpLayerTopDataGeneralGoAckObs.txs_cwnd _ _ hcw,
-      TcpLayerTopCloseArriveClosingGoRest.peerSyns_cwnd _ _ hcw]
-    exact after
+    rwa [hproto, TcpLayerTopCloseArriveClosingGoRest.ecnMayMark_cwnd _ _ hcw]
   case shift_off =>
     intro _ _ off
     rw [k.agreed] at off ⊢

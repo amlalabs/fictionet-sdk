@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -165,6 +166,12 @@ theorem peerSyns_cwnd (p ws : List Event) (hws : CwndOnly ws) :
     peerSyns (p ++ ws) = peerSyns p :=
   TcpLayerTopDataGeneralGoAdvRow.cwnd_list peerSyns
     (fun q t => TcpProtoSpec.Progress.peerSyns_quiet (quiet_cwnd t) q) p ws hws
+
+/-- `cwndReduced` events leave the marking rule as it was. -/
+theorem ecnMayMark_cwnd (p ws : List Event) (hws : CwndOnly ws) :
+    ecnMayMark (p ++ ws) = ecnMayMark p :=
+  TcpLayerTopDataGeneralGoAdvRow.cwnd_list ecnMayMark
+    (fun _ t => TcpLayerEcnRefused.ecnMayMark_quiet (quiet_cwnd t)) p ws hws
 
 /-- `cwndReduced` events leave the crossing options' settlement as it was. -/
 theorem crossingOptionsSettled_cwnd (p ws : List Event) (hws : CwndOnly ws) :

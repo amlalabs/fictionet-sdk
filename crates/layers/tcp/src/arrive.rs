@@ -1220,16 +1220,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// without ECE set and CWR clear turns ECN off (RFC 3168 section 6.1.1).
     const fn syn_ack_ecn(&mut self, seg: &Seg) {
         if !(has(seg.flags, ECE) & !has(seg.flags, CWR)) {
-            self.incarnation.agreed.ecn = Ecn::Off;
-            self.incarnation.ecn.ece_owed = false;
+            self.ecn_off();
         }
+    }
+
+    /// The connection goes on without ECN.
+    const fn ecn_off(&mut self) {
+        self.incarnation.agreed.ecn = Ecn::Off;
+        self.incarnation.ecn.ece_owed = false;
     }
 
     /// Handles a repeated passive SYN at IRS while the SYN,ACK timer runs:
     /// the arrival's reply when it does (`Reply::Advise` when the SYN,ACK
-    /// goes again past R1), `None` when the segment is not such a SYN. Only
-    /// SYN and ACK are read; octets on it are dropped, and the peer sends them
-    /// again (Linux `tcp_check_req`, "Check for pure retransmitted SYN").
+    /// goes again past R1), `None` when the segment is not such a SYN. Octets
+    /// on it are dropped, and the peer sends them again (Linux
+    /// `tcp_check_req`, "Check for pure retransmitted SYN"). One without both
+    /// ECE and CWR turns ECN off, answered or not (RFC 3168 section 6.1.1.1:
+    /// "neither Host A nor Host B may set the ECT bit on data packets").
     const fn retry_passive_syn(
         &mut self,
         seg: &Seg,
@@ -1243,6 +1250,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             && matches!(self.incarnation.state, State::SynReceived)
             && self.returns_to_listen()
         {
+            if !(has(seg.flags, ECE) & has(seg.flags, CWR)) {
+                self.ecn_off();
+                self.refresh_cold_mask();
+            }
             if !unsent && !self.invalid_ack_paced(0) {
                 self.incarnation.send.next = self.incarnation.send.iss;
                 self.owes = true;

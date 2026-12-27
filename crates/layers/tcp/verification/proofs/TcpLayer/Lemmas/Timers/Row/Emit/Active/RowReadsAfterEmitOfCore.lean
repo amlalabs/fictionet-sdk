@@ -314,6 +314,10 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     intro hft' hnss' ready hon'
     rw [hproto2]
     exact hecn_mark hft' hnss' ready hon'
+  case ecn_unrefused =>
+    intro hsr' on
+    rw [hproto2, TcpLayerEcnRefused.ecnRefused_snoc (TcpLayerTopTimersSendRfc.peerSyns_snoc_sent ..) rfl]
+    exact hrr0.ecn_unrefused (hst_synRecv hsr') (congrArg (·.ecn) hcore.agreed_eq ▸ on)
   case tw_no_handoff => exact htw_ho
   case challenge_sync => exact fun hft' => by rw [hent2, hag2]; exact hchal hft'
   case syn_sent => exact hsyn_sent

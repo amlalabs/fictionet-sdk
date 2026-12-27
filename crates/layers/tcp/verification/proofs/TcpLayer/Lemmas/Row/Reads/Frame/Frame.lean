@@ -63,6 +63,9 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
       (ecnMayMarkReady_of_same (hs .state (by decide)) (hs .sendIss (by decide))
         (hs .sendMax (by decide)))
       (hk .ecnMark (by decide))
+  case ecn_unrefused =>
+    have eag : row'.agreed = row.agreed := hs .agreed (by decide)
+    exact ecnUnrefused_of_same h (hs .state (by decide)) (by rw [eag]) (hk .ecnRefused (by decide))
   case tw_no_handoff =>
     exact twNoHandoff_of_same h (hs .state (by decide)) (hx .firstHandoff (by decide))
   case challenge_sync =>

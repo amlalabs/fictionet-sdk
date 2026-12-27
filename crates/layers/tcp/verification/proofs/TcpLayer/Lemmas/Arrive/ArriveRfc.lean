@@ -176,15 +176,18 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       seq.lift_seq c.incarnation.recv.next sg.seq = ok c.incarnation.recv.irs
     let pastR1 : Bool :=
       decide (conn.R1_RETRANSMISSIONS.val ≤ c.incarnation.retrans.retransmissions.val)
-    let again : conn.Conn B E := { c with
+    let heard : Result (conn.Conn B E) := if f.ece && f.cwr then ok c
+      else conn.Conn.refresh_cold_mask iR iM eR eM
+        { c with incarnation.agreed.ecn := .Off, incarnation.ecn.ece_owed := false }
+    let again (row : conn.Conn B E) : conn.Conn B E := { row with
       owes := true
       incarnation.recv_cold.invalid_ack_at := c.now
       incarnation.send.next := c.incarnation.send.iss }
-    let synAckAgain : Prop :=
-      if pacedNow then reply = .None ∧ c' = c
+    let synAckAgain : Prop := ∃ row, heard = ok row ∧
+      if pacedNow then reply = .None ∧ c' = row
       else reply = (if pastR1 then .Advise else .None) ∧
-        ∃ timed, (c.incarnation.idle = .On → alive.Conn.arm_idle iR iM eR eM again = ok timed) ∧
-          (c.incarnation.idle = .Off → timed = again) ∧
+        ∃ timed, (c.incarnation.idle = .On → alive.Conn.arm_idle iR iM eR eM (again row) = ok timed) ∧
+          (c.incarnation.idle = .Off → timed = again row) ∧
         c' = { timed with
           incarnation.retrans.negative_advice_owed :=
             pastR1 || c.incarnation.retrans.negative_advice_owed }
@@ -253,11 +256,9 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
           c'.incarnation.recv.next.val = max en.val y.val +
             (if (finHere ∨ (c.early.len ≠ 0#usize ∧ ¬ finHere ∧ en = c.incarnation.recv_cold.early_fin ∧
                 en.val < c.incarnation.recv.edge.val)) ∧ c.incarnation.recv.fin = false then 1 else 0)) := by
-  have hres := ArriveRfcInternal.arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c'
+  rw [resetStateAfter_eq]
+  exact ArriveRfcInternal.arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c'
     (by cases net <;> exact hdec) hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent h
-  cases hst : c.incarnation.agreed.stamps <;>
-    cases hcs : c.incarnation.state <;>
-    simpa only [hst, hcs, resetStateAfter_eq] using hres
 
 /-- RFC 9293 section 3.10.7.4 with RFC 7323 section 5.3 and RFC 5961, for
 the octets `bytes` that `rfc/tcp` decodes to the segment `s`, decoded by the
@@ -284,7 +285,8 @@ RCV.WND):
 * an accepted old SYN there (below RCV.NXT) is trimmed (section 3.10.7.4: "including SYN and
   FIN"): without ACK it is dropped, its ACK is judged and its text is taken like any other
   segment's, from one past its SYN;
-* the opening SYN again (at IRS, no ACK) is answered with our SYN,ACK, sent again from ISS at most
+* the opening SYN again (at IRS, no ACK) turns ECN off unless it carries both ECE and CWR
+  (RFC 3168 section 6.1.1.1), and is answered with our SYN,ACK, sent again from ISS at most
   once in the pace of invalid ACKs, its idle timer armed again where the row keeps one, with the
   advice of R1 when it is reached
   (`rfc/tcp/DEVIATIONS.md`, "Early SYN,ACK resend after a duplicate passive SYN");
@@ -375,15 +377,18 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       seq.lift_seq c.incarnation.recv.next sg.seq = ok c.incarnation.recv.irs
     let pastR1 : Bool :=
       decide (conn.R1_RETRANSMISSIONS.val ≤ c.incarnation.retrans.retransmissions.val)
-    let again : conn.Conn B E := { c with
+    let heard : Result (conn.Conn B E) := if f.ece && f.cwr then ok c
+      else conn.Conn.refresh_cold_mask iR iM eR eM
+        { c with incarnation.agreed.ecn := .Off, incarnation.ecn.ece_owed := false }
+    let again (row : conn.Conn B E) : conn.Conn B E := { row with
       owes := true
       incarnation.recv_cold.invalid_ack_at := c.now
       incarnation.send.next := c.incarnation.send.iss }
-    let synAckAgain : Prop :=
-      if pacedNow then reply = .None ∧ c' = c
+    let synAckAgain : Prop := ∃ row, heard = ok row ∧
+      if pacedNow then reply = .None ∧ c' = row
       else reply = (if pastR1 then .Advise else .None) ∧
-        ∃ timed, (c.incarnation.idle = .On → alive.Conn.arm_idle iR iM eR eM again = ok timed) ∧
-          (c.incarnation.idle = .Off → timed = again) ∧
+        ∃ timed, (c.incarnation.idle = .On → alive.Conn.arm_idle iR iM eR eM (again row) = ok timed) ∧
+          (c.incarnation.idle = .Off → timed = again row) ∧
         c' = { timed with
           incarnation.retrans.negative_advice_owed :=
             pastR1 || c.incarnation.retrans.negative_advice_owed }
@@ -454,7 +459,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
                 en.val < c.incarnation.recv.edge.val)) ∧ c.incarnation.recv.fin = false then 1 else 0)) := by
   intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip cap
     pacedNow syncedNonTw oowPaceable oowPaced cPacedOow challenge ackPaceable ackPaced cPacedAck
-    rejected resetState restart zwAllow oldSyn firstSyn pastR1 again synAckAgain
+    rejected resetState restart zwAllow oldSyn firstSyn pastR1 heard again synAckAgain
   unfold arrive.Conn.arrive_open at h
   obtain ⟨⟨s0, b0⟩, hsb0, h⟩ := bind_ok_inv h
   have hs0 : s0 = c.incarnation.state ∧ (b0 = true → c.incarnation.state = .Established) := by

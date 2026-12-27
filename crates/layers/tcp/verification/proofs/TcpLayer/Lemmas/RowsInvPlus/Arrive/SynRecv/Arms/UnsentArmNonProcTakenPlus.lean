@@ -86,13 +86,12 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-! # Carried arms of the matched `SYN-RECEIVED` arrival (`TcpLayerTopRowsInvPlusArriveSynRecvArms`)
 
-The arms of `TcpLayerTopHandshakeSynRecvUnsentRoute.unsent_of_outcome_selected` and
-`TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome` over the carried relation
-(`TakenArriveOblPlus`): each is its plain arm with the host step replaced by its carried form
-in `TcpLayerTopRowsInvPlusArriveSynRecv`.
+One arm for each outcome of the classifiers `classify_unsent` and `classify_synReceived`, over
+the carried relation (`TakenArriveOblPlus`), by the host steps of
+`TcpLayerTopRowsInvPlusArriveSynRecv`.
 
-* `unsent_arm_nonProc_taken_plus`: `unsent_arm_nonProc_taken` through
-  `synRecv_nonProcess_step_plus`, the challenge and ECN-Echo state of the row by
+* `unsent_arm_nonProc_taken_plus`: a segment the unsent row drops or acknowledges, through
+  `synRecv_nonProcess_step_plus`, the challenge state of the row by
   `nonProcExtra_of_unsent_run`.
 -/
 
@@ -151,8 +150,11 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
           (netSwap (netOf net)).localGroup)) = false)
-    (act : RxAction) (throttled : Bool)
+    (act : RxAction) (throttled off : Bool)
     (hact : act = .dropSilent ∨ act = .replyAck)
+    (refusal : off = TcpLayerEcnRefused.refusesEcn inc.proto
+      (openRxWithThrottle (offRow { row with now := eff }) eff.val segIn.bytes
+        (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled))
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log)
       (openRxWithThrottle (offRow { row with now := eff }) eff.val segIn.bytes
@@ -160,8 +162,8 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRxWithThrottle (offRow { row with now := eff }) eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled))
-    (hrow : NonProcRow { row with now := eff } c')
-    (hece : c'.ecn.ece_owed = (row.ecn.ece_owed || false))
+    (hrow : NonProcRow (TcpEffect.ecnOffIf off { row with now := eff }) c')
+    (hece : c'.ecn.ece_owed = (TcpEffect.ecnOffIf off row).ecn.ece_owed)
     (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
     (hthrottle : throttled = true → act = .dropSilent ∧
       ∃ challenged, conn.Conn.owe_challenge_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -187,13 +189,13 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hwin, hcnt⟩ := (hRowsPlus.reads hslot hlast).challenge_sync hft
   have hextra := nonProcExtra_of_unsent_run (net := netSwap (netOf net))
     (rb := config.receive_bytes) (key := key) segIn.ip uenv hsegrel rfl
-    (Nat.le_trans hwin hle) hcnt hgen hact hdisc hrecvN hrow hece hthrottle
+    (Nat.le_trans hwin hle) hcnt hgen hact hdisc hrecvN hrow hthrottle
   have heff_far : eff.val < seq.FAR.val := by
     have := TcpLayerStepClock.callTime_lt_far now
     have := hRel.clock_inv.clock_lt_far
     rw [F.eff_eq]; omega
   obtain ⟨ak, ow, ch, ece, cm, invAt, rfl⟩ : ∃ ak ow ch ece cm invAt,
-      c' = owing { row with now := eff } ak ow ch ece cm invAt :=
+      c' = owing (TcpEffect.ecnOffIf off { row with now := eff }) ak ow ch ece cm invAt :=
     ⟨_, _, _, _, _, _, hrow.eq⟩
   obtain ⟨sfT, htk, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
@@ -204,12 +206,12 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (x := openRxWithThrottle (offRow { row with now := eff }) eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled)
     (m := segIn.ip)
-    (s' := { ({ s2 with rows := back2 (some (TcpEffect.waitedRow (owing { row with now := eff } ak ow ch ece cm invAt))) } :
+    (s' := { ({ s2 with rows := back2 (some (TcpEffect.waitedRow (owing (TcpEffect.ecnOffIf off { row with now := eff }) ak ow ch ece cm invAt))) } :
       Tcp M Bf Rn Rw Ow) with
-        reports_owed := (owing { row with now := eff } ak ow ch ece cm invAt).reports.pending || s2.reports_owed })
-    eff ak ow ch ece cm invAt hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm (hact.symm)
+        reports_owed := (owing (TcpEffect.ecnOffIf off { row with now := eff }) ak ow ch ece cm invAt).reports.pending || s2.reports_owed })
+    eff off ak ow ch ece cm invAt hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm (hact.symm)
     (Replies.nonretry_of_unsent_replyAck hrecvN uenv.phase uenv.time_wait uenv.syns)
-    (crossingSynAck_unsent _ _ uenv.syns)
+    refusal (crossingSynAck_unsent _ _ uenv.syns)
     (fun rs' hrs' => by rw [uenv.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
     hxt hb hfits hretR hdisp hchallenge
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
@@ -232,25 +234,15 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
     (fun different => (different uenv.max_iss).elim)
     (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2)
-    (fun hst => tsSync_unsent hm hsr uenv.syns _ eff.val hle hst) ?hece hextra hrow.limited
+    (fun hst => tsSync_unsent hm hsr uenv.syns _ eff.val hle hst) rfl hece hextra hrow.limited
     (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
       hm.invalid_ack_sync hft heff_far rfl hinv_at)
-  case hece =>
-    intro on
-    show eceOn (inc.proto ++ [.received _]) = true ↔ ece = true
-    rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
-    simp only [openRxWithThrottle, openRx]
-    have hece' : ece = (row.ecn.ece_owed || false) := hece
-    have hbeq : (act == .process) = false := by simpa using hne
-    simp only [Bool.false_eq_true, ↓reduceIte, hbeq, Bool.and_false]
-    rw [hece', Bool.or_false]
-    exact (hm.ecn_sync hft).2.2.2.1 on
   obtain ⟨hR1, hAt, hOT⟩ := H
   exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 /-! ## An <RST> that resets the actively opened unsent row -/
 
-/-- **Carried unsent reset**: `unsent_arm_reset_taken` through `synRecv_reset_step_plus`. -/
+/-- **Carried unsent reset**, through `synRecv_reset_step_plus`. -/
 theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -341,7 +333,7 @@ theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## An <RST> that resets the actively opened sent row -/
 
-/-- **Carried reset on a sent row**: `synRecv_arm_reset` through `synRecv_reset_step_plus`. -/
+/-- **Carried reset on a sent row**, through `synRecv_reset_step_plus`. -/
 theorem synRecv_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

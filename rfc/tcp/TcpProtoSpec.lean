@@ -85,7 +85,7 @@ explicitly; naming a service does not prove its implementation.
 | 2018 §8 | Other coverage cannot describe discarded old bytes | `SackBlockOk`, `SackState.reported` |
 | 2018 §8 | Retain sent data until cumulative acknowledgment | `sentOctets`, `sndStep` |
 | 3168 §6.1.1 | Send an ECN SYN reply only to an ECN offer | `SendRules` |
-| 3168 §6.1.1 | Mark data only after both sides offered ECN and no non-ECN-setup SYN arrived | `ecnMayMark`, `SendRules` |
+| 3168 §6.1.1 | Mark data only after both sides offered ECN and no non-ECN-setup SYN arrived | `ecnMayMark`, `ecnRefused`, `SendRules` |
 | 3168 §6.1.1 | Maintain CWR after ever marking traffic | `cwrPending`, `SendRules` |
 | 3168 §6.1.1 | Honor CE after the required ECN exchange | `ecnRequired`, `RecvOk`, `eceOn` |
 | 3168 §6.1.1 | Handle every non-ECN synchronization form | `Segment.isNonEcnSetup`, `RecvOk` |

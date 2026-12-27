@@ -618,6 +618,9 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       exact TcpLayerTopRowReads.ecnOffQuiet_of_same reads.ecn_off_quiet (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
     case ecn_may_mark =>
       exact TcpLayerTopRowReads.ecnMayMark_of_mono reads.ecn_may_mark (by rw [hshape]) (by rw [hshape]) (TcpLayerTopRowReads.ecnMayMarkReady_of_same (by rw [hshape]) (by rw [hshape]) (by rw [hshape])) (by rw [hproto]; exact id)
+    case ecn_unrefused =>
+      exact TcpLayerTopRowReads.ecnUnrefused_of_same reads.ecn_unrefused (by rw [hshape]) (by rw [hshape])
+        (by rw [hproto]; exact id)
     case syn_sent =>
       have old := reads.syn_sent
       intro st

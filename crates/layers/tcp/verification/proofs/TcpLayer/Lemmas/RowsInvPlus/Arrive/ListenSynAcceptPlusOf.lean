@@ -52,7 +52,7 @@ theorem recordsStep_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
     installed, _, newCS, otherCS, restCS, clean, protoOld, logNew, protoNew, _, nzMss⟩ :=
     facts
   exact recordsInv_accept_syn records rows count other selected listens installed newCS
-    otherCS restCS run nzMss clean protoOld logNew protoNew
+    otherCS restCS run nzMss clean protoOld logNew protoNew rows'
 
 /-- A passive-SYN accept at a listener keeps the carried relation. -/
 theorem tcpTopInvPlus_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}

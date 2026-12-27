@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -113,15 +114,16 @@ theorem ecnMayMark_snoc_setup (p : List Event) (t : Tx) (hn : t.seg.isNonEcnSetu
   unfold ecnMayMark at h ⊢
   have htx : txs (p ++ [.sent t]) = txs p ++ [t] := by
     simp [txs, List.filterMap_append, Event.tx?]
-  rw [TcpLayerTopTimersSendRfc.peerSyns_snoc_sent, htx, List.any_append, List.any_append]
+  rw [TcpLayerEcnRefused.ecnRefused_snoc (TcpLayerTopTimersSendRfc.peerSyns_snoc_sent p t) rfl,
+    TcpLayerTopTimersSendRfc.peerSyns_snoc_sent, htx, List.any_append, List.any_append]
   simp only [List.any_cons, List.any_nil, hn, Bool.or_false, Bool.and_eq_true, Bool.or_eq_true] at h ⊢
   simp_all
 
-/-- The first segment sent is an ECN-setup SYN: with every peer SYN ECN-setup and one of
-them so, ECT marking is allowed (RFC 3168 section 6.1.1). -/
+/-- The first segment sent is an ECN-setup SYN: with an ECN-setup SYN of
+the peer and ECN not refused, ECT marking is allowed (RFC 3168 section 6.1.1). -/
 theorem ecnMayMark_first_setup (p : List Event) (t : Tx) (hset : t.seg.isEcnSetup = true)
     (hsyns : ourSyns p = []) (hpeer : (peerSyns p).any (·.isEcnSetup) = true)
-    (hpeerNo : (peerSyns p).any (·.isNonEcnSetup) = false) :
+    (kept : ecnRefused p = false) :
     ecnMayMark (p ++ [.sent t]) = true := by
   have hn : t.seg.isNonEcnSetup = false := by simp [Segment.isNonEcnSetup, hset]
   have htxno : (txs p).any (·.seg.isNonEcnSetup) = false := by
@@ -138,8 +140,9 @@ theorem ecnMayMark_first_setup (p : List Event) (t : Tx) (hset : t.seg.isEcnSetu
   unfold ecnMayMark
   have htx : txs (p ++ [.sent t]) = txs p ++ [t] := by
     simp [txs, List.filterMap_append, Event.tx?]
-  rw [TcpLayerTopTimersSendRfc.peerSyns_snoc_sent, htx, List.any_append, List.any_append]
-  simp [hn, hset, htxno, hpeer, hpeerNo]
+  rw [TcpLayerEcnRefused.ecnRefused_snoc (TcpLayerTopTimersSendRfc.peerSyns_snoc_sent p t) rfl,
+    TcpLayerTopTimersSendRfc.peerSyns_snoc_sent, htx, List.any_append, List.any_append]
+  simp [hn, hset, htxno, hpeer, kept]
 
 section Emit
 

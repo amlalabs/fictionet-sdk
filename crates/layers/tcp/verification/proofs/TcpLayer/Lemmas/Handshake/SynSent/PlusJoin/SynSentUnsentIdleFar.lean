@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -653,14 +654,8 @@ theorem crossing_ecn_sync_unsent {Bf Rn : Type}
       List.any_nil, Bool.or_false, Bool.and_eq_true] at he
     obtain ⟨t, ht, hte⟩ := List.any_eq_true.mp he.1.1.1
     exact hon t ht hte he.1.1.2
-  · simp only [ecnRequired, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
-      TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hact hsyn, List.any_cons,
-      List.any_nil, Bool.or_false, Bool.and_eq_true] at he
-    obtain ⟨t, ht, hte⟩ := List.any_eq_true.mp he.1
-    have hxe : x.seg.isEcnSetup = true := by
-      have h2 := he.2
-      unfold Segment.isNonEcnSetup at h2
-      rw [hsyn] at h2; simpa using h2
+  · obtain ⟨⟨t, ht, hte⟩, hxe⟩ := TcpLayerEcnRefused.setup_of_required
+      (TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hact hsyn) hsyn he
     exact hon t ht hte hxe
   · intro _; simp only [he1, hece', hece]
   · rw [hcwr] at hp'; rw [hcwr']; exact o5 hp'

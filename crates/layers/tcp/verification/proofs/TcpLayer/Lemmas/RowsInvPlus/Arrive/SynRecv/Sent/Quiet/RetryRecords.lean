@@ -96,6 +96,7 @@ theorem rowReads_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x :
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .replyAck)
     (hnc : crossingSynAck inc.proto x = false)
+    (heard : row.agreed.ecn = .On → TcpLayerEcnRefused.refusesEcn inc.proto x = false)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (una : row.send.una = row.send.iss) (hsent : row.send.iss.val < row.send.max.val)
@@ -136,12 +137,15 @@ theorem rowReads_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x :
   case ecn_off_quiet =>
     exact ecnOffQuiet_of_same old.ecn_off_quiet rfl rfl rfl
   case ecn_may_mark =>
-    exact ecnMayMark_of_mono old.ecn_may_mark rfl rfl id (fun hm => by
-      rw [hproto]
-      unfold ecnMayMark
-      rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
-        TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
-      exact hm)
+    intro four notSynSent ready on
+    rw [hproto, TcpLayerEcnRefused.ecnMayMark_snoc_kept
+      (TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc) (heard on)]
+    exact old.ecn_may_mark four notSynSent ready on
+  case ecn_unrefused =>
+    intro _ on
+    rw [hproto, TcpLayerEcnRefused.ecnRefused_snoc_kept
+      (TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc) (heard on)]
+    exact old.ecn_unrefused hsr on
   case challenge_sync =>
     rw [hag, hlog]
     exact challengeSync_of_append (row' := c') old.challenge_sync rfl hle rfl
@@ -221,6 +225,7 @@ theorem rowRecords_synRecv_retry
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .replyAck)
     (hnc : crossingSynAck inc.proto x = false)
+    (heard : row.agreed.ecn = .On → TcpLayerEcnRefused.refusesEcn inc.proto x = false)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hnest : established inc.agreed inc.proto = false)
@@ -240,7 +245,7 @@ theorem rowRecords_synRecv_retry
     omega
   refine ⟨rowRecovery_synRecv_retry (flag := flag) eff recovery hact hag hlog hnest una hsent maxOne sent owed
       fresh.not_fast recoverMax r1,
-    rowReads_synRecv_retry eff reads hsr hle hact hnc hag hlog una hsent sent noFin, ?_, ?_⟩
+    rowReads_synRecv_retry eff reads hsr hle hact hnc heard hag hlog una hsent sent noFin, ?_, ?_⟩
   · rw [passiveSynRetryRow_eq]
     exact path.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)

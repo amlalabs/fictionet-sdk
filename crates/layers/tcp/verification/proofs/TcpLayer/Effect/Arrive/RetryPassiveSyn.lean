@@ -1,10 +1,12 @@
 import FictionetLayerTcp.Groups.arrive_Conn_retry_passive_syn
 import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.EcnOff
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Effect.Alive.Rearmed
 import TcpLayer.Effect.Conn.InvalidAckPaced
+import TcpLayer.Effect.Conn.RefreshColdMask
 import TcpLayer.Lemmas.Row.StateRead
 
 /-! The passive duplicate SYN read and its effect on the row. -/
@@ -20,6 +22,38 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
+/-- Whether the segment has both flags of an ECN-setup SYN (RFC 3168 section 6.1.1). -/
+def ecnSetupPair (seg : arrive.Seg) : Bool :=
+  ((seg.flags &&& arrive.ECE) != 0#u8) && ((seg.flags &&& arrive.CWR) != 0#u8)
+
+/-- The two flags as bits of the flags octet. -/
+theorem ecnSetupPair_bits (seg : arrive.Seg) :
+    ecnSetupPair seg = (seg.flags.val.testBit 6 && seg.flags.val.testBit 7) := by
+  unfold ecnSetupPair
+  rw [TcpLayerHas.and_bit_ne_zero _ _ 6 (by simp [arrive.ECE_eq]),
+    TcpLayerHas.and_bit_ne_zero _ _ 7 (by simp [arrive.CWR_eq])]
+
+/-- What the peer's repeated SYN says about ECN: with both flags the row stays, without them ECN
+goes off and the cold mask is computed again (RFC 3168 section 6.1.1.1). -/
+def repeatedSynEcn (row : conn.Conn B E) (seg : arrive.Seg) : Result (conn.Conn B E) :=
+  if ecnSetupPair seg then ok row else conn.Conn.refresh_cold_mask iR iM eR eM (ecnOffIf true row)
+
+/-- The repeated SYN changes the ECN fields and the cold mask, no other. -/
+theorem repeatedSynEcn_eq (row : conn.Conn B E) (seg : arrive.Seg) :
+    ∃ mask, repeatedSynEcn iR iM eR eM row seg =
+      ok { ecnOffIf (!ecnSetupPair seg) row with incarnation.cold_mask := mask } := by
+  unfold repeatedSynEcn
+  cases ecnSetupPair seg with
+  | true => exact ⟨row.incarnation.cold_mask, rfl⟩
+  | false => exact TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM (ecnOffIf true row)
+
+/-- The row a repeated SYN leaves. -/
+theorem repeatedSynEcn_row {row heard : conn.Conn B E} {seg : arrive.Seg}
+    (ecn : repeatedSynEcn iR iM eR eM row seg = ok heard) :
+    ∃ mask, heard = { ecnOffIf (!ecnSetupPair seg) row with incarnation.cold_mask := mask } := by
+  obtain ⟨mask, left⟩ := repeatedSynEcn_eq iR iM eR eM row seg
+  exact ⟨mask, Result.ok_injective (ecn.symm.trans left)⟩
+
 /-- The passive retry's guards and the row left by the shared pacing step. -/
 private theorem retry_passive_syn_eq (row : conn.Conn B E) (seg : arrive.Seg)
     (lifted : U64) (paws unsent : Bool) :
@@ -28,10 +62,11 @@ private theorem retry_passive_syn_eq (row : conn.Conn B E) (seg : arrive.Seg)
           lifted = row.incarnation.recv.irs ∧
           TcpLayerStateRead.synReceived row.incarnation.state = true then do
         let passive ← arrive.Conn.returns_to_listen iR iM eR eM row
-        if passive then
-          if unsent then ok (some arrive.Reply.None, row)
+        if passive then do
+          let heard ← repeatedSynEcn iR iM eR eM row seg
+          if unsent then ok (some arrive.Reply.None, heard)
           else
-            let (paced, checked) ← conn.Conn.invalid_ack_paced iR iM eR eM row 0#u64
+            let (paced, checked) ← conn.Conn.invalid_ack_paced iR iM eR eM heard 0#u64
             if paced then ok (some arrive.Reply.None, checked) else
               let next := rearmed { checked with
                 owes := true, incarnation.send.next := checked.incarnation.send.iss }
@@ -40,7 +75,7 @@ private theorem retry_passive_syn_eq (row : conn.Conn B E) (seg : arrive.Seg)
               else ok (some arrive.Reply.None, next)
         else ok ((none : Option arrive.Reply), row)
       else ok ((none : Option arrive.Reply), row)) := by
-  unfold arrive.Conn.retry_passive_syn
+  unfold arrive.Conn.retry_passive_syn repeatedSynEcn ecnSetupPair
   cases paws with
   | true => simp
   | false =>
@@ -49,7 +84,7 @@ private theorem retry_passive_syn_eq (row : conn.Conn B E) (seg : arrive.Seg)
       · cases state : row.incarnation.state <;>
           simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok, flags, atIrs,
             TcpLayerStateRead.synReceived, uncurry_apply_pair, true_and, TcpLayerIdleOn.idle_on_eq,
-            rearm_eq] <;> rw [TcpLayerStateRead.with_state state]
+            rearm_eq, TcpLayerHas.has_eq, ecn_off_eq] <;> rw [TcpLayerStateRead.with_state state]
       · simp [lift, flags, atIrs]
     · simp [lift, flags]
 
@@ -79,21 +114,25 @@ structure PassiveSynRetryGuard (row : conn.Conn B E) (seg : arrive.Seg) (lifted 
   state : row.incarnation.state = .SynReceived
   listener : arrive.Conn.returns_to_listen iR iM eR eM row = ok true
 
-/-- The native retry declines the packet (no reply), retains its row, or rewinds its send
-cursor; a taken retry answers with the arrival's reply. -/
+/-- The native retry declines the packet (no reply), or takes what it says about ECN
+(`heard`) and then keeps that row or rewinds its send cursor; a taken retry answers with the
+arrival's reply. -/
 inductive RetryPassiveSynRun (row : conn.Conn B E) (seg : arrive.Seg) (lifted : U64) (paws : Bool) :
     Bool → Option arrive.Reply × conn.Conn B E → Prop
   | declined {unsent} (miss : ¬ PassiveSynRetryGuard iR iM eR eM row seg lifted paws) :
       RetryPassiveSynRun row seg lifted paws unsent (none, row)
-  | unsent (matched : PassiveSynRetryGuard iR iM eR eM row seg lifted paws) :
-      RetryPassiveSynRun row seg lifted paws true (some .None, row)
-  | paced (matched : PassiveSynRetryGuard iR iM eR eM row seg lifted paws)
+  | unsent {heard} (matched : PassiveSynRetryGuard iR iM eR eM row seg lifted paws)
+      (ecn : repeatedSynEcn iR iM eR eM row seg = ok heard) :
+      RetryPassiveSynRun row seg lifted paws true (some .None, heard)
+  | paced {heard} (matched : PassiveSynRetryGuard iR iM eR eM row seg lifted paws)
+      (ecn : repeatedSynEcn iR iM eR eM row seg = ok heard)
       (interval : invalidAckWithinPace row = true) :
-      RetryPassiveSynRun row seg lifted paws false (some .None, row)
-  | rewound (matched : PassiveSynRetryGuard iR iM eR eM row seg lifted paws)
+      RetryPassiveSynRun row seg lifted paws false (some .None, heard)
+  | rewound {heard} (matched : PassiveSynRetryGuard iR iM eR eM row seg lifted paws)
+      (ecn : repeatedSynEcn iR iM eR eM row seg = ok heard)
       (interval : invalidAckWithinPace row = false) :
       RetryPassiveSynRun row seg lifted paws false
-        (some (passiveSynRetryReply row), passiveSynRetryRow row)
+        (some (passiveSynRetryReply row), passiveSynRetryRow heard)
 
 private theorem RetryPassiveSynRun.det {row : conn.Conn B E} {seg : arrive.Seg} {lifted : U64}
     {paws unsent : Bool} {left right : Option arrive.Reply × conn.Conn B E}
@@ -119,20 +158,26 @@ private theorem retry_passive_syn_run (row : conn.Conn B E) (seg : arrive.Seg)
       have matched : PassiveSynRetryGuard iR iM eR eM row seg lifted paws :=
         ⟨clear, flags, atIrs, TcpLayerStateRead.synReceived_of state,
           by rw [TcpLayerReturnsToListen.returns_to_listen_eq, listener]⟩
+      obtain ⟨heard, ecn, pace, resent⟩ : ∃ heard, repeatedSynEcn iR iM eR eM row seg = ok heard ∧
+          invalidAckWithinPace heard = invalidAckWithinPace row ∧
+          heard.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by
+        obtain ⟨mask, ecn⟩ := repeatedSynEcn_eq iR iM eR eM row seg
+        exact ⟨_, ecn, rfl, rfl⟩
+      simp only [↓reduceIte, ecn, bind_ok]
       cases unsent with
-      | true => exact ⟨(some .None, row), rfl, .unsent matched⟩
+      | true => exact ⟨_, rfl, .unsent matched ecn⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, invalid_ack_paced_eq, bind_ok]
         cases interval : invalidAckWithinPace row with
         | true =>
-          rw [invalidAckPacedRow_zero_paced row interval]
-          exact ⟨(some .None, row), rfl, .paced matched interval⟩
+          rw [invalidAckPacedRow_zero_paced _ (pace.trans interval)]
+          exact ⟨_, rfl, .paced matched ecn interval⟩
         | false =>
-          rw [invalidAckPacedRow_zero_unpaced row interval]
-          refine ⟨(some (passiveSynRetryReply row), passiveSynRetryRow row), ?_,
-            .rewound matched interval⟩
+          rw [invalidAckPacedRow_zero_unpaced _ (pace.trans interval)]
+          refine ⟨_, ?_, .rewound matched ecn interval⟩
           unfold passiveSynRetryRow passiveSynRetryReply
-          by_cases h : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
+          rw [← resent]
+          by_cases h : heard.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
           · rw [ite_eq_left h, ite_eq_left h]
             exact ite_eq_left h
           · rw [ite_eq_right h, ite_eq_right h]
@@ -168,7 +213,7 @@ theorem retry_passive_syn_guard {row out : conn.Conn B E} {seg : arrive.Seg} {li
     (run : arrive.Conn.retry_passive_syn iR iM eR eM row seg lifted paws unsent = ok (some reply, out)) :
     PassiveSynRetryGuard iR iM eR eM row seg lifted paws := by
   cases (retry_passive_syn_effect iR iM eR eM _ _ _ _ _ _).mp run with
-  | unsent matched | paced matched _ | rewound matched _ => exact matched
+  | unsent matched _ | paced matched _ _ | rewound matched _ _ => exact matched
 
 /-- A retried segment has SYN set. -/
 theorem PassiveSynRetryGuard.readSyn {row : conn.Conn B E} {seg : arrive.Seg} {lifted : U64}
@@ -215,9 +260,9 @@ theorem retry_passive_syn_of_no_syn (row : conn.Conn B E) (seg : arrive.Seg)
 theorem retry_passive_syn_unsent {row out : conn.Conn B E} {seg : arrive.Seg} {lifted : U64} {paws : Bool}
     {reply : arrive.Reply}
     (run : arrive.Conn.retry_passive_syn iR iM eR eM row seg lifted paws true = ok (some reply, out)) :
-    out = row := by
-  cases (retry_passive_syn_effect iR iM eR eM _ _ _ _ _ _).mp run
-  rfl
+    repeatedSynEcn iR iM eR eM row seg = ok out := by
+  cases (retry_passive_syn_effect iR iM eR eM _ _ _ _ _ _).mp run with
+  | unsent _ ecn => exact ecn
 
 /-- Before the first SYN,ACK the retry answers with no reply. -/
 theorem retry_passive_syn_unsent_reply {row out : conn.Conn B E} {seg : arrive.Seg} {lifted : U64}
@@ -230,9 +275,10 @@ theorem retry_passive_syn_unsent_reply {row out : conn.Conn B E} {seg : arrive.S
 theorem retry_passive_syn_sent {row out : conn.Conn B E} {seg : arrive.Seg} {lifted : U64} {paws : Bool}
     {reply : arrive.Reply}
     (run : arrive.Conn.retry_passive_syn iR iM eR eM row seg lifted paws false = ok (some reply, out)) :
-    out = if invalidAckWithinPace row then row else passiveSynRetryRow row := by
+    ∃ heard, repeatedSynEcn iR iM eR eM row seg = ok heard ∧
+      out = if invalidAckWithinPace row then heard else passiveSynRetryRow heard := by
   cases (retry_passive_syn_effect iR iM eR eM _ _ _ _ _ _).mp run with
-  | paced _ interval | rewound _ interval => simp [interval]
+  | paced _ ecn interval | rewound _ ecn interval => exact ⟨_, ecn, by simp [interval]⟩
 
 /-- After the first SYN,ACK the retry's reply: none when paced, else `passiveSynRetryReply`. -/
 theorem retry_passive_syn_sent_reply {row out : conn.Conn B E} {seg : arrive.Seg} {lifted : U64}
@@ -240,7 +286,7 @@ theorem retry_passive_syn_sent_reply {row out : conn.Conn B E} {seg : arrive.Seg
     (run : arrive.Conn.retry_passive_syn iR iM eR eM row seg lifted paws false = ok (some reply, out)) :
     reply = if invalidAckWithinPace row then .None else passiveSynRetryReply row := by
   cases (retry_passive_syn_effect iR iM eR eM _ _ _ _ _ _).mp run with
-  | paced _ interval | rewound _ interval => simp [interval]
+  | paced _ _ interval | rewound _ _ interval => simp [interval]
 
 theorem retry_passive_syn_declined {row out : conn.Conn B E} {seg : arrive.Seg} {lifted : U64}
     {paws unsent : Bool}

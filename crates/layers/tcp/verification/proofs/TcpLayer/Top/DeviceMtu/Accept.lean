@@ -567,7 +567,8 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
         show row.opened = conn.Opened.Passive
         exact TcpLayerTopRowReads.opened_passive_of_listen hrm_old hlis
       exact TcpLayerTopRowsInvPlusArrive.lastRecords_accept_syn_of_run (laws := laws)
-        hlis hacc positive hclean.2.2.1 hclean.1 hlog_new hproto' hopened
+        hlis hacc positive hclean.2.2.1 hclean.1 hlog_new hproto'
+        matchedFinalRow.ecn_setup_syn_ack hopened
     have hrecs' : MtuRecordsInv incMtu' laws s2 cs' := fun j rj hsj => by
       rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hs_old⟩
       · rw [hrid, hrmtu_nm]; simp only [cs', ↓reduceIte]; exact hlast_new

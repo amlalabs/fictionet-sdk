@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Late.PrefixFront
 import TcpLayer.Lemmas.Late.SameView
 import TcpLayer.Lemmas.NothingLeft.SameScale
 
@@ -11,19 +12,6 @@ open TcpLayerNothingLeft
 set_option autoImplicit false
 
 namespace TcpLayerLate
-
-theorem withPrefix_front : ∀ {p : List Event} {pe : List Event × Event}, pe ∈ withPrefix p → pe.1 <+: p := by
-  suffices all : ∀ (l acc : List Event) (pe : List Event × Event), pe ∈ withPrefixAux acc l → pe.1 <+: acc ++ l from
-    fun {p pe} member => all p [] pe member
-  intro l
-  induction l with
-  | nil => intro _ _ member; cases member
-  | cons e rest ih =>
-    intro acc pe member
-    rcases List.mem_cons.mp member with rfl | member
-    · exact List.prefix_append _ _
-    · have := ih (acc ++ [e]) pe member
-      rwa [List.append_assoc, List.singleton_append] at this
 
 theorem SameProto.of_scale {a₁ a₂ : Agreed} {p : List Event}
     (scale : windowScaleSeen p = true → a₁.sndShift = a₂.sndShift) : SameProto a₁ a₂ p p := by

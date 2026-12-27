@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -240,12 +241,14 @@ theorem txs_snoc_rx (p : List Event) (x : Rx) : txs (p ++ [.received x]) = txs p
   unfold txs; rw [List.filterMap_append]; simp [Event.tx?]
 
 theorem ecnMayMark_snoc_nonsyn (p : List Event) (x : Rx) (h : x.seg.header.flags.syn = false) :
-    ecnMayMark (p ++ [.received x]) = ecnMayMark p := by
-  unfold ecnMayMark; rw [txs_snoc_rx, peerSyns_snoc_nonsyn p x h]
+    ecnMayMark (p ++ [.received x]) = ecnMayMark p :=
+  TcpLayerEcnRefused.ecnMayMark_snoc_kept (peerSyns_snoc_nonsyn p x h)
+    (TcpLayerEcnRefused.refusesEcn_of_no_syn h)
 
 theorem ecnRequired_snoc_nonsyn (p : List Event) (x : Rx) (h : x.seg.header.flags.syn = false) :
-    ecnRequired (p ++ [.received x]) = ecnRequired p := by
-  unfold ecnRequired; rw [txs_snoc_rx, peerSyns_snoc_nonsyn p x h]
+    ecnRequired (p ++ [.received x]) = ecnRequired p :=
+  TcpLayerEcnRefused.ecnRequired_snoc_kept (peerSyns_snoc_nonsyn p x h)
+    (TcpLayerEcnRefused.refusesEcn_of_no_syn h)
 
 /-- A non-SYN receive keeps the peer's processed SYN. -/
 theorem peerSyn_snoc_nonsyn (p : List Event) (x : Rx) (h : x.seg.header.flags.syn = false) :

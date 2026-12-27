@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -254,12 +255,12 @@ theorem ectEver_snoc_closeRequested (p : List Event) (t : Nat) :
   unfold ectEver; rw [txs_snoc_closeRequested]
 
 theorem ecnMayMark_snoc_closeRequested (p : List Event) (t : Nat) :
-    ecnMayMark (p ++ [Event.closeRequested t]) = ecnMayMark p := by
-  unfold ecnMayMark; rw [txs_snoc_closeRequested, peerSyns_snoc_closeRequested]
+    ecnMayMark (p ++ [Event.closeRequested t]) = ecnMayMark p :=
+  TcpLayerEcnRefused.ecnMayMark_snoc (txs_snoc_closeRequested ..) (peerSyns_snoc_closeRequested ..) rfl
 
 theorem ecnRequired_snoc_closeRequested (p : List Event) (t : Nat) :
-    ecnRequired (p ++ [Event.closeRequested t]) = ecnRequired p := by
-  unfold ecnRequired; rw [txs_snoc_closeRequested, peerSyns_snoc_closeRequested]
+    ecnRequired (p ++ [Event.closeRequested t]) = ecnRequired p :=
+  TcpLayerEcnRefused.ecnRequired_snoc (txs_snoc_closeRequested ..) (peerSyns_snoc_closeRequested ..) rfl
 
 theorem sentBefore_snoc_closeRequested (a : Agreed) (p : List Event) (t : Nat) (y : UInt32) :
     sentBefore a (p ++ [Event.closeRequested t]) y = sentBefore a p y := by

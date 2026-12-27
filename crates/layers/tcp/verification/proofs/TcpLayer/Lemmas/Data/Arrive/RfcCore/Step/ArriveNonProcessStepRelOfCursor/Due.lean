@@ -37,7 +37,7 @@ theorem arrive_nonProcess_step_due
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {ev : CallsEv Msg} {at_ : Usize} {row row' : conn.Conn Bf Rn}
-    {init : List (Inc Msg)} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore} {nx : U64}
+    {init : List (Inc Msg)} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore} {nx : U64} {mode : conn.Ecn}
     (H : SlotStep deviceMtu mem laws s s' cs cs' l [ev] x.t at_ row row' init inc inc')
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l) (hDue : DueInv deviceMtu mem laws s cs l)
@@ -51,7 +51,7 @@ theorem arrive_nonProcess_step_due
     (hstate : row'.state = row.state)
     (hsend : row'.send = { row.send with next := nx })
     (hsendBuf : row'.send_buffer = row.send_buffer)
-    (hagreed : row'.agreed = row.agreed)
+    (hagreed : row'.agreed = { row.agreed with ecn := mode })
     (hsettings : row'.settings = row.settings)
     (hscold : row'.send_cold = row.send_cold)
     (hretrans : row'.retrans = row.retrans) (hresend : row'.resend = row.resend)

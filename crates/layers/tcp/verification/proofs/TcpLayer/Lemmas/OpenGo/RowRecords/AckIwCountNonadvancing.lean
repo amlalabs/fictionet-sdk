@@ -209,14 +209,8 @@ theorem go_ecnMayMark (k : TailKeep c2 c') (hsyn : arv.segment.header.flags.syn 
   have hp := go_proto x es hlog
   have hxs : x.seg.header.flags.syn = false := by rw [hx]; exact hsyn
   have hcw := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
-  rw [hp]
-  unfold TcpProtoSpec.ecnMayMark
-  rw [TcpLayerTopDataGeneralGoAckObs.txs_cwnd _ _ hcw,
-    TcpLayerTopCloseArriveClosingGoRest.peerSyns_cwnd _ _ hcw,
-    TcpLayerTopDataGeneralGoSameAckFields.txs_snoc_rx,
-    TcpLayerTopDataGeneralGoSameAckFields.peerSyns_snoc_nonsyn _ _ hxs]
-  unfold TcpProtoSpec.ecnMayMark at old
-  exact old
+  rwa [hp, TcpLayerTopCloseArriveClosingGoRest.ecnMayMark_cwnd _ _ hcw,
+    TcpLayerTopDataGeneralGoSameAckFields.ecnMayMark_snoc_nonsyn _ _ hxs]
 
 omit hrel hR hRows hNB hDue hslot hcs hm hrun hout x hx es hlog hes in
 /-- `shift_off`: the agreement is the old row's (`ack_go_facts`, `TailKeep`),

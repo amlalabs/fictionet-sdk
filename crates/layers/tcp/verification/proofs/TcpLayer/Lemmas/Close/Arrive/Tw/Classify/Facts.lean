@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -280,11 +281,10 @@ theorem agreedOk_snoc_tw_settled {v : IpVersion} {rShift : Nat} {p : List Event}
 
 theorem ecnMayMark_snoc_tw_settled {p : List Event} {x : Rx}
     (hnsyn : x.seg.isSyn = false ∨ x.d.action ≠ .process)
-    (hsettled : crossingSyns p = true → crossingOptionsSettled p = true) :
-    ecnMayMark (p ++ [.received x]) = ecnMayMark p := by
-  unfold ecnMayMark
-  rw [show txs (p ++ [.received x]) = txs p by unfold txs; rw [List.filterMap_append]; simp [Event.tx?],
-    (peerSyns_snoc_tw_settled hnsyn hsettled).1]
+    (hsettled : crossingSyns p = true → crossingOptionsSettled p = true)
+    (heard : TcpLayerEcnRefused.refusesEcn p x = false) :
+    ecnMayMark (p ++ [.received x]) = ecnMayMark p :=
+  TcpLayerEcnRefused.ecnMayMark_snoc_kept (peerSyns_snoc_tw_settled hnsyn hsettled).1 heard
 
 theorem optionChoice_head_map {α : Type} (l : List α) :
     OptionChoice l l.head? := by

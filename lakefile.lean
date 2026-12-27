@@ -1514,6 +1514,7 @@ input_file protoX509AcceptancePins where
     `TcpProtoSpec.UserTimeoutPutOffWitnesses,
     `TcpProtoSpec.UserTimeoutProbeWitnesses,
     `TcpProtoSpec.PassiveRetryResendWitnesses, `TcpProtoSpec.OldSynWitnesses,
+    `TcpProtoSpec.EcnRefusedWitnesses,
     `TcpProtoSpec.SizeRefusalInputWitnesses, `TcpProtoSpec.SizeRefusalLostWitnesses,
     `TcpProtoSpec.ReceiveAfterEndWitnesses, `TcpProtoSpec.FullWindowsWitnesses]
   plugins := #[`@fictionet/lintPlugin]

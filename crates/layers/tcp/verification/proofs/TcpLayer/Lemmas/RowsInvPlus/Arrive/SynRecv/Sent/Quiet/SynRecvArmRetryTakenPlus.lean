@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryR1
 import TcpLayer.Lemmas.Flow.FlowsObs
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.HeardRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.Sent.Quiet.RetryAdviceRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.NonProcExtraOfUnsentRun
 import TcpLayer.Inv.PathRetry.Kept
@@ -26,7 +27,8 @@ open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeArriveBase
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralClassify
 open TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopRowsInvPlus TcpLayerTopRowRecovery
-open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus)
+open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus rowRecords_heard unrefused_of_on)
+open TcpLayerTopHandshakeSynRecvHeard (heardRow HeardMask)
 
 set_option autoImplicit false
 
@@ -79,11 +81,15 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
     {rs : ReceiveState}
     (env : SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+    {off : Bool} {mask : U8}
+    (refusal : off = TcpLayerEcnRefused.refusesEcn inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+        .replyAck false rs.queued none))
+    (kept : HeardMask off mask { row with now := eff })
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce
       (TcpEffect.rowSynOffer row sg) = ok (TcpEffect.passiveSynRetryReply { row with now := eff },
-        TcpEffect.passiveSynRetryRow { row with now := eff }))
+        TcpEffect.passiveSynRetryRow { heardRow off mask row with now := eff }))
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none))
@@ -97,9 +103,11 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   let x : Rx := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
     .replyAck false rs.queued none
   let nm := slotRecordId at_ row
-  let row' := TcpEffect.passiveSynRetryRow { row with now := eff }
+  let row' := TcpEffect.passiveSynRetryRow { heardRow off mask row with now := eff }
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x segIn.ip)] }
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
+  have hlast : (cs nm).getLast? = some inc := by rw [hcs_nm]; simp
+  have quiet := ((hRowsPlus.reads hslot hlast).awaited_quiet hsr).1
   have hle : row.now.val ≤ eff.val := by
     have := hRel.clock_inv.row_now_le at_ row hslot
     rw [F.eff_eq]; omega
@@ -138,7 +146,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     let inc2 : Inc Msg := { inc' with own := inc'.own ++ [.entry (.negativeAdvice t)] }
     obtain ⟨⟨sfT, harr, hobsT⟩, hR1, hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_r1_step F hRel hR hRowsPlus.1 hNB
-        hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
+        hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env refusal kept quiet hopen
         hrecvN retry unpaced hnc reached
     have hent2 : entries inc2.log = entries inc'.log ++ [.negativeAdvice t] := by
       show entries (inc'.carried ++ (inc'.own ++ [.entry (.negativeAdvice t)])) =
@@ -158,7 +166,8 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
           (expiry := fun _ => .of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive
             (hent2.trans (congrArg (· ++ [.negativeAdvice t]) hent) |>.trans (List.append_assoc _ _ _))))
           (fun hold =>
-          rowRecords_synRecv_retry_advice (inc1 := inc') (inc2 := inc2) eff hold hsr hle rfl hnc
+          rowRecords_synRecv_retry_advice (inc1 := inc') (inc2 := inc2) eff
+            (rowRecords_heard hold hsr kept.limited kept.iw) hsr hle rfl hnc (unrefused_of_on refusal)
             rfl hent rfl hent2 hnest
             env.una_iss hsent sendMax prior owed noFin)
           (OrphanDeadlineStep.of_state notWait)
@@ -168,13 +177,13 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
       hR1.only_logged, hR1.opened⟩, hAt, hOT⟩
   · -- Below R1: the arrival only.
-    have quiet : TcpEffect.passiveSynRetryReply { row with now := eff } = .None := by
+    have silent : TcpEffect.passiveSynRetryReply { row with now := eff } = .None := by
       unfold TcpEffect.passiveSynRetryReply
       exact ite_eq_right reached
-    rw [quiet] at hopen
+    rw [silent] at hopen
     obtain ⟨⟨sfT, harr, hobsT⟩, hR1, hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_step F hRel hR hRowsPlus.1 hNB hDue
-        hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecvN
+        hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env refusal kept quiet hopen hrecvN
         retry unpaced hnc reached
     -- Below R1 the counted timeouts of SND.UNA are below three (`retrans_origin_sync`).
     have below3 : ∀ hold : RowRecords deviceMtu (runsLaw laws) row inc,
@@ -210,9 +219,10 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         exact old.of_snoc (row' := row') (inc' := inc')
           (expiry := fun _ => .of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive hent))
           (fun hold =>
-          rowRecords_synRecv_retry eff hold hsr hle rfl hnc rfl hent hnest env.una_iss hsent
+          rowRecords_synRecv_retry eff (rowRecords_heard hold hsr kept.limited kept.iw) hsr hle rfl hnc
+            (unrefused_of_on refusal) rfl hent hnest env.una_iss hsent
             sendMax prior owed noFin
-            (r1Row_synRecv_retry eff hold.1 rfl rfl hent hnest (r1Advice_of_below (below3 hold))))
+            (r1Row_synRecv_retry eff (rowRecords_heard hold hsr kept.limited kept.iw).1 rfl rfl hent hnest (r1Advice_of_below (below3 hold))))
           (OrphanDeadlineStep.of_state notWait)
           (fun r => r.of_received (row' := row') (inc' := inc') rfl rfl rfl rfl rfl id rfl hent
             sndKept))

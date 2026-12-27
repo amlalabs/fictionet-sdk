@@ -189,6 +189,11 @@ def AwaitedSyns {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   row.state = .SynReceived → passiveOpen inc.proto = false →
     row.incarnation.send_cold.crossing = .Awaited → PeerSynIrs row inc.proto ∧ OurSynIss row inc.proto
 
+/-- While a SYN-RECEIVED row keeps ECN on, the peer has not refused it (RFC 3168 section
+6.1.1.1), also before our first SYN,ACK has gone. -/
+def EcnUnrefused {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  row.state = .SynReceived → row.agreed.ecn = .On → TcpProtoSpec.ecnRefused inc.proto = false
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -197,6 +202,7 @@ structure RowReads (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row : conn.Conn 
   ecn_off_quiet  : HasFourTuple row.state → row.agreed.ecn = conn.Ecn.Off → row.ecn.ece_owed = false
   ecn_may_mark   : HasFourTuple row.state → row.state ≠ .SynSent → EcnMayMarkReady row → row.agreed.ecn = conn.Ecn.On →
                      TcpProtoSpec.ecnMayMark inc.proto = true
+  ecn_unrefused  : EcnUnrefused row inc
   tw_no_handoff  : row.state = .TimeWait → row.retrans.first_handoff = conn.FirstHandoff.None
   challenge_sync : HasFourTuple row.state → row.challenge.window_ms.val ≤ row.now.val ∧
                      ∀ (rb : Usize) (key : Std.Array U8 32#usize), row.challenge.count.val ≤
@@ -248,6 +254,16 @@ structure RowReads (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row : conn.Conn 
 
 section
 variable {Bf Rn : Type}
+
+theorem ecnUnrefused_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : EcnUnrefused row inc) (state : row'.state = row.state)
+    (ecn : row'.agreed.ecn = row.agreed.ecn)
+    (kept : TcpProtoSpec.ecnRefused inc.proto = false → TcpProtoSpec.ecnRefused inc'.proto = false) :
+    EcnUnrefused row' inc' :=
+  fun received on => kept (old (state ▸ received) (ecn ▸ on))
+
+theorem ecnUnrefused_of_off {row : conn.Conn Bf Rn} {inc : Inc Msg} (off : row.agreed.ecn = .Off) :
+    EcnUnrefused row inc := fun _ on => nomatch off.symm.trans on
 
 /-- A step that keeps the state and appends to a log past the peer's SYN. -/
 theorem synackHead_of_synced {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}

@@ -1,4 +1,4 @@
-import TcpLayer.Effect.RowKept.Walk
+import TcpLayer.Effect.RowKept.Arrive.EcnOff
 import TcpLayer.Effect.Arrive.SynAckEcn
 
 /-! # `arrive::Conn::syn_ack_ecn` keeps its row (`RowKept`)

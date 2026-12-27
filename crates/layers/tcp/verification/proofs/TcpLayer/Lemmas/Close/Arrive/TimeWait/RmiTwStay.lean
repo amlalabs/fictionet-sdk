@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import TcpLayer.Lemmas.OurSynsWs
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
@@ -421,14 +422,14 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     intro _
     obtain ⟨he1, he2, he3, he4, he5, he6, he7, -, he10⟩ := hrmi.ecn_sync h4t
-    have hreq : ecnRequired (inc.proto ++ [.received x]) = ecnRequired inc.proto := by
-      unfold ecnRequired
-      rw [TcpLayerTopDataRfcRx.txs_snoc_received, (peerSyns_snoc_tw_settled hnsyn hsettled).1]
+    have heard := TcpLayerEcnRefused.refusesEcn_of_other
+      (TcpLayerEcnRefused.repeatsOpeningSyn_of_synchronized (x := x) hph_sync)
+    have hreq := TcpLayerEcnRefused.ecnRequired_snoc_kept (peerSyns_snoc_tw_settled hnsyn hsettled).1 heard
     rw [hag', hproto', hent', hstay.agreed, hstay.ecn_cwr, hstay.ecn_red, hstay.send_una,
       TcpLayerTier1.eceDataEnd_congr hstay.send_fin hstay.send_max,
       TcpLayerTier1.ecnReductionCeiling_congr hstay.send_iss hstay.send_max]
     refine ⟨by rw [ectEver_snoc_received]; exact he1,
-      by rw [ecnMayMark_snoc_tw_settled hnsyn hsettled]; exact he2,
+      by rw [ecnMayMark_snoc_tw_settled hnsyn hsettled heard]; exact he2,
       by rw [hreq, peerSyn_snoc_tw hnsyn]; exact he3, ?ece,
       by rw [cwrPending_snoc_received]; exact he5,
       fun hc hect => by rw [cwrPending_snoc_received]; rw [ectEver_snoc_received] at hect; exact he6 hc hect,

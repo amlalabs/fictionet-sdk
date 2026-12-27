@@ -119,6 +119,7 @@ theorem rowRecords_synRecv_retry_advice
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .replyAck)
     (hnc : crossingSynAck inc.proto x = false)
+    (heard : row.agreed.ecn = .On → TcpLayerEcnRefused.refusesEcn inc.proto x = false)
     (hag : inc1.agreed = inc.agreed)
     (hlog : entries inc1.log = entries inc.log ++ [.received x m])
     (hag2 : inc2.agreed = inc1.agreed)
@@ -143,7 +144,7 @@ theorem rowRecords_synRecv_retry_advice
     rw [hlog2, TcpLayerTopAdviceEntry.proj_snoc]
   have hboth : entries inc2.log = entries inc.log ++ [.received x m, .negativeAdvice t] := by
     rw [hlog2, hlog, List.append_assoc]; rfl
-  have reads1 := rowReads_synRecv_retry eff reads hsr hle hact hnc hag hlog una hsent sent noFin
+  have reads1 := rowReads_synRecv_retry eff reads hsr hle hact hnc heard hag hlog una hsent sent noFin
   refine ⟨rowRecovery_synRecv_retry_advice eff recovery hact hag hlog hag2 hlog2 hnest una hsent
       maxOne sent owed fresh.not_fast recoverMax flag1 flag2, ?_, ?_, ?_⟩
   · refine RowReads.frame reads1 [] (by parts_same) [] (by xparts_same) RObs.all

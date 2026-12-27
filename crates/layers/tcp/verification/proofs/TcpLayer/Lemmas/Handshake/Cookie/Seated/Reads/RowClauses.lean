@@ -56,6 +56,8 @@ theorem ecn_may_mark :
       TcpProtoSpec.ecnMayMark inc.proto = true :=
   fun _ _ _ on => by rw [f.ecn] at on; cases on
 
+theorem ecn_unrefused : EcnUnrefused c inc := ecnUnrefused_of_off f.ecn
+
 theorem tw_no_handoff : c.state = .TimeWait → c.retrans.first_handoff = conn.FirstHandoff.None :=
   fun h => absurd h (f.not_state (by intro h; cases h))
 

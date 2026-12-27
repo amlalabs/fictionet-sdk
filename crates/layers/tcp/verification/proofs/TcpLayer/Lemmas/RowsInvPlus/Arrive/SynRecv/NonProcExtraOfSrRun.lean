@@ -76,7 +76,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
     {c c' : conn.Conn B E} {a : Agreed} {tr : List (Entry M)} {rs : ReceiveState}
     {t : Nat} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {act : RxAction} {ceHon throttled : Bool} (m : RecvMore)
+    {act : RxAction} {throttled : Bool} (m : RecvMore)
     (env : SynRecvEnv deviceMtu lwB lwE c a (proj tr) rs)
     (sendRing : RingWf lwB c.send_buffer)
     (hflightWf : PlanningFlightWf lwE c) (board : TcpLayerSackInv.SackBoardInv lwE c)
@@ -94,14 +94,14 @@ theorem nonProcExtra_of_sr_run {M : Type}
     (hact : act = .dropSilent ∨ act = .replyAck)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hrecv : act = .dropSilent → RecvOk net (tcpLocalConfigOf rb deviceMtu key) a (proj tr)
-      (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled))
+      (openRxWithThrottle c t bts arv act false rs.queued none throttled))
     (hstate' : c'.state = c.state)
-    (hwithheld : throttled = true → act = .dropSilent ∧ ceHon = false ∧
+    (hwithheld : throttled = true → act = .dropSilent ∧
       ∃ challenged, conn.Conn.owe_challenge_ack iR iM eR eM c = ok challenged ∧
         challenged.incarnation.ack_owed = false) :
     NonProcExtra deviceMtu c c' a tr
-      (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) m := by
-  let x := openRxWithThrottle c t bts arv act ceHon rs.queued none throttled
+      (openRxWithThrottle c t bts arv act false rs.queued none throttled) m := by
+  let x := openRxWithThrottle c t bts arv act false rs.queued none throttled
   have hst := env.state
   have hB : 4294967296 ≤ c.recv.next.val := by
     have h1 := env.recv_cycle; have h2 := env.recv_irs_nxt
@@ -129,7 +129,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
       cases hth : throttled with
       | false => rfl
       | true =>
-        obtain ⟨_, _, chd, hchd, hnoAck⟩ := hwithheld hth
+        obtain ⟨_, chd, hchd, hnoAck⟩ := hwithheld hth
         obtain ⟨res, hrd, _, _, hfr, _, _, _, hsentAv, _, _⟩ :=
           TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec iR iM eR eM c
         obtain rfl := ok_inj (hchd.symm.trans hrd)
@@ -205,7 +205,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
           challengeAnswered_sr_rst rb0 k0 env.phase
             (hact_of_avail hav hrs hq hw) hv1 hv2 hrs)
       · obtain rfl := a3 hq' (by rw [hsub]; exact hw)
-        exact ⟨rfl, Or.inl rfl⟩
+        exact Or.inl rfl
   · have hr' : (Flags.ofNat sg.flags.val).rst = false := Bool.eq_false_iff.mpr hr
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr'
     obtain ⟨reads, checks, retry | ordinary⟩ :=
@@ -214,8 +214,10 @@ theorem nonProcExtra_of_sr_run {M : Type}
     · have sent := ok_inj (checks.synAckUnsent.symm.trans hunsent)
       have handled := retry
       rw [sent] at handled
-      rw [TcpEffect.retry_passive_syn_sent iR iM eR eM handled]
-      cases TcpEffect.invalidAckWithinPace c <;> exact ⟨rfl, Or.inl rfl⟩
+      obtain ⟨_, ecn, left⟩ := TcpEffect.retry_passive_syn_sent iR iM eR eM handled
+      obtain ⟨_, rfl⟩ := TcpEffect.repeatedSynEcn_row iR iM eR eM ecn
+      rw [left]
+      cases TcpEffect.invalidAckWithinPace c <;> exact Or.inl rfl
     · have noRetry : ∀ r, TcpEffect.OpenChecks iR iM eR eM c sg r →
           arrive.Conn.retry_passive_syn iR iM eR eM c sg r.lifted r.pawsHit r.unsent ≠
             ok (some .None, c') := fun r checks' retry => by
@@ -238,8 +240,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
       have hprej := TcpLayerTopDataGeneralRxBridge.pawsRejects_eq c hseg
       by_cases hp : TcpLayerTopDataGeneralOpenBranch.pawsRejects c sg = true
       · obtain ⟨_, rfl⟩ := hpaws_case hp
-        exact ⟨by dsimp only [conn.Conn.ecn]; rw [TcpEffect.oowAckRow_frame],
-          Or.inl (by dsimp only [conn.Conn.challenge]; rw [TcpEffect.oowAckRow_frame])⟩
+        exact Or.inl (by dsimp only [conn.Conn.challenge]; rw [TcpEffect.oowAckRow_frame])
       · have hp' : TcpLayerTopDataGeneralOpenBranch.pawsRejects c sg = false := Bool.eq_false_iff.mpr hp
         have hrej : rxPawsRej c arv.segment = false := by rw [← hprej]; exact hp'
         have hv1 : x.d.verdict ≠ .rejectSendAck := by
@@ -293,7 +294,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
                     cases hth : throttled with
                     | false => rfl
                     | true =>
-                      obtain ⟨_, _, chd, hchd, hnoAck⟩ := hwithheld hth
+                      obtain ⟨_, chd, hchd, hnoAck⟩ := hwithheld hth
                       obtain ⟨res, hrd, _, _, hfr, _, _, _, hsentAv, _, _⟩ :=
                         TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec iR iM eR eM c
                       obtain rfl := ok_inj (hchd.symm.trans hrd)
@@ -393,12 +394,11 @@ theorem nonProcExtra_of_sr_run {M : Type}
                 rw [hout_eq] at hstep
                 obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hstep)
                 obtain ⟨_, rfl⟩ := hng nofun
-                exact ⟨by dsimp only [conn.Conn.ecn]; rw [TcpEffect.dropBadAckRow_frame],
-                  Or.inl (by dsimp only [conn.Conn.challenge]; rw [TcpEffect.dropBadAckRow_frame])⟩
+                exact Or.inl (by dsimp only [conn.Conn.challenge]; rw [TcpEffect.dropBadAckRow_frame])
             · have hack' : (Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
               obtain ⟨_, rfl⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_no_ack iR iM eR eM c sg bytes
                 sack sack_len ce .None c' c hgen hr' hpass hpost hack'
-              exact ⟨rfl, Or.inl rfl⟩
+              exact Or.inl rfl
         · have hgo' : isAcc = false ∧ TcpLayerTopDataGeneralOpenBranch.zeroWindowAllow c sg W ls = false :=
             ⟨Bool.eq_false_iff.mpr (fun h0 => hgo (Or.inl h0)),
              Bool.eq_false_iff.mpr (fun h0 => hgo (Or.inr h0))⟩
@@ -415,8 +415,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
             obtain ⟨-, htw2⟩ := TcpLayerArrive.time_wait_again_eq iR iM eR eM challenge c'
               sg.flags sg.seq sg.text hB2_ch htwa
             rw [htw2 (fun hh => hntw (by have h1 := hh.1; rw [hch_frame] at h1; exact h1))]
-            exact ⟨by change challenge.incarnation.ecn.ece_owed = _; rw [hch_frame],
-              Or.inl (by change challenge.incarnation.challenge = _; rw [hch_frame])⟩
+            exact Or.inl (by change challenge.incarnation.challenge = _; rw [hch_frame])
           · have mask : sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) := by
               by_contra missing; simp only [missing, ↓reduceIte] at hcrossed
               exact quiet (ok_inj hcrossed).symm
@@ -437,8 +436,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
               rw [shape] at hst
               change challenge.incarnation.state = _ at hst
               rw [hch_frame] at hst; exact hst)), shape]
-            exact ⟨by change challenge.incarnation.ecn.ece_owed = _; rw [hch_frame],
-              Or.inl (by change challenge.incarnation.challenge = _; rw [hch_frame])⟩
+            exact Or.inl (by change challenge.incarnation.challenge = _; rw [hch_frame])
 
 end NonProcNativeExtra
 

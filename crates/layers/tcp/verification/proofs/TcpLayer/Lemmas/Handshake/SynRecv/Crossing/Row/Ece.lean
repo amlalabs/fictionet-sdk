@@ -94,7 +94,7 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     (hst : c.incarnation.state = .SynReceived) (hsent : c.incarnation.send.iss.val < c.incarnation.send.max.val)
     (hmax : c.incarnation.send.max.val < seq.LIMIT.val)
     (hrxlim : c.incarnation.recv.next.val < seq.LIMIT.val) (htext : sg.text.val ≤ 65535)
-    (_hft : c.reopen.from_tw = false) (hop : c.incarnation.opened = .Active)
+    (hop : c.incarnation.opened = .Active)
     (hrst : (Flags.ofNat sg.flags.val).rst = false) (hsyn : (Flags.ofNat sg.flags.val).syn = true)
     (hawait : c.incarnation.send_cold.crossing = .Awaited)
     (harr : c1.incarnation.send_cold.crossing = .Arrived)
@@ -196,13 +196,35 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
 
 #print axioms crossing_run_ecn
 
+/-- The crossing mark on a row of an active open keeps the ECE the row owes. -/
+theorem crossing_ece_kept {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c c1 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {arv : Arrival}
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply} (env : SynRecvEnv deviceMtu lwB lwE c a p rs)
+    (active : passiveOpen p = false) (seg : SegRel sg arv.segment)
+    (synAck : arv.segment.isSynAck = true) (text : sg.text.val ≤ 65535)
+    (crossing : CrossingTimestampOutcome c c1 sg arv reply)
+    (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c1)) :
+    c1.ecn.ece_owed = c.ecn.ece_owed := by
+  obtain ⟨ack, -, above, below⟩ := crossing.covers
+  have opened : c.incarnation.opened = .Active := by
+    cases opened : c.incarnation.opened with
+    | Active => rfl
+    | Passive => exact Bool.noConfusion (active.symm.trans (env.passive.mpr opened))
+  exact congrArg (·.ece_owed) (crossing_run_ecn c c1 sg bytes sack sack_len ce reply env.state
+    (Nat.lt_of_lt_of_le above below) env.send_max_lim env.recv_nxt_lim text opened
+    (seg.flags ▸ crossing.rst) (seg.flags ▸ ((Bool.and_eq_true _ _).mp synAck).1) crossing.awaited
+    (by rw [crossing.row.eq]; rfl) run)
+
 end native
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `TcpLayerTopHandshakeSynRecvCrossingRowStep.synRecvCrossing_procRowOk`
 with its ECN-Echo premise read from the arm's run of
-`arrive_open_general_with` (`crossing_run_ecn`). -/
+`arrive_open_general_with` (`crossing_ece_kept`). -/
 theorem synRecvCrossing_procRowOk_of_run {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -260,47 +282,11 @@ theorem synRecvCrossing_procRowOk_of_run {mem : memory.Memory M Bf Rn Rw Ow}
       (crossingInc inc a'
         (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           rs.queued) segIn.ip) := by
-  obtain ⟨hsa, hrst⟩ := TcpLayerTopHandshakeSynRecvCrossingRowStep.crossing_spec_facts hcross
-  have hflags : seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
-  have hrst' : (Flags.ofNat sg.flags.val).rst = false := by
-    rw [← hflags]; exact hrst
-  have hsyn' : (Flags.ofNat sg.flags.val).syn = true := by
-    rw [← hflags]
-    have h : seg.isSynAck = true := hsa
-    simp only [Segment.isSynAck, Bool.and_eq_true] at h
-    exact h.1
-  have hft : row.reopen.from_tw = false := by
-    cases hf : row.reopen.from_tw
-    · rfl
-    · have hcl : row.state ≠ .Closed := by
-        intro h0
-        rw [hsr] at h0
-        cases h0
-      have hact : ActiveRowInc deviceMtu mem laws s cs l at_ row inc :=
-        ⟨hslot, hcl, by rw [hcs_nm]; simp, hm⟩
-      have hp := env.passive.mpr (hRows.reopen_saved_sync at_ row inc hact hf).2.1
-      rw [hpass] at hp
-      cases hp
-  have hop : row.incarnation.opened = .Active := by
-    cases ho : row.incarnation.opened
-    case Active => rfl
-    case Passive =>
-      have hp := env.passive.mpr ho
-      rw [hpass] at hp
-      cases hp
-  have hsent : row.send.iss.val < row.send.max.val := by
-    obtain ⟨ack, -, hlt, hle⟩ := crossing.covers
-    have hlt' : row.send.iss.val < ack.val := hlt
-    have hle' : ack.val ≤ row.send.max.val := hle
-    omega
-  have harr : c1.incarnation.send_cold.crossing = .Arrived := by
-    rw [crossing.row.eq]; rfl
-  have hecn := crossing_run_ecn { row with now := eff } c1 sg bytes sack sack_len ce' reply
-    env.state hsent env.send_max_lim env.recv_nxt_lim F.text_limit hft hop hrst' hsyn' crossing.awaited
-    harr hgen
   exact TcpLayerTopHandshakeSynRecvCrossingRowStep.synRecvCrossing_procRowOk (hnoCong := hnoCong) F hRel hRows hNB hDue hslot hsr
     hcs_nm hm env hseg crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hpass
-    (congrArg (fun e : conn.EcnState => e.ece_owed) hecn) hmay hquiet
+    (crossing_ece_kept (c := { row with now := eff }) env hpass hseg
+      (TcpLayerTopHandshakeSynRecvCrossingRowStep.crossing_spec_facts hcross).1 F.text_limit crossing hgen)
+    hmay hquiet
 
 #print axioms synRecvCrossing_procRowOk_of_run
 

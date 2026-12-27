@@ -146,7 +146,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
     rw [heq_row]
     exact rowRecords_synRecv_nonProc eff row.ack_owed ow row.challenge row.ecn.ece_owed row.cold_mask
       row.incarnation.recv_cold.invalid_ack_at
-      old hsr hle hne (.inr (.inr hact)) hnc rfl hent1 rfl hpeer (fun act => nomatch hact.symm.trans act) id (fun _ => Or.inr ⟨Or.inr hact, id⟩) (Or.inl rfl) rfl
+      old hsr hle hne (.inr (.inr hact)) hnc (fun _ => TcpLayerEcnRefused.refusesEcn_of_ack hack) rfl hent1 rfl hpeer (fun act => nomatch hact.symm.trans act) id (fun _ => Or.inr ⟨Or.inr hact, id⟩) (Or.inl rfl) rfl
       (established_false_of_synReceived inc.agreed inc.proto hph0)
   let inc2 := rstInc inc x m tx more
   have htx_eq : tx = rstTx netR x.seg t stamp hold (tsval := tsval) :=
@@ -358,6 +358,10 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
         rw [hproto2, (TcpLayerTopHandshakeSynRecvRstObs.ecn_observers_snoc_quiet
           inc1.agreed inc1.proto tx hq).2.1]
         exact hm_ecn)
+    case ecn_unrefused =>
+      exact ecnUnrefused_of_same hrec1.2.1.ecn_unrefused rfl rfl (by
+        rw [hproto2, TcpLayerEcnRefused.ecnRefused_snoc (TcpLayerTopTimersSendRfc.peerSyns_snoc_sent ..) rfl]
+        exact id)
     case probe_sync =>
       have hold_p := hrec1.2.1.probe_sync
       exact probeSync_of_same hold_p rfl rfl rfl (by
@@ -471,7 +475,7 @@ theorem nonProcExtra_of_unsent_run {M : Type}
     {c c' : conn.Conn B E} {a : Agreed} {tr : List (Entry M)} {rs : ReceiveState}
     {t : Nat} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {act : RxAction} {throttled : Bool} (m : RecvMore)
+    {act : RxAction} {throttled off : Bool} (m : RecvMore)
     (env : UnsentEnv deviceMtu c a (proj tr) rs)
     (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
     (hwin0 : c.incarnation.challenge.window_ms.val ≤ c.now.val)
@@ -485,8 +489,7 @@ theorem nonProcExtra_of_unsent_run {M : Type}
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a (proj tr)
       (openRxWithThrottle (offRow c) t bts arv act false rs.queued none throttled))
-    (hrow : NonProcRow c c')
-    (hece : c'.ecn.ece_owed = (c.ecn.ece_owed || false))
+    (hrow : NonProcRow (TcpEffect.ecnOffIf off c) c')
     (hthrottle : throttled = true → act = .dropSilent ∧
       ∃ challenged, conn.Conn.owe_challenge_ack iR iM eR eM c = ok challenged ∧
         challenged.incarnation.ack_owed = false) :
@@ -498,7 +501,6 @@ theorem nonProcExtra_of_unsent_run {M : Type}
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hv1 : x.d.verdict ≠ .rejectSendAck := rxVerd_off_ne_reject c arv.segment
   have hv2 : x.d.verdict ≠ .dropMissingTs := rxVerd_off_ne_missing c arv.segment
-  have hece_eq : c'.ecn.ece_owed = c.ecn.ece_owed := by rw [hece, Bool.or_false]
   have hrun := TcpLayerTopHandshakeSynRecvUnsentRun.unsent_run iR iM eR eM c sg bytes sack
     sack_len ce .None c' hst env.max_iss env.una_iss env.iss_lt hB2 hgen
   cases hrun with
@@ -571,12 +573,13 @@ theorem nonProcExtra_of_unsent_run {M : Type}
           · rfl
         exact challengeAnswered_sr_rst rb0 k0 env.phase hact_eq hv1 hv2 hrs
       · obtain rfl := a3 hq' (by rw [hsub]; exact hw)
-        exact ⟨hece_eq, Or.inl rfl⟩
-  | passiveRetry _ _ _ _ same =>
-    subst c'
-    exact ⟨rfl, Or.inl rfl⟩
+        exact Or.inl rfl
+  | passiveRetry _ _ retry _ =>
+    obtain ⟨_, rfl⟩ := TcpEffect.repeatedSynEcn_row iR iM eR eM
+      (TcpEffect.retry_passive_syn_unsent iR iM eR eM retry)
+    exact Or.inl rfl
   | outside _ _ _ _ _ _ _ _ _ _ _ _ _ hrow_eq =>
-    rw [hrow_eq]; exact ⟨by rw [TcpEffect.oowAckRow_frame], Or.inl (by rw [TcpEffect.oowAckRow_frame])⟩
+    rw [hrow_eq]; exact Or.inl (by rw [TcpEffect.oowAckRow_frame])
   | syn L W isAcc ls hr hL hW' hacc hls hgo hsyn _ _ _ hrow_run =>
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr
     have hss : arv.segment.header.flags.syn = true := by rw [hfl]; exact hsyn
@@ -634,7 +637,7 @@ theorem nonProcExtra_of_unsent_run {M : Type}
         have hm : c.incarnation.send.max = c.incarnation.send.iss := env.max_iss
         rw [hm] at hh; omega
   | noAck _ _ _ _ _ _ _ _ _ _ _ _ _ _ hrow_eq =>
-    rw [hrow_eq]; exact ⟨rfl, Or.inl rfl⟩
+    rw [hrow_eq]; exact Or.inl rfl
   | ack _ _ _ _ _ _ _ _ _ _ _ _ hrun_ack =>
     rw [TcpLayerTopHandshakeSynRecvUnsentRun.ack_before_syn_ack_eq] at hrun_ack
     by_cases h0 : sg.ack = 0#u32
@@ -642,7 +645,7 @@ theorem nonProcExtra_of_unsent_run {M : Type}
       cases (Prod.mk.inj (ok_inj hrun_ack)).1
     · simp only [h0, ↓reduceIte] at hrun_ack
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrun_ack)
-      exact ⟨hece_eq, Or.inl rfl⟩
+      exact Or.inl rfl
 
 end NonProcNativeExtra
 

@@ -24,6 +24,7 @@ open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeArriveBase
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralClassify
 open TcpLayerTopHandshakeSynRecvClassifyEnv TcpLayerTopHandshakeSynRecvArmOtherRx
+open TcpLayerTopHandshakeSynRecvHeard (heardRow HeardMask)
 open TcpLayerTopTimersTickFrame (SlotUpdate)
 
 set_option autoImplicit false
@@ -78,10 +79,15 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
     {rs : ReceiveState}
     (env : SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+    {off : Bool} {mask : U8}
+    (refusal : off = TcpLayerEcnRefused.refusesEcn inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+        .replyAck false rs.queued none))
+    (kept : HeardMask off mask { row with now := eff })
+    (quiet : ectEver inc.proto = false)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
-        ok (.Advise, TcpEffect.passiveSynRetryRow { row with now := eff }))
+        ok (.Advise, TcpEffect.passiveSynRetryRow { heardRow off mask row with now := eff }))
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none))
@@ -98,7 +104,7 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x segIn.ip)⟩)
     let adv : CallsEv Msg := .negativeAdvice nm inc.pair t
-    let row' := TcpEffect.passiveSynRetryRow { row with now := eff }
+    let row' := TcpEffect.passiveSynRetryRow { heardRow off mask row with now := eff }
     let s' : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := row'.reports.pending || s2.reports_owed, advice_owed := true }
     let inc1 : Inc Msg := { inc with own := inc.own ++ [.entry (.received x segIn.ip)] }
@@ -114,21 +120,21 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev, adv]) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev, adv]) ∧ DueInv deviceMtu mem laws s' cs' (l ++ [ev, adv]) := by
   intro r x nm t ev adv row' s' inc1
-  have hrow : row' = TcpLayerTopAdviceEntry.advised (rewoundRow row eff) :=
+  have hrow : row' = TcpLayerTopAdviceEntry.advised (rewoundRow (heardRow off mask row) eff) :=
     passiveSynRetryRow_of_reached reached
   have hne : x.d.action ≠ .process := by
     show RxAction.replyAck ≠ RxAction.process
     decide
   -- The take writes the advised row back and raises the host's advice flag.
   obtain ⟨sfT, htkT, hobsT⟩ := synRecv_take_advise F hsr wr hrw hnot hopen
-  rw [waitedRow_syn (row := TcpEffect.passiveSynRetryRow { row with now := eff }) (by
+  rw [waitedRow_syn (row := TcpEffect.passiveSynRetryRow { heardRow off mask row with now := eff }) (by
     change row'.send.una = row'.send.iss; rw [hrow]; exact env.una_iss)] at hobsT
   have harr := htake_arr _ _ htkT
   -- The arrival, the rewound row written back.
   obtain ⟨hRel1, hAt1, hOT1, cs1, hcs1, hR1, hRows1, hNB1, hDue1⟩ :=
     synRecv_arm_retry_rewound F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq
-      hnet_pair env hrecvN retry unpaced hnc
-  let rw0 := rewoundRow row eff
+      hnet_pair env refusal kept quiet hrecvN retry unpaced hnc
+  let rw0 := rewoundRow (heardRow off mask row) eff
   let s1 : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some rw0) } : Tcp M Bf Rn Rw Ow) with
     reports_owed := rw0.reports.pending || s2.reports_owed }
   have hslot1 : SlotSome mem s1 at_ rw0 := by

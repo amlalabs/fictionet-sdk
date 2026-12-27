@@ -53,7 +53,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # The process arm of the SYN-RECEIVED arrival, split at the ACK stage (`TcpLayerTopHandshakeSynRecvProcGo`)
 
-`SynRecvGoStep` is the `Go` half of `SynRecvProcArm`. The `Step`
+`SynRecvGoStep` is the `Go` half of the process arm. The `Step`
 that `accept_ack` answers on the row that entered ESTABLISHED (or
 FIN-WAIT-1) (RFC 9293 section 3.10.7.4, fifth check, SYN-RECEIVED: "If
 SND.UNA < SEG.ACK =< SND.NXT, then enter ESTABLISHED state and continue
@@ -70,7 +70,7 @@ processing") is always `Go` (`accept_ack_synAcked_go`):
 with its own SACK blocks and CE bit), so a producer can follow the actual run.
 -/
 
-/-- The `Go` half of `SynRecvProcArm`, row-level: with `accept_ack` answering
+/-- The `Go` half of the process arm, row-level: with `accept_ack` answering
 `Go` and the run answering no reply, the processed row meets `ProcOut` against
 the host the take leaves (the row written back, its report flag noted). -/
 def SynRecvGoStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=

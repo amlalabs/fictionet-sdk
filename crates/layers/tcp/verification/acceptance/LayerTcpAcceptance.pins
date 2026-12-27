@@ -124,6 +124,8 @@ spec TcpWireSpec TcpProtoSpec.DecodeError.nonZeroPadding 6734027980868373743
 spec TcpWireSpec TcpProtoSpec.DecodeError.tooLong 6734027980868373743
 spec TcpWireSpec TcpProtoSpec.DecodeError.tooShort 6734027980868373743
 spec TcpWireSpec TcpProtoSpec.Flags.ack 17526489933632858452
+spec TcpWireSpec TcpProtoSpec.Flags.cwr 11269177189289877416
+spec TcpWireSpec TcpProtoSpec.Flags.ece 7087319005315970691
 spec TcpWireSpec TcpProtoSpec.Flags.fin 13245258916353839509
 spec TcpWireSpec TcpProtoSpec.Flags.mk 3002964516766917233
 spec TcpWireSpec TcpProtoSpec.Flags.ofNat 4601022994952237856

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -108,8 +109,10 @@ theorem ecnMayMark_snoc_crossing (p : List Event) (x : Rx) (hne : x.d.action ≠
       have hp := List.find?_some hf2
       simp only [Bool.and_eq_true, Segment.isInitialSyn] at hp
       exact hp.1.1
+    have ack : x.seg.header.flags.ack = true := (Bool.and_eq_true_iff.mp hsa).2
     unfold ecnMayMark at h ⊢
-    rw [hps, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx, List.any_append, List.any_append] at h
+    rw [TcpLayerEcnRefused.ecnRefused_snoc_peerSyn hps (TcpLayerEcnRefused.refusesEcn_of_ack ack),
+      hps, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx, List.any_append] at h
     obtain ⟨hA, hC, hN⟩ := bool_may _ _ _ _ _ _ h
     have hE : (peerSyns p).any (·.isEcnSetup) = true := by
       apply List.any_eq_true.mpr
@@ -118,7 +121,7 @@ theorem ecnMayMark_snoc_crossing (p : List Event) (x : Rx) (hne : x.d.action ≠
         cases hv : theirs.seg.isNonEcnSetup
         · rfl
         · have := List.any_eq_true.mpr ⟨theirs.seg, hmem, hv⟩
-          rw [hN] at this
+          rw [TcpLayerEcnRefused.peerSyns_of_not_refused hN] at this
           cases this
       unfold Segment.isNonEcnSetup at hn
       rw [hsyn] at hn

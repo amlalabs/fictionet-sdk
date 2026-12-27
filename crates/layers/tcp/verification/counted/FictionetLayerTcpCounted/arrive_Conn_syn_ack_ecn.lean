@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.arrive_Conn_syn_ack_ecn
 import all FictionetLayerTcp.Groups.arrive_Conn_syn_ack_ecn
+public import FictionetLayerTcpCounted.arrive_Conn_ecn_off
 public import FictionetLayerTcpCounted.arrive_has
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -29,18 +30,9 @@ def arrive.Conn.syn_ack_ecn
   if b && (¬ b1)
   then _root_.Counted.C.pure self
   else
-    _root_.Counted.C.pure
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                agreed := { self.incarnation.agreed with ecn := conn.Ecn.Off },
-                ecn := { self.incarnation.ecn with ece_owed := false }
-            }
-      }
+    arrive.Conn.ecn_off coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
 
 theorem arrive.Conn.syn_ack_ecn.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -50,6 +42,7 @@ theorem arrive.Conn.syn_ack_ecn.up
   assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg)  :
     Up (fictionet_layer_tcp.arrive.Conn.syn_ack_ecn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg) (arrive.Conn.syn_ack_ecn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg) := by
   have := @fictionet_layer_tcp.Counted.arrive.has.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.ecn_off.up
   unfold fictionet_layer_tcp.arrive.Conn.syn_ack_ecn arrive.Conn.syn_ack_ecn
   count_walk
 
@@ -61,6 +54,7 @@ theorem arrive.Conn.syn_ack_ecn.down
   assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg)  :
     Down (fictionet_layer_tcp.arrive.Conn.syn_ack_ecn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg) (arrive.Conn.syn_ack_ecn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg) := by
   have := @fictionet_layer_tcp.Counted.arrive.has.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.ecn_off.down
   unfold fictionet_layer_tcp.arrive.Conn.syn_ack_ecn arrive.Conn.syn_ack_ecn
   count_walk
 

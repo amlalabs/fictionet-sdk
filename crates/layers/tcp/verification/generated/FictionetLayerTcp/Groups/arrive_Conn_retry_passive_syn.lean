@@ -7,11 +7,16 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.alive_Conn_arm_idle
+public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_ACK
+public import FictionetLayerTcp.Groups.arrive_ECE
+public import FictionetLayerTcp.Groups.arrive_CWR
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
+public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.conn_INVALID_RATELIMIT_MS
+public import FictionetLayerTcp.Groups.arrive_Conn_ecn_off
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -71,89 +76,45 @@ def arrive.Conn.retry_passive_syn
               { self with incarnation := { self.incarnation with state := s } }
           if b1
           then
-            if unsent
-            then
-              ok (some arrive.Reply.None,
-                { self with incarnation := { self.incarnation with state := s }
-                })
-            else
-              let (b2, self1) ←
-                conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
+            let b2 ← arrive.has seg.flags arrive.ECE
+            let b3 ← arrive.has seg.flags arrive.CWR
+            let self1 ←
+              if b2 && b3
+              then
+                ok
                   {
                     self
                       with
                       incarnation := { self.incarnation with state := s }
-                  } 0#u64
-              if b2
-              then ok (some arrive.Reply.None, self1)
+                  }
               else
-                let b3 ←
-                  alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+                do
+                let self2 ←
+                  arrive.Conn.ecn_off coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                     coreconvertAsMutESliceRunInst
                     {
-                      self1
+                      self
                         with
-                        incarnation :=
-                          {
-                            self1.incarnation
-                              with
-                              send :=
-                                {
-                                  self1.incarnation.send
-                                    with
-                                    next := self1.incarnation.send.iss
-                                }
-                          },
-                        owes := true
+                        incarnation := { self.incarnation with state := s }
                     }
-                let self2 ←
-                  if b3
-                  then
-                    alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst
-                      coreconvertAsRefESliceRunInst
-                      coreconvertAsMutESliceRunInst
-                      {
-                        self1
-                          with
-                          incarnation :=
-                            {
-                              self1.incarnation
-                                with
-                                send :=
-                                  {
-                                    self1.incarnation.send
-                                      with
-                                      next := self1.incarnation.send.iss
-                                  }
-                            },
-                          owes := true
-                      }
-                  else
-                    ok
-                      {
-                        self1
-                          with
-                          incarnation :=
-                            {
-                              self1.incarnation
-                                with
-                                send :=
-                                  {
-                                    self1.incarnation.send
-                                      with
-                                      next := self1.incarnation.send.iss
-                                  }
-                            },
-                          owes := true
-                      }
-                if self2.incarnation.retrans.retransmissions >=
-                  conn.R1_RETRANSMISSIONS
-                then
-                  ok (some arrive.Reply.Advise,
+                conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self2
+            if unsent
+            then ok (some arrive.Reply.None, self1)
+            else
+              let (b4, self2) ←
+                conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self1 0#u64
+              if b4
+              then ok (some arrive.Reply.None, self2)
+              else
+                let b5 ←
+                  alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
                     {
                       self2
                         with
@@ -161,15 +122,76 @@ def arrive.Conn.retry_passive_syn
                           {
                             self2.incarnation
                               with
+                              send :=
+                                {
+                                  self2.incarnation.send
+                                    with
+                                    next := self2.incarnation.send.iss
+                                }
+                          },
+                        owes := true
+                    }
+                let self3 ←
+                  if b5
+                  then
+                    alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst
+                      coreconvertAsRefESliceRunInst
+                      coreconvertAsMutESliceRunInst
+                      {
+                        self2
+                          with
+                          incarnation :=
+                            {
+                              self2.incarnation
+                                with
+                                send :=
+                                  {
+                                    self2.incarnation.send
+                                      with
+                                      next := self2.incarnation.send.iss
+                                  }
+                            },
+                          owes := true
+                      }
+                  else
+                    ok
+                      {
+                        self2
+                          with
+                          incarnation :=
+                            {
+                              self2.incarnation
+                                with
+                                send :=
+                                  {
+                                    self2.incarnation.send
+                                      with
+                                      next := self2.incarnation.send.iss
+                                  }
+                            },
+                          owes := true
+                      }
+                if self3.incarnation.retrans.retransmissions >=
+                  conn.R1_RETRANSMISSIONS
+                then
+                  ok (some arrive.Reply.Advise,
+                    {
+                      self3
+                        with
+                        incarnation :=
+                          {
+                            self3.incarnation
+                              with
                               retrans :=
                                 {
-                                  self2.incarnation.retrans
+                                  self3.incarnation.retrans
                                     with
                                     negative_advice_owed := true
                                 }
                           }
                     })
-                else ok (some arrive.Reply.None, self2)
+                else ok (some arrive.Reply.None, self3)
           else
             ok (none,
               { self with incarnation := { self.incarnation with state := s } })

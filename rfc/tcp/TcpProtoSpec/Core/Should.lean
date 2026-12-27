@@ -59,7 +59,7 @@ def WindowKeptOk (a : Agreed) (p : List Event) (x : Tx) : Prop :=
 or non-ECN-setup SYN-ACK packet, then it SHOULD NOT set ECT on data
 packets." -/
 def EctKeptOffOk (p : List Event) (x : Tx) : Prop :=
-  x.ect = true → (peerSyns p).any (·.isNonEcnSetup) = false
+  x.ect = true → ecnRefused p = false
 
 /-- Octet `y` lies in block `b`. -/
 def SackBlock.holds (b : SackBlock) (y : UInt32) : Bool :=

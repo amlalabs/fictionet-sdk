@@ -600,7 +600,7 @@ theorem arrive_nonProcess_step_records
     hs'_cnt hs'_other hs'_at rfl rfl hne_st.1 hne_st.2.2.1 hnow' hdef'
     (fun _ => ⟨rfl, rfl⟩) (fun _ h0 => by cases h0) rfl hok
     (fun oldRec => ⟨rowRecords_nonProcess_open (mem := mem)
-      oldRec hopen hpeer (fun _ => TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ hphase)
+      oldRec hopen hpeer (TcpLayerEcnRefused.repeatsOpeningSyn_of_synchronized hphase)
       hne (hact.elim (fun e => .inr (.inl e)) .inl) hnc hrow_now hece_eq hack_mono hchal_sync rfl
       hent_inc' hlim' hiw', by
         intro deadline released waiting

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import TcpProtoSpec.ResetProgress
 import RfcFormTcpHost
 import RfcFormTcpHost.Facts4
@@ -214,13 +215,12 @@ theorem settings_snoc_rx {M : Type} (cfg : EndpointConfig) (tr : List (Entry M))
 theorem ecn_snoc_np {x : Rx} (hne : x.d.action ≠ .process) {p : List Event}
     (hnc : crossingSynAck p x = false) (a : Agreed) :
     ectEver (p ++ [.received x]) = ectEver p ∧
-    ecnMayMark (p ++ [.received x]) = ecnMayMark p ∧
-    ecnRequired (p ++ [.received x]) = ecnRequired p ∧
+    (ecnMayMark (p ++ [.received x]) = true → ecnMayMark p = true) ∧
+    (ecnRequired (p ++ [.received x]) = true → ecnRequired p = true) ∧
     cwrPending a (p ++ [.received x]) = cwrPending a p := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+  have peers := peerSyns_snoc_np hne hnc
+  refine ⟨?_, TcpLayerEcnRefused.ecnMayMark_of_snoc peers, TcpLayerEcnRefused.ecnRequired_of_snoc peers, ?_⟩
   · unfold ectEver; rw [txs_snoc_rx]
-  · unfold ecnMayMark; rw [txs_snoc_rx, peerSyns_snoc_np hne hnc]
-  · unfold ecnRequired; rw [txs_snoc_rx, peerSyns_snoc_np hne hnc]
   · unfold cwrPending
     simp only [Progress.withPrefix_append, List.foldl_append, List.foldl_cons, List.foldl_nil]
 

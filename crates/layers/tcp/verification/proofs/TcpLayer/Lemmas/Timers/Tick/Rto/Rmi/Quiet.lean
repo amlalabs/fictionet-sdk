@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import TcpProtoSpec.Progress
 import RfcFormTcpUniq
 import FictionetLayerTcp
@@ -152,10 +153,19 @@ theorem ectEver_cw : ectEver (cwOpt cr t p) = ectEver p := by
   unfold ectEver; rw [txs_cw]
 
 theorem ecnMayMark_cw : ecnMayMark (cwOpt cr t p) = ecnMayMark p := by
-  unfold ecnMayMark; rw [txs_cw, peerSyns_cw]
+  cases cr
+  · rfl
+  · exact TcpLayerEcnRefused.ecnMayMark_quiet (quiet_cwndReduced t)
+
+theorem ecnRefused_cw : ecnRefused (cwOpt cr t p) = ecnRefused p := by
+  cases cr
+  · rfl
+  · exact TcpLayerEcnRefused.ecnRefused_quiet (quiet_cwndReduced t)
 
 theorem ecnRequired_cw : ecnRequired (cwOpt cr t p) = ecnRequired p := by
-  unfold ecnRequired; rw [txs_cw, peerSyns_cw]
+  cases cr
+  · rfl
+  · exact TcpLayerEcnRefused.ecnRequired_quiet (quiet_cwndReduced t)
 
 theorem eceOn_cw : eceOn (cwOpt cr t p) = eceOn p := by
   unfold eceOn; rw [rxs_cw]
