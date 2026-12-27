@@ -32,7 +32,7 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 /-! ## Section 1: TCP stack egress and `InterfaceOf.tcp_step` -/
 
 theorem TcpEgressCalls.keeps_too_big {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
-    {first last : fictionet_layer_tcp.Tcp TM B G C O} (calls : TcpEgressCalls mem first last) :
+    {first last : fictionet_layer_tcp.Tcp TM B G C O} {now : U64} {before after : Bool} (calls : TcpEgressCalls mem now first before last after) :
     last.too_big = first.too_big := by
   induction calls with
   | nil => rfl
@@ -52,7 +52,7 @@ theorem tcp_step_keeps_too_big (isIp : Bool)
     (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
     set'.tcp.host.too_big = set.tcp.host.too_big ∧ set'.udp.udp.too_big = set.udp.udp.too_big := by
-  obtain ⟨calls, same⟩ := tcp_step_calls isIp driver tcp udp step
+  obtain ⟨⟨_, calls⟩, same⟩ := tcp_step_calls isIp driver tcp udp step
   exact ⟨calls.keeps_too_big, by rw [same]⟩
 
 /-! ## Section 2: UDP layer egress operations -/

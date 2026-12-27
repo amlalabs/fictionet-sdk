@@ -29,7 +29,7 @@ private theorem sync_link_due_last_now_frame {st st' : Stack R MB}
   rw [StackEffect.sync_link_due_eq] at h
   split at h <;> obtain rfl := Library.ok_inj h <;> rfl
 
-private theorem prepare_tcp_ip_last_now
+theorem prepare_tcp_ip_last_now
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
     {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {step : tx.TcpIpStep}
@@ -47,7 +47,7 @@ private theorem defer_tcp_eth_last_now
   | waits hask _ _ hsync _ =>
     exact (sync_link_due_last_now_frame hsync).trans (congrArg (·.last_now) (StackEffect.Tx.ask_frame hask))
 
-private theorem prepare_tcp_eth_last_now
+theorem prepare_tcp_eth_last_now
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
     {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {step : tx.TcpEthStep}

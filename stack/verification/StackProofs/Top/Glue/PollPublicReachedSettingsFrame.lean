@@ -170,8 +170,11 @@ theorem too_big_taken (frame : TcpPhaseFrame tcp I) {ss after : Socks} {lesson}
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     cases (Library.ok_pair_inj run).2; exact frame.learned start read
 
-theorem failed_v6 (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now : U64} {hop : U128}
-    (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) (start : I ss.tcp) : I after.tcp := by
+/-- The IPv6 failure notice changes only the TCP host in its table. -/
+theorem failed_v6_host {ss after : Socks} {now : U64} {hop : U128}
+    (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) :
+    ∃ host, tcpFailedV6 tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host now hop = ok host ∧
+      after.tcp = { ss.tcp with host } := by
   change sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 tcp udp ss now hop = ok after at run
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 sockets.upper.SocketSet.report_failed_v6 at run
   obtain ⟨host, failed, run⟩ := Library.bind_ok_inv run
@@ -180,6 +183,11 @@ theorem failed_v6 (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now : U64} {
   have shape : after.tcp = { ss.tcp with host } := by
     rcases out with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     exact congrArg sockets.SocketSet.tcp (Library.ok_inj run).symm
+  exact ⟨host, failed, shape⟩
+
+theorem failed_v6 (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now : U64} {hop : U128}
+    (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) (start : I ss.tcp) : I after.tcp := by
+  obtain ⟨_, failed, shape⟩ := failed_v6_host run
   rw [shape]
   exact frame.failed start failed
 
@@ -326,37 +334,52 @@ theorem deliver_frame_eth (frame : TcpPhaseFrame tcp I) {st st' : Stack R MB} {s
     · exact frame.deliver_frame run start
   · exact frame.deliver_frame run start
 
-theorem pull_transports (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now : U64}
-    (run : sockets.upper.SocketSet.pull_transports tcp udp ss now = ok after) (start : I ss.tcp) : I after.tcp := by
+/-- Pulling the transports takes TCP reports, followed only by table marks and UDP work. -/
+theorem pull_transports_of {ss after : Socks} {now : U64}
+    (run : sockets.upper.SocketSet.pull_transports tcp udp ss now = ok after) (start : I ss.tcp)
+    (reports : ∀ {a b more}, sockets.tcp.TcpSockets.pull_reports tcp a now = ok (more, b) → I a → I b)
+    (same : ∀ {a b}, I a → TcpEntriesSame b a → b.host = a.host → b.due_at = a.due_at → I b) : I after.tcp := by
   unfold sockets.upper.SocketSet.pull_transports at run
   obtain ⟨⟨_, mid⟩, pull, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   obtain ⟨marked, mark, run⟩ := Library.bind_ok_inv run
   have step : I marked := by
     split at mark <;> cases Library.ok_inj mark
-    · exact frame.same (frame.reports pull start) ⟨rfl, rfl, rfl⟩ rfl rfl
-    · exact frame.reports pull start
+    · exact same (reports pull start) ⟨rfl, rfl, rfl⟩ rfl rfl
+    · exact reports pull start
   obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
   split at run
   · cases Library.ok_inj run; exact step
   · obtain ⟨_, _, _, rfl⟩ := StackEffect.pull_transports_udp run
     exact step
 
-theorem pull_phase (frame : TcpPhaseFrame tcp I) {s s' : iface.InterfaceOf R MB} {ss after : Socks} {udpEmpty : Bool}
-    (run : iface.InterfaceOf.pull_phase tcp udp s ss = ok (udpEmpty, s', after)) (start : I ss.tcp) :
+theorem pull_transports (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now : U64}
+    (run : sockets.upper.SocketSet.pull_transports tcp udp ss now = ok after) (start : I ss.tcp) : I after.tcp :=
+  pull_transports_of run start frame.reports frame.same
+
+/-- A pull phase preserves a predicate kept by each of its calls that can change the TCP table. -/
+theorem pull_phase_of {s s' : iface.InterfaceOf R MB} {ss after : Socks} {udpEmpty : Bool}
+    (run : iface.InterfaceOf.pull_phase tcp udp s ss = ok (udpEmpty, s', after)) (start : I ss.tcp)
+    (unblocked : ∀ {a b : Socks}, (socketUpper tcp udp).unblocked a = ok b → I a.tcp → I b.tcp)
+    (failed : ∀ {a b : Socks} {hop},
+      (socketUpper tcp udp).failed_v6 a s.stack.last_now hop = ok b → I a.tcp → I b.tcp)
+    (reports : ∀ {a b : Socks},
+      sockets.upper.SocketSet.pull_transports tcp udp a s.stack.last_now = ok b → I a.tcp → I b.tcp)
+    (sync : ∀ {a b : Socks} {face : iface.InterfaceOf R MB},
+      iface.InterfaceOf.sync_sockets_slow tcp udp face a = ok b → I a.tcp → I b.tcp) :
     I after.tcp := by
-  have drain : ∀ {first ip out tick} {b : Socks},
-      StackEffect.DrainRun (R := R) (MB := MB) (socketUpper tcp udp) tick first ip b out →
+  have drain : ∀ {first ip out} {b : Socks},
+      StackEffect.DrainRun (R := R) (MB := MB) (socketUpper tcp udp) s.stack.last_now first ip b out →
       I b.tcp → I out.2.2.tcp := by
-    intro first ip out tick b run
+    intro first ip out b run
     induction run with
     | stop => exact id
-    | taken _ told _ ih => exact fun h => ih (frame.unblocked told h)
+    | taken _ told _ ih => exact fun h => ih (unblocked told h)
     | @up _ _ _ _ _ _ _ _ _ failure _ _ _ _ handed told _ ih =>
-      refine fun h => ih (frame.unblocked told ?_)
+      refine fun h => ih (unblocked told ?_)
       cases failure with
       | none => cases Library.ok_inj handed; exact h
-      | some _ => exact frame.failed_v6 handed h
+      | some _ => exact failed handed h
   have maintain : ∀ {changed} {st : Stack R MB} {mid : Socks},
       Stack.poll_maintenance_now (socketUpper tcp udp) s.stack ss = ok (changed, st, mid) → I mid.tcp := by
     intro changed st mid run
@@ -367,15 +390,16 @@ theorem pull_phase (frame : TcpPhaseFrame tcp I) {s s' : iface.InterfaceOf R MB}
     have eq := Library.ok_inj run
     simp only [Prod.mk.injEq] at eq
     obtain ⟨_, rfl, rfl⟩ := eq
-    refine frame.pull_transports (udp := udp) pull ?_
-    split at branch
-    · unfold Stack.drain_link_up at branch
-      obtain ⟨⟨l, i, last⟩, drained, branch⟩ := Library.bind_ok_inv branch
-      pop branch
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj branch
-      exact drain ((StackEffect.drain_link_up_loop_iff (socketUpper tcp udp) s.stack.link s.stack.ip ss
-        s.stack.last_now (l, i, _)).1 drained) start
-    · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj branch; exact start
+    have ⟨clock, kept⟩ : lower.last_now = s.stack.last_now ∧ I first.tcp := by
+      split at branch
+      · unfold Stack.drain_link_up at branch
+        obtain ⟨⟨l, i, last⟩, drained, branch⟩ := Library.bind_ok_inv branch
+        obtain ⟨_, synced, branch⟩ := Library.bind_ok_inv branch
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj branch
+        exact ⟨(StackEffect.sync_link_due_frame synced).2.2, drain ((StackEffect.drain_link_up_loop_iff (socketUpper tcp udp) s.stack.link s.stack.ip ss
+          s.stack.last_now (l, i, _)).1 drained) start⟩
+      · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj branch; exact ⟨rfl, start⟩
+    exact reports (clock ▸ pull) kept
   have native := run
   unfold iface.InterfaceOf.pull_phase at native
   obtain ⟨⟨changed, stack, mid⟩, maintained, _⟩ := Library.bind_ok_inv native
@@ -397,7 +421,12 @@ theorem pull_phase (frame : TcpPhaseFrame tcp I) {s s' : iface.InterfaceOf R MB}
       obtain ⟨ss2, synced, run⟩ := Library.bind_ok_inv run
       simp only [ok.injEq, Prod.mk.injEq] at run
       obtain ⟨_, rfl, rfl⟩ := run
-      exact frame.sync_sockets_slow synced kept
+      exact sync synced kept
+
+theorem pull_phase (frame : TcpPhaseFrame tcp I) {s s' : iface.InterfaceOf R MB} {ss after : Socks} {udpEmpty : Bool}
+    (run : iface.InterfaceOf.pull_phase tcp udp s ss = ok (udpEmpty, s', after)) (start : I ss.tcp) :
+    I after.tcp := by
+  exact pull_phase_of run start frame.unblocked frame.failed_v6 frame.pull_transports frame.sync_sockets_slow
 
 end TcpPhaseFrame
 

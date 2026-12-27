@@ -201,7 +201,7 @@ private theorem tcp_turn_rests {udpMay changed changed' : Bool} {s s' : p.State}
   exact rests nothing
 
 omit laws in
-private theorem udp_turn_frame {due changed changed' : Bool} {s s' : p.State} {went : iface.Went}
+theorem udp_turn_frame {due changed changed' : Bool} {s s' : p.State} {went : iface.Went}
     (run : iface.egress.InterfaceOf.udp_turn isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due changed =
       ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) :
     s'.sockets.tcp = s.sockets.tcp ∧ s'.ifaceState.stack.last_now = s.ifaceState.stack.last_now := by
