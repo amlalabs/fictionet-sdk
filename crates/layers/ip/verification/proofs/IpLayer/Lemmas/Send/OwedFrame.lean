@@ -59,13 +59,6 @@ theorem encoded6_shape {cfg : Ipv6Config} {packet : Ipv6Packet} {b : List UInt8}
   · exact ⟨whole.1, whole.2.2⟩
   · simp [whole] at meaning
 
-/-- An IPv6 packet is no IPv4 message. -/
-theorem owedHeader4_of_ipv6 {cfg : Ipv6Config} {packet : Ipv6Packet} {b : List UInt8} (encodes : Ipv6Encodes cfg packet b)
-    (version : byteAt b 0 / 16 = 4) : OwedHeader4 b := by
-  have six := (encoded6_shape encodes).2
-  unfold v6Version at six
-  omega
-
 /-- A datagram with no options has none that is wrong. -/
 theorem clean4_of_first {b : List UInt8} (first : byteAt b 0 = 69) : FictionetSpec.Ip.Host.Clean4 b := by
   have none_ : (header4 b).drop 20 = [] := by

@@ -56,42 +56,6 @@ private theorem array_take_slice_spec {α : Type} {arr : Array α 8#usize} {len 
   refine ⟨?_, by simpa [Slice.length] using hsllen⟩
   simpa [List.slice, Array.val_to_slice] using hslv
 
-private theorem ipConfig_kept_append_silent_list {hosts : Whole.Hosts}
-    {g₂ es₂ : List IpConfigEv} {h₂ : List IpControlEv}
-    (hSilent : ∀ ev ∈ es₂, ∀ e, ev ≠ .normal e)
-    (hKept : Kept (ipConfigRfc hosts ipChoices) ipControlReading g₂ h₂) :
-    Kept (ipConfigRfc hosts ipChoices) ipControlReading (g₂ ++ es₂) h₂ ∧
-    ipConfigHostLog (g₂ ++ es₂) = ipConfigHostLog g₂ := by
-  induction es₂ generalizing g₂ with
-  | nil => simp [hKept]
-  | cons ev rest ih =>
-    have hEv : ∀ e, ev ≠ .normal e := hSilent ev (by simp)
-    have hK1 := ipConfig_kept_append_silent hEv hKept
-    have hLog1 : ipConfigHostLog (g₂ ++ [ev]) = ipConfigHostLog g₂ := by
-      cases ev with
-      | normal e => exact absurd rfl (hEv e)
-      | clearAddrs4 | add4 _ _ | setRouter4 _ | installRoutes _ _ | configured _ _ | configure6 _ _ _ =>
-        simp [ipConfigHostLog]
-    obtain ⟨hK2, hLog2⟩ := ih (fun x hx => hSilent x (by simp [hx])) hK1
-    exact ⟨by simpa only [List.append_assoc, List.singleton_append] using hK2,
-      by simpa only [List.append_assoc, List.singleton_append, hLog1] using hLog2⟩
-
-private theorem ipConfig_step_staged_list {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-    {ip ip' : StackDriven.IpState R MB} {g₂ es₂ : List IpConfigEv} {h₂ : List IpControlEv}
-    {q : Whole.State} {liveOwed liveOwed' : List StackBoundary.Frame}
-    (r : IpConfigRelBody hosts ctor ip g₂ h₂ q liveOwed)
-    (hSilent : ∀ ev ∈ es₂, ∀ e, ev ≠ .normal e)
-    (hStable : IpConfigStable ip ip')
-    (hBounds : IpLiveBounds ip')
-    (hOwed : Owes (StackEffect.Tx.ipMem R MB) ip'.host.icmp liveOwed') :
-    IpConfigRelBody hosts ctor ip' (g₂ ++ es₂) h₂ q liveOwed' := by
-  obtain ⟨hKept', hLog'⟩ := ipConfig_kept_append_silent_list hSilent r.kept
-  refine ⟨?_, hKept'⟩; rw [hLog']
-  cases r.mode with
-  | stable c e4 e6 g4 g6 atIp _ => exact .staged c e4 e6 g4 g6 ip atIp hStable hBounds hOwed
-  | staged c e4 e6 g4 g6 baseIp baseAt hSt _ _ =>
-    exact .staged c e4 e6 g4 g6 baseIp baseAt (hSt.trans hStable) hBounds hOwed
-
 private theorem configure_loop1_native_aux_and_v4_ok
     {floor : Nat}
     {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
@@ -545,45 +509,8 @@ theorem stack_configure_post_commit_native
   obtain ⟨_, _, post, owes⟩ := stack_configure_post_commit_native_with_events stages hb howed
   exact ⟨post, owes⟩
 
-/-- The same with the relation to the recorded history: no event of the IP host is added,
-and the messages owed after are those the two rechecks of this run keep. -/
-theorem stack_configure_post_commit_body
-    {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
-    {q : Whole.State} {liveOwed : List StackBoundary.Frame}
-    (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
-    (body : IpConfigRelBody hosts ctor before.ip g₂ h₂ q liveOwed) :
-    ∃ es₂,
-      IpConfigRelBody hosts ctor out.ip (g₂ ++ es₂) h₂ q (stages.rechecked liveOwed) ∧
-      IpConfiguredPostCommit before addrs6 addrs6_len routing out := by
-  obtain ⟨es₂, hSil, post, owes⟩ :=
-    stack_configure_post_commit_native_with_events stages body.bounds body.live_owed
-  exact ⟨es₂, ipConfig_step_staged_list body hSil post.aux.stable post.bounds owes, post⟩
-
-/-- The same from `IpConfigRel` and the successful call. -/
-theorem stack_configure_post_commit_fields
-    {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
-    (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
-    (rel : IpConfigRel hosts ctor before.ip g₂ h₂) :
-    ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
-      (es₂ : List IpConfigEv) (q : Whole.State) (liveOwed : List StackBoundary.Frame),
-      IpConfigRelBody hosts ctor out.ip (g₂ ++ es₂) h₂ q (stages.rechecked liveOwed) ∧
-      IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
-      Owes (StackEffect.Tx.ipMem R MB) before.ip.host.icmp liveOwed := by
-  obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
-  obtain ⟨q, liveOwed, body⟩ := rel
-  obtain ⟨es₂, after, post⟩ := stack_configure_post_commit_body stages body
-  exact ⟨stages, es₂, q, liveOwed, after, post, body.live_owed⟩
-
 end PostCommitFields
 
 #print axioms stack_configure_post_commit_native
-#print axioms stack_configure_post_commit_body
-#print axioms stack_configure_post_commit_fields
 
 end StackGlue.Poll

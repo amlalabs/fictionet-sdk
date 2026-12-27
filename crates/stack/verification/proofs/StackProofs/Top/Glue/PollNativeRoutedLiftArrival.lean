@@ -69,47 +69,6 @@ theorem kept_native_routed_append
   · change List.Forall₂ _ (downs (h ++ xs)) ((l ++ es).flatMap (ipNativeRoutedDown c₀))
     rw [List.flatMap_append, downs_append]; exact forall2_append hKept.down hD
 
-/-- The reached native prepare call can service an arrival's pending owed
-frame, after the native release call when the link is holding it back. -/
-theorem ipNativeRoutedAt_waiting_of_leftOwed
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
-    (now : U64)
-    (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
-    (clock : s.host.now.val ≤ callTime now)
-    (left : LeftOwed (ipMem R MB) s.host (callNow now)) :
-    OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now := by
-  have openOwes {state : StackDriven.IpState R MB}
-      (related : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 state l h st)
-      (hostEq : state.host = s.host)
-      (deadline : state.deferred_at = core.num.U64.MAX) (retry : state.retry = none) :
-      OwesPrepare (ipTakes R MB) state now := by
-    obtain ⟨out, s3, st1, st2, trace, stages⟩ := ipNativeRoutedAt_prepare_stages now related
-      (by rw [hostEq]; exact noStale) (by rw [hostEq]; exact clock)
-    have owedAtStart := stages.owed_of_left (by rw [hostEq]; exact left)
-    obtain ⟨extra, append, _⟩ := stages.owed_extra
-    have owedAtEnd : st2.q.owed ≠ [] := by
-      intro empty
-      rw [append] at empty
-      exact owedAtStart (List.append_eq_nil_iff.mp empty).1
-    have hasOut := stages.some_of_owed deadline retry owedAtEnd
-    cases out with
-    | none => cases hasOut
-    | some hdr => exact ⟨hdr, s3, stages.prep_ok⟩
-  by_cases openLink : s.deferred_at = core.num.U64.MAX ∧ s.retry = none
-  · exact Or.inl (openOwes atSt rfl openLink.1 openLink.2)
-  · let cleared := { s with deferred_at := core.num.U64.MAX, retry := none }
-    have inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 cleared st.q :=
-      { atSt.inv with pmax := atSt.inv.pmax.frame rfl rfl rfl
-                      routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩ }
-    have related : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 cleared l h st :=
-      { atSt with inv := inv }
-    exact Or.inr ⟨cleared, IpEffect.ip_unblocked_effect (ipMem R MB) s,
-      openOwes related rfl rfl rfl⟩
-
 /-- Append the exact untimed routed receive for a native no-output IPv4
 arrival that leaves the whole IP state unchanged. -/
 theorem ipNativeRoutedAt_arrive_v4_no_output

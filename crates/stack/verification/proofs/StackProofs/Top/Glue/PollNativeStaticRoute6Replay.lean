@@ -1,4 +1,8 @@
-import StackProofs.Top.Glue.PollNativeRoute6AtHeader
+import StackProofs.Top.Glue.PollNativeLowerQuietCache
+import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
+import IpLayer.Effect.Host.Route6For
+import IpLayer.Effect.Host.HeaderFor
+import IpLayer.Top.NotOwnAnswer6
 import StackProofs.Top.Glue.PollStaticRouteSendReplay
 import IpLayer.Top.Routed.PathsHop
 
@@ -13,64 +17,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
-
-/-- An off-link native lookup with a selected static IPv6 route returns that
-gateway's bytes and supplies the provisional RFC first hop for the frame. -/
-theorem ipNative_static_route6_firstHop
-    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {q : Whole.State} {request : IpSend U32 Unit} {dst gateway : U128} {next : Array U8 16#usize}
-    {frame : StackBoundary.Frame}
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s.ip q) (ready : IpLast6FreshAtPollClock s)
-    (chosen : selectRoute6 r6 dst (callNow s.last_now) = some gateway)
-    (lookup : Host.route6_for (ipMem R MB) s.ip.host request dst = ok (.Ok (some (.V6 next))))
-    (destination : destination6 frame.bytes = natBytes 16 dst.val)
-    (remote : direct6 (hostOf c e4 e6 g4 g6) (destination6 frame.bytes) = false)
-    (nextHop : frame.nextHop = IpLayerWire.wire next.val) :
-    let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (some gateway)
-    LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv (callNow s.last_now).val (some gateway.bv) ∧
-      frame.nextHop = natBytes 16 gateway.val ∧
-      FirstHop (q.cfg6 cfg) (staticRoutePathView q.paths (redirOf s.ip.host) true)
-        (Whole.key6 frame.bytes) frame.nextHop := by
-  dsimp only
-  have selected := selectRoute6_longest r6 dst (callNow s.last_now)
-  rw [chosen] at selected
-  have nativeOff : ¬ (dst.val / 2 ^ 120 = 255 ∨ dst.val / 2 ^ 118 = 1018 ∨
-      e6.networks.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
-        (dst.bv &&& mask6Of cidr.«prefix».val)) = true) := by
-    intro isDirect
-    have directEq := (direct6_iff c e4 e6 g4 g6 dst).mpr isDirect
-    rw [← destination, remote] at directEq
-    cases directEq
-  have native := ipNative_route6_for_at_poll_clock inv ready lookup
-  rw [chosen] at native
-  change some (addresses.Address.V6 next) = (hop6Of gateway e6 dst).map _ at native
-  unfold hop6Of at native
-  simp only [nativeOff, ↓reduceIte] at native
-  have gatewayPresent : gateway ≠ 0#u128 := by
-    intro absent
-    simp [absent] at native
-  simp only [gatewayPresent, ↓reduceIte] at native
-  have bytes := addresses.Address.V6.inj (Option.some.inj native)
-  have actualHop : frame.nextHop = natBytes 16 gateway.val := by
-    rw [nextHop, bytes, IpLayerWire.u128_to_be_bytes_wire]
-  refine ⟨selected, actualHop, ?_⟩
-  let cfg := q.cfg6 (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (some gateway))
-  have cfgRemote : direct cfg true (source6 frame.bytes) (destination6 frame.bytes) = false := remote
-  apply (staticRoutePathView_firstHop_iff inv.paths (cfg := cfg) (k := Whole.key6 frame.bytes)
-    (router := natBytes 16 gateway.val) ?_ cfgRemote rfl).mpr
-  · exact ⟨actualHop, rfl⟩
-  · intro entry redirect same
-    cases state : redirOf s.ip.host with
-    | none => simp [activeRedirect, state] at redirect
-    | some fields =>
-        obtain ⟨rs, rd, rt, rg⟩ := fields
-        simp only [activeRedirect, state, Option.map_some, Option.some.injEq] at redirect
-        have ipv4 : entry.key.ipv6 = false := by
-          rw [← redirect]
-          rfl
-        rw [same] at ipv4
-        cases ipv4
 
 /-- Native IPv6 hop selection gives the RFC first hop on the provisional
 path key, including on-link priority and configured default fallback. -/
@@ -128,83 +74,5 @@ theorem ipv6_provisionalFirstHop_of_hop6Of
             (router := natBytes 16 gateway.val) noRedirect directResult rfl).mpr
             ⟨congrArg (fun addr : U128 => natBytes 16 addr.val) same.symm, rfl⟩
 
-/-- The exact successful IPv6 lookup supplies the provisional first hop.
-On-link delivery takes priority over a static match, and a table miss uses
-the ordinary route rule. -/
-theorem ipNative_route6_firstHop
-    {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {q : Whole.State} {request : IpSend U32 Unit} {dst : U128} {next : Array U8 16#usize}
-    {frame : StackBoundary.Frame}
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s.ip q) (ready : IpLast6FreshAtPollClock s)
-    (lookup : Host.route6_for (ipMem R MB) s.ip.host request dst = ok (.Ok (some (.V6 next))))
-    (destination : destination6 frame.bytes = natBytes 16 dst.val)
-    (nextHop : frame.nextHop = IpLayerWire.wire next.val) :
-    let selected := selectRoute6 r6 dst (callNow s.last_now)
-    let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected
-    LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv (callNow s.last_now).val (selected.map UScalar.bv) ∧
-      FirstHop (q.cfg6 cfg) (staticRoutePathView q.paths (redirOf s.ip.host) true)
-        (Whole.key6 frame.bytes) frame.nextHop := by
-  dsimp only
-  have native := ipNative_route6_for_at_poll_clock inv ready lookup
-  let selected := selectRoute6 r6 dst (callNow s.last_now)
-  change some (addresses.Address.V6 next) = (hop6Of (selected.getD c.gateway6) e6 dst).map _ at native
-  cases result : hop6Of (selected.getD c.gateway6) e6 dst with
-  | none => simp [result] at native
-  | some hop =>
-      rw [result] at native
-      have bytes := addresses.Address.V6.inj (Option.some.inj native)
-      rw [nextHop, bytes, IpLayerWire.u128_to_be_bytes_wire, Whole.firstHop_cfg6]
-      exact ⟨selectRoute6_longest r6 dst (callNow s.last_now),
-        by simpa only [Whole.key6, destination] using
-          (ipv6_provisionalFirstHop_of_hop6Of (e4 := e4) (g4 := g4) (g6 := g6)
-            (src := source6 frame.bytes) (tos := trafficClass6 frame.bytes) inv.paths result)⟩
-
-/-- The actual native route lookup supplies the missing hop, route witness
-and poll-clock event for a single-frame provisional IPv6 send. -/
-theorem ipNative_static_route6_sendReplay
-    {s : Stack R MB} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {st : IpEvolvedState} {request : IpSend U32 Unit} {dst gateway : U128} {next : Array U8 16#usize}
-    {req : Send} {frame : StackBoundary.Frame}
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s.ip st.q) (ready : IpLast6FreshAtPollClock s)
-    (cfgEq : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (routesEq : st.tried6 = r6)
-    (chosen : selectRoute6 r6 dst (callNow s.last_now) = some gateway)
-    (lookup : Host.route6_for (ipMem R MB) s.ip.host request dst = ok (.Ok (some (.V6 next))))
-    (destination : destination6 frame.bytes = natBytes 16 dst.val)
-    (remote : direct6 (hostOf c e4 e6 g4 g6) (destination6 frame.bytes) = false)
-    (nextHop : frame.nextHop = IpLayerWire.wire next.val)
-    (family : req.ipv6 = true)
-    (sent : Whole.Sends6 (hostOf c e4 e6 g4 g6) req frame)
-    (df : Ipv6DontFragmentHonored req [frame] .sent)
-    (nd : Ipv6NdNoFragment req [frame])
-    (size : Ipv6PacketSizeAllowed (st.q.cfg6 (hostOf c e4 e6 g4 g6)) st.q.paths
-      (callNow s.last_now).val (Whole.key6 frame.bytes) frame.bytes.length)
-    (linkSize : frame.bytes.length ≤ (st.q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6)
-    (tos : frame.tos = trafficClass6 frame.bytes) :
-    let now := (callNow s.last_now).val
-    let cfg := hostConfigWithStatic (st.hostConfig c₀) none (some gateway)
-    let ev := Whole.Ev.send6 now req [frame] .sent
-    let after := { st.q with sent6 := st.q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] }
-    LongestPrefixRoute6 (st.routes6.map toSpecRoute6) (addr6 (destination6 frame.bytes)) now (some gateway.bv) ∧
-      ipEvolvedTime c₀ (.routed ev now none (some gateway)) = some now ∧
-      StaticRouteSendReplay cfg st.q (redirOf s.ip.host) true ev after ∧
-      RoutedPaths c (redirOf s.ip.host) after.paths := by
-  obtain ⟨longest, _, first⟩ :=
-    ipNative_static_route6_firstHop inv ready chosen lookup destination remote nextHop
-  dsimp only
-  rw [cfgEq]
-  have packetDst : addr6 (destination6 frame.bytes) = dst.bv := by
-    rw [destination, IpLayerWire.addr6_natBytes]
-  rw [packetDst]
-  have replay := staticRouteSendReplay_send6
-    (cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (some gateway))
-    inv.paths family sent df nd first size linkSize tos
-  exact ⟨longest6_set (routesEq ▸ longest), rfl, replay⟩
-
-#print axioms ipNative_static_route6_firstHop
 #print axioms ipv6_provisionalFirstHop_of_hop6Of
-#print axioms ipNative_route6_firstHop
-#print axioms ipNative_static_route6_sendReplay
-
 end StackGlue.Poll

@@ -1,5 +1,15 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
-import StackProofs.Top.Glue.PollEntryIpNativePrepareExpire4
+import StackProofs.Top.Glue.PollNativeReasmSweep
+import StackProofs.Top.Glue.PollNativeIpAdmissionStack
+import StackProofs.Top.Glue.PollEntryIpConfigNative
+import IpLayer.Lemmas.V4.Refused
+import IpLayer.Top.Routes.HeldAddress4
+import IpLayer.Top.Admission.Class4
+import IpLayer.Top.Routes.Select4
+import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
+import IpLayer.Lemmas.V4.EndSlot
+import IpLayer.Top.LaterClock
+import IpLayer.Top.Error4.TimeExceeded
 
 /-! Native prepared-frame emission, an unsent prepared frame, and ordered IPv4
 first-hop lookup on the routed IP invariant. -/
@@ -180,31 +190,6 @@ theorem ipNativeRoutedInv_prepared_unsent
     exact ⟨s', frame, next, ran, hreq, step, inv', rfl, rfl, rfl, rfl⟩
 
 /-! ## Section 2: Native ordered IPv4 route lookup -/
-
-/-- Exact deterministic `OrderedRoute4Match` lookup on `IpNativeRoutedInv`. -/
-theorem ipNativeRouted_next_hop4_at_ordered_lookup
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {q : Whole.State} (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
-    (src dst : U32) (tos : U8) (now : U64)
-    (own : OwnSource4 (ipMem R MB) s.host src) :
-    ∃ selected : Option U32,
-      routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst now = ok selected ∧
-      OrderedRoute4Match r4 dst.bv now.val selected ∧
-      Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now =
-        ok (hop4WithStatic c e4 (redirOf s.host) selected src dst tos) := by
-  obtain ⟨addrs, read, bound, entries⟩ := inv.addr4
-  obtain ⟨selected, tableRun, _, hopSpec⟩ := next_hop4_for_at_static_lookup_spec
-    (ipMem R MB) s.host addrs s.host.routes4.to_slice read bound rfl src dst tos now own
-  obtain ⟨selected', tableRun', hord⟩ := lookup4_ordered_spec s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst now
-  obtain rfl := Library.ok_inj (tableRun.symm.trans tableRun')
-  have rows : triedOrder (·.prefix_len) s.host.default4.val (s.host.routes4.to_slice.val.take s.host.routes4_len.val) = r4 := by
-    simpa only [Array.val_to_slice, triedRoutes4, liveRoutes4] using inv.routes4Take
-  rw [rows] at hord
-  obtain ⟨hop, hopRun, hopEq⟩ := ok_of_spec hopSpec
-  rw [inv.cfgEq, entries] at hopEq
-  change hop = hop4WithStatic c e4 (redirOf s.host) selected src dst tos at hopEq
-  exact ⟨selected, tableRun, hord, by rw [hopRun, hopEq]⟩
 
 end RoutedLiftPreparedOps
 

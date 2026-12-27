@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredState
-import StackProofs.Top.Glue.PollIpv4StaticCacheObligations
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedSpec
+import IpLayer.Lemmas.SpecFields.StepSend
 
 open Aeneas Aeneas.Std
 open fictionet_layer_ip IpLayerHost IpLayerTop
@@ -63,36 +64,6 @@ theorem staticRoutePathView_lookup_miss {st : HostPaths}
   exact eligible.elim (fun distinct => distinct (congrArg PathKey.ipv6 same))
     (fun redirect => noRedirect entry redirect same)
 
-theorem staticRoutePathView_lookup_other_family {st : HostPaths}
-    {redir : Option (U32 × U32 × U8 × U32)} {k : PathKey} {family : Bool}
-    (other : k.ipv6 ≠ family) :
-    (staticRoutePathView st redir family).route k = st.route k := by
-  cases found : st.route k with
-  | none =>
-      rw [HostPaths.route, List.find?_eq_none]
-      have miss := List.find?_eq_none.mp found
-      intro entry member
-      exact miss entry (List.mem_filter.mp member).1
-  | some entry =>
-      have key : entry.key = k :=
-        of_decide_eq_true (List.find?_some (p := fun row : RouteEntry => decide (row.key = k)) found)
-      refine findKey_after_filter_of_kept found ?_
-      simp [key, other]
-
-/-- The active Redirect continues to fix the first hop for its own off-link
-path in the provisional view. -/
-theorem staticRoutePathView_redirect_firstHop {c : Config} {cfg : HostConfig} {st : HostPaths}
-    {redir : Option (U32 × U32 × U8 × U32)} {rs rd : U32} {rt : U8} {rg : U32}
-    {family : Bool} {hop : List UInt8}
-    (valid : RoutedPaths c redir st) (hRedirect : redir = some (rs, rd, rt, rg))
-    (remote : direct cfg false (natBytes 4 rs.val) (natBytes 4 rd.val) = false)
-    (first : FirstHop cfg (staticRoutePathView st redir family)
-      ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ hop) :
-    hop = natBytes 4 rg.val := by
-  have viewValid := staticRoutePathView_pathsInv family valid
-  have found := (viewValid.inForce rs rd rt rg hRedirect)
-  exact ipv4_firstHop_eq_cached_of_paths viewValid remote found first
-
 /-- Off link, a selected static router is exactly the first hop in the
 provisional view when there is no active Redirect for the path. -/
 theorem staticRoutePathView_firstHop_iff {c : Config} {cfg : HostConfig} {st : HostPaths}
@@ -141,8 +112,6 @@ theorem staticRoutePathView_restore {c : Config} {cfg : HostConfig} {st after : 
 
 #print axioms staticRoutePathView_pathsInv
 #print axioms staticRoutePathView_lookup_miss
-#print axioms staticRoutePathView_lookup_other_family
-#print axioms staticRoutePathView_redirect_firstHop
 #print axioms staticRoutePathView_firstHop_iff
 #print axioms staticRoutePathView_restore
 

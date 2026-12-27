@@ -143,37 +143,6 @@ theorem native_recheck6_route {ip : StackDriven.IpState R MB} (ring)
     exact ⟨long, version, header.destination, static, next, destination, longest, chosen,
       by rw [← packed]; exact (addrOf_v6 next).2⟩
 
-/-- With no static IPv6 route installed, an IPv6 message the recheck keeps goes to a
-first hop of its path. -/
-theorem native_recheck6_owed_ok {ip : StackDriven.IpState R MB} (ring)
-    (bounds : IpLiveBounds ip) (noRoutes : liveRoutes6 ip = [])
-    {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {redirect : Option (U32 × U32 × U8 × U32)} (router : liveGateway6 ip = c.gateway6)
-    {clock : U64} {frame : StackBoundary.Frame} {hop : Address}
-    (kept : nativeObservedHop (StackEffect.Tx.ipMem R MB) { ip.host with icmp := ring } .V6 clock frame = some hop)
-    (six : frame.nextHop.length ≠ 4)
-    (onWire : frame.bytes.length ≤ c.mtu.val ∧ frame.tos = 0) :
-    OwedFrameOk c e4 (liveAddresses6 ip) g4 g6 redirect { frame with nextHop := addrOf hop } := by
-  obtain ⟨long, version, destination, static, next, names, longest, chosen, packed⟩ :=
-    native_recheck6_route ring bounds kept six
-  have none_ : static = none := by
-    cases static with
-    | none => rfl
-    | some gateway => simp [noRoutes, LongestPrefixRoute6] at longest
-  subst none_
-  have chosen : hop6Of c.gateway6 (liveAddresses6 ip) destination = some next := by
-    rw [← router]; exact chosen
-  have isSix : decide (frame.bytes.length ≥ 40 ∧ byteAt frame.bytes 0 / 16 = 6) = true :=
-    decide_eq_true ⟨long, version⟩
-  have key : Whole.key6 frame.bytes =
-      ⟨true, source6 frame.bytes, natBytes 16 destination.val, trafficClass6 frame.bytes⟩ := by
-    unfold Whole.key6; rw [IpLayerV6.destination6_eq _ long, names]
-  refine ⟨onWire.1, onWire.2, (fun other => by rw [isSix] at other; cases other), fun st paths => ?_⟩
-  have route := firstHop6_of_hop6 c e4 (liveAddresses6 ip) g4 g6 redirect st paths
-    (source6 frame.bytes) destination (trafficClass6 frame.bytes)
-  rw [chosen] at route
-  simpa only [isSix, ↓reduceIte, key, packed] using route
-
 section Configuration
 
 variable {before out : Stack R MB}
@@ -197,14 +166,6 @@ private theorem rechecked_origin (stages : NativeStackConfigureStages before add
   obtain ⟨hop, chose, rfl⟩ := Option.map_eq_some_iff.mp first
   exact ⟨old, inside, hop, last, chose, chosen, rfl⟩
 
-/-- A message still owed has the octets and the Type of Service it had. -/
-theorem NativeStackConfigureStages.rechecked_octets
-    (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
-    {frames : List StackBoundary.Frame} {frame : StackBoundary.Frame} (owed : frame ∈ stages.rechecked frames) :
-    ∃ old ∈ frames, frame.bytes = old.bytes ∧ frame.tos = old.tos := by
-  obtain ⟨old, inside, _, _, _, _, rfl⟩ := rechecked_origin stages owed
-  exact ⟨old, inside, rfl, rfl⟩
-
 /-- Where no IPv4 message was owed, none is. -/
 theorem NativeStackConfigureStages.rechecked_six
     (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
@@ -219,30 +180,9 @@ theorem NativeStackConfigureStages.rechecked_six
   rw [packed, length_natBytes]
   decide
 
-/-- With no static IPv6 route installed, an IPv6 message still owed goes to a first hop
-of its path. -/
-theorem NativeStackConfigureStages.rechecked_owed_ok
-    (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
-    (bounds : IpLiveBounds out.ip) (noRoutes : liveRoutes6 out.ip = [])
-    {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {redirect : Option (U32 × U32 × U8 × U32)} (router : liveGateway6 out.ip = c.gateway6)
-    {frames : List StackBoundary.Frame}
-    (onWire : ∀ old ∈ frames, old.bytes.length ≤ c.mtu.val ∧ old.tos = 0) :
-    ∀ frame ∈ stages.rechecked frames, frame.nextHop.length ≠ 4 →
-      OwedFrameOk c e4 (liveAddresses6 out.ip) g4 g6 redirect frame := by
-  intro frame owed six
-  obtain ⟨old, inside, first, last, _, chosen, rfl⟩ := rechecked_origin stages owed
-  rcases native_recheck6_kept (owed6_answers (ip := out.ip) _ bounds _) chosen with ⟨_, four⟩ | ⟨family, _⟩
-  · exact absurd four six
-  · exact native_recheck6_owed_ok (ip := out.ip) (frame := { old with nextHop := addrOf first }) _ bounds
-      noRoutes router chosen family (onWire old inside)
-
 end Configuration
 
 #print axioms native_recheck6_route
-#print axioms native_recheck6_owed_ok
-#print axioms NativeStackConfigureStages.rechecked_octets
 #print axioms NativeStackConfigureStages.rechecked_six
-#print axioms NativeStackConfigureStages.rechecked_owed_ok
 
 end StackGlue.Poll

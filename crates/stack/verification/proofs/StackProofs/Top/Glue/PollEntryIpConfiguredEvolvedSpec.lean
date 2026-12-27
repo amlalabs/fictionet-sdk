@@ -18,35 +18,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-section EvolvedHostAndRoutes
-
-theorem firstHopWithStatic_nil_iff (cfg : HostConfig) (st : HostPaths) (now : Nat)
-    (k : PathKey) (hop : List UInt8) :
-    FirstHopWithStatic cfg [] [] st now k hop ↔ FirstHop cfg st k hop := by
-  constructor
-  · intro h
-    cases h with
-    | onLink here => exact .onLink here
-    | cached e remote found usable legal => exact .cached e remote found usable legal
-    | static4 gw _ _ _ matched =>
-      simp only [List.map_nil, LongestPrefixRoute4] at matched
-      rcases matched with ⟨r, hr, _⟩; cases hr
-    | static6 gw _ _ _ matched =>
-      simp only [List.map_nil, LongestPrefixRoute6] at matched
-      rcases matched with ⟨r, hr, _⟩; cases hr
-    | byDefault _ remote noEntry _ listed usable legal =>
-      exact .byDefault hop remote noEntry listed usable legal
-  · intro h
-    cases h with
-    | onLink here => exact .onLink here
-    | cached e remote found usable legal => exact .cached e remote found usable legal
-    | byDefault _ remote noEntry listed usable legal =>
-      refine .byDefault hop remote noEntry ?_ listed usable legal
-      cases k.ipv6 <;>
-        simp [LongestPrefixRoute4, LongestPrefixRoute6]
-
-end EvolvedHostAndRoutes
-
 section EvolvedSpec
 
 abbrev IpEvolvedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
@@ -74,7 +45,5 @@ def ipEvolvedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List
       Whole.controlOnly (st.hostConfig c₀) [] b }
 
 end EvolvedSpec
-
-#print axioms firstHopWithStatic_nil_iff
 
 end StackGlue.Poll

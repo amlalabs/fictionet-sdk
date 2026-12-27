@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredPathsFit
 import StackProofs.Top.Glue.PollNativeDefaultHops4
 import StackProofs.Top.Glue.PollNativeRoutedLiftPrepareStages
 import StackProofs.Top.Glue.PollNativeUnifiedIpTimed
-import StackProofs.Top.Glue.PollEntryIpNativePrepare
+import StackProofs.Top.Glue.PollEntryIpNativePrepareStages
 
 /-! Full native `Ip.prepare`, `emit`, `unsent`, and `deferred` refinement over
 `IpNativeRoutedRel` across the full `68..65535` device MTU range under ONLY

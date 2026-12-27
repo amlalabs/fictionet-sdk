@@ -1,13 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfigure6StaticOwed
 
-/-! Per-stage auxiliary `Host`/`Ip` field preservation across all 6 native
-`applyIpRoutesCall` operations (Lane 33, Slice 1a).
-
-Exports `IpConfigAuxPreserved` (all untouched `Config`, multicast-group,
-ICMP-limiter/ring-geometry, IPv4-ident, IPv6-PMTU, limit, and `six.router`
-fields), `configure6_preserves_aux_and_caches`, `applyIpRoutesCall_preserves_aux`,
-and `applyIpRoutesCall_ipConfigRel_and_aux` (reusing
-`applyIpRoutesCall_ipRoutesStep`). -/
+/-! The fields of `Host` and `Ip` that no step of a configuration touches (`IpConfigAuxPreserved`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -208,21 +201,6 @@ theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpSt
   | configure6 now addrs6 router6 =>
     exact (configure6_preserves_aux_and_caches hb howed hrun).1
 
-/-- Combined unconditional `IpConfigRel` + `IpConfigAuxPreserved` step across
-all 6 `applyIpRoutesCall` constructors (reusing `applyIpRoutesCall_ipRoutesStep`). -/
-theorem applyIpRoutesCall_ipConfigRel_and_aux
-    {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-    {ip : StackDriven.IpState R MB} {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
-    (ic : IpRoutesCall) (rel : IpConfigRel hosts ctor ip g₂ h₂) :
-    ∃ ip' es₂,
-      applyIpRoutesCall ip ic = ok ip' ∧
-      IpConfigRel hosts ctor ip' (g₂ ++ es₂) h₂ ∧
-      IpConfigAuxPreserved ip ip' := by
-  obtain ⟨q, liveOwed, body⟩ := rel
-  obtain ⟨ip', es₂, hrun, rel'⟩ :=
-    applyIpRoutesCall_ipRoutesStep hosts ctor ip g₂ h₂ ic ⟨q, liveOwed, body⟩
-  exact ⟨ip', es₂, hrun, rel', applyIpRoutesCall_preserves_aux body.bounds body.live_owed hrun⟩
-
 end AuxPreservation
 
 #print axioms IpConfigAuxPreserved.refl
@@ -232,6 +210,5 @@ end AuxPreservation
 #print axioms add4_preserves_aux
 #print axioms configure6_preserves_aux_and_caches
 #print axioms applyIpRoutesCall_preserves_aux
-#print axioms applyIpRoutesCall_ipConfigRel_and_aux
 
 end StackGlue.Poll

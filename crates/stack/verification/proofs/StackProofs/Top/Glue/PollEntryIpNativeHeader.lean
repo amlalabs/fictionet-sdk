@@ -2,8 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
 
 /-! Native `68..65535` IP header specification over `IpNativeEvolvedRel`:
-1. `IpNativeHeaderClause`: exact statement matching `IpNativeAdmittedOperations.header`
-   (`PollEntryIpNativeMinMtuAdmitted.lean`) across the full native `68..65535`
+1. `IpNativeHeaderClause`: what `header` owes, across the full native `68..65535`
    device MTU range;
 2. `ipNativeEvolvedRel_header_of_empty_routes` (and per-family
    `ipNativeEvolvedRel_header_v4_of_empty_r4` /
@@ -467,32 +466,6 @@ structure IpNativeStaticHeaderRouteObligation
       IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
       IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)
 
-/-- Full `68..65535` header clause on `IpNativeEvolvedRel` discharging empty-route
-families unconditionally and reducing nonempty static-route families to
-`IpNativeStaticHeaderRouteObligation`. -/
-theorem ipNativeEvolvedRel_header_of_static_obligation
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
-    (rq : IpSend U32 Unit)
-    (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (ob : IpNativeStaticHeaderRouteObligation c₀ e4₀ g4 g6 six₀ ctor s l h rq) :
-    IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
-  cases hdst : rq.destination with
-  | V4 da =>
-    by_cases h4 : triedRoutes4 s = []
-    · exact ipNativeEvolvedRel_header_v4_of_empty_r4 rel h4 hdst
-    · obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-      obtain ⟨o, hp⟩ := ipNativeEvolvedInv_header_v4 atSt.inv atSt.aged hdst
-      exact ob.routedV4 da hdst h4 c e4 e6 r4 r6 st o atSt hp
-  | V6 da =>
-    by_cases h6 : triedRoutes6 s = []
-    · exact ipNativeEvolvedRel_header_v6_of_empty_r6 rel h6 hdst
-    · have hLift := ob.routedV6 da hdst h6
-      obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-      obtain ⟨o, hp⟩ := ipNativeEvolvedInv_header_v6 atSt.inv atSt.aged hdst
-      exact hLift c e4 e6 r4 r6 st o atSt hp
-
 end NativeHeaderRel
 
 #print axioms ipNativeEvolvedRel_header_arguments_at_poll_clock
@@ -503,6 +476,4 @@ end NativeHeaderRel
 #print axioms ipNativeEvolvedRel_header_totality
 #print axioms ipNativeEvolvedRel_header_later
 #print axioms ipNativeEvolvedRel_header_exact_inv
-#print axioms ipNativeEvolvedRel_header_of_static_obligation
-
 end StackGlue.Poll

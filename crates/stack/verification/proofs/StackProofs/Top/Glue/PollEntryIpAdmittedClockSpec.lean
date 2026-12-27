@@ -247,116 +247,6 @@ theorem IpAdmittedClockSpec.wrap_at
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (h1.symm.trans hhdr)
   exact (hnow hd rfl).2.2.1 now hclock out hfit hsz
 
-/-- Direct `IpAdmittedClockSpec` constructor on `IpEvolvedRel`, combining the
-unconditional `kept`/`call`/`pull`/`want`/`unblocked`/`wake` laws from
-`PollEntryIpConfiguredCalls` with clock-guarded arrival, wrap, and prepare hooks.
-Leaves the unguarded `ipEvolvedRel_meets_rfc` packager untouched. -/
-theorem ipEvolvedRel_admittedClockSpec
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : IpLayerTop.StartSix) (ctor : FictionetSpec.Ip.Host.Whole.State → Prop)
-    (arriveHook : ∀ {s l h} (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)),
-      IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      s.host.now.val ≤ callTime now →
-      let m := ipTakes R MB
-      let r := ipEvolvedRfc c₀ e4₀ g4 g6 six₀
-      let Rel := IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor
-      ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands RfcFormIpReading.ipBack b a ∧
-        ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
-          r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-          (a = .Held → HeldThen m r RfcFormIpReading.ipBackUp Rel s' (l ++ es) (h ++ [.below b]) now) ∧
-          ∀ u, a = .Up u → ∀ why, RfcFormIpReading.ipBackUp why u →
-            ∃ s'' es', m.refused s' now why = ok s'' ∧
-              Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
-              r.At (r.clock (l ++ es) now) es' ∧
-              OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
-         (a = .Done ∧ (OwesPrepare m s now ∨ HeldBack m s now) ∧
-          ∃ es, r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
-            Rel s' (l ++ es) (h ++ [.offered b]) ∧
-            r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))))
-    (headerHook : ∀ {s l h} (rq : IpSend U32 Unit),
-      IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      let m := ipTakes R MB
-      let r := ipEvolvedRfc c₀ e4₀ g4 g6 six₀
-      let Rel := IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor
-      ∃ o s', m.LayerInst.header s rq = ok (o, s') ∧
-        Rel s' l h ∧ m.LayerInst.header s' rq = ok (o, s') ∧
-        (∀ hd, o = .Now hd →
-          hd.len.val ≤ RfcFormIpReading.ipMaxPacketLen ∧ hd.least.val ≤ RfcFormIpReading.ipMaxPacketLen ∧
-          (∀ (now : U64), s'.host.now.val ≤ callTime now →
-            ∀ (out : Slice U8), hd.len.val ≤ out.length → out.length - hd.len.val = rq.payload.val →
-            ∃ s'' out' es, m.LayerInst.wrap s' now rq out = ok (s'', out') ∧
-              out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-              (pad hd.least.val out'.val).length = hd.requested.bytes.val ∧
-              Rel s'' (l ++ es)
-                (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
-                       .down (.unit hd.requested (pad hd.least.val out'.val))]) ∧
-              r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
-          ∀ f selected, ∃ g, headerRefusal m.LayerInst s' hd.len selected f = ok g ∧
-            ∀ now : U64, ∃ es,
-              Rel s' (l ++ es) (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
-              r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
-        (o = .Later → ∀ (now : U64) s'', m.LayerInst.want s' now rq = ok s'' →
-          ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨
-            ∃ waiting, m.LayerInst.header s'' rq = ok (.Later, waiting)) →
-          Busy m s'' now ∧ ∀ s3, m.LayerInst.prepare s'' now = ok (none, s3) →
-            ∃ w, m.LayerInst.wake s3 = ok w ∧ w.val ≠ U64.max) ∧
-        (∀ f, o = .Never f → ∀ now : U64, ∃ es,
-          Rel s' (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
-          r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
-    (headerTotal : ∀ {c e4 e6 r4 r6 now4 now6 s q} (rq : IpSend U32 Unit),
-      IpEvolvedInv c e4 e6 r4 r6 now4 now6 s q →
-      ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o)
-    (expireHook : IpExpireStep (IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor))
-    (prepareHook : ∀ {s l h} (now : U64),
-      IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      s.host.now.val ≤ callTime now →
-      let m := ipTakes R MB
-      let r := ipEvolvedRfc c₀ e4₀ g4 g6 six₀
-      let Rel := IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor
-      ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
-        Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
-        (∀ hd, o = some hd →
-          hd.len.val ≤ RfcFormIpReading.ipMaxPacketLen ∧ hd.len.val = hd.requested.bytes.val ∧
-          OnTime r l es (r.clock l now) (r.clock l now) ∧
-          (∀ out : Slice U8, out.length = hd.len.val →
-            ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧
-              out'.length = hd.len.val ∧
-              Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
-              r.At (r.clock (l ++ es) now) es' ∧
-              OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-          (∀ f, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-            Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
-            r.At (r.clock (l ++ es) now) es' ∧
-            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-          ∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
-            DeferredThen r RfcFormIpReading.ipReading Rel s'' (l ++ es) es' h hd.requested now ∧
-            r.At (r.clock (l ++ es) now) es' ∧
-            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-        (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
-          ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
-            (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
-              ¬ r.Due (l ++ es) (r.clock l now)) ∧
-            ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
-              r.Recoverable (l ++ es) (r.latest (l ++ es)) →
-                QuietEnd true m s' (r.Finished (l ++ es))))) :
-    IpAdmittedClockSpec R MB (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
-      RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
-      (IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
-      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none where
-  kept := fun rel => rel.kept
-  arriveAt := fun now b rel hclk => arriveHook now b rel hclk
-  call := fun now q adm rel => ipEvolvedRel_call_spec now q rel adm
-  pull := fun now rel => ipEvolvedRel_pull_spec now rel
-  headerDecision := fun rq rel => by
-    obtain ⟨o, prepared, ran, reached, stable, onNow, _, _⟩ := headerHook rq rel
-    exact ⟨o, prepared, ran, reached, stable, fun hd isNow => ⟨(onNow hd isNow).1, (onNow hd isNow).2.1⟩⟩
-  header := fun rq rel => headerHook rq rel
-  want := fun now rq rel => ipEvolvedRel_want_spec headerTotal now rq rel
-  expireAt := expireHook
-  prepareAt := fun now rel hclk => prepareHook now rel hclk
-  unblocked := fun rel => ipEvolvedRel_unblocked_spec rel
-  wake := fun rel => ipEvolvedRel_wake_spec rel
-
 /-! ## Section 2: Ceiling-indexed IP relation and instantiated `Lawful` / `Answers` -/
 
 /-- Ceiling-indexed IP relation for a fixed poll tick `T`: carries the existential
@@ -552,7 +442,6 @@ end OkTWeakening
 #print axioms ip_api_call_clock_le
 #print axioms IpAdmittedClockSpec.header_decision
 #print axioms IpAdmittedClockSpec.wrap_at
-#print axioms ipEvolvedRel_admittedClockSpec
 #print axioms IpAdmittedClockSpec.lawfulAtWithoutHeader
 #print axioms IpAdmittedClockSpec.lawfulAt
 #print axioms IpAdmittedClockSpec.answersAt

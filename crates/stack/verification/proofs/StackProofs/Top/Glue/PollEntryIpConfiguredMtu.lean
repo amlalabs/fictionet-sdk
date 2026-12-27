@@ -38,16 +38,6 @@ theorem IpEgressMtu.of_configuredInv {mtu : Usize} {ip : StackDriven.IpState R M
   rw [← fixed, live.cfgEq, ← live.pmax.mtu6_eq]
   exact live.pmax.mtu6_le
 
-theorem IpEgressMtu.of_preserved_fields
-    {mtu : Usize} {before after : StackDriven.IpState R MB}
-    (start : IpEgressMtu mtu before) (frame : IpConfigAuxPreserved before after)
-    (payload : after.host.payload_max = before.host.payload_max) :
-    IpEgressMtu mtu after := by
-  refine ⟨frame.mtuEq.trans start.device, by rw [frame.hostMtu6Eq]; exact start.ipv6, ?_⟩
-  unfold IpPayloadFitsMtu
-  rw [payload, frame.mtuEq]
-  exact start.payload
-
 /-- The actual cache refresh establishes both output bounds from the
 configured device MTU and the IPv6 link MTU. -/
 theorem IpConfiguredPostCommit.keeps_ipEgressMtu
@@ -67,110 +57,6 @@ theorem IpConfiguredPostCommit.keeps_ipEgressMtu
   rw [post.payloadMax4, post.payloadMax6, fixed, start.device]
   omega
 
-private theorem add4_keeps_payload_max {ip : StackDriven.IpState R MB}
-    {host' : StackHost R MB} {cidr : Cidr4} {added : Bool}
-    (run : Host.add4 (StackEffect.Tx.ipMem R MB) ip.host cidr = ok (added, host')) :
-    host'.payload_max = ip.host.payload_max := by
-  rw [IpEffect.add4_eq] at run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  change ite _ _ _ = _ at run
-  split at run
-  · cases (Prod.mk.inj (Library.ok_inj run)).2
-    rfl
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    split at run
-    · cases (Prod.mk.inj (Library.ok_inj run)).2
-      rfl
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Prod.mk.inj (Library.ok_inj run)).2
-      rfl
-
-theorem applyIpRoutesCall_keeps_ipEgressMtu
-    {mtu : Usize} {before after : StackDriven.IpState R MB} {call : IpRoutesCall}
-    {owed : List StackBoundary.Frame}
-    (bounds : IpLiveBounds before)
-    (liveOwed : Owes (StackEffect.Tx.ipMem R MB) before.host.icmp owed)
-    (start : IpEgressMtu mtu before)
-    (run : applyIpRoutesCall before call = ok after) :
-    IpEgressMtu mtu after := by
-  have frame := applyIpRoutesCall_preserves_aux bounds liveOwed run
-  cases call with
-  | takeRedirect4 now =>
-    unfold applyIpRoutesCall Host.take_redirect4 at run
-    obtain ⟨⟨_, _⟩, took, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    split at took
-    · obtain ⟨_, _, took⟩ := Library.bind_ok_inv took
-      cases Library.ok_inj took
-      exact start.of_preserved_fields frame rfl
-    · cases Library.ok_inj took
-      exact start
-  | keepRedirect4 now learned =>
-    obtain ⟨next, kept, same⟩ := keep_redirect4_answers bounds now learned
-    simp only [applyIpRoutesCall, kept, Std.bind_ok] at run
-    cases Library.ok_inj run
-    rcases same with rfl | ⟨_, rfl⟩
-    · exact start
-    · exact start.of_preserved_fields frame rfl
-  | recheckOwedV4 now =>
-    unfold applyIpRoutesCall at run
-    obtain ⟨next, recheck, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    have same := (IpLayerDropTo.native_revalidate_owed_of_run (StackEffect.Tx.ipMem R MB)
-      bounds.memLaws now .V4 owed liveOwed bounds.icmpCountHalf recheck).2.1
-    have payload := congrArg fictionet_layer_ip.Host.payload_max same
-    exact start.of_preserved_fields frame payload
-  | clearAddrs4 =>
-    cases Library.ok_inj run
-    exact start.of_preserved_fields frame rfl
-  | add4 cidr =>
-    unfold applyIpRoutesCall at run
-    obtain ⟨⟨_, _⟩, add, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    exact start.of_preserved_fields frame (add4_keeps_payload_max add)
-  | setRouter4 router =>
-    cases Library.ok_inj run
-    exact start.of_preserved_fields frame rfl
-  | installRoutes routing =>
-    unfold applyIpRoutesCall at run
-    obtain ⟨host', installed, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    obtain ⟨_, _, _, _, readback, _⟩ := StackEffect.install_routes_readback before.host routing
-    cases Library.ok_inj (installed.symm.trans readback)
-    exact start.of_preserved_fields frame rfl
-  | configured =>
-    obtain ⟨next, observed, _, _, _, _, _, _, _, _, payload4, payload6, _⟩ := apply_configured_exact bounds
-    cases Library.ok_inj (run.symm.trans observed)
-    have cap6 := start.ipv6
-    have floor4 := bounds.mtuGe
-    have floor6 := bounds.mtu6Ge
-    have fixed := frame.mtuEq.trans start.device
-    rw [start.device] at floor4
-    refine ⟨fixed, by rw [frame.hostMtu6Eq]; exact cap6, ?_⟩
-    unfold IpPayloadFitsMtu
-    rw [payload4, payload6, fixed, start.device]
-    omega
-  | configure6 now addrs router =>
-    obtain ⟨_, _, _, _, _, _, payload⟩ := configure6_preserves_aux_and_caches bounds liveOwed run
-    exact start.of_preserved_fields frame payload
-
-/-- Carry the device MTU and numeric egress bounds alongside the exact
-configured IP event and reading history. -/
-theorem ipConfigRel_egressMtu_routesStep
-    (hosts : Whole.Hosts) (ctor : Whole.State → Prop) (mtu : Usize) :
-    IpRoutesStep (applyIpRoutesCall (R := R) (MB := MB)) (fun _ => none)
-      (fun ip log history => IpConfigRel hosts ctor ip log history ∧ IpEgressMtu mtu ip) := by
-  intro ip log history call state
-  obtain ⟨q, owed, body⟩ := state.1
-  obtain ⟨after, events, native, related⟩ :=
-    applyIpRoutesCall_ipRoutesStep hosts ctor ip log history call state.1
-  exact ⟨after, events, native, related,
-    applyIpRoutesCall_keeps_ipEgressMtu body.bounds body.live_owed state.2 native⟩
-
 /-- Changing the acquisition flag leaves the egress MTU facts intact. -/
 theorem IpEgressMtu.set_acquiring4
     {mtu : Usize} {before after : StackDriven.IpState R MB} {active : Bool}
@@ -181,7 +67,5 @@ theorem IpEgressMtu.set_acquiring4
 
 #print axioms IpEgressMtu.of_configuredInv
 #print axioms IpConfiguredPostCommit.keeps_ipEgressMtu
-#print axioms applyIpRoutesCall_keeps_ipEgressMtu
-#print axioms ipConfigRel_egressMtu_routesStep
 
 end StackGlue.Poll

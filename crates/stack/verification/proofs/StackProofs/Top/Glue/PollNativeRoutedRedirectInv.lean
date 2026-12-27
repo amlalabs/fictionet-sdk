@@ -1,11 +1,25 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalSettle
-import StackProofs.Top.Glue.PollEntryIpNativeArrivalV4Icmp
 import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
 import StackProofs.Top.Glue.PollEntryIpNativeHeader
 import StackProofs.Top.Glue.PollStaticRouteSendReplay
 import IpLayer.Top.LaterClock
 import IpLayer.Top.Routed.PathsHop
 import IpLayer.Top.Routed.StaticHop4
+import IpLayer.Effect.V4.DeliverIcmp
+import StackProofs.Top.Glue.PollNativeIpAdmissionStack
+import StackProofs.Top.Glue.PollEntryIpConfigNative
+import IpLayer.Lemmas.V4.Refused
+import IpLayer.Top.Routes.HeldAddress4
+import IpLayer.Top.Admission.Class4
+import IpLayer.Top.Routes.Select4
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuRefuse
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
+import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
+import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
+import IpLayer.Top.Report4
+import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
+import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
 
 /-! Routed native IPv4 Redirect invariant, first-hop bridge, and static-route
 rerouting relation over arbitrary installed IPv4 routes, including zero or
@@ -153,18 +167,11 @@ def ReroutedWithStatic (cfg : HostConfig) (r4 : List routes.Route4)
     (f'.nextHop = f.nextHop ∨ FirstHopWithStatic cfg r4 r6 st now (Whole.frameKey f) f'.nextHop))
     owed owed'
 
-theorem reroutedWithStatic_nil_iff (cfg : HostConfig) (st : HostPaths) (now : Nat)
-    (owed owed' : List StackBoundary.Frame) :
-    ReroutedWithStatic cfg [] [] st now owed owed' ↔ Whole.Rerouted cfg st owed owed' :=
-  ⟨fun h => h.imp fun _ _ ⟨h1, h2, h3⟩ => ⟨h1, h2, h3.imp id (firstHopWithStatic_nil_iff cfg st now _ _).mp⟩,
-   fun h => h.imp fun _ _ ⟨h1, h2, h3⟩ => ⟨h1, h2, h3.imp id (firstHopWithStatic_nil_iff cfg st now _ _).mpr⟩⟩
-
 end RoutedRedirectInv
 
 #print axioms bcastHop4_zero_false
 #print axioms IpNativeRoutedInv.with_now
 #print axioms IpNativeRoutedInv.age_step
 #print axioms IpNativeRoutedInv.with_set_now
-#print axioms reroutedWithStatic_nil_iff
 
 end StackGlue.Poll

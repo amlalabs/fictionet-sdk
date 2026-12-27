@@ -44,17 +44,6 @@ theorem _root_.IpLayerTop.IpEvolvedState.SameSettings.hostConfig (same : second.
   simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now, same.groups4,
     same.groups6, addrs, six, same.qGateway4, same.loopback, same.qTimeout4]
 
-theorem ipNativeEvolvedRuns_same {c₀ : Config} {es : List IpEvolvedEv} {st st' : IpEvolvedState}
-    (runs : Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es st')
-    (timed : ∀ e ∈ es, ∃ t, ipEvolvedTime c₀ e = some t) : st'.SameSettings st := by
-  induction runs with
-  | nil same => subst same; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | snoc _ step ih =>
-    obtain ⟨t, now⟩ := timed _ (List.mem_append_right _ (List.mem_singleton_self _))
-    obtain ⟨a, b, c, d, e, f, g⟩ := ipEvolvedStep_keeps_settings now step
-    exact IpEvolvedState.SameSettings.trans ⟨a, b, c, d, ipEvolvedStep_tables now step, e, f, g⟩
-      (ih fun e inside => timed e (List.mem_append_left _ inside))
-
 /-- Two runs of one log read the same host. -/
 theorem ipNativeEvolvedRuns_hostConfig_det
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}

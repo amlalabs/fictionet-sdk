@@ -582,33 +582,6 @@ theorem udp_eth_step_full_network_header
   rw [ipHeader, bind_ok]
   simp only [uncurry_apply_pair, hLinkHdr, bind_ok, ipLeast, hNoPad, hdrSum, hMinFits, ↓reduceIte]
 
-/-- On Ethernet, a `.Full` UDP step for a zero-source (`0.0.0.0`),
-limited-broadcast (`255.255.255.255`) bootstrap packet with `cached_link = none`
-resolves to `BROADCAST` and leaves `s.stack.link` identically unchanged. -/
-theorem udp_eth_step_full_bootstrap_broadcast_link_eq
-    {s : iface.InterfaceOf R MB}
-    {unit : layer.Header (IpSend U32 Unit)}
-    {header : layer.Header (Frame U32)}
-    {mac : Std.Array U8 6#usize}
-    {linkNext : StackDriven.LinkState}
-    (hBoot : IsBootstrapBroadcastRequest unit.requested)
-    (medium : s.stack.link.medium = .Ethernet)
-    (ipHeader : (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip))
-    (sendTo : Link.send_to linkMem s.stack.link header.requested = ok (.Now mac, linkNext))
-    (noCache : Link.cached_link linkMem s.stack.link core.num.U32.MAX s.stack.link.now = ok none) :
-    unit.requested.initializing = true ∧
-    unit.requested.protocol = fictionet_layer_ip.UDP ∧
-    mac = BROADCAST ∧
-    linkNext = s.stack.link := by
-  dsimp only [ipLayer] at ipHeader
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    at ipHeader
-  obtain ⟨ans, hHostHdr, hOk⟩ := Library.bind_ok_inv ipHeader
-  cases (Library.ok_pair_inj hOk).1
-  obtain ⟨hInit, hProto, hHop, hRound⟩ := header_for_bootstrap_broadcast_plan hBoot hHostHdr
-  obtain ⟨hMac, hLinkEq⟩ := LinkNextHop.broadcast_sent medium hHop hRound noCache sendTo
-  exact ⟨hInit, hProto, hMac, hLinkEq⟩
-
 end UdpFullOperations
 
 #print axioms udp_prepare_some_frame
@@ -617,5 +590,4 @@ end UdpFullOperations
 #print axioms udp_step_full_operations
 #print axioms udp_ip_step_full_network_header
 #print axioms udp_eth_step_full_network_header
-#print axioms udp_eth_step_full_bootstrap_broadcast_link_eq
 end StackGlue.Poll

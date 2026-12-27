@@ -63,23 +63,6 @@ theorem sendEv_step {st : IpEvolvedState} {q' : Whole.State}
     refine ⟨⟨q₁, ?_, same⟩, counted⟩
     cases ev <;> first | exact one | cases plain
 
-/-- And the other way: the event is a step of the host with the address among its own. -/
-theorem sendEv_step_inv {st st' : IpEvolvedState} (plain : sendsError6 ev = false)
-    (step : IpEvolvedStep c₀ st (sendEv ev clock address sg4 sg6) st') :
-    ∃ q', CountedIds4 c₀ (Whole.Step (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) address)
-      ipChoices) st.q ev q' ∧ st' = st.after ev q' := by
-  unfold sendEv at step
-  split at step
-  · rename_i nothing
-    have same : hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) address =
-        hostConfigWithStatic (st.hostConfig c₀) sg4 sg6 := by
-      simp [hostConfigTaking, TakenAddress.names4, TakenAddress.names6, nothing.1, nothing.2]
-    obtain ⟨_, _, _, _, _, q', step, rfl⟩ := step
-    exact ⟨q', by rw [same]; exact step, rfl⟩
-  · obtain ⟨_, _, _, _, _, _, q', step, rfl⟩ := step
-    obtain ⟨⟨q₁, one, same⟩, counted⟩ := step
-    exact ⟨q', ⟨⟨q₁, takenStep_plain plain one, same⟩, counted⟩, rfl⟩
-
 /-- On the evolved relation the sender of the request `rq` is an address taken in at the clock. -/
 theorem IpNativeEvolvedAt.sender_taking {R MB : Usize} {c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
@@ -113,7 +96,6 @@ theorem IpNativeEvolvedAt.step_send {R MB : Usize} {c : Config} {e4₀ e4 : List
     (by rw [atSt.hostConfig_eq]; exact step.of_key (by rw [atSt.cfgBase])) quiet stays
 
 #print axioms sendEv_reads
-#print axioms sendEv_step_inv
 #print axioms IpNativeEvolvedAt.step_send
 #print axioms sendEv_step
 

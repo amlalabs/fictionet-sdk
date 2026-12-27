@@ -45,39 +45,6 @@ local notation "NetInvAll" => Unlessoned ci ai
     (fun l h => ∃ g, LinkConfigRel c₀ l g h) (fun ip h => ∃ g, IpConfigRel hosts ctor ip g h))
 local notation "OuterInvAll" => ChainInv netTakes transTakes NetInvAll upperInv
 
-/-- Feeds directly into `PollEntryRoutesSpec.chain_routes_schedule_reach` with
-`applyDirectLinkConfig` and raw `applyIpRoutesCall` (all 6 IP calls, including `.configure6`)
-over pure `LinkConfigRel c₀` and pure `IpConfigRel hosts ctor` — zero `IpCombinedGuard`! -/
-theorem chain_routes_schedule_reach_all_ip_calls
-    (lowerLaws : Lawful netTakes lowerApi lowerBound back backMid NetInvAll sizedMid sizedDown (fun _ => True) lowerInside)
-    (upperLaws : Lawful transTakes upperApi upperBound backMid backUp upperInv sizedUp sizedMid (fun _ => True) upperInside upperArrival)
-    (res : JoinResolution netTakes transTakes NetInvAll upperInv (fun _ => True))
-    (chainLaws : Lawful chain baseApi chainBound back backUp OuterInvAll sizedUp sizedDown (fun _ => True) chainInside)
-    (answers : Answers chain backUp OuterInvAll)
-    {initial final : layer.Chain (Network R MB) U Rq₃ StackDriven.IpReq SendRef}
-    (run : Reach chain (chainRoutesApiOf applyDirectLinkConfig (applyIpRoutesCall (R := R) (MB := MB))
-        (chainScheduleApi netTakes transTakes.LayerInst baseApi)) backUp initial sizedUp final)
-    {history : List (Ev WireFrame Ab'' Rq₃ Ur₃ DevFrame DevFrame Q₃ A₃ SendRef)}
-    (start : OuterInvAll initial history) :
-    ∃ nextHistory hU g₁ h₁ g₂ h₂, OuterInvAll final nextHistory ∧
-      LinkConfigRel c₀ final.lower.lower g₁ h₁ ∧ IpConfigRel hosts ctor final.lower.upper g₂ h₂ ∧
-      upperInv final.upper hU := by
-  have stepLink : ∀ link h₁ dc, (∃ g, LinkConfigRel c₀ link g h₁) →
-      ∃ link', applyDirectLinkConfig link dc = ok link' ∧ ∃ g', LinkConfigRel c₀ link' g' h₁ := by
-    rintro link h₁ dc ⟨g₁, rel₁⟩
-    obtain ⟨link', es₁, hrun, rel₁'⟩ := directLinkConfig_linkRoutesStep c₀ link g₁ h₁ dc rel₁
-    exact ⟨link', hrun, g₁ ++ es₁, rel₁'⟩
-  have stepIp : ∀ (ip : StackDriven.IpState R MB) h₂ ic, (∃ g, IpConfigRel hosts ctor ip g h₂) →
-      ∃ ip', applyIpRoutesCall ip ic = ok ip' ∧
-        ∃ g', IpConfigRel hosts ctor ip' g' (appendOptCall h₂ ((fun _ => none) ic)) := by
-    rintro ip h₂ ic ⟨g₂, rel₂⟩
-    obtain ⟨ip', es₂, hrun, rel₂'⟩ := applyIpRoutesCall_ipRoutesStep hosts ctor ip g₂ h₂ ic rel₂
-    exact ⟨ip', hrun, g₂ ++ es₂, rel₂'⟩
-  obtain ⟨nextHistory, invFinal⟩ := chain_routes_schedule_reach lowerLaws upperLaws res chainLaws
-    answers (fun _ _ h => by cases h) stepLink stepIp run start
-  have ⟨_, hU, ⟨_, ⟨h₁, h₂, ⟨g₁, rel₁⟩, ⟨g₂, rel₂⟩, _⟩, _⟩, iU, _⟩ := invFinal
-  exact ⟨nextHistory, hU, g₁, h₁, g₂, h₂, invFinal, rel₁, rel₂, iU⟩
-
 end CombinedFeed
 
 section ConcreteWitnesses
@@ -190,7 +157,6 @@ theorem revalidate_owed6_assigned_v6_static_route_divergence_witness
 
 end ConcreteWitnesses
 
-#print axioms chain_routes_schedule_reach_all_ip_calls
 #print axioms revalidate_owed6_assigned_v6_static_route_divergence_witness
 
 end StackGlue.Poll

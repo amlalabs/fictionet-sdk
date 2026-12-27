@@ -210,10 +210,6 @@ theorem add_route6_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next :
 
 /-! ## The calls that keep all a configuration and the setters decide, and the IPv4 error rate limit -/
 
-theorem set_now_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next : HostState} {now : U64}
-    (run : Host.set_now mem ip.host now = ok next) : Keeps IpHostView.Fitted mem ip { ip with host := next } :=
-  keeps_fitted laws (IpEffect.set_now_fit run)
-
 theorem path_mtu_clock_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next : HostState} {now : U64}
     (run : Host.path_mtu_clock mem ip.host now = ok next) : Keeps IpHostView.Fitted mem ip { ip with host := next } :=
   keeps_fitted laws (IpEffect.path_mtu_clock_fit run)

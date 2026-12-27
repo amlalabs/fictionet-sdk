@@ -218,23 +218,6 @@ theorem routed_v4_fragment_arrival
       (obsE.after (.one (belowN.trans rfl) (aboveN.trans rfl) (upN.trans rfl) (downN.trans rfl)))
       inv' v6 (by rw [redirect', paths1]; exact noStale1) (by rw [paths1]; exact clean1) (Or.inr clock)
 
-/-- The routed relation reads its own state directly. It says nothing of the IPv4 error count. -/
-theorem routedV4View_self
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {st : IpEvolvedState} {l₀ : List IpNativeRoutedEv} (base : RoutedV4Base c₀ c e4 r4 r6 st) :
-    RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st False l₀
-      (IpNativeRoutedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) (IpPlaces six₀) where
-  arrive := fun places run => places.kept (by keeps_places)
-  refused := fun places run => places.kept (by keeps_places)
-  release := fun places run => places.kept (by keeps_places)
-  close := fun {a q l h} places ready runs kept latest _ _ _ _ _ => by
-    exact ⟨c, e4, e6, r4, r6, { st with q := q }, { base with
-      places := places
-      runs := runs, inv := ready.inv, clean6 := ready.clean6, v6_entries := ready.v6_entries
-      kept := kept, now_eq := latest, aged := ready.aged }⟩
-
 section
 
 variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -242,69 +225,6 @@ variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
   {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
 
-/-- A reached routed state holds no finished reassembly. -/
-theorem IpNativeRoutedAt.reasm_unfinished (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z := by
-  rintro ⟨k, r⟩ member ⟨n, z, finished⟩
-  have held := (ipNativeRoutedRuns_specInv atSt.runsInit).2 k r n z member finished
-  rw [atSt.inv.heldNone] at held
-  cases held
-
-/-- The relative receipt of an addressed IPv4 fragment: the actual native
-call, its exact suffix of routed events with their boundary readings, IPv6
-cursor and clock, and the reached invariant or the held reassembly. The fragment is addressed at
-the state the arrival reads it at, after setting the clock. -/
-theorem ipNativeRoutedAt_v4_fragment_receipt
-    (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
-    (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
-    (parsed : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some parsed))
-    (fragment : v4.is_fragment parsed = ok true)
-    (addressed : ∀ hE, (if s.host.routes4_len != 0#usize then Host.set_now (ipMem R MB) s.host (callNow now)
-        else ok s.host) = ok hE →
-      Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 hE (wire p.val)) (wire p.val) (castOf link)) :
-    ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
-      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st
-        ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) now p link a s' := by
-  have clock : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = max (callTime now) s.host.now.val := by
-    simp only [Machines.Rfc.clock, atSt.now_eq]
-  rw [clock]
-  have base : RoutedV4Base c₀ c e4 r4 r6 st := ⟨atSt.cfgBase, atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq⟩
-  obtain ⟨hE, q1, pre, entered, ready1, reasm1, suffix, obs, later, left, _⟩ :=
-    routed_v4_enter base ⟨atSt.inv, atSt.v6_entries, noStale, atSt.clean6, atSt.aged⟩ now
-  obtain ⟨a, s', run, arrival⟩ := routed_v4_fragment_arrival (st := { st with q := q1 }) (base.at_state q1) ready1
-    (fun e member => atSt.reasm_unfinished e (reasm1 ▸ member))
-    now p link parsed taken fragment (addressed hE entered)
-  rw [later] at arrival
-  exact ⟨a, s', routed_v4_call entered run, arrival.entered suffix obs left⟩
-
-/-- Native arrival of an addressed IPv4 fragment refines the routed relation,
-through expiry, placement, completion, the held delivery and its refusal. -/
-theorem ipNativeRoutedAt_arrive_v4_fragment
-    (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
-    (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
-    (clock : s.host.now.val ≤ callTime now)
-    (parsed : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some parsed))
-    (fragment : v4.is_fragment parsed = ok true)
-    (addressed : ∀ hE, (if s.host.routes4_len != 0#usize then Host.set_now (ipMem R MB) s.host (callNow now)
-        else ok s.host) = ok hE →
-      Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 hE (wire p.val)) (wire p.val) (castOf link)) :
-    IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
-  have base : RoutedV4Base c₀ c e4 r4 r6 st := ⟨atSt.cfgBase, atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq⟩
-  obtain ⟨a, s', run, arrival⟩ := ipNativeRoutedAt_v4_fragment_receipt now p link atSt noStale parsed taken
-    fragment addressed
-  have at_ : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = max (callTime now) s.host.now.val := by
-    simp only [Machines.Rfc.clock, atSt.now_eq]
-  rw [at_] at arrival
-  exact RoutedV4Arrival.arrives (routedV4View_self (l₀ := l) base) base
-    ⟨atSt.inv, atSt.v6_entries, noStale, atSt.clean6, atSt.aged⟩ atSt.places
-    { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq
-      sound := fun k r member _ => atSt.inv.sound k r member, errors := False.elim,
-      control := False.elim, left := False.elim, plain := False.elim, tail := .refl }
-    (ipNativeRoutedAt_waiting_of_leftOwed now atSt noStale clock) run arrival
-
 end
-
 
 end StackGlue.Poll

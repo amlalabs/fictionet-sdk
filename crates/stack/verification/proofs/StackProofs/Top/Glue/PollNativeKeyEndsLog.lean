@@ -21,27 +21,6 @@ def _root_.IpLayerTop.IpEvolvedEv.SilentAt (c₀ : Config) (t : Nat) (ev : IpEvo
   ipEvolvedBelow c₀ ev = [] ∧ ipEvolvedAbove c₀ ev = [] ∧
     ipEvolvedUp c₀ ev = [] ∧ ipEvolvedDown c₀ ev = [] ∧ ipEvolvedTime c₀ ev = some t
 
-/-- What `Ip.expire_key` does at `t` before a fragment of the datagram `k`, in steps of `step`. -/
-abbrev EvolvedKeyEnds (step : IpEvolvedState → IpEvolvedEv → IpEvolvedState → Prop) (c₀ : Config) (k : Key)
-    (t : Nat) (s : StackDriven.IpState R MB) (st : IpEvolvedState) (s1 : StackDriven.IpState R MB)
-    (q0 : Whole.State) (pre : List IpEvolvedEv) : Prop :=
-  KeyEnds step (·.SilentAt c₀ t) (·.reasmEnd) k t s st s1 q0 pre
-
-/-- What `v4.fragment` and `v6.gather` do at `t` before they look for the slot of the datagram `k`, in steps
-of `step`; `dropped` is the fragment's drop before `Ip.expire_key`. -/
-abbrev EvolvedFragmentEnds (step : IpEvolvedState → IpEvolvedEv → IpEvolvedState → Prop) (c₀ : Config)
-    (dropped : Prop) (k : Key) (t : Nat) (s : StackDriven.IpState R MB) (st : IpEvolvedState)
-    (s1 : StackDriven.IpState R MB) (q0 : Whole.State) (pre : List IpEvolvedEv) : Prop :=
-  FragmentEnds step (·.SilentAt c₀ t) (·.reasmEnd) dropped k t s st s1 q0 pre
-
-/-- Events from the state a log ends in continue the log. -/
-theorem runs_then {S E : Type} {start : S → Prop} {step : S → E → S → Prop} {l es : List E} {st st' : S}
-    (log : Machines.Rfc.Runs start step l st) (more : Machines.Rfc.Runs (· = st) step es st') :
-    Machines.Rfc.Runs start step (l ++ es) st' := by
-  induction more with
-  | nil same => subst same; simpa using log
-  | snoc _ made ih => rw [← List.append_assoc]; exact ih.snoc made
-
 private theorem latest_of_all {E B U W D : Type} {r : Machines.Rfc E B U W D} {t : Nat} :
     ∀ es : List E, (∀ e ∈ es, r.time e = some t) → es ≠ [] → r.latest es = t
   | [], _, no => absurd rfl no

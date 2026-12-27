@@ -47,15 +47,4 @@ structure ConfiguredSix (six : Configured6) (e6 : Addresses6) (gateway6 : U128) 
   router : v.router = routerOf six.router
   default : gateway6 = if six.gateway = 0#u128 then six.router else six.gateway
 
-/-- The RFC state after a configuration: the learned path MTUs and all else as before, the
-Redirect in force or gone, the new IPv6 table, and the messages `owed`. -/
-def configuredState {R MB : Usize} (q : Whole.State) (ip : StackDriven.IpState R MB)
-    (owed : List StackBoundary.Frame) : Whole.State :=
-  { q with
-    paths := { q.paths with routes := redirectRoutes (redirOf ip.host) }
-    owed := owed
-    six := ⟨configuredOf ip.host.six, (liveAddrs6 ip).map cidr6Of, routerOf ip.host.six.gateway,
-      routerOf ip.host.six.router⟩
-    gateway4 := RfcFormIpReading.ipGateway4 (liveGateway4 ip) }
-
 end StackGlue.Poll

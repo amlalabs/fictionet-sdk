@@ -1,7 +1,8 @@
 import IpLayer.Top.Join.Retries
 import IpLayer.Top.Rfc.NoticeDone
 import StackProofs.Top.Glue.IpWrapReading
-import StackProofs.Top.Glue.PollNativeRoute6OperativeHeader
+import StackProofs.Top.Glue.PollNativeRoute6OperativeWrap
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsV6
 import StackProofs.Top.Glue.PollNativeTransportClockCache
 import StackProofs.Top.Glue.PollEntryIpNativePrepareCache
 import StackProofs.Top.Glue.IpSameReading
@@ -303,24 +304,6 @@ theorem IpEgressClockReadyAt.of_release {tick : U64} {s next : StackDriven.IpSta
     · cases Library.ok_inj host; exact ⟨rfl, rfl, rfl⟩
   exact h.of_kept routes (same.symm ▸ ip_release_clock_le ran (same ▸ h.ceiling) le_rfl) clockCache
 
-/-- A header at the fixed reached clock uses the current native cache and the
-existing clean static-route invariant. -/
-theorem IpEgressClockReadyAt.header_clause
-    {s : StackDriven.IpState R MB}
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {log : List IpEvolvedEv} {hist : List IpEv} {rq : IpSend U32 Unit}
-    (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s log hist)
-    (v4Clean : ∀ c e4 e6 r4 r6 st,
-      IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s log hist st →
-      IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
-    (v6Clean : ∀ c e4 e6 r4 r6 st,
-      IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s log hist st →
-      IpNativeStaticRoutes6Clean r6 st.q.paths) :
-    IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s log hist rq :=
-  ipNativeEvolvedRel_header_of_static_obligation rq rel
-    (ipNativeStaticHeaderRouteObligation_of_clean v4Clean v6Clean)
-
 #print axioms IpPollClockReady.toIpEgressClockReadyAt
 #print axioms IpEgressClockReadyAt.of_prepare
 #print axioms IpEgressClockReadyAt.of_wrap
@@ -334,6 +317,5 @@ theorem IpEgressClockReadyAt.header_clause
 #print axioms IpEgressClockReadyAt.of_emit
 #print axioms IpEgressClockReadyAt.of_refused
 #print axioms IpEgressClockReadyAt.of_release
-#print axioms IpEgressClockReadyAt.header_clause
 
 end StackGlue.Poll

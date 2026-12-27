@@ -1,3 +1,36 @@
+import StackProofs.Top.Glue.PollNativeIpAdmissionStack
+import StackProofs.Top.Glue.PollEntryIpConfigNative
+import IpLayer.Lemmas.V4.Refused
+import IpLayer.Top.Routes.HeldAddress4
+import IpLayer.Top.Admission.Class4
+import IpLayer.Top.Routes.Select4
+import IpLayer.Top.Fragment.FullTable
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragHelpers
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragNonFirst
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpNativeStepSettings
+import StackProofs.Top.Glue.PollNativeReasmSweep
+import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
+import IpLayer.Lemmas.V4.EndSlot
+import IpLayer.Top.LaterClock
+import IpLayer.Top.Error4.TimeExceeded
+import StackProofs.Top.Glue.PollEntryIpTimeoutFrame
+import StackProofs.Top.Glue.PollNativeKeyEndsLog
+import IpLayer.Lemmas.Expire
+import IpLayer.Lemmas.V4.Arrive.V4Fragment
+import StackProofs.Top.Glue.PollReassemblyDrop
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
+import IpLayer.Lemmas.V4.Timeout
+import IpLayer.Top.Error4.Cut
+import IpLayer.Top.Error4.Whole
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedOwed
+import IpLayer.Effect.Ip.Unblocked
+import IpLayer.Effect.PathMtuClock
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRefuse
+import IpLayer.Lemmas.SpecFields.StepArrive
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
+import IpLayer.Top.Join.RoomMade
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4GatherHeld
 import IpLayer.Lemmas.V4.Echo.EchoRequest
 import IpLayer.Top.Routed.Echo4
@@ -8,7 +41,6 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftBase
 import StackProofs.Top.Glue.PollNativeRoutedLiftSettleOwed
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollNativeRoutedReassembledV4Redirect
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedArriveV4
 import IpLayer.Lemmas.V4.Reasm.V4Reassembled
 import IpLayer.Lemmas.Redirect
 import IpLayer.Top.Form.Stays
@@ -785,6 +817,5 @@ theorem v4_reassembled_routed
         exact hcomp4_none (hheld_post.resolve_right (fun h => hp1_ne h.1)) (by
           rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
             hot, bind_ok, hicmp_n, hp1, r_mut, hfree])
-
 
 end StackGlue.Poll

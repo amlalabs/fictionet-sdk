@@ -1,6 +1,43 @@
+import StackProofs.Top.Glue.PollEntryIpRedirectRoutes
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedApply6
+import StackProofs.Top.Glue.PollNativeIpAdmissionStack
+import StackProofs.Top.Glue.PollEntryIpConfigNative
+import IpLayer.Lemmas.V4.Refused
+import IpLayer.Top.Routes.HeldAddress4
+import IpLayer.Top.Admission.Class4
+import IpLayer.Top.Routes.Select4
+import IpLayer.Top.Fragment.FullTable
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragHelpers
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragNonFirst
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpNativeStepSettings
+import StackProofs.Top.Glue.PollNativeReasmSweep
+import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
+import IpLayer.Lemmas.V4.EndSlot
+import IpLayer.Top.LaterClock
+import IpLayer.Top.Error4.TimeExceeded
+import StackProofs.Top.Glue.PollEntryIpTimeoutFrame
+import StackProofs.Top.Glue.PollNativeKeyEndsLog
+import IpLayer.Lemmas.Expire
+import IpLayer.Lemmas.V4.Arrive.V4Fragment
+import StackProofs.Top.Glue.PollReassemblyDrop
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
+import IpLayer.Lemmas.V4.Timeout
+import IpLayer.Top.Error4.Cut
+import IpLayer.Top.Error4.Whole
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedOwed
+import IpLayer.Effect.Ip.Unblocked
+import IpLayer.Effect.PathMtuClock
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRefuse
+import IpLayer.Lemmas.Redirect
+import IpLayer.Lemmas.SpecFields.StepArrive
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
+import IpLayer.Top.Join.RoomMade
+import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
+import StackProofs.Top.Glue.PollEntryIpNativeHeader
+import StackProofs.Top.Glue.PollStaticRouteSendReplay
 import StackProofs.Top.Glue.PollNativeStaticRoute4Replay
-import StackProofs.Top.Glue.PollNativeStaticRoutes4Clean
-
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams
 open IpLayerWire IpLayerHost IpLayerSend IpLayerTop
@@ -183,53 +220,6 @@ theorem ipNative_route4_wrap_replay
   rw [nothing, hostConfigTaking_none] at replay
   exact replay
 
-/-- The actual native IPv4 wrap yields the exact provisional static send and
-its identification history. The persistent route table and the Redirect stay. -/
-theorem ipNative_static_route4_wrap_replay
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {gateway most : U32}
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
-    (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
-    (ttl : (rq.hop_limit.getD c.hop_limit).val ≠ 0)
-    (sourceOk : e4.any (fun entry => entry.address == core.num.U32.from_be_bytes sa) = true)
-    (sourceDefined : (core.num.U32.from_be_bytes sa).val / 2 ^ 24 ≠ 0)
-    (destinationDefined : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 0)
-    (destinationNotLoopback : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 127)
-    (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4
-      (core.num.U32.from_be_bytes da) s.host.now = ok (some gateway))
-    (lookup : Host.next_hop4_for_at (ipMem R MB) s.host (core.num.U32.from_be_bytes sa)
-      (core.num.U32.from_be_bytes da) rq.tos s.host.now = ok (some gateway))
-    (limit : Host.payload_max4 (ipMem R MB) s.host (core.num.U32.from_be_bytes da) = ok most)
-    (fits : rq.payload.val ≤ most.val)
-    (now : U64) (out : Slice U8) (outSize : out.length = 20 + rq.payload.val) :
-    let req := sendOf rq (wire (out.val.drop 20))
-    let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) (some gateway) none
-    ∃ s' out' dg,
-      (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
-      out'.length = out.length ∧ out'.val.drop 20 = out.val.drop 20 ∧
-      s'.host.now.val = max (callTime now) s.host.now.val ∧
-      LongestPrefixRoute4 (r4.map toSpecRoute4) (addr4 req.destination) q.aged (some gateway.bv) ∧
-      (let fr : StackBoundary.Frame :=
-          ⟨addrOf (.V4 (core.num.U32.to_be_bytes gateway)), wire out'.val, rq.tos.val⟩
-       let ev := Whole.Ev.send4 s'.host.now.val 0 req (.sent (natBytes 4 gateway.val) [dg]) [fr] .sent
-       let after := { q with sent4 := q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
-       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' after ∧
-       redirOf s'.host = redirOf s.host ∧
-       StaticRouteSendReplay4 cfg q (redirOf s.host) ev after) := by
-  obtain ⟨longest, _⟩ := ipNative_next_hop4_at_exact_static_lookup inv table lookup
-  obtain ⟨s', out', dg, wrapped, length, payload, clock, _, replay⟩ :=
-    ipNative_route4_wrap_replay inv aged source destination ttl sourceOk sourceDefined
-      destinationDefined destinationNotLoopback table lookup limit fits now out outSize
-  refine ⟨s', out', dg, wrapped, length, payload, clock, ?_, replay⟩
-  have dstEq : addr4 (sendOf rq (wire (out.val.drop 20))).destination = (core.num.U32.from_be_bytes da).bv := by
-    simp only [RfcFormIpReading.ipSendOf, destination, RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire]
-    rw [← u32_from_be_bytes_wire da, addr4_natBytes]
-  rw [dstEq, aged]
-  exact longest
-
 #print axioms ipNative_route4_wrap_replay_of_choice
 #print axioms ipNative_route4_wrap_replay
-#print axioms ipNative_static_route4_wrap_replay
-
 end StackGlue.Poll

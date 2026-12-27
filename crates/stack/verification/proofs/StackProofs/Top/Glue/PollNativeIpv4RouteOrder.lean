@@ -2,8 +2,7 @@ import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 import IpLayer.Top.Error4.Whole
 import IpLayer.Top.Routed.PathsHop
 
-/-! Selected-row IPv4 first-hop soundness and refusal completeness without
-universal broadcast-tie disjointness, ordered ICMPv4 Time Exceeded outcome
+/-! Ordered ICMPv4 Time Exceeded outcome
 classification, and selected-row `.Never .NoRoute` operative header readback. -/
 
 open Aeneas Aeneas.Std Result
@@ -211,54 +210,6 @@ theorem not_orderedFirstHopWithStatic_of_orderedHop4_none
           simpa [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, h0] using listed
         subst hg_eq
         exact illegal_of_bcastHop4 c e4 e6 g4 g6 k rfl hrem c.gateway4 hbc legal
-
-/-- No ordered IPv4 expiry reply exists when every local IPv4 source has no
-selected-row hop at exact clock `eff` (**ZERO `Routes4NoBcastTie`**). -/
-theorem no_orderedExpire4ReplyOk_of_all_none
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hR4Eq : st.tried4 = r4) (hR6Eq : st.tried6 = r6)
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
-    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
-    {eff : U64} {srcU : U32} {z : Host.Zero} {selected : Option U32}
-    (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
-    (hord : OrderedRoute4Match r4 srcU.bv eff.val selected)
-    (hall_none : ∀ e ∈ e4, hop4WithStatic c e4 (redirOf s.host) selected e.address srcU 0#u8 = none) :
-    ¬ ∃ fs, OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.tried4 st.routes6 st.q.paths eff.val z fs := by
-  rintro ⟨fs, hne, _, out, part, x, herr, hcut, hcar, hfw⟩
-  obtain ⟨f0, hf0_mem⟩ := List.exists_mem_of_ne_nil fs hne
-  have hf0_fh : OrderedFirstHopWithStatic _ st.tried4 st.tried6 _ _ _ _ := orderedFirstHop_tried6.mpr (hfw f0 hf0_mem).2.2
-  have hf0_tos := (hfw f0 hf0_mem).2.1
-  have hown : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 out.header.src.toNat) = true := by
-    rw [hHost] at herr; exact herr.fields.src_own
-  let hsrc_u : U32 := UScalar.ofNat out.header.src.toNat
-    (by have := out.header.src.isLt; change out.header.src.toNat ≤ 4294967295; omega)
-  obtain ⟨e_src, he_mem, he_addr⟩ := (local4_hostOf_iff c e4 e6 g4 g6 hsrc_u).mp (by simpa [hsrc_u] using hown)
-  have hdst_o : out.header.dst = BitVec.ofNat 32 (v4Src z.invoking) := herr.fields.dst_eq
-  have hkey_f0 : Whole.key4 f0.bytes = ⟨false, natBytes 4 e_src.address.val, natBytes 4 srcU.val, 0⟩ := by
-    have hcar0 : ∃ d, Carries4 d f0 ∧ d.header.src = out.header.src ∧ d.header.dst = out.header.dst := by
-      rcases hcar with ⟨f1, rfl, hc1, _⟩ | ⟨_, dgs, hfrag, hlen, hzip⟩
-      · simp only [List.mem_singleton] at hf0_mem; subst hf0_mem; exact ⟨part, hc1, (IpLayerTop.ends_of_cut hcut).1, (IpLayerTop.ends_of_cut hcut).2⟩
-      · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hf0_mem
-        have hjl : j < dgs.length := by omega
-        have hmem_zip : (dgs[j]'hjl, fs[j]'hj) ∈ dgs.zip fs := by
-          have hzlen : j < (dgs.zip fs).length := by simp [List.length_zip, hlen]; omega
-          rw [← List.getElem_zip (l := dgs) (l' := fs) (i := j) (h := hzlen)]
-          exact List.getElem_mem hzlen
-        have hcf := (hzip _ hmem_zip).1
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hsrc_f, hdst_f, _⟩ :=
-          hfrag.2.2.2.2.2 j (dgs[j]'hjl) (List.getElem?_eq_getElem hjl)
-        exact ⟨dgs[j]'hjl, hcf, hsrc_f.trans (IpLayerTop.ends_of_cut hcut).1, hdst_f.trans (IpLayerTop.ends_of_cut hcut).2⟩
-    obtain ⟨d0, hd0_car, hd0_src, hd0_dst⟩ := hcar0
-    rw [key4_of_carries4 hd0_car]; unfold Whole.key4Datagram
-    have htos_d : d0.header.tos.toNat = 0 := by rw [← hd0_car.2, hf0_tos]
-    rw [hd0_src, hd0_dst, htos_d, he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
-  rw [hHost, hR4Eq, hR6Eq, hkey_f0] at hf0_fh
-  have hRedirUsable := redirUnicast_of_host hinv.redirGateway
-  exact not_orderedFirstHopWithStatic_of_orderedHop4_none hinv.paths hRedirUsable noStale
-    hord (hall_none e_src he_mem) ⟨f0.nextHop, hf0_fh⟩
 
 /-- Three-way native IPv4 Time Exceeded send classification under deterministic
 ordered routing: ring saturation, selected-row hop refusal, and queued reply
@@ -604,7 +555,6 @@ end OrderedIpv4RouteOrderEffects
 
 #print axioms orderedFirstHopWithStatic_of_orderedHop4_some
 #print axioms not_orderedFirstHopWithStatic_of_orderedHop4_none
-#print axioms no_orderedExpire4ReplyOk_of_all_none
 #print axioms native_v4_send_time_exceeded_ordered_outcome
 #print axioms ipNativeEvolvedAt_header_noRoute_v4_ordered
 

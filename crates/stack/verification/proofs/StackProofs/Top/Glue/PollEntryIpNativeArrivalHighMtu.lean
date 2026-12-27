@@ -1,16 +1,48 @@
-import StackProofs.Top.Glue.PollEntryIpNativeExpire
-import StackProofs.Top.Glue.PollEntryIpConfiguredArrival
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
 import StackProofs.Top.Glue.PollEntryIpNativeHeader
-import StackProofs.Top.Glue.PollEntryIpNativePrepare
+import StackProofs.Top.Glue.PollEntryIpNativePrepareStages
+import StackProofs.Top.Glue.PollIpExpireStep
+import StackProofs.Top.Glue.PollIpPrepareIdleLeaves
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedApply6
+import StackProofs.Top.Glue.PollNativeIpAdmissionStack
+import StackProofs.Top.Glue.PollEntryIpConfigNative
+import IpLayer.Lemmas.V4.Refused
+import IpLayer.Top.Routes.HeldAddress4
+import IpLayer.Top.Admission.Class4
+import IpLayer.Top.Routes.Select4
+import IpLayer.Top.Fragment.FullTable
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragHelpers
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragNonFirst
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpNativeStepSettings
+import StackProofs.Top.Glue.PollNativeReasmSweep
+import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
+import IpLayer.Lemmas.V4.EndSlot
+import IpLayer.Top.LaterClock
+import IpLayer.Top.Error4.TimeExceeded
+import StackProofs.Top.Glue.PollEntryIpTimeoutFrame
+import StackProofs.Top.Glue.PollNativeKeyEndsLog
+import IpLayer.Lemmas.Expire
+import IpLayer.Lemmas.V4.Arrive.V4Fragment
+import StackProofs.Top.Glue.PollReassemblyDrop
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
+import IpLayer.Lemmas.V4.Timeout
+import IpLayer.Top.Error4.Cut
+import IpLayer.Top.Error4.Whole
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedOwed
+import IpLayer.Effect.Ip.Unblocked
+import IpLayer.Effect.PathMtuClock
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRefuse
+import IpLayer.Lemmas.Redirect
+import IpLayer.Lemmas.SpecFields.StepArrive
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
+import IpLayer.Top.Join.RoomMade
 
 /-! Additive high-MTU (`576..65535`) arrival and refusal adapters directly on
 `IpNativeEvolvedRel` against `ipNativeEvolvedRfc`:
-- `IpNativeEvolvedArrives` matches the exact `IpNativeAdmittedOperations.arrive`
-  clause over `ipNativeEvolvedRfc` and `IpNativeEvolvedRel`;
-- `ipNativeEvolvedRel_arrive_v4_of_ge_576` lifts an IPv4 packet's arrival onto
-  `IpNativeEvolvedRel` while preserving `IpEvolvedArriveReady` for arbitrary
-  live static routes `r4`/`r6`;
+- `IpNativeEvolvedArrives` is what an arrival owes over `ipNativeEvolvedRfc` and
+  `IpNativeEvolvedRel`;
 - `ipNativeEvolvedRel_refused_of_ge_576` lifts unified IPv4/IPv6 transport
   refusals unconditionally across arbitrary live static routes. -/
 
@@ -96,55 +128,10 @@ theorem liveRoutes4_eq_nil_iff_len_zero
     apply List.eq_nil_of_length_eq_zero
     rw [hlen, hz]; rfl
 
-/-- Functional equality between `IpNativeEvolvedRel` and `IpEvolvedRel` when
-`576 ≤ c₀.mtu.val`. -/
-theorem ipNativeEvolvedRel_eq_evolved_of_ge_576
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    (h576 : 576 ≤ c₀.mtu.val) :
-    IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor =
-      IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor := by
-  funext s l h
-  exact propext (IpNativeEvolvedRel.iff_strict_of_ge_576 h576)
-
-/-- Exact equivalence between `IpNativeEvolvedArrives` and `IpEvolvedArrives`
-whenever `576 ≤ c₀.mtu.val`, preserving `HeldThen`, `refused`, `controlOnly`,
-`r.At`, and `OnTime` verbatim. -/
-theorem ipNativeEvolvedArrives_iff_evolved_of_ge_576
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
-    {now : U64} {b : fictionet_interface_packets.ToIp (Slice U8)}
-    (h576 : 576 ≤ c₀.mtu.val) :
-    IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b ↔
-      IpEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b := by
-  unfold IpNativeEvolvedArrives IpEvolvedArrives
-  rw [ipNativeEvolvedRfc_eq_evolved,
-      ipNativeEvolvedRel_eq_evolved_of_ge_576 h576]
-
-/-- High-MTU (`576..65535`) IPv4 packet arrival on `IpNativeEvolvedAt`,
-preserving `IpEvolvedArriveReady` for arbitrary live static routes `r4`/`r6`. -/
-theorem ipNativeEvolvedRel_arrive_v4_of_ge_576
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
-    (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
-    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (h576 : 576 ≤ c₀.mtu.val)
-    (ready : IpEvolvedArriveReady c e4 r4 r6 s st now) :
-    IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) :=
-  (ipNativeEvolvedArrives_iff_evolved_of_ge_576 h576).2
-    (ipEvolvedRel_arrive_v4 now p link (atSt.toEvolved (Or.inl h576)) ready)
-
 end NativeArrivalHighMtu
 
 #print axioms IpNativeEvolvedAt.mtu_eq_base
 #print axioms IpNativeEvolvedRel.mtu_eq_base
 #print axioms liveRoutes4_eq_nil_iff_len_zero
-#print axioms ipNativeEvolvedRel_eq_evolved_of_ge_576
-#print axioms ipNativeEvolvedArrives_iff_evolved_of_ge_576
-#print axioms ipNativeEvolvedRel_arrive_v4_of_ge_576
 
 end StackGlue.Poll

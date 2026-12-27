@@ -1,5 +1,69 @@
 import StackProofs.Top.Glue.PollEntryIpRedirectRoutes
-import StackProofs.Top.Glue.PollNativeRoute4OperativeHeader
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsAux
+import StackProofs.Top.Glue.PollNativeStaticRoute4WrapReplay
+import StackProofs.Top.Glue.PollNativeRoute4OperativeRefusal
+import StackProofs.Top.Glue.PollNativeRoute4WrapStep
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusals
+import StackProofs.Top.Glue.PollNativeIpAdmissionStack
+import StackProofs.Top.Glue.PollEntryIpConfigNative
+import IpLayer.Lemmas.V4.Refused
+import IpLayer.Top.Routes.HeldAddress4
+import IpLayer.Top.Admission.Class4
+import IpLayer.Top.Routes.Select4
+import IpLayer.Top.Fragment.FullTable
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragHeldSpec
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
+import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
+import IpLayer.Lemmas.V4.Echo.V4Echo
+import IpLayer.Top.Routed.PathsHop
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Settle
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Echo
+import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
+import IpLayer.Lemmas.Redirect
+import IpLayer.Lemmas.V4.Base.SpecDestChoice
+import IpLayer.Lemmas.SpecFields.Deliver4
+import IpLayer.Lemmas.SpecFields.HostPaths
+import IpLayer.Lemmas.SpecFields.HostRules
+import StackProofs.Top.Glue.RedirectLowGateway
+import IpLayer.Top.Routed.StaticHop4
+import IpLayer.Lemmas.V4.Reasm.V4Reassembled
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragNonFirst
+import IpLayer.Lemmas.SpecFields.FragEvent4
+import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollEntryIpNativeStepSettings
+import StackProofs.Top.Glue.PollNativeReasmSweep
+import IpLayer.Lemmas.V4.EndSlot
+import IpLayer.Top.LaterClock
+import IpLayer.Top.Error4.TimeExceeded
+import StackProofs.Top.Glue.PollEntryIpTimeoutFrame
+import StackProofs.Top.Glue.PollNativeKeyEndsLog
+import IpLayer.Lemmas.Expire
+import IpLayer.Lemmas.V4.Arrive.V4Fragment
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragHelpers
+import StackProofs.Top.Glue.PollReassemblyDrop
+import IpLayer.Lemmas.V4.Timeout
+import IpLayer.Top.Error4.Cut
+import IpLayer.Top.Error4.Whole
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedOwed
+import IpLayer.Effect.Ip.Unblocked
+import IpLayer.Effect.PathMtuClock
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRefuse
+import IpLayer.Lemmas.SpecFields.StepArrive
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
+import IpLayer.Top.Join.RoomMade
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuRefuse
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
+import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
+import IpLayer.Lemmas.SpecFields.Read4
+import IpLayer.Effect.V4.DeliverIcmp
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalSettle
+import IpLayer.Top.Report4
+import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
+import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
 import StackProofs.Top.Glue.PollEntryIpNativeCacheClock
 
 /-! IPv6 persistent route-cache cleanliness across evolved traces, unconditional
@@ -456,101 +520,6 @@ theorem ipNativeEvolvedRuns_routes6Clean
       (cleanSteps log ev mid after hprev hstep ⟨[], rfl⟩)
 
 /-! ### Unconditional IPv4 `TooLarge` refusal under `IpNativeStaticRoutes4Clean` -/
-
-/-- Under `IpNativeStaticRoutes4Clean`, any IPv4 `TooLarge` refusal automatically
-satisfies `IpNativeV4RefusalOperativeReady`: either `r4 = []`, or the path cache
-has no entry at `sendKey (sendOf rq [])`, or the found entry is that of the IPv4 Redirect
-in force, whose router is no broadcast address. -/
-theorem ipNativeV4RefusalOperativeReady_tooLarge_of_clean
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
-    {rq : IpSend U32 Unit} {da : Array U8 4#usize} {most4 : U32}
-    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (clean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
-    (destination : rq.destination = .V4 da) :
-    IpNativeV4RefusalOperativeReady c e4 r4 st rq (.TooLarge most4) ∧
-      (∀ entry, r4 ≠ [] → st.q.paths.route (sendKey (sendOf rq [])) = some entry →
-        ∃ rs rd rt rg,
-          redirOf s.host = some (rs, rd, rt, rg) ∧
-          entry = ⟨redirectPathKey rs rd rt, natBytes 4 rg.val⟩ ∧
-          bcastHop4 e4 rg = false) := by
-  by_cases empty : r4 = []
-  · subst empty
-    exact ⟨IpNativeV4RefusalOperativeReady.of_empty_r4, fun _ hne => (hne rfl).elim⟩
-  · cases hFind : st.q.paths.route (sendKey (sendOf rq [])) with
-    | none =>
-      exact ⟨IpNativeV4RefusalOperativeReady.of_route_none hFind,
-        fun _ _ hsome => by cases hsome⟩
-    | some entry =>
-      have hMem : entry ∈ st.q.paths.routes := by
-        unfold HostPaths.route at hFind; exact List.mem_of_find?_eq_some hFind
-      have hKey : entry.key = sendKey (sendOf rq []) := by
-        unfold HostPaths.route at hFind; simpa using List.find?_some hFind
-      have hIs4 : entry.key.ipv6 = false := by
-        rw [hKey]; simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, destination]
-      obtain ⟨rs, rd, rt, rg, hRedir, hKeyRed, hHopRed⟩ :=
-        clean.noStaleDefault empty entry hMem hIs4
-      have hSet : s.host.redirect4_set = true := by
-        unfold redirOf at hRedir
-        split_ifs at hRedir with hs
-        exact hs
-      have hRgEq : s.host.redirect4_gw = rg := by
-        unfold redirOf at hRedir
-        simp only [hSet, ↓reduceIte, Option.some.injEq] at hRedir
-        exact congrArg (fun x => x.2.2.2) hRedir
-      have hRedNb : bcastHop4 e4 rg = false := hRgEq ▸ atSt.inv.redirGateway hSet
-      have hEntryEq : entry = ⟨redirectPathKey rs rd rt, natBytes 4 rg.val⟩ := by
-        cases entry; simp only [RouteEntry.mk.injEq]; exact ⟨hKeyRed, hHopRed⟩
-      refine ⟨Or.inr ?_, fun entry' _ hsome => ?_⟩
-      · cases broadcast : bcastHop4 e4 c.gateway4 with
-        | false => exact Or.inl fun _ => rfl
-        | true =>
-          refine Or.inr fun found same gateway => ?_
-          obtain rfl := Option.some.inj (hFind.symm.trans same)
-          rw [hEntryEq] at gateway
-          have : rg = c.gateway4 :=
-            UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) gateway)
-          rw [this, broadcast] at hRedNb; cases hRedNb
-      obtain rfl := Option.some.inj hsome
-      exact ⟨rs, rd, rt, rg, hRedir, hEntryEq, hRedNb⟩
-
-/-- Complete IPv4 `TooLarge` refusal on `IpNativeEvolvedAt` under
-`IpNativeStaticRoutes4Clean`: combines the native refusal, the no-send refusal
-clause (zero frames emitted, state unchanged), and the explicit active Redirect
-witness whenever `r4 ≠ []` and the path cache holds an entry at `sendKey`. -/
-theorem ipNativeEvolvedAt_header_tooLarge_v4_of_clean
-    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
-    {rq : IpSend U32 Unit} {da : Array U8 4#usize} {most4 : U32}
-    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (clean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
-    (destination : rq.destination = .V4 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never (.TooLarge most4))) :
-    IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq ∧
-      (∀ now : U64, ∃ es,
-        IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
-          (h ++ [.above (.request rq), .up (.never (.TooLarge most4))]) ∧
-        (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At
-          ((ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now) es ∧
-        OnTime (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) l es
-          ((ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now)
-          ((ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now)) ∧
-      (∀ entry, r4 ≠ [] → st.q.paths.route (sendKey (sendOf rq [])) = some entry →
-        ∃ rs rd rt rg,
-          redirOf s.host = some (rs, rd, rt, rg) ∧
-          entry = ⟨redirectPathKey rs rd rt, natBytes 4 rg.val⟩ ∧
-          bcastHop4 e4 rg = false) := by
-  obtain ⟨hReady, hRedWit⟩ := ipNativeV4RefusalOperativeReady_tooLarge_of_clean
-    (most4 := most4) atSt clean destination
-  have hClause := ipNativeEvolvedAt_header_never_v4 atSt destination header hReady
-  refine ⟨hClause, ?_, hRedWit⟩
-  obtain ⟨o, hEq, _, _, hNever⟩ := hClause
-  have hSame : o = .Never (.TooLarge most4) := Library.ok_inj (hEq.symm.trans header)
-  exact hNever (.TooLarge most4) hSame
 
 /-! ### Exact `Last6Fresh` clock boundary and first failing transition -/
 

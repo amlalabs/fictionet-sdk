@@ -1,5 +1,15 @@
-import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtu
-import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Owes
+import StackProofs.Top.Glue.PollNativeIpAdmissionStack
+import StackProofs.Top.Glue.PollEntryIpConfigNative
+import IpLayer.Lemmas.V4.Refused
+import IpLayer.Top.Routes.HeldAddress4
+import IpLayer.Top.Admission.Class4
+import IpLayer.Top.Routes.Select4
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuRefuse
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
+import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Settle
+import IpLayer.Top.LaterClock
 
 /-! A step of the end of a call that shows nothing keeps the log one that can end in time. -/
 
@@ -36,27 +46,6 @@ private theorem latest_le_of_at {c₀ : Config} {e4₀ : List Cidr4} {g4 : List 
       have := hat e List.mem_cons_self tv ht
       simp [this, hih]
 
-/-- If appending one own, in-clock event `evD` to `es` is `OnTime` for
-`ipNativeEvolvedRfc`, then `es` itself is `OnTime`. -/
-theorem ipNativeEvolved_onTime_of_own_drop
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-    {l0 es : List IpEvolvedEv} {evD : IpEvolvedEv} {t : Nat}
-    (hOwn : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).Own evD)
-    (hAtD : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t [evD])
-    (hOn : Machines.Calls.OnTime (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) l0 (es ++ [evD]) t t) :
-    Machines.Calls.OnTime (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) l0 es t t := by
-  intro hrec
-  obtain ⟨ext, hown, hfrom, hfin⟩ := hOn hrec
-  refine ⟨evD :: ext, ?_, ?_, ?_⟩
-  · intro e he; rcases List.mem_cons.mp he with rfl | he'; exact hOwn; exact hown e he'
-  · intro e he te hte
-    rcases List.mem_cons.mp he with rfl | he'
-    · rw [hAtD e (List.mem_singleton.mpr rfl) te hte]
-    · exact hfrom e he' te hte
-  · simpa [List.append_assoc] using hfin
-
 end NativeArrivalLowMtuV6Top
-
-#print axioms ipNativeEvolved_onTime_of_own_drop
 
 end StackGlue.Poll

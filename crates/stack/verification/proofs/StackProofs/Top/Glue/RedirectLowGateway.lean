@@ -14,13 +14,4 @@ theorem natBytes4_head (x : Nat) (h : x < 2 ^ 32) : ((natBytes 4 x).headD 0).toN
   simp [natBytes, List.range_succ]
   omega
 
-/-- A gateway in 0.0.0.0/8 or a multicast one is not acceptable. -/
-theorem low_gateway_unacceptable {cfg : HostConfig} {st : HostPaths} {sender : List UInt8} {k : PathKey}
-    {x : Nat} (h : x < 2 ^ 32) (low : x / 2 ^ 24 = 0 ∨ x / 2 ^ 28 = 14) :
-    ¬ RedirectAcceptable4 cfg st sender k (natBytes 4 x) := by
-  rintro ⟨_, _, _, _, _, h0, h14, _⟩
-  rw [natBytes4_head x h] at h0 h14
-  rw [Nat.div_div_eq_div_mul] at h14
-  omega
-
 end StackGlue.Redirect

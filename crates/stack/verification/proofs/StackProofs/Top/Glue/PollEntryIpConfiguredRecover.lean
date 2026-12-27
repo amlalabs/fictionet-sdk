@@ -1,10 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredInv
 
-/-! Unconditional commit recovery over actual native `Stack.configure ... = ok (true, out)`
-(`configured_commit_recovers_ip_control`, `_of_stable`, `_of_staged`), first usable
-ordinary IP operations on `IpConfiguredControlAt` / `IpConfiguredInv` (live next-hop
-lookups with nonempty static routes, `pull`, `take_failed_v6`, `wake`, and `emit`
-of both live IPv6 and legacy IPv4 owed ICMP frames). -/
+/-! The first calls after a configuration, on `IpConfiguredInv`: the next hops with static routes, `pull`, `wake` and `emit`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -16,125 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-section CommitRecovery
-
 variable {R MB : Usize}
-
-/-- Headline recovery theorem over an actual successful native `Stack.configure`
-return `(true, out)`: starting from any `IpConfiguredControlAt` (including every
-`.stable` `IpConfigRel` and every prior post-commit state, so repeated commits
-compose unconditionally), recovers the effective post-commit control invariant
-with current IPv4/IPv6 addresses, default routers, nonempty static routes,
-revalidated ICMP obligations, live reassemblies, and preserved reading history. -/
-theorem configured_commit_recovers_ip_control
-    {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {g₂ : List IpConfigEv} {h₂ : List IpControlEv} {q : Whole.State}
-    (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
-    (live : IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 before.ip g₂ h₂ q) :
-    let c' : Config :=
-      { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out) (es₂ : List IpConfigEv),
-      IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
-      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddresses6 out.ip)
-        (triedRoutes4 out.ip) (triedRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
-        (configuredState q out.ip (stages.rechecked q.owed)) := by
-  intro c'
-  obtain ⟨stages, es₂, _, _, body, post, -⟩ := stack_configure_post_commit_fields hcfg live.rel
-  obtain ⟨_, owes⟩ := stack_configure_post_commit_native stages live.inv.bounds live.inv.owed
-  have rel' : IpConfigRel hosts ctor out.ip (g₂ ++ es₂) h₂ := ⟨_, _, body⟩
-  exact ⟨stages, es₂, post, {
-    rel := rel'
-    inv := ipConfiguredInv_of_post_commit live.inv stages post owes
-    entries := live.entries
-    clock := ipConfigRel_clock rel'
-    aged := by show q.aged = out.ip.host.now.val; rw [post.aux.stable.now]; exact live.aged }⟩
-
-/-- Direct recovery entry from a `.stable` `IpConfigRelBody`. -/
-theorem configured_commit_recovers_ip_control_of_stable
-    {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
-    {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
-    {q : Whole.State} {liveOwed : List StackBoundary.Frame}
-    {atIp : IpControlAt hosts c e4 e6 g4 g6 ctor before.ip (ipConfigHostLog g₂) h₂ q}
-    {owedEq : liveOwed = q.owed}
-    (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
-    (body : IpConfigRelBody hosts ctor before.ip g₂ h₂ q liveOwed)
-    (hStable : body.mode = .stable c e4 e6 g4 g6 atIp owedEq) :
-    let c' : Config :=
-      { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out) (es₂ : List IpConfigEv),
-      IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
-      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddresses6 out.ip)
-        (triedRoutes4 out.ip) (triedRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
-        (configuredState q out.ip (stages.rechecked q.owed)) :=
-  configured_commit_recovers_ip_control hcfg
-    (IpConfiguredControlAt.of_ipConfigRel_stable (atIp := atIp) (owedEq := owedEq) body hStable)
-
-/-- Direct recovery entry from a `.staged` `IpConfigRelBody` once a full native
-`Stack.configure` commit completes. The staged relation does not say what the state
-`before` has of the IPv6 table and the IPv4 path MTUs, which a configuration keeps, so
-two premises do. -/
-theorem configured_commit_recovers_ip_control_of_staged
-    {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {baseC : Config} {baseE4 : List Cidr4} {baseE6 : Addresses6} {g4 : List U32} {g6 : List U128}
-    {baseIp : StackDriven.IpState R MB}
-    {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
-    {q : Whole.State} {liveOwed : List StackBoundary.Frame}
-    {baseAt : IpControlAt hosts baseC baseE4 baseE6 g4 g6 ctor baseIp (ipConfigHostLog g₂) h₂ q}
-    {hSt : IpConfigStable baseIp before.ip} {hb : IpLiveBounds before.ip}
-    {ho : Owes (StackEffect.Tx.ipMem R MB) before.ip.host.icmp liveOwed}
-    (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
-    (body : IpConfigRelBody hosts ctor before.ip g₂ h₂ q liveOwed)
-    (_hStaged : body.mode = .staged baseC baseE4 baseE6 g4 g6 baseIp baseAt hSt hb ho)
-    (hAuxBase : IpConfigAuxPreserved baseIp before.ip)
-    (hPmtu4 : before.ip.host.has_pmtu4 = baseIp.host.has_pmtu4 ∧ before.ip.host.pmtu4 = baseIp.host.pmtu4)
-    (hSixMtu : SomeUnique before.ip.host.six → 1280 ≤ baseC.mtu.val)
-    (hOwedWire : ∀ f ∈ liveOwed, f.bytes.length ≤ baseC.mtu.val ∧ f.tos = 0 ∧
-      (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) :
-    let c' : Config :=
-      { baseC with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out) (es₂ : List IpConfigEv),
-      IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
-      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddresses6 out.ip)
-        (triedRoutes4 out.ip) (triedRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
-        (configuredState q out.ip (stages.rechecked liveOwed)) := by
-  intro c'
-  obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
-  obtain ⟨es₂, body', post⟩ := stack_configure_post_commit_body stages body
-  have hAuxAll : IpConfigAuxPreserved baseIp out.ip := hAuxBase.trans post.aux
-  have hPay4 : out.ip.host.payload_max.1.val = baseIp.host.config.mtu.val - 20 := by
-    rw [post.payloadMax4, hAuxBase.mtuEq]
-  have hPay6 : out.ip.host.payload_max.2.val = min (IpLayerPmtu.hostMtu6 baseIp.host - 40) 65535 := by
-    rw [post.payloadMax6, hAuxBase.hostMtu6Eq]
-  have hWire : ∀ f ∈ stages.rechecked liveOwed, f.bytes.length ≤ baseC.mtu.val ∧ f.tos = 0 ∧
-    (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes) := fun f hf => by
-    obtain ⟨old, inside, bytes, tos⟩ := stages.rechecked_octets hf
-    rw [bytes, tos]; exact hOwedWire old inside
-  have hInvBuilt := build_post_commit_inv (IpConfiguredInv.of_ipInv baseAt.inv baseAt.anyIpOff) hAuxAll post.bounds
-    rfl post.gateway6Eq post.v4Ok post.addrs6Eq (fun held => hSixMtu (post.unique_before held))
-    post.sixValid post.redirectGateway post.last4Cleared post.last6Cleared.1
-    ⟨post.pmtu4Kept.1.trans hPmtu4.1, post.pmtu4Kept.2.trans hPmtu4.2⟩ hPay4 hPay6 body'.live_owed hWire
-    (fun noRoutes => stages.rechecked_owed_ok post.bounds (triedRoutes6_eq_nil.mp noRoutes) post.gateway6Eq
-      fun f hf => ⟨(hOwedWire f hf).1, (hOwedWire f hf).2.1⟩)
-  have hRel' : IpConfigRel hosts ctor out.ip (g₂ ++ es₂) h₂ := ⟨q, _, body'⟩
-  refine ⟨stages, es₂, post, {
-    rel := hRel'
-    inv := by simpa only [post.gateway4Eq] using hInvBuilt
-    entries := baseAt.entries
-    clock := ipConfigRel_clock hRel'
-    aged := by
-      show q.aged = out.ip.host.now.val
-      rw [hAuxAll.stable.now]; exact baseAt.aged }⟩
-
-end CommitRecovery
 
 section OrdinaryOperations
 
@@ -198,27 +76,6 @@ theorem pull_step
     (StackDriven.Prepare.ipTakes R MB).pull ip now = ok (.Nothing, ip) ∧
     IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 ip g₂ h₂ q :=
   ⟨IpLayerSend.pull_spec (StackEffect.Tx.ipMem R MB) ip now, live⟩
-
-/-- Native `take_failed_v6` step on `IpConfiguredControlAt`, surfacing any
-populated `failed_v6` failure token onto `h₂` while preserving `IpConfiguredInv`. -/
-theorem take_failed_v6_step
-    (live : IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 ip g₂ h₂ q) :
-    let token := if ip.failed_v6 = 0#u128 then none else some ip.failed_v6
-    let next : StackDriven.IpState R MB := { ip with failed_v6 := 0#u128 }
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6
-      (StackEffect.Tx.ipMem R MB) ip = ok (token, next) ∧
-    IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 next g₂
-      (h₂ ++ token.toList.map fun t => .failedUp t.val) q := by
-  intro token next
-  obtain ⟨hRun, hRel'⟩ := live.rel.take_failed_v6_step
-  exact ⟨hRun, {
-    rel := hRel'
-    inv := { live.inv with
-      pmax := ⟨live.inv.pmax.payload4, live.inv.pmax.payload6, live.inv.pmax.mtu6_eq,
-        live.inv.pmax.mtu6_floor, live.inv.pmax.mtu6_le⟩ }
-    entries := live.entries
-    clock := live.clock
-    aged := live.aged }⟩
 
 /-- Native `Ip.wake` step on `IpConfiguredControlAt`: returns exact `WakePost`
 unconditionally, honoring nonempty routes, live IPv4/IPv6 owed ICMP, and live
@@ -301,13 +158,9 @@ theorem IpConfiguredInv.emit_owed_native
 
 end OrdinaryOperations
 
-#print axioms configured_commit_recovers_ip_control
-#print axioms configured_commit_recovers_ip_control_of_stable
-#print axioms configured_commit_recovers_ip_control_of_staged
 #print axioms IpConfiguredControlAt.next_hop4_lookup
 #print axioms IpConfiguredControlAt.next_hop6_lookup
 #print axioms IpConfiguredControlAt.pull_step
-#print axioms IpConfiguredControlAt.take_failed_v6_step
 #print axioms IpConfiguredControlAt.wake_step
 #print axioms IpConfiguredInv.emit_owed_native
 

@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
-import StackProofs.Top.Glue.PollNativeRoute6OperativeHeader
+import StackProofs.Top.Glue.PollNativeRoute6OperativeWrap
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsV6
 import StackProofs.Top.Glue.PollAnyIpSend6Unified
 

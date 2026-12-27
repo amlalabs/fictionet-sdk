@@ -77,15 +77,6 @@ theorem ReasmSweep.trans {ends ends' : List (Option (Nat × Key))}
   limit_last := fun only4 => (second.limit_last fun x h => only4 x (List.mem_append_right _ h)).trans
     (first.limit_last fun x h => only4 x (List.mem_append_left _ h))
 
-/-- A sweep before a fragment of a datagram with no reassembly, with no IPv6 reassembly due. -/
-theorem ReasmSweep.limit_of_noSweep6 {k : Key} {ends : List (Option (Nat × Key))}
-    (swept : ReasmSweep eff s st s1 st1 ends) (absent : ∀ r, (k, r) ∉ st.q.reasm) (late : NoSweep6 st.q k eff) :
-    s1.host.limit.last = s.host.limit.last :=
-  swept.limit_last fun x h source destination id same => by
-    obtain ⟨k', r, named, member, due⟩ := swept.ended x h
-    obtain rfl : k' = .v6 source destination id := by rw [named] at same; injection same with same; injection same
-    exact absurd ((late.resolve_left fun ⟨r, held⟩ => absent r held) _ member ⟨_, _, _, rfl⟩) (Nat.not_lt.mpr due)
-
 /-- Events at `t` that show no other layer anything (`quiet`), and the state after them. -/
 structure SilentRun {R MB : Usize} {Ev : Type} (step : IpEvolvedState → Ev → IpEvolvedState → Prop)
     (quiet : Ev → Prop) (t : Nat) (s : StackDriven.IpState R MB) (st : IpEvolvedState)

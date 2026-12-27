@@ -145,27 +145,6 @@ theorem keep_redirect4_host_readback {R MB : Usize} {host after}
       · exact .inl (Result.ok_injective run).symm
     · exact .inl (Result.ok_injective run).symm
 
-/-- `keep_redirect4_host_readback` on the hosts of two stacks. -/
-theorem native_configure_keep_redirect4_readback {R MB : Usize} {before after : Stack R MB}
-    {now : U64} {learned : Option Redirect4}
-    (run : Host.keep_redirect4 (IpMem R MB) before.ip.host now learned = ok after.ip.host) :
-    after.ip.host = before.ip.host ∨
-      ∃ r, learned = some r ∧
-        Host.sends_from4 (IpMem R MB) before.ip.host r.source = ok true ∧
-        v4.on_arrival_net (IpMem R MB) before.ip.host r.gateway = ok true ∧
-        v4.broadcast_hop4 (IpMem R MB) before.ip.host r.gateway = ok false ∧
-        Host.sends_from4 (IpMem R MB) before.ip.host r.gateway = ok false ∧
-        Host.next_hop4_for_at (IpMem R MB) before.ip.host r.source r.destination r.tos now =
-          ok r.router ∧
-        after.ip.host = {
-          before.ip.host with
-          redirect4_src := r.source
-          redirect4_dst := r.destination
-          redirect4_tos := r.tos
-          redirect4_set := true
-          redirect4_gw := r.gateway } :=
-  keep_redirect4_host_readback run
-
 /-- One native family pass writes only its ICMP ring, even when it drops
 or reroutes queued packets. In particular it leaves the stored clock unchanged. -/
 theorem revalidate_owed_host_frame {R MB : Usize} {host after}

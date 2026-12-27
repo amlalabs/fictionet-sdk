@@ -31,14 +31,6 @@ private theorem if_ok_cases {α : Type _} {c : Prop} [Decidable c] {t e : Result
   · left; simp only [hc, ↓reduceIte] at h; exact h
   · right; simp only [hc, ↓reduceIte] at h; exact h
 
-/-- A UDP emission request using the zero IPv4 source (`0.0.0.0`) and limited IPv4
-broadcast destination (`255.255.255.255`), as used for IPv4 address acquisition. -/
-def IsBootstrapBroadcastRequest
-    (req : fictionet_interface_datagrams.IpSend U32 Unit) : Prop :=
-  ∃ s d, req.source = .V4 s ∧ req.destination = .V4 d ∧
-    core.num.U32.from_be_bytes s = 0#u32 ∧
-    core.num.U32.from_be_bytes d = core.num.U32.MAX
-
 /-- `Ip.Layer.header` is read-only on IP state. -/
 theorem ip_header_eq_self {ip ip' : StackDriven.IpState R MB}
     {req : fictionet_interface_datagrams.IpSend U32 Unit} {ans}
@@ -136,62 +128,6 @@ theorem header_for_v4_next_hop_v4 {h : StackIpHost R MB}
               obtain ⟨_, -, hh⟩ := Library.bind_ok_inv hh
               obtain ⟨hop1, hmap, hh⟩ := Library.bind_ok_inv hh
               exact hHopOfOpt hmap (header4_preserves_next_hop hh)
-
-/-- For a zero-source (`0.0.0.0`) limited-broadcast (`255.255.255.255`) IPv4 request,
-a successful `Host.header_for` derives `initializing = true`, `protocol = UDP`, and
-limited-broadcast next hop `255.255.255.255`. -/
-theorem header_for_bootstrap_broadcast_plan {h : StackIpHost R MB}
-    {req : fictionet_interface_datagrams.IpSend U32 Unit}
-    {hdr : layer.Header (fictionet_interface_packets.Frame U32)}
-    (hBoot : IsBootstrapBroadcastRequest req)
-    (hh : fictionet_layer_ip.Host.header_for (ipMem R MB) h req = ok (.Now hdr)) :
-    req.initializing = true ∧ req.protocol = fictionet_layer_ip.UDP ∧
-    hdr.requested.next_hop = .V4 (core.num.U32.to_be_bytes core.num.U32.MAX) ∧
-    core.num.U32.from_be_bytes (core.num.U32.to_be_bytes core.num.U32.MAX) = core.num.U32.MAX := by
-  obtain ⟨s, d, hSrc, hDst, hZero, hMax⟩ := hBoot
-  have hRound : core.num.U32.from_be_bytes (core.num.U32.to_be_bytes core.num.U32.MAX) =
-      core.num.U32.MAX := by
-    apply UScalar.eq_of_val_eq
-    rw [IpLayerWire.u32_from_be_bytes_val, IpLayerWire.u32_to_be_bytes_wire,
-      IpLayerWire.beNat_natBytes]
-    exact Nat.mod_eq_of_lt (by decide)
-  unfold fictionet_layer_ip.Host.header_for at hh; simp only [hDst, hSrc] at hh
-  obtain ⟨⟨_, _, _⟩, -, hh⟩ := Library.bind_ok_inv hh; simp only [Std.uncurry_apply_pair] at hh
-  rcases if_ok_cases hh with hh | hh
-  · simp only [ok.injEq] at hh; cases hh
-  · simp only [lift, Std.bind_ok, hZero, hMax] at hh
-    obtain ⟨sh0, hsh0, hh⟩ := Library.bind_ok_inv hh
-    have hsh0_eq : sh0 = 0#u32 := by
-      have hspec := UScalar.ShiftRight_IScalar_spec (x := 0#u32) (y := 24#i32) (by decide) (by decide)
-      rw [hsh0, Std.WP.spec_ok] at hspec; exact UScalar.eq_of_val_eq (by simpa using hspec.1)
-    subst hsh0_eq; simp only [↓reduceIte] at hh
-    unfold fictionet_layer_ip.initialization4 at hh
-    simp only [Std.bind_ok, decide_true, Bool.and_true] at hh
-    split at hh
-    · rename_i hInit; simp only [Bool.and_eq_true, decide_eq_true_eq] at hInit
-      obtain ⟨_, -, hh⟩ := Library.bind_ok_inv hh
-      rcases if_ok_cases hh with hh | hh
-      · simp only [ok.injEq] at hh; cases hh
-      · obtain ⟨⟨_, hop⟩, hhopPair, hh⟩ := Library.bind_ok_inv hh
-        simp only [Std.uncurry_apply_pair] at hh
-        have hHopEq : hop = some core.num.U32.MAX := by
-          obtain ⟨hop1, hnh, hhopPair⟩ := Library.bind_ok_inv hhopPair
-          unfold fictionet_layer_ip.Host.next_hop4_for_at at hnh
-          obtain ⟨bDir, hbDir, hnh⟩ := Library.bind_ok_inv hnh
-          unfold fictionet_layer_ip.Host.is_direct4 at hbDir
-          iterate 3 obtain ⟨_, -, hbDir⟩ := Library.bind_ok_inv hbDir
-          simp only [decide_true, Bool.or_true, Bool.true_or, ↓reduceIte, ok.injEq] at hbDir
-          subst hbDir
-          simp only [↓reduceIte, ok.injEq] at hnh
-          subst hnh
-          exact (Library.ok_pair_inj hhopPair).2.symm
-        subst hHopEq
-        obtain ⟨hop1, hmap, hh⟩ := Library.bind_ok_inv hh
-        unfold addresses.Address.v4 at hmap
-        simp only [lift, Std.bind_ok, ok.injEq] at hmap
-        subst hmap
-        exact ⟨hInit.1, hInit.2, (Option.some.inj (header4_preserves_next_hop hh)).symm, hRound⟩
-    · simp only [ok.injEq] at hh; cases hh
 
 /-! ## Section 2: Exact native `.Sent` UDP operation decomposition -/
 
@@ -545,59 +481,6 @@ theorem udp_sent_v4_never_ethV6 {isIp : Bool} {before after : Stack R MB}
   | ethV6 _ _ _ _ _ _ _ hHeader hLinkReq hHop _ _ _ _ _ _ _ _ _ _ _ =>
     obtain ⟨-, ⟨nh4, hNh4⟩⟩ := header_for_v4_next_hop_v4 hDst hHeader
     rw [← hLinkReq, hHop] at hNh4; cases hNh4
-
-/-- Scoped strictly to an actual zero-source (`0.0.0.0`), IPv4-broadcast
-(`255.255.255.255`) packet plan emitted by a native `.Sent` UDP step: derives
-`initializing = true` and `protocol = UDP`, proves `link_due` is unchanged, and on
-Ethernet with `cached_link = none` proves `after.link = before.link` identically. -/
-theorem udp_sent_bootstrap_broadcast_plan_frame {isIp : Bool} {before after : Stack R MB}
-    {req : fictionet_interface_datagrams.IpSend U32 Unit}
-    (ops : UdpSentLowerOps isIp before after req) (hBoot : IsBootstrapBroadcastRequest req) :
-    req.initializing = true ∧ req.protocol = fictionet_layer_ip.UDP ∧
-    after.link_due = before.link_due ∧
-    (after.link = before.link ∨
-      ∃ (lReq : fictionet_interface_packets.Frame U32) (mac : Std.Array U8 6#usize),
-        lReq.next_hop = .V4 (core.num.U32.to_be_bytes core.num.U32.MAX) ∧
-        fictionet_layer_link.Link.send_to linkMem before.link lReq = ok (.Now mac, after.link)) ∧
-    (before.link.medium = .Ethernet →
-      fictionet_layer_link.Link.cached_link linkMem before.link core.num.U32.MAX before.link.now =
-        ok none → after.link = before.link) ∧
-    (after.ip = before.ip ∨
-      ∃ sIn sOut, (ipLayer R MB).wrap before.ip before.last_now req sIn = ok (after.ip, sOut)) := by
-  have hTxIpHdr : ∀ {hdr},
-      tx.Stack.tx_ip_header { before with turn := .Second } req = ok (.Now hdr) →
-      fictionet_layer_ip.Host.header_for (ipMem R MB) before.ip.host { req with options := () } =
-        ok (.Now hdr) := by
-    intro hdr htx; unfold tx.Stack.tx_ip_header at htx
-    obtain ⟨carried, -, htx⟩ := Library.bind_ok_inv htx
-    obtain ⟨ans, hans, htx⟩ := Library.bind_ok_inv htx
-    cases carried with
-    | true => simp only [↓reduceIte, ok.injEq] at htx; cases htx; exact hans
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at htx
-      obtain ⟨b, hb, htx⟩ := Library.bind_ok_inv htx
-      cases ans <;> (cases Library.ok_inj hb; simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at htx; cases htx)
-  cases ops with
-  | bareIpShort _ _ _ hHeader hLink hIp hDue _ =>
-    obtain ⟨hInit, hProto, -, -⟩ := header_for_bootstrap_broadcast_plan hBoot (hTxIpHdr hHeader)
-    exact ⟨hInit, hProto, hDue, Or.inl hLink, fun _ _ => hLink, Or.inl hIp⟩
-  | bareIpWrap _ _ _ hHeader sIn sOut hWrap hLink hDue _ =>
-    obtain ⟨hInit, hProto, -, -⟩ := header_for_bootstrap_broadcast_plan hBoot (hTxIpHdr hHeader)
-    exact ⟨hInit, hProto, hDue, Or.inl hLink, fun _ _ => hLink, Or.inr ⟨sIn, sOut, hWrap⟩⟩
-  | ethShort _ plan _ hHeader hLinkReq hSendTo hIp hDue _ =>
-    obtain ⟨hInit, hProto, hHop, hRound⟩ := header_for_bootstrap_broadcast_plan hBoot hHeader
-    rw [← hLinkReq] at hHop
-    exact ⟨hInit, hProto, hDue, Or.inr ⟨plan.link_request, plan.mac, hHop, hSendTo⟩,
-      fun hMed hNoCache => (LinkNextHop.broadcast_sent hMed hHop hRound hNoCache hSendTo).2, Or.inl hIp⟩
-  | ethV4 _ plan _ _ hHeader hLinkReq _ hSendTo sIpIn sIpOut hWrap _ _ _ hDue _ =>
-    obtain ⟨hInit, hProto, hHop, hRound⟩ := header_for_bootstrap_broadcast_plan hBoot hHeader
-    rw [← hLinkReq] at hHop
-    exact ⟨hInit, hProto, hDue, Or.inr ⟨plan.link_request, plan.mac, hHop, hSendTo⟩,
-      fun hMed hNoCache => (LinkNextHop.broadcast_sent hMed hHop hRound hNoCache hSendTo).2,
-      Or.inr ⟨sIpIn, sIpOut, hWrap⟩⟩
-  | ethV6 _ _ _ _ _ _ _ hHeader hLinkReq hHop _ _ _ _ _ _ _ _ _ _ _ =>
-    obtain ⟨-, -, hHop4, -⟩ := header_for_bootstrap_broadcast_plan hBoot hHeader
-    rw [← hLinkReq, hHop] at hHop4; cases hHop4
 
 #print axioms udp_ip_step_sent_operations
 #print axioms udp_eth_step_sent_operations

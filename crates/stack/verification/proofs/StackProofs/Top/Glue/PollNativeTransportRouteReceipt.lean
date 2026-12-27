@@ -93,70 +93,6 @@ theorem IpNativeUnifiedRel.transport_wrap_v6
   rw [atSt.aged] at stepAt
   exact ⟨c, e4, e6, r4, r6, st, _, selected, hop, atSt, nextHop, chosen, stepAt.transport_route, stepAt⟩
 
-/-- The native IPv4 hop is the on-link destination, a full-key Redirect,
-the selected static gateway, or the configured default after an exact miss. -/
-theorem NativeWrap4Selected.transport_next_hop
-    {c : Config} {e4 : List Cidr4} {r4 : List routes.Route4}
-    {redir : Option (U32 × U32 × U8 × U32)} {rq : IpSend U32 Unit}
-    {hd : layer.Header (Frame U32)} {lookup : U64} {selected : Option U32}
-    (chosen : NativeWrap4Selected c e4 r4 redir rq hd lookup selected) :
-    ∃ (sa da : Array U8 4#usize) (hop : U32),
-      let src := core.num.U32.from_be_bytes sa
-      let dst := core.num.U32.from_be_bytes da
-      rq.source = .V4 sa ∧ rq.destination = .V4 da ∧
-      hd.requested.next_hop = .V4 (core.num.U32.to_be_bytes hop) ∧
-      (((direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ∨
-          (takenSender4 c e4 r4 lookup src && takenDirect4 e4 src dst) = true) ∧ hop = dst) ∨
-        (∃ gw, redir = some (src, dst, rq.tos, gw) ∧ gatewayHop4 e4 gw = some hop) ∨
-        (∃ gw, selected = some gw ∧ gatewayHop4 e4 gw = some hop) ∨
-        (selected = none ∧
-          (∀ row ∈ r4.map toSpecRoute4, ¬ routeMatches4 lookup.val dst.bv row) ∧
-          c.gateway4 ≠ 0#u32 ∧ gatewayHop4 e4 c.gateway4 = some hop)) := by
-  obtain ⟨sa, da, hop, srcEq, dstEq, ordered, native, wrote⟩ := chosen
-  let src := core.num.U32.from_be_bytes sa
-  let dst := core.num.U32.from_be_bytes da
-  refine ⟨sa, da, hop, srcEq, dstEq, wrote, ?_⟩
-  have fallback (run : (match selected with
-      | none => if c.gateway4 = 0#u32 then none else gatewayHop4 e4 c.gateway4
-      | some gw => gatewayHop4 e4 gw) = some hop) :
-      (∃ gw, selected = some gw ∧ gatewayHop4 e4 gw = some hop) ∨
-      (selected = none ∧
-        (∀ row ∈ r4.map toSpecRoute4, ¬ routeMatches4 lookup.val dst.bv row) ∧
-        c.gateway4 ≠ 0#u32 ∧ gatewayHop4 e4 c.gateway4 = some hop) := by
-    cases selected with
-    | some gateway => exact .inl ⟨gateway, rfl, run⟩
-    | none =>
-      have absent := ordered.toLongestPrefixRoute4
-      have gateway : c.gateway4 ≠ 0#u32 := by
-        intro zero
-        simp [zero] at run
-      exact .inr ⟨rfl, absent, gateway, by simpa [gateway] using run⟩
-  unfold senderHop4 at native
-  split at native
-  · rename_i near
-    exact .inl ⟨.inr near, (Option.some.inj native).symm⟩
-  unfold hop4WithStatic at native
-  split at native
-  · rename_i localHop
-    exact .inl ⟨.inl localHop, (Option.some.inj native).symm⟩
-  · cases redirectEq : redir with
-    | none =>
-      apply Or.inr
-      apply Or.inr
-      apply fallback
-      rw [redirectEq] at native
-      cases selected <;> exact native
-    | some value =>
-      obtain ⟨rs, rd, rt, rg⟩ := value
-      by_cases matched : rs = src ∧ rd = dst ∧ rt = rq.tos
-      · obtain ⟨rfl, rfl, rfl⟩ := matched
-        refine .inr (.inl ⟨rg, rfl, ?_⟩)
-        simpa [src, dst, redirectEq] using native
-      · refine .inr (.inr (fallback ?_))
-        simp only [redirectEq, ite_eq_right (show ¬ (rs = core.num.U32.from_be_bytes sa ∧
-          rd = core.num.U32.from_be_bytes da ∧ rt = rq.tos) from matched)] at native
-        cases selected <;> exact native
-
 /-- Native IPv6 uses the on-link destination, the longest-prefix gateway, or
 its configured default only after the actual lookup for this destination
 has no live match. -/
@@ -230,7 +166,6 @@ theorem IpNativeUnifiedRel.transport_wrap_route
 #print axioms IpNativeUnifiedRel.transport_wrap_v4
 #print axioms IpNativeUnifiedRel.transport_wrap_v6
 #print axioms IpNativeUnifiedRel.transport_wrap_route
-#print axioms NativeWrap4Selected.transport_next_hop
 #print axioms configuredHop6_transport_next_hop
 
 end StackGlue.Poll

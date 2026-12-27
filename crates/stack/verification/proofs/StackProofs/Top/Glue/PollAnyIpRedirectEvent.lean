@@ -42,22 +42,5 @@ theorem _root_.IpLayerTop.IpEvolvedState.takes4_no_routes {st : IpEvolvedState} 
   show (_ && Option.any _ none) = false
   exact Bool.and_false _
 
-/-- With no static route nothing is taken in, and the rerouting is the one over the cache. -/
-theorem _root_.IpLayerTop.RedirectRerouted4.no_routes {c₀ : Config} {st : IpEvolvedState} {now : Nat} {paths' : HostPaths}
-    {owed owed' : List StackBoundary.Frame} (empty4 : st.tried4 = []) (empty6 : st.tried6 = [])
-    (moved : RedirectRerouted4 c₀ st now paths' owed owed') :
-    Whole.Rerouted (st.hostConfig c₀) paths' owed owed' := by
-  refine (reroutedWithStatic_nil_iff _ paths' now _ _).mp (moved.imp fun f f' ⟨bytes, tos, hop⟩ => ⟨bytes, tos, ?_⟩)
-  rcases hop with same_ | static | ⟨clock, source, destination, _, first⟩
-  · exact .inl same_
-  · rw [triedOrder_eq_nil.mp empty4, triedOrder_eq_nil.mp empty6] at static; exact .inr static
-  · refine .inr ?_
-    have nothing : st.takenFrom4 clock source destination = {} := by
-      unfold IpEvolvedState.takenFrom4; rw [st.takes4_no_routes empty4]; rfl
-    rw [nothing, hostConfigTaking_none, empty4] at first
-    exact (firstHopWithStatic_nil_iff _ _ _ _ _).mpr first
-
 #print axioms RedirectAnswer4.held
-#print axioms RedirectRerouted4.no_routes
-
 end StackGlue.Poll

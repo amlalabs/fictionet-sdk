@@ -29,16 +29,6 @@ theorem ip_expire_key_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (
         if b then Ip.end_slot mem s idx eff else ok s) := by
   unfold Ip.expire_key; rfl
 
-theorem ip_expire_key_run
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (key : reasm.Key) (eff : U64) (idx : Usize) (hfind : reasm.Reassembly.find mem s.reasm key = ok idx) :
-    Ip.expire_key mem s key eff =
-      if idx = s.reasm.count then Ip.expire mem s eff
-      else (do
-        let b ← reasm.Reassembly.expired mem s.reasm idx eff
-        if b then Ip.end_slot mem s idx eff else ok s) := by
-  rw [ip_expire_key_eq, hfind, bind_ok]
-
 /-- What a run of `Ip::expire_key` was: the end of every reassembly that is due, nothing, or the end of one. -/
 theorem ip_expire_key_cases
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

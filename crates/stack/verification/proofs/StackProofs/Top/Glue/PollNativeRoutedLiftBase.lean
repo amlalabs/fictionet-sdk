@@ -1,10 +1,10 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedSpec
+import IpLayer.Lemmas.SpecFields.StepSend
 import StackProofs.Top.Glue.PollAnyIpRedirectEvent
 import StackProofs.Top.Glue.PollNativeRoutedArrivalV4Redirect
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 import StackProofs.Top.Glue.PollNativeStaticRoutes6Clean
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps
-import StackProofs.Top.Glue.PollIpv4StaticCacheObligations
-import StackProofs.Top.Glue.PollIpv6StaticCacheObligations
 import StackProofs.Top.Glue.PollStaticRouteCacheIsolation
 import StackProofs.Top.Glue.PollEntryIpTimeoutRuns
 import IpLayer.Top.Runs.EndOwes4
@@ -41,115 +41,6 @@ section RoutedLiftBase
 variable {R MB : Usize}
 
 /-! ## Section 1: `RoutedPaths` static-view, eviction, and cache lemmas -/
-
-/-- Operational IPv4 positive first-hop bridge on `RoutedPaths`: lifts a
-selected `ConfiguredHop4 ... (some gw)` to `FirstHop (hostConfigWithStatic ...)`
-for arbitrary `r4` and `c.gateway4` (including `0#u32`). -/
-theorem routed_firstHop4_of_configuredHop4_some_operative
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-    {g4 : List U32} {g6 : List U128}
-    {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
-    {now : U64} {src dst gw : U32} {tos : U8}
-    (valid : RoutedPaths c redir st) (usable : RedirUnicast e4 redir)
-    (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos (some gw))
-    (hNoStale : r4 = [] ∨ NoStaleRoute4 redir st) :
-    let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
-    ∃ sg : Option U32,
-      LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (sg.map UScalar.bv) ∧
-      FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none) st k (natBytes 4 gw.val) := by
-  dsimp only
-  obtain ⟨sg, hlpm, hhop⟩ := hConf
-  have hsg_nil : r4 = [] → sg = none := fun hr4 => by
-    cases sg with
-    | none => rfl
-    | some s => rw [hr4] at hlpm; obtain ⟨_, hm, _⟩ := hlpm; cases hm
-  exact ⟨sg, hlpm, (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed (e6 := e6) (g4 := g4) (g6 := g6)
-    valid usable hNoStale sg hsg_nil src dst tos (natBytes 4 gw.val)).mpr ⟨gw, hhop.symm, rfl⟩⟩
-
-/-- Provisional IPv4 positive first-hop bridge on `RoutedPaths` using
-`staticRoutePathView st redir false` (zero stale-route premise). -/
-theorem routed_firstHop4_of_configuredHop4_some_provisional
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-    {g4 : List U32} {g6 : List U128}
-    {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
-    {now : U64} {src dst gw : U32} {tos : U8}
-    (valid : RoutedPaths c redir st) (usable : RedirUnicast e4 redir)
-    (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos (some gw)) :
-    let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
-    ∃ sg : Option U32,
-      LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (sg.map UScalar.bv) ∧
-      FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none)
-        (staticRoutePathView st redir false) k (natBytes 4 gw.val) := by
-  dsimp only
-  have hview : RoutedPaths c redir (staticRoutePathView st redir false) :=
-    staticRoutePathView_pathsInv false valid
-  have hns : NoStaleRoute4 redir (staticRoutePathView st redir false) := by
-    intro e hm hv4
-    obtain ⟨_, hkeep⟩ := List.mem_filter.mp hm
-    rcases of_decide_eq_true hkeep with hne | hact
-    · exact absurd hv4 hne
-    · cases redir with
-      | none => simp [activeRedirect] at hact
-      | some x =>
-        rcases x with ⟨rs, rd, rt, rg⟩
-        simp only [activeRedirect, Option.map_some, Option.some.injEq] at hact
-        exact ⟨rs, rd, rt, rg, rfl, by rw [← hact]; exact ⟨rfl, rfl⟩⟩
-  exact routed_firstHop4_of_configuredHop4_some_operative hview usable hConf (Or.inr hns)
-
-/-- Operational IPv4 `NoRoute` bridge on `RoutedPaths` for arbitrary `r4`
-and `c.gateway4` (including `0#u32`). -/
-theorem routed_no_firstHop4_of_configuredHop4_none_operative
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-    {g4 : List U32} {g6 : List U128}
-    {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
-    {now : U64} {src dst : U32} {tos : U8}
-    (valid : RoutedPaths c redir st) (usable : RedirUnicast e4 redir)
-    (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos none)
-    (hNoStale : r4 = [] ∨ NoStaleRoute4 redir st) :
-    let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
-    ∃ sg : Option U32,
-      LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (sg.map UScalar.bv) ∧
-      ¬ ∃ hop, FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none) st k hop := by
-  dsimp only
-  obtain ⟨sg, hlpm, hhop⟩ := hConf
-  have hsg_nil : r4 = [] → sg = none := fun hr4 => by
-    cases sg with
-    | none => rfl
-    | some s => rw [hr4] at hlpm; obtain ⟨_, hm, _⟩ := hlpm; cases hm
-  refine ⟨sg, hlpm, fun ⟨hop, hfh⟩ => ?_⟩
-  obtain ⟨gw, hgw, _⟩ := (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed (e6 := e6) (g4 := g4) (g6 := g6)
-    valid usable hNoStale sg hsg_nil src dst tos hop).mp hfh
-  rw [← hhop] at hgw; cases hgw
-
-/-- Provisional IPv4 `NoRoute` bridge on `RoutedPaths` using
-`staticRoutePathView st redir false` (zero stale-route premise). -/
-theorem routed_no_firstHop4_of_configuredHop4_none_provisional
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-    {g4 : List U32} {g6 : List U128}
-    {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
-    {now : U64} {src dst : U32} {tos : U8}
-    (valid : RoutedPaths c redir st) (usable : RedirUnicast e4 redir)
-    (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos none) :
-    let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
-    ∃ sg : Option U32,
-      LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (sg.map UScalar.bv) ∧
-      ¬ ∃ hop, FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none)
-        (staticRoutePathView st redir false) k hop := by
-  dsimp only
-  have hview : RoutedPaths c redir (staticRoutePathView st redir false) :=
-    staticRoutePathView_pathsInv false valid
-  have hns : NoStaleRoute4 redir (staticRoutePathView st redir false) := by
-    intro e hm hv4
-    obtain ⟨_, hkeep⟩ := List.mem_filter.mp hm
-    rcases of_decide_eq_true hkeep with hne | hact
-    · exact absurd hv4 hne
-    · cases redir with
-      | none => simp [activeRedirect] at hact
-      | some x =>
-        rcases x with ⟨rs, rd, rt, rg⟩
-        simp only [activeRedirect, Option.map_some, Option.some.injEq] at hact
-        exact ⟨rs, rd, rt, rg, rfl, by rw [← hact]; exact ⟨rfl, rfl⟩⟩
-  exact routed_no_firstHop4_of_configuredHop4_none_operative hview usable hConf (Or.inr hns)
 
 /-! ## Section 2: Operative `IpNativeRoutedEv` / `IpNativeRoutedStep` / `IpNativeRoutedRel` -/
 
@@ -216,73 +107,6 @@ theorem ipEvolvedStep_imp_routed {c₀ : Config}
     {st st' : IpEvolvedState} {ev : IpEvolvedEv}
     (h : IpEvolvedStep c₀ st ev st') (other : ev.endsReasm4 = false) :
     IpNativeRoutedStep c₀ st (.evolved ev) st' := ⟨h, IpEvolvedEv.noEnd4 other⟩
-
-/-- On the empty-route domain (`st.routes4 = []` and `st.routes6 = []`),
-whole-datagram `.routedRedirect4` projects directly to legacy
-`IpEvolvedStep (.normal (.icmp4 ...))`. -/
-theorem ipNativeRoutedStep_routedRedirect4_whole_to_evolved_of_empty_r4
-    {c₀ : Config}
-    {st st' : IpEvolvedState} {now : Nat} {p : List UInt8}
-    {link : StackBoundary.LinkCast} {act : Icmp4Action} {sg : Option U32}
-    (hEmpty4 : st.routes4 = []) (hEmpty6 : st.routes6 = [])
-    (hStep : IpNativeRoutedStep c₀ st (.routedRedirect4 now none p link act sg) st') :
-    sg = none ∧ IpEvolvedStep c₀ st (.normal (.icmp4 now p link .none act [])) st' := by
-  obtain ⟨hp1, hacc, hsr, hrecv, hsg, paths', owed', hans, hrer, _, hst'⟩ := hStep
-  have hsg_none : sg = none := by
-    cases sg with
-    | none => rfl
-    | some gw =>
-      obtain ⟨_, hlpm⟩ := hsg gw rfl
-      rw [hEmpty4, List.map_nil] at hlpm; obtain ⟨_, hm, _⟩ := hlpm; cases hm
-  subst hsg_none
-  have hcfg_eq : hostConfigWithStatic (st.hostConfig c₀) none none = st.hostConfig c₀ := by
-    simp [hostConfigWithStatic]
-  replace hans := hans.held
-  rw [hcfg_eq] at hans
-  rw [hcfg_eq, hostConfigTaking_none] at hacc hrecv
-  have hrer0 : Whole.Rerouted (st.hostConfig c₀) paths' st.q.owed owed' := hrer.no_routes (triedOrder_eq_nil.mpr hEmpty4) (triedOrder_eq_nil.mpr hEmpty6)
-  refine ⟨rfl, ⟨id, { st.q with paths := paths', owed := owed' }, ?_, hst'⟩, congrArg (·.q.six) hst'⟩
-  refine .quietHost ((Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).mpr ?_) rfl
-  exact StepIcmp4Facts.step (paths := paths') (owed' := owed') {
-    icmp_protocol := hp1, accepted := ⟨hacc, hsr⟩, recv_icmp := hrecv, answer := hans, rerouted := hrer0
-    state_eq := by simp [RfcFormIpReading.ipHostChoices] }
-
-/-- On the empty-route domain (`st.routes4 = []` and `st.routes6 = []`),
-reassembled `.routedRedirect4` projects directly to legacy
-`IpEvolvedStep (.normal (.completeReasmIcmp4 ...))`. -/
-theorem ipNativeRoutedStep_routedRedirect4_reasm_to_evolved_of_empty_r4
-    {c₀ : Config}
-    {st st' : IpEvolvedState} {now : Nat} {k : Key} {p : List UInt8}
-    {link : StackBoundary.LinkCast} {act : Icmp4Action} {sg : Option U32}
-    (hEmpty4 : st.routes4 = []) (hEmpty6 : st.routes6 = [])
-    (hStep : IpNativeRoutedStep c₀ st (.routedRedirect4 now (some k) p link act sg) st') :
-    sg = none ∧ IpEvolvedStep c₀ st (.normal (.completeReasmIcmp4 now k p link .none act [])) st' := by
-  obtain ⟨r, n, z, body, code, paths', owed', hmem, hkv4, hfin, hfits, hreasm, hecn, hfull, hlg,
-    hp1, hacc, hrecv, hsg, hans, hrer, _, hst'⟩ := hStep
-  have hsg_none : sg = none := by
-    cases sg with
-    | none => rfl
-    | some gw =>
-      obtain ⟨_, hlpm⟩ := hsg gw rfl
-      rw [hEmpty4, List.map_nil] at hlpm; obtain ⟨_, hm, _⟩ := hlpm; cases hm
-  subst hsg_none
-  have hcfg_eq : hostConfigWithStatic (st.hostConfig c₀) none none = st.hostConfig c₀ := by
-    simp [hostConfigWithStatic]
-  replace hans := hans.held
-  rw [hcfg_eq] at hans
-  rw [hcfg_eq, hostConfigTaking_none] at hacc hrecv
-  have hrer0 : Whole.Rerouted (st.hostConfig c₀) paths' st.q.owed owed' := hrer.no_routes (triedOrder_eq_nil.mpr hEmpty4) (triedOrder_eq_nil.mpr hEmpty6)
-  refine ⟨rfl, ⟨id, { st.q with
-    paths := paths', owed := owed'
-    reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ k))
-    held := if st.q.held = some k then none else st.q.held }, ?_, hst'⟩, congrArg (·.q.six) hst'⟩
-  refine .quietHost ((Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).mpr ?_) rfl
-  exact StepCompleteReasmIcmp4Facts.step {
-    r := r, n := n, z := z, body := body, code := code, mem := hmem, key_v4 := hkv4, finished := hfin
-    fits := hfits, reassembles := hreasm, ecn := hecn, full_eq := hfull, link_group := hlg
-    icmp_protocol := hp1, accepted := hacc, recv_icmp := hrecv, paths := paths', owed' := owed'
-    answer := hans, rerouted := hrer0
-    state_eq := by simp [RfcFormIpReading.ipHostChoices] }
 
 /-- Every `IpNativeRoutedStep` preserves `IpNativeStaticRoutes6Clean` (assuming
 `IpNativeRoutes6CacheCleanStep` on `.evolved` steps). In particular,
@@ -413,13 +237,7 @@ theorem ipNativeRoutedRel_start_of_iface_new {D : Type}
 
 end RoutedLiftBase
 
-#print axioms routed_firstHop4_of_configuredHop4_some_operative
-#print axioms routed_firstHop4_of_configuredHop4_some_provisional
-#print axioms routed_no_firstHop4_of_configuredHop4_none_operative
-#print axioms routed_no_firstHop4_of_configuredHop4_none_provisional
 #print axioms ipEvolvedStep_imp_routed
-#print axioms ipNativeRoutedStep_routedRedirect4_whole_to_evolved_of_empty_r4
-#print axioms ipNativeRoutedStep_routedRedirect4_reasm_to_evolved_of_empty_r4
 #print axioms ipNativeRoutedStep_preserves_routes6Clean
 #print axioms ipNativeRoutedRuns_routes6Clean
 #print axioms ipNativeRoutedRel_start_of_iface_new

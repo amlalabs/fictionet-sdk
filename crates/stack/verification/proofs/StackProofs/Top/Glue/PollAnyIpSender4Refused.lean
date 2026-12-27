@@ -30,23 +30,6 @@ private theorem near_hop {hop : Option U32}
   obtain ⟨_, _, same⟩ := found
   simpa [senderHop4, near] using same
 
-theorem sender4_firstHop_some (valid : RoutedPaths c redir st)
-    (found : SenderHop4 c e4 r4 redir now src dst tos (some nh))
-    (clean : (c.gateway4 ≠ 0#u32 → bcastHop4 e4 c.gateway4 = false) ∨
-      ∀ entry, st.route ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ = some entry →
-        entry.gateway ≠ natBytes 4 c.gateway4.val) :
-    ∃ sg4 hop, (∀ gw, sg4 = some gw →
-        LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (some gw.bv)) ∧
-      FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none)
-          (senderAddress4 c e4 r4 now src dst)) st ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop := by
-  cases near : takenSender4 c e4 r4 now src && takenDirect4 e4 src dst with
-  | true => exact ⟨none, _, (fun _ h => nomatch h), (firstHop4_sender_near near).mpr rfl⟩
-  | false =>
-    rcases ipNative_firstHop4_of_configuredHop4_some_operative (e6 := e6) (g4 := g4) (g6 := g6) valid
-        (configured_of_far near found) clean with ⟨hop, first⟩ | ⟨gw, longest, first⟩
-    · exact ⟨none, hop, (fun _ h => nomatch h), (firstHop4_sender_far near).mpr first⟩
-    · exact ⟨some gw, _, (fun _ h => by cases h; exact longest), (firstHop4_sender_far near).mpr first⟩
-
 theorem sender4_firstHop_none (valid : RoutedPaths c redir st)
     (found : SenderHop4 c e4 r4 redir now src dst tos none)
     (fresh : (∃ gw : U32, LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (some gw.bv)) →
@@ -65,39 +48,6 @@ theorem sender4_firstHop_none (valid : RoutedPaths c redir st)
     · exact ⟨some gw, (fun _ h => by cases h; exact longest),
         fun ⟨hop, first⟩ => noHop ⟨hop, (firstHop4_sender_far near).mp first⟩⟩
 
-theorem sender4_firstHop_some_view (valid : RoutedPaths c redir st)
-    (found : SenderHop4 c e4 r4 redir now src dst tos (some nh)) :
-    ∃ sg4, (∀ gw, sg4 = some gw →
-        LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (some gw.bv)) ∧
-      FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none)
-          (senderAddress4 c e4 r4 now src dst)) (staticRoutePathView st redir false)
-        ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 nh.val) := by
-  cases near : takenSender4 c e4 r4 now src && takenDirect4 e4 src dst with
-  | true =>
-    cases near_hop near found
-    exact ⟨none, (fun _ h => nomatch h), (firstHop4_sender_near near).mpr rfl⟩
-  | false =>
-    obtain ⟨sg4, longest, first⟩ := ipNative_firstHop4_of_configuredHop4_some_provisional
-      (e6 := e6) (g4 := g4) (g6 := g6) valid (configured_of_far near found)
-    exact ⟨sg4, longest, (firstHop4_sender_far near).mpr first⟩
-
-theorem sender4_firstHop_none_view (valid : RoutedPaths c redir st)
-    (found : SenderHop4 c e4 r4 redir now src dst tos none) :
-    ∃ sg4, (∀ gw, sg4 = some gw →
-        LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (some gw.bv)) ∧
-      ¬ ∃ hop, FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none)
-          (senderAddress4 c e4 r4 now src dst)) (staticRoutePathView st redir false)
-        ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop := by
-  cases near : takenSender4 c e4 r4 now src && takenDirect4 e4 src dst with
-  | true => cases near_hop near found
-  | false =>
-    obtain ⟨sg4, longest, noHop⟩ := ipNative_no_firstHop4_of_configuredHop4_none_provisional
-      (e6 := e6) (g4 := g4) (g6 := g6) valid (configured_of_far near found)
-    exact ⟨sg4, longest, fun ⟨hop, first⟩ => noHop ⟨hop, (firstHop4_sender_far near).mp first⟩⟩
-
-#print axioms sender4_firstHop_some
 #print axioms sender4_firstHop_none
-#print axioms sender4_firstHop_some_view
-#print axioms sender4_firstHop_none_view
 
 end StackGlue.Poll

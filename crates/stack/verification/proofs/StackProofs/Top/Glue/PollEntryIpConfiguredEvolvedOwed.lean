@@ -301,22 +301,6 @@ theorem settle_owed_evolved
       howed, hdrop, hst, hruns, hring, fun h => absurd h hd, fun _ => heff',
       hinv'.with_now hge (by have := hinv.nowBelowMax; omega)⟩⟩
 
-/-- Room for an Echo Reply on `IpEvolvedInv`. -/
-theorem echo_room_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) (clock : now.val = s.host.now.val) :
-    ∃ ring drops rest, IpEchoRoom (IpEvolvedInv c e4 e6 r4 r6 g4 g6) c e4 e6 g4 g6 s q now ring drops rest := by
-  obtain ⟨_, _, qa, _, aged, shape⟩ := inv.age_step now.val (clock ▸ inv.agedLe) (Nat.le_of_eq clock)
-  refine ipEchoRoom_of_settle (t := now.val) (fun inv => ?_) inv clock ⟨qa, aged, shape⟩ fun inv => ?_
-  · exact {
-      config := inv.cfgEq, mtu := Nat.le_trans (show 68 ≤ 576 by decide) (hostOf_mtu4_ge_576 inv.cfgOk).1, owed := inv.owed
-      size := inv.ringFrozen
-      below := inv.nowBelowMax, aged := inv.agedLe, pmax := inv.pmax, pmtu := inv.pmtu }
-  · obtain ⟨post⟩ := settle_owed_evolved inv now now.val
-    exact ⟨post.ring, post.clock, post.state, post.drops, post.run, post.runs, post.inv, post.none_dropped, post.now_eq⟩
-
 end EvolvedOwedSettling
 
 #print axioms payload_max6_at_evolved

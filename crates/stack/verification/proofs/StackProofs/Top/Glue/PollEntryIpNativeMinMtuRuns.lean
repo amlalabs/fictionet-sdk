@@ -512,13 +512,6 @@ theorem ipNativeEvolved_onTime_of_runs {l es : List IpEvolvedEv} {st0 st : IpEvo
   obtain ⟨hlog, hno⟩ := hExt es st hrun hat
   exact ipNativeEvolved_recoverable_of_not_overdue hrun hlog hheld howed t hno
 
-theorem ipNativeEvolved_finished_of_nil {l : List IpEvolvedEv} {st : IpEvolvedState}
-    (hrun : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l st)
-    (hlog : NativeEvolvedOnTimeLog c₀ e4₀ g4 g6 six₀ l)
-    (howed : st.q.owed = []) (hreasm : st.q.reasm = []) (hheld : st.q.held = none) :
-    (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).Finished l :=
-  ⟨⟨st, hrun, howed, hreasm, hheld⟩, hlog⟩
-
 theorem ipNativeEvolved_latest_eq_evolved (l : List IpEvolvedEv) :
     (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l =
       (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l := by

@@ -24,17 +24,6 @@ variable {R MB : Usize}
 
 private def nativeV6Cfg : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
 
-/-- Updating only `want_wake` preserves `IpNativeEvolvedInv`. -/
-theorem IpNativeEvolvedInv.with_want_wake
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (ww : U64) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with want_wake := ww } } q :=
-  { h with
-    pmax := h.pmax.frame rfl rfl rfl
-    routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
-
 /-- Bitwise-or test `(routes4_len ||| routes6_len) = 0` iff both static route tables are empty. -/
 theorem IpNativeEvolvedInv.routes_or_eq_zero_iff
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
@@ -353,44 +342,10 @@ theorem ipNativeEvolvedInv_settle_owed
       settled := hft, none_dropped := fun h => absurd h hd, now_eq := fun _ => heff'
       inv := hft.inv.with_now hge (by have := hinv.nowBelowMax; omega) }⟩
 
-/-- Exact native `Ip.wake` specification on `IpNativeEvolvedInv` across all `68..65535` MTUs. -/
-theorem ipNativeEvolvedInv_wake_native
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
-    ∃ w : U64, WakePost (ipMem R MB) s q w := by
-  have hlen : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
-  obtain ⟨rcfg, hreasm⟩ := hinv.reasm
-  obtain ⟨_, hiff, _⟩ := reasm_wake_spec (ipMem R MB) rcfg s.reasm q.reasm hreasm
-  have hmax64 : core.num.U64.MAX.val = U64.max := by
-    simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (ipMem R MB) s (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩)
-    (let ⟨o, read, _⟩ := front_spec (ipMem R MB) s.host.icmp q.owed hinv.owed; ⟨o, read⟩)
-  have hnil_iff : q.owed = [] ↔ s.host.icmp.len.val = 0 := by
-    rw [← hlen]; exact List.length_eq_zero_iff.symm
-  refine ⟨w, {
-    wake_eq := hw_ok, effect := hrun
-    owed_zero := fun h none hl => hrun.owed (fun hz => h (hnil_iff.mpr hz)) none hl
-    owed_deferred := fun h none hl => hrun.deferred_le (fun hz => h (hnil_iff.mpr hz)) none hl
-    want_zero := fun h0 => by
-      have hw0 : s.host.want_wake.val = 0 := by rw [h0]; rfl
-      have := hrun.bounded; rw [hw0] at this; omega
-    le_earliest := hrun.le_earliest
-    max_idle := fun hnil hwmax => by
-      have hw := hrun.bounded; rw [hwmax] at hw
-      have h1 : s.host.want_wake.val ≤ U64.max := by scalar_tac
-      have h2 : s.reasm.earliest.val ≤ U64.max := by scalar_tac
-      have hww_max : s.host.want_wake.val = U64.max := by omega
-      have hea_max : s.reasm.earliest.val = U64.max := by omega
-      exact ⟨hiff.mpr hea_max, UScalar.eq_of_val_eq (by rw [hww_max, hmax64])⟩ }⟩
-
 end NativePrepareOwed
 
-#print axioms IpNativeEvolvedInv.with_want_wake
 #print axioms IpNativeEvolvedInv.routes_or_eq_zero_iff
 #print axioms IpNativeEvolvedInv.owed_limit_at
 #print axioms ipNativeEvolvedInv_settle_owed
-#print axioms ipNativeEvolvedInv_wake_native
 
 end StackGlue.Poll

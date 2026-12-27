@@ -141,17 +141,6 @@ structure RoutedPrepareStagesPostFor
   /-- Each end of a reassembly has its reason, or its route. -/
   explained : AccountedRun c₀ st E st2
 
-abbrev RoutedPrepareStagesPost
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
-    (r4 : List routes.Route4) (r6 : List routes.Route6)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (st : IpEvolvedState) (now : U64)
-    (o : Option (layer.Header (Frame U32))) (s3 : StackDriven.IpState R MB)
-    (st1 st2 : IpEvolvedState) (E : List IpNativeRoutedEv) : Prop :=
-  RoutedPrepareStagesPostFor c₀ st.groups4 st.groups6 (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
-    c e4 e6 r4 r6 s l st now o s3 st1 st2 E
-
 /-- Stages 1–7 of `Ip.prepare` over `IpNativeRoutedAt` under ONLY
 `r4 = [] ∨ NoStaleRoute4` across the full `68..65535` device MTU range. -/
 theorem ipNativeRouted_prepare_stages_from
@@ -647,24 +636,6 @@ theorem ipNativeRouted_prepare_stages_from
         by rw [hs3_host, h2_pmax, h2_cfg]; exact hFits1, hClock⟩
     explained := explained }⟩
 
-theorem ipNativeRoutedAt_prepare_stages
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
-    (now : U64)
-    (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
-    (hClk : s.host.now.val ≤ callTime now) :
-    ∃ o s3 st1 st2 E,
-      RoutedPrepareStagesPost c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l st now o s3 st1 st2 E := by
-  exact ipNativeRouted_prepare_stages_from now atSt.inv atSt.v6_entries atSt.hostConfig_eq
-    atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
-    (ipNativeRoutedRuns_specInv atSt.runsInit) atSt.runs hns atSt.clean6 hClk
-
 end RoutedLiftPrepareStages
-
-#print axioms ipNativeRoutedAt_prepare_stages
 
 end StackGlue.Poll

@@ -1,5 +1,19 @@
 import StackProofs.Top.Glue.PollNativeRoutedRedirectInv
-import StackProofs.Top.Glue.PollEntryIpNativeV4Redirect
+import StackProofs.Top.Glue.PollNativeIpAdmissionStack
+import StackProofs.Top.Glue.PollEntryIpConfigNative
+import IpLayer.Lemmas.V4.Refused
+import IpLayer.Top.Routes.HeldAddress4
+import IpLayer.Top.Admission.Class4
+import IpLayer.Top.Routes.Select4
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Echo
+import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
+import IpLayer.Lemmas.Redirect
+import IpLayer.Lemmas.V4.Base.SpecDestChoice
+import IpLayer.Lemmas.SpecFields.Deliver4
+import IpLayer.Lemmas.SpecFields.HostPaths
+import IpLayer.Lemmas.SpecFields.HostRules
+import StackProofs.Top.Glue.RedirectLowGateway
+import IpLayer.Top.Routed.StaticHop4
 
 /-! What the native IPv4 Redirect handler reads of a message and writes to the paths, over
 arbitrary static routes, default routers and Redirects. -/

@@ -3,12 +3,8 @@ import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Top.LaterClock
 
-/-! Shared configured-IP route semantics, reassembly-coexistence lemmas, and
-`IpConfiguredInv` frame helpers factored independently of any full bundle
-(`FirstHop4Static`, `NoHop4Static`, `FirstHop6Static`, `NoHop6Static`,
-`mergeReasmCfg`, `reasmInv_weaken_cfg`, `IpConfiguredInv.reasm_merged`,
-`with_now`, `with_set_now`, `with_limit4`, `with_retry`, `lower_progress`,
-and `with_owed_sub`). -/
+/-! The IPv6 first hop with static routes, reassembly under two configurations, and `IpConfiguredInv` across changes of
+single fields. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -24,28 +20,6 @@ namespace StackGlue.Poll
 section RouteSemantics
 
 variable {R MB : Usize}
-
-/-- Live IPv4 next-hop predicate matching native `Host.next_hop4_for_at` against
-the installed static route list `r4` at time `now` (using the shared
-`LongestPrefixRoute4` + `hop4WithStatic` vocabulary). -/
-def FirstHop4Static (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
-    (redir : Option (U32 × U32 × U8 × U32)) (now : U64)
-    (src dst : U32) (tos : U8) (nh : U32) : Prop :=
-  ∃ sg : Option U32,
-    LongestPrefixRoute4
-      (r4.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
-      dst.bv now.val (sg.map UScalar.bv) ∧
-    hop4WithStatic c e4 redir sg src dst tos = some nh
-
-/-- Live IPv4 no-route predicate matching native `Host.next_hop4_for_at = ok none`. -/
-def NoHop4Static (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
-    (redir : Option (U32 × U32 × U8 × U32)) (now : U64)
-    (src dst : U32) (tos : U8) : Prop :=
-  ∃ sg : Option U32,
-    LongestPrefixRoute4
-      (r4.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
-      dst.bv now.val (sg.map UScalar.bv) ∧
-    hop4WithStatic c e4 redir sg src dst tos = none
 
 /-- Live IPv6 next-hop predicate matching native `Host.next_hop6_at` against
 the installed static route list `r6` at time `now` (using the shared
@@ -66,34 +40,6 @@ def NoHop6Static (c : Config) (e6 : Addresses6) (r6 : List routes.Route6)
       (r6.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
       dst.bv now.val (sg.map UScalar.bv) ∧
     hop6Of (sg.getD c.gateway6) e6 dst = none
-
-/-- When `r4 = []`, `FirstHop4Static` collapses to frozen `hop4For`. -/
-theorem firstHop4Static_nil_iff {c : Config} {e4 : List Cidr4}
-    {redir : Option (U32 × U32 × U8 × U32)} {now : U64} {src dst : U32} {tos : U8} {nh : U32} :
-    FirstHop4Static c e4 [] redir now src dst tos nh ↔ hop4For c e4 redir src dst tos = some nh := by
-  have hnone : hop4WithStatic c e4 redir none src dst tos = hop4For c e4 redir src dst tos := by
-    unfold hop4WithStatic hop4For; cases redir <;> rfl
-  constructor
-  · rintro ⟨sg, hlpm, hhop⟩
-    cases sg with
-    | none => rw [hnone] at hhop; exact hhop
-    | some g => simp only [List.map_nil, Option.map_some, LongestPrefixRoute4] at hlpm; obtain ⟨r, hr, _⟩ := hlpm; cases hr
-  · intro hhop
-    exact ⟨none, by simp [LongestPrefixRoute4], by rw [hnone]; exact hhop⟩
-
-/-- When `r4 = []`, `NoHop4Static` collapses to frozen `hop4For = none`. -/
-theorem noHop4Static_nil_iff {c : Config} {e4 : List Cidr4}
-    {redir : Option (U32 × U32 × U8 × U32)} {now : U64} {src dst : U32} {tos : U8} :
-    NoHop4Static c e4 [] redir now src dst tos ↔ hop4For c e4 redir src dst tos = none := by
-  have hnone : hop4WithStatic c e4 redir none src dst tos = hop4For c e4 redir src dst tos := by
-    unfold hop4WithStatic hop4For; cases redir <;> rfl
-  constructor
-  · rintro ⟨sg, hlpm, hhop⟩
-    cases sg with
-    | none => rw [hnone] at hhop; exact hhop
-    | some g => simp only [List.map_nil, Option.map_some, LongestPrefixRoute4] at hlpm; obtain ⟨r, hr, _⟩ := hlpm; cases hr
-  · intro hhop
-    exact ⟨none, by simp [LongestPrefixRoute4], by rw [hnone]; exact hhop⟩
 
 /-- When `r6 = []`, `FirstHop6Static` collapses to frozen `hop6Of c.gateway6`. -/
 theorem firstHop6Static_nil_iff {c : Config} {e6 : Addresses6}
@@ -169,11 +115,6 @@ def mergeReasmCfg (rCfg curCfg : HostConfig) : HostConfig :=
     local4 := fun a => rCfg.local4 a || curCfg.local4 a
     broadcast4 := fun a => rCfg.broadcast4 a || curCfg.broadcast4 a
     groups4 := fun a => rCfg.groups4 a || curCfg.groups4 a }
-
-theorem mergeReasmCfg_timeout (rCfg curCfg : HostConfig) (k : Key) :
-    FictionetSpec.Ip.Host.timeout (mergeReasmCfg rCfg curCfg) k =
-      FictionetSpec.Ip.Host.timeout curCfg k := by
-  cases k <;> rfl
 
 theorem destined4_mergeReasmCfg_left (rCfg curCfg : HostConfig) (a : List UInt8)
     (h : destined4 rCfg a = true) :
@@ -261,25 +202,6 @@ theorem reasmInv_weaken_cfg {cfg₁ cfg₂ : HostConfig}
       exact ⟨i, { hi with slot_matches := slotMatches_weaken_cfg hDest hi.slot_matches }⟩
   turnOrder := h.turnOrder
 
-/-- From any `IpConfiguredInv`, obtain a single merged `reasmCfg` that agrees on
-all timeouts, contains all current `hostOf c e4 e6 g4 g6` destinations, and
-witnesses `ReasmInv` for every retained legacy and current slot without dropping any. -/
-theorem IpConfiguredInv.reasm_merged
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q) :
-    ∃ reasmCfg : HostConfig,
-      (∀ k, FictionetSpec.Ip.Host.timeout reasmCfg k =
-        FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k) ∧
-      (∀ a, destined4 (hostOf c e4 e6 g4 g6) a = true → destined4 reasmCfg a = true) ∧
-      ReasmInv (StackEffect.Tx.ipMem R MB) reasmCfg s.reasm q.reasm := by
-  obtain ⟨rCfg, hR⟩ := hinv.reasm
-  let mCfg := mergeReasmCfg rCfg (hostOf c e4 e6 g4 g6)
-  refine ⟨mCfg, mergeReasmCfg_timeout rCfg _, destined4_mergeReasmCfg_right rCfg _, ?_⟩
-  exact reasmInv_weaken_cfg
-    (destined4_mergeReasmCfg_left rCfg _) hR
-
 end ReasmCoexistence
 
 section FrameHelpers
@@ -352,15 +274,6 @@ theorem with_set_now (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
       · cases h
       · exact hinv.last6 src dst nh h }⟩
 
-/-- Update `s.host.limit4` while keeping `tokens ≤ 10`. -/
-theorem with_limit4 (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
-    (lim4 : icmp.Limit) (htok : lim4.tokens.val ≤ 10) :
-    IpConfiguredInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with limit4 := lim4 } } q :=
-  { hinv with
-    pmax := ⟨hinv.pmax.payload4, hinv.pmax.payload6, hinv.pmax.mtu6_eq,
-      hinv.pmax.mtu6_floor, hinv.pmax.mtu6_le⟩
-    limit4 := htok }
-
 /-- Update `deferred_at` and `retry` (unchanged host/reasm). -/
 theorem with_retry (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
     (defAt : U64) (ret : Option (fictionet_core.addresses.Address × layer.Retry)) :
@@ -406,21 +319,16 @@ end IpConfiguredInv
 
 end FrameHelpers
 
-#print axioms firstHop4Static_nil_iff
-#print axioms noHop4Static_nil_iff
 #print axioms firstHop6Static_nil_iff
 #print axioms ipConfiguredInv_next_hop6_at
 #print axioms ipConfiguredInv_next_hop6
-#print axioms mergeReasmCfg_timeout
 #print axioms destined4_mergeReasmCfg_left
 #print axioms destined4_mergeReasmCfg_right
 #print axioms slotGathering_weaken_destined
 #print axioms slotMatches_weaken_cfg
 #print axioms reasmInv_weaken_cfg
-#print axioms IpConfiguredInv.reasm_merged
 #print axioms IpConfiguredInv.with_now
 #print axioms IpConfiguredInv.with_set_now
-#print axioms IpConfiguredInv.with_limit4
 #print axioms IpConfiguredInv.with_retry
 #print axioms IpConfiguredInv.lower_progress
 #print axioms IpConfiguredInv.with_owed_sub
