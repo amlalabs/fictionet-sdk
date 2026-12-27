@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Bytewise
-public import FictionetProtoHttp3.Groups.http3_MAX_PRIORITY_BYTES
-public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_DictAt
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_advance_byte_loop
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_Insts_Fictionet_codecParseBytewise_full
@@ -25,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::ReadPriority}::byte]:
-    Source: 'crates/protocols/http3/src/http3.rs'
+    Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.ReadPriority.Insts.Fictionet_codecParseBytewise.byte
   (self : http3.ReadPriority) (byte : Std.U8) : Result http3.ReadPriority := do
@@ -33,19 +31,8 @@ def http3.ReadPriority.Insts.Fictionet_codecParseBytewise.byte
   if b
   then ok self
   else
-    let o ← lift (Usize.checked_add self.used 1#usize)
-    let (self1, result) ←
-      match o with
-      | none => ok (self, core.result.Result.Err http3.Error.Limit)
-      | some used =>
-        if used <= http3.MAX_PRIORITY_BYTES
-        then
-          do
-          let (result1, self2) ←
-            http3.ReadPriority.advance_byte { self with used } byte
-          ok (self2, result1)
-        else ok (self, core.result.Result.Err http3.Error.Limit)
-    match result with
+    let (r, self1) ← http3.ReadPriority.advance_byte self byte
+    match r with
     | core.result.Result.Ok _ => ok self1
     | core.result.Result.Err error =>
       ok
@@ -57,7 +44,7 @@ def http3.ReadPriority.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http3::http3::ReadPriority}]
-    Source: 'crates/protocols/http3/src/http3.rs' -/
+    Source: 'protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.ReadPriority.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise http3.ReadPriority := {

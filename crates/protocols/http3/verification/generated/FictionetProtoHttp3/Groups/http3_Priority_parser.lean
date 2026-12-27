@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Priority}::parser]:
-    Source: 'crates/protocols/http3/src/http3.rs'
+    Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.Priority.parser : Result http3.ReadPriority := do
   ok
@@ -32,9 +32,6 @@ def http3.Priority.parser : Result http3.ReadPriority := do
       «at» := http3.DictAt.Start,
       site := http3.Site.Member,
       key := 0#u8,
-      members := 0#usize,
-      items := 0#usize,
-      used := 0#usize,
       value := http3.Priority.EMPTY
     }
 

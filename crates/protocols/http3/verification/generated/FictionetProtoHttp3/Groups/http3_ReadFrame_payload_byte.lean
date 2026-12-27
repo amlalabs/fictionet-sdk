@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_varint_Integer_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoQuic.Groups.quic_varint_Integer_Insts_Fictionet_codecParseParseVarIntFlaw_next
-public import FictionetProtoHttp3.Groups.http3_MAX_PRIORITY_BYTES
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoHttp3.Groups.http3_found
@@ -29,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::ReadFrame}::payload_byte]:
-    Source: 'crates/protocols/http3/src/http3.rs' -/
+    Source: 'protocols/http3/src/http3.rs' -/
 def http3.ReadFrame.payload_byte
   (self : http3.ReadFrame) (byte : Std.U8) :
   Result ((core.result.Result Unit http3.Error) × http3.ReadFrame)
@@ -74,138 +73,18 @@ def http3.ReadFrame.payload_byte
               let b1 ← core.num.U64.is_multiple_of id.value 4#u64
               if b1
               then
-                let b2 ←
-                  match self.header.kind.value with
-                  | 984832#uscalar => ok true
-                  | 984833#uscalar => ok true
-                  | _ => ok false
-                if b2
-                then
-                  let i2 ← lift (UScalar.cast .U64 http3.MAX_PRIORITY_BYTES)
-                  if self.left > i2
-                  then
-                    ok (core.result.Result.Err http3.Error.Limit,
-                      { self with integer := i1, id, start := self.used })
-                  else
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          integer := i1,
-                          id,
-                          «at» := http3.FrameAt.Bytes,
-                          start := self.used
-                      })
-                else
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        integer := i1,
-                        id,
-                        «at» := http3.FrameAt.Bytes,
-                        start := self.used
-                    })
+                ok (core.result.Result.Ok (),
+                  {
+                    self
+                      with
+                      integer := i1,
+                      id,
+                      «at» := http3.FrameAt.Bytes,
+                      start := self.used
+                  })
               else
                 ok (core.result.Result.Err http3.Error.Id,
                   { self with integer := i1, id, start := self.used })
-            else
-              let b1 ←
-                match self.header.kind.value with
-                | 984832#uscalar => ok true
-                | 984833#uscalar => ok true
-                | _ => ok false
-              if b1
-              then
-                let i2 ← lift (UScalar.cast .U64 http3.MAX_PRIORITY_BYTES)
-                if self.left > i2
-                then
-                  ok (core.result.Result.Err http3.Error.Limit,
-                    { self with integer := i1, id, start := self.used })
-                else
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        integer := i1,
-                        id,
-                        «at» := http3.FrameAt.Bytes,
-                        start := self.used
-                    })
-              else
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      integer := i1,
-                      id,
-                      «at» := http3.FrameAt.Bytes,
-                      start := self.used
-                  })
-        else
-          if self.header.kind.value = 984832#u64
-          then
-            let b1 ← core.num.U64.is_multiple_of id.value 4#u64
-            if b1
-            then
-              let b2 ←
-                match self.header.kind.value with
-                | 984832#uscalar => ok true
-                | 984833#uscalar => ok true
-                | _ => ok false
-              if b2
-              then
-                let i2 ← lift (UScalar.cast .U64 http3.MAX_PRIORITY_BYTES)
-                if self.left > i2
-                then
-                  ok (core.result.Result.Err http3.Error.Limit,
-                    { self with integer := i1, id, start := self.used })
-                else
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        integer := i1,
-                        id,
-                        «at» := http3.FrameAt.Bytes,
-                        start := self.used
-                    })
-              else
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      integer := i1,
-                      id,
-                      «at» := http3.FrameAt.Bytes,
-                      start := self.used
-                  })
-            else
-              ok (core.result.Result.Err http3.Error.Id,
-                { self with integer := i1, id, start := self.used })
-          else
-            let b1 ←
-              match self.header.kind.value with
-              | 984832#uscalar => ok true
-              | 984833#uscalar => ok true
-              | _ => ok false
-            if b1
-            then
-              let i2 ← lift (UScalar.cast .U64 http3.MAX_PRIORITY_BYTES)
-              if self.left > i2
-              then
-                ok (core.result.Result.Err http3.Error.Limit,
-                  { self with integer := i1, id, start := self.used })
-              else
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      integer := i1,
-                      id,
-                      «at» := http3.FrameAt.Bytes,
-                      start := self.used
-                  })
             else
               ok (core.result.Result.Ok (),
                 {
@@ -216,6 +95,34 @@ def http3.ReadFrame.payload_byte
                     «at» := http3.FrameAt.Bytes,
                     start := self.used
                 })
+        else
+          if self.header.kind.value = 984832#u64
+          then
+            let b1 ← core.num.U64.is_multiple_of id.value 4#u64
+            if b1
+            then
+              ok (core.result.Result.Ok (),
+                {
+                  self
+                    with
+                    integer := i1,
+                    id,
+                    «at» := http3.FrameAt.Bytes,
+                    start := self.used
+                })
+            else
+              ok (core.result.Result.Err http3.Error.Id,
+                { self with integer := i1, id, start := self.used })
+          else
+            ok (core.result.Result.Ok (),
+              {
+                self
+                  with
+                  integer := i1,
+                  id,
+                  «at» := http3.FrameAt.Bytes,
+                  start := self.used
+              })
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

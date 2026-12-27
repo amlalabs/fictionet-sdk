@@ -138,9 +138,8 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
     · cases hs
     · simp only [Option.some.injEq, Prod.mk.injEq] at hs
       rw [← hs.1]
-      rcases hov with ⟨h4, hgt⟩ | ⟨hp, -⟩
-      · rw [h4]; apply refused_settings_long; simp; omega
-      · exact refused_priority _ _ hp
+      obtain ⟨h4, hgt⟩ := hov
+      rw [h4]; apply refused_settings_long; simp; omega
   by_cases hz : H.length.value.val = 0
   · by_cases hid : IdType H.kind.value.val
     · have ⟨s1, hbeg, hdone, hout⟩ : ∃ s1, (do

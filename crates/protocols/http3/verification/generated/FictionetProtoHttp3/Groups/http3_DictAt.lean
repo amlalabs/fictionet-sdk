@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_http3
 /-- [fictionet_proto_http3::http3::DictAt]
-    Source: 'crates/protocols/http3/src/http3.rs' -/
+    Source: 'protocols/http3/src/http3.rs' -/
 @[discriminant isize]
 inductive http3.DictAt where
 | Start : http3.DictAt
@@ -45,28 +45,28 @@ inductive http3.DictAt where
 | Done : http3.DictAt
 
 /-- [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::DictAt}::clone]:
-    Source: 'crates/protocols/http3/src/http3.rs'
+    Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.DictAt.Insts.CoreCloneClone.clone
   (self : http3.DictAt) : Result http3.DictAt := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::clone::Clone for fictionet_proto_http3::http3::DictAt}]
-    Source: 'crates/protocols/http3/src/http3.rs' -/
+    Source: 'protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.DictAt.Insts.CoreCloneClone : core.clone.Clone http3.DictAt := {
   clone := http3.DictAt.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::Copy for fictionet_proto_http3::http3::DictAt}]
-    Source: 'crates/protocols/http3/src/http3.rs' -/
+    Source: 'protocols/http3/src/http3.rs' -/
 @[expose, reducible]
 def http3.DictAt.Insts.CoreMarkerCopy : core.marker.Copy http3.DictAt := {
   cloneInst := http3.DictAt.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http3::http3::ReadPriority]
-    Source: 'crates/protocols/http3/src/http3.rs'
+    Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
 structure http3.ReadPriority where
   out : Option (core.result.Result (fictionet_codec.parse.Fed http3.Priority)
@@ -74,9 +74,6 @@ structure http3.ReadPriority where
   «at» : http3.DictAt
   site : http3.Site
   key : Std.U8
-  members : Std.Usize
-  items : Std.Usize
-  used : Std.Usize
   value : http3.Priority
 
 end fictionet_proto_http3

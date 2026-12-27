@@ -146,7 +146,7 @@ theorem pb_id_priority (S : http3.ReadFrame) (c : U8) (ha : S.at = .Id) (i : qui
     repeat' (first
       | (subst hx; exact ⟨_, _, rfl, fun _ => rfl⟩)
       | (subst hx; exact ⟨_, _, rfl, fun h => nomatch h⟩)
-      | (simp only [bind_ok, lift, core.num.U64.is_multiple_of, UScalar.is_multiple_of] at hx)
+      | (simp only [bind_ok, core.num.U64.is_multiple_of, UScalar.is_multiple_of] at hx)
       | (split at hx))
   exact key _ rfl
 
