@@ -54,7 +54,7 @@ inductive QuietRefusal4 (c₀ : fictionet_layer_ip.Config) (st : IpEvolvedState)
   | limit (h : ErrorLimit past at_.val)
   | ring (h : st.q.ring ≤ st.q.owed.length)
   | noHop (h : ¬ ∃ hop, OrderedFirstHopWithStatic
-      (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)) st.routes4 st.routes6 st.q.paths at_.val
+      (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)) st.tried4 st.routes6 st.q.paths at_.val
       ⟨false, destination4 p, source4 p, 0⟩ hop)
   | tooLong (h : c₀.mtu.val < 28 + min (datagram4 p).length (v4HeaderLen p + 8))
 
@@ -100,7 +100,7 @@ by the longest route to its destination, or by the default router (RFC 1122 3.3.
 def RoutedOwn (c₀ : fictionet_layer_ip.Config) (st st' : IpEvolvedState) (e : IpNativeRoutedEv) : Prop :=
   wholeEvent e ≠ none → ∀ more, st'.q.owed = st.q.owed ++ more → ∀ f ∈ more,
     ∃ now, (now = st.q.aged ∨ ipNativeRoutedTime c₀ e = some now) ∧
-      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.routes4 st.routes6 st.q.paths now
+      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.tried4 st.routes6 st.q.paths now
         (if version f.bytes = 6 then key6 f.bytes else key4 f.bytes) f.nextHop
 
 /-- The log is a run of IP's rules to `st` in which every event is explained, what is said of a packet that

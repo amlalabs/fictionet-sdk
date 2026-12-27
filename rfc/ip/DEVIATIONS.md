@@ -282,6 +282,28 @@
   what came.
 - **Goes away** No.
 
+## The host stays with the default router it moved to
+
+- **Does** Of several default routes the host uses the first live one. Once the
+  link says that the router of the route in use did not answer, it uses the next
+  live one, and after the last the first again. It stays with that one until its
+  router does not answer either. Setting addresses or routes starts at the first
+  again. A lookup the link ended before it could fail changes nothing.
+- **RFC 1122 section 3.3.1.5** "If it is the current default that failed,
+  the IP layer MUST select a different default gateway (assuming more than one
+  default is known) for the failed route and for establishing new routes."
+- **Kind** A choice the RFC leaves open.
+- **Why** Ours: this host keeps one place in the list, and not which routers
+  failed. Linux 6.12 goes through the default routes of the best priority from
+  the first on for each choice, and takes the first whose router is not dead
+  (`fib_select_default`, `fib_detect_death`). A router with no neighbour entry
+  is alive. So is one whose entry is reachable, and one whose entry is valid in
+  another state, unless its route is the one chosen last. So Linux goes back to
+  an earlier router as soon as its failed entry is removed or is valid again.
+  This host goes back only when every live default route after that one failed
+  in its turn, or when addresses or routes are set.
+- **Goes away** Yes, once the host remembers which routers failed.
+
 ## IPv6 zero Payload Length with a complete Hop-by-Hop header and no Jumbo Payload option
 
 - **Does** For an IPv6 packet with Payload Length 0, Next Header 0, a complete

@@ -238,13 +238,13 @@ inductive HandBack where | noTransport | noPort
 
 /-- What IP takes from below: a link-layer arrival/failure, a SEND refusal
 from the link below, the link's notice that it could not resolve a next
-hop (`StackBoundary.AddressUnreachable`, RFC 4861 7.2.2), the link's
+hop (`StackBoundary.AddressUnreachable`, RFC 4861 7.2.2; `silent` when the lookup had no answer, and not when the link ended it), the link's
 parameters (`StackBoundary.LinkParameters`, RFC 4861 6.3.2, 6.3.6), or what
 became of an IPv6 address (`StackBoundary.AddressReport`, RFC 4862 5.4). -/
 inductive Below where
   | input (i : StackBoundary.IpInput (List UInt8))
   | unsent (why : StackBoundary.SendRefusal)
-  | unreachable (nextHop : List UInt8)
+  | unreachable (nextHop : List UInt8) (silent : Bool)
   | linkParameters (l : StackBoundary.LinkParameters)
   | linkAddress (r : StackBoundary.AddressReport)
 
@@ -831,7 +831,7 @@ inductive Ev where
   messages owed to it can never leave and are dropped, and the IPv4 route
   cache entries through it go, or the router counts as failed (RFC 1122
   3.3.1.4, `NextHopUnresolved`). -/
-  | linkUnreachable (nextHop : List UInt8)
+  | linkUnreachable (nextHop : List UInt8) (silent : Bool)
   | raise (now : Nat) (k : PathKey) (pmtu : Nat)
   | forget (now : Nat) (k : PathKey)
   | maxSizes (k : PathKey) (mmsR mmsS : Nat)

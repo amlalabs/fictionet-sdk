@@ -118,7 +118,7 @@ def ipEvolvedStart (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : Li
     (six₀ : StartSix) (ctor : Whole.State → Prop) (st : IpEvolvedState) : Prop :=
   (st.gateway4 = c₀.gateway4 ∧ st.anyIp = c₀.any_ip ∧ st.groups4 = g4 ∧ st.groups6 = g6 ∧
     st.timeout4 = c₀.reassembly_timeout_ms ∧ st.places6 = six₀.places) ∧
-  st.addrs4 = e4₀ ∧ st.routes4 = [] ∧ st.routes6 = [] ∧
+  st.addrs4 = e4₀ ∧ st.routes4 = [] ∧ st.default4 = 0 ∧ st.routes6 = [] ∧ st.default6 = 0 ∧
   Whole.State.Initial st.q ∧ (hostsOfConfig c₀ c₀.gateway4 e4₀ g4 g6 six₀.table six₀.slots).Start st.q ∧ ctor st.q
 
 /-- Valid ICMPv4 Time Exceeded reply frames for a retained IPv4 reassembly zero-fragment
@@ -168,7 +168,7 @@ def IpEvolvedMoveIds4
     (ids : (Whole.State → Whole.Ev → Whole.State → Prop) → Whole.State → Whole.Ev → Whole.State → Prop)
     (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvolvedState → Prop
   | .normal ev, st' =>
-      ¬ ev.SetsHost ∧ ∃ q', ids (Whole.HostStep (st.hosts c₀) ipChoices) st.q ev q' ∧ st' = { st with q := q' }
+      ¬ ev.SetsHost ∧ ∃ q', ids (Whole.HostStep (st.hosts c₀) ipChoices) st.q ev q' ∧ st' = st.after ev q'
   | .routed ev lookupNow sg4 sg6, st' =>
       ¬ ev.SetsHost ∧ ¬ ev.Reconfig ∧
       (lookupNow = st.q.aged ∨ (refWhole c₀).time ev = some lookupNow) ∧
@@ -177,7 +177,7 @@ def IpEvolvedMoveIds4
       (∀ gw, sg6 = some gw → ∃ dst6,
         LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst6 lookupNow (some gw.bv)) ∧
       ∃ q', ids (Whole.Step (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) ipChoices) st.q ev q' ∧
-        st' = { st with q := q' }
+        st' = st.after ev q'
   | .taken ev lookup address sg4 sg6, st' =>
       ¬ ev.SetsHost ∧ ¬ ev.Reconfig ∧
       (lookup.val = st.q.aged ∨ (refWhole c₀).time ev = some lookup.val) ∧
@@ -188,7 +188,7 @@ def IpEvolvedMoveIds4
         LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst6 lookup.val (some gw.bv)) ∧
       ∃ q', ids (TakenStep (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) address)
           (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) ipChoices) st.q ev q' ∧
-        st' = { st with q := q' }
+        st' = st.after ev q'
   | .routedWrap4 ev lookupNow address sg4 redir, st' =>
       ∃ now clock req hop dg fr q',
         ev = Whole.Ev.send4 now clock req (.sent hop [dg]) [fr] .sent ∧
@@ -220,8 +220,8 @@ def IpEvolvedMoveIds4
       change.Fits st.gateway4 st.q ∧
       st' = { st with
               gateway4 := change.gateway4, addrs4 := change.addrs4
-              routes4 := change.routes4, routes6 := change.routes6
-              q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.routes4⟩ st.q }
+              routes4 := change.routes4, default4 := 0, routes6 := change.routes6, default6 := 0
+              q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.tried4⟩ st.q }
   | .setting ev, st' => IpSettingStep c₀ st ev st'
   | .configuredOut _ f, st' =>
       let cfg := st.hostConfig c₀
@@ -344,7 +344,7 @@ theorem CountedIds4.any {c₀ : Config} {step : Whole.State → Whole.Ev → Who
 theorem IpEvolvedStep.counted {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev}
     (quiet : ¬ ev.SetsHost) (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
     (step : CountedIds4 c₀ (Whole.Step ((st.hosts c₀).now st.q) ipChoices) st.q ev q') :
-    IpEvolvedStep c₀ st (.normal ev) { st with q := q' } := by
+    IpEvolvedStep c₀ st (.normal ev) (st.after ev q') := by
   obtain ⟨⟨q₁, one, rfl⟩, counted⟩ := step
   exact ⟨⟨quiet, _, ⟨⟨q₁, (Whole.hostStep_iff ordinary).2 one, rfl⟩, counted⟩, rfl⟩, (Whole.step_six one :)⟩
 
@@ -353,7 +353,7 @@ theorem IpEvolvedStep.normal {c₀ : Config} {st : IpEvolvedState} {ev : Whole.E
     (quiet : ¬ ev.SetsHost) (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
     (step : Whole.Step ((st.hosts c₀).now st.q) ipChoices st.q ev q')
     (silent : ev.readsIds4 = false := by reads_no_ids4) :
-    IpEvolvedStep c₀ st (.normal ev) { st with q := q' } :=
+    IpEvolvedStep c₀ st (.normal ev) (st.after ev q') :=
   .counted quiet q' ordinary (.quiet step silent)
 
 end IpLayerTop

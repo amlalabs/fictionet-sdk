@@ -86,7 +86,7 @@ def RoutedOver (evolved : IpEvolvedState → IpEvolvedEv → IpEvolvedState → 
             ∃ z, r.zero = some z ∧ st.QuietEnd4 c₀ now z)) ∨
          (∃ z, r.zero = some z ∧ r.abandoned = false ∧ st.q.owed.length < st.q.ring ∧
             cfg.local4 (destination4 z.header) = true ∧
-            OrderedExpire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z owe)) ∧
+            OrderedExpire4ReplyOk c₀ cfg st.tried4 st.routes6 st.q.paths now z owe)) ∧
         st' = { st with q := { st.q with
           owed := st.q.owed ++ owe
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k))

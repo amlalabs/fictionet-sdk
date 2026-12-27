@@ -76,7 +76,7 @@ framework RfcFormLinkCalls.Requested Link.Calls.addressRequestOf.match_1 2024254
 framework RfcFormLinkReading Link.Calls.linkAddressReportOf.match_1 1646845737392406074
 framework RfcFormLinkCalls.Requested Link.Calls.ownOf.match_1 12370018320344783335
 framework RfcFormLinkCalls.Requested Link.Calls.reportsOwed._sparseCasesOn_1 6659370951090924265
-framework RfcFormLinkCalls.Requested Link.Calls.reportsOwed._sparseCasesOn_2 3458726130515891912
+framework RfcFormLinkCalls.Requested Link.Calls.reportsOwed._sparseCasesOn_2 292191554392370788
 framework RfcFormLinkCalls.Requested Link.Calls.reportsOwed.match_1 17302780743897614362
 framework RfcFormLinkCalls.Requested Link.Calls.transmitsOf.match_1 17883852783382182725
 spec Link.Spec.NdHost Link.Nd.Host.AddressRequestAllowed 2739075875151211584
@@ -180,9 +180,9 @@ framework RfcFormLinkCalls.Events Link.Calls.OwnRefused 4518623323866643263
 framework RfcFormLinkCalls.Events Link.Calls.SendRefusable 14934732736979721626
 framework RfcFormLinkCalls.State Link.Calls.Solicited 8697058450131515250
 framework RfcFormLinkCalls.State Link.Calls.State 11563763877087593658
-framework RfcFormLinkCalls.Step Link.Calls.Step 6970316305104826949
-framework RfcFormLinkCalls.Events Link.Calls.StepOwn 12920887014988831449
-framework RfcFormLinkCalls.State Link.Calls.Up 8154276676063570538
+framework RfcFormLinkCalls.Step Link.Calls.Step 17182290236927579915
+framework RfcFormLinkCalls.Events Link.Calls.StepOwn 17250783384470922852
+framework RfcFormLinkCalls.State Link.Calls.Up 9316919247122813458
 framework RfcFormLinkCalls.Events Link.Calls.filterAssignedNa 4425477609117803766
 framework RfcFormLinkReading Link.Calls.linkAddressOf 15706913321887964346
 framework RfcFormLinkReading Link.Calls.linkAddressReportOf 7733591991461348396
@@ -194,7 +194,7 @@ framework RfcFormLinkReading Link.Calls.linkMacOrDefault 909204007441705750
 framework RfcFormLinkReading Link.Calls.linkMacOrDefault_individual 2878185044751421812
 framework RfcFormLinkReading Link.Calls.linkMaxFrameFor 7053602041520285417
 framework RfcFormLinkReading Link.Calls.linkParametersOf 2771037138447099460
-framework RfcFormLinkReading Link.Calls.linkReading 2134793316111838585
+framework RfcFormLinkReading Link.Calls.linkReading 10027372809711913480
 framework RfcFormLinkReading Link.Calls.linkRouterPlaces 13248138340414901812
 framework RfcFormLinkReading Link.Calls.linkSendRefusalOf 4138872911665310119
 framework RfcFormLinkReading Link.Calls.linkSized 14403478283452753611
@@ -576,7 +576,7 @@ framework RfcFormLinkCalls.Events Link.Calls.Ev.station 14193462741833363509
 framework RfcFormLinkCalls.Events Link.Calls.Ev.tick 6747979485046795
 framework RfcFormLinkCalls.Events Link.Calls.Ev.up 5301410361718932477
 framework RfcFormLinkCalls.State Link.Calls.EvictClaim.Allowed 13764118371018337066
-framework RfcFormLinkCalls.Events Link.Calls.EvictClaim.Removes 2460058237856322961
+framework RfcFormLinkCalls.Events Link.Calls.EvictClaim.Removes 1722431182083211440
 framework RfcFormLinkCalls.State Link.Calls.EvictClaim.casesOn 14362376167665389693
 framework RfcFormLinkCalls.State Link.Calls.EvictClaim.peer 1722299731819008217
 framework RfcFormLinkCalls.State Link.Calls.EvictClaim.rec 8435585029007184920
@@ -591,7 +591,7 @@ framework RfcFormLinkCalls.Events Link.Calls.NdState.Moved 9411425306342976789
 framework RfcFormLinkCalls.Events Link.Calls.NdState.Overdue 7675934167360617941
 framework RfcFormLinkCalls.State Link.Calls.NdState.RoutersChanged 13670080907124882469
 framework RfcFormLinkCalls.State Link.Calls.NdState.WithObservation 7029882532084967238
-framework RfcFormLinkCalls.State Link.Calls.NdState.act 17689686286238925214
+framework RfcFormLinkCalls.State Link.Calls.NdState.act 16732112893529465218
 framework RfcFormLinkCalls.State Link.Calls.NdState.afterNud 1298081339756896176
 framework RfcFormLinkCalls.State Link.Calls.NdState.applyNud 16346790027824244781
 framework RfcFormLinkCalls.State Link.Calls.NdState.assigned 2301243618269660708
@@ -695,7 +695,7 @@ framework RfcFormLinkCalls.State Link.Calls.Up.ip 15477595501018725576
 framework RfcFormLinkCalls.State Link.Calls.Up.parameters 17692902582644036794
 framework RfcFormLinkCalls.State Link.Calls.Up.report 7601816500945215648
 framework RfcFormLinkCalls.State Link.Calls.Up.sendRefused 2832323022632850058
-framework RfcFormLinkCalls.State Link.Calls.Up.unreachable 15735646298227921735
+framework RfcFormLinkCalls.State Link.Calls.Up.unreachable 15242990911539637359
 framework RfcFormLinkReading Link.Calls.linkAddressOf.match_1 2239499823856216195
 framework RfcFormLinkReading Link.Calls.linkAddressReportOf.match_1 1646845737392406074
 framework RfcFormLinkReading Link.Calls.linkLayerConfig._proof_1 15025638206501694083

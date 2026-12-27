@@ -399,7 +399,7 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
       c.bareIp = false
   | .request t target req r w, q' => ∃ arp' m, Station.Step (q.station c) q.arp (.request t target req r w) arp' ∧
       missedAt c q.nd t m ∧ q' = { q with arp := arp', nd := { q.nd with missedDeadline := m } } ∧
-      c.bareIp = false ∧ Up.unreachable target ∉ q.nd.owedUp
+      c.bareIp = false ∧ ∀ silent, Up.unreachable target silent ∉ q.nd.owedUp
   | .na t s reply opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
       NaAnswers c q.nd s t reply ∧
@@ -504,7 +504,7 @@ def EvictClaim.Removes (claim : EvictClaim) (c : Config) (q : State)
         !(c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length)) ∧
         let n1 := q.nd.setEntry t a none false
         q' = { q.at t with nd := { n1 with
-          owedUp := n1.owedUp ++ [Up.unreachable a.toList]
+          owedUp := n1.owedUp ++ [Up.unreachable a.toList false]
           missedDeadline := m } }) ∨
       (∃ en, q.nd.cache a = some en ∧
         (en.reach = .stale ∨ en.reach = .reachable ∨ en.reach = .delay ∨ en.reach = .probe) ∧

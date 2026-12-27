@@ -68,10 +68,10 @@ def IpEvolvedState.QuietEnd4 (c₀ : Config) (st : IpEvolvedState) (now : Nat) (
   (cfg.rejectOwnSource4 = true ∧ cfg.local4 (source4 z.invoking) = true) ∨
   (∃ at_ : U64, at_.val = now ∧ (st.takenFor4 at_ z.invoking).v4.isSome = true ∧
     ¬ ∃ fs, TakenExpire4ReplyOk c₀ cfg st.q.paths (st.takenFor4 at_ z.invoking)
-      (selectRoute4 st.routes4 (wireSource4 z.invoking) at_) z fs) ∨
+      (selectRoute4 st.tried4 (wireSource4 z.invoking) at_) z fs) ∨
   ((∀ at_ : U64, at_.val = now → (st.takenFor4 at_ z.invoking).v4 = none) ∧
     (cfg.local4 (destination4 z.header) = false ∨
-      ¬ ∃ fs, OrderedExpire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z fs))
+      ¬ ∃ fs, OrderedExpire4ReplyOk c₀ cfg st.tried4 st.routes6 st.q.paths now z fs))
 
 /-- A timed event that ends a reassembly is an error about a destination the host takes in at
 that clock: the event names that address, the router for the error, and the valid error.
@@ -82,7 +82,7 @@ def IpEvolvedState.NamesEnd4 (c₀ : Config) (st : IpEvolvedState) (ev : Whole.E
   | .expireReasm4 now k owe =>
       lookup.val = now ∧ ∃ r z, (k, r) ∈ st.q.reasm ∧ r.zero = some z ∧
         address = st.takenFor4 lookup z.invoking ∧ address.v4.isSome = true ∧
-        router = selectRoute4 st.routes4 (wireSource4 z.invoking) lookup ∧
+        router = selectRoute4 st.tried4 (wireSource4 z.invoking) lookup ∧
         TakenExpire4ReplyOk c₀ (st.hostConfig c₀) st.q.paths address router z owe
   | _ => True
 

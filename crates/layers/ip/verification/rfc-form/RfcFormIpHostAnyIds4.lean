@@ -651,16 +651,16 @@ theorem swap_linkFailure (H : Hosts) (ch : Choices) (q q' : State) (f : StackBou
   subst hs
   simp [HostStep, Step]
 
-theorem keeps_linkUnreachable (H : Hosts) (ch : Choices) (q q' : State) (nextHop : List UInt8)
-    (h : HostStep H ch q (.linkUnreachable nextHop) q') : q'.sent4 = q.sent4 := by
+theorem keeps_linkUnreachable (H : Hosts) (ch : Choices) (q q' : State) (nextHop : List UInt8) (silent : Bool)
+    (h : HostStep H ch q (.linkUnreachable nextHop silent) q') : q'.sent4 = q.sent4 := by
   cases q
   cases q'
   simp [HostStep, Step] at h
   grind
 
-theorem swap_linkUnreachable (H : Hosts) (ch : Choices) (q q' : State) (nextHop : List UInt8)
+theorem swap_linkUnreachable (H : Hosts) (ch : Choices) (q q' : State) (nextHop : List UInt8) (silent : Bool)
     (hs : q'.sent4 = q.sent4) :
-    HostStep H ch q (.linkUnreachable nextHop) q' ↔ HostStep H ch { q with sent4 := [] } (.linkUnreachable nextHop) { q' with sent4 := [] } := by
+    HostStep H ch q (.linkUnreachable nextHop silent) q' ↔ HostStep H ch { q with sent4 := [] } (.linkUnreachable nextHop silent) { q' with sent4 := [] } := by
   cases q
   cases q'
   simp only at hs
@@ -906,7 +906,7 @@ theorem hostStep_iff_anyIds4 (H : Hosts) (ch : Choices) (q : State) (e : Ev) (q'
   | expireReasm6 now k owe => exact anyIds4_of_keeps (keeps_expireReasm6 H ch · · now k owe) (swap_expireReasm6 H ch · · now k owe) rfl
   | advice sense k => exact anyIds4_of_keeps (keeps_advice H ch · · sense k) (swap_advice H ch · · sense k) rfl
   | linkFailure f => exact anyIds4_of_keeps (keeps_linkFailure H ch · · f) (swap_linkFailure H ch · · f) rfl
-  | linkUnreachable nextHop => exact anyIds4_of_keeps (keeps_linkUnreachable H ch · · nextHop) (swap_linkUnreachable H ch · · nextHop) rfl
+  | linkUnreachable nextHop silent => exact anyIds4_of_keeps (keeps_linkUnreachable H ch · · nextHop silent) (swap_linkUnreachable H ch · · nextHop silent) rfl
   | raise now k pmtu => exact anyIds4_of_keeps (keeps_raise H ch · · now k pmtu) (swap_raise H ch · · now k pmtu) rfl
   | forget now k => exact anyIds4_of_keeps (keeps_forget H ch · · now k) (swap_forget H ch · · now k) rfl
   | maxSizes k mmsR mmsS => exact anyIds4_of_keeps (keeps_maxSizes H ch · · k mmsR mmsS) (swap_maxSizes H ch · · k mmsR mmsS) rfl

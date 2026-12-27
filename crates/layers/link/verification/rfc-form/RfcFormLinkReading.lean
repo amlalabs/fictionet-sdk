@@ -143,7 +143,7 @@ def linkReading :
               nextHop := linkAddressOf fl.next_hop })
       | .Address r => .report (linkAddressReportOf r)
       | .Parameters p => .parameters (linkParametersOf p)
-      | .Unreachable un => .unreachable (linkAddressOf un.next_hop)
+      | .Unreachable un => .unreachable (linkAddressOf un.next_hop) un.silent
     | .answer a =>
       u = match a with
       | .Done => .answerDone

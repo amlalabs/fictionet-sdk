@@ -232,9 +232,9 @@ theorem places4_step {keeps : State → Draws4 → Prop} {H : Hosts} {ch : Choic
       exact places4_tail (a := a) (owed_outUnsent H ch { q with sent4 := [] } q₁ f why step) (List.prefix_refl _) rfl inv
   | outTooBig now f =>
       exact places4_tail (a := a) (owed_outTooBig H ch { q with sent4 := [] } q₁ now f step) (List.prefix_refl _) rfl inv
-  | linkUnreachable nextHop =>
+  | linkUnreachable nextHop silent =>
       exact places4_filter (fun f => decide (f.nextHop ≠ nextHop))
-        (owed_linkUnreachable H ch { q with sent4 := [] } q₁ nextHop step) inv
+        (owed_linkUnreachable H ch { q with sent4 := [] } q₁ nextHop silent step) inv
   | linkMtu l =>
       simp only [Draws4.next]
       split

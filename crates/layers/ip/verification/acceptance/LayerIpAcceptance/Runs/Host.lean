@@ -119,10 +119,10 @@ def _root_.FictionetSpec.Ip.Host.Whole.Ev.path : Whole.Ev → Option PathKey
 /-- The router of the static route the host uses at `t` to `destination` (RFC 1812 5.2.4.3, RFC 4632 5.1). -/
 def IpHost.router4 (pick : RoutePick) (st : IpHost) (t : Nat) (destination : List UInt8) :
     Option (BitVec 32) :=
-  pick.route4 (st.routes4.map toSpecRoute4) t (addr4 destination)
+  pick.route4 (st.tried4.map toSpecRoute4) t (addr4 destination)
 def IpHost.router6 (pick : RoutePick) (st : IpHost) (t : Nat) (destination : List UInt8) :
     Option (BitVec 128) :=
-  pick.route6 (st.routes6.map toSpecRoute6) t (addr6 destination)
+  pick.route6 (st.tried6.map toSpecRoute6) t (addr6 destination)
 
 /-- The host at `t` for the path `k`: the router of the static route to `k`'s destination takes the
 place of the default router. With it, `FirstHop` reads: on the link; else the Redirect of the path;
@@ -135,9 +135,11 @@ def IpHost.hostRouting (c₀ : Config) (pick : RoutePick) (st : IpHost) (t : Nat
 
 /-- The rule holds what `.routedWrap4` asks: the router is the longest-prefix route's to `k`'s own destination. -/
 theorem router4_longest (pick : RoutePick) (st : IpHost) (t : Nat) (d : List UInt8) :
-    LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 d) t (st.router4 pick t d) := pick.longest4 ..
+    LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 d) t (st.router4 pick t d) := by
+  simpa [IpHost.router4, LongestPrefixRoute4, mem_triedOrder] using pick.longest4 (st.tried4.map toSpecRoute4) t (addr4 d)
 theorem router6_longest (pick : RoutePick) (st : IpHost) (t : Nat) (d : List UInt8) :
-    LongestPrefixRoute6 (st.routes6.map toSpecRoute6) (addr6 d) t (st.router6 pick t d) := pick.longest6 ..
+    LongestPrefixRoute6 (st.routes6.map toSpecRoute6) (addr6 d) t (st.router6 pick t d) := by
+  simpa [IpHost.router6, LongestPrefixRoute6, mem_triedOrder] using pick.longest6 (st.tried6.map toSpecRoute6) t (addr6 d)
 
 /-- With no static route it is the host's own configuration. -/
 theorem hostRouting_no_routes {c₀ : Config} {pick : RoutePick} {st : IpHost} {t : Nat} {k : PathKey}

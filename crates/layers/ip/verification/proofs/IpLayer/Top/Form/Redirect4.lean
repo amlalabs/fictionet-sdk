@@ -56,7 +56,7 @@ structure IpEvolvedState.RedirectTaken (c₀ : Config) (st : IpEvolvedState) (no
     (taken.arrived.val = st.q.aged ∨ taken.arrived.val = now ∨ (st.q.aged = now ∧ taken.arrived.val ≤ now)) ∧
       st.Taking c₀ taken.arrived taken.asked (some p)
   path : ∃ clock : U64, clock.val = now ∧
-    sg = selectRoute4 st.routes4 (wireDestination4 ((payload4 p).drop 8)) clock ∧
+    sg = selectRoute4 st.tried4 (wireDestination4 ((payload4 p).drop 8)) clock ∧
     taken.quoted = st.takenQuote4 clock p ∧
     taken.gateway = st.takenFrom4 clock (redirectGateway4 p) (redirectGateway4 p)
 
@@ -80,7 +80,7 @@ def RedirectRerouted4 (c₀ : Config) (st : IpEvolvedState) (now : Nat) (paths' 
   List.Forall₂ (fun f f' => f'.bytes = f.bytes ∧ f'.tos = f.tos ∧ (f'.nextHop = f.nextHop ∨
     FirstHopWithStatic (st.hostConfig c₀) st.routes4 st.routes6 paths' now (Whole.frameKey f) f'.nextHop ∨
     ∃ (clock : U64) (source destination : U32), clock.val = now ∧
-      FirstHop (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) (selectRoute4 st.routes4 destination clock) none)
+      FirstHop (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) (selectRoute4 st.tried4 destination clock) none)
         (st.takenFrom4 clock source destination)) paths' (Whole.frameKey f) f'.nextHop)) owed owed'
 
 end IpLayerTop

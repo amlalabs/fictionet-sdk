@@ -206,7 +206,7 @@ def configuredSix (six : Whole.Six) (asked : IpAsked) : Whole.Six :=
 def Configured (c₀ : Config) (pick : RoutePick) (st : IpHost) (asked : IpAsked) (st' : IpHost) : Prop :=
   let st₁ : IpHost :=
     { st with
-      gateway4 := asked.gateway4, addrs4 := asked.addrs4.take addressPlaces, routes4 := asked.routes4, routes6 := asked.routes6
+      gateway4 := asked.gateway4, addrs4 := asked.addrs4.take addressPlaces, routes4 := asked.routes4, default4 := 0, routes6 := asked.routes6, default6 := 0
       q := { st.q with six := configuredSix st.q.six asked, gateway4 := RfcFormIpReading.ipGateway4 asked.gateway4 } }
   ∃ routes owed picked,
     (∀ e, e ∈ routes ↔ e ∈ st.q.paths.routes ∧ e.key.ipv6 = false ∧ RedirectStands c₀ pick st st₁ e) ∧

@@ -52,6 +52,8 @@ def tablesView {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (host : Host M A4 A6 R4 
   addresses6 := ⟨addresses6.val.take host.v6_len.val, configuredCidrs host.six⟩
   routes4 := routes4.val.take host.routes4_len.val
   routes6 := routes6.val.take host.routes6_len.val
+  default4 := host.default4.val
+  default6 := host.default6.val
   routeCount := (host.routes4_len.val, host.routes6_len.val)
   routeRoom := (host.route_limits.1.val, host.route_limits.2.val)
   addressRoom := (host.address_limits.1.val, host.address_limits.2.val)

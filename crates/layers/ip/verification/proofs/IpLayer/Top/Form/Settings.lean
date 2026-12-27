@@ -51,6 +51,8 @@ def IpAnyIpReading.view (reading : IpAnyIpReading) (c₀ : Config) (st : IpEvolv
   addresses6 := reading.addrs6
   routes4 := st.routes4
   routes6 := st.routes6
+  default4 := st.default4
+  default6 := st.default6
   redirect4 := reading.redirect
   stored := reading.stored
 

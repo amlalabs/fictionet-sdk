@@ -602,7 +602,7 @@ def ipReading :
           destination := ipAddrOf f.destination
           tos := f.tos.val
           nextHop := ipAddrOf f.next_hop })
-    | .record (.Unreachable u) => .unreachable (ipAddrOf u.next_hop)
+    | .record (.Unreachable u) => .unreachable (ipAddrOf u.next_hop) u.silent
     | .record (.Parameters l) => .linkParameters (ipLinkParametersOf l)
     | .record (.Address r) => .linkAddress (ipAddressReportOf r)
     | .never f => .unsent (ipSendRefusalOf f)

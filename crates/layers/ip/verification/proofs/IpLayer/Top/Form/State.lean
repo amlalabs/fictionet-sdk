@@ -42,7 +42,8 @@ address, the multicast groups it has joined, the IPv4 reassembly timeout set now
 IPv6 addresses it has places for (fixed when it was made: no step changes it), and the
 `Whole.State`. Each open reassembly keeps the deadline it was opened with
 (`Reassembly.deadline`), and each IPv4 identification row its own hold, so no older
-timeout is kept here. -/
+timeout is kept here. `default4` and `default6` are the places in `routes4` and `routes6` from which
+the default routes are tried. -/
 structure IpEvolvedState where
   anyIp : Bool
   groups4 : List U32
@@ -51,9 +52,34 @@ structure IpEvolvedState where
   gateway4 : U32
   addrs4 : List Cidr4
   routes4 : List routes.Route4
+  default4 : Nat
   routes6 : List routes.Route6
+  default6 : Nat
   places6 : Nat
   q : Whole.State
+
+/-- The routes in the order the host tries them. -/
+abbrev IpEvolvedState.tried4 (st : IpEvolvedState) : List routes.Route4 :=
+  triedOrder (·.prefix_len) st.default4 st.routes4
+abbrev IpEvolvedState.tried6 (st : IpEvolvedState) : List routes.Route6 :=
+  triedOrder (·.prefix_len) st.default6 st.routes6
+
+/-- Where the default routes are tried from after the event `ev` at `now`. Only the link's word that a router was silent moves
+it; that a lookup ended for another reason does not. -/
+def IpEvolvedState.passed4 (st : IpEvolvedState) (now : Nat) : Whole.Ev → Nat
+  | .linkUnreachable hop true => passedDefault
+      (fun r => decide (r.prefix_len = 0#u8 ∧ r.gateway ≠ 0#u32 ∧ now < r.expires_at.val))
+      (fun r => decide (natBytes 4 r.gateway.val = hop)) st.default4 st.routes4
+  | _ => st.default4
+def IpEvolvedState.passed6 (st : IpEvolvedState) (now : Nat) : Whole.Ev → Nat
+  | .linkUnreachable hop true => passedDefault
+      (fun r => decide (r.prefix_len = 0#u8 ∧ r.gateway ≠ 0#u128 ∧ now < r.expires_at.val))
+      (fun r => decide (natBytes 16 r.gateway.val = hop)) st.default6 st.routes6
+  | _ => st.default6
+
+/-- The host after an event that leaves it `q'`. -/
+abbrev IpEvolvedState.after (st : IpEvolvedState) (ev : Whole.Ev) (q' : Whole.State) : IpEvolvedState :=
+  { st with q := q', default4 := st.passed4 st.q.aged ev, default6 := st.passed6 st.q.aged ev }
 
 /-- The settings `c₀` the host was built with, with `any_ip` and the IPv4 reassembly
 timeout as they are now. -/
@@ -76,6 +102,8 @@ def IpEvolvedState.reconfigView (c₀ : Config) (st : IpEvolvedState) (addrs6 : 
   addresses6 := addrs6
   routes4 := st.routes4
   routes6 := st.routes6
+  default4 := st.default4
+  default6 := st.default6
   redirect4 := none
   stored := ⟨BitVec.ofNat 64 st.q.aged⟩
 

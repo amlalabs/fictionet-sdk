@@ -56,13 +56,13 @@ def hostConfigTaking (cfg : HostConfig) (taken : TakenAddress) : HostConfig :=
 /-- The host `st` takes in the IPv4 address `address` by its routes at the clock `at_`. -/
 def IpEvolvedState.takes4 (st : IpEvolvedState) (at_ : U64) (address : U32) : Bool :=
   st.anyIp && unicastSource4 address &&
-    (selectRoute4 st.routes4 address at_).any fun router =>
+    (selectRoute4 st.tried4 address at_).any fun router =>
       st.addrs4.any fun cidr => decide (cidr.address = router)
 
 /-- The host `st` takes in the IPv6 address `address` by its routes at the clock `at_`. -/
 def IpEvolvedState.takes6 (st : IpEvolvedState) (at_ : U64) (address : U128) : Bool :=
   st.anyIp && unicastSource6 address &&
-    (selectRoute6 st.routes6 address at_).any fun router =>
+    (selectRoute6 st.tried6 address at_).any fun router =>
       st.q.six.held.any fun held => held.1 == natBytes 16 router.val
 
 /-- A step may count `taken` as the host's own: the host takes the addresses in by its

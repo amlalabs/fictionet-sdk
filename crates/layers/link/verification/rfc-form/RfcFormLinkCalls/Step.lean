@@ -30,7 +30,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       -- "The link layer MUST NOT report a Destination Unreachable error to IP solely because there is no ARP cache entry
       -- for a destination" (RFC 1122 section 2.4). IP knows a failure by its address alone, so it would take one told
       -- after a new request for that of the packets that wait for the new lookup.
-      (∀ t target p r w, e = .request t target p r w → Up.unreachable target ∉ q.nd.owedUp)
+      (∀ t target p r w, e = .request t target p r w → ∀ silent, Up.unreachable target silent ∉ q.nd.owedUp)
   | .ipv6DisabledDrop b f, q' => c.bareIp = false ∧ q.nd.ipv6Disabled = true ∧
       Eth.Receives b (.ok f) ∧ (∃ data, f.payload = .typed etherTypeIPv6 data) ∧ q' = q
   | .tick t, q' => q.arp.clock ≤ t ∧ ∃ m, missedAt c q.nd t m ∧
@@ -44,7 +44,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       q' = { q with
         failed4 := (nextHop, min (2 ^ 64 - 1) (q.arp.clock + c.unreachableMs)) ::
           q.failed4.filter (fun row => row.1 != nextHop)
-        nd := { q.nd with owedUp := q.nd.owedUp ++ [.unreachable nextHop] } }
+        nd := { q.nd with owedUp := q.nd.owedUp ++ [.unreachable nextHop true] } }
   /-
   RFC 4291, verbatim:
 
@@ -152,7 +152,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       let gone := q.nd.setEntry t target none false
       (en.reach = .incomplete ∧ !(c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length)) ∧
           q' = { q.at t with nd := { gone with
-            owedUp := gone.owedUp ++ [Up.unreachable target.toList]
+            owedUp := gone.owedUp ++ [Up.unreachable target.toList false]
             missedDeadline := m } } ∨
         en.reach ≠ .incomplete ∧ q' = { q.at t with nd := { gone with missedDeadline := m } })
   | .dadNs t a opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
@@ -214,7 +214,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (q.nd.passesRouter c.resolutionOwedUp a ev = true → (q.nd.passedNud c t a ev).DefaultRouter router) ∧
       q' = { q.at t with nd := { q.nd.afterNud c t a ev router with missedDeadline := m } }
   | .resolve t a, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
-      q.nd.cache a = none ∧ ¬ q.nd.CoolingDown a t ∧ Up.unreachable a.toList ∉ q.nd.owedUp ∧
+      q.nd.cache a = none ∧ ¬ q.nd.CoolingDown a t ∧ (∀ silent, Up.unreachable a.toList silent ∉ q.nd.owedUp) ∧
       isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false ∧
       ∃ m, missedAt c q.nd t m ∧
       let r := nudStep none (.send (q.nd.routers a).isSome)

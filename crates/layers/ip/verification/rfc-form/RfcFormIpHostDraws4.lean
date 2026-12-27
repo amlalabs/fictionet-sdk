@@ -105,7 +105,7 @@ noncomputable def Draws4.next (H : Hosts) (ch : Choices) (q : State) (e : Ev) (q
   | .send4 .. => a.send (q'.sent4.drop q.sent4.length)
   | .out .. => a.out (q'.sent4.drop q.sent4.length)
   | .outUnsent .. | .outTooBig .. => { a with waiting := a.waiting.tail }
-  | .linkUnreachable nh =>
+  | .linkUnreachable nh _ =>
       { a with waiting := ((q.owed.zip a.waiting).filter fun p => decide (p.1.nextHop ≠ nh)).map (·.2) }
   | .linkMtu l =>
       if l.router = q.six.router then a

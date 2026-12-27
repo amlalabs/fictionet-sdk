@@ -184,7 +184,7 @@ def Starts (c₀ : Config) (room : Room) (st : IpHost) : Prop :=
   st.q.slots = room.slots ∧ st.q.ring = room.ring ∧ st.q.reassembly_data4 = some room.data ∧
     st.q.pmtu4.count = 61 ∧ st.q.pmtu6Slots = 61 ∧
   st.anyIp = c₀.any_ip ∧ st.groups4 = [] ∧ st.groups6 = [] ∧ st.timeout4 = c₀.reassembly_timeout_ms ∧
-    st.gateway4 = c₀.gateway4 ∧ st.addrs4 = [] ∧ st.routes4 = [] ∧ st.routes6 = [] ∧ st.clock = 0 ∧ st.errors4 = [] ∧
+    st.gateway4 = c₀.gateway4 ∧ st.addrs4 = [] ∧ st.routes4 = [] ∧ st.default4 = 0 ∧ st.routes6 = [] ∧ st.default6 = 0 ∧ st.clock = 0 ∧ st.errors4 = [] ∧
     st.picked = [] ∧ Whole.State.Initial st.q ∧ (st.hosts c₀).Start st.q ∧
     st.q.six = ⟨[], [], IpLayerSend.routerOf c₀.gateway6, none⟩
 

@@ -71,16 +71,16 @@ def Reasoned6 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Pro
     let cfg := hostConfigTaking (st.hostConfig c₀) address
     let told := fun p =>
       let answer : PathKey := ⟨true, destination6 p, source6 p, 0⟩
-      Told6 cfg st.q (∃ hop, OrderedFirstHopWithStatic cfg st.routes4 st.routes6 st.q.paths st.q.aged answer hop)
+      Told6 cfg st.q (∃ hop, OrderedFirstHopWithStatic cfg st.tried4 st.tried6 st.q.paths st.q.aged answer hop)
         (min (st.q.cfg6 cfg).mtu6 (st.q.paths.sendLimit (st.q.cfg6 cfg) answer)) ev
     match ev with
     | .recv6 p _ .none => Silent6 cfg st.q p ∨ SmallSlot6 cfg st.q p
     | .completeReasm6 k full _ .none =>
         Silent6 cfg (released st.q k) full ∨ SmallSlot6 cfg (released st.q k) full
-    | .expireReasm6 now k none => ∃ r, (k, r) ∈ st.q.reasm ∧ QuietEnd6 (st.hostConfig c₀) st.routes4 st.routes6 st.q now r
+    | .expireReasm6 now k none => ∃ r, (k, r) ∈ st.q.reasm ∧ QuietEnd6 (st.hostConfig c₀) st.tried4 st.tried6 st.q now r
     | .completeReasmFrag6 _ _ p .. | .icmp6 _ p .. | .completeReasmIcmp6 _ _ p .. => told p
     | .reject6 now p group e none | .completeReasmReject6 now _ p group e none =>
-        told [] ∧ (Unrecognized6 e → QuietError6 (st.hostConfig c₀) st.routes4 st.routes6 st.q now p group)
+        told [] ∧ (Unrecognized6 e → QuietError6 (st.hostConfig c₀) st.tried4 st.tried6 st.q now p group)
     | .icmp4 .. | .completeReasmIcmp4 .. | .handBack4 .. | .send4 .. | .send6 .. | .out .. | .advice .. => False
     | _ => told []
 
@@ -89,7 +89,7 @@ time of the event. If it ends no IPv4 reassembly, it may be the time of the last
 def OwedByRoute (c₀ : Config) (st st' : IpEvolvedState) (e : IpNativeRoutedEv) : Prop :=
   ∀ ev address, e.rule = some (ev, address) → ∀ more, st'.q.owed = st.q.owed ++ more → ∀ f ∈ more,
     ∃ now, (now = st.q.aged ∧ endsReasm4 ev = false ∨ ipNativeRoutedTime c₀ e = some now) ∧
-      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now
+      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) address) st.tried4 st.tried6 st.q.paths now
         (if byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes) f.nextHop
 
 /-- A step of the rules with its reason, whose messages go by their own routes. -/

@@ -220,8 +220,10 @@ def OtherStep (c₀ : Config) (st : IpHost) (ev : Whole.Ev) (st' : IpHost) : Pro
   ∃ q', Whole.Step (st.hostConfig c₀) ipChoices st.q ev q' ∧
     st' = { st with
       q := q'
+      default4 := st.passed4 st.clock ev
+      default6 := st.passed6 st.clock ev
       picked := match ev with
-        | .linkUnreachable hop => ((st.q.owed.zip st.picked).filter fun e => decide (e.1.nextHop ≠ hop)).map Prod.snd
+        | .linkUnreachable hop _ => ((st.q.owed.zip st.picked).filter fun e => decide (e.1.nextHop ≠ hop)).map Prod.snd
         | .outTooBig .. => st.picked.tail
         | _ => st.picked }
 

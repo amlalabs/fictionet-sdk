@@ -547,7 +547,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           held := if q.held = some k then none else q.held }
   | .advice sense k, q' => ∃ paths, AdviceReceived cfg q.paths sense k paths ∧ q' = { q with paths := paths }
   | .linkFailure f, q' => ∃ paths, LinkFailureReceived q.paths f paths ∧ q' = { q with paths := paths }
-  | .linkUnreachable nh, q' =>
+  | .linkUnreachable nh _, q' =>
       ∃ paths, (NextHopUnresolved q.paths nh paths ∧ (ch.oneRedirect4 = true → paths.failed = q.paths.failed)) ∧
         q' = { q with owed := q.owed.filter (fun f => decide (f.nextHop ≠ nh)), paths := paths }
   | .raise now k pmtu, q' => ∃ paths, PmtuRaised (q.cfg6 cfg) q.paths now k pmtu paths ∧ q' = { q with paths := paths }
@@ -812,7 +812,7 @@ def whole (H : Hosts) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
         | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link | .discardOverlap4 _ p link => [.input (.ipv4 p link)]
         | .recv6 p group _ | .reject6 _ p group .. | .icmp6 _ p group .. | .frag6 _ p group .. => [.input (.ipv6 p group)]
         | .linkFailure f => [.input (.failure f)]
-        | .linkUnreachable nh => [.unreachable nh]
+        | .linkUnreachable nh silent => [.unreachable nh silent]
         | .linkMtu l => [.linkParameters l]
         | .linkAddress r => [.linkAddress r]
         | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. | .outUnsent _ why => [.unsent why]

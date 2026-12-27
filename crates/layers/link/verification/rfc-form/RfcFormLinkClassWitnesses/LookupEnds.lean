@@ -61,7 +61,7 @@ structure AskedOnce (a : Ip6) (q : State) : Prop where
   looks : ∃ en, q.nd.cache a = some en ∧ en.reach = .incomplete
   once : q.nd.sent a = 1
   address : q.nd.own ≠ []
-  untold : Up.unreachable a.toList ∉ q.nd.owedUp
+  untold : ∀ silent, Up.unreachable a.toList silent ∉ q.nd.owedUp
 
 /-- An interface with an address has one assigned or one tested. -/
 theorem assigned_or_tested {n : NdState} (address : n.own ≠ []) :
@@ -110,9 +110,9 @@ theorem AskedOnce.step {e : Ev} (asked : AskedOnce a q) (between : BetweenFrames
 
 /-- **A host that sent one solicitation and then tells IP that the neighbor is unreachable is refused**, with an
 address assigned or tested, whatever it did between the solicitation and the word to IP. -/
-theorem one_solicitation_refused {es : List Ev} {router : Option Ip6} (asked : AskedOnce a q)
+theorem one_solicitation_refused {es : List Ev} {router : Option Ip6} {silent : Bool} (asked : AskedOnce a q)
     (between : ∀ e ∈ es, BetweenFrames a e) :
-    ¬ Rfc.Runs (fun start => start = q) (Step c) (es ++ [.up (.unreachable a.toList) router]) q' := by
+    ¬ Rfc.Runs (fun start => start = q) (Step c) (es ++ [.up (.unreachable a.toList silent) router]) q' := by
   intro run
   have kept : ∀ {es : List Ev} {q₁ : State}, (∀ e ∈ es, BetweenFrames a e) →
       Rfc.Runs (fun start => start = q) (Step c) es q₁ → AskedOnce a q₁ := by
@@ -129,7 +129,7 @@ theorem one_solicitation_refused {es : List Ev} {router : Option Ip6} (asked : A
     obtain ⟨rfl, last⟩ := List.append_inj' whole rfl
     obtain rfl := List.cons.inj last |>.1
     obtain ⟨pre, post, told, -⟩ := step
-    exact (kept between run).untold (told ▸ List.mem_append_right _ List.mem_cons_self)
+    exact (kept between run).untold _ (told ▸ List.mem_append_right _ List.mem_cons_self)
 
 end ClassWitnesses
 end Calls

@@ -115,7 +115,7 @@ private def ndAfterExhaustion (missed : Bool) : State :=
 private theorem nd_exhaustion_facts (missed : Bool) :
     (ndAfterExhaustion missed).nd.cache yLl = none ∧
     (ndAfterExhaustion missed).nd.failedUntil yLl = some 6000 ∧
-    (ndAfterExhaustion missed).nd.owedUp = [.unreachable yLl.toList] ∧
+    (ndAfterExhaustion missed).nd.owedUp = [.unreachable yLl.toList true] ∧
     (ndAfterExhaustion missed).nd.assigned xLl = true ∧
     (ndAfterExhaustion missed).nd.test xLl = none := by
   simp [ndAfterExhaustion, ndBeforeExhaustion, withEntry, NdState.afterNud, NdState.passedNud, NdState.passesRouter,
@@ -127,7 +127,7 @@ private theorem nd_exhaustion_facts (missed : Bool) :
 its cooldown while the local source remains assigned. -/
 theorem nd_exhaustion_starts_cooldown :
     ∃ q', Step Checks.x ndBeforeExhaustion (.nud 3000 yLl (.retransTimeout 3)) q' ∧
-      q'.nd.owedUp = [.unreachable yLl.toList] ∧ q'.nd.assigned xLl = true ∧
+      q'.nd.owedUp = [.unreachable yLl.toList true] ∧ q'.nd.assigned xLl = true ∧
       Step Checks.x q' (.sendRefused yLl.toList 64 .localNetwork) q' := by
   obtain ⟨missed, clock⟩ := exists_missedAt Checks.x ndBeforeExhaustion.nd 3000
   obtain ⟨cache, deadline, reports, source, -⟩ := nd_exhaustion_facts missed
@@ -182,11 +182,11 @@ private def placeTaken (owed : List Up) : State :=
 /-- **A host that resolves an address again while it owes IP the failure of the resolution before is refused**; once IP
 has it, the new one starts. -/
 theorem no_resolution_beside_its_failure :
-    (∀ t q', ¬ Step Checks.x (placeTaken [.unreachable yLl.toList]) (.resolve t yLl) q') ∧
+    (∀ t q', ¬ Step Checks.x (placeTaken [.unreachable yLl.toList true]) (.resolve t yLl) q') ∧
     ∃ q', Step Checks.x (placeTaken []) (.resolve 1000 yLl) q' := by
-  refine ⟨fun t q' step => step.2.2.2.2.2.1 (List.mem_singleton_self _), ?_⟩
+  refine ⟨fun t q' step => step.2.2.2.2.2.1 _ (List.mem_singleton_self _), ?_⟩
   obtain ⟨m, clock⟩ := exists_missedAt Checks.x (placeTaken []).nd 1000
-  exact ⟨_, Nat.zero_le _, rfl, rfl, rfl, (fun ⟨_, no, _⟩ => nomatch no), List.not_mem_nil, by decide +kernel,
+  exact ⟨_, Nat.zero_le _, rfl, rfl, rfl, (fun ⟨_, no, _⟩ => nomatch no), fun _ => List.not_mem_nil, by decide +kernel,
     by decide +kernel, by decide +kernel, m, clock, rfl⟩
 
 /-- A full queue preserves the pending entry and starts no failure cooldown. -/

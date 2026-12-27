@@ -166,8 +166,9 @@ inductive Up where
   | report (r : StackBoundary.AddressReport)
   | parameters (p : StackBoundary.LinkParameters)
   /-- Address resolution for this next hop failed: IP returns ICMP
-  destination unreachable, code 3, for each packet it queued for it. -/
-  | unreachable (nextHop : List UInt8)
+  destination unreachable, code 3, for each packet it queued for it. `silent`: no answer came to the solicitations or requests it
+  is owed; not when the link ended the lookup itself. -/
+  | unreachable (nextHop : List UInt8) (silent : Bool)
   /-- A SEND the link (or the layer below) can never carry out (RFC 1122 3.4). -/
   | sendRefused (f : StackBoundary.SendRefusal)
   /-- Answer to an API call that returns nothing beyond completion. -/
@@ -524,7 +525,7 @@ def NdState.act (n : NdState) (a : Ip6) (acts : List Action) (cap : Option Nat :
     routerPlaces := if removes then unlistRouter n.routerPlaces a else n.routerPlaces
     dest := if removes then n.dest.dropRouter a else n.dest
     owedUp := pushOwedUp cap n.owedUp
-      (if unreach then [Up.unreachable a.toList] else []) }
+      (if unreach then [Up.unreachable a.toList true] else []) }
 
 /-- `d` is a default router the host may select from its Default Router List
 (RFC 4861 section 6.3.6, `Host.SelectsRouter` over the routers listed):

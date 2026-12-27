@@ -51,7 +51,7 @@ private theorem arpProbeStep (t next : Nat) (attempts : List Nat)
       simpa [arpProbing] using congrArg (List.cons head) ih
   refine ⟨(arpProbing next (attempts ++ [next])).arp, false,
     ⟨onTime, by decide, ?_, Or.inl encoded, ?_, by simp [arpProbing]⟩,
-    ?_, rfl, (fun _ _ _ h => by cases h), Or.inr rfl, fun _ _ _ _ _ _ => List.not_mem_nil⟩
+    ?_, rfl, (fun _ _ _ h => by cases h), Or.inr rfl, fun _ _ _ _ _ _ _ => List.not_mem_nil⟩
   · rintro ⟨_, _, _, _, eq, group⟩
     change [192, 0, 2, 1] = _ at eq
     have first := (List.cons.inj eq).1
@@ -66,7 +66,7 @@ private theorem arpProbeStep (t next : Nat) (attempts : List Nat)
 open Link.Examples in
 private def arpCooling : State :=
   let q := arpProbing 3000 [0, 1000, 2000]
-  { q with failed4 := [(xIp, 6000)], nd := { q.nd with owedUp := [.unreachable xIp] } }
+  { q with failed4 := [(xIp, 6000)], nd := { q.nd with owedUp := [.unreachable xIp true] } }
 
 open Link.Examples in
 /-- Three spaced requests can reach the cooldown and queue an unreachable notice. -/
@@ -88,7 +88,7 @@ theorem arp_failure_reachable :
     · have expiry : min (2 ^ 64 - 1) (3000 + 3000) = 6000 := by decide +kernel
       change arpCooling = { arpProbing 3000 [0, 1000, 2000] with
         failed4 := (xIp, min (2 ^ 64 - 1) (3000 + 3000)) :: []
-        nd := { (arpProbing 3000 [0, 1000, 2000]).nd with owedUp := [.unreachable xIp] } }
+        nd := { (arpProbing 3000 [0, 1000, 2000]).nd with owedUp := [.unreachable xIp true] } }
       rw [expiry]; rfl
   have start : Rfc.Runs (fun q => q = State.initial Checks.y) (Step Checks.y) [] (arpProbing 0 []) :=
     .nil rfl
@@ -120,7 +120,7 @@ theorem resolution_reserve_preserves_fifo :
       ndDone.nd.cache yLl = none ∧
       Step resolutionReserve ndDone (.arpResolutionFailed xIp) arpDone ∧
       arpDone.ArpCoolingDown xIp ∧
-      arpDone.nd.owedUp = ordinaryReports ++ [.unreachable yLl.toList, .unreachable xIp] := by
+      arpDone.nd.owedUp = ordinaryReports ++ [.unreachable yLl.toList true, .unreachable xIp true] := by
   obtain ⟨missed, deadline⟩ := exists_missedAt resolutionReserve beforeReservedFailures.nd 3000
   let ndBase := (beforeReservedFailures.nd.setEntry 3000 yLl none false).act yLl
     [.addressUnreachable] resolutionReserve.resolutionOwedUp
@@ -132,7 +132,7 @@ theorem resolution_reserve_preserves_fifo :
       missedDeadline := missed } }
   let arpDone := { ndDone with
     failed4 := [(xIp, 6000)]
-    nd := { ndDone.nd with owedUp := ndDone.nd.owedUp ++ [Up.unreachable xIp] } }
+    nd := { ndDone.nd with owedUp := ndDone.nd.owedUp ++ [Up.unreachable xIp true] } }
   refine ⟨ndDone, arpDone, ?_, ?_, ?_, ?_, ?_⟩
   · refine ⟨by decide, Or.inr (Or.inr ⟨?_, ?_, ?_, ?_⟩), ?_, missed, deadline,
       fun h => by simp [NdState.passesRouter, beforeReservedFailures, arpProbing, State.initial] at h, ?_⟩
@@ -155,8 +155,8 @@ theorem resolution_reserve_preserves_fifo :
   · refine ⟨6000, by simp [arpDone], ?_⟩
     change 3000 < 6000
     decide
-  · change pushOwedUp (some 32) ordinaryReports [Up.unreachable yLl.toList] ++
-      [Up.unreachable xIp] = _
+  · change pushOwedUp (some 32) ordinaryReports [Up.unreachable yLl.toList true] ++
+      [Up.unreachable xIp true] = _
     have available : (some 32 : Option Nat).any (· ≤ ordinaryReports.length) = false := by decide
     simp only [pushOwedUp, available, Bool.false_eq_true, ite_false, List.append_assoc,
       List.singleton_append]
@@ -169,7 +169,7 @@ theorem ordinary_reports_stop_at_the_threshold :
 open Link.Examples in
 /-- The queued notice can be read and a send can be refused during cooldown. -/
 theorem arp_failure_reports_and_refuses :
-    (∃ q', Step Checks.y arpCooling (.up (.unreachable xIp)) q' ∧ q'.nd.owedUp = []) ∧
+    (∃ q', Step Checks.y arpCooling (.up (.unreachable xIp true)) q' ∧ q'.nd.owedUp = []) ∧
     Step Checks.y arpCooling (.sendRefused xIp 64 .localNetwork) arpCooling := by
   refine ⟨⟨_, ⟨[], [], rfl, rfl⟩, rfl⟩, ?_, rfl⟩
   apply Or.inr
@@ -181,7 +181,7 @@ open Link.Examples in
 /-- **A host that asks for an address again while it owes IP the failure of the lookup before is refused**, the hold over
 or not. -/
 theorem no_arp_request_beside_its_failure (t : Nat) (q' : State) : ¬ Step Checks.y arpCooling (arpProbeEvent t) q' :=
-  fun ⟨_, _, _, _, _, _, _, told⟩ => told _ _ _ _ _ rfl (List.mem_singleton_self _)
+  fun ⟨_, _, _, _, _, _, _, told⟩ => told _ _ _ _ _ rfl _ (List.mem_singleton_self _)
 
 open Link.Examples in
 /-- A fresh link cannot fabricate a failure for a next hop it never requested. -/

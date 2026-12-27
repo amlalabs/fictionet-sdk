@@ -114,11 +114,11 @@ private def firstMatch4List (dst : U32) (now : U64) : List routes.Route4 → Opt
 -- Refutes first-match mutant on `[10.0.0.0/8 -> 10.0.0.1, 10.1.2.0/24 -> 10.1.2.1]`
 -- for `dst = 10.1.2.5`, where LPM requires prefix length 24 (`10.1.2.1`), not 8.
 #rfc_acceptance IpLayerRoutes.lookup4_rfc
-  (witness := ⟨r4Ex, 2#usize, 167838213#u32, 0#u64, trivial⟩)
-  (mutant routes.lookup4 := fun s len dst now =>
+  (witness := ⟨r4Ex, 2#usize, 0#usize, 167838213#u32, 0#u64, trivial⟩)
+  (mutant routes.lookup4 := fun s len _ dst now =>
     ok (firstMatch4List dst now (s.val.take len.val)))
   (refutes := fun claim => by
-    obtain ⟨res, hr, hlpm⟩ := claim r4Ex 2#usize 167838213#u32 0#u64
+    obtain ⟨res, hr, hlpm⟩ := claim r4Ex 2#usize 0#usize 167838213#u32 0#u64
     dsimp only at hr
     have hval : firstMatch4List 167838213#u32 0#u64 (r4Ex.val.take (2#usize).val) = some 167772161#u32 := by
       decide
@@ -131,7 +131,7 @@ private def firstMatch4List (dst : U32) (now : U64) : List routes.Route4 → Opt
         ⟨by decide, by decide, by decide, by decide⟩
       revert h24; decide
     · revert hgw; decide)
-  (pin := 17209603365097395552)
+  (pin := 10125167779324866976)
 
 -- Behavioral mutant 2: performs full LPM on IPv6 routes but ignores `expires_at`.
 private def lpmIgnoreExpiry6List (dst : U128) : List routes.Route6 → Option (Nat × U128)
@@ -150,11 +150,11 @@ private def lpmIgnoreExpiry6List (dst : U128) : List routes.Route6 → Option (N
 -- Refutes ignore-expiry LPM mutant on an expired matching route (`expires_at = 50`,
 -- `now = 100`) where `LongestPrefixRoute6` requires `none`.
 #rfc_acceptance IpLayerRoutes.lookup6_rfc
-  (witness := ⟨r6Ex, 1#usize, 42540766411282592856903984951653826562#u128, 0#u64, trivial⟩)
-  (mutant routes.lookup6 := fun s len dst _ =>
+  (witness := ⟨r6Ex, 1#usize, 0#usize, 42540766411282592856903984951653826562#u128, 0#u64, trivial⟩)
+  (mutant routes.lookup6 := fun s len _ dst _ =>
     ok ((lpmIgnoreExpiry6List dst (s.val.take len.val)).map Prod.snd))
   (refutes := fun claim => by
-    obtain ⟨res, hr, hlpm⟩ := claim r6Ex 1#usize 42540766411282592856903984951653826562#u128 100#u64
+    obtain ⟨res, hr, hlpm⟩ := claim r6Ex 1#usize 0#usize 42540766411282592856903984951653826562#u128 100#u64
     dsimp only at hr
     have hval : (lpmIgnoreExpiry6List 42540766411282592856903984951653826562#u128
         (r6Ex.val.take (1#usize).val)).map Prod.snd = some 42540766411282592856903984951653826561#u128 := by
@@ -165,7 +165,7 @@ private def lpmIgnoreExpiry6List (dst : U128) : List routes.Route6 → Option (N
     subst hr_mem
     have hexp := hmatch.1
     revert hexp; decide)
-  (pin := 1808512906598312588)
+  (pin := 945723571517613610)
 
 -- Behavioral mutant 3: performs full unicast + LPM + own-gateway check but
 -- ignores `self.config.any_ip` (accepts routed unicast even when `any_ip = false`).
@@ -403,7 +403,7 @@ private theorem fixturePath
       change 1 ≤ 28 ∧ (0 : Nat) ≠ 4
       decide
     exact encoded.1 .badVersion bad)
-  (pin := 4140707454443004005)
+  (pin := 5821519308453664171)
 
 #rfc_acceptance IpLayerTop.prepared_size_refusal_rfc
   (witness := by

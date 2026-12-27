@@ -118,13 +118,13 @@ def LinkWaits (hop : List UInt8) : Prop := LinkNow s r fun q => Resolving q.stat
 /-- Link said, after the first `since` events of its record, that nobody answered for `hop`. On bare
 IP no hop is asked for. -/
 def Unanswered (since : Nat) (hop : List UInt8) : Prop :=
-  s.medium = .Ethernet ∧ ∃ e ∈ r.linkLog.drop since, .unreachable hop ∈ (linkRules s).up e
+  s.medium = .Ethernet ∧ ∃ e ∈ r.linkLog.drop since, ∃ silent, .unreachable hop silent ∈ (linkRules s).up e
 
 def pathOf (from_ to_ : List UInt8) (tos : Nat) : PathKey := ⟨to_.length = 16, from_, to_, tos⟩
 
 /-- `hop` is where a packet of this path goes first. -/
 def GoesTo (now : Nat) (path : PathKey) (hop : List UInt8) : Prop :=
-  IpNow s r fun st => OrderedFirstHopWithStatic (st.hostConfig s.ip) st.routes4 st.routes6 st.q.paths now path hop
+  IpNow s r fun st => OrderedFirstHopWithStatic (st.hostConfig s.ip) st.tried4 st.routes6 st.q.paths now path hop
 
 /-- How many ARP requests went for `hop` in the lookup that is open or ended last without an answer. Those before Link said
 that nobody answers, and till that ran out, are not counted, as in `ArpRetriesExhausted` of Link's rules. -/
@@ -407,7 +407,7 @@ def WaitsByAnyIp (now : Nat) (d : Datagram) : Prop :=
   isV6 d.source = false ∧ NotHeld s r (RfcFormIpReading.ipAddrOf d.source) ∧ ∃ hop,
     (IpNow s r fun st => ∃ (clock : U64) (source destination : U32), clock.val = now ∧ source.val = valueOf d.source ∧
       destination.val = valueOf d.to_.remote.address ∧ st.takes4 clock source = true ∧
-      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig s.ip) (st.takenFrom4 clock source destination)) st.routes4
+      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig s.ip) (st.takenFrom4 clock source destination)) st.tried4
         st.routes6 st.q.paths now
         (pathOf (RfcFormIpReading.ipAddrOf d.source) (RfcFormIpReading.ipAddrOf d.to_.remote.address) 0) hop) ∧
     (LinkWaits s r hop ∨ NoRequestYet s r now hop)

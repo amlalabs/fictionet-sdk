@@ -40,8 +40,8 @@ theorem owed_outTooBig (H : Hosts) (ch : Choices) (q q' : State) (now : Nat)
   obtain ⟨rest, ho, -, -, rfl⟩ := h
   exact ho
 
-theorem owed_linkUnreachable (H : Hosts) (ch : Choices) (q q' : State) (nextHop : List UInt8)
-    (h : HostStep H ch q (.linkUnreachable nextHop) q') :
+theorem owed_linkUnreachable (H : Hosts) (ch : Choices) (q q' : State) (nextHop : List UInt8) (silent : Bool)
+    (h : HostStep H ch q (.linkUnreachable nextHop silent) q') :
     q'.owed = q.owed.filter (fun f => decide (f.nextHop ≠ nextHop)) := by
   simp only [HostStep, Step] at h
   obtain ⟨_, -, rfl⟩ := h

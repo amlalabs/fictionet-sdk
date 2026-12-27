@@ -201,7 +201,7 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
     exact ⟨s, 0#u64, .Withdraw 0#u128, .new made, trivial⟩)
   (mutant discovery.Link.request := fun {_ _ _ _ _ _ _ _ _} _ s _ _ => ok s)
   (refutes := LinkRequested.deaf_refuted)
-  (pin := 14747665967986576711)
+  (pin := 10907286669844480323)
 
 #rfc_acceptance LinkLayerNdBridge.link_meets_rfc
   (witness := ⟨memory.Config.DEFAULT, defaultArenas, .Ethernet, defaultMac, defaultSources, MTU,
@@ -251,7 +251,7 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 4923215178612317065)
+  (pin := 4867500179368628728)
 
 #print axioms link_starts_net_default
 #print axioms LinkLayerNdBridge.link_meets_rfc

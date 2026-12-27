@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Host.StaticRouteSelection
+import IpLayer.Top.Form.Defaults
 import IpLayer.Top.Form.SelectRoute
 
 /-! What the IP host reads when it checks an owed message: its addresses, its
@@ -21,8 +22,17 @@ structure IpAdmissionView where
   addresses6 : Addresses6
   routes4 : List routes.Route4
   routes6 : List routes.Route6
+  /-- The places from which the default routes are tried: 0 when the routes were just set. -/
+  default4 : Nat := 0
+  default6 : Nat := 0
   redirect4 : Option (U32 × U32 × U8 × U32)
   stored : U64
+
+/-- The routes in the order the host tries them. -/
+abbrev IpAdmissionView.tried4 (view : IpAdmissionView) : List routes.Route4 :=
+  triedOrder (·.prefix_len) view.default4 view.routes4
+abbrev IpAdmissionView.tried6 (view : IpAdmissionView) : List routes.Route6 :=
+  triedOrder (·.prefix_len) view.default6 view.routes6
 
 /-- The host has the IPv4 address `address`. -/
 def IpAdmissionView.holds4 (view : IpAdmissionView) (address : U32) : Bool :=
@@ -44,7 +54,7 @@ def unicastSource6 (address : U128) : Bool :=
 selected for it at the stored clock names a held address. -/
 def IpAdmissionView.takes4 (view : IpAdmissionView) (address : U32) : Bool :=
   view.config.any_ip && unicastSource4 address &&
-    (selectRoute4 view.routes4 address view.stored).any view.holds4
+    (selectRoute4 view.tried4 address view.stored).any view.holds4
 
 /-- The host sends from the IPv4 address `source`: it holds it, or takes it in and
 it is no broadcast address of the host's networks (RFC 1122 3.2.1.3 (d), (e)). -/
@@ -56,7 +66,7 @@ on and the static route selected for it at the stored clock names a held address
 def IpAdmissionView.sends6 (view : IpAdmissionView) (source : U128) : Bool :=
   view.holds6 source ||
     (view.config.any_ip && unicastSource6 source &&
-      (selectRoute6 view.routes6 source view.stored).any view.holds6)
+      (selectRoute6 view.tried6 source view.stored).any view.holds6)
 
 /-- The source, destination and TOS that the octets of an IPv4 datagram name. -/
 def wireSource4 (bytes : List UInt8) : U32 := ⟨BitVec.ofNat 32 (v4Src bytes)⟩
@@ -89,7 +99,7 @@ def IpAdmissionView.nextHop4 (view : IpAdmissionView) (clock : U64)
     (source destination : U32) (tos : U8) : Option U32 :=
   if view.takes4 source && takenDirect4 view.addresses4 source destination then some destination
   else hop4WithStatic view.config view.addresses4 view.redirect4
-    (selectRoute4 view.routes4 destination clock) source destination tos
+    (selectRoute4 view.tried4 destination clock) source destination tos
 
 /-- The next hop at `clock` of an IPv4 datagram with these octets. -/
 def IpAdmissionView.hop4 (view : IpAdmissionView) (clock : U64) (bytes : List UInt8) : Option U32 :=
@@ -97,7 +107,7 @@ def IpAdmissionView.hop4 (view : IpAdmissionView) (clock : U64) (bytes : List UI
 
 /-- The IPv6 next hop at `clock`. -/
 def IpAdmissionView.nextHop6 (view : IpAdmissionView) (clock : U64) (destination : U128) : Option U128 :=
-  hop6Of ((selectRoute6 view.routes6 destination clock).getD view.config.gateway6) view.addresses6 destination
+  hop6Of ((selectRoute6 view.tried6 destination clock).getD view.config.gateway6) view.addresses6 destination
 
 /-- The next hop at `clock` of an IPv6 packet with these octets. -/
 def IpAdmissionView.hop6 (view : IpAdmissionView) (clock : U64) (bytes : List UInt8) : Option U128 :=
