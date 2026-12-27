@@ -10,6 +10,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Host_add4
+public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.Host_take_redirect4
 public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
 public import FictionetLayerIp.Groups.Ip_configure6_loop
@@ -340,10 +341,14 @@ def Stack.configure
       R MB) s s1
   if b
   then
-    let (redirect, host) ←
-      fictionet_layer_ip.Host.take_redirect4
+    let host ←
+      fictionet_layer_ip.Host.set_now
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self.ip.host self.last_now
+    let (redirect, host1) ←
+      fictionet_layer_ip.Host.take_redirect4
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) host self.last_now
     let (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, n, a4, i8, i9,
       a5, i10, i11, i12, i13, i14, i15, w, w1, w2) ←
       Stack.configure_loop0 addrs4 len4 self.link 0#usize
@@ -380,8 +385,8 @@ def Stack.configure
           prior_deferral := w2
         } addrs4 len4
     let broadcasts := Array.repeat 4#usize 0#u32
-    let (host1, link, broadcasts1, broadcast_count) ←
-      Stack.configure_loop1 addrs4 len4 { host with v4_len := 0#usize }
+    let (host2, link, broadcasts1, broadcast_count) ←
+      Stack.configure_loop1 addrs4 len4 { host1 with v4_len := 0#usize }
         {
           medium := m,
           receive_limit := i,
@@ -490,11 +495,11 @@ def Stack.configure
           last_deferral := w5,
           prior_deferral := w6
         } 0#usize
-    let host2 ← install_routes host1 routing
+    let host3 ← install_routes host2 self.last_now routing
     let i47 ←
       fictionet_layer_ip.Ip.configured
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) { self.ip with host := host2 }
+        R MB) { self.ip with host := host3 }
     let i48 ←
       fictionet_layer_ip.Ip.set_gateway4
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661

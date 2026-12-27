@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.Host_set_now
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,7 +36,7 @@ def Host.add_route6
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (route : routes.Route6) :
   Result (Bool × (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
@@ -53,14 +54,16 @@ def Host.add_route6
     let places1 ← Slice.update places self.routes6_len route
     let i2 ← self.routes6_len + 1#usize
     let t := as_mut_back places1
-    ok (true,
-      {
-        self
-          with
-          last6 := (0#u128, 0#u128, none),
-          routes6_len := i2,
-          last6_until := core.num.U64.MAX,
-          routes6 := t
-      })
+    let self1 ←
+      Host.set_now memoryMemoryInst
+        {
+          self
+            with
+            last6 := (0#u128, 0#u128, none),
+            routes6_len := i2,
+            last6_until := core.num.U64.MAX,
+            routes6 := t
+        } now
+    ok (true, self1)
 
 end fictionet_layer_ip

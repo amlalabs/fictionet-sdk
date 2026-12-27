@@ -2,6 +2,7 @@
 module
 public import FictionetLayerIp.Groups.Host_add_route6
 import all FictionetLayerIp.Groups.Host_add_route6
+public import FictionetLayerIpCounted.Host_set_now
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,7 +26,7 @@ def Host.add_route6
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (route : routes.Route6) :
   C (Bool × (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
@@ -44,15 +45,17 @@ def Host.add_route6
     let places1 ← _root_.Counted.lift (Slice.update places self.routes6_len route)
     let i2 ← _root_.Counted.lift (self.routes6_len + 1#usize)
     let t := as_mut_back places1
-    _root_.Counted.C.pure (true,
-      {
-        self
-          with
-          last6 := (0#u128, 0#u128, none),
-          routes6_len := i2,
-          last6_until := core.num.U64.MAX,
-          routes6 := t
-      })
+    let self1 ←
+      Host.set_now memoryMemoryInst
+        {
+          self
+            with
+            last6 := (0#u128, 0#u128, none),
+            routes6_len := i2,
+            last6_until := core.num.U64.MAX,
+            routes6 := t
+        } now
+    _root_.Counted.C.pure (true, self1)
 
 theorem Host.add_route6.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -65,9 +68,10 @@ theorem Host.add_route6.up
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (route : routes.Route6)  :
-    Up (fictionet_layer_ip.Host.add_route6 memoryMemoryInst self route) (Host.add_route6 memoryMemoryInst self route) := by
+    Up (fictionet_layer_ip.Host.add_route6 memoryMemoryInst self now route) (Host.add_route6 memoryMemoryInst self now route) := by
+  have := @fictionet_layer_ip.Counted.Host.set_now.up
   unfold fictionet_layer_ip.Host.add_route6 Host.add_route6
   count_walk
 
@@ -82,9 +86,10 @@ theorem Host.add_route6.down
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (route : routes.Route6)  :
-    Down (fictionet_layer_ip.Host.add_route6 memoryMemoryInst self route) (Host.add_route6 memoryMemoryInst self route) := by
+    Down (fictionet_layer_ip.Host.add_route6 memoryMemoryInst self now route) (Host.add_route6 memoryMemoryInst self now route) := by
+  have := @fictionet_layer_ip.Counted.Host.set_now.down
   unfold fictionet_layer_ip.Host.add_route6 Host.add_route6
   count_walk
 
@@ -99,10 +104,10 @@ theorem Host.add_route6.erase
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (route : routes.Route6)  :
-    Erases (fictionet_layer_ip.Host.add_route6 memoryMemoryInst self route) (Host.add_route6 memoryMemoryInst self route) :=
-  Erases.of (Host.add_route6.up memoryMemoryInst self route) (Host.add_route6.down memoryMemoryInst self route)
+    Erases (fictionet_layer_ip.Host.add_route6 memoryMemoryInst self now route) (Host.add_route6 memoryMemoryInst self now route) :=
+  Erases.of (Host.add_route6.up memoryMemoryInst self now route) (Host.add_route6.down memoryMemoryInst self now route)
 
 end fictionet_layer_ip.Counted
 

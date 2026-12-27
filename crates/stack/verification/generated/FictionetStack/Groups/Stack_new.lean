@@ -60,16 +60,12 @@ def Stack.new
       match o1 with
       | none => ok none
       | some ip =>
-        let link1 ←
-          fictionet_layer_link.Link.advance
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-            link initial_now_ms
         let a1 := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4
         let a2 := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
         let (_, stack) ←
           Stack.configure
             {
-              last_now := initial_now_ms,
+              last_now := 0#u64,
               link_due := core.num.U64.MAX,
               config_gen := 1#u64,
               generation := 0#u64,
@@ -77,11 +73,15 @@ def Stack.new
               addresses :=
                 fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE,
               sizes := (0#usize, 0#usize),
-              link := link1,
+              link,
               ip,
               turn := fictionet_core.layer.Turn.First,
               lookups := Lookups.Last
             } a1 0#usize a2 0#usize fictionet_layer_ip.given.Routing.NONE
-        ok (some stack)
+        let l ←
+          fictionet_layer_link.Link.advance
+            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+            stack.link initial_now_ms
+        ok (some { stack with last_now := initial_now_ms, link := l })
 
 end fictionet_stack

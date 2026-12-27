@@ -2,6 +2,7 @@
 module
 public import FictionetLayerIp.Groups.Host_add_route4
 import all FictionetLayerIp.Groups.Host_add_route4
+public import FictionetLayerIpCounted.Host_set_now
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,7 +26,7 @@ def Host.add_route4
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (route : routes.Route4) :
   C (Bool × (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
@@ -44,15 +45,17 @@ def Host.add_route4
     let places1 ← _root_.Counted.lift (Slice.update places self.routes4_len route)
     let i2 ← _root_.Counted.lift (self.routes4_len + 1#usize)
     let t := as_mut_back places1
-    _root_.Counted.C.pure (true,
-      {
-        self
-          with
-          last4 := (0#u32, none),
-          routes4_len := i2,
-          last4_until := core.num.U64.MAX,
-          routes4 := t
-      })
+    let self1 ←
+      Host.set_now memoryMemoryInst
+        {
+          self
+            with
+            last4 := (0#u32, none),
+            routes4_len := i2,
+            last4_until := core.num.U64.MAX,
+            routes4 := t
+        } now
+    _root_.Counted.C.pure (true, self1)
 
 theorem Host.add_route4.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -65,9 +68,10 @@ theorem Host.add_route4.up
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (route : routes.Route4)  :
-    Up (fictionet_layer_ip.Host.add_route4 memoryMemoryInst self route) (Host.add_route4 memoryMemoryInst self route) := by
+    Up (fictionet_layer_ip.Host.add_route4 memoryMemoryInst self now route) (Host.add_route4 memoryMemoryInst self now route) := by
+  have := @fictionet_layer_ip.Counted.Host.set_now.up
   unfold fictionet_layer_ip.Host.add_route4 Host.add_route4
   count_walk
 
@@ -82,9 +86,10 @@ theorem Host.add_route4.down
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (route : routes.Route4)  :
-    Down (fictionet_layer_ip.Host.add_route4 memoryMemoryInst self route) (Host.add_route4 memoryMemoryInst self route) := by
+    Down (fictionet_layer_ip.Host.add_route4 memoryMemoryInst self now route) (Host.add_route4 memoryMemoryInst self now route) := by
+  have := @fictionet_layer_ip.Counted.Host.set_now.down
   unfold fictionet_layer_ip.Host.add_route4 Host.add_route4
   count_walk
 
@@ -99,10 +104,10 @@ theorem Host.add_route4.erase
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (route : routes.Route4)  :
-    Erases (fictionet_layer_ip.Host.add_route4 memoryMemoryInst self route) (Host.add_route4 memoryMemoryInst self route) :=
-  Erases.of (Host.add_route4.up memoryMemoryInst self route) (Host.add_route4.down memoryMemoryInst self route)
+    Erases (fictionet_layer_ip.Host.add_route4 memoryMemoryInst self now route) (Host.add_route4 memoryMemoryInst self now route) :=
+  Erases.of (Host.add_route4.up memoryMemoryInst self now route) (Host.add_route4.down memoryMemoryInst self now route)
 
 end fictionet_layer_ip.Counted
 
