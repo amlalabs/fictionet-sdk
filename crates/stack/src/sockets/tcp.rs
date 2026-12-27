@@ -811,6 +811,15 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         state_of(self.host.row_state(at))
     }
 
+    /// Whether the other end acknowledged the SYN of the connection on the
+    /// socket `h`; false when `h` names no live socket.
+    pub(super) fn syn_acknowledged(&self, h: TcpHandle) -> bool {
+        match self.row_of(h) {
+            Ok(at) => self.host.row_syn_acknowledged(at),
+            Err(_) => false,
+        }
+    }
+
     /// The socket at `at` as its user reads it.
     #[allow(
         clippy::inline_always,

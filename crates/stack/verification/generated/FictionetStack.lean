@@ -357,6 +357,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets_state_at
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 public import FictionetStack.Groups.sockets_tcp_TcpStatus
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_status
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_syn_acknowledged
 public import FictionetStack.Groups.sockets_tcp_MAX_ACK_DELAY_MS
 public import FictionetStack.Groups.sockets_tcp_ack_delay_ms
 public import FictionetStack.Groups.time_Duration_total_micros

@@ -896,8 +896,9 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// The connection the listener took, once its handshake is done.
     ///
     /// While the listener's row is in LISTEN or SYN-RECEIVED this gives
-    /// `Ok(None)`; a handshake the peer reset puts the same row back in
-    /// LISTEN. Once the connection is past the handshake the row is handed
+    /// `Ok(None)`, and so while the row's own SYN is not acknowledged; a
+    /// handshake the peer reset puts the same row back in LISTEN. Once the
+    /// connection is past the handshake the row is handed
     /// over as the [`TcpStream`], also when the peer has closed or reset it
     /// since: what it sent is read first, then the end, as on Linux. Only a
     /// connection that timed out with nothing unread is not handed over.

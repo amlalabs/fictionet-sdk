@@ -125,6 +125,23 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
+    /// Whether the other end acknowledged the SYN of the connection on row
+    /// `at`: its handshake is over (RFC 9293 section 3.10.7.4, "If SND.UNA <
+    /// SEG.ACK =< SND.NXT, then enter ESTABLISHED state"). A row closed in
+    /// SYN-RECEIVED is in FIN-WAIT-1 before that (section 3.10.4). False in
+    /// CLOSED and LISTEN, where no SYN went.
+    #[inline]
+    #[must_use]
+    pub fn row_syn_acknowledged(&self, at: usize) -> bool {
+        match self.rows.row(at) {
+            Some(row) => {
+                !matches!(row.incarnation.state, State::Closed | State::Listen)
+                    & (row.incarnation.send.una > row.incarnation.send.iss)
+            }
+            None => false,
+        }
+    }
+
     /// Whether a row is in use (`Conn::in_use`) or a reset is owed for a
     /// segment. It is false for a new host, its set up calls included, and
     /// for one whose rows all settled ([`Self::settle`]) and whose resets

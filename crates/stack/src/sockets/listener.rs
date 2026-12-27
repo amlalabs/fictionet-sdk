@@ -42,7 +42,9 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     /// The connection made on `listener`, if one is: its row is handed over
     /// and the listener goes on on a fresh row, or on none while no row is
     /// free or TCP has no name left. A row still in LISTEN or SYN-RECEIVED
-    /// gives `None`. A CLOSED row with nothing to hand over (no octet, and
+    /// gives `None`, and so does any row whose own SYN is not acknowledged:
+    /// one closed in SYN-RECEIVED is in FIN-WAIT-1 before its handshake is
+    /// over (RFC 9293 section 3.10.4). A CLOSED row with nothing to hand over (no octet, and
     /// no end that only a finished handshake has; a timeout may have ended
     /// one) listens again. A listener with no row asks for a fresh one.
     ///
@@ -74,6 +76,7 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
                     Err(e) => Err(listen_refusal(e)),
                 }
             }
+            state if !matches!(state, State::Closed) && !self.tcp.syn_acknowledged(h) => Ok(None),
             _ => {
                 listener.row = self.listen_fresh(listener.local, &listener.options);
                 Ok(Some(h))
