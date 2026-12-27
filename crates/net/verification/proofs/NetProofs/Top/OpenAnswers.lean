@@ -21,9 +21,9 @@ theorem listen_with_returns {p : PublicProfile} {T : Type} {into : core.convert.
   obtain ⟨dev, live⟩ := reached.live
   rw [native_runs_meet.listenWith, converted, Std.bind_ok]
   refine on_new_tcp_returns live fun made h minted _ live => ?_
-  obtain ⟨answer, tcp, run⟩ := live.returns (.listen h minted (stackListenEndpoint named)) rfl trivial
+  obtain ⟨answer, tcp, run⟩ := live.returns (.listen h minted named) rfl trivial
   have left : Live (stateOf (withTcp made tcp) dev) := live.step (.listen h minted _ answer tcp run)
-  have run : sockets.tcp_calls.TcpSockets.listen p.tcp made.sockets.tcp h (stackListenEndpoint named) =
+  have run : sockets.tcp_calls.TcpSockets.listen p.tcp made.sockets.tcp h named =
     ok (answer, tcp) := run
   rw [run, Std.bind_ok]
   exact ⟨_, _, rfl, left⟩
@@ -39,12 +39,12 @@ private theorem connect_answers {p : PublicProfile} {T S : Type} {toRemote : cor
   rw [native_runs_meet.connectWith, converted, Std.bind_ok, convertedLocal, Std.bind_ok]
   refine on_new_tcp_returns live fun made h minted same live => ?_
   obtain ⟨answer, tcp, cx, run⟩ := live.returns
-    (.connect h minted (stackEndpoint remote) (stackListenEndpoint named)) rfl
+    (.connect h minted remote named) rfl
     (fun zero => by change PortsLeft made.iface.core.cx; rw [same]; exact ports zero)
   have left : Live (stateOf { withTcp made tcp with iface := { core := { made.iface.core with cx } } } dev) :=
     live.step (.connect h minted _ _ answer tcp cx run)
-  have run : sockets.tcp_calls.TcpSockets.connect p.tcp made.sockets.tcp h made.iface.core.cx made.iface.core.stack (stackEndpoint remote)
-    (stackListenEndpoint named) = ok (answer, tcp, cx) := run
+  have run : sockets.tcp_calls.TcpSockets.connect p.tcp made.sockets.tcp h made.iface.core.cx made.iface.core.stack remote
+    named = ok (answer, tcp, cx) := run
   rw [run, Std.bind_ok]
   exact ⟨_, _, rfl, left⟩
 
@@ -73,9 +73,9 @@ theorem bind_udp_with_returns {p : PublicProfile} {T : Type} {into : core.conver
   obtain ⟨dev, live⟩ := reached.live
   rw [native_runs_meet.bindUdpWith, converted, Std.bind_ok]
   refine on_new_udp_returns live fun made h minted live => ?_
-  obtain ⟨answer, next, run⟩ := live.returns (.bindUdp h minted (stackListenEndpoint named)) rfl addresses
+  obtain ⟨answer, next, run⟩ := live.returns (.bindUdp h minted named) rfl addresses
   have left : Live (stateOf (withSockets made next) dev) := live.step (.bindUdp h minted _ answer next run)
-  have run : iface.InterfaceOf.bind_udp p.tcp p.udp made.iface.core made.sockets h (stackListenEndpoint named) =
+  have run : iface.InterfaceOf.bind_udp p.tcp p.udp made.iface.core made.sockets h named =
     ok (answer, next) := run
   rw [run, Std.bind_ok]
   exact ⟨_, _, rfl, left⟩
@@ -118,8 +118,8 @@ theorem bind_udp_with_binds {p : PublicProfile} {T : Type} {into : core.convert.
     options.hop_limit ≠ some 0#u8 ∧ NoUdp n socket.h ∧
     UdpIs left socket.h fun s => s.is_open = true ∧ s.endpoint.port ≠ 0#u16 ∧
       (named.port ≠ 0#u16 → s.endpoint.port = named.port) ∧
-      (s.endpoint.address = (stackListenEndpoint named).address ∨
-        s.endpoint.address = none ∧ ∃ a, (stackListenEndpoint named).address = some a ∧ Unspecified a) := by
+      (s.endpoint.address = named.address ∨
+        s.endpoint.address = none ∧ ∃ a, named.address = some a ∧ Unspecified a) := by
   obtain ⟨dev, m, first, _⟩ := reached.live
   obtain ⟨⟨_, _, _, _, turned⟩, names⟩ := bind_udp_with_names first ran
   have fresh := no_udp first names.tag turned.read turned.was turned.unnamed

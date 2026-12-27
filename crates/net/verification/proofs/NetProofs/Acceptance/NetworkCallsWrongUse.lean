@@ -49,7 +49,7 @@ def squats : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => ok 
 def deafTcp : NetworkCalls :=
   { nativeNetwork with
     learnNeighbour4 := fun p n address link => do
-      let (stack, told) ← Stack.learn_neighbour4 (ofSockets p) n.iface.core.stack n.sockets (number4 address) link
+      let (stack, told) ← Stack.learn_neighbour4 (ofSockets p) n.iface.core.stack n.sockets (number4 address.octets) link
       ok { withStack n stack with sockets := { n.sockets with udp := told.udp } } }
 
 abbrev Lo := OwnedLoopbackNet
@@ -76,7 +76,7 @@ private theorem holding_ones {p : PublicProfile} (n : NetOf p) (v4 : Std.Array f
       (by simp [Array.val_to_slice, Array.repeat_val]) (by simp [Array.val_to_slice, Array.repeat_val]) rfl]
   exact Bool.rec (motive := fun held => (if held then ok true else ok false) = ok held) rfl rfl _
 
-private def one_ : IpAddress := .Ipv4 { octets := Array.repeat 4#usize 1#u8 }
+private def one_ : addresses.Address := .V4 (Array.repeat 4#usize 1#u8)
 
 theorem refusesAll_refuted : ¬ AddressesMeetTheirUse refusesAll := by
   intro meets
@@ -129,7 +129,7 @@ theorem deafTcp_refuted : ¬ NeighbourMeetsItsUse deafTcp := by
   let address : fictionet_net.core.net.ip_addr.Ipv4Addr := { octets := Array.repeat 4#usize 1#u8 }
   let link : fictionet_net.wire.EthernetAddress := Array.repeat 6#usize 2#u8
   obtain ⟨stack, told, ran⟩ := PublicAsk.learnNeighbour4_returns first (start.tablesKept first).link
-    (number4 address) link
+    (number4 address.octets) link
   obtain ⟨_, _, ip, learned, ipTold, told_, _⟩ := StackEffect.learn_neighbour4_ran ran
   obtain ⟨_, _, _, unblocks, _⟩ := StackEffect.socket_unblocked_ran told_
   -- The same network, with a segment put off.

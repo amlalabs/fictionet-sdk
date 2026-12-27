@@ -1,4 +1,4 @@
-import NetProofs.Lemmas.Calls.Endpoints
+import NetProofs.Lemmas.Calls.Base
 import NetProofs.Lemmas.Calls.SettingsError
 import StackProofs.Effect.AddTcp
 import StackProofs.Effect.InterfaceContext
@@ -25,8 +25,8 @@ private theorem connectError_eq (e : sockets.tcp.ConnectError) :
   cases e <;> rfl
 
 /-- `net.connect_with(remote, local, options)` is these calls, whether or not they return. -/
-theorem connect_with_eq {p : PublicProfile} {T S : Type} (intoRemote : core.convert.Into T fictionet_net.wire.IpEndpoint)
-    (into : core.convert.Into S fictionet_net.wire.IpListenEndpoint) (n : NetOf p) (remote : T) («local» : S)
+theorem connect_with_eq {p : PublicProfile} {T S : Type} (intoRemote : core.convert.Into T sockets.Endpoint)
+    (into : core.convert.Into S sockets.ListenEndpoint) (n : NetOf p) (remote : T) («local» : S)
     (options : sockets.tcp.TcpOptions) :
     fictionet_net.net.Net.connect_with p.tcp p.udp intoRemote into n remote «local» options = (do
       let to_ ← intoRemote.into remote
@@ -42,8 +42,8 @@ theorem connect_with_eq {p : PublicProfile} {T S : Type} (intoRemote : core.conv
           let left ← sockets.SocketSet.remove_tcp p.tcp p.udp { made.sockets with tcp := set.2 } h
           ok (.Err (tcpSettingsError e), { made with sockets := left.2 })
         | .Ok _ => do
-          let opened ← sockets.tcp_calls.TcpSockets.connect p.tcp set.2 h made.iface.core.cx made.iface.core.stack (stackEndpoint to_)
-            (stackListenEndpoint named)
+          let opened ← sockets.tcp_calls.TcpSockets.connect p.tcp set.2 h made.iface.core.cx made.iface.core.stack to_
+            named
           match opened.1 with
           | .Err e => do
             let left ← sockets.SocketSet.remove_tcp p.tcp p.udp { made.sockets with tcp := opened.2.1 } h
@@ -52,10 +52,8 @@ theorem connect_with_eq {p : PublicProfile} {T S : Type} (intoRemote : core.conv
   unfold fictionet_net.net.Net.connect_with
   congr 1
   funext to_
-  simp only [endpoint_into_eq, Std.bind_ok]
   congr 1
   funext named
-  simp only [listen_endpoint_into_eq, Std.bind_ok]
   congr 1
   funext ⟨r, made⟩
   cases r with
@@ -85,8 +83,8 @@ theorem connect_with_eq {p : PublicProfile} {T S : Type} (intoRemote : core.conv
 each path the code takes. `to_` and `named` are the endpoints the user named. `h` is the row
 `addTcp` gave, and its tag is not 0 (`minted`). A refused row is given to `removeTcp`, whose answer
 (`removed`) the code does not read. -/
-inductive ConnectCalls {p : PublicProfile} (to_ : fictionet_net.wire.IpEndpoint)
-    (named : fictionet_net.wire.IpListenEndpoint) (options : sockets.tcp.TcpOptions)
+inductive ConnectCalls {p : PublicProfile} (to_ : sockets.Endpoint)
+    (named : sockets.ListenEndpoint) (options : sockets.tcp.TcpOptions)
     (before : p.State) : {after : p.State} → PublicTrace p before after →
       core.result.Result fictionet_net.net.handles.TcpStream fictionet_net.net.error.Error → Prop
   /-- No row is free. -/
@@ -111,7 +109,7 @@ inductive ConnectCalls {p : PublicProfile} (to_ : fictionet_net.wire.IpEndpoint)
       ConnectCalls to_ named options before
         (.cons (.addTcp (.Ok h) next added)
           (.cons (.setTcpOptions h minted options (.Ok ()) kept changed)
-            (.cons (.connect h minted (stackEndpoint to_) (stackListenEndpoint named) (.Err e) tried context asked)
+            (.cons (.connect h minted to_ named (.Err e) tried context asked)
               (one (.removeTcp h minted removed last remove)))))
         (.Err (connectError e))
   /-- Taken: the user holds the added row, connecting. -/
@@ -120,14 +118,14 @@ inductive ConnectCalls {p : PublicProfile} (to_ : fictionet_net.wire.IpEndpoint)
       ConnectCalls to_ named options before
         (.cons (.addTcp (.Ok h) next added)
           (.cons (.setTcpOptions h minted options (.Ok ()) kept changed)
-            (one (.connect h minted (stackEndpoint to_) (stackListenEndpoint named) (.Ok ()) last context asked))))
+            (one (.connect h minted to_ named (.Ok ()) last context asked))))
         (.Ok { h })
 
 /-- The endpoints are read by `intoRemote` and `into` first. Then, whatever
 `net.connect_with(remote, local, options)` answered, it made the stack calls of one of the cases and
 nothing else, and they leave the network it left. -/
-theorem connect_with {p : PublicProfile} {T S : Type} {intoRemote : core.convert.Into T fictionet_net.wire.IpEndpoint}
-    {into : core.convert.Into S fictionet_net.wire.IpListenEndpoint} {remote : T} {«local» : S}
+theorem connect_with {p : PublicProfile} {T S : Type} {intoRemote : core.convert.Into T sockets.Endpoint}
+    {into : core.convert.Into S sockets.ListenEndpoint} {remote : T} {«local» : S}
     {n n' : NetOf p} {dev : p.D} {options : sockets.tcp.TcpOptions}
     {answer : core.result.Result fictionet_net.net.handles.TcpStream fictionet_net.net.error.Error}
     (ran : fictionet_net.net.Net.connect_with p.tcp p.udp intoRemote into n remote «local» options = ok (answer, n')) :
@@ -136,9 +134,7 @@ theorem connect_with {p : PublicProfile} {T S : Type} {intoRemote : core.convert
         ConnectCalls to_ named options (stateOf n dev) calls answer := by
   unfold fictionet_net.net.Net.connect_with at ran
   obtain ⟨to_, convertedRemote, ran⟩ := Counted.bind_ok_inv ran
-  simp only [endpoint_into_eq, Std.bind_ok] at ran
   obtain ⟨named, converted, ran⟩ := Counted.bind_ok_inv ran
-  simp only [listen_endpoint_into_eq, Std.bind_ok] at ran
   refine ⟨to_, named, convertedRemote, converted, ?_⟩
   obtain ⟨⟨r, next⟩, added, ran⟩ := Counted.bind_ok_inv ran
   cases r with

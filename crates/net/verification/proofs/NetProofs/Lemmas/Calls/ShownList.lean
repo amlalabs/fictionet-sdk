@@ -12,36 +12,27 @@ set_option autoImplicit false
 
 namespace NetCalls
 
-/-- An address of the stack as the user reads it: the same family, the same octets. -/
-def shownAddress : addresses.Address → fictionet_net.wire.IpAddress
-  | .V4 octets => .Ipv4 { octets }
-  | .V6 octets => .Ipv6 { octets }
-
 /-- An address and its prefix length as the user reads them. -/
 def shownCidr (cidr : fictionet_layer_ip.given.GivenCidr) : fictionet_net.wire.IpCidr :=
-  { address := shownAddress cidr.address, prefix_len := cidr.prefix_len }
+  { address := cidr.address, prefix_len := cidr.prefix_len }
 
 /-- A route as the user reads it: its network, its router, and its two
 optional times. -/
 def shownRoute (route : fictionet_layer_ip.given.GivenRoute) : fictionet_net.iface.types.Route :=
   { cidr := shownCidr route.cidr
-    via_router := shownAddress route.via_router
+    via_router := route.via_router
     preferred_until := route.preferred_until.map fun micros => { micros }
     expires_at := route.expires_at.map fun micros => { micros } }
 
-theorem ip_of_eq (a : addresses.Address) : fictionet_net.iface.ip_of a = ok (shownAddress a) := by
-  cases a <;> simp [fictionet_net.iface.ip_of, shownAddress, fictionet_net.core.net.ip_addr.Ipv4Addr.from_octets,
-    fictionet_net.core.net.ip_addr.Ipv6Addr.from_octets]
-
 theorem cidr_of_eq (cidr : fictionet_layer_ip.given.GivenCidr) : fictionet_net.iface.cidr_of cidr = ok (shownCidr cidr) := by
-  simp [fictionet_net.iface.cidr_of, ip_of_eq, fictionet_net.wire.IpCidr.of_parts, shownCidr]
+  simp [fictionet_net.iface.cidr_of, fictionet_net.wire.IpCidr.of_parts, shownCidr]
 
 theorem instant_of_eq (t : Option I64) : fictionet_net.iface.instant_of t = ok (t.map fun micros => { micros }) := by
   cases t <;> simp [fictionet_net.iface.instant_of, time.Instant.from_micros]
 
 theorem route_of_eq (route : fictionet_layer_ip.given.GivenRoute) :
     fictionet_net.iface.route_of route = ok (shownRoute route) := by
-  simp [fictionet_net.iface.route_of, cidr_of_eq, ip_of_eq, instant_of_eq, shownRoute]
+  simp [fictionet_net.iface.route_of, cidr_of_eq, instant_of_eq, shownRoute]
 
 /-- A loop that converts each entry and puts it at the end of a list with room
 for all of them returns the list with every entry added, in order. `held` is

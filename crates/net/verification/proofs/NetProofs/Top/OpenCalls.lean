@@ -48,8 +48,8 @@ private theorem listen_with_runs (p : PublicProfile) {T : Type} (into : core.con
     (options : TcpOptions) : nativeOpens.listenWith p into n at_ options = (do
       let named ← into.into at_
       onNewTcp n options fun n h => do
-        let (answer, tcp) ← sockets.tcp_calls.TcpSockets.listen p.tcp n.sockets.tcp h (stackListenEndpoint named)
-        ok (told listenRefused (fun _ => { listening := { row := some h, «local» := stackListenEndpoint named, options } })
+        let (answer, tcp) ← sockets.tcp_calls.TcpSockets.listen p.tcp n.sockets.tcp h named
+        ok (told listenRefused (fun _ => { listening := { row := some h, «local» := named, options } })
           answer, withTcp n tcp)) := by
   refine (listen_with_eq into n at_ options).trans ?_
   congr 1
@@ -80,7 +80,7 @@ private theorem connect_with_runs (p : PublicProfile) {T S : Type} (toRemote : c
       let named ← toLocal.into from_
       onNewTcp n options fun n h => do
         let (answer, tcp, cx) ← sockets.tcp_calls.TcpSockets.connect p.tcp n.sockets.tcp h n.iface.core.cx n.iface.core.stack
-          (stackEndpoint remote) (stackListenEndpoint named)
+          remote named
         ok (told connectRefused (fun _ => { h }) answer,
           { withTcp n tcp with iface := { core := { n.iface.core with cx } } })) := by
   refine (connect_with_eq toRemote toLocal n remote from_ options).trans ?_
@@ -111,7 +111,7 @@ private theorem bind_udp_with_runs (p : PublicProfile) {T : Type} (into : core.c
     (options : UdpOptions) : nativeOpens.bindUdpWith p into n at_ options = (do
       let named ← into.into at_
       onNewUdp n options fun n h => do
-        let (answer, ss) ← iface.InterfaceOf.bind_udp p.tcp p.udp n.iface.core n.sockets h (stackListenEndpoint named)
+        let (answer, ss) ← iface.InterfaceOf.bind_udp p.tcp p.udp n.iface.core n.sockets h named
         ok (told bindRefused (fun _ => { h }) answer, withSockets n ss)) := by
   refine (bind_udp_with_eq into n at_ options).trans ?_
   congr 1

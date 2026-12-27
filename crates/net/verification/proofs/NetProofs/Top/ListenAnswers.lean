@@ -34,10 +34,10 @@ theorem listen_with_listens {p : PublicProfile} {T : Type} {into : core.convert.
     {named : LocalEnd} {listener : TcpListener} {options : TcpOptions} (reached : Reached n)
     (converted : into.into at_ = ok named)
     (ran : nativeOpens.listenWith p into n at_ options = ok (.Ok listener, left)) :
-    named.port ≠ 0#u16 ∧ ¬ NoHops options ∧ listener.listening.local = stackListenEndpoint named ∧
+    named.port ≠ 0#u16 ∧ ¬ NoHops options ∧ listener.listening.local = named ∧
       listener.listening.options = options ∧
       ∃ h, listener.listening.row = some h ∧ NoTcp n h ∧
-        TcpIs left h fun s => s.state = .Listen ∧ s.listen = stackListenEndpoint named := by
+        TcpIs left h fun s => s.state = .Listen ∧ s.listen = named := by
   obtain ⟨dev, m, first, kept⟩ := reached.live
   obtain ⟨h, row, opened⟩ := listen_with_names dev ran
   have fresh : NoTcp n h := no_tcp kept.tcp.ready.entries opened

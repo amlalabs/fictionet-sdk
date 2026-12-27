@@ -1,4 +1,4 @@
-import NetProofs.Lemmas.Calls.Endpoints
+import NetProofs.Lemmas.Calls.Base
 import NetProofs.Lemmas.Calls.SettingsError
 import StackProofs.Effect.AddTcp
 import StackProofs.Effect.SocketSetMut
@@ -24,7 +24,7 @@ private theorem listenError_eq (e : sockets.tcp.ListenError) :
   cases e <;> rfl
 
 /-- `net.listen_with(local, options)` is these calls, whether or not they return. -/
-theorem listen_with_eq {p : PublicProfile} {T : Type} (into : core.convert.Into T fictionet_net.wire.IpListenEndpoint)
+theorem listen_with_eq {p : PublicProfile} {T : Type} (into : core.convert.Into T sockets.ListenEndpoint)
     (n : NetOf p) («local» : T)
     (options : sockets.tcp.TcpOptions) :
     fictionet_net.net.Net.listen_with p.tcp p.udp into n «local» options = (do
@@ -40,16 +40,15 @@ theorem listen_with_eq {p : PublicProfile} {T : Type} (into : core.convert.Into 
           let left ← sockets.SocketSet.remove_tcp p.tcp p.udp { made.sockets with tcp := set.2 } h
           ok (.Err (tcpSettingsError e), { made with sockets := left.2 })
         | .Ok _ => do
-          let opened ← sockets.tcp_calls.TcpSockets.listen p.tcp set.2 h (stackListenEndpoint named)
+          let opened ← sockets.tcp_calls.TcpSockets.listen p.tcp set.2 h named
           match opened.1 with
           | .Err e => do
             let left ← sockets.SocketSet.remove_tcp p.tcp p.udp { made.sockets with tcp := opened.2 } h
             ok (.Err (listenError e), { made with sockets := left.2 })
-          | .Ok _ => ok (.Ok { listening := { row := some h, «local» := stackListenEndpoint named, options } }, { made with sockets := { made.sockets with tcp := opened.2 } })) := by
+          | .Ok _ => ok (.Ok { listening := { row := some h, «local» := named, options } }, { made with sockets := { made.sockets with tcp := opened.2 } })) := by
   unfold fictionet_net.net.Net.listen_with
   congr 1
   funext named
-  simp only [listen_endpoint_into_eq, Std.bind_ok]
   congr 1
   funext ⟨r, made⟩
   cases r with
@@ -79,7 +78,7 @@ theorem listen_with_eq {p : PublicProfile} {T : Type} (into : core.convert.Into 
 path the code takes. `named` is the endpoint the user named. `h` is the row `addTcp` gave, and its
 tag is not 0 (`minted`). A refused row is given to `removeTcp`, whose answer (`removed`) the code
 does not read. -/
-inductive ListenCalls {p : PublicProfile} (named : fictionet_net.wire.IpListenEndpoint)
+inductive ListenCalls {p : PublicProfile} (named : sockets.ListenEndpoint)
     (options : sockets.tcp.TcpOptions)
     (before : p.State) : {after : p.State} → PublicTrace p before after →
       core.result.Result fictionet_net.net.handles.TcpListener fictionet_net.net.error.Error → Prop
@@ -105,7 +104,7 @@ inductive ListenCalls {p : PublicProfile} (named : fictionet_net.wire.IpListenEn
       ListenCalls named options before
         (.cons (.addTcp (.Ok h) next added)
           (.cons (.setTcpOptions h minted options (.Ok ()) kept changed)
-            (.cons (.listen h minted (stackListenEndpoint named) (.Err e) tried asked)
+            (.cons (.listen h minted named (.Err e) tried asked)
               (one (.removeTcp h minted removed last remove)))))
         (.Err (listenError e))
   /-- Taken: the user holds the added row, listening on the endpoint named, with its options. -/
@@ -114,12 +113,12 @@ inductive ListenCalls {p : PublicProfile} (named : fictionet_net.wire.IpListenEn
       ListenCalls named options before
         (.cons (.addTcp (.Ok h) next added)
           (.cons (.setTcpOptions h minted options (.Ok ()) kept changed)
-            (one (.listen h minted (stackListenEndpoint named) (.Ok ()) last asked))))
-        (.Ok { listening := { row := some h, «local» := stackListenEndpoint named, options } })
+            (one (.listen h minted named (.Ok ()) last asked))))
+        (.Ok { listening := { row := some h, «local» := named, options } })
 
 /-- The endpoint is read by `into` first. Then, whatever `net.listen_with(local, options)` answered, it made the
 stack calls of one of the cases and nothing else, and they leave the network it left. -/
-theorem listen_with {p : PublicProfile} {T : Type} {into : core.convert.Into T fictionet_net.wire.IpListenEndpoint}
+theorem listen_with {p : PublicProfile} {T : Type} {into : core.convert.Into T sockets.ListenEndpoint}
     {«local» : T} {n n' : NetOf p} {dev : p.D} {options : sockets.tcp.TcpOptions}
     {answer : core.result.Result fictionet_net.net.handles.TcpListener fictionet_net.net.error.Error}
     (ran : fictionet_net.net.Net.listen_with p.tcp p.udp into n «local» options = ok (answer, n')) :
@@ -127,7 +126,6 @@ theorem listen_with {p : PublicProfile} {T : Type} {into : core.convert.Into T f
       ∃ calls : PublicTrace p (stateOf n dev) (stateOf n' dev), ListenCalls named options (stateOf n dev) calls answer := by
   unfold fictionet_net.net.Net.listen_with at ran
   obtain ⟨named, converted, ran⟩ := Counted.bind_ok_inv ran
-  simp only [listen_endpoint_into_eq, Std.bind_ok] at ran
   refine ⟨named, converted, ?_⟩
   obtain ⟨⟨r, next⟩, added, ran⟩ := Counted.bind_ok_inv ran
   cases r with

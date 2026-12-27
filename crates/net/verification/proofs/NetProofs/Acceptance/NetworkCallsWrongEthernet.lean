@@ -21,11 +21,11 @@ namespace NetAccept.NetworkWrong
 /-- `n`, whose host holds the first IPv6 address of `cidrs`. -/
 def holdingFirst {p : PublicProfile} (n : NetOf p) (cidrs : Slice IpCidr) : NetOf p :=
   match cidrs.val with
-  | ⟨.Ipv6 a, len⟩ :: _ =>
+  | ⟨.V6 a, len⟩ :: _ =>
     let stack := n.iface.core.stack
     let host := stack.ip.host
     withStack n { stack with ip := { stack.ip with
-      host := { host with v6 := Array.repeat 4#usize ⟨core.num.U128.from_be_bytes a.octets, len⟩, v4_len := 0#usize, v6_len := 1#usize } } }
+      host := { host with v6 := Array.repeat 4#usize ⟨core.num.U128.from_be_bytes a, len⟩, v4_len := 0#usize, v6_len := 1#usize } } }
   | _ => n
 
 def untested : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n cidrs => ok (.Ok (), holdingFirst n cidrs) }
@@ -76,19 +76,18 @@ private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) �
     (congrArg (·.broadcasts_len) link).trans broadcasts, (congrArg (·.neighbours.val) link).trans rows⟩
 
 /-- Nine IPv6 addresses, one of them on no list of eight. -/
-private def candidate (i : Fin 9) : fictionet_net.core.net.ip_addr.Ipv6Addr :=
-  { octets := Array.repeat 16#usize ⟨BitVec.ofNat 8 (i.val + 1)⟩ }
+private def candidate (i : Fin 9) : Std.Array U8 16#usize := Array.repeat 16#usize ⟨BitVec.ofNat 8 (i.val + 1)⟩
 
-private theorem some_new (held : List IpAddress) (short : held.length ≤ 8) : ∃ i, (.Ipv6 (candidate i) : IpAddress) ∉ held := by
+private theorem some_new (held : List addresses.Address) (short : held.length ≤ 8) : ∃ i, (.V6 (candidate i) : addresses.Address) ∉ held := by
   apply Classical.byContradiction
   intro none_
-  have all : ∀ i, (.Ipv6 (candidate i) : IpAddress) ∈ held := fun i => Classical.byContradiction fun out => none_ ⟨i, out⟩
-  have injective : Function.Injective fun i => (.Ipv6 (candidate i) : IpAddress) := by
+  have all : ∀ i, (.V6 (candidate i) : addresses.Address) ∈ held := fun i => Classical.byContradiction fun out => none_ ⟨i, out⟩
+  have injective : Function.Injective fun i => (.V6 (candidate i) : addresses.Address) := by
     intro i j same
-    have first := congrArg (fun a : IpAddress => match a with
-      | .Ipv6 a => a.octets.val.head?.map fun o : U8 => o.val
-      | .Ipv4 _ => none) same
-    have firsts (i : Fin 9) : ((candidate i).octets.val.head?.map fun o : U8 => o.val) = some (i.val + 1) := by revert i; decide
+    have first := congrArg (fun a : addresses.Address => match a with
+      | .V6 a => a.val.head?.map fun o : U8 => o.val
+      | .V4 _ => none) same
+    have firsts (i : Fin 9) : ((candidate i).val.head?.map fun o : U8 => o.val) = some (i.val + 1) := by revert i; decide
     have both := (firsts i).symm.trans (first.trans (firsts j))
     exact Fin.ext (by simpa using both)
   have least := List.Nodup.length_le_of_subset (List.nodup_ofFn.mpr injective)
@@ -102,22 +101,22 @@ theorem untested_refuted : ¬ NetworkCallsMeet untested := by
   obtain ⟨held, before, given, shown, same⟩ := meets.2.1.ipAddrs Eth n
   obtain ⟨i, new⟩ := some_new (before.val.map (·.address))
     (by rw [List.length_map, same, List.length_map]; exact StackEffect.interface_ip_addrs_within given)
-  let mine : Slice IpCidr := Slice.from [⟨.Ipv6 (candidate i), 64#u8⟩] (by scalar_tac)
+  let mine : Slice IpCidr := Slice.from [⟨.V6 (candidate i), 64#u8⟩] (by scalar_tac)
   have anyIp : nativeNetwork.anyIp Eth n = ok false := by
     change fictionet_net.net.Net.any_ip Eth.tcp Eth.udp n = ok false
     simp only [fictionet_net.net.Net.any_ip, fictionet_net.iface.InterfaceOf.any_ip, StackEffect.interface_stack_eq,
       Std.bind_ok, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, off]
   have unusable := meets.2.2.2.2.1.tested Eth n _ mine before reached rfl anyIp ⟨ethernet, by rw [probes]; decide⟩ shown
-    ⟨.Ipv6 (candidate i), 64#u8⟩ (by simp [mine]) (fun four => four)
+    ⟨.V6 (candidate i), 64#u8⟩ (by simp [mine]) (fun four => four)
     (fun old mem same => new (List.mem_map.mpr ⟨old, mem, same⟩))
   have sends := unusable.sends
   have view := ipAdmissionView_reads (holdingFirst n mine).iface.core.stack.ip.host (Nat.zero_le _) (show 1 ≤ 4 by decide)
   unfold Stack.holds_source fictionet_layer_ip.Ip.any_ip at sends
-  simp only [givenAddress, lift, Std.bind_ok, view.holds6_run] at sends
+  simp only [lift, Std.bind_ok, view.holds6_run] at sends
   have holds : (ipAdmissionView (holdingFirst n mine).iface.core.stack.ip.host).holds6
-      (core.num.U128.from_be_bytes (candidate i).octets) = true := by
-    change ((Array.repeat 4#usize (⟨core.num.U128.from_be_bytes (candidate i).octets, 64#u8⟩ : fictionet_layer_ip.Cidr6)).val.take 1).any
-      (fun cidr => decide (cidr.address = core.num.U128.from_be_bytes (candidate i).octets)) = true
+      (core.num.U128.from_be_bytes (candidate i)) = true := by
+    change ((Array.repeat 4#usize (⟨core.num.U128.from_be_bytes (candidate i), 64#u8⟩ : fictionet_layer_ip.Cidr6)).val.take 1).any
+      (fun cidr => decide (cidr.address = core.num.U128.from_be_bytes (candidate i))) = true
     simp
   rw [holds, ite_eq_left rfl] at sends
   cases Library.ok_inj sends
@@ -127,10 +126,10 @@ theorem knowsNothing_refuted : ¬ NeighbourMeetsItsUse knowsNothing := by
   obtain ⟨n, stamps, called, _, ethernet, _, broadcasts, rows⟩ := fresh_ethernet
   have reached := stamps.reached
   let address : fictionet_net.core.net.ip_addr.Ipv4Addr := { octets := Array.repeat 4#usize 1#u8 }
-  have number : number4 address = 16843009#u32 := by decide
+  have number : number4 address.octets = 16843009#u32 := by decide
   have empty : ∀ row ∈ n.iface.core.stack.link.neighbours.val, row = fictionet_layer_link.NO_NEIGHBOUR := by
     rw [rows]; exact fun _ mem => List.eq_of_mem_replicate mem
-  have none_ : linkOf n (number4 address) = ok none :=
+  have none_ : linkOf n (number4 address.octets) = ok none :=
     called.knows_none (fun row mem => by rw [empty row mem]; unfold fictionet_layer_link.NO_NEIGHBOUR; rfl) _ _
   have knows := meets.known Eth n n address station reached rfl ethernet
     ⟨by rw [number]; decide, by rw [number]; decide, by rw [broadcasts]; simp⟩

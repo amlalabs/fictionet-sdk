@@ -90,7 +90,7 @@ def leavesRecord : NetworkCalls :=
 def untold : NetworkCalls :=
   { nativeNetwork with
     learnNeighbour4 := fun p n address link => do
-      let (stack, _) ← Stack.learn_neighbour4 (ofSockets p) n.iface.core.stack n.sockets (number4 address) link
+      let (stack, _) ← Stack.learn_neighbour4 (ofSockets p) n.iface.core.stack n.sockets (number4 address.octets) link
       ok (withStack n stack) }
 
 /-- What waited may go, and nothing else changed. -/
@@ -291,15 +291,15 @@ theorem refuses_refuted : ¬ NetworkCallsMeet refuses := by
   intro meets
   obtain ⟨iface0, ss, _, ⟨e⟩⟩ := some_exchange
   let octets : Std.Array U8 4#usize := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)
-  let mine : Slice IpCidr := Slice.from [{ address := .Ipv4 { octets }, prefix_len := 32#u8 }] (by scalar_tac)
+  let mine : Slice IpCidr := Slice.from [{ address := .V4 octets, prefix_len := 32#u8 }] (by scalar_tac)
   have run := meets.2.1.setIpAddrs Lo { iface := { core := iface0 }, sockets := e.bound₂ } mine bareIpLoopbackCidrs
-    (by simp [mine]) (by simp [mine, bareIpLoopbackCidrs, givenCidr, givenAddress, octets])
+    (by simp [mine]) (by simp [mine, bareIpLoopbackCidrs, givenCidr, octets])
   rw [show iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp iface0 bareIpLoopbackCidrs e.bound₂ = _ from e.setIpAddrs,
     Std.bind_ok] at run
   obtain ⟨_, _, told⟩ := Library.bind_ok_inv (show _ = _ from run.symm)
   cases (Prod.mk.inj (Result.ok_injective told)).1
 
-def anyAddress : IpAddress := .Ipv4 { octets := Array.repeat 4#usize 0#u8 }
+def anyAddress : addresses.Address := .V4 (Array.repeat 4#usize 0#u8)
 
 /-- A route by 0.0.0.0. -/
 def route : Route :=
@@ -371,17 +371,17 @@ theorem anyGroup_refuted : ¬ NetworkCallsMeet anyGroup := by
   obtain ⟨iface0, ss, start, _⟩ := some_exchange
   obtain ⟨_, _, reached⟩ := public_net_constructed_reached start
   obtain ⟨_, ready⟩ := reached.multicastReady
-  let host : IpAddress := .Ipv4 { octets := Array.repeat 4#usize 1#u8 }
+  let host : addresses.Address := .V4 (Array.repeat 4#usize 1#u8)
   have run := meets.2.2.1.joinGroup Lo ⟨ok⟩ { iface := { core := iface0 }, sockets := ss } host
   simp only [anyGroup, Std.bind_ok, host] at run
   obtain ⟨⟨joined, stack⟩, ran, told⟩ := Library.bind_ok_inv run.symm
   obtain ⟨rfl, _⟩ := Library.ok_pair_inj told
   obtain ⟨_, receipt, _⟩ := multicast_call_receipt (call := .join4 _) ready ran
-  have group : FictionetSpec.Ip.igmpReportableGroup (number4 { octets := Array.repeat 4#usize 1#u8 }).bv := by
+  have group : FictionetSpec.Ip.igmpReportableGroup (number4 (Array.repeat 4#usize 1#u8)).bv := by
     cases receipt with
     | ringFull _ groups => exact groups.1.reportable
     | queued _ groups => exact groups.1.reportable
-  have multicast : (number4 { octets := Array.repeat 4#usize 1#u8 }).bv.toNat / 2 ^ 28 = 14 := group.1
+  have multicast : (number4 (Array.repeat 4#usize 1#u8)).bv.toNat / 2 ^ 28 = 14 := group.1
   revert multicast
   decide
 
@@ -389,7 +389,7 @@ theorem sameList_refuted : ¬ NetworkCallsMeet sameList := by
   intro meets
   obtain ⟨iface0, ss, _, _⟩ := some_exchange
   let n : NetOf Lo := { iface := { core := iface0 }, sockets := ss }
-  let one_ : IpCidr := { address := .Ipv4 { octets := Array.repeat 4#usize 1#u8 }, prefix_len := 32#u8 }
+  let one_ : IpCidr := { address := .V4 (Array.repeat 4#usize 1#u8), prefix_len := 32#u8 }
   obtain ⟨none_, read, empty⟩ := meets.2.2.2.2.1.shown Lo n n (Slice.from [] (by scalar_tac)) rfl
   obtain ⟨some_, again, full⟩ := meets.2.2.2.2.1.shown Lo n n (Slice.from [one_] (by scalar_tac)) rfl
   cases Library.ok_inj (read.symm.trans again)
@@ -400,7 +400,7 @@ theorem crowds_refuted : ¬ NetworkCallsMeet crowds := by
   intro meets
   obtain ⟨iface0, ss, start, _⟩ := some_exchange
   let n : NetOf Lo := { iface := { core := iface0 }, sockets := ss }
-  let one_ : IpCidr := { address := .Ipv4 { octets := Array.repeat 4#usize 1#u8 }, prefix_len := 32#u8 }
+  let one_ : IpCidr := { address := .V4 (Array.repeat 4#usize 1#u8), prefix_len := 32#u8 }
   let five : Slice IpCidr := Slice.from [one_, one_, one_, one_, one_] (by scalar_tac)
   have refused := meets.2.2.2.2.1.fits Lo n five ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩ fun fits => by
     have four := fits.2.1
@@ -419,15 +419,15 @@ theorem late_refuted : ¬ NetworkCallsMeet late := by
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   obtain ⟨_, reached, _⟩ := (e.setUp (.nil _)).tablesKept first (start.tablesKept first)
   let octets : Std.Array U8 4#usize := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)
-  let mine : Slice IpCidr := Slice.from [{ address := .Ipv4 { octets }, prefix_len := 32#u8 }] (by scalar_tac)
+  let mine : Slice IpCidr := Slice.from [{ address := .V4 octets, prefix_len := 32#u8 }] (by scalar_tac)
   have given : (givenCidrs mine) = bareIpLoopbackCidrs := by
     apply Slice.ext
     rw [givenCidrs_whole (by simp [mine])]
-    simp [mine, bareIpLoopbackCidrs, givenCidr, givenAddress, octets]
+    simp [mine, bareIpLoopbackCidrs, givenCidr, octets]
   have at_ (now : U64) : now = e.iface1.stack.last_now := by
     let n : NetOf Lo := { iface := { core := iface0 }, sockets := { e.bound₂ with tcp := { e.bound₂.tcp with now } } }
     have run := meets.2.1.setIpAddrs Lo n mine bareIpLoopbackCidrs
-      (by simp [mine]) (by simp [mine, bareIpLoopbackCidrs, givenCidr, givenAddress, octets])
+      (by simp [mine]) (by simp [mine, bareIpLoopbackCidrs, givenCidr, octets])
     simp only [late, given] at run
     rw [show iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp n.iface.core bareIpLoopbackCidrs n.sockets = _ from
       set_ip_addrs_other_clock e.setIpAddrs now, Std.bind_ok, Std.bind_ok] at run
@@ -447,12 +447,12 @@ theorem leavesRecord_refuted : ¬ NetworkCallsMeet leavesRecord := by
   obtain ⟨iface0, ss, start, ⟨e⟩⟩ := some_exchange
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   let octets : Std.Array U8 4#usize := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)
-  let mine : Slice IpCidr := Slice.from [{ address := .Ipv4 { octets }, prefix_len := 32#u8 }] (by scalar_tac)
+  let mine : Slice IpCidr := Slice.from [{ address := .V4 octets, prefix_len := 32#u8 }] (by scalar_tac)
   let n : NetOf Lo := { iface := { core := iface0 }, sockets := e.bound₂ }
   have given : (givenCidrs mine) = bareIpLoopbackCidrs := by
     apply Slice.ext
     rw [givenCidrs_whole (by simp [mine])]
-    simp [mine, bareIpLoopbackCidrs, givenCidr, givenAddress, octets]
+    simp [mine, bareIpLoopbackCidrs, givenCidr, octets]
   obtain ⟨_, reached, _⟩ := (e.setUp (.nil _)).tablesKept first (start.tablesKept first)
   obtain ⟨core, sockets, ran⟩ := reached.pollMaintenance_returns (fun reached => reached.routes_due_returns)
     (addressesSet_owned _ _ _ _) ⟨0#i64⟩
@@ -476,7 +476,7 @@ theorem untold_refuted : ¬ NetworkCallsMeet untold := by
   let address : fictionet_net.core.net.ip_addr.Ipv4Addr := { octets := Array.repeat 4#usize 1#u8 }
   let link : fictionet_net.wire.EthernetAddress := Array.repeat 6#usize 2#u8
   obtain ⟨stack, told, ran⟩ := PublicAsk.learnNeighbour4_returns first (start.tablesKept first).link
-    (number4 address) link
+    (number4 address.octets) link
   obtain ⟨_, _, ip, learned, ipTold, heard, _⟩ := StackEffect.learn_neighbour4_ran ran
   obtain ⟨host, us, clears, unblocks, _⟩ := StackEffect.socket_unblocked_ran heard
   -- The same network, its TCP sockets with no mark that they may send.

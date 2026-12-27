@@ -16,7 +16,7 @@ set_option autoImplicit false
 namespace NetCalls
 
 /-- A listener `net.listen_with(local, options)` answers holds a handle, of a row that was free and that it names. -/
-theorem listen_with_names {p : PublicProfile} {T : Type} {into : core.convert.Into T fictionet_net.wire.IpListenEndpoint}
+theorem listen_with_names {p : PublicProfile} {T : Type} {into : core.convert.Into T sockets.ListenEndpoint}
     {«local» : T} {n n' : NetOf p} {options : sockets.tcp.TcpOptions}
     {listener : fictionet_net.net.handles.TcpListener} (dev : p.D)
     (ran : fictionet_net.net.Net.listen_with p.tcp p.udp into n «local» options = ok (.Ok listener, n')) :
@@ -37,8 +37,8 @@ theorem listen_with_names {p : PublicProfile} {T : Type} {into : core.convert.In
 /-- The stream `net.connect_with(remote, local, options)` answers holds the handle of a row that was free and that
 it names. -/
 theorem connect_with_names {p : PublicProfile} {T S : Type}
-    {intoRemote : core.convert.Into T fictionet_net.wire.IpEndpoint}
-    {into : core.convert.Into S fictionet_net.wire.IpListenEndpoint} {remote : T} {«local» : S}
+    {intoRemote : core.convert.Into T sockets.Endpoint}
+    {into : core.convert.Into S sockets.ListenEndpoint} {remote : T} {«local» : S}
     {n n' : NetOf p} {options : sockets.tcp.TcpOptions}
     {stream : fictionet_net.net.handles.TcpStream} (dev : p.D)
     (ran : fictionet_net.net.Net.connect_with p.tcp p.udp intoRemote into n remote «local» options = ok (.Ok stream, n')) :

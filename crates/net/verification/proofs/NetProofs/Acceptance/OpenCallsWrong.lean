@@ -1,6 +1,8 @@
 import NetProofs.Acceptance.OpenCalls
 import NetProofs.Top.Calls.Listen
 import NetProofs.Top.ListenAnswers
+import NetProofs.Top.OpenAnswers
+import NetProofs.Top.OpenFull
 import StackProofs.Effect.AddTcp
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleRuns
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
@@ -16,7 +18,9 @@ import StackProofs.Top.Glue.PollPublicNetOwnedTcpRefusal
 * `keepsRow`: `listen_with` refuses port 0 and keeps the row it took.
 * `owesReset`: a refused `listen_with` leaves a reset to send behind the free row.
 * `noSyn`: `connect_with` answers Ok with a handle, and opens nothing.
+* `misnamed`: `connect_with` says `Unaddressable` where a hop limit of 0 is the reason.
 * `noBind`: `bind_udp_with` answers Ok with a handle, and binds nothing.
+* `misnamedBind`: `bind_udp_with` says `Unaddressable` where a hop limit of 0 is the reason.
 
 `open_calls_real_use` is a network the constructors make, with a free row, on which a listen on port 80 and a connect are
 taken. -/
@@ -64,11 +68,21 @@ def noSyn : OpenCalls :=
       let _ ← toRemote.into remote
       let _ ← toLocal.into from_
       ok (.Ok { h := { tag := 1#u64, row := 0#u32 } }, n) }
+def misnamed : OpenCalls :=
+  { nativeOpens with
+    connectWith := fun p _ _ toRemote toLocal n remote from_ options =>
+      if options.hop_limit = some 0#u8 then ok (.Err .Unaddressable, n)
+      else nativeOpens.connectWith p toRemote toLocal n remote from_ options }
 def noBind : OpenCalls :=
   { nativeOpens with
     bindUdpWith := fun _ _ into n at_ _ => do
       let _ ← into.into at_
       ok (.Ok { h := { tag := 1#u64, row := 0#u32 } }, n) }
+def misnamedBind : OpenCalls :=
+  { nativeOpens with
+    bindUdpWith := fun p _ into n at_ options =>
+      if options.hop_limit = some 0#u8 then ok (.Err .Unaddressable, n)
+      else nativeOpens.bindUdpWith p into n at_ options }
 
 /-! ## A real network -/
 
@@ -79,7 +93,7 @@ private def six : Slice U8 := Slice.from (List.replicate 6 0#u8) (by scalar_tac)
 /-- What a program names as it is. -/
 private def asIs {T : Type} : core.convert.Into T T := ⟨ok⟩
 
-private def port (n : U16) : LocalEnd := { addr := none, port := n }
+private def port (n : U16) : LocalEnd := { address := none, port := n }
 
 /-- The network of the run, once its interface has its addresses. -/
 private theorem addressed {i : Lo.Iface} {ss : Lo.Sockets} (start : PublicNetStart Lo (rest i ss))
@@ -194,7 +208,7 @@ theorem elsewhere_refuted : ¬ OpenCallsMeet elsewhere := by
     | refused => cases took
     | taken =>
       cases took
-      exact absurd (congrArg sockets.ListenEndpoint.port same) (by simp [stackListenEndpoint, port])
+      exact absurd (congrArg sockets.ListenEndpoint.port same) (by simp [port])
 
 theorem keepsRow_refuted : ¬ OpenCallsMeet keepsRow := by
   intro meets
@@ -246,9 +260,16 @@ theorem noSyn_refuted : ¬ OpenCallsMeet noSyn := by
   intro meets
   obtain ⟨n, _, _, reached, _⟩ := some_net
   obtain ⟨_, _, _, _, unknown, _, known, _⟩ := meets.2.1.connects (toRemote := asIs) (toLocal := asIs) (left := n)
-    (to_ := { addr := .Ipv4 { octets := Array.repeat 4#usize 1#u8 }, port := 80#u16 }) (from_ := port 1024#u16)
+    (to_ := { address := .V4 (Array.repeat 4#usize 1#u8), port := 80#u16 }) (from_ := port 1024#u16)
     (options := plainTcp) reached rfl rfl (next (next rfl))
   cases Library.ok_inj (unknown.symm.trans known)
+
+theorem misnamed_refuted : ¬ OpenCallsMeet misnamed := by
+  intro meets
+  obtain ⟨n, _, _, reached, _⟩ := some_net
+  have wrong : misnamed.connectWith Lo asIs asIs n { address := .V4 (Array.repeat 4#usize 1#u8), port := 80#u16 }
+      (port 1024#u16) { plainTcp with hop_limit := some 0#u8 } = ok (.Err .Unaddressable, n) := rfl
+  rcases (meets.2.1.connectRefuses reached wrong).2 rfl with same | same <;> cases same
 
 theorem noBind_refuted : ¬ OpenCallsMeet noBind := by
   intro meets
@@ -257,6 +278,13 @@ theorem noBind_refuted : ¬ OpenCallsMeet noBind := by
     (left := n) reached rfl (next rfl)
   cases Library.ok_inj (unknown.symm.trans known)
 
+theorem misnamedBind_refuted : ¬ OpenCallsMeet misnamedBind := by
+  intro meets
+  obtain ⟨n, _, _, reached, _⟩ := some_net
+  have wrong : misnamedBind.bindUdpWith Lo asIs n (port 53#u16) { plainUdp with hop_limit := some 0#u8 } =
+    ok (.Err .Unaddressable, n) := rfl
+  rcases (meets.2.1.bindRefuses reached wrong).2 rfl with same | same <;> cases same
+
 /-- A real use: a network the constructors make, with a free row and a program that names port 80. Its stack
 takes a listen on that port and a connect to it. The native run beside this file makes the calls of `net`. -/
 theorem open_calls_real_use : ∃ (n : NetOf Lo) (server client : sockets.TcpHandle) (first both : Lo.Sockets)
@@ -264,7 +292,7 @@ theorem open_calls_real_use : ∃ (n : NetOf Lo) (server client : sockets.TcpHan
       (asIs : core.convert.Into LocalEnd LocalEnd).into (port 80#u16) = ok (port 80#u16) ∧
       sockets.SocketSet.add_tcp Lo.tcp Lo.udp n.sockets = ok (.Ok server, first) ∧
       sockets.SocketSet.add_tcp Lo.tcp Lo.udp first = ok (.Ok client, both) ∧
-      sockets.tcp_calls.TcpSockets.listen Lo.tcp both.tcp server (stackListenEndpoint (port 80#u16)) = ok (.Ok (), listening) ∧
+      sockets.tcp_calls.TcpSockets.listen Lo.tcp both.tcp server (port 80#u16) = ok (.Ok (), listening) ∧
       sockets.tcp_calls.TcpSockets.connect Lo.tcp listening client cx stack ⟨.V4 home, 80#u16⟩ ⟨some (.V4 home), 1024#u16⟩ =
         ok (.Ok (), connecting, cx) := by
   obtain ⟨i, ss, start, run, _⟩ := tcp_loopback_rearmed_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ 1#u32 zeros 80#u16 1024#u16
@@ -280,7 +308,9 @@ theorem open_calls_real_use : ∃ (n : NetOf Lo) (server client : sockets.TcpHan
 #print axioms keepsRow_refuted
 #print axioms owesReset_refuted
 #print axioms noSyn_refuted
+#print axioms misnamed_refuted
 #print axioms noBind_refuted
+#print axioms misnamedBind_refuted
 #print axioms open_calls_real_use
 
 end NetAccept

@@ -88,7 +88,7 @@ theorem set_routes {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {routes : Sl
 theorem set_routes_refused {p : PublicProfile} {n n' : NetOf p} {routes : Slice fictionet_net.iface.types.Route}
     {why : fictionet_net.net.error.Error}
     (ran : fictionet_net.net.Net.set_routes p.tcp p.udp n routes = ok (.Err why, n')) :
-    8 < routes.length ∨ ∃ route ∈ routes.val, StackAccept.NotForRouters (givenAddress route.via_router) := by
+    8 < routes.length ∨ ∃ route ∈ routes.val, StackAccept.NotForRouters route.via_router := by
   rw [set_routes_eq] at ran
   obtain ⟨⟨took, _⟩, below, answered⟩ := Counted.bind_ok_inv ran
   cases took with

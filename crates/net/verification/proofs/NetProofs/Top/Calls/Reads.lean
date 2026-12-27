@@ -1,5 +1,4 @@
-import NetProofs.Lemmas.Calls.GivenList
-import NetProofs.Lemmas.Calls.ShownList
+import NetProofs.Lemmas.Calls.Base
 import StackProofs.Effect.InterfaceStack
 
 /-! # What a user reads of an interface is the stack's answer -/
@@ -47,27 +46,20 @@ theorem hardware_addr {answer} (ran : fictionet_net.net.Net.hardware_addr p.tcp 
   cases held <;> exact (Library.ok_inj rest).symm
 
 /-- `Net::udp_max_sizes` is one `udp_max_sizes` of the stack on the two addresses, whose answer the user gets. -/
-theorem udp_max_sizes {source remote : fictionet_net.wire.IpAddress} {tos : U8} {answer : Usize × Usize}
+theorem udp_max_sizes {source remote : addresses.Address} {tos : U8} {answer : Usize × Usize}
     (ran : fictionet_net.net.Net.udp_max_sizes p.tcp p.udp n source remote tos = ok answer) :
     ∃ below, Leaves (before := stateOf n dev)
-      (one (.udpMaxSizes (givenAddress source) (givenAddress remote) tos answer below)) (stateOf n dev) := by
+      (one (.udpMaxSizes source remote tos answer below)) (stateOf n dev) := by
   simp only [fictionet_net.net.Net.udp_max_sizes, fictionet_net.iface.InterfaceOf.udp_max_sizes, StackEffect.interface_stack_eq,
-    address_of_eq, Std.bind_ok] at ran
+    Std.bind_ok] at ran
   exact ⟨ran, rfl⟩
 
 /-- `Net::source_address` is one `source_for` of the stack, whose answer the user gets. -/
-theorem source_address {destination : fictionet_net.wire.IpAddress} {answer}
+theorem source_address {destination : addresses.Address} {answer}
     (ran : fictionet_net.net.Net.source_address p.tcp p.udp n destination = ok answer) :
-    ∃ source below, answer = source.map shownAddress ∧
-      Leaves (before := stateOf n dev) (one (.sourceFor (givenAddress destination) source below)) (stateOf n dev) := by
+    ∃ below, Leaves (before := stateOf n dev) (one (.sourceFor destination answer below)) (stateOf n dev) := by
   simp only [fictionet_net.net.Net.source_address, fictionet_net.iface.InterfaceOf.get_source_address, StackEffect.interface_stack_eq,
-    address_of_eq, Std.bind_ok] at ran
-  obtain ⟨source, below, rest⟩ := Counted.bind_ok_inv ran
-  refine ⟨source, below, ?_, rfl⟩
-  match source with
-  | none => exact (Library.ok_inj rest).symm
-  | some found =>
-    simpa [core.option.Option.map, fictionet_net.P.Insts.CoreOpsFunctionFnOnceTupleAddressIpAddress.call_once,
-      ip_of_eq] using rest.symm
+    Std.bind_ok] at ran
+  exact ⟨ran, rfl⟩
 
 end NetCalls

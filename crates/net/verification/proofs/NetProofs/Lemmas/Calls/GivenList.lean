@@ -12,29 +12,20 @@ set_option autoImplicit false
 
 namespace NetCalls
 
-/-- An address for the stack: the same family, the same octets (4 or 16). -/
-def givenAddress : fictionet_net.wire.IpAddress → addresses.Address
-  | .Ipv4 a => .V4 a.octets
-  | .Ipv6 a => .V6 a.octets
-
 /-- An address and its prefix length for the stack. -/
 def givenCidr (cidr : fictionet_net.wire.IpCidr) : fictionet_layer_ip.given.GivenCidr :=
-  { address := givenAddress cidr.address, prefix_len := cidr.prefix_len }
+  { address := cidr.address, prefix_len := cidr.prefix_len }
 
 /-- A route for the stack: its network, its router, and its two optional
 times in microseconds. -/
 def givenRoute (route : fictionet_net.iface.types.Route) : fictionet_layer_ip.given.GivenRoute :=
   { cidr := givenCidr route.cidr
-    via_router := givenAddress route.via_router
+    via_router := route.via_router
     preferred_until := route.preferred_until.map (·.micros)
     expires_at := route.expires_at.map (·.micros) }
 
-theorem address_of_eq (a : fictionet_net.wire.IpAddress) : fictionet_net.iface.address_of a = ok (givenAddress a) := by
-  cases a <;> simp [fictionet_net.iface.address_of, givenAddress, fictionet_net.core.net.ip_addr.Ipv4Addr.impl.octets,
-    fictionet_net.core.net.ip_addr.Ipv6Addr.impl.octets]
-
 theorem given_of_eq (cidr : fictionet_net.wire.IpCidr) : fictionet_net.iface.given_of cidr = ok (givenCidr cidr) := by
-  simp [fictionet_net.iface.given_of, address_of_eq, givenCidr, fictionet_net.wire.IpCidr.impl.address,
+  simp [fictionet_net.iface.given_of, givenCidr, fictionet_net.wire.IpCidr.impl.address,
     fictionet_net.wire.IpCidr.impl.prefix_len]
 
 theorem micros_of_eq (t : Option time.Instant) : fictionet_net.iface.micros_of t = ok (t.map (·.micros)) := by
@@ -42,7 +33,7 @@ theorem micros_of_eq (t : Option time.Instant) : fictionet_net.iface.micros_of t
 
 theorem given_route_of_eq (route : fictionet_net.iface.types.Route) :
     fictionet_net.iface.given_route_of route = ok (givenRoute route) := by
-  simp [fictionet_net.iface.given_route_of, given_of_eq, address_of_eq, micros_of_eq, givenRoute]
+  simp [fictionet_net.iface.given_route_of, given_of_eq, micros_of_eq, givenRoute]
 
 /-- The first `most` entries of the user's list, each converted, in order. -/
 def firstOf {α β : Type} (most : Usize) (convert : α → β) (entries : Slice α) : Slice β :=

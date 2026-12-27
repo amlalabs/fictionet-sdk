@@ -45,7 +45,6 @@ theorem ip_addrs {list : fictionet_net.iface.types.IpAddrs} (ran : fictionet_net
   obtain ⟨iter, started, ran⟩ := Counted.bind_ok_inv ran
   have none_yet : ip_addrs_held empty = [] := by
     simp only [fictionet_net.iface.types.IpAddrs.new] at made
-    obtain ⟨_, _, made⟩ := Counted.bind_ok_inv made
     obtain rfl := Library.ok_inj made
     simp [ip_addrs_held]
   obtain rfl := Library.ok_inj started

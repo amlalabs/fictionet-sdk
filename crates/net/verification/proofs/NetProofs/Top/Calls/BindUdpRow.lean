@@ -16,7 +16,7 @@ namespace NetCalls
 
 /-- The socket `net.bind_udp_with(local, options)` answers, on any network public calls reach, holds the handle of
 a row that was not in use and that it names. -/
-theorem bind_udp_with_names {p : PublicProfile} {T : Type} {into : core.convert.Into T fictionet_net.wire.IpListenEndpoint}
+theorem bind_udp_with_names {p : PublicProfile} {T : Type} {into : core.convert.Into T sockets.ListenEndpoint}
     {«local» : T} {n n' : NetOf p} {dev : p.D} {m : PublicModel p} {options : sockets.udp.UdpOptions}
     {socket : fictionet_net.net.handles.UdpSocket}
     (reached : PublicReached p (stateOf n dev) m)
@@ -41,7 +41,7 @@ theorem bind_udp_with_names {p : PublicProfile} {T : Type} {into : core.convert.
 
 /-- A `net.bind_udp_with` refused by anything but `Full` leaves a row that was not in use free, its
 generation one higher. -/
-theorem bind_udp_with_refused {p : PublicProfile} {T : Type} {into : core.convert.Into T fictionet_net.wire.IpListenEndpoint}
+theorem bind_udp_with_refused {p : PublicProfile} {T : Type} {into : core.convert.Into T sockets.ListenEndpoint}
     {«local» : T} {n n' : NetOf p} {dev : p.D} {m : PublicModel p} {options : sockets.udp.UdpOptions}
     {e : fictionet_net.net.error.Error}
     (reached : PublicReached p (stateOf n dev) m)
@@ -72,7 +72,7 @@ theorem bind_udp_with_refused {p : PublicProfile} {T : Type} {into : core.conver
     exact ⟨h, entries, final, old, new, freed⟩
 
 /-- `net.bind_udp_with` does not answer `Full` while a row is free and has a generation left. -/
-theorem bind_udp_with_finds {p : PublicProfile} {T : Type} {into : core.convert.Into T fictionet_net.wire.IpListenEndpoint}
+theorem bind_udp_with_finds {p : PublicProfile} {T : Type} {into : core.convert.Into T sockets.ListenEndpoint}
     {«local» : T} {n n' : NetOf p} {dev : p.D} {m : PublicModel p} {options : sockets.udp.UdpOptions}
     {e : fictionet_net.net.error.Error}
     {entries : Slice sockets.UdpEntry} {r : U32} {free : sockets.UdpEntry}
@@ -92,8 +92,8 @@ theorem bind_udp_with_finds {p : PublicProfile} {T : Type} {into : core.convert.
 
 /-- The next `net.bind_udp_with` after a refused one is not refused by `Full`, if the row the first took
 has a generation left. -/
-theorem bind_udp_with_again {p : PublicProfile} {T S : Type} {into : core.convert.Into T fictionet_net.wire.IpListenEndpoint}
-    {intoAgain : core.convert.Into S fictionet_net.wire.IpListenEndpoint} {«local» : T} {again : S}
+theorem bind_udp_with_again {p : PublicProfile} {T S : Type} {into : core.convert.Into T sockets.ListenEndpoint}
+    {intoAgain : core.convert.Into S sockets.ListenEndpoint} {«local» : T} {again : S}
     {n n' n'' : NetOf p} {dev : p.D} {m : PublicModel p} {options optionsAgain : sockets.udp.UdpOptions}
     {e e' : fictionet_net.net.error.Error}
     (reached : PublicReached p (stateOf n dev) m)

@@ -5,6 +5,7 @@ import NetProofs.Top.ListenAnswers
 import NetProofs.Top.OpenAnswers
 import NetProofs.Top.OpenCalls
 import NetProofs.Top.OpenFull
+import NetProofs.Top.OpenOptions
 import NetProofs.Top.OpenRefusals
 import NetProofs.Top.Options
 import NetProofs.Acceptance.OpenCallsWrong
@@ -15,8 +16,8 @@ public trace each one is, the tag of every handle a program gets, and the wrong 
 rests on Lean's foundations alone (`RestsOnFoundations`).
 
 `NetAccept.OpenCallsAreTheStacks` is not here. Of its three parts the first, what each call runs, is proved whole. Of
-the second, `OpensMeet`, the clauses `listens`, `binds`, `listenReturns`, `connectReturns`, `connectDrawsReturns`
-and `bindReturns` are, and of the third, `RefusalsMeet`, `bindUdp` and the second half of `listen` and of `connect`:
+the second, `OpensMeet`, the clauses `listens`, `connectRefuses`, `binds`, `bindRefuses`, `listenReturns`,
+`connectReturns`, `connectDrawsReturns` and `bindReturns` are, and of the third, `RefusalsMeet`, `bindUdp` and the second half of `listen` and of `connect`:
 `Full` is answered only when no row is free. Not proved: `listenRefuses`, `connects` (a connect to an IPv4 remote
 without a way to it is taken), and the first half of `listen` and of `connect` of `RefusalsMeet`, what a refusal other
 than `Full` leaves. -/
@@ -33,6 +34,8 @@ than `Full` leaves. -/
   NetAccept.bind_udp_with_refuses
   NetAccept.listen_with_full
   NetAccept.connect_with_full
+  NetAccept.connect_with_refuses
+  NetAccept.bind_udp_with_refuses_option
   NetCalls.listen_with
   NetCalls.connect_with
   NetCalls.bind_udp_with
@@ -58,4 +61,6 @@ than `Full` leaves. -/
   NetAccept.keepsRow_refuted
   NetAccept.owesReset_refuted
   NetAccept.noSyn_refuted
+  NetAccept.misnamed_refuted
   NetAccept.noBind_refuted
+  NetAccept.misnamedBind_refuted

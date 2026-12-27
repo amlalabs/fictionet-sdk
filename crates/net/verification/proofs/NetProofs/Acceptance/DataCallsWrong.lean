@@ -197,15 +197,15 @@ theorem allSent_refuted : ¬ DataCallsMeet allSent := by
 
 theorem portLost_refuted : ¬ DataCallsMeet portLost := by
   intro meets
-  let into : core.convert.Into fictionet_net.wire.IpAddress fictionet_net.wire.IpAddress := ⟨ok⟩
-  let address : fictionet_net.wire.IpAddress := .Ipv4 ⟨Array.repeat 4#usize 1#u8⟩
+  let into : core.convert.Into addresses.Address addresses.Address := ⟨ok⟩
+  let address : addresses.Address := .V4 (Array.repeat 4#usize 1#u8)
   have zero := meets.2.ofPair into address 0#u16
   have one_ := meets.2.ofPair into address 1#u16
   have same : portLost.ofPair into (address, 0#u16) = portLost.ofPair into (address, 1#u16) := rfl
   rw [zero, one_] at same
   simp only [showing, into, Std.bind_ok] at same
   have port := congrArg (·.remote.port) (Result.ok_injective same)
-  exact absurd port (by simp [stackEndpoint])
+  exact absurd port (by simp)
 
 /-! ## The reads through a view that can write -/
 

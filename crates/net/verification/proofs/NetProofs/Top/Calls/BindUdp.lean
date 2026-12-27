@@ -1,4 +1,4 @@
-import NetProofs.Lemmas.Calls.Endpoints
+import NetProofs.Lemmas.Calls.Base
 import NetProofs.Lemmas.Calls.InterfaceCore
 import NetProofs.Lemmas.Calls.SettingsError
 import StackProofs.Effect.AddUdp
@@ -26,7 +26,7 @@ private theorem bindError_eq (e : sockets.udp.BindError) :
   cases e <;> rfl
 
 /-- `net.bind_udp_with(local, options)` is these calls, whether or not they return. -/
-theorem bind_udp_with_eq {p : PublicProfile} {T : Type} (into : core.convert.Into T fictionet_net.wire.IpListenEndpoint)
+theorem bind_udp_with_eq {p : PublicProfile} {T : Type} (into : core.convert.Into T sockets.ListenEndpoint)
     (n : NetOf p) («local» : T)
     (options : sockets.udp.UdpOptions) :
     fictionet_net.net.Net.bind_udp_with p.tcp p.udp into n «local» options = (do
@@ -43,7 +43,7 @@ theorem bind_udp_with_eq {p : PublicProfile} {T : Type} (into : core.convert.Int
           ok (.Err (udpSettingsError e), { made with sockets := left.2 })
         | .Ok _ => do
           let opened ← iface.InterfaceOf.bind_udp p.tcp p.udp made.iface.core { made.sockets with udp := set.2 } h
-            (stackListenEndpoint named)
+            named
           match opened.1 with
           | .Err e => do
             let left ← sockets.SocketSet.remove_udp p.tcp p.udp opened.2 h
@@ -52,7 +52,6 @@ theorem bind_udp_with_eq {p : PublicProfile} {T : Type} (into : core.convert.Int
   unfold fictionet_net.net.Net.bind_udp_with
   congr 1
   funext named
-  simp only [listen_endpoint_into_eq, Std.bind_ok]
   congr 1
   funext ⟨r, made⟩
   cases r with
@@ -82,7 +81,7 @@ theorem bind_udp_with_eq {p : PublicProfile} {T : Type} (into : core.convert.Int
 path the code takes. `named` is the endpoint the user named. `h` is the row `addUdp` gave, and its
 tag is not 0 (`minted`). A refused row is given to `removeUdp`, whose answer (`removed`) the code
 does not read. -/
-inductive BindUdpCalls {p : PublicProfile} (named : fictionet_net.wire.IpListenEndpoint)
+inductive BindUdpCalls {p : PublicProfile} (named : sockets.ListenEndpoint)
     (options : sockets.udp.UdpOptions)
     (before : p.State) : {after : p.State} → PublicTrace p before after →
       core.result.Result fictionet_net.net.handles.UdpSocket fictionet_net.net.error.Error → Prop
@@ -106,7 +105,7 @@ inductive BindUdpCalls {p : PublicProfile} (named : fictionet_net.wire.IpListenE
       BindUdpCalls named options before
         (.cons (.addUdp (.Ok h) next added)
           (.cons (.setUdpOptions h minted options (.Ok ()) kept changed)
-            (.cons (.bindUdp h minted (stackListenEndpoint named) (.Err e) tried asked)
+            (.cons (.bindUdp h minted named (.Err e) tried asked)
               (one (.removeUdp h minted removed last remove)))))
         (.Err (bindError e))
   /-- Taken: the user holds the added row, bound to the endpoint named. -/
@@ -115,12 +114,12 @@ inductive BindUdpCalls {p : PublicProfile} (named : fictionet_net.wire.IpListenE
       BindUdpCalls named options before
         (.cons (.addUdp (.Ok h) next added)
           (.cons (.setUdpOptions h minted options (.Ok ()) kept changed)
-            (one (.bindUdp h minted (stackListenEndpoint named) (.Ok ()) last asked))))
+            (one (.bindUdp h minted named (.Ok ()) last asked))))
         (.Ok { h })
 
 /-- The endpoint is read by `into` first. Then, whatever `net.bind_udp_with(local, options)` answered, it made the
 stack calls of one of the cases and nothing else, and they leave the network it left. -/
-theorem bind_udp_with {p : PublicProfile} {T : Type} {into : core.convert.Into T fictionet_net.wire.IpListenEndpoint}
+theorem bind_udp_with {p : PublicProfile} {T : Type} {into : core.convert.Into T sockets.ListenEndpoint}
     {«local» : T} {n n' : NetOf p} {dev : p.D} {options : sockets.udp.UdpOptions}
     {answer : core.result.Result fictionet_net.net.handles.UdpSocket fictionet_net.net.error.Error}
     (ran : fictionet_net.net.Net.bind_udp_with p.tcp p.udp into n «local» options = ok (answer, n')) :
@@ -128,7 +127,6 @@ theorem bind_udp_with {p : PublicProfile} {T : Type} {into : core.convert.Into T
       ∃ calls : PublicTrace p (stateOf n dev) (stateOf n' dev), BindUdpCalls named options (stateOf n dev) calls answer := by
   unfold fictionet_net.net.Net.bind_udp_with at ran
   obtain ⟨named, converted, ran⟩ := Counted.bind_ok_inv ran
-  simp only [listen_endpoint_into_eq, Std.bind_ok] at ran
   refine ⟨named, converted, ?_⟩
   obtain ⟨⟨r, next⟩, added, ran⟩ := Counted.bind_ok_inv ran
   cases r with
