@@ -721,7 +721,7 @@ own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 1111291378
 spec DhcpBehavior Dhcp.ClientEvent.time.match_1 5689479187553132112
 
 theorem DhcpEngineRfc.client_fire_rebind_rfc
-statement 2918485354
+statement 3615645234
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientDestOk 5470973422082654260
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
@@ -1053,7 +1053,7 @@ spec DhcpProtoSpec Dhcp.Req.mustHold._sparseCasesOn_1 12338526510315420358
 spec DhcpProtoSpec Dhcp.Req.mustHold.match_1 1290841300674846681
 
 theorem DhcpEngineRfc.client_fire_renew_rfc
-statement 3095280871
+statement 4114142541
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientDestOk 5470973422082654260
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
@@ -3332,7 +3332,7 @@ spec DhcpBehavior Dhcp.backoffMass 12057143204233698935
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_random_must_rfc.match_1 10035301712002147663
 
 theorem DhcpEngineRfc.client_renewal_wait_rfc
-statement 4198563256
+statement 4174155155
 spec DhcpBehavior Dhcp.RenewWaitShould 3768799624188710894
 
 theorem DhcpEngineRfc.client_restart_delay_rfc
