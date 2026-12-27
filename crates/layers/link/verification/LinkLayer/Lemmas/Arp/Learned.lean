@@ -255,7 +255,7 @@ theorem neighbour_learn_returns {l : ArrayLink} (ready : LinkCoherent l ∧ Dist
   obtain ⟨l₁, forget, _⟩ := forget_failure_spec l address
   have length₁ : l₁.neighbours.to_slice.length = 8 := slice_len_8 l₁
   have write : ∀ (at1 : Usize) (before : When × Origin), at1.val < 8 →
-      LearnBefore Mem l₁ found 8#usize before → LearnPlace Mem l₁ now .Yes found 8#usize at1 →
+      LearnBefore Mem l₁ found 8#usize before → LearnPlace Mem l₁ address now .Yes found 8#usize at1 →
       isHeld = false → ∃ merged out, Link.learn Mem l address mac now .Yes .No = ok (merged, out) := by
     rintro at1 before low kept taken rfl
     obtain ⟨used, next, _⟩ := LinkStationSend.ok_of_spec
@@ -298,7 +298,7 @@ theorem neighbour_learn_returns {l : ArrayLink} (ready : LinkCoherent l ∧ Dist
       rw [held_eq_spec, List.getElem?_eq_none (by rw [nb_len_8]; decide)] at held
       exact (Library.ok_inj held).symm
     obtain ⟨given, place⟩ := place_to_teach_spec l₁ now
-    have taken : LearnPlace Mem l₁ now .Yes 8#usize 8#usize given := .taught rfl rfl place.run
+    have taken : LearnPlace Mem l₁ address now .Yes 8#usize 8#usize given := .taught rfl rfl place.run
     by_cases room : given.val < 8
     · exact write given _ room (.none past) taken rfl
     · obtain rfl : given = 8#usize := UScalar.eq_of_val_eq (by

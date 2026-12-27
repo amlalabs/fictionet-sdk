@@ -3,8 +3,8 @@ module
 public import FictionetLayerLink.Groups.Link_withdraw4
 import all FictionetLayerLink.Groups.Link_withdraw4
 public import FictionetLayerLinkCounted.Link_drop_owed_arp_loop
-public import FictionetLayerLinkCounted.Link_next_arp_loop
 public import FictionetLayerLinkCounted.Link_place4_loop
+public import FictionetLayerLinkCounted.Link_rearm_arp
 public import FictionetLayerLinkCounted.close_up_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -45,10 +45,8 @@ def Link.withdraw4
     let i ← _root_.Counted.lift (self1.addresses_len - 1#usize)
     let places2 ← _root_.Counted.lift (Slice.update places1 i 0#u32)
     let t := as_mut_back places2
-    let i1 ←
-      Link.next_arp memoryMemoryInst
-        { self1 with addresses := t, addresses_len := i }
-    _root_.Counted.C.pure { self1 with addresses := t, addresses_len := i, arp_due := i1 }
+    Link.rearm_arp memoryMemoryInst
+      { self1 with addresses := t, addresses_len := i }
 
 theorem Link.withdraw4.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -64,7 +62,7 @@ theorem Link.withdraw4.up
   have := @fictionet_layer_link.Counted.Link.drop_owed_arp.up
   have := @fictionet_layer_link.Counted.Link.place4.up
   have := @fictionet_layer_link.Counted.close_up.up
-  have := @fictionet_layer_link.Counted.Link.next_arp.up
+  have := @fictionet_layer_link.Counted.Link.rearm_arp.up
   unfold fictionet_layer_link.Link.withdraw4 Link.withdraw4
   count_walk
 
@@ -82,7 +80,7 @@ theorem Link.withdraw4.down
   have := @fictionet_layer_link.Counted.Link.drop_owed_arp.down
   have := @fictionet_layer_link.Counted.Link.place4.down
   have := @fictionet_layer_link.Counted.close_up.down
-  have := @fictionet_layer_link.Counted.Link.next_arp.down
+  have := @fictionet_layer_link.Counted.Link.rearm_arp.down
   unfold fictionet_layer_link.Link.withdraw4 Link.withdraw4
   count_walk
 

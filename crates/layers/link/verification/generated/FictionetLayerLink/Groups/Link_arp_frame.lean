@@ -6,6 +6,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_Link_timers_loop0
 public import FictionetLayerLink.Groups.discovery_Link_prune_owed
 public import FictionetLayerLink.Groups.Link_arp
+public import FictionetLayerLink.Groups.Link_asked_by
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,7 +57,11 @@ def Link.arp_frame
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self1.owed
   let i1 := Slice.len s1
   if self1.owed_len = i1
-  then ok self1
+  then
+    let b ← Link.asked_by memoryMemoryInst self1 p
+    if b
+    then ok self1
+    else Link.arp memoryMemoryInst self1 self.now p
   else Link.arp memoryMemoryInst self1 self.now p
 
 end fictionet_layer_link

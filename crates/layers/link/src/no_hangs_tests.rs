@@ -18,7 +18,7 @@
 //!
 //! And the measures the Lean proof uses, built on what the link's
 //! `MeetsRfc.progress` proof already has:
-//! * `proof_rank = 4 * (coreWakeRank + unresolved ARP rows) +
+//! * `proof_rank = 4 * (coreWakeRank + ARP requests left) +
 //!   2 * [arp_due < min(next_arp, u64::MAX - 1)] + [due < next_due]`: no silent move and no
 //!   rest of a due link raises it, and a quiet due rest with a later finite
 //!   wake lowers it;
@@ -173,22 +173,24 @@ fn core_wake_rank(l: &Link<Arrays>) -> u128 {
 }
 
 /// The rank `link_no_hangs` uses, built on the measures the link's
-/// `MeetsRfc.progress` proof already has: `4 * (coreWakeRank + unresolved
-/// ARP rows) + 2 * [arp_due < min(next_arp, u64::MAX - 1)] + [due <
+/// `MeetsRfc.progress` proof already has: `4 * (coreWakeRank + ARP
+/// requests left) + 2 * [arp_due < min(next_arp, u64::MAX - 1)] + [due <
 /// next_due]`. The ARP flag reads `next_arp` short of the never-deadline,
 /// as `request_header` stores it at the clock's end with every place held
 /// (`witness_rest_at_the_clocks_end_called_early`).
 fn proof_rank(l: &Link<Arrays>) -> u128 {
-    4 * (core_wake_rank(l) + unresolved(l))
+    4 * (core_wake_rank(l) + asks_left(l))
         + 2 * u128::from(l.arp_due < l.next_arp().min(u64::MAX - 1))
         + u128::from(l.due < l.next_due())
 }
 
-fn unresolved(l: &Link<Arrays>) -> u128 {
+/// The requests left to each lookup, and one more until it fails.
+fn asks_left(l: &Link<Arrays>) -> u128 {
     l.neighbours
         .iter()
         .filter(|n| crate::pending(n.kept))
-        .count() as u128
+        .map(|n| 4 - u128::from(n.sent))
+        .sum()
 }
 
 /// `linkBurst * 2^67 + dadRetryRank`, the burst `MeetsRfc.progress` proves
@@ -773,10 +775,97 @@ fn arp_reply(k: u8) -> vec::Vec<u8> {
     f
 }
 
+fn link_with_recent_arp_replies(peers: core::ops::Range<u8>) -> Link<Arrays> {
+    let mut link = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        sources(1),
+        crate::MTU,
+    )
+    .unwrap();
+    link.address4(Address4Request::Install(ME4));
+    for peer in peers.clone() {
+        let address = 0x0a00_0000 | u32::from(peer);
+        link.resolve4(0, address);
+        assert!(link.prepare(0).is_some());
+        let mut frame = [0; 60];
+        link.emit(0, &mut frame);
+        assert_eq!(frame[38..42], address.to_be_bytes());
+    }
+    for peer in peers {
+        let frame = arp_reply(peer);
+        let _ = link.arrive(1, Wire { bytes: &frame });
+    }
+    link
+}
+
+#[test]
+fn installing_an_address_keeps_the_wake_for_an_arp_place() {
+    let mut link = link_with_recent_arp_replies(2..10);
+    link.resolve4(1, 0x0a00_000a);
+    assert_eq!(link.wake(), 1000);
+    link.advance(2);
+    link.address4(Address4Request::Install(0x0a00_000b));
+    assert_eq!(link.wake(), 1000);
+    assert!(link.prepare(1000).is_none());
+    assert_eq!(link.wake(), u64::MAX);
+}
+
+#[test]
+fn withdrawing_an_address_keeps_the_wake_for_an_arp_place() {
+    let mut link = link_with_recent_arp_replies(2..10);
+    let second = 0x0a00_000b;
+    link.address4(Address4Request::Install(second));
+    link.resolve4(1, 0x0a00_000a);
+    assert_eq!(link.wake(), 1000);
+    link.advance(2);
+    link.address4(Address4Request::Withdraw(second));
+    assert_eq!(link.wake(), 1000);
+    link.address4(Address4Request::Withdraw(ME4));
+    assert_eq!(link.wake(), u64::MAX);
+}
+
+#[test]
+fn installing_the_only_address_again_sets_the_wake_for_an_arp_place() {
+    let mut link = link_with_recent_arp_replies(2..10);
+    link.resolve4(1, 0x0a00_000a);
+    link.address4(Address4Request::Withdraw(ME4));
+    assert_eq!(link.wake(), u64::MAX);
+    link.address4(Address4Request::Install(ME4));
+    assert_eq!(link.wake(), 1000);
+}
+
+#[test]
+fn changing_broadcasts_keeps_the_wake_for_an_arp_place() {
+    let mut link = link_with_recent_arp_replies(2..10);
+    link.resolve4(1, 0x0a00_000a);
+    assert_eq!(link.wake(), 1000);
+    link.advance(2);
+    link.set_ipv4_broadcasts(&[0x0a00_00ff]);
+    assert_eq!(link.wake(), 1000);
+}
+
+#[test]
+fn sending_an_arp_request_keeps_the_wake_for_another_arp_place() {
+    let mut link = link_with_recent_arp_replies(2..9);
+    link.advance(2);
+    link.resolve4(2, 0x0a00_0009);
+    link.resolve4(2, 0x0a00_000a);
+    assert!(link.prepare(2).is_some());
+    let mut frame = [0; 60];
+    link.emit(2, &mut frame);
+    assert_eq!(frame[38..42], 0x0a00_0009_u32.to_be_bytes());
+    assert_eq!(link.wake(), 1000);
+    assert!(link.prepare(1000).is_none());
+    assert_eq!(link.wake(), 1002);
+}
+
 /// The rank with the ARP flag read against `next_arp` itself, as
 /// `proof_rank` read it first.
 fn uncapped_rank(l: &Link<Arrays>) -> u128 {
-    4 * (core_wake_rank(l) + unresolved(l))
+    4 * (core_wake_rank(l) + asks_left(l))
         + 2 * u128::from(l.arp_due < l.next_arp())
         + u128::from(l.due < l.next_due())
 }

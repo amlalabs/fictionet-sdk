@@ -67,6 +67,25 @@ is, why, and whether it is meant to go away. Kinds are as in
   cache timeout stops outbound resolution under peer churn.
 - **Goes away:** no.
 
+## ARP senders with no address or with this host's
+
+- **Does:** an ARP packet for this host whose sender protocol address is
+  0.0.0.0 or one of this host's own IPv4 addresses takes no new place in the
+  table. A request is answered all the same. A place the address has already
+  takes the pair.
+- **RFC 826 (Packet Reception):** "If Merge_flag is false, add the triplet
+  <protocol type, sender protocol address, sender hardware address> to the
+  translation table."
+- **RFC 5227 section 2.1.1:** "The 'sender IP address' field MUST be set to all
+  zeroes; this is to avoid polluting ARP caches in other hosts on the same link
+  in the case where the address turns out to be already in use by another host."
+- **Kind:** Departs.
+- **Why:** Linux `arp_process` (`net/ipv4/arp.c`) makes no entry for a sender of
+  zero or for one of its own addresses. Differs from Linux: Linux does not
+  answer a request whose sender address is its own; this stack does, as RFC 826
+  says.
+- **Goes away:** no.
+
 ## ARP merge lock time with gratuitous-ARP override
 
 - **Does:** within `LOCK_MS` (1,000 ms) of a held neighbor entry's last update,

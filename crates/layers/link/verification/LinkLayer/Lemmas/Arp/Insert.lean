@@ -67,7 +67,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         failed4 := q.failed4.filter (fun row => row.1 != bytes4 sender) } ∧
       (ArpRequestsRecorded s q → ArpRequestsRecorded out q) := by
   obtain ⟨s₁, forgotten, s3, learned, frame, used3, hint3, cases3⟩ :=
-    learn_insert_spec s sender sender_link insert announced adds ordinary notHeld inv.nb_nodup inv.nb_used_bound
+    learn_insert_spec s sender sender_link insert announced adds ordinary inv.addrs4_len notHeld inv.nb_nodup inv.nb_used_bound
       inv.nb_hint_valid
   have rest := forgotten.rest
   have now₁ : s₁.now = s.now := by rw [rest]

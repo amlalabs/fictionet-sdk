@@ -134,7 +134,7 @@ fn configured_broadcast_table_work_at_two_sizes() {
         assert_eq!(link.set_addresses(&addresses), size);
         assert_eq!(
             count(&tally, || link.set_ipv4_broadcasts(&broadcasts)),
-            ((), size + 2, 1)
+            ((), size + 3, 1)
         );
     }
 }
@@ -149,7 +149,7 @@ fn configured_address_requests_at_two_sizes() {
 
         assert_eq!(
             count(&tally, || link.address4(Address4Request::Install(first))),
-            ((), size + 2, 1)
+            ((), size + 3, 1)
         );
         assert_eq!(
             count(&tally, || link.address4(Address4Request::Install(first))),
@@ -157,17 +157,17 @@ fn configured_address_requests_at_two_sizes() {
         );
         assert_eq!(
             count(&tally, || link.address4(Address4Request::Install(second))),
-            ((), size + 2, 1)
+            ((), size + 3, 1)
         );
         assert_eq!(
             count(&tally, || link.address4(Address4Request::Withdraw(first))),
-            ((), size + 3, 1)
+            ((), size + 4, 1)
         );
         assert!(!link.ours(first));
         assert!(link.ours(second));
         assert_eq!(
             count(&tally, || link.address4(Address4Request::Withdraw(second))),
-            ((), 2, 1)
+            ((), 3, 1)
         );
         assert!(!link.ours(second));
     }
@@ -235,12 +235,12 @@ fn configured_control_calls_at_two_sizes() {
         assert_eq!(
             count(&tally, || link
                 .call(0, LinkCall::Address4(Address4Request::Install(v4)))),
-            (LinkAnswer::Done, size + 2, 1)
+            (LinkAnswer::Done, size + 3, 1)
         );
         assert_eq!(
             count(&tally, || link
                 .call(0, LinkCall::Address4(Address4Request::Withdraw(v4)))),
-            (LinkAnswer::Done, 2, 1)
+            (LinkAnswer::Done, 3, 1)
         );
         assert_eq!(
             count(&tally, || link.call(

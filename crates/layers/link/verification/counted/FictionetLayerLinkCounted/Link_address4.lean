@@ -2,8 +2,8 @@
 module
 public import FictionetLayerLink.Groups.Link_address4
 import all FictionetLayerLink.Groups.Link_address4
-public import FictionetLayerLinkCounted.Link_next_arp_loop
 public import FictionetLayerLinkCounted.Link_place4_loop
+public import FictionetLayerLinkCounted.Link_rearm_arp
 public import FictionetLayerLinkCounted.Link_withdraw4
 public import FictionetLayerLinkCounted.close_up_loop
 public import CoreProofs.Lemmas.CountedBound
@@ -53,10 +53,8 @@ def Link.address4
         let places1 ← _root_.Counted.lift (Slice.update places self.addresses_len address)
         let i1 ← _root_.Counted.lift (self.addresses_len + 1#usize)
         let t := as_mut_back places1
-        let i2 ←
-          Link.next_arp memoryMemoryInst
-            { self with addresses := t, addresses_len := i1 }
-        _root_.Counted.C.pure { self with addresses := t, addresses_len := i1, arp_due := i2 }
+        Link.rearm_arp memoryMemoryInst
+          { self with addresses := t, addresses_len := i1 }
       else let t := as_mut_back places
            _root_.Counted.C.pure { self with addresses := t }
   | fictionet_interface_packets.Address4Request.Withdraw address =>
@@ -75,7 +73,7 @@ theorem Link.address4.up
     Up (fictionet_layer_link.Link.address4 memoryMemoryInst self request) (Link.address4 memoryMemoryInst self request) := by
   have := @fictionet_layer_link.Counted.Link.place4.up
   have := @fictionet_layer_link.Counted.close_up.up
-  have := @fictionet_layer_link.Counted.Link.next_arp.up
+  have := @fictionet_layer_link.Counted.Link.rearm_arp.up
   have := @fictionet_layer_link.Counted.Link.withdraw4.up
   unfold fictionet_layer_link.Link.address4 Link.address4
   count_walk
@@ -93,7 +91,7 @@ theorem Link.address4.down
     Down (fictionet_layer_link.Link.address4 memoryMemoryInst self request) (Link.address4 memoryMemoryInst self request) := by
   have := @fictionet_layer_link.Counted.Link.place4.down
   have := @fictionet_layer_link.Counted.close_up.down
-  have := @fictionet_layer_link.Counted.Link.next_arp.down
+  have := @fictionet_layer_link.Counted.Link.rearm_arp.down
   have := @fictionet_layer_link.Counted.Link.withdraw4.down
   unfold fictionet_layer_link.Link.address4 Link.address4
   count_walk

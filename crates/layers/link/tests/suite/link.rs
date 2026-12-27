@@ -497,17 +497,22 @@ fn a_broadcast_refreshes_a_kept_entry_whatever_its_target() {
     );
 }
 
+/// RFC 5227 section 2.1.1 gives a probe the sender address zero "to avoid
+/// polluting ARP caches in other hosts", and a sender with this host's address
+/// is another host that uses it (section 2.4). Linux `arp_process` makes no
+/// entry for either. RFC 826 answers their requests.
 #[test]
-fn an_arp_probe_for_us_is_learned_and_answered() {
-    let mut l = link();
-    let probe = padded(BROADCAST, PEER, 0x0806, &arp(1, PEER, 0, [0; 6], ME));
-    l.arrive(0, Wire { bytes: &probe });
-    assert_eq!(
-        l.lookup(0, 0),
-        Some(PEER),
-        "RFC 826 adds <IPv4, 0.0.0.0, sender> like any other triplet"
-    );
-    assert_eq!(drain(&mut l, 0).len(), 1, "and answers the request");
+fn an_arp_sender_with_no_address_or_with_ours_is_not_cached() {
+    for sender in [0, ME] {
+        for (op, answers) in [(1, 1), (2, 0)] {
+            let mut l = link();
+            let packet = arp(op, PEER, sender, [0; 6], ME);
+            let f = padded(BROADCAST, PEER, 0x0806, &packet);
+            l.arrive(0, Wire { bytes: &f });
+            assert_eq!(l.lookup(sender, 0), None, "{sender:#x}, operation {op}");
+            assert_eq!(drain(&mut l, 0).len(), answers);
+        }
+    }
 }
 
 /// A frame under the 60-octet minimum that its packet's own length shows
@@ -707,6 +712,25 @@ fn with_its_queue_full_the_link_leaves_arp_unread() {
     l.arrive(10, Wire { bytes: &req });
     assert_eq!(l.lookup(0x0a00_0100, 10), None, "not read");
     assert_eq!(drain(&mut l, 10).len(), OWED);
+}
+
+/// RFC 826 merges the sender before it reads the opcode, and a reply needs no
+/// answer, so it needs no place in the queue.
+#[test]
+fn an_arp_reply_is_read_while_the_queue_of_frames_owed_is_full() {
+    let mut l = link();
+    l.want(1, &hop(YOU));
+    assert_eq!(drain(&mut l, 1).len(), 1, "the request for YOU");
+    for i in 0..OWED as u8 {
+        let mac = [2, 0, 0, 0, 2, i];
+        let request = arp(1, mac, 0x0a00_0100 + u32::from(i), [0; 6], ME);
+        let f = padded(BROADCAST, mac, 0x0806, &request);
+        l.arrive(2, Wire { bytes: &f });
+    }
+    let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
+    l.arrive(2, Wire { bytes: &reply });
+    assert_eq!(l.lookup(YOU, 2), Some(PEER));
+    assert_eq!(drain(&mut l, 2).len(), OWED);
 }
 
 #[test]

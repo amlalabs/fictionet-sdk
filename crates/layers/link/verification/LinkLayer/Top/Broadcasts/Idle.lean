@@ -58,11 +58,8 @@ theorem broadcasts_rows_idle {s s' : ArrayLink} {addresses : Slice U32} (idle : 
       · rw [before.2.2] at asked; cases asked
     · rw [others used]; exact before
   have due : s'.arp_due = core.num.U64.MAX := by
-    have out := run.outEq
-    have rows : w.afterTrim.neighbours = s'.neighbours := by rw [out]
-    have idleTrim : RowsIdle w.afterTrim := by unfold RowsIdle; rw [rows]; exact idle'
-    rw [out]
-    exact Library.ok_inj (run.nextArpCall.symm.trans (next_arp_idle idleTrim))
+    have rearm : Link.rearm_arp Mem w.afterTrim = ok s' := run.rearmCall.trans (congrArg ok run.outEq.symm)
+    exact (LinkLayerArp.ArpRearmed.of_run rearm).idle fun n member => ⟨(idle' n member).1, (idle' n member).2.2⟩
   -- the list is the one the call copied
   obtain ⟨size, taken, rest⟩ := LinkLayerTop.set_ipv4_broadcasts_list ran
   obtain ⟨places, count, copy, length, size', _, taken', rest'⟩ :=

@@ -1,6 +1,6 @@
 import LinkLayer.Effect.ReceiveLimit.Receive
 import LinkLayer.Effect.ReceiveLimit.EgressBase
-import LinkLayer.Effect.ReceiveLimit.EgressArp
+import LinkLayer.Effect.ReceiveLimit.RearmArp
 import LinkLayer.Effect.ReceiveLimit.DropOwedArp
 
 /-! An IPv4 address taken or withdrawn: the same under any receive limit. -/
@@ -19,7 +19,7 @@ def withdraw4N {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R
 theorem withdraw4_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (address : U32) :
     Link.withdraw4 mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address = (withdraw4N mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address >>= fun r => ok (withLimit d r)) := by
   unfold withdraw4N
-  limit_free [Link.withdraw4, dropOwedArp_limit, Link.place4, nextArp_limit]
+  limit_free [Link.withdraw4, dropOwedArp_limit, Link.place4, rearmArp_limit]
 
 /-- `Link.address4` with the receive limit zero in what it returns. -/
 def address4N {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (request : fictionet_interface_packets.Address4Request) : Result (Link M A N O N6 R6 D6 Ow OU) :=
@@ -29,7 +29,7 @@ def address4N {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6
 theorem address4_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (request : fictionet_interface_packets.Address4Request) :
     Link.address4 mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) request = (address4N mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) request >>= fun r => ok (withLimit d r)) := by
   unfold address4N
-  limit_free [Link.address4, Link.ours, nextArp_limit, withdraw4_limit]
+  limit_free [Link.address4, Link.ours, rearmArp_limit, withdraw4_limit]
 
 theorem address4_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (request : fictionet_interface_packets.Address4Request) :
     KeptBy withLimit (fun s => Link.address4 mem s request) := by

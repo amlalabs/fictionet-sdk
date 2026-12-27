@@ -1,7 +1,7 @@
 import LinkLayer.Effect.FreePlace
 import LinkLayer.Effect.OldestOf
 import LinkLayer.Lemmas.Arp.Ring
-import LinkLayer.Effect.PlaceFor
+import LinkLayer.Effect.PlaceToAdd
 
 /-! # The place a new address takes in the ARP cache
 
@@ -203,5 +203,17 @@ theorem place_for_spec (s : ArrayLink) (now : U64) (origin : Origin) :
       · obtain ⟨n, hn, gives, -⟩ := owned.found lt
         exact ⟨n, hn, Or.inr (Or.inr ⟨lookup, gives⟩)⟩
       · exact ⟨free.full full n mem, oldest.none peerNone n mem, fun _ => owned.none eq n mem⟩
+
+/-- The sender of a peer's packet takes no place or the one of `place_for`. -/
+theorem place_to_add_run {s : ArrayLink} {now : U64} {r : Usize} (address : U32) (few : s.addresses_len.val ≤ 4)
+    (offered : Link.place_for Mem s now .Peer = ok r) :
+    Link.place_to_add Mem s address now = ok 8#usize ∨ Link.place_to_add Mem s address now = ok r := by
+  have ours := ours_spec s address few
+  by_cases refused : address = 0#u32 ∨ address ∈ s.addresses.val.take s.addresses_len.val
+  · exact .inl ((place_to_add_effect Mem s address now _).mpr
+      (.none (refused.imp_right fun own => by rw [ours, decide_eq_true own]) (neighbours_len_eq s)))
+  · obtain ⟨given, other⟩ := not_or.mp refused
+    exact .inr ((place_to_add_effect Mem s address now _).mpr
+      (.peer given (by rw [ours, decide_eq_false other]) offered))
 
 end LinkLayerArp

@@ -99,22 +99,21 @@ theorem unbounded_receive_arp_frame
     {link out : ArrayLink} {bytes : Slice U8} (run : Link.arp_frame Mem link bytes = ok out) :
     Link.arp_frame Mem (withLimit limit link) bytes = ok (withLimit limit out) ∧
       out.receive_limit = link.receive_limit := by
+  have asks (before : ArrayLink) :
+      Link.asked_by Mem (withLimit limit before) bytes = Link.asked_by Mem before bytes := rfl
   rw [arp_frame_eq] at run ⊢
-  have len (before : ArrayLink) : (withLimit limit before).owed_len = before.owed_len := rfl
-  have clock (before : ArrayLink) : (withLimit limit before).now = before.now := rfl
-  have due : (withLimit limit link).due = link.due := rfl
-  simp only [len, clock, due]
-  obtain ⟨settled, checked, finished⟩ := Library.bind_ok_inv run
-  have next :
-      (if link.owed_len = 8#usize then do
+  obtain ⟨settled, settle, finished⟩ := Library.bind_ok_inv run
+  have next : arpSettle (withLimit limit link) = ok (withLimit limit settled) ∧
+      settled.receive_limit = link.receive_limit := by
+    unfold arpSettle at settle ⊢
+    change (if link.owed_len = 8#usize then do
         let timed ← if link.now ≥ link.due then
           discovery.Link.timers Mem (withLimit limit link) link.now
         else ok (withLimit limit link)
         discovery.Link.prune_owed Mem timed link.now
-      else ok (withLimit limit link)) = ok (withLimit limit settled) ∧
-        settled.receive_limit = link.receive_limit := by
-    split at checked <;> rename_i full <;> simp only [full, ↓reduceIte]
-    · obtain ⟨timed, tick, pruned⟩ := Library.bind_ok_inv checked
+      else ok (withLimit limit link)) = _ ∧ _
+    split at settle <;> rename_i full <;> simp only [full, ↓reduceIte]
+    · obtain ⟨timed, tick, pruned⟩ := Library.bind_ok_inv settle
       have ready :
           (if link.now ≥ link.due then discovery.Link.timers Mem (withLimit limit link) link.now
             else ok (withLimit limit link)) = ok (withLimit limit timed) ∧
@@ -126,13 +125,23 @@ theorem unbounded_receive_arp_frame
       rw [ready.1, Std.bind_ok]
       obtain ⟨step, same⟩ := prune pruned
       exact ⟨step, same.trans ready.2⟩
-    · obtain rfl := (Library.ok_inj checked).symm
+    · obtain rfl := (Library.ok_inj settle).symm
       exact ⟨rfl, rfl⟩
-  rw [next.1, Std.bind_ok, len]
-  split at finished <;> rename_i full <;> simp only [full, ↓reduceIte]
-  · obtain rfl := (Library.ok_inj finished).symm
-    exact ⟨rfl, next.2⟩
-  · obtain ⟨step, same⟩ := unbounded_receive_arp limit finished
+  have reads (finished : Link.arp Mem settled link.now bytes = ok out) :
+      Link.arp Mem (withLimit limit settled) link.now bytes = ok (withLimit limit out) ∧
+        out.receive_limit = link.receive_limit := by
+    obtain ⟨step, same⟩ := unbounded_receive_arp limit finished
     exact ⟨step, same.trans next.2⟩
+  rw [next.1, Std.bind_ok, asks]
+  change (if settled.owed_len = 8#usize then _ else _) = _ ∧ _
+  split at finished <;> rename_i full <;> simp only [full, ↓reduceIte]
+  · obtain ⟨asked, asked_run, finished⟩ := Library.bind_ok_inv finished
+    rw [asked_run, Std.bind_ok]
+    cases asked with
+    | true =>
+      obtain rfl := (Library.ok_inj finished).symm
+      exact ⟨rfl, next.2⟩
+    | false => exact reads finished
+  · exact reads finished
 
 end LinkReceiveLimit

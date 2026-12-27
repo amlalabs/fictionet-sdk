@@ -156,7 +156,7 @@ theorem request_header_none_strict {c : _root_.Link.Calls.Config} {s s' : ArrayL
   have quiet := (request_header_none_exact inv hreq).quiet empty
   have core : coreWakeRank s' = coreWakeRank s :=
     coreWakeRank_congr (by rw [quiet]) (by rw [quiet]) (by rw [quiet]) (by rw [quiet])
-  have unres : unresolvedCount s' = unresolvedCount s := unresolvedCount_congr (by rw [quiet])
+  have unres : arpAsksLeft s' = arpAsksLeft s := arpAsksLeft_congr (by rw [quiet])
   have due : dueFlag s' = dueFlag s := dueFlag_congr (by rw [quiet]) (by rw [quiet])
   rw [nhRank_eq, nhRank_eq, core, unres, due, zero, flag]
   omega

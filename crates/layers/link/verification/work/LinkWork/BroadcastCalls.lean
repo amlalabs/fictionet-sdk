@@ -1,5 +1,6 @@
 import LinkWork.Loops.BroadcastVisit
 import LinkWork.Capacity
+import LinkWork.RearmArp
 import LinkLayer.Effect.SetIpv4Broadcasts
 
 /-! # Work of replacing the configured broadcast table
@@ -28,8 +29,7 @@ theorem Link.set_ipv4_broadcasts.work
     (hCount : ∀ s' count, fictionet_layer_link.Link.neighbours_len memoryMemoryInst s' =
       ok count → count.val ≤ N) :
     Bounded (Link.set_ipv4_broadcasts memoryMemoryInst self broadcasts)
-      (1 + (1 + (B + (N * (12 + spaced.cost + emptied.cost + 2 * B) + ((2 + N) +
-        (1 + (Link.neighbours_len.cost + N * (2 + pending.cost + Link.ready_at.cost)))))))) := by
+      (1 + (1 + (B + (N * (12 + spaced.cost + emptied.cost + 2 * B) + ((2 + N) + Link.rearmWork N))))) := by
   unfold Link.set_ipv4_broadcasts
   apply Bounded.bind_tick
   apply Bounded.bind_storage
@@ -103,6 +103,6 @@ theorem Link.set_ipv4_broadcasts.work
     bound_le
   apply Bounded.bind_dep trimBound
   intro trimmed _ _
-  bound_done
+  exact Link.rearm_arp.work memoryMemoryInst trimmed (hCount trimmed)
 
 end fictionet_layer_link.Counted

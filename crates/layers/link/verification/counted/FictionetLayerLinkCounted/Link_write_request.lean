@@ -3,7 +3,7 @@ module
 public import FictionetLayerLink.Groups.Link_write_request
 import all FictionetLayerLink.Groups.Link_write_request
 public import FictionetLayerLinkCounted.Link_neighbours_len
-public import FictionetLayerLinkCounted.Link_next_arp_loop
+public import FictionetLayerLinkCounted.Link_rearm_arp
 public import FictionetLayerLinkCounted.Link_wanted_loop
 public import FictionetLayerLinkCounted.Link_write_arp
 public import CoreProofs.Lemmas.CountedBound
@@ -69,8 +69,8 @@ def Link.write_request
           target := n.address,
           sender := i2
         } out
-    let i3 ← Link.next_arp memoryMemoryInst { self with neighbours := t }
-    _root_.Counted.C.pure ({ self with neighbours := t, arp_due := i3 }, out1)
+    let self1 ← Link.rearm_arp memoryMemoryInst { self with neighbours := t }
+    _root_.Counted.C.pure (self1, out1)
 
 theorem Link.write_request.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -86,7 +86,7 @@ theorem Link.write_request.up
   have := @fictionet_layer_link.Counted.Link.wanted.up
   have := @fictionet_layer_link.Counted.Link.neighbours_len.up
   have := @fictionet_layer_link.Counted.Link.write_arp.up
-  have := @fictionet_layer_link.Counted.Link.next_arp.up
+  have := @fictionet_layer_link.Counted.Link.rearm_arp.up
   unfold fictionet_layer_link.Link.write_request Link.write_request
   count_walk
 
@@ -104,7 +104,7 @@ theorem Link.write_request.down
   have := @fictionet_layer_link.Counted.Link.wanted.down
   have := @fictionet_layer_link.Counted.Link.neighbours_len.down
   have := @fictionet_layer_link.Counted.Link.write_arp.down
-  have := @fictionet_layer_link.Counted.Link.next_arp.down
+  have := @fictionet_layer_link.Counted.Link.rearm_arp.down
   unfold fictionet_layer_link.Link.write_request Link.write_request
   count_walk
 

@@ -33,7 +33,7 @@ theorem install_frame {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N
   LinkEffect.install4_frame mem run
 
 /-- What a request does depends on the addresses and the frames owed alone: on a link `t` with those of `s` it leaves
-those of `s'`. The ARP timer is the same when the ARP tables are too. -/
+those of `s'`. The ARP timer is the same when the ARP tables and the clocks are too. -/
 theorem address4_reads {s t s' : ArrayLink} {rq : fictionet_interface_packets.Address4Request}
     (table : t.addresses = s.addresses) (count : t.addresses_len = s.addresses_len) (owed : t.owed = s.owed)
     (first : t.owed_start = s.owed_start) (queued : t.owed_len = s.owed_len)
@@ -41,7 +41,7 @@ theorem address4_reads {s t s' : ArrayLink} {rq : fictionet_interface_packets.Ad
     ∃ due, Link.address4 Mem t rq = ok
         { t with addresses := s'.addresses, addresses_len := s'.addresses_len, arp_due := due,
                  owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
-      (t.neighbours = s.neighbours → t.arp_due = s.arp_due → due = s'.arp_due) := by
+      (t.neighbours = s.neighbours → t.now = s.now → t.arp_due = s.arp_due → due = s'.arp_due) := by
   obtain ⟨t', again, like⟩ := LinkEffect.address4_reads table count owed first queued run
   have frame := address4_frame Mem again
   rw [like.addresses, like.count, like.owed, like.owedStart, like.owedLen] at frame
@@ -54,10 +54,10 @@ theorem withdraw_shortens {s s' : ArrayLink} {address : U32}
     s'.addresses_len.val < s.addresses_len.val ∧ s'.owed_len.val ≤ s.owed_len.val :=
   LinkEffect.withdraw4_fewer holds run
 
-/-- Installing an address on a link that holds none, or that one alone, with no lookup open: it
-holds that one, and the ARP timer is off. -/
+/-- Installing an address on a link that holds none, or that one alone, with no lookup open and no
+ARP request made: it holds that one, and the ARP timer is off. -/
 theorem install_alone (s : ArrayLink) (address : U32)
-    (idle : ∀ n ∈ s.neighbours.val, ¬ LinkEffect.isPending n.kept)
+    (idle : ∀ n ∈ s.neighbours.val, ¬ LinkEffect.isPending n.kept ∧ n.asked = .Never)
     (places : s.addresses_len = 0#usize ∨
       s.addresses_len = 1#usize ∧ s.addresses.val[0]? = some address ∧ s.arp_due = core.num.U64.MAX) :
     ∃ table, Link.address4 Mem s (.Install address) = ok
@@ -93,12 +93,7 @@ theorem install_alone (s : ArrayLink) (address : U32)
       · rw [zero, count] at same
         exact absurd same (by decide)
       · exact due.trans off
-    · apply UScalar.eq_of_val_eq
-      rw [u64_max_val]
-      rcases (set.some (by rw [count]; decide)).reached with never | ⟨n, member, waits, -⟩
-      · exact never
-      · rw [rows] at member
-        exact absurd waits (idle n member)
+    · exact set.idle (by rw [rows]; exact idle)
   have frame := LinkEffect.install4_frame Mem done.run
   rw [count, due] at frame
   exact ⟨s'.addresses, by rw [done.run, ← frame], head⟩

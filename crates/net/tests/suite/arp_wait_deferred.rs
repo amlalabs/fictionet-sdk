@@ -642,6 +642,58 @@ fn settings_set_again_keep_the_wake_of_a_lookup() {
     }
 }
 
+/// An address or broadcast change wakes the UDP socket immediately. That poll
+/// finds the ARP cache still full and restores the wake for the first free place.
+#[test]
+fn changing_addresses_keeps_the_wake_of_a_lookup() {
+    let own = |last, prefix| IpCidr::new(IpAddress::v4(10, 0, 0, last), prefix).unwrap();
+    for (before, after) in [
+        (vec![own(1, 24)], vec![own(1, 24), own(3, 24)]),
+        (vec![own(1, 24), own(3, 24)], vec![own(1, 24)]),
+        (vec![own(1, 24), own(3, 24)], vec![own(1, 24), own(3, 25)]),
+    ] {
+        let (mut device, peer) = pair_pipes(Medium::Ethernet);
+        let mut net = host_a(&mut device);
+        net.set_ip_addrs(&before).unwrap();
+        let socket = net.bind_udp(9000).unwrap();
+        let send = |net: &mut OwnedNet, last| {
+            let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, last), 9000);
+            net.udp_mut(&socket).send_to(b"x", to).unwrap();
+        };
+        let asked = Instant::from_millis(5);
+        let waiting = Instant::from_millis(7);
+        let frees = Instant::from_millis(1005);
+        for last in 100..108 {
+            send(&mut net, last);
+            net.poll(asked, &mut device);
+            let request = peer.rx.borrow_mut().pop_front().expect("an ARP request");
+            assert_eq!((&request[12..14], request[41]), (&[8, 6][..], last));
+            let mut reply = arp_reply_to_a();
+            reply[31] = last;
+            device.rx.borrow_mut().push_back(reply);
+            net.poll(asked, &mut device);
+            assert_eq!(peer.rx.borrow_mut().drain(..).count(), 1);
+        }
+
+        send(&mut net, 2);
+        net.poll(waiting, &mut device);
+        assert!(peer.rx.borrow().is_empty());
+        assert_eq!(net.poll_at(waiting), Some(frees));
+
+        net.set_ip_addrs(&after).unwrap();
+        let wake = net
+            .poll_at(waiting)
+            .expect("configuration wakes the socket");
+        assert_eq!(wake, waiting, "{before:?} -> {after:?}");
+        net.poll(wake, &mut device);
+        assert!(peer.rx.borrow().is_empty());
+        assert_eq!(net.poll_at(wake), Some(frees), "{before:?} -> {after:?}");
+        net.poll(frees, &mut device);
+        let request = peer.rx.borrow_mut().pop_front().expect("an ARP request");
+        assert_eq!((&request[12..14], request[41]), (&[8, 6][..], 2));
+    }
+}
+
 /// A Redirect sends the path to 172.16.0.1 by 10.0.0.3, whose link address
 /// is not known. A SYN on that path waits for it, and a datagram to another
 /// host past the router goes in the same poll. The SYN's first hop stays

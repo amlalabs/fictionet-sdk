@@ -26,10 +26,9 @@ theorem Link.drop_owed_arp_configured_work (self : ArrayLink) (address : U32)
   exact Bounded.pure_le _ _
 
 /-- The work of withdrawing an IPv4 address with at most `N` frames owed: the frames are looked at for the replies
-that claim it, the addresses behind it move up, and the ARP timer is found again. -/
+that claim it, the addresses behind it move up, and the ARP timer is set anew. -/
 noncomputable def Link.withdraw4Work (N : Nat) : Nat :=
-  1 + (1 + ((2 + N * (9 + 3 * N)) + (6 + (1 + (5 +
-    (1 + (Link.neighbours_len.cost + 8 * (2 + pending.cost + Link.ready_at.cost))))))))
+  1 + (1 + ((2 + N * (9 + 3 * N)) + (6 + (1 + (5 + Link.rearmWork 8)))))
 
 theorem Link.withdraw4_configured_work (self : ArrayLink) (address : U32) (N : Nat) (held : self.owed_len.val ≤ N) :
     Bounded (Link.address4 Mem self (.Withdraw address)) (Link.withdraw4Work N) := by
@@ -57,10 +56,7 @@ theorem Link.withdraw4_configured_work (self : ArrayLink) (address : U32) (N : N
     intro len _
     apply Bounded.bind_lift
     intro places _
-    apply (Bounded.bind (K₂ := 0) (Link.next_arp_configured_work
-      { left with addresses := back places, addresses_len := len }))
-    intro deadline
-    exact Bounded.pure_le _ _
+    exact Link.rearm_arp_configured_work { left with addresses := back places, addresses_len := len }
 
 /-- Withdrawing a held address leaves the link one address fewer, and no more frames owed. -/
 theorem Link.withdraw_address_decreases (self : ArrayLink) (at_ : Usize) (address : U32)

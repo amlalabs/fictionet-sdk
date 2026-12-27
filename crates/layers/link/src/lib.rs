@@ -749,7 +749,7 @@ impl<M: Memory> Link<M> {
             at += 1;
         }
         self.trim_neighbours();
-        self.arp_due = self.next_arp();
+        self.rearm_arp();
     }
 
     /// Whether the attached subnets' directed broadcasts are `broadcasts`, in
@@ -872,7 +872,7 @@ impl<M: Memory> Link<M> {
                 if self.addresses_len < places.len() {
                     places[self.addresses_len] = address;
                     self.addresses_len += 1;
-                    self.arp_due = self.next_arp();
+                    self.rearm_arp();
                 }
             }
             Address4Request::Withdraw(address) => self.withdraw4(address),
@@ -891,7 +891,7 @@ impl<M: Memory> Link<M> {
         close_up(places, at, self.addresses_len);
         self.addresses_len -= 1;
         places[self.addresses_len] = 0;
-        self.arp_due = self.next_arp();
+        self.rearm_arp();
     }
 
     /// Drops the queued ARP replies that say `address` is at this host.
@@ -1138,6 +1138,18 @@ impl<M: Memory> Link<M> {
         self.place_for(now, Origin::Peer)
     }
 
+    /// The place the sender `address` of a peer's packet takes at `now`:
+    /// none for zero, which an ARP probe has "to avoid polluting ARP caches"
+    /// (RFC 5227 section 2.1.1), or for an address of this host's, else the
+    /// one of [`Link::place_for`].
+    #[must_use]
+    pub fn place_to_add(&self, address: u32, now: u64) -> usize {
+        if address == 0 || self.ours(address) {
+            return self.neighbours_len();
+        }
+        self.place_for(now, Origin::Peer)
+    }
+
     /// The earliest time a place frees for a lookup of this host's, when
     /// none is free now: a held place once spaced, an unresolved one once
     /// its lookup fails.
@@ -1208,7 +1220,7 @@ impl<M: Memory> Link<M> {
     /// failed lookup of `address` ends, and the triplet is added, in the
     /// address's own place, a free one, for a pair this host is taught that
     /// of a lookup not asked yet ([`Link::place_to_teach`]), or a peer's
-    /// least recently updated ([`Link::place_for`]). With no such place it
+    /// least recently updated ([`Link::place_to_add`]). With no such place it
     /// is not kept: a peer's packet never takes the place of an address
     /// this host resolves. Answers whether it was held (the merge flag).
     pub fn learn(
@@ -1255,7 +1267,7 @@ impl<M: Memory> Link<M> {
         if at == count {
             at = match insert {
                 Insert::Yes => self.place_to_teach(now),
-                _ => self.place_for(now, Origin::Peer),
+                _ => self.place_to_add(address, now),
             };
         }
         if at == count {
@@ -1522,6 +1534,18 @@ impl<M: Memory> Link<M> {
             at += 1;
         }
         due
+    }
+
+    /// Sets the ARP wake anew: when a wanted request is ready or, for a
+    /// lookup that found the table full, when a place frees. Whether such a
+    /// lookup waits is not known here, so with a full table one wake may find
+    /// nothing to do.
+    fn rearm_arp(&mut self) {
+        self.arp_due = self.next_arp();
+        let freed = self.freed_at();
+        if (self.addresses_len > 0) & (self.now < freed) {
+            self.ask_at(freed);
+        }
     }
 
     /// Whether a next hop is cooling down after exhausting address resolution.
@@ -2138,9 +2162,8 @@ impl<M: Memory> Link<M> {
     }
 
     /// An ARP packet from a frame, read at the link's time. While the queue
-    /// of frames owed is full, the packet is not read: the link owes the
-    /// layer below a frame and has no room for a reply, and the packet is
-    /// lost as one lost on the wire.
+    /// of frames owed is full there is no room for a reply, and a request for
+    /// this host is not read: it is lost as one lost on the wire.
     fn arp_frame(&mut self, p: &[u8]) {
         let now = self.now;
         if self.owed_len == self.owed.as_ref().len() {
@@ -2149,10 +2172,22 @@ impl<M: Memory> Link<M> {
             }
             self.prune_owed(now);
         }
-        if self.owed_len == self.owed.as_ref().len() {
+        if self.owed_len == self.owed.as_ref().len() && self.asked_by(p) {
             return;
         }
         self.arp(now, p);
+    }
+
+    /// Whether the ARP packet `p` asks for an address of this host's.
+    fn asked_by(&self, p: &[u8]) -> bool {
+        match fictionet_proto_link::arp::decode(p) {
+            Ok(d) => {
+                (d.header.operation.get() == 1)
+                    && (d.header.protocol_len == 4)
+                    && self.ours(be32(p, d.target_protocol.start))
+            }
+            Err(_) => false,
+        }
     }
 
     /// The header of the ARP request that goes next, if one is ready at the
@@ -2204,7 +2239,7 @@ impl<M: Memory> Link<M> {
             sender: self.addresses.as_ref()[0],
         };
         self.write_arp(&request, out);
-        self.arp_due = self.next_arp();
+        self.rearm_arp();
     }
 
     /// Tells IP of each lookup that had no answer for a second after its
