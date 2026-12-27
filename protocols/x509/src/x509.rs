@@ -42,11 +42,21 @@ pub const PEM_CERTIFICATE: &str = "CERTIFICATE";
 /// PEM label for a certificate revocation list.
 pub const PEM_CRL: &str = "X509 CRL";
 
+const X25519_BYTES: [u8; 3] = [0x2b, 0x65, 0x6e];
+
+const X448_BYTES: [u8; 3] = [0x2b, 0x65, 0x6f];
+
 const ED25519_BYTES: [u8; 3] = [0x2b, 0x65, 0x70];
+
+const ED448_BYTES: [u8; 3] = [0x2b, 0x65, 0x71];
+
+const ECDSA_WITH_SHA224_BYTES: [u8; 8] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x01];
 
 const ECDSA_WITH_SHA256_BYTES: [u8; 8] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
 
 const ECDSA_WITH_SHA384_BYTES: [u8; 8] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03];
+
+const ECDSA_WITH_SHA512_BYTES: [u8; 8] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x04];
 
 const EC_PUBLIC_KEY_BYTES: [u8; 7] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
 
@@ -2293,15 +2303,17 @@ impl Get {
         }
         Ok(())
     }
-    /// 1 for a signature algorithm with no parameters, 2 for an EC public key.
+    /// 1 for an algorithm with no parameters, 2 for an EC public key.
     fn signature_flags(&self) -> u8 {
-        if Self::is_oid(self.length, self.number, ED25519_BYTES) {
-            return 1;
-        }
-        if Self::is_oid(self.length, self.number, ECDSA_WITH_SHA256_BYTES) {
-            return 1;
-        }
-        if Self::is_oid(self.length, self.number, ECDSA_WITH_SHA384_BYTES) {
+        if Self::is_oid(self.length, self.number, X25519_BYTES)
+            || Self::is_oid(self.length, self.number, X448_BYTES)
+            || Self::is_oid(self.length, self.number, ED25519_BYTES)
+            || Self::is_oid(self.length, self.number, ED448_BYTES)
+            || Self::is_oid(self.length, self.number, ECDSA_WITH_SHA224_BYTES)
+            || Self::is_oid(self.length, self.number, ECDSA_WITH_SHA256_BYTES)
+            || Self::is_oid(self.length, self.number, ECDSA_WITH_SHA384_BYTES)
+            || Self::is_oid(self.length, self.number, ECDSA_WITH_SHA512_BYTES)
+        {
             return 1;
         }
         if Self::is_oid(self.length, self.number, EC_PUBLIC_KEY_BYTES) {
