@@ -5423,7 +5423,7 @@ spec DhcpBehavior Dhcp.ServerRunSendShould 12093696844726098344
 spec DhcpBehavior Dhcp.ServerRunStep 15894733382229290740
 spec DhcpProtoSpec Dhcp.ServerSend 12180780980817414153
 spec DhcpProtoSpec Dhcp.ServerSendMust 15843917780900515402
-spec DhcpProtoSpec Dhcp.ServerSendShould 11351336051880227730
+spec DhcpProtoSpec Dhcp.ServerSendShould 10012192252183471039
 spec DhcpProtoSpec Dhcp.ServerTimesMust 2595376945774014107
 spec DhcpProtoSpec Dhcp.TimersReturned 12328268308369765444
 spec DhcpProtoSpec Dhcp.Value 10990749580912558676
