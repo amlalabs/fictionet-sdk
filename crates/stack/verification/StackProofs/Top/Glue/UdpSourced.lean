@@ -234,13 +234,13 @@ theorem explicit_address_nonzero : ∀ {source : addresses.Address},
     | .V4 a => core.num.U32.from_be_bytes a ≠ 0#u32
     | .V6 a => core.num.U128.from_be_bytes a ≠ 0#u128
   | .V4 a, h => fun h0 => by
-      have hBytes : a = core.num.U32.to_be_bytes 0#u32 := by rw [← h0, UdpLayerSim.to_from_u32]
+      have hBytes : a = core.num.U32.to_be_bytes 0#u32 := by rw [← h0, UdpLayerRfc.to_from_u32]
       have hZero : (core.num.U32.to_be_bytes 0#u32).val = [0#u8, 0#u8, 0#u8, 0#u8] := by
         rw [CodecMeaning.u32_to_be_bytes]; decide
       subst hBytes
       simp [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, hZero] at h
   | .V6 a, h => fun h0 => by
-      have hBytes : a = core.num.U128.to_be_bytes 0#u128 := by rw [← h0, UdpLayerSim.to_from_u128]
+      have hBytes : a = core.num.U128.to_be_bytes 0#u128 := by rw [← h0, UdpLayerRfc.to_from_u128]
       have hZero : (core.num.U128.to_be_bytes 0#u128).val = List.replicate 16 0#u8 := by
         rw [CodecMeaning.u128_to_be_bytes]; decide
       subst hBytes

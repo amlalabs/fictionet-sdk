@@ -31,7 +31,7 @@ private theorem zero_of_read {a : Std.Array U8 4#usize} (zero : core.num.U32.fro
   have none_ : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by
     apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
   unfold bootstrapUdpZero
-  rw [← UdpLayerSim.to_from_u32 a, zero, ← none_, UdpLayerSim.to_from_u32]
+  rw [← UdpLayerRfc.to_from_u32 a, zero, ← none_, UdpLayerRfc.to_from_u32]
 
 private theorem read_zero : core.num.U32.from_be_bytes (Array.repeat 4#usize 0#u8) = 0#u32 := by
   apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
