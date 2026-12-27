@@ -62,7 +62,9 @@ theorem looped_fragment : ∃ h data, MiddleFragment loopedFragment h 8#usize da
     have length : data.length = 8 := by
       have := congrArg List.length value.1
       simpa [loopedFragment, Slice.length, List.slice] using this
-    refine ⟨h, data, { taken := read, more := ?_, offset := ?_, octets := ?_, aligned := by rw [length], later := by decide },
+    refine ⟨h, data,
+      { taken := read, more := ?_, offset := ?_, octets := ?_,
+        aligned := by rw [length], carries := by omega, later := by decide },
       length, ?_, ?_⟩
     · exact post.more_fragments_eq.trans (by rw [octets]; decide)
     · rw [place]

@@ -891,6 +891,18 @@ fn fragment<'a, M: Memory>(
         id: u32::from(h.identification),
     };
     ip.expire_key(&key, eff);
+    // A fragment with no data is dropped, as in Linux (`ip_frag_queue`,
+    // `end == offset`): it ends the reassembly of its datagram, and with
+    // none on hand it changes nothing. It opens no slot, so it gives up no
+    // other datagram.
+    if data.is_empty() {
+        let at = ip.reasm.find(&key);
+        if at < ip.reasm.count {
+            ip.host.now = eff;
+            ip.reasm.free(at);
+        }
+        return Arrival::Done;
+    }
     // The deadlines were judged at `eff`: no later call judges them earlier.
     ip.host.now = eff;
     let at = slot_for(

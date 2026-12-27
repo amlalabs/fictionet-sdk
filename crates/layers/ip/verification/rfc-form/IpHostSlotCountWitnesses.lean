@@ -48,7 +48,7 @@ def after (q : State) (now : Nat) (p : List UInt8) : State :=
 /-- A first fragment that a host of `testCfg` takes in. -/
 structure First (p : List UInt8) : Prop where
   input : Frag4Input testCfg p .unicast testCh.timestampOption
-  aligned : Aligned (piece4 p)
+  aligned : Aligned (piece4 p) ∧ (piece4 p).bytes ≠ []
   more : (piece4 p).more = true
 
 theorem timeout_key4 (p : List UInt8) : timeout testCfg (Host.key4 p) = 60000 := by
@@ -89,7 +89,7 @@ theorem frag4a_first : First frag4a := by
   · unfold Aligned piece4 frag4a frag4aHdr udp16Payload; decide +kernel
   · unfold piece4 frag4a frag4aHdr udp16Payload; decide +kernel
 
-theorem frag4c_first : First frag4c := ⟨frag4c_input, frag4c_aligned, frag4c_more⟩
+theorem frag4c_first : First frag4c := ⟨frag4c_input, ⟨frag4c_aligned, frag4c_data⟩, frag4c_more⟩
 
 /-- The three datagrams begin. -/
 def arrivals : List Ev := [.frag4 0 icmp4Frag0 .unicast, .frag4 1 frag4a .unicast, .frag4 5 frag4c .unicast]
@@ -258,14 +258,15 @@ private theorem frag6a_no_error (e : Ipv6Error) : ¬ Ipv6HasError (protocolConfi
     · rw [walk] at h; cases h
 
 private theorem frag4_not_recv4 {p : List UInt8} {q q' : State} {out : Upward}
-    (inp : Frag4Input testCfg p .unicast testCh.timestampOption) (al : Aligned (piece4 p))
+    (inp : Frag4Input testCfg p .unicast testCh.timestampOption) (al : Aligned (piece4 p) ∧ (piece4 p).bytes ≠ [])
     (fit : ¬ BeyondReassemblyData4 testCfg q.reassembly_data4 (piece4 p).finish)
     (sr : SourceRouteAllowed4 testCh p) :
     ¬ Step testCfg testCh q (.recv4 p .unicast out) q' := by
   rintro ⟨⟨_, _, _, drop⟩ | ⟨bad, _⟩, _⟩
-  · rcases drop inp with unal | beyond
-    · exact unal al
+  · rcases drop inp with unal | beyond | ⟨empty, _⟩
+    · exact unal al.1
     · exact fit beyond
+    · exact al.2 empty
   · exact bad sr
 
 private theorem frag6_not_recv6 {p : List UInt8} {q q' : State} {out : Upward}
@@ -317,7 +318,7 @@ theorem v4_free_place_must_keep {e : Ev} {q' : State}
     obtain ⟨rfl, rfl⟩ := arr
     change Step ((hosts 3).now { qTwo with slots := 3 }) testCh { qTwo with slots := 3 } (.recv4 frag4c .unicast out) q' at step
     rw [hosts_now rfl] at step
-    exact absurd step (frag4_not_recv4 frag4c_input frag4c_aligned
+    exact absurd step (frag4_not_recv4 frag4c_input ⟨frag4c_aligned, frag4c_data⟩
       (by
         change ¬ (limit4 testCfg < 20 + (piece4 frag4c).finish)
         unfold limit4 testCfg piece4 Fragment.finish frag4c frag4cHdr udp16Payload; decide +kernel)
@@ -331,7 +332,7 @@ theorem v4_free_place_must_keep {e : Ev} {q' : State}
     simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
       StackBoundary.IpInput.ipv4.injEq] at arr
     obtain ⟨rfl, rfl⟩ := arr
-    obtain ⟨_, _, _, _, _, r, there, _⟩ := step
+    obtain ⟨_, _, _, _, r, there, _⟩ := step
     simp [qTwo, key4_frag4c_ne_icmp, key4_frag4c_ne_frag4a] at there
   | frag4 now p link =>
     simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
@@ -641,7 +642,7 @@ theorem v4_planted_drop_run_refused {n : Nat} (_places : 1 ≤ n)
           simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
             StackBoundary.IpInput.ipv4.injEq] at heB
           obtain ⟨rfl, rfl⟩ := heB
-          obtain ⟨_, _, _, _, _, _, there, _⟩ := hstep; simp [hRe] at there
+          obtain ⟨_, _, _, _, _, there, _⟩ := hstep; simp [hRe] at there
         | frag4 now p link =>
           simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
             StackBoundary.IpInput.ipv4.injEq] at heB

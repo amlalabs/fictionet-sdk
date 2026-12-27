@@ -15,6 +15,30 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
+/-- A fragment's step ends the reassemblies past their deadline at `eff`, the later of the call's
+time and the host's clock: `eff` is no later than the call allows and no earlier than the clock after. -/
+theorem fragment_expired (laws : MemLaws mem) {ip1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {eff : U64}
+    {key : reasm.Key}
+    (pick : (if now > ip.host.now then (ok now : Result U64) else ok ip.host.now) = ok eff)
+    (expire : Ip.expire_key mem ip key eff = ok ip1) :
+    IpMoves mem eff ip ip1 ∧ eff.val ≤ max ip.host.now.val now.val ∧ ip1.host.now.val ≤ eff.val := by
+  have first := ip_expire_key_moves laws expire
+  have value := IpLayerHost.later_clock_val pick
+  have late := first.host.late
+  exact ⟨first, by omega, by omega⟩
+
+/-- A fragment's step that then stops, or moves the clock to `eff` and only frees slots. -/
+theorem fragment_kept (laws : MemLaws mem) {ip1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {eff : U64}
+    {key : reasm.Key} {learns opens4 : Prop}
+    (pick : (if now > ip.host.now then (ok now : Result U64) else ok ip.host.now) = ok eff)
+    (expire : Ip.expire_key mem ip key eff = ok ip1) :
+    IpMoves mem now ip ip1 learns opens4 ∧
+      ∀ {r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}, SlotsKept mem ip1.reasm.slots r'.slots →
+        IpMoves mem now ip { ip1 with host := { ip1.host with now := eff }, reasm := r' } learns opens4 := by
+  obtain ⟨first, le, clock⟩ := fragment_expired laws pick expire
+  exact ⟨(first.at_time le).imp False.elim False.elim,
+    fun kept => first.of_found le rfl clock (kept.move _ eff eff)⟩
+
 /-- What a fragment's step has when it looked for a slot at `eff`, the later of the call's time and
 the host's clock: the table's own calls after that move IP as `moved` says. -/
 theorem fragment_slot (laws : MemLaws mem) {ip1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {eff : U64}
@@ -30,11 +54,7 @@ theorem fragment_slot (laws : MemLaws mem) {ip1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P
         SlotsKept mem r.slots r'.slots →
         IpMoves mem now ip { ip1 with host := { ip1.host with now := eff }, reasm := r' } learns opens4 := by
   subst time
-  have first := ip_expire_key_moves laws expire
-  have value := IpLayerHost.later_clock_val pick
-  have late := first.host.late
-  have le : eff.val ≤ max ip.host.now.val now.val := by omega
-  have clock : ip1.host.now.val ≤ eff.val := by omega
+  obtain ⟨first, le, clock⟩ := fragment_expired laws pick expire
   have found := v4_slot_for_slots laws slot
   have within := found.within
   have count := found.count

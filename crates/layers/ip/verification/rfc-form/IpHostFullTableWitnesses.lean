@@ -60,6 +60,9 @@ theorem frag4c_input : Frag4Input testCfg frag4c .unicast testCh.timestampOption
 theorem frag4c_aligned : Aligned (piece4 frag4c) := by
   unfold Aligned piece4 frag4c frag4cHdr udp16Payload; decide +kernel
 
+theorem frag4c_data : (piece4 frag4c).bytes ≠ [] := by
+  unfold piece4 frag4c frag4cHdr udp16Payload; decide +kernel
+
 theorem key4_frag4c_ne_icmp : Host.key4 frag4c ≠ Host.key4 icmp4Frag0 := by
   unfold Host.key4 frag4c frag4cHdr icmp4Frag0 icmp4Frag0Hdr udp16Payload icmp4EchoReqMsg
   decide +kernel
@@ -80,7 +83,7 @@ theorem frag4c_opens (slots : Nat) :
     Step testCfg testCh { qTwo with slots } (.frag4 5 frag4c .unicast)
       { qTwo with slots, reasm := { qTwo with slots }.keep (Host.key4 frag4c) r4c } := by
   obtain ⟨well, clean, addressed, part⟩ := frag4c_input
-  refine ⟨rfl, well, ⟨clean, trivial⟩, addressed, part, frag4c_aligned, r4c, .inl ⟨fun r there => ?_, fun _ e there => ?_, ?_⟩,
+  refine ⟨rfl, well, ⟨clean, trivial⟩, addressed, part, ⟨frag4c_aligned, frag4c_data⟩, r4c, .inl ⟨fun r there => ?_, fun _ e there => ?_, ?_⟩,
     .inl ⟨not_finished_of_last_none r4c rfl, rfl⟩⟩
   · simp [qTwo, key4_frag4c_ne_icmp, key4_frag4c_ne_frag4a] at there
   · simp only [qTwo, List.mem_cons, List.not_mem_nil, or_false] at there
@@ -123,11 +126,12 @@ theorem not_dropped :
     ¬ Step testCfg testCh qTwo (.recv4 frag4c .unicast .none) qTwo := by
   intro step
   rcases step.left with ⟨_, _, _, drop⟩ | ⟨forbidden, _⟩
-  · rcases drop frag4c_input with unaligned | beyond
+  · rcases drop frag4c_input with unaligned | beyond | ⟨empty, _⟩
     · exact unaligned frag4c_aligned
     · exact absurd beyond (by
         change ¬ (limit4 testCfg < 20 + (piece4 frag4c).finish)
         unfold limit4 testCfg piece4 Fragment.finish frag4c frag4cHdr udp16Payload; decide +kernel)
+    · exact frag4c_data empty
   · exact forbidden trivial
 
 end FictionetSpec.Ip.Host.Whole.FullTableWitnesses
