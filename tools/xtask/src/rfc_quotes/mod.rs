@@ -47,10 +47,10 @@ use lean::{Form, Found, Quote};
 /// The folders read when none are named.
 const DEFAULT_FOLDERS: [&str; 5] = [
     "rfc",
-    "layers/ip/verification/rfc-form",
-    "layers/link/verification/rfc-form",
-    "layers/tcp/verification/rfc-form",
-    "layers/udp/verification/rfc-form",
+    "crates/layers/ip/verification/rfc-form",
+    "crates/layers/link/verification/rfc-form",
+    "crates/layers/tcp/verification/rfc-form",
+    "crates/layers/udp/verification/rfc-form",
 ];
 
 /// The folder of the vendored texts, from the workspace root.

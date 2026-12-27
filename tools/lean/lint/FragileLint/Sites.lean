@@ -36,7 +36,7 @@ The rules (the generated libraries do not load the plugin):
   `#eval` of the file raises a limit. Unlike the other rules it is always on
   (`FragileLint.lean`);
 - `restated`: a theorem whose statement is that of a shared lemma of
-  `base/codec` or `base/core` the file imports (`FragileLint.Restated`). It
+  `crates/base/codec` or `crates/base/core` the file imports (`FragileLint.Restated`). It
   is an error where `fragile.restated` is set (a package with no copies
   left), or where `fragile.strict` is;
 - `step-import` and `length` are module checks (`FragileLint.Module`).

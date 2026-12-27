@@ -1,7 +1,7 @@
 # Where Fictionet's DNS departs from, or chooses within, the RFCs
 
 The spec in `Dns/Spec/` states the RFCs. This file lists every place the
-implementation in `engines/dns` knowingly does something the RFC text does not
+implementation in `crates/engines/dns` knowingly does something the RFC text does not
 require, or picks one reading of text that allows several. Real peers'
 deviations are in `OBSERVED.md`, not here.
 
