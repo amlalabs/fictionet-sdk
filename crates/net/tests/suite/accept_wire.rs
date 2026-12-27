@@ -365,6 +365,50 @@ fn accept_wire_probes_a_zero_window() {
     }
 }
 
+/// RFC 9293 3.8.6.1 (MUST-37): "As long as the receiving TCP peer continues to send acknowledgments
+/// in response to the probe segments, the sending TCP peer MUST allow the connection to stay
+/// open", also with a user timeout shorter than the time between two probes. The timeout ends the
+/// connection once a probe goes unanswered for that long.
+#[test]
+fn accept_wire_user_timeout_waits_while_probes_are_answered() {
+    for timeout in [100, 500, 5000] {
+        let mut host = Host::new();
+        let (stream, port, nxt) = host.open(0, 0);
+        let mut options = host.net.tcp(&stream).options().unwrap();
+        options.timeout = Some(Duration::from_millis(timeout));
+        host.net.tcp_mut(&stream).set_options(&options).unwrap();
+        host.net.tcp_mut(&stream).send(b"abcdefghij").unwrap();
+        let mut t = 0;
+        let mut probes = 0;
+        while probes < 7 {
+            t += 1;
+            for _ in host.poll(t) {
+                probes += 1;
+                host.wire.rx.push(peer(port, ISS + 1, nxt, ACK, 0, b""));
+            }
+            let read = host.net.tcp_mut(&stream).recv(&mut [0; 4]);
+            assert!(
+                read.is_ok(),
+                "timeout {timeout} ms, at {t} ms after {probes} probes: {read:?}"
+            );
+        }
+        // The peer answers the seventh probe, and none after it.
+        let mut unanswered = None;
+        let ended = loop {
+            t += 1;
+            if !host.poll(t).is_empty() {
+                unanswered.get_or_insert(t);
+            }
+            if let Err(Error::TimedOut) = host.net.tcp_mut(&stream).recv(&mut [0; 4]) {
+                break t;
+            }
+            assert!(t < 200_000, "timeout {timeout} ms: never ended");
+        };
+        // One more, since a clock of whole milliseconds has the start up to one early.
+        assert_eq!(ended - unanswered.unwrap(), timeout as i64 + 1);
+    }
+}
+
 /// RFC 9293 3.6.1: TIME-WAIT ends after two segment lifetimes, also when the poll is late. The
 /// port is then free again.
 #[test]
