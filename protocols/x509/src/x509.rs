@@ -3720,8 +3720,8 @@ impl Frame {
             AuthorityKeyIdentifier, Certificate, CertificateExtensions, Crl, CrlDistributionPoints,
             CrlExtensions, DistributionPoint, DistributionPointName, ExplicitVersion,
             ExtendedKeyUsage, Extension, Extensions, GeneralName, GeneralNames, IssuerAltName,
-            OtherValue, PublicKeyInfo, Rdn, RelativeName, RevokedCertificate, SubjectAltName,
-            TbsCertList, TbsCertificate, Validity,
+            OtherValue, PublicKeyInfo, Rdn, RelativeName, Revoked, RevokedCertificate,
+            SubjectAltName, TbsCertList, TbsCertificate, Validity,
         };
         match self.kind {
             Certificate | Crl | Extension => self.next == 3,
@@ -3748,7 +3748,8 @@ impl Frame {
             | IssuerAltName
             | GeneralNames
             | CrlDistributionPoints
-            | AuthorityInfoAccess => self.count != 0,
+            | AuthorityInfoAccess
+            | Revoked => self.count != 0,
             DistributionPoint => present(self.fields[0]) | present(self.fields[2]),
             AuthorityKeyIdentifier => present(self.fields[1]) == present(self.fields[2]),
             _ => true,
