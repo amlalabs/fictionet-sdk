@@ -269,10 +269,12 @@ inductive WrittenRefused (h : sockets.UdpHandle) : sockets.udp.UdpSendError → 
 
 inductive ReadRefused (h : sockets.UdpHandle) (most : Nat) : sockets.udp.UdpRecvError → Prop where
   | handle (unknown : h ∉ g.udps) : ReadRefused h most .InvalidHandle
-  | none_ (no : ∀ slot port, g.port h = some (slot, port) → ∀ octets from_, ¬ ReceivableDatagram s r slot octets from_) :
+  | none_ (no : ∀ slot port, g.port h = some (slot, port) →
+        ∀ octets options from_, ¬ ReceivableDatagram s r slot octets options from_) :
       ReadRefused h most .WouldBlock
-  | short (slot : Usize) (port : U16) (at_ : g.port h = some (slot, port)) (octets : List U8) (from_ : sockets.udp.UdpTo)
-      (next : ReceivableDatagram s r slot octets from_) (more : most < octets.length) : ReadRefused h most .Truncated
+  | short (slot : Usize) (port : U16) (at_ : g.port h = some (slot, port)) (octets options : List U8)
+      (from_ : sockets.udp.UdpTo) (next : ReceivableDatagram s r slot octets options from_)
+      (more : most < octets.length) : ReadRefused h most .Truncated
 
 end
 

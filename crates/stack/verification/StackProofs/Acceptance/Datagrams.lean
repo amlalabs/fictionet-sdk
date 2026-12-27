@@ -167,7 +167,8 @@ record keeps an accepted datagram as an item of its own. -/
 inductive UdpCall where
   | bound (request : fictionet_interface_datagrams_with_ports.BindRequest)
       (port : fictionet_interface_datagrams_with_ports.ReceivePort) (slot : Usize)
-  | received (slot : Usize) (held : fictionet_interface_datagrams_with_ports.Held Usize) (octets : List U8)
+  /-- `octets` is the data, and `options` what the IP header had beyond its fixed part. -/
+  | received (slot : Usize) (held : fictionet_interface_datagrams_with_ports.Held Usize) (octets options : List U8)
   | closed (slot : Usize)
 
 /-- The socket is the one that the call names, as in `udpReading.above`, by which `rfc/udp` judges the answer. -/
@@ -175,7 +176,8 @@ def udpCallOf (call : UdpLayerSim.Qy) (answer : UdpLayerSim.An) : Option UdpCall
   match call, answer with
   | (.Bind request, _), (some (.Bound (.Bound port) (some slot)), _) => some (.bound request port slot)
   | (.Receive slot, _), (some (.Received _ (some held)), out) =>
-    some (.received slot held (out.val.take held.datagram.data.val))
+    some (.received slot held (out.val.take held.datagram.data.val)
+      ((out.val.drop held.datagram.data.val).take held.options.val))
   | (.Close slot, _), (some (.Closed _), _) => some (.closed slot)
   | _, _ => none
 

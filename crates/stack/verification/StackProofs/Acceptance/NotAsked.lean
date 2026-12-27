@@ -127,7 +127,8 @@ theorem Tells.sent {o : Offsets} {s : Settings} {r more : Records} {g g' : Progr
     rcases a with (_ | _) | _ <;> simp only [TellsTcp] at tcp <;> grind [NextRow, Relisted, Program.opened]
   case tcpClose _ a => clear udp own; cases a <;> simp only [TellsTcp] at tcp <;> grind [Program.ending]
   case udpAdd a | udpBind _ _ a | udpClose _ a | udpOptions _ _ a | udpSend _ _ _ a | udpRoom _ _ _ a | udpWritten _ a |
-      udpShown _ _ a | udpTaken _ _ a | udpError _ a | udpPermission _ _ a =>
+      udpRoomGivenUp _ a | udpShown _ _ a | udpOptionsShown _ a | udpTaken _ _ a | udpError _ a |
+      udpPermission _ _ a =>
     clear tcp own
     rcases a with a | a <;> try cases a
     all_goals simp only [TellsUdp] at udp; grind [Program.withoutUdp]

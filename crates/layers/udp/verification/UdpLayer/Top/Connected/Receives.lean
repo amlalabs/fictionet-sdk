@@ -4,18 +4,21 @@ import UdpLayer.Effect.Connected.New
 import UdpLayer.Effect.Connected.Receive
 import UdpLayer.Effect.Connected.Unicast
 import UdpLayer.Lemmas.Connected.Ends
+import UdpLayer.Lemmas.Rfc.Options
 import UdpLayer.Lemmas.Rfc.Verdict
 import UdpLayer.Top.Connected.Made
 
 /-! # What `ConnectedUdp` receives, against `rfc/udp`
 
 `ConnectedUdp` is one receive port with one remote endpoint, and what it takes
-goes to the transport it carries. RFC 1122 4.1.3.2 has UDP pass received IP
-options up; the binding does not, and this theorem does not say that it does. -/
+goes to the transport it carries. "UDP MUST pass any IP option that it receives
+from the IP layer transparently to the application layer" (RFC 1122 4.1.3.2): the
+options stand beside the datagram. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_udp fictionet_layer_udp.connected
 open fictionet_interface_datagrams
+open UdpEffect (options_in)
 
 set_option autoImplicit false
 
@@ -54,8 +57,30 @@ def MayDrop (binding : ConnectedUdp) (incoming : Datagram (Slice U8)) (ctx : Udp
     (∀ d, Udp.Receive ctx bytes (.accept d) → ¬ (receivePortOf binding).Receives d) ∨
     incoming.delivery ≠ .Unicast ∨ incoming.source_class ≠ .Unicast
 
-/-- `receive` always answers. It hands a datagram up as `HandsUp` says, and hands
-nothing up only when `MayDrop` holds. -/
+/-- The IP options that UDP passes up with `incoming`: those of its IPv4 header. The
+extension headers of IPv6 are not among them. -/
+def optionsUp (incoming : Datagram (Slice U8)) : List UInt8 :=
+  if Udp.Host.udpEndpointIsV6 incoming.endpoints then [] else (Udp.Host.udpArrivalOf incoming).options
+
+/-- What stands beside the datagram is what `optionsUp` says, by the address family of the two ends. -/
+private theorem options_beside {incoming : Datagram (Slice U8)}
+    {source destination : fictionet_core.addresses.Address} {read options : Slice U8}
+    (lent : options_in incoming = ok read)
+    (is : octs read.val = (Udp.Host.udpArrivalOf incoming).options)
+    (beside : match source with
+      | .V4 _ => options_in incoming = ok options
+      | .V6 _ => options.val = [])
+    (ends : DatagramEndpoints.addresses incoming.endpoints = ok (source, destination)) :
+    octs options.val = optionsUp incoming := by
+  rw [DatagramsEffect.endpoints_addresses_eq] at ends
+  cases family : incoming.endpoints <;> rw [family] at ends <;> cases Library.ok_inj ends
+  · cases Library.ok_inj (lent.symm.trans beside)
+    simpa [optionsUp, family, Udp.Host.udpEndpointIsV6] using is
+  · have none_ : options.val = [] := beside
+    simp [optionsUp, family, Udp.Host.udpEndpointIsV6, none_]
+
+/-- `receive` always answers. It hands a datagram up as `HandsUp` says, with its IP
+options beside it, and hands nothing up only when `MayDrop` holds. -/
 theorem connected_receive_rfc {binding : ConnectedUdp} (made : Made binding)
     (incoming : Datagram (Slice U8)) {source destination : fictionet_core.addresses.Address}
     {octets : Slice U8} {A : Udp.IpAddrs}
@@ -65,7 +90,8 @@ theorem connected_receive_rfc {binding : ConnectedUdp} (made : Made binding)
     let ctx := receiveCtx incoming A
     ∃ answer, ConnectedUdp.receive binding incoming = ok answer ∧
       match answer with
-      | some up => ∃ data d, HandsUp binding incoming ctx (octs octets.val) up data d
+      | some (up, options) => octs options.val = optionsUp incoming ∧
+          ∃ data d, HandsUp binding incoming ctx (octs octets.val) up data d
       | none => MayDrop binding incoming ctx (octs octets.val) := by
   intro ctx
   obtain ⟨limit, new, ran⟩ := made
@@ -87,14 +113,16 @@ theorem connected_receive_rfc {binding : ConnectedUdp} (made : Made binding)
   cases Library.ok_inj (parsed.symm.trans again)
   obtain ⟨invalid, judged, invalid_source⟩ := source_invalid_spec _ _ incoming B own
     (Udp.Host.udpArrivalOf incoming).sourceFacts rfl rfl
-  obtain ⟨answer, answers, run⟩ := UdpEffect.receive_effect incoming paired judged parsed
+  obtain ⟨_, lent, is⟩ := options_in_spec incoming
+  obtain ⟨answer, answers, run⟩ := UdpEffect.receive_effect incoming paired judged parsed lent
     (fun d is => by
       subst is
       obtain ⟨holds, summed, -⟩ := verdict.checked d.octets rfl
       exact ⟨holds, summed⟩)
   refine ⟨answer, answers, ?_⟩
   cases run with
-  | @accepted d accepts =>
+  | @accepted d _ accepts beside =>
+    have options := options_beside lent is beside accepts.addressed
     cases Library.ok_inj (ends.symm.trans accepts.addressed)
     cases same_ip_unique own named
     cases Library.ok_inj (parsed.symm.trans accepts.parsed)
@@ -102,7 +130,7 @@ theorem connected_receive_rfc {binding : ConnectedUdp} (made : Made binding)
     obtain ⟨_, summed, -, accept⟩ := verdict.checked d.octets rfl
     cases Library.ok_inj (summed.symm.trans accepts.summed)
     have ⟨from_remote, to_local⟩ := same_ip_octets named
-    refine ⟨d.data, _,
+    refine ⟨options, d.data, _,
       { accepted := (accept rfl (invalid_source.symm.trans
             (Library.ok_inj (judged.symm.trans accepts.valid_source)))).2
           { srcPort := Udp.replyPort (core.num.U16.from_be_bytes d.header.source).val

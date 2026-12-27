@@ -291,6 +291,10 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
     (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable)
       (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState.stack handle = ok (answer, next)) :
       PublicCall p before (before.withUdp next)
+  | giveUpUdpRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
+    (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.UdpTable)
+      (ran : sockets.udp_calls.UdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, next)) :
+      PublicCall p before (before.withUdp next)
   | udpRecv (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (answer : core.result.Result
     (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (next : p.UdpTable)
       (ran : sockets.udp_calls.UdpSockets.recv p.udp before.sockets.udp handle = ok (answer, next)) :
@@ -313,6 +317,10 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   | udpPeek (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (answer : core.result.Result
     (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError)
       (ran : sockets.udp_calls.UdpSockets.peek p.udp before.sockets.udp handle = ok answer) :
+      PublicCall p before before
+  | udpPeekOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
+    (answer : core.result.Result (Slice U8) sockets.udp.UdpRecvError)
+      (ran : sockets.udp_calls.UdpSockets.peek_options p.udp before.sockets.udp handle = ok answer) :
       PublicCall p before before
   | udpPeekSlice (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
     (answer : core.result.Result (Usize × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (filled : Slice U8)

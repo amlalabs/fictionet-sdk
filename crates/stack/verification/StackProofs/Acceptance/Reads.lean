@@ -114,10 +114,11 @@ structure UdpStatusOf (h : sockets.UdpHandle) (status : sockets.udp.UdpStatus) :
   endpoint : status.endpoint = { address := g.bound h, port := (g.port h).elim 0#u16 Prod.snd }
   isOpen : status.is_open = (g.port h).isSome
   /-- "A datagram waits to be read, possibly of no octets". -/
-  ready : status.can_recv = true ↔ ∃ slot port octets from_, g.port h = some (slot, port) ∧
-    ReceivableDatagram s r slot octets from_
+  ready : status.can_recv = true ↔ ∃ slot port octets options from_, g.port h = some (slot, port) ∧
+    ReceivableDatagram s r slot octets options from_
   /-- The next datagram to read is among the "octets queued to read". -/
-  readable : ∀ slot port octets from_, g.port h = some (slot, port) → ReceivableDatagram s r slot octets from_ →
+  readable : ∀ slot port octets options from_, g.port h = some (slot, port) →
+    ReceivableDatagram s r slot octets options from_ →
     octets.length ≤ status.recv_queue.val
   /-- "The send queue has room for another datagram's entry", and the "octets queued to send". -/
   canSend : status.can_send = true ↔ ∀ slot port, g.port h = some (slot, port) → (waiting r slot).length < s.udp.entries.val

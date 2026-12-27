@@ -255,18 +255,26 @@ def TellsUdp (s : Settings) (r : Records) (addressing : iface.Addressing) (sends
       ∃ data to_ sent, g.draft h = some (data, to_) ∧ sends = [sent] ∧ QueuedAs s r sent g addressing h data to_
   | .udpWritten h (.Err e) => sends = [] ∧ calls = [] ∧ g' = { g with draft := put g.draft h none } ∧
       WrittenRefused s r g addressing h e
+  | .udpRoomGivenUp h (.Ok ()) => sends = [] ∧ calls = [] ∧ h ∈ g.udps ∧ g' = { g with draft := put g.draft h none }
+  | .udpRoomGivenUp h (.Err _) => sends = [] ∧ calls = [] ∧ h ∉ g.udps ∧ g' = g
   | .udpShown h most (.Ok (octets, from_)) => sends = [] ∧ calls = [] ∧ octets.length ≤ most ∧
-      (∀ d, g.next h = some d → d = (octets, from_)) ∧
-      (∃ slot port, g.port h = some (slot, port) ∧ ReceivableDatagram s r slot octets from_) ∧
-      g' = { g with next := put g.next h (some (octets, from_)) }
+      (∃ slot port options, g.port h = some (slot, port) ∧ ReceivableDatagram s r slot octets options from_ ∧
+        (g.next h).Of octets options from_) ∧
+      g' = { g with next := put g.next h { g.next h with datagram := some (octets, from_) } }
+  | .udpOptionsShown h (.Ok shown) => sends = [] ∧ calls = [] ∧
+      (∃ slot port octets options from_, g.port h = some (slot, port) ∧ ReceivableDatagram s r slot octets options from_ ∧
+        (g.next h).Of octets options from_ ∧ shown = optionsFrom from_ options) ∧
+      g' = { g with next := put g.next h { g.next h with options := some shown } }
   | .udpTaken h most (.Ok (octets, from_)) => sends = [] ∧ octets.length ≤ most ∧
-      (∀ d, g.next h = some d → d = (octets, from_)) ∧
-      (∃ slot port held, g.port h = some (slot, port) ∧ calls = [.received slot held octets] ∧
+      (∃ slot port held options, g.port h = some (slot, port) ∧ calls = [.received slot held octets options] ∧
+        (g.next h).Of octets options from_ ∧
         held.datagram.data.val = octets.length ∧ held.datagram.addrs.src = from_.remote.address ∧
         held.datagram.src_port.getD 0#u16 = from_.remote.port ∧ some held.datagram.addrs.dst = from_.«local») ∧
-      g' = { g with next := put g.next h none }
+      g' = { g with next := put g.next h {} }
   | .udpShown h most (.Err e) | .udpTaken h most (.Err e) => sends = [] ∧ calls = [] ∧ g' = g ∧
-      ReadRefused s r g h most e ∧ (e = .WouldBlock → g.next h = none)
+      ReadRefused s r g h most e ∧ (e = .WouldBlock → g.next h = {})
+  | .udpOptionsShown h (.Err e) => sends = [] ∧ calls = [] ∧ g' = g ∧
+      ReadRefused s r g h Usize.max e ∧ (e = .WouldBlock → g.next h = {})
   | .udpError h (.Ok told) => sends = [] ∧ calls = [] ∧ h ∈ g.udps ∧ told = g.udpError h ∧
       g' = { g with udpError := put g.udpError h none }
   | .udpError h (.Err _) => sends = [] ∧ calls = [] ∧ h ∉ g.udps ∧ g' = g
