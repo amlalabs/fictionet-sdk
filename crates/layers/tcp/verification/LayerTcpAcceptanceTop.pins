@@ -318,8 +318,9 @@ spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.dupAcks 952607917350564220
 spec TcpProtoSpec.Endpoint.SendSequence TcpProtoSpec.earliestOutstanding 18446575818316375959
 spec TcpProtoSpec.Endpoint.Rto TcpProtoSpec.earliestRtoPosition 1078763454928174819
 spec TcpProtoSpec.Core.TsEcnState TcpProtoSpec.eceOn 7158220310505162682
-spec TcpProtoSpec.Core.TsEcnState TcpProtoSpec.ecnMayMark 4053307127314682177
-spec TcpProtoSpec.Core.TsEcnState TcpProtoSpec.ecnRequired 5278949599743075373
+spec TcpProtoSpec.Core.TsEcnState TcpProtoSpec.ecnMayMark 17097936937346539526
+spec TcpProtoSpec.Core.TsEcnState TcpProtoSpec.ecnRefused 14060577901791454128
+spec TcpProtoSpec.Core.TsEcnState TcpProtoSpec.ecnRequired 17673330168291989287
 spec TcpProtoSpec.Core.TsEcnState TcpProtoSpec.ectEver 4885936478264912708
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.effSndMss 9916457717959908119
 spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.effectiveRcvWnd 15840794545370819435
@@ -520,6 +521,7 @@ spec TcpProtoSpec.Core.RecvReply TcpProtoSpec.removeAnsweredRst 1303507618605726
 framework RfcFormTcp TcpProtoSpec.reopenCarried 13223365584754564868
 spec TcpProtoSpec.Core.Log TcpProtoSpec.reopenedLog 18253548691088289906
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.repairs 4610294162881069511
+spec TcpProtoSpec.Core.TsEcnState TcpProtoSpec.repeatsOpeningSyn 11840466471749078632
 spec TcpProtoSpec.Endpoint.Ecn TcpProtoSpec.repeatsOutstandingSynAck 11246944184451593683
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.reportsOn 7751316082725197487
 spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.resentByTimer 4266593332014404754
@@ -1576,6 +1578,8 @@ spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.dupAckEntry._sparseCasesOn_1 
 spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.dupAckEntry.match_1 15957547856955803469
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.dupAcks._sparseCasesOn_1 7693434963519979959
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.dupAcks.match_1 990720614903000630
+spec TcpProtoSpec.Core.TsEcnState TcpProtoSpec.ecnRefused._sparseCasesOn_1 8187569421670042602
+spec TcpProtoSpec.Core.TsEcnState TcpProtoSpec.ecnRefused.match_1 263631810633951020
 spec TcpProtoSpec.Core.RecvReply TcpProtoSpec.ended.match_1 5013349214481445993
 spec TcpProtoSpec.Endpoint.ReceiveAfterEnd TcpProtoSpec.endsWith._sparseCasesOn_1 7456682012317938718
 spec TcpProtoSpec.Endpoint.ReceiveAfterEnd TcpProtoSpec.endsWith._sparseCasesOn_2 2665574085246407538

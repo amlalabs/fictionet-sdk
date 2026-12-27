@@ -333,6 +333,36 @@ def eceOn (tr : List Event) : Bool :=
     else if r.seg.header.flags.cwr && r.d.action == .process then false
     else on) false
 
+/-- `x`, received after `p`, is the peer's opening SYN again at a passive open
+in SYN-RECEIVED: it stands at IRS and passed PAWS, before our SYN was
+acknowledged and before CLOSE. The rules on the reply name the same segments
+(`passiveSynRetry_eq`). -/
+def repeatsOpeningSyn (p : List Event) (x : Rx) : Bool :=
+  let f := x.seg.header.flags
+  !ourSynAcked p && (ourFinSeq p).isNone && passiveOpen p && !closeRequestedIn p && !reopenedLog p &&
+    (x.d.verdict == .outsideWindow || x.d.verdict == .accept) && f.syn && !f.ack && !f.rst &&
+    (peerSyn p).any (fun syn => syn.seg.header.seq == x.seg.header.seq)
+
+/- RFC 3168 §6.1.1.1, verbatim:
+
+  (1) Host A: Sends an ECN-setup SYN.
+  (2) Host B: Sends an ECN-setup SYN/ACK, packet is dropped or delayed.
+  (3) Host A: Sends a non-ECN-setup SYN.
+  (4) Host B: Sends a non-ECN-setup SYN/ACK.
+
+  We note that in this case, following the procedures above, neither
+  Host A nor Host B may set the ECT bit on data packets.
+-/
+
+/-- The peer sent a non-ECN-setup SYN or SYN,ACK in the handshake: one of
+`peerSyns`, or its opening SYN again without ECN (§6.1.1.1), whether that SYN
+was answered or not. -/
+def ecnRefused (tr : List Event) : Bool :=
+  (peerSyns tr).any (·.isNonEcnSetup) ||
+    (withPrefix tr).any fun pe => match pe.2 with
+      | .received x => x.seg.isNonEcnSetup && repeatsOpeningSyn pe.1 x
+      | _ => false
+
 /- RFC 3168 §6.1.1, verbatim:
 
   * If a host has sent at least one ECN-setup SYN or ECN-setup SYN-
@@ -347,10 +377,10 @@ def eceOn (tr : List Event) : Bool :=
 ECN-setup SYN-ACK packet, and has received no non-ECN-setup SYN or
 non-ECN-setup SYN-ACK packet, then if that host receives TCP data packets
 with ECT and CE codepoints set in the IP header, then that host MUST process
-these packets as specified for an ECN-capable connection." Only validated
-handshake SYNs (`peerSyns`) determine negotiation, not rejected/spoofed SYNs. -/
+these packets as specified for an ECN-capable connection." Only SYNs of
+the handshake (`ecnRefused`) determine negotiation, not rejected/spoofed SYNs. -/
 def ecnRequired (tr : List Event) : Bool :=
-  (txs tr).any (·.seg.isEcnSetup) && !(peerSyns tr).any (·.isNonEcnSetup)
+  (txs tr).any (·.seg.isEcnSetup) && !ecnRefused tr
 
 /- RFC 3168 §6.1.1, verbatim:
 
@@ -383,16 +413,16 @@ def ecnRequired (tr : List Event) : Bool :=
 /-- RFC 3168 §6.1.1: "A host MUST NOT set ECT on data packets unless it has
 sent at least one ECN-setup SYN or ECN-setup SYN-ACK packet, and has received
 at least one ECN-setup SYN or ECN-setup SYN-ACK packet, and has sent no
-non-ECN-setup SYN or non-ECN-setup SYN-ACK packet." Only validated handshake
-SYNs (`peerSyns`) count toward negotiation. The same section goes on: "If a
-host has received at least one non-ECN-setup SYN or non-ECN-setup SYN-ACK
-packet, then it SHOULD NOT set ECT on data packets"; a received non-ECN-setup
-handshake SYN or SYN,ACK also rules marking out. In a simultaneous open where
+non-ECN-setup SYN or non-ECN-setup SYN-ACK packet." Only SYNs of the
+handshake (`peerSyns`, `ecnRefused`) count toward negotiation. The same
+section goes on: "If a host has received at least one non-ECN-setup SYN or
+non-ECN-setup SYN-ACK packet, then it SHOULD NOT set ECT on data packets"; a
+received non-ECN-setup handshake SYN or SYN,ACK also rules marking out. In a simultaneous open where
 our ECN-setup SYN crosses the peer's non-ECN-setup SYN and the peer's
 ECN-setup SYN,ACK follows, no data is marked. -/
 def ecnMayMark (tr : List Event) : Bool :=
   (txs tr).any (·.seg.isEcnSetup) && (peerSyns tr).any (·.isEcnSetup) &&
-  !(txs tr).any (·.seg.isNonEcnSetup) && !(peerSyns tr).any (·.isNonEcnSetup)
+  !(txs tr).any (·.seg.isNonEcnSetup) && !ecnRefused tr
 
 /-- ECT was set on an earlier sent segment. -/
 def ectEver (tr : List Event) : Bool := (txs tr).any (·.ect)

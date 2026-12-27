@@ -268,6 +268,14 @@ theorem passiveSynRetry_of_no_syn {a : Agreed} {p : List Event} {x : Rx}
     (noSyn : x.seg.header.flags.syn = false) : passiveSynRetry a p x = false := by
   simp [passiveSynRetry, noSyn]
 
+/-- The SYN that gets the <SYN,ACK> again is the one that can refuse ECN. -/
+theorem passiveSynRetry_eq (a : Agreed) (p : List Event) (x : Rx) :
+    passiveSynRetry a p x = repeatsOpeningSyn p x := by
+  unfold passiveSynRetry repeatsOpeningSyn relistens phase established
+  rw [ourSynAcked_eq a]
+  cases (sndState a p).synAcked <;> cases peerSyn p <;> cases ourFinSeq p <;> cases ourSyns p <;>
+    cases reopenedLog p <;> simp
+
 /-- `x` occupies no sequence space and was processed under the zero-window
 allowance (RFC 9293 §3.10.7.4 first check): it is not acceptable, so a reply
 is owed, and only its ACK field was used. -/

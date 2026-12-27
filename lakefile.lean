@@ -1501,6 +1501,7 @@ input_file protoX509AcceptancePins where
     `TcpProtoSpec.CookieTrace, `TcpProtoSpec.CookieProbeTrace,
     `TcpProtoSpec.UserTimeoutPutOffWitnesses,
     `TcpProtoSpec.PassiveRetryResendWitnesses, `TcpProtoSpec.OldSynWitnesses,
+    `TcpProtoSpec.EcnRefusedWitnesses,
     `TcpProtoSpec.SizeRefusalInputWitnesses, `TcpProtoSpec.SizeRefusalLostWitnesses,
     `TcpProtoSpec.ReceiveAfterEndWitnesses, `TcpProtoSpec.FullWindowsWitnesses]
   plugins := #[`@fictionet/FragileLint:shared]
