@@ -21,18 +21,16 @@ foundations alone (`RestsOnFoundations`). -/
 #rests_on_foundations
   NetAccept.new_network_is_as_asked
   NetAccept.atZero_refuted
-  NetAccept.anyPorts_refuted
   NetAccept.fixedLimit_refuted
   NetAccept.dropsHardware_refuted
   NetAccept.anyStation_refuted
   NetAccept.dropsCookies_refuted
   NetAccept.sharesSecret_refuted
-  NetAccept.ownKey_refuted
   NetAccept.swapsSecrets_refuted
   NetAccept.anyMtu_refuted
   NetAccept.changesDevice_refuted
   NetAccept.blamesDevice_refuted
-  NetAccept.blamesPorts_refuted
+  NetAccept.blamesMemory_refuted
   NetAccept.refusesDevice_refuted
   NetAccept.refusesAll_refuted
   NetAccept.refusesAcquiring_refuted
@@ -41,6 +39,7 @@ foundations alone (`RestsOnFoundations`). -/
   NetAccept.blamesLayout_refuted
   NetAccept.limitsFirst_refuted
   NetAccept.swapsBuffers_refuted
+  NetAccept.forgetsRuns_refuted
   NetAccept.acquiringForgets_refuted
   NetAccept.cookieForIsn_refuted
   NetAccept.noRows_refuted

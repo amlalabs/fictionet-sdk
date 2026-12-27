@@ -99,7 +99,7 @@ theorem dropsCookies_refuted (room : Room sizes) : ¬ NewNetworkMeets dropsCooki
 theorem sharesSecret_refuted (room : Room sizes) : ¬ NewNetworkMeets sharesSecret := by
   intro meets
   obtain ⟨_, _, _, a, b, one, two⟩ := twice meets (one := plain false)
-    (two := { plain false with secrets := { zeros with udp_ports := key 1#u8 } })
+    (two := { plain false with secrets := { zeroSecrets with udp_ports := key 1#u8 } })
     (then_ := ⟨0#i64⟩) (after := ⟨0#i64⟩) serves_bare few_good room rfl
   have := (udp_key_shown a).symm.trans (udp_key_shown b)
   rw [one.udpHost, two.udpHost] at this
@@ -107,8 +107,8 @@ theorem sharesSecret_refuted (room : Room sizes) : ¬ NewNetworkMeets sharesSecr
 
 theorem swapsSecrets_refuted (right : NewNetworkMeets native) (room : Room sizes) : ¬ NewNetworkMeets swapsSecrets := by
   intro meets
-  let given : Builder false R0 M0 := { plain false with secrets := { zeros with udp_ports := key 1#u8 } }
-  let swapped : Builder false R0 M0 := { plain false with secrets := { zeros with tcp_sequence_numbers := key 1#u8 } }
+  let given : Builder false R0 M0 := { plain false with secrets := { zeroSecrets with udp_ports := key 1#u8 } }
+  let swapped : Builder false R0 M0 := { plain false with secrets := { zeroSecrets with tcp_sequence_numbers := key 1#u8 } }
   obtain ⟨net, built⟩ := network meets (caps := bareCaps 1500#usize) (b := given) serves_bare few_good room ⟨0#i64⟩
   obtain ⟨_, -, a, one⟩ := started meets built
   have ran : native.build (quiet (bareCaps 1500#usize)) swapped false ⟨0#i64⟩ = ok (.Ok net, false) := built

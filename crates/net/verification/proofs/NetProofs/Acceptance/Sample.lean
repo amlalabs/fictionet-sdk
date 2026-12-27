@@ -37,7 +37,7 @@ abbrev etherCaps (mtu : Usize) : device.DeviceCapabilities :=
 def key (x : U8) : Std.Array U8 32#usize := Array.repeat 32#usize x
 
 /-- Every secret of zeros. -/
-def zeros : NetSecrets :=
+def zeroSecrets : NetSecrets :=
   { tcp_sequence_numbers := key 0#u8, tcp_ports := key 0#u8, udp_ports := key 0#u8, ipv4_identifications := key 0#u8,
     neighbor_times := key 0#u8, duplicate_address_nonces := key 0#u8 }
 
@@ -50,7 +50,7 @@ def few : NetLimits where
 abbrev sizes : sockets.layout.SocketConfig := sizesOf few
 
 /-- A builder on bare IP, with these secrets and limits. -/
-def plain (acquire : Bool) : Builder acquire R0 M0 := ⟨.Ip, zeros, few, none, 1500#usize⟩
+def plain (acquire : Bool) : Builder acquire R0 M0 := ⟨.Ip, zeroSecrets, few, none, 1500#usize⟩
 abbrev addressed (hardware : fictionet_net.wire.HardwareAddress) : Builder false R0 M0 :=
   { plain false with hardware := hardware }
 abbrev limited (limits : NetLimits) : Builder false R0 M0 := { plain false with limits := limits }
