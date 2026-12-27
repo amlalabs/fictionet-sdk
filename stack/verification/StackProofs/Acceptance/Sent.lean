@@ -426,8 +426,10 @@ inductive Sender where
 
 /-- A packet of `who` that could go now, had it the link address of its next hop, goes first to `hop`. -/
 inductive Wants (addressing : iface.Addressing) (now : Nat) (hop : List UInt8) : Sender → Prop where
+  /-- The RFC's reading of a record lets a fresh connection with no event follow one that is over (`Follows`). No program
+  asked for that one: a dial has begun, with the program's OPEN. -/
   | syn (d : Dial) (dialled : d ∈ g.dials) (from_ : HasSource s r (d.path r).source) (goes : GoesTo s r now (d.path r) hop)
-      (none_ : ConnectionNow o s r d.nm fun _ log =>
+      (none_ : ConnectionNow o s r d.nm fun c log => (phase c.agreed (proj (entries log)) ≠ .start ∨ activeOpen log = true) ∧
         ended (proj (entries log)) = false ∧ ourSyns (proj (entries log)) = []) : Wants addressing now hop (.syn d)
   | segment (nm : TcpName) (may : ConnectionNow o s r nm fun c log => MayGo c log ∧
       ¬ (0 < queued c.agreed (entries log) ∧ AwaitsTick c.agreed (entries log) now) ∧ ¬ EcnHeld c.agreed (entries log) now ∧
