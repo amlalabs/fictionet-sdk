@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Close.ReceiveState
 import TcpLayer.Lemmas.Data.Align.AckDeadlinesAndFreshOfRecoverable
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.AgreedKept
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.RowMatch
@@ -155,7 +156,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (hrcold : { row'.recv_cold with invalid_ack_at := row.recv_cold.invalid_ack_at } = row.recv_cold)
     (hscold : row'.send_cold = row.send_cold)
     (hsacked : row'.sacked = row.sacked)
-    (hagreed : row'.agreed = row.agreed)
+    (kept : AgreedKept row row' inc x)
     (hnagle : row'.nagle = row.nagle)
     (hcc : row'.cc = row.cc)
     (hretrans : row'.retrans = row.retrans)
@@ -523,25 +524,29 @@ theorem arrive_nonProcess_step_rel_of_cursor
     simpa using congrArg conn.RecvCold.ts_recent_at hrcold
   have hrc_last : row'.recv_cold.early_last = row.recv_cold.early_last := by
     simpa using congrArg conn.RecvCold.early_last hrcold
+  obtain ⟨mode, hagreed⟩ := kept.but_ecn
   have hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
-    rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
+    kept.matches (fun _ owed => rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
       hflt_row hrwin hrn_all hack_mono
       (cursor.imp
-        (fun kept => ⟨hs_next.trans kept.1, fun hrep =>
-          ⟨(kept.2 hrep).1, (kept.2 hrep).2, hreply_ne_ss hrep⟩⟩)
+        (fun stays => ⟨hs_next.trans stays.1, fun hrep =>
+          ⟨(stays.2 hrep).1, (stays.2 hrep).2, hreply_ne_ss hrep⟩⟩)
         (fun rewound => rewound.2.2.2))
-      (fun p hp => by
+      (fun p hp => same_with_options hp (fun other => by
         cases p <;> first
           | exact absurd (by decide) hp
+          | exact absurd rfl other
           | exact hnow_ge
           | simp only [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer, hstate, hends,
               hbound, hlport, hs_una, hs_max, hs_iss, hs_fin, hs_window, hs_wl1, hs_wl2, hs_max_window, hs_taken,
               hs_edge, hrecv_f, hsendBuf, hrecvBuf, hearly, hsettings, hrc_urg, hrc_cons,
-              hrc_fin, hrc_ts, hrc_last, hscold, hagreed,
+              hrc_fin, hrc_ts, hrc_last, hscold,
               hnagle, hretrans, hut_ms, hka_ms, htos, hhop, hopened, hreopen, hcong, hcc, hkarn,
               hret, hackAt, hrtt, hidle, hprobes, horphaned, hended, hprobe_ans, hlast_heard, hka_from, hka_owed, hlast_ka,
-              hout_since, hoffer_ts, hecn_en, hhas_rxw, hlast_rxw, hresend, and_self])
-      ⟨hecn_cwr, hecn_red, hecn_hold, hecn_end⟩ hts_sync' hece_sync' hinv_sync'
+              hout_since, hoffer_ts, hecn_en, hhas_rxw, hlast_rxw, hresend, and_self]) _)
+      ⟨hecn_cwr, hecn_red, hecn_hold, hecn_end⟩
+      (fun on => hts_sync' ((congrArg (·.stamps) hagreed).trans on)) owed hinv_sync')
+      hece_sync' hstate hproto_inc'
   have hnames_eq : ∀ n, n ∈ names (toHostLog (l ++ [ev])) ↔ n ∈ names (toHostLog l) := by
     intro n
     rw [toHostLog_append, names_append, List.mem_append]

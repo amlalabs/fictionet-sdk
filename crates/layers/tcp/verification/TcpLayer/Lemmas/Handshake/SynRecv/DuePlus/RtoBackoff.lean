@@ -441,6 +441,9 @@ theorem rowRecords_synRecv_rto_backoff
       exact TcpLayerTopRowReads.ecnMayMark_of_mono old.2.1.ecn_may_mark hstate
         hecn_eq (TcpLayerTopRowReads.ecnMayMarkReady_of_same hstate hiss hsmax)
         (by rw [hproto_cw, ecnMayMark_cw]; exact id)
+    case ecn_unrefused =>
+      exact TcpLayerTopRowReads.ecnUnrefused_of_same old.2.1.ecn_unrefused hstate hecn_eq
+        (by rw [hproto_cw, ecnRefused_cw]; exact id)
     case challenge_sync =>
         rw [hagreed, hentries]
         exact TcpLayerTopRowReads.challengeSync_of_append old.2.1.challenge_sync hstate

@@ -77,7 +77,8 @@ from the fields' definitional equalities (the clock from a hypothesis).
 
 /-- A field of `RowReads`. -/
 inductive Clause where
-  | ka_off_probes | tw_probes_zero | ecn_off_quiet | ecn_may_mark | tw_no_handoff
+  | ka_off_probes | tw_probes_zero | ecn_off_quiet | ecn_may_mark | ecn_unrefused
+  | tw_no_handoff
   | challenge_sync | syn_sent | probe_sync | crossing_taken | crossing_awaited
   | unsent_wnd | unsent_crossing | awaited_syns | reopened_settled | fin_ack_owed
   | awaited_fresh | synrecv_max | awaited_open | awaited_quiet | syn_unseen
@@ -102,6 +103,7 @@ def Clause.holds (deviceMtu : Aeneas.Std.U32) (row : conn.Conn Bf Rn) (inc : Inc
   | .ecn_may_mark =>
     HasFourTuple row.state → row.state ≠ .SynSent → EcnMayMarkReady row →
       row.agreed.ecn = conn.Ecn.On → TcpProtoSpec.ecnMayMark inc.proto = true
+  | .ecn_unrefused => EcnUnrefused row inc
   | .tw_no_handoff => row.state = .TimeWait → row.retrans.first_handoff = conn.FirstHandoff.None
   | .challenge_sync =>
     HasFourTuple row.state → row.challenge.window_ms.val ≤ row.now.val ∧
@@ -159,7 +161,8 @@ theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
   constructor
   · intro h c
     cases c
-    exacts [h.ka_off_probes, h.tw_probes_zero, h.ecn_off_quiet, h.ecn_may_mark, h.tw_no_handoff,
+    exacts [h.ka_off_probes, h.tw_probes_zero, h.ecn_off_quiet, h.ecn_may_mark,
+      h.ecn_unrefused, h.tw_no_handoff,
       h.challenge_sync, h.syn_sent, h.probe_sync, h.crossing_taken, h.crossing_awaited,
       h.unsent_wnd, h.unsent_crossing, h.awaited_syns, h.reopened_settled, h.fin_ack_owed,
       h.awaited_fresh, h.synrecv_max, h.awaited_open, h.awaited_quiet, h.syn_unseen,
@@ -171,7 +174,7 @@ theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
       h.first_syn_ack, h.closing_tw_early]
   · intro h
     exact ⟨h .ka_off_probes, h .tw_probes_zero, h .ecn_off_quiet, h .ecn_may_mark,
-      h .tw_no_handoff, h .challenge_sync, h .syn_sent, h .probe_sync, h .crossing_taken,
+      h .ecn_unrefused, h .tw_no_handoff, h .challenge_sync, h .syn_sent, h .probe_sync, h .crossing_taken,
       h .crossing_awaited, h .unsent_wnd, h .unsent_crossing, h .awaited_syns,
       h .reopened_settled, h .fin_ack_owed, h .awaited_fresh, h .synrecv_max, h .awaited_open,
       h .awaited_quiet, h .syn_unseen, h .synack_head, h .shift_off, h .closing_no_text,
@@ -233,6 +236,7 @@ def Clause.rowReads : Clause → List Part
   | .tw_probes_zero => [.state, .probesUnanswered]
   | .ecn_off_quiet => [.state, .agreed]
   | .ecn_may_mark => [.state, .sendIss, .sendMax, .agreed]
+  | .ecn_unrefused => [.state, .agreed]
   | .tw_no_handoff => [.state]
   | .challenge_sync => [.state, .now]
   | .syn_sent =>
@@ -300,6 +304,7 @@ def Clause.xReads : Clause → List XPart
 /-- The groups clause `c` reads. -/
 def Clause.logReads : Clause → List RObs
   | .ecn_may_mark => [.ecnMark]
+  | .ecn_unrefused => [.ecnRefused]
   | .challenge_sync => [.challenge]
   | .syn_sent => [.owed, .bytes, .ourSyn]
   | .probe_sync => [.probes]
@@ -332,7 +337,7 @@ def Clause.offIn : Clause → conn.State → Bool
   | .crossing_taken, s | .crossing_awaited, s | .unsent_wnd, s | .unsent_crossing, s
   | .awaited_syns, s | .reopened_settled, s | .awaited_fresh, s | .synrecv_max, s
   | .awaited_open, s | .awaited_quiet, s | .syn_recv_fresh, s | .syn_recv_lost, s
-  | .isn_due_passive, s | .syn_recv_unheld, s =>
+  | .isn_due_passive, s | .syn_recv_unheld, s | .ecn_unrefused, s =>
     match s with | .SynReceived => false | _ => true
   | .fin_ack_owed, s | .syn_unseen, s | .synack_head, s =>
     match s with | .Closed | .Listen | .TimeWait => true | _ => false
@@ -350,7 +355,7 @@ def Clause.offIn : Clause → conn.State → Bool
 theorem Clause.off_holds {Bf Rn : Type} (c : Clause) {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : c.offIn row.state = true) : c.holds deviceMtu row inc := by
   cases c <;> cases hs : row.state <;> rw [hs] at h <;> simp [Clause.offIn] at h <;>
-    simp [Clause.holds, CrossingTaken, CrossingAwaited, UnsentWnd, UnsentCrossing, AwaitedSyns,
+    simp [Clause.holds, EcnUnrefused, CrossingTaken, CrossingAwaited, UnsentWnd, UnsentCrossing, AwaitedSyns,
       ReopenedSettled, FinAckOwed, AwaitedFresh, SynRecvMaxLe, AwaitedOpen, AwaitedQuiet,
       TcpLayerTopRowSynUnacked.SynUnackedUnseen, ShiftOff, ClosingNoText, SynAckAckOwed,
       SynUnackedState, SeatReads, SynRecvFresh, RtoArmed, SynRecvLost, Fw1SynCong, RecvFinState,

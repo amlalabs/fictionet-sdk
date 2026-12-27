@@ -269,6 +269,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_reset
 public import FictionetLayerTcp.Groups.arrive_Conn_time_wait_again
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_before_syn_ack
+public import FictionetLayerTcp.Groups.arrive_Conn_ecn_off
 public import FictionetLayerTcp.Groups.arrive_Conn_retry_passive_syn
 public import FictionetLayerTcp.Groups.arrive_Conn_syn_ack_ecn
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack_arrived

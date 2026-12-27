@@ -792,6 +792,13 @@ theorem arrive_synSent_unsent_crossing_taken
       sb.isn_seated noProc noSyns phaseStart hfin0
       (TcpLayerTopStreamClosedRx.ectEver_false_of_off matchedSeat fourSeat ecnOffSeat) oldClockSeat rfl
       settledAfter noAck noRst synSet roomSeat positive shiftBound arrival
+      (fun received on => by
+        have setup := hmatch.ecn_setup_syn_ack (by rw [received]; trivial) on
+          (unaAfter.trans (unaSeat.trans issAfter.symm))
+        rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto] at setup ⊢
+        exact TcpLayerEcnRefused.ecnRefused_first_setup
+          (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc noProc)
+          (by simp [TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn noProc rfl hsyn]) setup)
     refine ⟨?_, readsRow, TcpLayerTopRowsInvPlusArriveSynSent.crossing_path_sack sb.state_eq stampsEq
       noAck noRst synSet roomSeat positive shiftBound arrival oldRec.2.2.1 oldRec.2.2.2 noProc unaSeat
       readsRow⟩

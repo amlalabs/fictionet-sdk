@@ -187,7 +187,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
       (.inl ⟨rfl, fun answered => ⟨ordinary answered, hreply_ack answered⟩⟩) hnc hq hxt hb hfits
       hretRoute hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
       hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hstate hgen hends hbound
-      (hsend.trans rfl) hrecv_f hsendBuf hrecvBuf hearly hsettings hrcold hscold hsacked hagreed
+      (hsend.trans rfl) hrecv_f hsendBuf hrecvBuf hearly hsettings hrcold hscold hsacked (.inl hagreed)
       hnagle hcc hretrans hut_ms hka_ms hka_owed hidle hprobes hprobe_ans hreports
       htos hhop hopened hcong hkarn
       (by rw [(TimersWaited.of_waited row').others, htimers])

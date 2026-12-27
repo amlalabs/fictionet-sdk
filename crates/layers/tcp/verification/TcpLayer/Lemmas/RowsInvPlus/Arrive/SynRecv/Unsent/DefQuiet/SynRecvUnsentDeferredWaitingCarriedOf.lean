@@ -152,8 +152,8 @@ variable {M Bf Rn Rw Ow : Type}
 The unsent route of the matched SYN-RECEIVED arrival (SND.MAX <= ISS) over the carried
 relation (`ArriveOblPlus`), for `TcpLayerTopRowsInvPlusArriveSynRecvJoin`:
 
-* the carried arms of `TcpLayerTopHandshakeSynRecvUnsentRoute.unsent_of_outcome_selected` that
-  `TcpLayerTopRowsInvPlusArriveSynRecvArms` does not have yet: the passive return to LISTEN
+* the arms that `TcpLayerTopRowsInvPlusArriveSynRecvArms` does not have: the passive return to
+  LISTEN
   (`arm_toListen_passive_records`, shared with route 14), the `<SEQ=0>` reset with room
   (`unsent_arm_replyRst0_taken_plus`, `synRecv_connRst_step_plus`) and with the ring full
   (`unsent_arm_replyRst0_full_plus`, a row clock bump at the old witness);
@@ -468,7 +468,7 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
     | false => exact hrw hfull
     | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act throttled hnone hact hrecv hrow hece hreply hwithheld hinv_at =>
+  | nonProc act throttled off hnone hact refusal hrecv hrow hece hreply hwithheld hinv_at =>
     subst hnone
     have heff_far : eff.val < seq.FAR.val := by
       have := TcpLayerStepClock.callTime_lt_far now
@@ -487,8 +487,8 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
         exact hp)
       (fun hs => (hwithheld hs).2)
     exact Or.inl (unsent_arm_nonProc_taken_plus F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq
-      hret hbelow_eq hnet_pair htake_arr wr hrw hnot uenv hopen hgen hsegrel hdisc act throttled hact
-      checkedThrottle hrecv hrow hece hreply hwithheld hinv_at)
+      hret hbelow_eq hnet_pair htake_arr wr hrw hnot uenv hopen hgen hsegrel hdisc act throttled off hact
+      refusal checkedThrottle hrecv hrow hece hreply hwithheld hinv_at)
   | reset hnone hrecv _ hrow =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow

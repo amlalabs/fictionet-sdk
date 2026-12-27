@@ -50,8 +50,7 @@ open TcpLayerArrive (ok_inj)
 
 /-! # SYN-RECEIVED arrival with a due timer (`TcpLayerTopHandshakeSynRecvDue`)
 
-Proves the `due` route of
-`TcpLayerTopHandshakeSynRecvConnected.connected_synRecv_of_routes`: when a
+When a
 decoded unicast transport segment arrives for a `SYN-RECEIVED` row whose
 `<SYN,ACK>` has already been sent (`row.send.iss < row.send.max`) and whose
 timer is due at the stepped arrival clock (`row.timers.wake ≤ max now s.clock`
@@ -173,8 +172,8 @@ theorem synRecv_sent_controlOnly
 
 /-! ## Section 7: Case D — Post-tick quiet `SYN-RECEIVED` row (`closed = false`) -/
 
-/-- The `TakenArriveObl` version of `SynRecvProcArm` (since `Outcome.process`
-always takes the segment and never returns `Untaken`). -/
+/-- The process arm of the SYN-RECEIVED arrival, as a statement: `Outcome.process`
+always takes the segment and never returns `Untaken`. -/
 def SynRecvProcArmTaken (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -488,13 +489,12 @@ theorem agreedOk_snoc_nonProcess (v : IpVersion) (r : Nat) (p : List Event) (x :
 theorem ecn_observers_snoc_nonProcess (a : Agreed) (p : List Event) (x : Rx)
     (hne : x.d.action ≠ .process) (hnc : crossingSynAck p x = false) :
     ectEver (p ++ [.received x]) = ectEver p ∧
-    ecnMayMark (p ++ [.received x]) = ecnMayMark p ∧
-    ecnRequired (p ++ [.received x]) = ecnRequired p ∧
+    (ecnMayMark (p ++ [.received x]) = true → ecnMayMark p = true) ∧
+    (ecnRequired (p ++ [.received x]) = true → ecnRequired p = true) ∧
     cwrPending a (p ++ [.received x]) = cwrPending a p := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+  have peers := peerSyns_snoc_nonProcess p x hne hnc
+  refine ⟨?_, TcpLayerEcnRefused.ecnMayMark_of_snoc peers, TcpLayerEcnRefused.ecnRequired_of_snoc peers, ?_⟩
   · unfold ectEver; rw [txs_snoc_received]
-  · unfold ecnMayMark; rw [txs_snoc_received, peerSyns_snoc_nonProcess p x hne hnc]
-  · unfold ecnRequired; rw [txs_snoc_received, peerSyns_snoc_nonProcess p x hne hnc]
   · unfold cwrPending; rw [withPrefix_snoc, List.foldl_append]; rfl
 
 theorem sentBefore_snoc_nonProcess (a : Agreed) (p : List Event) (x : Rx) (y : UInt32)

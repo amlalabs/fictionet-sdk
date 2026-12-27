@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import Endpoints
 import TcpProtoSpec.Replies
 import TcpProtoSpec.Progress
@@ -280,9 +281,11 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
   have h1 : ectEver (inc.proto ++ [.sent tx]) = true → row.agreed.ecn = .On := by
     rw [TcpLayerTopTimersSendRfc.ectEver_snoc_sent, Bool.or_eq_true]
     rintro (h | h); exact hect0 h; exact hect_ecn h
+  have refusal := TcpLayerEcnRefused.ecnRefused_snoc
+    (TcpLayerTopTimersSendRfc.peerSyns_snoc_sent inc.proto tx) rfl
   have h2 : ecnMayMark (inc.proto ++ [.sent tx]) = true → row.agreed.ecn = .On := by
     unfold ecnMayMark
-    rw [TcpLayerTopTimersSendRfc.txs_snoc_sent, TcpLayerTopTimersSendRfc.peerSyns_snoc_sent,
+    rw [refusal, TcpLayerTopTimersSendRfc.txs_snoc_sent, TcpLayerTopTimersSendRfc.peerSyns_snoc_sent,
       List.any_append, List.any_append]
     simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff,
       List.any_cons, List.any_nil, Bool.or_false]
@@ -293,12 +296,13 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       (peerSyn (inc.proto ++ [.sent tx])).isSome = true → row.agreed.ecn = .On := by
     rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
     unfold ecnRequired
-    rw [TcpLayerTopTimersSendRfc.txs_snoc_sent, TcpLayerTopTimersSendRfc.peerSyns_snoc_sent, List.any_append]
+    rw [refusal, TcpLayerTopTimersSendRfc.txs_snoc_sent, List.any_append]
     simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', List.any_cons, List.any_nil,
       Bool.or_false]
     rintro ⟨hsetup | htx_setup, hpeer⟩ hpeer_seen
     · exact hreq0 (by unfold ecnRequired; simp [hsetup, hpeer]) hpeer_seen
-    · exact hecn_setup_ecn htx_setup (Or.inr ⟨by simp [hpeer], hpeer_seen⟩)
+    · exact hecn_setup_ecn htx_setup (Or.inr
+        ⟨by simp [TcpLayerEcnRefused.peerSyns_of_not_refused hpeer], hpeer_seen⟩)
   have h4 : row.agreed.ecn = .On ∨ row.state = .SynSent →
       (eceOn (inc.proto ++ [.sent tx]) = true ↔ row.ecn.ece_owed = true) := by
     rw [TcpLayerTopTimersSendRfc.eceOn_snoc_sent]; exact hece0

@@ -486,8 +486,7 @@ theorem go_entered {row1 row2 row3 row4 entered : conn.Conn B E} {sg : arrive.Se
       rw [refresh] at eq
       obtain rfl := ok_inj eq
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, deferred⟩,
-        fun _ => sound, ?_, rfl⟩
-      cases ece <;> cases cwr <;> rfl
+        fun _ => sound, rfl, rfl⟩
     | false =>
       obtain rfl : entered = row4 := synAck
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id, rfl, rfl⟩

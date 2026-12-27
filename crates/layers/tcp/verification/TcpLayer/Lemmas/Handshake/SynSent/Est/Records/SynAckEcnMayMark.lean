@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -297,7 +298,9 @@ theorem synAck_ecnMayMark {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     rw [hcond.1] at offered
     exact offered
   unfold ecnMayMark
-  rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
+  rw [TcpLayerEcnRefused.ecnRefused_snoc_first
+      (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp),
+    TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
     TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hact hsyn]
   simpa [h1, hxe, Segment.isNonEcnSetup] using h2
 

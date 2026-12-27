@@ -89,7 +89,7 @@ private theorem go_tail_timer {row next : conn.Conn B E} {seg : arrive.Seg} {byt
       match syn, synAck with
       | true, ⟨_, settle, refresh⟩ =>
         obtain ⟨ece, cwr, -, -, rfl⟩ := (syn_ack_ecn_effect iR iM eR eM marked seg _).mp settle
-        have settled := ecn_timer marked _ (ecnOffIf_hold (!(ece && !cwr)) marked)
+        have settled := ecn_timer marked _ rfl
         exact (refresh_cold_mask_timer refresh).trans settled
       | false, same =>
         obtain rfl : entered = marked := same
@@ -121,14 +121,24 @@ private theorem invalid_ack_paced_timer (row : conn.Conn B E) (length : U64) :
   · timer_row
   · split <;> timer_row
 
+private theorem repeated_syn_timer {row heard : conn.Conn B E} {seg : arrive.Seg}
+    (run : repeatedSynEcn iR iM eR eM row seg = ok heard) : TimerKept heard row := by
+  unfold repeatedSynEcn at run
+  split at run
+  · obtain rfl := Library.ok_inj run
+    timer_row
+  · exact (refresh_cold_mask_timer run).trans (by timer_row)
+
 private theorem retry_passive_syn_timer {row next : conn.Conn B E} {seg : arrive.Seg} {lifted : U64}
     {paws unsent : Bool} {reply : Option arrive.Reply}
     (run : arrive.Conn.retry_passive_syn iR iM eR eM row seg lifted paws unsent = ok (reply, next))
     (first : unsent = synAckUnsent row) (unacked : row.state = .SynReceived → row.send.una = row.send.iss) :
     TimerStep next row := by
   cases (retry_passive_syn_effect iR iM eR eM row seg lifted paws unsent _).mp run with
-  | declined | unsent | paced => exact TimerView.Kept.toStep (show TimerKept _ row by timer_row)
-  | rewound matched =>
+  | declined => exact TimerView.Kept.toStep (show TimerKept _ row by timer_row)
+  | unsent _ ecn | paced _ ecn _ => exact (repeated_syn_timer ecn).toStep
+  | rewound matched ecn _ =>
+    obtain ⟨_, rfl⟩ := repeatedSynEcn_row iR iM eR eM ecn
     have syn := unacked matched.state
     refine .of_syn ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inr ⟨rfl, rfl⟩, .inl rfl, fun settled finite =>
       .inr ((settled finite).resolve_left fun rest => ?_)⟩ syn rfl fun old => ⟨syn.symm, old.2⟩

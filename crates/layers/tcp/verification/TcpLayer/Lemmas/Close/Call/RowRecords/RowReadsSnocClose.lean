@@ -398,6 +398,11 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
     have sent := ready after
     rw [iss, smax] at sent
     exact sent
+  case ecn_unrefused =>
+    intro received on
+    rw [agreedRow] at on
+    rw [hproto, TcpLayerEcnRefused.ecnRefused_snoc (peerSyns_snoc_closeRequested ..) rfl]
+    exact old.ecn_unrefused (sr' received) on
   case challenge_sync =>
     intro _
     obtain ⟨window, count⟩ := old.challenge_sync four0

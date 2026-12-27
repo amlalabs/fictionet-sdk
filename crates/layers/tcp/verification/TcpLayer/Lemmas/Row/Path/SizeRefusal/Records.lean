@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Records
 
 /-! # The row records across a size refusal that writes the row (`rowRecords_of_size_cut`) -/
@@ -406,14 +407,14 @@ theorem rowRecords_of_size_cut {Bf Rn : Type}
       simp only at hl ⊢
       rw [hr, hd, hs, hn]; exact hl
   · -- 2. `RowReads after inc'`
+    have hq := TcpLayerTopRowReads.RObs.kept_of_quietEv (deviceMtu := deviceMtu) (ev := ev) hag' hproto' hq_ev
+      (fun _ _ h => by rw [show ev = Event.pathMtuReduced t n from rfl] at h; cases h)
     refine TcpLayerTopRowReads.RowReads.frame hrd0 ([.agreed, .congestion] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [ha_shape, TcpLayerUser.connSynTimestampOffer])
       []
       (by xparts_by [ha_shape])
       TcpLayerTopRowReads.RObs.all
       (fun o ho => by
-        have hq := TcpLayerTopRowReads.RObs.kept_of_quietEv (deviceMtu := deviceMtu) (ev := ev) hag' hproto' hq_ev
-          (fun _ _ h => by rw [show ev = Event.pathMtuReduced t n from rfl] at h; cases h)
         cases o
         case challenge => exact TcpLayerTopRowReads.RObs.challenge_of_append hag' _ hent'
         case reduction =>
@@ -432,10 +433,11 @@ theorem rowRecords_of_size_cut {Bf Rn : Type}
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
     case ecn_may_mark =>
       exact TcpLayerTopRowReads.ecnMayMark_of_mono hrd0.ecn_may_mark (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]; exact id) (fun hm => by
-        rw [hproto']
-        unfold ecnMayMark
-        rw [TcpProtoSpec.Progress.txs_quiet hq_ev, TcpProtoSpec.Progress.peerSyns_quiet hq_ev]
+        rw [hproto', TcpLayerEcnRefused.ecnMayMark_quiet hq_ev]
         exact hm)
+    case ecn_unrefused =>
+      exact TcpLayerTopRowReads.ecnUnrefused_of_same hrd0.ecn_unrefused (by rw [ha_shape]) (by rw [ha_shape])
+        (hq .ecnRefused (by decide))
     case syn_sent =>
       have hold_ss := hrd0.syn_sent
       exact TcpLayerTopRowReads.synSent_of_same hold_ss

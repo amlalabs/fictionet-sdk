@@ -402,7 +402,7 @@ theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
 /-! ## SYN,ACK sent, wake not due -/
 
 /-- Route 14 (sent, quiet): no crossing SYN,ACK awaited; the classifier's outcome
-(`synRecv_of_outcome`), the processed ACK through `GoRowRecords`. -/
+(`synRecv_of_outcome_plus`), the processed ACK through `GoRowRecords`. -/
 theorem synRecv_sent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu)

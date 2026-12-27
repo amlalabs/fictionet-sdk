@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.General.Rx.Bridge
 import TcpLayer.Lemmas.Data.General.Rx.Recv
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Ack
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Heard
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
@@ -53,6 +54,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxAction TcpLayerTopDataGene
 open TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopHandshakeSynRecvClassifyAck TcpLayerTopHandshakeSynRecvClassifyRfc
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
+open TcpLayerTopHandshakeSynRecvHeard
+open TcpLayerEcnRefused (refusesEcn)
 
 set_option autoImplicit false
 
@@ -161,38 +164,41 @@ inductive Outcome (deviceMtu : Aeneas.Std.U32) (iR : core.convert.AsRef B (Slice
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
     (reply : arrive.Reply) : Prop where
   /-- Dropped, with no reply or with an ACK owed; the row changes only in what
-  it owes. -/
-  | nonProc (act : RxAction) (ceHon throttled : Bool)
+  it owes, and has ECN off when the segment is the opening SYN again without it (`off`). -/
+  | nonProc (act : RxAction) (throttled off : Bool)
       (hnone : reply = .None)
       (hact : act = .dropSilent ∨ act = .replyAck)
       (ordinary : act = .replyAck → passiveSynRetry a p
-        (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) = false)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled))
-      (hrow : NonProcRow c c')
-      (hece : c'.ecn.ece_owed = (c.ecn.ece_owed || ceHon))
+        (openRxWithThrottle c t bts arv act false rs.queued none throttled) = false)
+      (refusal : off = refusesEcn p (openRxWithThrottle c t bts arv act false rs.queued none throttled))
+      (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act false rs.queued none throttled))
+      (hrow : NonProcRow (TcpEffect.ecnOffIf off c) c')
+      (hece : c'.ecn.ece_owed = (TcpEffect.ecnOffIf off c).ecn.ece_owed)
       (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
       (silent : act = .dropSilent → c'.ack_owed = true → c.ack_owed = true)
-      (hthrottle : throttled = true → act = .dropSilent ∧ ceHon = false ∧
+      (hthrottle : throttled = true → act = .dropSilent ∧
         ∃ challenged, conn.Conn.owe_challenge_ack iR iM eR eM c = ok challenged ∧
           challenged.incarnation.ack_owed = false)
-      (hcross : crossingSynAck p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) = false)
+      (hcross : crossingSynAck p (openRxWithThrottle c t bts arv act false rs.queued none throttled) = false)
       (hinv_at : ∀ (rb' : Usize) (key' : Std.Array U8 32#usize),
         c'.incarnation.recv_cold.invalid_ack_at =
           if invalidAckPaceEligible (tcpLocalConfigOf rb' deviceMtu key') a p
-              (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) &&
+              (openRxWithThrottle c t bts arv act false rs.queued none throttled) &&
               !TcpEffect.invalidAckWithinPace c then
             c.now
           else c.incarnation.recv_cold.invalid_ack_at)
   /-- An unpaced repeated passive SYN schedules the original SYN,ACK again; past R1 its reply
   raises the host's negative advice (`TcpEffect.passiveSynRetryReply`). -/
-  | retrySynAck
+  | retrySynAck (off : Bool) (mask : U8)
       (hnone : reply = TcpEffect.passiveSynRetryReply c)
       (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv .replyAck false rs.queued none))
       (retry : passiveSynRetry a p (openRx c t bts arv .replyAck false rs.queued none) = true)
+      (refusal : off = refusesEcn p (openRx c t bts arv .replyAck false rs.queued none))
+      (kept : HeardMask off mask c)
       (prior : (ourSyns p).any (·.isSynAck) = true)
       (unpaced : TcpEffect.invalidAckWithinPace c = false)
       (hcross : crossingSynAck p (openRx c t bts arv .replyAck false rs.queued none) = false)
-      (hrow : c' = TcpEffect.passiveSynRetryRow c)
+      (hrow : c' = TcpEffect.passiveSynRetryRow (heardRow off mask c))
   /-- An <RST> at RCV.NXT on a row that does not go back to LISTEN (opened
   actively, or the user has called CLOSE): the connection is reset. -/
   | reset

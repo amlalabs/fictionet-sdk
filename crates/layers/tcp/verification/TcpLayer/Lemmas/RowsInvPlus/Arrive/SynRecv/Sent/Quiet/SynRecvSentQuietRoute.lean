@@ -94,8 +94,8 @@ open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- **Carried `synRecv_of_outcome`** on a sent row that awaits no crossing SYN,ACK: each
-outcome by its carried arm. -/
+/-- A sent row that awaits no crossing SYN,ACK: each outcome of the classifier by its carried
+arm. -/
 theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -199,7 +199,7 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     | false => exact hrw hfull
     | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act ceHon throttled hnone hact ordinary hrecv hrow hece hreply silent hwithheld hcross hinv_at =>
+  | nonProc act throttled off hnone hact ordinary refusal hrecv hrow hece hreply silent hwithheld hcross hinv_at =>
     subst hnone
     have heff_far : eff.val < seq.FAR.val := by
       have := TcpLayerStepClock.callTime_lt_far now
@@ -208,7 +208,7 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     have checkedThrottle := TcpLayerTopHandshakeSynRecvArmOtherRx.challengeArrivalOk_openRx
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := eff } segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued throttled
+      { row with now := eff } segIn.bytes (arrOf srcA dstA segIn seg).arrival act false rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hchallenge.1 hchallenge.2.1 hchallenge.2.2
       (fun _ hp => by
@@ -217,17 +217,17 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
         rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced (row := { row with now := eff })
           hm.invalid_ack_sync hft heff_far config.receive_bytes key rfl]
         exact hp)
-      (fun hs => (hwithheld hs).2.2)
+      (fun hs => (hwithheld hs).2)
     exact TcpLayerTopRowsInvPlusArriveSynRecvArms.synRecv_arm_nonProc_taken_plus F hRel hR hRowsPlus
       hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
-      act ceHon throttled hact ordinary checkedThrottle hrecv hrow hece hreply silent hcross hsent hgen hsegrel
+      act throttled off hact ordinary refusal checkedThrottle hrecv hrow hece hreply silent hcross hsent hgen hsegrel
       hnotCross hdisc hwithheld hinv_at
-  | retrySynAck hnone hrecv retry prior unpaced hcross hrow =>
+  | retrySynAck off mask hnone hrecv retry refusal kept prior unpaced hcross hrow =>
     subst hnone
     subst hrow
     exact TcpLayerTopRowsInvPlusArriveSynRecvRetry.synRecv_arm_retry_taken_plus F H.toRel hR hRowsPlus
       hNB hDue hslot hsr sendMax hsent hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw
-      hnot env hopen hrecv retry prior unpaced hcross
+      hnot env refusal kept hopen hrecv retry prior unpaced hcross
   | reset hnone hrecv _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import RfcFormTcp.Theorems
 import TcpLayer.Lemmas.Data.General.Go.Adv.Ecn.Row.AdvEntryEcnSyncRow
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
@@ -44,15 +45,14 @@ theorem ecnMayMark_process {net : Network} {cfg : LocalConfig} {a : Agreed} {p :
   have sent : txs (p ++ [.received x]) = txs p := TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx _ _
   cases syn : x.seg.header.flags.syn with
   | false =>
-    unfold ecnMayMark at may ⊢
-    rw [sent, TcpLayerTopDataGeneralGoSameAckFields.peerSyns_snoc_nonsyn _ _ syn]
-    exact may
+    rwa [TcpLayerTopDataGeneralGoSameAckFields.ecnMayMark_snoc_nonsyn _ _ syn]
   | true =>
     have synAck : x.seg.isSynAck = true := by simp [Segment.isSynAck, syn, hasAck]
     have setup : x.seg.isNonEcnSetup = false := (ecnEnds_eq rel synAck).symm.trans stays
+    have peers := peerSyns_snoc_first valid waiting (noOwn syn) taken synAck
     unfold ecnMayMark at may ⊢
-    rw [sent, peerSyns_snoc_first valid waiting (noOwn syn) taken synAck, List.any_append,
-      List.any_append]
+    rw [sent, TcpLayerEcnRefused.ecnRefused_snoc_peerSyn peers
+      (TcpLayerEcnRefused.refusesEcn_of_ack hasAck), peers, List.any_append]
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at may
     simp [may, setup]
 
@@ -95,12 +95,14 @@ theorem ecnAgreed_go {deviceMtu : Aeneas.Std.U32} {cfgOf : Std.Array U8 32#usize
       peerSyns_snoc_first events env.phase noOwn taken synAck
     have sent : txs (inc.proto ++ [.received x]) = txs inc.proto :=
       TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx _ _
+    have refusal := TcpLayerEcnRefused.ecnRefused_snoc_peerSyn peers
+      (TcpLayerEcnRefused.refusesEcn_of_ack hasAck)
     cases ends : ecnEnds sg with
     | true =>
       have non : x.seg.isNonEcnSetup = true := (ecnEnds_eq rel synAck).symm.trans ends
       refine ⟨fun ect => absurd (noEct.symm.trans ect) (by decide), ?_, ?_⟩ <;>
       · intro may
-        simp [ecnMayMark, ecnRequired, peers, non] at may
+        simp [ecnMayMark, ecnRequired, refusal, non] at may
     | false =>
     have same : c'.agreed = c.agreed := by rw [settled, agreedAfter, ends]; rfl
     refine ⟨fun ect => absurd (noEct.symm.trans ect) (by decide), ?_, ?_⟩ <;> rw [same]
@@ -121,16 +123,16 @@ theorem ecnAgreed_go {deviceMtu : Aeneas.Std.U32} {cfgOf : Std.Array U8 32#usize
           exact this.1.1
       obtain ⟨s, inPeers, isSyn⟩ := member
       unfold ecnMayMark at may ⊢
-      rw [sent, peers, List.any_append, List.any_append] at may
+      rw [sent, refusal, peers, List.any_append] at may
       simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff] at may ⊢
       obtain ⟨⟨⟨ours, -⟩, oursNot⟩, theirsNot, -⟩ := may
       refine ⟨⟨⟨ours, List.any_eq_true.mpr ⟨s, inPeers, ?_⟩⟩, oursNot⟩, theirsNot⟩
-      have := List.any_eq_false.mp theirsNot s inPeers
+      have := List.any_eq_false.mp (TcpLayerEcnRefused.peerSyns_of_not_refused theirsNot) s inPeers
       simpa [Segment.isNonEcnSetup, isSyn] using this
     · intro must _
       refine (hm.ecn_sync live).2.2.1 ?_ (by rw [known]; rfl)
       unfold ecnRequired at must ⊢
-      rw [sent, peers, List.any_append] at must
+      rw [sent, refusal] at must
       simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff] at must ⊢
       exact ⟨must.1, must.2.1⟩
 

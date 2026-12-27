@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import RttSpec
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
@@ -115,8 +116,8 @@ theorem cwndReduced_proto_obs (a : Agreed) (p : List Event) (t : Nat) :
     unfold lastAck; rw [hac, hof, hpfin]
   have hect : ectEver (p ++ [.cwndReduced t]) = ectEver p := by
     unfold ectEver; rw [htx]
-  have hecn : ecnMayMark (p ++ [.cwndReduced t]) = ecnMayMark p := by
-    unfold ecnMayMark; rw [htx, hpss]
+  have hecn : ecnMayMark (p ++ [.cwndReduced t]) = ecnMayMark p :=
+    TcpLayerEcnRefused.ecnMayMark_quiet ⟨rfl, rfl⟩
   have hece : eceOn (p ++ [.cwndReduced t]) = eceOn p := by
     unfold eceOn; rw [hrx]
   have hcwr : cwrPending a (p ++ [.cwndReduced t]) = true := by

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -42,7 +43,7 @@ namespace TcpLayerTopRowReads
 
 /-- A group of log observers read by clauses of `RowReads`. -/
 inductive RObs where
-  | owed | bytes | syns | ts | ecnMark | challenge | probes | ourSyn | peerIrs | crossingAck
+  | owed | bytes | syns | ts | ecnMark | ecnRefused | challenge | probes | ourSyn | peerIrs | crossingAck
   | awaitedLog | ect | synHead | reduction | lost
   deriving DecidableEq, Repr
 
@@ -57,6 +58,8 @@ def RObs.Kept (deviceMtu : Aeneas.Std.U32) (inc inc' : Inc Msg) : RObs → Prop
       passiveOpen inc'.proto = passiveOpen inc.proto
   | .ts => tsState inc'.agreed inc'.proto = tsState inc.agreed inc.proto
   | .ecnMark => TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true
+  | .ecnRefused =>
+    TcpProtoSpec.ecnRefused inc.proto = false → TcpProtoSpec.ecnRefused inc'.proto = false
   | .challenge =>
     ∀ (rb : Usize) (key : Std.Array U8 32#usize) (w : Nat),
       TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed
@@ -83,6 +86,7 @@ theorem RObs.kept_refl (o : RObs) (inc : Inc Msg) : o.Kept deviceMtu inc inc := 
   case syns => exact ⟨rfl, rfl, rfl⟩
   case ts => exact rfl
   case ecnMark => exact id
+  case ecnRefused => exact id
   case challenge =>
     show ∀ (rb : Usize) (key : Std.Array U8 32#usize) (w : Nat), _ ≤ _
     exact fun _ _ _ => Nat.le_refl _
@@ -113,13 +117,13 @@ theorem RObs.kept_nil {inc inc' : Inc Msg} : ∀ o ∈ ([] : List RObs), o.Kept 
 
 /-- Every group. -/
 def RObs.all : List RObs :=
-  [.owed, .bytes, .syns, .ts, .ecnMark, .challenge, .probes, .ourSyn, .peerIrs, .crossingAck,
-    .awaitedLog, .ect, .synHead, .reduction, .lost]
+  [.owed, .bytes, .syns, .ts, .ecnMark, .ecnRefused, .challenge, .probes, .ourSyn, .peerIrs,
+    .crossingAck, .awaitedLog, .ect, .synHead, .reduction, .lost]
 
 /-- The groups that read only the Agreed and the protocol events. -/
 def RObs.protoGroups : List RObs :=
-  [.owed, .bytes, .syns, .ts, .ecnMark, .probes, .ourSyn, .peerIrs, .crossingAck, .awaitedLog,
-    .ect, .synHead, .lost]
+  [.owed, .bytes, .syns, .ts, .ecnMark, .ecnRefused, .probes, .ourSyn, .peerIrs, .crossingAck,
+    .awaitedLog, .ect, .synHead, .lost]
 
 /-- A step that keeps the Agreed and the protocol events keeps every group
 reading only those. -/
@@ -134,6 +138,7 @@ theorem RObs.kept_of_proto {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed)
     rw [hp]; exact ⟨rfl, rfl, rfl⟩
   case ts => show tsState inc'.agreed inc'.proto = _; rw [hag, hp]
   case ecnMark => show _ → TcpProtoSpec.ecnMayMark inc'.proto = true; rw [hp]; exact id
+  case ecnRefused => show _ → TcpProtoSpec.ecnRefused inc'.proto = false; rw [hp]; exact id
   case challenge => exact absurd ho (by decide)
   case probes => show effProbeAny inc'.agreed inc'.proto = _; rw [hag, hp]
   case ourSyn =>
@@ -229,8 +234,11 @@ theorem RObs.kept_of_quietEv {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agree
       | (simp [TcpProtoSpec.Progress.Quiet, TcpProtoSpec.Progress.txOrClose, Event.rx?] at hq)
   case ecnMark =>
     show TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true
-    unfold TcpProtoSpec.ecnMayMark
-    rw [htx, hps]
+    rw [hp, TcpLayerEcnRefused.ecnMayMark_quiet hq]
+    exact id
+  case ecnRefused =>
+    show TcpProtoSpec.ecnRefused inc.proto = false → TcpProtoSpec.ecnRefused inc'.proto = false
+    rw [hp, TcpLayerEcnRefused.ecnRefused_quiet hq]
     exact id
   case challenge => exact absurd ho (by decide)
   case probes =>

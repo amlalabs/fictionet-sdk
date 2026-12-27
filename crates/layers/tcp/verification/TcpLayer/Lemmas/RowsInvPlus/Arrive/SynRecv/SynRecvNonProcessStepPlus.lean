@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
 import TcpLayer.Lemmas.Recoverable.Extend
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.HeardRecords
 import TcpLayer.Lemmas.Row.Recovery.Received
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.RowRecordsSynRecvNonProc
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
@@ -73,14 +74,15 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- Carried non-processing arrival step (`nonProc`) on a `SYN-RECEIVED` row. -/
+/-- Carried non-processing arrival step (`nonProc`) on a `SYN-RECEIVED` row. ECN goes off (`off`)
+when the arrival is the opening SYN again without it. -/
 theorem synRecv_nonProcess_step_plus
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (eff : U64) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8) (invAt : U64)
+    (eff : U64) (off ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8) (invAt : U64)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
@@ -92,6 +94,7 @@ theorem synRecv_nonProcess_step_plus
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : TcpLayerTopDataArriveRfcCore.IsNonProcessReply x.d.action)
     (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
+    (refusal : off = TcpLayerEcnRefused.refusesEcn inc.proto x)
     (hnc : crossingSynAck inc.proto x = false)
     (hq : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
     (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
@@ -117,17 +120,17 @@ theorem synRecv_nonProcess_step_plus
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
-      ok (some (TcpEffect.waitedRow (owing { row with now := eff } ak ow ch ece cm invAt))))
+      ok (some (TcpEffect.waitedRow (owing (TcpEffect.ecnOffIf off { row with now := eff }) ak ow ch ece cm invAt))))
     (hchal_le : ch.count.val ≤ row.settings.challenge_limit.val)
     (hnow' : eff.val = s'.clock.val)
     (hle : row.now.val ≤ eff.val)
     (hdef' : (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
-    (hcold' : ColdMaskSound (owing { row with now := eff } ak ow ch ece cm invAt))
+    (hcold' : ColdMaskSound (owing (TcpEffect.ecnOffIf off { row with now := eff }) ak ow ch ece cm invAt))
     (howes_mono : row.owes = true → ow = true)
     (hack_mono : row.ack_owed = true → ak = true)
     (flagSource : row.send.max ≠ row.send.iss → x.d.action = .replyAck ∨
       ((x.d.action = .dropSilent ∨ x.d.action = .replyRst) ∧ (ak = true → row.ack_owed = true)))
-    (hreply_owes : x.d.action = .replyAck → RowReadyOrDeferred (owing { row with now := eff } ak ow ch ece cm invAt))
+    (hreply_owes : x.d.action = .replyAck → RowReadyOrDeferred (owing (TcpEffect.ecnOffIf off { row with now := eff }) ak ow ch ece cm invAt))
     (hreply_ack : x.d.action = .replyAck → ak = true)
     (hts_sync' : row.agreed.stamps = conn.Stamps.On →
       ∀ tc, tsState inc.agreed (inc.proto ++ [.received x]) = some tc →
@@ -138,10 +141,9 @@ theorem synRecv_nonProcess_step_plus
           TcpProtoSpec.tsIdleLimitMs < eff.val - row.recv_cold.ts_recent_at.val) ∧
         row.last_ack_sent.val ≤ row.recv.next.val ∧
         row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824)
-    (hece_sync' : row.agreed.ecn = .On ∨ row.state = .SynSent →
-      (eceOn (inc.proto ++ [.received x]) = true ↔ ece = true))
+    (unmarked : x.d.ceHonored = false) (hece : ece = (TcpEffect.ecnOffIf off row).ecn.ece_owed)
     (hextra : NonProcExtra deviceMtu { row with now := eff }
-      (owing { row with now := eff } ak ow ch ece cm invAt) inc.agreed (entries inc.log) x m)
+      (owing (TcpEffect.ecnOffIf off { row with now := eff }) ak ow ch ece cm invAt) inc.agreed (entries inc.log) x m)
     (hlim' : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hinv_sync' : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
       match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed (inc.proto ++ [.received x]) with
@@ -159,7 +161,7 @@ theorem synRecv_nonProcess_step_plus
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
   intro r t nm ev
-  let row' := owing { row with now := eff } ak ow ch ece cm invAt
+  let row' := owing (TcpEffect.ecnOffIf off { row with now := eff }) ak ow ch ece cm invAt
   have hRows := hRowsPlus.1
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hphase : phase inc.agreed inc.proto = .synReceived := by
@@ -171,6 +173,9 @@ theorem synRecv_nonProcess_step_plus
       (flag : ak = true) : row.ack_owed = true :=
     ((flagSource (fun eq => by rw [eq] at sent; exact Nat.lt_irrefl _ sent)).resolve_left
       (by rw [drop]; nofun)).2 flag
+  have hpeers := TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess inc.proto x hne hnc
+  have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs_nm]; simp
+  have quiet := ((hRowsPlus.reads hslot hlast).awaited_quiet hsr).1
   have syn : row.send.una = row.send.iss := (hRows.syn_una_iss_sync at_ row hslot hft).1 (.inr hsr)
   rw [waitedRow_syn (row := row') syn] at hs'_at
   obtain ⟨hRel', hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
@@ -182,11 +187,14 @@ theorem synRecv_nonProcess_step_plus
       (.inl ⟨rfl, fun answered => ⟨ordinary answered, hreply_ack answered⟩⟩) hnc hq hxt hb hfits
       hretRoute hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
       hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (.of_refusal refusal rfl hsr quiet hpeers)
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       ((TcpLayerRowTimers.RowTimers.of_inv hNB hslot).kept rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         rfl rfl hle hdef' howes_mono)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      hchal_le hnow' hle hdef' hcold' howes_mono hack_mono hreply_owes hts_sync' hece_sync' hinv_sync'
+      hchal_le hnow' hle hdef' hcold' howes_mono hack_mono hreply_owes hts_sync'
+      (by rw [show row'.ecn.ece_owed = _ from hece]
+          exact TcpLayerTopDataArriveRfcCore.eceOwed_unprocessed hmatch0 hsr hne unmarked off) hinv_sync'
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
   have hent_inc' : entries inc'.log = entries inc.log ++ [.received x m] := by
     show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) =
@@ -203,9 +211,10 @@ theorem synRecv_nonProcess_step_plus
         rw [show cs' nm = init ++ [inc'] from (hcs' nm).trans (ite_eq_left rfl)]
         rw [hcs_nm] at old
         exact old.of_snoc (row' := row') (inc' := inc') (fun hold =>
-          rowRecords_synRecv_nonProc (inc' := inc') (x := x) (m := m) eff ak ow ch ece cm invAt hold hsr hle hne
-            (hact.elim (fun e => .inr (.inl e)) .inl) hnc
-            rfl hent_inc' hextra.1 hpeer ordinary hack_mono flagSource hextra.2 hlim'
+          rowRecords_synRecv_nonProc (row := TcpEffect.ecnOffIf off row) (inc' := inc') (x := x) (m := m) eff
+            ak ow ch ece cm invAt (rowRecords_heard hold hsr rfl rfl) hsr hle hne
+            (hact.elim (fun e => .inr (.inl e)) .inl) hnc (unrefused_of_on refusal)
+            rfl hent_inc' hece hpeer ordinary hack_mono flagSource hextra hlim'
             (established_false_of_synReceived inc.agreed inc.proto (by
               rw [hmatch0.phase_eq]; unfold rowPhase; rw [hsr])))
           (OrphanDeadlineStep.of_state (by change row.state ≠ .FinWait2; rw [hsr]; exact conn.State.noConfusion))

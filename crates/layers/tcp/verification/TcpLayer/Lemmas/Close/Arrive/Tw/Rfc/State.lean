@@ -352,14 +352,6 @@ theorem ectEver_snoc_received (p : List Event) (x : Rx) :
     ectEver (p ++ [.received x]) = ectEver p := by
   unfold ectEver txs; rw [List.filterMap_append]; simp [Event.tx?]
 
-theorem ecnMayMark_snoc_tw {p : List Event} {x : Rx}
-    (hnsyn : x.seg.isSyn = false ∨ x.d.action ≠ .process)
-    (hncsa : crossingSynAck p x = false) :
-    ecnMayMark (p ++ [.received x]) = ecnMayMark p := by
-  unfold ecnMayMark
-  rw [show txs (p ++ [.received x]) = txs p by unfold txs; rw [List.filterMap_append]; simp [Event.tx?],
-    peerSyns_snoc_tw hnsyn hncsa]
-
 theorem ackedStreamOffset_snoc_tw {a : Agreed} {p : List Event} {x : Rx}
     (hiss : (sndState a p).iss.isSome = true)
     (huna_nxt : (sndState a p).una = (sndState a p).nxt)

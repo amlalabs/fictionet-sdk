@@ -24,7 +24,6 @@ local macro "reachOf⟦" c:term "⟧" : term =>
         ((conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val + 1))
     else (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val)
 
-
 open TcpLayerAcceptable (lifted dist at_next in_win layerOk layerOk_eq and_low sub0_spec
   lift_seq_spec acceptable_spec ok_of_spec)
 
@@ -39,13 +38,11 @@ local notation "net⟦" n "⟧" => (match n with
 /-- What `rfc/tcp`'s decoding of the octets and the translation's say of
 each other. -/
 
-
 local macro "resetStateFor(" row:term ")" : term =>
   `(if (match (conn.Conn.incarnation $row).state with | .SynReceived => true | _ => false) &&
          ((match (conn.Conn.incarnation $row).opened with | .Active => false | .Passive => true) &&
           (match (conn.Conn.incarnation $row).send.fin with | .None => true | .Queued | .Sent _ => false))
        then conn.State.Listen else conn.State.Closed)
-
 
 namespace ArriveRfcInternal
 
@@ -116,15 +113,18 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       seq.lift_seq c.incarnation.recv.next sg.seq = ok c.incarnation.recv.irs
     let pastR1 : Bool :=
       decide (conn.R1_RETRANSMISSIONS.val ≤ c.incarnation.retrans.retransmissions.val)
-    let again : conn.Conn B E := { c with
+    let heard : Result (conn.Conn B E) := if f.ece && f.cwr then ok c
+      else conn.Conn.refresh_cold_mask iR iM eR eM
+        { c with incarnation.agreed.ecn := .Off, incarnation.ecn.ece_owed := false }
+    let again (row : conn.Conn B E) : conn.Conn B E := { row with
       owes := true
       incarnation.recv_cold.invalid_ack_at := c.now
       incarnation.send.next := c.incarnation.send.iss }
-    let synAckAgain : Prop :=
-      if pacedNow then reply = .None ∧ c' = c
+    let synAckAgain : Prop := ∃ row, heard = ok row ∧
+      if pacedNow then reply = .None ∧ c' = row
       else reply = (if pastR1 then .Advise else .None) ∧
-        ∃ timed, (c.incarnation.idle = .On → alive.Conn.arm_idle iR iM eR eM again = ok timed) ∧
-          (c.incarnation.idle = .Off → timed = again) ∧
+        ∃ timed, (c.incarnation.idle = .On → alive.Conn.arm_idle iR iM eR eM (again row) = ok timed) ∧
+          (c.incarnation.idle = .Off → timed = again row) ∧
         c' = { timed with
           incarnation.retrans.negative_advice_owed :=
             pastR1 || c.incarnation.retrans.negative_advice_owed }
@@ -195,7 +195,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
                 en.val < c.incarnation.recv.edge.val)) ∧ c.incarnation.recv.fin = false then 1 else 0)) := by
   intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip cap
     pacedNow syncedNonTw oowPaceable oowPaced cPacedOow challenge ackPaceable ackPaced cPacedAck
-    rejected resetState restart zwAllow oldSyn firstSyn pastR1 again synAckAgain
+    rejected resetState restart zwAllow oldSyn firstSyn pastR1 heard again synAckAgain
   -- What the octets are.
   obtain ⟨hseq, hack, hfl, hdl, hoff, hmax, hts⟩ := decode_facts net bytes s d hdec hd
   obtain ⟨gseq, gack, gfl, -, gat, gtext, goff, gst⟩ := seg_of_facts d _ sg hsg
@@ -589,29 +589,33 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         ok (some reply, c')) : firstSyn ∧ synAckAgain := by
     have retryInput := TcpEffect.retry_passive_syn_guard iR iM eR eM retry
     rw [readUnsent checks] at retry
-    have row := TcpEffect.retry_passive_syn_sent iR iM eR eM retry
+    obtain ⟨row, ecn, left⟩ := TcpEffect.retry_passive_syn_sent iR iM eR eM retry
     have answer := TcpEffect.retry_passive_syn_sent_reply iR iM eR eM retry
     refine ⟨⟨hackb.trans (ok_inj ((has_ack sg.flags).symm.trans retryInput.readNoAck)),
-      retryInput.atIrs ▸ checks.liftSeq⟩, ?_⟩
+      retryInput.atIrs ▸ checks.liftSeq⟩, row, ?_, ?_⟩
+    · have pair : TcpEffect.ecnSetupPair sg = (f.ece && f.cwr) := by
+        rw [TcpEffect.ecnSetupPair_bits]; simp only [f, hfl]; rfl
+      rw [← ecn]; unfold TcpEffect.repeatedSynEcn; rw [pair]; rfl
     have paced : TcpEffect.invalidAckWithinPace c = pacedNow := rfl
     have late : (c.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS) ↔
         pastR1 = true := (decide_eq_true_iff (p := conn.R1_RETRANSMISSIONS.val ≤
           c.incarnation.retrans.retransmissions.val)).symm
-    rw [paced] at row answer
+    rw [paced] at left answer
     show if pacedNow = true then _ else _
     split
     · rename_i now
-      rw [now] at row answer
-      exact ⟨answer, row⟩
+      rw [now] at left answer
+      exact ⟨answer, left⟩
     · rename_i now
-      rw [Bool.eq_false_iff.mpr now] at row answer
-      refine ⟨answer.trans ?_, TcpEffect.rearmed again, fun on => ?_, fun off => ?_, row.trans ?_⟩
+      rw [Bool.eq_false_iff.mpr now] at left answer
+      refine ⟨answer.trans ?_, TcpEffect.rearmed (again row), fun on => ?_, fun off => ?_, left.trans ?_⟩ <;>
+        obtain ⟨_, rfl⟩ := TcpEffect.repeatedSynEcn_row iR iM eR eM ecn
       · simp only [Bool.false_eq_true, ↓reduceIte, TcpEffect.passiveSynRetryReply, late]
-      · rw [TcpEffect.rearmed_on (by unfold TcpLayerIdleOn.idleOn; rw [show again.incarnation.idle = .On from on])]
-        exact TcpEffect.arm_idle_eq iR iM eR eM again
+      · rw [TcpEffect.rearmed_on (by change (match c.incarnation.idle with | .Off => false | .On => true) = true; rw [on])]
+        exact TcpEffect.arm_idle_eq iR iM eR eM (again _)
       · exact TcpEffect.rearmed_off
-          (by unfold TcpLayerIdleOn.idleOn; rw [show again.incarnation.idle = .Off from off])
-      · simp only [Bool.false_eq_true, ↓reduceIte, TcpEffect.passiveSynRetryRow, late]
+          (by change (match c.incarnation.idle with | .Off => false | .On => true) = false; rw [off])
+      · simp only [Bool.false_eq_true, ↓reduceIte, TcpEffect.passiveSynRetryRow, TcpEffect.ecnOffIf, late]
         cases pastR1 <;> rfl
   have not_first (hv : verdict = .accept) (hs : f.syn = true)
       (waiting : c.incarnation.state = .SynReceived ∧ c.incarnation.opened = .Passive ∧
@@ -989,7 +993,6 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       | .stopped (checks := checks) (ack := ack) .., _
       | .go (checks := checks) (ack := ack) .., _ =>
         rw [readAck checks, first.1] at ack; cases ack
-
 
 end ArriveRfcInternal
 

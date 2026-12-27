@@ -221,6 +221,7 @@ theorem probe_records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws
       tw_probes_zero := f0.tw_probes_zero
       ecn_off_quiet := f0.ecn_off_quiet
       ecn_may_mark := f0.ecn_may_mark incB
+      ecn_unrefused := f0.ecn_unrefused incB
       tw_no_handoff := f0.tw_no_handoff
       challenge_sync := f0.challenge_sync incB
       syn_sent := f0.syn_sent incB
@@ -503,7 +504,7 @@ theorem probe_records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws
       ⟨hrec0, hreads0, hpath0, hsack0⟩ hst0 (by rw [hnow0])
       (by rw [ctx.op.answered]; nofun)
       (Or.inr (Or.inl ctx.op.answered))
-      hnc rfl hlog' rfl
+      hnc (fun _ => TcpLayerEcnRefused.refusesEcn_of_no_syn hy_syn) rfl hlog' rfl
       (by rw [hprotoB, TcpLayerCookieTrace.peerSyn_rs sh]; rfl)
       (fun _ => by unfold passiveSynRetry; simp [hy_syn])
       (fun _ => rfl)

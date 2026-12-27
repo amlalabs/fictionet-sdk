@@ -300,12 +300,12 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     have e_max : row'.send.max = row.send.max := same .sendMax
     have e_iss : row'.send.iss = row.send.iss := same .sendIss
     have e_fin : row'.send.fin = row.send.fin := same .sendFin
-    rw [hp1, hent1, hecn_obs.1, hecn_obs.2.1, hecn_obs.2.2.1, hecn_obs.2.2.2,
+    rw [hp1, hent1, hecn_obs.1, hecn_obs.2.2.2,
         hcong_obs.2.2.2.2.2, same .agreed, ecw, ered, ehold, eend, e_una, e_iss,
         TcpLayerTier1.eceDataEnd_congr e_fin e_max,
         TcpLayerTier1.ecnReductionCeiling_congr e_iss e_max,
         same .timersRetransmit, hstate, peerSyn_snoc_nonProcess _ _ hne]
-    refine ⟨he1, he2, he3,
+    refine ⟨he1, fun may => he2 (hecn_obs.2.1 may), fun must => he3 (hecn_obs.2.2.1 must),
       fun on => hece_sync' (by rw [same .agreed, hstate]; exact on), he5, he6, he7, ?_,
       TcpLayerTopInv.reductionWindow_keep he10
         (by unfold lastReductionOffset; rw [prefixes_snoc, List.foldl_append]; rfl)

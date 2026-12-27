@@ -262,9 +262,9 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     intro _
     obtain ⟨he1, he2, he3, -, he5, he6, he7, he9, he10⟩ := hm.ecn_sync hft
     rw [hp2, hent2, hecnq.1, hecnq.2.1, hecnq.2.2.1, hecnq.2.2.2.1, hecnq.2.2.2.2,
-      hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, hcongq.2.2.2.2.2, hcong.2.2.2.2.2,
+      hecn.1, hecn.2.2.2, hcongq.2.2.2.2.2, hcong.2.2.2.2.2,
       TcpLayerTopTimersSendRfc.peerSyn_snoc_sent, TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
-    refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, ?_,
+    refine ⟨he1, fun may => he2 (hecn.2.1 may), fun must => he3 (hecn.2.2.1 must), hece_sync', he5, he6, he7, ?_,
       TcpLayerTopInv.reductionWindow_keep he10
         ((TcpLayerTopHandshakeSynRecvRstObsEnd.lastReductionOffset_snoc_quiet _ _ _ _ hqr).trans (TcpLayerTopInv.lro_snoc_received _ _ _ _))
         ((TcpLayerTopHandshakeSynRecvRstObsEnd.stream_calls_snoc_quiet inc.agreed _ tx more hqr).2.2.1.trans

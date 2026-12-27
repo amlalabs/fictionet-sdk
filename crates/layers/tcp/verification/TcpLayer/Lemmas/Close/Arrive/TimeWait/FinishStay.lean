@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import RfcFormTcpCalls.PathAndReceive
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
@@ -851,7 +852,9 @@ theorem finish_tw_stay
       huna_max hiss_lt hsnd_una hsnd_nxt
       ((sndState_snoc_tw (by rw [hsnd_iss]; rfl) huna_nxt_p hnsyn_i).2.1.trans hsnd_una)
       hnow_le (Nat.le_of_eq (by rw [hstay.last_send]))
-      (fun hm => by rw [ecnMayMark_snoc_tw_settled hnsyn hsettled]; exact hm) hchal
+      (fun hm => by rw [ecnMayMark_snoc_tw_settled hnsyn hsettled
+        (TcpLayerEcnRefused.refusesEcn_of_other
+          (TcpLayerEcnRefused.repeatsOpeningSyn_of_synchronized hph_sync))]; exact hm) hchal
   intro y hy t' ht'
   rw [List.mem_singleton] at hy; subst hy
   simp only [tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time, xTag,

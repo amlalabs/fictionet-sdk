@@ -63,6 +63,7 @@ open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeArriveBase
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralClassify
 open TcpLayerTopHandshakeSynRecvClassifyEnv TcpLayerTopHandshakeSynRecvArmOtherRx
+open TcpLayerTopHandshakeSynRecvHeard (heardRow HeardMask)
 
 set_option autoImplicit false
 
@@ -108,6 +109,11 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     -- The row's step and the classifier's `retrySynAck` outcome.
     {rs : ReceiveState}
     (env : SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+    {off : Bool} {mask : U8}
+    (refusal : off = TcpLayerEcnRefused.refusesEcn inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+        .replyAck false rs.queued none))
+    (kept : HeardMask off mask { row with now := eff })
+    (quiet : ectEver inc.proto = false)
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none))
@@ -121,7 +127,7 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
         .replyAck false rs.queued none)
     let ev : CallsEv Msg :=
       .host (.conn (slotRecordId at_ row) ⟨some inc.pair, none, .entry (.received x segIn.ip)⟩)
-    let row' := rewoundRow row eff
+    let row' := rewoundRow (heardRow off mask row) eff
     let s' : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
       reports_owed := row'.reports.pending || s2.reports_owed }
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
@@ -160,7 +166,7 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
       inc.proto x env.phase (Or.inr rfl) retry]
     simp [env.our_syns]
   have tracked0 : TcpLayerTopFrame.Fld.owed_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l
-      (slotRecordId at_ row) (TcpEffect.passiveSynRetryRow { row with now := eff })
+      (slotRecordId at_ row) (TcpEffect.passiveSynRetryRow { heardRow off mask row with now := eff })
       (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x segIn.ip)]) :=
     TcpLayerTopRowReads.passiveRetryOwedSync (row := row) (l' := l) hm env.una_iss rfl
       (by rw [TcpLayerTopFrame.appendOwn_proto]; rfl) rfl retry
@@ -168,10 +174,10 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
       (slotRecordId at_ row) row'
       (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x segIn.ip)]) := by
     by_cases reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
-    · rw [passiveSynRetryRow_of_reached reached] at tracked0
+    · rw [passiveSynRetryRow_of_reached (row := heardRow off mask row) reached] at tracked0
       exact TcpLayerTopFrame.Fld.row_frame _
         (fun p _ => TcpLayerTopAdviceEntry.advised_parts_symm _ p) tracked0
-    · rw [passiveSynRetryRow_of_below reached] at tracked0
+    · rw [passiveSynRetryRow_of_below (row := heardRow off mask row) reached] at tracked0
       exact tracked0
   -- The idle timer is armed again from the fields of the rewound row.
   have timers : TcpLayerRowTimers.RowTimers row' := by
@@ -210,9 +216,11 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
           have := hRel.host_queue.reports_owed_sound hro at_ row hslot
           rw [hp] at this; cases this)
     F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
-    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl timers
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (.of_refusal refusal rfl hsr quiet
+      (TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc))
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl timers
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    env.challenge_le (by show eff.val = s2.clock.val; rw [F.clock2]) hle rfl env.cold
+    env.challenge_le (by show eff.val = s2.clock.val; rw [F.clock2]) hle kept.deferred kept.cold
     (fun _ => rfl) id (fun _ => Or.inl rfl)
     (by
       -- Timestamps: the row's timestamp fields are unchanged and its clock did not go back.
@@ -224,15 +232,7 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨tc0, htc0⟩ := Option.isSome_iff_exists.mp (hts.1 (by rw [hsr]; intro h0; cases h0))
       have h6 := hts.2.2.2.2.2.2 tc0 htc0
       exact ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2, h6.2.2.2.2.1, h6.2.2.2.2.2⟩)
-    (by
-      -- ECN-Echo: the retry honors no CE mark.
-      intro on
-      show eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true
-      have notHonored : x.d.ceHonored = false := rfl
-      have notProcessed : (x.d.action == RxAction.process) = false := rfl
-      rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open, notHonored, notProcessed]
-      simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_false]
-      exact (hm.ecn_sync hft).2.2.2.1 on)
+    (TcpLayerTopDataArriveRfcCore.eceOwed_unprocessed hm hsr hne rfl off)
     (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
       hm.invalid_ack_sync hft heff_far rfl (fun rb' key' => by
         rw [eligible rb' key', unpaced]; rfl))
@@ -283,10 +283,15 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
     {rs : ReceiveState}
     (env : SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+    {off : Bool} {mask : U8}
+    (refusal : off = TcpLayerEcnRefused.refusesEcn inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+        .replyAck false rs.queued none))
+    (kept : HeardMask off mask { row with now := eff })
+    (quiet : ectEver inc.proto = false)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
-        ok (.None, TcpEffect.passiveSynRetryRow { row with now := eff }))
+        ok (.None, TcpEffect.passiveSynRetryRow { heardRow off mask row with now := eff }))
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none))
@@ -301,7 +306,7 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
         .replyAck false rs.queued none)
     let ev : CallsEv Msg :=
       .host (.conn (slotRecordId at_ row) ⟨some inc.pair, none, .entry (.received x segIn.ip)⟩)
-    let row' := TcpEffect.passiveSynRetryRow { row with now := eff }
+    let row' := TcpEffect.passiveSynRetryRow { heardRow off mask row with now := eff }
     let s' : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
       reports_owed := row'.reports.pending || s2.reports_owed }
     (∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
@@ -316,18 +321,18 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) ∧ NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧
       DueInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
   intro r x ev row' s'
-  have hrow : row' = rewoundRow row eff := passiveSynRetryRow_of_below below
+  have hrow : row' = rewoundRow (heardRow off mask row) eff := passiveSynRetryRow_of_below below
   -- The take writes the row back; below R1 the arrival's reply is none.
   obtain ⟨sfT, htkT, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
-  rw [waitedRow_syn (row := TcpEffect.passiveSynRetryRow { row with now := eff }) (by
+  rw [waitedRow_syn (row := TcpEffect.passiveSynRetryRow { heardRow off mask row with now := eff }) (by
     change row'.send.una = row'.send.iss
     rw [hrow]
     exact env.una_iss)] at hobsT
   have harr := htake_arr _ _ htkT
   have step := synRecv_arm_retry_rewound F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret
-    hbelow_eq hnet_pair env hrecvN retry unpaced hnc
-  have hs' : s' = { ({ s2 with rows := back2 (some (rewoundRow row eff)) } : Tcp M Bf Rn Rw Ow) with
-      reports_owed := (rewoundRow row eff).reports.pending || s2.reports_owed } := by
+    hbelow_eq hnet_pair env refusal kept quiet hrecvN retry unpaced hnc
+  have hs' : s' = { ({ s2 with rows := back2 (some (rewoundRow (heardRow off mask row) eff)) } : Tcp M Bf Rn Rw Ow) with
+      reports_owed := (rewoundRow (heardRow off mask row) eff).reports.pending || s2.reports_owed } := by
     show { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
       reports_owed := row'.reports.pending || s2.reports_owed } = _
     rw [hrow]

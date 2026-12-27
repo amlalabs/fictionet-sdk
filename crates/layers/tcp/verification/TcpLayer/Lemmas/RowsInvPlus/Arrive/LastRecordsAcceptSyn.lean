@@ -277,6 +277,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
     (hchal_cnt : row'.challenge.count = 0#u32)
     (hlogNone : lastReductionOffset inc'.agreed (entries inc'.log) = none)
+    (setup : HasFourTuple row'.state → row'.agreed.ecn = .On → row'.send.una = row'.send.iss →
+      (peerSyns inc'.proto).any (·.isEcnSetupSyn) = true)
     (hopened : row.opened = conn.Opened.Passive) :
     row'.state = .SynReceived ∧ RowReads deviceMtu
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
@@ -347,6 +349,14 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       change row'.send.iss.val < row'.send.max.val at sent
       rw [hiss, hmax] at sent
       exact (Nat.lt_irrefl _ sent).elim
+  case ecn_unrefused =>
+    intro _ on
+    have first := setup (by rw [hst]; trivial) on (hunaC.trans hiss.symm)
+    rw [hproto'] at first ⊢
+    exact TcpLayerEcnRefused.ecnRefused_first_setup (p := []) rfl
+      (fun s inPeers => by
+        simp [peerSyns, withPrefix, withPrefixAux, rxs, Event.rx?] at inPeers
+        rcases inPeers with h | h <;> exact h.2.2) first
   case challenge_sync =>
     exact challengeSync_of_zero hchal_win hchal_cnt
   case probe_sync =>
@@ -512,6 +522,8 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
     (hchal_cnt : row'.challenge.count = 0#u32)
+    (setup : HasFourTuple row'.state → row'.agreed.ecn = .On → row'.send.una = row'.send.iss →
+      (peerSyns inc'.proto).any (·.isEcnSetupSyn) = true)
     (hopened : row.opened = conn.Opened.Passive) :
     row'.state = .SynReceived ∧ RowRecords deviceMtu (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
@@ -531,7 +543,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
            | congestion _ _ => exact False.elim hok
            | _ => trivial)
        rw [List.nil_append] at h0
-       exact h0) hopened
+       exact h0) setup hopened
   exact ⟨state, rowRecovery_accept_syn laws hlis hacc hhandoff hent_ok hproto0 hlog' hproto', reads,
     rowPathCong_accept_syn laws hlis hacc hproto', rowSackCong_accept_syn hacc hproto'⟩
 
@@ -556,13 +568,15 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
     (hchal_cnt : row'.challenge.count = 0#u32)
+    (setup : HasFourTuple row'.state → row'.agreed.ecn = .On → row'.send.una = row'.send.iss →
+      (peerSyns inc'.proto).any (·.isEcnSetupSyn) = true)
     (hopened : row.opened = conn.Opened.Passive) :
     LastRecords deviceMtu (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
       (init ++ [inc']) := by
   obtain ⟨state, records⟩ :=
     rowRecords_accept_syn (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto' hece_off
-      hchal_win hchal_cnt hopened
+      hchal_win hchal_cnt setup hopened
   have seated : row'.flight = TcpEffect.flightCleared row.flight ∧ row'.send.una = row'.send.max := by
     obtain ⟨actual, actualRun, _, _, _, _, _, _, _, _, _, _, _, _, _, una, _, max, _⟩ :=
       TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -631,6 +645,8 @@ theorem lastRecords_accept_syn_of_run {row accepted : conn.Conn Bf Rn}
     (protoOld : inc.proto = [])
     (logNew : entries inc'.log = entries inc.log ++ [.received rx more])
     (protoNew : inc'.proto = [.received rx])
+    (setup : HasFourTuple accepted.state → accepted.agreed.ecn = .On → accepted.send.una = accepted.send.iss →
+      (peerSyns inc'.proto).any (·.isEcnSetupSyn) = true)
     (opened : row.opened = .Passive) :
     LastRecords deviceMtu (runsLaw laws)
       { accepted with incarnation.send_cold.ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted ts_off }
@@ -654,7 +670,7 @@ theorem lastRecords_accept_syn_of_run {row accepted : conn.Conn Bf Rn}
     rw [challenge]
     rewrite [conn.ChallengeLimit.DEFAULT_eq]; rfl
   exact lastRecords_accept_syn listens run usable marker probe probeAt clean protoOld logNew protoNew
-    (fun _ => ece) window challengeZero opened
+    (fun _ => ece) window challengeZero setup opened
 
 /-- `RecordsInv` preserved across passive-SYN accept (`LISTEN + SYN -> SYN-RECEIVED`). -/
 theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -683,7 +699,8 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk row.bound e)
     (hproto0 : inc.proto = [])
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
-    (hproto' : inc'.proto = [.received rx]) :
+    (hproto' : inc'.proto = [.received rx])
+    {l' : List (CallsEv Msg)} (after : RowsInv mem laws config key cookieKey deviceMtu s' cs' l') :
     RecordsInv deviceMtu laws s' cs' := by
   obtain ⟨actual, ⟨hrun, accepted, hgen, -⟩, -, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -706,7 +723,16 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     obtain ⟨-, inc0, -, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).listener hlis
     show row.opened = conn.Opened.Passive
     exact TcpLayerTopRowReads.opened_passive_of_listen hrm0 hlis
-  exact lastRecords_accept_syn_of_run hlis hacc hmss0 hent_ok hproto0 hlog' hproto' hopened
+  obtain ⟨places, counted, below, _⟩ := hslot
+  obtain ⟨last, isLast, matched, _⟩ := ((after.slot_wf at_ _
+    ⟨places, count.trans counted, below, at_row⟩).connected (by
+      show HasFourTuple row'.state
+      rw [show row'.state = .SynReceived from accepted]
+      trivial)).matched
+  rw [hid, hcs'_nm, List.getLast?_concat] at isLast
+  obtain rfl := Option.some.inj isLast
+  exact lastRecords_accept_syn_of_run hlis hacc hmss0 hent_ok hproto0 hlog' hproto'
+    matched.ecn_setup_syn_ack hopened
 
 end
 

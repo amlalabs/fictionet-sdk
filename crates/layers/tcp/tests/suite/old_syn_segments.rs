@@ -390,3 +390,84 @@ fn the_syn_again_after_a_simultaneous_open_gets_an_ack() {
     let _ = b.take(&A_TO_B, &ack, Syns::Taken, 1_001);
     assert_eq!(received(&b), b"abc");
 }
+
+/// The host's segments at `now`: the control bits, whether text is on it,
+/// and the ECN field of the packet it asks IP for.
+fn with_ecn_field(b: &mut Host, now: u64) -> Vec<(u8, bool, u8)> {
+    let mut sent = Vec::new();
+    while let Some(header) = b.prepare(now) {
+        let mut bytes = vec![0; header.len];
+        b.emit(now, &mut bytes);
+        let ecn = header.requested.tos & 3;
+        sent.push((read(&bytes).fields.flags, text_len(&bytes) > 0, ecn));
+    }
+    sent
+}
+
+/// RFC 3168 section 6.1.1.1, the example: "(3) Host A: Sends a non-ECN-setup
+/// SYN. (4) Host B: Sends a non-ECN-setup SYN/ACK. We note that in this case,
+/// following the procedures above, neither Host A nor Host B may set the ECT
+/// bit on data packets." Only a SYN with both bits is an ECN-setup SYN, and a
+/// later one does not take back the refusal.
+#[test]
+fn the_syn_again_without_ecn_turns_ecn_off() {
+    let setup = F_ECE | F_CWR;
+    for (again, on) in [
+        (&[setup][..], true),
+        (&[0], false),
+        (&[F_ECE], false),
+        (&[F_CWR], false),
+        (&[0, setup], false),
+    ] {
+        let (mut b, reply) = half_open(4_096, setup, None);
+        assert_eq!(reply.fields.flags, F_SYN | F_ACK | F_ECE);
+        let mut now = 1;
+        for more in again {
+            now += 1_000;
+            let syn = segment((IRS, F_SYN | more), 0, (60_000, 0), None, &[]);
+            let _ = b.take(&A_TO_B, &syn, Syns::Taken, now);
+        }
+        let echo = if on { F_ECE } else { 0 };
+        assert_eq!(
+            with_ecn_field(&mut b, now),
+            [(F_SYN | F_ACK | echo, false, 0)],
+            "{again:?}"
+        );
+        let ack = reply.fields.sequence.wrapping_add(1);
+        let seg = segment((IRS + 1, F_ACK), ack, (60_000 >> 7, 0), None, &[]);
+        let _ = b.take(&A_TO_B, &seg, Syns::Taken, now + 1);
+        assert_eq!(row_send(&mut b, 0, b"abc"), Ok(3));
+        let sent = with_ecn_field(&mut b, now + 1);
+        assert_eq!(sent.len(), 1);
+        assert_eq!((sent[0].1, sent[0].2), (true, if on { 2 } else { 0 }));
+    }
+}
+
+/// The same when the SYN again comes before the SYN,ACK has gone, and when
+/// it comes too soon after an answer to be answered itself.
+#[test]
+fn the_syn_again_without_ecn_counts_when_it_gets_no_answer_of_its_own() {
+    let setup = F_ECE | F_CWR;
+    let mut b = made_rows(2, 4_096, 2);
+    let _ = b.listen(0, 80, Bound::Any).expect("a free place");
+    row_set(&mut b, 0, TcpSetting::Ecn(true));
+    for more in [setup, 0] {
+        let syn = segment((IRS, F_SYN | more), 0, (60_000, 0), None, &[]);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1);
+    }
+    assert_eq!(with_ecn_field(&mut b, 1), [(F_SYN | F_ACK, false, 0)]);
+
+    let (mut b, reply) = half_open(4_096, setup, None);
+    for (now, more) in [(1_001, setup), (1_002, 0)] {
+        let syn = segment((IRS, F_SYN | more), 0, (60_000, 0), None, &[]);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, now);
+        let _ = drain(&mut b, now);
+    }
+    let ack = reply.fields.sequence.wrapping_add(1);
+    let seg = segment((IRS + 1, F_ACK), ack, (60_000 >> 7, 0), None, &[]);
+    let _ = b.take(&A_TO_B, &seg, Syns::Taken, 1_003);
+    assert_eq!(row_send(&mut b, 0, b"abc"), Ok(3));
+    let sent = with_ecn_field(&mut b, 1_003);
+    assert_eq!(sent.len(), 1);
+    assert_eq!((sent[0].1, sent[0].2), (true, 0));
+}

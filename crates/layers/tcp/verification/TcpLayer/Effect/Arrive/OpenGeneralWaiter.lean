@@ -108,7 +108,7 @@ private theorem go_tail_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
       | true, ⟨_, settle, refresh⟩ =>
         obtain ⟨_, _, -, -, rfl⟩ := (syn_ack_ecn_effect iR iM eR eM marked seg _).mp settle
         exact (refresh_cold_mask_waiter refresh).trans (Keeps.of_same rfl rfl rfl id (fun _ => id)
-          (received_of_recv rfl (by dsimp only [ecnOffIf]; split <;> rfl)))
+          (received_of_recv rfl rfl))
       | false, same =>
         obtain rfl : entered = marked := same
         keeps_row
@@ -128,7 +128,11 @@ private theorem retry_passive_syn_waiter {row next : conn.Conn B E} {seg : arriv
     {lifted : U64} {paws unsent : Bool} {reply : Option arrive.Reply}
     (run : arrive.Conn.retry_passive_syn iR iM eR eM row seg lifted paws unsent =
       ok (reply, next)) : Keeps next row := by
-  cases (retry_passive_syn_effect iR iM eR eM row seg lifted paws unsent _).mp run <;> keeps_row
+  cases (retry_passive_syn_effect iR iM eR eM row seg lifted paws unsent _).mp run with
+  | declined => keeps_row
+  | unsent _ ecn | paced _ ecn _ | rewound _ ecn _ =>
+    obtain ⟨_, rfl⟩ := repeatedSynEcn_row iR iM eR eM ecn
+    keeps_row
 
 theorem arrive_open_general_with_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}

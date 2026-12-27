@@ -48,7 +48,8 @@ open TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralOpenBranch
 open TcpLayerTopDataGeneralClassify (NonProcRow NonProcRow.owing challenge_row challenge_silent_ack challengeOk_of
   segHasLen_eq oow_nonProc_row badAck_nonProc_row)
 open TcpLayerTopHandshakeSynRecvClassifyAck TcpLayerTopHandshakeSynRecvClassifyRfc
-open TcpLayerTopHandshakeSynRecvClassifyEnv
+open TcpLayerTopHandshakeSynRecvClassifyEnv TcpLayerTopHandshakeSynRecvHeard
+open TcpLayerEcnRefused (refusesEcn refusesEcn_of_no_retry refusesEcn_of_rst refusesEcn_of_ack refusesEcn_of_no_syn)
 
 set_option autoImplicit false
 
@@ -210,8 +211,8 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
           rcases hsq0 with h1 | ⟨_, h1⟩ <;> simp [openRxWithThrottle, openRx, Rx.seg, hw0, hsy0, h1, has]
       rw [hcc']
       refine Outcome.nonProc act false false (by rw [hrep, ← e1]; rfl) hact_or
-        (fun _ => (pastX _ _ _ _ _).no_retry) ?_
-        hnp hece hreply (by
+        (fun _ => (pastX _ _ _ _ _).no_retry) (refusesEcn_of_no_retry (pastX _ _ _ _ _).no_retry).symm ?_
+        hnp (hece.trans (Bool.or_false _)) hreply (by
           intro silent flag
           by_cases paced : paceable && TcpEffect.invalidAckWithinPace c
           · obtain ⟨short, interval⟩ := Bool.and_eq_true _ _ |>.mp paced
@@ -248,8 +249,9 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     obtain ⟨hrep, hrow⟩ :=
       aogw_no_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hpass hpost hack'
     rw [hrow]
-    refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) (fun wrong => nomatch wrong) ?_
-      (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
+    refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) (fun wrong => nomatch wrong)
+      (refusesEcn_of_no_retry (pastX _ _ _ _ _).no_retry).symm ?_
+      (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) rfl
       (fun h => by cases h) (fun _ => id) (by simp) (crossNo _ rfl) ?_
     · refine hunproc .dropSilent false (by decide) (fun h => by cases h) ?_
       exact actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec (by simp [openRxWithThrottle, openRx])
@@ -402,8 +404,9 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         let bit := c1'.incarnation.ack_owed
         let act := if bit then RxAction.replyAck else .dropSilent
         have hact_or : act = .dropSilent ∨ act = .replyAck := by dsimp [act]; split <;> simp
-        refine Outcome.nonProc act false (!bit) hrep hact_or
-          (fun _ => by simp [passiveSynRetry, openRxWithThrottle, openRx, Rx.seg, hrs]) ?_ hrow hece hreply (fun silent flag => Bool.noConfusion ((challenge_silent_ack c1' silent).symm.trans flag)) ?_ (crossRst _ rfl) ?_
+        refine Outcome.nonProc act (!bit) false hrep hact_or
+          (fun _ => by simp [passiveSynRetry, openRxWithThrottle, openRx, Rx.seg, hrs])
+          (refusesEcn_of_rst hrs).symm ?_ hrow (hece.trans (Bool.or_false _)) hreply (fun silent flag => Bool.noConfusion ((challenge_silent_ack c1' silent).symm.trans flag)) ?_ (crossRst _ rfl) ?_
         · refine recvOk_unprocessed_sr rb key net env t bts arv hrecv ht hdisc act false (!bit)
             (ite_ne_process _) (by simp) (crossRst _ rfl) ?_
           refine actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs)
@@ -416,7 +419,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
           exact hw
         · intro held
           have noAck : c1'.incarnation.ack_owed = false := by simpa [bit] using held
-          exact ⟨by simp [act, bit, noAck], rfl, c1', by rw [← e1]; exact howe, noAck⟩
+          exact ⟨by simp [act, bit, noAck], c1', by rw [← e1]; exact howe, noAck⟩
         · intro rb' k'
           have hel := invalidAckPaceEligible_rst_challenge (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle c t bts arv act false rs.queued none (!bit))
@@ -433,8 +436,9 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
       · -- Outside the window: dropped.
         have hcc : c' = c := a3 hq' (by rw [hsub]; exact hw)
         rw [hcc]
-        refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) (fun wrong => nomatch wrong) ?_
-          (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
+        refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) (fun wrong => nomatch wrong)
+          (refusesEcn_of_rst hrs).symm ?_
+          (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) rfl
           (fun hh => by cases hh) (fun _ => id) (by simp) (crossRst _ rfl) ?_
         · refine hunproc .dropSilent false (by decide) (fun hh => by cases hh) (crossRst _ rfl) ?_
           refine actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs) (by simp [openRxWithThrottle, openRx]) ?_
@@ -486,7 +490,8 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     · have retryInput := TcpEffect.retry_passive_syn_guard iR iM eR eM handled
       have sent := TcpLayerArrive.ok_inj (checks.synAckUnsent.symm.trans hunsent)
       rw [sent] at handled
-      have frame := TcpEffect.retry_passive_syn_sent iR iM eR eM handled
+      obtain ⟨_, ecn, frame⟩ := TcpEffect.retry_passive_syn_sent iR iM eR eM handled
+      obtain ⟨mask, rfl, kept⟩ := heard_of_repeated env.cold ecn
       have hrep := TcpEffect.retry_passive_syn_sent_reply iR iM eR eM handled
       have miss := (checks_paws_hit checks hunsent).symm.trans retryInput.clear
       have verdict : rxVerd c arv.segment = .outsideWindow ∨ rxVerd c arv.segment = .accept := by
@@ -514,18 +519,19 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
       cases pace : TcpEffect.invalidAckWithinPace c with
       | false =>
         simp only [pace, Bool.false_eq_true, ↓reduceIte] at frame hrep
-        exact Outcome.retrySynAck hrep (by simpa [x, act, pace, openRxWithThrottle_false] using record)
-          (by simpa [x, act, pace, openRxWithThrottle_false] using retry) (env.listener_sent_syn_ack listener) pace
+        exact Outcome.retrySynAck _ mask hrep (by simpa [x, act, pace, openRxWithThrottle_false] using record)
+          (by simpa [x, act, pace, openRxWithThrottle_false] using retry)
+          (by simpa [x, act, pace, openRxWithThrottle_false] using refusal_of_retry hseg retry) kept (env.listener_sent_syn_ack listener) pace
           (by simpa [x, act, pace, openRxWithThrottle_false] using noCross) frame
       | true =>
         simp only [pace, ↓reduceIte] at frame hrep
         rw [frame]
-        refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) (fun wrong => nomatch wrong)
-          (by simpa [x, act, pace] using record)
-          (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
+        refine Outcome.nonProc .dropSilent false _ hrep (Or.inl rfl) (fun wrong => nomatch wrong)
+          (by simpa [x, act, pace] using refusal_of_retry hseg retry)
+          (by simpa [x, act, pace] using record) (kept.nonProc env.challenge_le) rfl
           (fun wrong => nomatch wrong) (fun _ => id) (by simp) (by simpa [x, act, pace] using noCross) ?_
         intro rb' key'
-        simp [pace]
+        simp [pace, heardRow, TcpEffect.ecnOffIf]
     · obtain ⟨declined, hpaws_case, hout_case⟩ := ordinary
       have noRetry : ∀ r, TcpEffect.OpenChecks iR iM eR eM c sg r →
           arrive.Conn.retry_passive_syn iR iM eR eM c sg r.lifted r.pawsHit r.unsent ≠
@@ -545,11 +551,14 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         have hact_or : act = .dropSilent ∨ act = .replyAck := by dsimp [act]; split <;> simp
         have crossP := cross_of_reject p c t bts arv act false rs.queued none false hv
         obtain ⟨hnp, hece, hreply, hinv⟩ := oow_nonProc_row env.cold env.challenge_le L oowPaceable hpl_iff
-        refine Outcome.nonProc act false false hrep hact_or
-          (fun _ => by simp [passiveSynRetry, openRxWithThrottle, openRx, hv,
+        have noRetry : passiveSynRetry a p
+            (openRxWithThrottle c t bts arv act false rs.queued none false) = false := by
+          simp [passiveSynRetry, openRxWithThrottle, openRx, hv,
             show (PawsVerdict.rejectSendAck == PawsVerdict.outsideWindow) = false from rfl,
-            show (PawsVerdict.rejectSendAck == PawsVerdict.accept) = false from rfl]) ?_
-          hnp hece hreply (TcpLayerTopDataGeneralClassify.oow_silent_ack L oowPaceable hpl_iff) (by simp) crossP ?_
+            show (PawsVerdict.rejectSendAck == PawsVerdict.accept) = false from rfl]
+        refine Outcome.nonProc act false false hrep hact_or
+          (fun _ => noRetry) (refusesEcn_of_no_retry noRetry).symm ?_
+          hnp (hece.trans (Bool.or_false _)) hreply (TcpLayerTopDataGeneralClassify.oow_silent_ack L oowPaceable hpl_iff) (by simp) crossP ?_
         · refine hunproc act false (by dsimp [act]; split <;> decide) (fun hh => by cases hh) crossP ?_
           refine actionOk_sr_reject rb key a p _ env.phase env.time_wait hv ?_
           have hwp := hpaced rb key
@@ -719,8 +728,11 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                       have hcr : conn.Crossing.Awaited = conn.Crossing.Arrived :=
                         aw1.symm.trans (congrArg (fun r : conn.Conn B E => r.incarnation.send_cold.crossing) e5)
                       cases hcr
-                refine Outcome.nonProc act false (!bit) hrep hact_or
-                  (fun _ => by simp [passiveSynRetry, hrel]) ?_ hrow hece hreply (fun silent flag => Bool.noConfusion ((challenge_silent_ack c1' silent).symm.trans flag)) ?_ crossS ?_
+                have noRetry : passiveSynRetry a p
+                    (openRxWithThrottle c t bts arv act false rs.queued none (!bit)) = false := by
+                  simp [passiveSynRetry, hrel]
+                refine Outcome.nonProc act (!bit) false hrep hact_or (fun _ => noRetry)
+                  (refusesEcn_of_no_retry noRetry).symm ?_ hrow (hece.trans (Bool.or_false _)) hreply (fun silent flag => Bool.noConfusion ((challenge_silent_ack c1' silent).symm.trans flag)) ?_ crossS ?_
                 · refine recvOk_unprocessed_sr rb key net env t bts arv hrecv ht hdisc act false
                     (!bit) (ite_ne_process _) (by simp) crossS ?_
                   refine actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec
@@ -728,7 +740,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                   exact sr_syn_challenge rb key a p _ _ hrel hrs hss (challengeOk_of rb key bit)
                 · intro held
                   have noAck : c1'.incarnation.ack_owed = false := by simpa [bit] using held
-                  exact ⟨by simp [act, bit, noAck], rfl, c1', by rw [← e3]; exact hcc1, noAck⟩
+                  exact ⟨by simp [act, bit, noAck], c1', by rw [← e3]; exact hcc1, noAck⟩
                 · intro rb' k'
                   have hel := invalidAckPaceEligible_syn_challenge (deviceMtu := deviceMtu) rb' k' a p
                     (openRxWithThrottle c t bts arv act false rs.queued none (!bit))
@@ -845,7 +857,8 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                 cases hcr
             rw [hcc]
             obtain ⟨hnp, hece, hreply, hinv⟩ := oow_nonProc_row env.cold env.challenge_le L oowPaceable hpl_iff
-            refine Outcome.nonProc act false false hrep hact_or (fun _ => noRetry) ?_ hnp hece hreply (TcpLayerTopDataGeneralClassify.oow_silent_ack L oowPaceable hpl_iff) (by simp) crossO ?_
+            refine Outcome.nonProc act false false hrep hact_or (fun _ => noRetry)
+              (refusesEcn_of_no_retry noRetry).symm ?_ hnp (hece.trans (Bool.or_false _)) hreply (TcpLayerTopDataGeneralClassify.oow_silent_ack L oowPaceable hpl_iff) (by simp) crossO ?_
             · refine hunproc act false (by dsimp [act]; split <;> decide) (fun hh => by cases hh) crossO ?_
               refine actionOk_sr_outside rb key a p _ env.phase env.time_wait
                 (by show rxVerd c arv.segment ≠ _; rw [hv]; decide)

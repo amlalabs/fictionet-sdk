@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -90,7 +91,7 @@ open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 open TcpLayerTopDataGeneralGo (ProcOut UrgentSet)
 open TcpLayerTopDataKept TcpLayerTopDataHostBurst TcpLayerTopDataRelOnTime
 open TcpLayerTopDataRfc TcpLayerTopDataRfcRx TcpLayerTopDataRfcHostRx TcpLayerTopDataRfcReact
-open TcpLayerTopDataArrivePrep TcpLayerTopDataArriveRfcCore TcpLayerTopDataArriveRst
+open TcpLayerTopDataArrivePrep TcpLayerTopDataArriveRfcCore
 open TcpLayerTopDataArriveQuiet (effNow_route_eq fin_bit_u8_false_of_nat flags_fin_false_of_u8)
 open TcpLayerTopDataArriveQuietInputs (DataQuietGoPlusStep recordsInv_of_now_bump
   tcpTopInvPlus_of_obsEq)
@@ -496,7 +497,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
     (old : RowReads deviceMtu row inc)
     (hopen : IsCloseOrOpenState row.state)
     (hpeer : (peerSyn inc.proto).isSome = true)
-    (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
+    (other : repeatsOpeningSyn inc.proto x = false)
     (hne : x.d.action ≠ .process)
     (hnc : crossingSynAck inc.proto x = false)
     (hxt : x.t = row.now.val)
@@ -516,6 +517,8 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
     RowReads deviceMtu (owing row ak ow ch ece cm invAt) inc' := by
   have hne_st := hopen.ne_all
   have hft := hopen.four
+  have ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false :=
+    fun _ => (passiveSynRetry_eq ..).trans other
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]
     rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received]
@@ -527,11 +530,9 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
   case ecn_off_quiet => exact ecnOffQuiet_of_same old.ecn_off_quiet rfl rfl hece
   case ecn_may_mark =>
     exact ecnMayMark_of_mono old.ecn_may_mark rfl rfl id (fun hm => by
-      rw [hproto]
-      unfold TcpProtoSpec.ecnMayMark at hm ⊢
-      rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
-        TcpLayerTopHandshakeSynSentDropSpec.peerSyns_snoc_np hne hnc]
-      exact hm)
+      rwa [hproto, TcpLayerEcnRefused.ecnMayMark_snoc_kept
+        (TcpLayerTopHandshakeSynSentDropSpec.peerSyns_snoc_np hne hnc)
+        (TcpLayerEcnRefused.refusesEcn_of_other other)])
   case challenge_sync =>
     rw [hag, hlog]
     rcases hchal with hsame | ⟨after_ch, howe, hceq, hrec⟩
@@ -585,7 +586,7 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
     (old : RowRecords deviceMtu (runsLaw laws) row inc)
     (hopen : IsCloseOrOpenState row.state)
     (hpeer : (peerSyn inc.proto).isSome = true)
-    (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
+    (other : repeatsOpeningSyn inc.proto x = false)
     (hne : x.d.action ≠ .process)
     (keep : x.d.action = .dropSilent ∨ x.d.action = .replyAck ∨ x.d.action = .replyRst)
     (hnc : crossingSynAck inc.proto x = false)
@@ -609,7 +610,7 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
     RowRecords deviceMtu (runsLaw laws) (owing row ak ow ch ece cm invAt) inc' :=
   ⟨rowRecovery_nonProcess_open (flag := flag) old.1 hne keep hag hlog hlim hiw,
    rowReads_nonProcess_open (mem := mem)
-     old.2.1 hopen hpeer ordinary hne hnc hxt hece hack_mono hchal hag hlog,
+     old.2.1 hopen hpeer other hne hnc hxt hece hack_mono hchal hag hlog,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
    old.2.2.2.of_same_hist id rfl (fun _ => by

@@ -158,6 +158,15 @@ theorem owedReplies_append_quiet (a : Agreed) (tr es : List (Entry Msg))
   rw [HostCalls.Uniq.proj_append]
   exact TcpLayerTopRowSynUnacked.owedReplies_cwnd _ _ _ (quiet_projected_cwnd es quiet)
 
+/-- Quiet entries refuse no ECN. -/
+theorem ecnRefused_append_quiet (tr es : List (Entry Msg))
+    (quiet : ∀ e ∈ es, TcpLayerTopRowRecovery.Quiet e) :
+    ecnRefused (proj (tr ++ es)) = ecnRefused (proj tr) := by
+  rw [HostCalls.Uniq.proj_append]
+  refine TcpLayerEcnRefused.ecnRefused_append fun e member => ?_
+  obtain ⟨t, rfl⟩ := quiet_projected_cwnd es quiet e member
+  exact TcpLayerTopTimersTickRtoRmiQuiet.quiet_cwndReduced t
+
 /-- A quiet entry keeps the timestamp state of the log. -/
 theorem tsState_snoc_quiet_entry (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
     (q : TcpLayerTopRowRecovery.Quiet e) : tsState a (proj (tr ++ [e])) = tsState a (proj tr) := by
@@ -288,12 +297,15 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       (by parts_by [state, send, congestion, retrans, sendCold.crossing, agreedRow, ka, probes, answered, recvNext, recvEdge, recvIrs, fromTw, lastAck, offer, tsBytes, tsBytesAt, earlyFin, recvFin, earlyEq])
       ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResent])
       (by xparts_by [retrans, challenge, ece, creditEq, fsaEq])
-      ([.challenge, .ecnMark, .probes])
+      ([.challenge, .ecnMark, .ecnRefused, .probes])
       (fun o ho => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
-        rcases ho with rfl | rfl | rfl
+        rcases ho with rfl | rfl | rfl | rfl
         · exact TcpLayerTopRowReads.RObs.challenge_of_append agreed es log
         · exact mono
+        · show ecnRefused (proj (entries inc.log)) = false → ecnRefused (proj (entries inc'.log)) = false
+          rw [log, ecnRefused_append_quiet _ _ quiet]
+          exact id
         · exact effProbes)
       TcpLayerTopRowReads.allStates
       (TcpLayerTopRowReads.mem_allStates _) ?_

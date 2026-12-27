@@ -490,7 +490,9 @@ theorem crossing_row_reads_unsent {B E : Type}
       (core.option.Option.is_some seg.stamps) = ok v)
     (positive : v ≠ 0#u64) (shiftBound : shift.val ≤ 14)
     (run : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack
-      seg bytes shift = ok (.None, after)) :
+      seg bytes shift = ok (.None, after))
+    (unrefused : TcpLayerTopRowReads.EcnUnrefused after
+      (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more)) :
     TcpLayerTopRowReads.RowReads deviceMtu after
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more) := by
   have fresh := old.syn_sent state
@@ -605,6 +607,7 @@ theorem crossing_row_reads_unsent {B E : Type}
   case ecn_may_mark =>
     exact fun _ _ ready _ =>
       absurd (ready stSR) (by rw [maxEqIss]; exact Nat.lt_irrefl _)
+  case ecn_unrefused => exact unrefused
   case challenge_sync =>
     intro _
     obtain ⟨oldWindow, count⟩ := old.challenge_sync four

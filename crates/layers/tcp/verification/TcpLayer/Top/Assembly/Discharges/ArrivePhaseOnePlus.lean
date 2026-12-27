@@ -55,7 +55,6 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Awaited.Agree
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.ClassifySynReceived
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.SendBounds
-import TcpLayer.Lemmas.Handshake.SynRecv.Dispatch.Outcome
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Env
@@ -92,7 +91,6 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Data.Reclaim.NoPendingSnocNonClosed
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
-import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryTaken
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst.Item
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst.Room
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Ack
@@ -161,7 +159,6 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.PathRetry.EcnRelease
 import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Classify
 import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Env
-import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Route.UnsentDispatch
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Step.GoNoPendingSynRecv
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Step.SynRecvGoStepOf
 import TcpLayer.Lemmas.Handshake.SynRecv.KeepsAwaited.GeneralKeepsAwaited

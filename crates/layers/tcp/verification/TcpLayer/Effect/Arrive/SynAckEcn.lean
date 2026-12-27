@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.arrive_Conn_syn_ack_ecn
+import TcpLayer.Effect.Arrive.EcnOff
 import Library
 
 /-! # `Conn::syn_ack_ecn`, the one place proofs read it
@@ -21,24 +22,12 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- The row with ECN off and no ECE owed, when `off`. -/
-def ecnOffIf (off : Bool) (self : conn.Conn B E) : conn.Conn B E :=
-  { self with incarnation := { self.incarnation with
-      agreed := if off then { self.incarnation.agreed with ecn := conn.Ecn.Off }
-        else self.incarnation.agreed,
-      ecn := if off then { self.incarnation.ecn with ece_owed := false }
-        else self.incarnation.ecn } }
-
-/-- The hold of an ECN-Echo stays. -/
-theorem ecnOffIf_hold (off : Bool) (self : conn.Conn B E) :
-    (ecnOffIf off self).incarnation.ecn.timer_hold = self.incarnation.ecn.timer_hold := by
-  cases off <;> rfl
-
 theorem syn_ack_ecn_effect (self : conn.Conn B E) (seg : arrive.Seg) (out : conn.Conn B E) :
     arrive.Conn.syn_ack_ecn iR iM eR eM self seg = ok out ↔
       ∃ ece cwr, arrive.has seg.flags arrive.ECE = ok ece ∧
         arrive.has seg.flags arrive.CWR = ok cwr ∧ out = ecnOffIf (!(ece && !cwr)) self := by
   unfold arrive.Conn.syn_ack_ecn
+  simp only [ecn_off_eq]
   constructor
   · intro h
     obtain ⟨ece, eceFlag, h⟩ := Library.bind_ok_inv h

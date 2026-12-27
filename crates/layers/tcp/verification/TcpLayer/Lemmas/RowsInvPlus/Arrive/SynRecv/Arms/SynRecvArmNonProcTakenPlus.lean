@@ -71,8 +71,8 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-! ## A segment the sent row drops -/
 
-/-- **Carried drop / ACK on a sent row**: `synRecv_arm_nonProc` through
-`synRecv_nonProcess_step_plus`, the row's challenge and ECN-Echo state by `nonProcExtra_of_sr_run`. -/
+/-- **Carried drop / ACK on a sent row**, through
+`synRecv_nonProcess_step_plus`, the row's challenge state by `nonProcExtra_of_sr_run`. -/
 theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -117,25 +117,28 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, c'))
-    (act : RxAction) (ceHon throttled : Bool)
+    (act : RxAction) (throttled off : Bool)
     (hact : act = .dropSilent ∨ act = .replyAck)
     (ordinary : act = .replyAck → passiveSynRetry inc.agreed inc.proto
       (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        act ceHon rs.queued none throttled) = false)
+        act false rs.queued none throttled) = false)
+    (refusal : off = TcpLayerEcnRefused.refusesEcn inc.proto
+      (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+        act false rs.queued none throttled))
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log)
       (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        act ceHon rs.queued none throttled))
+        act false rs.queued none throttled))
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        act ceHon rs.queued none throttled))
-    (hrow : NonProcRow { row with now := eff } c')
-    (hece : c'.ecn.ece_owed = (row.ecn.ece_owed || ceHon))
+        act false rs.queued none throttled))
+    (hrow : NonProcRow (TcpEffect.ecnOffIf off { row with now := eff }) c')
+    (hece : c'.ecn.ece_owed = (TcpEffect.ecnOffIf off row).ecn.ece_owed)
     (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
     (silent : act = .dropSilent → c'.ack_owed = true → row.ack_owed = true)
     (hnc : crossingSynAck inc.proto
       (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        act ceHon rs.queued none throttled) = false)
+        act false rs.queued none throttled) = false)
     -- the SYN,ACK sent, the run as the classifier read it, the segment, no crossing mark,
     -- and the throttle's reading
     (hsent : row.send.iss.val < row.send.max.val)
@@ -150,7 +153,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
           (netSwap (netOf net)).localGroup)) = false)
-    (hthrottle : throttled = true → act = .dropSilent ∧ ceHon = false ∧
+    (hthrottle : throttled = true → act = .dropSilent ∧
       ∃ challenged, conn.Conn.owe_challenge_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } = ok challenged ∧
@@ -159,7 +162,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       c'.incarnation.recv_cold.invalid_ack_at =
         if TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb' deviceMtu key') inc.agreed inc.proto
             (openRxWithThrottle { row with now := eff } eff.val segIn.bytes
-              (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued none throttled) &&
+              (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled) &&
             !TcpEffect.invalidAckWithinPace { row with now := eff } then
           eff
         else row.incarnation.recv_cold.invalid_ack_at) :
@@ -193,7 +196,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     have := hRel.clock_inv.clock_lt_far
     rw [F.eff_eq]; omega
   obtain ⟨ak, ow, ch, ece, cm, invAt, rfl⟩ : ∃ ak ow ch ece cm invAt,
-      c' = owing { row with now := eff } ak ow ch ece cm invAt :=
+      c' = owing (TcpEffect.ecnOffIf off { row with now := eff }) ak ow ch ece cm invAt :=
     ⟨_, _, _, _, _, _, hrow.eq⟩
   -- The take writes the row back.
   obtain ⟨sfT, htk, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
@@ -201,21 +204,21 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   -- The decision's host-side facts.
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
-      hnet_pair act ceHon rs.queued none
+      hnet_pair act false rs.queued none
   have hon_of : row.agreed.stamps = conn.Stamps.On → rxTsOn { row with now := eff } = true := by
     intro hst
     show (match row.agreed.stamps with | .On => true | .Off => false) = true
     rw [hst]
   have hF_gen := F.generation
   have H := synRecv_nonProcess_step_plus (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
-    (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon
+    (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival act false
       rs.queued none throttled)
     (m := segIn.ip)
-    (s' := { ({ s2 with rows := back2 (some (TcpEffect.waitedRow (owing { row with now := eff } ak ow ch ece cm invAt))) } :
+    (s' := { ({ s2 with rows := back2 (some (TcpEffect.waitedRow (owing (TcpEffect.ecnOffIf off { row with now := eff }) ak ow ch ece cm invAt))) } :
       Tcp M Bf Rn Rw Ow) with
-        reports_owed := (owing { row with now := eff } ak ow ch ece cm invAt).reports.pending || s2.reports_owed })
-    eff ak ow ch ece cm invAt hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm (hact.symm) ordinary
-    hnc
+        reports_owed := (owing (TcpEffect.ecnOffIf off { row with now := eff }) ak ow ch ece cm invAt).reports.pending || s2.reports_owed })
+    eff off ak ow ch ece cm invAt hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm (hact.symm) ordinary
+    refusal hnc
     (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
     hxt hb hfits hretR hdisp hchallenge
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
@@ -237,34 +240,20 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (by show eff.val = s2.clock.val; rw [F.clock2])
     hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
     (fun _ => hact.elim (fun drop => Or.inr ⟨Or.inl drop, silent drop⟩) Or.inl)
-    (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) ?hts ?hece hextra hrow.limited
+    (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) ?hts rfl hece hextra hrow.limited
     (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
       hm.invalid_ack_sync hft heff_far rfl hinv_at)
   case hts =>
     -- Timestamps: the row's timestamp fields are unchanged and its clock did not go back.
     intro hst tc htc
     have hT := tsState_snoc_open_stay inc.agreed inc.proto { row with now := eff }
-      (owing { row with now := eff } ak ow ch ece cm invAt) _
+      (owing (TcpEffect.ecnOffIf off { row with now := eff }) ak ow ch ece cm invAt) _
       (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase) env.paws env.ts_now
       env.ts_some env.ts_sync rfl hne rfl rfl rfl (Nat.le_refl _) (hon_of hst) tc htc
     have hts := hm.ts_sync hft hst
     obtain ⟨tc0, htc0⟩ := Option.isSome_iff_exists.mp (hts.1 (by rw [hsr]; intro h0; cases h0))
     have h6 := hts.2.2.2.2.2.2 tc0 htc0
     exact ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2, h6.2.2.2.2.1, h6.2.2.2.2.2⟩
-  case hece =>
-    -- ECN-Echo: set when the CE mark was honored, else as before.
-    intro on
-    show eceOn (inc.proto ++ [.received _]) = true ↔ ece = true
-    rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
-    simp only [openRxWithThrottle, openRx]
-    have hece' : ece = (row.ecn.ece_owed || ceHon) := hece
-    have hbeq : (act == .process) = false := by simpa using hne
-    cases ceHon with
-    | true => simp [hece']
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, hbeq, Bool.and_false]
-      rw [hece', Bool.or_false]
-      exact (hm.ecn_sync hft).2.2.2.1 on
   obtain ⟨hR1, hAt, hOT⟩ := H
   exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 

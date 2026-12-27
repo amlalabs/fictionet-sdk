@@ -79,7 +79,7 @@ structure SynRecvDueInputs
       SlotSome mem after slot current → current.state = .SynReceived →
       current.incarnation.send_cold.crossing = .Awaited →
       TakenArriveObl mem laws config key cookieKey deviceMtu after l' h (effNow s now) (.Upward (.Transport proto dg))
-  /-- `synRecv_dispatch`'s `CrossingOffers` premise on a ticked `SYN-RECEIVED` row. -/
+  /-- The arrival arms' `CrossingOffers` premise on a ticked `SYN-RECEIVED` row. -/
   hco : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg},
     TcpTopRel mem laws config key cookieKey deviceMtu after l' h →
@@ -89,7 +89,7 @@ structure SynRecvDueInputs
     (cs' (slotRecordId slot current)).getLast? = some inc →
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId slot current) current inc →
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers current inc.agreed inc.proto
-  /-- `synRecv_dispatch`'s `hnc` premise on a ticked `SYN-RECEIVED` row. -/
+  /-- The arrival arms' `hnc` premise on a ticked `SYN-RECEIVED` row. -/
   hnc : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
     {slot : Usize} {current : conn.Conn Bf Rn} {inc : Inc Msg},
     TcpTopRel mem laws config key cookieKey deviceMtu after l' h →
@@ -97,7 +97,7 @@ structure SynRecvDueInputs
     current.incarnation.send_cold.crossing ≠ .Awaited →
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId slot current) current inc →
     (ourSyns inc.proto).any (·.isInitialSyn) = true → (peerSyns inc.proto).any (·.isSynAck) = true
-  /-- `synRecv_dispatch`'s challenge-ACK observer facts on a ticked `SYN-RECEIVED` row. -/
+  /-- The arrival arms' challenge-ACK observer facts on a ticked `SYN-RECEIVED` row. -/
   hchallenge : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {inc : Inc Msg},
     TcpTopRel mem laws config key cookieKey deviceMtu after l' h →

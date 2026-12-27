@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import TcpLayer.Lemmas.OurSynsWs
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -533,9 +534,11 @@ theorem f_ecn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc device
   have hne := L.ne
   have hect : ectEver (inc.proto ++ [.received x]) = ectEver inc.proto := by
     unfold ectEver; rw [txs_snoc_received]
+  have refusal := TcpLayerEcnRefused.ecnRefused_snoc_peerSyn L.peerSyns'
+    (TcpLayerEcnRefused.refusesEcn_of_ack (Bool.and_eq_true_iff.mp L.synAck).2)
   have hreq : ecnRequired (inc.proto ++ [.received x]) = true → ecnRequired inc.proto = true := by
     unfold ecnRequired
-    rw [txs_snoc_received, L.peerSyns', List.any_append]
+    rw [txs_snoc_received, refusal]
     simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff]
     exact fun h => ⟨h.1, h.2.1⟩
   have hece : eceOn (inc.proto ++ [.received x]) = eceOn inc.proto := by
@@ -569,14 +572,9 @@ theorem f_ecn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc device
         fun h g => e3 (hreq h) (by rw [peerSyn_snoc_nonProcess _ _ L.ne] at g; exact g),
         fun on => e4 (.inl on)⟩
     · obtain ⟨hk1, hk2⟩ := F.ecn_off hn
-      have hmayF : ecnMayMark (inc.proto ++ [.received x]) = false := by
-        unfold ecnMayMark
-        rw [L.peerSyns']
-        simp [List.any_append, hn]
-      have hreqF : ecnRequired (inc.proto ++ [.received x]) = false := by
-        unfold ecnRequired
-        rw [L.peerSyns']
-        simp [List.any_append, hn]
+      rw [hn, Bool.or_true] at refusal
+      have hmayF := TcpLayerEcnRefused.ecnMayMark_of_refused refusal
+      have hreqF := TcpLayerEcnRefused.ecnRequired_of_refused refusal
       rw [hk1, hk2]
       refine ⟨fun h => absurd h (by rw [hquiet.2]; simp), fun h => absurd h (by rw [hmayF]; simp),
         fun h => absurd h (by rw [hreqF]; simp), fun on => nomatch on⟩

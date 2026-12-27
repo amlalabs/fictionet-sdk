@@ -93,7 +93,6 @@ inductive UnsentRun (c c' : conn.Conn B E) (sg : arrive.Seg) (reply : arrive.Rep
       (retry : arrive.Conn.retry_passive_syn iR iM eR eM c sg reads.lifted reads.pawsHit true =
         ok (some .None, c'))
       (hreply : reply = .None)
-      (hrow : c' = c)
   | outside (L W : U64) (isAcc : Bool) (ls : U64)
       (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
       (hL : arrive.segment_length sg = ok L)
@@ -176,7 +175,6 @@ theorem unsent_run (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
     have quiet := TcpEffect.retry_passive_syn_unsent_reply iR iM eR eM retry
     subst quiet
     exact .passiveRetry r checks retry rfl
-      (TcpEffect.retry_passive_syn_unsent iR iM eR eM retry)
   | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1) (checks := checks)
       (rejected := rejected) (retry := retry) (pacing := pacing) (answer := answer) (after := after) .. =>
     have hplEq : r.pacedLength c.incarnation.state = r.length := by

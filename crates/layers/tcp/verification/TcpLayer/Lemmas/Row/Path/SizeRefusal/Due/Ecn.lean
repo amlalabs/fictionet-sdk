@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -235,9 +236,12 @@ theorem size_reduction_ecn_sync {B E : Type}
   have rx : rxs next.proto = rxs old.proto := by
     rw [protocol]
     exact TcpProtoSpec.Progress.rxs_quiet quiet _
-  have syn : peerSyns next.proto = peerSyns old.proto := by
+  have mayRead : ecnMayMark next.proto = ecnMayMark old.proto := by
     rw [protocol]
-    exact TcpProtoSpec.Progress.peerSyns_quiet quiet _
+    exact TcpLayerEcnRefused.ecnMayMark_quiet quiet
+  have mustRead : ecnRequired next.proto = ecnRequired old.proto := by
+    rw [protocol]
+    exact TcpLayerEcnRefused.ecnRequired_quiet quiet
   have cwrRead : cwrPending next.agreed next.proto = cwrPending old.agreed old.proto := by
     rw [agreement, protocol]
     unfold cwrPending
@@ -247,8 +251,8 @@ theorem size_reduction_ecn_sync {B E : Type}
     unfold peerSyn; rw [rx]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, window, ?_, offsets, bound⟩
   · simpa only [ectEver, tx, negotiated] using ect
-  · simpa only [ecnMayMark, tx, syn, negotiated] using mark
-  · simpa only [ecnRequired, tx, syn, firstSyn, negotiated] using required
+  · simpa only [mayRead, negotiated] using mark
+  · simpa only [mustRead, firstSyn, negotiated] using required
   · simpa only [eceOn, rx, ecn, state, negotiated] using echo
   · simpa only [cwrRead, ecn] using cwr
   · simpa only [cwrRead, ectEver, tx, ecn] using pending

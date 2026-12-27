@@ -96,7 +96,7 @@ for matched `SYN-RECEIVED` transport arrivals:
 
 1. `RowRecords` preservation across non-processing `SYN-RECEIVED` arrivals (`nonProc`)
    and `<RST>` replies (`replyRst`, `replyRst0`), unconditionally.
-2. Native challenge-window and ECN-Echo extraction on `SYN-RECEIVED` `nonProc`
+2. Native challenge-window extraction on `SYN-RECEIVED` `nonProc`
    outcomes (both sent and unsent), unconditionally.
 3. Carried (`TcpTopInvPlus` / `TakenArriveOblPlus` / `ArriveOblPlus`) step lemmas for
    `SYN-RECEIVED` arrival sub-arms:
@@ -384,6 +384,7 @@ theorem rowReads_synRecv_nonProc
     (hle : row.now.val ≤ eff.val)
     (hne : x.d.action ≠ .process)
     (hnc : crossingSynAck inc.proto x = false)
+    (heard : row.agreed.ecn = .On → TcpLayerEcnRefused.refusesEcn inc.proto x = false)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hece : ece = row.ecn.ece_owed)
@@ -418,12 +419,15 @@ theorem rowReads_synRecv_nonProc
   case ecn_off_quiet =>
     exact ecnOffQuiet_of_same old.ecn_off_quiet rfl rfl hece
   case ecn_may_mark =>
-    exact ecnMayMark_of_mono old.ecn_may_mark rfl rfl id (fun hm => by
-      rw [hproto]
-      unfold ecnMayMark
-      rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
-        TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
-      exact hm)
+    intro four notSynSent ready on
+    rw [hproto, TcpLayerEcnRefused.ecnMayMark_snoc_kept
+      (TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc) (heard on)]
+    exact old.ecn_may_mark four notSynSent ready on
+  case ecn_unrefused =>
+    intro _ on
+    rw [hproto, TcpLayerEcnRefused.ecnRefused_snoc_kept
+      (TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc) (heard on)]
+    exact old.ecn_unrefused hsr on
   case challenge_sync =>
       rw [hag, hlog]
       rcases hchal with rfl | hexact
@@ -492,6 +496,7 @@ theorem rowRecords_synRecv_nonProc
     (hne : x.d.action ≠ .process)
     (keep : x.d.action = .dropSilent ∨ x.d.action = .replyAck ∨ x.d.action = .replyRst)
     (hnc : crossingSynAck inc.proto x = false)
+    (heard : row.agreed.ecn = .On → TcpLayerEcnRefused.refusesEcn inc.proto x = false)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hece : ece = row.ecn.ece_owed)
@@ -510,7 +515,7 @@ theorem rowRecords_synRecv_nonProc
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecords deviceMtu (runsLaw laws) (owing { row with now := eff } ak ow ch ece cm invAt) inc' :=
   ⟨rowRecovery_synRecv_nonProc (flag := flag) eff ak ow ch ece cm invAt old.1 hne keep hag hlog hlim hnest,
-   rowReads_synRecv_nonProc eff ak ow ch ece cm invAt old.2.1 hsr hle hne hnc hag hlog hece hpeer ordinary hak_mono flagSource hchal,
+   rowReads_synRecv_nonProc eff ak ow ch ece cm invAt old.2.1 hsr hle hne hnc heard hag hlog hece hpeer ordinary hak_mono flagSource hchal,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
    old.2.2.2.of_same_hist id rfl (fun _ => by
@@ -576,20 +581,18 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-/-! ## 2. Native challenge-window and ECN extraction on `SYN-RECEIVED` `nonProc` -/
+/-! ## 2. Native challenge-window extraction on `SYN-RECEIVED` `nonProc` -/
 
-/-- Extra native postconditions needed by `rowRecords_synRecv_nonProc`: ECN-Echo
-is unchanged, and the challenge-ACK window/count either stays
-identical or stays within `challengeCountSince` after appending `.received x m`. -/
+/-- Extra native postcondition needed by `rowRecords_synRecv_nonProc`: the challenge-ACK
+window/count either stays identical or stays within `challengeCountSince` after appending `.received x m`. -/
 def NonProcExtra (deviceMtu : Aeneas.Std.U32) {M : Type} (c c' : conn.Conn B E) (a : Agreed) (tr : List (Entry M))
     (x : Rx) (m : RecvMore) : Prop :=
-  c'.ecn.ece_owed = c.ecn.ece_owed ∧
-  (c'.challenge = c.challenge ∨
+  c'.challenge = c.challenge ∨
     (c'.challenge.window_ms.val ≤ c'.now.val ∧
       ∀ (rb0 : Usize) (k0 : Std.Array U8 32#usize),
         c'.challenge.count.val ≤
           TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb0 deviceMtu k0) a
-            (tr ++ [.received x m]) c'.challenge.window_ms.val))
+            (tr ++ [.received x m]) c'.challenge.window_ms.val)
 
 theorem challengeAnswered_sr_rst (rb0 : Usize) (k0 : Std.Array U8 32#usize)
     {a : Agreed} {p : List Event} {x : Rx}
@@ -628,19 +631,16 @@ theorem nonProcExtra_of_challenge_owe {M : Type}
     let c' := if c1'.incarnation.ack_owed then { c1' with owes := true } else c1'
     NonProcExtra deviceMtu c c' a tr x m := by
   intro c'
-  obtain ⟨res, hrd, _, _, hframe, _, _, _, _, _, _⟩ :=
+  obtain ⟨res, hrd, _, _, _, _, _, _, _, _, _⟩ :=
     TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec iR iM eR eM c
   obtain rfl := ok_inj (howe.symm.trans hrd)
-  have hece_eq : c'.ecn.ece_owed = c.ecn.ece_owed := by
-    dsimp only [c']
-    split <;> rw [hframe]
   have hch_eq : c'.challenge = c1'.incarnation.challenge := by
     dsimp only [c']
     split <;> rfl
   have hnow_eq : c'.now = c1'.now := by
     dsimp only [c']
     split <;> rfl
-  refine ⟨hece_eq, Or.inr ⟨?_, fun rb0 k0 => ?_⟩⟩
+  refine Or.inr ⟨?_, fun rb0 k0 => ?_⟩
   · have hw := (TcpLayerTopCloseArriveSyncSpec.native_challenge_window_count_after
       (iR := iR) (iM := iM) (eR := eR) (eM := eM) (lcfg := tcpLocalConfigOf 0#usize deviceMtu (Array.repeat 32#usize 0#u8))
       (m := m) howe ht hwin0 (hcnt0 _ _) (fun hy => hrec hy _ _)).1

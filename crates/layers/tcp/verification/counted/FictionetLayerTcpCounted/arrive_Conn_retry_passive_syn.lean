@@ -3,8 +3,11 @@ module
 public import FictionetLayerTcp.Groups.arrive_Conn_retry_passive_syn
 import all FictionetLayerTcp.Groups.arrive_Conn_retry_passive_syn
 public import FictionetLayerTcpCounted.alive_Conn_arm_idle
+public import FictionetLayerTcpCounted.arrive_Conn_ecn_off
 public import FictionetLayerTcpCounted.arrive_Conn_returns_to_listen
+public import FictionetLayerTcpCounted.arrive_has
 public import FictionetLayerTcpCounted.assemble_Runs
+public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.conn_INVALID_RATELIMIT_MS
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -59,89 +62,45 @@ def arrive.Conn.retry_passive_syn
               { self with incarnation := { self.incarnation with state := s } }
           if b1
           then
-            if unsent
-            then
-              _root_.Counted.C.pure (some arrive.Reply.None,
-                { self with incarnation := { self.incarnation with state := s }
-                })
-            else
-              let (b2, self1) ←
-                conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
+            let b2 ← arrive.has seg.flags arrive.ECE
+            let b3 ← arrive.has seg.flags arrive.CWR
+            let self1 ←
+              if b2 && b3
+              then
+                _root_.Counted.C.pure
                   {
                     self
                       with
                       incarnation := { self.incarnation with state := s }
-                  } 0#u64
-              if b2
-              then _root_.Counted.C.pure (some arrive.Reply.None, self1)
+                  }
               else
-                let b3 ←
-                  alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+                counted_do
+                let self2 ←
+                  arrive.Conn.ecn_off coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                     coreconvertAsMutESliceRunInst
                     {
-                      self1
+                      self
                         with
-                        incarnation :=
-                          {
-                            self1.incarnation
-                              with
-                              send :=
-                                {
-                                  self1.incarnation.send
-                                    with
-                                    next := self1.incarnation.send.iss
-                                }
-                          },
-                        owes := true
+                        incarnation := { self.incarnation with state := s }
                     }
-                let self2 ←
-                  if b3
-                  then
-                    alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst
-                      coreconvertAsRefESliceRunInst
-                      coreconvertAsMutESliceRunInst
-                      {
-                        self1
-                          with
-                          incarnation :=
-                            {
-                              self1.incarnation
-                                with
-                                send :=
-                                  {
-                                    self1.incarnation.send
-                                      with
-                                      next := self1.incarnation.send.iss
-                                  }
-                            },
-                          owes := true
-                      }
-                  else
-                    _root_.Counted.C.pure
-                      {
-                        self1
-                          with
-                          incarnation :=
-                            {
-                              self1.incarnation
-                                with
-                                send :=
-                                  {
-                                    self1.incarnation.send
-                                      with
-                                      next := self1.incarnation.send.iss
-                                  }
-                            },
-                          owes := true
-                      }
-                if self2.incarnation.retrans.retransmissions >=
-                  conn.R1_RETRANSMISSIONS
-                then
-                  _root_.Counted.C.pure (some arrive.Reply.Advise,
+                conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self2
+            if unsent
+            then _root_.Counted.C.pure (some arrive.Reply.None, self1)
+            else
+              let (b4, self2) ←
+                conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self1 0#u64
+              if b4
+              then _root_.Counted.C.pure (some arrive.Reply.None, self2)
+              else
+                let b5 ←
+                  alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
                     {
                       self2
                         with
@@ -149,15 +108,76 @@ def arrive.Conn.retry_passive_syn
                           {
                             self2.incarnation
                               with
+                              send :=
+                                {
+                                  self2.incarnation.send
+                                    with
+                                    next := self2.incarnation.send.iss
+                                }
+                          },
+                        owes := true
+                    }
+                let self3 ←
+                  if b5
+                  then
+                    alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst
+                      coreconvertAsRefESliceRunInst
+                      coreconvertAsMutESliceRunInst
+                      {
+                        self2
+                          with
+                          incarnation :=
+                            {
+                              self2.incarnation
+                                with
+                                send :=
+                                  {
+                                    self2.incarnation.send
+                                      with
+                                      next := self2.incarnation.send.iss
+                                  }
+                            },
+                          owes := true
+                      }
+                  else
+                    _root_.Counted.C.pure
+                      {
+                        self2
+                          with
+                          incarnation :=
+                            {
+                              self2.incarnation
+                                with
+                                send :=
+                                  {
+                                    self2.incarnation.send
+                                      with
+                                      next := self2.incarnation.send.iss
+                                  }
+                            },
+                          owes := true
+                      }
+                if self3.incarnation.retrans.retransmissions >=
+                  conn.R1_RETRANSMISSIONS
+                then
+                  _root_.Counted.C.pure (some arrive.Reply.Advise,
+                    {
+                      self3
+                        with
+                        incarnation :=
+                          {
+                            self3.incarnation
+                              with
                               retrans :=
                                 {
-                                  self2.incarnation.retrans
+                                  self3.incarnation.retrans
                                     with
                                     negative_advice_owed := true
                                 }
                           }
                     })
-                else _root_.Counted.C.pure (some arrive.Reply.None, self2)
+                else _root_.Counted.C.pure (some arrive.Reply.None, self3)
           else
             _root_.Counted.C.pure (none,
               { self with incarnation := { self.incarnation with state := s } })
@@ -176,6 +196,9 @@ theorem arrive.Conn.retry_passive_syn.up
   (lifted_seq : Std.U64) (paws : Bool) (unsent : Bool)  :
     Up (fictionet_layer_tcp.arrive.Conn.retry_passive_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg lifted_seq paws unsent) (arrive.Conn.retry_passive_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg lifted_seq paws unsent) := by
   have := @fictionet_layer_tcp.Counted.arrive.Conn.returns_to_listen.up
+  have := @fictionet_layer_tcp.Counted.arrive.has.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.ecn_off.up
+  have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.invalid_ack_paced.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.up
@@ -191,6 +214,9 @@ theorem arrive.Conn.retry_passive_syn.down
   (lifted_seq : Std.U64) (paws : Bool) (unsent : Bool)  :
     Down (fictionet_layer_tcp.arrive.Conn.retry_passive_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg lifted_seq paws unsent) (arrive.Conn.retry_passive_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg lifted_seq paws unsent) := by
   have := @fictionet_layer_tcp.Counted.arrive.Conn.returns_to_listen.down
+  have := @fictionet_layer_tcp.Counted.arrive.has.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.ecn_off.down
+  have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.invalid_ack_paced.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.down

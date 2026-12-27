@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.EcnRefused
 import TcpLayer.Lemmas.Row.Recovery.Base.HoldAgreed
 import TcpLayer.Lemmas.Row.Recovery.Base.TimerAgreed
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Compose.SelectedCrossingRecovery.RowOk
@@ -163,6 +164,24 @@ theorem selected_crossing_row_reads {B E : Type}
   have firstAck : after.send_cold.first_syn_ack = .Owed := by
     rw [fsa]
     simp only [show row.incarnation.send.iss < row.incarnation.send.max from sent, ↓reduceIte]
+  have peerSetup (on : after.agreed.ecn = .On) : x.seg.isEcnSetup = true := by
+    have native := crossing_more_native bR bM eR eM row clock decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg bytes
+      row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state after run
+    have bits := native.2.2.2.2.2.2.2.1 on
+    rcases bits with oldOn | ⟨hece, hcwr⟩
+    · rw [fresh.ecn_off] at oldOn
+      cases oldOn
+    have wireEce : x.seg.header.flags.ece = true := by
+      rw [headerRead, flags]
+      exact (wire_bit sg.flags arrive.ECE 6 (by simp [arrive.ECE_eq])).trans hece
+    have wireCwr : x.seg.header.flags.cwr = true := by
+      rw [headerRead, flags]
+      exact (wire_bit sg.flags arrive.CWR 7 (by simp [arrive.CWR_eq])).trans hcwr
+    simp [Segment.isEcnSetup, Segment.isEcnSetupSyn, initial, wireEce, wireCwr]
+  have peers := TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn noProc processed syn
+  have refusal := TcpLayerEcnRefused.ecnRefused_snoc_first (x := x)
+    (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc noProc)
   refine TcpLayerTopRowReads.RowReads.of_states [.SynReceived] (TcpLayerTopRowReads.state_mem_single (show after.state = .SynReceived from st)) ?_
   states_rest
   case first_syn_ack =>
@@ -243,25 +262,14 @@ theorem selected_crossing_row_reads {B E : Type}
           ⟨List.mem_map.mpr ⟨t, ht, rfl⟩, hs⟩
         simp [Segment.isNonEcnSetup, allSetup t.seg hm]
       · simp [Segment.isNonEcnSetup, Bool.eq_false_iff.mpr hs]
-    have native := crossing_more_native bR bM eR eM row clock decoded.options.mss
-      decoded.options.window_scale decoded.options.sack_permitted sg bytes
-      row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state after run
-    have bits := native.2.2.2.2.2.2.2.1 on
-    rcases bits with oldOn | ⟨hece, hcwr⟩
-    · rw [fresh.ecn_off] at oldOn
-      cases oldOn
-    have wireEce : x.seg.header.flags.ece = true := by
-      rw [headerRead, flags]
-      exact (wire_bit sg.flags arrive.ECE 6 (by simp [arrive.ECE_eq])).trans hece
-    have wireCwr : x.seg.header.flags.cwr = true := by
-      rw [headerRead, flags]
-      exact (wire_bit sg.flags arrive.CWR 7 (by simp [arrive.CWR_eq])).trans hcwr
-    have peerSetup : x.seg.isEcnSetup = true := by
-      simp [Segment.isEcnSetup, Segment.isEcnSetupSyn, initial, wireEce, wireCwr]
-    rw [crossingInc_proto, ecnMayMark, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
-      TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn noProc processed syn]
-    have peerNot : x.seg.isNonEcnSetup = false := by simp [Segment.isNonEcnSetup, peerSetup]
-    simp [ourSetup, noOurNonSetup, peerSetup, peerNot]
+    rw [crossingInc_proto, ecnMayMark, refusal, peers,
+      TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]
+    have peerNot : x.seg.isNonEcnSetup = false := by simp [Segment.isNonEcnSetup, peerSetup on]
+    simp [ourSetup, noOurNonSetup, peerSetup on, peerNot]
+  case ecn_unrefused =>
+    intro _ on
+    rw [crossingInc_proto, refusal, peers]
+    simp [Segment.isNonEcnSetup, peerSetup on]
   case challenge_sync =>
     intro _
     obtain ⟨oldWindow, count⟩ := old.challenge_sync four

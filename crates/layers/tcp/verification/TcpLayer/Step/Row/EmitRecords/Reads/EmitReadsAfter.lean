@@ -491,8 +491,8 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
         have hsetsyn := C.hrm0.ecn_setup_syn_ack hft hon hui
         have hph : phase inc.agreed inc.proto = .synReceived := by
           rw [C.hrm0.phase_eq]; simp [rowPhase, hsr]
-        obtain ⟨hpeer, hpeerNo⟩ := peerSyns_unsent_synRecv hEvs hph hno_syns hsetsyn
-        exact ecnMayMark_first_setup _ _ hset hno_syns hpeer hpeerNo
+        exact ecnMayMark_first_setup _ _ hset hno_syns
+          (peerSyns_unsent_synRecv hEvs hph hno_syns hsetsyn).1 (h.ecn_unrefused hsr hon)
     · have hsynf : s'.built.plan.flags.val.testBit 1 = false := Bool.eq_false_iff.mpr hsynb
       have hsegsyn : seg.header.flags.syn = false := C.hsyn.trans hsynf
       have hnon : seg.isNonEcnSetup = false := by

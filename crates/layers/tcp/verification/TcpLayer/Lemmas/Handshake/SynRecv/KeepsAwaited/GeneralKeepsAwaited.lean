@@ -373,10 +373,16 @@ theorem general_crossing (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     cases ok_inj readRst
   | .passiveRetry (r := r) (retry := retry) .. =>
     cases unsent : r.unsent with
-    | true => rw [unsent] at retry; rw [TcpEffect.retry_passive_syn_unsent iR iM eR eM retry]
+    | true =>
+      rw [unsent] at retry
+      obtain ⟨_, rfl⟩ := TcpEffect.repeatedSynEcn_row iR iM eR eM
+        (TcpEffect.retry_passive_syn_unsent iR iM eR eM retry)
+      rfl
     | false =>
       rw [unsent] at retry
-      rw [TcpEffect.retry_passive_syn_sent iR iM eR eM retry]
+      obtain ⟨_, ecn, left⟩ := TcpEffect.retry_passive_syn_sent iR iM eR eM retry
+      obtain ⟨_, rfl⟩ := TcpEffect.repeatedSynEcn_row iR iM eR eM ecn
+      rw [left]
       split <;> rfl
   | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1) (checks := checks)
       (rejected := rejected) (pacing := pacing) (answer := answer) (after := after) .. =>
