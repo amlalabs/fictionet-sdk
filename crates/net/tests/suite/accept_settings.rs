@@ -272,8 +272,8 @@ fn accept_settings_half_polls() {
         PollIngressSingleResult::None
     );
     // The clock does not go back.
-    net.poll_maintenance(ms(5));
-    net.poll_maintenance(ms(3));
+    let _ = net.poll_ingress_single(ms(5), &mut super::NoFrames);
+    let _ = net.poll_ingress_single(ms(3), &mut super::NoFrames);
     assert_eq!(net.poll_at(ms(0)), None);
 }
 

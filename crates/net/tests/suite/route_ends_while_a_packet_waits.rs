@@ -33,7 +33,8 @@ enum AtTheEnd {
     Polls,
     /// It takes one frame in, an ICMP error for UDP.
     TakesOneFrame,
-    Maintains,
+    /// It takes one frame in, and the device has none.
+    TakesNoFrame,
     /// It polls, and the device takes no frame. A SYN is due again at that time.
     PollsAFullDevice,
 }
@@ -179,7 +180,9 @@ fn goes_at(v6: bool, waits: Waits, program: AtTheEnd) -> Option<i64> {
                     put(&mut wire, &error);
                     net.poll_ingress_single(now, &mut port);
                 }
-                AtTheEnd::Maintains => net.poll_maintenance(now),
+                AtTheEnd::TakesNoFrame => {
+                    net.poll_ingress_single(now, &mut Full);
+                }
                 AtTheEnd::PollsAFullDevice => {
                     net.poll(now, &mut Full);
                 }
@@ -207,7 +210,7 @@ fn a_packet_goes_when_the_route_it_waits_for_ends() {
             for program in [
                 AtTheEnd::Polls,
                 AtTheEnd::TakesOneFrame,
-                AtTheEnd::Maintains,
+                AtTheEnd::TakesNoFrame,
                 AtTheEnd::PollsAFullDevice,
             ] {
                 let at = goes_at(v6, waits, program);

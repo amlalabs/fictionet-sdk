@@ -1,4 +1,4 @@
-//! End-to-end integration tests for bounded polling (`poll_maintenance`, `poll_ingress_single`, `poll_egress`),
+//! End-to-end integration tests for bounded polling (`poll_ingress_single`, `poll_egress`),
 //! `set_hardware_addr`, UDP ICMP error delivery, a TCP user timeout, and the
 //! time a TCP socket call runs at, across two interfaces.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
@@ -303,7 +303,6 @@ enum Poll {
     Whole,
     IngressSingle,
     Egress,
-    Maintenance,
 }
 
 /// From the poll before to the late one. Shorter than the timers the calls
@@ -383,7 +382,6 @@ impl Connected {
             Poll::Egress => {
                 let _ = egress(&mut self.client, self.now, &mut self.to_client);
             }
-            Poll::Maintenance => self.client.poll_maintenance(self.now),
         }
         assert!(self.to_server.rx.borrow().is_empty(), "{poll:?} sent");
         self.to_client.full = false;
@@ -396,12 +394,7 @@ impl Connected {
     }
 }
 
-const POLLS: [Poll; 4] = [
-    Poll::Whole,
-    Poll::IngressSingle,
-    Poll::Egress,
-    Poll::Maintenance,
-];
+const POLLS: [Poll; 3] = [Poll::Whole, Poll::IngressSingle, Poll::Egress];
 
 #[test]
 fn keep_alive_counts_from_the_latest_poll() {

@@ -69,7 +69,7 @@ fn wake_after(waits: Waits, sends: bool) -> Option<Instant> {
         let sent = asked_for(&frames(&mut wire));
         assert_eq!(sent, [107], "control: a place is free");
     } else {
-        net.poll_maintenance(now);
+        let _ = net.poll_ingress_single(now, &mut super::NoFrames);
     }
     net.poll_at(now)
 }

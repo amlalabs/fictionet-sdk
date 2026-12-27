@@ -77,7 +77,6 @@ private theorem changes_meet : ChangesMeet nativeSockets where
   abortListener _ n listener _ row := (abort_listener_eq n listener).trans (by rw [row]; rfl)
   startBootstrap _ := start_bootstrap_eq
   endBootstrap _ := end_bootstrap_eq
-  pollMaintenance _ := poll_maintenance_eq
 
 private theorem addresses_meet : AddressesMeet nativeSockets where
   metadata := metadata_new_eq

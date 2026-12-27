@@ -1,6 +1,7 @@
-//! `poll_maintenance` tells the sockets what `poll` tells them: that the
-//! layers below may send again what they put off, and that a neighbour did
-//! not answer. A caller may split its polls without losing either.
+//! A poll of one frame tells the sockets what `poll` tells them, also when
+//! the device has no frame: that the layers below may send again what they
+//! put off, and that a neighbour did not answer. A caller may split its
+//! polls without losing either.
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
@@ -49,8 +50,8 @@ fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
 #[derive(Clone, Copy, Debug)]
 enum Drive {
     Poll,
-    MaintenanceThenPoll,
-    MaintenanceThenEgress,
+    NoFrameThenPoll,
+    NoFrameThenEgress,
 }
 
 /// The errors a socket reads, each with the time, in the 25 s after it sent
@@ -70,12 +71,12 @@ fn errors_of(silent: IpAddress, tcp: bool, drive: Drive) -> Vec<(i64, String)> {
             Drive::Poll => {
                 net.poll(at(ms), &mut port);
             }
-            Drive::MaintenanceThenPoll => {
-                net.poll_maintenance(at(ms));
+            Drive::NoFrameThenPoll => {
+                let _ = net.poll_ingress_single(at(ms), &mut super::NoFrames);
                 net.poll(at(ms), &mut port);
             }
-            Drive::MaintenanceThenEgress => {
-                net.poll_maintenance(at(ms));
+            Drive::NoFrameThenEgress => {
+                let _ = net.poll_ingress_single(at(ms), &mut super::NoFrames);
                 net.poll_egress(at(ms), &mut port);
             }
         }
@@ -99,7 +100,7 @@ fn errors_of(silent: IpAddress, tcp: bool, drive: Drive) -> Vec<(i64, String)> {
 
 fn split_polls_tell_the_same_errors(silent: IpAddress, tcp: bool) -> Vec<(i64, String)> {
     let whole = errors_of(silent, tcp, Drive::Poll);
-    for drive in [Drive::MaintenanceThenPoll, Drive::MaintenanceThenEgress] {
+    for drive in [Drive::NoFrameThenPoll, Drive::NoFrameThenEgress] {
         assert_eq!(errors_of(silent, tcp, drive), whole, "{drive:?}");
     }
     whole
@@ -259,18 +260,13 @@ fn wakes_for_the_reset(last: fn(&mut OwnedNet, Instant)) {
     assert_eq!(would_send(&net, 8199).0, 0, "control: the reset waits");
     assert_eq!(would_send(&net, 8200).0, 1, "control: a place is free");
 
-    net.poll_maintenance(at(8000));
+    let _ = net.poll_ingress_single(at(8000), &mut super::NoFrames);
     net.poll(at(8200), &mut Full);
     assert_eq!(would_send(&net, 8200).2, 1, "control: a reply waits");
     last(&mut net, at(9000));
     assert_eq!(would_send(&net, 9000).0, 1, "control: the reset may go");
     let wake = net.poll_at(at(9000));
     assert_eq!(wake, Some(at(9000)));
-}
-
-#[test]
-fn a_reset_put_off_is_due_after_maintenance() {
-    wakes_for_the_reset(|net, now| net.poll_maintenance(now));
 }
 
 #[test]

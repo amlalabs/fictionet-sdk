@@ -2,7 +2,6 @@
 //! socket, each arm of each call, and after each that no other socket changed.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_net::iface::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
@@ -494,30 +493,6 @@ fn accept_socket_calls_bootstrap() {
     assert_eq!(refused.error(), Error::InvalidHandle);
     let socket = net.end_bootstrap(refused.into_socket()).unwrap();
     net.close(socket).unwrap();
-}
-
-#[test]
-fn accept_socket_calls_maintenance() {
-    let mut w = World::new();
-    let before = rest(&w.a, &w.b, &w.others);
-    let route = Route {
-        cidr: IpCidr::new(IpAddress::v4(0, 0, 0, 0), 0).unwrap(),
-        via_router: v4(2),
-        preferred_until: None,
-        expires_at: Some(Instant::from_millis(50)),
-    };
-    w.a.set_routes(&[route]).unwrap();
-    let client = format!("{:?}", w.a.tcp(&w.client).status());
-    w.a.poll_maintenance(Instant::from_millis(1));
-    assert!(w.wa.tx.is_empty(), "it sends nothing");
-    assert_eq!(client, format!("{:?}", w.a.tcp(&w.client).status()));
-    assert_eq!(before, rest(&w.a, &w.b, &w.others));
-    // The dial still goes, at a poll of the same time.
-    w.settle(1);
-    assert_eq!(
-        w.a.tcp(&w.client).status().unwrap().state,
-        State::Established
-    );
 }
 
 /// "error: connection does not exist" (RFC 9293 3.10.4, CLOSED).

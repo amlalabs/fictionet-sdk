@@ -564,7 +564,7 @@ fn arp_request_names_the_first_address_given() {
             if routes {
                 let gateway = Ipv4Address::new(10, 0, 0, 254);
                 net.set_routes(&[Route::new_ipv4_gateway(gateway)]).unwrap();
-                net.poll_maintenance(Instant::from_millis(ms));
+                let _ = net.poll_ingress_single(Instant::from_millis(ms), &mut super::NoFrames);
             }
             let to = IpAddress::v4(10, 0, 0, peer + if routes { 50 } else { 0 });
             let _ = net
@@ -605,7 +605,7 @@ fn settings_set_again_keep_the_wake_of_a_lookup() {
         |_, _| {},
         |net, now| {
             net.set_routes(&[]).unwrap();
-            net.poll_maintenance(now);
+            let _ = net.poll_ingress_single(now, &mut super::NoFrames);
         },
         |net, _| {
             net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
@@ -872,7 +872,7 @@ fn poll_at_says_now_when_new_routes_give_a_waiting_send_another_hop() {
     let far = IpAddress::v4(172, 16, 0, 0);
     goes_after(&[by(far, 16, 9)], IpAddress::v4(172, 16, 0, 1), |net| {
         net.set_routes(&[by(far, 16, 3)]).unwrap();
-        net.poll_maintenance(Instant::from_millis(5));
+        let _ = net.poll_ingress_single(Instant::from_millis(5), &mut super::NoFrames);
     });
 }
 

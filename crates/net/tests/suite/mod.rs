@@ -120,3 +120,26 @@ pub fn net_config_of(
     )
     .udp_ports(UdpPortSource::new([udp; 32]))
 }
+
+/// A device that has no frame and takes none. A poll of one frame on it
+/// moves the clock, applies the routes set and tells the sockets what the
+/// layers below owe them, and neither receives nor sends.
+pub struct NoFrames;
+
+impl fictionet_net::phy::Device for NoFrames {
+    fn capabilities(&self) -> fictionet_net::phy::DeviceCapabilities {
+        fictionet_net::phy::DeviceCapabilities::default()
+    }
+
+    fn receive(&mut self, _: fictionet_net::time::Instant) -> Option<&[u8]> {
+        None
+    }
+
+    fn release(&mut self) {}
+
+    fn transmit(&mut self, _: fictionet_net::time::Instant, _: usize) -> Option<&mut [u8]> {
+        None
+    }
+
+    fn send(&mut self) {}
+}

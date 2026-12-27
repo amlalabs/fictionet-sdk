@@ -516,13 +516,6 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         self.iface.poll_egress(now, device, &mut self.sockets)
     }
 
-    /// Runs the interface's maintenance at `now` and nothing else: moves
-    /// the clock, applies the routes set, and tells the sockets what the
-    /// layers below owe them.
-    pub fn poll_maintenance(&mut self, now: Instant) {
-        self.iface.poll_maintenance(now, &mut self.sockets);
-    }
-
     /// The hardware address.
     #[must_use]
     pub const fn hardware_addr(&self) -> HardwareAddress {

@@ -271,7 +271,9 @@ fn replacing_the_only_address_drops_the_waiting_echo_reply() {
             IpCidr::new(IpAddress::from(core::net::Ipv6Addr::from(address(2))), 64).unwrap(),
         ])
         .unwrap();
-    link.net.poll_maintenance(Instant::from_millis(6000));
+    let _ = link
+        .net
+        .poll_ingress_single(Instant::from_millis(6000), &mut super::NoFrames);
     assert_eq!(link.poll(6001), [Sent::Lookup(2)]);
     assert_eq!(
         link.net.poll_at(Instant::from_millis(6001)),

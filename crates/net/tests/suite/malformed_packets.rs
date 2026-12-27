@@ -354,7 +354,7 @@ fn malformed_corpus(medium: Medium) -> Vec<Vec<u8>> {
 
 /// Arbitrary malformed frames arriving on both IP and Ethernet media never
 /// panic through `poll`, `poll_ingress_single`, `poll_egress`,
-/// `poll_maintenance`, `poll_at`, or `poll_delay`, including with active TCP,
+/// `poll_at`, or `poll_delay`, including with active TCP,
 /// UDP and its pre-address receive path.
 #[test]
 fn malformed_frames_never_panic_on_ip_or_ethernet() {
@@ -395,7 +395,6 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
         for frame in malformed_corpus(medium) {
             rx.borrow_mut().push_back(frame.clone());
             let ts = Instant::from_millis(ms);
-            net.poll_maintenance(ts);
             let _ = net.poll_ingress_single(ts, &mut device);
             let _ = net.poll_egress(ts, &mut device);
             let _ = net.poll_at(ts);
@@ -419,7 +418,6 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
             Instant::from_micros(i64::MAX),
         ] {
             rx.borrow_mut().push_back(vec![0x45; 20]);
-            net.poll_maintenance(extreme);
             let _ = net.poll(extreme, &mut device);
             let _ = net.poll_at(extreme);
             let _ = net.poll_delay(extreme);

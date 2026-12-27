@@ -582,18 +582,19 @@ fn same_ms_sync6_unblocks_a_deferred_tcp_socket_and_gives_udp_the_address() {
 
 #[test]
 fn split_poll_ingress_ra_and_maintenance_dad_wake_deferred_v6_socket() {
-    // Part 1: poll_maintenance(1000 ms) finishes DAD and runs sync6() (bumping
+    // Part 1: a poll of no frame at 1000 ms finishes DAD and runs sync6() (bumping
     // config_gen); poll_egress(1000 ms) at the exact same timestamp must wake
     // the deferred socket via sync_sockets_slow -> link_resolved_cold.
     let mut w = World::new(Medium::Ethernet);
     let _client = connect(&mut w.a, IpEndpoint::from((v6(B), 80)), (v6(A), 10001));
     w.a.poll(Instant::from_millis(0), &mut w.da);
     w.log.borrow_mut().clear();
-    w.a.poll_maintenance(Instant::from_millis(1000));
+    let _ =
+        w.a.poll_ingress_single(Instant::from_millis(1000), &mut super::NoFrames);
     w.a.poll_egress(Instant::from_millis(1000), &mut w.da);
     assert!(
         w.log.borrow().iter().any(|f| is_ns_from_a_for(f, B)),
-        "poll_maintenance(1000) + poll_egress(1000) must wake deferred IPv6 socket"
+        "a poll of no frame and poll_egress at 1000 ms must wake deferred IPv6 socket"
     );
 
     // Part 2: at t=1500 ms, a UDP datagram to on-link router fe80::ff is
