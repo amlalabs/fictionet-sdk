@@ -1,6 +1,4 @@
 import DnsEngine.Lemmas.Responder.Store.AddRecord2
-import DnsEngine.Effect.Responder.Store.DataBelow
-import DnsEngine.Effect.Responder.Store.ZonePlaceOk
 import DnsEngine.Effect.Responder.Store.ZoneRows
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
@@ -94,89 +92,6 @@ theorem good_of_view {config : responder.Config} {s s' : responder.Server M Z R 
     simp only [hzr] at hp ⊢
     rw [hzo p _ (List.getElem_mem hp)]
     exact hapex p hp hw
-
-/-- With no zone skipped, `data_below` ignores NS and DS rows owned by the name. -/
-theorem data_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (x : Slice U8)
-    (a : Usize) (cls : U16) (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
-    (hy0 : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest) :
-    ∃ b, responder.store.Server.data_below MI s x a cls none true = ok b ∧
-      (b = false → ∀ j (hj : j < (recordRows MI s).length) y,
-        rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
-        ((recordRows MI s)[j]'hj).class = cls → Dns.Name.AtOrBelow y.name n →
-        (((recordRows MI s)[j]'hj).kind = responder.store.NS ∨
-          ((recordRows MI s)[j]'hj).kind = responder.store.DS) ∧ Dns.Name.Equiv y.name n) := by
-  obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
-  obtain ⟨b, hs, hiff⟩ := DnsEffect.Responder.Store.Scan.build_bool
-    (go := DnsEffect.Responder.Store.DataBelow.Pass MI s x a cls none true)
-    (hit := fun i v => v = true ∧ DnsEffect.Responder.Store.DataBelow.Hit MI s x a cls none true i)
-    (fun j => ∃ y, RowHit MI s (fun r y => r.class = cls ∧ Dns.Name.AtOrBelow y.name n ∧
-      ¬ ((r.kind = responder.store.NS ∨ r.kind = responder.store.DS) ∧ Dns.Name.Equiv y.name n)) j y)
-    (n := s.records_len.val) (by scalar_tac)
-    (by
-      intro i hi
-      obtain ⟨hil, y, hrec, hy⟩ := row_view MI hlaw hg i hi
-      obtain ⟨bb, hbb, hbbv⟩ := DnsEngineNames.zones_below_rfc oc x _ a y.name n _ _
-        hy.owner.1 hv (drop_of_nameAt oc hov hy.owner) hy0
-      obtain ⟨sn, hsn, hsnv⟩ := DnsEngineNames.zones_same_name_rfc oc x _ a y.name n _ _
-        hy.owner.1 hv (drop_of_nameAt oc hov hy.owner) hy0
-      by_cases hc : ((recordRows MI s)[i.val]'hil).class = cls
-      · have hcond : (DnsEffect.Responder.Store.otherZone none ((recordRows MI s)[i.val]'hil) &&
-            (((recordRows MI s)[i.val]'hil).class = cls)) = true := by
-          simp [DnsEffect.Responder.Store.otherZone, hc]
-        cases bb
-        · refine .next (goes := .notBelow hrec hcond hoc hbb) (fails := ?_)
-          rintro ⟨y', hm⟩
-          obtain ⟨-, hab, -⟩ := hm.hit
-          have hy' := hm.rr
-          rw [hy.rr, Option.some.injEq] at hy'; subst hy'
-          exact absurd (hbbv.mpr hab) (by simp)
-        · by_cases hk : (((recordRows MI s)[i.val]'hil).kind = responder.store.NS ∨
-              ((recordRows MI s)[i.val]'hil).kind = responder.store.DS) ∧ sn = true
-          · have hskip : (true && ((decide (((recordRows MI s)[i.val]'hil).kind = responder.store.NS) ||
-                decide (((recordRows MI s)[i.val]'hil).kind = responder.store.DS)) && sn)) = true := by
-              simpa only [Bool.true_and, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] using hk
-            refine .next (goes := .cut hrec hcond hoc hbb hsn hskip) (fails := ?_)
-            rintro ⟨y', hm⟩
-            obtain ⟨-, -, hno⟩ := hm.hit
-            have hy' := hm.rr
-            rw [hy.rr, Option.some.injEq] at hy'; subst hy'
-            exact hno ⟨hk.1, hsnv.mp hk.2⟩
-          · have hcount : (true && ((decide (((recordRows MI s)[i.val]'hil).kind = responder.store.NS) ||
-                decide (((recordRows MI s)[i.val]'hil).kind = responder.store.DS)) && sn)) ≠ true := by
-              intro hskip
-              apply hk
-              simpa only [Bool.true_and, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] using hskip
-            exact .found (holds := ⟨y, { lt := hil, rr := hy.rr,
-                                         hit := ⟨hc, hbbv.mp rfl, fun ⟨hk1, he⟩ => hk ⟨hk1, hsnv.mpr he⟩⟩ }⟩)
-              (v := true) (stops := ⟨rfl, .mk hrec hcond hoc hbb hsn hcount⟩) (ne := by simp)
-      · refine .next (goes := .other hrec (by simp [DnsEffect.Responder.Store.otherZone, hc])) (fails := ?_)
-        rintro ⟨y', hm⟩
-        exact hc hm.hit.1)
-  refine ⟨b, (DnsEffect.Responder.Store.data_below_effect MI s x a cls none true b).mpr hs,
-    fun hbf j hj y hy hc hab => ?_⟩
-  by_contra hno
-  have := hiff.mpr ⟨j, lt_records MI hg hj, y, { lt := hj, rr := hy, hit := ⟨hc, hab, hno⟩ }⟩
-  rw [hbf] at this; cases this
-
-/-- A successful `zone_place_ok` permits only exact-origin NS and DS rows of the class. -/
-theorem zone_place_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s)
-    (origin : Slice U8) (cls : U16) (n : Dns.Name) (hv : Dns.Name.Valid n) (hx : wireOf origin.val = n.flat)
-    (h : responder.store.Server.zone_place_ok MI s origin cls = ok (.Ok ())) :
-    ∀ j (hj : j < (recordRows MI s).length) y,
-      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
-      ((recordRows MI s)[j]'hj).class = cls → Dns.Name.AtOrBelow y.name n →
-      (((recordRows MI s)[j]'hj).kind = responder.store.NS ∨
-          ((recordRows MI s)[j]'hj).kind = responder.store.DS) ∧ Dns.Name.Equiv y.name n := by
-  have hy0 : (origin.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
-      n.flat ++ [] := by simpa [wireOf] using hx
-  obtain ⟨b, hb, hbv⟩ := data_below_spec MI hlaw hg origin 0#usize cls n [] hv hy0
-  have hfalse : responder.store.Server.data_below MI s origin 0#usize cls none true = ok false →
-      b = false := fun hd => by rw [hb, ok.injEq] at hd; exact hd
-  match (DnsEffect.Responder.Store.zone_place_ok_effect MI s origin cls _).mp h with
-  | .topClear (data := data) .. => exact hbv (hfalse data)
-  | .delegatedClear (data := data) .. => exact hbv (hfalse data)
 
 /-- What `zone_rows` leaves when it writes the zone row and the SOA row, with
 the SOA RDATA at `dat`. -/
@@ -487,11 +402,8 @@ theorem new_zone_good {config : responder.Config}
     (hcls : 1 ≤ cls.val ∧ cls.val < 254) (httl : soa_ttl.val < 2 ^ 31)
     (hblk0 : ∀ br ∈ blockedRows MI s, ∀ m,
       NameAt (octetsOf MI s) s.octets_len.val br.name.val br.len.val m → ¬ Dns.Name.AtOrBelow on m)
-    (hpl : ∀ j (hj : j < (recordRows MI s).length) y,
-      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
-      ((recordRows MI s)[j]'hj).class = cls → Dns.Name.AtOrBelow y.name on →
-      (((recordRows MI s)[j]'hj).kind = responder.store.NS ∨
-          ((recordRows MI s)[j]'hj).kind = responder.store.DS) ∧ Dns.Name.Equiv y.name on)
+    (hP : DnsResponderStoreShare.Place (DnsResponderRun.zoneRows MI s).length (orgOf MI s) (clOf MI s)
+      (zoneRRs MI s) (cutsAt MI s) (fin16 cls) on)
     (hzroom : s.zones_len.val < (listOf MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst s.arenas.zones).length)
     (hrroom : s.records_len.val <
       (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length)
@@ -687,23 +599,12 @@ theorem new_zone_good {config : responder.Config}
     have hno : ∀ a ∈ (dataOf MI s).held, ¬ Dns.SameRRSet a x := by
       intro a ha hab
       obtain ⟨j, y, hm⟩ := (held_iff MI s (fun y => y = a)).mp ⟨a, ha, rfl⟩
-      have hj := hm.lt; have hy := hm.rr
       obtain rfl : y = a := hm.hit
       have hsf := sameRRSet_iff.mp hab
-      have he := hsf.owner; have hc := hsf.rclass; have ht := hsf.type
-      obtain ⟨hyt, hyc, -⟩ := rrOf_fields hy
-      have hjc : ((recordRows MI s)[j]'hj).class = cls := fin16_inj (by rw [← hyc]; exact hc)
-      obtain ⟨hk, -⟩ := hpl j hj y hy hjc (below_of_eqv he)
-      have : fin16 ((recordRows MI s)[j]'hj).kind = fin16 responder.store.SOA := by rw [← hyt]; exact ht
-      rcases hk with hk | hk
-      · rw [hk] at this
-        have := congrArg Fin.val this
-        rw [fin16_val, fin16_val, NS_val, SOA_val] at this
-        cases this
-      · rw [hk] at this
-        have := congrArg Fin.val this
-        rw [fin16_val, fin16_val, DS_val, SOA_val] at this
-        cases this
+      have := hP.type_at (base_of MI (hg.toW MI none)) (zone_of_row MI (hg.toW MI none) hm.lt).1
+        ((mem_zoneRRs MI s _ y).mpr ⟨j, hm.lt, rfl, hm.rr⟩) hsf.rclass hsf.owner
+      rw [hsf.type, show x.type = fin16 responder.store.SOA from rfl, fin16_val, SOA_val] at this
+      simp [Dns.RRType.ns] at this
     intro a ha b hb hab
     simp only [List.mem_append, List.mem_singleton] at ha hb
     rcases ha with ha | rfl <;> rcases hb with hb | rfl
@@ -716,39 +617,9 @@ theorem new_zone_good {config : responder.Config}
     have hsoaOrig : ∀ p (hp : p < (DnsResponderRun.zoneRows MI s).length),
         ((DnsResponderRun.zoneRows MI s)[p]).class = cls →
         ¬ Dns.Name.Equiv (zoneOf MI s p (DnsResponderRun.zoneRows MI s)[p]).1.origin on := by
-      intro p hp hpc he
-      have hzz := hzrows p hp
-      obtain ⟨n, hn⟩ := hzz.origin
-      obtain ⟨r, hsr⟩ := hzz.soa
-      have hr := hsr.row_eq; have hrz := hsr.zone_eq; have hrk := hsr.kind_soa
-      have hro := hsr.owner_eq; have hrol := hsr.owner_len_eq
-      obtain ⟨hlt, hre⟩ := List.getElem?_eq_some_iff.mp hr
-      obtain ⟨y, hy⟩ := hrowsOk r (by rw [← hre]; exact List.getElem_mem hlt)
-      have hyn : y.name = n := by
-        have := hy.owner; rw [hro, hrol] at this; exact nameAt_unique this hn
-      have hzo : (zoneOf MI s p (DnsResponderRun.zoneRows MI s)[p]).1.origin = n := by
-        simp only [zoneOf, nameAt_of hn]; rfl
-      rw [hzo] at he
-      have hrc : r.class = cls := by
-        have := hy.zone
-        rw [hrz, List.getElem?_eq_getElem hp, Option.map_some, Option.some.injEq] at this
-        rw [← this, hpc]
-      have hy' : rrOf (octetsOf MI s)
-          ((recordRows MI s)[((DnsResponderRun.zoneRows MI s)[p]).soa.val]'hlt) = some y := by
-        rw [hre]; exact hy.rr
-      have hjc : ((recordRows MI s)[((DnsResponderRun.zoneRows MI s)[p]).soa.val]'hlt).class = cls := by
-        rw [hre]; exact hrc
-      obtain ⟨hk, -⟩ := hpl _ hlt y hy' hjc (below_of_eqv (by rw [hyn]; exact he))
-      rw [hre] at hk
-      rcases hk with hns | hds
-      · have hkind := congrArg UScalar.val hns
-        rw [NS_val] at hkind
-        rw [hkind] at hrk
-        simp [Dns.RRType.soa] at hrk
-      · have hkind := congrArg UScalar.val hds
-        rw [DS_val] at hkind
-        rw [hkind] at hrk
-        simp [Dns.RRType.soa] at hrk
+      intro p hp hpc
+      rw [← orgOf_eq MI s hp]
+      exact hP.fresh p hp (by rw [clOf_eq MI s hp, hpc])
     have hi' : i < (DnsResponderRun.zoneRows MI s).length + 1 := by rw [hzr'] at hi; simpa using hi
     have hj' : j < (DnsResponderRun.zoneRows MI s).length + 1 := by rw [hzr'] at hj; simpa using hj
     have hlast : (DnsResponderRun.zoneRows MI s1')[(DnsResponderRun.zoneRows MI s).length]'(by
@@ -791,48 +662,6 @@ theorem new_zone_good {config : responder.Config}
       exact hw (by rw [show p = s.zones_len.val by omega])
     rw [hzget p hpz, hzoOld p _ (List.getElem_mem hpz) (by rw [hzl0] at hpz; omega)]
     exact ((zoneRules_iff _ _ _).mp (hzones _ (zoneOf_mem MI s p hpz))).1
-
-open Classical in
-/-- How many indices below `a` meet `P`. -/
-noncomputable def matchCount (P : Nat → Prop) : Nat → Nat
-  | 0 => 0
-  | a + 1 => matchCount P a + if P a then 1 else 0
-
-theorem matchCount_succ_pos (P : Nat → Prop) (a : Nat) (h : P a) :
-    matchCount P (a + 1) = matchCount P a + 1 := by
-  simp [matchCount, h]
-
-theorem matchCount_succ_neg (P : Nat → Prop) (a : Nat) (h : ¬ P a) :
-    matchCount P (a + 1) = matchCount P a := by
-  simp [matchCount, h]
-
-theorem matchCount_mono (P : Nat → Prop) (a b : Nat) (h : a ≤ b) : matchCount P a ≤ matchCount P b := by
-  induction b with
-  | zero =>
-    have : a = 0 := by omega
-    subst this
-    exact le_refl _
-  | succ b ih =>
-    rcases Nat.lt_or_eq_of_le h with h' | h'
-    · have h1 := ih (by omega)
-      have h2 : matchCount P b ≤ matchCount P (b + 1) := by
-        by_cases hp : P b
-        · have := matchCount_succ_pos P b hp; omega
-        · have := matchCount_succ_neg P b hp; omega
-      omega
-    · subst h'
-      exact le_refl _
-
-theorem matchCount_congr (P Q : Nat → Prop) (a : Nat) (h : ∀ j, j < a → (P j ↔ Q j)) :
-    matchCount P a = matchCount Q a := by
-  induction a with
-  | zero => rfl
-  | succ a ih =>
-    have e := ih (fun j hj => h j (by omega))
-    by_cases hp : P a
-    · rw [matchCount_succ_pos P a hp, matchCount_succ_pos Q a ((h a (by omega)).mp hp), e]
-    · rw [matchCount_succ_neg P a hp, matchCount_succ_neg Q a (fun hq => hp ((h a (by omega)).mpr hq)), e]
-
 
 end AddZone
 

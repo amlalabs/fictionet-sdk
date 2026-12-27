@@ -95,7 +95,7 @@ def responder.store.Server.add_zone
                 let self2 ←
                   responder.store.Server.mirror_cut MemoryInst
                     { self1 with zones_len := i4, records_len := i5 }
-                    self.zones_len
+                    self.zones_len origin «class»
                 let (r1, self3) ←
                   responder.store.Server.add_record MemoryInst self2
                     self.zones_len ns

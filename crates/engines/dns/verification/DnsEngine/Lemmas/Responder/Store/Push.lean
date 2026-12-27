@@ -84,11 +84,6 @@ theorem push_row_spec (hlaw : DnsResponderArena.MemoryLawful MI) (s s' : respond
     rw [hl] at hroom
     exact absurd (by simpa using hroom) hno
 
-theorem sameRRSet_symm {a b : Dns.RR} (h : Dns.SameRRSet a b) : Dns.SameRRSet b a := by
-  have hf := sameRRSet_iff.mp h
-  exact sameRRSet_iff.mpr { owner := eqv_symm hf.owner, rclass := hf.rclass.symm, type := hf.type.symm,
-                            covered := hf.covered.symm, nxt := fun ht => (hf.nxt (hf.type ▸ ht)).symm }
-
 /-- One more row the code accepted, written at the count, keeps the invariant. -/
 theorem good_pushed {config : responder.Config}
     {s s' : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s)

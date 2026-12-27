@@ -25,6 +25,11 @@ structure RRSetFields (a b : Dns.RR) : Prop where
 theorem sameRRSet_iff {a b : Dns.RR} : Dns.SameRRSet a b ↔ RRSetFields a b :=
   (rrsetFields_iff a b).symm
 
+theorem sameRRSet_symm {a b : Dns.RR} (h : Dns.SameRRSet a b) : Dns.SameRRSet b a :=
+  have hf := sameRRSet_iff.mp h
+  sameRRSet_iff.mpr { owner := Eq.symm hf.owner, rclass := hf.rclass.symm, type := hf.type.symm,
+                      covered := hf.covered.symm, nxt := fun ht => (hf.nxt (hf.type ▸ ht)).symm }
+
 /-- Every RR is the same RR as itself. -/
 theorem sameRR_refl (a : Dns.RR) : Dns.SameRR a a :=
   ⟨sameRRSet_iff.mpr { owner := rfl, rclass := rfl, type := rfl, covered := rfl, nxt := fun _ => rfl }, rfl⟩

@@ -98,6 +98,13 @@ const MX: u16 = 15;
 const TXT: u16 = 16;
 const AAAA: u16 = 28;
 const DNAME: u16 = 39;
+const DS: u16 = 43;
+
+/// The data of a DS record: a key tag, an algorithm and a SHA-256 digest.
+const DS_DATA: [u8; 36] = [
+    0x30, 0x39, 8, 2, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+    22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+];
 
 /// example.: SOA, NS ns1.example. (with its A), www A, alias CNAME www,
 /// mail MX, *.wild A, a.b.ent A (b.ent an empty non-terminal), d DNAME
@@ -833,11 +840,6 @@ fn child_zone_shares_the_cut() {
 /// order does.
 #[test]
 fn child_zone_after_the_parents_ds() {
-    const DS: u16 = 43;
-    let ds = [
-        0x30, 0x39, 8, 2, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
-        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
-    ];
     let parent = name("example.");
     let origin = name("sub.example.");
     let mut replies = Vec::new();
@@ -855,7 +857,7 @@ fn child_zone_after_the_parents_ds() {
         s.add_record(z, rec(&origin, NS, 3600, &name("ns.sub.example.")))
             .unwrap();
         if ds_first {
-            s.add_record(z, rec(&origin, DS, 3600, &ds))
+            s.add_record(z, rec(&origin, DS, 3600, &DS_DATA))
                 .expect("DS at the cut");
         }
         let c = s
@@ -868,7 +870,7 @@ fn child_zone_after_the_parents_ds() {
             )
             .expect("the child, with the parent's DS at its apex");
         if !ds_first {
-            s.add_record(z, rec(&origin, DS, 3600, &ds))
+            s.add_record(z, rec(&origin, DS, 3600, &DS_DATA))
                 .expect("DS at the cut");
         }
         s.add_record(c, rec(&name("host.sub.example."), A, 60, &[192, 0, 2, 11]))
@@ -884,6 +886,98 @@ fn child_zone_after_the_parents_ds() {
         replies.push((r.flags, r.answer, r.authority, host.answer));
     }
     assert_eq!(replies[0], replies[1]);
+}
+
+/// A zone is added before or after its parent: a parent, a child and a
+/// grandchild answer the same in each order. A zone added above others
+/// delegates those directly inside it, with their apex NS records (RFC 1034
+/// section 4.2.1).
+#[test]
+fn a_zone_is_added_before_or_after_its_parent() {
+    let zones = ["example.", "sub.example.", "deep.sub.example."];
+    let mut replies = Vec::new();
+    for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 1, 0]] {
+        let mut s = server();
+        let mut index = [None; 3];
+        for at in order {
+            let ns = |of: usize| name(&format!("ns.{}", zones[of]));
+            let origin = name(zones[at]);
+            let z = s
+                .add_zone(
+                    &origin,
+                    1,
+                    3600,
+                    &soa(&format!("ns.{}", zones[at]), 300),
+                    rec(&origin, NS, 3600, &ns(at)),
+                )
+                .unwrap_or_else(|e| panic!("{order:?}, {}: {e:?}", zones[at]));
+            index[at] = Some(z);
+            s.add_record(z, rec(&ns(at), A, 3600, &[192, 0, 2, 1]))
+                .expect("address");
+            // Each zone delegates the next one down.
+            if at < 2 {
+                s.add_record(z, rec(&name(zones[at + 1]), NS, 3600, &ns(at + 1)))
+                    .expect("cut");
+            }
+        }
+        for (at, z) in index.into_iter().enumerate().take(2) {
+            let child = name(zones[at + 1]);
+            s.add_record(z.expect("added"), rec(&child, DS, 3600, &DS_DATA))
+                .expect("DS at the cut");
+        }
+        let mut got = Vec::new();
+        for z in zones {
+            for (q, kind) in [
+                (z.to_owned(), NS),
+                (z.to_owned(), DS),
+                (format!("no.{z}"), A),
+            ] {
+                let r = udp(&mut s, &q, kind);
+                got.push((r.flags, r.answer, r.authority));
+            }
+        }
+        replies.push(got);
+    }
+    for r in &replies {
+        assert_eq!(*r, replies[0]);
+    }
+}
+
+/// A zone added above others delegates only the zones directly inside it:
+/// a DS record (RFC 4034 section 5: only at a cut) is taken there and not at
+/// a zone further down. Without room for those NS records it is refused.
+#[test]
+fn a_parent_delegates_the_zones_directly_inside() {
+    let zone = |s: &mut Server<Heap>, origin: &str| {
+        let ns = name("ns.elsewhere.");
+        let at = name(origin);
+        let soa = soa("ns.elsewhere.", 300);
+        s.add_zone(&at, 1, 3600, &soa, rec(&at, NS, 3600, &ns))
+    };
+    let mut s = server();
+    for inner in ["b.sub.example.", "sub.example.", "other.example."] {
+        zone(&mut s, inner).expect(inner);
+    }
+    let z = zone(&mut s, "example.").expect("the parent");
+    for (at, taken) in [
+        ("sub.example.", Ok(())),
+        ("other.example.", Ok(())),
+        ("b.sub.example.", Err(Refusal::Outside)),
+    ] {
+        assert_eq!(s.add_record(z, rec(&name(at), DS, 3600, &DS_DATA)), taken);
+    }
+
+    let mut s = server();
+    let inner = zone(&mut s, "sub.example.").expect("the child");
+    // 256 records in all: two are held, and the parent needs four.
+    for i in 0..251u8 {
+        s.add_record(
+            inner,
+            rec(&name("host.sub.example."), A, 60, &[192, 0, 2, i]),
+        )
+        .expect("address");
+    }
+    assert_eq!(zone(&mut s, "example."), Err(Refusal::NoRoom));
 }
 
 /// RFC 1035 section 4.2.1, RFC 2181 section 6.1: the NS record a zone is
@@ -946,11 +1040,6 @@ fn a_zone_is_added_with_its_apex_ns() {
 /// NS record later puts a held DS below a cut.
 #[test]
 fn ds_records_are_only_at_cuts() {
-    const DS: u16 = 43;
-    let ds = [
-        0x30, 0x39, 8, 2, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
-        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
-    ];
     let mut s = server();
     let origin = name("example.");
     let z = s
@@ -964,12 +1053,12 @@ fn ds_records_are_only_at_cuts() {
         .expect("zone");
     let www = name("www.example.");
     assert_eq!(
-        s.add_record(z, rec(&origin, DS, 3600, &ds)),
+        s.add_record(z, rec(&origin, DS, 3600, &DS_DATA)),
         Err(Refusal::Outside),
         "DS at the zone's own apex"
     );
     assert_eq!(
-        s.add_record(z, rec(&www, DS, 3600, &ds)),
+        s.add_record(z, rec(&www, DS, 3600, &DS_DATA)),
         Err(Refusal::Outside),
         "DS where there is no cut"
     );
@@ -978,11 +1067,11 @@ fn ds_records_are_only_at_cuts() {
         .expect("the cut");
     let under = name("x.b.a.example.");
     assert_eq!(
-        s.add_record(z, rec(&under, DS, 3600, &ds)),
+        s.add_record(z, rec(&under, DS, 3600, &DS_DATA)),
         Err(Refusal::Outside),
         "DS below a cut"
     );
-    s.add_record(z, rec(&cut, DS, 3600, &ds))
+    s.add_record(z, rec(&cut, DS, 3600, &DS_DATA))
         .expect("DS at the cut");
     let above = name("a.example.");
     assert_eq!(

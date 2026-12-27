@@ -8,9 +8,9 @@ and the NS record `ns` at the origin. In order: an invalid origin is refused
 (`Name`); a CLASS of 0 or 254 and up, a TTL of 2^31 and up, or `ns` not an
 NS record owned by the origin (`Data`); a blocked origin (`Blocked`); the
 place checks (`zone_place_ok`) pass on their refusal; the arenas must have
-room for the zone and its 3 rows plus the cut it shares (`cut_rows`,
+room for the zone and its 3 rows plus the cuts it shares (`cut_rows`,
 `NoRoom`). Then the zone and SOA rows are written (`zone_rows`; on a
-refusal `octets_len` is set back), the zone and SOA row counted, the cut's
+refusal `octets_len` is set back), the zone and SOA row counted, the cuts'
 NS rows copied in (`mirror_cut`) and `ns` added (`add_record`; on a refusal
 the counts and `octets_len` are set back). `add_zone_effect` states it as
 `AddZone.Run`. -/
@@ -33,7 +33,7 @@ inductive AddZone.Placed (s : responder.Server M Z R B O S X) (origin : Slice U8
       (place : responder.store.Server.zone_place_ok MI s origin «class» =
         ok (core.result.Result.Ok ()))
 
-/-- The rows the zone needs (`n`: 3 and the cut it shares) against the
+/-- The rows the zone needs (`n`: 3 and the cuts it shares) against the
 arenas' room: `fits` false when they fit. -/
 inductive AddZone.Room (s : responder.Server M Z R B O S X) (origin : Slice U8) («class» : U16) :
     Bool → Prop
@@ -45,7 +45,7 @@ inductive AddZone.Room (s : responder.Server M Z R B O S X) (origin : Slice U8) 
       (verdict : ((s.zones_len >= Slice.len zs) || (m > Slice.len rs)) = full) :
       AddZone.Room s origin «class» full
 
-/-- The zone and SOA rows written (`zone_rows`), counted, and the cut's NS
+/-- The zone and SOA rows written (`zone_rows`), counted, and the cuts' NS
 rows copied in (`mirror_cut`), leaving `s2`. -/
 inductive AddZone.Made (s : responder.Server M Z R B O S X) (origin : Slice U8) («class» : U16)
     (soa_ttl : U32) (soa : Slice U8) : responder.Server M Z R B O S X → Prop
@@ -54,7 +54,7 @@ inductive AddZone.Made (s : responder.Server M Z R B O S X) (origin : Slice U8) 
         ok (core.result.Result.Ok u, s1))
       (zones : s.zones_len + 1#usize = ok z1) (records : s.records_len + 1#usize = ok n1)
       (mirror : responder.store.Server.mirror_cut MI { s1 with zones_len := z1, records_len := n1 }
-        s.zones_len = ok s2) :
+        s.zones_len origin «class» = ok s2) :
       AddZone.Made s origin «class» soa_ttl soa s2
 
 /-- What `add_zone` answers and the server it leaves. -/
