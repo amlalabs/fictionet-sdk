@@ -124,8 +124,8 @@ const LAST: Route4 = Route4 {
 
 /// Adds `PERMANENT` and `LAST`, before the call whose clock is checked.
 fn add_routes(l: &mut Ip<Heap>) {
-    assert!(l.host.add_route4(PERMANENT));
-    assert!(l.host.add_route4(LAST));
+    assert!(l.host.add_route4(0, PERMANENT));
+    assert!(l.host.add_route4(0, LAST));
 }
 
 /// IP's clock is exactly `FAR - 1`: a send off the link goes through

@@ -1970,19 +1970,25 @@ fn oversized_arenas_respect_address_and_route_limits() {
     };
     assert!(l.host.add4(first4));
     assert!(l.host.add6(first6));
-    assert!(l.host.add_route4(route4));
-    assert!(l.host.add_route6(route6));
+    assert!(l.host.add_route4(0, route4));
+    assert!(l.host.add_route6(0, route6));
     let added = [
         l.host.add4(second4),
         l.host.add6(second6),
-        l.host.add_route4(Route4 {
-            prefix: 0xc633_6400,
-            ..route4
-        }),
-        l.host.add_route6(Route6 {
-            prefix: 0x2001_0db8_ffff_0000_0000_0000_0000_0000,
-            ..route6
-        }),
+        l.host.add_route4(
+            0,
+            Route4 {
+                prefix: 0xc633_6400,
+                ..route4
+            },
+        ),
+        l.host.add_route6(
+            0,
+            Route6 {
+                prefix: 0x2001_0db8_ffff_0000_0000_0000_0000_0000,
+                ..route6
+            },
+        ),
     ];
     assert_eq!(added, [false; 4]);
     assert_eq!(l.host.addresses4(), &[first4]);
@@ -2125,18 +2131,24 @@ fn static_routes4_lpm_and_expiry() {
         gateway4: gw_default,
         ..Config::new(1500)
     });
-    assert!(l.host.add_route4(Route4 {
-        prefix: 0xc0a8_0000,
-        prefix_len: 16,
-        gateway: gw_16,
-        expires_at: u64::MAX,
-    }));
-    assert!(l.host.add_route4(Route4 {
-        prefix: 0xc0a8_0500,
-        prefix_len: 24,
-        gateway: gw_24,
-        expires_at: 1000,
-    }));
+    assert!(l.host.add_route4(
+        0,
+        Route4 {
+            prefix: 0xc0a8_0000,
+            prefix_len: 16,
+            gateway: gw_16,
+            expires_at: u64::MAX,
+        }
+    ));
+    assert!(l.host.add_route4(
+        0,
+        Route4 {
+            prefix: 0xc0a8_0500,
+            prefix_len: 24,
+            gateway: gw_24,
+            expires_at: 1000,
+        }
+    ));
     l.host.set_now(500);
     assert_eq!(l.host.next_hop4(0xc0a8_0509), Some(Address::v4(gw_24)));
     assert_eq!(l.host.next_hop4(0xc0a8_0609), Some(Address::v4(gw_16)));
@@ -2192,7 +2204,7 @@ fn a_default_route_is_passed_over_only_when_its_router_is_silent() {
     ];
     let mut l = ip();
     for route in table {
-        assert!(l.host.add_route4(route));
+        assert!(l.host.add_route4(0, route));
     }
     l.host.set_now(500);
     let hop = |l: &Ip<Heap>, to| l.host.next_hop4_v4_at(to, l.host.now);
@@ -2213,7 +2225,7 @@ fn a_default_route_is_passed_over_only_when_its_router_is_silent() {
     assert_eq!(hop(&l, far), Some(a));
     l.host.clear_routes4();
     for route in table {
-        assert!(l.host.add_route4(route));
+        assert!(l.host.add_route4(1000, route));
     }
     assert_eq!(hop(&l, far), Some(a), "set anew");
 }
@@ -2225,12 +2237,15 @@ fn a_silent_router_is_judged_by_the_time_of_the_notice() {
     let [a, b, c] = [0x0a00_0002, 0x0a00_0003, 0x0a00_0004];
     let mut l = ip();
     for (gateway, expires_at) in [(a, 1000), (b, u64::MAX), (c, u64::MAX)] {
-        assert!(l.host.add_route4(Route4 {
-            prefix: 0,
-            prefix_len: 0,
-            gateway,
-            expires_at,
-        }));
+        assert!(l.host.add_route4(
+            0,
+            Route4 {
+                prefix: 0,
+                prefix_len: 0,
+                gateway,
+                expires_at,
+            }
+        ));
     }
     l.host.set_now(999);
     unresolved_at(&mut l, 1000, b, true);
@@ -2242,18 +2257,24 @@ fn static_routes6_lpm_and_expiry() {
     let mut l = ip();
     let gw_32 = 0xfe80_0000_0000_0000_0000_0000_0000_0032;
     let gw_48 = 0xfe80_0000_0000_0000_0000_0000_0000_0048;
-    assert!(l.host.add_route6(Route6 {
-        prefix: 0x2001_0db8_0000_0000_0000_0000_0000_0000,
-        prefix_len: 32,
-        gateway: gw_32,
-        expires_at: u64::MAX,
-    }));
-    assert!(l.host.add_route6(Route6 {
-        prefix: 0x2001_0db8_abcd_0000_0000_0000_0000_0000,
-        prefix_len: 48,
-        gateway: gw_48,
-        expires_at: 2000,
-    }));
+    assert!(l.host.add_route6(
+        0,
+        Route6 {
+            prefix: 0x2001_0db8_0000_0000_0000_0000_0000_0000,
+            prefix_len: 32,
+            gateway: gw_32,
+            expires_at: u64::MAX,
+        }
+    ));
+    assert!(l.host.add_route6(
+        0,
+        Route6 {
+            prefix: 0x2001_0db8_abcd_0000_0000_0000_0000_0000,
+            prefix_len: 48,
+            gateway: gw_48,
+            expires_at: 2000,
+        }
+    ));
     let dst = 0x2001_0db8_abcd_0001_0000_0000_0000_0005;
     assert_eq!(l.host.next_hop6_at(dst, 1999), Some(Address::v6(gw_48)));
     assert_eq!(l.host.next_hop6_at(dst, 2000), Some(Address::v6(gw_32)));
@@ -2277,12 +2298,15 @@ fn any_ip_accepts_routed_unicast_v4_and_v6() {
     l.set_any_ip(0, true);
     // Still dropped without a route pointing to our own address.
     assert!(matches!(arrive4(&mut l, &pkt4), Arrival::Done));
-    assert!(l.host.add_route4(Route4 {
-        prefix: 0xc633_6400,
-        prefix_len: 24,
-        gateway: ME,
-        expires_at: u64::MAX,
-    }));
+    assert!(l.host.add_route4(
+        0,
+        Route4 {
+            prefix: 0xc633_6400,
+            prefix_len: 24,
+            gateway: ME,
+            expires_at: u64::MAX,
+        }
+    ));
     // Now accepted as unicast!
     assert!(matches!(arrive4(&mut l, &pkt4), Arrival::Up(_)));
     // Link-layer broadcast still rejected (RFC 1122 3.3.6).
@@ -2299,12 +2323,15 @@ fn any_ip_accepts_routed_unicast_v4_and_v6() {
     let remote_v6 = 0x2001_0db8_9999_0000_0000_0000_0000_0007;
     let pkt6 = v6(17, YOU6, remote_v6, b"hello6");
     assert!(matches!(arrive6(&mut l, &pkt6), Arrival::Done));
-    assert!(l.host.add_route6(Route6 {
-        prefix: 0x2001_0db8_9999_0000_0000_0000_0000_0000,
-        prefix_len: 48,
-        gateway: ME6,
-        expires_at: u64::MAX,
-    }));
+    assert!(l.host.add_route6(
+        0,
+        Route6 {
+            prefix: 0x2001_0db8_9999_0000_0000_0000_0000_0000,
+            prefix_len: 48,
+            gateway: ME6,
+            expires_at: u64::MAX,
+        }
+    ));
     assert!(matches!(arrive6(&mut l, &pkt6), Arrival::Up(_)));
 }
 
@@ -2317,20 +2344,26 @@ fn any_ip_takes_nothing_through_an_expired_route() {
     l.set_any_ip(0, true);
     let remote_v4 = 0xc633_6405;
     let pkt4 = v4(17, YOU, remote_v4, b"hello");
-    assert!(l.host.add_route4(Route4 {
-        prefix: 0xc633_6400,
-        prefix_len: 24,
-        gateway: ME,
-        expires_at: 2000,
-    }));
+    assert!(l.host.add_route4(
+        0,
+        Route4 {
+            prefix: 0xc633_6400,
+            prefix_len: 24,
+            gateway: ME,
+            expires_at: 2000,
+        }
+    ));
     let remote_v6 = 0x2001_0db8_9999_0000_0000_0000_0000_0007;
     let pkt6 = v6(17, YOU6, remote_v6, b"hello6");
-    assert!(l.host.add_route6(Route6 {
-        prefix: 0x2001_0db8_9999_0000_0000_0000_0000_0000,
-        prefix_len: 48,
-        gateway: ME6,
-        expires_at: 2000,
-    }));
+    assert!(l.host.add_route6(
+        0,
+        Route6 {
+            prefix: 0x2001_0db8_9999_0000_0000_0000_0000_0000,
+            prefix_len: 48,
+            gateway: ME6,
+            expires_at: 2000,
+        }
+    ));
     let at4 = |l: &mut Ip<Heap>, now: u64| {
         matches!(
             l.arrive(
@@ -2376,18 +2409,24 @@ fn any_ip_answers_from_the_address_it_took() {
     reply6.destination = Address::v6(YOU6);
     let routed = |config| {
         let mut l = layer_with(config);
-        assert!(l.host.add_route4(Route4 {
-            prefix: 0xc633_6400,
-            prefix_len: 24,
-            gateway: ME,
-            expires_at: u64::MAX,
-        }));
-        assert!(l.host.add_route6(Route6 {
-            prefix: 0x2001_0db8_9999_0000_0000_0000_0000_0000,
-            prefix_len: 48,
-            gateway: ME6,
-            expires_at: u64::MAX,
-        }));
+        assert!(l.host.add_route4(
+            0,
+            Route4 {
+                prefix: 0xc633_6400,
+                prefix_len: 24,
+                gateway: ME,
+                expires_at: u64::MAX,
+            }
+        ));
+        assert!(l.host.add_route6(
+            0,
+            Route6 {
+                prefix: 0x2001_0db8_9999_0000_0000_0000_0000_0000,
+                prefix_len: 48,
+                gateway: ME6,
+                expires_at: u64::MAX,
+            }
+        ));
         l
     };
     let mut l = routed(Config::new(1500));
@@ -2434,12 +2473,15 @@ fn any_ip_reaches_an_address_it_takes_in_directly() {
     let site = 0xc633_6405;
     let mut l = layer_with(Config::new(1500));
     l.set_any_ip(0, true);
-    assert!(l.host.add_route4(Route4 {
-        prefix: 0xc633_6400,
-        prefix_len: 24,
-        gateway: ME,
-        expires_at: u64::MAX,
-    }));
+    assert!(l.host.add_route4(
+        0,
+        Route4 {
+            prefix: 0xc633_6400,
+            prefix_len: 24,
+            gateway: ME,
+            expires_at: u64::MAX,
+        }
+    ));
     for own in [ME, site] {
         let h = now(l.header(&send(own, own)));
         assert_eq!(h.requested.next_hop, Address::v4(own));
@@ -3346,12 +3388,15 @@ fn turning_any_ip_off_drops_what_is_owed_from_addresses_taken_in() {
     let mut config = Config::new(1500);
     config.gateway4 = G1;
     let mut l = layer_with(config);
-    assert!(l.host.add_route4(Route4 {
-        prefix: FAR & 0xffff_ff00,
-        prefix_len: 24,
-        gateway: ME,
-        expires_at: u64::MAX,
-    }));
+    assert!(l.host.add_route4(
+        0,
+        Route4 {
+            prefix: FAR & 0xffff_ff00,
+            prefix_len: 24,
+            gateway: ME,
+            expires_at: u64::MAX,
+        }
+    ));
     let ask = |l: &mut Ip<Heap>, to| {
         let _ = arrive4(l, &v4(1, YOU, to, &echo_request(b"hi")));
     };
@@ -3499,11 +3544,14 @@ fn a_redirect_for_a_path_left_without_a_router_goes() {
     let mut config = Config::new(1500);
     config.gateway4 = 0;
     let mut l = layer_with(config);
-    assert!(l.host.add_route4(Route4 {
-        gateway: G1,
-        expires_at: 500,
-        ..NO_ROUTE4
-    }));
+    assert!(l.host.add_route4(
+        0,
+        Route4 {
+            gateway: G1,
+            expires_at: 500,
+            ..NO_ROUTE4
+        }
+    ));
     redirect_for(&mut l, G1, ME, FAR, G2);
     assert_eq!(l.host.next_hop4_for_at(ME, FAR, 0, 0), Some(G2));
     let taken = l.host.take_redirect4(1000);
@@ -3792,12 +3840,15 @@ fn a_held_redirect_stands_on_a_connected_gateway_and_a_remote_path() {
                     d.pick(&pool)
                 };
                 let prefix_len = d.pick(&[0u8, 8, 16, 24, 32]);
-                let _ = hosts[x].0.host.add_route4(Route4 {
-                    prefix: d.pick(&pool) & plain_mask4(prefix_len),
-                    prefix_len,
-                    gateway,
-                    expires_at: now + d.below(5000),
-                });
+                let _ = hosts[x].0.host.add_route4(
+                    0,
+                    Route4 {
+                        prefix: d.pick(&pool) & plain_mask4(prefix_len),
+                        prefix_len,
+                        gateway,
+                        expires_at: now + d.below(5000),
+                    },
+                );
                 5
             } else {
                 now += d.below(3000);

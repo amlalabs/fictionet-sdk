@@ -124,10 +124,10 @@ fn host(with_default: bool) -> Ip<Heap> {
     let mut ip =
         Ip::build(config, &LIMITS, heap(&LIMITS), &[four], &[six], &[], &[]).expect("builds");
     for route in ROUTES4 {
-        assert!(ip.host.add_route4(route));
+        assert!(ip.host.add_route4(0, route));
     }
     for route in ROUTES6 {
-        assert!(ip.host.add_route6(route));
+        assert!(ip.host.add_route6(0, route));
     }
     ip
 }

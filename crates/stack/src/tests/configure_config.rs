@@ -187,6 +187,7 @@ fn config_before_gateway(stack: &mut Stack, c: &Call) -> IpConfig {
     let now = stack.last_now;
     let len4 = address_count(c.addrs4_len);
     let host = &mut stack.ip.host;
+    host.set_now(now);
     let _redirect = host.take_redirect4(now);
     host.v4_len = 0;
     let mut i = 0;
@@ -194,7 +195,7 @@ fn config_before_gateway(stack: &mut Stack, c: &Call) -> IpConfig {
         let _ = host.add4(c.addrs4[i]);
         i += 1;
     }
-    crate::install_routes(host, &c.routing);
+    crate::install_routes(host, now, &c.routing);
     stack.ip.configured();
     stack.ip.host.config
 }

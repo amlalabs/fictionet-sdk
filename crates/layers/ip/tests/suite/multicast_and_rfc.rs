@@ -520,12 +520,15 @@ fn a_redirect_about_a_datagram_from_an_address_taken_in_is_followed() {
         address: ME4,
         prefix: 24,
     }));
-    assert!(ip.host.add_route4(Route4 {
-        prefix: 0xc633_6400, // 198.51.100.0/24
-        prefix_len: 24,
-        gateway: ME4,
-        expires_at: u64::MAX,
-    }));
+    assert!(ip.host.add_route4(
+        0,
+        Route4 {
+            prefix: 0xc633_6400, // 198.51.100.0/24
+            prefix_len: 24,
+            gateway: ME4,
+            expires_at: u64::MAX,
+        }
+    ));
     let taken: u32 = 0xc633_6407;
     let remote: u32 = 0xcb00_710a;
     let better: u32 = 0x0a00_00fe;
@@ -578,14 +581,14 @@ fn a_gateway_taken_in_is_not_followed() {
         expires_at: u64::MAX,
     };
     let mut ip = host();
-    assert!(ip.host.add_route4(ours));
+    assert!(ip.host.add_route4(0, ours));
     take_redirect(&mut ip, &redirect4(remote, better));
     assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(GW4));
     let mut ip = host();
     take_redirect(&mut ip, &redirect4(remote, better));
     assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(better));
     let learned = ip.host.take_redirect4(100);
-    assert!(ip.host.add_route4(ours));
+    assert!(ip.host.add_route4(0, ours));
     ip.host.keep_redirect4(100, learned);
     assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(GW4));
 }

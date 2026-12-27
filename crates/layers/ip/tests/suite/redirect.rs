@@ -220,12 +220,15 @@ fn a_redirect_is_followed_while_messages_are_owed() {
 fn an_owed_message_goes_by_its_own_route_once_its_redirect_is_replaced() {
     let mut l = layer();
     for (prefix, gateway) in [(FAR_A, GATEWAY_A), (FAR_B, GATEWAY_B)] {
-        assert!(l.host.add_route4(Route4 {
-            prefix,
-            prefix_len: 32,
-            gateway,
-            expires_at: u64::MAX,
-        }));
+        assert!(l.host.add_route4(
+            0,
+            Route4 {
+                prefix,
+                prefix_len: 32,
+                gateway,
+                expires_at: u64::MAX,
+            }
+        ));
     }
     let mut arrive = |source, message: &[u8]| {
         icmp_in(&mut l, (source, ME), LinkCast::Unicast, None, message);

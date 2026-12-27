@@ -114,23 +114,24 @@ const fn address_count(count: usize) -> usize {
     }
 }
 
-/// Replaces IP's static routes with `routing`'s.
+/// Replaces IP's static routes with `routing`'s at `now`.
 #[cold]
 #[inline(never)]
 fn install_routes<const R: usize, const MB: usize>(
     host: &mut fictionet_layer_ip::Host<IpArena<R, MB>>,
+    now: u64,
     routing: &Routing,
 ) {
     host.clear_routes4();
     let mut at = 0;
     while (at < routing.routes4_len) & (at < IFACE_MAX_ROUTE_COUNT) {
-        let _ = host.add_route4(routing.routes4[at]);
+        let _ = host.add_route4(now, routing.routes4[at]);
         at += 1;
     }
     host.clear_routes6();
     let mut at = 0;
     while (at < routing.routes6_len) & (at < IFACE_MAX_ROUTE_COUNT) {
-        let _ = host.add_route6(routing.routes6[at]);
+        let _ = host.add_route6(now, routing.routes6[at]);
         at += 1;
     }
 }
@@ -369,8 +370,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         let Some(ip) = ip_layer(mtu, ipv4_ids.into_key()) else {
             return None;
         };
+        // The empty configuration is made at time zero, before the clock starts.
         let mut stack = Self {
-            last_now: initial_now_ms,
+            last_now: 0,
             link_due: u64::MAX,
             config_gen: 1,
             generation: 0,
@@ -382,7 +384,6 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             turn: Turn::First,
             lookups: Lookups::Last,
         };
-        stack.link.advance(initial_now_ms);
         let _ = stack.configure(
             &[NO_CIDR4; IFACE_MAX_ADDR_COUNT],
             0,
@@ -390,6 +391,8 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             0,
             &Routing::NONE,
         );
+        stack.last_now = initial_now_ms;
+        stack.link.advance(initial_now_ms);
         Some(stack)
     }
 
@@ -637,7 +640,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         if !Ip::<IpArena<R, MB>>::addrs_valid(&addrs4[..len4], &addrs6[..len6]) {
             return false;
         }
+        // Every question below is asked at one time: IP's clock comes first.
         let host = &mut self.ip.host;
+        host.set_now(now);
         let redirect = host.take_redirect4(now);
         host.v4_len = 0;
         let link = &mut self.link;
@@ -702,7 +707,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             }
             j += 1;
         }
-        install_routes(host, routing);
+        install_routes(host, now, routing);
         self.ip.configured();
         self.ip.set_gateway4(now, routing.gateway4, redirect);
         self.ip.configure6(now, &addrs6[..len6], routing.gateway6);

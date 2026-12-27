@@ -116,12 +116,15 @@ fn arrive6(l: &mut Ip<Heap>, now: u64, bytes: &[u8]) {
 #[test]
 fn an_older_ipv4_arrival_does_not_revive_an_expired_route() {
     let mut l = layer();
-    assert!(l.host.add_route4(Route4 {
-        prefix: 0x0b00_0000,
-        prefix_len: 8,
-        gateway: GATEWAY,
-        expires_at: 800,
-    }));
+    assert!(l.host.add_route4(
+        0,
+        Route4 {
+            prefix: 0x0b00_0000,
+            prefix_len: 8,
+            gateway: GATEWAY,
+            expires_at: 800,
+        }
+    ));
     assert_eq!(l.host.next_hop4_v4(FAR4), Some(GATEWAY));
     arrive4(&mut l, 1000, &[0x45, 0, 0]);
     assert_eq!(l.host.now, 1000);
@@ -134,12 +137,15 @@ fn an_older_ipv4_arrival_does_not_revive_an_expired_route() {
 #[test]
 fn an_older_ipv6_arrival_does_not_revive_an_expired_route() {
     let mut l = layer();
-    assert!(l.host.add_route6(Route6 {
-        prefix: 0x2001_0db8 << 96,
-        prefix_len: 32,
-        gateway: GATEWAY6,
-        expires_at: 800,
-    }));
+    assert!(l.host.add_route6(
+        0,
+        Route6 {
+            prefix: 0x2001_0db8 << 96,
+            prefix_len: 32,
+            gateway: GATEWAY6,
+            expires_at: 800,
+        }
+    ));
     assert_eq!(l.host.next_hop6(FAR6), Some(Address::v6(GATEWAY6)));
     arrive6(&mut l, 1000, &[0x60, 0, 0]);
     assert_eq!(l.host.now, 1000);
@@ -154,12 +160,15 @@ fn an_older_reassembly_expiry_does_not_revive_an_expired_route() {
     let mut l = layer();
     arrive4(&mut l, 0, &first_fragment());
     assert_eq!(l.host.config.reassembly_timeout_ms, 60_000);
-    assert!(l.host.add_route4(Route4 {
-        prefix: 0x0b00_0000,
-        prefix_len: 8,
-        gateway: GATEWAY,
-        expires_at: 70_000,
-    }));
+    assert!(l.host.add_route4(
+        0,
+        Route4 {
+            prefix: 0x0b00_0000,
+            prefix_len: 8,
+            gateway: GATEWAY,
+            expires_at: 70_000,
+        }
+    ));
     arrive4(&mut l, 80_000, &[0x45, 0, 0]);
     assert_eq!(l.host.now, 80_000);
     assert_eq!(l.host.next_hop4_v4(FAR4), None);
@@ -221,12 +230,15 @@ fn echo4() -> Vec<u8> {
 /// Sends to `FAR6` at 60000 by a route that expires at 70000, so its next
 /// hop is the one cached.
 fn cache_hop6(l: &mut Ip<Heap>) {
-    assert!(l.host.add_route6(Route6 {
-        prefix: 0x2001_0db8 << 96,
-        prefix_len: 32,
-        gateway: GATEWAY6,
-        expires_at: 70_000,
-    }));
+    assert!(l.host.add_route6(
+        0,
+        Route6 {
+            prefix: 0x2001_0db8 << 96,
+            prefix_len: 32,
+            gateway: GATEWAY6,
+            expires_at: 70_000,
+        }
+    ));
     l.wrap(60_000, &send6(), &mut [0u8; 60]);
     assert_eq!(l.host.now, 60_000);
     let Sending::Now(h) = l.header(&send6()) else {
@@ -363,12 +375,15 @@ fn an_any_ip_source_has_no_next_hop_past_the_expiry() {
     let taken = 0x2001_0db8_9999_0000_0000_0000_0000_0007;
     let mut l = layer_with(Config::new(1500));
     l.set_any_ip(0, true);
-    assert!(l.host.add_route6(Route6 {
-        prefix: 0x2001_0db8_9999 << 80,
-        prefix_len: 48,
-        gateway: ME6,
-        expires_at: u64::MAX,
-    }));
+    assert!(l.host.add_route6(
+        0,
+        Route6 {
+            prefix: 0x2001_0db8_9999 << 80,
+            prefix_len: 48,
+            gateway: ME6,
+            expires_at: u64::MAX,
+        }
+    ));
     cache_hop6(&mut l);
     let from_taken = send(Address::v6(taken), Address::v6(FAR6));
     l.wrap(60_000, &from_taken, &mut [0u8; 60]);
@@ -390,12 +405,15 @@ fn an_any_ip_source_has_no_next_hop_past_the_expiry() {
 fn the_wake_names_the_end_of_an_ipv4_route() {
     let mut l = layer();
     let before = l.wake();
-    assert!(l.host.add_route4(Route4 {
-        prefix: 0x0b00_0000,
-        prefix_len: 8,
-        gateway: GATEWAY,
-        expires_at: 150,
-    }));
+    assert!(l.host.add_route4(
+        0,
+        Route4 {
+            prefix: 0x0b00_0000,
+            prefix_len: 8,
+            gateway: GATEWAY,
+            expires_at: 150,
+        }
+    ));
     let request = send(Address::v4(ME), Address::v4(FAR4));
     assert!(matches!(l.header(&request), Sending::Now(_)));
     assert_eq!(l.wake(), 150);
@@ -412,12 +430,15 @@ fn the_wake_names_the_end_of_an_ipv4_route() {
 fn the_wake_names_the_end_of_an_ipv6_route() {
     let mut l = layer();
     let before = l.wake();
-    assert!(l.host.add_route6(Route6 {
-        prefix: 0x2001_0db8 << 96,
-        prefix_len: 32,
-        gateway: GATEWAY6,
-        expires_at: 150,
-    }));
+    assert!(l.host.add_route6(
+        0,
+        Route6 {
+            prefix: 0x2001_0db8 << 96,
+            prefix_len: 32,
+            gateway: GATEWAY6,
+            expires_at: 150,
+        }
+    ));
     assert_eq!(l.wake(), 150);
     l.prepare(150);
     assert_eq!(l.wake(), before);
@@ -463,18 +484,24 @@ fn a_send_after_a_route_that_ended_before_it_was_added_goes_by_the_default_gatew
             } else {
                 arrive4(&mut l, at, &[0x45, 0, 0]);
             }
-            assert!(l.host.add_route4(Route4 {
-                prefix: 0x0b00_0000,
-                prefix_len: 8,
-                gateway: YOU,
-                expires_at: 1000,
-            }));
-            assert!(l.host.add_route6(Route6 {
-                prefix: 0x2001_0db8 << 96,
-                prefix_len: 32,
-                gateway: YOU6,
-                expires_at: 1000,
-            }));
+            assert!(l.host.add_route4(
+                at,
+                Route4 {
+                    prefix: 0x0b00_0000,
+                    prefix_len: 8,
+                    gateway: YOU,
+                    expires_at: 1000,
+                }
+            ));
+            assert!(l.host.add_route6(
+                at,
+                Route6 {
+                    prefix: 0x2001_0db8 << 96,
+                    prefix_len: 32,
+                    gateway: YOU6,
+                    expires_at: 1000,
+                }
+            ));
             let to_far4 = send(Address::v4(ME), Address::v4(FAR4));
             for (request, hop) in [(to_far4, Address::v4(hop4)), (send6(), Address::v6(hop6))] {
                 let Sending::Now(h) = l.header(&request) else {

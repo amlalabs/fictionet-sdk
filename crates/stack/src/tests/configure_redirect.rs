@@ -300,6 +300,7 @@ struct Verdict {
 fn judge(twin: &mut Stack, call: &Call, redirect_held: Held) -> Verdict {
     let at = twin.last_now;
     let host = &mut twin.ip.host;
+    host.set_now(at);
     // The first hop `take_redirect4` takes the Redirect out with.
     let router = host.redirect4_router;
     host.redirect4_set = false;
@@ -316,7 +317,7 @@ fn judge(twin: &mut Stack, call: &Call, redirect_held: Held) -> Verdict {
     for cidr in &call.addrs4[..len4] {
         let _ = host.add4(*cidr);
     }
-    crate::install_routes(host, &call.routing);
+    crate::install_routes(host, at, &call.routing);
     twin.ip.configured();
 
     // OLD: on the host right after `Ip::configured`.

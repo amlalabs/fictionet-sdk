@@ -624,7 +624,8 @@ fn one(seed: u64) -> Outcome {
     stack.last_now = now;
 
     let before = reading(&stack);
-    let stored = stack.ip.host.now;
+    // The change moves IP's clock to its own time first.
+    let stored = stack.ip.host.now.max(now);
     if !configure(&mut stack, &change.addrs, change.gateway, &change.routes) {
         return Outcome::Refused;
     }

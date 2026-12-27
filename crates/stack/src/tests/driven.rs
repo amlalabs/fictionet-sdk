@@ -392,11 +392,11 @@ impl Layers {
         }
         self.ip.host.clear_routes4();
         for r in &routing.routes4[..routing.routes4_len.min(routing.routes4.len())] {
-            let _ = self.ip.host.add_route4(*r);
+            let _ = self.ip.host.add_route4(now, *r);
         }
         self.ip.host.clear_routes6();
         for r in &routing.routes6[..routing.routes6_len.min(routing.routes6.len())] {
-            let _ = self.ip.host.add_route6(*r);
+            let _ = self.ip.host.add_route6(now, *r);
         }
         self.ip.configured();
         self.ip.set_gateway4(now, routing.gateway4, redirect);

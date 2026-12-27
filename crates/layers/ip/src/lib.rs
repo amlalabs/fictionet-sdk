@@ -1426,8 +1426,10 @@ impl<M: Memory> Host<M> {
         true
     }
 
-    /// Adds a static IPv4 route if the table has room.
-    pub fn add_route4(&mut self, route: Route4) -> bool {
+    /// Adds a static IPv4 route at `now` if the table has room. The clock
+    /// moves to `now`: a host that held no route may not have kept the time
+    /// of its last call, and a route that ended by `now` is not used.
+    pub fn add_route4(&mut self, now: u64, route: Route4) -> bool {
         let places = self.routes4.as_mut();
         if (self.routes4_len >= places.len()) | (self.routes4_len >= self.route_limits.0) {
             return false;
@@ -1436,6 +1438,7 @@ impl<M: Memory> Host<M> {
         self.routes4_len += 1;
         self.last4 = (0, None);
         self.last4_until = u64::MAX;
+        self.set_now(now);
         true
     }
 
@@ -1447,8 +1450,10 @@ impl<M: Memory> Host<M> {
         self.last4_until = u64::MAX;
     }
 
-    /// Adds a static IPv6 route if the table has room.
-    pub fn add_route6(&mut self, route: Route6) -> bool {
+    /// Adds a static IPv6 route at `now` if the table has room. The clock
+    /// moves to `now`: a host that held no route may not have kept the time
+    /// of its last call, and a route that ended by `now` is not used.
+    pub fn add_route6(&mut self, now: u64, route: Route6) -> bool {
         let places = self.routes6.as_mut();
         if (self.routes6_len >= places.len()) | (self.routes6_len >= self.route_limits.1) {
             return false;
@@ -1457,6 +1462,7 @@ impl<M: Memory> Host<M> {
         self.routes6_len += 1;
         self.last6 = (0, 0, None);
         self.last6_until = u64::MAX;
+        self.set_now(now);
         true
     }
 

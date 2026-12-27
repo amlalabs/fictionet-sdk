@@ -239,8 +239,8 @@ fn configured_address_and_route_installation_at_two_sizes() {
         let mut ip = layer(&tally, n);
         assert_eq!(counted(&tally, || ip.host.add4(addr4)), (true, 1));
         assert_eq!(counted(&tally, || ip.host.add6(addr6)), (true, 1));
-        assert_eq!(counted(&tally, || ip.host.add_route4(route4)), (true, 1));
-        assert_eq!(counted(&tally, || ip.host.add_route6(route6)), (true, 1));
+        assert_eq!(counted(&tally, || ip.host.add_route4(0, route4)), (true, 1));
+        assert_eq!(counted(&tally, || ip.host.add_route6(0, route6)), (true, 1));
         assert_eq!(
             counted(&tally, || ip.host.addresses4() == [addr4]),
             (true, 1)

@@ -286,11 +286,11 @@ fn configure_layers(
     }
     ip.host.clear_routes4();
     for r in &routing.routes4[..routing.routes4_len.min(routing.routes4.len())] {
-        let _ = ip.host.add_route4(*r);
+        let _ = ip.host.add_route4(now, *r);
     }
     ip.host.clear_routes6();
     for r in &routing.routes6[..routing.routes6_len.min(routing.routes6.len())] {
-        let _ = ip.host.add_route6(*r);
+        let _ = ip.host.add_route6(now, *r);
     }
     ip.configured();
     ip.set_gateway4(now, routing.gateway4, redirect);

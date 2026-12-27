@@ -244,12 +244,15 @@ fn a_group_echo_is_never_answered_from_an_any_ip_address() {
     const TAKEN: u128 = 0x2001_0db8_0001_0000_0000_0000_0000_0009;
     const REQUESTER: u128 = TAKEN + 1;
     let mut ip = host_with(&[on_link(ME)], PEER);
-    assert!(ip.host.add_route6(Route6 {
-        prefix: TAKEN - 9,
-        prefix_len: 64,
-        gateway: ME,
-        expires_at: u64::MAX,
-    }));
+    assert!(ip.host.add_route6(
+        0,
+        Route6 {
+            prefix: TAKEN - 9,
+            prefix_len: 64,
+            gateway: ME,
+            expires_at: u64::MAX,
+        }
+    ));
     ip.set_any_ip(0, true);
     assert_reply(&answers(&mut ip, REQUESTER, TAKEN), TAKEN, REQUESTER);
     assert_reply(&answers(&mut ip, REQUESTER, ALL_NODES), ME, REQUESTER);

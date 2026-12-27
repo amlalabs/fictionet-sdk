@@ -2080,12 +2080,15 @@ fn an_echo_reply_leaves_in_fragments_that_fit_its_path() {
 fn a_destination_unreachable_comes_from_the_address_the_datagram_was_sent_to() {
     const TAKEN: u32 = 0x0a01_0009;
     let mut l = layer();
-    assert!(l.host.add_route4(Route4 {
-        prefix: TAKEN - 9,
-        prefix_len: 24,
-        gateway: ME,
-        expires_at: u64::MAX,
-    }));
+    assert!(l.host.add_route4(
+        0,
+        Route4 {
+            prefix: TAKEN - 9,
+            prefix_len: 24,
+            gateway: ME,
+            expires_at: u64::MAX,
+        }
+    ));
     l.set_any_ip(0, true);
     let mut now = 0;
     for to in [ME, TAKEN] {
