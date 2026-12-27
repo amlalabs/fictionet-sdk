@@ -146,8 +146,8 @@ theorem half_close_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   exact ⟨quiet_read_live hc.config hc.server hc.carry hc.segment hc.decoder hc.reading
     hc.below hstep (fun hl => hc.connection ▸ hl) hc.user, hc.read, hc.connection⟩
 
-theorem finish_closure_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
-    Ok (rules.Http1.finish_closure aR aM cB hH kK cC s) fun s' =>
+theorem finish_closure_quiet {waited : Bool} (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+    Ok (rules.Http1.finish_closure aR aM cB hH kK cC s waited) fun s' =>
       Quiet s s' ∧ (s'.read = s.read ∧ s'.connection = s.connection ∨
         s'.read = Read.Ended ∧ s'.connection.live = false) := fun s' h => by
   rcases finish_closure_core aR aM cB hH kK cC s s' h with rfl | cl

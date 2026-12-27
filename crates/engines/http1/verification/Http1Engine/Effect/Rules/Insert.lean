@@ -1,4 +1,5 @@
 module
+public import Http1Engine.Effect.Rules.IsLast
 public import Http1Engine.Effect.Rules.Slot
 import all FictionetEngineHttp1.Groups.connection_Rules_insert
 @[expose] public section
@@ -25,7 +26,7 @@ inductive InsertRun (r : connection.Rules P) (info : connection.Info)
       (hslot : connection.Rules.slot r r.pending = ok at_) (hat : ¬ at_ ≥ P)
       (old : connection.Info) (hold : r.rows.val[at_.val]? = some old)
       (i : Usize) (hi : r.pending + 1#usize = ok i)
-      (i2 : Usize) (hi2 : (if info.traits.idempotent then ok r.unrepeatable else r.unrepeatable + 1#usize) = ok i2)
+      (i2 : Usize) (hi2 : (if isLast info then r.last + 1#usize else ok r.last) = ok i2)
       (herr : info.error.isSome = true)
       (i3 : Usize) (hi3 : r.errors + 1#usize = ok i3)
       (ho : o = some r.next_number)
@@ -34,25 +35,26 @@ inductive InsertRun (r : connection.Rules P) (info : connection.Info)
         pending := i
         next_number := core.num.U64.wrapping_add r.next_number 1#u64
         errors := i3
-        unrepeatable := i2 })
+        last := i2 })
   | noError (hlt : ¬ r.pending ≥ P) (at_ : Usize)
       (hslot : connection.Rules.slot r r.pending = ok at_) (hat : ¬ at_ ≥ P)
       (old : connection.Info) (hold : r.rows.val[at_.val]? = some old)
       (i : Usize) (hi : r.pending + 1#usize = ok i)
-      (i2 : Usize) (hi2 : (if info.traits.idempotent then ok r.unrepeatable else r.unrepeatable + 1#usize) = ok i2)
+      (i2 : Usize) (hi2 : (if isLast info then r.last + 1#usize else ok r.last) = ok i2)
       (herr : info.error.isSome = false)
       (ho : o = some r.next_number)
       (hr : r' = { r with
         rows := r.rows.set at_ info
         pending := i
         next_number := core.num.U64.wrapping_add r.next_number 1#u64
-        unrepeatable := i2 })
+        last := i2 })
 
 /-- Two-way effect lemma for `connection.Rules.insert`. -/
 theorem insert_iff (r : connection.Rules P) (info : connection.Info)
     (o : Option U64) (r' : connection.Rules P) :
     connection.Rules.insert r info = ok (o, r') ↔ InsertRun r info o r' := by
   unfold connection.Rules.insert
+  simp only [is_last_eq, bind_ok]
   constructor
   · intro h
     split at h
@@ -108,8 +110,8 @@ structure Inserted (r r' : connection.Rules P) (info : connection.Info) : Prop w
   first : r'.first = r.first
   next : r'.next_number.val = (r.next_number.val + 1) % 2 ^ 64
   errors : r'.errors.val = r.errors.val + (if info.error.isSome then 1 else 0)
-  unrepeatable : r'.unrepeatable.val =
-    r.unrepeatable.val + (if info.traits.idempotent then 0 else 1)
+  last : r'.last.val =
+    r.last.val + (if isLast info then 1 else 0)
   limit : r'.process_limit = r.process_limit
   stopReq : r'.stop_requests = r.stop_requests
   stopProc : r'.stop_processing = r.stop_processing
@@ -117,12 +119,12 @@ structure Inserted (r r' : connection.Rules P) (info : connection.Info) : Prop w
   rows_val : r'.rows.val = r.rows.val.set ((r.start.val + r.pending.val) % P.val) info
   rows : ∀ k < P.val, rowAt r' k = if k = r.pending.val then some info else rowAt r k
 
-private theorem unrep_val_of {r : connection.Rules P} {info : connection.Info} {i2 : Usize}
-    (hi2 : (if info.traits.idempotent then ok r.unrepeatable else r.unrepeatable + 1#usize) = ok i2) :
-    i2.val = r.unrepeatable.val + (if info.traits.idempotent then 0 else 1) := by
+private theorem last_val_of {r : connection.Rules P} {info : connection.Info} {i2 : Usize}
+    (hi2 : (if isLast info then r.last + 1#usize else ok r.last) = ok i2) :
+    i2.val = r.last.val + (if isLast info then 1 else 0) := by
   split at hi2
-  · rename_i hid; rw [← ok_eq_ok.mp hi2]; simp [hid]
   · rename_i hid; rw [uadd_ok hi2]; simp [hid]
+  · rename_i hid; rw [← ok_eq_ok.mp hi2]; simp [hid]
 
 theorem insert_ok (r : connection.Rules P) (info : connection.Info) (o : Option U64)
     (r' : connection.Rules P) (hs : r.start.val < P.val) (hp : r.pending.val ≤ P.val)
@@ -140,7 +142,7 @@ theorem insert_ok (r : connection.Rules P) (info : connection.Info) (o : Option 
       room := hlt', start := rfl, pending := by simp [uadd_ok hi], first := rfl
       next := by simp [u64_size']
       errors := by rw [herr]; simp [uadd_ok hi3]
-      unrepeatable := unrep_val_of hi2
+      last := last_val_of hi2
       limit := rfl, stopReq := rfl, stopProc := rfl, gate := rfl
       rows_val := by simp [Array.set_val_eq, hsl.1]
       rows := hrows
@@ -154,7 +156,7 @@ theorem insert_ok (r : connection.Rules P) (info : connection.Info) (o : Option 
       room := hlt', start := rfl, pending := by simp [uadd_ok hi], first := rfl
       next := by simp [u64_size']
       errors := by rw [herr]; simp
-      unrepeatable := unrep_val_of hi2
+      last := last_val_of hi2
       limit := rfl, stopReq := rfl, stopProc := rfl, gate := rfl
       rows_val := by simp [Array.set_val_eq, hsl.1]
       rows := hrows
@@ -194,7 +196,7 @@ structure client_Inserted (r r' : connection.Rules P) (info : connection.Info) :
   pending : r'.pending.val = r.pending.val + 1
   first : r'.first = r.first
   next : r'.next_number.val = (r.next_number.val + 1) % 2 ^ 64
-  unrep : r'.unrepeatable.val = r.unrepeatable.val + (if info.traits.idempotent then 0 else 1)
+  last : r'.last.val = r.last.val + (if isLast info then 1 else 0)
   stop : r'.stop_requests = r.stop_requests
   gate : r'.recovery_gate = r.recovery_gate
 
@@ -204,7 +206,7 @@ theorem client_insert_ok {r : connection.Rules P} {info : connection.Info}
   obtain ⟨ho, hI⟩ := insert_of_lt r info p hs hp h
   exact ⟨ho, {
     rows := hI.rows_val, start := hI.start, pending := hI.pending, first := hI.first
-    next := hI.next, unrep := hI.unrepeatable, stop := hI.stopReq, gate := hI.gate
+    next := hI.next, last := hI.last, stop := hI.stopReq, gate := hI.gate
   }⟩
 
 end Http1EngineRules

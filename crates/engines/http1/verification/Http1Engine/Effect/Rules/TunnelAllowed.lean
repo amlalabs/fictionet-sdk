@@ -19,12 +19,13 @@ variable {P : Usize}
 inductive TunnelAllowedRun (r : connection.Rules P) (b : Bool) : Prop where
   | stopped (hsp : r.stop_processing = true) (hb : b = false)
   | noOldest (hsp : r.stop_processing = false) (ho : connection.Rules.oldest r = ok none) (hb : b = false)
-  | hasError (hsp : r.stop_processing = false) (info : connection.Info)
+  | notReady (hsp : r.stop_processing = false) (info : connection.Info)
       (ho : connection.Rules.oldest r = ok (some info))
-      (herr : info.error.isSome = true) (hb : b = false)
+      (hbad : (info.error.isSome || !info.received) = true) (hb : b = false)
   | checked (hsp : r.stop_processing = false) (info : connection.Info)
       (ho : connection.Rules.oldest r = ok (some info))
-      (herr : info.error = none) (hmay : connection.Rules.may_close r = ok b)
+      (herr : info.error = none) (hrec : info.received = true)
+      (hmay : connection.Rules.may_close r = ok b)
 
 /-- Two-way effect lemma for `connection.Rules.tunnel_allowed`. -/
 theorem tunnel_allowed_iff (r : connection.Rules P) (b : Bool) :
@@ -44,28 +45,33 @@ theorem tunnel_allowed_iff (r : connection.Rules P) (b : Bool) :
         cases he : info.error with
         | some e =>
           simp [he, core.option.Option.is_some] at h
-          exact .hasError hsp' info ho (by simp [he]) h
+          exact .notReady hsp' info ho (by simp [he]) h
         | none =>
-          simp [he, core.option.Option.is_some] at h
-          exact .checked hsp' info ho he h
+          cases hrec : info.received with
+          | false =>
+            simp [he, hrec, core.option.Option.is_some] at h
+            exact .notReady hsp' info ho (by simp [hrec]) h
+          | true =>
+            simp [he, hrec, core.option.Option.is_some] at h
+            exact .checked hsp' info ho he hrec h
   · intro h
     cases h with
     | stopped hsp hb => simp [hsp, hb]
     | noOldest hsp ho hb => simp only [hsp, Bool.false_eq_true, ↓reduceIte]; rw [ho]; simp [hb]
-    | hasError hsp info ho herr hb =>
+    | notReady hsp info ho hbad hb =>
       simp only [hsp, Bool.false_eq_true, ↓reduceIte]; rw [ho]; simp only [bind_ok]
-      cases he : info.error <;> simp [he] at herr
-      simp [core.option.Option.is_some, hb]
-    | checked hsp info ho herr hmay =>
+      cases he : info.error <;> cases hrec : info.received <;> simp [he, hrec] at hbad
+      all_goals simp [core.option.Option.is_some, hb]
+    | checked hsp info ho herr hrec hmay =>
       simp only [hsp, Bool.false_eq_true, ↓reduceIte]; rw [ho]
-      simp [herr, core.option.Option.is_some, hmay]
+      simp [herr, hrec, core.option.Option.is_some, hmay]
 
 theorem tunnel_allowed_ok (r : connection.Rules P)
     (h : connection.Rules.tunnel_allowed r = ok true) :
     ∃ info, OldestOk r info ∧ r.errors.val = 0 := by
   cases (tunnel_allowed_iff r true).mp h with
-  | stopped _ hb | noOldest _ _ hb | hasError _ _ _ _ hb => cases hb
-  | checked hsp info ho herr hmay =>
+  | stopped _ hb | noOldest _ _ hb | notReady _ _ _ _ hb => cases hb
+  | checked hsp info ho herr hrec hmay =>
     rcases oldest_ok r (some info) ho with ⟨hc, -⟩ | ⟨info', hold⟩
     · cases hc
     · have heq := Option.some.inj hold.eq_some; subst heq

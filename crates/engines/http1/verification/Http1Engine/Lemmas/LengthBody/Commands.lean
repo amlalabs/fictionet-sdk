@@ -296,6 +296,37 @@ theorem processed_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (number
     rw [hs']
     exact ⟨Quiet.of_calm (Calm.same rfl hsrv.symm rfl rfl rfl rfl rfl rfl rfl rfl), rfl, rfl⟩
 
+/-- Postcondition of `rules.Http1.stop`. -/
+structure StopPost (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (es0 es1 : List (Event B)) : Prop where
+  stopped : s'.read = Read.Discard ∨ s'.read = Read.Ended
+  calm : Calm s s' (es0 ++ es1)
+  benign : ∀ e ∈ es1, Benign e
+  events : es0 = [] ∨ ∃ rd, s.read = Read.Body rd ∧ es0 = [Event.Error rd.number Error.Incomplete]
+  when_body : ∀ rd, s.read = Read.Body rd → ¬ (s.server = true ∧ rd.discard = true) →
+    s.user.len.val < USER.val → es0 = [Event.Error rd.number Error.Incomplete]
+
+/-- `stop`: the message being read is reported `Incomplete` (when the
+queue has room), then reading stops and only benign events follow. -/
+theorem stop_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+    Ok (rules.Http1.stop aR aM cB hH kK cC s) fun s' =>
+      ∃ es0 es1, StopPost s s' es0 es1 := fun s' h => by
+  obtain ⟨ht⟩ := stop_effect aR aM cB hH kK cC s s' h
+  obtain ⟨es0, hab⟩ := abandon_response_spec aR aM cB hH kK cC s ht.s_ab ht.abandon
+  obtain ⟨q2, hr2, -⟩ := half_close_quiet aR aM cB hH kK cC ht.s_ab ht.s_hc ht.half_close
+  obtain ⟨q3, hr3⟩ := finish_closure_quiet aR aM cB hH kK cC ht.s_hc s' ht.finish_closure
+  obtain ⟨es1, c, b⟩ := q2.trans q3
+  refine ⟨es0, es1, {
+    stopped := ?_
+    calm := hab.calm.trans c
+    benign := b
+    events := hab.events
+    when_body := hab.when_body
+  }⟩
+  rcases hr3 with ⟨e, -⟩ | ⟨e, -⟩
+  · rw [e]; exact hr2
+  · exact Or.inr e
+
 /-- An application close reported the current body `Incomplete` and stopped reading. -/
 structure AbandonStop (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (rd : Receiving)
     (es : List (Event B)) : Prop where
@@ -307,20 +338,14 @@ structure AbandonStop (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (rd : 
 theorem application_close_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     Ok (rules.Http1.application_close aR aM cB hH kK cC s) fun r =>
       Quiet s r.2 ∨ (r.1 = true ∧ ∃ rd es, AbandonStop s r.2 rd es) := fun r h => by
-  rcases application_close_effect aR aM cB hH kK cC s r.2 r.1 h with ⟨-, hs'⟩ | ⟨ht, ⟨ap⟩⟩
+  rcases application_close_effect aR aM cB hH kK cC s r.2 r.1 h with ⟨-, hs'⟩ | ⟨ht, hstop⟩
   · subst hs'; exact Or.inl (Quiet.refl _)
-  · obtain ⟨es, hab⟩ := abandon_response_spec aR aM cB hH kK cC s ap.s_ab ap.abandon
-    obtain ⟨q2, hr2, -⟩ := half_close_quiet aR aM cB hH kK cC ap.s_ab ap.s_hc ap.half_close
-    obtain ⟨q3, hr3⟩ := finish_closure_quiet aR aM cB hH kK cC ap.s_hc r.2 ap.finish_closure
-    rcases hab.events with rfl | ⟨rd, hrd, rfl⟩
-    · exact Or.inl ((Quiet.of_calm hab.calm).trans (q2.trans q3))
-    · obtain ⟨es2, c23, b23⟩ := q2.trans q3
-      refine Or.inr ⟨ht, rd, es2, {
-        body := hrd, calm := hab.calm.trans c23, benign := b23, stopped := ?_
+  · obtain ⟨es0, es1, hst⟩ := stop_spec aR aM cB hH kK cC s r.2 hstop
+    rcases hst.events with rfl | ⟨rd, hrd, rfl⟩
+    · exact Or.inl ⟨es1, hst.calm, hst.benign⟩
+    · exact Or.inr ⟨ht, rd, es1, {
+        body := hrd, calm := hst.calm, benign := hst.benign, stopped := hst.stopped
       }⟩
-      rcases hr3 with ⟨h3r, -⟩ | ⟨h3r, -⟩
-      · rw [h3r]; exact hr2
-      · exact Or.inr h3r
 
 /-- An application command never touches the reading state and queues only
 benign events, except `Command::Close` (`application_close`), which may

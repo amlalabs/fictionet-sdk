@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
+public import FictionetEngineHttp1.Groups.Write
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_abandon_response
 public import FictionetEngineHttp1.Groups.rules_Http1_finish_closure
@@ -25,9 +26,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::timeout]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::stop]:
     Source: 'crates/engines/http1/src/rules.rs' -/
-def rules.Http1.timeout
+def rules.Http1.stop
   {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
   : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -38,16 +39,22 @@ def rules.Http1.timeout
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
+  let (w, waited) ←
+    match self.write with
+    | Write.Ready => ok (Write.Ready, false)
+    | Write.Body _ => ok (self.write, false)
+    | Write.Ended => ok (Write.Ended, true)
   let self1 ←
     rules.Http1.abandon_response coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst
+      { self with write := w }
   let self2 ←
     rules.Http1.half_close coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
   rules.Http1.finish_closure coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-    fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
+    fictionet_proto_http1http1sendKnowledgeInst ClockInst self2 waited
 
 end fictionet_engine_http1

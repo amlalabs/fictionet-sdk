@@ -23,18 +23,18 @@ theorem receive_first (r : connection.Rules 1#usize) (info : connection.Info)
   have inside : 0 < r.rows.val.length := by simp
   let old := r.rows.val[0]'inside
   have read : r.rows.val[(0#usize).val]? = some old := List.getElem?_eq_getElem inside
-  let repeats : Usize := if info.traits.idempotent then 0#usize else 1#usize
+  let repeats : Usize := if isLast info then 1#usize else 0#usize
   have updateRepeats :
-      (if info.traits.idempotent then ok r.unrepeatable else r.unrepeatable + 1#usize) =
+      (if isLast info then r.last + 1#usize else ok r.last) =
         ok repeats := by
-    rw [initial.unrepeatable, usize_zero_add]
+    rw [initial.last, usize_zero_add]
     split <;> rename_i selected <;> simp only [repeats, selected, ↓reduceIte]
     simp only [Bool.false_eq_true, ↓reduceIte]
   let inserted : connection.Rules 1#usize := { r with
     rows := r.rows.set 0#usize info
     pending := 1#usize
     next_number := core.num.U64.wrapping_add r.next_number 1#u64
-    unrepeatable := repeats }
+    last := repeats }
   have insertion : connection.Rules.insert r info = ok (some 0#u64, inserted) :=
     (insert_iff r info _ inserted).mpr
       (.noError room 0#usize slot (by decide) old read 1#usize

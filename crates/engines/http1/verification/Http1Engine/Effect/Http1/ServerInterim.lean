@@ -53,7 +53,7 @@ inductive ServerInterimRun (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hsend : rules.Http1.send aR aM cB hH kK cC s3 (Wire.Octets bytes false) = ok s4)
       (hcl : facts.connection.close = true)
       (hhc : rules.Http1.half_close aR aM cB hH kK cC s4 = ok s5)
-      (hfc : rules.Http1.finish_closure aR aM cB hH kK cC s5 = ok s6)
+      (hfc : rules.Http1.finish_closure aR aM cB hH kK cC s5 false = ok s6)
       (hres : res = (true, s6))
   | sentKeep
       (bytes : fictionet_core.byte_stream.octets.Octets B)
@@ -157,7 +157,7 @@ structure RespondInterimData (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
   active : rules.Http1.active aR aM cB hH kK cC { s2 with rules := r } = ok s3
   send : ∃ bytes, rules.Http1.send aR aM cB hH kK cC s3 (Wire.Octets bytes false) = ok s4
   after : (closes = true ∧ ∃ s5, rules.Http1.half_close aR aM cB hH kK cC s4 = ok s5 ∧
-      rules.Http1.finish_closure aR aM cB hH kK cC s5 = ok s') ∨
+      rules.Http1.finish_closure aR aM cB hH kK cC s5 false = ok s') ∨
     (closes = false ∧ s' = s4)
 
 /-- Summary outcome of `rules.Http1.server_interim`. -/

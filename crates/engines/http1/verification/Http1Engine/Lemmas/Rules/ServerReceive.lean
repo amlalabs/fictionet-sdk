@@ -31,7 +31,7 @@ theorem new_inv (hP : 0 < P.val) (r : connection.Rules P)
       next := by rw [hn.next_number]; simp [recvCount]
       rows := fun k hk => by rw [hn.pending] at hk; simp at hk
       errors := by rw [hn.errors, hn.pending]; simp
-      unrepeatable := by rw [hn.unrepeatable, hn.pending]; simp
+      last := by rw [hn.last, hn.pending]; simp
       answered := fun j => by simp [ServerEvent.answered, finalCount]
       lastClose := fun k hk => by rw [hn.pending] at hk; simp at hk
       lastDue := fun k hk => by rw [hn.pending] at hk; simp at hk
@@ -221,13 +221,12 @@ theorem receive_request_spec {r : connection.Rules P} {log : List ServerEvent}
       have h1 : errF p.2 r.pending.val = info.error.isSome := by simp [errF, hnew]
       rw [h1, cnt_congr r.pending.val (errF p.2) (errF r)
         (fun k hk => by simp only [errF, hold k hk])]
-    unrepeatable := by
-      show p.2.unrepeatable.val = cnt p.2.pending.val (idemF p.2)
-      rw [hpend', cnt_succ_last, hrr.unrepeatable, hins.unrepeatable, L.unrepeatable']
-      have h1 : idemF p.2 r.pending.val = !info.traits.idempotent := by simp [idemF, hnew]
-      rw [h1, cnt_congr r.pending.val (idemF p.2) (idemF r)
-        (fun k hk => by simp only [idemF, hold k hk])]
-      cases info.traits.idempotent <;> simp
+    last := by
+      show p.2.last.val = cnt p.2.pending.val (lastF p.2)
+      rw [hpend', cnt_succ_last, hrr.last, hins.last, L.last']
+      have h1 : lastF p.2 r.pending.val = isLast info := by simp [lastF, hnew]
+      rw [h1, cnt_congr r.pending.val (lastF p.2) (lastF r)
+        (fun k hk => by simp only [lastF, hold k hk])]
     answered := fun j => by rw [hfc, answered_snoc, L.answered]; simp
     lastClose := fun k hk inf hinf hcl => by
       rw [hpend'] at hk ⊢
@@ -252,7 +251,7 @@ theorem content_core {r r' : connection.Rules P} {log : List ServerEvent}
     (hI : RulesInv ch r log) (hopen : r.stop_processing = false) (hrecv : 0 < recvCount log)
     (hp : r'.pending = r.pending) (hst : r'.start = r.start) (hf : r'.first = r.first)
     (hn : r'.next_number = r.next_number) (he : r'.errors = r.errors)
-    (hu : r'.unrepeatable = r.unrepeatable) (hsr : r'.stop_requests = r.stop_requests)
+    (hu : r'.last = r.last) (hsr : r'.stop_requests = r.stop_requests)
     (hsp : r'.stop_processing = r.stop_processing)
     (hrows : ∀ k < r.pending.val, k + 1 ≠ r.pending.val → rowAt r' k = rowAt r k)
     (hlast : 0 < r.pending.val → ∃ info info', rowAt r (r.pending.val - 1) = some info ∧
@@ -290,12 +289,12 @@ theorem content_core {r r' : connection.Rules P} {log : List ServerEvent}
       cases h0
       have e : recvCount log - 1 = finalCount log + (r.pending.val - 1) := by omega
       exact ⟨info0, info', {
-        old_row := h1, new_row := h2, error := hs.error, traits := hs.traits
+        old_row := h1, new_row := h2, error := hs.error, last := by simp [isLast, hs.traits, hs.upgrade]
         close := hs.close, row_ok := by rw [e]; exact hok.content hs
       }⟩
     · exact ⟨info0, info0, {
         old_row := h0, new_row := by rw [hrows k hk hk1]; exact h0
-        error := rfl, traits := rfl, close := rfl
+        error := rfl, last := rfl, close := rfl
         row_ok := hok.snoc (by simp) (by simp) (by simp) (by simp) (by simp; omega)
       }⟩
   · rw [hsp] at h
@@ -419,14 +418,14 @@ theorem content_failed_spec {r : connection.Rules P} {log : List ServerEvent}
       rw [h1, h2, ← L.errors'] at hu
       rw [hcf.errors_eq]
       cases hh : info.error <;> simp [hh] at hu ⊢ <;> omega
-    unrepeatable := by
-      show r.unrepeatable.val = cnt r.pending.val (idemF _)
-      rw [L.unrepeatable']
+    last := by
+      show r.last.val = cnt r.pending.val (lastF _)
+      rw [L.last']
       apply cnt_congr
       intro k hk
       by_cases e : k = offOf r n
-      · subst e; simp [idemF, hcf.row, hro, failedInfo]
-      · simp only [idemF, hr' k hk e]
+      · subst e; simp [lastF, hcf.row, hro, failedInfo, isLast]
+      · simp only [lastF, hr' k hk e]
     answered := L.answered
     lastClose := fun k hk inf hinf hc => by
       refine ⟨rfl, ?_⟩
@@ -554,12 +553,12 @@ theorem process_spec {r : connection.Rules P} {log : List ServerEvent}
       rw [hpp.row] at hk0; cases hk0
       exact ⟨info, { info with work := .Running }, {
         old_row := hpp.row, new_row := by rw [hrowAt _ (by omega)]; simp
-        error := rfl, traits := rfl, close := rfl
+        error := rfl, last := rfl, close := rfl
         row_ok := hokk.started hpp.waiting hpp.no_error
       }⟩
     · exact ⟨infok, infok, {
         old_row := hk0, new_row := by rw [hrowAt _ (by omega)]; simp [e]; exact hk0
-        error := rfl, traits := rfl, close := rfl
+        error := rfl, last := rfl, close := rfl
         row_ok := hokk.snoc (by simp) (by simp; omega) (by simp) (by simp) (by simp)
       }⟩
 
@@ -614,12 +613,12 @@ theorem processed_spec {r : connection.Rules P} {log : List ServerEvent}
       rw [hpp.row] at hk0; cases hk0
       exact ⟨info, { info with work := .Finished }, {
         old_row := hpp.row, new_row := by rw [hrowAt _ (by omega)]; simp
-        error := rfl, traits := rfl, close := rfl
+        error := rfl, last := rfl, close := rfl
         row_ok := hokk.done hpp.running
       }⟩
     · exact ⟨infok, infok, {
         old_row := hk0, new_row := by rw [hrowAt _ (by omega)]; simp [e]; exact hk0
-        error := rfl, traits := rfl, close := rfl
+        error := rfl, last := rfl, close := rfl
         row_ok := hokk.snoc (by simp) (by simp) (by simp; omega) (by simp) (by simp)
       }⟩
 

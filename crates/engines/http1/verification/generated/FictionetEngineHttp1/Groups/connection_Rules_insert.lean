@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp1.Groups.connection_RequestTraits
+public import FictionetEngineHttp1.Groups.connection_Info_is_last
 public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.connection_Rules_slot
 public section
@@ -38,12 +39,12 @@ def connection.Rules.insert
       let (_, index_mut_back) ← Array.index_mut_usize self.rows «at»
       let i ← self.pending + 1#usize
       let i1 ← lift (core.num.U64.wrapping_add self.next_number 1#u64)
-      let i2 ←
-        if info.traits.idempotent
-        then ok self.unrepeatable
-        else self.unrepeatable + 1#usize
-      let b := core.option.Option.is_some info.error
-      if b
+      let b ← connection.Info.is_last info
+      let i2 ← if b
+                 then self.last + 1#usize
+                 else ok self.last
+      let b1 := core.option.Option.is_some info.error
+      if b1
       then
         let i3 ← self.errors + 1#usize
         let a := index_mut_back info
@@ -55,15 +56,11 @@ def connection.Rules.insert
               pending := i,
               next_number := i1,
               errors := i3,
-              unrepeatable := i2
+              last := i2
           })
       else
         let a := index_mut_back info
         ok (some self.next_number,
-          {
-            self
-              with
-              rows := a, pending := i, next_number := i1, unrepeatable := i2
-          })
+          { self with rows := a, pending := i, next_number := i1, last := i2 })
 
 end fictionet_engine_http1

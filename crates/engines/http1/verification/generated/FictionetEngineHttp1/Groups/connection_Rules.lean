@@ -30,7 +30,7 @@ structure connection.Rules (PENDING : Std.Usize) where
   first : Std.U64
   next_number : Std.U64
   errors : Std.Usize
-  unrepeatable : Std.Usize
+  last : Std.Usize
   process_limit : Option Std.U64
   stop_requests : Bool
   stop_processing : Bool
@@ -52,7 +52,7 @@ def connection.Rules.new
       first := 0#u64,
       next_number := 0#u64,
       errors := 0#usize,
-      unrepeatable := 0#usize,
+      last := 0#usize,
       process_limit := none,
       stop_requests := false,
       stop_processing := false,

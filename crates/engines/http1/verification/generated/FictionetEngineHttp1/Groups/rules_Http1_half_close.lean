@@ -10,6 +10,7 @@ public import FictionetEngineHttp1.Groups.Write
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_send
+public import FictionetEngineHttp1.Groups.rules_Http1_active
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,9 +54,13 @@ def rules.Http1.half_close
   if ended
   then ok { self with read := r, write := Write.Ended, rules := r1 }
   else
+    let self1 ←
+      rules.Http1.active coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst
+        { self with read := r, write := Write.Ended, rules := r1 }
     rules.Http1.send coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst
-      { self with read := r, write := Write.Ended, rules := r1 } Wire.Finish
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self1 Wire.Finish
 
 end fictionet_engine_http1

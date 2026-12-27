@@ -5,7 +5,7 @@ public import Http1Engine.Lemmas.LengthBody.Commands
 
 /-! # Length-body quietness lemmas for the engine's own work
 
-Proves `tick_quiet`, `finish_server_quiet`, `send_error_quiet`, `timeout_spec`,
+Proves `tick_quiet`, `finish_server_quiet`, `send_error_quiet`,
 `drive_spec`, and `transport_failed_spec` from `Effect/Http1/{Respond,OwnWork,ServerLifecycle}`
 with zero unfolds. -/
 
@@ -48,37 +48,6 @@ theorem send_error_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (x : c
     have q4 := start_response_quiet aR aM cB hH kK cC s3 _ _ _ _ _ s' hc.start.call
     exact q1.trans (Quiet.trans (by quiet_rfl) (q2.trans (q3.trans q4)))
 
-/-- Postcondition of `rules.Http1.timeout`. -/
-structure TimeoutPost (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (es0 es1 : List (Event B)) : Prop where
-  stopped : s'.read = Read.Discard ∨ s'.read = Read.Ended
-  calm : Calm s s' (es0 ++ es1)
-  benign : ∀ e ∈ es1, Benign e
-  events : es0 = [] ∨ ∃ rd, s.read = Read.Body rd ∧ es0 = [Event.Error rd.number Error.Incomplete]
-  when_body : ∀ rd, s.read = Read.Body rd → ¬ (s.server = true ∧ rd.discard = true) →
-    s.user.len.val < USER.val → es0 = [Event.Error rd.number Error.Incomplete]
-
-/-- `timeout`: the message being read is reported `Incomplete` (when the
-queue has room), then reading stops and only benign events follow. -/
-theorem timeout_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
-    Ok (rules.Http1.timeout aR aM cB hH kK cC s) fun s' =>
-      ∃ es0 es1, TimeoutPost s s' es0 es1 := fun s' h => by
-  obtain ⟨ht⟩ := timeout_effect aR aM cB hH kK cC s s' h
-  obtain ⟨es0, hab⟩ := abandon_response_spec aR aM cB hH kK cC s ht.s_ab ht.abandon
-  obtain ⟨q2, hr2, -⟩ := half_close_quiet aR aM cB hH kK cC ht.s_ab ht.s_hc ht.half_close
-  obtain ⟨q3, hr3⟩ := finish_closure_quiet aR aM cB hH kK cC ht.s_hc s' ht.finish_closure
-  obtain ⟨es1, c, b⟩ := q2.trans q3
-  refine ⟨es0, es1, {
-    stopped := ?_
-    calm := hab.calm.trans c
-    benign := b
-    events := hab.events
-    when_body := hab.when_body
-  }⟩
-  rcases hr3 with ⟨e, -⟩ | ⟨e, -⟩
-  · rw [e]; exact hr2
-  · exact Or.inr e
-
 /-- Postcondition of `rules.Http1.drive` when it runs the idle timeout. -/
 structure DriveTimeoutPost (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (es0 es1 : List (Event B)) : Prop where
@@ -111,7 +80,7 @@ theorem drive_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     exact Or.inr ⟨hb, _, how, Or.inl ⟨by simp, finish_server_quiet aR aM cB hH kK cC s r.2 hfs⟩⟩
   | timeout hb how hto =>
     have hroom := own_work_room aR aM cB hH kK cC s .Timeout how
-    obtain ⟨es0, es1, ht⟩ := timeout_spec aR aM cB hH kK cC s r.2 hto
+    obtain ⟨es0, es1, ht⟩ := stop_spec aR aM cB hH kK cC s r.2 hto
     refine Or.inr ⟨hb, _, how, Or.inr ⟨rfl, es0, es1, {
       stopped := ht.stopped, calm := ht.calm, benign := ht.benign
       when_body := fun rd hrd hn => ht.when_body rd hrd hn (by omega)
@@ -121,11 +90,11 @@ theorem drive_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     · exact e
     · exact absurd hrd (hn rd)
 
-/-- `drive` under a timeout is `timeout`. -/
+/-- `drive` under a timeout is `stop`. -/
 theorem drive_timeout (s s1 : Http1 B H K C HEAD LINES PENDING USER WIRE) (b : Bool)
     (hw : rules.Http1.own_work aR aM cB hH kK cC s = ok (some rules.Own.Timeout))
     (h : rules.Http1.drive aR aM cB hH kK cC s = ok (b, s1)) :
-    rules.Http1.timeout aR aM cB hH kK cC s = ok s1 := by
+    rules.Http1.stop aR aM cB hH kK cC s = ok s1 := by
   cases drive_effect aR aM cB hH kK cC s s1 b h with
   | timeout _ _ hto => exact hto
   | none _ _ h0 | tick _ h0 _ | sendErrorNone _ _ h0 _ | sendError _ _ h0 _ _

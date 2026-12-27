@@ -5,10 +5,8 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ConnectionStatus
-public import FictionetEngineHttp1.Groups.rules_Http1_abandon_response
-public import FictionetEngineHttp1.Groups.rules_Http1_finish_closure
-public import FictionetEngineHttp1.Groups.rules_Http1_half_close
 public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
+public import FictionetEngineHttp1.Groups.rules_Http1_stop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,18 +44,10 @@ def rules.Http1.application_close
   if b
   then
     let self1 ←
-      rules.Http1.abandon_response coreconvertAsRefBSliceU8Inst
+      rules.Http1.stop coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-    let self2 ←
-      rules.Http1.half_close coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-        fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
-    let self3 ←
-      rules.Http1.finish_closure coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-        fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
-    ok (true, self3)
+    ok (true, self1)
   else ok (false, self)
 
 end fictionet_engine_http1

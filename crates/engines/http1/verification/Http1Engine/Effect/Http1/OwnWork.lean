@@ -2,6 +2,7 @@ module
 public import Http1Engine.Effect.Http1.Room
 public import Http1Engine.Effect.Rules.Owed
 import all FictionetEngineHttp1.Groups.rules_Http1_own_work
+import all FictionetEngineHttp1.Groups.rules_Http1_timed_out
 import all FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 @[expose] public section
 
@@ -232,5 +233,12 @@ theorem own_work_client_kind (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     cases bt
     · exact .none heq
     · exact .timeout heq
+
+/-- A host without an idle timeout never reaches the timeout deadline. -/
+theorem timed_out_none (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (idle : s.config.idle_timeout = none) :
+    rules.Http1.timed_out aR aM cB hH kK cC s = ok false := by
+  unfold rules.Http1.timed_out
+  rw [idle]
 
 end Http1EngineRuns

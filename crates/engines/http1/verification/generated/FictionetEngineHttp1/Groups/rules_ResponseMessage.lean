@@ -20,6 +20,7 @@ public import FictionetEngineHttp1.Groups.fields_facts_of_loop
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ResponseContext
 public import FictionetEngineHttp1.Groups.ConnectionStatus
+public import FictionetEngineHttp1.Groups.rules_Http1_date
 public import FictionetEngineHttp1.Groups.rules_response_context
 public import FictionetEngineHttp1.Groups.rules_write_fields_loop
 public section
@@ -106,7 +107,11 @@ def rules.Http1.encode_response
           match o1 with
           | none => ok (none, { self with encoder := e2 })
           | some exchange =>
-            let date ← ClockInst.date self.clock self.now
+            let date ←
+              rules.Http1.date coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                { self with encoder := e2 }
             let ctx ←
               rules.response_context request.request octets response.context
                 date closes exchange.received
@@ -138,7 +143,11 @@ def rules.Http1.encode_response
         match o1 with
         | none => ok (none, { self with encoder := e1 })
         | some exchange =>
-          let date ← ClockInst.date self.clock self.now
+          let date ←
+            rules.Http1.date coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst
+              { self with encoder := e1 }
           let ctx ←
             rules.response_context request.request octets response.context date
               closes exchange.received

@@ -2,7 +2,7 @@ module
 public import Http1Engine.Effect.Http1.OwnWork
 public import Http1Engine.Effect.Http1.Tick
 public import Http1Engine.Effect.Http1.FinishServer
-public import Http1Engine.Effect.Http1.Timeout
+public import Http1Engine.Effect.Http1.Stop
 public import Http1Engine.Effect.Http1.SendError
 public import Http1Engine.Effect.Http1.ContinueNow
 import all FictionetEngineHttp1.Groups.rules_Http1_drive
@@ -48,7 +48,7 @@ inductive DriveOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (b : 
       (hfs : rules.Http1.finish_server aR aM cB hH kK cC s = ok s')
   | timeout (hb : b = true)
       (how : rules.Http1.own_work aR aM cB hH kK cC s = ok (some .Timeout))
-      (hto : rules.Http1.timeout aR aM cB hH kK cC s = ok s')
+      (hto : rules.Http1.stop aR aM cB hH kK cC s = ok s')
 
 /-- Two-way effect lemma for `rules.Http1.drive`. -/
 theorem drive_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (b : Bool) :
@@ -130,11 +130,8 @@ inductive DriveServerOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hcn : rules.Http1.continue_now aR aM cB hH kK cC s exchange = ok s')
   | finishServer (s2 : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hhc : rules.Http1.half_close aR aM cB hH kK cC s = ok s2)
-      (hfc : rules.Http1.finish_closure aR aM cB hH kK cC s2 = ok s')
-  | timeout (s2 s3 : Http1 B H K C HEAD LINES PENDING USER WIRE)
-      (hab : rules.Http1.abandon_response aR aM cB hH kK cC s = ok s2)
-      (hhc : rules.Http1.half_close aR aM cB hH kK cC s2 = ok s3)
-      (hfc : rules.Http1.finish_closure aR aM cB hH kK cC s3 = ok s')
+      (hfc : rules.Http1.finish_closure aR aM cB hH kK cC s2 false = ok s')
+  | timeout (hstop : rules.Http1.stop aR aM cB hH kK cC s = ok s')
 
 theorem drive_server_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (hsrv : s.server = true) (b : Bool)
@@ -157,9 +154,7 @@ theorem drive_server_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
   | finishServer _ _ hfs =>
     obtain ⟨s2, hhc, hfc⟩ := finish_server_effect aR aM cB hH kK cC s s' hfs
     exact .finishServer s2 hhc hfc
-  | timeout _ _ hto =>
-    obtain ⟨ht⟩ := timeout_effect aR aM cB hH kK cC s s' hto
-    exact .timeout ht.s_ab ht.s_hc ht.abandon ht.half_close ht.finish_closure
+  | timeout _ _ hto => exact .timeout hto
 
 /-- Outcome of `rules.Http1.drive` on a client state. -/
 inductive DriveClientOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop where
@@ -167,10 +162,7 @@ inductive DriveClientOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
   | tick (w : Sending) (hw : s.write = .Body w)
       (hem : rules.Http1.emit aR aM cB hH kK cC
         { s with write := .Body { w with waiting := none } } (Event.BodyMayProceed w.number) = ok s')
-  | timeout (s_a s_hc : Http1 B H K C HEAD LINES PENDING USER WIRE)
-      (hab : rules.Http1.abandon_response aR aM cB hH kK cC s = ok s_a)
-      (hhc : rules.Http1.half_close aR aM cB hH kK cC s_a = ok s_hc)
-      (hfc : rules.Http1.finish_closure aR aM cB hH kK cC s_hc = ok s')
+  | timeout (hstop : rules.Http1.stop aR aM cB hH kK cC s = ok s')
 
 theorem drive_client_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (hcl : s.server = false) (b : Bool)
@@ -182,9 +174,7 @@ theorem drive_client_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     rcases tick_effect aR aM cB hH kK cC s s' htick with eq | ⟨w, hw, hem⟩
     · exact .noop eq
     · exact .tick w hw hem
-  | timeout _ _ hto =>
-    obtain ⟨ht⟩ := timeout_effect aR aM cB hH kK cC s s' hto
-    exact .timeout ht.s_ab ht.s_hc ht.abandon ht.half_close ht.finish_closure
+  | timeout _ _ hto => exact .timeout hto
   | sendErrorNone _ _ how _ | sendError _ _ how _ _ | continueNowNone _ _ how _
   | continueNow _ _ how _ _ | finishServer _ how _ =>
     cases own_work_client_kind aR aM cB hH kK cC s hcl _ how with

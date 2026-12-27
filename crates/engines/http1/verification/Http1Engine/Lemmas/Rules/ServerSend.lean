@@ -106,7 +106,7 @@ theorem interim_spec {r : connection.Rules P} {log : List ServerEvent}
       hans (fun n hd => specDue_snoc_mono (by simp) hd)
     obtain ⟨infok, hk0, hokk⟩ := L.rows k hk
     refine ⟨infok, infok, {
-      old_row := hk0, new_row := hk0, error := rfl, traits := rfl,
+      old_row := hk0, new_row := hk0, error := rfl, last := rfl,
       close := rfl, row_ok := ?_
     }⟩
     by_cases e : k = 0
@@ -132,13 +132,13 @@ theorem interim_spec {r : connection.Rules P} {log : List ServerEvent}
       rw [Nat.add_zero] at hokk
       refine ⟨info, { info with expect := { info.expect with sent100 := true, continue_due := false } }, {
         old_row := hrow0, new_row := by rw [hrowAt 0 (by omega)]; simp
-        error := rfl, traits := rfl, close := rfl, row_ok := ?_
+        error := rfl, last := rfl, close := rfl, row_ok := ?_
       }⟩
       rw [Nat.add_zero, h100]
       exact hokk.continue
     · exact ⟨infok, infok, {
         old_row := hk0, new_row := by rw [hrowAt k (by omega)]; simp [e]; exact hk0
-        error := rfl, traits := rfl, close := rfl
+        error := rfl, last := rfl, close := rfl
         row_ok := hokk.snoc (by simp) (by simp) (by simp) (by simp; omega) (by simp)
       }⟩
 
@@ -237,22 +237,22 @@ theorem final_core {r r' : connection.Rules P} {log : List ServerEvent}
         cnt_congr _ _ _ (fun k _ => by simp only [errF, hrow'])
       rw [hc]
       cases hh : info.error.isSome <;> simp [hh] at hsplit ⊢ <;> (try split_ifs) <;> omega
-    unrepeatable := by
-      show r1.unrepeatable.val = cnt r1.pending.val (idemF _)
-      have hsplit := cnt_succ_first (r.pending.val - 1) (idemF r)
-      rw [show r.pending.val - 1 + 1 = r.pending.val by omega, ← L.unrepeatable'] at hsplit
-      have h0 : idemF r 0 = !info.traits.idempotent := by simp [idemF, hrow0]
+    last := by
+      show r1.last.val = cnt r1.pending.val (lastF _)
+      have hsplit := cnt_succ_first (r.pending.val - 1) (lastF r)
+      rw [show r.pending.val - 1 + 1 = r.pending.val by omega, ← L.last'] at hsplit
+      have h0 : lastF r 0 = isLast info := by simp [lastF, hrow0]
       rw [h0] at hsplit
-      rw [hR.unrepeatable, hpend']
-      have hc : cnt (r.pending.val - 1) (idemF {
+      rw [hR.last, hpend']
+      have hc : cnt (r.pending.val - 1) (lastF {
             r1 with
             stop_requests := r1.stop_requests || cl
             stop_processing := r1.stop_processing || cl
           }) =
-          cnt (r.pending.val - 1) (fun k => idemF r (k + 1)) :=
-        cnt_congr _ _ _ (fun k _ => by simp only [idemF, hrow'])
+          cnt (r.pending.val - 1) (fun k => lastF r (k + 1)) :=
+        cnt_congr _ _ _ (fun k _ => by simp only [lastF, hrow'])
       rw [hc]
-      cases hh : info.traits.idempotent <;> simp [hh] at hsplit ⊢ <;> (try split_ifs) <;> omega
+      cases hh : isLast info <;> simp [hh] at hsplit ⊢ <;> (try split_ifs) <;> omega
     answered := fun j => by
       rw [answered_snoc, hfc, L.answered]
       constructor
@@ -529,7 +529,7 @@ theorem peer_event {r : connection.Rules P} {log : List ServerEvent}
           obtain ⟨info, hr, hok⟩ := L.rows k hk
           exact ⟨info, hr, by rw [hfc]; exact hok.snoc (by simp) (by simp) (by simp) (by simp) (by simp)⟩
         errors := L.errors
-        unrepeatable := L.unrepeatable
+        last := L.last
         answered := fun j => by rw [answered_snoc, hfc, ← L.answered j]; simp
         lastClose := L.lastClose
         lastDue := fun k hk hd => by rw [hfc] at hd; exact L.lastDue k hk (specDue_snoc_mono (by simp) hd)

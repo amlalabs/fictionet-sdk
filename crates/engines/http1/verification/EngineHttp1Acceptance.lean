@@ -130,10 +130,10 @@ theorem usize_sub_eq (a b c : Usize) (h : b.val ≤ a.val) (hc : a.val - b.val =
   have : z = c := UScalar.eq_of_val_eq (by omega)
   rwa [this] at hz
 
-theorem fits_ok :
+theorem fits_ok (isServer : Bool) :
     Http1.fits (B := Unit) (H := Unit) (K := Unit) (C := NoClock) 1024#usize 270#usize 1#usize 6#usize 6#usize
-      aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock cfg = ok true := by
-  simp [Http1.fits, cfg, rules.RULE_WRITES, rules.READ_WRITES,
+      aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock cfg isServer = ok true := by
+  cases isServer <;> simp [Http1.fits, cfg, rules.RULE_WRITES, rules.READ_WRITES, rules.ERROR_LINE, rules.ERROR_FIELDS,
     usize_add_eq 4#usize 2#usize 6#usize (by simp), usize_sub_eq 6#usize 5#usize 1#usize (by simp) (by simp)]
 
 theorem server_ok :

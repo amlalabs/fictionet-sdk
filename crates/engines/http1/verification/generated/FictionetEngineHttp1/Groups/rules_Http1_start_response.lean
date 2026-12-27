@@ -12,8 +12,8 @@ public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_send
 public import FictionetEngineHttp1.Groups.rules_Http1_finish_closure
-public import FictionetEngineHttp1.Groups.rules_Http1_half_close
 public import FictionetEngineHttp1.Groups.rules_Http1_active
+public import FictionetEngineHttp1.Groups.rules_Http1_half_close
 public import FictionetEngineHttp1.Groups.rules_empty_body
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -71,7 +71,7 @@ def rules.Http1.start_response
           fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
       rules.Http1.finish_closure coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-        fictionet_proto_http1http1sendKnowledgeInst ClockInst self4
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self4 false
     else ok self3
   else
     let o ←
