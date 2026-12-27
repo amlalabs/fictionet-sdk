@@ -239,20 +239,21 @@ theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Ins
         exact .refused there.lower turn.ready.lowerAt none_ routes asks ipHeader linkHeader linkWant resolving ⟨rfl, rfl⟩
       · intro _ _ from_ to_ named
         rw [show after.ifaceState = _ from stateWrite]
-        exact .of_link_later there.lower turn.ready.lowerAt none_ routes from_ to_ named ipHeader linkHeader linkWant resolving
+        exact .of_link_later there.lower turn.ready.lowerAt none_ routes from_ to_ named ipHeader linkHeader (.inl linkWant) resolving
           ⟨rfl, rfl, rfl⟩
       · intro _ _ _ asks named
         rw [show after.ifaceState = _ from stateWrite]
         exact .of_link_later there.lower turn.ready.lowerAt none_ routes asks named ipHeader linkHeader linkWant resolving
           ⟨rfl, rfl⟩
-    | ethLookupPutOff _ _ _ _ _ _ _ udpOffer ipHeader _ _ linkHeader _ waitV6 udpDeferred _ _ _ stateWrite _ socketsWrite =>
+    | ethLookupPutOff _ _ _ _ _ _ _ udpOffer ipHeader _ _ linkHeader resolving waitV6 udpDeferred _ _ _ stateWrite _ socketsWrite =>
       refine put_off udpOffer ipHeader nofun (fun | _, rfl => ⟨_, linkHeader⟩) waitV6 udpDeferred socketsWrite ?_ ?_ ?_
       · intro _ _ _ _
         rw [show after.ifaceState = _ from stateWrite]
         exact fun _ _ _ _ _ => .inr rfl
       · intro _ _ from_ to_ named
         rw [show after.ifaceState = _ from stateWrite]
-        exact .of_lookup_put_off turn.ready.lowerAt routes from_ to_ named ipHeader rfl rfl
+        exact .of_link_later there.lower turn.ready.lowerAt none_ routes from_ to_ named ipHeader linkHeader (.inr ⟨rfl, rfl⟩)
+          resolving ⟨rfl, rfl, rfl⟩
       · intro _ _ _ asks named
         rw [show after.ifaceState = _ from stateWrite]
         exact .of_lookup_put_off turn.ready.lowerAt routes asks named ipHeader rfl rfl

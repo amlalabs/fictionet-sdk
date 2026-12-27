@@ -1,5 +1,5 @@
-import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Accept.UdpWaiting
+import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
 import UdpLayer.Top.PutOffOnly
 import UdpLayer.Top.Wake
 
@@ -147,23 +147,20 @@ theorem waiting_first (reached : PublicReached p before m) (records : RecordsOf 
     · rw [decide_eq_true_iff, waits_ (split ▸ List.mem_append_left _ there)]
       exact not_not_intro (List.filterMap_eq_nil_iff.mp none_ e there)
 
-/-- **At rest it was put off.** `Q` holds of the ends of the datagrams UDP put off at `now_`, the time of its deferral, so
-it holds of those of the oldest one that waits. -/
-theorem waiting_put_off {t now_ : Nat} (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (table : TcpTableReady p.tcp before.sockets.tcp) (unowed : before.sockets.udp.udp.send_error = none)
-    (rest : AtRest before t) {Q : addresses.Address → addresses.Address → U8 → Prop}
+/-- **Where UDP asks for no poll now it was put off.** `Q` holds of the ends of the datagrams UDP put off at `now_`,
+the time of its deferral, so it holds of those of the oldest one that waits. -/
+theorem waiting_put_off {now_ : Nat} (reached : PublicReached p before m) (records : RecordsOf n m r)
+    (unowed : before.sockets.udp.udp.send_error = none)
+    (later : ∀ {wake}, udpLayerWake p.udp before.sockets = ok wake → 0 < wake.val)
+    {Q : addresses.Address → addresses.Address → U8 → Prop}
     (put : PutOffOnly p.udp.fictionet_layer_udpmemoryMemoryInst now_ Q before.sockets.udp.udp)
     (current : before.sockets.udp.udp.deferred_at ≠ core.num.U64.MAX → before.sockets.udp.udp.deferred_at.val = now_)
     {x : Nat × Datagram} {others : List (Nat × Datagram)} (waits : waiting r slot = x :: others) :
     ∃ sent, x.2 = datagramOf sent ∧ Q sent.source sent.to_.remote.address 0#u8 := by
   obtain ⟨row, head, _, _, _, sent, at_, tx, is_, goes⟩ := waiting_first reached records unowed waits
-  obtain ⟨wake, selected, -, timely⟩ := reached.wake_in_time table
-  obtain ⟨late, on⟩ := not_or.mp fun free => by
-    have zero := timely.udp slot row ⟨udp_row_inside p.storage.udpLayer.rows reached.udp.carrier.table.rowCount at_, at_,
-      queue_busy tx⟩ free
-    have := rest.past wake selected
-    rw [zero] at this
-    simp [U64.max, U64.numBits] at this
+  have ⟨rowCount, udpRows⟩ := And.intro reached.udp.carrier.table.rowCount p.storage.udpLayer.rows
+  obtain ⟨late, on⟩ := not_or.mp fun free => (later (UdpLayerTop.wake_ready _ (udpRowsOkOfLawful udpRows) rowCount
+    ⟨udp_row_inside udpRows rowCount at_, at_, queue_busy tx⟩ free)).ne rfl
   have := put.row (current late) at_ (Bool.eq_true_of_not_eq_false on) tx
   rw [goes.source, goes.remote, goes.tos] at this
   exact ⟨sent, is_, this⟩

@@ -22,15 +22,19 @@ def HasHop4 {R MB : Usize} (s : Stack R MB) (t : U64) (source destination : U32)
   ∀ view, IpReads (ipMem R MB) s.ip view → view.holds4 source = true →
     ∃ hop, view.nextHop4 t source destination tos = some hop
 
-theorem HasHop4.untold {R MB : Usize} {a b : Stack R MB} {t : U64} {source destination : U32} {tos : U8}
-    (has : HasHop4 a t source destination tos) (untold : Untold a b) : HasHop4 b t source destination tos := by
+theorem HasHop4.routed {R MB : Usize} {a b : Stack R MB} {t : U64} {source destination : U32} {tos : U8}
+    (has : HasHop4 a t source destination tos) (kept : HopsKept a.ip b.ip) : HasHop4 b t source destination tos := by
   intro view reads held
   obtain ⟨before, read⟩ := IpReads.exists StackDriven.ipMem_laws a.ip
-  obtain ⟨_, after, routed⟩ := untold.ip before read
+  obtain ⟨_, after, routed⟩ := kept before read
   cases after.unique reads
   have held : before.holds4 source = true := by
     rwa [show view.toIpAdmissionView = _ from routed] at held
   exact (has before read held).imp fun _ route => (routed.next_hop4 held _ _ _).trans route
+
+theorem HasHop4.untold {R MB : Usize} {a b : Stack R MB} {t : U64} {source destination : U32} {tos : U8}
+    (has : HasHop4 a t source destination tos) (untold : Untold a b) : HasHop4 b t source destination tos :=
+  has.routed untold.ip
 
 variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {source destination : U32} {tos : U8}
   {request : fictionet_interface_datagrams.IpSend U32 Unit}

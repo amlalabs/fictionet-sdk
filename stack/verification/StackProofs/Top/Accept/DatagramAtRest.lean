@@ -1,5 +1,6 @@
 import IpLayer.Top.RoutesRest
 import LinkLayer.Top.OpenLookup
+import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Accept.DatagramsWaitStand
 import StackProofs.Top.Accept.LinkStand
 import StackProofs.Top.Accept.StandsWith
@@ -49,8 +50,11 @@ theorem StandsWith.datagram_path_waits {o : Offsets} (stands : StandsWith o s n 
     (paths : WaitsStand (DatagramsWait p) state.ifaceState.stack state.sockets) (rest : AtRest state t.val)
     (waits : waiting r slot = x :: others) :
     DatagramPathWaits state.ifaceState.stack state.ifaceState.stack.last_now x.2.source x.2.to_.remote.address 0#u8 := by
-  obtain ⟨_, is_, _, now_, path⟩ := waiting_put_off stands.reached stands.records stands.table.ready stands.unowed
-    rest (paths.waits state.sockets.udp.udp.deferred_at) (fun _ => rfl) waits
+  obtain ⟨_, selected, -⟩ := stands.reached.wake_in_time stands.table.ready
+  obtain ⟨_, _, udp, -, -, -, -, run, past⟩ := rest.layers selected
+  have later : 0 < udp.val := past.elim (·.symm ▸ by simp [U64.max, U64.numBits]) Nat.zero_lt_of_lt
+  obtain ⟨_, is_, _, now_, path⟩ := waiting_put_off stands.reached stands.records stands.unowed
+    (fun run' => Library.ok_inj (run.symm.trans run') ▸ later) (paths.waits state.sockets.udp.udp.deferred_at) (fun _ => rfl) waits
   rw [is_]
   exact now_ ▸ path
 

@@ -1,5 +1,5 @@
 import StackProofs.Top.Accept.DatagramAtRest6
-import StackProofs.Top.Accept.RecordHop
+import StackProofs.Top.Accept.RecordGoes
 import StackProofs.Top.Accept.StillAsked6
 import StackProofs.Top.Glue.PollAppliedHeld
 
@@ -57,14 +57,11 @@ private theorem datagrams_left6_named (stood : Stood codeOffsets s n state m g r
   have reached := stood.with_.reached
   obtain ⟨view, reads⟩ := IpReads.exists StackDriven.ipMem_laws state.ifaceState.stack.ip
   obtain ⟨st, run, routed, recorded⟩ := reached.record_hop6 reads
-  have now_ {P : IpEvolvedState → Prop} (here : P st) : IpNow s r P := by
-    refine ⟨st, ?_, here⟩
-    unfold ipStart
-    rw [stood.with_.holds.ip, stood.with_.records.ipLog]
-    exact run.any_start
+  have now_ {P : IpEvolvedState → Prop} (here : P st) : IpNow s r P :=
+    stood.with_.records.ip_now stood.with_.holds run here
   have delay := stood.with_.datagram_delays6 stood.datagramPaths rested stood.link small head source destination
     from_ to_ named view reads
-  rcases delay with ⟨unheld, addr, here, address⟩ | ⟨⟨a, held⟩, hop, goes, wait⟩
+  rcases delay with ⟨unheld, addr, here, address⟩ | ⟨⟨a, held⟩, hop, goes, -, wait⟩
   · refine .inr ⟨by simp [from_, isV6], from_.symm ▸ configured_here reached reads here address, ?_⟩
     have missing := (recorded source).1.trans unheld
     rw [← stood.with_.holds.ip] at missing

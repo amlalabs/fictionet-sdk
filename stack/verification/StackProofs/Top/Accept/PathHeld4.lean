@@ -1,5 +1,5 @@
 import StackProofs.Top.Accept.PutOffByRecords
-import StackProofs.Top.Accept.RecordHop
+import StackProofs.Top.Accept.RecordGoes
 import StackProofs.Top.Accept.RecordHops4
 import StackProofs.Top.Glue.PathWaits4
 
@@ -24,14 +24,8 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.S
 theorem Stood.goes4 (stood : Stood o s n state m g r) {view : IpHostView}
     (reads : IpReads (StackEffect.Tx.ipMem p.R p.MB) state.ifaceState.stack.ip view) (held : view.holds4 source = true)
     {hop : U32} (goes : view.nextHop4 t source destination tos = some hop) :
-    GoesTo s r t.val ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ (bytes4 hop) := by
-  obtain ⟨st, run, recorded⟩ := stood.with_.reached.record_hop4 reads
-  have first := ((recorded source).2 held t destination tos _).mpr ⟨hop, goes, rfl⟩
-  rw [four_octets hop, ← stood.with_.holds.ip] at first
-  refine ⟨st, ?_, first⟩
-  unfold ipStart
-  rw [stood.with_.holds.ip, stood.with_.records.ipLog]
-  exact run.any_start
+    GoesTo s r t.val ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ (bytes4 hop) :=
+  four_octets hop ▸ goes4_of_records stood.with_.reached stood.with_.records stood.with_.holds reads held goes
 
 private theorem path_held4_read (stood : Stood o s n state m g r)
     (waits : PathWaits4 state.ifaceState.stack t source destination tos) :
@@ -43,10 +37,7 @@ private theorem path_held4_read (stood : Stood o s n state m g r)
   obtain ⟨view, reads⟩ := IpReads.exists StackDriven.ipMem_laws state.ifaceState.stack.ip
   obtain ⟨st, run, recorded⟩ := stood.with_.reached.record_hop4 reads
   obtain ⟨local_, hops⟩ := recorded source
-  have now_ {P : IpEvolvedState → Prop} (here : P st) : IpNow s r P := by
-    unfold IpNow ipStart
-    rw [holds.ip, records.ipLog]
-    exact ⟨st, run.any_start, here⟩
+  have now_ {P : IpEvolvedState → Prop} (here : P st) : IpNow s r P := records.ip_now holds run here
   rw [← holds.ip] at local_ hops
   cases held : view.holds4 source with
   | false => exact .inl (now_ (by simpa [natBytes, held] using local_))
