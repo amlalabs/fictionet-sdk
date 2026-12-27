@@ -197,7 +197,8 @@ over all configurations accepted by `Ip.build` (zero fixed MTU/buffer literals).
 /-- **Positive RFC 791 / RFC 3168 IPv4 reassembly delivery theorem (`reasm4_delivers_rfc`)**:
 universal over arbitrary host configurations accepted by `Ip.build`, memory
 layouts, and fragment sets. When a completed IPv4 reassembly slot holds a
-deliverable transport datagram, `v4.reassembled` MUST hold (never silently
+deliverable transport datagram that Total Length can count (`hfit`, RFC 791
+section 3.1), `v4.reassembled` MUST hold (never silently
 drop) and `Ip.held` MUST deliver the reassembled datagram satisfying
 `FictionetSpec.Ip.Ipv4Reassembly`. -/
 theorem reasm4_delivers_rfc
@@ -232,7 +233,7 @@ theorem reasm4_delivers_rfc
     (now : U64) (atIdx : Usize)
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (fs : List Ipv4Datagram) (first last : Ipv4Datagram) (hdr : Bytes)
-    (hdm_le : s.reasm.data_max.val ≤ U16.max - 63)
+    (hdm_le : s.reasm.data_max.val ≤ U16.max + 1)
     (hdm_mod : s.reasm.data_max.val % 8 = 0)
     (hhold_none : s.reasm.holding = s.reasm.count)
     (hat : atIdx.val < s.reasm.count.val)
@@ -246,6 +247,7 @@ theorem reasm4_delivers_rfc
     (htot_le : (ss.val[atIdx.val]'hvl).total.val ≤ s.reasm.data_max.val)
     (h20 : 20 ≤ (ss.val[atIdx.val]'hvl).head.val)
     (h60 : (ss.val[atIdx.val]'hvl).head.val ≤ 60)
+    (hfit : (ss.val[atIdx.val]'hvl).head.val + (ss.val[atIdx.val]'hvl).total.val ≤ U16.max)
     (hhdr_eq :
       let off := atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8)
       RfcFormIpReading.ipWire (bs.val.slice (off + 128 - (ss.val[atIdx.val]'hvl).head.val) (off + 128)) = hdr)
@@ -291,7 +293,7 @@ theorem reasm4_delivers_rfc
   have hcfg_eq := hb.host_eq
   have hinv0 := hb.inv
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv0.addr4
-  have hdm65 : s.reasm.data_max.val ≤ 65472 := by
+  have hdm65 : s.reasm.data_max.val ≤ 65536 := by
     have : U16.max = 65535 := by simp [U16.max, U16.numBits]
     omega
   have hceil : ceilDiv8 s.reasm.data_max.val = s.reasm.data_max.val / 8 := by unfold ceilDiv8; omega
@@ -311,7 +313,9 @@ theorem reasm4_delivers_rfc
     (by rw [hhost]; exact hs4) (by rw [hhost]; exact hs4le) (by rw [hhost]; exact hs4eq)
     (by rw [hhost]; exact hinv0.groups4Len) (by rw [hhost]; exact hinv0.groups4Take)
     hSl hRe hdm65 hdm_mod hhold_none hat hss hbs hcnt_le hblen hvl hv4 htot_ne htot_le
-    h20 h60 (by rw [hhead_rw, ← ipWire_eq_wire]; exact hhdr_eq) hihl
+    h20 h60 (by have : U16.max = 65535 := by simp [U16.max, U16.numBits]
+                omega)
+    (by rw [hhead_rw, ← ipWire_eq_wire]; exact hhdr_eq) hihl
     hecn_fold hecn_nomix hfs_valid hfs_same hfirst_in hfirst0 hfirst_m hlast_in hlast_mf hlast_end
     (fun k hk => by rw [hdata_rw, ← ipWire_eq_wire]; exact hbody_cov k hk)
     (fun code hcode => by
@@ -358,7 +362,7 @@ theorem reasm6_delivers_rfc
     (now : U64) (atIdx : Usize)
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (fs : List Ipv6Fragment) (first last : Ipv6Fragment)
-    (hdm_le : s.reasm.data_max.val ≤ U16.max - 63)
+    (hdm_le : s.reasm.data_max.val ≤ U16.max + 1)
     (hdm_mod : s.reasm.data_max.val % 8 = 0)
     (hhold_none : s.reasm.holding = s.reasm.count)
     (hat : atIdx.val < s.reasm.count.val)
@@ -427,7 +431,7 @@ theorem reasm6_delivers_rfc
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   have hcfg_eq := hb.host_eq
   have hinv0 := hb.inv
-  have hdm65 : s.reasm.data_max.val ≤ 65472 := by
+  have hdm65 : s.reasm.data_max.val ≤ 65536 := by
     have : U16.max = 65535 := by simp [U16.max, U16.numBits]
     omega
   have hceil : ceilDiv8 s.reasm.data_max.val = s.reasm.data_max.val / 8 := by unfold ceilDiv8; omega
