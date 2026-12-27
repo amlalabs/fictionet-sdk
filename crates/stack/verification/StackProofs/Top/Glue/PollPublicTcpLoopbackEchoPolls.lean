@@ -131,8 +131,8 @@ theorem bare_ip_loopback_tcp_echo_from_established
   have hCountNz : a.ss0.tcp.count ≠ 0#usize := by
     rw [a.tcpCount]; cases tail <;> (intro h; cases h)
   -- 2. First echo poll: empty RX, emits 46-byte IPv4+TCP PSH|ACK carrying b"hello\n"
-  let ssCliSendPull : AppVecSockets := { clockedSockets ssCliSend 0#u64 with udp_quiet := true }
-  have hPull1 := bare_ip_loopback_pull_phase_quiet a.iface0 (clockedSockets ssCliSend 0#u64) a.quiet0
+  let ssCliSendPull : AppVecSockets := { tableClocked ssCliSend 0#u64 with udp_quiet := true }
+  have hPull1 := bare_ip_loopback_pull_phase_quiet a.iface0 (tableClocked ssCliSend 0#u64) a.quiet0
     (by show tsCliSend.host.reports_owed = false; rw [hTsCliSendEq]; exact a.hostReportsOwed)
     a.udpSendErr a.udpCount
   let ss1 : AppVecSockets :=
@@ -160,9 +160,10 @@ theorem bare_ip_loopback_tcp_echo_from_established
   have hPoll1 := bare_ip_loopback_poll_synced a.iface0 a.iface0 a.iface0 iface1
     ⟨[], none⟩ ⟨[], none⟩ ⟨[f1], none⟩ ssCliSend ssCliSendPull ssCliSendPull ssCliSendPull ss1 false true .SocketStateChanged
     a.quiet0 a.iface0Now a.iface0Changed a.ss0ConfigGen
+    (by show tsCliSend.host.micros = 0#u64; rw [hTsCliSendEq]; exact a.hostMicros)
     hPull1 (bare_ip_loopback_receive_empty a.iface0 ssCliSendPull) hPull1b hFin1
   -- 3. Second echo poll: delivers clientDataFrame to server row 0, emits 40-byte server ACK
-  have hRecv2 := bare_ip_loopback_receive_one_tcp_frame iface1 (clockedSockets ss1 0#u64) f1 d1 (.Row 0#usize) w.host2Rx hQ1
+  have hRecv2 := bare_ip_loopback_receive_one_tcp_frame iface1 (tableClocked ss1 0#u64) f1 d1 (.Row 0#usize) w.host2Rx hQ1
     (by rw [show ss1.tcp.count = tsCliSend.count from rfl, hTsCliSendEq]; exact hCountNz)
     (by rw [hF1Len]; decide) (by rw [hF1Len]; decide)
     hEnc1 hIhl1 (by rw [hTot1, hF1Len]) hTos1 hMf1 hOff1 hPr1 hSrc1 hDst1
@@ -197,7 +198,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
     bare_ip_loopback_pull_phase_quiet iface1 ss1 hQ1 w.host1Rep a.udpSendErr a.udpCount
   have hPoll2 := bare_ip_loopback_poll_synced iface1 iface1 iface1 iface2
     ⟨[f1], none⟩ ⟨[], none⟩ ⟨[f2], none⟩ ss1 _ ss2Rx ss2Pull ss2 true true .SocketStateChanged
-    hQ1 a.iface0Now a.iface0Changed a.ss0ConfigGen hPrePull2 hRecv2 hPull2 hFin2
+    hQ1 a.iface0Now a.iface0Changed a.ss0ConfigGen w.host1Micros hPrePull2 hRecv2 hPull2 hFin2
   -- 4. Server README path: peek_slice + send_slice + consume (+ past-first-run refusal)
   have hEnt2 : ss2.tcp.entries = a.ss0.tcp.entries := by show tsCliSend.entries = _; rw [hTsCliSendEq]
   have hSet2 : ss2.tcp.set = a.ss0.tcp.set := by show tsCliSend.set = _; rw [hTsCliSendEq]
@@ -346,7 +347,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
   let ssSrvSend : AppVecSockets := { ss2 with tcp := tsSrvSend }
   let ssSrvConsumed : AppVecSockets := { ss2 with tcp := tsSrvConsumed }
   -- 5. Third echo poll: delivers serverAckFrame to client row 1, emits 46-byte echoed PSH|ACK
-  have hRecv3 := bare_ip_loopback_receive_one_tcp_frame iface2 (clockedSockets ssSrvConsumed 0#u64) f2 d2 (.Row 1#usize) w.host3Rx hQ2
+  have hRecv3 := bare_ip_loopback_receive_one_tcp_frame iface2 (tableClocked ssSrvConsumed 0#u64) f2 d2 (.Row 1#usize) w.host3Rx hQ2
     (by rw [show ssSrvConsumed.tcp.count = tsSrvConsumed.count from rfl, hConsFields.2.2.1,
       show ss2.tcp.count = tsCliSend.count from rfl, hTsCliSendEq]; exact hCountNz)
     (by rw [hF2Len]; decide) (by rw [hF2Len]; decide)
@@ -404,14 +405,15 @@ theorem bare_ip_loopback_tcp_echo_from_established
     rw [hSteppedEq]
     exact hSrvSendRep
   have hPrePull3 : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem iface2
-      (clockedSockets ssSrvConsumed 0#u64) = ok (true, iface2, clockedSockets ssSrvConsumed 0#u64) :=
-    bare_ip_loopback_pull_phase_quiet iface2 (clockedSockets ssSrvConsumed 0#u64) hQ2 hConsRep
+      (tableClocked ssSrvConsumed 0#u64) = ok (true, iface2, tableClocked ssSrvConsumed 0#u64) :=
+    bare_ip_loopback_pull_phase_quiet iface2 (tableClocked ssSrvConsumed 0#u64) hQ2 hConsRep
       a.udpSendErr a.udpCount
   have hPoll3 := bare_ip_loopback_poll_synced iface2 iface2 iface2 iface3
     ⟨[f2], none⟩ ⟨[], none⟩ ⟨[f3], none⟩ ssSrvConsumed _ ss3Rx ss3Pull ss3 true true .SocketStateChanged
-    hQ2 a.iface0Now a.iface0Changed a.ss0ConfigGen hPrePull3 hRecv3 hPull3 hFin3
+    hQ2 a.iface0Now a.iface0Changed a.ss0ConfigGen
+    ((congrArg (·.micros) hConsFields.2.2.2.2.2.2).trans w.hostSrvConsumedMicros) hPrePull3 hRecv3 hPull3 hFin3
   -- 6. Fourth echo poll: delivers serverEchoFrame to client row 1, emits 40-byte client ACK
-  have hRecv4 := bare_ip_loopback_receive_one_tcp_frame iface3 (clockedSockets ss3 0#u64) f3 d3 (.Row 1#usize) w.host4Rx hQ3
+  have hRecv4 := bare_ip_loopback_receive_one_tcp_frame iface3 (tableClocked ss3 0#u64) f3 d3 (.Row 1#usize) w.host4Rx hQ3
     (by show tsSrvConsumed.count ≠ 0#usize; rw [hConsFields.2.2.1]; show tsCliSend.count ≠ 0#usize; rw [hTsCliSendEq]; exact hCountNz)
     (by rw [hF3Len]; decide) (by rw [hF3Len]; decide)
     hEnc3 hIhl3 (by rw [hTot3, hF3Len]) hTos3 hMf3 hOff3 hPr3 hSrc3 hDst3
@@ -446,7 +448,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
     bare_ip_loopback_pull_phase_quiet iface3 ss3 hQ3 w.host3Rep a.udpSendErr a.udpCount
   have hPoll4 := bare_ip_loopback_poll_synced iface3 iface3 iface3 iface4
     ⟨[f3], none⟩ ⟨[], none⟩ ⟨[f4], none⟩ ss3 _ ss4Rx ss4Pull ss4 true true .SocketStateChanged
-    hQ3 a.iface0Now a.iface0Changed a.ss0ConfigGen hPrePull4 hRecv4 hPull4 hFin4
+    hQ3 a.iface0Now a.iface0Changed a.ss0ConfigGen w.host3Micros hPrePull4 hRecv4 hPull4 hFin4
   -- 7. Client native recv_slice returning exact 6 bytes b"hello\n" and clearing recv_buffer
   have hEnt4 : ss4.tcp.entries = a.ss0.tcp.entries := hConsFields.1.trans hEnt2
   have hSet4 : ss4.tcp.set = a.ss0.tcp.set := hConsFields.2.1.trans hSet2
@@ -474,7 +476,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
     refine ⟨put1, ?_, by rw [hCliClearedEq]; exact hPut1 _⟩
     show tcpRows.row_mut w.host4After.rows 1#usize = _; rw [w.host4Rows]; exact hMut1
   -- 8. Fifth echo poll: delivers clientAckFrame to server row 0, quiet egress
-  have hRecv5 := bare_ip_loopback_receive_one_tcp_frame iface4 (clockedSockets ssCliRead 0#u64) f4 d4 (.Row 0#usize) w.host5After hQ4
+  have hRecv5 := bare_ip_loopback_receive_one_tcp_frame iface4 (tableClocked ssCliRead 0#u64) f4 d4 (.Row 0#usize) w.host5After hQ4
     (by rw [show ssCliRead.tcp.count = tsCliRead.count from rfl, hCliReadCnt]; show tsSrvConsumed.count ≠ 0#usize
         rw [hConsFields.2.2.1]; show tsCliSend.count ≠ 0#usize; rw [hTsCliSendEq]; exact hCountNz)
     (by rw [hF4Len]; decide) (by rw [hF4Len]; decide)
@@ -506,13 +508,14 @@ theorem bare_ip_loopback_tcp_echo_from_established
     rfl hCliReadPendRoom.2 hCliReadPendRoom.1
   have hFin5 := bare_ip_loopback_egress_quiet_multi iface4 ss5Pull ss5 _ hQ4 rfl rfl w.poll5Quiet hFin5Poll
   have hPrePull5 : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem iface4
-      (clockedSockets ssCliRead 0#u64) = ok (true, iface4, clockedSockets ssCliRead 0#u64) :=
-    bare_ip_loopback_pull_phase_quiet iface4 (clockedSockets ssCliRead 0#u64) hQ4
+      (tableClocked ssCliRead 0#u64) = ok (true, iface4, tableClocked ssCliRead 0#u64) :=
+    bare_ip_loopback_pull_phase_quiet iface4 (tableClocked ssCliRead 0#u64) hQ4
       (by show tsCliRead.host.reports_owed = false; rw [hCliReadHostEq]; exact w.host4Rep)
       a.udpSendErr a.udpCount
   have hPoll5 := bare_ip_loopback_poll_synced iface4 iface4 iface4 iface4
     ⟨[f4], none⟩ ⟨[], none⟩ ⟨[], none⟩ ssCliRead _ ss5Rx ss5Pull ss5 true true .SocketStateChanged
-    hQ4 a.iface0Now a.iface0Changed a.ss0ConfigGen hPrePull5 hRecv5 hPull5 hFin5
+    hQ4 a.iface0Now a.iface0Changed a.ss0ConfigGen
+    (by show tsCliRead.host.micros = 0#u64; rw [hCliReadHostEq]; exact w.host4Micros) hPrePull5 hRecv5 hPull5 hFin5
   have hEnt5 : ss5.tcp.entries = a.ss0.tcp.entries := (hCliReadEnt ((a.noneShown.of_same hEnt4).shown_at _)).trans hEnt4
   have hSet5 : ss5.tcp.set = a.ss0.tcp.set := hCliReadSet.trans hSet4
   have hCnt5 : ss5.tcp.count = a.ss0.tcp.count := by
@@ -530,6 +533,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
     hostRows := w.host5Rows, hostClock := w.host5Clock, hostMtu := w.host5Mtu,
     hostOwedLen := w.host5Owed, hostDeferredMask := w.host5Def,
     hostPrepared := w.host5Prep, hostReportsOwed := w.host5Rep, hostCookieNone := w.host5CookieNone,
+    hostMicros := w.host5Micros,
     tcpNow := rfl, tcpDueAt := rfl, tcpPending := hCliReadPendRoom.1,
     tcpRoomGiven := hCliReadPendRoom.2,
     tcpEntries := by rw [hEnt5]; exact a.tcpEntries,

@@ -656,9 +656,9 @@ theorem tick_reset_step {B E : Type}
 theorem plan_row_reset_ends {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {row out : conn.Conn B E} {key : Std.Array U8 32#usize}
+    {row out : conn.Conn B E} {key : Std.Array U8 32#usize} {micros : Std.U64}
     {built next : output.Built} {now : U64} {result : U8}
-    (run : plan_row iR iM eR eM row key built now = ok (result, out, next)) :
+    (run : plan_row iR iM eR eM row key micros built now = ok (result, out, next)) :
     out.reset = row.reset ∧ out.incarnation.state = row.incarnation.state ∧
       out.incarnation.ends = row.incarnation.ends ∧ rowTos out = rowTos row := by
   have segTail : ∀ {cur : conn.Conn B E} {plan : output.Plan},

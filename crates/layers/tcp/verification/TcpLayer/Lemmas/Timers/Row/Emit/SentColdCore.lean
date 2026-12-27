@@ -81,9 +81,9 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 theorem plan_row_fin_span {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row after : conn.Conn B E) (key : Array U8 32#usize)
+    (row after : conn.Conn B E) (key : Array U8 32#usize) {micros : Std.U64}
     (built built' : output.Built) (now : U64) (flags : U8)
-    (hrun : plan_row bR bM eR eM row key built now = ok (flags, after, built'))
+    (hrun : plan_row bR bM eR eM row key micros built now = ok (flags, after, built'))
     (h1 : flags = 1#u8)
     (huna_nxt : after.incarnation.send.una.val ≤ after.incarnation.send.next.val)
     (hfinAt : ∀ at' : U64, after.incarnation.send.fin = conn.Fin.Sent at' →

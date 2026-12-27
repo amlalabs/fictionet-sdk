@@ -768,6 +768,7 @@ def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Con
   cookie_sent_at := none
   cookie_ack_mtu := 0#u32
   device_mtu := 0#u32
+  micros := 0#u64
   generation := 0#u64
   turn := 0#usize
   prepared := .Nothing

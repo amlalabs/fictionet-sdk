@@ -118,13 +118,13 @@ private theorem offer_plan_branch_keeps (ko : OwedOnly mem P) (s : Tcp M Bf Rn R
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst
-            { row with reset := r } s.key s.built eff
+            { row with reset := r } s.key s.micros s.built eff
           let (b2, c2, planned1) ←
             if planned = PLAN_AGAIN then do
               let (planned2, c3, b3) ← plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                 mem.coreconvertAsMutSelf_BufferSliceU8Inst
                 mem.coreconvertAsRefSelf_RunsSliceRunInst
-                mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key b1 eff
+                mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key s.micros b1 eff
               ok (b3, c3, planned2)
             else ok (b1, c, planned)
           if planned1 != 1#u8 then

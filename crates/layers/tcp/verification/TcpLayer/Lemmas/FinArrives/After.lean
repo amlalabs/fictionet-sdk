@@ -74,7 +74,7 @@ theorem nothing_left {laws : TcpStorageLaws mem} {b : conn.Conn Bf Rn} (sound : 
 
 /-- The row `arrive_row_with` answers for the FIN: `finTaken` of `windowed`, `owes` raised. -/
 theorem row_takes_fin (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
-    {key : Std.Array U8 32#usize} {d : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+    {key : Std.Array U8 32#usize} {micros : Std.U64} {d : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {bytes : Slice U8} {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {twOffers : Bool}
     {clock : U64} {window : U16}
     (sound : WellFormedRow laws b) (plain : Plain b) (stamps : b.agreed.stamps = .Off)
@@ -86,7 +86,7 @@ theorem row_takes_fin (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
     (win : sg.window = window) (opened : 0 < window.val) (empty : sg.text = 0#usize) :
     ∃ (offered next : U64) (mask : U8) (timers : conn.Timers),
       offered.val = window.val * 2 ^ b.agreed.send_shift.val ∧
-      arrive_row_with bR bM eR eM { b with now := rowTime b clock } key d sg bytes net sp dp
+      arrive_row_with bR bM eR eM { b with now := rowTime b clock } key micros d sg bytes net sp dp
           false twOffers clock =
         ok (.None, { finTaken (windowed { b with now := rowTime b clock } offered window)
           next mask timers with owes := true }) ∧

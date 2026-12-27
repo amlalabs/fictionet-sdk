@@ -165,7 +165,7 @@ def TcpRowsEquiv (mem : memory.Memory M Bf Rn Rw Ow)
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
   s0.generation = s.generation ∧ s0.cookies = s.cookies ∧ s0.cookieSentAt = s.cookieSentAt ∧
   s0.cookie_ack_mtu = s.cookie_ack_mtu ∧
-  s0.device_mtu = s.device_mtu
+  s0.device_mtu = s.device_mtu ∧ s0.micros = s.micros
 
 theorem TcpRowsEquiv.owed {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) : s0.owed = s.owed := h.1
@@ -206,7 +206,11 @@ theorem TcpRowsEquiv.cookie_ack_mtu {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : 
 
 theorem TcpRowsEquiv.device_mtu {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) : s0.device_mtu = s.device_mtu :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+
+theorem TcpRowsEquiv.micros {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
+    (h : TcpRowsEquiv mem s0 s) : s0.micros = s.micros :=
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 theorem TcpRowsEquiv.row {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) (j : Usize) :
@@ -216,7 +220,7 @@ theorem TcpRowsEquiv.row {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn
 
 theorem tcpRowsEquiv_refl (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) : TcpRowsEquiv mem s s :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem tcpHostApi_call_eq {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {c : fictionet_interface_streams.tcp.TcpHostCall}

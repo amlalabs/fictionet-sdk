@@ -134,7 +134,7 @@ inductive Arrive (h : Tcp M Bf Rn Rw Ow) (at1 : Usize)
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut h.rows at1 = ok (some row, back))
       (arrived : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row h.key decoded sg bytes network
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row h.key h.micros decoded sg bytes network
         decoded.fields.source_port decoded.fields.destination_port ce twOffers eff mtu =
           ok (reply, row1))
       (finish : FinishHandoff mem prevMax row1 row2)
@@ -328,21 +328,21 @@ calls `arrive_row_with`, which is `arrive_row_with_mtu` at 0. -/
 theorem arrive_row_pick {B E : Type} (i1 : core.convert.AsRef B (Slice U8))
     (i2 : core.convert.AsMut B (Slice U8)) (i3 : core.convert.AsRef E (Slice assemble.Run))
     (i4 : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E)
-    (key : Std.Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (key : Std.Array U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (bytes : Slice U8) (network : fictionet_proto_tcp.segment.Network)
     (sp dp : U16) (ce twOffers : Bool) (now : U64) (mtu : U32) :
     (if mtu = 0#u32 then
       (do
-        let (r1, row2) ← arrive_row_with i1 i2 i3 i4 row key decoded sg bytes network sp dp ce
+        let (r1, row2) ← arrive_row_with i1 i2 i3 i4 row key micros decoded sg bytes network sp dp ce
           twOffers now
         ok (row2, r1))
     else
       (do
-        let (r1, row2) ← arrive_row_with_mtu i1 i2 i3 i4 row key decoded sg bytes network sp dp
+        let (r1, row2) ← arrive_row_with_mtu i1 i2 i3 i4 row key micros decoded sg bytes network sp dp
           ce twOffers now mtu
         ok (row2, r1)) : Result (conn.Conn B E × arrive.Reply)) =
       (do
-        let (r1, row2) ← arrive_row_with_mtu i1 i2 i3 i4 row key decoded sg bytes network sp dp
+        let (r1, row2) ← arrive_row_with_mtu i1 i2 i3 i4 row key micros decoded sg bytes network sp dp
           ce twOffers now mtu
         ok (row2, r1)) := by
   split
@@ -353,11 +353,11 @@ theorem arrive_row_pick {B E : Type} (i1 : core.convert.AsRef B (Slice U8))
 theorem arrive_row_with_mtu_zero {B E : Type} (i1 : core.convert.AsRef B (Slice U8))
     (i2 : core.convert.AsMut B (Slice U8)) (i3 : core.convert.AsRef E (Slice assemble.Run))
     (i4 : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E)
-    (key : Std.Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (key : Std.Array U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (bytes : Slice U8) (network : fictionet_proto_tcp.segment.Network)
     (sp dp : U16) (ce twOffers : Bool) (now : U64) :
-    arrive_row_with_mtu i1 i2 i3 i4 row key decoded sg bytes network sp dp ce twOffers now 0#u32 =
-      arrive_row_with i1 i2 i3 i4 row key decoded sg bytes network sp dp ce twOffers now := rfl
+    arrive_row_with_mtu i1 i2 i3 i4 row key micros decoded sg bytes network sp dp ce twOffers now 0#u32 =
+      arrive_row_with i1 i2 i3 i4 row key micros decoded sg bytes network sp dp ce twOffers now := rfl
 
 set_option hygiene false in
 /-- The end of the row arrival: the report flag raised, then the reply owed. -/

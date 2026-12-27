@@ -203,14 +203,14 @@ theorem take_general_open_run
       · simp only [h, ↓reduceIte]; exact Nat.lt_irrefl _
       · simp only [h, ↓reduceIte, not_false_eq_true]
     simp only [hq1, Bool.false_eq_true, ↓reduceIte, hng]
-  have hrw : ∀ key, arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have hrw : ∀ key micros, arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 key d seg bytes net
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 key micros d seg bytes net
       d.fields.source_port d.fields.destination_port false (TcpEffect.rowSynOffer c1 seg) now1 =
         TcpEffect.thenWaits (arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c1 seg bytes) := by
-    intro key
+    intro key micros
     rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec _ _ _ _ c1 c1 key d seg bytes
       net _ _ false (TcpEffect.rowSynOffer c1 seg) now1 hrt (Or.inr (Or.inl hc1st)),
       TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c1 d seg bytes false (TcpEffect.rowSynOffer c1 seg)

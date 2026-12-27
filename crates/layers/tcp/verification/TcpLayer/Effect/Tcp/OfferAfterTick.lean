@@ -74,7 +74,7 @@ theorem Tcp.offer_after_tick_eq
                   memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                   memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                   memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                  { row2 with reset := r } self.key self.built eff1
+                  { row2 with reset := r } self.key self.micros self.built eff1
               let (b4, row4, planned1) ←
                 if planned = PLAN_AGAIN
                 then
@@ -85,7 +85,7 @@ theorem Tcp.offer_after_tick_eq
                       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row3
-                      self.key b3 eff1
+                      self.key self.micros b3 eff1
                   ok (b5, row5, planned2)
                 else ok (b3, row3, planned)
               if planned1 != 1#u8

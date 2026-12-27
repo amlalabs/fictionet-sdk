@@ -100,7 +100,7 @@ theorem poll_before_egress_steps {start : p.State} {timestamp : time.Instant} {i
     ∃ eff timed cfg acquiring first steps,
       iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
-      EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧ ReceiveSteps p cfg eff start.dev first acquiring input steps ∧
+      EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧ ReceiveSteps p cfg eff start.dev first acquiring input steps ∧
       IpCallsRan (ipCallsOf steps) cfg.stack.ip input.state.ifaceState.stack.ip := by
   unfold pollBeforeEgress at run
   obtain ⟨isIp, read, run⟩ := Library.bind_ok_inv run
@@ -112,7 +112,8 @@ theorem poll_before_egress_steps {start : p.State} {timestamp : time.Instant} {i
     rw [routes_keep_medium routes, iface_advance_time_stack advance]
     exact Library.ok_inj (read.symm.trans (stack_is_ip_medium_spec start.ifaceState.stack).1)
   rw [StackEffect.config_gen_eq, Std.bind_ok] at run
-  by_cases same : (clockedSockets start.sockets timed.stack.last_now).config_gen = cfg.stack.config_gen
+  by_cases same : (clockedSockets start.sockets timed.stack.last_now timed.clockMicros).config_gen =
+      cfg.stack.config_gen
   · rw [same] at run
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at run
     obtain ⟨_, made, ran⟩ := plain_steps medium run

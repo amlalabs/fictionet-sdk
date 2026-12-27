@@ -337,7 +337,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
                 (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
         else row.incarnation.send_cold })
     (hFresh : row.reopen.from_tw = false →
-      FreshIssSelected key seated ∧ chosenAt.val ≤ clk.val) :
+      FreshIssSelected key seated ∧ chosenAt.val / 1000 ≤ clk.val) :
     TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i seated := by
   have four : HasFourTuple row.state := by rw [hState]; trivial
   have hOrState : row.state = .SynSent ∨ row.state = .SynReceived := Or.inl hState
@@ -602,7 +602,7 @@ structure SeatedUnsentBase
   arrive_row_eq : ∀ (offer : Bool),
     arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := nativeClock } base.key
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := nativeClock } base.key base.micros
       decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
       ce offer nativeClock =
     TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -615,9 +615,9 @@ structure SeatedUnsentBase
   isn_seated : rowSeat.isn = .Seated
   fresh_iss : row.reopen.from_tw = false →
     (row.isn = .Seated → TcpLayerTopTimersEmitRow.FreshIssSelected base.key row ∧
-      row.incarnation.isn_chosen_at.val ≤ nativeClock.val) →
+      row.incarnation.isn_chosen_at.val / 1000 ≤ nativeClock.val) →
     TcpLayerTopTimersEmitRow.FreshIssSelected base.key rowSeat ∧
-      rowSeat.incarnation.isn_chosen_at.val ≤ nativeClock.val
+      rowSeat.incarnation.isn_chosen_at.val / 1000 ≤ nativeClock.val
   host_cookies : baseSeated.cookies = base.cookies := by first | rfl | assumption
   host_cookie_ack_mtu : baseSeated.cookie_ack_mtu = base.cookie_ack_mtu := by first | rfl | assumption
   host_device_mtu : baseSeated.device_mtu = base.device_mtu := by first | rfl | assumption
@@ -643,7 +643,7 @@ theorem take_general_synSent_unsent_crossing
     (synSet : ((sg.flags &&& arrive.SYN) != 0#u8) = true)
     (harrEq : ∀ (offer : Bool), arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key decoded sg bytes
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key s.micros decoded sg bytes
       net decoded.fields.source_port decoded.fields.destination_port ce offer clock =
       TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

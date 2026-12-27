@@ -71,7 +71,8 @@ theorem public_poll_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw 
       ok (answer, after.toTuple)) : UdpTableAged udp before.sockets.udp after.sockets.udp := by
   obtain ⟨input, mid, _, _, entered, loop, sweep, _⟩ := (public_poll_run_iff driver tcp udp before after timestamp answer).mp ran
   obtain ⟨_, timed, cfg, synced, _, _, first, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp entered
-  have start : UdpTableAged udp (clockedSockets before.sockets timed.stack.last_now).udp synced.udp := by
+  have start : UdpTableAged udp (clockedSockets before.sockets timed.stack.last_now timed.clockMicros).udp
+      synced.udp := by
     cases first with
     | matched => exact .refl _
     | regular _ _ sync => exact udpSyncSlow_aged storage sync
@@ -99,7 +100,8 @@ theorem public_poll_egress_udp_aged (storage : UdpStorageLaws (memOf udp)) (entr
     (ran : iface.egress.InterfaceOf.poll_egress driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : UdpTableAged udp before.sockets.udp after.sockets.udp := by
   obtain ⟨_, timed, cfg, synced, _, entry, mid, _, _, run⟩ := (standalone_egress_run_iff driver tcp udp).mp ran
-  have start : UdpTableAged udp (clockedSockets before.sockets timed.stack.last_now).udp entry.sockets.udp := by
+  have start : UdpTableAged udp (clockedSockets before.sockets timed.stack.last_now timed.clockMicros).udp
+      entry.sockets.udp := by
     have entered := run.entered
     generalize entry.ifaceState = i at entered
     generalize entry.sockets = s at entered
@@ -107,7 +109,8 @@ theorem public_poll_egress_udp_aged (storage : UdpStorageLaws (memOf udp)) (entr
     | matched _ pull => exact udpPullPhase_aged storage entriesLaw pull
     | regular _ _ sync pull => exact (udpSyncSlow_aged storage sync).trans (udpPullPhase_aged storage entriesLaw pull)
     | @acquiring _ needs _ _ _ _ _ _ _ _ _ _ sync refresh pull prepare =>
-      have first : UdpTableAged udp (clockedSockets before.sockets timed.stack.last_now).udp synced.udp := by
+      have first : UdpTableAged udp (clockedSockets before.sockets timed.stack.last_now timed.clockMicros).udp
+          synced.udp := by
         cases needs with
         | false => cases Library.ok_inj sync; exact .refl _
         | true => exact udpSyncSlow_aged storage sync
@@ -124,7 +127,8 @@ theorem public_poll_ingress_single_udp_aged (storage : UdpStorageLaws (memOf udp
     (ran : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) : UdpTableAged udp before.sockets.udp after.sockets.udp := by
   obtain ⟨_, timed, cfg, _, _, ready, _, run⟩ := ingress_single_run_iff.mp ran
-  have start : UdpTableAged udp (clockedSockets before.sockets timed.stack.last_now).udp ready.sockets.udp := by
+  have start : UdpTableAged udp (clockedSockets before.sockets timed.stack.last_now timed.clockMicros).udp
+      ready.sockets.udp := by
     have entered := run.entry
     generalize ready.ifaceState = i at entered
     generalize ready.sockets = s at entered

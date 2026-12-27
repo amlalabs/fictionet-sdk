@@ -395,6 +395,7 @@ structure LoopbackTcpEstablishedPairAnchor (serverPort clientPort : U16)
   hostPrepared : ss0.tcp.host.prepared = .Nothing
   hostReportsOwed : ss0.tcp.host.reports_owed = false
   hostCookieNone : ss0.tcp.host.cookie_sent_at = none
+  hostMicros : ss0.tcp.host.micros = 0#u64
   tcpNow : ss0.tcp.now = 0#u64
   tcpDueAt : ss0.tcp.due_at = 0#u64
   tcpPending : ss0.tcp.pending = false

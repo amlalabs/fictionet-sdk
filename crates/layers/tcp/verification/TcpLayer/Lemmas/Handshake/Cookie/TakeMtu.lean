@@ -60,7 +60,7 @@ theorem take_general_with_mtu_seated_spec (mem : memory.Memory M Bf Rn Rw Ow)
       ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
         arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row3 s3.key decoded sg bytes net
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row3 s3.key s3.micros decoded sg bytes net
           decoded.fields.source_port decoded.fields.destination_port ce
           (TcpEffect.rowSynOffer row3 sg) now1 = ok (r1, row') →
         ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst

@@ -1,4 +1,5 @@
 import LinkLayer.Top.HasIpv4Broadcasts
+import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
@@ -185,6 +186,12 @@ def loopbackZeroInstant : time.Instant := { micros := 0#i64 }
 
 theorem loopback_zero_instant_ms : microsToMsVal loopbackZeroInstant.micros = 0 := by
   decide
+
+/-- At the zero instant the interface hands the TCP table zero microseconds. -/
+theorem clock_micros_zero {R MB : Usize} {ifc : iface.InterfaceOf R MB} (now : ifc.now = loopbackZeroInstant) :
+    ifc.clockMicros = 0#u64 := by
+  rw [iface.InterfaceOf.clockMicros, now]
+  rfl
 
 /-- Read the quiet stack facts directly from the native IPv4 loopback
 interface construction, independently of the size of its socket arena. -/

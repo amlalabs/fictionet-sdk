@@ -56,7 +56,7 @@ theorem before_egress (frame : TcpPhaseFrame tcp I) {start : State} {timestamp :
     (run : pollBeforeEgress driver tcp udp start timestamp = ok input) (held : I start.sockets.tcp) :
     I input.state.sockets.tcp := by
   obtain ⟨_, timed, _, synced, _, _, first, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp run
-  have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held ⟨rfl, rfl, rfl⟩ rfl rfl
+  have held := frame.clocked timed.stack.last_now timed.clockMicros held
   have sync : I synced.tcp := by
     cases first with
     | matched _ => exact held
@@ -105,7 +105,7 @@ theorem poll_ingress_single (frame : TcpPhaseFrame tcp I)
       start.sockets = ok (answer, out.toTuple)) (held : I start.sockets.tcp) : I out.sockets.tcp := by
   obtain ⟨_, timed, _, _, _, ready, _, _, _, entry, _, receive⟩ := ingress_single_run_iff.1 run
   have asked := frame.ingress_entry entry
-    (frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held ⟨rfl, rfl, rfl⟩ rfl rfl)
+    (frame.clocked timed.stack.last_now timed.clockMicros held)
   cases receive with
   | empty _ _ finish _ =>
     unfold sockets.upper.SocketSet.finish_poll at finish
@@ -119,7 +119,7 @@ theorem poll_maintenance (frame : TcpPhaseFrame tcp I) {s s' : iface.InterfaceOf
     {timestamp : time.Instant} (run : iface.InterfaceOf.poll_maintenance tcp udp s timestamp ss = ok (s', after))
     (held : I ss.tcp) : I after.tcp := by
   obtain ⟨_, _, _, _, _, -, -, told, pull⟩ := poll_maintenance_ran run
-  exact frame.pull_phase pull (frame.sync_sockets told (frame.same held ⟨rfl, rfl, rfl⟩ rfl rfl))
+  exact frame.pull_phase pull (frame.sync_sockets told (frame.clocked _ _ held))
 
 end TcpPhaseFrame
 
@@ -139,7 +139,8 @@ theorem poll_egress (frame : TcpPollFrame tcp I) {start out : State} {timestamp 
       ok (answer, out.toTuple)) (held : I start.sockets.tcp) : I out.sockets.tcp := by
   obtain ⟨_, timed, _, _, _, entry, mid, _, _, _, _, entered, _, _, loop, sweep, _, _⟩ :=
     (standalone_egress_run_iff driver tcp udp).1 run
-  have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now).tcp) held ⟨rfl, rfl, rfl⟩
+  have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now timed.clockMicros).tcp) held
+      ⟨rfl, rfl, rfl⟩
   exact frame.finish_egress_poll sweep
     (frame.egress_loop loop (frame.phase.egress_entry entered held))
 

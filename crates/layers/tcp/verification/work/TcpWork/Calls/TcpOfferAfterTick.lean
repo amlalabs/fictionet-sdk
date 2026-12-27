@@ -27,17 +27,17 @@ include hRows in
 theorem Tcp.offer_after_tick.work (self : Tcp M Bf Rn Rw Ow) («at» : Std.Usize)
     (now eff : Std.U64) {R E' F S : Nat} (hW : RowsWork mem R E' F S self) :
     Bounded (Tcp.offer_after_tick mem self «at» now eff) (offerAfterTickWorkOf R E' F S) := by
-  have hpr : ∀ (row : conn.Conn Bf Rn) key built now, RowWork R E' F S row →
+  have hpr : ∀ (row : conn.Conn Bf Rn) key micros built now, RowWork R E' F S row →
       Bounded (plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now) (planRowWorkOf R E' F S) :=
-    fun row key built now h => plan_row.work _ _ _ _ row key built now h
-  have hk : ∀ (row : conn.Conn Bf Rn) key built now p c, RowWork R E' F S row →
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros built now) (planRowWorkOf R E' F S) :=
+    fun row key _ built now h => plan_row.work _ _ _ _ row key built now h
+  have hk : ∀ (row : conn.Conn Bf Rn) key micros built now p c, RowWork R E' F S row →
       (plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now).run = ok (p, c) →
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros built now).run = ok (p, c) →
       RowWork R E' F S p.2.1 :=
-    fun row key built now p c h hr => h.shrink (plan_row.keeps hr)
+    fun _ _ _ _ _ _ _ h hr => h.shrink (plan_row.keeps hr)
   -- What the walk's saturation reads off the runs: the tick keeps the row it
   -- ticks shrinking, and the table written back is the same in both arms of
   -- the flags' `if`.

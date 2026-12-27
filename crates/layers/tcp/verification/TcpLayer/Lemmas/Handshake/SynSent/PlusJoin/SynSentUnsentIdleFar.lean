@@ -351,7 +351,7 @@ theorem take_general_synSent_unsent_zeroMss_bare
     (synSet : ((sg.flags &&& arrive.SYN) != 0#u8) = true)
     (harrEq : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key decoded sg bytes
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key s.micros decoded sg bytes
       net decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) clock =
       TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

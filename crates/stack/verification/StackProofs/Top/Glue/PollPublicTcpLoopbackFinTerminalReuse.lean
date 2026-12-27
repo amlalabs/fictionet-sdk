@@ -242,9 +242,9 @@ theorem bare_ip_loopback_tcp_fifth_close_poll_and_reuse
     {packet : Slice U8} {old client : sockets.TcpHandle}
     {spare : Option (LoopbackTcpRow × sockets.TcpEntry)}
     (prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc
-      (clockedSockets ss 0#u64) = ok (true, ifc, clockedSockets ss 0#u64))
+      (tableClocked ss 0#u64) = ok (true, ifc, tableClocked ss 0#u64))
     (receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-      vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[packet], none⟩ (clockedSockets ss 0#u64) =
+      vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[packet], none⟩ (tableClocked ss 0#u64) =
         ok (true, ifc, ⟨[], none⟩, received))
     (pull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc received =
       ok (true, ifc, postPull))
@@ -253,14 +253,14 @@ theorem bare_ip_loopback_tcp_fifth_close_poll_and_reuse
       vecTcpMemory postPull.tcp.host 0#u64 = ok (none, postPull.tcp.host))
     (quiet : BareIpLoopbackStackQuiet ifc.stack)
     (now : ifc.now = loopbackZeroInstant) (changed : ifc.changed = false)
-    (config : ss.config_gen = ifc.stack.config_gen)
+    (config : ss.config_gen = ifc.stack.config_gen) (fine : ss.tcp.host.micros = 0#u64)
     (start : LoopbackTcpTerminalPreSweep (loopbackTerminalFinishInput postPull) old client spare) :
     Nonempty (LoopbackTcpFifthCloseReuse ifc ss postPull packet old client spare start) := by
   obtain ⟨reuse⟩ := bare_ip_loopback_tcp_terminal_reuse start
   have finish := bare_ip_loopback_egress_quiet_multi ifc postPull reuse.swept _
     quiet due input prepare reuse.sweep
   exact ⟨⟨reuse, bare_ip_loopback_poll_synced ifc ifc ifc ifc ⟨[packet], none⟩ ⟨[], none⟩ ⟨[], none⟩
-    ss _ received postPull reuse.swept true true .SocketStateChanged quiet now changed config prePull receive pull finish⟩⟩
+    ss _ received postPull reuse.swept true true .SocketStateChanged quiet now changed config fine prePull receive pull finish⟩⟩
 
 #print axioms bare_ip_loopback_tcp_fifth_close_poll_and_reuse
 

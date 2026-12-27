@@ -17,8 +17,8 @@ namespace TcpEffect
 
 /-- `arrive_row_with` as the translation writes it. -/
 theorem arrive_row_with_eq
-    {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16) (destination_port : Std.U16) (ce tw_offers : Bool) (now : Std.U64) :
-    fictionet_layer_tcp.arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce tw_offers now =
+    {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16) (destination_port : Std.U16) (ce tw_offers : Bool) (now : Std.U64) :
+    fictionet_layer_tcp.arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros decoded seg bytes network source_port destination_port ce tw_offers now =
       thenWaits (do
       let i ← if now > row.now
                 then ok now
@@ -52,7 +52,7 @@ theorem arrive_row_with_eq
           if ((b1 && (¬ b2)) && (¬ b3)) && b4
           then
             seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1 key
+              coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1 key micros
               now
           else ok row1
         arrive.Conn.arrive_syn_sent coreconvertAsRefBSliceU8Inst

@@ -110,7 +110,7 @@ theorem arrive_transport_closed_general {s s0 : Tcp M Bf Rn Rw Ow} {l : List (Ca
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have heq0_full := heq0
-  obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, ⟨-, ham0, hdev0⟩⟩ := heq0
+  obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, ⟨-, ham0, hdev0, -⟩⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0 hck0 ham0
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) := TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
@@ -301,7 +301,7 @@ theorem arrive_transport_closed_general {s s0 : Tcp M Bf Rn Rw Ow} {l : List (Ca
         (by cases rep <;> exact hitem_rep) hsp hdp hsq hak hfl
     let s2_base : Tcp M Bf Rn Rw Ow := { s2 with rows := s.rows }
     have heq2 : TcpRowsEquiv mem s2 s2_base :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2, hrow2, rfl, rfl, rfl, rfl, rfl⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2, hrow2, rfl, rfl, rfl, rfl, rfl, rfl⟩
     let ev : CallsEv Msg := .closedOwe t arr r_seg bs
     let he : HostEv Msg := .closed t arr (some (r_seg, bs))
     have hclosed_ok : TcpProtoSpec.ClosedOk arr.arrival (some r_seg) := by

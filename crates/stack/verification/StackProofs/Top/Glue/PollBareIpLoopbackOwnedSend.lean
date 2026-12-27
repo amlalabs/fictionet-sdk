@@ -48,7 +48,8 @@ theorem bare_ip_loopback_owned_exchange
   obtain ⟨next, emitted, sender, frame, packet, first, ready', generation, clock, wire, went⟩ :=
     bare_ip_loopback_told_emit ready ip sent fits
   obtain ⟨delivered, receiver, m', met', pay', second, got⟩ :=
-    bare_ip_loopback_told_receive ready' generation clock nonzeroB apart sent fits wire went
+    bare_ip_loopback_told_receive ready' generation clock (ready'.now.trans ready.now.symm) nonzeroB apart sent fits
+        wire went
   exact ⟨fresh, s, next, ss, s₁, s₂, s₃, s₄, told, queued, emitted, delivered, a, b, rowA, rowB, sender, receiver, m, m',
     met, met', pay, pay', frame, packet, make, gives, by rw [ready.one]; decide,
     bare_ip_loopback_picks_own ready.one ready.head _, loopback_send_fits sizes fits, ready, ready', start, pair, bindA,

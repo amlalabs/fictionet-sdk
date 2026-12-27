@@ -333,7 +333,7 @@ theorem seat_unsent_synSent_on_base
   | Seated =>
     have harrEq : ∀ (offer : Bool), arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst stepped base.key decoded sg bytes net
+        mem.coreconvertAsMutSelf_RunsSliceRunInst stepped base.key base.micros decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce offer nativeClock =
       TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -376,14 +376,14 @@ theorem seat_unsent_synSent_on_base
       TcpLayerTopTimersEmitRow.seat_syn_iss_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        stepped base.key nativeClock
+        stepped base.key base.micros nativeClock
     let rowSeat : conn.Conn Bf Rn :=
       { row with
         incarnation.send := { row.incarnation.send with
           iss := start, una := start, next := start, max := start, wl2 := start },
         incarnation.congestion := { row.incarnation.congestion with recover := start },
         incarnation.isn := conn.Isn.Seated,
-        incarnation.isn_chosen_at := nativeClock,
+        incarnation.isn_chosen_at := TcpEffect.isnTime nativeClock base.micros,
         incarnation.send_cold :=
           if row.incarnation.send_cold.urgent_active then
             { row.incarnation.send_cold with
@@ -396,7 +396,7 @@ theorem seat_unsent_synSent_on_base
       rw [hRow2Eq]
     have freshIss : row.reopen.from_tw = false →
         TcpLayerTopTimersEmitRow.FreshIssSelected base.key rowSeat ∧
-          rowSeat.incarnation.isn_chosen_at.val ≤ nativeClock.val := by
+          rowSeat.incarnation.isn_chosen_at.val / 1000 ≤ nativeClock.val := by
       intro fresh
       obtain ⟨selected, chosenAt⟩ := TcpLayerTopTimersEmitRow.freshIssSelected_of_seat
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -404,7 +404,7 @@ theorem seat_unsent_synSent_on_base
         (row := stepped) fresh hSeatRun
       rw [hRow2AsSeat] at selected chosenAt
       exact ⟨selected.frame rfl rfl rfl,
-        Nat.le_of_eq (congrArg UScalar.val chosenAt)⟩
+        chosenAt ▸ TcpEffect.isnTime_ms _ _⟩
     have ⟨cnt, hcnt, hlt, hread⟩ := slot
     obtain ⟨_, back, erow, emut⟩ := laws.rows.1 base.rows at_
     rw [hread] at erow
@@ -507,7 +507,7 @@ theorem seat_unsent_synSent_on_base
       rwa [eqVal] at hvS
     have harrEq : ∀ (offer : Bool), arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst stepped base.key decoded sg bytes net
+        mem.coreconvertAsMutSelf_RunsSliceRunInst stepped base.key base.micros decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce offer nativeClock =
       TcpEffect.thenWaits (arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

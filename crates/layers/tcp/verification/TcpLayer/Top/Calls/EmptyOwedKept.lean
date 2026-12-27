@@ -133,11 +133,11 @@ private theorem slot_step_keeps_owed (laws : TcpStorageLaws mem) {count : Usize}
             let (i, eff1) ← if now > s0.clock then ok (now, now) else ok (s0.clock, s0.clock)
             let (planned, row1, b2) ← plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-              mem.coreconvertAsMutSelf_RunsSliceRunInst { row with reset := r } s0.key s0.built eff1
+              mem.coreconvertAsMutSelf_RunsSliceRunInst { row with reset := r } s0.key s0.micros s0.built eff1
             let (b3, row2, planned1) ← if planned = PLAN_AGAIN then do
                 let (planned2, row3, b4) ← plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-                  mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s0.key b2 eff1
+                  mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s0.key s0.micros b2 eff1
                 ok (b4, row3, planned2)
               else ok (b2, row1, planned)
             if planned1 != 1#u8 then ok (none, { s0 with rows := back (some row2), clock := i, built := b3 })

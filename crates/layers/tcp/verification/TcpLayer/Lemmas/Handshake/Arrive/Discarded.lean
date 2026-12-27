@@ -214,7 +214,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt_b, (fun j => by
             rw [hrow_b j]; by_cases hja : j = at_
             · subst hja; simpa [s1] using hrow_at.symm
-            · simp [hja, s1]), rfl, rfl, rfl, rfl, rfl⟩
+            · simp [hja, s1]), rfl, rfl, rfl, rfl, rfl, rfl⟩
         obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.recv.next = ok w := by
           exact ⟨_, TcpEffect.wire_eq _⟩
         obtain ⟨b_rch, hb_rch⟩ : ∃ b, seq.reached row.timers.wake eff = ok b := by
@@ -331,7 +331,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
           obtain rfl := (ok_inj hrd2).symm
           obtain ⟨hcnt2, hget2⟩ := laws.rows.2.1 (back (some row)) at_ row back2 hmut2 row
           have heq2 : TcpRowsEquiv mem { s1 with rows := back2 (some row) } s1 := by
-            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2.trans hcnt_b, fun j => ?_, rfl, rfl, rfl, rfl, rfl⟩
+            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2.trans hcnt_b, fun j => ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
             rw [hget2 j, hrow_b j]
             by_cases hja : j = at_
             · subst hja; simpa [s1] using hrow_at.symm

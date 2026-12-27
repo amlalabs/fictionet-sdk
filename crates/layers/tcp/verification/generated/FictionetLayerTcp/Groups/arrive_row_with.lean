@@ -33,14 +33,15 @@ def arrive_row_with
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-  (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network)
-  (source_port : Std.U16) (destination_port : Std.U16) (ce : Bool)
-  (tw_offers : Bool) (now : Std.U64) :
+  (micros : Std.U64) (decoded : fictionet_proto_tcp.segment.Decoded)
+  (seg : arrive.Seg) (bytes : Slice Std.U8)
+  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
+  (destination_port : Std.U16) (ce : Bool) (tw_offers : Bool) (now : Std.U64) :
   Result (arrive.Reply × (conn.Conn B E))
   := do
   arrive_row_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded
-    seg bytes network source_port destination_port ce tw_offers now 0#u32
+    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros
+    decoded seg bytes network source_port destination_port ce tw_offers now
+    0#u32
 
 end fictionet_layer_tcp

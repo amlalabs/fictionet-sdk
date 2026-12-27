@@ -336,9 +336,9 @@ end SeveralListeners
 #rfc_acceptance TcpLayerTier1.plan_row_reopen_isn_rfc
   (witness := by
     obtain ⟨okFlag, row', built', hp⟩ := plan_row_reopen_wit
-    exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, reopenRow, row', Array.repeat 32#usize 0#u8, emptyBuilt, built',
+    exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, reopenRow, row', Array.repeat 32#usize 0#u8, 0#u64, emptyBuilt, built',
       0#u64, okFlag, syn_unsent_reopen_wit, rfl, hp, trivial⟩)
-  (mutant plan_row := fun _ _ _ _ r _ b _ =>
+  (mutant plan_row := fun _ _ _ _ r _ _ b _ =>
     ok (0#u8, { r with incarnation := { r.incarnation with send := { r.incarnation.send with iss := core.num.U64.saturating_sub r.reopen.prev_max 1#u64 } } }, b))
   (refutes := fun claim => by
     let rBad : conn.Conn (Slice U8) (Slice assemble.Run) :=
@@ -361,7 +361,7 @@ end SeveralListeners
     obtain ⟨okFlag, row', built', hplan⟩ := plan_row_reopen_wit
     exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns,
       handoffTimeWaitRow, c_chal, reopenRow, row', { ackSegR with flags := 2#u8, seq := 1#u32 },
-      false, Array.repeat 32#usize 0#u8, emptyBuilt, built', 0#u64, okFlag,
+      false, Array.repeat 32#usize 0#u8, 0#u64, emptyBuilt, built', 0#u64, okFlag,
       hchal, syn_unsent_reopen_wit, rfl, hplan, trivial⟩)
   (mutant arrive.Conn.may_hand_off_time_wait := fun _ _ _ _ c _ _ =>
     ok (match c.incarnation.state with | .TimeWait => true | _ => false))

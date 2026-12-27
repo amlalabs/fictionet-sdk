@@ -82,6 +82,7 @@ structure BareIpLoopbackTcpOpenedState
   clientAckDelay : synSentRow.settings.ack_delay_ms = 10#u64
   hostGen : ssConnect.tcp.host.generation = 2#u64
   hostClock : ssConnect.tcp.host.clock = 0#u64
+  hostMicros : ssConnect.tcp.host.micros = 0#u64
   hostOwedLen : ssConnect.tcp.host.owed_len = 0#usize
   hostPrepared : ssConnect.tcp.host.prepared = .Nothing
   hostTurn : ssConnect.tcp.host.turn = 0#usize
@@ -659,7 +660,7 @@ theorem bare_ip_loopback_tcp_open_pair
     hostTurn := by change f.ss2.tcp.host.turn = 0#usize; rw [f.tcpHostEq, f.tcpTurn],
     hostKey := by change f.ss2.tcp.host.key = tcpKey; rw [f.tcpHostEq, f.tcpKeyEq],
     hostCookies := by change f.ss2.tcp.host.cookies = none; rw [f.tcpHostEq, f.tcpCookies],
-    hostCookieSentAt := f.cookie_sent_at_none,
+    hostCookieSentAt := f.host_start.1, hostMicros := f.host_start.2,
     hostDeferredMask := by change f.ss2.tcp.host.deferred_mask = 0#u8; rw [f.tcpHostEq, f.tcpDeferredMask],
     hostReportsOwed := by change f.ss2.tcp.host.reports_owed = false; rw [f.tcpHostEq, f.tcpReportsOwed],
     hostDeviceMtu := hHostLMtu,

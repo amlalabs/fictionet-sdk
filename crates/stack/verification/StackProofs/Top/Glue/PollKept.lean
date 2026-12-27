@@ -120,7 +120,7 @@ private theorem received {isIp acquiring received : Bool} {s s' : p.Iface} {now 
 variable {before after : p.State} {timestamp : time.Instant}
   (entered : ∀ {eff timed cfg}, iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) →
     (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg →
-    Entered cfg.stack (clockedSockets before.sockets timed.stack.last_now))
+    Entered cfg.stack (clockedSockets before.sockets timed.stack.last_now timed.clockMicros))
 
 include entered
 
@@ -255,7 +255,7 @@ private theorem looped {isIp udpEmpty before changed swept : Bool} {now : time.I
 variable {before after : p.State} {m : PublicModel p} {timestamp : time.Instant}
   (entered : ∀ {eff timed cfg}, iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) →
     (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg →
-    Entered cfg.stack (clockedSockets before.sockets timed.stack.last_now))
+    Entered cfg.stack (clockedSockets before.sockets timed.stack.last_now timed.clockMicros))
 
 include entered
 

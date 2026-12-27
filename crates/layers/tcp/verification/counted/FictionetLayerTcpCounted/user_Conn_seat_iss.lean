@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 import all FictionetLayerTcp.Groups.user_Conn_seat_iss
-public import FictionetLayerTcpCounted.ISS_PER_MS
+public import FictionetLayerTcpCounted.ISN_TICK_MICROS
 public import FictionetLayerTcpCounted.seq_sub0
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

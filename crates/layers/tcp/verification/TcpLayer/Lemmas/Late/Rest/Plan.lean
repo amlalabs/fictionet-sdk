@@ -67,8 +67,8 @@ private theorem planned_row {code code' : U8} {built built' : output.Built}
   (Prod.mk.inj (Library.ok_pair_inj run).2).1
 
 /-- **Planning a segment keeps the time text waits from.** -/
-theorem RestKept.of_plan_row {key : Array U8 32#usize} {built next : output.Built} {result : U8}
-    (run : plan_row iR iM eR eM row key built now = ok (result, out, next)) : RestKept law row out := by
+theorem RestKept.of_plan_row {key : Array U8 32#usize} {micros : Std.U64} {built next : output.Built} {result : U8}
+    (run : plan_row iR iM eR eM row key micros built now = ok (result, out, next)) : RestKept law row out := by
   rw [plan_row_eq] at run
   obtain ⟨clock, readClock, run⟩ := Library.bind_ok_inv run
   obtain ⟨want, unsent, run⟩ := Library.bind_ok_inv run

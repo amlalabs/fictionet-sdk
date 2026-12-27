@@ -123,7 +123,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
     (∃ flags selected nextBuilt length after events,
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
           ok (flags, selected, nextBuilt) ∧
       (flags = 0#u8 ∨ flags = 1#u8) ∧
       (flags = 0#u8 → nextBuilt = s.built ∧ length = none ∧
@@ -147,7 +147,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
         mem.coreconvertAsMutSelf_RunsSliceRunInst row (effNow s now) = ok (true, restarted) ∧
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
           ok (PLAN_AGAIN, restarted, s.built) ∧
       restarted.incarnation.congestion.cwnd.val = initialWindow restarted.incarnation.congestion.mss.val ∧
       restarted.incarnation.congestion.mss = row.incarnation.congestion.mss ∧
@@ -183,7 +183,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
     TcpLayerTopTimersEmitRow.seat_syn_iss_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row s.key (effNow s now)
+      row s.key s.micros (effNow s now)
   let seatedNow : conn.Conn Bf Rn := { seated with now := effNow s now }
   have hSeatNowEq : seatedNow = { row with
       now := effNow s now,
@@ -191,7 +191,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
         iss := start, una := start, next := start, max := start, wl2 := start },
       incarnation.congestion := { row.incarnation.congestion with recover := start },
       incarnation.isn := conn.Isn.Seated,
-      incarnation.isn_chosen_at := (effNow s now),
+      incarnation.isn_chosen_at := TcpEffect.isnTime (effNow s now) s.micros,
       incarnation.send_cold :=
         if row.incarnation.send_cold.urgent_active then
           { row.incarnation.send_cold with
@@ -286,7 +286,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
   | none =>
     have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
           ok (0#u8, seatedNow, s.built) := by
       dsimp only [seatedNow]
       rw [hStay]
@@ -351,7 +351,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
       seatedNow synPlan built hCold hTx hob
     have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
           ok (1#u8, seatedNow, built) := by
       dsimp only [seatedNow]
       rw [hStay]

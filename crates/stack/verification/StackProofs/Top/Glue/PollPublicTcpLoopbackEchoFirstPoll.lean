@@ -47,6 +47,7 @@ structure LoopbackTcpEchoPollReadback
   hostCookie : socketsAfter.tcp.host.cookie_sent_at = hostAtSend.cookie_sent_at
   hostPrepared : socketsAfter.tcp.host.prepared = .Nothing
   tcpSet : socketsAfter.tcp.set = ss.tcp.set
+  hostMicros : socketsAfter.tcp.host.micros = 0#u64
 
 /-- Complete result of queueing the six octets and running the public poll that sends them, with the
 window that the segment advertises. -/
@@ -167,6 +168,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok 1#usize))
     (owed : ss.tcp.host.owed_len = 0#usize) (deferred : ss.tcp.host.deferred_mask = 0#u8)
     (reports : ss.tcp.host.reports_owed = false) (clock : ss.tcp.host.clock = 0#u64)
+    (fine : ss.tcp.host.micros = 0#u64)
     (tcpNow : ss.tcp.now = 0#u64)
     (turn : ss.tcp.host.turn = loopbackEchoClientTurn extra) (mtu : ss.tcp.host.device_mtu = 1500#u32)
     (origin : client.send_buffer.start = 0#usize) (empty : client.send_buffer.len = 0#usize)
@@ -260,14 +262,14 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     · exact quiet_spare hostAfter server sent extra rfl clock spareQuiet
     · apply quiet_row hostAfter sent 1#usize ?_ clock awake clears
       cases extra <;> rfl
-  let pulled : AppVecSockets := { clockedSockets queued 0#u64 with udp_quiet := true }
+  let pulled : AppVecSockets := { tableClocked queued 0#u64 with udp_quiet := true }
   let beforeFinish : AppVecSockets :=
     { pulled with tcp := { pulled.tcp with host := hostAfter, now := 0#u64, input := false, touched := true } }
   let socketsAfter : AppVecSockets :=
     { beforeFinish with
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
-  have pull := bare_ip_loopback_pull_phase_quiet ifc (clockedSockets queued 0#u64) quiet reports udpErr udpCount
+  have pull := bare_ip_loopback_pull_phase_quiet ifc (tableClocked queued 0#u64) quiet reports udpErr udpCount
   have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled quiet reports udpErr udpCount
   have finish := finish_egress_poll_no_pending beforeFinish rfl rfl pending
   obtain ⟨ip, frame, datagram, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, id, df, mf,
@@ -279,7 +281,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
       (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit rfl owed deferred postQuiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip := ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
-    queued pulled pulled pulled socketsAfter false true .SocketStateChanged quiet now unchanged synced
+    queued pulled pulled pulled socketsAfter false true .SocketStateChanged quiet now unchanged synced fine
     pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress
   exact ⟨{
     clientLookup := lookup
@@ -299,7 +301,8 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     sent := sent
     poll := poll
     quiet := afterQuiet
-    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        fine⟩
     rows := rfl
     hostOwed := owed
     hostDeferred := deferred
@@ -359,6 +362,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok 1#usize))
     (owed : ss.tcp.host.owed_len = 0#usize) (deferred : ss.tcp.host.deferred_mask = 0#u8)
     (reports : ss.tcp.host.reports_owed = false) (clock : ss.tcp.host.clock = 0#u64)
+    (fine : ss.tcp.host.micros = 0#u64)
     (tcpNow : ss.tcp.now = 0#u64)
     (turn : ss.tcp.host.turn = loopbackEchoClientTurn extra) (mtu : ss.tcp.host.device_mtu = 1500#u32)
     (origin : client.send_buffer.start = 0#usize) (empty : client.send_buffer.len = 0#usize)
@@ -375,7 +379,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     (fun _ => ⟨fields.initial, fields.txWarm, fields.cwnd⟩)
     (loopback_echo_six_bytes_build_fast (sendSeq := clientSeq) fields.recvCap fields.recvLen fields.sent.recvEdge
       fields.sent.recvNextEq fields.sent.receiveShift fields.stampsOff fields.txWarm) quiet now
-    unchanged synced udpErr udpCount pending room rows lookup owed deferred reports clock tcpNow turn mtu origin
+    unchanged synced udpErr udpCount pending room rows lookup owed deferred reports clock fine tcpNow turn mtu origin
     empty capacity issEarlier timeWait idle rto serverWake serverOwes spareQuiet
 
 #print axioms bare_ip_loopback_tcp_echo_send_poll

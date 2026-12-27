@@ -86,7 +86,8 @@ theorem bare_ip_loopback_tcp_echo_second_poll_from_ack_fields
     (first.readback.socketConfig.trans (synced.trans first.readback.stackConfig.symm))
     (by rw [first.readback.udp]; exact udpErr) (by rw [first.readback.udp]; exact udpCount)
     (by rwa [first.readback.tcpCount]) (first.readback.pending.trans pending) first.readback.room
-    rfl first.hostOwed first.hostDeferred first.hostReports first.hostReports first.hostClock first.hostTurn first.hostMtu
+    rfl first.hostOwed first.hostDeferred first.hostReports first.hostReports first.hostClock
+    first.readback.hostMicros first.readback.hostMicros first.hostTurn first.hostMtu
     first.sentQuiet.1 first.sentQuiet.2 spareQuiet
 
 /-- The first emitted data packet and the exact native receive of its real

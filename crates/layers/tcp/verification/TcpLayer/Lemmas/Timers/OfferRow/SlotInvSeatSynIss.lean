@@ -58,7 +58,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row seated : conn.Conn Bf Rn}
-    {start eff : U64}
+    {start eff micros : U64}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (hOwes : row.owes = true)
@@ -82,7 +82,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
         iss := start, una := start, next := start, max := start, wl2 := start },
       incarnation.congestion := { row.incarnation.congestion with recover := start },
       incarnation.isn := conn.Isn.Seated,
-      incarnation.isn_chosen_at := eff,
+      incarnation.isn_chosen_at := TcpEffect.isnTime eff micros,
       incarnation.send_cold :=
         if row.incarnation.send_cold.urgent_active then
           { row.incarnation.send_cold with
@@ -165,7 +165,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
     { h with
       row_now_le := Nat.le_refl _
       row_ecn_hold_clock := h.row_ecn_hold_clock.of_frame rfl id rfl hClk (now := hNow)
-      row_fresh_isn := fun f _ _ => ⟨hFresh f, Nat.le_refl _⟩
+      row_fresh_isn := fun f _ _ => ⟨hFresh f, TcpEffect.isnTime_ms ..⟩
       cold_mask_sound := hCold
       iss_lt := by show start.val < _; omega
       syn_una_iss_sync := fun _ => ⟨fun _ => rfl, fun _ => hState.imp id Or.inl⟩

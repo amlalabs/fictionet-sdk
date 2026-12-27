@@ -83,7 +83,7 @@ theorem bare_ip_loopback_tcp_third_close_poll_with_prepare
     (receive :
       let closed := loopbackServerCloseSockets second.socketsAfter (loopbackPureAckSentRow receiver) client extra entry
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (clockedSockets closed 0#u64) =
+        second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (tableClocked closed 0#u64) =
           ok (true, second.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets closed receivedHost))
     (planningHost : AppVecTcpHost)
     (prepareEq :
@@ -160,12 +160,12 @@ theorem bare_ip_loopback_tcp_third_close_poll_with_prepare
   let after : iface.InterfaceOf R0 MB0 :=
     { second.ifcAfter with stack := { second.ifcAfter.stack with ip, turn := .Second } }
   have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem second.ifcAfter
-      (clockedSockets closed 0#u64) = ok (true, second.ifcAfter, clockedSockets closed 0#u64) := by
+      (tableClocked closed 0#u64) = ok (true, second.ifcAfter, tableClocked closed 0#u64) := by
     simpa [closed, loopbackServerCloseSockets, second.udpQuiet] using
-      bare_ip_loopback_pull_phase_quiet second.ifcAfter (clockedSockets closed 0#u64) second.quiet second.reports udpErr udpCount
+      bare_ip_loopback_pull_phase_quiet second.ifcAfter (tableClocked closed 0#u64) second.quiet second.reports udpErr udpCount
   have poll := bare_ip_loopback_poll_synced second.ifcAfter second.ifcAfter second.ifcAfter after
     ⟨[second.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ closed _ received pulled socketsAfter
-    true true .SocketStateChanged second.quiet now unchanged synced prePull receive pull egress
+    true true .SocketStateChanged second.quiet now unchanged synced second.hostMicros prePull receive pull egress
   exact ⟨{
     closed, ifcAfter := after, socketsAfter, sent, frame, datagram := d, sequence, acknowledgment,
     close, poll, quiet, rows := rfl, entries := rfl, count := rfl, turn := rfl,
@@ -193,7 +193,7 @@ theorem bare_ip_loopback_tcp_third_close_poll
     (receive :
       let closed := loopbackServerCloseSockets second.socketsAfter (loopbackPureAckSentRow receiver) client extra entry
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (clockedSockets closed 0#u64) =
+        second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (tableClocked closed 0#u64) =
           ok (true, second.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets closed receivedHost))
     (rows : receivedHost.rows =
       loopbackTcpRowsOf (loopbackServerCloseRow (loopbackPureAckSentRow receiver)) clientAfter extra)

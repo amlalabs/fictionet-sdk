@@ -1,9 +1,10 @@
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 
-/-! # `TcpTopInvPlus` does not read `prepared`
+/-! # `TcpTopInvPlus` reads neither `prepared` nor `micros`
 
 As for `TcpTopInv` (`Inv.TopInv.WithPrepared`): the `prepared` slot only
-names what `emit` sends next. -/
+names what `emit` sends next. The microseconds of the clock only choose the
+next initial sequence number. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -21,9 +22,9 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem TcpTopInvPlus.with_prepared {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (p : Prepared) :
-    TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with prepared := p } l h := by
+theorem TcpTopInvPlus.with_unread {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (p : Prepared) (micros : U64) :
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with prepared := p, micros } l h := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
   exact
     { kept := H.kept

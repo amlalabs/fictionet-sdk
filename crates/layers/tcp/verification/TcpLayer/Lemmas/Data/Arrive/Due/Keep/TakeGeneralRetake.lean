@@ -287,7 +287,7 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (h : Tcp.take_general mem s net bytes sy ce now = ok v) :
     ∃ r1 row', arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key s2.micros decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce
       (TcpEffect.rowSynOffer row2 sg) now1 = ok (r1, row') := by
   have hread : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by

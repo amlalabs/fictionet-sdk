@@ -46,6 +46,7 @@ abbrev Tcp.fresh (config : memory.Config) (rows : Rw) (owed : Ow) (key : Array S
     advice_owed := false
     too_big := none
     device_mtu := 0#u32
+    micros := 0#u64
     deferred_mask := 0#u8
     deferred_at := seq.FAR
     text_untimed := false
@@ -138,6 +139,7 @@ theorem Tcp.new_eq
                   advice_owed := false,
                   too_big := none,
                   device_mtu := 0#u32,
+                  micros := 0#u64,
                   deferred_mask := 0#u8,
                   deferred_at := seq.FAR,
                   text_untimed := false,

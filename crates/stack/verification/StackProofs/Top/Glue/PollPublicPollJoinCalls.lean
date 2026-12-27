@@ -140,23 +140,23 @@ theorem public_standalone_egress_entered {before next : p.State} {model : Public
     {answer : iface.PollResult} (run : StandaloneEgressRun p.driver p.tcp p.udp timestamp before eff timed cfg synced isIp entry
       mid changed swept answer next) :
     PublicQuiet (T := timed.stack.last_now) p before entry model (fun steps => ∃ acquiring first routes pull,
-      EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now) acquiring first ∧ RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧
+      EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧ RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧
         steps = routes ++ pull) (PublicPulled p entry) := by
   have clocked := public_poll_clock_ran laws run.advance run.routes reached
   obtain ⟨iface, dev, set⟩ := entry
   obtain rfl : dev = before.dev := run.device
   cases run.entered with
   | matched same pull =>
-    exact clocked.then (fun _ _ at_ _ => public_last_pull_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) pull at_
+    exact clocked.then (fun _ _ at_ _ => public_last_pull_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros)) pull at_
       (at_.synced_of_settled (.inr same))) fun x y a b => ⟨_, _, x, y, .matched same, a, b, rfl⟩
   | regular other boot sync pull =>
-    exact (clocked.thenNone fun _ _ at_ _ => public_slow_sync_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) sync at_).then
+    exact (clocked.thenNone fun _ _ at_ _ => public_slow_sync_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros)) sync at_).then
       (fun _ _ at_ synced_ => public_last_pull_ran laws (state := (before.withIface cfg).withSockets synced) pull at_ synced_)
       fun x y a b => ⟨_, _, x, y, .regular other boot sync, a, b, rfl⟩
   | @acquiring _ _ _ _ _ _ first pulled _ other boot test sync refresh pull prepare =>
-    exact (((clocked.thenNone fun _ _ at_ _ => public_sync_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now)) test sync at_).thenNone
+    exact (((clocked.thenNone fun _ _ at_ _ => public_sync_ran laws (state := (before.withIface cfg).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros)) test sync at_).thenNone
       fun _ _ at_ synced_ => public_bootstrap_read_ran laws (state := (before.withIface cfg).withSockets synced) refresh at_
-        synced_).then (made := fun steps => ∃ acquiring first routes pull, EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now) acquiring first ∧
+        synced_).then (made := fun steps => ∃ acquiring first routes pull, EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧
           RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧ steps = routes ++ pull)
         (fun _ _ at_ synced_ => public_last_pull_ran laws (state := (before.withIface cfg).withSockets first) pull at_ synced_)
         fun x y a b => ⟨_, _, x, y, .acquiring other boot (prepared_of_parts test sync refresh), a, b, rfl⟩).thenNone

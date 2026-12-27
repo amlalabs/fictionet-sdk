@@ -7,7 +7,7 @@ public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
-public import FictionetLayerTcp.Groups.ISS_PER_MS
+public import FictionetLayerTcp.Groups.ISN_TICK_MICROS
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,28 +33,35 @@ def seat_syn_iss
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (now : Std.U64) :
+  (micros : Std.U64) (now : Std.U64) :
   Result (conn.Conn B E)
   := do
-  let iss ← isn key row.incarnation.ends now
+  let i ← lift (core.num.U64.wrapping_mul now 1000#u64)
+  let i1 ← micros % 1000#u64
+  let «at» ← lift (core.num.U64.wrapping_add i i1)
+  let iss ← isn key row.incarnation.ends «at»
   let iss1 ←
     if row.reopen.from_tw
     then
       do
-      let i ← seq.sub0 row.reopen.prev_max 1#u64
-      let prev_last ← seq.wire i
+      let i2 ← seq.sub0 row.reopen.prev_max 1#u64
+      let prev_last ← seq.wire i2
       let b ← seq.lt32 prev_last iss
       if b
       then ok iss
       else
-        let i1 ← seq.wire row.reopen.prev_max
-        ok (core.num.U32.wrapping_add i1 1#u32)
+        let i3 ← seq.wire row.reopen.prev_max
+        ok (core.num.U32.wrapping_add i3 1#u32)
     else ok iss
   let row1 ←
     user.Conn.seat_iss coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst row iss1
   ok
-    { row1 with incarnation := { row1.incarnation with isn_chosen_at := now } }
+    {
+      row1
+        with
+        incarnation := { row1.incarnation with isn_chosen_at := «at» }
+    }
 
 end fictionet_layer_tcp

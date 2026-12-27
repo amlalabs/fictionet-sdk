@@ -105,9 +105,9 @@ theorem TwKeep.live {B E : Type} {now : U64} {c r : conn.Conn B E} (k : TwKeep c
 theorem plan_row_keep {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row after : conn.Conn B E) (key : Array U8 32#usize)
+    (row after : conn.Conn B E) (key : Array U8 32#usize) {micros : Std.U64}
     (built built' : output.Built) (now : U64) (flags : U8)
-    (run : plan_row bR bM eR eM row key built now = ok (flags, after, built'))
+    (run : plan_row bR bM eR eM row key micros built now = ok (flags, after, built'))
     (hflags : flags ≠ 0#u8) :
     TwKeep after row := by
   simp only [TcpEffect.plan_row_eq] at run
@@ -119,7 +119,7 @@ theorem plan_row_keep {B E : Type}
     | true =>
       simp only [↓reduceIte] at hsel
       obtain ⟨_, _, seated, hSeatRun, _, _, _, _, _, hSeatEq⟩ :=
-        TcpLayerTopTimersEmitRow.seat_syn_iss_spec bR bM eR eM { row with now := clock } key now
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec bR bM eR eM { row with now := clock } key micros now
       rw [hSeatRun] at hsel
       obtain rfl := ok_inj hsel
       rw [hSeatEq]

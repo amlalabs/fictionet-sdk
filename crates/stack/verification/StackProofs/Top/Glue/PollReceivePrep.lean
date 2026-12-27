@@ -316,9 +316,10 @@ theorem poll_medium_eq
       then do
         let b ← facade.has_aux_flag ss.config_gen
         if b
-        then iface.InterfaceOf.acquisition_poll dev tcp udp self2 eff d (clockedSockets ss self1.stack.last_now)
+        then iface.InterfaceOf.acquisition_poll dev tcp udp self2 eff d (clockedSockets ss self1.stack.last_now self1.clockMicros)
         else do
-          let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp self2 (clockedSockets ss self1.stack.last_now)
+          let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp self2
+              (clockedSockets ss self1.stack.last_now self1.clockMicros)
           let (_, self3, ss2) ← iface.InterfaceOf.pull_phase tcp udp self2 ss1
           let (received, self4, d1, ss3) ←
             iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss2
@@ -326,7 +327,7 @@ theorem poll_medium_eq
           iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self5 eff d1 ss4 received udp_tx_empty
       else do
         let (_, self3, ss1) ← iface.InterfaceOf.pull_phase tcp udp self2
-          (clockedSockets ss self1.stack.last_now)
+          (clockedSockets ss self1.stack.last_now self1.clockMicros)
         let (received, self4, d1, ss2) ←
           iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss1
         let (udp_tx_empty, self5, ss3) ← iface.InterfaceOf.pull_phase tcp udp self4 ss2
@@ -356,9 +357,10 @@ theorem poll_medium_dispatch
        then do
          let b ← facade.has_aux_flag ss.config_gen
          if b
-         then iface.InterfaceOf.acquisition_poll dev tcp udp self2 eff d (clockedSockets ss self1.stack.last_now)
+         then iface.InterfaceOf.acquisition_poll dev tcp udp self2 eff d (clockedSockets ss self1.stack.last_now self1.clockMicros)
          else do
-           let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp self2 (clockedSockets ss self1.stack.last_now)
+           let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp self2
+               (clockedSockets ss self1.stack.last_now self1.clockMicros)
            let (_, self3, ss2) ← iface.InterfaceOf.pull_phase tcp udp self2 ss1
            let (received, self4, d1, ss3) ←
              iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss2
@@ -366,7 +368,7 @@ theorem poll_medium_dispatch
            iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self5 eff d1 ss4 received udp_tx_empty
        else do
          let (_, self3, ss1) ← iface.InterfaceOf.pull_phase tcp udp self2
-           (clockedSockets ss self1.stack.last_now)
+           (clockedSockets ss self1.stack.last_now self1.clockMicros)
          let (received, self4, d1, ss2) ←
            iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss1
          let (udp_tx_empty, self5, ss3) ← iface.InterfaceOf.pull_phase tcp udp self4 ss2

@@ -93,13 +93,13 @@ private def offerPlan (tcp : memory.Memory M B G C O) (host : Host)
   let planned ←
     plan_row tcp.coreconvertAsRefSelf_BufferSliceU8Inst tcp.coreconvertAsMutSelf_BufferSliceU8Inst
       tcp.coreconvertAsRefSelf_RunsSliceRunInst tcp.coreconvertAsMutSelf_RunsSliceRunInst
-      row host.key host.built time.2
+      row host.key host.micros host.built time.2
   let chosen ←
     if planned.1 = PLAN_AGAIN then do
       let again ←
         plan_row tcp.coreconvertAsRefSelf_BufferSliceU8Inst tcp.coreconvertAsMutSelf_BufferSliceU8Inst
           tcp.coreconvertAsRefSelf_RunsSliceRunInst tcp.coreconvertAsMutSelf_RunsSliceRunInst
-          planned.2.1 host.key planned.2.2 time.2
+          planned.2.1 host.key host.micros planned.2.2 time.2
       ok (again.2.2, again.2.1, again.1)
     else ok (planned.2.2, planned.2.1, planned.1)
   if chosen.2.2 != 1#u8 then

@@ -22,8 +22,8 @@ theorem arrive_row_with_mtu_waiter_of_states
     (opened : ∀ {before after : conn.Conn B E} {decoded seg bytes ce tw reply},
       arrive.Conn.arrive_open_with iR iM eR eM before decoded seg bytes ce tw = ok (reply, after) →
       Keeps after before)
-    {row next : conn.Conn B E} {key decoded seg bytes network src dst ce tw now mtu reply}
-    (run : arrive_row_with_mtu iR iM eR eM row key decoded seg bytes network src dst ce tw now mtu =
+    {row next : conn.Conn B E} {key micros decoded seg bytes network src dst ce tw now mtu reply}
+    (run : arrive_row_with_mtu iR iM eR eM row key micros decoded seg bytes network src dst ce tw now mtu =
       ok (reply, next)) : Keeps next row := by
   rw [arrive_row_with_mtu_eq] at run
   obtain ⟨handled, run, wait⟩ := thenWaits_inv run

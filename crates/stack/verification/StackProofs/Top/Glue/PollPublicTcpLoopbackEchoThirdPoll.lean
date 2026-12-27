@@ -107,7 +107,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
       clientAcked extra)
     (owed : hostRx.owed_len = 0#usize) (deferred : hostRx.deferred_mask = 0#u8)
     (reports : hostRx.reports_owed = false) (clock : hostRx.clock = 0#u64)
-    (turn : hostRx.turn = 1#usize) (mtu : hostRx.device_mtu = 1500#u32)
+    (fine : hostRx.micros = 0#u64) (turn : hostRx.turn = 1#usize) (mtu : hostRx.device_mtu = 1500#u32)
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
     (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
@@ -204,11 +204,11 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
   have count : apps.consumed.tcp.count ≠ 0#usize := by
     rw [apps.consumedState]
     exact fun h => tcpCount (prev.readback.tcpCount ▸ h)
-  have prePull := bare_ip_loopback_pull_phase_quiet prev.ifcAfter (clockedSockets apps.consumed 0#u64) prev.quiet
+  have prePull := bare_ip_loopback_pull_phase_quiet prev.ifcAfter (tableClocked apps.consumed 0#u64) prev.quiet
     (by rw [apps.consumedState]; exact prev.reports)
     (by show apps.consumed.udp.udp.send_error = none; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpErr)
     (by show apps.consumed.udp.count = 0#usize; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpCount)
-  have receive := bare_ip_loopback_receive_one_tcp_frame prev.ifcAfter { clockedSockets apps.consumed 0#u64 with udp_quiet := true } prev.frame prev.datagram
+  have receive := bare_ip_loopback_receive_one_tcp_frame prev.ifcAfter { tableClocked apps.consumed 0#u64 with udp_quiet := true } prev.frame prev.datagram
     (.Row 1#usize) hostRx prev.quiet count (by rw [prev.frameLength]; decide) (by rw [prev.frameLength]; decide)
     prev.ipv4 prev.ihl (by rw [prev.total, prev.frameLength]) prev.tos prev.mf prev.offset prev.protocol
     prev.source prev.destination take
@@ -229,9 +229,10 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     rw [apps.consumedState]
     exact prev.readback.socketConfig.trans (synced.trans prev.readback.stackConfig.symm)
   have poll := bare_ip_loopback_poll_synced prev.ifcAfter prev.ifcAfter prev.ifcAfter ifcAfter
-    ⟨[prev.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ apps.consumed { clockedSockets apps.consumed 0#u64 with udp_quiet := true }
+    ⟨[prev.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ apps.consumed { tableClocked apps.consumed 0#u64 with udp_quiet := true }
     { received with udp_quiet := true } pulled socketsAfter true true
-    .SocketStateChanged prev.quiet (prev.readback.now.trans now) (prev.readback.changed.trans unchanged) config prePull receive pull egress
+    .SocketStateChanged prev.quiet (prev.readback.now.trans now) (prev.readback.changed.trans unchanged) config
+    (by rw [apps.consumedState]; exact prev.readback.hostMicros) prePull receive pull egress
   exact ⟨{
     ifcAfter := ifcAfter
     socketsAfter := socketsAfter
@@ -244,7 +245,8 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     endSeq := endSeq
     poll := poll
     quiet := afterQuiet
-    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, noRoom, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, noRoom, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        fine⟩
     rows := rfl
     turn := rfl
     owed := owed

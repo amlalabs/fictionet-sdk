@@ -68,10 +68,10 @@ theorem hold_plan_step {B E : Type}
 theorem plan_row_silent_le {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (now : U64) (key : Std.Array U8 32#usize)
+    (now : U64) (key : Std.Array U8 32#usize) {micros : Std.U64}
     (row row' : conn.Conn B E) (built built' : output.Built) (res : U8)
     (hready : SeatReady row)
-    (h : plan_row iR iM eR eM row key built now = ok (res, row', built')) :
+    (h : plan_row iR iM eR eM row key micros built now = ok (res, row', built')) :
     (∀ e m, rowSilent e m row' ≤ rowSilent e m row) ∧ SeatReady row' := by
   simp only [TcpEffect.plan_row_eq] at h
   obtain ⟨clock, readClock, h⟩ := bind_ok_inv h

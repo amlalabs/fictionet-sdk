@@ -254,7 +254,7 @@ theorem take_general_synSent_process
   have rowWith := arrive_row_with_synSent_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
+    stepped s.key (micros := s.micros) decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
     ce (TcpEffect.rowSynOffer row sg) clock rfl (reached_false hwake) hst sent
   rw [show stepped.agreed.receive_shift = row.agreed.receive_shift from rfl, arrival, TcpEffect.thenWaits_ok] at rowWith
   have effectiveMss : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -351,7 +351,7 @@ theorem take_general_synSent_zeroMss_bare
   have rowWith := arrive_row_with_synSent_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
+    stepped s.key (micros := s.micros) decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
     ce (TcpEffect.rowSynOffer row sg) clock rfl (reached_false hwake) hst sent
   rw [arrive_syn_sent_zeroMss_bare_spec _ _ _ _ stepped decoded.options.mss
     decoded.options.window_scale decoded.options.sack_permitted sg bytes
@@ -515,7 +515,7 @@ theorem take_general_synSent_zeroMss_synAck
   have rowWith := arrive_row_with_synSent_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
+    stepped s.key (micros := s.micros) decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
     ce (TcpEffect.rowSynOffer row sg) clock rfl (reached_false hwake) hst sent
   rw [arrive_syn_sent_zeroMss_synAck_spec _ _ _ _ stepped decoded.options.mss
     decoded.options.window_scale decoded.options.sack_permitted sg bytes

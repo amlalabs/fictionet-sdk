@@ -34,8 +34,8 @@ theorem PROTOCOL_eq : PROTOCOL = 6#u8 := by unfold PROTOCOL; rfl
 
 theorem PROTOCOL_val : PROTOCOL.val = 6 := by rw [PROTOCOL_eq]; rfl
 
-theorem ISS_PER_MS_eq : ISS_PER_MS = 250#u32 := by unfold ISS_PER_MS; rfl
+theorem ISN_TICK_MICROS_eq : ISN_TICK_MICROS = 4#u64 := by unfold ISN_TICK_MICROS; rfl
 
-theorem ISS_PER_MS_val : ISS_PER_MS.val = 250 := by rw [ISS_PER_MS_eq]; rfl
+theorem ISN_TICK_MICROS_val : ISN_TICK_MICROS.val = 4 := by rw [ISN_TICK_MICROS_eq]; rfl
 
 end fictionet_layer_tcp

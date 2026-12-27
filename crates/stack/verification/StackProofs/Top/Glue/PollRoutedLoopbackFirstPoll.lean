@@ -59,7 +59,7 @@ theorem routed_first_poll_ready (r0 r1 : routes.Route4)
     ∃ (fresh configured : iface.InterfaceOf R0 MB0) (ss out : AppVecSockets),
       RoutedFirstPoll r0 r1 sources ports ipv4Ids stamp id tcpKey udpKey initialTcpMtu fresh configured ss out ∧
       RoutedLoopbackReady r0 r1 configured.stack ∧ RoutedRestackReady configured.stack ∧
-      RoutedSettledSockets out := by
+      RoutedSettledSockets out ∧ out.tcp.host.micros = configured.clockMicros := by
   obtain ⟨fresh, configured, make, configure, addressing, mtu, now, unchanged, ready, restack⟩ :=
     routed_loopback_interface_configure_restack r0 r1 sources ports ipv4Ids stamp
   obtain ⟨ss, start⟩ := standard_owned_socket_constructor_at_mtu id tcpKey udpKey initialTcpMtu
@@ -71,11 +71,12 @@ theorem routed_first_poll_ready (r0 r1 : routes.Route4)
     rw [udpRowsEq]
     exact ⟨_, rfl, rfl, rfl⟩
   obtain ⟨rows, gen, syncRun, genCall, syncedRows⟩ :=
-    routed_sync_rows configured (clockedSockets ss configured.stack.last_now) x ready.sources ready.sizes idle.tcpDeferred
+    routed_sync_rows configured (clockedSockets ss configured.stack.last_now configured.clockMicros) x ready.sources ready.sizes idle.tcpDeferred
       (by rw [clockedSockets_config_gen, idle.generation]; decide) idle.udpDeferred rowsNow addr empty
-  let synced : AppVecSockets := { clockedSockets ss configured.stack.last_now with
-    tcp := { (clockedSockets ss configured.stack.last_now).tcp with
-      host := { ss.tcp.host with device_mtu := configured.cx.device_ip_mtu }
+  let synced : AppVecSockets := { clockedSockets ss configured.stack.last_now configured.clockMicros with
+    tcp := { (clockedSockets ss configured.stack.last_now configured.clockMicros).tcp with
+      host := { (clockedSockets ss configured.stack.last_now configured.clockMicros).tcp.host with
+        device_mtu := configured.cx.device_ip_mtu }
       due_at := 0#u64
       input := true
       touched := true },
@@ -111,7 +112,7 @@ theorem routed_first_poll_ready (r0 r1 : routes.Route4)
   refine ⟨fresh, configured, ss, out, ⟨make, configure, start, addressing, mtu, now, unchanged, ready.medium,
     ready.v4Len, ready.v4Head, ready.routes4Len, ready.routes4, by rw [ready.config], ready.noRedirect,
     ready.last4, ready.last4Until, ready.sources, ready.sizes, ready.generation, ?_, genCall, mtu,
-    tcpCount, udpCount, rfl, rfl⟩, ready, restack, ?_⟩
+    tcpCount, udpCount, rfl, rfl⟩, ready, restack, ?_, rfl⟩
   · rw [pollRun]
     simp only [pulled, pulled2, Std.bind_ok, Std.uncurry_apply_pair]
     rw [finish, quiet]; rfl

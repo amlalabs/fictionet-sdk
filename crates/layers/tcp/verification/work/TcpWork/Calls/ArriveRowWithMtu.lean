@@ -28,7 +28,7 @@ theorem arrive_row_with_mtu.work {B : Type _} {E : Type _} (coreconvertAsRefBSli
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
+  assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize) {micros : Std.U64}
   (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
   (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network)
   (source_port : Std.U16) (destination_port : Std.U16) (ce : Bool)
@@ -37,7 +37,7 @@ theorem arrive_row_with_mtu.work {B : Type _} {E : Type _} (coreconvertAsRefBSli
     (hS : row.sacked.len.val + 4 ≤ NS)
     (hF : row.flight.len.val + 0 ≤ NF)
     (h_bytes : bytes.length ≤ L) :
-    Bounded (arrive_row_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce tw_offers now mtu) (arrive_row_with_mtu.K NE NS NF L) := by
+    Bounded (arrive_row_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros decoded seg bytes network source_port destination_port ce tw_offers now mtu) (arrive_row_with_mtu.K NE NS NF L) := by
   apply Counted.Bounded.of_run
   intro out c h
   have _params : Params NE NS NF L := trivial

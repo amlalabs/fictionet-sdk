@@ -62,7 +62,8 @@ structure StandaloneEgressRun (driver : device.Device D) (tcp : sockets.TcpMemor
     (isIp : Bool) (entry mid : State) (changed swept : Bool) (answer : iface.PollResult) (out : State) : Prop where
   advance : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed)
   routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg
-  entered : StandaloneEgressEntry tcp udp cfg (clockedSockets start.sockets timed.stack.last_now) synced
+  entered : StandaloneEgressEntry tcp udp cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros)
+      synced
     entry.ifaceState entry.sockets
   device : entry.dev = start.dev
   medium : Stack.is_ip_medium entry.ifaceState.stack = ok isIp
@@ -209,7 +210,7 @@ theorem standalone_egress_run_iff {start out : State} {timestamp : time.Instant}
       simp only [bne_iff_ne.mpr generation, ↓reduceIte, bootstrap, Std.bind_ok]
       unfold iface.egress.InterfaceOf.acquisition_egress
       have prepared : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp cfg
-          (clockedSockets start.sockets timed.stack.last_now) = ok (firstActive, first) := by
+          (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) = ok (firstActive, first) := by
         unfold iface.InterfaceOf.prepare_sockets_bootstrap
         rw [StackEffect.config_gen_eq, Std.bind_ok, test, Std.bind_ok, sync, Std.bind_ok, refresh]
       rw [prepared, Std.bind_ok, uncurry_apply_pair, pull, Std.bind_ok, uncurry_apply_pair, uncurry_apply_pair,

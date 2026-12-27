@@ -35,7 +35,8 @@ structure LoopbackDelivered (queued delivered : AppVecSockets) (portA : U16) (da
 
 theorem bare_ip_loopback_told_receive {s next : iface.InterfaceOf 7172#usize 6000#usize} {stamp : time.Instant}
     (ready : LoopbackReady next stamp) (same_ : next.stack.config_gen = s.stack.config_gen)
-    (clock : next.stack.last_now = s.stack.last_now) {bound told queued emitted : AppVecSockets}
+    (clock : next.stack.last_now = s.stack.last_now) (read : next.now = s.now)
+    {bound told queued emitted : AppVecSockets}
     {a b : sockets.UdpHandle} {portA portB : U16} (nonzeroB : portB ≠ 0#u16) (apart : portA ≠ portB)
     {data frame : Slice U8} {rowA sender rowB : Row} {m : Meta} {met : Slice Meta} {pay : Slice U8} {packet : Ipv4Datagram}
     (sent : LoopbackSent s bound told queued a b portA portB data rowA rowB m met pay) (fits : data.length ≤ 1452)
@@ -65,7 +66,8 @@ theorem bare_ip_loopback_told_receive {s next : iface.InterfaceOf 7172#usize 600
     host.deferred ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
   have poll := bare_ip_loopback_poll_after_send next emitted { emitted with udp_quiet := true } _ next.stack stamp frame true
     ready.now ready.unchanged ready.medium (went.generation.trans same_.symm)
-    (by rw [clockedSockets_self emitted (by rw [went.tcp, clock])]; exact before) deliver
+    (by rw [clockedSockets_self emitted (by rw [went.tcp, clock])
+      (by rw [went.tcp]; simp only [iface.InterfaceOf.clockMicros, read])]; exact before) deliver
   have finish := bare_ip_loopback_finish_after_receive next
     { emitted with udp := { emitted.udp with udp := after }, udp_quiet := true } stamp ready.lower ready.turn host
     (by change emitted.tcp.due_at = _; rw [went.tcp, sent.tcp]) (by change emitted.tcp.input = _; rw [went.tcp])

@@ -132,7 +132,8 @@ theorem loopback_echo_data_host_readback
   let chosen : AppVecTcpHost := { host with
     prepared := .Row slot
     built := { plan := plan, header := 20#usize, window := window } }
-  have selectedPlan := loopback_echo_six_bytes_plan_row_window window queued sendSeq host.key host.built
+  have selectedPlan := loopback_echo_six_bytes_plan_row_window window queued sendSeq host.key (micros := host.micros)
+      host.built
     fields.sent.state fields.now fields.sent.sendMax
     (loopback_six_wait_kept (row := queued) len (fields.sent.sendNext.trans fields.sent.sendUna.symm)
       fields.windowRoom fields.cwndRoom fields.sendMss fields.txWarm) planned build

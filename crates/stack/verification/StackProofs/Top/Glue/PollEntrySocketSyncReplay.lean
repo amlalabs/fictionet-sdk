@@ -3,8 +3,7 @@ import TcpLayer.Top.Calls.SetDeviceMtu
 import StackProofs.Top.Glue.PollEntrySync
 import StackProofs.Top.Glue.SocketSync
 
-/-! `InterfaceOf.sync_sockets_slow` as calls on the transports, and its replay on the joined layers,
-feeding `PrefixOperations.syncSocketsSlow` and `PrefixLive.of_operations`.
+/-! `InterfaceOf.sync_sockets_slow` as calls on the transports, and its replay on the joined layers.
 
 The calls are UDP's new sources and addresses, its new sizes (`Udp.set_sizes`), its check of the
 sources (`Udp.check_sources`), `Tcp.set_device_mtu` (skipped when `s.cx.device_ip_mtu =

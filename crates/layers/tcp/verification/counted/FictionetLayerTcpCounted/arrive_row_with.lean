@@ -21,16 +21,17 @@ def arrive_row_with
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-  (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network)
-  (source_port : Std.U16) (destination_port : Std.U16) (ce : Bool)
-  (tw_offers : Bool) (now : Std.U64) :
+  (micros : Std.U64) (decoded : fictionet_proto_tcp.segment.Decoded)
+  (seg : arrive.Seg) (bytes : Slice Std.U8)
+  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
+  (destination_port : Std.U16) (ce : Bool) (tw_offers : Bool) (now : Std.U64) :
   C (arrive.Reply × (conn.Conn B E))
   := counted_do
   _root_.Counted.tick.{0}
   arrive_row_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded
-    seg bytes network source_port destination_port ce tw_offers now 0#u32
+    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros
+    decoded seg bytes network source_port destination_port ce tw_offers now
+    0#u32
 
 theorem arrive_row_with.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -38,11 +39,11 @@ theorem arrive_row_with.up
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-  (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network)
-  (source_port : Std.U16) (destination_port : Std.U16) (ce : Bool)
-  (tw_offers : Bool) (now : Std.U64)  :
-    Up (fictionet_layer_tcp.arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce tw_offers now) (arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce tw_offers now) := by
+  (micros : Std.U64) (decoded : fictionet_proto_tcp.segment.Decoded)
+  (seg : arrive.Seg) (bytes : Slice Std.U8)
+  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
+  (destination_port : Std.U16) (ce : Bool) (tw_offers : Bool) (now : Std.U64)  :
+    Up (fictionet_layer_tcp.arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros decoded seg bytes network source_port destination_port ce tw_offers now) (arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros decoded seg bytes network source_port destination_port ce tw_offers now) := by
   have := @fictionet_layer_tcp.Counted.arrive_row_with_mtu.up
   unfold fictionet_layer_tcp.arrive_row_with arrive_row_with
   count_walk
@@ -53,11 +54,11 @@ theorem arrive_row_with.down
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-  (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network)
-  (source_port : Std.U16) (destination_port : Std.U16) (ce : Bool)
-  (tw_offers : Bool) (now : Std.U64)  :
-    Down (fictionet_layer_tcp.arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce tw_offers now) (arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce tw_offers now) := by
+  (micros : Std.U64) (decoded : fictionet_proto_tcp.segment.Decoded)
+  (seg : arrive.Seg) (bytes : Slice Std.U8)
+  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
+  (destination_port : Std.U16) (ce : Bool) (tw_offers : Bool) (now : Std.U64)  :
+    Down (fictionet_layer_tcp.arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros decoded seg bytes network source_port destination_port ce tw_offers now) (arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros decoded seg bytes network source_port destination_port ce tw_offers now) := by
   have := @fictionet_layer_tcp.Counted.arrive_row_with_mtu.down
   unfold fictionet_layer_tcp.arrive_row_with arrive_row_with
   count_walk
@@ -68,11 +69,11 @@ theorem arrive_row_with.erase
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-  (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network)
-  (source_port : Std.U16) (destination_port : Std.U16) (ce : Bool)
-  (tw_offers : Bool) (now : Std.U64)  :
-    Erases (fictionet_layer_tcp.arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce tw_offers now) (arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce tw_offers now) :=
-  Erases.of (arrive_row_with.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce tw_offers now) (arrive_row_with.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce tw_offers now)
+  (micros : Std.U64) (decoded : fictionet_proto_tcp.segment.Decoded)
+  (seg : arrive.Seg) (bytes : Slice Std.U8)
+  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
+  (destination_port : Std.U16) (ce : Bool) (tw_offers : Bool) (now : Std.U64)  :
+    Erases (fictionet_layer_tcp.arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros decoded seg bytes network source_port destination_port ce tw_offers now) (arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros decoded seg bytes network source_port destination_port ce tw_offers now) :=
+  Erases.of (arrive_row_with.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros decoded seg bytes network source_port destination_port ce tw_offers now) (arrive_row_with.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros decoded seg bytes network source_port destination_port ce tw_offers now)
 
 end fictionet_layer_tcp.Counted

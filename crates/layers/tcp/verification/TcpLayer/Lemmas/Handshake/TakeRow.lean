@@ -88,7 +88,7 @@ def TakeOut (mem : memory.Memory M Bf Rn Rw Ow)
     ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
       arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key s2.micros decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row2 sg) now1 = ok (r1, row') →
       ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -393,7 +393,7 @@ theorem take_general_after_tick_listen_ignore
       · exact spec.1 (bne_iff_ne.mpr reset)
       · exact spec.2.2.2 notReset notAck (hdrop.imp id (fun hfin => bne_iff_ne.mpr hfin))
     have answered := TcpLayerListenMtu.listener_row_reads bR bM eR eM row ticked.key decoded seg bytes net ce clock ends
-      (next := ready) readEnds listens wakeFar rowClock still silent
+      (micros := ticked.micros) (next := ready) readEnds listens wakeFar rowClock still silent
     have first : Tcp.row_would_owe_reset mem ticked index seg = ok false := by
       rcases ignore with reset | ⟨notReset, notAck, _⟩
       · exact TcpLayerRowWouldOweReset.reset_eq mem readRow reset

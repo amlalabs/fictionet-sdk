@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.seat_syn_iss
 import all FictionetLayerTcp.Groups.seat_syn_iss
-public import FictionetLayerTcpCounted.ISS_PER_MS
+public import FictionetLayerTcpCounted.ISN_TICK_MICROS
 public import FictionetLayerTcpCounted.seq_lt32
 public import FictionetLayerTcpCounted.seq_sub0
 public import FictionetLayerTcpCounted.seq_wire
@@ -25,30 +25,37 @@ def seat_syn_iss
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (now : Std.U64) :
+  (micros : Std.U64) (now : Std.U64) :
   C (conn.Conn B E)
   := counted_do
   _root_.Counted.tick.{0}
-  let iss ← isn key row.incarnation.ends now
+  let i ← _root_.Counted.lift (lift (core.num.U64.wrapping_mul now 1000#u64))
+  let i1 ← _root_.Counted.lift (micros % 1000#u64)
+  let «at» ← _root_.Counted.lift (lift (core.num.U64.wrapping_add i i1))
+  let iss ← isn key row.incarnation.ends «at»
   let iss1 ←
     if row.reopen.from_tw
     then
       counted_do
-      let i ← seq.sub0 row.reopen.prev_max 1#u64
-      let prev_last ← seq.wire i
+      let i2 ← seq.sub0 row.reopen.prev_max 1#u64
+      let prev_last ← seq.wire i2
       let b ← seq.lt32 prev_last iss
       if b
       then _root_.Counted.C.pure iss
       else
-        let i1 ← seq.wire row.reopen.prev_max
-        _root_.Counted.C.pure (core.num.U32.wrapping_add i1 1#u32)
+        let i3 ← seq.wire row.reopen.prev_max
+        _root_.Counted.C.pure (core.num.U32.wrapping_add i3 1#u32)
     else _root_.Counted.C.pure iss
   let row1 ←
     user.Conn.seat_iss coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst row iss1
   _root_.Counted.C.pure
-    { row1 with incarnation := { row1.incarnation with isn_chosen_at := now } }
+    {
+      row1
+        with
+        incarnation := { row1.incarnation with isn_chosen_at := «at» }
+    }
 
 theorem seat_syn_iss.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -56,8 +63,8 @@ theorem seat_syn_iss.up
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (now : Std.U64)  :
-    Up (fictionet_layer_tcp.seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key now) (seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key now) := by
+  (micros : Std.U64) (now : Std.U64)  :
+    Up (fictionet_layer_tcp.seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros now) (seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros now) := by
   have := @fictionet_layer_tcp.Counted.isn.up
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
   have := @fictionet_layer_tcp.Counted.seq.wire.up
@@ -72,8 +79,8 @@ theorem seat_syn_iss.down
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (now : Std.U64)  :
-    Down (fictionet_layer_tcp.seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key now) (seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key now) := by
+  (micros : Std.U64) (now : Std.U64)  :
+    Down (fictionet_layer_tcp.seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros now) (seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros now) := by
   have := @fictionet_layer_tcp.Counted.isn.down
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
   have := @fictionet_layer_tcp.Counted.seq.wire.down
@@ -88,8 +95,8 @@ theorem seat_syn_iss.erase
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
-  (now : Std.U64)  :
-    Erases (fictionet_layer_tcp.seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key now) (seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key now) :=
-  Erases.of (seat_syn_iss.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key now) (seat_syn_iss.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key now)
+  (micros : Std.U64) (now : Std.U64)  :
+    Erases (fictionet_layer_tcp.seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros now) (seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros now) :=
+  Erases.of (seat_syn_iss.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros now) (seat_syn_iss.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros now)
 
 end fictionet_layer_tcp.Counted

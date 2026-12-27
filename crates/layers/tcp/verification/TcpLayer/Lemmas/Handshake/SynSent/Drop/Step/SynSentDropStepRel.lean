@@ -139,7 +139,7 @@ theorem take_general_synSent_reset_ack
   have arrival := TcpLayerTopHandshakeSynSentTake.arrive_row_with_synSent_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
+    stepped s.key (micros := s.micros) decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
     ce (TcpEffect.rowSynOffer row sg) clock rfl reachable hst sent
   have native := TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_rstAck_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

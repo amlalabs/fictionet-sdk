@@ -64,13 +64,13 @@ private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} 
             let (planned, row1, b2) ←
               plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                 mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-                { row with reset := r } host.key host.built eff1
+                { row with reset := r } host.key host.micros host.built eff1
             let (b3, row2, planned1) ←
               if planned = PLAN_AGAIN then do
                 let (planned2, row3, b4) ←
                   plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row1
-                    host.key b2 eff1
+                    host.key host.micros b2 eff1
                 ok (b4, row3, planned2)
               else ok (b2, row1, planned)
             if planned1 != 1#u8 then
@@ -89,7 +89,7 @@ private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} 
             ok (clock, clock) := by
           dsimp only [clock]; split <;> rfl
         obtain ⟨time, -, planned⟩ := TcpLayerTopTimersProgress.plan_row_nothing_spec mem (idle.sound.row index row read)
-          owes reset plan host.key host.built clock
+          (micros := host.micros) owes reset plan host.key host.built clock
         have again : ¬ (0#u8 : U8) = PLAN_AGAIN := by unfold PLAN_AGAIN; decide
         obtain ⟨countNext, readNext⟩ := law.2.1 host.rows index row back borrowed { row with owes := false, now := time }
         refine ⟨{ host with rows := back (some { row with owes := false, now := time }), built := host.built, clock := clock }, ?_, ?_,

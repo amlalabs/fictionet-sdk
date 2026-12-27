@@ -89,7 +89,8 @@ theorem PublicReached.pollIngressSingle_returns {before : p.State} {m : PublicMo
   rw [poll_ingress_single_eq]
   simp only [clock, configured, Std.bind_ok, Std.uncurry_apply_pair]
   split
-  · obtain ⟨has, reads⟩ := has_ipv4_bootstrap_returns (clockedSockets before.sockets timed.stack.last_now)
+  · obtain ⟨has, reads⟩ :=
+      has_ipv4_bootstrap_returns (clockedSockets before.sockets timed.stack.last_now timed.clockMicros)
     simp only [reads, Std.bind_ok]
     cases has with
     | true =>

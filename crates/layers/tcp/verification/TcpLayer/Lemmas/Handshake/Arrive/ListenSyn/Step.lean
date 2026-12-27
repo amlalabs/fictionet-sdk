@@ -243,7 +243,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, ⟨-, ham0, hdev0⟩⟩ := heq0
+  obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, ⟨-, ham0, hdev0, -⟩⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
   obtain ⟨ends, hends, hel, her, hen⟩ := ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨cs_w, -, hrows_w, hnb_w, -⟩ := hRel.witness
@@ -381,7 +381,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
   have harr_row1 :
       arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce
+        row1 s0.key s0.micros decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce
         (TcpEffect.rowSynOffer row1 sg) eff deviceMtu = ok (.None, row_ts) :=
     TcpLayerListenMtu.listener_row_reads_with_mtu _ _ _ _ row1 s0.key decoded sg bytes net ce eff deviceMtu ends hends
       hlis hwk_far le_rfl (TcpLayerListenMtu.accepted_still laws (accepted := row') hacc_syn) hl_ok

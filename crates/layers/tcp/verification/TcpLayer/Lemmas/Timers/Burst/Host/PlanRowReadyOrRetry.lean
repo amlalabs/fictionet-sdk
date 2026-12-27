@@ -69,10 +69,10 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 theorem plan_row_ready_or_retry {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lwE : PoolProofs.Lawful eR eM) (clk now : U64) (key : Std.Array U8 32#usize)
+    (lwE : PoolProofs.Lawful eR eM) (clk now : U64) (key : Std.Array U8 32#usize) {micros : Std.U64}
     (row row3 : conn.Conn B E) (built b5 : output.Built) (res : U8)
     (within : now.val ≤ clk.val) (hwf : BurstRowWf lwE clk row)
-    (hplan : plan_row iR iM eR eM row key built now = ok (res, row3, b5)) :
+    (hplan : plan_row iR iM eR eM row key micros built now = ok (res, row3, b5)) :
     (res = PLAN_AGAIN → BurstRowWf lwE clk row3) ∧
       (res = 1#u8 → ∀ len, output.Built.length b5 = ok len →
         PreparedRowReady iR iM eR eM row3 b5 len) := by
@@ -110,7 +110,7 @@ theorem plan_row_ready_or_retry {B E : Type}
     | true =>
       simp only [↓reduceIte] at hrow1
       obtain ⟨_, _, seated, seat, _, _, _, _, _, fields⟩ :=
-        TcpLayerTopTimersEmitRow.seat_syn_iss_spec iR iM eR eM { row with now := clock } key now
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec iR iM eR eM { row with now := clock } key micros now
       rw [← ok_inj (seat.symm.trans hrow1), fields]
   have hseat1 : SynSeated row1 := by
     cases bsyn with
@@ -125,7 +125,7 @@ theorem plan_row_ready_or_retry {B E : Type}
     | true =>
       simp only [↓reduceIte] at hrow1
       obtain ⟨_, _, seated, seat, _, _, _, _, _, fields⟩ :=
-        TcpLayerTopTimersEmitRow.seat_syn_iss_spec iR iM eR eM { row with now := clock } key now
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec iR iM eR eM { row with now := clock } key micros now
       rw [seat] at hrow1
       have hseated : row1.incarnation.isn = conn.Isn.Seated := by
         rw [← ok_inj hrow1, fields]
@@ -145,7 +145,7 @@ theorem plan_row_ready_or_retry {B E : Type}
       have hft : HasFourTuple row.state := by rcases hsyn_st.1 with h1 | h1 <;> rw [h1] <;> trivial
       obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, _⟩ := hwf.ft hft
       obtain ⟨_, start, seated, seat, _, _, hlim, _, _, fields⟩ :=
-        TcpLayerTopTimersEmitRow.seat_syn_iss_spec iR iM eR eM { row with now := clock } key now
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec iR iM eR eM { row with now := clock } key micros now
       rw [seat] at hrow1
       have hstart_lt : start.val < seq.LIMIT.val := by omega
       let placed (urgent : U64) : conn.Conn B E := { row with
@@ -155,7 +155,7 @@ theorem plan_row_ready_or_retry {B E : Type}
         incarnation.congestion := { row.incarnation.congestion with recover := start }
         incarnation.isn := conn.Isn.Seated
         incarnation.send_cold.urgent := urgent
-        incarnation.isn_chosen_at := now }
+        incarnation.isn_chosen_at := TcpEffect.isnTime now micros }
       obtain ⟨urgent, rfl⟩ : ∃ urgent, row1 = placed urgent := by
         rw [← ok_inj hrow1, fields]
         split <;> exact ⟨_, rfl⟩

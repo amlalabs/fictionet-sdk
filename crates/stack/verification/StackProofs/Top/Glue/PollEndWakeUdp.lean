@@ -67,12 +67,13 @@ theorem poll_before_egress_leaves_udp_out {start : p.State} {timestamp : time.In
   | regular medium firstPull _ frames _ pulled _ =>
     have rows := p.storage.udpLayer.rows
     have entries := p.storage.udpEntries
-    have started now : ∃ n, (udpRowsOf p.udp).count (clockedSockets start.sockets now).udp.udp.rows = ok n :=
+    have started now micros : ∃ n,
+      (udpRowsOf p.udp).count (clockedSockets start.sockets now micros).udp.udp.rows = ok n :=
       ⟨_, at_.udp.carrier.table.rowCount⟩
     have synced : ∃ n, (udpRowsOf p.udp).count first.udp.udp.rows = ok n := by
       cases entry with
-      | matched => exact started _
-      | regular _ _ sync => exact (sync_sockets_slow_pollFrame rows (started _) sync).counted (started _)
+      | matched => exact started _ _
+      | regular _ _ sync => exact (sync_sockets_slow_pollFrame rows (started _ _) sync).counted (started _ _)
     have ready := (pull_phase_pollFrame rows entries synced firstPull).counted synced
     have received := (receive_frames_pollFrame rows entries ready (fun _ => by
       rw [pull_phase_keeps_medium p.tcp p.udp firstPull]; exact is_ip_medium_spec medium) frames).counted ready
@@ -161,7 +162,8 @@ theorem udp_since_carries (us : sockets.udp.UdpSockets p.UM p.UE p.U p.P p.Rows 
       expire := fun since _ => since
       turn := fun {s _ _ _ _ _ _ _} _ since reads turn => by
         obtain rfl := egress_round_reads_sockets reads
-        have after := next since (turn_pollFrame (set := clockedSockets s.sockets s.ifaceState.stack.last_now) rows since.1 turn)
+        have after := next since (turn_pollFrame
+          (set := { s.sockets with tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } }) rows since.1 turn)
         exact ⟨after, fun _ => after⟩ } }
 
 /-- **UDP wakes after the clock where the loop ends**, when no step of the loop answered Full. -/

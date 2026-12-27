@@ -172,7 +172,7 @@ theorem listener_mapped_run_of_lookup {mem : memory.Memory M Bf Rn Rw Ow}
         ok (.None, row1) :=
     TcpLayerDeviceMss.listen_with_mtu_mapped bR bM eR eM row1 after.key _ _ _ seg ends clock deviceMtu
       (by rw [noRst]; rfl) (by rw [noAck]; rfl) (bne_iff_ne.mpr synSet) (by rw [noFin]; rfl) mappedPeer
-  have answered : arrive_row_with_mtu bR bM eR eM row after.key decoded seg bytes net
+  have answered : arrive_row_with_mtu bR bM eR eM row after.key after.micros decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock
       deviceMtu = ok (.None, row1) :=
     TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM row after.key decoded seg bytes net ce
@@ -472,7 +472,7 @@ theorem listener_mapped_run_direct_core {mem : memory.Memory M Bf Rn Rw Ow}
         ok (.None, row1) :=
     TcpLayerDeviceMss.listen_with_mtu_mapped bR bM eR eM row1 ticked.key _ _ _ seg ends eff deviceMtu
       (by rw [noRst]; rfl) (by rw [noAck]; rfl) (bne_iff_ne.mpr synSet) (by rw [noFin]; rfl) mappedPeer
-  have answered : arrive_row_with_mtu bR bM eR eM row1 ticked.key decoded seg bytes net
+  have answered : arrive_row_with_mtu bR bM eR eM row1 ticked.key ticked.micros decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row1 seg) eff
       deviceMtu = ok (.None, row1) :=
     TcpLayerListenMtu.listener_row_reads_with_mtu bR bM eR eM row1 ticked.key decoded seg bytes net ce

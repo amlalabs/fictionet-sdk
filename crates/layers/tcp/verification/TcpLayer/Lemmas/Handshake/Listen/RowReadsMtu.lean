@@ -18,7 +18,7 @@ namespace TcpLayerListenMtu
 variable {B E : Type}
   (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-  (row : conn.Conn B E) (key : Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+  (row : conn.Conn B E) (key : Array U8 32#usize) {micros : U64} (decoded : fictionet_proto_tcp.segment.Decoded)
   (seg : arrive.Seg) (bytes : Slice U8) (net : fictionet_proto_tcp.segment.Network) (ce : Bool)
   (clock : U64)
 
@@ -30,7 +30,7 @@ theorem listener_row_reads_with_mtu (mtu : U32) (ends : conn.Ends)
     (still : next.send_buffer.len = 0#usize ∧ next.incarnation.send.fin = .None)
     (listened : listen_with_mtu bR bM eR eM { row with now := clock } key decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted seg ends clock mtu = ok (reply, next)) :
-    arrive_row_with_mtu bR bM eR eM row key decoded seg bytes net
+    arrive_row_with_mtu bR bM eR eM row key micros decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg)
       clock mtu = ok (reply, next) := by
   have bump : (if clock > row.now then (ok clock : Result U64) else ok row.now) = ok clock := by
@@ -56,7 +56,7 @@ theorem listener_row_reads (ends : conn.Ends)
     (still : next.send_buffer.len = 0#usize ∧ next.incarnation.send.fin = .None)
     (listened : listen bR bM eR eM { row with now := clock } key decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted seg ends clock = ok (reply, next)) :
-    arrive_row_with bR bM eR eM row key decoded seg bytes net
+    arrive_row_with bR bM eR eM row key micros decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock =
       ok (reply, next) :=
   listener_row_reads_with_mtu bR bM eR eM row key decoded seg bytes net ce clock 0#u32 ends readEnds listens

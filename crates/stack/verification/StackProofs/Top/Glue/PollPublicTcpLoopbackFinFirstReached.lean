@@ -112,6 +112,11 @@ theorem bare_ip_loopback_tcp_first_close_after_echo
     calc
       _ = app.read.tcp.host.clock := congrArg (fun h => h.clock) hostExact
       _ = _ := by rw [app.host]; exact fourth.clock
+  have fine : last.socketsAfter.tcp.host.micros = 0#u64 := by
+    rw [last.host]
+    calc
+      _ = app.read.tcp.host.micros := congrArg (·.micros) hostExact
+      _ = _ := by rw [app.host]; exact fourth.readback.hostMicros
   have turn : last.socketsAfter.tcp.host.turn = loopbackEchoClientTurn extra := by
     rw [last.host]
     calc
@@ -141,7 +146,7 @@ theorem bare_ip_loopback_tcp_first_close_after_echo
     rw [last.readback.udp, app.otherSockets]
     exact fourth.readback.udp
   exact bare_ip_loopback_tcp_first_close_poll_operative last handle entry atEntry lookupFinal
-    fields.state owned fields.fin noReports first clock last.readback.tcpNow turn owes deferred reports
+    fields.state owned fields.fin noReports first clock fine last.readback.tcpNow turn owes deferred reports
     retrans timeWait idleTimer rto serverWake serverQuiet spareQuiet noPending
     (fourth.readback.now.trans now) (fourth.readback.changed.trans unchanged) cfg
     (by rw [udp]; exact udpErr) (by rw [udp]; exact udpCount)

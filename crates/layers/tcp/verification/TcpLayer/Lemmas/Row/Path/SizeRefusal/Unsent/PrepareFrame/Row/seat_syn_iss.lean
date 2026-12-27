@@ -18,16 +18,16 @@ namespace TcpLayerSentFrame
 
 theorem seat_syn_iss_pf {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (pm : U64) (row : conn.Conn B E) (key : Array U8 32#usize) (now : U64) :
-    seat_syn_iss iR iM eR eM (setPath pm row) key now =
-      setPath pm <$> seat_syn_iss iR iM eR eM row key now := by
+    (pm : U64) (row : conn.Conn B E) (key : Array U8 32#usize) {micros : Std.U64} (now : U64) :
+    seat_syn_iss iR iM eR eM (setPath pm row) key micros now =
+      setPath pm <$> seat_syn_iss iR iM eR eM row key micros now := by
   unfold seat_syn_iss
   repeat frame_sim pm
 
 theorem seat_syn_iss_sm {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {pm : U64} {x y : conn.Conn B E} {key : Array U8 32#usize} {now : U64} (h : x = setPath pm y) :
-    seat_syn_iss iR iM eR eM x key now = setPath pm <$> seat_syn_iss iR iM eR eM y key now := by
+    {pm : U64} {x y : conn.Conn B E} {key : Array U8 32#usize} {micros : Std.U64} {now : U64} (h : x = setPath pm y) :
+    seat_syn_iss iR iM eR eM x key micros now = setPath pm <$> seat_syn_iss iR iM eR eM y key micros now := by
   subst h
   exact seat_syn_iss_pf iR iM eR eM pm y key now
 

@@ -241,7 +241,7 @@ theorem bare_ip_loopback_tcp_peer_fin_ingress_with_readback
     ∃ after : LoopbackTcpRow, LoopbackFinReceived server after ∧ LoopbackFinOpenReadback server after ∧
       let nativeHost := loopbackPeerFinHost first.socketsAfter.tcp.host server after first.sent extra
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        first.ifcAfter loopbackZeroInstant ⟨[first.frame], none⟩ (clockedSockets first.socketsAfter 0#u64) =
+        first.ifcAfter loopbackZeroInstant ⟨[first.frame], none⟩ (tableClocked first.socketsAfter 0#u64) =
           ok (true, first.ifcAfter, ⟨[], none⟩, { first.socketsAfter with
             tcp := { first.socketsAfter.tcp with host := nativeHost, now := 0#u64, due_at := 0#u64, input := true, touched := true }
             arrived_changed := true }) := by
@@ -262,7 +262,7 @@ theorem bare_ip_loopback_tcp_peer_fin_ingress_with_readback
     server first.sent client extra ready localFin first.rows clock now wake cookie ends
     bytes first.sequence first.acknowledgment size sequenceAt acknowledgmentAt encoded
   refine ⟨after, result, readback, ?_⟩
-  apply bare_ip_loopback_receive_one_tcp_frame first.ifcAfter (clockedSockets first.socketsAfter 0#u64) first.frame first.datagram
+  apply bare_ip_loopback_receive_one_tcp_frame first.ifcAfter (tableClocked first.socketsAfter 0#u64) first.frame first.datagram
     (.Row 0#usize) _ first.quiet count (by rw [first.frameLength]; decide) (by rw [first.frameLength]; decide)
     first.ipv4 first.ihl (first.total.trans first.frameLength.symm) first.tos first.mf first.offset first.protocol
     first.source first.destination
@@ -320,7 +320,7 @@ theorem bare_ip_loopback_tcp_peer_fin_ingress
     ∃ after : LoopbackTcpRow, LoopbackFinReceived server after ∧
       let nativeHost := loopbackPeerFinHost first.socketsAfter.tcp.host server after first.sent extra
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        first.ifcAfter loopbackZeroInstant ⟨[first.frame], none⟩ (clockedSockets first.socketsAfter 0#u64) =
+        first.ifcAfter loopbackZeroInstant ⟨[first.frame], none⟩ (tableClocked first.socketsAfter 0#u64) =
           ok (true, first.ifcAfter, ⟨[], none⟩, { first.socketsAfter with
             tcp := { first.socketsAfter.tcp with host := nativeHost, now := 0#u64, due_at := 0#u64, input := true, touched := true }
             arrived_changed := true }) := by

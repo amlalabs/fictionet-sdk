@@ -42,7 +42,7 @@ theorem offer_tail_plan_row_none_local
     (owes : row.owes = true) (noReset : row.reset = .None)
     (planRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
         ok (0#u8, next, s.built)) :
     TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back =
       ok (none, { s with rows := back (some next), clock := effNow s now }) := by
@@ -65,7 +65,7 @@ theorem offer_tail_plan_row_some_local
     (owes : row.owes = true) (noReset : row.reset = .None)
     (planRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
         ok (1#u8, next, built'))
     (builtLen : output.Built.length built' = ok len) :
     TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back =
@@ -89,11 +89,11 @@ theorem offer_tail_plan_row_replan_none_local
     (owes : row.owes = true) (noReset : row.reset = .None)
     (planRun1 : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
         ok (PLAN_AGAIN, restarted, s.built))
     (planRun2 : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst restarted s.key s.built (effNow s now) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst restarted s.key s.micros s.built (effNow s now) =
         ok (0#u8, selected, s.built)) :
     TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back =
       ok (none, { s with rows := back (some selected), clock := effNow s now }) := by
@@ -115,11 +115,11 @@ theorem offer_tail_plan_row_replan_some_local
     (owes : row.owes = true) (noReset : row.reset = .None)
     (planRun1 : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.micros s.built (effNow s now) =
         ok (PLAN_AGAIN, restarted, s.built))
     (planRun2 : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst restarted s.key s.built (effNow s now) =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst restarted s.key s.micros s.built (effNow s now) =
         ok (1#u8, selected, built'))
     (builtLen : output.Built.length built' = ok len) :
     TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back =

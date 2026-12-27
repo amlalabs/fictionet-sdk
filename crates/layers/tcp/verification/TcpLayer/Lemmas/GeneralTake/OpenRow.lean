@@ -85,7 +85,7 @@ theorem take_general_open_row
     (hfar : ¬ (TcpLayerStepClock.effNow s now = seq.FAR ∧ c.incarnation.tw_at_far = true))
     (hrw : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { c with now := if TcpLayerStepClock.effNow s now > c.now then TcpLayerStepClock.effNow s now else c.now } s.key
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { c with now := if TcpLayerStepClock.effNow s now > c.now then TcpLayerStepClock.effNow s now else c.now } s.key s.micros
       decoded sg bytes netR decoded.fields.source_port decoded.fields.destination_port ce
       (TcpEffect.rowSynOffer { c with now := if TcpLayerStepClock.effNow s now > c.now then TcpLayerStepClock.effNow s now else c.now } sg)
       (TcpLayerStepClock.effNow s now) = ok (.None, c')) :

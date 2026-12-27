@@ -70,7 +70,7 @@ def PollSteps (start : p.State) (timestamp : time.Instant) (steps : Steps) : Pro
   ∃ eff timed cfg acquiring first input routes receive egress,
     iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed) ∧
     (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
-    EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧
+    EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧
     pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input ∧
     RoutesSteps p timed cfg routes ∧ ReceiveSteps p cfg eff start.dev first acquiring input receive ∧
     EgressSteps p input.isIp input.udpEmpty input.now input.state input.received egress ∧
@@ -81,7 +81,7 @@ def PollEgressSteps (start : p.State) (timestamp : time.Instant) (steps : Steps)
   ∃ eff timed cfg synced isIp entry mid changed swept answer out acquiring first routes pull egress,
     StandaloneEgressRun p.driver p.tcp p.udp timestamp start eff timed cfg synced isIp entry mid changed swept answer
       out ∧
-    EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧
+    EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧
     RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧ EgressSteps p isIp false eff entry false egress ∧
     steps = routes ++ pull ++ egress
 
@@ -108,7 +108,7 @@ inductive SingleFrameSteps (acquiring active : Bool) (eff : time.Instant) (ready
 def PollIngressSingleSteps (start : p.State) (timestamp : time.Instant) (steps : Steps) : Prop :=
   ∃ eff timed cfg acquiring active ready frame answer out first routes pull single,
     IngressSingleRun p.driver p.tcp p.udp timestamp start eff timed cfg acquiring active ready frame answer out ∧
-    EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now) acquiring first ∧
+    EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧
     RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧ SingleFrameSteps p acquiring active eff ready single ∧
     steps = routes ++ pull ++ single
 
@@ -116,7 +116,8 @@ def PollIngressSingleSteps (start : p.State) (timestamp : time.Instant) (steps :
 def PollMaintenanceSteps (start : p.Iface) (sockets_ : p.Sockets) (timestamp : time.Instant) (steps : Steps) : Prop :=
   ∃ eff timed cfg synced routes pull, iface.InterfaceOf.advance_time start timestamp = ok (eff, timed) ∧
     (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
-    iface.InterfaceOf.sync_sockets p.tcp p.udp cfg (clockedSockets sockets_ timed.stack.last_now) = ok synced ∧
+    iface.InterfaceOf.sync_sockets p.tcp p.udp cfg (clockedSockets sockets_ timed.stack.last_now timed.clockMicros) =
+        ok synced ∧
     RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack synced pull ∧ steps = routes ++ pull
 
 end StackGlue.Poll

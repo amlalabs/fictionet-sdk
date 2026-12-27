@@ -21,10 +21,10 @@ theorem seat_syn_iss.keeps {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8In
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
+  assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize) {micros : Std.U64}
   (now : Std.U64)
     (out : conn.Conn B E) (c : Nat)
-    (h : (seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key now).run = ok (out, c)) :
+    (h : (seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key micros now).run = ok (out, c)) :
     Shrinks row out := by
   unfold seat_syn_iss at h
   keep_walk h
@@ -33,9 +33,9 @@ variable {B E : Type} {i1 : core.convert.AsRef B (Slice Std.U8)}
   {i2 : core.convert.AsMut B (Slice Std.U8)} {i3 : core.convert.AsRef E (Slice assemble.Run)}
   {i4 : core.convert.AsMut E (Slice assemble.Run)}
 
-theorem shrinks_seat_syn_iss {row out : conn.Conn B E} {key : Array Std.U8 32#usize}
+theorem shrinks_seat_syn_iss {row out : conn.Conn B E} {key : Array Std.U8 32#usize} {micros : Std.U64}
     {now : Std.U64}
-    (h : _root_.fictionet_layer_tcp.seat_syn_iss i1 i2 i3 i4 row key now = ok out) :
+    (h : _root_.fictionet_layer_tcp.seat_syn_iss i1 i2 i3 i4 row key micros now = ok out) :
     Shrinks row out := by
   obtain ⟨c, hc⟩ := (seat_syn_iss.erase i1 i2 i3 i4 row key now out).mp h
   exact seat_syn_iss.keeps _ _ _ _ row key now out c hc

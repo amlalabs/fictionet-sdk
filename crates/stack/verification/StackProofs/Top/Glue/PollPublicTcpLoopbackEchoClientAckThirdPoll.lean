@@ -101,6 +101,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_client_fields_with_reply_field
     (by change apps.consumed.tcp.host.deferred_mask = _; rw [host]; exact prev.deferred)
     (by change apps.consumed.tcp.host.reports_owed = _; rw [host]; exact prev.reports)
     (by change apps.consumed.tcp.host.clock = _; rw [host]; exact prev.clock)
+    (by change apps.consumed.tcp.host.micros = _; rw [host]; exact prev.readback.hostMicros)
     (by change apps.consumed.tcp.host.turn = _; rw [host]; exact prev.turn)
     (by change apps.consumed.tcp.host.device_mtu = _; rw [host]; exact prev.mtu)
     now unchanged synced udpErr udpCount tcpCount pending issEarlier timeWait idle rto wake owes spareQuiet

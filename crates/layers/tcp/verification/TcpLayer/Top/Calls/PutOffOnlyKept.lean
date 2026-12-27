@@ -35,6 +35,10 @@ theorem at_mtu {mtu : U32} : PutOffOnly mem t Q { s with device_mtu := mtu } ↔
   ⟨fun put => ⟨put.counted, put.rows, put.reset, ⟨put.plain.rows, put.plain.owed⟩⟩,
     fun put => ⟨put.counted, put.rows, put.reset, ⟨put.plain.rows, put.plain.owed⟩⟩⟩
 
+/-- The microseconds of the host's clock have no part in it. -/
+theorem at_micros {micros : U64} (put : PutOffOnly mem t Q s) : PutOffOnly mem t Q { s with micros } :=
+  { put with plain := { put.plain with } }
+
 /-- The lesson on a path is taken. -/
 theorem learned (put : PutOffOnly mem t Q s) {lesson} (run : (TcpLayerTopJoin.tcpLearns mem).learned s = ok (lesson, s')) :
     PutOffOnly mem t Q s' := by

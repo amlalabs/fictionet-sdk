@@ -61,14 +61,14 @@ theorem seated_arrival
     (hwake : ¬ (c.incarnation.timers.wake ≤ now ∧ c.incarnation.timers.wake < seq.FAR))
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     {seg : Segment} (hseg : SegRel sg seg)
-    (key : Std.Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
+    (key : Std.Array U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) :
     ∃ (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) (ce' : Bool)
       (c' : conn.Conn Bf Rn),
       arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c key decoded sg bytes net sp dp ce twOffers now =
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c key micros decoded sg bytes net sp dp ce twOffers now =
         ok (.None, c') ∧
       arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -88,7 +88,7 @@ theorem seated_arrival
   have clock : c.now = now := by rw [hc]; exact now0
   have dispatch := seated_arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-    mem.coreconvertAsMutSelf_RunsSliceRunInst c key decoded sg bytes net sp dp ce twOffers now st
+    mem.coreconvertAsMutSelf_RunsSliceRunInst c key (micros := micros) decoded sg bytes net sp dp ce twOffers now st
     clock hwake
   exact ⟨sack, sackLen, ce', c', by rw [dispatch, select, run, TcpEffect.thenWaits_ok, waited], by rw [select, run], run, ceIn, ceOn,
     established⟩

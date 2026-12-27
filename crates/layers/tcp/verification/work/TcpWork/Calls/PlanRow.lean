@@ -54,9 +54,9 @@ theorem output.Conn.plan.rowWork (i1 : core.convert.AsRef B (Slice Std.U8))
 theorem plan_row.work (i1 : core.convert.AsRef B (Slice Std.U8))
     (i2 : core.convert.AsMut B (Slice Std.U8)) (i3 : core.convert.AsRef E (Slice assemble.Run))
     (i4 : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E)
-    (key : Array Std.U8 32#usize) (built : output.Built) (now : Std.U64) {R E' F S : Nat}
+    (key : Array Std.U8 32#usize) {micros : Std.U64} (built : output.Built) (now : Std.U64) {R E' F S : Nat}
     (hrow : RowWork R E' F S row) :
-    Bounded (plan_row i1 i2 i3 i4 row key built now) (planRowWorkOf R E' F S) := by
+    Bounded (plan_row i1 i2 i3 i4 row key micros built now) (planRowWorkOf R E' F S) := by
   -- The row's clock moves first; every number the plan reads stays.
   unfold plan_row
   have front : (if now > row.now then _root_.Counted.C.pure now else _root_.Counted.C.pure row.now) =
@@ -71,7 +71,7 @@ theorem plan_row.work (i1 : core.convert.AsRef B (Slice Std.U8))
   have hplan : ∀ r, Shrinks row r → Bounded (output.Conn.plan i1 i2 i3 i4 r) (planWorkOf R F S) :=
     fun r hs => output.Conn.plan.rowWork i1 i2 i3 i4 r (moved.shrink hs)
   have hseat : ∀ (b : Bool) (r : conn.Conn B E) (c : Nat),
-      (if b = true then seat_syn_iss i1 i2 i3 i4 row key now
+      (if b = true then seat_syn_iss i1 i2 i3 i4 row key micros now
         else _root_.Counted.C.pure row).run = ok (r, c) → Shrinks row r := by
     intro b r c h
     cases b

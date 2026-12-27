@@ -232,10 +232,11 @@ structure PollBothSlowSyncLocations
   advanced : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (input.now, timed)
   routed : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg
   location1 :
-    (start.sockets.config_gen = cfg.stack.config_gen ∧ preSynced = clockedSockets start.sockets timed.stack.last_now) ∨
+    (start.sockets.config_gen = cfg.stack.config_gen ∧ preSynced =
+        clockedSockets start.sockets timed.stack.last_now timed.clockMicros) ∨
     (start.sockets.config_gen ≠ cfg.stack.config_gen ∧
       sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp start.sockets = ok false ∧
-      iface.InterfaceOf.sync_sockets_slow tcp udp cfg (clockedSockets start.sockets timed.stack.last_now) = ok preSynced)
+      iface.InterfaceOf.sync_sockets_slow tcp udp cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) = ok preSynced)
   prePulled : iface.InterfaceOf.pull_phase tcp udp cfg preSynced =
     ok (prePullEmpty, prePullIface, prePullSocks)
   received : iface.ingress.InterfaceOf.receive_frames input.isIp false driver tcp udp
@@ -311,10 +312,10 @@ theorem pollBeforeEgress_factor_both_slow_sync_locations
   have hGenEq : gen = cfg.stack.config_gen := (Library.ok_inj hGen).symm
   subst hGenEq
   have finishRxPull : ∀ (preSynced : Socks),
-      ((start.sockets.config_gen = cfg.stack.config_gen ∧ preSynced = clockedSockets start.sockets timed.stack.last_now) ∨
+      ((start.sockets.config_gen = cfg.stack.config_gen ∧ preSynced = clockedSockets start.sockets timed.stack.last_now timed.clockMicros) ∨
        (start.sockets.config_gen ≠ cfg.stack.config_gen ∧
          sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp start.sockets = ok false ∧
-         iface.InterfaceOf.sync_sockets_slow tcp udp cfg (clockedSockets start.sockets timed.stack.last_now) = ok preSynced)) →
+         iface.InterfaceOf.sync_sockets_slow tcp udp cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) = ok preSynced)) →
       (do
         let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp cfg preSynced
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp
@@ -381,7 +382,7 @@ theorem pollBeforeEgress_factor_both_slow_sync_locations
     simp only [hBne, ↓reduceIte] at hUnfold
     have hBootF := hNoBoot timed cfg now hAdv hCfg hGenNe
     have hBootC : sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp
-        (clockedSockets start.sockets timed.stack.last_now) = ok false := hBootF
+        (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) = ok false := hBootF
     rw [hBootC, Std.bind_ok] at hUnfold
     simp only [Bool.false_eq_true, ↓reduceIte] at hUnfold
     obtain ⟨preSynced, hSync1, hUnfold⟩ := Library.bind_ok_inv hUnfold

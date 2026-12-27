@@ -129,7 +129,8 @@ theorem tcp_unblocked_reports
     (h : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
       mem s = ok next) :
     next.too_big = s.too_big ∧ next.reports_owed = s.reports_owed :=
-  TcpTop.unblocked_keeps_reports mem h
+  have kept := TcpTop.unblocked_keeps_reports mem h
+  ⟨kept.1, kept.2.1⟩
 
 theorem tcp_unblocked_keeps_too_big
     (mem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)

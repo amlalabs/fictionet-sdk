@@ -39,26 +39,27 @@ local macro "hand_off_mp" targetSlot:ident : tactic => `(tactic| (
     obtain ⟨⟨t, b4, prevMax⟩, handInner, h⟩ := Library.bind_ok_inv h
     try simp only [uncurry_apply_pair] at h
     have handRes : ∃ (h1 : Tcp M Bf Rn Rw Ow),
-        t = h1.rows ∧ b4 = h1.reports_owed ∧ h1.key = s2.key ∧ HandOff mem s2 $targetSlot handed h1 prevMax ∧
+        t = h1.rows ∧ b4 = h1.reports_owed ∧ h1.key = s2.key ∧ h1.micros = s2.micros ∧
+          HandOff mem s2 $targetSlot handed h1 prevMax ∧
           (∀ r rep, ({ s2 with rows := r, reports_owed := rep } : Tcp M Bf Rn Rw Ow) =
             { h1 with rows := r, reports_owed := rep }) := by
       cases handed with
       | none =>
         obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj handInner
-        exact ⟨s2, rfl, rfl, rfl, .none rfl, fun _ _ => rfl⟩
+        exact ⟨s2, rfl, rfl, rfl, rfl, .none rfl, fun _ _ => rfl⟩
       | some listener =>
         obtain ⟨⟨o3, back0⟩, slotH, handInner⟩ := Library.bind_ok_inv handInner
         try simp only [uncurry_apply_pair] at handInner
         cases o3 with
         | none =>
           obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj handInner
-          exact ⟨{ s2 with rows := back0 none }, rfl, rfl, rfl, .vacant rfl slotH, fun _ _ => rfl⟩
+          exact ⟨{ s2 with rows := back0 none }, rfl, rfl, rfl, rfl, .vacant rfl slotH, fun _ _ => rfl⟩
         | some twRow =>
           obtain ⟨twRow1, ended, handInner⟩ := Library.bind_ok_inv handInner
           obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj handInner
-          exact ⟨{ s2 with rows := back0 (some twRow1), reports_owed := true }, rfl, rfl, rfl,
+          exact ⟨{ s2 with rows := back0 (some twRow1), reports_owed := true }, rfl, rfl, rfl, rfl,
             .live rfl slotH ended, fun _ _ => rfl⟩
-    obtain ⟨h1, rfl, rfl, h1_key, handProof, h1_upd⟩ := handRes))
+    obtain ⟨h1, rfl, rfl, h1_key, h1_micros, handProof, h1_upd⟩ := handRes))
 
 set_option hygiene false in
 /-- A run's `FinishHandoff` step read back into `FinishHandoff`. -/
@@ -116,7 +117,7 @@ local macro "arrive_mp" targetSlot:ident : tactic => `(tactic| (
       obtain ⟨sameRow, sameReply⟩ := Library.ok_pair_inj hswap
       subst next
       subst reply
-      rw [← h1_key] at arrived
+      rw [← h1_key, ← h1_micros] at arrived
       try simp only [uncurry_apply_pair] at inner
       finish_mp
       obtain ⟨noReply, replyRun, inner⟩ := Library.bind_ok_inv inner
@@ -596,7 +597,7 @@ theorem take_general_with_mtu_row_eq
       ok (some row, back))
     (arrived : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s3.key decoded sg bytes network
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s3.key s3.micros decoded sg bytes network
       decoded.fields.source_port decoded.fields.destination_port ce twOffers eff mtu = ok (reply, row'))
     (fields : ResetFields mem row' reply tos hop tsVal) :
     Tcp.take_general_with_mtu mem s network bytes syns ce now mtu =
@@ -657,7 +658,7 @@ theorem take_general_row_eq
       ok (some row, back))
     (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s3.key decoded sg bytes network
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s3.key s3.micros decoded sg bytes network
       decoded.fields.source_port decoded.fields.destination_port ce twOffers eff = ok (reply, row'))
     (fields : ResetFields mem row' reply tos hop tsVal) :
     Tcp.take_general mem s network bytes syns ce now =

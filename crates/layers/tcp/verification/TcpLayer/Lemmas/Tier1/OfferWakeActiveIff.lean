@@ -352,11 +352,11 @@ exceeds `wire (sub0 row.reopen.prev_max 1)` in 32-bit serial arithmetic
 row.reopen.prev_max.val`. -/
 theorem plan_row_reopen_isn_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row row' : conn.Conn B E) (key : Array U8 32#usize)
+    (row row' : conn.Conn B E) (key : Array U8 32#usize) {micros : Std.U64}
     (built built' : output.Built) (now : U64) (okFlags : U8)
     (h_unsent : user.Conn.syn_unsent iR iM eR eM row = ok true)
     (h_ftw : row.reopen.from_tw = true)
-    (h_plan : plan_row iR iM eR eM row key built now = ok (okFlags, row', built')) :
+    (h_plan : plan_row iR iM eR eM row key micros built now = ok (okFlags, row', built')) :
     TcpProtoSpec.lt32
       (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
       (UInt32.ofNat row'.incarnation.send.iss.val) = true ∧
@@ -710,12 +710,12 @@ and RFC 9293 §3.6.1 MAY-2 condition (1) `plan_row` inherited send floor. -/
 theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c_chal row row' : conn.Conn B E)
-    (seg : arrive.Seg) (offers : Bool) (key : Array U8 32#usize)
+    (seg : arrive.Seg) (offers : Bool) (key : Array U8 32#usize) {micros : Std.U64}
     (built built' : output.Built) (now : U64) (okFlags : U8)
     (h_chal : conn.Conn.owe_challenge_ack iR iM eR eM c = ok c_chal)
     (h_unsent : user.Conn.syn_unsent iR iM eR eM row = ok true)
     (h_ftw : row.reopen.from_tw = true)
-    (h_plan : plan_row iR iM eR eM row key built now = ok (okFlags, row', built')) :
+    (h_plan : plan_row iR iM eR eM row key micros built now = ok (okFlags, row', built')) :
     (let paced : Bool :=
         decide (c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
           c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val)

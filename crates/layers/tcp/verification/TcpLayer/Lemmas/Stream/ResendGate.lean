@@ -81,10 +81,10 @@ theorem R2Blocked_now {B E : Type} (row : conn.Conn B E) (t now : U64) :
 private theorem plan_row_resend_gate {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row row3 : conn.Conn B E) (key : Array U8 32#usize)
+    (row row3 : conn.Conn B E) (key : Array U8 32#usize) {micros : Std.U64}
     (built b5 : output.Built) (now : U64) (res : U8)
     (hres : res = 1#u8)
-    (hplan : plan_row bR bM eR eM row key built now = ok (res, row3, b5)) :
+    (hplan : plan_row bR bM eR eM row key micros built now = ok (res, row3, b5)) :
     ResendGate row3 now b5.plan := by
   have hres0 : res ≠ 0#u8 := by rw [hres]; decide
   have hres2 : res ≠ PLAN_AGAIN := by rw [hres]; simp [PLAN_AGAIN_eq]
@@ -216,17 +216,17 @@ section Owes
 
 variable {B E : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-  {row after : conn.Conn B E} {key : Array U8 32#usize} {built built' : output.Built} {now : U64} {res : U8}
+  {row after : conn.Conn B E} {key : Array U8 32#usize} {built built' : output.Built} {micros now : U64} {res : U8}
 
 /-- A row planned with a segment owes as before. -/
 private theorem planned_owes (one : res = 1#u8)
-    (run : plan_row bR bM eR eM row key built now = ok (res, after, built')) : after.owes = row.owes :=
+    (run : plan_row bR bM eR eM row key micros built now = ok (res, after, built')) : after.owes = row.owes :=
   (TcpLayerNoHangs.plan_row_cold_owes bR bM eR eM now key row after built built' res run).2.resolve_right
     fun none_ => by rw [one] at none_; exact absurd none_.2 (by decide)
 
 /-- A row to plan again owes as before. -/
 private theorem replanned_owes (again : res = PLAN_AGAIN)
-    (run : plan_row bR bM eR eM row key built now = ok (res, after, built')) : after.owes = row.owes :=
+    (run : plan_row bR bM eR eM row key micros built now = ok (res, after, built')) : after.owes = row.owes :=
   (TcpLayerNoHangs.plan_row_cold_owes bR bM eR eM now key row after built built' res run).2.resolve_right
     fun none_ => by rw [again, PLAN_AGAIN_eq] at none_; exact absurd none_.2 (by decide)
 
@@ -251,7 +251,7 @@ private theorem offer_tail_resend_gate
               mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst
               mem.coreconvertAsMutSelf_RunsSliceRunInst
-              { row with reset := r } s.key s.built eff1
+              { row with reset := r } s.key s.micros s.built eff1
           let (b4, row4, planned1) ←
             if planned = PLAN_AGAIN then do
               let (planned2, row5, b5) ←
@@ -259,7 +259,7 @@ private theorem offer_tail_resend_gate
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst
                   mem.coreconvertAsRefSelf_RunsSliceRunInst
                   mem.coreconvertAsMutSelf_RunsSliceRunInst
-                  row3 s.key b3 eff1
+                  row3 s.key s.micros b3 eff1
               ok (b5, row5, planned2)
             else ok (b3, row3, planned)
           if planned1 != 1#u8 then

@@ -127,7 +127,7 @@ theorem routed_loopback_readdress_tie_settled
       routedPolled reconfigured = reconfigured ∧ RoutedSettledSockets out' ∧
       RoutedSyncedSockets out' ∧ RoutedUnusedUdp out' ∧
       out'.config_gen = reconfigured.stack.config_gen := by
-  obtain ⟨fresh, configured, ss, out, first, ready, restack, settled⟩ :=
+  obtain ⟨fresh, configured, ss, out, first, ready, restack, settled, fine⟩ :=
     routed_first_poll_ready routedRowWide routedRowTwin sources ports ipv4Ids stamp id tcpKey udpKey initialTcpMtu
   have first' := first
   obtain ⟨_, _, _, _, mtu, now, _, medium, _, _, _, _, _, _, _, _, _, _, generation, _, genFirst,
@@ -162,7 +162,7 @@ theorem routed_loopback_readdress_tie_settled
     have changed := stack_configure_config_gen_changes run
     exact changed
   obtain ⟨out', pollRun, settled', genCall, entries, rows, host, synced, count⟩ :=
-    routed_readdress_poll_synced restaged reconfigured routedRowTwin routedRowWide out stamp now rfl medium dueRun
+    routed_readdress_poll_synced restaged reconfigured routedRowTwin routedRowWide out stamp now fine rfl medium dueRun
       ready' mtu settled (by rw [outGen]; exact Ne.symm moved)
   rw [polledSame] at pollRun
   have unused := routed_first_poll_unused_udp first ready

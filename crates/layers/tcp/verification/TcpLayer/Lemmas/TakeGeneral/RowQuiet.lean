@@ -63,7 +63,7 @@ theorem row_quiet_with_mtu {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_pr
     (lawful : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (arrived : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s2.key decoded sg bytes network
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s2.key s2.micros decoded sg bytes network
       decoded.fields.source_port decoded.fields.destination_port ce offers eff mtu = ok (.None, row'))
     (quiet : TcpLayerCookieQuiet.ConfirmQuiet s row sg := by confirm_quiet) :
     Tcp.take_general_with_mtu mem s network bytes syns ce now mtu =
@@ -99,7 +99,7 @@ theorem row_quiet {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.s
     (lawful : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s2.key decoded sg bytes network
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s2.key s2.micros decoded sg bytes network
       decoded.fields.source_port decoded.fields.destination_port ce offers eff = ok (.None, row'))
     (quiet : TcpLayerCookieQuiet.ConfirmQuiet s row sg := by confirm_quiet) :
     Tcp.take_general mem s network bytes syns ce now =

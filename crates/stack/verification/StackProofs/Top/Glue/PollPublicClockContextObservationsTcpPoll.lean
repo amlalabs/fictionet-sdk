@@ -94,9 +94,10 @@ theorem TcpSocketsPolled.of_touched {before after : TcpSocks}
   { step with untouched := fun _ same => nomatch same }
 
 /-- The clock step that begins a poll. -/
-theorem TcpSocketsPolled.clocked (ss : Socks) :
-    TcpSocketsPolled tcp reads ss.tcp (clockedSockets ss reads).tcp :=
-  .of_host rfl rfl rfl (fun _ => .refl _) (fun _ => rfl) id fun _ same => ⟨same, .refl _⟩
+theorem TcpSocketsPolled.clocked (ss : Socks) (micros : U64) :
+    TcpSocketsPolled tcp reads ss.tcp (clockedSockets ss reads micros).tcp :=
+  .of_host rfl rfl rfl (fun _ => .of_rows rfl) (fun _ => rfl)
+    (fun idle => ⟨{ idle.rest with }, { idle.sound with }, idle.untimed⟩) fun _ same => ⟨same, .of_rows rfl⟩
 
 /-- A time the facade can give is in the lower half of the clock's range. -/
 theorem stack_time_low {now : U64} (bound : now ≤ facade.MAX_INSTANT_MS) :

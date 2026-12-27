@@ -73,18 +73,18 @@ section QuietHost
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array U8 32#usize)
+theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array U8 32#usize) {micros : Std.U64}
     (built result : output.Built) (now : U64)
     (run : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (PLAN_AGAIN, after, result)) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros built now = ok (PLAN_AGAIN, after, result)) :
     ∃ clock unsent seated planned,
       user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } = ok unsent ∧
       (if unsent then seat_syn_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } key now
+          mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } key micros now
         else ok { row with now := clock }) = ok seated ∧
       output.Conn.resume_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -162,10 +162,10 @@ theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array U8 32#u
         | some _ => exact (one (Prod.mk.inj (ok_inj run)).1).elim
 
 theorem plan_row_retry_facts (eff now : U64) (row after : conn.Conn Bf Rn)
-    (key : Array U8 32#usize) (built result : output.Built)
+    (key : Array U8 32#usize) {micros : Std.U64} (built result : output.Built)
     (run : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (PLAN_AGAIN, after, result)) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros built now = ok (PLAN_AGAIN, after, result)) :
     ∃ limit, congestion.initial_window row.incarnation.congestion.mss = ok limit ∧
       after.incarnation.congestion.mss = row.incarnation.congestion.mss ∧
       after.incarnation.congestion.ssthresh = row.incarnation.congestion.ssthresh ∧
@@ -184,10 +184,10 @@ theorem plan_row_retry_facts (eff now : U64) (row after : conn.Conn Bf Rn)
   exact ⟨⟨ack, wake, rto, mss, reset, wakeEq, waits.closed, waits.opened⟩, kept⟩
 
 theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
-    (key : Array U8 32#usize) (built built' : output.Built) (now : U64) (res : U8)
+    (key : Array U8 32#usize) {micros : Std.U64} (built built' : output.Built) (now : U64) (res : U8)
     (hplan : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (res, row3, built')) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros built now = ok (res, row3, built')) :
     PlanRowRetains mem row3 row res := by
   simp only [TcpEffect.plan_row_eq] at hplan
   obtain ⟨clock, readClock, hplan⟩ := bind_ok_inv hplan
@@ -196,7 +196,7 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
   have hcmp : PlanRowRetains mem row_p row res := by
     split at hrow_p
     · obtain ⟨_, _, seated, seatedRun, _, _, _, _, _, seatedEq⟩ :=
-        TcpLayerTopTimersEmitRow.seat_syn_iss_spec _ _ _ _ { row with now := clock } key now
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec _ _ _ _ { row with now := clock } key micros now
       obtain rfl := ok_inj (seatedRun.symm.trans hrow_p)
       rw [seatedEq]
       refine ⟨rfl, rfl, fun _ unsent => ?_, rfl⟩
@@ -306,10 +306,10 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
   | Nothing => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact hcmp
 
 private theorem plan_row_ticks_eq (row row3 : conn.Conn Bf Rn)
-    (key : Array U8 32#usize) (built built' : output.Built) (now : U64) (res : U8)
+    (key : Array U8 32#usize) {micros : Std.U64} (built built' : output.Built) (now : U64) (res : U8)
     (hplan : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (res, row3, built')) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row key micros built now = ok (res, row3, built')) :
     ∀ time, TcpEffect.TickRuns row3 time ↔ TcpEffect.TickRuns row time := by
   obtain ⟨-, mask, -, timeout⟩ := plan_row_readback mem row row3 key built built' now res hplan
   intro time
@@ -383,7 +383,7 @@ theorem offerTail_none_preserves_deferred
         let (code, next, built) ←
           plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst row3 s.key b5 eff
+            mem.coreconvertAsMutSelf_RunsSliceRunInst row3 s.key s.micros b5 eff
         ok (built, next, code)
       else ok (b5, row3, res)) = ok (finalBuilt, row4, flags) at replanned
       simp only [uncurry_apply_pair] at h

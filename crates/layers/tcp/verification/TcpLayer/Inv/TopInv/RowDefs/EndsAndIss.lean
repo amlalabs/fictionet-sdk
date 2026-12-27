@@ -28,7 +28,7 @@ def FreshIssSelected {B E : Type} (key : Std.Array U8 32#usize) (row : conn.Conn
     | .V4 s d => .ipv4 s.bv d.bv
     | .V6 s d => .ipv6 s.bv d.bv
   UInt32.ofNat row.incarnation.send.iss.val =
-    UInt32.ofNat (250 * row.incarnation.isn_chosen_at.val +
+    UInt32.ofNat (row.incarnation.isn_chosen_at.val / 4 +
       tcpIsnOffset key net (UInt16.ofNat ends.local_port.val) (UInt16.ofNat ends.remote_port.val))
 
 theorem FreshIssSelected.frame {B E : Type} {key : Std.Array U8 32#usize} {row next : conn.Conn B E}

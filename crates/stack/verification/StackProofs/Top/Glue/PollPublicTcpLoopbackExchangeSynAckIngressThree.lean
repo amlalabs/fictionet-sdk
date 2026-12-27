@@ -34,7 +34,7 @@ theorem bare_ip_loopback_three_tcp_syn_ack_ingress_and_mask
           arrived_changed := true }
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
         vecTcpSocketsMemory (vecUdpSocketsMemory .Off) p2.iface2 loopbackZeroInstant
-        ⟨[p2.synAckFrame], none⟩ (clockedSockets p2.ss2 0#u64) = ok (true, p2.iface2, ⟨[], none⟩, ssRx) ∧
+        ⟨[p2.synAckFrame], none⟩ (tableClocked p2.ss2 0#u64) = ok (true, p2.iface2, ⟨[], none⟩, ssRx) ∧
       srvEdge64.val = p2.synAckTx.srvNext64.val + 8192 ∧
       LoopbackClientEstabFields client serverPort clientPort
         p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 srvEdge64 ∧
@@ -84,7 +84,7 @@ theorem bare_ip_loopback_three_tcp_syn_ack_ingress_and_mask
     rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
     exact opened.hostDeviceMtu
   refine ⟨client, srvEdge64, advice, ?_, edge, fields, mask⟩
-  apply bare_ip_loopback_receive_one_tcp_frame p2.iface2 (clockedSockets p2.ss2 0#u64) p2.synAckFrame p2.ipDatagram
+  apply bare_ip_loopback_receive_one_tcp_frame p2.iface2 (tableClocked p2.ss2 0#u64) p2.synAckFrame p2.ipDatagram
     (.Row 1#usize) _ p2.quiet2
     (by rw [p2.ss2TcpCount]; decide)
     (by rw [p2.frameLen]; decide) (by rw [p2.frameLen]; decide)
@@ -118,7 +118,7 @@ theorem bare_ip_loopback_three_tcp_syn_ack_ingress
           arrived_changed := true }
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
         vecTcpSocketsMemory (vecUdpSocketsMemory .Off) p2.iface2 loopbackZeroInstant
-        ⟨[p2.synAckFrame], none⟩ (clockedSockets p2.ss2 0#u64) = ok (true, p2.iface2, ⟨[], none⟩, ssRx) ∧
+        ⟨[p2.synAckFrame], none⟩ (tableClocked p2.ss2 0#u64) = ok (true, p2.iface2, ⟨[], none⟩, ssRx) ∧
       srvEdge64.val = p2.synAckTx.srvNext64.val + 8192 ∧
       LoopbackClientEstabFields client serverPort clientPort
         p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 srvEdge64 := by

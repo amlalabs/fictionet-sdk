@@ -103,11 +103,11 @@ theorem SeatStep.silent_le {Bf Rn : Type} {row row1 : conn.Conn Bf Rn} (s : Seat
 theorem seat_syn_iss_silent_le {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row row1 : conn.Conn B E) (key : Std.Array U8 32#usize) (now : U64)
+    (row row1 : conn.Conn B E) (key : Std.Array U8 32#usize) {micros : Std.U64} (now : U64)
     (hready : SeatReady row) (hisn : row.incarnation.isn = .Due)
     (hst : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived)
     (hm : row.incarnation.send.max = row.incarnation.send.iss)
-    (h : seat_syn_iss iR iM eR eM row key now = ok row1) :
+    (h : seat_syn_iss iR iM eR eM row key micros now = ok row1) :
     (∀ e m, rowSilent e m row1 ≤ rowSilent e m row) ∧ SeatStep row row1 := by
   rw [TcpEffect.seat_syn_iss_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -115,7 +115,7 @@ theorem seat_syn_iss_silent_le {B E : Type}
   obtain ⟨row2, hseat, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
   have step : SeatStep row
-      { row2 with incarnation := { row2.incarnation with isn_chosen_at := now } } := by
+      { row2 with incarnation := { row2.incarnation with isn_chosen_at := TcpEffect.isnTime now micros } } := by
     cases (TcpEffect.seat_iss_effect iR iM eR eM row _ row2).mp hseat with
     | quiet _ _ =>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

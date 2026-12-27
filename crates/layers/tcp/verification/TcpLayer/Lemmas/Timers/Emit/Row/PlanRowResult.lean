@@ -61,13 +61,13 @@ theorem addresses_of_spec (net : fictionet_proto_tcp.segment.Network) :
     simp only [TcpEffect.addresses_of_eq, fictionet_core.addresses.Address.v6, tcpCoreAddrOf]
     simp [lift]
 
-theorem isn_spec (key : Array U8 32#usize) (ends : conn.Ends) (now : U64) :
+theorem isn_spec (key : Array U8 32#usize) (ends : conn.Ends) (micros : U64) :
     let netSpec : Network := match ends.network with
       | .V4 s d => .ipv4 s.bv d.bv
       | .V6 s d => .ipv6 s.bv d.bv
-    ∃ v : U32, isn key ends now = ok v ∧
+    ∃ v : U32, isn key ends micros = ok v ∧
       v.val = (tcpIsnOffset key netSpec (UInt16.ofNat ends.local_port.val)
-                (UInt16.ofNat ends.remote_port.val) + 250 * now.val) % 2 ^ 32 := by
+                (UInt16.ofNat ends.remote_port.val) + micros.val / 4) % 2 ^ 32 := by
   rcases ends with ⟨net, lp, rp⟩
   dsimp only
   set netSpec : Network := match net with
@@ -111,7 +111,7 @@ theorem isn_spec (key : Array U8 32#usize) (ends : conn.Ends) (now : U64) :
           key (tcpCoreAddrOf (.v6 s.bv)) lp (tcpCoreAddrOf (.v6 d.bv)) rp = ok v := ⟨off, hoff⟩
       rw [dite_eq_left hex]
       exact congrArg UScalar.val (ok_inj ((Classical.choose_spec hex).symm.trans hoff))
-  obtain ⟨v, hv, hvv⟩ := TcpLayerIsn.isn_val key ⟨net, lp, rp⟩ now laddr raddr off haddr hoff
+  obtain ⟨v, hv, hvv⟩ := TcpLayerIsn.isn_val key ⟨net, lp, rp⟩ micros laddr raddr off haddr hoff
   exact ⟨v, hv, by rwa [hoff_eq]⟩
 
 theorem ts_offset_spec (key : Array U8 32#usize) (ends : conn.Ends) :
@@ -169,17 +169,17 @@ theorem ts_offset_spec (key : Array U8 32#usize) (ends : conn.Ends) :
 theorem seat_syn_iss_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (key : Array U8 32#usize) (now : U64) :
+    (row : conn.Conn B E) (key : Array U8 32#usize) (micros now : U64) :
     let netSpec : Network := match row.incarnation.ends.network with
       | .V4 s d => .ipv4 s.bv d.bv
       | .V6 s d => .ipv6 s.bv d.bv
     ∃ (iss1 : U32) (start : U64) (row' : conn.Conn B E),
-      seat_syn_iss bR bM eR eM row key now = ok row' ∧
+      seat_syn_iss bR bM eR eM row key micros now = ok row' ∧
       start.val = seq.CYCLE.val + iss1.val ∧
       seq.CYCLE.val ≤ start.val ∧ start.val < seq.LIMIT.val - 1 ∧
       (row.reopen.from_tw = false →
         UInt32.ofNat start.val =
-          UInt32.ofNat (250 * now.val +
+          UInt32.ofNat ((TcpEffect.isnTime now micros).val / 4 +
             tcpIsnOffset key netSpec (UInt16.ofNat row.incarnation.ends.local_port.val)
               (UInt16.ofNat row.incarnation.ends.remote_port.val))) ∧
       (row.reopen.from_tw = true →
@@ -190,7 +190,7 @@ theorem seat_syn_iss_spec {B E : Type}
           iss := start, una := start, next := start, max := start, wl2 := start },
         incarnation.congestion := { row.incarnation.congestion with recover := start },
         incarnation.isn := conn.Isn.Seated,
-        incarnation.isn_chosen_at := now,
+        incarnation.isn_chosen_at := TcpEffect.isnTime now micros,
         incarnation.send_cold :=
           if row.incarnation.send_cold.urgent_active then
             { row.incarnation.send_cold with
@@ -201,7 +201,7 @@ theorem seat_syn_iss_spec {B E : Type}
           else row.incarnation.send_cold } := by
   dsimp only
   simp only [TcpEffect.seat_syn_iss_eq]
-  obtain ⟨iss, hiss, hissv⟩ := isn_spec key row.incarnation.ends now
+  obtain ⟨iss, hiss, hissv⟩ := isn_spec key row.incarnation.ends (TcpEffect.isnTime now micros)
   rw [hiss, bind_ok]
   have hiss1_step : ∃ iss1 : U32,
       (if row.reopen.from_tw = true then do
@@ -318,12 +318,12 @@ theorem seat_syn_iss_spec {B E : Type}
 theorem freshIssSelected_of_seat {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    {row next : conn.Conn B E} {key : Array U8 32#usize} {now : U64}
+    {row next : conn.Conn B E} {key : Array U8 32#usize} {micros : Std.U64} {now : U64}
     (fresh : row.reopen.from_tw = false)
-    (seat : seat_syn_iss bR bM eR eM row key now = ok next) :
-    FreshIssSelected key next ∧ next.incarnation.isn_chosen_at = now := by
+    (seat : seat_syn_iss bR bM eR eM row key micros now = ok next) :
+    FreshIssSelected key next ∧ next.incarnation.isn_chosen_at = TcpEffect.isnTime now micros := by
   obtain ⟨_, _, seated, result, _, _, _, formula, _, fields⟩ :=
-    seat_syn_iss_spec bR bM eR eM row key now
+    seat_syn_iss_spec bR bM eR eM row key micros now
   rw [result] at seat
   rw [← ok_inj seat, fields]
   exact ⟨formula fresh, rfl⟩
@@ -334,11 +334,11 @@ the same builder as normal output. -/
 theorem plan_row_denied_shape {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (initial seated row : conn.Conn B E) (key : Array U8 32#usize)
+    (initial seated row : conn.Conn B E) (key : Array U8 32#usize) {micros : Std.U64}
     (built : output.Built) (now : U64) (seats : Bool) (plan : output.Plan)
     (atTime : initial.now = now)
     (syn : user.Conn.syn_unsent bR bM eR eM initial = ok seats)
-    (selected : (if seats then seat_syn_iss bR bM eR eM initial key now else ok initial) = ok seated)
+    (selected : (if seats then seat_syn_iss bR bM eR eM initial key micros now else ok initial) = ok seated)
     (settled : output.Conn.resume_wait bR bM eR eM seated = ok seated)
     (planned : output.Conn.plan bR bM eR eM seated = ok (.Segment plan))
     (continued :
@@ -360,7 +360,7 @@ theorem plan_row_denied_shape {B E : Type}
         incarnation.timers := { row.incarnation.timers with
           persist := if reached then seq.FAR else row.incarnation.timers.persist
           wake := wake } }
-      plan_row bR bM eR eM initial key built now = (do
+      plan_row bR bM eR eM initial key micros built now = (do
         let ack ← output.Conn.plan_ack bR bM eR eM current
         match ack with
         | none => ok (0#u8, { current with owes := false }, built)
@@ -370,7 +370,7 @@ theorem plan_row_denied_shape {B E : Type}
           | none => ok (0#u8, current, built)
           | some out => ok (1#u8, current, out)) := by
   dsimp only
-  have operational : plan_row bR bM eR eM initial key built now = (do
+  have operational : plan_row bR bM eR eM initial key micros built now = (do
       let hit ← seq.reached row.incarnation.timers.persist now
       let timers ← if hit then conn.Timers.settle { row.incarnation.timers with persist := seq.FAR }
         else ok row.incarnation.timers
@@ -410,26 +410,26 @@ theorem plan_row_denied_shape {B E : Type}
 theorem plan_row_result_with_iss {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row after : conn.Conn B E) (key : Array U8 32#usize)
+    (row after : conn.Conn B E) (key : Array U8 32#usize) {micros : Std.U64}
     (built built' : output.Built) (now : U64) (flags : U8)
-    (run : plan_row bR bM eR eM row key built now = ok (flags, after, built')) :
+    (run : plan_row bR bM eR eM row key micros built now = ok (flags, after, built')) :
     after.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
       (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val) ∨ flags = PLAN_AGAIN) ∧
       after.reopen = row.reopen ∧
       (FirstSynPending after → FirstSynPending row) ∧
       (∀ cutoff : Nat, now.val ≤ cutoff → row.reopen.from_tw = false →
         (row.incarnation.isn = .Seated → FirstSynPending row →
-          FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ cutoff) →
+          FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val / 1000 ≤ cutoff) →
         after.incarnation.isn = .Seated → FirstSynPending after →
-        FreshIssSelected key after ∧ after.incarnation.isn_chosen_at.val ≤ cutoff) := by
+        FreshIssSelected key after ∧ after.incarnation.isn_chosen_at.val / 1000 ≤ cutoff) := by
   let preserves (next : conn.Conn B E) : Prop :=
     next.reopen = row.reopen ∧
     (FirstSynPending next → FirstSynPending row) ∧
     ∀ cutoff : Nat, now.val ≤ cutoff → row.reopen.from_tw = false →
       (row.incarnation.isn = .Seated → FirstSynPending row →
-        FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ cutoff) →
+        FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val / 1000 ≤ cutoff) →
       next.incarnation.isn = .Seated → FirstSynPending next →
-      FreshIssSelected key next ∧ next.incarnation.isn_chosen_at.val ≤ cutoff
+      FreshIssSelected key next ∧ next.incarnation.isn_chosen_at.val / 1000 ≤ cutoff
   have preserveFrame {old next : conn.Conn B E}
       (oldSelected : preserves old)
       (state : next.incarnation.isn = old.incarnation.isn)
@@ -472,7 +472,7 @@ theorem plan_row_result_with_iss {B E : Type}
     | true =>
       simp only [↓reduceIte] at selection
       obtain ⟨_, _, seated, seatedRun, _, _, _, _, _, seatedEq⟩ :=
-        seat_syn_iss_spec bR bM eR eM { row with now := clock } key now
+        seat_syn_iss_spec bR bM eR eM { row with now := clock } key micros now
       obtain rfl := ok_inj (seatedRun.symm.trans selection)
       rw [syn_unsent_spec] at first
       have pending : FirstSynPending row := by
@@ -481,7 +481,7 @@ theorem plan_row_result_with_iss {B E : Type}
       refine ⟨by rw [seatedEq], by rw [seatedEq]; exact moved, by rw [seatedEq], fun _ => pending, fun _ before fresh _ _ _ => ?_⟩
       obtain ⟨formula, chosenAt⟩ := freshIssSelected_of_seat bR bM eR eM
         (row := { row with now := clock }) fresh selection
-      exact ⟨formula, by rwa [chosenAt]⟩
+      exact ⟨formula, chosenAt ▸ (TcpEffect.isnTime_ms _ _).trans before⟩
   obtain ⟨waited, waitRun, run⟩ := bind_ok_inv run
   have ⟨selectedTimer, selectedClock, selectedIss⟩ :
       waited.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
@@ -602,9 +602,9 @@ theorem plan_row_result_with_iss {B E : Type}
 theorem plan_row_result {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row after : conn.Conn B E) (key : Array U8 32#usize)
+    (row after : conn.Conn B E) (key : Array U8 32#usize) {micros : Std.U64}
     (built built' : output.Built) (now : U64) (flags : U8)
-    (run : plan_row bR bM eR eM row key built now = ok (flags, after, built')) :
+    (run : plan_row bR bM eR eM row key micros built now = ok (flags, after, built')) :
     after.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
       (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val) ∨ flags = PLAN_AGAIN) := by
   have facts := plan_row_result_with_iss bR bM eR eM row after key built built' now flags run

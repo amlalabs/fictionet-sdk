@@ -106,7 +106,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     (synced : ∃ synced, iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory (vecUdpSocketsMemory .Off) iface1
       ssConnect = ok synced ∧ synced.tcp = ssConnect.tcp)
     (cold : ss2.tcp.host.deferred_mask = 0#u8) (fresh : ssConnect.config_gen = 0#u64)
-    (clock : ssConnect.tcp.now = 0#u64) :
+    (clock : ssConnect.tcp.now = 0#u64) (fine : ssConnect.tcp.host.micros = 0#u64) :
     Nonempty (Began rows sources ports ipv4Ids id tcpKey serverPort clientPort server client iface1 ssConnect) := by
   have same_ : tcp0 = { tcp1 with device_mtu := tcp0.device_mtu } := by
     cases Library.ok_inj tcpMtu; rfl
@@ -151,7 +151,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     rw [tcp_listen_marks listenRun]
     exact run
   · refine (poll_after_sync (told := synced) zero unchanged fresh marked ?_).trans ?_
-    · rw [quiet.lastNow, clockedSockets_self _ clock]
+    · rw [quiet.lastNow, clockedSockets_self _ clock (fine.trans (clock_micros_zero zero).symm)]
       exact sync
     · rw [← keeps]
       rfl
@@ -169,7 +169,7 @@ theorem began_two {sources : fictionet_layer_link.Sources} {ports : entropy.Port
     (connected_synced quiet.1 f.deviceMtu o.hostDeviceMtu o.hostDeferredMask o.tcpDueAt o.tcpInput o.tcpTouched
       o.configGenEq (by rw [o.udpEq]; exact f.udpSendErr) (by rw [o.udpEq]; exact f.udpDeferredAt)
       (by rw [o.udpEq]; exact f.udpRowsEq))
-    (by rw [f.tcpHostEq]; exact f.tcpDeferredMask) o.configGenEq o.tcpNow
+    (by rw [f.tcpHostEq]; exact f.tcpDeferredMask) o.configGenEq o.tcpNow o.hostMicros
 
 /-- Three rows. -/
 theorem began_three {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32}
@@ -184,7 +184,7 @@ theorem began_three {sources : fictionet_layer_link.Sources} {ports : entropy.Po
     (connected_synced quiet.1 f.deviceMtu o.hostDeviceMtu o.hostDeferredMask o.tcpDueAt o.tcpInput o.tcpTouched
       o.configGenEq (by rw [o.udpEq]; exact f.udpSendErr) (by rw [o.udpEq]; exact f.udpDeferredAt)
       (by rw [o.udpEq]; exact f.udpRowsEq))
-    (by rw [f.tcpHostEq]; exact f.tcpDeferredMask) o.configGenEq o.tcpNow
+    (by rw [f.tcpHostEq]; exact f.tcpDeferredMask) o.configGenEq o.tcpNow o.hostMicros
 
 #print axioms began_two
 #print axioms began_three

@@ -208,7 +208,8 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     exact fourth.readback.hostPrepared
   have clientWake : 0#u64 < receiver.incarnation.timers.wake := clientReceive.wakeLater
   obtain ⟨fifth⟩ := bare_ip_loopback_tcp_echo_fifth_poll_from_take fourth clientHandle out app hostRx serverAcked
-    takeAck rfl ow df report appClock tr prepared (third.readback.now.trans now)
+    takeAck rfl ow df report appClock
+    (by change app.read.tcp.host.micros = _; rw [app.host]; exact fourth.readback.hostMicros) tr prepared (third.readback.now.trans now)
     (third.readback.changed.trans changed)
     (third.readback.socketConfig.trans (synced.trans third.readback.stackConfig.symm))
     (by rw [third.readback.udp]; exact udpErr) (by rw [third.readback.udp]; exact udpCount)
