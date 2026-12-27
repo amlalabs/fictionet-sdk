@@ -337,7 +337,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   rw [hsamp_none] at hready
   have hstep := @hleaf
   -- the witnesses: no congestion record in the burst, the same-ACK quiet reaction after it
-  -- (SND.UNA = SND.MAX, so the SACK check enters no recovery and a `<FIN>` is no duplicate ACK)
+  -- (SND.UNA = SND.MAX, so the ACK check runs no duplicate step and enters no recovery)
   let rs : List (Entry Msg) := TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val
     (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))
   have hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val := fun e he =>
@@ -519,7 +519,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         exact Nat.lt_irrefl _ hlt
     -- the ACK check: the ECN state
     obtain ⟨s1, s2, s3, ece, nsack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, ⟨-, e1iss⟩,
-        hecev, hcall, hskip, hframe2, -, -, -, -, e2agr, -, hnodup3, hkeep3, -⟩ :=
+        hecev, hcall, hskip, hframe2, -, -, -, -, e2agr, stage, hkeep3, -⟩ :=
       TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
@@ -527,8 +527,9 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     obtain ⟨hcut2, hnocut2, hece2, hhold2, -, -⟩ :=
       TcpLayerTopDataGeneralGoSameAckFields.same_ack_handle_ece e1ecn e1tim e1cong e1una e1max
         e1fin e1now e1rtt e1iss hecev hcall hskip
-    have h32 : s3 = s2 := hnodup3 (fun _ hcond => by
-      rw [hfin_u8] at hcond; exact Bool.noConfusion hcond.2.1)
+    have h32 : s3 = s2 := stage.row_of_not fun atUna => by
+      have flight : c.send.una.val < c.send.max.val := atUna.2.1
+      rw [hum] at flight; exact Nat.lt_irrefl _ flight
     have hk : TcpLayerTopDataGeneralGoSameAckFields.EcnKeep s2 c2 := by
       rcases hkeep3 with (⟨k, -⟩ | k) | ⟨hcl, -⟩
       · rw [h32] at k; exact k

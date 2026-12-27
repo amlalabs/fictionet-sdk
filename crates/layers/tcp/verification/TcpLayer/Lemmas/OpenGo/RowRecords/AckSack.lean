@@ -758,7 +758,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
               have h1v : (1#u8 : U8).val = 1 := rfl
               refine ⟨by change nextDups.val ≤ _; rw [hspec1]; omega,
                 fun hidle => False.elim (by rw [hu2, smax] at hidle; omega)⟩
-      | duplicate at_una _ _ _ _ dup_ok =>
+      | duplicate at_una _ _ _ dup_ok =>
         have hnadv : ack.val ≤ c.send.una.val := by
           have h2 : ack.val = c.send.una.val := (congrArg UScalar.val at_una).trans (congrArg UScalar.val p2una)
           omega

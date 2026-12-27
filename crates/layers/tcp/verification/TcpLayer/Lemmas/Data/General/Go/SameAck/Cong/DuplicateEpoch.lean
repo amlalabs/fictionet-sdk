@@ -402,11 +402,11 @@ variable {B E : Type}
 the last window heard): three duplicate ACKs, `round_end` kept, the new
 episode's budget initialised with no segment of its round sent, and the
 previous loss window kept. Read from the translated `duplicate`. -/
-theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack : Bool}
+theorem duplicate_first_cold {c d : conn.Conn B E} {seg : arrive.Seg} {ece newSack : Bool}
     (hmss : c.congestion.mss.val ≤ 65535)
-    (hhas : c.has_rx_ack_window = true) (hlast : c.last_rx_ack_window = window)
+    (counts : TcpEffect.CountsDuplicate c seg)
     (hguard : TcpLayerTopCloseArriveCcSpec.DupFirstGuard c.congestion c.send.una)
-    (h : arrive.Conn.duplicate iR iM eR eM c window ece newSack = ok d) :
+    (h : arrive.Conn.duplicate iR iM eR eM c seg ece newSack = ok d) :
     d.congestion.duplicate_acks.val = 3 ∧ d.congestion.round_end = c.congestion.round_end ∧
       d.send_cold.ep_seg_sent.val = 0 ∧
       d.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
@@ -422,12 +422,10 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
       (d.cc.cubic.epoch_active = false ∨ (c.settings.algorithm = .Reno ∧ d.cc.cubic = c.cc.cubic)) := by
   have notFast : c.incarnation.congestion.recovery ≠ .Fast := hguard.1
   cases TcpEffect.duplicate_to_run iR iM eR eM h with
-  | window_update ep changed =>
+  | uncounted ep other =>
     obtain ⟨_, rfl, -⟩ := ep.writes
-    rcases changed with unheard | differs
-    · exact absurd (hhas.symm.trans unheard) (by decide)
-    · exact absurd hlast differs
-  | @duplicate flight _ cA ccA _ _ _ self3 _ ep _ _ hflight _ cc limited resend tail =>
+    exact (other { counts with }).elim
+  | @duplicate flight _ cA ccA _ _ _ self3 _ ep _ hflight _ cc limited resend tail =>
   cases ep with
   | fast fast => exact absurd fast notFast
   | not_fast =>
@@ -535,31 +533,26 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
     · rw [cc]
       exact h3.2.2.2.2.2.2.2
 
-theorem duplicate_epoch {c d : conn.Conn B E} {window : U16} {ece newSack : Bool}
+theorem duplicate_epoch {c d : conn.Conn B E} {seg : arrive.Seg} {ece newSack : Bool}
     (mss : c.congestion.mss.val ≤ 65535)
-    (run : arrive.Conn.duplicate iR iM eR eM c window ece newSack = ok d) :
+    (run : arrive.Conn.duplicate iR iM eR eM c seg ece newSack = ok d) :
     d.cc.cubic.epoch_active = false ∨
       (d.cc.cubic = c.cc.cubic ∧ (c.settings.algorithm = .Cubic →
         d.congestion.recovery = c.congestion.recovery ∧
         (c.congestion.recovery ≠ .Fast → d.congestion.cwnd = c.congestion.cwnd))) := by
   have quiet := TcpLayerTopDataGeneralGoReactCong.duplicate_quiet mss run
-  by_cases moved : c.has_rx_ack_window = false ∨ c.last_rx_ack_window ≠ window
-  · obtain ⟨keep, congestion, _, cc, _⟩ := quiet.1 moved
+  by_cases counts : TcpEffect.CountsDuplicate c seg
+  swap
+  · obtain ⟨keep, congestion, _, cc, _⟩ := quiet.1 counts
     exact Or.inr ⟨congrArg conn.Cc.cubic cc,
       fun _ => ⟨by rw [congestion],
         fun notFast => congrArg (fun x : conn.Conn B E => x.congestion.cwnd) (keep notFast)⟩⟩
-  have heard : c.has_rx_ack_window = true := by
-    cases read : c.has_rx_ack_window
-    · exact (moved (Or.inl read)).elim
-    · rfl
-  have last : c.last_rx_ack_window = window :=
-    Classical.byContradiction fun different => moved (Or.inr different)
   by_cases first : TcpLayerTopCloseArriveCcSpec.DupFirstGuard c.congestion c.send.una
-  · obtain ⟨_, _, _, _, _, _, _, stopped⟩ := duplicate_first_cold mss heard last first run
+  · obtain ⟨_, _, _, _, _, _, _, stopped⟩ := duplicate_first_cold mss counts first run
     rcases stopped with stopped | ⟨reno, cc⟩
     · exact Or.inl stopped
     · exact Or.inr ⟨cc, fun cubic => by rw [reno] at cubic; cases cubic⟩
-  · obtain ⟨congestion, cc, _⟩ := quiet.2 heard last first
+  · obtain ⟨congestion, cc, _⟩ := quiet.2 counts first
     exact Or.inr ⟨congrArg conn.Cc.cubic cc,
       fun _ => ⟨by rw [congestion.1], congestion.2.2.2.1⟩⟩
 

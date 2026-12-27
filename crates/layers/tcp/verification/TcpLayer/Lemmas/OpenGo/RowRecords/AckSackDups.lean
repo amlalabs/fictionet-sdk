@@ -216,8 +216,8 @@ theorem enter_sack_entered_dups_zero {B E : Type}
 theorem duplicate_sack_dups {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
-    (h : arrive.Conn.duplicate iR iM eR eM x window ece newSack = ok d) :
+    {x d : conn.Conn B E} {seg : arrive.Seg} {ece newSack : Bool}
+    (h : arrive.Conn.duplicate iR iM eR eM x seg ece newSack = ok d) :
     (d.send_cold.sack_dups = 0#u8 ∨ d.send_cold.sack_dups = x.send_cold.sack_dups) ∧
       (d.congestion.recovery = .None → x.congestion.recovery = .None) ∧
       d.send = x.send := by
@@ -254,11 +254,11 @@ theorem duplicate_sack_dups {B E : Type}
       | window_full _ _ _ hw _ _ _ | no_hole _ _ _ hw _ _ _ _ =>
         exact ⟨rfl, hsw hw, rfl⟩
   match TcpEffect.duplicate_to_run iR iM eR eM h with
-  | .window_update ep _ tail =>
+  | .uncounted ep _ tail =>
     obtain ⟨e1, e2, e3⟩ := hep ep
     obtain ⟨t1, t2, t3⟩ := htail tail
     exact ⟨Or.inr (t1.trans e1), fun h0 => by rw [← e2, ← t2]; exact h0, t3.trans e3⟩
-  | .duplicate ep _ _ _ _ cc_step limited resend_step tail =>
+  | .duplicate ep _ _ _ cc_step limited resend_step tail =>
     obtain ⟨e1, e2, e3⟩ := hep ep
     obtain ⟨t1, t2, t3⟩ := htail tail
     have hcc : ∀ {self1 : conn.Conn B E} {lf : U64} {c : congestion.Congestion} {cc : conn.Cc}

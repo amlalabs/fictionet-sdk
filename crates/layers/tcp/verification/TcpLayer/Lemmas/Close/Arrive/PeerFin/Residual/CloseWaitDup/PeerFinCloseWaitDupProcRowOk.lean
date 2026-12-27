@@ -806,7 +806,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         hrb.ecn_off_quiet hrb.ecn_may_mark
         g_iss (by rw [hcw_st]; intro h0; cases h0) hrec.2.1.fin_past_iss
         (open_fin_lt_max hR hRows hslot hcs_nm hmatch0 hrec.2.1.recv_fin_state env.state)
-        hrec.2.1.fast_una_le htk.congestion none
+        hrec.2.1.fast_una_le hrec.2.1.cwnd_le_largest htk.congestion none
   have hmatch' := peerFin_rowMatchesInc (hoff := hrec.2.1.shift_off) (hbare := TcpLayerGoReply.emptyOutside_fin hfin)
       (hsc := by
       -- `stream_closed`: the pinned reaction (`sc_pin`)

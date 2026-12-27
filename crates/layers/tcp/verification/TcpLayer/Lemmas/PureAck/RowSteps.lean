@@ -249,7 +249,7 @@ private theorem advancing (laws : TcpStorageLaws mem) {b x : conn.Conn Bf Rn} {a
   have outer : arrive.Conn.advance_una bR bM eR eM x ack none = ok y := by
     rw [TcpEffect.advance_una_eq]; exact run
   have storage := TcpLayerArrive.una_step_receive_storage bR bM eR eM e
-    ⟨0#u32, 0#u32, 0#u8, 0#u16, 0#u16, 0#usize, 0#usize, none⟩ ack true (fun _ => false) false false y run
+    ⟨0#u32, 0#u32, 0#u8, 0#u16, 0#u16, 0#usize, 0#usize, none⟩ ack true false false false y run
   obtain ⟨sentKept, settled, tail⟩ := advance_tail bR bM eR eM run ecn max new.2
   have binding := TcpLayerOuter.Out.kept
     (TcpLayerOuter.arrive_Conn_advance_una_inner_out bR bM eR eM e ack none false) run

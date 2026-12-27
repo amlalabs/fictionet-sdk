@@ -277,7 +277,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
     not_true_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
   -- the frames the total spec leaves out
   have storage := TcpLayerArrive.una_step_receive_storage bRef bMut eRef eMut c wire.seg endSeq true
-    (fun _ => false) false false adv (by simp only [↓reduceIte, wire.segStamps]; exact advInner)
+    false false false adv (by simp only [↓reduceIte, wire.segStamps]; exact advInner)
   have keepAlive := TcpLayerTopDataGeneralPredictedRxw.advance_una_keeps_keep_alive bRef bMut eRef eMut
     _ _ _ _ advRun
   have control : adv.owes = false ∧ adv.flight = pre.flight := by

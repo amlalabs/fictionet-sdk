@@ -522,12 +522,13 @@ open TcpLayerArrive (bind_ok_inv ok_inj) in
 theorem duplicate_rk {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {x d : conn.Conn B E} {window : U16} {ece_block new_sack : Bool}
-    (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) : RetKeep x d := by
+    {x d : conn.Conn B E} {seg : arrive.Seg} {ece_block new_sack : Bool}
+    (h : arrive.Conn.duplicate iR iM eR eM x seg ece_block new_sack = ok d) : RetKeep x d := by
   unfold arrive.Conn.duplicate at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨first, firstRun, h⟩ := bind_ok_inv h
+  rw [TcpLayerHas.has_eq, bind_ok] at h
   have firstFrame : RetKeep x first := by
     split at firstRun
     · obtain ⟨_, rfl⟩ := TcpLayerArrive.ep_round_check_result iR iM eR eM _ first false firstRun

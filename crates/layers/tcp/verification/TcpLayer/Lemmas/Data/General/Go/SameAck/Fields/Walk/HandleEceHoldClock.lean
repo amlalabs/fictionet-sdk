@@ -83,6 +83,14 @@ theorem EcnEntry.keep {x y z : conn.Conn B E} (h1 : EcnEntry x y) (h2 : EcnKeep 
     (hr : z.congestion.recovery = y.congestion.recovery) : EcnEntry x z :=
   ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2.1, h1.2.2.2.1, hr.trans h1.2.2.2.2⟩
 
+/-- An entry from the row a quiet step left is an entry from the row before it. -/
+theorem EcnEntry.of_keep {x y z : conn.Conn B E} (first : EcnKeep x y)
+    (recovery : y.congestion.recovery = x.congestion.recovery) (send : y.send = x.send)
+    (entry : EcnEntry y z) : EcnEntry x z := by
+  obtain ⟨ecn, retransmit, agreed, none, fast⟩ := entry
+  rw [first.1, first.2.2, send] at ecn
+  exact ⟨ecn, retransmit.trans first.2.1, agreed.trans first.2.2, recovery.symm.trans none, fast⟩
+
 theorem refresh_cold_mask_congestion {x d : conn.Conn B E}
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) :
     d.incarnation.congestion = x.incarnation.congestion := by
@@ -141,14 +149,14 @@ theorem init_recovery_budget_congestion {x d : conn.Conn B E} {fl una nx : U64}
 and the agreement; it sets `cwr_owed` and `reduced_until = SND.MAX` only when
 it starts fast retransmit with ECN on (RFC 3168 section 6.1.2), and keeps
 the whole ECN state when it does not. -/
-theorem duplicate_ecn {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
+theorem duplicate_ecn {x d : conn.Conn B E} {seg : arrive.Seg} {ece newSack : Bool}
     (hmss : x.congestion.mss.val ≤ 65535)
-    (h : arrive.Conn.duplicate iR iM eR eM x window ece newSack = ok d) :
+    (h : arrive.Conn.duplicate iR iM eR eM x seg ece newSack = ok d) :
     d.timers.retransmit = x.timers.retransmit ∧ d.ecn.timer_hold = x.ecn.timer_hold ∧
     d.ecn.ece_owed = x.ecn.ece_owed ∧ d.ecn.enabled = x.ecn.enabled ∧ d.agreed = x.agreed ∧
-    ((x.has_rx_ack_window = true → x.last_rx_ack_window = window →
+    ((TcpEffect.CountsDuplicate x seg →
         ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard x.congestion x.send.una) → d.ecn = x.ecn) ∧
-    (x.has_rx_ack_window = true → x.last_rx_ack_window = window →
+    (TcpEffect.CountsDuplicate x seg →
       TcpLayerTopCloseArriveCcSpec.DupFirstGuard x.congestion x.send.una →
       (x.agreed.ecn = .On → d.ecn.cwr_owed = true ∧ d.ecn.reduced_until = x.send.max) ∧
       (x.agreed.ecn = .Off → d.ecn = x.ecn)) := by
@@ -156,12 +164,12 @@ theorem duplicate_ecn {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, -, rfl⟩ :=
       TcpEffect.duplicate_writes iR iM eR eM h
     exact ⟨rfl, rfl⟩
-  rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases hmss h with ⟨heard, last, starts⟩ | ⟨other, keeps⟩
+  rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases hmss h with ⟨counts, starts⟩ | ⟨other, keeps⟩
   · have ecn : d.ecn = TcpEffect.duplicateEcnState x := starts.ecn
     rw [ecn]
     unfold TcpEffect.duplicateEcnState
-    refine ⟨frame.1, ?_, ?_, ?_, frame.2, fun quiet => absurd starts.guard (quiet heard last),
-      fun _ _ _ => ⟨fun on => ?_, fun off => ?_⟩⟩
+    refine ⟨frame.1, ?_, ?_, ?_, frame.2, fun quiet => absurd starts.guard (quiet counts),
+      fun _ _ => ⟨fun on => ?_, fun off => ?_⟩⟩
     · split <;> rfl
     · split <;> rfl
     · split <;> rfl
@@ -173,9 +181,29 @@ theorem duplicate_ecn {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
   · have ecn : d.ecn = x.ecn := keeps.ecn
     rw [ecn]
     exact ⟨frame.1, rfl, rfl, rfl, frame.2, fun _ => rfl,
-      fun heard last guard => absurd guard (other heard last)⟩
+      fun counts guard => absurd guard (other counts)⟩
 
 #print axioms duplicate_ecn
+
+/-- The duplicate stage of the ACK check (`duplicate`, or nothing) where it starts no fast
+retransmit keeps the ECN state, the retransmission timer, the recovery state and the send state. -/
+theorem duplicate_stage_quiet {c x d : conn.Conn B E} {seg : arrive.Seg} {ack : U64}
+    {ece newSack : Bool} (hmss : x.congestion.mss.val ≤ 65535)
+    (quiet : TcpEffect.AckOfFlight c ack → TcpEffect.CountsDuplicate x seg →
+      ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard x.congestion x.send.una)
+    (stage : TcpEffect.DuplicateStage iR iM eR eM c x d seg ack ece newSack) :
+    EcnKeep x d ∧ d.congestion.recovery = x.congestion.recovery ∧ d.send = x.send := by
+  rcases stage with ⟨atUna, ran⟩ | ⟨same, _⟩
+  · obtain ⟨retransmit, -, -, -, agreed, ecn, -⟩ := duplicate_ecn hmss ran
+    have send : d.send = x.send := by
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, -, rfl⟩ :=
+        TcpEffect.duplicate_writes iR iM eR eM ran
+      rfl
+    rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases hmss ran with ⟨counts, starts⟩ | ⟨-, keeps⟩
+    · exact absurd starts.guard (quiet atUna counts)
+    · exact ⟨⟨ecn (quiet atUna), retransmit, agreed⟩, keeps.recovery, send⟩
+  · rw [same]
+    exact ⟨.refl x, rfl, rfl⟩
 
 /-- `after_ack` on an ESTABLISHED row returns the row unchanged. -/
 theorem after_ack_established {x d : conn.Conn B E} {st : arrive.Step}

@@ -698,8 +698,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
       have noAdvance : ¬ c.send.una < position := notAdvanced
       simp [noAdvance]
     rw [hnoadv] at h3
-    simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq,
-      bind_ok] at h3
+    simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq, bind_ok] at h3
     have hmss1 : self1.congestion.mss.val ≤ 65535 := by rw [e1cong]; exact hwf.1
     have h3facts : self3.state = c.state ∧
         self3.congestion.cwnd = c.congestion.cwnd ∧
@@ -712,25 +711,21 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
           (TcpLayerArrive.duplicate_frame iR iM eR eM _ _ _ _ _ h3).2.1.trans e1st
         have hdv := hd
         simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hdv
-        have htxt : seg.text = 0#usize := hdv.1.1.1.2
         have hfl : c.send.una.val < c.send.max.val := by
           have := hdv.1.2; rw [e1max, e1una] at this; exact this
         obtain ⟨hw_moved, hw_same⟩ := TcpLayerTopDataGeneralGoReactCong.duplicate_quiet hmss1 h3
-        have hfin0 : ((seg.flags &&& arrive.FIN) != 0#u8) = false := by
-          cases hx : ((seg.flags &&& arrive.FIN) != 0#u8)
-          · rfl
-          · simp [hx] at hd
-        by_cases hw : self1.has_rx_ack_window = true ∧ self1.last_rx_ack_window = seg.window
-        · have hng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard self1.congestion self1.send.una := by
+        by_cases counts : TcpEffect.CountsDuplicate self1 seg
+        · have hfin0 := bne_eq_false_iff_eq.mpr counts.no_fin
+          have hng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard self1.congestion self1.send.una := by
             intro hg
-            apply hquiet (hdv.1.1.1.1.trans e1una) hfin0
-            refine ⟨htxt, hfl, ⟨e1has.symm.trans hw.1, e1last.symm.trans hw.2, ?_⟩, ?_⟩
+            apply hquiet (hdv.1.1.1.trans e1una) hfin0
+            refine ⟨counts.no_text, hfl, ⟨e1has.symm.trans counts.heard, e1last.symm.trans counts.same_window, ?_⟩, ?_⟩
             · unfold TcpLayerTopCloseArriveCcSpec.DupFirstGuard at hg
               rw [e1cong, e1una] at hg; exact hg
             · have issued := hdv.2
               rw [e1iss, e1una] at issued
               exact ⟨issued, hfin0⟩
-          obtain ⟨hq, -, -⟩ := hw_same hw.1 hw.2 hng
+          obtain ⟨hq, -, -⟩ := hw_same counts hng
           have hcw : self3.congestion.cwnd = c.congestion.cwnd := by
             rw [hq.2.2.2.1 (by rw [e1cong]; exact hnf), e1cong]
           have hss : self3.congestion.ssthresh = c.congestion.ssthresh := by
@@ -740,11 +735,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
           have hms : self3.congestion.mss = c.congestion.mss := by
             rw [(congrArg congestion.Congestion.mss hq.1), e1cong]
           exact ⟨hst3, hcw, hss, hrec, hms⟩
-        · have hmoved : self1.has_rx_ack_window = false ∨ self1.last_rx_ack_window ≠ seg.window := by
-            cases hh : self1.has_rx_ack_window
-            · exact Or.inl rfl
-            · exact Or.inr (fun hl => hw ⟨hh, hl⟩)
-          have heq3 : self3 = self1 := (hw_moved hmoved).1 (by rw [e1cong]; exact hnf)
+        · have heq3 : self3 = self1 := (hw_moved counts).1 (by rw [e1cong]; exact hnf)
           rw [heq3, e1cong]
           exact ⟨e1st, rfl, rfl, rfl, rfl⟩
       · have heq3 : self3 = self1 := (ok_inj h3).symm

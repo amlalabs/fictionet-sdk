@@ -162,7 +162,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
     rw [TcpEffect.advance_una_eq] at advance
     exact advance
   have stores := TcpLayerArrive.una_step_receive_storage bRef bMut eRef eMut input seg pre.srvNext64
-    true (fun _ => false) false false advanced (by simpa only [ite_true] using advanceInner)
+    true false false false advanced (by simpa only [ite_true] using advanceInner)
   have advancedSendBuffer :
       advanced.send_buffer = { pre.serverAfter.send_buffer with start := 0#usize, len := 0#usize } := by
     obtain ⟨consumed, _, _, buffer, _, _⟩ := readback.flight.updates

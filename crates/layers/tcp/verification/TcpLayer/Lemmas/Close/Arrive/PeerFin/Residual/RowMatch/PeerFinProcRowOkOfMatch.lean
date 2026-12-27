@@ -299,7 +299,7 @@ theorem peerFin_cubic_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
         established' algorithm hiss' afterIss
       exact sync four' live' active
   · obtain ⟨epoch, window, recovery⟩ :=
-      TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched stateOpen issued
+      TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched stateOpen
         hgo lifted (Nat.le_of_not_gt advances) c2Active
     rw [epoch] at c2Active
     exact keepEpoch (.of_eq epoch) window (by rw [recovery]; exact (old c2Active).2) four' live' active

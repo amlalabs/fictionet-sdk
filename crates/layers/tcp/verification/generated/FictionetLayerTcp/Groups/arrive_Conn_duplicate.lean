@@ -12,7 +12,10 @@ public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
+public import FictionetLayerTcp.Groups.arrive_Seg
+public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
 public import FictionetLayerTcp.Groups.conn_Conn_end_limited_credit
@@ -48,7 +51,7 @@ def arrive.Conn.duplicate
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (window : Std.U16) (ece_block : Bool)
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) (ece_block : Bool)
   (new_sack : Bool) :
   Result (conn.Conn B E)
   := do
@@ -87,14 +90,15 @@ def arrive.Conn.duplicate
                     { self.incarnation.congestion with recovery := r }
               }
         }
-  if (¬ self1.incarnation.has_rx_ack_window) ||
-    (self1.incarnation.last_rx_ack_window != window)
+  let b ← arrive.has seg.flags arrive.FIN
+  if (((seg.text > 0#usize) || b) || (¬ self1.incarnation.has_rx_ack_window))
+    || (self1.incarnation.last_rx_ack_window != seg.window)
   then
-    let (r1, b) ←
+    let (r1, b1) ←
       match self1.incarnation.congestion.repair with
       | congestion.Repair.Partial => ok (congestion.Repair.Partial, false)
       | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
-    if fast && b
+    if fast && b1
     then
       arrive.Conn.sack_recovery coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -186,7 +190,7 @@ def arrive.Conn.duplicate
           }
       else
         do
-        let (s, b) ←
+        let (s, b1) ←
           match self1.incarnation.agreed.sack with
           | conn.Sack.Off => ok (conn.Sack.Off, true)
           | conn.Sack.On => ok (conn.Sack.On, false)
@@ -209,7 +213,7 @@ def arrive.Conn.duplicate
             }
         let (i1, s1, i2) ←
           if (((((¬ was_fast) && (¬ ece_block)) && (c2.duplicate_acks >
-            0#u64)) && (b || new_sack)) && (sc.limited_credit < 2#u8)) && (i >
+            0#u64)) && (b1 || new_sack)) && (sc.limited_credit < 2#u8)) && (i >
             0#u64)
           then
             do
@@ -218,11 +222,11 @@ def arrive.Conn.duplicate
             ok (i4, s, i3)
           else
             do
-            let b1 ←
+            let b2 ←
               match s with
               | conn.Sack.Off => ok true
               | conn.Sack.On => ok false
-            let i3 ← if b1 || new_sack
+            let i3 ← if b2 || new_sack
                        then ok sc.limited_credit
                        else ok 0#u8
             ok (self1.incarnation.cold_mask, s, i3)
@@ -241,13 +245,13 @@ def arrive.Conn.duplicate
                     cc := c1
                 }
           }
-    let b ←
+    let b1 ←
       match resend with
       | conn.Resend.No => ok false
       | conn.Resend.First => ok true
       | conn.Resend.Lost => ok false
     let self3 ←
-      if b
+      if b1
       then
         do
         let self4 ←
@@ -327,12 +331,12 @@ def arrive.Conn.duplicate
                     }
               }
           else ok self6
-        let (e, b1) ←
+        let (e, b2) ←
           match self7.incarnation.agreed.ecn with
           | conn.Ecn.Off => ok (conn.Ecn.Off, false)
           | conn.Ecn.On => ok (conn.Ecn.On, true)
         let (s, es) ←
-          if b1
+          if b2
           then
             ok (self7.incarnation.send,
               {
@@ -365,16 +369,16 @@ def arrive.Conn.duplicate
                 }
           }
       else ok self2
-    let (r2, b1) ←
+    let (r2, b2) ←
       match self3.incarnation.congestion.recovery with
       | congestion.Recovery.None => ok (congestion.Recovery.None, false)
       | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
       | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
-    let (r3, b2) ←
+    let (r3, b3) ←
       match self3.incarnation.congestion.repair with
       | congestion.Repair.Partial => ok (congestion.Repair.Partial, false)
       | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
-    if b1 && b2
+    if b2 && b3
     then
       arrive.Conn.sack_recovery coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

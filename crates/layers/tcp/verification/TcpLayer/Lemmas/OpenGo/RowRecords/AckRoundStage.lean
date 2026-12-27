@@ -575,34 +575,28 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
       have cf := (ack_fast_partial hR hRows hslot hst hcs hm hrec henv hack
         (by rw [una2]; exact adv) k2 fast).1
       exact kept cf k2 (by obtain ⟨_, ecn⟩ := advEcn adv; rw [ru2, ecn])
-    · have hn := dupRun adv
-      have prepFast (rr : acked.congestion.recovery = prepared.congestion.recovery) :
+    · have prepFast (rr : acked.congestion.recovery = prepared.congestion.recovery) :
           c.congestion.recovery = .Fast := by
         rw [← frame.recovery_kept, ← rr, ← cg2]; exact fast
-      by_cases dt : TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest prepared sg ack = true
-      · obtain ⟨ns, drun, _⟩ := hn.1 dt
-        have hmss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact henv.cong.1
+      obtain ⟨_, ⟨atUna, drun⟩ | ⟨e, _⟩, _⟩ := dupRun adv
+      · have hmss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact henv.cong.1
         obtain ⟨-, -, -, -, dag, nog, yesg⟩ :=
           TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn hmss drun
         by_cases entry : TcpLayerTopCloseArriveAckSyncSpec.DuplicateAckEntry prepared sg ack
-        · obtain ⟨hw, hwin, g⟩ := entry.2
+        · have first := (TcpLayerTopCloseArriveAckSyncSpec.duplicateAckEntry_iff.mp entry).2
           have pon : prepared.agreed.ecn = .On := by rw [← dag, ackedAg]; exact on
-          have hru := ((yesg hw hwin g).1 pon).2
+          have hru := ((yesg first.1 first.2).1 pon).2
           obtain ⟨dupOut, -⟩ := dup adv
-          have rec' := (dupOut.2.2.2.1 dt entry.2).2.2.2.2.2.1
-          have src := dt
-          simp only [TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest, Bool.and_eq_true,
-            decide_eq_true_eq] at src
-          have flight : prepared.send.una.val < prepared.send.max.val := src.1.2
+          have rec' := (dupOut.2.2.2.1 entry.1 entry.2).2.2.2.2.2.1
+          have flight : prepared.send.una.val < prepared.send.max.val := atUna.2.1
           rw [ru2, hru, cg2]
           omega
         · obtain ⟨rk, rr⟩ := (dup adv).2 entry
           have cf := prepFast rr
           have ng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard prepared.congestion
               prepared.send.una := fun g => g.1 (by rw [frame.recovery_kept]; exact cf)
-          exact kept cf (by rw [cg2, rk]; exact frame.recover_kept) (by rw [ru2, nog (fun _ _ => ng)])
-      · have e := hn.2 dt
-        have cf := prepFast (by rw [e])
+          exact kept cf (by rw [cg2, rk]; exact frame.recover_kept) (by rw [ru2, nog (fun _ => ng)])
+      · have cf := prepFast (by rw [e])
         exact kept cf (by rw [cg2, e]; exact frame.recover_kept) (by rw [ru2, e])
   · obtain ⟨pre, hkeptPre, hentPre⟩ := entryFacts.recovery
     have point := hentPre.boundary

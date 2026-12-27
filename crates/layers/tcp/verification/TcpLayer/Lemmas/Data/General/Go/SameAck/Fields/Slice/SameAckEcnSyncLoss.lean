@@ -296,7 +296,7 @@ theorem same_ack_quiet_drop_sack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   obtain ⟨position, lifted, unadvanced, same⟩ :=
     TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hnoadv
   obtain ⟨s1, s2, s3, ece, newSack, e1ecn, -, e1cong, e1una, e1max, e1fin, -, -, ⟨-, e1iss⟩,
-      hecev, hcall, hskip, -, s2una, -, s2has, s2last, -, hdup0, hnodup0, hk30, -, -⟩ :=
+      hecev, hcall, hskip, -, s2una, -, s2has, s2last, -, stage, hk30, -, -⟩ :=
     same_ack_ecn_walk lwE env.sacked hlim env.cong hopen hgo lifted unadvanced
   -- no cut: `handle_ece` leaves the old congestion state
   have hs2 : s2.congestion = c.congestion :=
@@ -306,43 +306,34 @@ theorem same_ack_quiet_drop_sack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       (s3.congestion.cwnd.val < c.congestion.cwnd.val →
         c.send.iss.val < c.send.una.val ∧
         c.congestion.recovery = .Fast ∧ c.congestion.repair = .Sack) := by
-    by_cases dup : position = c.send.una ∧ (sg.text = 0#usize ∧
-        ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
-        c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val)
-    · have run := hdup0 dup.1 dup.2
-      have hmss2 : s2.congestion.mss.val ≤ 65535 := by rw [hs2]; exact env.cong.1
-      by_cases hw : s2.has_rx_ack_window = true ∧ s2.last_rx_ack_window = sg.window
+    rcases stage with ⟨dup, run⟩ | ⟨e, _⟩
+    · have hmss2 : s2.congestion.mss.val ≤ 65535 := by rw [hs2]; exact env.cong.1
+      by_cases counts : TcpEffect.CountsDuplicate s2 sg
       · have hng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard s2.congestion s2.send.una := by
           intro hg
           apply hquiet (same.mpr dup.1)
           have hg' : TcpLayerTopCloseArriveCcSpec.DupFirstGuard c.congestion c.send.una := by
             rw [← hs2, ← s2una]; exact hg
-          exact ⟨dup.2.1, dup.2.2.2.1, ⟨s2has.symm.trans hw.1, s2last.symm.trans hw.2, hg'⟩,
-            dup.2.2.2.2, dup.2.2.1⟩
+          exact ⟨counts.no_text, dup.2.1, ⟨s2has.symm.trans counts.heard,
+            s2last.symm.trans counts.same_window, hg'⟩, dup.2.2, bne_eq_false_iff_eq.mpr counts.no_fin⟩
         obtain ⟨hq, -, -, -, hdrop, -⟩ :=
-          TcpLayerTopDataGeneralGoReactCong.duplicate_quiet_same_window hmss2 hw.1 hw.2 hng run
+          TcpLayerTopDataGeneralGoReactCong.duplicate_counted_quiet hmss2 counts hng run
         rw [hs2] at hq hdrop
         have erec := congrArg congestion.Congestion.recovery hq.1
         exact ⟨erec, fun hl =>
-          ⟨dup.2.2.2.2, hdrop (by rw [Nat.min_eq_left hcwL]; exact hl)⟩⟩
-      · have moved : s2.incarnation.has_rx_ack_window = false ∨
-            s2.incarnation.last_rx_ack_window ≠ sg.window := by
-          cases hh : s2.incarnation.has_rx_ack_window
-          · exact Or.inl rfl
-          · exact Or.inr (fun hl => hw ⟨hh, hl⟩)
-        have fr := TcpLayerTopDataGeneralGoReactCong.duplicate_window_changed_frame moved run
+          ⟨dup.2.2, hdrop (by rw [Nat.min_eq_left hcwL]; exact hl)⟩⟩
+      · have fr := TcpLayerTopDataGeneralGoReactCong.duplicate_uncounted_frame counts run
         have erec := congrArg congestion.Congestion.recovery fr.2.1
         refine ⟨by rw [← hs2]; exact erec, fun hl => ?_⟩
         have hl2 : s3.congestion.cwnd.val < s2.congestion.cwnd.val := by rw [hs2]; exact hl
         have hrep := fr.2.2.1.2 hl2
         rw [hs2] at hrep
-        refine ⟨dup.2.2.2.2, ?_, hrep⟩
+        refine ⟨dup.2.2, ?_, hrep⟩
         by_contra hnf
         have e := fr.1 (fun h => hnf (by rw [← hs2]; exact h))
         rw [e] at hl2
         exact Nat.lt_irrefl _ hl2
-    · have e := hnodup0 (fun hA hq => dup ⟨hA, hq⟩)
-      rw [e, hs2]
+    · rw [e, hs2]
       exact ⟨rfl, fun hl => absurd hl (Nat.lt_irrefl _)⟩
   -- no SACK entry (`hrec`): the ACK check's congestion state is the duplicate stage's
   have hc2 : c2.congestion = s3.congestion := by

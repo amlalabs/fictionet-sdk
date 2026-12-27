@@ -388,7 +388,7 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
             recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin0
             hverd hbytes hak oldSynAcked hthird).1
           exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_loss (x := x)
-            env hmatch0 (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) oldSynAcked hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo view.2.2.2.2.2.1 fast
+            env hmatch0 (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo view.2.2.2.2.2.1 fast
       have haor : Fld.ack_owed_read.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
@@ -825,7 +825,7 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey d
                   exact (TcpLayerArrive.ok_inj run).trans (exactAck.mp hak)
                 have hlim : c.send.una.val < seq.LIMIT.val :=
                   Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-                obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, sameRound, _⟩ :=
+                obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, sameRound, _⟩ :=
                   TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
                     (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
                     (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim
@@ -899,7 +899,7 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey d
         · have hackEq : ack = c.send.una := UScalar.eq_of_val_eq hav
           have hlim : c.send.una.val < seq.LIMIT.val :=
             Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-          obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, sameRound, _⟩ :=
+          obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, sameRound, _⟩ :=
             TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
               (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
               (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim

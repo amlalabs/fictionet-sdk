@@ -674,7 +674,7 @@ theorem peerFin_est_bare_same_ack_cong_sync
     have h1 := TcpLayerArrive.has_fin sg.flags
     rw [TcpLayerHas.has_eq] at h1
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
-  obtain ⟨_, _, _, _, _, _, _, _, readRound⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, oldRound, sameRound, -⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion (runsLaw laws) env.sacked hlim env.cong
       env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim)
       env.state hgo hlift hle
@@ -698,7 +698,11 @@ theorem peerFin_est_bare_same_ack_cong_sync
       (c'.send_cold.ep_seg_sent = 0#u64 ∧
         (sackAgreed inc.proto = true ∨ c.send.una = c.send.max)) := by
     rw [htk.send_cold]
-    rcases readRound.1 hfin_u8 hkept with same | ⟨reset, sack⟩
+    have readRound : TcpLayerTopDataGeneralGoReactCong.SackRoundRead c c2 := by
+      rcases Nat.lt_or_eq_of_le hle with below | same
+      · exact oldRound below
+      · exact sameRound (UScalar.eq_of_val_eq same) hkept (hmatch0.repair_sack_sync hft)
+    rcases readRound with same | ⟨reset, sack⟩
     · exact Or.inl same
     · exact Or.inr ⟨reset, Or.inl (hagreedOn sack)⟩
   have hnodup_cond : ¬ (sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧

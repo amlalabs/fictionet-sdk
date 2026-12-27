@@ -374,7 +374,10 @@ theorem accept_ack_stage_core
       h3_tw, h3_twf, h3_wake,
       h3_win, h3_wl1, ⟨h3_wl2, h3_taken⟩, h3_buf_adv, h3_buf_keep, h3_same, ackedDuplicate, h3_deadline, h3_pa, ackedRepair, ackedMss,
       h3_hold, h3_stop, h3_prune, h3_skkeep, h3_ecnAdv, h3_dupRun, h3_owner⟩ :=
-      ack_stage_spec iR iM eR eM lwB lwE c seg ack mw' ece_on learned sk1 segments cm1 cm2 tm2 cg2 ecn2 cb2
+      ack_stage_spec iR iM eR eM lwB lwE c seg ack mw' ece_on learned
+        (((sack_len > 0#u8) && sack_on) ||
+          ((seg.text = 0#usize) && (¬ ((seg.flags &&& arrive.FIN) != 0#u8))))
+        (fun text fin => by simp [text, fin]) sk1 segments cm1 cm2 tm2 cg2 ecn2 cb2
         hir.2 hcms2 hsend_buf flightWf hsk1_inv hsk1_cap hiss_lo hiss_hi huna_ge hmax_lim hflight_usize hwf2
         hvalid hbound hdef2 he2_1 he2_2 h2_persist h2_ack h2_tw h2_wake
     have advanceStage (adv : c.send.una.val < ack.val) :=
@@ -444,9 +447,7 @@ theorem accept_ack_stage_core
     let self6 : conn.Conn B E := { self5 with incarnation.timers := tm6, incarnation.keep_alive_at := ka6, incarnation.user_timeout_at := ut6 }
     have recvStorage : self6.recv_buffer = c.recv_buffer ∧ self6.early = c.early := by
       obtain ⟨stepped, hs3_plain, steppedTo⟩ := TcpEffect.start_ece_hold_choice_inv hs3_ok
-      have kept := TcpLayerArrive.una_step_receive_storage iR iM eR eM self2 seg ack _
-        (fun fin => ((((ack = self2.send.una) && (seg.text = 0#usize)) && !fin) &&
-          (self2.send.max > self2.send.una)) && (self2.send.una > self2.send.iss))
+      have kept := TcpLayerArrive.una_step_receive_storage iR iM eR eM self2 seg ack _ _
         ece_on learned stepped hs3_plain
       rcases steppedTo with ⟨-, same⟩ | ⟨-, same⟩ <;> rw [show self6.recv_buffer = acked.recv_buffer from rfl,
         show self6.early = acked.early from rfl, same] <;> exact kept
@@ -754,9 +755,9 @@ theorem accept_ack_stage_core
         ackedFloor ackedCeiling ackedCongestion recoveryRun).hold_end
     have h3_sameHoldEnd (still : ¬ c.send.una.val < ack.val) :
         acked.ecn.hold_end = ecn2.hold_end := by
-      by_cases test : duplicateAckTest self2 seg ack = true
-      · exact duplicate_hold_end hwf2.1 ((h3_dupRun still).1 test)
-      · rw [(h3_dupRun still).2 test]
+      rcases h3_dupRun still with ⟨_, run⟩ | ⟨same, _⟩
+      · exact duplicate_hold_end hwf2.1 run
+      · rw [same]
     have stageHoldEnd : AckHoldEnd c self6 := by
       intro held
       have held3 : acked.ecn.timer_hold = true := timerHoldKept.symm.trans held
@@ -920,7 +921,7 @@ theorem accept_ack_stage_core
           obtain ⟨advanced, step, ecn⟩ := h3_ecnAdv adv
           exact ⟨_, (congrArg (·.ecn) step).trans (congrArg (fun before : conn.EcnState =>
             { before with hold_end := TcpEffect.eceHoldEnd c.ecn ece_on advanced }) ecn)⟩,
-        duplicate_run := fun hn => ⟨fun hd => ⟨_, (h3_dupRun hn).1 hd, learnedFrom⟩, (h3_dupRun hn).2⟩,
+        duplicate_run := fun hn => ⟨_, h3_dupRun hn, learnedFrom⟩,
         acked_agreed := h3_ag, row_ecn := rfl, row_recovery_exit := rfl,
         row_resend := resent, row_cold := rfl, row_next := rfl, row_limited_bit := gateRow,
         prepared_resend := rfl, prepared_next := rfl, prepared_cold := rfl,
@@ -1021,24 +1022,19 @@ theorem accept_ack_stage_core
         have e4 : sc3.rxt = acked.send_cold.rxt := congrArg (·.rxt) same.send_cold
         rw [e2] at notFast
         rw [e1, e3, e4, e2]
-        by_cases hd : duplicateAckTest self2 seg ack = true
-        · have run := (h3_dupRun hnadv).1 hd
-          have rxt : acked.send_cold.rxt = c.send_cold.rxt := by
-            rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases hwf2.1 run with ⟨_, _, starts⟩ | ⟨-, keeps⟩
+        rcases h3_dupRun hnadv with ⟨atUna, run⟩ | ⟨same, _⟩
+        · have rxt : acked.send_cold.rxt = c.send_cold.rxt := by
+            rcases TcpLayerTopCloseArriveCcSpec.duplicate_cases hwf2.1 run with ⟨_, starts⟩ | ⟨-, keeps⟩
             · exact absurd starts.recovery notFast
             · exact keeps.rxt
-          have hlt_m : self2.send.una.val < self2.send.max.val := by
-            have guard := hd
-            simp only [duplicateAckTest, Bool.and_eq_true, decide_eq_true_eq] at guard
-            exact guard.1.2
           obtain ⟨cmD, rsD, cgD, kaD, ecnD, scD, cbD, dupRun, -, -, -, -, -, -, -, -, -, -, -, -,
               fresh, -, -, -, keptRec, -, frame, _⟩ :=
-            TcpLayerTopCloseArriveUnaSpec.duplicate_total_cap_spec iR iM eR eM lwE self2 seg.window
+            TcpLayerTopCloseArriveUnaSpec.duplicate_total_cap_spec iR iM eR eM lwE self2 seg
               ece_on learned hcms2 hsk1_inv (by change seq.CYCLE.val ≤ c.send.una.val; omega)
-              hlt_m hmax_lim hwf2
+              atUna.2.1 hmax_lim hwf2
           rw [dupRun] at run
           obtain rfl := TcpLayerArrive.ok_inj run
-          have notGuard : ¬ DuplicateFirstGuard self2 seg.window := by
+          have notGuard : ¬ DuplicateRetransmits self2 seg := by
             intro g
             exact notFast (fresh g).2.2.2.2.1
           have notFast2 : self2.congestion.recovery ≠ .Fast := by
@@ -1046,7 +1042,7 @@ theorem accept_ack_stage_core
             exact notFast ((keptRec notGuard).2.trans f)
           obtain ⟨f1, f2⟩ := frame notGuard notFast2
           exact ⟨f1, f2, rxt, (keptRec notGuard).2.trans h2_frame.recovery_kept⟩
-        · rw [(h3_dupRun hnadv).2 hd]
+        · rw [same]
           exact ⟨rfl, rfl, rfl, h2_frame.recovery_kept⟩
       · obtain ⟨_, _, rec⟩ := entered.recovery
         exact absurd rec.fast notFast

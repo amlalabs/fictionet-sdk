@@ -105,7 +105,7 @@ theorem prepared_round_reason {B E : Type}
     · exact Or.inr ⟨zero, Or.inr elapsed⟩
     · exact Or.inr ⟨zero, Or.inl ⟨ingest.sack_on, covered⟩⟩
 
-open TcpLayerTopCloseArriveAckSyncSpec (AckSackStage DuplicateAckEntry duplicateAckTest)
+open TcpLayerTopCloseArriveAckSyncSpec (AckSackStage DuplicateAckEntry)
 
 /-- An advancing ACK within the recovery point can keep the episode open. Its count can
 reset during SACK ingestion or when the native recovery ACK closes the round. -/
@@ -254,12 +254,11 @@ theorem same_ack_round_reason {B E : Type}
       rw [preKept.congestion, ackedFast] at none
       cases none
   have duplicateFacts : TcpLayerTopAckStageGate.DupFast prepared acked := by
-    by_cases isDuplicate : duplicateAckTest prepared seg ack = true
-    · obtain ⟨newSack, run, _⟩ := (duplicateRun noAdvance).1 isDuplicate
-      have preparedMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact mss
+    obtain ⟨newSack, ⟨_, run⟩ | ⟨same, _⟩, _⟩ := duplicateRun noAdvance
+    · have preparedMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact mss
       exact (TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared acked _ _ newSack
         preparedMss run).fast preparedFast
-    · rw [(duplicateRun noAdvance).2 isDuplicate]
+    · rw [same]
       exact TcpLayerTopAckStageGate.DupFast.refl _
   have count :
       row.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨

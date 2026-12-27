@@ -667,15 +667,15 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
   obtain ⟨-, -, -, hfirst, -⟩ := hout
   obtain ⟨-, -, -, hlf, hrecovery, hrecover, hmssB, -⟩ := hfirst hdupT (hiffB.mpr hgd)
   obtain ⟨self2, self3, self4, ece, newSack, hframe2, hround2, hcold2, huna2, hmax2, -, hhas2,
-    hlast2, hdupC, -, hentry4, hc2cold, hc2cong, _⟩ :=
+    hlast2, stage, hentry4, hc2cold, hc2cong, _⟩ :=
     same_ack_walk lwE env.sacked hlim env.cong env.cold (Nat.le_trans env.iss_lo env.iss_le_una)
-      (Nat.le_of_lt env.max_lim) (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hiu hgo lifted
+      (Nat.le_of_lt env.max_lim) (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo lifted
   obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe2
   obtain ⟨gh, gl, g1, g2, g3⟩ := hgd
   have hguard2 : TcpLayerTopCloseArriveCcSpec.DupFirstGuard self2.congestion self2.send.una := by
     refine ⟨by rw [frecov]; exact g1, by rw [fdup]; exact g2, by rw [frec, huna2]; exact g3⟩
   obtain ⟨d1, d2, d3, d5, d6, d7, _, _⟩ := duplicate_first_cold (by rw [fmss]; exact env.cong.1)
-    (by rw [hhas2]; exact gh) (by rw [hlast2]; exact gl) hguard2 (hdupC ⟨ht, hfinB, hfl⟩)
+    ⟨ht, hfin0, hhas2.trans gh, hlast2.trans gl⟩ hguard2 (stage.run_of_plain ⟨rfl, hfl, hiu⟩ ht hfin0)
   -- the log
   have hack_una : x.seg.header.ack = (sndState inc.agreed inc.proto).una :=
     hak.trans env.snd_una.symm
@@ -775,17 +775,16 @@ theorem same_ack_third_budget (lwB : PoolProofs.Lawful iR iM)
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
       (by rw [← hfl']; exact hfinF)
-  have hfinB : ((sg.flags &&& arrive.FIN) != 0#u8) = false := by simp [hfin0]
   obtain ⟨self2, self3, self4, ece, newSack, hframe2, -, -, huna2, hmax2, hkeep2, hhas2,
-    hlast2, hdupC, -, hentry4, hc2cold, hc2cong, _⟩ :=
+    hlast2, stage, hentry4, hc2cold, hc2cong, _⟩ :=
     same_ack_walk lwE env.sacked hlim env.cong env.cold (Nat.le_trans env.iss_lo env.iss_le_una)
-      (Nat.le_of_lt env.max_lim) (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hiu hgo lifted
+      (Nat.le_of_lt env.max_lim) (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo lifted
   obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe2
   obtain ⟨gh, gl, g1, g2, g3⟩ := hgd
   have hguard2 : TcpLayerTopCloseArriveCcSpec.DupFirstGuard self2.congestion self2.send.una := by
     refine ⟨by rw [frecov]; exact g1, by rw [fdup]; exact g2, by rw [frec, huna2]; exact g3⟩
   obtain ⟨-, -, -, -, _, d7, d8, _⟩ := duplicate_first_cold (by rw [fmss]; exact env.cong.1)
-    (by rw [hhas2]; exact gh) (by rw [hlast2]; exact gl) hguard2 (hdupC ⟨ht, hfinB, hfl⟩)
+    ⟨ht, hfin0, hhas2.trans gh, hlast2.trans gl⟩ hguard2 (stage.run_of_plain ⟨rfl, hfl, hiu⟩ ht hfin0)
   obtain ⟨dups4, mask4, h43⟩ : ∃ dups mask, self4 = { self3 with
       incarnation := { self3.incarnation with
         cold_mask := mask,

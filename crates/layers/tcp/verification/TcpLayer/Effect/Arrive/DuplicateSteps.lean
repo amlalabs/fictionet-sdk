@@ -150,8 +150,8 @@ variable (iR iM eR eM)
 /-- `duplicate` writes the congestion state, what is owed, the RTT sample, the ECN answer, the
 loss episode in `send_cold` and the cold mask, and nothing else. A first segment owed stays owed, HighRxt stays or
 goes to SND.UNA, and the hold of an ECN-Echo stays. -/
-theorem duplicate_writes {self out : conn.Conn B E} {window : U16} {eceBlock newSack : Bool}
-    (h : arrive.Conn.duplicate iR iM eR eM self window eceBlock newSack = ok out) :
+theorem duplicate_writes {self out : conn.Conn B E} {seg : arrive.Seg} {eceBlock newSack : Bool}
+    (h : arrive.Conn.duplicate iR iM eR eM self seg eceBlock newSack = ok out) :
     ∃ congestion cc resend active ecn flight resent dups rxt limited credit budget sent part
         room mask, (self.incarnation.resend = .First → resend = .First) ∧
       (rxt = self.incarnation.send_cold.rxt ∨ rxt = self.incarnation.send.una) ∧
@@ -167,11 +167,11 @@ theorem duplicate_writes {self out : conn.Conn B E} {window : U16} {eceBlock new
           ep_seg_budget := budget, ep_seg_sent := sent, ep_partial := part, room := room }
         incarnation.cold_mask := mask } := by
   cases duplicate_to_run iR iM eR eM h with
-  | window_update ep _ tail =>
+  | uncounted ep _ tail =>
     obtain ⟨_, rfl, -⟩ := ep.writes
     obtain ⟨_, _, _, _, rfl, -, first, -⟩ := tail.writes
     exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, first.mpr, .inl rfl, rfl, rfl⟩
-  | duplicate ep _ _ _ _ _ limited resend tail =>
+  | duplicate ep _ _ _ _ limited resend tail =>
     obtain ⟨_, rfl, -⟩ := ep.writes
     obtain ⟨_, _, rfl⟩ := limited.writes
     obtain ⟨_, _, _, _, rfl, -, first, -⟩ := tail.writes

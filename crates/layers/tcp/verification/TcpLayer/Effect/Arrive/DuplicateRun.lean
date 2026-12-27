@@ -265,26 +265,31 @@ inductive DuplicateSackTail (rec : congestion.Recovery) (row : conn.Conn B E) :
         row.incarnation.congestion.repair ≠ congestion.Repair.Sack) :
       DuplicateSackTail rec row row
 
+/-- An ACK of SND.UNA counts as a duplicate (RFC 5681 section 2): it carries no
+text and no FIN, and its window is the one of the last ACK. -/
+structure CountsDuplicate (row : conn.Conn B E) (seg : arrive.Seg) : Prop where
+  no_text : seg.text = 0#usize
+  no_fin : seg.flags &&& arrive.FIN = 0#u8
+  heard : row.incarnation.has_rx_ack_window = true
+  same_window : row.incarnation.last_rx_ack_window = seg.window
+
 /-- What a run of `arrive.Conn.duplicate` produces. -/
-inductive DuplicateRun (self : conn.Conn B E) (window : U16) (eceBlock newSack : Bool) :
+inductive DuplicateRun (self : conn.Conn B E) (seg : arrive.Seg) (eceBlock newSack : Bool) :
     conn.Conn B E → Prop
-  /-- Window update (no stored receive ACK window or window changed): skips
-  duplicate-ACK counting and runs SACK recovery if in Fast recovery with SACK
+  /-- The ACK is not counted: runs SACK recovery if in Fast recovery with SACK
   repair. -/
-  | window_update {self1 out : conn.Conn B E}
+  | uncounted {self1 out : conn.Conn B E}
       (ep : DuplicateEpCheck iR iM eR eM self self1)
-      (window_changed : self1.incarnation.has_rx_ack_window = false ∨
-        self1.incarnation.last_rx_ack_window ≠ window)
+      (not_counted : ¬ CountsDuplicate self1 seg)
       (tail : DuplicateSackTail iR iM eR eM self.incarnation.congestion.recovery self1 out) :
-      DuplicateRun self window eceBlock newSack out
-  /-- Pure duplicate ACK (matching stored receive ACK window): updates
+      DuplicateRun self seg eceBlock newSack out
+  /-- A counted duplicate ACK: updates
   congestion control, Limited Transmit credit, optional fast retransmit, and
   tail SACK recovery. -/
   | duplicate {flight lossFlight : U64} {c : congestion.Congestion} {cc : conn.Cc}
       {resend : conn.Resend} {self1 self2 self3 out : conn.Conn B E}
       (ep : DuplicateEpCheck iR iM eR eM self self1)
-      (has_window : self1.incarnation.has_rx_ack_window = true)
-      (same_window : self1.incarnation.last_rx_ack_window = window)
+      (counts : CountsDuplicate self1 seg)
       (flight_ok : congestion.flight self1.incarnation.send.una self1.incarnation.send.max =
         ok flight)
       (loss_flight : DuplicateLossFlight self1 flight lossFlight)
@@ -293,6 +298,61 @@ inductive DuplicateRun (self : conn.Conn B E) (window : U16) (eceBlock newSack :
         (duplicateCapCongestion self1 eceBlock c) cc self2)
       (resend_step : DuplicateResend iR iM eR eM self1 self2 flight eceBlock resend self3)
       (tail : DuplicateSackTail iR iM eR eM self3.incarnation.congestion.recovery self3 out) :
-      DuplicateRun self window eceBlock newSack out
+      DuplicateRun self seg eceBlock newSack out
+
+/-- An ACK of `SND.UNA` on a synchronized row with something in flight. -/
+def AckOfFlight (row : conn.Conn B E) (ack : U64) : Prop :=
+  ack = row.incarnation.send.una ∧
+    row.incarnation.send.una.val < row.incarnation.send.max.val ∧
+    row.incarnation.send.iss.val < row.incarnation.send.una.val
+
+/-- What an ACK that does not advance makes of the row `x`, whose `SND.UNA`, `SND.MAX` and ISS are
+those of `row`: `duplicate` ran, or the row is kept and the segment has text or a FIN. -/
+inductive DuplicateStage (row x d : conn.Conn B E) (seg : arrive.Seg) (ack : U64)
+    (eceBlock newSack : Bool) : Prop
+  | ran (at_una : AckOfFlight row ack)
+      (run : arrive.Conn.duplicate iR iM eR eM x seg eceBlock newSack = ok d)
+  | kept (same : d = x)
+      (carries : AckOfFlight row ack → ¬ (seg.text = 0#usize ∧ seg.flags &&& arrive.FIN = 0#u8))
+
+variable {iR iM eR eM}
+
+/-- The step of `accept_ack` for an ACK that does not advance. -/
+theorem DuplicateStage.of_run {row x d : conn.Conn B E} {seg : arrive.Seg} {ack : U64}
+    {eceBlock newSack blocks : Bool}
+    (una : x.incarnation.send.una = row.incarnation.send.una)
+    (max : x.incarnation.send.max = row.incarnation.send.max)
+    (iss : x.incarnation.send.iss = row.incarnation.send.iss)
+    (run : (if (((ack = x.incarnation.send.una) && (blocks || ((seg.text = 0#usize) &&
+          (¬ ((seg.flags &&& arrive.FIN) != 0#u8))))) &&
+          (x.incarnation.send.max > x.incarnation.send.una)) &&
+          (x.incarnation.send.una > x.incarnation.send.iss) then
+        arrive.Conn.duplicate iR iM eR eM x seg eceBlock newSack else ok x) = ok d) :
+    DuplicateStage iR iM eR eM row x d seg ack eceBlock newSack := by
+  simp only [una, max, iss] at run
+  split at run
+  · rename_i test
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at test
+    exact .ran ⟨test.1.1.1, test.1.2, test.2⟩ run
+  · rename_i test
+    refine .kept (Library.ok_inj run).symm fun at_una plain => test ?_
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq]
+    exact ⟨⟨⟨at_una.1, .inr ⟨plain.1, by simp [plain.2]⟩⟩, at_una.2.1⟩, at_una.2.2⟩
+
+theorem DuplicateStage.run_of_plain {row x d : conn.Conn B E} {seg : arrive.Seg} {ack : U64}
+    {eceBlock newSack : Bool} (stage : DuplicateStage iR iM eR eM row x d seg ack eceBlock newSack)
+    (at_una : AckOfFlight row ack) (text : seg.text = 0#usize)
+    (fin : seg.flags &&& arrive.FIN = 0#u8) :
+    arrive.Conn.duplicate iR iM eR eM x seg eceBlock newSack = ok d := by
+  cases stage with
+  | ran _ run => exact run
+  | kept _ carries => exact absurd ⟨text, fin⟩ (carries at_una)
+
+theorem DuplicateStage.row_of_not {row x d : conn.Conn B E} {seg : arrive.Seg} {ack : U64}
+    {eceBlock newSack : Bool} (stage : DuplicateStage iR iM eR eM row x d seg ack eceBlock newSack)
+    (other : ¬ AckOfFlight row ack) : d = x := by
+  cases stage with
+  | ran at_una _ => exact absurd at_una other
+  | kept same _ => exact same
 
 end TcpEffect

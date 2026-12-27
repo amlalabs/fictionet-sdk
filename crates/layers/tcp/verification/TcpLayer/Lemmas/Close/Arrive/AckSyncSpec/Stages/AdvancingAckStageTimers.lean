@@ -62,7 +62,8 @@ and its timers: the delayed-ACK, persist and TIME-WAIT timers and the TIME-WAIT 
 and the wake time exact or the timers as they were. -/
 theorem ack_stage_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    (c : conn.Conn B E) (seg : arrive.Seg) (ack mw' : U64) (ece_on newSack : Bool)
+    (c : conn.Conn B E) (seg : arrive.Seg) (ack mw' : U64) (ece_on newSack tells : Bool)
+    (plain : seg.text = 0#usize → seg.flags &&& arrive.FIN = 0#u8 → tells = true)
     (sk1 : assemble.Runs E) (segments : U64) (cm1 cm2 : U8)
     (tm2 : conn.Timers) (cg2 : congestion.Congestion)
     (ecn2 : conn.EcnState) (cb2 : congestion.Cubic)
@@ -100,12 +101,10 @@ theorem ack_stage_spec
     (if (self2.send.una < ack) && (ack <= self2.send.max) then do
       let advanced ← arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps ece_on
       ok (TcpEffect.startEceHold c.ecn ece_on advanced)
-     else do
-      let b5 ← arrive.has seg.flags arrive.FIN
-      if ((((ack = self2.send.una) && (seg.text = 0#usize)) && (¬ b5)) &&
-          (self2.send.max > self2.send.una)) && (self2.send.una > self2.send.iss) then
-        arrive.Conn.duplicate iR iM eR eM self2 seg.window ece_on newSack
-      else ok self2) = ok self3 ∧
+     else if (((ack = self2.send.una) && tells) && (self2.send.max > self2.send.una)) &&
+         (self2.send.una > self2.send.iss) then
+       arrive.Conn.duplicate iR iM eR eM self2 seg ece_on newSack
+     else ok self2) = ok self3 ∧
     ColdMaskSound self3 ∧
     (self3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     CongestionWf self3.congestion self3.cc.cubic ∧
@@ -188,9 +187,7 @@ theorem ack_stage_spec
     (c.send.una.val < ack.val →
       ∃ advanced, self3 = TcpEffect.startEceHold c.ecn ece_on advanced ∧ advanced.ecn = ecn2) ∧
     (¬ c.send.una.val < ack.val →
-      (duplicateAckTest self2 seg ack = true →
-        arrive.Conn.duplicate iR iM eR eM self2 seg.window ece_on newSack = ok self3) ∧
-      (duplicateAckTest self2 seg ack ≠ true → self3 = self2)) ∧ self3.orphaned = c.orphaned := by
+      TcpEffect.DuplicateStage iR iM eR eM self2 self2 self3 seg ack ece_on newSack) ∧ self3.orphaned = c.orphaned := by
   intro c0 self1 self2
   have flightBefore : PlanningFlightWf lwE self2 := ⟨flightWf.bounds, flightWf.beforeSyn⟩
   by_cases hadv : c.send.una.val < ack.val
@@ -282,21 +279,21 @@ theorem ack_stage_spec
   · have hcond : ((self2.send.una < ack) && (ack <= self2.send.max)) = false := by
       simp only [self2, self1, c0, Bool.and_eq_false_iff, decide_eq_false_iff_not]
       exact Or.inl hadv
-    simp only [hcond, Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq, bind_ok]
+    simp only [hcond, Bool.false_eq_true, ↓reduceIte]
     have flightUnchanged {after : conn.Conn B E} (keeps : PlanningFlightWf lwE after)
         (tracked : after.flight = c.flight) (owed : after.owes = c.owes) :
         AckStageFlightPost lwE c after ack :=
       ⟨keeps, by simp only [hadv, ↓reduceIte]; exact ⟨tracked, owed⟩⟩
-    by_cases hdup : ((((ack = self2.send.una) && (seg.text = 0#usize)) &&
-        (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) &&
+    by_cases hdup : (((ack = self2.send.una) && tells) && (self2.send.max > self2.send.una)) &&
         (self2.send.una > self2.send.iss)
-    · have hlt_m : self2.send.una.val < self2.send.max.val := by
+    · have atUna : TcpEffect.AckOfFlight self2 ack := by
         have guard := hdup
         simp only [Bool.and_eq_true, decide_eq_true_eq] at guard
-        exact guard.1.2
+        exact ⟨guard.1.1.1, guard.1.2, guard.2⟩
+      have hlt_m := atUna.2.1
       obtain ⟨cm3, rs3, cg3, ka3, ecn3, sc3, cb3, hdup_run, hwf3, hdef3, hcms3,
         he3_1, he3_2, he3_hold, hu3, hua3, hpm3, htba3, htb3, hto3, fresh, notFresh, cap, repair, recovery, mssDup, -⟩ :=
-        duplicate_total_cap_spec iR iM eR eM lwE self2 seg.window ece_on newSack hcms2 hsk1_inv
+        duplicate_total_cap_spec iR iM eR eM lwE self2 seg ece_on newSack hcms2 hsk1_inv
           (by change seq.CYCLE.val ≤ c.send.una.val; omega) hlt_m hmax_lim hwf2
       refine ⟨{ self2 with
           incarnation.cold_mask := cm3, incarnation.resend := rs3, incarnation.congestion := cg3,
@@ -313,15 +310,21 @@ theorem ack_stage_spec
         rfl, rfl, ⟨rfl, rfl, rfl⟩, fun h => absurd h hadv, fun _ => rfl,
         fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hua3, he3_hold⟩, ?_, fun advancing => (hadv advancing).elim,
         rfl, repair, mssDup, he3_hold, fun h => absurd h hadv, fun h => absurd h hadv, fun _ => rfl,
-        fun h => absurd h hadv, fun _ => ⟨fun _ => hdup_run, fun h => absurd hdup h⟩, rfl⟩
-      have source : duplicateAckTest self2 seg ack = true := hdup
+        fun h => absurd h hadv, fun _ => .ran atUna hdup_run, rfl⟩
+      have again (test : duplicateAckTest self2 seg ack = true)
+          (guard : DuplicateFirstGuard self2 seg.window) : DuplicateRetransmits self2 seg :=
+        (duplicateAckEntry_iff.mp ⟨test, guard⟩).2
       intro _
-      refine ⟨⟨rfl, rfl, ?_, fun _ guard => fresh guard, fun _ guard capped => cap guard capped⟩, ?_⟩
-      · rintro (impossible | notGuard)
-        · exact (impossible source).elim
-        · exact notFresh notGuard
-      · exact fun noEntry => recovery (fun guard => noEntry ⟨source, guard⟩)
-    · refine ⟨self2, by simp only [hdup, Bool.false_eq_true, ↓reduceIte], hcms2, hdef2, hwf2, hbound, ⟨rfl, rfl⟩, hsend_buf, rfl,
+      refine ⟨⟨rfl, rfl, fun quiet => notFresh fun first => ?_, fun test guard => fresh (again test guard),
+        fun test guard capped => cap (again test guard) capped⟩,
+        fun noEntry => recovery fun first => noEntry (duplicateAckEntry_iff.mpr ⟨atUna, first⟩)⟩
+      have entry := duplicateAckEntry_iff.mpr ⟨atUna, first⟩
+      exact quiet.elim (· entry.1) (· entry.2)
+    · have carries (atUna : TcpEffect.AckOfFlight self2 ack) :
+          ¬ (seg.text = 0#usize ∧ seg.flags &&& arrive.FIN = 0#u8) := fun bare => hdup (by
+        simp only [Bool.and_eq_true, decide_eq_true_eq]
+        exact ⟨⟨⟨atUna.1, plain bare.1 bare.2⟩, atUna.2.1⟩, atUna.2.2⟩)
+      refine ⟨self2, by simp only [hdup, Bool.false_eq_true, ↓reduceIte], hcms2, hdef2, hwf2, hbound, ⟨rfl, rfl⟩, hsend_buf, rfl,
         hsk1_inv, hsk1_cap,
         rfl, flightUnchanged flightBefore rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, by simp only [hadv, ↓reduceIte]; rfl, by simp only [hadv, ↓reduceIte]; rfl, rfl, rfl, rfl,
@@ -331,8 +334,10 @@ theorem ack_stage_spec
         rfl, rfl, ⟨rfl, rfl, rfl⟩, fun h => absurd h hadv, fun _ => rfl,
         fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, fun advancing => (hadv advancing).elim,
         rfl, rfl, rfl, rfl, fun h => absurd h hadv, fun h => absurd h hadv, fun _ => rfl,
-        fun h => absurd h hadv, fun _ => ⟨fun h => absurd h hdup, fun _ => rfl⟩, rfl⟩
-      have noSource : duplicateAckTest self2 seg ack ≠ true := hdup
+        fun h => absurd h hadv, fun _ => .kept rfl carries, rfl⟩
+      have noSource : duplicateAckTest self2 seg ack ≠ true :=
+        fun test => have ⟨atUna, bare⟩ := duplicateAckTest_iff.mp test
+          carries atUna bare
       intro _
       exact ⟨⟨rfl, rfl, fun _ => rfl, fun impossible _ => (noSource impossible).elim,
         fun impossible _ _ => (noSource impossible).elim⟩, fun _ => ⟨rfl, rfl⟩⟩

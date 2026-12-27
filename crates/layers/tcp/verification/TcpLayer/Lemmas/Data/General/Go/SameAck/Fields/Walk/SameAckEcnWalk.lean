@@ -57,8 +57,8 @@ CLOSING or LAST-ACK row whose SEG.ACK (lifted to `a`) does not pass SND.UNA
 retransmission timer: `self1` is the row after the SACK step (ECN state,
 timers, congestion state, SND.UNA, SND.MAX, clock, RTT state and agreed ECN
 of `c`), `self2` is `handle_ece`'s row when ECN is on and the segment carries
-ECN-Echo and `self1` otherwise, `self3` is `duplicate`'s row on a segment it
-handles (only at `a = SND.UNA`) and `self2` otherwise, and the returned row
+ECN-Echo and `self1` otherwise, `self3` is the duplicate stage's row
+(`TcpEffect.DuplicateStage`), and the returned row
 keeps `self3`'s ECN state, retransmission timer and agreement, unless a
 CLOSING row enters TIME-WAIT (`after_ack_go_ecn`). Read from the translated
 `arrive_ack_with`. -/
@@ -85,11 +85,7 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       self2.send.una = c.send.una ∧ self2.send.max = c.send.max ∧
       self2.has_rx_ack_window = c.has_rx_ack_window ∧
       self2.last_rx_ack_window = c.last_rx_ack_window ∧ self2.agreed.ecn = c.agreed.ecn ∧
-      (a = c.send.una → (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
-          c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val) →
-        arrive.Conn.duplicate iR iM eR eM self2 seg.window ece newSack = ok self3) ∧
-      ((a = c.send.una → ¬ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
-          c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val)) → self3 = self2) ∧
+      TcpEffect.DuplicateStage iR iM eR eM c self2 self3 seg a ece newSack ∧
       (((EcnKeep self3 c2 ∧ c2.congestion = self3.congestion) ∨ EcnEntry self3 c2) ∨
         (c.state = .Closing ∧ c2.state = .TimeWait)) ∧
       (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ self2.timers.retransmit.val) ∧
@@ -227,8 +223,7 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       rw [huna]
       simp only [hna2, decide_false, Bool.false_and]
     rw [hnoadv] at h3
-    simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq,
-      bind_ok] at h3
+    simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq, bind_ok] at h3
     have hst3 : self3.state = c.state := by
       split at h3
       · exact (TcpLayerArrive.duplicate_frame iR iM eR eM _ _ _ _ _ h3).2.1.trans hst2
@@ -283,36 +278,10 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         · exact ⟨Or.inl (Or.inr (k.keep k96 rc)), fun _ _ => k.keep k96 rc, hcc⟩
       · exact ⟨Or.inr ⟨lastState.symm.trans hcl, htw⟩, fun hntw => absurd htw hntw, hcc⟩
     rw [hece]
-    by_cases hd : (((((a = self2.send.una) && (seg.text = 0#usize)) &&
-        (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) &&
-        (self2.send.una > self2.send.iss)) = true
-    · simp only [hd, ↓reduceIte] at h3
-      refine ⟨self1, self2, self3, _, newSack, ecnKept, timersKept, congestionKept, unaKept,
-        maxKept, finKept, clockKept, rttKept,
-        ⟨agreementKept, issKept⟩, rfl,
-        hcall, hskip, hframe, huna, hmax, hhas, hlast, hagr2, fun _ _ => h3, fun hA => ?_, hrest.1, heldMono,
-        hrest.2.1, controllerKept, settingsKept, hrest.2.2⟩
-      exfalso
-      have hdv := hd
-      simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hdv
-      apply hA (hdv.1.1.1.1.trans huna)
-      refine ⟨hdv.1.1.1.2, ?_, ?_, ?_⟩
-      · cases hx : ((seg.flags &&& arrive.FIN) != 0#u8)
-        · rfl
-        · simp [hx] at hd
-      · have := hdv.1.2; rw [hmax, huna] at this; exact this
-      · have := hdv.2; rw [hiss, huna] at this; exact this
-    · simp only [Bool.eq_false_iff.mpr hd, Bool.false_eq_true, ↓reduceIte] at h3
-      have h3e := ok_inj h3
-      refine ⟨self1, self2, self3, _, newSack, ecnKept, timersKept, congestionKept, unaKept,
-        maxKept, finKept, clockKept, rttKept,
-        ⟨agreementKept, issKept⟩, rfl,
-        hcall, hskip, hframe, huna, hmax, hhas, hlast, hagr2, fun ha hA => ?_, fun _ => h3e.symm,
-        hrest.1, heldMono, hrest.2.1, controllerKept, settingsKept, hrest.2.2⟩
-      exfalso; apply hd
-      obtain ⟨ht, hf, hfl, issued⟩ := hA
-      simp only [Bool.and_eq_true, decide_eq_true_eq, huna, hmax, hiss, ht, hf, ha]
-      exact ⟨⟨⟨⟨trivial, trivial⟩, by simp⟩, hfl⟩, issued⟩
+    exact ⟨self1, self2, self3, _, newSack, ecnKept, timersKept, congestionKept, unaKept,
+      maxKept, finKept, clockKept, rttKept, ⟨agreementKept, issKept⟩, rfl, hcall, hskip, hframe,
+      huna, hmax, hhas, hlast, hagr2, .of_run huna hmax hiss h3, hrest.1, heldMono, hrest.2.1,
+      controllerKept, settingsKept, hrest.2.2⟩
 
 #print axioms same_ack_ecn_walk
 

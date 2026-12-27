@@ -314,13 +314,11 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         (prepared.congestion.recovery = .Fast → DupFast prepared acked) ∧
         (prepared.congestion.recovery ≠ .Fast → acked.congestion.recovery = .Fast →
           Entered acked) := by
-      by_cases test : TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest prepared seg ack = true
-      · obtain ⟨ns, drun, _⟩ := (dupRun adv).1 test
-        have duplicate := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared
+      obtain ⟨_, ⟨_, drun⟩ | ⟨e, _⟩, _⟩ := dupRun adv
+      · have duplicate := TcpLayerTopAckStageGate.duplicate_gate iR iM eR eM prepared
           acked _ _ _ pMss drun
         exact ⟨duplicate.send_next, duplicate.limited pL, duplicate.fast, duplicate.entered⟩
-      · have e := (dupRun adv).2 test
-        subst e
+      · subst e
         exact ⟨rfl, pL, fun _ => DupFast.refl _,
           fun nf f => absurd f nf⟩
     obtain ⟨aNext, aL, aDup, aEnt⟩ := dupFacts

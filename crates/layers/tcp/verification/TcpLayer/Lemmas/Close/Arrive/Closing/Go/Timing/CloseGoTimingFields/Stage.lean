@@ -394,7 +394,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     omega
   -- the walk
   obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, ⟨-, e1iss⟩,
-      hecev, hcall, hskip, hframe, s2una, s2max, s2has, s2last, s2agr, hdup0, hnodup0, hk30,
+      hecev, hcall, hskip, hframe, s2una, s2max, s2has, s2last, s2agr, stage, hk30,
       timerLater, hentryE, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk lwE env.sacked hlim env.cong hopen hgo
       hlift hle
@@ -416,6 +416,23 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     unfold TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard
       TcpLayerTopCloseArriveCcSpec.DupFirstGuard
     rw [s2has, s2last, frecov, fdup, frec, s2una]
+  have quietStage (noFirst : ¬ (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
+          TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg)) :=
+    TcpLayerTopDataGeneralGoSameAckFields.duplicate_stage_quiet hmss2 (fun atUna counts guard =>
+      have noFin := bne_eq_false_iff_eq.mpr counts.no_fin
+      noFirst ⟨atUna.1, noFin, counts.no_text, atUna.2.1,
+        hguard2.mp ⟨counts.heard, counts.same_window, guard⟩, atUna.2.2, noFin⟩) stage
+  have firstCounts (first : (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
+          TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg)) :
+      TcpEffect.CountsDuplicate s2 sg ∧
+        TcpLayerTopCloseArriveCcSpec.DupFirstGuard s2.congestion s2.send.una := by
+    obtain ⟨-, noFin, noText, -, guard, -⟩ := first
+    obtain ⟨heard, sameWindow, guard⟩ := hguard2.mpr guard
+    exact ⟨⟨noText, bne_eq_false_iff_eq.mp noFin, heard, sameWindow⟩, guard⟩
+  have firstRun (first : (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
+          TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg)) :=
+    stage.run_of_plain ⟨first.1, first.2.2.2.1, first.2.2.2.2.2.1⟩ first.2.2.1
+      (bne_eq_false_iff_eq.mp first.2.1)
   have h3 : s3.timers.retransmit = s2.timers.retransmit ∧ s3.ecn.timer_hold = s2.ecn.timer_hold ∧
       (¬ (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
           TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) → s3.ecn = s2.ecn) ∧
@@ -425,89 +442,39 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
       ((ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
           TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) → c.agreed.ecn = .Off →
         s3.ecn = s2.ecn) := by
-    by_cases hB : ack = c.send.una ∧ sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
-        c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val
-    · obtain ⟨d1, d2, -, -, -, d6, d7⟩ :=
-        TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn hmss2 (hdup0 hB.1 hB.2)
-      refine ⟨d1, d2, fun hnf => d6 (fun hh hl hg => hnf ⟨hB.1, hB.2.2.1, hB.2.1, hB.2.2.2.1,
-          hguard2.mp ⟨hh, hl, hg⟩, hB.2.2.2.2, hB.2.2.1⟩), fun hf hon => ?_, fun hf hoff => ?_⟩
-      · obtain ⟨g1, g2, g3⟩ := hguard2.mpr hf.2.2.2.2.1
-        obtain ⟨d71, -⟩ := d7 g1 g2 g3
-        rw [s2max] at d71
-        exact d71 (by rw [s2agr]; exact hon)
-      · obtain ⟨g1, g2, g3⟩ := hguard2.mpr hf.2.2.2.2.1
-        exact (d7 g1 g2 g3).2 (by rw [s2agr]; exact hoff)
-    · have := hnodup0 (fun hA hc => hB ⟨hA, hc⟩)
-      subst this
-      refine ⟨rfl, rfl, fun _ => rfl, fun hf => absurd ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1, hf.2.2.2.2.2.1⟩ hB,
-        fun hf => absurd ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1, hf.2.2.2.2.2.1⟩ hB⟩
+    by_cases first : (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
+          TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg)
+    · obtain ⟨d1, d2, -, -, -, -, marks⟩ :=
+        TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn hmss2 (firstRun first)
+      obtain ⟨on, off⟩ := marks (firstCounts first).1 (firstCounts first).2
+      rw [s2agr, s2max] at on
+      rw [s2agr] at off
+      exact ⟨d1, d2, absurd first, fun _ => on, fun _ => off⟩
+    · have keep := (quietStage first).1
+      exact ⟨keep.2.1, by rw [keep.1], fun _ => keep.1, fun is => absurd is first,
+        fun is => absurd is first⟩
   obtain ⟨d31, d32, d33, d34, d35⟩ := h3
   -- a SACK entry (RFC 6675 section 5) after the duplicate stage: not on the third
   -- duplicate ACK, whose row is already in fast recovery
   have hentry : TcpLayerTopDataGeneralGoSameAckFields.EcnEntry s3 c2 →
       ¬ (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
-        TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) ∧
+          TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) ∧
       s3.send.max = c.send.max ∧ s3.agreed.ecn = c.agreed.ecn ∧ s3.ecn = s2.ecn ∧
       s3.congestion.recovery = c.congestion.recovery := by
     intro ent
-    by_cases hB : ack = c.send.una ∧ sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
-        c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val
-    · have run := hdup0 hB.1 hB.2
-      obtain ⟨-, -, -, -, d5, d6, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn hmss2 run
-      by_cases g : s2.has_rx_ack_window = true ∧ s2.last_rx_ack_window = sg.window ∧
-          TcpLayerTopCloseArriveCcSpec.DupFirstGuard s2.congestion s2.send.una
-      · have fast := (TcpLayerTopDataGeneralGoSameAckCong.duplicate_first_cold hmss2 g.1 g.2.1 g.2.2
-          run).2.2.2.2.2.1
-        rw [ent.2.2.2.1] at fast
-        cases fast
-      · have rf := TcpLayerTopDataGeneralGoReactCong.duplicate_quiet hmss2 run
-        have hframe3 : s3.congestion.recovery = s2.congestion.recovery ∧ s3.send = s2.send := by
-          by_cases moved : s2.has_rx_ack_window = false ∨ s2.last_rx_ack_window ≠ sg.window
-          · obtain ⟨-, e, -, -, fr⟩ := rf.1 moved
-            exact ⟨congrArg (·.recovery) e, fr.1⟩
-          · have heard : s2.has_rx_ack_window = true := by
-              cases hh : s2.has_rx_ack_window
-              · exact absurd (Or.inl hh) moved
-              · rfl
-            have lastW : s2.last_rx_ack_window = sg.window := by
-              by_contra hne
-              exact moved (Or.inr hne)
-            obtain ⟨dq, -, fr⟩ := rf.2 heard lastW (fun hg => g ⟨heard, lastW, hg⟩)
-            exact ⟨congrArg (·.recovery) dq.1, fr.1⟩
-        exact ⟨fun hf => g (hguard2.mpr hf.2.2.2.2.1), (congrArg (·.max) hframe3.2).trans s2max,
-          (congrArg (·.ecn) d5).trans s2agr, d6 (fun hh hl hg => g ⟨hh, hl, hg⟩),
-          hframe3.1.trans frecov⟩
-    · have := hnodup0 (fun hA hc => hB ⟨hA, hc⟩)
-      subst this
-      exact ⟨fun hf => hB ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1, hf.2.2.2.2.2.1⟩, s2max, s2agr, rfl,
-        frecov⟩
+    have noFirst : ¬ (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
+          TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) := fun first => by
+      have fast := (TcpLayerTopDataGeneralGoSameAckCong.duplicate_first_cold hmss2
+        (firstCounts first).1 (firstCounts first).2 (firstRun first)).2.2.2.2.2.1
+      rw [ent.2.2.2.1] at fast
+      cases fast
+    obtain ⟨keep, recovery, send⟩ := quietStage noFirst
+    exact ⟨noFirst, (congrArg (·.max) send).trans s2max, (congrArg (·.ecn) keep.2.2).trans s2agr,
+      keep.1, recovery.trans frecov⟩
   -- outside the third duplicate ACK the duplicate stage keeps the recovery state
-  have hs3rec : ¬ (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
-      TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) →
-      s3.congestion.recovery = c.congestion.recovery := by
-    intro hnf
-    by_cases hB : ack = c.send.una ∧ sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
-        c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val
-    · have run := hdup0 hB.1 hB.2
-      by_cases g : s2.has_rx_ack_window = true ∧ s2.last_rx_ack_window = sg.window ∧
-          TcpLayerTopCloseArriveCcSpec.DupFirstGuard s2.congestion s2.send.una
-      · exact absurd ⟨hB.1, hB.2.2.1, hB.2.1, hB.2.2.2.1, hguard2.mp g, hB.2.2.2.2, hB.2.2.1⟩ hnf
-      · have rf := TcpLayerTopDataGeneralGoReactCong.duplicate_quiet hmss2 run
-        by_cases moved : s2.has_rx_ack_window = false ∨ s2.last_rx_ack_window ≠ sg.window
-        · obtain ⟨-, e, -, -, -⟩ := rf.1 moved
-          exact (congrArg (·.recovery) e).trans frecov
-        · have heard : s2.has_rx_ack_window = true := by
-            cases hh : s2.has_rx_ack_window
-            · exact absurd (Or.inl hh) moved
-            · rfl
-          have lastW : s2.last_rx_ack_window = sg.window := by
-            by_contra hne
-            exact moved (Or.inr hne)
-          obtain ⟨dq, -, -⟩ := rf.2 heard lastW (fun hg => g ⟨heard, lastW, hg⟩)
-          exact (congrArg (·.recovery) dq.1).trans frecov
-    · have := hnodup0 (fun hA hc => hB ⟨hA, hc⟩)
-      subst this
-      exact frecov
+  have hs3rec (noFirst : ¬ (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
+          TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg)) :
+      s3.congestion.recovery = c.congestion.recovery := (quietStage noFirst).2.1.trans frecov
   have k32 : c2.timers.retransmit = s3.timers.retransmit := by
     rcases hk3 with k | k
     · exact k.2.1

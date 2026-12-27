@@ -95,7 +95,7 @@ theorem accept_ack_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
       | advance _ _ advance =>
         have kept := advance_una_inner_keeps advance
         exact kept
-      | duplicate _ _ _ _ _ duplicate => exact duplicate_keeps duplicate
+      | duplicate _ _ _ _ duplicate => exact duplicate_keeps duplicate
       | keep => keeps_row
     have recoveryKept : Keeps recoveryRow ackRow := by
       cases recoveryStep with

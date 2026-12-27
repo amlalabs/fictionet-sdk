@@ -175,7 +175,7 @@ theorem otherGoFinWaitSameStep_holds : (OtherGoFinWaitSameStep cookieKey deviceM
         rcases hst with h0 | h0
         · exact Or.inr (Or.inl h0)
         · exact Or.inr (Or.inr (Or.inl h0))
-      obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, oldRound, sameRound⟩ :=
+      obtain ⟨-, -, -, -, -, -, -, -, -, -, -, oldRound, sameRound⟩ :=
         TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim

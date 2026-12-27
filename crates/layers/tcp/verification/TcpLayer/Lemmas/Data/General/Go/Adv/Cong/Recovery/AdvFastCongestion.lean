@@ -223,7 +223,7 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
           self3 = TcpEffect.startEceHold self1.incarnation.ecn eceBlock advanced := by
       cases ack_step with
       | advance _ _ adv_ok => exact ⟨_, adv_ok, rfl⟩
-      | duplicate at_una _ _ _ _ _ =>
+      | duplicate at_una =>
         have huna2 : self2.send.una.val = c.send.una.val :=
           (congrArg conn.Sending.una p2send).trans s1Una ▸ rfl
         have : ack.val = c.send.una.val := (congrArg UScalar.val at_una).trans huna2

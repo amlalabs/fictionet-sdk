@@ -208,8 +208,8 @@ open TcpLayerTopDataGeneralGoReactCong (ColdFrame ColdFrame.of_eq handle_ece_rou
 LAST-ACK row whose segment acknowledges SND.UNA, split at `duplicate` and the SACK entry check: `self2` is the row after the
 SACK and ECN-Echo steps (congestion only lowered, `round_end` kept or at
 SND.MAX, the cold send fields `cong_sync` reads kept, SND.UNA, SND.MAX and the
-window heard kept), `self3` is `duplicate`'s row on a segment it handles and
-`self2` otherwise, `self4` is `self3` or its SACK entry into fast recovery,
+window heard kept), `self3` is the duplicate stage's row
+(`TcpEffect.DuplicateStage`), `self4` is `self3` or its SACK entry into fast recovery,
 and the returned row has `self4`'s cold send state and congestion state.
 Read from the translated `arrive_ack_with`. -/
 theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
@@ -222,7 +222,6 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
     (hfloor : seq.CYCLE.val ≤ c.send.una.val) (hceil : c.send.max.val ≤ seq.LIMIT.val)
     (hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
-    (issued : c.send.iss.val < c.send.una.val)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una seg.ack = ok c.send.una) :
     ∃ (self2 self3 self4 : conn.Conn B E) (ece newSack : Bool),
@@ -235,11 +234,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
         self2.send_cold.largest_flight_segment = c.send_cold.largest_flight_segment) ∧
       self2.has_rx_ack_window = c.has_rx_ack_window ∧
       self2.last_rx_ack_window = c.last_rx_ack_window ∧
-      ((seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
-          c.send.una.val < c.send.max.val) →
-        arrive.Conn.duplicate iR iM eR eM self2 seg.window ece newSack = ok self3) ∧
-      (¬ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
-          c.send.una.val < c.send.max.val) → self3 = self2) ∧
+      TcpEffect.DuplicateStage iR iM eR eM c self2 self3 seg c.send.una ece newSack ∧
       ((∃ dups mask, self4 = { self3 with
           incarnation := { self3.incarnation with
             cold_mask := mask,
@@ -413,8 +408,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
   have hnoadv : ((self2.send.una < c.send.una) && (c.send.una <= self2.send.max)) = false := by
     rw [huna]; simp
   rw [hnoadv] at h3
-  simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq,
-    bind_ok] at h3
+  simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq, bind_ok] at h3
   have hmss2 : self2.congestion.mss.val ≤ 65535 := by rw [hframe.mss_kept]; exact hwf.1
   -- the duplicate stage's row against the row the ACK check started from
   have hstage : self3.congestion.mss.val ≤ 65535 ∧ self3.settings = c.settings := by
@@ -423,7 +417,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
       have hlt : self2.send.una.val < self2.send.max.val := by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hd; exact hd.1.2
       obtain ⟨cm, rs, cg', ka, ecn', sc, cb, hrun, hwf3, -⟩ :=
-        TcpLayerTopCloseArriveUnaSpec.duplicate_total_cap_spec iR iM eR eM lwE self2 seg.window
+        TcpLayerTopCloseArriveUnaSpec.duplicate_total_cap_spec iR iM eR eM lwE self2 seg
           _ newSack s2cms s2runs (by rw [huna]; exact hfloor) hlt (by rw [hmax]; exact hceil) s2wf
       rw [hrun] at h3
       obtain rfl := ok_inj h3
@@ -516,30 +510,12 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
     refine ⟨(congrArg conn.Cc.cubic hrest.2.2.2).trans (epoch4.trans (epoch3.trans epoch2)), ?_, ?_⟩
     · rw [hrest.1, same4, cwnd3 (by rw [recovery2]; exact notFast), cwnd2 cubic]
     · rw [hrest.1, same4, recovery3, recovery2]
-  by_cases hd : (((((c.send.una = self2.send.una) && (seg.text = 0#usize)) &&
-      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) &&
-      (self2.send.una > self2.send.iss)) = true
-  · simp only [hd, ↓reduceIte] at h3
-    refine ⟨self2, self3, self4, _, newSack, hframe, s2round, s2cold, huna, hmax, hkeep2, hhas,
-      hlast, fun _ => h3, fun hA => ?_, hentryCong, hrest.2.2.1, hrest.1,
-      finish (duplicate_epoch hmss2 h3)⟩
-    exfalso; apply hA
-    have hdv := hd
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hdv
-    refine ⟨hdv.1.1.1.2, ?_, ?_⟩
-    · cases hx : ((seg.flags &&& arrive.FIN) != 0#u8)
-      · rfl
-      · simp [hx] at hd
-    · have := hdv.1.2; rw [hmax, huna] at this; exact this
-  · simp only [Bool.eq_false_iff.mpr hd, Bool.false_eq_true, ↓reduceIte] at h3
-    have h3e := ok_inj h3
-    refine ⟨self2, self3, self4, false, newSack, hframe, s2round, s2cold, huna, hmax, hkeep2,
-      hhas, hlast, fun hA => ?_, fun _ => h3e.symm, hentryCong, hrest.2.2.1, hrest.1,
-      finish (by rw [← h3e]; exact Or.inr ⟨rfl, fun _ => ⟨rfl, fun _ => rfl⟩⟩)⟩
-    exfalso; apply hd
-    obtain ⟨ht, hf, hfl⟩ := hA
-    simp only [Bool.and_eq_true, decide_eq_true_eq, hkeep2.1, huna, hmax, ht, hf]
-    exact ⟨⟨⟨⟨trivial, trivial⟩, by simp⟩, hfl⟩, issued⟩
+  have stage := TcpEffect.DuplicateStage.of_run huna hmax hkeep2.1 h3
+  refine ⟨self2, self3, self4, _, newSack, hframe, s2round, s2cold, huna, hmax, hkeep2, hhas,
+    hlast, stage, hentryCong, hrest.2.2.1, hrest.1, finish ?_⟩
+  rcases stage with ⟨_, run⟩ | ⟨same, _⟩
+  · exact duplicate_epoch hmss2 run
+  · rw [same]; exact Or.inr ⟨rfl, fun _ => ⟨rfl, fun _ => rfl⟩⟩
 
 /-- An accepted same or older ACK cannot start an epoch or alter an epoch it
 leaves active. -/
@@ -552,7 +528,6 @@ theorem same_or_older_ack_epoch
     (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
-    (issued : c.send.iss.val < c.send.una.val)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (noAdvance : ack.val ≤ c.send.una.val) (active : c2.cc.cubic.epoch_active = true) :
@@ -568,13 +543,13 @@ theorem same_or_older_ack_epoch
   have floor := Nat.le_trans env.iss_lo env.iss_le_una
   by_cases same : ack = c.send.una
   · subst ack
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, epoch⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, epoch⟩ :=
       same_ack_walk lwE env.sacked limit env.cong env.cold floor
-        (Nat.le_of_lt env.max_lim) state issued run lifted
+        (Nat.le_of_lt env.max_lim) state run lifted
     exact epoch before active
   · have strict : ack.val < c.send.una.val :=
       Nat.lt_of_le_of_ne noAdvance (fun eq => same (UScalar.eq_of_val_eq eq))
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, epoch, -⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, _, _, epoch, -⟩ :=
       TcpLayerTopDataGeneralGoReactCong.same_ack_congestion lwE env.sacked limit
         env.cong env.cold floor (Nat.le_of_lt env.max_lim) state run lifted noAdvance
     exact epoch strict (fun epoch => (before epoch).1) active

@@ -24,8 +24,8 @@ ACK on a connection:
      (`AcceptAckEce`).
    - Processes the ACK (`AcceptAckAck`): runs `advance_una_inner` when
      `SND.UNA < ack ≤ SND.MAX` and starts the ECN hold with the RTO after the
-     sample (`startEceHold`), runs `duplicate` on an eligible pure
-     duplicate ACK, or leaves the row unchanged.
+     sample (`startEceHold`), runs `duplicate` on an ACK of `SND.UNA`
+     that may tell of a loss (`TellsOfLoss`) with data in flight, or leaves the row unchanged.
    - When `0 < sack_len`, SACK is agreed, and `ack` lies in
      `[self2.send.una, self3.send.max]`, calls `enter_sack_recovery`
      (`AcceptAckRecovery`).
@@ -115,10 +115,15 @@ inductive AcceptAckEce (self1 : conn.Conn B E) (seg : arrive.Seg) :
       (no_ece : self1.incarnation.agreed.ecn = conn.Ecn.Off ∨ (seg.flags &&& arrive.ECE) = 0#u8) :
       AcceptAckEce self1 seg self1 false
 
-/-- Acknowledgment handling on `self2`: advances `SND.UNA`, processes a
-duplicate ACK, or keeps `self2`. `ecn` is the ECN state ahead of `handle_ece`. -/
-inductive AcceptAckAck (self2 : conn.Conn B E) (seg : arrive.Seg) (ecn : conn.EcnState)
-    (eceBlock newSack : Bool) (ack : U64) : conn.Conn B E → Prop
+/-- An ACK of `SND.UNA` may tell of a loss when it has SACK blocks, or neither text nor a FIN. -/
+def TellsOfLoss (self : conn.Conn B E) (seg : arrive.Seg) (sackLen : U8) : Prop :=
+  (0#u8 < sackLen ∧ self.incarnation.agreed.sack = conn.Sack.On) ∨
+    (seg.text = 0#usize ∧ (seg.flags &&& arrive.FIN) = 0#u8)
+
+/-- Acknowledgment handling on `self2`: advances `SND.UNA`, processes an ACK of
+`SND.UNA`, or keeps `self2`. `ecn` is the ECN state ahead of `handle_ece`. -/
+inductive AcceptAckAck (self self2 : conn.Conn B E) (seg : arrive.Seg) (sackLen : U8)
+    (ecn : conn.EcnState) (eceBlock newSack : Bool) (ack : U64) : conn.Conn B E → Prop
   /-- Advancing ACK in `(SND.UNA, SND.MAX]`: runs `advance_una_inner`, then
   `startEceHold`. -/
   | advance {advanced : conn.Conn B E}
@@ -126,24 +131,23 @@ inductive AcceptAckAck (self2 : conn.Conn B E) (seg : arrive.Seg) (ecn : conn.Ec
       (le_max : ack ≤ self2.incarnation.send.max)
       (advance_ok : arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps eceBlock =
         ok advanced) :
-      AcceptAckAck self2 seg ecn eceBlock newSack ack (startEceHold ecn eceBlock advanced)
-  /-- Pure duplicate ACK on a synchronized flow with data in flight: runs `duplicate`. -/
+      AcceptAckAck self self2 seg sackLen ecn eceBlock newSack ack (startEceHold ecn eceBlock advanced)
+  /-- An ACK of `SND.UNA` that may tell of a loss, on a synchronized flow with data in
+  flight: runs `duplicate`. -/
   | duplicate {self3 : conn.Conn B E}
       (at_una : ack = self2.incarnation.send.una)
-      (no_text : seg.text = 0#usize)
-      (no_fin : (seg.flags &&& arrive.FIN) = 0#u8)
+      (tells : TellsOfLoss self seg sackLen)
       (in_flight : self2.incarnation.send.una < self2.incarnation.send.max)
       (synchronized : self2.incarnation.send.iss < self2.incarnation.send.una)
-      (dup_ok : arrive.Conn.duplicate iR iM eR eM self2 seg.window eceBlock newSack = ok self3) :
-      AcceptAckAck self2 seg ecn eceBlock newSack ack self3
-  /-- Neither an advancing ACK nor an eligible duplicate ACK: keeps `self2`. -/
+      (dup_ok : arrive.Conn.duplicate iR iM eR eM self2 seg eceBlock newSack = ok self3) :
+      AcceptAckAck self self2 seg sackLen ecn eceBlock newSack ack self3
+  /-- Neither an advancing ACK nor one that `duplicate` handles: keeps `self2`. -/
   | keep
       (not_advancing : ack ≤ self2.incarnation.send.una ∨ self2.incarnation.send.max < ack)
-      (not_dup : ack ≠ self2.incarnation.send.una ∨ seg.text ≠ 0#usize ∨
-        (seg.flags &&& arrive.FIN) ≠ 0#u8 ∨
+      (not_dup : ack ≠ self2.incarnation.send.una ∨ ¬ TellsOfLoss self seg sackLen ∨
         self2.incarnation.send.max ≤ self2.incarnation.send.una ∨
         self2.incarnation.send.una ≤ self2.incarnation.send.iss) :
-      AcceptAckAck self2 seg ecn eceBlock newSack ack self2
+      AcceptAckAck self self2 seg sackLen ecn eceBlock newSack ack self2
 
 /-- Optional SACK recovery entry after processing the ACK. -/
 inductive AcceptAckRecovery (self self2 self3 : conn.Conn B E) (sackLen : U8) (ack : U64)
@@ -233,7 +237,7 @@ inductive AcceptAckRun (self : conn.Conn B E) (seg : arrive.Seg)
       (not_time_wait : self.incarnation.state ≠ conn.State.TimeWait)
       (sack_step : AcceptAckSack iR iM eR eM self sack sackLen ack offered self1 newSack)
       (ece_step : AcceptAckEce iR iM eR eM self1 seg self2 eceBlock)
-      (ack_step : AcceptAckAck iR iM eR eM self2 seg self1.incarnation.ecn eceBlock
+      (ack_step : AcceptAckAck iR iM eR eM self self2 seg sackLen self1.incarnation.ecn eceBlock
         newSack ack self3)
       (recovery_step : AcceptAckRecovery iR iM eR eM self self2 self3 sackLen ack
         eceBlock newSack self4)
@@ -322,17 +326,25 @@ private def eceBody (self1 : conn.Conn B E) (eceBlock : Bool) : Result (conn.Con
   if eceBlock then arrive.Conn.handle_ece iR iM eR eM self1
   else ok self1
 
-private def ackBody (self2 : conn.Conn B E) (seg : arrive.Seg) (ecn : conn.EcnState)
+private def tellsFlag (self : conn.Conn B E) (seg : arrive.Seg) (sackLen : U8) : Bool :=
+  ((sackLen > 0#u8) && isSackOn self.incarnation.agreed.sack) ||
+    ((seg.text = 0#usize) && (¬ ((seg.flags &&& arrive.FIN) != 0#u8)))
+
+private theorem tellsFlag_iff (self : conn.Conn B E) (seg : arrive.Seg) (sackLen : U8) :
+    tellsFlag self seg sackLen = true ↔ TellsOfLoss self seg sackLen := by
+  simp only [tellsFlag, TellsOfLoss, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+    isSackOn_true_iff, Bool.not_eq_true, bne_eq_false_iff_eq, gt_iff_lt]
+
+private def ackBody (self self2 : conn.Conn B E) (seg : arrive.Seg) (sackLen : U8) (ecn : conn.EcnState)
     (eceBlock newSack : Bool) (ack : U64) : Result (conn.Conn B E) :=
   if (self2.incarnation.send.una < ack) && (ack <= self2.incarnation.send.max) then do
     let advanced ← arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps eceBlock
     ok (startEceHold ecn eceBlock advanced)
   else
-    if ((((ack = self2.incarnation.send.una) && (seg.text = 0#usize)) &&
-        (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) &&
+    if (((ack = self2.incarnation.send.una) && tellsFlag self seg sackLen) &&
         (self2.incarnation.send.max > self2.incarnation.send.una)) &&
         (self2.incarnation.send.una > self2.incarnation.send.iss) then
-      arrive.Conn.duplicate iR iM eR eM self2 seg.window eceBlock newSack
+      arrive.Conn.duplicate iR iM eR eM self2 seg eceBlock newSack
     else ok self2
 
 private def recoveryBody (self self2 self3 : conn.Conn B E) (sackLen : U8) (ack : U64)
@@ -372,7 +384,7 @@ private def body (self : conn.Conn B E) (seg : arrive.Seg)
   else do
     let (self1, newSack) ← sackBody iR iM eR eM self sack sackLen ack offered
     let self2 ← eceBody iR iM eR eM self1 (eceFlag self1 seg.flags)
-    let self3 ← ackBody iR iM eR eM self2 seg self1.incarnation.ecn
+    let self3 ← ackBody iR iM eR eM self self2 seg sackLen self1.incarnation.ecn
         (eceFlag self1 seg.flags) newSack ack
     let self4 ← recoveryBody iR iM eR eM self self2 self3 sackLen ack (eceFlag self1 seg.flags) newSack
     let self5 ← windowBody iR iM eR eM self2 self4 seg ack offered
@@ -438,7 +450,7 @@ private theorem accept_ack_body (self : conn.Conn B E) (seg : arrive.Seg)
       (fun k => Std.bind (eceBody iR iM eR eM self1 (eceFlag self1 seg.flags)) k)
       (funext fun self2 => ?_)
     refine (congrArg (fun m => Std.bind m _)
-      (?_ : _ = ackBody iR iM eR eM self2 seg self1.incarnation.ecn
+      (?_ : _ = ackBody iR iM eR eM self self2 seg sackLen self1.incarnation.ecn
         (eceFlag self1 seg.flags) newSack ack)).trans ?_
     · unfold ackBody eceFlag
       by_cases hadv : ((self2.incarnation.send.una < ack) &&
@@ -449,8 +461,9 @@ private theorem accept_ack_body (self : conn.Conn B E) (seg : arrive.Seg)
           (funext fun advanced => start_ece_hold_eq iR iM eR eM _ (eceFlag self1 seg.flags) advanced)
       · simp only [hadv, Bool.false_eq_true, ↓reduceIte]
         rw [TcpLayerHas.has_eq, bind_ok]
+        rfl
     refine congrArg
-      (fun k => Std.bind (ackBody iR iM eR eM self2 seg self1.incarnation.ecn
+      (fun k => Std.bind (ackBody iR iM eR eM self self2 seg sackLen self1.incarnation.ecn
         (eceFlag self1 seg.flags) newSack ack) k)
       (funext fun self3 => ?_)
     refine (congrArg (fun m => Std.bind m _)
@@ -542,10 +555,10 @@ private theorem eceBody_iff (self1 : conn.Conn B E) (seg : arrive.Seg)
         (eceFlag_false_iff self1 seg.flags).mpr no_ece
       exact ⟨hf.symm, by simp only [Bool.false_eq_true, ↓reduceIte]⟩
 
-private theorem ackBody_iff (self2 : conn.Conn B E) (seg : arrive.Seg)
+private theorem ackBody_iff (self self2 : conn.Conn B E) (seg : arrive.Seg) (sackLen : U8)
     (ecn : conn.EcnState) (eceBlock newSack : Bool) (ack : U64) (self3 : conn.Conn B E) :
-    ackBody iR iM eR eM self2 seg ecn eceBlock newSack ack = ok self3 ↔
-      AcceptAckAck iR iM eR eM self2 seg ecn eceBlock newSack ack self3 := by
+    ackBody iR iM eR eM self self2 seg sackLen ecn eceBlock newSack ack = ok self3 ↔
+      AcceptAckAck iR iM eR eM self self2 seg sackLen ecn eceBlock newSack ack self3 := by
   unfold ackBody
   constructor
   · intro h
@@ -564,32 +577,23 @@ private theorem ackBody_iff (self2 : conn.Conn B E) (seg : arrive.Seg)
         · exact Or.inr (Nat.lt_of_not_le (hadv hgt))
         · exact Or.inl (Nat.le_of_not_lt hgt)
       by_cases hdup :
-          (((((ack = self2.incarnation.send.una) && (seg.text = 0#usize)) &&
-            (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) &&
+          ((((ack = self2.incarnation.send.una) && tellsFlag self seg sackLen) &&
             (self2.incarnation.send.max > self2.incarnation.send.una)) &&
             (self2.incarnation.send.una > self2.incarnation.send.iss)) = true
       · simp only [hdup, ↓reduceIte] at h
-        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true, bne_eq_false_iff_eq,
-          gt_iff_lt] at hdup
-        obtain ⟨⟨⟨⟨at_una, no_text⟩, no_fin⟩, in_flight⟩, synchronized⟩ := hdup
-        exact .duplicate at_una no_text no_fin in_flight synchronized h
+        simp only [Bool.and_eq_true, decide_eq_true_eq, gt_iff_lt, tellsFlag_iff] at hdup
+        obtain ⟨⟨⟨at_una, tells⟩, in_flight⟩, synchronized⟩ := hdup
+        exact .duplicate at_una tells in_flight synchronized h
       · simp only [hdup, Bool.false_eq_true, ↓reduceIte] at h
         cases ok_inj h
-        have hnot_dup : ack ≠ self2.incarnation.send.una ∨ seg.text ≠ 0#usize ∨
-            (seg.flags &&& arrive.FIN) ≠ 0#u8 ∨
+        have hnot_dup : ack ≠ self2.incarnation.send.una ∨ ¬ TellsOfLoss self seg sackLen ∨
             self2.incarnation.send.max ≤ self2.incarnation.send.una ∨
             self2.incarnation.send.una ≤ self2.incarnation.send.iss := by
-          simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true, bne_eq_false_iff_eq,
-            gt_iff_lt, not_and, not_lt] at hdup
-          by_cases h1 : ack = self2.incarnation.send.una
-          · by_cases h2 : seg.text = 0#usize
-            · by_cases h3 : (seg.flags &&& arrive.FIN) = 0#u8
-              · by_cases h4 : self2.incarnation.send.una < self2.incarnation.send.max
-                · exact Or.inr (Or.inr (Or.inr (Or.inr (hdup ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩))))
-                · exact Or.inr (Or.inr (Or.inr (Or.inl (Nat.le_of_not_lt h4))))
-              · exact Or.inr (Or.inr (Or.inl h3))
-            · exact Or.inr (Or.inl h2)
-          · exact Or.inl h1
+          simp only [Bool.and_eq_true, decide_eq_true_eq, gt_iff_lt, tellsFlag_iff] at hdup
+          by_contra known
+          simp only [not_or, ne_eq, not_not] at known
+          exact hdup ⟨⟨⟨known.1, known.2.1⟩, Nat.lt_of_not_le known.2.2.1⟩,
+            Nat.lt_of_not_le known.2.2.2⟩
         exact .keep hnot_adv hnot_dup
   · intro h
     cases h with
@@ -599,7 +603,7 @@ private theorem ackBody_iff (self2 : conn.Conn B E) (seg : arrive.Seg)
         simp only [Bool.and_eq_true, decide_eq_true_eq]
         exact ⟨gt_una, le_max⟩
       simp only [hadv, ↓reduceIte, advance_ok, bind_ok]
-    | duplicate at_una no_text no_fin in_flight synchronized dup_ok =>
+    | duplicate at_una tells in_flight synchronized dup_ok =>
       have hadv : ((self2.incarnation.send.una < ack) &&
           (ack <= self2.incarnation.send.max)) = false := by
         have hnot : ¬ (self2.incarnation.send.una < ack) := by
@@ -607,13 +611,11 @@ private theorem ackBody_iff (self2 : conn.Conn B E) (seg : arrive.Seg)
           exact Nat.lt_irrefl _
         simp [hnot]
       have hdup :
-          (((((ack = self2.incarnation.send.una) && (seg.text = 0#usize)) &&
-            (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) &&
+          ((((ack = self2.incarnation.send.una) && tellsFlag self seg sackLen) &&
             (self2.incarnation.send.max > self2.incarnation.send.una)) &&
             (self2.incarnation.send.una > self2.incarnation.send.iss)) = true := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true, bne_eq_false_iff_eq,
-          gt_iff_lt]
-        exact ⟨⟨⟨⟨at_una, no_text⟩, no_fin⟩, in_flight⟩, synchronized⟩
+        simp only [Bool.and_eq_true, decide_eq_true_eq, gt_iff_lt, tellsFlag_iff]
+        exact ⟨⟨⟨at_una, tells⟩, in_flight⟩, synchronized⟩
       simp only [hadv, Bool.false_eq_true, ↓reduceIte, hdup, dup_ok]
     | keep not_advancing not_dup =>
       have hadv : ((self2.incarnation.send.una < ack) &&
@@ -622,16 +624,14 @@ private theorem ackBody_iff (self2 : conn.Conn B E) (seg : arrive.Seg)
         · simp [Nat.not_lt_of_le hle]
         · simp [Nat.not_le_of_gt hlt]
       have hdup :
-          (((((ack = self2.incarnation.send.una) && (seg.text = 0#usize)) &&
-            (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) &&
+          ((((ack = self2.incarnation.send.una) && tellsFlag self seg sackLen) &&
             (self2.incarnation.send.max > self2.incarnation.send.una)) &&
             (self2.incarnation.send.una > self2.incarnation.send.iss)) = false := by
-        rcases not_dup with h1 | h2 | h3 | h4 | h5
-        · simp [h1]
-        · simp [h2]
-        · simp [h3]
-        · simp [Nat.not_lt_of_le h4]
-        · simp [Nat.not_lt_of_le h5]
+        rcases not_dup with elsewhere | silent | idle | opening
+        · simp [elsewhere]
+        · simp [Bool.eq_false_iff.mpr (mt (tellsFlag_iff self seg sackLen).mp silent)]
+        · simp [Nat.not_lt_of_le idle]
+        · simp [Nat.not_lt_of_le opening]
       simp only [hadv, hdup, Bool.false_eq_true, ↓reduceIte]
 
 private theorem recoveryBody_iff (self self2 self3 : conn.Conn B E) (sackLen : U8) (ack : U64)
@@ -794,7 +794,7 @@ theorem accept_ack_to_run {self : conn.Conn B E} {seg : arrive.Seg}
     exact .active offered_ok not_tw
       ((sackBody_iff iR iM eR eM self sack sackLen ack offered self1 newSack).mp hsack)
       ((eceBody_iff iR iM eR eM self1 seg self2 _).mp ⟨rfl, hece⟩)
-      ((ackBody_iff iR iM eR eM self2 seg _ _ newSack ack self3).mp hack)
+      ((ackBody_iff iR iM eR eM self self2 seg sackLen _ _ newSack ack self3).mp hack)
       ((recoveryBody_iff iR iM eR eM self self2 self3 sackLen ack _ newSack self4).mp hrec)
       ((windowBody_iff iR iM eR eM self2 self4 seg ack offered self5).mp hwin)
       ((zwpBody_iff iR iM eR eM self4 (resendIntoClosed self5) self6).mp hzwp)
@@ -824,7 +824,7 @@ theorem accept_ack_of_run {self : conn.Conn B E} {seg : arrive.Seg}
       (isTimeWait_false_iff self.incarnation.state).mpr not_time_wait
     have hsack := (sackBody_iff iR iM eR eM self sack sackLen ack offered self1 newSack).mpr sack_step
     obtain ⟨hece_flag, hece⟩ := (eceBody_iff iR iM eR eM self1 seg self2 eceBlock).mpr ece_step
-    have hack := (ackBody_iff iR iM eR eM self2 seg _ eceBlock newSack ack self3).mpr ack_step
+    have hack := (ackBody_iff iR iM eR eM self self2 seg sackLen _ eceBlock newSack ack self3).mpr ack_step
     have hrec :=
       (recoveryBody_iff iR iM eR eM self self2 self3 sackLen ack eceBlock newSack self4).mpr recovery_step
     have hwin := (windowBody_iff iR iM eR eM self2 self4 seg ack offered self5).mpr window_step
@@ -909,12 +909,12 @@ theorem AcceptAckEce.det {self1 : conn.Conn B E} {seg : arrive.Seg}
   exact ⟨ok_inj (hb1.symm.trans hb2), rfl⟩
 
 /-- Every run of `AcceptAckAck` yields the same connection. -/
-theorem AcceptAckAck.det {self2 : conn.Conn B E} {seg : arrive.Seg}
+theorem AcceptAckAck.det {self self2 : conn.Conn B E} {seg : arrive.Seg} {sackLen : U8}
     {ecn : conn.EcnState} {eceBlock newSack : Bool} {ack : U64} {out1 out2 : conn.Conn B E}
-    (h1 : AcceptAckAck iR iM eR eM self2 seg ecn eceBlock newSack ack out1)
-    (h2 : AcceptAckAck iR iM eR eM self2 seg ecn eceBlock newSack ack out2) : out1 = out2 :=
-  ok_inj (((ackBody_iff iR iM eR eM self2 seg ecn eceBlock newSack ack out1).mpr h1).symm.trans
-    ((ackBody_iff iR iM eR eM self2 seg ecn eceBlock newSack ack out2).mpr h2))
+    (h1 : AcceptAckAck iR iM eR eM self self2 seg sackLen ecn eceBlock newSack ack out1)
+    (h2 : AcceptAckAck iR iM eR eM self self2 seg sackLen ecn eceBlock newSack ack out2) : out1 = out2 :=
+  ok_inj (((ackBody_iff iR iM eR eM self self2 seg sackLen ecn eceBlock newSack ack out1).mpr h1).symm.trans
+    ((ackBody_iff iR iM eR eM self self2 seg sackLen ecn eceBlock newSack ack out2).mpr h2))
 
 /-- Every run of `AcceptAckRecovery` yields the same connection. -/
 theorem AcceptAckRecovery.det {self self2 self3 : conn.Conn B E} {sackLen : U8}

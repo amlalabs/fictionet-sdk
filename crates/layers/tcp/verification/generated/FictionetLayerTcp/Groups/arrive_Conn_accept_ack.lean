@@ -202,14 +202,14 @@ def arrive.Conn.accept_ack
       else
         do
         let b4 ← arrive.has seg.flags arrive.FIN
-        if ((((ack = self2.incarnation.send.una) && (seg.text = 0#usize)) &&
-          (¬ b4)) && (self2.incarnation.send.max >
-          self2.incarnation.send.una)) && (self2.incarnation.send.una >
+        if (((ack = self2.incarnation.send.una) && (((sack_len > 0#u8) && b1)
+          || ((seg.text = 0#usize) && (¬ b4)))) && (self2.incarnation.send.max
+          > self2.incarnation.send.una)) && (self2.incarnation.send.una >
           self2.incarnation.send.iss)
         then
           arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self2 seg.window (b2 && b3) new_sack
+            coreconvertAsMutESliceRunInst self2 seg (b2 && b3) new_sack
         else ok self2
     let self4 ←
       if (sack_len > 0#u8) && b1
