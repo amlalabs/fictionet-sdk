@@ -3419,7 +3419,8 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
             // both past the ISN.
             let mut data: Vec<&Tcp> = Vec::new();
             let (mut window_open, mut una, mut max_wnd) = (true, None::<u32>, 0u32);
-            let (mut cover, mut edge, mut recent) = (1u32, None::<u32>, None::<u32>);
+            let (mut cover, mut acked) = (1u32, 1u32);
+            let (mut edge, mut recent) = (None::<u32>, None::<u32>);
             for (_, d, sent, _, t) in &segs {
                 let delivered = !*sent && *d == sender && mine(t);
                 if delivered && !t.payload.is_empty() && window_open {
@@ -3435,15 +3436,17 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                     {
                         let end = from.saturating_add(t.payload.len() as u32);
                         let end = edge.map_or(end, |e| end.min(e));
-                        if end > cover {
-                            cover = end;
+                        // Every copy is owed an ACK until one came.
+                        if end > acked {
                             data.push(t);
                         }
+                        cover = cover.max(end);
                     }
                 }
                 if *sent && *d != sender && (t.dport, t.sport) == sp && t.has(flag::ACK) {
                     window_open = t.window > 0;
                     if let Some(ack) = rel(t.ack, isn) {
+                        acked = acked.max(ack);
                         cover = cover.max(ack);
                         edge = edge.max(Some(ack.saturating_add(window(t, scales.1))));
                     }
@@ -6645,6 +6648,37 @@ mod tests {
         ));
         let found = rules(&s, &outcome(&s, events, log));
         assert!(!found.contains(&"seq-wrap-stall"), "{found:?}");
+    }
+
+    #[test]
+    fn a_copy_with_a_wrapped_timestamp_is_owed_an_ack_as_the_first_was() {
+        // 100494 (smol>formal): the text came before the timestamp wrapped
+        // and again after it, and no ACK of it was ever sent.
+        let mut s = plain();
+        s.conns[0].extra.wrap[1] = Some(super::super::plan::Wrap {
+            seq_before: None,
+            ts_before: Some(256),
+        });
+        let log = EdgeLog {
+            shift: [(None, None), (None, Some(7))],
+            ..EdgeLog::default()
+        };
+        let base = 0u32.wrapping_sub(256);
+        let (from, back, ack) = (Direction::In, Direction::Out, flag::ACK);
+        let stall = |acked: u32| {
+            let events = vec![
+                ev_ts(&s, 0, from, true, 5, 0, flag::SYN, 0, (base, 0)),
+                ev_ts(&s, 1, back, true, 900, 6, flag::SYN | ack, 0, (1, base)),
+                ev_ts(&s, 2, from, false, 6, 901, ack, 100, (base + 1, 1)),
+                ev_ts(&s, 3, back, true, 901, acked, ack, 0, (2, base)),
+                ev_ts(&s, 4, from, true, 6, 901, ack, 100, (10, 1)),
+                ev_ts(&s, 5, from, false, 6, 901, ack, 100, (10, 1)),
+                ev_ts(&s, 6, back, true, 901, acked, ack, 0, (3, base)),
+            ];
+            rules(&s, &outcome(&s, events, log.clone())).contains(&"ts-wrap-stall")
+        };
+        assert!(stall(6));
+        assert!(!stall(106), "control: acknowledged");
     }
 
     #[test]
