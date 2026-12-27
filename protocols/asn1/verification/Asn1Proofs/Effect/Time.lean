@@ -117,11 +117,16 @@ theorem clock_finish_effect (clock day days : U64) (utc : Bool) :
           by_cases hu1439 : u = 1439#u64
           · have ⟨h23, m59⟩ := hiff.mp hu1439
             by_cases hdd : day = days
-            · have hyes : clock.val / 10000 ≤ 23 ∧ clock.val / 100 % 100 ≤ 59 ∧
+            · have htail : clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59 ∧ day = days :=
+                ⟨h23, m59, hdd⟩
+              have hleap : utc = false ∧ clock.val % 100 = 60 ∧
+                  clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59 ∧ day = days :=
+                ⟨hutcF, by omega, htail⟩
+              have hyes : clock.val / 10000 ≤ 23 ∧ clock.val / 100 % 100 ≤ 59 ∧
                   (clock.val % 100 < 60 ∨ (utc = false ∧ clock.val % 100 = 60 ∧
                     clock.val / 10000 = 23 ∧ clock.val / 100 % 100 = 59 ∧ day = days)) :=
-                ⟨by omega, by omega, Or.inr ⟨hutcF, by omega, ⟨h23, m59, hdd⟩⟩⟩
-              simp only [hyes, ↓reduceIte]
+                ⟨by omega, by omega, Or.inr hleap⟩
+              simp only [hyes, and_self, ↓reduceIte]
               simp only [hu1439, hdd, ↓reduceIte]
             · have hno : ¬ (clock.val / 10000 ≤ 23 ∧ clock.val / 100 % 100 ≤ 59 ∧
                   (clock.val % 100 < 60 ∨ (utc = false ∧ clock.val % 100 = 60 ∧
