@@ -11,6 +11,7 @@ public import FictionetEngineDns.Groups.responder_store_DS
 public import FictionetEngineDns.Groups.responder_Refusal
 public import FictionetEngineDns.Groups.responder_store_Server_ds_below_loop
 public import FictionetEngineDns.Groups.responder_store_Server_is_cut
+public import FictionetEngineDns.Groups.responder_store_Server_dname_at_cut
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,19 +42,23 @@ def responder.store.Server.delegation_ok
   (x : Slice Std.U8) (kind : Std.U16) :
   Result (core.result.Result Unit responder.Refusal)
   := do
-  let b ← responder.store.Server.is_cut MemoryInst self zone x
-  if (kind = responder.store.DS) && (¬ b)
-  then ok (core.result.Result.Err responder.Refusal.Outside)
+  let b ← responder.store.Server.dname_at_cut MemoryInst self zone x kind
+  if b
+  then ok (core.result.Result.Err responder.Refusal.Conflict)
   else
-    if kind = responder.store.NS
-    then
-      let zr ← responder.store.Server.zone MemoryInst self zone
-      let s ← responder.store.Server.octets MemoryInst self
-      let b1 ← responder.names.strictly_below x 0#usize s zr.origin
-      let b2 ← responder.store.Server.ds_below MemoryInst self zone x
-      if b1 && b2
-      then ok (core.result.Result.Err responder.Refusal.Conflict)
+    let b1 ← responder.store.Server.is_cut MemoryInst self zone x
+    if (kind = responder.store.DS) && (¬ b1)
+    then ok (core.result.Result.Err responder.Refusal.Outside)
+    else
+      if kind = responder.store.NS
+      then
+        let zr ← responder.store.Server.zone MemoryInst self zone
+        let s ← responder.store.Server.octets MemoryInst self
+        let b2 ← responder.names.strictly_below x 0#usize s zr.origin
+        let b3 ← responder.store.Server.ds_below MemoryInst self zone x
+        if b2 && b3
+        then ok (core.result.Result.Err responder.Refusal.Conflict)
+        else ok (core.result.Result.Ok ())
       else ok (core.result.Result.Ok ())
-    else ok (core.result.Result.Ok ())
 
 end fictionet_engine_dns
