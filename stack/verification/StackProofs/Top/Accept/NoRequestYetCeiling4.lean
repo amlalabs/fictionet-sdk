@@ -24,7 +24,7 @@ private theorem calls_step_clock_le {c : _root_.Link.Calls.Config}
   have h := LinkLayerTop.step_clock step
   cases ht : (_root_.Link.Calls.rfc c).time e <;> (rw [ht] at h; omega)
 
-private theorem step_asked {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
+private theorem step_asked_now {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
     {e : _root_.Link.Calls.Ev} (step : _root_.Link.Calls.Step c q e q')
     (told : ∀ why dropped, e ≠ .deviceRefusedOwn why dropped)
     {row : _root_.Link.Bytes × Nat} (mem : row ∈ q'.arp.asked) :
@@ -60,21 +60,21 @@ private theorem runs_asked {c : _root_.Link.Calls.Config} {log : List LinkEvent}
       obtain ⟨-, _, took, rfl⟩ := step
       intro row mem
       have le := calls_step_clock_le took
-      rcases step_asked took (fun why dropped is => told why dropped (by simp [is])) mem with old | ⟨ether, same⟩
+      rcases step_asked_now took (fun why dropped is => told why dropped (by simp [is])) mem with old | ⟨ether, same⟩
       · exact ⟨(before row old).1, (before row old).2.trans le⟩
       · exact ⟨ether, same.le⟩
     | address4 _ =>
       obtain ⟨_, took, rfl⟩ := step
       intro row mem
       have le := calls_step_clock_le took
-      rcases step_asked took nofun mem with old | ⟨ether, same⟩
+      rcases step_asked_now took nofun mem with old | ⟨ether, same⟩
       · exact ⟨(before row old).1, (before row old).2.trans le⟩
       · exact ⟨ether, same.le⟩
     | address6 _ _ _ _ =>
       obtain ⟨_, took, rfl⟩ := step
       intro row mem
       have le := calls_step_clock_le took
-      rcases step_asked took nofun mem with old | ⟨ether, same⟩
+      rcases step_asked_now took nofun mem with old | ⟨ether, same⟩
       · exact ⟨(before row old).1, (before row old).2.trans le⟩
       · exact ⟨ether, same.le⟩
     | broadcasts _ | station _ | neighbour _ _ =>
