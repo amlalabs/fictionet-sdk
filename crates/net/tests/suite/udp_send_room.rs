@@ -1,6 +1,7 @@
-//! The send queue of a UDP socket has room for a datagram whenever twice its
-//! octets are free, wherever the free octets lie: `WouldBlock` is for a
-//! queue with as many datagrams as it holds, or without that room.
+//! The send and receive queues of a UDP socket have room for a datagram
+//! whenever twice its octets are free, wherever the free octets lie:
+//! `WouldBlock` on send, or a drop on receive, is for a queue with as many
+//! datagrams as it holds, or without that room.
 
 use std::collections::VecDeque;
 
@@ -9,17 +10,20 @@ use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Error, Limits, Net, OwnedNet, UdpSocket};
 
-/// A bare IP link that takes `room` more packets and keeps them.
+/// A bare IP link that delivers one arriving packet and takes `room` more
+/// outgoing packets.
 #[derive(Default)]
 struct Link {
     room: usize,
+    arrives: Option<Vec<u8>>,
     frame: Vec<u8>,
     sent: Vec<Vec<u8>>,
 }
 
 impl Device for Link {
     fn receive(&mut self, _: Instant) -> Option<&[u8]> {
-        None
+        self.frame = self.arrives.take()?;
+        Some(&self.frame)
     }
     fn release(&mut self) {}
     fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
@@ -218,4 +222,77 @@ fn a_place_refused_leaves_the_one_before() {
     host.queued.push_back(vec![0xcc; 15 * UNIT]);
     host.poll(ENTRIES);
     assert!(host.queued.is_empty());
+}
+
+/// A UDP datagram from the peer with `data`, without a checksum, in an IPv4
+/// packet.
+fn arrival(data: &[u8]) -> Vec<u8> {
+    let udp = u16::try_from(8 + data.len()).unwrap();
+    let mut p = vec![0x45, 0];
+    p.extend((20 + udp).to_be_bytes());
+    p.extend([0, 0, 0, 0, 64, 17, 0, 0, 10, 0, 0, 2, 10, 0, 0, 1]);
+    let mut sum: u32 = p
+        .chunks(2)
+        .map(|c| u32::from(u16::from_be_bytes([c[0], c[1]])))
+        .sum();
+    while sum > 0xffff {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    p[10..12].copy_from_slice(&(!u16::try_from(sum).unwrap()).to_be_bytes());
+    p.extend(2000u16.to_be_bytes());
+    p.extend(1000u16.to_be_bytes());
+    p.extend(udp.to_be_bytes());
+    p.extend([0, 0]);
+    p.extend(data);
+    p
+}
+
+#[test]
+fn a_receive_queue_drops_only_without_room() {
+    let mut host = Host::new();
+    let mut random = 7u64;
+    let mut draw = |below: u64| {
+        random = random.wrapping_mul(0x5851_f42d_4c95_7f2d).wrapping_add(1);
+        usize::try_from((random >> 33) % below).unwrap()
+    };
+    let (mut took, mut dropped, mut wrongly) = (0, 0, Vec::new());
+    for step in 0..20_000 {
+        if draw(3) == 0 {
+            let mut udp = host.net.udp_mut(&host.socket);
+            let mut data = vec![0; OCTETS];
+            match (udp.recv_from(&mut data), host.queued.pop_front()) {
+                (Ok((len, _)), Some(oldest)) => assert_eq!(data[..len], oldest[..]),
+                (Err(Error::WouldBlock), None) => {}
+                (got, held) => panic!("{step}: {got:?} for {held:?}"),
+            }
+            continue;
+        }
+        let bound = [3, 300, 900, 1472][draw(4)];
+        let len = 1 + draw(bound);
+        host.next = host.next.wrapping_add(1);
+        let data = vec![host.next; len];
+        let room = host.has_room(len);
+        let before = host.net.udp(&host.socket).status().unwrap().recv_queue;
+        host.link.arrives = Some(arrival(&data));
+        host.net
+            .poll(Instant::from_millis(host.now), &mut host.link);
+        host.now += 1;
+        let after = host.net.udp(&host.socket).status().unwrap().recv_queue;
+        if after > before {
+            took += 1;
+            host.queued.push_back(data);
+        } else {
+            dropped += 1;
+            if room {
+                wrongly.push((step, len));
+            }
+        }
+    }
+    assert!(took > 1000 && dropped > 1000, "{took} {dropped}");
+    assert_eq!(
+        wrongly.len(),
+        0,
+        "of {dropped}, the first: {:?}",
+        wrongly[0]
+    );
 }

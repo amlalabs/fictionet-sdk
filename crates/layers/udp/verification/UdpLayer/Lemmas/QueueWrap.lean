@@ -394,4 +394,102 @@ theorem ready_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
       rw [out.tail, size] at layout
       exact UdpRing.packed_of_end layout
 
+/-- What `wrap_runs` leaves on a queue whose active slots hold offsets within
+`pay`, with `m0` at `q.start` and `m0.offset ≤ q.tail`: every active entry's
+offset increases by `gap = pay.length - q.tail`, and the octets from
+`m0.offset` to `q.tail` move `gap` further on. -/
+structure WrapRawOut (q : Queue M P) (met : Slice Meta) (pay : Slice U8) (m0 : Meta) (gap : Nat)
+    (q' : Queue M P) (met' : Slice Meta) (pay' : Slice U8) : Prop where
+  /-- The call. -/
+  call : Queue.wrap_runs refM mutM refP mutP q = ok q'
+  /-- The octets that were free after the tail. -/
+  gap_val : q.tail.val + gap = pay.length
+  /-- The entries after. -/
+  hmeta : refM.as_ref q'.meta = ok met'
+  /-- The octets after. -/
+  hpay : refP.as_ref q'.payload = ok pay'
+  /-- As many entry slots. -/
+  met_len : met'.length = met.length
+  /-- The start is unchanged. -/
+  start : q'.start = q.start
+  /-- The entry count is unchanged. -/
+  len : q'.len = q.len
+  /-- The tail reaches the end of the octets. -/
+  tail : q'.tail.val = pay.length
+  /-- The octets from `m0.offset` to the tail are `gap` further on. -/
+  octets : UdpRing.MovedFrom gap q.tail.val m0.offset.val pay.val pay'.val
+  /-- Every active entry is moved by `gap`. -/
+  slots : ∀ j, j < q.len.val → ∀ old ∈ met.val[(q.start.val + j) % met.length]?,
+    met'.val[(q.start.val + j) % met.length]? = some (moved gap old)
+  /-- When no gap was free after the tail, nothing moved. -/
+  unchanged : gap = 0 → met' = met ∧ pay' = pay
+
+/-- `wrap_runs` moves the octets from `m0.offset` to `q.tail` and shifts every
+active entry's offset by `pay.length - q.tail`. -/
+theorem wrap_runs_raw (hM : Lawful refM mutM) (hP : Lawful refP mutP)
+    {q : Queue M P} {met : Slice Meta} {pay : Slice U8} {m0 : Meta}
+    (hm : refM.as_ref q.meta = ok met) (hp : refP.as_ref q.payload = ok pay)
+    (hent : 0 < met.length) (hlen : q.len.val ≤ met.length) (hst : q.start.val < met.length)
+    (htail : q.tail.val ≤ pay.length)
+    (hfitP : pay.length + pay.length ≤ Usize.max) (hfitM : met.length + met.length ≤ Usize.max)
+    (hfirst_mem : met.val[q.start.val]? = some m0) (hunwrapped : m0.offset.val ≤ q.tail.val)
+    (hoffs : ∀ j, j < q.len.val → ∀ m ∈ met.val[(q.start.val + j) % met.length]?, m.offset.val ≤ pay.length) :
+    ∃ gap q' met' pay', WrapRawOut refM mutM refP mutP q met pay m0 gap q' met' pay' := by
+  have capVal := slice_len_val pay
+  have entriesVal := slice_len_val met
+  obtain ⟨gap, hgap, gapVal⟩ := ok_of_spec (Usize.sub_spec (x := Slice.len pay) (y := q.tail) (by omega))
+  have gapIs : gap.val = pay.length - q.tail.val := by rw [gapVal.1, capVal]
+  by_cases none_ : gap = 0#usize
+  · have noGap : pay.length = q.tail.val := by
+      have : gap.val = 0 := by rw [none_]; rfl
+      omega
+    refine ⟨0, q, met, pay, ?_, noGap.symm, hm, hp, rfl, rfl, rfl, noGap.symm,
+      ⟨rfl, fun _ _ => rfl, fun _ _ _ => rfl⟩, fun j _ old hold => by rw [moved_zero]; exact hold,
+      fun _ => ⟨rfl, rfl⟩⟩
+    unfold Queue.wrap_runs
+    simp [hp, hgap, none_]
+  have gapPos : 0 < gap.val := by
+    rcases Nat.eq_zero_or_pos gap.val with h | h
+    · exact absurd (UScalar.eq_of_val_eq h) none_
+    · exact h
+  have hfirst : Slice.index_usize met q.start = ok m0 := by
+    obtain ⟨m, hmi, mVal⟩ := ok_of_spec (Slice.index_usize_spec met q.start hst)
+    rw [List.getElem?_eq_getElem hst, Option.some.injEq] at hfirst_mem
+    rw [hmi, mVal]
+    exact congrArg ok hfirst_mem
+  obtain ⟨t', pay', moving, read', octets⟩ := move_octets_loop_spec refP mutP hP gap m0.offset q.tail.val pay.val
+    gapPos (by show _ ≤ pay.length; omega) _ q.tail q.payload pay rfl hunwrapped (le_refl _) hp
+    ⟨rfl, fun _ _ => rfl, fun _ _ _ => by omega⟩
+  let es : List Meta := (List.range q.len.val).map fun j => met.val[(q.start.val + j) % met.length]'(Nat.mod_lt _ hent)
+  have hes : es.length = q.len.val := by simp [es]
+  have inside : ∀ e ∈ es, e.offset.val + gap.val ≤ Usize.max := by
+    intro e he
+    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp he
+    rw [List.mem_range] at hj
+    have hlt := Nat.mod_lt (q.start.val + j) hent
+    have := hoffs j hj _ (by rw [List.getElem?_eq_getElem hlt]; rfl)
+    omega
+  obtain ⟨metas', met', naming⟩ := wrap_loop_spec refM mutM hM gap q.start q.len (Slice.len met)
+    (by rw [entriesVal]; exact hent) (by rw [entriesVal]; exact hlen) (by rw [entriesVal]; exact hst)
+    (by rw [entriesVal]; exact hfitM) es hes inside _ 0#usize q.meta met rfl (Nat.zero_le _) hm entriesVal.symm
+    (fun j hj _ => by
+      have hj' : j < q.len.val := by omega
+      rw [entriesVal, List.getElem?_eq_getElem (Nat.mod_lt _ hent)]
+      simp [es, List.getElem_map, List.getElem_range])
+  obtain ⟨last, hlast, lastVal⟩ := ok_of_spec (Usize.add_spec (x := q.tail) (y := gap) (by omega))
+  have lastIs : last.val = pay.length := by omega
+  refine ⟨gap.val, { q with «meta» := metas', payload := t', tail := last }, met', pay', ?_, by omega,
+    naming.metas, read', naming.length, rfl, rfl, lastIs, octets, fun j hj old hold => ?_,
+    fun h0 => absurd h0 (Nat.ne_of_gt gapPos)⟩
+  · unfold Queue.wrap_runs Queue.move_octets
+    simp only [hp, Std.bind_ok, hgap, none_, ↓reduceIte, hm, hfirst, moving, naming.call, hlast]
+  · have hlt := Nat.mod_lt (q.start.val + j) hent
+    have hje : j < es.length := by omega
+    have hold' : es[j]'hje = old := by
+      rw [List.getElem?_eq_getElem hlt, Option.mem_def, Option.some.injEq] at hold
+      simpa [es, List.getElem_map, List.getElem_range] using hold
+    have ha := naming.after j hje (Nat.zero_le _)
+    rw [entriesVal, hold'] at ha
+    exact ha
+
 end UdpQueue

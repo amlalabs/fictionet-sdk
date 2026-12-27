@@ -95,10 +95,11 @@ inductive QueuePushPartsRun {M P : Type}
       (total_run : TotalRun (Slice.len s_pay) (Slice.len first) (Slice.len second) (some len))
       (place_run : QueuePlaceRun refM refP q len none) :
       QueuePushPartsRun refM mutM refP mutP q m first second false q
-  /-- Both parts are copied and the metadata entry is recorded. -/
-  | pushed {len at_ next1 : Usize} {q2 q' : Queue M P}
+  /-- Existing runs wrap when needed, both parts are copied and the metadata entry is recorded. -/
+  | pushed {len at_ next1 : Usize} {ready q2 q' : Queue M P}
       (placement : QueuePushPlacement refM refP q first second len at_)
-      (writes : QueuePushWrites mutP q at_ first second next1 q2)
+      (wrap : (if at_ < q.tail then Queue.wrap_runs refM mutM refP mutP q else ok q) = ok ready)
+      (writes : QueuePushWrites mutP ready at_ first second next1 q2)
       (commit : QueuePushCommit refM mutM q2 at_ len next1 m q') :
       QueuePushPartsRun refM mutM refP mutP q m first second true q'
 
@@ -128,7 +129,8 @@ theorem queue_push_parts_to_run {M P : Type}
       obtain ⟨rfl, rfl⟩ := h3
       exact .place_none hpay hrtot hrplace
     | some at_ =>
-      obtain ⟨⟨next, q1⟩, hput1, h4⟩ := Library.bind_ok_inv h3
+      obtain ⟨ready, hwrap_runs, h3'⟩ := Library.bind_ok_inv h3
+      obtain ⟨⟨next, q1⟩, hput1, h4⟩ := Library.bind_ok_inv h3'
       have hrput1 := queue_put_to_run hput1
       simp only [uncurry_apply_pair] at h4
       obtain ⟨⟨next1, q2⟩, hput2, h5⟩ := Library.bind_ok_inv h4
@@ -144,7 +146,7 @@ theorem queue_push_parts_to_run {M P : Type}
       obtain ⟨new_len, hinc, hret⟩ := Library.bind_ok_inv h10
       simp only [Result.ok.injEq, Prod.mk.injEq] at hret
       obtain ⟨rfl, rfl⟩ := hret
-      exact .pushed (.mk hpay hrtot hrplace) (.mk hrput1 hrput2)
+      exact .pushed (.mk hpay hrtot hrplace) hwrap_runs (.mk hrput1 hrput2)
         (.mk (.mk hmeta hidx hrwrap) (.mk hmut hupd hinc))
 
 private theorem writes_eval {M P : Type}
@@ -268,9 +270,10 @@ theorem queue_push_parts_of_run {M P : Type}
     rw [total_of_run htot, bind_ok]
     dsimp only
     rw [queue_place_of_run hplace, bind_ok]
-  | .pushed (placement := hpl) (writes := hw) (commit := hc) =>
+  | .pushed (placement := hpl) (wrap := hwr) (writes := hw) (commit := hc) =>
     refine Eq.trans (placement_eval hpl) ?_
     dsimp only
+    rw [hwr, bind_ok]
     exact Eq.trans (writes_eval hw) (commit_eval hc)
 
 /-- `Queue::push_parts` returns `(ok_flag, q')` if and only if a `QueuePushPartsRun` yields it. -/

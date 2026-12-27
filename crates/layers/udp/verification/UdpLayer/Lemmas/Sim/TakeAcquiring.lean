@@ -387,7 +387,7 @@ theorem take_acquiring_sim
                                fun i hi hsi => by rw [hsame] at hsi; exact hgn i hi hsi, hperm⟩
           case boot => exact boot_same { mode := hB, ports := hBp, acquiring := hBa } rfl hsame
         · -- Delivered into `sj.rx`: `Sim` holds with `q.host.held ++ [⟨p, D, a.options, none⟩]`.
-          obtain ⟨⟨at', len, met', pay'⟩, hpq⟩ := htrue rfl
+          obtain ⟨⟨at', len, gap, met', pay'⟩, hpq⟩ := htrue rfl
           try dsimp only at hpq
           have hlenv := hpq.len_val
           have hpaylen := hpq.pay_len
@@ -476,22 +476,27 @@ theorem take_acquiring_sim
                 from rfl, hrow'] at hsi
               by_cases e : i = j
               · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-                refine { hrj with rx := ⟨es ++ [m1], met', pay', { view := hv', cap := (by rw [hpaylen]; exact hpaycap), datagrams := ?_, unbound := (fun h => absurd h hsj0), held := (fun _ => ?_) }⟩ }
+                refine { hrj with rx := ⟨es.map (moved gap) ++ [m1], met', pay', { view := hv', cap := (by rw [hpaylen]; exact hpaycap), datagrams := ?_, unbound := (fun h => absurd h hsj0), held := (fun _ => ?_) }⟩ }
                 · intro m' hm'
                   rcases List.mem_append.1 hm' with h1 | h2
-                  · exact hdg m' h1
+                  · obtain ⟨e', he', rfl⟩ := List.mem_map.1 h1
+                    obtain ⟨sp', ch', k', hda⟩ := hdg e' he'
+                    exact ⟨sp', ch', k', hda.entry, hda.options_le⟩
                   · rw [List.mem_singleton] at h2; subst h2
                     exact ⟨sp, ch, Slice.len opts,
                       { entry := rfl, options_le := by rw [slice_len_val, hlenv]; omega }⟩
                 · show (q.host.held ++ [(⟨p, D, a.options, none⟩ : Udp.Host.Held)]).filter
-                    (fun h => decide (h.port = p)) = (es ++ [m1]).map (heldOfEntry sj1 pay'.val)
+                    (fun h => decide (h.port = p)) = (es.map (moved gap) ++ [m1]).map (heldOfEntry sj1 pay'.val)
                   rw [List.filter_append, List.map_append, List.map_singleton, hnew_held,
                     hheld hsj0]
                   simp only [List.filter_cons, decide_true, ↓reduceIte, List.filter_nil]
                   congr 1
+                  rw [List.map_map]
                   apply List.map_congr_left
                   intro e' he'
+                  show heldOfEntry sj pay.val e' = heldOfEntry sj1 pay'.val (moved gap e')
                   simp only [heldOfEntry, sj1, portOfSock, hkeep e' he']
+                  rfl
               · rw [ite_eq_right e] at hsi
                 have hri := hg i si hi hsi
                 refine ⟨hri.handle, ?_, hri.tx⟩

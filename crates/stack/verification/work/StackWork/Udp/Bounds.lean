@@ -27,9 +27,10 @@ def answerBound : Nat := 1
 
 /-- `arrive`: a datagram is checked (one pass over its octets), its socket found
 (one scan of the rows) and its options and payload queued (one copy of
-each); an ICMP error is matched to the socket that sent the quoted datagram
+each, moving the row's waiting runs, `T` octets and `E` entries, at most once);
+an ICMP error is matched to the socket that sent the quoted datagram
 (one scan of the rows, one look-up of the source address). -/
-def arriveBound (n A L : Nat) : Nat := 6 * n + 3 * L + A + 300
+def arriveBound (n A T E L : Nat) : Nat := 6 * n + 3 * L + A + T * 4 + E * 8 + 300
 
 /-- `prepare`: up to three scans of the rows (deferral marks cleared, the next
 sender found, whether its datagram bootstraps). -/

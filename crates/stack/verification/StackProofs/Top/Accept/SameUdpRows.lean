@@ -80,18 +80,23 @@ theorem UdpHeadIs.grown {table table' : p.UdpTable} {h : sockets.UdpHandle} {d :
     (queue : ∀ slot row, slot.val = h.row.val → (udpRowsOf p.udp).row table.udp.rows slot = ok (some row) →
       ∃ row', (udpRowsOf p.udp).row table'.udp.rows slot = ok (some row') ∧
         UdpRxGrown (udpMemOf p.udp) row.rx row'.rx) : UdpHeadIs table' h d := by
-  obtain ⟨slot, row, _, m, rest, _, _, found, rfl⟩ := head
+  obtain ⟨slot, row, _, m, rest, _, pay₀, found, rfl⟩ := head
   obtain ⟨es', e', read, here, tag⟩ := entry
   obtain ⟨place, _⟩ := udp_selected found.rowOf
   obtain ⟨row', now, grown⟩ := queue slot row place found.read
-  obtain ⟨more, met, pay, view, octets⟩ := grown _ _ _ found.view
+  obtain ⟨old, more, met, pay, view, older⟩ := grown _ _ _ found.view
+  obtain ⟨m', rest', rfl, sameHead, -⟩ := List.map_eq_cons_iff.mp older
+  obtain ⟨hLocal, hRemote, hPort, hLen, hEntry, hData⟩ := UdpLayerTop.Waiting.mk.inj sameHead
+  have dg : ∃ sp ch k, UdpLayerSim.DatagramAt m' sp ch k := by
+    obtain ⟨sp, ch, k, dgm⟩ := found.datagram
+    exact ⟨sp, ch, k, hEntry.trans dgm.entry, by rw [hLen]; exact dgm.options_le⟩
   obtain ⟨_, back, again, access⟩ := p.storage.udpLayer.rows.1 table'.udp.rows slot
   obtain rfl := Library.ok_inj (again.symm.trans now)
-  refine ⟨slot, row', back, m, rest ++ more, met, pay, ⟨?_, now, access, view, found.datagram⟩, ?_⟩
+  refine ⟨slot, row', back, m', rest' ++ more, met, pay, ⟨?_, now, access, view, dg⟩, ?_⟩
   · rw [udpRow_of_eq read, here]
     simp only [tag, ↓reduceIte]
     exact congrArg (fun x => ok (core.result.Result.Ok x)) (UScalar.eq_of_val_eq (by rw [place]; scalar_tac))
-  · rw [udpReadOctets, udpReadOctets, octets m List.mem_cons_self]
+  · simp only [udpReadOctets, udpReadPeer, UdpLayerSim.optLen, hData, hEntry, hRemote, hPort, hLocal]
 
 theorem UdpHeadIs.same_rows {set set' : p.Sockets} (rows : SameUdpRows set set') {h : sockets.UdpHandle}
     {d : List U8 × sockets.udp.UdpTo} (head : UdpHeadIs set.udp h d) : UdpHeadIs set'.udp h d := by
