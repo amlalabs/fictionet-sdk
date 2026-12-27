@@ -45,12 +45,12 @@ theorem arrive_row_with_mtu_bounded {B E' : Type _}
     (i1 : core.convert.AsRef B (Slice Std.U8)) (i2 : core.convert.AsMut B (Slice Std.U8))
     (i3 : core.convert.AsRef E' (Slice fictionet_layer_tcp.assemble.Run))
     (i4 : core.convert.AsMut E' (Slice fictionet_layer_tcp.assemble.Run)) (row : fictionet_layer_tcp.conn.Conn B E')
-    (key : Array Std.U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (key : Array Std.U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : fictionet_layer_tcp.arrive.Seg) (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network)
     (source_port destination_port : Std.U16) (ce tw_offers : Bool) (now : Std.U64)
     (mtu : Std.U32) {R E F S V L : Nat} (hE : row.early.len.val ≤ E)
     (hR : row.sacked.len.val ≤ R) (hF : row.flight.len.val ≤ F) (hL : bytes.length ≤ L) :
-    Bounded (fictionet_layer_tcp.Counted.arrive_row_with_mtu i1 i2 i3 i4 row key decoded seg bytes network source_port
+    Bounded (fictionet_layer_tcp.Counted.arrive_row_with_mtu i1 i2 i3 i4 row key micros decoded seg bytes network source_port
       destination_port ce tw_offers now mtu) (arriveRowBound R E F S V L) :=
   (fictionet_layer_tcp.Counted.arrive_row_with_mtu.work i1 i2 i3 i4 row key decoded seg bytes network source_port
     destination_port ce tw_offers now mtu (E + 1) (R + 4) F L (by omega) (by omega) (by omega)
@@ -61,12 +61,12 @@ theorem arrive_row_with_bounded {B E' : Type _}
     (i1 : core.convert.AsRef B (Slice Std.U8)) (i2 : core.convert.AsMut B (Slice Std.U8))
     (i3 : core.convert.AsRef E' (Slice fictionet_layer_tcp.assemble.Run))
     (i4 : core.convert.AsMut E' (Slice fictionet_layer_tcp.assemble.Run)) (row : fictionet_layer_tcp.conn.Conn B E')
-    (key : Array Std.U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (key : Array Std.U8 32#usize) {micros : Std.U64} (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : fictionet_layer_tcp.arrive.Seg) (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network)
     (source_port destination_port : Std.U16) (ce tw_offers : Bool) (now : Std.U64)
     {R E F S V L : Nat} (hE : row.early.len.val ≤ E)
     (hR : row.sacked.len.val ≤ R) (hF : row.flight.len.val ≤ F) (hL : bytes.length ≤ L) :
-    Bounded (fictionet_layer_tcp.Counted.arrive_row_with i1 i2 i3 i4 row key decoded seg bytes network source_port
+    Bounded (fictionet_layer_tcp.Counted.arrive_row_with i1 i2 i3 i4 row key micros decoded seg bytes network source_port
       destination_port ce tw_offers now) (arriveRowBound R E F S V L) :=
   (fictionet_layer_tcp.Counted.arrive_row_with.work i1 i2 i3 i4 row key decoded seg bytes network source_port
     destination_port ce tw_offers now (E + 1) (R + 4) F L (by omega) (by omega) (by omega)
