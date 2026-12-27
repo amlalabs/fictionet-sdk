@@ -41,6 +41,8 @@ pub use fictionet_net as net;
 pub use fictionet_network as wire;
 pub use fictionet_pz as pz;
 pub use fictionet_simd as simd;
+#[cfg(feature = "rustls")]
+pub use fictionet_tls_rustls as tls_rustls;
 
 /// Parsers and encoders, one module per protocol message family.
 pub mod protocols {
@@ -93,6 +95,4 @@ pub mod engines {
     pub use fictionet_engine_modbus as modbus;
     pub use fictionet_engine_mptcp as mptcp;
     pub use fictionet_engine_ssh as ssh;
-    #[cfg(feature = "rustls")]
-    pub use fictionet_tls_rustls as tls_rustls;
 }
