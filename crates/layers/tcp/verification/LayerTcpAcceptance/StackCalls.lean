@@ -4,7 +4,7 @@ import TcpLayer.Top.Join.Learned
 /-! # What the functions the stack calls must do
 
 The stack calls more of TCP than the release theorem has calls for: it reads by name and by place, writes,
-reads, closes and aborts by place, and passes on what the layers below say (amlalabs/fictionet-sdk-build#988).
+reads, closes and aborts by place, and passes on what the layers below say.
 `StackCalls takes settle caller fns` is the release theorem's statement with these functions, for one relation
 `Rel` between a host and its log, in every state the calls reach:
 
@@ -18,7 +18,7 @@ reads, closes and aborts by place, and passes on what the layers below say (amla
 * the connection whose segment waits for a next hop is told when that fails (`ToldOk`, RFC 1122 4.2.4.1, RFC 4861 7.2.2).
 
 `StackCalls tcpTakes Tcp.settle inPlaceCall stackFns` is what must be proved. Not here:
-`Tcp::set_device_mtu` with another MTU after the start (amlalabs/fictionet-sdk-build#984), a reset put off
+`Tcp::set_device_mtu` with another MTU after the start, a reset put off
 in the last two milliseconds of the 64-bit clock, which is dropped, and `Tcp::memory_mut`, which nothing calls. The log does not say which connection's segment `prepare` chose, so
 `StackCalls` does not say that the connection told to wait is that one. -/
 

@@ -104,7 +104,7 @@
   estimate for the error's destination, and the quote is cut only when that is
   below 96 octets. A Fragmentation Needed that reports less than 552 is taken as
   552, or as the path's current estimate if that is less; that no estimate falls
-  below the smaller of the link's MTU and 552 is not proved (#926). The quoted
+  below the smaller of the link's MTU and 552 is not proved. The quoted
   header itself can be cut: an MTU of 68 leaves 40 octets of quote, and a header
   has up to 60. This holds for the Time Exceeded of a reassembly and for a
   Destination Unreachable. Only an error whose own header has no options is cut,
@@ -188,7 +188,7 @@
 - **Does** A Fragmentation Needed a transport took that reports an IPv4
   MTU below 552 leaves the path's estimate at 552 (or where it was, if less),
   and holds the path there (`MIN_PMTU4`, `lower_pmtu4`). That no estimate falls
-  below the smaller of the link's MTU and 552 is not proved (#926). TCP uses
+  below the smaller of the link's MTU and 552 is not proved. TCP uses
   `Want`, which sets DF except while the path is held. `Do` always sets DF
   and `Dont` always clears it. Datagrams with DF clear each get an
   Identification from the host counter (`ident4`) so routers can fragment
@@ -316,7 +316,8 @@
 - **Why** Ours: the memory for owed messages is fixed, and only an Echo Request
   in fragments makes room so far. IPv4 has no such difference: it reports no
   fault in the header or options of a datagram, whole or in fragments.
-- **Goes away** Yes, with #1251.
+- **Goes away** Yes, once a packet put together from fragments drops those
+  messages too.
 
 ## On a link of fewer than 1280 octets no owed message is dropped to make room
 

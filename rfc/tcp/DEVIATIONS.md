@@ -463,8 +463,8 @@ Kinds:
 - **Kind:** Departs.
 - **Why:** such an ACK does not reach CUBIC's window update, where the period
   is noted.
-- **Goes away:** yes, with amlalabs/fictionet-sdk-build#1242. This is a
-  difference of our own and a bug; the RFC does not leave it open.
+- **Goes away:** yes, once the idle time after such an ACK is left out of `t`.
+  This is a difference of our own and a bug; the RFC does not leave it open.
 
 ## Initial window counts toward MAX.SND.WND on a passive open
 
@@ -1025,8 +1025,7 @@ Kinds:
   and, for an active OPEN, while a reply for the same pair of sockets waits in
   the host's queue of replies. A reset that another closed row still holds for
   that pair is not in the queue and does not refuse the OPEN; it can leave
-  after the new SYN (amlalabs/fictionet-sdk-build#1200). A refused OPEN is
-  taken after a poll.
+  after the new SYN. A refused OPEN is taken after a poll.
 - **RFC 9293 3.10.1:** "If there is no room to create a new connection, return
   "error: insufficient resources"."
 - **Kind:** Chooses (what room is).
