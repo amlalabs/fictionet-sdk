@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::text::{self, shown};
 
-/// The most lines `net/src` may have, all its `.rs` files together: its
+/// The most lines `crates/net/src` may have, all its `.rs` files together: its
 /// size when the check came in (the slimmed facade sets the final number).
 pub const NET_SRC_LINES: usize = 21_738;
 
@@ -142,22 +142,22 @@ pub fn check_unused(root: &Path, out: &mut impl Write) -> io::Result<bool> {
     Ok(wrong.is_empty())
 }
 
-/// Check 4: `net/src` stays under its line budget.
+/// Check 4: `crates/net/src` stays under its line budget.
 pub fn check_net_budget(root: &Path, out: &mut impl Write) -> io::Result<bool> {
     let mut lines = 0;
-    for path in text::files(&root.join("net/src"), "rs")? {
+    for path in text::files(&root.join("crates/net/src"), "rs")? {
         lines += fs::read_to_string(&path)?.lines().count();
     }
     if lines > NET_SRC_LINES {
         writeln!(
             out,
-            "error: net budget: net/src has {lines} lines, over its budget of {NET_SRC_LINES}"
+            "error: net budget: crates/net/src has {lines} lines, over its budget of {NET_SRC_LINES}"
         )?;
         Ok(false)
     } else {
         writeln!(
             out,
-            "net budget: net/src has {lines} lines, budget {NET_SRC_LINES}"
+            "net budget: crates/net/src has {lines} lines, budget {NET_SRC_LINES}"
         )?;
         Ok(true)
     }

@@ -589,7 +589,7 @@ fn report(
 }
 
 /// The package of a source file: its path up to its `verification` folder
-/// (`engines/dns`), or its first two folders.
+/// (`crates/engines/dns`), or its first two folders.
 fn package(file: &str) -> String {
     let parts: Vec<&str> = file.split('/').collect();
     let end = parts

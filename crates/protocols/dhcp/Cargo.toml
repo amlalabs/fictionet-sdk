@@ -1,0 +1,39 @@
+[package]
+name = "fictionet-proto-dhcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "DHCP on the wire for Fictionet: parsers and encoders with no I/O."
+license.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["dhcp", "networking", "protocol", "serialization"]
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lints]
+workspace = true
+
+[features]
+# Inline hints stop forcing inlining, for the smallest code.
+small = ["fictionet-codec/small", "fictionet-core/small"]
+
+[dependencies]
+fictionet-codec = { version = "0.1.0", path = "../../base/codec" }
+fictionet-core = { version = "0.1.0", path = "../../base/core" }
+
+[dev-dependencies]
+dhcproto = { version = "0.15", default-features = false }
+divan = "0.1"
+fictionet-bench-support = { path = "../../../tools/bench/support" }
+fictionet-pz = { path = "../../base/pz" }
+octets = "0.3.7"
+
+[[bench]]
+name = "wire"
+harness = false
