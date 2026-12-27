@@ -17,23 +17,34 @@ set_option autoImplicit false
 
 namespace StackAccept
 
+/-- A transport datagram taken by TCP is the datagram IP handed up for TCP's protocol. -/
+theorem tcp_received {p : PublicProfile} {m : PublicModel p} (reached : PublicCrossed p m) {number : U8}
+    {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (came : .Upward (.Transport number dg) ∈ arrivals m.tcpEvents) :
+    number = 6#u8 ∧ ∃ d : Received, .upward (.transport 6 d) ∈ m.ipLog.flatMap (IpLayerTop.ipNativeRoutedUp m.base.ipCfg) ∧
+      RfcFormIpReading.ipReading.up (.record (.Upward (.Transport 6#u8 dg))) (.upward (.transport 6 d)) := by
+  obtain ⟨_, H, -, -, linked, merged⟩ := reached.upper
+  rw [merged.arrivals_first] at came
+  obtain ⟨offered, tcp⟩ := List.mem_filter.mp came
+  have up := (List.mem_filter.mp (StackJoinParts.handed_up_of_came linked (StackJoinParts.came_of_arrivals offered))).1
+  obtain ⟨o, made, reads⟩ := IpLayerTop.forall₂_left_mem reached.ip.up (List.mem_filterMap.mpr ⟨_, up, rfl⟩)
+  rcases o with (⟨protocol, d⟩ | _) | _ <;> try exact reads.elim
+  obtain rfl : number = 6#u8 := by
+    simpa [fictionet_interface_datagrams.Up.Insts.Fictionet_coreLayerRouted.protocol,
+      fictionet_interface_datagrams.upward_protocol, fictionet_layer_tcp.PROTOCOL] using tcp
+  obtain ⟨same, families⟩ := reads
+  have equal : protocol = 6 := same.symm
+  subst protocol
+  exact ⟨rfl, d, made, ⟨rfl, families⟩⟩
+
 theorem tcp_source {p : PublicProfile} {m : PublicModel p} (reached : PublicCrossed p m) {number : U8}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (came : .Upward (.Transport number dg) ∈ arrivals m.tcpEvents) :
     match dg.endpoints with
     | .V4 source _ => source.val / 2 ^ 24 ≠ 127
     | .V6 source _ => source.val ≠ 1 ∧ source.val / 2 ^ 120 ≠ 255 := by
-  obtain ⟨_, H, -, -, linked, merged⟩ := reached.upper
+  obtain ⟨rfl, d, made, reads⟩ := tcp_received reached came
+  have wire := (RfcFormIpReading.ipReading_transport_wire dg 6#u8 _ reads).1
+  obtain ⟨_, families⟩ := reads
   obtain ⟨_, runs⟩ := reached.ip.allowed
-  rw [merged.arrivals_first] at came
-  obtain ⟨offered, tcp⟩ := List.mem_filter.mp came
-  have up := (List.mem_filter.mp (StackJoinParts.handed_up_of_came linked (StackJoinParts.came_of_arrivals offered))).1
-  obtain ⟨o, made, reads⟩ := IpLayerTop.forall₂_left_mem reached.ip.up (List.mem_filterMap.mpr ⟨_, up, rfl⟩)
-  rcases o with (⟨_, d⟩ | _) | _ <;> try exact reads.elim
-  have wire := (RfcFormIpReading.ipReading_transport_wire dg number _ reads).1
-  obtain ⟨rfl, families⟩ := reads
-  obtain rfl : number = 6#u8 := by
-    simpa [fictionet_interface_datagrams.Up.Insts.Fictionet_coreLayerRouted.protocol,
-      fictionet_interface_datagrams.upward_protocol, fictionet_layer_tcp.PROTOCOL] using tcp
   have far := IpLayerTop.ipNativeRoutedRuns_source runs made (by decide)
   have source : d.source = match dg.endpoints with
       | .V4 source _ => natBytes 4 source.val

@@ -162,7 +162,7 @@ theorem OpensAway.step {step : Step} (away : OpensAway r) (reached : PublicReach
   cases is
   have answered := (answered_or_none saw shown tells).resolve_right fun none_ =>
     TcpTop.TcpRel.unopened_of_no_call rel rel' (no_call_of_userCalls none_) id ⟨_, new, rfl⟩
-  obtain ⟨_, _, _, _, _, a, _, _, _, _, crossed, -, names⟩ :=
+  obtain ⟨_, _, _, _, _, a, _, _, _, _, crossed, -, -, names⟩ :=
     TcpTop.TcpRel.active_entry_crossed rel rel' answered new
   refine ⟨a, names _ _ opens, ?_⟩
   obtain ⟨_, _, _, connect, rfl⟩ := tells.connects (by

@@ -67,6 +67,10 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     paths := PathsWait.step c.saw c.stood.with_.reached c.stood.with_.table c.stood.tcp_clock c.stood.paths
     datagramPaths := DatagramsWait.step call c.stood.with_.reached c.there c.stood.datagramPaths
     datagramSources := c.stood.datagramSources.step c.saw c.items
+    opensLocal := c.stood.opensLocal.step c.stood.with_.reached c.stood.with_.records c.saw
+      c.ordered.valid.follows.base c.there with_.records c.ran.shown tells
+    commitsNonZero6 := c.stood.commitsNonZero6.step c.stood.with_.reached c.there
+      c.ordered.valid.follows c.saw c.ran.shown
     messages := c.stood.messages.step c.stood.with_.reached c.ordered c.there c.ran tells
     cause := c.stood.cause.step c.stood.with_ c.saw c.ordered.valid c.there c.ran.shown shows.frames tells
       with_.program

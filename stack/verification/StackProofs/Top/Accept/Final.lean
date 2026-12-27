@@ -44,6 +44,8 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       paths := PathsWait.start start
       datagramPaths := DatagramsWait.start start
       datagramSources := by simp [DatagramSources, acceptedIn]
+      opensLocal := OpensLocal.start
+      commitsNonZero6 := CommitsNonZero6.start made
       messages := .start start made rfl rfl rfl
       cause := .start _ _
       stale := .start made reached

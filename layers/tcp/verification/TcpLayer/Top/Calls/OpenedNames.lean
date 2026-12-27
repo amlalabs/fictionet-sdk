@@ -154,26 +154,28 @@ private theorem active_of_read {c : TcpHostCall} {data : Slice U8} {id : Nat} {l
     · cases is
   | _ => rcases is with is | ⟨_, is⟩ <;> cases is
 
-/-- An active OPEN on the log of a step is a call to that remote that crossed in it and was answered with the name. -/
+/-- An active OPEN on the log of a step is a call from that local address and to that remote
+that crossed in it and was answered with the name. -/
 theorem TcpRel.active_entry_crossed (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs)) (answered : CallsAnswered xs)
-    {id : Nat} {pair opens t la b r}
-    (inside : ⟨pair, opens, .entry (.user t (.openActive la b r))⟩ ∈ subLog id (toHostLog (project es))) :
+    {id : Nat} {pair opens t here b r}
+    (inside : ⟨pair, opens, .entry (.user t (.openActive here b r))⟩ ∈ subLog id (toHostLog (project es))) :
     ∃ before after row la lp ra rp, ∃ data : Slice U8, ∃ nm out,
       xs = before ++ .above (.call (.inl (.OpenActive row la lp ra rp, data))) ::
         .up (.answer (.inl (.Named nm, out))) :: after ∧ id = tcpNameId nm ∧
+      here = some (tcpToAddr la) ∧
       ∀ port remote, opens = some (.active port remote) → remote.address = tcpToAddr ra := by
   have inside := host_of_open inside rfl
   obtain ⟨above, up⟩ := crossed rel rel'
   obtain ⟨ask, asks, isActive⟩ : ∃ ask, CallsEv.above (.host (.conn id ⟨pair, opens, .entry (.user t
-      (.openActive la b r))⟩) : CallsEv Msg) = [ask] ∧
-      (opens = none ∧ ask = .call id (.openActive la b r) ∨ ∃ o, opens = some o ∧ ask = .opens o (.openActive la b r)) := by
+      (.openActive here b r))⟩) : CallsEv Msg) = [ask] ∧
+      (opens = none ∧ ask = .call id (.openActive here b r) ∨ ∃ o, opens = some o ∧ ask = .opens o (.openActive here b r)) := by
     cases opens with
     | none => exact ⟨_, rfl, .inl ⟨rfl, rfl⟩⟩
     | some o => exact ⟨_, rfl, .inr ⟨o, rfl, rfl⟩⟩
   obtain ⟨before, ⟨c, data⟩, ⟨x, out⟩, after, rfl, reads, told⟩ :=
     answer_of_call answered above up (base_of_project inside asks) asks rfl
-  have asked : ask = .call id (.openActive la b r) ∨ ∃ o, ask = .opens o (.openActive la b r) :=
+  have asked : ask = .call id (.openActive here b r) ∨ ∃ o, ask = .opens o (.openActive here b r) :=
     isActive.imp And.right (Exists.imp fun _ => And.right)
   obtain ⟨row, la', lp, ra, rp, rfl⟩ := active_of_read (reads ▸ asked)
   obtain ⟨nm, rfl, same⟩ : ∃ nm, x = .Named nm ∧ id = tcpNameId nm := by
@@ -181,11 +183,14 @@ theorem TcpRel.active_entry_crossed (rel : TcpRel mem laws config key cookieKey 
     | Named nm => injection told with same; exact ⟨nm, rfl, same⟩
     | Refused _ => rcases told with ⟨_, _, same⟩ | ⟨_, _, _, same⟩ <;> cases same
     | _ => obtain ⟨_, same⟩ := told; cases same
-  refine ⟨before, after, row, la', lp, ra, rp, data, nm, out, rfl, same, fun port remote is => ?_⟩
-  subst is
-  rcases isActive with ⟨is, -⟩ | ⟨_, is, rfl⟩
-  · cases is
-  · cases is; cases reads; rfl
+  refine ⟨before, after, row, la', lp, ra, rp, data, nm, out, rfl, same, ?_, fun port remote is => ?_⟩
+  · rcases isActive with ⟨-, is⟩ | ⟨_, -, is⟩
+    · rw [is] at reads; cases reads
+    · rw [is] at reads; cases reads; rfl
+  · subst is
+    rcases isActive with ⟨is, -⟩ | ⟨_, is, rfl⟩
+    · cases is
+    · cases is; cases reads; rfl
 
 theorem TcpRel.active_open_crossed (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs)) (answered : CallsAnswered xs)
@@ -199,7 +204,7 @@ theorem TcpRel.active_open_crossed (rel : TcpRel mem laws config key cookieKey d
   · obtain ⟨_, first, isOpen⟩ := rel.given_of_named rel' named
     rw [rel'.record_starts first isOpen] at before
     cases before
-  obtain ⟨before, after, row, la, lp, ra, rp, data, _, out, is, same, -⟩ :=
+  obtain ⟨before, after, row, la, lp, ra, rp, data, _, out, is, same, -, -⟩ :=
     rel.active_entry_crossed rel' answered added
   cases tcpNameId_inj same
   exact ⟨before, after, row, la, lp, ra, rp, data, out, is⟩

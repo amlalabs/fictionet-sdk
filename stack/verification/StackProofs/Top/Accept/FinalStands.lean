@@ -15,6 +15,7 @@ import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Accept.RequestsFour
 import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Accept.LastNow
+import StackProofs.Top.Accept.LocalEndStand
 import StackProofs.Top.Accept.LinkStand
 import StackProofs.Top.Accept.LostStand
 import StackProofs.Top.Accept.MessagesStand
@@ -87,6 +88,8 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   installs : InstallsFour s r
   datagramPaths : WaitsStand (DatagramsWait p) state.ifaceState.stack state.sockets
   datagramSources : DatagramSources r.udpLog
+  opensLocal : OpensLocal r
+  commitsNonZero6 : CommitsNonZero6 m
 
 /-- The medium of the native Link is the one of the settings. -/
 theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
