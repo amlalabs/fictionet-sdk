@@ -448,8 +448,9 @@ impl<
 
     /// `idleDue` for connection `at`, and its close. Client connections
     /// have no idle time; server connections have the override or the
-    /// configured one. Work in flight or queued on it keeps it, and so
-    /// does a queue with no place for the close (`room`).
+    /// configured one. A lookup that waits to send on it keeps it
+    /// (`awaited`), and so do work in flight or queued on it and a queue
+    /// with no place for the close (`room`).
     fn close_if_idle(&mut self, at: usize) -> bool {
         if at >= C {
             return false;
@@ -460,6 +461,9 @@ impl<
             return false;
         }
         if connection.activity > self.now - idle {
+            return false;
+        }
+        if self.awaited(&connection) {
             return false;
         }
         if self.outstanding(connection.key) {

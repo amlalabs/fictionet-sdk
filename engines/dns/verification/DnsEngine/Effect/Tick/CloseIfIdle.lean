@@ -4,8 +4,9 @@ import DnsEngine.Effect.Lib.Bind
 /-! # `Dns::close_if_idle`, the one place proofs read it
 
 `close_if_idle` (`idleDue` and its close) closes connection `at` when its
-idle time (`idle_ms`) has passed since its last activity, no work is in
-flight or queued on it (`outstanding`), and the queue has a place for the
+idle time (`idle_ms`) has passed since its last activity, no lookup waits to
+send on it (`awaited`), no work is in flight or queued on it
+(`outstanding`), and the queue has a place for the
 close (`room`): the connection leaves the table (`table::remove` with
 `KeyIs`) and its close is queued. It says whether it closed. A position past
 the table changes nothing. `close_if_idle_effect` states a run as
@@ -40,6 +41,15 @@ inductive CloseIfIdleRun (s : Dns L S A C Q P X) (at_ : Usize) :
       (cutoff : s.now - idle = ok since)
       (recent : conn.activity > since) :
       CloseIfIdleRun s at_ false s
+  | awaited {conn : Connection} {idle since : U64}
+      (inside : ¬ at_ ≥ C)
+      (read : Array.index_usize s.connections at_ = ok conn)
+      (idleMs : wake.Dns.idle_ms s conn.client = ok idle)
+      (due : ¬ idle > s.now)
+      (cutoff : s.now - idle = ok since)
+      (idleSince : ¬ conn.activity > since)
+      (waits : wake.Dns.awaited s conn = ok true) :
+      CloseIfIdleRun s at_ false s
   | busy {conn : Connection} {idle since : U64} {s1 : Dns L S A C Q P X}
       (inside : ¬ at_ ≥ C)
       (read : Array.index_usize s.connections at_ = ok conn)
@@ -47,6 +57,7 @@ inductive CloseIfIdleRun (s : Dns L S A C Q P X) (at_ : Usize) :
       (due : ¬ idle > s.now)
       (cutoff : s.now - idle = ok since)
       (idleSince : ¬ conn.activity > since)
+      (alone : wake.Dns.awaited s conn = ok false)
       (outstanding : wake.Dns.outstanding s conn.key = ok (true, s1)) :
       CloseIfIdleRun s at_ false s1
   | full {conn : Connection} {idle since : U64} {s1 : Dns L S A C Q P X}
@@ -56,6 +67,7 @@ inductive CloseIfIdleRun (s : Dns L S A C Q P X) (at_ : Usize) :
       (due : ¬ idle > s.now)
       (cutoff : s.now - idle = ok since)
       (idleSince : ¬ conn.activity > since)
+      (alone : wake.Dns.awaited s conn = ok false)
       (outstanding : wake.Dns.outstanding s conn.key = ok (false, s1))
       (room : Dns.room s1 = ok false) :
       CloseIfIdleRun s at_ false s1
@@ -67,6 +79,7 @@ inductive CloseIfIdleRun (s : Dns L S A C Q P X) (at_ : Usize) :
       (due : ¬ idle > s.now)
       (cutoff : s.now - idle = ok since)
       (idleSince : ¬ conn.activity > since)
+      (alone : wake.Dns.awaited s conn = ok false)
       (outstanding : wake.Dns.outstanding s conn.key = ok (false, s1))
       (room : Dns.room s1 = ok true)
       (remove : table.remove Connection.Insts.CoreMarkerCopy
@@ -85,16 +98,18 @@ private theorem close_if_idle_of_run {s s' : Dns L S A C Q P X} {at_ : Usize} {b
     simp only [inside, ↓reduceIte, read, idleMs, young, bind_ok]
   | active inside read idleMs due cutoff recent =>
     simp only [inside, ↓reduceIte, read, idleMs, due, cutoff, recent, bind_ok]
-  | busy inside read idleMs due cutoff idleSince outstanding =>
-    simp only [inside, ↓reduceIte, read, idleMs, due, cutoff, idleSince, outstanding,
-      bind_ok, uncurry_apply_pair]
-  | full inside read idleMs due cutoff idleSince outstanding room =>
-    simp only [inside, ↓reduceIte, read, idleMs, due, cutoff, idleSince, outstanding, room,
+  | awaited inside read idleMs due cutoff idleSince waits =>
+    simp only [inside, ↓reduceIte, read, idleMs, due, cutoff, idleSince, waits, bind_ok]
+  | busy inside read idleMs due cutoff idleSince alone outstanding =>
+    simp only [inside, ↓reduceIte, read, idleMs, due, cutoff, idleSince, alone, outstanding,
       bind_ok, uncurry_apply_pair, Bool.false_eq_true]
-  | closed inside read idleMs due cutoff idleSince outstanding room remove enqueue =>
-    simp only [inside, ↓reduceIte, read, idleMs, due, cutoff, idleSince, outstanding, room,
-      remove, enqueue, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
-      ]
+  | full inside read idleMs due cutoff idleSince alone outstanding room =>
+    simp only [inside, ↓reduceIte, read, idleMs, due, cutoff, idleSince, alone, outstanding,
+      room, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
+  | closed inside read idleMs due cutoff idleSince alone outstanding room remove enqueue =>
+    simp only [inside, ↓reduceIte, read, idleMs, due, cutoff, idleSince, alone, outstanding,
+      room, remove, enqueue, bind_ok, uncurry_apply_pair,
+      Bool.false_eq_true]
 
 private theorem run_of_close_if_idle {s s' : Dns L S A C Q P X} {at_ : Usize} {b : Bool}
     (h : tick.Dns.close_if_idle s at_ = ok (b, s')) : CloseIfIdleRun s at_ b s' := by
@@ -117,13 +132,21 @@ private theorem run_of_close_if_idle {s s' : Dns L S A C Q P X} {at_ : Usize} {b
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     exact .active out read idleMs young cutoff recent
   simp only [recent, ↓reduceIte] at h
+  obtain ⟨waited, awaited, h⟩ := bind_ok_inv h
+  cases waited with
+  | true =>
+    simp only [↓reduceIte] at h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+    exact .awaited out read idleMs young cutoff recent awaited
+  | false =>
+  simp only [Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨⟨kept, s1⟩, outstanding, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   cases kept with
   | true =>
     simp only [↓reduceIte] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact .busy out read idleMs young cutoff recent outstanding
+    exact .busy out read idleMs young cutoff recent awaited outstanding
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨free, room, h⟩ := bind_ok_inv h
@@ -134,11 +157,11 @@ private theorem run_of_close_if_idle {s s' : Dns L S A C Q P X} {at_ : Usize} {b
       simp only [uncurry_apply_pair] at h
       obtain ⟨s2, enqueue, h⟩ := bind_ok_inv h
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-      exact .closed out read idleMs young cutoff recent outstanding room remove enqueue
+      exact .closed out read idleMs young cutoff recent awaited outstanding room remove enqueue
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-      exact .full out read idleMs young cutoff recent outstanding room
+      exact .full out read idleMs young cutoff recent awaited outstanding room
 
 /-- The effect lemma of `Dns::close_if_idle`. -/
 theorem close_if_idle_effect (s s' : Dns L S A C Q P X) (at_ : Usize) (b : Bool) :

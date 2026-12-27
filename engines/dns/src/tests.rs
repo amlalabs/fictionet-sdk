@@ -826,6 +826,62 @@ fn idle_client_connections_close_on_the_next_tick() {
     assert_eq!(engine.connections(), 0);
 }
 
+/// A connection to a server that a TCP lookup asks next is not idle: the
+/// lookup waits for a draw to send on it (RFC 7766 section 6.2.1). It
+/// closes once the lookup has ended.
+#[test]
+fn a_connection_a_lookup_waits_to_use_stays_open() {
+    let mut engine = Engine::new(config()).expect("valid config");
+    for (handle, server) in [(1, 53), (2, 54)] {
+        let mut lookup = request(handle, 9000);
+        lookup.tcp_first = true;
+        lookup.server_count = 1;
+        lookup.servers[0] = endpoint(server, 53);
+        engine.step(Input::Lookup(lookup));
+        engine.step(Input::Established(Connection {
+            key: handle,
+            local: endpoint(1, 40000 + handle as u16),
+            remote: endpoint(server, 53),
+            client: true,
+            activity: 0,
+        }));
+    }
+    // One draw: lookup 1 sends, lookup 2 waits with its connection open.
+    engine.step(Input::Entropy {
+        id: 7,
+        port: 40000,
+        case: [0; 32],
+    });
+    engine.step(Input::Tick { elapsed_ms: 1 });
+    assert!(matches!(
+        drain(&mut engine).as_slice(),
+        [Output::Query { handle: 1, .. }]
+    ));
+    engine.step(Input::Entropy {
+        id: 8,
+        port: 40000,
+        case: [0; 32],
+    });
+    engine.step(Input::Tick { elapsed_ms: 1 });
+    assert!(matches!(
+        drain(&mut engine).as_slice(),
+        [Output::Query {
+            handle: 2,
+            route: Route::Tcp { key: 2 },
+            ..
+        }]
+    ));
+    engine.step(Input::Tick { elapsed_ms: 9000 });
+    let closed = drain(&mut engine);
+    for key in [1, 2] {
+        assert!(
+            closed
+                .iter()
+                .any(|o| matches!(o, Output::Close { key: k } if *k == key))
+        );
+    }
+}
+
 /// A drained query carries its question: it stays the question it was
 /// sent with after its lookup expires and a new lookup takes the slot.
 #[test]
@@ -1771,6 +1827,25 @@ fn the_wake_is_the_earliest_time_work_is_due() {
         activity: 5000,
     }));
     assert_eq!(engine.wake(), Some(0));
+
+    // Sent on one of two connections, it wakes at the retry time: the other
+    // is the one to retry on, and does not close before.
+    engine.step(Input::Established(Connection {
+        key: 9,
+        local: endpoint(1, 40002),
+        remote: endpoint(53, 53),
+        client: true,
+        activity: 0,
+    }));
+    engine.step(Input::Entropy {
+        id: 7,
+        port: 40000,
+        case: [0; 32],
+    });
+    engine.step(Input::Tick { elapsed_ms: 1 });
+    drain(&mut engine);
+    assert_eq!(engine.connections(), 2);
+    assert_eq!(engine.wake(), Some(10001));
 
     // An idle server connection wakes at activity plus its idle time.
     let mut engine = Engine::new(config()).expect("valid config");

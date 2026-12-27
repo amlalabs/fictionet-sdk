@@ -5,6 +5,7 @@ public import FictionetEngineDns.Groups.Connection
 public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.wake_Dns_outstanding
+public import FictionetEngineDns.Groups.wake_Dns_awaited
 public import FictionetEngineDns.Groups.wake_Dns_idle_ms
 public import FictionetEngineDns.Groups.table_KeyIs
 public import FictionetEngineDns.Groups.table_remove_loop
@@ -47,22 +48,26 @@ def tick.Dns.close_if_idle
       if connection.activity > i
       then ok (false, self)
       else
-        let (b, self1) ← wake.Dns.outstanding self connection.key
+        let b ← wake.Dns.awaited self connection
         if b
-        then ok (false, self1)
+        then ok (false, self)
         else
-          let b1 ← Dns.room self1
+          let (b1, self1) ← wake.Dns.outstanding self connection.key
           if b1
-          then
-            let (i1, a) ←
-              table.remove Connection.Insts.CoreMarkerCopy
-                table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection
-                self1.connections self1.connection_count connection.key
-            let self2 ←
-              Dns.enqueue
-                { self1 with connection_count := i1, connections := a }
-                (Queued.Close connection.key)
-            ok (true, self2)
-          else ok (false, self1)
+          then ok (false, self1)
+          else
+            let b2 ← Dns.room self1
+            if b2
+            then
+              let (i1, a) ←
+                table.remove Connection.Insts.CoreMarkerCopy
+                  table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection
+                  self1.connections self1.connection_count connection.key
+              let self2 ←
+                Dns.enqueue
+                  { self1 with connection_count := i1, connections := a }
+                  (Queued.Close connection.key)
+              ok (true, self2)
+            else ok (false, self1)
 
 end fictionet_engine_dns

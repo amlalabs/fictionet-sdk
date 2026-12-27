@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.Pending
+public import FictionetEngineDns.Groups.wake_next_to_loop
 public import FictionetEngineDns.Groups.lookup_all_in_round_loop
 public import FictionetEngineDns.Groups.wake_earlier
-public import FictionetEngineDns.Groups.wake_next_to_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
