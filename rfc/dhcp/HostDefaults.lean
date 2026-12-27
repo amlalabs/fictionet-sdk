@@ -269,10 +269,18 @@ RFC 1122 3.3.6:
                      {<Network-number>,<Subnet-number>,-1}
 
   All-Subnets Directed Broadcast: {<Network-number>,-1,-1}
+
+RFC 3021 2.2:
+  The limited broadcast MUST be used for all
+  broadcast traffic on a point-to-point link with a 31-bit subnet mask
+  assigned to it.
 -/
 /-- RFC 1122 section 3.3.6, RFC 2132 section 5.3: standard subnet
-broadcast address, once the actual subnet mask is known. -/
-def broadcastAddress (address mask : UInt32) : UInt32 := address ||| (~~~mask)
+broadcast address, once the actual subnet mask is known. A subnet of one or
+two addresses has none of its own (RFC 3021 section 2.2 for two,
+`DEVIATIONS.md` for one), so the limited broadcast address is in use there. -/
+def broadcastAddress (address mask : UInt32) : UInt32 :=
+  if mask ||| 1 = 0xffffffff then 0xffffffff else address ||| ~~~mask
 
 /- RFC text (verbatim):
 RFC 2132 5.3:
@@ -319,6 +327,11 @@ theorem keepaliveMinimum (ctx : Context) (n : UInt32)
   simp only [hostRequirement] at h
   cases h
   exact ctx.keepaliveInterval.property
+
+/-- RFC 3021 section 2.2: two addresses leave none for a directed broadcast. -/
+example : broadcastAddress 0x0a000000 0xffffff00 = 0x0a0000ff ∧
+    broadcastAddress 0x0a000000 0xfffffffe = 0xffffffff ∧
+    broadcastAddress 0x0a000001 0xffffffff = 0xffffffff := by decide
 
 /-- RFC 1256 section 5.1: non-multicast interfaces solicit the limited
 broadcast address, not an unusable multicast address. -/
