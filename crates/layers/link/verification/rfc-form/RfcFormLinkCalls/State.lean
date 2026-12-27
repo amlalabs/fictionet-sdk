@@ -250,7 +250,8 @@ structure NdState where
   /-- What is owed to IP. -/
   owedUp : List Up
   /-- The default router IP was last told of (`Up.parameters`), `none` for
-  none. -/
+  none, `parametersUntold` while the parameters wait for a place
+  (`NdState.tell`). -/
   routerTold : Option Ip6 := none
   /-- The Default Router List in its order: a place for each router listed
   (`none` for an empty place), the order selection in turn follows (RFC
@@ -556,12 +557,18 @@ def NdState.DefaultRouter (n : NdState) : Option Ip6 → Prop
       ((¬ ∃ x en, (n.routers x).isSome ∧ n.cache x = some en ∧ en.reach ≠ .incomplete) →
         nextInTurn n.routerPlaces n.routerNext = some r)
 
+/-- `NdState.routerTold` while the parameters wait for a place: all ones, a
+multicast address, so never a router's (RFC 4861 section 6.1.2: the source of
+a Router Advertisement is a link-local address). -/
+def parametersUntold : Ip6 := Vector.replicate 16 0xFF
+
 /-- IP told the link's parameters naming the default router `d`
 (`Up.parameters`), queued as `pushOwedUp` queues a report: with room under
 `cap`, the notice is owed and `d` is the router IP was told of; without it,
-nothing changes. -/
+IP was told of `parametersUntold`, so the parameters are owed again once a
+report handed up leaves room (`Step`, `.up`). -/
 def NdState.tell (n : NdState) (cap : Option Nat) (d : Option Ip6) : NdState :=
-  if cap.any (· ≤ n.owedUp.length) then n
+  if cap.any (· ≤ n.owedUp.length) then { n with routerTold := some parametersUntold }
   else { n with owedUp := n.owedUp ++ [Up.parameters (n.vars.parameters d)], routerTold := d }
 
 /-- After a change of the Default Router List, from `n` to `n'`: the default
