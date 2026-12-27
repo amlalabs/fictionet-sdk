@@ -180,6 +180,7 @@ fn row_step(h: &mut Host, network: &Network, bytes: &[u8], now: u64) -> usize {
         crate::arrive_row_with(
             r,
             &key,
+            0,
             &decoded,
             seg,
             bytes,
