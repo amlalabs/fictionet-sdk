@@ -99,7 +99,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
       decide +kernel
     have hnw : ¬ Whole4 icmp4Frag0 := by
       unfold Whole4 icmp4Frag0 icmp4Frag0Hdr icmp4EchoReqMsg; decide +kernel
-    have hal : Aligned (piece4 icmp4Frag0) := by
+    have hal : Aligned (piece4 icmp4Frag0) ∧ (piece4 icmp4Frag0).bytes ≠ [] := by
       unfold Aligned piece4 icmp4Frag0 icmp4Frag0Hdr icmp4EchoReqMsg; decide +kernel
     have hm : (piece4 icmp4Frag0).more = true := by
       unfold piece4 icmp4Frag0 icmp4Frag0Hdr icmp4EchoReqMsg; decide +kernel
@@ -116,7 +116,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
       decide +kernel
     have hnw : ¬ Whole4 icmp4Frag1 := by
       unfold Whole4 icmp4Frag1 icmp4Frag1Hdr icmp4EchoReqMsg; decide +kernel
-    have hal : Aligned (piece4 icmp4Frag1) := by
+    have hal : Aligned (piece4 icmp4Frag1) ∧ (piece4 icmp4Frag1).bytes ≠ [] := by
       unfold Aligned piece4 icmp4Frag1 icmp4Frag1Hdr icmp4EchoReqMsg; decide +kernel
     have hkeq : Host.key4 icmp4Frag1 = Host.key4 icmp4Frag0 := by
       unfold Host.key4 icmp4Frag0 icmp4Frag0Hdr icmp4Frag1 icmp4Frag1Hdr icmp4EchoReqMsg
@@ -685,7 +685,7 @@ theorem r3_c4_positive_ecn_notect_ce_silent_drop :
       unfold Addressed4 testCfg ecnFrag0 ecnFrag0Hdr udp16Payload hostIp4 dirBcast4; decide +kernel
     have hnw : ¬ Whole4 ecnFrag0 := by
       unfold Whole4 ecnFrag0 ecnFrag0Hdr udp16Payload; decide +kernel
-    have hal : Aligned (piece4 ecnFrag0) := by
+    have hal : Aligned (piece4 ecnFrag0) ∧ (piece4 ecnFrag0).bytes ≠ [] := by
       unfold Aligned piece4 ecnFrag0 ecnFrag0Hdr udp16Payload; decide +kernel
     have hm : (piece4 ecnFrag0).more = true := by
       unfold piece4 ecnFrag0 ecnFrag0Hdr udp16Payload; decide +kernel
@@ -700,7 +700,7 @@ theorem r3_c4_positive_ecn_notect_ce_silent_drop :
       unfold Addressed4 testCfg ecnFrag1 ecnFrag1Hdr udp16Payload hostIp4 dirBcast4; decide +kernel
     have hnw : ¬ Whole4 ecnFrag1 := by
       unfold Whole4 ecnFrag1 ecnFrag1Hdr udp16Payload; decide +kernel
-    have hal : Aligned (piece4 ecnFrag1) := by
+    have hal : Aligned (piece4 ecnFrag1) ∧ (piece4 ecnFrag1).bytes ≠ [] := by
       unfold Aligned piece4 ecnFrag1 ecnFrag1Hdr udp16Payload; decide +kernel
     have hkeq : Host.key4 ecnFrag1 = Host.key4 ecnFrag0 := by
       unfold Host.key4 ecnFrag0 ecnFrag0Hdr ecnFrag1 ecnFrag1Hdr udp16Payload; decide +kernel

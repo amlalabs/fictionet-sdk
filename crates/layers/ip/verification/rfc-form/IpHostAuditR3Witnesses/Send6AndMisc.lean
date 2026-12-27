@@ -427,7 +427,7 @@ theorem hole_positive_frag4_held_and_releaseHeld :
     unfold Addressed4 testCfg frag4b frag4bHdr udp16Payload hostIp4 dirBcast4; decide +kernel
   have hnw : ¬ Whole4 frag4b := by
     unfold Whole4 frag4b frag4bHdr udp16Payload; decide +kernel
-  have hal : Aligned (piece4 frag4b) := by
+  have hal : Aligned (piece4 frag4b) ∧ (piece4 frag4b).bytes ≠ [] := by
     unfold Aligned piece4 frag4b frag4bHdr udp16Payload; decide +kernel
   have hkeq : Host.key4 frag4b = Host.key4 frag4a := by
     unfold Host.key4 frag4a frag4aHdr frag4b frag4bHdr udp16Payload; decide +kernel

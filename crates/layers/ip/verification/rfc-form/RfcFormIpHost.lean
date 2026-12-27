@@ -82,12 +82,19 @@ RFC 791 3.2:
   0).  If an internet datagram is fragmented, its data portion must be
   broken on 8 octet boundaries.
 -/
-/-- Why an IPv4 fragment `frag4` could take may be discarded instead, the only
-reasons: it is not a multiple of 8 octets though more follow (`Aligned`), or the
-datagram it belongs to would exceed the host's reassembly capacity. -/
+/- Linux net/ipv4/ip_fragment.c, ip_frag_queue (verbatim):
+	if (end == offset)
+		goto discard_qp;
+-/
+/-- Why an IPv4 fragment to this host may be discarded and change nothing, the
+only reasons: it is not a multiple of 8 octets though more follow (`Aligned`),
+the datagram it belongs to would exceed the host's reassembly capacity, or it
+carries no data, as Linux discards one (`end == offset`), and no other fragment
+of its datagram is on hand. If one is, the reassembly ends (`discardOverlap4`). -/
 def FragDrop4 (cfg : HostConfig) (q : State) (p : List UInt8) : Prop :=
   ¬ Aligned (piece4 p) ∨
-  BeyondReassemblyData4 cfg q.reassembly_data4 (piece4 p).finish
+  BeyondReassemblyData4 cfg q.reassembly_data4 (piece4 p).finish ∨
+  (piece4 p).bytes = [] ∧ ∀ r, (Host.key4 p, r) ∉ q.reasm
 
 /-- An IPv6 fragment `frag6` can take, its Fragment header at `position`: well formed, to this host
 from a valid source, its headers sound up to there, and not a whole packet. -/
@@ -383,7 +390,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       WellFormed4 p ∧ (Clean4 p ch.timestampOption ∧ SourceRouteAllowed4 ch p) ∧ Addressed4 cfg p link ∧ ¬ Whole4 p ∧
         let k := Host.key4 p
         let g := piece4 p
-        Aligned g ∧
+        (Aligned g ∧ g.bytes ≠ []) ∧
         let z := zeroIf4 cfg p link g
         ∃ r',
           (((∀ r, (k, r) ∉ q.reasm) ∧ (q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, now < e.2.deadline) ∧
@@ -397,13 +404,13 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         (((¬ ∃ n z', Finished r' n z') ∧ q' = { q with reasm := q.keep k r' }) ∨
          ((∃ n z', Finished r' n z') ∧ q' = { q with reasm := q.keep k r', held := some k }))
   | .discardOverlap4 now p link, q' =>
-      q.held = none ∧ ch.dropPartialOverlap4 = true ∧ Frag4Input cfg p link ch.timestampOption ∧
+      q.held = none ∧ Frag4Input cfg p link ch.timestampOption ∧
         SourceRouteAllowed4 ch p ∧
         let g := piece4 p
         let k := Host.key4 p
         Aligned g ∧
         ∃ r, (k, r) ∈ q.reasm ∧ now < r.deadline ∧
-          g.PartialOverlap r.fragments ∧
+          (g.bytes = [] ∨ ch.dropPartialOverlap4 = true ∧ g.PartialOverlap r.fragments) ∧
           q' = { q with reasm := q.reasm.filter (fun entry => decide (entry.1 ≠ k)) }
   | .completeReasm4 k full link out, q' =>
       ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
