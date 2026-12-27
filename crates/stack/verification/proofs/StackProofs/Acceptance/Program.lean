@@ -53,6 +53,22 @@ inductive Ending where
   | aborted
   | reset
 
+/-- What the program was shown of the next datagram of a UDP socket: its data with where it came from, and its IP
+options. -/
+structure NextDatagram where
+  datagram : Option (List U8 × sockets.udp.UdpTo) := none
+  options : Option (List U8) := none
+
+/-- What the program is shown of the octets `options` that the IP header of a datagram had beyond its fixed part: "UDP
+MUST pass any IP option that it receives from the IP layer transparently to the application layer" (RFC 1122 4.1.3.2). The
+extension headers of IPv6 are no IP options. -/
+def optionsFrom (from_ : sockets.udp.UdpTo) (options : List U8) : List U8 :=
+  if isV6 from_.remote.address then [] else options
+
+/-- What was shown is of the datagram with the data `octets`, the IP options `options` and the addresses `from_`. -/
+def NextDatagram.Of (shown : NextDatagram) (octets options : List U8) (from_ : sockets.udp.UdpTo) : Prop :=
+  (∀ d, shown.datagram = some d → d = (octets, from_)) ∧ ∀ o, shown.options = some o → o = optionsFrom from_ options
+
 structure Program where
   /-- The TCP sockets it has: added and not yet given up. -/
   tcps : List sockets.TcpHandle := []
@@ -81,8 +97,8 @@ structure Program where
   draft : sockets.UdpHandle → Option (List U8 × sockets.udp.UdpTo) := fun _ => none
   /-- How many datagrams had ended by then. -/
   drafted : sockets.UdpHandle → Nat := fun _ => 0
-  /-- The datagram it was shown and has not taken. -/
-  next : sockets.UdpHandle → Option (List U8 × sockets.udp.UdpTo) := fun _ => none
+  /-- What it was shown of the next datagram and has not taken. -/
+  next : sockets.UdpHandle → NextDatagram := fun _ => {}
   udpOptions : sockets.UdpHandle → sockets.udp.UdpOptions := fun _ => newUdpOptions
   /-- The connections it dialled and has not ended. -/
   dials : List Dial := []
@@ -169,7 +185,7 @@ open Classical in
 def Program.withoutUdp (g : Program) (h : sockets.UdpHandle) : Program :=
   { g with
     udps := g.udps.filter (· ≠ h), port := put g.port h none, bound := put g.bound h none, draft := put g.draft h none
-    next := put g.next h none, udpOptions := put g.udpOptions h newUdpOptions
+    next := put g.next h {}, udpOptions := put g.udpOptions h newUdpOptions
     udpError := put g.udpError h none, permitted := put g.permitted h false }
 
 open Classical in
@@ -257,9 +273,11 @@ def Receivable (o : Offsets) (s : Settings) (r : Records) (nm : TcpName) (octets
 def NoneWaits (o : Offsets) (s : Settings) (r : Records) (nm : TcpName) : Prop :=
   ∀ octets, octets ≠ [] → ¬ Receivable o s r nm octets
 
-/-- UDP's rules allow a RECEIVE on the slot that gives this datagram: it is the next one. -/
-def ReceivableDatagram (s : Settings) (r : Records) (slot : Usize) (octets : List U8) (from_ : sockets.udp.UdpTo) : Prop :=
-  ∃ steps items held, udpCalls items = [.received slot held octets] ∧ items.length = 2 ∧
+/-- UDP's rules allow a RECEIVE on the slot that gives this datagram: it is the next one. `options` as in
+`UdpCall.received`. -/
+def ReceivableDatagram (s : Settings) (r : Records) (slot : Usize) (octets options : List U8) (from_ : sockets.udp.UdpTo) :
+    Prop :=
+  ∃ steps items held, udpCalls items = [.received slot held octets options] ∧ items.length = 2 ∧
     held.datagram.addrs.src = from_.remote.address ∧ held.datagram.src_port.getD 0#u16 = from_.remote.port ∧
     some held.datagram.addrs.dst = from_.«local» ∧ held.datagram.data.val = octets.length ∧
     Machines.Calls.Kept (udpRules s) udpReading (r.udpRun ++ steps) (ordinaryIn r.udpLog ++ items)

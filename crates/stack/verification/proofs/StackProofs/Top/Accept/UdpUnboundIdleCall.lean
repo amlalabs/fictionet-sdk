@@ -90,6 +90,7 @@ theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.Stat
     | Err _ => exact idle.sendRoom sent nofun
   | udpSendWritten _ _ _ _ ran =>
     exact idle.sendWritten (udpSockets_send_written_call storage entries ran) fun ok_ => by subst ok_; exact bound
+  | giveUpUdpRoom _ _ _ _ ran => exact idle.giveUpRoom (udpSockets_give_up_room_call entries ran)
   | udpRecv _ _ _ _ ran => exact idle.steady storage.rows entries (udpSockets_recv_steady storage ran)
   | udpRecvSlice _ _ _ _ _ _ ran => exact idle.steady storage.rows entries (udpSockets_recv_slice_steady storage ran)
   | _ => exact idle

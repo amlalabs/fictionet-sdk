@@ -74,13 +74,13 @@ theorem _root_.StackGlue.Poll.UdpRowsAged.queues {set set' : p.Sockets}
 
 /-- The first datagram of a socket stays the first one where its entry has the same tag and its queue only grew. -/
 theorem UdpHeadIs.grown {table table' : p.UdpTable} {h : sockets.UdpHandle} {d : List U8 × sockets.udp.UdpTo}
-    (head : UdpHeadIs table h d)
+    {options : List U8} (head : UdpHeadIs table h d options)
     (entry : ∃ es' e', p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref table'.entries = ok es' ∧
       es'.val[h.row.val]? = some e' ∧ e'.tag = h.tag)
     (queue : ∀ slot row, slot.val = h.row.val → (udpRowsOf p.udp).row table.udp.rows slot = ok (some row) →
       ∃ row', (udpRowsOf p.udp).row table'.udp.rows slot = ok (some row') ∧
-        UdpRxGrown (udpMemOf p.udp) row.rx row'.rx) : UdpHeadIs table' h d := by
-  obtain ⟨slot, row, _, m, rest, _, pay₀, found, rfl⟩ := head
+        UdpRxGrown (udpMemOf p.udp) row.rx row'.rx) : UdpHeadIs table' h d options := by
+  obtain ⟨slot, row, _, m, rest, _, pay₀, found, rfl, rfl⟩ := head
   obtain ⟨es', e', read, here, tag⟩ := entry
   obtain ⟨place, _⟩ := udp_selected found.rowOf
   obtain ⟨row', now, grown⟩ := queue slot row place found.read
@@ -92,26 +92,44 @@ theorem UdpHeadIs.grown {table table' : p.UdpTable} {h : sockets.UdpHandle} {d :
     exact ⟨sp, ch, k, hEntry.trans dgm.entry, by rw [hLen]; exact dgm.options_le⟩
   obtain ⟨_, back, again, access⟩ := p.storage.udpLayer.rows.1 table'.udp.rows slot
   obtain rfl := Library.ok_inj (again.symm.trans now)
-  refine ⟨slot, row', back, m', rest' ++ more, met, pay, ⟨?_, now, access, view, dg⟩, ?_⟩
+  refine ⟨slot, row', back, m', rest' ++ more, met, pay, ⟨?_, now, access, view, dg⟩, ?_, ?_⟩
   · rw [udpRow_of_eq read, here]
     simp only [tag, ↓reduceIte]
     exact congrArg (fun x => ok (core.result.Result.Ok x)) (UScalar.eq_of_val_eq (by rw [place]; scalar_tac))
   · simp only [udpReadOctets, udpReadPeer, UdpLayerSim.optLen, hData, hEntry, hRemote, hPort, hLocal]
+  · exact (UdpLayerTop.optionsHeld_same sameHead).symm
 
 theorem UdpHeadIs.same_rows {set set' : p.Sockets} (rows : SameUdpRows set set') {h : sockets.UdpHandle}
-    {d : List U8 × sockets.udp.UdpTo} (head : UdpHeadIs set.udp h d) : UdpHeadIs set'.udp h d := by
+    {d : List U8 × sockets.udp.UdpTo} {options : List U8} (head : UdpHeadIs set.udp h d options) :
+    UdpHeadIs set'.udp h d options := by
   obtain ⟨_, _, _, _, _, _, _, found, -⟩ := id head
   obtain ⟨place, es, e, read, here, tag⟩ := udp_selected found.rowOf
   obtain ⟨e', ⟨es', read', here'⟩, same, -⟩ := rows.forth h.row e ⟨es, read, by rw [← place]; exact here⟩
   exact head.grown ⟨es', e', read', here', same.trans tag⟩ fun slot row _ => rows.queues slot row
 
+theorem UdpShownIs.same_rows {set set' : p.Sockets} (rows : SameUdpRows set set') {h : sockets.UdpHandle}
+    {shown : NextDatagram} (is : UdpShownIs set.udp h shown) : UdpShownIs set'.udp h shown :=
+  is.imp fun _ => .imp fun _ => .imp_left (·.same_rows rows)
+
 /-- A minted handle whose queue has a first datagram is held. -/
 theorem ProgramOf.udp_head_held {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r : Records}
     (program : ProgramOf o s state g r) {h : sockets.UdpHandle} (minted : h.tag ≠ 0#u64)
-    {d : List U8 × sockets.udp.UdpTo} (head : UdpHeadIs state.sockets.udp h d) : h ∈ g.udps := by
+    {d : List U8 × sockets.udp.UdpTo} {options : List U8} (head : UdpHeadIs state.sockets.udp h d options) :
+    h ∈ g.udps := by
   obtain ⟨_, _, _, _, _, _, _, found, -⟩ := head
   obtain ⟨_, e, _, _, _, named⟩ := udp_selected_named minted found.rowOf
   exact (program.udps h).mpr ⟨e, named⟩
+
+/-- What was shown and not taken is of the first datagram of the queue. -/
+theorem ProgramOf.udp_shown_of {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r : Records}
+    (program : ProgramOf o s state g r) {h : sockets.UdpHandle} {d : List U8 × sockets.udp.UdpTo} {options : List U8}
+    (head : UdpHeadIs state.sockets.udp h d options) : (g.next h).Of d.1 options d.2 := by
+  by_cases shown : g.next h = {}
+  · rw [shown]
+    exact ⟨nofun, nofun⟩
+  · obtain ⟨-, _, _, first, of_⟩ := program.next h shown
+    obtain ⟨rfl, rfl⟩ := first.unique head
+    exact of_
 
 #print axioms UdpHeadIs.same_rows
 

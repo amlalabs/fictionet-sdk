@@ -69,6 +69,10 @@ structure ReadsThroughMeet (reads : ReadsThrough) : Prop where
     bound.privateUdpInst.handle socket () = ok h →
       reads.datagrams p bound (fictionet_net.net.view.Udp.peek p.udp) n socket =
         lentBy (sockets.udp_calls.UdpSockets.peek p.udp n.sockets.udp h) udpRecvRefused id n
+  udpPeekOptions : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S)
+    (h : sockets.UdpHandle), bound.privateUdpInst.handle socket () = ok h →
+      reads.datagrams p bound (fictionet_net.net.view.Udp.peek_options p.udp) n socket =
+        lentBy (sockets.udp_calls.UdpSockets.peek_options p.udp n.sockets.udp h) udpRecvRefused id n
   udpPeekSlice : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle)
     (out : Slice U8), bound.privateUdpInst.handle socket () = ok h →
       reads.datagrams p bound (fun table view => fictionet_net.net.view.Udp.peek_slice p.udp table view out) n socket =

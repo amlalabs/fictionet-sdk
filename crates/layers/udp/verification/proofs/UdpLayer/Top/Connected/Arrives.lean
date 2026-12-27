@@ -33,6 +33,6 @@ theorem connected_arrive_rfc {binding : ConnectedUdp} (made : Made binding) (now
   refine ⟨_, UdpEffect.arrive_datagram_udp ran, ?_⟩
   cases answer with
   | none => exact answers
-  | some up => exact ⟨rfl, answers⟩
+  | some up => exact ⟨rfl, answers.2⟩
 
 end UdpLayerRfc

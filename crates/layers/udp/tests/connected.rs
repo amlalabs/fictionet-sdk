@@ -395,3 +395,31 @@ fn a_datagram_from_a_loopback_address_outside_the_host_is_dropped() {
         assert!(!takes(true), "RFC 1122 4.1.3.6");
     }
 }
+
+/// The octets of the IPv4 header options stand beside the datagram as they came (RFC 1122
+/// 4.1.3.2). Extension headers of IPv6 are not among them.
+#[test]
+fn a_received_datagram_has_its_ip_options_beside_it() {
+    let (left, right) = pair(1_000);
+    let inner = *b"inner transport octets";
+    let mut frame = vec![0u8; 8 + inner.len()];
+    let (header, payload) = frame.split_at_mut(8);
+    payload.copy_from_slice(&inner);
+    assert!(left.write_header(&request(inner.len() as u32), header, payload));
+
+    for options in [&[148, 4, 0, 0][..], &[7, 7, 8, 10, 0, 0, 9, 0], &[]] {
+        let mut packet = vec![0u8; 20];
+        packet[0] = 0x45 + (options.len() / 4) as u8;
+        packet.extend(options);
+        let start = packet.len() as u32;
+        packet.extend(&frame);
+        let (inside, received) = right
+            .receive(Datagram {
+                start,
+                ..outer(&packet)
+            })
+            .unwrap();
+        assert_eq!(inside.datagram(), &inner);
+        assert_eq!(received, options);
+    }
+}

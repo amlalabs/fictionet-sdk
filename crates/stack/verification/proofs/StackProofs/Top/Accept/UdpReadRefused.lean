@@ -3,8 +3,8 @@ import StackProofs.Top.Accept.UdpReceiveQueue
 
 /-! # Why a read of a UDP socket is refused
 
-`ReadRefused`, and what `TellsUdp` says beside it of the datagram shown, for `peek`, `peek_slice`, `recv` and
-`recv_slice`.
+`ReadRefused`, and what `TellsUdp` says beside it of the datagram shown, for `peek`, `peek_options`, `peek_slice`, `recv`
+and `recv_slice`.
 
 Part of the clause `CallShows.tells`, not the clause. -/
 
@@ -24,7 +24,15 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g 
 /-- The refusal `e` of a read into `most` octets, as `TellsUdp` has it. -/
 abbrev TellsReadRefused (s : Settings) (r : Records) (g : Program) (h : sockets.UdpHandle) (most : Nat)
     (e : sockets.udp.UdpRecvError) : Prop :=
-  ReadRefused s r g h most e ∧ (e = .WouldBlock → g.next h = none)
+  ReadRefused s r g h most e ∧ (e = .WouldBlock → g.next h = {})
+
+/-- The first datagram of a socket's queue is one that a RECEIVE on its slot may give. -/
+theorem receivable_shown (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
+    {d : List U8 × sockets.udp.UdpTo} {options : List U8} (head : UdpHeadIs before.sockets.udp handle d options) :
+    ∃ slot port, g.port handle = some (slot, port) ∧ ReceivableDatagram s r slot d.1 options d.2 := by
+  obtain ⟨slot, _, _, _, _, _, _, found, rfl, rfl⟩ := head
+  have ⟨port, bound⟩ := udp_head_bound stands stands.names minted found
+  exact ⟨slot, port, bound, receivable_head stands minted found⟩
 
 /-- A read that found no datagram: the program does not hold the socket, or a RECEIVE may give none. -/
 private theorem nothing_found (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
@@ -40,16 +48,16 @@ private theorem nothing_found (stands : StandsWith o s n before m g r) (minted :
     cases Library.ok_inj (at_.rowAt.symm.trans read)
     obtain ⟨⟨_, _, _, view, _⟩, _⟩ := stands.reached.udpQueuesRead _ _ read
     have no : ∀ slot port, g.port handle = some (slot, port) →
-        ∀ octets from_, ¬ ReceivableDatagram s r slot octets from_ := by
-      intro slot port bound octets from_ may
+        ∀ octets options from_, ¬ ReceivableDatagram s r slot octets options from_ := by
+      intro slot port bound octets options from_ may
       cases stands.program.udp_slot minted at_ bound
       have some_ := (may.queued stands.reached stands.records stands.holds read view).1
       rw [none_] at some_
       exact absurd some_ (by decide)
-    refine ⟨.none_ no, fun _ => Option.eq_none_iff_forall_ne_some.mpr fun shown here => ?_⟩
-    obtain ⟨_, _, _, _, _, _, _, head, -⟩ := (stands.program.next handle shown here).2
+    refine ⟨.none_ no, fun _ => by_contra fun shown => ?_⟩
+    obtain ⟨-, _, _, ⟨_, _, _, _, _, _, _, head, -⟩, -⟩ := stands.program.next handle shown
     obtain ⟨port, bound⟩ := udp_head_bound stands stands.names minted head
-    exact no _ port bound _ _ (receivable_head stands minted head)
+    exact no _ port bound _ _ _ (receivable_head stands minted head)
 
 /-- A buffer too short for the oldest datagram. -/
 private theorem too_short (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
@@ -58,7 +66,7 @@ private theorem too_short (stands : StandsWith o s n before m g r) (minted : han
     (head : UdpHeadFound p.udp before.sockets.udp handle slot row back d rest met pay) {most : Nat}
     (short : most < (udpReadOctets pay.val d).length) : TellsReadRefused s r g handle most .Truncated :=
   have ⟨port, bound⟩ := udp_head_bound stands stands.names minted head
-  ⟨.short slot port bound _ _ (receivable_head stands minted head) short, nofun⟩
+  ⟨.short slot port bound _ _ _ (receivable_head stands minted head) short, nofun⟩
 
 theorem udpRecv_refused (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
     (ran : sockets.udp_calls.UdpSockets.recv p.udp before.sockets.udp handle = ok (.Err e, next)) (most : Nat) :
@@ -95,6 +103,12 @@ theorem udpPeek_refused (stands : StandsWith o s n before m g r) (minted : handl
   peek_refused stands minted
     (.of_run p.storage.udpEntries p.storage.udpLayer stands.reached.udpQueuesRead ran) most
 
+theorem udpPeekOptions_refused (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
+    (ran : sockets.udp_calls.UdpSockets.peek_options p.udp before.sockets.udp handle = ok (.Err e)) (most : Nat) :
+    TellsReadRefused s r g handle most e := by
+  cases UdpPeekOptionsRead.of_run p.storage.udpEntries p.storage.udpLayer stands.reached.udpQueuesRead ran with
+  | refused _ read => exact peek_refused stands minted read most
+
 theorem udpPeekSlice_refused (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
     (ran : sockets.udp_calls.UdpSockets.peek_slice p.udp before.sockets.udp handle out = ok (.Err e, filled)) :
     TellsReadRefused s r g handle out.length e := by
@@ -112,6 +126,7 @@ theorem udpPeekSlice_refused (stands : StandsWith o s n before m g r) (minted : 
 #print axioms udpRecv_refused
 #print axioms udpRecvSlice_refused
 #print axioms udpPeek_refused
+#print axioms udpPeekOptions_refused
 #print axioms udpPeekSlice_refused
 
 end StackAccept

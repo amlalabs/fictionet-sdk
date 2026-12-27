@@ -20,11 +20,12 @@ open StackGlue.Poll
 
 /-- Two items that are read as a RECEIVE that gave a datagram are its call and its answer. -/
 theorem receive_items {items : List UdpEv} {slot : Usize}
-    {held : fictionet_interface_datagrams_with_ports.Held Usize} {octets : List U8}
-    (calls : udpCalls items = [.received slot held octets]) (two : items.length = 2) :
+    {held : fictionet_interface_datagrams_with_ports.Held Usize} {octets options : List U8}
+    (calls : udpCalls items = [.received slot held octets options]) (two : items.length = 2) :
     ∃ named out out', items = [.above (.call (.inl (.inl (.Receive slot, out)))),
       .up (.answer (.inl (.inl (some (.Received named (some held)), out'))))] ∧
-        octets = out'.val.take held.datagram.data.val := by
+        octets = out'.val.take held.datagram.data.val ∧
+        options = (out'.val.drop held.datagram.data.val).take held.options.val := by
   obtain ⟨a, b, rfl⟩ := List.length_eq_two.mp two
   unfold udpCalls at calls
   split at calls
@@ -33,8 +34,8 @@ theorem receive_items {items : List UdpEv} {slot : Usize}
     simp only [udpCalls, List.append_nil] at calls
     unfold udpCallOf at calls
     split at calls <;> simp at calls
-    obtain ⟨rfl, rfl, rfl⟩ := calls
-    exact ⟨_, _, _, rfl, rfl⟩
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := calls
+    exact ⟨_, _, _, rfl, rfl, rfl⟩
   · rename_i is
     cases is
     simp [udpCalls] at calls

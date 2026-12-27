@@ -210,8 +210,8 @@ structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program)
   /-- A slot no socket of the program has is bound to nothing on record, and has no permission. -/
   vacant : ∀ slot : Usize, (∀ h ∈ g.udps, slot.val ≠ h.row.val) →
     boundAt slot (udpCalls (ordinaryIn r.udpLog)) = none ∧ permittedAt slot (ordinaryIn r.udpLog) false = false
-  /-- The datagram shown and not taken is the first in the queue of a socket the program holds. -/
-  next : ∀ h d, g.next h = some d → h ∈ g.udps ∧ UdpHeadIs state.sockets.udp h d
+  /-- What was shown and not taken is of the first datagram in the queue of a socket the program holds. -/
+  next : ∀ h, g.next h ≠ {} → h ∈ g.udps ∧ UdpShownIs state.sockets.udp h (g.next h)
   drafted : ∀ h, g.drafted h ≤ r.ended.length
   limit : g.limit = state.ifaceState.stack.link.receive_limit
   anyIp : g.anyIp = state.ifaceState.stack.ip.host.config.any_ip

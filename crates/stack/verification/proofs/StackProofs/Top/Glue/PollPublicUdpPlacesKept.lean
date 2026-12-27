@@ -41,6 +41,9 @@ theorem PublicReached.udp_places {before after : p.State} {m : PublicModel p} (r
     | udpSendSlice _ _ _ _ _ _ ran =>
       exact places.sendSlice storage queues (udpSockets_send_slice_call storage.rows entries ran)
     | udpSendWritten _ _ _ _ ran => exact places.sendWritten queues (udpSockets_send_written_call storage entries ran)
+    | giveUpUdpRoom _ _ _ _ ran =>
+      intro slot row read
+      exact places slot row (by rw [(udpSockets_give_up_room_call entries ran).rest] at read; exact read)
     | _ => exact own.elim
   | gave _ _ _ _ got =>
     obtain ⟨_, got⟩ := got

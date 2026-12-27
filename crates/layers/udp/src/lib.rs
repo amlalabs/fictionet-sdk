@@ -387,6 +387,16 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         &self.payload.as_ref()[m.offset + options..m.offset + m.len]
     }
 
+    /// The octets of IP options the entry `m` holds in front of its data.
+    #[must_use]
+    pub fn options(&self, m: &Meta) -> &[u8] {
+        let options = m.options();
+        if options > m.len {
+            return &[];
+        }
+        &self.payload.as_ref()[m.offset..m.offset + options]
+    }
+
     /// The octets of every datagram held.
     #[must_use]
     pub fn octets(&self) -> usize {

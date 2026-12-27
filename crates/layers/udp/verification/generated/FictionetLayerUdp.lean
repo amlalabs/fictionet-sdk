@@ -66,6 +66,7 @@ public import FictionetLayerUdp.Groups.Queue_reserve
 public import FictionetLayerUdp.Groups.Queue_push
 public import FictionetLayerUdp.Groups.Queue_shorten_last
 public import FictionetLayerUdp.Groups.Queue_data
+public import FictionetLayerUdp.Groups.Queue_options
 public import FictionetLayerUdp.Groups.Queue_octets_loop
 public import FictionetLayerUdp.Groups.total
 public import FictionetLayerUdp.Groups.Queue_put

@@ -1,6 +1,9 @@
 import StackProofs.Lemmas.StackStorageSliceVec
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressReadNative
 import UdpLayer.Step.Receive
+import UdpLayer.Top.OptionsHeld
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_peek
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_peek_options
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_status_at
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_options
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_peek_slice
@@ -76,6 +79,21 @@ inductive UdpPeekRead (table : UdpSocks) (handle : sockets.UdpHandle) :
       (value : data.val = (octetsOf octets.val m).drop (optLen m))
       (length : data.length + optLen m = m.len.val) :
       UdpPeekRead table handle (.Ok (data, ⟨⟨m.remote, m.port⟩, some m.local⟩))
+
+/-- What `peek_options` answers. -/
+inductive UdpPeekOptionsRead (table : UdpSocks) (handle : sockets.UdpHandle) :
+    core.result.Result (Slice U8) sockets.udp.UdpRecvError → Prop
+  /-- `peek` is refused, with the same error. -/
+  | refused (why : sockets.udp.UdpRecvError) (peek : UdpPeekRead udp table handle (.Err why)) :
+      UdpPeekOptionsRead table handle (.Err why)
+  /-- `m` is the oldest of the datagrams held. `options` are the IPv4 options stored with it. -/
+  | datagram (slot : Usize) (row : Socket U P) (back : Option (Socket U P) → Rows) (m : Meta) (rest : List Meta)
+      (metas : Slice Meta) (octets options : Slice U8)
+      (found : UdpHeadFound udp table handle slot row back m rest metas octets)
+      (value : options.val = match m.remote with
+        | .V4 _ => UdpLayerTop.optionsHeld octets.val m
+        | .V6 _ => []) :
+      UdpPeekOptionsRead table handle (.Ok options)
 
 /-- What `peek_slice` answers, and the caller's buffer after it. -/
 inductive UdpPeekSliceRead (table : UdpSocks) (handle : sockets.UdpHandle) (out : Slice U8) :

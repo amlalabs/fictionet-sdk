@@ -383,6 +383,29 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
         }
     }
 
+    /// The IP options of the oldest datagram, the one [`Self::peek`] gives:
+    /// their octets as they stood in its IPv4 header, padding included
+    /// ("UDP MUST pass any IP option that it receives from the IP layer
+    /// transparently to the application layer", RFC 1122 4.1.3.2). They go
+    /// with the datagram, so read them before a call that takes it. Empty
+    /// for a header without options, and for IPv6, which has none: its
+    /// extension headers are not given. No RFC asks UDP for them; RFC 3542,
+    /// which is informational, describes calls that would.
+    ///
+    /// # Errors
+    ///
+    /// `WouldBlock` when none waits.
+    #[inline]
+    pub fn peek_options<'s>(&'s self) -> Result<&'s [u8], Error>
+    where
+        UM: 's,
+    {
+        match self.table.peek_options(self.h) {
+            Ok(options) => Ok(options),
+            Err(e) => Err(e.into()),
+        }
+    }
+
     /// Copies the oldest datagram into `out`, leaving it in the queue.
     ///
     /// # Errors
@@ -461,7 +484,7 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
 }
 
 /// Room for a datagram of `len` octets to `to`, which `fill` fills: sent
-/// when `fill` answers `Some`, else as if it was not made.
+/// when `fill` answers `Some`, else given up.
 pub(super) fn udp_send_with<UM: UdpMemory, const R: usize, const MB: usize, T>(
     sockets: &mut UdpSockets<UM>,
     stack: &Stack<R, MB>,
@@ -474,6 +497,8 @@ pub(super) fn udp_send_with<UM: UdpMemory, const R: usize, const MB: usize, T>(
     let filled = fill(room);
     if filled.is_some() {
         sockets.send_written(stack, h)?;
+    } else {
+        sockets.give_up_room(h)?;
     }
     Ok(filled)
 }
@@ -507,7 +532,9 @@ where
     }
 
     /// Lends `fill` the `len` octets of the next datagram to `to`, in place:
-    /// `Some` from `fill` queues it, `None` queues nothing.
+    /// `Some` from `fill` queues it, `None` queues nothing. Either way a
+    /// place from [`Self::reserve`] is given up, since `fill` may have
+    /// written over it.
     ///
     /// # Errors
     ///

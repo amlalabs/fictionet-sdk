@@ -89,11 +89,12 @@ theorem TellsUdp.send_told {addressing : iface.Addressing} {sends : List Datagra
     {said : ProgramCall} (tells : TellsUdp s r addressing sends calls g told said) (send : onUdpSend said = true) :
     ∃ draft drafted, told = { g with draft, drafted } := by
   cases said with
-  | udpSend _ _ _ answer | udpWritten _ answer | udpRoom _ _ _ answer =>
+  | udpSend _ _ _ answer | udpWritten _ answer | udpRoom _ _ _ answer | udpRoomGivenUp _ answer =>
     cases answer <;> first
       | exact ⟨_, _, tells.2.1⟩
       | exact ⟨_, _, tells.2.2.1⟩
       | exact ⟨_, _, tells.2.2.2.2⟩
+      | exact ⟨_, _, tells.2.2.2⟩
       | rcases tells.2.2.1 with is | is <;> exact ⟨_, _, is⟩
   | _ => exact nomatch send
 

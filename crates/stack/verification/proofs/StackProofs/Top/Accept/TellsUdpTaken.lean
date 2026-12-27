@@ -22,18 +22,19 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g 
   {most : Nat}
 
 private theorem tellsUdp_taken (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
-    {d : List U8 × sockets.udp.UdpTo} (head : UdpHeadIs before.sockets.udp handle d) (fits : d.1.length ≤ most)
+    {d : List U8 × sockets.udp.UdpTo} {options : List U8} (head : UdpHeadIs before.sockets.udp handle d options)
+    (fits : d.1.length ≤ most)
     (record : ∃ record, UdpRecvTaken p.udp before.sockets.udp handle record ∧ seen = record.seen)
     (read : UdpItemsOf (PublicObservation.udps seen) items) (r' : Records) (addressing : iface.Addressing) :
     ∃ told, TellsUdp s r' addressing [] (udpCalls (ordinaryIn items)) g told (.udpTaken handle most (.Ok d)) := by
-  have once := fun d' (shown : g.next handle = some d') => (stands.program.next handle d' shown).2.unique head
+  have of_ := stands.program.udp_shown_of head
   obtain ⟨_, ⟨slot, _, _, _, _, _, _, _, _, _, copied, found, record, rfl⟩, rfl⟩ := record
-  obtain rfl := head.unique ⟨_, _, _, _, _, _, _, found, rfl⟩
+  obtain ⟨rfl, rfl⟩ := head.unique ⟨_, _, _, _, _, _, _, found, rfl, rfl⟩
   have ⟨port, bound⟩ := udp_head_bound stands stands.names minted found
   rw [items_of_ran read]
   obtain ⟨src, from_, dst, data⟩ := UdpLayerTop.receive_tells record.tells
-  refine ⟨_, rfl, fits, once, ⟨slot, port, copied, bound, ?_, data, src, from_, congrArg some dst⟩, rfl⟩
-  rw [← received_octets record]
+  refine ⟨_, rfl, fits, ⟨slot, port, copied, _, bound, ?_, of_, data, src, from_, congrArg some dst⟩, rfl⟩
+  rw [← received_octets record, ← received_options record]
   rfl
 
 private theorem tellsUdp_untaken {e : sockets.udp.UdpRecvError}
@@ -58,7 +59,7 @@ theorem tellsCall_udpRecv (minted : handle.tag ≠ 0#u64)
   | Ok shown =>
     obtain ⟨_, _, _, _, _, _, _, _, head, -, -, value, peer⟩ := native_udp_recv_of_run p.storage.udpLayer
       (stands.reached.udp.carrier.rows.readable p.storage.udpLayer) ran
-    exact tellsUdp_taken stands minted ⟨_, _, _, _, _, _, _, head, Prod.ext value peer⟩ shown.1.property record read _
+    exact tellsUdp_taken stands minted ⟨_, _, _, _, _, _, _, head, Prod.ext value peer, rfl⟩ shown.1.property record read _
       addressing
   | Err _ => exact tellsUdp_untaken record read (udpRecv_refused stands minted ran _) addressing
 
@@ -73,7 +74,7 @@ theorem tellsCall_udpRecvSlice (minted : handle.tag ≠ 0#u64) (out filled : Sli
   | Ok shown =>
     obtain ⟨_, _, _, _, _, _, _, _, head, -, -, sized, fits, value, peer⟩ := native_udp_recv_slice_of_run
       p.storage.udpLayer (stands.reached.udp.carrier.rows.readable p.storage.udpLayer) ran
-    refine tellsUdp_taken stands minted ⟨_, _, _, _, _, _, _, head, Prod.ext ?_ peer⟩
+    refine tellsUdp_taken stands minted ⟨_, _, _, _, _, _, _, head, Prod.ext ?_ peer, rfl⟩
       ((List.length_take_le ..).trans fits) record read _ addressing
     rw [value, sized, List.take_left' rfl]
   | Err _ => exact tellsUdp_untaken record read (udpRecvSlice_refused stands minted ran) addressing

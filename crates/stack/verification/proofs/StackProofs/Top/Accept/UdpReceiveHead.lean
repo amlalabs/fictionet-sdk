@@ -36,9 +36,16 @@ theorem received_octets {rx' : Queue p.U p.P} {run run' : Slice U8}
     run'.val.take copied.datagram.data.val = udpReadOctets pay.val d :=
   UdpLayerRfc.octs_inj (congrArg (·.datagram.data) record.held)
 
+/-- The octets behind them are the IP options stored with it. -/
+theorem received_options {rx' : Queue p.U p.P} {run run' : Slice U8}
+    {copied : fictionet_interface_datagrams_with_ports.Held Usize}
+    (record : UdpReceiveRecord p.udp.fictionet_layer_udpmemoryMemoryInst slot row rx' d pay run run' copied) :
+    (run'.val.drop copied.datagram.data.val).take copied.options.val = UdpLayerTop.optionsHeld pay.val d :=
+  UdpLayerRfc.octs_inj (congrArg (·.options) record.held)
+
 theorem receivable_head (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
     (head : UdpHeadFound p.udp before.sockets.udp handle slot row back d rest met pay) :
-    ReceivableDatagram s r slot (udpReadOctets pay.val d) (udpReadPeer d) := by
+    ReceivableDatagram s r slot (udpReadOctets pay.val d) (UdpLayerTop.optionsHeld pay.val d) (udpReadPeer d) := by
   obtain ⟨_, _, popped, ran, -⟩ := head.recv
   obtain ⟨run, run', copied, record, -⟩ :=
     (stands.reached.udp.carrier.rows.received p.storage.udpLayer head popped).recorded
@@ -53,7 +60,7 @@ theorem receivable_head (stands : StandsWith o s n before m g r) (minted : handl
     rw [show ordinaryIn (r.and _).udpLog = ordinaryIn r.udpLog ++ ordinaryIn _ from List.filterMap_append] at kept
     obtain ⟨src, port, dst, data⟩ := UdpLayerTop.receive_tells record.tells
     refine ⟨_, _, copied, ?_, rfl, src, port, congrArg some dst, data, kept⟩
-    rw [← received_octets record]
+    rw [← received_octets record, ← received_options record]
     rfl
   · exact no.elim
   · exact no.elim
@@ -89,6 +96,7 @@ theorem udp_head_found (reached : PublicReached p before m) {entry : sockets.Udp
   | cons d rest => exact ⟨back, d, rest, _, _, at_.selected, at_.rowAt, access, view, kinds d List.mem_cons_self⟩
 
 #print axioms received_octets
+#print axioms received_options
 #print axioms receivable_head
 #print axioms udp_head_bound
 #print axioms udp_head_found

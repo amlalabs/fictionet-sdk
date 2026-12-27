@@ -64,7 +64,8 @@ def
         let o ← connected.ConnectedUdp.receive self d
         match o with
         | none => ok (fictionet_core.layer.Arrival.Done, self)
-        | some d1 =>
+        | some p =>
+          let (d1, _) := p
           ok (fictionet_core.layer.Arrival.Up
             (fictionet_interface_datagrams.Up.Upward
             (fictionet_interface_datagrams.Upward.Transport self.protocol d1)),

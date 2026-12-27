@@ -59,7 +59,9 @@ def refusesEvery : ProgramCall → ProgramCall
   | .udpSend h data to_ _ => .udpSend h data to_ (.Err .WouldBlock)
   | .udpRoom h len to_ _ => .udpRoom h len to_ (.Err .WouldBlock)
   | .udpWritten h _ => .udpWritten h (.Err .InvalidCount)
+  | .udpRoomGivenUp h _ => .udpRoomGivenUp h (.Err ())
   | .udpShown h most _ => .udpShown h most (.Err .WouldBlock)
+  | .udpOptionsShown h _ => .udpOptionsShown h (.Err .WouldBlock)
   | .udpTaken h most _ => .udpTaken h most (.Err .WouldBlock)
   | .udpError h _ => .udpError h (.Err ())
   | .udpPermission h on _ => .udpPermission h on false

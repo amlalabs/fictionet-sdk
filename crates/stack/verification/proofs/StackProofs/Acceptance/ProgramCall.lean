@@ -131,9 +131,14 @@ inductive ProgramCall where
   | udpRoom (handle : sockets.UdpHandle) (len : Usize) (to_ : sockets.udp.UdpTo)
       (written : core.result.Result (List U8) sockets.udp.UdpSendError)
   | udpWritten (handle : sockets.UdpHandle) (answer : core.result.Result Unit sockets.udp.UdpSendError)
+  /-- The room of the socket given up: what the caller left in it is not sent. A socket without one answers the same.
+  The datagrams queued, what was told of errors and every other socket stay as they were. -/
+  | udpRoomGivenUp (handle : sockets.UdpHandle) (answer : core.result.Result Unit sockets.InvalidHandle)
   /-- The next datagram shown and left where it is, when it is no longer than `most`. -/
   | udpShown (handle : sockets.UdpHandle) (most : Nat)
       (answer : core.result.Result (List U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError)
+  /-- The IP options of the next datagram, which is left where it is. -/
+  | udpOptionsShown (handle : sockets.UdpHandle) (answer : core.result.Result (List U8) sockets.udp.UdpRecvError)
   /-- The next datagram handed over, when it is no longer than `most`. -/
   | udpTaken (handle : sockets.UdpHandle) (most : Nat)
       (answer : core.result.Result (List U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError)
@@ -197,7 +202,9 @@ def shownBy {p : PublicProfile} {before after : p.State} : PublicCall p before a
   | .udpSendSlice handle _ data to_ answer _ _ => .udpSend handle data.val to_ answer
   | .udpSendRoom handle _ len to_ answer _ written _ _ => .udpRoom handle len to_ (octetsLent (loanReturned answer written))
   | .udpSendWritten handle _ answer _ _ => .udpWritten handle answer
+  | .giveUpUdpRoom handle _ answer _ _ => .udpRoomGivenUp handle answer
   | .udpPeek handle _ answer _ => .udpShown handle Usize.max (datagramLent answer)
+  | .udpPeekOptions handle _ answer _ => .udpOptionsShown handle (octetsLent answer)
   | .udpPeekSlice handle _ out answer filled _ => .udpShown handle out.length (datagramRead answer filled)
   | .udpRecv handle _ answer _ _ => .udpTaken handle Usize.max (datagramLent answer)
   | .udpRecvSlice handle _ out answer _ filled _ => .udpTaken handle out.length (datagramRead answer filled)

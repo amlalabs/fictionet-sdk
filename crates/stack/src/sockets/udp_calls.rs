@@ -290,8 +290,9 @@ impl<UM: UdpMemory> UdpSockets<UM> {
 
     /// The `len` octets of the send queue the next datagram to `to` is to
     /// fill. Nothing is queued until [`Self::send_written`] says the
-    /// datagram is written; another send, a place given anew or a close of
-    /// the socket before then gives the place up.
+    /// datagram is written; another send, a place given anew,
+    /// [`Self::give_up_room`] or a close of the socket before then gives
+    /// the place up.
     ///
     /// # Errors
     ///
@@ -389,6 +390,21 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
     }
 
+    /// Gives up the place [`Self::send_room`] last gave: no
+    /// [`Self::send_written`] queues it. A socket without one answers the
+    /// same. What is queued already, and every other socket, stays.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` when `h` names no live socket.
+    pub fn give_up_room(&mut self, h: UdpHandle) -> Result<(), InvalidHandle> {
+        let at = self.row_of(h)?;
+        if let Some(e) = self.entries.as_mut().get_mut(at) {
+            e.pending = Pending::NONE;
+        }
+        Ok(())
+    }
+
     /// Takes the oldest datagram: its octets, which no poll can change
     /// while they are borrowed, and its addresses.
     ///
@@ -470,6 +486,33 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             return Err(UdpRecvError::WouldBlock);
         };
         Ok((row.rx.data(m), to_of(m)))
+    }
+
+    /// The IP options of the oldest datagram, the one [`Self::peek`] gives:
+    /// their octets as they stood in its IPv4 header, padding included
+    /// ("UDP MUST pass any IP option that it receives from the IP layer
+    /// transparently to the application layer", RFC 1122 4.1.3.2). Empty for
+    /// a header without options, and for IPv6, which has none: its extension
+    /// headers are not given. No RFC asks UDP for them; RFC 3542, which is
+    /// informational, describes calls that would.
+    ///
+    /// # Errors
+    ///
+    /// `WouldBlock` when none waits.
+    pub fn peek_options(&self, h: UdpHandle) -> Result<&[u8], UdpRecvError> {
+        let Ok(at) = self.row_of(h) else {
+            return Err(UdpRecvError::InvalidHandle);
+        };
+        let Some(row) = self.udp.rows.row(at) else {
+            return Err(UdpRecvError::InvalidHandle);
+        };
+        let Some(m) = row.rx.front() else {
+            return Err(UdpRecvError::WouldBlock);
+        };
+        match m.remote {
+            Address::V4(_) => Ok(row.rx.options(m)),
+            Address::V6(_) => Ok(&[]),
+        }
     }
 
     /// Copies the oldest datagram into `out`, leaving it in the queue.

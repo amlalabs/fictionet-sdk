@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdpLookup
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCanClose
 
-/-! # Closing a UDP socket, its options and its ICMP error: the calls return -/
+/-! # Closing a UDP socket, its options, its ICMP error and its room given up: the calls return -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -53,6 +53,17 @@ theorem PublicAsk.takeUdpError_returns (handle : sockets.UdpHandle) (minted : ha
     generalize entries[slot]? = entry
     cases entry <;> exact ⟨_, _, rfl⟩
 
+theorem PublicAsk.giveUpUdpRoom_returns (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) :
+    (PublicAsk.giveUpUdpRoom handle minted : PublicAsk p).Returns before := by
+  unfold PublicAsk.Returns sockets.udp_calls.UdpSockets.give_up_room
+  rcases udp_row_of_returns before.sockets.udp handle with refused | ⟨slot, found⟩
+  · simp [refused, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+  · obtain ⟨entries, back, _, mut_, _⟩ := p.storage.udpEntries before.sockets.udp.entries
+    simp only [found, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch, mut_, uncurry_apply_pair,
+      core.slice.Slice.get_mut]
+    cases entries[slot]? <;> exact ⟨_, _, rfl⟩
+
 theorem PublicAsk.setUdpOptions_returns (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (options : sockets.udp.UdpOptions) :
     (PublicAsk.setUdpOptions handle minted options : PublicAsk p).Returns before := by
@@ -73,6 +84,7 @@ theorem PublicAsk.setUdpOptions_returns (handle : sockets.UdpHandle) (minted : h
 #print axioms PublicReached.closeUdp_returns
 #print axioms PublicReached.removeUdp_returns
 #print axioms PublicAsk.takeUdpError_returns
+#print axioms PublicAsk.giveUpUdpRoom_returns
 #print axioms PublicAsk.setUdpOptions_returns
 
 end StackGlue.Poll

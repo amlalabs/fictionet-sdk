@@ -52,6 +52,7 @@ structure DataCalls where
   tcpReserve : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer (Slice U8) × (Slice U8 → NetOf p))
   tcpCommit : ∀ p : PublicProfile, NetOf p → TcpStream → Usize → Result (SocketAnswer Unit × NetOf p)
   udpPeek : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Result (SocketAnswer (Slice U8 × UdpMetadata))
+  udpPeekOptions : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Result (SocketAnswer (Slice U8))
   udpPeekSlice : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Slice U8 →
     Result (SocketAnswer (Usize × UdpMetadata) × Slice U8)
   recvFrom : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Slice U8 →
@@ -113,6 +114,9 @@ def nativeData : DataCalls where
   udpPeek p _ bound n socket := do
     let view ← fictionet_net.net.Net.udp p.tcp p.udp bound n socket
     fictionet_net.net.view.Udp.peek p.udp (sharedRef _) view
+  udpPeekOptions p _ bound n socket := do
+    let view ← fictionet_net.net.Net.udp p.tcp p.udp bound n socket
+    fictionet_net.net.view.Udp.peek_options p.udp (sharedRef _) view
   udpPeekSlice p _ bound n socket out := do
     let view ← fictionet_net.net.Net.udp p.tcp p.udp bound n socket
     fictionet_net.net.view.Udp.peek_slice p.udp (sharedRef _) view out
@@ -225,6 +229,10 @@ structure DatagramsMeet (calls : DataCalls) : Prop where
   peek : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle),
     bound.privateUdpInst.handle socket () = ok h → calls.udpPeek p bound n socket =
       showing (sockets.udp_calls.UdpSockets.peek p.udp n.sockets.udp h) (told udpRecvRefused id)
+  /-- The IP options of the datagram that `peek` gives. -/
+  peekOptions : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle),
+    bound.privateUdpInst.handle socket () = ok h → calls.udpPeekOptions p bound n socket =
+      showing (sockets.udp_calls.UdpSockets.peek_options p.udp n.sockets.udp h) (told udpRecvRefused id)
   peekSlice : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle)
     (out : Slice U8), bound.privateUdpInst.handle socket () = ok h → calls.udpPeekSlice p bound n socket out = do
       let (answer, filled) ← sockets.udp_calls.UdpSockets.peek_slice p.udp n.sockets.udp h out

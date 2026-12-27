@@ -86,11 +86,13 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | udpSendRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (len : Usize) (to_ :
     sockets.udp.UdpTo)
   | udpSendWritten (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
+  | giveUpUdpRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
   | udpRecv (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
   | udpRecvSlice (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
   | udpStatus (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
   | udpOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
   | udpPeek (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
+  | udpPeekOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
   | udpPeekSlice (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
 
 /-- The native call of `ask` returns at `before`. -/
@@ -282,6 +284,9 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
   | .udpSendWritten handle _ =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable),
       sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState.stack handle = ok (answer, next)
+  | .giveUpUdpRoom handle _ =>
+    ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.UdpTable),
+      sockets.udp_calls.UdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, next)
   | .udpRecv handle _ =>
     ∃ (answer : core.result.Result (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (next :
       p.UdpTable), sockets.udp_calls.UdpSockets.recv p.udp before.sockets.udp handle = ok (answer, next)
@@ -298,6 +303,9 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
   | .udpPeek handle _ =>
     ∃ (answer : core.result.Result (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError),
       sockets.udp_calls.UdpSockets.peek p.udp before.sockets.udp handle = ok answer
+  | .udpPeekOptions handle _ =>
+    ∃ (answer : core.result.Result (Slice U8) sockets.udp.UdpRecvError),
+      sockets.udp_calls.UdpSockets.peek_options p.udp before.sockets.udp handle = ok answer
   | .udpPeekSlice handle _ out =>
     ∃ (answer : core.result.Result (Usize × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (filled : Slice U8),
       sockets.udp_calls.UdpSockets.peek_slice p.udp before.sockets.udp handle out = ok (answer, filled)
@@ -370,11 +378,13 @@ def PublicCall.ask {p : PublicProfile} {before after : p.State} : PublicCall p b
   | .udpSendSlice handle minted data to_ _ _ _ => .udpSendSlice handle minted data to_
   | .udpSendRoom handle minted len to_ _ _ _ _ _ => .udpSendRoom handle minted len to_
   | .udpSendWritten handle minted _ _ _ => .udpSendWritten handle minted
+  | .giveUpUdpRoom handle minted _ _ _ => .giveUpUdpRoom handle minted
   | .udpRecv handle minted _ _ _ => .udpRecv handle minted
   | .udpRecvSlice handle minted out _ _ _ _ => .udpRecvSlice handle minted out
   | .udpStatus handle minted _ _ => .udpStatus handle minted
   | .udpOptions handle minted _ _ => .udpOptions handle minted
   | .udpPeek handle minted _ _ => .udpPeek handle minted
+  | .udpPeekOptions handle minted _ _ => .udpPeekOptions handle minted
   | .udpPeekSlice handle minted out _ _ _ => .udpPeekSlice handle minted out
 
 /-- A call that returns is a call of the trace, with the same ask. A caller who was lent octets may
@@ -588,6 +598,9 @@ theorem PublicAsk.Returns.call {p : PublicProfile} {before : p.State} {ask : Pub
   case udpSendWritten handle minted =>
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .udpSendWritten handle minted answer next ran, rfl⟩
+  case giveUpUdpRoom handle minted =>
+    obtain ⟨answer, next, ran⟩ := returns
+    exact ⟨_, .giveUpUdpRoom handle minted answer next ran, rfl⟩
   case udpRecv handle minted =>
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .udpRecv handle minted answer next ran, rfl⟩
@@ -603,6 +616,9 @@ theorem PublicAsk.Returns.call {p : PublicProfile} {before : p.State} {ask : Pub
   case udpPeek handle minted =>
     obtain ⟨answer, ran⟩ := returns
     exact ⟨_, .udpPeek handle minted answer ran, rfl⟩
+  case udpPeekOptions handle minted =>
+    obtain ⟨answer, ran⟩ := returns
+    exact ⟨_, .udpPeekOptions handle minted answer ran, rfl⟩
   case udpPeekSlice handle minted out =>
     obtain ⟨answer, filled, ran⟩ := returns
     exact ⟨_, .udpPeekSlice handle minted out answer filled ran, rfl⟩

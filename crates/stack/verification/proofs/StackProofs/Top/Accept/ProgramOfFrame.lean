@@ -329,7 +329,7 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
   unbound := by rw [same.port, same.bound, same.permitted]; exact before.unbound
   permitted := by rw [same.udps, same.permitted]; exact before.permitted
   vacant := by rw [same.udps]; exact before.vacant
-  next := by rw [same.next, same.udps]; exact fun h d is => (before.next h d is).imp_right (·.same_rows entries.udpRows)
+  next := by rw [same.next, same.udps]; exact fun h is => (before.next h is).imp_right (·.same_rows entries.udpRows)
   drafted := by rw [same.drafted]; exact before.drafted
   limit := limit
   anyIp := anyIp
