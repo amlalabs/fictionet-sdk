@@ -51,7 +51,7 @@ structure UdpDeferredRow (mem : memory.Memory UM U P Rows Addr) (n : Usize) (s s
   other : ∀ j, j ≠ i → (uRowsUn mem).row s'.rows j = (uRowsUn mem).row s.rows j
   marked : now < core.num.U64.MAX →
     s' = { s with rows := s'.rows, turn := s'.turn, chosen := core.num.Usize.MAX, deferred_at := now } ∧
-    s'.turn.val = (if i.val + 1 < n.val then i.val + 1 else 0) ∧
+    s'.turn = s.turn ∧
     ∀ sock, (uRowsUn mem).row s.rows i = ok (some sock) →
       (uRowsUn mem).row s'.rows i = ok (some { sock with deferred := true })
   idle : ¬ now < core.num.U64.MAX → s' = { s with chosen := core.num.Usize.MAX }
@@ -96,38 +96,19 @@ theorem udp_deferred_row_of_run {mem : memory.Memory UM U P Rows Addr}
     obtain ⟨⟨o, back⟩, hMut, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, hRead, hMut'⟩ := laws.law.agree s.rows s.chosen
     cases (Library.ok_pair_inj (hMut'.symm.trans hMut)).1
-    obtain ⟨rows', hRows, run⟩ := Library.bind_ok_inv run
-    obtain ⟨next, hNext, run⟩ := Library.bind_ok_inv run
-    have nextVal : next.val = s.chosen.val + 1 := by
-      have h := UScalar.add_equiv s.chosen 1#usize
-      rw [hNext] at h
-      simpa using h.2.1
-    have written : (uRowsUn mem).count rows' = ok n ∧
-        (∀ j, j ≠ s.chosen → (uRowsUn mem).row rows' j = (uRowsUn mem).row s.rows j) ∧
-        ∀ sock, (uRowsUn mem).row s.rows s.chosen = ok (some sock) →
-          (uRowsUn mem).row rows' s.chosen = ok (some { sock with deferred := true }) := by
-      cases o with
-      | none =>
-        cases Library.ok_inj hRows
-        rw [laws.none_back _ _ _ hMut]
-        exact ⟨count, fun _ _ => rfl, fun _ h => by rw [hRead] at h; cases Library.ok_inj h⟩
-      | some sock =>
-        cases Library.ok_inj hRows
-        have w := laws.law.write s.rows s.chosen sock back hMut { sock with deferred := true }
-        refine ⟨w.count.trans count, fun j hj => by simpa [hj] using w.rows j, fun old h => ?_⟩
-        obtain rfl := Option.some.inj (Library.ok_inj (hRead.symm.trans h))
-        simpa using w.rows s.chosen
-    by_cases more : next < n
-    · rw [ite_eq_left more] at run
+    cases o with
+    | none =>
       cases Library.ok_inj run
-      have : next.val < n.val := more
-      exact ⟨written.1, written.2.1, fun _ => ⟨rfl, by rw [ite_eq_left (by omega)]; exact nextVal, written.2.2⟩,
-        fun h => (h early).elim⟩
-    · rw [ite_eq_right more] at run
+      rw [laws.none_back _ _ _ hMut]
+      exact ⟨count, fun _ _ => rfl,
+        fun _ => ⟨rfl, rfl, fun _ h => by rw [hRead] at h; cases Library.ok_inj h⟩, fun h => (h early).elim⟩
+    | some sock =>
       cases Library.ok_inj run
-      have : ¬ next.val < n.val := more
-      exact ⟨written.1, written.2.1, fun _ => ⟨rfl, by rw [ite_eq_right (by omega)]; rfl, written.2.2⟩,
-        fun h => (h early).elim⟩
+      have w := laws.law.write s.rows s.chosen sock back hMut { sock with deferred := true }
+      refine ⟨w.count.trans count, fun j hj => by simpa [hj] using w.rows j,
+        fun _ => ⟨rfl, rfl, fun old h => ?_⟩, fun h => (h early).elim⟩
+      obtain rfl := Option.some.inj (Library.ok_inj (hRead.symm.trans h))
+      simpa using w.rows s.chosen
   · simp only [early, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at run
     cases Library.ok_inj run
     exact ⟨count, fun _ _ => rfl, fun h => (early h).elim, fun _ => rfl⟩

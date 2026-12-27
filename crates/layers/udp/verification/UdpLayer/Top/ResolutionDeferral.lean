@@ -109,9 +109,8 @@ theorem ResolutionCallRel.deferred {X M P R AD : Type}
         simpa only [Option.map_some, ↓reduceIte] using selected sock access.row
       | none =>
         have unchanged := rows.none_back s.rows s.chosen write access.row_mut
-        obtain ⟨turn, succ, -⟩ := usize_succ s.chosen n activeFacts.1
         rw [UdpEffect.deferred_active mem related.sim.count activeFacts.1 activeFacts.2
-          access.row_mut succ, Option.map_none, unchanged] at run
+          access.row_mut, Option.map_none, unchanged] at run
         obtain rfl := Library.ok_inj run
         exact access.row
     · rw [others i chosen]

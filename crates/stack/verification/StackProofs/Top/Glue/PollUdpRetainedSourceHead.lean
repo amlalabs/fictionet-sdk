@@ -314,13 +314,12 @@ theorem retained_prepared_downstream_outcomes (mem : memory.Memory UM U P Rows A
     let sDef : UdpState :=
       { s with
           rows := back (some { sock with deferred := true }),
-          turn := if t1 < n then t1 else 0#usize,
           chosen := core.num.Usize.MAX,
           deferred_at := now }
     refine ⟨sDef, ?_, rfl, rfl, by rw [hwrit.rows]; simp, fun i hne => by rw [hwrit.rows, ite_eq_right hne]⟩
     unfold udpDeferred Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred Udp.deferred_chosen
-    simp only [sPrep, h.count, bind_ok, hcond, ↓reduceIte, hrowAt.row_mut, ht1]
-    by_cases htl : t1 < n <;> simp [sDef, htl]
+    simp only [sPrep, h.count, bind_ok, hcond, ↓reduceIte, hrowAt.row_mut]
+    simp [sDef]
 private theorem reach_mod (a n i : Nat) (hi : i < n) :
     ∃ k, k < n ∧ (a + k) % n = i := by
   have hn : 0 < n := Nat.lt_of_le_of_lt (Nat.zero_le i) hi

@@ -36,7 +36,7 @@ private theorem deferred_chosen_keeps (run : Udp.deferred_chosen mem u now = ok 
   unfold Udp.deferred_chosen at run
   pop run; split at run
   · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run; simp only [Std.uncurry_apply_pair] at run
-    pop run; pop run; split at run <;> (cases Library.ok_inj run; rfl)
+    split at run <;> (cases Library.ok_inj run; rfl)
   · cases Library.ok_inj run; rfl
 
 theorem prepare_keeps_send_error {offer : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}

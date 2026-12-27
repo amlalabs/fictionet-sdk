@@ -6,8 +6,8 @@ import UdpLayer.Inv.Sim.Frame
 
 /-! # Deferring and unblocking keep `Sim`
 
-`deferred_sim`: `Layer.deferred` marks the chosen socket deferred at `now` and
-advances `turn`; `unblocked_sim`: `Layer.unblocked` clears every deferral.
+`deferred_sim`: `Layer.deferred` marks the chosen socket deferred at `now`;
+`unblocked_sim`: `Layer.unblocked` clears every deferral.
 Both keep `Sim` with no change to `rfc/udp`'s state. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
@@ -35,7 +35,7 @@ def DeferredMarks (s : Udp X M P R AD) (now : U64) (n : Usize) (s' : Udp X M P R
         ok (some { sock with deferred := true })
 
 /-- `Layer.deferred` marks the chosen socket deferred at `now` (when `chosen < count`
-and `now < U64.MAX`) and advances `turn`, preserving `Sim` with no RFC change. -/
+and `now < U64.MAX`), preserving `Sim` with no RFC change. -/
 theorem deferred_sim
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64) :
@@ -45,22 +45,17 @@ theorem deferred_sim
       Sim mem c s' q ups n ∧ DeferredMarks mem s now n s' := by
   by_cases hcond : ((s.chosen < n) && (now < core.num.U64.MAX)) = true
   · have hactive : s.chosen < n ∧ now < core.num.U64.MAX := by simpa using hcond
-    have hlt : s.chosen.val < n.val := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-      exact hcond.1
-    obtain ⟨next, hnext, -⟩ := usize_succ s.chosen n hlt
     obtain ⟨o, back, hrowAt⟩ := hRows.law.agree s.rows s.chosen
     have hro := hrowAt.row
     have hrm := hrowAt.row_mut
     rcases o with _ | sock
     · have hback := hRows.none_back s.rows s.chosen back hrm
-      refine ⟨{ s with turn := if next < n then next else 0#usize, chosen := core.num.Usize.MAX,
-                       deferred_at := now }, ?_,
+      refine ⟨{ s with chosen := core.num.Usize.MAX, deferred_at := now }, ?_,
         (by
-          refine sim_frame hs [.turn, .chosen, .deferredAt] [] (by sim_same) (by sim_kept) ?_
+          refine sim_frame hs [.chosen, .deferredAt] [] (by sim_same) (by sim_kept) ?_
           sim_rest),
         fun _ _ => ⟨rfl, fun _ _ => rfl, fun sock h => by rw [hro] at h; simp at h⟩⟩
-      rw [UdpEffect.deferred_active mem hs.count hactive.1 hactive.2 hrm hnext, Option.map_none, hback]
+      rw [UdpEffect.deferred_active mem hs.count hactive.1 hactive.2 hrm, Option.map_none, hback]
     · set sock1 : Socket M P := { sock with deferred := true } with hsock1
       have hwrit := hRows.law.write s.rows s.chosen sock back hrm sock1
       have hcnt1 := hwrit.count
@@ -71,12 +66,11 @@ theorem deferred_sim
       set s_next : Udp X M P R AD :=
         { s with
           rows := back (some sock1)
-          turn := if next < n then next else 0#usize
           chosen := core.num.Usize.MAX
           deferred_at := now } with hs_next
       have hsim_rows : Sim mem c s_next q ups n := by
         obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
-        refine sim_frame hs [.rows, .turn, .chosen, .deferredAt] [] (by sim_same) (by sim_kept) ?_
+        refine sim_frame hs [.rows, .chosen, .deferredAt] [] (by sim_same) (by sim_kept) ?_
         sim_rest
         case count => exact by rw [hcnt1, hs.count]
         case slots => exact by rw [hslots1, hs.slots]
@@ -139,7 +133,7 @@ theorem deferred_sim
             rw [hro, Result.ok.injEq, Option.some.injEq] at h; subst h
             show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock1)) s.chosen = _
             rw [hrow1]; simp [hsock1]⟩
-      exact ⟨s_next, UdpEffect.deferred_active mem hs.count hactive.1 hactive.2 hrm hnext,
+      exact ⟨s_next, UdpEffect.deferred_active mem hs.count hactive.1 hactive.2 hrm,
         hsim_rows, hmarks⟩
   · refine ⟨{ s with chosen := core.num.Usize.MAX },
       UdpEffect.deferred_idle mem hs.count (by simpa using hcond),

@@ -61,7 +61,7 @@ theorem udp_deferred_cleared (laws : RowsOk (uRowsWr mem)) {n : Usize} {s s' p :
     ∃ p', udpDeferred mem p now = ok p' ∧ UdpLookupsCleared mem lookups s' p' := by
   obtain ⟨rows, rfl⟩ : ∃ rows, p = { s with rows := rows } := ⟨_, cleared.frame⟩
   have countP := cleared.count.trans count
-  obtain ⟨p', run'⟩ := udp_deferred_returns laws (s := { s with rows := rows }) (now := now) countP inside
+  obtain ⟨p', run'⟩ := udp_deferred_returns laws (s := { s with rows := rows }) (now := now) countP
   refine ⟨p', run', ?_⟩
   have a := udp_deferred_row_of_run laws count inside run
   have b := udp_deferred_row_of_run laws (s := { s with rows := rows }) countP inside run'
@@ -69,7 +69,7 @@ theorem udp_deferred_cleared (laws : RowsOk (uRowsWr mem)) {n : Usize} {s s' p :
   by_cases early : now < core.num.U64.MAX
   · obtain ⟨fa, ta, ra⟩ := a.marked early
     obtain ⟨fb, tb, rb⟩ := b.marked early
-    have turn : p'.turn = s'.turn := UScalar.eq_of_val_eq (tb.trans ta.symm)
+    have turn : p'.turn = s'.turn := tb.trans ta.symm
     obtain ⟨c, r, w0⟩ := cleared.written (i := s.chosen) (l := lookups s.chosen) (a := s'.rows) (b := p'.rows)
       (a.count.trans count.symm) (b.count.trans countP.symm) (ra sock here)
       (by rw [rb _ (cleared.fwd here)]; cases lookups s.chosen <;> rfl) a.other b.other

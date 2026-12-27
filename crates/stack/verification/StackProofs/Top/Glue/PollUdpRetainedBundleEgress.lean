@@ -391,22 +391,20 @@ theorem RetainedUdpBundleState.deferred {mem : memory.Memory UM U P Rows Addr}
       ⟨s', hDef, ⟨st.run, hKept', b'.with_ups hUpsSame, st.slotSound⟩, hDm⟩
   by_cases hcond : ((s.chosen < n) && (now < core.num.U64.MAX)) = true
   · have hlt : s.chosen.val < n.val := (Bool.and_eq_true _ _ |>.mp hcond).1 |> decide_eq_true_eq.mp
-    obtain ⟨next, hnext, _⟩ := usize_succ s.chosen n hlt
     obtain ⟨o, back, acc⟩ := rows.law.agree s.rows s.chosen
     rcases o with _ | sock
     · have hback := rows.none_back s.rows s.chosen back acc.row_mut
-      let s' : UdpState := { s with turn := if next < n then next else 0#usize, chosen := core.num.Usize.MAX, deferred_at := now }
+      let s' : UdpState := { s with chosen := core.num.Usize.MAX, deferred_at := now }
       refine finish s' ?_ rfl rfl (by cases st.body; constructor <;> assumption)
         (fun _ _ => ⟨rfl, fun _ _ => rfl, fun sk h0 => by rw [acc.row] at h0; cases Library.ok_inj h0⟩)
-      simp only [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred, Udp.deferred_chosen, st.body.count, bind_ok, hcond, ↓reduceIte, acc.row_mut, hnext]
-      by_cases hnl : next < n <;> simp [s', hnl, hback]
+      simp only [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred, Udp.deferred_chosen, st.body.count, bind_ok, hcond, ↓reduceIte, acc.row_mut]
+      simp [s', hback]
     · let sock1 : Socket U P := { sock with deferred := true }
       have hwrit := rows.law.write s.rows s.chosen sock back acc.row_mut sock1
       have hSlots' := (udpSlotCount_row_mut (uRowsEg mem) rows (s1 := sock1) st.body.count acc.row acc.row_mut).trans st.body.slots
       let s' : UdpState :=
         { s with
           rows := back (some sock1)
-          turn := if next < n then next else 0#usize
           chosen := core.num.Usize.MAX
           deferred_at := now }
       have b' : RetainedUdpNormalBody mem c s' q.res (ups (projectUdpHistory h)) n tagged :=
@@ -493,8 +491,8 @@ theorem RetainedUdpBundleState.deferred {mem : memory.Memory UM U P Rows Addr}
             · rw [ite_eq_right e] at hR; exact st.body.emptyReady i sk hi hR h0 }
       refine finish s' ?_ rfl rfl b' (fun _ _ => ⟨rfl, fun i hi => by rw [hwrit.rows, ite_eq_right hi],
         fun sk h0 => by rw [acc.row] at h0; obtain rfl := Option.some.inj (Library.ok_inj h0); rw [hwrit.rows, ite_eq_left rfl]⟩)
-      simp only [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred, Udp.deferred_chosen, st.body.count, bind_ok, hcond, ↓reduceIte, acc.row_mut, hnext]
-      by_cases hnl : next < n <;> simp [s', sock1, hnl]
+      simp only [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred, Udp.deferred_chosen, st.body.count, bind_ok, hcond, ↓reduceIte, acc.row_mut]
+      simp [s', sock1]
   · refine finish { s with chosen := core.num.Usize.MAX } ?_ rfl rfl st.body.with_chosen (fun hlt hnow => by
       exfalso; apply hcond
       simp only [Bool.and_eq_true, decide_eq_true_eq]
