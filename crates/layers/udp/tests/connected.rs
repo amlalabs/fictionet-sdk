@@ -160,12 +160,30 @@ fn refusals_carry_the_inner_capacity() {
         Layer::forward_refusal(&left, SendRefusal::TooLarge(100)),
         SendRefusal::TooLarge(92)
     );
+    assert_eq!(
+        Layer::forward_refusal(&left, SendRefusal::NoRoute),
+        SendRefusal::NoRoute
+    );
     let mut wrong = request(10);
     wrong.protocol = 17;
     assert!(matches!(
         Layer::header(&mut left, &wrong),
         Sending::Never(SendRefusal::Arguments)
     ));
+}
+
+#[test]
+fn the_carrying_services_limit_bounds_what_is_forwarded() {
+    let (mut left, _) = pair(100);
+    left.apply_outer_limit(50);
+    assert!(matches!(left.header(&request(42)), Sending::Now(_)));
+    assert!(matches!(
+        left.header(&request(43)),
+        Sending::Never(SendRefusal::TooLarge(42))
+    ));
+    left.apply_outer_limit(200);
+    assert!(matches!(left.header(&request(192)), Sending::Now(_)));
+    assert!(left.learned().is_none(), "a limit is no lesson for IP");
 }
 
 /// What a binding hands up of an ICMP error: the protocol and endpoints it is
