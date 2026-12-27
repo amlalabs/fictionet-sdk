@@ -293,10 +293,11 @@ is, why, and whether it is meant to go away. Kinds are as in
   `Nd.Ipv6EncodesUpTo`. IEEE 802.3 length (LLC) frames still stop at 1500
   octets, and the canonical 1500-octet predicates stay unchanged. Receiving
   matches sending: the link decodes frames up to the 14-octet header and a
-  datagram of the device MTU when that is past the envelope
-  (`ethernet::decode_up_to`, `Link::longest_frame`: 9014 octets on a
-  9000-octet link), and refuses longer ones; within the envelope nothing
-  changes. The stack's IP reassembles datagrams of the MTU it takes.
+  datagram of the device MTU, and a frame with a tag of type 8100 up to four
+  octets more, when that is past the envelope (`ethernet::decode_up_to`,
+  `Link::longest_frame`: 9014 octets on a 9000-octet link, 9018 with the
+  tag), and refuses longer ones; within the envelope nothing changes. The
+  stack's IP reassembles datagrams of the MTU it takes.
 - **RFC 9293 section 3.7.1 (MUST-67), RFC 1122 section 3.3.2:** the MSS TCP
   sends is at most MMS_R - 20, MMS_R being what IP receives and reassembles;
   EMTU_R is at least the link MTU. A host that offers the MSS of its device
