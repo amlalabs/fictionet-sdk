@@ -8200,7 +8200,10 @@ fn a_deferred_first_syn_retains_its_selection_clock() {
     key[..4].copy_from_slice(&41u32.to_le_bytes());
     let chosen = 1000 * selected_at;
     assert_eq!(sequence, fictionet_layer_tcp::isn(&key, &ends, chosen));
-    assert_ne!(sequence, fictionet_layer_tcp::isn(&key, &ends, 1000 * sent_at));
+    assert_ne!(
+        sequence,
+        fictionet_layer_tcp::isn(&key, &ends, 1000 * sent_at)
+    );
     assert_eq!(host.rows[0].incarnation.isn_chosen_at, chosen);
 }
 
