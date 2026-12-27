@@ -2723,6 +2723,10 @@ fn segments_in(out: &Outcome, keep: impl Fn(&[u8]) -> bool) -> Vec<Segment> {
 /// so an older segment arriving late does not close the window again. An
 /// ACK of data the sender never sent (past SND.MAX and past every ACK
 /// before it) changes nothing (RFC 9293 3.10.7.4: such an ACK is dropped).
+/// Nor does a segment wholly before RCV.NXT (3.10.7.4 first check), or one
+/// with a `TSval` before `TS.Recent` (RFC 7323 5.3 R1): the sender drops it.
+/// RCV.NXT and `TS.Recent` are the ACK and the `TSecr` it last sent, `TS.Recent`
+/// moved on by the segments that came since (RFC 7323 4.3).
 ///
 /// An ACK sent from the octet after it is past the closed window, and the
 /// peer may take nothing from it (Linux `tcp_sequence`). When the window
@@ -2744,11 +2748,26 @@ fn refused_probe(
     // SND.UNA at the probe (the ACK that refuses it), whether it was
     // refused, and since when the window is open again.
     let mut probe: Option<(u32, bool, Option<i64>)> = None;
+    // The sender's RCV.NXT and TS.Recent.
+    let mut rcv_nxt: Option<u32> = None;
+    let mut ts_recent: Option<u32> = None;
     let (mut unused, mut past) = (false, false);
     for (at, d, sent, _, t) in segs {
         if *d != sender && !*sent && (t.dport, t.sport) == (sport, dport) {
             if !t.has(flag::ACK) || t.has(flag::SYN) || t.has(flag::RST) {
                 continue;
+            }
+            // The last octet, or where an empty segment stands.
+            let last_octet = t.seq.wrapping_add(t.len().saturating_sub(1));
+            let below = rcv_nxt.is_some_and(|n| (last_octet.wrapping_sub(n) as i32) < 0);
+            let older = ts_recent
+                .zip(t.options.timestamps)
+                .is_some_and(|(recent, (val, _))| (val.wrapping_sub(recent) as i32) < 0);
+            if below || older {
+                continue;
+            }
+            if rcv_nxt.is_some_and(|n| (t.seq.wrapping_sub(n) as i32) <= 0) {
+                ts_recent = ts_recent.map(|r| t.options.timestamps.map_or(r, |(val, _)| val));
             }
             let beyond = |m: u32| (t.ack.wrapping_sub(m) as i32) > 0;
             if snd_max.is_some_and(beyond) && last.is_none_or(|(a, _)| beyond(a)) {
@@ -2786,6 +2805,8 @@ fn refused_probe(
             if t.has(flag::SYN) || t.has(flag::RST) {
                 continue;
             }
+            rcv_nxt = Some(t.ack);
+            ts_recent = t.options.timestamps.map(|(_, echo)| echo);
             if t.payload.len() == 1 && last == Some((t.seq, 0)) {
                 probe = Some((t.seq, false, None));
                 continue;
@@ -5529,6 +5550,77 @@ mod tests {
         let took = seg(1_010_000, inn, false, 7, 101, 0, 0);
         let next = seg(1_020_000, out, true, 101, 456, 500, 0);
         assert_eq!(found(vec![took, next]), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_window_in_a_segment_the_sender_drops_does_not_close_it() {
+        // 300017419339, connection 3: the peer's FIN opens the window to
+        // 524, then its older refusal comes, below RCV.NXT. 300017545905,
+        // connection 5: the same by a TSval before TS.Recent.
+        let (us, peer) = (1000, 2000);
+        let (out, inn) = (Direction::Out, Direction::In);
+        let seg = |d: Direction, (seq, ack), window, flags, len, stamps| -> Segment {
+            let (sport, dport) = if d == out { (us, peer) } else { (peer, us) };
+            let t = Tcp {
+                sport,
+                dport,
+                seq,
+                ack,
+                flags,
+                window,
+                options: wire::TcpOptions {
+                    timestamps: stamps,
+                    ..wire::TcpOptions::default()
+                },
+                options_len: 0,
+                payload: vec![0; len],
+                checksum_ok: true,
+            };
+            (0, d, d == out, false, t)
+        };
+        let (ack, fin) = (flag::ACK, flag::ACK | flag::FIN);
+        // The update that opens the window, the sender's answer to it, and
+        // the refusal that comes after both.
+        let found = |update_flags,
+                     answer: (u32, Option<(u32, u32)>),
+                     late: Option<(u32, u32)>,
+                     answered: bool| {
+            let update = late.map(|(val, echo)| (val + 19, echo));
+            let mut segs = vec![
+                seg(inn, (7, 100), 0, ack, 0, late),
+                seg(out, (100, 7), 500, ack, 1, late.map(|(val, _)| (31, val))),
+                seg(inn, (7, 100), 524, update_flags, 0, update),
+            ];
+            if answered {
+                segs.push(seg(out, (101, answer.0), 500, ack, 0, answer.1));
+            }
+            segs.extend([
+                seg(inn, (7, 100), 0, ack, 0, late),
+                seg(out, (101, answer.0), 500, ack, 0, answer.1),
+            ]);
+            refused_probe(&segs, (us, peer), out, "conn 0")
+                .into_iter()
+                .map(|f| f.rule)
+                .collect::<Vec<_>>()
+        };
+        let old = Some((60, 30));
+        assert_eq!(found(fin, (8, None), None, true), Vec::<&str>::new());
+        for answered in [false, true] {
+            assert_eq!(
+                found(ack, (7, Some((32, 79))), old, answered),
+                Vec::<&str>::new()
+            );
+        }
+        // Controls: a refusal at RCV.NXT, and one with TSval TS.Recent,
+        // close the window, and the sender sends past it.
+        assert_eq!(
+            found(ack, (7, None), None, true),
+            ["ack-past-closed-window"]
+        );
+        assert_eq!(
+            found(ack, (7, Some((32, 60))), old, true),
+            ["ack-past-closed-window"]
+        );
     }
 
     #[test]
