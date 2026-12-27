@@ -20,7 +20,7 @@ use super::request::{Address, Request};
 use super::select::{Context, Draft};
 use super::table::{self, active, inactive_row};
 use super::{Binding, Key, LeaseState, Memory, Offer, Outcome, Params, Server};
-use crate::Duration;
+use crate::{Duration, dur_le};
 
 impl<M: Memory> Server<'_, M> {
     /// RFC 2131 section 4.3.2. Silent for a client identifier longer than
@@ -342,7 +342,8 @@ impl<M: Memory> Server<'_, M> {
             None => return None,
         };
         if let Some(o) = offer {
-            if table::conflicts(&o.params, &recorded) {
+            let same_lease = dur_le(o.lease, lease) & dur_le(lease, o.lease);
+            if table::conflicts(&o.params, &recorded, same_lease) {
                 return Some(self.nak(request, pool, out));
             }
         }

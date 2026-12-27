@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.values_configuration_code
+public import FictionetEngineDhcp.Groups.server_select_timer_code
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,6 +26,6 @@ def server.select.config_param (code : Std.U8) : Result Bool := do
   let b ← values.configuration_code code
   if b
   then ok true
-  else ok ((code = 58#u8) || (code = 59#u8))
+  else server.select.timer_code code
 
 end fictionet_engine_dhcp

@@ -5,11 +5,11 @@ import DhcpEngine.Effect.Values.Decode
 /-! # `select::config_param`, the one place proofs read it
 
 `config_param code`: a configuration code, or the renewal and rebinding
-times (`isConfigParam`, RFC 2132 sections 3 to 9.12). `selected`: the codes
+times (`timer_code`; `isConfigParam`, RFC 2132 sections 3 to 9.12). `selected`: the codes
 `parameters` carries, configuration codes but T1 and T2.
 
 Form: straight-line (one outcome). `config_param_spec` is its equation
-lemma; `config_param_sel` reads it. -/
+lemma, `timer_code_eq` that of `timer_code`; `config_param_sel` reads it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -19,11 +19,15 @@ set_option autoImplicit false
 
 namespace DhcpServerRecorded
 
+/-- `select::timer_code`: T1 or T2. -/
+theorem timer_code_eq (code : U8) :
+    server.select.timer_code code = ok (decide (code = 58#u8) || decide (code = 59#u8)) := rfl
+
 /-- `select::config_param` is the spec's `isConfigParam`. -/
 theorem config_param_spec (code : U8) :
     server.select.config_param code = ok (Dhcp.isConfigParam (oct code)) := by
   unfold server.select.config_param
-  rw [DhcpEngineValues.configuration_code_spec, bind_ok]
+  rw [DhcpEngineValues.configuration_code_spec, bind_ok, timer_code_eq]
   by_cases h58 : code = 58#u8
   · subst h58; rfl
   by_cases h59 : code = 59#u8

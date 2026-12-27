@@ -24,15 +24,17 @@ namespace fictionet_engine_dhcp
     Source: 'engines/dhcp/src/server/table.rs' -/
 @[rust_loop]
 def server.table.conflicts_loop
-  (a : server.Params) (b : server.Params) (i : Std.Usize) : Result Bool := do
+  (a : server.Params) (b : server.Params) (same_lease : Bool) (i : Std.Usize) :
+  Result Bool
+  := do
   if i < a.count
   then
     let s ← Array.index_usize a.entries i
-    let b1 ← server.table.entry_conflicts a s b
+    let b1 ← server.table.entry_conflicts a s b same_lease
     if b1
     then ok true
     else let i1 ← i + 1#usize
-         server.table.conflicts_loop a b i1
+         server.table.conflicts_loop a b same_lease i1
   else ok false
 partial_fixpoint
 
@@ -40,7 +42,9 @@ partial_fixpoint
     Source: 'engines/dhcp/src/server/table.rs' -/
 @[expose, reducible]
 def server.table.conflicts
-  (a : server.Params) (b : server.Params) : Result Bool := do
-  server.table.conflicts_loop a b 0#usize
+  (a : server.Params) (b : server.Params) (same_lease : Bool) :
+  Result Bool
+  := do
+  server.table.conflicts_loop a b same_lease 0#usize
 
 end fictionet_engine_dhcp

@@ -12,7 +12,7 @@ the client's key on the request's pool, and the request's 'xid'; for the
 other forms, none. `conflicts_spec`: `table::conflicts a b` answers `false`
 only when no code has two values in `a` and `b` (RFC 2131 section 3.1
 step 4: the DHCPACK's parameters "SHOULD NOT conflict" with the
-DHCPOFFER's). -/
+DHCPOFFER's), T1 and T2 of two leases apart. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -90,14 +90,22 @@ theorem answered_spec (inst : server.Memory M B O D Pl J)
 
 /-! ## Conflicting parameters -/
 
-/-- `conflicts a b`: `false` only when every code both give has one value. -/
-theorem conflicts_spec (a b : server.Params) (ha : a.count.val ≤ 154)
+/-- Durations the spec reads as one are each at most the other. -/
+theorem same_lease {a b : Duration} (h : durOf a = durOf b) :
+    (DhcpEffect.durLe a b && DhcpEffect.durLe b a) = true := by
+  cases a <;> cases b <;> simp_all [durOf, DhcpEffect.durLe]
+
+/-- `conflicts a b`: `false` only when every code both give has one value,
+but for T1 and T2 of two leases. -/
+theorem conflicts_spec (a b : server.Params) (sameLease : Bool) (ha : a.count.val ≤ 154)
     (haw : ∀ x ∈ a.entries.val.take a.count.val, x.start.val + x.length.val ≤ 308)
     (hb : b.count.val ≤ 154)
     (hbw : ∀ x ∈ b.entries.val.take b.count.val, x.start.val + x.length.val ≤ 308) :
-    ∃ r, server.table.conflicts a b = ok r ∧
-      (r = false → ∀ c v w, paramsOf a c = some v → paramsOf b c = some w → v = w) := by
-  refine ⟨_, DhcpServerEffect.conflicts_eq a b ha haw hb hbw, fun hrf c v w hv hw => ?_⟩
+    ∃ r, server.table.conflicts a b sameLease = ok r ∧
+      (r = false → ∀ c v w, (c = 58 ∨ c = 59 → sameLease = true) →
+        paramsOf a c = some v → paramsOf b c = some w → v = w) := by
+  refine ⟨_, DhcpServerEffect.conflicts_eq a b sameLease ha haw hb hbw,
+    fun hrf c v w hsame hv hw => ?_⟩
   unfold paramsOf at hv hw
   obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hv
   obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hw
@@ -110,8 +118,12 @@ theorem conflicts_spec (a b : server.Params) (ha : a.count.val ≤ 154)
     exact DhcpServerChoice.find?_congr _ _ _ (fun e _ => by
       rw [← hcx, DhcpServerPicks.oct_beq])
   rw [hcongr] at hy
+  have ht : ¬ ((x.code = 58#u8 ∨ x.code = 59#u8) ∧ sameLease = false) := by
+    rintro ⟨ht, hs⟩
+    rw [hsame (ht.imp (fun h => by rw [← hcx, h]; rfl) (fun h => by rw [← hcx, h]; rfl))] at hs
+    cases hs
   have hno' : DhcpServerEffect.storedOctets a x = DhcpServerEffect.storedOctets b y := by
-    simpa [DhcpServerEffect.entryConflicts, hy] using hno
+    simpa [DhcpServerEffect.entryConflicts, ite_eq_right ht, hy] using hno
   simp only [DhcpServerEffect.storedOctets] at hno'
   rw [hno']
 

@@ -88,6 +88,11 @@ pub(super) fn config_param(code: u8) -> bool {
     if crate::configuration_code(code) {
         return true;
     }
+    timer_code(code)
+}
+
+/// The renewal or the rebinding time (RFC 2132 sections 9.11 and 9.12).
+pub(super) const fn timer_code(code: u8) -> bool {
     (code == 58) | (code == 59)
 }
 

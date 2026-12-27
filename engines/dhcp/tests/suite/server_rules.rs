@@ -569,6 +569,28 @@ fn a_second_discover_keeps_the_lease_expiry() {
 }
 
 #[test]
+fn a_client_that_starts_over_gets_the_address_it_is_offered() {
+    // RFC 2131 section 3.1 step 4: the selected server "commits the binding
+    // for the client to persistent storage and responds with a DHCPACK".
+    // The client asks for a shorter lease than its first one, then starts
+    // over within it. T1 and T2 are counted from the moment of each reply
+    // (section 4.4.5), so they differ between the offer and the DHCPACK a
+    // second later; that is no conflict between the two.
+    let pools = [pool(FIRST, LAST, Authority::Extends)];
+    let mut s = server(config(&pools), 8);
+    dora(&mut s, 1, 0x100);
+    assert_eq!(release(&mut s, 1, 0x101, FIRST), Got::Released(FIRST));
+    let mut shorter = msg(1, 1, 0x102);
+    shorter.lease = Some(83);
+    assert_eq!(send(&mut s, &shorter), Got::Offer(FIRST));
+    assert_eq!(select(&mut s, 1, 0x102, FIRST), Got::Ack(FIRST));
+    assert!(s.tick(22_000));
+    assert_eq!(discover(&mut s, 1, 0x103), Got::Offer(FIRST));
+    assert!(s.tick(1_000));
+    assert_eq!(select(&mut s, 1, 0x103, FIRST), Got::Ack(FIRST));
+}
+
+#[test]
 fn a_store_with_one_address_leased_twice_is_refused() {
     // RFC 2131 section 1.6, as above: no restored store may lease one
     // address to two clients.
