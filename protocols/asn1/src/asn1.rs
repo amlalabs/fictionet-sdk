@@ -2154,4 +2154,42 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn ber_leap_seconds_follow_utc_after_time_differential() -> Result<(), Error> {
+        for text in [
+            &b"20161231185960-0500"[..],
+            b"20161231185960-05",
+            b"20161231185960.5-0500",
+            b"20161231202960-0330",
+            b"20170101005960+0100",
+            b"20170101052960+0530",
+            b"20160301005960+0100",
+            b"20170301005960+0100",
+            b"20170228195960-0400",
+            b"20161231235960+0000",
+            b"20161231235960-0000",
+        ] {
+            roundtrip(element(Tag::GENERALIZED_TIME, text), Rules::Ber)?;
+            refused(element(Tag::GENERALIZED_TIME, text), Rules::Der)?;
+        }
+        for text in [
+            &b"20161231235960+0500"[..],
+            b"20161231235960-0500",
+            b"20170102005960+0100",
+            b"20170101053060+0530",
+            b"20160228195960-0400",
+            b"20160229005960+0100",
+            b"20161230235960-0100",
+        ] {
+            assert_eq!(
+                element(Tag::GENERALIZED_TIME, text)
+                    .emitter(Rules::Ber)
+                    .err(),
+                Some(Error::Time)
+            );
+            refused(element(Tag::GENERALIZED_TIME, text), Rules::Ber)?;
+        }
+        refused(element(Tag::UTC_TIME, b"161231185960-0500"), Rules::Ber)?;
+        Ok(())
+    }
 }
