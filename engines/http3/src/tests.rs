@@ -667,6 +667,36 @@ fn service_starts_control_then_retires_finished_rows() {
     assert!(engine.drive(Opportunity::Service).is_none());
 }
 
+/// RFC 9114 section 6.2: a unidirectional stream that ends before its header
+/// is tolerated, so a client forgets it and takes the next one.
+#[test]
+fn a_client_forgets_streams_that_end_before_their_header() {
+    let mut engine = started(Role::Client, 2);
+    for k in 0..8 {
+        let stream = 3 + 4 * k;
+        assert!(engine.take(Event::PeerOpen(stream)));
+        if k % 2 == 0 {
+            // A push stream, before its push ID.
+            assert!(engine.take(Event::Prefix {
+                stream,
+                kind: 1,
+                stop_unknown: false,
+            }));
+        }
+        if k < 4 {
+            assert!(engine.take(Event::Finish(stream)));
+        } else {
+            assert!(engine.take(Event::Reset {
+                stream,
+                error: Error::NoError,
+            }));
+        }
+        let chosen = engine.drive(Opportunity::Service);
+        assert!(matches!(chosen, Some(Event::RetireStream(s)) if s == stream));
+        assert!(engine.take(chosen.unwrap()));
+    }
+}
+
 /// FIN on a request stream before its HEADERS cancels it with
 /// H3_REQUEST_INCOMPLETE; with the dynamic table in use the decoder owes a
 /// Stream Cancellation, so a service turn asks for the decoder stream and

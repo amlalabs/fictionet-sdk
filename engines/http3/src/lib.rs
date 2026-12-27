@@ -1478,7 +1478,8 @@ fn restart_input(event: &Event) -> bool {
 }
 
 /// `Retirable`: both halves ended, no section begun, not a critical stream,
-/// and on a client a cancelled stream or one of unknown type. This engine
+/// and on a client a cancelled stream, one of unknown type, or one that
+/// ended before its header (RFC 9114 section 6.2). This engine
 /// keeps no complete received message, so `receiving.complete` is false on
 /// every row.
 fn row_retirable(row: Row, server: bool) -> bool {
@@ -1486,7 +1487,7 @@ fn row_retirable(row: Row, server: bool) -> bool {
         & !row.sending_open
         & !has_pending(&row.pending)
         & !critical_kind(row.kind)
-        & (server | row.cancellation_notified | is_ignored(&row.kind))
+        & (server | row.cancellation_notified | quiet_kind(row.kind))
 }
 
 /// The first row, in the spec's order, that may be forgotten
