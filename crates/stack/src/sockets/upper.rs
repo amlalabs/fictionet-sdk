@@ -46,14 +46,25 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn pull_transports(&mut self, now: u64) {
-        if self.tcp.pull_reports(now) {
-            self.tcp.reported = true;
-            self.tcp.touched = true;
-        }
+        self.pull_tcp(now);
         let quiet = self.udp.udp.send_error.is_none() && !self.udp.waiting();
         self.udp_quiet = quiet;
         if !quiet && self.udp.pull_all(now) {
             self.arrived_changed = true;
+        }
+    }
+
+    /// Takes TCP's reports up to the sockets they name; a report taken is a
+    /// socket changed.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn pull_tcp(&mut self, now: u64) {
+        if self.tcp.pull_reports(now) {
+            self.tcp.reported = true;
+            self.tcp.touched = true;
         }
     }
 
@@ -67,6 +78,22 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
             let _ = self.udp.pull_once(now);
             self.arrived_changed = true;
         }
+    }
+
+    /// The end of a poll that sent: a timer that ran in its egress may have
+    /// ended a connection, so when TCP's egress ran, its reports are taken
+    /// up once more before the poll answers. The poll that ends a connection
+    /// tells it.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    pub(crate) fn end_egress_poll(&mut self, now: u64) -> bool {
+        if self.tcp.touched {
+            self.pull_tcp(now);
+        }
+        self.finish_egress_poll()
     }
 
     /// The end of a poll that takes one frame at most.

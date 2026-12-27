@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinNormalReport
 import TcpLayer.Effect.Tcp.TakesPull
 import TcpLayer.Effect.Tcp.PullReportAt
@@ -130,12 +131,12 @@ theorem bare_ip_loopback_pull_phase_server_normal_report
         decide ((0#u64 : U64) ≥ 18446744073709551615#u64)) = false := by decide
     rw [noLink]
     simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
-    unfold sockets.SocketSet.Insts.Fictionet_stackUpper.pull sockets.upper.SocketSet.pull_transports
-      sockets.udp.UdpSockets.waiting
-    rw [quiet.lastNow, tcpPull, Std.bind_ok, Std.uncurry_apply_pair, ite_eq_left rfl, Std.bind_ok, udpErr, udpCount]
-    simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte,
-      Std.bind_ok, show decide (¬False) = true from rfl]
-    rfl
+    have waits : sockets.udp.UdpSockets.waiting udpSockMem ss.udp = ok false := by
+      simp [sockets.udp.UdpSockets.waiting, udpCount]
+    rw [quiet.lastNow, show sockets.SocketSet.Insts.Fictionet_stackUpper.pull vecTcpSocketsMemory udpSockMem ss 0#u64 =
+        ok out from StackEffect.socketSet_pull_transports_iff.mpr
+          ⟨_, StackEffect.socketSet_pull_tcp_iff.mpr ⟨_, _, tcpPull, rfl⟩,
+            .inl ⟨udpErr, waits, by simp [out, loopbackNormalReportPulledSockets]⟩⟩, Std.bind_ok]
   unfold iface.InterfaceOf.pull_phase Stack.poll_maintenance_now
   rw [stackPull, Std.bind_ok]
   have sync : Stack.sync6 ifc.stack = ok (false, ifc.stack) := by

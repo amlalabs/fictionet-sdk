@@ -22,7 +22,8 @@ structure EgressRan (before after : p.State) (steps : List (IpStepMade p.R p.MB 
   loop : ∃ received changed first egress, LoopBegun p before timestamp isIp udpEmpty received now start ∧
     steps = first ++ egress ∧ NoTurns first ∧ EgressSteps p isIp udpEmpty now start received egress ∧
     EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out received changed true
-  sweep : ∃ swept, sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp out.sockets = ok (swept, after.sockets)
+  sweep : ∃ swept, sockets.upper.SocketSet.end_egress_poll p.tcp p.udp out.sockets out.ifaceState.stack.last_now =
+    ok (swept, after.sockets)
   iface : after.ifaceState = out.ifaceState
 
 /-- `poll_egress` enters its loop in one way. -/

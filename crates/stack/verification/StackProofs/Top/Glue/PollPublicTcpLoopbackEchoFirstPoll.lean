@@ -276,7 +276,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
       loopbackData26IpSend 26#usize 46#usize segBytes false
       (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported))
       quiet rfl rfl rfl (by simp [loopbackData26IpSend]) rfl rfl (by decide) (by decide)
-      (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit rfl owed deferred postQuiet finish
+      (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit rfl owed deferred reports postQuiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip := ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
     queued pulled pulled pulled socketsAfter false true .SocketStateChanged quiet now unchanged synced

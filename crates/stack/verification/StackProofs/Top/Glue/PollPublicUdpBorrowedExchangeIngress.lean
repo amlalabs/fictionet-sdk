@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.TcpPullQuiet
 import IpLayer.Top.RouteEnds
 import StackProofs.Effect.Iface.Quiet
 import StackProofs.Effect.TcpQuietWake
@@ -78,6 +79,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
     (hTcpPend : sPull.tcp.pending = false)
     (hTcpCall : sPull.tcp.called = false)
     (hTcpRep : sPull.tcp.reported = false)
+    (hTcpOwes : sPull.tcp.host.reports_owed = false)
     (hTcpRG : sPull.tcp.room_given = false) :
     ∃ (iface3 : iface.InterfaceOf R MB) (s₇ : AppBorrowSockets),
       iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice borrowTcpSocketsMemory
@@ -208,6 +210,8 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
   unfold iface.InterfaceOf.finish_frame_cycle
   simp only [StackEffect.poll_result_of_eq]
   apply thenOk4 hEgressLoop
+  refine thenOk (StackEffect.last_now_eq _) ?_
+  rw [end_egress_poll_quiet (ss := sAfterTcp) hTcpOwes (.inl hTcpDef)]
   apply thenOk2 hFinishEgress
   rw [ite_eq_left (Bool.true_or _), Std.bind_ok]
 
@@ -390,7 +394,7 @@ theorem borrowed_udp_loopback_poll2_ingress
     borrow_poll2_finish_cycle iface2 sPull p1.linkOwedLen p1.linkOwedUpLen p1.stackLinkDue p1.lastNowLeMax
       p1.turnFirst p1.lookups p1.ipIcmpLen p1.ipRoutes4Len p1.ipRoutes6Len p1.ipHasPmtu4 p1.ipHasPmtu6
       p1.ipWantWake p1.ipReasmEarliest p1.tcpRows p1.tcpOwedLen p1.tcpDefMask
-      p1.tcpPrep p1.tcpDueAt p1.tcpInput p1.tcpPending p1.tcpCalled p1.tcpReported p1.tcpRoomGiven
+      p1.tcpPrep p1.tcpDueAt p1.tcpInput p1.tcpPending p1.tcpCalled p1.tcpReported p1.tcpRepOwed p1.tcpRoomGiven
   have hPoll2 : iface.InterfaceOf.poll bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
       iface2 iface2.now ⟨[pkt], none⟩ s₆ =
       ok (.SocketStateChanged, iface3, ⟨[], none⟩, s₇) := by

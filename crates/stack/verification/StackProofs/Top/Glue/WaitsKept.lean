@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollEndRestLink
 import StackProofs.Top.Glue.PollKept
 import StackProofs.Top.Glue.PollRoutesClock
@@ -59,6 +60,9 @@ structure WaitsKept (p : PublicProfile) (Before Waits : Stack p.R p.MB → p.Soc
   runTimers : ∀ {a ss host}, Waits a ss →
     fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
     Waits a { ss with tcp := { ss.tcp with host } }
+  /-- At the end of a poll that sends, TCP hands up its reports. -/
+  reported : ∀ {a ss after}, Waits a ss → sockets.upper.SocketSet.pull_tcp p.tcp p.udp ss a.last_now = ok after →
+    Waits a after
   tcp : ∀ {s after : p.State} {isIp now went}, PublicTurnState p isIp s → LowerRest s.ifaceState.stack →
     Waits s.ifaceState.stack s.sockets →
     iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
@@ -209,6 +213,8 @@ theorem WaitsKept.polls (kept : WaitsKept p Before Waits) (medium : fictionet_la
     | told _ _ told => exact ⟨held.same rfl (unblocked_keeps_config_gen told), kept.told held.waits told _⟩
   textWaits held run := ⟨held.same rfl rfl, kept.textWaits held.waits run⟩
   runTimers held run := ⟨held.same rfl rfl, kept.runTimers held.waits run⟩
+  reported held run := ⟨held.same rfl (by obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp run; rfl),
+    kept.reported held.waits run⟩
 
 #print axioms WaitsIntake.intake
 #print axioms WaitsKept.polls

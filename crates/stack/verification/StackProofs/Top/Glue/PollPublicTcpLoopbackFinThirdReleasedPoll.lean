@@ -185,7 +185,7 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
       sent clientAfter extra loopbackHdr20IpSend 20#usize 40#usize bytes true _
       second.quiet rfl rfl rfl rfl rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
-      (prepareEq.trans prepare) emit rfl owed deferred quietAfter finish
+      (prepareEq.trans prepare) emit rfl owed deferred planningReports quietAfter finish
   let after : iface.InterfaceOf R0 MB0 :=
     { second.ifcAfter with stack := { second.ifcAfter.stack with ip, turn := .Second } }
   have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem second.ifcAfter

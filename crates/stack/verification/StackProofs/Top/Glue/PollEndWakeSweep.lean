@@ -1,3 +1,5 @@
+import StackProofs.Effect.Sockets.PullTransports
+import StackProofs.Effect.Sockets.EndEgressPoll
 import StackProofs.Effect.Sockets.ReportsTaken
 import StackProofs.Top.Glue.PollEndWakeTcp
 import StackProofs.Top.Glue.PollTcpHostRanRelated
@@ -5,7 +7,7 @@ import StackProofs.Top.Glue.PollTcpHostRanRelated
 /-! # TCP through the sweep after the loop
 
 `finish_egress_poll` pulls the reports of TCP at the time of its table and clears the places that are over
-(`finish_egress_poll_keeps`, `sweep_tcp_keeps`). `sweep_tcp_rests`: a TCP at rest stays so. `TcpAtRest.wake_later`: then its wake
+(`finish_egress_poll_keeps`). A poll that sends hands up TCP's reports first (`end_egress_poll_keeps`, `sweep_tcp_keeps`). `sweep_tcp_rests`: a TCP at rest stays so. `TcpAtRest.wake_later`: then its wake
 is past the clock. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -57,11 +59,28 @@ theorem finish_egress_poll_keeps {ss after : sockets.SocketSet TM UM TE B G C O 
   · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
     exact ⟨held, rfl, rfl⟩
 
+/-- **The end of a poll that sends** keeps what a pull at its time or at the time of the table and a clearing keep, and
+the times of the table. -/
+theorem end_egress_poll_keeps {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {swept : Bool} {now : U64}
+    (pull : ∀ {a next up time}, time = now ∨ time = ss.tcp.now → I a → TcpTop.pull Mem a time = ok (up, next) → I next)
+    (settle : ∀ {a next at_ did}, I a → fictionet_layer_tcp.Tcp.settle Mem a at_ = ok (did, next) → I next)
+    (run : sockets.upper.SocketSet.end_egress_poll tcp udp ss now = ok (swept, after)) (held : I ss.tcp.host) :
+    I after.tcp.host ∧ after.tcp.due_at = ss.tcp.due_at ∧ after.tcp.now = ss.tcp.now := by
+  obtain ⟨_, ⟨held, due, now_⟩, sweep⟩ := StackEffect.socketSet_end_egress_poll_keeps run
+    (I := fun mid => I mid.tcp.host ∧ mid.tcp.due_at = ss.tcp.due_at ∧ mid.tcp.now = ss.tcp.now) ⟨held, rfl, rfl⟩
+    fun tell => by
+      obtain ⟨_, _, reports, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp tell
+      obtain ⟨held, due, marks⟩ := StackEffect.reports_taken_keep (pull (.inl rfl))
+        (StackEffect.tcpSockets_pull_reports_taken reports) held
+      exact ⟨held, due, marks.1⟩
+  obtain ⟨held, due', now'⟩ := finish_egress_poll_keeps (pull (.inr now_)) settle sweep held
+  exact ⟨held, due'.trans due, now'.trans now_⟩
+
 end table
 
 variable {p : PublicProfile}
 
-/-- **The sweep after the loop** keeps what a pull and a clearing keep of a host in TCP's relation, and the time of
+/-- **The end of a poll that sends** keeps what a pull and a clearing keep of a host in TCP's relation, and the time of
 the table. -/
 theorem sweep_tcp_keeps {before : p.State} {m : PublicModel p} {swept : Bool} {next : p.Sockets}
     {I : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O → Prop} (at_ : PublicPollAt p before m) (synced : PublicSynced p before m)
@@ -71,7 +90,9 @@ theorem sweep_tcp_keeps {before : p.State} {m : PublicModel p} {swept : Bool} {n
     (settle : ∀ {a b at_ did log events}, TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.tcpCfg
       m.base.tcpKey m.base.cookieKey m.base.mtu a log events → I a →
       fictionet_layer_tcp.Tcp.settle p.tcp.fictionet_layer_tcpmemoryMemoryInst a at_ = ok (did, b) → I b)
-    (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp before.sockets = ok (swept, next))
+    (run : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp before.sockets before.ifaceState.stack.last_now =
+      ok (swept, next))
+    (clocked : before.sockets.tcp.now = before.ifaceState.stack.last_now)
     (held : I before.sockets.tcp.host) : I next.tcp.host ∧ next.tcp.now = before.sockets.tcp.now := by
   have ran {a b question answer} {now : U64} {opens : Usize → Prop} (call : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst
       p.storage.tcpLayer m.base.mtu opens now a [(question, answer)] b)
@@ -81,13 +102,16 @@ theorem sweep_tcp_keeps {before : p.State} {m : PublicModel p} {swept : Bool} {n
         m.base.tcpKey m.base.cookieKey m.base.mtu b log events :=
     let ⟨_, _, rel⟩ := rel
     ⟨_, _, (call.related rel).choose_spec⟩
-  obtain ⟨⟨kept, _⟩, _, same⟩ := finish_egress_poll_keeps
-    (I := fun host => I host ∧
-      ∃ log events, TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey
-        m.base.cookieKey m.base.mtu host log events)
-    (fun {_ _ up} ⟨held, rel⟩ run => ⟨pull rel.choose_spec.choose_spec held run,
+  have pulled {a b up} (held : I a ∧ ∃ log events, TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
+        m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu a log events)
+      (run : TcpTop.pull p.tcp.fictionet_layer_tcpmemoryMemoryInst a before.sockets.tcp.now = ok (up, b)) :
+      I b ∧ ∃ log events, TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey
+        m.base.cookieKey m.base.mtu b log events :=
+    ⟨pull held.2.choose_spec.choose_spec held.1 run,
       ran (opens := fun _ => False) (.call (now := before.sockets.tcp.now) (question := .inr (.inr ())) (answer := .inr (.inr up)) trivial trivial
-        (by simp only [_root_.TcpTop.pull] at run; simp only [run, Std.bind_ok, Std.uncurry_apply_pair]) (.nil _)) rel⟩)
+        (by simp only [_root_.TcpTop.pull] at run; simp only [run, Std.bind_ok, Std.uncurry_apply_pair]) (.nil _)) held.2⟩
+  obtain ⟨⟨kept, _⟩, _, same⟩ := end_egress_poll_keeps
+    (fun at_ held run => pulled held ((at_.elim (·.trans clocked.symm) id) ▸ run))
     (fun {_ _ at_ did} ⟨held, rel⟩ run => ⟨settle rel.choose_spec.choose_spec held run,
       ran (opens := (· = at_)) (.call (now := 0#u64) (question := .inr (.inl at_)) (answer := .inr (.inl did))
         trivial rfl
@@ -97,14 +121,15 @@ theorem sweep_tcp_keeps {before : p.State} {m : PublicModel p} {swept : Bool} {n
   exact ⟨kept, same⟩
 
 /-- **It leaves TCP at rest.** -/
-theorem sweep_tcp_rests {before : p.State} {m : PublicModel p} {swept : Bool} {next : p.Sockets} {clock : U64}
-    (at_ : PublicPollAt p before m) (synced : PublicSynced p before m) (rests : TcpAtRest p before.sockets.tcp clock)
-    (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp before.sockets = ok (swept, next)) :
-    TcpAtRest p next.tcp clock := by
+theorem sweep_tcp_rests {before : p.State} {m : PublicModel p} {swept : Bool} {next : p.Sockets}
+    (at_ : PublicPollAt p before m) (synced : PublicSynced p before m)
+    (rests : TcpAtRest p before.sockets.tcp before.ifaceState.stack.last_now)
+    (run : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp before.sockets before.ifaceState.stack.last_now =
+      ok (swept, next)) : TcpAtRest p next.tcp before.ifaceState.stack.last_now := by
   obtain ⟨time, t, later, rests⟩ := rests
   obtain ⟨rests, same⟩ := sweep_tcp_keeps at_ synced
     (fun _ rests pull => TcpTop.RestsAt.pull p.storage.tcpLayer rests (time ▸ later) pull)
-    (fun rel rests settle => TcpTop.RestsAt.settle rests rel settle) run rests
+    (fun rel rests settle => TcpTop.RestsAt.settle rests rel settle) run time rests
   exact ⟨same.trans time, t, later, rests⟩
 
 /-- A TCP at rest at the clock of the stack wakes after it. -/

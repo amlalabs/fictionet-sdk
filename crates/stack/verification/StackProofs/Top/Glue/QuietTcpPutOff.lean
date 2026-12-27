@@ -100,7 +100,7 @@ theorem LoopAfter.put_off_before {isIp : Bool} {now : time.Instant} {mid out : p
     (rest : TcpAtRest p mid.sockets.tcp mid.ifaceState.stack.last_now)
     (clock : mid.sockets.tcp.host.clock.val ≤ mid.ifaceState.stack.last_now.val)
     {swept : Bool} {after : p.Sockets}
-    (sweep : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp out.sockets = ok (swept, after))
+    (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp out.sockets out.ifaceState.stack.last_now = ok (swept, after))
     (put : TcpTop.PutOff Mem after.tcp.host (tcpNameId nm)) :
     TcpTop.PutOff Mem mid.sockets.tcp.host (tcpNameId nm) ∧
       TcpTop.SameRowEnds Mem nm mid.sockets.tcp.host after.tcp.host := by
@@ -124,9 +124,9 @@ theorem LoopAfter.put_off_before {isIp : Bool} {now : time.Instant} {mid out : p
   obtain ⟨_, _, carried⟩ := run.keeps (public_poll_step_laws p) phase here (tcpIdle := false) ⟨rfl, carried⟩
   have outClock := (run.tcp_polled.tcp reached.lower.maxTime).clock tableClock
   have carried : KeepsQuietRow p nm t mid.sockets.tcp.host after.tcp.host :=
-    (finish_egress_poll_keeps (I := KeepsQuietRow p nm t mid.sockets.tcp.host)
-      (fun kept ran => KeepsQuietRow.next kept (.of_pull laws ran)
-        (fun quiet => quiet.of_pull laws (outClock.symm ▸ early) ran))
+    (end_egress_poll_keeps (I := KeepsQuietRow p nm t mid.sockets.tcp.host)
+      (fun at_ kept ran => KeepsQuietRow.next kept (.of_pull laws ran)
+        (fun quiet => quiet.of_pull laws ((at_.elim (·.trans run.tcp_polled.clock) (·.trans outClock)) ▸ early) ran))
       (fun kept ran => KeepsQuietRow.next kept (.of_settle laws ran) (fun quiet => quiet.of_settle laws ran))
       sweep carried).1
   exact ⟨Classical.byContradiction fun unput => (carried.2 unput).not_put_off put, carried.1⟩

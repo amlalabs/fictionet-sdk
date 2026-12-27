@@ -80,7 +80,7 @@ theorem bare_ip_loopback_tcp_third_close_poll_after_client_ack
     receiveClock rfl owed deferred turn clientFields
   exact bare_ip_loopback_tcp_third_close_poll_with_prepare second handle entry entryAt lookup state owned
     noFin noReports ready clock tcpNow receivedHost { after with owes := false } receive quiet prep rfl receiveClock
-    turn owed deferred reports clientFields.wake rfl spareQuiet retrans timeWait idleTimer rto pending room now
+    turn owed deferred reports reports clientFields.wake rfl spareQuiet retrans timeWait idleTimer rto pending room now
     unchanged synced udpErr udpCount
 
 #print axioms loopback_fin_ack_prepare_normalize

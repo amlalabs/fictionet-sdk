@@ -7,8 +7,8 @@ import StackProofs.Top.Glue.PollWake
 import StackProofs.Top.Glue.TransportIdle
 import StackProofs.Effect.Stack.LastNow
 
-/-! Scheduler-level eligibility, quiet-skip reachability, live-order cache hooks,
-and closing wake invariants derived from the cached TCP/UDP guards. -/
+/-! Scheduler-level eligibility, quiet-skip reachability and live-order cache hooks
+derived from the cached TCP/UDP guards. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
@@ -330,39 +330,6 @@ theorem turn_to_live_order_with_cached_guards
     turn_to_live_order inv tcpStep udpStep wakeHook doneHook related ⟨live, cache⟩ returned
   exact ⟨control, joined, ops, order, outRel, outBase, outCache, trace⟩
 
-/-- Wrapper around `PollReach.public_poll_no_wake` discharging both `tcpIdle`
-and `udpIdle` from the closing `finish_egress_poll` sweep and `UdpNoNamedEmpty`. -/
-theorem public_poll_no_wake_of_closing_invariants
-    {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start mid out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    {swept : Bool} {control : Control} {joined : Layers} {udpCount : Usize}
-    (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple))
-    (related : RelatedByRows
-      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-      out.ifaceState out.sockets control joined)
-    (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets))
-    (preTcpIdle : (mid.sockets.tcp.touched = false ∨ mid.sockets.tcp.pending = false) →
-      mid.sockets.tcp.count = 0#usize → mid.sockets.tcp.pending = false →
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-        tcp.fictionet_layer_tcpmemoryMemoryInst mid.sockets.tcp.host = ok core.num.U64.MAX)
-    (udpRowsLaw : RowsLawful
-      udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (udpCountRead : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
-      out.sockets.udp.udp.rows = ok udpCount)
-    (udpNoNamed : UdpNoNamedEmpty udp out.sockets.udp)
-    (wake : ifaceWake tcp.fictionet_layer_tcpmemoryMemoryInst
-      udp.fictionet_layer_udpmemoryMemoryInst R MB joined = ok core.num.U64.MAX) :
-    iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple) ∧
-    iface.InterfaceOf.poll_at tcp udp out.ifaceState timestamp out.sockets = ok (none, out.ifaceState) ∧
-    iface.InterfaceOf.poll_delay tcp udp out.ifaceState timestamp out.sockets = ok (none, out.ifaceState) :=
-  public_poll_no_wake returned related
-    (tcp_finish_egress_poll_idle_wake tcp udp sweep preTcpIdle)
-    (udp_idle_wake_of_no_named_empty udp udpRowsLaw udpCountRead udpNoNamed)
-    wake
-
 end LiveOrderAndClosingWake
 
 #print axioms egress_queue_choice_iff
@@ -372,6 +339,5 @@ end LiveOrderAndClosingWake
 #print axioms skipped_tcp_prepare_reaches_of_cached_wake
 #print axioms skipped_tcp_general_prepare_reaches
 #print axioms turn_to_live_order_with_cached_guards
-#print axioms public_poll_no_wake_of_closing_invariants
 
 end StackGlue.Poll

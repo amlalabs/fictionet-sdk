@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.TcpPullQuiet
 import StackProofs.Top.Glue.PollBareIpLoopbackLowerIdle
 import StackProofs.Top.Glue.PollBareIpLoopbackTcpIdle
 import StackProofs.Top.Glue.PollTurnDispatch
@@ -144,6 +145,7 @@ report flags and returns the transmitted frame with the completed poll. -/
 theorem bare_ip_loopback_finish_sent {R MB : Usize} (s next : iface.InterfaceOf R MB)
     (ss sent : AppVecSockets) (stamp : time.Instant) (frame : Slice U8)
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
+    (noReports : ss.tcp.host.reports_owed = false) (noneDeferred : ss.tcp.host.deferred_mask = 0#u8)
     (egress : iface.egress.InterfaceOf.egress_loop true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ ss false false = ok (true, next, ⟨[frame], none⟩,
         { sent with tcp := { ss.tcp with now := s.stack.last_now, input := false, touched := true } })) :
@@ -155,7 +157,7 @@ theorem bare_ip_loopback_finish_sent {R MB : Usize} (s next : iface.InterfaceOf 
           touched := false
           called := false
           reported := false }, arrived_changed := false }) := by
-  simp [iface.InterfaceOf.finish_frame_cycle, egress, sockets.upper.SocketSet.finish_egress_poll,
-    pending, room, StackEffect.poll_result_of_eq]
+  simp [iface.InterfaceOf.finish_frame_cycle, egress, StackEffect.last_now_eq, end_egress_poll_quiet, noReports,
+    noneDeferred, sockets.upper.SocketSet.finish_egress_poll, pending, room, StackEffect.poll_result_of_eq]
 
 end StackGlue.Poll

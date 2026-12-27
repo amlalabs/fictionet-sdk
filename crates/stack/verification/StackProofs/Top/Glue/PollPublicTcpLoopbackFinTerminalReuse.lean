@@ -258,7 +258,7 @@ theorem bare_ip_loopback_tcp_fifth_close_poll_and_reuse
     Nonempty (LoopbackTcpFifthCloseReuse ifc ss postPull packet old client spare start) := by
   obtain ⟨reuse⟩ := bare_ip_loopback_tcp_terminal_reuse start
   have finish := bare_ip_loopback_egress_quiet_multi ifc postPull reuse.swept _
-    quiet due input prepare reuse.sweep
+    quiet due input start.reports prepare reuse.sweep
   exact ⟨⟨reuse, bare_ip_loopback_poll_synced ifc ifc ifc ifc ⟨[packet], none⟩ ⟨[], none⟩ ⟨[], none⟩
     ss _ received postPull reuse.swept true true .SocketStateChanged quiet now changed config prePull receive pull finish⟩⟩
 

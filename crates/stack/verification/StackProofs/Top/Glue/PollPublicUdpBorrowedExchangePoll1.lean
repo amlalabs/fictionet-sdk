@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.TcpPullQuiet
 import StackProofs.Top.Glue.PollUdpSentOwes
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeEgressCore
 import StackProofs.Top.Glue.PollReceivePrep
@@ -83,6 +84,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     (hTcpPend : sPull.tcp.pending = false)
     (hTcpCall : sPull.tcp.called = false)
     (hTcpRep : sPull.tcp.reported = false)
+    (hTcpOwes : sPull.tcp.host.reports_owed = false)
     (hTcpRoom : sPull.tcp.room_given = false)
     (hUdpCnt : sPull.udp.count = 2#usize)
     (hUdpRows : sPull.udp.udp.rows = mkSlice
@@ -452,6 +454,8 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     unfold iface.InterfaceOf.finish_frame_cycle
     simp only [StackEffect.poll_result_of_eq]
     apply thenOk4 hEgressLoop
+    refine thenOk (StackEffect.last_now_eq _) ?_
+    rw [end_egress_poll_quiet (ss := sAfterUdp) hTcpOwes (.inl hTcpDef)]
     apply thenOk2 hFinishEgress
     rw [ite_eq_left (Bool.true_or _), Std.bind_ok]
   exact ⟨link', hostNow, s₆, qTxEmpty, pkt, udpOut, d, hLinkShape, hFinishCycle,

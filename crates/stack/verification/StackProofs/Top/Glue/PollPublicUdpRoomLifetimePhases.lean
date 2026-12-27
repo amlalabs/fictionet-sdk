@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeTurns
 import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollReceiveUpperEffects
@@ -59,13 +60,11 @@ theorem udpPullPhase_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : E
         exact drain
           ((StackEffect.drain_link_up_loop_iff (socketUpper tcp udp) s.stack.link s.stack.ip before s.stack.last_now (l, i, m1)).1 ran)
       · cases (Library.ok_pair_inj drained).2; exact .refl _
-    unfold sockets.upper.SocketSet.pull_transports at pulled
-    pop pulled; pop pulled; obtain ⟨q, -, pulled⟩ := Library.bind_ok_inv pulled
-    cases q with
-    | true => cases Library.ok_inj pulled; exact first
-    | false =>
-      obtain ⟨_, _, all, rfl⟩ := StackEffect.pull_transports_udp pulled
-      exact first.trans (udpPullAll_aged storage entriesLaw all)
+    obtain ⟨_, reports, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp pulled
+    obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp reports
+    rcases rest with ⟨_, _, rfl⟩ | ⟨_, _, _, all, rfl⟩
+    · exact first
+    · exact first.trans (udpPullAll_aged storage entriesLaw all)
   have native := run
   unfold iface.InterfaceOf.pull_phase at native
   obtain ⟨⟨changed, stack, mid⟩, maintained, _⟩ := Library.bind_ok_inv native

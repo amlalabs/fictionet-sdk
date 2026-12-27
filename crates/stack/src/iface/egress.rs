@@ -607,7 +607,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             self.egress_loop::<D, TM, UM, true>(timestamp, device, socket_set, false, false)
         } else {
             self.egress_loop::<D, TM, UM, false>(timestamp, device, socket_set, false, false)
-        } | socket_set.finish_egress_poll();
+        } | socket_set.end_egress_poll(self.stack.last_now());
         poll_result_of(changed)
     }
 

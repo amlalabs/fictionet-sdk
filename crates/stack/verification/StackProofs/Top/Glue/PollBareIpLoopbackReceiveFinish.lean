@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollBareIpLoopbackEgress
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpDelivery
@@ -58,9 +59,9 @@ theorem bare_ip_loopback_pull_after_receive {R MB : Usize} (s : iface.InterfaceO
   have tcpPull : sockets.tcp.TcpSockets.pull_reports vecTcpSocketsMemory ss.tcp s.stack.last_now =
       ok (false, ss.tcp) := tcp_pull_reports_quiet noReports (.inl noneDeferred)
   have transports : sockets.upper.SocketSet.pull_transports vecTcpSocketsMemory udpMemory ss s.stack.last_now =
-      ok { ss with udp_quiet := true } := by
-    unfold sockets.upper.SocketSet.pull_transports
-    simp [tcpPull, noError, core.option.Option.is_none, waiting]
+      ok { ss with udp_quiet := true } :=
+    StackEffect.socketSet_pull_transports_iff.mpr
+      ⟨_, StackEffect.socketSet_pull_tcp_iff.mpr ⟨_, _, tcpPull, rfl⟩, .inl ⟨noError, waiting, by simp⟩⟩
   have sync6 : Stack.sync6 s.stack = ok (false, s.stack) := by
     unfold Stack.sync6 fictionet_layer_ip.Host.configured6
     simp [sixCurrent]
@@ -77,7 +78,8 @@ theorem bare_ip_loopback_finish_after_receive {R MB : Usize} (s : iface.Interfac
     (ss : AppVecSockets) (stamp : time.Instant) (lower : BareIpLoopbackLowerIdle s.stack)
     (first : s.stack.turn = .First) (idle : OwnedTcpIdle ss.tcp.host)
     (due : ss.tcp.due_at = 0#u64) (input : ss.tcp.input = false)
-    (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false) :
+    (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
+    (noReports : ss.tcp.host.reports_owed = false) :
     iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ ss true true = ok (.SocketStateChanged, s, ⟨[], none⟩,
         { ss with tcp := { ss.tcp with
@@ -122,7 +124,7 @@ theorem bare_ip_loopback_finish_after_receive {R MB : Usize} (s : iface.Interfac
   have drain := lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ true
   simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop,
     iface.egress.InterfaceOf.egress_for_queues, iface.egress.InterfaceOf.egress_until_blocked,
-    drain, scheduled, tcpAfter, clocked, sockets.upper.SocketSet.finish_egress_poll,
-    pending, room, StackEffect.poll_result_of_eq]
+    drain, scheduled, tcpAfter, clocked, StackEffect.last_now_eq, end_egress_poll_quiet, noReports, idle.deferred,
+    sockets.upper.SocketSet.finish_egress_poll, pending, room, StackEffect.poll_result_of_eq]
 
 end StackGlue.Poll

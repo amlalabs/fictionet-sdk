@@ -373,7 +373,7 @@ theorem public_poll_rfc_of_joined_calls
     (matched : ∀ input mid changed swept,
       pollBeforeEgress driver tcp udp start timestamp = ok input →
       EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty input.state mid input.received changed →
-      sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets) →
+      sockets.upper.SocketSet.end_egress_poll tcp udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, out.sockets) →
       mid.ifaceState = out.ifaceState → mid.dev = out.dev →
       ∃ control final, PollReach tcp udp api joined final ∧
         RelatedByRows rowOps out.ifaceState out.sockets control final) :

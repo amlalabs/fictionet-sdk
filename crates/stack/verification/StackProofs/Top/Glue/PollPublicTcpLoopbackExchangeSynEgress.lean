@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.TcpPullQuiet
 import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynTx
 import StackProofs.Top.Glue.TcpBareEmit
@@ -219,6 +220,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     (hAfterRows : hostAfter.rows = loopbackTwoTcpRows r0' r1')
     (hAfterOwed : hostAfter.owed_len = 0#usize)
     (hAfterDef : hostAfter.deferred_mask = 0#u8)
+    (hAfterRep : hostAfter.reports_owed = false)
     (hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)) :
     ∃ (ip' : StackEffect.StackIp R0 MB0) (frame : Slice U8) (d : FictionetSpec.Ip.Ipv4Datagram),
@@ -403,6 +405,8 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     hTtl, hPr, hSrcD, hDstD, hOpts, hPayEq⟩
   unfold iface.InterfaceOf.finish_frame_cycle
   apply thenOk4 hEgressLoop
+  refine thenOk ((StackEffect.last_now_eq _).trans (congrArg ok hQuiet'.lastNow)) ?_
+  rw [end_egress_poll_quiet (ss := { ssSent with tcp := tsDone }) hAfterRep (.inl hAfterDef)]
   have hFinPoll : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem
       { ssSent with tcp := tsDone } =
       ok (ssSent.arrived_changed || (tsDone.called || tsDone.reported),
@@ -519,7 +523,8 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
     (StackDifftest.usize_add_eq 20#usize 32#usize 52#usize rfl) (by decide)
     synTx.prepareSyn synTx.emitSyn
     (by rw [synTx.hostAfterEq]) (by rw [synTx.hostAfterEq]; exact opened.hostOwedLen)
-    (by rw [synTx.hostAfterEq]; exact opened.hostDeferredMask) synTx.prepareQuiet
+    (by rw [synTx.hostAfterEq]; exact opened.hostDeferredMask)
+        (by rw [synTx.hostAfterEq]; exact opened.hostReportsOwed) synTx.prepareQuiet
   obtain ⟨ip1, synFrame, d, hFin, hQuiet1, hFLen, hEnc, hIhl, hTot, hTos, hId, hDf, hMf, hOff,
       hTtl, hPr, hSrc, hDst, hOpts, hPay⟩ := hEgress
   let iface1 : iface.InterfaceOf R0 MB0 :=

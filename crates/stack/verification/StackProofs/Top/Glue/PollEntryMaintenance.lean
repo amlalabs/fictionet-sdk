@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollEntryLiveDrain
 import StackProofs.Top.Glue.PollEntryLiveArrive
 import StackProofs.Top.Glue.PollEntryTcpReports
@@ -45,17 +46,11 @@ theorem PrefixUdp.maintenance_ready {s : iface.InterfaceOf R MB} {out : Stack R 
     · exact PrefixUdp.drain_link_ready udpRows live branch
     · cases (Library.ok_pair_inj branch).2
       exact live
-  unfold sockets.upper.SocketSet.pull_transports at pull
-  obtain ⟨_, _, pull⟩ := Library.bind_ok_inv pull
-  obtain ⟨_, _, pull⟩ := Library.bind_ok_inv pull
-  obtain ⟨quiet, _, pull⟩ := Library.bind_ok_inv pull
-  cases quiet with
-  | true =>
-    cases Library.ok_inj pull
-    exact ready
-  | false =>
-    obtain ⟨_, _, pulled, rfl⟩ := StackEffect.pull_transports_udp pull
-    exact ready.pull_all_ready udpRows pulled
+  obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp pull
+  obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
+  rcases rest with ⟨_, _, rfl⟩ | ⟨_, _, _, pulled, rfl⟩
+  · exact ready
+  · exact ready.pull_all_ready udpRows pulled
 
 include udpRows in
 /-- The native pull phase carries UDP readiness through an optional configuration refresh. -/
@@ -96,22 +91,13 @@ theorem PrefixSockets.pull {now}
     (live : PrefixSockets tcp udp now ss)
     (run : sockets.upper.SocketSet.pull_transports tcp udp ss now = ok after) :
     PrefixSockets tcp udp now after := by
-  unfold sockets.upper.SocketSet.pull_transports at run
-  obtain ⟨⟨b, ts⟩, reports, run⟩ := Library.bind_ok_inv run
-  obtain ⟨ts', marked, run⟩ := Library.bind_ok_inv run
-  obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
-  have cache : ∀ tick : U64, now.val ≤ tick.val → tick ≤ facade.MAX_INSTANT_MS →
-      TcpDueCacheOk tcp ts' tick := by
-    intro tick later legal
-    have kept := tcp_pull_reports_cache tcp tcpRows (live.cache tick later legal) later reports
-    split at marked <;> (cases Library.ok_inj marked; exact kept)
-  cases quiet with
-  | true =>
-    cases Library.ok_inj run
-    exact ⟨cache, live.ready⟩
-  | false =>
-    obtain ⟨_, _, pull, rfl⟩ := StackEffect.pull_transports_udp run
-    exact ⟨cache, PrefixUdp.pull_all_ready udpRows live.ready pull⟩
+  obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
+  obtain ⟨_, _, reports, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
+  have cache := fun (tick : U64) later legal =>
+    tcp_pull_reports_cache tcp tcpRows (live.cache tick later legal) later reports
+  rcases rest with ⟨_, _, rfl⟩ | ⟨_, _, _, pull, rfl⟩
+  · exact ⟨cache, live.ready⟩
+  · exact ⟨cache, PrefixUdp.pull_all_ready udpRows live.ready pull⟩
 
 theorem PrefixSockets.maintenance {s : iface.InterfaceOf R MB} {out : Stack R MB} {changed}
     (live : PrefixSockets tcp udp s.stack.last_now ss)

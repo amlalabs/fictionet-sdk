@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.EndEgressPoll
 import StackProofs.Top.Glue.LoopBegun
 import StackProofs.Top.Glue.PollNetTraceIpPollsRan
 import StackProofs.Top.Glue.PollNetTraceWriteProducerMedium
@@ -73,6 +74,9 @@ structure PollKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (R
   runTimers : ∀ {a ss host}, Held a ss →
     fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
     Held a { ss with tcp := { ss.tcp with host } }
+  /-- At the end of a poll that sends, TCP hands up its reports. -/
+  reported : ∀ {a ss after}, Held a ss → sockets.upper.SocketSet.pull_tcp p.tcp p.udp ss a.last_now = ok after →
+    Held a after
 
 private theorem PrepareKept.prepare {p : PublicProfile} {Before After : Stack p.R p.MB → p.Sockets → Prop}
     (kept : PrepareKept p Before After) {s : p.Iface} {ss after : p.Sockets} {active : Bool} (before : Before s.stack ss)
@@ -247,10 +251,12 @@ theorem carries {isIp : Bool} {now : time.Instant} (kind : isIp = isIpMediumBool
 private theorem looped {isIp udpEmpty before changed swept : Bool} {now : time.Instant} {start mid : p.State}
     {after : p.Sockets} (held : Held start.ifaceState.stack start.sockets) (here : PublicLoopState p isIp start)
     (kind : isIp = isIpMediumBool medium) (run : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start mid before changed)
-    (finish : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp mid.sockets = ok (swept, after)) :
-    Held mid.ifaceState.stack after := by
+    (finish : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now =
+      ok (swept, after)) : Held mid.ifaceState.stack after := by
   have ⟨_, answered, _⟩ := egress_loop_answered run
-  exact kept.finish (answered.keeps (public_poll_step_laws p) here (kept.carries kind) fun _ _ => held).2 finish
+  have held := (answered.keeps (public_poll_step_laws p) here (kept.carries kind) fun _ _ => held).2
+  obtain ⟨_, held, sweep⟩ := StackEffect.socketSet_end_egress_poll_keeps finish held (kept.reported held)
+  exact kept.finish held sweep
 
 variable {before after : p.State} {m : PublicModel p} {timestamp : time.Instant}
   (entered : ∀ {eff timed cfg}, iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) →

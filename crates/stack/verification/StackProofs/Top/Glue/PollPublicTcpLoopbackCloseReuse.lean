@@ -318,7 +318,7 @@ private theorem close_first_polls {serverPort clientPort : U16}
       a.quiet0 hCliCloseDue rfl rfl rfl rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
       (w.poll1Prep tsCliClose.host (by rw [hCliCloseHost, hCliNextEq]))
-      w.poll1Emit w.host1Rows w.host1Owed w.host1Def w.poll1Quiet hFin1Poll
+      w.poll1Emit w.host1Rows w.host1Owed w.host1Def w.host1Rep w.poll1Quiet hFin1Poll
   let iface1 : iface.InterfaceOf R0 MB0 := { a.iface0 with stack := { a.iface0.stack with ip := ip1, turn := .Second } }
   have hPull1b := bare_ip_loopback_pull_phase_quiet a.iface0 ss1Pull a.quiet0
     (by show tsCliClose.host.reports_owed = false; rw [hCliCloseHost]; exact a.hostReportsOwed) a.udpSendErr a.udpCount
@@ -355,7 +355,7 @@ private theorem close_first_polls {serverPort clientPort : U16}
       loopbackHdr20IpSend 20#usize 40#usize w.serverFinAckSegBytes true _
       hQ1 rfl rfl rfl rfl rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
-      w.poll2Prep w.poll2Emit w.host2Rows w.host2Owed w.host2Def w.poll2Quiet hFin2Poll
+      w.poll2Prep w.poll2Emit w.host2Rows w.host2Owed w.host2Def w.host2Rep w.poll2Quiet hFin2Poll
   let iface2 : iface.InterfaceOf R0 MB0 := { iface1 with stack := { iface1.stack with ip := ip2, turn := .Second } }
   have hPrePull2 : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem iface1 ss1 = ok (true, iface1, ss1) :=
     bare_ip_loopback_pull_phase_quiet iface1 ss1 hQ1 w.host1Rep a.udpSendErr a.udpCount
@@ -568,7 +568,7 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
       loopbackHdr20IpSend 20#usize 40#usize w.serverFinSegBytes true _
       hQ2 rfl rfl rfl rfl rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
-      w.poll3Prep w.poll3Emit w.host3Rows w.host3Owed w.host3Def w.poll3Quiet hFin3Poll
+      w.poll3Prep w.poll3Emit w.host3Rows w.host3Owed w.host3Def w.host3Rep w.poll3Quiet hFin3Poll
   let iface3 : iface.InterfaceOf R0 MB0 := { iface2 with stack := { iface2.stack with ip := ip3, turn := .Second } }
   have hRelCfg : ssRel.config_gen = iface2.stack.config_gen :=
     hRelCfg0.trans (hCfg2.trans (a.ss0ConfigGen.trans hIfCfg2.symm))
@@ -609,7 +609,7 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
       loopbackHdr20IpSend 20#usize 40#usize w.clientFinalAckSegBytes true _
       hQ3 rfl rfl rfl rfl rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
-      w.poll4Prep w.poll4Emit w.host4Rows w.host4Owed w.host4Def w.poll4Quiet hFin4Poll
+      w.poll4Prep w.poll4Emit w.host4Rows w.host4Owed w.host4Def w.host4Rep w.poll4Quiet hFin4Poll
   let iface4 : iface.InterfaceOf R0 MB0 := { iface3 with stack := { iface3.stack with ip := ip4, turn := .Second } }
   have hPrePull4 : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem iface3 ss3 = ok (true, iface3, ss3) :=
     bare_ip_loopback_pull_phase_quiet iface3 ss3 hQ3 w.host3Rep
@@ -654,7 +654,7 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
         host := hostReset, entries := entries5,
         now := 0#u64, input := false, touched := false, called := false, reported := false, pending := false }
       arrived_changed := false }
-  have hFin5 := bare_ip_loopback_egress_quiet_multi iface4 ss5Pull ss5 _ hQ4 rfl rfl w.poll5Quiet hFin5Poll
+  have hFin5 := bare_ip_loopback_egress_quiet_multi iface4 ss5Pull ss5 _ hQ4 rfl rfl w.host5RxRep w.poll5Quiet hFin5Poll
   have hPrePull5 : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem iface4 ss4 = ok (true, iface4, ss4) :=
     bare_ip_loopback_pull_phase_quiet iface4 ss4 hQ4 w.host4Rep
       (by rw [show ss4.udp = ssRel.udp from rfl, hRelUdp, show ssSrvClose.udp = ss2.udp from rfl, hUdp2]; exact a.udpSendErr)

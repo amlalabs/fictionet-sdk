@@ -176,7 +176,8 @@ theorem bare_ip_loopback_three_tcp_poll1
     (StackDifftest.usize_add_eq 20#usize 32#usize 52#usize rfl) (by decide)
     synTx.prepareSyn synTx.emitSyn
     (by rw [synTx.hostAfterEq]; rfl) (by rw [synTx.hostAfterEq]; exact opened.hostOwedLen)
-    (by rw [synTx.hostAfterEq]; exact opened.hostDeferredMask) synTx.prepareQuiet finish
+    (by rw [synTx.hostAfterEq]; exact opened.hostDeferredMask)
+    (by rw [synTx.hostAfterEq]; exact opened.hostReportsOwed) synTx.prepareQuiet finish
   obtain ⟨ip1, synFrame, d, hFin, hQuiet1, hFLen, hEnc, hIhl, hTot, hTos, hId, hDf, hMf, hOff,
       hTtl, hPr, hSrc, hDst, hOpts, hPay⟩ := hEgress
   let iface1 : iface.InterfaceOf R0 MB0 :=

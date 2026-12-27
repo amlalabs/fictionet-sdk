@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllRun
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllTcp
 
@@ -64,43 +65,12 @@ theorem socket_pull_transports_calls {before after : Sockets} {tick : U64}
       TcpPullSteps tcp.fictionet_layer_tcpmemoryMemoryInst tick before.tcp.host
         (tcpReads.map (fun r => .Up r.1) ++ [.Nothing]) after.tcp.host ∧
       TransportPullCalls tcp udp tick before tcpReads middle after.udp_quiet after := by
-  unfold sockets.upper.SocketSet.pull_transports at run
-  obtain ⟨⟨pulled, middle⟩, tcpRun, run⟩ := Library.bind_ok_inv run
-  obtain ⟨reads, native, some_, owed, steps⟩ := tcp_pull_report_reads tcp tcpRun
-  obtain ⟨kept, reported, run⟩ := Library.bind_ok_inv run
-  obtain rfl : kept = { middle with
-      touched := middle.touched || !reads.isEmpty
-      reported := middle.reported || !reads.isEmpty } := by
-    rw [← some_]
-    cases pulled with
-    | true => cases Library.ok_inj reported; simp
-    | false => cases Library.ok_inj reported; simp
-  obtain ⟨quiet, asked, run⟩ := Library.bind_ok_inv run
-  have idle : quiet = true ↔ before.udp.udp.send_error = none ∧
-      sockets.udp.UdpSockets.waiting udp before.udp = ok false := by
-    cases free : before.udp.udp.send_error with
-    | some _ =>
-      simp only [free, core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at asked
-      cases Library.ok_inj asked; simp
-    | none =>
-      simp only [free, core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at asked
-      obtain ⟨b, waits, asked⟩ := Library.bind_ok_inv asked
-      cases Library.ok_inj asked
-      rw [waits]; cases b <;> simp
-  cases quiet with
-  | true =>
-    cases Library.ok_inj run
-    exact ⟨reads, middle, native, owed, steps, .quiet (idle.mp rfl).1 (idle.mp rfl).2⟩
-  | false =>
-    obtain ⟨_, _, drain, rfl⟩ := StackEffect.pull_transports_udp run
-    refine ⟨reads, middle, native, owed, steps, .drained drain ?_⟩
-    by_cases free : before.udp.udp.send_error = none
-    · simp only [free, core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at asked
-      obtain ⟨b, waits, asked⟩ := Library.bind_ok_inv asked
-      cases b with
-      | true => exact .inr waits
-      | false => cases Library.ok_inj asked
-    · exact .inl free
+  obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
+  obtain ⟨_, middle, tcpRun, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
+  obtain ⟨reads, native, rfl, owed, steps⟩ := tcp_pull_report_reads tcp tcpRun
+  rcases rest with ⟨idle, empty, rfl⟩ | ⟨asked, _, _, drain, rfl⟩
+  · exact ⟨reads, middle, native, owed, steps, .quiet idle empty⟩
+  · exact ⟨reads, middle, native, owed, steps, .drained drain asked⟩
 
 #print axioms socket_pull_transports_calls
 end StackGlue.Poll

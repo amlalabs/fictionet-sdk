@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollClosingSweepRows
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPoll
@@ -144,29 +145,26 @@ variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntry
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
 include tcpEntries
 
+theorem pull_tcp_tcp_polled {ss after : Socks} {now : U64} (bound : now ≤ facade.MAX_INSTANT_MS)
+    (run : sockets.upper.SocketSet.pull_tcp tcp udp ss now = ok after) :
+    TcpSocketsPolled tcp reads ss.tcp after.tcp := by
+  obtain ⟨more, mid, pull, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp run
+  obtain ⟨_, count, entries⟩ := tcpSockets_pull_reports_metaEq tcpEntries pull
+  obtain ⟨_, _, _, _, _, _, clock, pending, touched, _⟩ := tcp_pull_reports_rows tcpRows (.refl _ ss.tcp.host.rows) pull
+  refine TcpSocketsPolled.trans
+    ⟨count, entries, (tcp_pull_reports_numbered · pull), fun quiet => pending ▸ quiet, fun _ _ idle =>
+      idle.pull_run tcpRows (stack_time_low bound) (tcp_pull_reports_to_run tcp pull).1, clock.trans,
+      fun laws same => ⟨touched ▸ same, (tcp_pull_reports_to_run tcp pull).1.over_back laws⟩⟩ ?_
+  cases more <;> simp only [Bool.or_false, Bool.or_true]
+  · exact .refl _
+  · exact .of_host rfl rfl rfl (fun _ => .refl _) id id fun _ same => nomatch same
+
 theorem pull_transports_tcp_polled {ss after : Socks} {now : U64} (bound : now ≤ facade.MAX_INSTANT_MS)
     (run : sockets.upper.SocketSet.pull_transports tcp udp ss now = ok after) :
     TcpSocketsPolled tcp reads ss.tcp after.tcp := by
-  unfold sockets.upper.SocketSet.pull_transports at run
-  obtain ⟨⟨pulled, mid⟩, pull, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨marked, mark, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, count, entries⟩ := tcpSockets_pull_reports_metaEq tcpEntries pull
-  obtain ⟨_, _, _, _, _, _, clock, pending, touched, _⟩ := tcp_pull_reports_rows tcpRows (.refl _ ss.tcp.host.rows) pull
-  have step : TcpSocketsPolled tcp reads ss.tcp mid :=
-    ⟨count, entries, (tcp_pull_reports_numbered · pull), fun quiet => pending ▸ quiet, fun _ _ idle =>
-      idle.pull_run tcpRows (stack_time_low bound) (tcp_pull_reports_to_run tcp pull).1, clock.trans,
-      fun laws same => ⟨touched ▸ same, (tcp_pull_reports_to_run tcp pull).1.over_back laws⟩⟩
-  have step : TcpSocketsPolled tcp reads ss.tcp marked := by
-    refine step.trans ?_
-    split at mark <;> cases Library.ok_inj mark
-    · exact .of_host rfl rfl rfl (fun _ => .refl _) id id fun _ same => nomatch same
-    · exact .refl _
-  obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · cases Library.ok_inj run; exact step
-  · obtain ⟨_, _, _, rfl⟩ := StackEffect.pull_transports_udp run
-    exact step
+  obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
+  have step := pull_tcp_tcp_polled (reads := reads) tcpRows tcpEntries bound first
+  rcases rest with ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact step
 
 /-- The pull phase keeps the TCP sockets as a poll does, and the stack's clock. -/
 theorem pull_phase_tcp_polled {s s' : iface.InterfaceOf R MB} {ss after : Socks} {udpEmpty : Bool}

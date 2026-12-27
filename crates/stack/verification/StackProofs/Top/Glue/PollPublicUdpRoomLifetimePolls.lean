@@ -1,3 +1,5 @@
+import StackProofs.Effect.Sockets.PullTransports
+import StackProofs.Effect.Sockets.EndEgressPoll
 import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePhases
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeReceive
@@ -37,6 +39,13 @@ theorem udpFinishEgress_same {before after : Socks} {swept : Bool}
       cases (Library.ok_pair_inj run).2; rfl
     · cases (Library.ok_pair_inj run).2; rfl
   · cases (Library.ok_pair_inj run).2; rfl
+
+/-- So does the end of a poll that sends. -/
+theorem udpEndEgress_same {before after : Socks} {swept : Bool} {now : U64}
+    (run : sockets.upper.SocketSet.end_egress_poll tcp udp before now = ok (swept, after)) : after.udp = before.udp := by
+  obtain ⟨_, told, sweep⟩ := StackEffect.socketSet_end_egress_poll_keeps run (I := (·.udp = before.udp)) rfl
+    fun tell => by obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp tell; rfl
+  exact (udpFinishEgress_same sweep).trans told
 
 theorem udpBootstrapRead_same {before after : Socks} {active : Bool}
     (run : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp before = ok (active, after)) :
@@ -91,7 +100,7 @@ theorem public_poll_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw 
       exact (pulled.trans (udpPrepareSockets_aged storage prepare)).trans
         ((udpReceiveFrames_aged storage entriesLaw rx).trans (udpPullPhase_aged storage entriesLaw lastPull))
   have ended := (start.trans frames).trans (udpEgressLoop_aged storage entriesLaw loop)
-  rw [← udpFinishEgress_same sweep] at ended
+  rw [← udpEndEgress_same sweep] at ended
   exact ended
 
 theorem public_poll_egress_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
@@ -116,7 +125,7 @@ theorem public_poll_egress_udp_aged (storage : UdpStorageLaws (memOf udp)) (entr
       exact (first.trans pulled).trans (udpPrepareSockets_aged storage prepare)
   rw [clockedSockets_udp] at start
   have ended := start.trans (udpEgressLoop_aged storage entriesLaw run.loop)
-  rw [← udpFinishEgress_same run.sweep] at ended
+  rw [← udpEndEgress_same run.sweep] at ended
   exact ended
 
 theorem public_poll_ingress_single_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)

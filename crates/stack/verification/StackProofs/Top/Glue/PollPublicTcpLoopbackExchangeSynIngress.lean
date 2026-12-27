@@ -308,6 +308,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     (by rw [synAckTx.hostAfterEq])
     (by rw [synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostOwedLen)
     (by rw [synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostDeferredMask)
+        (by rw [synAckTx.hostAfterEq]; exact hHostRxRep)
     synAckTx.prepareQuiet
   obtain ⟨ip2, synAckFrame, d2, hFin, hQuiet2, hFLen, hEnc2, hIhl2, hTot2, hTos2, hId2, hDf2,
       hMf2, hOff2, hTtl2, hPr2, hSrc2, hDst2, hOpts2, hPay2⟩ := hEgress

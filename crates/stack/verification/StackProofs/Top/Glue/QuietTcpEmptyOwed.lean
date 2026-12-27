@@ -71,7 +71,7 @@ theorem LoopAfter.keeps_owed_origin {isIp : Bool} {now : time.Instant} {mid out 
     (early : Machines.callTime mid.ifaceState.stack.last_now ≤ t)
     (began : TcpTop.OwedFromPutOff Mem t P mid.sockets.tcp.host)
     {swept : Bool} {after : p.Sockets}
-    (sweep : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp out.sockets = ok (swept, after)) :
+    (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp out.sockets out.ifaceState.stack.last_now = ok (swept, after)) :
     TcpTop.OwedFromPutOff Mem t P after.tcp.host := by
   let laws := p.storage.tcpLayer
   have carries := LoopCarries.of_tcp_host (p := p) (isIp := isIp) (now := now)
@@ -85,8 +85,8 @@ theorem LoopAfter.keeps_owed_origin {isIp : Bool} {now : time.Instant} {mid out 
     (fun kept ran => kept.of_run_timers laws early ran)
   obtain ⟨_, _, kept⟩ := run.keeps (public_poll_step_laws p) carries here (tcpIdle := false) ⟨rfl, began⟩
   have outClock := (run.tcp_polled.tcp reached.lower.maxTime).clock tableClock
-  exact (finish_egress_poll_keeps (I := TcpTop.OwedFromPutOff Mem t P)
-    (fun kept ran => kept.of_pull laws (outClock.symm ▸ early) ran)
+  exact (end_egress_poll_keeps (I := TcpTop.OwedFromPutOff Mem t P)
+    (fun at_ kept ran => kept.of_pull laws ((at_.elim (·.trans run.tcp_polled.clock) (·.trans outClock)) ▸ early) ran)
     (fun kept ran => kept.of_settle laws ran) sweep kept).1
 
 end StackGlue.Poll

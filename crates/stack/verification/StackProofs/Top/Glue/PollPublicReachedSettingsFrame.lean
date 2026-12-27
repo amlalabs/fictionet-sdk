@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Effect.Sockets.RoomsEnded
 import StackProofs.Effect.Stack.DrainLinkUpLoop
@@ -339,19 +340,9 @@ theorem pull_transports_of {ss after : Socks} {now : U64}
     (run : sockets.upper.SocketSet.pull_transports tcp udp ss now = ok after) (start : I ss.tcp)
     (reports : ∀ {a b more}, sockets.tcp.TcpSockets.pull_reports tcp a now = ok (more, b) → I a → I b)
     (same : ∀ {a b}, I a → TcpEntriesSame b a → b.host = a.host → b.due_at = a.due_at → I b) : I after.tcp := by
-  unfold sockets.upper.SocketSet.pull_transports at run
-  obtain ⟨⟨_, mid⟩, pull, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨marked, mark, run⟩ := Library.bind_ok_inv run
-  have step : I marked := by
-    split at mark <;> cases Library.ok_inj mark
-    · exact same (reports pull start) ⟨rfl, rfl, rfl⟩ rfl rfl
-    · exact reports pull start
-  obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · cases Library.ok_inj run; exact step
-  · obtain ⟨_, _, _, rfl⟩ := StackEffect.pull_transports_udp run
-    exact step
+  obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
+  obtain ⟨_, _, pull, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
+  rcases rest with ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact same (reports pull start) ⟨rfl, rfl, rfl⟩ rfl rfl
 
 theorem pull_transports (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now : U64}
     (run : sockets.upper.SocketSet.pull_transports tcp udp ss now = ok after) (start : I ss.tcp) : I after.tcp :=

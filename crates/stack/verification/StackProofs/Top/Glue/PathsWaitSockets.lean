@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Top.Glue.PollEndWakeSweep
 import StackProofs.Top.Glue.PollEntrySocketSyncReplay
@@ -81,6 +82,13 @@ private theorem pulls {now : U64} {reports} {host last} (put : TcpTop.PutOffOnly
 theorem pull {now : U64} (run : sockets.upper.SocketSet.pull_transports p.tcp p.udp ss now = ok after) :
     SegmentsPutOff p t Q after := by
   obtain ⟨_, _, -, -, steps, -⟩ := socket_pull_transports_calls run
+  exact pulls put steps
+
+/-- TCP hands up its reports at the end of a poll that sends. -/
+theorem reported {now : U64} (run : sockets.upper.SocketSet.pull_tcp p.tcp p.udp ss now = ok after) :
+    SegmentsPutOff p t Q after := by
+  obtain ⟨_, _, reports, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp run
+  obtain ⟨_, _, -, -, steps⟩ := tcp_pull_report_reads p.tcp reports
   exact pulls put steps
 
 /-- After that nothing is put off at a time before the pull. -/

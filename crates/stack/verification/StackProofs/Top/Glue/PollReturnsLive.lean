@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.EndEgressPoll
 import StackProofs.Top.Glue.PollPublicPollJoinCalls
 import StackProofs.Top.Glue.PollReturnsFailedLookup
 import StackProofs.Top.Glue.PollReturnsFrame
@@ -121,11 +122,21 @@ theorem PollLive.frame {s : p.State} (live : PollLive b s) (premises : PollPremi
   exact ⟨stack, set, run, live_after base (public_poll_step_laws p |>.frame receive run release m reached synced)⟩
 
 theorem PollLive.sweep {s : p.State} (live : PollLive b s) : ∃ swept next,
-    sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp s.sockets = ok (swept, next) ∧ PollLive b (s.withSockets next) := by
-  obtain ⟨m, base, reached, synced⟩ := live
+    sockets.upper.SocketSet.end_egress_poll p.tcp p.udp s.sockets s.ifaceState.stack.last_now = ok (swept, next) ∧
+      PollLive b (s.withSockets next) := by
+  obtain ⟨mid, told, m, base, reached, synced⟩ : ∃ mid,
+      (s.sockets.tcp.touched = true ∧
+        sockets.upper.SocketSet.pull_tcp p.tcp p.udp s.sockets s.ifaceState.stack.last_now = ok mid ∨
+        s.sockets.tcp.touched = false ∧ mid = s.sockets) ∧ PollLive b (s.withSockets mid) := by
+    rcases Bool.eq_false_or_eq_true s.sockets.tcp.touched with touched | untouched
+    · obtain ⟨m, base, reached, synced⟩ := live
+      obtain ⟨_, _, run, _⟩ := reached.pollTables.tcp.pull_reports s.ifaceState.stack.last_now
+      have tell := (StackEffect.socketSet_pull_tcp_iff (udp := p.udp)).mpr ⟨_, _, run, rfl⟩
+      exact ⟨_, .inl ⟨touched, tell⟩, live_after base (public_tcp_reports_ran tell m reached synced)⟩
+    · exact ⟨_, .inr ⟨untouched, rfl⟩, live⟩
   obtain ⟨swept, next, run⟩ := sweep_returns p reached.pollTables
   obtain ⟨after, same, there, mtu⟩ := public_swept_reached run reached synced
-  exact ⟨swept, next, run, after, same.trans base, there, mtu⟩
+  exact ⟨swept, next, StackEffect.socketSet_end_egress_poll_iff.mpr ⟨mid, told, run⟩, after, same.trans base, there, mtu⟩
 
 theorem PollLive.finish {s : p.State} (live : PollLive b s) (tick : U64) : ∃ swept next,
     sockets.upper.SocketSet.finish_poll p.tcp p.udp s.sockets tick = ok (swept, next) ∧ PollLive b (s.withSockets next) := by

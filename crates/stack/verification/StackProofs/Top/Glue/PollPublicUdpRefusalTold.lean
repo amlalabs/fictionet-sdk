@@ -55,14 +55,14 @@ theorem poll_told
       ok (answer, after.toTuple)) : after.sockets.udp.udp.send_error = none := by
   obtain ⟨_, _, _, _, prepared, loop, sweep, _⟩ :=
     (public_poll_run_iff driver tcp udp before after timestamp answer).mp run
-  rw [udpFinishEgress_same sweep]
+  rw [udpEndEgress_same sweep]
   exact egress_loop_told loop (poll_before_egress_told prepared)
 
 theorem poll_egress_told
     (run : iface.egress.InterfaceOf.poll_egress driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : after.sockets.udp.udp.send_error = none := by
   obtain ⟨_, _, _, _, _, _, _, _, _, calls⟩ := (standalone_egress_run_iff driver tcp udp).mp run
-  rw [udpFinishEgress_same calls.sweep]
+  rw [udpEndEgress_same calls.sweep]
   exact egress_loop_told calls.loop calls.entered.told
 
 theorem poll_ingress_single_told {answer : iface.PollIngressSingleResult}

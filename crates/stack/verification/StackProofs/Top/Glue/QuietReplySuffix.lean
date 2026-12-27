@@ -87,7 +87,7 @@ theorem LoopAfter.keeps_waiting_reply {midState out : p.State} {isIp : Bool} {no
     (first : FirstOwed Mem midState.sockets.tcp.host head)
     (clock : midState.sockets.tcp.host.clock.val ≤ mid.last_now.val)
     {set : p.Sockets} {swept : Bool}
-    (sweep : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp out.sockets = ok (swept, set)) :
+    (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp out.sockets out.ifaceState.stack.last_now = ok (swept, set)) :
     FirstOwed Mem set.tcp.host head := by
   have keep := reply_carries before routes wire asks short source waits early ethernet (now := now) kind
   have began : CarriesReply p mid head midState.ifaceState.stack midState.sockets :=

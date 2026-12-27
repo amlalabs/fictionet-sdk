@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.SocketUdpNotes
 import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
-import FictionetStack.Groups.sockets_upper_SocketSet_pull_transports
 import UdpLayer.Effect.Unsendable
 
 /-! `UdpSockets.pull_all`, the one place proofs read it and its loops: `pull_single` with one Rust loop, which
@@ -281,22 +280,7 @@ theorem udpSockets_pull_all_several {rows : Usize}
   unfold pull_all
   rw [read, Std.bind_ok, ite_eq_right several, heads_iff]
 
-/-- The UDP half of `pull_transports`: the sockets take what `pull_all` left, and are marked if it handed
-something up. -/
-theorem pull_transports_udp {TM TE B G C O : Type} {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {ts : sockets.tcp.TcpSockets TM TE B G C O} {quiet : Bool}
-    (run : (do
-      let (handed, us) ← pull_all udp ss.udp now
-      if handed then ok { ss with tcp := ts, udp := us, arrived_changed := true, udp_quiet := quiet }
-      else ok { ss with tcp := ts, udp := us, udp_quiet := quiet }) = ok after) :
-    ∃ handed us, pull_all udp ss.udp now = ok (handed, us) ∧ after =
-      { ss with tcp := ts, udp := us, arrived_changed := handed || ss.arrived_changed, udp_quiet := quiet } := by
-  obtain ⟨⟨handed, us⟩, pulled, run⟩ := Library.bind_ok_inv run
-  refine ⟨handed, us, pulled, ?_⟩
-  cases handed <;> exact (Library.ok_inj run).symm
-
 #print axioms udpSockets_pull_all_taken
-#print axioms pull_transports_udp
 #print axioms udpSockets_pull_all_of_taken
 
 end StackEffect

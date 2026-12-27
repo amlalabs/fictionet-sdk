@@ -1,3 +1,7 @@
+import StackProofs.Top.Glue.PollClosingSweepRows
+import StackProofs.Top.Glue.PollReportMarks
+import StackProofs.Effect.Sockets.PullTransports
+import StackProofs.Effect.Sockets.EndEgressPoll
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsRan
 import StackProofs.Top.Glue.PollPublicPollJoinReportsTcp
 import StackProofs.Top.Glue.PollPublicPollJoinArrivalMark
@@ -73,12 +77,42 @@ theorem PublicPollAt.tcpRanReached {before : p.State} {model : PublicModel p} {n
   exact ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ tcpHostEvents calls }, rfl,
     at_.tcpStepped top.clock_inv.device_mtu_eq tcpHostEvents_above after, top.clock_inv.device_mtu_eq, synced.2⟩
 
+/-- TCP's reports. Link is not called. -/
+theorem public_tcp_reports_ran {p : PublicProfile} {before : p.State} {told : p.Sockets}
+    (run : sockets.upper.SocketSet.pull_tcp p.tcp p.udp before.sockets before.ifaceState.stack.last_now = ok told) :
+    PublicSyncedStep p (fun m last => PublicBookStill m last ∧ last.linkLog = m.linkLog) before
+      (before.withSockets told) := by
+  obtain ⟨more, read, reports, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp run
+  intro m at_ synced
+  obtain ⟨_, kept, some_, _, steps⟩ := tcp_pull_report_reads p.tcp reports
+  obtain ⟨touched, reported⟩ := pull_reports_keeps_marks reports
+  refine at_.tcpRan (next := { read with touched := read.touched || more, reported := read.reported || more })
+    synced (steps.hostRan (opens := fun _ => False)) (pullCalls_no_user _) ?_ ?_
+  swap
+  · exact List.append_nil (tcpHostEvents _) ▸ kept.reported.trans (.of_entries rfl)
+  rintro (mark | tells)
+  · refine SocketMarksKept.marked ?_ mark
+    cases more <;> exact ⟨id, by simp [touched], by simp [reported]⟩
+  · obtain rfl : more = true := by simp [some_, pullCalls_tell tells]
+    exact .inr ⟨Bool.or_true _, Bool.or_true _⟩
+
 theorem public_sweep_law (p : PublicProfile) : PublicSweepLaw p := by
-  intro before swept next run clocked m at_ synced
-  obtain ⟨frame, _, ran, quiet, told, reports⟩ := finish_egress_poll_ran m.base.mtu run
-  rw [frame]
-  rw [clocked] at ran
-  exact (at_.tcpRan (next := next.tcp) synced ran quiet told reports).arrivalMark false
+  intro before swept next run clocked
+  have sweep {mid : p.State} (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp mid.sockets = ok (swept, next))
+      (clocked : mid.sockets.tcp.now = mid.ifaceState.stack.last_now) :
+      PublicSyncedStep p (fun m last => PublicBookStill m last ∧ last.linkLog = m.linkLog) mid (mid.withSockets next)
+        (swept = true) := fun m at_ synced => by
+    obtain ⟨frame, _, ran, quiet, told, reports⟩ := finish_egress_poll_ran m.base.mtu run
+    rw [frame]
+    rw [clocked] at ran
+    exact (at_.tcpRan (next := next.tcp) synced ran quiet told reports).arrivalMark false
+  obtain ⟨mid, (⟨_, tell⟩ | ⟨_, rfl⟩), run⟩ := StackEffect.socketSet_end_egress_poll_iff.mp run
+  · refine PublicSyncedStep.then (fun a b => ⟨a.1.trans b.1, b.2.trans a.2⟩) (public_tcp_reports_ran tell)
+      (sweep (mid := before.withSockets mid) run ?_)
+    obtain ⟨_, _, reports, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp tell
+    obtain ⟨_, _, _, _, _, _, now_, _⟩ := tcp_pull_reports_rows p.storage.tcpLayer.rows (.refl _ _) reports
+    exact now_.trans clocked
+  · exact sweep run clocked
 
 /-- The clock the TCP table keeps is no part of the layer. -/
 theorem public_finish_poll_law (p : PublicProfile) : PublicFinishPollLaw p := by

@@ -41,7 +41,7 @@ theorem answered_loop_after_poll {answer : iface.PollResult}
       pollBeforeEgress p.driver p.tcp p.udp before timestamp = ok input ∧
       EgressLoopRun p.driver input.now p.tcp p.udp input.isIp input.udpEmpty input.state mid input.received changed ∧
       EgressLoopAnswered p.driver input.now p.tcp p.udp input.isIp input.udpEmpty input.state mid input.received changed noFull ∧
-      sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp mid.sockets = ok (swept, after.sockets) ∧
+      sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, after.sockets) ∧
       mid.withSockets after.sockets = after := by
   obtain ⟨_, _, order, native, _, _, refused⟩ := run.run
   obtain ⟨input, mid, changed, swept, noFull, _, _, _, _, entry, loop, answered, sweep, _, same, clear, _, rxOrder, loopOrder, _, _,
@@ -72,16 +72,17 @@ theorem answered_loop_after_poll_egress {answer : iface.PollResult}
 private theorem swept_tcp_wakes_later {mid : p.State} {m : PublicModel p} {next : p.Sockets} {swept : Bool}
     (at_ : PublicPollAt p mid m) (synced : PublicSynced p mid m)
     (rests : TcpAtRest p mid.sockets.tcp mid.ifaceState.stack.last_now)
-    (sweep : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp mid.sockets = ok (swept, next))
+    (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, next))
     {wake : U64} (read : tcpHostWake p.tcp next = ok wake) : mid.ifaceState.stack.last_now.val < wake.val := by
+  have rested := sweep_tcp_rests at_ synced rests sweep
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, swept_, synced_, _⟩ :=
     (public_poll_step_laws p).sweep sweep rests.1 _ at_ synced
-  exact TcpAtRest.wake_later swept_ synced_ (sweep_tcp_rests at_ synced rests sweep) read
+  exact TcpAtRest.wake_later swept_ synced_ rested read
 
 private theorem loop_tcp_wakes_later {start mid : p.State} {next : p.Sockets} {now : time.Instant}
     {isIp udpEmpty received changed swept : Bool}
     (loop : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start mid received changed true)
-    (sweep : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp mid.sockets = ok (swept, next))
+    (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, next))
     (start_ : PublicLoopState p isIp start ∧ TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now)
     {wake : U64} (read : tcpHostWake p.tcp next = ok wake) :
     mid.ifaceState.stack.last_now.val < wake.val := by
@@ -93,7 +94,7 @@ private theorem loop_tcp_wakes_later {start mid : p.State} {next : p.Sockets} {n
 private theorem loop_tcp_after {start mid : p.State} {next : p.Sockets} {now : time.Instant}
     {isIp udpEmpty received changed swept noFull : Bool}
     (loop : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start mid received changed noFull)
-    (sweep : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp mid.sockets = ok (swept, next))
+    (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, next))
     (start_ : PublicLoopState p isIp start ∧ TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now)
     (time : next.tcp.now = mid.ifaceState.stack.last_now) :
     (∀ wake, tcpHostWake p.tcp next = ok wake → mid.ifaceState.stack.last_now.val < wake.val) ∨
@@ -101,14 +102,14 @@ private theorem loop_tcp_after {start mid : p.State} {next : p.Sockets} {now : t
   have laws := public_poll_step_laws p
   obtain ⟨here, covers⟩ := start_
   obtain ⟨⟨_, at_, synced, _⟩, -⟩ := loop.keeps laws here .nothing fun _ _ => trivial
-  have same := (finish_egress_poll_keeps (I := fun _ => True) (fun _ _ => trivial) (fun _ _ => trivial) sweep trivial).2.2
+  have same := (end_egress_poll_keeps (I := fun _ => True) (fun _ _ _ => trivial) (fun _ _ => trivial) sweep trivial).2.2
   rcases egress_loop_tcp_ends laws loop here covers (same.symm.trans time) with
     rests | ⟨_, _, ⟨_, full, there, _⟩, waits, timers⟩
   · exact .inl fun _ read => swept_tcp_wakes_later at_ synced rests sweep read
   · obtain ⟨_, rel⟩ := TcpTop.held_text_waits_keeps_rel ⟨_, full.tcp_rel there⟩ waits
     have none_ := TcpTop.run_timers_none_over rel (by have := at_.clock_early; omega) timers
     exact .inr (sweep_tcp_keeps at_ synced (fun rel none_ pull => none_.of_pull rel pull)
-        (fun rel none_ settle => none_.of_settle rel settle) sweep none_).1
+        (fun rel none_ settle => none_.of_settle rel settle) sweep (same.symm.trans time) none_).1
 
 /-- The returned TCP table wakes after the clock of a sending poll whose frames were all taken. -/
 theorem tcp_wake_after_sending_poll {m n : PublicModel p} {call : PublicCall p before after} {step : Step}

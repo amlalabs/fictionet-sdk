@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import LinkLayer.Top.Driven.Counted
 import StackProofs.Effect.Sockets.TcpPullReports
 import StackProofs.Effect.Sockets.UdpPullAll
@@ -149,26 +150,11 @@ theorem pull_transports_left (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet
         tcpEgressWork tcp.fictionet_layer_tcpmemoryMemoryInst before.tcp.host ∧
       ((after.udp = before.udp ∧ sockets.udp.UdpSockets.waiting udp before.udp = ok false) ∨
         ∃ handed, sockets.udp.UdpSockets.pull_all udp before.udp now = ok (handed, after.udp)) := by
-  unfold sockets.upper.SocketSet.pull_transports at run
-  obtain ⟨⟨found, mid⟩, pull, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨marked, mark, run⟩ := Library.bind_ok_inv run
-  have work : tcpEgressWork tcp.fictionet_layer_tcpmemoryMemoryInst marked.host ≤
-      tcpEgressWork tcp.fictionet_layer_tcpmemoryMemoryInst before.tcp.host := by
-    have less := reports_taken_work laws (StackEffect.tcpSockets_pull_reports_taken pull)
-    split at mark <;> cases Library.ok_inj mark <;> exact less
-  obtain ⟨quiet, asked, run⟩ := Library.bind_ok_inv run
-  cases quiet with
-  | true =>
-    cases Library.ok_inj run
-    refine ⟨work, .inl ⟨rfl, ?_⟩⟩
-    split at asked
-    · obtain ⟨waits, read, asked⟩ := Library.bind_ok_inv asked
-      obtain rfl : waits = false := by simpa using Library.ok_inj asked
-      exact read
-    · cases Library.ok_inj asked
-  | false =>
-    obtain ⟨handed, _, pulled, rfl⟩ := StackEffect.pull_transports_udp run
-    exact ⟨work, .inr ⟨handed, pulled⟩⟩
+  obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
+  obtain ⟨_, _, pull, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
+  have work := reports_taken_work laws (StackEffect.tcpSockets_pull_reports_taken pull)
+  rcases rest with ⟨_, waits, rfl⟩ | ⟨_, handed, _, pulled, rfl⟩
+  · exact ⟨work, .inl ⟨rfl, waits⟩⟩
+  · exact ⟨work, .inr ⟨handed, pulled⟩⟩
 
 end StackGlue.Poll

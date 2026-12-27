@@ -420,6 +420,7 @@ theorem bare_ip_loopback_tcp_poll3_ack
     (by rw [ackTx.hostAfterEq])
     (by rw [ackTx.hostAfterEq, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostOwedLen)
     (by rw [ackTx.hostAfterEq, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostDeferredMask)
+        (by rw [ackTx.hostAfterEq]; exact hHostRxRep)
     ackTx.prepareQuiet
   obtain ⟨ip3, ackFrame, d3, hFin, hQuiet3, hFLen, hEnc3, hIhl3, hTot3, hTos3, hId3, hDf3,
       hMf3, hOff3, hTtl3, hPr3, hSrc3, hDst3, hOpts3, hPay3⟩ := hEgress

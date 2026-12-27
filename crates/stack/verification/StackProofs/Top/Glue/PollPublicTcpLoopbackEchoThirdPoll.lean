@@ -223,7 +223,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     bare_ip_loopback_egress_one_tcp_frame_multi prev.ifcAfter pulled socketsAfter hostPrep hostAfter sent clientAcked extra
       loopbackData26IpSend 26#usize 46#usize segBytes true (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported))
       prev.quiet rfl rfl rfl (by simp [loopbackData26IpSend]) rfl rfl (by decide) (by decide)
-      (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit rfl owed deferred postQuiet finish
+      (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit rfl owed deferred reports postQuiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { prev.ifcAfter with stack := { prev.ifcAfter.stack with ip := ip, turn := .Second } }
   have config : apps.consumed.config_gen = prev.ifcAfter.stack.config_gen := by
     rw [apps.consumedState]

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollReturnsUdpPullOnce
 import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Top.Glue.SocketUdpDrains
@@ -147,28 +148,17 @@ theorem udp_pull_work_falls : UdpPullWorkFalls p := fun {_ tick us us'} _ table 
 
 theorem reports_pull_returns : ReportsPullReturns p := fun {m ss} now tables => by
   obtain ⟨pulled, after, run, live⟩ := tables.tcp.pull_reports now
-  obtain ⟨tcp, sets, kept⟩ : ∃ tcp : p.TcpTable, (if pulled then ok { after with touched := true, reported := true } else ok after) = ok tcp ∧
-      TcpTableLive p m tcp := by
-    cases pulled with
-    | true => exact ⟨_, rfl, live.of_host rfl⟩
-    | false => exact ⟨_, rfl, live⟩
+  have kept : TcpTableLive p m { after with touched := after.touched || pulled, reported := after.reported || pulled } :=
+    live.of_host rfl
+  have first := (StackEffect.socketSet_pull_tcp_iff (udp := p.udp)).mpr ⟨pulled, after, run, rfl⟩
   obtain ⟨waits, reads⟩ := udp_waiting_returns p.storage.udpLayer tables.udp
   obtain ⟨handed, _, all, _, udp, _⟩ := udp_pull_all_returns p.storage.udpLayer p.storage.udpEntries tables.udp now
-  obtain ⟨quiet, asks⟩ : ∃ quiet, (if core.option.Option.is_none ss.udp.udp.send_error then do
-      let b ← sockets.udp.UdpSockets.waiting p.udp ss.udp
-      ok (decide ¬ b = true) else ok false) = ok quiet := by
-    split
-    · rw [reads, Std.bind_ok]
-      exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
-  unfold sockets.upper.SocketSet.pull_transports
-  simp only [run, Std.bind_ok, uncurry_apply_pair, sets]
-  erw [asks]
-  simp only [Std.bind_ok]
-  split
-  · exact ⟨_, rfl, kept, tables.udp⟩
-  · rw [all, Std.bind_ok]
-    cases handed <;> exact ⟨_, rfl, kept, udp⟩
+  by_cases owes : ss.udp.udp.send_error ≠ none ∨ sockets.udp.UdpSockets.waiting p.udp ss.udp = ok true
+  · exact ⟨_, StackEffect.socketSet_pull_transports_iff.mpr ⟨_, first, .inr ⟨owes, handed, _, all, rfl⟩⟩, kept, udp⟩
+  · obtain ⟨free, still⟩ := not_or.mp owes
+    obtain rfl : waits = false := by cases waits <;> [rfl; exact (still reads).elim]
+    exact ⟨_, StackEffect.socketSet_pull_transports_iff.mpr ⟨_, first, .inl ⟨not_not.mp free, reads, rfl⟩⟩, kept,
+      tables.udp⟩
 
 #print axioms udp_pull_returns_tables
 #print axioms udp_waiting_returns_tables

@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_upper_SocketSet_pull_tcp
 public import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
 public import FictionetStack.Groups.sockets_udp_UdpSockets_waiting
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_pull_reports
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,32 +46,24 @@ def sockets.upper.SocketSet.pull_transports
     Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
     Clause1_Clause0_Rows Clause1_Clause0_Addresses)
   := do
-  let (b, ts) ←
-    sockets.tcp.TcpSockets.pull_reports TcpMemoryInst self.tcp now
-  let ts1 ←
-    if b
-    then ok { ts with touched := true, reported := true }
-    else ok ts
-  let b1 := core.option.Option.is_none self.udp.udp.send_error
+  let self1 ←
+    sockets.upper.SocketSet.pull_tcp TcpMemoryInst UdpMemoryInst self now
+  let b := core.option.Option.is_none self1.udp.udp.send_error
   let quiet ←
-    if b1
+    if b
     then
       do
-      let b2 ← sockets.udp.UdpSockets.waiting UdpMemoryInst self.udp
-      ok (¬ b2)
+      let b1 ← sockets.udp.UdpSockets.waiting UdpMemoryInst self1.udp
+      ok (¬ b1)
     else ok false
   if quiet
-  then ok { self with tcp := ts1, udp_quiet := quiet }
+  then ok { self1 with udp_quiet := quiet }
   else
-    let (b2, us) ← sockets.udp.UdpSockets.pull_all UdpMemoryInst self.udp now
-    if b2
+    let (b1, us) ←
+      sockets.udp.UdpSockets.pull_all UdpMemoryInst self1.udp now
+    if b1
     then
-      ok
-        {
-          self
-            with
-            tcp := ts1, udp := us, arrived_changed := true, udp_quiet := quiet
-        }
-    else ok { self with tcp := ts1, udp := us, udp_quiet := quiet }
+      ok { self1 with udp := us, arrived_changed := true, udp_quiet := quiet }
+    else ok { self1 with udp := us, udp_quiet := quiet }
 
 end fictionet_stack

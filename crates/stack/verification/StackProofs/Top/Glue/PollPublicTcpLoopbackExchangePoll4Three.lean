@@ -132,7 +132,7 @@ theorem bare_ip_loopback_three_tcp_poll4_after_ack
     simp [noRoom, noPending, finalSockets]
   have finished := bare_ip_loopback_egress_quiet_multi p3.iface3 pulledSockets finalSockets
     (waitingSweep.arrived_changed || (waitingSweep.tcp.called || waitingSweep.tcp.reported)) p3.quiet3 rfl rfl
-    quietPrepare swept
+    noReports quietPrepare swept
   have poll : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem p3.iface3
       loopbackZeroInstant ⟨[p3.ackFrame], none⟩ p3.ss3 =
       ok (.SocketStateChanged, p3.iface3, ⟨[], none⟩, finalSockets) :=

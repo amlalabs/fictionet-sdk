@@ -25,7 +25,7 @@ private theorem loop_wakes_later {start mid : p.State} {next : p.Sockets} {now :
     {isIp udpEmpty received changed swept : Bool}
     (run : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start mid received changed)
     (loop : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start mid received changed true)
-    (sweep : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp mid.sockets = ok (swept, next))
+    (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, next))
     (here : PublicLoopState p isIp start)
     (leftOut : udpEmpty = true → ∃ us, sockets.udp.UdpSockets.waiting p.udp us = ok false ∧
       UdpSocketsPollFrame p.udp us start.sockets.udp)
@@ -33,7 +33,7 @@ private theorem loop_wakes_later {start mid : p.State} {next : p.Sockets} {now :
     (lowerRun : Stack.lower_wake mid.ifaceState.stack = ok lower) (udpRun : udpLayerWake p.udp next = ok udp) :
     mid.ifaceState.stack.last_now.val < lower.val ∧ mid.ifaceState.stack.last_now.val < udp.val := by
   have laws := public_poll_step_laws p
-  have same := udpFinishEgress_same sweep
+  have same := udpEndEgress_same sweep
   refine ⟨?_, egress_loop_udp_later laws run loop here leftOut (same ▸ told)
     (by simpa only [udpLayerWake, same] using udpRun)⟩
   rw [StackEffect.lower_wake_eq] at lowerRun

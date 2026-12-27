@@ -220,7 +220,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     bare_ip_loopback_egress_one_tcp_frame_multi ifc pulled socketsAfter hostPrep hostAfter serverAfter clientAfter extra
       loopbackHdr20IpSend 20#usize 40#usize segBytes true (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported))
       quiet rfl rfl rfl (by simp [loopbackHdr20IpSend]) rfl rfl (by decide) (by decide)
-      (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide) prep emit rfl owed deferred postQuiet finish
+      (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide) prep emit rfl owed deferred reports postQuiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip := ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter ⟨[pkt], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
     ss { clockedSockets ss 0#u64 with udp_quiet := true } { received with udp_quiet := true } pulled socketsAfter true true

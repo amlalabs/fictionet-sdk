@@ -164,7 +164,7 @@ theorem public_poll_run_iff (start out : State) (timestamp : time.Instant) (answ
     ∃ input mid changed swept,
       pollBeforeEgress driver tcp udp start timestamp = ok input ∧
       EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty input.state mid input.received changed ∧
-      sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets) ∧
+      sockets.upper.SocketSet.end_egress_poll tcp udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, out.sockets) ∧
       iface.poll_result_of (changed || swept) = ok answer ∧
       mid.ifaceState = out.ifaceState ∧ mid.dev = out.dev := by
   rw [← poll_finish]

@@ -37,11 +37,13 @@ theorem LoopAfter.tcp_polled (run : LoopAfter p isIp now mid out) :
 theorem LoopAfter.name_kept (run : LoopAfter p isIp now mid out)
     {m : PublicModel p} (reached : PublicReached p mid m)
     {swept : Bool} {after : p.Sockets}
-    (sweep : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp out.sockets = ok (swept, after))
+    (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp out.sockets out.ifaceState.stack.last_now = ok (swept, after))
     {nm : TcpName} (named : tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project m.tcpLog))) :
     TcpTop.NameKept p.tcp.fictionet_layer_tcpmemoryMemoryInst mid.sockets.tcp.host after.tcp.host nm := by
   have ⟨numbered, _, counted⟩ := TcpTop.named_number reached.tcp.1 named
-  exact (TcpTablePolled.swept (run.tcp_polled.tcp reached.lower.maxTime) sweep).name_kept numbered counted
+  have loop := run.tcp_polled
+  exact (TcpTablePolled.ended p.storage.tcpLayer.rows p.storage.tcpEntries (loop.clock ▸ reached.lower.maxTime)
+    (loop.tcp reached.lower.maxTime) sweep).name_kept numbered counted
 
 private theorem tcp_turn_calls {before after : p.State} {udpMay changed marked : Bool} {went : iface.Went}
     (run : iface.egress.InterfaceOf.tcp_turn isIp p.driver p.tcp p.udp before.ifaceState now before.dev before.sockets

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrameBase
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.SendUdpIp
@@ -79,13 +80,11 @@ theorem pull_phase_pollFrame
           ((StackEffect.drain_link_up_loop_iff (socketUpper tcp udp) s.stack.link s.stack.ip ss s.stack.last_now (l, i, m1)).1 hd)
       · cases (Library.ok_pair_inj hbr).2; exact .refl _
     obtain ⟨n, hn⟩ := hRead
-    unfold sockets.upper.SocketSet.pull_transports at hpull
-    pop hpull; pop hpull; obtain ⟨q, -, hpull⟩ := Library.bind_ok_inv hpull
-    cases q with
-    | true => cases Library.ok_inj hpull; exact hm1
-    | false =>
-      obtain ⟨_, _, hpall, rfl⟩ := StackEffect.pull_transports_udp hpull
-      exact hm1.trans (udp_pull_all_pollFrame udpRows entries ⟨n, hm1.2.2.2.1.trans hn⟩ hpall)
+    obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp hpull
+    obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
+    rcases rest with ⟨_, _, rfl⟩ | ⟨_, _, _, hpall, rfl⟩
+    · exact hm1
+    · exact hm1.trans (udp_pull_all_pollFrame udpRows entries ⟨n, hm1.2.2.2.1.trans hn⟩ hpall)
   have native := run
   unfold iface.InterfaceOf.pull_phase at native
   obtain ⟨⟨changed, stack, mid⟩, hmaint, _⟩ := Library.bind_ok_inv native

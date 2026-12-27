@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Effect.Pull
 import StackProofs.Effect.Stack.SyncLinkDue
@@ -427,33 +428,12 @@ theorem pull_transports_facts
     after.udp.udp.too_big = before.udp.udp.too_big ∧
     (after.udp_quiet = true →
       after.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp after.udp = ok false) := by
-  unfold sockets.upper.SocketSet.pull_transports at run
-  obtain ⟨⟨pulled, tcpOut⟩, tcpPull, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
+  obtain ⟨_, _, tcpPull, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
   obtain ⟨_, owed, tooBig⟩ := tcp_pull_reports_to_run tcp tcpPull
-  obtain ⟨reported, reportFlag, run⟩ := Library.bind_ok_inv run
-  have host : reported.host = tcpOut.host := by
-    cases pulled <;> (cases Library.ok_inj reportFlag; rfl)
-  obtain ⟨quiet, checked, run⟩ := Library.bind_ok_inv run
-  cases quiet with
-  | true =>
-    simp only [↓reduceIte, ok.injEq] at run
-    subst after
-    refine ⟨by rw [host, owed], by rw [host, tooBig], rfl, fun _ => ?_⟩
-    cases err : before.udp.udp.send_error with
-    | some _ =>
-      simp only [err, core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true,
-        ↓reduceIte, ok.injEq] at checked
-    | none =>
-      simp only [err, core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at checked
-      obtain ⟨waiting, read, checked⟩ := Library.bind_ok_inv checked
-      cases waiting with
-      | true => cases Library.ok_inj checked
-      | false => exact ⟨rfl, read⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    obtain ⟨_, udpOut, drain, rfl⟩ := StackEffect.pull_transports_udp run
-    exact ⟨by rw [host, owed], by rw [host, tooBig], (udp_pull_all_to_run udp drain).2,
-      fun quiet => by cases quiet⟩
+  rcases rest with ⟨free, waits, rfl⟩ | ⟨_, _, _, drain, rfl⟩
+  · exact ⟨owed, tooBig, rfl, fun _ => ⟨free, waits⟩⟩
+  · exact ⟨owed, tooBig, (udp_pull_all_to_run udp drain).2, fun quiet => by cases quiet⟩
 
 /-- Lift native maintenance, including the final link read and the
 transport reports that the socket scheduler actually takes. -/

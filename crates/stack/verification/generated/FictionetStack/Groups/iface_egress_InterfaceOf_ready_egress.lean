@@ -6,8 +6,9 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
+public import FictionetStack.Groups.Stack_impl_last_now
 public import FictionetStack.Groups.iface_egress_InterfaceOf_egress_loop
-public import FictionetStack.Groups.sockets_upper_SocketSet_finish_egress_poll
+public import FictionetStack.Groups.sockets_upper_SocketSet_end_egress_poll
 public import FictionetStack.Groups.Stack_is_ip_medium
 public import FictionetStack.Groups.iface_InterfaceOf_prepare_sockets_bootstrap
 public import FictionetStack.Groups.iface_PollResult
@@ -80,9 +81,10 @@ def iface.egress.InterfaceOf.ready_egress
           socketsTcpMemoryInst socketsUdpMemoryInst self timestamp device
           socket_set1 false false
       ok (self2, device2, socket_set3, b2)
+  let i ← Stack.impl.last_now self1.stack
   let (b2, socket_set3) ←
-    sockets.upper.SocketSet.finish_egress_poll socketsTcpMemoryInst
-      socketsUdpMemoryInst socket_set2
+    sockets.upper.SocketSet.end_egress_poll socketsTcpMemoryInst
+      socketsUdpMemoryInst socket_set2 i
   let pr ← iface.poll_result_of (b1 || b2)
   ok (pr, self1, device1, socket_set3)
 

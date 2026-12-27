@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsPull
@@ -37,34 +38,12 @@ private theorem same_tables_ran {before : p.State} {m : PublicModel p} {next : p
 theorem public_reports_ran {before : p.State} {pulled : p.Sockets}
     (run : sockets.upper.SocketSet.pull_transports p.tcp p.udp before.sockets before.ifaceState.stack.last_now =
       ok pulled) : PublicSyncedStep p PublicBookStill before (before.withSockets pulled) := by
-  unfold sockets.upper.SocketSet.pull_transports at run
-  obtain ⟨⟨more, read⟩, reports, run⟩ := Library.bind_ok_inv run
-  obtain ⟨table, marked, run⟩ := Library.bind_ok_inv run
-  have tcp : PublicSyncedStep p PublicBookStill before (before.withTcp table) := fun m at_ synced => by
-    obtain ⟨_, kept, some_, _, steps⟩ := tcp_pull_report_reads p.tcp reports
-    obtain ⟨touched, reported⟩ := pull_reports_keeps_marks reports
-    have host : table.host = read.host := by cases more <;> (cases Library.ok_inj marked; rfl)
-    rw [← host] at steps
-    refine (at_.tcpRan synced (steps.hostRan (opens := fun _ => False)) (pullCalls_no_user _) ?_ ?_).weaken (fun _ h => h)
-      fun _ _ _ h => ⟨h.1, h.2.1⟩
-    swap
-    · have entries : table.entries = read.entries := by cases more <;> (cases Library.ok_inj marked; rfl)
-      exact List.append_nil (tcpHostEvents _) ▸ kept.reported.trans (.of_entries entries)
-    rintro (mark | tells)
-    · refine SocketMarksKept.marked ?_ mark
-      cases more <;> (cases Library.ok_inj marked; exact ⟨id, by simp [touched], by simp [reported]⟩)
-    · obtain rfl : more = true := by simp [some_, pullCalls_tell tells]
-      cases Library.ok_inj marked
-      exact .inr ⟨rfl, rfl⟩
-  refine PublicSyncedStep.then .trans tcp ?_
-  obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
-  cases quiet with
-  | true =>
-    cases Library.ok_inj run
-    exact fun m at_ synced => same_tables_ran (before := before.withTcp table) at_ synced rfl rfl ⟨id, id, id⟩
-  | false =>
-    obtain ⟨_, _, all, rfl⟩ := StackEffect.pull_transports_udp run
-    exact PublicSyncedStep.then .trans (public_udp_pull_law p (before := before.withTcp table) all)
+  obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
+  refine PublicSyncedStep.then .trans (fun m at_ synced =>
+    (public_tcp_reports_ran first m at_ synced).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩) ?_
+  rcases rest with ⟨_, _, rfl⟩ | ⟨_, _, _, all, rfl⟩
+  · exact fun m at_ synced => same_tables_ran (before := before.withSockets _) at_ synced rfl rfl ⟨id, id, id⟩
+  · exact PublicSyncedStep.then .trans (public_udp_pull_law p (before := before.withSockets _) all)
       (fun m at_ synced => same_tables_ran at_ synced rfl rfl ⟨by simp +contextual, id, id⟩)
       (Or.imp_right fun handed => .inl (by simp [handed]))
 

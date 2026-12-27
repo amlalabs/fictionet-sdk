@@ -73,7 +73,7 @@ theorem bare_ip_loopback_tcp_fin_ack_taken_poll
   have pull := bare_ip_loopback_pull_phase_quiet ifc received quiet reports udpErr udpCount
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
   have egress := bare_ip_loopback_egress_quiet_after ifc pulled socketsAfter hostAfter
-    (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) quiet rfl rfl scan finish
+    (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) quiet rfl rfl scan reports finish
   have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc
       (clockedSockets ss 0#u64) =
       ok (true, ifc, clockedSockets ss 0#u64) := by
