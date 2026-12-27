@@ -6,23 +6,58 @@ import DnsEngine.Effect.Responder.Store.CutRows
 /-! # The rows a new zone takes a copy of
 
 `CutMatch` is the row test of `Server::shares_cut` (`shares_cut_spec`): an NS
-row of the CLASS at a cut the new zone shares
+row of the CLASS that the new zone, inside zone `outer` if any, takes a copy of
 (`DnsResponderStoreShare.SharesCut`). `cutsTo` lists the rows below a bound
 that meet it, and `cut_rows` answers how many there are (`cut_rows_spec`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
-open DnsResponderStoreShare (StrictlyBelow DirectlyInside SharesCut)
+open DnsResponderStoreShare (StrictlyBelow DirectlyInside InnerCut SharesCut)
 
 namespace DnsResponderStore
 
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 
-/-- Row `j` of `s` is an NS row of CLASS `cls` at a cut a new zone at `on`
-shares. -/
-def CutMatch (s : responder.Server M Z R B O S X) (cls : U16) (on : Dns.Name) (j : Nat) : Prop :=
+/-- Row `j` of `s` is an NS row of CLASS `cls` that a new zone at `on` inside
+zone `outer` takes a copy of. -/
+def CutMatch (s : responder.Server M Z R B O S X) (cls : U16) (outer : Option Usize) (on : Dns.Name)
+    (j : Nat) : Prop :=
   ∃ y, RowHit MI s (fun r y => r.kind = responder.store.NS ∧ r.class = cls ∧
-    SharesCut (zoneRows MI s).length (orgOf MI s) (clOf MI s) (fin16 cls) on r.zone.val y.name) j y
+    SharesCut (zoneRows MI s).length (orgOf MI s) (clOf MI s) (zoneRRs MI s) (fin16 cls) on
+      (outer.map UScalar.val) r.zone.val y.name) j y
+
+/-- `Free` of row `i`, whose RR is `y`: zone `outer`, if any, holds no NS RR
+owned as `y` is. -/
+theorem free_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s)
+    {row : responder.RecordRow} {y : Dns.RR}
+    (hy : NameAt (octetsOf MI s) s.octets_len.val row.owner.val row.owner_len.val y.name)
+    {outer : Option Usize} {v : Bool} (h : DnsEffect.Responder.Store.SharesCut.Free MI s row outer v) :
+    v = true ↔ ∀ p, outer.map UScalar.val = some p → ∀ a ∈ zoneRRs MI s p,
+      a.type.val = Dns.RRType.ns → ¬ Dns.Name.Equiv a.name y.name := by
+  cases h with
+  | noOuter => simp
+  | @outer p o r ho hr =>
+    obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
+    rw [hoc, ok.injEq] at ho
+    subst ho
+    obtain ⟨r', hr', hiff⟩ := first_at_spec MI hlaw hg p oc row.owner (some responder.store.NS) y.name _ hy.1
+      (drop_of_nameAt oc hov hy)
+    rw [hr, ok.injEq] at hr'
+    subst hr'
+    have hnone : core.option.Option.is_none r = true ↔ r = none := by cases r <;> simp
+    rw [hnone, hiff]
+    constructor
+    · intro hall p' hp' a ha hat
+      obtain rfl : p.val = p' := Option.some.inj hp'
+      obtain ⟨j, hj, hz, hja⟩ := (mem_zoneRRs MI s _ a).mp ha
+      refine hall j hj a hja (UScalar.eq_of_val_eq hz) fun kk hkk => ?_
+      obtain rfl := Option.some.inj hkk
+      rw [(rrOf_fields hja).1, fin16_val] at hat
+      rw [UScalar.eq_equiv, NS_val]; exact hat
+    · intro hall j hj a hja hz hk
+      exact hall p.val rfl a ((mem_zoneRRs MI s _ a).mpr ⟨j, hj, by rw [hz], hja⟩)
+        (by rw [(rrOf_fields hja).1, fin16_val, hk _ rfl, NS_val]; rfl)
 
 /-- `directly_inside`: `DirectlyInside` of zone `k`. -/
 theorem directly_inside_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
@@ -77,8 +112,8 @@ theorem shares_cut_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (i : Usize)
     (hi : i.val < s.records_len.val) (x : Slice U8) (cls : U16) (on : Dns.Name) (hv : Dns.Name.Valid on)
     (hx : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = on.flat ++ [])
-    (b : Bool) (h : responder.store.Server.shares_cut MI s i x cls = ok b) :
-    b = true ↔ CutMatch MI s cls on i.val := by
+    (outer : Option Usize) (b : Bool) (h : responder.store.Server.shares_cut MI s i x cls outer = ok b) :
+    b = true ↔ CutMatch MI s cls outer on i.val := by
   obtain ⟨hil, y, b1, ho⟩ := owned_by_row MI hlaw hg i hi x 0#usize on [] hv hx
   have huniq : ∀ {y'}, rrOf (octetsOf MI s) ((recordRows MI s)[i.val]'hil) = some y' → y' = y :=
     fun hy' => Option.some.inj (hy'.symm.trans ho.row.rr)
@@ -102,7 +137,7 @@ theorem shares_cut_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
       ho.row.owner.1 hzv.origin.1 (drop_of_nameAt oc hov ho.row.owner) (drop_of_nameAt oc hov hzv.origin)
     rw [hsame, ok.injEq] at hsn
     exact ⟨rfl, hc.1, hc.2, fun he => absurd (ho.equiv.mpr he) (by rw [hno]; simp), hsn ▸ hsnv⟩
-  match (DnsEffect.Responder.Store.shares_cut_effect MI s i x cls b).mp h with
+  match (DnsEffect.Responder.Store.shares_cut_effect MI s i x cls outer b).mp h with
   | .other (read := hr) (cond := hc) =>
     obtain rfl := hread hr
     simp only [Bool.false_eq_true, false_iff]
@@ -119,51 +154,66 @@ theorem shares_cut_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
     simp only [Bool.false_eq_true, false_iff] at ha ⊢
     rintro ⟨y', hm⟩
     obtain rfl := huniq hm.rr
-    exact hm.hit.2.2.elim hne fun h => ha h.1
-  | .inner (apex := apex) (inside := inside) =>
+    exact hm.hit.2.2.elim hne fun h => ha h.apex
+  | .notInside (apex := apex) (inside := inside) =>
+    obtain ⟨rfl, -, -, hne, -⟩ := hapex apex
+    obtain ⟨v, hd, hdv⟩ := directly_inside_spec MI hlaw hg _ (zone_of_row MI hg hil).1 x cls on hv hx
+    rw [inside, ok.injEq] at hd
+    subst hd
+    simp only [Bool.false_eq_true, false_iff] at hdv ⊢
+    rintro ⟨y', hm⟩
+    obtain rfl := huniq hm.rr
+    exact hm.hit.2.2.elim hne fun h => hdv h.inside
+  | .inner (apex := apex) (inside := inside) (free := free) =>
     obtain ⟨rfl, hk, hc, hne, ha⟩ := hapex apex
     obtain ⟨v, hd, hdv⟩ := directly_inside_spec MI hlaw hg _ (zone_of_row MI hg hil).1 x cls on hv hx
     rw [inside, ok.injEq] at hd
     subst hd
-    rw [hdv]
+    rw [free_spec MI hlaw hg ho.row.owner free]
     constructor
-    · exact fun h => ⟨y, { lt := hil, rr := ho.row.rr, hit := ⟨hk, hc, Or.inr ⟨ha.mp rfl, h⟩⟩ }⟩
+    · exact fun h => ⟨y, { lt := hil, rr := ho.row.rr, hit := ⟨hk, hc, Or.inr {
+        apex := ha.mp rfl, inside := hdv.mp rfl, free := h }⟩ }⟩
     · rintro ⟨y', hm⟩
       obtain rfl := huniq hm.rr
-      exact hm.hit.2.2.elim (absurd · hne) (·.2)
+      exact hm.hit.2.2.elim (absurd · hne) (·.free)
 
 open Classical in
 /-- The rows below `i` that meet `CutMatch`, in order. -/
-noncomputable def cutsTo (s : responder.Server M Z R B O S X) (cls : U16) (on : Dns.Name) (i : Nat) :
+noncomputable def cutsTo (s : responder.Server M Z R B O S X) (cls : U16) (outer : Option Usize)
+    (on : Dns.Name) (i : Nat) :
     List Nat :=
-  (List.range i).filter (CutMatch MI s cls on)
+  (List.range i).filter (CutMatch MI s cls outer on)
 
-theorem mem_cutsTo {s : responder.Server M Z R B O S X} {cls : U16} {on : Dns.Name} {i j : Nat} :
-    j ∈ cutsTo MI s cls on i ↔ j < i ∧ CutMatch MI s cls on j := by
+theorem mem_cutsTo {s : responder.Server M Z R B O S X} {cls : U16} {outer : Option Usize}
+    {on : Dns.Name} {i j : Nat} :
+    j ∈ cutsTo MI s cls outer on i ↔ j < i ∧ CutMatch MI s cls outer on j := by
   simp [cutsTo]
 
-theorem cutsTo_succ_of {s : responder.Server M Z R B O S X} {cls : U16} {on : Dns.Name} {i : Nat}
-    (h : CutMatch MI s cls on i) : cutsTo MI s cls on (i + 1) = cutsTo MI s cls on i ++ [i] := by
+theorem cutsTo_succ_of {s : responder.Server M Z R B O S X} {cls : U16} {outer : Option Usize}
+    {on : Dns.Name} {i : Nat}
+    (h : CutMatch MI s cls outer on i) : cutsTo MI s cls outer on (i + 1) = cutsTo MI s cls outer on i ++ [i] := by
   simp [cutsTo, List.range_succ, h]
 
-theorem cutsTo_succ_not {s : responder.Server M Z R B O S X} {cls : U16} {on : Dns.Name} {i : Nat}
-    (h : ¬ CutMatch MI s cls on i) : cutsTo MI s cls on (i + 1) = cutsTo MI s cls on i := by
+theorem cutsTo_succ_not {s : responder.Server M Z R B O S X} {cls : U16} {outer : Option Usize}
+    {on : Dns.Name} {i : Nat}
+    (h : ¬ CutMatch MI s cls outer on i) : cutsTo MI s cls outer on (i + 1) = cutsTo MI s cls outer on i := by
   simp [cutsTo, List.range_succ, h]
 
-theorem cutsTo_length_le {s : responder.Server M Z R B O S X} {cls : U16} {on : Dns.Name} {i m : Nat}
-    (h : i ≤ m) : (cutsTo MI s cls on i).length ≤ (cutsTo MI s cls on m).length :=
+theorem cutsTo_length_le {s : responder.Server M Z R B O S X} {cls : U16} {outer : Option Usize}
+    {on : Dns.Name} {i m : Nat}
+    (h : i ≤ m) : (cutsTo MI s cls outer on i).length ≤ (cutsTo MI s cls outer on m).length :=
   ((List.range_sublist.mpr h).filter _).length_le
 
 /-- `cut_rows` answers how many rows meet `CutMatch`. -/
 theorem cut_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s)
-    (x : Slice U8) (cls : U16) (on : Dns.Name) (hv : Dns.Name.Valid on)
+    (x : Slice U8) (cls : U16) (outer : Option Usize) (on : Dns.Name) (hv : Dns.Name.Valid on)
     (hx : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = on.flat ++ [])
-    (r : Usize) (h : responder.store.Server.cut_rows MI s x cls = ok r) :
-    r.val = (cutsTo MI s cls on s.records_len.val).length := by
-  have walk : ∀ {i n r : Usize}, DnsEffect.Responder.Store.CutRows MI s x cls i n r →
-      i.val ≤ s.records_len.val → n.val = (cutsTo MI s cls on i.val).length →
-      r.val = (cutsTo MI s cls on s.records_len.val).length := by
+    (r : Usize) (h : responder.store.Server.cut_rows MI s x cls outer = ok r) :
+    r.val = (cutsTo MI s cls outer on s.records_len.val).length := by
+  have walk : ∀ {i n r : Usize}, DnsEffect.Responder.Store.CutRows MI s x cls outer i n r →
+      i.val ≤ s.records_len.val → n.val = (cutsTo MI s cls outer on i.val).length →
+      r.val = (cutsTo MI s cls outer on s.records_len.val).length := by
     intro i n r hw
     induction hw with
     | done ge => intro hle hn; rw [show s.records_len.val = _ from Nat.le_antisymm ge hle]; exact hn
@@ -173,39 +223,36 @@ theorem cut_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
       rw [succ]
       cases move with
       | pass shares =>
-        rw [cutsTo_succ_not MI fun hm => absurd ((shares_cut_spec MI hlaw hg _ lt x cls on hv hx _ shares).mpr
+        rw [cutsTo_succ_not MI fun hm => absurd ((shares_cut_spec MI hlaw hg _ lt x cls on hv hx _ _ shares).mpr
           hm) (by simp)]
         exact hn
       | counted shares add =>
-        rw [cutsTo_succ_of MI ((shares_cut_spec MI hlaw hg _ lt x cls on hv hx _ shares).mp rfl)]
+        rw [cutsTo_succ_of MI ((shares_cut_spec MI hlaw hg _ lt x cls on hv hx _ _ shares).mp rfl)]
         have := add_val add
         simp only [List.length_append, List.length_singleton]
         simp at this
         omega
-  exact walk ((DnsEffect.Responder.Store.cut_rows_effect MI s x cls r).mp h) (by simp) (by simp [cutsTo])
+  exact walk ((DnsEffect.Responder.Store.cut_rows_effect MI s x cls outer r).mp h) (by simp) (by simp [cutsTo])
 
 /-- A store `t` with the zones, the rows and the octets of `s` and more zones,
-none strictly below `on`: a row of `s` meets `CutMatch` in one exactly when it
-does in the other. -/
-theorem cutMatch_kept {s t : responder.Server M Z R B O S X} {cls : U16} {on : Dns.Name}
-    (hlen : (zoneRows MI s).length ≤ (zoneRows MI t).length)
+none strictly below `on`, whose zone `outer` holds what it did: a row of `s`
+meets `CutMatch` in one exactly when it does in the other. -/
+theorem cutMatch_kept {s t : responder.Server M Z R B O S X} {cls : U16} {outer : Option Usize}
+    {on : Dns.Name} (hlen : (zoneRows MI s).length ≤ (zoneRows MI t).length)
     (hview : ∀ k, k < (zoneRows MI s).length → orgOf MI t k = orgOf MI s k ∧ clOf MI t k = clOf MI s k)
     (hmore : ∀ k, (zoneRows MI s).length ≤ k → k < (zoneRows MI t).length →
       ¬ StrictlyBelow (orgOf MI t k) on)
+    (hout : ∀ p, outer = some p → zoneRRs MI t p.val = zoneRRs MI s p.val)
     {j : Nat} (hj : j < (recordRows MI s).length) (hjt : j < (recordRows MI t).length)
     (hrow : (recordRows MI t)[j]'hjt = (recordRows MI s)[j]'hj)
     (hrr : rrOf (octetsOf MI t) ((recordRows MI s)[j]'hj) = rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj))
     (hz : ((recordRows MI s)[j]'hj).zone.val < (zoneRows MI s).length) :
-    CutMatch MI t cls on j ↔ CutMatch MI s cls on j := by
-  have hshares : ∀ m, SharesCut (zoneRows MI t).length (orgOf MI t) (clOf MI t) (fin16 cls) on
-      ((recordRows MI s)[j]'hj).zone.val m ↔
-      SharesCut (zoneRows MI s).length (orgOf MI s) (clOf MI s) (fin16 cls) on
-        ((recordRows MI s)[j]'hj).zone.val m := by
-    intro m
-    unfold SharesCut
-    rw [(hview _ hz).1]
-    refine or_congr_right (and_congr_right fun _ => ⟨fun h => ⟨?_, fun i hi hc h1 => ?_⟩,
-      fun h => ⟨?_, fun i hi hc h1 => ?_⟩⟩)
+    CutMatch MI t cls outer on j ↔ CutMatch MI s cls outer on j := by
+  have hinside : DirectlyInside (zoneRows MI t).length (orgOf MI t) (clOf MI t) (fin16 cls) on
+      ((recordRows MI s)[j]'hj).zone.val ↔
+      DirectlyInside (zoneRows MI s).length (orgOf MI s) (clOf MI s) (fin16 cls) on
+        ((recordRows MI s)[j]'hj).zone.val := by
+    refine ⟨fun h => ⟨?_, fun i hi hc h1 => ?_⟩, fun h => ⟨?_, fun i hi hc h1 => ?_⟩⟩
     · rw [← (hview _ hz).1]; exact h.inside
     · rw [← (hview _ hz).1, ← (hview i hi).1]
       exact h.nearest i (by omega) (by rw [(hview i hi).2]; exact hc) (by rw [(hview i hi).1]; exact h1)
@@ -214,6 +261,18 @@ theorem cutMatch_kept {s t : responder.Server M Z R B O S X} {cls : U16} {on : D
       · rw [(hview _ hz).1, (hview i his).1]
         exact h.nearest i his (by rw [← (hview i his).2]; exact hc) (by rw [← (hview i his).1]; exact h1)
       · exact absurd h1 (hmore i (by omega) hi)
+  have hshares : ∀ m, SharesCut (zoneRows MI t).length (orgOf MI t) (clOf MI t) (zoneRRs MI t) (fin16 cls)
+      on (outer.map UScalar.val) ((recordRows MI s)[j]'hj).zone.val m ↔
+      SharesCut (zoneRows MI s).length (orgOf MI s) (clOf MI s) (zoneRRs MI s) (fin16 cls) on
+        (outer.map UScalar.val) ((recordRows MI s)[j]'hj).zone.val m := by
+    intro m
+    refine or_congr_right ⟨fun h => ⟨(hview _ hz).1 ▸ h.apex, hinside.mp h.inside, ?_⟩,
+      fun h => ⟨(hview _ hz).1 ▸ h.apex, hinside.mpr h.inside, ?_⟩⟩ <;>
+    · intro p hp
+      obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.mp hp
+      have := h.free _ hp
+      rw [hout q hq] at *
+      exact this
   constructor
   · rintro ⟨y, hm⟩
     have h1 := hm.rr; have h2 := hm.hit

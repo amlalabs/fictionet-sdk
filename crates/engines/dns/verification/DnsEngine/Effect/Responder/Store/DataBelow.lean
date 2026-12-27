@@ -5,7 +5,7 @@ import DnsEngine.Effect.Responder.Store.Scan
 `data_below` walks the record rows in order and answers true at the first
 row of CLASS `class` owned by the name `x` or a name below it
 (`zones::below`), of a zone whose origin is not itself there, unless it is an
-NS or DS row owned by `x` (`owned_by`). False past the last row.
+NS row or a DS row owned by `x` (`owned_by`). False past the last row.
 `data_below_effect` states the walk as a `Scan` whose index steps are
 `DataBelow.Hit` and `DataBelow.Pass`. -/
 
@@ -33,7 +33,7 @@ inductive DataBelow.Hit (s : responder.Server M Z R B O S X) (x : Slice U8) («c
     (i : Usize) : Prop
   | mk {row : responder.RecordRow} {b1 : Bool} (outer : DataBelow.Outer MI s x «class» i row true)
       (owned : responder.store.Server.owned_by MI s i x 0#usize = ok b1)
-      (counts : (((row.kind = responder.store.NS) || (row.kind = responder.store.DS)) && b1) ≠ true)
+      (counts : ((row.kind = responder.store.NS) || ((row.kind = responder.store.DS) && b1)) ≠ true)
 
 /-- Row `i` does not count. -/
 inductive DataBelow.Pass (s : responder.Server M Z R B O S X) (x : Slice U8) («class» : U16)
@@ -43,7 +43,7 @@ inductive DataBelow.Pass (s : responder.Server M Z R B O S X) (x : Slice U8) («
   | notOuter {row : responder.RecordRow} (outer : DataBelow.Outer MI s x «class» i row false)
   | cut {row : responder.RecordRow} {b1 : Bool} (outer : DataBelow.Outer MI s x «class» i row true)
       (owned : responder.store.Server.owned_by MI s i x 0#usize = ok b1)
-      (cutRow : (((row.kind = responder.store.NS) || (row.kind = responder.store.DS)) && b1) = true)
+      (cutRow : ((row.kind = responder.store.NS) || ((row.kind = responder.store.DS) && b1)) = true)
 
 /-- The walk of `data_below` from row `i`. -/
 def DataBelow (s : responder.Server M Z R B O S X) (x : Slice U8) («class» : U16) :
@@ -74,7 +74,7 @@ private theorem data_below_step (s : responder.Server M Z R B O S X) (x : Slice 
       · have outer := DataBelow.Outer.mk hrow hc ho hz hin hb hm
         rw [ite_yes hm] at h
         obtain ⟨b1, hb1, h⟩ := bind_ok_iff.mp h
-        by_cases hk : (((row.kind = responder.store.NS) || (row.kind = responder.store.DS)) && b1) =
+        by_cases hk : ((row.kind = responder.store.NS) || ((row.kind = responder.store.DS) && b1)) =
             true
         · rw [ite_yes hk, hi1, bind_ok] at h
           exact Or.inr ⟨i1, { pass := .cut outer hb1 hk, succ := hi1v, rest := h }⟩

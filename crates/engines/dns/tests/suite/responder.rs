@@ -901,7 +901,14 @@ fn child_zone_after_the_parents_ds() {
 fn a_zone_is_added_before_or_after_its_parent() {
     let zones = ["example.", "sub.example.", "deep.sub.example."];
     let mut replies = Vec::new();
-    for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 1, 0]] {
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
         let mut s = server();
         let mut index = [None; 3];
         for at in order {
@@ -945,6 +952,59 @@ fn a_zone_is_added_before_or_after_its_parent() {
     }
     for r in &replies {
         assert_eq!(*r, replies[0]);
+    }
+}
+
+/// A name's data is the property of its zone (RFC 2181 section 6): a zone
+/// made between an outer zone and a cut that zone holds below it takes the
+/// cut's NS records, whether or not the zone below is held. A zone refused
+/// for its NS record takes nothing.
+#[test]
+fn a_zone_takes_the_cuts_below_it_from_its_parent() {
+    let (parent, middle, below) = (
+        name("example."),
+        name("sub.example."),
+        name("deep.sub.example."),
+    );
+    let ns = [name("a.ns."), name("b.ns.")];
+    for held in [false, true] {
+        let mut s = server();
+        let zone = |s: &mut Server<Heap>, origin: &[u8], ttl| {
+            s.add_zone(
+                origin,
+                1,
+                3600,
+                &soa("a.ns.", 300),
+                rec(origin, NS, ttl, &ns[0]),
+            )
+        };
+        let outer = zone(&mut s, &parent, 3600).expect("the parent");
+        for data in &ns {
+            s.add_record(outer, rec(&below, NS, 3600, data))
+                .expect("a cut of the parent");
+        }
+        if held {
+            zone(&mut s, &below, 3600).expect("the zone below");
+        }
+        s.add_record(outer, rec(&middle, NS, 3600, &ns[0]))
+            .expect("the cut above it");
+
+        // Refused (RFC 2181 section 5.2: one TTL): the parent keeps its cut.
+        assert_eq!(zone(&mut s, &middle, 60), Err(Refusal::Ttl));
+        assert_eq!(s.add_record(outer, rec(&below, NS, 3600, &ns[0])), Ok(()));
+
+        let inner = zone(&mut s, &middle, 3600).expect("the zone between");
+        // The cut is the new zone's: it takes the DS record there (RFC 4034
+        // section 5), and the parent takes nothing.
+        s.add_record(inner, rec(&below, DS, 3600, &DS_DATA))
+            .expect("DS at the cut");
+        assert_eq!(
+            s.add_record(outer, rec(&below, NS, 3600, &ns[0])),
+            Err(Refusal::Outside)
+        );
+        let r = udp(&mut s, "deep.sub.example.", NS);
+        let sent = if held { &r.answer } else { &r.authority };
+        assert_eq!(sent.iter().filter(|r| r.1 == NS).count(), 2);
     }
 }
 

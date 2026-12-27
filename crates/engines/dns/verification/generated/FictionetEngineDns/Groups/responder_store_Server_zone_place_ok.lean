@@ -38,26 +38,26 @@ def responder.store.Server.zone_place_ok
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections) (origin : Slice Std.U8)
   («class» : Std.U16) :
-  Result (core.result.Result Unit responder.Refusal)
+  Result (core.result.Result (Option Std.Usize) responder.Refusal)
   := do
-  let o ←
+  let outer ←
     responder.store.Server.best_zone MemoryInst self origin 0#usize «class»
-  match o with
+  match outer with
   | none =>
     let b ←
       responder.store.Server.data_below MemoryInst self origin «class»
     if b
     then ok (core.result.Result.Err responder.Refusal.Outside)
-    else ok (core.result.Result.Ok ())
+    else ok (core.result.Result.Ok none)
   | some p =>
-    let o1 ← responder.store.Server.octets MemoryInst self
+    let o ← responder.store.Server.octets MemoryInst self
     let zr ← responder.store.Server.zone MemoryInst self p
-    let b ← zones.same_name o1 zr.origin origin 0#usize
+    let b ← zones.same_name o zr.origin origin 0#usize
     if b
     then ok (core.result.Result.Err responder.Refusal.Conflict)
     else
-      let o2 ← responder.store.Server.cut_of MemoryInst self p origin 0#usize
-      let delegated ← match o2 with
+      let o1 ← responder.store.Server.cut_of MemoryInst self p origin 0#usize
+      let delegated ← match o1 with
                         | none => ok false
                         | some _ => ok true
       if delegated
@@ -66,7 +66,7 @@ def responder.store.Server.zone_place_ok
           responder.store.Server.data_below MemoryInst self origin «class»
         if b1
         then ok (core.result.Result.Err responder.Refusal.Outside)
-        else ok (core.result.Result.Ok ())
+        else ok (core.result.Result.Ok outer)
       else ok (core.result.Result.Err responder.Refusal.Outside)
 
 end fictionet_engine_dns
