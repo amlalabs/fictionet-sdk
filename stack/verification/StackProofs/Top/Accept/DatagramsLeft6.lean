@@ -70,7 +70,7 @@ private theorem datagrams_left6_named (stood : Stood codeOffsets s n state m g r
     rw [← stood.with_.holds.ip] at missing
     rw [from_, ipAddrOf_v6]
     exact now_ (by simpa [natBytes] using missing)
-  · obtain ⟨ethernet, asks⟩ := wait.resolve_right stood.link.over
+  · obtain ⟨ethernet, asks⟩ := wait.resolve_right (stood.link.over ▸ nofun)
     have assigned := (stood.assigned (reached.lower.medium.symm.trans ethernet)).of_own6 reached routed
       ((recorded a).1.trans held)
     have reason := (still_asked6 stood rested small ethernet asks).resolve_left

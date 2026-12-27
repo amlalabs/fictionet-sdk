@@ -33,7 +33,7 @@ theorem datagrams_left4_any_ip (stood : Stood codeOffsets s n state m g r) (rest
   have path := (stood.with_.datagram_path_waits stood.datagramPaths rested head).taken4 source destination from_ to_ named
   obtain ⟨takes, hop, goes, waitingHop⟩ := path view reads unheld
   have same := routes.taking4 reads reached.lower.ready.ipClock rested.clock source destination 0#u8
-  have asked := (waitingHop.resolve_right stood.link.over).later reached.lower.ready.linkClock timer
+  have asked := (waitingHop.resolve_right (stood.link.over ▸ nofun)).later reached.lower.ready.linkClock timer
   have duty := still_asked stood rested asked
   obtain ⟨_, _, _, _, _, st, recorded⟩ := reached.ipRel.1
   have now_ {P : IpEvolvedState → Prop} (holds : P st) : IpNow s r P := by

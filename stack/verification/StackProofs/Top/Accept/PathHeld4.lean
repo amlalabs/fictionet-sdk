@@ -56,7 +56,7 @@ private theorem path_held4_read (stood : Stood o s n state m g r)
     | none => exact .inr (.inl (stood.no_hop (now_ (by simp [hop, next]))))
     | some address =>
       exact .inr (.inr ⟨address, stood.goes4 reads held next,
-        (waits view address reads held next).resolve_right stood.link.over⟩)
+        (waits view address reads held next).resolve_right (stood.link.over ▸ nofun)⟩)
 
 theorem path_held4_cases (stood : Stood o s n state m g r) (rest : AtRest state t.val)
     (waits : PathWaits4 state.ifaceState.stack t source destination tos) :
