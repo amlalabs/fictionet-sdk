@@ -30,12 +30,6 @@ pub const MAX_SETTINGS: usize = 128;
 pub const MAX_SETTINGS_BYTES: usize = MAX_SETTINGS * 16;
 /// Maximum encoded unidirectional stream prefix, in octets.
 pub const MAX_STREAM_HEADER: usize = 16;
-/// Maximum encoded Priority dictionary size, in octets.
-pub const MAX_PRIORITY_BYTES: usize = 4096;
-/// Maximum number of dictionary members and parameters accepted by the Priority parser.
-pub const MAX_PRIORITY_MEMBERS: usize = 128;
-/// Maximum number of inner-list items accepted by the Priority parser.
-pub const MAX_PRIORITY_ITEMS: usize = 128;
 
 /// Frame type values used by HTTP/3.
 pub mod frame_type {
@@ -169,13 +163,13 @@ const fn allowed_length(kind: u64, length: u64) -> bool {
 }
 
 /// The largest payload this crate's frame reader takes of a type whose
-/// payload it reads into a value (`SETTINGS`, `PRIORITY_UPDATE`), or `None` for
-/// a type whose payload it only spans or skips (`DATA`, `HEADERS`, `PUSH_PROMISE`
-/// field sections, unknown types), which may be as long as the wire allows.
+/// payload it reads into a value (`SETTINGS`), or `None` for a type whose
+/// payload it only spans or skips (`DATA`, `HEADERS`, `PUSH_PROMISE` field
+/// sections, `PRIORITY_UPDATE` values, unknown types), which may be as long as
+/// the wire allows.
 const fn local_limit(kind: u64) -> Option<u64> {
     match kind {
         4 => Some(MAX_SETTINGS_BYTES as u64),
-        0x0f_0700 | 0x0f_0701 => Some(MAX_PRIORITY_BYTES as u64 + 8),
         _ => None,
     }
 }
@@ -1102,11 +1096,6 @@ impl ReadFrame {
                     if self.header.kind.value == 0x0f_0700 && !id.value.is_multiple_of(4) {
                         return Err(Error::Id);
                     }
-                    if matches!(self.header.kind.value, 0x0f_0700 | 0x0f_0701)
-                        && self.left > MAX_PRIORITY_BYTES as u64
-                    {
-                        return Err(Error::Limit);
-                    }
                     self.at = FrameAt::Bytes;
                 } else if self.left == 0 {
                     return Err(Error::Length);
@@ -1283,9 +1272,6 @@ impl Frame {
             Payload::PushPromise(p) => PutPayload::PushPromise(p.emitter(bytes)?),
             Payload::PriorityUpdateRequest(p) | Payload::PriorityUpdatePush(p) => {
                 let text = p.value.of(bytes).ok_or(Flaw::Span)?;
-                if text.len() > MAX_PRIORITY_BYTES {
-                    return Err(Error::Priority);
-                }
                 let mut valid = true;
                 for &byte in text {
                     valid &= matches!(byte, b'\t' | 0x20..=0x7e);
@@ -1656,9 +1642,6 @@ pub struct ReadPriority {
     at: DictAt,
     site: Site,
     key: u8,
-    members: usize,
-    items: usize,
-    used: usize,
     value: Priority,
 }
 
@@ -1723,13 +1706,9 @@ impl ReadPriority {
         };
     }
 
-    fn key(&mut self, byte: u8) -> Result<(), Error> {
+    const fn key(&mut self, byte: u8) -> Result<(), Error> {
         if !key_first(byte) {
             return Err(Error::Priority);
-        }
-        self.members = self.members.checked_add(1).ok_or(Error::Limit)?;
-        if self.members > MAX_PRIORITY_MEMBERS {
-            return Err(Error::Limit);
         }
         self.at = DictAt::Key {
             first: byte,
@@ -1806,7 +1785,7 @@ impl ReadPriority {
             }
             DictAt::Binary { remainder, padding } => self.binary_byte(byte, remainder, padding)?,
             DictAt::AfterMember | DictAt::Ows => self.member_separator(byte)?,
-            DictAt::InnerSpace => return self.inner_space_byte(byte),
+            DictAt::InnerSpace => return Ok(self.inner_space_byte(byte)),
             DictAt::AfterItem => match byte {
                 b';' => {
                     self.site = Site::ItemParameter;
@@ -1953,21 +1932,17 @@ impl ReadPriority {
         Ok(())
     }
 
-    fn inner_space_byte(&mut self, byte: u8) -> Result<bool, Error> {
+    const fn inner_space_byte(&mut self, byte: u8) -> bool {
         match byte {
             b' ' => {}
             b')' => self.at = DictAt::AfterMember,
             _ => {
-                self.items = self.items.checked_add(1).ok_or(Error::Limit)?;
-                if self.items > MAX_PRIORITY_ITEMS {
-                    return Err(Error::Limit);
-                }
                 self.site = Site::Item;
                 self.at = DictAt::Value;
-                return Ok(true);
+                return true;
             }
         }
-        Ok(false)
+        false
     }
 
     fn number(&mut self, negative: bool, whole: i64, fraction: Option<u8>) -> Result<(), Error> {
@@ -2001,15 +1976,7 @@ impl Bytewise for ReadPriority {
         if self.full() {
             return;
         }
-
-        let result = match self.used.checked_add(1) {
-            Some(used) if used <= MAX_PRIORITY_BYTES => {
-                self.used = used;
-                self.advance_byte(byte)
-            }
-            _ => Err(Error::Limit),
-        };
-        if let Err(error) = result {
+        if let Err(error) = self.advance_byte(byte) {
             self.at = DictAt::Done;
             self.out = Some(Err(error));
         }
@@ -2100,9 +2067,6 @@ impl Priority {
             at: DictAt::Start,
             site: Site::Member,
             key: 0,
-            members: 0,
-            items: 0,
-            used: 0,
             value: Self::EMPTY,
         }
     }
@@ -2771,26 +2735,35 @@ mod tests {
         }
     }
 
+    /// RFC 8941 3.1.1, 3.1.2, 3.2 and 3.3.5: the sizes a parser must take.
+    /// This one keeps nothing of what it reads and takes any size, in a
+    /// `PRIORITY_UPDATE` frame too.
     #[test]
-    fn http3_priority_resource_limits_apply_to_bytes_members_and_items() {
-        let source = vec![b' '; MAX_PRIORITY_BYTES];
-        assert!(priority(&source).is_ok());
-        let source = vec![b' '; MAX_PRIORITY_BYTES + 1];
-        assert!(priority(&source).is_err());
-        let source = vec!["x"; MAX_PRIORITY_MEMBERS].join(",");
-        assert!(priority(source.as_bytes()).is_ok());
-        assert!(priority(format!("{source},x").as_bytes()).is_err());
-        let source = format!("x=({})", vec!["1"; MAX_PRIORITY_ITEMS].join(" "));
-        assert!(priority(source.as_bytes()).is_ok());
-        let source = format!("x=({})", vec!["1"; MAX_PRIORITY_ITEMS + 1].join(" "));
-        assert!(priority(source.as_bytes()).is_err());
+    fn a_priority_of_any_size_is_read() -> Result<(), Error> {
+        let members: Vec<_> = (0..1025).map(|n| format!("k{n}")).collect();
+        for long in [
+            members.join(","),
+            format!("x{}", ";p=1".repeat(257)),
+            format!("x=({})", vec!["1"; 257].join(" ")),
+            format!("x=:{}:", "YWJj".repeat(5462)),
+        ] {
+            let source = format!("{long},u=1");
+            assert_eq!(priority(source.as_bytes())?.urgency, Some(1));
+            for kind in [0x0f_0700, 0x0f_0701] {
+                let mut payload = vec![0];
+                payload.extend_from_slice(source.as_bytes());
+                let wire = raw_frame(kind, &payload)?;
+                let frame = read(Frame::parser(), &wire, 1)?.ok_or(Flaw::Short)?;
+                assert_eq!(drive::emit_in(Frame::emitter(&frame, &wire)?, 64), wire);
+            }
+        }
+        Ok(())
     }
 
     /// RFC 9114 7.1 and 9: DATA and unknown frames longer than any local
     /// limit are read, in bounded pieces, to the exact payload length; the
-    /// reader keeps no payload, only counts. `SETTINGS` and `PRIORITY_UPDATE`,
-    /// which it reads into values, stop at its limits, refused at the
-    /// header.
+    /// reader keeps no payload, only counts. `SETTINGS`, which it reads into
+    /// a value, stops at its limit, refused at the header.
     #[test]
     fn long_frames_are_read_in_pieces_and_local_limits_are_the_reader_s() -> Result<(), Error> {
         let length = (1 << 20) + 5;
@@ -2831,9 +2804,6 @@ mod tests {
             Ok(read(Frame::parser(), &wire, 1))
         };
         assert_eq!(over(4, MAX_SETTINGS_BYTES + 1)?, Err(Error::Limit));
-        for kind in [0x0f_0700, 0x0f_0701] {
-            assert_eq!(over(kind, MAX_PRIORITY_BYTES + 9)?, Err(Error::Limit));
-        }
         Ok(())
     }
 
