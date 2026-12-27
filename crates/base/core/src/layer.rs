@@ -464,10 +464,11 @@ where
 ///
 /// The upper layer takes the record [`Takes::held`] gives; what the lower
 /// layer keeps of a refusal is read while that record lives, and the lower
-/// layer answers it and lets the unit go once it is gone. A unit the upper
-/// layer would hold in turn has no layer above to go to here, and is let
-/// go. Out of line: a unit gathered from several arrivals is rare, and the
-/// path of one frame stays one body.
+/// layer answers it and lets the unit go once it is gone; then the lower
+/// layer is told what the upper layer learned, as [`up_through`] does. A
+/// unit the upper layer would hold in turn has no layer above to go to
+/// here, and is let go. Out of line: a unit gathered from several arrivals
+/// is rare, and the path of one frame stays one body.
 #[cold]
 #[inline(never)]
 pub fn held_through<L, U>(lower: &mut L, upper: &mut U, now: u64)
@@ -487,8 +488,8 @@ where
         },
         None => None,
     };
-    teach(lower, upper, now);
     lower.release(now, refused);
+    teach(lower, upper, now);
 }
 
 /// One step of what two layers owe up with no input: a record the lower

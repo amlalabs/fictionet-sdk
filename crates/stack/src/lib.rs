@@ -1068,8 +1068,8 @@ const fn is_error(record: &IpAbove<'_>) -> bool {
 }
 
 /// Delivers a held IP reassembly datagram to `upper` and releases the slot,
-/// as core's `held_through` does: what the transport learned from it IP is
-/// told before the slot goes.
+/// as core's `held_through` does: IP is told what the transport learned from
+/// it once the slot is gone.
 #[cold]
 #[inline(never)]
 fn deliver_ip_held<U: Upper, const R: usize, const MB: usize>(
@@ -1084,8 +1084,8 @@ fn deliver_ip_held<U: Upper, const R: usize, const MB: usize>(
         },
         None => None,
     };
-    error_taken(ip, upper, now);
     ip.release(now, refused);
+    error_taken(ip, upper, now);
 }
 
 /// `upper` took a record IP handed up: if it was an ICMP error reporting a
