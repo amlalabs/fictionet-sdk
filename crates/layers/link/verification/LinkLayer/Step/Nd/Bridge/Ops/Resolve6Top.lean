@@ -1,6 +1,7 @@
 import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Lemmas.Nd.Bridge.Base.CachePass
 import LinkLayer.Lemmas.Nd.Bridge.Base.TimersQuiet
+import LinkLayer.Lemmas.Nd.Bridge.Ops.PruneOwed
 import LinkLayer.Lemmas.Nd.Bridge.Ops.Timers
 import LinkLayer.Lemmas.Nd.Bridge.Results
 import LinkLayer.Lemmas.Nd.Wire.OwnPlace
