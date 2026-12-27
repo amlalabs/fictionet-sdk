@@ -17,7 +17,7 @@ use syn::{
 
 use super::receive;
 use super::text::{self, shown};
-use super::{CLEANUP_BASE, git};
+use super::{CLEANUP_BASE, at_base, git};
 
 /// The suffixes that mark a twin; `_with_` takes anything after it.
 const SUFFIXES: [&str; 7] = [
@@ -296,10 +296,10 @@ fn place<'a>(root: &'a Path, file: &'a Path) -> Place<'a> {
 type Function<'a> = (&'a str, &'a str);
 
 fn permitted_pair(left: Function<'_>, right: Function<'_>) -> bool {
-    const TCP: &str = "layers/tcp/src/lib.rs";
-    const ROW: &str = "layers/tcp/src/arrive.rs";
-    const ARP: &str = "protocols/link/src/arp.rs";
-    const ETHERNET: &str = "protocols/link/src/ethernet.rs";
+    const TCP: &str = "crates/layers/tcp/src/lib.rs";
+    const ROW: &str = "crates/layers/tcp/src/arrive.rs";
+    const ARP: &str = "crates/protocols/link/src/arp.rs";
+    const ETHERNET: &str = "crates/protocols/link/src/ethernet.rs";
 
     match (left, right) {
         // ARP decodes an ARP payload. Ethernet decodes a frame.
@@ -344,15 +344,19 @@ fn pure_forwarders(left: (&str, &Definition), right: (&str, &Definition)) -> boo
 /// The audited boundaries deferred to the layer API work.
 fn deferred_file(crate_name: &str, family: &str) -> Option<&'static str> {
     match (crate_name, family) {
-        ("layers/tcp", "listen_syn_would_owe_reset" | "take") => Some("layers/tcp/src/lib.rs"),
-        ("layers/tcp", "plan") => Some("layers/tcp/src/output.rs"),
-        ("protocols/tcp", "options" | "options_received") => Some("protocols/tcp/src/segment.rs"),
+        ("crates/layers/tcp", "listen_syn_would_owe_reset" | "take") => {
+            Some("crates/layers/tcp/src/lib.rs")
+        }
+        ("crates/layers/tcp", "plan") => Some("crates/layers/tcp/src/output.rs"),
+        ("crates/protocols/tcp", "options" | "options_received") => {
+            Some("crates/protocols/tcp/src/segment.rs")
+        }
         _ => None,
     }
 }
 
 fn baseline_definitions(root: &Path, relative: &str) -> io::Result<Functions> {
-    let revision_path = format!("{CLEANUP_BASE}:{relative}");
+    let revision_path = format!("{CLEANUP_BASE}:{}", at_base(relative));
     let source = git(root, &["show", &revision_path])?;
     let text = String::from_utf8(source.stdout).map_err(Error::other)?;
     let parsed = syn::parse_file(&text).map_err(Error::other)?;
@@ -511,9 +515,9 @@ mod tests {
 
     #[test]
     fn permits_only_named_prediction_and_frame_pairs() {
-        let tcp = "layers/tcp/src/lib.rs";
-        let arp = "protocols/link/src/arp.rs";
-        let ethernet = "protocols/link/src/ethernet.rs";
+        let tcp = "crates/layers/tcp/src/lib.rs";
+        let arp = "crates/protocols/link/src/arp.rs";
+        let ethernet = "crates/protocols/link/src/ethernet.rs";
         assert!(permitted_pair(("take", tcp), ("take_predicted", tcp)));
         assert!(!permitted_pair(("take_new", tcp), ("take_predicted", tcp)));
         assert!(permitted_pair(
@@ -526,7 +530,7 @@ mod tests {
     fn deferred_groups_require_the_same_members_and_shapes() {
         fn definitions(source: &str) -> Functions {
             let root = Path::new(".");
-            let file = root.join("layers/tcp/src/lib.rs");
+            let file = root.join("crates/layers/tcp/src/lib.rs");
             let parsed = syn::parse_file(source).unwrap();
             let mut definitions = Functions::new();
             items(&place(root, &file), &parsed.items, &mut definitions, false).unwrap();

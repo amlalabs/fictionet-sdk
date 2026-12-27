@@ -51,7 +51,7 @@ use serde::Serialize;
 
 /// The text `--help` prints.
 pub const USAGE: &str = "cargo xtask verify\n\
-        The one check of the workspace, for every lane and every landing. Every check that\n\
+        The one check of the workspace. Every check that\n\
         exists runs here, all at once, in parallel, over everything, every time:\n\
         cargo fmt --all --check; cargo clippy --workspace --all-targets -- -D warnings;\n\
         cargo test --workspace; the same two with every feature of every crate on (but\n\

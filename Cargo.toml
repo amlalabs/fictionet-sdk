@@ -1,28 +1,28 @@
 [workspace]
 members = [
-    "base/codec",
-    "base/core",
-    "base/core-examples",
-    "base/crypto",
-    "base/crypto/kdf",
-    "base/crypto/traits",
-    "base/pz",
-    "base/pz/check",
-    "base/pz/derive",
-    "base/pz/layout",
-    "base/simd",
-    "protocols/*",
-    "interfaces/*",
-    "layers/*",
-    "engines/*",
-    "stack",
-    "net",
-    "fictionet-c",
-    "tls-rustls",
-    "wire",
-    "router",
-    "router/examples",
-    "fictionet",
+    "crates/base/codec",
+    "crates/base/core",
+    "crates/base/core-examples",
+    "crates/base/crypto",
+    "crates/base/crypto/kdf",
+    "crates/base/crypto/traits",
+    "crates/base/pz",
+    "crates/base/pz/check",
+    "crates/base/pz/derive",
+    "crates/base/pz/layout",
+    "crates/base/simd",
+    "crates/protocols/*",
+    "crates/interfaces/*",
+    "crates/layers/*",
+    "crates/engines/*",
+    "crates/stack",
+    "crates/net",
+    "crates/fictionet-c",
+    "crates/tls-rustls",
+    "crates/wire",
+    "crates/router",
+    "crates/router/examples",
+    "crates/fictionet",
     "tools/bench/checksum",
     "tools/bench/net",
     "tools/bench/support",
@@ -33,7 +33,7 @@ members = [
 resolver = "3"
 
 # Every crate takes these with `[lints] workspace = true`. Function size limits
-# are in clippy.toml. A translated crate allows, at the top of its lib.rs, the
+# are in .clippy.toml. A translated crate allows, at the top of its lib.rs, the
 # lints whose fix Aeneas cannot translate, each with the Aeneas limit named.
 [workspace.lints.rust]
 dead_code = "deny"
@@ -54,7 +54,7 @@ nursery = { level = "deny", priority = -1 }
 # Lints whose suggested fix Aeneas cannot translate: the fix becomes an axiom in
 # Aeneas's Lean library, so nothing can be proved about any caller, or it fails
 # to translate. Exempt for the whole workspace. Each was checked against the pinned Charon
-# and Aeneas; the table with the reasons is in CONTRIBUTING.md, "Lints".
+# and Aeneas; the table with the reasons is in .github/CONTRIBUTING.md, "Lints".
 question_mark = "allow"            # `?` on an Option: the Try axioms
 option_if_let_else = "allow"       # Option::map_or / map_or_else: axioms
 map_unwrap_or = "allow"            # Option::map_or / map_or_else: axioms
