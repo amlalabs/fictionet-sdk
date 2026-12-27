@@ -366,6 +366,7 @@ public import FictionetLayerLink.Groups.Link_sent_here
 public import FictionetLayerLink.Groups.Link_client
 public import FictionetLayerLink.Groups.Link_unicast4_here
 public import FictionetLayerLink.Groups.complete_short
+public import FictionetLayerLink.Groups.on_a_vlan
 public import FictionetLayerLink.Groups.cast_of
 public import FictionetLayerLink.Groups.Link_arrive_short
 public import FictionetLayerLink.Groups.Link_request_header

@@ -22,6 +22,7 @@ public import FictionetLayerLink.Groups.Link_longest_frame
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_client
 public import FictionetLayerLink.Groups.Link_unicast4_here
+public import FictionetLayerLink.Groups.on_a_vlan
 public import FictionetLayerLink.Groups.cast_of
 public import FictionetLayerLink.Groups.Link_arrive_short
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerHoldsTuple_release
@@ -112,7 +113,15 @@ def
             fictionet_proto_link.ethernet.decode_up_to below.bytes longest
           match r with
           | core.result.Result.Ok frame =>
-            let b2 := core.option.Option.is_some frame.tag
+            let b2 ←
+              match frame.tag with
+              | none => ok false
+              | some control =>
+                do
+                let b3 ← on_a_vlan control
+                if b3
+                then ok true
+                else ok false
             if b2
             then ok (fictionet_core.layer.Arrival.Done, self1)
             else

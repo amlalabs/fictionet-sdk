@@ -11,6 +11,7 @@ public import FictionetLayerLinkCounted.Link_unicast4_here
 public import FictionetLayerLinkCounted.Medium
 public import FictionetLayerLinkCounted.arrive_ip
 public import FictionetLayerLinkCounted.cast_of
+public import FictionetLayerLinkCounted.on_a_vlan
 public import FictionetProtoLinkCounted.ethernet_decode_up_to
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -85,7 +86,15 @@ def Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8Devi
             fictionet_proto_link.Counted.ethernet.decode_up_to below.bytes longest
           match r with
           | core.result.Result.Ok frame =>
-            let b2 := core.option.Option.is_some frame.tag
+            let b2 ←
+              match frame.tag with
+              | none => _root_.Counted.C.pure false
+              | some control =>
+                counted_do
+                let b3 ← on_a_vlan control
+                if b3
+                then _root_.Counted.C.pure true
+                else _root_.Counted.C.pure false
             if b2
             then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
             else
@@ -133,6 +142,7 @@ theorem Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8
   have := @fictionet_layer_link.Counted.Link.arrive_short.up
   have := @fictionet_layer_link.Counted.Link.longest_frame.up
   have := @fictionet_proto_link.Counted.ethernet.decode_up_to.up
+  have := @fictionet_layer_link.Counted.on_a_vlan.up
   have := @fictionet_layer_link.Counted.cast_of.up
   have := @fictionet_layer_link.Counted.Link.client.up
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
@@ -158,6 +168,7 @@ theorem Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8
   have := @fictionet_layer_link.Counted.Link.arrive_short.down
   have := @fictionet_layer_link.Counted.Link.longest_frame.down
   have := @fictionet_proto_link.Counted.ethernet.decode_up_to.down
+  have := @fictionet_layer_link.Counted.on_a_vlan.down
   have := @fictionet_layer_link.Counted.cast_of.down
   have := @fictionet_layer_link.Counted.Link.client.down
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive

@@ -240,6 +240,7 @@ public import FictionetLayerLinkCounted.ndwire_six_octet_option
 public import FictionetLayerLinkCounted.ndwire_writable
 public import FictionetLayerLinkCounted.ndwire_write
 public import FictionetLayerLinkCounted.neighbour_matches
+public import FictionetLayerLinkCounted.on_a_vlan
 public import FictionetLayerLinkCounted.pending
 public import FictionetLayerLinkCounted.ring_at
 public import FictionetLayerLinkCounted.same_origin

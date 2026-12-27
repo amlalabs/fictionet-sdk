@@ -10,6 +10,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Link_client
 public import FictionetLayerLink.Groups.complete_short
+public import FictionetLayerLink.Groups.on_a_vlan
 public import FictionetLayerLink.Groups.cast_of
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -53,9 +54,56 @@ def Link.arrive_short
     let i2 ← i1 <<< 8#i32
     let i3 ← Slice.index_usize octets 13#usize
     let i4 ← lift (core.convert.num.FromU16U8.from i3)
-    let kind ← lift (i2 ||| i4)
-    if kind = 33024#u16
-    then ok (fictionet_core.layer.Arrival.Done, self)
+    let outer ← lift (i2 ||| i4)
+    if outer = 33024#u16
+    then
+      let i5 ← Slice.index_usize octets 14#usize
+      let i6 ← lift (core.convert.num.FromU16U8.from i5)
+      let i7 ← i6 <<< 8#i32
+      let i8 ← Slice.index_usize octets 15#usize
+      let i9 ← lift (core.convert.num.FromU16U8.from i8)
+      let i10 ← lift (i7 ||| i9)
+      let b1 ← on_a_vlan i10
+      if b1
+      then ok (fictionet_core.layer.Arrival.Done, self)
+      else
+        let i11 ← Slice.index_usize octets 16#usize
+        let i12 ← lift (core.convert.num.FromU16U8.from i11)
+        let i13 ← i12 <<< 8#i32
+        let i14 ← Slice.index_usize octets 17#usize
+        let i15 ← lift (core.convert.num.FromU16U8.from i14)
+        let kind ← lift (i13 ||| i15)
+        let i16 ← Slice.index_usize octets 0#usize
+        let i17 ← Slice.index_usize octets 1#usize
+        let i18 ← Slice.index_usize octets 2#usize
+        let i19 ← Slice.index_usize octets 3#usize
+        let i20 ← Slice.index_usize octets 4#usize
+        let i21 ← Slice.index_usize octets 5#usize
+        let i22 ← Slice.index_usize octets 6#usize
+        let i23 ← Slice.index_usize octets 7#usize
+        let i24 ← Slice.index_usize octets 8#usize
+        let i25 ← Slice.index_usize octets 9#usize
+        let i26 ← Slice.index_usize octets 10#usize
+        let i27 ← Slice.index_usize octets 11#usize
+        let cast ←
+          cast_of (Array.make 6#usize [ i16, i17, i18, i19, i20, i21 ])
+        let b2 ←
+          match cast with
+          | fictionet_interface_packets.LinkCast.Unicast => ok true
+          | fictionet_interface_packets.LinkCast.Multicast => ok false
+          | fictionet_interface_packets.LinkCast.Broadcast => ok false
+        let b3 ←
+          core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
+            (Array.make 6#usize [ i16, i17, i18, i19, i20, i21 ]) self.address
+        if b2 && b3
+        then ok (fictionet_core.layer.Arrival.Done, self)
+        else
+          let s ←
+            core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) octets
+              { start := 18#usize }
+          Link.client memoryMemoryInst self
+            (Array.make 6#usize [ i22, i23, i24, i25, i26, i27 ]) kind cast s
     else
       let i5 ← Slice.index_usize octets 0#usize
       let i6 ← Slice.index_usize octets 1#usize
@@ -86,7 +134,7 @@ def Link.arrive_short
             (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) octets
             { start := HEADER }
         Link.client memoryMemoryInst self
-          (Array.make 6#usize [ i11, i12, i13, i14, i15, i16 ]) kind cast s
+          (Array.make 6#usize [ i11, i12, i13, i14, i15, i16 ]) outer cast s
   else ok (fictionet_core.layer.Arrival.Done, self)
 
 end fictionet_layer_link

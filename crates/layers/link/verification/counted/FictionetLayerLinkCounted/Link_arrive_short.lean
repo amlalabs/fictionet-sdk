@@ -5,6 +5,7 @@ import all FictionetLayerLink.Groups.Link_arrive_short
 public import FictionetLayerLinkCounted.Link_client
 public import FictionetLayerLinkCounted.cast_of
 public import FictionetLayerLinkCounted.complete_short
+public import FictionetLayerLinkCounted.on_a_vlan
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,9 +42,56 @@ def Link.arrive_short
     let i2 ← _root_.Counted.lift (i1 <<< 8#i32)
     let i3 ← _root_.Counted.lift (Slice.index_usize octets 13#usize)
     let i4 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i3))
-    let kind ← _root_.Counted.lift (lift (i2 ||| i4))
-    if kind = 33024#u16
-    then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
+    let outer ← _root_.Counted.lift (lift (i2 ||| i4))
+    if outer = 33024#u16
+    then
+      let i5 ← _root_.Counted.lift (Slice.index_usize octets 14#usize)
+      let i6 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i5))
+      let i7 ← _root_.Counted.lift (i6 <<< 8#i32)
+      let i8 ← _root_.Counted.lift (Slice.index_usize octets 15#usize)
+      let i9 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i8))
+      let i10 ← _root_.Counted.lift (lift (i7 ||| i9))
+      let b1 ← on_a_vlan i10
+      if b1
+      then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
+      else
+        let i11 ← _root_.Counted.lift (Slice.index_usize octets 16#usize)
+        let i12 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i11))
+        let i13 ← _root_.Counted.lift (i12 <<< 8#i32)
+        let i14 ← _root_.Counted.lift (Slice.index_usize octets 17#usize)
+        let i15 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i14))
+        let kind ← _root_.Counted.lift (lift (i13 ||| i15))
+        let i16 ← _root_.Counted.lift (Slice.index_usize octets 0#usize)
+        let i17 ← _root_.Counted.lift (Slice.index_usize octets 1#usize)
+        let i18 ← _root_.Counted.lift (Slice.index_usize octets 2#usize)
+        let i19 ← _root_.Counted.lift (Slice.index_usize octets 3#usize)
+        let i20 ← _root_.Counted.lift (Slice.index_usize octets 4#usize)
+        let i21 ← _root_.Counted.lift (Slice.index_usize octets 5#usize)
+        let i22 ← _root_.Counted.lift (Slice.index_usize octets 6#usize)
+        let i23 ← _root_.Counted.lift (Slice.index_usize octets 7#usize)
+        let i24 ← _root_.Counted.lift (Slice.index_usize octets 8#usize)
+        let i25 ← _root_.Counted.lift (Slice.index_usize octets 9#usize)
+        let i26 ← _root_.Counted.lift (Slice.index_usize octets 10#usize)
+        let i27 ← _root_.Counted.lift (Slice.index_usize octets 11#usize)
+        let cast ←
+          cast_of (Array.make 6#usize [ i16, i17, i18, i19, i20, i21 ])
+        let b2 ←
+          match cast with
+          | fictionet_interface_packets.LinkCast.Unicast => _root_.Counted.C.pure true
+          | fictionet_interface_packets.LinkCast.Multicast => _root_.Counted.C.pure false
+          | fictionet_interface_packets.LinkCast.Broadcast => _root_.Counted.C.pure false
+        let b3 ←
+          _root_.Counted.lift (core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
+            (Array.make 6#usize [ i16, i17, i18, i19, i20, i21 ]) self.address)
+        if b2 && b3
+        then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
+        else
+          let s ←
+            _root_.Counted.lift (core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) octets
+              { start := 18#usize })
+          Link.client memoryMemoryInst self
+            (Array.make 6#usize [ i22, i23, i24, i25, i26, i27 ]) kind cast s
     else
       let i5 ← _root_.Counted.lift (Slice.index_usize octets 0#usize)
       let i6 ← _root_.Counted.lift (Slice.index_usize octets 1#usize)
@@ -74,7 +122,7 @@ def Link.arrive_short
             (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) octets
             { start := HEADER })
         Link.client memoryMemoryInst self
-          (Array.make 6#usize [ i11, i12, i13, i14, i15, i16 ]) kind cast s
+          (Array.make 6#usize [ i11, i12, i13, i14, i15, i16 ]) outer cast s
   else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
 
 theorem Link.arrive_short.up
@@ -89,6 +137,7 @@ theorem Link.arrive_short.up
   Clause0_OwedUp) (octets : Slice Std.U8)  :
     Up (fictionet_layer_link.Link.arrive_short memoryMemoryInst self octets) (Link.arrive_short memoryMemoryInst self octets) := by
   have := @fictionet_layer_link.Counted.complete_short.up
+  have := @fictionet_layer_link.Counted.on_a_vlan.up
   have := @fictionet_layer_link.Counted.cast_of.up
   have := @fictionet_layer_link.Counted.Link.client.up
   unfold fictionet_layer_link.Link.arrive_short Link.arrive_short
@@ -106,6 +155,7 @@ theorem Link.arrive_short.down
   Clause0_OwedUp) (octets : Slice Std.U8)  :
     Down (fictionet_layer_link.Link.arrive_short memoryMemoryInst self octets) (Link.arrive_short memoryMemoryInst self octets) := by
   have := @fictionet_layer_link.Counted.complete_short.down
+  have := @fictionet_layer_link.Counted.on_a_vlan.down
   have := @fictionet_layer_link.Counted.cast_of.down
   have := @fictionet_layer_link.Counted.Link.client.down
   unfold fictionet_layer_link.Link.arrive_short Link.arrive_short
