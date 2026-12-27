@@ -891,7 +891,7 @@ def testLocalCfg : TcpProtoSpec.LocalConfig where
   rcvBuff := 65535
   rcvShiftWanted := 0
   clock := { ticks := id, offset := 0 }
-  isnClock := fun t => 250 * t
+  isnClock := fun t => t / 4
   isnOffset := fun _ _ _ => 0
   rfc5961Rst := false
   rfc5961Syn := false

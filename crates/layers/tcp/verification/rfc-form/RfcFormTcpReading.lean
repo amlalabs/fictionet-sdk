@@ -446,7 +446,7 @@ noncomputable def tcpLocalConfigOf (receiveBytes : Usize) (mtu : U32)
   rcvShiftWanted := tcpShiftFor receiveBytes.val
   clock := { ticks := id, offset := 0 }
   tsOffset := tcpTsOffset key
-  isnClock := fun t => 250 * t
+  isnClock := fun t => t / 4
   isnOffset := tcpIsnOffset key
   rfc5961Rst := true
   rfc5961Syn := true

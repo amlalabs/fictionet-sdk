@@ -81,7 +81,7 @@ def passiveLog : List Event :=
   [.received synTaken, .sent zeroSynAckSent, .received probeRejected, .sent zeroAckSent]
 
 theorem peerIsn6 :
-    UInt32.ofNat (peerConfig.isnClock zeroSynAckSent.t + peerConfig.isnOffset peerNet 80 12345) = 5000 :=
+    UInt32.ofNat (peerConfig.isnClock (1000 * zeroSynAckSent.t) + peerConfig.isnOffset peerNet 80 12345) = 5000 :=
   peerIsn
 
 theorem a0 : EventOk exNet exWireConfig agreed ([], .sent openSyn) := ev0

@@ -235,7 +235,7 @@ structure LocalConfig where
   Defaults to zero when a single host-wide offset is used. -/
   tsOffset : Network → UInt16 → UInt16 → Nat := fun _ _ _ => 0
   /-- Its ISN clock (MUST-8, `IsnClockOk`): the counter value at time `t`
-  (ms), taken modulo 2^32. -/
+  (µs), taken modulo 2^32. -/
   isnClock : Nat → Nat
   /-- The ISN offset for a connection, a function of its addresses and ports
   (local port, remote port), the F() of §3.4.1. MUST-9 constrains it
@@ -454,9 +454,8 @@ def PathMtuSendOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : P
         limit ≤ cfg.initialPathLimit ∧
         x.bytes.length + x.loc.ipOptionSize ≤ limit
 
-/-- The ISN clock's rate: §3.4.1 "M is the 4 microsecond timer", 250 counts
-per ms. -/
-def isnCountsPerMs : Nat := 250
+/-- The ISN clock's period: §3.4.1 "M is the 4 microsecond timer". -/
+def isnMicrosPerCount : Nat := 4
 
 /- RFC 9293 §3.4.1, verbatim:
 
@@ -483,50 +482,57 @@ increments at least once every roughly 4 microseconds, although it is
 neither assumed to be realtime nor precise", and that "cycles approximately
 every 4.55 hours, which is much longer than the MSL".
 
-`clk t` is the counter at time `t` (ms) before it is taken modulo 2^32.
+`clk t` is the counter at time `t` (µs) before it is taken modulo 2^32. The
+RFC does not quantify "roughly" and "approximately", so the tolerance is the
+parameter a statement using this spec must name, below one million parts per
+million (as for `TsClockProportional`).
 
-* It increases over every interval.
-* Its rate is one count every 4 microseconds. The RFC does not quantify
-  "roughly" and "approximately", so the tolerance is the parameter a
-  statement using this spec must name, below one million parts per million
-  (as for `TsClockProportional`): over every interval the counts differ
-  from 250 per ms by at most one count plus `tolPpm` parts per million.
+* It never goes back.
+* It goes up at least once every 4 microseconds, or `tolPpm` parts per million
+  longer.
+* Its rate is one count every 4 microseconds: over every interval the time
+  its counts stand for differs from the time that passed by at most one count
+  plus `tolPpm` parts per million.
 
-A counter that stands still, or one that jumps a whole cycle per ms and so
-repeats its 32-bit value, fails the rate. Within the tolerance the counter
-takes more than an MSL to cycle (`IsnClockOk.no_cycle_in_msl`), which is
-what makes ISNs unique within an MSL. -/
+A counter that stands still, also one that does so within a millisecond and
+then jumps, or one that jumps a whole cycle and so repeats its 32-bit value,
+fails. Within the tolerance the counter takes more than an MSL to cycle
+(`IsnClockOk.no_cycle_in_msl`), which is what makes ISNs unique within an
+MSL. -/
 def IsnClockOk (clk : Nat → Nat) (tolPpm : Nat) : Prop :=
   tolPpm < 1000000 ∧
-  (∀ t₁ t₂, t₁ < t₂ → clk t₁ < clk t₂) ∧
+  (∀ t₁ t₂, t₁ ≤ t₂ → clk t₁ ≤ clk t₂) ∧
+  (∀ t₁ t₂, t₁ ≤ t₂ → isnMicrosPerCount * (1000000 + tolPpm) ≤ (t₂ - t₁) * 1000000 →
+    clk t₁ < clk t₂) ∧
   ∀ t₁ t₂, t₁ ≤ t₂ →
-    let counts := clk t₂ - clk t₁
-    let ideal := isnCountsPerMs * (t₂ - t₁)
-    counts * 1000000 ≤ ideal * 1000000 + 1000000 + tolPpm * ideal ∧
-    ideal * 1000000 ≤ counts * 1000000 + 1000000 + tolPpm * ideal
+    let counted := isnMicrosPerCount * (clk t₂ - clk t₁)
+    let passed := t₂ - t₁
+    counted * 1000000 ≤ passed * 1000000 + isnMicrosPerCount * 1000000 + tolPpm * passed ∧
+    passed * 1000000 ≤ counted * 1000000 + isnMicrosPerCount * 1000000 + tolPpm * passed
 
 /-- §3.4.1: "it cycles approximately every 4.55 hours, which is much longer
 than the MSL": over any interval of at most one MSL the counter advances by
 less than 2^32, so two ISN clock values taken within an MSL differ. -/
 theorem IsnClockOk.no_cycle_in_msl {clk : Nat → Nat} {tolPpm : Nat}
-    (ok : IsnClockOk clk tolPpm) (t₁ t₂ : Nat) (order : t₁ ≤ t₂) (near : t₂ - t₁ ≤ mslMs) :
+    (ok : IsnClockOk clk tolPpm) (t₁ t₂ : Nat) (order : t₁ ≤ t₂) (near : t₂ - t₁ ≤ 1000 * mslMs) :
     clk t₂ - clk t₁ < 2 ^ 32 := by
-  obtain ⟨tol, -, rate⟩ := ok
+  obtain ⟨tol, -, -, rate⟩ := ok
   have upper := (rate t₁ t₂ order).1
-  simp only [isnCountsPerMs] at upper
-  have ideal : 250 * (t₂ - t₁) ≤ 250 * mslMs := Nat.mul_le_mul_left _ near
-  have scaled : tolPpm * (250 * (t₂ - t₁)) ≤ 1000000 * (250 * (t₂ - t₁)) :=
-    Nat.mul_le_mul_right _ (Nat.le_of_lt tol)
-  simp only [mslMs] at ideal
+  have scaled := Nat.mul_le_mul_right (t₂ - t₁) (Nat.le_of_lt tol)
+  simp only [isnMicrosPerCount, mslMs] at upper near
   omega
 
 /-- The exact 4 microsecond timer, counted from any origin, meets the clock
 rule with no tolerance. -/
-theorem isnClockOk_exact (origin : Nat) : IsnClockOk (fun t => t * 250 + origin) 0 := by
-  refine ⟨by decide, fun t₁ t₂ h => by dsimp only; omega, fun t₁ t₂ h => ?_⟩
-  have counts : t₂ * 250 + origin - (t₁ * 250 + origin) = 250 * (t₂ - t₁) := by omega
-  simp only [isnCountsPerMs, counts]
-  constructor <;> omega
+theorem isnClockOk_exact (origin : Nat) : IsnClockOk (fun t => t / 4 + origin) 0 := by
+  simp only [IsnClockOk, isnMicrosPerCount]
+  refine ⟨by decide, ?_, ?_, ?_⟩ <;> intros <;> omega
+
+/-- A counter of the right rate that stands still for a millisecond and then
+jumps by 250 fails, for every tolerance. -/
+theorem isnClockOk_rejects_jumps (tolPpm : Nat) :
+    ¬ IsnClockOk (fun t => 250 * (t / 1000)) tolPpm := fun ⟨tol, _, counts, _⟩ =>
+  absurd (counts 0 8 (by decide) (by simp only [isnMicrosPerCount]; omega)) (by decide)
 
 /- RFC 6528 §3, verbatim:
 

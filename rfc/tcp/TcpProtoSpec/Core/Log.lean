@@ -398,8 +398,8 @@ structure Tx where
   service immediately before this send, not an arbitrary size exemption. -/
   pathProbeLimit : Option Nat := none
   loc : SendLocal
-  /-- The clock when the initial sequence number was selected, if earlier
-  than the transmission. The wire time remains `t`. -/
+  /-- The clock (µs) when the initial sequence number was selected; `none` is
+  the start of the millisecond `t`. The wire time remains `t`. -/
   isnChosenAt : Option Nat := none
 
 /-- A segment that arrived at time `t` and that the receiver accepted as a

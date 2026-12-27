@@ -147,7 +147,7 @@ def peerNet : Network := .ipv4 0x0a000002#32 0x0a000001#32
 def peerConfig : LocalConfig :=
   { initialPathLimit := 1500, mmsR := 1500, rcvBuff := 65535, rcvShiftWanted := 7,
     clock := { ticks := fun t => t, offset := 0 },
-    isnClock := fun t => t * 250 + (2 ^ 32 + 3500 - exWireOffset 0 peerNet 80 12345),
+    isnClock := fun t => t / 4 + (2 ^ 32 + 3500 - exWireOffset 0 peerNet 80 12345),
     isnOffset := exWireOffset 0,
     rfc5961Rst := false, rfc5961Syn := false, rfc5961Ack := false,
     maxSndWndCap := none }
@@ -222,12 +222,12 @@ theorem activeLog_valid : ValidTrace exWireCfgOf 0 exNet 0 agreed activeLog := b
     · exact a2
 
 theorem peerIsn :
-    UInt32.ofNat (peerConfig.isnClock synAckSent.t + peerConfig.isnOffset peerNet 80 12345) = 5000 := by
+    UInt32.ofNat (peerConfig.isnClock (1000 * synAckSent.t) + peerConfig.isnOffset peerNet 80 12345) = 5000 := by
   have bound := exWireOffset_lt 0
   have e : exWireOffset 0 peerNet 80 12345 = exWireOffset 0 exNet 12345 80 := by unfold exWireOffset; rfl
-  change UInt32.ofNat (6 * 250 + (2 ^ 32 + 3500 - exWireOffset 0 peerNet 80 12345) +
+  change UInt32.ofNat (1000 * 6 / 4 + (2 ^ 32 + 3500 - exWireOffset 0 peerNet 80 12345) +
     exWireOffset 0 peerNet 80 12345) = 5000
-  rw [e, show 6 * 250 + (2 ^ 32 + 3500 - exWireOffset 0 exNet 12345 80) +
+  rw [e, show 1000 * 6 / 4 + (2 ^ 32 + 3500 - exWireOffset 0 exNet 12345 80) +
     exWireOffset 0 exNet 12345 80 = 2 ^ 32 + 5000 by omega]
   decide
 
