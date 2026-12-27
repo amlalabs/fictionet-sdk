@@ -317,9 +317,9 @@ theorem send_should_no_message :
 /-! ## `ServerRunSendShould`: the DHCPACK against the DHCPOFFER it answers
 (RFC 2131 §3.1 step 4) -/
 
-/-- The DHCPACK of `DhcpRun` with the message option and the timers `t`. -/
-private def timedAck (t : List (UInt8 × Bytes)) : Message :=
-  { ack with opts := collect ([(53, [5]), (54, [192, 0, 2, 1]), (51, [0, 0, 14, 16]),
+/-- The DHCPACK of `DhcpRun` with this lease time, the message option and the timers `t`. -/
+private def timedAck (lease : Bytes) (t : List (UInt8 × Bytes)) : Message :=
+  { ack with opts := collect ([(53, [5]), (54, [192, 0, 2, 1]), (51, lease),
     (56, [79, 75])] ++ t) }
 
 /-- A run of the server of `DhcpServerRun`: the DHCPOFFER `fullOffer` to the
@@ -347,7 +347,10 @@ private theorem dora2_offerTo (a : Message) :
   simp [dora2, offerTo, hk, hx]
 
 /-- The DHCPACK with T1 and T2 as the offer gave them. -/
-private def goodAck : Message := timedAck [(58, [0, 0, 7, 8]), (59, [0, 0, 12, 78])]
+private def goodAck : Message := timedAck [0, 0, 14, 16] [(58, [0, 0, 7, 8]), (59, [0, 0, 12, 78])]
+
+/-- The DHCPACK ten seconds later, when 3590 seconds of the lease are left: T1 and T2 are of those (§4.4.5). -/
+private def laterAck : Message := timedAck [0, 0, 14, 6] [(58, [0, 0, 7, 3]), (59, [0, 0, 12, 69])]
 
 /-- The ACK step of `dora2 a`, as `ServerRunSendShould` reads it. -/
 private def ackShould (a : Message) : Prop :=
@@ -356,9 +359,9 @@ private def ackShould (a : Message) : Prop :=
       (if request.has 54 = true then offerTo cfg ((dora2 a).take 1) (cfg.key request iface)
         request.xid else none) a
 
-/-- Positive witness: a DHCPACK whose parameters are the offer's meets
+/-- Positive witness: a DHCPACK whose parameters are the offer's, or whose timers differ with the lease time, meets
 `ServerRunSendShould` on the run. -/
-theorem run_send_should_pos : ServerRunSendShould self cfg (dora2 goodAck) := by
+theorem run_send_should_pos (a : Message) (is : a = goodAck ∨ a = laterAck) : ServerRunSendShould self cfg (dora2 a) := by
   intro i hi
   match i, hi with
   | 0, _ =>
@@ -366,43 +369,46 @@ theorem run_send_should_pos : ServerRunSendShould self cfg (dora2 goodAck) := by
     rw [want_none _ rfl _ discover_opts.1 discover_opts.2.1 want hw]
     exact send_should_offer
   | 1, _ =>
-    show ackShould goodAck
+    show ackShould a
     intro want hw
     rw [want_none _ rfl _ request_opts.1 request_opts.2.1 want hw]
     have h54 : request.has 54 = true := by decide +kernel
     rw [if_pos_eq h54, dora2_offerTo]
-    refine ⟨rules_should _ (Or.inr rfl) _ ?_, trivial, ?_, ?_⟩
-    · intro k h1 h2
-      rcases range12 k h1 h2 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-        rfl <;> decide +kernel
-    · intro c hcp ho hm
-      by_cases h58 : c = 58
-      · subst h58; decide +kernel
-      by_cases h59 : c = 59
-      · subst h59; decide +kernel
-      exfalso
-      have h51 : c ≠ 51 := by rintro rfl; revert hcp; decide
-      have h53 : c ≠ 53 := by rintro rfl; revert hcp; decide
-      have h54' : c ≠ 54 := by rintro rfl; revert hcp; decide
-      have h56 : c ≠ 56 := by rintro rfl; revert hcp; decide
-      have hn : fullOffer.opts c = none := by
-        simp [fullOffer, timedOffer, collect, List.filter, beq_false_of_ne h51.symm,
-          beq_false_of_ne h53.symm, beq_false_of_ne h54'.symm, beq_false_of_ne h56.symm,
-          beq_false_of_ne (Ne.symm h58), beq_false_of_ne (Ne.symm h59)]
-      rw [Message.has, hn] at ho; cases ho
-    · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ c hc _ _
-      rcases hc with rfl | rfl <;> decide +kernel
+    refine ⟨rules_should _ (Or.inr rfl) _ ?_, trivial, ?_, ?_⟩ <;> rcases is with rfl | rfl
+    iterate 2
+      · intro k h1 h2
+        rcases range12 k h1 h2 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+          rfl <;> decide +kernel
+    iterate 2
+      · intro c hcp ho hm same
+        by_cases h58 : c = 58
+        · subst h58; revert same; decide +kernel
+        by_cases h59 : c = 59
+        · subst h59; revert same; decide +kernel
+        exfalso
+        have h51 : c ≠ 51 := by rintro rfl; revert hcp; decide
+        have h53 : c ≠ 53 := by rintro rfl; revert hcp; decide
+        have h54' : c ≠ 54 := by rintro rfl; revert hcp; decide
+        have h56 : c ≠ 56 := by rintro rfl; revert hcp; decide
+        have hn : fullOffer.opts c = none := by
+          simp [fullOffer, timedOffer, collect, List.filter, beq_false_of_ne h51.symm,
+            beq_false_of_ne h53.symm, beq_false_of_ne h54'.symm, beq_false_of_ne h56.symm,
+            beq_false_of_ne (Ne.symm h58), beq_false_of_ne (Ne.symm h59)]
+        rw [Message.has, hn] at ho; cases ho
+    iterate 2
+      · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ c hc _ _
+        rcases hc with rfl | rfl <;> decide +kernel
 
 /-- Negative witness: a DHCPACK with a T1 other than the offer's conflicts
 with the DHCPOFFER the client answers. -/
 theorem run_send_should_conflict :
-    ¬ ServerRunSendShould self cfg (dora2 (timedAck [(58, [0, 0, 3, 232]), (59, [0, 0, 12, 78])])) := by
+    ¬ ServerRunSendShould self cfg (dora2 (timedAck [0, 0, 14, 16] [(58, [0, 0, 3, 232]), (59, [0, 0, 12, 78])])) := by
   intro h
-  have h1 : ackShould (timedAck [(58, [0, 0, 3, 232]), (59, [0, 0, 12, 78])]) := h 1 (by decide)
+  have h1 : ackShould (timedAck [0, 0, 14, 16] [(58, [0, 0, 3, 232]), (59, [0, 0, 12, 78])]) := h 1 (by decide)
   have h54 : request.has 54 = true := by decide +kernel
   have := (h1 (fun _ => none) (select_none none rfl request request_opts.1 request_opts.2.1)).2.2.1
   rw [if_pos_eq h54, dora2_offerTo] at this
-  have h58 := this 58 (by decide) (by decide +kernel) (by decide +kernel)
+  have h58 := this 58 (by decide) (by decide +kernel) (by decide +kernel) (by decide +kernel)
   revert h58
   decide +kernel
 
@@ -480,7 +486,7 @@ private def offerRun (o : Message) : List ServerRunStep :=
 /-- Positive witness: the run whose offer and acknowledgement carry T1 and T2
 at the §4.4.5 defaults returns both timers wherever it can. -/
 theorem run_timers_both_pos : ServerRunTimersBoth self cfg (dora2 goodAck) :=
-  run_send_should_timers_both run_send_should_pos
+  run_send_should_timers_both (run_send_should_pos _ (.inl rfl))
 
 /-- Negative witness: a run whose offer of a 2-second lease carries T1 alone,
 where `twoTimers` carries both and meets every MUST. -/
