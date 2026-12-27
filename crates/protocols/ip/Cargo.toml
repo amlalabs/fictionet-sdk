@@ -1,0 +1,59 @@
+[package]
+name = "fictionet-proto-ip"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "IPv4, IPv6, and ICMP on the wire for Fictionet: parsers and encoders with no I/O."
+license.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["ipv4", "ipv6", "icmp", "networking"]
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lints.rust]
+dead_code = "deny"
+unused = "deny"
+unsafe_code = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+
+[features]
+# Inline hints stop forcing inlining, for the smallest code.
+small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-pz/small"]
+
+[dependencies]
+fictionet-codec = { version = "0.1.0", path = "../../base/codec" }
+fictionet-core = { version = "0.1.0", path = "../../base/core" }
+fictionet-pz = { version = "0.1.0", path = "../../base/pz" }
+
+[dev-dependencies]
+etherparse = "0.21"
+octets = "0.3.7"
+pnet_packet = "0.35"
+
+[lints.clippy]
+# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and .github/CONTRIBUTING.md, "Lints".
+question_mark = "allow"
+option_if_let_else = "allow"
+map_unwrap_or = "allow"
+manual_unwrap_or_default = "allow"
+manual_unwrap_or = "allow"
+manual_ok_err = "allow"
+manual_range_contains = "allow"
+manual_abs_diff = "allow"
+manual_bit_width = "allow"
+checked_conversions = "allow"
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"
+tuple_array_conversions = "allow"
+equatable_if_let = "allow"
+redundant_closure = "allow"
+redundant_closure_for_method_calls = "allow"
+manual_map = "allow"
+needless_bitwise_bool = "allow"

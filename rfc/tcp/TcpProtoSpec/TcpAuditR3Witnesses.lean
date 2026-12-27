@@ -444,7 +444,7 @@ theorem rst_tsval_zero_no_timestamps_pos :
 
 /-! ## RFC 6298 §5.7: `lastSend` takes the re-initialised RTO
 
-The run of `layers/tcp/tests/suite/closing_syn_unacked.rs`
+The run of `crates/layers/tcp/tests/suite/closing_syn_unacked.rs`
 (`closing_ack_of_our_syn_after_short_syn_timeouts`): the peer's SYN at 0, our
 SYN,ACK at 0, 1000 and 3000 (RTO 1000, 2000, 4000; both expiries happen with
 an RTO under 3 s, so `shortSyn`), CLOSE at 3500 sends our FIN at ISS+1 with

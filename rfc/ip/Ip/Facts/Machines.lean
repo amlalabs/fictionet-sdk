@@ -10,7 +10,7 @@ namespace Witness
 /-! ## Octets
 
 Big-endian reads over octets written by `natBytes`, used by the encoders'
-proofs (`protocols/ip`). -/
+proofs (`crates/protocols/ip`). -/
 
 theorem beNat_append_left (p r : List UInt8) (n : Nat) :
     beNat (p ++ r) p.length n = beNat r 0 n := by

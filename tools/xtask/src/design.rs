@@ -5,7 +5,7 @@
 //! 2. no unused Rust code: `dead_code` and `unused` denied in every crate,
 //!    and no allow or expect of them anywhere (`rust`);
 //! 3. no new or changed suffix-name collisions (`twins`);
-//! 4. `net/src` under its line budget (`rust`);
+//! 4. `crates/net/src` under its line budget (`rust`);
 //! 5. no review or lane IDs in identifiers or comments (`ids`);
 //! 6. new and growing hand-written Lean files stay under 1,000 lines (`lean`);
 //! 7. TCP has one receive path (`receive`);
@@ -27,6 +27,32 @@ use std::process::{Command, Output};
 /// The verified tree at the start of the cleanup queue.
 const CLEANUP_BASE: &str = "b93678cfe5bfaa5296331ca1cdd07d88238b3a04";
 
+/// The folders that were at the root at `CLEANUP_BASE` and are under
+/// `crates/` now.
+const MOVED: [&str; 12] = [
+    "base",
+    "engines",
+    "fictionet",
+    "fictionet-c",
+    "interfaces",
+    "layers",
+    "net",
+    "protocols",
+    "router",
+    "stack",
+    "tls-rustls",
+    "wire",
+];
+
+/// The path a file of today's tree had at `CLEANUP_BASE`, which is older than
+/// the move of the crates under `crates/`.
+fn at_base(file: &str) -> &str {
+    match file.strip_prefix("crates/") {
+        Some(old) if MOVED.contains(&old.split('/').next().unwrap_or(old)) => old,
+        _ => file,
+    }
+}
+
 fn git(root: &Path, args: &[&str]) -> io::Result<Output> {
     let output = Command::new("git").current_dir(root).args(args).output()?;
     if !output.status.success() {
@@ -46,7 +72,7 @@ pub const USAGE: &str = "cargo xtask design [<tree>]\n\
         Top/ and Required/ theorems, work bounds, specs, witnesses); dead_code and unused\n\
         denied in every crate with no allow or expect of them; no new or changed twin functions (names\n\
         differing only by _with_*, _fast, _general, _predicted, _rare, _v2, _old, _new);\n\
-        net/src under its line budget; no review IDs in identifiers or\n\
+        crates/net/src under its line budget; no review IDs in identifiers or\n\
         comments; no new or growing hand-written Lean file over 1,000 lines; and TCP's\n\
         receive updates (take_text, take_window, text_taken, after_ack) at their general and\n\
         proved prediction call sites; and no static mut or static whose type names an Atomic type,\n\
