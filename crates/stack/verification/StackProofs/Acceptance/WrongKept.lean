@@ -59,7 +59,8 @@ theorem goes_from_ten1 (left : LeftToHost d) (held : heldBy addressing false = [
       exact congrArg _ (AddressOctets.u32_from_be_bytes_inj _ _ (UScalar.eq_of_val_eq (value.symm.trans (by decide))))
   · rintro rfl
     have there : (0x0A000001, 24) ∈ heldBy addressing false := held ▸ List.mem_singleton_self _
-    exact ⟨rfl, ⟨_, there, by decide⟩, fun _ _ => ⟨_, there, by decide, by unfold Shares; decide⟩⟩
+    exact ⟨rfl, ⟨_, there, by decide⟩, fun tentative => absurd tentative.1 (by decide),
+      fun _ _ => ⟨_, there, by decide, by unfold Shares; decide⟩⟩
 
 theorem kept_refuted {slot : Usize} {n : Nat} {rest : List (Nat × Datagram)}
     (host : ∀ st, ControlRun s.ip (ipStart s) r.ipLog st → OneAddress st) (held : heldBy addressing false = [(0x0A000001, 24)])
