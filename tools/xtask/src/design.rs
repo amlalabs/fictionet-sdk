@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 /// The verified tree at the start of the cleanup queue.
-const CLEANUP_BASE: &str = "b93678cfe5bfaa5296331ca1cdd07d88238b3a04";
+const CLEANUP_BASE: &str = "b89ba23c89dece3aac6d5a6ffd63b8caf9725764";
 
 /// The folders that were at the root at `CLEANUP_BASE` and are under
 /// `crates/` now.
