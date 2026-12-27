@@ -21,14 +21,10 @@ theorem ports_iff (config : NetConfig) (limits : NetLimits) :
   cases config.udp_ports <;> simp
 
 /-- The IP MTU of the statement is the one the interface uses. -/
-theorem uses_mtu_iff (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fictionet_net.wire.HardwareAddress)
-    (mtu : Nat) : UsesMtu R MB caps hardware mtu ↔ mtu = StackGlue.Poll.usedMtu R MB caps (NetCalls.macOf hardware) := by
+theorem uses_mtu_iff (R MB : Usize) (caps : device.DeviceCapabilities) (mtu : Nat) :
+    UsesMtu R MB caps mtu ↔ mtu = StackGlue.Poll.usedMtu R MB caps := by
   obtain ⟨most, run, val⟩ := StackDifftest.arena_mtu_val R MB
-  have same : UsesMtu R MB caps hardware mtu ↔ ∃ most, arena_mtu R MB = ok most ∧
-      mtu = min most.val (StackGlue.Poll.deviceMtu caps (NetCalls.macOf hardware)) := by
-    unfold UsesMtu StackGlue.Poll.deviceMtu
-    cases caps.medium <;> cases hardware <;> rfl
-  rw [same, StackGlue.Poll.usedMtu, ← val, Nat.min_comm]
+  rw [StackGlue.Poll.usedMtu, ← val, Nat.min_comm]
   exact ⟨fun ⟨_, other, is⟩ => Library.ok_inj (other.symm.trans run) ▸ is, fun is => ⟨most, run, is⟩⟩
 
 theorem station_iff (a : Std.Array U8 6#usize) : LinkEffect.StationAddress a ↔
@@ -39,21 +35,28 @@ theorem station_iff (a : Std.Array U8 6#usize) : LinkEffect.StationAddress a ↔
 theorem serves_iff (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fictionet_net.wire.HardwareAddress) :
     StackGlue.Poll.DeviceSuits R MB caps (NetCalls.macOf hardware) ↔ Serves R MB caps hardware := by
   obtain ⟨data, run, val⟩ := IpEffect.data_in_val R
-  have most : StackGlue.Poll.usedMtu R MB caps (NetCalls.macOf hardware) ≤ MB.val / 4 := by
+  have most : StackGlue.Poll.usedMtu R MB caps ≤ MB.val / 4 := by
     unfold StackGlue.Poll.usedMtu StackDifftest.arenaMtu
     omega
   constructor
-  · rintro ⟨mtu, station, holds, message, whole, whole6⟩
+  · rintro ⟨addressed, mtu, station, holds, message, whole, whole6⟩
     rw [← val] at whole whole6
-    refine ⟨_, data, (uses_mtu_iff R MB caps hardware _).mpr rfl, run, mtu, whole, fun six => ?_, message, ?_⟩
+    refine ⟨_, data, (uses_mtu_iff R MB caps _).mpr rfl, run, mtu, whole, fun six => ?_, message, ?_, ?_⟩
     · have := whole6 six
       omega
     · rintro a ether rfl
       exact (station_iff a).mp (station ether a rfl)
-  · rintro ⟨mtu, other, uses, otherRun, least, whole, whole6, message, station⟩
+    · intro ether
+      cases hardware
+      · cases addressed ether
+      · exact ⟨_, rfl⟩
+  · rintro ⟨mtu, other, uses, otherRun, least, whole, whole6, message, station, addressed⟩
     obtain rfl := Library.ok_inj (otherRun.symm.trans run)
-    obtain rfl := (uses_mtu_iff R MB caps hardware mtu).mp uses
-    refine ⟨least, fun ether a is => (station_iff a).mpr (station a ether ?_), most, message, val ▸ whole, fun six => ?_⟩
+    obtain rfl := (uses_mtu_iff R MB caps mtu).mp uses
+    refine ⟨fun ether => ?_, least, fun ether a is => (station_iff a).mpr (station a ether ?_), most, message,
+      val ▸ whole, fun six => ?_⟩
+    · obtain ⟨_, rfl⟩ := addressed ether
+      rfl
     · cases hardware <;> cases is
       rfl
     · have := whole6 six

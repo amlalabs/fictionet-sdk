@@ -27,21 +27,20 @@ namespace fictionet_stack
 def iface.link_of
   (caps : device.DeviceCapabilities) (address : Option (Array Std.U8 6#usize))
   :
-  Result (fictionet_layer_link.Medium × (Array Std.U8 6#usize) × Std.Usize)
+  Result (Option (fictionet_layer_link.Medium × (Array Std.U8 6#usize) ×
+    Std.Usize))
   := do
   match caps.medium with
   | device.Medium.Ethernet =>
     match address with
-    | none =>
-      let a := Array.repeat 6#usize 0#u8
-      ok (fictionet_layer_link.Medium.Ip, a, caps.max_transmission_unit)
+    | none => ok none
     | some a =>
       let i ←
         lift (core.num.Usize.saturating_sub caps.max_transmission_unit
           fictionet_layer_link.HEADER)
-      ok (fictionet_layer_link.Medium.Ethernet, a, i)
+      ok (some (fictionet_layer_link.Medium.Ethernet, a, i))
   | device.Medium.Ip =>
     let a := Array.repeat 6#usize 0#u8
-    ok (fictionet_layer_link.Medium.Ip, a, caps.max_transmission_unit)
+    ok (some (fictionet_layer_link.Medium.Ip, a, caps.max_transmission_unit))
 
 end fictionet_stack

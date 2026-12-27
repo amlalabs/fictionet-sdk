@@ -72,7 +72,7 @@ theorem startSettings_asked (start : PublicNetStart p state) {m : PublicModel p}
 /-- What `link_of` picks, with the medium and the station written as the text writes them. -/
 private theorem link_picks (caps : device.DeviceCapabilities) (address : Option (Std.Array U8 6#usize))
     (medium : fictionet_layer_link.Medium) (mac : Std.Array U8 6#usize) :
-    (∃ mtu, iface.link_of caps address = ok (medium, mac, mtu)) →
+    (∃ mtu, iface.link_of caps address = ok (some (medium, mac, mtu))) →
     medium = (match caps.medium, address with | .Ethernet, some _ => .Ethernet | _, _ => .Ip) ∧
       mac = (match caps.medium, address with | .Ethernet, some a => a | _, _ => Array.repeat 6#usize 0#u8) := by
   rintro ⟨mtu, run⟩
@@ -83,7 +83,7 @@ private theorem link_picks (caps : device.DeviceCapabilities) (address : Option 
 /-- The medium `link_of` picks, as the text writes it. -/
 private theorem link_picks_medium (caps : device.DeviceCapabilities) (address : Option (Std.Array U8 6#usize))
     (medium : fictionet_layer_link.Medium) :
-    (∃ mac mtu, iface.link_of caps address = ok (medium, mac, mtu)) →
+    (∃ mac mtu, iface.link_of caps address = ok (some (medium, mac, mtu))) →
     medium = (match caps.medium, address with | .Ethernet, some _ => .Ethernet | _, _ => .Ip) := by
   rintro ⟨mac, mtu, run⟩
   have a := (link_of_picks run).1
@@ -118,8 +118,9 @@ theorem startSettings_device (start : PublicNetStart p state) {m : PublicModel p
   · change m.base.mtu.val = min (_ - match m.base.medium with | .Ethernet => 14 | .Ip => 0) _
     rw [used, mostVal, medium]
     unfold usedMtu StackGlue.Poll.deviceMtu
-    generalize caps.medium = cm
-    cases cm <;> cases start.address <;> rfl
+    have addressed := link_of_addressed linked
+    generalize caps.medium = cm, start.address = given at addressed ⊢
+    cases cm <;> cases given <;> first | rfl | cases addressed rfl
   · have held : (startSettings start m tcpPlaces udpPlaces).ip = initStackIpConfig mtu caps.loopback start.ipv4Ids.seed := ip
     rw [held]
     rfl
@@ -153,7 +154,7 @@ theorem link_as_made (start : PublicNetStart p state) {m : PublicModel p} (initi
   obtain ⟨caps', mac', _, arenas', capable', linked', arrays', cfg⟩ := initial.linkCfg
   cases Library.ok_inj (capable.symm.trans capable')
   cases Library.ok_inj (arrays.symm.trans arrays')
-  have same := Library.ok_inj (linked.symm.trans linked')
+  have same := Option.some.inj (Library.ok_inj (linked.symm.trans linked'))
   simp only [Prod.mk.injEq] at same
   obtain ⟨rfl, rfl, -⟩ := same
   obtain ⟨pickedMedium, pickedMac⟩ := link_picks caps start.address _ _ ⟨_, linked⟩

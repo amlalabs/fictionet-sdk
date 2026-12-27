@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.Addresses
 import LinkLayer.Top.Address4
 import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
@@ -164,22 +165,8 @@ theorem iface_new_given_routes {R MB : Usize} {D : Type} {driver : device.Device
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     (ran : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
-    s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE := by
-  unfold iface.InterfaceOf.new at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨⟨_, _, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨stack, _, ran⟩ := Library.bind_ok_inv ran
-  cases stack with
-  | none => cases (Prod.mk.inj (Library.ok_inj ran)).1
-  | some _ =>
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    cases Option.some.inj (Prod.mk.inj (Library.ok_inj ran)).1
-    rfl
+    s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE :=
+  (StackEffect.iface_new_addresses ran).2.2
 
 private theorem singleton_prefix {s : Slice Cidr4} (length : 1 ≤ s.length)
     (head : s.val[0]? = some bareIpLoopbackCidr) :

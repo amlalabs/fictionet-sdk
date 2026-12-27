@@ -78,18 +78,20 @@ theorem fixedLimit_refuted (room : Room sizes) : ¬ NewNetworkMeets fixedLimit :
   have := (one.receiveLimit.symm.trans (limit_shown a).symm).trans ((limit_shown b).trans two.receiveLimit)
   exact absurd (congrArg (·.val) this) (by decide)
 
-theorem dropsHardware_refuted (room : Room sizes) : ¬ NewNetworkMeets dropsHardware := by
+theorem dropsHardware_refuted : ¬ NewNetworkMeets dropsHardware := by
   intro meets
-  obtain ⟨_, _, _, a, b, one, two⟩ := twice meets (caps := etherCaps 1000#usize) (one := plain)
-    (two := { plain with hardware := station })
-    (then_ := ⟨0#i64⟩) (after := ⟨0#i64⟩) (limits := few) (ported _ _ rfl) serves_ether_bare few_good room rfl
-  obtain ⟨caps, capable, mtu⟩ := mtu_shown a
-  obtain ⟨caps', capable', mtu'⟩ := mtu_shown b
-  cases Library.ok_inj capable
-  cases Library.ok_inj capable'
-  rw [one.address] at mtu
-  rw [two.address] at mtu'
-  exact absurd (mtu.symm.trans mtu') (by decide)
+  -- Without an address the Ethernet device must be refused.
+  obtain ⟨answer, run, right, -⟩ := meets.build R0 M0 (quiet (etherCaps 1000#usize))
+    (asked false plain few) false _ rfl ⟨0#i64⟩
+  have told := no_device right (ported _ _ rfl) serves_no_ether_bare
+  -- With a station's address it may not be, and it is the same run.
+  obtain ⟨answer', run', right', -⟩ := meets.build R0 M0 (quiet (etherCaps 1000#usize))
+    (asked false { plain with hardware := station } few) false _ rfl ⟨0#i64⟩
+  have same : dropsHardware.build (quiet (etherCaps 1000#usize)) (asked false plain few) false
+      ⟨0#i64⟩ = ok (answer', false) := run'
+  cases (Prod.mk.inj (Library.ok_inj (run.symm.trans same))).1
+  subst told
+  exact right'.2 serves_ether
 
 theorem anyStation_refuted : ¬ NewNetworkMeets anyStation := by
   intro meets

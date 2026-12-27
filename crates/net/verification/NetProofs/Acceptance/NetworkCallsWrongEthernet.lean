@@ -69,7 +69,7 @@ private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) �
     obtain rfl := Library.ok_inj capable
     unfold iface.link_of station at linked
     simp only [lift, Std.bind_ok] at linked
-    exact (congrArg Prod.fst (Library.ok_inj linked)).symm
+    exact (congrArg Prod.fst (Option.some.inj (Library.ok_inj linked))).symm
   exact ⟨{ iface := { core := limited }, sockets := ss }, ⟨_, _, ⟨start⟩, .nil _, by show (0 : Nat) < 2 ^ 61; decide⟩,
     start.linkCalled, congrArg (·.any_ip) config, (congrArg (·.medium) link).trans (linkMedium.trans ethernet),
     (congrArg (·.nd.dad_transmits) link).trans (LinkLayerTop.link_new_probes_once linkNew),

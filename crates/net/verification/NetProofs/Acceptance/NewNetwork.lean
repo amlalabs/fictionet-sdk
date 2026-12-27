@@ -95,16 +95,15 @@ def etherOf : fictionet_net.wire.HardwareAddress → Option (Std.Array U8 6#usiz
 
 /-- `mtu` is the IP MTU the network uses: the device's, without the 14 octets of an
 Ethernet header, up to what the arenas take. -/
-def UsesMtu (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fictionet_net.wire.HardwareAddress)
-    (mtu : Nat) : Prop :=
+def UsesMtu (R MB : Usize) (caps : device.DeviceCapabilities) (mtu : Nat) : Prop :=
   ∃ most, arena_mtu R MB = ok most ∧ mtu = min most.val
-    (match caps.medium, hardware with
-      | .Ethernet, .Ethernet _ => caps.max_transmission_unit.val - 14
-      | _, _ => caps.max_transmission_unit.val)
+    (match caps.medium with
+      | .Ethernet => caps.max_transmission_unit.val - 14
+      | .Ip => caps.max_transmission_unit.val)
 
 /-- The device is one a network can be made on. -/
 def Serves (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fictionet_net.wire.HardwareAddress) : Prop :=
-  ∃ mtu data, UsesMtu R MB caps hardware mtu ∧
+  ∃ mtu data, UsesMtu R MB caps mtu ∧
     fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data ∧
     -- RFC 791 section 3.2: every link carries 68 octets.
     68 ≤ mtu ∧
@@ -115,8 +114,10 @@ def Serves (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fiction
     -- No message of ICMP is longer than an IP datagram.
     MB.val / 4 ≤ 65535 ∧
     -- IEEE 802.3: a station's own address is not of a group, and not zero.
-    ∀ a, caps.medium = .Ethernet → hardware = .Ethernet a →
-      (∃ first, a.val[0]? = some first ∧ first.val % 2 = 0) ∧ ∃ octet ∈ a.val, octet ≠ 0#u8
+    (∀ a, caps.medium = .Ethernet → hardware = .Ethernet a →
+      (∃ first, a.val[0]? = some first ∧ first.val % 2 = 0) ∧ ∃ octet ∈ a.val, octet ≠ 0#u8) ∧
+    -- RFC 894: on an Ethernet, IP datagrams go in Ethernet frames, so the station has an address.
+    (caps.medium = .Ethernet → ∃ a, hardware = .Ethernet a)
 
 /-- A network with UDP sockets has a source of UDP ports. -/
 def PortsGiven (config : NetConfig) (limits : NetLimits) : Prop :=

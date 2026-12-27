@@ -1,5 +1,5 @@
-import FictionetStack.Groups.iface_InterfaceOf_new
 import Library
+import StackProofs.Effect.Iface.New
 import StackProofs.Effect.SetLoopback
 import StackProofs.Effect.Stack.New
 import StackProofs.Effect.Stack.SyncLinkDue
@@ -41,32 +41,24 @@ theorem iface_new_lookups {D : Type} {driver : device.Device D} {address : Optio
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     (ran : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     s.stack.lookups = .Last := by
-  unfold iface.InterfaceOf.new at ran
-  iterate 5 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨made, new, ran⟩ := Library.bind_ok_inv ran
-  cases made with
-  | none => cases (Library.ok_pair_inj ran).1
-  | some stack =>
-    obtain ⟨_, loopback, ran⟩ := Library.bind_ok_inv ran
-    iterate 2 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    cases Option.some.inj (Library.ok_pair_inj ran).1
-    rw [set_loopback_eq] at loopback
-    cases Library.ok_inj loopback
-    rw [new_eq] at new
-    iterate 2 obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
-    split at new
-    · cases Library.ok_inj new
-    obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
-    obtain ⟨link, _, new⟩ := Library.bind_ok_inv new
-    cases link with
+  obtain ⟨_, _, _, _, _, _, _, stack, _, _, _, _, _, _, _, new, loopback, _, rfl, _⟩ := iface_new_some_iff.mp ran
+  rw [set_loopback_eq] at loopback
+  cases Library.ok_inj loopback
+  rw [new_eq] at new
+  iterate 2 obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
+  split at new
+  · cases Library.ok_inj new
+  obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
+  obtain ⟨link, _, new⟩ := Library.bind_ok_inv new
+  cases link with
+  | none => cases Library.ok_inj new
+  | some _ =>
+    obtain ⟨ip, _, new⟩ := Library.bind_ok_inv new
+    cases ip with
     | none => cases Library.ok_inj new
     | some _ =>
-      obtain ⟨ip, _, new⟩ := Library.bind_ok_inv new
-      cases ip with
-      | none => cases Library.ok_inj new
-      | some _ =>
-        obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
-        obtain ⟨_, configured, new⟩ := Library.bind_ok_inv new
-        exact Option.some.inj (Library.ok_inj new) ▸ configure_keeps_lookups configured
+      obtain ⟨_, _, new⟩ := Library.bind_ok_inv new
+      obtain ⟨_, configured, new⟩ := Library.bind_ok_inv new
+      exact Option.some.inj (Library.ok_inj new) ▸ configure_keeps_lookups configured
 
 end StackEffect

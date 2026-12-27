@@ -65,9 +65,10 @@ theorem arena_data : fictionet_layer_ip.memory.data_in R0 fictionet_layer_ip.rea
   exact congrArg ok (UScalar.eq_of_val_eq (val.trans (by decide)))
 
 /-- The standard arenas serve a bare IP device of 1500 octets. -/
-theorem serves_bare : Serves R0 M0 (bareCaps 1500#usize) .Ip :=
-  ⟨1500, 1480#usize, ⟨_, arena_most, rfl⟩, arena_data, by decide, by decide, by decide, by decide,
-    fun _ on => nomatch on⟩
+theorem serves_bare : Serves R0 M0 (bareCaps 1500#usize) .Ip := by
+  refine ⟨1500, 1480#usize, ⟨_, arena_most, rfl⟩, arena_data, by decide, by decide, by decide, by decide, ?_, ?_⟩
+  · rintro _ _ ⟨⟩
+  · rintro ⟨⟩
 
 /-- And not one whose links carry 60 octets. -/
 theorem serves_no_short : ¬ Serves R0 M0 (bareCaps 60#usize) .Ip := by
@@ -81,20 +82,22 @@ def station : fictionet_net.wire.HardwareAddress := .Ethernet (Array.make 6#usiz
 def group : fictionet_net.wire.HardwareAddress := .Ethernet (Array.make 6#usize [1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8])
 
 theorem serves_ether : Serves R0 M0 (etherCaps 1000#usize) station := by
-  refine ⟨986, 1480#usize, ⟨_, arena_most, rfl⟩, arena_data, by decide, by decide, by decide, by decide, ?_⟩
+  refine ⟨986, 1480#usize, ⟨_, arena_most, rfl⟩, arena_data, by decide, by decide, by decide, by decide, ?_,
+    fun _ => ⟨_, rfl⟩⟩
   rintro a - ⟨⟩
   exact ⟨⟨2#u8, by decide, by decide⟩, 2#u8, by decide, by decide⟩
 
 theorem serves_no_group : ¬ Serves R0 M0 (etherCaps 1000#usize) group := by
-  rintro ⟨_, _, _, _, _, _, _, _, own⟩
+  rintro ⟨_, _, _, _, _, _, _, _, own, -⟩
   obtain ⟨⟨first, is, even⟩, _⟩ := own _ rfl rfl
   cases is
   revert even; decide
 
-/-- An Ethernet device taken for bare IP is served too, with 14 octets more. -/
-theorem serves_ether_bare : Serves R0 M0 (etherCaps 1000#usize) .Ip :=
-  ⟨1000, 1480#usize, ⟨_, arena_most, rfl⟩, arena_data, by decide, by decide, by decide, by decide,
-    fun _ _ no => nomatch no⟩
+/-- An Ethernet device is not served without a station's address. -/
+theorem serves_no_ether_bare : ¬ Serves R0 M0 (etherCaps 1000#usize) .Ip := by
+  rintro ⟨_, _, _, _, _, _, _, _, _, addressed⟩
+  obtain ⟨_, is⟩ := addressed rfl
+  cases is
 
 /-! ## What must be answered -/
 

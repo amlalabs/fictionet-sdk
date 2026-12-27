@@ -150,7 +150,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
   have nEq : n = 1500#usize := UScalar.eq_of_val_eq (mtuVal.symm.trans (congrArg UScalar.val mtu))
   subst n
   obtain ⟨_, linkCall⟩ := linkOf
-  have mediumEq : medium = .Ip := (congrArg Prod.fst (Result.ok_injective linkCall)).symm
+  have mediumEq : medium = .Ip := (link_of_picks linkCall).1
   subst medium
   obtain ⟨linkMedium, linkDevMtu, _, noAddrs, noBroadcasts, noNeighbours, noUsed, noOwn, _, linkDue0, linkArp0⟩ :=
     link_new_initial_fields arenas .Ip mac sources s0.cx.device_ip_mtu link linkNew
