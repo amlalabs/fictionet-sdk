@@ -419,7 +419,7 @@ timestamps on the segment: both sides ask `cookie_overflow` on the ticked
 host, and agree on whatever it answers. -/
 local macro "after_tick_tail" : tactic => `(tactic| (
     simp only [bind_ok, uncurry_apply_pair, selected, tick, noMatch, ↓reduceIte]
-    refine TcpEffect.bind_congr_of_ok _ _ _ fun answered overflow => ?_
+    refine Library.bind_congr_of_ok fun answered overflow => ?_
     obtain ⟨cookieAnswer, left⟩ := answered
     cases cookieAnswer with
     | some answer => rfl

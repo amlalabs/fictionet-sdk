@@ -273,7 +273,7 @@ private theorem filedPredicted_eq_scanPredicted {mem : memory.Memory M Bf Rn Rw 
   | some at_ =>
     have named := find_filed_find_for laws (one _ _) filed
     rw [filed, bind_ok, named, bind_ok]
-    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun p fast => ?_)
+    refine Library.bind_congr_of_ok (fun p fast => ?_)
     obtain ⟨o1, self2⟩ := p
     cases o1 with
     | none =>
@@ -282,7 +282,7 @@ private theorem filedPredicted_eq_scanPredicted {mem : memory.Memory M Bf Rn Rw 
   | none =>
     rw [filed, bind_ok, TcpEffect.Tcp.take_unfiled_eq]
     simp only [hw0, hi1, hsq, hak, hw3, hi3, hi4, hw4, hhl, lift, bind_ok]
-    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun o found => ?_)
+    refine Library.bind_congr_of_ok (fun o found => ?_)
     cases o with
     | none =>
       rw [TcpLayerTakeGeneralLooked.take_general_eq_looked mem s1 now1 net bytes syns false clock]
@@ -294,7 +294,7 @@ private theorem filedPredicted_eq_scanPredicted {mem : memory.Memory M Bf Rn Rw 
       exact found
     | some at_ =>
       try dsimp only
-      refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun p fast => ?_)
+      refine Library.bind_congr_of_ok (fun p fast => ?_)
       obtain ⟨o1, self2⟩ := p
       cases o1 with
       | none =>
@@ -318,15 +318,15 @@ theorem takeAfterClock_filed_scan {mem : memory.Memory M Bf Rn Rw Ow}
   by_cases long : Slice.len bytes >= 20#usize
   · simp only [long, ↓reduceIte]
     simp only [hlift, bind_ok]
-    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun w0 hw0 => ?_)
-    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun i1 hi1 => ?_)
-    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun seq_wire hsq => ?_)
-    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun ack_wire hak => ?_)
-    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun w3 hw3 => ?_)
-    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun i3 hi3 => ?_)
-    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun i4 hi4 => ?_)
-    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun w4 hw4 => ?_)
-    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun header_len hhl => ?_)
+    refine Library.bind_congr_of_ok (fun w0 hw0 => ?_)
+    refine Library.bind_congr_of_ok (fun i1 hi1 => ?_)
+    refine Library.bind_congr_of_ok (fun seq_wire hsq => ?_)
+    refine Library.bind_congr_of_ok (fun ack_wire hak => ?_)
+    refine Library.bind_congr_of_ok (fun w3 hw3 => ?_)
+    refine Library.bind_congr_of_ok (fun i3 hi3 => ?_)
+    refine Library.bind_congr_of_ok (fun i4 hi4 => ?_)
+    refine Library.bind_congr_of_ok (fun w4 hw4 => ?_)
+    refine Library.bind_congr_of_ok (fun header_len hhl => ?_)
     congr 1
     exact filedPredicted_eq_scanPredicted laws counted one clock hw0 hsq hak hw3 hi1 hi3 hi4 hw4 hhl
   · simp only [long, ↓reduceIte]

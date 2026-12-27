@@ -1,5 +1,5 @@
 import FictionetLayerTcp.Groups.Tcp_run_timers_loop
-import TcpLayer.Effect.Result.BindCongrOk
+import Library
 import TcpLayer.Lemmas.Scoreboard
 
 /-! # `Tcp::run_timers`, the one place proofs read it
@@ -51,7 +51,7 @@ private theorem loop_step {s : Tcp M B E R O} {now : U64} {count at_ : Usize} (i
   rw [Tcp.run_timers_loop.eq_1, ite_eq_left inside]
   unfold timersAt
   simp only [Std.bind_assoc]
-  refine bind_congr_of_ok _ _ _ fun ⟨slot, back⟩ _ => ?_
+  refine Library.bind_congr_of_ok fun ⟨slot, back⟩ _ => ?_
   simp only [uncurry_apply_pair]
   cases slot with
   | none => simp only [bind_ok, uncurry_apply_pair]
@@ -59,12 +59,12 @@ private theorem loop_step {s : Tcp M B E R O} {now : U64} {count at_ : Usize} (i
     unfold rowTimers
     by_cases due : row.incarnation.timers.wake ≤ now
     · simp only [due, ↓reduceIte, Std.bind_assoc]
-      refine bind_congr_of_ok _ _ _ fun ⟨⟨_, _⟩, _⟩ _ => ?_
+      refine Library.bind_congr_of_ok fun ⟨⟨_, _⟩, _⟩ _ => ?_
       simp only [bind_ok, uncurry_apply_pair, Std.bind_assoc]
-      refine bind_congr_of_ok _ _ _ fun ⟨_, _⟩ _ => ?_
+      refine Library.bind_congr_of_ok fun ⟨_, _⟩ _ => ?_
       simp only [bind_ok, uncurry_apply_pair, Bool.or_assoc]
     · simp only [due, ↓reduceIte, bind_ok, uncurry_apply_pair, Std.bind_assoc]
-      refine bind_congr_of_ok _ _ _ fun ⟨_, _⟩ _ => ?_
+      refine Library.bind_congr_of_ok fun ⟨_, _⟩ _ => ?_
       simp only [bind_ok, uncurry_apply_pair, Bool.false_or, Bool.or_false]
 
 /-- The pass writes the rows and the two marks alone. -/
