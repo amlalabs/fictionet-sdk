@@ -141,16 +141,22 @@ theorem explicit_spec (c : server.config.Config) (hc : CfgOk c) (prm : server.Pa
 theorem subnet_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding) (code : U8) :
     ∃ pk, server.select.subnet_pick c p code = ok pk ∧ PickOk c pk ∧
       (pickBytes c prm pk).map octs = (specCfg c).perSubnet ((specCfg c).subnetOf net) (oct code) := by
-  rw [DhcpServerSelect.subnet_pick_eq]
-  refine ⟨_, rfl, pickOk_firstPick c _ _ _ (fun r hr => (h.cfg.subnets r hr).param.inside), ?_⟩
-  rw [pickBytes_firstPick, Option.map_map, h.net]
+  obtain ⟨a, ha, hav⟩ := address_octets_spec (c.pools.val[p.val]'h.pool).mask
+  rw [DhcpServerSelect.subnet_pick_eq c p code h.pool a ha]
+  refine ⟨_, rfl, orPick_ok c _ _
+    (pickOk_firstPick c _ _ _ (fun r hr => (h.cfg.subnets r hr).param.inside))
+    (by split <;> simp [PickOk]), ?_⟩
+  rw [orPick_bytes, pickBytes_firstPick, Option.map_map, h.net]
   simp only [specCfg]
   rw [find?_congr _ (fun (r : server.config.SubnetParam) =>
       networkOf c.pools.val r.pool == some (ip (c.pools.val[p.val]'h.pool).network) &&
         oct r.code == oct code)
     (fun r => r.pool == p && r.code == code) (fun r _ => by
-    rw [networkOf_eq c h.cfg p h.pool, oct_beq])]
-  rfl
+    rw [networkOf_eq c h.cfg p h.pool, oct_beq]), pool_find c h.cfg p h.pool, Option.map_some,
+    ← hav, show (1 : UInt8) = oct 1#u8 from rfl, oct_beq]
+  congr 1
+  by_cases h1 : code = 1#u8 <;>
+    simp [h1, pickBytes, List.take_of_length_le (show a.val.length ≤ 4 by simp)]
 
 theorem client_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding) (code : U8) :
     ∃ pk, server.select.client_pick c p k code = ok pk ∧ PickOk c pk ∧

@@ -7,7 +7,7 @@ answers the value of the `k`th one, or hands the rest of the count to
 `tail` past the last row (`nth_span` and its three table scans).
 `and_loop`: a scan that ands the answer of every row into `ok` and answers
 it at the end (`broadcast_legal`, `configured_broadcasts_legal`,
-`default_broadcasts_legal`). Nothing here names a translated function. -/
+`broadcasts_legal`). Nothing here names a translated function. -/
 
 open Aeneas Aeneas.Std Result
 

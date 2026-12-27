@@ -100,7 +100,8 @@ pub(super) enum Pick {
     Configured(Span),
     /// A value of the existing binding: start and length in its octets.
     Stored(usize, usize),
-    /// A Host Requirements default: its length and octets.
+    /// A value no row configures, a Host Requirements default or the pool's
+    /// subnet mask: its length and octets.
     Default(usize, [u8; 4]),
 }
 
@@ -166,7 +167,8 @@ fn class_pick(config: Config<'_>, request: &Request, joined: &[u8], code: u8) ->
     Pick::Nothing
 }
 
-/// `perSubnet`: the first parameter of `code` for `pool`'s subnet.
+/// `perSubnet`: the first parameter of `code` for `pool`'s subnet. The
+/// subnet mask (option 1) no row gives is the pool's own.
 fn subnet_pick(config: Config<'_>, pool: usize, code: u8) -> Pick {
     let mut i = 0;
     while i < config.subnets.len() {
@@ -175,6 +177,9 @@ fn subnet_pick(config: Config<'_>, pool: usize, code: u8) -> Pick {
             return Pick::Configured(p.value);
         }
         i += 1;
+    }
+    if code == 1 {
+        return Pick::Default(4, address_octets(config.pools[pool].mask));
     }
     Pick::Nothing
 }

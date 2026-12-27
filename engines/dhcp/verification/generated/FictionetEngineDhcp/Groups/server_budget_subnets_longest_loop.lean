@@ -46,9 +46,11 @@ partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::budget::subnets_longest]:
     Source: 'engines/dhcp/src/server/budget.rs' -/
-@[expose, reducible]
 def server.budget.subnets_longest
   (config : server.config.Config) (code : Std.U8) : Result Std.Usize := do
-  server.budget.subnets_longest_loop config.subnets code 0#usize 0#usize
+  let best ← if code = 1#u8
+               then ok 5#usize
+               else ok 0#usize
+  server.budget.subnets_longest_loop config.subnets code best 0#usize
 
 end fictionet_engine_dhcp

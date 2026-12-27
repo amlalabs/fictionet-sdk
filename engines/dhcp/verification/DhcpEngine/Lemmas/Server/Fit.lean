@@ -4,7 +4,7 @@ import DhcpEngine.Lemmas.Server.Inform.Facts
 /-! # Every DHCPACK to a DHCPINFORM fits (`budget::sizes_fit`)
 
 `want_len`: a value the rules choose for a code with no binding is a
-configured value of the code or its Host Requirements default, so it takes
+configured value of the code, the pool's mask or its Host Requirements default, so it takes
 at most `costOf` octets with its code and length octets.
 `paramList_fits`: the parameters a DHCPACK to a DHCPINFORM carries take at
 most `sumCost` octets in all, which `sizes_spec` bounds. -/
@@ -27,12 +27,12 @@ theorem cost_ge (c : server.config.Config) (code : U8) (L : Nat)
     (h : L ≤ longestOf c.explicit.val code (·.code) (·.value.length.val) 0 ∨
       L ≤ longestOf c.clients.val code (·.code) (·.value.length.val) 0 ∨
       L ≤ longestOf c.classes.val code (·.code) (·.value.length.val) 0 ∨
-      L ≤ longestOf c.subnets.val code (·.code) (·.value.length.val) 0 ∨
+      L ≤ longestOf c.subnets.val code (·.code) (·.value.length.val) (if code = 1#u8 then 5 else 0) ∨
       L ≤ defLongest c code) (hL : 1 ≤ L) :
     L + 1 ≤ costOf c code := by
   unfold costOf
   dsimp only
-  split <;> omega
+  split_ifs at h ⊢ <;> omega
 
 theorem row_len {α : Type} (l : List α) (code : U8) (cd : α → U8) (v : α → server.config.Span)
     (vals : Slice U8) (hin : ∀ r ∈ l, SpanIn vals (v r)) (t : UInt8) (ht : oct code = t)
@@ -73,10 +73,15 @@ theorem want_len (c : server.config.Config) (hc : CfgOk c) (net : Dhcp.IPv4) (m 
     exact cost_ge c code _ (Or.inr (Or.inr (Or.inl this))) (by omega)
   have hsub : ∀ s x, (specCfg c).perSubnet s (oct code) = some x → x.length + 2 ≤ costOf c code := by
     intro s x hx
-    have := row_len c.subnets.val code (·.code) (·.value) c.values
-      (fun r hr => (hc.subnets r hr).param.inside) (oct code) rfl _
-      (fun r h => by simp only [Bool.and_eq_true, beq_iff_eq] at h; exact h.2) x hx
-    exact cost_ge c code _ (Or.inr (Or.inr (Or.inr (Or.inl this)))) (by omega)
+    have hL : x.length + 1 ≤ longestOf c.subnets.val code (·.code) (·.value.length.val)
+        (if code = 1#u8 then 5 else 0) := by
+      rcases perSubnet_some hx with ⟨r, hr, -, hcode, rfl⟩ | ⟨h1, _, -, -, rfl⟩
+      · rw [spanOf_length _ _ (hc.subnets r hr).param.inside]
+        exact longestOf_ge _ _ _ (·.value.length.val) _ r hr (oct_inj hcode)
+      · have : code = 1#u8 := oct_inj h1
+        subst this
+        exact longestOf_ge_best _ _ _ _ _
+    exact cost_ge c code _ (Or.inr (Or.inr (Or.inr (Or.inl hL)))) (by omega)
   have hhr : ∀ x, (specCfg c).hostReq net (oct code) = some x → x.length + 2 ≤ costOf c code := by
     intro x hx
     unfold Dhcp.ServerConfig.hostReq at hx

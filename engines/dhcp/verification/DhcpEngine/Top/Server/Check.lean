@@ -35,7 +35,8 @@ import DhcpEngine.Effect.Server.Budget.CodeCost
 import DhcpEngine.Effect.Server.Budget.SizesFit
 import DhcpEngine.Effect.Server.Budget.CountAll
 import DhcpEngine.Effect.Server.Budget.ConfiguredBroadcastsLegal
-import DhcpEngine.Effect.Server.Budget.DefaultBroadcastsLegal
+import DhcpEngine.Effect.Server.Budget.DefaultBroadcastLegal
+import DhcpEngine.Effect.Server.Budget.BroadcastsLegal
 import DhcpEngine.Effect.Server.Budget.Fits
 import DhcpEngine.Effect.Server.Top.Tick
 import DhcpEngine.Effect.Server.Table.BindingsSound
@@ -274,11 +275,12 @@ theorem tables_ok :
 
 /-! ## `budget::fits` on `cfg` -/
 
-/-- With no tables and no Host Requirements parameters, no code costs an octet. -/
-theorem cost_zero (c : server.config.Config) (he : c.explicit.val = [])
+/-- With no tables and no Host Requirements parameters, only the pool's subnet
+mask (option 1) costs octets. -/
+theorem cost_bare (c : server.config.Config) (he : c.explicit.val = [])
     (hcl : c.clients.val = []) (hcs : c.classes.val = []) (hsn : c.subnets.val = [])
     (hr : c.recognized = Array.repeat 4#usize 0#u64) (code : U8) :
-    server.budget.code_cost c code = ok 0#usize := by
+    server.budget.code_cost c code = ok (if code = 1#u8 then 6#usize else 0#usize) := by
   obtain ⟨e, he', hev⟩ := DhcpServerBudget.explicit_longest_eq c code (by simp [he])
   obtain ⟨cl, hcl', hclv⟩ := DhcpServerBudget.clients_longest_eq c code (by simp [hcl])
   obtain ⟨cs, hcs', hcsv⟩ := DhcpServerBudget.classes_longest_eq c code (by simp [hcs])
@@ -291,41 +293,41 @@ theorem cost_zero (c : server.config.Config) (he : c.explicit.val = [])
   rw [hsn, DhcpServerBudget.longestOf] at hsnv
   simp only [List.foldl_nil] at hev hclv hcsv hsnv
   obtain ⟨x, hx, hxv⟩ := DhcpServerBudget.code_cost_eq c code e cl cs sn 0#usize he' hcl' hcs' hsn'
-    hd (by omega) (by omega) (by omega) (by omega) (by simp)
+    hd (by omega) (by omega) (by omega) (by rw [hsnv]; split <;> omega) (by simp)
   rw [hx]
   congr 1
   apply UScalar.eq_of_val_eq
   rw [hxv, hev, hclv, hcsv, hsnv]
-  simp [DhcpServerBudget.costFrom]
+  by_cases h1 : code = 1#u8 <;> simp [DhcpServerBudget.costFrom, h1]
 
-theorem cost_cfg (code : U8) : server.budget.code_cost cfg code = ok 0#usize :=
-  cost_zero _ (by simp [cfg]) (by simp [cfg]) (by simp [cfg]) (by simp [cfg]) rfl code
+theorem cost_cfg (code : U8) :
+    server.budget.code_cost cfg code = ok (if code = 1#u8 then 6#usize else 0#usize) :=
+  cost_bare _ (by simp [cfg]) (by simp [cfg]) (by simp [cfg]) (by simp [cfg]) rfl code
 
 theorem sizes_ok : server.budget.sizes_fit cfg = ok true := by
-  rw [DhcpServerBudget.sizes_fit_eq cfg (fun _ => 0) (fun code => ⟨_, cost_cfg code, rfl⟩)
-    (fun _ _ => by omega) (by simp [cfg])]
-  have hz : ∀ l : List Nat, (l.map (fun _ => (0 : Nat))).sum = 0 := by
-    intro l
-    induction l with
-    | nil => rfl
-    | cons a l ih => simp only [List.map_cons, List.sum_cons, ih]
-  have h0 : DhcpServerBudget.sumFrom (fun _ => 0) 1 = 0 := hz _
-  rw [h0]
+  rw [DhcpServerBudget.sizes_fit_eq cfg (fun n => if n = 1 then 6 else 0)
+    (fun code => ⟨_, cost_cfg code, by
+      by_cases h1 : code = 1#u8
+      · simp [h1]
+      · have : code.val ≠ 1 := fun h => h1 (UScalar.eq_of_val_eq h)
+        simp [h1, this]⟩)
+    (fun _ _ => by split <;> omega) (by simp [cfg])]
+  rw [show DhcpServerBudget.sumFrom (fun n => if n = 1 then 6 else 0) 1 = 6 from by
+    decide +kernel]
   simp [cfg]
 
-theorem broadcasts_ok :
-    server.budget.configured_broadcasts_legal cfg = ok true ∧
-      server.budget.default_broadcasts_legal cfg = ok true := by
-  constructor
-  · have h0 : DhcpServerBudget.countOf cfg 28#u8 = 0 := by simp [DhcpServerBudget.countOf, cfg]
-    obtain ⟨n, hn, hnv⟩ := DhcpServerBudget.count_all_eq cfg 28#u8 (by rw [h0]; scalar_tac)
-    exact (DhcpServerBudget.configured_broadcasts_legal_true cfg).2
+theorem broadcasts_ok : server.budget.broadcasts_legal cfg = ok true := by
+  refine (DhcpServerBudget.broadcasts_legal_true cfg).2 fun pool _ => ⟨?_, ?_⟩
+  · have h0 : DhcpServerBudget.countOf cfg pool 28#u8 = 0 := by
+      simp [DhcpServerBudget.countOf, cfg]
+    obtain ⟨n, hn, hnv⟩ := DhcpServerBudget.count_all_eq cfg pool 28#u8 (by rw [h0]; scalar_tac)
+    exact (DhcpServerBudget.configured_broadcasts_legal_true cfg pool).2
       ⟨n, hn, fun u hu => by rw [hnv, h0] at hu; omega⟩
-  · exact (DhcpServerBudget.default_broadcasts_legal_true cfg).2
+  · exact (DhcpServerBudget.default_broadcast_legal_true cfg pool).2
       ⟨false, by simp only [cfg, codes_none], fun h => by simp at h⟩
 
 theorem fits_ok : server.budget.fits cfg = ok true :=
-  (DhcpServerBudget.fits_true cfg).2 ⟨sizes_ok, broadcasts_ok.1, broadcasts_ok.2⟩
+  (DhcpServerBudget.fits_true cfg).2 ⟨sizes_ok, broadcasts_ok⟩
 
 theorem vendor_ok : server.config.vendor_sound cfg = ok true := by
   rw [vendor_sound_true]

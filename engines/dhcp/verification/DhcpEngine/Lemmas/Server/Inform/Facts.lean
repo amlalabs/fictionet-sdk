@@ -94,12 +94,10 @@ theorem tables_some (c : server.config.Config) (hc : CfgOk c) (t : UInt8) :
     simp only [Bool.and_eq_true, beq_iff_eq] at hp
     exact sel_of_oct x.code t hp.2
       (paramOk_selected _ _ _ (hc.classes x (List.mem_of_find?_eq_some hx)).param)
-  · simp only [specCfg, Option.isSome_map, Option.isSome_iff_exists] at h
-    obtain ⟨x, hx⟩ := h
-    have hp := List.find?_some hx
-    simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    exact sel_of_oct x.code t hp.2
-      (paramOk_selected _ _ _ (hc.subnets x (List.mem_of_find?_eq_some hx)).param)
+  · obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 h
+    rcases DhcpServerHostReq.perSubnet_some hx with ⟨r, hr, -, hcode, -⟩ | ⟨rfl, -⟩
+    · exact sel_of_oct r.code t hcode (paramOk_selected _ _ _ (hc.subnets r hr).param)
+    · decide
 
 /-- A Host Requirements default is for a carried code. -/
 theorem hostReq_some (c : server.config.Config) (net : Dhcp.IPv4) (t : UInt8)

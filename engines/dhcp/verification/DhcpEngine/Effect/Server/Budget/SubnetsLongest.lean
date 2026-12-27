@@ -4,8 +4,9 @@ import DhcpEngine.Effect.Server.Budget.Longest
 /-! # `budget::subnets_longest`, the one place proofs read it
 
 `subnets_longest config code`: the longest value of `code` in the subnet
-parameter table, as one more than its length (0 when it has none), by the shared
-scan (`longest_loop`).
+parameter table, as one more than its length, by the shared scan
+(`longest_loop`): at least 5 for the subnet mask (option 1), which a pool gives
+when the table does not, and 0 for another code the table has none of.
 
 Form: straight-line (one outcome). `subnets_longest_eq` is its equation
 lemma. -/
@@ -23,7 +24,8 @@ octets. -/
 theorem subnets_longest_eq (c : server.config.Config) (code : U8)
     (hl : ∀ r ∈ c.subnets.val, r.value.length.val ≤ 255) :
     ∃ x, server.budget.subnets_longest c code = ok x ∧
-      x.val = longestOf c.subnets.val code (·.code) (·.value.length.val) 0 := by
+      x.val = longestOf c.subnets.val code (·.code) (·.value.length.val)
+        (if code = 1#u8 then 5 else 0) := by
   have h := longest_loop c.subnets.val c.subnets.property code (·.code) (·.value.length) hl
     (fun best j => server.budget.subnets_longest_loop c.subnets code best j)
     (by
@@ -41,8 +43,12 @@ theorem subnets_longest_eq (c : server.config.Config) (code : U8)
       have hn : ¬ j < Slice.len c.subnets := fun h => by have := (len_lt c.subnets j).1 h; omega
       rw [server.budget.subnets_longest_loop]
       simp only [hn, ↓reduceIte])
-    0#usize 0#usize (by simp) (by simp)
+    (if code = 1#u8 then 5#usize else 0#usize) 0#usize (by simp) (by split <;> simp)
   obtain ⟨x, hx, hxv⟩ := h
-  exact ⟨x, hx, by simpa using hxv⟩
+  refine ⟨x, ?_, ?_⟩
+  · unfold server.budget.subnets_longest
+    split <;> simp_all
+  · rw [hxv]
+    split <;> simp
 
 end DhcpServerBudget

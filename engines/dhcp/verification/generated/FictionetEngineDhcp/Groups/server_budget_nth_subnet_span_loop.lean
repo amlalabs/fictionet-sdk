@@ -25,24 +25,25 @@ namespace fictionet_engine_dhcp
     Source: 'engines/dhcp/src/server/budget.rs' -/
 @[rust_loop]
 def server.budget.nth_subnet_span_loop
-  (s : Slice server.config.SubnetParam) (code : Std.U8) (k : Std.Usize)
-  (j : Std.Usize) :
+  (s : Slice server.config.SubnetParam) (pool : Std.Usize) (code : Std.U8)
+  (k : Std.Usize) (j : Std.Usize) :
   Result server.config.Span
   := do
   let i := Slice.len s
   if j < i
   then
     let p ← Slice.index_usize s j
-    if p.code = code
+    if (p.pool = pool) && (p.code = code)
     then
       if k = 0#usize
       then ok p.value
       else
         let k1 ← k - 1#usize
         let j1 ← j + 1#usize
-        server.budget.nth_subnet_span_loop s code k1 j1
-    else let j1 ← j + 1#usize
-         server.budget.nth_subnet_span_loop s code k j1
+        server.budget.nth_subnet_span_loop s pool code k1 j1
+    else
+      let j1 ← j + 1#usize
+      server.budget.nth_subnet_span_loop s pool code k j1
   else ok { start := 0#usize, length := 0#usize }
 partial_fixpoint
 
@@ -50,9 +51,10 @@ partial_fixpoint
     Source: 'engines/dhcp/src/server/budget.rs' -/
 @[expose, reducible]
 def server.budget.nth_subnet_span
-  (config : server.config.Config) (code : Std.U8) (i : Std.Usize) :
+  (config : server.config.Config) (pool : Std.Usize) (code : Std.U8)
+  (i : Std.Usize) :
   Result server.config.Span
   := do
-  server.budget.nth_subnet_span_loop config.subnets code i 0#usize
+  server.budget.nth_subnet_span_loop config.subnets pool code i 0#usize
 
 end fictionet_engine_dhcp

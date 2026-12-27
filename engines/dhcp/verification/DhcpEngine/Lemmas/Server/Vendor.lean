@@ -1,6 +1,6 @@
 import DhcpEngine.Inv.Server
 import DhcpEngine.Lemmas.Server.Sound
-import DhcpEngine.Lemmas.Server.Picks
+import DhcpEngine.Lemmas.Server.HostReq
 import DhcpEngine.Effect.Server.Config.ClassesVendor
 import DhcpEngine.Effect.Server.Config.ClientsVendor
 import DhcpEngine.Effect.Server.Config.ExplicitVendor
@@ -307,12 +307,9 @@ theorem cfg_enc (c : server.config.Config) (h : server.config.sound c = ok true)
     have hcode := List.find?_some hr
     simp only [Bool.and_eq_true, beq_iff_eq] at hcode
     exact enc r.code r.value hcode.2 (hok.classes r hmem).param.inside (hv.classes r hmem).2
-  · simp only [specCfg, Option.map_eq_some_iff] at hw
-    obtain ⟨r, hr, rfl⟩ := hw
-    have hmem := List.mem_of_find?_eq_some hr
-    have hcode := List.find?_some hr
-    simp only [Bool.and_eq_true, beq_iff_eq] at hcode
-    exact enc r.code r.value hcode.2 (hok.subnets r hmem).param.inside (hv.subnets r hmem)
+  · rcases DhcpServerHostReq.perSubnet_some hw with ⟨r, hr, -, hcode, rfl⟩ | ⟨h1, -⟩
+    · exact enc r.code r.value hcode (hok.subnets r hr).param.inside (hv.subnets r hr)
+    · exact absurd h1 (by decide)
   · simp [Dhcp.ServerConfig.hostReq, DhcpHostDefaults.subnetDefault,
       DhcpHostDefaults.hostRequirement]
 

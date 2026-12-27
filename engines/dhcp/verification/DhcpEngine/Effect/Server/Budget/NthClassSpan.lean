@@ -2,8 +2,8 @@ import DhcpEngine.Effect.Server.Budget.NthSubnetSpan
 
 /-! # `budget::nth_class_span`, the one place proofs read it
 
-`nth_class_span config code i`: the value of the `i`th row of `code` in the
-class table and then the subnet table (`nth_subnet_span` past the class
+`nth_class_span config pool code i`: the value of the `i`th row of `code` for
+`pool` in the class table and then the subnet table (`nth_subnet_span` past the class
 table), or the empty span when there are not that many.
 
 Form: straight-line (one outcome). `nth_class_span_eq` is its equation
@@ -18,17 +18,17 @@ set_option autoImplicit false
 namespace DhcpServerBudget
 
 /-- The effect lemma of `budget::nth_class_span`. -/
-theorem nth_class_span_eq (c : server.config.Config) (code : U8) (i : Usize) :
-    server.budget.nth_class_span c code i =
+theorem nth_class_span_eq (c : server.config.Config) (pool : Usize) (code : U8) (i : Usize) :
+    server.budget.nth_class_span c pool code i =
       ok ((((c.classes.val.filter (fun r => r.code == code)).map (·.value)) ++
-        ((c.subnets.val.filter (fun r => r.code == code)).map (·.value)))[i.val]?.getD
+        ((c.subnets.val.filter (fun r => r.pool == pool && r.code == code)).map (·.value)))[i.val]?.getD
         DhcpBuild.span) := by
   have h := nth_loop c.classes.val c.classes.property (fun r => r.code == code) (·.value)
     (fun k j => server.budget.nth_class_span_loop c.pools c.values c.explicit c.clients c.classes
       c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
       c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-      c.client_id_bytes_max c.vendor_items c.hardware_clients_max code k j)
-    (fun k => server.budget.nth_subnet_span c code k)
+      c.client_id_bytes_max c.vendor_items c.hardware_clients_max pool code k j)
+    (fun k => server.budget.nth_subnet_span c pool code k)
     (by
       intro k j z hj hz
       rw [server.budget.nth_class_span_loop]

@@ -4,7 +4,8 @@ import DhcpEngine.Record.Server.View
 
 `CfgOk c` is what a configuration `config::sound` accepts satisfies
 (`DhcpServerReplyCfg.cfg_of_sound` reads the checks back as it): every
-pool's subnet number is its own under its mask and no two pools overlap,
+pool's mask is contiguous and not zero, its subnet number is its own under its
+mask and no two pools overlap,
 every configured parameter is a configuration code other than T1 and T2
 whose value lies in `values` (`ParamOk`), the keys and classes lie in
 `values` (`SpanIn`), the client identifiers the server keeps are at most
@@ -50,6 +51,7 @@ structure SubnetOk (c : server.config.Config) (r : server.config.SubnetParam) : 
 
 /-- The facts `sound` establishes. -/
 structure CfgOk (c : server.config.Config) : Prop where
+  mask : ∀ p ∈ c.pools.val, server.config.contiguous p.mask = ok true ∧ p.mask ≠ 0#u32
   network : ∀ i (hi : i < c.pools.val.length),
     (c.pools.val[i].network &&& c.pools.val[i].mask) = c.pools.val[i].network
   disjoint : ∀ i j (hi : i < c.pools.val.length) (hj : j < c.pools.val.length), i < j →

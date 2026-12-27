@@ -184,7 +184,8 @@ theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key
           · rw [show Dhcp.kindOf (oct 56#u8) = some (.text true) from rfl, Option.some.injEq] at hk
             subst hk; decide
       · obtain ⟨hw', -⟩ := hparam q hq
-        exact want_kind c hcfg _ _ _ (want_from c _ m _ _ hw') kd hk
+        exact want_kind c hcfg p hpool _ _ _
+          (want_from c hcfg p hpool _ hsel.net m _ _ hw') kd hk
     · refine ⟨5#u8, .ack, by simp [ctrlItems], ⟨rfl, ?_⟩⟩
       rw [hfxs.op]
       simp [Dhcp.MessageType.fromClient]

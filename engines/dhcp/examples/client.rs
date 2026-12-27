@@ -178,23 +178,13 @@ impl server::Memory for ServerMemory {
 fn server_engine(
     pools: &[server::Pool],
 ) -> Result<server::Server<'_, ServerMemory>, Box<dyn Error>> {
-    // The server sends the subnet mask (option 1) only when it is given as a
-    // parameter; it does not take it from the pool.
-    let subnets = &[server::SubnetParam {
-        pool: 0,
-        code: 1,
-        value: dhcp::Span {
-            start: 0,
-            length: 4,
-        },
-    }];
     let config = server::Config {
         pools,
-        values: &[255, 255, 255, 0],
+        values: &[],
         explicit: &[],
         clients: &[],
         classes: &[],
-        subnets,
+        subnets: &[],
         recognized: dhcp::Codes::NONE,
         host: dhcp::HostContext::STANDARD,
         default_lease: dhcp::Duration::Seconds(3600),

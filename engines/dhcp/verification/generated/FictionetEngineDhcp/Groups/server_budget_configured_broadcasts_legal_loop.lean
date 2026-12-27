@@ -45,7 +45,8 @@ def server.budget.configured_broadcasts_legal_loop
   (lr : server.config.LeaseRequests) (i : Std.U64) (o : Option Std.U64)
   (u : server.config.Unicast) (i1 : Std.U32) (s6 : Slice Std.U8)
   (s7 : Slice Std.U8) (i2 : Std.Usize) (vi : server.config.VendorItems)
-  (i3 : Std.Usize) (n : Std.Usize) (i4 : Std.Usize) (ok1 : Bool) :
+  (i3 : Std.Usize) (pool : Std.Usize) (n : Std.Usize) (i4 : Std.Usize)
+  (ok1 : Bool) :
   Result Bool
   := do
   if i4 < n
@@ -73,7 +74,7 @@ def server.budget.configured_broadcasts_legal_loop
           client_id_bytes_max := i2,
           vendor_items := vi,
           hardware_clients_max := i3
-        } 28#u8 i4
+        } pool 28#u8 i4
     let s9 ← server.config.octets s1 s8
     let b ← server.budget.word s9
     let b1 ←
@@ -99,24 +100,24 @@ def server.budget.configured_broadcasts_legal_loop
           client_id_bytes_max := i2,
           vendor_items := vi,
           hardware_clients_max := i3
-        } b
+        } pool b
     let i5 ← i4 + 1#usize
     server.budget.configured_broadcasts_legal_loop s s1 s2 s3 s4 s5 c hc d d1
-      lr i o u i1 s6 s7 i2 vi i3 n i5 (ok1 && b1)
+      lr i o u i1 s6 s7 i2 vi i3 pool n i5 (ok1 && b1)
   else ok ok1
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::budget::configured_broadcasts_legal]:
     Source: 'engines/dhcp/src/server/budget.rs' -/
 def server.budget.configured_broadcasts_legal
-  (config : server.config.Config) : Result Bool := do
-  let n ← server.budget.count_all config 28#u8
+  (config : server.config.Config) (pool : Std.Usize) : Result Bool := do
+  let n ← server.budget.count_all config pool 28#u8
   server.budget.configured_broadcasts_legal_loop config.pools config.values
     config.explicit config.clients config.classes config.subnets
     config.recognized config.host config.default_lease config.maximum_lease
     config.lease_requests config.offer_hold_ms config.decline_probation_s
     config.unicast config.boot_server config.server_name config.boot_file
     config.client_id_bytes_max config.vendor_items config.hardware_clients_max
-    n 0#usize true
+    pool n 0#usize true
 
 end fictionet_engine_dhcp

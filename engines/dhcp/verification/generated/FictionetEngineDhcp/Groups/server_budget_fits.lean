@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_budget_sizes_fit_loop
-public import FictionetEngineDhcp.Groups.server_budget_configured_broadcasts_legal_loop
-public import FictionetEngineDhcp.Groups.server_budget_default_broadcasts_legal_loop
+public import FictionetEngineDhcp.Groups.server_budget_broadcasts_legal_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,11 +26,7 @@ namespace fictionet_engine_dhcp
 def server.budget.fits (config : server.config.Config) : Result Bool := do
   let b ← server.budget.sizes_fit config
   if b
-  then
-    let b1 ← server.budget.configured_broadcasts_legal config
-    if b1
-    then server.budget.default_broadcasts_legal config
-    else ok false
+  then server.budget.broadcasts_legal config
   else ok false
 
 end fictionet_engine_dhcp

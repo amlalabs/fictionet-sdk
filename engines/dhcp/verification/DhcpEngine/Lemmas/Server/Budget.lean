@@ -13,8 +13,8 @@ import DhcpEngine.Effect.Server.Budget.SizesFit
 
 `sizes_fit` sums, over the codes 1 to 254, the octets the longest value
 any rule can select for the code takes in a reply (`costOf`: the longest
-configured value of the code in any table, or its Host Requirements
-default, plus its code and length octets), and checks that with the
+configured value of the code in any table, the pool's mask for option 1, or its
+Host Requirements default, plus its code and length octets), and checks that with the
 control options and the longest client identifier it fits 548 octets.
 `sizes_spec` reads the check back. -/
 
@@ -83,7 +83,7 @@ def costOf (c : server.config.Config) (code : U8) : Nat :=
     (longestOf c.explicit.val code (·.code) (·.value.length.val) 0)
     (longestOf c.clients.val code (·.code) (·.value.length.val) 0))
     (longestOf c.classes.val code (·.code) (·.value.length.val) 0))
-    (longestOf c.subnets.val code (·.code) (·.value.length.val) 0))
+    (longestOf c.subnets.val code (·.code) (·.value.length.val) (if code = 1#u8 then 5 else 0)))
     (defLongest c code)
   if best = 0 then 0 else best + 1
 
@@ -106,11 +106,11 @@ theorem costOf_le (c : server.config.Config) (hc : CfgOk c) (code : U8) : costOf
     (fun r hr => (hc.clients r hr).param.len) (by omega)
   have h3 := longestOf_le c.classes.val code (·.code) (·.value.length.val) 0
     (fun r hr => (hc.classes r hr).param.len) (by omega)
-  have h4 := longestOf_le c.subnets.val code (·.code) (·.value.length.val) 0
-    (fun r hr => (hc.subnets r hr).param.len) (by omega)
+  have h4 := longestOf_le c.subnets.val code (·.code) (·.value.length.val) (if code = 1#u8 then 5 else 0)
+    (fun r hr => (hc.subnets r hr).param.len) (by split <;> omega)
   have h5 := defLongest_le c code
   dsimp only
-  split <;> omega
+  split_ifs at h4 ⊢ <;> omega
 
 theorem code_cost_spec (c : server.config.Config) (hc : CfgOk c) (code : U8) :
     ∃ x, server.budget.code_cost c code = ok x ∧ x.val = costOf c code := by
@@ -126,7 +126,8 @@ theorem code_cost_spec (c : server.config.Config) (hc : CfgOk c) (code : U8) :
   have h3 : cs.val ≤ 256 := by
     rw [hcsv]; exact longestOf_le _ _ _ _ 0 (fun r hr => (hc.classes r hr).param.len) (by omega)
   have h4 : sn.val ≤ 256 := by
-    rw [hsnv]; exact longestOf_le _ _ _ _ 0 (fun r hr => (hc.subnets r hr).param.len) (by omega)
+    rw [hsnv]; exact longestOf_le _ _ _ _ _ (fun r hr => (hc.subnets r hr).param.len)
+      (by split <;> omega)
   have h5 : d.val ≤ 256 := by rw [hdv]; have := defLongest_le c code; omega
   obtain ⟨x, hx, hxv⟩ := code_cost_eq c code e cl cs sn d he hcl hcs hsn hd h1 h2 h3 h4 h5
   refine ⟨x, hx, ?_⟩

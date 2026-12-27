@@ -42,14 +42,15 @@ def server.budget.nth_client_span_loop
   (lr : server.config.LeaseRequests) (i : Std.U64) (o : Option Std.U64)
   (u : server.config.Unicast) (i1 : Std.U32) (s6 : Slice Std.U8)
   (s7 : Slice Std.U8) (i2 : Std.Usize) (vi : server.config.VendorItems)
-  (i3 : Std.Usize) (code : Std.U8) (k : Std.Usize) (j : Std.Usize) :
+  (i3 : Std.Usize) (pool : Std.Usize) (code : Std.U8) (k : Std.Usize)
+  (j : Std.Usize) :
   Result server.config.Span
   := do
   let i4 := Slice.len s3
   if j < i4
   then
     let p ← Slice.index_usize s3 j
-    if p.code = code
+    if (p.pool = pool) && (p.code = code)
     then
       if k = 0#usize
       then ok p.value
@@ -57,11 +58,11 @@ def server.budget.nth_client_span_loop
         let k1 ← k - 1#usize
         let j1 ← j + 1#usize
         server.budget.nth_client_span_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u
-          i1 s6 s7 i2 vi i3 code k1 j1
+          i1 s6 s7 i2 vi i3 pool code k1 j1
     else
       let j1 ← j + 1#usize
       server.budget.nth_client_span_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u i1
-        s6 s7 i2 vi i3 code k j1
+        s6 s7 i2 vi i3 pool code k j1
   else
     server.budget.nth_class_span
       {
@@ -85,14 +86,15 @@ def server.budget.nth_client_span_loop
         client_id_bytes_max := i2,
         vendor_items := vi,
         hardware_clients_max := i3
-      } code k
+      } pool code k
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::budget::nth_client_span]:
     Source: 'engines/dhcp/src/server/budget.rs' -/
 @[expose, reducible]
 def server.budget.nth_client_span
-  (config : server.config.Config) (code : Std.U8) (i : Std.Usize) :
+  (config : server.config.Config) (pool : Std.Usize) (code : Std.U8)
+  (i : Std.Usize) :
   Result server.config.Span
   := do
   server.budget.nth_client_span_loop config.pools config.values config.explicit
@@ -101,6 +103,6 @@ def server.budget.nth_client_span
     config.offer_hold_ms config.decline_probation_s config.unicast
     config.boot_server config.server_name config.boot_file
     config.client_id_bytes_max config.vendor_items config.hardware_clients_max
-    code i 0#usize
+    pool code i 0#usize
 
 end fictionet_engine_dhcp

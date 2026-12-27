@@ -1,5 +1,6 @@
 import DhcpEngine.Lemmas.Server.Picks
 import DhcpEngine.Effect.Server.Select.DefaultPick
+import DhcpEngine.Effect.Server.Config.Contiguous
 import DhcpEngine.Effect.Client.CodesHas
 import DhcpEngine.Effect.Client.HostRequirementBytes
 
@@ -11,7 +12,8 @@ Host Requirements default of a recognized parameter, `DhcpHostDefaults`):
 address under the pool's mask, and `host_requirement_bytes` is
 `hostRequirement` of the host context. On a sound configuration the pools'
 subnet numbers are distinct, so pool row `p` is the spec's subnet of the
-client and its mask the spec's `subnetMask`. -/
+client and its mask the spec's `subnetMask`, which `perSubnet` gives when no
+row does. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -53,23 +55,59 @@ theorem networkOf_eq (c : server.config.Config) (hc : CfgOk c) (p : Usize)
   · rintro rfl
     simp [networkOf, List.getElem?_eq_getElem hp]
 
+/-- Pool row `p` is the first pool of its subnet number. -/
+theorem pool_find (c : server.config.Config) (hc : CfgOk c) (p : Usize)
+    (hp : p.val < c.pools.val.length) :
+    c.pools.val.find? (fun q => ip q.network == ip (c.pools.val[p.val]'hp).network) =
+      some (c.pools.val[p.val]'hp) := by
+  rw [List.find?_eq_some_iff_getElem]
+  refine ⟨by simp, p.val, hp, ⟨rfl, fun k hk => ?_⟩⟩
+  have hne : ¬ (ip (c.pools.val[k]'(by omega)).network = ip (c.pools.val[p.val]'hp).network) := by
+    intro he
+    have := networks_distinct c hc k p.val (by omega) hp he
+    omega
+  simpa using hne
+
 /-- The mask of pool row `p` is the spec's mask of its subnet. -/
 theorem subnetMask_eq (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     (hp : p.val < c.pools.val.length) :
     (specCfg c).subnetMask (ip (c.pools.val[p.val]'hp).network) = ip (c.pools.val[p.val]'hp).mask := by
-  have hf : c.pools.val.find? (fun q => ip q.network == ip (c.pools.val[p.val]'hp).network) =
-      some (c.pools.val[p.val]'hp) := by
-    rw [List.find?_eq_some_iff_getElem]
-    refine ⟨by simp, p.val, hp, ⟨rfl, fun k hk => ?_⟩⟩
-    have hne : ¬ (ip (c.pools.val[k]'(by omega)).network = ip (c.pools.val[p.val]'hp).network) := by
-      intro he
-      have := networks_distinct c hc k p.val (by omega) hp he
-      omega
-    simpa using hne
   show (match c.pools.val.find? (fun q => ip q.network == ip (c.pools.val[p.val]'hp).network) with
     | some q => ip q.mask
     | none => (0xFFFFFFFF : UInt32)) = _
-  rw [hf]
+  rw [pool_find c hc p hp]
+
+/-- Where `perSubnet`'s value comes from: a row of the subnet, or for the
+subnet mask the mask of its pool. -/
+theorem perSubnet_some {c : server.config.Config} {s : Dhcp.IPv4} {t : UInt8} {x : Dhcp.Bytes}
+    (h : (specCfg c).perSubnet s t = some x) :
+    (∃ r ∈ c.subnets.val, networkOf c.pools.val r.pool = some s ∧ oct r.code = t ∧
+      x = spanOf c.values.val r.value) ∨
+    (t = 1 ∧ ∃ q ∈ c.pools.val, ip q.network = s ∧ x = DhcpHostDefaults.wordBytes (ip q.mask)) := by
+  simp only [specCfg, Option.orElse_eq_orElse, Option.orElse_eq_or, Option.or_eq_some_iff,
+    Option.map_eq_some_iff] at h
+  rcases h with ⟨r, hr, rfl⟩ | ⟨-, h⟩
+  · have hp := List.find?_some hr
+    simp only [Bool.and_eq_true, beq_iff_eq] at hp
+    exact Or.inl ⟨r, List.mem_of_find?_eq_some hr, hp.1, hp.2, rfl⟩
+  · split at h
+    · rename_i h1
+      obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.1 h
+      exact Or.inr ⟨by simpa using h1, q, List.mem_of_find?_eq_some hq,
+        by simpa using List.find?_some hq, rfl⟩
+    · cases h
+
+/-- A pool's mask meets RFC 2132 section 3.3. -/
+theorem mask_decode (m : U32) (hc : server.config.contiguous m = ok true) (h0 : m ≠ 0#u32) :
+    (Dhcp.Kind.subnetMask.decode (DhcpHostDefaults.wordBytes (ip m))).isSome = true := by
+  rw [DhcpServerEffect.contiguous_eq, ok.injEq, decide_eq_true_eq] at hc
+  have hbits : ~~~ ip m &&& (~~~ ip m + 1) = 0 := by
+    apply UInt32.eq_of_toBitVec_eq
+    have := congrArg UScalar.bv hc
+    simpa [ip, DhcpEngineValues.u32_ofNat_toBitVec] using this
+  have hne : ip m ≠ 0 := fun h => h0 ((ip_eq_zero m).1 h)
+  simp [Dhcp.Kind.decode, Dhcp.Kind.lengthOk, word32_wordBytes, hbits, hne,
+    show (DhcpHostDefaults.wordBytes (ip m)).length = 4 from rfl]
 
 /-! ## RFC 1122 defaults -/
 
