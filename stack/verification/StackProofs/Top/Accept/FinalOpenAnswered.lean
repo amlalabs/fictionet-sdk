@@ -2,8 +2,8 @@ import StackProofs.Top.Accept.FinalStands
 
 /-! # OPEN: what could go to a neighbor went before Link gave up its place
 
-NOT PROVED. `answered` and `answeredMessage` are the fields of that name of `PollDoes`, for a poll that sends. The code turns to
-the lookups that would take the place of a neighbor with a link address only when nothing else can go. -/
+NOT PROVED. `answered` is the field of that name of `PollDoes`, for a poll that sends. The code turns to the lookups that
+would take the place of a neighbor with a link address only when nothing else can go. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -22,10 +22,5 @@ theorem answered (c : CallRan codeOffsets s n call m next seen entries calls ite
     (tcpNow : Nat) (a : _root_.Link.Nd.Ip6) (who : Sender) :
     ¬ LeftBehind codeOffsets s r (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (recordsSeen seen items) step.addressing (msOf step.now) a who := sorry
-
-theorem answeredMessage (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (sending : sends step.call = true) (room : ¬ step.noRoom) (a : _root_.Link.Nd.Ip6)
-    (gaveUp : GaveUp s r (recordsSeen seen items) a) : ∃ part, part <+: (recordsSeen seen items).ipLog ∧
-      IpNow s { r with ipLog := r.ipLog ++ part } fun st => ∀ f rest, st.q.owed = f :: rest → f.nextHop ≠ a.toList := sorry
 
 end StackAccept.FinalOpen

@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.AnsweredMessage
 import StackProofs.Top.Accept.SynFrameTime
 import StackProofs.Top.Accept.AnswersKeptStep
 import StackProofs.Top.Accept.AtRestRefused
@@ -113,7 +114,7 @@ theorem callReplays (s : Settings) (n : Nat) :
         left :=
           if took : step.refused = [] then stoodAfter.left ran.shown sending took else left_of_refused hold took _
         answered := fun room => FinalOpen.answered c sending tells room _
-        answeredMessage := FinalOpen.answeredMessage c sending
+        answeredMessage := c.answeredMessage sending
         link := c.allDoneLink sending
         ip := c.allDoneIp sending
         tcp := fun took _ => c.allDoneTcp sending took },
