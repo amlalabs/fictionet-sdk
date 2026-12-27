@@ -83,9 +83,10 @@ RfcFormUdpReading 9251474138910404044
 RfcRefines 4014133685650641846
 SerialArithmetic 8923958445104064056
 StackBoundary 8732613572796014737
+StackProofs.Acceptance.Answered 16079436517569354988
 StackProofs.Acceptance.ControlArrivals 16959836674942623972
 StackProofs.Acceptance.ControlOwed 1240967497322948256
-StackProofs.Acceptance.Datagrams 7768626191221121049
+StackProofs.Acceptance.Datagrams 12642998970970028819
 StackProofs.Acceptance.Device 13515868485099846790
 StackProofs.Acceptance.Late 14355874578450240662
 StackProofs.Acceptance.LeftOnly 13028534710664566964
@@ -100,7 +101,7 @@ StackProofs.Acceptance.PublicNetStart 2965635733545590818
 StackProofs.Acceptance.PublicProfile 1228187411273769825
 StackProofs.Acceptance.Reads 3331066327590947671
 StackProofs.Acceptance.Refused 9046872443971725650
-StackProofs.Acceptance.Rules 13561654120143810383
+StackProofs.Acceptance.Rules 567066383848376807
 StackProofs.Acceptance.Sent 2207692557040511559
 StackProofs.Acceptance.Tells 14772000016417266519
 StackProofs.Acceptance.WholeStack 17375496557936051662

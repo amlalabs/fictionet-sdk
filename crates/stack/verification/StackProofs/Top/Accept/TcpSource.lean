@@ -22,7 +22,7 @@ theorem tcp_received {p : PublicProfile} {m : PublicModel p} (reached : PublicCr
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (came : .Upward (.Transport number dg) ∈ arrivals m.tcpEvents) :
     number = 6#u8 ∧ ∃ d : Received, .upward (.transport 6 d) ∈ m.ipLog.flatMap (IpLayerTop.ipNativeRoutedUp m.base.ipCfg) ∧
       RfcFormIpReading.ipReading.up (.record (.Upward (.Transport 6#u8 dg))) (.upward (.transport 6 d)) := by
-  obtain ⟨_, H, -, -, linked, merged⟩ := reached.upper
+  obtain ⟨_, H, -, -, linked, merged, -⟩ := reached.upper
   rw [merged.arrivals_first] at came
   obtain ⟨offered, tcp⟩ := List.mem_filter.mp came
   have up := (List.mem_filter.mp (StackJoinParts.handed_up_of_came linked (StackJoinParts.came_of_arrivals offered))).1

@@ -90,6 +90,11 @@ def ordinaryIn (log : List UdpItem) : List UdpEv :=
     | .ordinary item => some item
     | _ => none
 
+def apartIn (log : List UdpItem) : List UdpEv :=
+  log.filterMap fun
+    | .apart item => some item
+    | _ => none
+
 /-- All that passed UDP's sides, in order. -/
 def passedIn (log : List UdpItem) : List UdpEv :=
   log.filterMap fun

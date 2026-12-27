@@ -140,7 +140,7 @@ theorem PublicReached.udpRanExact {next : p.UdpTable} (reached : PublicReached p
   · intro _ here; simp [udpRanSeen] at here
   · intro _ here; rw [read] at here; cases here
   · intro _ here; rw [over] at here; cases here
-  · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge⟩ := reached.crossed
+  · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
     have through := below.items (items.map PublicUdpHistoryItem.layerEvent)
       (udpRan_host_items_taken host)
     rw [List.map_map] at through
@@ -148,7 +148,8 @@ theorem PublicReached.udpRanExact {next : p.UdpTable} (reached : PublicReached p
         obtain ⟨_, at_, rfl⟩ := List.mem_map.mp here
         exact passes _ at_), ?_,
       .second (items.map PublicUdpHistoryItem.layerEvent) merge
-      (fun b here => by rw [(udpRan_host_items_below host).1] at here; cases here) (udpRan_host_items_below host).2⟩
+      (fun b here => by rw [(udpRan_host_items_below host).1] at here; cases here) (udpRan_host_items_below host).2,
+      answered.on_second (udpRan_host_items_lifted host _ _ _ _ _ _)⟩
     constructor
     · rw [linked.1, came_append, (udpRan_host_items_lifted host _ _ _ _ _ _).1, List.append_nil]
     · rw [linked.2, downs_append, (udpRan_host_items_lifted host _ _ _ _ _ _).2, List.append_nil]

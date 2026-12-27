@@ -34,15 +34,15 @@ theorem byProtocol_eq : byProtocol = ipUpRouted :=
 theorem crossed_upper {p : PublicProfile} {state : p.State} {m : PublicModel p} {n : Nat} {r : Records}
     (reached : PublicReached p state m) (records : RecordsOf n m r) :
     ∃ H, LinkedRecords (unlesson isLesson isLessonAnswer r.ipEvents) H ∧
-      Merge byProtocol 6#u8 17#u8 H r.tcpEvents (passedIn r.udpLog) := by
+      Merge byProtocol 6#u8 17#u8 H r.tcpEvents (passedIn r.udpLog) ∧ Answered H := by
   obtain ⟨crossed, H, crossing, sides⟩ := reached.crossed.upper
   obtain rfl := records.udpLog.crossed_eq crossing
-  refine ⟨H, ?_, ?_⟩
+  refine ⟨H, ?_, ?_, sides.2.2.2.pair⟩
   · rw [isLesson_eq, isLessonAnswer_eq, records.ipEvents]; exact sides.2.1
   · rw [byProtocol_eq, records.tcpEvents]
     have tcp := tcp_protocol_number
     have udp := udp_protocol_number
-    rw [← tcp, ← udp]; exact sides.2.2
+    rw [← tcp, ← udp]; exact sides.2.2.1
 
 #print axioms crossed_upper
 

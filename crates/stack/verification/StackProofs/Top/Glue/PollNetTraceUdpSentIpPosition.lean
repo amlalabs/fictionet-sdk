@@ -49,7 +49,7 @@ theorem PublicCrossed.udp_sent_positions {p : PublicProfile} {m : PublicModel p}
           let rank := (writtenUnitsDown (crossed.take position)).length
           (writtenUnitsAbove (unlesson ipLessonCall ipLessonAnswer m.ipEvents))[ipIndex rank]? =
             some (request, bytes) := by
-  obtain ⟨crossed, _, cross, reads, linked, merged⟩ := reached.upper
+  obtain ⟨crossed, _, cross, reads, linked, merged, -⟩ := reached.upper
   obtain ⟨ipIndex, ordered, atIp⟩ := (linked.written_transport_units merged).second_positions
   refine ⟨crossed, ipIndex, cross, ordered, ?_⟩
   intro rank id bytes ended

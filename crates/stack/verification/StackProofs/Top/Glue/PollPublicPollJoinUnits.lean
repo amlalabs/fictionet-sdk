@@ -23,7 +23,7 @@ private theorem interleave_length {α : Type} {merged first second : List α} (r
 /-- The units IP was given: TCP's, and one for each datagram that ended as sent. -/
 private theorem units_count (crossed : PublicCrossed p m) : m.transportUnits.length =
     (writtenUnitsDown m.tcpEvents).length + (m.ended.filterMap fun e => e.2.wire?).length := by
-  obtain ⟨items, _, crossing, read, linked, merged⟩ := crossed.upper
+  obtain ⟨items, _, crossing, read, linked, merged, -⟩ := crossed.upper
   have count := interleave_length (linked.written_transport_units merged)
   have wires : (m.ended.filterMap fun e => e.2.wire?).length = (writtenUnitsDown items).length := by
     rw [read.written]
@@ -114,7 +114,7 @@ private theorem ended_in_turn {turn : layer.Turn} {went : iface.Went} {device : 
       ∃ crossed position, PublicUdpCrossing [] next.udp.log crossed ∧
         PublicUdpHistoryItem.FinishAt crossed k (.written request wire) position := by
   obtain ⟨here, past⟩ := sent
-  obtain ⟨items, pair, crossing, read, linked, merged⟩ := at_.crossed.upper
+  obtain ⟨items, pair, crossing, read, linked, merged, -⟩ := at_.crossed.upper
   obtain ⟨more, _, upper, gave⟩ := made.udp ⟨crossing, read, linked, merged⟩
   obtain ⟨entry, finish, accepted, shown, position, placed, _⟩ := upper.read.at_crossing here
   obtain ⟨_, _, _, finished, _⟩ := upper.read.at_ here

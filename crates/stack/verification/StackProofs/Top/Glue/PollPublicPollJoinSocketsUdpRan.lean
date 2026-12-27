@@ -63,8 +63,10 @@ theorem PublicPollAt.udpRan {next : p.UdpTable} (at_ : PublicPollAt p before mod
   · have rows : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.base.udpRows
         { before.sockets with udp := next } := ⟨lookups, q, tagged, st⟩
     exact ⟨rows.carrier table ordinals.source_positions, ⟨q, tagged, st, ordinals⟩, ⟨owing, ledger, owes⟩, rooms, ledgerKept.order at_.udp.order⟩
-  · obtain ⟨lower, ip, tcp, _, crossed, H, old, before_, linked, merge⟩ := at_.crossed
-    refine ⟨lower, ip, tcp, st.kept.toKept, crossed ++ items, _, ?_, at_.endsRead logged ordinals before_ written, ?_, .second items merge ?_ ?_⟩
+  · obtain ⟨lower, ip, tcp, _, crossed, H, old, before_, linked, merge, answered⟩ := at_.crossed
+    refine ⟨lower, ip, tcp, st.kept.toKept, crossed ++ items, _, ?_, at_.endsRead logged ordinals before_ written, ?_,
+      .second items merge ?_ ?_,
+      answered.on_second (above_only_lifted above _ _ _ _ _ _)⟩
     · change PublicUdpCrossing [] history.log _
       rw [logged]; exact old.append crossing
     · constructor

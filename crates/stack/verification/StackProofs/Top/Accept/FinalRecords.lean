@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.ConnectionsReadReached
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.IpRecord
+import StackProofs.Top.Accept.CrossedAnswered
 import StackProofs.Top.Accept.CrossedLowerLeftOut
 import StackProofs.Top.Accept.CrossedTcp
 import StackProofs.Top.Accept.CrossedUdp
@@ -35,7 +36,10 @@ theorem CallRan.recordsHold (c : CallRan codeOffsets s n call m next seen entrie
       tcp := crossed_tcp c.there c.records (tcpRules_code s) c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
       udp := crossed_udp c.there c.records c.holds.udpFacts c.holds.udpStart
       datagrams := datagrams_read_reached c.there c.records
-      upper := crossed_upper c.there c.records }
+      upper := crossed_upper c.there c.records
+      answered := crossed_answered c.there c.records
+      segments := crossed_segments c.there c.records (tcpRules_code s) c.holds.tcp c.holds.mtu c.holds.tcpKey
+        c.holds.cookieKey }
   read := connections_read_reached c.there c.records c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
   control := ip_controlled c.there c.records c.holds
   linkLeft := LinkLeft.of_reached c.there c.holds c.starts c.records
