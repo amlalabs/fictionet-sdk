@@ -93,8 +93,7 @@ private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
     exact mtuVal.symm.trans (congrArg UScalar.val mtu)
   subst n
   obtain ⟨_, linkCall⟩ := linkOf
-  have mediumEq : medium = .Ip := by
-    exact (congrArg Prod.fst (Result.ok_injective linkCall)).symm
+  have mediumEq : medium = .Ip := (link_of_picks linkCall).1
   obtain ⟨linkMedium, linkMtu, _, noAddrs, noBroadcasts, noNeighbours, noUsed, noOwn, _, linkDue, _⟩ :=
     link_new_initial_fields arenas medium mac sources s.cx.device_ip_mtu link linkNew
   have queues : link.owed_up_len = 0#usize ∧ link.owed_len = 0#usize ∧

@@ -34,12 +34,16 @@ theorem MadeAsAsked.base_mtu {o : Offsets} (asked : MadeAsAsked o start s) (init
   obtain ⟨caps, most, capable, medium, arena, mtu, _⟩ := asked.device
   obtain ⟨caps', capable', used⟩ := initial.usedMtu
   cases Library.ok_inj (capable.symm.trans capable')
+  obtain ⟨caps', _, _, _, capable', linked, _⟩ := initial.linkCfg
+  cases Library.ok_inj (capable.symm.trans capable')
+  have addressed := link_of_addressed linked
   obtain ⟨most', arena', mostVal⟩ := StackDifftest.arena_mtu_val p.R p.MB
   cases Library.ok_inj (arena.symm.trans arena')
   apply UScalar.eq_of_val_eq
   rw [mtu, used, medium, mostVal]
   unfold usedMtu deviceMtu
-  cases caps.medium <;> cases start.address <;> simp
+  generalize caps.medium = cm, start.address = given at addressed ⊢
+  cases cm <;> cases given <;> first | (simp; done) | cases addressed rfl
 
 /-- UDP's facts are the base's once its configuration is, at the offsets of this code. -/
 theorem MadeAsAsked.base_udpFacts (asked : MadeAsAsked codeOffsets start s) (same : s.udpStart = m.base.udpCfg) :

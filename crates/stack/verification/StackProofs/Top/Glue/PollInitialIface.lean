@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.New
 import FictionetStack.Groups.arena_mtu
 import IpLayer.Top.Rfc.Reasm6Delivers
 import LinkLayer.Top.Driven
@@ -267,7 +268,7 @@ def InitialIfaceReadback {R MB : Usize} {D : Type}
     (larenas : StackHeadlineJoin.ArrayLinkArenas) (link0 : LinkLayerState.ArrayLink)
     (limits : fictionet_layer_ip.memory.Limits) (ip0 ipCfg : StackEffect.StackIp R MB),
     driver.capabilities dev = ok caps ∧
-    (∃ mtu0, iface.link_of caps address = ok (medium, linkAddr, mtu0)) ∧
+    (∃ mtu0, iface.link_of caps address = ok (some (medium, linkAddr, mtu0))) ∧
     fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays =
       ok larenas ∧
     fictionet_layer_link.Link.new linkMem fictionet_layer_link.memory.Config.DEFAULT
@@ -311,63 +312,47 @@ theorem iface_new_initial_facts {R MB : Usize} {D : Type}
     (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
     (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     InitialIfaceFacts driver address linkSources ipv4Ids dev now s dev' := by
-  unfold iface.InterfaceOf.new at hNew
-  obtain ⟨caps, hCaps, hNew⟩ := Library.bind_ok_inv hNew
-  obtain ⟨⟨medium, linkAddr, mtu0⟩, hLinkOf, hNew⟩ := Library.bind_ok_inv hNew
-  obtain ⟨mtuArena, _, hNew⟩ := Library.bind_ok_inv hNew
-  obtain ⟨mtu1, _, hNew⟩ := Library.bind_ok_inv hNew
-  obtain ⟨initMs, hInstMs, hNew⟩ := Library.bind_ok_inv hNew
-  obtain ⟨oStack, hStackNew, hNew⟩ := Library.bind_ok_inv hNew
-  cases oStack with
-  | none =>
-    cases (Prod.mk.inj (Library.ok_inj hNew)).1
-  | some st0 =>
-    obtain ⟨st1, hSetLb, hNew⟩ := Library.bind_ok_inv hNew
-    obtain ⟨mtu32, hMtu32, hNew⟩ := Library.bind_ok_inv hNew
-    simp only [lift, ok.injEq] at hMtu32; subst hMtu32
-    obtain ⟨portStream, _, hNew⟩ := Library.bind_ok_inv hNew
-    obtain ⟨hSome, hDev⟩ := Prod.mk.inj (Library.ok_inj hNew)
-    cases Option.some.inj hSome
-    subst hDev
-    have hMicros : fictionet_core.clock.micros_to_ms now.micros = ok initMs := by
-      unfold iface.instant_to_ms at hInstMs
-      simp only [StackTime.total_micros_eq] at hInstMs
-      simpa only [Std.bind_ok] using hInstMs
-    obtain ⟨msSpec, hMsEq, _, hMsMax⟩ := micros_to_ms_spec now.micros
-    have hMsSame : msSpec = initMs := Library.ok_inj (hMsEq.symm.trans hMicros)
-    subst msSpec
-    obtain ⟨⟨larenas, link0, hArenas, hLinkNew, hLinkEq⟩, hNow, hTurn, hDue, hLDue, hArp,
-        _, _, _, hCast, ip0, ipCfg, limits, hLim, hValid, hIpNew, hIpCfg, hIpEq, hIpCfgEq, hIpNow⟩ :=
-      stack_new_set_loopback_parts medium linkAddr mtu1 linkSources ipv4Ids initMs caps.loopback hStackNew hSetLb
-    have hLink0Now : link0.now = 0#u64 :=
-      (link_new_initial_fields larenas medium linkAddr linkSources (UScalar.cast .U32 mtu1) link0 hLinkNew).2.2.2.2.2.2.2.2.1
-    refine
-      { devEq := rfl
-        nowEq := rfl
-        changedFalse := rfl
-        addressingNone := rfl
-        ifaceInvariants :=
-          { lastNowLeMax := by dsimp only; rw [hNow]; exact hMsMax
-            clockMicros := by dsimp only; rw [hNow]; exact hMicros
-            linkDue := by dsimp only; rw [hDue, hLDue, hArp, min_self] }
-        turnFirst := hTurn
-        isIpMedium := (stack_is_ip_medium_spec st1).1
-        own := fun up => stack_new_own medium linkAddr mtu1 linkSources ipv4Ids initMs caps.loopback
-          hStackNew hSetLb up
-        readback := ⟨caps, medium, linkAddr, mtu1, larenas, link0, limits, ip0, ipCfg,
-          hCaps, ⟨mtu0, hLinkOf⟩, hArenas, hLinkNew,
-          by dsimp only; rw [hNow]; exact hLinkEq,
-          fun hZero => by
-            dsimp only at hZero ⊢
-            rw [hLinkEq, ← hNow, hZero]
-            unfold LinkEffect.advancedLink LinkEffect.advancedNow
-            rw [Machines.callNow_of_lt (by simp [U64.max_eq]), hLink0Now]
-            simp only [lt_irrefl, ↓reduceIte]
-            cases link0
-            simp only at hLink0Now ⊢
-            subst hLink0Now
-            rfl,
-          rfl, hCast, hLim, hValid, hIpNew, hIpCfg, hIpEq, hIpCfgEq, hIpNow⟩ }
+  obtain ⟨caps, medium, linkAddr, mtu0, _, mtu1, initMs, st0, st1, _, hCaps, hLinkOf, _, _, hInstMs, hStackNew,
+    hSetLb, _, rfl, rfl⟩ := StackEffect.iface_new_some_iff.mp hNew
+  have hMicros : fictionet_core.clock.micros_to_ms now.micros = ok initMs := by
+    unfold iface.instant_to_ms at hInstMs
+    simp only [StackTime.total_micros_eq] at hInstMs
+    simpa only [Std.bind_ok] using hInstMs
+  obtain ⟨msSpec, hMsEq, _, hMsMax⟩ := micros_to_ms_spec now.micros
+  have hMsSame : msSpec = initMs := Library.ok_inj (hMsEq.symm.trans hMicros)
+  subst msSpec
+  obtain ⟨⟨larenas, link0, hArenas, hLinkNew, hLinkEq⟩, hNow, hTurn, hDue, hLDue, hArp,
+      _, _, _, hCast, ip0, ipCfg, limits, hLim, hValid, hIpNew, hIpCfg, hIpEq, hIpCfgEq, hIpNow⟩ :=
+    stack_new_set_loopback_parts medium linkAddr mtu1 linkSources ipv4Ids initMs caps.loopback hStackNew hSetLb
+  have hLink0Now : link0.now = 0#u64 :=
+    (link_new_initial_fields larenas medium linkAddr linkSources (UScalar.cast .U32 mtu1) link0 hLinkNew).2.2.2.2.2.2.2.2.1
+  refine
+    { devEq := rfl
+      nowEq := rfl
+      changedFalse := rfl
+      addressingNone := rfl
+      ifaceInvariants :=
+        { lastNowLeMax := by dsimp only; rw [hNow]; exact hMsMax
+          clockMicros := by dsimp only; rw [hNow]; exact hMicros
+          linkDue := by dsimp only; rw [hDue, hLDue, hArp, min_self] }
+      turnFirst := hTurn
+      isIpMedium := (stack_is_ip_medium_spec st1).1
+      own := fun up => stack_new_own medium linkAddr mtu1 linkSources ipv4Ids initMs caps.loopback
+        hStackNew hSetLb up
+      readback := ⟨caps, medium, linkAddr, mtu1, larenas, link0, limits, ip0, ipCfg,
+        hCaps, ⟨mtu0, hLinkOf⟩, hArenas, hLinkNew,
+        by dsimp only; rw [hNow]; exact hLinkEq,
+        fun hZero => by
+          dsimp only at hZero ⊢
+          rw [hLinkEq, ← hNow, hZero]
+          unfold LinkEffect.advancedLink LinkEffect.advancedNow
+          rw [Machines.callNow_of_lt (by simp [U64.max_eq]), hLink0Now]
+          simp only [lt_irrefl, ↓reduceIte]
+          cases link0
+          simp only at hLink0Now ⊢
+          subst hLink0Now
+          rfl,
+        rfl, hCast, hLim, hValid, hIpNew, hIpCfg, hIpEq, hIpCfgEq, hIpNow⟩ }
 
 /-- Direct projection of the concrete poll-entry interface invariants from
 `InterfaceOf::new`. -/

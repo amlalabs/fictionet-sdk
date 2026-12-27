@@ -29,7 +29,7 @@ structure PublicProfile.InitialModel (p : PublicProfile) {state : p.State} (star
   mtu : m.base.mtu = state.ifaceState.cx.device_ip_mtu
   /-- The device's IP MTU, or the most the arenas take. -/
   usedMtu : ∃ caps, p.driver.capabilities start.device = ok caps ∧
-    m.base.mtu.val = StackGlue.Poll.usedMtu p.R p.MB caps start.address
+    m.base.mtu.val = StackGlue.Poll.usedMtu p.R p.MB caps
   /-- The clock and the receive limit are the ones asked for. -/
   now : state.ifaceState.now = start.now
   receiveLimit : state.ifaceState.stack.link.receive_limit = start.receiveLimit

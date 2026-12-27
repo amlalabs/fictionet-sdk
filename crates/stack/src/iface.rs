@@ -118,27 +118,30 @@ const fn instant_to_ms(timestamp: Instant) -> u64 {
 }
 
 /// The medium, hardware address and IP MTU the stack takes for a device
-/// that can do `caps`, from the hardware address `address`.
+/// that can do `caps`, from the hardware address `address`. None for an
+/// Ethernet device without one: there IP datagrams go in Ethernet frames
+/// (RFC 894).
 const fn link_of(
     caps: crate::device::DeviceCapabilities,
     address: Option<[u8; 6]>,
-) -> (LinkMedium, [u8; 6], usize) {
+) -> Option<(LinkMedium, [u8; 6], usize)> {
     match (caps.medium, address) {
-        (Medium::Ethernet, Some(a)) => (
+        (Medium::Ethernet, Some(a)) => Some((
             LinkMedium::Ethernet,
             a,
             caps.max_transmission_unit
                 .saturating_sub(fictionet_layer_link::HEADER),
-        ),
-        _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
+        )),
+        (Medium::Ethernet, None) => None,
+        (Medium::Ip, _) => Some((LinkMedium::Ip, [0; 6], caps.max_transmission_unit)),
     }
 }
 
 impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// An interface on `device`, with no addresses: on Ethernet at the
     /// hardware address `address`. `None` when the stack refuses the device:
-    /// an IP MTU below 68 octets, or an all-zero or multicast Ethernet
-    /// address. The interface uses the device IP MTU up to the MTU its
+    /// an IP MTU below 68 octets, or on Ethernet no address, an all-zero or
+    /// a multicast one. The interface uses the device IP MTU up to the MTU its
     /// arenas take, [`arena_mtu(R, MB)`][arena_mtu].
     pub fn new<D: Device + ?Sized>(
         address: Option<[u8; 6]>,
@@ -149,7 +152,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         now: Instant,
     ) -> Option<Self> {
         let caps = device.capabilities();
-        let (medium, address, mtu) = link_of(caps, address);
+        let Some((medium, address, mtu)) = link_of(caps, address) else {
+            return None;
+        };
         let mtu = if mtu < arena_mtu(R, MB) {
             mtu
         } else {

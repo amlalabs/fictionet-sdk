@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.New
 import StackProofs.Effect.Iface.AddressingSame
 import Library
 
@@ -19,21 +20,8 @@ theorem iface_new_addresses {D : Type} {driver : device.Device D} {address : Opt
     (ran : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     s.cx.addressing = iface.Addressing.NONE ∧ s.cx.given_addrs = fictionet_layer_ip.given.GivenAddrs.NONE ∧
       s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE := by
-  unfold iface.InterfaceOf.new at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨⟨_, _, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨stack, _, ran⟩ := Library.bind_ok_inv ran
-  cases stack with
-  | none => cases (Prod.mk.inj (Library.ok_inj ran)).1
-  | some _ =>
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    cases Option.some.inj (Prod.mk.inj (Library.ok_inj ran)).1
-    exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl, _⟩ := iface_new_some_iff.mp ran
+  exact ⟨rfl, rfl, rfl⟩
 
 /-- `configure` writes the addressing it was given when the stack accepts it, and only that; when the
 stack refuses, the context stays. -/

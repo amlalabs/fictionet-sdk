@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.New
 import StackProofs.Top.Glue.PollConfigureLinkReplay
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollRankLowerIp
@@ -72,42 +73,32 @@ theorem iface_new_linkCalled {D : Type} {driver : device.Device D} {address sour
     {dev dev' : D} {now : time.Instant} {made : iface.InterfaceOf R MB}
     (ran : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some made, dev')) :
     LinkCalled .DEFAULT False made.stack.link := by
-  unfold iface.InterfaceOf.new at ran
-  pop ran
-  obtain ⟨⟨_, _, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  pop ran; pop ran; pop ran
-  obtain ⟨o, stacked, ran⟩ := Library.bind_ok_inv ran
-  cases o with
-  | none => cases (Library.ok_pair_inj ran).1
-  | some stack =>
-    obtain ⟨looped, loopback, ran⟩ := Library.bind_ok_inv ran
-    pop ran; pop ran
-    cases (Library.ok_pair_inj ran).1
-    rw [StackEffect.set_loopback_eq, ok.injEq] at loopback
-    subst loopback
-    change LinkCalled .DEFAULT False stack.link
-    rw [StackEffect.new_eq] at stacked
-    pop stacked; pop stacked
-    split at stacked
-    · cases Library.ok_inj stacked
-    · pop stacked
-      obtain ⟨o, linked, stacked⟩ := Library.bind_ok_inv stacked
+  obtain ⟨_, _, _, _, _, _, _, stack, _, _, _, _, _, _, _, stacked, loopback, _, rfl, _⟩ :=
+    StackEffect.iface_new_some_iff.mp ran
+  rw [StackEffect.set_loopback_eq, ok.injEq] at loopback
+  subst loopback
+  change LinkCalled .DEFAULT False stack.link
+  rw [StackEffect.new_eq] at stacked
+  pop stacked; pop stacked
+  split at stacked
+  · cases Library.ok_inj stacked
+  · pop stacked
+    obtain ⟨o, linked, stacked⟩ := Library.bind_ok_inv stacked
+    cases o with
+    | none => cases Library.ok_inj stacked
+    | some link =>
+      obtain ⟨o, _, stacked⟩ := Library.bind_ok_inv stacked
       cases o with
       | none => cases Library.ok_inj stacked
-      | some link =>
-        obtain ⟨o, _, stacked⟩ := Library.bind_ok_inv stacked
-        cases o with
-        | none => cases Library.ok_inj stacked
-        | some _ =>
-          obtain ⟨link1, advanced, stacked⟩ := Library.bind_ok_inv stacked
-          obtain ⟨⟨_, _⟩, configured, stacked⟩ := Library.bind_ok_inv stacked
-          cases Library.ok_inj stacked
-          refine stack_configure_keeps configured ?_
-          change LinkCalled .DEFAULT False link1
-          unfold link_layer at linked
-          pop linked
-          exact (LinkCalled.new linked).advance advanced
+      | some _ =>
+        obtain ⟨link1, advanced, stacked⟩ := Library.bind_ok_inv stacked
+        obtain ⟨⟨_, _⟩, configured, stacked⟩ := Library.bind_ok_inv stacked
+        cases Library.ok_inj stacked
+        refine stack_configure_keeps configured ?_
+        change LinkCalled .DEFAULT False link1
+        unfold link_layer at linked
+        pop linked
+        exact (LinkCalled.new linked).advance advanced
 
 #print axioms iface_configure_linkCalled
 #print axioms advance_time_link

@@ -186,7 +186,7 @@ def LinkMadeWith {D : Type} (driver : device.Device D) (address : Option (Std.Ar
   let config := fictionet_layer_link.memory.Config.DEFAULT
   ∃ caps mac deviceMtu arenas,
     driver.capabilities dev = ok caps ∧
-    iface.link_of caps address = ok (medium, mac, deviceMtu) ∧
+    iface.link_of caps address = ok (some (medium, mac, deviceMtu)) ∧
     fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays =
       ok arenas ∧
     cfg = _root_.Link.Calls.linkLayerConfig mac sources.nd (isIpMediumBool medium)

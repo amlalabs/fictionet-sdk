@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.New
 import LinkLayer.Top.HasIpv4Broadcasts
 import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollNativeGivenSetters
@@ -204,35 +205,19 @@ theorem bare_ip_loopback_configured_interface_quiet
     BareIpLoopbackStackQuiet after.stack ∧ after.now = stamp ∧ after.changed = false := by
   have hInit := iface_new_initial_facts bareIpLoopbackDevice none sources ports ipv4Ids _ _ stamp before newCall
   have hLastNow0 : before.stack.last_now = 0#u64 := by
-    have hNew := newCall
-    unfold iface.InterfaceOf.new at hNew
-    obtain ⟨caps0, _, h⟩ := Library.bind_ok_inv hNew
-    obtain ⟨⟨med0, addr0, _⟩, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨mtu1, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨initMs, hInstMs, h⟩ := Library.bind_ok_inv h
-    obtain ⟨oStack, hStackNew, h⟩ := Library.bind_ok_inv h
-    cases oStack with
-    | none =>
-      cases (Prod.mk.inj (Result.ok_injective h)).1
-    | some st0 =>
-      obtain ⟨st1, hSetLb, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      have hSome := (Prod.mk.inj (Result.ok_injective h)).1
-      have hStEq : before.stack = st1 :=
-        congrArg iface.InterfaceOf.stack (Option.some.inj hSome).symm
-      rw [hStEq]
-      have hMicros : fictionet_core.clock.micros_to_ms stamp.micros = ok initMs := by
-        unfold iface.instant_to_ms time.Instant.total_micros at hInstMs
-        simpa only [Std.bind_ok] using hInstMs
-      obtain ⟨msSpec, hMsEq, hMsVal, _⟩ := micros_to_ms_spec stamp.micros
-      have hInitZero : initMs = 0#u64 := by
-        have hEq : msSpec = initMs := Result.ok_injective (hMsEq.symm.trans hMicros)
-        subst hEq
-        exact UScalar.eq_of_val_eq (by rw [hMsVal, hZeroMs]; rfl)
-      have hParts := stack_new_set_loopback_parts med0 addr0 mtu1 sources ipv4Ids initMs caps0.loopback hStackNew hSetLb
-      exact hParts.2.1.trans hInitZero
+    obtain ⟨caps0, med0, addr0, _, _, mtu1, initMs, st0, st1, _, _, _, _, _, hInstMs, hStackNew, hSetLb, _, whole, _⟩ :=
+      StackEffect.iface_new_some_iff.mp newCall
+    rw [whole]
+    have hMicros : fictionet_core.clock.micros_to_ms stamp.micros = ok initMs := by
+      unfold iface.instant_to_ms time.Instant.total_micros at hInstMs
+      simpa only [Std.bind_ok] using hInstMs
+    obtain ⟨msSpec, hMsEq, hMsVal, _⟩ := micros_to_ms_spec stamp.micros
+    have hInitZero : initMs = 0#u64 := by
+      have hEq : msSpec = initMs := Result.ok_injective (hMsEq.symm.trans hMicros)
+      subst hEq
+      exact UScalar.eq_of_val_eq (by rw [hMsVal, hZeroMs]; rfl)
+    have hParts := stack_new_set_loopback_parts med0 addr0 mtu1 sources ipv4Ids initMs caps0.loopback hStackNew hSetLb
+    exact hParts.2.1.trans hInitZero
   obtain ⟨caps, medium, mac, n, arenas, link0, limits, ip0, ipCfg, capRead, linkOf, _,
     linkNew, _, linkZero, _, mtuVal, limitsRead, _, ipNew, cfgRun, ipEq, _, _⟩ := hInit.readback
   have capEq : caps = ⟨.Ip, 1500#usize, true⟩ := (Result.ok_injective capRead).symm
@@ -248,7 +233,7 @@ theorem bare_ip_loopback_configured_interface_quiet
   have nEq : n = 1500#usize := UScalar.eq_of_val_eq (mtuVal.symm.trans (congrArg UScalar.val hMtu0))
   subst n
   obtain ⟨_, linkCall⟩ := linkOf
-  have medEq : medium = .Ip := (congrArg Prod.fst (Result.ok_injective linkCall)).symm
+  have medEq : medium = .Ip := (link_of_picks linkCall).1
   have hLink0Eq : before.stack.link = link0 := linkZero hLastNow0
   have hNb : link0.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR :=
     (link_new_initial_fields arenas medium mac sources before.cx.device_ip_mtu link0 linkNew).2.2.2.2.2.1

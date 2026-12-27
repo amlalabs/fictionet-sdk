@@ -25,50 +25,66 @@ private theorem ports_into_stream (ports : fictionet_core.entropy.PortSource) :
     EntropyProofs.chacha20_computes ports.seed
   exact ⟨stream, by unfold fictionet_core.entropy.PortSource.into_stream; rw [EntropyProofs.new_spec]; exact run⟩
 
-/-- The IP MTU of a device: what its frames hold past the 14-octet Ethernet header, or, on bare IP or with no
-Ethernet address given, all of them. -/
-def deviceMtu (caps : device.DeviceCapabilities) (address : Option (Array U8 6#usize)) : Nat :=
-  match caps.medium, address with
-  | .Ethernet, some _ => caps.max_transmission_unit.val - 14
-  | _, _ => caps.max_transmission_unit.val
+/-- The IP MTU of a device: what its frames hold, on Ethernet past the 14-octet header. -/
+def deviceMtu (caps : device.DeviceCapabilities) : Nat :=
+  match caps.medium with
+  | .Ethernet => caps.max_transmission_unit.val - 14
+  | .Ip => caps.max_transmission_unit.val
 
 /-- The IP MTU the interface uses: the device's, up to what the arenas take. -/
-def usedMtu (R MB : Usize) (caps : device.DeviceCapabilities) (address : Option (Array U8 6#usize)) : Nat :=
-  min (deviceMtu caps address) (arenaMtu R MB)
+def usedMtu (R MB : Usize) (caps : device.DeviceCapabilities) : Nat :=
+  min (deviceMtu caps) (arenaMtu R MB)
 
 /-- The device, the hardware address and the interface's arenas suit each other. -/
 structure DeviceSuits (R MB : Usize) (caps : device.DeviceCapabilities) (address : Option (Array U8 6#usize)) :
     Prop where
+  /-- RFC 894: on an Ethernet, IP datagrams go in Ethernet frames, so the station has an address. -/
+  addressed : caps.medium = .Ethernet → address.isSome
   /-- RFC 791 section 3.2: every link carries 68 octets. -/
-  mtu : 68 ≤ usedMtu R MB caps address
+  mtu : 68 ≤ usedMtu R MB caps
   station : caps.medium = .Ethernet → ∀ a, address = some a → LinkEffect.StationAddress a
-  rooms : RoomsSuit (MB.val / 4) (IpEffect.dataIn R.val) (usedMtu R MB caps address)
+  rooms : RoomsSuit (MB.val / 4) (IpEffect.dataIn R.val) (usedMtu R MB caps)
 
-/-- The link `link_of` picks for a device and a hardware address. -/
+/-- `link_of` picks a link unless an Ethernet device comes with no address. -/
 theorem link_of_answers (caps : device.DeviceCapabilities) (address : Option (Array U8 6#usize)) :
-    ∃ medium mac mtu, iface.link_of caps address = ok (medium, mac, mtu) ∧ mtu.val = deviceMtu caps address ∧
-      (LinkEffect.isInvalidEthAddress medium mac = false ↔
-        (caps.medium = .Ethernet → ∀ a, address = some a → LinkEffect.StationAddress a)) := by
+    ∃ linked, iface.link_of caps address = ok linked ∧
+      (linked.isSome ↔ (caps.medium = .Ethernet → address.isSome)) ∧
+      ∀ medium mac mtu, linked = some (medium, mac, mtu) → mtu.val = deviceMtu caps ∧
+        (LinkEffect.isInvalidEthAddress medium mac = false ↔
+          (caps.medium = .Ethernet → ∀ a, address = some a → LinkEffect.StationAddress a)) := by
   unfold iface.link_of deviceMtu
   cases on : caps.medium <;> cases address
+  case Ethernet.none => exact ⟨none, rfl, by simp, fun _ _ _ no => nomatch no⟩
   case Ethernet.some a =>
-    refine ⟨_, _, _, by simp only [lift, Std.bind_ok]; rfl, ?_, by rw [LinkEffect.station_address_iff]; simp⟩
+    refine ⟨_, by simp only [lift, Std.bind_ok]; rfl, by simp, ?_⟩
+    rintro _ _ _ ⟨⟩
+    refine ⟨?_, by rw [LinkEffect.station_address_iff]; simp⟩
     rw [CodecMeaning.usize_sat_sub_val]
     unfold fictionet_layer_link.HEADER
     rfl
-  all_goals exact ⟨_, _, _, rfl, rfl, by simp [LinkEffect.isInvalidEthAddress]⟩
+  all_goals
+    refine ⟨_, rfl, by simp, ?_⟩
+    rintro _ _ _ ⟨⟩
+    exact ⟨rfl, by simp [LinkEffect.isInvalidEthAddress]⟩
 
-/-- The medium and the station `link_of` picks: Ethernet with the address given, or bare IP and no station when the
-device is no Ethernet or no address was given. -/
+/-- The medium and the station `link_of` picks: Ethernet with the address given, or bare IP and no station. -/
 theorem link_of_picks {caps : device.DeviceCapabilities} {address : Option (Array U8 6#usize)}
     {medium : fictionet_layer_link.Medium} {mac : Array U8 6#usize} {mtu : Usize}
-    (run : iface.link_of caps address = ok (medium, mac, mtu)) :
+    (run : iface.link_of caps address = ok (some (medium, mac, mtu))) :
     medium = (match caps.medium, address with | .Ethernet, some _ => .Ethernet | _, _ => .Ip) ∧
       mac = (match caps.medium, address with | .Ethernet, some a => a | _, _ => Array.repeat 6#usize 0#u8) := by
   unfold iface.link_of at run
   cases on : caps.medium <;> cases address <;>
-    simp only [on, lift, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run <;>
+    simp only [on, lift, Std.bind_ok, ok.injEq, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at run <;>
     exact ⟨run.1.symm, run.2.1.symm⟩
+
+/-- A link is picked on an Ethernet device only with an address. -/
+theorem link_of_addressed {caps : device.DeviceCapabilities} {address : Option (Array U8 6#usize)}
+    {link : fictionet_layer_link.Medium × Array U8 6#usize × Usize} (run : iface.link_of caps address = ok (some link)) :
+    caps.medium = .Ethernet → address.isSome := by
+  obtain ⟨_, run', addressed, _⟩ := link_of_answers caps address
+  cases Library.ok_inj (run.symm.trans run')
+  exact addressed.mp rfl
 
 /-- `InterfaceOf::new` always answers and leaves the device as it was. It makes an interface exactly when the
 device, the hardware address and the arenas suit each other, whatever the starting time; the interface starts at
@@ -78,16 +94,22 @@ theorem interface_new_answers {D : Type} {driver : device.Device D} {dev : D} {c
     (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant) :
     ∃ made, iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (made, dev) ∧
       (made.isSome ↔ DeviceSuits R MB caps address) ∧
-      ∀ s, made = some s → s.now = now ∧ s.cx.device_ip_mtu.val = usedMtu R MB caps address := by
+      ∀ s, made = some s → s.now = now ∧ s.cx.device_ip_mtu.val = usedMtu R MB caps := by
+  obtain ⟨linked, linkRun, isLinked, reads⟩ := link_of_answers caps address
+  unfold iface.InterfaceOf.new
+  simp only [capable, linkRun, Std.bind_ok]
+  obtain _ | ⟨medium, mac, mtu⟩ := linked
+  · exact ⟨none, rfl, ⟨fun is => absurd is (by simp), fun suits => isLinked.mpr suits.addressed⟩,
+      fun _ no => nomatch no⟩
+  obtain ⟨mtuVal, station⟩ := reads _ _ _ rfl
   obtain ⟨clock, clockRun, _, _⟩ := micros_to_ms_spec now.micros
   have converted : iface.instant_to_ms now = ok clock := by
     unfold iface.instant_to_ms time.Instant.total_micros
     rw [Std.bind_ok]
     exact clockRun
-  obtain ⟨medium, mac, mtu, linked, mtuVal, station⟩ := link_of_answers caps address
   obtain ⟨most, mostRun, mostVal⟩ := StackDifftest.arena_mtu_val R MB
   obtain ⟨used, usedRun, usedVal⟩ : ∃ used : Usize, (if mtu < most then ok mtu else ok most) = ok used ∧
-      used.val = usedMtu R MB caps address := by
+      used.val = usedMtu R MB caps := by
     unfold usedMtu
     rw [← mtuVal, ← mostVal]
     by_cases less : mtu < most
@@ -99,9 +121,8 @@ theorem interface_new_answers {D : Type} {driver : device.Device D} {dev : D} {c
   obtain ⟨stream, streamed⟩ := ports_into_stream ports
   rw [station, usedVal] at stackMade
   replace stackMade : made.isSome ↔ DeviceSuits R MB caps address :=
-    stackMade.trans ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
-  unfold iface.InterfaceOf.new
-  simp only [capable, linked, Std.bind_ok, Std.uncurry, mostRun, usedRun, converted, stackRun]
+    stackMade.trans ⟨fun ⟨a, b, c⟩ => ⟨isLinked.mp rfl, a, b, c⟩, fun ⟨_, a, b, c⟩ => ⟨a, b, c⟩⟩
+  simp only [Std.uncurry, mostRun, usedRun, converted, stackRun, Std.bind_ok]
   cases made with
   | none => exact ⟨none, rfl, stackMade, fun _ no => nomatch no⟩
   | some stack =>
@@ -125,7 +146,7 @@ theorem interface_new_some {D : Type} {R MB : Usize} {driver : device.Device D} 
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {now : time.Instant} {s : iface.InterfaceOf R MB}
     (run : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ caps, driver.capabilities dev = ok caps ∧ DeviceSuits R MB caps address ∧ dev' = dev ∧ s.now = now ∧
-      s.cx.device_ip_mtu.val = usedMtu R MB caps address := by
+      s.cx.device_ip_mtu.val = usedMtu R MB caps := by
   obtain ⟨caps, capable, _⟩ : ∃ caps, driver.capabilities dev = ok caps ∧ True := by
     unfold iface.InterfaceOf.new at run
     obtain ⟨caps, capable, _⟩ := Library.bind_ok_inv run
@@ -146,19 +167,20 @@ theorem standard_interface_constructor
     (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant)
     {caps : device.DeviceCapabilities} {medium : fictionet_layer_link.Medium} {mac : Array U8 6#usize}
     (capabilities : driver.capabilities dev = ok caps)
-    (linkConfig : iface.link_of caps address = ok (medium, mac, 1500#usize))
+    (linkConfig : iface.link_of caps address = ok (some (medium, mac, 1500#usize)))
     (valid : LinkEffect.isInvalidEthAddress medium mac = false) :
     ∃ (s : iface.InterfaceOf R0 MB0), iface.InterfaceOf.new R0 MB0 driver address sources ports ipv4Ids dev now = ok (some s, dev) ∧
       s.cx.device_ip_mtu = 1500#u32 := by
-  obtain ⟨_, _, _, linked, mtu, station⟩ := link_of_answers caps address
-  obtain ⟨rfl, rfl, rfl⟩ : _ ∧ _ ∧ _ := by simpa using Library.ok_inj (linkConfig.symm.trans linked)
-  have used : usedMtu R0 MB0 caps address = 1500 := by
+  obtain ⟨_, linked, isLinked, reads⟩ := link_of_answers caps address
+  cases Library.ok_inj (linkConfig.symm.trans linked)
+  obtain ⟨mtu, station⟩ := reads _ _ _ rfl
+  have used : usedMtu R0 MB0 caps = 1500 := by
     unfold usedMtu
     rw [← mtu]
     decide
   obtain ⟨made, run, suits, reads⟩ := interface_new_answers R0 MB0 capabilities address sources ports ipv4Ids now
   obtain ⟨s, rfl⟩ := Option.isSome_iff_exists.mp (suits.mpr
-    ⟨by rw [used]; decide, station.mp valid, by rw [used]; constructor <;> decide⟩)
+    ⟨isLinked.mp rfl, by rw [used]; decide, station.mp valid, by rw [used]; constructor <;> decide⟩)
   exact ⟨s, run, UScalar.eq_of_val_eq ((reads s rfl).2.trans used)⟩
 
 /-- Standard bare-IP capability values provide a public constructor witness

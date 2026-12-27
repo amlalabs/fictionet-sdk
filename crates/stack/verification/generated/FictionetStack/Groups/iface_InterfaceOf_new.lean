@@ -45,32 +45,36 @@ def iface.InterfaceOf.new
   Result ((Option (iface.InterfaceOf R MB)) × D)
   := do
   let caps ← deviceDeviceInst.capabilities device
-  let (medium, address1, mtu) ← iface.link_of caps address
-  let i ← arena_mtu R MB
-  let mtu1 ← if mtu < i
-               then ok mtu
-               else ok i
-  let i1 ← iface.instant_to_ms now
-  let o ← Stack.new R MB medium address1 mtu1 link_sources ipv4_ids i1
+  let o ← iface.link_of caps address
   match o with
   | none => ok (none, device)
-  | some stack =>
-    let stack1 ← Stack.set_loopback stack caps.loopback
-    let i2 ← lift (UScalar.cast .U32 mtu1)
-    let s ← fictionet_core.entropy.PortSource.into_stream ports
-    ok (some
-      {
-        now,
-        cx :=
-          {
-            addressing := iface.Addressing.NONE,
-            device_ip_mtu := i2,
-            ports := s,
-            given_addrs := fictionet_layer_ip.given.GivenAddrs.NONE,
-            given_routes := fictionet_layer_ip.given.GivenRoutes.NONE
-          },
-        changed := false,
-        stack := stack1
-      }, device)
+  | some t =>
+    let (medium, address1, mtu) := t
+    let i ← arena_mtu R MB
+    let mtu1 ← if mtu < i
+                 then ok mtu
+                 else ok i
+    let i1 ← iface.instant_to_ms now
+    let o1 ← Stack.new R MB medium address1 mtu1 link_sources ipv4_ids i1
+    match o1 with
+    | none => ok (none, device)
+    | some stack =>
+      let stack1 ← Stack.set_loopback stack caps.loopback
+      let i2 ← lift (UScalar.cast .U32 mtu1)
+      let s ← fictionet_core.entropy.PortSource.into_stream ports
+      ok (some
+        {
+          now,
+          cx :=
+            {
+              addressing := iface.Addressing.NONE,
+              device_ip_mtu := i2,
+              ports := s,
+              given_addrs := fictionet_layer_ip.given.GivenAddrs.NONE,
+              given_routes := fictionet_layer_ip.given.GivenRoutes.NONE
+            },
+          changed := false,
+          stack := stack1
+        }, device)
 
 end fictionet_stack
