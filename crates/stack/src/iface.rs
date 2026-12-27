@@ -356,7 +356,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Moves the interface's clock to `timestamp` and the socket table's with
     /// it, at the start of every poll: TCP socket calls run at the table's
-    /// clock.
+    /// clock, and TCP chooses its initial sequence numbers by the microsecond.
     #[inline]
     pub(crate) const fn advance_clocks<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
@@ -365,6 +365,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     ) -> Instant {
         let eff = self.advance_time(timestamp);
         socket_set.tcp.now = self.stack.last_now();
+        socket_set.tcp.host.set_micros(eff.total_micros() as u64);
         eff
     }
 

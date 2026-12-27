@@ -1044,7 +1044,7 @@ pub struct Incarnation {
     pub(crate) recv_cold: RecvCold,
     /// Congestion control algorithm selection and RFC 9438 CUBIC state.
     pub(crate) cc: Cc,
-    /// Millisecond clock at which the initial send sequence was selected.
+    /// Clock in microseconds at which the initial send sequence was selected.
     pub(crate) isn_chosen_at: u64,
     /// SND.MAX at the last retransmission timeout with data outstanding in
     /// this sequence space (the ISS before any): the check of the Lean
