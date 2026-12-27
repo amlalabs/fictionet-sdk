@@ -45,10 +45,17 @@ structure HandsUp (binding : ConnectedUdp) (incoming : Datagram (Slice U8)) (ctx
     ok (binding.inner_destination, binding.inner_source)
   tos : up.traffic_class = incoming.traffic_class
 
-/-- `receive` always answers. It hands a datagram up as `HandsUp` says. It hands
-nothing up only when the receive rules allow a discard, or the datagram is not
-one the binding's port takes, or IP classed it as other than one from a single
-host to this host alone. -/
+/-- When the binding may drop `incoming`, whose UDP octets `bytes` are: the receive
+rules allow a discard, or the datagram is not one the binding's port takes, or IP
+classed it as other than one from a single host to this host alone. -/
+def MayDrop (binding : ConnectedUdp) (incoming : Datagram (Slice U8)) (ctx : Udp.RecvCtx)
+    (bytes : List UInt8) : Prop :=
+  (∃ why, Udp.RejectAllowed ctx bytes why) ∨
+    (∀ d, Udp.Receive ctx bytes (.accept d) → ¬ (receivePortOf binding).Receives d) ∨
+    incoming.delivery ≠ .Unicast ∨ incoming.source_class ≠ .Unicast
+
+/-- `receive` always answers. It hands a datagram up as `HandsUp` says, and hands
+nothing up only when `MayDrop` holds. -/
 theorem connected_receive_rfc {binding : ConnectedUdp} (made : Made binding)
     (incoming : Datagram (Slice U8)) {source destination : fictionet_core.addresses.Address}
     {octets : Slice U8} {A : Udp.IpAddrs}
@@ -59,11 +66,7 @@ theorem connected_receive_rfc {binding : ConnectedUdp} (made : Made binding)
     ∃ answer, ConnectedUdp.receive binding incoming = ok answer ∧
       match answer with
       | some up => ∃ data d, HandsUp binding incoming ctx (octs octets.val) up data d
-      | none =>
-          (∃ why, Udp.RejectAllowed ctx (octs octets.val) why) ∨
-          (∀ d, Udp.Receive ctx (octs octets.val) (.accept d) →
-            ¬ (receivePortOf binding).Receives d) ∨
-          incoming.delivery ≠ .Unicast ∨ incoming.source_class ≠ .Unicast := by
+      | none => MayDrop binding incoming ctx (octs octets.val) := by
   intro ctx
   obtain ⟨limit, new, ran⟩ := made
   have ok_ends := UdpEffect.new_to_run ran

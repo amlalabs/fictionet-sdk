@@ -33,4 +33,15 @@ theorem arrive_error_udp {binding after : connected.ConnectedUdp} {now : U64}
   simp only [ran, bind_ok, uncurry_apply_pair]
   cases up <;> rfl
 
+/-- A datagram goes up when `receive` hands it up. The binding stays as it is. -/
+theorem arrive_datagram_udp {binding : connected.ConnectedUdp} {now : U64}
+    {incoming : Datagram (Slice U8)} {up : Option (Datagram (Slice U8))}
+    (ran : connected.ConnectedUdp.receive binding incoming = ok up) :
+    arrive binding now (.Upward (.Transport 17#u8 incoming)) = ok (match up with
+      | none => .Done
+      | some up => .Up (.Upward (.Transport binding.protocol up)), binding) := by
+  unfold arrive
+  simp only [ran, bind_ok]
+  cases up <;> rfl
+
 end UdpEffect
