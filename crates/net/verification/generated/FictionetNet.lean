@@ -235,6 +235,7 @@ public import FictionetNet.Groups.net_view_SocketsOn_Insts_CoreOpsDerefDerefMut_
 public import FictionetNet.Groups.net_view_Udp_status
 public import FictionetNet.Groups.net_view_Udp_options
 public import FictionetNet.Groups.net_view_Udp_peek
+public import FictionetNet.Groups.net_view_Udp_peek_options
 public import FictionetNet.Groups.net_view_Udp_peek_slice
 public import FictionetNet.Groups.net_view_Udp_set_options
 public import FictionetNet.Groups.net_view_Udp_take_error

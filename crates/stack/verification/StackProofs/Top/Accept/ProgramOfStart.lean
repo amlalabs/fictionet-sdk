@@ -87,7 +87,7 @@ theorem programOf_start {start : PublicNetStart p state} {s : Settings} (run : M
       unbound := fun _ _ => ⟨rfl, rfl⟩
       vacant := fun _ _ => ⟨rfl, rfl⟩
       permitted := fun _ mem => nomatch mem
-      next := fun _ _ h => nomatch h
+      next := fun _ shown => (shown rfl).elim
       drafted := fun _ => Nat.zero_le _
       limit := held.limit
       anyIp := held.anyIp

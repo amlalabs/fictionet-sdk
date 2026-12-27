@@ -151,8 +151,15 @@ impl ConnectedUdp {
     }
 
     /// Validates a datagram from the peer and lends its payload to the inner transport.
+    /// Beside it stand the octets of the IP options it came with, as they were
+    /// in its IPv4 header ("UDP MUST pass any IP option that it receives from
+    /// the IP layer transparently to the application layer", RFC 1122
+    /// 4.1.3.2): empty with none, and for IPv6, which has none.
     #[must_use]
-    pub fn receive<'a>(&self, incoming: Datagram<&'a [u8]>) -> Option<Datagram<&'a [u8]>> {
+    pub fn receive<'a>(
+        &self,
+        incoming: Datagram<&'a [u8]>,
+    ) -> Option<(Datagram<&'a [u8]>, &'a [u8])> {
         let (source, destination) = incoming.endpoints.addresses();
         if source != self.remote.address
             || destination != self.local.address
@@ -174,7 +181,11 @@ impl ConnectedUdp {
         let Some(endpoints) = endpoints(self.inner_destination, self.inner_source) else {
             return None;
         };
-        Some(Datagram {
+        let options = match source {
+            Address::V4(_) => incoming.datagram_options(),
+            Address::V6(_) => &[],
+        };
+        let datagram = Datagram {
             packet: received.data,
             start: 0,
             end: received.data.len() as u32,
@@ -189,7 +200,8 @@ impl ConnectedUdp {
             source_directed_broadcast: false,
             from_outside: incoming.from_outside,
             source_anycast: false,
-        })
+        };
+        Some((datagram, options))
     }
 
     /// The UDP header in front of one forwarded datagram, without touching
@@ -333,7 +345,7 @@ impl<'a> Takes<'a> for ConnectedUdp {
     fn arrive(&mut self, _now: u64, below: Self::Below) -> Arrival<Self::Above, Self::Refusal> {
         match below {
             Up::Upward(Upward::Transport { protocol: UDP, d }) => {
-                if let Some(d) = self.receive(d) {
+                if let Some((d, _)) = self.receive(d) {
                     return Arrival::Up(Up::Upward(Upward::Transport {
                         protocol: self.protocol,
                         d,

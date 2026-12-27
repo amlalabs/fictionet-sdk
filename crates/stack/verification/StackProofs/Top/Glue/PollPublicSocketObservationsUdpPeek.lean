@@ -108,6 +108,54 @@ theorem UdpPeekRead.of_run
   obtain rfl := Library.ok_inj (returned.symm.trans ran)
   exact read
 
+/-- `peek_options` returns for every handle. -/
+theorem udpSockets_peek_options_returns
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst) {table : UdpSocks}
+    (queues : UdpQueuesRead udp table) (handle : sockets.UdpHandle) :
+    ∃ answer, sockets.udp_calls.UdpSockets.peek_options udp table handle = ok answer ∧
+      UdpPeekOptionsRead udp table handle answer := by
+  obtain ⟨_, _, read⟩ := udpSockets_peek_returns entriesLaw storage queues handle
+  unfold sockets.udp_calls.UdpSockets.peek_options
+  cases read with
+  | stale refused => exact ⟨_, by simp only [refused, Std.bind_ok], .refused _ (.stale refused)⟩
+  | missing slot selected noRow =>
+    exact ⟨_, by simp only [selected, noRow, Std.bind_ok], .refused _ (.missing slot selected noRow)⟩
+  | empty slot entry row at_ nothing =>
+    obtain ⟨⟨held, _, _, view, _⟩, _⟩ := queues slot row at_.rowAt
+    obtain rfl : held = [] := List.length_eq_zero_iff.mp (by simpa [nothing] using view.len.symm)
+    exact ⟨_, by simp only [at_.selected, at_.rowAt, Std.bind_ok, front_none _ _ _ _ view],
+      .refused _ (.empty slot entry row at_ nothing)⟩
+  | datagram slot _ row m rest metas octets _ at_ held kind =>
+    obtain ⟨_, back, again, access⟩ := storage.rows.1 table.udp.rows slot
+    cases Library.ok_inj (again.symm.trans at_.rowAt)
+    have found : UdpHeadFound udp table handle slot row back m rest metas octets :=
+      ⟨at_.selected, at_.rowAt, access, held, kind⟩
+    simp only [at_.selected, at_.rowAt, Std.bind_ok, front_view _ _ _ _ held]
+    cases remote : m.remote with
+    | V4 _ =>
+      obtain ⟨lent, run, value⟩ := UdpLayerTop.options_lent
+        (mutM := udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
+        (mutP := udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst) held kind
+      exact ⟨_, by simp only [run, Std.bind_ok],
+        .datagram slot row back m rest metas octets lent found (by rw [remote]; exact value)⟩
+    | V6 _ =>
+      exact ⟨_, by simp only [lift, Std.bind_ok],
+        .datagram slot row back m rest metas octets (Array.to_slice (Std.Array.empty U8)) found (by rw [remote]; rfl)⟩
+
+/-- The same, from a literal call. -/
+theorem UdpPeekOptionsRead.of_run
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst) {table : UdpSocks}
+    (queues : UdpQueuesRead udp table) {handle : sockets.UdpHandle} {answer}
+    (ran : sockets.udp_calls.UdpSockets.peek_options udp table handle = ok answer) :
+    UdpPeekOptionsRead udp table handle answer := by
+  obtain ⟨_, returned, read⟩ := udpSockets_peek_options_returns entriesLaw storage queues handle
+  obtain rfl := Library.ok_inj (returned.symm.trans ran)
+  exact read
+
 /-- `peek_slice` returns for every handle and buffer. -/
 theorem udpSockets_peek_slice_returns
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst

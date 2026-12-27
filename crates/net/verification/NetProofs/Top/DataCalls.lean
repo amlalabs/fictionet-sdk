@@ -38,6 +38,7 @@ private theorem stream_meets : StreamMeets nativeData where
 
 private theorem datagrams_meet : DatagramsMeet nativeData where
   peek _ _ _ n _ _ names := (udp_peek_eq n names).trans (by rw [answerOf_eq, udpRecvError_eq]; rfl)
+  peekOptions _ _ _ n _ _ names := (udp_peek_options_eq n names).trans (by rw [answerOf_eq, udpRecvError_eq]; rfl)
   peekSlice _ _ _ n _ _ out names := (udp_peek_slice_eq n out names).trans (by rw [answerOf_eq, udpRecvError_eq]; rfl)
   recvFrom _ _ _ n _ _ out names := (udp_recv_from_eq n out names).trans (by rw [answerOf_eq, udpRecvError_eq]; rfl)
   recvFromWith _ _ _ _ _ call n _ _ read names :=

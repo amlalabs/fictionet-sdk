@@ -3,11 +3,13 @@ import DatagramsInterface.Effect.EndpointsAddresses
 import FictionetLayerUdp.Groups.connected_ConnectedUdp_receive
 import PzProofs
 import UdpLayer.Effect.Connected.AddressNe
+import UdpLayer.Effect.OptionsIn
 
 /-! # `ConnectedUdp::receive`, the one place proofs read it
 
 It takes a datagram from the remote UDP endpoint to the local one, and hands up
-its data as a datagram between the binding's logical endpoints. -/
+its data as a datagram between the binding's logical endpoints, with the IPv4
+options beside it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_udp fictionet_layer_udp.connected
@@ -64,20 +66,24 @@ theorem uncarried_datagram {incoming : Datagram (Slice U8)} {endpoints : Datagra
 /-- What `receive` answers, `endpoints` being those of a datagram between the
 binding's logical endpoints. -/
 inductive ReceiveRun (binding : ConnectedUdp) (incoming : Datagram (Slice U8))
-    (endpoints : DatagramEndpoints) : Option (Datagram (Slice U8)) → Prop
-  | accepted {read : datagram.Datagram} (accepts : Accepts binding incoming read) :
-      ReceiveRun binding incoming endpoints (some (uncarried incoming endpoints read.data))
+    (endpoints : DatagramEndpoints) : Option (Datagram (Slice U8) × Slice U8) → Prop
+  | accepted {read : datagram.Datagram} {options : Slice U8} (accepts : Accepts binding incoming read)
+      (beside : match binding.remote.address with
+        | .V4 _ => options_in incoming = ok options
+        | .V6 _ => options.val = []) :
+      ReceiveRun binding incoming endpoints (some (uncarried incoming endpoints read.data, options))
   | dropped (refuses : ∀ read, ¬ Accepts binding incoming read) :
       ReceiveRun binding incoming endpoints none
 
 theorem receive_effect {binding : ConnectedUdp} (incoming : Datagram (Slice U8))
     {endpoints : DatagramEndpoints} {invalid : Bool}
-    {read : core.result.Result datagram.Datagram datagram.Refusal}
+    {read : core.result.Result datagram.Datagram datagram.Refusal} {options : Slice U8}
     (paired : connected.endpoints binding.inner_destination binding.inner_source =
       ok (some endpoints))
     (judged : source_invalid binding.remote.address incoming = ok invalid)
     (parsed : datagram.read (DatagramsEffect.withinSlice incoming.packet
       (UScalar.cast .Usize incoming.start) (UScalar.cast .Usize incoming.end)) = ok read)
+    (lent : options_in incoming = ok options)
     (sums : ∀ d, read = .Ok d →
       ∃ holds, checksum_ok binding.remote.address binding.local.address d.octets = ok holds) :
     ∃ answer, ConnectedUdp.receive binding incoming = ok answer ∧
@@ -130,10 +136,17 @@ theorem receive_effect {binding : ConnectedUdp} (incoming : Datagram (Slice U8))
         exact ⟨_, ran.symm, .dropped fun other accepts => by
           grind [accepts.summed, unique other accepts]⟩
       | true =>
-        exact ⟨_, ran.symm, .accepted
+        have accepts : Accepts binding incoming read :=
           { addressed, unicast, one_source, valid_source := judged, parsed, summed
             from_port := by grind
-            to_port := by grind }⟩
+            to_port := by grind }
+        cases family : binding.remote.address with
+        | V4 _ =>
+          simp only [family, lent, bind_ok] at ran
+          exact ⟨_, ran.symm, .accepted accepts (by rw [family]; exact lent)⟩
+        | V6 _ =>
+          simp only [family, bind_ok] at ran
+          exact ⟨_, ran.symm, .accepted accepts (by rw [family]; rfl)⟩
   all_goals
     exact ⟨_, ran.symm, .dropped fun _ accepts => by
       grind [accepts.unicast, accepts.one_source]⟩

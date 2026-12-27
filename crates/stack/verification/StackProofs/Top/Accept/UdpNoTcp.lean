@@ -18,7 +18,7 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
 /-- A call on a UDP socket: one `TellsUdp` has an arm for. -/
 def onUdpSocket : ProgramCall → Bool
   | .udpAdd .. | .udpBind .. | .udpClose .. | .udpOptions .. | .udpSend .. | .udpRoom .. | .udpWritten ..
-  | .udpRoomGivenUp .. | .udpShown .. | .udpTaken .. | .udpError .. | .udpPermission .. => true
+  | .udpRoomGivenUp .. | .udpShown .. | .udpOptionsShown .. | .udpTaken .. | .udpError .. | .udpPermission .. => true
   | _ => false
 
 /-- **A call on the UDP table shows nothing of TCP.** -/

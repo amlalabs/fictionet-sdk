@@ -23,8 +23,8 @@ variable {p : PublicProfile} {before : p.State} {n : Nat} {r : Records} {m : Pub
 
 /-- If a RECEIVE on `slot` may give a datagram, the slot's queue is not empty, and it holds its octets at least. -/
 theorem ReceivableDatagram.queued (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (holds : HoldsSettings s m) {slot : Usize} {octets : List U8} {from_ : sockets.udp.UdpTo}
-    (may : ReceivableDatagram s r slot octets from_) {row : Socket p.U p.P} {queue : List Meta} {metas : Slice Meta}
+    (holds : HoldsSettings s m) {slot : Usize} {octets options : List U8} {from_ : sockets.udp.UdpTo}
+    (may : ReceivableDatagram s r slot octets options from_) {row : Socket p.U p.P} {queue : List Meta} {metas : Slice Meta}
     {stored : Slice U8}
     (at_ : p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
       before.sockets.udp.udp.rows slot = ok (some row))
@@ -32,7 +32,7 @@ theorem ReceivableDatagram.queued (reached : PublicReached p before m) (records 
       p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst row.rx queue metas stored) :
     row.rx.len > 0#usize ∧ octets.length ≤ (queue.map (·.len.val)).sum := by
   obtain ⟨_, _, held, calls, two, -, -, -, -, kept⟩ := may
-  obtain ⟨_, _, _, rfl, rfl⟩ := receive_items calls two
+  obtain ⟨_, _, _, rfl, rfl, rfl⟩ := receive_items calls two
   obtain ⟨q, _, state, _⟩ := reached.udp.aligned
   have past := crossed_udp reached records holds.udpFacts holds.udpStart
   have waits := receive_waits (q := q)

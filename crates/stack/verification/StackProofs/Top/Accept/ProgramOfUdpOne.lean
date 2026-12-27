@@ -26,7 +26,7 @@ structure UdpHandleOf (set : p.Sockets) (g : Program) (r : Records) (h : sockets
   unbound : g.port h = none → g.bound h = none ∧ g.permitted h = false
   permitted : h ∈ g.udps → ∀ slot : Usize, slot.val = h.row.val →
     g.permitted h = permittedAt slot (ordinaryIn r.udpLog) false
-  next : ∀ d, g.next h = some d → h ∈ g.udps ∧ UdpHeadIs set.udp h d
+  next : g.next h ≠ {} → h ∈ g.udps ∧ UdpShownIs set.udp h (g.next h)
   drafted : g.drafted h ≤ r.ended.length
 
 theorem UdpTableOf.at_ (table : UdpTableOf set g r) (h : sockets.UdpHandle) : UdpHandleOf set g r h where
@@ -119,12 +119,13 @@ theorem UdpTableOf.at_one (table : UdpTableOf set g r) (apart : ∀ h ∈ g.udps
       permitted := fun held slot place => by
         have held := one.held.mp held
         rw [(records slot (apart held slot place)).2, one.permitted]; exact was.permitted held slot place
-      next := fun d is_ => by
-        obtain ⟨held, head⟩ := was.next d (one.next.symm.trans is_)
+      next := fun is_ => by
+        rw [one.next] at is_ ⊢
+        obtain ⟨held, d, options, head, of_⟩ := was.next is_
         obtain ⟨e, old⟩ := was.held.mp held
         obtain ⟨-, ⟨es, read, at_⟩, tag⟩ := (names is e).mpr old
-        exact ⟨one.held.mpr held, head.grown ⟨es, e, read, at_, tag⟩ fun slot row place =>
-          queues slot row (apart held slot place)⟩
+        exact ⟨one.held.mpr held, d, options, head.grown ⟨es, e, read, at_, tag⟩ fun slot row place =>
+          queues slot row (apart held slot place), of_⟩
       drafted := by rw [one.drafted]; exact was.drafted.trans ended }
   exact {
     udps := fun h => (all h).held

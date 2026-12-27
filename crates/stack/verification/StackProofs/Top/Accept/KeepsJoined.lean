@@ -93,6 +93,7 @@ theorem keepsProgram {p : PublicProfile} {before after : p.State} {s : Settings}
   | udpRecv => apply keepsProgram_udpRecv
   | udpRecvSlice => apply keepsProgram_udpRecvSlice
   | udpPeek => apply keepsProgram_udpPeek
+  | udpPeekOptions => apply keepsProgram_udpPeekOptions
   | udpPeekSlice => apply keepsProgram_udpPeekSlice
   | _ => exact keepsProgram_reads _ rfl
 

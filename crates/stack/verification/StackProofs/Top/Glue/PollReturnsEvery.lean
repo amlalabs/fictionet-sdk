@@ -138,6 +138,7 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | udpStatus _ minted => exact reached.udpStatus_returns _ minted
   | udpOptions _ minted => exact PublicAsk.udpOptions_returns _ minted
   | udpPeek _ minted => exact reached.udpPeek_returns _ minted
+  | udpPeekOptions _ minted => exact reached.udpPeekOptions_returns _ minted
   | udpPeekSlice _ minted => exact reached.udpPeekSlice_returns _ minted _
 
 #print axioms PublicReached.other_calls_return

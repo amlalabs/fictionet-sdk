@@ -70,6 +70,7 @@ import StackProofs.Top.Glue.PollNetTraceStepUdpRecvSlice
 import StackProofs.Top.Glue.PollNetTraceStepUdpStatus
 import StackProofs.Top.Glue.PollNetTraceStepUdpOptions
 import StackProofs.Top.Glue.PollNetTraceStepUdpPeek
+import StackProofs.Top.Glue.PollNetTraceStepUdpPeekOptions
 import StackProofs.Top.Glue.PollNetTraceStepUdpPeekSlice
 
 /-! # Every public call steps from a reached state to a reached state
@@ -159,6 +160,7 @@ theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call 
   | udpStatus _ _ _ ran => exact PublicCall.udpStatus_steps reached ran
   | udpOptions _ _ _ ran => exact PublicCall.udpOptions_steps reached ran
   | udpPeek _ _ _ ran => exact PublicCall.udpPeek_steps reached ran
+  | udpPeekOptions _ _ _ ran => exact PublicCall.udpPeekOptions_steps reached ran
   | udpPeekSlice _ _ _ _ _ ran => exact PublicCall.udpPeekSlice_steps reached ran
 
 /-- Every public call has a step. -/

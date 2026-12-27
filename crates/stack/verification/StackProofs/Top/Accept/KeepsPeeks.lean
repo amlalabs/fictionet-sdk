@@ -6,14 +6,14 @@ import StackProofs.Top.Glue.PollTcpLookCases
 
 /-! # The step law for the calls that show without taking
 
-`KeepsProgram` for `udpMaxSizes` and for the five calls that show without taking: `tcpReadable`,
-`tcpPeek`, `tcpPeekSlice`, `udpPeek` and `udpPeekSlice`. The native state after such a call is the
+`KeepsProgram` for `udpMaxSizes` and for the six calls that show without taking: `tcpReadable`,
+`tcpPeek`, `tcpPeekSlice`, `udpPeek`, `udpPeekOptions` and `udpPeekSlice`. The native state after such a call is the
 state before it, but that `tcpPeekSlice` writes in the socket's entry how many octets it showed. The
 ledger changes in one part only: what was shown of the socket. That the octets of TCP now shown are
-what a RECEIVE may give is what `Tells` says of the call; that the datagram shown is the first in its
-queue is what the call read (UdpHeadShown.lean).
+what a RECEIVE may give is what `Tells` says of the call; that what is shown of a datagram is of the
+first in its queue is what the call read (UdpHeadShown.lean).
 
-Six of the calls of the step law, not a clause of the whole-stack statement. -/
+Seven of the calls of the step law, not a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -40,10 +40,10 @@ theorem ProgramOf.with_shown {state : p.State} {g : Program} {r : Records} (prog
     ahead
     given := program.given.frame rfl rfl rfl }
 
-/-- A ledger that differs in the datagrams shown, when each is the first in its queue. -/
+/-- A ledger that differs in what was shown of the next datagrams, when each is the first in its queue. -/
 theorem ProgramOf.with_next {state : p.State} {g : Program} {r : Records} (program : ProgramOf o s state g r)
-    (next' : sockets.UdpHandle → Option (List U8 × sockets.udp.UdpTo))
-    (holds : ∀ h d, next' h = some d → h ∈ g.udps ∧ UdpHeadIs state.sockets.udp h d) :
+    (next' : sockets.UdpHandle → NextDatagram)
+    (holds : ∀ h, next' h ≠ {} → h ∈ g.udps ∧ UdpShownIs state.sockets.udp h (next' h)) :
     ProgramOf o s state { g with next := next' } r :=
   { program with
     tcp := fun h e named => { program.tcp h e named with }
@@ -144,41 +144,50 @@ private theorem keeps_tcpShown {next : p.TcpTable} {call : PublicCall p before (
         · simpa [put, short] using RunAhead.mk ahead.fresh fun _ => runs stands octets rfl e nm' at_ has
       · simpa [put, here] using ahead
 
+/-- A read that leaves the first datagram of a UDP socket: the ledger stays, or has more of what was shown of it. -/
+private theorem keeps_udpRead {call : PublicCall p before before} (free : call.layerFree = true)
+    {h : sockets.UdpHandle} (minted : h.tag ≠ 0#u64)
+    (quiet : ∀ step : Step, step.call = shownBy call → step.noPoll ∧ (∀ asked, step.call ≠ .receiveLimit asked) ∧
+      (∀ on, step.call ≠ .anyIp on) ∧ step.givesNothing ∧ polls step.call = false)
+    (tells_ : ∀ {n m g told r addressing}, StandsWith o s n before m g r →
+      TellsUdp s r addressing [] [] g told (shownBy call) → told = g ∨ ∃ d options more,
+        UdpHeadIs before.sockets.udp h d options ∧ NextDatagram.Of more d.1 options d.2 ∧
+          told = { g with next := put g.next h more })
+    (quietDevice : ∀ step, StepOf call step → step.read = []) : KeepsProgram o s call := by
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  obtain ⟨rfl, rfl⟩ := saw.of_free free
+  obtain rfl := no_items read rfl
+  obtain ⟨noPoll, limit, anyIp, nothing, still⟩ := quiet step shown.said
+  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, still] using clock
+  have told_ := tells.2.1
+  rw [shown.said, show recordsSeen ([] : List (PublicObservation p)) [] = {} from rfl, Records.and_nothing] at told_
+  obtain rfl | ⟨d, options, more, head, of_, rfl⟩ := tells_ stands told_
+  · exact keeps_same rfl stands.reached stands.records stands.table stands.program shown (quietDevice step shown)
+      noPoll limit anyIp nothing
+  · refine keeps_same rfl stands.reached stands.records stands.table (stands.program.with_next _ fun k is => ?_) shown
+      (quietDevice step shown) noPoll limit anyIp nothing
+    by_cases here : k = h
+    · subst here
+      exact ⟨stands.program.udp_head_held minted head, d, options, head, by simpa [put] using of_⟩
+    · simpa [put, here] using stands.program.next k (by simpa [put, here] using is)
+
 /-- A call that shows a datagram of a UDP socket. -/
 private theorem keeps_udpShown {call : PublicCall p before before} (free : call.layerFree = true)
     {h : sockets.UdpHandle} {most : Nat}
     {answer : core.result.Result (List U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError}
     (names : shownBy call = .udpShown h most answer)
     (minted : h.tag ≠ 0#u64)
-    (head : ∀ m, PublicReached p before m → ∀ d, answer = .Ok d → UdpHeadIs before.sockets.udp h d)
+    (head : ∀ m, PublicReached p before m → ∀ d, answer = .Ok d → ∃ options, UdpHeadIs before.sockets.udp h d options)
     (quietDevice : ∀ step, StepOf call step → step.read = []) : KeepsProgram o s call := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
-  obtain ⟨rfl, rfl⟩ := saw.of_free free
-  obtain rfl := no_items read rfl
-  have said : step.call = .udpShown h most answer := shown.said.trans names
-  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, polls] using clock
-  have told_ := tells.2.1
-  rw [said, show recordsSeen ([] : List (PublicObservation p)) [] = {} from rfl, Records.and_nothing] at told_
-  have quiet : step.noPoll ∧ (∀ asked, step.call ≠ .receiveLimit asked) ∧ (∀ on, step.call ≠ .anyIp on) ∧
-      step.givesNothing := by
-    simp [Step.noPoll, Step.givesNothing, said]
+  refine keeps_udpRead free minted (fun step is => by simp [Step.noPoll, Step.givesNothing, polls, is.trans names])
+    (@fun _ _ g _ _ _ stands told_ => ?_) quietDevice
+  rw [names] at told_
   cases answer with
-  | Err e =>
-    obtain rfl : told = g := told_.2.2.1
-    exact keeps_same rfl stands.reached stands.records stands.table stands.program shown (quietDevice step shown)
-      quiet.1 quiet.2.1 quiet.2.2.1 quiet.2.2.2
-  | Ok shown_ =>
-    obtain ⟨octets, from_⟩ := shown_
-    obtain ⟨-, -, -, -, -, rfl⟩ := told_
-    refine keeps_same rfl stands.reached stands.records stands.table (stands.program.with_next _ ?_) shown
-      (quietDevice step shown)
-      quiet.1 quiet.2.1 quiet.2.2.1 quiet.2.2.2
-    intro k d is
-    by_cases here : k = h
-    · subst here
-      have here := head _ stands.reached d (congrArg _ (by simpa [put] using is))
-      exact ⟨stands.program.udp_head_held minted here, here⟩
-    · exact stands.program.next k d (by simpa [put, here] using is)
+  | Err e => exact .inl told_.2.2.1
+  | Ok d =>
+    obtain ⟨options, head⟩ := head _ stands.reached d rfl
+    exact .inr ⟨d, options, { g.next h with datagram := some d }, head,
+      ⟨fun _ is => (Option.some.inj is).symm, (stands.program.udp_shown_of head).2⟩, told_.2.2.2.2⟩
 
 /-- The first run that a look read lies before the end of the ring. -/
 private theorem StandsWith.looked_runs {n : Nat} {m : PublicModel p} {g : Program} {r : Records}
@@ -243,6 +252,21 @@ theorem keepsProgram_udpPeek (handle : sockets.UdpHandle) (minted : handle.tag �
     obtain ⟨_, _, _, onDevice⟩ := shown.device
     exact onDevice.1
 
+theorem keepsProgram_udpPeekOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
+    (answer : core.result.Result (Slice U8) sockets.udp.UdpRecvError)
+    (ran : sockets.udp_calls.UdpSockets.peek_options p.udp before.sockets.udp handle = ok answer) :
+    KeepsProgram o s (PublicCall.udpPeekOptions (p := p) (before := before) handle minted answer ran) := by
+  refine keeps_udpRead rfl minted (fun step is => by simp [Step.noPoll, Step.givesNothing, polls, is, shownBy])
+    (@fun _ _ g _ _ _ stands told_ => ?_) fun _ shown => ?_
+  · cases answer with
+    | Err _ => exact .inl told_.2.2.1
+    | Ok lent =>
+      obtain ⟨d, options, head, is⟩ := udpPeekOptions_head stands.reached ran rfl
+      exact .inr ⟨d, options, { g.next handle with options := some lent.val }, head,
+        ⟨(stands.program.udp_shown_of head).1, fun _ same => (Option.some.inj same).symm.trans is⟩, told_.2.2.2⟩
+  · obtain ⟨_, _, _, onDevice⟩ := shown.device
+    exact onDevice.1
+
 theorem keepsProgram_udpPeekSlice (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
     (answer : core.result.Result (Usize × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (filled : Slice U8)
     (ran : sockets.udp_calls.UdpSockets.peek_slice p.udp before.sockets.udp handle out = ok (answer, filled)) :
@@ -256,6 +280,7 @@ theorem keepsProgram_udpPeekSlice (handle : sockets.UdpHandle) (minted : handle.
 #print axioms keepsProgram_tcpPeek
 #print axioms keepsProgram_tcpPeekSlice
 #print axioms keepsProgram_udpPeek
+#print axioms keepsProgram_udpPeekOptions
 #print axioms keepsProgram_udpPeekSlice
 
 end StackAccept

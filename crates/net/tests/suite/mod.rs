@@ -77,6 +77,7 @@ mod udp_no_source_address;
 mod udp_path_mtu;
 mod udp_permission_broadcast;
 mod udp_reassembly_room;
+mod udp_received_options;
 mod udp_reserve_change;
 mod udp_send_declined;
 mod udp_send_length;

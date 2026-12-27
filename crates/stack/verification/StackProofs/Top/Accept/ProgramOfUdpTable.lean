@@ -30,7 +30,7 @@ structure UdpTableOf (set : p.Sockets) (g : Program) (r : Records) : Prop where
     g.permitted h = permittedAt slot (ordinaryIn r.udpLog) false
   vacant : ∀ slot : Usize, (∀ h ∈ g.udps, slot.val ≠ h.row.val) →
     boundAt slot (udpCalls (ordinaryIn r.udpLog)) = none ∧ permittedAt slot (ordinaryIn r.udpLog) false = false
-  next : ∀ h d, g.next h = some d → h ∈ g.udps ∧ UdpHeadIs set.udp h d
+  next : ∀ h, g.next h ≠ {} → h ∈ g.udps ∧ UdpShownIs set.udp h (g.next h)
   drafted : ∀ h, g.drafted h ≤ r.ended.length
 
 theorem ProgramOf.udpTable {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r : Records}

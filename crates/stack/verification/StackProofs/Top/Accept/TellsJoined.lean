@@ -63,6 +63,7 @@ theorem tellsCall_joined {p : PublicProfile} {before after : p.State} {s : Setti
   | udpSendWritten => exact tellsCall_udpSendWritten addresses ..
   | giveUpUdpRoom => exact tellsCall_giveUpUdpRoom ..
   | udpPeek => exact tellsCall_udpPeek ..
+  | udpPeekOptions => exact tellsCall_udpPeekOptions ..
   | udpPeekSlice => exact tellsCall_udpPeekSlice ..
   | udpRecv => exact tellsCall_udpRecv ..
   | udpRecvSlice => exact tellsCall_udpRecvSlice ..

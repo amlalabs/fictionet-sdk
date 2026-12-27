@@ -143,10 +143,13 @@ private theorem Tells.sameUdp {step : Step} (tells : Tells o s r more g told ste
     | Ok _ => obtain ⟨-, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, nofun, fun _ => rfl⟩
     | Err _ => exact same udp.2.2.2
   | udpShown _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, -, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
+    | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
+    | Err _ => exact same udp.2.2.1
+  | udpOptionsShown _ answer => cases answer with
+    | Ok _ => obtain ⟨-, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same udp.2.2.1
   | udpTaken _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
+    | Ok _ => obtain ⟨-, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same udp.2.2.1
   | udpError _ answer => cases answer with
     | Ok _ => obtain ⟨-, -, -, -, rfl⟩ := udp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩

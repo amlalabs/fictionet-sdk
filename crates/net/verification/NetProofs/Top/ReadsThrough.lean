@@ -66,6 +66,10 @@ private theorem through_meets : ReadsThroughMeet nativeReads where
     obtain ⟨view, back, lent, same, reads⟩ := udp_mut_peek n names
     simp only [nativeReads, lent, Std.bind_ok, Std.uncurry, reads, same, udp_peek_eq n names, answerOf_eq,
       udpRecvError_eq, Std.bind_assoc, lentBy, showing]
+  udpPeekOptions _ _ bound n _ _ names := by
+    obtain ⟨view, back, lent, same, reads⟩ := udp_mut_peek_options n names
+    simp only [nativeReads, lent, Std.bind_ok, Std.uncurry, reads, same, udp_peek_options_eq n names, answerOf_eq,
+      udpRecvError_eq, Std.bind_assoc, lentBy, showing]
   udpPeekSlice _ _ bound n _ _ out names := by
     obtain ⟨view, back, lent, same, reads⟩ := udp_mut_peek_slice n out names
     simp only [nativeReads, lent, Std.bind_ok, Std.uncurry, reads, same, udp_peek_slice_eq n out names, answerOf_eq,

@@ -60,7 +60,7 @@ theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : Publi
   | readMedium | readReceiveLimit | readReassemblyTimeout | readAnyIp | hasGroup4 | hasGroup6 | udpMaxSizes
   | tcpStatus | tcpOptions | tcpReadable | tcpPeek | closeUdp | setUdpOptions
   | takeUdpError | udpSendSlice | udpSendRoom | udpSendWritten | giveUpUdpRoom | udpRecv | udpRecvSlice | udpStatus
-  | udpOptions | udpPeek | udpPeekSlice => exact .refl _
+  | udpOptions | udpPeek | udpPeekOptions | udpPeekSlice => exact .refl _
 
 /-- A public call that is not a poll leaves the clock of the TCP table where it was. -/
 theorem tcpClock_kept {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)

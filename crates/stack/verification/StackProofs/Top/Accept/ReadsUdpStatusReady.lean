@@ -19,8 +19,8 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g 
 private theorem waits (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
     (ran : sockets.udp_calls.UdpSockets.status p.udp before.sockets.udp handle = ok (.Ok status))
     {slot : Usize} {port : U16}
-    (bound : g.port handle = some (slot, port)) {octets : List U8} {from_ : sockets.udp.UdpTo}
-    (may : ReceivableDatagram s r slot octets from_) :
+    (bound : g.port handle = some (slot, port)) {octets options : List U8} {from_ : sockets.udp.UdpTo}
+    (may : ReceivableDatagram s r slot octets options from_) :
     status.can_recv = true ∧ octets.length ≤ status.recv_queue.val := by
   have isOpen := udpStatusOf_isOpen stands.reached stands.program stands.names minted ran
   cases UdpStatusObserved.of_run p.storage.udpEntries p.storage.udpLayer stands.reached.udpQueuesRead ran with
@@ -32,21 +32,21 @@ private theorem waits (stands : StandsWith o s n before m g r) (minted : handle.
 
 theorem udpStatusOf_ready (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
     (ran : sockets.udp_calls.UdpSockets.status p.udp before.sockets.udp handle = ok (.Ok status)) :
-    status.can_recv = true ↔ ∃ slot port octets from_, g.port handle = some (slot, port) ∧
-      ReceivableDatagram s r slot octets from_ := by
-  refine ⟨fun shows => ?_, fun ⟨_, _, _, _, bound, may⟩ => (waits stands minted ran bound may).1⟩
+    status.can_recv = true ↔ ∃ slot port octets options from_, g.port handle = some (slot, port) ∧
+      ReceivableDatagram s r slot octets options from_ := by
+  refine ⟨fun shows => ?_, fun ⟨_, _, _, _, _, bound, may⟩ => (waits stands minted ran bound may).1⟩
   cases UdpStatusObserved.of_run p.storage.udpEntries p.storage.udpLayer stands.reached.udpQueuesRead ran with
   | missing => cases shows
   | socket _ _ row _ _ _ _ _ _ _ _ at_ =>
     have some_ : row.rx.len > 0#usize := of_decide_eq_true shows
     obtain ⟨_, _, _, _, _, head⟩ := udp_head_found stands.reached at_ (by scalar_tac)
     obtain ⟨port, bound⟩ := udp_head_bound stands stands.names minted head
-    exact ⟨_, port, _, _, bound, receivable_head stands minted head⟩
+    exact ⟨_, port, _, _, _, bound, receivable_head stands minted head⟩
 
 theorem udpStatusOf_readable (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
     (ran : sockets.udp_calls.UdpSockets.status p.udp before.sockets.udp handle = ok (.Ok status)) (slot : Usize)
-    (port : U16) (octets : List U8) (from_ : sockets.udp.UdpTo) (bound : g.port handle = some (slot, port))
-    (may : ReceivableDatagram s r slot octets from_) : octets.length ≤ status.recv_queue.val :=
+    (port : U16) (octets options : List U8) (from_ : sockets.udp.UdpTo) (bound : g.port handle = some (slot, port))
+    (may : ReceivableDatagram s r slot octets options from_) : octets.length ≤ status.recv_queue.val :=
   (waits stands minted ran bound may).2
 
 #print axioms udpStatusOf_ready

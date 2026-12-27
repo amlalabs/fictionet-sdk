@@ -35,7 +35,7 @@ private theorem keeps_taken {slot : Usize} {row : Socket p.U p.P} {back : Option
     (record : ∃ record, UdpRecvTaken p.udp before.sockets.udp handle record ∧ seen = record.seen)
     (read : UdpItemsOf (PublicObservation.udps seen) items)
     (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow) (taken : told = { g with next := put g.next handle none }) :
+    (clock : TcpClock g step tcpNow) (taken : told = { g with next := put g.next handle {} }) :
     ProgramOf o s (before.withUdp (udpRowPut before.sockets.udp back { row with rx := rx' }))
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
@@ -82,7 +82,7 @@ theorem keepsProgram_udpRecv (handle : sockets.UdpHandle) (minted : handle.tag �
   cases answer with
   | Ok _ =>
     obtain ⟨_, _, _, _, _, _, _, _, head, popped, rfl, -, -⟩ := native
-    exact keeps_taken stands saw shown rfl minted head popped record read tells clock told_.2.2.2.2
+    exact keeps_taken stands saw shown rfl minted head popped record read tells clock told_.2.2.2
   | Err _ =>
     obtain ⟨_, rfl, rfl⟩ := record
     have entries : now.entries = before.sockets.udp.entries := by cases native <;> rfl
@@ -105,7 +105,7 @@ theorem keepsProgram_udpRecvSlice (handle : sockets.UdpHandle) (minted : handle.
   cases answer with
   | Ok _ =>
     obtain ⟨_, _, _, _, _, _, _, _, head, popped, rfl, -, -⟩ := native
-    exact keeps_taken stands saw shown rfl minted head popped record read tells clock told_.2.2.2.2
+    exact keeps_taken stands saw shown rfl minted head popped record read tells clock told_.2.2.2
   | Err why =>
     obtain ⟨_, rfl, rfl⟩ := record
     obtain rfl := no_items read rfl

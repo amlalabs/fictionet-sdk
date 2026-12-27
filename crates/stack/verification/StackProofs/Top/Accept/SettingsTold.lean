@@ -86,11 +86,15 @@ theorem Tells.kept {o : Offsets} {s : Settings} {r more : Records} {g told : Pro
     · rcases tu.2.2.1 with same | same <;> exact (congrArg Program.kept same :).trans rfl
   case udpShown h most answer =>
     rcases answer with ⟨octets, from_⟩ | e
-    · exact (congrArg Program.kept tu.2.2.2.2.2 :).trans rfl
+    · exact (congrArg Program.kept tu.2.2.2.2 :).trans rfl
+    · exact (congrArg Program.kept tu.2.2.1 :).trans rfl
+  case udpOptionsShown h answer =>
+    rcases answer with shown | e
+    · exact (congrArg Program.kept tu.2.2.2 :).trans rfl
     · exact (congrArg Program.kept tu.2.2.1 :).trans rfl
   case udpTaken h most answer =>
     rcases answer with ⟨octets, from_⟩ | e
-    · exact (congrArg Program.kept tu.2.2.2.2 :).trans rfl
+    · exact (congrArg Program.kept tu.2.2.2 :).trans rfl
     · exact (congrArg Program.kept tu.2.2.1 :).trans rfl
   case udpPermission h on done =>
     cases on <;> cases done

@@ -20,7 +20,7 @@ STATED SO FAR: the calls whose native code calls no layer and takes no device (`
 the peeks, the two wake reads, `addTcp`, `drawPort`, `setRoutes`, `setUdpOptions` and the three
 `takeâ€¦` calls. They saw nothing, and the model stays. Sixteen of them call no function of a layer at
 all. The others read a layer through a function that returns no state (`tcpStatus`, `tcpReadable`,
-`tcpPeek`, `tcpPeekSlice`, `udpStatus`, `udpPeek`, `udpPeekSlice`, `udpMaxSizes`, `readMedium`,
+`tcpPeek`, `tcpPeekSlice`, `udpStatus`, `udpPeek`, `udpPeekOptions`, `udpPeekSlice`, `udpMaxSizes`, `readMedium`,
 `readReceiveLimit`, `readHardwareAddr`, `readReassemblyTimeout`, `readAnyIp`, `hasGroup4`, `hasGroup6`),
 or return an interface whose stack is the one before (`pollAt`, `pollDelay`). `tcpPeekSlice` also notes in the
 socket's entry how many octets it showed, which no layer holds. None of these reads is a
@@ -81,7 +81,7 @@ def PublicCall.layerFree {before after : p.State} : PublicCall p before after â†
   | .addTcp .. | .takeTcpIcmpError .. | .takeAbandoned ..
   | .tcpStatus .. | .tcpOptions .. | .tcpReadable .. | .tcpPeek .. | .tcpPeekSlice ..
   | .setUdpOptions .. | .takeUdpError ..
-  | .udpStatus .. | .udpOptions .. | .udpPeek .. | .udpPeekSlice .. => true
+  | .udpStatus .. | .udpOptions .. | .udpPeek .. | .udpPeekOptions .. | .udpPeekSlice .. => true
   | _ => false
 
 /-- What the answer of a poll tells: a socket changed, or no frame was read. `poll_maintenance` has none. -/
