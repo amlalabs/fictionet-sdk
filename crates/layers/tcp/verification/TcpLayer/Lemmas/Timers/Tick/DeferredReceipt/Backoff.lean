@@ -396,7 +396,7 @@ theorem deferred_backoff_branch
     have retryLe : row.retrans.retry_since.val ≤ now.val :=
       clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le entryTimes o origin
     have unexpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit hS hm hft hntw
-      (hrec.waits hm hft hiss (by rw [huna]) (by rw [huna]; omega)) (hRel.no_wire_close_entries hR hm hmem)
+      (hrec.waits hm hft hiss (by rw [huna]) (by rw [huna]; omega) htr0) (hRel.no_wire_close_entries hR hm hmem)
       idle.1 idle.2.1 ⟨hret, hretFar⟩
     obtain ⟨hok', hno', hproto'⟩ := deferred_backoff_ok hm hft hntw hiss huna hdef
       hS.retrans_limits_wf hrec horig retryLe (hps.imp id (fun h0 => h0.trans hle))

@@ -702,7 +702,7 @@ def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
         else max (min (row.retrans.retry_since.val + row.user_timeout_ms.val) seq.FAR.val)
           (TcpEffect.resendUntil row).val
     else
-      min (row.retrans.retry_since.val + row.user_timeout_ms.val) seq.FAR.val
+      min ((TcpEffect.undeliveredSince row).val + row.user_timeout_ms.val) seq.FAR.val
   else if row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val then
     max (min (row.last_heard.val + row.user_timeout_ms.val) seq.FAR.val)
         (min (row.keep_alive_from.val + TcpEffect.fullMs (min row.rtt.rto.val seq.FAR.val)) seq.FAR.val)

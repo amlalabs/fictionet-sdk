@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.IdleProbeFar
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
@@ -64,10 +65,12 @@ theorem arm_idle_congestion {B E : Type}
   rw [TcpEffect.arm_idle_eq] at h
   obtain rfl := ok_inj h; rfl
 
-/-- An armed, unheld retransmission timer with no flight belongs to the first deferred handover. -/
-def ArmedFirstHandoff {B E : Type} (row : conn.Conn B E) : Prop :=
-  row.send.una = row.send.max → row.timers.retransmit ≠ seq.FAR →
+/-- With no flight, an armed, unheld retransmission timer belongs to the first deferred
+handover, and without one the probe clock is off. -/
+structure QuietClocks {B E : Type} (row : conn.Conn B E) : Prop where
+  handoff : row.send.una = row.send.max → row.timers.retransmit ≠ seq.FAR →
     row.ecn.timer_hold = false → row.retrans.first_handoff = .Deferred
+  probe : TcpLayerTopRowRecovery.IdleProbeFar row
 
 /-- The idle rearm reads whether the send still waits for delivery and where that wait began. -/
 structure SentUserClock {B E : Type} (before after : conn.Conn B E) (now : U64) : Prop where
@@ -75,13 +78,21 @@ structure SentUserClock {B E : Type} (before after : conn.Conn B E) (now : U64) 
   keeps : TcpEffect.undelivered before = true → after.retrans.retry_since = before.retrans.retry_since
   starts : TcpEffect.undelivered after = true → ¬ TcpEffect.undelivered before = true →
     after.retrans.retry_since = now
+  since : HasFourTuple before.state → TcpEffect.undelivered after = true →
+    TcpEffect.undeliveredSince after = now ∨ TcpEffect.undeliveredSince after = seq.FAR ∨
+      TcpEffect.undelivered before = true ∧
+        TcpEffect.undeliveredSince after = TcpEffect.undeliveredSince before
 
 theorem sent_user_clock {B E : Type} {before after self5 : conn.Conn B E}
     {endSeq now : U64} {plan : output.Plan}
-    (armed : ArmedFirstHandoff before)
+    (quiet : QuietClocks before)
     (ordered : before.send.una.val ≤ before.send.max.val)
     (seqLe : plan.seq.val ≤ before.send.max.val)
     (una : after.send.una = before.send.una)
+    (iss : after.send.iss = before.send.iss)
+    (window : after.send.window = before.send.window)
+    (probe : after.retrans.probe_since = before.retrans.probe_since ∨
+      before.retrans.probe_since = seq.FAR ∧ after.retrans.probe_since = now)
     (maxSent : after.send.max.val = max endSeq.val before.send.max.val)
     (innerUna : self5.send.una = before.send.una)
     (innerTimer : self5.timers.retransmit = before.timers.retransmit)
@@ -102,14 +113,15 @@ theorem sent_user_clock {B E : Type} {before after self5 : conn.Conn B E}
   have flight (more : before.send.una.val < max endSeq.val before.send.max.val) :
       TcpEffect.undelivered after = true :=
     TcpEffect.undelivered_of_outstanding (by rw [una, maxSent]; exact more)
-  refine ⟨?_, ?_, ?_⟩
-  · intro waiting
-    rcases TcpEffect.undelivered_iff.mp waiting with outstanding | deferred
-    · exact flight (outstanding.trans_le (Nat.le_max_right _ _))
-    · by_cases grew : before.send.max.val < endSeq.val
-      · exact flight ((ordered.trans_lt grew).trans_le (Nat.le_max_left _ _))
-      · exact TcpEffect.undelivered_iff.mpr (.inr ((markerKept (Nat.le_of_not_lt grew)).trans deferred))
-  · intro waiting
+  have idle (new : ¬ TcpEffect.undelivered before = true) :
+      before.send.una = before.send.max ∧ before.retrans.first_handoff = .None := by
+    refine ⟨UScalar.eq_of_val_eq (Nat.le_antisymm ordered (Nat.le_of_not_lt fun h =>
+      new (TcpEffect.undelivered_of_outstanding h))), ?_⟩
+    cases mark : before.retrans.first_handoff with
+    | None => rfl
+    | Deferred => exact (new (TcpEffect.undelivered_iff.mpr (.inr mark))).elim
+  have keeps (waiting : TcpEffect.undelivered before = true) :
+      after.retrans.retry_since = before.retrans.retry_since := by
     refine (clock.2 ?_).trans innerClock
     rintro ⟨_, fresh, _, empty⟩
     rw [innerHandoff] at fresh
@@ -118,13 +130,9 @@ theorem sent_user_clock {B E : Type} {before after self5 : conn.Conn B E}
     · rw [empty] at outstanding
       exact Nat.lt_irrefl _ outstanding
     · cases fresh.symm.trans deferred
-  · intro waiting new
-    have empty : before.send.una = before.send.max := UScalar.eq_of_val_eq
-      (Nat.le_antisymm ordered (Nat.le_of_not_lt (fun h => new (TcpEffect.undelivered_of_outstanding h))))
-    have fresh : before.retrans.first_handoff = .None := by
-      cases mark : before.retrans.first_handoff with
-      | None => rfl
-      | Deferred => exact (new (TcpEffect.undelivered_iff.mpr (.inr mark))).elim
+  have starts (waiting : TcpEffect.undelivered after = true) (new : ¬ TcpEffect.undelivered before = true) :
+      after.retrans.retry_since = now := by
+    obtain ⟨empty, fresh⟩ := idle new
     have grow : before.send.max.val < endSeq.val := by
       rcases TcpEffect.undelivered_iff.mp waiting with outstanding | deferred
       · rw [una, maxSent, empty] at outstanding
@@ -135,12 +143,22 @@ theorem sent_user_clock {B E : Type} {before after self5 : conn.Conn B E}
       · exact .inl stopped
       · cases held : before.ecn.timer_hold with
         | true => exact .inr rfl
-        | false => exact (conn.FirstHandoff.noConfusion (fresh.symm.trans (armed empty stopped held)))
+        | false => exact (conn.FirstHandoff.noConfusion (fresh.symm.trans (quiet.handoff empty stopped held)))
     apply clock.1
     refine ⟨fun eq => ?_, innerHandoff.trans fresh, by rw [innerTimer, innerHold]; exact timer,
       empty.symm.trans innerUna.symm⟩
     rw [eq] at grow
     exact Nat.not_lt.mpr seqLe grow
+  refine ⟨fun waiting => ?_, keeps, starts, fun four waiting => ?_⟩
+  · rcases TcpEffect.undelivered_iff.mp waiting with outstanding | deferred
+    · exact flight (outstanding.trans_le (Nat.le_max_right _ _))
+    · by_cases grew : before.send.max.val < endSeq.val
+      · exact flight ((ordered.trans_lt grew).trans_le (Nat.le_max_left _ _))
+      · exact TcpEffect.undelivered_iff.mpr (.inr ((markerKept (Nat.le_of_not_lt grew)).trans deferred))
+  · have off (new : ¬ TcpEffect.undelivered before = true) (shut : before.send.window = 0#u64) :=
+      quiet.probe four (idle new).1 (.inl ⟨shut, (idle new).2⟩)
+    unfold TcpEffect.undeliveredSince
+    grind
 
 open Classical in
 theorem userTimeoutDeadline_noncl {B E : Type} (row : conn.Conn B E)
@@ -156,7 +174,7 @@ theorem userTimeoutDeadline_noncl {B E : Type} (row : conn.Conn B E)
           else if TcpEffect.resendLeft row then min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
             else max (min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
               (TcpEffect.resendUntil row).val
-        else min (row.incarnation.retrans.retry_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+        else min ((TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
         max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
           (min (row.incarnation.keep_alive_from.val + TcpEffect.fullMs (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)

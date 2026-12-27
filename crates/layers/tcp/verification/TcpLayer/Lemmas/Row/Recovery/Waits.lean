@@ -1,4 +1,4 @@
-import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Stall
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.WaitsAgree
 
@@ -7,7 +7,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.WaitsAgree
 open Aeneas Aeneas.Std
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv
+open TcpLayerTopInv TcpLayerTopTimersTickDeferredReceipt
 
 set_option autoImplicit false
 
@@ -15,34 +15,84 @@ variable {deviceMtu : Aeneas.Std.U32}
 
 namespace TcpLayerTopRowRecovery
 
-theorem RowRecovery.waits {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (recovery : RowRecovery row inc) (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+variable {Bf Rn Secret : Type}
+  {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+  {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+  {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+  {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+  {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+  {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+
+/-- The log is in the zero-window regime just when the row counts its wait from a probe. -/
+private theorem zeroWindowRegime_iff (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (four : HasFourTuple row.state) (open_ : row.state ≠ .TimeWait) (issUna : row.send.iss.val ≤ row.send.una.val)
+    (unaMax : row.send.una.val ≤ row.send.max.val)
+    (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
+      inc.start.isReopened staleOffer handedOff cookie) :
+    zeroWindowRegime inc.agreed (proj (entries inc.log)) = true ↔
+      row.send.window = 0#u64 ∧ row.send.iss.val < row.send.una.val := by
+  by_cases syn : row.send.una = row.send.iss
+  · have unacked : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
+      rcases unaMax.lt_or_eq with sent | all
+      · exact (matched.synAcked_false_iff four issUna sent).mpr syn
+      · exact (synAcked_false_iff_una_eq_iss matched four issUna (UScalar.eq_of_val_eq all) trace).mpr syn
+    simp [zeroWindowRegime, unacked, syn]
+  · have acked : row.send.iss.val < row.send.una.val :=
+      issUna.lt_of_ne fun same => syn (UScalar.eq_of_val_eq same.symm)
+    exact (zeroWindowRegime_iff_window_zero matched four open_ issUna unaMax syn).trans (and_iff_left acked).symm
+
+theorem RowRecovery.waits (recovery : RowRecovery row inc) (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (four : HasFourTuple row.state) (issUna : row.send.iss.val ≤ row.send.una.val)
     (unaMax : row.send.una.val ≤ row.send.max.val)
-    (flight : row.send.max.val - row.send.una.val ≤ 1073741826) :
+    (flight : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
+      inc.start.isReopened staleOffer handedOff cookie) :
     TcpLayerTopTimersTickRow.WaitsAgree row inc := by
-  by_cases sent : row.send.una.val < row.send.max.val
-  · obtain ⟨position, since, count⟩ := recovery.retrans_origin_sync four sent
-    exact .of_outstanding sent position since count
-  have all : row.send.una = row.send.max := UScalar.eq_of_val_eq (by omega)
-  obtain ⟨put, none_⟩ := recovery.handoff_sync four all
+  have empty := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four issUna unaMax flight
+  have handoff := (recovery.deferred_origin four).non_live_no_handoff
   constructor
   · intro waiting
-    obtain ⟨o, origin, seq, time, position, count⟩ := put ((TcpEffect.undelivered_iff.mp waiting).resolve_left sent)
-    exact ⟨position, by simp [ordinaryRtoStallSince, origin, seq, time, Option.filter_some], count⟩
+    have open_ : row.state ≠ .TimeWait := fun closing => by
+      rcases TcpEffect.undelivered_iff.mp waiting with sent | put
+      · exact sent.ne (congrArg UScalar.val (matched.tw_una_max closing))
+      · exact nomatch (handoff (.inr (.inr closing))).symm.trans put
+    have shut := zeroWindowRegime_iff matched four open_ issUna unaMax trace
+    by_cases sent : row.send.una.val < row.send.max.val
+    · obtain ⟨position, since, count⟩ := recovery.retrans_origin_sync four sent
+      have probe := (matched.retrans_sync four sent).2.1
+      refine ⟨position, ?_, count⟩
+      unfold rtoStallSince TcpEffect.undeliveredSince
+      grind
+    · have all : row.send.una = row.send.max := UScalar.eq_of_val_eq (by omega)
+      have put := (TcpEffect.undelivered_iff.mp waiting).resolve_left sent
+      obtain ⟨o, origin, seq, time, position, count⟩ := (recovery.handoff_sync four all).1 put
+      have probe := (recovery.deferred_origin four).idle_probe_sync four all put o origin
+      refine ⟨position, ?_, count⟩
+      unfold TcpEffect.undeliveredSince
+      by_cases closed : row.send.window = 0#u64 ∧ row.send.iss.val < row.send.una.val
+      · have acked : row.send.una ≠ row.send.iss := fun same => closed.2.ne (congrArg UScalar.val same.symm)
+        have none_ : (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 = none := by
+          rw [ite_eq_right sent] at empty
+          rw [← (matched.snd_sync four (closed.2.trans_le unaMax)).2.1]
+          exact congrArg Prod.snd (probeTransmissions_zero_of_earliest_none _ trace.events_ok empty)
+        rw [ite_eq_left ⟨acked, closed.1⟩] at probe
+        rw [rtoStallSince, ite_eq_left (shut.mpr closed), rtoProbeSince, origin]
+        simp only [Option.filter_some, seq, beq_self_eq_true, ↓reduceIte, Option.bind_some, none_]
+        grind
+      · left
+        rw [rtoStallSince, ite_eq_right (closed ∘ shut.mp), ite_eq_right closed]
+        simp [ordinaryRtoStallSince, origin, seq, time]
   · intro idle
+    have sent : ¬ row.send.una.val < row.send.max.val := fun sent =>
+      Bool.eq_false_iff.mp idle (TcpEffect.undelivered_of_outstanding sent)
     have quiet : row.retrans.first_handoff = .None := by
       cases held : row.retrans.first_handoff with
       | None => rfl
       | Deferred => exact absurd (TcpEffect.undelivered_iff.mpr (.inr held)) (Bool.eq_false_iff.mp idle)
-    have empty := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four issUna unaMax flight
     rw [ite_eq_right sent] at empty
     unfold earliestRtoPosition
-    rw [none_ quiet, show earliestOutstanding inc.agreed (proj (entries inc.log)) = none from empty]
+    rw [(recovery.handoff_sync four (UScalar.eq_of_val_eq (by omega))).2 quiet,
+      show earliestOutstanding inc.agreed (proj (entries inc.log)) = none from empty]
     rfl
 
 end TcpLayerTopRowRecovery

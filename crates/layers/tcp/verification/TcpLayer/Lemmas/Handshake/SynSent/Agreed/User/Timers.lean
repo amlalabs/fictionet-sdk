@@ -207,6 +207,6 @@ theorem userTimeoutExpiredAt_noProc (a a' : Agreed) {pre : List (Entry Message)}
   unfold userTimeoutExpiredAt
   simp only [probesAnswered_noProc a a' h, earliestRtoPosition_noProc a a' h,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' (proj pre),
-    retransmissionTimeouts_noProc a a' h, ordinaryRtoStallSince_noProc a a' h]
+    retransmissionTimeouts_noProc a a' h, rtoStallSince_noProc a a' h]
 
 end TcpLayerTopHandshakeSynSentAgreedUserTimers

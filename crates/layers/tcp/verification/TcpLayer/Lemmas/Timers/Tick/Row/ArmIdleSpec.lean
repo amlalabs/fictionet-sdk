@@ -347,7 +347,7 @@ def idleUtAtFar {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
      row.incarnation.send.iss.val < row.incarnation.send.una.val) ∧
   ¬ (TcpEffect.halfOpenPassive row = true ∧ row.incarnation.retrans.retransmissions = 0#u8) ∧
   TcpEffect.undelivered row = true ∧
-  row.settings.user_timeout_ms.val ≤ now.val - row.incarnation.retrans.retry_since.val
+  row.settings.user_timeout_ms.val ≤ now.val - (TcpEffect.undeliveredSince row).val
 
 /-! ## 7. RFC helpers for `earliestOutstanding` and `idle_due` -/
 

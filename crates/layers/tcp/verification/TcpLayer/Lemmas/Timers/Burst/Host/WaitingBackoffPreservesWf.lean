@@ -523,7 +523,7 @@ theorem retransmit_timeout_idle_ok {B E : Type}
     (h10 : c_res.incarnation.send.window = row.incarnation.send.window)
     (h11 : c_res.settings.user_timeout_ms = row.settings.user_timeout_ms)
     (h12 : c_res.incarnation.probe_answered = row.incarnation.probe_answered)
-    (h13 : c_res.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since)
+    (h13 : TcpEffect.undeliveredSince c_res = TcpEffect.undeliveredSince row)
     (hho_same : TcpEffect.halfOpenPassive c_res = TcpEffect.halfOpenPassive row)
     (hno_ho : TcpEffect.halfOpenPassive row = false ∨ row.settings.user_timeout_ms = seq.FAR) :
     IdleDeadlineOk c_res := by
@@ -739,8 +739,9 @@ theorem waiting_backoff_preserves_wf {B E : Type}
     have huntil : TcpEffect.resendUntil armed = TcpEffect.resendUntil pending :=
       TcpEffect.resendUntil_congr retxSame rfl
     have hwait : TcpEffect.undelivered armed = TcpEffect.undelivered pending := rfl
+    have since : TcpEffect.undeliveredSince armed = TcpEffect.undeliveredSince pending := rfl
     unfold userTimeoutDeadline
-    simp only [armed, conn.Conn.timers, hho, hleft, huntil, hwait]
+    simp only [armed, conn.Conn.timers, hho, hleft, huntil, hwait, since]
   have idleOk : IdleDeadlineOk armed := by
     refine ⟨idleRead, ?_, ?_, ?_, fun _ => iss⟩
     · rw [kaDeadline_eq_keepAliveDeadline]

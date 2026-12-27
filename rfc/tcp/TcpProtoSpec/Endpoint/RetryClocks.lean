@@ -103,8 +103,8 @@ theorem earliestRtoPosition_snoc_lowerDeferred (a : Agreed) (tr : List (Entry Me
   simp [earliestRtoPosition, proj_snoc_lowerDeferred, hflight,
     deferredRtoOrigin_snoc_lowerDeferred a tr t y syn hflight horigin]
 
-/-- The clock of ordinary retransmission and of the user timeout. It includes the
-time spent waiting for the first send. -/
+/-- The clock of ordinary retransmission. It includes the time spent waiting for
+the first send. -/
 def ordinaryRtoStallSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option Nat :=
   let deferred := (deferredRtoOrigin a tr).filter (fun origin => origin.seq == y)
   (deferred.map (·.time)).or (stalledSince a tr y)
@@ -156,7 +156,8 @@ theorem first_deferred_send_clocks (a : Agreed) (tr : List (Entry Message))
     rw [physical]
     simp [stream, position]
 
-/-- The active stall clock for a timeout-count profile. -/
+/-- The active stall clock, of R1, of R2 and of the user timeout. In the
+zero-window regime it runs from the first unanswered probe (MUST-37). -/
 def rtoStallSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option Nat :=
   if zeroWindowRegime a (proj tr) then rtoProbeSince a tr y
   else ordinaryRtoStallSince a tr y

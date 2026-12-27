@@ -455,37 +455,37 @@ probe with `No`. -/
 private theorem tup_probe (self5 : conn.Conn B E) (plan : output.Plan)
     (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
     (run : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc = ok tup) :
-    ((tupToConn tup).incarnation.retrans.probe_since = seq.FAR →
-      self5.incarnation.retrans.probe_since = seq.FAR) ∧
+    ((tupToConn tup).incarnation.retrans.probe_since = self5.incarnation.retrans.probe_since ∨
+      self5.incarnation.retrans.probe_since = seq.FAR ∧ (tupToConn tup).incarnation.retrans.probe_since = now) ∧
     ((tupToConn tup).incarnation.probe_answered = .Yes →
       self5.incarnation.probe_answered = .Yes) := by
   unfold sentTupStep at run
   split at run
   · obtain ⟨rto, _, run⟩ := bind_ok_inv run
     obtain ⟨t1, ht1, run⟩ := bind_ok_inv run
-    have marker : ((tupToConn t1).incarnation.retrans.probe_since = seq.FAR →
-          self5.incarnation.retrans.probe_since = seq.FAR) ∧
+    have marker : ((tupToConn t1).incarnation.retrans.probe_since = self5.incarnation.retrans.probe_since ∨
+          self5.incarnation.retrans.probe_since = seq.FAR ∧ (tupToConn t1).incarnation.retrans.probe_since = now) ∧
         ((tupToConn t1).incarnation.probe_answered = .Yes →
           self5.incarnation.probe_answered = .Yes) := by
       split at ht1
       · obtain ⟨largest, _, ht1⟩ := bind_ok_inv ht1
         simp only [lift, bind_ok] at ht1
         obtain ⟨self6, hs6, ht1⟩ := bind_ok_inv ht1
-        have m6 : (self6.incarnation.retrans.probe_since = seq.FAR →
-              self5.incarnation.retrans.probe_since = seq.FAR) ∧
+        have m6 : (self6.incarnation.retrans.probe_since = self5.incarnation.retrans.probe_since ∨
+              self5.incarnation.retrans.probe_since = seq.FAR ∧ self6.incarnation.retrans.probe_since = now) ∧
             (self6.incarnation.probe_answered = .Yes →
               self5.incarnation.probe_answered = .Yes) := by
           split at hs6
           · exact TcpLayerTopTimersEmitSent.sent_cold_probe iR iM eR eM
               { self5 with incarnation.send_cold.largest_flight_segment := largest } self6 plan
               prev_max end1 now hs6
-          · obtain rfl := ok_inj hs6; exact ⟨id, id⟩
+          · obtain rfl := ok_inj hs6; exact ⟨.inl rfl, id⟩
         obtain ⟨⟨_, _⟩, _, ht1⟩ := bind_ok_inv ht1
         simp only [uncurry_apply_pair] at ht1
         obtain rfl := ok_inj ht1
         exact m6
       · obtain rfl := ok_inj ht1
-        exact ⟨id, id⟩
+        exact ⟨.inl rfl, id⟩
     rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17,
       x18, x19, x20, x21, x22, x23, _, x24, x25, _, x26, x27, x28, x29, x30, x44, x31, x32, x33, x34, x35,
       _, x36b, rl1, x38, x39, x40, x41, x42, x43, isnChosenAt, x45, x46, x47, x48, x49, x50, x51, x52, x53,
@@ -516,7 +516,7 @@ private theorem tup_probe (self5 : conn.Conn B E) (plan : output.Plan)
     rw [hps2]
     exact marker
   · obtain rfl := ok_inj run
-    exact ⟨id, id⟩
+    exact ⟨.inl rfl, id⟩
 
 /-- The steps of `Conn::sent` after the retry block start the probe clock only from `FAR` and
 only answer a probe with `No`. -/
@@ -524,22 +524,22 @@ private theorem after_tuple_probe (before sent : conn.Conn B E) (plan : output.P
     (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
     (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle
       timerChanged = ok sent) :
-    (sent.incarnation.retrans.probe_since = seq.FAR →
-      before.incarnation.retrans.probe_since = seq.FAR) ∧
+    (sent.incarnation.retrans.probe_since = before.incarnation.retrans.probe_since ∨
+      before.incarnation.retrans.probe_since = seq.FAR ∧ sent.incarnation.retrans.probe_since = now) ∧
     (sent.incarnation.probe_answered = .Yes → before.incarnation.probe_answered = .Yes) := by
   unfold sentAfterTuple at remainder
   obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
-  have coldKept : (coldRow.incarnation.retrans.probe_since = seq.FAR →
-        before.incarnation.retrans.probe_since = seq.FAR) ∧
+  have coldKept : (coldRow.incarnation.retrans.probe_since = before.incarnation.retrans.probe_since ∨
+        before.incarnation.retrans.probe_since = seq.FAR ∧ coldRow.incarnation.retrans.probe_since = now) ∧
       (coldRow.incarnation.probe_answered = .Yes → before.incarnation.probe_answered = .Yes) := by
     split at coldRun
     · split at coldRun
       · split at coldRun
         · exact TcpLayerTopTimersEmitSent.sent_cold_probe iR iM eR eM before coldRow plan
             prevMax endSeq now coldRun
-        · obtain rfl := ok_inj coldRun; exact ⟨id, id⟩
-      · obtain rfl := ok_inj coldRun; exact ⟨id, id⟩
-    · obtain rfl := ok_inj coldRun; exact ⟨id, id⟩
+        · obtain rfl := ok_inj coldRun; exact ⟨.inl rfl, id⟩
+      · obtain rfl := ok_inj coldRun; exact ⟨.inl rfl, id⟩
+    · obtain rfl := ok_inj coldRun; exact ⟨.inl rfl, id⟩
   obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
   obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
   simp only [uncurry_apply_pair] at tail
@@ -576,8 +576,8 @@ private theorem after_tuple_probe (before sent : conn.Conn B E) (plan : output.P
 only from `FAR`, and a probe is only ever answered `No`. -/
 theorem sent_probe_cases (now : U64) (old sent : conn.Conn B E) (built : output.Built)
     (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
-    (sent.incarnation.retrans.probe_since = seq.FAR →
-      old.incarnation.retrans.probe_since = seq.FAR) ∧
+    (sent.incarnation.retrans.probe_since = old.incarnation.retrans.probe_since ∨
+      old.incarnation.retrans.probe_since = seq.FAR ∧ sent.incarnation.retrans.probe_since = now) ∧
     (sent.incarnation.probe_answered = .Yes → old.incarnation.probe_answered = .Yes) := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
@@ -593,7 +593,7 @@ theorem sent_probe_cases (now : U64) (old sent : conn.Conn B E) (built : output.
     tuple tupleRun
   rw [retry5] at t1
   rw [answered5] at t2
-  exact ⟨fun h => t1 (a1 h), fun h => t2 (a2 h)⟩
+  exact ⟨by grind, fun h => t2 (a2 h)⟩
 
 /-- **`Conn::sent` on the R1 reported mark**: a send that starts a stall from nothing
 outstanding with no deferred first handoff and the timer stopped or held clears it; a send with

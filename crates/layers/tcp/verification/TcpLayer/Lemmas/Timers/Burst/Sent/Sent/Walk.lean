@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Timers.Burst.Rows.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Burst.Rows.ArmIdleWithFar
 import TcpLayer.Lemmas.Timers.Burst.Rows.TickIfNotDeferredBurstLe
 import TcpLayer.Lemmas.Emit.Sent.Handoff
+import TcpLayer.Lemmas.Emit.Sent.StallNative
 import TcpLayer.Lemmas.Timers.Burst.Sent.ColdTail
 import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentIdleFacts
 import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentStep6Idle
@@ -92,7 +93,7 @@ theorem sent_walk {B E : Type}
      (c.incarnation.state ≠ .TimeWait → c.settings.keep_alive_ms = seq.FAR ∨ 1 ≤ c.settings.keep_alive_ms.val) →
      (c.incarnation.state ≠ .TimeWait → c.settings.user_timeout_ms = seq.FAR ∨ 1 ≤ c.settings.user_timeout_ms.val) →
      IdleDeadlineOk c →
-     ArmedFirstHandoff c →
+     QuietClocks c →
      PlanFacts c built.plan →
      (c.incarnation.state = .SynReceived → c.incarnation.send.fin = .None → (built.plan.flags &&& arrive.FIN) = 0#u8) →
      SentRowProgress now c c1 built.plan) := by
@@ -332,11 +333,22 @@ theorem sent_walk {B E : Type}
       rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
     have tupleHandoff := TcpLayerTopRowEmitRecords.tup_handoff iR iM eR eM self5 built.plan
       end1 c.incarnation.send.max now tc1 tup tupleRun
+    have hc1_rt : c1.incarnation.retrans = c_pre6.incarnation.retrans := by
+      obtain ⟨hc1_eq, hs7_e, _, _, _, _⟩ := sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
+      have hs6_rt : self6.incarnation.retrans = c_pre6.incarnation.retrans := by
+        cases idle
+        · simp only [Bool.false_eq_true, ↓reduceIte] at hs6_op; obtain rfl := ok_inj hs6_op; rfl
+        · simp only [↓reduceIte] at hs6_op; rw [TcpEffect.arm_idle_eq] at hs6_op; obtain rfl := ok_inj hs6_op; rfl
+      rw [hc1_eq, hs7_e, hs6_rt]
+    have probeClock := (TcpLayerTopRowEmitRecords.sent_probe_cases iR iM eR eM now c c1 built hsent_run).1
+    rw [hc1_rt] at probeClock
     have userClock : SentUserClock c c_pre6 now :=
       sent_user_clock armed huna_max hpf.seq_le_max
         (by
           change c_pre6.incarnation.send.una = c.incarnation.send.una
           rw [cp_snd, s5_una])
+        ((congrArg conn.Sending.iss cp_snd).trans s5_iss)
+        ((congrArg conn.Sending.window cp_snd).trans s5_win) probeClock
         (by
           change c_pre6.incarnation.send.max.val = max end1.val c.incarnation.send.max.val
           rw [cp_snd, s5_max, hmax1_v])
@@ -375,13 +387,6 @@ theorem sent_walk {B E : Type}
           exact hc1_ho.symm.trans hho_c1)
         (by
           obtain ⟨_, hrt_c1⟩ := sent_halfOpen_retrans iR iM eR eM c c1 built now hsent_run hno_fin
-          obtain ⟨hc1_eq, hs7_e, _, _, _, _⟩ := sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
-          have hs6_rt : self6.incarnation.retrans = c_pre6.incarnation.retrans := by
-            cases idle
-            · simp only [Bool.false_eq_true, ↓reduceIte] at hs6_op; obtain rfl := ok_inj hs6_op; rfl
-            · simp only [↓reduceIte] at hs6_op; rw [TcpEffect.arm_idle_eq] at hs6_op; obtain rfl := ok_inj hs6_op; rfl
-          have hc1_rt : c1.incarnation.retrans = c_pre6.incarnation.retrans := by
-            rw [hc1_eq, hs7_e, hs6_rt]
           rwa [hc1_rt] at hrt_c1)
         (by
           have htm_tup := htup_all.2.1.1

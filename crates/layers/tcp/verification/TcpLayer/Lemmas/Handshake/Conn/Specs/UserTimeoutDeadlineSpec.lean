@@ -171,7 +171,7 @@ private theorem ut_body_eq {B E : Type} (c : conn.Conn B E) (hfar : c.settings.u
           else if TcpEffect.resendLeft c then min (c.incarnation.retrans.retry_since.val + c.settings.user_timeout_ms.val) seq.FAR.val
             else max (min (c.incarnation.retrans.retry_since.val + c.settings.user_timeout_ms.val) seq.FAR.val)
               (TcpEffect.resendUntil c).val
-        else min (c.incarnation.retrans.retry_since.val + c.settings.user_timeout_ms.val) seq.FAR.val
+        else min ((TcpEffect.undeliveredSince c).val + c.settings.user_timeout_ms.val) seq.FAR.val
       else if c.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.incarnation.probes_unanswered.val then
         max (min (c.incarnation.last_heard.val + c.settings.user_timeout_ms.val) seq.FAR.val)
             (min (c.incarnation.keep_alive_from.val + TcpEffect.fullMs (min c.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)

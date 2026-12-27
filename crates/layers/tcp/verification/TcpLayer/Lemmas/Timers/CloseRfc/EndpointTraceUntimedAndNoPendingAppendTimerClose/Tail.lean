@@ -297,7 +297,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close_tail
               Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
             obtain ⟨rfl, _⟩ := hi
             rw [timerClose_proj_take_r2] at hexp
-            rw [userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens a tr t t hcond.2,
+            rw [userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens a tr t t hcond.2
               hcond.1.1] at hexp
             cases hexp
           | r2ToListen =>
@@ -640,7 +640,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close_tail
             Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
           obtain ⟨rfl, _⟩ := hi
           rw [timerClose_proj_take_r2] at hexp
-          rw [userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens a tr t t hcond.2,
+          rw [userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens a tr t t hcond.2
             hcond.1.1] at hexp
           cases hexp
         | r2ToListen =>

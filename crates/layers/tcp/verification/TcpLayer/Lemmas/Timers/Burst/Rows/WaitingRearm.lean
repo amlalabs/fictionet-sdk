@@ -44,9 +44,10 @@ theorem UserTimeoutCovered.released {row : conn.Conn B E} {now : U64} (covered :
   have left : TcpEffect.resendLeft next = TcpEffect.resendLeft row := TcpEffect.resendLeft_congr rfl rfl mark
   have waits : TcpEffect.undelivered next = TcpEffect.undelivered row := rfl
   have half : TcpEffect.halfOpenPassive next = TcpEffect.halfOpenPassive row := rfl
+  have since : TcpEffect.undeliveredSince next = TcpEffect.undeliveredSince row := rfl
   change userTimeoutDeadline next < _ ∧ userTimeoutDeadline next ≤ _ at reached
   unfold userTimeoutDeadline at reached ⊢
-  rw [left, waits, half] at reached
+  rw [left, waits, half, since] at reached
   dsimp only [next, conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered, conn.Conn.retrans,
     conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
     conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt] at reached
@@ -74,7 +75,7 @@ theorem userTimeoutDeadline_after_backoff {before after : conn.Conn B E} {now : 
     simp [timerReached, finite, Nat.not_lt.mp come] at timer
   have reads := kept.reads
   simp only [TcpEffect.userTimeoutReads, Prod.mk.injEq] at reads probes
-  obtain ⟨state, -, -, window, una, iss, max_, answered, -, handoff, limit⟩ := reads
+  obtain ⟨state, -, -, window, una, iss, max_, answered, -, -, handoff, limit⟩ := reads
   have same : TcpEffect.undelivered after = TcpEffect.undelivered before := by
     simp only [TcpEffect.undelivered, una, max_, handoff]
   by_cases waiting : TcpEffect.undelivered before = true
@@ -126,7 +127,7 @@ theorem waiting_idle_rearm_owed
     timerReached after.incarnation.timers.idle now ≤ timerReached before.incarnation.timers.idle now := by
   have reads := kept.reads
   simp only [TcpEffect.userTimeoutReads, Prod.mk.injEq] at reads
-  obtain ⟨state, -, -, _, una, iss, _, _, _, _, _⟩ := reads
+  obtain ⟨state, -, -, _, una, iss, _⟩ := reads
   have hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val := by
     change HasFourTuple row.incarnation.state →
       row.incarnation.send.iss.val ≤ row.incarnation.send.una.val

@@ -710,7 +710,8 @@ pub struct RetransLimits {
     pub(crate) retry_since: u64,
     /// Time of the first unanswered transmission of SND.UNA since the last
     /// processed ACK while `send.window == 0`, or `FAR` if none (RFC 9293
-    /// section 3.8.6.1 MUST-37, `probeTransmissions`).
+    /// section 3.8.6.1 MUST-37, `probeTransmissions`). R2 and the user
+    /// timeout run from it then.
     pub(crate) probe_since: u64,
     /// Retransmission timeouts of the current SND.UNA or unanswered
     /// zero-window probe. R1 is reached at [`R1_RETRANSMISSIONS`]

@@ -53,11 +53,11 @@ theorem half_open_ended (H : TcpTopInvPlus mem laws config key cookieKey deviceM
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs H.clock_inv H.host_queue rows.1 notBefore due slot
   obtain ⟨issUna, -⟩ := TcpLayerTopTimersTickCloseRow.tick_premises inv four
   have una := (rows.1.syn_una_iss_sync at_ row slot four).1 (.inr received)
-  have waits := fun inc last => waitsAgree_of_rowsInvPlus (inc := inc) rows slot four last
-  have reached : row.retrans.retry_since.val + row.settings.user_timeout_ms.val ≤ s.clock.val := by
+  have waits := fun inc last => waitsAgree_of_rowsInvPlus (inc := inc) reads rows slot four last
+  have reached : (TcpEffect.undeliveredSince row).val + row.settings.user_timeout_ms.val ≤ s.clock.val := by
     have since := (inv.slot_wf.connected four).retry_since
     have nowLe := H.clock_inv.row_now_le at_ row slot
-    change row.incarnation.retrans.retry_since.val + _ ≤ _
+    rw [TcpEffect.undeliveredSince_of_syn una]
     change row.incarnation.retrans.retry_since.val ≤ row.now.val at since
     omega
   have h0 : ¬ row.now.val < (0#u64).val := Nat.not_lt_zero _
@@ -70,7 +70,7 @@ theorem half_open_ended (H : TcpTopInvPlus mem laws config key cookieKey deviceM
         rw [ite_eq_left waiting]
         exact TcpLayerTopTimersTickBridges.user_timeout_waited_rfc s.clock matched on four open_
           (fun answered => absurd answered.2.2 (by rw [una]; exact lt_irrefl _)) (fun first => resent first.2)
-          waiting reached (issUna four) (unanswered open_) relisten (waits inc last)
+          waiting (inv.slot_wf.user_timeout_ms_ok.resolve_left on).1 reached (issUna four) (unanswered open_) relisten (waits inc last)
   have written := slotUpdate_raise (laws := laws) (row1 := timedOut row) readMut
   have records := recordsInv_gone rows.2 written.count written.other slot written.at_row (fun live => live) kept.off
     fun _ => kept.ends _ (TcpLayerTopTimersTickRelOut.slotSome_of_slotUpdate written slot)

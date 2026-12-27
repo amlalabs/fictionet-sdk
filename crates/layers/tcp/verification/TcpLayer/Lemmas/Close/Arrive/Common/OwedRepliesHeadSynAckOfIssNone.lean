@@ -454,7 +454,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
         ok (false, s2) := by
       rw [howed]
       obtain ⟨gap, gapCall, -⟩ :=
-        TcpLayerTopTimersTickRow.seq_sub0_spec now1 c.incarnation.retrans.retry_since
+        TcpLayerTopTimersTickRow.seq_sub0_spec now1 (TcpEffect.undeliveredSince c)
       have htw2 : s2.incarnation.state = .TimeWait := htw
       exact TcpEffect.idle_due_quiet_eq iR iM eR eM _ now1 gap gapCall
         (by rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false hnot_ut])

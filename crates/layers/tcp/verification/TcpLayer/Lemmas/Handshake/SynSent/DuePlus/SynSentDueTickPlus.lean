@@ -207,7 +207,7 @@ theorem synSent_due_tick_plus
             change row.state ≠ .FinWait2
             rw [hss]
             exact conn.State.noConfusion), ⟨Or.inl hidle,
-              fun _ last => TcpLayerTopTimersTickRecordInputs.waitsAgree_of_rowsInvPlus hRowsPlus hslot hft last⟩⟩)) htick
+              fun _ last => TcpLayerTopTimersTickRecordInputs.waitsAgree_of_rowsInvPlus hR hRowsPlus hslot hft last⟩⟩)) htick
     obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := id out
     have hstClosed : cur.state = .Closed := closedIff.mp hcl_true
     subst hcl_true

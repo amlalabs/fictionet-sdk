@@ -193,25 +193,25 @@ theorem sent_cold_r1_advised {B E : Type}
   · have kept := tailKeeps _ run
     exact kept
 
-/-- The cold send starts the probe clock only from `FAR` and only answers a probe with `No`. -/
+/-- The cold send starts the probe clock only from `FAR`, at its own time, and only answers a probe with `No`. -/
 theorem sent_cold_probe {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
     (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
-    (sent.incarnation.retrans.probe_since = seq.FAR →
-      row.incarnation.retrans.probe_since = seq.FAR) ∧
+    (sent.incarnation.retrans.probe_since = row.incarnation.retrans.probe_since ∨
+      row.incarnation.retrans.probe_since = seq.FAR ∧ sent.incarnation.retrans.probe_since = now) ∧
     (sent.incarnation.probe_answered = .Yes → row.incarnation.probe_answered = .Yes) := by
   have tailKeeps (before : conn.Conn B E)
       (tail : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent) :
-      (sent.incarnation.retrans.probe_since = seq.FAR →
-        before.incarnation.retrans.probe_since = seq.FAR) ∧
+      (sent.incarnation.retrans.probe_since = before.incarnation.retrans.probe_since ∨
+        before.incarnation.retrans.probe_since = seq.FAR ∧ sent.incarnation.retrans.probe_since = now) ∧
       (sent.incarnation.probe_answered = .Yes → before.incarnation.probe_answered = .Yes) := by
     obtain ⟨actual, executed, hrest⟩ :=
       sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
     rw [tail] at executed
     obtain rfl := Result.ok_injective executed
-    refine ⟨hrest.probe_since, fun yes => ?_⟩
+    refine ⟨by rw [hrest.probe_since_eq]; grind, fun yes => ?_⟩
     rw [hrest.probe_answered] at yes
     split_ifs at yes with hc
     · exact yes
@@ -220,7 +220,7 @@ theorem sent_cold_probe {B E : Type}
   split at run
   · split at run
     · obtain rfl := Result.ok_injective run
-      exact ⟨id, id⟩
+      exact ⟨.inl rfl, id⟩
     · have kept := tailKeeps _ run
       exact kept
   · have kept := tailKeeps _ run

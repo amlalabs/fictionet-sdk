@@ -218,6 +218,6 @@ theorem userTimeoutExpiredAt_same (a a' : Agreed) {pre : List (Entry Message)}
   unfold userTimeoutExpiredAt
   simp only [probesAnswered_same a a' h, earliestRtoPosition_same a a' h,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' (proj pre),
-    retransmissionTimeouts_same a a' h, ordinaryRtoStallSince_same a a' h]
+    retransmissionTimeouts_same a a' h, rtoStallSince_same a a' h]
 
 end TcpLayerTopAgreedSameUserTimers

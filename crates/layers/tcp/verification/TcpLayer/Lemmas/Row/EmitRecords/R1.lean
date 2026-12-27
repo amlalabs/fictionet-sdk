@@ -121,7 +121,7 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' c
     split_ifs <;> omega
   obtain ⟨advReset, advKeep⟩ := sent_advised_cases _ _ _ _ s'.clock row row' s'.built C.hsent
   obtain ⟨stReset, stKeep⟩ := sent_stall_cases _ _ _ _ s'.clock row row' s'.built C.hsent
-  obtain ⟨psFar, ansYes⟩ := sent_probe_cases _ _ _ _ s'.clock row row' s'.built C.hsent
+  obtain ⟨probeClock, ansYes⟩ := sent_probe_cases _ _ _ _ s'.clock row row' s'.built C.hsent
   -- a row that is not running has nothing outstanding and no deferred handoff
   have idleOf : ¬ (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) →
       row.send.una = row.send.max ∧ row.retrans.first_handoff = .None := by
@@ -430,7 +430,7 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' c
       · change row'.incarnation.send.window = 0#u64 at zero
         rw [hwin] at zero; exact zero
       · rcases stopped with far | yes
-        · exact Or.inl (psFar far)
+        · exact Or.inl (probeClock.elim (fun same => same.symm.trans far) (·.1))
         · exact Or.inr (ansYes yes)
     · change row'.incarnation.retrans.retransmissions.val = 0
       rw [(stReset (started r run')).2.1]

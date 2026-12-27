@@ -313,7 +313,7 @@ theorem deferred_return_listen_branch
   have relisten : relistens inc.agreed inc.proto = true :=
     (relistens_of_row hm hst (hRel.no_wire_close_entries hR hm hmem)).trans hback
   have unexpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit hS hm hft hntw
-    (hrec.waits hm hft hiss (by rw [huna]) (by rw [huna]; omega)) (hRel.no_wire_close_entries hR hm hmem)
+    (hrec.waits hm hft hiss (by rw [huna]) (by rw [huna]; omega) htr0) (hRel.no_wire_close_entries hR hm hmem)
     idle.1 idle.2.1 ⟨hret, hretFar⟩
   have hcond := deferred_r2ToListen_cond hm hst relisten
     hiss huna hdef hS.retrans_limits_wf hrec horig htr0 (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho)

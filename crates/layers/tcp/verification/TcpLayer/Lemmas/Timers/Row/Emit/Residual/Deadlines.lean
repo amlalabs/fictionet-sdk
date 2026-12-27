@@ -95,7 +95,10 @@ theorem userTimeoutDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
        row'.send.una ≠ row'.send.iss) ∧
     (TcpEffect.undelivered row' = true ∨
      (row'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row'.probes_unanswered.val)) ∧
-    min row'.retrans.retry_since.val row'.last_heard.val < userTimeoutDeadline row' := by
+    min (min row'.retrans.retry_since.val row'.retrans.probe_since.val) row'.last_heard.val <
+      userTimeoutDeadline row' := by
+  have since := TcpEffect.le_undeliveredSince row'
+  change min row'.retrans.retry_since.val row'.retrans.probe_since.val ≤ _ at since
   unfold userTimeoutDeadline at hlt ⊢
   dsimp only at hlt ⊢
   split_ifs at hlt ⊢ with hc1 hc2 hc3 hho hz hleft hc4
