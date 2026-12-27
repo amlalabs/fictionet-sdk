@@ -74,7 +74,7 @@ theorem TextGoes.sendable (goes : TextGoes row) {unsent mss text : U64}
     have b := TcpEffect.min64_val both
     have d := TcpLayerCongestion.mul_ok_val double
     unfold TcpEffect.sendableAllowGuard at deny
-    simp only [goes.next, decide_true, Bool.or_true, Bool.true_and, Bool.or_eq_false_iff,
+    simp only [goes.next, decide_true, Bool.or_true, Bool.true_or, Bool.true_and, Bool.and_true, Bool.or_eq_false_iff,
       decide_eq_false_iff_not] at deny
     obtain ⟨⟨⟨small, over⟩, less⟩, _⟩ := deny
     have over := Nat.lt_of_not_le over
