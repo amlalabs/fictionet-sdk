@@ -30,10 +30,10 @@ theorem PublicPollRan.of_same_model {before after : p.State} {m : PublicModel p}
     (addressing : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
     (at_ : PublicPollAt p after m) (holds : extra m) (time : after.ifaceState.stack.last_now = T := by rfl)
     (kept : SocketsKept before.sockets after.sockets := by exact ⟨⟨id, id, id⟩, rfl, rfl⟩)
-    (host : after.sockets.tcp.host = before.sockets.tcp.host := by rfl) :
+    (texts : PublicTextStood m before.sockets.tcp.host after.sockets.tcp.host [] := by exact .same rfl) :
     PublicPollRan p before after m (PublicNoDevice before after) extra T :=
   ⟨m, [], .refl m, ⟨rfl, dev⟩, rfl, by simp, by simp [PublicObservation.framesRead],
-    by simp [PublicObservation.framesOverLimit], limit, .of_none changed addressing kept host, .same time rfl rfl rfl, at_, holds⟩
+    by simp [PublicObservation.framesOverLimit], limit, .of_none changed addressing kept texts, .same time rfl rfl rfl, at_, holds⟩
 
 /-- The clock step does not read the receive limit. -/
 theorem MaintenanceClock.unlimited {R MB : Usize} {before timed : iface.InterfaceOf R MB} {timestamp : time.Instant}
@@ -74,7 +74,7 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
     · rw [stack]; exact at_.lower.owed
   exact .of_same_model rfl (by change timed.stack.link.receive_limit = _; rw [stack]) changed (by rw [cx])
     (PublicReached.clocked (state := before.withIface timed) (at_.of_same_link rfl rfl rfl lower at_.tcp at_.udp at_.crossed at_.synced)
-      timed.stack.last_now) .same
+      timed.stack.last_now timed.clockMicros) .same (texts := .clocked _)
 
 #print axioms public_clock_law
 
