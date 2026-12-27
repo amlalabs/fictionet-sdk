@@ -1,51 +1,58 @@
 # Contributing
 
 Issues and pull requests are welcome. For a large change, open an issue first.
-Report security problems privately as described in [.github/SECURITY.md](.github/SECURITY.md).
+Report security problems privately, as [SECURITY.md](SECURITY.md) says.
 
-## Checks
+## Setup
 
-Use the Rust toolchain pinned in `rust-toolchain.toml` and the Lean toolchain
-pinned in `lean-toolchain`.
+- Rust: [rustup](https://rustup.rs). It installs the version in
+  `rust-toolchain.toml` by itself.
+- Lean, for the proofs: [elan](https://github.com/leanprover/elan). It installs
+  the version in `lean-toolchain` by itself. Run `lake exe cache get` once, or
+  Lake builds all of Mathlib from its source.
+- OCaml, only to translate Rust to Lean: [opam](https://opam.ocaml.org), with the
+  packages Aeneas asks for. [docs/proofs.md](../docs/proofs.md#check-it-yourself)
+  has the commands.
 
-Before opening a pull request, run `CARGO_TARGET_DIR=<dir> cargo xtask
-verify`. Every check of the workspace runs in it, all at once, every time:
-fmt, clippy, tests and docs of every crate (clippy and tests also with
-every feature on, and each crate with default features also without them),
-the translations (`cargo xtask aeneas --check`), the RFC quotes and texts
-(`cargo xtask rfc-quotes`), the speed against smoltcp and main (`speed`),
-`lake build --wfail` (every proof, acceptance file
-and release theorem; the lint plugin every hand-written library loads fails a
-raised limit), Batteries' `#lint` with the environment linters of
-`tools/lean/envlint` (no `axiom` declaration, nothing resting on the
-compiler: `native_decide`, `decide +native`, `bv_decide`) over every
-hand-written library, the Lean source checks and the lint's tests, the
-counted translations (`cargo xtask counted --check`) and the design checks
-(`cargo xtask design`). `cargo xtask verify --help` lists them; `$CARGO_TARGET_DIR/verify/summary.json` records the run. A check that is
-not in verify is not a check: add it there, or delete it. The differential
-tests against Linux and smoltcp (`cargo xtask difftest`, which needs QEMU and
-KVM) are not in verify; run them by hand when a change calls for them.
+## While you work
 
-While working, `lake build <library>`, `lake build +<Module>` and `cargo test
--p <package>` check one part.
+```sh
+cargo test -p fictionet-net    # one crate's tests
+lake build layerTcp            # one crate's proofs
+```
 
-### For maintainers
+If you change a crate that has a `verification/generated/` folder, translate it
+again and mend its proofs in the same pull request:
 
-`cargo xtask land` is the one way a commit lands: it rebases the worktree's
-commits onto `main`, runs verify on the result, and only when
-every check passes moves `main` to it, compare-and-swap (if it
-moved meanwhile, it rebases and verifies again). It never pushes. When `XTASK_REMOTE` names a program, verify runs
-as `$XTASK_REMOTE <checkout> cargo xtask verify`, on a build machine, in a
-checkout of the lander's own at the exact commit that lands. When
-`LAND_REQUEST` names a request in a queue directory, it stacks the waiting
-requests in queue order, verifies every stacked commit at the same time
-(up to `LAND_VERIFIES`), and lands the longest run that passed from the
-first (`cargo xtask land --help`).
+```sh
+export CARGO_TARGET_DIR=$PWD/target
+cargo xtask aeneas layer-tcp
+```
 
-An RFC acceptance pin that no longer matches names the constants that
-changed. `cargo xtask update-pin <theorem|library>... --reason
-<ruling:#N|refactor|native>` sets it again when the reason fits the change,
-and commits it (see `crates/base/core/verification/README.md`, "The pin").
+[docs/writing-proofs.md](../docs/writing-proofs.md) says how the proofs are
+written.
+
+## Before a pull request
+
+```sh
+CARGO_TARGET_DIR=$PWD/target cargo xtask verify
+```
+
+This runs every check: format, clippy, tests, docs, the translation, the quotes
+from the RFCs, all proofs, and the speed beside smoltcp and `main`. It needs a
+large machine. `cargo xtask verify --help` lists the checks, and
+`target/verify/summary.json` has their results. If your machine is too small,
+run the tests and `cargo clippy --workspace --all-targets`, and say so in the
+pull request.
+
+`cargo xtask difftest` compares the stack with Linux and other stacks. It is not
+part of verify; run it when you change what goes on the wire. See
+[its README](../tools/difftest/README.md).
+
+Each main theorem has a pin, a hash of what it says. If you change what a
+theorem says, or a definition under it, verify fails and names what changed.
+[The RFC acceptance test](../crates/base/core/verification/README.md#the-rfc-acceptance-test)
+says how to set the pin again.
 
 ## Lints
 
@@ -57,7 +64,7 @@ sound). `.clippy.toml` limits a function to
 70 lines and seven arguments. A function that needs more is split into named
 steps, or its arguments become a struct.
 
-The exception is a crate whose refinement proof is in progress (some crates
+The exception is a crate whose proof is not finished (some crates
 under `crates/engines/` and `crates/protocols/`). It keeps its own `[lints.rust]` and
 `[lints.clippy]` tables, without `pedantic`, `nursery` and the documentation
 lints, until its top theorem is proved, because splitting a function changes
