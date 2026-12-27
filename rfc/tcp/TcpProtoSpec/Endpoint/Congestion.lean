@@ -98,28 +98,35 @@ def dupAckEntry (a : Agreed) (q : List (Entry Message) × Entry Message) : Bool 
   | .received x _ => isDuplicateAck a (proj q.1) x
   | _ => false
 
-/-- The last duplicate ACK received carried SACK information not reported
-before (RFC 5681 §3.2 step 1; RFC 6675 §2: under SACK a duplicate ACK
-without new SACK information does not count): a block not within one of the
-valid blocks held since the last retransmission timeout and not yet covered
-by the cumulative ACK (`sackedBlocksSinceRto` before it; RFC 2018 §5.1 and
-RFC 6675 §5.1: after a timeout the sender ignores prior SACK information).
-Arrivals that are not duplicate ACKs leave the verdict as it was. -/
+/-- The last duplicate ACK received, by RFC 5681 §2 or by RFC 6675 §2, carried
+SACK information not reported before (`isSackDupAck`). Other arrivals leave the
+verdict as it was. -/
 def newSackInfo (a : Agreed) (tr : List (Entry Message)) : Bool :=
-  match ((prefixes tr).filter (dupAckEntry a)).getLast? with
-  | some (q, .received r _) =>
-    let held := sackedBlocksSinceRto a q
-    r.seg.sackValues.flatten.any fun b =>
-      !held.any fun e => SackBlock.within b e
-  | _ => false
+  let news := fun (q : List (Entry Message) × Entry Message) => match q.2 with
+    | .received x _ => isSackDupAck a q.1 x
+    | _ => false
+  (((prefixes tr).filter fun q => dupAckEntry a q || news q).getLast?).any news
 
-/-- The duplicate ACKs authorize a Limited Transmit send only before
-recovery, and only with new information on a connection using SACK
-(agreed, RFC 2018; RFC 3042 §2). -/
+/- RFC 6675 §2, verbatim:
+
+   For the purposes of this specification, we define a "duplicate
+   acknowledgment" as a segment that arrives carrying a SACK block that
+   identifies previously unacknowledged and un-SACKed octets between
+   HighACK and HighData.  Note that an ACK which carries new SACK data
+   is counted as a duplicate acknowledgment under this definition even
+   if it carries new data, changes the advertised window, or moves the
+   cumulative acknowledgment point, which is different from the
+   definition of duplicate acknowledgment in [RFC5681].
+-/
+
+/-- The first two duplicate ACKs authorize a Limited Transmit send before
+recovery (RFC 3042 §2, RFC 5681 §3.2 step 1). On a connection using SACK they
+are those of RFC 6675 (`sackDupAcks`; §5 step 3), and the last one must have
+new SACK information (RFC 3042 §2). -/
 def limitedTransmitAllowed (a : Agreed) (tr : List (Entry Message)) : Bool :=
-  let p := proj tr
-  decide (1 ≤ dupAcks a tr ∧ dupAcks a tr ≤ 2) && !inRecovery a tr &&
-    (!sackAgreed p || newSackInfo a tr)
+  let sack := sackAgreed (proj tr)
+  let count := if sack then sackDupAcks a tr else dupAcks a tr
+  decide (1 ≤ count ∧ count ≤ 2) && !inRecovery a tr && (!sack || newSackInfo a tr)
 
 /- RFC 3042 §2, verbatim:
 

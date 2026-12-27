@@ -367,7 +367,7 @@ spec TcpProtoSpec.Core.SendRules TcpProtoSpec.laterEdge 10863894471319101056
 spec TcpWireSpec TcpProtoSpec.le32 9997562477052910906
 spec TcpWireSpec TcpProtoSpec.lengthRule 13994354031536359872
 spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.limitedSent 1680445845079827843
-spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.limitedTransmitAllowed 1665642845042358696
+spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.limitedTransmitAllowed 1161114173048958968
 spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.limitedTransmitSend 16929157577602736893
 framework RfcFormTcp TcpProtoSpec.listenCarried 17964344877725473736
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.listening 15080531785487888495
@@ -394,7 +394,7 @@ spec TcpProtoSpec.Core.RecvState TcpProtoSpec.newData 7954011869587996368
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.newIndex 1881284646661544528
 spec TcpProtoSpec.Endpoint.SendSequence TcpProtoSpec.newOctets 5899061981064078091
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.newRenoRecoveryEnd 6824042199709124802
-spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.newSackInfo 9982300669758821819
+spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.newSackInfo 2085733051189036624
 framework RfcFormTcp TcpProtoSpec.nextStart 11102349540678056254
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.noSendRoom 8041297097777639119
 spec TcpProtoSpec.Endpoint.SendSequence TcpProtoSpec.occupies 1029229728552288316
@@ -1696,8 +1696,6 @@ spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.newRenoRecoveryEnd._sparse
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.newRenoRecoveryEnd.match_1 7706881880091615250
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.newRenoRecoveryEnd.match_3 4443571523230524554
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.newRenoRecoveryEnd.match_5 2892267616934009398
-spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.newSackInfo._sparseCasesOn_1 6659370951090924265
-spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.newSackInfo.match_1 17731853598104264489
 framework RfcFormTcp TcpProtoSpec.nextStart._sparseCasesOn_1 6659370951090924265
 framework RfcFormTcp TcpProtoSpec.nextStart._sparseCasesOn_2 9815951932345807352
 framework RfcFormTcp TcpProtoSpec.nextStart._sparseCasesOn_3 5676326560050911420
