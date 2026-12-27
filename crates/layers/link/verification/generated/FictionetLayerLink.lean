@@ -287,6 +287,7 @@ public import FictionetLayerLink.Groups.memory_Config
 public import FictionetLayerLink.Groups.Link_new
 public import FictionetLayerLink.Groups.Link_impl_receive_limit
 public import FictionetLayerLink.Groups.Link_set_receive_limit
+public import FictionetLayerLink.Groups.Link_longest
 public import FictionetLayerLink.Groups.Link_longest_frame
 public import FictionetLayerLink.Groups.Link_mtu_for
 public import FictionetLayerLink.Groups.Link_supports_family

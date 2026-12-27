@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.HEADER
-public import FictionetLayerLink.Groups.ENVELOPE
+public import FictionetLayerLink.Groups.Link_longest
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,10 +37,6 @@ def Link.longest_frame
   Clause0_OwedUp) :
   Result Std.Usize
   := do
-  let i ← lift (UScalar.cast .Usize self.device_mtu)
-  let jumbo ← HEADER + i
-  if jumbo > ENVELOPE
-  then ok jumbo
-  else ok ENVELOPE
+  Link.longest memoryMemoryInst self HEADER
 
 end fictionet_layer_link

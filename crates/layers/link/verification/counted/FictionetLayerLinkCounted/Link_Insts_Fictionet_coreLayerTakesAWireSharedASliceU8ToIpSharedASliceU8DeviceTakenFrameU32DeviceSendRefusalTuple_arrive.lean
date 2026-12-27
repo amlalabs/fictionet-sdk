@@ -6,7 +6,7 @@ public import FictionetCoreCounted.layer_call_time
 public import FictionetLayerLinkCounted.Link_advance
 public import FictionetLayerLinkCounted.Link_arrive_short
 public import FictionetLayerLinkCounted.Link_client
-public import FictionetLayerLinkCounted.Link_longest_frame
+public import FictionetLayerLinkCounted.Link_longest
 public import FictionetLayerLinkCounted.Link_unicast4_here
 public import FictionetLayerLinkCounted.Medium
 public import FictionetLayerLinkCounted.arrive_ip
@@ -80,7 +80,15 @@ def Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8Devi
           let i2 := Slice.len below.bytes
           let longest ←
             if i2 > ENVELOPE
-            then Link.longest_frame memoryMemoryInst self1
+            then
+              counted_do
+              let i3 ← _root_.Counted.lift (Slice.index_usize below.bytes 12#usize)
+              let i4 ← _root_.Counted.lift (Slice.index_usize below.bytes 13#usize)
+              let i5 ←
+                if (i3 = 129#u8) && (i4 = 0#u8)
+                then HEADER + 4#usize
+                else _root_.Counted.C.pure HEADER
+              Link.longest memoryMemoryInst self1 i5
             else _root_.Counted.C.pure ENVELOPE
           let r ←
             fictionet_proto_link.Counted.ethernet.decode_up_to below.bytes longest
@@ -140,7 +148,7 @@ theorem Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8
   have := @fictionet_layer_link.Counted.Link.advance.up
   have := @fictionet_layer_link.Counted.Link.unicast4_here.up
   have := @fictionet_layer_link.Counted.Link.arrive_short.up
-  have := @fictionet_layer_link.Counted.Link.longest_frame.up
+  have := @fictionet_layer_link.Counted.Link.longest.up
   have := @fictionet_proto_link.Counted.ethernet.decode_up_to.up
   have := @fictionet_layer_link.Counted.on_a_vlan.up
   have := @fictionet_layer_link.Counted.cast_of.up
@@ -166,7 +174,7 @@ theorem Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8
   have := @fictionet_layer_link.Counted.Link.advance.down
   have := @fictionet_layer_link.Counted.Link.unicast4_here.down
   have := @fictionet_layer_link.Counted.Link.arrive_short.down
-  have := @fictionet_layer_link.Counted.Link.longest_frame.down
+  have := @fictionet_layer_link.Counted.Link.longest.down
   have := @fictionet_proto_link.Counted.ethernet.decode_up_to.down
   have := @fictionet_layer_link.Counted.on_a_vlan.down
   have := @fictionet_layer_link.Counted.cast_of.down

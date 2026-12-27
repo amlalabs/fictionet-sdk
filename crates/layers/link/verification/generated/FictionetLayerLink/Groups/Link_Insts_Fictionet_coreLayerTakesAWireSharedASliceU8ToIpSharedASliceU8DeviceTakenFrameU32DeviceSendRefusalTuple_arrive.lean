@@ -18,7 +18,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.ENVELOPE
-public import FictionetLayerLink.Groups.Link_longest_frame
+public import FictionetLayerLink.Groups.Link_longest
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_client
 public import FictionetLayerLink.Groups.Link_unicast4_here
@@ -107,7 +107,15 @@ def
           let i2 := Slice.len below.bytes
           let longest ←
             if i2 > ENVELOPE
-            then Link.longest_frame memoryMemoryInst self1
+            then
+              do
+              let i3 ← Slice.index_usize below.bytes 12#usize
+              let i4 ← Slice.index_usize below.bytes 13#usize
+              let i5 ←
+                if (i3 = 129#u8) && (i4 = 0#u8)
+                then HEADER + 4#usize
+                else ok HEADER
+              Link.longest memoryMemoryInst self1 i5
             else ok ENVELOPE
           let r ←
             fictionet_proto_link.ethernet.decode_up_to below.bytes longest
