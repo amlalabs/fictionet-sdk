@@ -64,7 +64,7 @@ inductive Reading where
   | clock (now : time.Instant)
   | addressing (addressing : iface.Addressing)
   /-- The addresses and the routes the interface was given, in the order given. -/
-  | addresses (list : List fictionet_layer_ip.given.GivenCidr)
+  | addresses (list : List fictionet_core.addresses.Cidr)
   | routes (list : List fictionet_layer_ip.given.GivenRoute)
   | source (remote : addresses.Address) (answer : Option addresses.Address)
   | broadcast (remote : U32) (answer : Bool)
@@ -84,7 +84,7 @@ inductive ProgramCall where
   | wakeAt (asked : time.Instant) (due : Option time.Instant)
   /-- How long until then. -/
   | wakeIn (asked : time.Instant) (wait : Option time.Duration)
-  | addresses (asked : List fictionet_layer_ip.given.GivenCidr) (answer : Bool)
+  | addresses (asked : List fictionet_core.addresses.Cidr) (answer : Bool)
   | routes (asked : List fictionet_layer_ip.given.GivenRoute) (answer : Bool)
   | anyIp (on : Bool)
   | group (change : MulticastCall) (answer : Bool)

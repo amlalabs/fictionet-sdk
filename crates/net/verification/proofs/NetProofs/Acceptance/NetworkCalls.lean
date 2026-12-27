@@ -22,13 +22,13 @@ wire is `ProgramMeetsRfc`.
 * a send to the neighbour finds its link address, with no ARP request. Nothing waits for a link address any more, and
   with a datagram queued or a segment that waited `poll_at` says now.
 
-The program gives a list of addresses or routes; the stack gets that whole list, in order, each entry
+The program gives a list of addresses or routes; the stack gets that whole list, in order, each route
 the same in the stack's type. The stack holds four addresses of a family and eight routes. A list it has no place
 for is refused (`ListFits`), and a refused call changes nothing, as the documentation of the three calls that refuse says.
 
 Named from the proofs beside the calls: `PublicProfile` and `NetOf` (a network on any memory and
-device), and `givenCidr`, `givenRoute`, `shownCidr`, `shownRoute` (the
-same network or route in the types of `net` and the stack, field by field).
+device), and `givenRoute`, `shownRoute` (the same route
+in the types of `net` and the stack, field by field).
 
 An IPv6 address needs a record of the link to reach IP. The link's queue for them holds sixteen, and one more is lost:
 a defect, "IP is not told of an address with 16 records waiting" in `rfc/link/DEVIATIONS.md`. `set_ip_addrs` empties
@@ -49,7 +49,7 @@ namespace NetAccept
 
 abbrev Refusable (α : Type) := core.result.Result α fictionet_net.net.error.Error
 abbrev Instant := time.Instant
-abbrev IpCidr := fictionet_net.wire.IpCidr
+abbrev Cidr := addresses.Cidr
 abbrev Route := fictionet_net.iface.types.Route
 abbrev Hardware := fictionet_net.wire.HardwareAddress
 /-- A group is named by any value that turns into an address. -/
@@ -63,7 +63,7 @@ structure NetworkCalls where
   pollEgress : ∀ p : PublicProfile, NetOf p → Instant → p.D → Result (iface.PollResult × NetOf p × p.D)
   pollAt : ∀ p : PublicProfile, NetOf p → Instant → Result (Option Instant × NetOf p)
   pollDelay : ∀ p : PublicProfile, NetOf p → Instant → Result (Option time.Duration × NetOf p)
-  setIpAddrs : ∀ p : PublicProfile, NetOf p → Slice IpCidr → Result (Refusable Unit × NetOf p)
+  setIpAddrs : ∀ p : PublicProfile, NetOf p → Slice Cidr → Result (Refusable Unit × NetOf p)
   setRoutes : ∀ p : PublicProfile, NetOf p → Slice Route → Result (Refusable Unit × NetOf p)
   setHardwareAddr : ∀ p : PublicProfile, NetOf p → Hardware → Result (Refusable Unit × NetOf p)
   setAnyIp : ∀ p : PublicProfile, NetOf p → Bool → Result (NetOf p)
@@ -74,7 +74,7 @@ structure NetworkCalls where
   joinGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result (Bool × NetOf p)
   leaveGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result (Bool × NetOf p)
   hasGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result Bool
-  ipAddrs : ∀ p : PublicProfile, NetOf p → Result (Slice IpCidr)
+  ipAddrs : ∀ p : PublicProfile, NetOf p → Result (Slice Cidr)
   routes : ∀ p : PublicProfile, NetOf p → Result (Slice Route)
   hardwareAddr : ∀ p : PublicProfile, NetOf p → Result Hardware
   anyIp : ∀ p : PublicProfile, NetOf p → Result Bool
@@ -83,7 +83,7 @@ structure NetworkCalls where
   udpMaxSizes : ∀ p : PublicProfile, NetOf p → addresses.Address → addresses.Address → U8 → Result (Usize × Usize)
   sourceAddress : ∀ p : PublicProfile, NetOf p → addresses.Address → Result (Option addresses.Address)
 
-/-- The ones that run. The two lists are read as slices, as a program reads them. -/
+/-- The ones that run. The list of routes is read as a slice, as a program reads it. -/
 def nativeNetwork : NetworkCalls where
   poll p := fictionet_net.net.Net.poll p.tcp p.udp p.driver
   pollIngressSingle p := fictionet_net.net.Net.poll_ingress_single p.tcp p.udp p.driver
@@ -100,9 +100,7 @@ def nativeNetwork : NetworkCalls where
   joinGroup p _ names := fictionet_net.net.Net.join_multicast_group p.tcp p.udp names
   leaveGroup p _ names := fictionet_net.net.Net.leave_multicast_group p.tcp p.udp names
   hasGroup p _ names := fictionet_net.net.Net.has_multicast_group p.tcp p.udp names
-  ipAddrs p n := do
-    let list ← fictionet_net.net.Net.ip_addrs p.tcp p.udp n
-    fictionet_net.iface.types.IpAddrs.Insts.CoreOpsDerefDerefSliceIpCidr.deref list
+  ipAddrs p := fictionet_net.net.Net.ip_addrs p.tcp p.udp
   routes p n := do
     let list ← fictionet_net.net.Net.routes p.tcp p.udp n
     fictionet_net.iface.types.RouteList.Insts.CoreOpsDerefDerefSliceRoute.deref list
@@ -161,20 +159,19 @@ structure PollsMeet (calls : NetworkCalls) : Prop where
     let (answer, core) ← iface.InterfaceOf.poll_delay p.tcp p.udp n.iface.core now n.sockets
     ok (answer, withInterface n core)
 
-/-- The two lists. `list` is the program's list in the stack's type; there is one for each list. -/
+/-- The two lists. `list` is the program's list of routes in the stack's type; there is one for each list. -/
 structure ListsMeet (calls : NetworkCalls) : Prop where
-  setIpAddrs : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice IpCidr) (list : Slice fictionet_layer_ip.given.GivenCidr),
-    cidrs.length ≤ 8 → list.val = cidrs.val.map givenCidr → calls.setIpAddrs p n cidrs = do
-      let (taken, core, sockets) ← iface.InterfaceOf.set_ip_addrs p.tcp p.udp n.iface.core list n.sockets
+  setIpAddrs : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice Cidr), calls.setIpAddrs p n cidrs = do
+      let (taken, core, sockets) ← iface.InterfaceOf.set_ip_addrs p.tcp p.udp n.iface.core cidrs n.sockets
       if taken then
         -- A time gone by: the clock stays, and IP takes what the link has for it.
         let (core, sockets) ← iface.InterfaceOf.poll_maintenance p.tcp p.udp core { micros := 0#i64 } sockets
         ok (.Ok (), { iface := { core }, sockets })
       else ok (.Err .Address, { iface := { core }, sockets })
-  tooManyAddrs : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice IpCidr), 8 < cidrs.length →
+  tooManyAddrs : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice Cidr), 8 < cidrs.length →
     calls.setIpAddrs p n cidrs = ok (.Err .Address, n)
   /-- "with the addresses as they were" -/
-  refusedAddrs : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice IpCidr) (why : fictionet_net.net.error.Error),
+  refusedAddrs : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice Cidr) (why : fictionet_net.net.error.Error),
     calls.setIpAddrs p n cidrs = ok (.Err why, next) → next = n
   setRoutes : ∀ (p : PublicProfile) (n : NetOf p) (routes : Slice Route) (list : Slice fictionet_layer_ip.given.GivenRoute),
     routes.length ≤ 8 → list.val = routes.val.map givenRoute → calls.setRoutes p n routes = do
@@ -189,8 +186,8 @@ structure ListsMeet (calls : NetworkCalls) : Prop where
     calls.setRoutes p n routes = ok (.Err why, next) → 8 < routes.length ∨
       ∃ route ∈ routes.val, StackAccept.NotForRouters route.via_router
   /-- Both reads return on any network, and the program is shown the stack's list. -/
-  ipAddrs : ∀ (p : PublicProfile) (n : NetOf p), ∃ held shown, iface.InterfaceOf.ip_addrs n.iface.core = ok held ∧
-    calls.ipAddrs p n = ok shown ∧ shown.val = held.val.map shownCidr
+  ipAddrs : ∀ (p : PublicProfile) (n : NetOf p), ∃ held, iface.InterfaceOf.ip_addrs n.iface.core = ok held ∧
+    calls.ipAddrs p n = ok held
   routes : ∀ (p : PublicProfile) (n : NetOf p), ∃ held shown, iface.InterfaceOf.routes n.iface.core = ok held ∧
     calls.routes p n = ok shown ∧ shown.val = held.val.map shownRoute
 
@@ -231,7 +228,7 @@ def IsIpv4 : addresses.Address → Prop
 /-- The lists the stack takes, if a host may hold each address: four of a family at most, and IPv6 addresses only on a
 link whose IP MTU is 1280 or more (RFC 8200 5). It is the condition the stack's own text of `set_ip_addrs` calls
 `ListFits`, here for the program's list. -/
-def ListFits (n : NetOf p) (cidrs : Slice IpCidr) : Prop :=
+def ListFits (n : NetOf p) (cidrs : Slice Cidr) : Prop :=
   open Classical in
   cidrs.length ≤ 8 ∧ (cidrs.val.filter fun c => IsIpv4 c.address).length ≤ 4 ∧
     (cidrs.val.filter fun c => ¬ IsIpv4 c.address).length ≤ 4 ∧
@@ -239,14 +236,13 @@ def ListFits (n : NetOf p) (cidrs : Slice IpCidr) : Prop :=
 
 /-- A host may have the addresses of the list: the rules of `rfc/ip` for an address of an interface, over the list as
 the stack holds it (`IpLayerHost.AddressesTaken`, which names the one limit that is the stack's own). -/
-def HostMayHold (cidrs : Slice IpCidr) : Prop :=
-  let given := cidrs.val.map givenCidr
+def HostMayHold (cidrs : Slice Cidr) : Prop :=
   ∀ (config : fictionet_layer_ip.Config) (groups4 : List U32) (groups6 : List U128),
     IpLayerHost.AddressesTaken
       (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu config.reassembly_timeout_ms
-        config.loopback ((IpGiven.fours given).map fun e => (e.address, e.«prefix»))
-        ((IpGiven.sixes given).map fun e => (e.address, e.«prefix»)) groups4 groups6)
-      (IpGiven.fours given) (IpGiven.sixes given)
+        config.loopback ((IpGiven.fours cidrs.val).map fun e => (e.address, e.«prefix»))
+        ((IpGiven.sixes cidrs.val).map fun e => (e.address, e.«prefix»)) groups4 groups6)
+      (IpGiven.fours cidrs.val) (IpGiven.sixes cidrs.val)
 
 end
 
@@ -259,31 +255,31 @@ addresses, and a bind is asked of those. Nothing is said here of such a network;
 structure AddressesMeetTheirUse (calls : NetworkCalls) : Prop where
   /-- "`Address`, with the addresses as they were, for more than half of `IFACE_MAX_ADDR_COUNT` in one family ... or any
   IPv6 address on a link whose IP MTU is under 1280". -/
-  fits : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice IpCidr), Reached n → ¬ ListFits n cidrs →
+  fits : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice Cidr), Reached n → ¬ ListFits n cidrs →
     calls.setIpAddrs p n cidrs = ok (.Err .Address, n)
   /-- A list that fits, of addresses a host may have, is taken. -/
-  taken : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice IpCidr), Reached n → ListFits n cidrs → HostMayHold cidrs →
+  taken : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice Cidr), Reached n → ListFits n cidrs → HostMayHold cidrs →
     ∃ next, calls.setIpAddrs p n cidrs = ok (.Ok (), next)
   /-- The program reads the list it gave, in its order. -/
-  shown : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice IpCidr), calls.setIpAddrs p n cidrs = ok (.Ok (), next) →
+  shown : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice Cidr), calls.setIpAddrs p n cidrs = ok (.Ok (), next) →
     ∃ shown, calls.ipAddrs p next = ok shown ∧ shown.val = cidrs.val
   /-- "An IPv4 address is the host's from this call. An IPv6 address is the host's from this call on a link with no
   address test." -/
-  held : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice IpCidr), ReachedInStamps n (2 ^ 61) →
+  held : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice Cidr), ReachedInStamps n (2 ^ 61) →
     calls.setIpAddrs p n cidrs = ok (.Ok (), next) → ∀ cidr ∈ cidrs.val,
       IsIpv4 cidr.address ∨ (¬ Tests n ∧ Tells n) → Usable next cidr.address
   /-- An address the list leaves out is the host's no more. With `any_ip` on, others may be used too. -/
-  leftOut : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice IpCidr), ReachedInStamps n (2 ^ 61) →
+  leftOut : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice Cidr), ReachedInStamps n (2 ^ 61) →
     calls.setIpAddrs p n cidrs = ok (.Ok (), next) → calls.anyIp p n = ok false → ∀ address,
       ¬ Unspecified address → (∀ cidr ∈ cidrs.val, cidr.address ≠ address) → Unusable next address
   /-- "And from the poll at which its Duplicate Address Detection passes on Ethernet. Until then a send naming it as
   the source is refused and a bind to it is refused": an address that was not in the list before the call. -/
-  tested : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs before : Slice IpCidr), ReachedInStamps n (2 ^ 61) →
+  tested : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs before : Slice Cidr), ReachedInStamps n (2 ^ 61) →
     calls.setIpAddrs p n cidrs = ok (.Ok (), next) → calls.anyIp p n = ok false → Tests n → calls.ipAddrs p n = ok before →
       ∀ cidr ∈ cidrs.val, ¬ IsIpv4 cidr.address → (∀ old ∈ before.val, old.address ≠ cidr.address) →
         Unusable next cidr.address
   /-- No record waits for IP after the call. -/
-  told : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice IpCidr), Reached n →
+  told : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice Cidr), Reached n →
     calls.setIpAddrs p n cidrs = ok (.Ok (), next) → next.iface.core.stack.link.owed_up_len = 0#usize
 
 /-! ### What the program sees after `learn_neighbour4` -/

@@ -31,9 +31,9 @@ namespace StackAccept
 
 /-- The route leads to `dst` at the time `clock`. Its expiry counts in whole milliseconds, as `Route` says. -/
 def Leads (clock : Int) (dst : Nat) (r : GivenRoute) : Prop :=
-  isV6 r.cidr.address = false ∧ isV6 r.via_router = false ∧ valueOf r.via_router ≠ 0 ∧ r.cidr.prefix_len.val ≤ 32 ∧
+  isV6 r.cidr.address = false ∧ isV6 r.via_router = false ∧ valueOf r.via_router ≠ 0 ∧ r.cidr.length.val ≤ 32 ∧
   (∀ t, r.expires_at = some t → clock.toNat / 1000 ≤ t.val.toNat / 1000) ∧
-  Shares false (valueOf r.cidr.address, r.cidr.prefix_len.val) dst
+  Shares false (valueOf r.cidr.address, r.cidr.length.val) dst
 
 /-- `dst` is on the link for a packet from `src`. -/
 def Straight (held : List (Nat × Nat)) (src dst : Nat) : Prop :=
@@ -43,7 +43,7 @@ def Straight (held : List (Nat × Nat)) (src dst : Nat) : Prop :=
 def NextHop (held : List (Nat × Nat)) (routes : List GivenRoute) (clock : Int) (src dst hop : Nat) : Prop :=
   (Straight held src dst ∧ hop = dst) ∨
   (¬ Straight held src dst ∧ ∃ r ∈ routes, Leads clock dst r ∧ hop = valueOf r.via_router ∧
-    ∀ other ∈ routes, Leads clock dst other → other.cidr.prefix_len.val ≤ r.cidr.prefix_len.val)
+    ∀ other ∈ routes, Leads clock dst other → other.cidr.length.val ≤ r.cidr.length.val)
 
 /-- What an ARP packet in the frame says of its sender. -/
 def claims (frame : List U8) : Option (Nat × List U8) :=

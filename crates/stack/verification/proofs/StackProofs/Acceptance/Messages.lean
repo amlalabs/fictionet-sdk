@@ -110,7 +110,7 @@ inductive Replies (refused : Nat → Prop) : Bool → List (List U8) → List (L
 /-- `r` is a route of longest prefix among those that lead to `dst` now. -/
 def BestRoute (routes : List fictionet_layer_ip.given.GivenRoute) (clock : Int) (dst : Nat)
     (r : fictionet_layer_ip.given.GivenRoute) : Prop :=
-  r ∈ routes ∧ Leads clock dst r ∧ ∀ other ∈ routes, Leads clock dst other → other.cidr.prefix_len.val ≤ r.cidr.prefix_len.val
+  r ∈ routes ∧ Leads clock dst r ∧ ∀ other ∈ routes, Leads clock dst other → other.cidr.length.val ≤ r.cidr.length.val
 
 /-- An ICMP Redirect about the way to `dst` came (RFC 792, type 5): the packet it quotes went there. -/
 def Redirected (g : Program) (dst : Nat) : Prop :=

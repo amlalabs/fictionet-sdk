@@ -141,7 +141,7 @@ structure Program where
   /-- The addresses of the interface: IPv6 (`true`) and IPv4, each with its prefix length. -/
   addrs : Bool → List (Nat × Nat) := fun _ => []
   /-- The addresses and the routes it gave the interface last. -/
-  asked : List fictionet_layer_ip.given.GivenCidr := []
+  asked : List fictionet_core.addresses.Cidr := []
   routes : List fictionet_layer_ip.given.GivenRoute := []
   /-- The neighbours it named, each with its IPv4 address and its hardware address. -/
   named : List (Nat × List U8) := []

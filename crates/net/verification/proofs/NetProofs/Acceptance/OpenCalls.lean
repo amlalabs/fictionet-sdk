@@ -272,9 +272,9 @@ def NoPeer : addresses.Address → Prop
   | .V6 a => (∀ o ∈ a.val, o = 0#u8) ∨ a.val[0]? = some 255#u8
 
 /-- Whether an IPv4 address is in a network. -/
-def Covers (cidr : fictionet_layer_ip.given.GivenCidr) (a : Std.Array U8 4#usize) : Prop :=
-  ∃ net, cidr.address = .V4 net ∧ (core.num.U32.from_be_bytes net).val / 2 ^ (32 - cidr.prefix_len.val) =
-    (core.num.U32.from_be_bytes a).val / 2 ^ (32 - cidr.prefix_len.val)
+def Covers (cidr : fictionet_core.addresses.Cidr) (a : Std.Array U8 4#usize) : Prop :=
+  ∃ net, cidr.address = .V4 net ∧ (core.num.U32.from_be_bytes net).val / 2 ^ (32 - cidr.length.val) =
+    (core.num.U32.from_be_bytes a).val / 2 ^ (32 - cidr.length.val)
 
 /-- An IPv4 remote the network has no way to: it is in the network of no address held and of no route set, and
 not link-local, 169.254.0.0/16, which every link has (RFC 3927 2.6.2). -/

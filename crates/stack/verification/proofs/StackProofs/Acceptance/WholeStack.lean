@@ -350,23 +350,23 @@ structure CommitAsked (addressing : iface.Addressing) (change : IpCommit) : Prop
 
 /-- `a` is the broadcast address of the network of `c` (RFC 1122 3.2.1.3 (d)); a prefix of 31 or 32
 has none (RFC 3021). -/
-def BroadcastOf (c : fictionet_layer_ip.given.GivenCidr) (a : Nat) : Prop :=
-  let size := 2 ^ (32 - c.prefix_len.val)
-  isV6 c.address = false ∧ c.prefix_len.val < 31 ∧ a = valueOf c.address / size * size + (size - 1)
+def BroadcastOf (c : fictionet_core.addresses.Cidr) (a : Nat) : Prop :=
+  let size := 2 ^ (32 - c.length.val)
+  isV6 c.address = false ∧ c.length.val < 31 ∧ a = valueOf c.address / size * size + (size - 1)
 
 /-- A host may not hold it: a prefix longer than the address; for IPv4 an address of 0/8 or 127/8, a
 group, a reserved one, the broadcast address of a network in the list, or a network that takes in
 255.255.255.255 (RFC 1122 3.2.1.3); for IPv6 the unspecified or the loopback address or a group (RFC 4291 2.5, 2.7). -/
-def NotForHosts (all : List fictionet_layer_ip.given.GivenCidr) (c : fictionet_layer_ip.given.GivenCidr) : Prop :=
+def NotForHosts (all : List fictionet_core.addresses.Cidr) (c : fictionet_core.addresses.Cidr) : Prop :=
   let a := valueOf c.address
-  widthOf (isV6 c.address) < c.prefix_len.val ∨
+  widthOf (isV6 c.address) < c.length.val ∨
     (if isV6 c.address then a ≤ 1 ∨ a / 2 ^ 120 = 255
       else a / 2 ^ 24 = 0 ∨ a / 2 ^ 24 = 127 ∨ 224 ≤ a / 2 ^ 24 ∨ BroadcastOf c (2 ^ 32 - 1) ∨
         ∃ other ∈ all, BroadcastOf other a)
 
 /-- The addresses of one family that a call asked for, in order. -/
-def askedOf (asked : List fictionet_layer_ip.given.GivenCidr) (v6 : Bool) : List (Nat × Nat) :=
-  (asked.filter fun c => isV6 c.address = v6).map fun c => (valueOf c.address, c.prefix_len.val)
+def askedOf (asked : List fictionet_core.addresses.Cidr) (v6 : Bool) : List (Nat × Nat) :=
+  (asked.filter fun c => isV6 c.address = v6).map fun c => (valueOf c.address, c.length.val)
 
 /-- A hardware address of one station (IEEE 802). -/
 def OneStation (address : Std.Array U8 6#usize) : Prop :=

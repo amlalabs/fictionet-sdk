@@ -63,7 +63,7 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       (answer, next)) :
       PublicCall p before (before.withIface next)
   -- What sets the interface.
-  | setIpAddrs (cidrs : Slice fictionet_layer_ip.given.GivenCidr) (answer : Bool) (next : p.Iface) (told : p.Sockets)
+  | setIpAddrs (cidrs : Slice fictionet_core.addresses.Cidr) (answer : Bool) (next : p.Iface) (told : p.Sockets)
       (ran : iface.InterfaceOf.set_ip_addrs p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)) :
       PublicCall p before ((before.withIface next).withSockets told)
   | setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute) (answer : Bool) (next : p.Iface)
@@ -116,7 +116,7 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   | readAddressing (answer : iface.Addressing)
       (ran : iface.InterfaceOf.addressing before.ifaceState = ok answer) :
       PublicCall p before before
-  | readIpAddrs (answer : Slice fictionet_layer_ip.given.GivenCidr)
+  | readIpAddrs (answer : Slice fictionet_core.addresses.Cidr)
       (ran : iface.InterfaceOf.ip_addrs before.ifaceState = ok answer) :
       PublicCall p before before
   | readRoutes (answer : Slice fictionet_layer_ip.given.GivenRoute)
