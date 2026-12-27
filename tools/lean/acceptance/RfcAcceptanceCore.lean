@@ -125,9 +125,12 @@ def Library.builds (lib : Library) (m : Name) : Bool :=
 
 /-- What a check needs to know about the files on disk. -/
 structure Context where
-  /-- The `verification` folder (real path) of the acceptance file's crate. The
-  file is in its `acceptance` folder, the crate's proofs in its `proofs` folder. -/
+  /-- The folder (real path) of the file being checked. -/
   here : String
+  /-- The `verification` folder of the crate, for a file in its `acceptance`
+  folder: the crate's translation is in it, and its proofs in its `proofs`
+  folder. A file of `toolFolders` has no crate. -/
+  crate : Option String
   /-- The SDK's top folder. -/
   root : String
   /-- The libraries of the SDK's package, in the lakefile's order. -/
@@ -139,6 +142,10 @@ structure Context where
   /-- Folders whose modules are Aeneas's library. -/
   libraries : Array String
   deriving Inhabited
+
+/-- The crate's `verification` folder, or the file's own folder where there
+is no crate. -/
+def Context.home (ctx : Context) : String := ctx.crate.getD ctx.here
 
 /-- A path as messages show it: relative to the SDK's top folder. -/
 def Context.show (ctx : Context) (path : String) : String :=
@@ -179,9 +186,11 @@ def readLibraries (root : String) : IO (Array Library) := do
     return { name, srcDir := ← real ((root : System.FilePath) / srcDir),
              roots := roots.map (·.toName), globs }
 
-/-- Where the hand-written Lean of the acceptance file's crate is, from the
-crate's `verification` folder: the acceptance file and the crate's proofs. -/
-def ownFolders : List String := ["/acceptance", "/proofs"]
+/-- The folders outside the crates whose files use the checker: the RFC
+requirement rows, which name rules of the RFC specs, and the required lists
+with their statement pins. They belong to no crate, so no statement there
+passes check 1. -/
+def toolFolders : List String := ["tools/lean/requirements", "tools/lean/required"]
 
 /-- A crate's `verification` folder: it holds the crate's translation. -/
 def translationHost (folder : String) : IO Bool := do
@@ -205,11 +214,13 @@ def context : CommandElabM Context := do
   if let some ctx ← contextRef.get then return ctx
   let file ← real (← getFileName)
   let folder := (file : System.FilePath).parent.getD "."
-  unless folder.fileName == some "acceptance" do
-    throwError "#rfc_acceptance: {file} is not in the `acceptance` folder of a crate's `verification` folder"
-  let here := (folder.parent.getD folder).toString
+  let here := folder.toString
   let some root ← sdkRoot here
     | throwError "#rfc_acceptance: {file} is not inside the SDK (no folder above it has rust-toolchain.toml and rfc/)"
+  let crate ←
+    if folder.fileName == some "acceptance" then pure (folder.parent.map (·.toString))
+    else if toolFolders.any (fun f => within here (root ++ "/" ++ f)) then pure none
+    else throwError "#rfc_acceptance: {file} is neither in the `acceptance` folder of a crate's `verification` folder nor under {" or ".intercalate toolFolders}"
   let leanLib ← real (← getLibDir (← getBuildDir))
   let mut libraries := #[]
   if let some aeneasRoot ← (← searchPathRef.get).findRootWithExt "olean" `Aeneas then
@@ -226,7 +237,7 @@ def context : CommandElabM Context := do
   let libs ← readLibraries root
   let rfcFolders := libs.foldl (init := {}) fun found lib =>
     if within lib.srcDir (root ++ "/rfc") then found.insert lib.srcDir else found
-  let ctx := { here, root, libs, rfcFolders, leanLib, libraries }
+  let ctx := { here, crate, root, libs, rfcFolders, leanLib, libraries }
   contextRef.set (some ctx)
   return ctx
 
@@ -314,7 +325,7 @@ def moduleSource (ctx : Context) (module : Name) : IO Source := do
       if let some (aeneas, host) ← generated lib module p.source then
         pure (.translation aeneas host)
       else if ctx.rfcFolders.contains lib.srcDir then pure (.rfc lib.srcDir)
-      else if ownFolders.any (lib.srcDir == ctx.here ++ ·) then pure .own
+      else if lib.srcDir == ctx.here || ctx.crate.any (lib.srcDir == · ++ "/proofs") then pure .own
       else if frameworkFolders.any (fun f => within lib.srcDir (ctx.root ++ "/" ++ f)) then
         pure .framework
       else pure (.other (lib.srcDir.dropPrefix (ctx.root ++ "/")).toString)
@@ -360,7 +371,7 @@ partial def walk (ctx : Context) (e : Expr) : StateT Walk CoreM Unit := do
     if info matches .thmInfo _ then continue
     let source ← constSource ctx c
     let why : String := match source with
-      | .own => s!"{c} is declared in the acceptance file's own package ({ctx.show ctx.here}), not in the RFC spec: a restated copy of the rules is refused, however it is named"
+      | .own => s!"{c} is declared in the acceptance file's own package ({ctx.show ctx.home}), not in the RFC spec: a restated copy of the rules is refused, however it is named"
       | .other place => s!"{c} comes from {place}, which is neither an RFC spec, the generated translation, Aeneas's library nor Lean's core"
       | _ => s!"{c} comes from core/verification and is not a definition, so it cannot be unfolded to the RFC spec"
     match source, info with
@@ -570,7 +581,7 @@ syntax (name := rfcAcceptance) "#rfc_acceptance " ident
     fail "2 (against the RFC spec and nothing else)" ("\n".intercalate w.refused.toList)
   let mut functions := #[]
   for (c, aeneas, folder) in w.translated do
-    if aeneas && folder == ctx.here then
+    if aeneas && ctx.crate == some folder then
       if let some info := (← getEnv).find? c then
         let env ← getEnv
         if info matches .defnInfo _ && info.type.isForall && !auxiliary env c &&
@@ -578,7 +589,7 @@ syntax (name := rfcAcceptance) "#rfc_acceptance " ident
           functions := functions.push c
   if functions.isEmpty then
     fail "1 (about the real code)"
-      s!"the statement mentions no function of the Aeneas translation in {ctx.show ctx.here}"
+      s!"the statement mentions no function of the Aeneas translation in {ctx.show ctx.home}"
   if w.rfc.isEmpty then
     fail "2 (against the RFC spec and nothing else)"
       "the statement mentions no constant of an RFC spec"
