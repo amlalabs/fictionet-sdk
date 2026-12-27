@@ -284,7 +284,7 @@ impl<
     }
 
     /// Whether a next server has a connection this endpoint opened.
-    fn tcp_server(&self, slot: usize, all_in: bool) -> bool {
+    pub(crate) fn tcp_server(&self, slot: usize, all_in: bool) -> bool {
         let retry = self.config.retry_limit;
         let count = lookup::server_count(&self.lookups.rows[slot].request);
         let mut server = 0;

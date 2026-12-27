@@ -100,24 +100,25 @@ impl<
     }
 
     /// One lookup's wake: its deadline, or its due time when earlier. A
-    /// TCP lookup waiting for an open to a next server is due when the
-    /// earliest such open times out.
+    /// TCP lookup with no connection to a next server waits for the opens to
+    /// them, and is due when the earliest of those times out.
     fn lookup_wake(&self, slot: usize) -> u64 {
-        let deadline = self.lookups.rows[slot].request.deadline;
-        let waiting = if self.lookups.rows[slot].tcp {
-            opens_wake(
-                &self.lookups.rows[slot],
-                self.config.retry_limit,
-                &self.opening,
-                self.opening_count,
-            )
+        let pending = &self.lookups.rows[slot];
+        let retry = self.config.retry_limit;
+        let waiting = if pending.tcp {
+            if self.tcp_server(slot, lookup::all_in_round(pending, retry)) {
+                None
+            } else {
+                opens_wake(pending, retry, &self.opening, self.opening_count)
+            }
         } else {
             None
         };
         let due = match waiting {
             Some(time) => time,
-            None => self.lookups.rows[slot].next,
+            None => pending.next,
         };
+        let deadline = pending.request.deadline;
         if due < deadline { due } else { deadline }
     }
 

@@ -1756,12 +1756,21 @@ fn the_wake_is_the_earliest_time_work_is_due() {
     let mut engine = two_sends();
     let mut tcp = request(3, 100_000);
     tcp.tcp_first = true;
-    tcp.server_count = 1;
     engine.step(Input::Lookup(tcp));
     engine.step(Input::Tick { elapsed_ms: 0 });
     drain(&mut engine);
     assert_eq!(engine.opening(), 1);
     assert_eq!(engine.wake(), Some(10000));
+
+    // With a connection to its other server it can send now.
+    engine.step(Input::Established(Connection {
+        key: 8,
+        local: endpoint(1, 40001),
+        remote: endpoint(54, 53),
+        client: true,
+        activity: 5000,
+    }));
+    assert_eq!(engine.wake(), Some(0));
 
     // An idle server connection wakes at activity plus its idle time.
     let mut engine = Engine::new(config()).expect("valid config");
