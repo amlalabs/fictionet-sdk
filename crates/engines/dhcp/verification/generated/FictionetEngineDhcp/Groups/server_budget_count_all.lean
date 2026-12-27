@@ -24,15 +24,17 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::budget::count_all]:
-    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
+    Source: 'engines/dhcp/src/server/budget.rs' -/
 def server.budget.count_all
-  (config : server.config.Config) (code : Std.U8) : Result Std.Usize := do
+  (config : server.config.Config) (pool : Std.Usize) (code : Std.U8) :
+  Result Std.Usize
+  := do
   let i ← server.budget.count_explicit config code
-  let i1 ← server.budget.count_clients config code
+  let i1 ← server.budget.count_clients config pool code
   let i2 ← i + i1
   let i3 ← server.budget.count_classes config code
   let i4 ← i2 + i3
-  let i5 ← server.budget.count_subnets config code
+  let i5 ← server.budget.count_subnets config pool code
   i4 + i5
 
 end fictionet_engine_dhcp

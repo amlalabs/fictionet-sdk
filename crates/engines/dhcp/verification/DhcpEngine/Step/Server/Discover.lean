@@ -264,12 +264,13 @@ theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D Pl 
             subst hx
             refine ⟨fun want hw => DhcpServerShouldR.send_should _ want _ _ hmust h56
               (fun q hq => by cases hq) (fun q _ => htimes want hw), fun hq => by cases hq⟩
-          -- the offer sent is held: the client's key, the 'xid', the parameters
+          -- the offer sent is held: the client's key, the 'xid', the lease, the parameters
           · intro x hx _
             simp only [replyOf, hsend, Option.some.injEq] at hx
             subst hx
             refine ⟨offer, hmem, (by rw [hof.pool, hof.key]; exact hK.symm),
-              ⟨?_, fun c v hc hv => (by rw [hof.params]; exact hpar c v hc hv), ?_⟩⟩
+              ⟨?_, (by rw [hof.lease]; exact hdur),
+                fun c v hc hv => (by rw [hof.params]; exact hpar c v hc hv), ?_⟩⟩
             · rw [hof.xid]
               show UInt32.ofNat r.header.xid.val = (msgOf (octs (out1.val.take len.val))).xid
               rw [hxid]

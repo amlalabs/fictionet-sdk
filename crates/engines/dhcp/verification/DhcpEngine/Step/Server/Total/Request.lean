@@ -392,6 +392,7 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D Pl J)
     obtain ⟨hmem, -⟩ := hofferv ofr rfl
     have hok := inv.offers ofr hmem
     obtain ⟨cf, hcf, -⟩ := DhcpServerAnswered.conflicts_spec ofr.params recorded
+      (DhcpEffect.durLe ofr.lease lease && DhcpEffect.durLe lease ofr.lease)
       hok.count hok.entries hrc hre
     cases cf with
     | true =>

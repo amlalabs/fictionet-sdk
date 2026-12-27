@@ -1,4 +1,5 @@
 import FictionetEngineDhcp.Groups.Client_mask
+import DhcpEngine.Effect.BroadcastAddress
 import DhcpEngine.Effect.Result
 import DhcpEngine.Record.Build
 import FictionetEngineDhcp.Groups.Client_configure
@@ -29,7 +30,7 @@ variable {B M V D W S : Type _} {OFFERS OUT : Usize}
 
 /-- The broadcast address for `address` under the mask `o`. -/
 def broadcastOf (address : U32) (o : Option U32) : Option U32 :=
-  o.map fun k => address ||| ~~~k
+  o.map (broadcastAddress address)
 
 /-- How `configure` picks the broadcast address, after option 28 was looked
 for (`b`). -/
@@ -104,7 +105,7 @@ theorem configure_effect (c : Client B M V D W S OFFERS OUT) (m : Received B) (a
             cases o with
             | none => exact (ok_inj ho).symm
             | some k =>
-              simp only [lift, bind_ok] at ho
+              simp only [broadcast_address_eq, bind_ok] at ho
               exact (ok_inj ho).symm
           subst e
           exact .from_mask hf hm
@@ -123,6 +124,6 @@ theorem configure_effect (c : Client B M V D W S OFFERS OUT) (m : Received B) (a
         refine bind_eq_ok.mpr ⟨_, hm, bind_eq_ok.mpr ⟨_, ?_, rfl⟩⟩
         cases o with
         | none => rfl
-        | some k => simp [broadcastOf, lift]
+        | some k => simp [broadcastOf, broadcast_address_eq]
 
 end DhcpEffect

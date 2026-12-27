@@ -106,7 +106,8 @@ pub struct ClassParam {
     pub value: Span,
 }
 
-/// A parameter of one pool's subnet (`perSubnet`).
+/// A parameter of one pool's subnet (`perSubnet`). A subnet given no mask
+/// (option 1) has its pool's [`mask`](Pool::mask).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SubnetParam {
     pub pool: usize,

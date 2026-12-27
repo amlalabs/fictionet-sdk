@@ -1,6 +1,6 @@
 import DhcpEngine.Inv.Server
 import DhcpEngine.Lemmas.Server.Sound
-import DhcpEngine.Lemmas.Server.Picks
+import DhcpEngine.Lemmas.Server.HostReq
 import DhcpEngine.Effect.Server.Config.ClassesVendor
 import DhcpEngine.Effect.Server.Config.ClientsVendor
 import DhcpEngine.Effect.Server.Config.ExplicitVendor
@@ -74,11 +74,11 @@ theorem choice_enc (cfg : Dhcp.ServerConfig) (hc : CfgEnc cfg) (binding : Option
       split at h
       · exact hc.cls cl v h
       · cases h
-  have hbd : (binding.bind fun b => b.params 43) = some v → VendorEnc v := by
+  have hbd : (binding.bind fun b => b.param 43) = some v → VendorEnc v := by
     intro h
     cases hbb : binding with
     | none => rw [hbb] at h; cases h
-    | some b => rw [hbb] at h; exact hb b v hbb h
+    | some b => rw [hbb] at h; exact hb b v hbb (by simpa [Dhcp.Binding.param] using h)
   have hhr := hc.hostReq net
   subst hv
   unfold Dhcp.ServerConfig.choices at hw
@@ -307,12 +307,9 @@ theorem cfg_enc (c : server.config.Config) (h : server.config.sound c = ok true)
     have hcode := List.find?_some hr
     simp only [Bool.and_eq_true, beq_iff_eq] at hcode
     exact enc r.code r.value hcode.2 (hok.classes r hmem).param.inside (hv.classes r hmem).2
-  · simp only [specCfg, Option.map_eq_some_iff] at hw
-    obtain ⟨r, hr, rfl⟩ := hw
-    have hmem := List.mem_of_find?_eq_some hr
-    have hcode := List.find?_some hr
-    simp only [Bool.and_eq_true, beq_iff_eq] at hcode
-    exact enc r.code r.value hcode.2 (hok.subnets r hmem).param.inside (hv.subnets r hmem)
+  · rcases DhcpServerHostReq.perSubnet_some hw with ⟨r, hr, -, hcode, rfl⟩ | ⟨h1, -⟩
+    · exact enc r.code r.value hcode (hok.subnets r hr).param.inside (hv.subnets r hr)
+    · exact absurd h1 (by decide)
   · simp [Dhcp.ServerConfig.hostReq, DhcpHostDefaults.subnetDefault,
       DhcpHostDefaults.hostRequirement]
 

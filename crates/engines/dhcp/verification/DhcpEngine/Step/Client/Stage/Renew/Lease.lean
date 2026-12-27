@@ -39,12 +39,12 @@ theorem renew_ok :
   obtain ⟨rb⟩ :=
     begin_renew_inv asRef cl inst EInst entropy c c₁ l _ hinv.queue hroom hl hp he hbeg
   have hc₁ := rb.client_eq
-  have hei := rb.ei'_val
+  have hei := rb.ei_next_le
   have hx := rb.xid_pick
   have hm := rb.message
   have hq' := rb.queue_holds
   set x := rb.xid
-  set ei' := rb.ei'
+  set ei' := rb.ei_next
   set send := rb.send
   set q' := rb.outputs
   set n := rb.next_at
@@ -61,7 +61,7 @@ theorem renew_ok :
   obtain ⟨secs, hsend, hsecs⟩ := message_eq asRef cl inst _ _ _ hm
   have hsecs0 : secs.val = 0 := by clear hsend; rcases hsecs with h | h <;> simp_all
   have hsends := sendsIn_one c c₁ (itemsOf c.outputs) send hinv.queue hq₁
-  have hev : eventOf asRef cl inst c .Renew = some (.timeT1 c.now.val) := rfl
+  have hev : eventOf asRef c .Renew = some (.timeT1 c.now.val) := rfl
   rw [hev]
   -- the step
   have hsl : (stateOf asRef inst c g).lease = some (leaseOf l) := by simp [stateOf, hl]
@@ -76,7 +76,7 @@ theorem renew_ok :
       { stateOf asRef inst c g with
         phase := .renewing, xid := ofU32 x, sentAt := c.now.val, processStartedAt := c.now.val } := by
     rw [hc₁]
-    simp [stateOf, hp, hl, usesLease, phaseOf, offersOf, valsOf]
+    simp [stateOf, hp, hl, usesLease, phaseOf, holdsOffers, valsOf]
   have hmx : (DhcpEngineSend.sendToMessage c.config vals.val send).xid = ofU32 x := by
     rw [hsend]; rfl
   have hprl : send.prl = .Configured := by rw [hsend]; rfl
@@ -197,6 +197,7 @@ theorem renew_ok :
           | tried =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
             rw [hc₁]; intro h; rcases h with h | h | h | h <;> cases h
+          | collected => exact fun h => by rw [hc₁] at h; cases h
           | ctxSome =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
             intro h; rw [hwait] at h; cases h
@@ -273,12 +274,12 @@ theorem rebind_ok :
   obtain ⟨rb⟩ :=
     begin_rebind_inv asRef cl inst EInst entropy c c₁ l _ hinv.queue hroom hl hp he hbeg
   have hc₁ := rb.client_eq
-  have hei := rb.ei'_val
+  have hei := rb.ei_next_le
   have hx := rb.xid_pick
   have hm := rb.message
   have hq' := rb.queue_holds
   set x := rb.xid
-  set ei' := rb.ei'
+  set ei' := rb.ei_next
   set send := rb.send
   set q' := rb.outputs
   set n := rb.next_at
@@ -294,7 +295,7 @@ theorem rebind_ok :
   have hvals := valsOf_eq inst c vals hinv.values
   obtain ⟨secs, hsend, hsecs⟩ := message_eq asRef cl inst _ _ _ hm
   have hsends := sendsIn_one c c₁ (itemsOf c.outputs) send hinv.queue hq₁
-  have hev : eventOf asRef cl inst c .Rebind = some (.timeT2 c.now.val) := rfl
+  have hev : eventOf asRef c .Rebind = some (.timeT2 c.now.val) := rfl
   rw [hev]
   have hsl : (stateOf asRef inst c g).lease = some (leaseOf l) := by simp [stateOf, hl]
   have hsph : (stateOf asRef inst c g).phase = .renewing := by simp [stateOf, hp, phaseOf]
@@ -308,7 +309,7 @@ theorem rebind_ok :
       { stateOf asRef inst c g with
         phase := .rebinding, xid := ofU32 x, sentAt := c.now.val } := by
     rw [hc₁]
-    simp [stateOf, hp, hl, usesLease, phaseOf, offersOf, valsOf]
+    simp [stateOf, hp, hl, usesLease, phaseOf, holdsOffers, valsOf]
   have hmx : (DhcpEngineSend.sendToMessage c.config vals.val send).xid = ofU32 x := by
     rw [hsend]; rfl
   have hprl : send.prl = .Configured := by rw [hsend]; rfl
@@ -429,6 +430,7 @@ theorem rebind_ok :
           | tried =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
             rw [hc₁]; intro h; rcases h with h | h | h | h <;> cases h
+          | collected => exact fun h => by rw [hc₁] at h; cases h
           | ctxSome =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
             intro h; rw [hwait] at h; cases h

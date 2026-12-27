@@ -10,7 +10,7 @@ BOUND): nothing retransmitted, the remembered lease and chosen offer
 dropped, the offer table emptied (`Client.clear_offers`), the
 configuration noticed (`Client.notice`), the address announced
 (`Client.push`), and, when the address differs from the one held before,
-the change noticed.
+the change noticed. The address held before is then forgotten.
 
 `bind_effect` states a run as `BindRun`; `BindAnnounce` is its last part,
 the notice of a changed address. It is the only proof that unfolds
@@ -31,12 +31,14 @@ variable {B M V D W S : Type _} {OFFERS OUT : Usize}
 from the lease's. -/
 inductive BindAnnounce (address : U32) (c : Client B M V D W S OFFERS OUT) :
     Client B M V D W S OFFERS OUT → Prop
-  | first (previous : c.previous_address = none) : BindAnnounce address c c
+  | first (previous : c.previous_address = none) :
+      BindAnnounce address c { c with previous_address := none }
   | same {old : U32} (previous : c.previous_address = some old) (eq : old = address) :
-      BindAnnounce address c c
+      BindAnnounce address c { c with previous_address := none }
   | changed {old : U32} {c₁ : Client B M V D W S OFFERS OUT}
       (previous : c.previous_address = some old) (ne : old ≠ address)
-      (notice : Client.notice asRef cl inst c (Notice.AddressChanged old address) = ok c₁) :
+      (notice : Client.notice asRef cl inst { c with previous_address := none }
+        (Notice.AddressChanged old address) = ok c₁) :
       BindAnnounce address c c₁
 
 /-- A run of `Client::bind`: one constructor per outcome. -/
@@ -83,6 +85,7 @@ theorem bind_effect (c c' : Client B M V D W S OFFERS OUT) :
         exact .first hp
       | some old =>
         simp only [hp] at h
+        change (if old != l.configuration.address then _ else _) = _ at h
         by_cases hne : old = l.configuration.address
         · simp only [hne, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
           rw [← ok_inj h]
@@ -101,13 +104,15 @@ theorem bind_effect (c c' : Client B M V D W S OFFERS OUT) :
       refine bind_eq_ok.mpr ⟨_, hconf, bind_eq_ok.mpr ⟨_, h1, bind_eq_ok.mpr ⟨_, h2,
         bind_eq_ok.mpr ⟨_, h3, ?_⟩⟩⟩⟩
       cases ha with
-      | first hp => rw [hp]
+      | first hp => rw [hp]; rfl
       | same hp he =>
         rw [hp]
+        change (if _ != _ then _ else _) = _
         simp only [he, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
       | changed hp hne hn =>
         have hb : (_ != _) = true := bne_iff_ne.mpr hne
         rw [hp]
+        change (if _ != _ then _ else _) = _
         simp only [hb, ↓reduceIte, hn]
 
 end DhcpEffect

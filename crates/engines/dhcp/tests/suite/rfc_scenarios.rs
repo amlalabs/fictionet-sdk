@@ -8,7 +8,8 @@
 use crate::support;
 
 use fictionet_engine_dhcp::{
-    Command, Configuration, Lease, Notice, Output, Phase, SendType, XidPolicy,
+    Command, Configuration, Duration, Lease, Notice, Output, Phase, ProbeResult, SendType,
+    XidPolicy,
 };
 use support::*;
 
@@ -113,12 +114,62 @@ fn a_short_lease_after_a_slow_offer_still_binds() {
     }
 }
 
+/// RFC 2131 section 4.4.1: the client "collects DHCPOFFER messages over a
+/// period of time" and selects one of them. Offers it does not accept, more
+/// than it has rows for, do not keep an acceptable one out.
+#[test]
+fn an_acceptable_offer_is_taken_after_many_unacceptable_ones() {
+    for draw in ALL_DRAWS {
+        let mut cfg = config(HW);
+        cfg.minimum_offer_lease = Duration::Seconds(1000);
+        cfg.collect_milliseconds = 1000;
+        let mut run = Run::new(cfg, draw);
+        let xid = run.discover().xid;
+        for _ in 0..5 {
+            run.receive(offer(xid, 600).bytes());
+        }
+        assert_eq!(run.c.phase(), Phase::Selecting);
+        run.receive(offer(xid, 3600).bytes());
+        let outputs = run.at(run.now() + 1000);
+        select_shape(&only(&outputs, SendType::Request), SERVER, ADDRESS);
+    }
+}
+
 /// To BOUND with a lease from SERVER: the DHCPREQUEST's moment.
 fn bound(run: &mut Run, lease: u32) -> u64 {
     let (xid, sent) = slow_offer(run, 1, lease);
     run.receive(ack(xid, lease).bytes());
     run.clear(ADDRESS);
     sent
+}
+
+/// RFC 2131 section 4.1: "The client MUST adopt a retransmission strategy
+/// that incorporates a randomized exponential backoff algorithm to
+/// determine the delay between retransmissions": about 4, 8, 16, 32 and then
+/// 64 seconds, each within a second. A lease that never ends has no T2 and
+/// no expiry to time a renewal by (section 4.4.5).
+#[test]
+fn an_unanswered_renewal_of_an_infinite_lease_is_sent_again() {
+    for draw in ALL_DRAWS {
+        let mut run = Run::new(config(HW), draw);
+        bound(&mut run, u32::MAX);
+        run.drain();
+        run.command(Command::RenewEarly);
+        renew_shape(&only(&run.drain(), SendType::Request), ADDRESS, SERVER);
+        let mut xid = 0;
+        for delay in [4000, 8000, 16_000, 32_000, 64_000, 64_000] {
+            let sent = run.now();
+            let events = run.until(sent + 70_000, |o| !sends(o).is_empty());
+            let (moment, outputs) = events.last().expect("the renewal is sent again");
+            let renew = only(outputs, SendType::Request);
+            renew_shape(&renew, ADDRESS, SERVER);
+            let waited = moment - sent;
+            assert!((delay - 1000..=delay + 1000).contains(&waited), "{waited}");
+            xid = renew.xid;
+        }
+        run.receive(ack(xid, u32::MAX).bytes());
+        assert_eq!(run.c.phase(), Phase::Bound);
+    }
 }
 
 #[test]
@@ -368,6 +419,39 @@ fn an_address_no_host_may_use_is_never_configured() {
     assert!(configured.is_empty(), "configured: {configured:x?}");
 }
 
+#[test]
+fn a_subnet_of_one_or_two_addresses_has_the_limited_broadcast_address() {
+    // RFC 3021 section 2.2: "The limited broadcast MUST be used for all
+    // broadcast traffic on a point-to-point link with a 31-bit subnet mask
+    // assigned to it." A subnet of one address has no other broadcast
+    // address either.
+    for (last, broadcast) in [
+        (252, ADDRESS | 3),
+        (254, ip(255, 255, 255, 255)),
+        (255, ip(255, 255, 255, 255)),
+    ] {
+        let mask = [255, 255, 255, last];
+        let mut run = Run::new(config(HW), Draw::Middle);
+        let discover = run.discover();
+        run.receive(
+            Reply::new(OFFER, discover.xid, ADDRESS, HW)
+                .server(SERVER)
+                .seconds(51, 1000)
+                .option(1, &mask)
+                .bytes(),
+        );
+        let request = only(&run.drain(), SendType::Request);
+        run.receive(
+            Reply::new(ACK, request.xid, ADDRESS, HW)
+                .server(SERVER)
+                .seconds(51, 1000)
+                .option(1, &mask)
+                .bytes(),
+        );
+        assert_eq!(run.clear(ADDRESS).broadcast, Some(broadcast), "{last}");
+    }
+}
+
 /// A remembered lease on a fresh client's clock (RFC 2131 section 3.2).
 fn remembered(expires: u64) -> Lease<Buf> {
     // The configuration of a lease from the server, kept by the host.
@@ -481,5 +565,83 @@ fn options_overloaded_into_file_and_sname_are_read() {
             expiry(&mut run, ADDRESS, sent + 2_000_000),
             Some(sent + 1_000_000)
         );
+    }
+}
+
+/// The address changes the client told its host of.
+fn changes(outputs: &[Output<Buf>]) -> Vec<(u32, u32)> {
+    outputs
+        .iter()
+        .filter_map(|o| match o {
+            Output::Notice(Notice::AddressChanged(old, new)) => Some((*old, *new)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// From the next DHCPDISCOVER to a DHCPREQUEST for `address`: its identifier.
+fn requested(run: &mut Run, address: u32) -> u32 {
+    let events = run.until(run.now() + 20_000, discovered);
+    let xid = only(&events.last().unwrap().1, SendType::Discover).xid;
+    let offer = Reply::new(OFFER, xid, address, HW)
+        .server(SERVER)
+        .seconds(51, 600);
+    run.receive(offer.bytes());
+    only(&run.drain(), SendType::Request).xid
+}
+
+/// To BOUND with `address`: what the client put out on the way.
+fn bound_to(run: &mut Run, address: u32) -> Vec<Output<Buf>> {
+    let xid = requested(run, address);
+    let ack = Reply::new(ACK, xid, address, HW)
+        .server(SERVER)
+        .seconds(51, 600);
+    run.receive(ack.bytes());
+    run.drain();
+    run.probe(address, ProbeResult::Clear);
+    assert_eq!(run.c.address(), Some(address));
+    run.drain()
+}
+
+/// The lease of ADDRESS runs out.
+fn expired(run: &mut Run) {
+    let horizon = run.now() + 700_000;
+    expiry(run, ADDRESS, horizon).unwrap();
+}
+
+/// RFC 2131 section 4.4.5, of a lease that expired: "If the client is given
+/// a new network address, it MUST NOT continue using the previous network
+/// address and SHOULD notify the local users of the problem." A DHCPNAK on
+/// the way to the new address does not make the client forget the old one.
+#[test]
+fn a_new_address_is_told_after_an_expiry_and_a_nak() {
+    for draw in ALL_DRAWS {
+        let mut run = Run::new(config(HW), draw);
+        run.command(Command::Boot(None));
+        bound_to(&mut run, ADDRESS);
+        expired(&mut run);
+        let xid = requested(&mut run, ADDRESS);
+        run.receive(Reply::new(NAK, xid, 0, HW).server(SERVER).bytes());
+        run.drain();
+        let outputs = bound_to(&mut run, ADDRESS + 1);
+        assert_eq!(changes(&outputs), [(ADDRESS, ADDRESS + 1)]);
+    }
+}
+
+/// The same address again after a release is no change, though the client
+/// had another one before (RFC 2131 section 4.4.5).
+#[test]
+fn an_address_change_is_told_once() {
+    for draw in ALL_DRAWS {
+        let mut run = Run::new(config(HW), draw);
+        run.command(Command::Boot(None));
+        bound_to(&mut run, ADDRESS);
+        expired(&mut run);
+        let outputs = bound_to(&mut run, ADDRESS + 1);
+        assert_eq!(changes(&outputs), [(ADDRESS, ADDRESS + 1)]);
+        run.command(Command::Release);
+        run.drain();
+        run.command(Command::Boot(None));
+        assert_eq!(changes(&bound_to(&mut run, ADDRESS + 1)), []);
     }
 }

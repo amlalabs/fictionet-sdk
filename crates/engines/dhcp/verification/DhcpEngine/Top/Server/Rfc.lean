@@ -82,7 +82,11 @@ scoped notation "srvCfg " c:max =>
      perSubnet := fun s code =>
        ((c).subnets.val.find? (fun r : server.config.SubnetParam =>
            srvNetworkOf (c).pools.val r.pool == some s && srvOct r.code == code)).map
-         (fun r : server.config.SubnetParam => srvSpan (c).values.val r.value)
+         (fun r : server.config.SubnetParam => srvSpan (c).values.val r.value) <|>
+       if code == 1 then
+         ((c).pools.val.find? (fun p : server.config.Pool => srvIp p.network == s)).map
+           (fun p : server.config.Pool => DhcpHostDefaults.wordBytes (srvIp p.mask))
+       else none
      pool := fun net a => ∃ p ∈ (c).pools.val, srvIp p.network = net ∧ p.first.val ≤ a.toNat ∧
        a.toNat ≤ p.last.val
      subnetOf := fun a =>

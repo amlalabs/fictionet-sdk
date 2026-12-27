@@ -10,7 +10,7 @@ Each lookup of `select.rs` is the spec's first-row lookup of the same table
 (`specCfg`): `explicit_pick` is `explicit`, `client_pick` is `perClient`
 on the client's scoped key, `class_pick` is `perClass` of the request's
 vendor class, `subnet_pick` is `perSubnet` of the client's subnet, and
-`stored_pick` is the binding's `params` (`paramsOf`). The value a pick
+`stored_pick` is the binding's `param` (`paramsOf`, but for T1 and T2). The value a pick
 holds is `pickBytes`. -/
 
 open Aeneas Aeneas.Std Result

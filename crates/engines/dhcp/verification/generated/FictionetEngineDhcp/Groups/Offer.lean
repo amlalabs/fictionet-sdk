@@ -20,15 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::Offer]
-    Source: 'crates/engines/dhcp/src/lib.rs'
+    Source: 'engines/dhcp/src/lib.rs'
     Visibility: public -/
 structure Offer (B : Type _) where
   message : Received B
   server : Std.U32
-  acceptable : Bool
 
 /-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Offer<B>}::clone]:
-    Source: 'crates/engines/dhcp/src/lib.rs'
+    Source: 'engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Offer.Insts.CoreCloneClone.clone
   {B : Type _} (corecloneCloneInst : core.clone.Clone B) (self : Offer B) :
@@ -36,11 +35,10 @@ def Offer.Insts.CoreCloneClone.clone
   := do
   let r ← Received.Insts.CoreCloneClone.clone corecloneCloneInst self.message
   let i ← lift (core.clone.impls.CloneU32.clone self.server)
-  let b ← lift (core.clone.impls.CloneBool.clone self.acceptable)
-  ok { message := r, server := i, acceptable := b }
+  ok { message := r, server := i }
 
 /-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Offer<B>}]
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
+    Source: 'engines/dhcp/src/lib.rs' -/
 @[expose, reducible]
 def Offer.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
   core.clone.Clone B) : core.clone.Clone (Offer B) := {

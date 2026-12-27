@@ -15,8 +15,8 @@ import DhcpEngine.Effect.Server.Config.SubnetsSound
 /-! # What `config::sound` establishes (`crates/engines/dhcp/src/server/config.rs`)
 
 `Server::new` runs only on a configuration `sound` accepts. `cfg_of_sound`
-reads its checks back as `CfgOk`: every pool's subnet number is its own
-under its mask and no two pools overlap, every configured parameter is a
+reads its checks back as `CfgOk`: every pool's mask is contiguous and not
+zero, its subnet number is its own under its mask and no two pools overlap, every configured parameter is a
 configuration code other than T1 and T2 whose value lies in `values`, is at
 most 255 octets and meets RFC 2132 (`option_valid`), the keys and classes
 lie in `values`, the client identifiers the server keeps are at most 255
@@ -82,6 +82,16 @@ theorem pool_sound_network (p : server.config.Pool) (h : server.config.pool_soun
     (p.network &&& p.mask) = p.network :=
   ((DhcpServerEffect.pool_sound_true p).1 h).network
 
+/-- A leased address is usable under the pool's mask, so the mask is not zero:
+under a zero mask every network number is. -/
+theorem pool_sound_mask (p : server.config.Pool) (h : server.config.pool_sound p = ok true) :
+    server.config.contiguous p.mask = ok true ∧ p.mask ≠ 0#u32 := by
+  have r := (DhcpServerEffect.pool_sound_true p).1 h
+  refine ⟨r.contiguous, fun h0 => ?_⟩
+  have hu := r.firstUsable
+  rw [DhcpEngineValues.usable_spec, h0] at hu
+  simp [Dhcp.usableAddress, Dhcp.reservedNetwork] at hu
+
 theorem overlap_false (a b : server.config.Pool) (h : server.config.overlap a b = ok false) :
     (a.network &&& b.mask) ≠ b.network ∧ (b.network &&& a.mask) ≠ a.network :=
   DhcpServerEffect.overlap_false h
@@ -107,6 +117,9 @@ theorem cfg_of_sound (c : server.config.Config) (h : server.config.sound c = ok 
   obtain ⟨hid, hka⟩ := settings_spec c r.settings
   obtain ⟨hsn, hfl⟩ := boot_spec c r.boot
   refine {
+    mask := fun p hp' => by
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hp'
+      exact pool_sound_mask _ (hp i hi).1,
     network := fun i hi => pool_sound_network _ (hp i hi).1,
     disjoint := fun i j hi hj hij => overlap_false _ _ ((hp i hi).2 j hj hij),
     explicit := ?_, clients := ?_, classes := ?_, subnets := ?_,

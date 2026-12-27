@@ -150,14 +150,11 @@ theorem schedule_retry_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : 
       ((DhcpEffect.schedule_retry_effect asRef cl inst EInst c entropy c₁).mp h)
   exact ⟨t, ei, e, hlt⟩
 
-theorem schedule_renewal_post (c c₁ : Client B M V D W S OFFERS OUT) (tg : Option U64)
-    (h : Client.schedule_renewal asRef cl inst c tg = ok c₁) :
-    ∃ na, c₁ = { c with next_at := na } ∧ rch c.now na = false := by
-  obtain ⟨na, e, hna⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst h
-  refine ⟨na, e, ?_⟩
-  cases na with
-  | none => rfl
-  | some i => exact rch_some_false _ _ (by have := hna i rfl; omega)
+theorem schedule_renewal_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
+    (tg : Option U64) (h : Client.schedule_renewal asRef cl inst EInst c entropy tg = ok c₁) :
+    ∃ t ei, c₁ = { c with next_at := some t, entropy_index := ei } ∧ c.now.val < t.val := by
+  obtain ⟨t, ei, e, hlt, -⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst h
+  exact ⟨t, ei, e, hlt⟩
 
 theorem select_xid_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (x : U32)
     (h : Client.select_xid asRef cl inst EInst c entropy = ok (x, c₁)) :
@@ -191,7 +188,7 @@ theorem begin_renewal_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E
   obtain ⟨x, ei, rfl⟩ := new_transaction_post asRef cl inst EInst _ c₂ entropy hc₂
   obtain ⟨c₃, hc₃, h⟩ := bind_ok_inv _ _ _ h
   obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ c₃ _ hc₃
-  obtain ⟨na, rfl, hna⟩ := schedule_renewal_post asRef cl inst _ c₁ _ h
+  obtain ⟨t, ei2, rfl, ht⟩ := schedule_renewal_post asRef cl inst EInst _ c₁ entropy _ h
   exact {
     phase := rfl
     lease := rfl
@@ -205,7 +202,7 @@ theorem begin_renewal_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E
         · exact Or.inr rfl
         · exact Or.inl rfl
       · exact Or.inr rfl
-    next_at_unreached := hna
+    next_at_unreached := rch_some_false _ _ ht
   }
 
 /-- Timer-relevant fields after `Client.choose`. -/
@@ -218,10 +215,10 @@ structure ChoosePost (c c₁ : Client B M V D W S OFFERS OUT) : Prop where
   next_at_unreached : rch c.now c₁.next_at = false
 
 /-- The fields the timers read after `Client.choose`. -/
-theorem choose_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (row : Usize)
-    (h : Client.choose asRef cl inst EInst c entropy row = ok c₁) :
+theorem choose_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
+    (h : Client.choose asRef cl inst EInst c entropy = ok c₁) :
     ChoosePost c c₁ := by
-  cases (DhcpEffect.choose_effect asRef cl inst EInst c entropy row c₁).mp h with
+  cases (DhcpEffect.choose_effect asRef cl inst EInst c entropy c₁).mp h with
   | run ho hc hc₂ h =>
   obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ _ _ hc₂
   obtain ⟨t, ei, rfl, ht⟩ := schedule_retry_post asRef cl inst EInst _ _ entropy h
@@ -347,11 +344,11 @@ theorem retry_send_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (
   | renewal p hr hc₃ h =>
     have h2 := prep p
     obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ _ _ hc₃
-    obtain ⟨na, rfl, hna⟩ := schedule_renewal_post asRef cl inst _ _ _ h
+    obtain ⟨t, ei, rfl, ht⟩ := schedule_renewal_post asRef cl inst EInst _ _ entropy _ h
     exact {
       phase := h2.phase, lease := h2.lease, candidate := h2.candidate, now := h2.now,
       started_at := h2.started_at,
-      next_at_unreached := by rw [← h2.now]; exact hna,
+      next_at_unreached := by rw [← h2.now]; exact rch_some_false _ _ ht,
       offers_kept := h2.offers_kept
     }
   | nothing p hr =>
@@ -452,18 +449,14 @@ theorem give_up_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
 /-- `Client.fire_ordinary` that fired ran the timer's code. -/
 theorem fire_ordinary_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (t : Timer)
     (h : Client.fire_ordinary asRef cl inst EInst c entropy t = ok (true, c₁)) :
-    (t = .Choose ∧ ((∃ row, Client.choose asRef cl inst EInst c entropy row = ok c₁) ∨
-      c₁ = { c with choose_at := none })) ∨
+    (t = .Choose ∧ Client.choose asRef cl inst EInst c entropy = ok c₁) ∨
     (t = .Start ∧ Client.start asRef cl inst EInst c entropy = ok c₁) ∨
     (t = .Retry ∧ Client.retry asRef cl inst EInst c entropy = ok c₁) ∨
     ((t ≠ .Choose ∧ t ≠ .Start ∧ t ≠ .Retry) ∧
       Client.give_up asRef cl inst EInst c entropy = ok c₁) := by
   obtain ⟨-, hm⟩ := DhcpClientStart.fire_ordinary_true asRef cl inst EInst entropy c c₁ t h
   cases t
-  case Choose =>
-    obtain ⟨row, -, hr | ⟨-, e⟩⟩ := hm
-    · exact Or.inl ⟨rfl, Or.inl ⟨row, hr.2⟩⟩
-    · exact Or.inl ⟨rfl, Or.inr e⟩
+  case Choose => exact Or.inl ⟨rfl, hm⟩
   case Start => exact Or.inr (Or.inl ⟨rfl, hm⟩)
   case Retry => exact Or.inr (Or.inr (Or.inl ⟨rfl, hm⟩))
   all_goals exact Or.inr (Or.inr (Or.inr ⟨⟨by simp, by simp, by simp⟩, hm⟩))

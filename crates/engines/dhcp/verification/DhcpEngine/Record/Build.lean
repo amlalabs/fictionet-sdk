@@ -115,9 +115,8 @@ def times (server : U32) (t1 : Option U64 := none) (t2 : Option U64 := none)
   { payload, reading }
 
 /-- An offer kept from `message`, from `server`. -/
-@[simp] def offer {B : Type _} (message : Received B) (server : U32) (acceptable : Bool := true) :
-    Offer B :=
-  { message, server, acceptable }
+@[simp] def offer {B : Type _} (message : Received B) (server : U32) : Offer B :=
+  { message, server }
 
 /-- A send (a DHCPDISCOVER with every field zero, `none` or `false` by
 default). -/

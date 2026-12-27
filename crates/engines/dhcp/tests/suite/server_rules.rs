@@ -440,6 +440,95 @@ fn a_pool_may_not_lease_the_servers_own_address() {
 }
 
 #[test]
+fn every_address_of_a_pool_wider_than_its_class_is_offered() {
+    // RFC 1122 section 3.2.1.3: 192.168.0.255 is a broadcast address under
+    // the class mask 255.255.255.0 and a host's under the pool's
+    // 255.255.254.0. RFC 2131 section 4.3.1: the server "MUST return" the
+    // "parameters with non-default values on the client's subnet", and the
+    // subnet's mask is one.
+    let pools = [Pool {
+        network: ip(192, 168, 0, 0),
+        mask: 0xffff_fe00,
+        server_address: ip(192, 168, 0, 1),
+        first: ip(192, 168, 0, 254),
+        last: ip(192, 168, 1, 1),
+        authority: Authority::Extends,
+        renewal_time: None,
+        rebinding_time: None,
+    }];
+    let mut s = server(config(&pools), 8);
+    let offers: Vec<Reply> = (0..4u8)
+        .map(|n| send_on(&mut s, &msg(1, n, 1), pools[0].server_address))
+        .collect();
+    let got: Vec<Got> = offers.iter().map(|o| o.got).collect();
+    let expected: Vec<Got> = (0..4).map(|n| Got::Offer(pools[0].first + n)).collect();
+    assert_eq!(got, expected);
+    for offer in &offers {
+        assert_eq!(offer.word(1), Some(pools[0].mask));
+    }
+}
+
+#[test]
+fn a_requested_subnet_mask_is_the_pools() {
+    // RFC 2132 section 3.3, "The subnet mask option specifies the client's
+    // subnet mask"; RFC 2131 section 4.3.1.
+    let pools = [pool(FIRST, LAST, Authority::Extends)];
+    let mut s = server(config(&pools), 8);
+    let mut m = msg(1, 1, 1);
+    m.prl = Some(vec![1, 3]);
+    let reply = send_on(&mut s, &m, SERVER);
+    assert_eq!(reply.got, Got::Offer(FIRST));
+    assert_eq!(reply.word(1), Some(MASK));
+}
+
+#[test]
+fn a_broadcast_address_is_judged_under_the_masks_of_its_own_pool() {
+    // RFC 2132 section 5.3: 192.0.2.127 is the broadcast address of
+    // 192.0.2.0/25 and no broadcast address of a /24.
+    let mut half = pool(FIRST, LAST, Authority::Extends);
+    half.mask = 0xffff_ff80;
+    let mut whole = pool(
+        ip(198, 51, 100, 10),
+        ip(198, 51, 100, 20),
+        Authority::Extends,
+    );
+    whole.network = ip(198, 51, 100, 0);
+    let pools = [half, whole];
+    let mut cfg = config(&pools);
+    cfg.recognized = Codes([1 << 28, 0, 0, 0]);
+    let mut s = server(cfg, 8);
+    let mut m = msg(1, 1, 1);
+    m.prl = Some(vec![1, 28]);
+    let near = send_on(&mut s, &m, SERVER);
+    assert_eq!(near.word(1), Some(0xffff_ff80));
+    assert_eq!(near.word(28), Some(ip(192, 0, 2, 127)));
+    m.giaddr = RELAY;
+    let far = send_on(&mut s, &m, SERVER);
+    assert_eq!(far.word(1), Some(MASK));
+    assert_eq!(far.word(28), Some(ip(198, 51, 100, 255)));
+}
+
+#[test]
+fn a_subnet_of_two_addresses_has_the_limited_broadcast_address() {
+    // RFC 3021 section 2.2: "The limited broadcast MUST be used for all
+    // broadcast traffic on a point-to-point link with a 31-bit subnet mask
+    // assigned to it." The other address of the subnet is a host.
+    let other = SERVER ^ 1;
+    let mut link = pool(other, other, Authority::Extends);
+    link.network = SERVER & 0xffff_fffe;
+    link.mask = 0xffff_fffe;
+    let pools = [link];
+    let mut cfg = config(&pools);
+    cfg.recognized = Codes([1 << 28, 0, 0, 0]);
+    let mut s = server(cfg, 1);
+    let mut m = msg(1, 1, 1);
+    m.prl = Some(vec![1, 28]);
+    let offer = send_on(&mut s, &m, SERVER);
+    assert_eq!(offer.got, Got::Offer(other));
+    assert_eq!(offer.word(28), Some(0xffff_ffff));
+}
+
+#[test]
 fn a_relayed_subnet_names_the_servers_own_address() {
     // RFC 2131 section 4.1: "If the server has received a message through
     // a DHCP relay agent, the server SHOULD choose an address from the
@@ -497,6 +586,50 @@ fn a_second_discover_keeps_the_lease_expiry() {
     assert!(s.tick(50_000));
     assert_eq!(select(&mut s, 1, 0x101, a), Got::Ack(a));
     assert_eq!(s.bindings()[0].expires_s, before);
+}
+
+#[test]
+fn a_client_that_starts_over_gets_the_address_it_is_offered() {
+    // RFC 2131 section 3.1 step 4: the selected server "commits the binding
+    // for the client to persistent storage and responds with a DHCPACK".
+    // The client asks for a shorter lease than its first one, then starts
+    // over within it. T1 and T2 are counted from the moment of each reply
+    // (section 4.4.5), so they differ between the offer and the DHCPACK a
+    // second later; that is no conflict between the two.
+    let pools = [pool(FIRST, LAST, Authority::Extends)];
+    let mut s = server(config(&pools), 8);
+    dora(&mut s, 1, 0x100);
+    assert_eq!(release(&mut s, 1, 0x101, FIRST), Got::Released(FIRST));
+    let mut shorter = msg(1, 1, 0x102);
+    shorter.lease = Some(83);
+    assert_eq!(send(&mut s, &shorter), Got::Offer(FIRST));
+    assert_eq!(select(&mut s, 1, 0x102, FIRST), Got::Ack(FIRST));
+    assert!(s.tick(22_000));
+    assert_eq!(discover(&mut s, 1, 0x103), Got::Offer(FIRST));
+    assert!(s.tick(1_000));
+    assert_eq!(select(&mut s, 1, 0x103, FIRST), Got::Ack(FIRST));
+}
+
+#[test]
+fn a_longer_lease_gets_its_own_timers() {
+    // RFC 2131 section 4.4.5: "T1 defaults to (0.5 * duration_of_lease). T2
+    // defaults to (0.875 * duration_of_lease)", of the lease being given:
+    // a client that renews a minute's lease for an hour gets the timers of
+    // the hour.
+    let pools = [pool(FIRST, LAST, Authority::Extends)];
+    let mut s = server(config(&pools), 8);
+    let mut minute = msg(1, 1, 0x100);
+    minute.lease = Some(60);
+    assert_eq!(send(&mut s, &minute), Got::Offer(FIRST));
+    assert_eq!(select(&mut s, 1, 0x100, FIRST), Got::Ack(FIRST));
+    let mut hour = msg(3, 1, 0x101);
+    hour.ciaddr = FIRST;
+    hour.lease = Some(3600);
+    let ack = send_on(&mut s, &hour, SERVER);
+    assert_eq!(ack.got, Got::Ack(FIRST));
+    assert_eq!(ack.word(51), Some(3600));
+    assert!(ack.word(58) >= Some(1700), "{:?}", ack.word(58));
+    assert!(ack.word(59) >= Some(3000), "{:?}", ack.word(59));
 }
 
 #[test]

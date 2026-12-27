@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::nak]:
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
+    Source: 'engines/dhcp/src/lib.rs' -/
 def Client.nak
   {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
   {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
@@ -51,12 +51,7 @@ def Client.nak
     match address with
     | none =>
       ok
-        {
-          self
-            with
-            reboot_rejected := (self.reboot_rejected || b),
-            previous_address := address,
-            lease := o
+        { self with reboot_rejected := (self.reboot_rejected || b), lease := o
         }
     | some a =>
       Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst

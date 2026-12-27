@@ -59,13 +59,6 @@ theorem new_transaction_inv (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
     obtain ⟨ei', rfl, hei, hx⟩ := select_xid_inv asRef cl inst EInst entropy c c1 x he select
     exact ⟨x, ei', rfl, ⟨hei, hx⟩⟩
 
-/-- `Client.schedule_renewal` changes only the retransmission moment. -/
-theorem schedule_renewal_inv (c c' : Client B M V D W S OFFERS OUT) (t : Option U64)
-    (h : Client.schedule_renewal asRef cl inst c t = ok c') :
-    ∃ n, c' = { c with next_at := n } := by
-  obtain ⟨na, e, -⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst h
-  exact ⟨na, e⟩
-
 /-- `Client.emit` of a message other than a DHCPDISCOVER read back from its
 answer: the message queued, nothing else changed. -/
 theorem emit_inv (c c' : Client B M V D W S OFFERS OUT) (kind : Kind) (xs : List (Output B))
@@ -89,12 +82,13 @@ structure BeginRenewInv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
   ei' : U64
   send : Send
   outputs : fictionet_core.queue.Queue (Output B) OUT
-  next_at : Option U64
+  next_at : U64
+  ei_next : U64
   client_eq : c₁ = { c with
     phase := .Renewing, started_at := c.now, lease := some l, xid := xid,
-    last_xid := some xid, entropy_index := ei', tries := 1#u64, request_at := c.now,
-    outputs := outputs, next_at := next_at }
-  ei'_val : ei'.val = c.entropy_index.val + 1
+    last_xid := some xid, entropy_index := ei_next, tries := 1#u64, request_at := c.now,
+    outputs := outputs, next_at := some next_at }
+  ei_next_le : ei_next.val ≤ c.entropy_index.val + 2
   xid_pick : XidPick EInst entropy c xid
   message : Client.message asRef cl inst
     { c with
@@ -123,14 +117,10 @@ theorem begin_renew_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (
       phase := .Renewing, started_at := c.now, xid := x,
       last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now }
     c2 (.Renew l.configuration.address l.server) xs hq hroom nofun h6
-  obtain ⟨n, rfl⟩ := schedule_renewal_inv asRef cl inst
-    { c with
-      phase := .Renewing, started_at := c.now, xid := x,
-      last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now,
-      outputs := q' } _ l.t2 h7
+  obtain ⟨n, ei2, rfl, -, hei2⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst h7
   exact ⟨{
-    xid := x, ei' := ei', send := send, outputs := q', next_at := n
-    client_eq := by rw [← hl], ei'_val := hei, xid_pick := hx
+    xid := x, ei' := ei', send := send, outputs := q', next_at := n, ei_next := ei2
+    client_eq := by rw [← hl], ei_next_le := by dsimp only at hei hei2; omega, xid_pick := hx
     message := by rw [← hl]; exact hm, queue_holds := hq'
   }⟩
 
@@ -141,12 +131,13 @@ structure BeginRebindInv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
   ei' : U64
   send : Send
   outputs : fictionet_core.queue.Queue (Output B) OUT
-  next_at : Option U64
+  next_at : U64
+  ei_next : U64
   client_eq : c₁ = { c with
     phase := .Rebinding, lease := some l, xid := xid,
-    last_xid := some xid, entropy_index := ei', tries := 1#u64, request_at := c.now,
-    outputs := outputs, next_at := next_at }
-  ei'_val : ei'.val = c.entropy_index.val + 1
+    last_xid := some xid, entropy_index := ei_next, tries := 1#u64, request_at := c.now,
+    outputs := outputs, next_at := some next_at }
+  ei_next_le : ei_next.val ≤ c.entropy_index.val + 2
   xid_pick : XidPick EInst entropy c xid
   message : Client.message asRef cl inst
     { c with
@@ -175,14 +166,10 @@ theorem begin_rebind_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) 
       phase := .Rebinding, xid := x,
       last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now }
     c2 (.Rebind l.configuration.address) xs hq hroom nofun h6
-  obtain ⟨n, rfl⟩ := schedule_renewal_inv asRef cl inst
-    { c with
-      phase := .Rebinding, xid := x,
-      last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now,
-      outputs := q' } _ l.expires h7
+  obtain ⟨n, ei2, rfl, -, hei2⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst h7
   exact ⟨{
-    xid := x, ei' := ei', send := send, outputs := q', next_at := n
-    client_eq := by rw [← hl], ei'_val := hei, xid_pick := hx
+    xid := x, ei' := ei', send := send, outputs := q', next_at := n, ei_next := ei2
+    client_eq := by rw [← hl], ei_next_le := by dsimp only at hei hei2; omega, xid_pick := hx
     message := by rw [← hl]; exact hm, queue_holds := hq'
   }⟩
 

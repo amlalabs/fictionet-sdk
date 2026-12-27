@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::retry_send]:
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
+    Source: 'engines/dhcp/src/lib.rs' -/
 def Client.retry_send
   {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
   {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
@@ -72,7 +72,7 @@ def Client.retry_send
       Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         self1 kind
     Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      MemoryInst self2 target
+      MemoryInst EntropyInst self2 entropy target
   | Resend.Nothing => ok { self1 with next_at := none }
 
 end fictionet_engine_dhcp

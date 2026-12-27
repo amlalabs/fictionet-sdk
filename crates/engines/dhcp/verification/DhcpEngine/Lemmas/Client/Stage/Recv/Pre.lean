@@ -10,13 +10,6 @@ namespace DhcpClientRecv
 
 open DhcpClientView DhcpClientTimers
 
-theorem take_set_succ {α : Type} : ∀ (l : List α) (n : Nat) (x : α), n < l.length →
-    (l.set n x).take (n + 1) = l.take n ++ [x]
-  | _ :: _, 0, _, _ => rfl
-  | a :: l, n + 1, x, h => by
-    simp only [List.set_cons_succ, List.take_succ_cons, List.cons_append]
-    rw [take_set_succ l n x (by simp at h; omega)]
-
 theorem filterMap_notSend {B : Type} (ns : List (Output B)) (h : ∀ o ∈ ns, NotSend o) :
     ns.filterMap (fun o => match o with | .Send s => some s | _ => none) = [] := by
   induction ns with

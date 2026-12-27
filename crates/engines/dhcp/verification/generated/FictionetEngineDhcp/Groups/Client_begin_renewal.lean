@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::begin_renewal]:
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
+    Source: 'engines/dhcp/src/lib.rs' -/
 def Client.begin_renewal
   {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
   {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
@@ -74,12 +74,12 @@ def Client.begin_renewal
       Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         self1 (Kind.Rebind address)
     Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      MemoryInst self2 expires
+      MemoryInst EntropyInst self2 entropy expires
   else
     let self2 ←
       Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         self1 (Kind.Renew address server)
     Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      MemoryInst self2 t2
+      MemoryInst EntropyInst self2 entropy t2
 
 end fictionet_engine_dhcp

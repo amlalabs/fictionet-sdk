@@ -1,9 +1,11 @@
 import DhcpEngine.Lemmas.Server.Lib
+import DhcpEngine.Effect.Server.Select.ConfigParam
 
 /-! # `select::stored_pick`, the one place proofs read it
 
 `stored_pick params code`: the binding's parameter of `code` (`param_of`),
-as a start and a length in its octets, or nothing.
+as a start and a length in its octets, or nothing; nothing for T1 and T2
+(`timer_code`).
 
 Form: straight-line (one outcome). `stored_pick_eq` is its equation lemma. -/
 
@@ -18,9 +20,13 @@ namespace DhcpServerSelect
 theorem stored_pick_eq (prm : server.Params) (code : U8) (o : Option (Usize × Usize))
     (h : server.table.param_of prm code = ok o) :
     server.select.stored_pick prm code =
-      ok (o.elim .Nothing (fun p => .Stored p.1 p.2)) := by
+      ok (if code = 58#u8 ∨ code = 59#u8 then .Nothing
+        else o.elim .Nothing (fun p => .Stored p.1 p.2)) := by
   unfold server.select.stored_pick
-  rw [h, bind_ok]
+  rw [DhcpServerRecorded.timer_code_eq, bind_ok]
+  by_cases ht : code = 58#u8 ∨ code = 59#u8
+  · rw [ite_eq_left (by simpa using ht), ite_eq_left ht]
+  rw [ite_eq_right (by simpa using ht), ite_eq_right ht, h, bind_ok]
   rcases o with _ | ⟨s, l⟩ <;> rfl
 
 end DhcpServerSelect

@@ -89,7 +89,6 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have hl0 := hsc.lease
   have hrem0 := hsc.remembered
   have hcand0 := hsc.candidate
-  have hoff0 := hsc.offer_count
   have hcho0 := hsc.chosen
   have hvals := valsOf_of inst c vals hinv.values
   have hknown := sound_known c.config OUT hinv.sound
@@ -152,7 +151,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     show outsOf c.config (valsOf inst c) (stateOf asRef inst c g) e (sendsIn c R) = _
     rw [hsendsIn, hvals]
     rfl
-  let g' : Ghost := ⟨dst.dstIp, dst.dstIp == Dhcp.limitedBroadcast, g.noReuse⟩
+  let g' : Ghost := ⟨dst.dstIp, dst.dstIp == Dhcp.limitedBroadcast, g.noReuse, g.offers⟩
   have hg' : (oneStep asRef inst g st e).2 = g' := by
     show ghostNext g (stateOf asRef inst c g) e R (oneStep asRef inst g st e).1.out = g'
     rw [hout]
@@ -169,8 +168,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
           broadcastTried := dst.dstIp == Dhcp.limitedBroadcast } := by
     show stateOf asRef inst R (oneStep asRef inst g st e).2 = _
     rw [hg', hmx]
-    simp [stateOf, R, cM, g', hoff0, hcho0, hrem0, hl0, hcand0, offersOf, usesLease, phaseOf,
-      valsOf]
+    simp [stateOf, R, cM, g', hcho0, hrem0, hl0, hcand0, holdsOffers, usesLease, phaseOf, valsOf]
   let r := (oneStep asRef inst g st e).1
   have hspec : Dhcp.ClientStep r.s r.e r.s' (r.out.map fun x => (x.1, x.2.1)) := by
     show Dhcp.ClientStep (stateOf asRef inst c g) e (oneStep asRef inst g st e).1.s'
@@ -349,6 +347,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
                 show (dst.dstIp == Dhcp.limitedBroadcast) = triedOf R
                 rw [hbt]
                 simp [triedOf, R, cM])
+            | collected => exact fun h => by simp [R, cM] at h
             | ctxSome => exact fun _ => by rw [hctx]; rfl
             | _ => exact absurd hf (by decide))
   refine ⟨stageConcl_one asRef inst EInst c.config vals entropy g T st e rfl hinv' hok, ?_, ?_⟩

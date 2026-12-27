@@ -15,10 +15,10 @@
 //! The one rule between two options of a message, a broadcast address
 //! (option 28) legal for the subnet mask (option 1) in the same message
 //! (RFC 2132 section 5.3), is tested on every pair the configuration can
-//! put together.
+//! put together on one pool.
 
-use super::config::{Config, Pool, octets};
-use crate::host_requirement_bytes;
+use super::config::{Config, octets};
+use crate::{broadcast_address, host_requirement_bytes};
 
 /// The octets of a reply the server sends in a 576-octet datagram (RFC 2131
 /// section 2: 576 less 20 octets of IP header and 8 of UDP header).
@@ -78,9 +78,10 @@ fn classes_longest(config: Config<'_>, code: u8) -> usize {
     best
 }
 
-/// The longest subnet parameter of `code`, as one more than its length.
+/// The longest subnet parameter of `code`, as one more than its length. A
+/// subnet with no mask configured (option 1) has its pool's.
 fn subnets_longest(config: Config<'_>, code: u8) -> usize {
-    let mut best = 0;
+    let mut best = if code == 1 { 5 } else { 0 };
     let mut i = 0;
     while i < config.subnets.len() {
         let p = config.subnets[i];
@@ -134,25 +135,27 @@ fn word(value: &[u8]) -> u32 {
     crate::values::be32(value, 0)
 }
 
-/// How many configured values `code` has, over all tables.
-fn count_all(config: Config<'_>, code: u8) -> usize {
+/// How many configured values `code` has on pool `pool`, over all tables.
+fn count_all(config: Config<'_>, pool: usize, code: u8) -> usize {
     count_explicit(config, code)
-        + count_clients(config, code)
+        + count_clients(config, pool, code)
         + count_classes(config, code)
-        + count_subnets(config, code)
+        + count_subnets(config, pool, code)
 }
 
-/// Whether the broadcast address `b` is legal with no mask and under every
-/// configured subnet mask (option 1).
-fn broadcast_legal(config: Config<'_>, b: u32) -> bool {
-    if !fictionet_proto_dhcp::dhcp::legal_broadcast(None, b) {
+/// Whether the broadcast address `b` is legal under every subnet mask a
+/// reply on pool `pool` can carry: the pool's own, and every one configured
+/// (option 1).
+fn broadcast_legal(config: Config<'_>, pool: usize, b: u32) -> bool {
+    let own = config.pools[pool].mask;
+    if !fictionet_proto_dhcp::dhcp::legal_broadcast(Some(own), b) {
         return false;
     }
-    let n = count_all(config, 1);
+    let n = count_all(config, pool, 1);
     let mut ok = true;
     let mut i = 0;
     while i < n {
-        let m = word(octets(config.values, nth_span(config, 1, i)));
+        let m = word(octets(config.values, nth_span(config, pool, 1, i)));
         ok &= fictionet_proto_dhcp::dhcp::legal_broadcast(Some(m), b);
         i += 1;
     }
@@ -172,12 +175,13 @@ fn count_explicit(config: Config<'_>, code: u8) -> usize {
     n
 }
 
-/// Rows of `code` in the client table.
-fn count_clients(config: Config<'_>, code: u8) -> usize {
+/// Rows of `code` for pool `pool` in the client table.
+fn count_clients(config: Config<'_>, pool: usize, code: u8) -> usize {
     let mut n = 0;
     let mut i = 0;
     while i < config.clients.len() {
-        if config.clients[i].code == code {
+        let p = config.clients[i];
+        if (p.pool == pool) & (p.code == code) {
             n += 1;
         }
         i += 1;
@@ -198,12 +202,13 @@ fn count_classes(config: Config<'_>, code: u8) -> usize {
     n
 }
 
-/// Rows of `code` in the subnet table.
-fn count_subnets(config: Config<'_>, code: u8) -> usize {
+/// Rows of `code` for pool `pool` in the subnet table.
+fn count_subnets(config: Config<'_>, pool: usize, code: u8) -> usize {
     let mut n = 0;
     let mut i = 0;
     while i < config.subnets.len() {
-        if config.subnets[i].code == code {
+        let p = config.subnets[i];
+        if (p.pool == pool) & (p.code == code) {
             n += 1;
         }
         i += 1;
@@ -211,9 +216,10 @@ fn count_subnets(config: Config<'_>, code: u8) -> usize {
     n
 }
 
-/// The value of the `i`th row of `code`, tables in the order explicit,
-/// client, class, subnet. `i` is below the count of such rows.
-fn nth_span(config: Config<'_>, code: u8, i: usize) -> super::config::Span {
+/// The value of the `i`th row of `code` for pool `pool`, tables in the
+/// order explicit, client, class, subnet. `i` is below the count of such
+/// rows.
+fn nth_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> super::config::Span {
     let mut k = i;
     let mut j = 0;
     while j < config.explicit.len() {
@@ -226,16 +232,16 @@ fn nth_span(config: Config<'_>, code: u8, i: usize) -> super::config::Span {
         }
         j += 1;
     }
-    nth_client_span(config, code, k)
+    nth_client_span(config, pool, code, k)
 }
 
 /// [`nth_span`] past the explicit table.
-fn nth_client_span(config: Config<'_>, code: u8, i: usize) -> super::config::Span {
+fn nth_client_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> super::config::Span {
     let mut k = i;
     let mut j = 0;
     while j < config.clients.len() {
         let p = config.clients[j];
-        if p.code == code {
+        if (p.pool == pool) & (p.code == code) {
             if k == 0 {
                 return p.value;
             }
@@ -243,11 +249,11 @@ fn nth_client_span(config: Config<'_>, code: u8, i: usize) -> super::config::Spa
         }
         j += 1;
     }
-    nth_class_span(config, code, k)
+    nth_class_span(config, pool, code, k)
 }
 
 /// [`nth_span`] past the client table.
-fn nth_class_span(config: Config<'_>, code: u8, i: usize) -> super::config::Span {
+fn nth_class_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> super::config::Span {
     let mut k = i;
     let mut j = 0;
     while j < config.classes.len() {
@@ -260,16 +266,16 @@ fn nth_class_span(config: Config<'_>, code: u8, i: usize) -> super::config::Span
         }
         j += 1;
     }
-    nth_subnet_span(config, code, k)
+    nth_subnet_span(config, pool, code, k)
 }
 
 /// [`nth_span`] past the class table.
-fn nth_subnet_span(config: Config<'_>, code: u8, i: usize) -> super::config::Span {
+fn nth_subnet_span(config: Config<'_>, pool: usize, code: u8, i: usize) -> super::config::Span {
     let mut k = i;
     let mut j = 0;
     while j < config.subnets.len() {
         let p = config.subnets[j];
-        if p.code == code {
+        if (p.pool == pool) & (p.code == code) {
             if k == 0 {
                 return p.value;
             }
@@ -283,30 +289,36 @@ fn nth_subnet_span(config: Config<'_>, code: u8, i: usize) -> super::config::Spa
     }
 }
 
-/// Every configured broadcast address (option 28) legal.
-fn configured_broadcasts_legal(config: Config<'_>) -> bool {
-    let n = count_all(config, 28);
+/// Every broadcast address (option 28) configured for pool `pool` legal.
+fn configured_broadcasts_legal(config: Config<'_>, pool: usize) -> bool {
+    let n = count_all(config, pool, 28);
     let mut i = 0;
     let mut ok = true;
     while i < n {
-        let b = word(octets(config.values, nth_span(config, 28, i)));
-        ok &= broadcast_legal(config, b);
+        let b = word(octets(config.values, nth_span(config, pool, 28, i)));
+        ok &= broadcast_legal(config, pool, b);
         i += 1;
     }
     ok
 }
 
-/// Every pool's subnet broadcast default legal, when the server
+/// Pool `pool`'s subnet broadcast default legal, when the server
 /// recognizes option 28.
-fn default_broadcasts_legal(config: Config<'_>) -> bool {
+fn default_broadcast_legal(config: Config<'_>, pool: usize) -> bool {
     if !config.recognized.has(28) {
         return true;
     }
+    let p = config.pools[pool];
+    broadcast_legal(config, pool, broadcast_address(p.network, p.mask))
+}
+
+/// Every broadcast address a reply can carry legal under every mask that
+/// can go with it.
+fn broadcasts_legal(config: Config<'_>) -> bool {
     let mut i = 0;
     let mut ok = true;
     while i < config.pools.len() {
-        let p: Pool = config.pools[i];
-        ok &= broadcast_legal(config, p.network | !p.mask);
+        ok &= configured_broadcasts_legal(config, i) & default_broadcast_legal(config, i);
         i += 1;
     }
     ok
@@ -317,8 +329,5 @@ pub(super) fn fits(config: Config<'_>) -> bool {
     if !sizes_fit(config) {
         return false;
     }
-    if !configured_broadcasts_legal(config) {
-        return false;
-    }
-    default_broadcasts_legal(config)
+    broadcasts_legal(config)
 }

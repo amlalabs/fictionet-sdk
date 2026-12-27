@@ -11,7 +11,8 @@ The views the server's top theorem reads the translated server through
 * `specCfg`: a translated `server.config.Config` as the spec's
   `Dhcp.ServerConfig`: its pools (`pool`, `subnetOf`, `subnetMask`,
   `reachable`, `authority`), its parameter tables (`explicit`, `perClient`,
-  `perClass`, `perSubnet`, the first row of a code in each), the Host
+  `perClass`, `perSubnet`, the first row of a code in each, and for the
+  subnet mask no row gives the pool's own), the Host
   Requirements recognition and context, the default lease, the unicast
   capability and the decline probation.
 * `selfOf`: the server's own addresses, each pool's `server_address`.
@@ -119,7 +120,11 @@ def specCfg (c : server.config.Config) : Dhcp.ServerConfig where
       (fun r => spanOf c.values.val r.value)
   perSubnet := fun s code =>
     (c.subnets.val.find? (fun r => networkOf c.pools.val r.pool == some s && oct r.code == code)).map
-      (fun r => spanOf c.values.val r.value)
+      (fun r => spanOf c.values.val r.value) <|>
+    if code == 1 then
+      (c.pools.val.find? (fun p => ip p.network == s)).map
+        (fun p => DhcpHostDefaults.wordBytes (ip p.mask))
+    else none
   pool := fun net a => ∃ p ∈ c.pools.val, ip p.network = net ∧ p.first.val ≤ a.toNat ∧
     a.toNat ≤ p.last.val
   subnetOf := subnetOf c.pools.val

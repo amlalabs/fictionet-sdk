@@ -141,16 +141,22 @@ theorem explicit_spec (c : server.config.Config) (hc : CfgOk c) (prm : server.Pa
 theorem subnet_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding) (code : U8) :
     ∃ pk, server.select.subnet_pick c p code = ok pk ∧ PickOk c pk ∧
       (pickBytes c prm pk).map octs = (specCfg c).perSubnet ((specCfg c).subnetOf net) (oct code) := by
-  rw [DhcpServerSelect.subnet_pick_eq]
-  refine ⟨_, rfl, pickOk_firstPick c _ _ _ (fun r hr => (h.cfg.subnets r hr).param.inside), ?_⟩
-  rw [pickBytes_firstPick, Option.map_map, h.net]
+  obtain ⟨a, ha, hav⟩ := address_octets_spec (c.pools.val[p.val]'h.pool).mask
+  rw [DhcpServerSelect.subnet_pick_eq c p code h.pool a ha]
+  refine ⟨_, rfl, orPick_ok c _ _
+    (pickOk_firstPick c _ _ _ (fun r hr => (h.cfg.subnets r hr).param.inside))
+    (by split <;> simp [PickOk]), ?_⟩
+  rw [orPick_bytes, pickBytes_firstPick, Option.map_map, h.net]
   simp only [specCfg]
   rw [find?_congr _ (fun (r : server.config.SubnetParam) =>
       networkOf c.pools.val r.pool == some (ip (c.pools.val[p.val]'h.pool).network) &&
         oct r.code == oct code)
     (fun r => r.pool == p && r.code == code) (fun r _ => by
-    rw [networkOf_eq c h.cfg p h.pool, oct_beq])]
-  rfl
+    rw [networkOf_eq c h.cfg p h.pool, oct_beq]), pool_find c h.cfg p h.pool, Option.map_some,
+    ← hav, show (1 : UInt8) = oct 1#u8 from rfl, oct_beq]
+  congr 1
+  by_cases h1 : code = 1#u8 <;>
+    simp [h1, pickBytes, List.take_of_length_le (show a.val.length ≤ 4 by simp)]
 
 theorem client_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding) (code : U8) :
     ∃ pk, server.select.client_pick c p k code = ok pk ∧ PickOk c pk ∧
@@ -224,11 +230,23 @@ theorem cast8_val (x : U8) : (UScalar.cast .Usize x).val = x.val := by
   simp only [UScalarTy.numBits]
   omega
 
-/-- `stored_pick`: the binding's parameter (`binding.params`). -/
+/-- The spec's parameter of a binding: the recorded one, but for T1 and T2. -/
+theorem bind_param (B : Option Dhcp.Binding) (c : UInt8) :
+    B.bind (fun b => b.param c) =
+      if c = 58 ∨ c = 59 then none else B.bind (fun b => b.params c) := by
+  cases B <;> simp [Dhcp.Binding.param]
+
+/-- `stored_pick`: the binding's parameter (`binding.param`). -/
 theorem stored_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding) (code : U8) :
     ∃ pk, server.select.stored_pick prm code = ok pk ∧ PickOk c pk ∧
-      (pickBytes c prm pk).map octs = binding.bind (fun b => b.params (oct code)) := by
-  rw [DhcpServerSelect.stored_pick_eq prm code _ (DhcpServerEffect.param_of_eq prm code h.count), h.bind]
+      (pickBytes c prm pk).map octs = binding.bind (fun b => b.param (oct code)) := by
+  rw [DhcpServerSelect.stored_pick_eq prm code _ (DhcpServerEffect.param_of_eq prm code h.count),
+    bind_param, h.bind]
+  by_cases ht : code = 58#u8 ∨ code = 59#u8
+  · rw [ite_eq_left ht, ite_eq_left (ht.imp (fun h => h ▸ rfl) (fun h => h ▸ rfl))]
+    exact ⟨_, rfl, trivial, rfl⟩
+  rw [ite_eq_right ht, ite_eq_right (fun h => ht (h.imp
+    (DhcpServerEffect.oct_inj (y := 58#u8)) (DhcpServerEffect.oct_inj (y := 59#u8))))]
   simp only [DhcpServerEffect.paramOf]
   have hcongr : (prm.entries.val.take prm.count.val).find? (fun e => oct e.code == oct code) =
       (prm.entries.val.take prm.count.val).find? (fun e => e.code == code) :=

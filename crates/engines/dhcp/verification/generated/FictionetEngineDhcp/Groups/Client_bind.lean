@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::bind]:
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
+    Source: 'engines/dhcp/src/lib.rs' -/
 def Client.bind
   {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
   Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
@@ -66,13 +66,15 @@ def Client.bind
     let self3 ←
       Client.push coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         self2 (Output.AnnounceAddress l.configuration.address)
-    match self3.previous_address with
-    | none => ok self3
+    let (o1, o2) := core.option.Option.take self3.previous_address
+    match o1 with
+    | none => ok { self3 with previous_address := o2 }
     | some old =>
       if old != l.configuration.address
       then
         Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          MemoryInst self3 (Notice.AddressChanged old l.configuration.address)
-      else ok self3
+          MemoryInst { self3 with previous_address := o2 }
+          (Notice.AddressChanged old l.configuration.address)
+      else ok { self3 with previous_address := o2 }
 
 end fictionet_engine_dhcp

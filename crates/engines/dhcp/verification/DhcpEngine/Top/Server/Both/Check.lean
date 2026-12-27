@@ -176,20 +176,26 @@ theorem both_possible (want : UInt8 → Option Dhcp.Bytes) (hw : ∀ c, want c =
 
 theorem discover_type : Dhcp.Examples.discoverMessage.msgType = some .discover := rfl
 
-/-- `cfg` selects nothing for the example DHCPDISCOVER, from any binding with
-no parameters. -/
+/-- `cfg` selects nothing for the example DHCPDISCOVER on the interface 0.0.0.0,
+which no pool serves (a pool's subnet has its mask), from any binding with no
+parameters. -/
 theorem want_none (b : Option Dhcp.Binding) (hb : ∀ x, b = some x → ∀ c, x.params c = none)
-    (net : Dhcp.IPv4) (c : UInt8) :
-    DhcpServerChoice.wantOf cfg b net Dhcp.Examples.discoverMessage c = none := by
+    (c : UInt8) :
+    DhcpServerChoice.wantOf cfg b (Dhcp.netOf Dhcp.Examples.discoverMessage 0)
+      Dhcp.Examples.discoverMessage c = none := by
+  have hmask : (pools0.val.find? fun p => DhcpServerView.ip p.network ==
+      DhcpServerView.subnetOf pools0.val (Dhcp.netOf Dhcp.Examples.discoverMessage 0)) = none := by
+    rw [pools0_val]
+    decide +kernel
   unfold DhcpServerChoice.wantOf
   simp only [discover_requests, Bool.false_eq_true, ↓reduceIte]
   unfold Dhcp.ServerConfig.later
   have h60 := Dhcp.Run.discover_opts.2.1
   cases b with
   | none =>
-    simp [DhcpServerView.specCfg, cfg, h60, Slice.new_val]
+    simp [DhcpServerView.specCfg, cfg, h60, Slice.new_val, hmask]
   | some x =>
-    simp [hb x rfl c, DhcpServerView.specCfg, cfg, h60, Slice.new_val]
+    simp [Dhcp.Binding.param, hb x rfl c, DhcpServerView.specCfg, cfg, h60, Slice.new_val, hmask]
 
 /-! ## The mutant -/
 
@@ -258,7 +264,7 @@ theorem refutes_timers : ¬ (srvBothRfc @mutReceive) := by
     rw [rows0_val, List.mem_singleton] at hm
     subst hm
     have h0 : row0.params.count.val = 0 := rfl
-    simp only [h0, List.take_zero, List.find?_nil, Option.map_none]) _))
+    simp only [h0, List.take_zero, List.find?_nil, Option.map_none])))
   have h3 : Dhcp.TimersBoth mutMsg := h2
   have h58 := h3.1
   revert h58

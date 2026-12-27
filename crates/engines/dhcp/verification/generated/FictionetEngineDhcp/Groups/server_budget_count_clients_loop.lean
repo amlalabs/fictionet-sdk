@@ -21,30 +21,32 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::budget::count_clients]: loop 0:
-    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
+    Source: 'engines/dhcp/src/server/budget.rs' -/
 @[rust_loop]
 def server.budget.count_clients_loop
-  (s : Slice server.config.ClientParam) (code : Std.U8) (n : Std.Usize)
-  (i : Std.Usize) :
+  (s : Slice server.config.ClientParam) (pool : Std.Usize) (code : Std.U8)
+  (n : Std.Usize) (i : Std.Usize) :
   Result Std.Usize
   := do
   let i1 := Slice.len s
   if i < i1
   then
-    let cp ← Slice.index_usize s i
-    let n1 ← if cp.code = code
+    let p ← Slice.index_usize s i
+    let n1 ← if (p.pool = pool) && (p.code = code)
                then n + 1#usize
                else ok n
     let i2 ← i + 1#usize
-    server.budget.count_clients_loop s code n1 i2
+    server.budget.count_clients_loop s pool code n1 i2
   else ok n
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::budget::count_clients]:
-    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
+    Source: 'engines/dhcp/src/server/budget.rs' -/
 @[expose, reducible]
 def server.budget.count_clients
-  (config : server.config.Config) (code : Std.U8) : Result Std.Usize := do
-  server.budget.count_clients_loop config.clients code 0#usize 0#usize
+  (config : server.config.Config) (pool : Std.Usize) (code : Std.U8) :
+  Result Std.Usize
+  := do
+  server.budget.count_clients_loop config.clients pool code 0#usize 0#usize
 
 end fictionet_engine_dhcp

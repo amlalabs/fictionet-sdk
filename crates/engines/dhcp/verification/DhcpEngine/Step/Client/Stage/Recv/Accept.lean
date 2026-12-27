@@ -74,7 +74,7 @@ theorem recv_check {config : ClientConfig} {vals : Slice U8} {entropy : E}
   have hph : s.phase = .requesting ∨ s.phase = .rebooting := by
     rcases hp with h | h <;> simp [hs, stateOf, h, phaseOf]
   have hg : ghostNext g s (.recv msg false c.now.val) c₁ [] = g := by
-    apply ghost_recv_keep
+    apply ghost_recv_keep _ _ _ _ _ (by rcases hph with h | h <;> rw [h] <;> decide)
     rintro ⟨-, h2, -⟩
     simp only [c₁] at h2
     rcases hp with h | h <;> rw [h] at h2 <;> cases h2
@@ -145,6 +145,7 @@ theorem recv_check {config : ClientConfig} {vals : Slice U8} {entropy : E}
   · rw [hg]
     intro h
     exact (hinv.tried (by rcases hp with h' | h' <;> simp [h'])).trans rfl
+  · rw [hg]; exact hinv.collected
 
 /-- RENEWING or REBINDING takes a usable DHCPACK: the lease is renewed and
 the client is BOUND again. -/
@@ -190,14 +191,16 @@ theorem recv_reacquire {config : ClientConfig} {vals : Slice U8} {entropy : E}
   have hph : s.phase = .renewing ∨ s.phase = .rebinding := by
     rcases hp with h | h <;> simp [hs, stateOf, h, phaseOf]
   have hg : ghostNext g s (.recv msg false c.now.val) c₁ [] = g := by
-    apply ghost_recv_keep
+    apply ghost_recv_keep _ _ _ _ _ (by rcases hph with h | h <;> rw [h] <;> decide)
     rintro ⟨-, h2, -⟩
     simp [c₁, phaseOf] at h2
   have hst : stateOf asRef inst c₁ g =
       { s with phase := .bound, lease := some (leaseOf l), remembered := some (leaseOf l) } := by
+    have hno : holdsOffers c.phase = false := by rcases hp with h | h <;> rw [h] <;> rfl
     rw [hs]
     unfold stateOf
-    simp only [c₁, phaseOf, usesLease, hcn, Option.map_some, Option.map_none, ↓reduceIte]
+    simp only [c₁, phaseOf, usesLease, hno, show holdsOffers Phase.Bound = false from rfl, hcn,
+      Option.map_some, Option.map_none, ↓reduceIte, Bool.false_eq_true]
     rfl
   obtain ⟨hsend, hitems⟩ := queue_after c c₁ ns hq hnot
   have hshape : Shape asRef c₁ :=
@@ -266,6 +269,8 @@ theorem recv_reacquire {config : ClientConfig} {vals : Slice U8} {entropy : E}
   · exact hshape
   · exact hfl
   · rw [hg]; exact hinv.no_reuse
+  · intro h
+    simp [c₁] at h
   · intro h
     simp [c₁] at h
 

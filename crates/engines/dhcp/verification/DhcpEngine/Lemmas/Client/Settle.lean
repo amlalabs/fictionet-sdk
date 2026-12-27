@@ -315,44 +315,6 @@ theorem retry_settles (entropy : E) (k : Nat) (c c₁ : Client B M V D W S OFFER
     · rw [ec, eh]; exact hsel hph
     · left; rw [ez]; rfl
 
-/-- The end of the collection with no acceptable offer: at most a
-retransmission is then due. -/
-theorem choose_none_settles (entropy : E) (c : Client B M V D W S OFFERS OUT)
-    (hcalm : Calm c) (hp : c.phase = .Selecting) (hcn : c.candidate = none)
-    (hlf : ∀ l, c.lease = some l → rch c.now l.expires = false) :
-    Settles asRef cl inst EInst entropy 1 { c with choose_at := none } := by
-  have hcalm₁ : Calm { c with choose_at := none } := hcalm
-  cases hr : rch c.now c.next_at with
-  | false =>
-    refine Or.inl (quiet_of_none asRef cl inst EInst entropy _ hcalm₁ (timerOf_none _ ?_ ?_ ?_ ?_))
-    · intro l hl
-      exact ⟨hlf l hl, fun h => (by simp [hp] at h), fun h => (by simp [hp] at h)⟩
-    · intro l hl; simp [hcn] at hl
-    · intro _; exact hr
-    · intro _ _; right; rfl
-  | true =>
-    refine Or.inr fun t c₂ ht hf => ?_
-    have htm := timer_of_timer asRef cl inst _ t hcalm₁ ht
-    have htr : t = .Retry := by
-      have hx : timerOf { c with choose_at := none } = some .Retry := by
-        unfold timerOf candOf afterOf retryOf
-        cases hlc : c.lease with
-        | none => simp [hcn, hp, hr, rch_none]
-        | some l => simp [hcn, hp, hr, rch_none, hlf l hlc]
-      rw [hx] at htm; simpa using htm.symm
-    subst htr
-    rw [fire_eq_some asRef cl inst EInst entropy _ .Retry (calm_start _ hcalm₁) htm] at hf
-    have hf' : Client.fire_ordinary asRef cl inst EInst { c with choose_at := none } entropy .Retry =
-        ok (true, c₂) := hf
-    rcases fire_ordinary_post asRef cl inst EInst _ c₂ entropy .Retry hf' with
-      ⟨h1, -⟩ | ⟨h1, -⟩ | ⟨-, hrt⟩ | ⟨⟨-, -, h1⟩, -⟩
-    · cases h1
-    · cases h1
-    · exact (retry_settles asRef cl inst EInst entropy 0 _ c₂ hcalm₁ hcn
-        (fun l hl => ⟨hlf l hl, fun h => (by simp [hp] at h), fun h => (by simp [hp] at h)⟩)
-        (fun _ => Or.inr rfl) hrt).2
-    · exact absurd rfl h1
-
 /-- From any calm client the pump settles within its three rounds. -/
 theorem settles3 (entropy : E) (c : Client B M V D W S OFFERS OUT) (hcalm : Calm c) :
     Settles asRef cl inst EInst entropy 3 c := by
@@ -433,8 +395,8 @@ theorem settles3 (entropy : E) (c : Client B M V D W S OFFERS OUT) (hcalm : Calm
     have hf' : Client.fire_ordinary asRef cl inst EInst c entropy t = ok (true, c₁) := by
       rcases hk' with rfl | rfl | rfl | rfl <;> exact hf
     rcases fire_ordinary_post asRef cl inst EInst c c₁ entropy t hf' with
-      ⟨rfl, ⟨row, hch⟩ | rfl⟩ | ⟨rfl, hs⟩ | ⟨rfl, hrt⟩ | ⟨⟨hn1, hn2, hn3⟩, hg⟩
-    · have hp := choose_post asRef cl inst EInst c c₁ entropy row hch
+      ⟨rfl, hch⟩ | ⟨rfl, hs⟩ | ⟨rfl, hrt⟩ | ⟨⟨hn1, hn2, hn3⟩, hg⟩
+    · have hp := choose_post asRef cl inst EInst c c₁ entropy hch
       exact (post_quiet asRef cl inst EInst entropy 2 c c₁ hcalm hp.now (Or.inl hp.started_at)
         (fun l hl => by
           rw [hp.lease] at hl
@@ -442,12 +404,6 @@ theorem settles3 (entropy : E) (c : Client B M V D W S OFFERS OUT) (hcalm : Calm
             fun hph => (by rw [hp.phase] at hph; cases hph)⟩)
         (fun l hl => by rw [hp.candidate, hcn] at hl; cases hl) hp.next_at_unreached
         (fun hph => by rw [hp.phase] at hph; cases hph)).2
-    · have hp : c.phase = .Selecting := by
-        rcases hkind with ⟨-, hp⟩ | ⟨h2, -⟩
-        · exact hp
-        · rcases (retryOf_kind c _ h2).1 with h3 | h3 | h3 <;> cases h3
-      exact settles_mono asRef cl inst EInst entropy 1 _
-        (choose_none_settles asRef cl inst EInst entropy c hcalm hp hcn (fun l hl => (hlf l hl).1))
     · have hp := start_post asRef cl inst EInst c c₁ entropy hs
       exact (post_quiet asRef cl inst EInst entropy 2 c c₁ hcalm hp.now (Or.inr hp.started_at)
         (fun l hl => by

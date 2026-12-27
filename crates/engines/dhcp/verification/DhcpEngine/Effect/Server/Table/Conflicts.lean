@@ -2,7 +2,8 @@ import DhcpEngine.Effect.Server.Table.EntryConflicts
 
 /-! # `table::conflicts`, the one place proofs read it
 
-`conflicts a b`: some entry of `a` conflicts with `b` (`entry_conflicts`).
+`conflicts a b same_lease`: some entry of `a` conflicts with `b`
+(`entry_conflicts`).
 
 Form: straight-line (one outcome). `conflicts_eq` is its equation lemma. -/
 
@@ -15,17 +16,17 @@ namespace DhcpServerEffect
 
 /-- The effect lemma of `table::conflicts`, on two sets of at most 154
 entries inside their octets. -/
-theorem conflicts_eq (a b : server.Params) (ha : a.count.val ≤ 154)
+theorem conflicts_eq (a b : server.Params) (sameLease : Bool) (ha : a.count.val ≤ 154)
     (haw : ∀ x ∈ a.entries.val.take a.count.val, x.start.val + x.length.val ≤ 308)
     (hb : b.count.val ≤ 154)
     (hbw : ∀ x ∈ b.entries.val.take b.count.val, x.start.val + x.length.val ≤ 308) :
-    server.table.conflicts a b =
-      ok ((a.entries.val.take a.count.val).any (fun e => entryConflicts a e b)) := by
+    server.table.conflicts a b sameLease =
+      ok ((a.entries.val.take a.count.val).any (fun e => entryConflicts a e b sameLease)) := by
   have hl : (a.entries.val.take a.count.val).length = a.count.val := by
     rw [List.length_take, stored_entries_len]
     omega
   have h := any_loop (a.entries.val.take a.count.val) (by have := usize_ge_2_32; scalar_tac)
-    (fun e => entryConflicts a e b) (server.table.conflicts_loop a b)
+    (fun e => entryConflicts a e b sameLease) (server.table.conflicts_loop a b sameLease)
     (by
       intro i z hi hz
       have hic : i.val < a.count.val := by omega
@@ -39,8 +40,8 @@ theorem conflicts_eq (a b : server.Params) (ha : a.count.val ≤ 154)
         rw [← hget]
         exact List.getElem_mem _
       rw [entry_conflicts_eq a (a.entries.val[i.val]'(by rw [stored_entries_len]; omega)) b
-        (haw _ hmem) hb hbw, bind_ok]
-      cases entryConflicts a (a.entries.val[i.val]'(by rw [stored_entries_len]; omega)) b
+        sameLease (haw _ hmem) hb hbw, bind_ok]
+      cases entryConflicts a (a.entries.val[i.val]'(by rw [stored_entries_len]; omega)) b sameLease
       · simp only [Bool.false_eq_true, ↓reduceIte, hz, bind_ok]
       · simp)
     (by
@@ -49,7 +50,7 @@ theorem conflicts_eq (a b : server.Params) (ha : a.count.val ≤ 154)
       rw [server.table.conflicts_loop]
       simp only [hn, ↓reduceIte])
     0#usize
-  have hc : server.table.conflicts a b = server.table.conflicts_loop a b 0#usize := rfl
+  have hc : server.table.conflicts a b sameLease = server.table.conflicts_loop a b sameLease 0#usize := rfl
   rw [hc, h]
   rfl
 

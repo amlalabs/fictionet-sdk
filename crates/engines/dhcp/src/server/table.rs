@@ -7,6 +7,7 @@
 use super::config::{
     Config, KeyKind, KeySpan, Pool, VendorItems, leased, octets, on_pool, vendor_value_sound,
 };
+use super::select::timer_code;
 use super::{
     Binding, Declined, KEY_BYTES_MAX, Key, LeaseState, Offer, PARAM_BYTES_MAX, PARAMS_MAX, Params,
     Stored,
@@ -297,8 +298,12 @@ pub(super) fn offer_row(
 }
 
 /// Whether the entry `e` of `a` gives its code a value other than the one
-/// `b` gives it.
-fn entry_conflicts(a: &Params, e: Stored, b: &Params) -> bool {
+/// `b` gives it. T1 and T2 count from the moment of a reply (RFC 2131
+/// section 4.4.5), so those of two leases (not `same_lease`) do not conflict.
+fn entry_conflicts(a: &Params, e: Stored, b: &Params, same_lease: bool) -> bool {
+    if timer_code(e.code) & !same_lease {
+        return false;
+    }
     match param_of(b, e.code) {
         Some((start, length)) => {
             let from = e.start as usize;
@@ -311,11 +316,11 @@ fn entry_conflicts(a: &Params, e: Stored, b: &Params) -> bool {
 
 /// Whether `a` and `b` give some code two values (RFC 2131 section 3.1
 /// step 4: the parameters of a DHCPACK "SHOULD NOT conflict with those in
-/// the earlier DHCPOFFER").
-pub(super) fn conflicts(a: &Params, b: &Params) -> bool {
+/// the earlier DHCPOFFER"). `same_lease`: the two give one lease time.
+pub(super) fn conflicts(a: &Params, b: &Params, same_lease: bool) -> bool {
     let mut i = 0;
     while i < a.count {
-        if entry_conflicts(a, a.entries[i], b) {
+        if entry_conflicts(a, a.entries[i], b, same_lease) {
             return true;
         }
         i += 1;

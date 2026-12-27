@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Codes
-public import FictionetEngineDhcp.Groups.Codes_has
 public import FictionetEngineDhcp.Groups.HostContext
 public import FictionetEngineDhcp.Groups.server_config_VendorItems
 public import FictionetEngineDhcp.Groups.server_config_Unicast
@@ -13,7 +12,8 @@ public import FictionetEngineDhcp.Groups.server_config_ClassParam
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_config_Param
 public import FictionetEngineDhcp.Groups.server_config_Authority
-public import FictionetEngineDhcp.Groups.server_budget_broadcast_legal_loop
+public import FictionetEngineDhcp.Groups.server_budget_configured_broadcasts_legal_loop
+public import FictionetEngineDhcp.Groups.server_budget_default_broadcast_legal
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,10 +31,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::budget::default_broadcasts_legal]: loop 0:
-    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
+/-- [fictionet_engine_dhcp::server::budget::broadcasts_legal]: loop 0:
+    Source: 'engines/dhcp/src/server/budget.rs' -/
 @[rust_loop]
-def server.budget.default_broadcasts_legal_loop
+def server.budget.broadcasts_legal_loop
   (s : Slice server.config.Pool) (s1 : Slice Std.U8)
   (s2 : Slice server.config.Param) (s3 : Slice server.config.ClientParam)
   (s4 : Slice server.config.ClassParam) (s5 : Slice server.config.SubnetParam)
@@ -48,11 +48,8 @@ def server.budget.default_broadcasts_legal_loop
   let i5 := Slice.len s
   if i4 < i5
   then
-    let p ← Slice.index_usize s i4
-    let i6 ← lift (~~~ p.mask)
-    let i7 ← lift (p.network ||| i6)
     let b ←
-      server.budget.broadcast_legal
+      server.budget.configured_broadcasts_legal
         {
           pools := s,
           values := s1,
@@ -74,27 +71,48 @@ def server.budget.default_broadcasts_legal_loop
           client_id_bytes_max := i2,
           vendor_items := vi,
           hardware_clients_max := i3
-        } i7
-    let i8 ← i4 + 1#usize
-    server.budget.default_broadcasts_legal_loop s s1 s2 s3 s4 s5 c hc d d1 lr i
-      o u i1 s6 s7 i2 vi i3 i8 (ok1 && b)
+        } i4
+    let b1 ←
+      server.budget.default_broadcast_legal
+        {
+          pools := s,
+          values := s1,
+          explicit := s2,
+          clients := s3,
+          classes := s4,
+          subnets := s5,
+          recognized := c,
+          host := hc,
+          default_lease := d,
+          maximum_lease := d1,
+          lease_requests := lr,
+          offer_hold_ms := i,
+          decline_probation_s := o,
+          unicast := u,
+          boot_server := i1,
+          server_name := s6,
+          boot_file := s7,
+          client_id_bytes_max := i2,
+          vendor_items := vi,
+          hardware_clients_max := i3
+        } i4
+    let i6 ← i4 + 1#usize
+    server.budget.broadcasts_legal_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u i1
+      s6 s7 i2 vi i3 i6 (ok1 && (b && b1))
   else ok ok1
 partial_fixpoint
 
-/-- [fictionet_engine_dhcp::server::budget::default_broadcasts_legal]:
-    Source: 'crates/engines/dhcp/src/server/budget.rs' -/
-def server.budget.default_broadcasts_legal
+/-- [fictionet_engine_dhcp::server::budget::broadcasts_legal]:
+    Source: 'engines/dhcp/src/server/budget.rs' -/
+@[expose, reducible]
+def server.budget.broadcasts_legal
   (config : server.config.Config) : Result Bool := do
-  let b ← Codes.has config.recognized 28#u8
-  if b
-  then
-    server.budget.default_broadcasts_legal_loop config.pools config.values
-      config.explicit config.clients config.classes config.subnets
-      config.recognized config.host config.default_lease config.maximum_lease
-      config.lease_requests config.offer_hold_ms config.decline_probation_s
-      config.unicast config.boot_server config.server_name config.boot_file
-      config.client_id_bytes_max config.vendor_items
-      config.hardware_clients_max 0#usize true
-  else ok true
+  server.budget.broadcasts_legal_loop config.pools config.values
+    config.explicit config.clients config.classes config.subnets
+    config.recognized config.host config.default_lease config.maximum_lease
+    config.lease_requests config.offer_hold_ms config.decline_probation_s
+    config.unicast config.boot_server config.server_name config.boot_file
+    config.client_id_bytes_max config.vendor_items config.hardware_clients_max
+    0#usize true
 
 end fictionet_engine_dhcp

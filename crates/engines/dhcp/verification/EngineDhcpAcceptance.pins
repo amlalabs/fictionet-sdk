@@ -721,7 +721,7 @@ own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 1111291378
 spec DhcpBehavior Dhcp.ClientEvent.time.match_1 5689479187553132112
 
 theorem DhcpEngineRfc.client_fire_rebind_rfc
-statement 2918485354
+statement 3615645234
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientDestOk 5470973422082654260
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
@@ -1053,7 +1053,7 @@ spec DhcpProtoSpec Dhcp.Req.mustHold._sparseCasesOn_1 12338526510315420358
 spec DhcpProtoSpec Dhcp.Req.mustHold.match_1 1290841300674846681
 
 theorem DhcpEngineRfc.client_fire_renew_rfc
-statement 3095280871
+statement 4114142541
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientDestOk 5470973422082654260
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
@@ -1906,7 +1906,7 @@ spec DhcpProtoSpec Dhcp.Overload.usesFile.match_1 16625801889371394211
 spec DhcpProtoSpec Dhcp.Overload.usesSname.match_1 6994268721592401799
 
 theorem DhcpEngineRfc.client_meets_rfc_rfc
-statement 2802536738
+statement 3654022150
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
 spec DhcpBehavior Dhcp.Backoff 7460476991838215034
@@ -2374,9 +2374,11 @@ spec DhcpProtoSpec Dhcp.Overload.usesSname.match_1 6994268721592401799
 spec DhcpProtoSpec Dhcp.Req.mustHold._sparseCasesOn_1 12338526510315420358
 spec DhcpProtoSpec Dhcp.Req.mustHold.match_1 1290841300674846681
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq._sparseCasesOn_1 1119116762412531601
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq._sparseCasesOn_10 2517554607421319379
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq._sparseCasesOn_6 3583767427918581128
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq._sparseCasesOn_7 1131880169276022816
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq.match_1 8663172133750802391
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq.match_10 5883330750684045035
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq.match_4 9540610621393252283
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq.match_6 6392822858840632081
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq._sparseCasesOn_1 4288271925775407407
@@ -2395,22 +2397,23 @@ own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_27 6666273
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_4 17543749929052235683
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_6 3258241793710392012
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_8 13337068439860105888
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq._sparseCasesOn_5 18307846654052326022
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_1 5598403951595545491
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_3 13658415335010857777
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_5 1872521181051423877
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_8 12708559886692823151
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq._sparseCasesOn_3 18307846654052326022
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_1 5491639155066876021
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_3 13054108068999677093
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_6 12708559886692823151
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_1 9872143231743330248
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_3 123712458974474724
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_5 7315963239346019145
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_7 17855742350068796651
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq._sparseCasesOn_11 18211038500547704467
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq._sparseCasesOn_5 4971075994659307904
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq._sparseCasesOn_8 18211038500547704467
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq._sparseCasesOn_8 7512917414901939828
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_1 2709824580595105047
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_11 11112913789886565449
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_11 11617373524833642075
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_14 11112913789886565449
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_3 3384146140997056504
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_5 15034184316145241253
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_8 18207622281456253391
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_8 3668822547527537889
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.steps_eq.match_1 13900758644084797072
 
 theorem DhcpEngineRfc.client_message_dest_rfc
@@ -3332,7 +3335,7 @@ spec DhcpBehavior Dhcp.backoffMass 12057143204233698935
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_random_must_rfc.match_1 10035301712002147663
 
 theorem DhcpEngineRfc.client_renewal_wait_rfc
-statement 4198563256
+statement 4174155155
 spec DhcpBehavior Dhcp.RenewWaitShould 3768799624188710894
 
 theorem DhcpEngineRfc.client_restart_delay_rfc
@@ -4014,11 +4017,11 @@ spec DhcpProtoSpec Dhcp.Overload.usesFile.match_1 16625801889371394211
 spec DhcpProtoSpec Dhcp.Overload.usesSname.match_1 6994268721592401799
 
 theorem DhcpEngineRfc.server_meets_rfc_rfc
-statement 1721045949
+statement 2877309266
 spec DhcpBehavior Dhcp.AckCommits 6223268637481827521
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
-spec DhcpBehavior Dhcp.Binding 11450947279746149900
+spec DhcpBinding Dhcp.Binding 11450947279746149900
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpBehavior Dhcp.ClientKey 17125076053617557103
 spec DhcpProtoSpec Dhcp.Conforms 12158673217737404582
@@ -4117,7 +4120,7 @@ spec DhcpProtoSpec Dhcp.usesSname 7424221755142547184
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
 spec HostDefaults DhcpHostDefaults.Context 10971262840841550405
 spec HostDefaults DhcpHostDefaults.Value 8587772150042207560
-spec HostDefaults DhcpHostDefaults.broadcastAddress 8866645438120459596
+spec HostDefaults DhcpHostDefaults.broadcastAddress 12346631168960065956
 spec HostDefaults DhcpHostDefaults.hostRequirement 3606732418486773208
 spec HostDefaults DhcpHostDefaults.subnetDefault 5714719053496887178
 spec HostDefaults DhcpHostDefaults.wordBytes 12900604708245277456
@@ -4130,13 +4133,14 @@ spec DhcpProtoSpec Dhcp.Area.sname 17899891396789599302
 spec DhcpProtoSpec Dhcp.AreaScan.devs 1726841259012605983
 spec DhcpProtoSpec Dhcp.AreaScan.insts 12278474332173776742
 spec DhcpProtoSpec Dhcp.AreaScan.mk 15064676028908536423
-spec DhcpBehavior Dhcp.Binding.addr 5097452582332998251
-spec DhcpBehavior Dhcp.Binding.expiry 6897439181538931753
-spec DhcpBehavior Dhcp.Binding.mk 7782589569992234026
-spec DhcpBehavior Dhcp.Binding.params 14029378027494714878
-spec DhcpBehavior Dhcp.Binding.released 181952571133166663
-spec DhcpBehavior Dhcp.Binding.t1 8029916904320687504
-spec DhcpBehavior Dhcp.Binding.t2 5048607976125586795
+spec DhcpBinding Dhcp.Binding.addr 5097452582332998251
+spec DhcpBinding Dhcp.Binding.expiry 6897439181538931753
+spec DhcpBinding Dhcp.Binding.mk 7782589569992234026
+spec DhcpBinding Dhcp.Binding.param 7097916687162204041
+spec DhcpBinding Dhcp.Binding.params 14029378027494714878
+spec DhcpBinding Dhcp.Binding.released 181952571133166663
+spec DhcpBinding Dhcp.Binding.t1 8029916904320687504
+spec DhcpBinding Dhcp.Binding.t2 5048607976125586795
 spec DhcpBehavior Dhcp.ClientKey.below 10941645540218332591
 spec DhcpBehavior Dhcp.ClientKey.brecOn 8347844750347949121
 spec DhcpBehavior Dhcp.ClientKey.casesOn 16004249702120771182
@@ -4290,14 +4294,14 @@ spec DhcpBehavior Dhcp.ServerConfig.SelectOk 13445767095683891728
 spec DhcpBehavior Dhcp.ServerConfig.authority 8340815108112835725
 spec DhcpBehavior Dhcp.ServerConfig.canUnicast 16038280567251806920
 spec DhcpBehavior Dhcp.ServerConfig.choices 3010865267576446119
-spec DhcpBehavior Dhcp.ServerConfig.configured 14971808030935341138
+spec DhcpBehavior Dhcp.ServerConfig.configured 17486533239573768513
 spec DhcpBehavior Dhcp.ServerConfig.declineProbation 5985039530377337811
 spec DhcpBehavior Dhcp.ServerConfig.defaultLease 3177326568879808421
 spec DhcpBehavior Dhcp.ServerConfig.explicit 7930345692756101451
 spec DhcpBehavior Dhcp.ServerConfig.hostContext 6038196348301731064
 spec DhcpBehavior Dhcp.ServerConfig.hostReq 12782450264994665627
 spec DhcpBehavior Dhcp.ServerConfig.key 14440631689417814151
-spec DhcpBehavior Dhcp.ServerConfig.later 7753789347258470970
+spec DhcpBehavior Dhcp.ServerConfig.later 5472580872370400541
 spec DhcpBehavior Dhcp.ServerConfig.mk 12480063630909336231
 spec DhcpBehavior Dhcp.ServerConfig.onSubnet 12709688159267841792
 spec DhcpBehavior Dhcp.ServerConfig.perClass 5685300138848098942
@@ -4487,11 +4491,11 @@ spec DhcpBehavior Dhcp.instDecidableEqClientKey.decEq.match_1 375268575483588078
 spec HostDefaults DhcpHostDefaults.Value.bytes.match_1 4557416607988345925
 
 theorem DhcpEngineRfc.server_never_panics_rfc
-statement 1670047237
+statement 709182007
 spec DhcpBehavior Dhcp.AckCommits 6223268637481827521
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
-spec DhcpBehavior Dhcp.Binding 11450947279746149900
+spec DhcpBinding Dhcp.Binding 11450947279746149900
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpBehavior Dhcp.ClientKey 17125076053617557103
 spec DhcpProtoSpec Dhcp.Conforms 12158673217737404582
@@ -4590,7 +4594,7 @@ spec DhcpProtoSpec Dhcp.usesSname 7424221755142547184
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
 spec HostDefaults DhcpHostDefaults.Context 10971262840841550405
 spec HostDefaults DhcpHostDefaults.Value 8587772150042207560
-spec HostDefaults DhcpHostDefaults.broadcastAddress 8866645438120459596
+spec HostDefaults DhcpHostDefaults.broadcastAddress 12346631168960065956
 spec HostDefaults DhcpHostDefaults.hostRequirement 3606732418486773208
 spec HostDefaults DhcpHostDefaults.subnetDefault 5714719053496887178
 spec HostDefaults DhcpHostDefaults.wordBytes 12900604708245277456
@@ -4603,13 +4607,14 @@ spec DhcpProtoSpec Dhcp.Area.sname 17899891396789599302
 spec DhcpProtoSpec Dhcp.AreaScan.devs 1726841259012605983
 spec DhcpProtoSpec Dhcp.AreaScan.insts 12278474332173776742
 spec DhcpProtoSpec Dhcp.AreaScan.mk 15064676028908536423
-spec DhcpBehavior Dhcp.Binding.addr 5097452582332998251
-spec DhcpBehavior Dhcp.Binding.expiry 6897439181538931753
-spec DhcpBehavior Dhcp.Binding.mk 7782589569992234026
-spec DhcpBehavior Dhcp.Binding.params 14029378027494714878
-spec DhcpBehavior Dhcp.Binding.released 181952571133166663
-spec DhcpBehavior Dhcp.Binding.t1 8029916904320687504
-spec DhcpBehavior Dhcp.Binding.t2 5048607976125586795
+spec DhcpBinding Dhcp.Binding.addr 5097452582332998251
+spec DhcpBinding Dhcp.Binding.expiry 6897439181538931753
+spec DhcpBinding Dhcp.Binding.mk 7782589569992234026
+spec DhcpBinding Dhcp.Binding.param 7097916687162204041
+spec DhcpBinding Dhcp.Binding.params 14029378027494714878
+spec DhcpBinding Dhcp.Binding.released 181952571133166663
+spec DhcpBinding Dhcp.Binding.t1 8029916904320687504
+spec DhcpBinding Dhcp.Binding.t2 5048607976125586795
 spec DhcpBehavior Dhcp.ClientKey.below 10941645540218332591
 spec DhcpBehavior Dhcp.ClientKey.brecOn 8347844750347949121
 spec DhcpBehavior Dhcp.ClientKey.casesOn 16004249702120771182
@@ -4763,14 +4768,14 @@ spec DhcpBehavior Dhcp.ServerConfig.SelectOk 13445767095683891728
 spec DhcpBehavior Dhcp.ServerConfig.authority 8340815108112835725
 spec DhcpBehavior Dhcp.ServerConfig.canUnicast 16038280567251806920
 spec DhcpBehavior Dhcp.ServerConfig.choices 3010865267576446119
-spec DhcpBehavior Dhcp.ServerConfig.configured 14971808030935341138
+spec DhcpBehavior Dhcp.ServerConfig.configured 17486533239573768513
 spec DhcpBehavior Dhcp.ServerConfig.declineProbation 5985039530377337811
 spec DhcpBehavior Dhcp.ServerConfig.defaultLease 3177326568879808421
 spec DhcpBehavior Dhcp.ServerConfig.explicit 7930345692756101451
 spec DhcpBehavior Dhcp.ServerConfig.hostContext 6038196348301731064
 spec DhcpBehavior Dhcp.ServerConfig.hostReq 12782450264994665627
 spec DhcpBehavior Dhcp.ServerConfig.key 14440631689417814151
-spec DhcpBehavior Dhcp.ServerConfig.later 7753789347258470970
+spec DhcpBehavior Dhcp.ServerConfig.later 5472580872370400541
 spec DhcpBehavior Dhcp.ServerConfig.mk 12480063630909336231
 spec DhcpBehavior Dhcp.ServerConfig.onSubnet 12709688159267841792
 spec DhcpBehavior Dhcp.ServerConfig.perClass 5685300138848098942
@@ -4960,10 +4965,10 @@ spec DhcpBehavior Dhcp.instDecidableEqClientKey.decEq.match_1 375268575483588078
 spec HostDefaults DhcpHostDefaults.Value.bytes.match_1 4557416607988345925
 
 theorem DhcpEngineRfc.server_send_both_rfc
-statement 4084165172
+statement 2026251875
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
-spec DhcpBehavior Dhcp.Binding 11450947279746149900
+spec DhcpBinding Dhcp.Binding 11450947279746149900
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpBehavior Dhcp.ClientKey 17125076053617557103
 spec DhcpProtoSpec Dhcp.Conforms 12158673217737404582
@@ -5049,7 +5054,7 @@ spec DhcpProtoSpec Dhcp.usesSname 7424221755142547184
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
 spec HostDefaults DhcpHostDefaults.Context 10971262840841550405
 spec HostDefaults DhcpHostDefaults.Value 8587772150042207560
-spec HostDefaults DhcpHostDefaults.broadcastAddress 8866645438120459596
+spec HostDefaults DhcpHostDefaults.broadcastAddress 12346631168960065956
 spec HostDefaults DhcpHostDefaults.hostRequirement 3606732418486773208
 spec HostDefaults DhcpHostDefaults.subnetDefault 5714719053496887178
 spec HostDefaults DhcpHostDefaults.wordBytes 12900604708245277456
@@ -5062,8 +5067,9 @@ spec DhcpProtoSpec Dhcp.Area.sname 17899891396789599302
 spec DhcpProtoSpec Dhcp.AreaScan.devs 1726841259012605983
 spec DhcpProtoSpec Dhcp.AreaScan.insts 12278474332173776742
 spec DhcpProtoSpec Dhcp.AreaScan.mk 15064676028908536423
-spec DhcpBehavior Dhcp.Binding.mk 7782589569992234026
-spec DhcpBehavior Dhcp.Binding.params 14029378027494714878
+spec DhcpBinding Dhcp.Binding.mk 7782589569992234026
+spec DhcpBinding Dhcp.Binding.param 7097916687162204041
+spec DhcpBinding Dhcp.Binding.params 14029378027494714878
 spec DhcpBehavior Dhcp.ClientKey.below 10941645540218332591
 spec DhcpBehavior Dhcp.ClientKey.brecOn 8347844750347949121
 spec DhcpBehavior Dhcp.ClientKey.casesOn 16004249702120771182
@@ -5208,12 +5214,12 @@ spec DhcpProtoSpec Dhcp.ScanStop.unterminated 1769809382309141239
 spec DhcpProtoSpec Dhcp.ServerBytesMust.match_1 7975060381657278243
 spec DhcpBehavior Dhcp.ServerConfig.SelectOk 13445767095683891728
 spec DhcpBehavior Dhcp.ServerConfig.choices 3010865267576446119
-spec DhcpBehavior Dhcp.ServerConfig.configured 14971808030935341138
+spec DhcpBehavior Dhcp.ServerConfig.configured 17486533239573768513
 spec DhcpBehavior Dhcp.ServerConfig.explicit 7930345692756101451
 spec DhcpBehavior Dhcp.ServerConfig.hostContext 6038196348301731064
 spec DhcpBehavior Dhcp.ServerConfig.hostReq 12782450264994665627
 spec DhcpBehavior Dhcp.ServerConfig.key 14440631689417814151
-spec DhcpBehavior Dhcp.ServerConfig.later 7753789347258470970
+spec DhcpBehavior Dhcp.ServerConfig.later 5472580872370400541
 spec DhcpBehavior Dhcp.ServerConfig.mk 12480063630909336231
 spec DhcpBehavior Dhcp.ServerConfig.perClass 5685300138848098942
 spec DhcpBehavior Dhcp.ServerConfig.perClient 12409684572538479833
@@ -5385,10 +5391,10 @@ spec DhcpBehavior Dhcp.instDecidableEqClientKey.decEq.match_1 375268575483588078
 spec HostDefaults DhcpHostDefaults.Value.bytes.match_1 4557416607988345925
 
 theorem DhcpEngineRfc.server_send_should_rfc
-statement 762602323
+statement 2155284915
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
-spec DhcpBehavior Dhcp.Binding 11450947279746149900
+spec DhcpBinding Dhcp.Binding 11450947279746149900
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpBehavior Dhcp.ClientKey 17125076053617557103
 spec DhcpProtoSpec Dhcp.Conforms 12158673217737404582
@@ -5420,7 +5426,7 @@ spec DhcpBehavior Dhcp.ServerRunSendShould 12093696844726098344
 spec DhcpBehavior Dhcp.ServerRunStep 15894733382229290740
 spec DhcpProtoSpec Dhcp.ServerSend 12180780980817414153
 spec DhcpProtoSpec Dhcp.ServerSendMust 15843917780900515402
-spec DhcpProtoSpec Dhcp.ServerSendShould 11351336051880227730
+spec DhcpProtoSpec Dhcp.ServerSendShould 10012192252183471039
 spec DhcpProtoSpec Dhcp.ServerTimesMust 2595376945774014107
 spec DhcpProtoSpec Dhcp.TimersReturned 12328268308369765444
 spec DhcpProtoSpec Dhcp.Value 10990749580912558676
@@ -5475,7 +5481,7 @@ spec DhcpProtoSpec Dhcp.usesSname 7424221755142547184
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
 spec HostDefaults DhcpHostDefaults.Context 10971262840841550405
 spec HostDefaults DhcpHostDefaults.Value 8587772150042207560
-spec HostDefaults DhcpHostDefaults.broadcastAddress 8866645438120459596
+spec HostDefaults DhcpHostDefaults.broadcastAddress 12346631168960065956
 spec HostDefaults DhcpHostDefaults.hostRequirement 3606732418486773208
 spec HostDefaults DhcpHostDefaults.subnetDefault 5714719053496887178
 spec HostDefaults DhcpHostDefaults.wordBytes 12900604708245277456
@@ -5488,8 +5494,9 @@ spec DhcpProtoSpec Dhcp.Area.sname 17899891396789599302
 spec DhcpProtoSpec Dhcp.AreaScan.devs 1726841259012605983
 spec DhcpProtoSpec Dhcp.AreaScan.insts 12278474332173776742
 spec DhcpProtoSpec Dhcp.AreaScan.mk 15064676028908536423
-spec DhcpBehavior Dhcp.Binding.mk 7782589569992234026
-spec DhcpBehavior Dhcp.Binding.params 14029378027494714878
+spec DhcpBinding Dhcp.Binding.mk 7782589569992234026
+spec DhcpBinding Dhcp.Binding.param 7097916687162204041
+spec DhcpBinding Dhcp.Binding.params 14029378027494714878
 spec DhcpBehavior Dhcp.ClientKey.below 10941645540218332591
 spec DhcpBehavior Dhcp.ClientKey.brecOn 8347844750347949121
 spec DhcpBehavior Dhcp.ClientKey.casesOn 16004249702120771182
@@ -5635,12 +5642,12 @@ spec DhcpProtoSpec Dhcp.ScanStop.unterminated 1769809382309141239
 spec DhcpProtoSpec Dhcp.ServerBytesMust.match_1 7975060381657278243
 spec DhcpBehavior Dhcp.ServerConfig.SelectOk 13445767095683891728
 spec DhcpBehavior Dhcp.ServerConfig.choices 3010865267576446119
-spec DhcpBehavior Dhcp.ServerConfig.configured 14971808030935341138
+spec DhcpBehavior Dhcp.ServerConfig.configured 17486533239573768513
 spec DhcpBehavior Dhcp.ServerConfig.explicit 7930345692756101451
 spec DhcpBehavior Dhcp.ServerConfig.hostContext 6038196348301731064
 spec DhcpBehavior Dhcp.ServerConfig.hostReq 12782450264994665627
 spec DhcpBehavior Dhcp.ServerConfig.key 14440631689417814151
-spec DhcpBehavior Dhcp.ServerConfig.later 7753789347258470970
+spec DhcpBehavior Dhcp.ServerConfig.later 5472580872370400541
 spec DhcpBehavior Dhcp.ServerConfig.mk 12480063630909336231
 spec DhcpBehavior Dhcp.ServerConfig.perClass 5685300138848098942
 spec DhcpBehavior Dhcp.ServerConfig.perClient 12409684572538479833
@@ -5818,10 +5825,10 @@ spec DhcpBehavior Dhcp.instDecidableEqClientKey.decEq.match_1 375268575483588078
 spec HostDefaults DhcpHostDefaults.Value.bytes.match_1 4557416607988345925
 
 theorem DhcpEngineRfc.server_shoulds_rfc
-statement 309768749
+statement 303431117
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
-spec DhcpBehavior Dhcp.Binding 11450947279746149900
+spec DhcpBinding Dhcp.Binding 11450947279746149900
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpBehavior Dhcp.ClientKey 17125076053617557103
 spec DhcpProtoSpec Dhcp.Dest 6169883741334003127
@@ -5887,7 +5894,7 @@ spec DhcpProtoSpec Dhcp.usesSname 7424221755142547184
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
 spec HostDefaults DhcpHostDefaults.Context 10971262840841550405
 spec HostDefaults DhcpHostDefaults.Value 8587772150042207560
-spec HostDefaults DhcpHostDefaults.broadcastAddress 8866645438120459596
+spec HostDefaults DhcpHostDefaults.broadcastAddress 12346631168960065956
 spec HostDefaults DhcpHostDefaults.hostRequirement 3606732418486773208
 spec HostDefaults DhcpHostDefaults.subnetDefault 5714719053496887178
 spec HostDefaults DhcpHostDefaults.wordBytes 12900604708245277456
@@ -5900,8 +5907,9 @@ spec DhcpProtoSpec Dhcp.Area.sname 17899891396789599302
 spec DhcpProtoSpec Dhcp.AreaScan.devs 1726841259012605983
 spec DhcpProtoSpec Dhcp.AreaScan.insts 12278474332173776742
 spec DhcpProtoSpec Dhcp.AreaScan.mk 15064676028908536423
-spec DhcpBehavior Dhcp.Binding.mk 7782589569992234026
-spec DhcpBehavior Dhcp.Binding.params 14029378027494714878
+spec DhcpBinding Dhcp.Binding.mk 7782589569992234026
+spec DhcpBinding Dhcp.Binding.param 7097916687162204041
+spec DhcpBinding Dhcp.Binding.params 14029378027494714878
 spec DhcpBehavior Dhcp.ClientKey.below 10941645540218332591
 spec DhcpBehavior Dhcp.ClientKey.brecOn 8347844750347949121
 spec DhcpBehavior Dhcp.ClientKey.casesOn 16004249702120771182
@@ -6013,12 +6021,12 @@ spec DhcpProtoSpec Dhcp.ScanStop.rec 3421445496399728508
 spec DhcpProtoSpec Dhcp.ScanStop.unterminated 1769809382309141239
 spec DhcpBehavior Dhcp.ServerConfig.SelectOk 13445767095683891728
 spec DhcpBehavior Dhcp.ServerConfig.choices 3010865267576446119
-spec DhcpBehavior Dhcp.ServerConfig.configured 14971808030935341138
+spec DhcpBehavior Dhcp.ServerConfig.configured 17486533239573768513
 spec DhcpBehavior Dhcp.ServerConfig.explicit 7930345692756101451
 spec DhcpBehavior Dhcp.ServerConfig.hostContext 6038196348301731064
 spec DhcpBehavior Dhcp.ServerConfig.hostReq 12782450264994665627
 spec DhcpBehavior Dhcp.ServerConfig.key 14440631689417814151
-spec DhcpBehavior Dhcp.ServerConfig.later 7753789347258470970
+spec DhcpBehavior Dhcp.ServerConfig.later 5472580872370400541
 spec DhcpBehavior Dhcp.ServerConfig.mk 12480063630909336231
 spec DhcpBehavior Dhcp.ServerConfig.perClass 5685300138848098942
 spec DhcpBehavior Dhcp.ServerConfig.perClient 12409684572538479833
@@ -6157,10 +6165,10 @@ spec DhcpBehavior Dhcp.instDecidableEqClientKey.decEq.match_1 375268575483588078
 spec HostDefaults DhcpHostDefaults.Value.bytes.match_1 4557416607988345925
 
 theorem DhcpEngineRfc.server_vendor_rfc
-statement 3170818760
+statement 3830201002
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
-spec DhcpBehavior Dhcp.Binding 11450947279746149900
+spec DhcpBinding Dhcp.Binding 11450947279746149900
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpBehavior Dhcp.ClientKey 17125076053617557103
 spec DhcpProtoSpec Dhcp.Dest 6169883741334003127
@@ -6223,6 +6231,7 @@ spec DhcpProtoSpec Dhcp.usesFile 6054529992289106123
 spec DhcpProtoSpec Dhcp.usesSname 7424221755142547184
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
 spec HostDefaults DhcpHostDefaults.Context 10971262840841550405
+spec HostDefaults DhcpHostDefaults.wordBytes 12900604708245277456
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.beNat 8493352634812933380
@@ -6232,7 +6241,7 @@ spec DhcpProtoSpec Dhcp.Area.sname 17899891396789599302
 spec DhcpProtoSpec Dhcp.AreaScan.devs 1726841259012605983
 spec DhcpProtoSpec Dhcp.AreaScan.insts 12278474332173776742
 spec DhcpProtoSpec Dhcp.AreaScan.mk 15064676028908536423
-spec DhcpBehavior Dhcp.Binding.mk 7782589569992234026
+spec DhcpBinding Dhcp.Binding.mk 7782589569992234026
 spec DhcpBehavior Dhcp.ClientKey.below 10941645540218332591
 spec DhcpBehavior Dhcp.ClientKey.brecOn 8347844750347949121
 spec DhcpBehavior Dhcp.ClientKey.casesOn 16004249702120771182

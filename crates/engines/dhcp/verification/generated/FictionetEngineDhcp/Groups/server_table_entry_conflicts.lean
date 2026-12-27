@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.server_Stored
 public import FictionetEngineDhcp.Groups.server_table_param_of_loop
 public import FictionetEngineDhcp.Groups.server_table_same_octets_loop
+public import FictionetEngineDhcp.Groups.server_select_timer_code
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,29 +23,34 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::table::entry_conflicts]:
-    Source: 'crates/engines/dhcp/src/server/table.rs' -/
+    Source: 'engines/dhcp/src/server/table.rs' -/
 def server.table.entry_conflicts
-  (a : server.Params) (e : server.Stored) (b : server.Params) :
+  (a : server.Params) (e : server.Stored) (b : server.Params)
+  (same_lease : Bool) :
   Result Bool
   := do
-  let o ← server.table.param_of b e.code
-  match o with
-  | none => ok false
-  | some p =>
-    let (start, length) := p
-    let «from» ← lift (UScalar.cast .Usize e.start)
-    let i ← lift (UScalar.cast .Usize e.length)
-    let i1 ← «from» + i
-    let mine ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) a.octets
-        { start := «from», «end» := i1 }
-    let i2 ← start + length
-    let s ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b.octets
-        { start, «end» := i2 }
-    let b1 ← server.table.same_octets mine s
-    ok (¬ b1)
+  let b1 ← server.select.timer_code e.code
+  if b1 && (¬ same_lease)
+  then ok false
+  else
+    let o ← server.table.param_of b e.code
+    match o with
+    | none => ok false
+    | some p =>
+      let (start, length) := p
+      let «from» ← lift (UScalar.cast .Usize e.start)
+      let i ← lift (UScalar.cast .Usize e.length)
+      let i1 ← «from» + i
+      let mine ←
+        core.array.Array.index (core.ops.index.IndexSlice
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) a.octets
+          { start := «from», «end» := i1 }
+      let i2 ← start + length
+      let s ←
+        core.array.Array.index (core.ops.index.IndexSlice
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) b.octets
+          { start, «end» := i2 }
+      let b2 ← server.table.same_octets mine s
+      ok (¬ b2)
 
 end fictionet_engine_dhcp

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_SubnetParam
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_select_Pick
+public import FictionetEngineDhcp.Groups.server_select_address_octets
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,31 +23,38 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::select::subnet_pick]: loop 0:
-    Source: 'crates/engines/dhcp/src/server/select.rs' -/
+    Source: 'engines/dhcp/src/server/select.rs' -/
 @[rust_loop]
 def server.select.subnet_pick_loop
-  (s : Slice server.config.SubnetParam) (pool : Std.Usize) (code : Std.U8)
-  (i : Std.Usize) :
+  (s : Slice server.config.Pool) (s1 : Slice server.config.SubnetParam)
+  (pool : Std.Usize) (code : Std.U8) (i : Std.Usize) :
   Result server.select.Pick
   := do
-  let i1 := Slice.len s
+  let i1 := Slice.len s1
   if i < i1
   then
-    let p ← Slice.index_usize s i
+    let p ← Slice.index_usize s1 i
     if (p.pool = pool) && (p.code = code)
     then ok (server.select.Pick.Configured p.value)
-    else let i2 ← i + 1#usize
-         server.select.subnet_pick_loop s pool code i2
-  else ok server.select.Pick.Nothing
+    else
+      let i2 ← i + 1#usize
+      server.select.subnet_pick_loop s s1 pool code i2
+  else
+    if code = 1#u8
+    then
+      let p ← Slice.index_usize s pool
+      let a ← server.select.address_octets p.mask
+      ok (server.select.Pick.Default 4#usize a)
+    else ok server.select.Pick.Nothing
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::select::subnet_pick]:
-    Source: 'crates/engines/dhcp/src/server/select.rs' -/
+    Source: 'engines/dhcp/src/server/select.rs' -/
 @[expose, reducible]
 def server.select.subnet_pick
   (config : server.config.Config) (pool : Std.Usize) (code : Std.U8) :
   Result server.select.Pick
   := do
-  server.select.subnet_pick_loop config.subnets pool code 0#usize
+  server.select.subnet_pick_loop config.pools config.subnets pool code 0#usize
 
 end fictionet_engine_dhcp

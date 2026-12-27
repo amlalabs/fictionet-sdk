@@ -27,7 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::choose]:
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
+    Source: 'engines/dhcp/src/lib.rs' -/
 def Client.choose
   {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
   {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
@@ -36,11 +36,11 @@ def Client.choose
   B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
   Clause2_Scratch) (EntropyInst : Entropy E)
   (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch OFFERS OUT) (entropy : E) (row : Std.Usize) :
+  Clause2_Scratch OFFERS OUT) (entropy : E) :
   Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
     Clause2_Scratch OFFERS OUT)
   := do
-  let o ← Array.index_usize self.offers row
+  let o ← Array.index_usize self.offers 0#usize
   let offer ←
     match o with
     | none => ok none

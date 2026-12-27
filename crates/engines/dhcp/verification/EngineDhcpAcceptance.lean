@@ -227,20 +227,20 @@ open DhcpEngineCheck
   (pin := 13834378586711083460)
 
 #rfc_acceptance DhcpEngineRfc.client_renewal_wait_rfc
-  (witness := ⟨Slice U8, Unit, Slice U8, ⟨Slice Parameter, Slice server.config.Span, Slice U8, ⟨4#usize, 8#usize, sliceAsRef, ⟨sliceClone, sampleMemory, sampleClient .Renewing,
-    ⟨3151000#u64, by rw [U64.max_eq]; decide, trivial⟩⟩⟩⟩⟩)
-  (mutant Client.schedule_renewal := fun _ _ _ self _ => ok { self with next_at := some self.now })
+  (witness := ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, ⟨4#usize, 8#usize, sliceAsRef, ⟨sliceClone, sampleMemory, zeroEntropy,
+    sampleClient .Renewing, (), ⟨3151000#u64, by rw [U64.max_eq]; decide, trivial⟩⟩⟩⟩⟩)
+  (mutant Client.schedule_renewal := fun _ _ _ _ self _ _ => ok { self with next_at := some self.now })
   (refutes := by
     intro h
-    obtain ⟨self', t, hr, ⟨hnext, hrw⟩⟩ := h (Slice U8) Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
-      (sampleClient .Renewing) 3151000#u64 (by rw [U64.max_eq]; decide)
+    obtain ⟨self', t, hr, ⟨hnext, hrw⟩⟩ := h (Slice U8) Unit Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
+      zeroEntropy (sampleClient .Renewing) () 3151000#u64 (by rw [U64.max_eq]; decide)
     rw [Result.ok.injEq] at hr
     subst hr
     rw [Option.some.injEq] at hnext
     subst hnext
     unfold Dhcp.RenewWaitShould at hrw
     simp [sampleClient] at hrw)
-  (pin := 6392507303117767606)
+  (pin := 4022516944345478282)
 
 #rfc_acceptance DhcpEngineRfc.client_restart_delay_rfc
   (witness := ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, ⟨Slice U8, 4#usize, 8#usize, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
@@ -309,7 +309,7 @@ open DhcpEngineCheck
     emptySlice U8, ⟨(fun _ ha => by cases ha), (by decide +kernel),
     by decide, ⟨by decide, by decide, rfl, ⟨by decide,
     (fun t ht => by cases ht; decide), (fun t ht => by cases ht; decide),
-    ⟨0#u32, rfl, sampleClientState .bound (some sampleSpecLease),
+    ⟨0#u32, rfl, fun _ _ _ => ⟨0#u64, rfl⟩, sampleClientState .bound (some sampleSpecLease),
     ⟨⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun h => by cases h⟩⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
   (mutant Client.fire := fun _ _ _ _ self _ => ok (true, self))
   (refutes := by
@@ -321,12 +321,12 @@ open DhcpEngineCheck
         (emptySlice U8) (fun _ ha => by cases ha) (by decide +kernel)
         (by decide) (by decide) (by decide) rfl (by decide)
         (fun t ht => by cases ht; decide) (fun t ht => by cases ht; decide)
-        0#u32 rfl (sampleClientState .bound (some sampleSpecLease))
+        0#u32 rfl (fun _ _ _ => ⟨0#u64, rfl⟩) (sampleClientState .bound (some sampleSpecLease))
         ⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun hc => by cases hc⟩⟩
     rw [Result.ok.injEq, Prod.mk.injEq] at hfire
     obtain ⟨-, rfl⟩ := hfire
     exact htimers.1 sampleSpecLease 1801000 rfl rfl (by decide) rfl (by decide) href'.1)
-  (pin := 14020831573372510824)
+  (pin := 4106272766639493705)
 
 #rfc_acceptance DhcpEngineRfc.client_fire_rebind_rfc
   (witness := ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, ⟨Slice U8, 4#usize, 8#usize, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
@@ -335,7 +335,7 @@ open DhcpEngineCheck
     emptySlice U8, ⟨(fun _ ha => by cases ha),
     by decide, by decide, ⟨by decide, rfl, by decide,
     ⟨(fun t ht => by cases ht; decide), (fun t ht => by cases ht; decide),
-    0#u32, ⟨rfl, sampleClientState .renewing (some sampleSpecLease),
+    0#u32, ⟨rfl, fun _ _ _ => ⟨0#u64, rfl⟩, sampleClientState .renewing (some sampleSpecLease),
     ⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun h => by cases h⟩⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
   (mutant Client.fire := fun _ _ _ _ self _ => ok (true, self))
   (refutes := by
@@ -347,12 +347,12 @@ open DhcpEngineCheck
         (emptySlice U8) (fun _ ha => by cases ha)
         (by decide) (by decide) (by decide) rfl (by decide)
         (fun t ht => by cases ht; decide) (fun t ht => by cases ht; decide)
-        0#u32 rfl (sampleClientState .renewing (some sampleSpecLease))
+        0#u32 rfl (fun _ _ _ => ⟨0#u64, rfl⟩) (sampleClientState .renewing (some sampleSpecLease))
         ⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun hc => by cases hc⟩⟩
     rw [Result.ok.injEq, Prod.mk.injEq] at hfire
     obtain ⟨-, rfl⟩ := hfire
     exact htimers.2 sampleSpecLease 3151000 rfl rfl (by decide) rfl (by decide) href'.1)
-  (pin := 16530474348279047473)
+  (pin := 14612462604508720169)
 
 #rfc_acceptance DhcpEngineRfc.client_input_nak_rfc
   (witness := by
@@ -502,7 +502,7 @@ binding breaks the statement (RFC 2131: a tick keeps every active binding,
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerCheck.mutTick)
   (refutes := DhcpServerCheck.refutes_forget)
-  (pin := 17999149348663525704)
+  (pin := 12419165232084173129)
 
 /-! ## 5b. Panic freedom of the server
 
@@ -518,7 +518,7 @@ returns, which breaks the statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerTotalCheck.mutTick)
   (refutes := DhcpServerTotalCheck.refutes_overflow)
-  (pin := 8506001319360100234)
+  (pin := 12300120396341459555)
 
 /-! `DhcpEngineRfc.server_shoulds_rfc` states, for every run of the same
 kind, that every `tick` reporting `true` lets go of each offer whose hold
@@ -535,7 +535,7 @@ shows that a `tick` keeping an offer row whose hold has ended (an arena row
   (witness := DhcpServerShouldCheck.witness)
   (mutant server.Server.tick := @DhcpServerShouldCheck.keepTick)
   (refutes := DhcpServerShouldCheck.refutes_keep)
-  (pin := 5721954832112074177)
+  (pin := 396732109952767255)
 
 /-! `DhcpEngineRfc.server_send_should_rfc` states, for every run of the same
 kind, that every reply meets RFC 2131's SHOULDs on a reply
@@ -553,7 +553,7 @@ statement on the one-call run from the server `Server::new` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerSendCheck.mutReceive)
   (refutes := DhcpServerSendCheck.refutes_nomsg)
-  (pin := 13407655923548900154)
+  (pin := 5410683597903870199)
 
 /-! `DhcpEngineRfc.server_send_both_rfc` states, for every run of the same
 kind, RFC 2131 section 4.4.5 "The server SHOULD return T1 and T2" as first
@@ -571,7 +571,7 @@ one-call run from the server `Server::new` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerBothCheck.mutReceive)
   (refutes := DhcpServerBothCheck.refutes_timers)
-  (pin := 13952430759253639413)
+  (pin := 12958577027344649450)
 
 /-! ## 6. The vendor SHOULDs on the server's replies
 
@@ -589,7 +589,7 @@ length octet) breaks the statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerVendorCheck.mutReceive)
   (refutes := DhcpServerVendorCheck.refutes_raw)
-  (pin := 6284144788376537342)
+  (pin := 14464739132769922659)
 
 /-! ## 4b. Every run of the client
 
@@ -609,7 +609,7 @@ the statement on the one-call run. -/
   (witness := DhcpClientCheck.witness)
   (mutant Client.step := @DhcpClientCheck.mutStep)
   (refutes := DhcpClientCheck.refutes_drain)
-  (pin := 17099129215422794673)
+  (pin := 8359637010793451063)
 
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 

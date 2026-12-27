@@ -34,7 +34,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::input]:
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
+    Source: 'engines/dhcp/src/lib.rs' -/
 def Client.input
   {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
   {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
@@ -78,11 +78,14 @@ def Client.input
               let (lease, self3) ←
                 Client.duration_option coreconvertAsRefBSliceU8Inst
                   corecloneCloneInst MemoryInst self2 message 51#u8
-              let (acceptable, self4) ←
+              let (b2, self4) ←
                 Client.acceptable coreconvertAsRefBSliceU8Inst
                   corecloneCloneInst MemoryInst self3 message s1 lease
-              Client.collect coreconvertAsRefBSliceU8Inst corecloneCloneInst
-                MemoryInst self4 message s1 acceptable
+              if b2
+              then
+                Client.collect coreconvertAsRefBSliceU8Inst corecloneCloneInst
+                  MemoryInst self4 message s1
+              else ok self4
           else ok self1
         | fictionet_proto_dhcp.dhcp.MessageType.Request => ok self1
         | fictionet_proto_dhcp.dhcp.MessageType.Decline => ok self1

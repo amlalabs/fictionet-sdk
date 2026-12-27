@@ -171,7 +171,8 @@ theorem nak_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E}
     ∃ q ns c₂ nb, QueueProofs.Holds q (xs ++ ns) ∧ ns.length ≤ 1 ∧ (∀ o ∈ ns, NotSend o) ∧
       Client.restart asRef cl inst EInst
         { c with reboot_rejected := (c.reboot_rejected || isRebooting c.phase),
-                 previous_address := c.lease.map (·.configuration.address), outputs := q }
+                 previous_address := (c.lease.map (·.configuration.address)).or c.previous_address,
+                 outputs := q }
         entropy c.nak_backoff_ms = ok c₂ ∧
       c' = { c₂ with nak_backoff_ms := nb } := by
   have hrun := (DhcpEffect.nak_effect asRef cl inst EInst c c' entropy).mp hn

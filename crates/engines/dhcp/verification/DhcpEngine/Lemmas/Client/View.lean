@@ -18,16 +18,16 @@ pump runs (`Client.pump`, at most three rounds). A stage the RFC sees is one
   then remembers; `Inform a` is `.startInform a now`; `RenewEarly` is
   `.timeT1 now`; `Release` is `.release now`;
 * a timer is the event its kind names (`eventOf`): expiry, T2, T1, the
-  choice of an offer, a start, a retransmission, a give-up. A choice that
-  finds no acceptable offer changes nothing the RFC sees.
+  choice of an offer, a start, a retransmission, a give-up.
 
 Every message a stage queues is a datagram of that step: its RFC message
 (`DhcpEngineSend.sendToMessage`), its octets (`Send.encode`, `bytesOf`) and
 its addressing (`DhcpEngineSend.sendToDest`). The spec state of a step is
-the client's state read through `stateOf`, with three fields the client
+the client's state read through `stateOf`, with four fields the client
 keeps no copy of (`Ghost`): the destination of the last initialization
-message, whether its exchange has broadcast, and the addresses a DHCPNAK
-took from INIT-REBOOT. They change as the spec's steps change them
+message, whether its exchange has broadcast, the addresses a DHCPNAK took
+from INIT-REBOOT, and the offers received (the client keeps those its
+preferences accept). They change as the spec's steps change them
 (`ghostNext`).
 
 The random words of the run (`srcOf`) are the entropy source's: the word at
@@ -72,7 +72,7 @@ def bytesOf (cfg : ClientConfig) (vals : Slice U8) (send : Send) : Dhcp.Bytes :=
   | .ok (some n, out) => ofBytes (out.val.take n.val)
   | _ => []
 
-/-- The three spec fields the client keeps no copy of. -/
+/-- The four spec fields the client keeps no copy of. -/
 structure Ghost where
   /-- The destination of the last initialization message (`lastDst`). -/
   lastDst : Dhcp.IPv4
@@ -81,9 +81,12 @@ structure Ghost where
   broadcastTried : Bool
   /-- The addresses a DHCPNAK took from INIT-REBOOT (`noReuse`). -/
   noReuse : List Dhcp.IPv4
+  /-- The selectable DHCPOFFERs received since the DHCPDISCOVER
+  (`offers`). -/
+  offers : List Dhcp.Message
 
 /-- The ghost fields of the client `Client.new` makes. -/
-def ghost0 : Ghost := ⟨Dhcp.limitedBroadcast, false, []⟩
+def ghost0 : Ghost := ⟨Dhcp.limitedBroadcast, false, [], []⟩
 
 /-- One stage of a call: the state before, the RFC event it is if any, the
 state after. -/
@@ -117,13 +120,14 @@ def msgOf (r : Received B) : Dhcp.Message :=
     | .error _ => noMessage
   | _ => noMessage
 
-/-- The offers the client holds, in order. -/
-def offersOf (c : Client B M V D W S OFFERS OUT) : List Dhcp.Message :=
-  ((c.offers.val.take c.offer_count.val).filterMap id).map fun o => msgOf asRef o.message
-
 /-- Whether a phase uses the leased address (BOUND, RENEWING, REBINDING). -/
 def usesLease : Phase → Bool
   | .Bound | .Renewing | .Rebinding => true
+  | _ => false
+
+/-- Whether a phase keeps the offers received (SELECTING, REQUESTING). -/
+def holdsOffers : Phase → Bool
+  | .Selecting | .Requesting => true
   | _ => false
 
 /-- The client's state as the RFC spec reads it. In the phases that use the
@@ -135,7 +139,7 @@ def stateOf (c : Client B M V D W S OFFERS OUT) (g : Ghost) : Dhcp.ClientState w
   processStartedAt := c.started_at.val
   discoverSecs := ofU16 c.discover_secs
   discoverDst := ofU32 c.discover_destination
-  offers := offersOf asRef c
+  offers := if holdsOffers c.phase then g.offers else []
   chosen := c.chosen.map fun o => msgOf asRef o.message
   lease := c.lease.map leaseOf
   remembered := if usesLease c.phase then c.lease.map leaseOf else c.remembered.map leaseOf
@@ -213,8 +217,8 @@ def initSend : Dhcp.ClientSend → Bool
 
 /-- The ghost fields after a step from `s` (with ghost `g`) on `e` to the
 client state `c'`, sending `out`: as the spec's steps set `lastDst`,
-`broadcastTried` and `noReuse`. -/
-def ghostNext (g : Ghost) (s : Dhcp.ClientState) (e : Dhcp.ClientEvent)
+`broadcastTried`, `noReuse` and `offers`. -/
+noncomputable def ghostNext (g : Ghost) (s : Dhcp.ClientState) (e : Dhcp.ClientEvent)
     (c' : Client B M V D W S OFFERS OUT)
     (out : List (Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest)) : Ghost :=
   let sent := (out.filter fun x => initSend x.1).getLast?
@@ -237,10 +241,18 @@ def ghostNext (g : Ghost) (s : Dhcp.ClientState) (e : Dhcp.ClientEvent)
       | some l => if s.phase = .requesting then g.noReuse.filter (· ≠ l.addr) else g.noReuse
       | none => g.noReuse
     | _ => g.noReuse
-  ⟨lastDst, broadcastTried, noReuse⟩
+  let offers :=
+    match e with
+    | .boot _ _ => []
+    | .recv m _ _ =>
+      @ite _ (s.phase = .selecting ∧ s.matches m ∧ Dhcp.selectableOffer m)
+        (Classical.propDecidable _) (g.offers ++ [m]) g.offers
+    | .retransmit _ => if s.phase = .selecting ∧ ofU32 c'.xid ≠ s.xid then [] else g.offers
+    | _ => g.offers
+  ⟨lastDst, broadcastTried, noReuse, offers⟩
 
-/-- The RFC event a due timer is, at the client's clock: `none` for a choice
-with no acceptable offer, which changes nothing the RFC sees. -/
+/-- The RFC event a due timer is, at the client's clock: a choice takes the
+first offer kept. -/
 def eventOf (c : Client B M V D W S OFFERS OUT) (t : Timer) : Option Dhcp.ClientEvent :=
   let now := c.now.val
   match t with
@@ -248,11 +260,8 @@ def eventOf (c : Client B M V D W S OFFERS OUT) (t : Timer) : Option Dhcp.Client
   | .Rebind => some (.timeT2 now)
   | .Renew => some (.timeT1 now)
   | .Choose =>
-    match (Client.first_acceptable asRef cl inst c).match with
-    | .ok row =>
-      match c.offers.val[row.val]? with
-      | some (some o) => some (.select (msgOf asRef o.message) now)
-      | _ => none
+    match c.offers.val[0]? with
+    | some (some o) => some (.select (msgOf asRef o.message) now)
     | _ => none
   | .Start =>
     match c.phase with
@@ -273,7 +282,7 @@ inductive Pumped (entropy : E) :
   | fired (fuel c c₁ c' rest t) : Client.timer asRef cl inst c = ok (some t) →
       Client.fire asRef cl inst EInst c entropy = ok (true, c₁) →
       Pumped entropy fuel c₁ c' rest →
-      Pumped entropy (fuel + 1) c c' (⟨c, eventOf asRef cl inst c t, c₁⟩ :: rest)
+      Pumped entropy (fuel + 1) c c' (⟨c, eventOf asRef c t, c₁⟩ :: rest)
 
 /-- The event of a consumed command, `c₁` the state the command left. -/
 def commandEvent (cmd : Command B) (c c₁ : Client B M V D W S OFFERS OUT) : Dhcp.ClientEvent :=
@@ -342,7 +351,7 @@ def StagesOf (entropy : E) (c : Client B M V D W S OFFERS OUT) (a : Action B)
 
 /-- The steps of `ss` from ghost `g`, each with the stage it came from, and
 the ghost after. -/
-def stepsOf (g : Ghost) :
+noncomputable def stepsOf (g : Ghost) :
     List (Stage (Client B M V D W S OFFERS OUT)) →
       List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)) × Ghost
   | [] => ([], g)
@@ -360,7 +369,7 @@ def stepsOf (g : Ghost) :
 
 /-- The trace of the first `n` calls, each step with its stage, and the
 ghost after them. -/
-def traceOf (stages : Nat → List (Stage (Client B M V D W S OFFERS OUT))) :
+noncomputable def traceOf (stages : Nat → List (Stage (Client B M V D W S OFFERS OUT))) :
     Nat → List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)) × Ghost
   | 0 => ([], ghost0)
   | n + 1 =>

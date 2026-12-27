@@ -216,6 +216,9 @@ structure Inv (config : ClientConfig) (vals : Slice U8) (entropy : E)
   /-- In a waiting phase the spec's `broadcastTried` is the code's. -/
   tried : c.phase = .Selecting ∨ c.phase = .Requesting ∨ c.phase = .Rebooting ∨
     c.phase = .Informing → g.broadcastTried = triedOf c
+  /-- In SELECTING every offer kept is one of the offers received. -/
+  collected : c.phase = .Selecting → ∀ k < c.offer_count.val, ∀ o,
+    c.offers.val[k]? = some (some o) → msgOf asRef o.message ∈ g.offers
   /-- A waiting client has an outstanding exchange. -/
   ctx_some : (stateOf asRef inst c g).retryWaiting = true →
     (Dhcp.clientRetryContext (T.map (·.1))).isSome = true
@@ -409,7 +412,7 @@ def RoundOk (t : Timer) : Prop :=
     Inv asRef inst EInst config vals entropy c g T → Fresh c →
     Client.timer asRef cl inst c = ok (some t) →
     Client.fire asRef cl inst EInst c entropy = ok (true, c₁) →
-    StageConcl asRef inst EInst config vals entropy g T ⟨c, eventOf asRef cl inst c t, c₁⟩ ∧
+    StageConcl asRef inst EInst config vals entropy g T ⟨c, eventOf asRef c t, c₁⟩ ∧
       Grow c c₁
 
 /-- The lease expires (`Timer.Expire`). -/

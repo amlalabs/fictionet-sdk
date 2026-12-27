@@ -26,10 +26,10 @@ variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
   (inst : Memory M V D W S) (EInst : Entropy E)
 
 /-- The client a DHCPNAK leaves before its restart: the reboot refusal
-raised by `b`, and the address of the lease it held remembered. -/
+raised by `b`, and the address of the lease it held, if any, remembered. -/
 def nakCleared (c : Client B M V D W S OFFERS OUT) (b : Bool) : Client B M V D W S OFFERS OUT :=
   { c with reboot_rejected := c.reboot_rejected || b,
-           previous_address := c.lease.map (·.configuration.address) }
+           previous_address := (c.lease.map (·.configuration.address)).or c.previous_address }
 
 /-- A run of `Client::nak`: one constructor per outcome. -/
 inductive NakRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
@@ -51,8 +51,7 @@ inductive NakRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
 /-- The client a DHCPNAK leaves when no lease was held. -/
 theorem nakCleared_none {c : Client B M V D W S OFFERS OUT} {b : Bool} (h : c.lease = none) :
     nakCleared c b =
-      { c with reboot_rejected := c.reboot_rejected || b, previous_address := none,
-               lease := none } := by
+      { c with reboot_rejected := c.reboot_rejected || b, lease := none } := by
   unfold nakCleared
   rw [h]
   rfl

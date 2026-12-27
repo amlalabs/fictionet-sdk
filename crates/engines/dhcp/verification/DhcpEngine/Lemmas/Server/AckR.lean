@@ -131,6 +131,8 @@ structure AckCommit (s : server.Server M B O D Pl J) (m : Dhcp.Message) (rx : Dh
     scopedOf s.config.pools.val h.pool h.key = (specCfg s.config).key m rx ∧
     UInt32.ofNat h.xid.val = m.xid ∧
     ∀ c v w, Dhcp.isConfigParam c = true →
+      (c = 58 ∨ c = 59 →
+        (msgOf (octs (out'.val.take len.val))).durationOpt 51 = some (durOf h.lease)) →
       (msgOf (octs (out'.val.take len.val))).opts c = some v →
       paramsOf h.params c = some w → v = w
 
@@ -364,6 +366,9 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                   scopedOf s.config.pools.val h.pool h.key = (specCfg s.config).key m rx ∧
                   UInt32.ofNat h.xid.val = m.xid ∧
                   ∀ c v w, Dhcp.isConfigParam c = true →
+                    (c = 58 ∨ c = 59 →
+                      (msgOf (octs (out1.val.take len.val))).durationOpt 51 =
+                        some (durOf h.lease)) →
                     (msgOf (octs (out1.val.take len.val))).opts c = some v →
                     paramsOf h.params c = some w → v = w) →
                 AckDone inst s m rx (.Commit sl len dest) s2 out1 := by
@@ -600,6 +605,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
               obtain ⟨hmem, hopool, hokey, ⟨hoxid, -⟩⟩ := hofferv ofr rfl
               have hok := hI.offers ofr hmem
               obtain ⟨cf, hcf, hcfv⟩ := DhcpServerAnswered.conflicts_spec ofr.params recorded
+                (DhcpEffect.durLe ofr.lease lease && DhcpEffect.durLe lease ofr.lease)
                 hok.count hok.entries hrc hre
               rw [hcf'] at hcf
               cases DhcpServerEffect.ok_inj hcf
@@ -625,7 +631,8 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
               · rw [hkey]
                 simp [scopedOf, hopool, hokey]
               · rw [hoxid, hr.xid]
-              · intro c v w hc hv hw
-                exact (hcfv rfl c w v hw (hparams c v hc hv)).symm
+              · intro c v w hc hlease hv hw
+                exact (hcfv rfl c w v (fun ht => DhcpServerAnswered.same_lease
+                  (Option.some.inj ((hlease ht).symm.trans hdur))) hw (hparams c v hc hv)).symm
 
 end DhcpServerAckR

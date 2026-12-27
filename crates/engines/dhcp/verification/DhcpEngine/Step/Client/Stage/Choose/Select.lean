@@ -1,9 +1,9 @@
 import DhcpEngine.Lemmas.Client.Stage.Choose.Facts
 import DhcpEngine.Inv.Client.Frame
 
-/-! # A choice with an acceptable offer is the spec's `select` step
+/-! # A choice is the spec's `select` step
 
-At the end of the collection window the client takes the first acceptable
+At the end of the collection window the client takes the first
 offer it holds, keeps a clone of it, and broadcasts (or sends where the
 DHCPDISCOVER went) the DHCPREQUEST that selects it, with the offer's 'xid'
 and the DHCPDISCOVER's 'secs', moving to REQUESTING (RFC 2131 §3.1 step 3,
@@ -30,7 +30,6 @@ theorem select_state (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost) (O : D
     (f_req : c₁.request_at = c.now) (f_started : c₁.started_at = c.started_at)
     (f_secs : c₁.discover_secs = c.discover_secs)
     (f_dd : c₁.discover_destination = c.discover_destination)
-    (f_count : c₁.offer_count = c.offer_count) (f_offers : c₁.offers = c.offers)
     (f_chosen : c₁.chosen = some o') (hO : msgOf asRef o'.message = O)
     (f_lease : c₁.lease = c.lease) (f_rem : c₁.remembered = c.remembered)
     (f_inf : c₁.inform_address = c.inform_address)
@@ -38,18 +37,17 @@ theorem select_state (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost) (O : D
     (f_arenas : c₁.arenas = c.arenas) :
     stateOf asRef inst c₁
         ⟨ofU32 c.discover_destination, ofU32 c.discover_destination == Dhcp.limitedBroadcast,
-          g.noReuse⟩ =
+          g.noReuse, g.offers⟩ =
       { stateOf asRef inst c g with
         phase := .requesting, chosen := some O, xid := m.xid, sentAt := c.now.val,
         unicastLeft := 0, lastDst := ofU32 c.discover_destination,
         broadcastTried := ofU32 c.discover_destination == Dhcp.limitedBroadcast } := by
   have hvals : valsOf inst c₁ = valsOf inst c := by unfold valsOf; rw [f_arenas]
-  have hoff : offersOf asRef c₁ = offersOf asRef c := by unfold offersOf; rw [f_count, f_offers]
   simp only [stateOf, f_phase, f_xid, f_req, f_started, f_secs, f_dd, f_chosen, f_lease, f_rem,
-    f_inf, f_cand, f_cfg, hvals, hoff, hp, Option.map_some, hO, phaseOf, usesLease,
+    f_inf, f_cand, f_cfg, hvals, hp, Option.map_some, hO, phaseOf, usesLease, holdsOffers,
     Bool.false_eq_true, ↓reduceIte]
 
-/-- `Client.choose` on the first acceptable offer `o` (row `row`): the
+/-- `Client.choose` on the first offer kept, `o`: the
 stage is the spec's `select` step on that offer, which meets `StepOk`, and
 the invariant holds after it. -/
 theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy : E)
@@ -58,13 +56,12 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
     (hI : Inv asRef inst EInst c.config vals entropy c g T) (hF : Fresh c)
     (hp : c.phase = .Selecting) (hcand : c.candidate = none)
     (hroom : (itemsOf c.outputs).length + 6 ≤ OUT.val)
-    (row : Usize) (o : Offer B) (hrow : c.offers.val[row.val]? = some (some o))
-    (hlt : row.val < c.offer_count.val)
-    (h : Client.choose asRef cl inst EInst c entropy row = ok c₁) :
+    (o : Offer B) (hrow : c.offers.val[0]? = some (some o)) (hlt : 0 < c.offer_count.val)
+    (h : Client.choose asRef cl inst EInst c entropy = ok c₁) :
     StageConcl asRef inst EInst c.config vals entropy g T
       ⟨c, some (.select (msgOf asRef o.message) c.now.val), c₁⟩ ∧ Grow c c₁ := by
   obtain ⟨rc⟩ :=
-    choose_ok asRef cl inst EInst entropy c c₁ row o h hrow (itemsOf c.outputs) hI.queue
+    choose_ok asRef cl inst EInst entropy c c₁ o h hrow (itemsOf c.outputs) hI.queue
       (room_lt _ _ hroom) hF.1 hF.2.1
   have hcl := rc.clone_ok
   have hmsg := rc.message
@@ -80,7 +77,7 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
   set t := rc.next_at
   set ei := rc.entropy_index
   obtain ⟨hsrv', hread', hmsg', hbuilt'⟩ := offer_clone_ok asRef cl hlaw o o' hcl
-  obtain ⟨o2, ho2, hok2, ⟨hsel2, hx2⟩⟩ := hI.shape.offer_rows hp row.val hlt
+  obtain ⟨o2, ho2, hok2, ⟨hsel2, hx2⟩⟩ := hI.shape.offer_rows hp 0 hlt
   rw [hrow, Option.some.injEq, Option.some.injEq] at ho2
   subst ho2
   obtain ⟨hbuilt, hmx, hmy, hms⟩ := hok2
@@ -131,20 +128,19 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
   let lab : Dhcp.ClientSend := .requestSelecting O (ofU16 c.discover_secs) dst false
   let out : List (Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest) :=
     [(lab, m, bytesOf c.config vals send, DhcpEngineSend.sendToDest send)]
-  let g' : Ghost := ⟨dst, dst == Dhcp.limitedBroadcast, g.noReuse⟩
+  let g' : Ghost := ⟨dst, dst == Dhcp.limitedBroadcast, g.noReuse, g.offers⟩
   have hout : outsOf c.config (valsOf inst c) (stateOf asRef inst c g) (.select O c.now.val)
       (sendsIn c c₁) = out := by
     rw [hsends, hvals]; rfl
   have hg' : ghostNext g (stateOf asRef inst c g) (.select O c.now.val) c₁ out = g' := by
-    show (⟨ofU32 send.destination, ofU32 send.destination == Dhcp.limitedBroadcast, g.noReuse⟩
-      : Ghost) = g'
+    show (⟨ofU32 send.destination, ofU32 send.destination == Dhcp.limitedBroadcast,
+      g.noReuse, g.offers⟩ : Ghost) = g'
     rw [hdest]
   have hmx' : m.xid = ofU32 X := by
     show UInt32.ofNat send.xid.val = UInt32.ofNat X.val
     rw [hsx]
   have hstate := select_state asRef inst c c₁ g O o' m hp f_phase (by rw [f_xid, hmx'])
-    (by rw [hc₁]; rfl) (by rw [hc₁]; rfl) (by rw [hc₁]; rfl) (by rw [hc₁]; rfl)
-    (by rw [hc₁]; rfl) (by rw [hc₁]; rfl) f_chosen hmsg' (by rw [hc₁]; rfl) (by rw [hc₁]; rfl)
+    (by rw [hc₁]; rfl) (by rw [hc₁]; rfl) (by rw [hc₁]; rfl) (by rw [hc₁]; rfl) f_chosen hmsg' (by rw [hc₁]; rfl) (by rw [hc₁]; rfl)
     (by rw [hc₁]; rfl) (by rw [hc₁]; rfl) (by rw [hc₁]; rfl) (by rw [hc₁]; rfl)
   let r : Dhcp.ClientRunStep := ⟨stateOf asRef inst c g, .select O c.now.val,
     stateOf asRef inst c₁ g', out⟩
@@ -308,6 +304,7 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
                 cases hkt : c.known_tried with
                 | true => simp [hI.shape.known_dst hp hkt]
                 | false => simp)
+            | collected => exact fun h => by rw [f_phase] at h; cases h
             | ctxSome => exact fun _ => by rw [hctx]; rfl
             | _ => exact absurd hf (by decide))
   · intro i hi hge
@@ -321,7 +318,7 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
           (stateOf asRef inst c₁ g') [(lab, m)]
         rw [hstate]
         exact Dhcp.ClientStep.select _ O c.now.val 0 m hsp
-          (mem_offersOf asRef c row.val o hrow hlt) hsel2
+          (by simpa [stateOf, hp, holdsOffers] using hI.collected hp 0 hlt o hrow) hsel2
       · intro l _ hu
         have : (stateOf asRef inst c g).usesAddress = false := by
           simp [Dhcp.ClientState.usesAddress, hsp]

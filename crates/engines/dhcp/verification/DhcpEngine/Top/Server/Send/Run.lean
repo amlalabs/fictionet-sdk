@@ -9,12 +9,13 @@ makes a trace `Dhcp.ServerRunSendShould` holds on: every reply meets
 `Dhcp.ServerSendShould` under the RFC 2131 section 4.3.1 selection, and a
 DHCPACK to a DHCPREQUEST that carries a 'server identifier' carries no
 configuration parameter in conflict with the DHCPOFFER the run sent
-earlier to that client with the request's 'xid' (`Dhcp.offerTo`).
+earlier to that client with the request's 'xid' (`Dhcp.offerTo`), T1 and T2
+compared when the two give one lease time.
 
 Each call keeps `Holds` (`receive_holds`, from the method contracts of
 `DhcpEngineServerStep`). The run keeps a history invariant on the held
 offer rows (`OffersHeld`): a row held for client `k` with 'xid' `x` is the
-latest DHCPOFFER the trace sent to `k` with `x`, and keeps every
+latest DHCPOFFER the trace sent to `k` with `x`, and keeps the lease and every
 configuration parameter that offer carried. A DHCPACK to a SELECTING
 request answers a held row (`Holds`), so the offer it answers is that
 row's DHCPOFFER. -/
@@ -114,13 +115,14 @@ theorem run_snoc (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig)
 /-! ## The run -/
 
 /-- Every held offer row is the latest DHCPOFFER the trace `tr` sent to its
-client with its 'xid', and keeps every configuration parameter that offer
-carried. -/
+client with its 'xid', and keeps the lease and every configuration parameter
+that offer carried. -/
 def OffersHeld (inst : server.Memory M B O D Pl J) (config : server.config.Config)
     (s : server.Server M B O D Pl J) (tr : List Dhcp.ServerRunStep) : Prop :=
   ∀ h ∈ offersOf inst s, ∃ o,
     Dhcp.offerTo (specCfg config) tr (scopedOf config.pools.val h.pool h.key)
       (UInt32.ofNat h.xid.val) = some o ∧
+    o.durationOpt 51 = some (durOf h.lease) ∧
     ∀ c v, Dhcp.isConfigParam c = true → o.opts c = some v → paramsOf h.params c = some v
 
 /-- A reply of a `receive` outcome is of the message it answers. -/
@@ -143,7 +145,7 @@ theorem should_prior (self : Dhcp.IPv4 → Prop) (want : UInt8 → Option Dhcp.B
     (s : Dhcp.ServerSend) (prior : Option Dhcp.Message) (mm : Dhcp.Message)
     (h3 : match s, prior with
       | .ackRequest _, some o => ∀ c, Dhcp.isConfigParam c = true → o.has c = true →
-          mm.has c = true → mm.opts c = o.opts c
+          mm.has c = true → (c = 58 ∨ c = 59 → mm.opts 51 = o.opts 51) → mm.opts c = o.opts c
       | _, _ => True)
     (hn : Dhcp.ServerSendShould self want s none mm) :
     Dhcp.ServerSendShould self want s prior mm := by
@@ -223,12 +225,12 @@ theorem send_prefix (inst : server.Memory M B O D Pl J) (laws : Laws inst)
         · intro h hmem
           by_cases hof : ∃ x, replyOf m o out' = some x ∧ x.1 = .offer m
           · obtain ⟨x, hx, hx1⟩ := hof
-            obtain ⟨nw, hnw, hnk, ⟨hnx, hnp, hrest⟩⟩ := hoffer x hx hx1
+            obtain ⟨nw, hnw, hnk, ⟨hnx, hnl, hnp, hrest⟩⟩ := hoffer x hx hx1
             rcases hrest h hmem with rfl | ⟨hold, hk⟩
             · obtain ⟨q, mm, b, d⟩ := x
-              simp only at hx1 hnx hnp
+              simp only at hx1 hnx hnl hnp
               subst hx1
-              refine ⟨mm, ?_, hnp⟩
+              refine ⟨mm, ?_, hnl, hnp⟩
               rw [hnk, hnx]
               exact offerTo_new _ tr _ (ip iface) m m mm b d (by simp [hx])
             · obtain ⟨o', ho', hop⟩ := hheld h hold
@@ -269,14 +271,16 @@ theorem send_prefix (inst : server.Memory M B O D Pl J) (laws : Laws inst)
               subst hreq
               by_cases h54 : q.has 54 = true
               · obtain ⟨h, hmem, hk, ⟨hxid, hpar⟩⟩ := hack rfl h54
-                obtain ⟨o', ho', hop⟩ := hheld h hmem
+                obtain ⟨o', ho', hol, hop⟩ := hheld h hmem
                 simp only [h54, ↓reduceIte]
                 rw [← hk, ← hxid, ho']
-                intro c hc hoc hmc
+                intro c hc hoc hmc hlease
                 unfold Dhcp.Message.has at hoc hmc
                 obtain ⟨w, hw'⟩ := Option.isSome_iff_exists.mp hoc
                 obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hmc
-                rw [hv, hw', hpar c v w hc hv (hop c w hc hw')]
+                rw [hv, hw', hpar c v w hc (fun ht => by
+                  rw [← hol]; simp only [Dhcp.Message.durationOpt, Dhcp.Message.value, hlease ht])
+                  hv (hop c w hc hw')]
               · simp only [h54, Bool.false_eq_true, ↓reduceIte]
             | offer q => trivial
             | ackInform q => trivial

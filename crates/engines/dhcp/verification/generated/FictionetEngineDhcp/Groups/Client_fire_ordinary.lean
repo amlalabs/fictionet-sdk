@@ -8,7 +8,6 @@ public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_output_room
 public import FictionetEngineDhcp.Groups.Client_start
 public import FictionetEngineDhcp.Groups.Client_choose
-public import FictionetEngineDhcp.Groups.Client_first_acceptable_loop
 public import FictionetEngineDhcp.Groups.Client_retry
 public import FictionetEngineDhcp.Groups.Client_give_up
 public section
@@ -29,7 +28,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::fire_ordinary]:
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
+    Source: 'engines/dhcp/src/lib.rs' -/
 def Client.fire_ordinary
   {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
   {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
@@ -69,16 +68,10 @@ def Client.fire_ordinary
           MemoryInst EntropyInst self entropy
       ok (true, self1)
     | Timer.Choose =>
-      let row ←
-        Client.first_acceptable coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          MemoryInst self
-      if row < OFFERS
-      then
-        let self1 ←
-          Client.choose coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            MemoryInst EntropyInst self entropy row
-        ok (true, self1)
-      else ok (true, { self with choose_at := none })
+      let self1 ←
+        Client.choose coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst EntropyInst self entropy
+      ok (true, self1)
     | Timer.Start =>
       let self1 ←
         Client.start coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst

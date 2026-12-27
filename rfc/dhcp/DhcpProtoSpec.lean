@@ -5011,19 +5011,18 @@ RFC 2131 4.4.5:
   T2, and their values SHOULD be adjusted from their original values to
   take account of the time remaining on the lease.
 -/
-/-- RFC 2131 SHOULDs on server replies: 'message' option (Table 3); no
-'yiaddr' in DHCPACK to DHCPINFORM (§4.3.5); a DHCPACK's parameters do not
-conflict with the DHCPOFFER it follows (§3.1 step 4, §4.3.2); §4.4.5 "The
-server SHOULD return T1 and T2" in a DHCPOFFER and a DHCPACK to a
-DHCPREQUEST, as `TimersReturned` states it under the MUSTs, `want` being the
-§4.3.1 selection and `self` the server's own addresses (their values are in
-`ServerStepShould`). -/
+/-- RFC 2131 SHOULDs on server replies: 'message' option (Table 3); no 'yiaddr' in DHCPACK to
+DHCPINFORM (§4.3.5); a DHCPACK's parameters do not conflict with the DHCPOFFER it follows (§3.1 step
+4, §4.3.2). T1 and T2 are compared only at the same lease time: they are to "take account of the time
+remaining on the lease" (§4.4.5). "The server SHOULD return T1 and T2" in a DHCPOFFER and a DHCPACK to
+a DHCPREQUEST, as `TimersReturned` states it under the MUSTs, `want` being the §4.3.1 selection and
+`self` the server's own addresses (their values are in `ServerStepShould`). -/
 def ServerSendShould (self : IPv4 → Prop) (want : UInt8 → Option Bytes) (s : ServerSend)
     (priorOffer : Option Message) (m : Message) : Prop :=
   (∀ c, (serverOptionRule s c).shouldHold (m.has c)) ∧
   (match s with | .ackInform _ => m.yiaddr = 0 | _ => True) ∧
   (match s, priorOffer with
-   | .ackRequest _, some o => ∀ c, isConfigParam c → o.has c → m.has c → m.opts c = o.opts c
+   | .ackRequest _, some o => ∀ c, isConfigParam c → o.has c → m.has c → (c = 58 ∨ c = 59 → m.opts 51 = o.opts 51) → m.opts c = o.opts c
    | _, _ => True) ∧
   (match s with
    | .offer _ | .ackRequest _ => TimersReturned self want s m

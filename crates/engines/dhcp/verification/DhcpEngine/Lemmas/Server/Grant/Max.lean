@@ -427,9 +427,15 @@ namespace DhcpServerGrantWant
 theorem want_split (c : server.config.Config) (B : Option Dhcp.Binding) (net : Dhcp.IPv4)
     (m : Dhcp.Message) (t : UInt8) (v : Dhcp.Bytes) (h : wantOf c B net m t = some v) :
     wantOf c none net m t = some v ∨ B.bind (fun b => b.params t) = some v := by
+  refine Or.imp_right (a := wantOf c none net m t = some v)
+    (b := B.bind (fun b => b.param t) = some v) (fun h => ?_) ?_
+  · rw [bind_param] at h
+    split at h
+    · cases h
+    · exact h
   unfold wantOf Dhcp.ServerConfig.configured Dhcp.ServerConfig.later at *
   simp only [Option.bind_none] at *
-  generalize B.bind (fun b => b.params t) = Bp at h ⊢
+  generalize B.bind (fun b => b.param t) = Bp at h ⊢
   generalize (specCfg c).perClient (.scoped ((specCfg c).subnetOf net) m.key) t = C at h ⊢
   generalize (m.opts 60).bind (fun cls =>
     if (specCfg c).understandsClass cls then (specCfg c).perClass cls t else none) = K at h ⊢

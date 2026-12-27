@@ -50,11 +50,10 @@ theorem retry_rebinding_ok
   have hroom : (itemsOf c.outputs).length < OUT.val := by have := hst.room; omega
   obtain ⟨send, q', hm, ⟨rfl, hq'⟩⟩ := emit_inv asRef cl inst (retryClient c x i ei2) c₄
     (.Rebind l.configuration.address) (itemsOf c.outputs) hinv.queue hroom nofun he4
-  obtain ⟨n, hc₁'⟩ := schedule_renewal_inv asRef cl inst { retryClient c x i ei2 with outputs := q' }
-    c₁ l.expires hsr
+  obtain ⟨n, ei3, hc₁', -, hei3⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst hsr
   have hc₁ : c₁ = { c with
-      xid := x, last_xid := some x, entropy_index := ei2, tries := i,
-      request_at := retryOrigin c x, known_tried := true, outputs := q', next_at := n } := by
+      xid := x, last_xid := some x, entropy_index := ei3, tries := i,
+      request_at := retryOrigin c x, known_tried := true, outputs := q', next_at := some n } := by
     rw [hc₁']; rfl
   have hp1 : c₁.phase = .Rebinding := by rw [hc₁]; exact hp
   have hq₁ : QueueProofs.Holds c₁.outputs (itemsOf c.outputs ++ [.Send send]) := by
@@ -69,7 +68,7 @@ theorem retry_rebinding_ok
     simp [labelOf, hsl, hsph]
   have hg : ghostNext g (stateOf asRef inst c g) (.retransmit c.now.val) c₁
       (outsOf c.config vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]) = g := by
-    simp [ghostNext, outsOf, hlbl, initSend]
+    simp [ghostNext, outsOf, hlbl, initSend, hsph]
   have hstate : stateOf asRef inst c₁ g =
       { stateOf asRef inst c g with
         xid := ofU32 x,
@@ -78,9 +77,9 @@ theorem retry_rebinding_ok
     rw [hc₁]
     by_cases hxe : x = c.xid
     · subst hxe
-      simp [stateOf, retryOrigin, hp, offersOf, valsOf]
+      simp [stateOf, retryOrigin, hp, holdsOffers, valsOf]
     · have hne : ofU32 x ≠ ofU32 c.xid := fun h => hxe (DhcpEngineClient.ofU32_inj h)
-      simp [stateOf, retryOrigin, hp, hxe, hne, offersOf, valsOf]
+      simp [stateOf, retryOrigin, hp, hxe, hne, holdsOffers, valsOf]
   have hmx : (DhcpEngineSend.sendToMessage c.config vals.val send).xid = ofU32 x := by
     rw [hsend]; rfl
   have hprl : send.prl = .Configured := by rw [hsend]; rfl
@@ -93,8 +92,11 @@ theorem retry_rebinding_ok
   case grow =>
     rw [hc₁]
     refine ⟨rfl, ?_, ?_⟩
-    · show ei2.val ≤ c.entropy_index.val + 4
-      rw [hst.draws]; unfold retryDraws; split <;> omega
+    · show ei3.val ≤ c.entropy_index.val + 4
+      have h2 : ei2.val ≤ c.entropy_index.val + 1 := by
+        rw [hst.draws]; unfold retryDraws; split <;> omega
+      have h3 : ei3.val ≤ ei2.val + 1 := hei3
+      omega
     · show i.val ≤ c.tries.val + 4
       rw [hst.tries]; omega
   all_goals rw [stepsOf_one]

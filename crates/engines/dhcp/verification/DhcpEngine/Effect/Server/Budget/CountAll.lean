@@ -6,7 +6,7 @@ import DhcpEncodeBase
 
 /-! # `budget::count_all`, the one place proofs read it
 
-`count_all config code`: the rows of `code` across the four tables
+`count_all config pool code`: the rows of `code` for `pool` across the four tables
 (`count_explicit`, `count_clients`, `count_classes`, `count_subnets`).
 
 Form: straight-line (one outcome). `count_all_eq` is its equation lemma
@@ -20,22 +20,22 @@ set_option autoImplicit false
 
 namespace DhcpServerBudget
 
-/-- The rows of `code` across the four tables. -/
-def countOf (c : server.config.Config) (code : U8) : Nat :=
+/-- The rows of `code` for `pool` across the four tables. -/
+def countOf (c : server.config.Config) (pool : Usize) (code : U8) : Nat :=
   (c.explicit.val.filter (fun r => r.code == code)).length +
-    (c.clients.val.filter (fun r => r.code == code)).length +
+    (c.clients.val.filter (fun r => r.pool == pool && r.code == code)).length +
     (c.classes.val.filter (fun r => r.code == code)).length +
-    (c.subnets.val.filter (fun r => r.code == code)).length
+    (c.subnets.val.filter (fun r => r.pool == pool && r.code == code)).length
 
 /-- The effect lemma of `budget::count_all`: when it answers, the rows of
 `code` across the tables. -/
-theorem count_all_val (c : server.config.Config) (code : U8) (x : Usize)
-    (h : server.budget.count_all c code = ok x) : x.val = countOf c code := by
+theorem count_all_val (c : server.config.Config) (pool : Usize) (code : U8) (x : Usize)
+    (h : server.budget.count_all c pool code = ok x) : x.val = countOf c pool code := by
   unfold server.budget.count_all at h
   obtain ⟨e, he, hev⟩ := count_explicit_eq c code
-  obtain ⟨cl, hcl, hclv⟩ := count_clients_eq c code
+  obtain ⟨cl, hcl, hclv⟩ := count_clients_eq c pool code
   obtain ⟨cs, hcs, hcsv⟩ := count_classes_eq c code
-  obtain ⟨sn, hsn, hsnv⟩ := count_subnets_eq c code
+  obtain ⟨sn, hsn, hsnv⟩ := count_subnets_eq c pool code
   rw [he, bind_ok, hcl, bind_ok] at h
   obtain ⟨a, ha, h⟩ := bind_ok_iff.1 h
   rw [hcs, bind_ok] at h
@@ -46,13 +46,14 @@ theorem count_all_val (c : server.config.Config) (code : U8) (x : Usize)
   rfl
 
 /-- `budget::count_all` answers when the count fits a `usize`. -/
-theorem count_all_eq (c : server.config.Config) (code : U8) (hle : countOf c code ≤ Usize.max) :
-    ∃ x, server.budget.count_all c code = ok x ∧ x.val = countOf c code := by
+theorem count_all_eq (c : server.config.Config) (pool : Usize) (code : U8)
+    (hle : countOf c pool code ≤ Usize.max) :
+    ∃ x, server.budget.count_all c pool code = ok x ∧ x.val = countOf c pool code := by
   unfold server.budget.count_all
   obtain ⟨e, he, hev⟩ := count_explicit_eq c code
-  obtain ⟨cl, hcl, hclv⟩ := count_clients_eq c code
+  obtain ⟨cl, hcl, hclv⟩ := count_clients_eq c pool code
   obtain ⟨cs, hcs, hcsv⟩ := count_classes_eq c code
-  obtain ⟨sn, hsn, hsnv⟩ := count_subnets_eq c code
+  obtain ⟨sn, hsn, hsnv⟩ := count_subnets_eq c pool code
   unfold countOf at hle
   rw [he, bind_ok, hcl, bind_ok]
   obtain ⟨a, ha, hav⟩ := ok_of_spec (Usize.add_spec (x := e) (y := cl) (by omega))

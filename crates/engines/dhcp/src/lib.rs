@@ -72,6 +72,17 @@ pub use values::{configuration_code, valid};
 /// The limited broadcast address 255.255.255.255.
 pub const BROADCAST: u32 = 0xffff_ffff;
 
+/// The broadcast address of `address`'s subnet under `mask` (RFC 1122
+/// section 3.3.6). A subnet of one or two addresses has none of its own:
+/// "The limited broadcast MUST be used" (RFC 3021 section 2.2).
+const fn broadcast_address(address: u32, mask: u32) -> u32 {
+    if mask | 1 == BROADCAST {
+        BROADCAST
+    } else {
+        address | !mask
+    }
+}
+
 /// The largest clock reading, entropy index and try count the client
 /// takes. Every deadline is a reading plus at most `2^42` milliseconds, so
 /// no sum overflows. A call that would pass it is refused.
@@ -352,13 +363,12 @@ impl<B: Clone> Clone for Lease<B> {
     }
 }
 
-/// A collected offer: the message, its server identifier, and whether the
-/// client's preferences accept it (`acceptableOffer`).
+/// A collected offer: the message and its server identifier. The client's
+/// preferences accept it (`acceptableOffer`).
 #[derive(Clone, Debug)]
 pub struct Offer<B> {
     pub message: Received<B>,
     pub server: u32,
-    pub acceptable: bool,
 }
 
 /// RFC 2131 Figure 5 and section 4.4.
@@ -1694,16 +1704,17 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.entropy_index += 1;
     }
 
-    /// `scheduleRenewal`: halfway to `target`, at least a minute.
-    fn schedule_renewal(&mut self, target: Option<u64>) {
-        self.next_at = match target {
-            None => None,
+    /// `scheduleRenewal`: halfway to `target`, at least a minute. With no
+    /// target (a lease that never ends) the recommended backoff.
+    fn schedule_renewal<E: Entropy>(&mut self, entropy: &E, target: Option<u64>) {
+        match target {
+            None => self.schedule_retry(entropy),
             Some(t) => {
                 let half = if t >= self.now { (t - self.now) / 2 } else { 0 };
                 let wait = if half >= 60000 { half } else { 60000 };
-                Some(self.now + wait)
+                self.next_at = Some(self.now + wait);
             }
-        };
+        }
     }
 
     /// Empties the offer table.
@@ -1819,13 +1830,13 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         }
     }
 
-    /// `chooseOffer` with the offer in row `row`. The DHCPREQUEST it sends
+    /// `chooseOffer` with the first collected offer. The DHCPREQUEST it sends
     /// is the request a lease is timed from (RFC 2131 sections 4.4.1 and
     /// 4.4.5: "the sum of the time at which the client sent the DHCPREQUEST
     /// message and the duration of the lease"), so its moment is the new
     /// `request_at`, not the DHCPDISCOVER's.
-    fn choose<E: Entropy>(&mut self, entropy: &E, row: usize) {
-        let offer = match &self.offers[row] {
+    fn choose<E: Entropy>(&mut self, entropy: &E) {
+        let offer = match &self.offers[0] {
             Some(o) => Some(o.clone()),
             None => None,
         };
@@ -1845,27 +1856,6 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.choose_at = None;
         self.emit(Kind::Select(xid, server, address));
         self.schedule_retry(entropy);
-    }
-
-    /// The row of the first collected offer the client's preferences
-    /// accept, or `OFFERS` when there is none.
-    fn first_acceptable(&self) -> usize {
-        let count = self.offer_count;
-        let mut found = OFFERS;
-        let mut i = 0;
-        while i < count {
-            let ok = match &self.offers[i] {
-                Some(o) => o.acceptable,
-                None => false,
-            };
-            if ok {
-                found = i;
-                i = count;
-            } else {
-                i += 1;
-            }
-        }
-        found
     }
 
     /// `beginRenewal`.
@@ -1889,10 +1879,10 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.new_transaction(entropy);
         if rebinding {
             self.emit(Kind::Rebind(address));
-            self.schedule_renewal(expires);
+            self.schedule_renewal(entropy, expires);
         } else {
             self.emit(Kind::Renew(address, server));
-            self.schedule_renewal(t2);
+            self.schedule_renewal(entropy, t2);
         }
     }
 
@@ -2015,7 +2005,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             }
             Resend::Renewal(kind, target) => {
                 self.emit(kind);
-                self.schedule_renewal(target);
+                self.schedule_renewal(entropy, target);
             }
             Resend::Nothing => self.next_at = None,
         }
@@ -2229,17 +2219,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             return false;
         }
         match timer {
-            Timer::Choose => {
-                // With no acceptable offer the client waits for the next
-                // retransmission moment (RFC 2131 section 4.1: the backoff
-                // sets the delay between retransmissions).
-                let row = self.first_acceptable();
-                if row < OFFERS {
-                    self.choose(entropy, row);
-                } else {
-                    self.choose_at = None;
-                }
-            }
+            Timer::Choose => self.choose(entropy),
             Timer::Start => self.start(entropy),
             Timer::Retry => self.retry(entropy),
             _ => self.give_up(entropy),
@@ -2480,7 +2460,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         if !self.parameter(m, 28) {
             if !self.fallback_broadcast {
                 broadcast = match self.mask(m) {
-                    Some(mask) => Some(address | !mask),
+                    Some(mask) => Some(broadcast_address(address, mask)),
                     None => None,
                 };
             }
@@ -2511,7 +2491,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             None
         } else {
             match self.fallback_mask {
-                Some(mask) => Some(address | !mask),
+                Some(mask) => Some(broadcast_address(address, mask)),
                 None => None,
             }
         };
@@ -2665,9 +2645,11 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             Some(l) => Some(l.configuration.address),
             None => None,
         };
-        self.previous_address = address;
         match address {
-            Some(a) => self.notice(Notice::StopAddress(a)),
+            Some(a) => {
+                self.previous_address = Some(a);
+                self.notice(Notice::StopAddress(a));
+            }
             None => {}
         }
         // dhcpcd `dhcp_handledhcp`: "If we constantly get NAKS then we
@@ -2678,14 +2660,10 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     }
 
     /// `collectOffer`.
-    fn collect(&mut self, message: Received<B>, server: u32, acceptable: bool) {
+    fn collect(&mut self, message: Received<B>, server: u32) {
         let row = self.offer_count;
         if row < OFFERS {
-            self.offers[row] = Some(Offer {
-                message,
-                server,
-                acceptable,
-            });
+            self.offers[row] = Some(Offer { message, server });
             self.offer_count = row + 1;
         }
         match self.choose_at {
@@ -2721,8 +2699,11 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
                     None => return,
                 };
                 let lease = self.duration_option(&message, 51);
-                let acceptable = self.acceptable(&message, server, lease);
-                self.collect(message, server, acceptable);
+                // An offer the preferences refuse takes no row, so it keeps
+                // no acceptable one out (as in dhclient's `dhcpoffer`).
+                if self.acceptable(&message, server, lease) {
+                    self.collect(message, server);
+                }
             }
             Phase::Informing => match kind {
                 dhcp::MessageType::Ack => self.inform_ack(message),
@@ -2780,7 +2761,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.choose_at = None;
         self.notice(Notice::Initialized(configuration));
         self.push(Output::AnnounceAddress(address));
-        match self.previous_address {
+        match self.previous_address.take() {
             Some(old) => {
                 if old != address {
                     self.notice(Notice::AddressChanged(old, address));

@@ -17,7 +17,7 @@ use super::config::{Config, Span, octets};
 use super::request::Request;
 use super::table::{param_of, same_octets, span_is_key};
 use super::{Key, Params};
-use crate::{Duration, host_requirement_bytes};
+use crate::{Duration, broadcast_address, host_requirement_bytes};
 
 /// The most options a reply carries: each takes at least two octets of the
 /// options field.
@@ -88,6 +88,11 @@ pub(super) fn config_param(code: u8) -> bool {
     if crate::configuration_code(code) {
         return true;
     }
+    timer_code(code)
+}
+
+/// The renewal or the rebinding time (RFC 2132 sections 9.11 and 9.12).
+pub(super) const fn timer_code(code: u8) -> bool {
     (code == 58) | (code == 59)
 }
 
@@ -100,7 +105,8 @@ pub(super) enum Pick {
     Configured(Span),
     /// A value of the existing binding: start and length in its octets.
     Stored(usize, usize),
-    /// A Host Requirements default: its length and octets.
+    /// A value no row configures, a Host Requirements default or the pool's
+    /// subnet mask: its length and octets.
     Default(usize, [u8; 4]),
 }
 
@@ -166,7 +172,8 @@ fn class_pick(config: Config<'_>, request: &Request, joined: &[u8], code: u8) ->
     Pick::Nothing
 }
 
-/// `perSubnet`: the first parameter of `code` for `pool`'s subnet.
+/// `perSubnet`: the first parameter of `code` for `pool`'s subnet. The
+/// subnet mask (option 1) no row gives is the pool's own.
 fn subnet_pick(config: Config<'_>, pool: usize, code: u8) -> Pick {
     let mut i = 0;
     while i < config.subnets.len() {
@@ -176,11 +183,18 @@ fn subnet_pick(config: Config<'_>, pool: usize, code: u8) -> Pick {
         }
         i += 1;
     }
+    if code == 1 {
+        return Pick::Default(4, address_octets(config.pools[pool].mask));
+    }
     Pick::Nothing
 }
 
-/// `binding.params c`.
+/// `binding.param c`: nothing for T1 and T2, which belong to the lease they
+/// were given with (RFC 2131 section 4.4.5).
 fn stored_pick(params: &Params, code: u8) -> Pick {
+    if timer_code(code) {
+        return Pick::Nothing;
+    }
     match param_of(params, code) {
         Some((start, length)) => Pick::Stored(start, length),
         None => Pick::Nothing,
@@ -201,7 +215,7 @@ fn default_pick(config: Config<'_>, pool: usize, code: u8) -> Pick {
     }
     if code == 28 {
         let p = config.pools[pool];
-        return Pick::Default(4, address_octets(p.network | !p.mask));
+        return Pick::Default(4, address_octets(broadcast_address(p.network, p.mask)));
     }
     let (length, bytes) = host_requirement_bytes(&config.host, code);
     if length == 0 {

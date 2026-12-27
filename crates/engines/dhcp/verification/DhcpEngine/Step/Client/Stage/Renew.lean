@@ -84,18 +84,20 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have hmsg := rr.message
   have hq' := rr.queue_holds
   have hc₁ := rr.client_eq
-  have hei := rr.ei_val
+  have hei := rr.ei_next_le
   have hx := rr.xid_rule
   set x := rr.xid
   set ei := rr.ei
   set send := rr.send
   set q := rr.outputs
   set nt := rr.next_at
+  set ei2 := rr.ei_next
   rw [hc₁]
   let cM : Client B M V D W S OFFERS OUT := { c with
     phase := Phase.Renewing, started_at := c.now, lease := some l, xid := x, last_xid := some x,
     entropy_index := ei, tries := 1#u64, request_at := c.now }
-  let R : Client B M V D W S OFFERS OUT := { cM with outputs := q, next_at := nt }
+  let R : Client B M V D W S OFFERS OUT := { cM with
+    outputs := q, next_at := some nt, entropy_index := ei2 }
   let e : Dhcp.ClientEvent := .timeT1 c.now.val
   let st : Stage (Client B M V D W S OFFERS OUT) := ⟨c, some e, R⟩
   let msg := DhcpEngineSend.sendToMessage c.config vals.val send
@@ -125,7 +127,7 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
           processStartedAt := c.now.val } := by
     show stateOf asRef inst R (oneStep asRef inst g st e).2 = _
     rw [hg', hmx]
-    simp [stateOf, R, cM, hl, hp, offersOf, usesLease, phaseOf, valsOf]
+    simp [stateOf, R, cM, hl, hp, holdsOffers, usesLease, phaseOf, valsOf]
   let r := (oneStep asRef inst g st e).1
   have hsph : (stateOf asRef inst c g).phase = .bound := by simp [stateOf, hp, phaseOf]
   have hsl : (stateOf asRef inst c g).lease = some (leaseOf l) := by simp [stateOf, hl]
@@ -302,6 +304,7 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
                 simp [stateOf, hcand0] at hl'
               · rw [hwait] at hw'; cases hw'
             | tried => exact fun h' => by rcases h' with h' | h' | h' | h' <;> simp [R, cM] at h'
+            | collected => exact fun h => by simp [R, cM] at h
             | ctxSome =>
               exact (fun h' => by
                 rw [hg'] at h'
@@ -309,7 +312,7 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
                 simp [stateOf, R, cM, Dhcp.ClientState.retryWaiting, phaseOf] at h')
             | _ => exact absurd hf (by decide))
   refine ⟨stageConcl_one asRef inst EInst c.config vals entropy g T st e rfl hinv' hok, ?_, ?_⟩
-  · exact ⟨rfl, by show ei.val ≤ c.entropy_index.val + 4; omega,
+  · exact ⟨rfl, by show ei2.val ≤ c.entropy_index.val + 4; omega,
       by show (1#u64).val ≤ c.tries.val + 4; simp⟩
   · exact DhcpClientTimers.settles3 asRef cl inst EInst entropy R ⟨le_refl _, hn⟩
 

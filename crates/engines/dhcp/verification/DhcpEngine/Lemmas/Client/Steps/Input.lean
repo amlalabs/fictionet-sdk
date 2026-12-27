@@ -103,7 +103,7 @@ theorem input_nak_spec {OFFERS OUT : Usize}
       self with
         index := idx', arenas := { self.arenas with scratch := scratch' },
         reboot_rejected := self.reboot_rejected || isReb,
-        previous_address := none, lease := none }
+        lease := none }
     obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := DhcpEngineSend.restart_spec asRef cl inst EInst
       self1 entropy self.nak_backoff_ms hfits
       (DhcpEngineSend.index_fits he) x hb
@@ -243,7 +243,7 @@ theorem probe_clear_spec {OFFERS OUT : Usize}
   obtain ⟨q2, hp2, hq2⟩ := push_spec asRef cl inst selfB2 (xs ++ [.Notice (.Initialized cand.configuration)])
     hq1 (.AnnounceAddress cand.configuration.address) (by simp; omega)
   have htimer : ∀ (q : fictionet_core.queue.Queue (Output B) OUT),
-      Client.timer asRef cl inst { selfB2 with outputs := q } = ok none := by
+      Client.timer asRef cl inst { selfB2 with previous_address := none, outputs := q } = ok none := by
     intro q
     rw [DhcpClientTimers.timer_step]
     dsimp only [selfB2, selfB1, selfB]
@@ -259,9 +259,9 @@ theorem probe_clear_spec {OFFERS OUT : Usize}
     (DhcpEffect.bind_effect asRef cl inst self c₄).mpr
       (.some hcand hcfgClone hclr hn1 hp2 hann)
   have hprobe : ∀ q : fictionet_core.queue.Queue (Output B) OUT,
-      Client.bind asRef cl inst self = ok { selfB2 with outputs := q } →
+      Client.bind asRef cl inst self = ok { selfB2 with previous_address := none, outputs := q } →
       Client.probe asRef cl inst EInst self entropy cand.configuration.address ProbeResult.Clear =
-        ok (Answer.Consumed, { selfB2 with outputs := q }) := fun q hb =>
+        ok (Answer.Consumed, { selfB2 with previous_address := none, outputs := q }) := fun q hb =>
     (DhcpEffect.probe_effect asRef cl inst EInst self entropy _ _ _).mpr
       (.clear hw hchk hroom hb (pump_idle asRef cl inst EInst _ entropy (htimer q)))
   let s' : Dhcp.ClientState :=
@@ -279,12 +279,13 @@ theorem probe_clear_spec {OFFERS OUT : Usize}
     simp only [s', Option.some.injEq] at hl'
     rw [← hl']
     rfl
-  have hrefB : ∀ (q : fictionet_core.queue.Queue (Output B) OUT), ClientRefines inst { selfB2 with outputs := q } s' := fun q =>
+  have hrefB : ∀ (q : fictionet_core.queue.Queue (Output B) OUT), ClientRefines inst
+      { selfB2 with previous_address := none, outputs := q } s' := fun q =>
     { phase := rfl, htype := href.htype, hw := href.hw, client_id := href.client_id, xid := href.xid, lease := rfl, inform_addr := fun h => by cases h }
   cases hprev : self.previous_address with
   | none =>
     exact ⟨{
-      client' := { selfB2 with outputs := q2 }
+      client' := { selfB2 with previous_address := none, outputs := q2 }
       outputs := q2
       state' := s'
       result := hprobe q2 (hbind _ (.first hprev))
@@ -300,7 +301,7 @@ theorem probe_clear_spec {OFFERS OUT : Usize}
   | some old =>
     by_cases hne : old = cand.configuration.address
     · exact ⟨{
-        client' := { selfB2 with outputs := q2 }
+        client' := { selfB2 with previous_address := none, outputs := q2 }
         outputs := q2
         state' := s'
         result := hprobe q2 (hbind _ (.same hprev hne))
@@ -313,11 +314,12 @@ theorem probe_clear_spec {OFFERS OUT : Usize}
         step := hstep
         announce_should := hann
       }⟩
-    · obtain ⟨q3, hn3, hq3⟩ := notice_spec asRef cl inst { selfB2 with outputs := q2 }
+    · obtain ⟨q3, hn3, hq3⟩ := notice_spec asRef cl inst
+        { selfB2 with previous_address := none, outputs := q2 }
         (xs ++ [.Notice (.Initialized cand.configuration)] ++ [.AnnounceAddress cand.configuration.address]) hq2
         (.AddressChanged old cand.configuration.address) (by simp; omega)
       exact ⟨{
-        client' := { selfB2 with outputs := q3 }
+        client' := { selfB2 with previous_address := none, outputs := q3 }
         outputs := q3
         state' := s'
         result := hprobe q3 (hbind _ (.changed hprev hne hn3))

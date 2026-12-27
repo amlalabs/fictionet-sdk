@@ -1297,10 +1297,11 @@ input_file protoX509AcceptancePins where
 
 @[default_target] lean_lib rfcDhcp where
   srcDir := "rfc/dhcp"
-  roots := #[`DhcpProtoSpec, `DhcpBehavior, `DhcpWork, `DhcpObserved, `DhcpClientProofs,
-    `DhcpServerProofs, `DhcpWireProofs, `DhcpRun, `DhcpServerRun, `DhcpDecodeExact, `DhcpClientImpl,
-    `DhcpClientLiveness, `DhcpLiveRun, `DhcpServerImplCounter, `DhcpServerImpl, `DhcpSpecTests,
-    `DhcpCounterexampleWitnesses, `HostDefaults, `DhcpConformsCheck]
+  roots := #[`DhcpProtoSpec, `DhcpBinding, `DhcpBehavior, `DhcpWork, `DhcpObserved,
+    `DhcpClientProofs, `DhcpServerProofs, `DhcpWireProofs, `DhcpRun, `DhcpServerRun,
+    `DhcpDecodeExact, `DhcpClientImpl, `DhcpClientLiveness, `DhcpLiveRun, `DhcpServerImplCounter,
+    `DhcpServerImpl, `DhcpSpecTests, `DhcpCounterexampleWitnesses, `HostDefaults,
+    `DhcpConformsCheck]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcDns where

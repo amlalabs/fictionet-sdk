@@ -124,7 +124,7 @@ structure RetrySendSplit (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) 
     Client.schedule_retry asRef cl inst EInst c₄ entropy = ok c₁
   renewal_branch : ∀ kind t, resend = .Renewal kind t → ∃ c₄,
     Client.emit asRef cl inst prepared kind = ok c₄ ∧
-    Client.schedule_renewal asRef cl inst c₄ t = ok c₁
+    Client.schedule_renewal asRef cl inst EInst c₄ entropy t = ok c₁
   nothing_branch : resend = .Nothing → c₁ = { prepared with next_at := none }
 
 /-- What `Client.retry_send` does: SELECTING first runs

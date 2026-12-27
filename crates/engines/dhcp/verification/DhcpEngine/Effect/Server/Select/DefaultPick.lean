@@ -1,12 +1,12 @@
+import DhcpEngine.Effect.BroadcastAddress
 import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `select::default_pick`, the one place proofs read it
 
 `default_pick config pool code`: nothing when the server does not recognize
 the code (`Codes::has`); for option 28 the pool's subnet broadcast address
-(`address_octets` of its network with every host bit set); else the Host
-Requirements default (`host_requirement_bytes`), nothing when it has no
-octets.
+(`address_octets` of its `broadcastAddress`); else the Host Requirements
+default (`host_requirement_bytes`), nothing when it has no octets.
 
 Form: branching (four outcomes). `DefaultRun` has one constructor per
 outcome and `default_pick_effect` is the iff; `default_pick_unrecognized`,
@@ -29,7 +29,8 @@ inductive DefaultRun (c : server.config.Config) (pool : Usize) : U8 → server.s
   | broadcast {p : server.config.Pool} {a : Array U8 4#usize}
       (has : Codes.has c.recognized 28#u8 = ok true)
       (row : Slice.index_usize c.pools pool = ok p)
-      (octets : server.select.address_octets (p.network ||| ~~~ p.mask) = ok a) :
+      (octets : server.select.address_octets
+        (DhcpEffect.broadcastAddress p.network p.mask) = ok a) :
       DefaultRun c pool 28#u8 (.Default 4#usize a)
   /-- Another code with no Host Requirements default: nothing. -/
   | host_none {code : U8} {bytes : Array U8 4#usize}
@@ -56,7 +57,7 @@ theorem default_pick_effect (c : server.config.Config) (pool : Usize) (code : U8
       simp only [↓reduceIte] at h
       by_cases h28 : code = 28#u8
       · subst h28
-        simp only [↓reduceIte, lift, bind_ok] at h
+        simp only [↓reduceIte, DhcpEffect.broadcast_address_eq, bind_ok] at h
         obtain ⟨p, hp, h⟩ := bind_ok_iff.1 h
         obtain ⟨a, ha, h⟩ := bind_ok_iff.1 h
         cases ok_inj h; exact .broadcast hb hp ha
@@ -72,7 +73,8 @@ theorem default_pick_effect (c : server.config.Config) (pool : Usize) (code : U8
   · intro hr
     cases hr with
     | unrecognized hb => simp [hb]
-    | broadcast hb hp ha => simp only [hb, bind_ok, ↓reduceIte, hp, lift, ha]
+    | broadcast hb hp ha =>
+      simp only [hb, bind_ok, ↓reduceIte, hp, DhcpEffect.broadcast_address_eq, ha]
     | host_none hb h28 hh => simp [hb, h28, hh]
     | host hb h28 hh h0 => simp [hb, h28, hh, h0]
 
@@ -86,7 +88,8 @@ theorem default_pick_unrecognized (c : server.config.Config) (pool : Usize) (cod
 theorem default_pick_broadcast (c : server.config.Config) (pool : Usize) (a : Array U8 4#usize)
     (h : Codes.has c.recognized 28#u8 = ok true) (hp : pool.val < c.pools.val.length)
     (ha : server.select.address_octets
-      (c.pools.val[pool.val].network ||| ~~~ c.pools.val[pool.val].mask) = ok a) :
+      (DhcpEffect.broadcastAddress c.pools.val[pool.val].network c.pools.val[pool.val].mask) =
+        ok a) :
     server.select.default_pick c pool 28#u8 = ok (.Default 4#usize a) :=
   (default_pick_effect c pool _ _).mpr (.broadcast h (index_ok c.pools pool hp) ha)
 
