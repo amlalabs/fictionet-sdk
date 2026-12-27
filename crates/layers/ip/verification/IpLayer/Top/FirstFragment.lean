@@ -17,8 +17,8 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- What `v4.fragment` reads of an IPv4 fragment that is not the first and not the last of its
-datagram: `start` is where its octets belong. -/
+/-- What `v4.fragment` reads of an IPv4 fragment with data that is not the first and not the last of
+its datagram: `start` is where its octets belong. -/
 structure MiddleFragment (p : Slice U8) (h : fictionet_proto_ip.ipv4.Header) (start : Usize) (data : Slice U8) : Prop where
   taken : v4.taken_ingress p = ok (some h)
   more : h.more_fragments = true
@@ -26,6 +26,7 @@ structure MiddleFragment (p : Slice U8) (h : fictionet_proto_ip.ipv4.Header) (st
   octets : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) p
     { start := h.header_len, «end» := h.total_len } = ok data
   aligned : data.length % 8 = 0
+  carries : data.length ≠ 0
   later : start ≠ 0#usize
 
 private theorem active_wake {slots : List reasm.Slot} {sl : reasm.Slot} (here : sl ∈ slots)
@@ -159,20 +160,15 @@ theorem takes_fragment {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s 
         rw [slices3.slots_ref, Result.ok.injEq] at read; subst read
         simp only [is, List.getElem_set_self, at2]
         exact ⟨at0.phase_gathering, unknown⟩
-      by_cases none_ : data.length = 0
-      · obtain ⟨in_, _, slots⟩ := placement.on_empty none_
-        obtain ⟨_, slots⟩ := slots ss2 ss3 slices2.slots_ref slices3.slots_ref
-        obtain ⟨_, _, is⟩ := slots len2
-        exact ⟨in_, placement.wf, placement.count_eq, placement.earliest_eq, at3 is⟩
-      · obtain ⟨overlap, _, written⟩ := placement.on_data (Nat.pos_of_ne_zero none_) ss2 bs0 ss3 bs3 slices2.slots_ref memory2
-          slices3.slots_ref slices3.memory_ref
-        have in_ : placed = .In := by
-          cases placed with
-          | In => rfl
-          | Overlap => obtain ⟨_, b, _, below, marked⟩ := overlap.mp rfl; exact absurd marked (clear b below)
-        obtain ⟨_, _, slots, _⟩ := written in_
-        obtain ⟨_, _, is⟩ := slots len2
-        exact ⟨in_, placement.wf, placement.count_eq, placement.earliest_eq, at3 is⟩
+      obtain ⟨overlap, _, written⟩ := placement.on_data (Nat.pos_of_ne_zero fragment.carries) ss2 bs0 ss3 bs3
+        slices2.slots_ref memory2 slices3.slots_ref slices3.memory_ref
+      have in_ : placed = .In := by
+        cases placed with
+        | In => rfl
+        | Overlap => obtain ⟨_, b, _, below, marked⟩ := overlap.mp rfl; exact absurd marked (clear b below)
+      obtain ⟨_, _, slots, _⟩ := written in_
+      obtain ⟨_, _, is⟩ := slots len2
+      exact ⟨in_, placement.wf, placement.count_eq, placement.earliest_eq, at3 is⟩
   obtain ⟨ss3, bs3, slices3⟩ := wf3.memSlices
   obtain ⟨len3, b3, complete, whole3⟩ := reasm_complete_spec mem r3 idx wf3 (by rw [count3]; exact lt2)
     (fun ss read len no => by rw [(open3 ss read len).1] at no; cases no) ss3 bs3 slices3.slots_ref slices3.memory_ref
@@ -193,7 +189,9 @@ theorem takes_fragment {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s 
   have expireRun : Ip.expire_key mem s key eff = ok s := expire
   have opened : idx ≠ r0.count := by rw [slot.count]; exact ne
   have slotRun : v4.slot_for mem s.reasm key eff s.host.config.reassembly_timeout_ms = ok (idx, r0) := slot.run
-  rw [expireRun, Std.bind_ok, slotRun]
+  rw [expireRun, Std.bind_ok]
+  simp only [core.slice.Slice.is_empty, fragment.carries, decide_false, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+  rw [slotRun]
   simp only [Std.bind_ok, Std.uncurry_apply_pair, opened, fragment.more, ends.ok_eq, mark.ok_eq, place.run, Bool.false_eq_true,
     ↓reduceIte, fragment.later, complete]
   rfl
