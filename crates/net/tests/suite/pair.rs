@@ -408,6 +408,27 @@ pub fn unreachable(code: u8, mtu: u16, quote: &[u8]) -> Vec<u8> {
     p
 }
 
+/// A datagram of a protocol no socket takes (132, SCTP) is answered with
+/// Protocol Unreachable, which quotes it (RFC 1122 section 3.2.2.1).
+#[test]
+fn a_protocol_no_socket_takes_is_answered_protocol_unreachable() {
+    let mut w = World::new(Medium::Ip);
+    let mut packet = ipv4(132, 7, 0, [10, 0, 0, 1], [10, 0, 0, 2], 28);
+    packet.extend_from_slice(&[0; 8]);
+    w.db.rx.borrow_mut().push_back(packet.clone());
+    w.b.poll(Instant::from_millis(w.now), &mut w.db);
+    let sent: Vec<Vec<u8>> = w.da.rx.borrow_mut().drain(..).collect();
+    assert_eq!(sent.len(), 1, "one message");
+    let icmp = &sent[0];
+    assert_eq!(icmp[9], 1, "ICMP");
+    assert_eq!(
+        (icmp[20], icmp[21]),
+        (3, 2),
+        "Destination Unreachable, protocol"
+    );
+    assert_eq!(&icmp[28..], &packet[..], "it quotes the datagram");
+}
+
 #[test]
 fn soft_icmp_error_does_not_survive_reconnect() {
     let mut w = World::new(Medium::Ip);
