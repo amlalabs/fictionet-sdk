@@ -1,0 +1,65 @@
+[package]
+name = "fictionet-engine-dns"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "The DNS engine for Fictionet: a stub resolver and a primary server over UDP and TCP, with no I/O."
+license.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["dns", "networking", "resolver", "state-machine"]
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lints.rust]
+dead_code = "deny"
+unused = "deny"
+unsafe_code = "forbid"
+
+[features]
+# Inline hints stop forcing inlining, for the smallest code.
+small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-proto-dns/small", "fictionet-proto-domain-names/small"]
+
+[dependencies]
+fictionet-codec = { version = "0.1.0", path = "../../base/codec" }
+fictionet-core = { version = "0.1.0", path = "../../base/core" }
+fictionet-proto-dns = { version = "0.1.0", path = "../../protocols/dns" }
+fictionet-proto-domain-names = { version = "0.1.0", path = "../../protocols/domain-names" }
+
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../../tools/bench/support" }
+fictionet-net = { path = "../../net" }
+hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
+rand = "0.10"
+
+[[bench]]
+name = "engine"
+harness = false
+
+[lints.clippy]
+# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and .github/CONTRIBUTING.md, "Lints".
+question_mark = "allow"
+option_if_let_else = "allow"
+map_unwrap_or = "allow"
+manual_unwrap_or_default = "allow"
+manual_unwrap_or = "allow"
+manual_ok_err = "allow"
+manual_range_contains = "allow"
+manual_abs_diff = "allow"
+manual_bit_width = "allow"
+checked_conversions = "allow"
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"
+tuple_array_conversions = "allow"
+equatable_if_let = "allow"
+redundant_closure = "allow"
+redundant_closure_for_method_calls = "allow"
+manual_map = "allow"
+needless_bitwise_bool = "allow"

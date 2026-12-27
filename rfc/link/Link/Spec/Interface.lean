@@ -6,7 +6,7 @@ section
 # Link interface views and invariants for Neighbor Discovery
 
 The interface-level types and well-formedness invariants used by the Neighbor
-Discovery wire relations (`LinkWireSpec`) and the link layer (`layers/link`):
+Discovery wire relations (`LinkWireSpec`) and the link layer (`crates/layers/link`):
 
 * `Eth.Mac` and `Eth.isGroup`: 48-bit MAC address and the I/G bit (IEEE 802.3
   clauses 3.2.3 and 3.3).
@@ -22,7 +22,7 @@ Discovery wire relations (`LinkWireSpec`) and the link layer (`layers/link`):
   RFC 4291 sections 2.5.2, 2.5.3, 2.6, 2.7; RFC 2464 sections 2, 6).
 
 These constrain the host/interface environment, not the contents of an
-incoming packet or outgoing wire codec; `layers/link` proves its interface
+incoming packet or outgoing wire codec; `crates/layers/link` proves its interface
 meets them (`LinkLayerNdWire.sender_wellFormed`,
 `LinkLayerReceive.view_receiver_calls`).
 -/

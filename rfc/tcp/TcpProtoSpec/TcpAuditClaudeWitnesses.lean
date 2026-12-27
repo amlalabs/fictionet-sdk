@@ -428,7 +428,7 @@ theorem crossing_synAck_closing_neg :
 RFC 9293 §3.10.7.4 fifth check: an ACK with SND.UNA < SEG.ACK =< SND.NXT is
 acceptable. After CLOSE in SYN-RECEIVED our FIN went at ISS+1 (SND.NXT =
 ISS+2), so the peer's cumulative ACK of our SYN and our FIN completes the
-crossed handshake (`layers/tcp/tests/suite/closing_syn_unacked.rs`,
+crossed handshake (`crates/layers/tcp/tests/suite/closing_syn_unacked.rs`,
 `closing_after_crossed_syns_then_ack_of_syn_and_fin`); an ACK beyond SND.NXT
 does not. -/
 
@@ -720,7 +720,7 @@ def irRestart : CongestionVars := { cwnd := 4380, ssthresh := 65535, smss := 146
 def irAfter : CongestionVars := { cwnd := 2920, ssthresh := 2920, smss := 1460 }
 def irQuench : IcmpError Unit := mkIcmp false 4 0 (some 1001)
 
-/-- The Source Quench run (layers/tcp/tests/suite/idle_restart_after_trigger.rs): data
+/-- The Source Quench run (crates/layers/tcp/tests/suite/idle_restart_after_trigger.rs): data
 sent at 12, an IPv4 Source Quench at 5000 that changes nothing, then the
 restart before the next transmission. -/
 def irQuenchTr : List (Entry Unit) :=
