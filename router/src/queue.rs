@@ -1,6 +1,6 @@
 //! The packets that wait, in the order they came, and the one at hand.
 
-use crate::memory::{Held, Slot};
+use crate::memory::Slot;
 use crate::room::Room;
 
 /// No slot.
@@ -14,7 +14,7 @@ pub struct Queue<P> {
     first: usize,
     last: usize,
     free: usize,
-    at_hand: usize,
+    pub at_hand: usize,
 }
 
 /// A packet of the queue, with the slot before it.
@@ -97,13 +97,12 @@ impl<P: Room<Item = Slot<MTU>>, const MTU: usize> Queue<P> {
         self.free = at;
     }
 
-    /// Puts the packet at hand at the end of the queue, held as `held`. The
-    /// next one at hand gets the slot `at`, which no packet holds.
-    pub fn append(&mut self, held: Held, at: usize) {
+    /// Puts the packet at hand at the end of the queue. The next one at hand
+    /// gets the slot `at`, which no packet holds.
+    pub fn append(&mut self, at: usize) {
         let new = self.at_hand;
         let last = self.last;
         let all = self.slots.all_mut();
-        all[new].held = held;
         all[new].next = END;
         if last < all.len() {
             all[last].next = new;
