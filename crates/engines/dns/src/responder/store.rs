@@ -925,11 +925,12 @@ impl<M: Memory> Server<M> {
         None
     }
 
-    /// Blocks `name` and every name below it: the server will not resolve
-    /// them. A blocked name in a zone is answered as that zone answers it;
-    /// one in no zone gets NXDOMAIN. Every NXDOMAIN for a blocked name
-    /// carries the Blocked extended error (RFC 8914 section 4.16) when the
-    /// query has OPT. Refused when any zone holds data at or below the name.
+    /// Blocks `name` and every name below it. One in no zone gets NXDOMAIN.
+    /// One in a zone is answered as that zone answers it, so a wildcard, a
+    /// DNAME or a zone cut above it still applies (RFC 1034 section 4.3.2,
+    /// RFC 4592 section 3.3.1). Every NXDOMAIN for a blocked name carries
+    /// the Blocked extended error (RFC 8914 section 4.16) when the query has
+    /// OPT. Refused when any zone holds data at or below the name.
     pub fn block(&mut self, name: &[u8]) -> Result<(), Refusal> {
         if !names::valid(name) {
             return Err(Refusal::Name);
