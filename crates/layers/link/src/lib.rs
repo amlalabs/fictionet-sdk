@@ -666,7 +666,15 @@ impl<M: Memory> Link<M> {
     #[must_use]
     #[inline]
     pub const fn longest_frame(&self) -> usize {
-        let jumbo = HEADER + self.device_mtu as usize;
+        self.longest(HEADER)
+    }
+
+    /// The longest frame taken behind `header` octets: [`Link::longest_frame`]
+    /// for the Ethernet header, and four octets more for a frame with a VLAN
+    /// tag, which Linux counts outside the MTU too (`VLAN_ETH_HLEN`).
+    #[inline]
+    const fn longest(&self, header: usize) -> usize {
+        let jumbo = header + self.device_mtu as usize;
         if jumbo > ENVELOPE { jumbo } else { ENVELOPE }
     }
 
@@ -2499,10 +2507,12 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
         }
         // Decode through `fictionet_proto_link::ethernet::decode_up_to`
         // (IEEE 802.3 clauses 3.2 and 4.2.4, IEEE 802.1Q clauses 9.3 to 9.6),
-        // up to `longest_frame`. A frame within the envelope is within it,
-        // so only a longer one reads the device MTU.
+        // up to `longest_frame`, and a tagged one up to its tag's four octets
+        // more. A frame within the envelope is within it, so only a longer one
+        // reads the device MTU.
         let longest = if octets.len() > ENVELOPE {
-            self.longest_frame()
+            let tagged = (octets[12] == 0x81) & (octets[13] == 0);
+            self.longest(if tagged { HEADER + 4 } else { HEADER })
         } else {
             ENVELOPE
         };
