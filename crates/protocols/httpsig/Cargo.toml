@@ -1,0 +1,19 @@
+[package]
+name = "fictionet-proto-httpsig"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "HTTP Structured Fields and HTTP Message Signature bases."
+license.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../../tools/bench/support" }
+
+[[bench]]
+name = "structured"
+harness = false
+
+[lints]
+workspace = true
