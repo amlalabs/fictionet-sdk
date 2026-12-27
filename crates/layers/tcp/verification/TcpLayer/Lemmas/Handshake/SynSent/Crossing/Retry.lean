@@ -56,6 +56,8 @@ theorem crossing_retry {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift arrival)
   rw [arrival] at arrival'
   obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj arrival')).2
   have tracked := TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native_flight bR bM eR eM

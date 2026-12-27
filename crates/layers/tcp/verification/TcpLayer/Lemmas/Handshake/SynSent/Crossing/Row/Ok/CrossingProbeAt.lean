@@ -216,6 +216,10 @@ theorem crossing_probe_at {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift harr)
+  obtain ⟨_, _, _, harr'⟩ := harr'
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at harr'
   rw [harr] at harr'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
   have fr := agree_crossing_frame bR bM eR eM _ _ _ _ _ _ _ hagree
@@ -286,6 +290,10 @@ theorem crossing_resent_end {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift harr)
+  obtain ⟨_, _, _, harr'⟩ := harr'
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at harr'
   rw [harr] at harr'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
   have fr := agree_crossing_frame bR bM eR eM _ _ _ _ _ _ _ hagree
@@ -330,6 +338,10 @@ theorem crossing_persist {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift harr)
+  obtain ⟨_, _, _, harr'⟩ := harr'
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at harr'
   rw [harr] at harr'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
   have fr := agree_crossing_frame bR bM eR eM _ _ _ _ _ _ _ hagree
@@ -398,6 +410,10 @@ theorem crossing_resend {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift harr)
+  obtain ⟨_, _, _, harr'⟩ := harr'
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at harr'
   rw [harr] at harr'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
   have fres := agree_resend bR bM eR eM _ _ _ _ _ _ _ hagree
@@ -441,6 +457,10 @@ theorem crossing_first_syn_ack {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift harr)
+  obtain ⟨_, _, _, harr'⟩ := harr'
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at harr'
   rw [harr] at harr'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
   have hsc : c2.incarnation.send_cold = c1.incarnation.send_cold :=

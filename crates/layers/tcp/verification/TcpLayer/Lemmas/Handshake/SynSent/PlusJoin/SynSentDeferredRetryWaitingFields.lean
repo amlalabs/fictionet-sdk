@@ -145,6 +145,8 @@ theorem crossing_recovery_unsent {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } mss ws sack seg bytes shift shiftValue noAck noRst syn room
       positive shiftBound
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst syn room positive shiftBound run)
   rw [run] at selectedRun
   obtain rfl := (Prod.mk.inj (ok_inj selectedRun)).2
   obtain ⟨_, _, _, _, _, rtt, _, retrans, _, _, _, _, _, _, _, _, _, _, _, recoverA, _⟩ :=

@@ -136,6 +136,8 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts _ _ _ _
       { row with now := clock } mss ws sack seg bytes row.agreed.receive_shift v noAck noRst
       synSet room positive o_rs14
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window _ _ _ _
+        noAck noRst synSet room positive o_rs14 harr)
   rw [harr] at harr'
   have he := (Prod.mk.inj (TcpLayerArrive.ok_inj harr')).2
   subst after'
@@ -163,7 +165,6 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hA_mwin : after.send.max_window.val = seg.window.val := f_mwin
   have hA_irs : after.recv.irs.val = seq.CYCLE.val + seg.seq.val := f_irs
   have hA_rnext : after.recv.next.val = seq.CYCLE.val + seg.seq.val + 1 := f_rnext
-  have hA_edge : after.recv.edge = after.recv.next := f_edge
   have hA_tr : after.timers.retransmit = row.timers.retransmit := f_tr
   have hA_tp : after.timers.persist = row.timers.persist := f_tp
   have hA_ttw : after.timers.time_wait = row.timers.time_wait := f_ttw
@@ -192,7 +193,13 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hv_una : after.send.una.val = row.send.una.val := by rw [hA_una]
   have hv_max : after.send.max.val = row.send.max.val := by rw [hA_max]
   have hv_next : after.send.next.val = row.send.iss.val := by rw [hA_next]
-  have hv_edge : after.recv.edge.val = after.recv.next.val := by rw [hA_edge]
+  have limit : after.recv.next.val + 65535 ≤ U64.max := by
+    rw [hA_rnext, hcyc]
+    have maxLarge : 8590000128 ≤ U64.max := by scalar_tac
+    omega
+  obtain ⟨edgeLow, edgeWidth, edgeRoom⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.crossing_window_bounds (bufLaw laws)
+      { row with now := clock } after.recv.next after.recv.edge o_rwf limit f_edge
   have hv_ui : row.send.una.val = row.send.iss.val := by rw [huna0]
   have hv_now : after.now.val = clock.val := by rw [hA_now]
   have huna_A : after.send.una = after.send.iss := by rw [hA_una, hA_iss, huna0]
@@ -406,11 +413,11 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         exact h6
       exact ⟨by omega, by omega, by omega, by omega, by omega, ⟨by have := o_mu.1; omega, hceil⟩,
         by omega, by omega, hA_ss, hA_rs, by omega, by omega, by omega, by omega,
-        by rw [hv_edge, Nat.sub_self]; exact Nat.zero_le _,
+        edgeWidth.trans (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow),
         by omega, by rw [n_cfg.1]; exact o_valid, by rw [n_rtt]; exact o_bnd,
         by rw [n_rtt]; exact o_rlo, by rw [n_rtt]; exact o_rhi, hidle.1.1,
         by omega, by omega, hidle.1.2, htx, hcwf, hfinA,
-        by rw [hv_edge, Nat.sub_self]; exact Nat.zero_le _,
+        by rw [hA_rbuf]; exact edgeRoom,
         hps, hmatchA, by rw [hA_gen]; exact o_gen⟩
     rto_floor := fun hne => by
       rw [hA_tr] at hne ⊢

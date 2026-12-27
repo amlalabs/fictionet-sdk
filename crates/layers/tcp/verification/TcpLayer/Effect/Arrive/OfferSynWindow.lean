@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.arrive_Conn_offer_syn_window
 import Library
+import TcpLayer.Effect.Conn.Room
 
 /-! # `Conn::offer_syn_window`, the one place proofs read it
 
@@ -19,6 +20,26 @@ namespace TcpEffect
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+/-- The unscaled window's right edge, measured from RCV.NXT. -/
+def synWindowEdge (row : conn.Conn B E) : Result U64 := do
+  let room ← conn.Conn.room iR iM eR eM row
+  let window ← seq.min64 room 65535#u64
+  row.incarnation.recv.next + window
+
+theorem synWindowEdge_send (row : conn.Conn B E) (send : conn.Sending) :
+    synWindowEdge iR iM eR eM { row with incarnation.send := send } =
+      synWindowEdge iR iM eR eM row := by
+  unfold synWindowEdge
+  simp only [conn.Conn.room_eq]
+
+/-- The offer changes just the right edge of the receive window. -/
+theorem offer_syn_window_eq (row : conn.Conn B E) :
+    arrive.Conn.offer_syn_window iR iM eR eM row = (do
+      let edge ← synWindowEdge iR iM eR eM row
+      ok { row with incarnation.recv.edge := edge }) := by
+  unfold arrive.Conn.offer_syn_window synWindowEdge
+  simp only [Std.bind_assoc]
 
 /-- What a run of `arrive.Conn.offer_syn_window` does: reads `room`, caps at
 `65535`, adds `RCV.NXT`, and writes only `recv.edge`. -/

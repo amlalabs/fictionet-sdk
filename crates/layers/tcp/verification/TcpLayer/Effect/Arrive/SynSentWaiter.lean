@@ -121,7 +121,7 @@ theorem arrive_syn_sent_waiter_of_text
     have second := syn_acked_waiter syn
     have third := offer_window_waiter offer
     exact (textKeeps text).trans (third.trans (HolderKept.trans (by keeps_row) (second.trans (first rfl nofun nofun rfl rfl))))
-  | syn_received _ _ _ _ _ handshake refresh _ =>
+  | syn_received _ _ _ _ _ handshake _ refresh _ =>
     have first := fun {input} => moved (input := input) handshake
     have second := refresh_cold_mask_waiter refresh
     exact second.trans (first rfl nofun nofun rfl rfl)

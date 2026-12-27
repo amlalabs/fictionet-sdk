@@ -131,6 +131,10 @@ theorem crossing_row_frames {B E : Type}
   obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, ⟨hmask, -⟩, harr'⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM c mss ws
       sack_perm seg bytes shift v noAck noRst synSet room positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift harr)
+  obtain ⟨_, _, _, harr'⟩ := harr'
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at harr'
   rw [harr] at harr'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
   have hk := TcpLayerTopCloseArriveClosingGoStep.heard_keep bR bM eR eM _ _ _ hheard

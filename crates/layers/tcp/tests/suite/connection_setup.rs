@@ -3820,3 +3820,92 @@ fn passive_retry_after_r1_owes_negative_advice() {
         "no negative advice for the SYN,ACK sent again after R1"
     );
 }
+
+/// Both initial SYNs have crossed, and neither SYN,ACK has been handed down.
+fn crossed_before_reply() -> (
+    crate::common::two_hosts::World,
+    fictionet_interface_streams::tcp::TcpName,
+    u32,
+    u32,
+) {
+    use crate::common::seq_of;
+    use crate::common::two_hosts::{World, address};
+    use fictionet_core::Address;
+    use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpState};
+
+    let mut w = World::new(2414);
+    let mut peer = None;
+    let ports = [10000, 80];
+    for host in 0..2 {
+        let TcpHostAnswer::Named(name) = w.call(
+            host,
+            TcpHostCall::OpenActive {
+                row: 0,
+                local_address: Address::v4(address(host)),
+                local_port: ports[host],
+                remote_address: Address::v4(address(1 - host)),
+                remote_port: ports[1 - host],
+            },
+        ) else {
+            panic!("both active OPENs are taken")
+        };
+        if host == 1 {
+            peer = Some(name);
+        }
+    }
+    let a_syn = w.send_one(0).expect("A's SYN");
+    let b_syn = w.send_one(1).expect("B's SYN");
+    assert!(segment::decode(&A_TO_B, &a_syn).unwrap().fields.window > 0);
+    w.now += 1;
+    let _ = w.arrive(0, &b_syn);
+    let _ = w.arrive(1, &a_syn);
+    assert_eq!(w.hosts[0].row_state(0), Some(TcpState::SynReceived));
+
+    (w, peer.expect("B's name"), seq_of(&a_syn), seq_of(&b_syn))
+}
+
+#[test]
+fn a_crossed_open_keeps_the_window_for_the_peers_fin() {
+    use crate::common::{ack_of, flags_of, seq_of};
+    use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpState};
+
+    let (mut w, peer, a_iss, b_iss) = crossed_before_reply();
+    // B closes in SYN-RECEIVED. The network delivers its FIN ahead of its
+    // SYN,ACK, and A has still not pulled its own SYN,ACK.
+    let b_syn_ack = w.send_one(1).expect("B's SYN,ACK");
+    assert_eq!(flags_of(&b_syn_ack) & (F_SYN | F_ACK), F_SYN | F_ACK);
+    assert_eq!(
+        w.call(1, TcpHostCall::Close { name: peer }),
+        TcpHostAnswer::Taken
+    );
+    let b_fin = w.send_one(1).expect("B's FIN");
+    assert_eq!(flags_of(&b_fin) & (F_FIN | F_ACK), F_FIN | F_ACK);
+    assert_eq!(ack_of(&b_fin), a_iss.wrapping_add(1));
+    assert_eq!(seq_of(&b_fin), b_iss.wrapping_add(1));
+
+    w.now += 1;
+    let _ = w.arrive(0, &b_fin);
+    let reply = w.send_one(0).expect("A answers the FIN");
+    assert_eq!(ack_of(&reply), seq_of(&b_fin).wrapping_add(1));
+    assert_eq!(w.hosts[0].row_state(0), Some(TcpState::CloseWait));
+}
+
+#[test]
+fn a_crossed_open_accepts_text_on_the_ack_of_its_syn() {
+    use crate::common::ack_of;
+    use fictionet_interface_streams::tcp::TcpState;
+
+    let (mut w, _, a_iss, b_iss) = crossed_before_reply();
+    let next = b_iss.wrapping_add(1);
+    let data = bytes_of(
+        &B_TO_A,
+        &from_b(next, a_iss.wrapping_add(1), F_ACK, Summary::absent()),
+        b"text",
+    );
+    w.now += 1;
+    let _ = w.arrive(0, &data);
+    let reply = w.send_one(0).expect("A acknowledges the text");
+    assert_eq!(ack_of(&reply), next.wrapping_add(4));
+    assert_eq!(w.hosts[0].row_unread(0), 4);
+    assert_eq!(w.hosts[0].row_state(0), Some(TcpState::Established));
+}

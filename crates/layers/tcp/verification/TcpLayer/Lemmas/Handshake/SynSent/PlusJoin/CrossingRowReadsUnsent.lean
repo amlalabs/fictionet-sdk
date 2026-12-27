@@ -152,6 +152,8 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts _ _ _ _
       { row with now := clock } mss ws sack seg bytes row.agreed.receive_shift v noAck noRst
       synSet room positive o_rs14
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window _ _ _ _
+        noAck noRst synSet room positive o_rs14 harr)
   rw [harr] at harr'
   obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj harr')).2
   obtain ⟨n_sound, n_sacked, n_sbuf, n_settings, n_ch, n_rtt, n_cfg, n_retrans, n_os, n_tso,
@@ -178,7 +180,9 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
   have hA_mwin : after.send.max_window.val = seg.window.val := f_mwin
   have hA_irs : after.recv.irs.val = seq.CYCLE.val + seg.seq.val := f_irs
   have hA_rnext : after.recv.next.val = seq.CYCLE.val + seg.seq.val + 1 := f_rnext
-  have hA_edge : after.recv.edge = after.recv.next := f_edge
+  have notSent : ¬row.send.iss < row.send.max := by rw [hmax0]; exact lt_irrefl _
+  have hA_edge : after.recv.edge = after.recv.next :=
+    (Library.ok_inj (by simpa only [TcpEffect.synSentCrossingEdge, notSent, ↓reduceIte] using f_edge)).symm
   have hA_tr : after.timers.retransmit = row.timers.retransmit := f_tr
   have hA_tp : after.timers.persist = row.timers.persist := f_tp
   have hA_ttw : after.timers.time_wait = row.timers.time_wait := f_ttw
@@ -500,6 +504,8 @@ theorem crossing_row_reads_unsent {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } mss ws sack seg bytes shift v noAck noRst syn room positive
       shiftBound
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst syn room positive shiftBound run)
   rw [run] at nativeRun
   obtain rfl := (Prod.mk.inj (ok_inj nativeRun)).2
   have kept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow bR bM eR eM row clock
@@ -638,7 +644,11 @@ theorem crossing_row_reads_unsent {B E : Type}
   case unsent_wnd =>
     exact fun _ _ => by
       show after.incarnation.recv.edge.val - after.incarnation.recv.next.val ≤ 65535
-      rw [edge]; omega
+      have notSent : ¬row.send.iss < row.send.max := by rw [maxIss]; exact lt_irrefl _
+      have same : after.incarnation.recv.edge = after.incarnation.recv.next :=
+        (Library.ok_inj (by simpa only [TcpEffect.synSentCrossingEdge, notSent, ↓reduceIte] using edge)).symm
+      rw [same, Nat.sub_self]
+      exact Nat.zero_le _
   case unsent_crossing =>
     exact fun _ _ => notAwaited
   case awaited_syns =>

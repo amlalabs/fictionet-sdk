@@ -26,8 +26,9 @@ handles an incoming segment in `SYN-SENT` (RFC 9293 section 3.10.7.3):
      and refreshes the cold mask.
    - With an acceptable `ACK`, the row moves to `ESTABLISHED` via `syn_acked` and
      `offer_window`, running `arrive_text` when `URG`, text, or `FIN` is present.
-   - Otherwise, the row moves to `SYN-RECEIVED` and sets `ack_owed`, `SND.NXT := SND.ISS`,
-     and `SND.WL2 := CYCLE + u64::from(seg.ack)`.
+   - Otherwise, the row moves to `SYN-RECEIVED`. A SYN already sent offers its
+     unscaled receive window from the peer’s sequence number. The row sets
+     `ack_owed`, `SND.NXT := SND.ISS`, and `SND.WL2 := CYCLE + u64::from(seg.ack)`.
 
 `arrive_syn_sent_effect` states a run as `ArriveSynSentRun`. This is the only
 file that unfolds `arrive.Conn.arrive_syn_sent`. -/
@@ -139,6 +140,26 @@ theorem arrive_syn_sent_synAck_eq {self self4 self5 self6 : conn.Conn B E} {mss 
       simp only [↓reduceIte, if_ok_eq, bind_ok, ack1_ok, syn_acked_ok,
         offer_window_ok]
 
+private theorem synSentCrossedResult (self4 : conn.Conn B E) (seg : arrive.Seg) :
+    (do
+      let marked ← arrive.Conn.mark_crossed_syn iR iM eR eM
+        { self4 with
+          incarnation.send.window := core.convert.num.FromU64U16.from seg.window
+          incarnation.send.wl1 := self4.incarnation.recv.irs
+          incarnation.send.max_window := core.convert.num.FromU64U16.from seg.window
+          incarnation.send.taken := core.convert.num.FromU64U16.from seg.window }
+      let refreshed ← conn.Conn.refresh_cold_mask iR iM eR eM { marked with incarnation.state := .SynReceived }
+      let wl2 ← seq.CYCLE + core.convert.num.FromU64U32.from seg.ack
+      ok (arrive.Reply.None, synSentSynReceivedOutput refreshed wl2)) =
+    (do
+      let edge ← synSentCrossingEdge iR iM eR eM self4
+      let refreshed ← conn.Conn.refresh_cold_mask iR iM eR eM (synSentSynReceivedInput self4 seg.window edge)
+      let wl2 ← seq.CYCLE + core.convert.num.FromU64U32.from seg.ack
+      ok (arrive.Reply.None, synSentSynReceivedOutput refreshed wl2)) :=
+  synSentSynReceivedInput_step iR iM eR eM self4 seg.window (fun refreshed => do
+    let wl2 ← seq.CYCLE + core.convert.num.FromU64U32.from seg.ack
+    ok (arrive.Reply.None, synSentSynReceivedOutput refreshed wl2))
+
 theorem arrive_syn_sent_to_run {self : conn.Conn B E} {mss : Option U16}
     {window_scale : Option U8} {sack_permitted : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {bytes : Slice U8} {shift : U8}
@@ -193,11 +214,12 @@ theorem arrive_syn_sent_to_run {self : conn.Conn B E} {mss : Option U16}
           have hs : SynSentHandshake iR iM eR eM self mss window_scale sack_permitted seg shift
               (false) self4 :=
             .intro hheard hirs hnext hagree hrefresh
-          rw [synSentSynReceivedInput_step] at h
+          replace h := (synSentCrossedResult iR iM eR eM self4 seg).symm.trans h
+          obtain ⟨edge, hedge, h⟩ := Library.bind_ok_inv h
           obtain ⟨self5, hrefresh2, h⟩ := Library.bind_ok_inv h
           obtain ⟨wl2', hwl2, h⟩ := Library.bind_ok_inv h
           rw [← Library.ok_inj h]
-          exact .syn_received hack_status hrst hsyn hmms hzero hs hrefresh2 hwl2
+          exact .syn_received hack_status hrst hsyn hmms hzero hs hedge hrefresh2 hwl2
     · have hrst' : ((seg.flags &&& arrive.RST) != 0#u8) = true := bne_iff_ne.mpr hrst
       simp only [hrst', ↓reduceIte] at h
       rw [← Library.ok_inj h]
@@ -318,11 +340,12 @@ theorem arrive_syn_sent_to_run {self : conn.Conn B E} {mss : Option U16}
               · have hfalse : decide (self.incarnation.send.una < ack) = false := Bool.eq_false_iff.mpr hacc
                 rw [hfalse] at h hack_status hs
                 simp only [Bool.false_eq_true, ↓reduceIte] at h
-                rw [synSentSynReceivedInput_step] at h
+                replace h := (synSentCrossedResult iR iM eR eM self4 seg).symm.trans h
+                obtain ⟨edge, hedge, h⟩ := Library.bind_ok_inv h
                 obtain ⟨self5, hrefresh2, h⟩ := Library.bind_ok_inv h
                 obtain ⟨wl2', hwl2, h⟩ := Library.bind_ok_inv h
                 rw [← Library.ok_inj h]
-                exact .syn_received hack_status hrst hsyn hmms hzero hs hrefresh2 hwl2
+                exact .syn_received hack_status hrst hsyn hmms hzero hs hedge hrefresh2 hwl2
         · have hrst' : ((seg.flags &&& arrive.RST) != 0#u8) = true := bne_iff_ne.mpr hrst
           simp only [hrst', ↓reduceIte, hack_eq] at h
           by_cases huna : self.incarnation.send.una < ack
@@ -441,9 +464,9 @@ theorem arrive_syn_sent_of_run {self : conn.Conn B E} {mss : Option U16}
       · exact Or.inl (Or.inr h)
       · exact Or.inr h
     simp only [hctrl, ↓reduceIte, arrive_text_ok, bind_ok]
-  | .syn_received (ack_status := ack_status) (no_rst := no_rst) (is_syn := is_syn)
+  | .syn_received (self4 := self4) (ack_status := ack_status) (no_rst := no_rst) (is_syn := is_syn)
       (mss_ok := mss_ok) (mss_ne := mss_ne) (handshake := handshake)
-      (refresh2_ok := refresh2_ok) (wl2_ok := wl2_ok) =>
+      (edge_ok := edge_ok) (refresh2_ok := refresh2_ok) (wl2_ok := wl2_ok) =>
     unfold arrive.Conn.arrive_syn_sent
     have hrst : ((seg.flags &&& arrive.RST) != 0#u8) = false := by simp [no_rst]
     have hsyn : ((seg.flags &&& arrive.SYN) != 0#u8) = true := bne_iff_ne.mpr is_syn
@@ -472,9 +495,8 @@ theorem arrive_syn_sent_of_run {self : conn.Conn B E} {mss : Option U16}
         simp only [Bool.false_eq_true] at hecnin
         rw [if_ok_eq, bind_ok, hecnin]
         rw [hrefresh, bind_ok]
-        simp only [synSentSynReceivedInput_step, refresh2_ok,
-          wl2_ok, bind_ok]
-        rfl
+        refine (synSentCrossedResult iR iM eR eM self4 seg).trans ?_
+        rw [edge_ok, bind_ok, refresh2_ok, bind_ok, wl2_ok, bind_ok]
     · have hack : ((seg.flags &&& arrive.ACK) != 0#u8) = true := bne_iff_ne.mpr ha
       have hout : ((ack <= self.incarnation.send.iss) || (ack > self.incarnation.send.max)) =
           false := by
@@ -502,9 +524,9 @@ theorem arrive_syn_sent_of_run {self : conn.Conn B E} {mss : Option U16}
         rw [if_ok_eq, bind_ok, ecnInput_eq]
         rw [← hacc]
         rw [hrefresh, bind_ok]
-        simp only [Bool.false_eq_true, ↓reduceIte, synSentSynReceivedInput_step, refresh2_ok,
-          wl2_ok, bind_ok]
-        rfl
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        refine (synSentCrossedResult iR iM eR eM self4 seg).trans ?_
+        rw [edge_ok, bind_ok, refresh2_ok, bind_ok, wl2_ok, bind_ok]
 
 /-- The effect lemma of `Conn::arrive_syn_sent`. -/
 theorem arrive_syn_sent_effect (self : conn.Conn B E) (mss : Option U16)

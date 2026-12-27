@@ -159,6 +159,10 @@ theorem crossing_congestion_opened {B E : Type}
   obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, -, harr⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       c mss ws sack_perm seg bytes shift v noAck noRst synSet room positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift run)
+  obtain ⟨_, _, _, harr⟩ := harr
+  unfold TcpLayerTopHandshakeSynSentCrossingRow.crossingRow at harr
   rw [run] at harr
   obtain rfl := (Prod.mk.inj (ok_inj harr)).2
   obtain ⟨c1', hheard', hst1, -, -, -, -, -, -, -, -, hcg1, -⟩ :=
@@ -232,6 +236,8 @@ theorem crossing_fastGate {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift run)
   rw [run] at selectedRun
   obtain rfl := (Prod.mk.inj (ok_inj selectedRun)).2
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, recover, _⟩ :=
@@ -352,6 +358,8 @@ theorem crossing_issGuard {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window bR bM eR eM
+        noAck noRst synSet room positive hshift harr)
   rw [harr] at nativeRun
   obtain rfl := (Prod.mk.inj (ok_inj nativeRun)).2
   have kept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow bR bM eR eM row clock
@@ -458,6 +466,8 @@ theorem crossingRowOk_of
       { row with now := clock } decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet room
       positive shiftBound
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_reads_window _ _ _ _
+        noAck noRst synSet room positive shiftBound harr)
   rw [harr] at arrival'
   obtain rfl := (Prod.mk.inj (ok_inj arrival')).2
   have hrow := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow_unended
@@ -669,13 +679,23 @@ theorem crossingRowOk_of
     rw [hwin, windowAfter, ← takenAfter]
   have hedge : after.send.edge = core.num.U64.saturating_add row.send.una after.send.taken :=
     highest.trans (ite_eq_left ((UScalar.lt_equiv _ _).mpr (by omega)))
+  have windowLimit : after.recv.next.val + 65535 ≤ U64.max := by
+    rw [rnextAfter, hcyc]
+    have maxLarge : 8590000128 ≤ U64.max := by scalar_tac
+    omega
+  obtain ⟨_, edgeWidth, _⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.crossing_window_bounds (bufLaw laws)
+      { row with now := clock } after.recv.next after.recv.edge
+      (rows.slot_wf at_ row slot).recv_ring windowLimit edgeAfter
   have hkf : keptPeerFin after = none := by
     have hef : after.recv_cold.early_fin.val = 18446744073709551615 := by
       show after.incarnation.recv_cold.early_fin.val = _
       rw [efinN, fx.early_far]; rewrite [seq.FAR_eq]; rfl
     have hed : after.recv.edge.val < 17179869184 := by
       show after.incarnation.recv.edge.val < _
-      rw [edgeAfter, rnextAfter, hcyc]
+      change after.incarnation.recv.edge.val - after.incarnation.recv.next.val ≤ 65535 at edgeWidth
+      have nextVal := rnextAfter
+      rw [hcyc] at nextVal
       omega
     unfold keptPeerFin
     split
@@ -801,7 +821,7 @@ theorem crossingRowOk_of
       cases hts : decoded.options.timestamps with
       | none => rw [hts] at hp; cases hp
       | some t => rw [hts] at hp; obtain rfl := Option.some.inj hp; rfl)
-    hlasN hnextU edgeAfter
+    hlasN hnextU edgeWidth
   have hEcn := TcpLayerTopHandshakeSynSentCrossingSync.crossing_ecn_sync (l' := l ++ es) (a' := a')
     (m := m) matched state hs noProc hact hackf hsyn hinit hce fx.ece_clear fx.hold_clear
     hecnState.1 hecnState.2.1 hecnState.2.2.1 hecnState.2.2.2.1 hecnAN

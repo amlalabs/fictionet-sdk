@@ -181,6 +181,8 @@ public import FictionetLayerTcp.Groups.arrive_Conn_sample_karn
 public import FictionetLayerTcp.Groups.arrive_Conn_sample_from_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_syn_acked
 public import FictionetLayerTcp.Groups.arrive_Conn_echoes_unsent
+public import FictionetLayerTcp.Groups.arrive_Conn_offer_syn_window
+public import FictionetLayerTcp.Groups.arrive_Conn_mark_crossed_syn
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_syn_sent
 public import FictionetLayerTcp.Groups.mapped_peer
 public import FictionetLayerTcp.Groups.seq_lt32
@@ -285,7 +287,6 @@ public import FictionetLayerTcp.Groups.arrive_Conn_update_window
 public import FictionetLayerTcp.Groups.arrive_Conn_advance_una
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_with
-public import FictionetLayerTcp.Groups.arrive_Conn_offer_syn_window
 public import FictionetLayerTcp.Groups.arrive_Conn_offered_syn
 public import FictionetLayerTcp.Groups.arrive_Conn_offered
 public import FictionetLayerTcp.Groups.arrive_Step_Insts_CoreCloneClone_clone
