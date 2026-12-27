@@ -84,7 +84,8 @@ theorem Fragmented.carries6 (cut : m.Fragmented) (eight : 8 ≤ m.piece) (start 
     · exact facts
   have some_ : m.piece ≠ 0 := by omega
   have left : m.left = m.bytes.length - 40 := by simp [OwedMessage.left, header, six, start]
-  have most := cut.most
+  have most := cut.most.trans m.longest_le
+  have payload := cut.small
   have whole := cut.piece8
   let n := count m.left m.piece
   have inside {i : Nat} : i < n ↔ i * m.piece < m.left := lt_count some_

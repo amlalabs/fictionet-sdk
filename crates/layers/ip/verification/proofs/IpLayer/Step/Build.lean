@@ -138,7 +138,7 @@ theorem ip_build_spec
   have hneed_sl : layout.slots = limits.slots := lay.slotsEq
   have hneed_msg : layout.messages = limits.messages := lay.messagesEq
   have hneed_mbytes := lay.message_bytes_val
-  have hneed_dm_le : layout.data_max.val ≤ 65472 := lay.data_max_le
+  have hneed_dm_le : layout.data_max.val ≤ 65536 := lay.data_max_le
   have hneed_dm_mod : layout.data_max.val % 8 = 0 := lay.data_max_aligned
   -- The addresses are valid
   obtain ⟨b1, hb1_ok, hb1_spec⟩ := ok_of_spec (addrs_valid_spec mem addrs4 addrs6)
@@ -469,9 +469,6 @@ theorem ip_build_spec
       icmpSizeData := by
         show ip4.host.icmp.size.val = ip4.reasm.data_max.val + 40
         rw [hicmp_eq, rI.sizeEq, hneed_mbytes, hr4_eq, hnew0.data_max_eq]
-      icmpSizeMax := by
-        show ip4.host.icmp.size.val ≤ 65535
-        rw [hicmp_eq, rI.sizeEq, hneed_mbytes]; omega
       owedOk := fun _ h => nomatch h
       limit := by show LimitInv ip4.host.limit []; rw [hlim_eq]; exact hlimInv0
       limit4 := by show ip4.host.limit4.tokens.val ≤ 10; rw [hlim4_eq]; decide

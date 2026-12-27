@@ -56,7 +56,7 @@ theorem RoutedInv.echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
   obtain ⟨_, path, least, limited⟩ := inv.path_limit4 aged h.source
   have first {hop : List UInt8} := inv.first_hop4 (tos := 0#u8) (hop := hop) fresh own
   obtain ⟨h', run, outcome⟩ := v4_echo_answer (sel := selectRoute4 r4 h.source s.host.now) (paths := q.paths) inv.memLaws
-    inv.cfgEq inv.cfgOk.hop_limit_pos inv.owed inv.icmpSizeMtu inv.holds_longest4 inv.icmpSizeMax inv.icmpCountHalf inv.addr4 asked (by rw [inv.reads.sends4_run, sends]) path least limited
+    inv.cfgEq inv.cfgOk.hop_limit_pos inv.owed inv.icmpSizeMtu inv.holds_longest4 inv.icmpCountHalf inv.addr4 asked (by rw [inv.reads.sends4_run, sends]) path least limited
     (inv.reads.next_hop4_for_run _ _ _) (fun none_ ⟨_, hop⟩ => by
       obtain ⟨_, found, _⟩ := first.mp hop
       rw [none_] at found; cases found) t

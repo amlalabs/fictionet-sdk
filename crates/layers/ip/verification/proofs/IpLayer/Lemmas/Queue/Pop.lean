@@ -76,7 +76,7 @@ theorem pop_spec
       unfold OwedMessage.Sound at sound
       rw [ite_eq_right piece] at sound
       have waiting := sound.waiting
-      have most := sound.most
+      have most := sound.most.trans m.longest_le
       obtain ⟨header, front, data, run, header_val, -, data_val⟩ :=
         next_fragment_spec (place.message ▸ sound) (place.message ▸ place.long)
       rw [← place.message] at header_val data_val
@@ -144,7 +144,7 @@ theorem write_fragment_spec {r : icmp.Message} {bs whole out : Slice U8} {size k
     (room : out.length = (messageAt r bs size k).fragment.bytes.length) :
     ∃ out', icmp.write_fragment r whole out = ok out' ∧ wire out'.val = (messageAt r bs size k).fragment.bytes := by
   have waiting := cut.waiting
-  have most := cut.most
+  have most := cut.most.trans (OwedMessage.longest_le _)
   have length : whole.length = r.len.val := by rw [← long, ← read, wire_length]
   rw [cut.fragment_length, OwedMessage.left, long] at room
   rw [long] at waiting most
@@ -161,7 +161,7 @@ theorem write_fragment_spec {r : icmp.Message} {bs whole out : Slice U8} {size k
     | some h =>
       rw [header] at waiting room total
       rw [ite_eq_left four] at room
-      obtain ⟨out', run, octets⟩ := write_fragment4 hop take length most waiting cut.piece8 room
+      obtain ⟨out', run, octets⟩ := write_fragment4 hop take length (long ▸ cut.most4 four) waiting cut.piece8 room
       refine ⟨out', run, octets.trans ?_⟩
       rw [OwedMessage.fragment, ite_eq_left four, total, read]
       rfl
@@ -184,7 +184,9 @@ theorem write_fragment_spec {r : icmp.Message} {bs whole out : Slice U8} {size k
       | some f =>
         rw [header] at waiting room total
         rw [ite_eq_right not4] at room
-        obtain ⟨out', run, octets⟩ := write_fragment6 hop take parse length most waiting room (by omega)
+        obtain ⟨out', run, octets⟩ := write_fragment6 hop take parse length most waiting room (by
+          have small := cut.small
+          omega)
         refine ⟨out', run, octets.trans ?_⟩
         rw [OwedMessage.fragment, ite_eq_right not4, total, read]
         rfl

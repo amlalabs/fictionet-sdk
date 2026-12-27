@@ -40,7 +40,7 @@ structure HoldsSlices
 
 /-- The ring `q` holds exactly the messages `held`, in FIFO order, in memory `mem`:
 * `count > 0`, `start < count`, `len ≤ count`, `count * size ≤ Usize.max`,
-  `size ≤ 65535`, the longest datagram;
+  `size ≤ 65576`, the longest reply in whole blocks of eight octets;
 * the metadata arena has length `≥ count` and the byte arena has length
   `≥ count * size`;
 * each of the `len` active slots holds a message of length `≤ size`, which is
@@ -52,7 +52,7 @@ structure Holds
   start_lt : q.start.val < q.count.val
   len_le : q.len.val ≤ q.count.val
   arena_bound : q.count.val * q.size.val ≤ Usize.max
-  size_le : q.size.val ≤ 65535
+  size_le : q.size.val ≤ 65576
   held_len : held.length = q.len.val
   sound : ∀ m ∈ held, m.Sound
   slices : ∃ (ms : Slice icmp.Message) (bs : Slice U8), HoldsSlices mem q held ms bs
@@ -76,7 +76,7 @@ theorem Owes.len_le (owes : Owes mem q fs) : q.len.val ≤ q.count.val := have �
 theorem Owes.arena_bound (owes : Owes mem q fs) : q.count.val * q.size.val ≤ Usize.max :=
   have ⟨_, holds, _⟩ := owes; holds.arena_bound
 
-theorem Owes.size_le (owes : Owes mem q fs) : q.size.val ≤ 65535 := have ⟨_, holds, _⟩ := owes; holds.size_le
+theorem Owes.size_le (owes : Owes mem q fs) : q.size.val ≤ 65576 := have ⟨_, holds, _⟩ := owes; holds.size_le
 
 /-- The ring counts messages. -/
 theorem Owes.messages (owes : Owes mem q fs) : (fs.filter Host.Whole.endsMessage).length = q.len.val := by

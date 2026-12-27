@@ -30,7 +30,7 @@ variable {d : Ipv4Datagram} {m : OwedMessage}
 
 /-- A message longer than its header may wait in the queue, to go whole or in pieces of whole blocks of eight octets. -/
 theorem Written4.sound (message : Written4 d m.bytes) (four : m.nextHop.length = 4) (start : m.gone = 0)
-    (eight : m.piece % 8 = 0) (some_ : 20 < m.bytes.length) : m.Sound := by
+    (eight : m.piece % 8 = 0) (shorter : 8 + m.piece < m.bytes.length) (some_ : 20 < m.bytes.length) : m.Sound := by
   have encoded := message.encodes.fields
   obtain ⟨_, _, ordered, _, _, _, _, same⟩ := meaning_parts encoded.meaning
   have last : v4MF m.bytes = false := by have := message.whole.2; rwa [same] at this
@@ -38,11 +38,16 @@ theorem Written4.sound (message : Written4 d m.bytes) (four : m.nextHop.length =
   unfold OwedMessage.Sound
   split
   · simp [endsMessage, message.first, last]
-  · exact {
+  · have most : m.bytes.length ≤ 65535 := by
+      have := beNat_lt m.bytes 2 2
+      rw [encoded.length_eq]
+      exact Nat.le_of_lt_succ this
+    exact {
       piece8 := eight
+      small := by omega
       gone8 := by rw [start]
       waiting := by simpa only [header, four, start, ↓reduceIte, Nat.add_zero] using some_
-      most := by have := beNat_lt m.bytes 2 2; rw [encoded.length_eq]; exact Nat.le_of_lt_succ this
+      most := by rwa [longest, ite_eq_left four]
       datagram := .inl ⟨four, ⟨long, version, ihl, ordered, encoded.length_eq.ge, sum⟩, clean4_of_first message.first,
         by unfold v4HeaderLen v4Ihl; rw [message.first]⟩ }
 
@@ -143,7 +148,7 @@ theorem Written4.drawn (message : Written4 d m.bytes) (sound : m.Sound) (four : 
     obtain ⟨i, before, rfl⟩ := List.mem_map.mp there
     have before : i + 1 < count m.left m.piece := by have := List.mem_range.mp before; omega
     have inside := (lt_count whole).mp before
-    have most := cut.most
+    have most := cut.most4 four
     have eight := cut.piece8
     have least : m.piece ≤ (i + 1) * m.piece := Nat.le_mul_of_pos_left _ i.succ_pos
     have left : m.left ≤ m.bytes.length := by unfold OwedMessage.left; omega

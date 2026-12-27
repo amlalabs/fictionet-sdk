@@ -7,12 +7,15 @@ import IpLayer.Lemmas.Reassemble.SlotCalls
 import IpLayer.Lemmas.Reassemble.ReasmUnitMut
 import IpLayer.Lemmas.V4.Deliver.HandleRedirect
 import IpLayer.Lemmas.EchoRoom
+import Ipv4Rejoin
 
-/-! The IPv4 reassembly result after header reconstruction succeeds.
+/-! The IPv4 reassembly result after header reconstruction.
 
 A completed datagram is held when it has an upper recipient. Otherwise IP
-processes local ICMP where applicable and frees the completed slot.
-`reassembled_eq` is the only proof that unfolds `v4.reassembled`. -/
+processes local ICMP where applicable and frees the completed slot. A
+datagram longer than Total Length can say is not made: its slot is freed
+(`reassembled_long`). These two are the only proofs that unfold
+`v4.reassembled`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -100,6 +103,28 @@ theorem reassembled_eq
   simp only [↓reduceIte]
   rw [hread, bind_ok, hheld, bind_ok]
   rfl
+
+/-- A completed datagram of more than 65,535 octets (RFC 791 section 3.1) is dropped: its slot is freed. -/
+theorem reassembled_long
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (idx : Usize)
+    {slot : reasm.Slot} {unit : Slice U8}
+    {back : Slice U8 → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {freed : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {first ecn : U8}
+    (hslot : reasm.Reassembly.slot mem s.reasm idx = ok slot)
+    (hmut : reasm.Reassembly.unit_mut mem s.reasm idx = ok (unit, back))
+    (hfirst : Slice.index_usize unit 1#usize = ok first)
+    (hecn : reasm.ecn_of slot.ecn first = ok ecn)
+    (long : 65535 < unit.length)
+    (frees : reasm.Reassembly.free mem (back unit) idx = ok freed) :
+    v4.reassembled mem s now idx = ok (.Done, { s with reasm := freed }) := by
+  obtain ⟨⟨fits, made⟩, joined, iff_, kept, -⟩ := Library.ok_of_spec (Ipv4Rejoin.ipv4_rejoin unit slot.head ecn)
+  cases fits with
+  | true => exact absurd (iff_.mp rfl).2.2.2 (Nat.not_le.mpr long)
+  | false =>
+    obtain rfl : made = unit := kept rfl
+    unfold v4.reassembled
+    simp only [hslot, hmut, hfirst, hecn, joined, frees, bind_ok, Std.uncurry, Bool.false_eq_true, ↓reduceIte]
 
 end IpEffect
 

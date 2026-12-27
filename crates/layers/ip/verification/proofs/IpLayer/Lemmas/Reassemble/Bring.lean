@@ -19,7 +19,7 @@ theorem bring_eq_place {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       mem.coreconvertAsMutSelf_ReassemblySliceU8Inst)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx start from_ : Usize) (data bs : Slice U8)
     (memory : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs) (some_ : 0 < data.length)
-    (small : r.data_max.val ≤ 65472) (source : from_.val + data.length ≤ bs.length)
+    (small : r.data_max.val ≤ 65536) (source : from_.val + data.length ≤ bs.length)
     (target : slotBase r.data_max.val idx.val + 128 + start.val + data.length ≤ bs.length)
     (held : ∀ i < data.length, data.val[i]? = bs.val[from_.val + i]?) :
     reasm.Reassembly.bring mem r idx start from_ (Slice.len data) =

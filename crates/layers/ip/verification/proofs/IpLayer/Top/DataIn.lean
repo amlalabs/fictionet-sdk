@@ -17,9 +17,9 @@ set_option autoImplicit false
 namespace IpEffect
 
 /-- The data octets one of the four reassembly slots of an arena of `arena` octets holds. -/
-def dataIn (arena : Nat) : Nat := min ((arena / 4 - 128) / 9 * 8) 65472
+def dataIn (arena : Nat) : Nat := min ((arena / 4 - 128) / 9 * 8) 65536
 
-theorem dataIn_le (arena : Nat) : dataIn arena ≤ 65472 := Nat.min_le_right _ _
+theorem dataIn_le (arena : Nat) : dataIn arena ≤ 65536 := Nat.min_le_right _ _
 
 theorem dataIn_whole (arena : Nat) : dataIn arena % 8 = 0 := by unfold dataIn; omega
 
@@ -46,14 +46,14 @@ theorem data_in_val (arena : Usize) :
     replace dataVal : data.val = blocks.val * 8 := dataVal
     simp only [small, ↓reduceIte, pastRun, blocksRun, dataRun, Std.bind_ok]
     rw [← slotVal, ← pastVal, ← blocksVal, ← dataVal]
-    by_cases over : data > 65472#usize
-    · have over' : 65472 < data.val := over
-      obtain ⟨q, qRun, qVal⟩ := Library.ok_of_spec (Usize.div_spec (x := 65472#usize) (y := 8#usize) (by decide))
-      replace qVal : q.val = 8184 := by rw [qVal]; rfl
+    by_cases over : data > 65536#usize
+    · have over' : 65536 < data.val := over
+      obtain ⟨q, qRun, qVal⟩ := Library.ok_of_spec (Usize.div_spec (x := 65536#usize) (y := 8#usize) (by decide))
+      replace qVal : q.val = 8192 := by rw [qVal]; rfl
       obtain ⟨m, mRun, mVal⟩ := Library.ok_of_spec (Usize.mul_spec (x := q) (y := 8#usize) (by scalar_tac))
       replace mVal : m.val = q.val * 8 := mVal
       exact ⟨m, by simp only [over, ↓reduceIte, qRun, Std.bind_ok, mRun], by omega⟩
-    · have over' : ¬ 65472 < data.val := over
+    · have over' : ¬ 65536 < data.val := over
       exact ⟨data, by simp only [over, ↓reduceIte], by omega⟩
 
 end IpEffect

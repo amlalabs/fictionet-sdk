@@ -347,7 +347,7 @@ structure ReasmWf
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   laws : ReasmSliceLaws mem
-  dataMaxBound : r.data_max.val ≤ 65472
+  dataMaxBound : r.data_max.val ≤ 65536
   dataMaxAligned : r.data_max.val % 8 = 0
   countPos : 0 < r.count.val
   holdingBound : r.holding.val ≤ r.count.val
@@ -359,7 +359,7 @@ structure ReasmWfExc
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (x : Nat) : Prop where
   laws : ReasmSliceLaws mem
-  dataMaxBound : r.data_max.val ≤ 65472
+  dataMaxBound : r.data_max.val ≤ 65536
   dataMaxAligned : r.data_max.val % 8 = 0
   countPos : 0 < r.count.val
   holdingBound : r.holding.val ≤ r.count.val
@@ -394,7 +394,7 @@ theorem ReasmWfExc.toWf
 /-- Full invariant relating a `reasm.Reassembly` `r` to the RFC host's active
 reassembly table `qr : List (Host.Key × Host.Reassembly)` (allowing an optional
 held slot `r.holding < r.count`, which is not active). Supports arbitrary
-`r.count.val ≥ 0`, `r.data_max.val ≤ 65472`, `r.data_max.val % 8 = 0`. -/
+`r.count.val ≥ 0`, `r.data_max.val ≤ 65536`, `r.data_max.val % 8 = 0`. -/
 structure ReasmInv
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)

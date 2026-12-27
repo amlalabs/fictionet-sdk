@@ -40,7 +40,6 @@ theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addr
     owed := owes
     icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
     icmpSizeData := by rw [size]; exact inv.icmpSizeData
-    icmpSizeMax := by rw [size]; exact inv.icmpSizeMax
     owedWire := wire
     redirGateway := fun set => { inv.redirGateway set with }
     paths := ⟨inv.paths.failed, inv.paths.learned, inv.paths.entries6, inv.paths.entries4, inv.paths.inForce⟩

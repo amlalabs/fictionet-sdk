@@ -53,6 +53,10 @@ namespace OwedMessage
 /-- The octets of its IP header. -/
 def header (m : OwedMessage) : Nat := if m.nextHop.length = 4 then 20 else 40
 
+/-- The octets of the longest datagram of its version: Total Length counts the header (RFC 791 section 3.1), Payload
+Length does not (RFC 8200 section 3). -/
+def longest (m : OwedMessage) : Nat := if m.nextHop.length = 4 then 65535 else 65575
+
 /-- The data octets that have not left. -/
 def left (m : OwedMessage) : Nat := m.bytes.length - m.header - m.gone
 
@@ -84,14 +88,23 @@ def first (m : OwedMessage) : StackBoundary.Frame := if m.piece = 0 then m.toFra
 def after (m : OwedMessage) : List OwedMessage := if m.piece = 0 ∨ m.left ≤ m.piece then [] else [m.rest]
 
 /-- What holds of a message on its way out in fragments: one of them is left, all but the last carry whole blocks of
-eight octets, and its octets are a datagram whose version is that of the next hop. -/
+eight octets, and with the Fragment header no more than Payload Length can say, and its octets are a datagram whose
+version is that of the next hop. -/
 structure Fragmented (m : OwedMessage) : Prop where
   piece8 : m.piece % 8 = 0
+  small : 8 + m.piece ≤ 65535
   gone8 : m.gone % 8 = 0
   waiting : m.header + m.gone < m.bytes.length
-  most : m.bytes.length ≤ 65535
+  most : m.bytes.length ≤ m.longest
   datagram : m.nextHop.length = 4 ∧ Host.WellFormed4 m.bytes ∧ Host.Clean4 m.bytes ∧ v4HeaderLen m.bytes = 20 ∨
     m.nextHop.length = 16 ∧ v6Version m.bytes = 6 ∧ v6TrafficClass m.bytes = 0
+
+theorem longest_le (m : OwedMessage) : m.longest ≤ 65575 := by
+  unfold longest
+  split <;> omega
+
+theorem Fragmented.most4 {m : OwedMessage} (cut : m.Fragmented) (four : m.nextHop.length = 4) : m.bytes.length ≤ 65535 := by
+  simpa only [longest, four, ↓reduceIte] using cut.most
 
 /-- What holds of every message in the queue: one that goes whole is no fragment. -/
 def Sound (m : OwedMessage) : Prop :=

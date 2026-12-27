@@ -33,6 +33,7 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4GatherHeld
 import IpLayer.Lemmas.V4.Echo.EchoRequest
 import IpLayer.Top.Routed.Echo4
 import IpLayer.Top.Routed.OwedSettled
+import IpLayer.Top.ReassembledLong
 import StackProofs.Top.Glue.PollNativeArrivalKinds4
 import StackProofs.Top.Glue.PollAnyIpRedirect4Deliver
 import StackProofs.Top.Glue.PollNativeRoutedV4Redirect
@@ -430,7 +431,34 @@ theorem v4_reassembled_routed
       (slotBase s.reasm.data_max.val atIdx.val + 128 - (slotBase s.reasm.data_max.val atIdx.val + 128 - sl.head.val)) = z.header.length at this
     omega
   have hbody_len : body.length = sl.total.val := hreasm_body.1
-  have hwire_len : z.header.length + sl.total.val ≤ 65535 := by have := hwf_s.dataMaxBound; omega
+  by_cases hwire_len : z.header.length + sl.total.val ≤ 65535
+  swap
+  · -- Longer than Total Length can say: `v4.reassembled` frees the slot, and the rule drops the reassembly.
+    obtain ⟨r1, run, table, count, dataMax, holding⟩ := v4_reassembled_long hreasm now hat hss hbs hvl hgath hmatch
+      htot_ne (show 65535 < sl.head.val + sl.total.val by omega)
+    have hh1 : r1.holding = r1.count := by rw [holding, count]; exact hinv.holdNone
+    have reason (q0 : Whole.State) (same : q0.reassembly_data4 = q.reassembly_data4) :
+        Nonempty (Reasm4DropReason (hostOf c e4 e6 g4 g6) q0 r) := by
+      refine ⟨.finished { length := sl.total.val, zero := z, finished := hfin, reason := .inl fun fits => ?_ }⟩
+      unfold FitsReassembly4 at fits
+      rw [same, hinv.reassemblyData4] at fits
+      exact hwire_len fits.2
+    exact ⟨.Done, { s with reasm := r1 }, {
+      run := run, limit_last := rfl, now_kept := rfl
+      outcome := Or.inr (doneOf ({
+        not_reconfig := by simp [Whole.Ev.Reconfig], route_ok := fun _ h => by cases h
+        address_ok := .inl rfl, quiet := rfl, other := rfl
+        step := by
+          rw [hostConfigTaking_none, takenStep_self]
+          exact IpLayerRuns.step_dropReasm4_held hinv.heldNone (StepDropReasm4Facts.step_of hmem hk_v4 (reason q rfl)
+            (by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]))
+        below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inl ⟨rfl, rfl, rfl⟩
+        inv := hinv.with_reasm_eq r1 qrRest table count dataMax (by rw [hh1, count, ← hinv.holdNone])
+          (fun k0 r0 hm => hinv.sound k0 r0 (List.mem_filter.mp hm).1)
+          (fun a b c d r0 hm => hinv.v4Live a b c d r0 (List.mem_filter.mp hm).1)
+        ids := .still rfl, no_stale := id, sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s { s with reasm := r1 } q t k
+                (.dropReasm4 k) {} none { q with reasm := qrRest })
+        (.nil fun refused : RingRefuses _ _ (.dropReasm4 k) => refused ⟨_, StepDropReasm4Facts.step_of hmem hk_v4 (reason _ rfl) rfl⟩)) }⟩
   obtain ⟨b1, hb1, hb1v⟩ := slice_idx_ok unit 1#usize 1 rfl (by omega)
   have hfirst_in : b1.val % 4 ∈ r.fragments.map Fragment.ecn := by
     have hba1 : byteAt z.header 1 = b1.val := by

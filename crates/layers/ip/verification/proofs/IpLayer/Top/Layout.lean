@@ -19,7 +19,7 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 /-- The layout of `limits`. The data of a slot is a whole number of eight-octet blocks
-(RFC 791 section 3.2), and at most 65,472 octets. A slot takes 128 octets for a header, its
+(RFC 791 section 3.2), and at most 65,536 octets. A slot takes 128 octets for a header, its
 data, and one octet for each block. A message has the data of a slot and an IPv6 header: the
 longest Echo Reply has all the data of the longest datagram put back together (RFC 4443 section 4.2). -/
 structure LayoutOf (limits : memory.Limits) (layout : memory.Layout) : Prop where
@@ -29,7 +29,7 @@ structure LayoutOf (limits : memory.Limits) (layout : memory.Layout) : Prop wher
   routes6 : layout.routes6 = limits.routes6
   path_mtu_entries : layout.path_mtu_entries = limits.path_mtu_entries
   slots : layout.slots = limits.slots
-  data_max : layout.data_max.val = min limits.data_max.val 65472 / 8 * 8
+  data_max : layout.data_max.val = min limits.data_max.val 65536 / 8 * 8
   reassembly_bytes : layout.reassembly_bytes.val =
     min (limits.slots.val * (128 + layout.data_max.val + (layout.data_max.val + 7) / 8)) Usize.max
   messages : layout.messages = limits.messages
@@ -42,7 +42,7 @@ theorem layout_of {limits : memory.Limits} {layout : memory.Layout}
   obtain ⟨w, run⟩ := IpEffect.layout_to_run limits layout laid
   obtain ⟨slotBytes, slotBytesCall, slotBytesVal⟩ := slot_bytes_spec layout.data_max run.data_max_le
   rw [run.slotBytesCall, Result.ok.injEq] at slotBytesCall
-  have capped : (IpEffect.cappedDataMax limits).val = min limits.data_max.val 65472 := by
+  have capped : (IpEffect.cappedDataMax limits).val = min limits.data_max.val 65536 := by
     unfold IpEffect.cappedDataMax
     rw [IpEffect.reasm_DATA_MAX_eq]
     split_ifs <;> scalar_tac

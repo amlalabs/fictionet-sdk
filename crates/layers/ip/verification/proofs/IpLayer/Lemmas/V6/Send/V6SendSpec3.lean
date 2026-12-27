@@ -69,17 +69,90 @@ structure V6SendPost
   owes : Owes mem h'.icmp (q.owed ++ owe.toList.flatMap OwedMessage.frames)
   icmp_count : h'.icmp.count = host.icmp.count
   icmp_size : h'.icmp.size = host.icmp.size
-  /-- What is owed has room in its place. -/
-  fits : ∀ m, owe = some m → 48 + d0.length + d1.length + d2.length ≤ host.icmp.size.val
+  /-- What is owed has room in its place, and Payload Length can say how long it is. -/
+  fits : ∀ m, owe = some m → 48 + d0.length + d1.length + d2.length ≤ min host.icmp.size.val 65575
   /-- Why nothing is owed, or what the owed message is. The match does not
   generalize over the fields above. -/
   outcome : match (generalizing := false) owe with
       | none =>
           h'.ident6 = host.ident6 ∧
-          (host.icmp.size.val < 48 + d0.length + d1.length + d2.length ∨
+          (min host.icmp.size.val 65575 < 48 + d0.length + d1.length + d2.length ∨
             hop6Of gw e6 to_ = none ∨
             host.icmp.len.val = host.icmp.count.val)
       | some m => V6SentMessage c e6 gw to_ from_ x d0 d1 d2 path host.ident6 h'.ident6 m
+
+/-- The frame of a message: the IPv6 header that `ipv6.write` puts before `x`, with nothing in Traffic Class. -/
+private theorem v6_sent_frame {c : Config} {e6 : Addresses6} {gw to_ from_ nh : U128} {x : Icmp6Message}
+    {d0 d1 d2 out5 out6 : Slice U8} (hcase : hop6Of gw e6 to_ = some nh)
+    (hw6_ok : fictionet_proto_ip.ipv6.write out5
+      { traffic_class := 0#u8, flow_label := 0#u32, next_header := v6.ICMP6,
+        hop_limit := c.hop_limit, source := from_, destination := to_ } = ok (true, out6))
+    (length : (wire out6.val).length = 48 + d0.length + d1.length + d2.length)
+    (body : Icmp6Encodes from_.bv to_.bv x ((wire out5.val).drop 40)) :
+    V6SentFrame c e6 gw to_ from_ x d0 d1 d2 ⟨natBytes 16 nh.val, wire out6.val, 0⟩ ∧
+      v6TrafficClass (wire out6.val) = 0 ∧ v6NextHeader (wire out6.val) = nhIcmpv6 := by
+  let outg : fictionet_proto_ip.ipv6.Outgoing :=
+    { traffic_class := 0#u8, flow_label := 0#u32, next_header := v6.ICMP6,
+      hop_limit := c.hop_limit, source := from_, destination := to_ }
+  let f : StackBoundary.Frame := ⟨natBytes 16 nh.val, wire out6.val, 0⟩
+  have hhdr_gen : ∀ cfg6 : Ipv6Config,
+      v6Version f.bytes = 6 ∧ v6TrafficClass f.bytes = 0 ∧ v6Src f.bytes = from_.val ∧ v6Dst f.bytes = to_.val ∧
+      (∃ pk, Ipv6Encodes cfg6 pk f.bytes ∧
+        pk.header.trafficClass = 0 ∧ pk.header.flowLabel = 0 ∧
+        pk.header.hopLimit.toNat = c.hop_limit.val ∧
+        pk.header.src = from_.bv ∧ pk.header.dst = to_.bv ∧
+        pk.exts = [] ∧ pk.tail = .upper nhIcmpv6 40 ∧
+        pk.body = (wire out5.val).drop 40) := by
+    intro cfg6
+    have hspec6 := Ipv6Write.ipv6_header_write cfg6 out5 outg
+    rw [hw6_ok, WP.spec_ok] at hspec6
+    dsimp only at hspec6
+    have hw6 := IpLayerWire.Ipv6HeaderWritten.of hspec6
+    have hv := hw6.version_6; have htc := hw6.traffic_class_eq
+    have hsrc_w := hw6.src_eq; have hdst_w := hw6.dst_eq; have henc_fn := hw6.encoded
+    have hicmp58 : outg.next_header.val = nhIcmpv6 := by unfold outg nhIcmpv6; rw [IpEffect.v6_ICMP6_eq]; rfl
+    obtain ⟨pk, hpk⟩ :=
+      henc_fn (Or.inl hicmp58) (by rw [hicmp58]; decide) (by rw [hicmp58]; decide)
+        (by rw [hicmp58]; decide) (by rw [hicmp58]; decide) (by rw [hicmp58]; decide)
+        (by rw [hicmp58]; decide) (by rw [hicmp58]; decide) (by rw [hicmp58]; decide)
+    have henc_pk := hpk.encodes; have hptc := hpk.traffic_class_eq; have hpfl := hpk.flow_label_eq
+    have hphl := hpk.hop_limit_eq; have hpsrc := hpk.src_eq; have hpdst := hpk.dst_eq
+    have hpexts := hpk.exts_eq; have hptail := hpk.tail_eq; have hpbody := hpk.body_eq
+    refine ⟨hv, htc, hsrc_w, hdst_w, pk, henc_pk,
+      BitVec.eq_of_toNat_eq hptc, BitVec.eq_of_toNat_eq hpfl, hphl,
+      BitVec.eq_of_toNat_eq (by rw [hpsrc]; rfl), BitVec.eq_of_toNat_eq (by rw [hpdst]; rfl),
+      hpexts, by rw [hicmp58] at hptail; exact hptail,
+      hpbody⟩
+  obtain ⟨hv6_f, htc_f, hsrc_f, hdst_f, pk, henc_c, h1, h2, h3, h4, h5, h6, h7, hbody⟩ := hhdr_gen Ipv6Walk.C
+  have htc6_f : trafficClass6 f.bytes = 0 := trafficClass6_of_v6TrafficClass_zero _ htc_f
+  have goes_f : Goes6 e6 gw to_ f :=
+    { length_ge := by rw [length]; omega, version := hv6_f, tos := rfl, destination := hdst_f, traffic_class := htc6_f,
+      next_hop := ⟨nh, hcase, rfl⟩ }
+  have hnh58_f : v6NextHeader f.bytes = nhIcmpv6 := by
+    have hspec6 := Ipv6Write.ipv6_header_write Ipv6Walk.C out5 outg
+    rw [hw6_ok, WP.spec_ok] at hspec6
+    dsimp only at hspec6
+    simpa [f, wire, outg, IpEffect.v6_ICMP6_eq, nhIcmpv6] using (IpLayerWire.Ipv6HeaderWritten.of hspec6).next_header_eq
+  have henc_all_cfg : ∀ cfg6 : Ipv6Config, Ipv6Encodes cfg6 pk f.bytes := by
+    intro cfg6
+    obtain ⟨_, _, _, _, pk', henc', _⟩ := hhdr_gen cfg6
+    have hwalk_eq : ipv6Walk cfg6.withIpsec f.bytes = ipv6Walk Ipv6Walk.C.withIpsec f.bytes := by
+      unfold ipv6Walk
+      have hnot0 : v6NextHeader f.bytes ≠ nhHopByHop := by rw [hnh58_f]; decide
+      simp only [hnot0, false_and, and_false, ↓reduceIte]
+      conv_lhs => rw [walkChain.eq_def]
+      conv_rhs => rw [walkChain.eq_def]
+      simp [hnh58_f, nhIcmpv6, nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth]
+    have hmeq : ipv6Meaning cfg6.withIpsec f.bytes =
+        ipv6Meaning Ipv6Walk.C.withIpsec f.bytes := by unfold ipv6Meaning; rw [hwalk_eq]
+    have hpk_eq : pk' = pk := Option.some.inj (henc'.2.2.1.symm.trans (hmeq.trans henc_c.2.2.1))
+    subst hpk_eq; exact henc'
+  exact ⟨
+    { length_eq := length, src_eq := hsrc_f, goes := goes_f,
+      packet := ⟨pk,
+        { encodes := henc_all_cfg, traffic_class_eq := h1, flow_label_eq := h2, hop_limit_eq := h3,
+          src_eq := h4, dst_eq := h5, exts_eq := h6, tail_eq := h7,
+          body_encodes := by rw [hbody]; exact body }⟩ }, htc_f, hnh58_f⟩
 
 /-- What `v6.send` does with a message in three pieces, when `path` octets fit the path to `to_`. -/
 theorem v6_send_spec_3
@@ -88,7 +161,6 @@ theorem v6_send_spec_3
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hml : MemLaws mem) (hcfg : host.config = c)
     (howes : Owes mem host.icmp q.owed)
-    (hsz_hi : host.icmp.size.val ≤ 65535)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
     (to_ from_ : U128)
     (hnh6 : Host.next_hop6 mem host to_ =
@@ -294,6 +366,61 @@ theorem v6_send_spec_3
       let outg : fictionet_proto_ip.ipv6.Outgoing :=
         { traffic_class := 0#u8, flow_label := 0#u32, next_header := v6.ICMP6,
           hop_limit := c.hop_limit, source := from_, destination := to_ }
+      obtain ⟨pathU, hpathU, hpathU_val⟩ : ∃ pathU : Usize,
+        lift (UScalar.cast .Usize path) = ok pathU ∧ pathU.val = path.val :=
+        ⟨_, rfl, U32.cast_Usize_val_eq path⟩
+      obtain ⟨pay, hpay, hpayv⟩ := ok_of_spec (UScalar.sub_spec (x := lenU) (y := v6.HEADER)
+        (by rw [h40_hdr]; show 40 ≤ lenU.val; omega))
+      have hpay_val : pay.val = 8 + d0.length + d1.length + d2.length := by
+        rw [hpayv.1, hlenU_val, h40_hdr]; show _ - 40 = _; omega
+      have hsend_if (b : Bool) (o : Slice U8) (wrote : fictionet_proto_ip.ipv6.write out5
+          { traffic_class := 0#u8, flow_label := 0#u32, next_header := v6.ICMP6,
+            hop_limit := host.config.hop_limit, source := from_, destination := to_ } = ok (b, o)) :
+          v6.send mem host (to_, from_) msg arr =
+          (if b = true then (if pay > pathU then do
+            let less ← pathU - 8#usize
+            let blocks ← less / 8#usize
+            let piece ← blocks * 8#usize
+            let (identification, ident6) ← id6.Identifications.take host.ident6 from_ to_
+            let icmp ← icmp.Icmp.push_fragmented mem (sback (some (back0 o))) lenU (.V6 (core.num.U128.to_be_bytes nh)) piece
+              identification
+            ok { host with icmp, ident6 }
+          else do
+            let icmp ← icmp.Icmp.push mem (sback (some (back0 o))) lenU (.V6 (core.num.U128.to_be_bytes nh))
+            ok { host with icmp }) else ok { host with icmp := sback (some (back0 o)) }) := by
+        unfold v6.send
+        refine v6_step_bind h48_add (v6_step_bind hi0 (v6_step_bind hat0 (v6_step_bind hi1 (v6_step_bind hat1
+          (v6_step_bind hi2 (v6_step_bind hlenU (v6_step_bind hnh6 (v6_step_bind hslot ((v6_if_f hlong).trans ?_)))))))))
+        refine v6_step_bind hout_ok (v6_step_bind hat0 (v6_step_bind hs3_ok (v6_step_bind hs4_ok
+          (v6_step_bind hat0 (v6_step_bind hat1 (v6_step_bind hs5_ok (v6_step_bind hs6'_ok
+            (v6_step_bind hat1 (v6_step_bind hs7_ok (v6_step_bind hs8_ok (v6_step_bind hs9_ok
+              (v6_step_bind hs10_ok ?_))))))))))))
+        dsimp only
+        refine v6_step_bind hs11_ok (v6_step_bind hseal_s11 (v6_step_bind wrote ?_))
+        cases b with
+        | false => exact (v6_if_f Bool.false_ne_true).trans (v6_if_f Bool.false_ne_true).symm
+        | true =>
+        change (if true = true then _ else _) = _
+        rw [v6_if_t rfl, v6_if_t rfl]
+        exact v6_step_bind ((IpLayerPmtu.payload_max6_with_icmp mem host _ to_).trans hpath)
+          (v6_step_bind hpathU (v6_step_bind hpay rfl))
+      have hplaced (o : Slice U8) : (back0 o).length = host.icmp.size.val := by
+        have : (back0 o).val.length = place.val.length := by simp [hback0, List.length_setSlice!]
+        simpa [Slice.length, hplen] using this
+      by_cases huge : 65535 < out5.length - 40
+      · -- Payload Length cannot say it: the place is given back as it was.
+        obtain ⟨_, refused, rfl⟩ := ok_of_spec (Ipv6Write.ipv6_write_false out5 outg (by omega))
+        have hback := hback_all (back0 out5) (hplaced out5)
+        exact ⟨{ host with icmp := sback (some (back0 out5)) }, none,
+          { send_ok := (hsend_if false out5 (by rw [hcfg]; exact refused)).trans (v6_if_f Bool.false_ne_true)
+            core := hostSameCore_with_icmp host _ hback.count_eq
+            limit := rfl
+            owes := by simpa using hback.owes
+            icmp_count := hback.count_eq
+            icmp_size := hback.size_eq
+            fits := nofun
+            outcome := ⟨rfl, .inl (by omega)⟩ }⟩
+      have hfits_place : 48 + d0.length + d1.length + d2.length ≤ min host.icmp.size.val 65575 := by omega
       obtain ⟨⟨b6, out6⟩, hw6_ok, hb6_t, hout6_len, _⟩ :=
         ok_of_spec (Ipv6Write.ipv6_write_ok out5 outg (by omega) (by omega) (by change (0#u32 : U32).val < 2 ^ 20; decide))
       dsimp only at hb6_t hout6_len; subst hb6_t
@@ -302,9 +429,8 @@ theorem v6_send_spec_3
             hop_limit := host.config.hop_limit, source := from_, destination := to_ } = ok (true, out6) := by
         rw [hcfg]; exact hw6_ok
       let place1 := back0 out6
-      have hplace1_len : place1.length = host.icmp.size.val := by
-        have : place1.val.length = place.val.length := by simp [place1, hback0, List.length_setSlice!]
-        simpa [Slice.length, hplen] using this
+      have hplace1_len : place1.length = host.icmp.size.val := hplaced out6
+      have hsend_eq := (hsend_if true out6 hw6_cfg).trans (v6_if_t rfl)
       have hplace1_take : place1.val.take lenU.val = out6.val := by
         rw [show place1.val = place.val.setSlice! 0 out6.val by simp [place1, hback0]]
         have hl6 : out6.val.length = lenU.val := by simpa [Slice.length] using hout6_len.trans hout5_len
@@ -313,39 +439,10 @@ theorem v6_send_spec_3
         rw [List.take_append_of_le_length (by simp [hl6]), List.take_take, Nat.min_self,
           List.take_of_length_le (by rw [hl6])]
       let f : StackBoundary.Frame := ⟨natBytes 16 nh.val, wire out6.val, 0⟩
-      have hhdr_gen : ∀ cfg6 : Ipv6Config,
-          v6Version f.bytes = 6 ∧ v6TrafficClass f.bytes = 0 ∧ v6Src f.bytes = from_.val ∧ v6Dst f.bytes = to_.val ∧
-          (∃ pk, Ipv6Encodes cfg6 pk f.bytes ∧
-            pk.header.trafficClass = 0 ∧ pk.header.flowLabel = 0 ∧
-            pk.header.hopLimit.toNat = c.hop_limit.val ∧
-            pk.header.src = from_.bv ∧ pk.header.dst = to_.bv ∧
-            pk.exts = [] ∧ pk.tail = .upper nhIcmpv6 40 ∧
-            pk.body = wire s12.val) := by
-        intro cfg6
-        have hspec6 := Ipv6Write.ipv6_header_write cfg6 out5 outg
-        rw [hw6_ok, WP.spec_ok] at hspec6
-        dsimp only at hspec6
-        have hw6 := IpLayerWire.Ipv6HeaderWritten.of hspec6
-        have hv := hw6.version_6; have htc := hw6.traffic_class_eq
-        have hsrc_w := hw6.src_eq; have hdst_w := hw6.dst_eq; have henc_fn := hw6.encoded
-        have hicmp58 : outg.next_header.val = nhIcmpv6 := by unfold outg nhIcmpv6; rw [IpEffect.v6_ICMP6_eq]; rfl
-        obtain ⟨pk, hpk⟩ :=
-          henc_fn (Or.inl hicmp58) (by rw [hicmp58]; decide) (by rw [hicmp58]; decide)
-            (by rw [hicmp58]; decide) (by rw [hicmp58]; decide) (by rw [hicmp58]; decide)
-            (by rw [hicmp58]; decide) (by rw [hicmp58]; decide) (by rw [hicmp58]; decide)
-        have henc_pk := hpk.encodes; have hptc := hpk.traffic_class_eq; have hpfl := hpk.flow_label_eq
-        have hphl := hpk.hop_limit_eq; have hpsrc := hpk.src_eq; have hpdst := hpk.dst_eq
-        have hpexts := hpk.exts_eq; have hptail := hpk.tail_eq; have hpbody := hpk.body_eq
-        refine ⟨hv, htc, hsrc_w, hdst_w, pk, henc_pk,
-          BitVec.eq_of_toNat_eq hptc, BitVec.eq_of_toNat_eq hpfl, hphl,
-          BitVec.eq_of_toNat_eq (by rw [hpsrc]; rfl), BitVec.eq_of_toNat_eq (by rw [hpdst]; rfl),
-          hpexts, by rw [hicmp58] at hptail; exact hptail,
-          by rw [hpbody]; change (wire out5.val).drop 40 = wire s12.val; rw [← wire_drop, hout5_drop40]⟩
-      obtain ⟨hv6_f, htc_f, hsrc_f, hdst_f, pk, henc_c, h1, h2, h3, h4, h5, h6, h7, hbody⟩ := hhdr_gen Ipv6Walk.C
       have hf_len : f.bytes.length = 48 + d0.length + d1.length + d2.length := by
         dsimp only [f]; rw [wire_length]; exact (hout6_len.trans hout5_len).trans hlenU_val
-      have htc6_f : trafficClass6 f.bytes = 0 := trafficClass6_of_v6TrafficClass_zero _ htc_f
-      have hx_enc : Icmp6Encodes from_.bv to_.bv x (wire s12.val) := by
+      have hx_enc : Icmp6Encodes from_.bv to_.bv x ((wire out5.val).drop 40) := by
+        rw [← wire_drop, hout5_drop40]
         have hd8 : (List.map (fun y : U8 => UInt8.ofBitVec y.bv) s9.val).drop 8 = wire (d0.val ++ d1.val ++ d2.val) := by
           rw [← List.map_drop, hs9_drop8]; rfl
         have hbv8 : ∀ u : U8, BitVec.ofNat 8 u.val = u.bv := fun u => BitVec.eq_of_toNat_eq (by simp)
@@ -357,73 +454,15 @@ theorem v6_send_spec_3
         | V6TimeExceeded code => obtain ⟨_, hxe⟩ := hmsg_ok; subst hxe; simpa [wire, hd8, hbv8] using henc_i
         | V6ParameterProblem code ptr => obtain ⟨_, hxe⟩ := hmsg_ok; subst hxe; simpa [wire, hd8, hbv8, hbv32] using henc_i
         | _ => simp at hmsg_ok
-      have goes_f : Goes6 e6 gw to_ f :=
-        { length_ge := by omega, version := hv6_f, tos := rfl, destination := hdst_f, traffic_class := htc6_f,
-          next_hop := ⟨nh, hcase, rfl⟩ }
-      have hnh58_f : v6NextHeader f.bytes = nhIcmpv6 := by
-        have hspec6 := Ipv6Write.ipv6_header_write Ipv6Walk.C out5 outg
-        rw [hw6_ok, WP.spec_ok] at hspec6
-        dsimp only at hspec6
-        simpa [f, wire, outg, IpEffect.v6_ICMP6_eq, nhIcmpv6] using (IpLayerWire.Ipv6HeaderWritten.of hspec6).next_header_eq
-      have henc_all_cfg : ∀ cfg6 : Ipv6Config, Ipv6Encodes cfg6 pk f.bytes := by
-        intro cfg6
-        obtain ⟨_, _, _, _, pk', henc', _⟩ := hhdr_gen cfg6
-        have hwalk_eq : ipv6Walk cfg6.withIpsec f.bytes = ipv6Walk Ipv6Walk.C.withIpsec f.bytes := by
-          unfold ipv6Walk
-          have hnot0 : v6NextHeader f.bytes ≠ nhHopByHop := by rw [hnh58_f]; decide
-          simp only [hnot0, false_and, and_false, ↓reduceIte]
-          conv_lhs => rw [walkChain.eq_def]
-          conv_rhs => rw [walkChain.eq_def]
-          simp [hnh58_f, nhIcmpv6, nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth]
-        have hmeq : ipv6Meaning cfg6.withIpsec f.bytes =
-            ipv6Meaning Ipv6Walk.C.withIpsec f.bytes := by unfold ipv6Meaning; rw [hwalk_eq]
-        have hpk_eq : pk' = pk := Option.some.inj (henc'.2.2.1.symm.trans (hmeq.trans henc_c.2.2.1))
-        subst hpk_eq; exact henc'
-      have hframe : V6SentFrame c e6 gw to_ from_ x d0 d1 d2 f :=
-        { length_eq := hf_len, src_eq := hsrc_f, goes := goes_f,
-          packet := ⟨pk,
-            { encodes := henc_all_cfg, traffic_class_eq := h1, flow_label_eq := h2, hop_limit_eq := h3,
-              src_eq := h4, dst_eq := h5, exts_eq := h6, tail_eq := h7,
-              body_encodes := by rw [hbody]; exact hx_enc }⟩ }
+      obtain ⟨hframe, htc_f, hnh58_f⟩ : V6SentFrame c e6 gw to_ from_ x d0 d1 d2 f ∧ v6TrafficClass f.bytes = 0 ∧
+          v6NextHeader f.bytes = nhIcmpv6 := v6_sent_frame hcase hw6_ok hf_len hx_enc
       have hwritten (piece : Usize) (identification : U32) :
           written place1 lenU (.V6 (core.num.U128.to_be_bytes nh)) piece identification =
             { f with piece := piece.val, gone := 0, identification := identification.val } := by
         simp [written, f, addrOf, u128_to_be_bytes_wire, hplace1_take]
       have hplace := hback_all place1 hplace1_len
-      obtain ⟨pathU, hpathU, hpathU_val⟩ : ∃ pathU : Usize,
-        lift (UScalar.cast .Usize path) = ok pathU ∧ pathU.val = path.val :=
-        ⟨_, rfl, U32.cast_Usize_val_eq path⟩
-      obtain ⟨pay, hpay, hpayv⟩ := ok_of_spec (UScalar.sub_spec (x := lenU) (y := v6.HEADER)
-        (by rw [h40_hdr]; show 40 ≤ lenU.val; omega))
-      have hpay_val : pay.val = 8 + d0.length + d1.length + d2.length := by
-        rw [hpayv.1, hlenU_val, h40_hdr]; show _ - 40 = _; omega
-      have hsend_eq : v6.send mem host (to_, from_) msg arr =
-          (if pay > pathU then do
-            let less ← pathU - 8#usize
-            let blocks ← less / 8#usize
-            let piece ← blocks * 8#usize
-            let (identification, ident6) ← id6.Identifications.take host.ident6 from_ to_
-            let icmp ← icmp.Icmp.push_fragmented mem (sback (some place1)) lenU (.V6 (core.num.U128.to_be_bytes nh)) piece
-              identification
-            ok { host with icmp, ident6 }
-          else do
-            let icmp ← icmp.Icmp.push mem (sback (some place1)) lenU (.V6 (core.num.U128.to_be_bytes nh))
-            ok { host with icmp }) := by
-        unfold v6.send
-        refine v6_step_bind h48_add (v6_step_bind hi0 (v6_step_bind hat0 (v6_step_bind hi1 (v6_step_bind hat1
-          (v6_step_bind hi2 (v6_step_bind hlenU (v6_step_bind hnh6 (v6_step_bind hslot ((v6_if_f hlong).trans ?_)))))))))
-        refine v6_step_bind hout_ok (v6_step_bind hat0 (v6_step_bind hs3_ok (v6_step_bind hs4_ok
-          (v6_step_bind hat0 (v6_step_bind hat1 (v6_step_bind hs5_ok (v6_step_bind hs6'_ok
-            (v6_step_bind hat1 (v6_step_bind hs7_ok (v6_step_bind hs8_ok (v6_step_bind hs9_ok
-              (v6_step_bind hs10_ok ?_))))))))))))
-        dsimp only
-        refine v6_step_bind hs11_ok (v6_step_bind hseal_s11 (v6_step_bind hw6_cfg ?_))
-        change (if true = true then _ else _) = _
-        rw [v6_if_t rfl]
-        exact v6_step_bind ((IpLayerPmtu.payload_max6_with_icmp mem host _ to_).trans hpath)
-          (v6_step_bind hpathU (v6_step_bind hpay rfl))
       by_cases hfits : pay.val ≤ path.val
-      · have hends : Whole.endsMessage f = true := by simp [Whole.endsMessage, goes_f.version, hnh58_f, nhIcmpv6]
+      · have hends : Whole.endsMessage f = true := by simp [Whole.endsMessage, hframe.goes.version, hnh58_f, nhIcmpv6]
         have hwhole : (⟨addrOf (.V6 (core.num.U128.to_be_bytes nh)), wire (place1.val.take lenU.val), 0⟩ : StackBoundary.Frame) = f :=
           congrArg OwedMessage.toFrame (hwritten 0#usize 0#u32)
         obtain ⟨icmp', hpushed⟩ := hplace.push lenU (.V6 (core.num.U128.to_be_bytes nh)) hfit_sz (hwhole ▸ hends)
@@ -436,7 +475,7 @@ theorem v6_send_spec_3
             owes := by simpa [OwedMessage.frames_whole] using howes'
             icmp_count := hpushed.count_eq
             icmp_size := hpushed.size_eq
-            fits := fun _ _ => by omega
+            fits := fun _ _ => hfits_place
             outcome := ⟨hframe, by simpa [OwedMessage.Sound] using hends, rfl, .inl ⟨by omega, rfl, rfl⟩⟩ }⟩
       · obtain ⟨less, hless, hlessv⟩ := ok_of_spec (UScalar.sub_spec (x := pathU) (y := 8#usize)
           (by show 8 ≤ pathU.val; omega))
@@ -454,10 +493,11 @@ theorem v6_send_spec_3
           rw [OwedMessage.Sound, ite_eq_right hcut]
           exact
             { piece8 := by show piece.val % 8 = 0; omega
+              small := by show 8 + piece.val ≤ 65535; omega
               gone8 := rfl
               waiting := by simp only [OwedMessage.header, hlen]; show 40 + 0 < f.bytes.length; omega
-              most := by show f.bytes.length ≤ 65535; omega
-              datagram := .inr ⟨hlen, hv6_f, htc_f⟩ }
+              most := by simp only [OwedMessage.longest, hlen]; show f.bytes.length ≤ 65575; omega
+              datagram := .inr ⟨hlen, hframe.goes.version, htc_f⟩ }
         obtain ⟨icmp', hpushed⟩ := hplace.push_fragmented lenU (.V6 (core.num.U128.to_be_bytes nh)) piece identification
           hfit_sz (hwritten piece identification ▸ hsound)
         exact ⟨{ host with icmp := icmp', ident6 }, some m,
@@ -468,7 +508,7 @@ theorem v6_send_spec_3
             owes := by have := hpushed.owes; rw [hwritten] at this; simpa using this
             icmp_count := hpushed.count_eq
             icmp_size := hpushed.size_eq
-            fits := fun _ _ => by omega
+            fits := fun _ _ => hfits_place
             outcome := ⟨hframe, hsound, rfl, .inr ⟨by omega, hpiece_val, identification, rfl, took⟩⟩ }⟩
 
 /-- A message whose payload fits the path and whose packet fits its place is one frame. -/

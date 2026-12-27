@@ -48,7 +48,6 @@ theorem IpNativeEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : Addr
     owed := owes
     icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
     icmpSizeData := by rw [size]; exact inv.icmpSizeData
-    icmpSizeMax := by rw [size]; exact inv.icmpSizeMax
     owedWire := wire
     ringFrozen := by rw [count]; exact inv.ringFrozen }
 

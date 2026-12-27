@@ -121,7 +121,6 @@ structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   owed : Owes mem s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
-  icmpSizeMax : s.host.icmp.size.val ≤ 65535
   owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes)
   limit : LimitInv s.host.limit q.errors6
   limit4 : s.host.limit4.tokens.val ≤ 10

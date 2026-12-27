@@ -98,7 +98,8 @@ theorem SentMessage4.four (sent : SentMessage4 c from_ to_ meaning whole data mo
 theorem SentMessage4.sound (sent : SentMessage4 c from_ to_ meaning whole data most nh m out) : m.Sound := by
   obtain ⟨d, written, _⟩ := sent.frame.written
   have length : m.bytes.length = 28 + data.length := sent.frame.length_eq
-  exact written.sound sent.four sent.start (by rw [sent.piece]; split <;> omega) (by omega)
+  exact written.sound sent.four sent.start (by rw [sent.piece]; split <;> omega)
+    (by rw [sent.piece]; split <;> omega) (by omega)
 
 /-- Every frame goes from `from_` to `to_` by the next hop, and fits its path. -/
 theorem SentMessage4.part (sent : SentMessage4 c from_ to_ meaning whole data most nh m out) :
@@ -151,7 +152,7 @@ structure Sent4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Confi
 theorem v4_send_hop {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (laws : MemLaws mem) {c : Config}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (cfg : host.config = c)
     (hmtu_lo : 28 ≤ c.mtu.val) {owed : List StackBoundary.Frame}
-    (owes : Owes mem host.icmp owed) (size : host.icmp.size.val ≤ 65535)
+    (owes : Owes mem host.icmp owed)
     (half : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
     (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) {whole data : Slice U8}
     (sent : QuoteSent c.mtu.val whole data) (meaning : Icmp4Message)
@@ -166,7 +167,7 @@ theorem v4_send_hop {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (laws 
           (wire whole.val).length ≥ 20 ∧ v4Version (wire whole.val) = 4 ∧
             v4Ihl (wire whole.val) ≥ 5 ∧ (wire whole.val).length ≥ v4HeaderLen (wire whole.val)
       | _ => True)
-    (hfit_u32 : 28 + data.length ≤ Usize.max) {most : U32} (path : Host.payload_max4 mem host to_ = ok most)
+    (short : 28 + data.length ≤ 65535) {most : U32} (path : Host.payload_max4 mem host to_ = ok most)
     (least : most.val < 8 + data.length → 48 ≤ most.val) (within : 20 + most.val ≤ c.mtu.val) {hop : Option U32}
     (next : Host.next_hop4_for mem host from_ to_ 0#u8 =
       ok (hop.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway))) :

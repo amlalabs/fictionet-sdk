@@ -198,7 +198,7 @@ theorem fragment_octets_wire (f : fictionet_proto_ip.ipv6.Fragment) (small : f.o
 /-- `write_fragment` writes the next fragment of an owed IPv6 packet. -/
 theorem write_fragment6 {m : icmp.Message} {a} {whole out : Slice U8} {f : fictionet_proto_ip.ipv6.Fixed}
     (hop : m.hop = .V6 a) (not4 : v4.taken whole = ok none) (fixed : fictionet_proto_ip.ipv6.fixed whole = ok (some f))
-    (long : whole.length = m.len.val) (most : m.len.val ≤ 65535) (gone : 40 + m.gone.val < m.len.val)
+    (long : whole.length = m.len.val) (most : m.len.val ≤ 65575) (gone : 40 + m.gone.val < m.len.val)
     (room : out.length = 48 + min (m.len.val - 40 - m.gone.val) m.piece.val) (small : out.length ≤ 65575) :
     ∃ r, icmp.write_fragment m whole out = ok r ∧
       wire r.val = fragment6 (wire whole.val) m.identification.val m.gone.val

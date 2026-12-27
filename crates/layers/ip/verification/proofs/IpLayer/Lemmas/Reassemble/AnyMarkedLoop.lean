@@ -280,7 +280,7 @@ theorem slot_bytes_sat (data_max : Usize) :
     unfold slotBytesNat
     omega
 
-theorem slot_bytes_spec (data_max : Usize) (hdm : data_max.val ≤ 65472) :
+theorem slot_bytes_spec (data_max : Usize) (hdm : data_max.val ≤ 65536) :
     ∃ sb, reasm.slot_bytes data_max = ok sb ∧ sb.val = slotBytesNat data_max.val := by
   have hum := usize_max_ge
   obtain ⟨sb, hsb, hsbv⟩ := slot_bytes_sat data_max
@@ -292,7 +292,7 @@ theorem slot_bytes_spec (data_max : Usize) (hdm : data_max.val ≤ 65472) :
 theorem base_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (idx : Usize)
-    (hdm : r.data_max.val ≤ 65472)
+    (hdm : r.data_max.val ≤ 65536)
     (hmul : idx.val * slotBytesNat r.data_max.val ≤ Usize.max) :
     ∃ b, reasm.Reassembly.base mem r idx = ok b ∧ b.val = slotBase r.data_max.val idx.val := by
   obtain ⟨sb, hsb, hsbv⟩ := slot_bytes_spec r.data_max hdm

@@ -31,8 +31,8 @@ theorem serves_iff (R MB : Usize) (caps : device.DeviceCapabilities) (hardware :
   obtain ⟨most, run, val⟩ := StackDifftest.arena_mtu_val R MB
   unfold StackDifftest.arenaMtu at val
   constructor
-  · rintro ⟨addressed, mtu, station, whole, whole6⟩
-    refine ⟨_, most, (uses_mtu_iff R MB caps _).mpr rfl, run, mtu, val ▸ whole, fun six => ?_, ?_, fun ether => ?_⟩
+  · rintro ⟨addressed, mtu, station, longest, whole, whole6⟩
+    refine ⟨_, most, (uses_mtu_iff R MB caps _).mpr rfl, run, mtu, by omega, fun six => ?_, ?_, fun ether => ?_⟩
     · have := whole6 six
       omega
     · rintro a ether rfl
@@ -43,7 +43,7 @@ theorem serves_iff (R MB : Usize) (caps : device.DeviceCapabilities) (hardware :
   · rintro ⟨mtu, other, uses, otherRun, least, whole, whole6, station, addressed⟩
     obtain rfl := Library.ok_inj (otherRun.symm.trans run)
     obtain rfl := (uses_mtu_iff R MB caps mtu).mp uses
-    refine ⟨fun ether => ?_, least, fun ether a is => (station_iff a).mpr (station a ether ?_), val ▸ whole,
+    refine ⟨fun ether => ?_, least, fun ether a is => (station_iff a).mpr (station a ether ?_), by omega, by omega,
       fun six => ?_⟩
     · obtain ⟨_, rfl⟩ := addressed ether
       rfl

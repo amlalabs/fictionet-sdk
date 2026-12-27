@@ -63,9 +63,8 @@ theorem OwedMessage.Sound.frames_le {m : OwedMessage} (sound : m.Sound) : m.fram
   case isTrue whole => simp [frames_whole whole]
   case isFalse some_ =>
     refine (sound.frames_le some_).trans ?_
-    have := sound.most
-    unfold left
-    omega
+    have most := sound.most
+    by_cases four : m.nextHop.length = 4 <;> simp only [left, header, longest, four, ↓reduceIte] at most ⊢ <;> omega
 
 /-- The frames owed are at most 8192 for each message. -/
 theorem Owes.frames_le (owes : Owes mem q fs) : fs.length ≤ q.len.val * 8192 := by

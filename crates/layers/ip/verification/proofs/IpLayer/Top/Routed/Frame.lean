@@ -122,7 +122,6 @@ theorem routedInv_iff :
       | owed => exact h.owed
       | icmpCountHalf => exact h.icmpCountHalf
       | icmpSizeData => exact h.icmpSizeData
-      | icmpSizeMax => exact h.icmpSizeMax
       | limit => exact h.limit
       | limit4 => exact h.limit4
       | limitLeNow => exact h.limitLeNow
@@ -184,7 +183,6 @@ theorem routedInv_iff :
         owed := h (.base .owed),
         icmpCountHalf := h (.base .icmpCountHalf),
         icmpSizeData := h (.base .icmpSizeData),
-        icmpSizeMax := h (.base .icmpSizeMax),
         owedWire := h .owedWire,
         limit := h (.base .limit),
         limit4 := h (.base .limit4),

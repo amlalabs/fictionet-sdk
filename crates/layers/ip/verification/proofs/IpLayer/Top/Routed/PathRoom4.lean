@@ -59,7 +59,7 @@ theorem RoutedInv.holds_longest4 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb 
   have size := inv.icmpSizeMtu
   rw [inv.icmpSizeData] at size ⊢
   rw [inv.reassemblyData4]
-  show max _ (c.mtu.val - 20) + 20 - 20 + 20 ≤ _
+  show min (max _ (c.mtu.val - 20) + 20) 65535 - 20 + 20 ≤ _
   omega
 
 end IpLayerTop

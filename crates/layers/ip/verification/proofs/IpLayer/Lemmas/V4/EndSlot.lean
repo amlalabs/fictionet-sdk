@@ -117,8 +117,8 @@ theorem end_slot4_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       octets] at quoting
   obtain ⟨quote, cut, cutRun, cutSent, quoted, most, path, fits, within⟩ := quoting
   obtain ⟨h1, owe, sent⟩ := v4_send_hop hinv.memLaws (host := { s.host with now := eff }) hinv.cfgEq room
-    hinv.owed hinv.icmpSizeMax hinv.icmpCountHalf from_ source (.V4TimeExceeded 1#u8) cutSent
-    (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ (quote_header quoted.quote kept.trusted) (by scalar_tac)
+    hinv.owed hinv.icmpCountHalf from_ source (.V4TimeExceeded 1#u8) cutSent
+    (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ (quote_header quoted.quote kept.trusted) (by have := hinv.cfgOk.mtu_le; omega)
     path (by omega) within (reads.next_hop4_for_run from_ source 0#u8)
   have ran := run h1 (by
     rw [ite_eq_left ⟨alone, isOurs, named, notClassE, noError⟩, picked, bind_ok, cutRun, bind_ok, sent.run])

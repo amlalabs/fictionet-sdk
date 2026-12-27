@@ -108,7 +108,6 @@ structure IpEvolvedInv
   owed : Owes (StackEffect.Tx.ipMem R MB) s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
-  icmpSizeMax : s.host.icmp.size.val ≤ 65535
   owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)
   limit : LimitInv s.host.limit q.errors6
   limit4 : s.host.limit4.tokens.val ≤ 10

@@ -259,7 +259,7 @@ whole or in fragments that fit the path; the reply is not sent only where the qu
 of data, and the places of the queue hold each datagram that the host receives. -/
 theorem v4_echo_answer (laws : MemLaws mem) (config : host.config = c) (hops : 0 < c.hop_limit.val)
     {owed : List StackBoundary.Frame} (owes : Owes mem host.icmp owed) (size : c.mtu.val ≤ host.icmp.size.val)
-    (receives : longest + 20 ≤ host.icmp.size.val) (small : host.icmp.size.val ≤ 65535)
+    (receives : longest + 20 ≤ host.icmp.size.val)
     (half : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
     (table : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4 ∧
       host.v4_len.val ≤ s4.length ∧ s4.val.take host.v4_len.val = e4) {p : Slice U8}
@@ -305,9 +305,9 @@ theorem v4_echo_answer (laws : MemLaws mem) (config : host.config = c) (hops : 0
     rw [payload4_length asked.well] at long
     have header : 20 ≤ v4HeaderLen (wire p.val) := Nat.mul_le_mul_right 4 asked.well.fields.ihl_ge_5
     have total : v4TotalLength (wire p.val) ≤ 65535 := Nat.le_of_lt_succ (Witness.be16_lt (wire p.val) 2)
-    obtain ⟨h', owe, post⟩ := v4_send_hop laws config (by omega) owes small half h.destination h.source
+    obtain ⟨h', owe, post⟩ := v4_send_hop laws config (by omega) owes half h.destination h.source
       (.V4EchoReply request) (.inl (Eq.refl data))
-      (.echoReply 0 request.identifier.bv request.sequence.bv (wire data.val)) rfl trivial (by scalar_tac) path (by omega)
+      (.echoReply 0 request.identifier.bv request.sequence.bv (wire data.val)) rfl trivial (by omega) path (by omega)
       (by omega) next
     refine ⟨h', run.trans post.run, .inr ⟨data, owe, post, ?_⟩⟩
     obtain ⟨out, bytes, reply⟩ := direct_echo_reply_witness h.destination h.source c.hop_limit request.identifier.bv

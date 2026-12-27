@@ -17,17 +17,18 @@ set_option autoImplicit false
 
 namespace StackDifftest
 
-/-- The largest link MTU a stack with these arenas uses: that of the longest IPv4 datagram they take. -/
-def arenaMtu (R MB : Usize) : Nat := arenaData R MB + 20
+/-- The largest link MTU a stack with these arenas uses: that of the longest IPv4 datagram they take, 65,535 at
+most. -/
+def arenaMtu (R MB : Usize) : Nat := min (arenaData R MB + 20) 65535
 
 /-- `arena_mtu` always answers, and answers `arenaMtu`. -/
 theorem arena_mtu_val (R MB : Usize) : ∃ most, arena_mtu R MB = ok most ∧ most.val = arenaMtu R MB := by
   obtain ⟨data, dataRun, dataVal⟩ := arena_data_val R MB
-  have few : data.val ≤ 65472 := dataVal ▸ arenaData_le R MB
+  have few : data.val ≤ 65536 := dataVal ▸ arenaData_le R MB
   obtain ⟨most, run, value⟩ := ok_of_spec (Usize.add_spec (x := data) (y := 20#usize) (by scalar_tac))
   unfold arena_mtu arenaMtu
-  rw [dataRun, Std.bind_ok, IpLayerTop.v4_header_eq, ← dataVal]
-  exact ⟨most, run, value⟩
+  rw [dataRun, Std.bind_ok, IpLayerTop.v4_header_eq, run, Std.bind_ok, IpLayerTop.length_max_eq, ← dataVal]
+  split <;> exact ⟨_, rfl, by scalar_tac⟩
 
 /-- `ip_layer` always answers, and makes the layer exactly at an MTU of 68 octets or more that the data
 room of its arenas suits. -/

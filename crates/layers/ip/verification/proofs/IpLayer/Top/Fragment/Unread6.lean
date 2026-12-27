@@ -59,7 +59,8 @@ private theorem RoutedAt.unread_reason (at_ : RoutedAt mem c₀ h s st) (clock :
   have walk : walked (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) (wire p.val) =
       .fragment at_f.val header.field.val := by rw [walked, walkFrom_taking]; exact props.walk_eq
   have queueable := queueable_taking (taken := st.takenFor6 c₀ now (wire p.val)).mpr props.queueable
-  have holds : room6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) q = s.reasm.data_max.val := by
+  have holds : room6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) q =
+      min s.reasm.data_max.val 65535 := by
     rw [room6, room, at_.inv.reassemblyData4]; rfl
   have silent := fun drop => Or.inl (b := SmallSlot6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) q (wire p.val))
     (.inr (.inr ⟨at_f.val, header.field.val, walk, queueable, drop⟩) :
@@ -67,6 +68,7 @@ private theorem RoutedAt.unread_reason (at_ : RoutedAt mem c₀ h s st) (clock :
   rcases why with none_ | far | long
   · exact silent (.inl (by rw [piece.bytes]; exact List.eq_nil_of_length_eq_zero ((wire_length _).trans none_)))
   · exact silent (.inr (.inl far))
+  replace long := (min_le_left _ 65535).trans_lt long
   rw [← piece.finish, ← holds] at long
   by_cases runs : 1280 ≤ h.config.mtu.val
   · have := at_.inv.dataRoom.2 runs

@@ -23,15 +23,15 @@ set_option autoImplicit false
 
 namespace IpEffect
 
-/-- `reasm::DATA_MAX`, the largest reassembly data room, is 65,472 octets. -/
-theorem reasm_DATA_MAX_eq : reasm.DATA_MAX = 65472#usize := by unfold reasm.DATA_MAX; rfl
+/-- `reasm::DATA_MAX`, the largest reassembly data room, is 65,536 octets. -/
+theorem reasm_DATA_MAX_eq : reasm.DATA_MAX = 65536#usize := by unfold reasm.DATA_MAX; rfl
 
 /-- The reassembly data room `layout` starts from: the configured one, at most `reasm::DATA_MAX`. -/
 def cappedDataMax (limits : memory.Limits) : Usize :=
   if limits.data_max > reasm.DATA_MAX then reasm.DATA_MAX else limits.data_max
 
-/-- The capped data room is at most 65,472 octets. -/
-theorem cappedDataMax_le (limits : memory.Limits) : (cappedDataMax limits).val ≤ 65472 := by
+/-- The capped data room is at most 65,536 octets. -/
+theorem cappedDataMax_le (limits : memory.Limits) : (cappedDataMax limits).val ≤ 65536 := by
   unfold cappedDataMax
   by_cases hgt : limits.data_max > reasm.DATA_MAX
   · rw [ite_eq_left hgt, reasm_DATA_MAX_eq]; decide
@@ -126,9 +126,9 @@ theorem LayoutRun.data_max_val {limits : memory.Limits} {out : memory.Layout} {w
   rw [r.dataMaxCall, WP.spec_ok, h8] at hm
   rw [hm, hq]
 
-/-- The data room of a layout is at most 65,472 octets. -/
+/-- The data room of a layout is at most 65,536 octets. -/
 theorem LayoutRun.data_max_le {limits : memory.Limits} {out : memory.Layout} {w : LayoutWitness}
-    (r : LayoutRun limits out w) : out.data_max.val ≤ 65472 := by
+    (r : LayoutRun limits out w) : out.data_max.val ≤ 65536 := by
   have hcap := cappedDataMax_le limits
   rw [r.data_max_val]; omega
 

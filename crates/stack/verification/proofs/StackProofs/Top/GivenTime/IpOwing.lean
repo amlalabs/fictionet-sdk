@@ -62,7 +62,7 @@ theorem ring_owes (room : 40 ≤ MB.val) : Owes (ipMem R MB) (ring room) [owed] 
     start_lt := (by decide : 0 < 1)
     len_le := (by decide : 1 ≤ 1)
     arena_bound := by simp only [ring]; scalar_tac
-    size_le := (by decide : 40 ≤ 65535)
+    size_le := (by decide : 40 ≤ 65576)
     held_len := rfl
     sound := by simpa [OwedMessage.Sound] using (by decide : FictionetSpec.Ip.Host.Whole.endsMessage owed = true)
     slices := by

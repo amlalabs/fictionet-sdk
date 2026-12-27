@@ -139,7 +139,7 @@ theorem reasm_unit_mut_local
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (hRe : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_ReassemblySliceU8Inst
       mem.coreconvertAsMutSelf_ReassemblySliceU8Inst)
-    (hdm_le : r.data_max.val ≤ 65472)
+    (hdm_le : r.data_max.val ≤ 65536)
     (hdm_mod : r.data_max.val % 8 = 0)
     (hidx : idx.val < r.count.val)
     (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss)

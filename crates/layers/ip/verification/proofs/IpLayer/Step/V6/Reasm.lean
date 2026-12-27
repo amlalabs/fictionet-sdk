@@ -85,7 +85,7 @@ theorem reasm6_delivers_internal
       mem.coreconvertAsMutSelf_SlotsSliceSlotInst)
     (hRe : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_ReassemblySliceU8Inst
       mem.coreconvertAsMutSelf_ReassemblySliceU8Inst)
-    (hdm_le : s.reasm.data_max.val ≤ 65472)
+    (hdm_le : s.reasm.data_max.val ≤ 65536)
     (hdm_mod : s.reasm.data_max.val % 8 = 0)
     (hhold_none : s.reasm.holding = s.reasm.count)
     (hat : atIdx.val < s.reasm.count.val)

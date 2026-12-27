@@ -18,12 +18,13 @@ namespace IpLayerLimitsValid
 
 /-- The data room of a reassembly slot suits an MTU. -/
 structure RoomSuits (data mtu : Nat) : Prop where
+  longest : mtu ≤ 65535
   reassembled : max mtu 576 ≤ data + 20
   reassembled6 : 1280 ≤ mtu → 1460 ≤ data
 
 /-- `Limits::new` and IP's check of what it made answer, and IP accepts exactly a room that suits the MTU. -/
 theorem limits_new_valid {data : Usize} (mtu : Usize)
-    (whole : data.val % 8 = 0) (few : data.val ≤ 65472) :
+    (whole : data.val % 8 = 0) (few : data.val ≤ 65536) :
     ∃ limits valid, memory.Limits.new data = ok limits ∧ memory.limits_valid limits mtu = ok valid ∧
       (valid = true ↔ RoomSuits data.val mtu.val) := by
   have header := IpEffect.v4_HEADER_eq
@@ -46,7 +47,7 @@ theorem limits_new_valid {data : Usize} (mtu : Usize)
     obtain ⟨sum, sumCall, sumVal⟩ := Library.ok_of_spec (Usize.add_spec (x := layout.data_max) (y := 20#usize) small)
     obtain rfl := Result.ok_injective (sumCall.symm.trans (header ▸ ok.dataPlusHdrCall))
     replace sumVal : sum.val = layout.data_max.val + 20 := sumVal
-    refine ⟨sumVal ▸ ok.dataFits, fun six => ?_⟩
+    refine ⟨by have := ok.mtuHi; rwa [longest] at this, sumVal ▸ ok.dataFits, fun six => ?_⟩
     have := ok.data6Fits
     rw [IpLayerReassembles.data6Of, ite_eq_right (by omega)] at this
     exact this
@@ -70,9 +71,7 @@ theorem limits_new_valid {data : Usize} (mtu : Usize)
       have b : sixth ≤ layout.data_max := by change sixth.val ≤ layout.data_max.val; rw [sixthVal]; exact six
       simp [a, b]
     exact Result.ok_injective (run.symm.trans (limits_valid_true.mpr ⟨half, layout, sum,
-      { mtuHi := by
-          have := suit.reassembled
-          rw [longest]; change mtu.val ≤ 65535; omega
+      { mtuHi := by rw [longest]; exact suit.longest
         halfUsizeCall := halfCall
         messagesPos := by rw [messagesEq]; decide
         messagesBound := by rw [messagesEq]; change 4 ≤ half.val; omega

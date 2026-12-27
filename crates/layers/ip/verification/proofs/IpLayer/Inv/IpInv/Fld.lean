@@ -27,7 +27,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 inductive Fld where
   | memLaws | cfgEq | cfgOk | pmax | addr4 | addr6 | groups4Len | groups4Take | groups6Len
   | groups6Take | last4 | last4Redir | redirGateway | redirStands | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
-  | icmpSizeData | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
+  | icmpSizeData | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
   | ident4Key | counts6 | heldNone | anyIp | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
   | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4 | loopback | gateway4 | timeout4 | timeoutHalf | sixLen | six | sixFit
   deriving DecidableEq, Repr
@@ -54,7 +54,6 @@ def Fld.reads : Fld → List Part
   | .owed => [.icmpQueue, .icmpBytes, .icmpCount, .icmpSize, .icmpStart, .icmpLen]
   | .icmpCountHalf => [.icmpCount]
   | .icmpSizeData => [.icmpSize, .reasmDataMax]
-  | .icmpSizeMax => [.icmpSize]
   | .owedOk => [.redirect4Src, .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw]
   | .limit => [.limit]
   | .limit4 => [.limit4]
@@ -109,7 +108,6 @@ def Fld.specReads : Fld → List SpecPart
   | .owed => [.owed]
   | .icmpCountHalf => []
   | .icmpSizeData => []
-  | .icmpSizeMax => []
   | .owedOk => [.owed]
   | .limit => [.errors6]
   | .limit4 => []
@@ -183,7 +181,6 @@ def Fld.holds (f : Fld)
   | .owed => Owes mem s.host.icmp q.owed
   | .icmpCountHalf => s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   | .icmpSizeData => s.host.icmp.size.val = s.reasm.data_max.val + 40
-  | .icmpSizeMax => s.host.icmp.size.val ≤ 65535
   | .owedOk => ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f
   | .limit => LimitInv s.host.limit q.errors6
   | .limit4 => s.host.limit4.tokens.val ≤ 10
@@ -245,7 +242,6 @@ theorem Fld.ofInv
   | owed => exact h.owed
   | icmpCountHalf => exact h.icmpCountHalf
   | icmpSizeData => exact h.icmpSizeData
-  | icmpSizeMax => exact h.icmpSizeMax
   | owedOk => exact h.owedOk
   | limit => exact h.limit
   | limit4 => exact h.limit4
@@ -408,11 +404,6 @@ theorem Fld.frame (f : Fld)
     have e1 : s'.reasm.data_max = s.reasm.data_max := ha .reasmDataMax (by decide)
     simp only [Fld.holds] at h ⊢
     simp only [e0, e1]
-    exact h
-  | icmpSizeMax =>
-    have e0 : s'.host.icmp.size = s.host.icmp.size := ha .icmpSize (by decide)
-    simp only [Fld.holds] at h ⊢
-    simp only [e0]
     exact h
   | owedOk =>
     have e0 : s'.host.redirect4_src = s.host.redirect4_src := ha .redirect4Src (by decide)

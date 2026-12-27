@@ -615,7 +615,6 @@ theorem native_v4_redirect_taking
       routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩, owed := hr2.owes, paths := hp'
       icmpCountHalf := by show i22.count.val + i22.count.val ≤ _; rw [hr2.count_eq, hc21]; exact hinv.icmpCountHalf
       icmpSizeData := by show i22.size.val = _; rw [hr2.size_eq, hsz21]; exact hinv.icmpSizeData
-      icmpSizeMax := by show i22.size.val ≤ 65535; rw [hr2.size_eq, hsz21]; exact hinv.icmpSizeMax
       owedWire := fun f' hf' => by obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'; exact ⟨by rw [rerouteFrame_bytes]; exact (hwire21 f hf).1,
         by rw [rerouteFrame_tos]; exact (hwire21 f hf).2.1, by rw [rerouteFrame_bytes]; exact (hwire21 f hf).2.2⟩
       ringFrozen := by show q.ring = i22.count.val; rw [hr2.count_eq, hc21]; exact hinv.ringFrozen }

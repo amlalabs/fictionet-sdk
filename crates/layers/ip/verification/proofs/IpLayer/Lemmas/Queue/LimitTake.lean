@@ -241,7 +241,7 @@ theorem icmp_new_spec
     (hlaws : MemLaws mem)
     (queue : Ms) (bytes : Mb) (layout : memory.Layout)
     (hcnt_pos : 0 < layout.messages.val)
-    (hsize : layout.message_bytes.val ≤ 65535)
+    (hsize : layout.message_bytes.val ≤ 65576)
     (hmul : layout.messages.val * layout.message_bytes.val ≤ Usize.max)
     (hms_fit : ∀ ms, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref queue = ok ms →
       layout.messages.val ≤ ms.length)

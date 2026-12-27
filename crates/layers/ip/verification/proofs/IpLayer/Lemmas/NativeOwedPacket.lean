@@ -328,8 +328,8 @@ theorem nativeOwedFrameDecision_fragment (mem : Mem) (host : HostState) (family 
     {m : OwedMessage} (cut : m.Fragmented) :
     nativeOwedFrameDecision mem host family now m.fragment = nativeOwedFrameDecision mem host family now m.toFrame := by
   have waiting := cut.waiting
-  have most := cut.most
-  have wide : 65543 ≤ Usize.max := by scalar_tac
+  have most := cut.most.trans m.longest_le
+  have wide : 65583 ≤ Usize.max := by scalar_tac
   have short : m.fragment.bytes.length ≤ Usize.max := by
     have := cut.fragment_length
     simp only [OwedMessage.header, OwedMessage.left] at waiting this
@@ -347,6 +347,7 @@ theorem nativeOwedFrameDecision_fragment (mem : Mem) (host : HostState) (family 
       cases family with
       | V6 => rfl
       | V4 =>
+        have most := cut.most4 four
         simp only [OwedMessage.header, OwedMessage.fragment, OwedMessage.left, four, ↓reduceIte] at waiting octetsPart
         generalize size : min (m.bytes.length - 20 - m.gone) m.piece = data at octetsPart
         have fields := OwedMessage.fragment4_fields m.bytes m.gone data (by omega)

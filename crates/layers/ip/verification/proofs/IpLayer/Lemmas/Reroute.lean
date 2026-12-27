@@ -208,10 +208,10 @@ theorem key4_eq {b : List UInt8} (long : 20 ≤ b.length) :
 theorem onPath4_fragment {m : OwedMessage} (cut : m.Fragmented) (k : PathKey) :
     OnPath4 m.fragment k ↔ OnPath4 m.toFrame k := by
   have waiting := cut.waiting
-  have most := cut.most
   unfold OnPath4
   rcases cut.datagram with ⟨four, formed, -, -⟩ | ⟨six, version, -⟩
-  · simp only [OwedMessage.header, OwedMessage.fragment, OwedMessage.left, four, ↓reduceIte] at waiting ⊢
+  · have most := cut.most4 four
+    simp only [OwedMessage.header, OwedMessage.fragment, OwedMessage.left, four, ↓reduceIte] at waiting ⊢
     generalize size : min (m.bytes.length - 20 - m.gone) m.piece = data
     have fields := OwedMessage.fragment4_fields m.bytes m.gone data (by omega)
     have wide := (OwedMessage.fragment4_formed m.bytes m.gone data (by omega) (by omega)).1.fields.len_ge_20

@@ -88,7 +88,7 @@ theorem v6_refused_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
   have from_ : source.val = v6Src (wire p.val) := Nat.mod_eq_of_lt (beNat_lt _ 8 16)
   obtain ⟨h', owe, run, core, last', owes, -, size, limit, said⟩ :=
     v6_report_spec mem c e4 e6 g4 g6 (router6 c r6 source now) s.host q now cast inv.memLaws inv.cfgEq inv.cfgOk
-      inv.addr6 inv.owed inv.icmpSizeMtu inv.icmpSizeMax (fun held => path6_least inv.pmtu inv.pmax (inv.cfgOk.mtu6 held))
+      inv.addr6 inv.owed inv.icmpSizeMtu (fun held => path6_least inv.pmtu inv.pmax (inv.cfgOk.mtu6 held))
         inv.icmpCountHalf inv.limit (Nat.div_le_div_right last) quoted quotedLong
       (by rw [quotes]; exact head.version.trans version) (by rw [destination_]; exact notLoop) (fun src value => by
         obtain rfl : src = source := UScalar.eq_of_val_eq (by rw [value, source_, from_])

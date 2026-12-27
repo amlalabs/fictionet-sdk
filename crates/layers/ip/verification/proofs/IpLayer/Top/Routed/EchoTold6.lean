@@ -240,7 +240,7 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
   let empty : Slice U8 := Array.to_slice (Std.Array.empty U8)
   have nothing : empty.length = 0 := rfl
   obtain ⟨host, owe, sent⟩ := v6_send_spec_3 mem c e6 (router6 c r6 header.source s.host.now) s.host q inv.memLaws
-    inv.cfgEq inv.owed inv.icmpSizeMax inv.icmpCountHalf header.source own (inv.next_hop6 _)
+    inv.cfgEq inv.owed inv.icmpCountHalf header.source own (inv.next_hop6 _)
     (.V6EchoReply echo) (.echoReply 0 echo.identifier.bv echo.sequence.bv (wire data.val)) data empty empty
     (by have := message.after; have := header.end.hBounds; rw [nothing]; scalar_tac) limited (by omega)
     (by simp [empty, Std.Array.empty, Array.to_slice])
@@ -270,7 +270,7 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
   -- A reply too long for its place answers a packet that the host need not take.
   have place := inv.icmpSizeData
   have link : c.mtu.val ≤ s.reasm.data_max.val + 20 := (le_min (le_max_right _ _) inv.cfgOk.mtu_le).trans inv.dataRoom.1
-  have room_ (cfg : HostConfig) : room6 cfg q = s.reasm.data_max.val := by rw [room6, inv.reassemblyData4]; rfl
+  have room_ (cfg : HostConfig) : room6 cfg q = min s.reasm.data_max.val 65535 := by rw [room6, inv.reassemblyData4]; rfl
   cases owe with
   | some message_ =>
     have sent_ : V6SentMessage _ _ _ _ _ _ _ _ _ _ _ _ message_ := sent.outcome
@@ -323,8 +323,9 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
         (by have := header.end.hBounds; scalar_tac) (by have := message.after; have := message.bound; simp only [U32.max, U32.numBits, UScalarTy.numBits] at this; omega)
       have reply := reply_for source (fun _ => rfl) zero one outside means (built.encodes _) built.source
         built.destination built.pk_source built.pk_destination built.pk_tail built.icmp_encodes
-    · have long : c.mtu.val < limit6 (wire p.val) ∧ s.reasm.data_max.val < m.length := by
+    · have long : c.mtu.val < limit6 (wire p.val) ∧ min s.reasm.data_max.val 65535 < m.length := by
         have := message.after
+        have := inv.cfgOk.mtu_le
         rw [nothing] at long
         omega
       refine made (act := .reply out) owes counts (fun _ => rfl) (fun _ => allowed (.inl ⟨out, rfl, reply, .inl

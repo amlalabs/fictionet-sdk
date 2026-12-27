@@ -51,7 +51,7 @@ private theorem RoutedAt.keeps6 (at_ : RoutedAt mem c₀ h s st) (again : callNo
     (addressed : Addressed6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) (wire p.val))
     (native : protocolConfig6 tables = protocolConfig6 h.host)
     (some_ : (piece6 (wire p.val) (limit6 (wire p.val)) position).bytes ≠ []) (near : position ≤ 128)
-    (fits : (piece6 (wire p.val) (limit6 (wire p.val)) position).finish ≤ s.reasm.data_max.val)
+    (fits : (piece6 (wire p.val) (limit6 (wire p.val)) position).finish ≤ min s.reasm.data_max.val 65535)
     (keeps : Keeps6 mem tables (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) st.q now.val (wire p.val)
       (cast != .Unicast) position field s.reasm answer r')
     (smaller : ∀ {s0 st0}, RoutedAt mem c₀ h s0 st0 → s0.host.now = now → st0.q.reasm.length < st.q.reasm.length →
@@ -64,7 +64,8 @@ private theorem RoutedAt.keeps6 (at_ : RoutedAt mem c₀ h s st) (again : callNo
         | none => ok (.Done, { s with reasm := r' })
         | some i => v6.completed mem { s with reasm := r' } now i) = ok (a, s') ∧
       Fragment6 mem c₀ h now (wire p.val) (cast != .Unicast) st (hostIds s.host) a s' es st' ∧ Stays6 c₀ now s st s' es st' := by
-  have room : room6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) st.q = s.reasm.data_max.val := by
+  have room : room6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) st.q =
+      min s.reasm.data_max.val 65535 := by
     rw [room6, at_.inv.reassemblyData4]; rfl
   have slots := at_.inv.slotsFrozen
   have keep : ∀ {q1}, Whole.Step (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) ipChoices st.q
@@ -171,7 +172,7 @@ theorem RoutedAt.gather6 {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolve
     (by rw [data_max]; exact room) data_max latest rfl expire ready
   obtain ⟨a, s', es, st', run, post, same', routes', six', redirect', late⟩ := at1.keeps6 again rfl aged to_ whole.1 addressed
     native (by rw [piece.bytes]; exact List.ne_nil_of_length_pos (by rw [wire_length]; exact some_)) near
-    (by rw [piece.finish]; exact data_max ▸ room) keeps
+    (le_min (by rw [piece.finish]; exact data_max ▸ room) ((Nat.le_add_left _ _).trans props.queueable.2.1)) keeps
     fun {_ _} at0 clock0 less {_ _ _ _} decode0 tail0 addressed0 =>
       at0.gather6 (.inr clock0) (le_of_eq (congrArg _ clock0)) again decode0 tail0 addressed0
   refine ⟨a, s', _, st', ?_, post.after first quiet taken, by rw [same', same], routes'.trans routes, six'.trans six,

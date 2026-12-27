@@ -77,7 +77,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
   have hneed_sl : layout.slots = limits.slots := lay.slotsEq
   have hneed_msg : layout.messages = limits.messages := lay.messagesEq
   have hneed_mbytes := lay.message_bytes_val
-  have hneed_dm_le : layout.data_max.val ≤ 65472 := lay.data_max_le
+  have hneed_dm_le : layout.data_max.val ≤ 65536 := lay.data_max_le
   have hneed_dm_mod : layout.data_max.val % 8 = 0 := lay.data_max_aligned
   let arenas := StackEffect.stackIpArenas R MB
   have newRun := (IpEffect.ip_new_effect (ipMem R MB) cfg limits arenas (some ip0)).mp hNew
@@ -254,7 +254,6 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       owed := by rw [hsEq]; exact howes0
       icmpCountHalf := by rw [hsEq]; show owed.count.val + owed.count.val ≤ Usize.max; rw [rI.countEq, hneed_msg]; exact hmsg_half
       icmpSizeData := by rw [hsEq]; show owed.size.val = ip0.reasm.data_max.val + 40; rw [rI.sizeEq, hneed_mbytes, hr0, hnew0.data_max_eq]
-      icmpSizeMax := by rw [hsEq]; show owed.size.val ≤ 65535; rw [rI.sizeEq, hneed_mbytes]; omega
       owedWire := fun _ h => nomatch h
       limit := by rw [hsEq]; show LimitInv wH.limit []; rw [hlimit]; exact hlimInv0
       limit4 := by rw [hsEq]; show wH.limit.tokens.val ≤ 10; rw [hlimit]; decide

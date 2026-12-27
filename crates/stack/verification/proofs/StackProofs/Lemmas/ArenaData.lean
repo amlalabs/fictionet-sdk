@@ -16,7 +16,7 @@ namespace StackDifftest
 /-- The data octets of a datagram arenas of `R` and `MB` octets take. -/
 def arenaData (R MB : Usize) : Nat := min (IpEffect.dataIn R.val) (IpEffect.dataAnswered MB.val)
 
-theorem arenaData_le (R MB : Usize) : arenaData R MB ≤ 65472 :=
+theorem arenaData_le (R MB : Usize) : arenaData R MB ≤ 65536 :=
   (Nat.min_le_left _ _).trans (IpEffect.dataIn_le _)
 
 theorem arenaData_whole (R MB : Usize) : arenaData R MB % 8 = 0 := by

@@ -154,7 +154,7 @@ structure Part
   start_lt : q.start.val < q.count.val
   len_le : q.len.val ≤ q.count.val
   arena_bound : q.count.val * q.size.val ≤ Usize.max
-  size_le : q.size.val ≤ 65535
+  size_le : q.size.val ≤ 65576
   pre_le : pre.length ≤ i
   cursor_end : i + post.length = q.len.val
   sound : ∀ m ∈ pre ++ post, m.Sound

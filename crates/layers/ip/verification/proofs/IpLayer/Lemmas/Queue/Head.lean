@@ -50,7 +50,7 @@ theorem next_len_spec {r : icmp.Message} {bs : Slice U8} {size k : Nat}
     obtain ⟨_, front, data, run, _, total, _⟩ := next_fragment_spec sound long
     obtain ⟨n, add, value⟩ := ok_of_spec (Usize.add_spec (x := front) (y := data) (by
       have := sound.fragment_length
-      have := sound.most
+      have := sound.most.trans (OwedMessage.longest_le _)
       have := sound.waiting
       simp only [OwedMessage.left] at *
       split at * <;> scalar_tac))

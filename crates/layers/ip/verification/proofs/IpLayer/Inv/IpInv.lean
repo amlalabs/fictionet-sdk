@@ -167,8 +167,6 @@ structure IpInv0
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   /-- A ring slot holds the reply to every request that reassembly puts together. -/
   icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
-  /-- A ring slot is at most 65,535 octets. -/
-  icmpSizeMax : s.host.icmp.size.val ≤ 65535
   owedOk : ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f
   limit : LimitInv s.host.limit q.errors6
   limit4 : s.host.limit4.tokens.val ≤ 10

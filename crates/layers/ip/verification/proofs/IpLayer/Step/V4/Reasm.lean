@@ -118,7 +118,7 @@ theorem reasm4_delivers_internal
       mem.coreconvertAsMutSelf_SlotsSliceSlotInst)
     (hRe : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_ReassemblySliceU8Inst
       mem.coreconvertAsMutSelf_ReassemblySliceU8Inst)
-    (hdm_le : s.reasm.data_max.val ≤ 65472)
+    (hdm_le : s.reasm.data_max.val ≤ 65536)
     (hdm_mod : s.reasm.data_max.val % 8 = 0)
     (hhold_none : s.reasm.holding = s.reasm.count)
     (hat : atIdx.val < s.reasm.count.val)
@@ -132,6 +132,7 @@ theorem reasm4_delivers_internal
     (htot_le : (ss.val[atIdx.val]'hvl).total.val ≤ s.reasm.data_max.val)
     (h20 : 20 ≤ (ss.val[atIdx.val]'hvl).head.val)
     (h60 : (ss.val[atIdx.val]'hvl).head.val ≤ 60)
+    (hfit : (ss.val[atIdx.val]'hvl).head.val + (ss.val[atIdx.val]'hvl).total.val ≤ 65535)
     (hhdr_eq : wire (slotHeadBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).head.val) = hdr)
     (hihl : v4Ihl hdr * 4 = hdr.length)
     (hecn_fold : (ss.val[atIdx.val]'hvl).ecn.val =
@@ -163,6 +164,7 @@ theorem reasm4_delivers_internal
   let sl := ss.val[atIdx.val]'hvl
   have h20_sl : 20 ≤ sl.head.val := h20
   have h60_sl : sl.head.val ≤ 60 := h60
+  have hfit_sl : sl.head.val + sl.total.val ≤ 65535 := hfit
   have htot_le_sl : sl.total.val ≤ s.reasm.data_max.val := htot_le
   obtain ⟨unit, backU, hum⟩ :=
     reasm_unit_mut_local mem s.reasm atIdx ss bs hRe hdm_le hdm_mod hat hss hbs hblen hvl

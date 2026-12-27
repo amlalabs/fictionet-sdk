@@ -187,11 +187,11 @@ theorem native_v4_refused_routed
       have routed : Host.next_hop4_for_at (ipMem R MB) host1 h.destination h.source 0#u8 host1.now = ok hop := by
         rw [← hopIs]; exact hinv1.reading.1.next_hop4_run h.destination h.source 0#u8 s.host.now
       have mtu := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
-      obtain ⟨h', owe, hsend⟩ := v4_send_hop hinv1.memLaws hinv1.cfgEq (by omega) hinv1.owed hinv1.icmpSizeMax
+      obtain ⟨h', owe, hsend⟩ := v4_send_hop hinv1.memLaws hinv1.cfgEq (by omega) hinv1.owed
         hinv1.icmpCountHalf h.destination h.source (.V4DestinationUnreachable (unreachableCode why) .Unused) hsent
         (.destinationUnreachable (unreachableCode why).bv none (wire s1.val))
         ⟨by cases why <;> [exact Or.inl rfl; exact Or.inr rfl], rfl⟩ (quote_header hquote htrust_d)
-        (by have : 65535 ≤ Usize.max := (by clear * -; scalar_tac); omega) path (by omega) within (next_hop4_for_of_at routed)
+        (by have := hinv1.cfgOk.mtu_le; omega) path (by omega) within (next_hop4_for_of_at routed)
       have hlim_last : h'.limit.last = s.host.limit.last := by rw [hsend.kept]
       have hnow_kept : h'.now = s.host.now := by rw [hsend.kept]
       have hsendInv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } :=

@@ -31,7 +31,7 @@ inductive Fld where
 def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     Fld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Prop
   | .laws, _ => ReasmSliceLaws mem
-  | .dataMaxBound, r => r.data_max.val ≤ 65472
+  | .dataMaxBound, r => r.data_max.val ≤ 65536
   | .dataMaxAligned, r => r.data_max.val % 8 = 0
   | .countPos, r => 0 < r.count.val
   | .holdingBound, r => r.holding.val ≤ r.count.val
@@ -139,7 +139,7 @@ theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same r r') (h : f.holds m
   | laws => exact h
   | dataMaxBound =>
     have hd : r'.data_max = r.data_max := ha .dataMax (by simp [Fld.reads])
-    show r'.data_max.val ≤ 65472; rw [hd]; exact h
+    show r'.data_max.val ≤ 65536; rw [hd]; exact h
   | dataMaxAligned =>
     have hd : r'.data_max = r.data_max := ha .dataMax (by simp [Fld.reads])
     show r'.data_max.val % 8 = 0; rw [hd]; exact h

@@ -142,7 +142,6 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     case owed => exact howes
     case icmpCountHalf => show I.count.val + I.count.val ≤ _; rw [hcount]; exact hinv.icmpCountHalf
     case icmpSizeData => show I.size.val = _; rw [hsize]; exact hinv.icmpSizeData
-    case icmpSizeMax => show I.size.val ≤ _; rw [hsize]; exact hinv.icmpSizeMax
     case owedOk =>
       intro f hf
       obtain ⟨a, ha, hsurv⟩ := List.mem_filterMap.mp hf

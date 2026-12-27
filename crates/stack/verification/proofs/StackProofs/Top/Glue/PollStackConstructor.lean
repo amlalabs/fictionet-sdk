@@ -84,8 +84,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
   · have long' : 65535 < mtu.val := by rw [← most]; exact long
     refine ⟨none, by simp only [lift, Std.bind_ok, long, ↓reduceIte], ?_⟩
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
-    exact fun ⟨_, _, room⟩ => by
-      have := room.reassembled; have := StackDifftest.arenaData_le R0 MB0; omega
+    exact fun ⟨_, _, room⟩ => absurd room.longest (Nat.not_le.mpr long')
   have short : mtu.val ≤ 65535 := by
     have : ¬ (UScalar.cast .Usize 65535#u32 : Usize).val < mtu.val := long
     omega
@@ -239,7 +238,7 @@ theorem standard_stack_constructor (medium : fictionet_layer_link.Medium) (addre
   obtain ⟨made, run, suits⟩ := stack_new_answers 7172#usize standardMessages medium address mtu sources ipv4Ids now
   rw [data] at suits
   obtain ⟨stack, rfl⟩ := Option.isSome_iff_exists.mp
-    (suits.mpr ⟨low, valid, by omega, fun _ => by decide⟩)
+    (suits.mpr ⟨low, valid, by omega, by omega, fun _ => by decide⟩)
   exact ⟨stack, run⟩
 
 end StackGlue.Poll

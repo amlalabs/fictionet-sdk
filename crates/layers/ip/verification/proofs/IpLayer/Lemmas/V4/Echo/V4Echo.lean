@@ -53,7 +53,7 @@ theorem v4_echo_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : 
   have plain (cfg : HostConfig) : hostConfigTaking (hostConfigWithStatic cfg none none) {} = cfg :=
     hostConfigTaking_none cfg
   obtain ⟨h', run, outcome⟩ := v4_echo_answer (sel := none) (address := {}) (paths := q.paths) hinv.memLaws hinv.cfgEq
-    hinv.cfgOk.hop_limit_pos hinv.owed hinv.icmpSizeMtu routed.holds_longest4 hinv.icmpSizeMax hinv.icmpCountHalf table
+    hinv.cfgOk.hop_limit_pos hinv.owed hinv.icmpSizeMtu routed.holds_longest4 hinv.icmpCountHalf table
     (by rw [hostConfigTaking_none]; exact asked)
     (IpLayerSendsFrom.sends_from4_local mem s.host read fits same ((local4_hostOf_iff c e4 e6 g4 g6 _).mp asked.own))
     path least limited (next_hop4_of_inv hinv _ _) (fun none_ => by

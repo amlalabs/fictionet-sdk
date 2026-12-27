@@ -309,7 +309,7 @@ private theorem new_loop_spec
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst
       mem.coreconvertAsMutSelf_ReassemblySliceU8Inst)
     (count data_max : Usize)
-    (hdm : data_max.val ≤ 65472) (halign : data_max.val % 8 = 0) :
+    (hdm : data_max.val ≤ 65536) (halign : data_max.val % 8 = 0) :
     ∀ (n : Nat) (k : Usize) (octets : Re) (bs : Slice U8),
       count.val - k.val ≤ n →
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref octets = ok bs →
@@ -513,12 +513,12 @@ theorem init_slots_free {slots slots' : Slice reasm.Slot} {count : Usize}
   exact ⟨same.trans length, free⟩
 
 /-- `reasm.Reassembly.new` establishes `ReasmInv mem cfg r []` for any `cfg : HostConfig`
-and any valid layout (`data_max ≤ 65472`, `data_max % 8 = 0`, slices large enough). -/
+and any valid layout (`data_max ≤ 65536`, `data_max % 8 = 0`, slices large enough). -/
 theorem reasm_new_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hlaws : ReasmSliceLaws mem)
     (octets : Re) (slots : Sl) (layout : memory.Layout)
-    (hdm : layout.data_max.val ≤ 65472) (halign : layout.data_max.val % 8 = 0)
+    (hdm : layout.data_max.val ≤ 65536) (halign : layout.data_max.val % 8 = 0)
     (hcnt_pos : 0 < layout.slots.val)
     (hs_cap : ∃ ss0, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref slots = ok ss0 ∧
       layout.slots.val ≤ ss0.length)

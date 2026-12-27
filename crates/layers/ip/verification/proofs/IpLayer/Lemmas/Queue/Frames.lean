@@ -32,6 +32,7 @@ theorem first_nextHop (m : OwedMessage) : m.first.nextHop = m.nextHop := by
 
 theorem Fragmented.rest (cut : m.Fragmented) (more : ¬ m.left ≤ m.piece) : m.rest.Fragmented where
   piece8 := cut.piece8
+  small := cut.small
   gone8 := by simp only [OwedMessage.rest]; have := cut.gone8; have := cut.piece8; omega
   waiting := by
     simp only [left] at more
@@ -56,7 +57,7 @@ theorem Fragmented.fragment_length (cut : m.Fragmented) :
     omega
 
 /-- No packet that goes next is much longer than its message. -/
-theorem Sound.first_length (sound : m.Sound) : m.first.bytes.length ≤ max m.bytes.length 65543 := by
+theorem Sound.first_length (sound : m.Sound) : m.first.bytes.length ≤ max m.bytes.length 65583 := by
   unfold Sound at sound
   unfold first
   split
@@ -66,7 +67,7 @@ theorem Sound.first_length (sound : m.Sound) : m.first.bytes.length ≤ max m.by
     have waiting := sound.waiting
     have most := sound.most
     rw [sound.fragment_length, left]
-    by_cases four : m.nextHop.length = 4 <;> simp only [header, four, ↓reduceIte] at waiting ⊢ <;> omega
+    by_cases four : m.nextHop.length = 4 <;> simp only [header, longest, four, ↓reduceIte] at waiting most ⊢ <;> omega
 
 theorem fragment4_octets (b : List UInt8) (offset length : Nat) :
     byteAt (fragment4 b offset length) 0 = 69 ∧ be16 (fragment4 b offset length) 6 =
@@ -96,7 +97,7 @@ theorem Fragmented.ends (cut : m.Fragmented) : endsMessage m.fragment = decide (
     omega
   rcases cut.datagram with ⟨four, _⟩ | ⟨six, _⟩
   · obtain ⟨version, word⟩ := fragment4_octets m.bytes m.gone (min m.left m.piece)
-    simp only [header, four, ↓reduceIte] at last waiting
+    simp only [header, longest, four, ↓reduceIte] at last waiting most
     rw [Witness.be16_eq] at word
     have low := Witness.byteAt_lt (fragment4 m.bytes m.gone (min m.left m.piece)) (6 + 1)
     simp only [endsMessage, fragment, four, ↓reduceIte, version, v4MF]
@@ -104,7 +105,7 @@ theorem Fragmented.ends (cut : m.Fragmented) : endsMessage m.fragment = decide (
       simp <;> omega
   · obtain ⟨version, next, word⟩ := fragment6_octets m.bytes m.identification m.gone (min m.left m.piece)
     have not4 : m.nextHop.length ≠ 4 := by omega
-    simp only [header, not4, ↓reduceIte] at last waiting
+    simp only [header, longest, not4, ↓reduceIte] at last waiting most
     simp only [endsMessage, fragment, not4, ↓reduceIte, version, v6NextHeader, next, Host.fragMore, word]
     by_cases more : m.left ≤ m.piece <;> simp only [last, more, not_true, not_false_iff, ↓reduceIte] <;>
       simp <;> omega

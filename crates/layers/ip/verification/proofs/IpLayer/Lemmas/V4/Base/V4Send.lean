@@ -109,8 +109,8 @@ theorem v4_send_spec
     (within : 20 + most.val ≤ c.mtu.val) :
     ∃ h', V4SendPost mem c e4 e6 g4 g6 s q from_ to_ msg data x h' := by
   obtain ⟨mtu_ge, mtu_le⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
-  obtain ⟨h', owe, sent⟩ := v4_send_hop hinv.memLaws hinv.cfgEq (by omega) hinv.owed hinv.icmpSizeMax
-    hinv.icmpCountHalf from_ to_ msg (.inl rfl) x hmsg_ok hquote_ok (by scalar_tac) path (by omega) within
+  obtain ⟨h', owe, sent⟩ := v4_send_hop hinv.memLaws hinv.cfgEq (by omega) hinv.owed
+    hinv.icmpCountHalf from_ to_ msg (.inl rfl) x hmsg_ok hquote_ok (by have := hinv.cfgOk.mtu_le; omega) path (by omega) within
     (next_hop4_of_inv hinv from_ to_)
   have inv := sent.ip_inv hinv
   have ids := sent.ids hinv.owed hinv.ident4Key hinv.nowBelowMax

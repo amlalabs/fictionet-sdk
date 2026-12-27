@@ -83,6 +83,7 @@ theorem OneWay.sound {m : OwedMessage} (sound : m.Sound) {next : OwedMessage}
     rw [ite_eq_right ‹_›]
     exact { sound with
       waiting := by simpa only [header, same] using sound.waiting
+      most := by simpa only [longest, same] using sound.most
       datagram := by simpa only [same] using sound.datagram }
 
 theorem OneWay.frames {m : OwedMessage} (sound : m.Sound) :

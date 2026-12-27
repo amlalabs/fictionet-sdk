@@ -146,7 +146,6 @@ theorem ipNativeEvolvedInv_reconfig_static
     owed := howes
     icmpCountHalf := by rw [hcount]; exact hinv.icmpCountHalf
     icmpSizeData := by rw [hsize]; exact hinv.icmpSizeData
-    icmpSizeMax := by rw [hsize]; exact hinv.icmpSizeMax
     owedWire := hOwedWire'
     paths := .strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
     ringFrozen := by show q.ring = I.count.val; rw [hcount]; exact hinv.ringFrozen

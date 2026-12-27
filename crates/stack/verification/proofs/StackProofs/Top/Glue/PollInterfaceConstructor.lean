@@ -130,11 +130,9 @@ theorem interface_new_answers {D : Type} {driver : device.Device D} {dev : D} {c
     simp only [StackEffect.set_loopback_eq, lift, Std.bind_ok, streamed]
     refine ⟨some _, rfl, stackMade, ?_⟩
     rintro _ ⟨⟩
-    have few : used.val ≤ 65492 := by
+    have few : used.val ≤ 65535 := by
       rw [usedVal]
-      have := StackDifftest.arenaData_le R MB
-      unfold usedMtu arenaMtu
-      omega
+      exact (Nat.min_le_right ..).trans (Nat.min_le_right ..)
     refine ⟨rfl, ?_⟩
     change (UScalar.cast .U32 used : U32).val = _
     rw [UScalar.cast_val_eq, ← usedVal]
