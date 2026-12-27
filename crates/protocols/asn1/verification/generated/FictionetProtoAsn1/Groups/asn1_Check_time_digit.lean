@@ -23,7 +23,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_digit]:
-    Source: 'crates/protocols/asn1/src/asn1.rs' -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.time_digit
   (self : asn1.Check) (byte : Std.U8) (utc : Bool) :
   Result ((core.result.Result Unit asn1.Error) × asn1.Check)
@@ -35,6 +35,7 @@ def asn1.Check.time_digit
     let i ← lift (core.num.Usize.saturating_add self.fraction 1#usize)
     ok (core.result.Result.Ok (), { self with fraction := i })
   | 2#uscalar => asn1.Check.offset_digit self digit
+  | 4#uscalar => asn1.Check.offset_digit self digit
   | _ => ok (core.result.Result.Err asn1.Error.Time, self)
 
 end fictionet_proto_asn1

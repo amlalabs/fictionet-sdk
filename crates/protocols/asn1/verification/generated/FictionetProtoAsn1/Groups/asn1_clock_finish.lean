@@ -20,9 +20,10 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::clock_finish]:
-    Source: 'crates/protocols/asn1/src/asn1.rs' -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.clock_finish
-  (clock : Std.U64) (last_day : Bool) (utc : Bool) :
+  (clock : Std.U64) (day : Std.U64) (days : Std.U64) (utc : Bool)
+  (offset : Std.U64) (negative : Bool) :
   Result (core.result.Result Unit asn1.Error)
   := do
   let hour ← clock / 10000#u64
@@ -38,12 +39,49 @@ def asn1.clock_finish
       if second < 60#u64
       then ok (core.result.Result.Ok ())
       else
-        if utc
+        if utc || (second != 60#u64)
         then ok (core.result.Result.Err asn1.Error.Time)
         else
-          if (((second = 60#u64) && (hour = 23#u64)) && (minute = 59#u64)) &&
-            last_day
-          then ok (core.result.Result.Ok ())
-          else ok (core.result.Result.Err asn1.Error.Time)
+          let i1 ← hour * 60#u64
+          let «local» ← i1 + minute
+          if negative
+          then
+            let sum ← «local» + offset
+            if sum < 1440#u64
+            then
+              if sum = 1439#u64
+              then
+                if day = days
+                then ok (core.result.Result.Ok ())
+                else ok (core.result.Result.Err asn1.Error.Time)
+              else ok (core.result.Result.Err asn1.Error.Time)
+            else
+              let i2 ← sum - 1440#u64
+              if i2 = 1439#u64
+              then
+                let i3 ← day + 1#u64
+                if i3 = days
+                then ok (core.result.Result.Ok ())
+                else ok (core.result.Result.Err asn1.Error.Time)
+              else ok (core.result.Result.Err asn1.Error.Time)
+          else
+            if «local» >= offset
+            then
+              let i2 ← «local» - offset
+              if i2 = 1439#u64
+              then
+                if day = days
+                then ok (core.result.Result.Ok ())
+                else ok (core.result.Result.Err asn1.Error.Time)
+              else ok (core.result.Result.Err asn1.Error.Time)
+            else
+              let i2 ← «local» + 1440#u64
+              let i3 ← i2 - offset
+              if i3 = 1439#u64
+              then
+                if day = 1#u64
+                then ok (core.result.Result.Ok ())
+                else ok (core.result.Result.Err asn1.Error.Time)
+              else ok (core.result.Result.Err asn1.Error.Time)
 
 end fictionet_proto_asn1

@@ -736,7 +736,7 @@ impl Check {
                 self.fraction = self.fraction.saturating_add(1);
                 Ok(())
             }
-            2 => self.offset_digit(digit),
+            2 | 4 => self.offset_digit(digit),
             _ => Err(Error::Time),
         }
     }
@@ -773,7 +773,7 @@ impl Check {
         Ok(())
     }
     /// A fraction mark, the Z, or an offset sign. Phases: 0 digits, 1
-    /// fraction, 2 offset, 3 after the Z.
+    /// fraction, 2 positive offset, 3 after the Z, 4 negative offset.
     const fn time_mark(&mut self, byte: u8, rules: Rules, utc: bool) -> Result<(), Error> {
         if (byte == b'.') | (byte == b',') {
             return self.fraction_mark(byte, rules, utc);
@@ -782,7 +782,7 @@ impl Check {
             return self.zone_mark(rules);
         }
         if (byte == b'+') | (byte == b'-') {
-            return self.offset_mark(rules);
+            return self.offset_mark(rules, byte == b'-');
         }
         Err(Error::Time)
     }
@@ -814,39 +814,42 @@ impl Check {
         Ok(())
     }
     /// The sign of a time differential: BER only.
-    const fn offset_mark(&mut self, rules: Rules) -> Result<(), Error> {
+    const fn offset_mark(&mut self, rules: Rules, negative: bool) -> Result<(), Error> {
         if (self.time_phase > 1) | matches!(rules, Rules::Der) {
             return Err(Error::Time);
         }
         if (self.time_phase == 1) & (self.fraction == 0) {
             return Err(Error::Time);
         }
-        self.time_phase = 2;
+        self.time_phase = if negative { 4 } else { 2 };
         Ok(())
     }
     fn time_finish(&self, rules: Rules) -> Result<(), Error> {
         let utc = self.tag.number == 23;
         self.time_digits_finish(rules, utc)?;
-        self.calendar_finish(utc)?;
         let ber = rules == Rules::Ber;
-        match self.time_phase {
-            3 => Ok(()),
-            0 if !utc & ber => Ok(()),
-            1 if !utc & ber & (self.fraction != 0) => Ok(()),
-            2 if ber & ((self.offset_digits == 4) | (!utc & (self.offset_digits == 2))) => {
+        let (offset, negative) = match self.time_phase {
+            3 => (0, false),
+            0 if !utc & ber => (0, false),
+            1 if !utc & ber & (self.fraction != 0) => (0, false),
+            2 | 4 if ber & ((self.offset_digits == 4) | (!utc & (self.offset_digits == 2))) => {
                 let (hours, minutes) = if self.offset_digits == 2 {
                     (self.offset, 0)
                 } else {
                     (self.offset / 100, self.offset % 100)
                 };
                 if hours <= 23 && minutes <= 59 {
-                    Ok(())
+                    (
+                        u64::from(hours) * 60 + u64::from(minutes),
+                        self.time_phase == 4,
+                    )
                 } else {
-                    Err(Error::Time)
+                    return Err(Error::Time);
                 }
             }
-            _ => Err(Error::Time),
-        }
+            _ => return Err(Error::Time),
+        };
+        self.calendar_finish(utc, offset, negative)
     }
     fn time_digits_finish(&self, rules: Rules, utc: bool) -> Result<(), Error> {
         let full = if utc { 12usize } else { 14 };
@@ -866,7 +869,7 @@ impl Check {
     }
     /// The date and time the digits give, with the minutes and seconds BER
     /// may leave out counted as zero, checked against the calendar.
-    fn calendar_finish(&self, utc: bool) -> Result<(), Error> {
+    fn calendar_finish(&self, utc: bool, offset: u64, negative: bool) -> Result<(), Error> {
         let full = if utc { 12 } else { 14 };
         let scale = match full - self.time_digits.min(full) {
             0 => 1,
@@ -889,7 +892,7 @@ impl Check {
         if day > days {
             return Err(Error::Time);
         }
-        clock_finish(value % 1_000_000, day == days, utc)
+        clock_finish(value % 1_000_000, day, days, utc, offset, negative)
     }
     fn finish(&self, rules: Rules) -> Result<(), Error> {
         if self.tag.class != Class::Universal {
@@ -993,9 +996,18 @@ const fn text_finish(complete: bool) -> Result<(), Error> {
     Err(Error::Charset)
 }
 /// The time of day, `hhmmss`: hours to 23, minutes to 59, and seconds to 59,
-/// or 60 for a positive leap second, which is 23:59:60 on the last day of
-/// a month (ITU-R TF.460-6 Annex 1 2.2) and which `UTCTime` cannot hold.
-const fn clock_finish(clock: u64, last_day: bool, utc: bool) -> Result<(), Error> {
+/// or 60 for a positive leap second, which is 23:59:60 UTC on the last day
+/// of a UTC month (ITU-R TF.460-6 Annex 1 2.2) and which `UTCTime` cannot
+/// hold. `offset` is the magnitude of the BER time differential in minutes
+/// (at most 1439); `negative` is true for `-HHMM` (local behind UTC).
+const fn clock_finish(
+    clock: u64,
+    day: u64,
+    days: u64,
+    utc: bool,
+    offset: u64,
+    negative: bool,
+) -> Result<(), Error> {
     let hour = clock / 10_000;
     let minute = clock / 100 % 100;
     let second = clock % 100;
@@ -1008,10 +1020,24 @@ const fn clock_finish(clock: u64, last_day: bool, utc: bool) -> Result<(), Error
     if second < 60 {
         return Ok(());
     }
-    if utc {
+    if utc | (second != 60) {
         return Err(Error::Time);
     }
-    if (second == 60) & (hour == 23) & (minute == 59) & last_day {
+    let local = hour * 60 + minute;
+    if negative {
+        let sum = local + offset;
+        if sum < 1440 {
+            if sum == 1439 && day == days {
+                return Ok(());
+            }
+        } else if sum - 1440 == 1439 && day + 1 == days {
+            return Ok(());
+        }
+    } else if local >= offset {
+        if local - offset == 1439 && day == days {
+            return Ok(());
+        }
+    } else if local + 1440 - offset == 1439 && day == 1 {
         return Ok(());
     }
     Err(Error::Time)
@@ -2153,5 +2179,43 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn ber_leap_seconds_follow_utc_after_time_differential() -> Result<(), Error> {
+        for text in [
+            &b"20161231185960-0500"[..],
+            b"20161231185960-05",
+            b"20161231185960.5-0500",
+            b"20161231202960-0330",
+            b"20170101005960+0100",
+            b"20170101052960+0530",
+            b"20160301005960+0100",
+            b"20170301005960+0100",
+            b"20170228195960-0400",
+            b"20161231235960+0000",
+            b"20161231235960-0000",
+        ] {
+            roundtrip(element(Tag::GENERALIZED_TIME, text), Rules::Ber)?;
+            refused(element(Tag::GENERALIZED_TIME, text), Rules::Der)?;
+        }
+        for text in [
+            &b"20161231235960+0500"[..],
+            b"20161231235960-0500",
+            b"20170102005960+0100",
+            b"20170101053060+0530",
+            b"20160228195960-0400",
+            b"20160229005960+0100",
+            b"20161230235960-0100",
+        ] {
+            assert_eq!(
+                element(Tag::GENERALIZED_TIME, text)
+                    .emitter(Rules::Ber)
+                    .err(),
+                Some(Error::Time)
+            );
+            refused(element(Tag::GENERALIZED_TIME, text), Rules::Ber)?;
+        }
+        refused(element(Tag::UTC_TIME, b"161231185960-0500"), Rules::Ber)?;
+        Ok(())
     }
 }

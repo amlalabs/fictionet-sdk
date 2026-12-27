@@ -25,7 +25,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::time_mark]:
-    Source: 'crates/protocols/asn1/src/asn1.rs' -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.time_mark
   (self : asn1.Check) (byte : Std.U8) (rules : asn1.Rules) (utc : Bool) :
   Result ((core.result.Result Unit asn1.Error) × asn1.Check)
@@ -37,7 +37,7 @@ def asn1.Check.time_mark
     then asn1.Check.zone_mark self rules
     else
       if (byte = 43#u8) || (byte = 45#u8)
-      then asn1.Check.offset_mark self rules
+      then asn1.Check.offset_mark self rules (byte = 45#u8)
       else ok (core.result.Result.Err asn1.Error.Time, self)
 
 end fictionet_proto_asn1
