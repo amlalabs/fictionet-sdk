@@ -257,7 +257,6 @@ public import FictionetNet.Groups.net_Net_poll_at
 public import FictionetNet.Groups.net_Net_poll_delay
 public import FictionetNet.Groups.net_Net_poll_ingress_single
 public import FictionetNet.Groups.net_Net_poll_egress
-public import FictionetNet.Groups.net_Net_poll_maintenance
 public import FictionetNet.Groups.net_Net_hardware_addr
 public import FictionetNet.Groups.net_Net_set_hardware_addr
 public import FictionetNet.Groups.net_Net_ip_addrs
