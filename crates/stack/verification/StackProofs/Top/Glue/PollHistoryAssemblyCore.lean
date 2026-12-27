@@ -209,7 +209,7 @@ def RetryHandoff
       TxDeviceTrace driver now mid.concrete.dev ops after.concrete.dev ∧
       ops.map FrameOp.bytes = frame.toList
 
-/-- Direct constructor of `RetryHandoff` from Codex's `TurnStepJoined.retry`
+/-- Direct constructor of `RetryHandoff` from `TurnStepJoined.retry`
 via `PollReach.retry_then_lower_transmit_reaches` and
 `PollReach.retry_then_lower_idle_reaches`. -/
 theorem retryHandoff_of_turnStepJoined
