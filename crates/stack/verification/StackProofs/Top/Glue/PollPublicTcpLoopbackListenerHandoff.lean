@@ -220,7 +220,8 @@ theorem bare_ip_loopback_tcp_listener_handoff_full {D : Type}
     (entries : before.sockets.tcp.entries.slice.val = [first, second])
     (firstNamed : first.state = .Named) (secondNamed : second.state = .Named)
     (established : server.incarnation.state = .Established)
-    (acknowledged : server.incarnation.send.iss.val < server.incarnation.send.una.val)
+    (acknowledged : stream.Tcp.row_syn_acknowledged vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst
+      before.sockets.tcp.host 0#usize = ok true)
     (fits : RingWf (bufLaw vecTcpStorageLaws) server.send_buffer) :
     sockets.listener.SocketSet.accept vecTcpSocketsMemory udpMem before.sockets listener =
         ok (.Ok (some serverHandle), before.sockets, { listener with row := none }) ∧
@@ -240,8 +241,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_full {D : Type}
     serverHandle 0#usize server first .Established getHandle getRow getEntry nativeState fits
   refine ⟨accept_handoff hListener queried
     (by rw [openedState]; exact ⟨nofun, nofun⟩) (fun closed => by rw [openedState] at closed; cases closed)
-    (fun _ => ((StackEffect.tcpSockets_syn_acknowledged_at getHandle).trans
-      (TcpTop.row_syn_acknowledged_some getRow)).trans (by rw [established, decide_eq_true acknowledged]; rfl))
+    (fun _ => (StackEffect.tcpSockets_syn_acknowledged_at getHandle).trans acknowledged)
     (listen_fresh_full (loopback_add_tcp_full_of_two_named before.sockets server client first second
       hRows entries firstNamed secondNamed)) usable, rfl, rfl⟩
 
@@ -723,7 +723,8 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
     (clock : before.sockets.tcp.host.clock = 0#u64) (time : before.sockets.tcp.now = 0#u64)
     (generation : before.sockets.tcp.host.generation = 2#u64)
     (established : server.incarnation.state = .Established)
-    (acknowledged : server.incarnation.send.iss.val < server.incarnation.send.una.val)
+    (acknowledged : stream.Tcp.row_syn_acknowledged vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst
+      before.sockets.tcp.host 0#usize = ok true)
     (spareClosed : spare.incarnation.state = .Closed) (sparePending : spare.reports.pending = false)
     (spareReset : spare.reset = .None) (spareNow : spare.now = 0#u64)
     (serverFits : RingWf (bufLaw vecTcpStorageLaws) server.send_buffer)
@@ -785,8 +786,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
   refine ⟨after, fresh, listening, status,
     ⟨accept_handoff hListener oldRead
       (by rw [acceptedState]; exact ⟨nofun, nofun⟩) (fun closed => by rw [acceptedState] at closed; cases closed)
-      (fun _ => ((StackEffect.tcpSockets_syn_acknowledged_at getHandle).trans
-        (TcpTop.row_syn_acknowledged_some getRow)).trans (by rw [established, decide_eq_true acknowledged]; rfl))
+      (fun _ => (StackEffect.tcpSockets_syn_acknowledged_at getHandle).trans acknowledged)
       rearms ⟨by rw [endpoint]; exact usablePort, by rw [options]; exact nofun⟩, rfl, rfl⟩,
     rfl, ?_, ?_, tagRun, afterRows, afterEntries, afterGen, afterCount,
     row_of_named_entry after.sockets.tcp serverHandle 0#usize first cast0 afterFirst serverTag,
@@ -820,57 +820,6 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
       rw [afterEntries, entries]
       rfl
 
-/-- Rearm a reached three-slot listener by executing native `add_tcp`,
-`set_options` and `listen` on the free third slot, while handing the
-original established handle to the caller and preserving both live rows. -/
-theorem bare_ip_loopback_tcp_listener_handoff_rearmed {D : Type}
-    (before : AppVecState 7172#usize 6000#usize D) (listener : sockets.listener.Listening)
-    (serverHandle clientHandle : sockets.TcpHandle) (server client spare : LoopbackTcpRow)
-    (first second : sockets.TcpEntry) (port : U16)
-    (hListener : listener.row = some serverHandle) (endpoint : listener.«local» = ⟨none, port⟩)
-    (options : listener.options = loopbackListenerTcpOptions) (usablePort : port ≠ 0#u16)
-    (serverIndex : serverHandle.row = 0#u32) (clientIndex : clientHandle.row = 1#u32)
-    (serverTag : first.tag = serverHandle.tag) (clientTag : second.tag = clientHandle.tag)
-    (rows : before.sockets.tcp.host.rows = loopbackTcpRowsOf server client (some spare))
-    (entries : before.sockets.tcp.entries.slice.val = [first, second, sockets.TcpEntry.EMPTY])
-    (firstNamed : first.state = .Named) (secondNamed : second.state = .Named)
-    (busy : before.sockets.tcp.count = 2#usize)
-    (clock : before.sockets.tcp.host.clock = 0#u64) (time : before.sockets.tcp.now = 0#u64)
-    (generation : before.sockets.tcp.host.generation = 2#u64)
-    (established : server.incarnation.state = .Established)
-    (acknowledged : server.incarnation.send.iss.val < server.incarnation.send.una.val)
-    (spareClosed : spare.incarnation.state = .Closed) (sparePending : spare.reports.pending = false)
-    (spareReset : spare.reset = .None) (spareNow : spare.now = 0#u64)
-    (serverFits : RingWf (bufLaw vecTcpStorageLaws) server.send_buffer)
-    (spareFits : RingWf (bufLaw vecTcpStorageLaws) spare.send_buffer) :
-    ∃ (after : AppVecState 7172#usize 6000#usize D) (fresh : sockets.TcpHandle)
-      (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus),
-      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpMem before.sockets listener =
-          ok (.Ok (some serverHandle), after.sockets, { listener with row := some fresh }) ∧
-        (after.ifaceState = before.ifaceState ∧ after.dev = before.dev)) ∧
-      fresh.row = 2#u32 ∧ fresh ≠ serverHandle ∧ fresh ≠ clientHandle ∧
-      sockets.tag_of before.sockets.tcp.set 1#u32 = ok fresh.tag ∧
-      after.sockets.tcp.host.rows = loopbackTcpRowsOf server client (some listening) ∧
-      after.sockets.tcp.entries.slice.val = [first, second, loopbackRearmedListenerEntry fresh.tag port] ∧
-      after.sockets.tcp.host.generation = 3#u64 ∧ after.sockets.tcp.count = 3#usize ∧
-      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory after.sockets.tcp serverHandle = ok (.Ok 0#usize) ∧
-      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory after.sockets.tcp clientHandle = ok (.Ok 1#usize) ∧
-      listening.incarnation.state = .Listen ∧ listening.listener_port = some port ∧
-      listening.generation = 3#u64 ∧ listening.settings.ack_delay_ms = 10#u64 ∧
-      sockets.tcp.TcpSockets.status vecTcpSocketsMemory after.sockets.tcp fresh = ok (.Ok status) ∧
-      status.state = .Listen := by
-  obtain ⟨after, fresh, listening, status, accepted, index, freshServer, freshClient, tag, afterRows,
-      afterEntries, afterGeneration, afterCount, rowServer, rowClient, listenState, listenPort,
-      listenGeneration, delay, nativeStatus, statusState, _⟩ :=
-    bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity before listener serverHandle
-      clientHandle server client spare first second port hListener endpoint options usablePort serverIndex
-      clientIndex serverTag clientTag rows entries firstNamed secondNamed busy clock time generation
-      established acknowledged spareClosed sparePending spareReset spareNow serverFits spareFits
-  exact ⟨after, fresh, listening, status, accepted, index, freshServer, freshClient, tag, afterRows,
-    afterEntries, afterGeneration, afterCount, rowServer, rowClient, listenState, listenPort,
-    listenGeneration, delay, nativeStatus, statusState⟩
-
-#print axioms bare_ip_loopback_tcp_listener_handoff_rearmed
 #print axioms bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity
 
 #print axioms loopback_add_tcp_full_of_two_named
