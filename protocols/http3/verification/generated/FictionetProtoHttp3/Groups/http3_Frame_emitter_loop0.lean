@@ -8,7 +8,6 @@ public import FictionetCodec.Groups.parse_Seq_new
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_emitter
-public import FictionetProtoHttp3.Groups.http3_MAX_PRIORITY_BYTES
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoHttp3.Groups.http3_FrameHeader_emitter
@@ -218,32 +217,28 @@ def http3.Frame.emitter
           let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf1 with
           | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let i2 := Slice.len val1
-            if i2 > http3.MAX_PRIORITY_BYTES
-            then ok (core.result.Result.Err http3.Error.Priority)
-            else
-              let iter ←
-                SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-                  val1
-              let valid ← http3.Frame.emitter_loop0 iter true
-              if valid
-              then
-                let r2 ← http3.PriorityUpdate.emitter p bytes
-                let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                match cf2 with
-                | core.ops.control_flow.ControlFlow.Continue s =>
-                  let s1 ←
-                    fictionet_codec.parse.Seq.new val
-                      (http3.PutPayload.PriorityUpdate s)
-                  ok (core.result.Result.Ok s1)
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
-                    fictionet_proto_quic.quic.varint.PutInteger
-                    fictionet_proto_quic.quic.varint.PutInteger)
-                    http3.PutPayload) (core.convert.FromSame http3.Error)
-                    residual
-              else ok (core.result.Result.Err http3.Error.Priority)
+            let iter ←
+              SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+                val1
+            let valid ← http3.Frame.emitter_loop0 iter true
+            if valid
+            then
+              let r2 ← http3.PriorityUpdate.emitter p bytes
+              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+              match cf2 with
+              | core.ops.control_flow.ControlFlow.Continue s =>
+                let s1 ←
+                  fictionet_codec.parse.Seq.new val
+                    (http3.PutPayload.PriorityUpdate s)
+                ok (core.result.Result.Ok s1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  (fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
+                  fictionet_proto_quic.quic.varint.PutInteger
+                  fictionet_proto_quic.quic.varint.PutInteger)
+                  http3.PutPayload) (core.convert.FromSame http3.Error)
+                  residual
+            else ok (core.result.Result.Err http3.Error.Priority)
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               (fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
@@ -256,32 +251,28 @@ def http3.Frame.emitter
           let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf1 with
           | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let i2 := Slice.len val1
-            if i2 > http3.MAX_PRIORITY_BYTES
-            then ok (core.result.Result.Err http3.Error.Priority)
-            else
-              let iter ←
-                SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-                  val1
-              let valid ← http3.Frame.emitter_loop1 iter true
-              if valid
-              then
-                let r2 ← http3.PriorityUpdate.emitter p bytes
-                let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                match cf2 with
-                | core.ops.control_flow.ControlFlow.Continue s =>
-                  let s1 ←
-                    fictionet_codec.parse.Seq.new val
-                      (http3.PutPayload.PriorityUpdate s)
-                  ok (core.result.Result.Ok s1)
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
-                    fictionet_proto_quic.quic.varint.PutInteger
-                    fictionet_proto_quic.quic.varint.PutInteger)
-                    http3.PutPayload) (core.convert.FromSame http3.Error)
-                    residual
-              else ok (core.result.Result.Err http3.Error.Priority)
+            let iter ←
+              SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+                val1
+            let valid ← http3.Frame.emitter_loop1 iter true
+            if valid
+            then
+              let r2 ← http3.PriorityUpdate.emitter p bytes
+              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+              match cf2 with
+              | core.ops.control_flow.ControlFlow.Continue s =>
+                let s1 ←
+                  fictionet_codec.parse.Seq.new val
+                    (http3.PutPayload.PriorityUpdate s)
+                ok (core.result.Result.Ok s1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  (fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
+                  fictionet_proto_quic.quic.varint.PutInteger
+                  fictionet_proto_quic.quic.varint.PutInteger)
+                  http3.PutPayload) (core.convert.FromSame http3.Error)
+                  residual
+            else ok (core.result.Result.Err http3.Error.Priority)
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               (fictionet_codec.parse.Seq (fictionet_codec.parse.Seq

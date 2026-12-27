@@ -74,9 +74,6 @@ structure http3.ReadPriority where
   «at» : http3.DictAt
   site : http3.Site
   key : Std.U8
-  members : Std.Usize
-  items : Std.Usize
-  used : Std.Usize
   value : http3.Priority
 
 end fictionet_proto_http3

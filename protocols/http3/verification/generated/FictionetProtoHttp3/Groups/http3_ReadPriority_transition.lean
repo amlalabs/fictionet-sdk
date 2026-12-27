@@ -201,7 +201,9 @@ def http3.ReadPriority.transition
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Bool (core.convert.FromSame http3.Error) residual
       ok (r1, self1)
-  | http3.DictAt.InnerSpace => http3.ReadPriority.inner_space_byte self byte
+  | http3.DictAt.InnerSpace =>
+    let (b, self1) ← http3.ReadPriority.inner_space_byte self byte
+    ok (core.result.Result.Ok b, self1)
   | http3.DictAt.AfterItem =>
     match byte with
     | 59#uscalar =>

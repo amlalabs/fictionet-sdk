@@ -32,9 +32,6 @@ def http3.Priority.parser : Result http3.ReadPriority := do
       «at» := http3.DictAt.Start,
       site := http3.Site.Member,
       key := 0#u8,
-      members := 0#usize,
-      items := 0#usize,
-      used := 0#usize,
       value := http3.Priority.EMPTY
     }
 

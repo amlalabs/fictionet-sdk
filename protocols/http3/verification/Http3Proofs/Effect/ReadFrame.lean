@@ -89,7 +89,6 @@ theorem begin_eq (s : http3.ReadFrame) (H : http3.FrameHeader) :
   obtain ⟨lim⟩ := local_limit_eq H.kind.value
   have ho := lim.eq
   have h4 := lim.on_settings
-  have hp := lim.on_priority
   have hn := lim.on_other
   have hz := len_zero H
   unfold http3.ReadFrame.begin begun atOf
@@ -102,21 +101,8 @@ theorem begin_eq (s : http3.ReadFrame) (H : http3.FrameHeader) :
     simp only [lit 4 4#u64 rfl t4]
     refine ⟨fun h => ?_, fun h hn0 => ?_, fun h hz0 hid => ?_, fun h hz0 hid => ?_⟩ <;>
       begin_lit
-  by_cases tp : H.kind.value.val = 984832 ∨ H.kind.value.val = 984833
-  · obtain ⟨l, hl_eq, hl⟩ := hp tp
-    rw [hl_eq]
-    rcases tp with tp | tp
-    · simp only [lit _ 984832#u64 rfl tp]
-      refine ⟨fun h => ?_, fun h hn0 => ?_, fun h hz0 hid => ?_, fun h hz0 hid => ?_⟩ <;>
-        begin_lit
-    · simp only [lit _ 984833#u64 rfl tp]
-      refine ⟨fun h => ?_, fun h hn0 => ?_, fun h hz0 hid => ?_, fun h hz0 hid => ?_⟩ <;>
-        begin_lit
-  have hq1 : H.kind.value.val ≠ 984832 := fun h => tp (Or.inl h)
-  have hq2 : H.kind.value.val ≠ 984833 := fun h => tp (Or.inr h)
-  rw [hn t4 hq1 hq2]
-  have hnl : ¬ OverLimit H.kind.value.val H.length.value.val := by
-    simp [OverLimit, t4, hq1, hq2]
+  rw [hn t4]
+  have hnl : ¬ OverLimit H.kind.value.val H.length.value.val := by simp [OverLimit, t4]
   refine ⟨fun h => absurd h hnl, ?_⟩
   simp only [hnl, not_false_eq_true, forall_const]
   by_cases t3 : H.kind.value.val = 3
@@ -130,6 +116,12 @@ theorem begin_eq (s : http3.ReadFrame) (H : http3.FrameHeader) :
     refine ⟨fun hn0 => ?_, fun hz0 hid => ?_, fun hz0 hid => ?_⟩ <;> begin_lit
   by_cases t13 : H.kind.value.val = 13
   · simp only [lit 13 13#u64 rfl t13]
+    refine ⟨fun hn0 => ?_, fun hz0 hid => ?_, fun hz0 hid => ?_⟩ <;> begin_lit
+  by_cases hq1 : H.kind.value.val = 984832
+  · simp only [lit _ 984832#u64 rfl hq1]
+    refine ⟨fun hn0 => ?_, fun hz0 hid => ?_, fun hz0 hid => ?_⟩ <;> begin_lit
+  by_cases hq2 : H.kind.value.val = 984833
+  · simp only [lit _ 984833#u64 rfl hq2]
     refine ⟨fun hn0 => ?_, fun hz0 hid => ?_, fun hz0 hid => ?_⟩ <;> begin_lit
   have hnid : ¬ IdType H.kind.value.val := by simp [IdType, t3, t5, t7, t13, hq1, hq2]
   have ht4 : ¬ IdType 4 := by decide

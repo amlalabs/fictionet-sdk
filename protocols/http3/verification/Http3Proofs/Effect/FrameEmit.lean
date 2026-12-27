@@ -316,8 +316,6 @@ theorem frame_emitter_inv_priority (f : http3.Frame) (p : http3.PriorityUpdate) 
     · simp [ho, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
         residual_flaw] at he
     simp only [ho, core.option.Option.ok_or, Library.result_branch_ok, bind_ok] at he
-    split at he
-    · simp at he
     obtain ⟨iter, -, he⟩ := bind_ok_inv he
     obtain ⟨valid, -, he⟩ := bind_ok_inv he
     split at he

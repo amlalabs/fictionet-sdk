@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoHttp3.Groups.http3_MAX_SETTINGS
-public import FictionetProtoHttp3.Groups.http3_MAX_PRIORITY_BYTES
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,14 +26,6 @@ def http3.local_limit (kind : Std.U64) : Result (Option Std.U64) := do
   | 4#uscalar =>
     let i ← http3.MAX_SETTINGS_BYTES
     let i1 ← lift (UScalar.cast .U64 i)
-    ok (some i1)
-  | 984832#uscalar =>
-    let i ← lift (UScalar.cast .U64 http3.MAX_PRIORITY_BYTES)
-    let i1 ← i + 8#u64
-    ok (some i1)
-  | 984833#uscalar =>
-    let i ← lift (UScalar.cast .U64 http3.MAX_PRIORITY_BYTES)
-    let i1 ← i + 8#u64
     ok (some i1)
   | _ => ok none
 

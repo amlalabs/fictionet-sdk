@@ -4,8 +4,7 @@ set_option autoImplicit false
 
 /-! # Pure frame-type classifications and helpers (RFC 9114 section 7)
 
-The translated function effect lemmas for `local_limit`, `allowed_length`,
-`MAX_PRIORITY_BYTES`, and `FrameAt.eq` live in `Http3Proofs/Effect/Kinds.lean`. -/
+The translated function effect lemmas for `local_limit`, `allowed_length`, and `FrameAt.eq` live in `Http3Proofs/Effect/Kinds.lean`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_quic fictionet_proto_http3 Wire
@@ -32,9 +31,9 @@ HTTP/2 or RFC 9218's `PRIORITY_UPDATE`. -/
 def Unknown (t : Nat) : Prop := 9 < t ∧ t ≠ 13 ∧ t ≠ 984832 ∧ t ≠ 984833
 
 /-- The payload the reader keeps no room for (section 7.2.4.1 leaves the
-size of SETTINGS to the receiver; RFC 9218 bounds `PRIORITY_UPDATE`). -/
+size of SETTINGS to the receiver). -/
 def OverLimit (t len : Nat) : Prop :=
-  (t = 4 ∧ 2048 < len) ∨ ((t = 984832 ∨ t = 984833) ∧ 4104 < len)
+  t = 4 ∧ 2048 < len
 
 instance (t len : Nat) : Decidable (OverLimit t len) := by unfold OverLimit; infer_instance
 
@@ -43,7 +42,6 @@ structure LocalLimitResult (k : U64) where
   opt : Option U64
   eq : http3.local_limit k = ok opt
   on_settings : k.val = 4 → ∃ l : U64, opt = some l ∧ l.val = 2048
-  on_priority : k.val = 984832 ∨ k.val = 984833 → ∃ l : U64, opt = some l ∧ l.val = 4104
-  on_other : k.val ≠ 4 → k.val ≠ 984832 → k.val ≠ 984833 → opt = none
+  on_other : k.val ≠ 4 → opt = none
 
 end Http3Rfc.Kinds

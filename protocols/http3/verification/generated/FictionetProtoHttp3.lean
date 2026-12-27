@@ -4,9 +4,6 @@ public import FictionetProtoHttp3.Groups.http3_MAX_VARINT
 public import FictionetProtoHttp3.Groups.http3_MAX_FRAME_HEADER
 public import FictionetProtoHttp3.Groups.http3_MAX_SETTINGS
 public import FictionetProtoHttp3.Groups.http3_MAX_STREAM_HEADER
-public import FictionetProtoHttp3.Groups.http3_MAX_PRIORITY_BYTES
-public import FictionetProtoHttp3.Groups.http3_MAX_PRIORITY_MEMBERS
-public import FictionetProtoHttp3.Groups.http3_MAX_PRIORITY_ITEMS
 public import FictionetProtoHttp3.Groups.http3_frame_type_DATA
 public import FictionetProtoHttp3.Groups.http3_frame_type_HEADERS
 public import FictionetProtoHttp3.Groups.http3_frame_type_CANCEL_PUSH
