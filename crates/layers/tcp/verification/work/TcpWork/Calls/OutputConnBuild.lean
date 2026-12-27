@@ -16,7 +16,7 @@ theorem output.Conn.build.work {B : Type _} {E : Type _}
     (i1 : core.convert.AsRef B (Slice Std.U8)) (i2 : core.convert.AsMut B (Slice Std.U8))
     (i3 : core.convert.AsRef E (Slice assemble.Run)) (i4 : core.convert.AsMut E (Slice assemble.Run))
     (self : conn.Conn B E) (plan : output.Plan) :
-    Bounded (output.Conn.build i1 i2 i3 i4 self plan) (80 + 8 * self.early.len.val) := by
+    Bounded (output.Conn.build i1 i2 i3 i4 self plan) (79 + 8 * self.early.len.val) := by
   unfold output.Conn.build
   bound_done
 
