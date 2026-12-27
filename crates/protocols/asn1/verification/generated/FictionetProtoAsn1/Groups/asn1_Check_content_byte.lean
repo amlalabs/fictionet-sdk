@@ -34,7 +34,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Check}::content_byte]:
-    Source: 'crates/protocols/asn1/src/asn1.rs' -/
+    Source: 'protocols/asn1/src/asn1.rs' -/
 def asn1.Check.content_byte
   (self : asn1.Check) (byte : Std.U8) (rules : asn1.Rules) :
   Result ((core.result.Result Unit asn1.Error) × asn1.Check)
@@ -52,6 +52,7 @@ def asn1.Check.content_byte
                  ok (r, self)
   | 5#uscalar => ok (core.result.Result.Err asn1.Error.Null, self)
   | 6#uscalar => asn1.Check.oid_byte self byte
+  | 13#uscalar => asn1.Check.oid_byte self byte
   | 12#uscalar => asn1.Check.utf8 self byte
   | 18#uscalar =>
     let i ← lift (core.convert.num.FromU32U8.from byte)

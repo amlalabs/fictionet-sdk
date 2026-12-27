@@ -197,12 +197,12 @@ impl Tag {
                 return Err(Error::Tag);
             }
             if self.constructed
-                && (matches!(self.number, 1 | 2 | 5 | 6 | 10)
+                && (matches!(self.number, 1 | 2 | 5 | 6 | 9 | 10 | 13)
                     || rules == Rules::Der && self.string())
             {
                 return Err(Error::Constructed);
             }
-            if !self.constructed && matches!(self.number, 16 | 17) {
+            if !self.constructed && matches!(self.number, 8 | 11 | 16 | 17) {
                 return Err(Error::Primitive);
             }
         }
@@ -597,7 +597,7 @@ impl Check {
             2 | 10 => integer_byte(self.count, self.first, byte),
             3 => bits_byte(self.count, byte),
             5 => Err(Error::Null),
-            6 => self.oid_byte(byte),
+            6 | 13 => self.oid_byte(byte),
             12 => self.utf8(byte),
             18 => text_byte(is_numeric(u32::from(byte))),
             19 => text_byte(is_printable(u32::from(byte))),
@@ -902,7 +902,7 @@ impl Check {
             1 => boolean_finish(self.count),
             2 | 10 => integer_finish(self.count),
             3 => bits_finish(self.count, self.first, self.last, rules),
-            6 => oid_finish(self.count, self.continued),
+            6 | 13 => oid_finish(self.count, self.continued),
             12 => text_finish(self.digits == 0),
             28 | 30 => text_finish((self.digits == 0) & !self.escape),
             23 | 24 => self.time_finish(rules),
@@ -2216,6 +2216,49 @@ mod tests {
             refused(element(Tag::GENERALIZED_TIME, text), Rules::Ber)?;
         }
         refused(element(Tag::UTC_TIME, b"161231185960-0500"), Rules::Ber)?;
+        Ok(())
+    }
+    #[test]
+    fn universal_encoding_forms_and_relative_oid_arcs_are_checked() -> Result<(), Error> {
+        let real = Tag::universal(9);
+        let relative_oid = Tag::universal(13);
+        let external = Tag::universal(8);
+        let embedded_pdv = Tag::universal(11);
+        for rules in [Rules::Ber, Rules::Der] {
+            for tag in [real.as_constructed(), relative_oid.as_constructed()] {
+                assert_eq!(
+                    element(tag, &[]).emitter(rules).err(),
+                    Some(Error::Constructed)
+                );
+                refused(element(tag, &[]), rules)?;
+            }
+            for tag in [external, embedded_pdv] {
+                assert_eq!(
+                    element(tag, &[]).emitter(rules).err(),
+                    Some(Error::Primitive)
+                );
+                refused(element(tag, &[]), rules)?;
+            }
+            roundtrip(element(real, &[]), rules)?;
+            roundtrip(element(external.as_constructed(), &[]), rules)?;
+            roundtrip(element(embedded_pdv.as_constructed(), &[]), rules)?;
+            for bad in [
+                &[][..],
+                &[0x80],
+                &[0x80, 0x00],
+                &[0x01, 0x80, 0x00],
+                &[0x01, 0x81],
+            ] {
+                assert_eq!(
+                    element(relative_oid, bad).emitter(rules).err(),
+                    Some(Error::Oid)
+                );
+                refused(element(relative_oid, bad), rules)?;
+            }
+            for good in [&[0x00][..], &[0x01, 0x81, 0x00], &[0x85, 0x47, 0x02]] {
+                roundtrip(element(relative_oid, good), rules)?;
+            }
+        }
         Ok(())
     }
 }

@@ -97,6 +97,7 @@ theorem finish_number_effect :
       | 10#uscalar => asn1.integer_finish s.count
       | 3#uscalar => asn1.bits_finish s.count s.first s.last .Der
       | 6#uscalar => asn1.oid_finish s.count s.continued
+      | 13#uscalar => asn1.oid_finish s.count s.continued
       | 12#uscalar => asn1.text_finish (s.digits = 0#u8)
       | 28#uscalar => asn1.text_finish ((s.digits = 0#u8) && (¬ s.escape))
       | 30#uscalar => asn1.text_finish ((s.digits = 0#u8) && (¬ s.escape))
