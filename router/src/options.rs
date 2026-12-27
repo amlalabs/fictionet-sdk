@@ -88,7 +88,8 @@ const fn fault_in(rest: &[u8]) -> usize {
         return 1;
     }
     if rest[0] != TIMESTAMP {
-        return 2;
+        let has_whole_addresses = rest[1] % 4 == 3;
+        return if has_whole_addresses { 2 } else { 1 };
     }
     let is_full = (rest[2] > rest[1]) & (rest[2] > 4);
     if is_full | !matches!(rest[3] & 15, 0 | 1 | 3) {
