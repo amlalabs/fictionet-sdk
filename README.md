@@ -343,8 +343,9 @@ them:
 - `lake build --wfail`: every proof, with warnings as errors.
 
 It needs a build directory. The first run builds Charon and Aeneas, at
-the versions the Lean package pins. `cargo xtask verify --help` lists
-every check.
+the versions the Lean package pins, with `rustup` and opam's `dune`. They
+stay in the repository's git folder, one build for all its worktrees.
+`cargo xtask verify --help` lists every check.
 
 ```sh
 CARGO_TARGET_DIR=<dir> cargo xtask verify
