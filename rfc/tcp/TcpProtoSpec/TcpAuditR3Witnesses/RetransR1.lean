@@ -387,7 +387,7 @@ theorem r3_m7_pos_keepalive :
     earliestOutstanding agreed (proj (r3m7PosKeepAliveTr.take 4)) = none ∧
     DeliveryReportOk ecfg agreed r3m7PosKeepAliveTr := by
   refine ⟨by decide +kernel, ?_⟩
-  refine ⟨?_, fun _ _ _ _ _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩
+  refine ⟨?_, fun _ _ _ _ _ _ expired => (noProbeTimeouts_absurd (by decide +kernel) expired).elim⟩
   intro i t hi j t' hresp hte
   dsimp only
   intro y hout _ _ _ _

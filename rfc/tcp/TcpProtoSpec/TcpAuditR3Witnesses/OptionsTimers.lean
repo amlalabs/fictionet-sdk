@@ -131,7 +131,7 @@ closing expiry satisfies `DeliveryReportOk` even with `.negativeAdvice` between
 `.timerExpired` and `.closed`. -/
 theorem h2_leadA_delivery_report_pos :
     DeliveryReportOk ecfg agreed leadAReportedTr := by
-  refine ⟨?_, fun _ _ _ _ _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩
+  refine ⟨?_, fun _ _ _ _ _ _ expired => (noProbeTimeouts_absurd (by decide +kernel) expired).elim⟩
   intro i t hi _ _ _ _ _ _ _ _ _ _
   have hlt : i < 9 := (List.getElem?_eq_some_iff.1 hi).1
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 by omega) with

@@ -525,7 +525,7 @@ theorem claude_m13_pos :
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hi
   · refine ⟨?_, ⟨fun _ _ _ sent probe => (by
         rw [isWindowProbe_of_noWindowProbes (by decide +kernel) sent] at probe; cases probe),
-      fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩⟩
+      fun _ _ expired => (noProbeTimeouts_absurd (by decide +kernel) expired).elim⟩⟩
     have none : (prefixes m13PosTr).all (fun pe => match pe.2 with
         | .sent x _ => !retryAckForm agreed (proj pe.1) x.seg (owedReplies agreed (proj pe.1))
         | _ => true) = true := by decide +kernel
@@ -688,7 +688,7 @@ theorem claude_m4_minor_pos :
     DeliveryReportOk ecfg agreed m4PosShortUtTr ∧
     DeliveryReportOk ecfg agreed m4PosWithRepTr := by
   refine ⟨?_, ?_⟩
-  · refine ⟨?_, fun _ _ _ _ _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩
+  · refine ⟨?_, fun _ _ _ _ _ _ expired => (noProbeTimeouts_absurd (by decide +kernel) expired).elim⟩
     intro i t hi j te _ hte q y hy r2 hr2 hreach _
     have hlti : i < 4 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl | rfl <;> try cases hi
@@ -700,7 +700,7 @@ theorem claude_m4_minor_pos :
       decide +kernel
     rw [hr20] at hr2; cases hr2
     exact absurd hreach (by decide +kernel)
-  · refine ⟨?_, fun _ _ _ _ _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩
+  · refine ⟨?_, fun _ _ _ _ _ _ expired => (noProbeTimeouts_absurd (by decide +kernel) expired).elim⟩
     intro i t hi _ _ _ _ _ _ _ _ _ _ _
     have hlti : i < 5 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 by omega) with

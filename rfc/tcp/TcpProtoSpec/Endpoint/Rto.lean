@@ -153,39 +153,6 @@ def awaitingSynAck (a : Agreed) (p : List Event) : Bool :=
   taken per (2.2) rather than using (2.3).
 -/
 
-/-- The first sequence-occupying segment of a stall that had to wait for
-the layer below. Its start clock survives the eventual first send. -/
-structure DeferredSend where
-  time : Nat
-  seq : UInt32
-  syn : Bool
-  probe : Option Nat
-
-/-- The deferred start of the live stall, if each intervening observation
-left the same position to be sent or acknowledged. A probe of the closed
-window ends it: the segment waits for the window then, and its first send is
-its first transmission (RFC 9293 §3.8.3 (b), §3.8.6.1). -/
-def deferredRtoOrigin (a : Agreed) (tr : List (Entry Message)) : Option DeferredSend :=
-  (prefixes tr).foldl (fun previous (pre, e) =>
-    let q := proj pre
-    match e with
-    | .lowerDeferred t seq syn =>
-      if previous.isNone && (earliestOutstanding a q).isNone
-      then some ⟨t, seq, syn, if zeroWindowRegime a q then some t else none⟩
-      else previous
-    | .sent x _ => if isWindowProbe a pre x.seg then none else previous
-    | .wire (.closed _ _) => none
-    | .received r _ =>
-      let qAfter := proj (pre ++ [e])
-      let before := earliestOutstanding a q
-      if before.isSome && earliestOutstanding a qAfter != before then none
-      else if r.seg.header.flags.ack && r.d.action == .process &&
-          (zeroWindowRegime a q || zeroWindowRegime a qAfter) then
-        if before.isSome then none
-        else previous.map fun origin => { origin with time := r.t, probe := none }
-      else previous
-    | _ => previous) none
-
 /-- The first segment waiting for its retransmission timer, including a
 selected first segment that the layer below deferred. -/
 def earliestRtoPosition (a : Agreed) (tr : List (Entry Message)) : Option UInt32 :=

@@ -70,7 +70,7 @@ theorem early_end_refused : ∀ third ∈ [held, goes],
           obtain rfl : r2 = .timeoutsAndElapsed 4 180000 := Option.some.inj (limit.symm.trans (by decide +kernel))
           exact absurd over (by decide +kernel)
       | _ + 4 => omega
-    · exact noProbeExpired_absurd (by decide +kernel) expired
+    · exact noProbeTimeouts_absurd (by decide +kernel) expired
     · obtain rfl : ms = 10000 := Option.some.inj (set_.symm.trans (by decide +kernel))
       obtain rfl : y = 1000 := Option.some.inj (oldest.symm.trans (by decide +kernel))
       obtain rfl : f = 0 := Option.some.inj (since.symm.trans (by decide +kernel))

@@ -23,7 +23,7 @@ theorem wit_valid :
 
 theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by wit_at i h, ?_, fun i t h => by wit_at i h,
-    fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim,
+    fun _ _ expired => (noProbeTimeouts_absurd (by decide +kernel) expired).elim,
     fun i t y h => by wit_at i h, ?_, fun i t y h => by wit_at i h, ?_,
     fun i t h => by rcases h with h | h <;> wit_at i h, fun i t h => by wit_at i h⟩
   · intro i x m h ha

@@ -80,7 +80,7 @@ theorem early_end_refused : ∀ probe ∈ [octet, empty],
       match j with
       | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 => cases at_
       | _ + 9 => omega
-    · exact noProbeExpired_absurd (by decide +kernel) expired
+    · exact noProbeTimeouts_absurd (by decide +kernel) expired
     · exact absurd (expired_of_segment unanswered set_ oldest resent since over) (by decide +kernel)
     · exact absurd (expired_of_probes waits unanswered set_ since over) (by decide +kernel)
     · exact absurd on (by decide +kernel)

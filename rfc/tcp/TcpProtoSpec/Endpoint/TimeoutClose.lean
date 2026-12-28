@@ -108,7 +108,7 @@ def TimeoutCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message
         (thresholds cfg a q y).2 = some r2 ∧ reached a q y te r2 = true ∧
         (awaitingSynAck a (proj q) = true → ∀ f,
           ordinaryRtoStallSince a q y = some f → f + 180000 ≤ t)) ∨
-    (c = .timeout ∧ ∃ j te r2, inResponse tr j i = true ∧ tr[j]? = some (.probeExpired te) ∧
+    (c = .timeout ∧ ∃ j te r2, inResponse tr j i = true ∧ probeTimedOut a tr j te ∧
       let q := tr.take (j + 1)
       windowWaits a q = true ∧ windowProbesAnswered a q = false ∧
         (windowThresholds cfg q).2 = some r2 ∧ windowProbesReached a q te r2 = true) ∨

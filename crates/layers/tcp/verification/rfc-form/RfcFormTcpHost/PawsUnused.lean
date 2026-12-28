@@ -261,7 +261,15 @@ theorem log_rttPerRtt : RttPerRttOk (agreedStamps used) (log used) := by
     | (obtain ⟨y, _, out, _⟩ := hex
        rw [not_outstanding_of_eq _ (by cases used <;> decide +kernel)] at out; cases out)
 
+/-- The peer's window never closes: no segment probes it. -/
+theorem no_window_probe {j : Nat} {z : Tx} {n : SendMore} (sent : (log used)[j]? = some (.sent z n)) :
+    isWindowProbe (agreedStamps used) ((log used).take j) z.seg = false := by
+  log_at j sent
+  all_goals obtain ⟨rfl, rfl⟩ := sent
+  all_goals cases used <;> decide +kernel
+
 theorem log_r1 : R1Ok ecfg (agreedStamps used) (log used) := by
+  refine ⟨?_, fun i j x m z n _ _ sent _ probe => absurd ((no_window_probe used sent).symm.trans probe) Bool.false_ne_true⟩
   intro i j x m z n y hij hx hz _ hox _ hoz
   log_at i hx <;> log_at j hz
   all_goals obtain ⟨rfl, rfl⟩ := hx
@@ -271,7 +279,8 @@ theorem log_r1 : R1Ok ecfg (agreedStamps used) (log used) := by
     | exact absurd ⟨y, hox, hoz⟩ (no_occupied _ (fun y => occupies _ y = true) (by decide +kernel))
 
 theorem log_r2 : R2Ok ecfg (agreedStamps used) (log used) := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, fun j z n sent probe =>
+    absurd ((no_window_probe used sent).symm.trans probe) Bool.false_ne_true, ?_⟩
   · intro j z n hz _ y _ hout
     log_at j hz
     all_goals obtain ⟨rfl, rfl⟩ := hz
@@ -287,6 +296,8 @@ theorem log_r2 : R2Ok ecfg (agreedStamps used) (log used) := by
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
     and_intros <;> dsimp only [RetryAckThresholdOk] <;>
       exact fun form => absurd form (by cases used <;> decide +kernel)
+  · intro i t h
+    rcases h with ⟨h, -⟩ | ⟨h, -⟩ <;> log_at i h
 
 theorem log_timeoutClose : TimeoutCloseOk ecfg (agreedStamps used) (log used) := by
   intro i t c hc h
@@ -503,7 +514,7 @@ theorem log_synRequiresOpen : SynRequiresOpenOk (agreedStamps used) (log used) :
   log_prefix_rule
 
 theorem log_userTimeout : UserTimeoutOk (agreedStamps used) (log used) :=
-  ⟨fun i t h => by log_at i h, fun i t h => by log_at i h⟩
+  ⟨fun i t h => by rcases h with h | h <;> log_at i h, fun i t h => by log_at i h⟩
 
 theorem log_reportSound : ReportSoundOk ecfg (agreedStamps used) (log used) := by
   intro i t r h

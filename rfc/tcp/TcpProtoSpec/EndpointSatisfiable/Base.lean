@@ -507,7 +507,7 @@ theorem wit_r1 : R1Ok ecfg agreed wit := by
 theorem wit_r2 : R2Ok ecfg agreed wit := by
   refine ⟨?_, ?_, ?_, fun _ _ _ sent probe => (by
       rw [isWindowProbe_of_noWindowProbes (by decide +kernel) sent] at probe; cases probe),
-    fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩
+    fun _ _ expired => (noProbeTimeouts_absurd (by decide +kernel) expired).elim⟩
   · intro j z n hz _ y _ hout
     wit_at j hz
     all_goals obtain ⟨rfl, rfl⟩ := hz

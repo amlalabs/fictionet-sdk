@@ -331,7 +331,7 @@ def R1Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
     (∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
       isWindowProbe a (tr.take k) w.seg = false) →
     (∃ k t, i < k ∧ k < j ∧ tr[k]? = some (.negativeAdvice t)) ∧
-    (∀ k₀ t₀, sameProbeStall a tr k₀ j → tr[k₀]? = some (.probeExpired t₀) →
+    (∀ k₀ t₀, sameProbeStall a tr k₀ j → probeTimedOut a tr k₀ t₀ →
       windowProbesReached a (tr.take (k₀ + 1)) t₀ (windowThresholds cfg (tr.take (k₀ + 1))).1 = true →
       reportsOn cfg (tr.take k₀) = true →
       ∃ k t, sameProbeStall a tr k j ∧
@@ -454,7 +454,7 @@ theorem r1Ok_snoc_nonSend (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry 
       have inside₀ := Nat.lt_trans earlier₀ retryBound
       rw [List.take_append_of_le_length (Nat.le_of_lt inside₀)] at enabled
       rw [List.take_append_of_le_length (Nat.succ_le_of_lt inside₀)] at hit₀
-      rw [List.getElem?_append_left inside₀] at timer₀
+      rw [probeTimedOut_append inside₀] at timer₀
       obtain ⟨k, t, continuity, hit, reported⟩ := reports k₀ t₀
         (sameProbeStall_of_take_eq a (tr ++ [e]) tr k₀ j retryPrefix stall₀) timer₀ hit₀ enabled
       have earlier : k < j := continuity.1
@@ -603,7 +603,7 @@ def R2Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
        | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ =>
          windowProbesReached a (tr.take j) z.t r2 = false) ∨
       windowProbesAnswered a (tr.take j) = true) ∧
-  (∀ i t, tr[i]? = some (.probeExpired t) → i + 1 < tr.length →
+  (∀ i t, probeTimedOut a tr i t → i + 1 < tr.length →
     ∀ r2, (windowThresholds cfg (tr.take i)).2 = some r2 →
     windowProbesReached a (tr.take (i + 1)) t r2 = true →
     windowProbesAnswered a (tr.take i) = false →
@@ -616,7 +616,7 @@ abbrev NoPendingR2Timeout (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry 
       ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 →
         r2ReachedAtTimeout a (tr.take i) y t r2 = true → probesAnswered a (proj (tr.take i)) = false →
         i + 1 < tr.length) ∧
-  (∀ i t, tr[i]? = some (.probeExpired t) →
+  (∀ i t, probeTimedOut a tr i t →
     ∀ r2, (windowThresholds cfg (tr.take i)).2 = some r2 →
     windowProbesReached a (tr.take (i + 1)) t r2 = true →
     windowProbesAnswered a (tr.take i) = false →
@@ -673,7 +673,7 @@ theorem R2Ok.snoc_nonStream {cfg a} {tr : List (Entry Message)} {e : Entry Messa
       cases probe
   · intro i t timer following r2 threshold hit unanswered
     have before : i < tr.length := by simpa using following
-    rw [List.getElem?_append_left before] at timer
+    rw [probeTimedOut_append before] at timer
     rw [List.take_append_of_le_length before.le] at threshold unanswered
     rw [List.take_append_of_le_length (Nat.succ_le_of_lt before)] at hit
     have next := responded.2 i t timer r2 threshold hit unanswered

@@ -641,8 +641,9 @@ deriving DecidableEq, Repr
   is owed.
 * `ecnHoldReleased t`: the one-segment ECN pacing hold expired before the
   pending first handoff's retransmission deadline (RFC 3168 §6.1.2).
-* `lowerDeferred t seq syn`: TCP handed its first sequence-occupying segment
-  to the next layer, which deferred delivery.
+* `lowerDeferred t seq syn`: TCP handed its first sequence-occupying segment,
+  or a probe of the closed window with none unanswered, to the next layer,
+  which deferred delivery. `seq` is the first position that waits.
 * `negativeAdvice t`: negative advice was passed to IP (RFC 9293 §3.8.3 (b)).
 * `sourceSelected t addr`: IP selected the local address `addr` (MUST-44).
 * `interfaceMtus t mtus`: IP reports the effective MTUs the interface uses,

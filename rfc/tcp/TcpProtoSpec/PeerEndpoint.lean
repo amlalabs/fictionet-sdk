@@ -201,7 +201,7 @@ theorem peerWit_r1 : R1Ok ecfg peerAgreed peerWit := by
 theorem peerWit_r2 : R2Ok ecfg peerAgreed peerWit := by
   refine ⟨?_, ?_, ?_, fun _ _ _ sent probe => (by
       rw [isWindowProbe_of_noWindowProbes (by decide +kernel) sent] at probe; cases probe),
-    fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩
+    fun _ _ expired => (noProbeTimeouts_absurd (by decide +kernel) expired).elim⟩
   · intro j z n hz _ y _ hout
     peer_at j hz
     all_goals obtain ⟨rfl, rfl⟩ := hz
@@ -471,7 +471,7 @@ theorem peerWit_valid :
 
 theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by peer_at i h, ?_, fun i t h => by peer_at i h,
-    fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim,
+    fun _ _ expired => (noProbeTimeouts_absurd (by decide +kernel) expired).elim,
     fun i t y h => by peer_at i h, ?_, fun i t y h => by peer_at i h, ?_,
     fun i t h => by rcases h with h | h <;> peer_at i h, fun i t h => by peer_at i h⟩
   · intro i x m h ha

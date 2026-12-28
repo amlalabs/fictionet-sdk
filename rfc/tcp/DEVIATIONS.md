@@ -791,7 +791,8 @@ Kinds:
   no octet the peer refused is left to send again. Its timer (`probeExpired`)
   first runs one RTO and doubles up to the RTO's ceiling (SHLD-29, SHLD-30).
   R1, R2 and the user timeout count the unanswered probes as they count
-  retransmissions (`windowProbes`); while the peer answers them the connection
+  retransmissions, from the time the first one went or was put off by the
+  layer below (`windowProbes`); while the peer answers them the connection
   stays open (MUST-37). Text or a FIN sent before the window closed is still
   sent again by the retransmission timer. Keep-alives wait while text or a
   FIN waits on the closed window, and the first FIN waits for an open window.

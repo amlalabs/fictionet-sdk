@@ -160,7 +160,7 @@ def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List 
     ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 → r2ReachedAtTimeout a (tr.take i) y t r2 = true →
     probesAnswered a (proj (tr.take i)) = false →
     i + 1 < tr.length) ∧
-  (∀ i t, tr[i]? = some (.probeExpired t) →
+  (∀ i t, probeTimedOut a tr i t →
     ∀ r2, (windowThresholds cfg (tr.take i)).2 = some r2 →
     windowProbesReached a (tr.take (i + 1)) t r2 = true →
     windowProbesAnswered a (tr.take i) = false →

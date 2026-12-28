@@ -50,7 +50,7 @@ def DeliveryReportOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Messa
     reportsOn cfg (tr.take i) = true →
     ∃ k t', k < i ∧ tr[k]? = some (.report t' .excessiveRetransmission)) ∧
   (∀ i t, tr[i]? = some (.wire (.closed t .timeout)) →
-    ∀ j te, inResponse tr j i = true → tr[j]? = some (.probeExpired te) →
+    ∀ j te, inResponse tr j i = true → probeTimedOut a tr j te →
     let q := tr.take (j + 1)
     ∀ r2, (windowThresholds cfg q).2 = some r2 →
     windowProbesReached a q te r2 = true →

@@ -189,7 +189,7 @@ theorem ut_early_close_neg : ¬ TimeoutCloseOk ecfg agreed utEndedEarlyTr := by
   · have bound : j < 5 := (List.getElem?_eq_some_iff.1 timer).1
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
       rfl | rfl | rfl | rfl | rfl <;> cases timer
-  · exact (noProbeExpired_absurd (by decide +kernel) expired).elim
+  · exact (noProbeTimeouts_absurd (by decide +kernel) expired).elim
   · obtain rfl : y = 5000 := Option.some.inj (hy.symm.trans (by decide +kernel))
     rcases hcond with hrel | hcnt
     · exact absurd hrel (by decide +kernel)

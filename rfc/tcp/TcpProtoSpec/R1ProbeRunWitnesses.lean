@@ -90,7 +90,7 @@ theorem second_run_untold : ¬ R1Ok ecfgR agreed secondUntold := by
       ⟨by decide, by decide +kernel, by
         intro l r m from_ within heard
         interval_cases l <;> cases heard⟩
-      rfl (by decide +kernel) (by decide +kernel)
+      (.inl ⟨rfl, by decide +kernel⟩) (by decide +kernel) (by decide +kernel)
   have first : k = 9 := by
     interval_cases k <;> first | rfl | cases told
   subst first

@@ -139,7 +139,7 @@ private theorem no_timeout_close (tr : List (Entry Unit)) (i t : Nat)
       reached agreed (tr.take (j + 1)) y te r2 = false)
     (hut : userTimeoutNow (tr.take i) = none)
     (hout : earliestOutstanding agreed (proj (tr.take i)) ≠ none)
-    (hprobe : noProbeExpired tr = true) :
+    (hprobe : noProbeTimeouts agreed tr = true) :
     ¬ TimeoutCloseOk ecfgR agreed tr := by
   intro h
   rcases h i t .timeout (Or.inl rfl) hi with
@@ -147,7 +147,7 @@ private theorem no_timeout_close (tr : List (Entry Unit)) (i t : Nat)
     ⟨-, -, ms, y, f, hms, -⟩ | ⟨-, -, -, ms, f, hms, -⟩ | ⟨-, hnone, -⟩
   · rw [hexp j te y r2 hres hj hy hth] at hre
     cases hre
-  · exact (noProbeExpired_absurd hprobe hj).elim
+  · exact (noProbeTimeouts_absurd hprobe hj).elim
   · rw [hut] at hms
     cases hms
   · rw [hut] at hms
@@ -254,7 +254,7 @@ theorem r2_500ms_fourth_timeout_r2_ok :
          exact absurd hre (by decide +kernel))
   · refine ⟨?_, ⟨fun _ _ _ sent probe => (by
         rw [isWindowProbe_of_noWindowProbes (by decide +kernel) sent] at probe; cases probe),
-      fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩⟩
+      fun _ _ expired => (noProbeTimeouts_absurd (by decide +kernel) expired).elim⟩⟩
     have none : (prefixes r2PosTr).all (fun pe => match pe.2 with
         | .sent x _ => !retryAckForm agreed (proj pe.1) x.seg (owedReplies agreed (proj pe.1))
         | _ => true) = true := by decide +kernel

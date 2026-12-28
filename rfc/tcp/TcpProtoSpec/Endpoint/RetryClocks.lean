@@ -96,6 +96,14 @@ theorem deferredRtoOrigin_snoc_lowerDeferred (a : Agreed) (tr : List (Entry Mess
   simp only [horigin, hflight]
   rfl
 
+/-- A segment that waits already keeps its start. With the window closed the clock of the probes starts too. -/
+theorem deferredRtoOrigin_snoc_putOff_again (a : Agreed) (tr : List (Entry Message)) {origin : DeferredSend}
+    (t : Nat) (y : UInt32) (syn : Bool) (waiting : deferredRtoOrigin a tr = some origin) :
+    deferredRtoOrigin a (tr ++ [.lowerDeferred t y syn]) =
+      some { origin with probe := origin.probe.or (if zeroWindowRegime a (proj tr) then some t else none) } := by
+  unfold deferredRtoOrigin at *
+  rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil, waiting]
+
 /-- Initially deferring an occupying segment starts the stall even though
 the TCP sending state still has no octet outstanding. -/
 theorem earliestRtoPosition_snoc_lowerDeferred (a : Agreed) (tr : List (Entry Message))

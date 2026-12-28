@@ -90,7 +90,7 @@ def R2LongOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
       (transmissions a q y).2 = some f → userTimeoutNow q = none →
       f + 100000 ≤ t) ∧
   (∀ i t, tr[i]? = some (.wire (.closed t .timeout)) →
-    ∀ j te, inResponse tr j i = true → tr[j]? = some (.probeExpired te) →
+    ∀ j te, inResponse tr j i = true → probeTimedOut a tr j te →
     let q := tr.take (j + 1)
     ∀ f, (windowProbes a q).2.2 = some f → userTimeoutNow q = none →
       f + 100000 ≤ t)
