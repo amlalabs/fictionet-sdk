@@ -29,8 +29,7 @@ theorem ipEvolvedStep_routedWrap4_of_replay
     (longest : LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 req.destination)
       st.q.aged (sg4.map UScalar.bv))
     (redirBound : ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) →
-      st.q.paths.route (redirectPathKey rs rd rt) =
-        some ⟨redirectPathKey rs rd rt, natBytes 4 rg.val⟩)
+      (st.q.paths.route (redirectPathKey rs rd rt)).map (·.gateway) = some (natBytes 4 rg.val))
     (replay : StaticRouteSendReplay4
       (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 none) address)
       st.q redir (.send4 now clock req (.sent hop [dg]) [fr] .sent) q')

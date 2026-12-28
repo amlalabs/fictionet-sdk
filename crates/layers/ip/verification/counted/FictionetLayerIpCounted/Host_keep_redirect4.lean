@@ -3,7 +3,7 @@ module
 public import FictionetLayerIp.Groups.Host_keep_redirect4
 import all FictionetLayerIp.Groups.Host_keep_redirect4
 public import FictionetLayerIpCounted.Host_is_direct4_loop
-public import FictionetLayerIpCounted.Host_next_hop4_for_at
+public import FictionetLayerIpCounted.Host_routes4_by
 public import FictionetLayerIpCounted.Host_sends_from4
 public import FictionetLayerIpCounted.v4_broadcast_hop4
 public import FictionetLayerIpCounted.v4_on_arrival_net_loop
@@ -54,36 +54,26 @@ def Host.keep_redirect4
           if b3
           then _root_.Counted.C.pure self
           else
-            let o ←
-              Host.next_hop4_for_at memoryMemoryInst self r.source
-                r.destination r.tos now
-            let same ←
-              match r.router with
-              | none => _root_.Counted.C.pure false
-              | some before =>
-                match o with
-                | none => _root_.Counted.C.pure false
-                | some after =>
-                  if before = after
-                  then
-                    counted_do
-                    let b4 ←
-                      Host.is_direct4 memoryMemoryInst self r.source
-                        r.destination
-                    _root_.Counted.C.pure (Bool.not b4)
-                  else _root_.Counted.C.pure false
-            if same
+            let b4 ←
+              Host.routes4_by memoryMemoryInst self r.router r.destination now
+            if b4
             then
-              _root_.Counted.C.pure
-                {
-                  self
-                    with
-                    redirect4_src := r.source,
-                    redirect4_dst := r.destination,
-                    redirect4_tos := r.tos,
-                    redirect4_set := true,
-                    redirect4_gw := r.gateway
-                }
+              let b5 ←
+                Host.is_direct4 memoryMemoryInst self r.source r.destination
+              if b5
+              then _root_.Counted.C.pure self
+              else
+                _root_.Counted.C.pure
+                  {
+                    self
+                      with
+                      redirect4_src := r.source,
+                      redirect4_dst := r.destination,
+                      redirect4_tos := r.tos,
+                      redirect4_set := true,
+                      redirect4_gw := r.gateway,
+                      redirect4_router := r.router
+                  }
             else _root_.Counted.C.pure self
       else _root_.Counted.C.pure self
     else _root_.Counted.C.pure self
@@ -105,7 +95,7 @@ theorem Host.keep_redirect4.up
   have := @fictionet_layer_ip.Counted.Host.sends_from4.up
   have := @fictionet_layer_ip.Counted.v4.on_arrival_net.up
   have := @fictionet_layer_ip.Counted.v4.broadcast_hop4.up
-  have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.up
+  have := @fictionet_layer_ip.Counted.Host.routes4_by.up
   have := @fictionet_layer_ip.Counted.Host.is_direct4.up
   unfold fictionet_layer_ip.Host.keep_redirect4 Host.keep_redirect4
   count_walk
@@ -127,7 +117,7 @@ theorem Host.keep_redirect4.down
   have := @fictionet_layer_ip.Counted.Host.sends_from4.down
   have := @fictionet_layer_ip.Counted.v4.on_arrival_net.down
   have := @fictionet_layer_ip.Counted.v4.broadcast_hop4.down
-  have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.down
+  have := @fictionet_layer_ip.Counted.Host.routes4_by.down
   have := @fictionet_layer_ip.Counted.Host.is_direct4.down
   unfold fictionet_layer_ip.Host.keep_redirect4 Host.keep_redirect4
   count_walk

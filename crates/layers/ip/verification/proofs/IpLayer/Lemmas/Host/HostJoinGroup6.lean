@@ -46,6 +46,7 @@ structure HostAdd4Post
   path_mtu_eq : pathMtuState h' = pathMtuState h
   redirect4_set_eq : h'.redirect4_set = h.redirect4_set
   redirect4_gw_eq : h'.redirect4_gw = h.redirect4_gw
+  redirect4_router_eq : h'.redirect4_router = h.redirect4_router
   groups4_len_eq : h'.groups4_len = h.groups4_len
   groups6_len_eq : h'.groups6_len = h.groups6_len
   groups4_eq : h'.groups4 = h.groups4
@@ -71,7 +72,7 @@ theorem host_add4_spec
       { run := ?_, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl,
         last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, payload_max_eq := rfl,
         routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
-        path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, groups4_len_eq := rfl,
+        path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, redirect4_router_eq := rfl, groups4_len_eq := rfl,
         groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl, ident4_eq := rfl, acquiring4_eq := rfl,
         added := fun hc => Bool.noConfusion hc }⟩
     rw [IpEffect.add4_eq, hmut, bind_ok]
@@ -113,7 +114,7 @@ theorem host_add4_spec
         { run := by rw [hrun]; rfl, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl,
           last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
           payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl,
-          want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl,
+          want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, redirect4_router_eq := rfl,
           groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
           ident4_eq := rfl, acquiring4_eq := rfl, added := fun hc => Bool.noConfusion hc }⟩
     | true =>
@@ -121,7 +122,7 @@ theorem host_add4_spec
           { run := by rw [hrun]; rfl, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl,
             last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, payload_max_eq := rfl,
             routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
-            path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, groups4_len_eq := rfl,
+            path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, redirect4_router_eq := rfl, groups4_len_eq := rfl,
             groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl, ident4_eq := rfl, acquiring4_eq := rfl,
             added := fun _ => ⟨s4', hback s4' hlen', by show i1.val ≤ s4'.length; omega, ?_⟩ }⟩
       rw [hi1v, hval']
@@ -171,6 +172,7 @@ structure HostAdd6Frame
   path_mtu_eq : pathMtuState h' = pathMtuState h
   redirect4_set_eq : h'.redirect4_set = h.redirect4_set
   redirect4_gw_eq : h'.redirect4_gw = h.redirect4_gw
+  redirect4_router_eq : h'.redirect4_router = h.redirect4_router
   groups4_len_eq : h'.groups4_len = h.groups4_len
   groups6_len_eq : h'.groups6_len = h.groups6_len
   groups4_eq : h'.groups4 = h.groups4
@@ -217,7 +219,7 @@ theorem host_add6_readback_spec
           { config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl, last4_eq := rfl,
             last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
             payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl,
-            want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl,
+            want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, redirect4_router_eq := rfl,
             groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
             redir_eq := rfl, refused_len := (fun _ => rfl), added := fun hc => Bool.noConfusion hc },
         shape := rfl, readback := fun _ => ⟨s6, hs6, heq⟩ }⟩
@@ -232,7 +234,7 @@ theorem host_add6_readback_spec
             { config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl, last4_eq := rfl,
               last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
               payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl,
-              want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl,
+              want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, redirect4_router_eq := rfl,
               groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
               redir_eq := rfl, refused_len := (fun _ => rfl), added := fun hc => Bool.noConfusion hc },
           shape := rfl, readback := fun _ => ⟨s6, hback s6 rfl, heq⟩ }⟩
@@ -259,7 +261,7 @@ theorem host_add6_readback_spec
               { config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl, last4_eq := rfl,
                 last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
                 payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl,
-                want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl,
+                want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, redirect4_router_eq := rfl,
                 groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
                 redir_eq := rfl, refused_len := (fun hb => Bool.noConfusion hb),
                 added := fun _ => ⟨s6', hback s6' hlen', by show i1.val ≤ s6'.length; omega, ?_⟩ },
@@ -350,6 +352,7 @@ structure HostAdd6Post
   path_mtu_eq : pathMtuState h' = pathMtuState h
   redirect4_set_eq : h'.redirect4_set = h.redirect4_set
   redirect4_gw_eq : h'.redirect4_gw = h.redirect4_gw
+  redirect4_router_eq : h'.redirect4_router = h.redirect4_router
   groups4_len_eq : h'.groups4_len = h.groups4_len
   groups6_len_eq : h'.groups6_len = h.groups6_len
   groups4_eq : h'.groups4 = h.groups4
@@ -376,7 +379,7 @@ theorem host_add6_spec
       payload_max_eq := hframe.payload_max_eq, routes4_len_eq := hframe.routes4_len_eq,
       routes6_len_eq := hframe.routes6_len_eq, now_eq := hframe.now_eq,
       want_wake_eq := hframe.want_wake_eq, path_mtu_eq := hframe.path_mtu_eq,
-      redirect4_set_eq := hframe.redirect4_set_eq, redirect4_gw_eq := hframe.redirect4_gw_eq,
+      redirect4_set_eq := hframe.redirect4_set_eq, redirect4_gw_eq := hframe.redirect4_gw_eq, redirect4_router_eq := hframe.redirect4_router_eq,
       groups4_len_eq := hframe.groups4_len_eq, groups6_len_eq := hframe.groups6_len_eq,
       groups4_eq := hframe.groups4_eq, groups6_eq := hframe.groups6_eq,
       ident4_eq := by simpa only using congrArg Host.ident4 hstatePost.shape, acquiring4_eq := by simpa only using congrArg Host.acquiring4 hstatePost.shape,
@@ -418,6 +421,7 @@ structure HostJoinGroup4Post
   path_mtu_eq : pathMtuState h' = pathMtuState h
   redirect4_set_eq : h'.redirect4_set = h.redirect4_set
   redirect4_gw_eq : h'.redirect4_gw = h.redirect4_gw
+  redirect4_router_eq : h'.redirect4_router = h.redirect4_router
   groups6_len_eq : h'.groups6_len = h.groups6_len
   groups6_eq : h'.groups6 = h.groups6
   /-- At most 8 IPv4 groups are joined. -/
@@ -528,7 +532,7 @@ theorem host_join_group4_spec
         v6_len_eq := rfl, last4_eq := rfl, last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl,
         icmp_eq := rfl, payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl,
         now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl,
-        redirect4_gw_eq := rfl, groups6_len_eq := rfl, groups6_eq := rfl, groups4_len_le := hi1_le,
+        redirect4_gw_eq := rfl, redirect4_router_eq := rfl, groups6_len_eq := rfl, groups6_eq := rfl, groups4_len_le := hi1_le,
         ident4_eq := rfl, acquiring4_eq := rfl, joined := fun hb => ?_ }⟩
   · unfold Host.join_group4
     simp only [lift, Array.to_slice_mut, bind_ok]
@@ -575,6 +579,7 @@ structure HostJoinGroup6Post
   path_mtu_eq : pathMtuState h' = pathMtuState h
   redirect4_set_eq : h'.redirect4_set = h.redirect4_set
   redirect4_gw_eq : h'.redirect4_gw = h.redirect4_gw
+  redirect4_router_eq : h'.redirect4_router = h.redirect4_router
   groups4_len_eq : h'.groups4_len = h.groups4_len
   groups4_eq : h'.groups4 = h.groups4
   /-- At most 8 IPv6 groups are joined. -/
@@ -603,7 +608,7 @@ theorem host_join_group6_spec
         v6_len_eq := rfl, last4_eq := rfl, last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl,
         icmp_eq := rfl, payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl,
         now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl,
-        redirect4_gw_eq := rfl, groups4_len_eq := rfl, groups4_eq := rfl, groups6_len_le := hle,
+        redirect4_gw_eq := rfl, redirect4_router_eq := rfl, groups4_len_eq := rfl, groups4_eq := rfl, groups6_len_le := hle,
         ident4_eq := rfl, acquiring4_eq := rfl,
         joined := fun no => Bool.noConfusion no }⟩
   have hrep : multicast.is_reportable_group6 group ⦃ r =>
@@ -704,7 +709,7 @@ theorem host_join_group6_spec
         v6_len_eq := rfl, last4_eq := rfl, last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl,
         icmp_eq := rfl, payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl,
         now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl,
-        redirect4_gw_eq := rfl, groups4_len_eq := rfl, groups4_eq := rfl, groups6_len_le := hi1_le,
+        redirect4_gw_eq := rfl, redirect4_router_eq := rfl, groups4_len_eq := rfl, groups4_eq := rfl, groups6_len_le := hi1_le,
         ident4_eq := rfl, acquiring4_eq := rfl, joined := fun hb => ?_ }⟩
   · rw [IpEffect.join_group6_eq, ite_eq_right small, hmjoin_eq, bind_ok]
     rfl

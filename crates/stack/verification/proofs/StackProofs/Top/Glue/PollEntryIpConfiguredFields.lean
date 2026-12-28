@@ -1,6 +1,6 @@
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryIpConfiguredStageFields
-import StackProofs.Top.Glue.PollNativeConfigureGateway
+import StackProofs.Top.Glue.PollEntryIpKeptRedirect
 
 /-! What `Stack.configure self ... = ok (true, out)` leaves in the IP layer.
 
@@ -147,7 +147,9 @@ structure IpConfiguredPostCommit
   routes6Eq : liveRoutes6 out.ip = routing.routes6.val.take out.ip.host.routes6_len.val
   redirect : out.ip.host.redirect4_set = false ∨ redirOf out.ip.host = redirOf before.ip.host
   redirectGateway : out.ip.host.redirect4_set = true →
-    bcastHop4 (liveAddrs4 out.ip) out.ip.host.redirect4_gw = false
+    RoutedRedirect out.ip.host.config (liveAddrs4 out.ip) (triedRoutes4 out.ip) out.ip.host.redirect4_src
+      out.ip.host.redirect4_dst out.ip.host.redirect4_gw out.ip.host.redirect4_router
+  redirectRouter : out.ip.host.redirect4_router = before.ip.host.redirect4_router
   last4Cleared : out.ip.host.last4 = (0#u32, none)
   last6Cleared : out.ip.host.last6 = (0#u128, 0#u128, none) ∧
     out.ip.host.last6_until = core.num.U64.MAX
@@ -253,49 +255,27 @@ private theorem stack_configure_post_commit_native_with_events
     rw [stages.keepConfigured, Std.bind_ok]
   have hAuxK := applyIpRoutesCall_preserves_aux hbW howW hCallK
   have kept := keep_redirect4_host_readback stages.keepConfigured
-  have keptSame : ∃ s d tos on gw, stages.gw.kept = { stages.configuredWritten with
-      redirect4_src := s, redirect4_dst := d, redirect4_tos := tos, redirect4_set := on, redirect4_gw := gw } := by
-    rcases kept with same | ⟨r, _, _, _, _, _, _, same⟩
+  have keptSame : ∃ s d tos on gw router, stages.gw.kept = { stages.configuredWritten with
+      redirect4_src := s, redirect4_dst := d, redirect4_tos := tos, redirect4_set := on, redirect4_gw := gw,
+      redirect4_router := router } := by
+    rcases kept with same | ⟨r, _, _, _, _, _, _, _, same⟩
     · exact ⟨stages.configured.host.redirect4_src, stages.configured.host.redirect4_dst,
         stages.configured.host.redirect4_tos, stages.configured.host.redirect4_set,
-        stages.configured.host.redirect4_gw, same⟩
-    · exact ⟨r.source, r.destination, r.tos, true, r.gateway, same⟩
+        stages.configured.host.redirect4_gw, stages.configured.host.redirect4_router, same⟩
+    · exact ⟨r.source, r.destination, r.tos, true, r.gateway, r.router, same⟩
   have redirectK : stages.gw.kept.redirect4_set = false ∨
       redirOf stages.gw.kept = redirOf before.ip.host := by
-    rcases kept with same | ⟨r, learned, _, _, _, _, _, same⟩
+    rcases kept with same | ⟨r, learned, _, _, _, _, _, _, same⟩
     · left
       have same' : stages.gw.kept = stages.configuredWritten := same
       rw [same']; exact hredC
     · right
-      rcases took with ⟨_, none, _⟩ | ⟨on, _, router, _, some'⟩
+      rcases took with ⟨_, none, _⟩ | ⟨on, _, routed, _, gives⟩
       · rw [none] at learned; cases learned
-      · rw [some'] at learned
-        have key := Option.some.inj learned
-        have same' : stages.gw.kept = { stages.configuredWritten with
-          redirect4_src := r.source, redirect4_dst := r.destination, redirect4_tos := r.tos,
-          redirect4_set := true, redirect4_gw := r.gateway } := same
-        rw [same', ← key]
+      · cases routed <;> cases gives.symm.trans learned
+        rw [same]
         simp [redirOf, on]
-  have gatewayK : stages.gw.kept.redirect4_set = true →
-      bcastHop4 (liveAddrs4 stages.configured) stages.gw.kept.redirect4_gw = false := by
-    intro on
-    rcases kept with same | ⟨r, _, _, _, unicast, _, _, same⟩
-    · have same' : stages.gw.kept = stages.configuredWritten := same
-      rw [same'] at on
-      have off : stages.configuredWritten.redirect4_set = false := hredC
-      rw [off] at on; cases on
-    · have same' : stages.gw.kept = { stages.configuredWritten with
-        redirect4_src := r.source, redirect4_dst := r.destination, redirect4_tos := r.tos,
-        redirect4_set := true, redirect4_gw := r.gateway } := same
-      obtain ⟨answer, run, meaning⟩ := Library.ok_of_spec (broadcast_hop4_spec (StackEffect.Tx.ipMem R MB)
-        stages.configuredWritten stages.configuredWritten.v4.to_slice rfl
-        (by simpa [Array.to_slice, Slice.length, NativeStackConfigureStages.configuredWritten] using hbC.v4Len)
-        r.gateway)
-      have no : answer = false := Result.ok_injective (run.symm.trans unicast)
-      rw [same']
-      rw [no] at meaning
-      simpa [liveAddrs4, Array.val_to_slice, NativeStackConfigureStages.configuredWritten] using meaning.symm
-  obtain ⟨s, d, tos, on, gw, keptEq⟩ := keptSame
+  obtain ⟨s, d, tos, on, gw, router, keptEq⟩ := keptSame
   have ringK : stages.gw.kept.icmp = before.ip.host.icmp := (stages.keeps_owed_before_recheck stages.gw)
   have howK : Owes (StackEffect.Tx.ipMem R MB) ipK.host.icmp fs := by
     show Owes _ stages.gw.kept.icmp fs; rw [ringK]; exact howed
@@ -314,7 +294,7 @@ private theorem stack_configure_post_commit_native_with_events
   have hAuxV := applyIpRoutesCall_preserves_aux hbK howK hCallV
   have frame : stages.gatewaySet.host = { stages.configuredWritten with
       redirect4_src := s, redirect4_dst := d, redirect4_tos := tos, redirect4_set := on,
-      redirect4_gw := gw, icmp := stages.gatewaySet.host.icmp } := by
+      redirect4_gw := gw, redirect4_router := router, icmp := stages.gatewaySet.host.icmp } := by
     have same : stages.gatewaySet.host = { stages.gw.kept with icmp := stages.gatewaySet.host.icmp } := recheckFrame
     rw [keptEq] at same; exact same
   have hbV : IpLiveBounds ipV floor := by
@@ -336,7 +316,7 @@ private theorem stack_configure_post_commit_native_with_events
   subst ip6
   have hConfigure6 : Ip.configure6 (StackEffect.Tx.ipMem R MB) ipV before.last_now stages.valid6
       routing.gateway6 = ok out.ip := h6
-  obtain ⟨hAux6, hRedSet6, hRedGw6, hLast4_6, hHasP4_6, hPmtu4_6, hPay6⟩ :=
+  obtain ⟨hAux6, hRedSet6, -, hLast4_6, hHasP4_6, hPmtu4_6, hPay6⟩ :=
     configure6_preserves_aux_and_caches hbV howV4 hConfigure6
   obtain ⟨hChanges6, hLast6U6⟩ := configure6_counts_change hbV howV4 hConfigure6
   have sixFrame := IpLayerDropTo.native_configure6_field_frame (StackEffect.Tx.ipMem R MB) before.last_now
@@ -390,10 +370,6 @@ private theorem stack_configure_post_commit_native_with_events
   have hV4EqOut : liveAddrs4 out.ip = liveAddrs4 ipL1 := by
     rw [hv4_6]; change ipV.host.v4.val.take ipV.host.v4_len.val = _
     rw [v4V, v4lV, hv4C, hv4lC, hv4R, hv4lR]
-    rfl
-  have hV4C : liveAddrs4 stages.configured = liveAddrs4 out.ip := by
-    rw [hV4EqOut]; change stages.configured.host.v4.val.take stages.configured.host.v4_len.val = _
-    rw [hv4C, hv4lC, hv4R, hv4lR]
     rfl
   have hGw4Out : liveGateway4 out.ip = routing.gateway4 := by
     rw [hgw4_6]; change ipV.host.config.gateway4 = _; rw [cfgV]
@@ -471,12 +447,8 @@ private theorem stack_configure_post_commit_native_with_events
       have same : ipV.host.redirect4_set = stages.gw.kept.redirect4_set := by
         show stages.gatewaySet.host.redirect4_set = _; rw [frame, keptEq]
       rw [same]; exact redirectK
-    redirectGateway := by
-      have sameSet : out.ip.host.redirect4_set = stages.gw.kept.redirect4_set := by
-        rw [hRedSet6]; show stages.gatewaySet.host.redirect4_set = _; rw [frame, keptEq]
-      have sameGw : out.ip.host.redirect4_gw = stages.gw.kept.redirect4_gw := by
-        rw [hRedGw6]; show stages.gatewaySet.host.redirect4_gw = _; rw [frame, keptEq]
-      rw [sameSet, sameGw, ← hV4C]; exact gatewayK
+    redirectGateway := stages.returned_redirect hb.v6Len
+    redirectRouter := stages.keeps_redirect_router
     last4Cleared := by rw [hLast4_6, last4V]; exact hlast4C
     last6Cleared := ⟨hLast6_6, hLast6U6⟩
     pmtu4Kept := ⟨stages.keeps_learned_mtu.2.1, stages.keeps_learned_mtu.1⟩

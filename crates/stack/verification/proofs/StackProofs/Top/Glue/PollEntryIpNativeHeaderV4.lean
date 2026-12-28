@@ -126,13 +126,13 @@ theorem ipNativeEvolvedInv_header_v4_both
         sendHost_of_none (by rw [empty]; exact senderOf_nil4 hdst_eq)
       have configured (no : takenSender4 c e4 r4 s.host.now src32 = false)
           (own : OwnSource4 (ipMem R MB) s.host src32) : ∃ hopOpt,
-          SenderHop4 c e4 r4 (redirOf s.host) s.host.now src32 dst32 rq.tos hopOpt ∧
+          SenderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now src32 dst32 rq.tos hopOpt ∧
             Host.next_hop4_for_at (ipMem R MB) s.host src32 dst32 rq.tos s.host.now = ok hopOpt :=
         (hinv.next_hop4_lookup src32 dst32 rq.tos s.host.now own).imp fun _ h =>
           ⟨(senderHop4_configured no).mpr h.1, h.2⟩
       have hbody4 (hopOpt : Option U32) :
           (SendSource4 c e4 r4 s.host.now rq src32 dst32) →
-          SenderHop4 c e4 r4 (redirOf s.host) s.host.now src32 dst32 rq.tos hopOpt →
+          SenderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now src32 dst32 rq.tos hopOpt →
           IpEffect.Hop4 (ipMem R MB) s.host s24 src32 dst32 rq.tos hopOpt →
           (∀ r, IpEffect.Route4 (ipMem R MB) s.host rq s24 src32 dst32 r →
             Host.header_for (ipMem R MB) s.host rq = ok r) →
@@ -176,9 +176,9 @@ theorem ipNativeEvolvedInv_header_v4_both
                 never := fun f hf t => by
                   injection hf with hf; subst hf
                   have hfh4 := RoutedPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
-                    src32 dst32 rq.tos
+                    (RoutedRedirect.routed hinv.redirGateway hr4nil) src32 dst32 rq.tos
                   have hnone : hop4For c e4 (redirOf s.host) src32 dst32 rq.tos = none := by
-                    rw [hr4nil, senderHop4_empty] at hConfHop; exact hConfHop.symm
+                    rw [hr4nil, senderHop4_empty (RoutedRedirect.routed hinv.redirGateway hr4nil)] at hConfHop; exact hConfHop.symm
                   rw [hnone] at hfh4
                   have hno (pay : List UInt8) : ¬ ∃ nh, FirstHop (hostOf c e4 e6 g4 g6) q.paths
                       (sendKey (sendOf rq pay)) nh := by
@@ -205,9 +205,9 @@ theorem ipNativeEvolvedInv_header_v4_both
                   never := fun f hf t => by
                     injection hf with hf; subst hf
                     have hfh4 := RoutedPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
-                      src32 dst32 rq.tos
+                      (RoutedRedirect.routed hinv.redirGateway hr4nil) src32 dst32 rq.tos
                     have hsome : hop4For c e4 (redirOf s.host) src32 dst32 rq.tos = some nh := by
-                      rw [hr4nil, senderHop4_empty] at hConfHop; exact hConfHop.symm
+                      rw [hr4nil, senderHop4_empty (RoutedRedirect.routed hinv.redirGateway hr4nil)] at hConfHop; exact hConfHop.symm
                     rw [hsome] at hfh4
                     have hfh_key (pay : List UInt8) : FirstHop (hostOf c e4 e6 g4 g6) q.paths
                         (sendKey (sendOf rq pay)) (natBytes 4 nh.val) := by
@@ -301,18 +301,18 @@ theorem ipNativeEvolvedInv_header_v4_both
                       configured_headerRefusal_ok s hd.len⟩
                     intro now out _ hout_len
                     obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, _, hicmp_n, hbuilt,
-                      henc, htot, _, huniq', hredir_n, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
+                      henc, htot, _, huniq', _, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
                     exact ⟨{ s with host := host_new }, out',
                       { q with sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] },
                       hwrap, hlen, hdrop, hnow_new, by simp [hicmp_n], rfl, rfl, rfl,
                       by simpa only [hdst_eq] using ⟨dg, _, hbuilt, henc, htot, huniq', rfl⟩,
-                      hmkInv q.paths (by rw [hredir_n]; exact hinv.paths) rfl⟩
+                      hmkInv q.paths hinv.paths rfl⟩
                   later := fun h => (nomatch h), never := fun _ h => nomatch h }
               · intro hr4nil
                 have hhop_case : hop4For c e4 (redirOf s.host) src32 dst32 rq.tos = some nh := by
-                  rw [hr4nil, senderHop4_empty] at hConfHop; exact hConfHop.symm
+                  rw [hr4nil, senderHop4_empty (RoutedRedirect.routed hinv.redirGateway hr4nil)] at hConfHop; exact hConfHop.symm
                 have hfh4 := RoutedPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
-                  src32 dst32 rq.tos
+                  (RoutedRedirect.routed hinv.redirGateway hr4nil) src32 dst32 rq.tos
                 rw [hhop_case] at hfh4
                 obtain ⟨hfh_nh, paths', hcache', hpaths'⟩ := hfh4
                 have hnh_eq : addrOf hd.requested.next_hop = natBytes 4 nh.val := by
@@ -325,7 +325,7 @@ theorem ipNativeEvolvedInv_header_v4_both
                     · intro now t out hclock hout_len
                       have hout_val : out.length = 20 + rq.payload.val := by simpa [hd, bytes4] using hout_len
                       obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, hnow_eff, _, hbuilt,
-                        henc, htot, htos, huniq', hredir_n, hmkInv⟩ := hWrapCore now out hout_val
+                        henc, htot, htos, huniq', _, hmkInv⟩ := hWrapCore now out hout_val
                       let fr : StackBoundary.Frame :=
                         ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
                       have hkey_eq : sendKey (sendOf rq (wire (out.val.drop 20))) =
@@ -378,7 +378,7 @@ theorem ipNativeEvolvedInv_header_v4_both
                         .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
                         q', hwrap, hlen, hdrop, hstep, by simp [Whole.Ev.Reconfig],
                         rfl, rfl, rfl, rfl, rfl, ht_eq.symm, rfl, rfl, ?_⟩
-                      dsimp only [q']; rw [ht_eq]; exact hmkInv paths' (by rw [hredir_n]; exact hpaths') hcache'.2.2.1
+                      dsimp only [q']; rw [ht_eq]; exact hmkInv paths' hpaths' hcache'.2.2.1
                     · intro t why
                       refine ⟨.send4Unsent t 0 (RfcFormIpReading.ipRequestOf rq)
                           (sendRefusalOf why) (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val,
@@ -457,7 +457,7 @@ theorem ipNativeEvolvedInv_header_v4_both
                   simpa [beq_iff_eq] using hheld
                 have hred_none : redirOf s.host = none := by simp [redirOf, hred_f]
                 have hhop_eq' : hopOpt = some nh0 := by
-                  rw [hr4_nil, senderHop4_empty, hred_none] at hConfHop
+                  rw [hr4_nil, senderHop4_empty (.inl hred_none), hred_none] at hConfHop
                   exact hConfHop.trans (hhop_eq src32 rq.tos hs0 hheld_dec)
                 rw [hhop_eq']
                 exact .cached hne0 (by simp only [IpEffect.cachedHop4, hl4, ↓reduceIte])

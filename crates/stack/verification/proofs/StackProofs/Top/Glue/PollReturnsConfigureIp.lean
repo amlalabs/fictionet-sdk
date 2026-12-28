@@ -36,12 +36,11 @@ theorem IpConfigReady.take_redirect {ip : StackDriven.IpState R MB} (ready : IpC
     have same : ({ ip.host with redirect4_set := false } : StackHost R MB) = ip.host := by rw [← on]
     exact ⟨none, by simp [same]⟩
   | true =>
-    obtain ⟨router, hop⟩ := next_hop4_for_at_total (StackEffect.Tx.ipMem R MB)
-      { ip.host with redirect4_set := false } ip.host.v4.to_slice ip.host.routes4.to_slice rfl
-      (by simpa [Array.to_slice, Slice.length] using ready.bounds.v4Len) rfl
-      ip.host.redirect4_src ip.host.redirect4_dst ip.host.redirect4_tos now
-    exact ⟨some ⟨ip.host.redirect4_src, ip.host.redirect4_dst, ip.host.redirect4_tos, ip.host.redirect4_gw, router⟩,
-      by simp [hop]⟩
+    obtain ⟨_, _, _, route⟩ := route4_at_static (StackEffect.Tx.ipMem R MB) { ip.host with redirect4_set := false }
+      (addresses := ip.host.v4.to_slice) (table := ip.host.routes4.to_slice) rfl
+      (by simpa [Array.to_slice, Slice.length] using ready.bounds.v4Len) rfl ip.host.redirect4_dst now
+    obtain ⟨routed, routes⟩ : ∃ routed, _ = ok routed := ⟨_, routes4_by_run route ip.host.redirect4_router⟩
+    cases routed <;> exact ⟨_, by simp only [↓reduceIte, routes, bind_ok]; rfl⟩
 
 theorem IpConfigReady.cleared {ip : StackDriven.IpState R MB} (ready : IpConfigReady ip) :
     IpConfigReady { ip with host := { ip.host with redirect4_set := false, v4_len := 0#usize } } :=

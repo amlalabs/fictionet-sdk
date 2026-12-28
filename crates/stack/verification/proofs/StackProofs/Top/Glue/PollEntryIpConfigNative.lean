@@ -94,27 +94,6 @@ theorem IpLiveBounds.of_ipInv {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   exact ⟨hinv.memLaws, hv4, hv6, by rw [hinv.routes4Empty]; decide, by rw [hinv.routes6Empty]; decide,
     hinv.sixLen, hMtuLo, hMtuHi, hMtu6Lo, hMtu6Hi, hinv.icmpCountHalf⟩
 
-/-- The next hop from any source, at either setting of `any_ip`: from an address the host
-only takes in, itself and the host's networks are on-link. -/
-theorem ip_next_hop4_live_taken_lookup {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip) (src dst : U32) (tos : U8) (now : U64) :
-    ∃ (taken : Bool) (staticGateway : Option U32),
-      v4.Host.any_ip_ours4 (StackEffect.Tx.ipMem R MB) ip.host src = ok taken ∧
-      LongestPrefixRoute4 ((liveRoutes4 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
-        dst.bv now.val (staticGateway.map UScalar.bv) ∧
-      Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) ip.host src dst tos now =
-        ok (if taken && takenDirect4 (liveAddrs4 ip) src dst then some dst
-          else hop4WithStatic ip.host.config (liveAddrs4 ip) (redirOf ip.host) staticGateway src dst tos) := by
-  have fits : ip.host.v4_len.val ≤ ip.host.v4.to_slice.length := by
-    simpa [Array.to_slice, Slice.length] using hb.v4Len
-  obtain ⟨taken, ours, _⟩ := IpLayerRoutes.any_ip_ours4_rfc (StackEffect.Tx.ipMem R MB) ip.host
-    ip.host.v4.to_slice ip.host.routes4.to_slice rfl rfl fits src
-  obtain ⟨sg, _, hlpm, hspec⟩ := next_hop4_for_at_static_taken_spec (StackEffect.Tx.ipMem R MB) ip.host
-    ip.host.v4.to_slice ip.host.routes4.to_slice rfl fits rfl src dst tos now ours
-  obtain ⟨res, hrun, heq⟩ := Library.ok_of_spec hspec
-  refine ⟨taken, sg, ours, by simpa only [Array.val_to_slice, liveRoutes4] using hlpm, ?_⟩
-  rw [hrun, heq]; simp only [Array.val_to_slice, liveAddrs4]
-  rfl
-
 /-- The longest live routes of the tables are those of the tables in the order tried. -/
 theorem longest4_tried {ip : StackDriven.IpState R MB} {to_ : BitVec 32} {now : Nat} {gateway : Option (BitVec 32)}
     (best : LongestPrefixRoute4 ((liveRoutes4 ip).map toSpecRoute4) to_ now gateway) :
@@ -131,7 +110,7 @@ theorem ip_next_hop4_live_lookup {ip : StackDriven.IpState R MB} (hb : IpLiveBou
       LongestPrefixRoute4 ((liveRoutes4 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
       Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) ip.host src dst tos now =
-        ok (hop4WithStatic ip.host.config (liveAddrs4 ip) (redirOf ip.host) staticGateway src dst tos) := by
+        ok (hop4Routed ip.host.config (liveAddrs4 ip) ip.host.redirect4_router (redirOf ip.host) staticGateway src dst tos) := by
   obtain ⟨sg, hlpm, hspec⟩ := next_hop4_for_at_static_spec (StackEffect.Tx.ipMem R MB) ip.host
     ip.host.v4.to_slice ip.host.routes4.to_slice rfl (by simpa [Array.to_slice, Slice.length] using hb.v4Len) rfl src dst tos now own
   obtain ⟨res, hrun, heq⟩ := Library.ok_of_spec hspec
@@ -408,7 +387,6 @@ end NativeFrames
 /-! ## Concrete IPv4 Replacement + Nonempty Installed Route Witness -/
 
 #print axioms IpLiveBounds.of_ipInv
-#print axioms ip_next_hop4_live_taken_lookup
 #print axioms ip_next_hop4_live_lookup
 #print axioms ip_next_hop6_live_lookup
 #print axioms apply_clearAddrs4_exact

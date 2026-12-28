@@ -194,7 +194,7 @@ private theorem NativeStackConfigureStages.keeps_v4_after_install {before out : 
   have keep := keep_redirect4_host_readback stages.keepConfigured
   have kept : stages.gw.kept.v4 = stages.configured.host.v4 ∧
       stages.gw.kept.v4_len = stages.configured.host.v4_len := by
-    rcases keep with same | ⟨_, _, _, _, _, _, _, same⟩ <;>
+    rcases keep with same | ⟨_, _, _, _, _, _, _, _, same⟩ <;>
       (have slots := congrArg Host.v4 same
        have count := congrArg Host.v4_len same
        exact ⟨slots, count⟩)

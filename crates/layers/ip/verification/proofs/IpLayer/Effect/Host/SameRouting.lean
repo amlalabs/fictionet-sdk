@@ -35,6 +35,7 @@ structure SameRouting (a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   redirect4_dst : a.redirect4_dst = b.redirect4_dst
   redirect4_tos : a.redirect4_tos = b.redirect4_tos
   redirect4_gw : a.redirect4_gw = b.redirect4_gw
+  redirect4_router : a.redirect4_router = b.redirect4_router
   networks : configuredCidrs a.six = configuredCidrs b.six
 
 /-- The ICMP queue is not one of them. -/

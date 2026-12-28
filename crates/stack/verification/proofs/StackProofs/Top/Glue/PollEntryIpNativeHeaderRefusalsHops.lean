@@ -27,9 +27,9 @@ static route matched). -/
 theorem ipNative_firstHop6_of_configuredHop6_some
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
-    {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
+    {redir : Option (U32 × U32 × U8 × U32)} {router : U32} {st : HostPaths}
     {now : U64} {src : List UInt8} {dst nh : U128} {tos : Nat}
-    (valid : RoutedPaths c redir st)
+    (valid : RoutedPaths c redir router st)
     (hConf : ConfiguredHop6 c e6 r6 now dst (some nh)) :
     let k : PathKey := ⟨true, src, natBytes 16 dst.val, tos⟩
     (∃ hop, FirstHop (hostOf c e4 e6 g4 g6) st k hop) ∨
@@ -45,7 +45,10 @@ theorem ipNative_firstHop6_of_configuredHop6_some
       Bool.eq_false_iff.mpr hdir
     cases hfound : st.route k with
     | some entry =>
-      refine Or.inl ⟨entry.gateway, .cached entry hremote hfound ?_ rfl⟩
+      refine Or.inl ⟨entry.gateway, .cached entry hremote hfound (fun g own => ?_) ?_ rfl⟩
+      · have key : entry.key = k := by simpa using List.find?_some hfound
+        rw [(valid.entries6 entry (List.mem_of_find?_eq_some hfound) (by rw [key])).2.2] at own
+        cases own
       intro hrep
       have hmem : entry.gateway ∈ st.failed := hrep.2.1
       rw [valid.failed] at hmem
@@ -80,9 +83,9 @@ no `FirstHop` on unmodified `st`. -/
 theorem ipNative_no_firstHop6_of_configuredHop6_none
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
-    {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
+    {redir : Option (U32 × U32 × U8 × U32)} {router : U32} {st : HostPaths}
     {now : U64} {src : List UInt8} {dst : U128} {tos : Nat}
-    (valid : RoutedPaths c redir st)
+    (valid : RoutedPaths c redir router st)
     (hConf : ConfiguredHop6 c e6 r6 now dst none) :
     ¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) st ⟨true, src, natBytes 16 dst.val, tos⟩ hop := by
   obtain ⟨sg, hlpm, hhop⟩ := hConf
@@ -114,94 +117,9 @@ theorem ipNative_no_firstHop6_of_configuredHop6_none
   rw [hhopNone] at hfh6
   exact hfh6
 
-/-- Operative IPv4 no-route witness from `ConfiguredHop4 ... none` on
-unmodified `st`: unconditional whenever no static route matched (`sg = none`) or
-an active Redirect matched; for a matching broadcast static route, requires only
-the exclusion of a stale non-broadcast cached default route at `k`. -/
-theorem ipNative_no_firstHop4_of_configuredHop4_none_operative
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-    {g4 : List U32} {g6 : List U128}
-    {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
-    {now : U64} {src dst : U32} {tos : U8}
-    (valid : RoutedPaths c redir st)
-    (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos none)
-    (hNoStale :
-      (∃ gw : U32, LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (some gw.bv)) →
-      st.route ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ = none ∨
-        c.gateway4 = 0#u32 ∨ bcastHop4 e4 c.gateway4 = true) :
-    let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
-    (¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) st k hop) ∨
-      ∃ gw, LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (some gw.bv) ∧
-        ¬ ∃ hop, FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) (some gw) none) st k hop := by
-  dsimp only
-  set k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
-  obtain ⟨sg, hlpm, hhop⟩ := hConf
-  have hremote4 : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false := by
-    cases hd : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
-    | false => rfl
-    | true => unfold hop4WithStatic at hhop; simp [hd] at hhop
-  have hremote : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
-    (direct4_indep c e4 e6 g4 g6 _ _).trans hremote4
-  by_cases hhit : ∃ rs rd rt rg, redir = some (rs, rd, rt, rg) ∧ rs = src ∧ rd = dst ∧ rt = tos
-  · obtain ⟨rs, rd, rt, rg, hred, rfl, rfl, rfl⟩ := hhit
-    have hhopFor : hop4For c e4 redir rs rd rt = none := by
-      unfold hop4WithStatic at hhop
-      unfold hop4For
-      simpa [hremote4, hred] using hhop.symm
-    have hfh4 := RoutedPaths.firstHop4_of c e4 e6 g4 g6 redir st valid rs rd rt
-    rw [hhopFor] at hfh4
-    exact Or.inl hfh4
-  · have hmiss : ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos) :=
-      fun rs rd rt rg hr h => hhit ⟨rs, rd, rt, rg, hr, h.1, h.2.1, h.2.2⟩
-    cases sg with
-    | none =>
-      have hhopFor : hop4For c e4 redir src dst tos = none := by
-        have hEq : hop4WithStatic c e4 redir none src dst tos = hop4For c e4 redir src dst tos := by
-          unfold hop4WithStatic hop4For
-          cases redir <;> rfl
-        exact hEq.symm.trans hhop.symm
-      have hfh4 := RoutedPaths.firstHop4_of c e4 e6 g4 g6 redir st valid src dst tos
-      rw [hhopFor] at hfh4
-      exact Or.inl hfh4
-    | some gw =>
-      rw [hop4WithStatic_of_remote_of_redirect_miss hremote4 hmiss] at hhop
-      have hgwHop : gatewayHop4 e4 gw = none := hhop.symm
-      have hbcast : bcastHop4 e4 gw = true := by
-        unfold gatewayHop4 at hgwHop
-        cases hb : bcastHop4 e4 gw <;> simp [hb] at hgwHop ⊢
-      refine Or.inr ⟨gw, hlpm, ?_⟩
-      rintro ⟨hop, hfh⟩
-      cases hfh with
-      | onLink hdir =>
-        change direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = true at hdir
-        rw [hremote] at hdir
-        cases hdir
-      | cached entry _ hfound _ hlegal =>
-        have hmem : entry ∈ st.routes := List.mem_of_find?_eq_some hfound
-        have hkey : entry.key = k :=
-          of_decide_eq_true (List.find?_some (p := fun row : RouteEntry => decide (row.key = k)) hfound)
-        have hv4 : entry.key.ipv6 = false := by rw [hkey]
-        rcases (valid.entries4 entry hmem) hv4 with ⟨rs, rd, rt, rg, hred, hke, _⟩ | ⟨hgnz, hgwEq⟩
-        · have hkEq : k = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ := hkey.symm.trans hke
-          exact hmiss rs rd rt rg hred
-            ⟨UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (congrArg PathKey.source hkEq).symm),
-             UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (congrArg PathKey.destination hkEq).symm),
-             UScalar.eq_of_val_eq (congrArg PathKey.tos hkEq).symm⟩
-        · rcases hNoStale ⟨gw, hlpm⟩ with hnone | hg0 | hgb
-          · rw [hnone] at hfound; cases hfound
-          · exact hgnz hg0
-          · rw [hgwEq] at hlegal
-            exact illegal_of_bcastHop4 c e4 e6 g4 g6 k rfl hremote c.gateway4 hgb hlegal
-      | byDefault g _ _ hlisted _ hlegal =>
-        simp only [k, defaultGateways, hostConfigWithStatic, Bool.false_eq_true, ↓reduceIte,
-          List.mem_singleton] at hlisted
-        subst hlisted
-        exact illegal_of_bcastHop4 c e4 e6 g4 g6 k rfl hremote gw hbcast hlegal
-
 end NativeHeaderRefusalsHops
 
 #print axioms ipNative_firstHop6_of_configuredHop6_some
 #print axioms ipNative_no_firstHop6_of_configuredHop6_none
-#print axioms ipNative_no_firstHop4_of_configuredHop4_none_operative
 
 end StackGlue.Poll

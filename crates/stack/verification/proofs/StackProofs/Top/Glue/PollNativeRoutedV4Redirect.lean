@@ -69,12 +69,13 @@ theorem source4_eq_natBytes_of_be32 {bs : List UInt8} {u : U32}
     simp [List.getElem?_take, List.getElem?_drop]
   rw [hbn, Nat.mod_eq_of_lt (u32_lt u)]
 
-/-- Route-table update installing the new IPv4 Redirect while keeping all IPv6 route entries. -/
-def routedRedirectPaths (st : HostPaths) (kq : PathKey) (gw : U32) : HostPaths :=
-  { st with routes := ⟨kq, natBytes 4 gw.val⟩ :: st.routes.filter (fun e => e.key.ipv6) }
+/-- Route-table update installing the new IPv4 Redirect, in the place of `router`, while keeping all IPv6 route
+entries. -/
+def routedRedirectPaths (st : HostPaths) (kq : PathKey) (gw router : U32) : HostPaths :=
+  { st with routes := ⟨kq, natBytes 4 gw.val, some (natBytes 4 router.val)⟩ :: st.routes.filter (fun e => e.key.ipv6) }
 
-theorem routedRedirectPaths_route_hit (st : HostPaths) (kq : PathKey) (gw : U32) :
-    (routedRedirectPaths st kq gw).route kq = some ⟨kq, natBytes 4 gw.val⟩ := by
+theorem routedRedirectPaths_route_hit (st : HostPaths) (kq : PathKey) (gw router : U32) :
+    (routedRedirectPaths st kq gw router).route kq = some ⟨kq, natBytes 4 gw.val, some (natBytes 4 router.val)⟩ := by
   simp [routedRedirectPaths, HostPaths.route]
 
 end RoutedV4Redirect

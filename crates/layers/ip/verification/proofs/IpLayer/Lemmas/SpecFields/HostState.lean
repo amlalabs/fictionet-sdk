@@ -25,7 +25,7 @@ theorem firstHop_cfg6 (q : State) (cfg : HostConfig) (st : HostPaths)
   constructor <;> intro route <;> cases route
   all_goals first
     | exact .onLink (by assumption)
-    | exact .cached _ (by assumption) (by assumption) (by assumption) (by assumption)
+    | exact .cached _ (by assumption) (by assumption) (by assumption) (by assumption) (by assumption)
     | exact .byDefault _ (by assumption) (by assumption) (by assumption) (by assumption) (by assumption)
 
 /-- The facts of `State.Initial`, by name. -/

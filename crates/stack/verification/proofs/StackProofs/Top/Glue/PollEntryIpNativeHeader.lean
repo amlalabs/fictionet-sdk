@@ -32,8 +32,7 @@ section NativeHeaderRel
 
 variable {R MB : Usize}
 
-/-- Exact header specification clause matching `IpNativeAdmittedOperations.header`
-for a single state `(s, l, h)` and send request `rq`. -/
+/-- What `header` owes for a single state `(s, l, h)` and send request `rq`. -/
 def IpNativeHeaderClause
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
@@ -337,7 +336,7 @@ theorem ipNativeEvolvedRel_header_arguments_at_poll_clock
   obtain rfl := Library.ok_inj (post.header_eq.symm.trans header)
   exact ipNativeEvolvedRel_header_of_rfcPost atSt (ipNative_arguments_rfcPost atSt.inv post)
 
-/-- Exact `IpNativeAdmittedOperations.header` clause for any IPv4 request across
+/-- `IpNativeHeaderClause` for any IPv4 request across
 the full `68..65535` native device MTU range on unmodified `IpNativeEvolvedRel`
 whenever IPv4 static routes are empty (`triedRoutes4 s = []`). -/
 theorem ipNativeEvolvedRel_header_v4_of_empty_r4
@@ -354,7 +353,7 @@ theorem ipNativeEvolvedRel_header_v4_of_empty_r4
   obtain ⟨_, hrfc⟩ := ipNativeEvolvedInv_header_v4_rfc atSt.inv atSt.aged hdst
   exact ipNativeEvolvedRel_header_of_rfcPost atSt hrfc
 
-/-- Exact `IpNativeAdmittedOperations.header` clause for any IPv6 request across
+/-- `IpNativeHeaderClause` for any IPv6 request across
 the full `68..65535` native device MTU range on unmodified `IpNativeEvolvedRel`
 whenever IPv6 static routes are empty (`triedRoutes6 s = []`). -/
 theorem ipNativeEvolvedRel_header_v6_of_empty_r6
@@ -372,7 +371,7 @@ theorem ipNativeEvolvedRel_header_v6_of_empty_r6
   exact ipNativeEvolvedRel_header_of_rfcPost atSt hrfc
 
 /-- **Full `68..65535` empty-route header theorem on unmodified `IpNativeEvolvedRel`:**
-establishes the exact `IpNativeAdmittedOperations.header` specification (including
+`IpNativeHeaderClause` (with
 `wrap`, payload suffix preservation, `headerRefusal`, `Later` Busy + post-`prepare`
 finite wake, `Never` refusals, `r.At`, and `OnTime`) for every IPv4 and IPv6
 request whenever `triedRoutes4 s = [] ∧ triedRoutes6 s = []`. -/
@@ -400,7 +399,7 @@ theorem ipNativeEvolvedRel_header_totality
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   exact ipNativeEvolvedInv_header_totality atSt.inv rq
 
-/-- Unconditional `Sending.Later` clause of `IpNativeAdmittedOperations.header`
+/-- What `header` owes where it answers `Sending.Later`,
 on `IpNativeEvolvedRel` across the full `68..65535` device MTU range and
 arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_header_later

@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 no cached route. -/
 theorem _root_.IpLayerTop.RoutedPaths.fitsCurrentLink6 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {redirect : Option (U32 × U32 × U8 × U32)}
-    {q : Whole.State} (paths : RoutedPaths c redirect q.paths)
+    {q : Whole.State} {router : U32} (paths : RoutedPaths c redirect router q.paths)
     {k : PathKey} (six : k.ipv6 = true) {n : Nat} (small : n ≤ min c.mtu.val 1280)
     (floor : min c.mtu.val 1280 ≤ (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6)
     (bounded : (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 ≤ c.mtu.val) :

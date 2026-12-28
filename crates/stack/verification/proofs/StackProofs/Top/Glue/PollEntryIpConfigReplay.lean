@@ -49,7 +49,7 @@ theorem keep_redirect4_answers {floor : Nat} {ip : StackDriven.IpState R MB}
     ∃ after, Host.keep_redirect4 (StackEffect.Tx.ipMem R MB) ip.host now learned = ok after ∧
       (after = ip.host ∨ ∃ r : Redirect4, after = { ip.host with
         redirect4_src := r.source, redirect4_dst := r.destination, redirect4_tos := r.tos,
-        redirect4_set := true, redirect4_gw := r.gateway }) := by
+        redirect4_set := true, redirect4_gw := r.gateway, redirect4_router := r.router }) := by
   cases learned with
   | none => exact ⟨ip.host, rfl, .inl rfl⟩
   | some r =>
@@ -65,34 +65,20 @@ theorem keep_redirect4_answers {floor : Nat} {ip : StackDriven.IpState R MB}
       (broadcast_hop4_spec (StackEffect.Tx.ipMem R MB) ip.host _ read fits r.gateway)
     obtain ⟨ours, hOurs⟩ := IpLayerDropTo.sends_from4_answers (StackEffect.Tx.ipMem R MB) ip.host
       _ ip.host.routes4.to_slice read fits rfl r.gateway
-    obtain ⟨next, hop⟩ := next_hop4_for_at_total (StackEffect.Tx.ipMem R MB) ip.host _
-      ip.host.routes4.to_slice read fits rfl r.source r.destination r.tos now
+    obtain ⟨_, _, _, route⟩ := route4_at_static (StackEffect.Tx.ipMem R MB) ip.host read fits
+      (table := ip.host.routes4.to_slice) rfl r.destination now
+    obtain ⟨routed, routes⟩ : ∃ routed, Host.routes4_by (StackEffect.Tx.ipMem R MB) ip.host r.router r.destination now =
+      ok routed := ⟨_, routes4_by_run route r.router⟩
+    obtain ⟨_, any, _⟩ := IpLayerRoutes.any_ip_ours4_rfc (StackEffect.Tx.ipMem R MB) ip.host
+      ip.host.v4.to_slice ip.host.routes4.to_slice read rfl fits r.source
+    obtain ⟨direct, hDirect, _⟩ := Library.ok_of_spec (is_direct4_taken_spec
+      (StackEffect.Tx.ipMem R MB) ip.host ⟨[], []⟩ [] [] _ read fits r.source r.destination any)
     unfold Host.keep_redirect4
-    simp only [hSends, hNear, hWide, hOurs, hop, bind_ok]
-    cases sends
-    · exact ⟨ip.host, by simp, .inl rfl⟩
-    cases near
-    · exact ⟨ip.host, by simp, .inl rfl⟩
-    cases wide
-    swap
-    · exact ⟨ip.host, by simp, .inl rfl⟩
-    cases ours
-    swap
-    · exact ⟨ip.host, by simp, .inl rfl⟩
-    by_cases same : r.router = next
-    · rw [← same]
-      cases hr : r.router with
-      | none => exact ⟨ip.host, by simp, .inl rfl⟩
-      | some hop =>
-        obtain ⟨taken, ours, _⟩ := IpLayerRoutes.any_ip_ours4_rfc (StackEffect.Tx.ipMem R MB) ip.host
-          ip.host.v4.to_slice ip.host.routes4.to_slice read rfl fits r.source
-        obtain ⟨direct, hDirect, _⟩ := Library.ok_of_spec (is_direct4_taken_spec
-          (StackEffect.Tx.ipMem R MB) ip.host ⟨[], []⟩ [] [] _ read fits r.source r.destination ours)
-        cases direct
-        · exact ⟨_, by simp [hDirect], .inr ⟨r, rfl⟩⟩
-        · exact ⟨ip.host, by simp [hDirect], .inl rfl⟩
-    · refine ⟨ip.host, ?_, .inl rfl⟩
-      cases before : r.router <;> cases next <;> simp_all
+    simp only [hSends, hNear, hWide, hOurs, routes, hDirect, bind_ok]
+    cases sends <;> cases near <;> cases wide <;> cases ours <;> cases routed <;> cases direct <;>
+      first
+        | exact ⟨_, rfl, .inl rfl⟩
+        | exact ⟨_, rfl, .inr ⟨r, rfl⟩⟩
 
 end IpRoutesStepInstances
 

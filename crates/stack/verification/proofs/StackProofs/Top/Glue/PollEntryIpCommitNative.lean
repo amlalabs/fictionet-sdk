@@ -1,11 +1,8 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredState
 import StackProofs.Top.Glue.PollNativeIpAdmissionView
 import IpLayer.Top.Form.Commit
-import StackProofs.Top.Glue.PollNativeConfigureRedirect
 import StackProofs.Top.Glue.PollNativeIpAdmissionConfigure
 import IpLayer.Lemmas.Reconfig.Inv
-import StackProofs.Top.Glue.PollNativeConfigureGateway
-import IpLayer.Lemmas.Host.IsDirect4
 
 /-! A native configuration is one change of the RFC model: the Redirect that stands, the
 IPv6 addresses kept, and the messages still owed are those `IpCommit` works out. It holds
@@ -102,6 +99,7 @@ def commitOf (before out : Stack R MB) : IpCommit where
     routerOf out.ip.host.six.gateway, routerOf out.ip.host.six.router⟩
   room := min 4 out.ip.host.address_limits.2.val
   learned := redirOf before.ip.host
+  router4 := before.ip.host.redirect4_router
   now := before.last_now
   stored := before.ip.host.now
 
@@ -109,9 +107,48 @@ def commitOf (before out : Stack R MB) : IpCommit where
 def routing4Of (ip : StackDriven.IpState R MB) : IpRouting4 :=
   ⟨liveGateway4 ip, liveAddrs4 ip, triedRoutes4 ip⟩
 
-private def fourOf (host : StackDifftest.StackHost R MB) :=
-  ({ host.config with gateway6 := 0#u128 }, host.v4, host.v4_len, host.routes4, host.routes4_len,
-    host.default4, host.now)
+/-- The routes just set are tried from the first default route on. -/
+theorem IpConfiguredPostCommit.tried {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
+    {routing : fictionet_layer_ip.given.Routing} {floor : Nat} (post : IpConfiguredPostCommit before addrs6 len6 routing out floor) :
+    triedOrder (·.prefix_len) 0 (commitOf before out).routes4 = triedRoutes4 out.ip ∧
+      triedOrder (·.prefix_len) 0 (commitOf before out).routes6 = triedRoutes6 out.ip := by
+  unfold triedRoutes4 triedRoutes6
+  rw [post.defaultsEq.1, post.defaultsEq.2]
+  exact ⟨rfl, rfl⟩
+
+/-- The host after the call reads as the change says. -/
+private theorem commitOf_view {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
+    {routing : fictionet_layer_ip.given.Routing} {floor : Nat} {base : Config}
+    (post : IpConfiguredPostCommit before addrs6 len6 routing out floor)
+    (config : before.ip.host.config = { base with
+      gateway4 := before.ip.host.config.gateway4, gateway6 := before.ip.host.config.gateway6 }) :
+    ipAdmissionView out.ip.host = (commitOf before out).view base (redirOf out.ip.host) := by
+  have returned := post.configEq
+  rw [config] at returned
+  show (⟨out.ip.host.config, _, _, _, _, out.ip.host.default4.val, out.ip.host.default6.val, _,
+    out.ip.host.redirect4_router, out.ip.host.now⟩ : IpAdmissionView) = _
+  rw [returned, ← post.gateway4Eq, ← post.gateway6Eq, post.defaultsEq.1, post.defaultsEq.2, post.redirectRouter,
+    post.aux.stable.now]
+  rfl
+
+/-- Off the link the first hop is the router that the routes give. -/
+private theorem hop_remote {routing : IpRouting4} {base : Config} {view : IpAdmissionView} {now : U64}
+    {source destination : U32} {tos : U8}
+    (config : view.config = { base with gateway4 := routing.gateway4, gateway6 := view.config.gateway6 })
+    (addresses : view.addresses4 = routing.addrs4) (table : view.tried4 = triedOrder (·.prefix_len) 0 routing.routes4)
+    (off : (view.takes4 source && takenDirect4 view.addresses4 source destination ||
+      direct4 (hostOf view.config view.addresses4 ⟨[], []⟩ [] []) (natBytes 4 source.val)
+        (natBytes 4 destination.val)) = false) :
+    routing.hop base now view.stored source destination tos =
+      staticOrDefault4 view.config view.addresses4 (selectRoute4 view.tried4 destination now) := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _⟩ := view
+  dsimp only [IpAdmissionView.tried4] at config addresses table
+  subst addresses
+  unfold IpAdmissionView.takes4 IpAdmissionView.tried4 at off
+  dsimp only [IpAdmissionView.tried4] at off ⊢
+  rw [table, config] at off ⊢
+  obtain ⟨far, remote⟩ := Bool.or_eq_false_iff.mp off
+  exact IpAdmissionView.nextHop4_remote rfl far remote
 
 /-- The Redirect in force after the native call is the one the change works out. -/
 theorem commit_redirect_native {before out : Stack R MB}
@@ -121,167 +158,46 @@ theorem commit_redirect_native {before out : Stack R MB}
     (bounds : IpLiveBounds before.ip floor)
     (post : IpConfiguredPostCommit before addrs6 len6 routing out floor)
     (config : before.ip.host.config = { base with
-      gateway4 := before.ip.host.config.gateway4, gateway6 := before.ip.host.config.gateway6 }) :
+      gateway4 := before.ip.host.config.gateway4, gateway6 := before.ip.host.config.gateway6 })
+    (held : before.ip.host.redirect4_set = true →
+      RoutedRedirect before.ip.host.config (liveAddrs4 before.ip) (triedRoutes4 before.ip) before.ip.host.redirect4_src
+        before.ip.host.redirect4_dst before.ip.host.redirect4_gw before.ip.host.redirect4_router) :
     redirOf out.ip.host = (commitOf before out).redirect base (routing4Of before.ip) := by
-  -- before the change
-  have took := native_configure_take_redirect4_readback
-    (before := before) (after := { before with ip := { before.ip with host := stages.hostTaken } })
-    stages.takeRedirect
-  have learned : stages.redirect = (redirOf before.ip.host).map fun r =>
-      ⟨r.1, r.2.1, r.2.2.1, r.2.2.2,
-        (routing4Of before.ip).hop base before.last_now before.ip.host.now r.1 r.2.1 r.2.2.1⟩ := by
-    rcases took with ⟨off, none, _⟩ | ⟨on, same, router, routed, some'⟩
-    · rw [none]; simp [redirOf, off]
-    · have same' : stages.hostTaken = { before.ip.host with redirect4_set := false } := same
-      have reads := ipAdmissionView_reads ({ before.ip.host with redirect4_set := false } :
-        StackDifftest.StackHost R MB) bounds.v4Len bounds.v6Len
-      have hop := reads.next_hop4_run before.ip.host.redirect4_src before.ip.host.redirect4_dst
-        before.ip.host.redirect4_tos before.last_now
-      have routed' : Host.next_hop4_for_at (ipMem R MB) stages.hostTaken before.ip.host.redirect4_src
-        before.ip.host.redirect4_dst before.ip.host.redirect4_tos before.last_now = ok router := routed
-      rw [same'] at routed'
-      have value := Result.ok_injective (routed'.symm.trans hop)
-      have first : router = (routing4Of before.ip).hop base before.last_now before.ip.host.now
-          before.ip.host.redirect4_src before.ip.host.redirect4_dst before.ip.host.redirect4_tos := by
-        rw [value]
-        show IpAdmissionView.nextHop4 ⟨before.ip.host.config, _, _, _, _, _, _, _, _⟩ _ _ _ _ = _
-        rw [config]
-        simp only [IpRouting4.hop, routing4Of, triedRoutes4, IpAdmissionView.nextHop4, IpAdmissionView.takes4,
-          IpAdmissionView.tried4, triedOrder_again]
-        rfl
-      rw [some', first]
-      simp [redirOf, on]
-  -- after the change
-  have four : fourOf stages.written = fourOf out.ip.host := by
-    have kept := keep_redirect4_host_readback stages.keepWritten
-    have k1 : fourOf stages.gw.kept = fourOf stages.written := by
-      rcases kept with same | ⟨_, _, _, _, _, _, _, same⟩ <;>
-        (have e := congrArg fourOf same; exact e)
-    have k2 : fourOf stages.gatewaySet.host = fourOf stages.gw.kept := by
-      have e := congrArg fourOf (native_revalidate_owed_host_frame
-        (before := { before with ip := { before.ip with host := stages.gw.kept } })
-        (after := { before with ip := { before.ip with host := stages.gatewaySet.host } }) stages.recheckKept)
-      exact e
-    have k3 : fourOf stages.configuredV6.host = fourOf stages.gatewaySet.host := by
-      have e := congrArg (fun ip : StackDriven.IpState R MB => fourOf ip.host)
-        (IpLayerDropTo.native_configure6_field_frame (ipMem R MB) before.last_now stages.valid6
-          routing.gateway6 stages.configure6)
-      exact e
-    rw [stages.returned_layers.2.1, k3, k2, k1]
-  simp only [fourOf, Prod.mk.injEq] at four
-  obtain ⟨configSame, v4Same, lenSame, tableSame, countSame, firstSame, nowSame⟩ := four
-  rw [post.defaultsEq.1] at firstSame
-  have outConfig : out.ip.host.config = { base with
-      gateway4 := liveGateway4 out.ip, gateway6 := liveGateway6 out.ip } := by
-    have returned := post.configEq
-    rw [config] at returned
-    rw [returned, post.gateway4Eq, post.gateway6Eq]
-  have nowOut : out.ip.host.now = before.ip.host.now := post.aux.stable.now
-  have addrsSame : stages.written.v4.val.take stages.written.v4_len.val =
-      liveAddrs4 out.ip := by rw [v4Same, lenSame]; rfl
-  have routesSame : stages.written.routes4.val.take stages.written.routes4_len.val =
-      liveRoutes4 out.ip := by rw [tableSame, countSame]; rfl
-  have fits4 : stages.written.v4_len.val ≤ 4 := by rw [lenSame]; exact post.bounds.v4Len
-  have off : redirOf stages.written = none := by
-    obtain ⟨_, _, same⟩ := native_configured_readback stages.configureIp
-    have e := congrArg (fun ip : StackDriven.IpState R MB => redirOf ip.host) same
-    rw [stages.written_eq]
-    exact e
-  have middleConfig : stages.written.config = { base with
-      gateway4 := liveGateway4 out.ip, gateway6 := stages.written.config.gateway6 } := by
-    have e := congrArg (fun c : Config => { c with gateway6 := stages.written.config.gateway6 }) configSame
-    rw [outConfig] at e
-    exact e
-  -- reads of the configured host, whatever its IPv6 side is
-  let view : IpAdmissionView :=
-    { ipAdmissionView stages.written with addresses6 := ⟨[], []⟩, routes6 := [] }
-  have v6Fits : stages.written.v6_len.val ≤ 4 := by
-    have host4 := stages.recheck4_host
-    have kept := keep_redirect4_host_readback stages.keepWritten
-    have e : stages.gw.kept.v6_len = stages.written.v6_len := by
-      rcases kept with same | ⟨_, _, _, _, _, _, _, same⟩ <;>
-        (have e := congrArg Host.v6_len same; exact e)
-    rw [← e, host4.2.1]; exact bounds.v6Len
-  have reads := ipAdmissionView_reads stages.written fits4 v6Fits
-  have sends (source : U32) : Host.sends_from4 (ipMem R MB) stages.written source =
-      ok (((commitOf before out).view base none).sends4 source) := by
-    rw [reads.sends4_run source]
-    congr 1
-    show (_ || ((stages.written.config.any_ip && _ && _) && _)) = _
-    simp only [IpAdmissionView.sends4, IpAdmissionView.takes4, IpAdmissionView.holds4,
-      ipAdmissionView, commitOf, IpCommit.view, addrsSame, routesSame, firstSame]
-    rw [middleConfig, nowSame, nowOut]
-    rfl
-  have hop (source destination : U32) (tos : U8) :
-      Host.next_hop4_for_at (ipMem R MB) stages.written source destination tos before.last_now =
-        ok ((⟨liveGateway4 out.ip, liveAddrs4 out.ip, liveRoutes4 out.ip⟩ : IpRouting4).hop base
-          before.last_now before.ip.host.now source destination tos) := by
-    rw [reads.next_hop4_run source destination tos before.last_now]
-    congr 1
-    show IpAdmissionView.nextHop4 ⟨stages.written.config,
-      stages.written.v4.val.take stages.written.v4_len.val, ⟨[], []⟩,
-      stages.written.routes4.val.take stages.written.routes4_len.val, [],
-      stages.written.default4.val, stages.written.default6.val, redirOf stages.written, stages.written.now⟩ _ _ _ _ = _
-    rw [off, addrsSame, routesSame, firstSame, middleConfig, nowSame, nowOut]
-    rfl
-  have near (gateway : U32) : v4.on_arrival_net (ipMem R MB) stages.written gateway =
-      ok (onNetwork4 (liveAddrs4 out.ip) gateway) := by
-    rw [on_arrival_net_run _ fits4, addrsSame]
-  have wide (gateway : U32) : v4.broadcast_hop4 (ipMem R MB) stages.written gateway =
-      ok (bcastHop4 (liveAddrs4 out.ip) gateway) := by
-    obtain ⟨answer, run, meaning⟩ := Library.ok_of_spec (broadcast_hop4_spec (ipMem R MB)
-      stages.written stages.written.v4.to_slice rfl
-      (by simpa [Array.to_slice, Slice.length] using fits4) gateway)
-    rw [run, meaning, Array.val_to_slice, addrsSame]
-  have direct (source destination : U32) :
-      Host.is_direct4 (ipMem R MB) stages.written source destination =
-        ok ((commitOf before out).direct base source destination) := by
-    obtain ⟨_, ran, meaning⟩ := Library.ok_of_spec (is_direct4_taken_spec (ipMem R MB)
-      stages.written ⟨[], []⟩ [] [] stages.written.v4.to_slice rfl
-      (by simpa [Array.to_slice, Slice.length] using fits4) source destination
-      (reads.takes4_run source))
-    rw [ran, meaning, Bool.or_comm]
-    congr 1
-    unfold IpCommit.direct
-    congr 1
-    · congr 1
-      · simp only [IpAdmissionView.takes4,
-          ipAdmissionView, commitOf, IpCommit.view, addrsSame, routesSame, firstSame]
-        rw [middleConfig, nowSame, nowOut]
-        rfl
-      · rw [Array.val_to_slice, addrsSame]
-        rfl
-    · rw [Array.val_to_slice, addrsSame, middleConfig]
-      rfl
-  -- the two are the same option
-  refine Option.ext fun r => ?_
-  obtain ⟨source, destination, tos, gateway⟩ := r
-  have native := stages.returned_redirect_iff source destination tos gateway
-  have isKey : redirOf out.ip.host = some (source, destination, tos, gateway) ↔
-      out.ip.host.redirect4_set = true ∧ out.ip.host.redirect4_src = source ∧
-      out.ip.host.redirect4_dst = destination ∧ out.ip.host.redirect4_tos = tos ∧
-      out.ip.host.redirect4_gw = gateway := by
-    unfold redirOf
-    cases out.ip.host.redirect4_set <;> simp
-  rw [isKey, native, IpCommit.redirect, Option.filter_eq_some_iff]
-  simp only [learned, sends, near, wide, hop, direct, ok.injEq, IpCommit.stands, Bool.and_eq_true,
-    Bool.not_eq_true', decide_eq_true_eq]
+  have view := commitOf_view post config
+  refine Option.ext fun ⟨source, destination, tos, gateway⟩ => ?_
+  rw [IpCommit.redirect, Option.filter_eq_some_iff, redirOf_some, stages.returned_redirect_of_original_iff]
+  refine and_congr (redirOf_some _).symm Iff.rfl |>.trans (and_congr_right fun was => ?_)
+  obtain ⟨set, rfl, rfl, rfl, rfl⟩ := (redirOf_some _).mp was
+  have reads := ipAdmissionView_reads ({ before.ip.host with redirect4_set := false } : StackDifftest.StackHost R MB)
+    bounds.v4Len bounds.v6Len
+  have first := hop_remote (routing := routing4Of before.ip) (base := base) (view := ipAdmissionView before.ip.host)
+    (now := before.last_now) (source := before.ip.host.redirect4_src) (destination := before.ip.host.redirect4_dst)
+    (tos := before.ip.host.redirect4_tos) config rfl (triedOrder_again _ _).symm
+    (Bool.or_eq_false_iff.mpr ⟨(congrArg _ (held set).far).trans (Bool.and_false _), (held set).remote⟩)
+  have second := hop_remote (routing := ⟨liveGateway4 out.ip, liveAddrs4 out.ip, liveRoutes4 out.ip⟩) (base := base)
+    (view := ipAdmissionView out.ip.host) (now := before.last_now) (source := before.ip.host.redirect4_src)
+    (destination := before.ip.host.redirect4_dst) (tos := before.ip.host.redirect4_tos)
+    (by rw [view]; rfl) rfl post.tried.1.symm
+  have clock : (ipAdmissionView out.ip.host).stored = before.ip.host.now := post.aux.stable.now
+  have sends (source : U32) : ((commitOf before out).view base none).sends4 source =
+      (ipAdmissionView out.ip.host).sends4 source := by rw [view]; rfl
+  have direct : (commitOf before out).direct base before.ip.host.redirect4_src before.ip.host.redirect4_dst = _ :=
+    (congrArg (fun view : IpAdmissionView => view.takes4 before.ip.host.redirect4_src &&
+      takenDirect4 view.addresses4 before.ip.host.redirect4_src before.ip.host.redirect4_dst ||
+      direct4 (hostOf view.config view.addresses4 ⟨[], []⟩ [] []) (natBytes 4 before.ip.host.redirect4_src.val)
+        (natBytes 4 before.ip.host.redirect4_dst.val)) view).symm
+  rw [clock] at second
+  rw [routes4_by_run (reads.route4_run _ _), stages.written_sends4 bounds.v6Len, stages.written_sends4 bounds.v6Len,
+    on_arrival_net_run _ (stages.written_fits4 bounds.v6Len), stages.written_addresses4,
+    stages.written_broadcast_hop4 bounds.v6Len, stages.written_routes4_by bounds.v6Len,
+    stages.written_direct4 bounds.v6Len]
+  simp only [IpCommit.stands, sends, direct, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
+    Bool.not_eq_true', decide_eq_true_eq, ok.injEq]
   constructor
-  · rintro ⟨hop, known, held, onNet, narrow, another, same, notDirect⟩
-    obtain ⟨r, was, key⟩ := Option.map_eq_some_iff.mp known
-    simp only [Redirect4.mk.injEq] at key
-    obtain ⟨rfl, rfl, rfl, rfl, first⟩ := key
-    exact ⟨was, ⟨⟨⟨⟨⟨held, onNet⟩, narrow⟩, another⟩, notDirect⟩,
-      (congrArg Option.isSome first).trans rfl⟩,
-      first.trans same.symm⟩
-  · rintro ⟨was, ⟨⟨⟨⟨⟨held, onNet⟩, narrow⟩, another⟩, notDirect⟩, isSome⟩, same⟩
-    obtain ⟨hop, first⟩ := Option.isSome_iff_exists.mp isSome
-    have was' : redirOf before.ip.host = some (source, destination, tos, gateway) := was
-    exact ⟨hop, by
-        rw [was']
-        exact congrArg (fun h => some (⟨source, destination, tos, gateway, h⟩ : Redirect4)) first,
-      held, onNet, narrow, another,
-      same.symm.trans first, notDirect⟩
+  · rintro ⟨was, sends, near, narrow, another, after, off⟩
+    exact ⟨⟨⟨⟨⟨sends, near⟩, narrow⟩, another⟩, off⟩, first.trans was, (second off).trans after⟩
+  · rintro ⟨⟨⟨⟨⟨sends, near⟩, narrow⟩, another⟩, off⟩, was, after⟩
+    exact ⟨first.symm.trans was, sends, near, narrow, another, (second off).symm.trans after, off⟩
 
 private theorem zip_marks {α : Type} (f g : α → Bool) :
     ∀ l : List α, l.zip ((l.map f).zip (l.map g)) = l.map fun a => (a, f a, g a)
@@ -314,7 +230,7 @@ theorem commit_fits_native {before out : Stack R MB}
     {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : fictionet_layer_ip.given.Routing} {floor : Nat}
     {c : Config} {q : Whole.State}
     (post : IpConfiguredPostCommit before addrs6 len6 routing out floor)
-    (paths : RoutedPaths c (redirOf before.ip.host) q.paths)
+    (paths : RoutedPaths c (redirOf before.ip.host) before.ip.host.redirect4_router q.paths)
     (configured : q.six.configured = configuredOf before.ip.host.six)
     (router : q.six.router = routerOf before.ip.host.six.router)
     (clock : q.aged = before.ip.host.now.val) :
@@ -357,24 +273,16 @@ theorem commit_fits_native {before out : Stack R MB}
   inForce := fun rs rd rt rg known => paths.inForce rs rd rt rg known
   named := by
     intro entry inside v4
-    rcases paths.entries4 entry inside v4 with ⟨rs, rd, rt, rg, known, key, gateway⟩ | ⟨_, gateway⟩
+    rcases paths.entries4 entry inside v4 with ⟨rs, rd, rt, rg, known, key, gateway, instead⟩ | ⟨_, gateway, _⟩
     · left
       have known' : (commitOf before out).learned = some (rs, rd, rt, rg) := known
       rw [known']
       simp only [redirectRoutes, Option.map_some, Option.toList_some, List.mem_singleton]
       cases entry
-      simp only at key gateway
-      rw [key, gateway]
+      simp only at key gateway instead
+      rw [key, gateway, instead]
+      rfl
     · exact .inr gateway
-
-/-- The routes just set are tried from the first default route on. -/
-theorem IpConfiguredPostCommit.tried {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
-    {routing : fictionet_layer_ip.given.Routing} {floor : Nat} (post : IpConfiguredPostCommit before addrs6 len6 routing out floor) :
-    triedOrder (·.prefix_len) 0 (commitOf before out).routes4 = triedRoutes4 out.ip ∧
-      triedOrder (·.prefix_len) 0 (commitOf before out).routes6 = triedRoutes6 out.ip := by
-  unfold triedRoutes4 triedRoutes6
-  rw [post.defaultsEq.1, post.defaultsEq.2]
-  exact ⟨rfl, rfl⟩
 
 /-- The whole native configuration: the Redirect, the fit, and the messages owed after it
 are the change's, read on the state `q` whose messages the ring held before. -/
@@ -385,8 +293,11 @@ theorem commit_native {before out : Stack R MB}
     (bounds : IpLiveBounds before.ip floor)
     (config : before.ip.host.config = { base with
       gateway4 := before.ip.host.config.gateway4, gateway6 := before.ip.host.config.gateway6 })
+    (held : before.ip.host.redirect4_set = true →
+      RoutedRedirect before.ip.host.config (liveAddrs4 before.ip) (triedRoutes4 before.ip) before.ip.host.redirect4_src
+        before.ip.host.redirect4_dst before.ip.host.redirect4_gw before.ip.host.redirect4_router)
     (owed : Owes (ipMem R MB) before.ip.host.icmp q.owed)
-    (paths : RoutedPaths c (redirOf before.ip.host) q.paths)
+    (paths : RoutedPaths c (redirOf before.ip.host) before.ip.host.redirect4_router q.paths)
     (configured : q.six.configured = configuredOf before.ip.host.six)
     (router : q.six.router = routerOf before.ip.host.six.router)
     (clock : q.aged = before.ip.host.now.val) :
@@ -399,20 +310,10 @@ theorem commit_native {before out : Stack R MB}
   intro change
   obtain ⟨stages⟩ := Stack_configure_native_stages run
   have post := (stack_configure_post_commit_native stages bounds owed).1
-  have redirect := commit_redirect_native stages bounds post config
-  have outConfig : out.ip.host.config = { base with
-      gateway4 := liveGateway4 out.ip, gateway6 := liveGateway6 out.ip } := by
-    have returned := post.configEq
-    rw [config] at returned
-    rw [returned, post.gateway4Eq, post.gateway6Eq]
-  have nowOut : out.ip.host.now = before.ip.host.now := post.aux.stable.now
-  have view : ipAdmissionView out.ip.host =
-      change.view base (change.redirect base (routing4Of before.ip)) := by
+  have redirect := commit_redirect_native stages bounds post config held
+  have view : ipAdmissionView out.ip.host = change.view base (change.redirect base (routing4Of before.ip)) := by
     rw [← redirect]
-    show (⟨out.ip.host.config, _, _, _, _, out.ip.host.default4.val, out.ip.host.default6.val, _, out.ip.host.now⟩ :
-      IpAdmissionView) = _
-    rw [outConfig, nowOut, post.defaultsEq.1, post.defaultsEq.2]
-    rfl
+    exact commitOf_view post config
   obtain ⟨_, _, _, _, _, _, _, _, _, left⟩ := stack_configure_admission bounds.memLaws bounds.v6Len
     (q.owed.map fun frame => ((), frame)) (by simpa [Function.comp_def] using owed)
     bounds.icmpCountHalf run

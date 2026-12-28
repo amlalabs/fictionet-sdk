@@ -25,7 +25,7 @@ of `c` became `g`, with the route cache entries `routes`. -/
 structure Gateway4Kept (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
     (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (g : U32)
     (kept : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (routes : List RouteEntry) : Prop where
-  shape : ∃ src dst tos set gw, kept = { s.host with
+  shape : ∃ src dst tos set gw router, kept = { s.host with
     config := { c with gateway4 := g }
     last4 := (0#u32, none)
     last4_until := core.num.U64.MAX
@@ -33,28 +33,22 @@ structure Gateway4Kept (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : Li
     redirect4_dst := dst
     redirect4_tos := tos
     redirect4_set := set
-    redirect4_gw := gw }
+    redirect4_gw := gw
+    redirect4_router := router }
   paths : PathsInv { c with gateway4 := g } (redirOf kept) { q.paths with routes := routes }
   redirGateway : kept.redirect4_set = true →
     bcastHop4 e4 g = false ∧ bcastHop4 e4 kept.redirect4_gw = false
   redirStands : kept.redirect4_set = true →
-    (hostOf { c with gateway4 := g } e4 e6 g4 g6).onNet4 (natBytes 4 kept.redirect4_gw.val) = true ∧
-    e4.all (fun e => decide (e.address ≠ kept.redirect4_gw)) = true ∧
-    direct4 (hostOf { c with gateway4 := g } e4 ⟨[], []⟩ [] []) (natBytes 4 kept.redirect4_src.val)
-      (natBytes 4 kept.redirect4_dst.val) = false
+    RedirStands { c with gateway4 := g } e4 e6 g4 g6 kept.redirect4_gw kept.redirect4_router kept.redirect4_src
+      kept.redirect4_dst
 
-/-- A first hop through the default gateway on a remote path names no broadcast address. -/
-theorem gateway_ok_of_hop (c : Config) (e4 : List Cidr4) (src dst : U32) (tos : U8) (b : U32)
-    (chosen : hop4For c e4 none src dst tos = some b)
-    (far : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false) :
-    bcastHop4 e4 c.gateway4 = false := by
-  unfold hop4For gatewayHop4 at chosen
-  rw [far] at chosen
-  by_cases z : c.gateway4 = 0#u32
-  · simp [z] at chosen
-  · cases bc : bcastHop4 e4 c.gateway4 with
-    | false => rfl
-    | true => simp [z, bc] at chosen
+/-- The routes give the router in whose place the Redirect kept stands. -/
+theorem Gateway4Kept.routed {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {g : U32}
+    {kept : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {routes : List RouteEntry}
+    (k : Gateway4Kept c e4 e6 g4 g6 s q g kept routes) (set : kept.redirect4_set = true) :
+    staticOrDefault4 { c with gateway4 := g } e4 none = some kept.redirect4_router :=
+  (k.redirStands set).routed (k.paths.2.2.2 _ _ _ _ (by unfold redirOf; exact ite_eq_left set)).1 (k.redirGateway set).1
 
 /-- A held Redirect read off the host. -/
 theorem redirOf_set {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (set : h.redirect4_set = true) :
@@ -90,7 +84,7 @@ theorem gateway4_own (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {c : 
     intro h
     rw [hinv.gateway4] at h
     exact (ipGateway4_eq_iff g c.gateway4).mp (of_decide_eq_true h)
-  have take := take_redirect4_eq mem laws s.host read fits same empty now
+  have take := take_redirect4_eq mem s.host read fits same empty now
   cases set : s.host.redirect4_set with
   | false =>
     rw [set] at take
@@ -99,7 +93,7 @@ theorem gateway4_own (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {c : 
     have unset := redirOf_unset set
     refine
       { shape := ⟨s.host.redirect4_src, s.host.redirect4_dst, s.host.redirect4_tos,
-          s.host.redirect4_set, s.host.redirect4_gw, by rw [hc]⟩
+          s.host.redirect4_set, s.host.redirect4_gw, s.host.redirect4_router, by rw [hc]⟩
         paths := ?_
         redirGateway := fun h => by simp [set] at h
         redirStands := fun h => by simp [set] at h }
@@ -109,14 +103,13 @@ theorem gateway4_own (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {c : 
       (fun _ _ _ _ none_ => by cases none_) (fun _ _ _ _ h => by simp [redirOf, set] at h)
   | true =>
     rw [set] at take
-    simp only [↓reduceIte] at take
     subst hc
+    simp only [↓reduceIte, hinv.redirect_routed set] at take
     have rr := redirOf_set set
     have configured := (hinv.paths.2.2.2 _ _ _ _ rr).1
     obtain ⟨gatewayOk, redirOk⟩ := hinv.redirGateway set
-    obtain ⟨connected, another, far⟩ := hinv.redirStands set
-    have iff := own_keeps_iff s.host.config g e4 e6 g4 g6 _ _ s.host.redirect4_tos _ configured
-      gatewayOk redirOk connected another far
+    have stands := hinv.redirStands set
+    have iff := own_keeps_iff g configured gatewayOk redirOk stands s.host.redirect4_tos
     obtain ⟨kept, run, choice⟩ := keep_redirect4_some mem laws
       { s.host with
           redirect4_set := false
@@ -125,8 +118,7 @@ theorem gateway4_own (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {c : 
           last4_until := core.num.U64.MAX } read fits same empty now
       { source := s.host.redirect4_src, destination := s.host.redirect4_dst,
         tos := s.host.redirect4_tos, gateway := s.host.redirect4_gw,
-        router := hop4For s.host.config e4 none s.host.redirect4_src s.host.redirect4_dst
-          s.host.redirect4_tos }
+        router := s.host.redirect4_router }
     refine ⟨_, _, kept, take, run, ?_⟩
     have local_ : (hostOf { s.host.config with gateway4 := g } e4 e6 g4 g6).local4
         (natBytes 4 s.host.redirect4_src.val) =
@@ -137,15 +129,13 @@ theorem gateway4_own (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {c : 
       have keptRedir : redirOf kept = redirOf s.host := by
         rw [keptEq, rr]; simp [redirOf]
       refine
-        { shape := ⟨_, _, _, true, _, by rw [keptEq]⟩
+        { shape := ⟨_, _, _, true, _, _, by rw [keptEq]⟩
           paths := ?_
           redirGateway := fun _ => by rw [keptEq]; exact ⟨by rw [gEq]; exact gatewayOk, redirOk⟩
           redirStands := fun _ => by
             rw [keptEq]
-            refine ⟨?_, another, by rw [direct4_gateway4]; exact far⟩
-            rw [IpLayerV4.hostOf_onNet4]
-            rw [IpLayerV4.hostOf_onNet4] at connected
-            exact connected }
+            exact ⟨stands.connected, stands.another, stands.own, by rw [direct4_gateway4]; exact stands.remote,
+              stands.router.trans gEq.symm⟩ }
       rw [keptRedir]
       refine pathsInv_routesUnder g e4 e6 g4 g6 hinv.paths _ sameEq
         (fun _ _ _ _ _ _ _ => rfl) (fun rs rd rt rg hr => ⟨rfl, ?_⟩)
@@ -154,7 +144,7 @@ theorem gateway4_own (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {c : 
       exact ⟨decide_eq_true (by rw [hinv.gateway4, gEq]), local_.trans held⟩
     · have none_ : redirOf kept = none := by rw [keptEq]; exact redirOf_unset rfl
       refine
-        { shape := ⟨_, _, _, false, _, by rw [keptEq]⟩
+        { shape := ⟨_, _, _, false, _, _, by rw [keptEq]⟩
           paths := ?_
           redirGateway := fun h => by rw [keptEq] at h; cases h
           redirStands := fun h => by rw [keptEq] at h; cases h }
@@ -187,7 +177,7 @@ theorem gateway4_learned (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {
   have empty := hinv.routes4Empty
   have hc := hinv.cfgEq
   subst hc
-  have take := take_redirect4_eq mem laws s.host read fits same empty now
+  have take := take_redirect4_eq mem s.host read fits same empty now
   obtain ⟨own, takeEq⟩ : ∃ own, Host.take_redirect4 mem s.host now =
       ok (own, { s.host with redirect4_set := false }) := by
     cases set : s.host.redirect4_set with
@@ -209,27 +199,21 @@ theorem gateway4_learned (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {
   have six := pathsInv_six g hinv.paths
   have stands := stands_iff_keeps s.host.config g e4 e6 g4 g6 _ six r
   rcases choice with ⟨keeps, keptEq⟩ | ⟨notKeeps, keptEq⟩
-  · have keeps' : Keeps { s.host.config with gateway4 := g } e4 none r := keeps
-    obtain ⟨_, net, bc, notHeld, ⟨b, _, chosen⟩, far⟩ := keeps'
+  · have ⟨held, net, bc, notHeld, gives, far⟩ := keeps
+    obtain ⟨_, gatewayOk, isRouter⟩ := staticOrDefault4_none_eq_some.mp gives
     refine ⟨_, _, kept,
       ⟨⟨false, natBytes 4 r.source.val, natBytes 4 r.destination.val, r.tos.val⟩,
-        natBytes 4 r.gateway.val⟩ :: q.paths.routes.filter fun e => e.key.ipv6,
+        natBytes 4 r.gateway.val, some (natBytes 4 r.router.val)⟩ :: q.paths.routes.filter fun e => e.key.ipv6,
       takeEq, run, ?_, ?_⟩
     · refine
-        { shape := ⟨r.source, r.destination, r.tos, true, r.gateway, by rw [keptEq]⟩
+        { shape := ⟨r.source, r.destination, r.tos, true, r.gateway, r.router, by rw [keptEq]⟩
           paths := ?_
           redirGateway := fun _ => by
             rw [keptEq]
-            exact ⟨gateway_ok_of_hop _ e4 _ _ _ b chosen far, bc⟩
+            exact ⟨gatewayOk, bc⟩
           redirStands := fun _ => by
             rw [keptEq]
-            refine redirStands_of_checks _ e4 e6 g4 g6 r.gateway r.source r.destination ?_ ?_ far
-            · rw [IpLayerV4.hostOf_onNet4]
-              rw [IpLayerV4.hostOf_onNet4] at net
-              exact net
-            · rw [hostOf_local4]
-              rw [hostOf_local4] at notHeld
-              exact notHeld }
+            exact ⟨net, notHeld, held, far, isRouter⟩ }
       have learned : redirOf kept = some (r.source, r.destination, r.tos, r.gateway) := by
         rw [keptEq]; simp [redirOf]
       rw [learned]
@@ -239,7 +223,7 @@ theorem gateway4_learned (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {
   · refine ⟨_, _, kept, q.paths.routes.filter fun e => e.key.ipv6, takeEq, run, ?_, ?_⟩
     · have none_ : redirOf kept = none := by rw [keptEq]; exact redirOf_unset rfl
       refine
-        { shape := ⟨_, _, _, false, _, by rw [keptEq]⟩
+        { shape := ⟨_, _, _, false, _, _, by rw [keptEq]⟩
           paths := by rw [none_]; exact six
           redirGateway := fun h => by rw [keptEq] at h; cases h
           redirStands := fun h => by rw [keptEq] at h; cases h }

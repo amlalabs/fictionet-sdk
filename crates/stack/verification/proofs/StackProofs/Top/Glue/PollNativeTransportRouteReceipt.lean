@@ -33,7 +33,7 @@ theorem IpNativeUnifiedRel.transport_wrap_v4
     let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
     ∃ c e4 e6 r4 r6 st after address selected dg,
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st ∧
-      NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected ∧
+      NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected ∧
       NativeTransportRoute4 st s.host.now.val req selected ∧
       IpNativeRoutedStep c₀ st
         (.evolved (.routedWrap4

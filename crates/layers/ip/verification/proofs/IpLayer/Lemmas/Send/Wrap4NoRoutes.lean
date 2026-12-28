@@ -121,7 +121,7 @@ theorem wrap4_writes
     · by_cases one : IpEffect.OneHop4 base src
       · have own := held { one with }
         obtain ⟨hop, route, value⟩ := ok_of_spec (next_hop4_for_at_spec mem base s4 read fits one.noRoute
-          src dst rq.tos eff (IpLayerNoRoutes.ownSource4_noRoutes laws one.noRoute src))
+          (fun set => by rw [show base.redirect4_set = false from one.noRedirect] at set; cases set) src dst rq.tos eff (IpLayerNoRoutes.ownSource4_noRoutes laws one.noRoute src))
         have noRedirect : ip.host.redirect4_set = false := one.noRedirect
         rw [show redirOf base = none by simp [redirOf, base, noRedirect],
           show s4.val.take base.v4_len.val = e4 from same] at value
@@ -218,6 +218,7 @@ structure Wrapped4
   /-- `IpInv0.last4Redir` for the new host. -/
   last4_redir : host_new.redirect4_set = true → host_new.last4 = (0#u32, none)
   redir : redirOf host_new = redirOf s.host
+  router : host_new.redirect4_router = s.host.redirect4_router
 
 theorem wrap4_no_routes
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -266,7 +267,7 @@ theorem wrap4_no_routes
     v6 := rfl, v6_len := rfl, groups4 := rfl, groups4_len := rfl, groups6 := rfl,
     groups6_len := rfl, last6 := rfl, icmp := rfl, limit := rfl, limit4 := rfl,
     now_val := ipEff_val now s.host.now, last4 := fun d nh same => ?_, last4_redir := fun redirect => ?_,
-    redir := rfl }⟩
+    redir := rfl, router := rfl }⟩
   · rcases hops with rfl | rfl | ⟨_, _, rfl, noRedirect, _, hop⟩
     · exact hinv.last4 d nh same
     · cases same

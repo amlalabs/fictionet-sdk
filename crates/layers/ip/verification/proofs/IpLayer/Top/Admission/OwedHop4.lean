@@ -67,7 +67,7 @@ theorem OrderedFirstHopWithStatic.hop4
   have ordered := selectRoute4_ordered st.tried4 (wireDestination4 bytes) clock
   cases first with
   | onLink here => exact ⟨_, ite_eq_left (near.symm.trans here), rfl⟩
-  | cached entry far found _ legal =>
+  | cached entry far found _ _ legal =>
     obtain ⟨empty, set_, same⟩ := routes.learned entry (List.mem_of_find?_eq_some found) (by
       have is := List.find?_some found
       simp at is

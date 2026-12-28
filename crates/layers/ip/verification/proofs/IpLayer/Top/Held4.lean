@@ -33,7 +33,7 @@ private theorem settings_given4 (same : hostSettings h' = hostSettings h) : give
   simp only [given4, same]
 
 private theorem moved_held4 (moves : HostMoves now h h') : held4 h' = held4 h :=
-  Prod.ext (settings_given4 moves.settings) (moves.redirect.resolve_right And.left)
+  Prod.ext (settings_given4 moves.settings) (moves.redirect.resolve_right id)
 
 /-- The run `x` answers `a` first, whatever comes with it. -/
 private theorem answers_fst {α β δ : Type} {x : Result (α × δ)} {k : α → δ → Result β} {P : β → Prop} {a : α}

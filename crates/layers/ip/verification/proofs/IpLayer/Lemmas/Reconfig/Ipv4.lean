@@ -44,7 +44,7 @@ theorem pathsInv_strip6 {c c' : Config} (hg4 : c'.gateway4 = c.gateway4) (hmtu :
     rw [hg4]
     exact (hrt e he'.1).2 h4
   · obtain ⟨g, hr'⟩ := hred rs rd rt rg hr
-    exact ⟨by rw [hg4]; exact g, by rw [strip6_route _ _ rfl]; exact hr'⟩
+    exact ⟨by rw [hg4]; exact g, by rw [strip6_route _ _ rfl, hg4]; exact hr'⟩
 
 /-- An IPv4 first hop does not depend on IP's IPv6 addresses, its IPv6 gateway, or the IPv6
 route cache entries. -/
@@ -65,13 +65,20 @@ theorem firstHop4_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : 
       LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k g := by
     intro g
     simp only [LinkBroadcastLegal, linkBroadcastLegal, linkBroadcastHop, broadcastTo4, hostOf_broadcast4]
+  have same : ∀ e, st.route k = some e →
+      (e.Stands (hostOf { c with gateway6 := gw } e4 e6' g4 g6) ↔ e.Stands (hostOf c e4 e6 g4 g6)) := by
+    intro e he
+    have key : e.key = k := by simpa using List.find?_some he
+    unfold RouteEntry.Stands defaultGateways
+    rw [key, hk]
+    rfl
   cases h with
   | onLink here => exact .onLink (hd.trans here)
-  | cached e remote found usable legal =>
-    exact .cached e (hd.trans remote) (hr.trans found) (fun u => usable ((hrep _).mp u))
+  | cached e remote found stands usable legal =>
+    exact .cached e (hd.trans remote) (hr.trans found) ((same e found).mpr stands) (fun u => usable ((hrep _).mp u))
       ((hlegal _).mpr legal)
   | byDefault _ remote noEntry listed usable legal =>
-    refine .byDefault _ (hd.trans remote) (fun e he => (hrep _).mpr (noEntry e (hr.symm.trans he)))
+    refine .byDefault _ (hd.trans remote) (fun e he stands => (hrep _).mpr (noEntry e (hr.symm.trans he) (same e (hr.symm.trans he) |>.mp stands)))
       ?_ (fun u => usable ((hrep _).mp u)) ((hlegal _).mpr legal)
     simp only [defaultGateways, hk, Bool.false_eq_true, ↓reduceIte] at listed ⊢
     exact listed

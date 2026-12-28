@@ -13,33 +13,30 @@ namespace StackGlue.Poll
 
 local notation "IpMem" => IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
 
-/-- The route is read using the original redirect key, with redirect lookup disabled. -/
+/-- The Redirect held is handed out while the routes give the router in whose place it stands, and held no more. -/
 theorem take_redirect4_host_readback {R MB : Usize} {host after}
     {now : U64} {learned : Option Redirect4}
     (run : Host.take_redirect4 (IpMem R MB) host now = ok (learned, after)) :
     (host.redirect4_set = false ∧ learned = none ∧ after = host) ∨
     (host.redirect4_set = true ∧
       after = { host with redirect4_set := false } ∧
-      ∃ router, Host.next_hop4_for_at (IpMem R MB) after host.redirect4_src
-        host.redirect4_dst host.redirect4_tos now = ok router ∧
-        learned = some {
+      ∃ routed, Host.routes4_by (IpMem R MB) after host.redirect4_router host.redirect4_dst now = ok routed ∧
+        learned = if routed then some {
           source := host.redirect4_src
           destination := host.redirect4_dst
           tos := host.redirect4_tos
           gateway := host.redirect4_gw
-          router := router }) := by
+          router := host.redirect4_router } else none) := by
   unfold Host.take_redirect4 at run
   split at run
   · rename_i active
-    obtain ⟨router, routed, run⟩ := Library.bind_ok_inv run
-    have result := Result.ok_injective run
-    have hostEq : after = { host with redirect4_set := false } :=
-      (congrArg Prod.snd result).symm
-    exact .inr ⟨active, hostEq, router, by rw [hostEq]; exact routed, (congrArg Prod.fst result).symm⟩
+    obtain ⟨routed, gives, run⟩ := Library.bind_ok_inv run
+    cases routed <;>
+      (obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+       exact .inr ⟨active, rfl, _, gives, rfl⟩)
   · rename_i inactive
-    have result := Result.ok_injective run
-    exact .inl ⟨Bool.eq_false_of_not_eq_true inactive,
-      (congrArg Prod.fst result).symm, (congrArg Prod.snd result).symm⟩
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+    exact .inl ⟨Bool.eq_false_of_not_eq_true inactive, rfl, rfl⟩
 
 /-- `take_redirect4_host_readback` on the hosts of two stacks. -/
 theorem native_configure_take_redirect4_readback {R MB : Usize} {before after : Stack R MB}
@@ -48,14 +45,13 @@ theorem native_configure_take_redirect4_readback {R MB : Usize} {before after : 
     (before.ip.host.redirect4_set = false ∧ learned = none ∧ after.ip.host = before.ip.host) ∨
     (before.ip.host.redirect4_set = true ∧
       after.ip.host = { before.ip.host with redirect4_set := false } ∧
-      ∃ router, Host.next_hop4_for_at (IpMem R MB) after.ip.host before.ip.host.redirect4_src
-        before.ip.host.redirect4_dst before.ip.host.redirect4_tos now = ok router ∧
-        learned = some {
+      ∃ routed, Host.routes4_by (IpMem R MB) after.ip.host before.ip.host.redirect4_router before.ip.host.redirect4_dst now = ok routed ∧
+        learned = if routed then some {
           source := before.ip.host.redirect4_src
           destination := before.ip.host.redirect4_dst
           tos := before.ip.host.redirect4_tos
           gateway := before.ip.host.redirect4_gw
-          router := router }) :=
+          router := before.ip.host.redirect4_router } else none) :=
   take_redirect4_host_readback run
 
 /-- Configuration resets the route read caches, recalculates payload limits and ends the wait of a message put off.
@@ -77,22 +73,9 @@ theorem native_configured_readback {R MB : Usize} {ip out : StackEffect.StackIp 
   have ⟨_, run⟩ := IpEffect.configured_to_run _ _ _ run
   ⟨_, _, run.outEq⟩
 
-private theorem redirect4_same_first_hop {old new : Option U32} {direct : Result Bool}
-    (same : (match old with
-      | none => ok false
-      | some before => match new with
-                       | none => ok false
-                       | some after => if before = after then direct else ok false) =
-        (ok true : Result Bool)) :
-    old = new := by
-  cases old <;> cases new <;>
-    simp only [ok.injEq, Bool.false_eq_true, Option.some.injEq] at same ⊢
-  split at same
-  · assumption
-  · simp only [ok.injEq, Bool.false_eq_true] at same
-
-/-- A changed host reinstalls exactly the original redirect key and gateway
-after reading source admission, connected unicast, and the unredirected hop. -/
+/-- A changed host holds the Redirect handed in, which passed every check: the host sends from its source, its gateway
+is on a network of the host, no broadcast address and no address of the host, the routes give the router in whose
+place it stands, and its path is off the link. -/
 theorem keep_redirect4_host_readback {R MB : Usize} {host after}
     {now : U64} {learned : Option Redirect4}
     (run : Host.keep_redirect4 (IpMem R MB) host now learned = ok after) :
@@ -102,48 +85,42 @@ theorem keep_redirect4_host_readback {R MB : Usize} {host after}
         v4.on_arrival_net (IpMem R MB) host r.gateway = ok true ∧
         v4.broadcast_hop4 (IpMem R MB) host r.gateway = ok false ∧
         Host.sends_from4 (IpMem R MB) host r.gateway = ok false ∧
-        Host.next_hop4_for_at (IpMem R MB) host r.source r.destination r.tos now =
-          ok r.router ∧
+        Host.routes4_by (IpMem R MB) host r.router r.destination now = ok true ∧
+        Host.is_direct4 (IpMem R MB) host r.source r.destination = ok false ∧
         after = {
           host with
           redirect4_src := r.source
           redirect4_dst := r.destination
           redirect4_tos := r.tos
           redirect4_set := true
-          redirect4_gw := r.gateway } := by
+          redirect4_gw := r.gateway
+          redirect4_router := r.router } := by
   cases learned with
-  | none =>
-    exact .inl (Result.ok_injective run).symm
+  | none => exact .inl (Result.ok_injective run).symm
   | some r =>
     unfold Host.keep_redirect4 at run
-    obtain ⟨_, sourceRead, run⟩ := Library.bind_ok_inv run
-    split at run
-    · rename_i sourceOk
-      obtain ⟨_, connectedRead, run⟩ := Library.bind_ok_inv run
-      split at run
-      · rename_i connectedOk
-        obtain ⟨_, broadcastRead, run⟩ := Library.bind_ok_inv run
-        split at run
-        · exact .inl (Result.ok_injective run).symm
-        · rename_i unicast
-          obtain ⟨_, oursRead, run⟩ := Library.bind_ok_inv run
-          split at run
-          · exact .inl (Result.ok_injective run).symm
-          rename_i another
-          obtain ⟨next, routed, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, compared, run⟩ := Library.bind_ok_inv run
-          split at run
-          · rename_i same
-            rw [same] at compared
-            have hopEq : r.router = next := redirect4_same_first_hop compared
-            exact .inr ⟨r, rfl, by simpa [sourceOk] using sourceRead,
-              by simpa [connectedOk] using connectedRead,
-              by simpa [Bool.eq_false_of_not_eq_true unicast] using broadcastRead,
-              by simpa [Bool.eq_false_of_not_eq_true another] using oursRead,
-              hopEq ▸ routed, (Result.ok_injective run).symm⟩
-          · exact .inl (Result.ok_injective run).symm
-      · exact .inl (Result.ok_injective run).symm
+    obtain ⟨sends, source, run⟩ := Library.bind_ok_inv run
+    cases sends
     · exact .inl (Result.ok_injective run).symm
+    obtain ⟨near, connected, run⟩ := Library.bind_ok_inv run
+    cases near
+    · exact .inl (Result.ok_injective run).symm
+    obtain ⟨wide, unicast, run⟩ := Library.bind_ok_inv run
+    cases wide
+    swap
+    · exact .inl (Result.ok_injective run).symm
+    obtain ⟨ours, another, run⟩ := Library.bind_ok_inv run
+    cases ours
+    swap
+    · exact .inl (Result.ok_injective run).symm
+    obtain ⟨routes, routed, run⟩ := Library.bind_ok_inv run
+    cases routes
+    · exact .inl (Result.ok_injective run).symm
+    obtain ⟨direct, remote, run⟩ := Library.bind_ok_inv run
+    cases direct
+    swap
+    · exact .inl (Result.ok_injective run).symm
+    exact .inr ⟨r, rfl, source, connected, unicast, another, routed, remote, (Result.ok_injective run).symm⟩
 
 /-- One native family pass writes only its ICMP ring, even when it drops
 or reroutes queued packets. In particular it leaves the stored clock unchanged. -/

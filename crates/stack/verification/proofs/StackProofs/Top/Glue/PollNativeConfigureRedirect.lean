@@ -27,76 +27,28 @@ private theorem keep_redirect4_key_iff {host after : StackDifftest.StackHost R M
     (run : Host.keep_redirect4 (ipMem R MB) host now learned = ok after)
     (off : host.redirect4_set = false) (src dst : U32) (tos : U8) (gateway : U32) :
     redirectKey after = some (src, dst, tos, gateway) ↔
-    ∃ hop, learned = some ⟨src, dst, tos, gateway, some hop⟩ ∧
+    ∃ router, learned = some ⟨src, dst, tos, gateway, router⟩ ∧
       Host.sends_from4 (ipMem R MB) host src = ok true ∧
       fictionet_layer_ip.v4.on_arrival_net (ipMem R MB) host gateway = ok true ∧
       fictionet_layer_ip.v4.broadcast_hop4 (ipMem R MB) host gateway = ok false ∧
       Host.sends_from4 (ipMem R MB) host gateway = ok false ∧
-      Host.next_hop4_for_at (ipMem R MB) host src dst tos now = ok (some hop) ∧
+      Host.routes4_by (ipMem R MB) host router dst now = ok true ∧
       Host.is_direct4 (ipMem R MB) host src dst = ok false := by
   have unchanged : redirectKey host = none := by simp [redirectKey, off]
-  cases learned with
-  | none =>
-    have same : after = host := (Result.ok_injective run).symm
-    rw [same, unchanged]
-    simp
-  | some r =>
-    rcases r with ⟨s, d, t, g, router⟩
-    constructor
-    · intro key
-      unfold Host.keep_redirect4 at run
-      obtain ⟨_, sourceRead, run⟩ := Library.bind_ok_inv run
-      split at run
-      case isFalse => rw [← Result.ok_injective run, unchanged] at key; cases key
-      rename_i sourceOk
-      obtain ⟨_, connectedRead, run⟩ := Library.bind_ok_inv run
-      split at run
-      case isFalse => rw [← Result.ok_injective run, unchanged] at key; cases key
-      rename_i connectedOk
-      obtain ⟨_, broadcastRead, run⟩ := Library.bind_ok_inv run
-      split at run
-      case isTrue => rw [← Result.ok_injective run, unchanged] at key; cases key
-      rename_i unicast
-      obtain ⟨_, oursRead, run⟩ := Library.bind_ok_inv run
-      split at run
-      case isTrue => rw [← Result.ok_injective run, unchanged] at key; cases key
-      rename_i another
-      obtain ⟨next, routed, run⟩ := Library.bind_ok_inv run
-      obtain ⟨same, compared, run⟩ := Library.bind_ok_inv run
-      split at run
-      case isFalse => rw [← Result.ok_injective run, unchanged] at key; cases key
-      rename_i sameOk
-      rw [← Result.ok_injective run] at key
+  constructor
+  · intro key
+    rcases keep_redirect4_host_readback run with same | ⟨r, learned, source, connected, unicast, another, routed, remote, same⟩
+    · rw [same, unchanged] at key; cases key
+    · rw [same] at key
       simp only [redirectKey, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at key
       obtain ⟨rfl, rfl, rfl, rfl⟩ := key
-      rw [sameOk] at compared
-      cases router with
-      | none => cases Library.ok_inj compared
-      | some b =>
-        cases next with
-        | none => cases Library.ok_inj compared
-        | some a =>
-          simp only at compared
-          split at compared
-          case isFalse => cases Library.ok_inj compared
-          rename_i hopEq
-          obtain ⟨direct, directRead, notDirect⟩ := Library.bind_ok_inv compared
-          have directOff : direct = false := by
-            cases direct
-            · rfl
-            · exact absurd (Library.ok_inj notDirect) (by decide)
-          subst hopEq
-          exact ⟨b, rfl, by simpa [sourceOk] using sourceRead,
-            by simpa [connectedOk] using connectedRead,
-            by simpa [Bool.eq_false_of_not_eq_true unicast] using broadcastRead,
-            by simpa [Bool.eq_false_of_not_eq_true another] using oursRead,
-            routed, directOff ▸ directRead⟩
-    · rintro ⟨hop, learned, source, connected, unicast, another, next, direct⟩
-      cases learned
-      unfold Host.keep_redirect4 at run
-      simp [source, connected, unicast, another, next, direct] at run
-      rw [← run]
-      simp [redirectKey]
+      exact ⟨r.router, learned, source, connected, unicast, another, routed, remote⟩
+  · rintro ⟨router, learned, source, connected, unicast, another, routed, remote⟩
+    cases learned
+    unfold Host.keep_redirect4 at run
+    simp [source, connected, unicast, another, routed, remote] at run
+    rw [← run]
+    simp [redirectKey]
 
 /-- The actual returned Stack reinstalls the saved redirect iff all the checks
 of `Host.keep_redirect4` succeed on the host `Ip.set_gateway4` runs it on. -/
@@ -107,13 +59,12 @@ theorem NativeStackConfigureStages.returned_redirect_iff {before out : Stack R M
     (out.ip.host.redirect4_set = true ∧ out.ip.host.redirect4_src = src ∧
       out.ip.host.redirect4_dst = dst ∧ out.ip.host.redirect4_tos = tos ∧
       out.ip.host.redirect4_gw = gateway) ↔
-    ∃ hop, stages.redirect = some ⟨src, dst, tos, gateway, some hop⟩ ∧
+    ∃ router, stages.redirect = some ⟨src, dst, tos, gateway, router⟩ ∧
       Host.sends_from4 (ipMem R MB) stages.written src = ok true ∧
       fictionet_layer_ip.v4.on_arrival_net (ipMem R MB) stages.written gateway = ok true ∧
       fictionet_layer_ip.v4.broadcast_hop4 (ipMem R MB) stages.written gateway = ok false ∧
       Host.sends_from4 (ipMem R MB) stages.written gateway = ok false ∧
-      Host.next_hop4_for_at (ipMem R MB) stages.written src dst tos before.last_now =
-        ok (some hop) ∧
+      Host.routes4_by (ipMem R MB) stages.written router dst before.last_now = ok true ∧
       Host.is_direct4 (ipMem R MB) stages.written src dst = ok false := by
   obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
   have disabled : stages.configured.host.redirect4_set = false := by

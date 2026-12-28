@@ -100,7 +100,8 @@ structure IpEvolvedInv
     ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
       hop4For c e4 none src d tos = some nh
   last4Redir : s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
-  redirGateway : s.host.redirect4_set = true → bcastHop4 e4 s.host.redirect4_gw = false
+  redirGateway : s.host.redirect4_set = true →
+    RoutedRedirect c e4 r4 s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_gw s.host.redirect4_router
   routeCache : IpConfiguredRouteCache c e6 r4 r6 s
   /-- The native slots are the open reassemblies, each with its own deadline and timeout. -/
   reasm : ∃ cfg : HostConfig, ReasmInv (StackEffect.Tx.ipMem R MB) cfg s.reasm q.reasm
@@ -113,7 +114,7 @@ structure IpEvolvedInv
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
   nowBelowMax : s.host.now.val < U64.max
-  paths : RoutedPaths c (redirOf s.host) q.paths
+  paths : RoutedPaths c (redirOf s.host) s.host.redirect4_router q.paths
   ident4Key : s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
   sent4Ids : Ipv4IdCountedHistory U64.max (EndpointsProofs.ipv4IdCounter s.host.ident4.key 64) s.host.now.val
     (IpLayerId4.counters s.host.ident4) q.sent4

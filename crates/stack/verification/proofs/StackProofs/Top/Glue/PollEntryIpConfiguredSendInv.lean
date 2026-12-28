@@ -8,7 +8,7 @@ import IpLayer.Top.SetNow
 
 /-! Evolved configured IP send invariant (`IpConfiguredSendInv`) with live static
 route selection (`ConfiguredHop4`/`ConfiguredHop6` over `LongestPrefixRoute4`/`6`
-and `hop4WithStatic`/`hop6Of`), route-cache refresh/lifetime tracking
+and `hop4Routed`/`hop6Of`), route-cache refresh/lifetime tracking
 (`last4`/`last6`/`last6_until`), bare-IP offer fit without frozen `IpInv`, and PMTU6 lifts. -/
 
 open Aeneas Aeneas.Std Result
@@ -39,14 +39,15 @@ def staticRoutes6Of (r6 : List routes.Route6) : List StaticRoute6 :=
   r6.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩
 
 /-- Exact live IPv4 next-hop selection against installed static routes `r4` at
-clock `now` (direct, matching Redirect, longest-prefix unexpired static route,
-then configured default gateway, with broadcast-gateway rejection). -/
+clock `now` (direct, longest-prefix unexpired static route, then configured default
+gateway, with broadcast-gateway rejection; the matching Redirect in the place of the
+`router` these give). -/
 def ConfiguredHop4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
-    (redir : Option (U32 × U32 × U8 × U32)) (now : U64) (src dst : U32) (tos : U8)
+    (router : U32) (redir : Option (U32 × U32 × U8 × U32)) (now : U64) (src dst : U32) (tos : U8)
     (hop : Option U32) : Prop :=
   ∃ staticGateway : Option U32,
     LongestPrefixRoute4 (staticRoutes4Of r4) dst.bv now.val (staticGateway.map UScalar.bv) ∧
-    hop = hop4WithStatic c e4 redir staticGateway src dst tos
+    hop = hop4Routed c e4 router redir staticGateway src dst tos
 
 /-- Exact live IPv6 next-hop selection against installed static routes `r6` at
 clock `now` (multicast, link-local, connected prefix, longest-prefix unexpired
@@ -57,17 +58,17 @@ def ConfiguredHop6 (c : Config) (e6 : Addresses6) (r6 : List routes.Route6)
     LongestPrefixRoute6 (staticRoutes6Of r6) dst.bv now.val (staticGateway.map UScalar.bv) ∧
     hop = hop6Of (staticGateway.getD c.gateway6) e6 dst
 
-theorem configuredHop4_empty {c : Config} {e4 : List Cidr4}
+theorem configuredHop4_empty {c : Config} {e4 : List Cidr4} {router : U32}
     {redir : Option (U32 × U32 × U8 × U32)} {now : U64} {src dst : U32} {tos : U8}
-    {hop : Option U32} :
-    ConfiguredHop4 c e4 [] redir now src dst tos hop ↔ hop = hop4For c e4 redir src dst tos := by
+    {hop : Option U32} (routed : redir = none ∨ staticOrDefault4 c e4 none = some router) :
+    ConfiguredHop4 c e4 [] router redir now src dst tos hop ↔ hop = hop4For c e4 redir src dst tos := by
   constructor
   · rintro ⟨sg, hlpm, rfl⟩
     cases sg with
-    | none => rfl
+    | none => exact hop4Routed_of_routed routed
     | some g => simp [staticRoutes4Of, LongestPrefixRoute4] at hlpm
   · intro heq
-    exact ⟨none, by simp [staticRoutes4Of, LongestPrefixRoute4], heq⟩
+    exact ⟨none, by simp [staticRoutes4Of, LongestPrefixRoute4], heq.trans (hop4Routed_of_routed routed).symm⟩
 
 theorem configuredHop6_empty {c : Config} {e6 : Addresses6} {now : U64} {dst : U128}
     {hop : Option U128} :
@@ -158,7 +159,8 @@ structure IpConfiguredSendInv
   groups6Take : s.host.groups6.val.take s.host.groups6_len.val = g6
   cache : IpSendRouteCache c e4 e6 r4 r6 s
   last4Redir : s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
-  redirGateway : s.host.redirect4_set = true → bcastHop4 e4 s.host.redirect4_gw = false
+  redirGateway : s.host.redirect4_set = true →
+    RoutedRedirect c e4 r4 s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_gw s.host.redirect4_router
   reasm : ∃ cfg : HostConfig, ReasmInv (ipMem R MB) cfg s.reasm q.reasm
   owed : Owes (ipMem R MB) s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
@@ -171,7 +173,7 @@ structure IpConfiguredSendInv
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
   nowBelowMax : s.host.now.val < U64.max
-  paths : RoutedPaths c (redirOf s.host) q.paths
+  paths : RoutedPaths c (redirOf s.host) s.host.redirect4_router q.paths
   ident4Key : s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
   sent4Ids : Ipv4IdCountedHistory U64.max (EndpointsProofs.ipv4IdCounter s.host.ident4.key 64) s.host.now.val
     (IpLayerId4.counters s.host.ident4) q.sent4
@@ -359,7 +361,7 @@ theorem set_now_monotone (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
 theorem next_hop4_lookup (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
     (src dst : U32) (tos : U8) (now : U64) :
     ∃ hop : Option U32,
-      ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst tos hop ∧
+      ConfiguredHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) now src dst tos hop ∧
       Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now = ok hop := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup h.bounds src dst tos now
     (.of_off _ (by rw [h.cfgEq]; exact h.anyIpOff) _)
@@ -370,7 +372,7 @@ theorem next_hop4_lookup (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
   replace hlpm := longest4_tried hlpm
   rw [h.routes4Take] at hlpm
   rw [h.cfgEq, he4] at hrun
-  exact ⟨hop4WithStatic c e4 (redirOf s.host) sg src dst tos, ⟨sg, hlpm, rfl⟩, hrun⟩
+  exact ⟨_, ⟨sg, hlpm, rfl⟩, hrun⟩
 
 /-- Exact live IPv6 next-hop readback on `IpConfiguredSendInv`. -/
 theorem next_hop6_lookup (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)

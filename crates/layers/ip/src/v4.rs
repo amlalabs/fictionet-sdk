@@ -571,6 +571,11 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
     if hop != sender {
         return;
     }
+    // The sender is the route's router, or one that router's Redirect, still
+    // standing, sent this path to: either way the route's router is marked.
+    let Some(router) = host.route4_at(q_dst, host.now) else {
+        return;
+    };
     // The cache holds one redirect: messages owed on the path it held go
     // by that path's own first hop again once it is replaced.
     let replaced = host.redirect4_set
@@ -587,6 +592,7 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
     host.redirect4_tos = q_tos;
     host.redirect4_set = true;
     host.redirect4_gw = gateway;
+    host.redirect4_router = router;
     host.last4 = (0, None);
     host.last4_until = u64::MAX;
     // RFC 1122 3.2.2.2: "A host receiving a Redirect message MUST update its

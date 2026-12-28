@@ -34,7 +34,7 @@ theorem Host.cache_hop4.work
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (source destination : U32) (tos : U8) :
     Bounded (Host.cache_hop4 memoryMemoryInst self source destination tos)
-      (26 + 4 * (self.v4_len.val + self.routes4_len.val) + 10 * self.v4_len.val) := by
+      (44 + 4 * self.routes4_len.val + 20 * self.v4_len.val) := by
   unfold Host.cache_hop4
   bound_done_split
 

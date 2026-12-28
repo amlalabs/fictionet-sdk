@@ -5,9 +5,9 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Redirect4
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_broadcast_hop4
+public import FictionetLayerIp.Groups.Host_routes4_by
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
-public import FictionetLayerIp.Groups.Host_next_hop4_for_at
 public import FictionetLayerIp.Groups.Host_sends_from4
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -63,36 +63,26 @@ def Host.keep_redirect4
           if b3
           then ok self
           else
-            let o ←
-              Host.next_hop4_for_at memoryMemoryInst self r.source
-                r.destination r.tos now
-            let same ←
-              match r.router with
-              | none => ok false
-              | some before =>
-                match o with
-                | none => ok false
-                | some after =>
-                  if before = after
-                  then
-                    do
-                    let b4 ←
-                      Host.is_direct4 memoryMemoryInst self r.source
-                        r.destination
-                    ok (¬ b4)
-                  else ok false
-            if same
+            let b4 ←
+              Host.routes4_by memoryMemoryInst self r.router r.destination now
+            if b4
             then
-              ok
-                {
-                  self
-                    with
-                    redirect4_src := r.source,
-                    redirect4_dst := r.destination,
-                    redirect4_tos := r.tos,
-                    redirect4_set := true,
-                    redirect4_gw := r.gateway
-                }
+              let b5 ←
+                Host.is_direct4 memoryMemoryInst self r.source r.destination
+              if b5
+              then ok self
+              else
+                ok
+                  {
+                    self
+                      with
+                      redirect4_src := r.source,
+                      redirect4_dst := r.destination,
+                      redirect4_tos := r.tos,
+                      redirect4_set := true,
+                      redirect4_gw := r.gateway,
+                      redirect4_router := r.router
+                  }
             else ok self
       else ok self
     else ok self

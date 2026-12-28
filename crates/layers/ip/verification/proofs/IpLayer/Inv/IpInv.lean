@@ -10,6 +10,7 @@ import IpLayer.Lemmas.Pmtu
 import IpLayer.Lemmas.PmtuHeld
 import IpLayer.Lemmas.Host.IsDirect4
 import IpLayer.Lemmas.Host.NoRoutes
+import IpLayer.Lemmas.Host.RedirStands
 import IpLayer.Inv.Six
 
 /-! # `IpInv0` and `IpInv`: what holds of IP's state after every call
@@ -146,14 +147,9 @@ structure IpInv0
   remote path (RFC 1122 3.3.6). -/
   redirGateway : s.host.redirect4_set = true →
     bcastHop4 e4 c.gateway4 = false ∧ bcastHop4 e4 s.host.redirect4_gw = false
-  /-- A held Redirect stands: its gateway is on a connected network and no address of the host,
-  and its path is off the link (`handle_redirect` and `keep_redirect4` take one only so,
-  RFC 1122 3.2.2.2). -/
+  /-- A held Redirect stands. -/
   redirStands : s.host.redirect4_set = true →
-    (hostOf c e4 e6 g4 g6).onNet4 (natBytes 4 s.host.redirect4_gw.val) = true ∧
-    e4.all (fun e => decide (e.address ≠ s.host.redirect4_gw)) = true ∧
-    direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 s.host.redirect4_src.val)
-      (natBytes 4 s.host.redirect4_dst.val) = false
+    RedirStands c e4 e6 g4 g6 s.host.redirect4_gw s.host.redirect4_router s.host.redirect4_src s.host.redirect4_dst
   last6 : ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
     e6.held.any (fun e => decide (e.address = src)) = true ∧ hop6Of c.gateway6 e6 dst = some nh
   reasm : ReasmInv mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm
@@ -277,6 +273,15 @@ theorem IpInv0.redir_usable
     simp only [hset, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hr
     obtain ⟨-, -, -, rfl⟩ := hr
     exact h.redirGateway hset
+
+/-- The routes give the router in whose place a held Redirect stands. -/
+theorem IpInv0.redirect_routed
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (h : IpInv0 mem c e4 e6 g4 g6 s q) (set : s.host.redirect4_set = true) :
+    staticOrDefault4 c e4 none = some s.host.redirect4_router :=
+  (h.redirStands set).routed (h.paths.2.2.2 _ _ _ _ (by unfold redirOf; exact ite_eq_left set)).1 (h.redirGateway set).1
 
 /-- `IpInv0` and no slot of the reassembly table is held (the held slot of an arrival that completed a datagram
 is the one case where `IpInv0` holds and this does not). -/

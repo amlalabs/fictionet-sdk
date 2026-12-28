@@ -49,8 +49,10 @@ public import FictionetLayerIpCounted.Host_payload_max6
 public import FictionetLayerIpCounted.Host_pmtu6_entries
 public import FictionetLayerIpCounted.Host_revalidate_owed_loop
 public import FictionetLayerIpCounted.Host_revalidated_owed_hop
+public import FictionetLayerIpCounted.Host_route4_at
 public import FictionetLayerIpCounted.Host_route6_for
 public import FictionetLayerIpCounted.Host_route_end
+public import FictionetLayerIpCounted.Host_routes4_by
 public import FictionetLayerIpCounted.Host_send_df4
 public import FictionetLayerIpCounted.Host_sends_from4
 public import FictionetLayerIpCounted.Host_sends_from6

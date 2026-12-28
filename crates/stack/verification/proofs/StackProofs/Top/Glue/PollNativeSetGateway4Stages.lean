@@ -67,11 +67,12 @@ theorem SetGateway4Stages.kept_frame {ip out : StackEffect.StackIp R MB} {now : 
       redirect4_dst := gw.kept.redirect4_dst
       redirect4_tos := gw.kept.redirect4_tos
       redirect4_set := gw.kept.redirect4_set
-      redirect4_gw := gw.kept.redirect4_gw } := by
+      redirect4_gw := gw.kept.redirect4_gw
+      redirect4_router := gw.kept.redirect4_router } := by
   obtain ⟨own, taken, kept, take, keep, recheck, _⟩ := gw
   rcases take_redirect4_host_readback take with ⟨_, _, tookEq⟩ | ⟨_, tookEq, _⟩ <;>
     (subst tookEq
-     rcases keep_redirect4_host_readback keep with keptEq | ⟨_, _, _, _, _, _, _, keptEq⟩ <;>
+     rcases keep_redirect4_host_readback keep with keptEq | ⟨_, _, _, _, _, _, _, _, keptEq⟩ <;>
        (subst keptEq
         rfl))
 
@@ -88,12 +89,13 @@ theorem SetGateway4Stages.host_frame {ip out : StackEffect.StackIp R MB} {now : 
       redirect4_tos := out.host.redirect4_tos
       redirect4_set := out.host.redirect4_set
       redirect4_gw := out.host.redirect4_gw
+      redirect4_router := out.host.redirect4_router
       icmp := out.host.icmp } := by
   obtain ⟨own, taken, kept, take, keep, recheck, _⟩ := gw
   rw [revalidate_owed_host_frame recheck]
   rcases take_redirect4_host_readback take with ⟨_, _, tookEq⟩ | ⟨_, tookEq, _⟩ <;>
     (subst tookEq
-     rcases keep_redirect4_host_readback keep with keptEq | ⟨_, _, _, _, _, _, _, keptEq⟩ <;>
+     rcases keep_redirect4_host_readback keep with keptEq | ⟨_, _, _, _, _, _, _, _, keptEq⟩ <;>
        (rw [keptEq]
         rfl))
 

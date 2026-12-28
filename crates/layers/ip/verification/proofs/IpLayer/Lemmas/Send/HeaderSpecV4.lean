@@ -506,7 +506,7 @@ theorem header_spec_v4
                 have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
                   IpInvFrame.inv_frame hinv [.ident4, .last4, .now, .last4Until, .last6Until, .routes4, .routes6,
                         .default4, .default6, .wantWake, .redirect4Src,
-                        .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw] [.paths, .sent4]
+                        .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw, .redirect4Router] [.paths, .sent4]
                       (by ip_frame_same [hw4.config, hw4.v4, hw4.v4_len, hw4.v6, hw4.v6_len,
                             hw4.last6, hw4.limit, hw4.limit4, hw4.icmp, hw4.payload_max,
                             hw4.routes4_len, hw4.routes6_len, hw4.groups4_len, hw4.groups6_len,
@@ -537,7 +537,7 @@ theorem header_spec_v4
                             simp only [hold, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hR
                             obtain ⟨hsrc, hdst, -, hgw⟩ := hR
                             have key := hinv.redirStands hold
-                            rw [hsrc, hdst, hgw] at key
+                            rw [hsrc, hdst, hgw, ← hw4.router] at key
                             exact key
                         case owedOk => exact fun f hf => hw4.redir ▸ hinv.owedOk f hf
                         case limitLeNow =>
@@ -592,7 +592,7 @@ theorem header_spec_v4
       have hnh4at : Host.next_hop4_for_at mem s.host src32 dst32 rq.tos s.host.now =
           ok (hop4For c e4 (redirOf s.host) src32 dst32 rq.tos) := by
         obtain ⟨r, hr, hrv⟩ := ok_of_spec (next_hop4_for_at_spec mem s.host s4 hs4 hs4le hinv.routes4Empty
-          src32 dst32 rq.tos s.host.now (hinv.own_source4 _))
+          (by rw [hcfg, hs4eq]; exact hinv.redirect_routed) src32 dst32 rq.tos s.host.now (hinv.own_source4 _))
         rw [hcfg, hs4eq] at hrv; rw [hr, hrv]
       by_cases hs0 : src32.val / 2 ^ 24 = 0
       · have heq0 : s24 = 0#u32 := UScalar.eq_of_val_eq (by rw [hs24v, hs0]; rfl)

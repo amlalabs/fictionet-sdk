@@ -93,15 +93,19 @@ private theorem orderedFirstHopWithStatic_iff_of_expires {cfg : HostConfig}
       OrderedFirstHopWithStatic cfg r4 r6 st a k hop →
         OrderedFirstHopWithStatic cfg r4 r6 st b k hop := by
     intro first
+    have same (e : RouteEntry) : OrderedStandsAt cfg r4 r6 a e ↔ OrderedStandsAt cfg r4 r6 b e := by
+      simp only [OrderedStandsAt, StandsUnder, orderedRoute4Match_iff_of_expires h4, longestPrefixRoute6_iff_of_expires h6]
     cases first with
     | onLink here => exact .onLink here
-    | cached e remote found usable legal => exact .cached e remote found usable legal
+    | cached e remote found stands usable legal => exact .cached e remote found ((same e).mp stands) usable legal
     | static4 nh v4 remote noEntry matched legal =>
-      exact .static4 nh v4 remote noEntry ((orderedRoute4Match_iff_of_expires h4).mp matched) legal
+      exact .static4 nh v4 remote (fun e found stands => noEntry e found ((same e).mpr stands))
+        ((orderedRoute4Match_iff_of_expires h4).mp matched) legal
     | static6 nh v6 remote noEntry matched legal =>
-      exact .static6 nh v6 remote noEntry ((longestPrefixRoute6_iff_of_expires h6).mp matched) legal
+      exact .static6 nh v6 remote (fun e found stands => noEntry e found ((same e).mpr stands))
+        ((longestPrefixRoute6_iff_of_expires h6).mp matched) legal
     | byDefault _ remote noEntry noStatic listed usable legal =>
-      refine .byDefault _ remote noEntry ?_ listed usable legal
+      refine .byDefault _ remote (fun e found stands => noEntry e found ((same e).mpr stands)) ?_ listed usable legal
       revert noStatic
       cases k.ipv6
       · simpa using (orderedRoute4Match_iff_of_expires h4).mp

@@ -59,9 +59,9 @@ private theorem hopBack_cases (by_ : RoutesByProgram view host.now g clock) (pla
     have held : (view).addresses4.any (fun e => decide (e.address = wordAt p 16)) = true :=
       List.any_eq_true.mpr ⟨e, member, decide_eq_true (UScalar.eq_of_val_eq same)⟩
     simp [takenDirect4, held]
-  have hop : hopBack host p tos = hop4WithStatic (view).config (view).addresses4 (view).redirect4
-      (selectRoute4 (view).tried4 (wordAt p 12) host.now) (wordAt p 16) (wordAt p 12) tos := by
-    rw [hopBack, IpAdmissionView.nextHop4, own, Bool.and_false, ite_eq_right Bool.false_ne_true]
+  have hop : hopBack host p tos = hop4Routed (view).config (view).addresses4 (view).router4 (view).redirect4
+      (selectRoute4 (view).tried4 (wordAt p 12) host.now) (wordAt p 16) (wordAt p 12) tos :=
+    IpAdmissionView.nextHop4_far (by rw [own, Bool.and_false])
   obtain ⟨zero, -, low, -, -, last⟩ := plain.2.2.2.2.2.2.2.2.2
   have direct := direct_iff (c := (view).config) by_.sizes (wordAt p 16) (wordAt p 12)
   rw [wordAt_val, wordAt_val] at direct
@@ -75,22 +75,21 @@ private theorem hopBack_cases (by_ : RoutesByProgram view host.now g clock) (pla
     · exact absurd ones (last c member inside short).2
     · omega
   by_cases near : Straight nets (long p 16) (long p 12)
-  · exact .inl ⟨near, by rw [hop, hop4WithStatic, wordAt_val, wordAt_val, ite_eq_left (direct.mpr (.inl near))]⟩
+  · exact .inl ⟨near, hop.trans (hop4Routed_direct (by rw [wordAt_val, wordAt_val]; exact direct.mpr (.inl near)))⟩
   refine .inr ⟨near, ?_⟩
   have away := mt direct.mp (mt justNear near)
+  have remote : direct4 (hostOf (view).config (view).addresses4 ⟨[], []⟩ [] []) (natBytes 4 (wordAt p 16).val)
+      (natBytes 4 (wordAt p 12).val) = false := by
+    rw [wordAt_val, wordAt_val]; exact Bool.eq_false_iff.mpr away
   have static := hop4WithStatic_iff (view).config (view).addresses4
     (selectRoute4 (view).tried4 (wordAt p 12) host.now) (wordAt p 16) (wordAt p 12) tos
   simp only [wordAt_val, ite_eq_right away] at static
-  cases learned : (view).redirect4 with
-  | none => rw [learned] at hop; exact .inr fun next => by rw [hop]; exact static next
-  | some r =>
-    by_cases same : r.2.1 = wordAt p 12
-    · exact .inl (by have told := by_.redirect r learned; rwa [same, wordAt_val] at told)
-    · refine .inr fun next => ?_
-      rw [← static next, hop, learned, hop4WithStatic, hop4WithStatic, wordAt_val, wordAt_val, ite_eq_right away,
-        ite_eq_right away]
-      obtain ⟨_, _, _, _⟩ := r
-      simp only [ite_eq_right fun all : _ ∧ _ ∧ _ => same all.2.1]
+  by_cases came : ∃ r, (view).redirect4 = some r ∧ r.2.1 = wordAt p 12
+  · obtain ⟨r, learned, same⟩ := came
+    exact .inl (by have told := by_.redirect r learned; rwa [same, wordAt_val] at told)
+  · exact .inr fun next => by
+      rw [← static next, hop, hop4WithStatic_remote remote,
+        hop4Routed_routes remote fun _ learned => absurd ⟨_, learned, rfl⟩ came]
 
 /-- The routes of the program lead to the sender as IP's table does. -/
 private theorem chosen (by_ : RoutesByProgram view host.now g clock) : ∃ own,

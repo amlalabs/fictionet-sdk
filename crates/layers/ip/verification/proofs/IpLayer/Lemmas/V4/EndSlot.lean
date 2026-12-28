@@ -301,7 +301,7 @@ theorem EndedSlot4.inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c 
         · cases new
         · obtain rfl := List.mem_singleton.mp new
           obtain ⟨_, _, _, _, _, _, found, sent⟩ := report.sent
-          rw [hostView_nextHop4_noRoutes] at found
+          rw [hostView_nextHop4_noRoutes now_.redirect_routed] at found
           exact sent.owed_ok found e6 g4 g6
       case reasm => exact ended.table
       case reasmV4Ok => exact fun k r member four => hinv.reasmV4Ok k r (List.mem_filter.mp member).1 four
@@ -367,7 +367,7 @@ theorem end_slot4_spec
     rw [hv4] at held
     obtain ⟨_, long, _, _, taken, _, _, _, _, _, _, _, _, destined, _⟩ := held
     refine .inr (.inr (.inr ⟨z, zero, quiet.quoteSilent (s := { s with host := { s.host with now := eff } }) hinv.paths
-      hinv.redir_usable ?_⟩))
+      hinv.redir_usable hinv.redirect_routed ?_⟩))
     rw [← taken, show destination4 (z.invoking.take (ss.val[atIdx.val]'hvl).head.val) = destination4 z.invoking by
       unfold destination4 slice; rw [List.drop_take, List.take_take, Nat.min_eq_left (by omega)]]
     exact destined

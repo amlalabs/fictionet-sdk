@@ -10,18 +10,16 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private def redirectEntry (rs rd : U32) (rt : U8) (rg : U32) : RouteEntry :=
-  ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val⟩
-
-def activeRedirect (redir : Option (U32 × U32 × U8 × U32)) : Option RouteEntry :=
-  redir.map fun (rs, rd, rt, rg) => redirectEntry rs rd rt rg
+/-- The path of the Redirect in force and its gateway. -/
+def activeRedirect (redir : Option (U32 × U32 × U8 × U32)) : Option (PathKey × List UInt8) :=
+  redir.map fun (rs, rd, rt, rg) => (⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val)
 
 /-- Provisional lookup view for a static route. Keep the active Redirect and
 all entries of the other address family. -/
 def staticRoutePathView (st : HostPaths) (redir : Option (U32 × U32 × U8 × U32))
     (family : Bool) : HostPaths :=
   { st with routes := st.routes.filter (fun entry =>
-      decide (entry.key.ipv6 ≠ family ∨ activeRedirect redir = some entry)) }
+      decide (entry.key.ipv6 ≠ family ∨ activeRedirect redir = some (entry.key, entry.gateway))) }
 
 private theorem findKey_after_filter_of_kept {rows : List RouteEntry} {keep : RouteEntry → Bool}
     {k : PathKey} {entry : RouteEntry}
@@ -39,41 +37,39 @@ private theorem findKey_after_filter_of_kept {rows : List RouteEntry} {keep : Ro
         cases kept : keep row <;> simp [kept, same, ih hFind]
 
 theorem staticRoutePathView_pathsInv {c : Config} {st : HostPaths}
-    {redir : Option (U32 × U32 × U8 × U32)} (family : Bool)
-    (valid : RoutedPaths c redir st) : RoutedPaths c redir (staticRoutePathView st redir family) := by
+    {router : U32} {redir : Option (U32 × U32 × U8 × U32)} (family : Bool)
+    (valid : RoutedPaths c redir router st) : RoutedPaths c redir router (staticRoutePathView st redir family) := by
   exact {
     failed := valid.failed, learned := valid.learned
     entries6 := fun entry member => valid.entries6 entry (List.mem_filter.mp member).1
     entries4 := fun entry member => valid.entries4 entry (List.mem_filter.mp member).1
     inForce := fun rs rd rt rg hRedirect =>
-      findKey_after_filter_of_kept (valid.inForce rs rd rt rg hRedirect) (by
-        change decide (_ ≠ family ∨ activeRedirect redir = some (redirectEntry rs rd rt rg)) = true
-        simp [hRedirect, activeRedirect]) }
+      findKey_after_filter_of_kept (valid.inForce rs rd rt rg hRedirect) (by simp [hRedirect, activeRedirect]) }
 
 theorem staticRoutePathView_lookup_miss {st : HostPaths}
     {redir : Option (U32 × U32 × U8 × U32)} {k : PathKey}
-    (noRedirect : ∀ entry, activeRedirect redir = some entry → entry.key ≠ k) :
+    (noRedirect : ∀ row, activeRedirect redir = some row → row.1 ≠ k) :
     (staticRoutePathView st redir k.ipv6).route k = none := by
   rw [HostPaths.route, List.find?_eq_none]
   intro entry member
   obtain ⟨_, kept⟩ := List.mem_filter.mp member
-  have eligible : entry.key.ipv6 ≠ k.ipv6 ∨ activeRedirect redir = some entry :=
+  have eligible : entry.key.ipv6 ≠ k.ipv6 ∨ activeRedirect redir = some (entry.key, entry.gateway) :=
     of_decide_eq_true kept
   intro matched
   have same : entry.key = k := of_decide_eq_true matched
   exact eligible.elim (fun distinct => distinct (congrArg PathKey.ipv6 same))
-    (fun redirect => noRedirect entry redirect same)
+    (fun redirect => noRedirect _ redirect same)
 
 /-- Off link, a selected static router is exactly the first hop in the
 provisional view when there is no active Redirect for the path. -/
 theorem staticRoutePathView_firstHop_iff {c : Config} {cfg : HostConfig} {st : HostPaths}
-    {redir : Option (U32 × U32 × U8 × U32)} {k : PathKey} {router hop : List UInt8}
-    (valid : RoutedPaths c redir st)
-    (noRedirect : ∀ entry, activeRedirect redir = some entry → entry.key ≠ k)
+    {router : U32} {redir : Option (U32 × U32 × U8 × U32)} {k : PathKey} {gateway hop : List UInt8}
+    (valid : RoutedPaths c redir router st)
+    (noRedirect : ∀ row, activeRedirect redir = some row → row.1 ≠ k)
     (remote : direct cfg k.ipv6 k.source k.destination = false)
-    (routers : defaultGateways cfg k.ipv6 = [router]) :
+    (routers : defaultGateways cfg k.ipv6 = [gateway]) :
     FirstHop cfg (staticRoutePathView st redir k.ipv6) k hop ↔
-      hop = router ∧ LinkBroadcastLegal cfg k hop := by
+      hop = gateway ∧ LinkBroadcastLegal cfg k hop := by
   have miss := staticRoutePathView_lookup_miss (st := st) noRedirect
   constructor
   · intro first
@@ -84,22 +80,22 @@ theorem staticRoutePathView_firstHop_iff {c : Config} {cfg : HostConfig} {st : H
         exact ⟨by simpa [routers] using listed, legal⟩
   · rintro ⟨same, legal⟩
     subst hop
-    refine .byDefault router remote (fun entry found => ?_) (by simp [routers]) ?_ legal
+    refine .byDefault gateway remote (fun entry found => ?_) (by simp [routers]) ?_ legal
     · rw [miss] at found
       cases found
     · intro failed
       have member := failed.2.1
-      change router ∈ st.failed at member
+      change gateway ∈ st.failed at member
       rw [valid.failed] at member
       exact List.not_mem_nil member
 
 /-- The provisional send still creates the RFC cache entry. Restoring the
 persistent routes preserves `RoutedPaths` and the send's other path fields. -/
 theorem staticRoutePathView_restore {c : Config} {cfg : HostConfig} {st after : HostPaths}
-    {redir : Option (U32 × U32 × U8 × U32)} {k : PathKey} {hop : List UInt8}
-    (valid : RoutedPaths c redir st)
+    {router : U32} {redir : Option (U32 × U32 × U8 × U32)} {k : PathKey} {hop : List UInt8}
+    (valid : RoutedPaths c redir router st)
     (sent : CacheAfterSend cfg (staticRoutePathView st redir k.ipv6) k hop after) :
-    RoutedPaths c redir { after with routes := st.routes } ∧
+    RoutedPaths c redir router { after with routes := st.routes } ∧
       ({ after with routes := st.routes } : HostPaths) = st := by
   have failed : after.failed = st.failed := sent.1
   have positive : after.positive = st.positive := sent.2.1

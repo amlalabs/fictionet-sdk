@@ -109,6 +109,7 @@ structure IpWrapFieldsPreserved (ip ip' : StackDriven.IpState R MB) (tick : U64)
   redirect4_dst : ip'.host.redirect4_dst = ip.host.redirect4_dst := by rfl
   redirect4_tos : ip'.host.redirect4_tos = ip.host.redirect4_tos := by rfl
   redirect4_gw : ip'.host.redirect4_gw = ip.host.redirect4_gw := by rfl
+  redirect4_router : ip'.host.redirect4_router = ip.host.redirect4_router := by rfl
   groups4_len : ip'.host.groups4_len = ip.host.groups4_len := by rfl
   groups6_len : ip'.host.groups6_len = ip.host.groups6_len := by rfl
   groups4 : ip'.host.groups4 = ip.host.groups4 := by rfl

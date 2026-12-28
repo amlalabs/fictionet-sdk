@@ -43,8 +43,15 @@ theorem IpEvolvedInv.commit
       rw [← taken]; simp only [Array.val_to_slice, liveAddrs4]
     show (⟨before.ip.host.config.gateway4, liveAddrs4 before.ip, triedRoutes4 before.ip⟩ : IpRouting4) = _
     rw [inv.cfgEq, addrs, inv.routes4Take]
+  have held : before.ip.host.redirect4_set = true → RoutedRedirect before.ip.host.config (liveAddrs4 before.ip)
+      (triedRoutes4 before.ip) before.ip.host.redirect4_src before.ip.host.redirect4_dst before.ip.host.redirect4_gw
+      before.ip.host.redirect4_router := by
+    have addrs : liveAddrs4 before.ip = e4 := congrArg IpRouting4.addrs4 routing4
+    have table : triedRoutes4 before.ip = r4 := congrArg IpRouting4.routes4 routing4
+    rw [inv.cfgEq, addrs, table]
+    exact inv.redirGateway
   obtain ⟨post, fits, redirect, _, owed⟩ := commit_native (base := base) run inv.bounds
-    (by rw [inv.cfgEq]; exact config) inv.owed inv.paths inv.six.configured inv.six.router aged
+    (by rw [inv.cfgEq]; exact config) held inv.owed inv.paths inv.six.configured inv.six.router aged
   rw [routing4] at redirect owed
   have aux := post.aux
   have now : out.ip.host.now = before.ip.host.now := aux.stable.now
@@ -99,7 +106,7 @@ theorem IpEvolvedInv.commit
     groups6Take := by rw [aux.groups6Eq, aux.groups6LenEq]; exact inv.groups6Take
     last4 := fun _ _ h => by rw [post.last4Cleared] at h; cases h
     last4Redir := fun _ => post.last4Cleared
-    redirGateway := post.redirectGateway
+    redirGateway := by rw [← cfg]; exact post.redirectGateway
     routeCache := .of_cleared post.last4Cleared post.last6Cleared.1
     reasm := by rw [aux.stable.reasm]; exact inv.reasm
     owed := owed
@@ -115,7 +122,7 @@ theorem IpEvolvedInv.commit
     limit4 := by rw [aux.limit4Eq]; exact inv.limit4
     limitLeNow := by rw [aux.limitEq, now]; exact inv.limitLeNow
     nowBelowMax := by rw [now]; exact inv.nowBelowMax
-    paths := by rw [redirect]; exact inv.paths.configured rfl
+    paths := by rw [redirect, post.redirectRouter]; exact inv.paths.configured rfl
     ident4Key := by rw [aux.ident4Eq]; exact inv.ident4Key
     sent4Ids := by rw [aux.ident4Eq, now]; exact inv.sent4Ids
     routes4Len := post.bounds.routes4Len

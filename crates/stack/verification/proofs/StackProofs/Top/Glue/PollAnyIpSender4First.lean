@@ -28,7 +28,7 @@ theorem noStaleRoute4_staticRoutePathView
     | some value =>
       obtain ⟨rs, rd, rt, rg⟩ := value
       simp only [activeRedirect, Option.map_some, Option.some.injEq] at active
-      exact ⟨rs, rd, rt, rg, rfl, by rw [← active]; exact ⟨rfl, rfl⟩⟩
+      exact ⟨rs, rd, rt, rg, rfl, (congrArg Prod.fst active).symm, (congrArg Prod.snd active).symm⟩
 
 /-- The first hop in the view of the paths a wrap reads is the hop the host chose. -/
 theorem IpNativeEvolvedInv.sender_firstHop4
@@ -44,7 +44,7 @@ theorem IpNativeEvolvedInv.sender_firstHop4
         (senderOf c e4 e6 r4 r6 clock rq)) (staticRoutePathView q.paths (redirOf s.host) false)
       ⟨false, natBytes 4 (core.num.U32.from_be_bytes sa).val, natBytes 4 (core.num.U32.from_be_bytes da).val,
         rq.tos.val⟩ hop ↔
-    ∃ next, senderHop4 c e4 r4 (redirOf s.host) clock selected (core.num.U32.from_be_bytes sa)
+    ∃ next, senderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) clock selected (core.num.U32.from_be_bytes sa)
       (core.num.U32.from_be_bytes da) rq.tos = some next ∧ hop = natBytes 4 next.val := by
   have noRow : r4 = [] → selected = none := by
     rintro rfl
@@ -52,7 +52,7 @@ theorem IpNativeEvolvedInv.sender_firstHop4
     | none => rfl
     | some gateway => obtain ⟨_, member, _⟩ := longest; cases member
   rw [senderOf_v4 source destination]
-  exact firstHop4_sender (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
+  exact firstHop4_sender (firstHop_hostConfigWithStatic_iff_hop4Routed
     (staticRoutePathView_pathsInv false inv.paths) (redirUnicast_of_host inv.redirGateway)
     (Or.inr (noStaleRoute4_staticRoutePathView _ _)) selected noRow _ _ _ hop)
 

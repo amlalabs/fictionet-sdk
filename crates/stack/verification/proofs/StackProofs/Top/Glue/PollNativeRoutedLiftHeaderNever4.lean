@@ -33,7 +33,7 @@ theorem ipNativeRoutedInv_header_never4_selected
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why))
     (legal : why ≠ .Arguments) (t : Nat) :
-    ∃ selected, NativeNever4Selected c e4 r4 (redirOf s.host) rq s.host.now why selected ∧
+    ∃ selected, NativeNever4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq s.host.now why selected ∧
       IpEvolvedStep c₀ st (sendEv
         (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf why))
         s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none) st := by

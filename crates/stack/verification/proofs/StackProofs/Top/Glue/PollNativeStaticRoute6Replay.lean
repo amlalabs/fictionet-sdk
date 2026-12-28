@@ -23,9 +23,9 @@ path key, including on-link priority and configured default fallback. -/
 theorem ipv6_provisionalFirstHop_of_hop6Of
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {paths : HostPaths}
-    {redir : Option (U32 × U32 × U8 × U32)} {selected : Option U128}
+    {redir : Option (U32 × U32 × U8 × U32)} {router : U32} {selected : Option U128}
     {src : List UInt8} {dst hop : U128} {tos : Nat}
-    (valid : RoutedPaths c redir paths)
+    (valid : RoutedPaths c redir router paths)
     (native : hop6Of (selected.getD c.gateway6) e6 dst = some hop) :
     FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected)
       (staticRoutePathView paths redir true) ⟨true, src, natBytes 16 dst.val, tos⟩ (natBytes 16 hop.val) := by
@@ -60,18 +60,18 @@ theorem ipv6_provisionalFirstHop_of_hop6Of
             intro absent
             simp [absent] at native
           have same : gateway = hop := by simpa [present] using native
-          have noRedirect : ∀ entry, activeRedirect redir = some entry → entry.key ≠ key := by
-            intro entry active addr
+          have noRedirect : ∀ row, activeRedirect redir = some row → row.1 ≠ key := by
+            intro row active addr
             cases redir with
             | none => simp [activeRedirect] at active
             | some fields =>
                 obtain ⟨rs, rd, rt, rg⟩ := fields
                 simp only [activeRedirect, Option.map_some, Option.some.injEq] at active
-                have family : entry.key.ipv6 = false := by rw [← active]; rfl
+                have family : row.1.ipv6 = false := (congrArg (·.1.ipv6) active).symm
                 rw [addr] at family
                 cases family
           exact (staticRoutePathView_firstHop_iff valid (cfg := cfg) (k := key)
-            (router := natBytes 16 gateway.val) noRedirect directResult rfl).mpr
+            (gateway := natBytes 16 gateway.val) noRedirect directResult rfl).mpr
             ⟨congrArg (fun addr : U128 => natBytes 16 addr.val) same.symm, rfl⟩
 
 #print axioms ipv6_provisionalFirstHop_of_hop6Of

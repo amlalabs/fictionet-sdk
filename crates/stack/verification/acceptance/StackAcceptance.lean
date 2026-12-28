@@ -156,6 +156,7 @@ def baseIp : ArrayIp :=
         redirect4_tos := 0#u8
         redirect4_set := false
         redirect4_gw := 0#u32
+        redirect4_router := 0#u32
         groups4_len := 0#usize
         groups6_len := 0#usize
         groups4 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP4

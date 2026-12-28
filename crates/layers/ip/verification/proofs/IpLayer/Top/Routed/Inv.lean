@@ -19,19 +19,52 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The routes and path MTUs the rules hold: an IPv4 entry is the Redirect in force or the default router, an
-IPv6 one the default router, and the Redirect in force is the first entry of its path. -/
-structure RoutedPaths (c : Config) (redirect : Option (U32 × U32 × U8 × U32)) (paths : HostPaths) : Prop where
+IPv6 one the default router, and the Redirect in force, which stands in the place of `router`, is the first entry of
+its path. -/
+structure RoutedPaths (c : Config) (redirect : Option (U32 × U32 × U8 × U32)) (router : U32) (paths : HostPaths) :
+    Prop where
   failed : paths.failed = []
   learned : IpLayerPmtu.PmtuShape c.mtu.val paths.paths
   entries6 : ∀ e ∈ paths.routes, e.key.ipv6 = true →
-    c.gateway6 ≠ 0#u128 ∧ e.gateway = natBytes 16 c.gateway6.val
+    c.gateway6 ≠ 0#u128 ∧ e.gateway = natBytes 16 c.gateway6.val ∧ e.insteadOf = none
   entries4 : ∀ e ∈ paths.routes, e.key.ipv6 = false →
     (∃ rs rd rt rg, redirect = some (rs, rd, rt, rg) ∧
-      e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧ e.gateway = natBytes 4 rg.val) ∨
-    (c.gateway4 ≠ 0#u32 ∧ e.gateway = natBytes 4 c.gateway4.val)
+      e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧ e.gateway = natBytes 4 rg.val ∧
+      e.insteadOf = some (natBytes 4 router.val)) ∨
+    (c.gateway4 ≠ 0#u32 ∧ e.gateway = natBytes 4 c.gateway4.val ∧ e.insteadOf = none)
   inForce : ∀ rs rd rt rg, redirect = some (rs, rd, rt, rg) →
     paths.route ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ =
-      some ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val⟩
+      some ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val, some (natBytes 4 router.val)⟩
+
+theorem RoutedPaths.of_pathsInv {c : Config} {redirect : Option (U32 × U32 × U8 × U32)} {router : U32}
+    {paths : HostPaths} (h : PathsInv c redirect paths) (own : redirect = none ∨ router = c.gateway4) :
+    RoutedPaths c redirect router paths := by
+  refine ⟨h.1, h.2.1, fun e he => (h.2.2.1 e he).1, fun e he v4 => ?_, fun rs rd rt rg held => ?_⟩
+  · rcases own with rfl | rfl
+    · exact .inr (((h.2.2.1 e he).2 v4).resolve_left fun ⟨_, _, _, _, no, _⟩ => nomatch no)
+    · exact (h.2.2.1 e he).2 v4
+  · rcases own with rfl | rfl
+    · cases held
+    · exact (h.2.2.2 rs rd rt rg held).2
+
+/-- The Redirect that IP holds: its path is off the link, whether the host holds its source or only takes it in,
+neither its gateway nor the router in whose place it stands is a broadcast address, and without static routes that
+router is the default one. -/
+structure RoutedRedirect (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4) (src dst gateway router : U32) :
+    Prop where
+  remote : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false
+  far : takenDirect4 e4 src dst = false
+  default : r4 = [] → staticOrDefault4 c e4 none = some router
+  gateway : bcastHop4 e4 gateway = false
+  router : bcastHop4 e4 router = false
+
+/-- Without static routes a Redirect that IP holds counts. -/
+theorem RoutedRedirect.routed {c : Config} {e4 : List Cidr4} {r4 : List routes.Route4}
+    {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (held : h.redirect4_set = true →
+      RoutedRedirect c e4 r4 h.redirect4_src h.redirect4_dst h.redirect4_gw h.redirect4_router)
+    (empty : r4 = []) : redirOf h = none ∨ staticOrDefault4 c e4 none = some h.redirect4_router :=
+  redirOf_none_or fun set => (held set).default empty
 
 /-- The IPv6 addresses and the router of the rules are those of IP's table, and the ones in use are those IP
 holds. -/
@@ -81,7 +114,8 @@ structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
       hop4For c e4 none src d tos = some nh
   last4Redir : s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
-  redirGateway : s.host.redirect4_set = true → bcastHop4 e4 s.host.redirect4_gw = false
+  redirGateway : s.host.redirect4_set = true →
+    RoutedRedirect c e4 r4 s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_gw s.host.redirect4_router
   routeCache : RoutedCache c e6 r4 r6 s.host
   reasm : ∃ cfg : HostConfig, ReasmInv mem cfg s.reasm q.reasm
   owed : Owes mem s.host.icmp q.owed
@@ -93,7 +127,7 @@ structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
   nowBelowMax : s.host.now.val < U64.max
-  paths : RoutedPaths c (redirOf s.host) q.paths
+  paths : RoutedPaths c (redirOf s.host) s.host.redirect4_router q.paths
   ident4Key : s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
   sent4Ids : Ipv4IdCountedHistory U64.max (EndpointsProofs.ipv4IdCounter s.host.ident4.key 64) s.host.now.val
     (IpLayerId4.counters s.host.ident4) q.sent4
@@ -132,14 +166,16 @@ theorem RoutedInv.of_ipInv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   obtain ⟨rows6, _, table6, _⟩ := inv.memLaws.lawR6 s.host.routes6
   exact { inv with
     cfgOk := inv.cfgOk.routed
-    redirGateway := fun set => (inv.redirGateway set).2
+    redirGateway := fun set =>
+      have stands := inv.redirStands set
+      ⟨stands.remote, stands.far, fun _ => inv.redirect_routed set, (inv.redirGateway set).2,
+        stands.router ▸ (inv.redirGateway set).1⟩
     routeCache := ⟨fun no => absurd rfl no, fun src dst nh same => by
       obtain ⟨own, hop⟩ := inv.last6 src dst nh same
       exact ⟨own, s.host.now, le_rfl, by simpa [selectRoute6] using hop, fun no => absurd rfl no⟩⟩
     reasm := ⟨_, inv.reasm⟩
     owedWire := fun f member => ⟨(inv.owedOk f member).1, (inv.owedOk f member).2.1, (inv.owedOk f member).header4⟩
-    paths := ⟨inv.paths.1, inv.paths.2.1, fun e member => (inv.paths.2.2.1 e member).1,
-      fun e member => (inv.paths.2.2.1 e member).2, fun rs rd rt rg same => (inv.paths.2.2.2 rs rd rt rg same).2⟩
+    paths := .of_pathsInv inv.paths (redirOf_none_or fun set => (inv.redirStands set).router)
     routes4Take := ⟨rows4, table4, by rw [inv.routes4Empty]; exact Nat.zero_le _, by simp [inv.routes4Empty, triedOrder_nil]⟩
     routes6Take := ⟨rows6, table6, by rw [inv.routes6Empty]; exact Nat.zero_le _, by simp [inv.routes6Empty, triedOrder_nil]⟩
     six := { inv.six with }

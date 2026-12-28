@@ -26,7 +26,7 @@ structure Redirect4 where
   destination : Std.U32
   tos : Std.U8
   gateway : Std.U32
-  router : Option Std.U32
+  router : Std.U32
 
 /-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Redirect4}::clone]:
     Source: 'crates/layers/ip/src/lib.rs'

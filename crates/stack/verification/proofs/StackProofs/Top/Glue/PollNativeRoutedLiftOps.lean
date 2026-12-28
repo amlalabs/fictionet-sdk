@@ -362,7 +362,7 @@ theorem IpNativeRoutedInv.next_hop4_lookup
     (src dst : U32) (tos : U8) (now : U64)
     (own : OwnSource4 (ipMem R MB) s.host src) :
     ∃ hopOpt : Option U32,
-      ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst tos hopOpt ∧
+      ConfiguredHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) now src dst tos hopOpt ∧
       Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now = ok hopOpt := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := h.addr4
   obtain ⟨sg, hlpm, hspec⟩ :=

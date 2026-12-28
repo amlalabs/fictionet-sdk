@@ -71,11 +71,11 @@ theorem sends_step (ch : Choices) (now : Nat) {q : State}
       · refine .byDefault peerIp4 remote ?_ (show peerIp4 ∈ defaultGateways gwCfg false by decide +kernel) ?_ legal
         · intro e he; simp [HostPaths.route, emptyPaths] at he
         · rintro ⟨-, h, -⟩; simp [emptyPaths] at h
-      · refine .cached ⟨sendKey nonLoopReq, peerIp4⟩ remote (by simp [HostPaths.route, afterNonLoopPaths]) ?_ legal
+      · refine .cached ⟨sendKey nonLoopReq, peerIp4, none⟩ remote (by simp [HostPaths.route, afterNonLoopPaths]) nofun ?_ legal
         rintro ⟨-, h, -⟩; simp [afterNonLoopPaths] at h
     · rcases paths with is | is <;> rw [is] <;>
         exact ⟨rfl, rfl, rfl, fun e he => by simp [afterNonLoopPaths] at he; exact .inr he,
-          fun _ => by simp [HostPaths.route, afterNonLoopPaths]⟩
+          fun _ => by simp [HostPaths.route, afterNonLoopPaths, emptyPaths, Option.filter]⟩
   have limit : sendLimit4 gwCfg q.paths q.pmtu4 nonLoopReq = 1500 := by
     rcases paths with is | is <;> rw [is, cache] <;> decide +kernel
   simp only [HostStep, sends, Step]

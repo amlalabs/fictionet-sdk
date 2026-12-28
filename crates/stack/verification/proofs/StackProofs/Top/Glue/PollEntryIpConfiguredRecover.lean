@@ -35,7 +35,7 @@ theorem next_hop4_lookup
         (r4.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
       Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) ip.host src dst tos now =
-        ok (hop4WithStatic c e4 (redirOf ip.host) staticGateway src dst tos) := by
+        ok (hop4Routed c e4 ip.host.redirect4_router (redirOf ip.host) staticGateway src dst tos) := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup live.inv.bounds src dst tos now
     (.of_off _ (by rw [live.inv.cfgEq]; exact live.inv.anyIpOff) _)
   have he4 : liveAddrs4 ip = e4 := by

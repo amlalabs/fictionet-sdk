@@ -15,4 +15,11 @@ def redirOf
   if h.redirect4_set then some (h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_gw)
   else none
 
+/-- What holds of a Redirect that is held holds, or there is none. -/
+theorem redirOf_none_or {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {p : Prop} (held : h.redirect4_set = true → p) :
+    redirOf h = none ∨ p := by
+  cases set : h.redirect4_set with
+  | false => exact .inl (by simp [redirOf, set])
+  | true => exact .inr (held set)
+
 end IpLayerHost

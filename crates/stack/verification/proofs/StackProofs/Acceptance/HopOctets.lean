@@ -33,7 +33,7 @@ theorem Names4.filter {routes : List RouteEntry} (named : Names4 routes) (keep :
     Names4 (routes.filter keep) := fun e mem => named e (List.mem_of_mem_filter mem)
 
 theorem Names4.add {old new : List RouteEntry} (named : Names4 old) {k : PathKey} {hop : List UInt8}
-    (from_ : ∀ e ∈ new, e ∈ old ∨ e = ⟨k, hop⟩) (four : k.ipv6 = false → k.destination.length = 4 → hop.length = 4) :
+    {own : Option (List UInt8)} (from_ : ∀ e ∈ new, e ∈ old ∨ e = ⟨k, hop, own⟩) (four : k.ipv6 = false → k.destination.length = 4 → hop.length = 4) :
     Names4 new := by
   intro e mem v6 dst
   rcases from_ e mem with mem | rfl
@@ -66,7 +66,8 @@ theorem answer4_names {cfg : HostConfig} {ch : Whole.Choices} {now : Nat} {st st
       · rw [is.2]; exact named
       · obtain ⟨-, ⟨right, wrong⟩, -⟩ := is
         rcases Classical.em _ with good | good
-        · exact named.add (right good).2.1 fun _ _ => FictionetSpec.Ip.Host.Witness.natBytes_length ..
+        · obtain ⟨⟨_, _, _, entries⟩, _⟩ := right good
+          exact named.add entries fun _ _ => FictionetSpec.Ip.Host.Witness.natBytes_length ..
         · rw [wrong good]; exact named
       · obtain ⟨-, is⟩ := is
         split at is
@@ -193,7 +194,8 @@ theorem static_four {cfg : HostConfig} (routers : Routers4 cfg) (sg4 : Option U3
   | none => exact routers
   | some gw => intro g mem; rw [List.mem_singleton.mp mem]; exact FictionetSpec.Ip.Host.Witness.natBytes_length ..
 
-theorem redirect_four (redirect : Option (U32 × U32 × U8 × U32)) : Names4 (redirectRoutes redirect) := by
+theorem redirect_four (router : U32) (redirect : Option (U32 × U32 × U8 × U32)) :
+    Names4 (redirectRoutes router redirect) := by
   intro e mem _ _
   cases redirect with
   | none => cases mem
@@ -257,7 +259,7 @@ theorem Four.move {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedState} {
     exact four.next ⟨four.named, (Whole.step_gateway4 step :)⟩
   | commit change =>
     obtain ⟨-, rfl⟩ := step
-    refine ⟨redirect_four _, fun g mem => ?_⟩
+    refine ⟨redirect_four _ _, fun g mem => ?_⟩
     replace mem : g ∈ (RfcFormIpReading.ipGateway4 change.gateway4).toList := mem
     unfold RfcFormIpReading.ipGateway4 at mem
     split at mem

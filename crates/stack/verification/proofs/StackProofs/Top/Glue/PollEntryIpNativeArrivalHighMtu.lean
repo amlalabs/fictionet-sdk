@@ -1,5 +1,3 @@
-import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
-import StackProofs.Top.Glue.PollEntryIpNativeHeader
 import StackProofs.Top.Glue.PollEntryIpNativePrepareStages
 import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollIpPrepareIdleLeaves
@@ -38,6 +36,8 @@ import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.SpecFields.StepArrive
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import IpLayer.Top.Join.RoomMade
+import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
+import StackProofs.Top.Glue.PollEntryIpNativeHeader
 
 /-! Additive high-MTU (`576..65535`) arrival and refusal adapters directly on
 `IpNativeEvolvedRel` against `ipNativeEvolvedRfc`:
@@ -64,7 +64,7 @@ section NativeArrivalHighMtu
 
 variable {R MB : Usize}
 
-/-- Exact arrival clause matching `IpNativeAdmittedOperations.arrive` over
+/-- What an arrival owes over
 `ipNativeEvolvedRfc` and `IpNativeEvolvedRel`, including `Hands`, `HeldThen`,
 `refused`, `LeftOwed` control-only drops, `r.At`, and `OnTime`. -/
 def IpNativeEvolvedArrives

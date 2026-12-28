@@ -28,7 +28,9 @@ theorem owed_hop4_now (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (law
     {g4 : List U32} {g6 : List U128} {s4 : Slice Cidr4}
     (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (fits : h.v4_len.val ≤ s4.length) (same : s4.val.take h.v4_len.val = e4)
-    (empty : h.routes4_len = 0#usize) (now : U64) (packet : Slice U8)
+    (empty : h.routes4_len = 0#usize)
+    (routed : h.redirect4_set = true → staticOrDefault4 h.config e4 none = some h.redirect4_router)
+    (now : U64) (packet : Slice U8)
     (formed : WellFormed4 (wire packet.val)) (clean : Clean4 (wire packet.val))
     (source : (hostOf c0 e4 e6 g4 g6).local4 (source4 (wire packet.val)) = true ∨
       (source4 (wire packet.val) = List.replicate 4 0 ∧
@@ -76,7 +78,7 @@ theorem owed_hop4_now (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (law
           UScalar.eq_of_val_eq (by rw [taken.protocol_eq, protocol, IpEffect.igmp_PROTOCOL_eq]; rfl)
         rw [ite_eq_left ⟨unspecified, igmp_⟩]
     obtain ⟨routed, run, routedEq⟩ := IpLayerRoutes.ok_of_spec (next_hop4_for_at_spec mem h s4 read
-      fits empty header.source header.destination header.tos now
+      fits empty (by rw [same]; exact routed) header.source header.destination header.tos now
       (IpLayerNoRoutes.ownSource4_noRoutes laws empty header.source))
     rw [srcEq, dstEq, tosEq, same] at routedEq
     unfold nativeOwedPacketHop4
@@ -97,7 +99,9 @@ theorem recheck4_gateway (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (
     (hp' : PathsInv h.config (redirOf h) st') (hc : h.config = { c with gateway4 := g })
     {s4 : Slice Cidr4} (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (fits : h.v4_len.val ≤ s4.length) (same : s4.val.take h.v4_len.val = e4)
-    (empty : h.routes4_len = 0#usize) (clock : U64) (fs : List StackBoundary.Frame)
+    (empty : h.routes4_len = 0#usize)
+    (routed : h.redirect4_set = true → staticOrDefault4 h.config e4 none = some h.redirect4_router)
+    (clock : U64) (fs : List StackBoundary.Frame)
     (form : ∀ f ∈ fs, ∃ (hop : Address) (packet : Slice U8), f = ⟨addrOf hop, wire packet.val, 0⟩)
     (ok_ : ∀ f ∈ fs, OwedFrameOk c e4 e6 g4 g6 redir f)
     (held : ∀ f ∈ fs, OwedSourceHeld (hostOf c e4 e6 g4 g6) f) :
@@ -140,7 +144,7 @@ theorem recheck4_gateway (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (
       obtain ⟨formed, source⟩ := heldF
       have clean : Clean4 (wire packet.val) := (good.2.2.1 is4).2.2.1
       obtain ⟨s, d, t, key⟩ := IpLayerRedirect.key4_form (wire packet.val) formed.1
-      have run := owed_hop4_now mem laws h read fits same empty clock packet formed clean source
+      have run := owed_hop4_now mem laws h read fits same empty routed clock packet formed clean source
         s d t key
       rw [nativeObservedHop_eq ((nativeOwedFrameDecision_form mem h .V4 clock (.V4 octets)
         packet 0).trans (congrArg some run))]

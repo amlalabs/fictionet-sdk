@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Redirect4
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_next_hop4_for_at
+public import FictionetLayerIp.Groups.Host_routes4_by
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,18 +43,20 @@ def Host.take_redirect4
   := do
   if self.redirect4_set
   then
-    let o ←
-      Host.next_hop4_for_at memoryMemoryInst
-        { self with redirect4_set := false } self.redirect4_src
-        self.redirect4_dst self.redirect4_tos now
-    ok (some
-      {
-        source := self.redirect4_src,
-        destination := self.redirect4_dst,
-        tos := self.redirect4_tos,
-        gateway := self.redirect4_gw,
-        router := o
-      }, { self with redirect4_set := false })
+    let b ←
+      Host.routes4_by memoryMemoryInst { self with redirect4_set := false }
+        self.redirect4_router self.redirect4_dst now
+    if b
+    then
+      ok (some
+        {
+          source := self.redirect4_src,
+          destination := self.redirect4_dst,
+          tos := self.redirect4_tos,
+          gateway := self.redirect4_gw,
+          router := self.redirect4_router
+        }, { self with redirect4_set := false })
+    else ok (none, { self with redirect4_set := false })
   else ok (none, self)
 
 end fictionet_layer_ip

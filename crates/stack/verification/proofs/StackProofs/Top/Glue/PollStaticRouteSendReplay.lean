@@ -12,11 +12,16 @@ namespace StackGlue.Poll
 def redirectPathKey (rs rd : U32) (rt : U8) : PathKey :=
   ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩
 
-private theorem cacheAfterSend_cons (cfg : HostConfig) (st : HostPaths) (k : PathKey)
-    (hop : List UInt8) :
-    CacheAfterSend cfg st k hop { st with routes := ⟨k, hop⟩ :: st.routes } := by
-  refine ⟨rfl, rfl, rfl, fun _ member => (List.mem_cons.mp member).symm, fun _ => ?_⟩
-  simp [HostPaths.route]
+/-- A route cache may take up any path that was sent on. -/
+theorem cacheAfterSend_exists (cfg : HostConfig) (st : HostPaths) (k : PathKey) (hop : List UInt8) :
+    ∃ entries, CacheAfterSend cfg st k hop { st with routes := entries } := by
+  cases found : (st.route k).filter (decide <| ·.gateway = hop) with
+  | none =>
+    exact ⟨⟨k, hop, none⟩ :: st.routes, rfl, rfl, rfl, fun _ member => (List.mem_cons.mp member).symm, fun _ => by
+      rw [found]; simp [HostPaths.route]⟩
+  | some e =>
+    exact ⟨st.routes, rfl, rfl, rfl, fun _ => .inl, fun _ => by
+      rw [found]; exact (Option.filter_eq_some_iff.mp found).1⟩
 
 /-- A send through a provisional route view, with the RFC cache effect in
 the inner step and the persistent route list restored in the returned state. -/
@@ -38,10 +43,10 @@ def StaticRouteSendReplay4 (cfg : HostConfig) (q : Whole.State)
 /-- Replay the exact IPv4 wire list, including fragmentation, from the
 datagram, PMTU and identification evidence and the chosen first hop. -/
 theorem staticRouteSendReplay_send4 {c : Config} {cfg : HostConfig} {q : Whole.State}
-    {redir : Option (U32 × U32 × U8 × U32)} {now clock : Nat} {req : Send}
+    {router : U32} {redir : Option (U32 × U32 × U8 × U32)} {now clock : Nat} {req : Send}
     {hop : List UInt8} {datagram : Ipv4Datagram} {wire : List Ipv4Datagram}
     {frames : List StackBoundary.Frame} {keep : Nat → Bool}
-    (valid : RoutedPaths c redir q.paths)
+    (valid : RoutedPaths c redir router q.paths)
     (mayForget : ∀ i, keep i = false → (q.pmtu4.entry i).isSome = true →
       Ipv4PmtuIncreaseAllowed now (q.pmtu4.tooBigAt i) none)
     (built : Ipv4Built cfg clock req datagram
@@ -58,15 +63,15 @@ theorem staticRouteSendReplay_send4 {c : Config} {cfg : HostConfig} {q : Whole.S
     (alive : 0 < cfg.mdl) :
     let after := { q with sent4 := q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) }
     StaticRouteSendReplay4 cfg q redir (.send4 now clock req (.sent hop wire) frames .sent) after ∧
-      RoutedPaths c redir after.paths := by
+      RoutedPaths c redir router after.paths := by
   let view := staticRoutePathView q.paths redir false
   let key := sendKey req
   have family : key.ipv6 = false := built.1
-  let transientPaths : HostPaths := { view with routes := ⟨key, hop⟩ :: view.routes }
+  obtain ⟨entries, cache⟩ := cacheAfterSend_exists cfg view key hop
+  let transientPaths : HostPaths := { view with routes := entries }
   let transient : Whole.State := { q with
     paths := transientPaths
     sent4 := q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) }
-  have cache := cacheAfterSend_cons cfg view key hop
   have restore : ({ transientPaths with routes := q.paths.routes } : HostPaths) = q.paths :=
     (staticRoutePathView_restore (k := key) valid (by simpa [family] using cache)).2
   have replay : Whole.StepAnyIds4 cfg ipChoices { q with paths := view }

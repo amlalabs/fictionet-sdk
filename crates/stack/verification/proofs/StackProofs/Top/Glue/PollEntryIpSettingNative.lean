@@ -24,6 +24,7 @@ def anyIpReadingOf (before : Stack R MB) : IpAnyIpReading where
   gateway6 := liveGateway6 before.ip
   addrs6 := liveAddresses6 before.ip
   redirect := redirOf before.ip.host
+  router4 := before.ip.host.redirect4_router
   now := before.last_now
   stored := before.ip.host.now
 
@@ -86,7 +87,7 @@ theorem stack_set_any_ip_native {before out : Stack R MB} {on : Bool} {c₀ c : 
     (addrs4 : liveAddrs4 before.ip = st.addrs4) (addrs6 : liveAddresses6 before.ip = e6)
     (routes4 : triedRoutes4 before.ip = st.tried4) (routes6 : triedRoutes6 before.ip = st.tried6)
     (owed : Owes (ipMem R MB) before.ip.host.icmp st.q.owed)
-    (paths : RoutedPaths c (redirOf before.ip.host) st.q.paths) (router4 : c.gateway4 = st.gateway4)
+    (paths : RoutedPaths c (redirOf before.ip.host) before.ip.host.redirect4_router st.q.paths) (router4 : c.gateway4 = st.gateway4)
     (six : ConfiguredSix before.ip.host.six e6 (liveGateway6 before.ip) room st.q.six)
     (clock : before.ip.host.now.val = st.q.aged) :
     AnyIpKept before out on ∧ (anyIpReadingOf before).Fits st ∧
@@ -101,22 +102,22 @@ theorem stack_set_any_ip_native {before out : Stack R MB} {on : Bool} {c₀ c : 
       config := { ((anyIpReadingOf before).view c₀ st on).config with reassembly_timeout_ms := stored } } := by
     rw [kept.ip]
     show (⟨{ before.ip.host.config with any_ip := on }, liveAddrs4 before.ip, liveAddresses6 before.ip,
-      triedRoutes4 before.ip, triedRoutes6 before.ip, 0, 0, redirOf before.ip.host, before.ip.host.now⟩ :
-        IpAdmissionView) = _
+      triedRoutes4 before.ip, triedRoutes6 before.ip, 0, 0, redirOf before.ip.host,
+      before.ip.host.redirect4_router, before.ip.host.now⟩ : IpAdmissionView) = _
     rw [addrs4, routes4, routes6, config]
     rfl
   refine ⟨kept, ⟨by rw [six.held, ← addrs6]; rfl,
     by rw [six.configured]; exact configuredOf_cidrs before.ip.host.six, six.defaultRouter, clock,
         paths.inForce, ?_⟩, view, ?_⟩
   · intro entry inside v4
-    rcases paths.entries4 entry inside v4 with ⟨rs, rd, rt, rg, known, key, gateway⟩ | ⟨_, gateway⟩
+    rcases paths.entries4 entry inside v4 with ⟨rs, rd, rt, rg, known, key, gateway, instead⟩ | ⟨_, gateway, _⟩
     · left
-      show entry ∈ redirectRoutes (redirOf before.ip.host)
+      show entry ∈ redirectRoutes before.ip.host.redirect4_router (redirOf before.ip.host)
       rw [known]
       simp only [redirectRoutes, Option.map_some, Option.toList_some, List.mem_singleton]
       cases entry
-      simp only at key gateway
-      rw [key, gateway]
+      simp only at key gateway instead
+      rw [key, gateway, instead]
     · exact .inr (by rw [gateway, router4])
   · have checks : (ipAdmissionView out.ip.host).recheckBoth = ((anyIpReadingOf before).view c₀ st on).recheckBoth :=
       (IpAdmissionView.recheckBoth_inOrder _).symm.trans ((congrArg IpAdmissionView.recheckBoth view).trans

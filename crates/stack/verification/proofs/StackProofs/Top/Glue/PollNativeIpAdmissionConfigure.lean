@@ -181,7 +181,7 @@ theorem NativeStackConfigureStages.recheck4_host {before out : Stack R MB}
     congrArg (fun ip : StackEffect.StackIp R MB => lengths ip.host) configured
   have kept := keep_redirect4_host_readback stages.keepConfigured
   have keptLen : lengths stages.gw.kept = lengths stages.configured.host := by
-    rcases kept with unchanged | ⟨_, _, _, _, _, _, _, updated⟩
+    rcases kept with unchanged | ⟨_, _, _, _, _, _, _, _, updated⟩
     · have projected := congrArg lengths unchanged
       exact projected
     · have projected := congrArg lengths updated

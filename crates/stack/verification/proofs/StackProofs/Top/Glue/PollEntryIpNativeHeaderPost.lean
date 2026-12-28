@@ -33,11 +33,11 @@ def NativeHeaderRefusal
     (f = .Arguments ∧ ∀ pay : List UInt8, pay.length = rq.payload.val →
       ¬ ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq pay) dg (floorHeld := refusalFloor)) ∨
     (f = .NoRoute ∧ ∃ sa, rq.source = .V4 sa ∧
-      SenderHop4 c e4 r4 (redirOf s.host) s.host.now (core.num.U32.from_be_bytes sa) dst32 rq.tos none) ∨
+      SenderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now (core.num.U32.from_be_bytes sa) dst32 rq.tos none) ∨
     (∃ most4 : U32, f = .TooLarge most4 ∧ most4.val < rq.payload.val ∧
       q.pmtu4.limit c.mtu.val dst32.bv = most4.val + 20 ∧
       ∃ sa nh, rq.source = .V4 sa ∧
-        SenderHop4 c e4 r4 (redirOf s.host) s.host.now (core.num.U32.from_be_bytes sa) dst32 rq.tos (some nh))
+        SenderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now (core.num.U32.from_be_bytes sa) dst32 rq.tos (some nh))
   | .V6 da =>
     let dst128 := core.num.U128.from_be_bytes da
     (f = .Arguments ∧ ∀ pay : List UInt8, pay.length = rq.payload.val →
@@ -70,7 +70,7 @@ structure IpNativeHeaderPost
      | .V4 da =>
        ∃ sa nh, rq.source = .V4 sa ∧ hd.len = 20#usize ∧
          hd.requested.next_hop = .V4 (core.num.U32.to_be_bytes nh) ∧
-         SenderHop4 c e4 r4 (redirOf s.host) s.host.now
+         SenderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now
            (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da) rq.tos (some nh)
      | .V6 da =>
        ∃ sa nh, rq.source = .V6 sa ∧ hd.len = 40#usize ∧

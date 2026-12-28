@@ -41,7 +41,7 @@ theorem v4.timed_out_capacity_work
   (hSize : ∀ bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref gathered.memory = ok bytes → bytes.length ≤ N) :
     Bounded (v4.timed_out memoryMemoryInst host gathered «at» now)
       (100000 + 2000 * N + 1000 * host.icmp.size.val + 200 * host.v4_len.val + 100 * host.routes4_len.val +
-        host.v4_len.val * (40 + 16 * host.v4_len.val + 8 * host.routes4_len.val) +
+        host.v4_len.val * (44 + 16 * host.v4_len.val + 9 * host.routes4_len.val) +
         host.v4_len.val * (40 + 4 * host.routes4_len.val + 2 * host.groups4_len.val + 2 * host.v4_len.val) +
         (40 + 4 * host.routes4_len.val + 2 * host.groups4_len.val + 2 * host.v4_len.val)) := by
   have hUnit := reasm.Reassembly.unit_capacity memoryMemoryInst gathered «at» N hSize

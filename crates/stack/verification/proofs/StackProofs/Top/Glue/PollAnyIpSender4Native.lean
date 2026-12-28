@@ -22,22 +22,23 @@ variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
 
 /-- The next hop of a send with the longest live static route for its destination. -/
 def SenderHop4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
-    (redir : Option (U32 × U32 × U8 × U32)) (now : U64) (src dst : U32) (tos : U8) (hop : Option U32) : Prop :=
+    (router : U32) (redir : Option (U32 × U32 × U8 × U32)) (now : U64) (src dst : U32) (tos : U8) (hop : Option U32) : Prop :=
   ∃ staticGateway : Option U32,
     LongestPrefixRoute4 (staticRoutes4Of r4) dst.bv now.val (staticGateway.map UScalar.bv) ∧
-    hop = senderHop4 c e4 r4 redir now staticGateway src dst tos
+    hop = senderHop4 c e4 r4 router redir now staticGateway src dst tos
 
 /-- A source the host does not only take in: the next hop is the configured one. -/
-theorem senderHop4_configured {redir : Option (U32 × U32 × U8 × U32)} {now : U64} {src dst : U32} {tos : U8}
+theorem senderHop4_configured {router : U32} {redir : Option (U32 × U32 × U8 × U32)} {now : U64} {src dst : U32} {tos : U8}
     {hop : Option U32} (no : takenSender4 c e4 r4 now src = false) :
-    SenderHop4 c e4 r4 redir now src dst tos hop ↔ ConfiguredHop4 c e4 r4 redir now src dst tos hop := by
+    SenderHop4 c e4 r4 router redir now src dst tos hop ↔ ConfiguredHop4 c e4 r4 router redir now src dst tos hop := by
   unfold SenderHop4 ConfiguredHop4
   simp only [senderHop4_of_no no]
 
 /-- Without static routes the next hop is the configured one. -/
-theorem senderHop4_empty {redir : Option (U32 × U32 × U8 × U32)} {now : U64} {src dst : U32} {tos : U8}
-    {hop : Option U32} : SenderHop4 c e4 [] redir now src dst tos hop ↔ hop = hop4For c e4 redir src dst tos :=
-  (senderHop4_configured takenSender4_nil).trans configuredHop4_empty
+theorem senderHop4_empty {router : U32} {redir : Option (U32 × U32 × U8 × U32)} {now : U64} {src dst : U32} {tos : U8}
+    {hop : Option U32} (routed : redir = none ∨ staticOrDefault4 c e4 none = some router) :
+    SenderHop4 c e4 [] router redir now src dst tos hop ↔ hop = hop4For c e4 redir src dst tos :=
+  (senderHop4_configured takenSender4_nil).trans (configuredHop4_empty routed)
 
 /-- From an address held the next hop has no special case. -/
 theorem own_source4_of_any {host : StackDifftest.StackHost R MB}
@@ -48,9 +49,9 @@ theorem own_source4_of_any {host : StackDifftest.StackHost R MB}
   obtain ⟨cidr, inside, same⟩ := List.any_eq_true.mp held
   exact own_source4_of_held addr4 ⟨cidr, inside, congrArg UScalar.val (beq_iff_eq.mp same)⟩
 
-theorem senderHop4_none {redir : Option (U32 × U32 × U8 × U32)} {now : U64} {selected : Option U32} {src dst : U32}
-    {tos : U8} (none_ : none = senderHop4 c e4 r4 redir now selected src dst tos) :
-    none = hop4WithStatic c e4 redir selected src dst tos := by
+theorem senderHop4_none {router : U32} {redir : Option (U32 × U32 × U8 × U32)} {now : U64} {selected : Option U32}
+    {src dst : U32} {tos : U8} (none_ : none = senderHop4 c e4 r4 router redir now selected src dst tos) :
+    none = hop4Routed c e4 router redir selected src dst tos := by
   unfold senderHop4 at none_
   split at none_
   · cases none_
@@ -93,10 +94,10 @@ theorem IpNativeEvolvedInv.sender_lookup4 (inv : IpNativeEvolvedInv c e4 e6 r4 r
     (own : takenSender4 c e4 r4 s.host.now src = true ∨ OwnSource4 (ipMem R MB) s.host src) :
     routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst s.host.now =
         ok (selectRoute4 r4 dst s.host.now) ∧
-      SenderHop4 c e4 r4 (redirOf s.host) s.host.now src dst tos
-        (senderHop4 c e4 r4 (redirOf s.host) s.host.now (selectRoute4 r4 dst s.host.now) src dst tos) ∧
+      SenderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now src dst tos
+        (senderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now (selectRoute4 r4 dst s.host.now) src dst tos) ∧
       Host.next_hop4_for_at (ipMem R MB) s.host src dst tos s.host.now =
-        ok (senderHop4 c e4 r4 (redirOf s.host) s.host.now (selectRoute4 r4 dst s.host.now) src dst tos) := by
+        ok (senderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now (selectRoute4 r4 dst s.host.now) src dst tos) := by
   obtain ⟨takes, holds, takesRun, holdsRun, _, holdsIs, is⟩ := inv.takenSender4_run src
   obtain ⟨addrs, read, bound, entries⟩ := inv.addr4
   obtain ⟨selected, tableRun, _, hopSpec⟩ := next_hop4_for_at_static_taken_spec
@@ -111,8 +112,8 @@ theorem IpNativeEvolvedInv.sender_lookup4 (inv : IpNativeEvolvedInv c e4 e6 r4 r
   obtain ⟨hop, hopRun, hopIs⟩ := ok_of_spec hopSpec
   rw [inv.cfgEq, entries] at hopIs
   change hop = if takes && takenDirect4 e4 src dst then some dst else
-    hop4WithStatic c e4 (redirOf s.host) (selectRoute4 r4 dst s.host.now) src dst tos at hopIs
-  have same : hop = senderHop4 c e4 r4 (redirOf s.host) s.host.now (selectRoute4 r4 dst s.host.now) src dst tos := by
+    hop4Routed c e4 s.host.redirect4_router (redirOf s.host) (selectRoute4 r4 dst s.host.now) src dst tos at hopIs
+  have same : hop = senderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now (selectRoute4 r4 dst s.host.now) src dst tos := by
     rw [hopIs]
     unfold senderHop4
     rcases own with yes | ⟨_, ours, held⟩

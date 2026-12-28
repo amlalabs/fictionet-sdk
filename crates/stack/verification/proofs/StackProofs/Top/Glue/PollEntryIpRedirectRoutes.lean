@@ -13,8 +13,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem mem_redirectRoutes {redirect : Option (U32 × U32 × U8 × U32)} {entry : RouteEntry}
-    (member : entry ∈ redirectRoutes redirect) :
+theorem mem_redirectRoutes {router : U32} {redirect : Option (U32 × U32 × U8 × U32)} {entry : RouteEntry}
+    (member : entry ∈ redirectRoutes router redirect) :
     ∃ rs rd rt rg, redirect = some (rs, rd, rt, rg) ∧
       entry.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧ entry.gateway = natBytes 4 rg.val := by
   cases redirect with
@@ -24,8 +24,8 @@ theorem mem_redirectRoutes {redirect : Option (U32 × U32 × U8 × U32)} {entry 
     subst member
     exact ⟨r.1, r.2.1, r.2.2.1, r.2.2.2, rfl, rfl, rfl⟩
 
-theorem redirectRoutes_ipv4 {redirect : Option (U32 × U32 × U8 × U32)} {entry : RouteEntry}
-    (member : entry ∈ redirectRoutes redirect) : entry.key.ipv6 = false := by
+theorem redirectRoutes_ipv4 {router : U32} {redirect : Option (U32 × U32 × U8 × U32)} {entry : RouteEntry}
+    (member : entry ∈ redirectRoutes router redirect) : entry.key.ipv6 = false := by
   obtain ⟨_, _, _, _, _, key, _⟩ := mem_redirectRoutes member
   rw [key]
 

@@ -35,7 +35,7 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ s' out' es selected, (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-      NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected ∧
+      NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected ∧
       s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until ∧
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es)
         (h ++ [.above (.unit rq (out.val.drop hd.len.val)), .down (.unit hd.requested out'.val)]) ∧
@@ -131,7 +131,7 @@ theorem IpNativeUnifiedAt.wrap_v4
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ s' out' es selected, (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-      NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected ∧
+      NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected ∧
       s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
         (h ++ [.above (.unit rq (out.val.drop hd.len.val)), .down (.unit hd.requested out'.val)]) ∧

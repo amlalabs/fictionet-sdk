@@ -23,12 +23,12 @@ variable {R MB : Usize}
 /-- The route row and next hop behind a native IPv4 header answer: the earliest
 longest-prefix row at the header clock, and the hop the answer names. -/
 def NativeWrap4Selected (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
-    (redir : Option (U32 × U32 × U8 × U32)) (rq : IpSend U32 Unit)
+    (router : U32) (redir : Option (U32 × U32 × U8 × U32)) (rq : IpSend U32 Unit)
     (hd : layer.Header (Frame U32)) (clock : U64) (selected : Option U32) : Prop :=
   ∃ (sa da : Array U8 4#usize) (hop : U32),
     rq.source = .V4 sa ∧ rq.destination = .V4 da ∧
     OrderedRoute4Match r4 (core.num.U32.from_be_bytes da).bv clock.val selected ∧
-    senderHop4 c e4 r4 redir clock selected (core.num.U32.from_be_bytes sa)
+    senderHop4 c e4 r4 router redir clock selected (core.num.U32.from_be_bytes sa)
       (core.num.U32.from_be_bytes da) rq.tos = some hop ∧
     hd.requested.next_hop = .V4 (core.num.U32.to_be_bytes hop)
 
@@ -59,7 +59,7 @@ theorem ipNativeRouted_header4_now
     (SendSource4 c e4 r4 s.host.now rq src dst) ∧
     dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧
     (∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
-    ∃ selected, NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected := by
+    ∃ selected, NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected := by
   intro src dst
   have top (x : U32) : ∃ r, x >>> 24#i32 = ok r ∧ r.val = x.val / 2 ^ 24 :=
     ok_of_spec (show x >>> 24#i32 ⦃ r => r.val = x.val / 2 ^ 24 ⦄ by
@@ -77,7 +77,7 @@ theorem ipNativeRouted_header4_now
       (run : IpEffect.Route4 (ipMem R MB) s.host rq s24 src dst (.Now hd)) :
       dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧
       (∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
-      ∃ selected, NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected := by
+      ∃ selected, NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected := by
     cases run with
     | routed first notZero notLoopback found made headerRun =>
       cases Library.ok_inj (first.symm.trans hd24)

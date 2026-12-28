@@ -3,6 +3,7 @@ import FictionetLayerIpCounted.Host_next_hop4_v4_at_loop
 import FictionetLayerIpCounted.v4_broadcast_of
 import CoreProofs.Lemmas.Loop.For
 import FictionetLayerIpCounted.Host_gateway4_hop
+import FictionetLayerIpCounted.Host_route4_at
 import FictionetLayerIpCounted.v4_broadcast_hop4
 import FictionetLayerIpCounted.v4_broadcast4_loop
 import FictionetLayerIp.Groups.Host_next_hop6_at_loop
@@ -39,6 +40,7 @@ end fictionet_layer_ip.Counted
 counted_work fictionet_layer_ip.Counted.v4.broadcast4
 counted_work fictionet_layer_ip.Counted.v4.broadcast_hop4
 counted_work fictionet_layer_ip.Counted.Host.gateway4_hop
+counted_work fictionet_layer_ip.Counted.Host.route4_at
 
 namespace fictionet_layer_ip.Counted
 
@@ -62,17 +64,17 @@ theorem Host.next_hop4_v4_at_loop_rounds_le
   (default4 default6 : Std.Usize) (i5 : Std.U64)
   (i6 : Std.U64) (i7 : Std.U64) (t3 : Clause0_Routes4) (t4 : Clause0_Routes6)
   (i8 : Std.U64) (i9 : Std.U32) (i10 : Std.U32) (i11 : Std.U8) (b : Bool)
-  (i12 : Std.U32) (i13 : Std.Usize) (i14 : Std.Usize)
+  (i12 : Std.U32) (i13 : Std.U32) (i14 : Std.Usize) (i15 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i15 : id4.Identifications) (i16 : Std.U32)
+  (b2 : Bool) (i16 : id4.Identifications) (i17 : Std.U32)
   (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
   (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
   (destination : Std.U32) (now : Std.U64) (addresses : Slice Cidr4)
   (j : Std.Usize) :
     Bounded (Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
-        i4 default4 default6 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15
-        i16 c1 a2 t6 p3 p4 destination now addresses j)
+        i4 default4 default6 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 i15 a a1 t5 p2 b1 b2 i16
+        i17 c1 a2 t6 p3 p4 destination now addresses j)
       ((i.val - j.val) * 3 + 4 + 3 * i3.val + (i.val * 4 + 8)) := by
   generalize hk : i.val - j.val = k
   induction k using Nat.strong_induction_on generalizing j with
@@ -83,8 +85,8 @@ theorem Host.next_hop4_v4_at_loop_rounds_le
     · rename_i h
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j i (by scalar_tac)
       have IH : Bounded (Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
-          i4 default4 default6 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15
-          i16 c1 a2 t6 p3 p4 destination now addresses nxt)
+          i4 default4 default6 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 i15 a a1 t5 p2 b1 b2 i16
+          i17 c1 a2 t6 p3 p4 destination now addresses nxt)
           ((i.val - nxt.val) * 3 + 4 + 3 * i3.val + (i.val * 4 + 8)) :=
         ih _ (by scalar_tac) nxt rfl
       clear ih

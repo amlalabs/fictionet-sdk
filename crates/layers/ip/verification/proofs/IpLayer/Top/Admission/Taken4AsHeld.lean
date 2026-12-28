@@ -96,7 +96,7 @@ theorem firstHop_loopback {cfg : HostConfig} {on : Bool} {paths : HostPaths} {k 
     FirstHop { cfg with loopback := on } paths k hop ↔ FirstHop cfg paths k hop := by
   constructor <;> intro first <;> cases first with
   | onLink here => exact .onLink here
-  | cached e remote found usable legal => exact .cached e remote found usable legal
+  | cached e remote found stands usable legal => exact .cached e remote found stands usable legal
   | byDefault _ remote noEntry listed usable legal => exact .byDefault _ remote noEntry listed usable legal
 
 /-- Nor does the answer to an ICMPv4 message. -/

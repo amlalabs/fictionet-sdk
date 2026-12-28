@@ -3481,8 +3481,8 @@ fn a_new_gateway_leaves_no_redirect_learned_since() {
 /// A Redirect stays only for a path that goes by a router without it (RFC
 /// 1122 section 3.2.2.2 counts one only from "the current first-hop gateway
 /// for the specified destination"; Linux ends it with its route). Here the
-/// route it came by has ended, no default gateway is set, and the Redirect
-/// handed back in goes: the path has no next hop.
+/// route it came by has ended and no default gateway is set: the Redirect is
+/// not handed out, and the path has no next hop.
 #[test]
 fn a_redirect_for_a_path_left_without_a_router_goes() {
     let mut config = Config::new(1500);
@@ -3496,7 +3496,7 @@ fn a_redirect_for_a_path_left_without_a_router_goes() {
     redirect_for(&mut l, G1, ME, FAR, G2);
     assert_eq!(l.host.next_hop4_for_at(ME, FAR, 0, 0), Some(G2));
     let taken = l.host.take_redirect4(1000);
-    assert!(taken.is_some());
+    assert!(taken.is_none());
     l.host.clear_routes4();
     l.configured();
     l.set_gateway4(1000, 0, taken);

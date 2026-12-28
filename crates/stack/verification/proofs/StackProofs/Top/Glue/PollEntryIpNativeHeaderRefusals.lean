@@ -37,7 +37,7 @@ theorem ipNativeEvolvedAt_header_noRoute_v4
     (hNoStale :
       (∃ gw : U32, LongestPrefixRoute4 (r4.map toSpecRoute4)
           (core.num.U32.from_be_bytes da).bv s.host.now.val (some gw.bv)) →
-      st.q.paths.route (sendKey (sendOf rq [])) = none ∨
+      (∀ e, st.q.paths.route (sendKey (sendOf rq [])) = some e → e.insteadOf ≠ none) ∨
         c.gateway4 = 0#u32 ∨ bcastHop4 e4 c.gateway4 = true) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
   obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v4 atSt.inv atSt.aged hdst_eq
@@ -54,13 +54,14 @@ theorem ipNativeEvolvedAt_header_noRoute_v4
         RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, src32, dst32, ← u32_from_be_bytes_wire]
     have hNoStale' :
         (∃ gw : U32, LongestPrefixRoute4 (r4.map toSpecRoute4) dst32.bv s.host.now.val (some gw.bv)) →
-        st.q.paths.route ⟨false, natBytes 4 src32.val, natBytes 4 dst32.val, rq.tos.val⟩ = none ∨
+        (∀ e, st.q.paths.route ⟨false, natBytes 4 src32.val, natBytes 4 dst32.val, rq.tos.val⟩ = some e →
+          e.insteadOf ≠ none) ∨
           c.gateway4 = 0#u32 ∨ bcastHop4 e4 c.gateway4 = true := by
       simpa only [hkey []] using hNoStale
     apply ipNativeEvolvedRel_never_clause_of_step atSt hHeader
     intro t
     obtain ⟨sg4, longest, noHop⟩ := sender4_firstHop_none (e6 := e6) (g4 := st.groups4)
-      (g6 := st.groups6) atSt.inv.paths hConf hNoStale'
+      (g6 := st.groups6) atSt.inv.paths (redirUnicast_of_host atSt.inv.redirGateway) hConf hNoStale'
     rw [← senderOf_v4 (e6 := e6) (r6 := r6) hsrc_eq hdst_eq] at noHop
     have step : CountedIds4 c (Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 none)
         (senderOf c e4 e6 r4 r6 s.host.now rq)) ipChoices) st.q (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .noRoute) st.q := by

@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.Host_take_redirect4
 import all FictionetLayerIp.Groups.Host_take_redirect4
-public import FictionetLayerIpCounted.Host_next_hop4_for_at
+public import FictionetLayerIpCounted.Host_routes4_by
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,18 +34,20 @@ def Host.take_redirect4
   _root_.Counted.tick.{0}
   if self.redirect4_set
   then
-    let o ←
-      Host.next_hop4_for_at memoryMemoryInst
-        { self with redirect4_set := false } self.redirect4_src
-        self.redirect4_dst self.redirect4_tos now
-    _root_.Counted.C.pure (some
-      {
-        source := self.redirect4_src,
-        destination := self.redirect4_dst,
-        tos := self.redirect4_tos,
-        gateway := self.redirect4_gw,
-        router := o
-      }, { self with redirect4_set := false })
+    let b ←
+      Host.routes4_by memoryMemoryInst { self with redirect4_set := false }
+        self.redirect4_router self.redirect4_dst now
+    if b
+    then
+      _root_.Counted.C.pure (some
+        {
+          source := self.redirect4_src,
+          destination := self.redirect4_dst,
+          tos := self.redirect4_tos,
+          gateway := self.redirect4_gw,
+          router := self.redirect4_router
+        }, { self with redirect4_set := false })
+    else _root_.Counted.C.pure (none, { self with redirect4_set := false })
   else _root_.Counted.C.pure (none, self)
 
 theorem Host.take_redirect4.up
@@ -61,7 +63,7 @@ theorem Host.take_redirect4.up
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)  :
     Up (fictionet_layer_ip.Host.take_redirect4 memoryMemoryInst self now) (Host.take_redirect4 memoryMemoryInst self now) := by
-  have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.up
+  have := @fictionet_layer_ip.Counted.Host.routes4_by.up
   unfold fictionet_layer_ip.Host.take_redirect4 Host.take_redirect4
   count_walk
 
@@ -78,7 +80,7 @@ theorem Host.take_redirect4.down
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)  :
     Down (fictionet_layer_ip.Host.take_redirect4 memoryMemoryInst self now) (Host.take_redirect4 memoryMemoryInst self now) := by
-  have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.down
+  have := @fictionet_layer_ip.Counted.Host.routes4_by.down
   unfold fictionet_layer_ip.Host.take_redirect4 Host.take_redirect4
   count_walk
 

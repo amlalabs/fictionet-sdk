@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.routes_lookup4_loop
 public import FictionetLayerIp.Groups.Host_gateway4_hop
+public import FictionetLayerIp.Groups.Host_route4_at
+public import FictionetLayerIp.Groups.Host_routes4_by
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,24 +48,13 @@ def Host.next_hop4_for_at
   else
     if ((self.redirect4_set && (self.redirect4_src = source)) &&
       (self.redirect4_dst = destination)) && (self.redirect4_tos = tos)
-    then Host.gateway4_hop memoryMemoryInst self self.redirect4_gw
-    else
-      if self.routes4_len > 0#usize
-      then
-        let s ←
-          memoryMemoryInst.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref
-            self.routes4
-        let o ←
-          routes.lookup4 s self.routes4_len self.default4 destination now
-        match o with
-        | none =>
-          if self.config.gateway4 = 0#u32
-          then ok none
-          else Host.gateway4_hop memoryMemoryInst self self.config.gateway4
-        | some gw => Host.gateway4_hop memoryMemoryInst self gw
-      else
-        if self.config.gateway4 = 0#u32
-        then ok none
-        else Host.gateway4_hop memoryMemoryInst self self.config.gateway4
+    then
+      let b1 ←
+        Host.routes4_by memoryMemoryInst self self.redirect4_router destination
+          now
+      if b1
+      then Host.gateway4_hop memoryMemoryInst self self.redirect4_gw
+      else Host.route4_at memoryMemoryInst self destination now
+    else Host.route4_at memoryMemoryInst self destination now
 
 end fictionet_layer_ip

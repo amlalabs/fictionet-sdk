@@ -194,7 +194,7 @@ theorem routed_loopback_next_hop (r0 r1 : routes.Route4) (s : iface.InterfaceOf 
   have redir : redirOf (routedPolled s).stack.ip.host = none := by simp [redirOf, ready.noRedirect]
   have config : (routedPolled s).stack.ip.host.config = _ := ready.config
   refine ⟨lookup, ?_⟩
-  rw [hopRun, hopEq, addrs, redir, config]
+  rw [hopRun, hopEq, hop4Routed_of_routed (.inl redir), addrs, redir, config]
   rfl
 
 end Hops

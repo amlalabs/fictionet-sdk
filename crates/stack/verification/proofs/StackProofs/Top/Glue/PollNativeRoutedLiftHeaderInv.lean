@@ -78,17 +78,17 @@ theorem firstHop_v6_filter_iff {cfg : HostConfig} {st : HostPaths} {k : PathKey}
   constructor
   · intro h; cases h with
     | onLink h1 => exact .onLink h1
-    | cached e h1 h2 h3 h4 =>
-      exact .cached e h1 ((filter_v6_route_eq hv6).symm.trans h2) (fun hr => h3 ((hrep _).mpr hr)) h4
+    | cached e h1 h2 stands h3 h4 =>
+      exact .cached e h1 ((filter_v6_route_eq hv6).symm.trans h2) stands (fun hr => h3 ((hrep _).mpr hr)) h4
     | byDefault _ h1 h2 h3 h4 h5 =>
-      exact .byDefault hop h1 (fun e he => (hrep _).mp (h2 e ((filter_v6_route_eq hv6).trans he)))
+      exact .byDefault hop h1 (fun e he stands => (hrep _).mp (h2 e ((filter_v6_route_eq hv6).trans he) stands))
         h3 (fun hr => h4 ((hrep _).mpr hr)) h5
   · intro h; cases h with
     | onLink h1 => exact .onLink h1
-    | cached e h1 h2 h3 h4 =>
-      exact .cached e h1 ((filter_v6_route_eq hv6).trans h2) (fun hr => h3 ((hrep _).mp hr)) h4
+    | cached e h1 h2 stands h3 h4 =>
+      exact .cached e h1 ((filter_v6_route_eq hv6).trans h2) stands (fun hr => h3 ((hrep _).mp hr)) h4
     | byDefault _ h1 h2 h3 h4 h5 =>
-      exact .byDefault hop h1 (fun e he => (hrep _).mpr (h2 e ((filter_v6_route_eq hv6).symm.trans he)))
+      exact .byDefault hop h1 (fun e he stands => (hrep _).mpr (h2 e ((filter_v6_route_eq hv6).symm.trans he) stands))
         h3 (fun hr => h4 ((hrep _).mp hr)) h5
 
 /-- Routed counterpart of `IpNativeHeaderPost` on `IpNativeRoutedInv`, also
@@ -110,7 +110,7 @@ structure IpNativeRoutedHeaderPost
      | .V4 da =>
        ∃ sa nh, rq.source = .V4 sa ∧ hd.len = 20#usize ∧
          hd.requested.next_hop = .V4 (core.num.U32.to_be_bytes nh) ∧
-         SenderHop4 c e4 r4 (redirOf s.host) s.host.now
+         SenderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now
            (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da) rq.tos (some nh)
      | .V6 da =>
        ∃ sa nh, rq.source = .V6 sa ∧ hd.len = 40#usize ∧
@@ -284,13 +284,13 @@ theorem ipNativeRoutedInv_header_v4
         congr 1; apply List.any_congr rfl; intro e; by_cases h : e.address = src32 <;> simp [h]
       have configured (no : takenSender4 c e4 r4 s.host.now src32 = false)
           (own : OwnSource4 (ipMem R MB) s.host src32) : ∃ hopOpt,
-          SenderHop4 c e4 r4 (redirOf s.host) s.host.now src32 dst32 rq.tos hopOpt ∧
+          SenderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now src32 dst32 rq.tos hopOpt ∧
             Host.next_hop4_for_at (ipMem R MB) s.host src32 dst32 rq.tos s.host.now = ok hopOpt :=
         (hinv.next_hop4_lookup src32 dst32 rq.tos s.host.now own).imp fun _ h =>
           ⟨(senderHop4_configured no).mpr h.1, h.2⟩
       have hbody4 (hopOpt : Option U32) :
           (SendSource4 c e4 r4 s.host.now rq src32 dst32) →
-          SenderHop4 c e4 r4 (redirOf s.host) s.host.now src32 dst32 rq.tos hopOpt →
+          SenderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now src32 dst32 rq.tos hopOpt →
           IpEffect.Hop4 (ipMem R MB) s.host s24 src32 dst32 rq.tos hopOpt →
           (∀ r, IpEffect.Route4 (ipMem R MB) s.host rq s24 src32 dst32 r →
             Host.header_for (ipMem R MB) s.host rq = ok r) →
@@ -365,13 +365,13 @@ theorem ipNativeRoutedInv_header_v4
                     configured_headerRefusal_ok s hd.len⟩
                   intro now out _ hout_len
                   obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, _, hicmp_n, hbuilt,
-                    henc, htot, _, huniq', hredir_n, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
+                    henc, htot, _, huniq', _, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
                   exact ⟨{ s with host := host_new }, out',
                     { q with sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] },
                     hwrap, hlen, hdrop, hnow_new, by simp [hicmp_n], rfl, rfl, rfl,
                     id,
                     by simpa only [hdst_eq] using ⟨dg, _, hbuilt, henc, htot, huniq', rfl⟩,
-                    hmkInv q.paths (by rw [hredir_n]; exact hinv.paths) rfl⟩
+                    hmkInv q.paths hinv.paths rfl⟩
                 later := fun h => (nomatch h), never := fun _ h => nomatch h }⟩
       by_cases hs0 : src32.val / 2 ^ 24 = 0
       · have heq0 : s24 = 0#u32 := UScalar.eq_of_val_eq (by rw [hs24v, hs0]; rfl)
@@ -437,7 +437,7 @@ theorem ipNativeRoutedInv_header_v4
                   simpa [beq_iff_eq] using hheld
                 have hred_none : redirOf s.host = none := by simp [redirOf, hred_f]
                 have hhop_eq' : hopOpt = some nh0 := by
-                  rw [hr4_nil, senderHop4_empty, hred_none] at hConfHop
+                  rw [hr4_nil, senderHop4_empty (.inl hred_none), hred_none] at hConfHop
                   exact hConfHop.trans (hhop_eq src32 rq.tos hs0 hheld_dec)
                 rw [hhop_eq']
                 exact .cached hne0 (by simp only [IpEffect.cachedHop4, hl4, ↓reduceIte])

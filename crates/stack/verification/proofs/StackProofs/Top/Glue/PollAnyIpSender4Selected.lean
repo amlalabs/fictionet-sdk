@@ -27,7 +27,7 @@ theorem ipNativeRouted_hop4_selected
       takenSender4 c e4 r4 s.host.now src = true)
     (found : IpEffect.Hop4 (ipMem R MB) s.host top src dst tos hop) :
     ∃ selected, OrderedRoute4Match r4 dst.bv s.host.now.val selected ∧
-      senderHop4 c e4 r4 (redirOf s.host) s.host.now selected src dst tos = hop := by
+      senderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now selected src dst tos = hop := by
   have own : takenSender4 c e4 r4 s.host.now src = true ∨ OwnSource4 (ipMem R MB) s.host src := by
     by_cases zero : top = 0#u32
     · exact .inr (own_source4_of_zero (by rw [← topValue, zero]; rfl))
@@ -59,7 +59,7 @@ theorem ipNativeRouted_hop4_selected
     subst empty
     obtain ⟨noRedirect, hopEq⟩ := inv.last4 _ _ last
     have redir : redirOf s.host = none := by simp [redirOf, noRedirect]
-    rw [senderHop4_of_no takenSender4_nil, redir]
+    rw [senderHop4_of_no takenSender4_nil, hop4Routed_of_routed (.inl redir), redir]
     exact hopEq src tos
       (fun h => assigned (UScalar.eq_of_val_eq (by rw [topValue, h]; rfl))) (by
         rw [← (sourceOk assigned).resolve_right (by rw [takenSender4_nil]; simp)]

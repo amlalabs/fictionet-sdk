@@ -5,6 +5,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp_reroute4_loop
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_broadcast_hop4
+public import FictionetLayerIp.Groups.Host_route4_at
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetLayerIp.Groups.Host_next_hop4_for_at
@@ -126,40 +127,46 @@ def v4.handle_redirect
                         if hop != sender
                         then ok host
                         else
-                          let i23 ←
-                            if host.redirect4_set && (((host.redirect4_src !=
-                              q_src) || (host.redirect4_dst != q_dst)) ||
-                              (host.redirect4_tos != q_tos))
-                            then
-                              do
-                              let o1 ←
-                                Host.next_hop4_for_at memoryMemoryInst
-                                  { host with redirect4_set := false }
-                                  host.redirect4_src host.redirect4_dst
-                                  host.redirect4_tos host.now
-                              match o1 with
-                              | none => ok host.icmp
-                              | some back =>
-                                icmp.Icmp.reroute4 memoryMemoryInst host.icmp
-                                  host.redirect4_src host.redirect4_dst
-                                  host.redirect4_tos back
-                            else ok host.icmp
-                          let i24 ←
-                            icmp.Icmp.reroute4 memoryMemoryInst i23 q_src q_dst
-                              q_tos gateway
-                          ok
-                            {
-                              host
-                                with
-                                last4 := (0#u32, none),
-                                icmp := i24,
-                                last4_until := core.num.U64.MAX,
-                                redirect4_src := q_src,
-                                redirect4_dst := q_dst,
-                                redirect4_tos := q_tos,
-                                redirect4_set := true,
-                                redirect4_gw := gateway
-                            }
+                          let o1 ←
+                            Host.route4_at memoryMemoryInst host q_dst host.now
+                          match o1 with
+                          | none => ok host
+                          | some router =>
+                            let i23 ←
+                              if host.redirect4_set && (((host.redirect4_src !=
+                                q_src) || (host.redirect4_dst != q_dst)) ||
+                                (host.redirect4_tos != q_tos))
+                              then
+                                do
+                                let o2 ←
+                                  Host.next_hop4_for_at memoryMemoryInst
+                                    { host with redirect4_set := false }
+                                    host.redirect4_src host.redirect4_dst
+                                    host.redirect4_tos host.now
+                                match o2 with
+                                | none => ok host.icmp
+                                | some back =>
+                                  icmp.Icmp.reroute4 memoryMemoryInst 
+                                    host.icmp host.redirect4_src
+                                    host.redirect4_dst host.redirect4_tos back
+                              else ok host.icmp
+                            let i24 ←
+                              icmp.Icmp.reroute4 memoryMemoryInst i23 q_src
+                                q_dst q_tos gateway
+                            ok
+                              {
+                                host
+                                  with
+                                  last4 := (0#u32, none),
+                                  icmp := i24,
+                                  last4_until := core.num.U64.MAX,
+                                  redirect4_src := q_src,
+                                  redirect4_dst := q_dst,
+                                  redirect4_tos := q_tos,
+                                  redirect4_set := true,
+                                  redirect4_gw := gateway,
+                                  redirect4_router := router
+                              }
                   else ok host
         else ok host
 

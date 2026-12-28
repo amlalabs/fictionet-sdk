@@ -56,10 +56,10 @@ def v4.Host.addressed4_loop
   (i5 : Std.Usize) (i6 : Std.Usize) (i7 : Std.U64) (i8 : Std.U64)
   (i9 : Std.U64) (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i10 : Std.U64)
   (i11 : Std.U32) (i12 : Std.U32) (i13 : Std.U8) (b : Bool) (i14 : Std.U32)
-  (i15 : Std.Usize) (i16 : Std.Usize) (a : Array Std.U32 8#usize)
-  (a1 : Array Std.U128 8#usize) (t5 : Clause0_PathMtu6)
-  (p2 : (Std.Usize × Std.Usize)) (b1 : Bool) (b2 : Bool)
-  (i17 : id4.Identifications) (i18 : Std.U32) (c1 : Configured6)
+  (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
+  (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
   (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
   (p4 : (Std.Usize × Std.Usize)) (source : Std.U32) (destination : Std.U32)
   (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
@@ -75,8 +75,8 @@ def v4.Host.addressed4_loop
       let cast1 ← v4.classify4 cast cidr destination
       let at1 ← «at» + 1#usize
       v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
-        i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 a a1 t5 p2 b1 b2
-        i17 i18 c1 a2 t6 p3 p4 source destination link cast1 addresses at1
+        i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1
+        b2 i18 i19 c1 a2 t6 p3 p4 source destination link cast1 addresses at1
     else ok v4.Cast4.Not
   else
     let b3 ←
@@ -106,8 +106,8 @@ def v4.Host.addressed4_loop
         | v4.Cast4.Acquiring => ok false
       if b4
       then
-        let i19 ← destination >>> 28#i32
-        if i19 = 14#u32
+        let i20 ← destination >>> 28#i32
+        if i20 = 14#u32
         then
           let b5 ←
             Host.has_group4 memoryMemoryInst
@@ -138,16 +138,17 @@ def v4.Host.addressed4_loop
                 redirect4_tos := i13,
                 redirect4_set := b,
                 redirect4_gw := i14,
-                groups4_len := i15,
-                groups6_len := i16,
+                redirect4_router := i15,
+                groups4_len := i16,
+                groups6_len := i17,
                 groups4 := a,
                 groups6 := a1,
                 pmtu6 := t5,
                 path_mtu_entries := p2,
                 has_pmtu4 := b1,
                 has_pmtu6 := b2,
-                ident4 := i17,
-                link_mtu6 := i18,
+                ident4 := i18,
+                link_mtu6 := i19,
                 six := c1,
                 acquiring4 := a2,
                 pmtu4 := t6,
@@ -205,16 +206,17 @@ def v4.Host.addressed4_loop
                         redirect4_tos := i13,
                         redirect4_set := b,
                         redirect4_gw := i14,
-                        groups4_len := i15,
-                        groups6_len := i16,
+                        redirect4_router := i15,
+                        groups4_len := i16,
+                        groups6_len := i17,
                         groups4 := a,
                         groups6 := a1,
                         pmtu6 := t5,
                         path_mtu_entries := p2,
                         has_pmtu4 := b1,
                         has_pmtu6 := b2,
-                        ident4 := i17,
-                        link_mtu6 := i18,
+                        ident4 := i18,
+                        link_mtu6 := i19,
                         six := c1,
                         acquiring4 := a2,
                         pmtu4 := t6,
@@ -275,16 +277,17 @@ def v4.Host.addressed4_loop
                       redirect4_tos := i13,
                       redirect4_set := b,
                       redirect4_gw := i14,
-                      groups4_len := i15,
-                      groups6_len := i16,
+                      redirect4_router := i15,
+                      groups4_len := i16,
+                      groups6_len := i17,
                       groups4 := a,
                       groups6 := a1,
                       pmtu6 := t5,
                       path_mtu_entries := p2,
                       has_pmtu4 := b1,
                       has_pmtu6 := b2,
-                      ident4 := i17,
-                      link_mtu6 := i18,
+                      ident4 := i18,
+                      link_mtu6 := i19,
                       six := c1,
                       acquiring4 := a2,
                       pmtu4 := t6,
@@ -345,16 +348,17 @@ def v4.Host.addressed4_loop
                     redirect4_tos := i13,
                     redirect4_set := b,
                     redirect4_gw := i14,
-                    groups4_len := i15,
-                    groups6_len := i16,
+                    redirect4_router := i15,
+                    groups4_len := i16,
+                    groups6_len := i17,
                     groups4 := a,
                     groups6 := a1,
                     pmtu6 := t5,
                     path_mtu_entries := p2,
                     has_pmtu4 := b1,
                     has_pmtu6 := b2,
-                    ident4 := i17,
-                    link_mtu6 := i18,
+                    ident4 := i18,
+                    link_mtu6 := i19,
                     six := c1,
                     acquiring4 := a2,
                     pmtu4 := t6,
@@ -409,8 +413,8 @@ def v4.Host.addressed4
       self.default4 self.default6 self.now self.last4_until self.last6_until
       self.routes4 self.routes6 self.want_wake self.redirect4_src
       self.redirect4_dst self.redirect4_tos self.redirect4_set
-      self.redirect4_gw self.groups4_len self.groups6_len self.groups4
-      self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
+      self.redirect4_gw self.redirect4_router self.groups4_len self.groups6_len
+      self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
       self.has_pmtu6 self.ident4 self.link_mtu6 self.six self.acquiring4
       self.pmtu4 self.address_limits self.route_limits source destination link
       cast addresses 0#usize

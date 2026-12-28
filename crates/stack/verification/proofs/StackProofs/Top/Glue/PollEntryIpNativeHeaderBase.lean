@@ -123,7 +123,7 @@ theorem IpNativeEvolvedInv.next_hop4_lookup
     (src dst : U32) (tos : U8) (now : U64)
     (own : OwnSource4 (ipMem R MB) s.host src) :
     ∃ hopOpt : Option U32,
-      ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst tos hopOpt ∧
+      ConfiguredHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) now src dst tos hopOpt ∧
       Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now = ok hopOpt := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := h.addr4
   obtain ⟨sg, hlpm, hspec⟩ :=
@@ -374,7 +374,7 @@ theorem ipNative_prepare_none_wake_finite_of_armed
     by_contra hLe
     exact hWWPost.ne_zero (UScalar.eq_of_val_eq (by change ww1.val = 0; omega))⟩
 
-/-- Exact `Sending.Later` clause of `IpNativeAdmittedOperations.header` on
+/-- What `header` owes where it answers `Sending.Later`, on
 `IpNativeEvolvedInv`, unconditional across the entire `68..65535` range and
 arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeEvolvedInv_header_later_clause

@@ -118,7 +118,7 @@ theorem IpAdmissionView.hop4_held {view : IpAdmissionView} (addresses : view.add
     rw [addresses, takenDirect4, show (st'.addrs4.any fun c => decide (c.address = wireSource4 bytes)) = true from held]; rfl
   unfold IpAdmissionView.hop4 IpAdmissionView.nextHop4 IpEvolvedState.hop4
   rw [own, Bool.and_false, ite_eq_right Bool.false_ne_true, addresses, routes, free, ← settings]
-  rfl
+  exact ite_self _
 
 /-- A datagram to a group goes to the group. -/
 theorem IpAdmissionView.hop4_group {view : IpAdmissionView} {bytes : List UInt8} (group : v4Dst bytes / 2 ^ 28 = 14) :
@@ -127,8 +127,7 @@ theorem IpAdmissionView.hop4_group {view : IpAdmissionView} {bytes : List UInt8}
     (multicast4_natBytes _).2 (by rw [wireDestination4_val]; exact group)
   have near : direct4 (hostOf view.config view.addresses4 ⟨[], []⟩ [] []) (natBytes 4 (wireSource4 bytes).val)
       (natBytes 4 (wireDestination4 bytes).val) = true := by simp [direct4, to_]
-  unfold IpAdmissionView.hop4 IpAdmissionView.nextHop4 hop4WithStatic
-  rw [near]; exact ite_self _
+  simp [IpAdmissionView.hop4, IpAdmissionView.nextHop4, hop4WithStatic_direct near]
 
 /-- The hop of a message checked again is the host's at the clock of the check. -/
 theorem OwedHops4.again {view : IpAdmissionView} (hops : OwedHops4 c₀ log st) (clock : e.settingClock = some t)

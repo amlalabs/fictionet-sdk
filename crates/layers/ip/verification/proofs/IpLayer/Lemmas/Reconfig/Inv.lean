@@ -133,7 +133,7 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     case last4 => exact hinv.last4
     case last4Redir => exact hinv.last4Redir
     case redirGateway => exact hinv.redirGateway
-    case redirStands => exact hinv.redirStands
+    case redirStands => exact fun set => { hinv.redirStands set with }
     case last6 => intro src dst nh h; cases h
     case reasm => exact reasmInv_same4 hinv.reasm rfl
     case reasmV4Ok =>

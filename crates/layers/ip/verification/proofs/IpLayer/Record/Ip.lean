@@ -22,7 +22,7 @@ inductive Part where
   | config | v4 | v4Len | v6 | v6Len | last4 | last6 | limit | limit4 | icmpQueue | icmpBytes
   | icmpCount | icmpSize | icmpStart | icmpLen | payloadMax | routes4Len | routes6Len | default4 | default6 | now
   | last4Until | last6Until | routes4 | routes6 | wantWake | redirect4Src | redirect4Dst
-  | redirect4Tos | redirect4Set | redirect4Gw | groups4Len | groups6Len | groups4 | groups6
+  | redirect4Tos | redirect4Set | redirect4Gw | redirect4Router | groups4Len | groups6Len | groups4 | groups6
   | pmtu6 | pathMtuEntries | hasPmtu4 | hasPmtu6 | linkMtu6 | acquiring4 | pmtu4 | reasmMemory | reasmSlots | reasmCount
   | reasmDataMax | reasmHolding | reasmEarliest | deferredAt | ident4 | six
   | addressLimits
@@ -65,6 +65,7 @@ def Part.Same : Part → Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Ip M A4 A6 R4 R6
   | .redirect4Tos, s, s' => s'.host.redirect4_tos = s.host.redirect4_tos
   | .redirect4Set, s, s' => s'.host.redirect4_set = s.host.redirect4_set
   | .redirect4Gw, s, s' => s'.host.redirect4_gw = s.host.redirect4_gw
+  | .redirect4Router, s, s' => s'.host.redirect4_router = s.host.redirect4_router
   | .groups4Len, s, s' => s'.host.groups4_len = s.host.groups4_len
   | .groups6Len, s, s' => s'.host.groups6_len = s.host.groups6_len
   | .groups4, s, s' => s'.host.groups4 = s.host.groups4

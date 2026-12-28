@@ -21,8 +21,9 @@ structure CacheAfterSendFields (cfg : HostConfig) (st : HostPaths) (k : PathKey)
   failed_eq : st'.failed = st.failed
   positive_eq : st'.positive = st.positive
   paths_eq : st'.paths = st.paths
-  routes_from : (∀ e ∈ st'.routes, e ∈ st.routes ∨ e = ⟨k, hop⟩)
-  route_cached : (direct cfg k.ipv6 k.source k.destination = false → st'.route k = some ⟨k, hop⟩)
+  routes_from : (∀ e ∈ st'.routes, e ∈ st.routes ∨ e = ⟨k, hop, none⟩)
+  route_cached : (direct cfg k.ipv6 k.source k.destination = false →
+    st'.route k = some (((st.route k).filter (decide <| ·.gateway = hop)).getD ⟨k, hop, none⟩))
 
 /-- `CacheAfterSend`, read by name. -/
 theorem CacheAfterSend.fields {cfg : HostConfig} {st : HostPaths} {k : PathKey} {hop : List UInt8}
@@ -39,6 +40,23 @@ theorem CacheAfterSendFields.spec {cfg : HostConfig} {st : HostPaths} {k : PathK
     CacheAfterSend cfg st k hop st' := by
   obtain ⟨x_failed_eq, x_positive_eq, x_paths_eq, x_routes_from, x_route_cached⟩ := hview
   exact ⟨x_failed_eq, x_positive_eq, x_paths_eq, x_routes_from, x_route_cached⟩
+
+/-- A send along the entry the path has, or on-link, changes nothing. -/
+theorem cacheAfterSend_same {cfg : HostConfig} {st : HostPaths} {k : PathKey} {hop : List UInt8}
+    (held : direct cfg k.ipv6 k.source k.destination = false → ∃ e, st.route k = some e ∧ e.gateway = hop) :
+    CacheAfterSend cfg st k hop st :=
+  ⟨rfl, rfl, rfl, fun _ => .inl, fun remote => by
+    obtain ⟨e, found, rfl⟩ := held remote
+    rw [found, Option.filter_some, decide_eq_true rfl]; rfl⟩
+
+/-- A send puts the entry of its hop first, where the path's entry is that one or none. -/
+theorem cacheAfterSend_put {cfg : HostConfig} {st : HostPaths} {k : PathKey} {hop : List UInt8}
+    (plain : ∀ e, st.route k = some e → e = ⟨k, hop, none⟩) :
+    CacheAfterSend cfg st k hop { st with routes := ⟨k, hop, none⟩ :: st.routes } := by
+  refine ⟨rfl, rfl, rfl, fun e member => (List.mem_cons.mp member).symm, fun _ => ?_⟩
+  cases found : st.route k with
+  | none => simp [HostPaths.route]
+  | some e => simp [HostPaths.route, plain e found, Option.filter]
 
 /-- The facts of `Ipv4Built` (RFC 791 3.2 SEND, RFC 1122 3.2.1), by name. -/
 structure Ipv4BuiltFields (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram)
@@ -204,30 +222,23 @@ theorem PmtuRaisedFields.spec {cfg : HostConfig} {st : HostPaths} {now : Nat} {k
   obtain ⟨x_discovers, x_increase_allowed, x_raises, x_le_first_hop, x_updated⟩ := hview
   exact ⟨x_discovers, x_increase_allowed, x_raises, x_le_first_hop, x_updated⟩
 
-/-- The facts of `Redirected` (RFC 1122 3.2.2.2, 3.3.1.2), by name. -/
-structure RedirectedFields (st : HostPaths) (sender : List UInt8) (k : PathKey) (g : List UInt8)
-    (st' : HostPaths) : Prop where
-  route_set : st'.route k = some ⟨k, g⟩
-  routes_from : (∀ e ∈ st'.routes, e ∈ st.routes ∨ e = ⟨k, g⟩)
+/-- The facts of `Redirected` (RFC 1122 3.2.2.2, 3.3.1.2), by name; `own` is the gateway in whose place the entry
+stands. -/
+structure RedirectedFields (cfg : HostConfig) (st : HostPaths) (sender : List UInt8) (k : PathKey) (g : List UInt8)
+    (st' : HostPaths) (own : List UInt8) : Prop where
+  marked : MarkedFor cfg st sender k own
+  route_set : st'.route k = some ⟨k, g, some own⟩
+  routes_from : (∀ e ∈ st'.routes, e ∈ st.routes ∨ e = ⟨k, g, some own⟩)
   failed_eq : st'.failed = st.failed
   paths_eq : st'.paths = st.paths
   positive_kept : (st'.positive = st.positive ∨ st'.positive = sender :: st.positive)
 
-/-- `Redirected`, read by name. -/
-theorem Redirected.fields {st : HostPaths} {sender : List UInt8} {k : PathKey} {g : List UInt8}
-    {st' : HostPaths}
-    (hview : Redirected st sender k g st') :
-    RedirectedFields st sender k g st' := by
-  obtain ⟨x_route_set, x_routes_from, x_failed_eq, x_paths_eq, x_positive_kept⟩ := hview
-  exact ⟨x_route_set, x_routes_from, x_failed_eq, x_paths_eq, x_positive_kept⟩
-
 /-- `Redirected`, from its named facts. -/
-theorem RedirectedFields.spec {st : HostPaths} {sender : List UInt8} {k : PathKey}
-    {g : List UInt8} {st' : HostPaths}
-    (hview : RedirectedFields st sender k g st') :
-    Redirected st sender k g st' := by
-  obtain ⟨x_route_set, x_routes_from, x_failed_eq, x_paths_eq, x_positive_kept⟩ := hview
-  exact ⟨x_route_set, x_routes_from, x_failed_eq, x_paths_eq, x_positive_kept⟩
+theorem RedirectedFields.spec {cfg : HostConfig} {st : HostPaths} {sender : List UInt8} {k : PathKey}
+    {g : List UInt8} {st' : HostPaths} {own : List UInt8}
+    (hview : RedirectedFields cfg st sender k g st' own) :
+    Redirected cfg st sender k g st' :=
+  ⟨⟨own, hview.marked, hview.route_set, hview.routes_from⟩, hview.failed_eq, hview.paths_eq, hview.positive_kept⟩
 
 /-- The facts of `Replaceable` (RFC 1122 3.3.1.4), by name. -/
 structure ReplaceableFields (cfg : HostConfig) (st : HostPaths) (ipv6 : Bool) (g : List UInt8)

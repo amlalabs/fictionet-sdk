@@ -179,13 +179,15 @@ public import FictionetLayerIp.Groups.Host_holds6_loop
 public import FictionetLayerIp.Groups.Host_sends_from6
 public import FictionetLayerIp.Groups.Host_owed_hop6
 public import FictionetLayerIp.Groups.v4_taken
-public import FictionetLayerIp.Groups.routes_default4_loop
-public import FictionetLayerIp.Groups.routes_lookup4_loop
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.v4_broadcast4_loop
 public import FictionetLayerIp.Groups.v4_LINK_LOCAL_BROADCAST
 public import FictionetLayerIp.Groups.v4_broadcast_hop4
 public import FictionetLayerIp.Groups.Host_gateway4_hop
+public import FictionetLayerIp.Groups.routes_default4_loop
+public import FictionetLayerIp.Groups.routes_lookup4_loop
+public import FictionetLayerIp.Groups.Host_route4_at
+public import FictionetLayerIp.Groups.Host_routes4_by
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.routes_is_unicast4
 public import FictionetLayerIp.Groups.Host_holds4_loop

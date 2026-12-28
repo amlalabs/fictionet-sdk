@@ -25,6 +25,7 @@ structure HostReads (mem : Mem) (host : HostState) (view : IpHostView) : Prop wh
   config : view.config = host.config
   stored : view.stored = host.now
   redirect4 : view.redirect4 = redirOf host
+  router4 : view.router4 = host.redirect4_router
   addresses4 : ∃ slice, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok slice ∧
     view.addresses4 = slice.val.take host.v4_len.val
   addresses6 : ∃ slice, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok slice ∧
@@ -57,6 +58,7 @@ theorem HostReads.of_tables {mem : Mem} {host : HostState} {addresses4 : Slice C
   config := rfl
   stored := rfl
   redirect4 := rfl
+  router4 := rfl
   addresses4 := ⟨addresses4, read4, rfl⟩
   addresses6 := ⟨addresses6, read6, rfl⟩
   routes4 := ⟨routes4, readRoutes4, rfl⟩
@@ -85,11 +87,11 @@ theorem HostReads.exists {mem : Mem} (laws : MemLaws mem) (host : HostState) : �
 /-- A host has at most one reading. -/
 theorem HostReads.unique {mem : Mem} {host : HostState} {view other : IpHostView}
     (first : HostReads mem host view) (second : HostReads mem host other) : view = other := by
-  rcases view with ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _, _⟩
-  rcases other with ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _, _⟩
-  obtain ⟨c, s, d, ⟨a4, read4, is4⟩, ⟨a6, read6, is6⟩, ⟨r4, readR4, isR4⟩, d4, ⟨r6, readR6, isR6⟩, d6, n, room, places,
+  rcases view with ⟨⟨_, _, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _, _⟩
+  rcases other with ⟨⟨_, _, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _, _⟩
+  obtain ⟨c, s, d, r, ⟨a4, read4, is4⟩, ⟨a6, read6, is6⟩, ⟨r4, readR4, isR4⟩, d4, ⟨r6, readR6, isR6⟩, d6, n, room, places,
     six, g4, g6, joined, e, acquiring, hop⟩ := first
-  obtain ⟨c', s', d', ⟨b4, read4', is4'⟩, ⟨b6, read6', is6'⟩, ⟨q4, readR4', isR4'⟩, d4', ⟨q6, readR6', isR6'⟩, d6', n', room',
+  obtain ⟨c', s', d', r', ⟨b4, read4', is4'⟩, ⟨b6, read6', is6'⟩, ⟨q4, readR4', isR4'⟩, d4', ⟨q6, readR6', isR6'⟩, d6', n', room',
     places', six', g4', g6', joined', e', acquiring', hop'⟩ := second
   cases Library.ok_inj (read4.symm.trans read4')
   cases Library.ok_inj (read6.symm.trans read6')

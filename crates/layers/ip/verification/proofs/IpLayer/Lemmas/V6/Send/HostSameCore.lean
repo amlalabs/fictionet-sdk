@@ -39,6 +39,7 @@ structure HostSameCore
   redirect4_dst : h2.redirect4_dst = h1.redirect4_dst
   redirect4_tos : h2.redirect4_tos = h1.redirect4_tos
   redirect4_gw : h2.redirect4_gw = h1.redirect4_gw
+  redirect4_router : h2.redirect4_router = h1.redirect4_router
   ident4 : h2.ident4 = h1.ident4
   pmtu4 : h2.pmtu4 = h1.pmtu4
   path_mtu_entries : h2.path_mtu_entries = h1.path_mtu_entries
@@ -81,6 +82,7 @@ theorem hostSameCore_refl
     redirect4_dst := rfl
     redirect4_tos := rfl
     redirect4_gw := rfl
+    redirect4_router := rfl
     ident4 := rfl
     pmtu4 := rfl
     path_mtu_entries := rfl
@@ -150,7 +152,7 @@ theorem ipInv_of_hostSameCore
               hcore.last4, hcore.last6, hcore.limit4, hcore.icmp_count, hsz, hcore.payload_max,
               hcore.routes4_len, hcore.routes6_len, hcore.default4, hcore.default6, hcore.now,
               hcore.want_wake, hcore.redirect4_src,
-              hcore.redirect4_dst, hcore.redirect4_tos, hcore.redirect4_set, hcore.redirect4_gw,
+              hcore.redirect4_dst, hcore.redirect4_tos, hcore.redirect4_set, hcore.redirect4_gw, hcore.redirect4_router,
               hcore.groups4_len, hcore.groups6_len, hcore.groups4, hcore.groups6, hcore.pmtu6,
               hlinkMtu, hacquiring4, hcore.ident4, hcore.pmtu4, hcore.path_mtu_entries, hcore.has_pmtu4, hcore.has_pmtu6, hcore.six, hcore.address_limits])
         (by ip_frame_same [hq_paths, hq_sent4, hq_reasm, hq_slots, hq_ring, hq_held, hq_acquiring4,

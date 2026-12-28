@@ -560,7 +560,7 @@ pub struct Redirect4 {
     destination: u32,
     tos: u8,
     gateway: u32,
-    router: Option<u32>,
+    router: u32,
 }
 
 /// The host's IP state apart from reassembly.
@@ -633,6 +633,9 @@ pub struct Host<M: Memory> {
     pub redirect4_set: bool,
     /// Redirect cache next-hop gateway.
     pub redirect4_gw: u32,
+    /// The first hop the path's own route gave when the Redirect was taken:
+    /// the Redirect counts only while the route still gives it.
+    pub redirect4_router: u32,
     /// How many dynamically joined IPv4 multicast groups are active (cold tail).
     pub groups4_len: usize,
     /// How many dynamically joined IPv6 multicast groups are active (cold tail).
@@ -701,6 +704,7 @@ where
             redirect4_tos: self.redirect4_tos,
             redirect4_set: self.redirect4_set,
             redirect4_gw: self.redirect4_gw,
+            redirect4_router: self.redirect4_router,
             groups4_len: self.groups4_len,
             groups6_len: self.groups6_len,
             groups4: self.groups4,
@@ -798,6 +802,7 @@ impl<M: Memory> Host<M> {
             redirect4_tos: 0,
             redirect4_set: false,
             redirect4_gw: 0,
+            redirect4_router: 0,
             groups4_len: 0,
             groups6_len: 0,
             groups4: [NO_GROUP4; GROUPS],
@@ -1126,7 +1131,7 @@ impl<M: Memory> Host<M> {
     }
 
     /// Takes the learned Redirect out before the addresses or routes change,
-    /// with the first hop its path has at `now` without it.
+    /// if its path still has at `now` the router it was taken in the place of.
     /// [`Host::keep_redirect4`] puts it back after the change.
     #[cold]
     #[inline(never)]
@@ -1135,14 +1140,15 @@ impl<M: Memory> Host<M> {
             return None;
         }
         self.redirect4_set = false;
-        let (source, destination, tos) =
-            (self.redirect4_src, self.redirect4_dst, self.redirect4_tos);
+        if !self.routes4_by(self.redirect4_router, self.redirect4_dst, now) {
+            return None;
+        }
         Some(Redirect4 {
-            source,
-            destination,
-            tos,
+            source: self.redirect4_src,
+            destination: self.redirect4_dst,
+            tos: self.redirect4_tos,
             gateway: self.redirect4_gw,
-            router: self.next_hop4_for_at(source, destination, tos, now),
+            router: self.redirect4_router,
         })
     }
 
@@ -1167,20 +1173,14 @@ impl<M: Memory> Host<M> {
         {
             return;
         }
-        let same = match (
-            r.router,
-            self.next_hop4_for_at(r.source, r.destination, r.tos, now),
-        ) {
-            (Some(before), Some(after)) => {
-                before == after && !self.is_direct4(r.source, r.destination)
-            }
-            _ => false,
-        };
-        if same {
+        if self.routes4_by(r.router, r.destination, now)
+            && !self.is_direct4(r.source, r.destination)
+        {
             self.redirect4_src = r.source;
             self.redirect4_dst = r.destination;
             self.redirect4_tos = r.tos;
             self.redirect4_gw = r.gateway;
+            self.redirect4_router = r.router;
             self.redirect4_set = true;
         }
     }
@@ -1561,9 +1561,26 @@ impl<M: Memory> Host<M> {
             & (self.redirect4_src == source)
             & (self.redirect4_dst == destination)
             & (self.redirect4_tos == tos)
+            && self.routes4_by(self.redirect4_router, destination, now)
         {
             return self.gateway4_hop(self.redirect4_gw);
         }
+        self.route4_at(destination, now)
+    }
+
+    /// Whether the host's routes give `router` for `destination`, which is
+    /// off the link, at `now`.
+    fn routes4_by(&self, router: u32, destination: u32, now: u64) -> bool {
+        match self.route4_at(destination, now) {
+            Some(hop) => hop == router,
+            None => false,
+        }
+    }
+
+    /// The router the host's routes give for `destination`, which is off the
+    /// link, at `now`: the longest-prefix unexpired static route's, else the
+    /// default gateway; `None` without one.
+    fn route4_at(&self, destination: u32, now: u64) -> Option<u32> {
         if self.routes4_len > 0
             && let Some(gw) = lookup4(
                 self.routes4.as_ref(),
@@ -1632,21 +1649,7 @@ impl<M: Memory> Host<M> {
             }
             at += 1;
         }
-        if self.routes4_len > 0
-            && let Some(gw) = lookup4(
-                self.routes4.as_ref(),
-                self.routes4_len,
-                self.default4,
-                destination,
-                now,
-            )
-        {
-            return self.gateway4_hop(gw);
-        }
-        if self.config.gateway4 == 0 {
-            return None;
-        }
-        self.gateway4_hop(self.config.gateway4)
+        self.route4_at(destination, now)
     }
 
     /// Updates the cached IPv4 next hop and its expiry bound for `destination`

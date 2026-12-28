@@ -10,8 +10,7 @@ public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.routes_lookup4_loop
-public import FictionetLayerIp.Groups.Host_gateway4_hop
+public import FictionetLayerIp.Groups.Host_route4_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,10 +52,10 @@ def Host.next_hop4_v4_at_loop
   (i5 : Std.Usize) (i6 : Std.Usize) (i7 : Std.U64) (i8 : Std.U64)
   (i9 : Std.U64) (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i10 : Std.U64)
   (i11 : Std.U32) (i12 : Std.U32) (i13 : Std.U8) (b : Bool) (i14 : Std.U32)
-  (i15 : Std.Usize) (i16 : Std.Usize) (a : Array Std.U32 8#usize)
-  (a1 : Array Std.U128 8#usize) (t5 : Clause0_PathMtu6)
-  (p2 : (Std.Usize × Std.Usize)) (b1 : Bool) (b2 : Bool)
-  (i17 : id4.Identifications) (i18 : Std.U32) (c1 : Configured6)
+  (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
+  (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
   (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
   (p4 : (Std.Usize × Std.Usize)) (destination : Std.U32) (now : Std.U64)
   (addresses : Slice Cidr4) («at» : Std.Usize) :
@@ -66,163 +65,61 @@ def Host.next_hop4_v4_at_loop
   then
     let cidr ← Slice.index_usize addresses «at»
     let mask ← mask4 cidr.prefix
-    let i19 ← lift (cidr.address &&& mask)
-    let i20 ← lift (destination &&& mask)
-    if i19 = i20
+    let i20 ← lift (cidr.address &&& mask)
+    let i21 ← lift (destination &&& mask)
+    if i20 = i21
     then ok (some destination)
     else
       let at1 ← «at» + 1#usize
       Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
-        i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 a a1 t5 p2 b1 b2
-        i17 i18 c1 a2 t6 p3 p4 destination now addresses at1
+        i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1
+        b2 i18 i19 c1 a2 t6 p3 p4 destination now addresses at1
   else
-    if i3 > 0#usize
-    then
-      let s ←
-        memoryMemoryInst.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref t3
-      let o ← routes.lookup4 s i3 i5 destination now
-      match o with
-      | none =>
-        if c.gateway4 = 0#u32
-        then ok none
-        else
-          Host.gateway4_hop memoryMemoryInst
-            {
-              config := c,
-              v4 := t,
-              v4_len := i,
-              v6 := t1,
-              v6_len := i1,
-              last4 := p,
-              last6 := t2,
-              limit := l,
-              limit4 := l1,
-              icmp := i2,
-              payload_max := p1,
-              routes4_len := i3,
-              routes6_len := i4,
-              default4 := i5,
-              default6 := i6,
-              now := i7,
-              last4_until := i8,
-              last6_until := i9,
-              routes4 := t3,
-              routes6 := t4,
-              want_wake := i10,
-              redirect4_src := i11,
-              redirect4_dst := i12,
-              redirect4_tos := i13,
-              redirect4_set := b,
-              redirect4_gw := i14,
-              groups4_len := i15,
-              groups6_len := i16,
-              groups4 := a,
-              groups6 := a1,
-              pmtu6 := t5,
-              path_mtu_entries := p2,
-              has_pmtu4 := b1,
-              has_pmtu6 := b2,
-              ident4 := i17,
-              link_mtu6 := i18,
-              six := c1,
-              acquiring4 := a2,
-              pmtu4 := t6,
-              address_limits := p3,
-              route_limits := p4
-            } c.gateway4
-      | some gw =>
-        Host.gateway4_hop memoryMemoryInst
-          {
-            config := c,
-            v4 := t,
-            v4_len := i,
-            v6 := t1,
-            v6_len := i1,
-            last4 := p,
-            last6 := t2,
-            limit := l,
-            limit4 := l1,
-            icmp := i2,
-            payload_max := p1,
-            routes4_len := i3,
-            routes6_len := i4,
-            default4 := i5,
-            default6 := i6,
-            now := i7,
-            last4_until := i8,
-            last6_until := i9,
-            routes4 := t3,
-            routes6 := t4,
-            want_wake := i10,
-            redirect4_src := i11,
-            redirect4_dst := i12,
-            redirect4_tos := i13,
-            redirect4_set := b,
-            redirect4_gw := i14,
-            groups4_len := i15,
-            groups6_len := i16,
-            groups4 := a,
-            groups6 := a1,
-            pmtu6 := t5,
-            path_mtu_entries := p2,
-            has_pmtu4 := b1,
-            has_pmtu6 := b2,
-            ident4 := i17,
-            link_mtu6 := i18,
-            six := c1,
-            acquiring4 := a2,
-            pmtu4 := t6,
-            address_limits := p3,
-            route_limits := p4
-          } gw
-    else
-      if c.gateway4 = 0#u32
-      then ok none
-      else
-        Host.gateway4_hop memoryMemoryInst
-          {
-            config := c,
-            v4 := t,
-            v4_len := i,
-            v6 := t1,
-            v6_len := i1,
-            last4 := p,
-            last6 := t2,
-            limit := l,
-            limit4 := l1,
-            icmp := i2,
-            payload_max := p1,
-            routes4_len := i3,
-            routes6_len := i4,
-            default4 := i5,
-            default6 := i6,
-            now := i7,
-            last4_until := i8,
-            last6_until := i9,
-            routes4 := t3,
-            routes6 := t4,
-            want_wake := i10,
-            redirect4_src := i11,
-            redirect4_dst := i12,
-            redirect4_tos := i13,
-            redirect4_set := b,
-            redirect4_gw := i14,
-            groups4_len := i15,
-            groups6_len := i16,
-            groups4 := a,
-            groups6 := a1,
-            pmtu6 := t5,
-            path_mtu_entries := p2,
-            has_pmtu4 := b1,
-            has_pmtu6 := b2,
-            ident4 := i17,
-            link_mtu6 := i18,
-            six := c1,
-            acquiring4 := a2,
-            pmtu4 := t6,
-            address_limits := p3,
-            route_limits := p4
-          } c.gateway4
+    Host.route4_at memoryMemoryInst
+      {
+        config := c,
+        v4 := t,
+        v4_len := i,
+        v6 := t1,
+        v6_len := i1,
+        last4 := p,
+        last6 := t2,
+        limit := l,
+        limit4 := l1,
+        icmp := i2,
+        payload_max := p1,
+        routes4_len := i3,
+        routes6_len := i4,
+        default4 := i5,
+        default6 := i6,
+        now := i7,
+        last4_until := i8,
+        last6_until := i9,
+        routes4 := t3,
+        routes6 := t4,
+        want_wake := i10,
+        redirect4_src := i11,
+        redirect4_dst := i12,
+        redirect4_tos := i13,
+        redirect4_set := b,
+        redirect4_gw := i14,
+        redirect4_router := i15,
+        groups4_len := i16,
+        groups6_len := i17,
+        groups4 := a,
+        groups6 := a1,
+        pmtu6 := t5,
+        path_mtu_entries := p2,
+        has_pmtu4 := b1,
+        has_pmtu6 := b2,
+        ident4 := i18,
+        link_mtu6 := i19,
+        six := c1,
+        acquiring4 := a2,
+        pmtu4 := t6,
+        address_limits := p3,
+        route_limits := p4
+      } destination now
 partial_fixpoint
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::next_hop4_v4_at]:
@@ -258,8 +155,8 @@ def Host.next_hop4_v4_at
       self.default4 self.default6 self.now self.last4_until self.last6_until
       self.routes4 self.routes6 self.want_wake self.redirect4_src
       self.redirect4_dst self.redirect4_tos self.redirect4_set
-      self.redirect4_gw self.groups4_len self.groups6_len self.groups4
-      self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
+      self.redirect4_gw self.redirect4_router self.groups4_len self.groups6_len
+      self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
       self.has_pmtu6 self.ident4 self.link_mtu6 self.six self.acquiring4
       self.pmtu4 self.address_limits self.route_limits destination now
       addresses 0#usize

@@ -69,21 +69,29 @@ theorem redirectPast_eq_some {hop : List UInt8} {redir : Option (U32 × U32 × U
       redir = some (rs, rd, rt, rg) ∧ natBytes 4 rg.val ≠ hop := by
   simp [redirectPast, Option.filter_eq_some_iff]
 
+/-- The Redirect that made an entry left in the route cache is left. -/
+theorem redirect_left {hop : List UInt8} {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths} {e : RouteEntry}
+    {rs rd rg : U32} {rt : U8} (left : e ∈ (pathsPast hop st).routes) (v4 : e.key.ipv6 = false)
+    (is : redir = some (rs, rd, rt, rg)) (gateway : e.gateway = natBytes 4 rg.val) :
+    redirectPast hop redir = some (rs, rd, rt, rg) :=
+  redirectPast_eq_some.mpr ⟨is, by simpa [v4, gateway] using (List.mem_filter.mp left).2⟩
+
 /-- An entry left in the route cache that a Redirect made goes with the Redirect left. -/
-theorem redirect_entry_past {hop : List UInt8} {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
+theorem redirect_entry_past {hop : List UInt8} {router : U32} {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {e : RouteEntry} (left : e ∈ (pathsPast hop st).routes) (v4 : e.key.ipv6 = false)
     (made : ∃ rs rd rt rg, redir = some (rs, rd, rt, rg) ∧
-      e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧ e.gateway = natBytes 4 rg.val) :
+      e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧ e.gateway = natBytes 4 rg.val ∧
+      e.insteadOf = some (natBytes 4 router.val)) :
     ∃ rs rd rt rg, redirectPast hop redir = some (rs, rd, rt, rg) ∧
-      e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧ e.gateway = natBytes 4 rg.val := by
-  obtain ⟨rs, rd, rt, rg, is, key, gateway⟩ := made
-  have kept := (List.mem_filter.mp left).2
-  exact ⟨rs, rd, rt, rg, redirectPast_eq_some.mpr ⟨is, by simpa [v4, gateway] using kept⟩, key, gateway⟩
+      e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧ e.gateway = natBytes 4 rg.val ∧
+      e.insteadOf = some (natBytes 4 router.val) := by
+  obtain ⟨rs, rd, rt, rg, is, key, gateway, instead⟩ := made
+  exact ⟨rs, rd, rt, rg, redirect_left left v4 is gateway, key, gateway, instead⟩
 
 /-- The entry of a Redirect left is still the route of its path. -/
-theorem redirect_route_past {hop : List UInt8} {st : HostPaths} {k : PathKey} {rg : U32}
-    (other : natBytes 4 rg.val ≠ hop) (found : st.route k = some ⟨k, natBytes 4 rg.val⟩) :
-    (pathsPast hop st).route k = some ⟨k, natBytes 4 rg.val⟩ :=
+theorem redirect_route_past {hop : List UInt8} {st : HostPaths} {k : PathKey} {rg : U32} {own : Option (List UInt8)}
+    (other : natBytes 4 rg.val ≠ hop) (found : st.route k = some ⟨k, natBytes 4 rg.val, own⟩) :
+    (pathsPast hop st).route k = some ⟨k, natBytes 4 rg.val, own⟩ :=
   route_filter st _ k _ found (by simp [other])
 
 theorem pathsInv_past {c : Config} {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}

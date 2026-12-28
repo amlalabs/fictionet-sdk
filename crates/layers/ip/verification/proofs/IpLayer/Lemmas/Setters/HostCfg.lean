@@ -30,12 +30,12 @@ theorem firstHop_setHost (c : Config) (b : Bool) (ms : U64) (e4 : List Cidr4) (e
   · intro h
     cases h with
     | onLink here => exact .onLink here
-    | cached e remote found usable legal => exact .cached e remote found usable legal
+    | cached e remote found stands usable legal => exact .cached e remote found stands usable legal
     | byDefault _ remote noEntry listed usable legal => exact .byDefault _ remote noEntry listed usable legal
   · intro h
     cases h with
     | onLink here => exact .onLink here
-    | cached e remote found usable legal => exact .cached e remote found usable legal
+    | cached e remote found stands usable legal => exact .cached e remote found stands usable legal
     | byDefault _ remote noEntry listed usable legal => exact .byDefault _ remote noEntry listed usable legal
 
 /-- A route cache update does not depend on the loopback or reassembly time-out setting. -/

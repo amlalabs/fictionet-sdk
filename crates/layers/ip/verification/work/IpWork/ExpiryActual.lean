@@ -14,7 +14,7 @@ set_option autoImplicit false
 namespace fictionet_layer_ip.Counted
 
 def maintenanceHostBound (n size v4 r4 g4 v6 r6 : Nat) : Nat :=
-  (100000 + 2000 * n + 1000 * size + 200 * v4 + 100 * r4 + v4 * (40 + 16 * v4 + 8 * r4) + v4 * (40 + 4 * r4 + 2 * g4 + 2 * v4) + (40 + 4 * r4 + 2 * g4 + 2 * v4)) +
+  (100000 + 2000 * n + 1000 * size + 200 * v4 + 100 * r4 + v4 * (44 + 16 * v4 + 9 * r4) + v4 * (40 + 4 * r4 + 2 * g4 + 2 * v4) + (40 + 4 * r4 + 2 * g4 + 2 * v4)) +
   (20000 + 20 * n + fictionet_layer_ip.Counted.v6.reportBound size v6 r6)
 
 theorem Ip.end_slot_actual_work

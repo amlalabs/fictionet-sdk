@@ -76,11 +76,6 @@ theorem brought_quiet (read : List (List U8)) : IpAnswerKeeper (R := R) (MB := M
   refused ran := .still (refused_held4 ran) (refused_reasm ran)
   release ran := .step (.inl (congrArg Prod.snd (release_held4 ran))) fun _ => release_slots4 StackDriven.ipMem_laws ran
 
-private theorem redirOf_some {host : StackDifftest.StackHost R MB} (r : U32 × U32 × U8 × U32) :
-    redirOf host = some r ↔ HasNativeRedirect4 host r.1 r.2.1 r.2.2.1 r.2.2.2 := by
-  obtain ⟨_, _, _, _⟩ := r
-  simp [redirOf, HasNativeRedirect4]
-
 /-- A configuration may end the Redirect in force, and brings none. -/
 private theorem brought_configure (read : List (List U8)) : ConfigureKeepsIp R MB (Brought read) := by
   intro before after _ _ _ _ _ applied ran
@@ -92,7 +87,7 @@ private theorem brought_configure (read : List (List U8)) : ConfigureKeepsIp R M
     cases is : redirOf after.ip.host with
     | none => exact .inr rfl
     | some r =>
-      obtain ⟨_, ⟨there, -⟩, -⟩ := (stages.returned_redirect_of_original_iff ..).mp ((redirOf_some r).mp is)
+      have there := ((stages.returned_redirect_of_original_iff ..).mp ((redirOf_some r).mp is)).1
       exact .inl ((redirOf_some r).mpr there).symm
 
 /-- A frame that is no fragment opens no reassembly, and a Redirect that it brings is its own. -/

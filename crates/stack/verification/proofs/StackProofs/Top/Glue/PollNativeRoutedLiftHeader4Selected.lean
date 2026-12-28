@@ -24,12 +24,12 @@ variable {R MB : Usize}
 at the header clock gives no usable hop for `NoRoute`, and a hop for
 `TooLarge`. No other refusal reads a route. -/
 def NativeNever4Selected (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
-    (redir : Option (U32 × U32 × U8 × U32)) (rq : IpSend U32 Unit) (clock : U64)
+    (router : U32) (redir : Option (U32 × U32 × U8 × U32)) (rq : IpSend U32 Unit) (clock : U64)
     (why : fictionet_interface_datagrams.SendRefusal) (selected : Option U32) : Prop :=
   ∃ (sa da : Array U8 4#usize) (hop : Option U32),
     rq.source = .V4 sa ∧ rq.destination = .V4 da ∧
     OrderedRoute4Match r4 (core.num.U32.from_be_bytes da).bv clock.val selected ∧
-    senderHop4 c e4 r4 redir clock selected (core.num.U32.from_be_bytes sa)
+    senderHop4 c e4 r4 router redir clock selected (core.num.U32.from_be_bytes sa)
       (core.num.U32.from_be_bytes da) rq.tos = hop ∧
     ((why = .NoRoute ∧ hop = none) ∨ ∃ most nextHop, why = .TooLarge most ∧ hop = some nextHop)
 
@@ -59,7 +59,7 @@ theorem ipNativeRouted_header4_never_selected
     (rq.hop_limit.getD c.hop_limit).val ≠ 0 ∧
     (SendSource4 c e4 r4 s.host.now rq src dst) ∧
     dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧
-    ∃ selected, NativeNever4Selected c e4 r4 (redirOf s.host) rq s.host.now why selected := by
+    ∃ selected, NativeNever4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq s.host.now why selected := by
   intro src dst
   have top (x : U32) : ∃ r, x >>> 24#i32 = ok r ∧ r.val = x.val / 2 ^ 24 :=
     ok_of_spec (show x >>> 24#i32 ⦃ r => r.val = x.val / 2 ^ 24 ⦄ by
@@ -76,7 +76,7 @@ theorem ipNativeRouted_header4_never_selected
         takenSender4 c e4 r4 s.host.now src = true)
       (run : IpEffect.Route4 (ipMem R MB) s.host rq s24 src dst (.Never why)) :
       dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧
-      ∃ selected, NativeNever4Selected c e4 r4 (redirOf s.host) rq s.host.now why selected := by
+      ∃ selected, NativeNever4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq s.host.now why selected := by
     cases run with
     | badDestination _ _ => exact absurd rfl legal
     | @routed _ hop _ _ first notZero notLoopback found made refused =>
@@ -169,7 +169,7 @@ theorem ipNativeRouted_firstHop4_selected
     (pay hop : List UInt8) :
     FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
         (senderOf c e4 e6 r4 r6 clock rq)) q.paths (sendKey (sendOf rq pay)) hop ↔
-      ∃ y, senderHop4 c e4 r4 (redirOf s.host) clock selected (core.num.U32.from_be_bytes sa)
+      ∃ y, senderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) clock selected (core.num.U32.from_be_bytes sa)
         (core.num.U32.from_be_bytes da) rq.tos = some y ∧ hop = natBytes 4 y.val := by
   have noRow : r4 = [] → selected = none := by
     intro empty
@@ -185,7 +185,7 @@ theorem ipNativeRouted_firstHop4_selected
     simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, source, destination,
       RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, ← u32_from_be_bytes_wire]
   rw [key, senderOf_v4 source destination]
-  exact firstHop4_sender (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed inv.paths
+  exact firstHop4_sender (firstHop_hostConfigWithStatic_iff_hop4Routed inv.paths
     (redirUnicast_of_host inv.redirGateway) noStale selected noRow _ _ _ hop)
 
 /-- One event from a step under the selected IPv4 row of the reached state, at the host with the

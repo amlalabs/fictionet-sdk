@@ -43,11 +43,11 @@ def RoutedFld.reads : RoutedFld → List Part
     | true => f.reads
     | false => []
   | .cfgOk => []
-  | .redirGateway => [.redirect4Set, .redirect4Gw]
+  | .redirGateway => [.redirect4Set, .redirect4Gw, .redirect4Router, .redirect4Src, .redirect4Dst]
   | .routeCache => [.last4, .last6, .last6Until, .now]
   | .reasm => Fld.reasm.reads
   | .owedWire => []
-  | .paths => Fld.paths.reads
+  | .paths => .redirect4Router :: Fld.paths.reads
   | .routes4Take => [.routes4, .routes4Len, .default4]
   | .routes6Take => [.routes6, .routes6Len, .default6]
   | .six => [.six]
@@ -79,11 +79,12 @@ def RoutedFld.holds (f : RoutedFld)
     | true => f.holds mem c e4 e6 g4 g6 s q
     | false => True
   | .cfgOk => RoutedConfigOk c e4 e6 g4 g6
-  | .redirGateway => s.host.redirect4_set = true → bcastHop4 e4 s.host.redirect4_gw = false
+  | .redirGateway => s.host.redirect4_set = true →
+      RoutedRedirect c e4 r4 s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_gw s.host.redirect4_router
   | .routeCache => RoutedCache c e6 r4 r6 s.host
   | .reasm => ∃ cfg : HostConfig, IpLayerReassemble.ReasmInv mem cfg s.reasm q.reasm
   | .owedWire => ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes)
-  | .paths => RoutedPaths c (redirOf s.host) q.paths
+  | .paths => RoutedPaths c (redirOf s.host) s.host.redirect4_router q.paths
   | .routes4Take => ∃ rows, mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref s.host.routes4 = ok rows ∧
       s.host.routes4_len.val ≤ rows.length ∧
       triedOrder (·.prefix_len) s.host.default4.val (rows.val.take s.host.routes4_len.val) = r4
@@ -227,7 +228,10 @@ theorem RoutedFld.frame (f : RoutedFld) (ha : IpAgree f.reads s s') (hq : SpecAg
   | redirGateway =>
     have e0 : s'.host.redirect4_set = s.host.redirect4_set := ha .redirect4Set (by decide)
     have e1 : s'.host.redirect4_gw = s.host.redirect4_gw := ha .redirect4Gw (by decide)
-    simpa only [RoutedFld.holds, e0, e1] using h
+    have e2 : s'.host.redirect4_router = s.host.redirect4_router := ha .redirect4Router (by decide)
+    have e3 : s'.host.redirect4_src = s.host.redirect4_src := ha .redirect4Src (by decide)
+    have e4 : s'.host.redirect4_dst = s.host.redirect4_dst := ha .redirect4Dst (by decide)
+    simpa only [RoutedFld.holds, e0, e1, e2, e3, e4] using h
   | routeCache =>
     have e0 : s'.host.last4 = s.host.last4 := ha .last4 (by decide)
     have e1 : s'.host.last6 = s.host.last6 := ha .last6 (by decide)
@@ -249,9 +253,10 @@ theorem RoutedFld.frame (f : RoutedFld) (ha : IpAgree f.reads s s') (hq : SpecAg
     have e2 : s'.host.redirect4_tos = s.host.redirect4_tos := ha .redirect4Tos (by decide)
     have e3 : s'.host.redirect4_set = s.host.redirect4_set := ha .redirect4Set (by decide)
     have e4 : s'.host.redirect4_gw = s.host.redirect4_gw := ha .redirect4Gw (by decide)
+    have e5 : s'.host.redirect4_router = s.host.redirect4_router := ha .redirect4Router (by decide)
     have g0 : q'.paths = q.paths := hq .paths (by decide)
     have same : redirOf s'.host = redirOf s.host := by simp only [redirOf, e0, e1, e2, e3, e4]
-    simpa only [RoutedFld.holds, same, g0] using h
+    simpa only [RoutedFld.holds, same, e5, g0] using h
   | routes4Take =>
     have e0 : s'.host.routes4 = s.host.routes4 := ha .routes4 (by decide)
     have e1 : s'.host.routes4_len = s.host.routes4_len := ha .routes4Len (by decide)

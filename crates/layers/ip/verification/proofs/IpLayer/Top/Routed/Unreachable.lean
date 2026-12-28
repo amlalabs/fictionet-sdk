@@ -20,8 +20,9 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-theorem RoutedPaths.past {c : Config} {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
-    (h : RoutedPaths c redir st) (hop : List UInt8) : RoutedPaths c (redirectPast hop redir) (pathsPast hop st) where
+theorem RoutedPaths.past {c : Config} {redir : Option (U32 × U32 × U8 × U32)} {router : U32}
+    {st : HostPaths} (h : RoutedPaths c redir router st) (hop : List UInt8) :
+    RoutedPaths c (redirectPast hop redir) router (pathsPast hop st) where
   failed := h.failed
   learned := h.learned
   entries6 e left := h.entries6 e (List.mem_filter.mp left).1
@@ -32,7 +33,9 @@ theorem RoutedPaths.past {c : Config} {redir : Option (U32 × U32 × U8 × U32)}
 
 theorem NoStaleRoute4.past {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     (h : NoStaleRoute4 redir st) (hop : List UInt8) : NoStaleRoute4 (redirectPast hop redir) (pathsPast hop st) :=
-  fun e left v4 => redirect_entry_past left v4 (h e (List.mem_filter.mp left).1 v4)
+  fun e left v4 =>
+    have ⟨rs, rd, rt, rg, is, key, gateway⟩ := h e (List.mem_filter.mp left).1 v4
+    ⟨rs, rd, rt, rg, redirect_left left v4 is gateway, key, gateway⟩
 
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -51,7 +54,7 @@ theorem RoutedInv.gives_up (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (hop : fi
         case owed => exact dropped.owes
         case last4 => exact fun d nh read => ⟨holdsPast_of_unset (h.last4 d nh read).1, (h.last4 d nh read).2⟩
         case last4Redir => exact fun held => h.last4Redir (held_of_holdsPast held)
-        case redirGateway => exact fun held => h.redirGateway (held_of_holdsPast held)
+        case redirGateway => exact fun held => { h.redirGateway (held_of_holdsPast held) with }
         case owedWire => exact fun f kept => h.owedWire f (List.mem_filter.mp kept).1
         case paths => exact (redirOf_past s.host hop left).symm ▸ h.paths.past _
         case pmtu => exact h.pmtu)⟩
@@ -75,10 +78,12 @@ theorem RoutedInv.passed_default {rows4 : List routes.Route4} {rows6 : List rout
   rw [passed.host]
   exact { h with
     pmax := h.pmax.frame rfl rfl rfl
+    redirGateway := fun set => { h.redirGateway set with
+      default := fun none_ => (h.redirGateway set).default
+        (is4.symm.trans (triedOrder_eq_nil.mpr (triedOrder_eq_nil.mp none_))) }
     routeCache := {
-      last4_empty := fun some_ => h.routeCache.last4_empty fun none_ => some_ (by
-        rw [List.eq_nil_iff_forall_not_mem] at none_ ⊢
-        exact fun row inside => none_ row (is4 ▸ mem_triedOrder.mpr (mem_triedOrder.mp inside)))
+      last4_empty := fun some_ => h.routeCache.last4_empty fun none_ =>
+        some_ (triedOrder_eq_nil.mpr (triedOrder_eq_nil.mp (is4.trans none_)))
       last6_valid := fun src dst nh same => by
         rcases passed.last6 with kept | ⟨cleared, -⟩
         · obtain ⟨place, last, until_⟩ := Prod.mk.inj kept |>.imp_right Prod.mk.inj

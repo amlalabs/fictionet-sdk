@@ -31,7 +31,8 @@ theorem arrive_routing (laws : MemLaws mem) {below : fictionet_interface_packets
   cases below with
   | Packet packet =>
     have settings := moved.host.settings
-    have redirect := moved.host.redirect.resolve_right fun learned => open_ learned.1.2
+    have redirect := moved.host.redirect.resolve_right fun learned => open_ learned.2
+    have router := moved.host.router.resolve_right fun learned => open_ learned.2
     simp only [hostSettings, Prod.mk.injEq] at settings
     simp only [routing, Prod.mk.injEq]
     grind

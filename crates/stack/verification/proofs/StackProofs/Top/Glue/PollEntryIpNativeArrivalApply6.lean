@@ -141,6 +141,7 @@ theorem ipNativeEvolvedInv_reconfig_static
         mtu6_floor := hinv.pmax.mtu6_floor
         mtu6_le := hinv.pmax.mtu6_le }
     addr6 := addrs
+    redirGateway := fun set => { hinv.redirGateway set with }
     routeCache := ⟨hinv.routeCache.last4_empty, fun _ _ _ h => by cases h⟩
     owed := howes
     icmpCountHalf := by rw [hcount]; exact hinv.icmpCountHalf

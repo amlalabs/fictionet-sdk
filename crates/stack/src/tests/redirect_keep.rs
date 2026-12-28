@@ -269,24 +269,24 @@ fn commit_direct(after: &Reading, stored: u64, s: u32, d: u32) -> bool {
 }
 
 /// The conjuncts of `IpCommit.stands` (NEW), in the text's order. OLD is
-/// NEW without conjuncts 4 and 5.
+/// NEW without conjunct 4, with one first hop before and after in place of
+/// conjuncts 5 and 6. `router` is the first hop the Redirect was taken for.
 fn stands_conjuncts(
     before: &Reading,
     after: &Reading,
     now: u64,
     stored: u64,
     (src, dst, _tos, gw): (u32, u32, u8, u32),
+    router: u32,
 ) -> [bool; 7] {
-    let before_hop = hop(before, now, stored, src, dst);
-    let after_hop = hop(after, now, stored, src, dst);
     [
         sends4(after, stored, src),
         on_network4(&after.addrs4, gw),
         !bcast_hop4(&after.addrs4, gw),
         !sends4(after, stored, gw),
         !commit_direct(after, stored, src, dst),
-        before_hop.is_some(),
-        before_hop == after_hop,
+        hop(before, now, stored, src, dst) == Some(router),
+        hop(after, now, stored, src, dst) == Some(router),
     ]
 }
 
@@ -296,8 +296,8 @@ const CONJUNCTS: [&str; 7] = [
     "!bcastHop4 gw",
     "!sends4 gw",
     "!direct src dst (new)",
-    "before hop isSome (new)",
-    "before hop = after hop",
+    "before hop = router (new)",
+    "after hop = router",
 ];
 
 fn reading(stack: &Stack) -> Reading {
@@ -363,6 +363,8 @@ struct Case {
     now: u64,
     stored: u64,
     conjuncts: [bool; 7],
+    /// The path has one first hop before and after the change.
+    same_hop: bool,
     native: bool,
     arms: (bool, bool),
 }
@@ -628,7 +630,8 @@ fn one(seed: u64) -> Outcome {
     }
     let after = reading(&stack);
     let native = holds_redirect(&stack, learned);
-    let conjuncts = stands_conjuncts(&before, &after, now, stored, learned);
+    let conjuncts = stands_conjuncts(&before, &after, now, stored, learned, router);
+    let same_hop = hop(&before, now, stored, src, dst) == hop(&after, now, stored, src, dst);
     // Which arm of `IpCommit.direct` holds: the `takes4 && takenDirect4` one
     // (native `any_ip_ours4 && !holds4 && ...` in `is_direct4`) or `direct4`.
     let taken_arm = takes4(&after, stored, src) && taken_direct4(&after.addrs4, src, dst);
@@ -643,6 +646,7 @@ fn one(seed: u64) -> Outcome {
         now,
         stored,
         conjuncts,
+        same_hop,
         native,
         arms: (taken_arm, direct_arm),
     })
@@ -667,7 +671,7 @@ impl Tally {
     fn take(&mut self, case: &Case) {
         let c = &case.conjuncts;
         let new = c.iter().all(|holds| *holds);
-        let old = c[0] && c[1] && c[2] && c[3] && c[6];
+        let old = c[0] && c[1] && c[2] && c[3] && case.same_hop;
         let counts = self.by.entry((case.any_ip, case.kind)).or_default();
         counts.total += 1;
         if case.native {
@@ -708,7 +712,7 @@ impl Tally {
         if new != old {
             self.new_differs_from_old += 1;
             let which = if c[4] {
-                "before hop none"
+                "hop not the router"
             } else if case.arms.1 {
                 "direct4 arm"
             } else {

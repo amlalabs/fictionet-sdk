@@ -3,7 +3,7 @@ import IpLayer.Lemmas.Host.OnLink6
 import IpLayer.Top.Routes.Lookup4Loop
 
 /-! Next-hop selection, without and with configured static routes: the bodies of
-`Host::next_hop4_for_at`, `next_hop4_for`, `next_hop6_at` and `next_hop6` are read here only. -/
+`Host::route4_at`, `routes4_by`, `next_hop4_for_at`, `next_hop4_for`, `next_hop6_at` and `next_hop6` are read here only. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -15,6 +15,114 @@ namespace IpLayerHost
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
+/-! ## The router the routes give -/
+
+/-- `Host::gateway4_hop` answers the gateway unless it is a broadcast address. -/
+theorem gateway4_hop_run (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {addresses : Slice Cidr4}
+    (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok addresses)
+    (fits : h.v4_len.val ≤ addresses.length) (gateway : U32) :
+    Host.gateway4_hop mem h gateway = ok (gatewayHop4 (addresses.val.take h.v4_len.val) gateway) := by
+  obtain ⟨_, run, rfl⟩ := ok_of_spec (gateway4_hop_spec mem h addresses read fits gateway)
+  exact run
+
+/-- With no static route, the routes give the default router. -/
+theorem route4_at_default (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {addresses : Slice Cidr4}
+    (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok addresses)
+    (fits : h.v4_len.val ≤ addresses.length) (empty : h.routes4_len = 0#usize) (dst : U32) (now : U64) :
+    Host.route4_at mem h dst now = ok (staticOrDefault4 h.config (addresses.val.take h.v4_len.val) none) := by
+  have none_ : ¬ (0#usize > 0#usize) := by scalar_tac
+  simp only [Host.route4_at, staticOrDefault4, empty, none_, ↓reduceIte, gateway4_hop_run mem h read fits]
+  split <;> rfl
+
+/-- The routes give the router of the longest prefix that holds the address, else the default router. -/
+theorem route4_at_static (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {addresses : Slice Cidr4} {table : Slice routes.Route4}
+    (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok addresses)
+    (fits : h.v4_len.val ≤ addresses.length)
+    (readTable : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table) (dst : U32) (now : U64) :
+    ∃ staticGateway : Option U32,
+      routes.lookup4 table h.routes4_len h.default4 dst now = ok staticGateway ∧
+      LongestPrefixRoute4
+        ((table.val.take h.routes4_len.val).map fun r =>
+          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
+        dst.bv now.val (staticGateway.map UScalar.bv) ∧
+      Host.route4_at mem h dst now =
+        ok (staticOrDefault4 h.config (addresses.val.take h.v4_len.val) staticGateway) := by
+  obtain ⟨staticGateway, lookup, longest⟩ := IpLayerRoutes.lookup4_rfc table h.routes4_len h.default4 dst now
+  refine ⟨staticGateway, lookup, longest, ?_⟩
+  by_cases count : h.routes4_len > 0#usize
+  · simp only [Host.route4_at, count, ↓reduceIte, readTable, lookup, bind_ok, gateway4_hop_run mem h read fits]
+    cases staticGateway with
+    | none => simp only [staticOrDefault4]; split <;> rfl
+    | some gateway => rfl
+  · have empty : h.routes4_len = 0#usize := by scalar_tac
+    have noStatic : staticGateway = none := by
+      cases staticGateway with
+      | none => rfl
+      | some gateway => simp [LongestPrefixRoute4, empty] at longest
+    rw [noStatic, route4_at_default mem h read fits empty]
+
+/-- `Host::routes4_by` answers whether the routes give the router. -/
+theorem routes4_by_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {dst : U32} {now : U64} {routed : Option U32}
+    (route : Host.route4_at mem h dst now = ok routed) (router : U32) :
+    Host.routes4_by mem h router dst now = ok (decide (routed = some router)) := by
+  unfold Host.routes4_by
+  rw [route, bind_ok]
+  cases routed <;> simp
+
+/-- The next hop from any source, once the routes have given a router. -/
+theorem next_hop4_for_at_route (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {addresses : Slice Cidr4}
+    (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok addresses)
+    (fits : h.v4_len.val ≤ addresses.length) (src dst : U32) (tos : U8) (now : U64) {taken : Bool}
+    (ours : v4.Host.any_ip_ours4 mem h src = ok taken) {staticGateway : Option U32}
+    (route : Host.route4_at mem h dst now =
+      ok (staticOrDefault4 h.config (addresses.val.take h.v4_len.val) staticGateway)) :
+    Host.next_hop4_for_at mem h src dst tos now ⦃ r =>
+      r = if taken && takenDirect4 (addresses.val.take h.v4_len.val) src dst then some dst
+        else hop4Routed h.config (addresses.val.take h.v4_len.val) h.redirect4_router (redirOf h) staticGateway
+          src dst tos ⦄ := by
+  unfold Host.next_hop4_for_at
+  step with is_direct4_taken_spec mem h ⟨[], []⟩ [] [] addresses read fits src dst ours as ⟨b, direct⟩
+  cases b with
+  | true =>
+    rcases (Bool.or_eq_true _ _).mp direct.symm with onLink | onLink <;>
+      simp [onLink, hop4Routed, hop4WithStatic, WP.spec_ok]
+  | false =>
+    obtain ⟨remote, other⟩ := Bool.or_eq_false_iff.mp direct.symm
+    simp only [other, routes4_by_run route, route, gateway4_hop_run mem h read fits, bind_ok, hop4Routed,
+      hop4WithStatic, remote, redirOf, Bool.false_eq_true, ↓reduceIte]
+    cases h.redirect4_set with
+    | false => simp [WP.spec_ok]
+    | true =>
+      by_cases routed : staticOrDefault4 h.config (addresses.val.take h.v4_len.val) staticGateway =
+          some h.redirect4_router <;>
+        by_cases path : h.redirect4_src = src ∧ h.redirect4_dst = dst ∧ h.redirect4_tos = tos <;>
+          simp [routed, path, and_assoc, WP.spec_ok]
+
+/-- The same from a source of the host's own. -/
+theorem next_hop4_for_at_own (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {addresses : Slice Cidr4}
+    (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok addresses)
+    (fits : h.v4_len.val ≤ addresses.length) (src dst : U32) (tos : U8) (now : U64) (own : OwnSource4 mem h src)
+    {staticGateway : Option U32} (route : Host.route4_at mem h dst now =
+      ok (staticOrDefault4 h.config (addresses.val.take h.v4_len.val) staticGateway)) :
+    Host.next_hop4_for_at mem h src dst tos now ⦃ r =>
+      r = hop4Routed h.config (addresses.val.take h.v4_len.val) h.redirect4_router (redirOf h) staticGateway
+        src dst tos ⦄ := by
+  obtain ⟨taken, ours, held⟩ := own
+  refine WP.spec_mono (next_hop4_for_at_route mem h read fits src dst tos now ours route) fun r value => ?_
+  cases taken with
+  | false => simpa using value
+  | true =>
+    obtain ⟨b, run, meaning⟩ := ok_of_spec (holds4_spec mem h addresses read fits src)
+    rw [held rfl] at run
+    rw [← Library.ok_inj run] at meaning
+    simpa [takenDirect4, ← meaning] using value
+
 /-! ## Without static routes -/
 
 theorem next_hop4_for_at_spec
@@ -22,70 +130,28 @@ theorem next_hop4_for_at_spec
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (hr4 : h.routes4_len = 0#usize)
+    (routed : h.redirect4_set = true →
+      staticOrDefault4 h.config (s4.val.take h.v4_len.val) none = some h.redirect4_router)
     (src dst : U32) (tos : U8) (now : U64) (own : OwnSource4 mem h src) :
     Host.next_hop4_for_at mem h src dst tos now ⦃ r =>
       r = hop4For h.config (s4.val.take h.v4_len.val) (redirOf h) src dst tos ⦄ := by
-  unfold Host.next_hop4_for_at hop4For redirOf
-  step with is_direct4_spec mem h ⟨[], []⟩ [] [] s4 href hle src dst own as ⟨b, hb⟩
-  rw [← hb]
-  have hgw := gateway4_hop_spec mem h s4 href hle
-  cases b with
-  | true => simp [WP.spec_ok]
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    have hr0 : ¬ (h.routes4_len > 0#usize) := by rw [hr4]; scalar_tac
-    cases hset : h.redirect4_set with
-    | false =>
-      simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, hr0]
-      by_cases hg : h.config.gateway4 = 0#u32
-      · simp [hg, WP.spec_ok]
-      · simp only [hg, ↓reduceIte]
-        exact hgw _
-    | true =>
-      simp only [Bool.true_and, ↓reduceIte, hr0]
-      by_cases hmatch : h.redirect4_src = src ∧ h.redirect4_dst = dst ∧ h.redirect4_tos = tos
-      · obtain ⟨h1, h2, h3⟩ := hmatch
-        simp only [h1, h2, h3, decide_true, Bool.and_self, ↓reduceIte, and_self]
-        exact hgw _
-      · have hnot : ¬ (decide (h.redirect4_src = src) && decide (h.redirect4_dst = dst) &&
-            decide (h.redirect4_tos = tos)) = true := by
-          simp only [Bool.and_eq_true, decide_eq_true_eq]; tauto
-        simp only [hnot, ↓reduceIte, hmatch]
-        by_cases hg : h.config.gateway4 = 0#u32
-        · simp [hg, WP.spec_ok]
-        · simp only [hg, ↓reduceIte]
-          exact hgw _
-
-/-- With no Redirect in force and no static route, a path off the link goes by the default gateway. -/
-theorem next_hop4_for_at_default {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {src dst hop : U32} {tos : U8} {now : U64}
-    (remote : Host.is_direct4 mem h src dst = ok false) (free : redirOf h = none)
-    (plain : h.routes4_len = 0#usize)
-    (ran : Host.next_hop4_for_at mem h src dst tos now = ok (some hop)) : hop = h.config.gateway4 := by
-  have unset : h.redirect4_set = false := by
-    cases set : h.redirect4_set with
-    | false => rfl
-    | true => simp [redirOf, set] at free
-  unfold Host.next_hop4_for_at Host.gateway4_hop at ran
-  rw [remote, bind_ok] at ran
-  have none_ : ¬ (0#usize > 0#usize) := by scalar_tac
-  simp only [unset, plain, none_, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at ran
-  split at ran
-  · cases Library.ok_inj ran
-  · obtain ⟨broadcast, -, ran⟩ := Library.bind_ok_inv ran
-    cases broadcast <;> simp_all
+  exact WP.spec_mono (next_hop4_for_at_own mem h href hle src dst tos now own
+    (route4_at_default mem h href hle hr4 dst now)) fun r value =>
+      value.trans (hop4Routed_of_routed (redirOf_none_or routed))
 
 theorem next_hop4_for_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (hr4 : h.routes4_len = 0#usize)
+    (routed : h.redirect4_set = true →
+      staticOrDefault4 h.config (s4.val.take h.v4_len.val) none = some h.redirect4_router)
     (src dst : U32) (tos : U8) (own : OwnSource4 mem h src) :
     Host.next_hop4_for mem h src dst tos ⦃ r =>
       r = (hop4For h.config (s4.val.take h.v4_len.val) (redirOf h) src dst tos).map
         (fun y => .V4 (core.num.U32.to_be_bytes y)) ⦄ := by
   unfold Host.next_hop4_for
-  step with next_hop4_for_at_spec mem h s4 href hle hr4 src dst tos h.now own as ⟨o, ho⟩
+  step with next_hop4_for_at_spec mem h s4 href hle hr4 routed src dst tos h.now own as ⟨o, ho⟩
   rw [← ho]
   cases o with
   | none => simp [WP.spec_ok]
@@ -237,13 +303,19 @@ theorem next_hop6_v6_spec
 
 /-! ## What they read of the host -/
 
+theorem route4_at_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (d : U32) (now : U64) :
+    Host.route4_at mem a d now = Host.route4_at mem b d now := by
+  unfold Host.route4_at
+  simp only [gateway4_hop_reads mem same, same.config, same.routes4, same.routes4_len, same.default4]
+
 theorem next_hop4_for_at_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b)
     (s d : U32) (tos : U8) (now : U64) :
     Host.next_hop4_for_at mem a s d tos now = Host.next_hop4_for_at mem b s d tos now := by
-  unfold Host.next_hop4_for_at
-  simp only [is_direct4_reads mem same, gateway4_hop_reads mem same, same.config, same.routes4, same.routes4_len, same.default4,
-    same.redirect4_set, same.redirect4_src, same.redirect4_dst, same.redirect4_tos, same.redirect4_gw]
+  unfold Host.next_hop4_for_at Host.routes4_by
+  simp only [is_direct4_reads mem same, gateway4_hop_reads mem same, route4_at_reads mem same, same.redirect4_set,
+    same.redirect4_src, same.redirect4_dst, same.redirect4_tos, same.redirect4_gw, same.redirect4_router]
 
 theorem next_hop4_for_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (s d : U32) (tos : U8) :
@@ -264,12 +336,6 @@ theorem next_hop6_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   simp only [next_hop6_at_reads mem same, same.now]
 
 /-! ## With static routes -/
-
-private def staticOrDefault4 (c : Config) (addresses : List Cidr4)
-    (staticGateway : Option U32) : Option U32 :=
-  match staticGateway with
-  | none => if c.gateway4 = 0#u32 then none else gatewayHop4 addresses c.gateway4
-  | some gateway => gatewayHop4 addresses gateway
 
 /-- An address the host holds is its own, with `any_ip` on or off. -/
 theorem OwnSource4.of_held
@@ -306,62 +372,11 @@ theorem next_hop4_for_at_static_taken_spec
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
       Host.next_hop4_for_at mem h src dst tos now ⦃ r =>
         r = if taken && takenDirect4 (addresses.val.take h.v4_len.val) src dst then some dst
-          else hop4WithStatic h.config (addresses.val.take h.v4_len.val)
+          else hop4Routed h.config (addresses.val.take h.v4_len.val) h.redirect4_router
             (redirOf h) staticGateway src dst tos ⦄ := by
-  obtain ⟨staticGateway, lookup, longest⟩ := IpLayerRoutes.lookup4_rfc table h.routes4_len h.default4 dst now
-  refine ⟨staticGateway, lookup, longest, ?_⟩
-  have gatewaySpec := gateway4_hop_spec mem h addresses readAddresses addressBound
-  have defaultSpec :
-      (if h.config.gateway4 = 0#u32 then ok none else Host.gateway4_hop mem h h.config.gateway4) ⦃ r =>
-        r = (if h.config.gateway4 = 0#u32 then none
-          else gatewayHop4 (addresses.val.take h.v4_len.val) h.config.gateway4) ⦄ := by
-    by_cases empty : h.config.gateway4 = 0#u32
-    · simp [empty, WP.spec_ok]
-    · simpa only [empty, ↓reduceIte] using gatewaySpec h.config.gateway4
-  unfold Host.next_hop4_for_at hop4WithStatic
-  step with is_direct4_taken_spec mem h ⟨[], []⟩ [] [] addresses readAddresses addressBound src dst ours
-    as ⟨b, direct⟩
-  cases b with
-  | true =>
-    rcases (Bool.or_eq_true _ _).mp direct.symm with onLink | onLink <;> simp [onLink, WP.spec_ok]
-  | false =>
-    obtain ⟨remote, other⟩ := Bool.or_eq_false_iff.mp direct.symm
-    simp only [remote, other, Bool.false_eq_true, ↓reduceIte]
-    by_cases hit : (((h.redirect4_set && decide (h.redirect4_src = src)) &&
-        decide (h.redirect4_dst = dst)) && decide (h.redirect4_tos = tos)) = true
-    · have matched := hit
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at matched
-      obtain ⟨⟨⟨set, sameSrc⟩, sameDst⟩, sameTos⟩ := matched
-      simp only [↓reduceIte, redirOf, set, sameSrc, sameDst, sameTos,
-        and_self]
-      exact gatewaySpec _
-    · simp only [hit, Bool.false_eq_true, ↓reduceIte]
-      have fallback (result : Option U32) :
-          (match redirOf h with
-          | some (rs, rd, rt, rg) =>
-            if rs = src ∧ rd = dst ∧ rt = tos then
-              gatewayHop4 (addresses.val.take h.v4_len.val) rg else result
-          | none => result) = result := by
-        unfold redirOf
-        cases set : h.redirect4_set with
-        | false => rfl
-        | true =>
-          have miss : ¬ (h.redirect4_src = src ∧ h.redirect4_dst = dst ∧ h.redirect4_tos = tos) := by
-            simp only [Bool.and_eq_true, decide_eq_true_eq, set, true_and] at hit
-            tauto
-          simp only [↓reduceIte, miss]
-      simp only [fallback]
-      by_cases count : h.routes4_len > 0#usize
-      · simp only [count, ↓reduceIte, readTable, lookup, bind_ok]
-        cases staticGateway with
-        | none => exact defaultSpec
-        | some gw => exact gatewaySpec gw
-      · have empty : h.routes4_len.val = 0 := by scalar_tac
-        have noStatic : staticGateway = none := by
-          cases staticGateway with
-          | none => rfl
-          | some gw => simp [LongestPrefixRoute4, empty] at longest
-        simpa only [count, ↓reduceIte, noStatic, staticOrDefault4] using defaultSpec
+  obtain ⟨staticGateway, lookup, longest, route⟩ := route4_at_static mem h readAddresses addressBound readTable dst now
+  exact ⟨staticGateway, lookup, longest,
+    next_hop4_for_at_route mem h readAddresses addressBound src dst tos now ours route⟩
 
 /-- The next hop always has an answer. -/
 theorem next_hop4_for_at_total
@@ -396,22 +411,14 @@ theorem next_hop4_for_at_static_lookup_spec
           ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
       Host.next_hop4_for_at mem h src dst tos now ⦃ r =>
-        r = hop4WithStatic h.config (addresses.val.take h.v4_len.val)
+        r = hop4Routed h.config (addresses.val.take h.v4_len.val) h.redirect4_router
           (redirOf h) staticGateway src dst tos ⦄ := by
-  obtain ⟨taken, ours, held⟩ := own
-  obtain ⟨gateway, lookup, longest, spec⟩ := next_hop4_for_at_static_taken_spec mem h addresses table
-    readAddresses addressBound readTable src dst tos now ours
-  refine ⟨gateway, lookup, longest, WP.spec_mono spec fun r value => ?_⟩
-  cases taken with
-  | false => simpa using value
-  | true =>
-    obtain ⟨b, run, meaning⟩ := ok_of_spec (holds4_spec mem h addresses readAddresses addressBound src)
-    rw [held rfl] at run
-    rw [← Library.ok_inj run] at meaning
-    simpa [takenDirect4, ← meaning] using value
+  obtain ⟨staticGateway, lookup, longest, route⟩ := route4_at_static mem h readAddresses addressBound readTable dst now
+  exact ⟨staticGateway, lookup, longest,
+    next_hop4_for_at_own mem h readAddresses addressBound src dst tos now own route⟩
 
 /-- Selection uses the RFC longest-prefix result at the native clock,
-including its expiration check. A matching Redirect outranks a static route. -/
+including its expiration check. A matching Redirect outranks the router in whose place it stands. -/
 theorem next_hop4_for_at_static_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -426,27 +433,14 @@ theorem next_hop4_for_at_static_spec
           ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
       Host.next_hop4_for_at mem h src dst tos now ⦃ r =>
-        r = hop4WithStatic h.config (addresses.val.take h.v4_len.val)
+        r = hop4Routed h.config (addresses.val.take h.v4_len.val) h.redirect4_router
           (redirOf h) staticGateway src dst tos ⦄ := by
   obtain ⟨gateway, _, longest, spec⟩ := next_hop4_for_at_static_lookup_spec mem h addresses table
     readAddresses addressBound readTable src dst tos now own
   exact ⟨gateway, longest, spec⟩
 
-theorem hop4WithStatic_of_remote_of_redirect_miss
-    {c : Config} {addresses : List Cidr4} {redir : Option (U32 × U32 × U8 × U32)}
-    {src dst gateway : U32} {tos : U8}
-    (remote : direct4 (hostOf c addresses ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
-    (miss : ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos)) :
-    hop4WithStatic c addresses redir (some gateway) src dst tos = gatewayHop4 addresses gateway := by
-  cases redir with
-  | none => simp [hop4WithStatic, remote, staticOrDefault4]
-  | some fields =>
-      obtain ⟨rs, rd, rt, rg⟩ := fields
-      simp [hop4WithStatic, remote, staticOrDefault4, miss rs rd rt rg rfl]
-
 #print axioms next_hop4_for_at_static_taken_spec
 #print axioms next_hop4_for_at_static_lookup_spec
-#print axioms hop4WithStatic_of_remote_of_redirect_miss
 #print axioms next_hop4_for_at_static_spec
 
 /-- The loop over the addresses with the router `selected` of a static route, if there is one, is the one of a host

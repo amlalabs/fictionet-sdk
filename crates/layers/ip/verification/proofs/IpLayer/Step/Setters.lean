@@ -45,7 +45,7 @@ theorem ipInv_setHost (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   case base.ident4Key => exact hinv.ident4Key
   case base.loopback => exact hl
   case base.gateway4 => exact hinv.gateway4
-  case base.redirStands => exact hinv.redirStands
+  case base.redirStands => exact fun set => { hinv.redirStands set with }
   case base.timeout4 => exact ht
   case base.timeoutHalf => exact bounds.2
   case base.pmax =>

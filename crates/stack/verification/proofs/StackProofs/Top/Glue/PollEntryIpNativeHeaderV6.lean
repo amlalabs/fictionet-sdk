@@ -454,7 +454,8 @@ theorem ipNativeEvolvedInv_header_v6_both
                                 nd_no_fragment := fun _ _ x hx => by simp at hx; subst hx; exact hnofrag
                                 frames_sent := Or.inr (Or.inl ⟨fr, rfl, by rw [hfr_eq]; exact hwb.built, hhands, rfl⟩)
                                 state_eq := rfl }
-                          have hredir_eq : redirOf host_new = redirOf s.host := by
+                          obtain ⟨hredir_eq, hrouter_eq⟩ : redirOf host_new = redirOf s.host ∧
+                              host_new.redirect4_router = s.host.redirect4_router := by
                             have hr6z : s.host.routes6_len = 0#usize := hinv.routes6_empty_iff.mpr hr6nil
                             change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
                               (ipMem R MB) s now rq out = _ at hwrap
@@ -471,11 +472,13 @@ theorem ipNativeEvolvedInv_header_v6_both
                             simp only [lift, bind_ok, hng, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hw6
                             obtain ⟨_, _, hw6⟩ := Library.bind_ok_inv hw6
                             obtain ⟨_, _, hw6⟩ := Library.bind_ok_inv hw6
-                            cases (Prod.mk.inj (Library.ok_inj hw6)).1; rfl
+                            cases (Prod.mk.inj (Library.ok_inj hw6)).1; exact ⟨rfl, rfl⟩
                           have hinv' : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q' :=
                             { hinv_new with
                               pmax := hinv_new.pmax.frame rfl rfl rfl
-                              paths := by rw [hredir_eq]; exact hpaths'
+                              paths := by
+                                show RoutedPaths c (redirOf host_new) host_new.redirect4_router _
+                                rw [hredir_eq, hrouter_eq]; exact hpaths'
                               pmtu := hinv_new.pmtu.withPaths hcache'.2.2.1 }
                           exact ⟨{ s with host := host_new }, out',
                             .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',

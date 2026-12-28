@@ -248,6 +248,7 @@ theorem IpEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addresses6
     icmpSizeMtu := by rw [size]; exact inv.icmpSizeMtu
     icmpSizeMax := by rw [size]; exact inv.icmpSizeMax
     owedWire := wire
+    redirGateway := fun set => { inv.redirGateway set with }
     paths := ⟨inv.paths.failed, inv.paths.learned, inv.paths.entries6, inv.paths.entries4, inv.paths.inForce⟩
     ringFrozen := by rw [count]; exact inv.ringFrozen
     pmtu4 := by

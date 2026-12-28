@@ -45,7 +45,7 @@ private def hold6Fields (host : HostState) :=
     host.routes4_len, host.routes6_len, host.default4, host.default6, host.now, host.last4_until,
     host.last6_until, host.routes4, host.routes6, host.want_wake,
     host.redirect4_src, host.redirect4_dst, host.redirect4_tos,
-    host.redirect4_set, host.redirect4_gw, host.groups4_len,
+    host.redirect4_set, host.redirect4_gw, host.redirect4_router, host.groups4_len,
     host.groups6_len, host.groups4, host.groups6, host.pmtu6,
     host.path_mtu_entries, host.has_pmtu4, host.has_pmtu6, host.ident4,
     host.link_mtu6, host.six.addresses, host.six.len,
@@ -246,6 +246,6 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 theorem ip_apply6_moves (ran : Ip.apply6 mem ip now = ok ip') : LinkMoves mem now ip ip' := by
   have frame := IpLayerDropTo.native_apply6_field_frame mem now ran
   rw [frame]
-  exact ⟨.of_host ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inr ⟨rfl, rfl⟩, rfl, .inl rfl⟩ rfl, rfl, rfl⟩
+  exact ⟨.of_host ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inr ⟨rfl, rfl⟩, rfl, .inl rfl, .inl rfl⟩ rfl, rfl, rfl⟩
 
 end IpLayerMoves

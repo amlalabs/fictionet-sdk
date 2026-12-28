@@ -26,6 +26,7 @@ structure IpAdmissionReads (mem : Mem) (host : HostState) (view : IpAdmissionVie
   config : view.config = host.config
   stored : view.stored = host.now
   redirect4 : view.redirect4 = redirOf host
+  router4 : view.router4 = host.redirect4_router
   addresses4 : ∃ slice, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok slice ∧
     host.v4_len.val ≤ slice.length ∧ view.addresses4 = slice.val.take host.v4_len.val
   addresses6 : ∃ slice, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok slice ∧
@@ -52,8 +53,7 @@ theorem IpAdmissionReads.six {mem : Mem} {host : HostState} {view : IpAdmissionV
 theorem IpAdmissionReads.ring {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     IpAdmissionReads mem { host with icmp := ring } view :=
-  ⟨reads.config, reads.stored, reads.redirect4, reads.addresses4, reads.addresses6, reads.routes4,
-    reads.routes6⟩
+  { reads with redirect4 := reads.redirect4, router4 := reads.router4 }
 
 theorem unicastSource4_iff (address : U32) :
     unicastSource4 address = true ↔ validUnicast4 address.bv := by
@@ -171,6 +171,47 @@ theorem IpAdmissionReads.sends6_run {mem : Mem} {host : HostState} {view : IpAdm
     (reads : IpAdmissionReads mem host view) (source : U128) :
     Host.sends_from6 mem host source = ok (view.sends6 source) := reads.six.sends6_run source
 
+/-- `Host::route4_at` is the router that the routes of the reading give. -/
+theorem IpAdmissionReads.route4_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
+    (reads : IpAdmissionReads mem host view) (destination : U32) (clock : U64) :
+    Host.route4_at mem host destination clock =
+      ok (staticOrDefault4 view.config view.addresses4 (selectRoute4 view.tried4 destination clock)) := by
+  obtain ⟨_, readAddresses, fits, sameAddresses⟩ := reads.addresses4
+  obtain ⟨table, readTable, sameTable⟩ := reads.routes4
+  obtain ⟨selected, lookup, _, route⟩ := route4_at_static mem host readAddresses fits readTable destination clock
+  rw [route, sameAddresses, sameTable, reads.config,
+    Result.ok_injective (lookup.symm.trans (lookup4_eq_selectRoute4 table _ _ destination clock))]
+
+/-- `Host::is_direct4` answers whether the path is on the link of the reading. -/
+theorem IpAdmissionReads.direct4_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
+    (reads : IpAdmissionReads mem host view) (source destination : U32) :
+    Host.is_direct4 mem host source destination =
+      ok (view.takes4 source && takenDirect4 view.addresses4 source destination ||
+        direct4 (hostOf view.config view.addresses4 ⟨[], []⟩ [] []) (natBytes 4 source.val)
+          (natBytes 4 destination.val)) := by
+  obtain ⟨_, readAddresses, fits, sameAddresses⟩ := reads.addresses4
+  obtain ⟨_, run, meaning⟩ := ok_of_spec (is_direct4_taken_spec mem host ⟨[], []⟩ [] [] _ readAddresses fits
+    source destination (reads.takes4_run source))
+  rw [run, meaning, Bool.or_comm, sameAddresses, reads.config]
+
+/-- From an address the host holds, or to one off its networks, the next hop has no special case. -/
+theorem IpAdmissionView.nextHop4_far {view : IpAdmissionView} {source destination : U32} {tos : U8} {clock : U64}
+    (far : (view.takes4 source && takenDirect4 view.addresses4 source destination) = false) :
+    view.nextHop4 clock source destination tos =
+      hop4Routed view.config view.addresses4 view.router4 view.redirect4 (selectRoute4 view.tried4 destination clock)
+        source destination tos := by
+  simp only [IpAdmissionView.nextHop4, far, Bool.false_eq_true, ↓reduceIte, hop4Routed]
+
+/-- Off the link, with no Redirect, the next hop is the router that the routes give. -/
+theorem IpAdmissionView.nextHop4_remote {view : IpAdmissionView} {source destination : U32} {tos : U8} {clock : U64}
+    (none_ : view.redirect4 = none)
+    (far : (view.takes4 source && takenDirect4 view.addresses4 source destination) = false)
+    (remote : direct4 (hostOf view.config view.addresses4 ⟨[], []⟩ [] []) (natBytes 4 source.val)
+      (natBytes 4 destination.val) = false) :
+    view.nextHop4 clock source destination tos =
+      staticOrDefault4 view.config view.addresses4 (selectRoute4 view.tried4 destination clock) := by
+  rw [IpAdmissionView.nextHop4_far far, none_, hop4Routed_routes remote fun _ held => (by cases held)]
+
 /-- `Host::next_hop4_for_at` is the function of the reading. -/
 theorem IpAdmissionReads.next_hop4_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (source destination : U32) (tos : U8) (clock : U64) :
@@ -184,7 +225,8 @@ theorem IpAdmissionReads.next_hop4_run {mem : Mem} {host : HostState} {view : Ip
   have chosen : selected = selectRoute4 view.tried4 destination clock := by
     rw [sameTable]
     exact Result.ok_injective (lookup.symm.trans (lookup4_eq_selectRoute4 table _ _ destination clock))
-  rw [run, meaning, chosen, IpAdmissionView.nextHop4, sameAddresses, reads.config, reads.redirect4]
+  rw [run, meaning, chosen, IpAdmissionView.nextHop4, sameAddresses, reads.config, reads.redirect4, reads.router4]
+  rfl
 
 /-- `Host::next_hop6_at` is the function of the reading. -/
 theorem IpAdmissionReads6.next_hop6_run {mem : Mem} {host : HostState} {view : IpAdmissionView}

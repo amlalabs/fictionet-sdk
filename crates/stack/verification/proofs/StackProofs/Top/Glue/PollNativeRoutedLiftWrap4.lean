@@ -122,7 +122,7 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
       (fun h => by simp [cfg, hostConfigTaking, hostConfigWithStatic, hostOf, RfcFormIpReading.ipHostOf] at h)
       (Or.inl ⟨hfit, rfl⟩) (hkey_eq.symm ▸ hfirst) hhands (hostOf_mdl_pos c e4 e6 g4 g6)
   exact ⟨host_new, out', dg, _, hwrap, hlen, hdrop, hnow_new, rfl,
-    hmkInv q.paths (by rw [hredir_n]; exact hinv.paths) rfl, hredir_n, replay⟩
+    hmkInv q.paths hinv.paths rfl, hredir_n, replay⟩
 
 end RoutedLiftWrap4
 

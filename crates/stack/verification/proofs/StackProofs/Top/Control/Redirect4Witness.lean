@@ -32,9 +32,9 @@ private def message : List UInt8 := withChecksum ([5, 1, 0, 0, 192, 0, 2, 9] ++ 
 private def redirect : List UInt8 :=
   withChecksum [0x45, 0, 0, 56, 0, 62, 0, 0, 64, 1, 0, 0, 192, 0, 2, 1, 192, 0, 2, 2] 10 ++ message
 
-/-- The path of that datagram, and its new route. -/
+/-- The path of that datagram, and its new route, in the place of the default router's. -/
 private def path : PathKey := ⟨false, [192, 0, 2, 2], [198, 51, 100, 1], 0⟩
-private def route : RouteEntry := ⟨path, [192, 0, 2, 9]⟩
+private def route : RouteEntry := ⟨path, [192, 0, 2, 9], some [192, 0, 2, 1]⟩
 private def after : IpEvolvedState :=
   { host with q := { host.q with paths := { host.q.paths with routes := [route] } } }
 
@@ -97,9 +97,14 @@ private theorem answer : Answer4 cfg ipChoices 10 host.q.paths redirect .unicast
       ⟨false, source4 quote, natBytes 4 (0xc6336401#32 : BitVec 32).toNat, v4Tos quote⟩
       (natBytes 4 (0xc0000209#32 : BitVec 32).toNat) _
     rw [quoted, from_, gateway]
+    have set : after.q.paths.route path = some route := by decide +kernel
     exact redirect_followed acceptable
-      ⟨by decide +kernel, fun _ inside => .inr (List.mem_singleton.mp inside), rfl, rfl, .inl rfl⟩
-      fun _ inside _ => List.mem_singleton.mp inside
+      (RedirectedFields.spec {
+        marked := .inr ⟨fun ⟨_, _, found, _⟩ => (by cases found), rfl⟩
+        route_set := set
+        routes_from := fun _ inside => .inr (List.mem_singleton.mp inside)
+        failed_eq := rfl, paths_eq := rfl, positive_kept := .inl rfl })
+      fun _ inside _ => List.mem_singleton.mp inside ▸ set
 
 private theorem step : IpNativeRoutedStep built host event after := by
   have config : hostConfigTaking (hostConfigWithStatic cfg none none) {} = cfg := by

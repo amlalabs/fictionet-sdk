@@ -51,7 +51,8 @@ theorem RoutedInv.admission_reads (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q)
   obtain ⟨_, rows6, isRows6⟩ := reads.routes6
   cases Library.ok_inj (read4.symm.trans table4)
   cases Library.ok_inj (read6.symm.trans table6)
-  exact ⟨reads.config, reads.stored, reads.redirect4, ⟨_, table4, fits4, is4⟩, ⟨_, table6, fits6, is6⟩,
+  exact ⟨reads.config, reads.stored, reads.redirect4, reads.router4, ⟨_, table4, fits4, is4⟩,
+    ⟨_, table6, fits6, is6⟩,
     ⟨_, rows4, by rw [IpAdmissionView.tried4, isRows4, reads.default4]⟩,
     ⟨_, rows6, by rw [IpAdmissionView.tried6, isRows6, reads.default6]⟩⟩
 
@@ -69,7 +70,7 @@ theorem RoutedInv.record_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (fr
         ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
       ∃ y, view.nextHop4 now source destination tos = some y ∧ hop = natBytes 4 y.val := by
   obtain ⟨rfl, rfl, rfl⟩ := inv.reads4 reads
-  rw [IpAdmissionView.nextHop4, view.not_taken held, Bool.and_false, ite_eq_right Bool.false_ne_true, reads.redirect4]
+  rw [IpAdmissionView.nextHop4, view.not_taken held, Bool.and_false, ite_eq_right Bool.false_ne_true, reads.redirect4, reads.router4]
   exact routed_orderedFirstHopWithStatic_iff_orderedHop4 inv.paths (redirUnicast_of_host inv.redirGateway) fresh
     (selectRoute4_ordered _ _ _)
 
@@ -90,7 +91,7 @@ theorem RoutedInv.record_taken_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip 
   have held := first.symm.trans
     (routed_orderedFirstHopWithStatic_iff_orderedHop4 (g4 := g4) (g6 := g6) (r6 := r6)
       (src := source) (tos := tos) (hop := hop) inv.paths (redirUnicast_of_host inv.redirGateway) fresh order)
-  rw [← reads.redirect4] at held
+  rw [← reads.redirect4, ← reads.router4] at held
   exact (orderedFirstHop4_iff (cfg := hostConfigTaking _ (at_.takenFrom4 source destination)) (r6 := r6)
     inv.paths.failed (by rw [addr4_natBytes]; exact order)).trans (nextHop4_firstHop (view := at_) held)
 
@@ -120,7 +121,7 @@ theorem keeps_routed (laws : MemLaws mem) (same : routing next.host = routing ip
   refine ⟨after, read, ?_⟩
   simp only [routing, Prod.mk.injEq] at same
   obtain ⟨config, ⟨v4, v4_len⟩, ⟨v6, v6_len⟩, ⟨routes4, routes4_len, default4⟩, ⟨routes6, routes6_len, default6⟩, six,
-    redirect⟩ := same
+    redirect, router⟩ := same
   obtain ⟨_, table4, is4⟩ := reads.addresses4
   obtain ⟨_, table6, is6⟩ := reads.addresses6
   obtain ⟨_, tableR4, isR4⟩ := reads.routes4
@@ -134,7 +135,7 @@ theorem keeps_routed (laws : MemLaws mem) (same : routing next.host = routing ip
   cases Library.ok_inj (table6.symm.trans table6')
   cases Library.ok_inj (tableR4.symm.trans tableR4')
   cases Library.ok_inj (tableR6.symm.trans tableR6')
-  refine (IpAdmissionView.mk.injEq ..).mpr ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl⟩
+  refine (IpAdmissionView.mk.injEq ..).mpr ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl⟩
   · rw [read.config, reads.config, config]
   · rw [is4', is4, v4_len]
   · rw [is6', is6, v6_len, six]
@@ -143,6 +144,7 @@ theorem keeps_routed (laws : MemLaws mem) (same : routing next.host = routing ip
   · rw [read.default4, reads.default4, default4]
   · rw [read.default6, reads.default6, default6]
   · rw [read.redirect4, reads.redirect4, redirect]
+  · rw [read.router4, reads.router4, router]
 
 /-- How long a packet has to be whole is no part of a next hop. -/
 theorem reassembly_timeout_routed {ms : U64} : Keeps IpHostView.Routed mem ip
@@ -150,7 +152,8 @@ theorem reassembly_timeout_routed {ms : U64} : Keeps IpHostView.Routed mem ip
   ⟨{ view with config := { view.config with reassembly_timeout_ms := ms } },
     { reads with
       config := by rw [reads.config]
-      redirect4 := reads.redirect4 }, rfl⟩
+      redirect4 := reads.redirect4
+      router4 := reads.router4 }, rfl⟩
 
 /-- Nor are the groups the host is in, and what it owes for them. -/
 theorem groups_routed (laws : MemLaws mem) {groups4 groups4_len groups6 groups6_len icmp} : Keeps IpHostView.Routed mem ip

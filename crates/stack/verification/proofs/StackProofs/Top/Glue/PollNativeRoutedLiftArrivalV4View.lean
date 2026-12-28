@@ -313,7 +313,7 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
       (_ : ErrorsCounted s.host.limit4 s.host.now.val (errorTimes4 l))
       (plain : ∀ ev ∈ es, TakesNoRedirect c₀ ev) (unset : redirOf s.host = none)
       (hops : DefaultHops4 c₀ l { st with q := q }) :=
-    And.intro (before.no_redirect run hops.stored suffix.runs (obs.sends_nothing (by simp) suffix.keepsSix) plain ready rfl unset)
+    And.intro (before.no_redirect hops.stored suffix.runs (obs.sends_nothing (by simp) suffix.keepsSix) plain ready rfl unset)
       (suffix.answered.hops4 obs.none_back plain (suffix.fits small) hops)
   have owedWire {b : StackDriven.IpState R MB} {q' : Whole.State}
       (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 b q') :
@@ -407,7 +407,7 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
       (by simp [tookAbove]) .nil rfl read.sound (quiet suffix obs) (control suffix obs)
       (fun _ plain unset hops => ⟨by
         obtain ⟨_, _, _, released, rest⟩ := read.drop
-        exact before.no_redirect run hops.stored (suffix.append rest.suffix).runs
+        exact before.no_redirect hops.stored (suffix.append rest.suffix).runs
           ((obs.append rest.obs).sends_nothing (by simp) (suffix.append rest.suffix).keepsSix)
           (fun ev member => (List.mem_append.mp member).elim (plain ev) (rest.obs.takes_nothing ev))
           rest.ready (congrArg Prod.snd (release_held4 (now := now) (why := none) released)) unset,

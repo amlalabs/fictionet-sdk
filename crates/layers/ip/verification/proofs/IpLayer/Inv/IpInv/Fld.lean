@@ -47,7 +47,7 @@ def Fld.reads : Fld → List Part
   | .last4 => [.last4, .redirect4Set]
   | .last4Redir => [.redirect4Set, .last4]
   | .redirGateway => [.redirect4Set, .redirect4Gw]
-  | .redirStands => [.redirect4Set, .redirect4Gw, .redirect4Src, .redirect4Dst]
+  | .redirStands => [.redirect4Set, .redirect4Gw, .redirect4Router, .redirect4Src, .redirect4Dst]
   | .last6 => [.last6]
   | .reasm => [.reasmMemory, .reasmSlots, .reasmCount, .reasmDataMax, .reasmHolding, .reasmEarliest]
   | .reasmV4Ok => []
@@ -173,10 +173,7 @@ def Fld.holds (f : Fld)
   | .redirGateway => s.host.redirect4_set = true →
       bcastHop4 e4 c.gateway4 = false ∧ bcastHop4 e4 s.host.redirect4_gw = false
   | .redirStands => s.host.redirect4_set = true →
-      (hostOf c e4 e6 g4 g6).onNet4 (natBytes 4 s.host.redirect4_gw.val) = true ∧
-      e4.all (fun e => decide (e.address ≠ s.host.redirect4_gw)) = true ∧
-      direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 s.host.redirect4_src.val)
-        (natBytes 4 s.host.redirect4_dst.val) = false
+      RedirStands c e4 e6 g4 g6 s.host.redirect4_gw s.host.redirect4_router s.host.redirect4_src s.host.redirect4_dst
   | .last6 => ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
       e6.held.any (fun e => decide (e.address = src)) = true ∧ hop6Of c.gateway6 e6 dst = some nh
   | .reasm => ReasmInv mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm
@@ -364,8 +361,9 @@ theorem Fld.frame (f : Fld)
     have e1 : s'.host.redirect4_gw = s.host.redirect4_gw := ha .redirect4Gw (by decide)
     have e2 : s'.host.redirect4_src = s.host.redirect4_src := ha .redirect4Src (by decide)
     have e3 : s'.host.redirect4_dst = s.host.redirect4_dst := ha .redirect4Dst (by decide)
+    have e4 : s'.host.redirect4_router = s.host.redirect4_router := ha .redirect4Router (by decide)
     simp only [Fld.holds] at h ⊢
-    simp only [e0, e1, e2, e3]
+    simp only [e0, e1, e2, e3, e4]
     exact h
   | last6 =>
     have e0 : s'.host.last6 = s.host.last6 := ha .last6 (by decide)

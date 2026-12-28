@@ -82,7 +82,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
           hop4For c e4 none src d tos = some nh) ∧
       IpConfiguredRouteCache c e6 r4 r6 { s with host := host_new } ∧
       (host_new.redirect4_set = true → host_new.last4 = (0#u32, none)) ∧
-      redirOf host_new = redirOf s.host := by
+      redirOf host_new = redirOf s.host ∧ host_new.redirect4_router = s.host.redirect4_router := by
   obtain rfl := hinv.cfgEq
   obtain ⟨last, until_, run, hops, identification⟩ := wrap4_writes hinv.memLaws hinv.addr4 cache hfloor hsrc_eq hdst_eq
     (fun one => by
@@ -92,7 +92,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
   refine ⟨_, run, clock,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    identification, fun d nh same => ?_, ⟨fun routed => ?_, fun src dst nh same => ?_⟩, fun redirect => ?_, rfl⟩
+    identification, fun d nh same => ?_, ⟨fun routed => ?_, fun src dst nh same => ?_⟩, fun redirect => ?_, rfl, rfl⟩
   · rcases hops with rfl | rfl | ⟨_, _, rfl, noRedirect, _, hop⟩
     · exact hinv.last4 d nh same
     · cases same

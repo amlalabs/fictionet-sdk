@@ -168,20 +168,20 @@ private def unpackHold6 {R MB : Usize}
         (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) ×
       (U32 × U32) × Usize × Usize × Usize × Usize ×
       U64 × U64 × U64 × Array routes.Route4 8#usize × Array routes.Route6 8#usize × U64 ×
-      U32 × U32 × U8 × Bool × U32 × Usize × Usize × Array U32 8#usize × Array U128 8#usize ×
+      U32 × U32 × U8 × Bool × U32 × U32 × Usize × Usize × Array U32 8#usize × Array U128 8#usize ×
       Array Pmtu6 61#usize × (Usize × Usize) × Bool × Bool × id4.Identifications × U32 ×
       Array Cidr6 8#usize × Usize × Array Bool 8#usize × Array Bool 8#usize × Array Bool 8#usize ×
       U128 × U128 × U64 ×
       Acquiring × Array PathMtu4 61#usize × (Usize × Usize) × (Usize × Usize)) : StackHost R MB :=
   match t with
   | (c, t, i, t1, i1, p, t2, l, l1, i2, p1, i3, i4, first4, first6, i5, i6, i7, t3, t4, i8,
-     i9, i10, i11, b, i12, i13, i14, a, a1, t5, p2, b1, b2, i15, i17, a2,
+     i9, i10, i11, b, i12, i16, i13, i14, a, a1, t5, p2, b1, b2, i15, i17, a2,
      i18, a3, a4, a5, i19, i20, i21, a6, t6, p3, p4) =>
     { config := c, v4 := t, v4_len := i, v6 := t1, v6_len := i1, last4 := p, last6 := t2,
       limit := l, limit4 := l1, icmp := i2, payload_max := p1, routes4_len := i3,
       routes6_len := i4, default4 := first4, default6 := first6, now := i5, last4_until := i6, last6_until := i7, routes4 := t3,
       routes6 := t4, want_wake := i8, redirect4_src := i9, redirect4_dst := i10,
-      redirect4_tos := i11, redirect4_set := b, redirect4_gw := i12, groups4_len := i13,
+      redirect4_tos := i11, redirect4_set := b, redirect4_gw := i12, redirect4_router := i16, groups4_len := i13,
       groups6_len := i14, groups4 := a, groups6 := a1, pmtu6 := t5, path_mtu_entries := p2,
       has_pmtu4 := b1, has_pmtu6 := b2, ident4 := i15, link_mtu6 := i17,
       six := Configured6.mk a2 i18 a3 a4 a5 i19 i20 i21,

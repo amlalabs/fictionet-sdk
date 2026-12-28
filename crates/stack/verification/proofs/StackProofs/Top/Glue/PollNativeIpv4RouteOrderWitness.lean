@@ -425,18 +425,19 @@ theorem orderWitness_bcast_first_native_effects
   have hsel : sel = some orderWitnessBcastRouter := hOrd'.unique hOrd
   subst hsel
   have hredNone : redirOf s.host = none := by simp [redirOf, hredir]
-  have hHopNone : hop4WithStatic c [orderWitnessCidr4] (redirOf s.host) (some orderWitnessBcastRouter)
+  have hHopNone : hop4Routed c [orderWitnessCidr4] s.host.redirect4_router (redirOf s.host) (some orderWitnessBcastRouter)
       orderWitnessSrc4 orderWitnessDst4 0#u8 = none := by
-    unfold hop4WithStatic
-    simp only [orderWitness_not_direct c, Bool.false_eq_true, ↓reduceIte, hredNone]
-    change gatewayHop4 [orderWitnessCidr4] orderWitnessBcastRouter = none
-    simp [gatewayHop4, orderWitness_bcast_true]
+    unfold hop4Routed hop4WithStatic staticOrDefault4
+    simp [orderWitness_not_direct c, gatewayHop4, orderWitness_bcast_true]
   rw [hHopNone] at nhRun
   have hNoStale : NoStaleRoute4 (redirOf s.host) st.q.paths := noStaleRoute4_nil _ _ hpaths
-  have hRedirUsable : RedirUnicast [orderWitnessCidr4] (redirOf s.host) := fun _ _ _ _ hr => by
+  have hRedirUsable : RedirUnicast [orderWitnessCidr4] (redirOf s.host) s.host.redirect4_router := fun _ _ _ _ hr => by
     rw [hredNone] at hr; cases hr
   have hNoOrd : ¬ ∃ hop, OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] ⟨[], n6⟩ st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val k hop :=
-    not_orderedFirstHopWithStatic_of_orderedHop4_none atSt.inv.paths hRedirUsable (Or.inr hNoStale) hOrd hHopNone
+    fun ⟨_, first⟩ => by
+      obtain ⟨_, some_, _⟩ := (routed_orderedFirstHopWithStatic_iff_orderedHop4 (tos := 0#u8) atSt.inv.paths hRedirUsable
+        (.inr hNoStale) hOrd).mp first
+      exact nomatch hHopNone.symm.trans some_
   have hYesUnord : ∃ hop, FirstHopWithStatic (hostOf c [orderWitnessCidr4] ⟨[], n6⟩ st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val k hop := by
     refine ⟨natBytes 4 orderWitnessUnicastRouter.val, .static4 orderWitnessUnicastRouter.bv rfl ?_ ?_ ?_ ?_⟩
     · simp only [direct, Bool.false_eq_true, ↓reduceIte]; rw [direct4_indep]; exact orderWitness_not_direct c
@@ -562,19 +563,18 @@ theorem orderWitness_unicast_first_native_effects
   have hsel : sel = some orderWitnessUnicastRouter := hOrd'.unique hOrd
   subst hsel
   have hredNone : redirOf s.host = none := by simp [redirOf, hredir]
-  have hHopSome : hop4WithStatic c [orderWitnessCidr4] (redirOf s.host) (some orderWitnessUnicastRouter)
+  have hHopSome : hop4Routed c [orderWitnessCidr4] s.host.redirect4_router (redirOf s.host) (some orderWitnessUnicastRouter)
       orderWitnessSrc4 orderWitnessDst4 0#u8 = some orderWitnessUnicastRouter := by
-    unfold hop4WithStatic
-    simp only [orderWitness_not_direct c, Bool.false_eq_true, ↓reduceIte, hredNone]
-    change gatewayHop4 [orderWitnessCidr4] orderWitnessUnicastRouter = some orderWitnessUnicastRouter
-    simp [gatewayHop4, orderWitness_unicast_false]
+    unfold hop4Routed hop4WithStatic staticOrDefault4
+    simp [orderWitness_not_direct c, hredNone, gatewayHop4, orderWitness_unicast_false]
   rw [hHopSome] at nhRun
   have hNoStale : NoStaleRoute4 (redirOf s.host) st.q.paths := noStaleRoute4_nil _ _ hpaths
-  have hRedirUsable : RedirUnicast [orderWitnessCidr4] (redirOf s.host) := fun _ _ _ _ hr => by
+  have hRedirUsable : RedirUnicast [orderWitnessCidr4] (redirOf s.host) s.host.redirect4_router := fun _ _ _ _ hr => by
     rw [hredNone] at hr; cases hr
   have hOrdFH : OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] ⟨[], n6⟩ st.groups4 st.groups6) r4 r6 st.q.paths
       s.host.now.val k (natBytes 4 orderWitnessUnicastRouter.val) :=
-    orderedFirstHopWithStatic_of_orderedHop4_some atSt.inv.paths hRedirUsable (Or.inr hNoStale) hOrd hHopSome
+    (routed_orderedFirstHopWithStatic_iff_orderedHop4 (tos := 0#u8) atSt.inv.paths hRedirUsable (.inr hNoStale) hOrd).mpr
+      ⟨_, hHopSome, rfl⟩
   refine ⟨hWin, tableRun, nhRun, hOrdFH, ?_, ?_⟩
   · intro rq most now out hsrc hdst htos httl hmost hfits houtSz
     have hfb_src := u32_from_to_be_bytes orderWitnessSrc4

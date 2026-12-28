@@ -30,12 +30,8 @@ theorem IpNativeStaticRoutes4Clean.pathView_eq
   by_cases is4 : entry.key.ipv6 = false
   · obtain ⟨rs, rd, rt, rg, redirect, key, gateway⟩ := clean.noStaleDefault installed entry member is4
     right
-    rw [redirect]
-    change some (⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩,
-      natBytes 4 rg.val⟩ : RouteEntry) = some entry
-    cases entry
-    simp only [Option.some.injEq, RouteEntry.mk.injEq]
-    exact ⟨key.symm, gateway.symm⟩
+    rw [redirect, key, gateway]
+    rfl
   · exact Or.inl is4
 
 #print axioms IpNativeStaticRoutes4Clean.pathView_eq

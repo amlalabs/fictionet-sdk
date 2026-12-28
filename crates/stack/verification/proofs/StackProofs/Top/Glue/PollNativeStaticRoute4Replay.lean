@@ -27,7 +27,7 @@ theorem ipNative_next_hop4_at_exact_static_lookup
     (lookup : Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now = ok hop) :
     LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (selected.map UScalar.bv) ∧
       hop = if (ipAdmissionView s.host).takes4 src && takenDirect4 e4 src dst then some dst
-        else hop4WithStatic c e4 (redirOf s.host) selected src dst tos := by
+        else hop4Routed c e4 s.host.redirect4_router (redirOf s.host) selected src dst tos := by
   obtain ⟨addrs, read, bound, entries⟩ := inv.addr4
   obtain ⟨gateway, actualTable, longest, spec⟩ := next_hop4_for_at_static_taken_spec
     (ipMem R MB) s.host addrs s.host.routes4.to_slice read bound rfl src dst tos now

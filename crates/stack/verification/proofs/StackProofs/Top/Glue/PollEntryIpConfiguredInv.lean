@@ -63,8 +63,8 @@ incompatible with native `Stack.configure`:
    while certifying `OwedFrameOk` for all surviving IPv6 frames;
 4. `reasm` retains live IPv4 and IPv6 reassembly storage, each slot with its own deadline,
    without requiring old IPv4 reassembly destinations to match replaced IPv4 addresses;
-5. `paths` and `redirGateway` do not ask for a default router while a Redirect is in force:
-   its path may go by a static route instead;
+5. `paths` and `redirGateway` name the router in whose place a Redirect stands, which is that
+   of a static route or the default one;
 6. `six` says IP holds the addresses reported unique, as many as it has places for;
 7. `owedOk6` asks for a first hop only while no static IPv6 route is installed. -/
 structure IpConfiguredInv
@@ -98,7 +98,8 @@ structure IpConfiguredInv
     ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
       hop4For c e4 none src d tos = some nh
   last4Redir : s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
-  redirGateway : s.host.redirect4_set = true → bcastHop4 e4 s.host.redirect4_gw = false
+  redirGateway : s.host.redirect4_set = true →
+    RoutedRedirect c e4 r4 s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_gw s.host.redirect4_router
   last6 : ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
     e6.held.any (fun e => decide (e.address = src)) = true ∧ hop6Of c.gateway6 e6 dst = some nh
   /-- The native slots are the open reassemblies, each with its own deadline and timeout. The
@@ -116,7 +117,7 @@ structure IpConfiguredInv
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
   nowBelowMax : s.host.now.val < U64.max
-  paths : RoutedPaths c (redirOf s.host) q.paths
+  paths : RoutedPaths c (redirOf s.host) s.host.redirect4_router q.paths
   ident4Key : s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
   sent4Ids : Ipv4IdCountedHistory U64.max (EndpointsProofs.ipv4IdCounter s.host.ident4.key 64) s.host.now.val
     (IpLayerId4.counters s.host.ident4) q.sent4
@@ -152,13 +153,14 @@ theorem IpConfiguredInv.of_ipInv
     (h : IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 s q)
     (off : c.any_ip = false) :
     IpConfiguredInv c e4 e6 [] [] g4 g6 s q :=
+  have routed := RoutedInv.of_ipInv h
   { h with
-    redirGateway := fun hs => (h.redirGateway hs).2
+    redirGateway := routed.redirGateway
     anyIpOff := off
     reasm := ⟨_, h.reasm⟩
     owedWire := fun f hf => ⟨(h.owedOk f hf).1, (h.owedOk f hf).2.1, (h.owedOk f hf).header4⟩
     owedOk6 := fun _ f hf _ => h.owedOk f hf
-    paths := .of_pathsInv h.paths
+    paths := routed.paths
     routes4Len := by rw [h.routes4Empty]; decide
     routes4Take := by simp [triedRoutes4, liveRoutes4, h.routes4Empty, triedOrder_nil]
     routes6Len := by rw [h.routes6Empty]; decide

@@ -148,14 +148,14 @@ theorem routedWrap6PathView_eq_staticRoutePathView
     by_cases is4 : entry.key.ipv6 = false
     · simp [is4]
     · have is6 : entry.key.ipv6 = true := by cases h : entry.key.ipv6 <;> simp_all
-      have notRedir : activeRedirect redir ≠ some entry := by
+      have notRedir : activeRedirect redir ≠ some (entry.key, entry.gateway) := by
         intro found
         cases redir with
         | none => simp [activeRedirect] at found
         | some fields =>
           obtain ⟨rs, rd, rt, rg⟩ := fields
           simp only [activeRedirect, Option.map_some, Option.some.injEq] at found
-          have key4 : entry.key.ipv6 = false := by rw [← found]; rfl
+          have key4 : entry.key.ipv6 = false := (congrArg (·.1.ipv6) found).symm
           rw [is6] at key4
           cases key4
       simp [is6, notRedir]
@@ -218,7 +218,8 @@ private theorem redirectReceived4_routes_subset {cfg : HostConfig} {st st' : Hos
     ∀ entry ∈ st'.routes, entry ∈ st.routes ∨ entry.key.ipv6 = false := by
   by_cases ha : RedirectAcceptable4 cfg st sender k g
   · intro entry member
-    rcases (h.1 ha).2.1 entry member with old | rfl
+    obtain ⟨⟨_, _, _, entries⟩, _⟩ := h.1 ha
+    rcases entries entry member with old | rfl
     · exact Or.inl old
     · exact Or.inr hk
   · rw [h.2 ha]

@@ -68,6 +68,7 @@ theorem testRq_header
   have hnhop : Host.next_hop4_for_at testMem s₀.host 3221225985#u32 3221225986#u32 0#u8 s₀.host.now =
       ok (some 3221225986#u32) := by
     have h := IpLayerHost.next_hop4_for_at_spec testMem s₀.host s₀.host.v4 rfl hs4le hinv0.routes4Empty
+      (by rw [hinv0.cfgEq, hs4eq]; exact hinv0.redirect_routed)
       3221225985#u32 3221225986#u32 0#u8 s₀.host.now
       (hinv0.own_source4 _)
     obtain ⟨r, hr, hrv⟩ := IpLayerWire.ok_of_spec h

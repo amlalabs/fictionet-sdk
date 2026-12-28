@@ -33,14 +33,14 @@ def senderAddress4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4) (clo
 
 /-- The next hop of a send from any source, with the static route `selected` for `dst`. -/
 def senderHop4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
-    (redir : Option (U32 × U32 × U8 × U32)) (clock : U64) (selected : Option U32) (src dst : U32) (tos : U8) :
+    (router : U32) (redir : Option (U32 × U32 × U8 × U32)) (clock : U64) (selected : Option U32) (src dst : U32) (tos : U8) :
     Option U32 :=
   if takenSender4 c e4 r4 clock src && takenDirect4 e4 src dst then some dst
-  else hop4WithStatic c e4 redir selected src dst tos
+  else hop4Routed c e4 router redir selected src dst tos
 
 variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {g4 : List U32} {g6 : List U128} {redir : Option (U32 × U32 × U8 × U32)} {clock : U64}
-  {selected : Option U32} {src dst : U32} {tos : U8}
+  {selected : Option U32} {router src dst : U32} {tos : U8}
 
 private theorem natBytes4_eq {a b : U32} : natBytes 4 a.val = natBytes 4 b.val ↔ a = b :=
   ⟨fun h => UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) h), fun h => by rw [h]⟩
@@ -65,7 +65,7 @@ theorem senderAddress4_of_no (no : takenSender4 c e4 r4 clock src = false) :
     senderAddress4 c e4 r4 clock src dst = {} := by simp [senderAddress4, no]
 
 theorem senderHop4_of_no (no : takenSender4 c e4 r4 clock src = false) :
-    senderHop4 c e4 r4 redir clock selected src dst tos = hop4WithStatic c e4 redir selected src dst tos := by
+    senderHop4 c e4 r4 router redir clock selected src dst tos = hop4Routed c e4 router redir selected src dst tos := by
   simp [senderHop4, no]
 
 structure TakenSender4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4) (clock : U64) (src : U32) :
@@ -145,11 +145,11 @@ theorem firstHop4_sender_far {paths : HostPaths} {hop : List UInt8}
 theorem firstHop4_sender {paths : HostPaths} {hop : List UInt8}
     (asIs : FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none) paths
         ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop ↔
-      ∃ next, hop4WithStatic c e4 redir selected src dst tos = some next ∧ hop = natBytes 4 next.val) :
+      ∃ next, hop4Routed c e4 router redir selected src dst tos = some next ∧ hop = natBytes 4 next.val) :
     FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
         (senderAddress4 c e4 r4 clock src dst)) paths
       ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop ↔
-    ∃ next, senderHop4 c e4 r4 redir clock selected src dst tos = some next ∧ hop = natBytes 4 next.val := by
+    ∃ next, senderHop4 c e4 r4 router redir clock selected src dst tos = some next ∧ hop = natBytes 4 next.val := by
   unfold senderHop4
   cases near : takenSender4 c e4 r4 clock src && takenDirect4 e4 src dst with
   | true => simpa using firstHop4_sender_near near

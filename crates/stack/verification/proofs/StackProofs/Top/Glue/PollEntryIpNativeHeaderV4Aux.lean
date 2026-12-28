@@ -55,7 +55,7 @@ theorem ipNativeEvolvedInv_wrap4_core
       dg.header.tos.toNat = rq.tos.val ∧
       SentCounted4 (EndpointsProofs.foldKey c.ipv4_id_key) (q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)]) ∧
       redirOf host_new = redirOf s.host ∧
-      (∀ paths_fin, RoutedPaths c (redirOf host_new) paths_fin → paths_fin.paths = q.paths.paths →
+      (∀ paths_fin, RoutedPaths c (redirOf s.host) s.host.redirect4_router paths_fin → paths_fin.paths = q.paths.paths →
         IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
           { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] }) := by
   dsimp only
@@ -80,7 +80,7 @@ theorem ipNativeEvolvedInv_wrap4_core
   obtain ⟨host_new, hwrap, hnow_new, hcfg_n, hv4_n, hv4l_n, hv6_n, hv6l_n,
       hr4_n, hr4l_n, hr6_n, hr6l_n, hd4_n, hd6_n, hg4_n, hg4l_n, hg6_n, hg6l_n, _, _,
       hicmp_n, hpmax_n, hlim_n, hlim4_n, hpm6_n, hpme_n, hhp4_n, hhp6_n, hlm6_n, hpm4_n,
-      hsix_n, hacq_n, hlims_n, hid_sel, hl4_n, hcache_n, hl4r_n, hredir_n⟩ :=
+      hsix_n, hacq_n, hlims_n, hid_sel, hl4_n, hcache_n, hl4r_n, hredir_n, hrouter_n⟩ :=
     ipNativeEvolvedInv_wrap4_exact hinv entries pmtuView floorHeld rfl hsrc_eq hdst_eq
       hsrc_ok identification after allocation hwb.write_eq
   have hnow_eff : host_new.now.val = eff.val := by rw [hnow_new, heff_val]
@@ -111,16 +111,16 @@ theorem ipNativeEvolvedInv_wrap4_core
     last4 := hl4_n
     last4Redir := hl4r_n
     redirGateway := fun hset => by
-      have hset' : host_new.redirect4_set = true := hset
-      have hR : redirOf host_new = some (host_new.redirect4_src, host_new.redirect4_dst,
-          host_new.redirect4_tos, host_new.redirect4_gw) := by simp [redirOf, hset']
-      rw [hredir_n] at hR
-      have hset0 : s.host.redirect4_set = true := by
-        cases h1 : s.host.redirect4_set <;> simp [redirOf, h1] at hR ⊢
-      have hgw_eq : host_new.redirect4_gw = s.host.redirect4_gw := by
-        simp only [redirOf, hset0, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hR
-        exact hR.2.2.2.symm
-      rw [hgw_eq]; exact hinv.redirGateway hset0
+      have hR : redirOf s.host = some (host_new.redirect4_src, host_new.redirect4_dst, host_new.redirect4_tos,
+          host_new.redirect4_gw) := hredir_n.symm.trans (by simp [redirOf, show host_new.redirect4_set = true from hset])
+      unfold redirOf at hR
+      split_ifs at hR with hset0
+      simp only [Option.some.injEq, Prod.mk.injEq] at hR
+      obtain ⟨hsrc, hdst, -, hgw⟩ := hR
+      show RoutedRedirect c e4 r4 host_new.redirect4_src host_new.redirect4_dst host_new.redirect4_gw
+        host_new.redirect4_router
+      rw [← hsrc, ← hdst, ← hgw, hrouter_n]
+      exact hinv.redirGateway hset0
     routeCache := hcache_n
     owed := by show Owes (ipMem R MB) host_new.icmp q.owed; rw [hicmp_n]; exact hinv.owed
     icmpCountHalf := by show host_new.icmp.count.val + host_new.icmp.count.val ≤ Usize.max; rw [hicmp_n]; exact hinv.icmpCountHalf
@@ -130,7 +130,7 @@ theorem ipNativeEvolvedInv_wrap4_core
     limit4 := by show host_new.limit4.tokens.val ≤ 10; rw [hlim4_n]; exact hinv.limit4
     limitLeNow := by show host_new.limit.last.val ≤ host_new.now.val; rw [hlim_n, hnow_eff]; exact hinv.limitLeNow.trans hlater
     nowBelowMax := by show host_new.now.val < U64.max; rw [hnow_eff]; exact hsafe
-    paths := hpaths_fin
+    paths := by show RoutedPaths c (redirOf host_new) host_new.redirect4_router _; rw [hredir_n, hrouter_n]; exact hpaths_fin
     ident4Key := hkey'.trans hinv.ident4Key
     sent4Ids := hsaved'
     routes4Len := by show host_new.routes4_len.val ≤ 8; rw [hr4l_n]; exact hinv.routes4Len

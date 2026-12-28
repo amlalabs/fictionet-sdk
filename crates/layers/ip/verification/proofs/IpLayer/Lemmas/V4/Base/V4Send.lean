@@ -70,8 +70,8 @@ theorem next_hop4_of_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
     Host.next_hop4_for mem s.host from_ to_ 0#u8 =
       ok ((hop4For c e4 (redirOf s.host) from_ to_ 0#u8).map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) := by
   obtain ⟨addresses, read, bound, same⟩ := hinv.addr4
-  obtain ⟨hop, next, hop_eq⟩ := ok_of_spec (next_hop4_for_spec mem s.host addresses read bound hinv.routes4Empty from_ to_
-    0#u8 ⟨false, hinv.none_taken4 _, fun no => Bool.noConfusion no⟩)
+  obtain ⟨hop, next, hop_eq⟩ := ok_of_spec (next_hop4_for_spec mem s.host addresses read bound hinv.routes4Empty
+    (by rw [hinv.cfgEq, same]; exact hinv.redirect_routed) from_ to_ 0#u8 ⟨false, hinv.none_taken4 _, fun no => Bool.noConfusion no⟩)
   rwa [hop_eq, hinv.cfgEq, same] at next
 
 /-- `v4.send` keeps the invariant of a host without static routes. -/

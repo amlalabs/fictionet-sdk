@@ -52,8 +52,8 @@ theorem redirect_let_go {cfg : HostConfig} {ch : Choices} {st : HostPaths} {send
 
 /-- An acceptable one is followed, and its entry is the one IPv4 entry left. -/
 theorem redirect_followed {cfg : HostConfig} {ch : Choices} {st st' : HostPaths} {sender : List UInt8} {k : PathKey}
-    {g : List UInt8} (good : RedirectAcceptable4 cfg st sender k g) (took : Redirected st sender k g st')
-    (alone : ∀ e ∈ st'.routes, e.key.ipv6 = false → e = ⟨k, g⟩) : RedirectKept4 cfg ch st sender k g st' :=
+    {g : List UInt8} (good : RedirectAcceptable4 cfg st sender k g) (took : Redirected cfg st sender k g st')
+    (alone : ∀ e ∈ st'.routes, e.key.ipv6 = false → st'.route k = some e) : RedirectKept4 cfg ch st sender k g st' :=
   ⟨⟨fun _ => took, fun no => (no good).elim⟩, fun _ _ => alone⟩
 
 /-- How `Answer4` answers an accepted ICMPv4 message `d` without errors (RFC 792,

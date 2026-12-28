@@ -70,7 +70,7 @@ structure NativeV4SendPost
       (Host.next_hop4_for_at (ipMem R MB) s.host from_ to_ 0#u8 s.host.now = ok none ∨
       s.host.icmp.len.val = s.host.icmp.count.val)) ∨
     (∃ nh f out, owe = [f] ∧
-      ConfiguredHop4 c e4 r4 (redirOf s.host) s.host.now from_ to_ 0#u8 (some nh) ∧
+      ConfiguredHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now from_ to_ 0#u8 (some nh) ∧
       f.nextHop = natBytes 4 nh.val ∧ f.bytes.length = 28 + data.length ∧ f.tos = 0 ∧
       IpLayerTop.CarriesCut c.mtu.val quote out f ∧ Ipv4Whole out ∧
       out.header.tos.toNat = 0 ∧ out.header.ttl.toNat = c.hop_limit.val ∧
@@ -196,7 +196,7 @@ structure NativeV4IcmpSendPost
       Host.next_hop4_for_at (ipMem R MB) s.host from_ to_ 0#u8 s.host.now = ok none ∨
       s.host.icmp.len.val = s.host.icmp.count.val)) ∨
     (∃ nh f out, owe = [f] ∧
-      ConfiguredHop4 c e4 r4 (redirOf s.host) s.host.now from_ to_ 0#u8 (some nh) ∧
+      ConfiguredHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now from_ to_ 0#u8 (some nh) ∧
       f.nextHop = natBytes 4 nh.val ∧ f.bytes.length = 28 + data.length ∧ f.tos = 0 ∧
       IpLayerTop.CarriesCut c.mtu.val whole out f ∧ Ipv4Whole out ∧
       out.header.tos.toNat = 0 ∧ out.header.ttl.toNat = c.hop_limit.val ∧

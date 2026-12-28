@@ -108,6 +108,7 @@ theorem add_route4_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next :
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
     exact { reads with
       redirect4 := reads.redirect4
+      router4 := reads.router4
       routes4 := ⟨places, law.back_ref places rfl, sameRoutes⟩ }
   · rename_i room
     have fits : ip.host.routes4_len.val < places.length := by
@@ -127,6 +128,7 @@ theorem add_route4_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next :
       config := reads.config
       stored := reads.stored
       redirect4 := reads.redirect4
+      router4 := reads.router4
       addresses4 := reads.addresses4
       addresses6 := reads.addresses6
       routes4 := ⟨written, law.back_ref written sameLength, by
@@ -170,6 +172,7 @@ theorem add_route6_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next :
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
     exact { reads with
       redirect4 := reads.redirect4
+      router4 := reads.router4
       routes6 := ⟨places, law.back_ref places rfl, sameRoutes⟩ }
   · rename_i room
     have fits : ip.host.routes6_len.val < places.length := by
@@ -189,6 +192,7 @@ theorem add_route6_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next :
       config := reads.config
       stored := reads.stored
       redirect4 := reads.redirect4
+      router4 := reads.router4
       addresses4 := reads.addresses4
       addresses6 := reads.addresses6
       routes6 := ⟨written, law.back_ref written sameLength, by

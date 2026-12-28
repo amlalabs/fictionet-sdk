@@ -68,7 +68,7 @@ private theorem RoutedInv.cached_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 i
   have goes := hop4 source tos ((of_decide_eq_true is) ▸ (inv.cfgOk.addrs4_ok _ inside).net_ne_zero) held
   rw [IpAdmissionView.nextHop4, view.not_taken held, Bool.and_false, ite_eq_right Bool.false_ne_true, reads.redirect4,
     plain, unrouted, redirOf, free]
-  exact goes
+  exact (ite_self _).trans goes
 
 /-- IP refuses the arguments of an IPv4 packet without time to live. -/
 theorem header_lives {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 Unit}
@@ -201,8 +201,7 @@ private theorem nextHop4_limited (view : IpAdmissionView) (clock : U64) (source 
   have direct (cfg : HostConfig) (from_ : List UInt8) : direct4 cfg from_ (natBytes 4 core.num.U32.MAX.val) = true := by
     unfold direct4
     rw [show limited4 (natBytes 4 core.num.U32.MAX.val) = true by decide, Bool.or_true, Bool.true_or, Bool.true_or]
-  unfold IpAdmissionView.nextHop4 hop4WithStatic
-  rw [ite_eq_left (direct _ _), ite_self]
+  simp only [IpAdmissionView.nextHop4, hop4WithStatic_direct (direct _ _), ite_self]
 
 /-- A packet that IP takes to the limited broadcast address goes to that address, from any source. -/
 theorem RoutedInv.header_limited4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)

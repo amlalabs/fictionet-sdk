@@ -43,6 +43,7 @@ theorem IpNativeEvolvedInv.with_timeout {c : Config} {e4 : List Cidr4} {e6 : Add
     cfgOk := { inv.cfgOk with reassembly_timeout_pos := bounds.1 }
     pmax := ⟨inv.pmax.payload4, inv.pmax.payload6, inv.pmax.mtu6_eq, inv.pmax.mtu6_floor, inv.pmax.mtu6_le⟩
     routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩
+    redirGateway := fun set => { inv.redirGateway set with }
     paths := ⟨inv.paths.failed, inv.paths.learned, inv.paths.entries6, inv.paths.entries4, inv.paths.inForce⟩
     pmtu4 := by
       obtain ⟨entries, view, estimates, floor, stamps⟩ := inv.pmtu4

@@ -67,7 +67,7 @@ theorem ipNative_route4_wrap_replay_of_choice
     (destinationNotLoopback : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 127)
     (longest : LongestPrefixRoute4 (r4.map toSpecRoute4) (core.num.U32.from_be_bytes da).bv
       s.host.now.val (selected.map UScalar.bv))
-    (choice : some gateway = senderHop4 c e4 r4 (redirOf s.host) s.host.now selected
+    (choice : some gateway = senderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now selected
       (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da) rq.tos)
     (limit : Host.payload_max4 (ipMem R MB) s.host (core.num.U32.from_be_bytes da) = ok most)
     (fits : rq.payload.val ≤ most.val)
@@ -165,7 +165,7 @@ theorem ipNative_route4_wrap_replay_of_choice
       (fun i drop occupied => IpLayerPmtu.keep4At_dropped pmtuRead pmtuTimes i drop occupied)
       builtAt (fun h => by cases h) (Or.inl ⟨wireFits, rfl⟩) firstReq hands (hostOf_mdl_pos c e4 e6 g4 g6)
   exact ⟨{ s with host := host' }, out', dg, wrapped, lengthEq, dropEq, clock, by rw [aged, dstEq]; exact longest,
-    rebuild q.paths (by rw [redirect]; exact inv.paths) rfl, redirect, replay⟩
+    rebuild q.paths inv.paths rfl, redirect, replay⟩
 
 /-- Replay the actual IPv4 wrap through the provisional family cache using the
 native table result. The chosen hop respects on-link, Redirect, static and

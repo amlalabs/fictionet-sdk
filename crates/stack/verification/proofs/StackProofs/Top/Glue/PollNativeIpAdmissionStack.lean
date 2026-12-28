@@ -20,7 +20,7 @@ variable {R MB : Usize}
 theorem ipAdmissionView_reads (host : StackDifftest.StackHost R MB)
     (fits4 : host.v4_len.val ≤ 4) (fits6 : host.v6_len.val ≤ 4) :
     IpAdmissionReads (ipMem R MB) host (ipAdmissionView host) :=
-  ⟨rfl, rfl, rfl,
+  ⟨rfl, rfl, rfl, rfl,
     ⟨host.v4.to_slice, rfl, by simpa using fits4, by simp [ipAdmissionView]⟩,
     ⟨host.v6.to_slice, rfl, by simpa using fits6, by simp [ipAdmissionView]⟩,
     ⟨host.routes4.to_slice, rfl, by simp [ipAdmissionView]⟩,

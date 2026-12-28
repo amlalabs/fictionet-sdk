@@ -7,7 +7,7 @@
 //! taken out with:
 //! - OLD: the four checks pass on the host right after `Ip::configured`, and
 //!   that host's next hop for the path is `firstHop`;
-//! - NEW: `firstHop` is some hop, the four checks pass on that host with the
+//! - NEW: `firstHop` is the router the Redirect was taken for, the four checks pass on that host with the
 //!   new IPv4 gateway written, its next hop for the path is that same hop,
 //!   and the path is not direct (`Host::is_direct4` false).
 //!
@@ -197,7 +197,7 @@ fn checks<M: Memory>(h: &Host<M>, r: Held) -> [bool; 4] {
 }
 
 const ONLY: [&str; 7] = [
-    "first hop none",
+    "first hop not the router",
     "next hop not the first hop",
     "path direct",
     CHECKS[0],
@@ -221,7 +221,7 @@ struct Counts {
     direct: u64,
     not_direct: u64,
     check_fails: [u64; 4],
-    /// Calls where only this conjunct of NEW fails: the first hop none, the
+    /// Calls where only this conjunct of NEW fails: the first hop not the router, the
     /// next hop not the first hop, the path direct, each of the four checks.
     only_fails: [u64; 7],
     old_true: u64,
@@ -283,6 +283,8 @@ fn draw_step(draw: &mut Draw, stack: &Stack, now: &mut u64) -> Option<Step> {
 struct Verdict {
     /// The first hop `take_redirect4` takes the Redirect out with.
     first_hop: Option<u32>,
+    /// The router the Redirect was taken for.
+    router: u32,
     old_checks: [bool; 4],
     old_hop: Option<u32>,
     new_checks: [bool; 4],
@@ -299,6 +301,7 @@ fn judge(twin: &mut Stack, call: &Call, redirect_held: Held) -> Verdict {
     let at = twin.last_now;
     let host = &mut twin.ip.host;
     // The first hop `take_redirect4` takes the Redirect out with.
+    let router = host.redirect4_router;
     host.redirect4_set = false;
     let first_hop = host.next_hop4_for_at(
         redirect_held.source,
@@ -345,6 +348,7 @@ fn judge(twin: &mut Stack, call: &Call, redirect_held: Held) -> Verdict {
     let ip_kept = held(host) == Some(redirect_held);
     Verdict {
         first_hop,
+        router,
         old_checks,
         old_hop,
         new_checks,
@@ -361,11 +365,11 @@ impl Verdict {
         self.old_checks.iter().all(|pass| *pass) && self.old_hop == self.first_hop
     }
 
-    /// NEW: the first hop is some hop, the four checks pass on the host with
+    /// NEW: the first hop is the Redirect's router, the four checks pass on the host with
     /// the new gateway written, its next hop is that same hop, and the path
     /// is not direct.
     fn new_holds(&self) -> bool {
-        self.first_hop.is_some()
+        self.first_hop == Some(self.router)
             && self.new_checks.iter().all(|pass| *pass)
             && self.new_hop == self.first_hop
             && !self.direct
@@ -392,7 +396,7 @@ fn tally(counts: &mut Counts, verdict: &Verdict, kept: bool) {
         }
     }
     let conjuncts = [
-        verdict.first_hop.is_some(),
+        verdict.first_hop == Some(verdict.router),
         verdict.new_hop == verdict.first_hop,
         !verdict.direct,
         verdict.new_checks[0],

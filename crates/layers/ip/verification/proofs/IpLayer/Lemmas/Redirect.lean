@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import Ipv4Decode
 import IpLayer.Lemmas.Reroute
+import IpLayer.Lemmas.V4.Base.SpecDestChoice
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 
 /-! # What a Redirect does to the owed messages
@@ -108,76 +109,8 @@ theorem owedHop4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32
     (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths) (hp : PathsInv c redir st)
     (s d : U32) (t : U8) (nh : List UInt8)
     (hfh : FirstHop (hostOf c e4 e6 g4 g6) st ⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩ nh) :
-    ∃ y, hop4For c e4 redir s d t = some y ∧ nh = natBytes 4 y.val := by
-  obtain ⟨hf, hpa, hrt, hred⟩ := hp
-  have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 s.val) (natBytes 4 d.val) =
-      direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 s.val) (natBytes 4 d.val) := by
-    simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
-  have hrep : ∀ g, ¬ Replaceable (hostOf c e4 e6 g4 g6) st false g := by
-    intro g hr; unfold Replaceable at hr; rw [hf] at hr; exact List.not_mem_nil hr.2.1
-  unfold hop4For
-  by_cases hdir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 s.val) (natBytes 4 d.val) = true
-  · simp only [hdir, ↓reduceIte]
-    refine ⟨d, rfl, ?_⟩
-    have hdt : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 s.val) (natBytes 4 d.val) = true :=
-      hd_eq.trans hdir
-    cases hfh with
-    | onLink _ => rfl
-    | cached e remote _ _ => rw [hdt] at remote; exact absurd remote (by simp)
-    | byDefault g remote _ _ _ => rw [hdt] at remote; exact absurd remote (by simp)
-  · have hdf_b : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 s.val) (natBytes 4 d.val) = false :=
-      Bool.eq_false_iff.mpr hdir
-    have hdf : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 s.val) (natBytes 4 d.val) = false :=
-      hd_eq.trans hdf_b
-    simp only [hdf_b, Bool.false_eq_true, ↓reduceIte]
-    cases hfh with
-    | onLink h => rw [hdf] at h; exact absurd h (by simp)
-    | cached e _ found _ legal =>
-      have hmem := List.mem_of_find?_eq_some found
-      have hpred := List.find?_some found
-      simp only [decide_eq_true_eq] at hpred
-      rcases (hrt e hmem).2 (by rw [hpred]) with ⟨rs, rd, rt, rg, hr, hek, hegw⟩ | ⟨hne, hegw⟩
-      · subst hr
-        obtain ⟨h1, h2, h3⟩ := (key4_eq_iff s d t rs rd rt).mp (hpred.symm.trans hek)
-        subst h1 h2 h3
-        simp only [and_self, ↓reduceIte]
-        have hnb := not_bcastHop4_of_legal c e4 e6 g4 g6 ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ rfl hdf rg (by rw [← hegw]; exact legal)
-        exact ⟨rg, by simp [gatewayHop4, hnb], hegw⟩
-      · have hnb := not_bcastHop4_of_legal c e4 e6 g4 g6 ⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩ rfl hdf c.gateway4 (by rw [← hegw]; exact legal)
-        cases redir with
-        | none => simp only [hne, ↓reduceIte]; exact ⟨c.gateway4, by simp [gatewayHop4, hnb], hegw⟩
-        | some q =>
-          rcases q with ⟨rs, rd, rt, rg⟩
-          by_cases hm : rs = s ∧ rd = d ∧ rt = t
-          · obtain ⟨rfl, rfl, rfl⟩ := hm
-            simp only [and_self, ↓reduceIte]
-            obtain ⟨_, hst_r⟩ := hred rs rd rt rg rfl
-            have he : e = ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val⟩ :=
-              Option.some.inj (found.symm.trans hst_r)
-            have hnb' := not_bcastHop4_of_legal c e4 e6 g4 g6 ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ rfl hdf rg (by rw [he] at legal; exact legal)
-            exact ⟨rg, by simp [gatewayHop4, hnb'], by rw [he]⟩
-          · simp only [hm, hne, ↓reduceIte]; exact ⟨c.gateway4, by simp [gatewayHop4, hnb], hegw⟩
-    | byDefault g _ noEntry listed _ legal =>
-      have hlook : st.route ⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩ = none := by
-        cases h : st.route ⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩ with
-        | none => rfl
-        | some e => exact absurd (noEntry e h) (hrep _)
-      by_cases hg : c.gateway4 = 0#u32
-      · simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hg] at listed
-      · have hgd : nh = natBytes 4 c.gateway4.val := by
-          simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hg] at listed
-          exact listed
-        have hnb := not_bcastHop4_of_legal c e4 e6 g4 g6 ⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩ rfl hdf c.gateway4 (by rw [← hgd]; exact legal)
-        cases redir with
-        | none => simp only [hg, ↓reduceIte]; exact ⟨c.gateway4, by simp [gatewayHop4, hnb], hgd⟩
-        | some q =>
-          rcases q with ⟨rs, rd, rt, rg⟩
-          have hnm : ¬ (rs = s ∧ rd = d ∧ rt = t) := by
-            rintro ⟨rfl, rfl, rfl⟩
-            have := (hred rs rd rt rg rfl).2
-            rw [hlook] at this; cases this
-          simp only [hnm, hg, ↓reduceIte]
-          exact ⟨c.gateway4, by simp [gatewayHop4, hnb], hgd⟩
+    ∃ y, hop4For c e4 redir s d t = some y ∧ nh = natBytes 4 y.val :=
+  (IpLayerV4.firstHop4_iff_hop4For c e4 e6 g4 g6 redir st hp s d t nh).mp hfh
 
 /-- A frame whose next hop is the host's choice under the cache `redir` is ready to leave. -/
 theorem ok4_of_hop (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
@@ -214,7 +147,7 @@ theorem owedHop6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32
       simpa [direct] using hd.mpr hdir
     cases hfh with
     | onLink _ => rfl
-    | cached e remote _ _ => rw [hdt] at remote; exact absurd remote (by simp)
+    | cached e remote => rw [hdt] at remote; exact absurd remote (by simp)
     | byDefault g remote _ _ _ => rw [hdt] at remote; exact absurd remote (by simp)
   · have hdf : direct (hostOf c e4 e6 g4 g6) true src (natBytes 16 dst.val) = false := by
       cases h : direct (hostOf c e4 e6 g4 g6) true src (natBytes 16 dst.val)
@@ -225,7 +158,7 @@ theorem owedHop6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32
     · exfalso
       cases hfh with
       | onLink h => rw [hdf] at h; exact absurd h (by simp)
-      | cached e _ found _ =>
+      | cached e _ found =>
         have hmem := List.mem_of_find?_eq_some found
         have hpred := List.find?_some found
         simp only [decide_eq_true_eq] at hpred
@@ -236,11 +169,11 @@ theorem owedHop6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32
       refine ⟨c.gateway6, rfl, ?_⟩
       cases hfh with
       | onLink h => rw [hdf] at h; exact absurd h (by simp)
-      | cached e _ found _ =>
+      | cached e _ found =>
         have hmem := List.mem_of_find?_eq_some found
         have hpred := List.find?_some found
         simp only [decide_eq_true_eq] at hpred
-        exact ((hrt e hmem).1 (by rw [hpred])).2
+        exact ((hrt e hmem).1 (by rw [hpred])).2.1
       | byDefault g _ _ listed _ =>
         simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hg] at listed
         exact listed
@@ -545,7 +478,7 @@ theorem redirect_apply
       have hgw4 : c.gateway4 ≠ 0#u32 :=
         (hinv.paths.2.2.2 _ _ _ _ hR).1
       obtain ⟨o1, ho1, ho1eq⟩ := ok_of_spec (next_hop4_for_at_spec mem { s.host with redirect4_set := false }
-        s4 hs4 hs4le hinv.routes4Empty s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos s.host.now
+        s4 hs4 hs4le hinv.routes4Empty (fun set => by cases set) s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos s.host.now
         (hinv.own_source4 _))
       have ho1' : o1 = hop4For c e4 none s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos := by
         rw [ho1eq]

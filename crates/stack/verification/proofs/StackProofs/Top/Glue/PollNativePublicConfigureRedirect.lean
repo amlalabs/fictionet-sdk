@@ -19,51 +19,55 @@ def HasNativeRedirect4 (host : StackDifftest.StackHost R MB)
   host.redirect4_set = true ∧ host.redirect4_src = source ∧
     host.redirect4_dst = destination ∧ host.redirect4_tos = tos ∧ host.redirect4_gw = gateway
 
+theorem redirOf_some {host : StackDifftest.StackHost R MB} (r : U32 × U32 × U8 × U32) :
+    IpLayerHost.redirOf host = some r ↔ HasNativeRedirect4 host r.1 r.2.1 r.2.2.1 r.2.2.2 := by
+  obtain ⟨_, _, _, _⟩ := r
+  simp [IpLayerHost.redirOf, HasNativeRedirect4]
+
 theorem NativeStackConfigureStages.captured_redirect_iff {before after : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after)
-    (source destination : U32) (tos : U8) (gateway : U32) (hop : Option U32) :
-    stages.redirect = some ⟨source, destination, tos, gateway, hop⟩ ↔
+    (source destination : U32) (tos : U8) (gateway router : U32) :
+    stages.redirect = some ⟨source, destination, tos, gateway, router⟩ ↔
       HasNativeRedirect4 before.ip.host source destination tos gateway ∧
-      Host.next_hop4_for_at (ipMem R MB) { before.ip.host with redirect4_set := false }
-        source destination tos before.last_now = ok hop := by
+      before.ip.host.redirect4_router = router ∧
+      Host.routes4_by (ipMem R MB) { before.ip.host with redirect4_set := false } router destination
+        before.last_now = ok true := by
   have taken := native_configure_take_redirect4_readback
     (before := before) (after := { before with ip := { before.ip with host := stages.hostTaken } })
     stages.takeRedirect
-  rcases taken with ⟨inactive, learned, _⟩ | ⟨active, disabled, router, oldHop, learned⟩
+  rcases taken with ⟨inactive, learned, _⟩ | ⟨active, disabled, routed, gives, learned⟩
   · simp [HasNativeRedirect4, inactive, learned]
   · change stages.hostTaken = _ at disabled
-    rw [disabled] at oldHop
+    change Host.routes4_by _ stages.hostTaken _ _ _ = _ at gives
+    rw [disabled] at gives
     rw [learned]
     constructor
     · intro same
-      have fields := Option.some.inj same
-      obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Redirect4.mk.inj fields
-      exact ⟨⟨active, rfl, rfl, rfl, rfl⟩, oldHop⟩
-    · rintro ⟨⟨_, sourceEq, destinationEq, tosEq, gatewayEq⟩, hopEq⟩
-      subst source destination tos gateway
-      have equalHop := Library.ok_inj (oldHop.symm.trans hopEq)
-      cases equalHop
+      cases routed with
+      | false => cases same
+      | true =>
+        cases same
+        exact ⟨⟨active, rfl, rfl, rfl, rfl⟩, rfl, gives⟩
+    · rintro ⟨⟨_, rfl, rfl, rfl, rfl⟩, rfl, yes⟩
+      cases Library.ok_inj (gives.symm.trans yes)
       rfl
 
-/-- Retention uses the input key and compares two unredirected first-hop reads
-at the native configure clock, the second on the host with the new gateway
-written, with fresh admission and gateway checks, and drops a Redirect whose
-destination is now on a connected network. -/
+/-- The Redirect held before stands after: before and after, at the configuration's clock, the routes give the router in
+whose place it stands, and on the host with the new gateway written it passes the other checks of
+`Host.keep_redirect4`. -/
 def NativeStackConfigureStages.redirect_survives {before after : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after)
     (source destination : U32) (tos : U8) (gateway : U32) : Prop :=
-  ∃ hop,
-    (HasNativeRedirect4 before.ip.host source destination tos gateway ∧
-      Host.next_hop4_for_at (ipMem R MB) { before.ip.host with redirect4_set := false }
-        source destination tos before.last_now = ok (some hop)) ∧
+  HasNativeRedirect4 before.ip.host source destination tos gateway ∧
+    Host.routes4_by (ipMem R MB) { before.ip.host with redirect4_set := false } before.ip.host.redirect4_router
+      destination before.last_now = ok true ∧
     Host.sends_from4 (ipMem R MB) stages.written source = ok true ∧
     fictionet_layer_ip.v4.on_arrival_net (ipMem R MB) stages.written gateway = ok true ∧
     fictionet_layer_ip.v4.broadcast_hop4 (ipMem R MB) stages.written gateway = ok false ∧
     Host.sends_from4 (ipMem R MB) stages.written gateway = ok false ∧
-    Host.next_hop4_for_at (ipMem R MB) stages.written source destination tos before.last_now =
-      ok (some hop) ∧
+    Host.routes4_by (ipMem R MB) stages.written before.ip.host.redirect4_router destination before.last_now = ok true ∧
     Host.is_direct4 (ipMem R MB) stages.written source destination = ok false
 
 theorem NativeStackConfigureStages.returned_redirect_of_original_iff {before after : Stack R MB}
@@ -74,7 +78,8 @@ theorem NativeStackConfigureStages.returned_redirect_of_original_iff {before aft
       stages.redirect_survives source destination tos gateway := by
   change (_ ∧ _ ∧ _ ∧ _ ∧ _) ↔ _
   rw [stages.returned_redirect_iff]
-  simp only [NativeStackConfigureStages.redirect_survives, stages.captured_redirect_iff]
+  simp only [NativeStackConfigureStages.redirect_survives, stages.captured_redirect_iff, and_assoc, exists_and_left,
+    exists_eq_left']
 
 /-- Accepted public configuration checks the original active Redirect again.
 An explicit or deferred refusal leaves the effective Redirect untouched. -/

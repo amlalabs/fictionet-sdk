@@ -24,7 +24,7 @@ theorem nextHop4_firstHop_within {view : IpAdmissionView} {c : Config} {stored :
     (rows : view.tried4 = r4)
     (held : FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) (selectRoute4 r4 destination clock) none) paths
         ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
-      ∃ next, hop4WithStatic c e4 view.redirect4 (selectRoute4 r4 destination clock) source destination tos =
+      ∃ next, hop4Routed c e4 view.router4 view.redirect4 (selectRoute4 r4 destination clock) source destination tos =
         some next ∧ hop = natBytes 4 next.val) :
     FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) (selectRoute4 r4 destination clock) none)
         (view.takenFrom4 source destination)) paths

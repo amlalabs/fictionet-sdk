@@ -47,7 +47,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
       (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       s'.host.now.val = max (callTime now) s.host.now.val ∧
-      NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected ∧
+      NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected ∧
       LongestPrefixRoute4 (r4.map toSpecRoute4) (addr4 req.destination) st.q.aged (selected.map UScalar.bv) ∧
       Ipv4Encodes dg frame.bytes ∧
       SentCounted4 (EndpointsProofs.foldKey c₀.ipv4_id_key) after.sent4 ∧
@@ -97,7 +97,9 @@ theorem ipNativeRoutedInv_wrap4_of_header
       hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none := by rw [host]
   have mdlEq : (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
       (senderOf c e4 e6 r4 r6 s.host.now rq)).mdl = (hostOf c e4 e6 g4 g6).mdl := rfl
-  have bound := fun rs rd rt rg redirect => (inv.paths.inForce rs rd rt rg redirect)
+  have bound (rs rd rt rg) (redirect : redirOf s.host = some (rs, rd, rt, rg)) :
+      (st.q.paths.route (redirectPathKey rs rd rt)).map (·.gateway) = some (natBytes 4 rg.val) :=
+    congrArg (Option.map (·.gateway)) (inv.paths.inForce rs rd rt rg redirect)
   have encodes : Ipv4Encodes dg (wire out'.val) := by
     obtain ⟨_, step, _⟩ := replay
     obtain ⟨_, step, _⟩ := step

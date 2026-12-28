@@ -78,8 +78,8 @@ theorem v4_refused_spec
     rw [← hac_eq] at haddr_iff
     obtain ⟨hne_not, hours, _, _⟩ := haddr_iff
     obtain ⟨first, hfirst⟩ : ∃ first, Host.next_hop4_for mem s.host h.destination h.source 0#u8 = ok first :=
-      (ok_of_spec (next_hop4_for_spec mem s.host s4 hs4 hs4le hinv.routes4Empty h.destination h.source 0#u8
-        (hinv.own_source4 _))).imp fun _ found => found.1
+      (ok_of_spec (next_hop4_for_spec mem s.host s4 hs4 hs4le hinv.routes4Empty
+        (by rw [hinv.cfgEq, hs4eq]; exact hinv.redirect_routed) h.destination h.source 0#u8 (hinv.own_source4 _))).imp fun _ found => found.1
     have counted {limit : icmp.Limit} (bounded : limit.tokens.val ≤ 10) :
         IpInv mem c e4 e6 g4 g6 { s with host := { s.host with limit4 := limit } } q :=
       IpInvFrame.inv_frame hinv [.limit4] []

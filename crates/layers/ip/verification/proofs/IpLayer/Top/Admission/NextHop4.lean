@@ -72,12 +72,17 @@ theorem firstHop4_congr {cfg cfg' : HostConfig} {paths : HostPaths} {source dest
     have legal (router : List UInt8) : LinkBroadcastLegal b ⟨false, source, destination, tos⟩ router ↔
         LinkBroadcastLegal a ⟨false, source, destination, tos⟩ router := by
       unfold LinkBroadcastLegal linkBroadcastLegal linkBroadcastHop broadcastTo4; rw [broadcasts]
+    have stands_iff {e : RouteEntry} (found : paths.route ⟨false, source, destination, tos⟩ = some e) :
+        e.Stands b ↔ e.Stands a := by
+      have key : e.key = ⟨false, source, destination, tos⟩ := by simpa using List.find?_some found
+      unfold RouteEntry.Stands defaultGateways
+      simp only [key, routers, Bool.false_eq_true, ↓reduceIte]
     cases first with
     | onLink here => exact .onLink (onLink.trans here)
-    | cached entry remote found usable allowed =>
-      exact .cached entry (onLink.trans remote) found (fun h => usable ((replaceable _).mp h)) ((legal _).mpr allowed)
+    | cached entry remote found stands usable allowed =>
+      exact .cached entry (onLink.trans remote) found ((stands_iff found).mpr stands) (fun h => usable ((replaceable _).mp h)) ((legal _).mpr allowed)
     | byDefault _ remote noEntry listed usable allowed =>
-      exact .byDefault _ (onLink.trans remote) (fun e found => (replaceable _).mpr (noEntry e found))
+      exact .byDefault _ (onLink.trans remote) (fun e found stands => (replaceable _).mpr (noEntry e found ((stands_iff found).mp stands)))
         (by rw [defaultGateways] at listed ⊢; simpa [routers] using listed)
         (fun h => usable ((replaceable _).mp h)) ((legal _).mpr allowed)
   exact ⟨one onLink.symm routers.symm broadcasts.symm, one onLink routers broadcasts⟩
@@ -90,7 +95,7 @@ theorem nextHop4_firstHop {view : IpAdmissionView} {e6 : Addresses6} {g4 : List 
     (held : FirstHop (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
         (selectRoute4 view.tried4 destination clock) none) paths
         ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
-      ∃ next, hop4WithStatic view.config view.addresses4 view.redirect4
+      ∃ next, hop4Routed view.config view.addresses4 view.router4 view.redirect4
         (selectRoute4 view.tried4 destination clock) source destination tos = some next ∧
         hop = natBytes 4 next.val) :
     FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
@@ -101,7 +106,7 @@ theorem nextHop4_firstHop {view : IpAdmissionView} {e6 : Addresses6} {g4 : List 
     (selectRoute4 view.tried4 destination clock) none with cfgIs
   unfold IpAdmissionView.takenFrom4 IpAdmissionView.nextHop4
   cases takes : view.takes4 source with
-  | false => simpa [hostConfigTaking_none] using held
+  | false => simpa [hostConfigTaking_none, hop4Routed] using held
   | true =>
   cases holds : view.holds4 source with
   | true =>
@@ -109,7 +114,7 @@ theorem nextHop4_firstHop {view : IpAdmissionView} {e6 : Addresses6} {g4 : List 
       unfold takenDirect4
       rw [show (view.addresses4.any fun c => decide (c.address = source)) = true from holds]
       rfl
-    simpa [far, hostConfigTaking_none] using held
+    simpa [far, hostConfigTaking_none, hop4Routed] using held
   | false =>
   simp only [Bool.not_false, Bool.and_self, ↓reduceIte, Bool.true_and]
   have onLink := direct4_takingSource cfg (source := source) (destination := destination)
@@ -164,7 +169,7 @@ theorem nextHop4_firstHop_taking {view : IpAdmissionView} {e6 : Addresses6} {g4 
     (held : FirstHop (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
         (selectRoute4 view.tried4 destination clock) none) paths
         ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
-      ∃ next, hop4WithStatic view.config view.addresses4 view.redirect4
+      ∃ next, hop4Routed view.config view.addresses4 view.router4 view.redirect4
         (selectRoute4 view.tried4 destination clock) source destination tos = some next ∧
         hop = natBytes 4 next.val) :
     FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)

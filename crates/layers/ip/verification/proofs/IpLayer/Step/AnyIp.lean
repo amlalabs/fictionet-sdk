@@ -74,7 +74,7 @@ theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         mtu := hinv.sixFit.mtu }
   case base.loopback => exact hinv.loopback
   case base.gateway4 => exact hinv.gateway4
-  case base.redirStands => exact hinv.redirStands
+  case base.redirStands => exact fun set => { hinv.redirStands set with }
   case base.timeout4 => exact hinv.timeout4
   case base.timeoutHalf => exact hinv.timeoutHalf
   case base.six => exact hinv.six
@@ -112,7 +112,7 @@ theorem set_any_ip_spec
     IpLayerDropTo.native_revalidate4_answers mem hinv.memLaws set s4 table read4 fits4 tableRead now
       q.owed hinv.owed hinv.icmpCountHalf
   rw [IpLayerOwedKept.recheck4_same mem hinv.memLaws set e4 e6 g4 g6 q.paths hinv.paths read4 fits4 same4
-    hinv.routes4Empty _ hinv.owed hinv.owedOk held] at owes4
+    hinv.routes4Empty hinv.redirect_routed _ hinv.owed hinv.owedOk held] at owes4
   have v6 : after.v6 = s.host.v6 := by rw [frame4]
   have v6_len : after.v6_len = s.host.v6_len := by rw [frame4]
   have six : after.six = s.host.six := by rw [frame4]

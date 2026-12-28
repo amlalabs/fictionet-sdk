@@ -33,7 +33,7 @@ theorem ipNativeRoutedInv_header_refusal4_selected
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (f : fictionet_interface_datagrams.SendRefusal) (t : Nat) :
-    ∃ selected, NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected ∧
+    ∃ selected, NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected ∧
       IpEvolvedStep c₀ st (sendEv
         (.send4Unsent t 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf f)
           (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val)

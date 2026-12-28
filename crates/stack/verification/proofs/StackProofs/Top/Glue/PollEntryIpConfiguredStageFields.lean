@@ -147,9 +147,9 @@ theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpSt
     cases Result.ok_injective hrun
     split at took
     · obtain ⟨_, _, took⟩ := Library.bind_ok_inv took
-      cases Result.ok_injective took
-      exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      split at took <;> cases Result.ok_injective took <;>
+        exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · cases Result.ok_injective took
       exact .refl ip
   | keepRedirect4 now learned =>

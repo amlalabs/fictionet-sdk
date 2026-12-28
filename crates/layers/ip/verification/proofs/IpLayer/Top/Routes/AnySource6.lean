@@ -28,7 +28,7 @@ theorem RoutedInv.any_source6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q)
       have same := List.find?_some found
       simp only [decide_eq_true_eq] at same
       rw [same]
-    obtain ⟨nonzero, is_⟩ := inv.paths.entries6 e member six
+    obtain ⟨nonzero, is_, _⟩ := inv.paths.entries6 e member six
     refine ⟨not_not.mp fun routes => ?_, ?_⟩
     · cases six.symm.trans (entries routes e member)
     · simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, nonzero, is_]
@@ -38,19 +38,20 @@ theorem RoutedInv.any_source6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q)
       (usable : ¬ Replaceable (hostOf c e4 e6 g4 g6) q.paths true g)
       (legal : LinkBroadcastLegal (hostOf c e4 e6 g4 g6) ⟨true, other, destination, tos⟩ g) :
       OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 q.paths now ⟨true, other, destination, tos⟩ g := by
-    cases found : q.paths.route ⟨true, other, destination, tos⟩ with
-    | none => exact .byDefault g remote (by simp [found]) noStatic listed usable legal
-    | some e =>
+    by_cases stood : ∃ e, q.paths.route ⟨true, other, destination, tos⟩ = some e ∧
+        OrderedStandsAt (hostOf c e4 e6 g4 g6) r4 r6 now e
+    · obtain ⟨e, found, stands⟩ := stood
       obtain rfl := List.mem_singleton.mp ((entry found).2 ▸ listed)
-      exact .cached e remote found usable legal
+      exact .cached e remote found stands usable legal
+    · exact .byDefault g remote (fun e found stands => absurd ⟨e, found, stands⟩ stood) noStatic listed usable legal
   cases first with
   | onLink here => exact .onLink here
-  | cached e remote found usable legal =>
+  | cached e remote found _ usable legal =>
     obtain ⟨rfl, listed⟩ := entry found
     exact default_ remote (by simp [LongestPrefixRoute6]) (by simp [listed]) usable legal
   | static4 _ v4 => cases v4
   | static6 router _ remote _ matched legal =>
-    refine .static6 router rfl remote (fun _ found => ?_) matched legal
+    refine .static6 router rfl remote (fun _ found _ => ?_) matched legal
     obtain ⟨_, member, _⟩ := matched
     simp [(entry found).1] at member
   | byDefault g remote _ noStatic listed usable legal => exact default_ remote noStatic listed usable legal

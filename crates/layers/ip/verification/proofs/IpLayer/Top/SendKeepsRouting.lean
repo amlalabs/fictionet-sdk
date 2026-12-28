@@ -29,10 +29,12 @@ structure KeepsRouting (before after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : P
     extends SameRouting after { before with now := after.now } where
   six : after.six = before.six
 
-/-- What the reading of IP has of the routing: the addresses, the routes and the Redirect in force. -/
+/-- What the reading of IP has of the routing: the addresses, the routes and the Redirect in force, with
+the router in whose place it stands. -/
 def routing (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
   (host.config, (host.v4, host.v4_len), (host.v6, host.v6_len), (host.routes4, host.routes4_len, host.default4),
-    (host.routes6, host.routes6_len, host.default6), host.six, redirOf host)
+    (host.routes6, host.routes6_len, host.default6), host.six, redirOf host,
+    host.redirect4_router)
 
 local macro "same_routing" : tactic => `(tactic| exact ⟨by constructor <;> rfl, rfl⟩)
 
@@ -59,6 +61,7 @@ theorem trans (first : KeepsRouting a b) (second : KeepsRouting b c) : KeepsRout
   redirect4_dst := second.redirect4_dst.trans first.redirect4_dst
   redirect4_tos := second.redirect4_tos.trans first.redirect4_tos
   redirect4_gw := second.redirect4_gw.trans first.redirect4_gw
+  redirect4_router := second.redirect4_router.trans first.redirect4_router
   networks := second.networks.trans first.networks
   six := second.six.trans first.six
 
@@ -66,7 +69,7 @@ theorem trans (first : KeepsRouting a b) (second : KeepsRouting b c) : KeepsRout
 theorem routing (same : KeepsRouting a b) : IpLayerTop.routing b = IpLayerTop.routing a := by
   simp only [IpLayerTop.routing, redirOf, same.config, same.v4, same.v4_len, same.v6, same.v6_len, same.routes4,
     same.routes4_len, same.default4, same.routes6, same.routes6_len, same.default6, same.six, same.redirect4_set,
-    same.redirect4_src, same.redirect4_dst, same.redirect4_tos, same.redirect4_gw]
+    same.redirect4_src, same.redirect4_dst, same.redirect4_tos, same.redirect4_gw, same.redirect4_router]
 
 /-- A call that writes only what the host owes keeps the routing. -/
 theorem of_owed {x : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}

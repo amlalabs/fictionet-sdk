@@ -52,7 +52,7 @@ private theorem source_for_error4_loop_sends (reads : IpAdmissionReads mem host 
         host.icmp host.payload_max host.routes4_len host.routes6_len host.default4 host.default6 host.now
         host.last4_until host.last6_until host.routes4 host.routes6
         host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos
-        host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
+        host.redirect4_set host.redirect4_gw host.redirect4_router host.groups4_len host.groups6_len
         host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4
         host.has_pmtu6 host.ident4 host.link_mtu6 host.six
         host.acquiring4 host.pmtu4 host.address_limits host.route_limits destination source
@@ -114,7 +114,7 @@ theorem IpAdmissionReads.source_for_error4_run (reads : IpAdmissionReads mem hos
         host.icmp host.payload_max host.routes4_len host.routes6_len host.default4 host.default6 host.now
         host.last4_until host.last6_until host.routes4 host.routes6
         host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos
-        host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
+        host.redirect4_set host.redirect4_gw host.redirect4_router host.groups4_len host.groups6_len
         host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4
         host.has_pmtu6 host.ident4 host.link_mtu6 host.six
         host.acquiring4 host.pmtu4 host.address_limits host.route_limits destination source
@@ -159,7 +159,7 @@ private theorem source_for_error4_loop_silent (reads : IpAdmissionReads mem host
         host.icmp host.payload_max host.routes4_len host.routes6_len host.default4 host.default6 host.now
         host.last4_until host.last6_until host.routes4 host.routes6
         host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos
-        host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
+        host.redirect4_set host.redirect4_gw host.redirect4_router host.groups4_len host.groups6_len
         host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4
         host.has_pmtu6 host.ident4 host.link_mtu6 host.six
         host.acquiring4 host.pmtu4 host.address_limits host.route_limits destination source

@@ -63,13 +63,13 @@ theorem DefaultRoutes4.step (routes : DefaultRoutes4 st) (stored : ReasmNoRedire
   exact routes.learned entry (ipNativeRoutedStep_route4 stored plain quiet step entry member four) four
 
 /-- With no Redirect in force, the IPv4 routes the host remembers are those by the default router. -/
-theorem _root_.IpLayerTop.RoutedPaths.default4 {c : Config} {redirect : Option (U32 × U32 × U8 × U32)} {q : Whole.State}
-    {r4 : List routes.Route4} (paths : RoutedPaths c redirect q.paths) (fresh : r4 = [] ∨ NoStaleRoute4 redirect q.paths)
+theorem _root_.IpLayerTop.RoutedPaths.default4 {c : Config} {redirect : Option (U32 × U32 × U8 × U32)} {own : U32}
+    {q : Whole.State} {r4 : List routes.Route4} (paths : RoutedPaths c redirect own q.paths) (fresh : r4 = [] ∨ NoStaleRoute4 redirect q.paths)
     (none_ : redirect = none) (routes : st.tried4 = r4) (router : c.gateway4 = st.gateway4)
     (gateway : q.gateway4 = RfcFormIpReading.ipGateway4 c.gateway4) : DefaultRoutes4 { st with q := q } := by
   subst none_ routes
   refine ⟨router ▸ gateway, fun entry member four => ?_⟩
-  rcases paths.entries4 entry member four with ⟨_, _, _, _, learned, _⟩ | ⟨some_, by_⟩
+  rcases paths.entries4 entry member four with ⟨_, _, _, _, learned, _⟩ | ⟨some_, by_, _⟩
   · cases learned
   · refine ⟨triedOrder_eq_nil.mp (fresh.resolve_right fun fresh => ?_), router ▸ some_, router ▸ by_⟩
     obtain ⟨_, _, _, _, learned, _⟩ := fresh entry member four

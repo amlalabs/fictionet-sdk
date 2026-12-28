@@ -191,15 +191,17 @@ theorem hostView_arrives_noRoutes {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
     triedOrder_nil, selectRoute4_nil]
 
 /-- Without static routes a next hop is on-link, by a Redirect or by the default router. -/
-theorem hostView_nextHop4_noRoutes {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (clock : U64) (source destination : U32)
-    (tos : U8) : (hostView c e4 e6 [] r6 host).nextHop4 clock source destination tos =
+theorem hostView_nextHop4_noRoutes {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (routed : host.redirect4_set = true → staticOrDefault4 c e4 none = some host.redirect4_router) (clock : U64)
+    (source destination : U32) (tos : U8) : (hostView c e4 e6 [] r6 host).nextHop4 clock source destination tos =
       hop4For c e4 (redirOf host) source destination tos := by
   simp only [IpAdmissionView.nextHop4, IpAdmissionView.takes4, IpAdmissionView.tried4, hostView, triedOrder_nil,
     selectRoute4_nil, Option.any_none, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-  rfl
+  exact hop4Routed_of_routed (redirOf_none_or routed)
 
 /-- The rule for a host without static routes: the end brings no error. -/
 theorem Quiet4.quoteSilent (pathsInv : PathsInv c (redirOf s.host) q.paths) (usable : RedirUsable e4 c (redirOf s.host))
+    (routed : s.host.redirect4_set = true → staticOrDefault4 c e4 none = some s.host.redirect4_router)
     {z : Zero} (destined : destined4 (hostOf c e4 e6 g4 g6) (destination4 z.header) = true)
     (quiet : Quiet4 (hostOf c e4 e6 g4 g6) (hostView c e4 e6 [] r6 s.host) z) :
     expireReasm4QuoteSilent (hostOf c e4 e6 g4 g6) q.paths z := by
@@ -219,7 +221,7 @@ theorem Quiet4.quoteSilent (pathsInv : PathsInv c (redirOf s.host) q.paths) (usa
       rw [hostView_arrives_noRoutes] at both
       exact both.resolve_right fun no => by cases no
     have none_ := silent from_ (.inr own)
-    rw [hostView_nextHop4_noRoutes] at none_
+    rw [hostView_nextHop4_noRoutes routed] at none_
     unfold Whole.key4Datagram
     rw [response.fields.dst_eq]
     exact no_firstHop4_any_tos c e4 e6 g4 g6 _ q.paths pathsInv usable from_ _ 0#u8 none_ _

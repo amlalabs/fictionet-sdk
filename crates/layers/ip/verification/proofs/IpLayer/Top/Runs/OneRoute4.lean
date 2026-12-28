@@ -50,13 +50,14 @@ theorem Keeps4.next_hop (one : Keeps4 route a) (two : Keeps4 route b) {r4 : List
   have failed := one.replaceable (cfg := cfg) two
   cases first with
   | onLink here => exact .onLink here
-  | cached e remote is usable legal => exact .cached e remote (found ▸ is) (mt (failed _ _).mpr usable) legal
+  | cached e remote is stands usable legal =>
+    exact .cached e remote (found ▸ is) stands (mt (failed _ _).mpr usable) legal
   | static4 nh v4 remote none_ matched legal =>
-    exact .static4 nh v4 remote (fun e is => (failed _ _).mp (none_ e (found ▸ is))) matched legal
+    exact .static4 nh v4 remote (fun e is stands => (failed _ _).mp (none_ e (found ▸ is) stands)) matched legal
   | static6 gw v6 remote none_ matched legal =>
-    exact .static6 gw v6 remote (fun e is => (failed _ _).mp (none_ e (found ▸ is))) matched legal
+    exact .static6 gw v6 remote (fun e is stands => (failed _ _).mp (none_ e (found ▸ is) stands)) matched legal
   | byDefault _ remote none_ noStatic listed usable legal =>
-    exact .byDefault _ remote (fun e is => (failed _ _).mp (none_ e (found ▸ is))) noStatic listed
+    exact .byDefault _ remote (fun e is stands => (failed _ _).mp (none_ e (found ▸ is) stands)) noStatic listed
       (mt (failed _ _).mpr usable) legal
 
 private theorem Keeps4.first (one : Keeps4 route a) (two : Keeps4 route b) (first : FirstHop cfg a k hop) : FirstHop cfg b k hop := by
@@ -64,9 +65,10 @@ private theorem Keeps4.first (one : Keeps4 route a) (two : Keeps4 route b) (firs
   have failed := one.replaceable (cfg := cfg) two
   cases first with
   | onLink here => exact .onLink here
-  | cached e remote is usable legal => exact .cached e remote (found ▸ is) (mt (failed _ _).mpr usable) legal
+  | cached e remote is stands usable legal =>
+    exact .cached e remote (found ▸ is) stands (mt (failed _ _).mpr usable) legal
   | byDefault _ remote none_ listed usable legal =>
-    exact .byDefault _ remote (fun e is => (failed _ _).mp (none_ e (found ▸ is))) listed
+    exact .byDefault _ remote (fun e is stands => (failed _ _).mp (none_ e (found ▸ is) stands)) listed
       (mt (failed _ _).mpr usable) legal
 
 /-- Both keep one route, and the same. -/
@@ -78,15 +80,18 @@ theorem SameRoute4.of_same (same : SameRoute4 a b) (one : SameRouting a a') (two
 
 private theorem redirect_followed4 {sender g : List UInt8} (keeps : Keeps4 route st)
     (good : RedirectAcceptable4 cfg st sender k g) (kept : RedirectKept4 cfg ipChoices st sender k g st') :
-    Keeps4 (some ⟨k, g⟩) st' where
-  entry e := by
-    obtain ⟨found, others, -⟩ := kept.1.1 good
-    refine ⟨fun inside => ?_, fun is => by cases is; exact List.mem_of_find?_eq_some found⟩
+    ∃ own, MarkedFor cfg st sender k own ∧ Keeps4 (some ⟨k, g, some own⟩) st' := by
+  obtain ⟨⟨own, marked, found, _⟩, failed, _⟩ := kept.1.1 good
+  have four (e : RouteEntry) (inside : e ∈ st'.routes) : e.key.ipv6 = false := by
+    obtain ⟨_, _, _, others⟩ := (kept.1.1 good).1
     rcases others e inside with old | rfl
-    · rw [kept.2 rfl good e inside (keeps.four e ((keeps.entry e).mp old))]
-    · rfl
-  four e is := by cases is; exact good.1
-  alive := (kept.1.1 good).2.2.1.trans keeps.alive
+    · exact keeps.four e ((keeps.entry e).mp old)
+    · exact good.1
+  exact ⟨own, marked, {
+    entry := fun e => ⟨fun inside => found.symm.trans (kept.2 rfl good e inside (four e inside)),
+      fun is => by cases is; exact List.mem_of_find?_eq_some found⟩
+    four := fun e is => by cases is; exact good.1
+    alive := failed.trans keeps.alive }⟩
 
 /-- Two such hosts treat a Redirect alike. -/
 private theorem SameRoute4.redirect (same : SameRoute4 a b) {sender g : List UInt8}
@@ -97,7 +102,12 @@ private theorem SameRoute4.redirect (same : SameRoute4 a b) {sender g : List UIn
       RedirectAcceptable4 cfg y sender k g :=
     ⟨good.1, good.2.1, good.2.2.1, hx.first hy good.2.2.2.1, good.2.2.2.2⟩
   by_cases good : RedirectAcceptable4 cfg a sender k g
-  · exact ⟨_, redirect_followed4 keepsA good one, redirect_followed4 keepsB (moves keepsA keepsB good) two⟩
+  · obtain ⟨own, marked, keepsA'⟩ := redirect_followed4 keepsA good one
+    obtain ⟨own', marked', keepsB'⟩ := redirect_followed4 keepsB (moves keepsA keepsB good) two
+    unfold MarkedFor at marked'
+    rw [← keepsA.find.trans keepsB.find.symm] at marked'
+    cases MarkedFor.unique marked marked'
+    exact ⟨_, keepsA', keepsB'⟩
   · rw [one.1.2 good, two.1.2 (mt (moves keepsB keepsA) good)]
     exact ⟨route, keepsA, keepsB⟩
 
@@ -218,8 +228,8 @@ private theorem setting_routing {ev : IpSettingEv} (step : IpEvolvedStep c₀ s 
   | group => obtain ⟨_, _, _, rfl⟩ := step; exact .refl _
   | timeout _ ok => obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step; cases ok <;> exact .refl _
 
-private theorem Keeps4.of_redirect (redirect : Option (U32 × U32 × U8 × U32)) (alive : st.failed = []) :
-    Keeps4 (redirectRoutes redirect).head? { st with routes := redirectRoutes redirect } where
+private theorem Keeps4.of_redirect (router : U32) (redirect : Option (U32 × U32 × U8 × U32)) (alive : st.failed = []) :
+    Keeps4 (redirectRoutes router redirect).head? { st with routes := redirectRoutes router redirect } where
   entry e := by cases redirect <;> simp [redirectRoutes, eq_comm]
   four e is := by cases redirect <;> cases is; rfl
   alive := alive
@@ -270,7 +280,7 @@ private theorem SameRoute4.evolved {ev : IpEvolvedEv} (same : SameRoute4 s.q.pat
     obtain ⟨-, rfl⟩ := two
     obtain ⟨_, one, two⟩ := same
     simp only [IpCommit.state, host.settings, host.gateway4, host.addrs4, host.tried4]
-    exact ⟨_, .of_redirect _ one.alive, .of_redirect _ two.alive⟩
+    exact ⟨_, .of_redirect _ _ one.alive, .of_redirect _ _ two.alive⟩
   | setting ev => exact same.of_same (setting_routing one) (setting_routing two)
   | configuredOut => obtain ⟨_, _, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, _, rfl⟩ := two; exact same
   | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, rfl⟩ := two; exact same

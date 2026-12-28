@@ -197,7 +197,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
         route_limits := (layout.routes4, layout.routes6),
         last4 := (0#u32, none), last6 := (0#u128, 0#u128, none),
         last4_until := core.num.U64.MAX, last6_until := core.num.U64.MAX,
-        redirect4_set := false, redirect4_gw := 0#u32,
+        redirect4_set := false, redirect4_gw := 0#u32, redirect4_router := 0#u32,
         payload_max := (p4.1, p6.2),
         six := { NO_CONFIGURED6 with gateway := cfg.gateway6, changes := 1#u64 } }
       deferred_at := core.num.U64.MAX
@@ -265,7 +265,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       paths := by
         have hRedir : redirOf s.host = none := by rw [hsEq]; rfl
         rw [hRedir]
-        exact RoutedPaths.of_pathsInv <| pathsInv_initial cfg q₀.paths
+        exact .of_pathsInv (own := .inl rfl) <| pathsInv_initial cfg q₀.paths
           (initialWholeState_initial (slots := s.reasm.count.val) (ring := s.host.icmp.count.val)
             (pmtu4 := s.host.path_mtu_entries.1.val) (pmtu6 := s.host.path_mtu_entries.2.val)
             (arenaData4 := some s.reasm.data_max.val) (six := RfcFormIpReading.ipSixOf 0#u128 [])

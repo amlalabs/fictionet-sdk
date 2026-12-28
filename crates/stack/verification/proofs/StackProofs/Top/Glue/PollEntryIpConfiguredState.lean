@@ -17,8 +17,8 @@ namespace StackGlue.Poll
 
 /-- A configuration keeps the clause: only the Redirect's own entry is left. -/
 theorem _root_.IpLayerTop.RoutedPaths.configured {c c' : Config} {before after : Option (U32 × U32 × U8 × U32)}
-    {paths : HostPaths} (h : RoutedPaths c before paths) (mtu : c'.mtu = c.mtu) :
-    RoutedPaths c' after { paths with routes := redirectRoutes after } where
+    {was router : U32} {paths : HostPaths} (h : RoutedPaths c before was paths) (mtu : c'.mtu = c.mtu) :
+    RoutedPaths c' after router { paths with routes := redirectRoutes router after } where
   failed := h.failed
   learned := by rw [mtu]; exact h.learned
   entries6 := fun e he v6 => by
@@ -32,7 +32,7 @@ theorem _root_.IpLayerTop.RoutedPaths.configured {c c' : Config} {before after :
     | some r =>
       simp only [redirectRoutes, Option.map_some, Option.toList_some, List.mem_singleton] at he
       subst he
-      exact .inl ⟨r.1, r.2.1, r.2.2.1, r.2.2.2, rfl, rfl, rfl⟩
+      exact .inl ⟨r.1, r.2.1, r.2.2.1, r.2.2.2, rfl, rfl, rfl, rfl⟩
   inForce := fun rs rd rt rg hr => by subst hr; simp [redirectRoutes, HostPaths.route]
 
 /-- The RFC state's IPv6 addresses are those of the native table, and IP holds the ones

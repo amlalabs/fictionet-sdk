@@ -5,6 +5,7 @@
 //! sent it and its gateway is on a connected network.
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::Route;
 use fictionet_net::UdpSocket;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
@@ -12,7 +13,7 @@ use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::held::{CHANGES, Change, apply, start};
 use super::{
-    Family, Host, ICMP, ICMP6, OWN, R1, R2, TCP, UDP, V4, V6, both, cidr, default_route, far,
+    Family, Host, ICMP, ICMP6, OWN, PEER, R1, R2, TCP, UDP, V4, V6, both, cidr, default_route, far,
     frame, near, octets, read, route,
 };
 
@@ -291,4 +292,51 @@ fn new_tos_frees_a_waiting_syn<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>
 #[test]
 fn poll_at_says_now_when_another_tos_gives_a_waiting_syn_another_hop() {
     both!(new_tos_frees_a_waiting_syn());
+}
+
+/// `R1`'s route to the far network ends at 5000 ms, after a Redirect from
+/// `R1` to `R2` was followed. `left` are the routes that stay, and `next`
+/// the router the path then goes through. With `set_again` the program sets
+/// the same routes once more after the end.
+fn redirect_ends_with_its_route<TM: TcpMemory, UM: UdpMemory>(
+    mut h: Host<TM, UM>,
+    left: &[Route],
+    next: Option<u8>,
+    set_again: bool,
+) {
+    let mut routes = left.to_vec();
+    routes.push(Route {
+        expires_at: Some(Instant::from_millis(5000)),
+        ..route(V4, R1)
+    });
+    h.addresses(&[cidr(V6, OWN), cidr(V4, OWN)]);
+    h.routes(&routes);
+    h.run(3000);
+    let u = redirected(&mut h, near(V4, R2));
+    assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2, "followed");
+    h.run(3000);
+    if set_again {
+        h.routes(&routes);
+    }
+    let station = send(&mut h, &u, V4, 100).map(|sent| sent.0);
+    assert_eq!(station, next, "a datagram, routes set again: {set_again}");
+    h.sent.clear();
+    let _waiting = h.net.connect(Endpoint::new(far(V4), 80), 49152).unwrap();
+    h.run(20);
+    let syn = h.sent.iter().find(|s| s.protocol == TCP);
+    assert_eq!(syn.map(|s| s.station), next, "a SYN");
+}
+
+/// A Redirect names another router in the place of one a route gave: once
+/// that route has ended, the path goes by the routes left.
+#[test]
+fn a_redirect_ends_with_the_route_it_was_taken_for() {
+    for set_again in [false, true] {
+        both!(redirect_ends_with_its_route(&[], None, set_again));
+        both!(redirect_ends_with_its_route(
+            &[default_route(V4, PEER)],
+            Some(PEER),
+            set_again
+        ));
+    }
 }

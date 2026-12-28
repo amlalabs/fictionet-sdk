@@ -31,6 +31,7 @@ def hostView (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.
   routes4 := r4
   routes6 := r6
   redirect4 := redirOf host
+  router4 := host.redirect4_router
   stored := host.now
 
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c c₀ : Config} {e4 : List Cidr4} {e6 : Addresses6}
@@ -54,7 +55,7 @@ theorem RoutedInv.reads (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
   obtain ⟨a6, run6, fits6, is6⟩ := inv.addr6
   obtain ⟨t4, table4, _, rows4⟩ := inv.routes4Take
   obtain ⟨t6, table6, _, rows6⟩ := inv.routes6Take
-  exact ⟨inv.cfgEq.symm, rfl, rfl, ⟨a4, run4, fits4, is4.symm⟩,
+  exact ⟨inv.cfgEq.symm, rfl, rfl, rfl, ⟨a4, run4, fits4, is4.symm⟩,
     ⟨a6, run6, fits6, congrArg₂ Addresses6.mk is6.symm inv.six.networks⟩,
         ⟨t4, table4, (inv.tried4 _).trans rows4.symm⟩, ⟨t6, table6, (inv.tried6 _).trans rows6.symm⟩⟩
 
@@ -62,8 +63,8 @@ theorem RoutedInv.reads (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
 theorem RoutedInv.view_eq (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {view : IpAdmissionView}
     (reads : IpAdmissionReads mem s.host view) :
     view.inOrder = hostView c e4 e6 r4 r6 s.host := by
-  obtain ⟨config, stored, redirect, ⟨_, a4, _, is4⟩, ⟨_, a6, _, is6⟩, ⟨_, t4, rows4⟩, ⟨_, t6, rows6⟩⟩ := reads
-  obtain ⟨config', stored', redirect', ⟨_, a4', _, is4'⟩, ⟨_, a6', _, is6'⟩, ⟨_, t4', rows4'⟩, ⟨_, t6', rows6'⟩⟩ :=
+  obtain ⟨config, stored, redirect, router, ⟨_, a4, _, is4⟩, ⟨_, a6, _, is6⟩, ⟨_, t4, rows4⟩, ⟨_, t6, rows6⟩⟩ := reads
+  obtain ⟨config', stored', redirect', router', ⟨_, a4', _, is4'⟩, ⟨_, a6', _, is6'⟩, ⟨_, t4', rows4'⟩, ⟨_, t6', rows6'⟩⟩ :=
     inv.reads
   cases Library.ok_inj (a4.symm.trans a4')
   cases Library.ok_inj (a6.symm.trans a6')
@@ -71,7 +72,8 @@ theorem RoutedInv.view_eq (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {view : 
   cases Library.ok_inj (t6.symm.trans t6')
   cases view
   exact (IpAdmissionView.mk.injEq ..).mpr ⟨config.trans config'.symm, is4.trans is4'.symm, is6.trans is6'.symm,
-    (rows4.trans rows4'.symm).trans (inv.tried4 _), (rows6.trans rows6'.symm).trans (inv.tried6 _), rfl, rfl, redirect.trans redirect'.symm, stored.trans stored'.symm⟩
+    (rows4.trans rows4'.symm).trans (inv.tried4 _), (rows6.trans rows6'.symm).trans (inv.tried6 _), rfl, rfl,
+    redirect.trans redirect'.symm, router.trans router'.symm, stored.trans stored'.symm⟩
 
 /-- The host with the router its routes give for `source`, and with the destination it takes in for a datagram from
 there among its own. -/
@@ -99,7 +101,7 @@ theorem RoutedInv.first_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     ∃ next, (hostView c e4 e6 r4 r6 s.host).nextHop4 s.host.now from_ source tos = some next ∧
       hop = natBytes 4 next.val := by
   set view := hostView c e4 e6 r4 r6 s.host with viewIs
-  have held := firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed (e6 := e6) (g4 := g4) (g6 := g6) inv.paths
+  have held := firstHop_hostConfigWithStatic_iff_hop4Routed (e6 := e6) (g4 := g4) (g6 := g6) inv.paths
     (redirUnicast_of_host inv.redirGateway) fresh (selectRoute4 r4 source s.host.now) (fun none_ => by rw [none_]; rfl)
     from_ source tos hop
   rw [← inv.tried4 s.host, ← viewIs] at held ⊢

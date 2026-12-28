@@ -85,6 +85,7 @@ theorem IpNativeEvolvedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
       cfgOk := hCfgOk'
       pmax := { inv.pmax with }
       addr6 := ⟨s6', hRef6, hLe6, hTake6⟩
+      redirGateway := fun set => { inv.redirGateway set with }
       routeCache := ⟨inv.routeCache.last4_empty, fun _ _ _ h => by cases h⟩
       owed := howes
       icmpCountHalf := by

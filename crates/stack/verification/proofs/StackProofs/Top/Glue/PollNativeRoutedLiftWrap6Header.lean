@@ -28,7 +28,7 @@ theorem firstHop6_provisional_of_routed
     FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected)
       (staticRoutePathView q.paths (redirOf s.host) true) ⟨true, src, natBytes 16 dst.val, tos⟩
       (natBytes 16 hop.val) := by
-  have noRoutes : RoutedPaths c none { q.paths with routes := [] } := inv.toEvolvedCleared.paths
+  have noRoutes : RoutedPaths c none s.host.redirect4_router { q.paths with routes := [] } := inv.toEvolvedCleared.paths
   have first := ipv6_provisionalFirstHop_of_hop6Of (e4 := e4) (g4 := g4) (g6 := g6)
     (src := src) (tos := tos) noRoutes native
   generalize natBytes 16 hop.val = bytes at first ⊢
@@ -45,7 +45,7 @@ theorem firstHop6_provisional_of_routed
         | some value =>
           obtain ⟨a, b, t, g⟩ := value
           simp only [activeRedirect, slot, Option.map_some, Option.some.injEq] at redirect
-          have family : kept.key.ipv6 = false := by rw [← redirect]; rfl
+          have family : kept.1.ipv6 = false := (congrArg (·.1.ipv6) redirect).symm
           rw [same] at family
           cases family)
     rw [miss] at found

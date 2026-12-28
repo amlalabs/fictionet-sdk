@@ -25,6 +25,7 @@ def ipAdmissionView (host : StackDifftest.StackHost R MB) : IpAdmissionView wher
   default4 := host.default4.val
   default6 := host.default6.val
   redirect4 := redirOf host
+  router4 := host.redirect4_router
   stored := host.now
 
 /-- The addresses the view has, by the host's own tables. -/

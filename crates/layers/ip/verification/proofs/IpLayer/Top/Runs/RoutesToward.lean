@@ -79,7 +79,9 @@ theorem answer4_toward {ch : Choices} {now : Nat} {p : List UInt8} {link : Stack
       split at is
       · rw [is.2]; exact routes
       · obtain ⟨-, ⟨taken, refused⟩, -⟩ := is
-        exact (Classical.em _).elim (fun right => routes.after (taken right).2.1 fun four => .inr (named four.symm _))
+        exact (Classical.em _).elim (fun right =>
+            have ⟨⟨_, _, _, added⟩, _⟩ := taken right
+            routes.after added fun four => .inr (named four.symm _))
           fun wrong => refused wrong ▸ routes
       · obtain ⟨-, is⟩ := is
         have same : paths'.routes = paths.routes := by unfold TooBigReceived4 PathUpdated at is; grind

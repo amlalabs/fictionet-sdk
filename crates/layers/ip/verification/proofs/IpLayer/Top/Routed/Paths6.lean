@@ -14,9 +14,9 @@ namespace IpLayerTop
 
 /-- Dropping the cached IPv6 routes keeps the clause, for any IPv6 router. -/
 theorem RoutedPaths.strip6 {c c' : Config} (router : c'.gateway4 = c.gateway4)
-    (mtu : c'.mtu = c.mtu) {redirect : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
-    (h : RoutedPaths c redirect paths) :
-    RoutedPaths c' redirect (IpLayerReconfig.strip6 paths) where
+    (mtu : c'.mtu = c.mtu) {redirect : Option (U32 × U32 × U8 × U32)} {own : U32} {paths : HostPaths}
+    (h : RoutedPaths c redirect own paths) :
+    RoutedPaths c' redirect own (IpLayerReconfig.strip6 paths) where
   failed := h.failed
   learned := by rw [mtu]; exact h.learned
   entries6 e he six := by
@@ -29,6 +29,14 @@ theorem RoutedPaths.strip6 {c c' : Config} (router : c'.gateway4 = c.gateway4)
   inForce rs rd rt rg hr := by
     rw [strip6_route _ _ rfl]
     exact h.inForce rs rd rt rg hr
+
+/-- An IPv6 path has the default router for its entry, by no Redirect. -/
+theorem RoutedPaths.entry6 {c : Config} {redirect : Option (U32 × U32 × U8 × U32)} {own : U32} {paths : HostPaths}
+    (h : RoutedPaths c redirect own paths) {k : PathKey} {e : RouteEntry} (six : k.ipv6 = true)
+    (found : paths.route k = some e) : c.gateway6 ≠ 0#u128 ∧ e = ⟨k, natBytes 16 c.gateway6.val, none⟩ := by
+  have key : e.key = k := by simpa using List.find?_some found
+  obtain ⟨some_, goes, plain⟩ := h.entries6 e (List.mem_of_find?_eq_some found) (key ▸ six)
+  exact ⟨some_, by cases e; simp_all⟩
 
 /-- The path table without its IPv4 entries. -/
 def only6 (paths : HostPaths) : HostPaths :=
@@ -53,19 +61,19 @@ private theorem firstHop_only6 {cfg : HostConfig} {paths : HostPaths} {k : PathK
   · intro h
     cases h with
     | onLink here => exact .onLink here
-    | cached e remote found usable legal => exact .cached e remote (route ▸ found) usable legal
+    | cached e remote found stands usable legal => exact .cached e remote (route ▸ found) stands usable legal
     | byDefault _ remote noEntry listed usable legal =>
       exact .byDefault _ remote (fun e he => noEntry e (route.trans he)) listed usable legal
   · intro h
     cases h with
     | onLink here => exact .onLink here
-    | cached e remote found usable legal => exact .cached e remote (route.trans found) usable legal
+    | cached e remote found stands usable legal => exact .cached e remote (route.trans found) stands usable legal
     | byDefault _ remote noEntry listed usable legal =>
       exact .byDefault _ remote (fun e he => noEntry e (route ▸ he)) listed usable legal
 
 /-- `firstHop6_of_hop6` from `RoutedPaths`: an IPv6 first hop reads no IPv4 entry. -/
-theorem RoutedPaths.firstHop6 {c : Config} {redirect : Option (U32 × U32 × U8 × U32)}
-    {paths : HostPaths} (h : RoutedPaths c redirect paths)
+theorem RoutedPaths.firstHop6 {c : Config} {redirect : Option (U32 × U32 × U8 × U32)} {own : U32}
+    {paths : HostPaths} (h : RoutedPaths c redirect own paths)
     (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (src : List UInt8) (dst : U128) (tos : Nat) :
     match hop6Of c.gateway6 e6 dst with

@@ -95,7 +95,7 @@ theorem ipRelWithCompletion_set_gateway4
     {log : List Whole.Ev} {calls : List IpEvWithCompletion}
     (configured : HostsOf hosts c₀ e4 g4 g6)
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct ip log calls)
-    (now : U64) (g : U32) (learned : Option (U32 × U32 × U8 × U32 × Option U32)) :
+    (now : U64) (g : U32) (learned : Option (U32 × U32 × U8 × U32 × U32)) :
     ∃ written, (ipTotalApi mem).call ip now (.gateway4 g learned) = ok (.inr (), written) ∧
       IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct written
         (log ++ [.setGateway4 (ipGateway4 g) (learned.map ipTakenRedirect)])
