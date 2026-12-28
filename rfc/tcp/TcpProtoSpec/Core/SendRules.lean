@@ -398,11 +398,11 @@ def emptySeq (a : Agreed) (p : List Event) : UInt32 :=
   let st := sndState a p
   if st.synAcked && adoptedZero a p then st.una else st.nxt
 
-/-- A zero-window probe judged on the effective window (RFC 9293 §3.8.6.1):
-one octet, or the FIN alone, at SND.UNA, sent while the effective width is 0. -/
+/-- Text or a FIN at SND.UNA, sent while the effective width is 0, asks for the
+window as a probe does (RFC 9293 §3.8.6.1), whatever its length: an ACK before
+it is no answer to it. -/
 def isEffProbe (a : Agreed) (tr : List Event) (s : Segment) : Bool :=
-  (s.data.length == 1 || (s.data.length == 0 && s.header.flags.fin)) &&
-    s.firstDataSeq == (sndState a tr).una && adoptedZero a tr
+  (s.data.length != 0 || s.header.flags.fin) && s.firstDataSeq == (sndState a tr).una && adoptedZero a tr
 
 /-- A processed ACK after which the effective send window is open, its width
 above 0 (`adoptedZero` false), with `pre` the log before it. The probes of a
