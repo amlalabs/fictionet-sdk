@@ -39,7 +39,7 @@ theorem allowed_resolution_snoc {log : List (CallsEv Message)} (resolution : Res
     rw [toHostLog_append]
     exact List.append_nil _
   refine ⟨?_, ⟨owed, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
-  · rwa [hostSame]
+  · exact allowedReading_append endpoint rfl
   · unfold owedState at owedBefore ⊢
     rw [owedFrom_append, owedBefore]
     rfl

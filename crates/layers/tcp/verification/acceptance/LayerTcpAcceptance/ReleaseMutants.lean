@@ -110,9 +110,7 @@ theorem dropped_arrival_refused : ¬ ReleaseWith dropsArrivals Tcp.settle := by
   have start := start topHost (Library.ok_inj (given.symm.trans top_starts))
   have calls_fresh : (tcpHostFormStrict topConfig.receive_bytes 0#u32 topInit.key none
       (SettledBefore [])).Recoverable [] 0 :=
-    recoverable_of_hostFinished HostForm.form_finished_nil rfl rfl List.Pairwise.nil
-      (fun _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ h => by cases h)
-      (fun _ _ h => by cases h) hostReceiveRefusedOk_nil 0
+    tcp_recoverable_empty
   have fresh : (tcpForm topInit.config topInit.key topInit.cookieKey topInit.deviceMtu.val).Recoverable
       [] 0 :=
     (settle_recoverable_iff settleFlushTimeOk_nil 0).mpr

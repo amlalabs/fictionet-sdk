@@ -1,4 +1,4 @@
-import RfcFormTcpCalls
+import RfcFormTcpCalls.AtEach
 import RfcFormTcpHost.Facts4
 import RfcFormTcp.Theorems
 
@@ -10,13 +10,6 @@ namespace HostCalls
 open HostForm
 
 variable {Message : Type}
-
-theorem toHostLog_append (l₁ l₂ : List (CallsEv Message)) :
-    toHostLog (l₁ ++ l₂) = toHostLog l₁ ++ toHostLog l₂ := by
-  induction l₁ with
-  | nil => rfl
-  | cons e rest ih =>
-    cases e <;> simp [toHostLog, ih, List.append_assoc]
 
 theorem owedFrom_append (st : OwedState) (l₁ l₂ : List (CallsEv Message)) :
     owedFrom st (l₁ ++ l₂) = (owedFrom st l₁).bind (fun st' => owedFrom st' l₂) := by
@@ -166,6 +159,18 @@ def CallsEv.sizeQuiet : CallsEv Message → Bool
   | .unsentSeg _ _ _ _ _ lost => lost
   | _ => true
 
+/-- Nor is it a refused segment that is kept. -/
+theorem CallsEv.not_kept_of_quiet {e : CallsEv Message} (quiet : e.sizeQuiet = true) (nm : Nat)
+    (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore) (reason : IpRefusal) :
+    e ≠ .unsentSeg nm pair tx more reason false := by
+  rintro rfl
+  cases reason <;> cases quiet
+
+theorem quiet_keeps_none {d : List (CallsEv Message)} (quiet : ∀ e ∈ d, e.sizeQuiet = true) (nm : Nat)
+    (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore) (reason : IpRefusal) :
+    .unsentSeg nm pair tx more reason false ∉ d :=
+  fun inside => CallsEv.not_kept_of_quiet (quiet _ inside) _ _ _ _ _ rfl
+
 /-- An event that takes nothing from below is no size refusal. -/
 theorem CallsEv.sizeQuiet_of_below_nil {e : CallsEv Message} (h : CallsEv.below e = []) :
     e.sizeQuiet = true := by
@@ -183,6 +188,14 @@ theorem sizeRefusalOk_of_quiet {lcfg : LocalConfig} {cs : Nat → List (Inc Mess
     cases lost <;> rcases reason with (_ | _ | _ | _) | _ | _ <;> simp_all [CallsEv.sizeQuiet, sizeRefusalOk]
   | _ => trivial
 
+/-- What `PathLimitOk` asks of one event. -/
+theorem pathLimitOk_iff {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfg : EndpointConfig} {l : List (CallsEv Message)} {cookies : Option Cookie.Tag} :
+    PathLimitOk cfgOf secret tolPpm cfg l cookies ↔
+      AtEach (fun pre x => ∀ cs, HostReads cfgOf secret tolPpm cfg pre cs cookies →
+        sizeRefusalOk (cfgOf secret) cs pre x) l :=
+  Iff.rfl
+
 /-- `PathLimitOk` extends by events each of which is a lawful size refusal
 under every reading of every log before it. -/
 theorem pathLimitOk_append_sized {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
@@ -190,14 +203,8 @@ theorem pathLimitOk_append_sized {Secret : Type} {cfgOf : Secret → LocalConfig
     (h : PathLimitOk cfgOf secret tolPpm cfg l cookies)
     (hd : ∀ x ∈ d, ∀ (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)),
       sizeRefusalOk (cfgOf secret) cs pre x) :
-    PathLimitOk cfgOf secret tolPpm cfg (l ++ d) cookies := by
-  intro i x hi cs hr
-  by_cases hlt : i < l.length
-  · rw [List.getElem?_append_left hlt] at hi
-    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hr ⊢
-    exact h i x hi cs hr
-  · rw [List.getElem?_append_right (by omega)] at hi
-    exact hd x (List.mem_of_getElem? hi) cs _
+    PathLimitOk cfgOf secret tolPpm cfg (l ++ d) cookies :=
+  pathLimitOk_iff.mpr ((pathLimitOk_iff.mp h).append fun x inside pre cs _ => hd x inside cs pre)
 
 theorem pathLimitOk_append {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l d : List (CallsEv Message)} {cookies : Option Cookie.Tag}
@@ -243,20 +250,15 @@ theorem hostReceiveRefusedOk_nil {settled : Nat → Nat → Prop} :
 theorem pathLimitOk_prefix {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l d : List (CallsEv Message)} {cookies : Option Cookie.Tag}
     (h : PathLimitOk cfgOf secret tolPpm cfg (l ++ d) cookies) :
-    PathLimitOk cfgOf secret tolPpm cfg l cookies := by
-  intro i x hi cs hr
-  have hlt : i < l.length := (List.getElem?_eq_some_iff.mp hi).1
-  have hi' : (l ++ d)[i]? = some x := by rw [List.getElem?_append_left hlt]; exact hi
-  have ht : (l ++ d).take i = l.take i := List.take_append_of_le_length (Nat.le_of_lt hlt)
-  have := h i x hi' cs (by rwa [ht])
-  rwa [ht] at this
+    PathLimitOk cfgOf secret tolPpm cfg l cookies :=
+  pathLimitOk_iff.mpr (pathLimitOk_iff.mp h).of_prefix
 
 /-- `sizeRefusalOk` reads the log before the event only record by record. -/
 theorem sizeRefusalOk_congr {lcfg : LocalConfig} {cs : Nat → List (Inc Message)}
     {p q : List (HostEv Message)} {x : CallsEv Message} (h : ∀ nm, subLog nm p = subLog nm q) :
     sizeRefusalOk lcfg cs p x ↔ sizeRefusalOk lcfg cs q x := by
   unfold sizeRefusalOk
-  simp only [lowersPath, timerRuns, h]
+  simp only [lowersPath, h]
 
 /-- An event whose one host event is not a connection's is no size refusal. -/
 theorem CallsEv.sizeQuiet_of_hostLog_nonConn {e : CallsEv Message} {he : HostEv Message}
@@ -271,36 +273,13 @@ theorem CallsEv.sizeQuiet_of_hostLog_nonConn {e : CallsEv Message} {he : HostEv 
     exact hnc _ _ h.symm
   | _ => rfl
 
-/-- What a log says to the host past an event with no host event. -/
-theorem toHostLog_take_insert {l m : List (CallsEv Message)} {e : CallsEv Message}
-    (hostless : toHostLog [e] = []) (k : Nat) :
-    toHostLog ((l ++ [e] ++ m).take (l.length + (k + 1))) = toHostLog ((l ++ m).take (l.length + k)) := by
-  have cut : ∀ (r : List (CallsEv Message)) j, (l ++ r).take (l.length + j) = l ++ r.take j :=
-    fun r j => by rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
-  rw [List.append_assoc, cut, cut, show ([e] ++ m).take (k + 1) = [e] ++ m.take k from rfl,
-    toHostLog_append, toHostLog_append, toHostLog_append, hostless, List.nil_append]
-
 /-- `PathLimitOk` holds without an event that has no host event, whatever the event is. -/
 theorem pathLimitOk_drop_hostless {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l m : List (CallsEv Message)} {cookies : Option Cookie.Tag}
     {e : CallsEv Message} (hostless : toHostLog [e] = [])
     (h : PathLimitOk cfgOf secret tolPpm cfg (l ++ [e] ++ m) cookies) :
-    PathLimitOk cfgOf secret tolPpm cfg (l ++ m) cookies := by
-  intro i x hi cs hr
-  by_cases lt : i < l.length
-  · have found := h i x (by
-      rw [List.append_assoc, List.getElem?_append_left lt]
-      rwa [List.getElem?_append_left lt] at hi) cs
-    rw [List.append_assoc, List.take_append_of_le_length (Nat.le_of_lt lt)] at found
-    rw [List.take_append_of_le_length (Nat.le_of_lt lt)] at hr ⊢
-    exact found hr
-  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt lt)
-    rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left] at hi
-    have found := h (l.length + (k + 1)) x (by
-      rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
-      exact hi) cs
-    rw [toHostLog_take_insert hostless] at found
-    exact found hr
+    PathLimitOk cfgOf secret tolPpm cfg (l ++ m) cookies :=
+  pathLimitOk_iff.mpr ((pathLimitOk_iff.mp h).drop_hostless hostless)
 
 /-- `PathLimitOk` holds across an event with no host event that is no size refusal. -/
 theorem pathLimitOk_insert_hostless {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
@@ -308,25 +287,8 @@ theorem pathLimitOk_insert_hostless {Secret : Type} {cfgOf : Secret → LocalCon
     {e : CallsEv Message} (hostless : toHostLog [e] = []) (sized : e.sizeQuiet = true := by rfl) :
     PathLimitOk cfgOf secret tolPpm cfg (l ++ [e] ++ m) cookies ↔
       PathLimitOk cfgOf secret tolPpm cfg (l ++ m) cookies := by
-  refine ⟨pathLimitOk_drop_hostless hostless, fun h i x hi cs hr => ?_⟩
-  by_cases lt : i < l.length
-  · have found := h i x (by
-      rw [List.append_assoc, List.getElem?_append_left lt] at hi
-      rwa [List.getElem?_append_left lt]) cs
-    rw [List.take_append_of_le_length (Nat.le_of_lt lt)] at found
-    rw [List.append_assoc, List.take_append_of_le_length (Nat.le_of_lt lt)] at hr ⊢
-    exact found hr
-  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt lt)
-    rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left] at hi
-    cases k with
-    | zero =>
-      obtain rfl : e = x := by simpa using hi
-      exact sizeRefusalOk_of_quiet sized
-    | succ k =>
-      rw [toHostLog_take_insert hostless] at hr ⊢
-      exact h (l.length + k) x (by
-        rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
-        exact hi) cs hr
+  rw [pathLimitOk_iff, pathLimitOk_iff]
+  exact ⟨.drop_hostless hostless, .insert_hostless hostless fun _ _ _ => sizeRefusalOk_of_quiet sized⟩
 
 /-- Each event of `d` is no size refusal, for a concrete `d`. -/
 macro "size_quiet" : tactic =>
@@ -377,12 +339,20 @@ theorem controlOnly_of_synSentSynNeedsReset {cookies : Option Cookie.Tag} {log :
     (form Message cfgOf secret tolPpm cfg cookies settled).controlOnly log (.host (.segment src dst input)) :=
   ⟨cs, reads, Or.inr (Or.inl (Or.inr (Or.inr needsReset)))⟩
 
+/-- The host's own events keep no refused segment: IP refuses it from below. -/
+theorem own_keeps_none {cookies : Option Cookie.Tag} {d : List (CallsEv Message)}
+    (own : ∀ e ∈ d, (form Message cfgOf secret tolPpm cfg cookies settled).Own e) (nm : Nat)
+    (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore) (reason : IpRefusal) :
+    .unsentSeg nm pair tx more reason false ∉ d :=
+  quiet_keeps_none (fun e inside => CallsEv.sizeQuiet_of_below_nil (own e inside).1) nm pair tx more reason
+
 /-- Every `Allowed` log of `HostCalls.form` projects directly to an `Allowed`
 log of `HostForm.form`. -/
 theorem calls_allowed_projects_to_hostForm {log : List (CallsEv Message)}
     (h : (form Message cfgOf secret tolPpm cfg).Allowed log) :
     (HostForm.form Message cfgOf secret tolPpm cfg).Allowed (toHostLog log) :=
-  h.1
+  let ⟨⟨cs, reads, _⟩, _⟩ := h
+  ⟨cs, reads⟩
 
 private theorem incFinishedCalls_to_hostForm {log : List (CallsEv Message)} {nm : Nat}
     {c : Inc Message} {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
@@ -441,7 +411,7 @@ theorem calls_finished_no_defer_projects_to_hostForm {log : List (CallsEv Messag
     (HostForm.form Message cfgOf secret tolPpm cfg).Finished (toHostLog log) ∧
       owedState log = some OwedState.empty ∧
       pendingReports log = some [] := by
-  obtain ⟨⟨cs, hreads, hack, hlive⟩, howed, hprs, -, -, -⟩ := h
+  obtain ⟨⟨cs, hreads, -, hack, hlive⟩, howed, hprs, -, -, -⟩ := h
   refine ⟨⟨cs, hreads, ?_, ?_⟩, howed, hprs⟩
   · intro nm hnm c hc i j r hij hri hneeds hge
     rcases hack nm hnm c hc i j r hij hri hneeds hge with ok | ⟨t_def, hmem, -⟩
@@ -465,8 +435,8 @@ theorem calls_finished_no_defer_projects_to_hostForm {log : List (CallsEv Messag
 theorem form_finished_allowed {log : List (CallsEv Message)}
     (h : (form Message cfgOf secret tolPpm cfg).Finished log) :
     (form Message cfgOf secret tolPpm cfg).Allowed log := by
-  obtain ⟨⟨cs, hreads, -, -⟩, howed, hprs, hnd, hicmp, hch⟩ := h
-  exact ⟨⟨cs, hreads⟩, ⟨OwedState.empty, howed⟩, ⟨[], hprs⟩, hnd, hicmp, hch⟩
+  obtain ⟨⟨cs, hreads, timers, -, -⟩, howed, hprs, hnd, hicmp, hch⟩ := h
+  exact ⟨⟨cs, hreads, timers⟩, ⟨OwedState.empty, howed⟩, ⟨[], hprs⟩, hnd, hicmp, hch⟩
 
 /-- A log whose pending reset state steps through has every `droppedReply` at
 the clock's ceiling `2^64 - 2`. -/
@@ -496,7 +466,8 @@ theorem allowed_droppedReply_at_ceiling {cookies : Option Cookie.Tag} {log : Lis
 /-- The empty log is `Allowed`. -/
 theorem form_allowed_nil {cookies : Option Cookie.Tag} :
     (form Message cfgOf secret tolPpm cfg cookies settled).Allowed [] :=
-  ⟨HostForm.form_allowed_nil, ⟨OwedState.empty, rfl⟩, ⟨[], rfl⟩, List.Pairwise.nil,
+  let ⟨cs, reads⟩ := HostForm.form_allowed_nil
+  ⟨⟨cs, reads, .nil⟩, ⟨OwedState.empty, rfl⟩, ⟨[], rfl⟩, List.Pairwise.nil,
     fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h,
     pathLimitOk_of_quiet (by simp), hostReceiveRefusedOk_nil⟩
 
@@ -505,7 +476,7 @@ theorem form_finished_nil {cookies : Option Cookie.Tag} :
     (form Message cfgOf secret tolPpm cfg cookies settled).Finished [] := by
   obtain ⟨cs, hreads, -, -⟩ := (HostForm.form_finished_nil :
     (HostForm.form Message cfgOf secret tolPpm cfg cookies).Finished [])
-  exact ⟨⟨cs, hreads, fun _ hm => by simp [toHostLog, names] at hm,
+  exact ⟨⟨cs, hreads, .nil, fun _ hm => by simp [toHostLog, names] at hm,
     fun _ hm => by simp [toHostLog, names] at hm⟩, rfl, rfl, List.Pairwise.nil,
     fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h,
     pathLimitOk_of_quiet (by simp), hostReceiveRefusedOk_nil⟩
@@ -717,13 +688,17 @@ theorem nonDecreasing_append_const {cookies : Option Cookie.Tag} {l extra : List
     exact Nat.le_trans (latest_ge_of_mem (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
       (cfg := cfg) ha hta) ht
 
-/-- Whenever `toHostLog l` is finished in `HostForm.form`, `owedState l = some st`,
+/-- Whenever a reading finishes `toHostLog l` as `HostForm.form` asks and has the timer of each kept segment run,
+`owedState l = some st`,
 `pendingReports l = some prs`, and `NonDecreasing l`, the call-layer log `l` is
 `Recoverable` from ANY time `t`: draining `st` and `prs` at `max t (latest l)`
 finishes the log via `Own` events. -/
 theorem recoverable_of_hostFinished {cookies : Option Cookie.Tag} {l : List (CallsEv Message)} {st : OwedState}
     {prs : List (Nat × Report)}
-    (hfin : (HostForm.form Message cfgOf secret tolPpm cfg cookies).Finished (toHostLog l))
+    (hfin : ∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies ∧ TimerRunsWhileKept cs l ∧
+      (∀ nm ∈ names (toHostLog l), ∀ c ∈ cs nm, AckDeadlinesOk c.agreed c.proto) ∧
+      ∀ nm ∈ names (toHostLog l), IncLive (fun c => Inc.Finished cfgOf secret tolPpm cfg c
+        (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c)) (cs nm))
     (hst : owedState l = some st) (hprs : pendingReports l = some prs)
     (hnd : NonDecreasing l) (hicmp : UnmatchedIcmpOk cfgOf secret tolPpm cfg l cookies)
     (hch : HostChallengeThrottleOk cfgOf secret tolPpm cfg l cookies)
@@ -742,9 +717,10 @@ theorem recoverable_of_hostFinished {cookies : Option Cookie.Tag} {l : List (Cal
   have hlog_eq : toHostLog (l ++ dr) = toHostLog l := by
     rw [toHostLog_append, drainAll_toHostLog, List.append_nil]
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · obtain ⟨cs, hreads, hack, hlive⟩ := hfin
+    · obtain ⟨cs, hreads, timers, hack, hlive⟩ := hfin
       rw [hlog_eq]
-      refine ⟨cs, hreads, ?_, ?_⟩
+      refine ⟨cs, hreads, timers.append (own_keeps_none (drainAll_own (cfgOf := cfgOf) (secret := secret)
+        (tolPpm := tolPpm) (cfg := cfg) t' st prs)), ?_, ?_⟩
       · intro nm hnm c hc i j r hij hri hneeds hge
         exact Or.inl (hack nm hnm c hc i j r hij hri hneeds hge)
       · intro nm hnm

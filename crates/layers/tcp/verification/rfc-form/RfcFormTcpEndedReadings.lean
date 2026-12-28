@@ -398,8 +398,10 @@ theorem ended_every_reading (left : HostReads cfgOf secret tolPpm cfg L cs cooki
         have no (tr : List (Entry Message)) (j : Nat) : inResponse tr j 0 = false := by simp [inResponse]
         cases r with
         | excessiveRetransmission =>
-          obtain ⟨p, out, -⟩ := rule
-          rcases out with out | out <;> cases out
+          rcases rule with ⟨p, out | out, -⟩ | ⟨waits, -⟩
+          · cases out
+          · cases out
+          · cases waits
         | _ => simp [no] at rule
       · exfalso
         have rule := okW.user_calls_state _ firstW

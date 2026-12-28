@@ -5,6 +5,7 @@ import LayerTcpAcceptance.ReadsTags
 import LayerTcpAcceptance.SendBuffers
 import RfcFormTcpEndedReadings
 import RfcFormTcpHeldCalls
+import TcpLayer.Inv.TopInv.ActiveOfOpen
 import TcpLayer.Top.Join.RecordEveryReading
 
 /-! # The answer to a call on a name, in every reading of the log
@@ -34,17 +35,6 @@ section Open
 variable {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
   {cs ds : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-
-theorem active_of_open (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (present : SlotSome mem s i row) (open_ : row.state ≠ .Closed) :
-    ∃ inc, ActiveRowInc deviceMtu mem laws s cs l i row inc ∧ 0 < row.generation.val := by
-  have wf := rows.slot_wf i row present
-  by_cases listens : row.state = .Listen
-  · obtain ⟨-, inc, last, matched, positive⟩ := wf.listener listens
-    exact ⟨inc, ⟨present, open_, last, matched⟩, positive⟩
-  · obtain ⟨inc, last, matched, positive⟩ :=
-      (wf.connected (by cases state : row.state <;> trivial)).matched
-    exact ⟨inc, ⟨present, open_, last, matched⟩, positive⟩
 
 /-- What an answer reads of the last log of an open connection is the same in every reading. -/
 theorem active_every_reading (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)

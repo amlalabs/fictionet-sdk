@@ -60,7 +60,8 @@ def r1r2AbortRetrans : conn.RetransLimits where
   una_since := 0#u64
   retry_since := 0#u64
   probe_since := 0#u64
-  probe_at := seq.FAR
+  probe_ms := 0#u64
+  probe_owed := .No
   retransmissions := 3#u8
   first_handoff := .None
   r1_advised := false

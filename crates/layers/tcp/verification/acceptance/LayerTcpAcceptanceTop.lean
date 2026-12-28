@@ -95,9 +95,7 @@ namespace TcpLayerAcceptance
       (fun i _ hi => by simp at hi)
     have fresh : (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage topCfgOf () 0
         topEndpointCfg).Recoverable [] 0 :=
-      TcpProtoSpec.HostCalls.recoverable_of_hostFinished TcpProtoSpec.HostForm.form_finished_nil rfl
-        rfl List.Pairwise.nil (fun _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ h => by cases h)
-        (fun _ _ h => by cases h) (fun _ _ _ _ h => by simp at h) 0
+      TcpProtoSpec.HostCalls.tcp_recoverable_empty
     obtain ⟨l, timed, finished, kept⟩ :=
       finished_after_drop meets start fresh (.Upward (.Transport 6#u8 ackDg)) nofun
     refine closed_ack_not_finished l ?_ ?_ ?_ timed finished

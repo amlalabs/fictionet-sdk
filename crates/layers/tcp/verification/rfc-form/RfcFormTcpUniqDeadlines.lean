@@ -212,7 +212,7 @@ theorem ackDeadlinesOkCalls_of_recoverable {Secret Message : Type}
     (hLs1 : AllListenStartClean (cs₁ nm))
     {c₁ : Inc Message} (hc₁ : c₁ ∈ cs₁ nm) (hws : SynsWsConsistent c₁.proto) :
     AckDeadlinesOkCalls l nm c₁.agreed c₁.proto := by
-  obtain ⟨ext, hown, hfrom, ⟨cs₂, hR2, hack2, _⟩, _, _, _⟩ := hrec
+  obtain ⟨ext, hown, hfrom, ⟨cs₂, hR2, _, hack2, _⟩, _, _, _⟩ := hrec
   rw [toHostLog_append] at hR2 hack2
   have hnm2 : nm ∈ names (toHostLog l ++ toHostLog ext) := by
     rw [names_append]; exact List.mem_append_left _ hnm
@@ -286,7 +286,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
         (tx.t < r.t + ackDelayMs ∨ AckDeferredBelow l nm r) ∧
         acksRx c₁.agreed (c₁.proto.take i) r tx = true) ∨
       t' < r.t + ackDelayMs ∨ AckDeferredBelow l nm r := by
-  obtain ⟨ext, hown, hfrom, ⟨cs₂, hR2, _, hlive2⟩, _, _, _⟩ := hrec
+  obtain ⟨ext, hown, hfrom, ⟨cs₂, hR2, _, _, hlive2⟩, _, _, _⟩ := hrec
   rw [toHostLog_append] at hR2 hlive2
   have hnm2 : nm ∈ names (toHostLog l ++ toHostLog ext) := by
     rw [names_append]; exact List.mem_append_left _ hnm

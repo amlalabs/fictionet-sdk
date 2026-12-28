@@ -131,7 +131,7 @@ theorem allowed_droppedReply_snoc {l : List (CallsEv Message)} {st : OwedState}
     rw [owedState_append, hst]
     simp [owedFrom, owedStep, hq]
   refine ⟨⟨?_, ⟨_, howed⟩, ⟨prs, ?_⟩, ?_, ?_, ?_, ?_⟩, howed⟩
-  · rw [hlog]; exact hhost
+  · exact allowedReading_append hhost rfl
   · rw [pendingReports_append, hprs]; rfl
   · exact nonDecreasing_append_const (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
       (cfg := cfg) (cookies := cookies) hnd hle (fun e he => by

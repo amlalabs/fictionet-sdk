@@ -85,6 +85,8 @@ theorem listens_rttPerRtt : RttPerRttOk agreed listens := by
     | exact ⟨10, by decide, by decide +kernel, _, _, rfl⟩
 
 theorem listens_r1 : R1Ok ecfg agreed listens := by
+  refine ⟨?_, fun _ _ _ _ _ _ _ first _ probe => by
+    rw [isWindowProbe_of_noWindowProbes (by decide +kernel) first] at probe; cases probe⟩
   intro i j x m z n y before hx hz _ inX _ inZ
   entry_at listens i hx <;> entry_at listens j hz
   obtain ⟨rfl, rfl⟩ := hx
@@ -92,7 +94,9 @@ theorem listens_r1 : R1Ok ecfg agreed listens := by
   exact absurd ⟨y, inX, inZ⟩ (no_occupied _ (fun y => occupies _ y = true) (by decide +kernel))
 
 theorem listens_r2 : R2Ok ecfg agreed listens := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_,
+    fun _ _ _ sent probe => (by rw [isWindowProbe_of_noWindowProbes (by decide +kernel) sent] at probe; cases probe),
+    fun _ _ expired => (noProbeTimeouts_absurd (by decide +kernel) expired).elim⟩
   · intro j z n hz _ y _ out
     entry_at listens j hz <;> obtain ⟨rfl, rfl⟩ := hz
     all_goals first
@@ -164,7 +168,7 @@ theorem listens_ok : EndpointTrace (config 1048348382) 0 peerNet 0 ecfg agreed l
     intro x m h route
     simp only [listens, List.mem_cons, List.not_mem_nil, or_false, reduceCtorEq, Entry.received.injEq, false_or] at h
     rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> exact absurd route (by decide +kernel)
-  case userTimeout => exact ⟨fun i t h => by entry_at listens i h, fun i t h => by entry_at listens i h⟩
+  case userTimeout => exact ⟨fun i t h => by rcases h with h | h <;> entry_at listens i h, fun i t h => by entry_at listens i h⟩
   case timestampOffer =>
     refine ⟨fun j x m h synAck _ s peer => ?_, fun i x m h _ => ?_⟩
     · entry_at listens j h <;> obtain ⟨rfl, rfl⟩ := h

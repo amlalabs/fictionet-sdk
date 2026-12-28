@@ -104,6 +104,8 @@ theorem dials_rttPerRtt : RttPerRttOk agreed dials := by
 
 /-- "a" is sent again once, fewer times than R1. -/
 theorem dials_r1 : R1Ok ecfg agreed dials := by
+  refine ⟨?_, fun _ _ _ _ _ _ _ first _ probe => by
+    rw [isWindowProbe_of_noWindowProbes (by decide +kernel) first] at probe; cases probe⟩
   intro i j x m z n y before hx hz _ inX _ inZ _ far
   entry_at dials i hx <;> entry_at dials j hz <;> obtain ⟨rfl, rfl⟩ := hx <;> obtain ⟨rfl, rfl⟩ := hz
   all_goals first
@@ -117,7 +119,9 @@ theorem a_gives_up_after : (thresholds ecfg agreed (dials.take 10) 669149200).2 
     (thresholds ecfg agreed (dials.take 8) 669149200).2 = some (.both (.elapsed 100000) (.count 4)) := by decide +kernel
 
 theorem dials_r2 : R2Ok ecfg agreed dials := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_,
+    fun _ _ _ sent probe => (by rw [isWindowProbe_of_noWindowProbes (by decide +kernel) sent] at probe; cases probe),
+    fun _ _ expired => (noProbeTimeouts_absurd (by decide +kernel) expired).elim⟩
   · intro j z n hz _ y inZ out _ r2 is
     entry_at dials j hz <;> obtain ⟨rfl, rfl⟩ := hz
     all_goals try first
@@ -148,7 +152,7 @@ theorem dials_congestion : CongestionRecordsOk (config 669149199 0) ecfg.rto exN
     and_intros
     all_goals (try trivial)
     all_goals exact .inl (by decide +kernel)
-  · intro i t h _ _ _ _ j x m after hx _ data
+  · intro i t h _ _ _ j x m after hx _ data
     entry_at dials i h
     entry_at dials j hx <;> obtain ⟨rfl, rfl⟩ := hx
     all_goals first
@@ -227,7 +231,7 @@ theorem dials_ok : EndpointTrace (config 669149199) 0 exNet 0 ecfg agreed dials 
     rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> exact absurd route (by decide +kernel)
   case userTimeout =>
     refine ⟨fun i t h over => ?_, fun i t h => by entry_at dials i h⟩
-    entry_at dials i h
+    rcases h with h | h <;> entry_at dials i h
     subst h
     exact absurd over (by decide +kernel)
   case timestampOffer =>
