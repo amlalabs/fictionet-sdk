@@ -1,14 +1,16 @@
 import RfcFormTcpSettle.Form
+import TcpLayer.Lemmas.RouteFree
 
 /-! # Which answer belongs to which call
 
-The reading keeps the order of the calls and the order of the answers. In a step where every call of the program has its
-answer right behind it (`CallsAnswered`), an event of the log that takes one call and gives one answer took a call that
-crossed and gave that call's own answer (`answer_of_call`): no event answers more often than it is called, so a wrong
-pairing would leave a later call, or an earlier one, without an answer. -/
+The reading keeps the order of the calls and the order of the answers. No event answers more often than it is called. So in
+a step where every call of the program has its answer right behind it (`CallsAnswered`), there is no answer to spare, and
+the calls that crossed, each with its answer, are those of the log, one after the other (`calls_in_order`). An event of the
+log that takes one call and gives one answer took a call that crossed and gave that call's own answer (`answer_of_call`). -/
 
 open Aeneas Aeneas.Std Result
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpLayerTopJoin
+open fictionet_interface_streams.tcp (TcpHostCall TcpHostAnswer)
 
 set_option autoImplicit false
 
@@ -24,18 +26,124 @@ inductive CallsAnswered : List LayerEvSettle → Prop
   | other {e xs} (called : ∀ q, e ≠ .above (.call (.inl q))) (refused : ∀ why, e ≠ .above (.refusal why))
       (rest : CallsAnswered xs) : CallsAnswered (e :: xs)
 
-private def isCall : TcpSettleAbove → Bool
-  | .base _ => true
+/-- The calls of the program that have their answer right behind them, in order. -/
+def callsIn : List LayerEvSettle → List ((TcpHostCall × Slice U8) × (TcpHostAnswer × List U8))
+  | .above (.call (.inl q)) :: .up (.answer (.inl x)) :: rest => (q, x) :: callsIn rest
+  | _ :: rest => callsIn rest
+  | [] => []
+
+theorem callsIn_split {xs : List LayerEvSettle} {q x} (inside : (q, x) ∈ callsIn xs) :
+    ∃ a b, xs = a ++ .above (.call (.inl q)) :: .up (.answer (.inl x)) :: b := by
+  induction xs using callsIn.induct with
+  | case1 q' x' rest ih =>
+    rcases List.mem_cons.mp inside with is | later
+    · cases is; exact ⟨[], rest, rfl⟩
+    · obtain ⟨a, b, rfl⟩ := ih later
+      exact ⟨_ :: _ :: a, b, rfl⟩
+  | case2 e rest not ih =>
+    rw [callsIn.eq_2 _ _ not] at inside
+    obtain ⟨a, b, rfl⟩ := ih inside
+    exact ⟨e :: a, b, rfl⟩
+  | case3 => cases inside
+
+private def asked : TcpSettleAbove → Option Above
+  | .base ask => some ask
+  | _ => none
+
+/-- A report is no answer to a call. -/
+def isAnswer : Up → Bool
+  | .user _ (.report _) => false
+  | _ => true
+
+private def replied : TcpSettleUp → Option Up
+  | .base told => some told |>.filter isAnswer
+  | _ => none
+
+private def isReply : Told (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
+    fictionet_interface_streams.tcp.TcpError) TcpSettleAnswer fictionet_interface_datagrams.SendRefusal → Bool
+  | .answer (.inl _) | .record (.Refused _) | .answer (.inr (.inr (.Up (.Refused _)))) => true
   | _ => false
 
-private def isReply : TcpSettleUp → Bool
-  | .base (.user _ (.report _)) => false
-  | .base _ => true
-  | _ => false
+private theorem replies_read {ts us} (read : List.Forall₂ tcpReadingWithSettle.up ts us) :
+    List.Forall₂ (fun t u => tcpReadingWithSettle.up t (.base u)) (ts.filter isReply) (us.filterMap replied) := by
+  induction read with
+  | nil => exact .nil
+  | @cons t u _ _ read _ ih =>
+    suffices (isReply t = true ∧ ∃ u', replied u = some u' ∧ u = .base u') ∨ isReply t = false ∧ replied u = none by
+      rcases this with ⟨yes, u', some_, rfl⟩ | ⟨no, none_⟩
+      · rw [List.filter_cons_of_pos yes, List.filterMap_cons_some some_]; exact .cons read ih
+      · rw [List.filter_cons_of_neg (by simp [no]), List.filterMap_cons_none none_]; exact ih
+    cases t with
+    | record n =>
+      cases u with
+      | base u =>
+        cases n with
+        | Report _ => obtain rfl := read; exact .inr ⟨rfl, rfl⟩
+        | Refused _ => obtain ⟨_, _, _, rfl⟩ := read; exact .inl ⟨rfl, _, rfl, rfl⟩
+        | Readable _ => cases read
+      | _ => cases read
+    | answer a =>
+      rcases a with ⟨a, _⟩ | _ | ⟨n⟩ | _ | _
+      · cases u with
+        | base u =>
+          cases a with
+          | Named _ => obtain rfl := read; exact .inl ⟨rfl, _, rfl, rfl⟩
+          | Refused _ => rcases read with ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> exact .inl ⟨rfl, _, rfl, rfl⟩
+          | _ => obtain ⟨_, rfl⟩ := read; exact .inl ⟨rfl, _, rfl, rfl⟩
+        | _ => cases read
+      · cases u <;> first | exact .inr ⟨rfl, rfl⟩ | cases read
+      · cases u with
+        | base u =>
+          cases n with
+          | Report _ => obtain rfl := read; exact .inr ⟨rfl, rfl⟩
+          | Refused _ => obtain ⟨_, _, _, rfl⟩ := read; exact .inl ⟨rfl, _, rfl, rfl⟩
+          | Readable _ => cases read
+        | _ => cases read
+      all_goals cases u <;> first | exact .inr ⟨rfl, rfl⟩ | cases read
+    | never _ => cases u <;> cases read
 
-private def isAnswer {A N : Type} : Told A TcpSettleAnswer N → Bool
-  | .answer (.inl _) => true
-  | _ => false
+/-- The calls that crossed are all that the program asked, and each has an answer. -/
+private theorem crossed_calls {done xs : List LayerEvSettle} (answered : CallsAnswered xs) :
+    (tookAbove tcpReadingWithSettle done xs).filterMap asked = (callsIn xs).map (fun c => tcpReading.above [] (.call c.1)) ∧
+      ((callsIn xs).map fun c => Told.answer (.inl c.2)).Sublist ((ups xs).filter isReply) := by
+  induction answered generalizing done with
+  | nil => exact ⟨rfl, .slnil⟩
+  | call _ ih => exact ⟨congrArg (_ :: ·) ih.1, (ih (done := done)).2.cons_cons _⟩
+  | @other e xs called refused _ ih =>
+    have same : callsIn (e :: xs) = callsIn xs := callsIn.eq_2 _ _ fun q _ _ is _ => called q is
+    rw [same]
+    refine ⟨?_, (ih (done := done)).2.trans ((List.sublist_cons_self e xs).filterMap _ |>.filter _)⟩
+    cases e with
+    | above w =>
+      cases w with
+      | unit rq _ => cases rq
+      | request rq => cases rq
+      | refusal why => exact (refused why rfl).elim
+      | call q =>
+        rcases q with q | _ | _
+        · exact (called q rfl).elim
+        all_goals exact ih.1
+    | _ => exact ih.1
+
+/-- Lists that are nowhere longer, and not shorter together, are as long everywhere. -/
+private theorem zip_flatMap {A B C : Type} {f : A → List B} {g : A → List C} (le : ∀ a, (g a).length ≤ (f a).length) :
+    ∀ l : List A, (l.flatMap f).length ≤ (l.flatMap g).length →
+      l.flatMap (fun a => (f a).zip (g a)) = (l.flatMap f).zip (l.flatMap g) ∧ ∀ a ∈ l, (f a).length = (g a).length
+  | [], _ => ⟨rfl, nofun⟩
+  | a :: l, all => by
+    have rest : (l.flatMap g).length ≤ (l.flatMap f).length := by
+      simp only [List.length_flatMap]; exact List.sum_le_sum fun a _ => le a
+    simp only [List.flatMap_cons, List.length_append] at all ⊢
+    have here := le a
+    obtain ⟨same, each⟩ := zip_flatMap le l (by omega)
+    have first : (f a).length = (g a).length := by omega
+    exact ⟨by rw [same, List.zip_append first], List.forall_mem_cons.mpr ⟨first, each⟩⟩
+
+private theorem forall₂_zip {A B C D : Type} {R : C → D → Prop} {f : A → B} {g : A → C} :
+    ∀ {l : List A} {us : List D}, List.Forall₂ R (l.map g) us →
+      List.Forall₂ (fun a p => f a = p.1 ∧ R (g a) p.2) l ((l.map f).zip us)
+  | [], _, _ => .nil
+  | _ :: _, _, .cons read rest => .cons ⟨rfl, read⟩ (forall₂_zip rest)
 
 section Events
 
@@ -45,137 +153,89 @@ variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol
 local notation "settleForm" =>
   formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg cookies settled
 
-/-- No event gives more answers than it takes calls. -/
-private theorem replies_le_one (e : TcpSettleEv) :
-    ((settleForm).up e).countP isReply ≤ ((settleForm).above e).countP isCall := by
+/-- The call that an event of the log takes, with the answer it gives. -/
+def callOf (e : CallsEv Msg) : List (Above × Up) := e.above.zip (e.up.filter isAnswer)
+
+private theorem asked_project : (es.flatMap (settleForm).above).filterMap asked = (project es).flatMap CallsEv.above := by
+  rw [project, List.flatMap_assoc, List.filterMap_flatMap]
+  refine List.flatMap_congr fun e _ => ?_
   cases e with
   | base e =>
-    change ((CallsEv.up e).map TcpSettleUp.base).countP isReply ≤
-      ((CallsEv.above e).map TcpSettleAbove.base).countP isCall
-    cases e with
-    | host e =>
-      cases e with
-      | conn _ x =>
-        obtain ⟨_, _, ev⟩ := x
-        cases ev with
-        | entry y =>
-          cases y with
-          | user _ c =>
-            cases c <;> simp [CallsEv.up, CallsEv.above, HostEv.up, HostEv.above, Tagged.up, Tagged.above,
-              TcpProtoSpec.Ev.up, TcpProtoSpec.Ev.above, Ev.isOpen, isReply, isCall]
-          | _ =>
-            simp [CallsEv.up, CallsEv.above, HostEv.up, HostEv.above, Tagged.up, Tagged.above, TcpProtoSpec.Ev.up,
-              TcpProtoSpec.Ev.above, Ev.isOpen, isReply, isCall]
-        | _ => exact Nat.zero_le _
-      | refused _ _ _ _ => exact Nat.le_refl _
-      | _ => exact Nat.zero_le _
-    | hostRefused _ ask _ => cases ask <;> exact Nat.le_refl _
-    | pullReport _ _ _ => exact Nat.zero_le _
-    | abortOwe _ _ _ _ _ | release _ _ _ | localSetting _ _ => exact Nat.le_refl _
-    | _ => exact Nat.zero_le _
-  | pullReport empty => cases empty <;> exact Nat.zero_le _
-  | _ => exact Nat.zero_le _
+    change ((CallsEv.above e).map TcpSettleAbove.base).filterMap asked = _
+    simp [TcpSettleEv.toBase, List.filterMap_map, Function.comp_def, asked]
+  | _ => rfl
 
-private theorem replies_le (es : List TcpSettleEv) :
-    (es.flatMap (settleForm).up).countP isReply ≤ (es.flatMap (settleForm).above).countP isCall := by
-  induction es with
-  | nil => exact Nat.le_refl _
-  | cons e _ ih =>
-    simpa only [List.flatMap_cons, List.countP_append] using Nat.add_le_add (replies_le_one e) ih
-
-private theorem isReply_of_read {t u} (read : tcpReadingWithSettle.up t u) (is : isAnswer t = true) :
-    isReply u = true := by
-  cases t with
-  | answer a =>
-    rcases a with ⟨a, _⟩ | _
-    · cases u with
-      | base u =>
-        cases a with
-        | Named _ => obtain rfl := read; rfl
-        | Refused _ => rcases read with ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl
-        | _ => obtain ⟨_, rfl⟩ := read; rfl
-      | _ => cases read
-    · cases is
-  | _ => cases is
-
-private theorem answers_le {ts us} (read : List.Forall₂ tcpReadingWithSettle.up ts us) :
-    ts.countP isAnswer ≤ us.countP isReply := by
-  induction read with
-  | nil => exact Nat.le_refl _
-  | @cons t _ _ _ read _ ih =>
-    simp only [List.countP_cons]
-    by_cases is : isAnswer t = true
-    · rw [ite_eq_left is, ite_eq_left (isReply_of_read read is)]
-      exact Nat.succ_le_succ ih
-    · rw [ite_eq_right is]
-      exact Nat.le_add_right_of_le ih
-
-/-- What is no call of the program and no refusal of it reads as none. -/
-private theorem uncalled {e : LayerEvSettle} (called : ∀ q, e ≠ .above (.call (.inl q)))
-    (refused : ∀ why, e ≠ .above (.refusal why)) :
-    ∃ quiet, quiet.countP isCall = 0 ∧ ∀ done xs, tookAbove tcpReadingWithSettle done (e :: xs) =
-      quiet ++ tookAbove tcpReadingWithSettle (done ++ [e]) xs := by
-  cases e with
-  | above w =>
-    cases w with
+/-- What the log took from above is a call that crossed, or the user of TCP refused a notice, which reads as an ABORT. -/
+theorem crossed_of_above (above : es.flatMap (settleForm).above = tookAbove tcpReadingWithSettle done xs) {w : Above}
+    (inside : w ∈ (project es).flatMap CallsEv.above) :
+    (∃ q, .above (.call (.inl q)) ∈ xs ∧ w = tcpReading.above [] (.call q)) ∨ w = .call 0 .abort := by
+  rw [← asked_project (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg) (cookies := cookies), above] at inside
+  obtain ⟨s, inside, is⟩ := List.mem_filterMap.mp inside
+  obtain ⟨_, w', crossed, rfl⟩ | none_ := TcpLayerTopRouteFree.mem_tookAbove _ _ _ inside
+  · cases w' with
     | unit rq _ => cases rq
     | request rq => cases rq
-    | refusal why => exact (refused why rfl).elim
+    | refusal why => exact .inr (Option.some.inj is).symm
     | call q =>
-      rcases q with q | at_ | _
-      · exact (called q rfl).elim
-      · exact ⟨[.settle at_.val], rfl, fun _ _ => rfl⟩
-      · exact ⟨[.pullReport], rfl, fun _ _ => rfl⟩
-  | _ => exact ⟨[], rfl, fun _ _ => rfl⟩
+      rcases q with q | _ | _
+      · exact .inl ⟨q, crossed, (Option.some.inj is).symm⟩
+      all_goals cases is
+  · cases none_
 
-private theorem answers_le_cons (e : LayerEvSettle) (xs : List LayerEvSettle) :
-    (ups xs).countP isAnswer ≤ (ups (e :: xs)).countP isAnswer :=
-  ((List.sublist_cons_self e xs).filterMap Machines.Calls.Ev.asUp).countP_le
+private theorem replied_project :
+    (es.flatMap (settleForm).up).filterMap replied = (project es).flatMap fun e => e.up.filter isAnswer := by
+  rw [project, List.flatMap_assoc, List.filterMap_flatMap]
+  refine List.flatMap_congr fun e _ => ?_
+  cases e with
+  | base e =>
+    change ((CallsEv.up e).map TcpSettleUp.base).filterMap replied = _
+    rw [List.filterMap_map, TcpSettleEv.toBase, List.flatMap_singleton, ← List.filterMap_eq_filter]
+    rfl
+  | pullReport empty => cases empty <;> rfl
+  | _ => rfl
 
-private theorem calls_le (answered : CallsAnswered xs) :
-    (tookAbove tcpReadingWithSettle done xs).countP isCall ≤ (ups xs).countP isAnswer := by
-  induction answered generalizing done with
-  | nil => exact Nat.le_refl _
-  | call _ ih => simpa [tookAbove, tcpReadingWithSettle, isCall, isAnswer, List.countP_cons] using ih
-  | @other e xs called refused _ ih =>
-    obtain ⟨quiet, none_, took⟩ := uncalled called refused
-    rw [took, List.countP_append, none_, Nat.zero_add]
-    exact ih.trans (answers_le_cons e xs)
+/-- No event gives more answers than it takes calls. -/
+private theorem answers_le (e : CallsEv Msg) : (e.up.filter isAnswer).length ≤ e.above.length := by
+  cases e with
+  | host e =>
+    cases e with
+    | conn _ x =>
+      obtain ⟨_, _, ev⟩ := x
+      cases ev with
+      | entry y =>
+        cases y with
+        | user _ c => cases c <;> exact Nat.le_refl 1
+        | refused => exact Nat.le_refl 1
+        | _ => exact Nat.zero_le _
+      | _ => exact Nat.zero_le _
+    | refused _ _ _ _ => exact Nat.le_refl _
+    | _ => exact Nat.zero_le _
+  | hostRefused _ ask _ => cases ask <;> exact Nat.le_refl _
+  | pullReport _ _ _ => exact Nat.zero_le _
+  | abortOwe _ _ _ _ _ | release _ _ _ | localSetting _ _ => exact Nat.le_refl _
+  | _ => exact Nat.zero_le _
 
-/-- The call that an input from above reads, with its answer, and as many answers as calls on both sides of it. -/
-private theorem split_at_call (answered : CallsAnswered xs) {before after : List TcpSettleAbove} {ask : Above}
-    (took : tookAbove tcpReadingWithSettle done xs = before ++ .base ask :: after) :
-    ∃ a q x b, xs = a ++ .above (.call (.inl q)) :: .up (.answer (.inl x)) :: b ∧
-      tcpReading.above [] (.call q) = ask ∧ before.countP isCall ≤ (ups a).countP isAnswer ∧
-      after.countP isCall ≤ (ups b).countP isAnswer := by
-  induction answered generalizing done before with
-  | nil => cases before <;> cases took
-  | call rest ih =>
-    cases before with
-    | nil =>
-      injection took with same later
-      exact ⟨[], _, _, _, rfl, TcpSettleAbove.base.inj same, Nat.le_refl _, later ▸ calls_le rest⟩
-    | cons c before =>
-      injection took with same later
-      obtain ⟨a, q, x, b, rfl, reads, left, right⟩ := ih later
-      refine ⟨_ :: _ :: a, q, x, b, rfl, reads, ?_, right⟩
-      subst same
-      change _ ≤ (Told.answer (.inl _) :: ups a).countP isAnswer
-      simp only [List.countP_cons]
-      exact Nat.succ_le_succ left
-  | @other e _ called refused _ ih =>
-    obtain ⟨quiet, none_, is⟩ := uncalled called refused
-    rw [is] at took
-    obtain ⟨m, rfl, later⟩ : ∃ m, before = quiet ++ m ∧ _ = m ++ .base ask :: after := by
-      rcases List.append_eq_append_iff.mp took with split | ⟨m, rfl, later⟩
-      · exact split
-      · cases m with
-        | nil => exact ⟨[], by simp, later.symm⟩
-        | cons _ _ => cases later; simp [isCall] at none_
-    obtain ⟨a, q, x, b, rfl, reads, left, right⟩ := ih later
-    refine ⟨e :: a, q, x, b, rfl, reads, ?_, right⟩
-    rw [List.countP_append, none_, Nat.zero_add]
-    exact left.trans (answers_le_cons e a)
+/-- **The calls that crossed**, each with its answer, are those of the log in their order, and each one that the log took has
+an answer there. -/
+theorem calls_in_order (answered : CallsAnswered xs)
+    (above : es.flatMap (settleForm).above = tookAbove tcpReadingWithSettle done xs)
+    (up : List.Forall₂ tcpReadingWithSettle.up (ups xs) (es.flatMap (settleForm).up)) :
+    List.Forall₂ (fun c p => tcpReading.above [] (.call c.1) = p.1 ∧ tcpReading.up (.answer c.2) p.2)
+      (callsIn xs) ((project es).flatMap callOf) ∧
+      ∀ e ∈ project es, e.above.length = (e.up.filter isAnswer).length := by
+  obtain ⟨asks, some_⟩ := crossed_calls (done := done) answered
+  have told := replies_read up
+  rw [← above, asked_project] at asks
+  rw [replied_project] at told
+  have many := some_.length_le
+  have same := congrArg List.length asks
+  have both := told.length_eq
+  rw [List.length_map] at many same
+  obtain ⟨zip, each⟩ := zip_flatMap answers_le (project es) (by omega)
+  have fewer : ((project es).flatMap fun e => e.up.filter isAnswer).length ≤ ((project es).flatMap CallsEv.above).length := by
+    simp only [List.length_flatMap]; exact List.sum_le_sum fun e _ => answers_le e
+  rw [← some_.eq_of_length (by rw [List.length_map]; omega)] at told
+  exact ⟨by unfold callOf; rw [zip, asks]; exact (forall₂_zip told).imp fun _ _ => id, each⟩
 
 /-- The answer that an event gives to a call is the one behind the call. -/
 theorem answer_of_call (answered : CallsAnswered xs)
@@ -184,36 +244,19 @@ theorem answer_of_call (answered : CallsAnswered xs)
     (inside : .base e ∈ es) {ask : Above} {told : Up} (asks : e.above = [ask]) (tells : e.up = [told]) :
     ∃ a q x b, xs = a ++ .above (.call (.inl q)) :: .up (.answer (.inl x)) :: b ∧
       tcpReading.above [] (.call q) = ask ∧ tcpReading.up (.answer x) told := by
-  obtain ⟨es₁, es₂, rfl⟩ := List.append_of_mem inside
-  have asked : (settleForm).above (.base e) = [.base ask] := congrArg (List.map TcpSettleAbove.base) asks
-  have given : (settleForm).up (.base e) = [.base told] := congrArg (List.map TcpSettleUp.base) tells
-  rw [List.flatMap_append, List.flatMap_cons, asked, List.singleton_append] at above
-  rw [List.flatMap_append, List.flatMap_cons, given, List.singleton_append] at up
-  obtain ⟨a, q, x, b, rfl, reads, left, right⟩ := split_at_call answered above.symm
-  refine ⟨a, q, x, b, rfl, reads, ?_⟩
-  have first := List.forall₂_take_append _ _ _ up
-  obtain ⟨t, ts, read, rest, dropped⟩ := List.forall₂_cons_right_iff.mp (List.forall₂_drop_append _ _ _ up)
-  have crossed := (dropped ▸ List.take_append_drop _ _).trans (ups_append a _)
-  change _ = ups a ++ Told.answer (.inl x) :: ups b at crossed
-  have told₁ := (answers_le first).trans (replies_le es₁)
-  have told₂ := (answers_le rest).trans (replies_le es₂)
-  -- An answer of another place leaves too many on one side.
-  rcases List.append_eq_append_iff.mp crossed with ⟨m, -, later⟩ | ⟨m, earlier, later⟩
-  · cases m with
-    | nil => cases later; exact read
-    | cons _ _ =>
-      rw [List.cons_append] at later
-      obtain ⟨-, rfl⟩ := List.cons.inj later
-      simp only [List.countP_append, List.countP_cons, isAnswer, ↓reduceIte] at told₂
-      omega
-  · cases m with
-    | nil => cases later; exact read
-    | cons _ _ =>
-      rw [List.cons_append] at later
-      obtain ⟨rfl, -⟩ := List.cons.inj later
-      rw [earlier] at told₁
-      simp only [List.countP_append, List.countP_cons, isAnswer, ↓reduceIte] at told₁
-      omega
+  obtain ⟨calls, each⟩ := calls_in_order answered above up
+  have member : e ∈ project es := List.mem_flatMap.mpr ⟨_, inside, List.mem_singleton_self e⟩
+  have one := each e member
+  rw [asks, tells] at one
+  have here : (ask, told) ∈ (project es).flatMap callOf := by
+    refine List.mem_flatMap.mpr ⟨e, member, ?_⟩
+    rw [callOf, asks, tells]
+    cases is : isAnswer told <;> simp [is] at one ⊢
+  obtain ⟨before, after, split⟩ := List.append_of_mem here
+  obtain ⟨⟨q, x⟩, _, ⟨reads, tells⟩, -, dropped⟩ :=
+    List.forall₂_cons_right_iff.mp (List.forall₂_drop_append _ _ _ (split ▸ calls))
+  obtain ⟨a, b, split⟩ := callsIn_split (List.mem_of_mem_drop (dropped ▸ List.mem_cons_self))
+  exact ⟨a, q, x, b, split, reads, tells⟩
 
 end Events
 

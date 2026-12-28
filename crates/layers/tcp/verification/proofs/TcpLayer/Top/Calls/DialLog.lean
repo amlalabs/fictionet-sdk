@@ -19,7 +19,7 @@ set_option autoImplicit false
 namespace TcpTop
 
 /-- The SENDs in the entries of some events, none of them rebuilt from a cookie. -/
-private theorem sendStream_events {Message : Type} : ∀ (record : List (Tagged Message)),
+theorem sendStream_events {Message : Type} : ∀ (record : List (Tagged Message)),
     (∀ t call, .rebuilt (.user t call) ∉ record.map Tagged.ev) →
     sendStream (entries (record.map Tagged.ev)) = (sendsOf record).flatten
   | [], _ => rfl
