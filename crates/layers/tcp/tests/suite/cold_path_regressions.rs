@@ -3044,7 +3044,6 @@ fn make_large_host(rows: usize, buf_bytes: usize, seed: u32) -> Host {
 /// (RFC 9293 §3.8.6.1 MUST-37).
 #[test]
 fn reg_zwp_answered_default_settings_stays_open() {
-    use fictionet_layer_tcp::Answered;
     let mut a = make_host(1, RESETS, 70);
     let mut b = make_host(1, RESETS, 71);
     establish_pair(&mut a, &mut b, 0, 19017, 80, 100);
@@ -3084,7 +3083,8 @@ fn reg_zwp_answered_default_settings_stays_open() {
                 &[],
             );
             let _ = a.take(&peer_net, &ack, Syns::Taken, t + 1);
-            assert_eq!(a.rows[0].incarnation.probe_answered, Answered::Yes);
+            // No probe waits for an answer.
+            assert_eq!(a.rows[0].incarnation.retrans.probe_since, FAR);
         }
         assert_ne!(
             a.rows[0].incarnation.state,

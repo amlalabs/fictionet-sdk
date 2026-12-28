@@ -201,6 +201,56 @@ fn a_fin_without_the_ack_of_our_syn_is_refused_then_rto_then_all_acked() {
     let _ = drain(&mut b, rto_at + 10);
 }
 
+/// CLOSE in SYN-RECEIVED sends our FIN on the window of the peer's SYN. The
+/// peer's ACK of our SYN alone then closes the window: the FIN is at SND.UNA
+/// and at the right edge the peer offers, and the retransmission timer sends
+/// it again (RFC 6298 5.4).
+#[test]
+fn fin_sent_before_our_syn_was_acknowledged_goes_again_into_a_closed_window() {
+    let mut b = made();
+    let name = match b.host_call(
+        0,
+        TcpHostCall::OpenPassive {
+            row: 0,
+            local_port: 80,
+            bound: TcpBound::Any,
+        },
+    ) {
+        TcpHostAnswer::Named(n) => n,
+        other => panic!("passive OPEN answered {other:?}"),
+    };
+    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0);
+    let iss = drain(&mut b, 0)[0].fields.sequence;
+    let answer = b.host_call(
+        10,
+        TcpHostCall::Close {
+            name: TcpName {
+                row: name.row,
+                generation: name.generation,
+            },
+        },
+    );
+    assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
+    assert_eq!(flags(&drain(&mut b, 10)[0]), F_FIN | F_ACK);
+
+    let fin = iss.wrapping_add(1);
+    let _ = b.take(
+        &A_TO_B,
+        &from_a_window(IRS + 1, fin, F_ACK, 0),
+        Syns::Taken,
+        20,
+    );
+    assert!(drain(&mut b, 20).is_empty());
+    let send = &b.rows[0].incarnation.send;
+    assert_eq!((send.window, send.una), (0, send.edge));
+
+    let again = b.rows[0].incarnation.timers.retransmit;
+    let got = drain(&mut b, again);
+    assert_eq!(got.len(), 1);
+    assert_eq!(flags(&got[0]), F_FIN | F_ACK);
+    assert_eq!(got[0].fields.sequence, fin);
+}
+
 /// RFC 6298 5.7 on the same path: the SYN,ACK timed out twice (RTO 1 s, so
 /// the RTO is 3 s once data begins), CLOSE sends our FIN at 3500 with the RTO
 /// at 4 s, a FIN at ACK = ISS is refused, and the peer's FIN with the ACK of

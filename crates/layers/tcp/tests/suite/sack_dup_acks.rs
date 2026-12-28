@@ -433,3 +433,49 @@ fn with_sack_below_recover_after_timeout_does_not_start_recovery() {
         "RFC 6675 section 5.1 forbids recovery until HighACK >= RecoveryPoint"
     );
 }
+
+/// The peer closes its window and leaves a probe unanswered. The window
+/// opens, more is sent, and all of it but the first segment is SACKed: that
+/// segment goes again at once. An unanswered probe is no retransmission
+/// timeout, so the hold of RFC 6675 section 5.1 does not apply.
+#[test]
+fn sack_recovery_starts_after_an_unanswered_window_probe() {
+    let (mut a, b_seq) = open_sack_sender(runs_for(65536), 1202);
+    let mut out = vec![0u8; 2000];
+    row_send(&mut a, 0, &[7; 100]).unwrap();
+    while pull(&mut a, &mut out, 100).is_some() {}
+    let una = a.rows[0].incarnation.send.max;
+    send_ack(&mut a, b_seq, una, 0, &[], &[], 200);
+    row_send(&mut a, 0, &[8; 5000]).unwrap();
+    let mut now = 200;
+    let mut probes = 0;
+    while probes < 2 {
+        now += 100;
+        assert!(now < 60_000, "no second probe");
+        a.fire_timers(now);
+        while pull(&mut a, &mut out, now).is_some() {
+            probes += 1;
+        }
+    }
+    send_ack(&mut a, b_seq, una, 8000, &[], &[], now + 10);
+    while pull(&mut a, &mut out, now + 10).is_some() {}
+    let max = a.rows[0].incarnation.send.max;
+    let mss = a.rows[0].incarnation.congestion.mss;
+    assert!(max > una + 3 * mss, "too little sent: {}", max - una);
+    for (k, right) in [(1, una + 2 * mss), (2, una + 3 * mss), (3, max)] {
+        send_ack(
+            &mut a,
+            b_seq,
+            una,
+            8000,
+            &[],
+            &[(una + mss, right)],
+            now + 10 + k,
+        );
+    }
+    assert!(pulled_seq_with_data(
+        &mut a,
+        &wire(una).to_be_bytes(),
+        now + 13
+    ));
+}

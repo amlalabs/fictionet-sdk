@@ -492,44 +492,6 @@ fn a_deferred_first_fin_waits_for_the_ecn_hold_and_gets_a_full_rto() {
     assert_eq!(r.deadline(), old_deadline.saturating_add(r.row().rto_ms()));
 }
 
-#[test]
-fn a_deferred_zero_window_probe_waits_for_the_ecn_hold_and_gets_a_full_rto() {
-    let (mut r, t) = ecn_one_segment_with_empty_flight(8 * 536);
-    let una = r.una();
-    r.ack(una, 0, 0, t);
-    crate::common::row_send(&mut r.a, 0, &[9; 100]).unwrap();
-    assert!(r.drain(t).is_empty());
-    let deferred = r.row().incarnation.timers.persist;
-    assert!(crate::common::prepare(&mut r.a, deferred).is_some());
-    r.a.deferred_chosen(deferred);
-    let held = deferred + 100;
-    r.ack(una, ECE, 0, held);
-    assert!(r.row().incarnation.ecn.timer_hold);
-    let deadline = r.deadline();
-    let before_deadline = held + 1;
-    assert!(before_deadline < deadline);
-
-    assert_eq!(
-        r.drain(before_deadline)
-            .iter()
-            .map(|&(_, len)| len)
-            .sum::<usize>(),
-        0,
-        "the first probe went before hold expiry"
-    );
-    assert_eq!(r.una(), r.max());
-    assert!(r.row().incarnation.ecn.timer_hold);
-    assert_eq!(r.deadline(), deadline);
-
-    assert_eq!(r.drain(deadline), [(u64::from(wire(una)), 1)]);
-    assert_eq!(r.max(), una + 1);
-    assert!(!r.row().incarnation.ecn.timer_hold);
-    let retry = deadline.saturating_add(r.row().rto_ms());
-    assert_eq!(r.deadline(), retry);
-    assert!(r.drain(retry - 1).is_empty());
-    assert_eq!(r.drain(retry), [(u64::from(wire(una)), 1)]);
-}
-
 /// The case the Lean field `retrans_timer_ge_lastSend` could not rule out:
 /// data outstanding, no ECN hold, the clock far from the horizon, the FIN
 /// queued with the row ready, and a send that occupies sequence space above

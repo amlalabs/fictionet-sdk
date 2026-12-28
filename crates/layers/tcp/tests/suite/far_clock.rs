@@ -100,6 +100,12 @@ fn establish(seed: u32) -> Host {
 
 /// The peer acknowledges up to `upto` and closes its window.
 fn zero_window_ack(a: &mut Host, upto: u64, now: u64) {
+    peer_says(a, 0, upto, 0, &[], now);
+}
+
+/// The peer sends `text`, `ahead` octets past its next one, acknowledges up
+/// to `upto` and offers `window`.
+fn peer_says(a: &mut Host, ahead: u64, upto: u64, window: u16, text: &[u8], now: u64) {
     let net = Network::V4 {
         source: B_IP,
         destination: A_IP,
@@ -107,15 +113,16 @@ fn zero_window_ack(a: &mut Host, upto: u64, now: u64) {
     let out = Outgoing {
         source_port: 80,
         destination_port: 19018,
-        sequence: wire(a.rows[0].incarnation.recv.next),
+        sequence: wire(a.rows[0].incarnation.recv.next + ahead),
         acknowledgment: wire(upto),
         flags: ACK,
-        window: 0,
+        window,
         urgent: 0,
         options: Summary::absent(),
     };
-    let len = segment::header_len(&net, &out, 0, 0).expect("header fits");
+    let len = segment::header_len(&net, &out, 0, text.len()).expect("header fits");
     let mut seg = vec![0u8; len];
+    seg.extend(text);
     assert!(segment::write(&net, &out, &[], len, &mut seg));
     let _ = a.take(&net, &seg, Syns::Taken, now);
 }
@@ -157,6 +164,34 @@ fn fresh_probe_at_far() {
     );
     assert_eq!(a.rows[0].now, FAR - 1);
     assert_eq!(a.rows[0].incarnation.retrans.probe_since, FAR - 1);
+}
+
+/// A probe goes so late that the clock has no time for the next one. The text
+/// that then goes in its place ends the probes, as at any other time.
+#[test]
+fn text_after_the_last_probe_of_the_clock_ends_the_probes() {
+    let mut a = establish(78);
+    let mut buf = [0u8; 256];
+    let start = FAR - 1500;
+    let _ = crate::common::row_send(&mut a, 0, &[7; 100]).expect("send");
+    let _ = crate::common::pull(&mut a, &mut buf, start).expect("data");
+    let una = a.rows[0].incarnation.send.max;
+    // The older segment acknowledges what the window of the newer one holds:
+    // SND.WND stays, and the window that is left is closed.
+    peer_says(&mut a, 10, una - 100, 100, &[1], start);
+    peer_says(&mut a, 0, una, 100, &[1], start);
+    let _ = crate::common::row_send(&mut a, 0, &[8; 900]).expect("send");
+    while crate::common::pull(&mut a, &mut buf, start).is_some() {}
+    let _ = crate::common::pull(&mut a, &mut buf, start + 1000).expect("the probe");
+    let row = &mut a.rows[0].incarnation;
+    assert_eq!((row.send.window, row.send.max), (0, una));
+    assert_eq!((row.retrans.probe_ms, row.timers.persist), (1000, FAR));
+    a.rows[0].limit_segment(crate::icmp::Limit::Segment(100), 0, 0);
+    let _ = crate::common::pull(&mut a, &mut buf, start + 1100).expect("text");
+    let row = &a.rows[0].incarnation;
+    // 100 octets less the TCP header and Timestamps.
+    assert_eq!((row.send.window, row.send.max), (0, una + 68));
+    assert_eq!(row.retrans.probe_ms, 0);
 }
 
 /// An arrival at `FAR` steps the connection's clock to `FAR - 1`.

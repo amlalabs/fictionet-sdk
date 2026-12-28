@@ -36,36 +36,6 @@ fn b_text(a: &mut Host, seq: u64, ack: u64, window: u16, text: &[u8], now: u64) 
     let _ = a.take(&B_TO_A, &buf, Syns::Taken, now);
 }
 
-/// With B's window closed only SEG.SEQ = SND.UNA is in it (RFC 9293 section
-/// 3.4), and B kept no octet of the probe. Linux takes no ACK field from a
-/// segment past its window, so an ACK from SND.UNA + 1 leaves B resending
-/// text A already has.
-#[test]
-fn an_ack_after_a_refused_probe_is_in_the_closed_window() {
-    let (mut a, b) = pair(Opts::PLAIN, 616);
-    let bseq = b.rows[0].incarnation.send.next;
-    drop(b);
-    let una = a.rows[0].incarnation.send.una;
-    assert_eq!(row_send(&mut a, 0, &[7; 100]).unwrap(), 100);
-    assert_eq!(drain(&mut a, 10).len(), 1);
-    let una = una + 100;
-    b_ack(&mut a, bseq, una, 0, 20);
-    assert_eq!(row_send(&mut a, 0, &[7; 100]).unwrap(), 100);
-    assert_eq!(drain(&mut a, 20).len(), 0, "the window is closed");
-    let due = a.rows[0].incarnation.timers.persist;
-    assert_ne!(due, FAR);
-    assert_eq!(text_len(&drain(&mut a, due)[0]), 1, "the probe");
-    b_ack(&mut a, bseq, una, 0, due + 1);
-    // B's own text, and A's ACK of it.
-    let text = [9; 1000];
-    b_text(&mut a, bseq, una, 0, &text, due + 2);
-    b_text(&mut a, bseq + 1000, una, 0, &text, due + 2);
-    let out = drain(&mut a, due + 300);
-    let ack = out.last().expect("an ACK");
-    assert_eq!(text_len(ack), 0);
-    assert_eq!(seq_of(ack), wire(una), "past B's window");
-}
-
 /// A with 100 octets out, or a FIN when `fin`, and the window then closed at
 /// SND.UNA; the time and B's position.
 fn closed_with_text_out(fin: bool) -> (Host, u64, u64) {

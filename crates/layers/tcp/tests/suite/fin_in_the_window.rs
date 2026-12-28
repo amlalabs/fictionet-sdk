@@ -1,9 +1,7 @@
 //! The FIN takes a sequence number (RFC 9293 section 3.4), and "the range
 //! of new sequence numbers that may be emitted by a TCP implementation lies
 //! between SND.NXT and SND.UNA + SND.WND - 1" (section 4, "send window").
-//! So the FIN goes only where the peer's window has a place for it. Into a
-//! window of zero it goes alone at SND.UNA, as the probe, once the window
-//! has been zero for the retransmission timeout (section 3.8.6.1).
+//! So the FIN goes only where the peer's window has a place for it.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
@@ -83,34 +81,6 @@ fn a_fin_alone_waits_while_the_text_before_it_fills_the_window() {
 }
 
 #[test]
-fn a_zero_window_gets_the_fin_as_its_probe_after_the_timeout() {
-    let (mut a, b, una) = offered(1024, 5734);
-    assert_eq!(row_send(&mut a, 0, &[7; 1024]).unwrap(), 1024);
-    a.rows[0].close().unwrap();
-    assert_eq!(sends(&mut a, 11), [(wire(una), 1024, false)]);
-    tell(&mut a, &b, una + 1024, 0, 20);
-    assert_eq!(sends(&mut a, 20), [], "no probe yet");
-    let rto = a.rows[0].rto_ms();
-    let due = a.rows[0].incarnation.timers.wake;
-    assert_eq!(due, 20 + rto, "the timer of the first probe");
-    assert_eq!(sends(&mut a, due - 1), []);
-    let mut now = due;
-    let mut last = rto;
-    // The peer answers each probe and keeps its window closed: the probes
-    // go on, each after a longer wait, and the connection stays.
-    for _ in 0..12 {
-        assert_eq!(sends(&mut a, now), [(wire(una + 1024), 0, true)]);
-        tell(&mut a, &b, una + 1024, 0, now + 1);
-        assert_eq!(sends(&mut a, now + 1), []);
-        let next = a.rows[0].incarnation.timers.wake;
-        assert_ne!(next, FAR);
-        assert!(next - now >= last, "{} after {last}", next - now);
-        last = next - now;
-        now = next;
-    }
-}
-
-#[test]
 fn a_window_that_opens_before_the_probe_gets_the_fin_at_once() {
     let (mut a, b, una) = offered(0, 5735);
     a.rows[0].close().unwrap();
@@ -118,28 +88,6 @@ fn a_window_that_opens_before_the_probe_gets_the_fin_at_once() {
     assert_ne!(a.rows[0].incarnation.timers.wake, FAR);
     tell(&mut a, &b, una, 1, 300);
     assert_eq!(sends(&mut a, 300), [(wire(una), 0, true)]);
-}
-
-/// An acknowledgment sent while the FIN waits leaves the probe's timer.
-#[test]
-fn an_acknowledgment_alone_keeps_the_probe_timer() {
-    let (mut a, mut b, una) = offered(0, 5736);
-    a.rows[0].close().unwrap();
-    assert_eq!(sends(&mut a, 11), []);
-    let due = a.rows[0].incarnation.timers.wake;
-    assert_ne!(due, FAR);
-    assert_eq!(row_send(&mut b, 0, &[9; 10]).unwrap(), 10);
-    let text = drain(&mut b, 12);
-    let mut seg = text[0].clone();
-    seg[14..16].copy_from_slice(&0u16.to_be_bytes());
-    fix(&B_TO_A, &mut seg);
-    let _ = a.take(&B_TO_A, &seg, Syns::Taken, 12);
-    a.rows[0].incarnation.ack_owed = true;
-    a.rows[0].owes = true;
-    let acks = sends(&mut a, 13);
-    assert!(acks.iter().all(|(_, n, fin)| *n == 0 && !fin), "{acks:?}");
-    assert_eq!(a.rows[0].incarnation.timers.persist, due);
-    assert_eq!(sends(&mut a, due), [(wire(una), 0, true)]);
 }
 
 /// The text and the FIN went in an open window, the peer then took the

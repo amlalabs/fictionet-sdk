@@ -234,19 +234,23 @@ fn wake_polled_only_when_told_sends_the_same_at_the_same_times() {
     assert_eq!(arms.len(), 4);
 }
 
+/// Whether the frame is a TCP segment.
+fn is_tcp(frame: &[u8]) -> bool {
+    frame[12..14] == [8, 0] && frame[23] == 6
+}
+
 /// Whether the frame is a TCP segment with text or a FIN.
 fn has_text_or_fin(frame: &[u8]) -> bool {
     let two = |at: usize| u16::from_be_bytes([frame[at], frame[at + 1]]);
     let header = usize::from(frame[46] >> 4) * 4;
-    two(12) == 0x0800
-        && frame[23] == 6
-        && (usize::from(two(16)) > 20 + header || frame[47] & 1 == 1)
+    is_tcp(frame) && (usize::from(two(16)) > 20 + header || frame[47] & 1 == 1)
 }
 
 /// The program sleeps, and calls before it polls. What a small window holds back goes the
 /// override timeout after the poll that follows the call, however old the last poll before it
 /// is (RFC 9293 section 3.8.6.2.1). A window that closed seconds ago is probed in that poll:
-/// it "has existed for the retransmission timeout period" (section 3.8.6.1).
+/// it "has existed for the retransmission timeout period" (section 3.8.6.1), with an empty
+/// segment.
 #[test]
 fn a_call_after_a_sleep_waits_from_the_next_poll() {
     const LAST: i64 = 4000;
@@ -293,7 +297,8 @@ fn a_call_after_a_sleep_waits_from_the_next_poll() {
                 for who in 0..2 {
                     let frames: Vec<_> = hosts[who].link.tx.borrow_mut().drain(..).collect();
                     for frame in frames {
-                        if who == 0 && ms >= LAST && has_text_or_fin(&frame) {
+                        let goes = has_text_or_fin(&frame) || (left == 0 && is_tcp(&frame));
+                        if who == 0 && ms >= LAST && goes {
                             sent.get_or_insert(ms);
                         }
                         hosts[1 - who].link.rx.borrow_mut().push_back(frame);

@@ -317,7 +317,7 @@ impl Run {
         } else if len > 0 {
             "text"
         } else if seq == self.una.wrapping_sub(1) {
-            "keep-alive"
+            "keep-alive or probe"
         } else {
             "ACK"
         };
@@ -447,7 +447,7 @@ impl Run {
     }
 }
 
-const ARMS: [&str; 27] = [
+const ARMS: [&str; 26] = [
     "SYN again, none owed",
     "a reset in SYN-SENT",
     "text received before",
@@ -459,12 +459,11 @@ const ARMS: [&str; 27] = [
     "ACK, owed at several RCV.NXT",
     "text, owed at several RCV.NXT",
     "text again, owed at several RCV.NXT",
-    "text in a closed window, owed at several RCV.NXT",
-    "text in a closed window again, owed at several RCV.NXT",
+    "keep-alive or probe, owed at one RCV.NXT",
     "FIN, owed at several RCV.NXT",
     "FIN again, owed at several RCV.NXT",
     "SYN,ACK again, owed at one RCV.NXT",
-    "keep-alive, none owed",
+    "keep-alive or probe, none owed",
     "owed at one RCV.NXT, answered in SynReceived, a listener",
     "owed at one RCV.NXT, answered in SynReceived, crossed OPENs",
     "owed at one RCV.NXT, answered in LastAck, a listener",

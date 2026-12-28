@@ -391,46 +391,6 @@ fn scaled_window_right_edge_retraction_bounded_by_scale_granularity() {
     );
 }
 
-/// RFC 9293 section 3.10.7.4: ACKs reach a receiver whose window is zero
-/// even after a zero-window probe.
-#[test]
-fn acks_reach_a_receiver_whose_window_is_zero() {
-    let (mut a, mut b) = pair(made(4096, 4096, 8, 81), made(4096, 4096, 8, 82), false);
-    row_set(
-        &mut a,
-        0,
-        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
-    );
-    let mut t = 10;
-    let mut sent = 0;
-    while sent < 4096 {
-        sent += crate::common::row_send(&mut a, 0, &vec![1; 4096 - sent]).unwrap();
-        settle(&mut a, &mut b, t);
-        t += 1;
-    }
-    assert_eq!(b.rows[0].receive_window(), 0, "b's window is closed");
-    crate::common::row_send(&mut a, 0, &[2; 100]).unwrap();
-    settle(&mut a, &mut b, t);
-    for _ in 0..3 {
-        t += 2_000;
-        a.fire_timers(t);
-        b.fire_timers(t);
-        settle(&mut a, &mut b, t);
-    }
-    assert!(
-        a.rows[0].incarnation.send.max > a.rows[0].incarnation.send.una,
-        "a has a probe octet out"
-    );
-    crate::common::row_send(&mut b, 0, &[3; 100]).unwrap();
-    t += 1;
-    settle(&mut a, &mut b, t);
-    assert_eq!(a.rows[0].recv_buffer.len, 100, "a took b's text");
-    assert_eq!(
-        b.rows[0].incarnation.send.una, b.rows[0].incarnation.send.max,
-        "b learns that a acknowledged its text"
-    );
-}
-
 /// A zero receive window with an active peer does not abort at R2.
 #[test]
 fn zero_receive_window_does_not_abort_a_live_connection() {

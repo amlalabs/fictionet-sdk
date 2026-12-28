@@ -1,7 +1,7 @@
 //! The send ceiling of a row emit: every segment
 //! that moves SND.MAX ends at most `2^30 + 2` past SND.UNA, at the largest
-//! send window there is (65535 * 2^14, RFC 7323 section 2.3), with a
-//! zero-window probe (RFC 9293 section 3.8.6.1) and the FIN.
+//! send window there is (65535 * 2^14, RFC 7323 section 2.3), with the
+//! FIN.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::Opens;
@@ -249,111 +249,4 @@ fn fin_past_a_closed_largest_window_stays_under_the_ceiling() {
     let max = a.rows[0].incarnation.send.max;
     assert_eq!(max - una, CAP);
     assert!(a.rows[0].incarnation.timers.retransmit < u64::MAX / 2);
-}
-
-/// A zero window with one octet queued and nothing outstanding: the
-/// persist timer sends it as a probe past the window (RFC 9293 section
-/// 3.8.6.1). The FIN behind it waits, and is the next probe once the octet
-/// is acknowledged and the window is still zero.
-#[test]
-fn probe_then_fin_into_a_zero_window_stays_under_the_ceiling() {
-    let (mut a, peer, mut out) = opened(CAP as usize);
-    let mut now = 1;
-    grow_cwnd(&mut a, peer, &mut out, &mut now);
-    let una = a.rows[0].incarnation.send.una;
-    let zero = from_peer(peer, una as u32, ACK, 0, Summary::absent());
-    let _ = a.take(&DOWN, &zero, Syns::Taken, now);
-    assert_eq!(a.rows[0].incarnation.send.window, 0);
-    assert_eq!(crate::common::row_send(&mut a, 0, &[6u8]).unwrap(), 1);
-    a.rows[0].close().unwrap();
-    now += 1;
-    assert!(
-        drain(&mut a, now, &mut out).is_empty(),
-        "nothing fits a zero window"
-    );
-    let persist = a.rows[0].incarnation.timers.persist;
-    assert!(persist < u64::MAX / 2);
-    now = persist;
-    let sent = drain(&mut a, now, &mut out);
-    assert_eq!(sent[0].text, 1, "{sent:?}");
-    assert_eq!(sent[0].seq, una as u32);
-    assert_eq!(sent.len(), 1, "{sent:?}");
-    let max = a.rows[0].incarnation.send.max;
-    assert_eq!(max - una, 1);
-    let taken = from_peer(peer, max as u32, ACK, 0, Summary::absent());
-    now += 1;
-    let _ = a.take(&DOWN, &taken, Syns::Taken, now);
-    assert!(drain(&mut a, now, &mut out).is_empty(), "not yet");
-    now = a.rows[0].incarnation.timers.persist;
-    assert!(now < u64::MAX / 2);
-    let sent = drain(&mut a, now, &mut out);
-    assert_eq!(sent.len(), 1, "{sent:?}");
-    assert!(sent[0].fin);
-    assert_eq!(sent[0].seq, max as u32);
-    assert_eq!(a.rows[0].incarnation.send.max - max, 1);
-}
-
-/// The window is filled to the largest there is with more queued, then the
-/// peer closes it without acknowledging anything and stays silent: across
-/// the retransmission and persist timers that follow (every probe position,
-/// RFC 9293 section 3.8.6.1), SND.MAX never runs more than one octet past
-/// SND.UNA + MAX.SND.WND, and the FIN after a close one more.
-#[test]
-fn probes_into_a_closed_largest_window_stay_one_octet_past_it() {
-    let (mut a, peer, mut out) = opened(CAP as usize + 16);
-    let mut now = 1;
-    grow_cwnd(&mut a, peer, &mut out, &mut now);
-    let una = a.rows[0].incarnation.send.una;
-    let data = vec![6u8; CAP as usize + 16];
-    assert_eq!(
-        crate::common::row_send(&mut a, 0, &data).unwrap(),
-        CAP as usize + 16
-    );
-    now += 1;
-    let _ = drain(&mut a, now, &mut out);
-    let filled = a.rows[0].incarnation.send.max - una;
-    assert!(CAP - 65535 < filled && filled <= CAP, "{filled}");
-    let zero = from_peer(peer, una as u32, ACK, 0, Summary::absent());
-    let _ = a.take(&DOWN, &zero, Syns::Taken, now);
-    assert_eq!(a.rows[0].incarnation.send.window, 0);
-    let check = |a: &Host, extra: u64| {
-        let r = &a.rows[0].incarnation;
-        assert_eq!(r.send.una, una, "nothing is acknowledged");
-        assert!(
-            r.send.max - r.send.una <= r.send.max_window + extra,
-            "SND.MAX - SND.UNA = {} past MAX.SND.WND {} + {extra}",
-            r.send.max - r.send.una,
-            r.send.max_window
-        );
-    };
-    let mut probes_past_max = 0;
-    for round in 0..12 {
-        if round == 6 {
-            a.rows[0].close().unwrap();
-        }
-        let r = &a.rows[0].incarnation;
-        let wake = r.timers.retransmit.min(r.timers.persist);
-        eprintln!(
-            "round {round}: state {:?} max - una {} retransmit {} persist {} now {now}",
-            r.state,
-            r.send.max - r.send.una,
-            r.timers.retransmit,
-            r.timers.persist
-        );
-        if wake == fictionet_layer_tcp::FAR {
-            break;
-        }
-        now = now.max(wake);
-        let before = a.rows[0].incarnation.send.max;
-        let _ = drain(&mut a, now, &mut out);
-        if a.rows[0].incarnation.send.max > before {
-            probes_past_max += 1;
-        }
-        check(&a, if round >= 6 { 2 } else { 1 });
-    }
-    eprintln!(
-        "SND.MAX - SND.UNA = {}, MAX.SND.WND = {}, moves past SND.MAX = {probes_past_max}",
-        a.rows[0].incarnation.send.max - una,
-        a.rows[0].incarnation.send.max_window
-    );
 }

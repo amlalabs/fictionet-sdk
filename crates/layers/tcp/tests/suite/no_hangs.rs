@@ -119,7 +119,7 @@ fn rank_first(h: &Host) -> u128 {
 /// computed on the native host.
 mod measure {
     use super::Host;
-    use crate::conn::{Answered, Fin, Isn, KeepAlive, Resend, Reset, State};
+    use crate::conn::{Answered, Fin, Isn, KeepAlive, Probe, Resend, Reset, State};
     use crate::{COLD_DEFERRED, seq};
     use fictionet_core::layer::Rows;
 
@@ -214,6 +214,43 @@ mod measure {
             + u128::from(matches!(c.incarnation.probe_answered, Answered::Yes))
     }
 
+    /// When the next probe of a closed window is due (`probeAt`).
+    fn probe_at(c: &crate::Conn<Vec<u8>, Vec<crate::Run>>) -> u64 {
+        let i = &c.incarnation;
+        if i.retrans.probe_ms == 0 {
+            i.retrans.una_since.saturating_add(c.rto_ms())
+        } else {
+            i.timers.persist
+        }
+    }
+
+    /// The row has to ask its peer (`askWaits`): its window probe is owed or
+    /// due, or, on a row that does not probe and has nothing in flight, a
+    /// keep-alive is owed.
+    fn ask_waits(c: &crate::Conn<Vec<u8>, Vec<crate::Run>>, clk: u64) -> bool {
+        let i = &c.incarnation;
+        if c.probing() {
+            matches!(i.retrans.probe_owed, Probe::Owed) || reached(probe_at(c), clk) == 1
+        } else {
+            i.send.max == i.send.una && matches!(i.keep_alive_owed, KeepAlive::Owed)
+        }
+    }
+
+    /// `probeWork clk row`: what the probes can still make ticks do.
+    fn probe_work(clk: u64, c: &crate::Conn<Vec<u8>, Vec<crate::Run>>) -> u128 {
+        let i = &c.incarnation;
+        if matches!(i.state, State::Closed | State::Listen) || !c.probing() {
+            0
+        } else {
+            let due = match i.retrans.probe_owed {
+                _ if i.retrans.probe_ms != 0 => reached(i.timers.persist, clk),
+                Probe::No => reached(probe_at(c).min(i.timers.persist), clk),
+                Probe::Owed => 0,
+            };
+            due + u128::from(i.timers.ack != seq::FAR)
+        }
+    }
+
     /// `tickingCount clk row`, with `cold` the row's deferral mark.
     pub fn ticking(clk: u64, c: &crate::Conn<Vec<u8>, Vec<crate::Run>>, cold: bool) -> u128 {
         let i = &c.incarnation;
@@ -272,9 +309,10 @@ mod measure {
 
     fn row_send_progress(c: &crate::Conn<Vec<u8>, Vec<crate::Run>>) -> u128 {
         let i = &c.incarnation;
-        syn_unsent_bit(c) * ((LIMIT + 1) * (4 * (LIMIT + 4)))
-            + u128::from(seq::LIMIT - i.send.next.min(seq::LIMIT)) * (4 * (LIMIT + 4))
-            + resend_rank(c) * 4
+        syn_unsent_bit(c) * ((LIMIT + 1) * (8 * (LIMIT + 4)))
+            + u128::from(seq::LIMIT - i.send.next.min(seq::LIMIT)) * (8 * (LIMIT + 4))
+            + resend_rank(c) * 8
+            + 4 * u128::from(matches!(i.retrans.probe_owed, Probe::Owed))
             + if matches!(i.keep_alive_owed, KeepAlive::Owed) {
                 2
             } else {
@@ -338,7 +376,7 @@ mod measure {
         let mut retry = 0;
         for (at, c) in (0..h.rows.count()).filter_map(|at| h.rows.row(at).map(|c| (at, c))) {
             l4 += probe_ans_bit(c);
-            l3 += ticking(clk, c, deferred(c));
+            l3 += ticking(clk, c, deferred(c)) + probe_work(clk, c);
             resets += reset_bit(c);
             let (lo, carry) = l1_lo.overflowing_add(row_send_progress(c));
             l1_lo = lo;
@@ -416,11 +454,12 @@ mod measure {
                     "repair",
                     repair(c, ends.get(at).copied().unwrap_or(i.send.max)),
                 ));
-                parts.push(("ack", 2 * u128::from(i.ack_owed)));
+                // A probe that becomes due takes a waiting ACK along.
                 parts.push((
-                    "keep-alive",
-                    2 * u128::from(matches!(i.keep_alive_owed, KeepAlive::Owed)),
+                    "ack",
+                    2 * u128::from(i.ack_owed || i.timers.ack != seq::FAR),
                 ));
+                parts.push(("keep-alive", 2 * u128::from(ask_waits(c, e))));
                 parts.push(("syn", 2 * syn_unsent_bit(c)));
                 parts.push((
                     "fin",
@@ -980,7 +1019,11 @@ fn stray(rng: &mut Rng) -> Vec<u8> {
 fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below, seen: &mut Seen) {
     let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     let mut a = made(connections, bytes, resets, seed as u32);
-    let mut b = made(3, 65536, 4, (seed as u32).wrapping_mul(7).wrapping_add(11));
+    // Every other peer has little room and seldom reads: its window closes,
+    // and the probes of a closed window run.
+    let seldom_reads = seed.is_multiple_of(2);
+    let room = if seldom_reads { 2048 } else { 65536 };
+    let mut b = made(3, room, 4, (seed as u32).wrapping_mul(7).wrapping_add(11));
     for at in 0..3 {
         let _ = b.listen(at, 80 + at as u16, Bound::Any);
     }
@@ -1104,6 +1147,9 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
                 }
                 // The peer reads what it got.
                 for at in 0..3 {
+                    if seldom_reads && !rng.chance(10) {
+                        continue;
+                    }
                     if let Some(name) = name_of(&b, at) {
                         let (x, y) = b.readable(name);
                         let count = x.len() + y.len();

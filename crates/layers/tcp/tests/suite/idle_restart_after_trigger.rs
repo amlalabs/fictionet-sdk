@@ -299,69 +299,6 @@ fn idle_restart_right_after_a_discarded_source_quench() {
     assert!(text_of(&l.out[..len]) > 0, "the segment carries text");
 }
 
-/// Scenario (a), the zero-window probe. B closes its window while A has
-/// data queued; A probes, the probe is lost, and the retransmission timer
-/// expires with the probe outstanding. That timeout leaves cwnd and ssthresh
-/// as they were (the zero-window branch of `retransmit_timeout`). When the
-/// probe goes again more than an RTO after the last send, the choice
-/// restarts cwnd at the restart window. No call on A comes between the
-/// timer expiry and that choice.
-#[test]
-fn idle_restart_after_a_zero_window_probe_timeout() {
-    let mut l = Link::open(Algorithm::Reno, false);
-    let mss = l.mss();
-    let window = restart_window(mss);
-    l.write(64);
-    l.grow(8);
-    let grown = l.a.rows[0].incarnation.congestion.cwnd;
-    assert!(grown > window);
-    assert_eq!(l.flight(), 0);
-
-    let una = l.una();
-    l.ack_with_window(una, &[], false, 0);
-    assert_eq!(l.a.rows[0].incarnation.send.window, 0);
-    l.write(4);
-    assert_eq!(l.drain(), 0, "nothing fits a zero window");
-
-    let mut probes = 0;
-    while probes == 0 {
-        l.now += 1;
-        l.a.fire_timers(l.now);
-        probes += l.drain();
-        assert!(l.now < 100_000, "the probe goes");
-    }
-    assert_eq!(l.flight(), 1, "one octet probes the window");
-    let probe_at = l.a.rows[0].incarnation.last_send;
-
-    let fire = l.a.rows[0].incarnation.timers.retransmit;
-    assert!(fire < u64::MAX / 2);
-    let before = l.a.rows[0].incarnation.congestion;
-    l.now = fire;
-    l.a.fire_timers(l.now);
-    let kept = l.a.rows[0].incarnation.congestion;
-    assert_eq!(
-        (kept.cwnd, kept.ssthresh),
-        (before.cwnd, before.ssthresh),
-        "the zero-window timeout leaves cwnd and ssthresh"
-    );
-    assert_eq!(
-        l.a.rows[0].incarnation.send.next, una,
-        "the probe goes again"
-    );
-    assert_eq!(l.flight(), 1, "with the probe outstanding");
-
-    let rto = l.a.rows[0].rto_ms();
-    assert!(probe_at + rto + 1 > l.now);
-    l.now = probe_at + rto + 1;
-    let (len, _) = crate::common::prepare(&mut l.a, l.now).expect("the probe is chosen");
-    let after = l.a.rows[0].incarnation.congestion;
-    assert_eq!(after.cwnd, window, "the restart lowers cwnd");
-    assert!(after.cwnd > mss, "above one segment");
-    assert_eq!(after.ssthresh, before.ssthresh, "and keeps ssthresh");
-    l.a.write_chosen(l.now, &mut l.out[..len]);
-    assert_eq!(text_of(&l.out[..len]), 1, "the probe carries one octet");
-}
-
 /// Enters fast recovery on a full flight, all lost: SACK blocks for the
 /// segments after the first, one per duplicate ACK, until A retransmits
 /// the first. Returns SND.MAX at entry.

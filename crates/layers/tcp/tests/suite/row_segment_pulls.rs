@@ -129,13 +129,22 @@ fn check(
     if text > 0 {
         memo.hit("text");
     }
-    if seq + 1 == p.send.una && !syn && !fin {
+    // While text or the FIN waits for a closed window, the empty segment
+    // before SND.UNA is the window's probe, else a keep-alive.
+    let probe = text == 0
+        && !syn
+        && !fin
+        && seq + 1 == p.send.una
+        && p.send.window == 0
+        && p.send.max == p.send.una
+        && (pre.s.send_len > 0 || p.send.fin == Fin::Queued);
+    if seq + 1 == p.send.una && !syn && !fin && !probe {
         memo.hit("keep-alive");
     }
     if flags & F_URG != 0 {
         memo.hit("urg");
     }
-    if text > 0 && p.send.window == 0 {
+    if probe {
         memo.hit("zero-window probe");
     }
     if d.options.sack_len > 0 {
@@ -409,7 +418,7 @@ fn check(
     }
     // alive_sync, hka: a keep-alive (SEG.SEQ = SND.UNA - 1) carries at most
     // one octet and counts one unanswered probe.
-    if seq + 1 == p.send.una && !syn && !fin {
+    if seq + 1 == p.send.una && !syn && !fin && !probe {
         assert!(text <= 1, "{l}: hka");
         assert_eq!(
             q.probes_unanswered,
@@ -422,17 +431,29 @@ fn check(
             "{l}: alive_sync"
         );
     }
-    // alive_sync, hzwp_step: with SND.WND = 0 outside SYN-SENT, text goes only as the one-octet
-    // probe at SND.UNA, and only that sets probe_answered to No; any other emit keeps it.
+    // alive_sync, hzwp_step: with SND.WND = 0 outside SYN-SENT, text goes only as one octet
+    // sent again at SND.UNA, and only that or the empty probe sets probe_answered to No; any
+    // other emit keeps it.
     if text > 0 && !syn && p.send.window == 0 && p.state != State::SynSent {
         memo.hit("zero-window text");
         if seq < p.send.max {
             memo.hit("zero-window resend");
         }
         assert!(
-            text == 1 && seq == p.send.una,
-            "{l}: zero-window text is the probe"
+            text == 1 && seq == p.send.una && p.send.una < p.send.max,
+            "{l}: zero-window text goes again"
         );
+        assert!(
+            matches!(q.probe_answered, Answered::No),
+            "{l}: alive_sync probe answered"
+        );
+    } else if probe {
+        assert!(
+            p.retrans.probe_owed == fictionet_layer_tcp::conn::Probe::Owed
+                && q.retrans.probe_owed == fictionet_layer_tcp::conn::Probe::No,
+            "{l}: probe owed"
+        );
+        assert_eq!(q.send.max, p.send.max, "{l}: nothing outstanding");
         assert!(
             matches!(q.probe_answered, Answered::No),
             "{l}: alive_sync probe answered"
@@ -487,12 +508,11 @@ fn check(
     if p.state == State::TimeWait {
         assert!(text == 0 && !syn && !fin, "{l}: hntw");
     }
-    // hsend: text fits SMSS; new text inside the peer's window (or a one-octet
-    // zero-window probe).
+    // hsend: text fits SMSS; new text inside the peer's window.
     assert!(text <= p.agreed.send_mss, "{l}: hsend smss");
     if text > 0 && seq + text > p.send.max {
         assert!(
-            seq + text <= p.send.una + p.send.window.max(1),
+            seq + text <= p.send.una + p.send.window,
             "{l}: hsend window"
         );
     }
@@ -851,7 +871,7 @@ fn zero_window_probes_keep_alives_urgent() {
         run(a, b, 14_001, w);
         ticks(a, b, w, &[30_000, 60_000]);
     });
-    has(&n, &["zero-window probe", "zero-window text"]);
+    has(&n, &["zero-window probe"]);
     let n = each("keep-alive", 65536, &|o, a, b, w| {
         open(o, a, 1);
         run(a, b, 1, w);

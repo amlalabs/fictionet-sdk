@@ -1,11 +1,10 @@
-//! RFC 3168 section 6.1.6: "the TCP data sender MUST NOT set either an ECT
-//! codepoint or the CWR bit on window probe packets." A window probe is a
-//! segment sent into a zero send window (RFC 9293 section 3.8.6.1), and the
-//! window that counts is the one the sender may use: an ACK that advances
-//! SND.UNA without passing the SND.WL1/SND.WL2 update test (RFC 9293
-//! section 3.10.7.4) closes it while SND.WND keeps its old value. The probe
-//! carries neither ECT nor CWR, and the CWR stays owed until the first new
-//! data sent into an open window.
+//! An ACK that advances SND.UNA without passing the SND.WL1/SND.WL2 update
+//! test (RFC 9293 section 3.10.7.4) closes the window the sender may use while
+//! SND.WND keeps its old value. Text before the edge that ACK offers goes at
+//! once, and carries neither ECT nor CWR: "the TCP data sender MUST NOT set
+//! either an ECT codepoint or the CWR bit on window probe packets" (RFC 3168
+//! section 6.1.6). The CWR stays owed until the first new data sent into an
+//! open window.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::Opens;
@@ -109,10 +108,10 @@ const W: u16 = 3 * 536;
 
 /// A full window of new data with ECT; the peer's segment ahead of RCV.NXT is adopted (SND.WL1
 /// moves past RCV.NXT); the peer's older data then acknowledges everything with ECN-Echo and
-/// offers `offered`, but SEG.SEQ < SND.WL1, so SND.WND stays and none of the last window taken
+/// offers `W`, but SEG.SEQ < SND.WL1, so SND.WND stays and none of the last window taken
 /// is left; the ECN-Echo reduces the congestion window and owes a CWR. Answers the host, SND.UNA
 /// and RCV.NXT of the peer's data.
-fn after_older_ack(offered: u16) -> (Host, u64, u64) {
+fn after_older_ack() -> (Host, u64) {
     let mut a = host(1 << 16, 21);
     let mut out = vec![0u8; 70000];
     a.connect(
@@ -169,7 +168,7 @@ fn after_older_ack(offered: u16) -> (Host, u64, u64) {
     // 3. The peer's data at RCV.NXT acknowledges SND.MAX with ECN-Echo.
     // SEG.SEQ < SND.WL1: no window update, the ACK takes W octets off the
     // usable window.
-    from_b(&mut a, &mut out, q, max, ACK | ECE, offered, &[b'o'; 10], 5);
+    from_b(&mut a, &mut out, q, max, ACK | ECE, W, &[b'o'; 10], 5);
     {
         let row = &a.rows[0].incarnation;
         assert_eq!(row.send.una, max);
@@ -177,64 +176,14 @@ fn after_older_ack(offered: u16) -> (Host, u64, u64) {
         assert!(row.ecn.cwr_owed, "the ECN-Echo reduced the window");
     }
     while crate::common::pull(&mut a, &mut out, 5).is_some() {}
-    (a, max, q)
-}
-
-/// The older segment offers nothing past what it acknowledges: the persist timer sends one octet
-/// of new text into the zero window.
-#[test]
-fn probe_into_effective_zero_window_carries_no_ect_or_cwr() {
-    let (mut a, max, q) = after_older_ack(0);
-    let mut out = vec![0u8; 70000];
-
-    // 4. New text waits; the persist timer runs out and sends one octet.
-    crate::common::row_send(&mut a, 0, b"more").unwrap();
-    while crate::common::pull(&mut a, &mut out, 6).is_some() {}
-    let due = a.rows[0].incarnation.timers.persist;
-    assert!(due < u64::MAX, "the persist timer runs");
-    assert_eq!(a.rows[0].incarnation.send.window, 0);
-    assert_eq!(
-        a.rows[0].tx_tos(max, 1, ACK) & 3,
-        0,
-        "no ECT on a window probe (RFC 3168 section 6.1.6)"
-    );
-    let (len, net) = crate::common::pull(&mut a, &mut out, due).expect("window probe");
-    let probe = segment::decode(&net, &out[..len]).unwrap();
-    let header = usize::from(probe.fields.data_offset) * 4;
-    assert_eq!(len - header, 1, "one octet of new text");
-    assert_eq!(u64::from(probe.fields.sequence), max & 0xffff_ffff);
-    assert_eq!(
-        probe.fields.flags & CWR,
-        0,
-        "no CWR on a window probe (RFC 3168 section 6.1.6)"
-    );
-    assert!(
-        a.rows[0].incarnation.ecn.cwr_owed,
-        "the CWR is still owed after the probe"
-    );
-
-    // 5. The peer opens the window: the next new data carries the CWR.
-    let probe_end = a.rows[0].incarnation.send.max;
-    from_b(&mut a, &mut out, q + 100, probe_end, ACK, W, &[], due + 1);
-    assert_eq!(a.rows[0].incarnation.send.window, u64::from(W));
-    let mut cwr_seen = false;
-    while let Some((len, net)) = crate::common::pull(&mut a, &mut out, due + 1) {
-        let seg = segment::decode(&net, &out[..len]).unwrap();
-        let header = usize::from(seg.fields.data_offset) * 4;
-        if len > header {
-            cwr_seen = seg.fields.flags & CWR != 0;
-            break;
-        }
-    }
-    assert!(cwr_seen, "CWR on the first new data in the open window");
-    assert!(!a.rows[0].incarnation.ecn.cwr_owed);
+    (a, max)
 }
 
 /// The older segment offers a window ahead of what it acknowledges: new text goes at once by
 /// SND.WND (RFC 9293 section 3.10.7.4), still with neither ECT nor CWR.
 #[test]
 fn text_before_the_edge_an_older_ack_offers_goes_at_once() {
-    let (mut a, max, _) = after_older_ack(W);
+    let (mut a, max) = after_older_ack();
     let mut out = vec![0u8; 70000];
     crate::common::row_send(&mut a, 0, b"more").unwrap();
     assert_eq!(a.rows[0].tx_tos(max, 4, ACK) & 3, 0, "no ECT");

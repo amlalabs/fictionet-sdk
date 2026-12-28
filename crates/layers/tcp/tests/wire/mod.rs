@@ -12,7 +12,7 @@ use fictionet_layer_tcp::{Memory, PROTOCOL, Tcp};
 
 /// The IP header written in front of `len` octets of segment for a SEND of
 /// `tos` from `source` to `destination` into `packet`.
-fn ip_header(packet: &mut [u8], source: Address, destination: Address, tos: u8, len: usize) {
+pub fn ip_header(packet: &mut [u8], source: Address, destination: Address, tos: u8, len: usize) {
     match (source, destination) {
         (Address::V4(s), Address::V4(d)) => {
             let total = (20 + len) as u16;
@@ -100,13 +100,21 @@ pub fn into<M: Memory>(host: &mut Tcp<M>, now: u64, packet: &[u8], start: usize)
     );
 }
 
+/// More segments than any host here sends at one time.
+pub const ENDLESS: u32 = 2_000_000;
+
 /// Every segment `from` sends at `now`, handed to `to`; whether any went.
+///
+/// # Panics
+///
+/// If `from` always has one more segment.
 pub fn moved<M: Memory, N: Memory>(from: &mut Tcp<M>, to: &mut Tcp<N>, now: u64) -> bool {
     let mut packet = [0u8; 1600];
-    let mut went = false;
-    while let Some((len, start)) = out(from, now, &mut packet) {
+    for went in 0..ENDLESS {
+        let Some((len, start)) = out(from, now, &mut packet) else {
+            return went > 0;
+        };
         into(to, now, &packet[..len], start);
-        went = true;
     }
-    went
+    panic!("no end of segments at {now}");
 }

@@ -126,7 +126,7 @@ struct Model {
     wnd_none: bool,
     /// The row was made by `accept_syn` (LISTEN or TIME-WAIT reopen).
     passive: bool,
-    /// probesAnswered's history: an effective probe was sent (one octet at
+    /// probesAnswered's history: an effective probe was sent (text or a FIN at
     /// SND.UNA at SND.WND = 0), and an ACK was processed after the last one.
     probe_sent: bool,
     probe_acked: bool,
@@ -678,9 +678,8 @@ impl Episode {
                 s.rto = q.rtt.rto();
             }
         }
-        // Timer expiry (`.timerExpired`): a reduction at sentNew, unless only
-        // a zero-window probe's octet was outstanding
-        // (`onlyZeroWindowProbeOutstanding`): that expiry cuts nothing.
+        // Timer expiry (`.timerExpired`): a reduction at sentNew, unless
+        // nothing is outstanding into a closed window.
         let fired = p.timers.retransmit != FAR
             && p.timers.retransmit <= now
             && !matches!(call, Call::Take { .. } | Call::User)
@@ -688,7 +687,7 @@ impl Episode {
         let probe_only = p.send.window == 0
             && p.state != State::SynSent
             && p.state != State::SynReceived
-            && !p.flight_beyond_probe();
+            && p.send.max == p.send.una;
         let m = &mut self.models[i];
         if fired && !probe_only {
             m.last_red = Some(sent_new(p));
@@ -810,6 +809,12 @@ impl Episode {
                     || tsval.is_some_and(|v| v.wrapping_sub(p.ts_recent) < 1 << 31));
             if ackf && !syn && !rst && processed && m.probe_sent {
                 m.probe_acked = true;
+            }
+            // A window that opens ends the probes and their answers: only a
+            // probe sent after it counts.
+            if ackf && !syn && !rst && processed && q.send.window > 0 {
+                m.probe_sent = false;
+                m.probe_acked = false;
             }
             if !ackf || syn || rst {
                 return;
@@ -1203,14 +1208,25 @@ impl Episode {
         let rst = flags & F_RST != 0;
         // PlanFacts keep-alive clause: SEG.SEQ < SND.UNA, no text, no SYN,
         // no FIN (no RST) -> the keep-alive plan: SEG.SEQ + 1 = SND.NXT,
-        // flags ACK, keep-alive owed, no ACK owed, not TIME-WAIT, SND.MAX =
-        // SND.UNA. Any other is an owed ACK, at SND.UNA with the window
-        // closed and at SND.MAX with it open (`empty_seq`).
+        // flags ACK, no ACK owed, not TIME-WAIT, SND.MAX = SND.UNA, and the
+        // probe owed, or the first one due an RTO after the closing, while
+        // text or the FIN waits for a closed window, else the keep-alive owed. Any other is an owed ACK, at SND.UNA with the
+        // window closed and at SND.MAX with it open (`empty_seq`).
+        let waits = self.hosts[i].rows[0].send_buffer.len > 0 || pre.send.fin == Fin::Queued;
+        let probing = pre.send.window == 0 && pre.send.max == pre.send.una && waits;
         if !rst && text == 0 && syn == 0 && fin == 0 {
             let ok = if seq < pre.send.una {
-                rep.reach("planfacts_keepalive");
+                let owed = if probing {
+                    rep.reach("planfacts_probe");
+                    let first = pre.retrans.probe_ms == 0
+                        && now >= pre.retrans.una_since + pre.rtt.rto() as u64;
+                    first || pre.retrans.probe_owed == fictionet_layer_tcp::conn::Probe::Owed
+                } else {
+                    rep.reach("planfacts_keepalive");
+                    pre.keep_alive_owed == KeepAlive::Owed
+                };
                 seq + 1 == pre.send.next
-                    && pre.keep_alive_owed == KeepAlive::Owed
+                    && owed
                     && !pre.ack_owed
                     && pre.state != State::TimeWait
                     && pre.send.max == pre.send.una
@@ -1232,7 +1248,10 @@ impl Episode {
                 rep.fail("planfacts_keepalive", v);
             }
         }
-        if !rst && text == 1 && seq == pre.send.una && pre.send.window == 0 {
+        // Text or a FIN into a closed window asks as a probe does when it is
+        // sent at SND.UNA. The empty probes have their own clock.
+        let asks = (text > 0 || fin == 1) && seq == pre.send.una;
+        if !rst && pre.send.window == 0 && asks {
             self.models[i].probe_sent = true;
             self.models[i].probe_acked = false;
         }
@@ -1677,6 +1696,7 @@ fn bare_segment_is_the_keep_alive_or_an_owed_ack_at_its_place() {
     holds(&rep, "planfacts_keepalive");
     holds(&rep, "planfacts_closed_ack");
     holds(&rep, "planfacts_open_ack");
+    assert!(rep.reached.get("planfacts_probe").copied().unwrap_or(0) > 0);
 }
 
 /// retrans_timer_ge_lastSend: timer armed and data outstanding -> last send
@@ -1985,104 +2005,6 @@ fn same_ack_drop_outside_sack_recovery_after_the_switch() {
     if let (_, Some(m)) = reno_inflation_past_largest_then_cubic_drop() {
         panic!("same_ack_quiet_drop_sack: {m}");
     }
-}
-
-/// alive_sync, third conjunct (with hzwp_step: probe_answered :=
-/// No on any text send at SND.WND = 0): (SND.WND = 0 and probe_answered =
-/// Yes) <-> probesAnswered, where probesAnswered = adoptedZero and an ACK
-/// was processed after the last effective probe (one octet at SND.UNA while
-/// the effective window is 0). Run: a zero window, a probe, its ACK
-/// (answered); the window opens, A sends three segments; the peer
-/// acknowledges the first with window 0 (data still outstanding); the
-/// retransmission timer then resends at SND.UNA. If that resend is more
-/// than one octet it is no effective probe (spec stays answered) while the
-/// native text send at SND.WND = 0 clears probe_answered.
-#[test]
-fn zero_window_resend_keeps_probes_answered() {
-    let (mut a, mut b) = pair(Opts::PLAIN, 91);
-    let mss = a.rows[0].incarnation.congestion.mss as usize;
-    let seq_b = b.rows[0].incarnation.send.next;
-    let _ = &mut b;
-    let mut now = 10;
-    // One segment out, acknowledged with window 0.
-    row_send(&mut a, 0, &vec![1u8; mss]).unwrap();
-    let _ = drain(&mut a, now);
-    let max = a.rows[0].incarnation.send.max;
-    let zero = to_a(&a, seq_b, max, F_ACK, 0, &[]);
-    let _ = a.take(&B_TO_A, &zero, Syns::Taken, now);
-    // Data waits; the persist timer sends the probe.
-    row_send(&mut a, 0, &vec![2u8; 4 * mss]).unwrap();
-    let _ = drain(&mut a, now);
-    let mut probe = None;
-    for _ in 0..20 {
-        now = a.earliest().max(now + 1);
-        a.fire_timers(now);
-        let got = drain(&mut a, now);
-        if let Some(s) = got.iter().find(|s| text_len(s) == 1) {
-            probe = Some(s.clone());
-            break;
-        }
-    }
-    let probe = probe.expect("a zero-window probe");
-    let una = a.rows[0].incarnation.send.una;
-    assert_eq!(seq_of(&probe) as u64, una & 0xffff_ffff);
-    // Its ACK: nothing new, window still 0: the probe is answered.
-    let ans = to_a(&a, seq_b, una, F_ACK, 0, &[]);
-    let _ = a.take(&B_TO_A, &ans, Syns::Taken, now);
-    let r = a.rows[0].incarnation;
-    eprintln!(
-        "answered: window {} probe_answered {:?}",
-        r.send.window, r.probe_answered
-    );
-    assert_eq!(r.send.window, 0);
-    assert_eq!(r.probe_answered, fictionet_layer_tcp::Answered::Yes);
-    // The window opens; A sends.
-    let open = to_a(&a, seq_b, una, F_ACK, 65535, &[]);
-    let _ = a.take(&B_TO_A, &open, Syns::Taken, now);
-    let sent = drain(&mut a, now);
-    assert!(sent.len() >= 2, "segments after the window opened");
-    let first_end = lift_seq(una, seq_of(&sent[0])) + text_len(&sent[0]) as u64;
-    // The peer acknowledges the first segment and shrinks the window to 0.
-    let shrink = to_a(&a, seq_b, first_end, F_ACK, 0, &[]);
-    let _ = a.take(&B_TO_A, &shrink, Syns::Taken, now);
-    let r = a.rows[0].incarnation;
-    eprintln!(
-        "shrunk: window {} una {} max {} probe_answered {:?}",
-        r.send.window, r.send.una, r.send.max, r.probe_answered
-    );
-    assert!(r.send.una < r.send.max, "data outstanding at window 0");
-    // Spec: the last effective probe was answered and the window is 0 again.
-    assert_eq!(
-        r.probe_answered,
-        fictionet_layer_tcp::Answered::Yes,
-        "alive_sync: spec probesAnswered = true (window 0, last effective probe answered), native No"
-    );
-    // The retransmission timer resends at SND.UNA.
-    let mut resend = None;
-    for _ in 0..20 {
-        now = a.earliest().max(now + 1);
-        a.fire_timers(now);
-        let got = drain(&mut a, now);
-        if let Some(s) = got.iter().find(|s| text_len(s) > 0) {
-            resend = Some(s.clone());
-            break;
-        }
-    }
-    let resend = resend.expect("a resend at window 0");
-    let r = a.rows[0].incarnation;
-    let len = text_len(&resend);
-    let at_una = lift_seq(r.send.una, seq_of(&resend)) == r.send.una;
-    eprintln!(
-        "resend: {len} octets at SND.UNA {at_una}, window {} probe_answered {:?}",
-        r.send.window, r.probe_answered
-    );
-    let effective_probe = len == 1 && at_una;
-    let native = r.send.window == 0 && r.probe_answered == fictionet_layer_tcp::Answered::Yes;
-    let spec = !effective_probe;
-    assert_eq!(
-        native, spec,
-        "alive_sync after a {len}-octet resend at window 0: native (wnd 0 and answered) {native}, spec probesAnswered {spec}"
-    );
 }
 
 /// snd_sync's new unsent_syn_no_syns fact: at ISS

@@ -120,6 +120,7 @@ fn from_the_first_probe() {
     assert_eq!(w.send_one(0), None);
     w.now = Layer::wake(&w.hosts[0]);
     let _ = w.send_one(0).expect("the probe");
+    assert_eq!(w.send_one(0), None);
     let probed = w.now;
     ends_at(w, probed + 700);
 }
@@ -138,6 +139,7 @@ fn anew_from_the_probe_after_an_answer() {
     while w.send_one(0).is_none() {
         w.now = Layer::wake(&w.hosts[0]);
     }
+    assert_eq!(w.send_one(0), None);
     let probed = w.now;
     ends_at(w, probed + 9000);
 }

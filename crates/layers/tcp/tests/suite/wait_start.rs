@@ -1,6 +1,6 @@
-//! Text or a FIN waits with nothing unacknowledged: on a closed window it goes
-//! after the retransmission timeout (RFC 9293 3.8.6.1), held back for a larger
-//! window after the override timeout (3.8.6.2.1). The first runs from the time the
+//! Text or a FIN waits with nothing unacknowledged: a closed window is probed
+//! after the retransmission timeout (RFC 9293 3.8.6.1), and text held back for a
+//! larger window goes after the override timeout (3.8.6.2.1). The first runs from the time the
 //! window closed, the second from the arrival that left the text waiting, however
 //! late the polls come. A call may be told an old time, so what it leaves waiting
 //! in an open window waits from the next poll or arrival.
@@ -108,6 +108,14 @@ impl Run {
         core::iter::from_fn(|| self.w.send_one(0)).collect()
     }
 
+    /// The host has one segment, the probe of the closed window: empty, one before SND.UNA.
+    fn probes(&mut self) {
+        let sent = self.all();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(seq_of(&sent[0]), self.ack.wrapping_sub(1));
+        assert_eq!((text_len(&sent[0]), flags_of(&sent[0])), (0, F_ACK));
+    }
+
     /// `prepare` has no segment, and nothing waits below.
     fn quiet(&mut self) {
         let now = self.w.now;
@@ -175,7 +183,7 @@ fn a_poll_or_a_send_does_not_put_the_probe_off() {
 
 /// The FIN alone waits behind a closed window as text does.
 #[test]
-fn a_fin_behind_a_closed_window_goes_at_a_late_poll() {
+fn a_fin_behind_a_closed_window_is_probed_at_a_late_poll() {
     let mut r = Run::open(0, 4000, &[]);
     r.w.now = 1000;
     let name = r.name;
@@ -185,9 +193,7 @@ fn a_fin_behind_a_closed_window_goes_at_a_late_poll() {
     );
     r.peer_sends(F_ACK, 0, &[]);
     r.w.now = 4000;
-    let sent = r.all();
-    assert_eq!(sent.len(), 1);
-    assert_eq!(flags_of(&sent[0]) & F_FIN, F_FIN);
+    r.probes();
 }
 
 /// A window that opens by a little after a long closed one: the text goes after
@@ -201,11 +207,8 @@ fn a_window_that_opens_a_little_ends_the_probe_timer() {
     r.quiet();
     for _ in 0..5 {
         r.w.now = r.wake();
-        let sent = r.all();
-        assert_eq!(sent.len(), 1);
-        assert_eq!(text_len(&sent[0]), 1);
+        r.probes();
     }
-    r.ack = r.ack.wrapping_add(1);
     r.w.now += 5;
     r.peer_sends(F_ACK, 0, &[]);
     r.quiet();
@@ -360,13 +363,7 @@ fn a_call_behind_a_closed_window_is_probed_from_its_closing() {
                 );
                 r.w.now = 2000;
             }
-            let sent = r.all();
-            assert_eq!(
-                sent.len(),
-                1,
-                "call {call}, {late} ms after the closing, {sleep} ms"
-            );
-            assert_eq!(text_len(&sent[0]), usize::from(call != 3));
+            r.probes();
         }
     }
 }
@@ -393,10 +390,10 @@ fn a_probe_waits_the_whole_timeout_from_each_closing() {
     assert_eq!(r.wake(), 1700);
 }
 
-/// The peer takes a probe's octet and keeps the window closed: the next probe
-/// waits the whole timeout, backed off as it is, from that ACK.
+/// The peer answers a probe and keeps the window closed: the next probe waits
+/// the whole timeout, backed off as it is, from the last one.
 #[test]
-fn a_probe_after_a_taken_one_waits_the_whole_backed_off_timeout() {
+fn a_probe_after_an_answered_one_waits_the_whole_backed_off_timeout() {
     let mut r = Run::open(0, 4000, &[]);
     r.w.now = 1000;
     r.send(100);
@@ -405,21 +402,16 @@ fn a_probe_after_a_taken_one_waits_the_whole_backed_off_timeout() {
     for due in [2000, 3000, 5000] {
         assert_eq!(r.wake(), due);
         r.w.now = due;
-        let sent = r.all();
-        assert_eq!(sent.len(), 1);
-        assert_eq!(text_len(&sent[0]), 1);
+        r.probes();
     }
     r.w.now = 5100;
-    r.ack = r.ack.wrapping_add(1);
     r.peer_sends(F_ACK, 0, &[]);
     r.quiet();
-    assert_eq!(r.wake(), 9100);
-    r.w.now = 9099;
+    assert_eq!(r.wake(), 9000);
+    r.w.now = 8999;
     r.quiet();
-    r.w.now = 9100;
-    let sent = r.all();
-    assert_eq!(sent.len(), 1);
-    assert_eq!(text_len(&sent[0]), 1);
+    r.w.now = 9000;
+    r.probes();
 }
 
 /// Text sent in a sleep, behind a closed window that opens by a little before
@@ -444,25 +436,37 @@ fn a_window_that_opens_after_a_sleep_does_not_cut_the_override_timeout() {
     }
 }
 
-/// A peer that opens its window by a little and closes it, again and again,
-/// does not put the first text off: it goes no later than the probe of a
-/// window that stays closed.
+/// A peer opens its window by a little and closes it, again and again. The
+/// text goes at the first override timeout that ends in an open window (RFC
+/// 9293 section 3.8.6.2.1). A window that closes sooner is probed once it has
+/// been closed for the retransmission timeout (section 3.8.6.1), and not before.
 #[test]
-fn a_window_that_opens_and_closes_does_not_put_the_text_off() {
+fn a_window_that_opens_and_closes_is_probed_one_timeout_after_it_last_closed() {
     for step in [10, 50, 90, 110, 150, 190, 210, 500] {
         let mut r = Run::open(0, 4000, &[]);
         r.w.now = 1000;
         r.send(400);
         r.peer_sends(F_ACK, 0, &[]);
         r.quiet();
+        let end = 1000 + 20 * step;
         let mut window = 0;
-        while r.all().iter().all(|s| text_len(s) == 0) {
+        let mut sent = Vec::new();
+        while sent.is_empty() && r.w.now < end {
             r.w.now += 1;
-            assert!(r.w.now <= 2000, "nothing went, steps of {step} ms");
             if (r.w.now - 1000).is_multiple_of(step) {
                 window = 100 - window;
                 r.peer_sends(F_ACK, window, &[]);
             }
+            sent = r.all();
+        }
+        if step > 200 {
+            assert_eq!(r.w.now, 1000 + step + 200, "steps of {step} ms");
+            assert_eq!(text_len(&sent[0]), 100);
+        } else {
+            assert!(sent.is_empty(), "steps of {step} ms: sent at {}", r.w.now);
+            assert_eq!(r.wake(), end + 1000, "steps of {step} ms");
+            r.w.now = end + 1000;
+            r.probes();
         }
     }
 }
@@ -505,9 +509,7 @@ fn text_after_an_older_ack_goes_at_once_or_is_probed_once() {
         r.quiet();
         assert_eq!(r.wake(), 2000, "{count} octets");
         r.w.now = 2000;
-        let sent = r.all();
-        assert_eq!(sent.len(), 1, "{count} octets");
-        assert_eq!(text_len(&sent[0]), 1);
+        r.probes();
         r.quiet();
     }
 }

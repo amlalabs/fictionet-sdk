@@ -11,21 +11,13 @@ use fictionet_interface_streams::tcp::{
     TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpSetting,
 };
 use fictionet_layer_tcp::{
-    Algorithm, Arenas, Bound, Config, Conn, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Sack,
-    Stamps, State, Syns, Tcp, addresses_of, flight_runs_for, layout, runs_for, wire,
+    Algorithm, Bound, Conn, Ecn, Ends, Memory, Run, Sack, Stamps, State, Syns, Tcp, addresses_of,
+    wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
-pub struct Heap;
-
-impl Memory for Heap {
-    type Buffer = Vec<u8>;
-    type Runs = Vec<Run>;
-    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
-    type Owed = Vec<Owed>;
-}
-
-pub type Host = Tcp<Heap>;
+mod heap;
+pub use heap::{Heap, Host, made};
 
 pub const A: u32 = 0x0a00_0001;
 pub const B: u32 = 0x0a00_0002;
@@ -46,46 +38,9 @@ pub const F_URG: u8 = 0x20;
 pub const F_ECE: u8 = 0x40;
 pub const F_CWR: u8 = 0x80;
 
-pub fn made(bytes: usize, seed: u32) -> Host {
-    made_with(1, bytes, seed, Some(flight_runs_for(bytes)))
-}
-
 /// A host whose rows keep no table of the packets in flight.
 pub fn made_rows(connections: usize, bytes: usize, seed: u32) -> Host {
-    made_with(connections, bytes, seed, None)
-}
-
-fn made_with(connections: usize, bytes: usize, seed: u32, flight_runs: Option<usize>) -> Host {
-    let config = Config {
-        connections,
-        receive_bytes: bytes,
-        send_bytes: bytes,
-        runs: runs_for(bytes),
-        early_runs: runs_for(bytes),
-        resets: RESETS,
-    };
-    let need = layout(&config);
-    let rows = (0..need.rows)
-        .map(|_| {
-            let rx = vec![0; need.receive_bytes];
-            let tx = vec![0; need.send_bytes];
-            let early = vec![Run::EMPTY; need.early];
-            let sacked = vec![Run::EMPTY; need.runs];
-            match flight_runs {
-                Some(runs) => {
-                    Conn::closed_with_flight(rx, tx, early, sacked, vec![Run::EMPTY; runs])
-                }
-                None => Conn::closed(rx, tx, early, sacked),
-            }
-        })
-        .collect();
-    let arenas = Arenas {
-        rows,
-        owed: vec![NO_RESET; need.owed],
-    };
-    let mut key = [0; 32];
-    key[..4].copy_from_slice(&seed.to_le_bytes());
-    Tcp::new(&config, arenas, key).expect("the arenas fit the layout")
+    heap::made_with(connections, bytes, seed, None)
 }
 
 /// Options of a pair: Timestamps, ECN, SACK (both ends offer or neither

@@ -586,23 +586,6 @@ fn simultaneous_close_with_loss_ends() {
 // Zero windows.
 // ---------------------------------------------------------------------------
 
-/// The receiver never reads: the sender probes and stays open for hours
-/// while the probes are answered (MUST-37), with no busy poll.
-#[test]
-fn zero_window_answered_for_hours_stays_open() {
-    let mut w = connected(2048, 16384);
-    crate::common::row_send(&mut w.a, 0, &[1; 16384]).unwrap();
-    let stop = w.run(w.now + 4 * 3_600_000, &mut never);
-    assert!(matches!(stop, Stop::End), "{stop:?}");
-    assert_eq!(w.a.rows[0].incarnation.state, State::Established);
-    let probes: Vec<u64> = w
-        .sent(Dir::AtoB)
-        .filter(|s| s.len > 0)
-        .map(|s| s.t)
-        .collect();
-    assert!(probes.len() > 10);
-}
-
 /// The receiver reads after its window closed, and the window update it
 /// sends is lost: the sender's probes must still find the open window.
 #[test]
@@ -1434,6 +1417,13 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
                     return Ok(());
                 }
                 if a == State::Closed && b == State::Closed {
+                    // What came with the last FIN stays readable after the close.
+                    let q = w.b.rows[0].recv_buffer.len;
+                    check_read(&w.b.rows[0], read_b, q, 0)?;
+                    read_b += q;
+                    let q = w.a.rows[0].recv_buffer.len;
+                    check_read(&w.a.rows[0], read_a, q, 0x55)?;
+                    read_a += q;
                     if read_b != total_a || read_a != total_b {
                         return Err(format!(
                             "closed with read {read_b}/{total_a} and {read_a}/{total_b} reports A {:?} B {:?}\nA:\n{}\nB:\n{}",
@@ -1666,61 +1656,6 @@ fn ece_echo_stream_does_not_hold_fin_forever() {
         dump(&w.b.rows[0]),
         tail(&timeline(&w, Dir::AtoB), 6),
         tail(&timeline(&w, Dir::BtoA), 6)
-    );
-}
-
-/// As above, with the window update arriving at the very millisecond the
-/// retransmission timer expires: the expiry goes back to SND.UNA and sets
-/// the persist deadline to now (the window is still zero), then the update
-/// opens the window. The retransmission is then refused at send time (R2
-/// counted from the first probe), and the host's wake stays at now: every
-/// poll does nothing until the next expiry a full RTO (60 s) later.
-#[test]
-fn window_update_at_rto_expiry_does_not_busy_poll() {
-    let mut w = connected(2048, 16384);
-    crate::common::row_send(&mut w.a, 0, &[1; 16384]).unwrap();
-    let stop = w.run(w.now + 600_000, &mut never);
-    assert!(matches!(stop, Stop::End), "{stop:?}");
-    let rto_at = w.a.rows[0].incarnation.timers.retransmit;
-    let stop = w.run(rto_at - w.delay, &mut never);
-    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    let q = w.b.rows[0].recv_buffer.len;
-    w.b.rows[0].consume(q);
-    let stop = w.run(rto_at + 1_000, &mut never);
-    assert!(
-        !matches!(stop, Stop::Busy(..)),
-        "{stop:?} (expiry at {rto_at})\nrowA {}",
-        dump(&w.a.rows[0])
-    );
-}
-
-/// With R2 off (MUST-21 lets the application set it to infinity), the same
-/// window opening is not an abort, but nothing goes until the
-/// retransmission timer, backed off to 60 s by the probes, expires.
-#[test]
-fn zero_window_reopened_data_waits_for_backed_off_rto() {
-    let mut w = connected(2048, 16384);
-    w.a.rows[0].set_r2(FAR);
-    crate::common::row_send(&mut w.a, 0, &[1; 16384]).unwrap();
-    let stop = w.run(w.now + 600_000, &mut never);
-    assert!(matches!(stop, Stop::End), "{stop:?}");
-    // Read just after the next probe is answered.
-    let probe_at = w.a.rows[0].incarnation.timers.retransmit;
-    let stop = w.run(probe_at + 2 * w.delay + 1, &mut never);
-    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    let q = w.b.rows[0].recv_buffer.len;
-    w.b.rows[0].consume(q);
-    let t_read = w.now;
-    let stop = w.run(w.now + 120_000, &mut never);
-    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    let first = w
-        .sent(Dir::AtoB)
-        .find(|s| s.t > t_read && s.len > 1)
-        .map(|s| s.t - t_read);
-    assert!(
-        first.is_some_and(|d| d <= 1_000),
-        "window opened at {t_read}; first segment with text after {first:?} ms\n{}",
-        tail(&timeline(&w, Dir::AtoB), 6)
     );
 }
 
