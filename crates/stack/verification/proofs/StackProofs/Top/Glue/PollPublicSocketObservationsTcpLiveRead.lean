@@ -5,7 +5,6 @@ import StackProofs.Effect.Sockets.TcpPeekSlice
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_readable
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_empty
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
 
 /-! # The native results of `readable`, `peek` and `peek_slice` on a connection, CLOSED or not -/
 

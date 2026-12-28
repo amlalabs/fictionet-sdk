@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Acceptance.ProgramCall
@@ -69,28 +70,39 @@ theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.Stat
   | removeUdp _ minted _ next ran =>
     exact idle.close storage.rows entries table minted
       (udpRoomCall_of_remove (before := before) (after := before.withSockets next) ran).1
-  | closeUdp _ minted _ _ ran => exact idle.close storage.rows entries table minted ran
+  | closeUdp _ minted _ _ ran =>
+    exact idle.close storage.rows entries table minted (StackEffect.udp_view_close p.udp ▸ ran)
   | bindUdp _ _ _ _ _ ran => exact idle.steady storage.rows entries (public_bind_steady ran)
   | setUdpOptions _ minted _ _ _ ran =>
+    rw [StackEffect.udp_view_set_options] at ran
     exact idle.steady storage.rows entries (udpSockets_set_options_steady entries table minted ran)
   | takeUdpError _ minted _ _ ran =>
+    rw [StackEffect.udp_view_take_error] at ran
     exact idle.steady storage.rows entries (udpSockets_take_error_steady entries table minted ran)
   | permitBootstrap _ _ _ _ ran =>
     exact idle.steady storage.rows entries
       (udpPermit_aged (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).steady
   | endBootstrap _ _ _ _ ran => 
     exact idle.steady storage.rows entries (socketSet_end_ipv4_bootstrap_call storage.rows entries ran).steady
-  | udpSendSlice _ _ _ _ _ _ ran => exact idle.sendSlice storage entries ran fun ok_ => by subst ok_; exact bound
+  | udpSendSlice _ _ _ _ _ _ ran =>
+    exact idle.sendSlice storage entries
+      (StackEffect.udp_view_send_slice p.udp ▸ ran) fun ok_ => by subst ok_; exact bound
   | udpSendRoom _ _ _ _ answer _ written ran length =>
+    rw [StackEffect.udp_view_send_room] at ran
     have sent := udpSockets_send_room_call storage entries ran written length
     cases answer with
     | Ok _ => exact idle.sendRoom sent fun _ _ => bound
     | Err _ => exact idle.sendRoom sent nofun
   | udpSendWritten _ _ _ _ ran =>
+    rw [StackEffect.udp_view_send_written] at ran
     exact idle.sendWritten (udpSockets_send_written_call storage entries ran) fun ok_ => by subst ok_; exact bound
-  | giveUpUdpRoom _ _ _ _ ran => exact idle.giveUpRoom (udpSockets_give_up_room_call entries ran)
-  | udpRecv _ _ _ _ ran => exact idle.steady storage.rows entries (udpSockets_recv_steady storage ran)
-  | udpRecvSlice _ _ _ _ _ _ ran => exact idle.steady storage.rows entries (udpSockets_recv_slice_steady storage ran)
+  | giveUpUdpRoom _ _ _ _ ran =>
+    exact idle.giveUpRoom (udpSockets_give_up_room_call entries (StackEffect.udp_view_give_up_room p.udp ▸ ran))
+  | udpRecv _ _ _ _ ran =>
+    exact idle.steady storage.rows entries (udpSockets_recv_steady storage (StackEffect.udp_view_recv p.udp ▸ ran))
+  | udpRecvSlice _ _ _ _ _ _ ran =>
+    exact idle.steady storage.rows entries (udpSockets_recv_slice_steady storage
+      (StackEffect.udp_view_recv_slice p.udp ▸ ran))
   | _ => exact idle
 
 #print axioms PublicNetStart.udp_unbound_idle

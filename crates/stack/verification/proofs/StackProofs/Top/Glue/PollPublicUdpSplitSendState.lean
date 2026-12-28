@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicUdpSplitSendBytes
-import FictionetStack.Groups.sockets_udp_calls_ends_of
+import FictionetStack.Groups.sockets_udp_UdpSendError
 import FictionetStack.Groups.sockets_udp_calls_unheld
 import StackProofs.Top.Glue.UdpStackHolds
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_written

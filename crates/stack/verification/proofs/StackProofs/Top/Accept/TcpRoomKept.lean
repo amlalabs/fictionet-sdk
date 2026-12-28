@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Effect.AddUdp
 import StackProofs.Effect.Iface.TellsSockets
@@ -107,31 +108,39 @@ theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLa
     | unarmed _ run | handover _ _ _ _ _ run => exact keep (listen_fresh_frame stands run fresh)
     | port | hopLimit | stale | pending => exact .inl stands
     | relisten _ _ _ _ listen | relistenRefused _ _ _ _ listen => exact keep (listen_frame stands listen)
-  | listen _ _ _ _ _ ran => exact keep (listen_frame stands ran)
+  | listen _ _ _ _ _ ran => exact keep (listen_frame stands (StackEffect.tcp_view_listen p.tcp ▸ ran))
   | connect handle _ _ _ _ _ _ ran =>
+    rw [StackEffect.tcp_view_connect] at ran
     by_cases own : handle = loan.handle
     · subst own; exact still (stands.connect_refused ran).2
     · exact keep (tcpSockets_connect_other laws entries (stands.other own) ran)
-  | setTcpOptions _ _ _ _ _ ran => exact keep (tcpSockets_set_options_frame laws entries loan.slot ran)
+  | setTcpOptions _ _ _ _ _ ran =>
+    exact keep (tcpSockets_set_options_frame laws entries loan.slot (StackEffect.tcp_view_set_options p.tcp ▸ ran))
   | closeTcp handle _ _ _ ran =>
+    rw [StackEffect.tcp_view_close] at ran
     by_cases own : handle = loan.handle
     · subst own
       exact .inr (tcpSockets_close_over entries (fun is => tcpSockets_close_known stands.found (is ▸ ran)) ran)
     · exact keep (tcpSockets_close_other laws entries (stands.other own) ran)
   | abortTcp handle _ answer _ ran =>
+    rw [StackEffect.tcp_view_abort] at ran
     by_cases own : handle = loan.handle
     · subst own
       cases answer with
       | Ok _ => exact .inr (tcpSockets_abort_over entries ran)
       | Err _ => exact (tcpSockets_abort_refused stands.found ran).elim
     · exact keep (tcpSockets_abort_other laws entries (stands.other own) ran)
-  | takeTcpIcmpError _ _ _ _ ran => exact keep (TcpIcmpErrorRead.of_run entries ran).frame
-  | takeAbandoned _ _ _ _ ran => exact keep (TcpAbandonedRead.of_run entries ran).frame
+  | takeTcpIcmpError _ _ _ _ ran =>
+    exact keep (TcpIcmpErrorRead.of_run entries (StackEffect.tcp_view_take_icmp_error p.tcp ▸ ran)).frame
+  | takeAbandoned _ _ _ _ ran =>
+    exact keep (TcpAbandonedRead.of_run entries (StackEffect.tcp_view_take_abandoned p.tcp ▸ ran)).frame
   | tcpSendSlice handle _ _ _ _ ran =>
+    rw [StackEffect.tcp_view_send_slice] at ran
     by_cases own : handle = loan.handle
     · subst own; exact .inr (tcpSockets_send_slice_over entries stands.given ran)
     · exact keep (tcpSockets_send_slice_other laws entries (stands.other own) ran)
   | tcpSendRoom handle _ answer _ written ran _ =>
+    rw [StackEffect.tcp_view_send_room] at ran
     have run := TcpSendRoomCall.of_run entries (written := written) ran
     by_cases own : handle = loan.handle
     · subst own
@@ -140,13 +149,17 @@ theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLa
       | Err _ => exact (stands.room_not_refused run).elim
     · cases answer <;> exact keep (run.other laws (stands.other own))
   | tcpSendWritten handle _ _ _ _ ran =>
+    rw [StackEffect.tcp_view_send_written] at ran
     have run := TcpSendWrittenCall.of_run entries ran
     by_cases own : handle = loan.handle
     · subst own; exact .inr run.over
     · exact keep (run.other laws (stands.other own))
-  | tcpRecvSlice _ _ _ _ _ _ ran => exact keep (tcpSockets_recv_slice_frame laws entries loan.slot ran)
-  | tcpConsume _ _ _ _ _ ran => exact keep (tcpSockets_consume_frame laws entries loan.slot ran)
-  | tcpPeekSlice _ _ _ _ _ _ ran => exact keep (tcpSockets_peek_slice_frame entries loan.slot ran)
+  | tcpRecvSlice _ _ _ _ _ _ ran =>
+    exact keep (tcpSockets_recv_slice_frame laws entries loan.slot (StackEffect.tcp_view_recv_slice p.tcp ▸ ran))
+  | tcpConsume _ _ _ _ _ ran =>
+    exact keep (tcpSockets_consume_frame laws entries loan.slot (StackEffect.tcp_view_consume p.tcp ▸ ran))
+  | tcpPeekSlice _ _ _ _ _ _ ran =>
+    exact keep (tcpSockets_peek_slice_frame entries loan.slot (StackEffect.tcp_view_peek_slice p.tcp ▸ ran))
   | addUdp _ _ ran => exact still (StackEffect.add_udp_tcp ran)
   | removeUdp _ _ _ _ ran => exact still (by rw [(socketSet_remove_udp_closes ran).2])
   | bindUdp _ _ _ _ _ ran => exact still (public_bind_tcp ran)

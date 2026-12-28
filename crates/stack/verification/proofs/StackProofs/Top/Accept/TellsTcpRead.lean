@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.TellsCalls
 import StackProofs.Top.Accept.TellsTcpIoCore
 import StackProofs.Top.Glue.PollTcpLookCases
@@ -143,9 +144,10 @@ theorem tellsCall_tcpPeek (handle : sockets.TcpHandle) (minted : handle.tag ≠ 
 
 theorem tellsCall_tcpPeekSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
     (answer : core.result.Result Usize sockets.tcp.RecvError) (next : p.TcpTable) (filled : Slice U8)
-    (ran : sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)) :
     TellsCall codeOffsets s
       (PublicCall.tcpPeekSlice (p := p) (before := before) handle minted out answer next filled ran) := by
+  rw [StackEffect.tcp_view_peek_slice] at ran
   refine tellsCall_shown rfl rfl fun step stands => ?_
   rcases tcp_peek_slice_cases ran with ⟨e, rfl, looked⟩ | ⟨count, rfl, ⟨rfl, looked⟩ | ⟨first, second, is, looked⟩⟩
   · exact tellsTcp_shown_refused (receiveRefused_of_looked stands minted looked) _ step

@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicUdpBindTable
@@ -74,6 +75,7 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
       (udpRoomCall_of_remove (before := before) (after := before.withSockets next) ran).1
     cases answer <;> exact closed
   | closeUdp handle minted answer next ran =>
+    rw [StackEffect.udp_view_close] at ran
     have closed := udpSockets_close_names rows entries table minted ran
     cases answer <;> exact closed
   | bindUdp _ _ _ answer _ ran =>
@@ -86,23 +88,32 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
       obtain ⟨_, selected⟩ := udpSplitEntryAt_of_row_of read lookup
       exact ⟨slot, port, selected.row, ⟨_, _, _, table, run⟩, (udp_bind_at_names rows run).trans (by rw [kept])⟩
     | Err _ => exact (udpSockets_bind_refused_names rows bind).trans kept
-  | setUdpOptions _ _ _ _ _ ran => exact same (congrArg (·.udp) (udp_set_options_of_run entries ran).2)
-  | takeUdpError _ _ _ _ ran => exact same (congrArg (·.udp) (udp_take_error_of_run entries ran).2)
+  | setUdpOptions _ _ _ _ _ ran =>
+    exact same (congrArg (·.udp) (udp_set_options_of_run entries (StackEffect.udp_view_set_options p.udp ▸ ran)).2)
+  | takeUdpError _ _ _ _ ran =>
+    exact same (congrArg (·.udp) (udp_take_error_of_run entries (StackEffect.udp_view_take_error p.udp ▸ ran)).2)
   | permitBootstrap _ _ _ _ ran =>
     exact (udpPermit_aged (socketSet_permit_ipv4_bootstrap_call rows ran)).rows.names rows
   | endBootstrap _ _ _ _ ran => exact (socketSet_end_ipv4_bootstrap_call rows entries ran).names
-  | udpSendSlice _ _ _ _ _ _ ran => exact udpSockets_send_slice_names storage entries ran
+  | udpSendSlice _ _ _ _ _ _ ran =>
+    exact udpSockets_send_slice_names storage entries (StackEffect.udp_view_send_slice p.udp ▸ ran)
   | udpSendRoom _ _ _ _ answer _ written ran length =>
+    rw [StackEffect.udp_view_send_room] at ran
     have sent := (udpSockets_send_room_call storage entries ran written length).names
     cases answer <;> exact sent
-  | udpSendWritten _ _ _ _ ran => exact (udpSockets_send_written_call storage entries ran).names
-  | giveUpUdpRoom _ _ _ _ ran => exact same (by rw [(udpSockets_give_up_room_call entries ran).rest])
+  | udpSendWritten _ _ _ _ ran =>
+    exact (udpSockets_send_written_call storage entries (StackEffect.udp_view_send_written p.udp ▸ ran)).names
+  | giveUpUdpRoom _ _ _ _ ran =>
+    rw [StackEffect.udp_view_give_up_room] at ran
+    exact same (by rw [(udpSockets_give_up_room_call entries ran).rest])
   | udpRecv _ _ answer _ ran =>
+    rw [StackEffect.udp_view_recv] at ran
     have native := native_udp_recv_of_run storage (reached.udp.carrier.rows.readable storage) ran
     cases answer with
     | Ok _ => obtain ⟨_, _, _, _, _, _, _, _, head, _, rfl, _⟩ := native; exact head.names rows _
     | Err _ => exact native.names storage
   | udpRecvSlice _ _ _ answer _ _ ran =>
+    rw [StackEffect.udp_view_recv_slice] at ran
     have native := native_udp_recv_slice_of_run storage (reached.udp.carrier.rows.readable storage) ran
     cases answer with
     | Ok _ => obtain ⟨_, _, _, _, _, _, _, _, head, _, rfl, _⟩ := native; exact head.names rows _

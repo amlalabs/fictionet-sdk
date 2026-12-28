@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.InterfaceSettings
 import StackProofs.Top.Glue.PollPublicUdpBindTable
@@ -66,25 +67,34 @@ theorem PublicReached.udp_effect (reached : PublicReached p before m) (call : Pu
   | removeUdp handle minted answer next ran =>
     obtain ⟨closed, rest⟩ := udpRoomCall_of_remove (before := before) (after := before.withSockets next) ran
     exact effect (.table (.close handle answer closed) (congrArg before.withSockets rest)) fun _ => named minted
-  | closeUdp handle minted answer _ ran => exact effect (.table (.close handle answer ran) rfl) fun _ => named minted
+  | closeUdp handle minted answer _ ran =>
+    exact effect (.table (.close handle answer (StackEffect.udp_view_close p.udp ▸ ran)) rfl) fun _ => named minted
   | bindUdp _ _ _ _ _ ran => exact .steady (public_bind_steady ran) fun _ none_ => none_.elim
   | setUdpOptions handle minted options answer _ ran =>
+    rw [StackEffect.udp_view_set_options] at ran
     exact effect (.table (.setOptions handle options answer ran) rfl) fun _ => named minted
   | takeUdpError handle minted answer _ ran =>
+    rw [StackEffect.udp_view_take_error] at ran
     exact effect (.table (.takeIcmpError handle answer ran) rfl) fun _ => named minted
   | permitBootstrap handle minted answer _ ran => exact effect (.permit handle answer ran rfl) fun _ => named minted
   | endBootstrap handle minted answer _ ran => exact effect (.endPermit handle answer ran rfl) fun _ => named minted
   | udpSendSlice handle minted data to_ answer _ ran =>
+    rw [StackEffect.udp_view_send_slice] at ran
     exact effect (.table (.sendSlice handle data to_ answer ran) rfl) fun _ => named minted
   | udpSendRoom handle minted len to_ answer back written ran length =>
+    rw [StackEffect.udp_view_send_room] at ran
     exact effect (.splitSend (.room handle len to_ answer back written ran length
       (congrArg back (by cases answer <;> rfl)) rfl)) fun _ => named minted
   | udpSendWritten handle minted answer _ ran =>
+    rw [StackEffect.udp_view_send_written] at ran
     exact effect (.splitSend (.written handle answer ran rfl)) fun _ => named minted
   | giveUpUdpRoom _ minted _ _ ran =>
+    rw [StackEffect.udp_view_give_up_room] at ran
     exact (udpSockets_give_up_room_call p.storage.udpEntries ran).effect reached.udp.carrier.table minted _
-  | udpRecv handle minted answer _ ran => exact effect (.table (.recv handle answer ran) rfl) fun _ => named minted
+  | udpRecv handle minted answer _ ran =>
+    exact effect (.table (.recv handle answer (StackEffect.udp_view_recv p.udp ▸ ran)) rfl) fun _ => named minted
   | udpRecvSlice handle minted out answer _ filled ran =>
+    rw [StackEffect.udp_view_recv_slice] at ran
     exact effect (.table (.recvSlice handle out filled answer ran) rfl) fun _ => named minted
   | _ => exact effect (.beside rfl) nofun
 

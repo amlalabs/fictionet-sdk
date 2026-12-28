@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.InterfaceSettings
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollReturnsSyncSockets
@@ -120,6 +121,7 @@ theorem PublicCall.keeps_linkCalled (call : PublicCall p before after) (called :
     refine InterfaceStep.keeps_linkCalled ?_ called
     exact .stack (.set_hardware_addr took)
   | connect _ _ _ _ _ _ _ ran =>
+    rw [StackEffect.tcp_view_connect] at ran
     refine InterfaceStep.keeps_linkCalled ?_ called
     exact .untouched (congrArg (·.stack.link) (StackEffect.tcpSockets_connect_frame ran))
   | _ => exact called

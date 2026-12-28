@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.KeepsTcpRan
 import StackProofs.Top.Accept.KeepsTcpRefused
 import StackProofs.Top.Accept.TcpCloseRecord
@@ -91,9 +92,10 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
 
 /-- `abort` answering `Ok ()`. -/
 theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Ok (), next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Ok (), next)) :
     KeepsProgram codeOffsets s
       (PublicCall.abortTcp (p := p) (before := before) handle minted (.Ok ()) next ran) := by
+  rw [StackEffect.tcp_view_abort] at ran
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_abort_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) p.storage.tcpLayer.rows ran
@@ -114,11 +116,12 @@ theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.t
 /-- `close`, whatever it answers. -/
 theorem keepsProgram_closeTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.tcp.CloseError) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)) :
     KeepsProgram codeOffsets s
       (PublicCall.closeTcp (p := p) (before := before) handle minted answer next ran) := by
+  rw [StackEffect.tcp_view_close] at ran
   rcases tcp_close_row ran with ⟨rfl, rfl, row⟩ | ⟨slot, row⟩
-  · exact keepsProgram_close_unknown row ran
+  · exact keepsProgram_close_unknown row (StackEffect.tcp_view_close _ ▸ ran)
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_close_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) p.storage.tcpLayer.rows ran

@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.UdpSendItems
 import StackProofs.Top.Accept.UdpEntryWrittenOf
 import StackProofs.Top.Glue.PollNetTraceStepUdpSendRoom
@@ -80,11 +81,12 @@ private theorem room_length {m : PublicModel p} (reached : PublicReached p befor
 theorem keepsProgram_udpSendRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (len : Usize)
     (to_ : sockets.udp.UdpTo) (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError)
     (back : core.result.Result (Slice U8) sockets.udp.UdpSendError → p.UdpTable) (written : Slice U8)
-    (ran : sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState handle len to_ =
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_room p.udp before.sockets.udp before.ifaceState handle len to_ =
       ok (answer, back))
     (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     KeepsProgram o s
       (PublicCall.udpSendRoom (p := p) (before := before) handle minted len to_ answer back written ran length) := by
+  rw [StackEffect.udp_view_send_room] at ran
   intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   refine stands.keeps_send saw shown rfl read tells clock rfl fun table => ?_
   have told_ := tells.2.1
@@ -113,9 +115,10 @@ private theorem none_len : sockets.udp.Pending.NONE.len = core.num.Usize.MAX := 
 
 theorem keepsProgram_udpSendWritten (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.udp.UdpSendError) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle =
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle =
       ok (answer, now)) :
     KeepsProgram o s (PublicCall.udpSendWritten (p := p) (before := before) handle minted answer now ran) := by
+  rw [StackEffect.udp_view_send_written] at ran
   intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   refine stands.keeps_send saw shown rfl read tells clock rfl fun table => ?_
   have told_ := tells.2.1
@@ -140,8 +143,9 @@ theorem keepsProgram_udpSendWritten (handle : sockets.UdpHandle) (minted : handl
 
 theorem keepsProgram_giveUpUdpRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, now)) :
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, now)) :
     KeepsProgram o s (PublicCall.giveUpUdpRoom (p := p) (before := before) handle minted answer now ran) := by
+  rw [StackEffect.udp_view_give_up_room] at ran
   intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   refine stands.keeps_send saw shown rfl read tells clock rfl fun table => ?_
   have told_ := tells.2.1
@@ -159,10 +163,11 @@ theorem keepsProgram_giveUpUdpRoom (handle : sockets.UdpHandle) (minted : handle
 
 theorem keepsProgram_udpSendSlice (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8)
     (to_ : sockets.udp.UdpTo) (answer : core.result.Result Unit sockets.udp.UdpSendError) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ =
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ =
       ok (answer, now)) :
     KeepsProgram o s
       (PublicCall.udpSendSlice (p := p) (before := before) handle minted data to_ answer now ran) := by
+  rw [StackEffect.udp_view_send_slice] at ran
   intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   refine stands.keeps_send saw shown rfl read tells clock rfl fun table => ?_
   have told_ := tells.2.1

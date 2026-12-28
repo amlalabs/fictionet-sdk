@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Top.GivenTime.IpClock
@@ -121,6 +122,7 @@ theorem call_clock {before after : p.State} (call : PublicCall p before after) {
     exact ⟨fun steps made => no_steps made _,
       congrArg (·.val) (same_clock reached.lower reached'.lower (congrArg (·.now) sets))⟩
   | connect _ _ _ _ _ _ _ ran =>
+    rw [StackEffect.tcp_view_connect] at ran
     exact ⟨fun steps made => no_steps made _, congrArg (·.val)
       (same_clock reached.lower reached'.lower (congrArg (·.now) (StackEffect.tcpSockets_connect_frame ran)))⟩
   | _ => exact ⟨fun steps made => no_steps made _, congrArg (·.val) (same_clock reached.lower reached'.lower rfl)⟩

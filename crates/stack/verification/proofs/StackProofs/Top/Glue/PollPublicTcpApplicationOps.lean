@@ -15,7 +15,7 @@ import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_drop_room
 import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 import FictionetStack.Groups.sockets_tcp_TcpSockets_release
 import StackProofs.Effect.Sockets.Close
-import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_close
+import FictionetStack.Groups.sockets_tcp_CloseError
 import FictionetStack.Groups.sockets_SocketSet_release_tcp
 
 /-! # Native TCP application call and refusal bridge lemmas

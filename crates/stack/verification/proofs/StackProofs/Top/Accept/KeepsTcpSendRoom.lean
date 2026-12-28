@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.KeepsTcpRan
 import StackProofs.Top.Accept.TcpReportsWritten
 import StackProofs.Top.Glue.PollNetTraceStepTcpSendRoom
@@ -83,11 +84,12 @@ private theorem room_refused {after : p.TcpTable} {handle : sockets.TcpHandle} {
 
 theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (lent : Slice U8)
     (back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable) (written : Slice U8)
-    (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (.Ok lent, back))
+    (ran : sockets.calls.TcpCallsMutATcpSockets.send_room p.tcp before.sockets.tcp handle = ok (.Ok lent, back))
     (length : ∀ first, (.Ok lent : core.result.Result (Slice U8) sockets.tcp.SendError) = .Ok first →
       written.length = first.length) :
     KeepsProgram o s
       (PublicCall.tcpSendRoom (p := p) (before := before) handle minted (.Ok lent) back written ran length) := by
+  rw [StackEffect.tcp_view_send_room] at ran
   intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_no_call (by exact rfl)
   obtain rfl := no_items read rfl
@@ -147,11 +149,12 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
 theorem keepsProgram_tcpSendRoom_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (why : sockets.tcp.SendError) (back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable)
     (written : Slice U8)
-    (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (.Err why, back))
+    (ran : sockets.calls.TcpCallsMutATcpSockets.send_room p.tcp before.sockets.tcp handle = ok (.Err why, back))
     (length : ∀ first, (.Err why : core.result.Result (Slice U8) sockets.tcp.SendError) = .Ok first →
       written.length = first.length) :
     KeepsProgram o s
       (PublicCall.tcpSendRoom (p := p) (before := before) handle minted (.Err why) back written ran length) := by
+  rw [StackEffect.tcp_view_send_room] at ran
   intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_no_call (by exact rfl)
   obtain rfl := no_items read rfl

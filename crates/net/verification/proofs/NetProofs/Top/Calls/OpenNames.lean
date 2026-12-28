@@ -1,6 +1,7 @@
 import NetProofs.Lemmas.Calls.TcpNames
 import NetProofs.Top.Calls.Connect
 import NetProofs.Top.Calls.Listen
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpCalls
 
 /-! # The TCP handle `Net` answers names the row it took
@@ -30,8 +31,9 @@ theorem listen_with_names {p : PublicProfile} {T : Type} {into : core.convert.In
   | taken h minted next added kept changed last asked =>
     cases took
     obtain ⟨_, _, _, _, row⟩ := add_tcp_taken p.storage.tcpEntries added
-    exact ⟨h, rfl, .of_taken row ((tcp_set_options_kept p.storage.tcpEntries changed).kept.tags.trans
-      (tcp_listen_kept p.storage.tcpEntries asked).kept.tags)⟩
+    exact ⟨h, rfl, .of_taken row ((tcp_set_options_kept p.storage.tcpEntries
+      (StackEffect.tcp_view_set_options _ ▸ changed)).kept.tags.trans
+      (tcp_listen_kept p.storage.tcpEntries (StackEffect.tcp_view_listen _ ▸ asked)).kept.tags)⟩
   | _ => cases took
 
 /-- The stream `net.connect_with(remote, local, options)` answers holds the handle of a row that was free and that
@@ -52,8 +54,9 @@ theorem connect_with_names {p : PublicProfile} {T S : Type}
   | taken h minted next added kept changed last context asked =>
     cases took
     obtain ⟨_, _, _, _, row⟩ := add_tcp_taken p.storage.tcpEntries added
-    exact .of_taken row ((tcp_set_options_kept p.storage.tcpEntries changed).kept.tags.trans
-      (tcp_connect_kept p.storage.tcpEntries asked).kept.tags)
+    exact .of_taken row ((tcp_set_options_kept p.storage.tcpEntries
+      (StackEffect.tcp_view_set_options _ ▸ changed)).kept.tags.trans
+      (tcp_connect_kept p.storage.tcpEntries (StackEffect.tcp_view_connect _ ▸ asked)).kept.tags)
   | _ => cases took
 
 end NetCalls

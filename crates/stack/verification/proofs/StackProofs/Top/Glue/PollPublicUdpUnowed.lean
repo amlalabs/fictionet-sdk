@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Effect.Sockets.Unblocked
@@ -90,7 +91,7 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
     exact kept (next := next.udp)
       (by rw [(socketSet_add_udp_layer_frame layer.rows entries table ran).2.2.2.fields])
   | removeUdp _ minted _ _ ran => exact closed minted (socketSet_remove_udp_closes ran).1
-  | closeUdp _ minted _ _ ran => exact closed minted ran
+  | closeUdp _ minted _ _ ran => exact closed minted (StackEffect.udp_view_close p.udp ▸ ran)
   | bindUdp _ _ _ _ _ ran =>
     obtain ⟨_, copied, _, table, bind, rfl⟩ := public_bind_of_run ran
     have still : copied.udp.send_error = none := by
@@ -100,8 +101,12 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
     | invalidHandle | missingRow | occupiedRow => exact still
     | checked _ _ _ _ _ _ _ bound =>
       exact Eq.trans (by rw [(UdpLayerSim.bind_at_frame (udpRowsOkOfLawful layer.rows) bound).fields]) still
-  | setUdpOptions _ _ _ _ next ran => exact kept (next := next) (by rw [(udp_set_options_of_run entries ran).2])
-  | takeUdpError _ _ _ next ran => exact kept (next := next) (by rw [(udp_take_error_of_run entries ran).2])
+  | setUdpOptions _ _ _ _ next ran =>
+    rw [StackEffect.udp_view_set_options] at ran
+    exact kept (next := next) (by rw [(udp_set_options_of_run entries ran).2])
+  | takeUdpError _ _ _ next ran =>
+    rw [StackEffect.udp_view_take_error] at ran
+    exact kept (next := next) (by rw [(udp_take_error_of_run entries ran).2])
   | permitBootstrap _ _ _ next ran =>
     change next.udp.udp.send_error = none
     cases socketSet_permit_ipv4_bootstrap_call layer.rows ran with
@@ -113,24 +118,31 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
     | invalidHandle | noRow => exact unowed
     | ended _ _ frame => rw [frame]; exact unowed
   | udpSendSlice _ _ _ _ answer next ran =>
+    rw [StackEffect.udp_view_send_slice] at ran
     cases answer with
     | Err _ => exact kept (next := next) (by rw [(udp_send_slice_refused_of_run layer entries ran).2.1.sameFields])
     | Ok _ =>
       obtain ⟨_, _, _, _, _, _, _, _, wrote⟩ := udpSockets_send_slice_pushed layer entries ran
       exact kept (next := next) (by rw [wrote.fields])
   | udpSendRoom _ _ _ _ answer back written ran length =>
+    rw [StackEffect.udp_view_send_room] at ran
     have filled := (udpSockets_send_room_call layer entries ran written length).filled length
     rw [← show loanReturned answer written = udpRoomReturned answer written by cases answer <;> rfl] at filled
     exact kept (next := back (loanReturned answer written)) (by rw [filled.fields])
-  | udpSendWritten _ _ _ _ ran => exact kept (udpSockets_send_written_call layer entries ran).report_slot.1
+  | udpSendWritten _ _ _ _ ran =>
+    exact kept (udpSockets_send_written_call layer entries
+      (StackEffect.udp_view_send_written p.udp ▸ ran)).report_slot.1
   | giveUpUdpRoom _ _ _ next ran =>
+    rw [StackEffect.udp_view_give_up_room] at ran
     exact kept (next := next) (by rw [(udpSockets_give_up_room_call entries ran).rest])
   | udpRecv _ _ answer _ ran =>
+    rw [StackEffect.udp_view_recv] at ran
     have done := native_udp_recv_of_run layer (reached.udp.carrier.rows.readable layer) ran
     cases answer with
     | Err _ => cases done <;> exact unowed
     | Ok _ => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl, _⟩ := done; exact unowed
   | udpRecvSlice _ _ _ answer _ _ ran =>
+    rw [StackEffect.udp_view_recv_slice] at ran
     have done := native_udp_recv_slice_of_run layer (reached.udp.carrier.rows.readable layer) ran
     cases answer with
     | Err why =>

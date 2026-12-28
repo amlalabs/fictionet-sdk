@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollPublicTcpReportReadsAgain
@@ -13,9 +14,10 @@ theorem PublicCall.takeTcpIcmpError_steps {p : PublicProfile} {before : p.State}
     (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {answer : core.result.Result
     (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle} {next : p.TcpTable}
-      (ran : sockets.tcp_calls.TcpSockets.take_icmp_error p.tcp before.sockets.tcp handle = ok (answer, next)) :
+      (ran : sockets.calls.TcpCallsMutATcpSockets.take_icmp_error p.tcp before.sockets.tcp handle = ok (answer, next)) :
     (PublicCall.takeTcpIcmpError (p := p) (before := before) handle minted answer next ran : PublicCall p before
     (before.withTcp next)).StepsSaw model := by
+  rw [StackEffect.tcp_view_take_icmp_error] at ran
   obtain ⟨answer', next', ran', read⟩ := tcpSockets_take_icmp_error_returns p.storage.tcpEntries
     before.sockets.tcp handle
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans ran')

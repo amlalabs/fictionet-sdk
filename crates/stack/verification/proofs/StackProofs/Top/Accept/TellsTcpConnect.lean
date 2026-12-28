@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.TellsTcpConnectBusy
 import StackProofs.Top.Accept.TellsTcpConnectRefused
 import StackProofs.Top.Accept.TellsTcpOpen
@@ -21,14 +22,14 @@ variable {p : PublicProfile} {before : p.State} {s : Settings}
 theorem tellsCall_connect (addresses : AddressesHeld before.ifaceState.cx) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint)
     (answer : core.result.Result Unit sockets.tcp.ConnectError) (next : p.TcpTable) (cx : p.Iface)
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
       ok (answer, next, cx)) :
     TellsCall codeOffsets s
       (PublicCall.connect (p := p) (before := before) handle minted remote from_ answer next cx ran) := by
   cases answer with
   | Ok => exact tellsCall_connect_ok ..
   | Err =>
-    cases connect_err_cases ran with
+    cases connect_err_cases (StackEffect.tcp_view_connect _ ▸ ran) with
     | stale row =>
       exact tellsCall_no_call (connect_unknown_no_call row ran) fun r' step program =>
         ⟨_, tellsTcp_connect_unknown program remote from_ row r' step⟩

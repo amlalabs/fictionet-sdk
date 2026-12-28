@@ -1,5 +1,6 @@
 import NetProofs.Lemmas.Calls.DataAnswers
 import NetProofs.Lemmas.Calls.Views
+import StackProofs.Effect.SocketViewCalls
 
 /-! # The calls that read a stream are the stack's
 
@@ -113,7 +114,7 @@ as the user's line composes the two calls. `mutRef` stands for the
 def tcpConsume {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (count : Usize) :
     Result (core.result.Result Unit fictionet_net.net.error.Error × NetOf p) := do
   let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-  let (answer, view) ← fictionet_net.net.view.Tcp.consume p.tcp (mutRef _) view count
+  let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.consume p.tcp (mutRef _) view count
   ok (answer, back view)
 
 /-- It runs the stack's `consume` on the stream's row and nothing else. -/
@@ -122,7 +123,9 @@ theorem tcp_consume_eq {p : PublicProfile} (n : NetOf p) (stream : fictionet_net
     tcpConsume n stream count = (do
       let r ← sockets.tcp_data.TcpSockets.consume p.tcp n.sockets.tcp stream.h count
       ok (answerOf recvError r.1, { n with sockets := { n.sockets with tcp := r.2 } })) := by
-  simp only [tcpConsume, net_tcp_mut_eq, fictionet_net.net.view.Tcp.consume, mutRef, Std.bind_ok, Std.bind_assoc,
+  simp only [tcpConsume, net_tcp_mut_eq, fictionet_net.net.view.TcpTcpCalls.consume,
+    StackEffect.tcp_view_by_ref, StackEffect.tcp_view_consume,
+    mutRef, Std.bind_ok, Std.bind_assoc,
     Std.uncurry, id]
   congr 1
   funext ⟨given, _⟩
@@ -138,7 +141,7 @@ theorem tcp_consume {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {stream : f
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨rfl, rfl⟩ := rest
-  exact ⟨r.1, r.2, run, rfl, rfl⟩
+  exact ⟨r.1, r.2, (StackEffect.tcp_view_consume _ ▸ run), rfl, rfl⟩
 
 /-! ## `recv_with`
 
@@ -159,7 +162,7 @@ def tcpRecvWith {p : PublicProfile} {F R : Type} (call : core.ops.function.FnOnc
     (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (read : F) :
     Result (core.result.Result R fictionet_net.net.error.Error × NetOf p) := do
   let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-  let (answer, view) ← fictionet_net.net.view.Tcp.recv_with p.tcp (mutRef _) call view read
+  let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.recv_with p.tcp (mutRef _) call view read
   ok (answer, back view)
 
 /-- It runs the stack's `readable`; when that lends octets, `read` on them; when
@@ -179,7 +182,9 @@ theorem tcp_recv_with_eq {p : PublicProfile} {F R : Type}
         else do
           let r ← sockets.tcp_data.TcpSockets.consume p.tcp n.sockets.tcp stream.h took.1
           ok (tookAnswer took.2 r.1, { n with sockets := { n.sockets with tcp := r.2 } })) := by
-  simp only [tcpRecvWith, net_tcp_mut_eq, fictionet_net.net.view.Tcp.recv_with, mutRef, sharedRef, Std.bind_ok,
+  simp only [tcpRecvWith, net_tcp_mut_eq, fictionet_net.net.view.TcpTcpCalls.recv_with,
+    sockets.calls.TcpCalls.Insts.CoreOpsDerefDeref.deref, StackEffect.tcp_view_by_ref, StackEffect.tcp_view_consume,
+    mutRef, sharedRef, Std.bind_ok,
     Std.bind_assoc, Std.uncurry, id]
   congr 1
   funext ready
@@ -244,7 +249,7 @@ theorem tcp_recv_with {p : PublicProfile} {F R : Type} {call : core.ops.function
       obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
       simp only [ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl⟩ := rest
-      exact ⟨r.1, r.2, run, rfl, rfl⟩
+      exact ⟨r.1, r.2, (StackEffect.tcp_view_consume _ ▸ run), rfl, rfl⟩
 
 /-! ## `peek_slice` -/
 
@@ -255,7 +260,7 @@ reference, written through in `Tcp::peek_slice` (`self.table.peek_slice(..)`,
 def tcpPeekSlice {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (out : Slice U8) :
     Result (core.result.Result Usize fictionet_net.net.error.Error × NetOf p × Slice U8) := do
   let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-  let (answer, view, filled) ← fictionet_net.net.view.Tcp.peek_slice p.tcp (mutRef _) view out
+  let (answer, view, filled) ← fictionet_net.net.view.TcpTcpCalls.peek_slice p.tcp (mutRef _) view out
   ok (answer, back view, filled)
 
 /-- It runs the stack's `peek_slice` on the stream's row and nothing else; the
@@ -265,7 +270,8 @@ theorem tcp_peek_slice_eq {p : PublicProfile} (n : NetOf p) (stream : fictionet_
     tcpPeekSlice n stream out = (do
       let r ← sockets.tcp_data.TcpSockets.peek_slice p.tcp n.sockets.tcp stream.h out
       ok (answerOf recvError r.1, { n with sockets := { n.sockets with tcp := r.2.1 } }, r.2.2)) := by
-  simp only [tcpPeekSlice, net_tcp_mut_eq, fictionet_net.net.view.Tcp.peek_slice, mutRef, Std.bind_ok, Std.bind_assoc,
+  simp only [tcpPeekSlice, net_tcp_mut_eq, fictionet_net.net.view.TcpTcpCalls.peek_slice,
+    StackEffect.tcp_view_by_ref, StackEffect.tcp_view_peek_slice, mutRef, Std.bind_ok, Std.bind_assoc,
     Std.uncurry, id]
   congr 1
   funext ⟨given, _, _⟩
@@ -283,7 +289,7 @@ theorem tcp_peek_slice {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {stream 
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨rfl, rfl, rfl⟩ := rest
-  exact ⟨r.1, r.2.1, run, rfl, rfl⟩
+  exact ⟨r.1, r.2.1, (StackEffect.tcp_view_peek_slice _ ▸ run), rfl, rfl⟩
 
 /-! ## `recv` -/
 
@@ -293,7 +299,7 @@ written through in `Tcp::recv` (`self.table.recv_slice(..)`, `crates/net/src/net
 def tcpRecv {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (out : Slice U8) :
     Result (core.result.Result Usize fictionet_net.net.error.Error × NetOf p × Slice U8) := do
   let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-  let (answer, view, filled) ← fictionet_net.net.view.Tcp.recv p.tcp (mutRef _) view out
+  let (answer, view, filled) ← fictionet_net.net.view.TcpTcpCalls.recv p.tcp (mutRef _) view out
   ok (answer, back view, filled)
 
 /-- It runs the stack's `recv_slice` on the stream's row and nothing else; the
@@ -303,7 +309,8 @@ theorem tcp_recv_eq {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.ne
     tcpRecv n stream out = (do
       let r ← sockets.tcp_data.TcpSockets.recv_slice p.tcp n.sockets.tcp stream.h out
       ok (answerOf recvError r.1, { n with sockets := { n.sockets with tcp := r.2.1 } }, r.2.2)) := by
-  simp only [tcpRecv, net_tcp_mut_eq, fictionet_net.net.view.Tcp.recv, mutRef, Std.bind_ok, Std.bind_assoc,
+  simp only [tcpRecv, net_tcp_mut_eq, fictionet_net.net.view.TcpTcpCalls.recv,
+    StackEffect.tcp_view_by_ref, StackEffect.tcp_view_recv_slice, mutRef, Std.bind_ok, Std.bind_assoc,
     Std.uncurry, id]
   congr 1
   funext ⟨given, _, _⟩
@@ -321,6 +328,6 @@ theorem tcp_recv {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {stream : fict
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨rfl, rfl, rfl⟩ := rest
-  exact ⟨r.1, r.2.1, run, rfl, rfl⟩
+  exact ⟨r.1, r.2.1, (StackEffect.tcp_view_recv_slice _ ▸ run), rfl, rfl⟩
 
 end NetCalls

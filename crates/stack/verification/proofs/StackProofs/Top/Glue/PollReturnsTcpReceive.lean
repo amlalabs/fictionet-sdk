@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Sockets.TcpConsume
 import StackProofs.Effect.Sockets.TcpReadInto
 import StackProofs.Top.Glue.PollNetTrace
@@ -124,6 +125,7 @@ theorem TcpTableLive.read_into (live : TcpTableLive p m one) (at_ : Usize) (out 
 theorem PublicReached.tcpRecvSlice_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) (out : Slice U8) :
     (PublicAsk.tcpRecvSlice handle minted out : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.tcp_view_recv_slice]
   suffices returns : ∃ r, sockets.tcp_data.TcpSockets.recv_slice p.tcp before.sockets.tcp handle out = ok r by
     obtain ⟨⟨answer, next, filled⟩, run⟩ := returns
     exact ⟨answer, next, filled, run⟩
@@ -172,8 +174,9 @@ theorem TcpTableLive.consume_returns (live : TcpTableLive p m one) (handle : soc
 
 theorem PublicReached.tcpConsume_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) (count : Usize) :
-    (PublicAsk.tcpConsume handle minted count : PublicAsk p).Returns before :=
-  reached.tcpLive.consume_returns handle count
+    (PublicAsk.tcpConsume handle minted count : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.tcp_view_consume]
+  exact reached.tcpLive.consume_returns handle count
 
 #print axioms PublicReached.tcpRecvSlice_returns
 #print axioms PublicReached.tcpConsume_returns

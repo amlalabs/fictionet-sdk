@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollReturnsTcpSettings
 import StackProofs.Top.Glue.PollTcpTableRanOpen
 
@@ -122,6 +123,7 @@ private theorem bound_of_returns (address : Option addresses.Address) :
 theorem PublicReached.listen_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint) :
     (PublicAsk.listen handle minted endpoint : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.tcp_view_listen]
   suffices returns : ∃ r, sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok r by
     obtain ⟨⟨answer, next⟩, run⟩ := returns
     exact ⟨answer, next, run⟩

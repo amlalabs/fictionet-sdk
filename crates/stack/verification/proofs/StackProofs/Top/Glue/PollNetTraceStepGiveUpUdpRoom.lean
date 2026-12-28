@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceUdpSaw
 import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsKept
 import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
@@ -12,9 +13,10 @@ namespace StackGlue.Poll
 theorem PublicCall.giveUpUdpRoom_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64}
     {answer : core.result.Result Unit sockets.InvalidHandle} {next : p.UdpTable}
-    (ran : sockets.udp_calls.UdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, next)) :
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, next)) :
     (PublicCall.giveUpUdpRoom (p := p) (before := before) handle minted answer next ran : PublicCall p before
       (before.withUdp next)).StepsSaw model := by
+  rw [StackEffect.udp_view_give_up_room] at ran
   have call := udpSockets_give_up_room_call p.storage.udpEntries ran
   have layer : next.udp = before.sockets.udp.udp := by rw [call.rest]
   have table := reached.udp.carrier.table

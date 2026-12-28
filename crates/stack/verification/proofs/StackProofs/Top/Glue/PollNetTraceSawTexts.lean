@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollNetTraceStepAddTcp
 import StackProofs.Top.Glue.PollNetTraceStepLearnNeighbour4
@@ -55,12 +56,14 @@ private theorem PublicCall.host_kept
   cases call with
   | addTcp _ _ ran => exact (add_tcp_keeps_host ran).2
   | takeTcpIcmpError handle _ _ _ ran =>
+    rw [StackEffect.tcp_view_take_icmp_error] at ran
     obtain ⟨_, _, again, read⟩ := tcpSockets_take_icmp_error_returns p.storage.tcpEntries before.sockets.tcp handle
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans again)
     rcases read.same_or_written with rfl | ⟨_, _, _, written, _⟩
     · rfl
     · exact congrArg (·.host) written.frame
   | takeAbandoned handle _ _ _ ran =>
+    rw [StackEffect.tcp_view_take_abandoned] at ran
     obtain ⟨_, _, again, read⟩ := tcpSockets_take_abandoned_returns p.storage.tcpEntries before.sockets.tcp handle
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans again)
     rcases read.same_or_written with rfl | ⟨_, _, _, written, _⟩
@@ -73,7 +76,8 @@ private theorem PublicCall.host_kept
   | bindUdp _ _ _ _ _ ran =>
     obtain ⟨_, _, _, -, -, -, rfl⟩ := StackEffect.bind_udp_iff.mp ran
     rfl
-  | tcpPeekSlice _ _ _ _ _ _ ran => exact (StackEffect.tcpSockets_peek_slice_effect.mp ran).host
+  | tcpPeekSlice _ _ _ _ _ _ ran =>
+    exact (StackEffect.tcpSockets_peek_slice_effect.mp (StackEffect.tcp_view_peek_slice p.tcp ▸ ran)).host
   | removeUdp _ _ _ _ ran => exact congrArg (·.host) (remove_udp_tcp ran)
   | permitBootstrap _ _ _ _ ran => exact congrArg (·.host) (permit_ipv4_bootstrap_tcp ran)
   | endBootstrap _ _ _ _ ran => exact congrArg (·.host) (end_ipv4_bootstrap_tcp ran)

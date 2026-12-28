@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.TellsCalls
 import StackProofs.Top.Glue.PollTcpStateAtRow
 import TcpLayer.Top.Calls.StillOpen
@@ -22,10 +23,11 @@ theorem tellsCall_connect_busy {handle : sockets.TcpHandle} {minted : handle.tag
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
     (read : sockets.tcp.TcpSockets.state_at p.tcp before.sockets.tcp place = ok state)
     (past : StackEffect.tcpConnectFrom state = false)
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
       ok (.Err .InvalidState, next, cx)) :
     TellsCall codeOffsets s (PublicCall.connect (p := p) (before := before) handle minted remote from_ _ next cx ran) :=
-  tellsCall_tcp (connect_busy_no_call row read (.inl past) ran) @fun _ _ g _ _ _ stands _ silent _ _ => by
+  tellsCall_tcp (connect_busy_no_call row read (.inl past)
+    (StackEffect.tcp_view_connect _ ▸ ran)) @fun _ _ g _ _ _ stands _ silent _ _ => by
     obtain ⟨held, seen, owner⟩ := stands.row_at minted row
     obtain rfl := Library.ok_inj (read.symm.trans (tcp_state_at seen))
     have open_ : held.incarnation.state ≠ .Closed := fun is => by rw [is] at past; cases past

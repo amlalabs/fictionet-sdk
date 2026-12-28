@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.KeepsTcpClose
 import StackProofs.Top.Accept.KeepsTcpEnding
 import StackProofs.Top.Accept.KeepsTcpRefused
@@ -61,10 +62,11 @@ theorem keepsProgram_releaseTcp (handle : sockets.TcpHandle) (minted : handle.ta
 
 theorem tellsCall_abortTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.abort p.tcp before.sockets.tcp handle = ok (answer, next)) :
     TellsCall codeOffsets s (PublicCall.abortTcp (p := p) (before := before) handle minted answer next ran) := by
   cases answer with
   | Ok done =>
+    rw [StackEffect.tcp_view_abort] at ran
     obtain ⟨_, named, -⟩ := public_tcp_abort_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
       (opens := fun _ => True) p.storage.tcpLayer.rows ran
     exact tellsCall_tcp named fun _ step stands _ _ reached _ =>
@@ -73,7 +75,7 @@ theorem tellsCall_abortTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠
 
 theorem keepsProgram_abortTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.abort p.tcp before.sockets.tcp handle = ok (answer, next)) :
     KeepsProgram codeOffsets s (PublicCall.abortTcp (p := p) (before := before) handle minted answer next ran) := by
   cases answer with
   | Ok done => exact keepsProgram_abortTcp_ok handle minted next ran
@@ -81,10 +83,11 @@ theorem keepsProgram_abortTcp (handle : sockets.TcpHandle) (minted : handle.tag 
 
 theorem tellsCall_closeTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.tcp.CloseError) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)) :
     TellsCall codeOffsets s (PublicCall.closeTcp (p := p) (before := before) handle minted answer next ran) := by
+  rw [StackEffect.tcp_view_close] at ran
   rcases tcp_close_row ran with ⟨rfl, -, row⟩ | ⟨slot, row⟩
-  · exact tellsCall_close_unknown row ran
+  · exact tellsCall_close_unknown row (StackEffect.tcp_view_close _ ▸ ran)
   obtain ⟨calls, named, -⟩ := public_tcp_close_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
     (opens := fun _ => True) p.storage.tcpLayer.rows ran
   refine tellsCall_tcp named @fun _ m _ r _ _ stands _ _ reached _ => ?_

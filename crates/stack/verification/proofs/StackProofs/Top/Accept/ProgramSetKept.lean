@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.InterfaceSettings
@@ -97,7 +98,8 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
     have kept := congrArg (fun s : Stack p.R p.MB => programSet s.ip.host) (stack_learn_neighbour4_frame took)
     exact kept
   case connect ran =>
-    have kept := congrArg (fun i : p.Iface => programSet i.stack.ip.host) (StackEffect.tcpSockets_connect_frame ran)
+    have kept := congrArg (fun i : p.Iface => programSet i.stack.ip.host) (StackEffect.tcpSockets_connect_frame
+      (StackEffect.tcp_view_connect _ ▸ ran))
     exact kept
   all_goals rfl
 

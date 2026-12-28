@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollPublicReachedSettingsSource
@@ -37,11 +38,16 @@ theorem PublicReached.udp_places {before after : p.State} {m : PublicModel p} (r
     | removeUdp _ minted _ next ran =>
       exact places.close storage.rows entries table minted
         (udpRoomCall_of_remove (before := before) (after := before.withSockets next) ran).1
-    | closeUdp _ minted _ _ ran => exact places.close storage.rows entries table minted ran
+    | closeUdp _ minted _ _ ran =>
+      exact places.close storage.rows entries table minted (StackEffect.udp_view_close p.udp ▸ ran)
     | udpSendSlice _ _ _ _ _ _ ran =>
+      rw [StackEffect.udp_view_send_slice] at ran
       exact places.sendSlice storage queues (udpSockets_send_slice_call storage.rows entries ran)
-    | udpSendWritten _ _ _ _ ran => exact places.sendWritten queues (udpSockets_send_written_call storage entries ran)
+    | udpSendWritten _ _ _ _ ran =>
+      exact places.sendWritten queues (udpSockets_send_written_call storage entries
+        (StackEffect.udp_view_send_written p.udp ▸ ran))
     | giveUpUdpRoom _ _ _ _ ran =>
+      rw [StackEffect.udp_view_give_up_room] at ran
       intro slot row read
       exact places slot row (by rw [(udpSockets_give_up_room_call entries ran).rest] at read; exact read)
     | _ => exact own.elim
@@ -49,6 +55,7 @@ theorem PublicReached.udp_places {before after : p.State} {m : PublicModel p} (r
     obtain ⟨_, got⟩ := got
     cases call with
     | udpSendRoom _ _ _ _ answer _ written ran length =>
+      rw [StackEffect.udp_view_send_room] at ran
       have done := udpSockets_send_room_call storage entries ran written length
       rw [show udpRoomReturned answer written = loanReturned answer written by cases answer <;> rfl] at done
       exact places.sendRoom done

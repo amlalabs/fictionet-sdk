@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.BootstrapHeld
 import StackProofs.Top.Accept.UdpNamedLookup
 import StackProofs.Top.Accept.UdpNamesHeld
@@ -98,6 +99,7 @@ theorem PermittedRows.step (held : PermittedRows before g) (reached : PublicReac
       | invalidHandle | noRow => exact holds
       | ended selected rows => exact ⟨own, (rows.other slot (apart rfl selected.row)).trans read, is_⟩
     | closeUdp _ minted _ _ ran =>
+      rw [StackEffect.udp_view_close] at ran
       exact ⟨own, (close_keeps reached minted ran fun yes => apart (by subst yes; rfl)).trans read, is_⟩
     | removeUdp _ minted _ next ran =>
       have ran := (udpRoomCall_of_remove (before := before) (after := before.withSockets next) ran).1

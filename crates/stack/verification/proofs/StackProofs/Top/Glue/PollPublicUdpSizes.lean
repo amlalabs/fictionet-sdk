@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollInitialSockets
@@ -66,31 +67,41 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
     rw [(udpSockets_close_native_exact storage.rows entriesLaw table minted closed).1.facade_fields]
     exact ⟨rfl, rfl⟩
   | closeUdp _ minted _ _ ran =>
+    rw [StackEffect.udp_view_close] at ran
     rw [(udpSockets_close_native_exact storage.rows entriesLaw table minted ran).1.facade_fields]
     exact ⟨rfl, rfl⟩
   | bindUdp _ _ _ _ _ ran => exact (public_bind_steady ran).sizes
-  | setUdpOptions _ minted _ _ _ ran => exact (udpSockets_set_options_steady entriesLaw table minted ran).sizes
-  | takeUdpError _ minted _ _ ran => exact (udpSockets_take_error_steady entriesLaw table minted ran).sizes
+  | setUdpOptions _ minted _ _ _ ran =>
+    exact (udpSockets_set_options_steady entriesLaw table minted (StackEffect.udp_view_set_options p.udp ▸ ran)).sizes
+  | takeUdpError _ minted _ _ ran =>
+    exact (udpSockets_take_error_steady entriesLaw table minted (StackEffect.udp_view_take_error p.udp ▸ ran)).sizes
   | permitBootstrap _ _ _ _ ran =>
     exact (udpPermit_aged (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).sizes
   | endBootstrap _ _ _ _ ran =>
     exact (socketSet_end_ipv4_bootstrap_call storage.rows entriesLaw ran).steady.sizes
-  | udpSendSlice _ _ _ _ _ _ ran => exact (udpSockets_send_slice_fields storage entriesLaw ran).2.2.1
+  | udpSendSlice _ _ _ _ _ _ ran =>
+    exact (udpSockets_send_slice_fields storage entriesLaw (StackEffect.udp_view_send_slice p.udp ▸ ran)).2.2.1
   | udpSendRoom handle _ len to_ answer back written ran length =>
+    rw [StackEffect.udp_view_send_room] at ran
     have rest : loanReturned answer written = udpRoomReturned answer written := by cases answer <;> rfl
     rw [rest]
     have keeps := (NativeUdpSplitSend.room (after := before.withUdp (back (udpRoomReturned answer written)))
       handle len to_ answer back written ran length rfl rfl).keeps storage entriesLaw
     rw [keeps.table]
     exact ⟨rfl, rfl⟩
-  | giveUpUdpRoom _ _ _ _ ran => rw [(udpSockets_give_up_room_call entriesLaw ran).rest]; exact ⟨rfl, rfl⟩
+  | giveUpUdpRoom _ _ _ _ ran =>
+    rw [StackEffect.udp_view_give_up_room] at ran
+    rw [(udpSockets_give_up_room_call entriesLaw ran).rest]
+    exact ⟨rfl, rfl⟩
   | udpSendWritten handle _ answer next ran =>
+    rw [StackEffect.udp_view_send_written] at ran
     have keeps := (NativeUdpSplitSend.written (after := before.withUdp next) handle answer ran rfl).keeps
       storage entriesLaw
     rw [keeps.table]
     exact ⟨rfl, rfl⟩
-  | udpRecv _ _ _ _ ran => exact (udpSockets_recv_steady storage ran).sizes
-  | udpRecvSlice _ _ _ _ _ _ ran => exact (udpSockets_recv_slice_steady storage ran).sizes
+  | udpRecv _ _ _ _ ran => exact (udpSockets_recv_steady storage (StackEffect.udp_view_recv p.udp ▸ ran)).sizes
+  | udpRecvSlice _ _ _ _ _ _ ran =>
+    exact (udpSockets_recv_slice_steady storage (StackEffect.udp_view_recv_slice p.udp ▸ ran)).sizes
   | _ => exact ⟨rfl, rfl⟩
 
 #print axioms PublicNetStart.udp_sizes

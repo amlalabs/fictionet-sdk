@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.StandsSameState
 import StackProofs.Top.Accept.TellsUdpCalls
 import StackProofs.Top.Accept.UdpReadRefused
@@ -51,8 +52,9 @@ private theorem tellsUdp_untaken {e : sockets.udp.UdpRecvError}
 
 theorem tellsCall_udpRecv (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.recv p.udp before.sockets.udp handle = ok (answer, now)) :
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.recv p.udp before.sockets.udp handle = ok (answer, now)) :
     TellsCall o s (PublicCall.udpRecv (p := p) (before := before) handle minted answer now ran) := by
+  rw [StackEffect.udp_view_recv] at ran
   refine tellsCall_udp rfl fun addressing _ stands saw _ _ read => ?_
   have record := (saw.udp_record rfl rfl).resolve_right id
   cases answer with
@@ -65,9 +67,10 @@ theorem tellsCall_udpRecv (minted : handle.tag ≠ 0#u64)
 
 theorem tellsCall_udpRecvSlice (minted : handle.tag ≠ 0#u64) (out filled : Slice U8)
     (answer : core.result.Result (Usize × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.recv_slice p.udp before.sockets.udp handle out = ok (answer, now, filled)) :
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.recv_slice p.udp before.sockets.udp handle out = ok (answer, now, filled)) :
     TellsCall o s
       (PublicCall.udpRecvSlice (p := p) (before := before) handle minted out answer now filled ran) := by
+  rw [StackEffect.udp_view_recv_slice] at ran
   refine tellsCall_udp rfl fun addressing _ stands saw _ _ read => ?_
   have record := (saw.udp_record rfl rfl).resolve_right id
   cases answer with

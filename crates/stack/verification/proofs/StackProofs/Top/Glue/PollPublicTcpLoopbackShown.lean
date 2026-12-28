@@ -4,7 +4,6 @@ import StackProofs.Lemmas.StackStorageSliceVec
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import FictionetStack.Groups.sockets_InvalidHandle
 import FictionetStack.Groups.sockets_tcp_RecvError
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_slice
 
 /-! # The count of shown octets in a table of vectors

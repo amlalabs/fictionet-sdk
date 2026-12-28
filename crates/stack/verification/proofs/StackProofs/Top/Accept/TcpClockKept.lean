@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Sockets.SocketSetKept
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 
@@ -39,19 +40,27 @@ theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : Publi
   | removeTcp _ _ _ _ ran => exact (remove_tcp_leaves (.refl _)).of_run ran
   | releaseTcp _ _ _ _ ran => exact (release_tcp_leaves (.refl _)).of_run ran
   | accept _ _ _ _ _ ran => exact (accept_leaves (.refl _)).of_run ran
-  | listen _ _ _ _ _ ran => exact (listen_leaves (.refl _)).of_run ran
-  | connect _ _ _ _ _ _ _ ran => exact (connect_leaves (.refl _)).of_run ran
-  | setTcpOptions _ _ _ _ _ ran => exact (set_options_leaves (.refl _)).of_run ran
-  | closeTcp _ _ _ _ ran => exact (close_leaves (.refl _)).of_run ran
-  | abortTcp _ _ _ _ ran => exact (abort_leaves (.refl _)).of_run ran
-  | takeTcpIcmpError _ _ _ _ ran => exact (take_icmp_error_leaves (.refl _)).of_run ran
-  | takeAbandoned _ _ _ _ ran => exact (take_abandoned_leaves (.refl _)).of_run ran
-  | tcpSendSlice _ _ _ _ _ ran => exact (send_slice_leaves (.refl _)).of_run ran
-  | tcpSendRoom _ _ _ _ _ ran _ => exact (send_room_leaves (.refl _)).of_run ran _
-  | tcpSendWritten _ _ _ _ _ ran => exact (send_written_leaves (.refl _)).of_run ran
-  | tcpRecvSlice _ _ _ _ _ _ ran => exact (recv_slice_leaves (.refl _)).of_run ran
-  | tcpPeekSlice _ _ _ _ _ _ ran => exact (peek_slice_leaves (.refl _)).of_run ran
-  | tcpConsume _ _ _ _ _ ran => exact (consume_leaves (.refl _)).of_run ran
+  | listen _ _ _ _ _ ran => exact (listen_leaves (.refl _)).of_run (StackEffect.tcp_view_listen p.tcp ▸ ran)
+  | connect _ _ _ _ _ _ _ ran => exact (connect_leaves (.refl _)).of_run (StackEffect.tcp_view_connect p.tcp ▸ ran)
+  | setTcpOptions _ _ _ _ _ ran =>
+    exact (set_options_leaves (.refl _)).of_run (StackEffect.tcp_view_set_options p.tcp ▸ ran)
+  | closeTcp _ _ _ _ ran => exact (close_leaves (.refl _)).of_run (StackEffect.tcp_view_close p.tcp ▸ ran)
+  | abortTcp _ _ _ _ ran => exact (abort_leaves (.refl _)).of_run (StackEffect.tcp_view_abort p.tcp ▸ ran)
+  | takeTcpIcmpError _ _ _ _ ran =>
+    exact (take_icmp_error_leaves (.refl _)).of_run (StackEffect.tcp_view_take_icmp_error p.tcp ▸ ran)
+  | takeAbandoned _ _ _ _ ran =>
+    exact (take_abandoned_leaves (.refl _)).of_run (StackEffect.tcp_view_take_abandoned p.tcp ▸ ran)
+  | tcpSendSlice _ _ _ _ _ ran =>
+    exact (send_slice_leaves (.refl _)).of_run (StackEffect.tcp_view_send_slice p.tcp ▸ ran)
+  | tcpSendRoom _ _ _ _ _ ran _ =>
+    exact (send_room_leaves (.refl _)).of_run (StackEffect.tcp_view_send_room p.tcp ▸ ran) _
+  | tcpSendWritten _ _ _ _ _ ran =>
+    exact (send_written_leaves (.refl _)).of_run (StackEffect.tcp_view_send_written p.tcp ▸ ran)
+  | tcpRecvSlice _ _ _ _ _ _ ran =>
+    exact (recv_slice_leaves (.refl _)).of_run (StackEffect.tcp_view_recv_slice p.tcp ▸ ran)
+  | tcpPeekSlice _ _ _ _ _ _ ran =>
+    exact (peek_slice_leaves (.refl _)).of_run (StackEffect.tcp_view_peek_slice p.tcp ▸ ran)
+  | tcpConsume _ _ _ _ _ ran => exact (consume_leaves (.refl _)).of_run (StackEffect.tcp_view_consume p.tcp ▸ ran)
   | addUdp _ _ ran => exact (add_udp_leaves (.refl _)).of_run ran
   | bindUdp _ _ _ _ _ ran => obtain ⟨_, _, _, _, _, rfl⟩ := public_bind_of_run ran; exact .refl _
   | removeUdp _ _ _ _ ran => exact (remove_udp_leaves (.refl _)).of_run ran

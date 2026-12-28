@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.DialsBefore
 import StackProofs.Top.Accept.DialsLeft
 import StackProofs.Top.Accept.NoHostCalls
@@ -48,10 +49,12 @@ private theorem StandsWith.refused_left (stands : StandsWith o s n before m g r)
     (aborts_of_left unopened taken leaves).time_wait rel ⟨rfl, row, seat, named, owned, rfl⟩
   cases call with
   | listen _ _ _ answer _ ran =>
+    rw [StackEffect.tcp_view_listen] at ran
     cases answer with
     | Ok _ => exact refused.elim
     | Err _ => exact .inl (listens ran made)
   | connect _ _ _ _ answer _ _ ran =>
+    rw [StackEffect.tcp_view_connect] at ran
     cases answer with
     | Ok _ => exact refused.elim
     | Err _ =>

@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Effect.InterfaceSettings
 import IpLayer.Top.PutOff
@@ -98,7 +99,8 @@ theorem PublicCall.leaves_ip {before after : p.State} {m : PublicModel p} (call 
     change LeavesIp _ (Stack.ip _)
     rw [stack_learn_neighbour4_frame took]
     exact ⟨rfl, fun _ => ⟨rfl, rfl⟩⟩
-  case connect ran => exact same_leaves (congrArg (·.stack) (StackEffect.tcpSockets_connect_frame ran))
+  case connect ran => exact same_leaves (congrArg (·.stack) (StackEffect.tcpSockets_connect_frame
+    (StackEffect.tcp_view_connect _ ▸ ran)))
   all_goals exact ⟨rfl, id⟩
 
 #print axioms PublicCall.leaves_ip

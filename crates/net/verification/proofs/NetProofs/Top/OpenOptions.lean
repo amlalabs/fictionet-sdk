@@ -4,6 +4,7 @@ import NetProofs.Lemmas.Calls.UdpRowFound
 import NetProofs.Top.Calls.BindUdp
 import NetProofs.Top.Calls.Connect
 import StackProofs.Effect.SetTcpOptions
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationNative
 
@@ -32,11 +33,11 @@ theorem connect_with_refuses {T S : Type} {toRemote : core.convert.Into T Remote
   | full => cases took; exact ⟨nofun, fun _ => .inl rfl⟩
   | refusedOptions h minted next added why kept changed =>
     obtain ⟨_, _, _, _, row⟩ := StackEffect.add_tcp_taken p.storage.tcpEntries added
-    rcases tcpSockets_set_options_err_spec changed with ⟨_, missed⟩ | ⟨rfl, zero⟩
+    rcases tcpSockets_set_options_err_spec (StackEffect.tcp_view_set_options _ ▸ changed) with ⟨_, missed⟩ | ⟨rfl, zero⟩
     · cases Library.ok_inj (missed.symm.trans (tcpSockets_row_of_ok_iff.2 ⟨_, _, row.left, rfl, row.now, rfl⟩))
     · cases took; exact ⟨fun _ => zero, fun _ => .inr rfl⟩
   | refused _ _ _ _ _ changed why =>
-    have hops := StackEffect.tcp_set_options_hops changed
+    have hops := StackEffect.tcp_set_options_hops (StackEffect.tcp_view_set_options _ ▸ changed)
     cases why <;> cases took <;> exact ⟨nofun, fun zero => absurd zero hops⟩
   | taken => cases took
 
@@ -52,11 +53,11 @@ theorem bind_udp_with_refuses_option {T : Type} {into : core.convert.Into T Loca
   | full => cases took; exact ⟨nofun, fun _ => .inl rfl⟩
   | refusedOptions h minted next added why kept changed =>
     obtain ⟨_, _, _, _, held⟩ := udp_row_held (udp_table_of first) added
-    cases (udp_set_options_of_run p.storage.udpEntries changed).1 with
+    cases (udp_set_options_of_run p.storage.udpEntries (StackEffect.udp_view_set_options _ ▸ changed)).1 with
     | stale missed => cases Library.ok_inj (missed.symm.trans (held.names minted).found)
     | zeroHop _ _ zero => cases took; exact ⟨fun _ => zero, fun _ => .inr rfl⟩
   | refused _ _ _ _ _ changed why =>
-    cases (udp_set_options_of_run p.storage.udpEntries changed).1 with
+    cases (udp_set_options_of_run p.storage.udpEntries (StackEffect.udp_view_set_options _ ▸ changed)).1 with
     | set _ _ _ hops => cases why <;> cases took <;> exact ⟨nofun, fun zero => absurd zero hops⟩
   | taken => cases took
 

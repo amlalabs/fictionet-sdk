@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollReturnsTcpOpen
 import StackProofs.Top.Glue.PollReturnsInterface
 import StackProofs.Top.Glue.PollReturnsIp
@@ -172,6 +173,7 @@ theorem PublicReached.connect_returns (reached : PublicReached p before m) (hand
     (minted : handle.tag ≠ 0#u64) (remote : sockets.Endpoint) (endpoint : sockets.ListenEndpoint)
     (ports : endpoint.port = 0#u16 → PortsLeft before.ifaceState.cx) :
     (PublicAsk.connect handle minted remote endpoint : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.tcp_view_connect]
   suffices returns : ∃ r, sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
       remote endpoint = ok r by
     obtain ⟨⟨answer, next, context⟩, run⟩ := returns

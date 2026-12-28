@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollReturnsTcpRowReads
 import TcpLayer.Effect.Output.TextUntimed
 import TcpLayer.Effect.User.SendRefusal
@@ -58,6 +59,7 @@ theorem TcpTableLive.write_send_at (live : TcpTableLive p m one) (now : U64) (at
 theorem PublicReached.tcpSendSlice_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) (data : Slice U8) :
     (PublicAsk.tcpSendSlice handle minted data : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.tcp_view_send_slice]
   suffices returns : ∃ r, sockets.tcp_data.TcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok r by
     obtain ⟨⟨answer, next⟩, run⟩ := returns
     exact ⟨answer, next, run⟩
@@ -112,6 +114,7 @@ theorem TcpTableLive.layer_send_room (live : TcpTableLive p m one) (nm : fiction
 
 theorem PublicReached.tcpSendRoom_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) : (PublicAsk.tcpSendRoom handle minted : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.tcp_view_send_room]
   suffices returns : ∃ r, sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok r by
     obtain ⟨⟨answer, back⟩, run⟩ := returns
     exact ⟨answer, back, run⟩

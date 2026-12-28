@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.KeepsNoHostCall
 import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.NoHostCalls
@@ -36,25 +37,29 @@ theorem keepsProgram_releaseTcp_refused (handle : sockets.TcpHandle) (minted : h
 
 theorem keepsProgram_abortTcp_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (e : sockets.InvalidHandle) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Err e, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Err e, next)) :
     KeepsProgram o s (PublicCall.abortTcp (p := p) (before := before) handle minted (.Err e) next ran) := by
+  rw [StackEffect.tcp_view_abort] at ran
   obtain ⟨-, rfl⟩ := tcpSockets_abort_err_spec ran
-  exact keepsProgram_no_call rfl (abortTcp_refused_no_call ran) fun program tells => tells.2.2 ▸ program
+  exact keepsProgram_no_call rfl (abortTcp_refused_no_call
+    (StackEffect.tcp_view_abort _ ▸ ran)) fun program tells => tells.2.2 ▸ program
 
 theorem keepsProgram_setTcpOptions_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (options : sockets.tcp.TcpOptions) (e : sockets.tcp.OptionsError) (next : p.TcpTable)
-    (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (.Err e, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (.Err e, next)) :
     KeepsProgram o s
       (PublicCall.setTcpOptions (p := p) (before := before) handle minted options (.Err e) next ran) := by
+  rw [StackEffect.tcp_view_set_options] at ran
   obtain rfl := tcpSockets_set_options_err_eq ran
-  exact keepsProgram_no_call rfl (setTcpOptions_refused_no_call ran) fun program tells => tells.2.1 ▸ program
+  exact keepsProgram_no_call rfl (setTcpOptions_refused_no_call
+    (StackEffect.tcp_view_set_options _ ▸ ran)) fun program tells => tells.2.1 ▸ program
 
 theorem keepsProgram_close_unknown
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
-    (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle =
+    (ran : sockets.calls.TcpCallsMutATcpSockets.close p.tcp before.sockets.tcp handle =
       ok (.Err .InvalidHandle, before.sockets.tcp)) :
     KeepsProgram o s (PublicCall.closeTcp (p := p) handle minted _ _ ran) :=
-  keepsProgram_no_call rfl (close_unknown_no_call row ran)
+  keepsProgram_no_call rfl (close_unknown_no_call row (StackEffect.tcp_view_close _ ▸ ran))
     fun program tells =>
       tells.2.1 ▸ program.ending_unheld fun held => program.tcp_not_refused held row
 

@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.DatagramsWait
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
 import StackProofs.Top.Glue.PollNetTraceUdpSendWritten
@@ -113,17 +114,24 @@ theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : cal
     · obtain rfl := Option.some.inj (Library.ok_inj (cleared.symm.trans read))
       exact ⟨old, was, .of_tx rfl, fun on => absurd rfl on⟩
   | removeUdp _ minted _ _ ran => exact closed minted (socketSet_remove_udp_closes ran).1
-  | closeUdp _ minted _ _ ran => exact closed minted ran
+  | closeUdp _ minted _ _ ran => exact closed minted (StackEffect.udp_view_close p.udp ▸ ran)
   | bindUdp _ _ _ _ _ ran => exact bound ran
-  | setUdpOptions _ _ _ _ _ ran => exact same (by rw [(udp_set_options_of_run entries ran).2])
-  | takeUdpError _ _ _ _ ran => exact same (by rw [(udp_take_error_of_run entries ran).2])
-  | giveUpUdpRoom _ _ _ _ ran => exact same (by rw [(udpSockets_give_up_room_call entries ran).rest])
+  | setUdpOptions _ _ _ _ _ ran =>
+    rw [StackEffect.udp_view_set_options] at ran
+    exact same (by rw [(udp_set_options_of_run entries ran).2])
+  | takeUdpError _ _ _ _ ran =>
+    rw [StackEffect.udp_view_take_error] at ran
+    exact same (by rw [(udp_take_error_of_run entries ran).2])
+  | giveUpUdpRoom _ _ _ _ ran =>
+    rw [StackEffect.udp_view_give_up_room] at ran
+    exact same (by rw [(udpSockets_give_up_room_call entries ran).rest])
   | permitBootstrap _ _ _ _ ran => exact permitted state.body.reads ran
   | endBootstrap _ _ _ _ ran =>
     rcases socketSet_end_ipv4_bootstrap_layer ran with ⟨-, -, rfl⟩ | ⟨_, _, -, ends, -, rfl⟩
     · exact .of_rows rfl rfl
     · exact end_bootstrap_kept laws ends
   | udpSendSlice _ _ _ _ answer _ ran =>
+    rw [StackEffect.udp_view_send_slice] at ran
     cases answer with
     | Err _ =>
       have rows := (udp_send_slice_refused_of_run layer entries ran).2.1
@@ -132,6 +140,7 @@ theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : cal
       obtain ⟨_, _, _, _, _, _, _, push, wrote⟩ := udpSockets_send_slice_pushed layer entries ran
       exact .row (by rw [wrote.fields]) wrote.read (eq_ite_of wrote.written wrote.other) (push_kept (.of_chain layer.metas) (.of_chain layer.payload) push)
   | udpSendRoom _ _ _ _ answer _ written ran length =>
+    rw [StackEffect.udp_view_send_room] at ran
     have filled := (udpSockets_send_room_call layer entries ran written length).filled length
     rw [← show loanReturned answer written = udpRoomReturned answer written by cases answer <;> rfl] at filled
     intro i new read
@@ -146,6 +155,7 @@ theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : cal
       · exact ⟨_, _, _, view, rfl, size⟩
       · exact ⟨_, ⟨_, _, _, view, most, is_⟩, fun m here => ⟨m, here, rfl, rfl, rfl⟩⟩
   | udpSendWritten _ _ answer _ ran =>
+    rw [StackEffect.udp_view_send_written] at ran
     have done := udpSockets_send_written_call layer entries ran
     cases answer with
     | Err _ => have rows := done.refusal_rows; exact SendsKept.of_reads (by rw [rows.sameFields]) rows.rowEq
@@ -154,6 +164,7 @@ theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : cal
       | queued _ _ _ reserve _ wrote _ frame =>
         exact .row (by rw [frame]) wrote.read (eq_ite_of wrote.wrote wrote.other) (reserve_kept (.of_chain layer.metas) (.of_chain layer.payload) reserve)
   | udpRecv _ _ answer _ ran =>
+    rw [StackEffect.udp_view_recv] at ran
     have done := native_udp_recv_of_run layer (reached.carrier.rows.readable layer) ran
     cases answer with
     | Err _ =>
@@ -164,6 +175,7 @@ theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : cal
       obtain ⟨_, _, _, _, _, _, _, _, found, _, rfl, _⟩ := done
       exact .write laws.law found.access rfl rfl (.same rfl rfl)
   | udpRecvSlice _ _ _ answer _ _ ran =>
+    rw [StackEffect.udp_view_recv_slice] at ran
     have done := native_udp_recv_slice_of_run layer (reached.carrier.rows.readable layer) ran
     cases answer with
     | Err why =>

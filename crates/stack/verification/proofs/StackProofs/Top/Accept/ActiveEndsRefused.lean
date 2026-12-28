@@ -1,7 +1,7 @@
 import StackProofs.Acceptance.Refused
 import StackProofs.Top.Accept.TcpConnectEnds
 import StackProofs.Top.Accept.UdpSourceChosen
-import FictionetStack.Groups.sockets_tcp_calls_active_ends
+import FictionetStack.Groups.sockets_tcp_ConnectError
 
 /-! # Why `connect` finds no ends to open
 

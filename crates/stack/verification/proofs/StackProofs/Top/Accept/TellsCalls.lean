@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.KeepsTcpRan
 import StackProofs.Top.Accept.NoHostCalls
 import StackProofs.Top.Accept.QuietRecords
@@ -118,8 +119,9 @@ theorem tellsCall_addTcp (answer : core.result.Result sockets.TcpHandle sockets.
 theorem tellsCall_takeTcpIcmpError (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle)
     (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.take_icmp_error p.tcp before.sockets.tcp handle = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.take_icmp_error p.tcp before.sockets.tcp handle = ok (answer, next)) :
     TellsCall o s (PublicCall.takeTcpIcmpError (p := p) (before := before) handle minted answer next ran) := by
+  rw [StackEffect.tcp_view_take_icmp_error] at ran
   refine tellsCall_quiet (fun saw => (saw.of_free rfl).1) (fun _ => trivial) fun step stands => ?_
   cases answer with
   | Ok told => exact ⟨_, tellsTcp_error_ok stands.program minted ran _ step, ⟨rfl, rfl⟩, nofun⟩
@@ -127,8 +129,9 @@ theorem tellsCall_takeTcpIcmpError (handle : sockets.TcpHandle) (minted : handle
 
 theorem tellsCall_takeAbandoned (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result U64 sockets.InvalidHandle) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.take_abandoned p.tcp before.sockets.tcp handle = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.take_abandoned p.tcp before.sockets.tcp handle = ok (answer, next)) :
     TellsCall o s (PublicCall.takeAbandoned (p := p) (before := before) handle minted answer next ran) := by
+  rw [StackEffect.tcp_view_take_abandoned] at ran
   refine tellsCall_quiet (fun saw => (saw.of_free rfl).1) (fun _ => trivial) fun step stands => ?_
   cases answer with
   | Ok count => exact ⟨_, tellsTcp_abandoned_ok stands.program minted ran _ step, ⟨rfl, rfl⟩, nofun⟩
@@ -178,15 +181,16 @@ theorem tellsCall_no_call {call : PublicCall p before after} (none_ : call.TcpCa
 theorem tellsCall_setTcpOptions (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (options : sockets.tcp.TcpOptions) (answer : core.result.Result Unit sockets.tcp.OptionsError)
     (next : p.TcpTable)
-    (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)) :
     TellsCall o s (PublicCall.setTcpOptions (p := p) (before := before) handle minted options answer next ran) := by
+  rw [StackEffect.tcp_view_set_options] at ran
   obtain ⟨calls, named, -⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
     (opens := fun _ => True) ran
   refine tellsCall_tcp named fun steps step stands _ _ _ _ => ?_
   cases answer with
   | Ok done => exact ⟨_, tellsTcp_options_ok stands.program minted ran named _ rfl step⟩
   | Err e =>
-    obtain rfl := Library.ok_inj (named.symm.trans (setTcpOptions_refused_no_call (minted := minted) ran))
+    obtain rfl := Library.ok_inj (named.symm.trans (tcpSetOptionsCalls_refused p.storage.tcpEntries ran))
     exact ⟨_, tellsTcp_options_refused stands.program ran _ step⟩
 
 theorem tellsCall_removeTcp_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
@@ -205,35 +209,36 @@ theorem tellsCall_releaseTcp_refused (handle : sockets.TcpHandle) (minted : hand
 
 theorem tellsCall_abortTcp_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (e : sockets.InvalidHandle) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Err e, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Err e, next)) :
     TellsCall o s (PublicCall.abortTcp (p := p) (before := before) handle minted (.Err e) next ran) :=
-  tellsCall_no_call (abortTcp_refused_no_call ran) fun r' step program =>
-    ⟨_, tellsTcp_abort_refused program ran r' step⟩
+  tellsCall_no_call (abortTcp_refused_no_call (StackEffect.tcp_view_abort _ ▸ ran)) fun r' step program =>
+    ⟨_, tellsTcp_abort_refused program (StackEffect.tcp_view_abort _ ▸ ran) r' step⟩
 
 theorem tellsCall_listen_unknown {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64}
     {at_ : sockets.ListenEndpoint} {next : p.TcpTable}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
-    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (.Err .InvalidHandle, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (.Err .InvalidHandle, next)) :
     TellsCall o s (PublicCall.listen (p := p) (before := before) handle minted at_ _ next ran) :=
-  tellsCall_no_call (listen_unknown_no_call row ran) fun r' step program =>
+  tellsCall_no_call (listen_unknown_no_call row (StackEffect.tcp_view_listen _ ▸ ran)) fun r' step program =>
     ⟨_, tellsTcp_listen_unknown program at_ row r' step⟩
 
 theorem tellsCall_listen_port {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {at_ : sockets.ListenEndpoint}
     {next : p.TcpTable}
     {place : Usize} (zero : at_.port = 0#u16)
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
-    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (.Err .Unaddressable, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (.Err .Unaddressable, next)) :
     TellsCall o s (PublicCall.listen (p := p) (before := before) handle minted at_ _ next ran) :=
-  tellsCall_no_call (listen_port_no_call zero row ran) fun r' step _ => ⟨_, tellsTcp_listen_port zero r' step⟩
+  tellsCall_no_call (listen_port_no_call zero row
+    (StackEffect.tcp_view_listen _ ▸ ran)) fun r' step _ => ⟨_, tellsTcp_listen_port zero r' step⟩
 
 theorem tellsCall_connect_unknown {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {remote :
     sockets.Endpoint}
     {from_ : sockets.ListenEndpoint} {next : p.TcpTable} {cx : p.Iface}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
       ok (.Err .InvalidHandle, next, cx)) :
     TellsCall o s (PublicCall.connect (p := p) (before := before) handle minted remote from_ _ next cx ran) :=
-  tellsCall_no_call (connect_unknown_no_call row ran) fun r' step program =>
+  tellsCall_no_call (connect_unknown_no_call row (StackEffect.tcp_view_connect _ ▸ ran)) fun r' step program =>
     ⟨_, tellsTcp_connect_unknown program remote from_ row r' step⟩
 
 theorem tellsCall_accept_unknown {handle : sockets.TcpHandle} {listener : sockets.listener.Listening}
@@ -255,9 +260,9 @@ theorem tellsCall_accept_port {listener : sockets.listener.Listening}
 
 theorem tellsCall_close_unknown {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {next : p.TcpTable}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
-    (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (.Err .InvalidHandle, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.close p.tcp before.sockets.tcp handle = ok (.Err .InvalidHandle, next)) :
     TellsCall o s (PublicCall.closeTcp (p := p) (before := before) handle minted _ next ran) :=
-  tellsCall_no_call (close_unknown_no_call row ran) fun r' step program =>
+  tellsCall_no_call (close_unknown_no_call row (StackEffect.tcp_view_close _ ▸ ran)) fun r' step program =>
     ⟨_, tellsTcp_close_unknown program row r' step⟩
 
 #print axioms tellsCall_interface

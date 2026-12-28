@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollTcpSendInPlaceRefusalsCore
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollNetTraceSaw
@@ -48,10 +49,11 @@ theorem PublicCall.tcpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {answer : core.result.Result
     (Slice U8) sockets.tcp.SendError} {back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable}
     {written : Slice U8}
-      (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (answer, back))
+      (ran : sockets.calls.TcpCallsMutATcpSockets.send_room p.tcp before.sockets.tcp handle = ok (answer, back))
       (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     (PublicCall.tcpSendRoom (p := p) (before := before) handle minted answer back written ran length : PublicCall
       p before (before.withTcp (back (loanReturned answer written)))).StepsSaw model := by
+  rw [StackEffect.tcp_view_send_room] at ran
   exact .tcpRan rfl reached rfl (reached.tcp_send_room_calls (opens := fun _ => False) ran length)
 
 #print axioms PublicCall.tcpSendRoom_steps

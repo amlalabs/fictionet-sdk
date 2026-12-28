@@ -36,12 +36,6 @@ private theorem reads_meet : ReadsMeet nativeSockets where
   listenerOptions _ n listener _ row := by
     simp only [nativeSockets, net_listener_eq, Std.bind_ok, listener_view_options_eq (sharedRef _) (sharedRef _) rfl rfl, row]
 
-/-- The table a `SocketsOn` lends to write, over a `&mut` of it. -/
-private theorem lent_on {Table K : Type} (held : fictionet_net.net.view.SocketsOn Table K) :
-    (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDerefMut K (mutRef Table)).deref_mut held =
-      ok (held.sockets, fun left => { held with sockets := left }) := by
-  simp only [sockets_on_deref_mut_eq, mutRef, Std.bind_ok, id]
-
 private theorem changes_meet : ChangesMeet nativeSockets where
   setTcpOptions _ n stream options := by
     simp only [nativeSockets, net_tcp_mut_eq, Std.bind_ok, Std.uncurry, tcp_view_set_options_eq (mutRef _) options rfl,
@@ -59,11 +53,11 @@ private theorem changes_meet : ChangesMeet nativeSockets where
     rfl
   setUdpOptions _ _ bound n _ _ options names := by
     simp only [nativeSockets, net_udp_mut_eq bound n names, Std.bind_ok, Std.uncurry,
-      udp_view_set_options_eq _ options (lent_on _), Std.bind_assoc]
+      udp_view_set_options_eq (mutRef _) options rfl, Std.bind_assoc]
     rfl
   takeUdpError _ _ bound n _ _ names := by
     simp only [nativeSockets, net_udp_mut_eq bound n names, Std.bind_ok, Std.uncurry,
-      udp_view_take_error_eq _ (lent_on _), Std.bind_assoc]
+      udp_view_take_error_eq (mutRef _) rfl, Std.bind_assoc]
     rfl
   setWaitingOptions _ n listener options none := by
     simp only [nativeSockets, net_listener_mut_eq, Std.bind_ok, Std.uncurry, listener_view_set_options_eq, none]

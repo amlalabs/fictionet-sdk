@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollPublicNetListenerAdd
 import StackProofs.Top.Glue.PollReturnsTcpTable
 import StackProofs.Top.Glue.PollTcpSetsNoLimit
@@ -232,9 +233,12 @@ private theorem PublicCall.TcpCallsOf.sets_kept (has : call.TcpCallsOf calls)
     (ready : TcpTableReady p.tcp before.sockets.tcp) : SetsKept p.tcp calls after.sockets.tcp := by
   have entries := p.storage.tcpEntries
   cases call with
-  | setTcpOptions _ minted _ _ _ ran => exact tcp_set_options_sets_kept entries ready.entries minted ran has
-  | listen _ minted _ _ _ ran => exact tcp_listen_sets_kept entries ready.entries minted ran has
-  | connect _ minted _ _ _ _ _ ran => exact tcp_connect_sets_kept entries ready.entries minted ran has
+  | setTcpOptions _ minted _ _ _ ran =>
+    exact tcp_set_options_sets_kept entries ready.entries minted (StackEffect.tcp_view_set_options p.tcp ▸ ran) has
+  | listen _ minted _ _ _ ran =>
+    exact tcp_listen_sets_kept entries ready.entries minted (StackEffect.tcp_view_listen p.tcp ▸ ran) has
+  | connect _ minted _ _ _ _ _ ran =>
+    exact tcp_connect_sets_kept entries ready.entries minted (StackEffect.tcp_view_connect p.tcp ▸ ran) has
   | accept _ minted _ _ _ ran => exact tcp_accept_sets_kept entries ready minted ran has
   | tcpSendRoom => cases has; exact .nil
   | tcpConsume => exact tcpConsumeCalls_set_nothing.kept has

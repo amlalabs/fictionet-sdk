@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicTcpReportReads
@@ -16,17 +17,20 @@ variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 
 theorem PublicAsk.takeTcpIcmpError_returns (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) :
     (PublicAsk.takeTcpIcmpError handle minted : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.tcp_view_take_icmp_error]
   obtain ⟨answer, after, run, _⟩ := tcpSockets_take_icmp_error_returns p.storage.tcpEntries before.sockets.tcp handle
   exact ⟨answer, after, run⟩
 
 theorem PublicAsk.takeAbandoned_returns (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) :
     (PublicAsk.takeAbandoned handle minted : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.tcp_view_take_abandoned]
   obtain ⟨answer, after, run, _⟩ := tcpSockets_take_abandoned_returns p.storage.tcpEntries before.sockets.tcp handle
   exact ⟨answer, after, run⟩
 
 theorem PublicReached.tcpSendWritten_returns (reached : PublicReached p before model) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) (count : Usize) :
     (PublicAsk.tcpSendWritten handle minted count : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.tcp_view_send_written]
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
     fun _ _ read => (open_resolution_rows_ringWf reached.tcp.1 read).1
   obtain ⟨answer, after, run, _⟩ :=

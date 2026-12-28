@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.Tells
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.ProgramOfFrame
 import StackProofs.Top.Accept.Put
@@ -95,6 +96,7 @@ private theorem room_given {m : PublicModel p} (reached : PublicReached p before
       TcpRoomStands p.tcp p.storage.tcpLayer loan after.sockets.tcp := by
   cases call with
   | tcpSendRoom _ _ answer _ written ran length =>
+    rw [StackEffect.tcp_view_send_room] at ran
     cases answer with
     | Err _ => cases is
     | Ok first =>

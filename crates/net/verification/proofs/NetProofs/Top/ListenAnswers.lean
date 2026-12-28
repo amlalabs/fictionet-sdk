@@ -2,6 +2,7 @@ import NetProofs.Lemmas.Calls.Live
 import NetProofs.Top.Calls.OpenNames
 import NetProofs.Top.OpenCalls
 import StackProofs.Effect.SetTcpOptions
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollPublicTcpListenStatus
 import StackProofs.Top.Glue.PollReturnsTcpHost
 
@@ -56,8 +57,10 @@ theorem listen_with_listens {p : PublicProfile} {T : Type} {into : core.convert.
     obtain ⟨_, _, _, r1⟩ := public_call_steps (.addTcp _ next added) first
     obtain ⟨_, _, _, r2⟩ := public_call_steps (.setTcpOptions h minted options _ kept changed) r1
     obtain ⟨_, _, _, r3⟩ := public_call_steps (.listen h minted _ _ last asked) r2
-    obtain ⟨nonzero, status, told, state, listen⟩ := tcp_listen_status r3.tcpLive asked found
-    exact ⟨nonzero, StackEffect.tcp_set_options_hops changed, rfl, rfl, h, rfl, fresh, status, told, state, listen⟩
+    obtain ⟨nonzero, status, told, state, listen⟩ := tcp_listen_status r3.tcpLive
+      (StackEffect.tcp_view_listen _ ▸ asked) found
+    exact ⟨nonzero, StackEffect.tcp_set_options_hops
+      (StackEffect.tcp_view_set_options _ ▸ changed), rfl, rfl, h, rfl, fresh, status, told, state, listen⟩
   | _ => cases took
 
 #print axioms listen_with_listens

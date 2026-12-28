@@ -1,4 +1,5 @@
 import NetProofs.Lemmas.Calls.Refused
+import StackProofs.Effect.SocketViewCalls
 
 /-! # What a view of a listener does
 
@@ -77,7 +78,7 @@ end
 limit itself; with one the stack's `set_options` does. -/
 theorem listener_view_set_options_eq {p : PublicProfile} (listener : TcpListener) (table : p.TcpTable)
     (options : sockets.tcp.TcpOptions) :
-    fictionet_net.net.view.Listener.set_options p.tcp (mutRef _) (mutRef _) { handle := listener, table } options =
+    fictionet_net.net.view.ListenerLTcpCalls.set_options p.tcp (mutRef _) (mutRef _) { handle := listener, table } options =
       match listener.listening.row with
       | none => if NoHops options then ok (.Err .InvalidOption, { handle := listener, table })
           else ok (.Ok (), { handle := { listening := { listener.listening with options } }, table })
@@ -88,7 +89,8 @@ theorem listener_view_set_options_eq {p : PublicProfile} (listener : TcpListener
             | .Ok _ => { listening := { listener.listening with options } }
             | .Err _ => listener
           table := r.2 })) := by
-  simp only [fictionet_net.net.view.Listener.set_options, sockets.tcp.TcpOptions.get_hop_limit,
+  simp only [fictionet_net.net.view.ListenerLTcpCalls.set_options,
+    StackEffect.tcp_view_by_ref, StackEffect.tcp_view_set_options, sockets.tcp.TcpOptions.get_hop_limit,
     mutRef, sharedRef, Std.bind_ok]
   cases row : listener.listening.row with
   | none =>

@@ -1,6 +1,7 @@
 import NetProofs.Lemmas.Calls.DataAnswers
 import NetProofs.Lemmas.Calls.SocketsOn
 import NetProofs.Lemmas.Calls.Views
+import StackProofs.Effect.SocketViewCalls
 
 /-! # The calls that read a datagram are the stack's
 
@@ -124,14 +125,12 @@ not what it writes through what it captured, so nothing here speaks of that. -/
 /-- `net.udp_mut(socket).recv_from_with(read)`, the borrow given back. Composed by
 hand, as the user's line composes the two calls. `mutRef` stands for the
 `&mut UdpSockets` that `Net::udp_mut` puts in `SocketsOn::sockets`, written
-through in `Udp::recv_from_with` (`self.table.recv(..)`, `crates/net/src/net/view.rs`), by
-the translated `DerefMut` of `SocketsOn`. -/
+through in `Udp::recv_from_with` (`crates/net/src/net/view.rs`). -/
 def udpRecvFromWith {p : PublicProfile} {S F R : Type} (bound : fictionet_net.net.handles.BoundUdp S)
     (call : core.ops.function.FnOnce F (Slice U8 × fictionet_net.net.view.UdpMetadata) R) (n : NetOf p) (socket : S)
     (read : F) : Result (core.result.Result R fictionet_net.net.error.Error × NetOf p) := do
   let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-  let (answer, view) ← fictionet_net.net.view.Udp.recv_from_with p.udp
-    (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDerefMut _ (mutRef _)) call view read
+  let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsK.recv_from_with p.udp (mutRef _) call view read
   ok (answer, back view)
 
 /-- It runs the stack's `recv` on the socket's row, `read` on the datagram that
@@ -146,8 +145,9 @@ theorem udp_recv_from_with_eq {p : PublicProfile} {S F R : Type} {bound : fictio
       | .Ok datagram => do
         let result ← call.call_once read datagram
         ok (.Ok result, { n with sockets := { n.sockets with udp := r.2 } })) := by
-  simp only [udpRecvFromWith, net_udp_mut_eq bound n names, fictionet_net.net.view.Udp.recv_from_with,
-    sockets_on_deref_mut_eq, mutRef, Std.bind_ok, Std.bind_assoc,
+  simp only [udpRecvFromWith, net_udp_mut_eq bound n names, fictionet_net.net.view.UdpSocketsOnUdpCallsK.recv_from_with,
+    StackEffect.udp_view_by_ref, StackEffect.udp_view_recv,
+    mutRef, Std.bind_ok, Std.bind_assoc,
     Std.uncurry, id]
   congr 1
   funext ⟨given, _⟩
@@ -170,12 +170,12 @@ theorem udp_recv_from_with {p : PublicProfile} {S F R : Type} {bound : fictionet
   | Err e =>
     simp only [ok.injEq, Prod.mk.injEq] at ran
     obtain ⟨rfl, rfl⟩ := ran
-    exact ⟨rfl, run, rfl⟩
+    exact ⟨rfl, (StackEffect.udp_view_recv _ ▸ run), rfl⟩
   | Ok datagram =>
     obtain ⟨result, called, rest⟩ := Counted.bind_ok_inv ran
     simp only [ok.injEq, Prod.mk.injEq] at rest
     obtain ⟨rfl, rfl⟩ := rest
-    exact ⟨⟨result, called, rfl⟩, run, rfl⟩
+    exact ⟨⟨result, called, rfl⟩, (StackEffect.udp_view_recv _ ▸ run), rfl⟩
 
 /-! ## `peek_slice` -/
 
@@ -237,15 +237,13 @@ theorem udp_mut_peek_slice {p : PublicProfile} {S : Type} {bound : fictionet_net
 buffer returned. Composed by hand, as the user's line composes the two calls.
 `mutRef` stands for the `&mut UdpSockets` that `Net::udp_mut` puts in
 `SocketsOn::sockets`, written through in `Udp::recv_from`
-(`self.table.recv_slice(..)`, `crates/net/src/net/view.rs`), by the translated
-`DerefMut` of `SocketsOn`. -/
+(`crates/net/src/net/view.rs`). -/
 def udpRecvFrom {p : PublicProfile} {S : Type} (bound : fictionet_net.net.handles.BoundUdp S) (n : NetOf p)
     (socket : S) (out : Slice U8) :
     Result (core.result.Result (Usize × fictionet_net.net.view.UdpMetadata) fictionet_net.net.error.Error ×
       NetOf p × Slice U8) := do
   let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-  let (answer, view, filled) ← fictionet_net.net.view.Udp.recv_from p.udp
-    (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDerefMut _ (mutRef _)) view out
+  let (answer, view, filled) ← fictionet_net.net.view.UdpSocketsOnUdpCallsK.recv_from p.udp (mutRef _) view out
   ok (answer, back view, filled)
 
 /-- It runs the stack's `recv_slice` on the socket's row and nothing else; the
@@ -255,8 +253,9 @@ theorem udp_recv_from_eq {p : PublicProfile} {S : Type} {bound : fictionet_net.n
     udpRecvFrom bound n socket out = (do
       let r ← sockets.udp_calls.UdpSockets.recv_slice p.udp n.sockets.udp h out
       ok (answerOf udpRecvError r.1, { n with sockets := { n.sockets with udp := r.2.1 } }, r.2.2)) := by
-  simp only [udpRecvFrom, net_udp_mut_eq bound n names, fictionet_net.net.view.Udp.recv_from,
-    sockets_on_deref_mut_eq, mutRef, Std.bind_ok, Std.bind_assoc, Std.uncurry, id]
+  simp only [udpRecvFrom, net_udp_mut_eq bound n names, fictionet_net.net.view.UdpSocketsOnUdpCallsK.recv_from,
+    StackEffect.udp_view_by_ref, StackEffect.udp_view_recv_slice,
+    mutRef, Std.bind_ok, Std.bind_assoc, Std.uncurry, id]
   congr 1
   funext ⟨given, _, _⟩
   rcases given with ⟨_, _⟩ | _ <;> simp [answerOf, core.convert.IntoFrom.into, from_udp_recv_error_eq]
@@ -273,6 +272,6 @@ theorem udp_recv_from {p : PublicProfile} {S : Type} {bound : fictionet_net.net.
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨rfl, rfl, rfl⟩ := rest
-  exact ⟨r.1, r.2.1, run, rfl, rfl⟩
+  exact ⟨r.1, r.2.1, (StackEffect.udp_view_recv_slice _ ▸ run), rfl, rfl⟩
 
 end NetCalls

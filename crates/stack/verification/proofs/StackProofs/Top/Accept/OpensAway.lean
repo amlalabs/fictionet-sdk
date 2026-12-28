@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.TcpCallsBridge
 import StackProofs.Top.Accept.TcpConnectRefused
 import StackProofs.Top.Glue.PathWaits6
@@ -173,7 +174,7 @@ theorem OpensAway.step {step : Step} (away : OpensAway r) (reached : PublicReach
   cases call <;> cases connect
   rename_i ran
   obtain ⟨_, chosen⟩ : ∃ ends, sockets.tcp_calls.active_ends before.ifaceState.cx before.ifaceState.stack _ _ = ok (.Ok ends) := by
-    cases StackEffect.tcpSockets_connect_ran ran with
+    cases StackEffect.tcpSockets_connect_ran (StackEffect.tcp_view_connect _ ▸ ran) with
     | asked _ _ _ chosen => exact ⟨_, chosen⟩
   exact (active_ends_pair chosen).2
 

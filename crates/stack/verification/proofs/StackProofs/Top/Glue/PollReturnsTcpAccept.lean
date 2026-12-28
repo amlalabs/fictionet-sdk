@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollReturnsTcpAdd
 import StackProofs.Top.Glue.PollReturnsTcpOpen
 import StackProofs.Top.Glue.PollReturnsTcpReads
@@ -46,7 +47,8 @@ theorem PublicReached.listenFresh_returns (reached : PublicReached p before m)
     obtain ⟨_, ts, set⟩ := reached1.setTcpOptions_returns h minted options
     obtain ⟨m2, _, _, reached2⟩ := (PublicCall.setTcpOptions_steps (minted := minted) reached1 set).steps
     obtain ⟨_, ts1, listen⟩ := reached2.listen_returns h minted endpoint
-    exact ⟨_, _, (ListenFreshRun.listening left add set listen).run⟩
+    exact ⟨_, _, (ListenFreshRun.listening left add (StackEffect.tcp_view_set_options _ ▸ set)
+      (StackEffect.tcp_view_listen _ ▸ listen)).run⟩
 
 /-- From a reached state, `nothing_to_hand_over` returns. -/
 private theorem PublicReached.nothingToHandOver_returns (reached : PublicReached p before m)
@@ -101,10 +103,13 @@ theorem PublicReached.accept_returns (reached : PublicReached p before m)
         | true =>
           obtain ⟨listened, ts, listenRun⟩ := reached.listen_returns h tagged listener.«local»
           cases listened with
-          | Ok u => cases u; exact ⟨_, _, _, .relisten row statusRun hs nothing listenRun usable⟩
+          | Ok u =>
+            cases u; exact ⟨_, _, _, .relisten row statusRun hs nothing
+              (StackEffect.tcp_view_listen _ ▸ listenRun) usable⟩
           | Err e =>
             obtain ⟨refusal, mapped⟩ := listen_refusal_returns e
-            exact ⟨_, _, _, .relistenRefused row statusRun hs nothing listenRun mapped usable⟩
+            exact ⟨_, _, _, .relistenRefused row statusRun hs nothing
+              (StackEffect.tcp_view_listen _ ▸ listenRun) mapped usable⟩
       all_goals
         cases said with
         | true =>

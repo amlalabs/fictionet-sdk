@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.Put
 import StackProofs.Top.Accept.TcpCallsBridge
 import StackProofs.Top.Accept.TcpHandleRow
@@ -107,6 +108,7 @@ private theorem answered_of_listen {m next : PublicModel p} {seen : List (Public
   obtain ⟨calls, has, answered⟩ : ∃ calls, call.TcpCallsOf calls ∧ TcpTop.CallsAnswered (tcpHostEvents calls) := by
     cases call with
     | listen _ _ _ _ _ ran =>
+      rw [StackEffect.tcp_view_listen] at ran
       obtain ⟨calls, has, made⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
         (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
       exact ⟨calls, has, made.1.answered⟩

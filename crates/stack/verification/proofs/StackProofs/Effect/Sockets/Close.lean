@@ -6,7 +6,6 @@ import FictionetLayerTcp.Groups.stream_Tcp_close_at
 import FictionetStack.Groups.sockets_InvalidHandle
 import FictionetStack.Groups.sockets_TcpHandle
 import FictionetStack.Groups.sockets_tcp_CloseError
-import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_close
 
 /-! # `TcpSockets::close`, the one place proofs read it
 

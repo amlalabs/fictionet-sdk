@@ -1,6 +1,7 @@
 import NetProofs.Lemmas.Calls.DataAnswers
 import NetProofs.Lemmas.Calls.SocketsOn
 import NetProofs.Lemmas.Calls.Views
+import StackProofs.Effect.SocketViewCalls
 
 /-! # The calls that write a datagram are the stack's
 
@@ -38,7 +39,7 @@ def udpReserve {p : PublicProfile} {S T : Type} (bound : fictionet_net.net.handl
     (into : core.convert.Into T fictionet_net.net.view.UdpMetadata) (n : NetOf p) (socket : S) (len : Usize)
     (to_ : T) : Result (core.result.Result (Slice U8) fictionet_net.net.error.Error × (Slice U8 → NetOf p)) := do
   let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-  let (answer, room_back) ← fictionet_net.net.view.UdpSocketsOnSShared0InterfaceOf.reserve p.udp (mutRef _) into view len to_
+  let (answer, room_back) ← fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.reserve p.udp (mutRef _) into view len to_
   ok (answer, fun written => back (room_back (loanReturned answer written)))
 
 /-- It converts `to`, runs the stack's `send_room` on the socket's row with what that
@@ -52,7 +53,8 @@ theorem udp_reserve_eq {p : PublicProfile} {S T : Type} {bound : fictionet_net.n
       let r ← sockets.udp_calls.UdpSockets.send_room p.udp n.sockets.udp n.iface.core h len addresses
       ok (answerOf udpSendError r.1,
         fun written => { n with sockets := { n.sockets with udp := r.2 (loanReturned r.1 written) } })) := by
-  simp only [udpReserve, net_udp_mut_eq bound n names, fictionet_net.net.view.UdpSocketsOnSShared0InterfaceOf.reserve, mutRef,
+  simp only [udpReserve, net_udp_mut_eq bound n names, fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.reserve,
+    StackEffect.udp_view_by_ref, StackEffect.udp_view_send_room, mutRef,
     Std.bind_ok, Std.bind_assoc, Std.uncurry, id]
   congr 1
   funext addresses
@@ -72,7 +74,8 @@ theorem udp_reserve {p : PublicProfile} {S T : Type} {bound : fictionet_net.net.
         len addresses = ok (given, back),
       into.into to_ = ok addresses ∧ answer = answerOf udpSendError given ∧
       ∀ (written : Slice U8) (length : ∀ lent, given = .Ok lent → written.length = lent.length),
-        Leaves (before := stateOf n dev) (one (.udpSendRoom h minted len addresses given back written below length))
+        Leaves (before := stateOf n dev) (one (.udpSendRoom h minted len addresses given back written
+          (StackEffect.udp_view_send_room _ ▸ below) length))
           (stateOf (after written) dev) := by
   rw [udp_reserve_eq into n len to_ names] at ran
   obtain ⟨addresses, converted, ran⟩ := Counted.bind_ok_inv ran
@@ -89,7 +92,7 @@ is; `mutRef` stands for the same reference, written through in `Udp::commit`
 def udpCommit {p : PublicProfile} {S : Type} (bound : fictionet_net.net.handles.BoundUdp S) (n : NetOf p)
     (socket : S) : Result (core.result.Result Unit fictionet_net.net.error.Error × NetOf p) := do
   let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-  let (answer, view) ← fictionet_net.net.view.UdpSocketsOnSShared0InterfaceOf.commit p.udp (mutRef _) view
+  let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.commit p.udp (mutRef _) view
   ok (answer, back view)
 
 /-- It runs the stack's `send_written` on the socket's row and nothing else. -/
@@ -98,7 +101,8 @@ theorem udp_commit_eq {p : PublicProfile} {S : Type} {bound : fictionet_net.net.
     udpCommit bound n socket = (do
       let r ← sockets.udp_calls.UdpSockets.send_written p.udp n.sockets.udp n.iface.core h
       ok (answerOf udpSendError r.1, { n with sockets := { n.sockets with udp := r.2 } })) := by
-  simp only [udpCommit, net_udp_mut_eq bound n names, fictionet_net.net.view.UdpSocketsOnSShared0InterfaceOf.commit,
+  simp only [udpCommit, net_udp_mut_eq bound n names, fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.commit,
+    StackEffect.udp_view_by_ref, StackEffect.udp_view_send_written,
     mutRef, Std.bind_ok, Std.bind_assoc, Std.uncurry, id]
   congr 1
   funext ⟨given, _⟩
@@ -115,7 +119,7 @@ theorem udp_commit {p : PublicProfile} {S : Type} {bound : fictionet_net.net.han
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨rfl, rfl⟩ := rest
-  exact ⟨r.1, r.2, run, rfl, rfl⟩
+  exact ⟨r.1, r.2, (StackEffect.udp_view_send_written _ ▸ run), rfl, rfl⟩
 
 /-! ## `send_to` -/
 
@@ -128,7 +132,7 @@ def udpSendTo {p : PublicProfile} {S T : Type} (bound : fictionet_net.net.handle
     (into : core.convert.Into T fictionet_net.net.view.UdpMetadata) (n : NetOf p) (socket : S) (data : Slice U8)
     (to_ : T) : Result (core.result.Result Unit fictionet_net.net.error.Error × NetOf p) := do
   let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-  let (answer, view) ← fictionet_net.net.view.UdpSocketsOnSShared0InterfaceOf.send_to p.udp (mutRef _) into view data to_
+  let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.send_to p.udp (mutRef _) into view data to_
   ok (answer, back view)
 
 /-- It converts `to`, runs the stack's `send_slice` on the socket's row with what
@@ -140,7 +144,8 @@ theorem udp_send_to_eq {p : PublicProfile} {S T : Type} {bound : fictionet_net.n
       let addresses ← into.into to_
       let r ← sockets.udp_calls.UdpSockets.send_slice p.udp n.sockets.udp n.iface.core h data addresses
       ok (answerOf udpSendError r.1, { n with sockets := { n.sockets with udp := r.2 } })) := by
-  simp only [udpSendTo, net_udp_mut_eq bound n names, fictionet_net.net.view.UdpSocketsOnSShared0InterfaceOf.send_to,
+  simp only [udpSendTo, net_udp_mut_eq bound n names, fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.send_to,
+    StackEffect.udp_view_by_ref, StackEffect.udp_view_send_slice,
     mutRef, Std.bind_ok, Std.bind_assoc, Std.uncurry, id]
   congr 1
   funext addresses
@@ -164,6 +169,6 @@ theorem udp_send_to {p : PublicProfile} {S T : Type} {bound : fictionet_net.net.
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨rfl, rfl⟩ := rest
-  exact ⟨addresses, r.1, r.2, run, converted, rfl, rfl⟩
+  exact ⟨addresses, r.1, r.2, (StackEffect.udp_view_send_slice _ ▸ run), converted, rfl, rfl⟩
 
 end NetCalls

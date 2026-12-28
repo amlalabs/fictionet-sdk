@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceStepPoll
 import StackProofs.Top.Glue.PollNetTraceStepAccept
 import StackProofs.Top.Glue.PollNetTraceStepPollIngressSingle
@@ -116,37 +117,52 @@ theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call 
   | removeTcp _ _ _ _ ran => exact PublicCall.removeTcp_steps reached ran
   | releaseTcp _ _ _ _ ran => exact PublicCall.releaseTcp_steps reached ran
   | accept _ _ _ _ _ ran => exact PublicCall.accept_steps reached ran
-  | listen _ _ _ _ _ ran => exact PublicCall.listen_steps reached ran
-  | connect _ _ _ _ _ _ _ ran => exact PublicCall.connect_steps reached ran
-  | setTcpOptions _ _ _ _ _ ran => exact PublicCall.setTcpOptions_steps reached ran
-  | closeTcp _ _ _ _ ran => exact PublicCall.closeTcp_steps reached ran
-  | abortTcp _ _ _ _ ran => exact PublicCall.abortTcp_steps reached ran
-  | takeTcpIcmpError _ _ _ _ ran => exact PublicCall.takeTcpIcmpError_steps reached ran
-  | takeAbandoned _ _ _ _ ran => exact PublicCall.takeAbandoned_steps reached ran
-  | tcpSendSlice _ _ _ _ _ ran => exact PublicCall.tcpSendSlice_steps reached ran
-  | tcpSendRoom _ _ _ _ _ ran length => exact PublicCall.tcpSendRoom_steps reached ran length
-  | tcpSendWritten _ _ _ _ _ ran => exact PublicCall.tcpSendWritten_steps reached ran
-  | tcpRecvSlice _ _ _ _ _ _ ran => exact PublicCall.tcpRecvSlice_steps reached ran
-  | tcpConsume _ _ _ _ _ ran => exact PublicCall.tcpConsume_steps reached ran
+  | listen _ _ _ _ _ ran => exact PublicCall.listen_steps reached (StackEffect.tcp_view_listen p.tcp ▸ ran)
+  | connect _ _ _ _ _ _ _ ran => exact PublicCall.connect_steps reached (StackEffect.tcp_view_connect p.tcp ▸ ran)
+  | setTcpOptions _ _ _ _ _ ran =>
+    exact PublicCall.setTcpOptions_steps reached (StackEffect.tcp_view_set_options p.tcp ▸ ran)
+  | closeTcp _ _ _ _ ran => exact PublicCall.closeTcp_steps reached (StackEffect.tcp_view_close p.tcp ▸ ran)
+  | abortTcp _ _ _ _ ran => exact PublicCall.abortTcp_steps reached (StackEffect.tcp_view_abort p.tcp ▸ ran)
+  | takeTcpIcmpError _ _ _ _ ran =>
+    exact PublicCall.takeTcpIcmpError_steps reached (StackEffect.tcp_view_take_icmp_error p.tcp ▸ ran)
+  | takeAbandoned _ _ _ _ ran =>
+    exact PublicCall.takeAbandoned_steps reached (StackEffect.tcp_view_take_abandoned p.tcp ▸ ran)
+  | tcpSendSlice _ _ _ _ _ ran =>
+    exact PublicCall.tcpSendSlice_steps reached (StackEffect.tcp_view_send_slice p.tcp ▸ ran)
+  | tcpSendRoom _ _ _ _ _ ran length =>
+    exact PublicCall.tcpSendRoom_steps reached (StackEffect.tcp_view_send_room p.tcp ▸ ran) length
+  | tcpSendWritten _ _ _ _ _ ran =>
+    exact PublicCall.tcpSendWritten_steps reached (StackEffect.tcp_view_send_written p.tcp ▸ ran)
+  | tcpRecvSlice _ _ _ _ _ _ ran =>
+    exact PublicCall.tcpRecvSlice_steps reached (StackEffect.tcp_view_recv_slice p.tcp ▸ ran)
+  | tcpConsume _ _ _ _ _ ran => exact PublicCall.tcpConsume_steps reached (StackEffect.tcp_view_consume p.tcp ▸ ran)
   | tcpStatus _ _ _ ran => exact PublicCall.tcpStatus_steps reached ran
   | tcpOptions _ _ _ ran => exact PublicCall.tcpOptions_steps reached ran
   | tcpReadable _ _ _ ran => exact PublicCall.tcpReadable_steps reached ran
   | tcpPeek _ _ _ _ ran => exact PublicCall.tcpPeek_steps reached ran
-  | tcpPeekSlice _ _ _ _ _ _ ran => exact PublicCall.tcpPeekSlice_steps reached ran
+  | tcpPeekSlice _ _ _ _ _ _ ran =>
+    exact PublicCall.tcpPeekSlice_steps reached (StackEffect.tcp_view_peek_slice p.tcp ▸ ran)
   | addUdp _ _ ran => exact PublicCall.addUdp_stepsSaw reached ran
   | removeUdp _ _ _ _ ran => exact PublicCall.removeUdp_steps reached ran
-  | closeUdp _ _ _ _ ran => exact PublicCall.closeUdp_stepsSaw reached ran
+  | closeUdp _ _ _ _ ran => exact PublicCall.closeUdp_stepsSaw reached (StackEffect.udp_view_close p.udp ▸ ran)
   | bindUdp _ _ _ _ _ ran => exact PublicCall.bindUdp_steps reached ran
-  | setUdpOptions _ _ _ _ _ ran => exact PublicCall.setUdpOptions_steps reached ran
-  | takeUdpError _ _ _ _ ran => exact PublicCall.takeUdpError_steps reached ran
+  | setUdpOptions _ _ _ _ _ ran =>
+    exact PublicCall.setUdpOptions_steps reached (StackEffect.udp_view_set_options p.udp ▸ ran)
+  | takeUdpError _ _ _ _ ran =>
+    exact PublicCall.takeUdpError_steps reached (StackEffect.udp_view_take_error p.udp ▸ ran)
   | permitBootstrap _ _ _ _ ran => exact PublicCall.permitBootstrap_steps reached ran
   | endBootstrap _ _ _ _ ran => exact PublicCall.endBootstrap_steps reached ran
-  | udpSendSlice _ _ _ _ _ _ ran => exact PublicCall.udpSendSlice_steps reached ran
-  | udpSendRoom _ _ _ _ _ _ _ ran length => exact PublicCall.udpSendRoom_steps reached ran length
-  | udpSendWritten _ _ _ _ ran => exact PublicCall.udpSendWritten_steps reached ran
-  | giveUpUdpRoom _ _ _ _ ran => exact PublicCall.giveUpUdpRoom_steps reached ran
-  | udpRecv _ _ _ _ ran => exact PublicCall.udpRecv_steps reached ran
-  | udpRecvSlice _ _ _ _ _ _ ran => exact PublicCall.udpRecvSlice_steps reached ran
+  | udpSendSlice _ _ _ _ _ _ ran =>
+    exact PublicCall.udpSendSlice_steps reached (StackEffect.udp_view_send_slice p.udp ▸ ran)
+  | udpSendRoom _ _ _ _ _ _ _ ran length =>
+    exact PublicCall.udpSendRoom_steps reached (StackEffect.udp_view_send_room p.udp ▸ ran) length
+  | udpSendWritten _ _ _ _ ran =>
+    exact PublicCall.udpSendWritten_steps reached (StackEffect.udp_view_send_written p.udp ▸ ran)
+  | giveUpUdpRoom _ _ _ _ ran =>
+    exact PublicCall.giveUpUdpRoom_steps reached (StackEffect.udp_view_give_up_room p.udp ▸ ran)
+  | udpRecv _ _ _ _ ran => exact PublicCall.udpRecv_steps reached (StackEffect.udp_view_recv p.udp ▸ ran)
+  | udpRecvSlice _ _ _ _ _ _ ran =>
+    exact PublicCall.udpRecvSlice_steps reached (StackEffect.udp_view_recv_slice p.udp ▸ ran)
   | udpStatus _ _ _ ran => exact PublicCall.udpStatus_steps reached ran
   | udpOptions _ _ _ ran => exact PublicCall.udpOptions_steps reached ran
   | udpPeek _ _ _ ran => exact PublicCall.udpPeek_steps reached ran

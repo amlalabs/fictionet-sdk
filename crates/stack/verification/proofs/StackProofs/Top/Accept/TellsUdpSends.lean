@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.KeepsUdpSends
 import StackProofs.Top.Accept.TellsCalls
 import StackProofs.Top.Accept.UdpSendFull
@@ -106,9 +107,10 @@ private theorem draft_of_reserved (stands : StandsWith o s n before m g r) (mint
 theorem tellsCall_udpSendSlice (addresses : AddressesHeld before.ifaceState.cx) (sizes : SizesHeld s before)
     (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8) (to_ : sockets.udp.UdpTo)
     (answer : core.result.Result Unit sockets.udp.UdpSendError) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ =
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ =
       ok (answer, now)) :
     TellsCall o s (PublicCall.udpSendSlice (p := p) (before := before) handle minted data to_ answer now ran) := by
+  rw [StackEffect.udp_view_send_slice] at ran
   have done := udpSockets_send_slice_call p.storage.udpLayer.rows p.storage.udpEntries ran
   cases answer with
   | Ok _ =>
@@ -148,11 +150,12 @@ theorem tellsCall_udpSendRoom (addresses : AddressesHeld before.ifaceState.cx) (
     (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (len : Usize) (to_ : sockets.udp.UdpTo)
     (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError)
     (back : core.result.Result (Slice U8) sockets.udp.UdpSendError → p.UdpTable) (written : Slice U8)
-    (ran : sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState handle len to_ =
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_room p.udp before.sockets.udp before.ifaceState handle len to_ =
       ok (answer, back))
     (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     TellsCall o s
       (PublicCall.udpSendRoom (p := p) (before := before) handle minted len to_ answer back written ran length) := by
+  rw [StackEffect.udp_view_send_room] at ran
   refine tellsCall_send rfl rfl (fun _ => False) (fun made => (made : False).elim) (fun {_ _ g _} stands _ => ?_)
     fun _ none_ => none_.elim
   have done := udpSockets_send_room_call p.storage.udpLayer p.storage.udpEntries ran written length
@@ -194,9 +197,10 @@ private theorem written_moved (stands : StandsWith o s n before m g r) (minted :
 
 theorem tellsCall_udpSendWritten (addresses : AddressesHeld before.ifaceState.cx) (handle : sockets.UdpHandle)
     (minted : handle.tag ≠ 0#u64) (answer : core.result.Result Unit sockets.udp.UdpSendError) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle =
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle =
       ok (answer, now)) :
     TellsCall o s (PublicCall.udpSendWritten (p := p) (before := before) handle minted answer now ran) := by
+  rw [StackEffect.udp_view_send_written] at ran
   have done := udpSockets_send_written_call p.storage.udpLayer p.storage.udpEntries ran
   cases answer with
   | Ok _ =>
@@ -233,8 +237,9 @@ theorem tellsCall_udpSendWritten (addresses : AddressesHeld before.ifaceState.cx
 
 theorem tellsCall_giveUpUdpRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, now)) :
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, now)) :
     TellsCall o s (PublicCall.giveUpUdpRoom (p := p) (before := before) handle minted answer now ran) := by
+  rw [StackEffect.udp_view_give_up_room] at ran
   refine tellsCall_send rfl rfl (fun _ => False) (fun made => (made : False).elim) (fun stands _ => ?_)
     fun _ none_ => none_.elim
   cases udpSockets_give_up_room_call p.storage.udpEntries ran with

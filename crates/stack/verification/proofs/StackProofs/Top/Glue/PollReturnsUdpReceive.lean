@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollReturnsUdpReads
 
 /-! # The two receives of a UDP socket return
@@ -121,6 +122,7 @@ theorem PublicReached.udpQueuesRead (reached : PublicReached p before model) :
 
 theorem PublicReached.udpRecv_returns (reached : PublicReached p before model) (handle : sockets.UdpHandle)
     (minted : handle.tag ≠ 0#u64) : (PublicAsk.udpRecv handle minted : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.udp_view_recv]
   obtain ⟨⟨answer, next⟩, run⟩ :=
     udpSockets_recv_returns p.storage.udpLayer p.storage.udpEntries reached.udpQueuesRead handle
   exact ⟨answer, next, run⟩
@@ -128,6 +130,7 @@ theorem PublicReached.udpRecv_returns (reached : PublicReached p before model) (
 theorem PublicReached.udpRecvSlice_returns (reached : PublicReached p before model) (handle : sockets.UdpHandle)
     (minted : handle.tag ≠ 0#u64) (out : Slice U8) :
     (PublicAsk.udpRecvSlice handle minted out : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.udp_view_recv_slice]
   obtain ⟨⟨answer, next, filled⟩, run⟩ :=
     udpSockets_recv_slice_returns p.storage.udpLayer p.storage.udpEntries reached.udpQueuesRead handle out
   exact ⟨answer, next, filled, run⟩

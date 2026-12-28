@@ -4,7 +4,6 @@ import FictionetStack.Groups.sockets_listener_SocketSet_accept
 import FictionetStack.Groups.sockets_listener_SocketSet_nothing_to_hand_over
 import FictionetStack.Groups.sockets_tcp_TcpSockets_syn_acknowledged
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
 
 /-! # The arms of the generated `accept`
 

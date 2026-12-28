@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.KeepsUdpRan
 import StackProofs.Top.Accept.UdpEntryWrittenOf
 
@@ -27,8 +28,9 @@ private theorem rows_same {next : p.UdpTable} {slot : Usize} {entry entry' : soc
 
 theorem keepsProgram_takeUdpError (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle) (next : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.take_error p.udp before.sockets.udp handle = ok (answer, next)) :
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.take_error p.udp before.sockets.udp handle = ok (answer, next)) :
     KeepsProgram o s (PublicCall.takeUdpError (p := p) (before := before) handle minted answer next ran) := by
+  rw [StackEffect.udp_view_take_error] at ran
   intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
@@ -53,8 +55,9 @@ theorem keepsProgram_takeUdpError (handle : sockets.UdpHandle) (minted : handle.
 theorem keepsProgram_setUdpOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (options : sockets.udp.UdpOptions) (answer : core.result.Result Unit sockets.udp.UdpOptionsError)
     (next : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, next)) :
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, next)) :
     KeepsProgram o s (PublicCall.setUdpOptions (p := p) (before := before) handle minted options answer next ran) := by
+  rw [StackEffect.udp_view_set_options] at ran
   intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl

@@ -6,7 +6,7 @@ import TcpLayer.Top.Calls.Reads
 import TcpLayer.Top.Calls.Status
 import FictionetStack.Groups.sockets_tcp_RecvError
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_empty
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
+import FictionetStack.Groups.sockets_tcp_data_recv_error
 
 /-! # What the lower lookups give for a connection the socket names -/
 

@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdpLookup
@@ -23,6 +24,7 @@ theorem udp_row_of_returns (table : p.UdpTable) (handle : sockets.UdpHandle) :
 
 theorem PublicReached.closeUdp_returns (reached : PublicReached p before model) (handle : sockets.UdpHandle)
     (minted : handle.tag ≠ 0#u64) : (PublicAsk.closeUdp handle minted : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.udp_view_close]
   rcases udp_row_of_returns before.sockets.udp handle with refused | ⟨slot, found⟩
   · refine ⟨.Err (), before.sockets.udp, ?_⟩
     unfold sockets.udp_calls.UdpSockets.close
@@ -35,6 +37,7 @@ theorem PublicReached.closeUdp_returns (reached : PublicReached p before model) 
 theorem PublicReached.removeUdp_returns (reached : PublicReached p before model) (handle : sockets.UdpHandle)
     (minted : handle.tag ≠ 0#u64) : (PublicAsk.removeUdp handle minted : PublicAsk p).Returns before := by
   obtain ⟨answer, after, run⟩ := reached.closeUdp_returns handle minted
+  rw [StackEffect.udp_view_close] at run
   refine ⟨answer, { before.sockets with udp := after }, ?_⟩
   unfold sockets.SocketSet.remove_udp
   rw [run]
@@ -42,7 +45,8 @@ theorem PublicReached.removeUdp_returns (reached : PublicReached p before model)
 
 theorem PublicAsk.takeUdpError_returns (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) :
     (PublicAsk.takeUdpError handle minted : PublicAsk p).Returns before := by
-  unfold PublicAsk.Returns sockets.udp_calls.UdpSockets.take_error
+  simp only [PublicAsk.Returns, StackEffect.udp_view_take_error]
+  unfold sockets.udp_calls.UdpSockets.take_error
   rcases udp_row_of_returns before.sockets.udp handle with refused | ⟨slot, found⟩
   · simp [refused, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
@@ -55,7 +59,8 @@ theorem PublicAsk.takeUdpError_returns (handle : sockets.UdpHandle) (minted : ha
 
 theorem PublicAsk.giveUpUdpRoom_returns (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) :
     (PublicAsk.giveUpUdpRoom handle minted : PublicAsk p).Returns before := by
-  unfold PublicAsk.Returns sockets.udp_calls.UdpSockets.give_up_room
+  simp only [PublicAsk.Returns, StackEffect.udp_view_give_up_room]
+  unfold sockets.udp_calls.UdpSockets.give_up_room
   rcases udp_row_of_returns before.sockets.udp handle with refused | ⟨slot, found⟩
   · simp [refused, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
@@ -67,6 +72,7 @@ theorem PublicAsk.giveUpUdpRoom_returns (handle : sockets.UdpHandle) (minted : h
 theorem PublicAsk.setUdpOptions_returns (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (options : sockets.udp.UdpOptions) :
     (PublicAsk.setUdpOptions handle minted options : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.udp_view_set_options]
   suffices returns : ∃ r, sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle options = ok r by
     obtain ⟨⟨answer, next⟩, run⟩ := returns
     exact ⟨answer, next, run⟩

@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceUdpSaw
 import StackProofs.Top.Glue.PollNetTraceUdpRan
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceFacade
@@ -45,10 +46,10 @@ theorem PublicCall.closeUdp_stepsSaw {p : PublicProfile} {before : p.State} {mod
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {answer : core.result.Result Unit
       sockets.InvalidHandle} {next : p.UdpTable}
-      (ran : sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, next)) :
+      (ran : sockets.calls.UdpCallsMutAUdpSockets.close p.udp before.sockets.udp handle = ok (answer, next)) :
     (PublicCall.closeUdp (p := p) (before := before) handle minted answer next ran : PublicCall p before
     (before.withUdp next)).StepsSaw model :=
-  .udpClosed reached minted ran rfl fun _ named => named
+  .udpClosed reached minted (StackEffect.udp_view_close _ ▸ ran) rfl fun _ named => named
 
 #print axioms PublicCall.StepsSaw.udpClosed
 #print axioms PublicCall.closeUdp_stepsSaw

@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.UdpSourced
-import FictionetStack.Groups.sockets_udp_calls_ends_of
+import FictionetStack.Groups.sockets_udp_UdpSendError
 import FictionetStack.Groups.sockets_udp_calls_unheld
 import FictionetStack.Groups.sockets_udp_calls_path_limits
 import Library

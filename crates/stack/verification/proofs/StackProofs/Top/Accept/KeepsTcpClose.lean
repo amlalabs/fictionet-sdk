@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.KeepsTcpRan
 import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Glue.PollTcpTableRanCloseEntries
@@ -26,9 +27,10 @@ variable {p : PublicProfile} {before : p.State} {s : Settings} {handle : sockets
 /-- `setTcpOptions` answering `Ok ()`. -/
 theorem keepsProgram_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (asked : sockets.tcp.TcpOptions) (next : p.TcpTable)
-    (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle asked = ok (.Ok (), next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.set_options p.tcp before.sockets.tcp handle asked = ok (.Ok (), next)) :
     KeepsProgram codeOffsets s
       (PublicCall.setTcpOptions (p := p) (before := before) handle minted asked (.Ok ()) next ran) := by
+  rw [StackEffect.tcp_view_set_options] at ran
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) ran

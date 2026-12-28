@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.TcpConnectRefused
 import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Accept.TcpRefusedOpen
@@ -40,9 +41,10 @@ theorem tellsCall_connect_refused {minted : handle.tag ≠ 0#u64} {remote : sock
     (read : sockets.tcp.TcpSockets.state_at p.tcp before.sockets.tcp place = ok state)
     (opens : StackEffect.tcpConnectFrom state = true)
     (chosen : sockets.tcp_calls.active_ends before.ifaceState.cx before.ifaceState.stack remote from_ = ok (.Ok (source, drawn)))
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
       ok (.Err e, next, cx)) :
     TellsCall codeOffsets s (PublicCall.connect (p := p) (before := before) handle minted remote from_ _ next cx ran) := by
+  rw [StackEffect.tcp_view_connect] at ran
   have calls_ mtu device := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := mtu) (opens := fun _ => True)
     p.storage.tcpLayer.rows device (fun _ _ => trivial) ran
   obtain ⟨calls, named, -⟩ := calls_ _ rfl

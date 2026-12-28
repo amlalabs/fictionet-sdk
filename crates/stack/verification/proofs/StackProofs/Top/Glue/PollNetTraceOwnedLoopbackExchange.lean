@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
 import StackProofs.Effect.SocketSetMut
 import StackProofs.Effect.Stack.SetReceiveLimit
@@ -125,16 +126,20 @@ def setUp {last : OwnedLoopbackNet.State} (rest : PublicTrace OwnedLoopbackNet �
 after them. -/
 def calls : PublicTrace OwnedLoopbackNet (initial iface0 ss) e.final := e.setUp <|
   .cons (.udpSendSlice e.handleA e.mintedA data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ (.Ok ()) e.queued
-    e.send) <|
-  .cons (.udpRecvSlice e.handleA e.mintedA out (.Err .WouldBlock) e.queued out e.earlyA) <|
-  .cons (.udpRecvSlice e.handleB e.mintedB out (.Err .WouldBlock) e.queued out e.earlyB) <|
+    (StackEffect.udp_view_send_slice _ ▸ e.send)) <|
+  .cons (.udpRecvSlice e.handleA e.mintedA out (.Err .WouldBlock) e.queued out
+    (StackEffect.udp_view_recv_slice _ ▸ e.earlyA)) <|
+  .cons (.udpRecvSlice e.handleB e.mintedB out (.Err .WouldBlock) e.queued out
+    (StackEffect.udp_view_recv_slice _ ▸ e.earlyB)) <|
   .cons (.poll e.iface1.now .SocketStateChanged ⟨e.iface2, ⟨[e.pkt], none⟩, e.emitted⟩ e.firstPoll) <|
   .cons (.poll e.iface2.now .SocketStateChanged ⟨e.iface3, ⟨[], none⟩, e.delivered⟩ e.secondPoll) <|
-  .cons (.udpRecvSlice e.handleA e.mintedA out (.Err .WouldBlock) e.delivered.udp out e.lateA) <|
+  .cons (.udpRecvSlice e.handleA e.mintedA out (.Err .WouldBlock) e.delivered.udp out
+    (StackEffect.udp_view_recv_slice _ ▸ e.lateA)) <|
   .cons (.udpRecvSlice e.handleB e.mintedB out
     (.Ok (e.count, ⟨⟨.V4 bareIpLoopbackOctets, portA⟩, some (.V4 bareIpLoopbackOctets)⟩)) e.taken
-    e.filled e.recvB) <|
-  .cons (.udpRecvSlice e.handleB e.mintedB out (.Err .WouldBlock) e.taken out e.againB) <| .nil _
+    e.filled (StackEffect.udp_view_recv_slice _ ▸ e.recvB)) <|
+  .cons (.udpRecvSlice e.handleB e.mintedB out (.Err .WouldBlock) e.taken out
+    (StackEffect.udp_view_recv_slice _ ▸ e.againB)) <| .nil _
 
 end OwnedLoopbackExchange
 

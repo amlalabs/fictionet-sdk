@@ -1,5 +1,6 @@
 import StackProofs.Effect.AddTcp
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Sockets.TcpAdd
 import StackProofs.Effect.Sockets.TcpEntriesMatch
 import StackProofs.Effect.Stack.SocketSetNew
@@ -203,39 +204,52 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
         exact on (minted _ row) (tcp_listen_kept entries listen) fun _ other =>
           tcpSockets_listen_other laws entries other listen
     | listen _ minted _ _ _ ran =>
+      rw [StackEffect.tcp_view_listen] at ran
       exact on minted (tcp_listen_kept entries ran) fun _ other => tcpSockets_listen_other laws entries other ran
     | connect _ minted _ _ answer _ _ ran =>
+      rw [StackEffect.tcp_view_connect] at ran
       refine kept.call table.seated table.ready.entries minted entries (tcp_connect_kept entries ran) marks
         (fun _ other => tcpSockets_connect_other laws entries other ran) fun on => ?_
       cases answer with
       | Ok _ => exact connect_touched ran
       | Err _ => cases on
     | setTcpOptions _ minted _ _ _ ran =>
+      rw [StackEffect.tcp_view_set_options] at ran
       exact on minted (tcp_set_options_kept entries ran) fun slot _ =>
         tcpSockets_set_options_frame laws entries slot ran
     | closeTcp _ minted _ _ ran =>
+      rw [StackEffect.tcp_view_close] at ran
       exact on minted (tcp_close_kept entries ran) fun _ other => tcpSockets_close_other laws entries other ran
     | abortTcp _ minted _ _ ran =>
+      rw [StackEffect.tcp_view_abort] at ran
       exact on minted (tcp_abort_kept entries ran) fun _ other => tcpSockets_abort_other laws entries other ran
     | takeTcpIcmpError _ minted _ _ ran =>
+      rw [StackEffect.tcp_view_take_icmp_error] at ran
       exact on minted (tcp_take_icmp_error_kept ran) fun _ _ => (TcpIcmpErrorRead.of_run entries ran).frame
     | takeAbandoned _ minted _ _ ran =>
+      rw [StackEffect.tcp_view_take_abandoned] at ran
       exact on minted (tcp_take_abandoned_kept ran) fun _ _ => (TcpAbandonedRead.of_run entries ran).frame
     | tcpSendSlice _ minted _ _ _ ran =>
+      rw [StackEffect.tcp_view_send_slice] at ran
       exact on minted (tcp_send_slice_kept entries ran) fun _ other =>
         tcpSockets_send_slice_other laws entries other ran
     | tcpSendRoom _ minted answer _ written ran _ =>
+      rw [StackEffect.tcp_view_send_room] at ran
       have gave := TcpSendRoomCall.of_run entries (written := written) ran
       rw [show tcpRoomReturned answer written = loanReturned answer written by cases answer <;> rfl] at gave
       exact on minted (tcp_send_room_answer_kept ran _) fun _ other => gave.other laws other
     | tcpSendWritten _ minted _ _ _ ran =>
+      rw [StackEffect.tcp_view_send_written] at ran
       exact on minted (tcp_send_written_kept entries ran) fun _ other =>
         (TcpSendWrittenCall.of_run entries ran).other laws other
     | tcpRecvSlice _ minted _ _ _ _ ran =>
+      rw [StackEffect.tcp_view_recv_slice] at ran
       exact on minted (tcp_recv_slice_kept entries ran) fun slot _ => tcpSockets_recv_slice_frame laws entries slot ran
     | tcpConsume _ minted _ _ _ ran =>
+      rw [StackEffect.tcp_view_consume] at ran
       exact on minted (tcp_consume_kept entries ran) fun slot _ => tcpSockets_consume_frame laws entries slot ran
     | tcpPeekSlice _ minted _ _ _ _ ran =>
+      rw [StackEffect.tcp_view_peek_slice] at ran
       exact on minted (tcp_peek_slice_kept entries ran) fun slot _ => tcpSockets_peek_slice_frame entries slot ran
     | addUdp _ _ ran => rw [StackEffect.add_udp_tcp ran]; exact kept
     | bindUdp _ _ _ _ _ ran => obtain ⟨_, _, _, _, _, rfl⟩ := public_bind_of_run ran; exact kept

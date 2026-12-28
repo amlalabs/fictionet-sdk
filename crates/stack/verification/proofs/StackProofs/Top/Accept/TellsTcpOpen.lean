@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.AcceptHandshake
 import StackProofs.Top.Accept.ActiveEndsRefused
 import StackProofs.Top.Accept.TcpConnectEnds
@@ -29,8 +30,9 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {n 
 
 theorem tellsCall_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (endpoint : sockets.ListenEndpoint) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (.Ok (), next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (.Ok (), next)) :
     TellsCall o s (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Ok ()) next ran) := by
+  rw [StackEffect.tcp_view_listen] at ran
   have calls_ mtu := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := mtu) (opens := fun _ => True)
     p.storage.tcpLayer.rows (fun _ _ => trivial) ran
   obtain ⟨calls, named, -⟩ := calls_ 0#u32
@@ -43,9 +45,10 @@ theorem tellsCall_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag �
 
 theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint) (next : p.TcpTable) (cx' : p.Iface)
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
       remote from_ = ok (.Ok (), next, cx')) :
     TellsCall o s (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) := by
+  rw [StackEffect.tcp_view_connect] at ran
   have calls_ mtu device := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := mtu) (opens := fun _ => True)
     p.storage.tcpLayer.rows device (fun _ _ => trivial) ran
   obtain ⟨calls, named, -⟩ := calls_ _ rfl

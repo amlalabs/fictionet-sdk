@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceUdpSaw
 
 /-! # `send_slice` on a reached state
@@ -38,10 +39,11 @@ theorem PublicCall.udpSendSlice_steps {p : PublicProfile} {before : p.State} {mo
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError} {next : p.UdpTable}
-    (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ = ok
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ = ok
       (answer, next)) :
     (PublicCall.udpSendSlice (p := p) (before := before) handle minted data to_ answer next ran : PublicCall p
       before (before.withUdp next)).StepsSaw model := by
+  rw [StackEffect.udp_view_send_slice] at ran
   have storage := p.storage.udpLayer
   have laws := udpRowsOkOfLawful storage.rows
   have table := udpSockets_send_slice_occupied storage p.storage.udpEntries reached.udp.carrier.table minted ran

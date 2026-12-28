@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollPublicSetsStack
 import StackProofs.Effect.Iface.Addresses
 import StackProofs.Effect.Iface.TellsSockets
@@ -93,7 +94,8 @@ theorem PublicCall.context_kept {p : PublicProfile} {before after : p.State} (ca
   | pollEgress _ _ _ ran => exact public_poll_egress_keeps_context ran
   | pollAt _ _ _ ran => exact congrArg (·.cx) (StackEffect.poll_at_keeps_iface ran)
   | pollDelay _ _ _ ran => exact congrArg (·.cx) (StackEffect.poll_delay_keeps_iface ran)
-  | connect _ _ _ _ _ _ _ ran => exact congrArg (·.cx) (StackEffect.tcpSockets_connect_frame ran)
+  | connect _ _ _ _ _ _ _ ran =>
+    exact congrArg (·.cx) (StackEffect.tcpSockets_connect_frame (StackEffect.tcp_view_connect p.tcp ▸ ran))
   | setAnyIp _ _ _ ran => exact congrArg (·.cx) (StackEffect.set_any_ip_ran ran).2.1
   | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 | setReceiveLimit | setReassemblyTimeout | setHardwareAddr |
     learnNeighbour4 => exact congrArg (·.cx) sets

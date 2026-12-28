@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.ClockedPolls
 import StackProofs.Top.Glue.PollSetIpAddrsClock
 import StackProofs.Top.Glue.PollPublicWakeReads
@@ -55,7 +56,8 @@ theorem now_after {p : PublicProfile} {before after : p.State} {m : PublicModel 
   | setIpAddrs _ _ _ _ ran => exact congrArg (·.micros.val) (set_ip_addrs_now ran)
   | setAnyIp _ _ _ ran => exact congrArg (·.now.micros.val) (StackEffect.set_any_ip_ran ran).2.1
   | setRoutes _ _ _ ran => exact congrArg (·.micros.val) (set_routes_frame ran).2.1
-  | connect _ _ _ _ _ _ _ ran => exact congrArg (·.now.micros.val) (StackEffect.tcpSockets_connect_frame ran)
+  | connect _ _ _ _ _ _ _ ran =>
+    exact congrArg (·.now.micros.val) (StackEffect.tcpSockets_connect_frame (StackEffect.tcp_view_connect p.tcp ▸ ran))
   | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 | setReceiveLimit | setReassemblyTimeout | setHardwareAddr
   | learnNeighbour4 => exact congrArg (·.now.micros.val) sets
   | _ => rfl

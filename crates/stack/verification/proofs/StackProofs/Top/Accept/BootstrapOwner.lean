@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.BootstrapHeld
 import StackProofs.Top.Glue.PollNetTraceUdpSendPushes
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
@@ -140,10 +141,12 @@ theorem PublicCall.Valid.owns {call : PublicCall p before after} (valid : call.V
   · exact valid.owns_quiet saw reached there (quiet none_) owns
   cases call with
   | udpSendSlice _ _ _ _ answer _ ran =>
+    rw [StackEffect.udp_view_send_slice] at ran
     cases answer with
     | Err _ => exact (none_ rfl).elim
     | Ok _ => exact reached.owns_pushed (.slice _ _ _ ran) there owns
   | udpSendWritten _ _ answer _ ran =>
+    rw [StackEffect.udp_view_send_written] at ran
     cases answer with
     | Err _ => exact (none_ rfl).elim
     | Ok _ => exact reached.owns_pushed (.written _ ran) there owns

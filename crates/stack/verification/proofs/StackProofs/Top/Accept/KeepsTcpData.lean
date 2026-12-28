@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.KeepsNoHostCall
 import StackProofs.Top.Accept.KeepsTcpRan
 import StackProofs.Top.Glue.PollTcpDataCases
@@ -203,9 +204,10 @@ end
 
 theorem keepsProgram_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8)
     (answer : core.result.Result Usize sockets.tcp.SendError) (next : p.TcpTable)
-    (ran : sockets.tcp_data.TcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok (answer, next)) :
     KeepsProgram codeOffsets s
       (PublicCall.tcpSendSlice (p := p) (before := before) handle minted data answer next ran) := by
+  rw [StackEffect.tcp_view_send_slice] at ran
   rcases tcpEntryAt_or_refused p.storage.tcpEntries before.sockets.tcp handle with refused | ⟨slot, _, selected⟩
   · have run := ran
     rw [sockets.tcp_data.TcpSockets.send_slice, refused, Std.bind_ok] at run
@@ -247,9 +249,10 @@ theorem keepsProgram_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.
 
 theorem keepsProgram_tcpSendWritten (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (count : Usize)
     (answer : core.result.Result Unit sockets.tcp.SendError) (next : p.TcpTable)
-    (ran : sockets.tcp_data.TcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (answer, next)) :
     KeepsProgram codeOffsets s
       (PublicCall.tcpSendWritten (p := p) (before := before) handle minted count answer next ran) := by
+  rw [StackEffect.tcp_view_send_written] at ran
   rcases tcpEntryAt_or_refused p.storage.tcpEntries before.sockets.tcp handle with refused | ⟨slot, _, selected⟩
   · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans (tcpSockets_send_written_invalid_handle count refused))
     apply keepsProgram_no_call rfl
@@ -278,9 +281,10 @@ theorem keepsProgram_tcpSendWritten (handle : sockets.TcpHandle) (minted : handl
 
 theorem keepsProgram_tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
     (answer : core.result.Result Usize sockets.tcp.RecvError) (next : p.TcpTable) (filled : Slice U8)
-    (ran : sockets.tcp_data.TcpSockets.recv_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.recv_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)) :
     KeepsProgram codeOffsets s
       (PublicCall.tcpRecvSlice (p := p) (before := before) handle minted out answer next filled ran) := by
+  rw [StackEffect.tcp_view_recv_slice] at ran
   rcases tcpEntryAt_or_refused p.storage.tcpEntries before.sockets.tcp handle with refused | ⟨slot, _, selected⟩
   · have run := ran
     rw [sockets.tcp_data.TcpSockets.recv_slice, refused, Std.bind_ok] at run
@@ -314,9 +318,10 @@ theorem keepsProgram_tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.
 
 theorem keepsProgram_tcpConsume (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (count : Usize)
     (answer : core.result.Result Unit sockets.tcp.RecvError) (next : p.TcpTable)
-    (ran : sockets.tcp_data.TcpSockets.consume p.tcp before.sockets.tcp handle count = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.consume p.tcp before.sockets.tcp handle count = ok (answer, next)) :
     KeepsProgram codeOffsets s
       (PublicCall.tcpConsume (p := p) (before := before) handle minted count answer next ran) := by
+  rw [StackEffect.tcp_view_consume] at ran
   rcases tcpEntryAt_or_refused p.storage.tcpEntries before.sockets.tcp handle with refused | ⟨slot, _, selected⟩
   · have run := ran
     rw [sockets.tcp_data.TcpSockets.consume, refused, Std.bind_ok] at run

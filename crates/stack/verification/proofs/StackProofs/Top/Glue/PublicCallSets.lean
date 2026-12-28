@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Acceptance.PublicCall
 import StackProofs.Effect.BindUdp
@@ -110,7 +111,8 @@ theorem PublicCall.leaves_stack {call : PublicCall p before after} (other : call
   | pollAt _ _ _ ran => exact congrArg (·.stack) (PollAtRead.of_run ran).2
   | pollDelay _ _ _ ran => exact congrArg (·.stack) (PollDelayRead.of_run ran).2
   | setRoutes _ _ _ ran => exact (set_routes_frame ran).1
-  | connect _ _ _ _ _ _ _ ran => exact congrArg (·.stack) (StackEffect.tcpSockets_connect_frame ran)
+  | connect _ _ _ _ _ _ _ ran =>
+    exact congrArg (·.stack) (StackEffect.tcpSockets_connect_frame (StackEffect.tcp_view_connect p.tcp ▸ ran))
   | _ => first | rfl | cases other
 
 /-- The others keep the count of the configuration that the sockets took last. -/

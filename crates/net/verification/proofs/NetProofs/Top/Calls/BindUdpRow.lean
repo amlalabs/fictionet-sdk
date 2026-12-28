@@ -32,7 +32,7 @@ theorem bind_udp_with_names {p : PublicProfile} {T : Type} {into : core.convert.
   | taken h minted next added kept changed last asked =>
     cases took
     obtain ⟨entries, _, old, _, held⟩ := udp_row_held (udp_table_of reached) added
-    obtain ⟨final, new, held⟩ := held.set_options changed
+    obtain ⟨final, new, held⟩ := held.set_options (StackEffect.udp_view_set_options _ ▸ changed)
     have bound : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref last.udp.entries = ok final := by
       rw [udp_bind_entries asked]; exact held.turned.left
     exact ⟨⟨entries, final, old, new, { held.turned with left := bound }⟩, minted, udp_row_found bound held.turned.now held.tag, final, new, bound,
@@ -59,7 +59,7 @@ theorem bind_udp_with_refused {p : PublicProfile} {T : Type} {into : core.conver
     obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp (.Ok h) next added) reached
     obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options _ kept changed) r2
     obtain ⟨entries, _, old, _, held⟩ := udp_row_held (udp_table_of reached) added
-    obtain ⟨_, _, held⟩ := held.set_options changed
+    obtain ⟨_, _, held⟩ := held.set_options (StackEffect.udp_view_set_options _ ▸ changed)
     obtain ⟨final, new, freed⟩ := held.removed (udp_table_of r3) minted remove
     exact ⟨h, entries, final, old, new, freed⟩
   | refused h minted next added kept changed e' tried asked removed last remove =>
@@ -67,7 +67,7 @@ theorem bind_udp_with_refused {p : PublicProfile} {T : Type} {into : core.conver
     obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options _ kept changed) r2
     obtain ⟨_, _, _, r4⟩ := public_call_steps (.bindUdp h minted _ _ tried asked) r3
     obtain ⟨entries, _, old, _, held⟩ := udp_row_held (udp_table_of reached) added
-    obtain ⟨_, _, held⟩ := held.set_options changed
+    obtain ⟨_, _, held⟩ := held.set_options (StackEffect.udp_view_set_options _ ▸ changed)
     obtain ⟨final, new, freed⟩ := (held.bind_refused asked).removed (udp_table_of r4) minted remove
     exact ⟨h, entries, final, old, new, freed⟩
 

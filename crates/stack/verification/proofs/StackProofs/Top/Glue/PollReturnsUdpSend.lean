@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollReturnsConfigure
 import StackProofs.Top.Glue.PollReturnsPathMtu
@@ -232,6 +233,7 @@ variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 theorem PublicReached.udpSendSlice_returns (reached : PublicReached p before model) (handle : sockets.UdpHandle)
     (minted : handle.tag ≠ 0#u64) (data : Slice U8) (to_ : sockets.udp.UdpTo) :
     (PublicAsk.udpSendSlice handle minted data to_ : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.udp_view_send_slice]
   obtain ⟨⟨answer, next⟩, run⟩ :=
     udpSockets_send_slice_returns p.storage.udpLayer p.storage.udpEntries reached.udpQueuesRead handle data to_
       before.ifaceState (path_mtu_returns reached.ipRead _) (unheld_returns reached.ipRead)
@@ -242,6 +244,7 @@ theorem PublicReached.udpSendSlice_returns (reached : PublicReached p before mod
 theorem PublicReached.udpSendRoom_returns (reached : PublicReached p before model) (handle : sockets.UdpHandle)
     (minted : handle.tag ≠ 0#u64) (len : Usize) (to_ : sockets.udp.UdpTo) :
     (PublicAsk.udpSendRoom handle minted len to_ : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.udp_view_send_room]
   obtain ⟨⟨answer, back⟩, run⟩ :=
     udpSockets_send_room_returns p.storage.udpLayer p.storage.udpEntries reached.udpQueuesRead handle len to_
       before.ifaceState (path_mtu_returns reached.ipRead _) (unheld_returns reached.ipRead)
@@ -250,6 +253,7 @@ theorem PublicReached.udpSendRoom_returns (reached : PublicReached p before mode
 
 theorem PublicReached.udpSendWritten_returns (reached : PublicReached p before model) (handle : sockets.UdpHandle)
     (minted : handle.tag ≠ 0#u64) : (PublicAsk.udpSendWritten handle minted : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.udp_view_send_written]
   obtain ⟨⟨answer, next⟩, run⟩ :=
     udpSockets_send_written_returns p.storage.udpLayer p.storage.udpEntries reached.udpQueuesRead handle
       before.ifaceState (fun _ => path_mtu_returns reached.ipRead _) (unheld_returns reached.ipRead)

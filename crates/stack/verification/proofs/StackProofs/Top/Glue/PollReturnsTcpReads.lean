@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollReturnsTcpRowReads
 import StackProofs.Top.Glue.PollCopyRuns
 import StackProofs.Effect.Sockets.TcpPeekSlice
@@ -121,6 +122,7 @@ theorem PublicReached.tcpPeek_returns (reached : PublicReached p before m) (hand
 theorem PublicReached.tcpPeekSlice_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) (out : Slice U8) :
     (PublicAsk.tcpPeekSlice handle minted out : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.tcp_view_peek_slice]
   suffices returns : ∃ r, sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok r by
     obtain ⟨⟨answer, next, filled⟩, run⟩ := returns
     exact ⟨answer, next, filled, run⟩

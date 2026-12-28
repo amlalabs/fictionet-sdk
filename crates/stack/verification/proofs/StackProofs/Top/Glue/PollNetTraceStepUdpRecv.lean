@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollNetTraceUdpRecv
 
@@ -12,9 +13,10 @@ theorem PublicCall.udpRecv_steps {p : PublicProfile} {before : p.State} {model :
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {answer : core.result.Result
     (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError} {next : p.UdpTable}
-      (ran : sockets.udp_calls.UdpSockets.recv p.udp before.sockets.udp handle = ok (answer, next)) :
+      (ran : sockets.calls.UdpCallsMutAUdpSockets.recv p.udp before.sockets.udp handle = ok (answer, next)) :
     (PublicCall.udpRecv (p := p) (before := before) handle minted answer next ran : PublicCall p before
     (before.withUdp next)).StepsSaw model := by
+  rw [StackEffect.udp_view_recv] at ran
   have native := native_udp_recv_of_run p.storage.udpLayer (reached.udp.carrier.rows.readable p.storage.udpLayer)
     ran
   cases answer with

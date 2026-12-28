@@ -3,9 +3,9 @@ import StackProofs.Top.Glue.UdpSourced
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollPublicUdpSplitSendRoom
 import StackProofs.Top.Glue.PollPublicUdpSplitSendWritten
-import FictionetStack.Groups.sockets_udp_calls_UdpSockets_recv
+import FictionetStack.Groups.sockets_udp_UdpRecvError
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_recv_slice
-import FictionetStack.Groups.sockets_udp_calls_UdpSockets_set_options
+import FictionetStack.Groups.sockets_udp_UdpOptions
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_take_error
 import StackProofs.Top.Glue.PollPublicUdpLifecycleReuse
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseLayer

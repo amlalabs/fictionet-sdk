@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Accept.TcpRefusedOpen
 import StackProofs.Top.Glue.PollTcpTableRanAccept
@@ -18,10 +19,11 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before : p.State} {s : Settings} {handle : sockets.TcpHandle}
 
 theorem tellsCall_listen_refused (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint =
+    (ran : sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle endpoint =
       ok (.Err .InvalidState, next)) :
     TellsCall codeOffsets s
       (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Err .InvalidState) next ran) := by
+  rw [StackEffect.tcp_view_listen] at ran
   have calls_ mtu := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := mtu) (opens := fun _ => True)
     p.storage.tcpLayer.rows (fun _ _ => trivial) ran
   obtain ⟨calls, named, -⟩ := calls_ 0#u32

@@ -1,4 +1,5 @@
 import NetProofs.Top.SocketCalls
+import StackProofs.Effect.SocketViewCalls
 
 /-! # Each call on a socket that changes the network is a step of the stack's public trace
 
@@ -46,7 +47,7 @@ theorem tcp_set_options {options : sockets.tcp.TcpOptions} {answer}
   rw [socket_calls_are_the_stacks.2.1.setTcpOptions] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  exact ⟨r.1, r.2, run, rfl, rfl⟩
+  exact ⟨r.1, r.2, (StackEffect.tcp_view_set_options _ ▸ run), rfl, rfl⟩
 
 theorem tcp_shutdown {answer} (ran : nativeSockets.shutdown p n stream = ok (answer, n')) :
     ∃ given next below, answer = told closeRefused id given ∧ Leaves (before := stateOf n dev)
@@ -54,7 +55,7 @@ theorem tcp_shutdown {answer} (ran : nativeSockets.shutdown p n stream = ok (ans
   rw [socket_calls_are_the_stacks.2.1.shutdown] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  exact ⟨r.1, r.2, run, rfl, rfl⟩
+  exact ⟨r.1, r.2, (StackEffect.tcp_view_close _ ▸ run), rfl, rfl⟩
 
 theorem tcp_take_error {answer} (ran : nativeSockets.takeTcpError p n stream = ok (answer, n')) :
     ∃ given next below, answer = told dead id given ∧ Leaves (before := stateOf n dev)
@@ -62,7 +63,7 @@ theorem tcp_take_error {answer} (ran : nativeSockets.takeTcpError p n stream = o
   rw [socket_calls_are_the_stacks.2.1.takeTcpError] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  exact ⟨r.1, r.2, run, rfl, rfl⟩
+  exact ⟨r.1, r.2, (StackEffect.tcp_view_take_icmp_error _ ▸ run), rfl, rfl⟩
 
 /-- The count leaves out octets lost to a reset or a timeout. -/
 theorem tcp_take_abandoned {answer} (ran : nativeSockets.takeAbandoned p n stream = ok (answer, n')) :
@@ -71,7 +72,7 @@ theorem tcp_take_abandoned {answer} (ran : nativeSockets.takeAbandoned p n strea
   rw [socket_calls_are_the_stacks.2.1.takeAbandoned] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  exact ⟨r.1, r.2, run, rfl, rfl⟩
+  exact ⟨r.1, r.2, (StackEffect.tcp_view_take_abandoned _ ▸ run), rfl, rfl⟩
 
 theorem abort_stream {answer} (ran : nativeSockets.abortStream p n stream = ok (answer, n')) :
     ∃ given next below, answer = gives stream dead () given ∧ Leaves (before := stateOf n dev)
@@ -106,7 +107,7 @@ theorem listener_set_options {h : sockets.TcpHandle} {options : sockets.tcp.TcpO
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, left⟩ := Prod.mk.inj (Library.ok_inj rest)
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj left
-  refine ⟨r.1, r.2, run, rfl, ?_, rfl⟩
+  refine ⟨r.1, r.2, (StackEffect.tcp_view_set_options _ ▸ run), rfl, ?_, rfl⟩
   obtain ⟨given, _⟩ := r
   cases given <;> exact row
 
@@ -142,7 +143,7 @@ theorem udp_set_options {options : sockets.udp.UdpOptions} {answer}
   rw [socket_calls_are_the_stacks.2.1.setUdpOptions p bound n socket h options names] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  exact ⟨r.1, r.2, run, rfl, rfl⟩
+  exact ⟨r.1, r.2, (StackEffect.udp_view_set_options _ ▸ run), rfl, rfl⟩
 
 theorem udp_take_error {answer} (ran : nativeSockets.takeUdpError p bound n socket = ok (answer, n')) :
     ∃ given next below, answer = told dead id given ∧ Leaves (before := stateOf n dev)
@@ -150,7 +151,7 @@ theorem udp_take_error {answer} (ran : nativeSockets.takeUdpError p bound n sock
   rw [socket_calls_are_the_stacks.2.1.takeUdpError p bound n socket h names] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  exact ⟨r.1, r.2, run, rfl, rfl⟩
+  exact ⟨r.1, r.2, (StackEffect.udp_view_take_error _ ▸ run), rfl, rfl⟩
 
 end
 

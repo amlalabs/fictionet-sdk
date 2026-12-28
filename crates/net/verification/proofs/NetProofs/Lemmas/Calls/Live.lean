@@ -2,6 +2,7 @@ import NetProofs.Acceptance.OpenCalls
 import NetProofs.Lemmas.Calls.UdpRow
 import StackProofs.Effect.AddTcp
 import StackProofs.Effect.AddUdp
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollReturnsTrace
 
 /-! # A network a program reached, from one stack call to the next
@@ -76,7 +77,8 @@ theorem on_new_tcp_returns {S : Type} {options : TcpOptions}
     obtain ⟨set, tcp, change⟩ := made.returns (.setTcpOptions h minted options) rfl trivial
     have changed : Live (stateOf (withTcp (withSockets n next) tcp) dev) :=
       made.step (.setTcpOptions h minted options set tcp change)
-    have change : sockets.tcp.TcpSockets.set_options p.tcp next.tcp h options = ok (set, tcp) := change
+    have change : sockets.tcp.TcpSockets.set_options p.tcp next.tcp h options = ok (set, tcp) :=
+      StackEffect.tcp_view_set_options p.tcp ▸ change
     dsimp only
     rw [change, Std.bind_ok, Std.uncurry_apply_pair]
     refine tcp_given_back (dev := dev) minted ?_
@@ -126,7 +128,8 @@ theorem on_new_udp_returns {S : Type} {options : UdpOptions}
     obtain ⟨set, udp, change⟩ := made.returns (.setUdpOptions h minted options) rfl trivial
     have changed : Live (stateOf (withUdp (withSockets n next) udp) dev) :=
       made.step (.setUdpOptions h minted options set udp change)
-    have change : sockets.udp_calls.UdpSockets.set_options p.udp next.udp h options = ok (set, udp) := change
+    have change : sockets.udp_calls.UdpSockets.set_options p.udp next.udp h options = ok (set, udp) :=
+      StackEffect.udp_view_set_options p.udp ▸ change
     dsimp only
     rw [change, Std.bind_ok, Std.uncurry_apply_pair]
     refine udp_given_back (dev := dev) minted ?_

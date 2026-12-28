@@ -3,6 +3,7 @@ import NetProofs.Lemmas.Calls.InterfaceCore
 import NetProofs.Lemmas.Calls.SettingsError
 import StackProofs.Effect.AddUdp
 import StackProofs.Effect.SocketSetMut
+import StackProofs.Effect.SocketViewCalls
 
 /-! # The stack calls of `net.bind_udp_with(local, options)` -/
 
@@ -60,7 +61,7 @@ theorem bind_udp_with_eq {p : PublicProfile} {T : Type} (into : core.convert.Int
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, error_from_full_eq]
   | Ok h =>
     simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.uncurry_apply_pair, Std.bind_ok]
-    simp only [socket_set_udp_mut_eq, Std.uncurry_apply_pair, Std.bind_ok]
+    simp only [socket_set_udp_mut_eq, udp_view_set_options, Std.uncurry_apply_pair, Std.bind_ok]
     congr 1
     funext ⟨set, kept⟩
     cases set with

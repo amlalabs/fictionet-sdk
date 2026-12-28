@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceTcpCalls
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicNetOwnedTcpRefusal
@@ -34,35 +35,36 @@ theorem releaseTcp_refused_no_call {e : sockets.InvalidHandle} {next : p.Sockets
     Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
 
 theorem abortTcp_refused_no_call {e : sockets.InvalidHandle} {next : p.TcpTable}
-    (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Err e, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Err e, next)) :
     (PublicCall.abortTcp (p := p) handle minted _ _ ran).TcpCallsOf [] := by
+  rw [StackEffect.tcp_view_abort] at ran
   simp only [PublicCall.TcpCallsOf, tcpAbortCalls, (tcpSockets_abort_err_spec ran).1, Std.bind_ok,
     core.result.Result.Insts.CoreOpsTry.branch]
 
 theorem setTcpOptions_refused_no_call {options : sockets.tcp.TcpOptions} {e : sockets.tcp.OptionsError}
     {next : p.TcpTable}
-    (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (.Err e, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (.Err e, next)) :
     (PublicCall.setTcpOptions (p := p) handle minted options _ _ ran).TcpCallsOf [] :=
-  tcpSetOptionsCalls_refused p.storage.tcpEntries ran
+  tcpSetOptionsCalls_refused p.storage.tcpEntries (StackEffect.tcp_view_set_options _ ▸ ran)
 
 theorem listen_unknown_no_call {at_ : sockets.ListenEndpoint}
     {answer : core.result.Result Unit sockets.tcp.ListenError} {next : p.TcpTable}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
-    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (answer, next)) :
     (PublicCall.listen (p := p) handle minted at_ _ _ ran).TcpCallsOf [] := by
   simp only [PublicCall.TcpCallsOf, tcpListenCalls, row, Std.bind_ok]
 
 theorem listen_port_no_call {at_ : sockets.ListenEndpoint} {answer : core.result.Result Unit sockets.tcp.ListenError}
     {next : p.TcpTable} {place : Usize} (zero : at_.port = 0#u16)
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
-    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (answer, next)) :
     (PublicCall.listen (p := p) handle minted at_ _ _ ran).TcpCallsOf [] := by
   simp only [PublicCall.TcpCallsOf, tcpListenCalls, row, Std.bind_ok, zero, ↓reduceIte]
 
 theorem connect_unknown_no_call {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
     {answer : core.result.Result Unit sockets.tcp.ConnectError} {next : p.TcpTable} {cx : p.Iface}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
       ok (answer, next, cx)) :
     (PublicCall.connect (p := p) handle minted remote from_ _ _ _ ran).TcpCallsOf [] := by
   simp only [PublicCall.TcpCallsOf, tcpConnectCalls, row, Std.bind_ok]
@@ -75,7 +77,7 @@ theorem connect_busy_no_call {remote : sockets.Endpoint} {from_ : sockets.Listen
     (read : sockets.tcp.TcpSockets.state_at p.tcp before.sockets.tcp place = ok state)
     (why : StackEffect.tcpConnectFrom state = false ∨ StackEffect.tcpConnectFrom state = true ∧
       ∃ e, sockets.tcp_calls.active_ends before.ifaceState.cx before.ifaceState.stack remote from_ = ok (.Err e))
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
       ok (answer, next, cx)) :
     (PublicCall.connect (p := p) handle minted remote from_ _ _ _ ran).TcpCallsOf [] := by
   rcases why with past | ⟨opens, e, ends_⟩
@@ -114,7 +116,7 @@ theorem accept_pending_no_call {listener kept : sockets.listener.Listening}
 
 theorem close_unknown_no_call {answer : core.result.Result Unit sockets.tcp.CloseError} {next : p.TcpTable}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
-    (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)) :
     (PublicCall.closeTcp (p := p) handle minted _ _ ran).TcpCallsOf [] := by
   simp only [PublicCall.TcpCallsOf, tcpCloseCalls, row, Std.bind_ok]
 

@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.RunsAfter
 import StackProofs.Top.Accept.TcpShownWritten
 import StackProofs.Top.Accept.TellsCalls
@@ -108,9 +109,10 @@ private theorem receiveRefused_of_read (stands : StandsWith codeOffsets s n befo
 
 theorem tellsCall_tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
     (answer : core.result.Result Usize sockets.tcp.RecvError) (next : p.TcpTable) (filled : Slice U8)
-    (ran : sockets.tcp_data.TcpSockets.recv_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.recv_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)) :
     TellsCall codeOffsets s
       (PublicCall.tcpRecvSlice (p := p) (before := before) handle minted out answer next filled ran) := by
+  rw [StackEffect.tcp_view_recv_slice] at ran
   obtain ⟨calls, made, case_⟩ := tcp_recv_slice_cases p.storage.tcpLayer ran
   refine tellsCall_tcp made fun steps step stands _ silent _ _ => ?_
   cases case_ with
@@ -186,9 +188,10 @@ private theorem StandsWith.shown_given (stands : StandsWith codeOffsets s n befo
 
 theorem tellsCall_tcpConsume (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (count : Usize)
     (answer : core.result.Result Unit sockets.tcp.RecvError) (next : p.TcpTable)
-    (ran : sockets.tcp_data.TcpSockets.consume p.tcp before.sockets.tcp handle count = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.consume p.tcp before.sockets.tcp handle count = ok (answer, next)) :
     TellsCall codeOffsets s
       (PublicCall.tcpConsume (p := p) (before := before) handle minted count answer next ran) := by
+  rw [StackEffect.tcp_view_consume] at ran
   obtain ⟨calls, made, case_⟩ := tcp_consume_cases ran
   refine tellsCall_tcp made fun steps step stands _ silent _ _ => ?_
   cases case_ with

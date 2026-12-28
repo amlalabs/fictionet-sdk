@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.InterfaceSettings
 import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Top.Glue.PollNetStartInterface
@@ -108,7 +109,8 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
   case learnNeighbour4 ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
     exact .unblocked (stack_learn_neighbour4_told took).1
-  case connect ran => exact still (congrArg (·.stack) (StackEffect.tcpSockets_connect_frame ran))
+  case connect ran => exact still (congrArg (·.stack) (StackEffect.tcpSockets_connect_frame
+    (StackEffect.tcp_view_connect _ ▸ ran)))
   all_goals exact held
 
 #print axioms put_off_start

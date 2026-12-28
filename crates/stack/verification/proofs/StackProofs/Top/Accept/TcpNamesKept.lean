@@ -1,4 +1,5 @@
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.PolledTcp
 import StackProofs.Top.Glue.PollPublicTcpReportReadsAgain
 import StackProofs.Top.Glue.PollReturnsTcpTable
@@ -72,26 +73,37 @@ theorem PublicReached.name_kept (reached : PublicReached p before m) (call : Pub
     | removeTcp _ _ _ _ ran => exact made (public_tcp_remove_ran rows ran)
     | releaseTcp _ _ _ _ ran => exact made (public_tcp_release_ran rows ran)
     | accept _ _ _ _ _ ran => exact made (public_tcp_accept_calls rows ran).choose_spec.2.1.ran
-    | listen _ _ _ _ _ ran => exact made (public_tcp_listen_ran rows (fun _ _ => trivial) ran)
+    | listen _ _ _ _ _ ran =>
+      exact made (public_tcp_listen_ran rows (fun _ _ => trivial) (StackEffect.tcp_view_listen p.tcp ▸ ran))
     | connect _ _ _ _ _ _ _ ran =>
+      rw [StackEffect.tcp_view_connect] at ran
       exact made (public_tcp_connect_calls rows reached.lower.deviceMtu (fun _ _ => trivial) ran).choose_spec.2.ran
-    | setTcpOptions _ _ _ _ _ ran => exact made (public_tcp_set_options_ran ran)
-    | closeTcp _ _ _ _ ran => exact made (public_tcp_close_ran rows ran)
-    | abortTcp _ _ _ _ ran => exact made (public_tcp_abort_ran rows ran)
-    | takeTcpIcmpError _ _ _ _ ran => exact read (TcpIcmpErrorRead.of_run entries ran).same_or_written
-    | takeAbandoned _ _ _ _ ran => exact read (TcpAbandonedRead.of_run entries ran).same_or_written
+    | setTcpOptions _ _ _ _ _ ran =>
+      exact made (public_tcp_set_options_ran (StackEffect.tcp_view_set_options p.tcp ▸ ran))
+    | closeTcp _ _ _ _ ran => exact made (public_tcp_close_ran rows (StackEffect.tcp_view_close p.tcp ▸ ran))
+    | abortTcp _ _ _ _ ran => exact made (public_tcp_abort_ran rows (StackEffect.tcp_view_abort p.tcp ▸ ran))
+    | takeTcpIcmpError _ _ _ _ ran =>
+      exact read (TcpIcmpErrorRead.of_run entries (StackEffect.tcp_view_take_icmp_error p.tcp ▸ ran)).same_or_written
+    | takeAbandoned _ _ _ _ ran =>
+      exact read (TcpAbandonedRead.of_run entries (StackEffect.tcp_view_take_abandoned p.tcp ▸ ran)).same_or_written
     | tcpSendSlice _ _ _ _ _ ran =>
+      rw [StackEffect.tcp_view_send_slice] at ran
       exact made (public_tcp_send_slice_ran p.storage.tcpBuffers (fun _ _ place =>
         ⟨(open_resolution_rows_ringWf reached.tcp.1 place).1, reached.tcp.1.owned_of_send place⟩) ran)
-    | tcpSendRoom _ _ _ _ _ ran length => exact made (reached.tcp_send_room_calls ran length).ran
+    | tcpSendRoom _ _ _ _ _ ran length =>
+      exact made (reached.tcp_send_room_calls (StackEffect.tcp_view_send_room p.tcp ▸ ran) length).ran
     | tcpSendWritten _ _ _ _ _ ran =>
+      rw [StackEffect.tcp_view_send_written] at ran
       exact made (public_tcp_send_written_calls entries p.storage.tcpBuffers
         (fun _ _ place => (open_resolution_rows_ringWf reached.tcp.1 place).1) ran).choose_spec.2.ran
     | tcpRecvSlice _ _ _ _ _ _ ran =>
+      rw [StackEffect.tcp_view_recv_slice] at ran
       exact made (public_tcp_recv_slice_ran (fun _ _ place =>
         (open_resolution_rows_ringWf reached.tcp.1 place).2) ran)
-    | tcpConsume _ _ _ _ _ ran => exact made (public_tcp_consume_calls ran).choose_spec.2.ran
+    | tcpConsume _ _ _ _ _ ran =>
+      exact made (public_tcp_consume_calls (StackEffect.tcp_view_consume p.tcp ▸ ran)).choose_spec.2.ran
     | tcpPeekSlice _ _ _ _ _ _ ran =>
+      rw [StackEffect.tcp_view_peek_slice] at ran
       rw [(StackEffect.tcpSockets_peek_slice_effect.mp ran).frame]; exact .refl _
     | addUdp _ _ ran => rw [StackEffect.add_udp_tcp ran]; exact .refl _
     | bindUdp _ _ _ _ _ ran => rw [public_bind_tcp ran]; exact .refl _

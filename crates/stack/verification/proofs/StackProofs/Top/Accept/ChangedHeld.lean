@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Effect.Iface.Addresses
@@ -57,7 +58,8 @@ theorem PublicCall.changed_after {before after : p.State} (call : PublicCall p b
     rcases StackEffect.iface_set_routes_made ran with ⟨rfl, -, same⟩ | ⟨rfl, -⟩
     · exact congrArg (·.changed) same
     · rfl
-  case connect ran => exact congrArg (·.changed) (StackEffect.tcpSockets_connect_frame ran)
+  case connect ran => exact congrArg (·.changed) (StackEffect.tcpSockets_connect_frame
+    (StackEffect.tcp_view_connect _ ▸ ran))
   all_goals first | rfl | exact congrArg (·.changed) sets
 
 structure ChangedHeld (i : p.Iface) (g : Program) : Prop where

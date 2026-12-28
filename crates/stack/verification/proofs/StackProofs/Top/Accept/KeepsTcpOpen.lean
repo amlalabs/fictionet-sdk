@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.KeepsTcpUnopened
 
 /-! # The step law for `listen` and `connect`, whatever they answer -/
@@ -14,9 +15,10 @@ variable {p : PublicProfile} {before : p.State} {s : Settings}
 
 private theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (endpoint : sockets.ListenEndpoint) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (.Ok (), next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (.Ok (), next)) :
     KeepsProgram codeOffsets s
       (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Ok ()) next ran) := by
+  rw [StackEffect.tcp_view_listen] at ran
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := (· = UScalar.cast .Usize handle.row)) p.storage.tcpLayer.rows (fun _ => tcp_row_of_slot) ran
@@ -31,10 +33,11 @@ private theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : ha
 private theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint)
     (next : p.TcpTable) (cx' : p.Iface)
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
       remote from_ = ok (.Ok (), next, cx')) :
     KeepsProgram codeOffsets s
       (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) := by
+  rw [StackEffect.tcp_view_connect] at ran
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := (· = UScalar.cast .Usize handle.row)) p.storage.tcpLayer.rows
@@ -57,9 +60,10 @@ private theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : h
 
 private theorem keepsProgram_listen_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (endpoint : sockets.ListenEndpoint) (e : sockets.tcp.ListenError) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (.Err e, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (.Err e, next)) :
     KeepsProgram codeOffsets s
       (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Err e) next ran) := by
+  rw [StackEffect.tcp_view_listen] at ran
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
@@ -74,10 +78,11 @@ private theorem keepsProgram_listen_refused (handle : sockets.TcpHandle) (minted
 private theorem keepsProgram_connect_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint) (e : sockets.tcp.ConnectError)
     (next : p.TcpTable) (cx' : p.Iface)
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
       remote from_ = ok (.Err e, next, cx')) :
     KeepsProgram codeOffsets s
       (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Err e) next cx' ran) := by
+  rw [StackEffect.tcp_view_connect] at ran
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => True) p.storage.tcpLayer.rows stands.reached.lower.deviceMtu
@@ -93,24 +98,27 @@ private theorem keepsProgram_connect_refused (handle : sockets.TcpHandle) (minte
 /-- `listen`, whatever it answers. -/
 theorem keepsProgram_listen (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (endpoint : sockets.ListenEndpoint) (answer : core.result.Result Unit sockets.tcp.ListenError) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (answer, next)) :
     KeepsProgram codeOffsets s
       (PublicCall.listen (p := p) (before := before) handle minted endpoint answer next ran) := by
+  rw [StackEffect.tcp_view_listen] at ran
   cases answer with
-  | Ok _ => exact keepsProgram_listen_ok handle minted endpoint next ran
-  | Err e => exact keepsProgram_listen_refused handle minted endpoint e next ran
+  | Ok _ => exact keepsProgram_listen_ok handle minted endpoint next (StackEffect.tcp_view_listen _ ▸ ran)
+  | Err e => exact keepsProgram_listen_refused handle minted endpoint e next (StackEffect.tcp_view_listen _ ▸ ran)
 
 /-- `connect`, whatever it answers. -/
 theorem keepsProgram_connect (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint)
     (answer : core.result.Result Unit sockets.tcp.ConnectError) (next : p.TcpTable) (cx' : p.Iface)
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
       remote from_ = ok (answer, next, cx')) :
     KeepsProgram codeOffsets s
       (PublicCall.connect (p := p) (before := before) handle minted remote from_ answer next cx' ran) := by
+  rw [StackEffect.tcp_view_connect] at ran
   cases answer with
-  | Ok _ => exact keepsProgram_connect_ok handle minted remote from_ next cx' ran
-  | Err e => exact keepsProgram_connect_refused handle minted remote from_ e next cx' ran
+  | Ok _ => exact keepsProgram_connect_ok handle minted remote from_ next cx' (StackEffect.tcp_view_connect _ ▸ ran)
+  | Err e =>
+    exact keepsProgram_connect_refused handle minted remote from_ e next cx' (StackEffect.tcp_view_connect _ ▸ ran)
 
 #print axioms keepsProgram_listen
 #print axioms keepsProgram_connect

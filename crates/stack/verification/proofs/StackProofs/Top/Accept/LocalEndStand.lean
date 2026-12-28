@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.AddressesShown
 import StackProofs.Top.Accept.CommitsAsked
 import StackProofs.Top.Accept.TcpConnectEnds
@@ -211,7 +212,7 @@ theorem OpensLocal.step {step : Step} (local_ : OpensLocal r) (reached : PublicR
     cases call <;> cases connect
     rename_i ran
     obtain ⟨_, chosen⟩ : ∃ ends, sockets.tcp_calls.active_ends before.ifaceState.cx before.ifaceState.stack _ _ = ok (.Ok ends) := by
-      cases StackEffect.tcpSockets_connect_ran ran with
+      cases StackEffect.tcpSockets_connect_ran (StackEffect.tcp_view_connect _ ▸ ran) with
       | asked _ _ _ chosen => exact ⟨_, chosen⟩
     exact not_unspecified_of_run (active_ends_named_not_unspecified chosen asked)
 

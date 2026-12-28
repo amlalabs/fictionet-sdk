@@ -3,6 +3,7 @@ import NetProofs.Acceptance.WakeTime
 import NetProofs.Acceptance.WakeTimeStart
 import LinkLayer.Top.WakeClock
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.DatagramsWaitStand
 import StackProofs.Top.Glue.PollLowerCrossed
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
@@ -89,7 +90,8 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
     .cons (.bindUdp b mintedB ⟨none, 2#u16⟩ (.Ok ()) _ (by exact publicB)) <|
     .cons (.setIpAddrs bareIpLoopbackCidrs true next told (by
       exact set_ip_addrs_first gives sent.idle.generation ready.generation (sent.tells.sized _))) <|
-    .cons (.udpSendSlice a mintedA _ _ (.Ok ()) _ (by exact send)) <| .nil _, rowA, rowB, ready.now, deferred, sent.rows,
+    .cons (.udpSendSlice a mintedA _ _ (.Ok ()) _ (by rw [StackEffect.udp_view_send_slice]; exact send)) <|
+    .nil _, rowA, rowB, ready.now, deferred, sent.rows,
     UdpLayerTop.queue_busy sent.view⟩
 
 /-- A network with an address, no socket and nothing to do. -/

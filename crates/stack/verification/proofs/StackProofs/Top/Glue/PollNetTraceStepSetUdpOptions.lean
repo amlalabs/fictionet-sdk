@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollNetTraceUdpFrame
@@ -13,10 +14,11 @@ theorem PublicCall.setUdpOptions_steps {p : PublicProfile} {before : p.State} {m
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {options : sockets.udp.UdpOptions}
     {answer : core.result.Result Unit sockets.udp.UdpOptionsError} {next : p.UdpTable}
-      (ran : sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle options = ok
+      (ran : sockets.calls.UdpCallsMutAUdpSockets.set_options p.udp before.sockets.udp handle options = ok
       (answer, next)) :
     (PublicCall.setUdpOptions (p := p) (before := before) handle minted options answer next ran : PublicCall p
       before (before.withUdp next)).StepsSaw model := by
+  rw [StackEffect.udp_view_set_options] at ran
   obtain ⟨set, fields⟩ := udp_set_options_of_run p.storage.udpEntries ran
   refine .quiet rfl (reached.udpFacade (by rw [fields]) ?_ ?_)
   · have table := reached.udp.carrier.table

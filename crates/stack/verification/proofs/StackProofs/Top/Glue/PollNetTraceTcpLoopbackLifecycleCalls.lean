@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
@@ -81,9 +82,10 @@ def calls : PublicTrace Net (rest iface0 ss) (rest o.iface5 o.s₄) :=
   .cons (.setIpAddrs bareIpLoopbackCidrs true o.iface1 o.told o.setIpAddrs) <|
   .cons (.addTcp (.Ok o.server) o.added₁ o.addServer) <|
   .cons (.addTcp (.Ok o.client) o.added₂ o.addClient) <|
-  .cons (.listen o.server o.mintedServer ⟨none, serverPort⟩ (.Ok ()) o.listening o.listen) <|
+  .cons (.listen o.server o.mintedServer ⟨none, serverPort⟩ (.Ok ()) o.listening
+    (StackEffect.tcp_view_listen _ ▸ o.listen)) <|
   .cons (.connect o.client o.mintedClient (ended serverPort) ⟨some (.V4 home), clientPort⟩ (.Ok ())
-    o.connecting o.iface1 o.connect) <|
+    o.connecting o.iface1 (StackEffect.tcp_view_connect _ ▸ o.connect)) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨o.iface2, ⟨[o.syn], none⟩, o.s₁⟩ o.poll₁) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨o.iface3, ⟨[o.synAck], none⟩, o.s₂⟩ o.poll₂) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨o.iface4, ⟨[o.ack], none⟩, o.s₃⟩ o.poll₃) <|
@@ -111,8 +113,8 @@ def Rearm.calls {port : U16} {options : sockets.tcp.TcpOptions} {before after : 
   | .full add => .cons (.addTcp (.Err ()) before add) <| .nil _
   | .fresh (handle := handle) (added := added) (set_ := set_) (listening := listening) minted add setOptions listen =>
       .cons (.addTcp (.Ok handle) added add) <|
-      .cons (.setTcpOptions handle minted options (.Ok ()) set_ setOptions) <|
-      .cons (.listen handle minted ⟨none, port⟩ (.Ok ()) listening listen) <| .nil _
+      .cons (.setTcpOptions handle minted options (.Ok ()) set_ (StackEffect.tcp_view_set_options _ ▸ setOptions)) <|
+      .cons (.listen handle minted ⟨none, port⟩ (.Ok ()) listening (StackEffect.tcp_view_listen _ ▸ listen)) <| .nil _
 
 /-- The client sends `data`, the server reads it where it lies, sends it back and then takes it, and
 the client reads it. A count past what lies there takes nothing. -/
@@ -146,18 +148,25 @@ variable {server client : sockets.TcpHandle} {options : sockets.tcp.TcpOptions} 
   {iface0 : Net.Iface} {ss : Net.Sockets} (e : Echo server client options data scratch out iface0 ss)
 
 def calls : PublicTrace Net (rest iface0 ss) (rest e.iface5 e.s₅) :=
-  .cons (.setTcpOptions server e.mintedServer options (.Ok ()) e.setServer e.serverOptions) <|
-  .cons (.setTcpOptions client e.mintedClient options (.Ok ()) e.setClient e.clientOptions) <|
-  .cons (.tcpSendSlice client e.mintedClient data (.Ok e.count) e.queued e.send) <|
+  .cons (.setTcpOptions server e.mintedServer options (.Ok ()) e.setServer
+    (StackEffect.tcp_view_set_options _ ▸ e.serverOptions)) <|
+  .cons (.setTcpOptions client e.mintedClient options (.Ok ()) e.setClient
+    (StackEffect.tcp_view_set_options _ ▸ e.clientOptions)) <|
+  .cons (.tcpSendSlice client e.mintedClient data (.Ok e.count) e.queued
+    (StackEffect.tcp_view_send_slice _ ▸ e.send)) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface1, ⟨[e.sent], none⟩, e.s₁⟩ e.poll₁) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface2, ⟨[e.seen], none⟩, e.s₂⟩ e.poll₂) <|
-  .cons (.tcpPeekSlice server e.mintedServer scratch (.Ok e.count) e.shown e.peeked e.peek) <|
-  .cons (.tcpConsume server e.mintedServer e.past (.Err .InvalidCount) e.shown e.pastEnd) <|
-  .cons (.tcpSendSlice server e.mintedServer data (.Ok e.count) e.replied e.reply) <|
-  .cons (.tcpConsume server e.mintedServer e.count (.Ok ()) e.consumed e.consume) <|
+  .cons (.tcpPeekSlice server e.mintedServer scratch (.Ok e.count) e.shown e.peeked
+    (StackEffect.tcp_view_peek_slice _ ▸ e.peek)) <|
+  .cons (.tcpConsume server e.mintedServer e.past (.Err .InvalidCount) e.shown
+    (StackEffect.tcp_view_consume _ ▸ e.pastEnd)) <|
+  .cons (.tcpSendSlice server e.mintedServer data (.Ok e.count) e.replied
+    (StackEffect.tcp_view_send_slice _ ▸ e.reply)) <|
+  .cons (.tcpConsume server e.mintedServer e.count (.Ok ()) e.consumed (StackEffect.tcp_view_consume _ ▸ e.consume)) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface3, ⟨[e.back], none⟩, e.s₃⟩ e.poll₃) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface4, ⟨[e.got], none⟩, e.s₄⟩ e.poll₄) <|
-  .cons (.tcpRecvSlice client e.mintedClient out (.Ok e.count) e.taken e.filled e.read) <|
+  .cons (.tcpRecvSlice client e.mintedClient out (.Ok e.count) e.taken e.filled
+    (StackEffect.tcp_view_recv_slice _ ▸ e.read)) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface5, ⟨[], none⟩, e.s₅⟩ e.poll₅) <| .nil _
 
 end Echo

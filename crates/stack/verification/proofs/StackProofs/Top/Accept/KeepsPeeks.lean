@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Sockets.TcpPeekSlice
 import StackProofs.Top.Accept.RunsAfter
 import StackProofs.Top.Accept.UdpHeadShown
@@ -221,10 +222,10 @@ theorem keepsProgram_tcpPeek (handle : sockets.TcpHandle) (minted : handle.tag �
 
 theorem keepsProgram_tcpPeekSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
     (answer : core.result.Result Usize sockets.tcp.RecvError) (next : p.TcpTable) (filled : Slice U8)
-    (ran : sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)) :
     KeepsProgram codeOffsets s
       (PublicCall.tcpPeekSlice (p := p) (before := before) handle minted out answer next filled ran) := by
-  have run := StackEffect.tcpSockets_peek_slice_effect.mp ran
+  have run := StackEffect.tcpSockets_peek_slice_effect.mp (StackEffect.tcp_view_peek_slice _ ▸ ran)
   refine @keeps_tcpShown _ _ _ _ (.tcpPeekSlice handle minted out answer next filled ran)
     (run.moved.imp_right fun ⟨slot, _, less⟩ => ⟨slot, less⟩) rfl _ _ _ rfl
     (fun _ shown => shown.device.choose_spec.2.2.1) fun _ octets is e nm named _ => .inl ?_

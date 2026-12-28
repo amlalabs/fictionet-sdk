@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.TellsCalls
 import StackProofs.Top.Accept.TellsTcpIoCore
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsCommit
@@ -79,9 +80,10 @@ private theorem tellsTcp_sendSlice_refused (stands : StandsWith codeOffsets s n 
 
 theorem tellsCall_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8)
     (answer : core.result.Result Usize sockets.tcp.SendError) (next : p.TcpTable)
-    (ran : sockets.tcp_data.TcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok (answer, next)) :
     TellsCall codeOffsets s
       (PublicCall.tcpSendSlice (p := p) (before := before) handle minted data answer next ran) := by
+  rw [StackEffect.tcp_view_send_slice] at ran
   obtain ⟨calls, made, case_⟩ := tcp_send_slice_cases p.storage.tcpLayer ran
   refine tellsCall_tcp made fun steps step stands _ silent reached records => ?_
   cases case_ with
@@ -179,10 +181,11 @@ private theorem tellsTcp_sendRoom_state (stands : StandsWith codeOffsets s n bef
 theorem tellsCall_tcpSendRoom (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result (Slice U8) sockets.tcp.SendError)
     (back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable) (written : Slice U8)
-    (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (answer, back))
+    (ran : sockets.calls.TcpCallsMutATcpSockets.send_room p.tcp before.sockets.tcp handle = ok (answer, back))
     (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     TellsCall codeOffsets s
       (PublicCall.tcpSendRoom (p := p) (before := before) handle minted answer back written ran length) := by
+  rw [StackEffect.tcp_view_send_room] at ran
   refine tellsCall_tcp (calls := []) rfl fun steps step stands _ silent _ _ => ?_
   rw [Records.and_silent _ silent rfl]
   have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := written) ran
@@ -247,9 +250,10 @@ private theorem tellsTcp_sendWritten_called (stands : StandsWith codeOffsets s n
 
 theorem tellsCall_tcpSendWritten (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (count : Usize)
     (answer : core.result.Result Unit sockets.tcp.SendError) (next : p.TcpTable)
-    (ran : sockets.tcp_data.TcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (answer, next)) :
     TellsCall codeOffsets s
       (PublicCall.tcpSendWritten (p := p) (before := before) handle minted count answer next ran) := by
+  rw [StackEffect.tcp_view_send_written] at ran
   obtain ⟨calls, made, case_⟩ := tcp_send_written_cases (laws := p.storage.tcpLayer) p.storage.tcpEntries ran
   refine tellsCall_tcp made @fun _ m g _ steps step stands _ _ _ _ => ?_
   have room {slot entry} (selected : StackGlue.Poll.TcpEntryAt p.tcp before.sockets.tcp handle slot entry) :=

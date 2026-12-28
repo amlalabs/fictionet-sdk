@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.ReadsOptions
 import StackProofs.Top.Accept.RunRecords
 import StackProofs.Top.Accept.TellsNames
@@ -138,6 +139,7 @@ theorem DraftsHeld.step (held : DraftsHeld before g r) (reached : PublicReached 
     rw [shown.said] at udp
     cases call with
     | udpSendRoom _ minted len to_ _ back _ ran length =>
+      rw [StackEffect.udp_view_send_room] at ran
       obtain ⟨rfl, rfl, lent, rfl⟩ := gives
       obtain ⟨-, -, -, -, rfl⟩ := udp
       simp only [put, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at some_

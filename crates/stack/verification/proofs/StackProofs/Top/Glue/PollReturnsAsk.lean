@@ -180,43 +180,43 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
       sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener = ok (answer, next, kept)
   | .listen handle _ endpoint =>
     ∃ (answer : core.result.Result Unit sockets.tcp.ListenError) (next : p.TcpTable),
-      sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (answer, next)
+      sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (answer, next)
   | .connect handle _ remote endpoint =>
     ∃ (answer : core.result.Result Unit sockets.tcp.ConnectError) (next : p.TcpTable) (nextIface : p.Iface),
-      sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote endpoint =
+      sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote endpoint =
         ok (answer, next, nextIface)
   | .setTcpOptions handle _ options =>
     ∃ (answer : core.result.Result Unit sockets.tcp.OptionsError) (next : p.TcpTable),
-      sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)
+      sockets.calls.TcpCallsMutATcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)
   | .closeTcp handle _ =>
     ∃ (answer : core.result.Result Unit sockets.tcp.CloseError) (next : p.TcpTable),
-      sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)
+      sockets.calls.TcpCallsMutATcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)
   | .abortTcp handle _ =>
     ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.TcpTable),
-      sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (answer, next)
+      sockets.calls.TcpCallsMutATcpSockets.abort p.tcp before.sockets.tcp handle = ok (answer, next)
   | .takeTcpIcmpError handle _ =>
     ∃ (answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle)
-      (next : p.TcpTable), sockets.tcp_calls.TcpSockets.take_icmp_error p.tcp before.sockets.tcp handle = ok
+      (next : p.TcpTable), sockets.calls.TcpCallsMutATcpSockets.take_icmp_error p.tcp before.sockets.tcp handle = ok
       (answer, next)
   | .takeAbandoned handle _ =>
     ∃ (answer : core.result.Result U64 sockets.InvalidHandle) (next : p.TcpTable),
-      sockets.tcp_calls.TcpSockets.take_abandoned p.tcp before.sockets.tcp handle = ok (answer, next)
+      sockets.calls.TcpCallsMutATcpSockets.take_abandoned p.tcp before.sockets.tcp handle = ok (answer, next)
   | .tcpSendSlice handle _ data =>
     ∃ (answer : core.result.Result Usize sockets.tcp.SendError) (next : p.TcpTable),
-      sockets.tcp_data.TcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok (answer, next)
+      sockets.calls.TcpCallsMutATcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok (answer, next)
   | .tcpSendRoom handle _ =>
     ∃ (answer : core.result.Result (Slice U8) sockets.tcp.SendError) (back : core.result.Result (Slice U8)
-      sockets.tcp.SendError → p.TcpTable), sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp
+      sockets.tcp.SendError → p.TcpTable), sockets.calls.TcpCallsMutATcpSockets.send_room p.tcp before.sockets.tcp
       handle = ok (answer, back)
   | .tcpSendWritten handle _ count =>
     ∃ (answer : core.result.Result Unit sockets.tcp.SendError) (next : p.TcpTable),
-      sockets.tcp_data.TcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (answer, next)
+      sockets.calls.TcpCallsMutATcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (answer, next)
   | .tcpRecvSlice handle _ out =>
     ∃ (answer : core.result.Result Usize sockets.tcp.RecvError) (next : p.TcpTable) (filled : Slice U8),
-      sockets.tcp_data.TcpSockets.recv_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)
+      sockets.calls.TcpCallsMutATcpSockets.recv_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)
   | .tcpConsume handle _ count =>
     ∃ (answer : core.result.Result Unit sockets.tcp.RecvError) (next : p.TcpTable),
-      sockets.tcp_data.TcpSockets.consume p.tcp before.sockets.tcp handle count = ok (answer, next)
+      sockets.calls.TcpCallsMutATcpSockets.consume p.tcp before.sockets.tcp handle count = ok (answer, next)
   | .tcpStatus handle _ =>
     ∃ (answer : core.result.Result sockets.tcp.TcpStatus sockets.InvalidHandle), sockets.tcp.TcpSockets.status
       p.tcp before.sockets.tcp handle = ok answer
@@ -231,7 +231,7 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
       before.sockets.tcp handle max = ok answer
   | .tcpPeekSlice handle _ out =>
     ∃ (answer : core.result.Result Usize sockets.tcp.RecvError) (next : p.TcpTable) (filled : Slice U8),
-      sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)
+      sockets.calls.TcpCallsMutATcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)
   | .addUdp =>
     ∃ (answer : core.result.Result sockets.UdpHandle sockets.Full) (next : p.Sockets),
       sockets.SocketSet.add_udp p.tcp p.udp before.sockets = ok (answer, next)
@@ -240,16 +240,16 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
       p.tcp p.udp before.sockets handle = ok (answer, next)
   | .closeUdp handle _ =>
     ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.UdpTable),
-      sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, next)
+      sockets.calls.UdpCallsMutAUdpSockets.close p.udp before.sockets.udp handle = ok (answer, next)
   | .bindUdp handle _ endpoint =>
     ∃ (answer : core.result.Result Unit sockets.udp.BindError) (next : p.Sockets),
       iface.InterfaceOf.bind_udp p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)
   | .setUdpOptions handle _ options =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpOptionsError) (next : p.UdpTable),
-      sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, next)
+      sockets.calls.UdpCallsMutAUdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, next)
   | .takeUdpError handle _ =>
     ∃ (answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle)
-      (next : p.UdpTable), sockets.udp_calls.UdpSockets.take_error p.udp before.sockets.udp handle = ok
+      (next : p.UdpTable), sockets.calls.UdpCallsMutAUdpSockets.take_error p.udp before.sockets.udp handle = ok
       (answer, next)
   | .permitBootstrap handle _ =>
     ∃ (answer : core.result.Result Unit sockets.udp.BootstrapError) (next : p.Sockets),
@@ -259,23 +259,23 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
       sockets.SocketSet.end_ipv4_bootstrap p.tcp p.udp before.sockets handle = ok (answer, next)
   | .udpSendSlice handle _ data to_ =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable),
-      sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ = ok (answer, next)
+      sockets.calls.UdpCallsMutAUdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ = ok (answer, next)
   | .udpSendRoom handle _ len to_ =>
     ∃ (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError) (back : core.result.Result (Slice U8)
-      sockets.udp.UdpSendError → p.UdpTable), sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState
+      sockets.udp.UdpSendError → p.UdpTable), sockets.calls.UdpCallsMutAUdpSockets.send_room p.udp before.sockets.udp before.ifaceState
       handle len to_ = ok (answer, back)
   | .udpSendWritten handle _ =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable),
-      sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle = ok (answer, next)
+      sockets.calls.UdpCallsMutAUdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle = ok (answer, next)
   | .giveUpUdpRoom handle _ =>
     ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.UdpTable),
-      sockets.udp_calls.UdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, next)
+      sockets.calls.UdpCallsMutAUdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, next)
   | .udpRecv handle _ =>
     ∃ (answer : core.result.Result (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (next :
-      p.UdpTable), sockets.udp_calls.UdpSockets.recv p.udp before.sockets.udp handle = ok (answer, next)
+      p.UdpTable), sockets.calls.UdpCallsMutAUdpSockets.recv p.udp before.sockets.udp handle = ok (answer, next)
   | .udpRecvSlice handle _ out =>
     ∃ (answer : core.result.Result (Usize × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (next : p.UdpTable)
-      (filled : Slice U8), sockets.udp_calls.UdpSockets.recv_slice p.udp before.sockets.udp handle out = ok
+      (filled : Slice U8), sockets.calls.UdpCallsMutAUdpSockets.recv_slice p.udp before.sockets.udp handle out = ok
       (answer, next, filled)
   | .udpStatus handle _ =>
     ∃ (answer : core.result.Result sockets.udp.UdpStatus sockets.InvalidHandle),

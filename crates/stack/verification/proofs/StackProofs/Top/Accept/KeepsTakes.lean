@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.Put
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.TcpReportsWritten
@@ -63,8 +64,9 @@ private theorem abandoned_zero (e : sockets.TcpEntry) (held : e.abandoned = 0#u6
 theorem keepsProgram_takeTcpIcmpError (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle)
     (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.take_icmp_error p.tcp before.sockets.tcp handle = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.take_icmp_error p.tcp before.sockets.tcp handle = ok (answer, next)) :
     KeepsProgram o s (PublicCall.takeTcpIcmpError (p := p) (before := before) handle minted answer next ran) := by
+  rw [StackEffect.tcp_view_take_icmp_error] at ran
   intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
@@ -105,8 +107,9 @@ theorem keepsProgram_takeTcpIcmpError (handle : sockets.TcpHandle) (minted : han
 
 theorem keepsProgram_takeAbandoned (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result U64 sockets.InvalidHandle) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.take_abandoned p.tcp before.sockets.tcp handle = ok (answer, next)) :
+    (ran : sockets.calls.TcpCallsMutATcpSockets.take_abandoned p.tcp before.sockets.tcp handle = ok (answer, next)) :
     KeepsProgram o s (PublicCall.takeAbandoned (p := p) (before := before) handle minted answer next ran) := by
+  rw [StackEffect.tcp_view_take_abandoned] at ran
   intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl

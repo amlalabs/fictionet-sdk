@@ -21,9 +21,9 @@ import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_connect
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_drop_room
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_listen
-import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_listen_after_time_wait
+import FictionetStack.Groups.sockets_tcp_ListenError
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_active
-import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_active_once
+import FictionetStack.Groups.sockets_tcp_calls_Active
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_passive
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_refused
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_retry_ephemeral_loop
@@ -34,6 +34,7 @@ import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_room
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_slice
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_written
+import FictionetStack.Groups.sockets_tcp_TcpOptions
 
 /-! # What a call of the TCP table keeps
 

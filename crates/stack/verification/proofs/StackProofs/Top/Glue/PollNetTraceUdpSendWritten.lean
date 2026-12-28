@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceUdpSaw
 
 /-! # `send_written` on a reached state
@@ -64,9 +65,10 @@ theorem PublicCall.udpSendWritten_steps {p : PublicProfile} {before : p.State} {
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {answer : core.result.Result Unit
       sockets.udp.UdpSendError} {next : p.UdpTable}
-      (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle = ok (answer, next)) :
+      (ran : sockets.calls.UdpCallsMutAUdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle = ok (answer, next)) :
     (PublicCall.udpSendWritten (p := p) (before := before) handle minted answer next ran : PublicCall p before
     (before.withUdp next)).StepsSaw model := by
+  rw [StackEffect.udp_view_send_written] at ran
   have storage := p.storage.udpLayer
   have laws := udpRowsOkOfLawful storage.rows
   have call := udpSockets_send_written_call storage p.storage.udpEntries ran

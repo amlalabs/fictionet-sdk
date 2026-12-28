@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.AddUdp
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
@@ -66,19 +67,19 @@ theorem PublicCall.socket_step (call : PublicCall p before after) :
   | removeTcp _ _ _ _ ran => exact .remove_tcp ran
   | releaseTcp _ _ _ _ ran => exact .release_tcp ran
   | accept _ _ _ _ _ ran => exact .accept ran
-  | listen _ _ _ _ _ ran => exact .tcp (.listen ran)
-  | connect _ _ _ _ _ _ _ ran => exact .tcp (.connect ran)
-  | setTcpOptions _ _ _ _ _ ran => exact .tcp (.set_options ran)
-  | closeTcp _ _ _ _ ran => exact .tcp (.close ran)
-  | abortTcp _ _ _ _ ran => exact .tcp (.abort ran)
-  | takeTcpIcmpError _ _ _ _ ran => exact .tcp (.take_icmp_error ran)
-  | takeAbandoned _ _ _ _ ran => exact .tcp (.take_abandoned ran)
-  | tcpSendSlice _ _ _ _ _ ran => exact .tcp (.send_slice ran)
-  | tcpSendRoom _ _ _ _ _ ran _ => exact .tcp (.send_room ran)
-  | tcpSendWritten _ _ _ _ _ ran => exact .tcp (.send_written ran)
-  | tcpRecvSlice _ _ _ _ _ _ ran => exact .tcp (.recv_slice ran)
-  | tcpConsume _ _ _ _ _ ran => exact .tcp (.consume ran)
-  | tcpPeekSlice _ _ _ _ _ _ ran => exact .tcp (.peek_slice ran)
+  | listen _ _ _ _ _ ran => exact .tcp (.listen (StackEffect.tcp_view_listen p.tcp ▸ ran))
+  | connect _ _ _ _ _ _ _ ran => exact .tcp (.connect (StackEffect.tcp_view_connect p.tcp ▸ ran))
+  | setTcpOptions _ _ _ _ _ ran => exact .tcp (.set_options (StackEffect.tcp_view_set_options p.tcp ▸ ran))
+  | closeTcp _ _ _ _ ran => exact .tcp (.close (StackEffect.tcp_view_close p.tcp ▸ ran))
+  | abortTcp _ _ _ _ ran => exact .tcp (.abort (StackEffect.tcp_view_abort p.tcp ▸ ran))
+  | takeTcpIcmpError _ _ _ _ ran => exact .tcp (.take_icmp_error (StackEffect.tcp_view_take_icmp_error p.tcp ▸ ran))
+  | takeAbandoned _ _ _ _ ran => exact .tcp (.take_abandoned (StackEffect.tcp_view_take_abandoned p.tcp ▸ ran))
+  | tcpSendSlice _ _ _ _ _ ran => exact .tcp (.send_slice (StackEffect.tcp_view_send_slice p.tcp ▸ ran))
+  | tcpSendRoom _ _ _ _ _ ran _ => exact .tcp (.send_room (StackEffect.tcp_view_send_room p.tcp ▸ ran))
+  | tcpSendWritten _ _ _ _ _ ran => exact .tcp (.send_written (StackEffect.tcp_view_send_written p.tcp ▸ ran))
+  | tcpRecvSlice _ _ _ _ _ _ ran => exact .tcp (.recv_slice (StackEffect.tcp_view_recv_slice p.tcp ▸ ran))
+  | tcpConsume _ _ _ _ _ ran => exact .tcp (.consume (StackEffect.tcp_view_consume p.tcp ▸ ran))
+  | tcpPeekSlice _ _ _ _ _ _ ran => exact .tcp (.peek_slice (StackEffect.tcp_view_peek_slice p.tcp ▸ ran))
   | addUdp _ _ ran =>
     unfold sockets.SocketSet.add_udp at ran
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
@@ -192,19 +193,32 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
   | removeTcp _ minted _ _ ran => exact ready.remove_tcp entries rows minted ran
   | releaseTcp _ minted _ _ ran => exact ready.release_tcp entries rows minted ran
   | accept _ minted _ _ _ ran => exact ready.accept entries minted ran
-  | listen _ minted _ _ _ ran => exact ready.call minted (tcp_listen_kept entries ran)
-  | connect _ minted _ _ _ _ _ ran => exact ready.call minted (tcp_connect_kept entries ran)
-  | setTcpOptions _ minted _ _ _ ran => exact ready.call minted (tcp_set_options_kept entries ran)
-  | closeTcp _ minted _ _ ran => exact ready.call minted (tcp_close_kept entries ran)
-  | abortTcp _ minted _ _ ran => exact ready.call minted (tcp_abort_kept entries ran)
-  | takeTcpIcmpError _ minted _ _ ran => exact ready.call minted (tcp_take_icmp_error_kept ran)
-  | takeAbandoned _ minted _ _ ran => exact ready.call minted (tcp_take_abandoned_kept ran)
-  | tcpSendSlice _ minted _ _ _ ran => exact ready.call minted (tcp_send_slice_kept entries ran)
-  | tcpSendRoom _ minted _ _ _ ran _ => exact ready.call minted (tcp_send_room_answer_kept ran _)
-  | tcpSendWritten _ minted _ _ _ ran => exact ready.call minted (tcp_send_written_kept entries ran)
-  | tcpRecvSlice _ minted _ _ _ _ ran => exact ready.call minted (tcp_recv_slice_kept entries ran)
-  | tcpConsume _ minted _ _ _ ran => exact ready.call minted (tcp_consume_kept entries ran)
-  | tcpPeekSlice _ minted _ _ _ _ ran => exact ready.call minted (tcp_peek_slice_kept entries ran)
+  | listen _ minted _ _ _ ran =>
+    exact ready.call minted (tcp_listen_kept entries (StackEffect.tcp_view_listen p.tcp ▸ ran))
+  | connect _ minted _ _ _ _ _ ran =>
+    exact ready.call minted (tcp_connect_kept entries (StackEffect.tcp_view_connect p.tcp ▸ ran))
+  | setTcpOptions _ minted _ _ _ ran =>
+    exact ready.call minted (tcp_set_options_kept entries (StackEffect.tcp_view_set_options p.tcp ▸ ran))
+  | closeTcp _ minted _ _ ran =>
+    exact ready.call minted (tcp_close_kept entries (StackEffect.tcp_view_close p.tcp ▸ ran))
+  | abortTcp _ minted _ _ ran =>
+    exact ready.call minted (tcp_abort_kept entries (StackEffect.tcp_view_abort p.tcp ▸ ran))
+  | takeTcpIcmpError _ minted _ _ ran =>
+    exact ready.call minted (tcp_take_icmp_error_kept (StackEffect.tcp_view_take_icmp_error p.tcp ▸ ran))
+  | takeAbandoned _ minted _ _ ran =>
+    exact ready.call minted (tcp_take_abandoned_kept (StackEffect.tcp_view_take_abandoned p.tcp ▸ ran))
+  | tcpSendSlice _ minted _ _ _ ran =>
+    exact ready.call minted (tcp_send_slice_kept entries (StackEffect.tcp_view_send_slice p.tcp ▸ ran))
+  | tcpSendRoom _ minted _ _ _ ran _ =>
+    exact ready.call minted (tcp_send_room_answer_kept (StackEffect.tcp_view_send_room p.tcp ▸ ran) _)
+  | tcpSendWritten _ minted _ _ _ ran =>
+    exact ready.call minted (tcp_send_written_kept entries (StackEffect.tcp_view_send_written p.tcp ▸ ran))
+  | tcpRecvSlice _ minted _ _ _ _ ran =>
+    exact ready.call minted (tcp_recv_slice_kept entries (StackEffect.tcp_view_recv_slice p.tcp ▸ ran))
+  | tcpConsume _ minted _ _ _ ran =>
+    exact ready.call minted (tcp_consume_kept entries (StackEffect.tcp_view_consume p.tcp ▸ ran))
+  | tcpPeekSlice _ minted _ _ _ _ ran =>
+    exact ready.call minted (tcp_peek_slice_kept entries (StackEffect.tcp_view_peek_slice p.tcp ▸ ran))
   | addUdp _ _ ran =>
     unfold sockets.SocketSet.add_udp at ran
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
@@ -267,17 +281,23 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
   | removeTcp _ _ _ _ ran => exact live.numbered_remove_tcp numbered ran
   | releaseTcp _ minted _ _ ran => exact live.numbered_release_tcp kept.ready.entries numbered minted ran
   | accept _ minted _ _ _ ran => exact live.numbered_accept kept.ready numbered minted ran
-  | listen _ minted _ _ _ ran => exact live.numbered_listen kept.ready.entries numbered minted ran
+  | listen _ minted _ _ _ ran =>
+    exact live.numbered_listen kept.ready.entries numbered minted (StackEffect.tcp_view_listen p.tcp ▸ ran)
   | connect _ minted _ _ _ _ _ ran =>
+    rw [StackEffect.tcp_view_connect] at ran
     exact live.numbered_connect kept.ready.entries numbered minted reached.lower.deviceMtu ran
-  | setTcpOptions _ _ _ _ _ ran => exact live.numbered_set_options numbered ran
+  | setTcpOptions _ _ _ _ _ ran =>
+    exact live.numbered_set_options numbered (StackEffect.tcp_view_set_options p.tcp ▸ ran)
   | closeTcp _ _ _ _ ran =>
+    rw [StackEffect.tcp_view_close] at ran
     exact live.numbered_kept numbered (public_tcp_close_ran rows ran) (tcp_close_kept entries ran).kept
       (frame.close ran start)
   | abortTcp _ _ _ _ ran =>
+    rw [StackEffect.tcp_view_abort] at ran
     exact live.numbered_kept numbered (public_tcp_abort_ran rows ran) (tcp_abort_kept entries ran).kept
       (frame.abort ran start)
   | takeTcpIcmpError handle _ _ _ ran =>
+    rw [StackEffect.tcp_view_take_icmp_error] at ran
     have opened := frame.take_icmp_error ran start
     obtain refused | ⟨slot, entry, at_⟩ := tcpEntryAt_or_refused entries before.sockets.tcp handle
     · rw [tcpSockets_take_icmp_error_refused refused] at ran
@@ -287,6 +307,7 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
       exact live.numbered_kept numbered (.of_host (by rw [wrote.frame]) (by rw [wrote.frame]))
         (written_kept at_ wrote rfl rfl rfl).kept opened
   | takeAbandoned handle _ _ _ ran =>
+    rw [StackEffect.tcp_view_take_abandoned] at ran
     have opened := frame.take_abandoned ran start
     obtain refused | ⟨slot, entry, at_⟩ := tcpEntryAt_or_refused entries before.sockets.tcp handle
     · rw [tcpSockets_take_abandoned_refused refused] at ran
@@ -296,25 +317,31 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
       exact live.numbered_kept numbered (.of_host (by rw [wrote.frame]) (by rw [wrote.frame]))
         (written_kept at_ wrote rfl rfl rfl).kept opened
   | tcpSendSlice _ _ _ _ _ ran =>
+    rw [StackEffect.tcp_view_send_slice] at ran
     exact live.numbered_kept numbered (public_tcp_send_slice_ran p.storage.tcpBuffers (fun _ _ place =>
       ⟨(open_resolution_rows_ringWf reached.tcp.1 place).1, reached.tcp.1.owned_of_send place⟩) ran)
       (tcp_send_slice_kept entries ran).kept (frame.send_slice ran start)
   | tcpSendRoom _ _ _ _ _ ran length =>
+    rw [StackEffect.tcp_view_send_room] at ran
     exact live.numbered_kept numbered (reached.tcp_send_room_calls ran length).ran
       (tcp_send_room_answer_kept ran _).kept
       (frame.send_room ran _ start)
   | tcpSendWritten _ _ _ _ _ ran =>
+    rw [StackEffect.tcp_view_send_written] at ran
     exact live.numbered_kept numbered (public_tcp_send_written_calls entries p.storage.tcpBuffers
       (fun _ _ place => (open_resolution_rows_ringWf reached.tcp.1 place).1) ran).choose_spec.2.ran
         (tcp_send_written_kept entries ran).kept (frame.send_written ran start)
   | tcpRecvSlice _ _ _ _ _ _ ran =>
+    rw [StackEffect.tcp_view_recv_slice] at ran
     exact live.numbered_kept numbered (public_tcp_recv_slice_ran (fun _ _ place =>
       (open_resolution_rows_ringWf reached.tcp.1 place).2) ran) (tcp_recv_slice_kept entries ran).kept
       (frame.recv_slice ran start)
   | tcpConsume _ _ _ _ _ ran =>
+    rw [StackEffect.tcp_view_consume] at ran
     exact (public_tcp_consume_calls ran).elim fun _ made =>
       live.numbered_kept numbered made.2.ran (tcp_consume_kept entries ran).kept (frame.consume ran start)
   | tcpPeekSlice _ _ _ _ _ _ ran =>
+    rw [StackEffect.tcp_view_peek_slice] at ran
     have same := (StackEffect.tcpSockets_peek_slice_effect.mp ran).frame
     exact live.numbered_kept numbered (.of_host (congrArg (·.host) same) (congrArg (·.now) same))
       (tcp_peek_slice_kept entries ran).kept (frame.peek_slice ran start)

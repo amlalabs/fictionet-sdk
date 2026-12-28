@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Effect.Iface.New
 import StackProofs.Effect.Iface.TellsSockets
@@ -77,6 +78,7 @@ private theorem PublicCall.drawn (call : PublicCall p before after) {draws : Nat
       Drawn after.ifaceState.cx.ports (draws + 0) := by rw [same]; exact drawn
   cases call with
   | connect _ _ _ _ _ _ _ ran =>
+    rw [StackEffect.tcp_view_connect] at ran
     rcases StackEffect.tcpSockets_connect_context ran with same | ⟨_, drew⟩
     · exact same ▸ drawn.more
     · exact drawn.draw drew

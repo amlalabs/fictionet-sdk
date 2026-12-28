@@ -1,6 +1,7 @@
 import NetProofs.Lemmas.Calls.Live
 import NetProofs.Top.Calls.BindUdpRow
 import NetProofs.Top.OpenCalls
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollPublicUdpBoundStatus
 
 /-! # What an open answers on a network a program reached
@@ -24,7 +25,7 @@ theorem listen_with_returns {p : PublicProfile} {T : Type} {into : core.convert.
   obtain ⟨answer, tcp, run⟩ := live.returns (.listen h minted named) rfl trivial
   have left : Live (stateOf (withTcp made tcp) dev) := live.step (.listen h minted _ answer tcp run)
   have run : sockets.tcp_calls.TcpSockets.listen p.tcp made.sockets.tcp h named =
-    ok (answer, tcp) := run
+    ok (answer, tcp) := StackEffect.tcp_view_listen _ ▸ run
   rw [run, Std.bind_ok]
   exact ⟨_, _, rfl, left⟩
 
@@ -44,7 +45,7 @@ private theorem connect_answers {p : PublicProfile} {T S : Type} {toRemote : cor
   have left : Live (stateOf { withTcp made tcp with iface := { core } } dev) :=
     live.step (.connect h minted _ _ answer tcp core run)
   have run : sockets.tcp_calls.TcpSockets.connect p.tcp made.sockets.tcp h made.iface.core remote
-    named = ok (answer, tcp, core) := run
+    named = ok (answer, tcp, core) := StackEffect.tcp_view_connect _ ▸ run
   rw [run, Std.bind_ok]
   exact ⟨_, _, rfl, left⟩
 
@@ -140,7 +141,7 @@ theorem bind_udp_with_binds {p : PublicProfile} {T : Type} {into : core.convert.
     obtain ⟨_, _, _, _, bind, rfl⟩ := public_bind_of_run asked
     obtain ⟨status, told, isOpen, nonzero, port, address⟩ := udp_bind_status r4 bind found
     have hops : options.hop_limit ≠ some 0#u8 := by
-      cases (udp_set_options_of_run p.storage.udpEntries changed).1
+      cases (udp_set_options_of_run p.storage.udpEntries (StackEffect.udp_view_set_options _ ▸ changed)).1
       assumption
     exact ⟨hops, fresh, status, told, isOpen, nonzero, port, .inl address⟩
   | _ => cases took

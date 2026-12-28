@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.WrongRuns
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 
 /-! # Wrong answers
@@ -350,18 +351,23 @@ theorem readsZeros_refuted (sources : fictionet_layer_link.Sources) (ports : ent
   intro meets
   obtain ⟨_, _, start, run, _, _, rearm, e, _, _, _, facts, _⟩ := loopback_run sources ports ipv4Ids
   let opened : PublicTrace Net _ ⟨e.iface2, ⟨[e.seen], none⟩, e.s₂⟩ := join run.calls <| join (rearm.calls _) <|
-    .cons (.setTcpOptions run.server e.mintedServer ackAtOnce (.Ok ()) e.setServer e.serverOptions) <|
-    .cons (.setTcpOptions run.client e.mintedClient ackAtOnce (.Ok ()) e.setClient e.clientOptions) <|
-    .cons (.tcpSendSlice run.client e.mintedClient hello (.Ok e.count) e.queued e.send) <|
+    .cons (.setTcpOptions run.server e.mintedServer ackAtOnce (.Ok ()) e.setServer
+      (StackEffect.tcp_view_set_options _ ▸ e.serverOptions)) <|
+    .cons (.setTcpOptions run.client e.mintedClient ackAtOnce (.Ok ()) e.setClient
+      (StackEffect.tcp_view_set_options _ ▸ e.clientOptions)) <|
+    .cons (.tcpSendSlice run.client e.mintedClient hello (.Ok e.count) e.queued
+      (StackEffect.tcp_view_send_slice _ ▸ e.send)) <|
     .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface1, ⟨[e.sent], none⟩, e.s₁⟩ e.poll₁) <|
     .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface2, ⟨[e.seen], none⟩, e.s₂⟩ e.poll₂) <| .nil _
   obtain ⟨answer, next, filled, ran⟩ :=
     public_net_calls_return start (join opened <|
-      .cons (.tcpPeekSlice run.server e.mintedServer hello (.Ok e.count) e.shown e.peeked e.peek) <| .nil _)
+      .cons (.tcpPeekSlice run.server e.mintedServer hello (.Ok e.count) e.shown e.peeked
+        (StackEffect.tcp_view_peek_slice _ ▸ e.peek)) <| .nil _)
       (.tcpRecvSlice run.server run.mintedServer hello) trivial
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, _, all, g, r, replay⟩ := meets Net start (join opened <|
-    .cons (.tcpPeekSlice run.server e.mintedServer hello (.Ok e.count) e.shown e.peeked e.peek) <|
+    .cons (.tcpPeekSlice run.server e.mintedServer hello (.Ok e.count) e.shown e.peeked
+      (StackEffect.tcp_view_peek_slice _ ▸ e.peek)) <|
     .cons (.tcpRecvSlice run.server run.mintedServer hello answer next filled ran) <| .nil _)
   obtain ⟨early, _, rfl, _, all₁⟩ := steps_join opened _ all
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, all₂⟩ := steps_cons all₁

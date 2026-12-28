@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.KeepsUdpRan
 import StackProofs.Top.Accept.TellsCalls
 import StackProofs.Top.Accept.TellsUdpCloseRefused
@@ -110,10 +111,11 @@ private theorem tellsUdp_close {answer : core.result.Result Unit sockets.Invalid
 
 theorem tellsCall_closeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, now)) :
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.close p.udp before.sockets.udp handle = ok (answer, now)) :
     TellsCall o s (PublicCall.closeUdp (p := p) (before := before) handle minted answer now ran) :=
   tellsCall_udp rfl fun addressing _ stands saw _ _ read =>
-    tellsUdp_close minted ran stands ((saw.udp_record rfl rfl).resolve_right id) read _ addressing
+    tellsUdp_close minted
+      (StackEffect.udp_view_close _ ▸ ran) stands ((saw.udp_record rfl rfl).resolve_right id) read _ addressing
 
 theorem tellsCall_removeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.Sockets)
@@ -179,17 +181,17 @@ private theorem udp_place_inside (reached : PublicReached p before m) (holds : S
 
 theorem tellsCall_setUdpOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (options : sockets.udp.UdpOptions) (answer : core.result.Result Unit sockets.udp.UdpOptionsError) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, now)) :
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, now)) :
     TellsCall o s (PublicCall.setUdpOptions (p := p) (before := before) handle minted options answer now ran) :=
   tellsCall_quiet (fun saw => (saw.of_free rfl).1) (fun _ => trivial) fun _ stands =>
-    ⟨_, rfl, tellsUdp_options stands.program minted ran _ _, nofun⟩
+    ⟨_, rfl, tellsUdp_options stands.program minted (StackEffect.udp_view_set_options _ ▸ ran) _ _, nofun⟩
 
 theorem tellsCall_takeUdpError (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.take_error p.udp before.sockets.udp handle = ok (answer, now)) :
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.take_error p.udp before.sockets.udp handle = ok (answer, now)) :
     TellsCall o s (PublicCall.takeUdpError (p := p) (before := before) handle minted answer now ran) :=
   tellsCall_quiet (fun saw => (saw.of_free rfl).1) (fun _ => trivial) fun _ stands =>
-    ⟨_, rfl, tellsUdp_error stands.program minted ran _ _, nofun⟩
+    ⟨_, rfl, tellsUdp_error stands.program minted (StackEffect.udp_view_take_error _ ▸ ran) _ _, nofun⟩
 
 theorem tellsCall_addUdp_given (handle : sockets.UdpHandle) (now : p.Sockets)
     (ran : sockets.SocketSet.add_udp p.tcp p.udp before.sockets = ok (.Ok handle, now)) :

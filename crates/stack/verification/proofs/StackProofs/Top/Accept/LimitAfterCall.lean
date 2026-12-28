@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.Stack.SetReceiveLimit
@@ -78,7 +79,8 @@ theorem PublicCall.limit_after {before after : p.State} {m : PublicModel p}
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
     exact PublicCall.learnNeighbour4_limit took
   case connect ran =>
-    have kept := congrArg (fun i : p.Iface => Stack.receive_limit i.stack) (StackEffect.tcpSockets_connect_frame ran)
+    have kept := congrArg (fun i : p.Iface => Stack.receive_limit i.stack) (StackEffect.tcpSockets_connect_frame
+      (StackEffect.tcp_view_connect _ ▸ ran))
     exact kept
   all_goals rfl
 

@@ -2,6 +2,7 @@ import NetProofs.Lemmas.Calls.Base
 import NetProofs.Lemmas.Calls.DataAnswers
 import NetProofs.Lemmas.Calls.InterfaceCore
 import StackProofs.Effect.SocketSetMut
+import StackProofs.Effect.SocketViewCalls
 
 /-! # `Net::send_broadcast` is the stack's `send_slice` to the broadcast address
 
@@ -34,7 +35,7 @@ theorem send_broadcast_eq {p : PublicProfile} (n : NetOf p) (socket : fictionet_
       let r ← sockets.udp_calls.UdpSockets.send_slice p.udp n.sockets.udp n.iface.core socket.h data
         (limitedBroadcast port)
       ok (answerOf udpSendError r.1, { n with sockets := { n.sockets with udp := r.2 } })) := by
-  simp only [fictionet_net.net.Net.send_broadcast, StackEffect.socket_set_udp_mut_eq, interface_core_eq,
+  simp only [fictionet_net.net.Net.send_broadcast, StackEffect.socket_set_udp_mut_eq, StackEffect.udp_view_send_slice, interface_core_eq,
     fictionet_net.net.broadcast, limitedBroadcast, Std.bind_ok, Std.uncurry]
   congr 1
   funext ⟨given, _⟩
@@ -55,6 +56,6 @@ theorem send_broadcast {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨rfl, rfl⟩ := rest
-  exact ⟨r.1, r.2, run, rfl, rfl⟩
+  exact ⟨r.1, r.2, (StackEffect.udp_view_send_slice _ ▸ run), rfl, rfl⟩
 
 end NetCalls

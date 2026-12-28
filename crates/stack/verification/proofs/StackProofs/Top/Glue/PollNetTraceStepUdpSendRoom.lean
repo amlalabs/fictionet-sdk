@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceUdpSendAccept
 import StackProofs.Top.Glue.PollNetTraceUdpSaw
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeFrame
@@ -37,10 +38,11 @@ theorem PublicCall.udpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {len : Usize} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError} {back : core.result.Result
     (Slice U8) sockets.udp.UdpSendError → p.UdpTable} {written : Slice U8}
-    (ran : sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState handle len to_ = ok (answer, back))
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_room p.udp before.sockets.udp before.ifaceState handle len to_ = ok (answer, back))
       (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     (PublicCall.udpSendRoom (p := p) (before := before) handle minted len to_ answer back written ran length :
       PublicCall p before (before.withUdp (back (loanReturned answer written)))).StepsSaw model := by
+  rw [StackEffect.udp_view_send_room] at ran
   have same_ : loanReturned answer written = udpRoomReturned answer written := by cases answer <;> rfl
   have call := udpSockets_send_room_call p.storage.udpLayer p.storage.udpEntries ran written length
   rw [← same_] at call

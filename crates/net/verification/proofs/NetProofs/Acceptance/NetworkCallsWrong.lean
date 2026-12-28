@@ -2,6 +2,7 @@ import NetProofs.Acceptance.NetworkCalls
 import IpLayer.Top.Given.Lists
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.InterfaceSettings
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.DatagramsWaitStand
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 import StackProofs.Top.Glue.PollNativeGivenSetters
@@ -133,7 +134,8 @@ variable {iface0 : Lo.Iface} {ss : Lo.Sockets}
 /-- Its send. -/
 private def sending (e : Exchange iface0 ss) : PublicCall Lo
     ⟨e.iface1, ⟨[], none⟩, e.told⟩ (stateOf (queuedNet e) ⟨[], none⟩) :=
-  .udpSendSlice e.handleA e.mintedA octet ⟨⟨.V4 bareIpLoopbackOctets, 2000#u16⟩, none⟩ (.Ok ()) e.queued e.send
+  .udpSendSlice e.handleA e.mintedA octet ⟨⟨.V4 bareIpLoopbackOctets, 2000#u16⟩, none⟩ (.Ok ()) e.queued
+    (StackEffect.udp_view_send_slice _ ▸ e.send)
 
 private def polling (e : Exchange iface0 ss) :
     PublicCall Lo (stateOf (queuedNet e) ⟨[], none⟩) (stateOf (sentNet e) ⟨[e.pkt], none⟩) :=

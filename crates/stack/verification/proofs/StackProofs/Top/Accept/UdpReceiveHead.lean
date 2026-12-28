@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.CallItems
 import StackProofs.Top.Accept.CrossedUdp
 import StackProofs.Top.Accept.ReadsUdpStatusName
@@ -49,7 +50,8 @@ theorem receivable_head (stands : StandsWith o s n before m g r) (minted : handl
   obtain ⟨_, _, popped, ran, -⟩ := head.recv
   obtain ⟨run, run', copied, record, -⟩ :=
     (stands.reached.udp.carrier.rows.received p.storage.udpLayer head popped).recorded
-  obtain ⟨_, _, saw, valid, there⟩ := PublicCall.udpRecv_steps (minted := minted) stands.reached ran
+  obtain ⟨_, _, saw, valid, there⟩ := PublicCall.udpRecv_steps (minted := minted) stands.reached
+    (StackEffect.udp_view_recv _ ▸ ran)
   have takes : UdpRecvTaken p.udp before.sockets.udp handle _ := ⟨_, _, _, _, _, _, _, _, _, _, _, head, record, rfl⟩
   rcases saw.cases rfl with ⟨_, _, -, none_, -⟩ | ⟨_, _, no, _⟩ | ⟨_, taken, rfl, rfl⟩ | no | no
   · exact (none_ _ takes).elim

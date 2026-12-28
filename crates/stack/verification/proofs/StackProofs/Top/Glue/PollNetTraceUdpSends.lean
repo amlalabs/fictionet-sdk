@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceSettingCalls
 import StackProofs.Top.Glue.PollNetTraceUdpCalls
 import StackProofs.Top.Glue.PollNetTraceUdpSendPushes
@@ -91,9 +92,11 @@ def PublicCall.UdpMadeOf {before after : p.State} :
       UdpBindTable before read copied ∧ SettingsCopied read.stack before m mid first ∧
       UdpBindStep copied handle endpoint mid next rest ∧ seen = first ++ rest
   | .udpSendSlice handle _ data to_ (.Ok ()) _ ran, m, next, seen => ∃ s,
-      UdpPushReceipt.Sends before (.slice handle data to_ ran) s ∧ UdpSendMade m s next seen
+      UdpPushReceipt.Sends before (.slice handle data to_
+        (StackEffect.udp_view_send_slice p.udp ▸ ran)) s ∧ UdpSendMade m s next seen
   | .udpSendWritten handle _ (.Ok ()) _ ran, m, next, seen => ∃ s,
-      UdpPushReceipt.Sends before (.written handle ran) s ∧ UdpSendMade m s next seen
+      UdpPushReceipt.Sends before (.written handle
+        (StackEffect.udp_view_send_written p.udp ▸ ran)) s ∧ UdpSendMade m s next seen
   | _, _, _, _ => False
 
 variable {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}

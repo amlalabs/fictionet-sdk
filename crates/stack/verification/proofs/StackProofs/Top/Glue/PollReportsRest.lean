@@ -1,6 +1,7 @@
 import LinkLayer.Top.StateReads
 import LinkLayer.Top.ToldAll
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceAddressesGiven
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceStepPollAt
@@ -120,7 +121,8 @@ theorem PublicCall.owes_no_report (call : PublicCall p before after) (reached : 
     rcases StackEffect.set_reassembly_timeout_cases took with ⟨-, -, rfl⟩ | ⟨-, -, same⟩
     · exact none_
     · exact still (congrArg (·.link) same)
-  case connect ran => exact still (congrArg (·.stack.link) (StackEffect.tcpSockets_connect_frame ran))
+  case connect ran => exact still (congrArg (·.stack.link) (StackEffect.tcpSockets_connect_frame
+    (StackEffect.tcp_view_connect _ ▸ ran)))
   all_goals exact none_
 
 end StackGlue.Poll

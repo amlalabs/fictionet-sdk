@@ -1,5 +1,6 @@
 import NetProofs.Lemmas.Calls.DataAnswers
 import NetProofs.Lemmas.Calls.Views
+import StackProofs.Effect.SocketViewCalls
 
 /-! # The calls that write a stream are the stack's
 
@@ -32,7 +33,7 @@ user's line composes the two calls. `mutRef` stands for the `&mut TcpSockets` th
 def tcpReserve {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) :
     Result (core.result.Result (Slice U8) fictionet_net.net.error.Error × (Slice U8 → NetOf p)) := do
   let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-  let (answer, room_back) ← fictionet_net.net.view.Tcp.reserve p.tcp (mutRef _) view
+  let (answer, room_back) ← fictionet_net.net.view.TcpTcpCalls.reserve p.tcp (mutRef _) view
   ok (answer, fun written => back (room_back (loanReturned answer written)))
 
 /-- It runs the stack's `send_room` on the stream's row and nothing else; what the
@@ -42,7 +43,8 @@ theorem tcp_reserve_eq {p : PublicProfile} (n : NetOf p) (stream : fictionet_net
       let r ← sockets.tcp_data.TcpSockets.send_room p.tcp n.sockets.tcp stream.h
       ok (answerOf sendError r.1,
         fun written => { n with sockets := { n.sockets with tcp := r.2 (loanReturned r.1 written) } })) := by
-  simp only [tcpReserve, net_tcp_mut_eq, fictionet_net.net.view.Tcp.reserve, mutRef, Std.bind_ok, Std.bind_assoc,
+  simp only [tcpReserve, net_tcp_mut_eq, fictionet_net.net.view.TcpTcpCalls.reserve,
+    StackEffect.tcp_view_by_ref, StackEffect.tcp_view_send_room, mutRef, Std.bind_ok, Std.bind_assoc,
     Std.uncurry, id]
   congr 1
   funext ⟨given, _⟩
@@ -56,7 +58,8 @@ theorem tcp_reserve {p : PublicProfile} {n : NetOf p} {dev : p.D} {stream : fict
     ∃ given back, ∃ below : sockets.tcp_data.TcpSockets.send_room p.tcp n.sockets.tcp stream.h = ok (given, back),
       answer = answerOf sendError given ∧
       ∀ (written : Slice U8) (length : ∀ lent, given = .Ok lent → written.length = lent.length),
-        Leaves (before := stateOf n dev) (one (.tcpSendRoom stream.h minted given back written below length))
+        Leaves (before := stateOf n dev) (one (.tcpSendRoom stream.h minted given back written
+          (StackEffect.tcp_view_send_room _ ▸ below) length))
           (stateOf (after written) dev) := by
   rw [tcp_reserve_eq] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
@@ -72,7 +75,7 @@ theorem tcp_reserve {p : PublicProfile} {n : NetOf p} {dev : p.D} {stream : fict
 def tcpCommit {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (count : Usize) :
     Result (core.result.Result Unit fictionet_net.net.error.Error × NetOf p) := do
   let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-  let (answer, view) ← fictionet_net.net.view.Tcp.commit p.tcp (mutRef _) view count
+  let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.commit p.tcp (mutRef _) view count
   ok (answer, back view)
 
 /-- It runs the stack's `send_written` on the stream's row and nothing else. -/
@@ -81,7 +84,8 @@ theorem tcp_commit_eq {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.
     tcpCommit n stream count = (do
       let r ← sockets.tcp_data.TcpSockets.send_written p.tcp n.sockets.tcp stream.h count
       ok (answerOf sendError r.1, { n with sockets := { n.sockets with tcp := r.2 } })) := by
-  simp only [tcpCommit, net_tcp_mut_eq, fictionet_net.net.view.Tcp.commit, mutRef, Std.bind_ok, Std.bind_assoc,
+  simp only [tcpCommit, net_tcp_mut_eq, fictionet_net.net.view.TcpTcpCalls.commit,
+    StackEffect.tcp_view_by_ref, StackEffect.tcp_view_send_written, mutRef, Std.bind_ok, Std.bind_assoc,
     Std.uncurry, id]
   congr 1
   funext ⟨given, _⟩
@@ -98,7 +102,7 @@ theorem tcp_commit {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {stream : fi
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨rfl, rfl⟩ := rest
-  exact ⟨r.1, r.2, run, rfl, rfl⟩
+  exact ⟨r.1, r.2, (StackEffect.tcp_view_send_written _ ▸ run), rfl, rfl⟩
 
 /-! ## `send` -/
 
@@ -108,7 +112,7 @@ theorem tcp_commit {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {stream : fi
 def tcpSend {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (data : Slice U8) :
     Result (core.result.Result Usize fictionet_net.net.error.Error × NetOf p) := do
   let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-  let (answer, view) ← fictionet_net.net.view.Tcp.send p.tcp (mutRef _) view data
+  let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.send p.tcp (mutRef _) view data
   ok (answer, back view)
 
 /-- It runs the stack's `send_slice` on the stream's row and nothing else. -/
@@ -117,7 +121,8 @@ theorem tcp_send_eq {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.ne
     tcpSend n stream data = (do
       let r ← sockets.tcp_data.TcpSockets.send_slice p.tcp n.sockets.tcp stream.h data
       ok (answerOf sendError r.1, { n with sockets := { n.sockets with tcp := r.2 } })) := by
-  simp only [tcpSend, net_tcp_mut_eq, fictionet_net.net.view.Tcp.send, mutRef, Std.bind_ok, Std.bind_assoc,
+  simp only [tcpSend, net_tcp_mut_eq, fictionet_net.net.view.TcpTcpCalls.send,
+    StackEffect.tcp_view_by_ref, StackEffect.tcp_view_send_slice, mutRef, Std.bind_ok, Std.bind_assoc,
     Std.uncurry, id]
   congr 1
   funext ⟨given, _⟩
@@ -134,6 +139,6 @@ theorem tcp_send {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {stream : fict
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨rfl, rfl⟩ := rest
-  exact ⟨r.1, r.2, run, rfl, rfl⟩
+  exact ⟨r.1, r.2, (StackEffect.tcp_view_send_slice _ ▸ run), rfl, rfl⟩
 
 end NetCalls

@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.KeepsUdpRan
 import StackProofs.Top.Accept.ProgramOfUdpOne
 import StackProofs.Top.Accept.UdpCallItems
@@ -128,10 +129,11 @@ private theorem keeps_close {answer : core.result.Result Unit sockets.InvalidHan
 
 theorem keepsProgram_closeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, now)) :
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.close p.udp before.sockets.udp handle = ok (answer, now)) :
     KeepsProgram o s (PublicCall.closeUdp (p := p) (before := before) handle minted answer now ran) :=
   fun stands saw _ _ shown read tells _ clock =>
-    keeps_close minted ran stands saw shown.1 rfl ((saw.udp_record rfl rfl).resolve_right id) read tells clock
+    keeps_close minted (StackEffect.udp_view_close _ ▸ ran) stands saw shown.1 rfl ((saw.udp_record rfl rfl).resolve_right id) read tells
+      clock
 
 theorem keepsProgram_removeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.Sockets)

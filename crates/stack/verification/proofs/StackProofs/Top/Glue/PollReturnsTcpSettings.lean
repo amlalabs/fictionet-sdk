@@ -1,4 +1,5 @@
 import StackProofs.Effect.CountedUserTimeout
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollReturnsTcpClose
 import StackProofs.Top.Glue.PollTcpTableRanSettings
 
@@ -148,6 +149,7 @@ private theorem ack_delay_ms_returns (duration : Option time.Duration) :
 theorem PublicReached.setTcpOptions_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) (options : sockets.tcp.TcpOptions) :
     (PublicAsk.setTcpOptions handle minted options : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.tcp_view_set_options]
   suffices returns : ∃ r, sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok r by
     obtain ⟨⟨answer, next⟩, run⟩ := returns
     exact ⟨answer, next, run⟩

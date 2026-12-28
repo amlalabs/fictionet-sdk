@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.KeepsUdpRan
 import StackProofs.Top.Accept.ProgramOfUdpFrame
 import StackProofs.Top.Accept.ProgramOfUdpOne
@@ -71,8 +72,9 @@ private theorem keeps_taken {slot : Usize} {row : Socket p.U p.P} {back : Option
 
 theorem keepsProgram_udpRecv (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.recv p.udp before.sockets.udp handle = ok (answer, now)) :
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.recv p.udp before.sockets.udp handle = ok (answer, now)) :
     KeepsProgram o s (PublicCall.udpRecv (p := p) (before := before) handle minted answer now ran) := by
+  rw [StackEffect.udp_view_recv] at ran
   intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   have told_ := tells.2.1
   rw [shown.said] at told_
@@ -93,9 +95,10 @@ theorem keepsProgram_udpRecv (handle : sockets.UdpHandle) (minted : handle.tag �
 theorem keepsProgram_udpRecvSlice (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
     (answer : core.result.Result (Usize × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (now : p.UdpTable)
     (filled : Slice U8)
-    (ran : sockets.udp_calls.UdpSockets.recv_slice p.udp before.sockets.udp handle out = ok (answer, now, filled)) :
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.recv_slice p.udp before.sockets.udp handle out = ok (answer, now, filled)) :
     KeepsProgram o s
       (PublicCall.udpRecvSlice (p := p) (before := before) handle minted out answer now filled ran) := by
+  rw [StackEffect.udp_view_recv_slice] at ran
   intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   have told_ := tells.2.1
   rw [shown.said] at told_

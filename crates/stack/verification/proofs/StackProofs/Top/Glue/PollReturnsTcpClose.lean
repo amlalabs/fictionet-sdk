@@ -1,3 +1,4 @@
+import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Sockets.TcpMarkInput
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollReturnsTcpRowCalls
@@ -66,6 +67,7 @@ theorem TcpTableLive.remove (live : TcpTableLive p m one) (at_ : Usize) :
 
 theorem PublicReached.closeTcp_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) : (PublicAsk.closeTcp handle minted : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.tcp_view_close]
   suffices returns : ∃ answer next, StackEffect.CloseRun p.tcp before.sockets.tcp handle answer next by
     obtain ⟨answer, next, run⟩ := returns
     exact ⟨answer, next, StackEffect.close_of_run run⟩
@@ -81,6 +83,7 @@ theorem PublicReached.closeTcp_returns (reached : PublicReached p before m) (han
 
 theorem PublicReached.abortTcp_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) : (PublicAsk.abortTcp handle minted : PublicAsk p).Returns before := by
+  simp only [PublicAsk.Returns, StackEffect.tcp_view_abort]
   suffices returns : ∃ r, sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok r by
     obtain ⟨⟨answer, next⟩, run⟩ := returns
     exact ⟨answer, next, run⟩
