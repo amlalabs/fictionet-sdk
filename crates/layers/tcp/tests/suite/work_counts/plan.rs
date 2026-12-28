@@ -23,7 +23,7 @@ fn pull_bound(n: usize) -> usize {
 }
 
 /// `planBound`.
-fn plan_bound(r: usize, f: usize, s: usize) -> usize {
+pub(super) fn plan_bound(r: usize, f: usize, s: usize) -> usize {
     130 + 10 * r + (s + 3) * (13 + 15 * f + 2 * r)
 }
 
@@ -32,8 +32,12 @@ fn wake_bound(n: usize, r: usize, f: usize, s: usize) -> usize {
     13 + n * (2 + plan_bound(r, f, s)) + 3 * n
 }
 
-/// `deferredBound`, `singleRowIdleWakeBound`, `answerBound`.
-const DEFERRED_BOUND: usize = 64;
+/// `deferredBound`.
+fn deferred_bound(o: usize) -> usize {
+    64 + 6 * o
+}
+
+/// `singleRowIdleWakeBound`, `answerBound`.
 const SINGLE_ROW_IDLE_WAKE_BOUND: usize = 3;
 const ANSWER_BOUND: usize = 1;
 
@@ -136,11 +140,12 @@ fn fixed_calls_take_a_fixed_number_of_steps() {
     let tally = Tally::default();
     let one = |sizes: Sizes| {
         let mut h = host(sizes, 1, &tally);
+        let deferred = deferred_bound(layout(&sizes.config()).owed);
         let (fc, ()) = counted(&tally, || h.assert_flights());
         let (c, ()) = counted(&tally, || Layer::deferred(&mut h, 1));
         std::println!("deferred: {c} callbacks, {fc} of them the flights' check");
         let c = c.saturating_sub(fc);
-        assert!(c <= DEFERRED_BOUND);
+        assert!(c <= deferred);
         let (c1, _) = counted(&tally, || h.single_row_idle_wake());
         assert!(c1 <= SINGLE_ROW_IDLE_WAKE_BOUND);
         let (c2, _) = counted(&tally, || {
@@ -154,7 +159,7 @@ fn fixed_calls_take_a_fixed_number_of_steps() {
         assert!(c2 <= 4 * ANSWER_BOUND);
         (
             c + c1 + c2,
-            DEFERRED_BOUND + SINGLE_ROW_IDLE_WAKE_BOUND + 4 * ANSWER_BOUND,
+            deferred + SINGLE_ROW_IDLE_WAKE_BOUND + 4 * ANSWER_BOUND,
         )
     };
     check(

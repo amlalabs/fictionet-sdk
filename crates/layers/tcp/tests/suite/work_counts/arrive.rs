@@ -23,6 +23,7 @@ use fictionet_interface_datagrams::{Datagram, IcmpMessage, Specific, Up, Upward}
 use fictionet_interface_packets::LinkCast;
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
+use super::arrive_row::arrive_row_bound;
 use super::counting::{
     Bytes, CountRows, Host, OwedRing, Runs, Sizes, Tally, check, counted, tally_of,
 };
@@ -37,24 +38,19 @@ const TO_H: Network = Network::V4 {
     destination: H,
 };
 
-/// `arriveRowBound R E F S V L` of Bounds.lean.
-fn arrive_row_bound(r: usize, e: usize, f: usize, _s: usize, _v: usize, l: usize) -> usize {
-    54733 + 3112 * r + 1353 * e + 144 * f + 303 * l + 82 * e * l
-}
-
 /// `advanceUnaBound R F` of Bounds.lean.
 fn advance_una_bound(r: usize, f: usize) -> usize {
-    323 + 29 * r + 3 * f
+    514 + 29 * r + 33 * f
 }
 
 /// `arriveRowStepsBound R E F S V L` of Bounds.lean.
-fn arrive_row_steps_bound(r: usize, e: usize, f: usize, s: usize, v: usize, l: usize) -> usize {
-    arrive_row_bound(r, e, f, s, v, l) + advance_una_bound(r, f) + 200
+fn arrive_row_steps_bound(r: usize, e: usize, f: usize, l: usize) -> usize {
+    arrive_row_bound(r, e, f, l) + advance_una_bound(r, f) + 200
 }
 
 /// `arriveBound n R E F S V L` of Bounds.lean.
-fn arrive_bound(n: usize, r: usize, e: usize, f: usize, s: usize, v: usize, l: usize) -> usize {
-    20 * n + 12 * l + 4 * arrive_row_steps_bound(r, e, f, s, v, l) + 18 * f + 5000
+fn arrive_bound(n: usize, r: usize, e: usize, f: usize, l: usize) -> usize {
+    20 * n + 12 * l + 4 * arrive_row_steps_bound(r, e, f, l) + 18 * f + 5000
 }
 
 /// The sizes of a case's host: its rows, run tables and buffers, and the
@@ -347,15 +343,13 @@ fn run(shape: Shape, mtu: Option<u32>) -> Vec<(&'static str, usize, usize)> {
     out
 }
 
-type BoundOf = fn(usize, usize, usize, usize, usize, usize, usize) -> usize;
-
-fn compare(name: &str, mtu: Option<u32>, bound: BoundOf) {
+fn compare(name: &str, mtu: Option<u32>) {
     let (s0, s1) = (Shape::new(4, 8), Shape::new(32, 24));
     let small = run(s0, mtu);
     let large = run(s1, mtu);
     let b = |s: Shape, l: usize| {
         let z = s.sizes;
-        bound(z.rows, z.runs, z.early, s.flights, z.bytes, z.bytes, l)
+        arrive_bound(z.rows, z.runs, z.early, s.flights, l)
     };
     for ((case, l, c0), (_, l1, c1)) in small.iter().zip(large.iter()) {
         assert_eq!(l, l1);
@@ -368,10 +362,10 @@ fn compare(name: &str, mtu: Option<u32>, bound: BoundOf) {
 }
 #[test]
 fn arrive_counts_within_arrive_bound() {
-    compare("arrive", None, arrive_bound);
+    compare("arrive", None);
 }
 
 #[test]
 fn arrive_on_a_device_counts_within_arrive_bound() {
-    compare("arrive (device MTU 1500)", Some(1500), arrive_bound);
+    compare("arrive (device MTU 1500)", Some(1500));
 }

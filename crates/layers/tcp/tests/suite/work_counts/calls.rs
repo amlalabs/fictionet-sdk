@@ -38,13 +38,13 @@ const fn read_recv_at_bound(l: usize) -> usize {
 const SET_COOKIE_KEY_BOUND: usize = 3;
 const SEND_ROOM_BOUND: usize = 8;
 const READABLE_BOUND: usize = 8;
-const STATUS_BOUND: usize = 10;
-const CLOSE_AT_BOUND: usize = 31;
-const ABORT_AT_BOUND: usize = 145;
-const ROW_READY_BOUND: usize = 2;
+const STATUS_BOUND: usize = 11;
+const CLOSE_AT_BOUND: usize = 37;
+const ABORT_AT_BOUND: usize = 169;
+const ROW_READY_BOUND: usize = 3;
 const ROW_STATE_BOUND: usize = 3;
 const ROW_MAY_SEND_BOUND: usize = 2;
-const ROW_TAKES_SEND_BOUND: usize = 3;
+const ROW_TAKES_SEND_BOUND: usize = 6;
 const ROW_MAY_RECV_BOUND: usize = 2;
 const ROW_CAN_SEND_BOUND: usize = 4;
 

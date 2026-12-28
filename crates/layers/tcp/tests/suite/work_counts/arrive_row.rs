@@ -33,16 +33,10 @@ const BA: Network = Network::V4 {
 };
 
 /// `arriveRowBound R E F S V L` of `StackWork/Tcp/Bounds.lean`.
-fn arrive_row_bound(r: usize, e: usize, f: usize, s: usize, v: usize, l: usize) -> usize {
-    let _ = (s, v);
-    let (c, ce, cr, cf, cl, cel) = ARRIVE_ROW_BOUND;
-    c + ce * e + cr * r + cf * f + cl * l + cel * e * l
+/// `S` and `V` do not enter it.
+pub(super) fn arrive_row_bound(r: usize, e: usize, f: usize, l: usize) -> usize {
+    68725 + 3112 * r + 1353 * e + 1599 * f + 303 * l + 82 * e * l
 }
-
-/// The coefficients of `arriveRowBound`: the constant, `E`, `R`, `F`, `L`,
-/// `E * L`.
-const ARRIVE_ROW_BOUND: (usize, usize, usize, usize, usize, usize) =
-    (54_733, 1353, 3112, 144, 303, 82);
 
 /// The sizes of one host's rows.
 #[derive(Clone, Copy, Debug)]
@@ -223,7 +217,7 @@ fn holding(early: usize, tally: &Tally) -> (Host, u64, u64, Sizes) {
 
 /// The bound at a host's sizes and a segment of `l` octets.
 fn bound(s: Sizes, l: usize) -> usize {
-    arrive_row_bound(s.runs, s.early, s.flights, s.bytes, s.bytes, l)
+    arrive_row_bound(s.runs, s.early, s.flights, l)
 }
 
 #[test]

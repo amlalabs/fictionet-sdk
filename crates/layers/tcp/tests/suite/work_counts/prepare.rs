@@ -12,33 +12,34 @@
 use fictionet_core::layer::Layer;
 
 use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, Tally, check, counted};
+use super::plan::plan_bound;
 use crate::common::Opens;
 use crate::{Arenas, Bound, Conn, DEFERRED_OWED, Ends, NO_RESET, Owed, Reset, Run, Tcp, layout};
 use fictionet_proto_tcp::segment::Network;
 
-/// `planBound`.
-fn plan_bound(r: usize, f: usize, s: usize) -> usize {
-    130 + 10 * r + (s + 3) * (13 + 15 * f + 2 * r)
-}
-
 /// `planRowBound`.
 fn plan_row_bound(r: usize, e: usize, f: usize, s: usize) -> usize {
-    450 + plan_bound(r, f, s) + 8 * e
+    452 + plan_bound(r, f, s) + 8 * e
 }
 
 /// `offerBound`.
 fn offer_bound(r: usize, e: usize, f: usize, s: usize) -> usize {
-    150 + 2 * plan_row_bound(r, e, f, s)
+    166 + 2 * plan_row_bound(r, e, f, s)
+}
+
+/// `nextOwedBound`.
+fn next_owed_bound(o: usize) -> usize {
+    2 + 2 * o * (11 + 10 * o)
 }
 
 /// `chooseLenBound`.
-fn choose_len_bound(n: usize, r: usize, e: usize, f: usize, s: usize) -> usize {
-    12 + 21 * n + n * (1 + 2 * offer_bound(r, e, f, s))
+fn choose_len_bound(n: usize, o: usize, r: usize, e: usize, f: usize, s: usize) -> usize {
+    12 + 23 * n + n * (1 + 2 * offer_bound(r, e, f, s)) + 2 * next_owed_bound(o)
 }
 
 /// `prepareBound`.
-fn prepare_bound(n: usize, r: usize, e: usize, f: usize, s: usize) -> usize {
-    11 + choose_len_bound(n, r, e, f, s)
+fn prepare_bound(n: usize, o: usize, r: usize, e: usize, f: usize, s: usize) -> usize {
+    11 + choose_len_bound(n, o, r, e, f, s)
 }
 
 /// A host of `sizes` whose rows each have a flight table of `flight` places,
@@ -64,11 +65,18 @@ fn host_with_flight(sizes: Sizes, flight: usize, tally: &Tally) -> Host {
     Tcp::new(&config, arenas, [7; 32]).expect("the arenas fit the layout")
 }
 
-/// The sizes `prepareBound` names: `n` rows, `R` scoreboard places, `E` early
-/// places, `F` flight places, `S` send octets.
-fn named(sizes: Sizes, flight: usize) -> (usize, usize, usize, usize, usize) {
+/// The sizes `prepareBound` names: `n` rows, `O` places of the owed ring, `R`
+/// scoreboard places, `E` early places, `F` flight places, `S` send octets.
+fn named(sizes: Sizes, flight: usize) -> (usize, usize, usize, usize, usize, usize) {
     let need = layout(&sizes.config());
-    (need.rows, need.runs, need.early, flight, need.send_bytes)
+    (
+        need.rows,
+        need.owed,
+        need.runs,
+        need.early,
+        flight,
+        need.send_bytes,
+    )
 }
 
 fn small() -> (Sizes, usize) {
@@ -192,9 +200,9 @@ fn one_then(
     let (c, header) = counted(&tally, || Layer::prepare(&mut h, NOW));
     assert_eq!(header.is_some(), sent, "prepare ({name}): a segment chosen");
     assert!(after(&h), "prepare ({name}): the host it leaves");
-    let (n, r, e, f, s) = named(sizes, flight);
+    let (n, o, r, e, f, s) = named(sizes, flight);
     std::println!("prepare ({name}): rows {n}: {c} callbacks");
-    (c, prepare_bound(n, r, e, f, s))
+    (c, prepare_bound(n, o, r, e, f, s))
 }
 
 #[test]

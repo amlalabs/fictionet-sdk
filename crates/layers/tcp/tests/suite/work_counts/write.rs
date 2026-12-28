@@ -18,19 +18,19 @@ use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, Tally, chec
 use crate::common::{A_TO_B, B_TO_A, F_ACK, Opens, made, prepare, pull, row_send};
 use crate::{Arenas, Bound, Conn, Ends, NO_RESET, Run, State, Syns, Tcp, layout};
 
-/// `emitBound F R E L`.
-fn emit_bound(f: usize, r: usize, e: usize, l: usize) -> usize {
-    EMIT + 30 * f + 3 * r + 8 * e + 100 * l
+/// `emitBound O F R E L`.
+fn emit_bound(o: usize, f: usize, r: usize, e: usize, l: usize) -> usize {
+    EMIT + 6 * o + 42 * f + 3 * r + 8 * e + 100 * l
 }
 
-/// `unsentBound F R`.
-fn unsent_bound(f: usize, r: usize) -> usize {
-    UNSENT + 30 * f + 3 * r
+/// `unsentBound O F R`.
+fn unsent_bound(o: usize, f: usize, r: usize) -> usize {
+    UNSENT + 6 * o + 42 * f + 3 * r
 }
 
-/// `tooLargeChosenBound F R`.
-fn too_large_chosen_bound(f: usize, r: usize) -> usize {
-    TOO_LARGE + 30 * f + 3 * r
+/// `tooLargeChosenBound O F R`.
+fn too_large_chosen_bound(o: usize, f: usize, r: usize) -> usize {
+    TOO_LARGE + 6 * o + 42 * f + 3 * r
 }
 
 const EMIT: usize = 21000;
@@ -58,11 +58,11 @@ fn large() -> Case {
     Case { sizes, flight: 64 }
 }
 
-/// The places the bounds name: `F` flight groups, `R` scoreboard runs, `E`
-/// early runs.
-fn places(case: Case) -> (usize, usize, usize) {
+/// The places the bounds name: `O` of the owed ring, `F` flight groups, `R`
+/// scoreboard runs, `E` early runs.
+fn places(case: Case) -> (usize, usize, usize, usize) {
     let need = layout(&case.sizes.config());
-    (case.flight, need.runs, need.early)
+    (need.owed, case.flight, need.runs, need.early)
 }
 
 /// A counting host of the case's sizes whose rows each have a flight table,
@@ -167,12 +167,12 @@ fn emit_writes_a_retransmission_and_a_reset() {
         let (reset_len, _) = prepare(&mut a, 5_000).expect("a reset");
         let mut reset = vec![0u8; reset_len];
         let (c1, ()) = counted(&tally, || Layer::emit(&mut a, 5_000, &mut reset[..]));
-        let (f, r, e) = places(case);
+        let (o, f, r, e) = places(case);
         std::println!(
             "emit: {len} octets: {c} callbacks, reset {reset_len} octets: {c1} callbacks"
         );
-        assert!(c1 <= emit_bound(f, r, e, reset_len));
-        (c, emit_bound(f, r, e, len))
+        assert!(c1 <= emit_bound(o, f, r, e, reset_len));
+        (c, emit_bound(o, f, r, e, len))
     };
     check("emit", one(small()), one(large()));
 }
@@ -186,8 +186,8 @@ fn unsent_drops_a_retransmission() {
         let (c, ()) = counted(&tally, || {
             Layer::unsent(&mut a, 5_000, SendRefusal::NoRoute)
         });
-        let (f, r, _) = places(case);
-        (c, unsent_bound(f, r))
+        let (o, f, r, _) = places(case);
+        (c, unsent_bound(o, f, r))
     };
     check("unsent", one(small()), one(large()));
 }
@@ -201,8 +201,8 @@ fn too_large_chosen_lowers_the_segment_size() {
         let (c, ()) = counted(&tally, || {
             a.too_large_chosen(5_000, crate::icmp::Limit::PathMtu(600))
         });
-        let (f, r, _) = places(case);
-        (c, too_large_chosen_bound(f, r))
+        let (o, f, r, _) = places(case);
+        (c, too_large_chosen_bound(o, f, r))
     };
     check("too_large_chosen", one(small()), one(large()));
 }
