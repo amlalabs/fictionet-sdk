@@ -151,7 +151,7 @@ theorem NdState.eq_of_ifRoutersChanged {n n' : NdState} {p : Prop} [Decidable p]
 /-- A neighbor timer that passes over no router is `applyNud` alone. -/
 theorem NdState.afterNud_of_not_passes {n : NdState} {c : Config} {t : Nat} {a : Ip6} {ev : Event}
     (router : Option Ip6) (h : n.passesRouter c.resolutionOwedUp a ev = false) :
-    n.afterNud c t a ev router = n.applyNud c.resolutionOwedUp c.unreachableMs t a ev := by
+    n.afterNud c t a ev router = n.applyNud c.resolutionOwedUp t a ev := by
   simp [NdState.afterNud, NdState.passedNud, h]
 
 /-- A neighbor timer that fails no address resolution passes over no router. -/
@@ -184,10 +184,10 @@ changed. -/
 theorem NdState.afterNud_eq (n : NdState) (c : Config) (t : Nat) (a : Ip6) (ev : Event)
     (router : Option Ip6) :
     ∃ k o r, n.afterNud c t a ev router =
-      { n.applyNud c.resolutionOwedUp c.unreachableMs t a ev with
+      { n.applyNud c.resolutionOwedUp t a ev with
         routerNext := k, owedUp := o, routerTold := r } := by
   have passed : ∃ k, n.passedNud c t a ev =
-      { n.applyNud c.resolutionOwedUp c.unreachableMs t a ev with routerNext := k } := by
+      { n.applyNud c.resolutionOwedUp t a ev with routerNext := k } := by
     simp only [NdState.passedNud]
     split
     · exact ⟨_, rfl⟩
@@ -208,10 +208,10 @@ theorem nudStep_not_removeRouter (e : Option Entry) (ev : Event) :
   split <;> repeat' (first | rfl | split)
 
 /-- A neighbor timer keeps the Default Router List and its places. -/
-theorem NdState.applyNud_routers (n : NdState) (cap : Option Nat) (hold t : Nat) (a : Ip6)
+theorem NdState.applyNud_routers (n : NdState) (cap : Option Nat) (t : Nat) (a : Ip6)
     (ev : Event) :
-    (n.applyNud cap hold t a ev).routers = n.routers ∧
-      (n.applyNud cap hold t a ev).routerPlaces = n.routerPlaces := by
+    (n.applyNud cap t a ev).routers = n.routers ∧
+      (n.applyNud cap t a ev).routerPlaces = n.routerPlaces := by
   have keep : Action.removeRouter ∉ (nudStep (n.cache a) ev).2 := by
     simpa [List.contains_iff_mem] using nudStep_not_removeRouter (n.cache a) ev
   unfold NdState.applyNud
@@ -223,7 +223,7 @@ theorem NdState.applyNud_routers (n : NdState) (cap : Option Nat) (hold t : Nat)
 /-- Passing over a router keeps the Default Router List and its places. -/
 theorem NdState.passedNud_routers (n : NdState) (c : Config) (t : Nat) (a : Ip6) (ev : Event) :
     (n.passedNud c t a ev).routers = n.routers ∧ (n.passedNud c t a ev).routerPlaces = n.routerPlaces := by
-  have keep := n.applyNud_routers c.resolutionOwedUp c.unreachableMs t a ev
+  have keep := n.applyNud_routers c.resolutionOwedUp t a ev
   unfold NdState.passedNud
   dsimp only
   split
@@ -234,8 +234,8 @@ theorem NdState.passedNud_routers (n : NdState) (c : Config) (t : Nat) (a : Ip6)
 theorem NdState.afterNud_owedUp_length (n : NdState) (c : Config) (t : Nat) (a : Ip6) (ev : Event)
     (router : Option Ip6) :
     (n.afterNud c t a ev router).owedUp.length ≤
-      (n.applyNud c.resolutionOwedUp c.unreachableMs t a ev).owedUp.length + 1 := by
-  have passed : (n.passedNud c t a ev).owedUp = (n.applyNud c.resolutionOwedUp c.unreachableMs t a ev).owedUp := by
+      (n.applyNud c.resolutionOwedUp t a ev).owedUp.length + 1 := by
+  have passed : (n.passedNud c t a ev).owedUp = (n.applyNud c.resolutionOwedUp t a ev).owedUp := by
     unfold NdState.passedNud
     dsimp only
     split <;> rfl
@@ -250,9 +250,9 @@ theorem NdState.afterNud_owedUp_length (n : NdState) (c : Config) (t : Nat) (a :
 /-- A neighbor timer owes IP at least what `applyNud` owes. -/
 theorem NdState.applyNud_owedUp_le_afterNud (n : NdState) (c : Config) (t : Nat) (a : Ip6)
     (ev : Event) (router : Option Ip6) :
-    (n.applyNud c.resolutionOwedUp c.unreachableMs t a ev).owedUp.length ≤
+    (n.applyNud c.resolutionOwedUp t a ev).owedUp.length ≤
       (n.afterNud c t a ev router).owedUp.length := by
-  have passed : (n.passedNud c t a ev).owedUp = (n.applyNud c.resolutionOwedUp c.unreachableMs t a ev).owedUp := by
+  have passed : (n.passedNud c t a ev).owedUp = (n.applyNud c.resolutionOwedUp t a ev).owedUp := by
     unfold NdState.passedNud
     dsimp only
     split <;> rfl

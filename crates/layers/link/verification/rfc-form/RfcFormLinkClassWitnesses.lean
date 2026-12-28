@@ -114,7 +114,7 @@ private def ndAfterExhaustion (missed : Bool) : State :=
 
 private theorem nd_exhaustion_facts (missed : Bool) :
     (ndAfterExhaustion missed).nd.cache yLl = none ∧
-    (ndAfterExhaustion missed).nd.failedUntil yLl = some 6000 ∧
+    (ndAfterExhaustion missed).nd.failedUntil yLl = some 3001 ∧
     (ndAfterExhaustion missed).nd.owedUp = [.unreachable yLl.toList true] ∧
     (ndAfterExhaustion missed).nd.assigned xLl = true ∧
     (ndAfterExhaustion missed).nd.test xLl = none := by
@@ -136,8 +136,8 @@ theorem nd_exhaustion_starts_cooldown :
       fun h => by simp [NdState.passesRouter, ndBeforeExhaustion, withEntry, State.initial] at h, rfl⟩
     all_goals simp [ndBeforeExhaustion, withEntry, State.initial, TimerAfter, Checks.x]
   · refine ⟨Or.inr (Or.inr (Or.inr ⟨rfl, yLl, rfl, by decide +kernel, ?_⟩)), rfl⟩
-    refine Or.inr (Or.inr ⟨by simp [cache], Or.inr ⟨cache, 6000, deadline, ?_⟩⟩)
-    change 3000 < 6000
+    refine Or.inr (Or.inr ⟨by simp [cache], Or.inr ⟨cache, 3001, deadline, ?_⟩⟩)
+    change 3000 < 3001
     decide
 
 private theorem nd_refusal_requires_cooldown (c : Config) (q : State) (source : q.nd.assigned xLl = true)
@@ -161,18 +161,18 @@ private theorem nd_refusal_requires_cooldown (c : Config) (q : State) (source : 
 /-- The deadline stops justifying refusal at expiry, and no new request is
 admitted while the deadline is live. -/
 theorem nd_cooldown_expires (missed : Bool) :
-    (∀ q', ¬ Step Checks.x (ndAfterExhaustion missed) (.resolve 5999 yLl) q') ∧
-    ¬ SendRefusable Checks.x ((ndAfterExhaustion missed).at 6000)
+    (∀ q', ¬ Step Checks.x (ndAfterExhaustion missed) (.resolve 3000 yLl) q') ∧
+    ¬ SendRefusable Checks.x ((ndAfterExhaustion missed).at 3001)
       yLl.toList 64 .localNetwork := by
   obtain ⟨-, deadline, -, assigned, -⟩ := nd_exhaustion_facts missed
   refine ⟨?_, nd_refusal_requires_cooldown Checks.x _ assigned rfl ?_⟩
   · intro q' step
-    exact step.2.2.2.2.1 ⟨6000, deadline, by decide⟩
+    exact step.2.2.2.2.1 ⟨3001, deadline, by decide⟩
   · rintro ⟨expiry, date, later⟩
     change (ndAfterExhaustion missed).nd.failedUntil yLl = some expiry at date
     rw [deadline] at date
     obtain rfl := Option.some.inj date
-    exact (Nat.lt_irrefl 6000) later
+    exact (Nat.lt_irrefl 3001) later
 
 /-- A listed router took the place of the resolution of `yLl`, and these reports are owed to IP. -/
 private def placeTaken (owed : List Up) : State :=
@@ -193,7 +193,7 @@ theorem no_resolution_beside_its_failure :
 theorem nd_exhaustion_waits_for_a_notice_slot :
     let n := { ndBeforeExhaustion.nd with
       owedUp := List.replicate 16 (.report (.assigned xLl.toList)) }
-    n.applyNud (some 16) 3000 3000 yLl (.retransTimeout 3) = n := by
+    n.applyNud (some 16) 3000 yLl (.retransTimeout 3) = n := by
   dsimp only
   simp [ndBeforeExhaustion, withEntry, NdState.applyNud, nudStep, maxMulticastSolicit, State.initial]
 
@@ -201,37 +201,37 @@ theorem nd_exhaustion_waits_for_a_notice_slot :
 no effect on entries in the INCOMPLETE state (e.g., for which no link-layer address is cached)" (RFC 4861 section
 7.3.3). -/
 theorem nd_confirmation_keeps_cooldown (missed : Bool) :
-    ∃ q', Step Checks.x (ndAfterExhaustion missed) (.confirm 3001 ⟨yLl.toList⟩) q' ∧
-      q'.nd.failedUntil yLl = some 6000 ∧
+    ∃ q', Step Checks.x (ndAfterExhaustion missed) (.confirm 3000 ⟨yLl.toList⟩) q' ∧
+      q'.nd.failedUntil yLl = some 3001 ∧
       SendRefusable Checks.x q' yLl.toList 64 .localNetwork := by
   let q := ndAfterExhaustion missed
   obtain ⟨cache, deadline, -⟩ := nd_exhaustion_facts missed
-  obtain ⟨m, hm⟩ := exists_missedAt Checks.x q.nd 3001
-  let q' := { q.at 3001 with nd :=
-    { (q.nd.setObservedEntry 3001 yLl none false).act yLl [] with missedDeadline := m } }
-  have kept : q'.nd.failedUntil yLl = some 6000 := by
+  obtain ⟨m, hm⟩ := exists_missedAt Checks.x q.nd 3000
+  let q' := { q.at 3000 with nd :=
+    { (q.nd.setObservedEntry 3000 yLl none false).act yLl [] with missedDeadline := m } }
+  have kept : q'.nd.failedUntil yLl = some 3001 := by
     simpa [q', NdState.setObservedEntry, NdState.setEntry, NdState.act] using deadline
   have absent : q'.nd.cache yLl = none := by
     simp [q', NdState.setObservedEntry, NdState.setEntry, NdState.act]
-  refine ⟨q', ⟨by change 3000 ≤ 3001; decide, m, hm, Or.inl ⟨yLl, rfl, ?_⟩⟩, kept, ?_⟩
+  refine ⟨q', ⟨by change 3000 ≤ 3000; decide, m, hm, Or.inl ⟨yLl, rfl, ?_⟩⟩, kept, ?_⟩
   · simp [q', q, cache, Confirm.event, nudStep]
   · refine Or.inr (Or.inr (Or.inr ⟨rfl, yLl, rfl, by decide +kernel, ?_⟩))
-    refine Or.inr (Or.inr ⟨by simp [absent], Or.inr ⟨absent, 6000, kept, ?_⟩⟩)
-    change 3001 < 6000
+    refine Or.inr (Or.inr ⟨by simp [absent], Or.inr ⟨absent, 3001, kept, ?_⟩⟩)
+    change 3000 < 3001
     decide
 
 /-- A solicitation that carries the neighbor's link-layer address leaves an entry (RFC 4861 section 7.2.3), which ends
 the failure of the lookup before its deadline: a send is not refused any more. -/
 theorem nd_solicitation_ends_cooldown (missed : Bool) :
-    ∃ n', Accepts Checks.x (ndAfterExhaustion missed).nd 3001 nsIp nsWire (.ns xLl) Checks.nsOptions n' ∧
+    ∃ n', Accepts Checks.x (ndAfterExhaustion missed).nd 3000 nsIp nsWire (.ns xLl) Checks.nsOptions n' ∧
       n'.failedUntil yLl = none ∧
-      ¬ SendRefusable Checks.x { (ndAfterExhaustion missed).at 3001 with nd := n' } yLl.toList 64 .localNetwork := by
+      ¬ SendRefusable Checks.x { (ndAfterExhaustion missed).at 3000 with nd := n' } yLl.toList 64 .localNetwork := by
   let n := (ndAfterExhaustion missed).nd
   obtain ⟨cache, -, -, assigned, untested⟩ := nd_exhaustion_facts missed
   have learned : nsLearn yLl (slla Checks.nsOptions) (n.cache yLl) = some ⟨.stale, some yMac, false⟩ := by
     rw [show n.cache yLl = none from cache]; decide +kernel
-  let n' : NdState := { n.setObservedEntry 3001 yLl (nsLearn yLl (slla Checks.nsOptions) (n.cache yLl)) false with
-    owedNa := n.owedNa ++ [⟨3001, nsIp, nsWire, xLl, none⟩] }
+  let n' : NdState := { n.setObservedEntry 3000 yLl (nsLearn yLl (slla Checks.nsOptions) (n.cache yLl)) false with
+    owedNa := n.owedNa ++ [⟨3000, nsIp, nsWire, xLl, none⟩] }
   have cleared : n'.failedUntil yLl = none := by simp [n', NdState.setObservedEntry, learned]
   refine ⟨n', ?_, cleared, nd_refusal_requires_cooldown Checks.x _ assigned rfl ?_⟩
   · simp only [Accepts, NdState.WithObservation, NdState.observe, untested, assigned, Checks.x,

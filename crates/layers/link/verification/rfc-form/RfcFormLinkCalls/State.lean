@@ -115,8 +115,8 @@ structure Config where
   maxResolutionOwedUp : Option Nat := none
   /-- Whether finite address lifetimes on `AddressRequest.install` are supported. -/
   supportsLifetimes : Bool := true
-  /-- How long (milliseconds) a neighbour whose address resolution failed
-  stays failed, IPv4 and IPv6 alike. -/
+  /-- How long (milliseconds) an IPv4 neighbour whose address resolution failed
+  stays failed. -/
   unreachableMs : Nat := 3000
   /-- Whether unicast solicited Neighbor Advertisements require a known link
   address (Source Link-Layer Address option or resolved Neighbor Cache entry)
@@ -590,8 +590,12 @@ def EvictClaim.Allowed (n : NdState) (victim : Ip6) : EvictClaim → Prop
   | .router requester => requester ≠ victim ∧ (n.routers requester).isSome = true
 
 /-- Apply the result of a neighbor timer. A terminal completion takes place
-when its unreachable notice can be queued with the other reports. -/
-def NdState.applyNud (n : NdState) (cap : Option Nat) (hold : Nat) (t : Nat) (a : Ip6) (ev : Event) :
+when its unreachable notice can be queued with the other reports. The failure
+lasts for the millisecond `t`, in which what waited is refused: "If address
+resolution fails, the entry SHOULD be deleted, so that subsequent traffic to
+that neighbor invokes the next-hop determination procedure again" (RFC 4861
+section 7.3.3). -/
+def NdState.applyNud (n : NdState) (cap : Option Nat) (t : Nat) (a : Ip6) (ev : Event) :
     NdState :=
   let result := nudStep (n.cache a) ev
   let failed := result.2.contains .addressUnreachable
@@ -603,7 +607,7 @@ def NdState.applyNud (n : NdState) (cap : Option Nat) (hold : Nat) (t : Nat) (a 
       | _ => updated
     if failed then
       { timed with failedUntil := fun x =>
-          if x = a then some (min (2 ^ 64 - 2) (t + hold)) else timed.failedUntil x }
+          if x = a then some (min (2 ^ 64 - 2) (t + 1)) else timed.failedUntil x }
     else timed
 
 /-- Whether neighbor `a`'s timer `ev` ends its address resolution in failure
@@ -620,7 +624,7 @@ def NdState.passesRouter (n : NdState) (cap : Option Nat) (a : Ip6) (ev : Event)
 timer fails the address resolution of a listed router (`passesRouter`),
 selection in turn starts after it (`Host.passOver`). -/
 def NdState.passedNud (n : NdState) (c : Config) (t : Nat) (a : Ip6) (ev : Event) : NdState :=
-  let n₁ := n.applyNud c.resolutionOwedUp c.unreachableMs t a ev
+  let n₁ := n.applyNud c.resolutionOwedUp t a ev
   if n.passesRouter c.resolutionOwedUp a ev = true then
     { n₁ with routerNext := passOver n₁.routerPlaces n₁.routerNext a }
   else n₁

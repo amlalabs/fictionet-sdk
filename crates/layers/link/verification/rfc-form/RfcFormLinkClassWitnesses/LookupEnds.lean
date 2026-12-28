@@ -99,7 +99,7 @@ theorem AskedOnce.step {e : Ev} (asked : AskedOnce a q) (between : BetweenFrames
       rcases which with rfl | rfl | ⟨rfl, -⟩ <;>
         simp [Host.nudStep, found, waits, once, Host.maxMulticastSolicit]
     have stays : q.nd.passesRouter c.resolutionOwedUp a ev = false := by simp [NdState.passesRouter, result, quiet]
-    have after : q.nd.afterNud c t a ev router = q.nd.applyNud c.resolutionOwedUp c.unreachableMs t a ev := by
+    have after : q.nd.afterNud c t a ev router = q.nd.applyNud c.resolutionOwedUp t a ev := by
       simp [NdState.afterNud, NdState.passedNud, stays]
     rw [after]
     simp only [NdState.applyNud, result, quiet, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,

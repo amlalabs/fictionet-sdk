@@ -128,7 +128,7 @@ theorem resolution_reserve_preserves_fifo :
     { ndBase with
       since := fun a => if a = yLl then 3000 else ndBase.since a
       failedUntil := fun a =>
-        if a = yLl then some (min (2 ^ 64 - 2) (3000 + 3000)) else ndBase.failedUntil a
+        if a = yLl then some (min (2 ^ 64 - 2) (3000 + 1)) else ndBase.failedUntil a
       missedDeadline := missed } }
   let arpDone := { ndDone with
     failed4 := [(xIp, 6000)]
