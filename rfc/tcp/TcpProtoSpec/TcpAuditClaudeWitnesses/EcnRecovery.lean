@@ -230,7 +230,7 @@ theorem claude_m9_neg :
     ¬ TimerManagedOk rtoStd agreed m9NegBranchB ∧
     ¬ EceTimerOk rtoStd agreed m9NegEceEarly := by
   refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
-  · rcases h.1 6 5100 rfl with ⟨_, k, e, hki, hk, hqual, hdisq, htime⟩ | ⟨k, x, m, c, hki, hk, _, hece, _⟩
+  · rcases h.1 6 5100 rfl with ⟨_, k, e, hki, hk, hqual, hdisq, htime⟩ | ⟨_, k, x, m, c, hki, hk, _, hece, _⟩
     · rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with
         rfl | rfl | rfl | rfl | rfl | rfl <;>
         (dsimp only [m9NegBranchA] at hk; cases hk)
@@ -245,7 +245,7 @@ theorem claude_m9_neg :
         (dsimp only [m9NegBranchA] at hk; try cases hk)
       · exact absurd hece (by decide +kernel)
       · exact absurd hece (by decide +kernel)
-  · rcases h.1 7 1020 rfl with ⟨hout, _⟩ | ⟨k, x, m, c, hki, hk, _, hece, hecn, _, _, hdisq, _⟩
+  · rcases h.1 7 1020 rfl with ⟨hout, _⟩ | ⟨_, k, x, m, c, hki, hk, _, hece, hecn, _, _, hdisq, _⟩
     · exact absurd (by decide +kernel) hout
     · rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 by omega) with
         rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>

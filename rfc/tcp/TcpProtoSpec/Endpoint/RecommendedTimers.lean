@@ -132,7 +132,9 @@ timer backoff: the timer expires either (a) with data outstanding, at least one
 current RTO after it was last started on a non-empty segment (`0 < segLen`),
 restarted on an advancing ACK (using post-`.rtt` RTO), or backed off on an
 earlier expiry; or (b) to pace new data after a processed `ECE = 1` ACK at
-`cwnd ≤ smss` (RFC 3168 §6.1.2), at least one current RTO after that ACK. The
+`cwnd ≤ smss` (RFC 3168 §6.1.2), at least one current RTO after that ACK, with
+nothing outstanding or put off by the layer below. The end of that pause while
+a segment or a probe is put off is `.ecnHoldReleased`, which is no timeout. The
 first non-empty segment after an expiry starts at `SND.UNA`. -/
 def TimerManagedOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   (∀ i (t : Nat), tr[i]? = some (.timerExpired t) →
@@ -156,7 +158,7 @@ def TimerManagedOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : P
            | .timerExpired _ => true
            | _ => false) = false) ∧
         (e.time : Rat) + rtoAtReaction p a tr k ≤ (t : Rat)) ∨
-    (∃ k x m c, k < i ∧ tr[k]? = some (.received x m) ∧
+    (earliestRtoPosition a (tr.take i) = none ∧ ∃ k x m c, k < i ∧ tr[k]? = some (.received x m) ∧
       x.d.action = .process ∧ x.seg.header.flags.ece = true ∧
       ecnMayMark (proj (tr.take k)) = true ∧
       congestionNow (tr.take k) = some c ∧ c.cwnd ≤ c.smss ∧

@@ -716,7 +716,7 @@ theorem r3_c8_pos :
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       (dsimp only [r3c8PosTr] at hi; try cases hi)
     right
-    refine ⟨5, r3c8EceAll, rMore, r3c3CwndOne, by omega, rfl, rfl, rfl, by decide +kernel,
+    refine ⟨by decide +kernel, 5, r3c8EceAll, rMore, r3c3CwndOne, by omega, rfl, rfl, rfl, by decide +kernel,
       rfl, by decide +kernel, ?_, by decide +kernel⟩
     intro j hj1 hj2 _ _
     omega

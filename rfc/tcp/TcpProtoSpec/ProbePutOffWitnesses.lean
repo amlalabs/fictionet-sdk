@@ -40,6 +40,31 @@ theorem pause_is_not_counted : ∀ before ∈ [[], [putOff 14]],
     windowProbes agreed (waits before (empty 3015) ++ [.timerExpired 3500]) = (1, 1, some 1015) := by
   decide +kernel
 
+/-- `cwnd` is one segment, and an ECN-Echo ACK with the window `window` starts the pause of one RTO at 20 ms. The layer
+below puts text off at 500 ms. This host takes the end of the pause for a timeout of it. -/
+def pauseTaken (window : UInt16) : List (Entry Unit) :=
+  r3c8PosTr.take 5 ++ [.received (mkRx 20 5001 1005 fAckEce 5001 (window := window)) rMore,
+    .user 100 (.send [1, 2, 3, 4, 5] false false), .lowerDeferred 500 1005 false, .timerExpired 1020]
+
+/-- It would reach R1 and R2 one timeout early, for a probe as for text put off in an open window. -/
+theorem pause_would_count :
+    (windowProbes agreed (pauseTaken 0)).2.1 = 1 ∧ retransmissionTimeouts agreed (pauseTaken 65535) 1005 = 1 := by
+  decide +kernel
+
+/-- It is refused: the timeout comes less than one RTO after the text was put off, and the end of the pause is
+`.ecnHoldReleased` then. -/
+theorem pause_taken_refused : ∀ window ∈ [0, 65535], ¬ TimerManagedOk rtoStd agreed (pauseTaken window) := by
+  intro window among managed
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at among
+  rcases managed.1 8 1020 rfl with ⟨_, k, e, before, at_, _, last, rto⟩ | ⟨none_, _⟩
+  · obtain rfl : k = 7 := by
+      by_contra other
+      have started := last 7 (by omega) (by decide) _ rfl
+      rcases among with rfl | rfl <;> revert started <;> decide +kernel
+    cases at_
+    rcases among with rfl | rfl <;> revert rto <;> decide +kernel
+  · rcases among with rfl | rfl <;> revert none_ <;> decide +kernel
+
 /-- While the link takes no probe the timer of the probes, which also runs, counts nothing. -/
 theorem one_timer_counts :
     windowProbes agreed (waits [] (.probeExpired 2500)) = (0, 1, some 1015) := by
