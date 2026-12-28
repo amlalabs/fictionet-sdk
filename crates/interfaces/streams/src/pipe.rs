@@ -46,7 +46,7 @@ pub enum Life {
 }
 
 /// Whether a direction ended, as STATUS reads it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum Ending {
     /// The writer may send more.
     Open,
@@ -55,7 +55,7 @@ pub enum Ending {
 }
 
 /// STATUS's answer on one end.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Status {
     /// Octets ready to read at this end.
     pub ready: u64,
@@ -76,7 +76,7 @@ impl Ends for Status {
 }
 
 /// Why a call was not carried out.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum Error {
     /// The stream was aborted: the slot names no stream.
     Gone,

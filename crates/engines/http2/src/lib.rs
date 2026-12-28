@@ -109,7 +109,7 @@ impl Role {
 }
 
 /// RFC 9113 section 7. Unknown codes keep their value.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum ErrorCode {
     NoError,
     ProtocolError,
@@ -141,7 +141,7 @@ impl ErrorCode {
 
 /// RFC 9113 section 6.5.2: the values one endpoint has set, the spec's
 /// `Settings`. `None` is the initial unlimited value.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Settings {
     pub header_table_size: u32,
     pub enable_push: bool,
@@ -198,6 +198,7 @@ pub struct Config<B> {
 /// A queued transmission (`Interface.Transmission`). Frames keep their
 /// numbers; content stays in the caller's buffers, each with the number of
 /// octets it holds.
+#[derive(Debug)]
 pub enum Transmission<B> {
     /// SETTINGS carrying the entries of these values (`Entries`).
     Settings(Settings),
@@ -333,7 +334,7 @@ fn entry_count(role: Role, values: &Settings) -> u64 {
 
 /// RFC 9113 sections 5.4, 6.1, 6.6 and 8.1: why a field block was not
 /// delivered (`FieldRejection`).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum Rejection {
     Malformed,
     IgnoredAfterGoaway,
@@ -347,7 +348,7 @@ pub enum Rejection {
 /// lengths in the field ring and its name and value octets in the octet
 /// ring; `content` counts content octets; SETTINGS entries take six octets
 /// each; the streams of `TransportLost` are in the identifier ring.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum Event {
     Request {
         stream: u32,
@@ -411,7 +412,7 @@ pub enum Event {
 }
 
 /// The lengths of one field a notice carries.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct FieldLengths {
     pub name: u32,
     pub value: u32,

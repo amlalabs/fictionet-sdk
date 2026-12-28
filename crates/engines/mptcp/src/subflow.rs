@@ -24,6 +24,7 @@ pub struct Frame {
 }
 
 /// The accepted arrival's subflow coordinates for MPTCP.
+#[derive(Debug)]
 pub struct Coordinates {
     /// Sequence offset from the opening peer SYN.
     pub seq: u128,
@@ -93,6 +94,7 @@ pub struct Counters {
 }
 
 /// A TCP progress report in MPTCP's subflow coordinates.
+#[derive(Debug)]
 pub struct Progress {
     /// Oldest unacknowledged position relative to the local SYN.
     pub acknowledged: u64,

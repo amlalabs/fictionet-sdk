@@ -2,6 +2,7 @@
 //! QUIC packet numbers use a separate bounded space and never wrap.
 
 /// Serial order is undefined for values exactly half a cycle apart.
+#[derive(Debug)]
 pub enum Comparison {
     /// `first` comes before `last`: `last` is less than half a cycle ahead.
     Less,

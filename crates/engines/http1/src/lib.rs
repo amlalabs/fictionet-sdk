@@ -126,7 +126,7 @@ pub struct Config {
 }
 
 /// A diagnosis (`Error`; RFC 9112 2.2 to 8).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum Error {
     /// The message has invalid HTTP syntax.
     Malformed,
@@ -167,7 +167,7 @@ pub enum Error {
 /// Why a command the engine pulled was not carried out
 /// (`Submission.invalid`, `Submission.closed`). A command the engine has no
 /// room for is not pulled at all (`Submission.busy`; see `Http1::admits`).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum Refusal {
     /// No rule allows it in this state, or the encoder refused the message.
     Invalid,
@@ -178,6 +178,7 @@ pub enum Refusal {
 /// What the application gets (`UserOut`). A head is read through the
 /// engine (`request`, `response`, `field`, `octets`) after its event is
 /// pulled and before the next step.
+#[derive(Debug)]
 pub enum Event<B> {
     /// Request `number` arrived; its head is the engine's current head.
     RequestHead {
@@ -348,7 +349,7 @@ pub enum Command<B, H> {
 }
 
 /// Whether the engine takes the next command now (`Submission`).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum Admission {
     /// It is pulled and carried out, or answered `Refusal::Invalid`.
     Ready,

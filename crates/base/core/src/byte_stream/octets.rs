@@ -11,7 +11,7 @@ pub const SHORT: usize = 64;
 /// A machine with no buffer of its
 /// own sends its short runs in these: HTTP/1 a chunk-size line, the CRLF
 /// after a chunk, the last chunk, a 100 response and an error response.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Short {
     len: usize,
     octets: [u8; SHORT],
@@ -89,7 +89,7 @@ impl Short {
 /// Octets in an item: a range of a buffer `B`, or a `Short`. `B` is the
 /// world's buffer handle, as in the UDP engine: cloning it gives a second
 /// owner of the same octets and copies none.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum Octets<B> {
     /// A range of a buffer the world made, sharing that buffer.
     Range(Piece<B>),

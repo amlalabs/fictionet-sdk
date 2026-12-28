@@ -141,6 +141,7 @@ pub enum Asked {
 
 /// A call of the user on a binding, a connection or UDP,
 /// `Sockets.Command`.
+#[derive(Debug)]
 pub enum Command<D, X, T> {
     /// `accept`: take the binding's oldest opened connection, now or when
     /// one opens. Answered with [`Event::Accepted`].
@@ -188,6 +189,7 @@ pub enum Command<D, X, T> {
 }
 
 /// What the socket layer tells the user, `Sockets.Event`.
+#[derive(Debug)]
 pub enum Event<P, F, D, M, I, X, T, R, C> {
     /// `bound`: the name of a binding, the answer to [`Opening::Bind`].
     Bound {

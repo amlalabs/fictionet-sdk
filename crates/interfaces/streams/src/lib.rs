@@ -62,6 +62,7 @@ pub trait Endpoint {
 }
 
 /// A call on one stream, RFC 9293 3.9.1's, `ByteStream.Many.Call`.
+#[derive(Debug)]
 pub enum Call<X> {
     /// `send`: SEND of the first `count` octets of the free room of the
     /// stream's send buffer, which the caller wrote there, with SEND's
@@ -89,6 +90,7 @@ pub enum Call<X> {
 }
 
 /// What the provider tells of one stream, `ByteStream.Many.Notice`.
+#[derive(Debug)]
 pub enum Notice<R, C> {
     /// `readable`: `ready` octets are ready to read where they sit in the
     /// stream's receive buffer (RFC 9293 3.9.1.3, RECEIVE's byte count).
@@ -176,6 +178,7 @@ pub enum Command<S, X, T> {
 }
 
 /// An event from the provider, `ByteStream.Many.Event`.
+#[derive(Debug)]
 pub enum Event<S, P, F, I, R, C> {
     /// `named`: the answer to an `open` or `listen`: the slot the provider
     /// made for it, "-> local connection name" (RFC 9293 3.9.1.1). Opens
@@ -282,6 +285,7 @@ pub trait InPlace<S> {
 }
 
 /// What the provider did with a call made on a slot at once ([`Calls`]).
+#[derive(Debug)]
 pub enum Called<T, C> {
     /// The stream took it. What it tells of it comes up as its events, in
     /// order with the rest ([`Event::Stream`]).

@@ -284,6 +284,7 @@ pub fn select_tcp<const N: usize>(available: &Table<TcpSample, (), N>) -> Option
 }
 
 /// A retransmission deadline or the connection's earlier lifetime deadline.
+#[derive(Debug)]
 pub enum TimerOutcome {
     /// The retransmission timer fires at this time, before the idle deadline.
     Deadline(u64),

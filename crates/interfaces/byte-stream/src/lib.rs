@@ -32,7 +32,7 @@ pub use buffers::Buffers;
 use fictionet_core::byte_stream::octets::Octets;
 
 /// How the receiving direction ended.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum ReceiveEnd {
     /// TCP FIN, QUIC FIN after all bytes, or authenticated TLS `close_notify`.
     Normal,
@@ -41,7 +41,7 @@ pub enum ReceiveEnd {
 }
 
 /// The provider's transport error code.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Failure {
     /// The code; the provider gives it its meaning.
     pub code: u64,
@@ -63,6 +63,7 @@ pub enum Control {
 }
 
 /// Ordered input from the user. A refused direct call returns this owner.
+#[derive(Debug)]
 pub enum Command<B> {
     /// A nonempty range within the joint segment and backing limits.
     Write {
@@ -78,6 +79,7 @@ pub enum Command<B> {
 }
 
 /// Output to the user. There are no buffer identifiers or release messages.
+#[derive(Debug)]
 pub enum Event<B> {
     /// Received octets in order. The next owner accounts for their storage.
     Data {

@@ -115,6 +115,7 @@ pub fn standalone_fin(dsn: u64, data_ack: Option<Sequence>, mode: ChecksumMode) 
 }
 
 /// Result of lifting a decoded mapping and checking its DSS checksum.
+#[derive(Debug)]
 pub enum CheckedMapping {
     /// The lifted sequence precedes the connection's IDSN.
     BeforeOrigin,

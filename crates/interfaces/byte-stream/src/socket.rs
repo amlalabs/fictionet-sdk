@@ -14,7 +14,7 @@ use crate::{Buffers, Command, Control, Event, Failure, ReceiveEnd};
 use fictionet_core::byte_stream::octets::Octets;
 
 /// Result of pulling received octets from a TCP socket into a caller buffer.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecvOutcome {
     /// Copied `n` octets (`n > 0`) into the prefix of the buffer.
     Data(usize),
@@ -27,7 +27,7 @@ pub enum RecvOutcome {
 }
 
 /// Result of pushing outgoing octets into a TCP socket's send buffer.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SendOutcome {
     /// Accepted `n` octets (`n > 0`) from the prefix of the slice.
     Sent(usize),

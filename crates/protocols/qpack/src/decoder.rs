@@ -916,7 +916,7 @@ pub enum Outcome {
 /// One encoder instruction with the octets `Decoder::read` read it from.
 /// Only `read` makes one, so the instruction's string positions always name
 /// those octets.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct ParsedInstruction<'a> {
     bytes: &'a [u8],
     instruction: Instruction,
