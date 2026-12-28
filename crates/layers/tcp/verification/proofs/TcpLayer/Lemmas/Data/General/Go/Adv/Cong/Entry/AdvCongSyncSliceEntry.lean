@@ -224,7 +224,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
       x, xuna, xmax, xsk, f3, entry_sec f1 tail hentered branch', r9, r10, r12 rfl, r13⟩
   by_cases hE : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
   · obtain ⟨ce, x, d, frame, -, round, xcong, xcold, xuna, xmax, -, xsk, tail, branch, -, xfin, -⟩ :=
-      TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ adv_ack_congestion_cases_ece lwE hsacked hlim hwfc
+      TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ adv_ack_congestion_cases_ece lwE (Nat.le_of_lt hiu) hsacked hlim hwfc
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hE.1 hE.2
     obtain ⟨m1, m2, -⟩ := frame
     have branch' : d.congestion = x.congestion ∨ _ := branch.imp (fun ⟨_, _, h⟩ => by rw [h]) id
@@ -248,7 +248,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
         · rfl
         · exact absurd ⟨hk, h2⟩ hE
     obtain ⟨_, _, r, cg, x, d, step, xcong, xcold, -, xuna, xmax, -, xsk, tail, branch, -, -, -, -, xfin⟩ :=
-      TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ adv_ack_congestion_cases_cc lwE hsacked hlim hmss
+      TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ adv_ack_congestion_cases_cc lwE (Nat.le_of_lt hiu) hsacked hlim hmss
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hnoece hcms
     have shape : cg.mss = c.congestion.mss ∧ cg.recover = c.congestion.recover ∧
         cg.recovery = .None ∧ cg.duplicate_acks = 0#u64 ∧
@@ -312,7 +312,7 @@ theorem adv_entry_epoch_off (lwE : PoolProofs.Lawful eR eM)
     exact (hepo (epoch hact)).2 hf
   by_cases hE : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
   · obtain ⟨_, _, _, -, -, -, -, -, -, -, -, -, -, -, epoch, -⟩ :=
-      adv_ack_congestion_cases_ece lwE hsacked hlim hwfc
+      adv_ack_congestion_cases_ece lwE (Nat.le_of_lt hiu) hsacked hlim hwfc
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hE.1 hE.2
     exact (epoch (fun e => (hepo e).1) hact).2.2 hentered
   · have hnoece : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = false := by
@@ -323,7 +323,7 @@ theorem adv_entry_epoch_off (lwE : PoolProofs.Lawful eR eM)
         · rfl
         · exact absurd ⟨hk, h2⟩ hE
     obtain ⟨_, _, _, cg, x, d, step, xcong, -, -, -, -, -, -, tail, -, -, -, -, epoch, -⟩ :=
-      adv_ack_congestion_cases_cc lwE hsacked hlim hmss
+      adv_ack_congestion_cases_cc lwE (Nat.le_of_lt hiu) hsacked hlim hmss
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hnoece hcms
     have hdx : d.congestion = x.congestion := (epoch (fun e => (hepo e).1) hact).1
     have hcg : cg.recovery = .None := by

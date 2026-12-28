@@ -243,7 +243,7 @@ theorem arrive_ack_with_keeps (x d : conn.Conn B E) (seg : arrive.Seg)
     d.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing ∧
       (st = .Go → d.incarnation.state ≠ .SynReceived) := by
   cases TcpEffect.arrive_ack_with_to_run iR iM eR eM h with
-  | drop _ _ =>
+  | drop _ _ _ =>
     exact ⟨congrArg (·.incarnation.send_cold.crossing) (TcpEffect.dropBadAckRow_frame x seg),
       fun hg => arrive.Step.noConfusion hg⟩
   | reset _ _ _ _ => exact ⟨rfl, fun hg => arrive.Step.noConfusion hg⟩

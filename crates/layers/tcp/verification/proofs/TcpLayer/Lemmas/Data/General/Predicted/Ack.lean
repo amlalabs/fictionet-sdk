@@ -58,7 +58,7 @@ theorem arrive_ack_with_pred_data_eq {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c y : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (off mw p : U64)
-    (hst : c.state = .Established)
+    (hst : c.state = .Established) (synAcked : c.send.iss.val < c.send.una.val)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
     (hlift : seq.lift_seq c.send.una seg.ack = ok c.send.una)
@@ -80,7 +80,7 @@ theorem arrive_ack_with_pred_data_eq {B E : Type}
     (ok_inj ((TcpLayerHas.has_eq seg.flags arrive.SYN).symm.trans hsynbit))).trans hoff
   have hst' : c.incarnation.state = .Established := hst
   have inside : TcpEffect.AckInside c c.send.una :=
-    TcpEffect.AckInside.of_una_le (Nat.le_refl _) ((uscalar_le_iff _ _).mp huna)
+    TcpEffect.AckInside.of_una_le synAcked (Nat.le_refl _) ((uscalar_le_iff _ _).mp huna)
   have fresh : ¬ (c.incarnation.state = conn.State.SynReceived ∧
       c.send.una.val ≤ c.incarnation.send.una.val) := by
     rintro ⟨h, -⟩; rw [hst'] at h; cases h
@@ -126,7 +126,7 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c z y : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (off mw ack p : U64)
-    (hst : c.state = .Established) (hsyn : c.send.una ≠ c.send.iss)
+    (hst : c.state = .Established) (issUna : c.send.iss.val ≤ c.send.una.val) (hsyn : c.send.una ≠ c.send.iss)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
     (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
@@ -152,7 +152,7 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
     (ok_inj ((TcpLayerHas.has_eq seg.flags arrive.SYN).symm.trans hsynbit))).trans hoff
   have hst' : c.incarnation.state = .Established := hst
   have inside : TcpEffect.AckInside c ack :=
-    TcpEffect.AckInside.of_una_le (Nat.le_of_lt ((uscalar_lt_iff _ _).mp hlt)) ((uscalar_le_iff _ _).mp hle)
+    TcpEffect.AckInside.of_advancing issUna ((uscalar_lt_iff _ _).mp hlt) ((uscalar_le_iff _ _).mp hle)
   have fresh : ¬ (c.incarnation.state = conn.State.SynReceived ∧
       ack.val ≤ c.incarnation.send.una.val) := by
     rintro ⟨h, -⟩; rw [hst'] at h; cases h

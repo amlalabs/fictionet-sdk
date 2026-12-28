@@ -239,7 +239,7 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
       (by rw [hostStep.pres.recv]; exact hB)
       (by rw [hostStep.pres.recv]; omega)
       (by rw [hostStep.pres.recv]; exact hW_le)
-      (by rw [hostStep.pres.send]; omega)
+      (by rw [hostStep.pres.send]; exact wf.iss_le_una) (by rw [hostStep.pres.send]; omega)
       (by rw [hostStep.pres.agreed]; exact hsh)
       textLe notDue1 notIdle1 (idle1.trans (idleEq.trans timeout1.symm)) farRto1 keepAlive1
       hostStep.wake_eq

@@ -91,9 +91,7 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
           arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry false true ns = ok afterEntry ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             row1 row1.sacked afterEntry.congestion)) := by
-  have inside : TcpEffect.AckInside c ack := by
-    have : TcpEffect.ackLow c ≤ c.send.una.val := TcpEffect.ackLow_le_una c
-    exact ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
+  have inside : TcpEffect.AckInside c ack := .of_advancing hiu.le hadv hle
   have notSynReceived : c.state ≠ .SynReceived := by rw [hest]; intro h; cases h
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
     rintro ⟨same, _⟩

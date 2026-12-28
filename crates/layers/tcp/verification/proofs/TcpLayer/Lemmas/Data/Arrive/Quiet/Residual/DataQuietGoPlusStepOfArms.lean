@@ -618,7 +618,7 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey d
     (takesTextQuiet : (OtherGoTakesTextQuietStep cookieKey deviceMtu))
     (estEntry : (OtherGoEstAdvEntryStep cookieKey deviceMtu))
     (finWait1Adv : (OtherGoFinWait1AdvStep cookieKey deviceMtu))
-    (fw1IssQuiet : (OtherGoFw1IssQuietStep cookieKey deviceMtu)) (fw1IssAdv : (OtherGoFw1IssAdvStep cookieKey deviceMtu))
+    (fw1IssAdv : (OtherGoFw1IssAdvStep cookieKey deviceMtu))
     (fw1FinAckedMark : (OtherGoFw1FinAckedMarkStep cookieKey deviceMtu))
     (finWaitKept : (OtherGoKeptJoinFw1QuietStep cookieKey deviceMtu))
     (finWait2Kept : (OtherGoKeptJoinFw2Step cookieKey deviceMtu)) (finWaitIss : (OtherGoKeptJoinFw1IssStep cookieKey deviceMtu))
@@ -703,12 +703,6 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey d
   by_cases hfwi : KeptJoinFw1IssSlice laws c c2 c' arv sg ack
   · -- FIN-WAIT-1 at SND.UNA = ISS whose text reaches a retained FIN: `OtherGoKeptJoinFw1IssStep`.
     exact finWaitIss hfwi hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
-      hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-      hrst hsyn hack (FinOk.of_false hfin) hingress hact hgo hrun hlift hsackArg
-      hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
-  by_cases hq5 : Fw1IssQuietSlice laws c c2 c' arv sg ack
-  · -- FIN-WAIT-1 at SND.UNA = ISS, an ACK of nothing new: `OtherGoFw1IssQuietStep`.
-    exact fw1IssQuiet hq5 hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
       hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
       hrst hsyn hack (FinOk.of_false hfin) hingress hact hgo hrun hlift hsackArg
       hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
@@ -871,12 +865,12 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey d
                   (fun _ _ _ ha hn hc => hadv_slice ⟨ha, hn, hc⟩) (fun ⟨_, k, _⟩ => hnoKept k)
                   (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k)
                   (fun hcw => absurd (hest.symm.trans hcw) (by intro h0; cases h0))
-                  hzw hcs htq hce' hfa hq5 ha5 hmk hfwk hfw2k hfwi).elim
+                  hzw hcs htq hce' hfa (open_go_advances env hgo hlift) ha5 hmk hfwk hfw2k hfwi).elim
         · exact (other_go_unreachable hRows hslot env hst estJoinGeom fw1JoinGeom fw2JoinGeom fw1IssJoinGeom hmatch0 hrec.records.2.1.recv_fin_state.2 hseg hsyn hlift hv1 hv2
             (fun _ _ _ ha hn hc => hadv_slice ⟨ha, hn, hc⟩) (fun ⟨_, k, _⟩ => hnoKept k)
             (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k)
             (fun hcw => absurd (hest.symm.trans hcw) (by intro h0; cases h0))
-            hzw hcs htq hce' hfa hq5 ha5 hmk hfwk hfw2k hfwi).elim
+            hzw hcs htq hce' hfa (open_go_advances env hgo hlift) ha5 hmk hfwk hfw2k hfwi).elim
   · by_cases hbq : c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
           TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
           (ack.val < c.send.una.val ∨
@@ -987,7 +981,7 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey d
                 hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
             · exact (other_go_unreachable hRows hslot env hst estJoinGeom fw1JoinGeom fw2JoinGeom fw1IssJoinGeom hmatch0 hrec.records.2.1.recv_fin_state.2 hseg hsyn hlift hv1 hv2
                 (fun hE hacc nk _ _ _ => hbase ⟨hE, hRows.est_recv_fin at_ c hslot hE, nk, hacc⟩)
-                hb1 hb2 hb3 hzw hcs htq hce' hfa hq5 ha5 hmk hfwk hfw2k hfwi).elim
+                hb1 hb2 hb3 hzw hcs htq hce' hfa (open_go_advances env hgo hlift) ha5 hmk hfwk hfw2k hfwi).elim
 
 #print axioms est_same_ack_quiet_no_eceCut_procOut
 #print axioms est_same_ack_third_procOut_from_row

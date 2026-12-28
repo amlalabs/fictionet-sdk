@@ -247,7 +247,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
                 en.val < c.incarnation.recv.edge.val)) ∧ c.incarnation.recv.fin = false then 1 else 0)) := by
   rw [resetStateAfter_eq]
   exact ArriveRfcInternal.arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c'
-    (by cases net <;> exact hdec) hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent h
+    (by cases net <;> exact hdec) hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent hI h
 
 /-- RFC 9293 section 3.10.7.4 with RFC 7323 section 5.3 and RFC 5961, for
 the octets `bytes` that `rfc/tcp` decodes to the segment `s`, decoded by the
@@ -590,16 +590,16 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           omega
         have hverdict : verdict = .accept := (paws_accept_gen ts s tsVal _).mpr ⟨hinW, hno_paws⟩
         have hsr_f : synReceived = false := by simp [synReceived, hst_est]
-        have hack_proc : TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .process := by
+        have hack_proc : TcpProtoSpec.ackAction true synReceived checkUna⟦c, synReceived⟧ nxt reachOf⟦c, synReceived⟧ s.header.ack = .process := by
           rw [hsr_f]
           have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
-          rw [hack, ackAction_sync _ _ _ _ hU hN hN2 (ArriveRfcInternal.reach_lt c hM) hw,
-            ArriveRfcInternal.una_sub_reach c hU hM hsr_f.symm]
+          rw [hack, ArriveRfcInternal.ackAction_row c _ hI hU hN hN2 hM hw hsr_f]
           have hlft : lifted c.incarnation.send.una.val sg.ack.val = c.incarnation.send.una.val := by
             have := at_next c.incarnation.send.una.val sg.ack.val hU hw
             exact this.mpr (by rw [hack_eq, hi7v])
           rw [hlft]
-          simp [hN, TcpEffect.ackLow_le_una c]
+          have inside := TcpEffect.AckInside.of_una_le (hE hst_est) (Nat.le_refl _) hN
+          simp [inside.low, hN]
         -- Trace the fast-path data execution to get c'.incarnation.recv.next.val = c.incarnation.recv.next.val + sg.text.val.
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -664,7 +664,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         · simp only [hf_fin, hearly0, Bool.false_eq_true, false_and, ne_eq, not_true_eq_false,
             or_self, ↓reduceIte, Nat.add_zero, max_self]
           rw [hc'n, hy_eq]
-      · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent h
+      · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent hI h
     · rename_i htext_zero
       have htxt0 : sg.text.val = 0 := by
         have := mt (uscalar_lt_iff 0#usize sg.text).mpr htext_zero
@@ -695,14 +695,13 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
             omega
         have hverdict : verdict = .accept := (paws_accept_gen ts s tsVal _).mpr ⟨hinW, hno_paws⟩
         have hsr_f : synReceived = false := by simp [synReceived, hst_est]
-        have hack_proc : TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .process := by
+        have hack_proc : TcpProtoSpec.ackAction true synReceived checkUna⟦c, synReceived⟧ nxt reachOf⟦c, synReceived⟧ s.header.ack = .process := by
           rw [hsr_f]
           have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
-          rw [hack, ackAction_sync _ _ _ _ hU hN hN2 (ArriveRfcInternal.reach_lt c hM) hw,
-            ArriveRfcInternal.una_sub_reach c hU hM hsr_f.symm]
-          have h1 : TcpEffect.ackLow c ≤ lifted c.incarnation.send.una.val sg.ack.val :=
-            Nat.le_trans (TcpEffect.ackLow_le_una c) huna_lt.le
-          simp [h1, hack_le]
+          rw [hack, ArriveRfcInternal.ackAction_row c _ hI hU hN hN2 hM hw hsr_f]
+          rw [← hack_val] at huna_lt hack_le ⊢
+          have inside := TcpEffect.AckInside.of_una_le (hI.trans_lt huna_lt) huna_lt.le hack_le
+          simp [inside.low, hack_le]
         refine ⟨hpaws_ts,
           fun hv _ _ => absurd hverdict hv,
           fun hr => absurd hr (by simp [hf_rst]),
@@ -713,8 +712,8 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           fun _ _ _ _ hact => by rw [hack_proc] at hact; simp at hact,
           fun _ _ _ _ hsr _ => by rw [hst_est] at hsr; simp at hsr,
           fun _ _ _ _ _ _ _ hsk => by rw [hdl', htxt0] at hsk; omega⟩
-      · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent h
-  · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent h
+      · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent hI h
+  · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent hI h
 
 end TcpLayerArrive
 

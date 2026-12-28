@@ -36,7 +36,6 @@ import TcpLayer.Lemmas.Data.Arrive.OtherGo.Entry
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.FinWait.OtherGoFinWait1AdvStepHolds
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.Fw1.FinAcked
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.Fw1.Iss.Adv
-import TcpLayer.Lemmas.Data.Arrive.OtherGo.Fw1.Iss.Quiet
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.Kept.Geom
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.Wait.Iss.Step
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.Wait.Quiet.OtherGoKeptJoinFw1Quiet
@@ -240,7 +239,6 @@ theorem arriveMatchedLeaves : ArriveMatchedLeaves mem laws config key cookieKey 
       TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds
       TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds
       TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds
-      TcpLayerTopDataArriveOtherGoFw1IssQuiet.otherGoFw1IssQuietStep_holds
       TcpLayerTopDataArriveOtherGoFw1IssAdv.otherGoFw1IssAdvStep_holds
       TcpLayerTopDataArriveOtherGoFw1FinAcked.otherGoFw1FinAckedMarkStep_holds
       TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet.otherGoKeptJoinFw1Quiet

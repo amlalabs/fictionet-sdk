@@ -303,7 +303,7 @@ variable (full : Bool)
 /-- An ACK outside `[ackLow, SND.NXT]` is dropped and answered with an ACK
 unless paced by `invalid_ack_paced` (RFC 9293 §3.10.7.4 fifth check / RFC 5961 §5.2). -/
 theorem arrive_ack_drop (x : conn.Conn B E) (sg : arrive.Seg)
-    (hU2 : x.incarnation.send.una.val < 2 ^ 62)
+    (hU2 : x.incarnation.send.una.val < 2 ^ 62) (room : TcpEffect.IssRoom x)
     (hout : ¬ (TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)) :
     arrive.Conn.arrive_ack_with iR iM eR eM x sg
@@ -311,7 +311,7 @@ theorem arrive_ack_drop (x : conn.Conn B E) (sg : arrive.Seg)
       ok (.Drop, TcpEffect.dropBadAckRow x sg) := by
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
   exact (TcpEffect.arrive_ack_with_effect iR iM eR eM _ _ _ _ _).mpr
-    (.drop hp (fun inside => hout ⟨by rw [← hpv]; exact inside.low, by rw [← hpv]; exact inside.high⟩))
+    (.drop hp (fun inside => hout ⟨by rw [← hpv]; exact inside.low, by rw [← hpv]; exact inside.high⟩) room)
 
 /-- In SYN-RECEIVED an ACK inside `[ackLow, SND.UNA]` (i.e. passing RFC 5961 §5.2 but not
 advancing past SND.UNA) is answered with `<SEQ=SEG.ACK><CTL=RST>`. -/

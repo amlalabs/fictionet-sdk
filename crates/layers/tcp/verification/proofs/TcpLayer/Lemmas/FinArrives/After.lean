@@ -131,7 +131,7 @@ theorem row_takes_fin (laws : TcpStorageLaws mem) {b : conn.Conn Bf Rn}
   refine ⟨offered, next, mask, timers, offeredVal, ?_, taken⟩
   rw [arrive_row_opens_general state idle stamps wake sackLen rst atSeq]
   have general := general_takes_fin bR bM eR eM (c := c) (sg := sg) (bytes := bytes)
-    state idle keepAlive stamps plain.ecn.2.1 sound.unaMax room
+    state idle keepAlive stamps plain.ecn.2.1 (sound.synAcked (Or.inr (Or.inl state))) sound.unaMax room
     (fun zero => by
       have v : b.send.window.val = 0 := by
         show c.incarnation.send.window.val = 0; rw [zero]; rfl

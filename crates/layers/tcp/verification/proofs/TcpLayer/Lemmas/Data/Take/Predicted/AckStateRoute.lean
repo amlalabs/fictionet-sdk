@@ -278,7 +278,7 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
       exact Or.inl ⟨hgo, u, hu, rfl⟩
     · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj (hgen.symm.trans hgen'))
       exact Or.inr ⟨⟨hdrop, rfl⟩, trivial⟩
-  have hstill := ack_state_waited hRows hslot0 (take_window_waited _ _ _ _ hy) hyfin hyst hw hack hlu hack_lt hack_le
+  have hstill := ack_state_waited hRows hslot0 (take_window_waited _ _ _ _ hy) hyfin hyst hw hack hlu hrw.iss_una hack_lt hack_le
   have hwaited : TcpEffect.waitedRow X = X := by
     rcases hX with ⟨-, u, -, rfl⟩ | ⟨⟨-, rfl⟩, -⟩
     · exact owedAfter_waited (TcpLayerTopDataTakePredictedRow.tsAfter_waited hstill _) u

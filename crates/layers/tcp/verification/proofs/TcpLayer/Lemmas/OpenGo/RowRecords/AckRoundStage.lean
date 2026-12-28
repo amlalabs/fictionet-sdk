@@ -234,7 +234,7 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
           (by rw [← tail.1]; exact recover)).elim
     by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true
     · obtain ⟨ce, before, after, frame, -, -, bcong, -, bu, bm, -, -, tail, branch, -⟩ :=
-        TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) henv.sacked
+        TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) henv.iss_le_una henv.sacked
           unaLimit henv.cong nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
           echo.1 echo.2
       exact quiet before after bu bm (by rw [bcong]) (by rw [bcong]; exact frame.recover_kept) tail
@@ -246,7 +246,7 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
           · exact Or.inr rfl
           · exact (echo ⟨enabled, ece⟩).elim
       obtain ⟨bytes, _, r, cg, before, after, step, bcong, -, -, bu, bm, -, -, tail, branch, -⟩ :=
-        TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc (runsLaw laws) henv.sacked
+        TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc (runsLaw laws) henv.iss_le_una henv.sacked
           unaLimit henv.cong.1 nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
           noEcho henv.cold
       have cgNone : cg.recovery = .None ∧ cg.recover = c.congestion.recover := by
@@ -277,106 +277,6 @@ theorem fast_recover_below_max (cf : c.congestion.recovery = .Fast) :
   obtain ⟨ep, hep⟩ := Option.isSome_iff_exists.mp
     ((fastIff.mp cf).elim (fun r => inRecovery r) id)
   exact (episodes ep hep).2.2.2.1
-
-omit hrel hR hNB hDue hcs hrun hout x hx es hlog hes in
-/-- A non-advancing ACK at SND.UNA = ISS keeps the recovery state: the row is
-FIN-WAIT-1 or CLOSING without text (`syn_una_iss_sync`, `closing_no_text`), SND.MAX <=
-ISS + 2, and `accept_ack` alone runs (`fw1_iss_dup_cong`). -/
-theorem iss_recovery_kept (notAdv : c2.send.una = c.send.una)
-    (same : c.send.una = c.send.iss) :
-    c2.congestion.recovery = c.congestion.recovery := by
-  obtain ⟨ack, lifted, -, -, -, -, -, una, -, -⟩ :=
-    ack_stage henv hack
-  have nadv : ack.val ≤ c.send.una.val := by
-    refine Nat.le_of_not_lt fun adv => ?_
-    rw [una, ite_eq_left adv] at notAdv
-    rw [notAdv] at adv
-    exact Nat.lt_irrefl _ adv
-  -- at SND.UNA = ISS the row is FIN-WAIT-1 or CLOSING with no text queued
-  have closeRow : c.state = .FinWait1 ∨ c.state = .Closing := by
-    rcases (hRows.syn_una_iss_sync at_ c hslot hst.four).2 same with e | e | e | e
-    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
-    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
-    · exact Or.inl e
-    · exact Or.inr e
-  have max2 : c.send.max.val ≤ c.send.iss.val + 2 := by
-    rcases closeRow with e | e
-    · exact TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hm e same
-    · exact TcpLayerTopHandshakeSynRecvGoCong.iss_max_le_of_no_text hRows hslot hst.four
-        (hrec.2.1.closing_no_text e same) same
-  have hsd : c.send_cold.sack_dups.val < 3 := by
-    by_cases hlt : c.send.iss.val < c.send.max.val
-    · have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
-        change (sndState inc.agreed inc.proto).synAcked = false
-        rw [(hm.snd_sync hst.four hlt).2.2.2.1, same]; simp
-      have hle := hrec.2.2.2.sack_dups_le hst.four
-      rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
-      omega
-    · have h0 := hrec.2.2.2.sack_dups_idle hst.four (by rw [same]; omega)
-      rw [h0]; decide
-  -- `accept_ack` alone runs there and keeps the recovery state (`fw1_iss_dup_cong`)
-  obtain ⟨-, kept, -, -⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws) hack
-    closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2 lifted nadv hsd
-  exact kept
-
-omit hrel hR hNB hDue hcs hrun hout x hx es hlog hes in
-/-- A SACK entry on a non-advancing ACK has the SYN acknowledged: at SND.UNA = ISS
-the recovery state is kept (`iss_recovery_kept`). -/
-theorem nonadv_sack_synAcked (notAdv : c2.send.una = c.send.una)
-    (idle : c.congestion.recovery = .None) (fast : c2.congestion.recovery = .Fast) :
-    c.send.iss.val < c.send.una.val := by
-  refine Nat.lt_of_le_of_ne henv.iss_le_una fun e => ?_
-  have same : c.send.una = c.send.iss := UScalar.eq_of_val_eq e.symm
-  rw [iss_recovery_kept hRows hslot hst hm hrec henv hack
-     notAdv same, idle] at fast
-  cases fast
-
-omit hrel hR hNB hDue hcs hrun hout x hx es hlog hes in
-/-- `RowReads.iss_guard`'s two facts across a non-advancing ACK at SND.UNA = ISS: the row is
-FIN-WAIT-1 or CLOSING (`syn_una_iss_sync`) and `accept_ack` alone runs; `handle_ece` cuts only
-past its guard, recording the data end as the marker, and sets no hold there since a window of
-one SMSS has the guard (`fw1_iss_dup_cong`). -/
-theorem ack_issGuardCore (notAdv : c2.send.una = c.send.una)
-    (same : c.send.una = c.send.iss) :
-    c2.ecn.timer_hold = false ∧
-      (c2.congestion.cwnd.val ≤ c2.congestion.mss.val →
-        (TcpLayerTier1.eceDataEnd c.send).val ≤ c2.ecn.reduced_until.val) := by
-  obtain ⟨ack, lifted, -, -, -, -, -, una, -, -⟩ :=
-    ack_stage henv hack
-  have nadv : ack.val ≤ c.send.una.val := by
-    refine Nat.le_of_not_lt fun adv => ?_
-    rw [una, ite_eq_left adv] at notAdv
-    rw [notAdv] at adv
-    exact Nat.lt_irrefl _ adv
-  have closeRow : c.state = .FinWait1 ∨ c.state = .Closing := by
-    rcases (hRows.syn_una_iss_sync at_ c hslot hst.four).2 same with e | e | e | e
-    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
-    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
-    · exact Or.inl e
-    · exact Or.inr e
-  have max2 : c.send.max.val ≤ c.send.iss.val + 2 := by
-    rcases closeRow with e | e
-    · exact TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hm e same
-    · exact TcpLayerTopHandshakeSynRecvGoCong.iss_max_le_of_no_text hRows hslot hst.four
-        (hrec.2.1.closing_no_text e same) same
-  have hsd : c.send_cold.sack_dups.val < 3 := by
-    by_cases hlt : c.send.iss.val < c.send.max.val
-    · have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
-        change (sndState inc.agreed inc.proto).synAcked = false
-        rw [(hm.snd_sync hst.four hlt).2.2.2.1, same]; simp
-      have hle := hrec.2.2.2.sack_dups_le hst.four
-      rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
-      omega
-    · have h0 := hrec.2.2.2.sack_dups_idle hst.four (by rw [same]; omega)
-      rw [h0]; decide
-  obtain ⟨-, -, -, -, -, guard, -⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong
-    (runsLaw laws) hack closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2
-    lifted nadv hsd
-  have old := hrec.2.1.iss_guard (by
-    rcases closeRow with e | e
-    · exact Or.inr (Or.inr (Or.inl e))
-    · exact Or.inr (Or.inr (Or.inr e))) same
-  exact guard old.1 old.2.1
 
 omit hRows hNB hDue hslot hrun x hx es hlog hes in
 /-- At the last clock value, an active retry clock after the ACK stage keeps
@@ -607,59 +507,20 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
     show selected.congestion.recover.val < pre.send.max.val
     omega
 
-omit hrel hR hNB hDue hcs hrun hout x hx es hlog hes in
-/-- `RowReads.iss_guard` of the final row. At SND.UNA = ISS after the step the ACK did not
-advance (ISS <= SND.UNA, `ack_stage`), so the row was FIN-WAIT-1 or CLOSING at SND.UNA = ISS
-and the ACK stage keeps the guard (`ack_issGuardCore`); the data end is kept (FIN `ack_fin`,
-SND.MAX `ack_stage`) and the tail keeps the hold, the congestion state (`TailKeep`) and the
-marker (`hred`, `tail_reduced`). -/
-theorem go_issGuard (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c c')
-    (hred : c'.ecn.reduced_until = c2.ecn.reduced_until) : IssGuard c' := by
-  intro _ hu
-  obtain ⟨ack, -, -, -, -, -, -, una, smax, -⟩ := ack_stage henv hack
-  have e1 : c'.send.una = c2.send.una := by rw [k.send]
-  have hu2 : c2.send.una = c.send.iss := e1.symm.trans (hu.trans gk.iss)
-  have hiu := henv.iss_le_una
-  have notAdv : c2.send.una = c.send.una := by
-    by_cases a : c.send.una.val < ack.val
-    · exfalso
-      simp only [a, ↓reduceIte] at una
-      have h := congrArg UScalar.val (una.symm.trans hu2)
-      omega
-    · simp only [a, ↓reduceIte] at una
-      exact una
-  have same : c.send.una = c.send.iss := notAdv.symm.trans hu2
-  obtain ⟨h0, g⟩ := ack_issGuardCore hRows hslot hst hm hrec henv hack notAdv same
-  have hde : TcpLayerTier1.eceDataEnd c'.send = TcpLayerTier1.eceDataEnd c.send := by
-    unfold TcpLayerTier1.eceDataEnd
-    rw [k.send, ack_fin henv hack, smax]
-  -- FIN-WAIT-1 or CLOSING before the SYN is acknowledged has sent its FIN past ISS
-  -- (`fin_in_closing`, `syn_unacked_fin_sent`, `fin_past_iss`), so SND.MAX ≠ ISS
-  have closeRow : c.state = .FinWait1 ∨ c.state = .Closing := by
-    rcases (hRows.syn_una_iss_sync at_ c hslot hst.four).2 same with e | e | e | e
-    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
-    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
-    · exact Or.inl e
-    · exact Or.inr e
-  have hmax_ne : c.send.max.val ≠ c.send.iss.val := by
-    have hnn := hm.fin_in_closing (by
-      rcases closeRow with e | e
-      · exact Or.inl e
-      · exact Or.inr (Or.inr (Or.inl e)))
-    have hnq := hm.syn_unacked_fin_sent hst.four same closeRow
-    cases hf : c.send.fin with
-    | None => exact absurd hf hnn
-    | Queued => exact absurd hf hnq
-    | Sent at0 =>
-      have := hrec.2.1.fin_past_iss hst.four at0 hf
-      omega
-  have hmaxc : c'.send.max = c.send.max := by rw [k.send]; exact smax
-  refine ⟨by rw [k.hold]; exact h0, fun cw => ?_, fun hmx _ => ?_⟩
-  · rw [hde, hred]
-    exact g (by rw [← k.cong]; exact cw)
-  · have h1 := congrArg UScalar.val hmx
-    rw [hmaxc, gk.iss] at h1
-    exact absurd h1 hmax_ne
+omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
+/-- After the step our SYN is acknowledged (`ack_past_iss`; the tail keeps SND.UNA). -/
+theorem go_past_iss (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c c') :
+    c'.send.una ≠ c'.send.iss := by
+  intro same
+  have past := ack_past_iss henv hack
+  rw [← k.send, same, gk.iss] at past
+  exact Nat.lt_irrefl _ past
+
+omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
+/-- `RowReads.iss_guard` of the final row, whose SYN is acknowledged (`go_past_iss`). -/
+theorem go_issGuard (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c c') :
+    IssGuard c' :=
+  fun _ same => absurd same (go_past_iss henv hack k gk)
 
 omit hrel hNB hDue hrun hout x hx es hlog hes in
 /-- A new recovery episode at the ACK site leaves the first retransmission owed. -/

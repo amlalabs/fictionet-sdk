@@ -88,7 +88,7 @@ ACK advances SND.UNA it also takes the window from the segment (RFC 9293
 section 3.10.7.4) and puts ssthresh at its initial value. -/
 theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
-    (hstate : c.incarnation.state = conn.State.TimeWait)
+    (hstate : c.incarnation.state = conn.State.TimeWait) (hiss : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
     (huna_lim : c.incarnation.send.una.val < seq.LIMIT.val) (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val)
     (hsh : c.incarnation.agreed.send_shift.val ≤ 14) :
     ∃ ack : U64, seq.lift_seq c.incarnation.send.una seg.ack = ok ack ∧
@@ -116,7 +116,7 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
   by_cases hbad : ¬ TcpEffect.AckInside c ack
   · refine ⟨ack, hack, arrive.Step.Drop, TcpEffect.dropBadAckRow c seg, ?_,
       fun _ => ⟨rfl, rfl⟩, fun hnot => absurd hbad hnot⟩
-    exact (TcpEffect.arrive_ack_with_effect iR iM eR eM c seg sack sack_len _).mpr (.drop hack hbad)
+    exact (TcpEffect.arrive_ack_with_effect iR iM eR eM c seg sack sack_len _).mpr (.drop hack hbad fun _ => by omega)
   · have hin : TcpEffect.AckInside c ack := Classical.not_not.mp hbad
     have hgoodp : ¬ ¬ TcpEffect.AckInside c ack := hbad
     have hns : c.incarnation.state ≠ conn.State.SynReceived := by rw [hstate]; intro h; cases h

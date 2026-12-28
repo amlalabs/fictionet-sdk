@@ -102,9 +102,7 @@ theorem fw1_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
           ∃ at' : U64, c.send.fin = .Sent at' ∧ at'.val ≤ c.send.iss.val + 1) →
         c2.congestion.cwnd.val ≤ c.congestion.cwnd.val) := by
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
-  have inside : TcpEffect.AckInside c ack := by
-    have : TcpEffect.ackLow c ≤ c.send.una.val := TcpEffect.ackLow_le_una c
-    exact ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
+  have inside : TcpEffect.AckInside c ack := .of_advancing huiv.ge hadv hin2
   have hns : c.incarnation.state ≠ .SynReceived := by
     intro e
     rw [show c.incarnation.state = .FinWait1 from hst] at e

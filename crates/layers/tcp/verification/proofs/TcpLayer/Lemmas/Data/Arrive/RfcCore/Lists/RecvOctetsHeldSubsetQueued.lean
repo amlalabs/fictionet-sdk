@@ -39,9 +39,6 @@ open TcpLayerArrive (ofNat32 ok_inj le32_nat lt32_nat)
 /-! # Phase 2 arrival RFC-to-row core (`TcpLayerTopDataArriveRfcCore`)
 
 Provides the invariant-preserving RFC bridge for synchronized non-FIN arrivals:
-* `ack_mitigation_ext`, `ack_acceptable_ext`, `ackAction_sync_ext`: extends
-  `TcpLayerArrive.ackAction_sync` from `N ≤ U + 2^30` to `N ≤ U + 2^30 + 2`
-  (matching `RowsInv.slot_wf`).
 * Pure `TcpProtoSpec` state-invariance lemmas for non-`.process` arrivals
   (`IsNonProcessReply`: `.replyAck` or `.dropSilent`), including
   `receiveState_fin_contained`, `recvOctets_held_subset_queued`,

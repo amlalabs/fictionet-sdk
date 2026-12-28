@@ -648,9 +648,7 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
         (¬ eceCut c seg → c2.ecn.hold_end = c.ecn.hold_end))) ∧
     (¬ (eceCut c seg ∧ c.congestion.cwnd.val ≤ c.congestion.mss.val) →
       c2.ecn.timer_hold = c.ecn.timer_hold) := by
-  have inside : TcpEffect.AckInside c ack := by
-    have : TcpEffect.ackLow c ≤ c.send.una.val := TcpEffect.ackLow_le_una c
-    exact ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
+  have inside : TcpEffect.AckInside c ack := .of_advancing issUna hadv hle
   have window :
       ∃ pos wnd, seq.lift_seq c.recv.next seg.seq = ok pos ∧
         arrive.Conn.offered_by iR iM eR eM c seg = ok wnd := by

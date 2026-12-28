@@ -93,7 +93,7 @@ theorem initial_adv_ack_accept
         incarnation.send := send }
       ColdMaskSound seed ∧
         arrive.Conn.accept_ack iR iM eR eM seed seg sack sackLen ack = ok (step, c2) := by
-  have inside := adv_ack_in_range (c := c) advances within
+  have inside := adv_ack_in_range (c := c) (congrArg UScalar.val initial).ge advances within
   have limitValue : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨pos, liftPos, _⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next seg.seq (by rwa [limitValue] at recvLimit))
@@ -714,6 +714,7 @@ theorem adv_ece_no_eceCut_congestion {B E : Type}
     (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
+    (hissued : c.send.iss.val ≤ c.send.una.val)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf c.congestion c.cc.cubic)
     (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
@@ -738,9 +739,7 @@ theorem adv_ece_no_eceCut_congestion {B E : Type}
         incarnation.congestion := TcpEffect.initialThreshold c.incarnation.congestion
         incarnation.send := TcpEffect.ackOfSynSend c.send wnd pos ack })
       lwE hsacked hlim hwfc notTimeWait accept hadv hle hnf hon hece hnc quiet
-  have inside : TcpEffect.AckInside c ack := by
-    have : TcpEffect.ackLow c ≤ c.send.una.val := TcpEffect.ackLow_le_una c
-    exact ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
+  have inside : TcpEffect.AckInside c ack := .of_advancing hissued hadv hle
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
     fun ⟨same, _⟩ => initial same
   obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec

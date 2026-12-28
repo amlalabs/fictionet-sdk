@@ -1,10 +1,10 @@
 //! `RowEmitMinimalStep.win_le` on a SYN,ACK: the window it offers is at most
 //! the post-emit right edge less the pre-emit RCV.NXT. Checked at every
-//! segment pulled in a passive open closed in SYN-RECEIVED that takes the
-//! peer's FIN before our SYN is acknowledged (CLOSING with SND.UNA = ISS),
-//! then retransmits its SYN,ACK. The peer's FIN moves RCV.NXT up one while
-//! the edge stays, so the room offered by the SYN,ACK (min(room, 65535),
-//! RFC 7323 section 2.2) can pass the edge by one.
+//! segment pulled in a passive open closed in SYN-RECEIVED that gets a FIN
+//! whose ACK does not cover our SYN, then retransmits its SYN,ACK. The FIN is
+//! refused: taken, it would move RCV.NXT up one while the edge stays, and the
+//! room offered by the SYN,ACK (min(room, 65535), RFC 7323 section 2.2) could
+//! pass the edge by one.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
@@ -56,7 +56,7 @@ fn pull_checked(h: &mut Host, now: u64, bad: &mut Vec<(u16, u64)>) -> Vec<Vec<u8
 }
 
 #[test]
-fn syn_ack_window_within_edge_in_closing() {
+fn syn_ack_window_within_edge_after_a_refused_fin() {
     let mut b = made(2048, 9);
     b.listen(0, 80, Bound::Any).unwrap();
     let mut bad = Vec::new();
@@ -67,13 +67,15 @@ fn syn_ack_window_within_edge_in_closing() {
     b.rows[0].close().expect("CLOSE");
     let _ = pull_checked(&mut b, 10, &mut bad);
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
+    let next = b.rows[0].incarnation.recv.next;
     let _ = b.take(
         &A_TO_B,
         &from_a(IRS + 1, iss, F_FIN | F_ACK),
         Syns::Taken,
         20,
     );
-    assert_eq!(b.rows[0].incarnation.state, State::Closing);
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
+    assert_eq!(b.rows[0].incarnation.recv.next, next);
     let _ = pull_checked(&mut b, 20, &mut bad);
     let rto_at = b.rows[0].incarnation.timers.retransmit;
     let got = pull_checked(&mut b, rto_at, &mut bad);

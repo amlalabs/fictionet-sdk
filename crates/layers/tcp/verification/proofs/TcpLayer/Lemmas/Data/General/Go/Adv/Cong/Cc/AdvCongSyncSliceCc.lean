@@ -140,7 +140,7 @@ theorem adv_cong_sync_of_ack_view_ece (lwB : PoolProofs.Lawful iR iM) (lwE : Poo
   have last2 := inRangeFacts.last_rx_ack_window
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
   -- the congestion state
-  obtain ⟨ce, frame, -, round, hc2, hk2⟩ := TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ adv_ece_congestion (iR := iR) (iM := iM) lwE env.sacked
+  obtain ⟨ce, frame, -, round, hc2, hk2⟩ := TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ adv_ece_congestion (iR := iR) (iM := iM) lwE env.iss_le_una env.sacked
     hlim env.cong notSynReceived notTimeWait env.next_lim env.send_shift hgo hlift hadv range.2 hnf
     hon (by rw [← hseg.flags]; exact hece)
     quiet

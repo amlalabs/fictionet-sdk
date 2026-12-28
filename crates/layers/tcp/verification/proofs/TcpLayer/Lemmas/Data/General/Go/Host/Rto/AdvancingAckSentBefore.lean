@@ -273,7 +273,7 @@ theorem go_slice_advancing_karn_received {B E : Type}
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
   obtain ⟨_, c3, run3, karn⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_advancing_karn_spec _ _ _ _ lwB lwE c sg
-      sack sack_len ack lifted (TcpEffect.AckInside.of_una_le advancing.le inRange) env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
+      sack sack_len ack lifted (TcpEffect.AckInside.of_advancing env.iss_le_una advancing inRange) env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift

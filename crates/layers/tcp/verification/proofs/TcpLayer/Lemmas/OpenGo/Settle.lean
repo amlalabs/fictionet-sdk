@@ -197,6 +197,20 @@ theorem open_go_ack_lift {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Receive
     (TcpEffect.AckInside.of_out hout (by intro h; cases h)).window_range
   exact ⟨ack, hlift, hrange.1, hrange.2⟩
 
+/-- At SND.UNA = ISS (the row a CLOSE in SYN-RECEIVED left) every `.Go` answer advances SND.UNA:
+the check takes only an ACK of our SYN (`TcpEffect.covers_of_go`). -/
+theorem open_go_advances {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
+    {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {ack : U64}
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (atIss : c.send.una = c.send.iss) :
+    c.send.una.val < ack.val :=
+  lt_of_eq_of_lt (congrArg UScalar.val atIss) (TcpEffect.covers_of_go _ _ _ _ hgo hlift fun h => by
+    rcases env.state with e | e | e | e | e | e <;> cases e.symm.trans h)
+
 end Moved
 
 end TcpLayerTopDataArriveQuietInputs

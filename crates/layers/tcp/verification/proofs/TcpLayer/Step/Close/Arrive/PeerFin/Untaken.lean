@@ -33,7 +33,6 @@ import TcpLayer.Lemmas.Data.Arrive.OtherGo.Entry
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.FinWait.OtherGoFinWait1AdvStepHolds
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.Fw1.FinAcked
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.Fw1.Iss.Adv
-import TcpLayer.Lemmas.Data.Arrive.OtherGo.Fw1.Iss.Quiet
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.ZeroWindow
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Inputs.EstAdvCongSyncAny
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.EnterSackRecoveryRk
@@ -94,7 +93,7 @@ without its FIN would be, but for the FIN's own trace in the receive queue
 A FIN|ACK is never a duplicate ACK (RFC 5681 section 2; native `accept_ack` reads `!FIN`), so in
 the duplicate-ACK geometry (no text, SEG.ACK = SND.UNA, data outstanding, the window unchanged)
 `TakesTextQuietSlice` takes it as a quiet ACK. On the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left
-(SND.UNA = ISS): `Fw1IssQuietSlice` or `Fw1IssAdvSlice`.
+(SND.UNA = ISS): `Fw1IssAdvSlice`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -269,11 +268,8 @@ theorem peerFinUntakenStep_holds : (PeerFinUntakenStep cookieKey deviceMtu) := b
       · rcases hst3 with e' | e' | e' <;> rw [e'] at e <;> cases e
       · exact e
       · rcases hst3 with e' | e' | e' <;> rw [e'] at e <;> cases e
-    by_cases hadv : c.send.una.val < ack.val
-    · exact call _ TcpLayerTopDataArriveOtherGoFw1IssAdv.otherGoFw1IssAdvStep_holds
-        ⟨hfw1, hui, hadv, hverdCase⟩
-    · exact call _ TcpLayerTopDataArriveOtherGoFw1IssQuiet.otherGoFw1IssQuietStep_holds
-        ⟨hfw1, hui, hadv, hverdCase⟩
+    exact call _ TcpLayerTopDataArriveOtherGoFw1IssAdv.otherGoFw1IssAdvStep_holds
+      ⟨hfw1, hui, open_go_advances env hgo hlift hui, hverdCase⟩
   have hiu : c.send.iss.val < c.send.una.val := by
     have hle := env.iss_le_una
     rcases Nat.lt_or_eq_of_le hle with h0 | h0

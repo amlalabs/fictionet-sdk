@@ -12,18 +12,6 @@ set_option linter.unreachableTactic false
 
 namespace TcpLayerArrive
 
-/-- How far below SND.UNA the row's ACK check reaches (`TcpEffect.ackLow`): MAX.SND.WND, capped at the octets acknowledged
-after our SYN, but for a SYN-RECEIVED row (`received`) whose SYN is not acknowledged. Written out by a macro, so the
-statements checked by `#rfc_acceptance` name no package definition. -/
-local macro "reachOf⟦" c:term ", " received:term "⟧" : term =>
-  `(if (conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val <
-      (conn.Incarnation.send (conn.Conn.incarnation $c)).una.val
-    then min (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val
-      ((conn.Incarnation.send (conn.Conn.incarnation $c)).una.val -
-        ((conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val + 1))
-    else if $received then (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val
-    else 0)
-
 open TcpLayerAcceptable (lifted dist at_next in_win layerOk layerOk_eq and_low sub0_spec
   lift_seq_spec acceptable_spec ok_of_spec)
 
@@ -60,6 +48,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     (hN : c.incarnation.send.una.val ≤ c.incarnation.send.max.val) (hN2 : c.incarnation.send.max.val ≤ c.incarnation.send.una.val + 1073741824)
     (hM : c.incarnation.send.max_window.val < 1073741824)
     (hsent : c.incarnation.state = .SynReceived → c.incarnation.send.max ≠ c.incarnation.send.iss)
+    (hI : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
     (h : arrive.Conn.arrive_open_general iR iM eR eM c sg bytes = ok (reply, c')) :
     let rcvNxt := UInt32.ofNat c.incarnation.recv.next.val
     let rcvWnd := c.incarnation.recv.edge.val - c.incarnation.recv.next.val
@@ -164,7 +153,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     (verdict = .accept → f.rst = false → oldSyn → f.ack = false →
       (firstSyn → synAckAgain) ∧ (¬ firstSyn → reply = .None ∧ c' = c)) ∧
     (verdict = .accept → f.rst = false → (f.syn = false ∨ oldSyn) → f.ack = true →
-      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .replyAck →
+      TcpProtoSpec.ackAction true synReceived checkUna⟦c, synReceived⟧ nxt reachOf⟦c, synReceived⟧ s.header.ack = .replyAck →
       reply = .None ∧
         c' = if ackPaced then
           { cPacedAck with owes := cPacedAck.incarnation.ack_owed || cPacedAck.owes }
@@ -178,7 +167,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     (verdict = .accept → f.rst = false → (f.syn = false ∨ oldSyn) → f.ack = true →
       (c.incarnation.state = .SynReceived ∨ c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
         c.incarnation.state = .FinWait2) →
-      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .process →
+      TcpProtoSpec.ackAction true synReceived checkUna⟦c, synReceived⟧ nxt reachOf⟦c, synReceived⟧ s.header.ack = .process →
       TcpProtoSpec.le32 s.header.seq rcvNxt = true → skip < s.data.length →
       ∃ st, iR.as_ref c.recv_buffer.storage = ok st ∧
         ∀ y : U64, y.val = c.incarnation.recv.next.val +
@@ -738,7 +727,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
   have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
   have hsa : s.header.ack = UInt32.ofNat sg.ack.val := hack
   have ack_sync : verdict = .accept → f.rst = false → (f.syn = false ∨ oldSyn) → f.ack = true →
-      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .replyAck →
+      TcpProtoSpec.ackAction true synReceived checkUna⟦c, synReceived⟧ nxt reachOf⟦c, synReceived⟧ s.header.ack = .replyAck →
       reply = .None ∧
         c' = if ackPaced then
           { cPacedAck with owes := cPacedAck.incarnation.ack_owed || cPacedAck.owes }
@@ -749,9 +738,11 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val) := by
       rw [hsa] at hact
       cases hsr : synReceived
-      · rw [hsr, ackAction_sync _ _ _ _ hU hN hN2 (reach_lt c hM) hw, una_sub_reach c hU hM hsr.symm] at hact
+      · rw [hsr, ackAction_row c _ hI hU hN hN2 hM hw hsr] at hact
         intro hin; simp [hin] at hact
-      · rw [hsr, ackAction_synReceived _ _ _ _ hU hN hN2 (reach_lt c hM) hw, una_sub_reach c hU hM hsr.symm] at hact
+      · rw [hsr] at hact
+        simp only [true_or, ↓reduceIte] at hact
+        rw [ackAction_synReceived _ _ _ _ hU hN hN2 hM hw, ← ackLow_received c hsr] at hact
         intro hin; simp [hin] at hact; split at hact <;> simp at hact
     have hhasLen : TcpEffect.segHasLen sg = !ackPaceable := by
       unfold TcpEffect.segHasLen
@@ -769,7 +760,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         | cons _ _ => simp [hd] at hgt ⊢; exact hgt
       rw [hsyn_b, hfin_b, htxt_b]
       cases s.data.isEmpty <;> cases f.syn <;> cases f.fin <;> rfl
-    have hdrop := arrive_ack_drop iR iM eR eM c sg hU2 hout
+    have hdrop := arrive_ack_drop iR iM eR eM c sg hU2 (fun _ => by omega) hout
     match run with
     | .stopped (ackWith := ackWith) .. =>
       rw [hdrop] at ackWith
@@ -795,8 +786,9 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       (∃ a, reply = .Reset a ∧ UInt32.ofNat a.val = s.header.ack) ∧
         c' = { c with owes := c.incarnation.ack_owed || c.owes } := by
     intro hv hr hs ha hst hact
-    rw [hsa, ackAction_synReceived _ _ _ _ hU hN hN2 (reach_lt c hM) hw,
-      una_sub_reach c hU hM ((TcpEffect.isSynReceived_iff c).mpr hst).symm] at hact
+    simp only [↓reduceIte] at hact
+    rw [hsa, ackAction_synReceived _ _ _ _ hU hN hN2 hM hw,
+      ← ackLow_received c ((TcpEffect.isSynReceived_iff c).mpr hst)] at hact
     have hin_out : (TcpEffect.ackLow c ≤ lifted c.incarnation.send.una.val sg.ack.val ∧
         lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val) ∧
         ¬ (c.incarnation.send.una.val < lifted c.incarnation.send.una.val sg.ack.val ∧
@@ -828,7 +820,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
   have text_taken : verdict = .accept → f.rst = false → (f.syn = false ∨ oldSyn) → f.ack = true →
       (c.incarnation.state = .SynReceived ∨ c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
         c.incarnation.state = .FinWait2) →
-      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .process →
+      TcpProtoSpec.ackAction true synReceived checkUna⟦c, synReceived⟧ nxt reachOf⟦c, synReceived⟧ s.header.ack = .process →
       TcpProtoSpec.le32 s.header.seq rcvNxt = true → skip < s.data.length →
       ∃ st, iR.as_ref c.recv_buffer.storage = ok st ∧
         ∀ y : U64, y.val = c.incarnation.recv.next.val +
@@ -849,7 +841,9 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val := by
       intro e
       have hsyn' : synReceived = true := by simp only [synReceived, e]
-      rw [hsyn', ackAction_synReceived _ _ _ _ hU hN hN2 (reach_lt c hM) hw, una_sub_reach c hU hM hsyn'.symm] at hact
+      rw [hsyn'] at hact
+      simp only [true_or, ↓reduceIte] at hact
+      rw [ackAction_synReceived _ _ _ _ hU hN hN2 hM hw, ← ackLow_received c hsyn'] at hact
       split at hact
       · split at hact
         · assumption
@@ -862,7 +856,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       have hsyn' : synReceived = false := by
         show (match c.incarnation.state with | .SynReceived => true | _ => false) = false
         cases hc : c.incarnation.state <;> first | rfl | exact absurd hc e
-      rw [hsyn', ackAction_sync _ _ _ _ hU hN hN2 (reach_lt c hM) hw, una_sub_reach c hU hM hsyn'.symm] at hact
+      rw [hsyn', ackAction_row c _ hI hU hN hN2 hM hw hsyn'] at hact
       split at hact
       · assumption
       · simp at hact

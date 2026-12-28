@@ -487,7 +487,7 @@ theorem adv_noCut_le (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   rw [hpcw]
   show c.congestion.cwnd.val ≤ c'.congestion.cwnd.val
   rw [hkeep]
-  exact TcpLayerTopStreamClosedRx.adv_noCut_cwnd_ge (runsLaw laws) H.env.sacked
+  exact TcpLayerTopStreamClosedRx.adv_noCut_cwnd_ge (runsLaw laws) H.env.iss_le_una H.env.sacked
     (Nat.lt_of_le_of_lt H.env.una_le_max H.env.max_lim) H.env.cong hnsr hne H.env.next_lim
     H.env.send_shift H.go H.lift hadv hhi hnf hnf2 H.env.cold hncut
     (H.recs.records.2.1.cwnd_le_largest hft).1
@@ -670,7 +670,7 @@ theorem classE3_sack_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
   rw [hlift] at liftAck
   have hack' : c.send.una = ack' := TcpLayerArrive.ok_inj liftAck
   rw [← hack'] at inside
-  have inRangeFacts := inside (TcpEffect.AckInside.of_una_le (le_refl _) H.env.una_le_max)
+  have inRangeFacts := inside (TcpEffect.AckInside.of_una_le hiu (le_refl _) H.env.una_le_max)
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept
   have ends2 := inRangeFacts.ends_kept

@@ -346,32 +346,28 @@ theorem ack_acceptable (U N w : Nat) (hU : 4294967296 ≤ U) (hN : U ≤ N)
   unfold lifted dist
   split <;> omega
 
-/-- RFC 9293 section 3.10.7.4's fifth check with RFC 5961 section 5.2's
-mitigation, in a synchronized state (`rfc/tcp`'s `ackAction`). -/
-theorem ackAction_sync (U N M w : Nat) (hU : 4294967296 ≤ U) (hN : U ≤ N)
-    (hN2 : N ≤ U + 1073741824) (hM : M < 1073741824) (hw : w < 4294967296) :
-    TcpProtoSpec.ackAction true false (UInt32.ofNat U) (UInt32.ofNat N) M (UInt32.ofNat w) =
-      if U - M ≤ lifted U w ∧ lifted U w ≤ N then .process else .replyAck := by
-  have e := ack_mitigation U N M w hU hN hN2 hM hw
+/-- RFC 9293 section 3.10.7.4's fifth check with RFC 5961 section 5.2's mitigation, in a
+synchronized state (`rfc/tcp`'s `ackAction`): where the reach below `base` ends at `L`, an ACK
+near SND.UNA (`U`) is processed when it lies in `[L, SND.NXT]`. `L` is at most one past SND.UNA. -/
+theorem ackAction_sync (U N L reach w : Nat) (base : UInt32)
+    (low : base - UInt32.ofNat reach = UInt32.ofNat L) (hU : 4294967296 ≤ U) (hN : U ≤ N)
+    (hN2 : N ≤ U + 1073741826) (hL : U ≤ L + 1073741824) (hL2 : L ≤ U + 1) (span : N < L + 2147483648)
+    (hw : w < 4294967296) :
+    TcpProtoSpec.ackAction true false base (UInt32.ofNat N) reach (UInt32.ofNat w) =
+      if L ≤ lifted U w ∧ lifted U w ≤ N then .process else .replyAck := by
+  have range : (TcpProtoSpec.le32 (UInt32.ofNat L) (UInt32.ofNat w) = true ∧
+      TcpProtoSpec.le32 (UInt32.ofNat w) (UInt32.ofNat N) = true) ↔ L ≤ lifted U w ∧ lifted U w ≤ N := by
+    rw [le32_nat, le32_nat]
+    simp only [ofNat32, decide_eq_true_eq, Nat.mod_eq_of_lt hw]
+    unfold lifted dist
+    split <;> omega
   unfold TcpProtoSpec.ackAction
-  by_cases hr : U - M ≤ lifted U w ∧ lifted U w ≤ N
-  · have hr' := e.mp hr
-    simp only [hr, hr', and_self, not_true_eq_false, and_false, ↓reduceIte, Bool.false_eq_true]
-    have : TcpProtoSpec.lt32 (UInt32.ofNat N) (UInt32.ofNat w) = false := by
-      have h2 := hr'.2
-      rw [le32_nat] at h2
-      rw [lt32_nat]
-      simp only [ofNat32, decide_eq_true_eq] at h2
-      simp only [ofNat32, decide_eq_false_iff_not, not_and, not_lt]
-      have hwv : w % 4294967296 = w := Nat.mod_eq_of_lt hw
-      rw [hwv] at h2 ⊢
-      intro h0; omega
-    simp [this]
-  · have hr' : ¬ (TcpProtoSpec.le32 (UInt32.ofNat U - UInt32.ofNat M) (UInt32.ofNat w) = true ∧
-        TcpProtoSpec.le32 (UInt32.ofNat w) (UInt32.ofNat N) = true) := fun x => hr (e.mpr x)
-    rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨rfl, hr'⟩), ite_eq_right_of_eq_false _ _ (eq_false hr)]
+  simp only [low, range]
+  by_cases inside : L ≤ lifted U w ∧ lifted U w ≤ N
+  · simp [inside, (range.mpr inside).2]
+  · simp [inside]
 
-/-- The same in SYN-RECEIVED. -/
+/-- The fifth check in SYN-RECEIVED, reaching `M` below SND.UNA. -/
 theorem ackAction_synReceived (U N M w : Nat) (hU : 4294967296 ≤ U) (hN : U ≤ N)
     (hN2 : N ≤ U + 1073741824) (hM : M < 1073741824) (hw : w < 4294967296) :
     TcpProtoSpec.ackAction true true (UInt32.ofNat U) (UInt32.ofNat N) M (UInt32.ofNat w) =

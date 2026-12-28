@@ -862,31 +862,15 @@ impl Episode {
                         rep.fail(class, v);
                     }
                 };
-                if p.send.una == p.send.iss {
-                    // Class S: the ACK of our SYN. No fast recovery, the
-                    // window at least one SMSS, the row CLOSING or TIME-WAIT.
-                    let name = if cut {
-                        "classS_cut_out"
-                    } else {
-                        "classS_nocut_out"
-                    };
-                    let ok = q.congestion.recovery != Recovery::Fast
-                        && q.congestion.cwnd >= q.congestion.mss
-                        && matches!(q.state, State::Closing | State::TimeWait)
-                        && (!cut || q.congestion.ssthresh <= p.congestion.cwnd.max(2 * mss));
-                    check(
-                        rep,
-                        name,
-                        ok,
-                        format!(
-                            "S: recovery {:?} cwnd {} ssthresh {} state {:?}",
-                            q.congestion.recovery,
-                            q.congestion.cwnd,
-                            q.congestion.ssthresh,
-                            q.state
-                        ),
-                    );
-                } else if p.congestion.recovery == Recovery::Fast {
+                // Our SYN is acknowledged: the FIN of the peer of this
+                // connection always carries that ACK.
+                check(
+                    rep,
+                    "closeGo_syn_acked",
+                    p.send.iss < p.send.una,
+                    format!("{:?} at SND.UNA = ISS", p.state),
+                );
+                if p.congestion.recovery == Recovery::Fast {
                     if ack > p.send.una && ece && ecn_on(p) && !ece_guard(p) {
                         check(rep, "classB_adv_cut_out", false, "ECE cut in Fast".into());
                     } else if ack > p.send.una && ece && ecn_on(p) {
@@ -1659,7 +1643,7 @@ fn close_go_open_classes_search() {
         "classD_out",
         "classE3_sack_out",
         "entry_out",
-        "classS_nocut_out",
+        "closeGo_syn_acked",
     ] {
         holds(&rep, c);
     }

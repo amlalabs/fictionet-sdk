@@ -288,6 +288,7 @@ ECN-Echo (`enter_sack_recovery_ece_le`). -/
 theorem adv_cut_cong (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
+    (hissued : c.send.iss.val ≤ c.send.una.val)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val)
     (hwf : TcpLayerTopInv.CongestionWf c.congestion c.cc.cubic)
@@ -310,7 +311,7 @@ theorem adv_cut_cong (lwE : PoolProofs.Lawful eR eM)
     rw [← TcpLayerTopDataGeneralGoSameAckFields.ece_bit]
     exact ((Bool.and_eq_true _ _).mp hb).2
   obtain ⟨ce, bE, aE, -, -, -, beforeCong, -, -, -, -, -, tail, branch, -, -, cut, _⟩ :=
-    TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece lwE hsacked hlim hwf
+    TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece lwE hissued hsacked hlim hwf
       notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hnf hon hece
   have hg := hcut.2
   unfold TcpLayerTopDataGeneralGoSameAckFields.eceGuard at hg

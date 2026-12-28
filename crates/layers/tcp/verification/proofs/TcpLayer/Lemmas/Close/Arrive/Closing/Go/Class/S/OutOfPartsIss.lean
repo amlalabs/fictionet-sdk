@@ -141,12 +141,9 @@ acknowledging only ISS (RFC 9293 section 3.10.7.4), so the row is CLOSING
 CLOSING). Our SYN and FIN are all that was sent (`RowReads.closing_no_text`), so SND.MAX is at
 most ISS + 2 and our FIN sits at ISS + 1.
 
-* An ACK of our SYN (SEG.ACK > SND.UNA): the old log is not established, so the processed row
+* The check takes only an ACK of our SYN (`TcpEffect.AckInside.covers`). The old log is not established, so the processed row
   writes the first congestion record (`synRecv_adv_reaction_none`, `synRecv_go_cong_sync`), at
   most the old window (the ACK covers no text: `accept_ack_opened_cong`), and no `cwndReduced`.
-* An ACK of nothing new (SEG.ACK ≤ SND.UNA): no duplicate is counted at SND.UNA = ISS
-  (`fw1_iss_dup_cong`), the log stays unestablished, so no congestion record is written and
-  `cong_sync` holds vacuously.
 * No ECN-Echo cut: at SND.UNA = ISS `handle_ece` returns at its guard (RFC 3168 section 6.1.1:
   nothing we sent before our SYN was acknowledged was ECN-Capable;
   `not_eceCut_of_una_iss`).
@@ -185,7 +182,7 @@ theorem closing_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
       (c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) := by
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
   have inside : TcpEffect.AckInside c ack :=
-    TcpEffect.AckInside.of_una_le (Nat.le_of_lt hadv) hin2
+    TcpEffect.AckInside.of_advancing huiv.ge hadv hin2
   have hns : c.incarnation.state ≠ .SynReceived := by
     intro e
     rcases hst with h | h <;> rw [show c.incarnation.state = _ from h] at e <;> cases e
@@ -292,18 +289,16 @@ theorem classS_ack_cover (H : CTX) (hS : ClassS c c2 sg ack) (a : Nat)
 
 /-- **The ACK check on a class S row**: the ACK lies in the acceptable range; the check keeps
 SMSS and the previous loss window, leaves no fast recovery, does not grow cwnd and starts no
-CUBIC epoch; an advancing one counts no duplicate and keeps `recover` (`closing_iss_ack_cong`,
-`AckSackStage.advancing_recovery`), one of nothing new keeps the recovery state
-(`fw1_iss_dup_cong`). -/
+CUBIC epoch; it acknowledges our SYN (`TcpEffect.AckInside.covers`), counts no duplicate and
+keeps `recover` (`closing_iss_ack_cong`, `AckSackStage.advancing_recovery`). -/
 theorem classS_stage (H : CTX) (hS : ClassS c c2 sg ack) :
     c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val ∧
     c2.congestion.mss = c.congestion.mss ∧ c2.congestion.recovery ≠ .Fast ∧
     c2.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
     c2.send_cold.prev_loss_end = c.send_cold.prev_loss_end ∧
     (c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) ∧
-    (c.send.una.val < ack.val → c2.congestion.duplicate_acks = 0#u64 ∧
-      c2.congestion.recover = c.congestion.recover) ∧
-    (¬ c.send.una.val < ack.val → c2.congestion.recovery = c.congestion.recovery) := by
+    c.send.una.val < ack.val ∧ c2.congestion.duplicate_acks = 0#u64 ∧
+    c2.congestion.recover = c.congestion.recover := by
   have hcl := classS_closing H hS
   obtain ⟨hcong0, -, -, hmax2, -⟩ := classS_rows H hS
   have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -331,47 +326,31 @@ theorem classS_stage (H : CTX) (hS : ClassS c c2 sg ack) :
     exact H.env.next_lim
   obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hlt62)
-  by_cases hadv : c.send.una.val < a0.val
-  · obtain ⟨n_mss, n_dup, n_nf, n_prev, n_cwnd, n_ep⟩ :=
-      closing_iss_ack_cong (bufLaw laws) (runsLaw laws) H.go (Or.inr hcl) hS H.env.sacked H.env.send_buf
-        H.env.flight.planning.bounds H.env.cong H.env.iss_lo H.env.max_lim H.env.send_shift H.env.rtt_valid H.env.rtt_bounded
-        hfl hcong0.not_fast hcong0.prev_loss_zero hmax2 H.lift hpos hrng.2 hadv
-        (classS_ack_cover H hS a0.val hrng.2)
-    obtain ⟨_step, c3, r, hrun3, -, stage, -, -, -, -, hcr, -⟩ :=
-      TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec _ _ _ _
-        (bufLaw laws) (runsLaw laws) c sg sack sack_len a0 H.lift hrngInside H.env.state H.env.cold
-        H.env.send_buf H.env.flight.planning H.env.sacked H.env.iss_lo
-        (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
-        H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)
-        (by have := H.env.una_le_max; have := H.env.max_lim; omega) H.env.next_lim H.env.send_shift
-        H.env.cong H.env.rtt_valid H.env.rtt_bounded hfl
-    rw [H.go] at hrun3
-    obtain ⟨-, hc3⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun3)
-    subst hc3
-    have hrecover : c2.congestion.recover = c.congestion.recover := by
-      rcases TcpLayerTopCloseArriveAckSyncSpec.AckSackStage.advancing_recovery _ _ _ _ stage hadv
-        with h0 | ⟨-, -, hfast, -⟩
-      · rw [hcr]; exact h0
-      · rw [← hcr] at hfast; exact absurd hfast n_nf
-    exact ⟨hrng.1, hrng.2, n_mss, n_nf, n_cwnd, by rw [n_prev, hcong0.prev_loss_zero], n_ep,
-      fun _ => ⟨n_dup, hrecover⟩, fun h0 => absurd hadv h0⟩
-  · have hft : HasFourTuple c.state := by rw [hcl]; trivial
-    have hsd : c.send_cold.sack_dups.val < 3 := by
-      by_cases hlt : c.send.iss.val < c.send.max.val
-      · have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
-          change (sndState inc.agreed inc.proto).synAcked = false
-          rw [(H.match0.snd_sync hft hlt).2.2.2.1, hS]; simp
-        have hle := H.recs.records.2.2.2.sack_dups_le hft
-        rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
-        omega
-      · have h0 := H.recs.records.2.2.2.sack_dups_idle hft (by rw [hS]; omega)
-        rw [h0]; decide
-    obtain ⟨d_mss, d_rec, d_cwnd, d_prev, -, -, d_ep, -⟩ :=
-      TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws) H.go (Or.inr hcl) hS
-        H.env.sacked H.env.cong H.env.max_lim H.env.una_le_max hmax2 H.lift
-        (Nat.le_of_not_lt hadv) hsd
-    exact ⟨hrng.1, hrng.2, d_mss, by rw [d_rec]; exact hcong0.not_fast, d_cwnd, d_prev, d_ep,
-      fun h0 => absurd h0 hadv, fun _ => d_rec⟩
+  have hadv : c.send.una.val < a0.val := lt_of_eq_of_lt (congrArg UScalar.val hS)
+    (hrngInside.covers fun h => by cases hcl.symm.trans h)
+  obtain ⟨n_mss, n_dup, n_nf, n_prev, n_cwnd, n_ep⟩ :=
+    closing_iss_ack_cong (bufLaw laws) (runsLaw laws) H.go (Or.inr hcl) hS H.env.sacked H.env.send_buf
+      H.env.flight.planning.bounds H.env.cong H.env.iss_lo H.env.max_lim H.env.send_shift H.env.rtt_valid H.env.rtt_bounded
+      hfl hcong0.not_fast hcong0.prev_loss_zero hmax2 H.lift hpos hrng.2 hadv
+      (classS_ack_cover H hS a0.val hrng.2)
+  obtain ⟨_step, c3, r, hrun3, -, stage, -, -, -, -, hcr, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec _ _ _ _
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len a0 H.lift hrngInside H.env.state H.env.cold
+      H.env.send_buf H.env.flight.planning H.env.sacked H.env.iss_lo
+      (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
+      H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)
+      (by have := H.env.una_le_max; have := H.env.max_lim; omega) H.env.next_lim H.env.send_shift
+      H.env.cong H.env.rtt_valid H.env.rtt_bounded hfl
+  rw [H.go] at hrun3
+  obtain ⟨-, hc3⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun3)
+  subst hc3
+  have hrecover : c2.congestion.recover = c.congestion.recover := by
+    rcases TcpLayerTopCloseArriveAckSyncSpec.AckSackStage.advancing_recovery _ _ _ _ stage hadv
+      with h0 | ⟨-, -, hfast, -⟩
+    · rw [hcr]; exact h0
+    · rw [← hcr] at hfast; exact absurd hfast n_nf
+  exact ⟨hrng.1, hrng.2, n_mss, n_nf, n_cwnd, by rw [n_prev, hcong0.prev_loss_zero], n_ep,
+    hadv, n_dup, hrecover⟩
 
 /-- No CUBIC epoch on a processed class S row outside TIME-WAIT: the old row has none (its log
 is not established, `RowMatchesInc.cubic_sync`), the ACK check starts none (`classS_stage`) and

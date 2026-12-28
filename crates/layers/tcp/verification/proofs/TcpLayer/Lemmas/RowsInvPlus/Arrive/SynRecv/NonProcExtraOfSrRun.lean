@@ -384,7 +384,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
                     rw [hstop] at hst'
                     exact hState hst'
                 · exfalso
-                  have hrst_eq := hrst_a (TcpEffect.AckInside.of_synReceived env.state env.una_iss hrange.1 hrange.2)
+                  have hrst_eq := hrst_a (TcpEffect.AckInside.of_synReceived env.state hrange.1 hrange.2)
                     (Nat.le_of_not_gt hpast)
                   rw [hrst_eq] at hstep
                   obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hstep)

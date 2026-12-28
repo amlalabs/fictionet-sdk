@@ -442,8 +442,8 @@ fn r1_reached_for_the_syn_then_a_crossing_syn() {
 /// The zero window ends an R1 stall only once our SYN is acknowledged
 /// (`sameDeferredSynStall`, `zeroWindowRegime`). R1 is reached and reported while
 /// the link holds our SYN; the SYN goes, the peer's SYN crosses it, and CLOSE
-/// takes the row to FIN-WAIT-1 with our SYN still unacknowledged. A processed ACK
-/// of ISS with a zero window then keeps the stall: the R1 mark and the count stay,
+/// takes the row to FIN-WAIT-1 with our SYN still unacknowledged. An ACK of ISS
+/// with a zero window is refused and keeps the stall: the R1 mark and the count stay,
 /// and the next expiry sends no second report.
 #[test]
 fn r1_held_syn_report_kept_across_a_zero_window_ack_before_syn_acked() {
@@ -521,8 +521,8 @@ fn r1_held_syn_report_kept_across_a_zero_window_ack_before_syn_acked() {
     assert_eq!(a.rows[0].incarnation.state, State::FinWait1);
     assert_eq!(a.rows[0].incarnation.send.una, iss);
     assert_eq!(
-        a.rows[0].incarnation.send.window, 0,
-        "the zero window was taken"
+        a.rows[0].incarnation.send.window, 1000,
+        "an ACK that does not cover our SYN gives no window"
     );
     assert_eq!(
         a.rows[0].incarnation.retrans.retransmissions, count,

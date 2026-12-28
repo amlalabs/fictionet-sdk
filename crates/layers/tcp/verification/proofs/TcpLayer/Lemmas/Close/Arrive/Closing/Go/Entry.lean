@@ -347,7 +347,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
     obtain ⟨ce0, x, d, frame, -, round, xcong, -, xuna, xmax, -, -, tail, branch, -, xfin, -⟩ :=
       TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
-        (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim
+        (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.iss_le_una env.sacked hlim
         env.cong hnsr hntw env.next_lim env.send_shift hgo hlift hadv hack_le hf hE.1 hE.2
     have m1 := frame.mss_kept
     have m5 := frame.cwnd_le
@@ -392,7 +392,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
         xfin⟩ :=
       TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
-        (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim hmss0
+        (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.iss_le_una env.sacked hlim hmss0
         hnsr hntw env.next_lim env.send_shift hgo hlift hadv hack_le hf hnoece env.cold
     have hcc : TcpLayerTopDataGeneralGoAdvCongCc.CcAck c.settings.algorithm c.congestion cg
         c.send.una.val c.send.max.val := TcpLayerTopDataGeneralGoAdvCongCc.cc_ack_hyAcked_of step
@@ -731,7 +731,7 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     · have hnf : c.congestion.recovery ≠ .Fast := fun hf =>
         TcpLayerTopReducedWindowCut.not_eceCut_of_fast H.recs.records.2.1 hft hf hcut
       obtain ⟨bm, bcw, bss⟩ := TcpLayerTopStreamClosedRxCut.adv_cut_cong (runsLaw laws)
-        H.env.sacked (Nat.lt_of_le_of_lt H.env.una_le_max H.env.max_lim) H.env.cong hnsr hntw
+        H.env.iss_le_una H.env.sacked (Nat.lt_of_le_of_lt H.env.una_le_max H.env.max_lim) H.env.cong hnsr hntw
         H.env.next_lim H.env.send_shift H.go H.lift hadv hack_le hnf hcut
       rw [← tail_cong H] at bm bcw bss
       have hpin : pinEntryRed c c2 sg = true := by

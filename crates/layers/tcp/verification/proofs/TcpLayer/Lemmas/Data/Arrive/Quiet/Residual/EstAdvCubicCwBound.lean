@@ -384,7 +384,7 @@ theorem adv_cc_ack_of_no_eceCut
     · obtain ⟨pass, r, hc2, -⟩ := adv_ece_no_eceCut_congestion
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-        (runsLaw laws) env.sacked hlim env.cong notSynReceived notTimeWait env.next_lim
+        (runsLaw laws) env.iss_le_una env.sacked hlim env.cong notSynReceived notTimeWait env.next_lim
         env.send_shift hgo hlift hadv hack_le hnf hece_on.1 hece_on.2 hncut hquiet
       left
       have hfr := (TcpEffect.hyAcked_frame (TcpEffect.ackCongestion c ack) ack c.send.max pass r).1
@@ -405,7 +405,7 @@ theorem adv_cc_ack_of_no_eceCut
       obtain ⟨_, _, r, cg, hcg, hc2, -, -, _⟩ := adv_open_congestion_cc
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-        (runsLaw laws) env.sacked hlim env.cong.1 notSynReceived notTimeWait env.next_lim
+        (runsLaw laws) env.iss_le_una env.sacked hlim env.cong.1 notSynReceived notTimeWait env.next_lim
         env.send_shift hgo hlift hadv hack_le hnf hnoece env.cold hquiet
       rw [hkeep, hc2]
       exact cc_ack_hyAcked_of hcg
@@ -446,7 +446,7 @@ theorem adv_open_cubic_call
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hquiet : c2.congestion.recovery ≠ .Fast :=
     not_fast2_of_not_fast_and_not_advEntered hnf hno_ent
-  rcases adv_open_epoch (runsLaw laws) env.sacked hlim env.cong notSynReceived notTimeWait
+  rcases adv_open_epoch (runsLaw laws) env.iss_le_una env.sacked hlim env.cong notSynReceived notTimeWait
       env.next_lim env.send_shift hgo hlift hadv hack_le hnf hquiet env.cold hncut with
     ⟨epoch, window⟩ | ⟨reno, _⟩ | ⟨-, hss, hle⟩ | ⟨acked, _, bytes, ack', rtt, now', app, run⟩
   · exact Or.inl ⟨window, epoch⟩
@@ -786,78 +786,6 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
       rw [hrc, hrec3] at enone
       rw [← hrest, hkept, enone] at efast
       cases efast
-
-/-- **An ACK of nothing new on the row a CLOSE in SYN-RECEIVED left** (SND.UNA = ISS on a row
-that takes text): the row is FIN-WAIT-1 (`syn_una_iss_sync`; RFC 9293 section 3.10.4), our SYN is
-in flight (ISS < SND.MAX <= ISS + 2: `iss_lt_max_of_slot`, `fw1_iss_max_le`), the row is outside
-fast recovery (`takesText_iss_lt_una_of_fast`), and `arrive_ack_with` runs `accept_ack` alone,
-counting no duplicate: it keeps the recovery state and starts no CUBIC epoch
-(`fw1_iss_dup_cong`). -/
-theorem fw1_iss_quiet_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {at_ : Usize} {c c2 : conn.Conn Bf Rn}
-    {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
-    {sg : arrive.Seg} {seg : Segment}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hslot : SlotSome mem s at_ c)
-    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
-    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
-    (hui : c.send.una = c.send.iss)
-    (hseg : SegRel sg seg)
-    (hnoadv : lt32 (UInt32.ofNat c.send.una.val) seg.header.ack = false)
-    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2)) :
-    c.state = .FinWait1 ∧ c.send.iss.val < c.send.max.val ∧
-      c.send.max.val ≤ c.send.iss.val + 2 ∧ c.congestion.recovery ≠ .Fast ∧
-      c2.congestion.recovery = c.congestion.recovery ∧
-      (c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) := by
-  have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
-  have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
-  have hfw1 : c.state = .FinWait1 := by
-    rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 hui with e | e | e | e <;>
-      rcases hest with h0 | h0 | h0 <;> rw [h0] at e <;> first | exact h0 | cases e
-  have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
-      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := Or.inr (Or.inl hfw1)
-  have hissMax : c.send.iss.val < c.send.max.val :=
-    TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot hst6
-      (by rw [hcs_nm]; simp) hmatch0
-  have hmax2 := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hmatch0 hfw1 hui
-  have hnf : c.congestion.recovery ≠ .Fast := fun hfast => by
-    have := takesText_iss_lt_una_of_fast hRows hslot env hrec hest hfast
-    omega
-  obtain ⟨ack, lifted, unadvanced, -⟩ :=
-    TcpLayerTopDataGeneralGoReact.same_ack_lift (bufLaw laws) (runsLaw laws) env hseg hnoadv
-  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-    rw [UScalarTy.Usize_numBits_eq]
-    have := env.flight_le
-    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack0, step', c2', hstep', hl0, -, -, -⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
-      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-      env.cong env.rtt_valid env.rtt_bounded hflight
-  rw [hgo] at hstep'
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
-  rw [lifted] at hl0
-  obtain rfl := TcpLayerArrive.ok_inj hl0
-  have hsd : c.send_cold.sack_dups.val < 3 := by
-    have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
-      change (sndState inc.agreed inc.proto).synAcked = false
-      rw [(hmatch0.snd_sync hft hissMax).2.2.2.1, hui]; simp
-    have hle := hrec.records.2.2.2.sack_dups_le hft
-    rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
-    omega
-  obtain ⟨-, d_rec, -, -, -, -, d_ep⟩ :=
-    TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws) hgo (Or.inl hfw1) hui
-      env.sacked env.cong env.max_lim env.una_le_max hmax2 lifted unadvanced hsd
-  exact ⟨hfw1, hissMax, hmax2, hnf, d_rec, d_ep.1⟩
 
 end DischargedSubObligations
 

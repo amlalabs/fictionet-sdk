@@ -8,14 +8,14 @@
 //! with and without a retransmission timeout before the arrival, with and without ECN-Echo:
 //! * SEG.ACK below ISS: an ACK of octets that were never sent. It is answered with an ACK, and its
 //!   text is not taken (RFC 5961 section 5.2; Linux `tcp_ack`, `min(max_window, bytes_acked)`).
-//! * SEG.ACK = SND.UNA = ISS: nothing new; the row stays FIN-WAIT-1 at ISS.
+//! * SEG.ACK = SND.UNA = ISS: our SYN not covered, so not of the peer of this connection; the same.
 //! * SEG.ACK = ISS + 1: our SYN acknowledged, our FIN not; the row stays FIN-WAIT-1
 //!   (SND.UNA = ISS + 1).
 //! * SEG.ACK = ISS + 2: our SYN and FIN acknowledged; the row enters FIN-WAIT-2.
 //!
 //! Checked on the final row: the state, SND.UNA, the text taken in order (accepted) or not
-//! taken (outside the window), and no ECN-Echo reduction (RFC 3168 section 6.1.1: nothing we
-//! sent before our SYN was acknowledged was ECN-Capable; `handle_ece` returns at SND.UNA = ISS).
+//! taken (outside the window), and no ECN-Echo reduction while our SYN is unacknowledged (RFC 3168
+//! section 6.1.1: nothing we sent before was ECN-Capable; `handle_ece` returns at SND.UNA = ISS).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
@@ -125,7 +125,7 @@ fn fw1_iss_text_sub_cases() {
                             assert_eq!(r0.send.max, iss + 2, "{o:?}: SND.MAX = ISS + 2");
                             let now = t + 1;
                             if zero {
-                                // Fill the receive window with text that acknowledges ISS.
+                                // Fill the receive window with text that acknowledges our SYN.
                                 loop {
                                     let r = b.rows[0].incarnation;
                                     let room = r.recv.edge - r.recv.next;
@@ -133,7 +133,7 @@ fn fw1_iss_text_sub_cases() {
                                         break;
                                     }
                                     let n = room.min(500) as usize;
-                                    let seg = to_b(&b, iss, F_ACK, &vec![7u8; n]);
+                                    let seg = to_b(&b, iss + 1, F_ACK, &vec![7u8; n]);
                                     let _ = b.take(
                                         &A_TO_B,
                                         &seg,
@@ -161,16 +161,17 @@ fn fw1_iss_text_sub_cases() {
                             );
                             let r = b.rows[0].incarnation;
                             let (st, una) = match at {
-                                AckAt::Below | AckAt::AtIss => (State::FinWait1, iss),
+                                AckAt::Below | AckAt::AtIss => (State::FinWait1, before.send.una),
                                 AckAt::Syn => (State::FinWait1, iss + 1),
                                 AckAt::SynFin => (State::FinWait2, iss + 2),
                             };
                             assert_eq!(r.state, st, "{l}: state");
                             assert_eq!(r.send.una, una, "{l}: SND.UNA");
-                            if at == AckAt::Below {
+                            let refused = matches!(at, AckAt::Below | AckAt::AtIss);
+                            if refused {
                                 assert!(r.ack_owed, "{l}: answered with an ACK");
                             }
-                            if zero || at == AckAt::Below {
+                            if zero || refused {
                                 assert_eq!(r.recv.next, before.recv.next, "{l}: nothing taken");
                                 assert_eq!(received(&b).len(), held, "{l}: nothing taken");
                             } else {
@@ -181,13 +182,19 @@ fn fw1_iss_text_sub_cases() {
                                 );
                                 assert_eq!(received(&b).len(), held + text_len, "{l}: text held");
                             }
+                            // An ECN-Echo counts once our SYN is acknowledged, here by the text
+                            // that filled the window, on an ACK that is not refused, and once per
+                            // window: a timeout has reduced this one already.
+                            let cut = ece && zero && !refused && !rto;
+                            let ecn = if cut {
+                                (true, iss + 1)
+                            } else {
+                                (before.ecn.cwr_owed, before.ecn.reduced_until)
+                            };
                             assert_eq!(
-                                r.ecn.cwr_owed, before.ecn.cwr_owed,
-                                "{l}: no ECN-Echo reduction"
-                            );
-                            assert_eq!(
-                                r.ecn.reduced_until, before.ecn.reduced_until,
-                                "{l}: no ECN-Echo reduction"
+                                (r.ecn.cwr_owed, r.ecn.reduced_until),
+                                ecn,
+                                "{l}: ECN-Echo reduction"
                             );
                             reached.insert((format!("{at:?}"), zero, text_len > 0, ece));
                         }

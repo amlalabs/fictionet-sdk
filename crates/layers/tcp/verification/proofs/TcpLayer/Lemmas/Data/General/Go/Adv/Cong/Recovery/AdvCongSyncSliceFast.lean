@@ -110,7 +110,7 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
     fun epoch => (old epoch).1
   by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, epoch, -⟩ :=
-      adv_ack_congestion_cases_ece lwE hsacked hlim hwfc notSynReceived notTimeWait recvLimit shift
+      adv_ack_congestion_cases_ece lwE (Nat.le_of_lt issued) hsacked hlim hwfc notSynReceived notTimeWait recvLimit shift
         go lifted advances within nonFast echo.1 echo.2
     obtain ⟨⟨_, kept⟩, window, quiet⟩ := epoch oldAlgorithm active
     exact ⟨quiet, Or.inl ⟨.of_pause kept, window⟩⟩
@@ -122,7 +122,7 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
         · exact (echo ⟨enabled, ece⟩).elim
     obtain ⟨bytes, pass, r, cg, before, after, step, beforeCong, _, _, _, _, _, _, tail, _, tailCc,
       call, reno, noEntry, -⟩ :=
-      TcpEffect.ackCongestion_of_past_iss (ack := ack) issued ▸ adv_ack_congestion_cases_cc lwE hsacked hlim hwfc.1 notSynReceived notTimeWait recvLimit shift
+      TcpEffect.ackCongestion_of_past_iss (ack := ack) issued ▸ adv_ack_congestion_cases_cc lwE (Nat.le_of_lt issued) hsacked hlim hwfc.1 notSynReceived notTimeWait recvLimit shift
         go lifted advances within nonFast noEcho cold
     obtain ⟨sameCong, -, -, sameCc⟩ := noEntry oldAlgorithm active
     have finalCongestion := (tail.1.trans sameCong).trans beforeCong

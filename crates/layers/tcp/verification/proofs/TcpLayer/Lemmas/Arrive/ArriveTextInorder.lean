@@ -66,7 +66,8 @@ private theorem arrive_ack_go_receive (x : conn.Conn B E) (sg : arrive.Seg) (st 
   have hin : TcpEffect.ackLow x ≤ p.val ∧ p.val ≤ x.incarnation.send.max.val := by
     rw [hpv]
     by_cases hs : x.incarnation.state = .SynReceived
-    · obtain ⟨a1, a2⟩ := hsr hs; exact ⟨by have := TcpEffect.ackLow_le_una x; omega, a2⟩
+    · obtain ⟨a1, a2⟩ := hsr hs
+      exact ⟨by simp only [TcpEffect.ackLow, (TcpEffect.isSynReceived_iff x).mpr hs, ↓reduceIte]; omega, a2⟩
     · exact hsy hs
   have fresh : ¬ (x.incarnation.state = .SynReceived ∧ p.val ≤ x.incarnation.send.una.val) := by
     rintro ⟨hs, hle⟩
@@ -162,7 +163,8 @@ private theorem arrive_ack_go_ack_storage (x : conn.Conn B E) (sg : arrive.Seg) 
   have hin : TcpEffect.ackLow x ≤ p.val ∧ p.val ≤ x.incarnation.send.max.val := by
     rw [hpv]
     by_cases hs : x.incarnation.state = .SynReceived
-    · obtain ⟨a1, a2⟩ := hsr hs; exact ⟨by have := TcpEffect.ackLow_le_una x; omega, a2⟩
+    · obtain ⟨a1, a2⟩ := hsr hs
+      exact ⟨by simp only [TcpEffect.ackLow, (TcpEffect.isSynReceived_iff x).mpr hs, ↓reduceIte]; omega, a2⟩
     · exact hsy hs
   have fresh : ¬ (x.incarnation.state = .SynReceived ∧ p.val ≤ x.incarnation.send.una.val) := by
     rintro ⟨hs, hle⟩

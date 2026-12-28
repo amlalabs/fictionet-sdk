@@ -1635,7 +1635,7 @@ fn fin_wait_1_bare_ece_fin_at_iss_into_time_wait_no_cut() {
 /// the passive open, CLOSE in SYN-RECEIVED, the peer's FIN with ECN-Echo and SEG.ACK = ISS (our
 /// SYN not acknowledged). We have sent no ECT packet before our SYN is acknowledged (RFC 3168
 /// section 6.1.1), so the ECN-Echo reports nothing about our data: `handle_ece` records no
-/// congestion (the arrival enters CLOSING).
+/// congestion (the arrival is refused, the row stays FIN-WAIT-1).
 #[test]
 fn other_fin_nonadv_ece_fin_at_iss_records_no_congestion() {
     for algorithm in ALGORITHMS {
@@ -1646,7 +1646,7 @@ fn other_fin_nonadv_ece_fin_at_iss_records_no_congestion() {
         l.now += 1;
         l.seg(seq, iss, FIN | ACK | ECE, &[], &[]);
         let after = *l.row();
-        assert_eq!(after.state, State::Closing);
+        assert_eq!(after.state, State::FinWait1);
         assert_eq!(
             after.send.una, after.send.iss,
             "our SYN still unacknowledged"

@@ -124,9 +124,7 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       ((c.agreed.ecn = .On → c.send.una.val < c.ecn.reduced_until.val) →
         c.congestion.mss.val ≤ c.congestion.ssthresh.val →
         beforeEntry.congestion.mss.val ≤ beforeEntry.congestion.ssthresh.val) := by
-  have inside : TcpEffect.AckInside c ack := by
-    have : TcpEffect.ackLow c ≤ c.send.una.val := TcpEffect.ackLow_le_una c
-    exact ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
+  have inside : TcpEffect.AckInside c ack := .of_advancing hiu.le hadv hle
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
     rintro ⟨same, _⟩
     rw [same] at hiu

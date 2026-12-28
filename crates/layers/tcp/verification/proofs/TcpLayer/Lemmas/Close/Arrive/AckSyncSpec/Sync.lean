@@ -436,7 +436,6 @@ theorem arrive_ack_with_sync_total_detail_spec
       c'.congestion.repair = c.congestion.repair := by
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.send.una seg.ack (by omega))
-  have hlowUna : TcpEffect.ackLow c ≤ c.send.una.val := TcpEffect.ackLow_le_una c
   have hlowWin : c.send.una.val - c.send.max_window.val ≤ TcpEffect.ackLow c :=
     TcpEffect.window_low_le_ackLow c
   by_cases hoor : ¬ TcpEffect.AckInside c ack
@@ -444,13 +443,15 @@ theorem arrive_ack_with_sync_total_detail_spec
       by_contra hn; exact hoor ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
     have hframe := TcpEffect.dropBadAckRow_frame c seg
     refine ⟨ack, .Drop, TcpEffect.dropBadAckRow c seg, ?_, hack,
-      fun _ => ⟨rfl, rfl⟩, (fun h => absurd h hoor), (by intro ha hb; omega),
+      fun _ => ⟨rfl, rfl⟩, (fun h => absurd h hoor),
+      (fun advancing sent => absurd (.of_advancing huna_ge advancing (Nat.le_of_lt sent)) hoor),
       Or.inl (.of_eq (by rw [hframe])), (fun _ _ => by rw [hframe]),
       (fun _ _ => ⟨fun _ => ⟨by rw [hframe], by rw [hframe]⟩, Or.inr (by rw [hframe])⟩),
       (fun h => absurd h hoor),
       (fun _ _ _ h _ => absurd h hoor), (fun _ _ _ h _ => absurd h hoor),
       (fun _ _ _ go => by cases go), (fun _ => .of_eq (by rw [hframe])), by rw [hframe]⟩
-    exact (TcpEffect.arrive_ack_with_effect iR iM eR eM c seg sack sack_len _).mpr (.drop hack hoor)
+    exact (TcpEffect.arrive_ack_with_effect iR iM eR eM c seg sack sack_len _).mpr (.drop hack hoor fun _ => by
+      show c.send.iss.val + 1 < _; omega)
   · have hin : TcpEffect.AckInside c ack := Classical.not_not.mp hoor
     have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
       ⟨Nat.le_trans hlowWin hin.low, hin.high⟩
@@ -558,7 +559,8 @@ theorem arrive_ack_with_probe_answer_spec
   by_cases hoor : ¬ TcpEffect.AckInside c ack
   · have hdrop : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len =
         ok (.Drop, TcpEffect.dropBadAckRow c seg) :=
-      (TcpEffect.arrive_ack_with_effect iR iM eR eM c seg sack sack_len _).mpr (.drop hack hoor)
+      (TcpEffect.arrive_ack_with_effect iR iM eR eM c seg sack sack_len _).mpr (.drop hack hoor fun _ => by
+      show c.send.iss.val + 1 < _; omega)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hrun.symm.trans hdrop))
     have hframe := TcpEffect.dropBadAckRow_frame c seg
     exact ⟨Or.inl (by rw [hframe]), (fun h => by cases h), by rw [hframe]⟩

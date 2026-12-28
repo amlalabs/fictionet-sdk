@@ -145,7 +145,7 @@ include hrel hR hRows hNB hDue hslot hst hcs hm hrec henv hack hrun hout x hx es
 
 omit hrel hNB hDue hrun in
 /-- **The ACK stage's arm** (proved from `ack_fast_partial`, `fast_established`,
-`ack_limited_nonadv`, `nonadv_sack_synAcked`; the duplicate entry by
+`ack_limited_nonadv`, `ack_past_iss`; the duplicate entry by
 `duplicate_entry_iff_log`). The four outcomes of `accept_ack` (arrive.rs:1440) on an
 open row, with the spec facts each arm lemma takes:
 
@@ -364,7 +364,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
             rw [cong]
             exact recoveryKept
           refine Or.inr (Or.inl ⟨oldAck, noEntry, recover, recovery, ?_,
-            Or.inl (ack_limited_nonadv hRows hslot hst hm hrec henv hack lifted (Nat.le_of_not_lt adv) duplicate recovery), ?_⟩)
+            Or.inl (ack_limited_nonadv henv hack lifted una2 (Nat.le_of_not_lt adv) duplicate recovery), ?_⟩)
           · intro e'
             left
             rw [estEq, oldAck, Bool.or_false] at e'
@@ -384,7 +384,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
         · have c2fast : c2.congestion.recovery = .Fast := by
             rw [cong]
             exact fast
-          have synAcked := nonadv_sack_synAcked hRows hslot hst hm hrec henv hack una2 idle c2fast
+          have synAcked : c.send.iss.val < c.send.una.val := una2 ▸ ack_past_iss henv hack
           have est : established inc.agreed inc.proto = true := by
             have hs := (hm.snd_sync hst.four (Nat.lt_of_lt_of_le synAcked henv.una_le_max)).2.2.2.1
             unfold established

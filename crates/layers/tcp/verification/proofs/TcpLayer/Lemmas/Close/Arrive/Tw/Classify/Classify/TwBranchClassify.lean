@@ -203,17 +203,19 @@ theorem tw_branch_classify
     have hofa : ourFinAcked inc.agreed inc.proto = true := by
       have := (hrmi.state_sync h4t).2.2.2; rw [htw] at this; exact this
     exact ourFinAcked_implies_ourSyns_ne_nil hvu0 hofa hns
-  obtain ⟨hsnd_iss, hsnd_una, hsnd_nxt, -, hsnd_mw, -⟩ := hrmi.snd_sync h4t hiss_lt
-  have hreach : ackReach (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto =
-      row.send.una.val - TcpEffect.ackLow row :=
-    TcpLayerAckReach.ackReach_eq config.receive_bytes key _ _ row hph_sync
-      (by change row.state ≠ _; rw [htw]; exact conn.State.noConfusion) hsnd_mw
-      (TcpLayerTopDataGeneralEnvTrace.acked_of_match (bufLaw laws) (runsLaw laws) het0 hrmi h4t
+  obtain ⟨hsnd_iss, hsnd_una, hsnd_nxt, hsyn_acked, hsnd_mw, -⟩ := hrmi.snd_sync h4t hiss_lt
+  have check : TcpLayerAckReach.Matches inc.agreed inc.proto row :=
+    { synchronized := hph_sync
+      state := by change row.state ≠ _; rw [htw]; exact conn.State.noConfusion
+      una := hsnd_una, nxt := hsnd_nxt, maxWnd := hsnd_mw, synAcked := hsyn_acked
+      acked := TcpLayerTopDataGeneralEnvTrace.acked_of_match (bufLaw laws) (runsLaw laws) het0 hrmi h4t
         hiss_lt hiss_una (by omega) (hwf0.connected h4t).send_room.1 (hRows.send_max_le_buf i row hslot h4t)
-        (hwf0.connected h4t).fin_sent)
-      (by
-        show row.send.max_window.val ≤ row.send.una.val
-        have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val; omega)
+        (hwf0.connected h4t).fin_sent
+      iss_lo := hiss_lo, iss_le_una := hiss_una
+      una_le_max := by rw [huna_max]
+      flight := by show row.send.max.val - row.send.una.val ≤ _; rw [huna_max]; omega
+      una_lim := by have limit := huna_lim; rw [seq.LIMIT_val] at limit; exact limit
+      max_window := hmaxw_le }
   have huna_nxt_p : (sndState inc.agreed inc.proto).una = (sndState inc.agreed inc.proto).nxt := by
     rw [hsnd_una, hsnd_nxt, huna_max]
   have hfin_sent : ∃ at', row.send.fin = conn.Fin.Sent at' := by
@@ -313,7 +315,9 @@ theorem tw_branch_classify
       TcpLayerTopCloseArriveSyncSpec.arrive_ack_with_tw_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row2 seg sk' skl' hc1_st hc1_una hc1_rxl hc1_sh
+        row2 seg sk' skl' hc1_st (by
+          have same : row2.incarnation.send = row.incarnation.send := hst02.pres.send
+          rw [same]; exact hiss_una) hc1_una hc1_rxl hc1_sh
     have hstep : step = arrive.Step.Drop ∨
         (step = arrive.Step.Go ∧ c2.state = row2.state ∧ c2.recv = row2.recv) := by
       by_cases hb : ¬ TcpEffect.AckInside row2 ack
@@ -617,7 +621,7 @@ theorem tw_branch_classify
       hiss_lt_una := by rw [huna_max]; exact hiss_lt, htext_le := htext_le,
       hph_sync := hph_sync, htw_proto := htw_proto, hnow1_lt_far := hnow1_lt_far,
       hinv_sync := hrmi.invalid_ack_sync h4t, hpf_eq := hpf_eq, hsnd_iss := hsnd_iss, hsnd_una := hsnd_una,
-      hsnd_nxt := hsnd_nxt, hsnd_mw := hsnd_mw, hreach := hreach, huna_nxt_p := huna_nxt_p, hsnd_sh_eq := hsnd_sh_eq,
+      hsnd_nxt := hsnd_nxt, hsnd_mw := hsnd_mw, check := check, huna_nxt_p := huna_nxt_p, hsnd_sh_eq := hsnd_sh_eq,
       hag_snd := hag_snd, hseq_s := hseq_s, hack_s := hack_s, hwin_s := hwin_s, htxt_s := htxt_s,
       hfl_fin := hfl_fin, hfl_syn := hfl_syn, hfl_rst := hfl_rst, hfl_ack := hfl_ack,
       hfl_cwr := hfl_cwr, hsegLen_eq := hsegLen_eq, hc1_st := hc1_st, hc1_rfin := hc1_rfin,

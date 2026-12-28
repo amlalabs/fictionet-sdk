@@ -119,7 +119,7 @@ macro "ack_state_rev_seg" : tactic => `(tactic| (
     { row with now := if now1 > row.now then now1 else row.now } _ _ _ _ seg bytes _ _ _
     hrw.next_lo hrw.next_lim hrw.wnd hrw.iss_una hrw.send_shift hst0 hflg' hseqc hidl hka hsw hwinseg
     hpawsc htz hlu inside.1 inside.2 hopen' offered_ok advance_ok window_ok after_ok
-  have hstill := ack_state_waited hRows hslot0 (take_window_waited _ _ _ _ window_ok) hyfin hyst after_ok hack hlu
+  have hstill := ack_state_waited hRows hslot0 (take_window_waited _ _ _ _ window_ok) hyfin hyst after_ok hack hlu hrw.iss_una
     inside.1 inside.2))
 
 set_option hygiene false in

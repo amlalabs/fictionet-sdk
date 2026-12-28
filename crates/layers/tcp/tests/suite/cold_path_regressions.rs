@@ -6985,8 +6985,8 @@ fn reg_time_wait_owing_ack_does_not_reopen() {
 /// RFC 9293 section 3.10.7.4, SYN-RECEIVED: the ACK that acknowledges our SYN
 /// sets SND.WND <- SEG.WND, SND.WL1 <- SEG.SEQ, SND.WL2 <- SEG.ACK. A CLOSE in
 /// SYN-RECEIVED moves the row to FIN-WAIT-1 before that ACK (section 3.10.4),
-/// and the window must still be taken from it, even when an earlier ACK of
-/// nothing carried a later sequence number.
+/// and the window must still be taken from it. An earlier ACK of nothing with a
+/// later sequence number is refused, and its window not taken.
 #[test]
 fn reg_fin_wait1_ack_of_syn_takes_window() {
     let mut b = make_host(2, RESETS, 2);
@@ -7011,7 +7011,7 @@ fn reg_fin_wait1_ack_of_syn_takes_window() {
     // An ACK of nothing new (SEG.ACK = SND.UNA = ISS) with SEG.SEQ = IRS + 6.
     let a1 = build_seg(&net, 10000, 80, irs + 6, iss, ACK, 3000, &[]);
     let _ = b.take(&net, &a1, Syns::Taken, 11);
-    assert_eq!(b.rows[0].incarnation.send.window, 3000);
+    assert_eq!(b.rows[0].incarnation.send.window, 4000);
     // The ACK of our SYN, with the older SEG.SEQ = IRS + 1 and window 500.
     let a2 = build_seg(&net, 10000, 80, irs + 1, iss.wrapping_add(1), ACK, 500, &[]);
     let _ = b.take(&net, &a2, Syns::Taken, 12);
@@ -7028,7 +7028,7 @@ fn reg_fin_wait1_ack_of_syn_takes_window() {
 }
 
 #[test]
-fn peer_fin_before_ack_of_our_syn_can_enter_closing() {
+fn a_fin_that_does_not_cover_our_syn_is_refused_after_a_close() {
     let mut host = make_host(2, RESETS, 2);
     host.listen(0, 80, Bound::Any).expect("listen");
     let net = Network::V4 {
@@ -7061,17 +7061,30 @@ fn peer_fin_before_ack_of_our_syn_can_enter_closing() {
         &[],
     );
     let _ = host.take(&net, &fin, Syns::Taken, 11);
-    assert_eq!(host.rows[0].incarnation.state, State::Closing);
+    assert_eq!(host.rows[0].incarnation.state, State::FinWait1);
     assert_eq!(host.rows[0].incarnation.send.una, iss);
+    assert!(!host.rows[0].incarnation.recv.fin);
+    assert!(crate::common::pull(&mut host, &mut out, 11).is_some());
+    assert_eq!(out[13] & (SYN | FIN | ACK), ACK);
+    assert_eq!(out[8..12], (peer_seq + 1).to_be_bytes());
 
     let at = host.rows[0].incarnation.timers.retransmit;
     assert!(crate::common::pull(&mut host, &mut out, at).is_some());
     assert_eq!(out[13] & (SYN | FIN | ACK), SYN | ACK);
     assert_eq!(out[4..8], wire(iss).to_be_bytes());
-    assert_eq!(out[8..12], (peer_seq + 2).to_be_bytes());
+    assert_eq!(out[8..12], (peer_seq + 1).to_be_bytes());
 
-    let ack = build_seg(&net, 10000, 80, peer_seq + 2, wire(iss + 2), ACK, 3000, &[]);
-    let _ = host.take(&net, &ack, Syns::Taken, at + 1);
+    let ours = build_seg(
+        &net,
+        10000,
+        80,
+        peer_seq + 1,
+        wire(iss + 2),
+        FIN | ACK,
+        3000,
+        &[],
+    );
+    let _ = host.take(&net, &ours, Syns::Taken, at + 1);
     assert_eq!(host.rows[0].incarnation.state, State::TimeWait);
     assert_eq!(host.rows[0].incarnation.send.una, iss + 2);
 }

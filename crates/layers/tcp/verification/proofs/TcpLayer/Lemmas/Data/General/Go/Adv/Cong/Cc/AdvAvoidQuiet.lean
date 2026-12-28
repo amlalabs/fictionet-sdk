@@ -295,10 +295,10 @@ theorem cc_step_mss {od nw : congestion.Congestion} {bytes una next : U64}
   · rw [(open_ack_step h).1]
   · exact h.mss
 
-theorem adv_ack_in_range {c : conn.Conn B E} {ack : U64}
+theorem adv_ack_in_range {c : conn.Conn B E} {ack : U64} (hissued : c.send.iss.val ≤ c.send.una.val)
     (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val) :
     TcpEffect.AckInside c ack :=
-  TcpEffect.AckInside.of_una_le (Nat.le_of_lt hadv) hle
+  TcpEffect.AckInside.of_advancing hissued hadv hle
 
 open TcpLayerTopCloseArriveAckSpec (EceAckFrame)
 

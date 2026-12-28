@@ -300,7 +300,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
   rw [lifted] at liftAck
   have hack' : c.send.una = ack' := TcpLayerArrive.ok_inj liftAck
   rw [← hack'] at inside
-  have inRangeFacts := inside (TcpEffect.AckInside.of_una_le (le_refl _) env.una_le_max)
+  have inRangeFacts := inside (TcpEffect.AckInside.of_una_le oldSynAcked (le_refl _) env.una_le_max)
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept
   have ends2 := inRangeFacts.ends_kept

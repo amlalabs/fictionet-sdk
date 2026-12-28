@@ -37,7 +37,6 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.Wait
-import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.Wait.Iss
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.Wait.Iss.Adv
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.Wait.Sync.KeptJoinStateSyncFwOpen
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Inputs.EstAdvCubicSync
@@ -89,10 +88,10 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The FIN-WAIT-1 at SND.UNA = ISS kept-join arm of `other_go` (`TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep`)
 
-`otherGoKeptJoinFw1IssAdvPart`: the `ProcOut` of an ACK of our SYN (and FIN) whose text reaches a
-retained FIN on the row a CLOSE in SYN-RECEIVED left (RFC 9293 section 3.10.4), from the first
-congestion record (`synRecv_adv_reaction_none`) and `fw1_iss_kept_adv_procRowOk`.
-`otherGoKeptJoinFw1Iss` proves `TcpLayerTopDataArriveQuietResidual.OtherGoKeptJoinFw1IssStep`.
+`otherGoKeptJoinFw1Iss` proves `TcpLayerTopDataArriveQuietResidual.OtherGoKeptJoinFw1IssStep`: the
+`ProcOut` of an ACK of our SYN (and FIN) whose text reaches a retained FIN on the row a CLOSE in
+SYN-RECEIVED left (RFC 9293 section 3.10.4), from the first congestion record
+(`synRecv_adv_reaction_none`) and `fw1_iss_kept_adv_procRowOk`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -131,13 +130,8 @@ open TcpLayerTopDataArriveOtherGoKeptFinWaitSync (ack_go_fin_una kept_join_recv_
   kept_join_state_sync_fw_open)
 open TcpLayerTopDataArriveOtherGoKeptFinWaitTimers (kept_join_timers_fw kept_join_ring_fw)
 open TcpLayerTopDataArriveOtherGoKeptFinWaitTs (kept_join_ts_sync_fw)
-open TcpLayerTopDataArriveOtherGoKeptQuiet (kept_quiet_adv_reaction_ok)
-
-open TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet (fw1_quiet_closing)
 open TcpLayerTopDataArriveOtherGoKeptFinWaitAdv
 open TcpLayerTopDataGeneralGoAdvCongCc (advEntered)
-open TcpLayerTopDataArriveOtherGoKeptFinWaitIss
-
 open TcpLayerTopDataArriveOtherGoKeptFinWaitIssAdv
 
 set_option autoImplicit false
@@ -148,28 +142,27 @@ namespace TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-/-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of our SYN (and FIN), text reaching a retained FIN**: the
-`ProcOut` of the receive, the row in CLOSING or TIME-WAIT. -/
-theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey deviceMtu
-    (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
-      (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
-        c.send.una.val < ack.val)
+/-- **The FIN-WAIT-1 at SND.UNA = ISS kept-join arm of `other_go`** (`KeptJoinFw1IssSlice`): the
+ACK is of our SYN, or of our SYN and FIN (`open_go_advances`), its text reaches a retained FIN, and
+the row goes to CLOSING or TIME-WAIT. -/
+theorem otherGoKeptJoinFw1Iss_kept : OtherGoKeptStepOf cookieKey deviceMtu
+    @TcpLayerTopDataArriveQuietResidual.KeptJoinFw1IssSlice
     (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hsl
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk hingress hact hgo hrun
     hlift hsackArg hclk _ _ _ _ _ _ _ _ _ _ _ _
-  obtain ⟨hslice, hadv⟩ := hsl
+  have hadv := TcpLayerTopDataArriveQuietInputs.open_go_advances env hgo hlift hsl.2.1
   have hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment := hfinOk
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
-  have hfw1 : c.state = .FinWait1 := hslice.1
-  have hui : c.send.una = c.send.iss := hslice.2.1
+  have hfw1 : c.state = .FinWait1 := hsl.1
+  have hui : c.send.una = c.send.iss := hsl.2.1
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
-  have htext : KeptJoinTextFw laws c arv sg := hslice.2.2
+  have htext : KeptJoinTextFw laws c arv sg := hsl.2.2
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hfw1]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   have hiss_max : c.send.iss.val < c.send.max.val :=
@@ -421,26 +414,6 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey deviceMt
       (TcpLayerTopCloseArrivePeerFinInputs.receiveQueueOk_nil _ _ _ rfl)
       hurg_ok hurg_new hreact (fun e he => (hpins.1 e he).1) hstep
       hnone' hsome hok hft' hestR⟩
-
-/-- `otherGoKeptJoinFw1IssAdvPart_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1IssAdvPart : OtherGoKeptStepOf cookieKey deviceMtu
-    (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
-      (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
-        c.send.una.val < ack.val) :=
-  TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1IssAdvPart_kept
-
-#print axioms otherGoKeptJoinFw1IssAdvPart
-
-/-- **The FIN-WAIT-1 at SND.UNA = ISS kept-join arm of `other_go`** (`KeptJoinFw1IssSlice`): an ACK
-of nothing new (`otherGoKeptJoinFw1IssNonAdv`, the row to CLOSING) or of our SYN, or SYN and FIN
-(`otherGoKeptJoinFw1IssAdvPart`, the row to CLOSING or TIME-WAIT). -/
-theorem otherGoKeptJoinFw1Iss_kept : OtherGoKeptStepOf cookieKey deviceMtu
-    @TcpLayerTopDataArriveQuietResidual.KeptJoinFw1IssSlice (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
-    sg bytes netR decoded sack sack_len ce ack hslice
-  by_cases hadv : c.send.una.val < ack.val
-  · exact otherGoKeptJoinFw1IssAdvPart_kept ⟨hslice, hadv⟩
-  · exact TcpLayerTopDataArriveOtherGoKeptFinWaitIss.otherGoKeptJoinFw1IssNonAdv_kept ⟨hslice, hadv⟩
 
 /-- `otherGoKeptJoinFw1Iss_kept` for the `other_go` FIN premise (`FinOk`). -/
 theorem otherGoKeptJoinFw1Iss : (TcpLayerTopDataArriveQuietResidual.OtherGoKeptJoinFw1IssStep cookieKey deviceMtu) :=

@@ -362,7 +362,7 @@ theorem peerFin_adv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       c.congestion.cwnd.val ≤ cv.cwnd := by
     intro hest hr hece hon hnf
     have quiet : c2.congestion.recovery ≠ .Fast := fun h2 => hno_ent ⟨h2, fun h => hnf h.1⟩
-    have h2 := TcpLayerTopDataGeneralGoAdvCongCc.adv_ece_guard_cwnd (runsLaw laws) env.sacked
+    have h2 := TcpLayerTopDataGeneralGoAdvCongCc.adv_ece_guard_cwnd (runsLaw laws) env.iss_le_una env.sacked
       (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong
       (by rcases hst with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no)
       hntw env.next_lim env.send_shift hgo hlift hadv hhi hnf hon (by rw [← hfl]; exact hece)

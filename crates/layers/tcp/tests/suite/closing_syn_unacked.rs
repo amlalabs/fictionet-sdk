@@ -1,12 +1,13 @@
-//! A passive row closed in SYN-RECEIVED takes the peer's FIN before our SYN
-//! is acknowledged (RFC 9293 3.10.4, 3.10.7.4): CLOSE sends our FIN
-//! (FIN-WAIT-1), the peer's <SEQ=IRS+1><ACK=ISS><CTL=FIN,ACK> moves the row
-//! to CLOSING with SND.UNA = ISS, the retransmission timer expires in
-//! CLOSING, and the peer then acknowledges everything (TIME-WAIT).
+//! A passive row closed in SYN-RECEIVED (RFC 9293 3.10.4, 3.10.7.4): CLOSE
+//! sends our FIN (FIN-WAIT-1) before our SYN is acknowledged. The peer's end
+//! of this connection has had our SYN, so <SEQ=IRS+1><ACK=ISS><CTL=FIN,ACK>
+//! is of another connection: it is answered with an ACK and not taken. The
+//! retransmission timer expires, and the peer then acknowledges everything
+//! with its own FIN (TIME-WAIT).
 //!
-//! The crossed-SYN tests take an active OPEN through the same CLOSING row:
-//! our SYN is still unacknowledged and the crossed handshake's options are
-//! not settled (RFC 7323 2.2, 3.2).
+//! The crossed-SYN tests take an active OPEN through the same row: our SYN is
+//! still unacknowledged and the crossed handshake's options are not settled
+//! (RFC 7323 2.2, 3.2).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
@@ -109,7 +110,7 @@ fn flags(d: &Decoded) -> u8 {
 }
 
 #[test]
-fn closing_with_our_syn_unacknowledged_then_rto_then_all_acked() {
+fn a_fin_without_the_ack_of_our_syn_is_refused_then_rto_then_all_acked() {
     let mut b = made();
     let name = match b.host_call(
         0,
@@ -149,14 +150,14 @@ fn closing_with_our_syn_unacknowledged_then_rto_then_all_acked() {
     assert_eq!(got[0].fields.sequence, iss.wrapping_add(1));
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
 
-    // The peer's FIN acknowledges only up to ISS: CLOSING with SND.UNA = ISS.
+    // A FIN that acknowledges only ISS is refused.
     let _ = b.take(
         &A_TO_B,
         &from_a(IRS + 1, iss, F_FIN | F_ACK),
         Syns::Taken,
         20,
     );
-    assert_eq!(b.rows[0].incarnation.state, State::Closing);
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
     assert_eq!(
         b.rows[0].incarnation.send.una,
         b.rows[0].incarnation.send.iss
@@ -164,11 +165,11 @@ fn closing_with_our_syn_unacknowledged_then_rto_then_all_acked() {
     let got = drain(&mut b, 20);
     assert!(
         got.iter()
-            .any(|d| d.fields.acknowledgment == IRS + 2 && flags(d) & F_ACK != 0),
-        "the peer's FIN is acknowledged"
+            .any(|d| d.fields.acknowledgment == IRS + 1 && flags(d) == F_ACK),
+        "the FIN is answered with an ACK and not taken"
     );
 
-    // The retransmission timer expires in CLOSING: the SYN,ACK goes again.
+    // The retransmission timer expires: the SYN,ACK goes again.
     let rto_at = b.rows[0].incarnation.timers.retransmit;
     assert!(rto_at > 20 && rto_at < u64::MAX, "the timer is armed");
     let got = drain(&mut b, rto_at);
@@ -178,17 +179,17 @@ fn closing_with_our_syn_unacknowledged_then_rto_then_all_acked() {
         "the SYN,ACK goes again: {:?}",
         got.iter().map(flags).collect::<Vec<_>>()
     );
-    assert_eq!(b.rows[0].incarnation.state, State::Closing);
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
     assert_eq!(
         b.rows[0].incarnation.send.una,
         b.rows[0].incarnation.send.iss
     );
     let _ = drain(&mut b, rto_at + 5);
 
-    // The peer acknowledges our SYN and our FIN: TIME-WAIT.
+    // The peer's FIN acknowledges our SYN and our FIN: TIME-WAIT.
     let _ = b.take(
         &A_TO_B,
-        &from_a(IRS + 2, iss.wrapping_add(2), F_ACK),
+        &from_a(IRS + 1, iss.wrapping_add(2), F_FIN | F_ACK),
         Syns::Taken,
         rto_at + 10,
     );
@@ -202,9 +203,10 @@ fn closing_with_our_syn_unacknowledged_then_rto_then_all_acked() {
 
 /// RFC 6298 5.7 on the same path: the SYN,ACK timed out twice (RTO 1 s, so
 /// the RTO is 3 s once data begins), CLOSE sends our FIN at 3500 with the RTO
-/// at 4 s, the peer's FIN at ACK = ISS moves the row to CLOSING, and the
-/// peer's ACK of our SYN alone (SEG.ACK = ISS+1) re-initialises the RTO to
-/// 3 s and restarts the timer at 3700 + 3000 with our FIN outstanding.
+/// at 4 s, a FIN at ACK = ISS is refused, and the peer's FIN with the ACK of
+/// our SYN alone (SEG.ACK = ISS+1) moves the row to CLOSING, re-initialises
+/// the RTO to 3 s and restarts the timer at 3700 + 3000 with our FIN
+/// outstanding.
 #[test]
 fn closing_ack_of_our_syn_after_short_syn_timeouts() {
     let mut b = made();
@@ -251,11 +253,11 @@ fn closing_ack_of_our_syn_after_short_syn_timeouts() {
         Syns::Taken,
         3_600,
     );
-    assert_eq!(b.rows[0].incarnation.state, State::Closing);
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
     let _ = drain(&mut b, 3_600);
     let _ = b.take(
         &A_TO_B,
-        &from_a(IRS + 2, iss.wrapping_add(1), F_ACK),
+        &from_a(IRS + 1, iss.wrapping_add(1), F_FIN | F_ACK),
         Syns::Taken,
         3_700,
     );
@@ -270,11 +272,10 @@ fn closing_ack_of_our_syn_after_short_syn_timeouts() {
 
 /// Crossed SYNs on an active OPEN (RFC 9293 3.5 figure 7): our <SYN> goes,
 /// the peer's bare <SYN> crosses it (SYN-RECEIVED, our SYN,ACK goes), CLOSE
-/// sends our FIN (FIN-WAIT-1), and the peer's <FIN,ACK> at ACK = ISS moves the
-/// row to CLOSING with SND.UNA = ISS. No peer SYN,ACK and no ACK of our SYN
-/// has arrived, so the crossed handshake's options are not settled (RFC 7323
-/// 2.2, 3.2). Returns the host and ISS.
-fn crossed_closing() -> (Host, u32) {
+/// sends our FIN (FIN-WAIT-1), and a <FIN,ACK> at ACK = ISS is refused. No
+/// peer SYN,ACK and no ACK of our SYN has arrived, so the crossed handshake's
+/// options are not settled (RFC 7323 2.2, 3.2). Returns the host and ISS.
+fn crossed_closed() -> (Host, u32) {
     let mut b = made();
     let name = match b.host_call(
         0,
@@ -319,14 +320,14 @@ fn crossed_closing() -> (Host, u32) {
     assert!(got.iter().any(|d| flags(d) == F_FIN | F_ACK));
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
 
-    // The peer's FIN at ACK = ISS: CLOSING, SND.UNA = ISS.
+    // A FIN at ACK = ISS is refused.
     let _ = b.take(
         &A_TO_B,
         &from_a(IRS + 1, iss, F_FIN | F_ACK),
         Syns::Taken,
         30,
     );
-    assert_eq!(b.rows[0].incarnation.state, State::Closing);
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
     assert_eq!(
         b.rows[0].incarnation.send.una,
         b.rows[0].incarnation.send.iss
@@ -335,13 +336,13 @@ fn crossed_closing() -> (Host, u32) {
     (b, iss)
 }
 
-/// On the crossed CLOSING row, a duplicate ACK (ACK = ISS) and then the ACK
-/// of our SYN alone (ACK = ISS+1) are both processed.
+/// On the crossed FIN-WAIT-1 row, an ACK of ISS changes nothing, and the
+/// peer's FIN with the ACK of our SYN alone (ACK = ISS+1) moves it to CLOSING.
 #[test]
-fn closing_after_crossed_syns_with_our_syn_unacknowledged() {
-    let (mut b, iss) = crossed_closing();
-    let _ = b.take(&A_TO_B, &from_a(IRS + 2, iss, F_ACK), Syns::Taken, 40);
-    assert_eq!(b.rows[0].incarnation.state, State::Closing);
+fn closing_after_crossed_syns_with_the_ack_of_our_syn() {
+    let (mut b, iss) = crossed_closed();
+    let _ = b.take(&A_TO_B, &from_a(IRS + 1, iss, F_ACK), Syns::Taken, 40);
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
     assert_eq!(
         b.rows[0].incarnation.send.una,
         b.rows[0].incarnation.send.iss
@@ -349,7 +350,7 @@ fn closing_after_crossed_syns_with_our_syn_unacknowledged() {
     let _ = drain(&mut b, 40);
     let _ = b.take(
         &A_TO_B,
-        &from_a(IRS + 2, iss.wrapping_add(1), F_ACK),
+        &from_a(IRS + 1, iss.wrapping_add(1), F_FIN | F_ACK),
         Syns::Taken,
         50,
     );
@@ -360,15 +361,15 @@ fn closing_after_crossed_syns_with_our_syn_unacknowledged() {
     );
 }
 
-/// On the crossed CLOSING row, one ACK of our SYN and our FIN (ACK = ISS+2)
-/// moves the row to TIME-WAIT: the handshake completes without any peer
+/// On the crossed FIN-WAIT-1 row, one FIN with the ACK of our SYN and our FIN
+/// (ACK = ISS+2) moves the row to TIME-WAIT: the handshake completes without any peer
 /// SYN,ACK and without an ACK of the SYN alone.
 #[test]
-fn closing_after_crossed_syns_then_ack_of_syn_and_fin() {
-    let (mut b, iss) = crossed_closing();
+fn time_wait_after_crossed_syns_with_the_ack_of_syn_and_fin() {
+    let (mut b, iss) = crossed_closed();
     let _ = b.take(
         &A_TO_B,
-        &from_a(IRS + 2, iss.wrapping_add(2), F_ACK),
+        &from_a(IRS + 1, iss.wrapping_add(2), F_FIN | F_ACK),
         Syns::Taken,
         40,
     );
@@ -380,11 +381,9 @@ fn closing_after_crossed_syns_then_ack_of_syn_and_fin() {
 }
 
 /// Our SYN unacknowledged and a zero send window: the peer's SYN offered
-/// window 0, CLOSE queues our FIN (FIN-WAIT-1), the peer's FIN at ACK = ISS
-/// moves the row to CLOSING with SND.UNA = ISS, and the peer then repeats
-/// the same ACK with window 0. No zero-window regime exists before our SYN
-/// is acknowledged (RFC 9293 3.8.6.1 applies to a synchronized connection),
-/// so neither ACK restarts the stall clock: a peer re-sending the same ACK
+/// window 0, CLOSE queues our FIN (FIN-WAIT-1), and a FIN and then an ACK
+/// arrive at ACK = ISS with window 0. Both are refused, their window is not
+/// taken and neither restarts the stall clock: a host re-sending the same ACK
 /// must not hold the row past R2.
 #[test]
 fn same_ack_at_iss_with_zero_window_keeps_the_stall_clock() {
@@ -431,40 +430,40 @@ fn check_same_ack_at_iss_with_zero_window(initial_window: u16) {
     let _ = drain(&mut b, 10);
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
     let stall = b.rows[0].incarnation.retrans.una_since;
-    // Give the inactive probe clock a value to verify the ACK clears only that clock.
+    // Give the inactive probe clock a value to see that a refused ACK leaves it alone.
     b.rows[0].incarnation.retrans.probe_since = 7;
 
-    // The peer's FIN at ACK = ISS, window 0: CLOSING, SND.UNA = ISS.
+    // A FIN at ACK = ISS, window 0: refused.
     let _ = b.take(
         &A_TO_B,
         &from_a_window(IRS + 1, iss, F_FIN | F_ACK, 0),
         Syns::Taken,
         20,
     );
-    assert_eq!(b.rows[0].incarnation.state, State::Closing);
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
     assert_eq!(
         b.rows[0].incarnation.send.una,
         b.rows[0].incarnation.send.iss
     );
-    assert_eq!(b.rows[0].incarnation.send.window, 0);
-    assert_ne!(b.rows[0].incarnation.cold_mask & COLD_TX, 0);
+    assert_eq!(b.rows[0].incarnation.send.window, u64::from(initial_window));
     assert_eq!(b.rows[0].incarnation.retrans.una_since, stall);
-    assert_eq!(b.rows[0].incarnation.retrans.probe_since, u64::MAX);
+    assert_eq!(b.rows[0].incarnation.retrans.probe_since, 7);
     let _ = drain(&mut b, 20);
 
     // The same ACK again, window 0: the stall clock does not move.
     let _ = b.take(
         &A_TO_B,
-        &from_a_window(IRS + 2, iss, F_ACK, 0),
+        &from_a_window(IRS + 1, iss, F_ACK, 0),
         Syns::Taken,
         30,
     );
-    assert_eq!(b.rows[0].incarnation.state, State::Closing);
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
     assert_eq!(
         b.rows[0].incarnation.send.una,
         b.rows[0].incarnation.send.iss
     );
     assert_eq!(b.rows[0].incarnation.retrans.una_since, stall);
+    assert_eq!(b.rows[0].incarnation.retrans.probe_since, 7);
 }
 
 /// Duplicate ACKs need outstanding data (RFC 5681 section 2): our SYN and
@@ -681,15 +680,15 @@ fn syn_ack_resent_after_our_fin_in_fin_wait_1() {
 /// and our FIN. CLOSE in SYN-RECEIVED sends our FIN (FIN-WAIT-1, SND.UNA = ISS, SND.MAX = ISS + 2).
 /// The retransmission timer expires: timeout recovery, SND.NXT back to ISS. The SYN,ACK goes again
 /// (`timer_resent.end` = ISS + 1), then the FIN at ISS + 1 goes again. The FIN is a timer
-/// retransmission in the spec (`timerResentPosition`), so `timer_resent.end` moves to SND.MAX. When
-/// the peer closed the window in between, the FIN waits for the ACK of our SYN.
+/// retransmission in the spec (`timerResentPosition`), so `timer_resent.end` moves to SND.MAX. An
+/// ACK of ISS with window 0 in between is refused and changes none of it.
 #[test]
 fn a_fin_resent_after_a_timeout_with_our_syn_unacked_moves_timer_resent_end() {
     check_fin_at_timeout_with_our_syn_unacked(false);
     check_fin_at_timeout_with_our_syn_unacked(true);
 }
 
-fn check_fin_at_timeout_with_our_syn_unacked(closes_window: bool) {
+fn check_fin_at_timeout_with_our_syn_unacked(refused_ack: bool) {
     let mut b = made();
     let name = match b.host_call(
         0,
@@ -727,14 +726,14 @@ fn check_fin_at_timeout_with_our_syn_unacked(closes_window: bool) {
     assert_eq!(b.rows[0].incarnation.send.una, iss);
     assert_eq!(b.rows[0].incarnation.send.max, iss + 2);
 
-    if closes_window {
+    if refused_ack {
         let _ = b.take(
             &A_TO_B,
             &from_a_window(IRS + 1, iss as u32, F_ACK, 0),
             Syns::Taken,
             20,
         );
-        assert_eq!(b.rows[0].incarnation.send.window, 0);
+        assert_eq!(b.rows[0].incarnation.send.window, 2);
         let _ = drain(&mut b, 20);
     }
     let rto_at = b.rows[0].incarnation.timers.retransmit;
@@ -746,12 +745,11 @@ fn check_fin_at_timeout_with_our_syn_unacked(closes_window: bool) {
         got.iter().any(|d| flags(d) & F_SYN != 0),
         "the SYN,ACK goes again: {resent:?}"
     );
-    assert_eq!(
+    assert!(
         got.iter()
             .any(|d| flags(d) & F_FIN != 0
                 && u64::from(d.fields.sequence) == (iss + 1) & 0xffff_ffff),
-        !closes_window,
-        "the FIN goes again at ISS + 1 when it has a place: {resent:?}"
+        "the FIN goes again at ISS + 1: {resent:?}"
     );
     let row = &b.rows[0].incarnation;
     assert_eq!(row.state, State::FinWait1);
@@ -763,6 +761,5 @@ fn check_fin_at_timeout_with_our_syn_unacked(closes_window: bool) {
         row.send_cold.timer_resent.end, row.send.next, row.send.max
     );
     // With ISS + 1 resent by the timer the frontier covers the FIN: SND.MAX.
-    let covered = if closes_window { iss + 1 } else { iss + 2 };
-    assert_eq!(row.send_cold.timer_resent.end, covered);
+    assert_eq!(row.send_cold.timer_resent.end, iss + 2);
 }

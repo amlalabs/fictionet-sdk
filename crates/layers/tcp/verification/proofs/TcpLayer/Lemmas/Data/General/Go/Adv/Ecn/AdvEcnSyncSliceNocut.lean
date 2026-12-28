@@ -253,7 +253,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       c.congestion.cwnd.val ≤ cv.cwnd := by
     intro hr hece hon hnf
     have quiet : c2.congestion.recovery ≠ .Fast := fun h2 => hno_ent ⟨h2, fun h => hnf h.1⟩
-    have h2 := TcpLayerTopDataGeneralGoAdvCongCc.adv_ece_guard_cwnd lwE env.sacked
+    have h2 := TcpLayerTopDataGeneralGoAdvCongCc.adv_ece_guard_cwnd lwE env.iss_le_una env.sacked
       (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong
       (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h) (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h) env.next_lim
       env.send_shift hgo hlift hadv range.2 hnf hon (by rw [← hfl]; exact hece) quiet

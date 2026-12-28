@@ -645,7 +645,7 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
   subst sameStep sameRow
   rw [lifted] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have inRangeFacts := inside (TcpEffect.AckInside.of_una_le (le_refl _) env.una_le_max)
+  have inRangeFacts := inside (TcpEffect.AckInside.of_una_le hiu (le_refl _) env.una_le_max)
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept
   have ends2 := inRangeFacts.ends_kept

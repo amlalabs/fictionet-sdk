@@ -54,6 +54,9 @@ theorem LoopbackTcpEchoFourthFifth.firstTwoClose
     recvEdge := by rw [echo.serverRecv, original.recvNextEq]; exact original.recvEdge
     recvSpace := by rw [echo.serverRecv]; exact frame.recvSpace
     recvBound := by rw [echo.serverRecv]; exact frame.recvBound
+    synAcked := by
+      rw [ack.iss, echo.serverUna, original.endVal]
+      exact Nat.lt_of_lt_of_le original.issBelow (Nat.le_add_right _ _)
     sendSpace := by rw [echo.serverUna, ← original.sendMax]; exact frame.sendSpace
     sendBound := by rw [echo.serverUna, ← original.sendMax]; exact frame.sendBound
     sendDrained := echo.serverMax.trans echo.serverUna.symm

@@ -135,17 +135,28 @@ theorem ackReach_of_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (a : 
   unfold ackReach
   simp [tcpLocalConfigOf, received, h]
 
-/-- The fifth check's reach on an open row is SND.UNA less the row's low edge. -/
-theorem OpenEnv.ackReach_eq {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+/-- An open row and its log share what the fifth check reads. -/
+theorem OpenEnv.check {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv deviceMtu lwB lwE c a p rs) (rb : Usize) (key : Std.Array U8 32#usize) :
-    ackReach (tcpLocalConfigOf rb deviceMtu key) a p = c.send.una.val - TcpEffect.ackLow c :=
-  TcpLayerAckReach.ackReach_eq rb key a p c env.phase
-    (fun received => by have open_ := env.state; simp [received] at open_) env.snd_max_wnd env.acked
-    (by
-      have h := env.iss_lo; have h2 := env.iss_le_una; have h3 := env.max_window_le
-      rw [seq.CYCLE_val] at h
-      exact (show c.send.max_window.val ≤ c.send.una.val by omega))
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) : TcpLayerAckReach.Matches a p c where
+  synchronized := env.phase
+  state received := by have open_ := env.state; simp [received] at open_
+  una := env.snd_una
+  nxt := env.snd_nxt
+  maxWnd := env.snd_max_wnd
+  synAcked := env.syn_acked
+  acked := env.acked
+  iss_lo := env.iss_lo
+  iss_le_una := env.iss_le_una
+  una_le_max := env.una_le_max
+  flight := env.flight_le
+  una_lim := by
+    have limit := env.max_lim
+    have sent := env.una_le_max
+    rw [seq.LIMIT_val] at limit
+    show c.send.una.val < _
+    omega
+  max_window := env.max_window_le
 
 /-- Row `c` with what it owes set (and optional updated `invalid_ack_at`). -/
 def owing (c : conn.Conn B E) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8)
@@ -189,41 +200,6 @@ theorem NonProcRow.owingInvAt {c : conn.Conn B E} (hcl : ColdMaskSound c)
       incarnation.ack_owed := ak, owes := ow,
       incarnation.recv_cold.invalid_ack_at := invAt } :=
   ⟨rfl, how, hak, hch, ⟨rfl, rfl⟩, rfl, hcl, rfl, rfl⟩
-
-/-- RFC 5961 section 5.2's ACK test against `ackAction`, with the window the
-row's sequence bounds allow (SND.NXT up to 2^30 + 2 past SND.UNA). -/
-theorem ackAction_open (U N M w : Nat) (hU : 4294967296 ≤ U) (hN : U ≤ N)
-    (hN2 : N ≤ U + 1073741826) (hM : M ≤ 1073725440) (hw : w < 4294967296) :
-    TcpProtoSpec.ackAction true false (UInt32.ofNat U) (UInt32.ofNat N) M (UInt32.ofNat w) =
-      if U - M ≤ TcpLayerAcceptable.lifted U w ∧ TcpLayerAcceptable.lifted U w ≤ N
-      then .process else .replyAck := by
-  have hmit : (U - M ≤ TcpLayerAcceptable.lifted U w ∧ TcpLayerAcceptable.lifted U w ≤ N) ↔
-      (TcpProtoSpec.le32 (UInt32.ofNat U - UInt32.ofNat M) (UInt32.ofNat w) = true ∧
-        TcpProtoSpec.le32 (UInt32.ofNat w) (UInt32.ofNat N) = true) := by
-    rw [TcpLayerArrive.le32_nat, TcpLayerArrive.le32_nat, UInt32.toNat_sub]
-    simp only [TcpLayerArrive.ofNat32, decide_eq_true_eq, Nat.reducePow]
-    have hMv : M % 4294967296 = M := Nat.mod_eq_of_lt (by omega)
-    have hwv : w % 4294967296 = w := Nat.mod_eq_of_lt hw
-    rw [hMv, hwv]
-    unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
-    split <;> omega
-  unfold TcpProtoSpec.ackAction
-  by_cases hr : U - M ≤ TcpLayerAcceptable.lifted U w ∧ TcpLayerAcceptable.lifted U w ≤ N
-  · have hr' := hmit.mp hr
-    simp only [hr, hr', and_self, not_true_eq_false, and_false, ↓reduceIte, Bool.false_eq_true,
-      Bool.not_true]
-  · have hr' : ¬ (TcpProtoSpec.le32 (UInt32.ofNat U - UInt32.ofNat M) (UInt32.ofNat w) = true ∧
-        TcpProtoSpec.le32 (UInt32.ofNat w) (UInt32.ofNat N) = true) := fun x => hr (hmit.mpr x)
-    simp only [hr, hr', not_false_eq_true, and_self, ↓reduceIte]
-
-/-- `ackAction_open` with the reach written as SND.UNA less a low edge `L`: the ACK is
-processed when it lies in `[L, SND.MAX]`. -/
-theorem ackAction_open_low (U N L w : Nat) (hU : 4294967296 ≤ U) (hN : U ≤ N)
-    (hN2 : N ≤ U + 1073741826) (hL : L ≤ U) (hM : U - L ≤ 1073725440) (hw : w < 4294967296) :
-    TcpProtoSpec.ackAction true false (UInt32.ofNat U) (UInt32.ofNat N) (U - L) (UInt32.ofNat w) =
-      if L ≤ TcpLayerAcceptable.lifted U w ∧ TcpLayerAcceptable.lifted U w ≤ N
-      then .process else .replyAck := by
-  rw [ackAction_open U N (U - L) w hU hN hN2 hM hw, Nat.sub_sub_self hL]
 
 /-- How a run of `arrive_open_general_with` on an open row ended, with its reply. -/
 inductive Outcome (deviceMtu : Aeneas.Std.U32) (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

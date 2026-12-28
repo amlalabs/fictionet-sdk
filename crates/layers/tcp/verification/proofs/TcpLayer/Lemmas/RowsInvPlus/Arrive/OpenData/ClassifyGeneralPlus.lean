@@ -135,24 +135,15 @@ private theorem classify_checked_ack_plus (rb : Usize) (key : Std.Array U8 32#us
     (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hU2)
   rw [hack_l] at hack''; obtain rfl := ok_inj hack''
   have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
-  have haa : ackAction true false (sndState a p).una (sndState a p).nxt
-      (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) arv.segment.header.ack =
-      (if TcpEffect.ackLow c ≤ ack.val ∧ ack.val ≤ c.send.max.val
-       then .process else .replyAck) := by
-    rw [env.ackReach_eq rb key, env.snd_una, env.snd_nxt, hseg.ack, hackv]
-    exact ackAction_open_low _ _ _ _ hU env.una_le_max hspan (TcpEffect.ackLow_le_una c)
-      (by
-        have h1 := TcpEffect.window_low_le_ackLow c
-        have h2 : c.incarnation.send.max_window.val ≤ 1073725440 := env.max_window_le
-        have h3 : c.send.una.val = c.incarnation.send.una.val := rfl
-        omega) hw
+  have haa := env.check.ackAction_row (deviceMtu := deviceMtu) rb key hack_l
+  rw [← hseg.ack] at haa
   by_cases hrange : TcpEffect.ackLow c ≤ ack.val ∧ ack.val ≤ c.send.max.val
   · refine OutcomePlus.ackStage ⟨hv1, hv2⟩ ⟨hrs, hss, has⟩ (fun ceHon q samp => ?_)
       ⟨ack, step, c2, hstep, hack_l, hrange.1, hrange.2, hng, fun hs => (hg hs).1⟩ hpass
     refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec
       (TcpLayerPacedLog.throttled_process env.invalid_ack_sync env.clock_far ht rb key) ?_
     refine synced_ack rb key a p _ _ env.phase hrs hss has ?_ (by simp [openRx])
-    show RxAction.process = ackAction true false (sndState a p).una (sndState a p).nxt
+    show RxAction.process = ackAction true false (ackCheckUna (tcpLocalConfigOf rb deviceMtu key) a p) (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) arv.segment.header.ack
     rw [haa, ite_eq_left_of_eq_true _ _ (eq_true hrange)]
   · obtain ⟨hst_d, hc2⟩ := hout (fun h => hrange ⟨h.low, h.high⟩)
@@ -166,7 +157,7 @@ private theorem classify_checked_ack_plus (rb : Usize) (key : Std.Array U8 32#us
     let paceable : Bool := arv.segment.data.isEmpty && !arv.segment.header.flags.fin
     let act : RxAction := if paceable && TcpEffect.invalidAckWithinPace c then .dropSilent else .replyAck
     have hact_or : act = .dropSilent ∨ act = .replyAck := by dsimp [act]; split <;> simp
-    have hbad : ackAction true false (sndState a p).una (sndState a p).nxt
+    have hbad : ackAction true false (ackCheckUna (tcpLocalConfigOf rb deviceMtu key) a p) (sndState a p).nxt
         (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) arv.segment.header.ack = .replyAck := by
       rw [haa, ite_eq_right_of_eq_false _ _ (eq_false hrange)]
     have hcc' : c' = { TcpEffect.dropBadAckRow c sg with

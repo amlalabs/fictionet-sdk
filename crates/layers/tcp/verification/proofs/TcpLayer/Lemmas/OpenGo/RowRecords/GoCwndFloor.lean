@@ -182,124 +182,6 @@ theorem go_keeps {net : TcpProtoSpec.Network}
       hflags.1 hflags.2.1 hflags.2.2 gv hack hrun
   · exact TcpLayerTopOpenGoReads.open_tail_keeps (bufLaw laws) (runsLaw laws) henv hack out
 
-omit hrel hR hNB hDue hcs hout in
-/-- A FIN-WAIT-1 row at SND.UNA = ISS after the step was one before it: the
-receive tail leaves FIN-WAIT-1 only from FIN-WAIT-1 (`open_tail_synUnacked`;
-`close_tail_any` keeps the state of a CLOSE-WAIT / CLOSING / LAST-ACK row) and
-the ACK stage enters it from nothing else (`ack_go_facts`); SND.UNA only rises
-past ISS (`ack_keeps`), so the ACK did not acknowledge our SYN and SND.NXT is
-kept (`arrive_ack_with_sync_total_spec`). That ACK keeps SMSS, the recovery
-flag and the previous loss window's end and does not raise cwnd
-(`fw1_iss_dup_cong`, SND.MAX <= ISS + 2 by `fw1_iss_max_le`); the tail keeps
-the congestion and cold send state and the agreement (`TailKeep`); the log
-grows by the arrival, no SYN, and `cwndReduced` reactions, which add no SYN
-sent or received (`synLost_snoc_received`, `ourSyns_cwnd`). -/
-theorem go_fw1SynCong {net : TcpProtoSpec.Network}
-    (hseg : SegRel sg arv.segment)
-    (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
-      arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
-      inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
-    (hbytes : sg.at.val + sg.text.val ≤ bytes.length) (k : TailKeep c2 c') :
-    Fw1SynCong c' inc' := by
-  have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
-    hflags.2.1 hflags.2.2 hverd hact
-  obtain ⟨-, -, -, hag, -, -, hiss2, -, h2st⟩ :=
-    TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
-  obtain ⟨-, -, -, -, -, -, hune, -⟩ :=
-    TcpLayerTopOpenGoReads.ack_keeps (bufLaw laws) (runsLaw laws) henv hack
-  intro hfw' hu'
-  -- the row before the step: FIN-WAIT-1 or CLOSING at SND.UNA = ISS
-  have hc2 : c2.state = .FinWait1 ∨ c2.state = .Closing := by
-    rcases tail_out hRows hslot hst.four hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨h2st', -, out⟩
-    · obtain ⟨-, -, hs', -⟩ :=
-        TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) henv
-          hcl hrfin hseg hflags.1 hflags.2.1 hflags.2.2 gv hack hrun
-      rw [← hs']
-      exact hfw'
-    · exact Or.inl (TcpLayerTopOpenGoReads.open_tail_synUnacked (bufLaw laws) (runsLaw laws) henv
-        hack h2st' out (Or.inr hfw'))
-  have hcfw : c.state = .FinWait1 ∨ c.state = .Closing := by
-    rcases h2st with e | ⟨-, e⟩ | ⟨-, e⟩
-    · rw [← e]; exact hc2
-    · rw [e] at hc2; rcases hc2 with h | h <;> cases h
-    · rw [e] at hc2; rcases hc2 with h | h <;> cases h
-  have hu2i : c2.send.una = c.send.iss := by
-    have h := hu'
-    rw [k.send, hiss2] at h
-    exact h
-  have hu0 : c.send.una = c.send.iss := by
-    have h1 := henv.iss_le_una
-    have h2 : c2.send.una.val = c.send.iss.val := congrArg UScalar.val hu2i
-    apply UScalar.eq_of_val_eq
-    omega
-  have hu2 : c2.send.una = c.send.una := hu2i.trans hu0.symm
-  -- the ACK: in range (the step goes on), not past SND.UNA
-  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-    rw [UScalarTy.Usize_numBits_eq]
-    have := henv.flight_le
-    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack, step', c2', hstep', hlift, hout', hin⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws)
-      c sg sack sack_len henv.state henv.cold henv.send_buf henv.flight.planning henv.sacked henv.iss_lo
-      (by have := henv.iss_le_una; have := henv.una_le_max; have := henv.max_lim; omega)
-      henv.iss_le_una henv.una_le_max (le_of_lt henv.max_lim)
-      (by have := henv.una_le_max; have := henv.max_lim; omega) henv.next_lim henv.send_shift
-      henv.cong henv.rtt_valid henv.rtt_bounded hflight
-  rw [hack] at hstep'
-  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
-  rw [← hs1] at hout'
-  rw [← hs2] at hin
-  have hrangeInside : TcpEffect.AckInside c ack :=
-    TcpEffect.AckInside.of_out hout' (by intro h; cases h)
-  have inRangeFacts := hin hrangeInside
-  have hunaEq := inRangeFacts.una_after
-  have hnadv : ¬ c.send.una.val < ack.val := by
-    intro hlt
-    simp only [hlt, ↓reduceIte] at hunaEq
-    have h := congrArg UScalar.val (hunaEq.symm.trans hu2)
-    omega
-  -- the congestion state the ACK leaves
-  have hmaxle : c.send.max.val ≤ c.send.iss.val + 2 := by
-    rcases hcfw with e | e
-    · exact TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hm e hu0
-    · exact TcpLayerTopHandshakeSynRecvGoCong.iss_max_le_of_no_text hRows hslot hst.four
-        (hrec.2.1.closing_no_text e hu0) hu0
-  have hsd : c.send_cold.sack_dups.val < 3 := by
-    by_cases hlt : c.send.iss.val < c.send.max.val
-    · have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
-        change (sndState inc.agreed inc.proto).synAcked = false
-        rw [(hm.snd_sync hst.four hlt).2.2.2.1, hu0]; simp
-      have hle := hrec.2.2.2.sack_dups_le hst.four
-      rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
-      omega
-    · have h0 := hrec.2.2.2.sack_dups_idle hst.four (by rw [hu0]; omega)
-      rw [h0]; decide
-  obtain ⟨cmss, crec, ccwnd, cprev, -⟩ :=
-    TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws) hack hcfw hu0 henv.sacked
-      henv.cong henv.max_lim henv.una_le_max hmaxle hlift (Nat.le_of_not_lt hnadv) hsd
-  obtain ⟨h0, hl⟩ := hrec.2.1.fw1_syn_cong hcfw hu0
-  have hcg : c'.congestion = c2.congestion := k.cong
-  have hmss' : c'.congestion.mss = c.congestion.mss := by rw [hcg]; exact cmss
-  have hsm' : c'.agreed.send_mss = c.agreed.send_mss := by rw [k.agreed, hag]
-  -- the log: the arrival (no SYN) and `cwndReduced` reactions
-  have hcw := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
-  have hp := go_proto x es hlog
-  have hxs : x.seg.header.flags.syn = false := by rw [hx]; exact hflags.2.1
-  have hlost : synLost inc'.proto = synLost inc.proto := by
-    rw [hp, synLost_congr (TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hcw)
-      (TcpLayerTopDataGeneralGoAckObs.rxs_cwnd _ _ hcw)]
-    exact synLost_snoc_received _ _ (by rw [hxs, Bool.and_false])
-  refine ⟨⟨by rw [hmss', hsm']; exact h0.mss_eq, by rw [hcg, crec]; exact h0.not_fast,
-    by rw [k.cold, cprev]; exact h0.prev_loss_zero, ?_⟩, fun l => ?_⟩
-  · rw [hmss', hcg]
-    exact Nat.le_trans ccwnd h0.iw_cap
-  · rw [hlost] at l
-    rw [hmss', hcg]
-    exact Nat.le_trans ccwnd (hl l)
-
 omit hrel hR hRows hNB hDue hslot hcs hm hrun hout x hx es hlog hes in
 /-- An advancing ACK outside fast recovery keeps both congestion floors. -/
 theorem ack_advance_open_floor {ack : U64}
@@ -338,7 +220,7 @@ theorem ack_advance_open_floor {ack : U64}
       exact ⟨threshold, windowAfter window⟩
   by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true
   · obtain ⟨_, before, after, frame, -, -, beforeCong, -, -, -, -, -, tail, outcome, _, _, _, floor⟩ :=
-      TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) henv.sacked
+      TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) henv.iss_le_una henv.sacked
         unaLimit henv.cong nsr ntw henv.next_lim henv.send_shift hack lifted adv within openPhase
         echo.1 echo.2
     obtain ⟨window, threshold⟩ := floor oldWindow oldThreshold
@@ -351,7 +233,7 @@ theorem ack_advance_open_floor {ack : U64}
       · exact Or.inr rfl
       · exact (echo ⟨enabled, ece⟩).elim
   obtain ⟨_, pass, r, cg, before, after, step, beforeCong, -, -, -, -, -, -, tail, outcome, -, cubic, -⟩ :=
-    TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc (runsLaw laws) henv.sacked
+    TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc (runsLaw laws) henv.iss_le_una henv.sacked
       unaLimit henv.cong.1 nsr ntw henv.next_lim henv.send_shift hack lifted adv within openPhase
       noEcho henv.cold
   have hcwHy : (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r).cwnd = c.congestion.cwnd :=

@@ -13,6 +13,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.AckCheckUna
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Data.General.Rx
@@ -104,9 +105,10 @@ theorem syncedActionOk_unsent_ack (rb : Aeneas.Std.Usize) (key : Aeneas.Std.Arra
       act = if x.seg.header.ack = 0 then .replyRst else .replyAck := by
   have hst := TcpLayerTopCloseHelpers.sndState_init_of_ourSyns_nil a p hsyns
   have e : ackAction (tcpLocalConfigOf rb deviceMtu key).rfc5961Ack (phase a p == .synReceived)
-      (sndState a p).una (sndState a p).nxt
+      (ackCheckUna (tcpLocalConfigOf rb deviceMtu key) a p) (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack =
       if x.seg.header.ack = 0 then .replyRst else .replyAck := by
+    rw [ackCheckUna_of_synReceived _ a p hph]
     unfold ackReach
     rw [hst, hph]
     exact ackAction_unsent _

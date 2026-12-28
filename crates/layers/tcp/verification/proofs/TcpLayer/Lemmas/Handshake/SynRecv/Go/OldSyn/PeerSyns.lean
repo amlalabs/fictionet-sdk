@@ -1,4 +1,5 @@
 import TcpProtoSpec.SendStream
+import TcpLayer.Lemmas.Arrive.AckCheckUna
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.OldSyn.Observers
 import TcpLayer.Lemmas.Timers.Tick.Bridges.TimerExpiryLogKept
 
@@ -55,7 +56,7 @@ theorem una_nxt_of_no_iss (none : (sndState a p).iss = none) :
 
 /-- A segment processed after the handshake checks passed the ACK check. -/
 theorem synced_ack (ok : SyncedActionOk cfg a p x .process) :
-    ackAction cfg.rfc5961Ack (phase a p == .synReceived) (sndState a p).una (sndState a p).nxt
+    ackAction cfg.rfc5961Ack (phase a p == .synReceived) (ackCheckUna cfg a p) (sndState a p).nxt
       (ackReach cfg a p) x.seg.header.ack = .process := by
   dsimp only [SyncedActionOk] at ok
   split at ok
@@ -203,7 +204,7 @@ theorem no_ack_processed (valid : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
           · rcases bad with bad | ⟨-, -, bad⟩ <;> cases bad
           · exact good
       have acked := synced_ack synced
-      rw [ph] at acked
+      rw [ackCheckUna_of_synReceived cfg a q ph, ph] at acked
       unfold ackAction at acked
       split at acked
       · cases acked

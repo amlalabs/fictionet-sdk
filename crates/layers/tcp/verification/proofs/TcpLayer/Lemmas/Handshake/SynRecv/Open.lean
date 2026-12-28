@@ -343,7 +343,7 @@ theorem arrive_ack_syn_received_accept (c : conn.Conn B E) (sg : arrive.Seg)
         arrive.Conn.accept_ack iR iM eR eM (synAckedRow c w mw wl1 ack cm) sg sack sack_len ack := by
   obtain ⟨w, hw, hw_eq⟩ := TcpEffect.offered_by_val iR iM eR eM c sg hsh
   obtain ⟨wl1, hwl1, -⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sg.seq hR2)
-  have hrange : TcpEffect.AckInside c ack := TcpEffect.AckInside.of_una_le hlt.le hin2
+  have hrange : TcpEffect.AckInside c ack := ⟨by simp only [TcpEffect.ackLow, (TcpEffect.isSynReceived_iff c).mpr hst, ↓reduceIte]; omega, hin2⟩
   obtain ⟨mw, cm, maxEq, hcm, hdef, hsound, heq⟩ :=
     TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_syn_recv_accept_spec iR iM eR eM c sg
       sack sack_len ack w wl1 hack hrange hst hlt hwl1 hw
@@ -390,7 +390,7 @@ theorem arrive_ack_syn_received_stage (c : conn.Conn B E) (sg : arrive.Seg)
             arrive.Conn.accept_ack iR iM eR eM (synAckedRow c w mw wl1 ack cm) sg sack sack_len ack) := by
   obtain ⟨ack, hack, -⟩ := ok_of_spec (lift_seq_spec c.incarnation.send.una sg.ack hU2)
   refine ⟨ack, hack, fun hout => ?_, fun hin hle => ?_, fun _ hin2 hlt => ?_⟩
-  · exact (TcpEffect.arrive_ack_with_effect iR iM eR eM c sg sack sack_len _).mpr (.drop hack hout)
+  · exact (TcpEffect.arrive_ack_with_effect iR iM eR eM c sg sack sack_len _).mpr (.drop hack hout (absurd hst))
   · exact (TcpEffect.arrive_ack_with_effect iR iM eR eM c sg sack sack_len _).mpr
       (.reset hack hin hst hle)
   · obtain ⟨w, mw, wl1, cm, a1, a2, a3, a4, -, a5, a6⟩ :=

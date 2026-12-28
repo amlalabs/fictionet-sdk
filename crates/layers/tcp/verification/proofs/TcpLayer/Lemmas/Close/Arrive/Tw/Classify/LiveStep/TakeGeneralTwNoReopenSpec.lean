@@ -352,7 +352,8 @@ theorem time_wait_donor_receive {B E : Type}
     (hrfin : row.recv.fin = true)
     (hB : 4294967296 ≤ row.recv.next.val) (hrx_lim : row.recv.next.val < seq.LIMIT.val)
     (hW : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
-    (huna_lim : row.send.una.val < seq.LIMIT.val) (hsh : row.agreed.send_shift.val ≤ 14)
+    (hiss : row.send.iss.val ≤ row.send.una.val) (huna_lim : row.send.una.val < seq.LIMIT.val)
+    (hsh : row.agreed.send_shift.val ≤ 14)
     (htext : seg.text.val ≤ 65535)
     (hnot_tw : isTimeWaitDue row clock = false)
     (hnot_idle : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ clock.val))
@@ -419,7 +420,7 @@ theorem time_wait_donor_receive {B E : Type}
       intro sk skl
       obtain ⟨ack, -, stepped, c2, hacw, hbad, hgood⟩ :=
         TcpLayerTopCloseArriveSyncSpec.arrive_ack_with_tw_spec iR iM eR eM
-          live seg sk skl step.pres.state
+          live seg sk skl step.pres.state (by change live.send.iss.val ≤ live.send.una.val; rw [step.pres.send]; exact hiss)
           (by change live.send.una.val < seq.LIMIT.val; rw [step.pres.send]; exact huna_lim) hrx2
           (by change live.agreed.send_shift.val ≤ 14; rw [step.pres.agreed]; exact hsh)
       have hstep : stepped = arrive.Step.Drop ∨

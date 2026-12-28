@@ -1,5 +1,6 @@
 import RfcFormTcpUniqAccepted
 import TcpProtoSpec.SendStream.Part1
+import TcpLayer.Lemmas.Arrive.AckCheckUna
 
 /-! # The octets received are the same in two readings of one connection
 
@@ -61,7 +62,7 @@ theorem none_taken {cfg : LocalConfig} {r : Rx} (rule : RecvOk net cfg a p r) (u
     subst is
     unfold SyncedActionOk ChallengeOk ackAction at rule
     dsimp only at rule
-    rw [una, nxt, stage] at rule
+    rw [ackCheckUna_of_synReceived cfg a p stage, una, nxt, stage] at rule
     have never : ¬ (lt32 0 r.seg.header.ack = true ∧ le32 r.seg.header.ack 0 = true) := by
       rintro ⟨above, below⟩
       rw [TcpProtoSpec.SendStream.lt32_of_le32 below] at above

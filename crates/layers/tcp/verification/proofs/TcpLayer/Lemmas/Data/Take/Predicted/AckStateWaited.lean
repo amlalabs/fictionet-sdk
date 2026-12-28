@@ -38,8 +38,8 @@ theorem ack_state_waited (rows : RowsInv mem laws config key cookieKey deviceMtu
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now1 > row.now then now1 else row.now } seg sack sack_len = ok (st, w))
-    (lifted : seq.lift_seq row.send.una seg.ack = ok ack) (past : row.send.una < ack)
-    (sent : ack ≤ row.send.max) : TcpEffect.waitedRow w = w := by
+    (lifted : seq.lift_seq row.send.una seg.ack = ok ack) (issued : row.send.iss.val ≤ row.send.una.val)
+    (past : row.send.una < ack) (sent : ack ≤ row.send.max) : TcpEffect.waitedRow w = w := by
   have idle (closing : y.state = .Closing ∨ y.state = .LastAck) (acked : TcpEffect.FinAcked y)
       (una : w.send.una = y.send.una) : TcpEffect.waitedRow w = w := by
     obtain ⟨_, finSent, finPast⟩ := acked
@@ -54,7 +54,7 @@ theorem ack_state_waited (rows : RowsInv mem laws config key cookieKey deviceMtu
       · exact Nat.le_refl _
     have wf := TcpLayerTopCloseFrame.slotWf_now laws config (rows.slot_wf at_ row slot) rfl later
     obtain ⟨text, finGone⟩ := TcpLayerTopCloseArriveFinAcked.fin_acked_idle wf
-      (rows.cold_mask_sound at_ row slot) rowState run lifted (.of_una_le (Nat.le_of_lt past) sent)
+      (rows.cold_mask_sound at_ row slot) rowState run lifted (.of_advancing issued past sent)
       (fin.symm.trans finSent) (by rw [una]; exact finPast)
     exact TcpEffect.waitedRow_idle text finGone
   cases TcpEffect.after_ack_to_run _ _ _ _ after with

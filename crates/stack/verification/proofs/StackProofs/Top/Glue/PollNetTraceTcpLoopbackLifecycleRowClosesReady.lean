@@ -127,6 +127,7 @@ theorem AfterFin.clientReady (a : AfterFin server client serverPort clientPort s
     rw [a.client.received, seq.LIMIT_val]
     have := a.serverBound
     omega
+  synAcked := a.client.pastIss
   sendSpace := by rw [a.client.sendUna]; exact Nat.le_of_lt a.seqSpace.2
   sendBound := by
     rw [a.client.sendUna]

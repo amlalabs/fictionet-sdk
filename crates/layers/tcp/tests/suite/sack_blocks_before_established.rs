@@ -1,16 +1,16 @@
 //! SACK blocks sent before our SYN is acknowledged. `SendRules` first
 //! allowed SACK blocks only when `established` held (the peer's SYN processed
-//! and our SYN acknowledged); `fin_wait_1_syn_unacked_ooo_text` showed that
-//! false for the native row, and the clause now reads `synced` (the peer's SYN
+//! and our SYN acknowledged); the clause now reads `synced` (the peer's SYN
 //! processed). `SackFullOk` reads `synced` the same way, which asks a SACK
 //! option of every ACK sent in SYN-RECEIVED with octets held above it;
 //! `syn_received_holds_no_run` checks that no such ACK exists.
 //!
-//! * `fin_wait_1_syn_unacked_ooo_text`: a passive row, SACK permitted at the
-//!   handshake, closed in SYN-RECEIVED (FIN-WAIT-1, SND.UNA = ISS), takes
-//!   out-of-order peer text with SEG.ACK = ISS, then the RTO.
+//! * `fin_wait_1_ooo_text`: a passive row, SACK permitted at the handshake,
+//!   closed in SYN-RECEIVED (FIN-WAIT-1, SND.UNA = ISS), refuses out-of-order
+//!   text with SEG.ACK = ISS, and takes it with SEG.ACK = ISS + 1; then the
+//!   RTO.
 //! * `syn_received_ooo_text`: the same row in SYN-RECEIVED, no CLOSE.
-//! * `closing_syn_unacked_ooo_text`: the FIN-WAIT-1 row above with a run held
+//! * `closing_ooo_text`: the FIN-WAIT-1 row above with a run held
 //!   takes the peer's FIN at RCV.NXT.
 //! * `syn_received_holds_no_run`: a passive row in SYN-RECEIVED, SACK
 //!   permitted, takes a SYN carrying text, text above RCV.NXT without ACK and
@@ -108,30 +108,37 @@ fn syn_received(seed: u32) -> (Host, u32, u32) {
     (b, seq_of(&first[0]), ack_of(&first[0]))
 }
 
-/// B closed in SYN-RECEIVED, then out-of-order text at RCV.NXT+10 with
-/// SEG.ACK = ISS: FIN-WAIT-1, SND.UNA = ISS, one run held.
-fn fw1_with_run(seed: u32) -> (Host, u32, u32, Shown) {
+/// B closed in SYN-RECEIVED (FIN-WAIT-1), then out-of-order text at
+/// RCV.NXT+10: held only when its ACK covers our SYN.
+fn fw1_after_text(seed: u32, covers_syn: bool) -> (Host, u32, u32, Shown) {
     let (mut b, iss, rcv_nxt) = syn_received(seed);
     b.rows[0].close().unwrap();
     let fin = drain(&mut b, 1);
     show("fin", &fin);
     row(&b, "after close");
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
-    let seg = text_from_a(rcv_nxt.wrapping_add(10), iss, F_ACK, &[7u8; 5]);
+    let ack = iss.wrapping_add(u32::from(covers_syn));
+    let seg = text_from_a(rcv_nxt.wrapping_add(10), ack, F_ACK, &[7u8; 5]);
     let _ = b.take(&A_TO_B, &seg, Syns::Taken, 1);
     row(&b, "after ooo text");
     let r = b.rows[0].incarnation;
     assert_eq!(r.state, State::FinWait1);
-    assert_eq!(r.send.una, r.send.iss, "our SYN is unacknowledged");
-    assert!(b.rows[0].early.len > 0, "the row holds a run");
+    assert_eq!(r.send.una, r.send.iss + u64::from(covers_syn));
+    assert_eq!(b.rows[0].early.len > 0, covers_syn, "a run is held");
     let out = drain(&mut b, 1);
     let shown = show("answer", &out);
     (b, iss, rcv_nxt, shown)
 }
 
 #[test]
-fn fin_wait_1_syn_unacked_ooo_text() {
-    let (mut b, _iss, rcv_nxt, answer) = fw1_with_run(61);
+fn fin_wait_1_ooo_text() {
+    // Text whose ACK does not cover our SYN is refused: no block to send.
+    let (mut b, _, _, answer) = fw1_after_text(61, false);
+    let rto_at = b.rows[0].incarnation.timers.retransmit;
+    let rto = show("rto", &drain(&mut b, rto_at));
+    assert!(answer.iter().chain(&rto).all(|(_, bl)| bl.is_empty()));
+
+    let (mut b, _iss, rcv_nxt, answer) = fw1_after_text(61, true);
     let mut sacked = answer.iter().any(|(_, bl)| !bl.is_empty());
     // The retransmission timer.
     let rto_at = b.rows[0].incarnation.timers.retransmit;
@@ -148,8 +155,7 @@ fn fin_wait_1_syn_unacked_ooo_text() {
             );
         }
     }
-    println!("SACK blocks sent in FIN-WAIT-1 with SND.UNA = ISS: {sacked}");
-    assert!(sacked, "SACK blocks go out before our SYN is acknowledged");
+    assert!(sacked, "SACK blocks go out in FIN-WAIT-1");
 }
 
 #[test]
@@ -170,9 +176,9 @@ fn syn_received_ooo_text() {
 }
 
 #[test]
-fn closing_syn_unacked_ooo_text() {
-    let (mut b, iss, rcv_nxt, _) = fw1_with_run(65);
-    let fin = text_from_a(rcv_nxt, iss, F_ACK | F_FIN, &[]);
+fn closing_ooo_text() {
+    let (mut b, iss, rcv_nxt, _) = fw1_after_text(65, true);
+    let fin = text_from_a(rcv_nxt, iss.wrapping_add(1), F_ACK | F_FIN, &[]);
     let _ = b.take(&A_TO_B, &fin, Syns::Taken, 1);
     row(&b, "after peer fin");
     assert_eq!(b.rows[0].incarnation.state, State::Closing);
@@ -185,7 +191,7 @@ fn closing_syn_unacked_ooo_text() {
     shown.extend(show("rto", &out));
     let sacked = shown.iter().any(|(_, bl)| !bl.is_empty());
     println!(
-        "SACK blocks sent after the peer's FIN ({:?}, SND.UNA = ISS): {sacked}",
+        "SACK blocks sent after the peer's FIN ({:?}): {sacked}",
         b.rows[0].incarnation.state
     );
     assert!(!sacked);

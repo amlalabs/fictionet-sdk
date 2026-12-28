@@ -650,19 +650,6 @@ abbrev FinWait1AdvSlice {mem : memory.Memory M Bf Rn Rw Ow}
     ¬ advEntered c c2 ack ∧ ¬ eceCut c sg
 
 /-- The FIN-WAIT-1 arms of `dataQuietGoPlusStep_of_arms` on the row a CLOSE in SYN-RECEIVED
-left (SND.UNA = ISS; RFC 9293 section 3.10.4: our SYN and FIN are in flight) at an ACK of nothing
-new (SEG.ACK at most ISS: the row stays unsynchronized on our side, RFC 9293 section 3.10.7.4);
-accepted with any text stopping before a retained FIN's run or absent (`TailGeometry`), or outside
-the window under RFC 9293 section 3.10.7.4's zero-window allowance. -/
-abbrev Fw1IssQuietSlice {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (c _c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
-    (ack : U64) : Prop :=
-  c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ ¬ c.send.una.val < ack.val ∧
-    ((rxVerd c arv.segment = .accept ∧
-        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
-      rxVerd c arv.segment = .outsideWindow)
-
-/-- The FIN-WAIT-1 arms of `dataQuietGoPlusStep_of_arms` on the row a CLOSE in SYN-RECEIVED
 left (SND.UNA = ISS; RFC 9293 section 3.10.4) at an ACK of our SYN (SEG.ACK = ISS + 1, the row
 stays in FIN-WAIT-1) or of our SYN and FIN (SEG.ACK = ISS + 2: RFC 9293 section 3.10.7.4,
 FIN-WAIT-1 STATE, "if the FIN segment is now acknowledged, then enter FIN-WAIT-2"); accepted with

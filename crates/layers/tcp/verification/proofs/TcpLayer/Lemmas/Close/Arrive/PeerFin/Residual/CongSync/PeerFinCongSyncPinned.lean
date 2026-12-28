@@ -299,7 +299,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
       by_cases hece_on : c.agreed.ecn = .On ∧ x.seg.header.flags.ece = true
       · obtain ⟨ce_cg, frame, -, round, hc2, hk2⟩ := TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ adv_ece_congestion
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
-          (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
+          (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.iss_le_una env.sacked hlim env.cong
           hnsr hntw env.next_lim
           env.send_shift hgo hlift hadv hrange.2 hF hece_on.1 (by rw [← hseg.flags]; exact hece_on.2)
           hquiet
@@ -329,7 +329,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
             | true => exact absurd ⟨he, hf⟩ hece_on
         obtain ⟨bytes', _, r, cg, hcg, hc2, hk2, -, _⟩ := TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ adv_open_congestion_cc
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
-          (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong.1
+          (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.iss_le_una env.sacked hlim env.cong.1
           hnsr hntw env.next_lim
           env.send_shift hgo hlift hadv hrange.2 hF
           (hnoece.imp id (fun h => by rw [← hseg.flags]; exact h)) env.cold hquiet
@@ -519,7 +519,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
       obtain ⟨ce, bE, d, frame, -, round, xcong, xcold, xuna, xmax, -, -, tail, branch, -, xfin, -⟩ :=
         TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
-          (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
+          (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.iss_le_una env.sacked hlim env.cong
           hnsr hntw env.next_lim env.send_shift hgo hlift hadv hrange.2 hF hece_on.1
           (by rw [← hseg.flags]; exact hece_on.2)
       obtain ⟨e1, -, e3, -, -, -, -, -, e9, e10, -, eX, -⟩ :=
@@ -558,7 +558,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
       obtain ⟨_, _, r, cg, bE, d, step, xcong, xcold, -, xuna, xmax, -, -, tail, branch, -, -, -, -, xfin⟩ :=
         TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
-          (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong.1
+          (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.iss_le_una env.sacked hlim env.cong.1
           hnsr hntw env.next_lim env.send_shift hgo hlift hadv hrange.2 hF
           (hnoece.imp id (fun h => by rw [← hseg.flags]; exact h)) env.cold
       have shape : cg.recovery = .None ∧ cg.duplicate_acks = 0#u64 ∧ cg.mss = c.congestion.mss := by

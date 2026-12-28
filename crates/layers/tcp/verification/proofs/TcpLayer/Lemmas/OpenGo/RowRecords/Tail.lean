@@ -243,8 +243,7 @@ the marks; the native end, ISS and SND.MAX are kept (`arrive_ack_with_go_sender_
 (`outstanding_pos_of_row`). The timeout bit: an ACK of new data clears it and ends timeout
 recovery (`ack_adv_recovery`). Otherwise the bit is kept by the arrival; a row in fast
 recovery after it has a loss detection among the reactions whenever the old row was in
-timeout recovery (`lossDetected_of_fast_after_receive`; at SND.UNA = ISS the recovery state is
-kept, `iss_recovery_kept`), which clears the bit; a row not in fast recovery has no loss
+timeout timeout recovery (`lossDetected_of_fast_after_receive`), which clears the bit; a row not in fast recovery has no loss
 detection (`noEp_of_cong`) and kept its recovery state (`nonadvancing_recovery`). -/
 theorem ack_resent (k : TailKeep c2 c')
     (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
@@ -333,11 +332,7 @@ theorem ack_resent (k : TailKeep c2 c')
         · -- the old row was in timeout recovery: the entry logged a loss detection
           have cnf : c.congestion.recovery ≠ .Fast := by
             rw [bit.mp hB]; intro h; cases h
-          have acked : c.send.iss.val < c.send.una.val := by
-            refine Nat.lt_of_le_of_ne henv.iss_le_una fun e => ?_
-            have same : c.send.una = c.send.iss := UScalar.eq_of_val_eq e.symm
-            rw [iss_recovery_kept hRows hslot hst hm hrec henv hack una2 same] at f2
-            exact cnf f2
+          have acked : c.send.iss.val < c.send.una.val := una2 ▸ ack_past_iss henv hack
           have est : established inc.agreed inc.proto = true := by
             have hs := (hm.snd_sync hst.four (Nat.lt_of_lt_of_le acked henv.una_le_max)).2.2.2.1
             unfold established

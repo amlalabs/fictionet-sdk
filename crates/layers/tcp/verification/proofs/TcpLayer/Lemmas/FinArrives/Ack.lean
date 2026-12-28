@@ -50,6 +50,7 @@ theorem general_takes_fin {c row5 : conn.Conn B E} {sg : arrive.Seg} {bytes : Sl
     (state : c.incarnation.state = .FinWait2) (idle : c.incarnation.idle = .Off)
     (keepAlive : c.incarnation.last_keep_alive = seq.FAR)
     (stamps : c.incarnation.agreed.stamps = .Off) (ecn : c.incarnation.agreed.ecn = .Off)
+    (synAcked : c.incarnation.send.iss.val < c.incarnation.send.una.val)
     (unaMax : c.incarnation.send.una.val ≤ c.incarnation.send.max.val)
     (room : c.incarnation.recv.next.val < c.incarnation.recv.edge.val)
     (sending : c.incarnation.send.window ≠ 0#u64)
@@ -145,7 +146,7 @@ theorem general_takes_fin {c row5 : conn.Conn B E} {sg : arrive.Seg} {bytes : Sl
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 =
       ok (.Go, windowed c offered sg.window) :=
     TcpEffect.arrive_ack_with_of_run iR iM eR eM (.accept atAck
-      (TcpEffect.AckInside.of_una_le (Nat.le_refl _) unaMax)
+      (TcpEffect.AckInside.of_una_le synAcked (Nat.le_refl _) unaMax)
       (fun h => by rw [state] at h; cases h.1)
       (.kept (fun due => Nat.lt_irrefl _ due.2)) acceptRun)
   -- the `Go` tail

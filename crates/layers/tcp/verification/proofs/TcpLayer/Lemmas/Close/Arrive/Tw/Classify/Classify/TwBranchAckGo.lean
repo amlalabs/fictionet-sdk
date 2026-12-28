@@ -292,33 +292,29 @@ theorem tw_branch_ack_go
     TcpLayerTopCloseArriveSyncSpec.arrive_ack_with_tw_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    c1 seg sack sack_len env.hc1_st env.hc1_una env.hc1_rxl env.hc1_sh
+    c1 seg sack sack_len env.hc1_st (by
+      have same : c1.incarnation.send = row.incarnation.send := env.hc1_pres.send
+      rw [same]; exact env.hiss_una) env.hc1_una env.hc1_rxl env.hc1_sh
   rw [haa] at haa'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective haa')
   have hack_tn : segSpec.header.ack.toNat = seg.ack.val := by
     rw [env.hack_s, UInt32.toNat_ofNat_of_lt' (by simpa using seg.ack.hBounds)]
-  have hU_lo : 4294967296 ≤ row.send.una.val := by
-    have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
-    have := env.hiss_lo; have := env.hiss_una; omega
-  have hM_lt : row.send.max_window.val < 1073741824 := by have := env.hmaxw_le; omega
   have hack_lift_row : seq.lift_seq row.send.una seg.ack = ok ack := by
     rw [← congrArg (fun s => s.una) env.hc1_pres.send]; exact hack_lift
-  have hlow_le : TcpEffect.ackLow row ≤ row.send.una.val := TcpEffect.ackLow_le_una row
-  have hlow_ge : row.send.una.val - row.send.max_window.val ≤ TcpEffect.ackLow row :=
-    TcpEffect.window_low_le_ackLow row
   have hlow_eq : TcpEffect.ackLow c1 = TcpEffect.ackLow row := by
     have hsend : c1.incarnation.send = row.incarnation.send := env.hc1_pres.send
-    simp only [TcpEffect.ackLow, hsend,
-      show row.incarnation.send.iss.val < row.incarnation.send.una.val from env.hiss_lt_una, ↓reduceIte]
-  have hack_act_eq : ackAction true false (sndState inc.agreed inc.proto).una
-      (sndState inc.agreed inc.proto).nxt (row.send.una.val - TcpEffect.ackLow row) segSpec.header.ack =
+    have hstate : c1.incarnation.state = .TimeWait := env.hc1_st
+    simp only [TcpEffect.ackLow, hsend, TcpEffect.isSynReceived_iff, env.check.state, hstate, reduceCtorEq, ↓reduceIte]
+  have hack_act_eq (rb : Usize) (k : Std.Array U8 32#usize) :
+      ackAction (tcpLocalConfigOf rb deviceMtu k).rfc5961Ack (phase inc.agreed inc.proto == .synReceived)
+        (ackCheckUna (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto) (sndState inc.agreed inc.proto).nxt
+        (ackReach (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto) segSpec.header.ack =
       if (ack.val < TcpEffect.ackLow row ∨ ack.val > row.send.una.val)
       then .replyAck else .process := by
-    rw [env.hsnd_una, env.hsnd_nxt, ← env.huna_max]
-    have hmw := env.hmaxw_le
-    have h := ackAction_tw_iff (M := row.send.una.val - TcpEffect.ackLow row) hU_lo env.huna_lim
-      (by omega) hack_tn hack_lift_row
-    rwa [Nat.sub_sub_self hlow_le] at h
+    rw [env.hph_sync, env.hack_s]
+    refine (env.check.ackAction_row rb k hack_lift_row).trans ?_
+    rw [show row.incarnation.send.max = row.send.una from env.huna_max.symm]
+    split <;> split <;> first | rfl | omega
   by_cases hbad_p : ack.val < TcpEffect.ackLow c1 ∨ ack.val > c1.send.max.val
   · -- Bad ACK: `arrive_ack_with` drops it and owes an ACK (or suppresses when zero-len and paced); no timestamp update.
     obtain ⟨rfl, hc2a_eq⟩ := hbad_sp (fun hin => by
@@ -365,7 +361,7 @@ theorem tw_branch_ack_go
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actBad) := by
       apply hgate
       unfold SyncedActionOk
-      rw [env.hreach]
+      simp only [twMkRx, Rx.seg, dgArrival, hack_act_eq]
       have hph_nsr : (Phase.synchronized == Phase.synReceived) = false := rfl
       have hwp_cfg' := hwp_cfg
       dsimp only [tcpLocalConfigOf] at hwp_cfg'
@@ -373,7 +369,7 @@ theorem tw_branch_ack_go
         TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ env.hph_sync,
         Bool.false_and, Bool.false_eq_true, reduceCtorEq, false_and, true_and, and_false, and_true,
         ↓reduceIte, Option.getD_none]
-      rw [hack_act_eq]; simp only [hbad_row, ↓reduceIte]
+      simp only [hbad_row, ↓reduceIte]
       have hempty_spec : (segSpec.data.isEmpty && !segSpec.header.flags.fin) = isEmpty := by
         dsimp only [isEmpty]; rw [hhasLen_eq, Bool.not_not]
       rw [hsyns_ne]
@@ -497,21 +493,20 @@ theorem tw_branch_ack_go
             have hvm : (twVerd row c1 seg segSpec == .dropMissingTs) = false := by
               unfold twVerd twVerdW; rw [pawsAccepts]
               cases twInWin row segSpec <;> rfl
-            have hreach_rk : ackReach (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto =
-                row.send.una.val - TcpEffect.ackLow row := env.hreach
             have hel : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto
                 (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actBad) = isEmpty := by
               have hinit_f : segSpec.isInitialSyn = false := env.hseg_isInitSyn_f hsyn_f
               have hph_nsr : (Phase.synchronized == Phase.synReceived) = false := rfl
               simp only [twMkRx, Rx.seg, dgArrival] at hnot_oow
               unfold TcpProtoSpec.invalidAckPaceEligible
-              rw [hreach_rk, TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ env.hph_sync]
+              simp only [twMkRx, Rx.seg, dgArrival, hack_act_eq]
+              rw [TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ env.hph_sync]
               simp only [twMkRx, Rx.seg, dgArrival, env.hph_sync, hph_nsr, hact_p, hact_f, hrst_s, hvm,
                 hinit_f, hvr, hnot_oow, hsyn_s, hack_fl, hsyns_ne, tcpLocalConfigOf,
                 Option.getD_none, beq_self_eq_true, reduceCtorEq, Bool.or_true, Bool.true_or,
                 Bool.false_or, Bool.not_true, Bool.not_false, Bool.and_false, Bool.false_and,
                 Bool.true_and, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
-              rw [hack_act_eq]; simp [hbad_row, Bool.and_assoc, hempty_spec]
+              simp [hbad_row, Bool.and_assoc, hempty_spec]
             rw [hel]; exact hc2_inv))
   · -- Acceptable ACK (`.process`): heard, note_timestamp, CWR/CE, arrive_text, owes.
     obtain ⟨rfl, maxw', hmaxw_v, hnt_sp, -⟩ := hgood_sp (fun hout => hout ⟨by
@@ -559,14 +554,14 @@ theorem tw_branch_ack_go
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .process) := by
       apply hgate
       unfold SyncedActionOk
-      rw [env.hreach]
+      simp only [twMkRx, Rx.seg, dgArrival, hack_act_eq]
       have hph_nsr : (Phase.synchronized == Phase.synReceived) = false := rfl
       have hpr_ne : (RxAction.process == RxAction.replyAck) = false := rfl
       simp only [twMkRx, Rx.seg, dgArrival, tcpLocalConfigOf, env.hph_sync, hph_nsr, hrst_s, hsyn_s, hack_fl,
         TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ env.hph_sync,
         Bool.false_and, Bool.false_eq_true, reduceCtorEq, false_and, true_and, and_false, and_true,
         ↓reduceIte, Option.getD_none]
-      rw [hack_act_eq]; simp only [hbad_row, ↓reduceIte, hpr_ne, Bool.false_and, Bool.false_eq_true]
+      simp only [hbad_row, ↓reduceIte, hpr_ne, Bool.false_and, Bool.false_eq_true]
     -- `heard` on the acknowledged row
     obtain ⟨c3', hheard', hc3_form⟩ := heard_tw_go
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

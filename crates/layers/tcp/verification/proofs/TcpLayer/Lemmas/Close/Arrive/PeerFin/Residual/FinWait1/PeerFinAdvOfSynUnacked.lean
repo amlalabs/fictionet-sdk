@@ -54,7 +54,7 @@ open TcpLayerTopDataGeneralGoAckObs (ReactEntry CwndOnly cwndOnly_proj proto_pro
 open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep)
 open TcpLayerTopDataGeneralGoAdvReact
   (AdvReactionOk CrossingAckCompatible burstEs advRest go_slice_trace_open_compatible)
-open TcpLayerTopDataArriveQuietInputs (open_go_ack_lift)
+open TcpLayerTopDataArriveQuietInputs (open_go_ack_lift open_go_advances)
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 open TcpLayerTopCloseArriveClosingGo (runSack runSackLen)
@@ -105,119 +105,6 @@ theorem peerFin_iss_lt_max_of_ready {l : List (CallsEv Msg)} {at_ : Usize} {c : 
   unfold established at hready
   rw [hsa, Bool.and_false] at hready
   cases hready
-
-/-- **A synchronizing arrival on a row whose SYN is unacknowledged acknowledges it**
-(SND.UNA = ISS; the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left). The log after the arrival is
-established only if its send state latched the ACK of our SYN, and the latch is set only by an
-ACK that advances SND.UNA past ISS (`sndStep`; RFC 9293 section 3.10.7.4, SYN-RECEIVED STATE:
-"If SND.UNA < SEG.ACK =< SND.NXT, then enter ESTABLISHED state"). The log's send state reads
-the row's (`snd_sync`), and the advance is the row's (`peerFin_go_acks_new`). -/
-theorem peerFin_adv_of_syn_unacked {l : List (CallsEv Msg)} {at_ : Usize} {c c2 : conn.Conn Bf Rn}
-    {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
-    {ack : U64} {ceHon : Bool} {q : List UInt32} {samp : Option UInt32}
-    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hft : HasFourTuple c.state) (hiss_max : c.send.iss.val < c.send.max.val)
-    (hui : c.send.una = c.send.iss)
-    (hseg : SegRel sg arv.segment) (hack : arv.segment.header.flags.ack = true)
-    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
-    (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hready : established inc.agreed
-      (inc.proto ++ [.received (openRx c c.now.val bts arv .process ceHon q samp)]) = true) :
-    c.send.una.val < ack.val := by
-  by_contra hn
-  obtain ⟨x, hx⟩ : ∃ x : Rx, x = openRx c c.now.val bts arv .process ceHon q samp := ⟨_, rfl⟩
-  rw [← hx] at hready
-  have hss0 := hmatch0.snd_sync hft hiss_max
-  have hiss_some : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hss0.1]; rfl
-  have hsa0 : (sndState inc.agreed inc.proto).synAcked = false := by
-    rw [hss0.2.2.2.1, hui]; simp
-  have hnew := peerFin_go_acks_new (mem := mem) (laws := laws) (bts := bts) env hiss_some hseg hack
-    hgo hlift ceHon q samp
-  rw [← hx, decide_eq_false hn] at hnew
-  have hactx : x.d.action = .process := by rw [hx]; rfl
-  have hackx : x.seg.header.flags.ack = true := by rw [hx]; exact hack
-  have hadvF : (lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack &&
-      le32 x.seg.header.ack (sndState inc.agreed inc.proto).nxt) = false := by
-    cases hc : (lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack &&
-        le32 x.seg.header.ack (sndState inc.agreed inc.proto).nxt) with
-    | false => rfl
-    | true =>
-      have h0 := hnew
-      unfold acksNew at h0
-      rw [(TcpLayerTopCloseArriveFinAckRfc.una_snoc_process inc.agreed inc.proto x hactx hackx
-        hiss_some).1, hc] at h0
-      simp only [↓reduceIte] at h0
-      rw [(Bool.and_eq_true_iff.mp hc).1] at h0
-      cases h0
-  have hS : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = false := by
-    have e := (TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x []
-      (fun _ h => by cases h)).1
-    rw [List.append_nil] at e
-    rw [e]
-    unfold sndStep
-    simp only [hactx, beq_self_eq_true, hackx, hiss_some, Bool.and_self, ↓reduceIte, hsa0, hadvF,
-      Bool.and_false, Bool.or_false]
-  unfold established at hready
-  rw [hS, Bool.and_false] at hready
-  cases hready
-
-/-- **An ACK of nothing new at SND.UNA = ISS leaves our SYN unacknowledged in the log**
-(RFC 9293 section 3.10.7.4: SEG.ACK =< SND.UNA is a duplicate): the send state latches the ACK of
-our SYN only on an ACK that advances SND.UNA (`sndStep`), and the row's SND.UNA reads the log's
-(`snd_sync`, `peerFin_go_acks_new`). -/
-theorem peerFin_synAcked_false_of_syn_nonadv {l : List (CallsEv Msg)} {at_ : Usize}
-    {c c2 : conn.Conn Bf Rn}
-    {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
-    {ack : U64} {ceHon : Bool} {q : List UInt32} {samp : Option UInt32}
-    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hft : HasFourTuple c.state) (hiss_max : c.send.iss.val < c.send.max.val)
-    (hui : c.send.una = c.send.iss)
-    (hseg : SegRel sg arv.segment) (hack : arv.segment.header.flags.ack = true)
-    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
-    (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hn : ¬ c.send.una.val < ack.val) :
-    (sndState inc.agreed
-      (inc.proto ++ [.received (openRx c c.now.val bts arv .process ceHon q samp)])).synAcked =
-      false := by
-  obtain ⟨x, hx⟩ : ∃ x : Rx, x = openRx c c.now.val bts arv .process ceHon q samp := ⟨_, rfl⟩
-  rw [← hx]
-  have hss0 := hmatch0.snd_sync hft hiss_max
-  have hiss_some : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hss0.1]; rfl
-  have hsa0 : (sndState inc.agreed inc.proto).synAcked = false := by
-    rw [hss0.2.2.2.1, hui]; simp
-  have hnew := peerFin_go_acks_new (mem := mem) (laws := laws) (bts := bts) env hiss_some hseg hack
-    hgo hlift ceHon q samp
-  rw [← hx, decide_eq_false hn] at hnew
-  have hactx : x.d.action = .process := by rw [hx]; rfl
-  have hackx : x.seg.header.flags.ack = true := by rw [hx]; exact hack
-  have hadvF : (lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack &&
-      le32 x.seg.header.ack (sndState inc.agreed inc.proto).nxt) = false := by
-    cases hc : (lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack &&
-        le32 x.seg.header.ack (sndState inc.agreed inc.proto).nxt) with
-    | false => rfl
-    | true =>
-      have h0 := hnew
-      unfold acksNew at h0
-      rw [(TcpLayerTopCloseArriveFinAckRfc.una_snoc_process inc.agreed inc.proto x hactx hackx
-        hiss_some).1, hc] at h0
-      simp only [↓reduceIte] at h0
-      rw [(Bool.and_eq_true_iff.mp hc).1] at h0
-      cases h0
-  have e := (TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x []
-    (fun _ h => by cases h)).1
-  rw [List.append_nil] at e
-  rw [e]
-  unfold sndStep
-  simp only [hactx, beq_self_eq_true, hackx, hiss_some, Bool.and_self, ↓reduceIte, hsa0, hadvF,
-    Bool.and_false, Bool.or_false]
 
 /-- **An ACK of our SYN at SND.UNA = ISS establishes the log** (RFC 9293 section 3.10.7.4,
 SYN-RECEIVED STATE: "If SND.UNA < SEG.ACK =< SND.NXT, then enter ESTABLISHED state"): the ACK
@@ -276,6 +163,29 @@ theorem peerFin_est_after_of_syn_adv {l : List (CallsEv Msg)} {at_ : Usize}
   unfold established
   rw [hps, hS, env.peer_syn]
   rfl
+
+/-- **The log after the segment is established**: past our SYN already
+(`peerFin_est_after_of_una_ne`), at SND.UNA = ISS by the segment, which acknowledges our SYN
+(`open_go_advances`). -/
+theorem peerFin_est_after {l : List (CallsEv Msg)} {at_ : Usize} {c c2 : conn.Conn Bf Rn}
+    {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    {ack : U64} {ceHon : Bool} {q : List UInt32} {samp : Option UInt32}
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hft : HasFourTuple c.state) (hiss_max : c.send.iss.val < c.send.max.val)
+    (hseg : SegRel sg arv.segment) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) :
+    established inc.agreed
+      (inc.proto ++ [.received (openRx c c.now.val bts arv .process ceHon q samp)]) = true := by
+  by_cases hui : c.send.una = c.send.iss
+  · exact peerFin_est_after_of_syn_adv hmatch0 env hft hiss_max hui hseg hsyn hack hgo hlift
+      (open_go_advances env hgo hlift hui)
+  · exact peerFin_est_after_of_una_ne hmatch0 env hft hsyn hui
 
 /-- **The ACK of our SYN on the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left** (SND.UNA = ISS,
 RFC 9293 section 3.10.7.4): our SYN and FIN are all that was sent (SND.MAX <= ISS + 2: no text
@@ -336,7 +246,7 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
   obtain ⟨_step, c3, r, hrun3, -, stage, -, -, -, -, hcr, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift
-      (TcpEffect.AckInside.of_una_le (Nat.le_of_lt hadv) hhi) env.state env.cold
+      (TcpEffect.AckInside.of_advancing env.iss_le_una hadv hhi) env.state env.cold
       env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)

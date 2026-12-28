@@ -1,12 +1,12 @@
 //! Falsity check for the FIN-WAIT-1 kept join at SND.UNA = ISS (`other_go_unreachable`,
 //! `TcpLayerTopDataArriveQuietResidual`): a FIN-WAIT-1 row at SND.UNA = ISS (a CLOSE in
 //! SYN-RECEIVED, our SYN,ACK lost, our FIN sent) holds out-of-order text with the peer's FIN
-//! (SEG.ACK = ISS), then in-order text fills the gap and the text stage takes the FIN
+//! (SEG.ACK = ISS + 1), then in-order text fills the gap and the text stage takes the FIN
 //! (RFC 9293 section 3.10.7.4, eighth check, FIN-WAIT-1 STATE).
 //!
 //! * SEG.ACK below ISS: an ACK of octets that were never sent; the text is not taken, and the FIN
 //!   stays held (RFC 5961 section 5.2; Linux `tcp_ack`, `min(max_window, bytes_acked)`).
-//! * SEG.ACK = ISS: nothing new acknowledged; the row enters CLOSING at SND.UNA = ISS.
+//! * SEG.ACK = ISS: our SYN not covered, so not of the peer of this connection; the same.
 //! * SEG.ACK = ISS + 1: our SYN acknowledged, our FIN not; the row enters CLOSING.
 //! * SEG.ACK = ISS + 2: our SYN and FIN acknowledged; FIN-WAIT-2, then TIME-WAIT.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
@@ -100,12 +100,16 @@ fn fw1_iss_text_joining_a_kept_fin() {
                     panic!("FIN sent")
                 };
                 let now = t + 1;
-                let held = to_b(&b, 10, iss, F_ACK | F_FIN, &[5u8; 10]);
+                let foreign = to_b(&b, 10, iss, F_ACK | F_FIN, &[5u8; 10]);
+                let _ = b.take(&A_TO_B, &foreign, fictionet_layer_tcp::Syns::Taken, now);
+                let kept = b.rows[0].incarnation.recv_cold.early_fin;
+                assert_eq!(kept, u64::MAX, "an ACK that misses our SYN keeps no FIN");
+                let held = to_b(&b, 10, iss + 1, F_ACK | F_FIN, &[5u8; 10]);
                 let _ = b.take(&A_TO_B, &held, fictionet_layer_tcp::Syns::Taken, now);
                 let r1 = b.rows[0].incarnation;
                 let l = format!("{o:?} rto {rto} at {at}");
                 assert_eq!(r1.state, State::FinWait1, "{l}: still FIN-WAIT-1");
-                assert_eq!(r1.send.una, iss, "{l}: SND.UNA = ISS");
+                assert_eq!(r1.send.una, iss + 1, "{l}: our SYN acknowledged");
                 assert_eq!(r1.recv.next, next, "{l}: text held");
                 assert!(!r1.recv.fin, "{l}: FIN not taken");
                 assert_eq!(r1.recv_cold.early_fin, next + 20, "{l}: the FIN is kept");
@@ -119,16 +123,15 @@ fn fw1_iss_text_joining_a_kept_fin() {
                 let _ = b.take(&A_TO_B, &seg, fictionet_layer_tcp::Syns::Taken, now);
                 let r = b.rows[0].incarnation;
                 reached.insert(at);
-                if at == 0 {
+                if at <= 1 {
                     assert_eq!(r.state, State::FinWait1, "{l}: state");
-                    assert_eq!(r.send.una, iss, "{l}: SND.UNA");
+                    assert_eq!(r.send.una, iss + 1, "{l}: SND.UNA");
                     assert_eq!(r.recv.next, next, "{l}: nothing taken");
                     assert!(!r.recv.fin, "{l}: FIN not taken");
                     assert!(r.ack_owed, "{l}: answered with an ACK");
                     continue;
                 }
                 let (st, una) = match at {
-                    1 => (State::Closing, iss),
                     2 => (State::Closing, iss + 1),
                     _ => (State::TimeWait, iss + 2),
                 };

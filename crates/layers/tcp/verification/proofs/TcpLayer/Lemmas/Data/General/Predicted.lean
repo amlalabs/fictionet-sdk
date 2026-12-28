@@ -87,7 +87,7 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
     -- the open row (`OpenEnv`)
     (hnext_lo : 4294967296 ≤ c.recv.next.val) (hnext_lim : c.recv.next.val < seq.LIMIT.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
-    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_una : c.send.iss.val ≤ c.send.una.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_una : c.send.iss.val < c.send.una.val)
     (huna_max : c.send.una.val ≤ c.send.max.val) (hmax_lim : c.send.max.val < seq.LIMIT.val)
     (hshift : c.agreed.send_shift.val ≤ 14)
     -- the header prediction (arrive.rs `predicted`)
@@ -155,7 +155,7 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
   -- the ACK check of the general path
   have hack2 : arrive.Conn.arrive_ack_with iR iM eR eM c seg
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 = ok (.Go, y) :=
-    arrive_ack_with_pred_data_eq iR iM eR eM c y seg _ off mw c.recv.next hst hflg hlu huna htpos
+    arrive_ack_with_pred_data_eq iR iM eR eM c y seg _ off mw c.recv.next hst hiss_una hflg hlu huna htpos
       hoff hmw hpos hu (ne_zero_of_gt _ hsw) hu0 hyid hyfin
   -- the text step on the row after TS.Recent
   have hx4 := tsAfter_frame y seg.stamps
@@ -344,7 +344,7 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
     exact hy
   have hack2 : arrive.Conn.arrive_ack_with iR iM eR eM c seg
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 = ok (.Go, y) :=
-    arrive_ack_with_pred_ack_eq iR iM eR eM c _ y seg _ off mw ack c.recv.next hst hsyn hflg hlu hlt hle
+    arrive_ack_with_pred_ack_eq iR iM eR eM c _ y seg _ off mw ack c.recv.next hst hiss_una hsyn hflg hlu hlt hle
       hoff hmw ha hz0max hz0pos hu hz0w hy0
       (TcpLayerTopDataGeneralPredictedWindow.take_window_resend iR iM eR eM hy
         (advance_una_inner_answered iR iM eR eM hz)) hyid hyfin

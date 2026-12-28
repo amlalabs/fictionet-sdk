@@ -384,7 +384,7 @@ theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey deviceM
       · have hnf : c.congestion.recovery ≠ .Fast := fun hf =>
           TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.records.2.1 hft hf hcut
         obtain ⟨bm, bcw, bss⟩ := TcpLayerTopStreamClosedRxCut.adv_cut_cong (runsLaw laws)
-          env.sacked (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong hnsr hntw
+          env.iss_le_una env.sacked (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong hnsr hntw
           env.next_lim env.send_shift hgo hlift hadv hack_le hnf hcut
         rw [← tCong] at bm bcw bss
         have hpin : pinEntryRed c c2 sg = true := by

@@ -1,6 +1,6 @@
-//! Witnesses for `go_fw1SynCong` (`TcpLayerTopOpenGoRowRecords`) and the lemmas it is built from: a
-//! FIN-WAIT-1 row that a CLOSE in SYN-RECEIVED left (SND.UNA = ISS, our SYN
-//! and FIN sent) takes an ACK that does not acknowledge our SYN.
+//! A FIN-WAIT-1 row that a CLOSE in SYN-RECEIVED left (SND.UNA = ISS, our SYN
+//! and FIN sent) refuses an ACK that does not acknowledge our SYN, and stays
+//! as it was.
 //!
 //! Row B is passive: A's SYN arrives, B's SYN,ACK is lost, CLOSE sends B's
 //! FIN (FIN-WAIT-1), optionally followed by a retransmission timeout. A's
@@ -9,15 +9,12 @@
 //! or a FIN, once or three times. 16 option sets (Timestamps, ECN, SACK,
 //! Reno/CUBIC on B).
 //!
-//! Lemma -> check:
-//! * `snd_max_le_iss2` (SND.MAX <= ISS + 2 at FIN-WAIT-1, SND.UNA = ISS):
-//!   "snd_max_le_iss2" on the row before each arrival.
-//! * `lost_edge_le_una` (SND.MAX <= SND.UNA + 2 -> lost_edge(SMSS) <=
-//!   SND.UNA): "lost_edge_le_una" on the twin's scoreboard after the ACK.
-//! * `fw1_iss_dup_cong` (the non-advancing ACK on that row: SMSS, no fast
-//!   recovery, cwnd not raised, prev_loss_end kept, SND.UNA, SND.NXT kept):
-//!   "fw1_iss_dup_cong" on the twin (the header alone: the ACK stage's row).
-//! * `go_fw1SynCong` (`Fw1SynCong` of the final row): "go_fw1SynCong".
+//! Checks:
+//! * "snd_max_le_iss2": SND.MAX <= ISS + 2 before each arrival.
+//! * "refused ACK": the state, the send sequence, SMSS and the recovery state
+//!   are kept and cwnd is not raised, on a twin that takes the header alone.
+//! * "lost_edge_le_una": the twin's scoreboard has no lost octet above SND.UNA.
+//! * "fw1SynCong": the congestion state of a row whose SYN is unacknowledged.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
@@ -184,7 +181,7 @@ fn fw1_iss_non_advancing_ack() {
                                         && c2.send.next == r0.send.next
                                         && c2.send.iss == r0.send.iss
                                         && c2.send.max == r0.send.max,
-                                    "{l}: fw1_iss_dup_cong (state, SND.UNA, SND.NXT, ISS, SND.MAX)"
+                                    "{l}: refused ACK (state, SND.UNA, SND.NXT, ISS, SND.MAX)"
                                 );
                                 assert!(
                                     c2.congestion.mss == r0.congestion.mss
@@ -192,7 +189,7 @@ fn fw1_iss_non_advancing_ack() {
                                         && c2.congestion.cwnd <= r0.congestion.cwnd
                                         && c2.send_cold.prev_loss_end == r0.send_cold.prev_loss_end
                                         && c2.agreed.send_mss == r0.agreed.send_mss,
-                                    "{l}: fw1_iss_dup_cong (SMSS, not Fast, cwnd, prev_loss_end)"
+                                    "{l}: refused ACK (SMSS, not Fast, cwnd, prev_loss_end)"
                                 );
                                 if tb.rows[0].sacked.len > 0 {
                                     sacked_cases += 1;
@@ -211,12 +208,12 @@ fn fw1_iss_non_advancing_ack() {
                                             && r.send_cold.prev_loss_end == 0
                                             && r.congestion.cwnd
                                                 <= initial_window(r.congestion.mss),
-                                        "{l}: go_fw1SynCong (SynUnackedCong)"
+                                        "{l}: fw1SynCong (SynUnackedCong)"
                                     );
                                     assert!(
                                         r0.congestion.cwnd > r0.congestion.mss
                                             || r.congestion.cwnd <= r.congestion.mss,
-                                        "{l}: go_fw1SynCong (one SMSS kept)"
+                                        "{l}: fw1SynCong (one SMSS kept)"
                                     );
                                     assert_eq!(r.send.next, r0.send.next, "{l}: SND.NXT kept");
                                 }

@@ -381,7 +381,7 @@ theorem arrive_open_general_ack_state (c c1 z y w : conn.Conn B E) (seg : arrive
       rw [rxw_rxw, ← hzz]
       rw [hzr] at hy
       exact hy
-  have inside : TcpEffect.AckInside c ack := TcpEffect.AckInside.of_una_le (Nat.le_of_lt hltv) hlev
+  have inside : TcpEffect.AckInside c ack := TcpEffect.AckInside.of_advancing hiss_una hltv hlev
   have fresh : ¬ (c.incarnation.state = conn.State.SynReceived ∧
       ack.val ≤ c.incarnation.send.una.val) := fun h => by omega
   have hack : arrive.Conn.arrive_ack_with iR iM eR eM c seg

@@ -18,8 +18,7 @@ unacknowledged and the ACK covers it, and `accept_ack` does the rest.
 
 `arrive_ack_with_effect` states a run as `ArriveAckWithRun`, one constructor
 per outcome; it rests on `arrive_ack_with_eq`, the one equation read off the body.
-`ackLow` is the range's low edge, and `ackLow_le_una` says it is never past
-SND.UNA. `arrive_ack_with_accept_due` and `arrive_ack_with_accept_kept` are the accepted path as
+`ackLow` is the range's low edge. `arrive_ack_with_accept_due` and `arrive_ack_with_accept_kept` are the accepted path as
 equations over the whole result, failures included, one per case of `AckOfSynDue`.
 -/
 
@@ -50,26 +49,20 @@ theorem isSynReceived_iff (x : conn.Conn B E) :
   unfold isSynReceived; split <;> simp_all
 
 /-- The low edge of the ACK range: SND.UNA - MAX.SND.WND, at 0 at the least (RFC 5961
-section 5.2), and never below what was sent (Linux `tcp_ack`): ISS + 1, the first octet after
-our SYN, once the SYN is acknowledged (SND.UNA > ISS), and before that SND.UNA itself. Only
-SYN-RECEIVED keeps the whole window there: it answers an old ACK with a reset. -/
+section 5.2), and never below ISS + 1: an ACK covers our SYN, also in the states after a CLOSE
+in SYN-RECEIVED, where the SYN is not acknowledged. Only SYN-RECEIVED keeps the whole window: it
+answers an old ACK with a reset. -/
 def ackLow (x : conn.Conn B E) : Nat :=
-  if x.incarnation.send.iss.val < x.incarnation.send.una.val then
+  if isSynReceived x then
+    x.incarnation.send.una.val - x.incarnation.send.max_window.val
+  else
     max (x.incarnation.send.una.val - x.incarnation.send.max_window.val)
       (x.incarnation.send.iss.val + 1)
-  else if isSynReceived x then
-    x.incarnation.send.una.val - x.incarnation.send.max_window.val
-  else x.incarnation.send.una.val
-
-/-- The low edge is never past SND.UNA. -/
-theorem ackLow_le_una (x : conn.Conn B E) : ackLow x ≤ x.incarnation.send.una.val := by
-  unfold ackLow; repeat' split
-  all_goals omega
 
 /-- The low edge is at or past SND.UNA - MAX.SND.WND (RFC 5961 section 5.2). -/
 theorem window_low_le_ackLow (x : conn.Conn B E) :
     x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ ackLow x := by
-  unfold ackLow; repeat' split
+  unfold ackLow; split
   all_goals omega
 
 /-- The lifted ACK lies in the range `[ackLow, SND.MAX]`. -/
@@ -79,11 +72,19 @@ structure AckInside (x : conn.Conn B E) (ack : U64) : Prop where
   /-- At or before SND.MAX. -/
   high : ack.val ≤ x.incarnation.send.max.val
 
-/-- An ACK at or past SND.UNA and at or before SND.MAX is in range. -/
+/-- An ACK that covers our SYN, at or past SND.UNA and at or before SND.MAX, is in range. -/
 theorem AckInside.of_una_le {x : conn.Conn B E} {ack : U64}
+    (covers : x.incarnation.send.iss.val < ack.val)
     (from_una : x.incarnation.send.una.val ≤ ack.val) (to_max : ack.val ≤ x.incarnation.send.max.val) :
     AckInside x ack :=
-  ⟨Nat.le_trans (ackLow_le_una x) from_una, to_max⟩
+  ⟨by unfold ackLow; split <;> omega, to_max⟩
+
+/-- An ACK past SND.UNA and at or before SND.MAX is in range. -/
+theorem AckInside.of_advancing {x : conn.Conn B E} {ack : U64}
+    (iss_le_una : x.incarnation.send.iss.val ≤ x.incarnation.send.una.val)
+    (advancing : x.incarnation.send.una.val < ack.val) (to_max : ack.val ≤ x.incarnation.send.max.val) :
+    AckInside x ack :=
+  .of_una_le (Nat.lt_of_le_of_lt iss_le_una advancing) (Nat.le_of_lt advancing) to_max
 
 /-- An ACK in range is at or past SND.UNA - MAX.SND.WND. -/
 theorem AckInside.window_low {x : conn.Conn B E} {ack : U64} (inside : AckInside x ack) :
@@ -97,15 +98,27 @@ theorem AckInside.window_range {x : conn.Conn B E} {ack : U64} (inside : AckInsi
       ack.val ≤ x.incarnation.send.max.val :=
   ⟨inside.window_low, inside.high⟩
 
-/-- In SYN-RECEIVED with our SYN not yet acknowledged (SND.UNA = ISS), an ACK in
-`[SND.UNA - MAX.SND.WND, SND.MAX]` is in range. -/
+/-- In SYN-RECEIVED an ACK in `[SND.UNA - MAX.SND.WND, SND.MAX]` is in range. -/
 theorem AckInside.of_synReceived {x : conn.Conn B E} {ack : U64}
     (state : x.incarnation.state = .SynReceived)
-    (unacked : x.incarnation.send.una = x.incarnation.send.iss)
     (low : x.incarnation.send.una.val - x.incarnation.send.max_window.val ≤ ack.val)
     (high : ack.val ≤ x.incarnation.send.max.val) : AckInside x ack :=
-  ⟨by simpa only [ackLow, unacked, Nat.lt_irrefl, (isSynReceived_iff x).mpr state, ↓reduceIte] using low,
-    high⟩
+  ⟨by simpa only [ackLow, (isSynReceived_iff x).mpr state, ↓reduceIte] using low, high⟩
+
+/-- Outside SYN-RECEIVED an ACK in range covers our SYN. -/
+theorem AckInside.covers {x : conn.Conn B E} {ack : U64} (inside : AckInside x ack)
+    (state : x.incarnation.state ≠ .SynReceived) : x.incarnation.send.iss.val < ack.val := by
+  have low := inside.low
+  simp only [ackLow, isSynReceived_iff, state, ↓reduceIte] at low
+  omega
+
+/-- ISS + 1, which the check reads outside SYN-RECEIVED, is a position a `u64` holds. -/
+def IssRoom (x : conn.Conn B E) : Prop :=
+  x.incarnation.state ≠ .SynReceived → x.incarnation.send.iss.val + 1 < 2 ^ 64
+
+/-- An ACK in range shows the room. -/
+theorem AckInside.room {x : conn.Conn B E} {ack : U64} (inside : AckInside x ack) : IssRoom x :=
+  fun state => by have := inside.covers state; scalar_tac
 
 /-- An ACK below SND.UNA - MAX.SND.WND or past SND.MAX is not in range. -/
 theorem not_inside_of_window_out {x : conn.Conn B E} {ack : U64}
@@ -143,7 +156,7 @@ inductive ArriveAckWithRun (x : conn.Conn B E) (seg : arrive.Seg)
     arrive.Step × conn.Conn B E → Prop
   /-- Outside the range: an ACK is owed (unless paced) and the segment dropped. -/
   | drop {ack : U64} (lift : seq.lift_seq x.incarnation.send.una seg.ack = ok ack)
-      (outside : ¬ AckInside x ack) :
+      (outside : ¬ AckInside x ack) (room : IssRoom x) :
       ArriveAckWithRun x seg sack sack_len
         (.Drop, dropBadAckRow x seg)
   /-- SYN-RECEIVED, an ACK in range not past SND.UNA: reset. -/
@@ -168,27 +181,22 @@ private theorem ite_no {α : Type} {c : Prop} {_ : Decidable c} {a b : α} (h : 
     (if c then a else b) = b := by simp only [h, ↓reduceIte]
 
 /-- The low edge the code reads is `ackLow`. -/
-private theorem low_read (x : conn.Conn B E) :
-    ∃ low, (if x.incarnation.send.una > x.incarnation.send.iss then do
-        let i ← seq.sub0 x.incarnation.send.una x.incarnation.send.max_window
-        let i1 ← x.incarnation.send.iss + 1#u64
-        seq.max64 i i1
-      else if decide (x.incarnation.state = conn.State.SynReceived) = true then
-        seq.sub0 x.incarnation.send.una x.incarnation.send.max_window
-      else ok x.incarnation.send.una) = ok low ∧ low.val = ackLow x := by
-  obtain ⟨d, hd, hdv⟩ := ok_of_spec (sub0_spec x.incarnation.send.una x.incarnation.send.max_window)
-  simp only [ackLow, isSynReceived_iff, decide_eq_true_eq]
-  by_cases acked : x.incarnation.send.iss.val < x.incarnation.send.una.val
-  · have := x.incarnation.send.una.hBounds
-    obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
-      (UScalar.add_spec (x := x.incarnation.send.iss) (y := 1#u64) (by scalar_tac))
-    rw [ite_yes (show x.incarnation.send.una > x.incarnation.send.iss from acked), ite_yes acked, hd, bind_ok,
-      hi1, bind_ok, max64_eq]
-    exact ⟨_, rfl, by rw [greater_val, hdv, hi1v]; rfl⟩
-  · rw [ite_no (show ¬ x.incarnation.send.una > x.incarnation.send.iss from acked), ite_no acked]
-    split
-    · exact ⟨d, hd, hdv⟩
-    · exact ⟨_, rfl, rfl⟩
+private theorem low_read (x : conn.Conn B E) (room : IssRoom x) :
+    ∃ window low, seq.sub0 x.incarnation.send.una x.incarnation.send.max_window = ok window ∧
+      (if decide (x.incarnation.state = conn.State.SynReceived) = true then ok window
+        else do
+          let i ← x.incarnation.send.iss + 1#u64
+          seq.max64 window i) = ok low ∧ low.val = ackLow x := by
+  obtain ⟨window, window_ok⟩ : ∃ w, seq.sub0 x.incarnation.send.una x.incarnation.send.max_window = ok w := ⟨_, sub0_eq _ _⟩
+  have window_val := sub0_val window_ok
+  refine ⟨window, ?_⟩
+  simp only [window_ok, true_and, decide_eq_true_eq, ackLow, isSynReceived_iff]
+  split
+  · exact ⟨_, rfl, window_val⟩
+  · rename_i state
+    obtain ⟨past, past_ok, past_val⟩ := Library.add_ok x.incarnation.send.iss 1#u64 (by have := room state; scalar_tac)
+    obtain ⟨low, low_ok, low_val⟩ := max64_exists window past
+    exact ⟨low, by rw [past_ok, bind_ok, low_ok], by rw [low_val, window_val, past_val]; rfl⟩
 
 private theorem outside_test (x : conn.Conn B E) (ack lo : U64) (hlo : lo.val = ackLow x) :
     ((decide (ack < lo) || decide (ack > x.incarnation.send.max)) = true) ↔ ¬ AckInside x ack := by
@@ -223,7 +231,7 @@ open Classical in
 /-- `arrive_ack_with` with SEG.ACK lifted to `ack`, failures included. -/
 private theorem arrive_ack_with_eq (x : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
-    (lift : seq.lift_seq x.incarnation.send.una seg.ack = ok ack) :
+    (lift : seq.lift_seq x.incarnation.send.una seg.ack = ok ack) (room : IssRoom x) :
     arrive.Conn.arrive_ack_with iR iM eR eM x seg sack sack_len =
       if ¬ AckInside x ack then ok (.Drop, dropBadAckRow x seg)
       else if x.incarnation.state = .SynReceived ∧ ack.val ≤ x.incarnation.send.una.val then
@@ -238,9 +246,9 @@ private theorem arrive_ack_with_eq (x : conn.Conn B E) (seg : arrive.Seg)
   refine (congrArg (fun m => Std.bind m _)
     (?_ : _ = ok (x.incarnation.state, decide (x.incarnation.state = conn.State.SynReceived)))).trans ?_
   · cases x.incarnation.state <;> rfl
-  obtain ⟨low, low_ok, low_val⟩ := low_read x
+  obtain ⟨window, low, window_ok, low_ok, low_val⟩ := low_read x room
   simp only [bind_ok, uncurry_apply_pair, with_state_eq x _ rfl]
-  rw [low_ok, bind_ok]
+  rw [window_ok, bind_ok, low_ok, bind_ok]
   by_cases inside : AckInside x ack
   · rw [ite_no (fun out => (outside_test x ack low low_val).mp out inside), ite_no (not_not_intro inside)]
     by_cases old : x.incarnation.state = .SynReceived ∧ ack.val ≤ x.incarnation.send.una.val
@@ -260,17 +268,34 @@ private theorem arrive_ack_with_eq (x : conn.Conn B E) (seg : arrive.Seg)
       · simp [invalidAckPacedRow_zero_unpaced _ hp]
       · simp [invalidAckPacedRow_zero_paced _ hp]
 
+/-- A run of `arrive_ack_with` had the room. -/
+private theorem issRoom_of_run {x : conn.Conn B E} {seg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {r : arrive.Step × conn.Conn B E}
+    (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack sack_len = ok r) : IssRoom x := by
+  intro state
+  unfold arrive.Conn.arrive_ack_with at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, received⟩, is, h⟩ := bind_ok_inv h
+  obtain rfl : received = false := by cases s : x.incarnation.state <;> simp_all
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, low, -⟩ := bind_ok_inv h
+  obtain ⟨_, past, -⟩ := bind_ok_inv low
+  have := Library.add_val past
+  scalar_tac
+
 theorem arrive_ack_with_to_run {x : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {r : arrive.Step × conn.Conn B E}
     (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack sack_len = ok r) :
     ArriveAckWithRun iR iM eR eM x seg sack sack_len r := by
   obtain ⟨ack, lift, -⟩ := bind_ok_inv (by unfold arrive.Conn.arrive_ack_with at h; exact h)
-  rw [arrive_ack_with_eq iR iM eR eM x seg sack sack_len ack lift] at h
+  have room := issRoom_of_run iR iM eR eM h
+  rw [arrive_ack_with_eq iR iM eR eM x seg sack sack_len ack lift room] at h
   split at h
   · rename_i outside
     rw [← Result.ok_injective h]
-    exact .drop lift outside
+    exact .drop lift outside room
   rename_i inside
   have inside := Classical.not_not.mp inside
   split at h
@@ -293,11 +318,11 @@ theorem arrive_ack_with_of_run {x : conn.Conn B E} {seg : arrive.Seg}
     (run : ArriveAckWithRun iR iM eR eM x seg sack sack_len r) :
     arrive.Conn.arrive_ack_with iR iM eR eM x seg sack sack_len = ok r := by
   cases run with
-  | drop lift outside => rw [arrive_ack_with_eq iR iM eR eM _ _ _ _ _ lift, ite_yes outside]
+  | drop lift outside room => rw [arrive_ack_with_eq iR iM eR eM _ _ _ _ _ lift room, ite_yes outside]
   | reset lift inside synReceived old =>
-    rw [arrive_ack_with_eq iR iM eR eM _ _ _ _ _ lift, ite_no (not_not_intro inside), ite_yes ⟨synReceived, old⟩]
+    rw [arrive_ack_with_eq iR iM eR eM _ _ _ _ _ lift inside.room, ite_no (not_not_intro inside), ite_yes ⟨synReceived, old⟩]
   | accept lift inside fresh opening accept =>
-    rw [arrive_ack_with_eq iR iM eR eM _ _ _ _ _ lift, ite_no (not_not_intro inside), ite_no fresh]
+    rw [arrive_ack_with_eq iR iM eR eM _ _ _ _ _ lift inside.room, ite_no (not_not_intro inside), ite_no fresh]
     cases opening with
     | ackOfSyn due offered_ok run =>
       rw [ite_yes due, offered_by_eq, offered_ok, bind_ok, run, bind_ok]
@@ -324,6 +349,15 @@ theorem inside_of_go {x : conn.Conn B E} {seg : arrive.Seg}
   | @accept ack _ _ lift' inside _ _ _ =>
     cases Result.ok_injective (lift.symm.trans lift')
     exact inside
+
+/-- Outside SYN-RECEIVED a run that went on (`Go`) took an ACK of our SYN. -/
+theorem covers_of_go {x : conn.Conn B E} {seg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {c2 : conn.Conn B E} {a : U64}
+    (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack sack_len = ok (.Go, c2))
+    (lift : seq.lift_seq x.incarnation.send.una seg.ack = ok a)
+    (state : x.incarnation.state ≠ .SynReceived) : x.incarnation.send.iss.val < a.val :=
+  (inside_of_go iR iM eR eM h lift).covers state
 
 /-- A run that went on (`Go`) with nothing to take first was `accept_ack` of the row as it
 came, with the ACK in range. -/
@@ -355,7 +389,7 @@ theorem arrive_ack_with_accept_due (x : conn.Conn B E) (seg : arrive.Seg)
         let offered ← arrive.Conn.offered_by iR iM eR eM x seg
         let opened ← arrive.Conn.ack_of_syn iR iM eR eM x seg.seq offered ack
         arrive.Conn.accept_ack iR iM eR eM opened seg sack sack_len ack) := by
-  rw [arrive_ack_with_eq iR iM eR eM x seg sack sack_len ack lift, ite_no (not_not_intro inside),
+  rw [arrive_ack_with_eq iR iM eR eM x seg sack sack_len ack lift inside.room, ite_no (not_not_intro inside),
     ite_no fresh, ite_yes due]
 
 /-- The same with nothing to take first: `arrive_ack_with` is `accept_ack` of the row as
@@ -369,7 +403,7 @@ theorem arrive_ack_with_accept_kept (x : conn.Conn B E) (seg : arrive.Seg)
     (notDue : ¬ AckOfSynDue x ack) :
     arrive.Conn.arrive_ack_with iR iM eR eM x seg sack sack_len =
       arrive.Conn.accept_ack iR iM eR eM x seg sack sack_len ack := by
-  rw [arrive_ack_with_eq iR iM eR eM x seg sack sack_len ack lift, ite_no (not_not_intro inside),
+  rw [arrive_ack_with_eq iR iM eR eM x seg sack sack_len ack lift inside.room, ite_no (not_not_intro inside),
     ite_no fresh, ite_no notDue]
 
 end TcpEffect

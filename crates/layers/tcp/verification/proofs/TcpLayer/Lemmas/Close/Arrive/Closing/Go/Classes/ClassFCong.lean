@@ -655,7 +655,7 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   rw [hlift] at liftAck
   have hack' : c.send.una = ack' := TcpLayerArrive.ok_inj liftAck
   rw [← hack'] at inside
-  have inRangeFacts := inside (TcpEffect.AckInside.of_una_le (le_refl _) H.env.una_le_max)
+  have inRangeFacts := inside (TcpEffect.AckInside.of_una_le hiu (le_refl _) H.env.una_le_max)
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept
   have ends2 := inRangeFacts.ends_kept

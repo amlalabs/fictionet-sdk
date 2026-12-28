@@ -7,8 +7,8 @@
 //!
 //! Rows: ESTABLISHED, FIN-WAIT-1, CLOSE-WAIT, CLOSING, LAST-ACK with more text
 //! queued than the window takes (Limited Transmit has text to send);
-//! FIN-WAIT-1 and CLOSING at SND.UNA = ISS (a CLOSE in SYN-RECEIVED, the
-//! SYN,ACK lost); an idle ESTABLISHED row whose first segment the link put
+//! FIN-WAIT-1 at SND.UNA = ISS (a CLOSE in SYN-RECEIVED, the SYN,ACK lost);
+//! an idle ESTABLISHED row whose first segment the link put
 //! off (`FirstHandoff::Deferred`), also after its timer fired and after a
 //! zero window. Each optionally after a retransmission timeout (timeout
 //! recovery), then 0, 1 or 2 duplicate ACKs (each followed by the row's
@@ -59,20 +59,18 @@ enum St {
     Closing,
     LastAck,
     Fw1Iss,
-    ClosingIss,
     Deferred,
     DeferredFired,
     DeferredZero,
 }
 
-const STATES: [St; 10] = [
+const STATES: [St; 9] = [
     St::Established,
     St::FinWait1,
     St::CloseWait,
     St::Closing,
     St::LastAck,
     St::Fw1Iss,
-    St::ClosingIss,
     St::Deferred,
     St::DeferredFired,
     St::DeferredZero,
@@ -183,8 +181,8 @@ fn to_row(
 }
 
 /// B (passive) in FIN-WAIT-1 with SND.UNA = ISS: A's SYN taken, B's SYN,ACK
-/// lost, CLOSE, B's FIN sent; then CLOSING on A's FIN when `closing`.
-fn at_iss(o: Opts, closing: bool) -> Case {
+/// lost, CLOSE, B's FIN sent.
+fn at_iss(o: Opts) -> Case {
     let mut a = made(o.bytes, 41);
     let mut b = made(o.bytes, 977);
     b.listen(0, 80, Bound::Any).unwrap();
@@ -211,23 +209,13 @@ fn at_iss(o: Opts, closing: bool) -> Case {
     let _ = drain(&mut b, 1);
     b.rows[0].close().unwrap();
     let _ = drain(&mut b, 2);
-    let mut t = 3;
-    if closing {
-        let iss = b.rows[0].incarnation.send.iss;
-        let w = 65535;
-        let s = to_row(&b, &A_TO_B, iss, F_FIN | F_ACK, &[], w);
-        let _ = b.take(&A_TO_B, &s, Syns::Taken, t);
-        let _ = drain(&mut b, t);
-        assert_eq!(b.rows[0].incarnation.state, State::Closing, "{o:?}");
-        t += 1;
-    }
     let r = b.rows[0].incarnation;
     assert_eq!(r.send.una, r.send.iss);
     assert!(matches!(r.send.fin, Fin::Sent(_)));
     Case {
         h: b,
         net: A_TO_B,
-        t,
+        t: 3,
     }
 }
 
@@ -295,7 +283,7 @@ fn at_state(o: Opts, st: St) -> Case {
                 a.deferred(t);
             }
         }
-        St::Fw1Iss | St::ClosingIss => unreachable!(),
+        St::Fw1Iss => unreachable!(),
     }
     Case {
         h: a,
@@ -306,8 +294,7 @@ fn at_state(o: Opts, st: St) -> Case {
 
 fn build(o: Opts, st: St, rto: bool) -> Option<Case> {
     let mut c = match st {
-        St::Fw1Iss => at_iss(o, false),
-        St::ClosingIss => at_iss(o, true),
+        St::Fw1Iss => at_iss(o),
         _ => at_state(o, st),
     };
     if rto {

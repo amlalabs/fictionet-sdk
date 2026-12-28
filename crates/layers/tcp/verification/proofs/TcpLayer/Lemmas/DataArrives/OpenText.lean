@@ -45,7 +45,7 @@ structure Takes (lawful : PoolProofs.Lawful iR iM) (c : conn.Conn B E) : Prop wh
   room : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤
     (lawful.view c.recv_buffer.storage).length - c.recv_buffer.len.val
   iss : seq.CYCLE.val ≤ c.incarnation.send.iss.val
-  una : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val
+  una : c.incarnation.send.iss.val < c.incarnation.send.una.val
   sent : c.incarnation.send.una.val ≤ c.incarnation.send.max.val
   last : c.incarnation.send.max.val < seq.LIMIT.val
   shift : c.incarnation.agreed.send_shift.val ≤ 14
@@ -106,7 +106,7 @@ private theorem ack_at_una {step : arrive.Step} (takes : Takes lawful c)
   exact TcpLayerArrive.arrive_ack_go iR iM eR eM c sg step next (by omega) (.inr takes.state) (absurd · fresh)
     (fun _ => by
       rw [lifted_self c.incarnation.send.una _ (by omega) atAck]
-      exact ⟨TcpEffect.ackLow_le_una c, sent⟩) run
+      exact have inside := TcpEffect.AckInside.of_una_le acked (Nat.le_refl _) sent; ⟨inside.low, inside.high⟩) run
 
 /-- The row took all of the text: RCV.NXT moved by it, and the row is open while RCV.NXT is below its limit. -/
 structure TookText (c next : conn.Conn B E) (count : Nat) : Prop where

@@ -53,7 +53,8 @@ private theorem Answered.takes (answered : Answered row irs edge offered)
   obtain ⟨-, octets, none_⟩ := answer.reads c.agreed
   refine ⟨receiving dialled answered.past none_ waits, ?_, (Prod.mk.inj answered.least.1).2.symm, ?_,
     wf.edge_lt_limit.trans_le (Nat.sub_le _ _) |>.trans_le' wf.next_le_edge, wf.window_limit, wf.window_storage,
-    wf.iss_min, wf.iss_le_una, wf.una_le_next.trans wf.next_le_max, wf.max_lt_limit, wf.send_shift_le⟩
+    wf.iss_min, lt_of_le_of_ne wf.iss_le_una fun same => ?_, wf.una_le_next.trans wf.next_le_max, wf.max_lt_limit,
+    wf.send_shift_le⟩
   · by_contra some_
     have positive : 0 < row.early.len.val := Nat.pos_of_ne_zero fun zero => some_ (UScalar.eq_of_val_eq zero)
     obtain ⟨r, member⟩ := List.exists_mem_of_length_pos
@@ -66,6 +67,9 @@ private theorem Answered.takes (answered : Answered row irs edge offered)
   · have := wf.irs_min
     rw [seq.CYCLE_val] at this
     exact this.trans wf.irs_le_next
+  · have acks := answered.acks
+    rw [← same] at acks
+    grind
 
 /-- The octets of the ring, by their places. -/
 private theorem ring_is {row : conn.Conn Bf Rn} {data : List UInt8} (wf : RingWf (bufLaw laws) row.recv_buffer)

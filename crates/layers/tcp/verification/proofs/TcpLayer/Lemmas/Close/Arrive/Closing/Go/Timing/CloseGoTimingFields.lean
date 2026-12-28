@@ -374,7 +374,7 @@ theorem close_go_rto_sync_synack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨_step2, c2', hrun2, syn⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_syn_observation_spec _ _ _ _
-      lwB lwE c sg sack sack_len ack hlift (TcpEffect.AckInside.of_una_le hadv.le hle) env.state env.cold env.send_buf env.flight.planning
+      lwB lwE c sg sack sack_len ack hlift (TcpEffect.AckInside.of_advancing env.iss_le_una hadv hle) env.state env.cold env.send_buf env.flight.planning
       env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)

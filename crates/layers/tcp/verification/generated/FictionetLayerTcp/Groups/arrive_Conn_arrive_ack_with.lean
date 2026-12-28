@@ -61,18 +61,14 @@ def arrive.Conn.arrive_ack_with
     | conn.State.Closing => ok (conn.State.Closing, false)
     | conn.State.LastAck => ok (conn.State.LastAck, false)
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  let window_low ←
+    seq.sub0 self.incarnation.send.una self.incarnation.send.max_window
   let low ←
-    if self.incarnation.send.una > self.incarnation.send.iss
-    then
-      do
-      let i ←
-        seq.sub0 self.incarnation.send.una self.incarnation.send.max_window
-      let i1 ← self.incarnation.send.iss + 1#u64
-      seq.max64 i i1
-    else
-      if syn_received
-      then seq.sub0 self.incarnation.send.una self.incarnation.send.max_window
-      else ok self.incarnation.send.una
+    if syn_received
+    then ok window_low
+    else do
+         let i ← self.incarnation.send.iss + 1#u64
+         seq.max64 window_low i
   if (ack < low) || (ack > self.incarnation.send.max)
   then
     let b ← arrive.has seg.flags arrive.SYN

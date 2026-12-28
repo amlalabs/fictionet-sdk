@@ -244,7 +244,7 @@ theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.va
   obtain ⟨cg, hfr, -, hround, hc2, -⟩ := TcpEffect.ackCongestion_of_past_iss (ack := ack) hiu ▸ TcpLayerTopDataGeneralGoAdvCongCc.adv_ece_congestion
     (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
     (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-    (runsLaw laws) H.env.sacked hlim H.env.cong hnsr hntw H.env.next_lim H.env.send_shift H.go
+    (runsLaw laws) H.env.iss_le_una H.env.sacked hlim H.env.cong hnsr hntw H.env.next_lim H.env.send_shift H.go
     H.lift hadv hack_le hnf hon hece' hnf2
   obtain ⟨fmss, -, -, -, fcw, fss, -⟩ := hfr
   have hlow : c'.congestion.cwnd.val ≤ c.congestion.cwnd.val := by rw [hkeep, hc2]; exact fcw
@@ -343,7 +343,7 @@ theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.va
   · -- `stream_closed`: the arrival closes its own closures (`rxClosed_cut_of_cong`: the cut's
     -- record within the cut, `adv_cut_cong`, then `.cwndReduced`)
     obtain ⟨bm, bcw, bss⟩ := TcpLayerTopStreamClosedRxCut.adv_cut_cong (runsLaw laws)
-      H.env.sacked hlim H.env.cong hnsr hntw H.env.next_lim H.env.send_shift H.go H.lift hadv
+      H.env.iss_le_una H.env.sacked hlim H.env.cong hnsr hntw H.env.next_lim H.env.send_shift H.go H.lift hadv
       hack_le hnf hcut
     rw [← hkeep] at bm bcw bss
     refine TcpLayerTopStreamClosedRxCut.rxClosed_cut_of_cong H.match0 hft hestL hiu

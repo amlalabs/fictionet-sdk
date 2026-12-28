@@ -337,7 +337,7 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       env.cong env.rtt_valid env.rtt_bounded hfl
   rw [hgo] at hs0; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hs0)
   rw [hlift] at hl0; obtain rfl := TcpLayerArrive.ok_inj hl0
-  have hi := hi0 (TcpEffect.AckInside.of_una_le hadv.le hhi)
+  have hi := hi0 (TcpEffect.AckInside.of_advancing env.iss_le_una hadv hhi)
   have iss2 : c2.send.iss = c.send.iss := hi.iss_kept
   have una2 : c2.send.una = ack := by
     rw [hi.una_after]; simp [hadv]

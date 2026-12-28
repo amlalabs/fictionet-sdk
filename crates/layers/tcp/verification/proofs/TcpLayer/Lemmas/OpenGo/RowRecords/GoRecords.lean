@@ -250,7 +250,7 @@ theorem ack_cwndLe
       · exact entryLe before _ after.congestion (by rw [bu, bm]; omega) bmss entered
     · by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true
       · obtain ⟨ce, before, after, frame, -, -, bcong, -, bu, bm, -, -, tail, branch, -⟩ :=
-          TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) henv.sacked
+          TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) henv.iss_le_una henv.sacked
             unaLimit henv.cong nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
             echo.1 echo.2
         have fm := frame.mss_kept
@@ -272,7 +272,7 @@ theorem ack_cwndLe
             · exact Or.inr rfl
             · exact (echo ⟨enabled, ece⟩).elim
         obtain ⟨bytes, pass, r, cg, before, after, step, bcong, -, -, bu, bm, -, -, tail, branch, -, cubic, -⟩ :=
-          TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc (runsLaw laws) henv.sacked
+          TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc (runsLaw laws) henv.iss_le_una henv.sacked
             unaLimit henv.cong.1 nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
             noEcho henv.cold
         have hcwHy : (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r).cwnd = c.congestion.cwnd :=
@@ -413,7 +413,7 @@ theorem go_rowReads
     rw [k.cong, TcpLayerTopOpenGoReads.ack_mss (bufLaw laws) (runsLaw laws) henv hack]
     exact hrec.2.1.mss_pos hst.four
   case fin_past_iss => exact go_finPastIss hst hrec henv hack k gk
-  case iss_guard => exact go_issGuard hRows hslot hst hm hrec henv hack k gk hred
+  case iss_guard => exact go_issGuard henv hack k gk
   case first_syn_ack => exact hfsa
   case closing_tw_early => exact hcte
 
@@ -668,13 +668,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
       exact nadvNotFast nadv (by rw [← recovery]; exact c2Fast)
     · have newAck' : acksNew inc.agreed inc.proto x = true := newAck
       exact Or.inl (entered noneRx lossIn (by rw [estEq, newAck', Bool.or_true]))
-    · have acked : c.send.iss.val < c.send.una.val := by
-        by_contra notAcked
-        have same : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by
-          have := henv.iss_le_una
-          omega)
-        have kept := iss_recovery_kept hRows hslot hst hm hrec henv hack sameUna same
-        exact notAcked (fastAcked (by rw [← kept]; exact c2Fast))
+    · have acked : c.send.iss.val < c.send.una.val := sameUna ▸ ack_past_iss henv hack
       have est' : established inc'.agreed inc'.proto = true := by
         rw [estEq, estOf acked, Bool.true_or]
       rcases entry with enters | ⟨noneRx, lossIn, -⟩
@@ -952,7 +946,7 @@ theorem go_records {net : TcpProtoSpec.Network}
   have hra := go_rtoArmed hrec henv hack hout k four2 htmr gk
   have hcnt := go_closingNoText hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes k
   have hsa := go_synackAck hRows hslot hst hm hrec henv hack hrun hout x es hlog hes hseg hflags hverd hact hbytes k
-  have hfc := go_fw1SynCong hRows hslot hst hm hrec henv hack hrun x hx es hlog hes hseg hflags hverd hact hbytes k
+  have hfc : Fw1SynCong c' inc' := TcpLayerTopRowReads.fw1SynCong_of_past (go_past_iss henv hack k gk)
   have hres := tail_resend hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
   have hfsa := go_firstSynAck hRows hslot hst hm hrec henv hack hrun x es hlog hes hseg hflags
     hverd hact hbytes st' k

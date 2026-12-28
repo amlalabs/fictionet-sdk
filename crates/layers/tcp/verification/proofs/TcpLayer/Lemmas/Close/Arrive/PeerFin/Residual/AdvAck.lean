@@ -153,7 +153,7 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
   have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  have hrange : TcpEffect.AckInside c ack := TcpEffect.AckInside.of_una_le hadv.le hack_le
+  have hrange : TcpEffect.AckInside c ack := TcpEffect.AckInside.of_advancing env.iss_le_una hadv hack_le
   obtain ⟨step3, c3, r, hrun3, -, -, -, -, -, -, -, -, -, -, -, -, r_obs, -, r_adv, r_after⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_stage_detail_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift hrange env.state env.cold

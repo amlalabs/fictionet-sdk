@@ -92,7 +92,8 @@ theorem arrive_open_general_of_env
   by_cases hD : ∃ w rm, PredData iR iM eR eM c seg w rm
   · obtain ⟨w, rm, hd⟩ := hD
     obtain ⟨hr, -, hg⟩ := arrive_open_predicted_data_eq_general iR iM eR eM c x r seg bytes w rm
-      henv.next_lo henv.next_lim henv.wnd_le henv.iss_lo henv.iss_le_una henv.una_le_max
+      henv.next_lo henv.next_lim henv.wnd_le henv.iss_lo
+      (Nat.lt_of_le_of_ne henv.iss_le_una fun same => hsyn hd.head.state (UScalar.eq_of_val_eq same.symm)) henv.una_le_max
       henv.max_lim henv.send_shift hd.head.state hd.head.flags hd.head.seq hd.head.early
       hd.head.fin hd.head.idle hd.head.keep_alive hd.head.snd_wnd hd.head.seg_wnd hd.head.stamps hd.head.paws
       hd.text hd.ack hd.window hd.text_le_window hd.room hd.text_le_room htxt h

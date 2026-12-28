@@ -1549,20 +1549,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // RFC 9293 section 3.10.7.4 fifth check / RFC 5961 section 5.2:
         // SEG.ACK below SND.UNA - MAX.SND.WND or past SND.NXT is answered
         // with an ACK and dropped, before per-state processing (including
-        // SYN-RECEIVED). Outside SYN-RECEIVED the low edge is also never
-        // below what was sent: the first octet after our SYN, or the SYN
-        // itself when a CLOSE in SYN-RECEIVED left it unacknowledged (Linux
-        // `tcp_ack`, `min(max_window, bytes_acked)`). In SYN-RECEIVED an old
-        // ACK is answered with a reset below.
+        // SYN-RECEIVED). Outside SYN-RECEIVED the ACK also has to cover our
+        // SYN (Linux `tcp_ack`, `min(max_window, bytes_acked)`), and that
+        // even when a CLOSE in SYN-RECEIVED left the SYN unacknowledged:
+        // the peer's end of this connection has had it, so an ACK of less
+        // is of another connection. In SYN-RECEIVED such an ACK is answered
+        // with a reset below.
         let syn_received = matches!(self.incarnation.state, State::SynReceived);
         let una = self.incarnation.send.una;
-        let iss = self.incarnation.send.iss;
-        let low = if una > iss {
-            max64(sub0(una, self.incarnation.send.max_window), iss + 1)
-        } else if syn_received {
-            sub0(una, self.incarnation.send.max_window)
+        let window_low = sub0(una, self.incarnation.send.max_window);
+        let low = if syn_received {
+            window_low
         } else {
-            una
+            max64(window_low, self.incarnation.send.iss + 1)
         };
         if (ack < low) | (ack > self.incarnation.send.max) {
             let has_len = (seg.text > 0) | has(seg.flags, SYN) | has(seg.flags, FIN);

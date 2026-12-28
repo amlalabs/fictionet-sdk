@@ -1,9 +1,9 @@
 //! Native checks of the owed-replies clause of
 //! `SendRules` on the row emit (`TcpLayerTopEmitSendHOwedReply.owed_of_ctx`).
 //!
-//! * `fin_wait_1_syn_ack_after_text_past_owed_ack`: peer text taken in
-//!   FIN-WAIT-1 between the owed ACK and the SYN,ACK, so RCV.NXT is past the owed `n`. The
-//!   SYN,ACK goes at ISS with SND.UNA = ISS, no FIN, no text, and SEG.ACK = RCV.NXT >= n.
+//! * `fin_wait_1_syn_ack_after_refused_text_and_an_owed_ack`: text whose ACK does not cover our SYN
+//!   arrives in FIN-WAIT-1 between the owed ACK and the SYN,ACK and is refused, so RCV.NXT is still
+//!   the owed `n`. The SYN,ACK goes at ISS with SND.UNA = ISS, no FIN, no text, and SEG.ACK = n.
 //! * `ack_data_owed_then_send` and `ack_data_owed_then_keep_alive_due`: the
 //!   `.ackData` arm. While the ACK completing an active open is owed, the row has
 //!   SND.NXT = SND.MAX = SND.UNA past ISS and `resend` = No, after a user SEND and after the
@@ -36,7 +36,7 @@ fn dump(tag: &str, out: &[Vec<u8>]) {
 }
 
 #[test]
-fn fin_wait_1_syn_ack_after_text_past_owed_ack() {
+fn fin_wait_1_syn_ack_after_refused_text_and_an_owed_ack() {
     let mut a = made(65536, 41);
     let mut b = made(65536, 42);
     b.listen(0, 80, Bound::Any).unwrap();
@@ -64,7 +64,7 @@ fn fin_wait_1_syn_ack_after_text_past_owed_ack() {
     assert!(b.rows[0].incarnation.ack_owed);
     let n = b.rows[0].incarnation.recv.next;
 
-    // Peer text at RCV.NXT, acknowledging nothing new (SEG.ACK = ISS = SND.UNA).
+    // Text at RCV.NXT whose ACK does not cover our SYN (SEG.ACK = ISS = SND.UNA).
     let text = [7u8; 9];
     let out = Outgoing {
         source_port: 10000,
@@ -87,7 +87,7 @@ fn fin_wait_1_syn_ack_after_text_past_owed_ack() {
     );
     assert_eq!(r.state, State::FinWait1);
     assert_eq!(r.send.una, r.send.iss, "our SYN is still unacknowledged");
-    assert!(r.recv.next > n, "RCV.NXT moved past the owed n");
+    assert_eq!(r.recv.next, n, "text whose ACK misses our SYN is refused");
 
     let out = drain(&mut b, rto_at);
     dump("answer", &out);
@@ -98,11 +98,7 @@ fn fin_wait_1_syn_ack_after_text_past_owed_ack() {
     );
     assert_eq!(seq_of(&out[0]), iss, "SEG.SEQ = ISS");
     assert_eq!(text_len(&out[0]), 0, "no text on the SYN,ACK");
-    assert_eq!(ack_of(&out[0]), wire_u32(r.recv.next), "SEG.ACK = RCV.NXT");
-    assert!(
-        ack_of(&out[0]).wrapping_sub(wire_u32(n)) < 1 << 31,
-        "SEG.ACK >= n"
-    );
+    assert_eq!(ack_of(&out[0]), wire_u32(n), "SEG.ACK = RCV.NXT = n");
 }
 
 fn wire_u32(v: u64) -> u32 {

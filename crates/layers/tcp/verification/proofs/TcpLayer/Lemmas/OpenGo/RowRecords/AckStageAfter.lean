@@ -433,6 +433,16 @@ theorem ack_stage : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack ∧
   exact ⟨ack, lifted, inside.window_low, inside.high, r, stage, stall, una, smax, cong, ecn2⟩
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
+/-- After the ACK stage our SYN is acknowledged: outside SYN-RECEIVED the check takes only an
+ACK of it (`TcpEffect.covers_of_go`). -/
+theorem ack_past_iss : c.send.iss.val < c2.send.una.val := by
+  obtain ⟨ack, lifted, -, -, -, -, -, una, -, -⟩ := ack_stage henv hack
+  have covers : c.send.iss.val < ack.val := TcpEffect.covers_of_go _ _ _ _ hack lifted fun h => by
+    rcases henv.state with e | e | e | e | e | e <;> cases e.symm.trans h
+  rw [una]
+  split <;> omega
+
+omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
 /-- The ACK stage keeps our FIN: every `Go` outcome of `arrive_ack_with` leaves `send.fin`
 (`arrive_ack_with_sync_total_detail_spec`; only LAST-ACK's FIN-acked arm, a `Drop`, clears it). -/
 theorem ack_fin : c2.send.fin = c.send.fin := by
@@ -499,63 +509,34 @@ theorem fast_established (fast : c.congestion.recovery = .Fast) :
     · exact (hrec.2.1.fw1_syn_cong (Or.inl e) same).1.not_fast fast
     · exact closing_iss_not_fast hrec e same fast
 
-omit hrel hR hNB hDue hcs hrun hout x hx es hlog hes in
+omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
 /-- **Limited Transmit's octets across an ACK that neither advances nor enters fast
 recovery.** On the ACK path only `clear_limited_transmit` writes `limited_sent`: on
 `duplicate`'s fast retransmit (`DuplicateAckEntry`, excluded by `noDup`) and on the SACK loss
 entry (which moves the row from no recovery to fast recovery, excluded by `recovery`). So the
-ACK keeps it: past SND.UNA = ISS by `same_ack_quiet_cong`'s `ColdFrame`; at SND.UNA = ISS
-(FIN-WAIT-1 or CLOSING, where no duplicate is counted) by `fw1_iss_dup_cong`. Witness:
-the native test `ack_limited_nonadv` (`ack_stage_records.rs`). -/
+ACK keeps it (`same_ack_quiet_cong`'s `ColdFrame`). Witness: the native test
+`ack_limited_nonadv` (`ack_stage_records.rs`). -/
 theorem ack_limited_nonadv {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
-    (nadv : ack.val ≤ c.send.una.val)
+    (kept : c2.send.una = c.send.una) (nadv : ack.val ≤ c.send.una.val)
     (noDup : ¬ TcpLayerTopCloseArriveAckSyncSpec.DuplicateAckEntry c sg ack)
     (recovery : c2.congestion.recovery = c.congestion.recovery) :
     c.send_cold.limited_sent.val ≤ c2.send_cold.limited_sent.val := by
   have unaLimit : c.send.una.val < seq.LIMIT.val :=
     Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
-  by_cases acked : c.send.iss.val < c.send.una.val
-  · obtain ⟨cg, hframe, -, -, -, hcold⟩ :=
-      TcpLayerTopDataGeneralGoSameAckCong.same_ack_quiet_cong
-        (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
-        (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) henv.sacked unaLimit
-        henv.cong henv.cold (Nat.le_trans henv.iss_lo henv.iss_le_una)
-        (Nat.le_of_lt henv.max_lim) henv.state hack lifted nadv recovery
-    have quiet : ¬ (ack = c.send.una ∧ sg.text = 0#usize ∧
-        ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧ c.send.una.val < c.send.max.val ∧
-        c.has_rx_ack_window = true ∧ c.last_rx_ack_window = sg.window ∧
-        TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una) := by
-      rintro ⟨ha, ht, hf, hl, hh, hw, hg⟩
-      exact noDup (dupEntry_of_guard hframe ha acked ht hf hl hh hw hg)
-    have kept := (hcold quiet).2.2.2.2.2.2
-    exact Nat.le_of_eq (congrArg UScalar.val kept).symm
-  · have same : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by
-      have := henv.iss_le_una
-      omega)
-    have closeRow : c.state = .FinWait1 ∨ c.state = .Closing := by
-      rcases (hRows.syn_una_iss_sync at_ c hslot hst.four).2 same with e | e | e | e
-      · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
-      · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
-      · exact Or.inl e
-      · exact Or.inr e
-    have max2 : c.send.max.val ≤ c.send.iss.val + 2 := by
-      rcases closeRow with e | e
-      · exact TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hm e same
-      · exact TcpLayerTopHandshakeSynRecvGoCong.iss_max_le_of_no_text hRows hslot hst.four
-          (hrec.2.1.closing_no_text e same) same
-    have hsd : c.send_cold.sack_dups.val < 3 := by
-      by_cases hlt : c.send.iss.val < c.send.max.val
-      · have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
-          change (sndState inc.agreed inc.proto).synAcked = false
-          rw [(hm.snd_sync hst.four hlt).2.2.2.1, same]; simp
-        have hle := hrec.2.2.2.sack_dups_le hst.four
-        rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
-        omega
-      · have h0 := hrec.2.2.2.sack_dups_idle hst.four (by rw [same]; omega)
-        rw [h0]; decide
-    obtain ⟨-, -, -, -, kept, -⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws)
-      hack closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2 lifted nadv hsd
-    exact Nat.le_of_eq (congrArg UScalar.val kept).symm
+  have acked : c.send.iss.val < c.send.una.val := kept ▸ ack_past_iss henv hack
+  obtain ⟨cg, hframe, -, -, -, hcold⟩ :=
+    TcpLayerTopDataGeneralGoSameAckCong.same_ack_quiet_cong
+      (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+      (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) henv.sacked unaLimit
+      henv.cong henv.cold (Nat.le_trans henv.iss_lo henv.iss_le_una)
+      (Nat.le_of_lt henv.max_lim) henv.state hack lifted nadv recovery
+  have quiet : ¬ (ack = c.send.una ∧ sg.text = 0#usize ∧
+      ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧ c.send.una.val < c.send.max.val ∧
+      c.has_rx_ack_window = true ∧ c.last_rx_ack_window = sg.window ∧
+      TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una) := by
+    rintro ⟨ha, ht, hf, hl, hh, hw, hg⟩
+    exact noDup (dupEntry_of_guard hframe ha acked ht hf hl hh hw hg)
+  exact Nat.le_of_eq (congrArg UScalar.val (hcold quiet).2.2.2.2.2.2).symm
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec henv hack hrun x hx es hlog hes in
 /-- The RTO estimate after the ACK stage: the processed row's (`ProcOut.rto_est`, the run's

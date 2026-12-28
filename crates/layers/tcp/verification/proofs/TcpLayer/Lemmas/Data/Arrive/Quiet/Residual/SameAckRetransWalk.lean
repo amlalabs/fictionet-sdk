@@ -477,10 +477,6 @@ def OtherGoEstAdvEntryStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
 def OtherGoFinWait1AdvStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @FinWait1AdvSlice
 
-/-- The `ProcOut` of an `Fw1IssQuietSlice` step, with the premises of
-`dataQuietGoPlusStep_of_arms`. -/
-def OtherGoFw1IssQuietStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @Fw1IssQuietSlice
-
 /-- The `ProcOut` of an `Fw1IssAdvSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms`. -/
 def OtherGoFw1IssAdvStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop := OtherGoKeptStepOf cookieKey deviceMtu @Fw1IssAdvSlice
@@ -544,7 +540,7 @@ theorem other_go_unreachable {mem : memory.Memory M Bf Rn Rw Ow}
     (htq : ¬ TakesTextQuietSlice laws c c2 c' arv sg ack)
     (hce' : ¬ EstAdvEntrySlice laws c c2 c' arv sg ack)
     (hfa : ¬ FinWait1AdvSlice laws c c2 c' arv sg ack)
-    (hq5 : ¬ Fw1IssQuietSlice laws c c2 c' arv sg ack)
+    (issAdv : c.send.una = c.send.iss → c.send.una.val < ack.val)
     (ha5 : ¬ Fw1IssAdvSlice laws c c2 c' arv sg ack)
     (hmk : ¬ Fw1FinAckedMarkSlice laws c c2 c' arv sg ack)
     (hfwk : ¬ KeptJoinFw1QuietSlice laws c c2 c' arv sg ack)
@@ -637,9 +633,7 @@ theorem other_go_unreachable {mem : memory.Memory M Bf Rn Rw Ow}
       · exact htq ⟨Or.inr (Or.inl hF1), hiu, Or.inl hadv, hvc'⟩
     · have hui : c.send.una = c.send.iss :=
         UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
-      by_cases hadv : c.send.una.val < ack.val
-      · exact ha5 ⟨hF1, hui, hadv, hvc'⟩
-      · exact hq5 ⟨hF1, hui, hadv, hvc'⟩
+      exact ha5 ⟨hF1, hui, issAdv hui, hvc'⟩
   · -- FIN-WAIT-2
     have hiu := hiu_nf1 (by rw [hF2]; intro h0; cases h0)
     rcases hverd with hacc | hout

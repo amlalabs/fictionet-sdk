@@ -153,6 +153,12 @@ theorem ackReach_agreed_noProc (cfg : LocalConfig) (a a' : Agreed) {p : List Eve
   simp only [sndState_agreed_noProc a a' p h, synAcked_noProc a' p h, phase_agreed a a' h, before,
     Bool.or_self, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
 
+/-- SND.UNA as the check reads it, likewise. -/
+theorem ackCheckUna_agreed_noProc (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : NoProc p) : ackCheckUna cfg a p = ackCheckUna cfg a' p := by
+  unfold ackCheckUna
+  simp only [sndState_agreed_noProc a a' p h, phase_agreed a a' h]
+
 /-- Before the peer's SYN is processed, the log cannot contain an answered challenge. -/
 theorem challengeCountSince_noProc {M : Type} (lcfg : LocalConfig) (a : Agreed)
     (tr : List (Entry M)) (start : Nat) (quiet : NoProc (proj tr)) :

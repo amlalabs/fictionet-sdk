@@ -99,7 +99,7 @@ open TcpLayerTopDataGeneralGoAdvReact
   (AdvReactionOk CrossingAckCompatible burstEs advRest go_slice_trace_open_compatible)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 open TcpLayerTopDataGeneralGoReactInputs (no_further_reactions)
-open TcpLayerTopDataArriveQuietInputs (open_go_ack_lift)
+open TcpLayerTopDataArriveQuietInputs (open_go_ack_lift open_go_advances)
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 open TcpLayerTopCloseArriveClosingGo (runSack runSackLen)
@@ -590,7 +590,7 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
 #print axioms peerFin_fw1_iss_adv_reaction
 
 /-- **`AdvReactionOk` of the bare in-order peer `<FIN>` on FIN-WAIT-1 with our SYN unacknowledged**
-(the field `finWait1_bare` had): the arrival acknowledges our SYN (`peerFin_adv_of_syn_unacked`),
+(the field `finWait1_bare` had): the arrival acknowledges our SYN (`open_go_advances`),
 the bare FIN's tail keeps the ACK check's congestion state (`FinTailKeep`), and the log after it
 is established: `peerFin_fw1_iss_adv_reaction`. -/
 theorem peerFin_finWait1_bare_adv_reaction :
@@ -677,7 +677,7 @@ theorem peerFin_finWait1_bare_adv_reaction :
     _ _ _ _ _ _ _ _ _ _ _ _ _
   have hft : HasFourTuple c.state := by rw [hfw1]; trivial
   have hiss_max := peerFin_iss_lt_max_of_ready hmatch0 env hft hready
-  have hadv := peerFin_adv_of_syn_unacked hmatch0 env hft hiss_max hui hseg hack hgo hlift hready
+  have hadv := open_go_advances env hgo hlift hui
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, htk, _⟩ :=
     TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_step hRows hslot hmatch0 env (Or.inr (Or.inl hfw1)) hfresh
       hnoKept hseg hrst hsyn hack hfin hverd

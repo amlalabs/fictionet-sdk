@@ -102,7 +102,7 @@ open TcpLayerTopDataGeneralGoAdvReact
   (AdvReactionOk CrossingAckCompatible burstEs advRest go_slice_trace_open_compatible)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 open TcpLayerTopDataGeneralGoReactInputs (no_further_reactions)
-open TcpLayerTopDataArriveQuietInputs (open_go_ack_lift)
+open TcpLayerTopDataArriveQuietInputs (open_go_ack_lift open_go_advances)
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
 open TcpLayerTopCloseArriveClosingGo (runSack runSackLen)
@@ -384,30 +384,14 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey device
           TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot (Or.inr (Or.inl hfw1))
             (by rw [hcs_nm]; simp) hmatch0
         have hpr_off := peerFin_hpr_off hRows hslot (by rw [hfw1]; trivial) hrec
-        by_cases hadv : c.send.una.val < ack.val
-        swap
-        · -- FIN-WAIT-1 entered by a CLOSE in SYN-RECEIVED, an ACK of nothing new: the log stays
-          -- unestablished and the FIN is taken on the peer's SYN and our FIN (`receiveArrival`);
-          -- the reaction is empty (`peerFin_finWait1_procRowOk`)
-          obtain ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5, lossUna⟩ :=
-            peerFin_finWait1_procRowOk hrel hR hRows hNB hDue hslot hfw1 hfresh hnoKept hcs_nm
-              hmatch0 hrec env offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin
-              hbytes hdata htaken hchecks hact hgo hrun hlift htv hready hclk_le (by rw [hnow, hclk]) hpr_off
-              ⟨Or.inl ⟨hadv, (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
-                (t := c.now.val)).2.2.2 hadv⟩,
-               fun hq => absurd ⟨hui, hadv⟩ hq,
-               fun hiu => by rw [hui] at hiu; exact absurd hiu (Nat.lt_irrefl _)⟩
-          exact ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5, lossUna, hrqA,
-            TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent (bts := bts) hRows hslot hmatch0 env
-              (Or.inr (Or.inl hfw1)) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks hgo hrun
-              htaken _ _ _, hftA⟩
+        have hadv := open_go_advances env hgo hlift hui
         have hE := peerFin_est_after_of_syn_adv (bts := bts) (ceHon := arv.ce && ecnOn c) (q := [])
           (samp := sampOf (runsLaw laws) c sg.stamps ack tv) hmatch0 env hft hiss_max hui hseg hsyn hack hgo hlift hadv
         have h0 := peerFin_finWait1_bare_adv_reaction hrel hR hRows hNB hDue hslot hfw1 hui hfresh hnoKept
           hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst
           hsrc hrr hverd hrst hsyn hack hfin htaken hchecks hingress hact hgo hrun hlift hlo
           hack_le htv hE hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
-        -- The arrival acknowledges our SYN (`peerFin_adv_of_syn_unacked`), and that ACK takes no
+        -- The arrival acknowledges our SYN (`open_go_advances`), and that ACK takes no
         -- SACK entry (`peerFin_fw1_iss_ack`): the reaction list is empty.
         obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
           (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq (by
@@ -422,7 +406,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey device
           peerFin_finWait1_procRowOk hrel hR hRows hNB hDue hslot hfw1 hfresh hnoKept hcs_nm
             hmatch0 hrec env offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin
             hbytes hdata htaken hchecks hact hgo hrun hlift htv hready hclk_le (by rw [hnow, hclk]) hpr_off
-            ⟨Or.inr h0, fun _ => by rw [hpr]; exact TcpLayerTopDataGeneralGoReact.reactionStep_nil _ _ _ _ _ _,
+            ⟨Or.inr h0, by rw [hpr]; exact TcpLayerTopDataGeneralGoReact.reactionStep_nil _ _ _ _ _ _,
               fun hiu => by rw [hui] at hiu; exact absurd hiu (Nat.lt_irrefl _)⟩
         exact ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5, lossUna, hrqA,
           TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent (bts := bts) hRows hslot hmatch0 env
@@ -503,7 +487,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey device
           peerFin_finWait1_procRowOk hrel hR hRows hNB hDue hslot hfw1 hfresh hnoKept hcs_nm
             hmatch0 hrec env offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin
             hbytes hdata htaken hchecks hact hgo hrun hlift htv hready hclk_le (by rw [hnow, hclk]) hpr_off
-            ⟨h0, fun _ => h1, fun _ => peerFin_cong_sync_pinned (bts := bts) (m := m) (tv := tv)
+            ⟨h0, h1, fun _ => peerFin_cong_sync_pinned (bts := bts) (m := m) (tv := tv)
               (ceHon := arv.ce && ecnOn c) hR hcs_nm hmatch0 hrec env hopen hiu
               hseg hsyn hack hfin hgo hlift htk hft' _⟩
         exact ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5, lossUna, hrqA,

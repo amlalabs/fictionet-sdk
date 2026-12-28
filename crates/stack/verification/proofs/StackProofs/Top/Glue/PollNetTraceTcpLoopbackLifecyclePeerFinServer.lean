@@ -26,6 +26,7 @@ theorem RowBetween.fin_receive_ready (noFin : row.incarnation.send.fin = .None) 
   recvEdge := by rw [r.received]; exact r.recvEdge
   recvSpace := by rw [r.received]; exact recvSpace
   recvBound := by rw [r.received, seq.LIMIT_val]; omega
+  synAcked := r.pastIss
   sendSpace := by
     have cycle := r.issCycle
     have past := r.pastIss

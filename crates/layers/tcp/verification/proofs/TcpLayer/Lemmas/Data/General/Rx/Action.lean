@@ -260,7 +260,7 @@ theorem synced_ack (rb : Usize) (key : Std.Array U8 32#usize)
     (hph : phase a p = .synchronized)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
     (hack : x.seg.header.flags.ack = true)
-    (hact : act = ackAction true false (sndState a p).una (sndState a p).nxt
+    (hact : act = ackAction true false (ackCheckUna (tcpLocalConfigOf rb deviceMtu key) a p) (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack)
     (hne : act ≠ .replyAck := by decide) :
     SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act := by
@@ -268,7 +268,7 @@ theorem synced_ack (rb : Usize) (key : Std.Array U8 32#usize)
   simp only [hrst, hsyn, hack, passiveSynRetry_of_no_syn hsyn, Bool.false_eq_true,
     Bool.true_eq_false, ↓reduceIte, false_and, hph]
   have hbase : ackAction (tcpLocalConfigOf rb deviceMtu key).rfc5961Ack (Phase.synchronized == .synReceived)
-      (sndState a p).una (sndState a p).nxt
+      (ackCheckUna (tcpLocalConfigOf rb deviceMtu key) a p) (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack = act :=
     hact.symm
   have hnb : (act == .replyAck) = false := by
@@ -281,7 +281,7 @@ theorem synced_ack_bad (rb : Usize) (key : Std.Array U8 32#usize)
     (hsyns : (ourSyns p).isEmpty = false)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
     (hack : x.seg.header.flags.ack = true)
-    (hbad : ackAction true false (sndState a p).una (sndState a p).nxt
+    (hbad : ackAction true false (ackCheckUna (tcpLocalConfigOf rb deviceMtu key) a p) (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack = .replyAck)
     (hact : act = if x.seg.data.isEmpty && !x.seg.header.flags.fin &&
         invalidAckPaced (tcpLocalConfigOf rb deviceMtu key) a p x.t
@@ -291,7 +291,7 @@ theorem synced_ack_bad (rb : Usize) (key : Std.Array U8 32#usize)
   simp only [hrst, hsyn, hack, passiveSynRetry_of_no_syn hsyn, Bool.false_eq_true,
     Bool.true_eq_false, ↓reduceIte, false_and, hph]
   have hbase : ackAction (tcpLocalConfigOf rb deviceMtu key).rfc5961Ack (Phase.synchronized == .synReceived)
-      (sndState a p).una (sndState a p).nxt
+      (ackCheckUna (tcpLocalConfigOf rb deviceMtu key) a p) (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack =
       .replyAck := hbad
   simp only [hbase, beq_self_eq_true, hsyns, Bool.not_false, Bool.true_and, Bool.and_true]
@@ -463,7 +463,7 @@ theorem invalidAckPaceEligible_bad_ack (rb : Usize) (key : Std.Array U8 32#usize
     (hpass : x.d.inWindow = true ∨ zeroWindowAllowed x = true)
     (hsyn : x.seg.header.flags.syn = false) (hack : x.seg.header.flags.ack = true)
     (hsyns : (ourSyns p).isEmpty = false)
-    (hbad : ackAction true (phase a p == .synReceived) (sndState a p).una (sndState a p).nxt
+    (hbad : ackAction true (phase a p == .synReceived) (ackCheckUna (tcpLocalConfigOf rb deviceMtu key) a p) (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack = .replyAck) :
     invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu key) a p x =
       (x.seg.data.isEmpty && !x.seg.header.flags.fin) := by
@@ -473,7 +473,7 @@ theorem invalidAckPaceEligible_bad_ack (rb : Usize) (key : Std.Array U8 32#usize
     rcases hpass with h | h <;> simp [h]
   unfold invalidAckPaceEligible passiveSynRetry
   have hbase : ackAction (tcpLocalConfigOf rb deviceMtu key).rfc5961Ack (phase a p == .synReceived)
-      (sndState a p).una (sndState a p).nxt
+      (ackCheckUna (tcpLocalConfigOf rb deviceMtu key) a p) (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack =
       .replyAck := hbad
   rcases hph with hph | hph <;>

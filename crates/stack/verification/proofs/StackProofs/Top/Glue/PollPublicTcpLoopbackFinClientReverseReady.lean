@@ -38,6 +38,11 @@ theorem loopback_reverse_fin_receive_ready_after_client_ack {before after : Loop
       change after.incarnation.recv.next.val + 1 < seq.LIMIT.val
       rw [post.recv]
       exact recvBound
+    synAcked := by
+      have past := initial.advancing.pastIss
+      change after.incarnation.send.iss.val < after.incarnation.send.una.val
+      rw [post.settled.iss, post.sendUna, initial.advancing.unitFlight]
+      omega
     sendSpace
     sendBound := sendLimit
     sendDrained := post.sendMax.trans post.sendUna.symm

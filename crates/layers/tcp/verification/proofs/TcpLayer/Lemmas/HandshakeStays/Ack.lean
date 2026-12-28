@@ -1,5 +1,6 @@
 import RfcFormTcp.Theorems
 import RfcFormTcpHeldListen
+import TcpLayer.Lemmas.Arrive.AckCheckUna
 import TcpLayer.Lemmas.Close.FinNeedsClose
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.HandshakeStays.Checked
@@ -67,7 +68,7 @@ private theorem acks_syn {net : Network} {cfg : LocalConfig} {a : Agreed} {p : L
     lt32 (sndState a p).una x.seg.header.ack = true ∧ le32 x.seg.header.ack (sndState a p).nxt = true := by
   have synced := synced_of_actionOk action (.inl now) (.inl process)
   unfold SyncedActionOk ChallengeOk ackAction at synced
-  simp only [now, process] at synced
+  simp only [ackCheckUna_of_synReceived cfg a p now, now, process] at synced
   grind
 
 theorem synchronized_of_ack {net : Network} {cfg : LocalConfig} {a : Agreed} {p : List Event}

@@ -33,6 +33,7 @@ structure LoopbackFinReceiveReady (row : LoopbackTcpRow) (room : Nat := 8186) : 
   opens : 0 < room := by decide
   recvSpace : 2 ^ 32 ≤ row.incarnation.recv.next.val
   recvBound : row.incarnation.recv.next.val + 1 < seq.LIMIT.val
+  synAcked : row.incarnation.send.iss.val < row.incarnation.send.una.val
   sendSpace : 2 ^ 32 ≤ row.incarnation.send.una.val
   sendBound : row.incarnation.send.una.val < 2 ^ 62
   sendDrained : row.incarnation.send.max = row.incarnation.send.una
@@ -118,7 +119,7 @@ theorem loopback_native_receive_open_fin_with_readback (row : LoopbackTcpRow) {w
     incarnation.send.taken := loopbackTakenAfter row.incarnation.send.taken pos ack 8186#u64 wl }
   have ackStage : arrive.Conn.arrive_ack_with bRef bMut eRef eMut row seg sack 0#u8 = ok (.Go, updated) := by
     have notSyn : row.incarnation.state ≠ .SynReceived := by rw [ready.state]; intro h; cases h
-    have inside : AckInside row ack := .of_una_le (Nat.le_refl _) (by rw [ready.sendDrained])
+    have inside : AckInside row ack := .of_una_le ready.synAcked (Nat.le_refl _) (by rw [ready.sendDrained])
     have noSynStep : ¬ AckOfSynDue row ack := fun h => Nat.lt_irrefl _ h.2
     have ackHere : arrive.Conn.accept_ack bRef bMut eRef eMut row seg sack 0#u8 ack = ok (.Go, updated) := by
       have room := ready.sendWindow.2.2

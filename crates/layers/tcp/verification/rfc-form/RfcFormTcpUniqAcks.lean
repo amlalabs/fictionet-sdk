@@ -162,12 +162,13 @@ theorem synAck_not_processed_before_syn {net : Network} {cfg : LocalConfig} {a :
             · split at h
               · cases h
               · have hb : ackAction cfg.rfc5961Ack (phase a p == .synReceived)
-                    (sndState a p).una (sndState a p).nxt (ackReach cfg a p)
+                    (ackCheckUna cfg a p) (sndState a p).nxt (ackReach cfg a p)
                     x.seg.header.ack ≠ .process := by
-                  unfold ackAction
+                  unfold ackAction ackCheckUna
                   split
                   · intro h; cases h
-                  · simp only [hph, beq_self_eq_true, ↓reduceIte]
+                  · have received : (Phase.synReceived == Phase.synchronized) = false := rfl
+                    simp only [hph, beq_self_eq_true, received, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hno]
                     intro h; cases h
                 split at h
                 · cases h

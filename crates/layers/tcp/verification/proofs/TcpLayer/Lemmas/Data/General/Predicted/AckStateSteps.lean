@@ -118,9 +118,9 @@ theorem arrive_open_general_ack_state_steps (c X : conn.Conn B E) (seg : arrive.
     cases ok_inj hece
   -- the ACK check accepted the ACK
   cases TcpEffect.arrive_ack_with_to_run iR iM eR eM hack with
-  | drop lift outside =>
+  | drop lift outside _ =>
     obtain rfl := ok_inj (hlu.symm.trans lift)
-    exact absurd (TcpEffect.AckInside.of_una_le (Nat.le_of_lt hltv) hlev) outside
+    exact absurd (TcpEffect.AckInside.of_advancing hiss_una hltv hlev) outside
   | reset lift _ _ old =>
     obtain rfl := ok_inj (hlu.symm.trans lift)
     omega

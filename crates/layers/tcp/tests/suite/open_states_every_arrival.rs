@@ -594,7 +594,7 @@ fn one(o: Opts, st: St, rto: bool, kind: Kind, seen: &mut Seen) {
             r.congestion.mss == r.agreed.send_mss
                 && r.congestion.recovery != Recovery::Fast
                 && r.send_cold.prev_loss_end == 0,
-            "{l}: go_fw1SynCong"
+            "{l}: fw1SynCong"
         );
     }
     if r.state == State::CloseWait {

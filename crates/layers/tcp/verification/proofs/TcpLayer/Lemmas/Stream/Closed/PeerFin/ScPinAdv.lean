@@ -136,7 +136,7 @@ theorem sc_adv_noEntry {rs0 : ReceiveState}
   · rw [decide_eq_true hcut]
     have hnf : row.congestion.recovery ≠ .Fast := fun hf =>
       TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrd hft hf hcut
-    obtain ⟨bm, bcw, bss⟩ := TcpLayerTopStreamClosedRxCut.adv_cut_cong lwR env.sacked
+    obtain ⟨bm, bcw, bss⟩ := TcpLayerTopStreamClosedRxCut.adv_cut_cong lwR env.iss_le_una env.sacked
       (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong hnsr hne env.next_lim
       env.send_shift hgo hlift hadv hle hnf hcut
     rw [← hcong] at bm bcw bss
@@ -167,7 +167,7 @@ theorem sc_adv_noEntry {rs0 : ReceiveState}
       rw [hpcw]
       show row.congestion.cwnd.val ≤ c'.congestion.cwnd.val
       rw [hcong]
-      exact TcpLayerTopStreamClosedRx.adv_noCut_cwnd_ge lwR env.sacked
+      exact TcpLayerTopStreamClosedRx.adv_noCut_cwnd_ge lwR env.iss_le_una env.sacked
         (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong hnsr hne env.next_lim
         env.send_shift hgo hlift hadv hle hf (fun h2 => hno_ent ⟨h2, fun h => hf h.1⟩) env.cold
         hcut (hrd.cwnd_le_largest hft).1
@@ -288,7 +288,7 @@ theorem sc_adv_entry {rs0 : ReceiveState}
   · intro hcut
     have hnf : row.congestion.recovery ≠ .Fast := fun hf =>
       TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrd hft hf hcut
-    obtain ⟨bm, bcw, bss⟩ := TcpLayerTopStreamClosedRxCut.adv_cut_cong lwR env.sacked
+    obtain ⟨bm, bcw, bss⟩ := TcpLayerTopStreamClosedRxCut.adv_cut_cong lwR env.iss_le_una env.sacked
       (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong hnsr hne env.next_lim
       env.send_shift hgo hlift hadv hle hnf hcut
     rw [← hcong] at bm bcw bss

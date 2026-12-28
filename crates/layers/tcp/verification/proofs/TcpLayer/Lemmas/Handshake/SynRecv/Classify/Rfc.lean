@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.AckCheckUna
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.General.Rx.Action
@@ -293,7 +294,7 @@ theorem sr_ack (rb : Usize) (key : Std.Array U8 32#usize)
   have window : ¬(x.seg.header.flags.syn = true ∧ synInWindow a p x = true) := by
     rcases past with syn | ⟨-, -, before⟩ <;> simp [*]
   simp only [hrst, hack, past.no_retry, active, window, Bool.false_eq_true,
-    Bool.true_eq_false, ↓reduceIte, hph, sr_beq]
+    Bool.true_eq_false, ↓reduceIte, hph, sr_beq, ackCheckUna_of_synReceived _ a p hph]
   have hbase : ackAction (tcpLocalConfigOf rb deviceMtu key).rfc5961Ack true
       (sndState a p).una (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack = act :=
@@ -324,7 +325,7 @@ theorem sr_ack_bad (rb : Usize) (key : Std.Array U8 32#usize)
   have window : ¬(x.seg.header.flags.syn = true ∧ synInWindow a p x = true) := by
     rcases past with syn | ⟨-, -, before⟩ <;> simp [*]
   simp only [hrst, hack, past.no_retry, active, window, Bool.false_eq_true,
-    Bool.true_eq_false, ↓reduceIte, hph, sr_beq]
+    Bool.true_eq_false, ↓reduceIte, hph, sr_beq, ackCheckUna_of_synReceived _ a p hph]
   have hbase : ackAction (tcpLocalConfigOf rb deviceMtu key).rfc5961Ack true
       (sndState a p).una (sndState a p).nxt
       (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack =

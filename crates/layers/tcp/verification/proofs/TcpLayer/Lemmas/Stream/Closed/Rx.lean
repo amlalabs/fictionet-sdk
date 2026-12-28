@@ -508,6 +508,7 @@ it (`adv_ece_no_eceCut_congestion`); otherwise `open_ack` or `cubic_new_ack` gro
 theorem adv_noCut_cwnd_ge (lwE : PoolProofs.Lawful eR' eM')
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
+    (hissued : c.send.iss.val ≤ c.send.una.val)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf c.congestion c.cc.cubic)
     (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
@@ -520,7 +521,7 @@ theorem adv_noCut_cwnd_ge (lwE : PoolProofs.Lawful eR' eM')
     (hlw : c.congestion.cwnd.val ≤ 1073725440) :
     c.congestion.cwnd.val ≤ c2.congestion.cwnd.val := by
   by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
-  · obtain ⟨pass, r, kept, -⟩ := TcpLayerTopDataGeneralGoAdvCongCc.adv_ece_no_eceCut_congestion lwE hsacked
+  · obtain ⟨pass, r, kept, -⟩ := TcpLayerTopDataGeneralGoAdvCongCc.adv_ece_no_eceCut_congestion lwE hissued hsacked
       hlim hwfc notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle nonFast echo.1 echo.2
       noCut quiet
     rw [kept]
@@ -533,7 +534,7 @@ theorem adv_noCut_cwnd_ge (lwE : PoolProofs.Lawful eR' eM')
         · exact Or.inr rfl
         · exact (echo ⟨enabled, ece⟩).elim
     obtain ⟨bytes, pass, r, cg, hcase, actual, -, -, cubic, -⟩ :=
-      TcpLayerTopDataGeneralGoAdvCongCc.adv_open_congestion_cc lwE hsacked hlim hwfc.1
+      TcpLayerTopDataGeneralGoAdvCongCc.adv_open_congestion_cc lwE hissued hsacked hlim hwfc.1
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle nonFast noEcho cold quiet
     have hcwHy : (TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r).cwnd = c.congestion.cwnd :=
       TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd _ ack c.send.max pass r

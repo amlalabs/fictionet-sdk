@@ -540,7 +540,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
       obtain ⟨_step2, c2', hrun2, syn⟩ :=
         TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_syn_observation_spec _ _ _ _
           (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift
-          (TcpEffect.AckInside.of_una_le (Nat.le_of_lt hadv) hhi) env.state env.cold
+          (TcpEffect.AckInside.of_advancing env.iss_le_una hadv hhi) env.state env.cold
           env.send_buf env.flight.planning env.sacked env.iss_lo
           (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
           env.iss_le_una env.una_le_max (le_of_lt env.max_lim)

@@ -715,19 +715,8 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
   obtain rfl := TcpLayerArrive.ok_inj hack''
   have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
   have hinside := TcpEffect.inside_of_go _ _ _ _ hgo hack_l
-  have haa : ackAction true false (sndState inc.agreed inc.proto).una
-      (sndState inc.agreed inc.proto).nxt (ackReach (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto)
-      arv.segment.header.ack = .process := by
-    rw [env.ackReach_eq rb key, env.snd_una, env.snd_nxt, hseg.ack]
-    rw [ackAction_open_low _ _ _ _ hU env.una_le_max
-      (by have := env.flight_le; have := env.una_le_max; omega) (TcpEffect.ackLow_le_una c)
-      (by
-        have h1 := TcpEffect.window_low_le_ackLow c
-        have h2 : c.incarnation.send.max_window.val ≤ 1073725440 := env.max_window_le
-        have h3 : c.send.una.val = c.incarnation.send.una.val := rfl
-        omega) hw]
-    rw [← hackv]
-    exact ite_eq_left_of_eq_true _ _ (eq_true ⟨hinside.low, hinside.high⟩)
+  have haa := env.check.ackAction_row (deviceMtu := deviceMtu) rb key hack_l
+  rw [← hseg.ack, ite_eq_left_of_eq_true _ _ (eq_true ⟨hinside.low, hinside.high⟩)] at haa
   have hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x :=
     actionOk_synced rb key inc.agreed inc.proto x env.phase env.time_wait hv1 hv2
       (Or.inr (Or.inl hin))

@@ -161,7 +161,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         rw [haa, ite_eq_left_of_eq_true _ _ (eq_true hrange),
           ite_eq_left_of_eq_true _ _ (eq_true hpast)]
       · -- At or below SND.UNA: the reset <SEQ=SEG.ACK><CTL=RST>.
-        have hrst_eq := hrst (TcpEffect.AckInside.of_synReceived env.state env.una_iss hrange.1 hrange.2)
+        have hrst_eq := hrst (TcpEffect.AckInside.of_synReceived env.state hrange.1 hrange.2)
           (Nat.le_of_not_gt hpast)
         rw [hrst_eq] at hstep
         obtain ⟨e1, e2⟩ := ok_pair_inj hstep
@@ -231,12 +231,12 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
           rcases past with noSyn | old
           · exact invalidAckPaceEligible_bad_ack (deviceMtu := deviceMtu) rb' k' a p _
               (Or.inr env.phase) env.time_wait hact_or hrs hv1 hv2 hpass_zw noSyn has env.our_syns
-              (by rw [env.phase]; exact hbad)
+              (by rw [ackCheckUna_of_synReceived _ a p env.phase, env.phase]; exact hbad)
           · cases syn : arv.segment.header.flags.syn with
             | false =>
               exact invalidAckPaceEligible_bad_ack (deviceMtu := deviceMtu) rb' k' a p _
                 (Or.inr env.phase) env.time_wait hact_or hrs hv1 hv2 hpass_zw syn has env.our_syns
-                (by rw [env.phase]; exact hbad)
+                (by rw [ackCheckUna_of_synReceived _ a p env.phase, env.phase]; exact hbad)
             | true =>
               exact (invalidAckPaceEligible_old_syn (deviceMtu := deviceMtu) rb' k' a p _
                 (by rcases hact_or with e | e <;> simp [openRxWithThrottle, openRx, e])

@@ -75,6 +75,12 @@ theorem ackReach_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
   simp only [sndState_agreed_same a a' p h, phase_agreed a a' h,
     TcpLayerTopAgreedSameUserCommon.ackedStreamOffset_same a a' h]
 
+/-- SND.UNA as the check reads it, likewise. -/
+theorem ackCheckUna_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : Same a a' p) : ackCheckUna cfg a p = ackCheckUna cfg a' p := by
+  unfold ackCheckUna
+  simp only [sndState_agreed_same a a' p h, phase_agreed a a' h]
+
 theorem rstEchoAccepted_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : Same a a' p) (x : Rx) : rstEchoAccepted cfg a p x = rstEchoAccepted cfg a' p x := by
   unfold rstEchoAccepted
@@ -95,7 +101,7 @@ theorem invalidAckPaceEligible_agreed (cfg : LocalConfig) (a a' : Agreed) {p : L
     TcpLayerTopDataAgreedIndep.passiveSynRetry_agreed_indep a a' p x,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p,
     rfc6191Honor_agreed _ a a' h, sndState_agreed_same a a' p h,
-    ackReach_agreed cfg a a' h]
+    ackReach_agreed cfg a a' h, ackCheckUna_agreed cfg a a' h]
 
 theorem invalidAckAt_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : Same a a' p) : invalidAckAt cfg a p = invalidAckAt cfg a' p := by
@@ -123,7 +129,7 @@ theorem syncedActionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Even
     TcpLayerTopDataAgreedIndep.passiveSynRetry_agreed_indep a a' p x,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p,
     effectiveRcvWnd_agreed a a' h, synInWindow_agreed a a' h,
-    ackReach_agreed cfg a a' h, invalidAckPaced_agreed cfg a a' h]
+    ackReach_agreed cfg a a' h, ackCheckUna_agreed cfg a a' h, invalidAckPaced_agreed cfg a a' h]
 
 theorem actionOk_agreed {net : TcpProtoSpec.Network} (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : Same a a' p) (x : Rx) : ActionOk net cfg a p x = ActionOk net cfg a' p x := by

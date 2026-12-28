@@ -57,24 +57,37 @@ scoped macro "reachOf⟦" c:term ", " received:term "⟧" : term =>
       ((conn.Incarnation.send (conn.Conn.incarnation $c)).una.val -
         ((conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val + 1)))
 
-
 namespace ArriveRfcInternal
 
-theorem reach_lt {B E : Type} (c : conn.Conn B E) {received : Bool}
-    (hM : c.incarnation.send.max_window.val < 1073741824) : reachOf⟦c, received⟧ < 1073741824 := by
-  repeat' split
-  all_goals omega
-
-theorem una_sub_reach {B E : Type} (c : conn.Conn B E) {received : Bool}
+/-- `rfc/tcp`'s ACK check on a row outside SYN-RECEIVED is the row's own: an ACK in
+`[ackLow, SND.NXT]` is processed. -/
+theorem ackAction_row {B E : Type} (c : conn.Conn B E) (w : Nat)
+    (hI : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
     (hU : 4294967296 ≤ c.incarnation.send.una.val)
-    (hM : c.incarnation.send.max_window.val < 1073741824)
-    (state : received = TcpEffect.isSynReceived c) :
-    c.incarnation.send.una.val - reachOf⟦c, received⟧ = TcpEffect.ackLow c := by
-  subst state
-  unfold TcpEffect.ackLow
-  repeat' split
-  all_goals omega
+    (hN : c.incarnation.send.una.val ≤ c.incarnation.send.max.val)
+    (hN2 : c.incarnation.send.max.val ≤ c.incarnation.send.una.val + 1073741824)
+    (hM : c.incarnation.send.max_window.val < 1073741824) (hw : w < 4294967296)
+    (state : TcpEffect.isSynReceived c = false) :
+    TcpProtoSpec.ackAction true false checkUna⟦c, false⟧ (UInt32.ofNat c.incarnation.send.max.val)
+        reachOf⟦c, false⟧ (UInt32.ofNat w) =
+      if TcpEffect.ackLow c ≤ TcpLayerAcceptable.lifted c.incarnation.send.una.val w ∧
+          TcpLayerAcceptable.lifted c.incarnation.send.una.val w ≤ c.incarnation.send.max.val
+      then .process else .replyAck := by
+  have low : TcpEffect.ackLow c =
+      max (c.incarnation.send.una.val - c.incarnation.send.max_window.val) (c.incarnation.send.iss.val + 1) := by
+    simp only [TcpEffect.ackLow, state, Bool.false_eq_true, ↓reduceIte]
+  refine ackAction_sync _ _ _ _ _ _ ?_ hU hN (by omega) (by omega) (by omega) (by omega) hw
+  apply UInt32.toNat_inj.mp
+  rw [low, UInt32.toNat_sub]
+  simp only [Bool.false_eq_true, false_or, ↓reduceIte]
+  split
+  · simp only [ofNat32]; omega
+  · rw [UInt32.toNat_add]; simp only [ofNat32, UInt32.toNat_one]; omega
 
+/-- In SYN-RECEIVED the row's low edge is SND.UNA - MAX.SND.WND. -/
+theorem ackLow_received {B E : Type} (c : conn.Conn B E) (state : TcpEffect.isSynReceived c = true) :
+    TcpEffect.ackLow c = c.incarnation.send.una.val - c.incarnation.send.max_window.val := by
+  simp only [TcpEffect.ackLow, state, ↓reduceIte]
 
 end ArriveRfcInternal
 

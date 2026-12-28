@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.AckCheckUna
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Rfc
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
@@ -110,7 +111,8 @@ theorem syncedActionOk_synAck_unsent_ne_process {cfg : LocalConfig} {a : Agreed}
         · cases h
         · simp only [hsyns, List.isEmpty_nil, Bool.not_true, Bool.and_false, Bool.false_and,
             Bool.false_eq_true, ↓reduceIte] at h
-          exact ackAction_ne_process_of_eq _ _ _ _ _ _ (by rw [hph]; rfl) (by rw [hst]; rfl) h.symm
+          exact ackAction_ne_process_of_eq _ _ _ _ _ _ (by rw [hph]; rfl)
+            (by rw [ackCheckUna_of_synReceived cfg a p hph, hst]; rfl) h.symm
 
 theorem actionOk_synAck_unsent_ne_process {net : TcpProtoSpec.Network} {cfg : LocalConfig} {a : Agreed} {p : List Event}
     {x : Rx} (hok : ActionOk net cfg a p x) (hph : phase a p = .start ∨ phase a p = .synReceived)
