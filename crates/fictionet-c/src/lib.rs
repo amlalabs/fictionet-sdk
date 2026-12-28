@@ -12,17 +12,19 @@
 //! `net.tcp_mut(&s).recv`), with C's types: plain structs, value handles and
 //! one error code. The [`porting`] page maps lwIP's calls to these.
 //!
-//! Apart from one SIMD helper in `fictionet-simd`, this is the only library
-//! crate of the SDK with unsafe code, and every unsafe block in it reads or
-//! writes memory C handed in. It needs no Rust
-//! standard library and allocates nothing: the program hands each network
-//! its memory once.
+//! Every unsafe block in it reads or writes memory C handed in, or calls a
+//! function C handed in. It needs no Rust standard library and no global
+//! allocator: a network's memory is one block the program hands in, or comes
+//! from three functions of the program.
 //!
 //! # The shape
 //!
 //! - **Memory.** `fnet_layout(&limits, &size)` says how many octets a
 //!   network needs; `fnet_new(memory, size, ..)` makes the network on them
-//!   (any alignment). Nothing is allocated, then or later.
+//!   (any alignment). Nothing is allocated, then or later. Or
+//!   `fnet_create(&allocator, ..)` takes every block from the program's
+//!   `alloc` ([`allocator::CAllocator`]), and `fnet_destroy` gives them back
+//!   through its `free`. A refused request is `FNET_ERR_ALLOCATION`.
 //! - **Polling.** `fnet_poll(net, &device, now_us, &changed)` takes every
 //!   frame the device received and sends every frame owed;
 //!   `fnet_poll_delay` says how long the program may sleep. Time is a
@@ -70,7 +72,10 @@
 //! - every pointer is null or valid for its type (and length, where a
 //!   length goes with it) for the duration of the call;
 //! - a network's memory is used by nothing else, and not moved, from
-//!   `fnet_new` to `fnet_destroy`;
+//!   `fnet_new` or `fnet_create` to `fnet_destroy`, and no copy of its
+//!   pointer is used after that;
+//! - the functions given to `fnet_create` keep the contract of
+//!   [`allocator::CAllocator::new`] until `fnet_destroy`;
 //! - calls on one network do not run at the same time (different networks
 //!   may be used from different threads);
 //! - a pointer `fnet_*_reserve` or `fnet_*_fill_buf` gave is used only
@@ -86,7 +91,8 @@
 //! ```text
 //! cargo rustc -p fictionet-c --release --crate-type staticlib \
 //!     --config 'profile.release.panic="abort"' -- --cfg fictionet_c_staticlib
-//! cc -I crates/fictionet-c/include app.c target/release/libfictionet_c.a
+//! cc -I crates/fictionet-c/include app.c target/release/libfictionet_c.a \
+//!     -Wl,--gc-sections
 //! ```
 //!
 //! For a target with no operating system, add `--target` (for example
@@ -103,6 +109,7 @@ mod device;
 mod error;
 mod memory;
 mod net;
+mod network;
 #[doc = include_str!("../docs/porting.md")]
 pub mod porting {}
 #[cfg(kani)]
@@ -115,8 +122,9 @@ mod udp;
 pub use convert::{CUBIC, RENO};
 pub use error::{Code, fnet_error_message};
 pub use net::{
-    fnet_destroy, fnet_join_multicast, fnet_layout, fnet_leave_multicast, fnet_new, fnet_poll,
-    fnet_poll_delay, fnet_remove_default_route, fnet_set_addresses, fnet_set_default_route,
+    fnet_create, fnet_destroy, fnet_join_multicast, fnet_layout, fnet_leave_multicast, fnet_new,
+    fnet_poll, fnet_poll_delay, fnet_remove_default_route, fnet_set_addresses,
+    fnet_set_default_route,
 };
 pub use state::Net;
 pub use tcp::{

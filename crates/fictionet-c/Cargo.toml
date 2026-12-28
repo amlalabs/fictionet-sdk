@@ -1,11 +1,11 @@
-# The C API over fictionet-net's sockets: `include/fictionet.h`. The only
-# crate in the SDK with unsafe code, which sits at the C boundary.
+# The C API over fictionet-net's sockets: `include/fictionet.h`. Its unsafe
+# code sits at the C boundary.
 [package]
 name = "fictionet-c"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "A C API over Fictionet's sockets, for programs ported from lwIP: no_std, no allocation, memory the caller hands in."
+description = "A C API over Fictionet's sockets, for programs ported from lwIP: no_std, on memory the caller hands in or on the caller's allocator."
 license.workspace = true
 publish.workspace = true
 repository.workspace = true
@@ -16,5 +16,6 @@ keywords = ["networking", "tcp", "udp", "embedded", "lwip"]
 workspace = true
 
 [dependencies]
+fictionet-block = { version = "0.1.0", path = "../base/block", default-features = false }
 fictionet-core = { version = "0.1.0", path = "../base/core" }
 fictionet-net = { version = "0.1.0", path = "../net", default-features = false, features = ["socket-tcp-cubic"] }

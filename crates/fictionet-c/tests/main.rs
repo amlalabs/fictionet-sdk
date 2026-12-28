@@ -9,6 +9,7 @@ mod suite {
     mod c;
     mod common;
     mod ends;
+    mod heap;
     mod net;
     mod tcp;
     mod udp;

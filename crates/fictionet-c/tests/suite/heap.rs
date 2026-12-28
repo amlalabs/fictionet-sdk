@@ -1,0 +1,133 @@
+//! A network on memory from the program's allocator: it works as one on
+//! memory the program hands in, and every block goes back.
+
+use std::ptr;
+
+use super::allocator::Ledger;
+use super::common::{Host, OK, Queue, Wire, any, c, config, endpoint, ipv4, limits};
+use super::tcp::{connected, until};
+use fictionet_c::types::{Limits, UdpSocket};
+use fictionet_c::*;
+
+/// A wire that is a loopback, and its queue.
+fn loopback() -> (Box<Wire>, Box<Queue>) {
+    let mut q = Box::<Queue>::default();
+    let p = ptr::from_mut(q.as_mut());
+    (Box::new(Wire::new(p, p)), q)
+}
+
+#[test]
+fn sockets_work_and_every_block_goes_back() {
+    let ledger = Ledger::new(usize::MAX);
+    let (wire, _q) = loopback();
+    let mut h = Host::create(wire, 1, &limits(), &ledger.functions()).expect("a network");
+    let taken = ledger.granted.get();
+
+    let (_, client, conn, at) = connected(&mut h);
+    let mut socket = UdpSocket::default();
+    let (mut n, mut buf) = (0, [0; 8]);
+    let to = endpoint(ipv4(10, 0, 0, 1), 9);
+    // SAFETY (each call in this file): the pointers are to live locals,
+    // and `h.net` is live.
+    unsafe {
+        assert_eq!(
+            fnet_tcp_send(h.net, client, b"tcp".as_ptr(), 3, &raw mut n),
+            OK
+        );
+        assert_eq!(fnet_bind_udp(h.net, &any(9), &raw mut socket), OK);
+        assert_eq!(
+            fnet_udp_send_to(h.net, socket, b"udp".as_ptr(), 3, &raw const to),
+            OK
+        );
+    }
+    until(&mut h, at, |h| {
+        let r = unsafe { fnet_tcp_recv(h.net, conn, buf.as_mut_ptr(), 8, &raw mut n) };
+        assert_eq!(r, OK);
+        n != 0
+    });
+    assert_eq!(&buf[..n], b"tcp");
+    let from = ptr::null_mut();
+    until(&mut h, at, |h| {
+        OK == unsafe { fnet_udp_recv_from(h.net, socket, buf.as_mut_ptr(), 8, &raw mut n, from) }
+    });
+    assert_eq!(&buf[..n], b"udp");
+
+    assert_eq!(
+        ledger.granted.get(),
+        taken,
+        "a network at work asks for nothing"
+    );
+    assert_eq!(ledger.moved.get(), 0);
+    assert_eq!(unsafe { fnet_destroy(&raw mut h.net) }, OK);
+    assert!(h.net.is_null());
+    assert_eq!(ledger.live(), 0);
+}
+
+#[test]
+fn each_refused_request_is_an_error_and_everything_goes_back() {
+    let ledger = Ledger::new(usize::MAX);
+    let (wire, _q) = loopback();
+    drop(Host::create(wire, 1, &limits(), &ledger.functions()));
+    let requests = ledger.granted.get();
+    assert!(requests > 0);
+    for room in 0..requests {
+        let ledger = Ledger::new(room);
+        let (wire, _q) = loopback();
+        let made = Host::create(wire, 1, &limits(), &ledger.functions());
+        assert_eq!(
+            made.err(),
+            Some(c(Code::Allocation)),
+            "after {room} requests"
+        );
+        assert_eq!((ledger.granted.get(), ledger.live()), (room, 0));
+    }
+}
+
+#[test]
+fn a_network_without_sockets_and_bad_limits() {
+    let ledger = Ledger::new(usize::MAX);
+    let functions = ledger.functions();
+    let (wire, _q) = loopback();
+    drop(Host::create(wire, 1, &Limits::default(), &functions).expect("a network"));
+    assert_eq!(ledger.live(), 0);
+
+    let asked = ledger.granted.get();
+    for bad in [
+        Limits {
+            udp_queue_bytes: 10,
+            ..limits()
+        },
+        Limits {
+            tcp_sockets: usize::MAX,
+            ..limits()
+        },
+    ] {
+        let (wire, _q) = loopback();
+        let made = Host::create(wire, 1, &bad, &functions);
+        assert_eq!(made.err(), Some(c(Code::Layout)));
+    }
+    assert_eq!(ledger.granted.get(), asked);
+}
+
+#[test]
+fn null_pointers_and_missing_functions_are_refused() {
+    let ledger = Ledger::new(0);
+    let functions = ledger.functions();
+    let (mut wire, _q) = loopback();
+    let (config, limits, device) = (config(1), limits(), wire.device());
+    let mut net = ptr::null_mut();
+    let mut missing = functions;
+    missing.realloc = None;
+    let (null, argument) = (c(Code::Null), c(Code::Argument));
+    let (f, cfg) = (&raw const functions, &raw const config);
+    let (l, d, n) = (&raw const limits, &raw const device, &raw mut net);
+    unsafe {
+        assert_eq!(fnet_create(ptr::null(), cfg, l, d, 0, n), null);
+        assert_eq!(fnet_create(f, ptr::null(), l, d, 0, n), null);
+        assert_eq!(fnet_create(f, cfg, ptr::null(), d, 0, n), null);
+        assert_eq!(fnet_create(f, cfg, l, ptr::null(), 0, n), null);
+        assert_eq!(fnet_create(f, cfg, l, d, 0, ptr::null_mut()), null);
+        assert_eq!(fnet_create(&raw const missing, cfg, l, d, 0, n), argument);
+    }
+    assert!(net.is_null());
+}

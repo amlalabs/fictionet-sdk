@@ -3,7 +3,7 @@
 A program written for lwIP's raw API (`NO_SYS=1`) ports to `fictionet.h`
 call for call. The program keeps its loop and its clock; what changes is
 that lwIP's callbacks become calls the program makes after each poll, and
-that memory is handed in once.
+that a network gets all its memory when it is made.
 
 ## What stays the same
 
@@ -27,9 +27,11 @@ that memory is handed in once.
   have said. Nothing runs inside the stack but the device callbacks, and a
   device callback that calls back into the network gets `FNET_ERR_BUSY`.
 - **Memory is sized once.** `fnet_limits_t` says how many TCP and UDP
-  sockets and how large their buffers; `fnet_layout` gives the octets, and
-  `fnet_new` takes them (any alignment). There is no `pbuf` pool, no
-  `MEMP_NUM_*` and no heap. Listeners and connections share the TCP rows:
+  sockets and how large their buffers. Then either `fnet_layout` gives the
+  octets and `fnet_new` takes them (any alignment), as with lwIP's static
+  pools, or `fnet_create` takes the blocks from the program's own `alloc`,
+  `realloc` and `free`, as with `MEM_LIBC_MALLOC`. There is no `pbuf` pool and
+  no `MEMP_NUM_*`, and no packet allocates. Listeners and connections share the TCP rows:
   a server with one listener and four open connections needs five.
 - **Handles are checked.** `fnet_tcp_listener_t`, `fnet_tcp_stream_t`,
   `fnet_udp_t` and `fnet_bootstrap_t` are small structs passed by value.
@@ -65,7 +67,8 @@ that memory is handed in once.
 
 | lwIP | `fictionet.h` |
 |---|---|
-| `lwip_init`, `netif_add`, `netif_set_up` | `fnet_layout`, then `fnet_new` on the program's memory |
+| `lwip_init`, `netif_add`, `netif_set_up` | `fnet_layout`, then `fnet_new` on the program's memory; or `fnet_create` with its allocator |
+| `mem_malloc`, `mem_free`, `MEM_LIBC_MALLOC` | the functions of `fnet_allocator_t`, for `fnet_create`; each gets the size and the alignment |
 | `netif_remove` | `fnet_destroy` (sends nothing: close and poll first) |
 | `ethernetif_input` + `sys_check_timeouts()` | `fnet_poll` |
 | the time to the next timer | `fnet_poll_delay` |
@@ -197,7 +200,7 @@ crate's tests build both with the system's C compiler and run them.
   `UdpMetadata` carries it; the C calls give and take the remote end only.
 - **UDP settings** (`udp_pcb->ttl`, the Don't Fragment mode) and the
   status of a bootstrap socket: in the Rust API, no C call yet.
-- **Changing the hardware address after `fnet_new`**, `netif_set_link_up`
+- **Changing the hardware address of a network**, `netif_set_link_up`
   and `netif_set_down`, the partial polls (`poll_ingress_single`,
   `poll_egress`), and the interface's other settings (`any_ip`, the
   reassembly timeout, the receive limit): in the Rust API, no C call yet.

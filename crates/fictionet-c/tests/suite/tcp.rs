@@ -10,7 +10,7 @@ use fictionet_c::*;
 use super::common::Host;
 
 /// Polls `h` from `from` ms until `done` holds, at most 300 polls.
-fn until(h: &mut Host, from: i64, mut done: impl FnMut(&mut Host) -> bool) -> i64 {
+pub fn until(h: &mut Host, from: i64, mut done: impl FnMut(&mut Host) -> bool) -> i64 {
     for ms in from..from + 300 {
         assert_eq!(h.poll(ms), OK);
         if done(h) {
@@ -22,7 +22,7 @@ fn until(h: &mut Host, from: i64, mut done: impl FnMut(&mut Host) -> bool) -> i6
 
 /// A listener on port 7, a client connected to it, and the accepted
 /// connection.
-fn connected(h: &mut Host) -> (TcpListener, TcpStream, TcpStream, i64) {
+pub fn connected(h: &mut Host) -> (TcpListener, TcpStream, TcpStream, i64) {
     let mut listener = TcpListener::default();
     let mut client = TcpStream::default();
     let server = endpoint(ipv4(10, 0, 0, 1), 7);

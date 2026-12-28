@@ -1,6 +1,10 @@
 //! A network as C holds it: the Rust [`Net`](fictionet_net::Net), the
 //! record table its C handles name, and the one buffer that may be out.
 //!
+//! Its memory is the caller's (`fnet_new`) or from the caller's allocator
+//! (`fnet_create`). [`Network`] and [`Records`] are over either, and every
+//! call works on both.
+//!
 //! A C handle names a record: the record's place and the serial the record had when the handle was made. A record holds
 //! the Rust handle itself (a `TcpListener`, a `TcpStream`, a `UdpSocket`
 //! or a `BootstrapSocket`), so every call goes through the Rust API and
@@ -8,14 +12,16 @@
 //! socket in it gets a new serial, so an old copy of a handle is refused
 //! and never reaches the new socket.
 
-use fictionet_net::{AcquiringBorrowedNet, BootstrapSocket, TcpListener, TcpStream, UdpSocket};
+use core::alloc::Layout;
+use core::ops::{Deref, DerefMut};
 
+use fictionet_block::{Block, Filling};
+use fictionet_net::{BootstrapSocket, TcpListener, TcpStream, UdpSocket};
+
+use crate::allocator::CAllocator;
 use crate::error::Code;
+use crate::network::Network;
 use crate::types::Handle;
-
-/// The Rust network, on the caller's memory for as long as the C network
-/// lives.
-pub type RustNet = AcquiringBorrowedNet<'static>;
 
 /// What a TCP record holds.
 pub enum TcpSlot {
@@ -41,6 +47,52 @@ pub enum UdpSlot {
 pub struct Record<S> {
     pub(crate) serial: u64,
     pub(crate) slot: S,
+}
+
+impl<S: Slot> Record<S> {
+    /// A record that no handle names.
+    pub(crate) const FREE: Self = Self {
+        serial: 0,
+        slot: S::FREE,
+    };
+}
+
+/// A table of records.
+pub enum Records<S: 'static> {
+    /// On the caller's memory.
+    Lent(&'static mut [Record<S>]),
+    /// On memory from the caller's allocator.
+    Heap(Block<Record<S>, CAllocator>),
+}
+
+impl<S: Slot> Records<S> {
+    /// `count` free records on memory from `allocator`.
+    pub(crate) fn from_allocator(count: usize, allocator: CAllocator) -> Result<Self, Code> {
+        let mut records = Filling::new(count, allocator).map_err(|_| Code::Allocation)?;
+        while records.push(Record::FREE).is_ok() {}
+        // Every place has its record now.
+        records.full().map(Self::Heap).map_err(|_| Code::Full)
+    }
+}
+
+impl<S> Deref for Records<S> {
+    type Target = [Record<S>];
+
+    fn deref(&self) -> &[Record<S>] {
+        match self {
+            Self::Lent(records) => records,
+            Self::Heap(records) => records,
+        }
+    }
+}
+
+impl<S> DerefMut for Records<S> {
+    fn deref_mut(&mut self) -> &mut [Record<S>] {
+        match self {
+            Self::Lent(records) => records,
+            Self::Heap(records) => records,
+        }
+    }
 }
 
 /// Whether a slot holds nothing.
@@ -85,17 +137,36 @@ pub enum Out {
 
 /// The network and its records: what a call works on.
 pub struct State {
-    pub(crate) net: RustNet,
+    /// The Rust network, after the [`Net`] in the same memory ([`Placed`]).
+    pub(crate) net: &'static mut dyn Network,
     /// The serial the next record filled takes; never zero.
     pub(crate) next: u64,
-    pub(crate) tcp: &'static mut [Record<TcpSlot>],
-    pub(crate) udp: &'static mut [Record<UdpSlot>],
+    pub(crate) tcp: Records<TcpSlot>,
+    pub(crate) udp: Records<UdpSlot>,
     /// The buffer out, if any.
     pub(crate) out: Out,
 }
 
+impl State {
+    /// A new network: no record is in use, and no buffer is out.
+    const fn new(
+        net: &'static mut dyn Network,
+        tcp: Records<TcpSlot>,
+        udp: Records<UdpSlot>,
+    ) -> Self {
+        Self {
+            net,
+            next: 1,
+            tcp,
+            udp,
+            out: Out::Nothing,
+        }
+    }
+}
+
 /// `fnet_net_t`: one network, opaque to C, at the start of the memory
-/// `fnet_new` was given.
+/// `fnet_new` was given or in a block of the allocator `fnet_create` was
+/// given.
 pub struct Net {
     /// [`MAGIC`] while the network lives.
     pub(crate) magic: u64,
@@ -103,6 +174,47 @@ pub struct Net {
     /// is refused, before anything else of the network is touched.
     pub(crate) polling: bool,
     pub(crate) state: State,
+    /// The allocator that gave the block this is in, and the block's layout;
+    /// none on the caller's memory.
+    pub(crate) block: Option<(CAllocator, Layout)>,
+}
+
+/// A network's place in its memory: what C names, then the Rust network.
+#[repr(C)]
+pub struct Placed<N> {
+    net: Net,
+    rust: N,
+}
+
+impl<N: Network + 'static> Placed<N> {
+    /// Puts a new network at `place`: `rust` with the records `tcp` and
+    /// `udp`, in a block of `allocator` if there is one.
+    ///
+    /// # Safety
+    ///
+    /// `place` is valid for writes of a `Self` and aligned for one, and
+    /// nothing else uses it until the network is destroyed.
+    pub(crate) unsafe fn put(
+        place: *mut Self,
+        rust: N,
+        tcp: Records<TcpSlot>,
+        udp: Records<UdpSlot>,
+        allocator: Option<CAllocator>,
+    ) -> *mut Net {
+        // SAFETY: the caller's contract. The Rust network is written before
+        // it is borrowed, and only `State` has that borrow.
+        unsafe {
+            (&raw mut (*place).rust).write(rust);
+            (&raw mut (*place).net).write(Net {
+                magic: MAGIC,
+                polling: false,
+                state: State::new(&mut (*place).rust, tcp, udp),
+                block: allocator.map(|a| (a, Layout::new::<Self>())),
+            });
+        }
+        // The network is first (`repr(C)`).
+        place.cast()
+    }
 }
 
 /// What `magic` holds while a network lives; `fnet_destroy` clears it.
@@ -144,47 +256,47 @@ fn fill<S, H: Handle>(next: &mut u64, records: &mut [Record<S>], at: usize, slot
 impl State {
     /// The place of a free TCP record.
     pub fn free_tcp(&self) -> Result<usize, Code> {
-        free(self.tcp)
+        free(&self.tcp)
     }
 
     /// The place of a free UDP record.
     pub fn free_udp(&self) -> Result<usize, Code> {
-        free(self.udp)
+        free(&self.udp)
     }
 
     /// Puts `slot` in the free TCP record `at`: its handle.
     pub fn fill_tcp<H: Handle>(&mut self, at: usize, slot: TcpSlot) -> H {
-        fill(&mut self.next, self.tcp, at, slot)
+        fill(&mut self.next, &mut self.tcp, at, slot)
     }
 
     /// Puts `slot` in the free UDP record `at`: its handle.
     pub fn fill_udp<H: Handle>(&mut self, at: usize, slot: UdpSlot) -> H {
-        fill(&mut self.next, self.udp, at, slot)
+        fill(&mut self.next, &mut self.udp, at, slot)
     }
 
     /// The live TCP record `h` names, with the network.
     pub fn tcp_record<H: Handle>(
         &mut self,
         h: H,
-    ) -> Result<(&mut RustNet, &mut Record<TcpSlot>), Code> {
-        let r = find(self.tcp, h)?;
-        Ok((&mut self.net, r))
+    ) -> Result<(&mut dyn Network, &mut Record<TcpSlot>), Code> {
+        let r = find(&mut self.tcp, h)?;
+        Ok((&mut *self.net, r))
     }
 
     /// The live UDP record `h` names, with the network.
     pub fn udp_record<H: Handle>(
         &mut self,
         h: H,
-    ) -> Result<(&mut RustNet, &mut Record<UdpSlot>), Code> {
-        let r = find(self.udp, h)?;
-        Ok((&mut self.net, r))
+    ) -> Result<(&mut dyn Network, &mut Record<UdpSlot>), Code> {
+        let r = find(&mut self.udp, h)?;
+        Ok((&mut *self.net, r))
     }
 
     /// The listener `h` names, with the network.
     pub fn listener(
         &mut self,
         h: crate::types::TcpListener,
-    ) -> Result<(&mut RustNet, &mut TcpListener), Code> {
+    ) -> Result<(&mut dyn Network, &mut TcpListener), Code> {
         match self.tcp_record(h)? {
             (
                 net,
@@ -201,7 +313,7 @@ impl State {
     pub fn stream(
         &mut self,
         h: crate::types::TcpStream,
-    ) -> Result<(&mut RustNet, &TcpStream), Code> {
+    ) -> Result<(&mut dyn Network, &TcpStream), Code> {
         match self.tcp_record(h)? {
             (
                 net,
@@ -218,7 +330,7 @@ impl State {
     pub fn udp_socket(
         &mut self,
         h: crate::types::UdpSocket,
-    ) -> Result<(&mut RustNet, &UdpSocket), Code> {
+    ) -> Result<(&mut dyn Network, &UdpSocket), Code> {
         match self.udp_record(h)? {
             (
                 net,
@@ -235,7 +347,7 @@ impl State {
     pub fn bootstrap(
         &mut self,
         h: crate::types::BootstrapSocket,
-    ) -> Result<(&mut RustNet, &BootstrapSocket), Code> {
+    ) -> Result<(&mut dyn Network, &BootstrapSocket), Code> {
         match self.udp_record(h)? {
             (
                 net,
@@ -262,15 +374,14 @@ impl State {
 ///
 /// # Safety
 ///
-/// `net` is null or what `fnet_new` gave, and no other call on it runs
-/// but the `fnet_poll` whose callback this is.
+/// `net` is null or a network C made and has the memory of, and no other
+/// call on it runs but the `fnet_poll` whose callback this is.
 pub unsafe fn enter<'a>(net: *mut Net) -> Result<&'a mut State, Code> {
     if net.is_null() {
         return Err(Code::Null);
     }
-    // SAFETY: `net` is not null, and by the contract points at memory
-    // `fnet_new` was given, which holds at least a `Net` (live, or cleared
-    // by `fnet_destroy`). Only these two fields are read, never a
+    // SAFETY: `net` is not null, and by the contract points at memory which
+    // holds at least a `Net` (live, or cleared by `fnet_destroy`). Only these two fields are read, never a
     // reference to the whole: a poll running holds `state` alone.
     let (magic, polling) = unsafe {
         (

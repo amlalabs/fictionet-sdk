@@ -2,9 +2,11 @@
  * fictionet.h: Fictionet's sockets for C, in the shape of lwIP's raw API
  * (NO_SYS=1) and smoltcp.
  *
- * One fnet_net_t holds the interface and every socket, on memory the
- * program hands in once; nothing is allocated. The program owns the clock
- * and the loop: fnet_poll takes the frames the device received and sends
+ * One fnet_net_t holds the interface and every socket. Its memory is the
+ * program's: either one block handed in once (fnet_new), with which nothing
+ * is ever allocated, or blocks from the program's allocator, all asked for
+ * when the network is made (fnet_create). After that both are the same. The
+ * program owns the clock and the loop: fnet_poll takes the frames the device received and sends
  * the frames owed, and the program reads its sockets after each poll.
  * No callback is stored for a socket: lwIP's tcp_accept, tcp_recv,
  * tcp_sent and tcp_err callbacks become fnet_accept, fnet_tcp_recv and
@@ -20,7 +22,9 @@
  *  - every pointer is NULL or valid for its type (and length, where one is
  *    given) for the duration of the call;
  *  - a network's memory is used by nothing else, and not moved, from
- *    fnet_new to fnet_destroy;
+ *    fnet_new or fnet_create to fnet_destroy;
+ *  - after fnet_destroy, no copy of the network's pointer is used: the
+ *    block it is in may have gone back to the allocator;
  *  - calls on one network do not run at the same time (different networks
  *    may be used from different threads);
  *  - a pointer fnet_*_reserve or fnet_*_fill_buf gave is used only until
@@ -70,7 +74,7 @@ typedef int32_t fnet_err_t;
 #define FNET_ERR_ADDRESS (-23)          /* an address a host may not hold */
 #define FNET_ERR_ROUTE_TABLE_FULL (-24) /* the route table is full */
 #define FNET_ERR_PREFIX_TOO_LONG (-25)  /* a prefix longer than its addresses */
-#define FNET_ERR_MEMORY (-26)           /* memory shorter than fnet_layout said */
+#define FNET_ERR_MEMORY (-26)           /* memory shorter than fnet_layout said, or more sockets than a network has */
 #define FNET_ERR_NULL (-27)             /* a pointer the call needs is NULL */
 #define FNET_ERR_ARGUMENT (-28)         /* unknown enum value, missing callback, or not a live network */
 #define FNET_ERR_BUSY (-29)             /* a buffer is out, or the network is polling (a device callback called back) */
@@ -121,7 +125,7 @@ typedef struct {
     uint8_t has_cookie_key;                /* 1: SYN cookies on */
 } fnet_config_t;
 
-/* How many sockets a network holds and their buffers, fixed at fnet_new.
+/* How many sockets a network holds and their buffers, fixed when it is made.
  * Listeners and connections share the TCP rows: a server with one
  * listener and four open connections needs five. A network keeps handles
  * for up to twice as many TCP sockets as rows (a listener waiting for a
@@ -187,7 +191,15 @@ fnet_err_t fnet_new(void *memory, size_t size, const fnet_config_t *config,
                     const fnet_limits_t *limits, const fnet_device_t *device,
                     int64_t now_us, fnet_net_t **net);
 
-/* Destroys *net and sets *net to NULL; the memory is the program's again.
+/* A network on memory from *allocator, writing it in *net. Every block is
+ * asked for in this call: FNET_ERR_ALLOCATION when one is refused, and then
+ * the others have gone back. FNET_ERR_ARGUMENT when a function is missing. */
+fnet_err_t fnet_create(const fnet_allocator_t *allocator, const fnet_config_t *config,
+                       const fnet_limits_t *limits, const fnet_device_t *device,
+                       int64_t now_us, fnet_net_t **net);
+
+/* Destroys *net and sets *net to NULL. The memory fnet_new was given is the
+ * program's again; every block fnet_create took goes back through free.
  * Nothing is sent: close the connections and poll until closed first. */
 fnet_err_t fnet_destroy(fnet_net_t **net);
 

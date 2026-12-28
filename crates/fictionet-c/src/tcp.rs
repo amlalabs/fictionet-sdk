@@ -5,7 +5,8 @@ use fictionet_net::socket::LocalPort;
 
 use crate::args::{Buffer, Put, optional, slice, value};
 use crate::error::Code;
-use crate::state::{Net, Out, RustNet, State, TcpSlot, enter, run};
+use crate::network::Network;
+use crate::state::{Net, Out, State, TcpSlot, enter, run};
 use crate::types::{Endpoint, Handle, TcpListener, TcpOptions, TcpStatus, TcpStream};
 
 /// The settings at `options`, checked: the defaults for null.
@@ -21,7 +22,7 @@ fn settings(options: Option<TcpOptions>) -> Result<fictionet_net::socket::tcp::T
 fn give_up<H: Handle>(
     s: &mut State,
     h: H,
-    give: impl FnOnce(&mut RustNet, TcpSlot) -> Result<(), (TcpSlot, Code)>,
+    give: impl FnOnce(&mut dyn Network, TcpSlot) -> Result<(), (TcpSlot, Code)>,
 ) -> Result<(), Code> {
     let (net, record) = s.tcp_record(h)?;
     let slot = core::mem::replace(&mut record.slot, TcpSlot::Free);
@@ -60,7 +61,7 @@ pub unsafe extern "C" fn fnet_listen(
         let (local, out) = (local?.listen()?, out?);
         let options = settings(options)?;
         let at = s.free_tcp()?;
-        let l = s.net.listen_with(local, options)?;
+        let l = s.net.listen(local, options)?;
         out.put(s.fill_tcp(at, TcpSlot::Listener(l)));
         Ok(())
     })
@@ -118,7 +119,7 @@ pub unsafe extern "C" fn fnet_is_listening(
         s.nothing_out()?;
         let out = out?;
         let (net, l) = s.listener(listener)?;
-        out.put(net.listener(l).is_listening()?.into());
+        out.put(net.is_listening(l)?.into());
         Ok(())
     })
 }
@@ -140,10 +141,9 @@ pub unsafe extern "C" fn fnet_listener_close(net: *mut Net, listener: *mut TcpLi
         s.nothing_out()?;
         let (h, place) = (h?, place?);
         give_up(s, h, |net, slot| match slot {
-            TcpSlot::Listener(l) => net.close(l).map_err(|e| {
-                let code = e.error().into();
-                (TcpSlot::Listener(e.into_socket()), code)
-            }),
+            TcpSlot::Listener(l) => net
+                .close_listener(l)
+                .map_err(|(l, code)| (TcpSlot::Listener(l), code)),
             other => Err((other, Code::InvalidHandle)),
         })?;
         place.put(TcpListener::default());
@@ -191,7 +191,7 @@ pub unsafe extern "C" fn fnet_connect(
         };
         let options = settings(options)?;
         let at = s.free_tcp()?;
-        let c = s.net.connect_with(remote, local, options)?;
+        let c = s.net.connect(remote, local, options)?;
         out.put(s.fill_tcp(at, TcpSlot::Stream(c)));
         Ok(())
     })
@@ -221,7 +221,7 @@ pub unsafe extern "C" fn fnet_tcp_send(
         s.nothing_out()?;
         let (data, out) = (data?, out?);
         let (net, st) = s.stream(stream)?;
-        out.put(net.tcp_mut(st).send(data)?);
+        out.put(net.tcp_send(st, data)?);
         Ok(())
     })
 }
@@ -256,9 +256,7 @@ pub unsafe extern "C" fn fnet_tcp_recv(
         s.nothing_out()?;
         let (buf, out) = (buf?, out?);
         let (net, st) = s.stream(stream)?;
-        // Refused as a look is, before the buffer is written.
-        net.tcp(st).peek(0)?;
-        out.put(net.tcp_mut(st).recv(buf.open())?);
+        out.put(net.tcp_recv(st, buf)?);
         Ok(())
     })
 }
@@ -284,9 +282,7 @@ pub unsafe extern "C" fn fnet_tcp_peek(
         s.nothing_out()?;
         let (buf, out) = (buf?, out?);
         let (net, st) = s.stream(stream)?;
-        let mut tcp = net.tcp_mut(st);
-        tcp.peek(0)?;
-        out.put(tcp.peek_slice(buf.open())?);
+        out.put(net.tcp_peek(st, buf)?);
         Ok(())
     })
 }
@@ -312,7 +308,7 @@ pub unsafe extern "C" fn fnet_tcp_status(
         s.nothing_out()?;
         let out = out?;
         let (net, st) = s.stream(stream)?;
-        out.put(TcpStatus::of(&net.tcp(st).status()?));
+        out.put(TcpStatus::of(&net.tcp_status(st)?));
         Ok(())
     })
 }
@@ -337,7 +333,7 @@ pub unsafe extern "C" fn fnet_tcp_options(
         s.nothing_out()?;
         let out = out?;
         let (net, st) = s.stream(stream)?;
-        out.put(TcpOptions::of(&net.tcp(st).options()?));
+        out.put(TcpOptions::of(&net.tcp_options(st)?));
         Ok(())
     })
 }
@@ -363,8 +359,7 @@ pub unsafe extern "C" fn fnet_tcp_set_options(
         s.nothing_out()?;
         let o = given?.rust()?;
         let (net, st) = s.stream(stream)?;
-        net.tcp_mut(st).set_options(o)?;
-        Ok(())
+        net.set_tcp_options(st, o)
     })
 }
 
@@ -382,8 +377,7 @@ pub unsafe extern "C" fn fnet_tcp_shutdown(net: *mut Net, stream: TcpStream) -> 
     run(state, |s| {
         s.nothing_out()?;
         let (net, st) = s.stream(stream)?;
-        net.tcp_mut(st).shutdown()?;
-        Ok(())
+        net.tcp_shutdown(st)
     })
 }
 
@@ -430,11 +424,12 @@ unsafe fn end(net: *mut Net, stream: *mut TcpStream, reset: bool) -> i32 {
         let (h, place) = (h?, place?);
         give_up(s, h, |net, slot| match slot {
             TcpSlot::Stream(st) => {
-                let done = if reset { net.abort(st) } else { net.close(st) };
-                done.map_err(|e| {
-                    let code = e.error().into();
-                    (TcpSlot::Stream(e.into_socket()), code)
-                })
+                let done = if reset {
+                    net.tcp_abort(st)
+                } else {
+                    net.tcp_close(st)
+                };
+                done.map_err(|(st, code)| (TcpSlot::Stream(st), code))
             }
             other => Err((other, Code::InvalidHandle)),
         })?;
@@ -475,10 +470,9 @@ pub unsafe extern "C" fn fnet_tcp_reserve(
         s.nothing_out()?;
         let (room_out, len_out) = (room_out?, len_out?);
         let (net, st) = s.stream(stream)?;
-        let mut view = net.tcp_mut(st);
-        let room = view.reserve()?;
-        room_out.put(room.as_mut_ptr());
-        len_out.put(room.len());
+        let (room, len) = net.tcp_reserve(st)?;
+        room_out.put(room);
+        len_out.put(len);
         let (index, serial) = key(stream);
         s.out = Out::TcpRoom(index, serial);
         Ok(())
@@ -509,10 +503,10 @@ pub unsafe extern "C" fn fnet_tcp_commit(net: *mut Net, stream: TcpStream, n: us
         if !has_room {
             return Err(Code::InvalidCount);
         }
-        let done = net.tcp_mut(st).commit(n);
+        let done = net.tcp_commit(st, n);
         // The room is given up whatever the commit did.
         s.out = Out::Nothing;
-        Ok(done?)
+        done
     })
 }
 
@@ -543,10 +537,9 @@ pub unsafe extern "C" fn fnet_tcp_fill_buf(
         s.nothing_out()?;
         let (data_out, len_out) = (data_out?, len_out?);
         let (net, st) = s.stream(stream)?;
-        let view = net.tcp_mut(st);
-        let ready = view.fill_buf()?;
-        data_out.put(ready.as_ptr());
-        len_out.put(ready.len());
+        let (ready, len) = net.tcp_fill_buf(st)?;
+        data_out.put(ready);
+        len_out.put(len);
         let (index, serial) = key(stream);
         s.out = Out::TcpData(index, serial);
         Ok(())
@@ -575,10 +568,10 @@ pub unsafe extern "C" fn fnet_tcp_consume(net: *mut Net, stream: TcpStream, n: u
             _ => return Err(Code::Busy),
         }
         let (net, st) = s.stream(stream)?;
-        let done = net.tcp_mut(st).consume(n);
+        let done = net.tcp_consume(st, n);
         // The data buffer is given up whatever the consume did.
         s.out = Out::Nothing;
-        Ok(done?)
+        done
     })
 }
 
@@ -596,7 +589,7 @@ pub unsafe extern "C" fn fnet_cancel(net: *mut Net) -> i32 {
         if let Out::TcpRoom(index, serial) = s.out {
             let h = TcpStream::new(index, serial);
             let (net, st) = s.stream(h)?;
-            net.tcp_mut(st).commit(0)?;
+            net.tcp_commit(st, 0)?;
         }
         s.out = Out::Nothing;
         Ok(())

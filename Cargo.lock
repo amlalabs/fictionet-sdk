@@ -902,6 +902,7 @@ version = "0.1.0"
 name = "fictionet-c"
 version = "0.1.0"
 dependencies = [
+ "fictionet-block",
  "fictionet-core",
  "fictionet-net",
 ]

@@ -6,7 +6,7 @@ use std::ffi::c_void;
 use std::ptr;
 
 use fictionet_c::types::{
-    Cidr, Config, Device, Endpoint, FAMILY_IPV4, FAMILY_NONE, Ip, Limits, MEDIUM_IP,
+    Allocator, Cidr, Config, Device, Endpoint, FAMILY_IPV4, FAMILY_NONE, Ip, Limits, MEDIUM_IP,
 };
 use fictionet_c::*;
 
@@ -180,32 +180,54 @@ pub struct Host {
     pub net: *mut Net,
     pub wire: Box<Wire>,
     pub device: Device,
+    /// The memory of a network that `fnet_new` made.
     _memory: Vec<u8>,
 }
 
 impl Host {
     /// A network at 10.0.0.`host` on `wire`, with `limits`.
-    pub fn new(mut wire: Box<Wire>, host: u8, limits: &Limits) -> Self {
+    pub fn new(wire: Box<Wire>, host: u8, limits: &Limits) -> Self {
         let mut size = 0;
         // SAFETY: both pointers are valid.
         assert_eq!(unsafe { fnet_layout(limits, &raw mut size) }, OK);
         let mut memory = vec![0u8; size];
+        let first = memory.as_mut_ptr();
+        // SAFETY: the memory is `size` octets and outlives the network.
+        Self::made(wire, host, memory, |config, device, net| unsafe {
+            fnet_new(first, size, config, limits, device, 0, net)
+        })
+        .expect("a network")
+    }
+
+    /// The same network on memory from the functions of `allocator`, or why
+    /// there is none.
+    pub fn create(
+        wire: Box<Wire>,
+        host: u8,
+        limits: &Limits,
+        allocator: &Allocator,
+    ) -> Result<Self, i32> {
+        // SAFETY: the test's allocator keeps its contract and outlives the
+        // network.
+        Self::made(wire, host, Vec::new(), |config, device, net| unsafe {
+            fnet_create(allocator, config, limits, device, 0, net)
+        })
+    }
+
+    /// The network `make` gives, with its address set.
+    fn made(
+        mut wire: Box<Wire>,
+        host: u8,
+        memory: Vec<u8>,
+        make: impl FnOnce(&Config, &Device, *mut *mut Net) -> i32,
+    ) -> Result<Self, i32> {
         let device = wire.device();
         let mut net = ptr::null_mut();
-        let cfg = config(host);
-        // SAFETY: the memory is `size` octets and outlives the network.
-        let r = unsafe {
-            fnet_new(
-                memory.as_mut_ptr(),
-                size,
-                &raw const cfg,
-                limits,
-                &raw const device,
-                0,
-                &raw mut net,
-            )
-        };
-        assert_eq!(r, OK);
+        let code = make(&config(host), &device, &raw mut net);
+        if code != OK {
+            assert!(net.is_null());
+            return Err(code);
+        }
         wire.net = net;
         let cidr = Cidr {
             addr: ipv4(10, 0, 0, host),
@@ -213,12 +235,12 @@ impl Host {
         };
         // SAFETY: `net` is live, the address valid.
         assert_eq!(unsafe { fnet_set_addresses(net, &raw const cidr, 1) }, OK);
-        Self {
+        Ok(Self {
             net,
             wire,
             device,
             _memory: memory,
-        }
+        })
     }
 
     /// A host on a loopback of its own.

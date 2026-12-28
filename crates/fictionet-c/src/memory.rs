@@ -1,26 +1,29 @@
 //! The memory of one network, cut from the octets the caller hands in.
 //!
-//! In order: the network ([`Net`]), its TCP and UDP handle records, and
+//! In order: the network ([`Placed`]), its TCP and UDP handle records, and
 //! the nine arenas of the socket set, each aligned for its type. The
 //! caller's octets need no alignment: the plan starts at the first
 //! address aligned for every type, and [`size`] counts the slack.
 
 use core::mem::{align_of, size_of};
 
-use fictionet_net::Limits as RustLimits;
 use fictionet_net::memory::{
     NO_RESET, SocketArenas, SocketLayout, TcpEntry, TcpOwed, TcpRow, TcpRun, UdpEntry, UdpMeta,
     UdpRow, tcp_row, udp_row,
 };
+use fictionet_net::{AcquiringBorrowedNet, Limits as RustLimits};
 
 use crate::error::Code;
-use crate::state::{Net, Record, Slot, TcpSlot, UdpSlot};
+use crate::state::{Placed, Record, TcpSlot, UdpSlot};
 use crate::types::Limits;
+
+/// A network on the caller's memory, in its place.
+type LentNet = Placed<AcquiringBorrowedNet<'static>>;
 
 /// The largest alignment of any type the memory holds.
 const ALIGN: usize = {
     let all = [
-        align_of::<Net>(),
+        align_of::<LentNet>(),
         align_of::<Record<TcpSlot>>(),
         align_of::<Record<UdpSlot>>(),
         align_of::<TcpRow<'static>>(),
@@ -42,9 +45,31 @@ const ALIGN: usize = {
     max
 };
 
-/// TCP handle records per TCP row: a listener waiting for a free row
-/// still holds its record.
-const TCP_RECORDS_PER_ROW: usize = 2;
+impl Limits {
+    /// The limits in Rust's terms.
+    pub(crate) const fn rust(&self) -> RustLimits {
+        let mut rust = RustLimits::new();
+        if self.tcp_sockets > 0 {
+            rust = rust
+                .tcp_sockets(self.tcp_sockets)
+                .tcp_receive_bytes(self.tcp_receive_bytes)
+                .tcp_send_bytes(self.tcp_send_bytes);
+        }
+        if self.udp_sockets > 0 {
+            rust = rust
+                .udp_sockets(self.udp_sockets)
+                .udp_datagrams(self.udp_datagrams)
+                .udp_queue_bytes(self.udp_queue_bytes);
+        }
+        rust
+    }
+
+    /// How many TCP handle records a network has: two for each TCP row, as a
+    /// listener waiting for a free row still holds its record.
+    pub(crate) fn tcp_records(&self) -> Result<usize, Code> {
+        self.tcp_sockets.checked_mul(2).ok_or(Code::Layout)
+    }
+}
 
 /// Where each part starts, as an offset from an address aligned to
 /// [`ALIGN`], and how many elements it holds.
@@ -83,27 +108,12 @@ impl Cursor {
 impl Plan {
     /// The plan for `limits`.
     pub fn new(limits: &Limits) -> Result<Self, Code> {
-        let mut rust = RustLimits::new();
-        if limits.tcp_sockets > 0 {
-            rust = rust
-                .tcp_sockets(limits.tcp_sockets)
-                .tcp_receive_bytes(limits.tcp_receive_bytes)
-                .tcp_send_bytes(limits.tcp_send_bytes);
-        }
-        if limits.udp_sockets > 0 {
-            rust = rust
-                .udp_sockets(limits.udp_sockets)
-                .udp_datagrams(limits.udp_datagrams)
-                .udp_queue_bytes(limits.udp_queue_bytes);
-        }
+        let rust = limits.rust();
         let layout = rust.layout().map_err(|_| Code::Layout)?;
-        let tcp_n = limits
-            .tcp_sockets
-            .checked_mul(TCP_RECORDS_PER_ROW)
-            .ok_or(Code::Layout)?;
+        let tcp_n = limits.tcp_records()?;
         let udp_n = limits.udp_sockets;
         let mut c = Cursor(0);
-        c.place::<Net>(1)?;
+        c.place::<LentNet>(1)?;
         let tcp_records = (c.place::<Record<TcpSlot>>(tcp_n)?, tcp_n);
         let udp_records = (c.place::<Record<UdpSlot>>(udp_n)?, udp_n);
         Ok(Self {
@@ -134,7 +144,7 @@ impl Plan {
 /// The parts of the memory, each written: the network's place, the
 /// records and the socket set's arenas.
 pub struct Parts {
-    pub(crate) net: *mut Net,
+    pub(crate) net: *mut LentNet,
     pub(crate) tcp: &'static mut [Record<TcpSlot>],
     pub(crate) udp: &'static mut [Record<UdpSlot>],
     pub(crate) arenas: SocketArenas<'static>,
@@ -185,7 +195,7 @@ pub unsafe fn cut(memory: *mut u8, size: usize, plan: &Plan) -> Result<Parts, Co
         clippy::cast_ptr_alignment,
         reason = "the plan puts the network at `base`, aligned for every type"
     )]
-    let net = base.cast::<Net>();
+    let net = base.cast::<LentNet>();
     // SAFETY: every offset comes from the plan's cursor, so each part is
     // aligned for its type, the parts do not overlap, and all lie inside
     // the `end` octets after `base`, which the caller gives to the network
@@ -193,13 +203,11 @@ pub unsafe fn cut(memory: *mut u8, size: usize, plan: &Plan) -> Result<Parts, Co
     unsafe {
         Ok(Parts {
             net,
-            tcp: part(base, plan.tcp_records.0, plan.tcp_records.1, || Record {
-                serial: 0,
-                slot: TcpSlot::FREE,
+            tcp: part(base, plan.tcp_records.0, plan.tcp_records.1, || {
+                Record::FREE
             }),
-            udp: part(base, plan.udp_records.0, plan.udp_records.1, || Record {
-                serial: 0,
-                slot: UdpSlot::FREE,
+            udp: part(base, plan.udp_records.0, plan.udp_records.1, || {
+                Record::FREE
             }),
             arenas: SocketArenas {
                 tcp_rows: part(base, plan.tcp_rows, l.tcp_rows, tcp_row),

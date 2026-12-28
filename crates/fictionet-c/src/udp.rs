@@ -1,12 +1,10 @@
 //! UDP: sockets, IPv4 bootstrap, and their calls, each the Rust API's
 //! call of the same name.
 
-use fictionet_net::BoundUdp;
-use fictionet_net::socket::Endpoint as RustEndpoint;
-
 use crate::args::{Buffer, Put, put_optional, slice, value};
 use crate::error::Code;
-use crate::state::{Net, Out, RustNet, State, UdpSlot, enter, run};
+use crate::network::Network;
+use crate::state::{Net, Out, State, UdpSlot, enter, run};
 use crate::types::{BootstrapSocket, Endpoint, Handle, UdpSocket, UdpStatus};
 
 /// Takes the socket out of the record `h` names and gives it to `change`,
@@ -16,7 +14,7 @@ use crate::types::{BootstrapSocket, Endpoint, Handle, UdpSocket, UdpStatus};
 fn change<H: Handle, N: Handle>(
     s: &mut State,
     h: H,
-    change: impl FnOnce(&mut RustNet, UdpSlot) -> Result<UdpSlot, (UdpSlot, Code)>,
+    change: impl FnOnce(&mut dyn Network, UdpSlot) -> Result<UdpSlot, (UdpSlot, Code)>,
 ) -> Result<N, Code> {
     let (index, _) = h.fields();
     let (net, record) = s.udp_record(h)?;
@@ -31,16 +29,16 @@ fn change<H: Handle, N: Handle>(
 }
 
 /// Closes the socket in `slot`, of either kind.
-fn close(net: &mut RustNet, slot: UdpSlot) -> Result<UdpSlot, (UdpSlot, Code)> {
+fn close(net: &mut dyn Network, slot: UdpSlot) -> Result<UdpSlot, (UdpSlot, Code)> {
     match slot {
-        UdpSlot::Socket(u) => net.close(u).map(|()| UdpSlot::Free).map_err(|e| {
-            let code = e.error().into();
-            (UdpSlot::Socket(e.into_socket()), code)
-        }),
-        UdpSlot::Bootstrap(b) => net.close(b).map(|()| UdpSlot::Free).map_err(|e| {
-            let code = e.error().into();
-            (UdpSlot::Bootstrap(e.into_socket()), code)
-        }),
+        UdpSlot::Socket(u) => net
+            .udp_close(u)
+            .map(|()| UdpSlot::Free)
+            .map_err(|(u, code)| (UdpSlot::Socket(u), code)),
+        UdpSlot::Bootstrap(b) => net
+            .bootstrap_close(b)
+            .map(|()| UdpSlot::Free)
+            .map_err(|(b, code)| (UdpSlot::Bootstrap(b), code)),
         UdpSlot::Free => Err((UdpSlot::Free, Code::InvalidHandle)),
     }
 }
@@ -72,30 +70,6 @@ pub unsafe extern "C" fn fnet_bind_udp(
     })
 }
 
-/// Queues the `len` octets at `data` as one datagram to `to`.
-fn send_to(
-    net: &mut RustNet,
-    socket: &impl BoundUdp,
-    data: &[u8],
-    to: RustEndpoint,
-) -> Result<(), Code> {
-    Ok(net.udp_mut(socket).send_to(data, to)?)
-}
-
-/// Copies the oldest datagram into `buf` and takes it: its length and
-/// sender. Refused, it leaves `buf` as it was.
-fn recv_from(
-    net: &mut RustNet,
-    socket: &impl BoundUdp,
-    buf: Buffer,
-) -> Result<(usize, RustEndpoint), Code> {
-    if net.udp(socket).peek()?.0.len() > buf.len() {
-        return Err(Code::Truncated);
-    }
-    let (n, meta) = net.udp_mut(socket).recv_from(buf.open())?;
-    Ok((n, meta.endpoint()))
-}
-
 /// Queues the `len` octets at `data` as one datagram to `*to`.
 /// `FNET_ERR_WOULD_BLOCK` when the send queue has no room. lwIP's
 /// `udp_sendto`.
@@ -120,7 +94,7 @@ pub unsafe extern "C" fn fnet_udp_send_to(
         s.nothing_out()?;
         let (data, to) = (data?, to?.remote()?);
         let (net, u) = s.udp_socket(socket)?;
-        send_to(net, u, data, to)
+        net.udp_send_to(u, data, to)
     })
 }
 
@@ -154,7 +128,7 @@ pub unsafe extern "C" fn fnet_udp_recv_from(
         s.nothing_out()?;
         let (buf, len_out) = (buf?, len_out?);
         let (net, u) = s.udp_socket(socket)?;
-        let (n, sender) = recv_from(net, u, buf)?;
+        let (n, sender) = net.udp_recv_from(u, buf)?;
         len_out.put(n);
         put_optional(from.as_ref(), Endpoint::of(sender));
         Ok(())
@@ -181,7 +155,7 @@ pub unsafe extern "C" fn fnet_udp_status(
         s.nothing_out()?;
         let out = out?;
         let (net, u) = s.udp_socket(socket)?;
-        out.put(UdpStatus::of(&net.udp(u).status()?));
+        out.put(UdpStatus::of(&net.udp_status(u)?));
         Ok(())
     })
 }
@@ -266,8 +240,7 @@ pub unsafe extern "C" fn fnet_udp_reserve(
         s.nothing_out()?;
         let (to, out) = (to?.remote()?, out?);
         let (net, u) = s.udp_socket(socket)?;
-        let mut view = net.udp_mut(u);
-        out.put(view.reserve(len, to)?.as_mut_ptr());
+        out.put(net.udp_reserve(u, len, to)?);
         let (index, serial) = key(socket);
         s.out = Out::UdpRoom(index, serial);
         Ok(())
@@ -295,10 +268,10 @@ pub unsafe extern "C" fn fnet_udp_commit(net: *mut Net, socket: UdpSocket) -> i3
         if !has_room {
             return Err(Code::InvalidCount);
         }
-        let done = net.udp_mut(u).commit();
+        let done = net.udp_commit(u);
         // The room is given up whatever the commit did.
         s.out = Out::Nothing;
-        Ok(done?)
+        done
     })
 }
 
@@ -330,11 +303,10 @@ pub unsafe extern "C" fn fnet_udp_fill_buf(
         s.nothing_out()?;
         let (data_out, len_out) = (data_out?, len_out?);
         let (net, u) = s.udp_socket(socket)?;
-        let view = net.udp_mut(u);
-        let (datagram, meta) = view.peek()?;
-        data_out.put(datagram.as_ptr());
-        len_out.put(datagram.len());
-        put_optional(from.as_ref(), Endpoint::of(meta.endpoint()));
+        let (datagram, len, sender) = net.udp_fill_buf(u)?;
+        data_out.put(datagram);
+        len_out.put(len);
+        put_optional(from.as_ref(), Endpoint::of(sender));
         let (index, serial) = key(socket);
         s.out = Out::UdpData(index, serial);
         Ok(())
@@ -359,10 +331,10 @@ pub unsafe extern "C" fn fnet_udp_consume(net: *mut Net, socket: UdpSocket) -> i
             _ => return Err(Code::Busy),
         }
         let (net, u) = s.udp_socket(socket)?;
-        let done = net.udp_mut(u).recv_from_with(|_, _| ());
+        let done = net.udp_consume(u);
         // The datagram buffer is given up whatever the consume did.
         s.out = Out::Nothing;
-        Ok(done?)
+        done
     })
 }
 
@@ -392,10 +364,10 @@ pub unsafe extern "C" fn fnet_start_bootstrap(
         s.nothing_out()?;
         let (h, place, out) = (h?, place?, out?);
         let b: BootstrapSocket = change(s, h, |net, slot| match slot {
-            UdpSlot::Socket(u) => net.start_bootstrap(u).map(UdpSlot::Bootstrap).map_err(|e| {
-                let code = e.error().into();
-                (UdpSlot::Socket(e.into_socket()), code)
-            }),
+            UdpSlot::Socket(u) => net
+                .start_bootstrap(u)
+                .map(UdpSlot::Bootstrap)
+                .map_err(|(u, code)| (UdpSlot::Socket(u), code)),
             other => Err((other, Code::InvalidHandle)),
         })?;
         place.put(UdpSocket::default());
@@ -425,10 +397,10 @@ pub unsafe extern "C" fn fnet_end_bootstrap(
         s.nothing_out()?;
         let (h, place, out) = (h?, place?, out?);
         let u: UdpSocket = change(s, h, |net, slot| match slot {
-            UdpSlot::Bootstrap(b) => net.end_bootstrap(b).map(UdpSlot::Socket).map_err(|e| {
-                let code = e.error().into();
-                (UdpSlot::Bootstrap(e.into_socket()), code)
-            }),
+            UdpSlot::Bootstrap(b) => net
+                .end_bootstrap(b)
+                .map(UdpSlot::Socket)
+                .map_err(|(b, code)| (UdpSlot::Bootstrap(b), code)),
             other => Err((other, Code::InvalidHandle)),
         })?;
         place.put(BootstrapSocket::default());
@@ -460,7 +432,7 @@ pub unsafe extern "C" fn fnet_bootstrap_send_broadcast(
         s.nothing_out()?;
         let data = data?;
         let (net, b) = s.bootstrap(bootstrap)?;
-        Ok(net.send_broadcast(b, port, data)?)
+        net.bootstrap_send_broadcast(b, port, data)
     })
 }
 
@@ -485,7 +457,7 @@ pub unsafe extern "C" fn fnet_bootstrap_send_to(
         s.nothing_out()?;
         let (data, to) = (data?, to?.remote()?);
         let (net, b) = s.bootstrap(bootstrap)?;
-        send_to(net, b, data, to)
+        net.bootstrap_send_to(b, data, to)
     })
 }
 
@@ -512,7 +484,7 @@ pub unsafe extern "C" fn fnet_bootstrap_recv_from(
         s.nothing_out()?;
         let (buf, len_out) = (buf?, len_out?);
         let (net, b) = s.bootstrap(bootstrap)?;
-        let (n, sender) = recv_from(net, b, buf)?;
+        let (n, sender) = net.bootstrap_recv_from(b, buf)?;
         len_out.put(n);
         put_optional(from.as_ref(), Endpoint::of(sender));
         Ok(())

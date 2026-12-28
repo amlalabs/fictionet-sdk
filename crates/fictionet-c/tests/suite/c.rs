@@ -74,6 +74,7 @@ fn build(name: &str, sources: &[PathBuf]) -> PathBuf {
         .arg(root().join("include"))
         .args(sources)
         .arg(staticlib())
+        .arg("-Wl,--gc-sections")
         .arg("-o")
         .arg(&out)
         .status()
@@ -82,9 +83,14 @@ fn build(name: &str, sources: &[PathBuf]) -> PathBuf {
     out
 }
 
+/// The source of the example `name`.
+fn source(name: &str) -> PathBuf {
+    root().join("examples").join(format!("{name}.c"))
+}
+
 /// Builds and runs the example `name`; its output.
 fn example(name: &str) -> String {
-    let exe = build(name, &[root().join("examples").join(format!("{name}.c"))]);
+    let exe = build(name, &[source(name)]);
     let out = Command::new(exe).output().unwrap();
     assert!(
         out.status.success(),
@@ -102,6 +108,32 @@ fn echo_server_example() {
 #[test]
 fn udp_client_example() {
     assert_eq!(example("udp_client"), "reply: ping\n");
+}
+
+#[test]
+fn heap_example() {
+    assert_eq!(example("heap"), "received: hello\nevery block came back\n");
+}
+
+/// A network's code is compiled once for each kind of memory, and a program
+/// that makes one kind has no code of the other: only its `poll` is there.
+#[test]
+fn a_program_links_the_network_it_makes() {
+    for (name, own, other) in [
+        ("udp_client", "BorrowTcp", "OwnedTcp"),
+        ("heap", "OwnedTcp", "BorrowTcp"),
+    ] {
+        let exe = build(&format!("linked_{name}"), &[source(name)]);
+        let exe = fs::read(exe).unwrap();
+        let symbols = String::from_utf8_lossy(&exe);
+        let polls = |kind| {
+            symbols
+                .split('\0')
+                .any(|s| s.contains(kind) && s.contains("7Network4poll"))
+        };
+        assert!(polls(own), "{name} polls its network");
+        assert!(!polls(other), "{name} has a poll for {other}");
+    }
 }
 
 /// The names of the functions the library exports.
@@ -149,7 +181,7 @@ fn the_header_declares_every_export() {
 #[test]
 fn every_export_is_called_by_a_test() {
     let mut tests = String::new();
-    for file in ["net.rs", "tcp.rs", "udp.rs"] {
+    for file in ["heap.rs", "net.rs", "tcp.rs", "udp.rs"] {
         let path = root().join("tests").join("suite").join(file);
         tests.push_str(&fs::read_to_string(path).unwrap());
     }
