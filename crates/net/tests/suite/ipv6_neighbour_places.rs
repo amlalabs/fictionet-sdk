@@ -173,6 +173,26 @@ fn a_stale_neighbour_is_sent_to_while_all_others_are_in_delay() {
     }
 }
 
+/// RFC 4861 section 7.3.3: the entry stays in DELAY for
+/// `DELAY_FIRST_PROBE_TIME`, five seconds, and with no confirmation by then
+/// "the sender changes the state to PROBE and sends a Neighbor
+/// Solicitation". `poll_at` names that time once the datagram went, and
+/// the probe goes at it.
+#[test]
+fn a_stale_neighbour_sent_to_is_probed_five_seconds_later() {
+    let mut link = Link::new();
+    link.meet_all(&[11]);
+    link.age();
+    assert_eq!(link.send(11), [Sent::Datagram(11)]);
+    let probe = link.now + 5000;
+    assert_eq!(
+        link.net.poll_at(Instant::from_millis(link.now)),
+        Some(Instant::from_millis(probe))
+    );
+    assert_eq!(link.poll(probe - 1), []);
+    assert_eq!(link.poll(probe), [Sent::Probe(11)]);
+}
+
 /// Eight lookups are under way, and the lookup of a ninth neighbour waits. It
 /// is made, and its datagram goes, whether the eight answer or not.
 #[test]

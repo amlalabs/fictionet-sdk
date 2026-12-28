@@ -3,7 +3,9 @@
 //! put off, and that a neighbour did not answer. A caller may split its
 //! polls without losing either.
 
+use fictionet_interface_datagrams::{IcmpMessage, SendRefusal};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Limits, Net, OwnedNet};
@@ -46,6 +48,9 @@ fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     net
 }
 
+/// The errors a socket read, each with the time.
+type Told = Vec<(i64, String)>;
+
 /// How a caller drives the network at one moment.
 #[derive(Clone, Copy, Debug)]
 enum Drive {
@@ -54,9 +59,9 @@ enum Drive {
     NoFrameThenEgress,
 }
 
-/// The errors a socket reads, each with the time, in the 25 s after it sent
-/// to `silent`, which never answers.
-fn errors_of(silent: IpAddress, tcp: bool, drive: Drive) -> Vec<(i64, String)> {
+/// The errors a socket reads and the frames the host sends, each with the
+/// time, in the 25 s after the socket sent to `silent`, which never answers.
+fn told_and_sent(silent: IpAddress, tcp: bool, drive: Drive) -> (Told, Vec<(i64, Vec<u8>)>) {
     let (mut port, mut wire) = FixedPipe::pair();
     let mut net = host(&mut port, &mut wire);
     let remote = IpEndpoint::new(silent, 9000);
@@ -66,6 +71,7 @@ fn errors_of(silent: IpAddress, tcp: bool, drive: Drive) -> Vec<(i64, String)> {
         net.udp_mut(&udp).send_to(b"anyone", remote).unwrap();
     }
     let mut errors = Vec::new();
+    let mut sent = Vec::new();
     for ms in (5000..30_000).step_by(100) {
         match drive {
             Drive::Poll => {
@@ -80,7 +86,7 @@ fn errors_of(silent: IpAddress, tcp: bool, drive: Drive) -> Vec<(i64, String)> {
                 net.poll_egress(at(ms), &mut port);
             }
         }
-        frames(&mut wire);
+        sent.extend(frames(&mut wire).into_iter().map(|frame| (ms, frame)));
         let error = match &stream {
             Some(stream) => net
                 .tcp_mut(stream)
@@ -95,33 +101,54 @@ fn errors_of(silent: IpAddress, tcp: bool, drive: Drive) -> Vec<(i64, String)> {
         };
         errors.extend(error.map(|e| (ms, e)));
     }
-    errors
+    (errors, sent)
 }
 
-fn split_polls_tell_the_same_errors(silent: IpAddress, tcp: bool) -> Vec<(i64, String)> {
-    let whole = errors_of(silent, tcp, Drive::Poll);
+/// What the socket is told when `poll` drives the host; split polls tell
+/// it the same and send the same frames at the same times.
+fn split_polls_tell_and_send_the_same(silent: IpAddress, tcp: bool) -> Told {
+    let whole = told_and_sent(silent, tcp, Drive::Poll);
+    assert_ne!(whole.1, [], "frames go to the silent neighbour");
     for drive in [Drive::NoFrameThenPoll, Drive::NoFrameThenEgress] {
-        assert_eq!(errors_of(silent, tcp, drive), whole, "{drive:?}");
+        assert_eq!(told_and_sent(silent, tcp, drive), whole, "{drive:?}");
     }
-    whole
+    whole.0
 }
 
+/// The datagram that waited is answered once, with Address Unreachable,
+/// when the third solicitation went unanswered (RFC 4861 section 7.2.2).
 #[test]
 fn a_udp_socket_hears_of_a_silent_ipv6_neighbour() {
-    assert_ne!(split_polls_tell_the_same_errors(v6(SILENT6), false), []);
+    let unreachable = UdpError::Icmp(IcmpMessage::ADDRESS_UNREACHABLE6);
+    assert_eq!(
+        split_polls_tell_and_send_the_same(v6(SILENT6), false),
+        [(8000, format!("{unreachable:?}"))]
+    );
 }
 
+/// The SYN that waited is answered so, and each SYN sent again after it.
 #[test]
 fn a_tcp_connection_hears_of_a_silent_ipv6_neighbour() {
-    assert_ne!(split_polls_tell_the_same_errors(v6(SILENT6), true), []);
+    let unreachable = format!("{:?}", IcmpMessage::ADDRESS_UNREACHABLE6);
+    assert_eq!(
+        split_polls_tell_and_send_the_same(v6(SILENT6), true),
+        [8000, 15000, 26000].map(|ms| (ms, unreachable.clone()))
+    );
 }
 
-/// RFC 1122 has no report for a silent IPv4 neighbour, so there is none to lose.
+/// A silent IPv4 neighbour: the datagram that waited is refused as a local
+/// network error (RFC 791 section 3.3) when the third request went
+/// unanswered. A TCP connection is told nothing: RFC 1122 has no report
+/// for it.
 #[test]
 fn split_polls_say_of_a_silent_ipv4_neighbour_what_poll_says() {
-    for tcp in [false, true] {
-        split_polls_tell_the_same_errors(IpAddress::v4(10, 0, 0, 3), tcp);
-    }
+    let silent = IpAddress::v4(10, 0, 0, 3);
+    let refused = UdpError::Refused(SendRefusal::LocalNetwork);
+    assert_eq!(
+        split_polls_tell_and_send_the_same(silent, false),
+        [(8000, format!("{refused:?}"))]
+    );
+    assert_eq!(split_polls_tell_and_send_the_same(silent, true), []);
 }
 
 /// A device that has no frame and takes none.
