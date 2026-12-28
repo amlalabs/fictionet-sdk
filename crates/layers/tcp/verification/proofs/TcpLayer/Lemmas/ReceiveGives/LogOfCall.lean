@@ -20,9 +20,50 @@ def startAt {M : Type} (zs : List (Inc M)) (k : Nat) : Nat := ((zs.take k).flatM
 def logTo {M : Type} (zs : List (Inc M)) (k : Nat) (z : Inc M) (n : Nat) : List (Entry M) :=
   if startAt zs k ≤ n then entries (z.carried ++ z.own.take (n - startAt zs k)) else []
 
-/-- When the record has `n` events, the connection `z` at `k` has begun and the next has not. -/
+/-- When the record has `n` events, the connection `z` at `k` has begun and no later one has. -/
 def InPlace {M : Type} (zs : List (Inc M)) (k : Nat) (z : Inc M) (n : Nat) : Prop :=
-  logTo zs k z n ≠ [] ∧ (n < startAt zs (k + 1) ∨ zs.length = k + 1)
+  ¬ Unbegun (logTo zs k z n) ∧ ∀ j y, k < j → zs[j]? = some y → Unbegun (logTo zs j y n)
+
+/-- What the connection `z` at `k` has of the events from `n` to `n'`. -/
+def partOf {M : Type} (zs : List (Inc M)) (k : Nat) (z : Inc M) (n n' : Nat) : List (Ev M) :=
+  (z.own.take (n' - startAt zs k)).drop (n - startAt zs k)
+
+/-- The events give no octet and take none. -/
+def NoOctet {M : Type} (es : List (Ev M)) : Prop := sendStream (entries es) = [] ∧ receivedStream (entries es) = []
+
+theorem NoOctet.append {M : Type} {es es' : List (Ev M)} : NoOctet (es ++ es') ↔ NoOctet es ∧ NoOctet es' := by
+  unfold NoOctet
+  rw [entries_append, sendStream_append, receivedStream_append, List.append_eq_nil_iff, List.append_eq_nil_iff]
+  exact and_and_and_comm
+
+theorem start_mono {M : Type} (zs : List (Inc M)) {k j : Nat} (le : k ≤ j) : startAt zs k ≤ startAt zs j := by
+  obtain ⟨more, is⟩ : zs.take k <+: zs.take j := List.take_prefix_take_left le
+  unfold startAt
+  rw [← is, List.flatMap_append, List.length_append]
+  exact Nat.le_add_right _ _
+
+/-- A connection that has begun has its place in the record. -/
+theorem start_of_begun {M : Type} {zs : List (Inc M)} {k n : Nat} {z : Inc M} (begun : ¬ Unbegun (logTo zs k z n)) : startAt zs k ≤ n := by
+  by_contra no
+  exact begun (by rw [logTo, ite_eq_right no]; exact List.forall_mem_nil _)
+
+/-- A log that has its place in the record gets longer by its part of the new events. -/
+theorem log_longer {M : Type} {zs : List (Inc M)} {k n : Nat} {z : Inc M} (placed : startAt zs k ≤ n) (m : Nat) :
+    logTo zs k z (n + m) = logTo zs k z n ++ entries (partOf zs k z n (n + m)) := by
+  have whole : z.own.take (n + m - startAt zs k) = z.own.take (n - startAt zs k) ++ partOf zs k z n (n + m) := by
+    conv_lhs => rw [← List.take_append_drop (n - startAt zs k) (z.own.take _), List.take_take, Nat.min_eq_left (by omega)]
+    rfl
+  unfold logTo
+  rw [ite_eq_left placed, ite_eq_left (by omega), whole, ← List.append_assoc, entries_append]
+
+/-- It begins the log that the reading has. -/
+theorem log_begins {M : Type} (zs : List (Inc M)) (k : Nat) (z : Inc M) (n : Nat) : logTo zs k z n <+: entries z.log := by
+  unfold logTo
+  split
+  · refine ⟨entries (z.own.drop (n - startAt zs k)), ?_⟩
+    rw [← entries_append, List.append_assoc, List.take_append_drop]
+    rfl
+  · exact List.nil_prefix
 
 /-- A part `m` of three lists in a row, cut where they meet. -/
 private theorem cut {α : Type} {a o c b m d : List α} (is : a ++ (o ++ c) = b ++ (m ++ d)) :
@@ -60,47 +101,8 @@ private theorem next_from_start {k : Nat} {b : Inc M} (before : (cs nm)[k]? = so
     | resumed => rw [show z.toConn.start = .resumed _ from start] at carried; exact carried.elim
     | _ => rfl
 
-/-- Connections that begin while no segment comes and no OPEN passes have no octet yet. -/
-private theorem none_later : ∀ (later : List (Inc M)) (k : Nat), (cs nm).drop k = later →
-    (∀ z, (cs nm)[k]? = some z → z.start.isReopened = false) → ∀ part, part <+: later.flatMap (·.own) → (∀ e ∈ part, Still e) →
-    sendStream (entries part) = [] ∧ receivedStream (entries part) = []
-  | [], _, _, _, part, begins, _ => by rw [List.prefix_nil.mp begins]; exact ⟨rfl, rfl⟩
-  | z :: later, k, are, fromStart, part, begins, still => by
-    have at_ : (cs nm)[k]? = some z := by rw [← List.head?_drop, are]; rfl
-    have next : (cs nm).drop (k + 1) = later := by rw [← List.tail_drop, are]; rfl
-    rw [List.flatMap_cons] at begins
-    obtain ⟨more, begins⟩ := begins
-    obtain ⟨rest, rfl, tail⟩ | ⟨v, own, -⟩ := List.append_eq_append_iff.mp begins.symm
-    rotate_left
-    · exact none_at_start reads named at_ (fromStart z at_) own still
-    · have own := none_at_start reads named at_ (fromStart z at_) (List.append_nil _).symm
-        fun e here => still e (List.mem_append_left _ here)
-      have others := none_later later (k + 1) next (fun y after => by
-        obtain ⟨front, e, is, calm⟩ := next_from_start reads named at_ after
-        exact calm (still e (List.mem_append_left _ (is ▸ List.mem_append_right _ List.mem_cons_self))))
-        rest ⟨more, tail.symm⟩ fun e here => still e (List.mem_append_right _ here)
-      rw [entries_append, sendStream_append, receivedStream_append, own.1, own.2, others.1, others.2]
-      exact ⟨rfl, rfl⟩
-
 variable {k : Nat} (at_ : (cs nm)[k]? = some z)
 include at_
-
-/-- A reopened connection took over the segment that opened it. -/
-private theorem from_start_of_bare (bare : entries z.carried = []) : z.start.isReopened = false := by
-  have record := reads.1 nm named
-  cases k with
-  | zero => rw [(first_of_recReads record at_).1]; rfl
-  | succ k =>
-    obtain ⟨_, ⟨-, -, carried⟩, -⟩ := follows_at none _ k _ z record.2.1
-      (List.getElem?_eq_getElem (Nat.lt_of_succ_lt (List.getElem?_eq_some_iff.mp at_).1)) at_
-    cases start : z.start with
-    | reopened =>
-      rw [show z.toConn.start = .reopened from start] at carried
-      obtain ⟨_, _, _, -, -, carried⟩ := carried
-      rw [show z.carried = _ from carried, reopenCarried, entries_append] at bare
-      exact (List.cons_ne_nil _ _ (List.append_eq_nil_iff.mp bare).2).elim
-    | resumed => rw [show z.toConn.start = .resumed _ from start] at carried; exact carried.elim
-    | _ => rfl
 
 omit named reads in
 private theorem next_at : startAt (cs nm) (k + 1) = startAt (cs nm) k + z.own.length := by
@@ -110,23 +112,15 @@ private theorem next_at : startAt (cs nm) (k + 1) = startAt (cs nm) k + z.own.le
 
 /-- The log gets its part of the next `m` events, and nothing of what the connection took over is an octet. -/
 private theorem grown (n m : Nat) :
-    let part := (z.own.take (n + m - startAt (cs nm) k)).drop (n - startAt (cs nm) k)
-    sendStream (logTo (cs nm) k z (n + m)) = sendStream (logTo (cs nm) k z n) ++ sendStream (entries part) ∧
-      receivedStream (logTo (cs nm) k z (n + m)) = receivedStream (logTo (cs nm) k z n) ++ receivedStream (entries part) := by
-  intro part
+    sendStream (logTo (cs nm) k z (n + m)) = sendStream (logTo (cs nm) k z n) ++ sendStream (entries (partOf (cs nm) k z n (n + m))) ∧
+      receivedStream (logTo (cs nm) k z (n + m)) =
+        receivedStream (logTo (cs nm) k z n) ++ receivedStream (entries (partOf (cs nm) k z n (n + m))) := by
   have carried := carried_streams reads named (List.mem_of_getElem? at_)
   by_cases begun : startAt (cs nm) k ≤ n
-  · have whole : z.own.take (n + m - startAt (cs nm) k) = z.own.take (n - startAt (cs nm) k) ++ part := by
-      conv_lhs => rw [← List.take_append_drop (n - startAt (cs nm) k) (z.own.take _), List.take_take, Nat.min_eq_left (by omega)]
-    unfold logTo
-    rw [ite_eq_left begun, ite_eq_left (by omega), whole, ← List.append_assoc, entries_append _ part, sendStream_append,
-      receivedStream_append]
+  · rw [log_longer begun m, sendStream_append, receivedStream_append]
     exact ⟨rfl, rfl⟩
-  · have all : part = z.own.take (n + m - startAt (cs nm) k) := by
-      unfold part
-      rw [Nat.sub_eq_zero_of_le (by omega : n ≤ startAt (cs nm) k), List.drop_zero]
-    unfold logTo
-    rw [ite_eq_right begun, all]
+  · unfold logTo partOf
+    rw [ite_eq_right begun, Nat.sub_eq_zero_of_le (by omega : n ≤ startAt (cs nm) k), List.drop_zero]
     split
     · rw [entries_append, sendStream_append, receivedStream_append, carried.1, carried.2]
       exact ⟨rfl, rfl⟩
@@ -136,10 +130,12 @@ private theorem grown (n m : Nat) :
 variable {before more after : List (Ev M)} (events : (subLog nm log).map Tagged.ev = before ++ (more ++ after))
 include events
 
+/-- The new events are those of the connections before `z`, then those of `z`, then those of the later ones. -/
 private theorem shared : more = (((cs nm).take k).flatMap (·.own) |>.take (before.length + more.length)).drop before.length ++
-    ((z.own.take (before.length + more.length - startAt (cs nm) k)).drop (before.length - startAt (cs nm) k) ++
-      ((((cs nm).drop (k + 1)).flatMap (·.own)).take (before.length + more.length - startAt (cs nm) k - z.own.length)).drop
-        (before.length - startAt (cs nm) k - z.own.length)) := by
+    (partOf (cs nm) k z before.length (before.length + more.length) ++
+      ((((cs nm).drop (k + 1)).flatMap (·.own)).take (before.length + more.length - startAt (cs nm) (k + 1))).drop
+        (before.length - startAt (cs nm) (k + 1))) := by
+  rw [next_at at_, ← Nat.sub_sub, ← Nat.sub_sub]
   refine cut (d := after) ?_
   rw [← events, (reads.1 nm named).2.2.2.2.2.1, ← List.flatMap_def]
   conv_rhs => rw [← List.take_append_drop k (cs nm), List.flatMap_append,
@@ -162,87 +158,27 @@ theorem log_without :
 variable (still : ∀ e ∈ more, Still e)
 include still
 
-/-- **The octets of a call are on the log that it found**, when the next connection of the name had not begun. -/
-theorem log_of_call (place : InPlace (cs nm) k z before.length) :
-    sendStream (logTo (cs nm) k z (before.length + more.length)) =
-        sendStream (logTo (cs nm) k z before.length) ++ sendStream (entries more) ∧
-      receivedStream (logTo (cs nm) k z (before.length + more.length)) =
-        receivedStream (logTo (cs nm) k z before.length) ++ receivedStream (entries more) := by
-  obtain ⟨held, last⟩ := place
-  obtain ⟨sent, received⟩ := grown reads named at_ before.length more.length
+/-- A connection that had not begun before the call has no octet of it. -/
+private theorem none_of_unbegun (none_ : Unbegun (logTo (cs nm) k z before.length)) :
+    NoOctet (partOf (cs nm) k z before.length (before.length + more.length)) := by
   have is := shared reads named at_ events
-  have begun : startAt (cs nm) k ≤ before.length := by
-    by_contra no
-    exact held (ite_eq_right no)
-  rw [List.drop_eq_nil_of_le (Nat.le_trans (List.length_take_le' ..) begun), List.nil_append] at is
-  generalize ownPart : (z.own.take (before.length + more.length - startAt (cs nm) k)).drop (before.length - startAt (cs nm) k) = part
-    at is sent received
-  generalize laterPart : List.drop _ (List.take _ (((cs nm).drop (k + 1)).flatMap (·.own))) = later at is
-  suffices none_ : sendStream (entries later) = [] ∧ receivedStream (entries later) = [] by
-    rw [sent, received, is, entries_append, sendStream_append, receivedStream_append, none_.1, none_.2, List.append_nil,
-      List.append_nil]
-    exact ⟨rfl, rfl⟩
-  by_cases empty : later = []
-  · rw [empty]; exact ⟨rfl, rfl⟩
-  rcases last with last | last
-  · rw [next_at at_] at last
-    rw [show before.length - startAt (cs nm) k - z.own.length = 0 by omega, List.drop_zero] at laterPart
-    have long : z.own.length < before.length + more.length - startAt (cs nm) k := by
-      by_contra short
-      exact empty (by rw [← laterPart, Nat.sub_eq_zero_of_le (Nat.le_of_not_lt short), List.take_zero])
-    refine none_later reads named _ (k + 1) rfl (fun y next => ?_) later (laterPart ▸ List.take_prefix _ _)
-      fun e here => still e (is ▸ List.mem_append_right _ here)
-    obtain ⟨front, e, own, calm⟩ := next_from_start reads named at_ next
-    refine calm (still e (is ▸ List.mem_append_left _ (ownPart ▸ ?_)))
-    rw [own, List.length_append, List.length_singleton] at last
-    rw [List.take_of_length_le (Nat.le_of_lt long), own, List.drop_append_of_le_length (by omega)]
-    exact List.mem_append_right _ List.mem_cons_self
-  · rw [List.drop_eq_nil_of_le (Nat.le_of_eq last)] at laterPart
-    exact (empty (by simpa using laterPart.symm)).elim
-
-omit reads named at_ events still in
-private theorem still_of_nothing {es : List (Ev M)} (none_ : entries es = []) : ∀ e ∈ es, Still e := by
-  intro e here
-  have none_ : ∀ x, x ∉ entries [e] := fun x inside => List.not_mem_nil (none_ ▸ mem_entries.mpr ⟨e, here, inside⟩)
-  cases e with
-  | dropped => exact ⟨rfl, rfl, by simp⟩
-  | _ => exact (none_ _ List.mem_cons_self).elim
-
-/-- **Any other log of the name gets no octet of a call.** -/
-theorem log_of_other (other : ¬ InPlace (cs nm) k z before.length) :
-    sendStream (logTo (cs nm) k z (before.length + more.length)) = sendStream (logTo (cs nm) k z before.length) ∧
-      receivedStream (logTo (cs nm) k z (before.length + more.length)) = receivedStream (logTo (cs nm) k z before.length) := by
-  obtain ⟨sent, received⟩ := grown reads named at_ before.length more.length
-  have is := shared reads named at_ events
-  generalize ownPart : (z.own.take (before.length + more.length - startAt (cs nm) k)).drop (before.length - startAt (cs nm) k) = part
-    at is sent received
-  have calm : ∀ e ∈ part, Still e := fun e here => still e (is ▸ List.mem_append_right _ (List.mem_append_left _ here))
-  suffices none_ : sendStream (entries part) = [] ∧ receivedStream (entries part) = [] by
-    rw [sent, received, none_.1, none_.2, List.append_nil, List.append_nil]
-    exact ⟨rfl, rfl⟩
+  have calm : ∀ e ∈ partOf (cs nm) k z before.length (before.length + more.length), Still e :=
+    fun e here => still e (is ▸ List.mem_append_right _ (List.mem_append_left _ here))
   by_cases begun : startAt (cs nm) k ≤ before.length
-  · by_cases held : logTo (cs nm) k z before.length = []
-    · unfold logTo at held
-      rw [ite_eq_left begun, entries_append, List.append_eq_nil_iff] at held
-      have whole : z.own.take (before.length + more.length - startAt (cs nm) k) =
-          z.own.take (before.length - startAt (cs nm) k) ++ part := by
-        rw [← ownPart]
-        conv_lhs => rw [← List.take_append_drop (before.length - startAt (cs nm) k) (z.own.take _), List.take_take,
-          Nat.min_eq_left (by omega)]
-      have all := none_at_start reads named at_ (from_start_of_bare reads named at_ held.1)
-        (List.take_append_drop _ _).symm (whole ▸ fun e here =>
-        (List.mem_append.mp here).elim (still_of_nothing held.2 e) (calm e))
-      rwa [whole, entries_append, held.2, List.nil_append] at all
-    · have past := (not_or.mp fun last => other ⟨held, last⟩).1
-      rw [next_at at_] at past
-      rw [← ownPart, List.drop_eq_nil_of_le (Nat.le_trans (List.length_take_le' ..) (by omega))]
-      exact ⟨rfl, rfl⟩
-  · by_cases empty : part = []
+  · have longer := log_longer (z := z) begun more.length
+    obtain ⟨rest, begins⟩ := log_begins (cs nm) k z (before.length + more.length)
+    have all := none_unbegun reads named (List.mem_of_getElem? at_) begins.symm
+      (longer ▸ none_.append (unbegun_of_still calm))
+    rw [longer, sendStream_append, receivedStream_append, List.append_eq_nil_iff, List.append_eq_nil_iff] at all
+    exact ⟨all.1.2, all.2.2⟩
+  · by_cases empty : partOf (cs nm) k z before.length (before.length + more.length) = []
     · rw [empty]; exact ⟨rfl, rfl⟩
-    rw [Nat.sub_eq_zero_of_le (by omega : before.length ≤ startAt (cs nm) k), List.drop_zero] at ownPart
+    have ownPart : partOf (cs nm) k z before.length (before.length + more.length) =
+        z.own.take (before.length + more.length - startAt (cs nm) k) := by
+      rw [partOf, Nat.sub_eq_zero_of_le (by omega : before.length ≤ startAt (cs nm) k), List.drop_zero]
     have long : startAt (cs nm) k < before.length + more.length := by
       by_contra short
-      exact empty (by rw [← ownPart, Nat.sub_eq_zero_of_le (by omega), List.take_zero])
+      exact empty (by rw [ownPart, Nat.sub_eq_zero_of_le (by omega), List.take_zero])
     refine none_at_start reads named at_ ?_ (ownPart ▸ (List.take_append_drop _ _).symm) calm
     cases k with
     | zero => exact (begun (Nat.zero_le _)).elim
@@ -258,8 +194,56 @@ theorem log_of_other (other : ¬ InPlace (cs nm) k z before.length) :
           rw [List.length_append]; unfold startAt at length begun; omega)]
       exact List.mem_append_right _ List.mem_cons_self
 
-#print axioms log_without
-#print axioms log_of_call
-#print axioms log_of_other
+omit at_ in
+/-- Nor have all the connections from `j` on, when none of them had begun. -/
+private theorem none_later : ∀ (later : List (Inc M)) (j : Nat), (cs nm).drop j = later →
+    (∀ i y, j ≤ i → (cs nm)[i]? = some y → Unbegun (logTo (cs nm) i y before.length)) →
+    NoOctet (((later.flatMap (·.own)).take (before.length + more.length - startAt (cs nm) j)).drop (before.length - startAt (cs nm) j))
+  | [], _, _, _ => by simp [NoOctet, entries, sendStream, receivedStream]
+  | y :: later, j, are, none_ => by
+    have there : (cs nm)[j]? = some y := by rw [← List.head?_drop, are]; rfl
+    have others := none_later later (j + 1) (by rw [← List.tail_drop, are]; rfl) fun i y' le => none_ i y' (Nat.le_of_succ_le le)
+    rw [next_at there, ← Nat.sub_sub, ← Nat.sub_sub] at others
+    rw [List.flatMap_cons, List.take_append, List.drop_append, NoOctet.append]
+    refine ⟨none_of_unbegun reads named there events still (none_ j y (Nat.le_refl j) there), ?_⟩
+    rw [List.length_take]
+    by_cases long : y.own.length ≤ before.length + more.length - startAt (cs nm) j
+    · rwa [Nat.min_eq_right long]
+    · rw [Nat.sub_eq_zero_of_le (Nat.le_of_not_le long), List.take_zero, List.drop_nil]
+      exact ⟨rfl, rfl⟩
+
+/-- **The octets of a call are on the log of the connection that was in place before it.** -/
+theorem log_of_call (place : InPlace (cs nm) k z before.length) :
+    sendStream (logTo (cs nm) k z (before.length + more.length)) =
+        sendStream (logTo (cs nm) k z before.length) ++ sendStream (entries more) ∧
+      receivedStream (logTo (cs nm) k z (before.length + more.length)) =
+        receivedStream (logTo (cs nm) k z before.length) ++ receivedStream (entries more) := by
+  obtain ⟨sent, received⟩ := grown reads named at_ before.length more.length
+  have later := none_later reads named events still _ (k + 1) rfl fun j y => place.2 j y
+  have is := shared reads named at_ events
+  rw [List.drop_eq_nil_of_le (Nat.le_trans (List.length_take_le' ..) (start_of_begun place.1)), List.nil_append] at is
+  rw [sent, received]
+  generalize partOf (cs nm) k z before.length (before.length + more.length) = part at is ⊢
+  generalize List.drop _ (List.take _ (((cs nm).drop (k + 1)).flatMap (·.own))) = rest at is later
+  rw [is, entries_append, sendStream_append, receivedStream_append, later.1, later.2, List.append_nil, List.append_nil]
+  exact ⟨rfl, rfl⟩
+
+/-- **Any other log of the name gets no octet of a call.** -/
+theorem log_of_other (other : ¬ InPlace (cs nm) k z before.length) :
+    sendStream (logTo (cs nm) k z (before.length + more.length)) = sendStream (logTo (cs nm) k z before.length) ∧
+      receivedStream (logTo (cs nm) k z (before.length + more.length)) = receivedStream (logTo (cs nm) k z before.length) := by
+  obtain ⟨sent, received⟩ := grown reads named at_ before.length more.length
+  suffices none_ : NoOctet (partOf (cs nm) k z before.length (before.length + more.length)) by
+    rw [sent, received, none_.1, none_.2, List.append_nil, List.append_nil]
+    exact ⟨rfl, rfl⟩
+  by_cases none_ : Unbegun (logTo (cs nm) k z before.length)
+  · exact none_of_unbegun reads named at_ events still none_
+  · obtain ⟨j, y, later, -, begun⟩ : ∃ j y, k < j ∧ (cs nm)[j]? = some y ∧ ¬ Unbegun (logTo (cs nm) j y before.length) := by
+      by_contra no
+      exact other ⟨none_, fun j y later there => by_contra fun begun => no ⟨j, y, later, there, begun⟩⟩
+    have past := Nat.le_trans (start_mono (cs nm) later) (start_of_begun begun)
+    rw [Nat.succ_eq_add_one, next_at at_] at past
+    rw [partOf, List.drop_eq_nil_of_le (Nat.le_trans (List.length_take_le' ..) (by omega))]
+    exact ⟨rfl, rfl⟩
 
 end TcpLayerReceiveGives

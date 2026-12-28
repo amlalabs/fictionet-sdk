@@ -1,12 +1,12 @@
 import TcpLayer.Lemmas.ReceiveGives.Carried
 import TcpLayer.Lemmas.ReceiveGives.Quiet
 
-/-! # The octets of one call are on the log that the call found
+/-! # A connection that has not begun has no octet
 
-A name of TCP may have several connections, one after the other. While no segment comes and no OPEN passes (`Still`), a connection that
-only begins has no octet yet, given or received (`none_at_start`): RFC 9293 takes no SEND before the OPEN or in LISTEN (3.10.2), and a
-RECEIVE gives what arrivals brought (3.10.7.4). So all octets of a call are on the log of the connection that was there before it
-(`streams_of_call`). -/
+A connection begins with its OPEN, or with the first segment that it processes. RFC 9293 takes no SEND before the OPEN or in LISTEN
+(3.10.2), and a RECEIVE gives what processed segments brought (3.10.7.4). So a log that has neither has no octet, given or received
+(`none_unbegun`); nor has a connection that only starts while no segment comes and no OPEN passes (`Still`, `none_at_start`), though it
+may take over the OPEN of a LISTEN. -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.HostCalls.Uniq
 
@@ -19,14 +19,19 @@ variable {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {t
 /-- The event is no arrival and no OPEN. -/
 def Still (e : Ev M) : Prop := e.isOpen = false ∧ e.isRebuilt = false ∧ ∀ x m, e ≠ .entry (.received x m)
 
-private theorem still_entry {es : List (Ev M)} (still : ∀ e ∈ es, Still e) {e : Entry M} (listed : e ∈ entries es) :
-    e.openCall = false ∧ ∀ x m, e ≠ .received x m := by
+/-- The connection has not begun: its log has no OPEN and no segment that it processed. -/
+def Unbegun (log : List (Entry M)) : Prop := ∀ e ∈ log, e.openCall = false ∧ ∀ x m, e = .received x m → x.d.action ≠ .process
+
+theorem Unbegun.append {l l' : List (Entry M)} (first : Unbegun l) (then_ : Unbegun l') : Unbegun (l ++ l') := fun e here =>
+  (List.mem_append.mp here).elim (first e) (then_ e)
+
+theorem unbegun_of_still {es : List (Ev M)} (still : ∀ e ∈ es, Still e) : Unbegun (entries es) := fun e listed => by
   obtain ⟨v, inside, of_⟩ := mem_entries.mp listed
   obtain ⟨noOpen, whole, noArrival⟩ := still v inside
   cases v with
   | entry e' =>
     obtain rfl := List.mem_singleton.mp of_
-    refine ⟨?_, fun x m is => noArrival x m (is ▸ rfl)⟩
+    refine ⟨?_, fun x m is => (noArrival x m (is ▸ rfl)).elim⟩
     cases e with
     | user _ call => cases call <;> first | rfl | cases noOpen
     | _ => rfl
@@ -35,16 +40,6 @@ private theorem still_entry {es : List (Ev M)} (still : ∀ e ∈ es, Still e) {
     obtain rfl := List.mem_singleton.mp of_
     exact ⟨rfl, by simp⟩
   | rebuilt => cases whole
-
-private theorem no_arrival {tr : List (Entry M)} (shape : ShapeOk tr) (none_ : ∀ e ∈ tr, ∀ x m, e ≠ .received x m) (x : Rx) :
-    .received x ∉ proj tr := fun member => by
-  obtain ⟨e, listed, is⟩ := List.mem_filterMap.mp member
-  have shaped := shape e listed
-  cases e with
-  | received x' m => exact none_ _ listed x' m rfl
-  | wire => cases is; exact shaped
-  | user _ call => cases call <;> cases is
-  | _ => cases is
 
 private theorem actively_stays {before more : List (Entry M)} (none_ : ∀ e ∈ more, e.openCall = false) :
     openedActively (before ++ more) = openedActively before := by
@@ -58,12 +53,15 @@ private theorem actively_stays {before more : List (Entry M)} (none_ : ∀ e ∈
   | user _ call => cases call <;> first | rfl | cases this
   | _ => rfl
 
-private theorem start_snoc {p : List Event} {w : Event} (start : isStartPhase p = true) (noArrival : ∀ x, w ≠ .received x)
-    (noSyn : ∀ x, w = .sent x → x.seg.isSyn = false) : isStartPhase (p ++ [w]) = true := by
+private theorem start_snoc {p : List Event} {w : Event} (start : isStartPhase p = true)
+    (unprocessed : ∀ x, w = .received x → x.d.action ≠ .process) (noSyn : ∀ x, w = .sent x → x.seg.isSyn = false) : isStartPhase (p ++ [w]) = true := by
   have peer : peerSyn (p ++ [w]) = peerSyn p := by
     unfold peerSyn
-    rw [show rxs (p ++ [w]) = rxs p ++ rxs [w] from List.filterMap_append, show rxs [w] = [] from ?_, List.append_nil]
-    cases w <;> first | rfl | exact (noArrival _ rfl).elim
+    rw [show rxs (p ++ [w]) = rxs p ++ rxs [w] from List.filterMap_append, List.find?_append,
+      show (rxs [w]).find? _ = none from ?_, Option.or_none]
+    cases w with
+    | received x => simp [rxs, Event.rx?, unprocessed x rfl]
+    | _ => rfl
   have ours : ourSyns (p ++ [w]) = ourSyns p := by
     unfold ourSyns
     rw [show txs (p ++ [w]) = txs p ++ txs [w] from List.filterMap_append, List.map_append, List.filter_append,
@@ -72,13 +70,13 @@ private theorem start_snoc {p : List Event} {w : Event} (start : isStartPhase p 
   unfold isStartPhase
   rwa [peer, ours]
 
-/-- While no segment comes and no OPEN passes, a connection that no active OPEN opened sends no SYN: an initial one is sent "for an
+/-- While no segment is processed and no OPEN passes, a connection that no active OPEN opened sends no SYN: an initial one is sent "for an
 active OPEN" alone, and a <SYN,ACK> answers a SYN (RFC 9293 3.10.1, 3.10.7.2). -/
 private theorem start_stays {net : Network} {a : Agreed} {tr before after : List (Entry M)} {reopened handedOff cookie : Bool}
     {staleOffer : Nat → List (Option Bool)}
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (start : isStartPhase (proj before) = true) (passive : openedActively before = false) {more : List (Entry M)}
-    (split : tr = before ++ more ++ after) (still : ∀ e ∈ more, e.openCall = false ∧ ∀ x m, e ≠ .received x m) :
+    (split : tr = before ++ more ++ after) (still : Unbegun more) :
     isStartPhase (proj (before ++ more)) = true := by
   induction more using List.reverseRecOn generalizing after with
   | nil => rwa [List.append_nil]
@@ -99,8 +97,13 @@ private theorem start_stays {net : Network} {a : Agreed} {tr before after : List
     | some event =>
       rw [show proj [e] = [event] by simp [proj, shows]]
       refine start_snoc old (fun x is => ?_) fun x is => ?_ <;> subst is
-      · exact no_arrival (tr := [e]) (by simpa [ShapeOk] using shaped)
-          (by simpa using (still e (List.mem_append_right _ List.mem_cons_self)).2) x (by simp [proj, shows])
+      · cases e with
+        | wire w => cases Option.some.inj shows; exact shaped.elim
+        | received y m =>
+          cases Option.some.inj shows
+          exact (still _ (List.mem_append_right _ List.mem_cons_self)).2 _ m rfl
+        | user t call => cases call <;> cases shows
+        | _ => cases shows
       · obtain ⟨m, rfl⟩ : ∃ m, e = .sent x m := by
           cases e with
           | wire w => cases Option.some.inj shows; exact shaped.elim
@@ -117,6 +120,32 @@ private theorem start_stays {net : Network} {a : Agreed} {tr before after : List
           cases early
         have active := opens (by unfold Segment.isInitialSyn; rw [noAck]; simpa [Segment.isSyn] using syn)
         cases stays.symm.trans active
+
+/-- **A connection that was not opened actively and has not got past the start has no octet** while it processes no segment and no OPEN
+passes. -/
+private theorem none_from_start {net : Network} {a : Agreed} {tr before more after : List (Entry M)} {reopened handedOff cookie : Bool}
+    {staleOffer : Nat → List (Option Bool)}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
+    (start : isStartPhase (proj before) = true) (passive : openedActively before = false) (split : tr = before ++ more ++ after)
+    (still : Unbegun more) : sendStream more = [] ∧ receivedStream more = [] := by
+  have at_ {front : List (Entry M)} {e : Entry M} {rest : List (Entry M)} (cut : more = front ++ e :: rest) :
+      tr = (before ++ front) ++ e :: (rest ++ after) ∧ isStartPhase (proj (before ++ front)) = true ∧
+        openedActively (before ++ front) = false := by
+    have calm : Unbegun front := fun x here => still x (cut ▸ List.mem_append_left _ here)
+    have whole : tr = before ++ front ++ e :: (rest ++ after) := by rw [split, cut]; simp
+    exact ⟨whole, start_stays trace start passive whole calm, (actively_stays fun x here => (calm x here).1).trans passive⟩
+  constructor
+  · refine sendStream_nil fun t d urgent push member => ?_
+    obtain ⟨front, rest, cut⟩ := List.append_of_mem member
+    obtain ⟨whole, started, passive⟩ := at_ cut
+    exact Bool.false_ne_true (passive.symm.trans (active_of_send (whole ▸ trace.user_calls_state) started))
+  · refine receivedStream_nil fun t d member => ?_
+    obtain ⟨front, rest, cut⟩ := List.append_of_mem member
+    obtain ⟨whole, started, -⟩ := at_ cut
+    have most := (trace.receive_data (before ++ front, .user t (.receive d)) (whole ▸ mem_prefixes_split _ _ _)).1
+    dsimp only at most
+    rw [rcvdData_of_start started] at most
+    exact List.eq_nil_of_length_eq_zero (by omega)
 
 variable {cookies : Option Cookie.Tag} {log : List (HostEv M)} {cs : Nat → List (Inc M)} {nm : Nat} {z : Inc M}
   (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)
@@ -154,46 +183,19 @@ private theorem carried_start {k : Nat} (at_ : (cs nm)[k]? = some z) (fromStart 
     · next start => cases (congrArg Start.isReopened start).symm.trans fromStart
     · exact carried.elim
 
-/-- **A connection that only begins has no octet yet**: no SEND is taken and a RECEIVE gives nothing. -/
+/-- **A connection that only starts has no octet yet**: no SEND is taken and a RECEIVE gives nothing. -/
 theorem none_at_start {k : Nat} (at_ : (cs nm)[k]? = some z) (fromStart : z.start.isReopened = false) {u v : List (Ev M)}
     (own : z.own = u ++ v) (still : ∀ e ∈ u, Still e) :
     sendStream (entries u) = [] ∧ receivedStream (entries u) = [] := by
-  have record := reads.1 nm named
-  have inside := List.mem_of_getElem? at_
-  obtain ⟨_, _, _, trace⟩ := record.2.2.2.2.2.2.2.2 z inside
-  have shape : ShapeOk (entries u) := fun e listed => trace.1 e (by
-    unfold Conn.log
-    rw [own, entries_append, entries_append]
-    exact List.mem_append_right _ (List.mem_append_left _ listed))
-  constructor
-  · refine sendStream_nil fun t d urgent push member => ?_
-    obtain ⟨front, after, cut⟩ := List.append_of_mem member
-    obtain ⟨phase, passive⟩ := carried_start reads named at_ fromStart
-    have whole : entries z.log = entries z.carried ++ front ++ .user t (.send d urgent push) :: (after ++ entries v) := by
-      unfold Conn.log
-      rw [own, entries_append, entries_append, cut]
-      simp
-    have started := start_stays trace phase passive whole fun e listed => still_entry still (cut ▸ List.mem_append_left _ listed)
-    have active := active_of_send (whole ▸ trace.user_calls_state) started
-    rw [actively_stays fun e listed => (still_entry still (cut ▸ List.mem_append_left _ listed)).1, passive] at active
-    cases active
-  · unfold receivedStream
-    refine List.flatten_eq_nil_iff.mpr fun d member => ?_
-    obtain ⟨e, listed, is⟩ := List.mem_filterMap.mp member
-    cases e with
-    | user t call =>
-      cases call with
-      | receive =>
-        cases is
-        have event := user_entry_mem (fun rebuilt => by cases (still _ rebuilt).2.1) listed
-        obtain ⟨front, after, cut⟩ := List.append_of_mem event
-        exact no_octets_at_start record at_ (u := front) (v := after ++ v)
-          (by rw [own, cut, List.append_assoc, List.cons_append])
-          (no_arrival (fun e here => shape e (by rw [cut, entries_append]; exact List.mem_append_left _ here))
-            fun e here => (still_entry (fun e here => still e (cut ▸ List.mem_append_left _ here)) here).2)
-      | _ => cases is
-    | _ => cases is
+  obtain ⟨_, _, _, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 z (List.mem_of_getElem? at_)
+  obtain ⟨phase, passive⟩ := carried_start reads named at_ fromStart
+  exact none_from_start trace phase passive (after := entries v)
+    (by unfold Conn.log; rw [own, entries_append, entries_append, List.append_assoc]) (unbegun_of_still still)
 
-#print axioms none_at_start
+/-- **A connection that has not begun has no octet.** -/
+theorem none_unbegun (inside : z ∈ cs nm) {log after : List (Entry M)} (begins : entries z.log = log ++ after) (none_ : Unbegun log) :
+    sendStream log = [] ∧ receivedStream log = [] := by
+  obtain ⟨_, _, _, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 z inside
+  exact none_from_start trace (before := []) rfl rfl begins none_
 
 end TcpLayerReceiveGives

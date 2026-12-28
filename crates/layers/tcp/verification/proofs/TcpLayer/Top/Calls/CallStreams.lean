@@ -91,7 +91,7 @@ theorem received_without (none_ : takesOf (subLog nm (toHostLog (project es))) =
     ((streams_added reads).2.trans (by rw [none_]; rfl))
 
 open Classical in
-/-- **The octets of the SENDs and RECEIVEs of one call are on the log of the connection that the name had before it.** `now` is a reading
+/-- **The octets of the SENDs and RECEIVEs of one call are on the log of the connection that was in place before it.** `now` is a reading
 of the record right after the call. -/
 theorem streams_of_call (now : HostReads cfgOf secret tolPpm cfg (before ++ toHostLog (project es)) cs' cookies)
     (answered : CallsAnswered xs) (below : (project es).flatMap CallsEv.below = [])
