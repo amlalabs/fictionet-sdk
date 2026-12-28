@@ -71,7 +71,10 @@ pub enum Error {
     /// An arena is shorter than the limits need: compare its length with
     /// [`Limits::layout`](crate::Limits::layout).
     TooSmall(Arena),
-    /// A layer refused its arenas, or the allocator gave no room for them.
+    /// The allocator refused a request for memory. What it had granted for
+    /// the network before has gone back to it.
+    Allocation,
+    /// A layer refused its arenas.
     ArenasRefused,
     /// The stack refused the device: an IP MTU below 68 octets, or on
     /// Ethernet an all-zero or multicast hardware address.
@@ -125,7 +128,8 @@ impl core::fmt::Display for Error {
             Self::InUse => "the port is in use",
             Self::NotLocal => "the interface does not hold the address",
             Self::TooSmall(_) => "the memory given is smaller than the limits need",
-            Self::ArenasRefused => "the stack refused the memory given, or allocation failed",
+            Self::Allocation => "the allocator refused a request for memory",
+            Self::ArenasRefused => "the stack refused the memory given",
             Self::Device => "the stack refused the device",
             Self::HardwareAddress => "hardware address refused",
             Self::Address => {
@@ -267,6 +271,7 @@ impl From<BuildError> for Error {
         match e {
             BuildError::Layout(e) => Self::Layout(e),
             BuildError::TooSmall(arena) => Self::TooSmall(arena),
+            BuildError::Allocation => Self::Allocation,
             BuildError::ArenasRefused => Self::ArenasRefused,
             BuildError::Device => Self::Device,
         }

@@ -1,5 +1,7 @@
 //! How a [`Net`] is made: [`Builder`], from [`Net::builder`].
 
+use core::alloc::Allocator;
+
 use fictionet_core::{
     CookieKey, DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource,
 };
@@ -10,21 +12,23 @@ use crate::error::BuildError;
 use crate::phy::Device;
 use crate::time::Instant;
 use crate::wire::HardwareAddress;
-#[cfg(feature = "alloc")]
 use crate::{
-    iface::owned_on,
-    memory::{OwnedTcp, OwnedUdp},
+    iface::{Config, Heap, HeapOf, InterfaceOf, SetKeys, owned_on, set_on},
+    memory::{
+        BorrowTcp, BorrowUdp, DEFAULT_ALLOCATOR, DefaultAllocator, OwnedTcp, OwnedUdp,
+        STANDARD_MESSAGES, STANDARD_REASSEMBLY, SocketArenas,
+    },
 };
-use crate::{
-    iface::{Config, InterfaceOf, SetKeys, set_on},
-    memory::{BorrowTcp, BorrowUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY, SocketArenas},
-};
+
+/// The network [`Builder::build`] makes.
+type Owned<const ACQUIRE: bool, const R: usize, const MB: usize, A> =
+    Net<OwnedTcp<A>, OwnedUdp<ACQUIRE, A>, R, MB>;
 
 /// A network to make, from [`Net::builder`].
 ///
 /// Each method is an optional setting; without it the network has the
-/// setting's default. [`Self::build`] makes the network on memory it
-/// allocates, [`Self::build_in`] on memory the program hands in.
+/// setting's default. [`Self::build`] makes the network on memory from an
+/// allocator, [`Self::build_in`] on memory the program hands in.
 ///
 /// ```
 /// use fictionet_net::phy::{Loopback, Medium};
@@ -55,19 +59,22 @@ use crate::{
 /// `ACQUIRE` is whether the network's UDP sockets may acquire an IPv4
 /// address ([`Self::acquiring`]); `R` and `MB` are the octets of the
 /// interface's IP reassembly and ICMP message arenas
-/// ([`Self::ip_arenas`]).
+/// ([`Self::ip_arenas`]); `A` is the allocator [`Self::build`] takes memory
+/// from ([`Self::allocator`]).
 #[must_use = "a builder makes nothing until build or build_in"]
 #[derive(Debug)]
 pub struct Builder<
     const ACQUIRE: bool = false,
     const R: usize = STANDARD_REASSEMBLY,
     const MB: usize = STANDARD_MESSAGES,
+    A = DefaultAllocator,
 > {
     hardware: HardwareAddress,
     secrets: Secrets,
     limits: Limits,
     cookie_key: Option<CookieKey>,
     receive_limit: usize,
+    allocator: A,
 }
 
 impl Builder {
@@ -79,11 +86,12 @@ impl Builder {
             limits,
             cookie_key: None,
             receive_limit: usize::MAX,
+            allocator: DEFAULT_ALLOCATOR,
         }
     }
 }
 
-impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, MB> {
+impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R, MB, A> {
     /// Turns on TCP SYN cookies with `key`, which needs its own 32 fresh
     /// random octets, as each field of [`Secrets`]. By default they are off.
     ///
@@ -112,7 +120,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
     /// Lets the network's UDP sockets acquire the interface's IPv4 address
     /// ([`Net::start_bootstrap`]), as a DHCP client's does. By default they
     /// may not.
-    pub const fn acquiring(self) -> Builder<true, R, MB> {
+    pub fn acquiring(self) -> Builder<true, R, MB, A> {
         self.with_types()
     }
 
@@ -134,20 +142,67 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
     /// runs), or the IP MTU is below 68 octets,
     /// [`build`](Self::build) answers [`BuildError::Device`]. The stack holds the
     /// arenas inline, so their sizes are part of the network's type.
-    pub const fn ip_arenas<const R2: usize, const MB2: usize>(self) -> Builder<ACQUIRE, R2, MB2> {
+    pub fn ip_arenas<const R2: usize, const MB2: usize>(self) -> Builder<ACQUIRE, R2, MB2, A> {
         self.with_types()
     }
 
-    /// The same settings for a network of another type.
-    const fn with_types<const A2: bool, const R2: usize, const MB2: usize>(
-        self,
-    ) -> Builder<A2, R2, MB2> {
+    /// Takes the network's memory from `allocator`, and gives it back to it
+    /// when the network is dropped. By default it is the global allocator.
+    ///
+    /// Each block of memory holds a clone of `allocator`, so hand in a
+    /// reference to one that is large or has state of its own.
+    ///
+    /// ```
+    /// use std::alloc::System;
+    ///
+    /// use fictionet_net::phy::{Loopback, Medium};
+    /// use fictionet_net::time::Instant;
+    /// use fictionet_net::wire::HardwareAddress;
+    /// use fictionet_net::error::BuildError;
+    /// use fictionet_net::{Limits, Net, OwnedNet, Secrets};
+    ///
+    /// # let secrets = Secrets {
+    /// #     tcp_sequence_numbers: [1; 32],
+    /// #     tcp_ports: [2; 32],
+    /// #     udp_ports: [3; 32],
+    /// #     ipv4_identifications: [4; 32],
+    /// #     neighbor_times: [5; 32],
+    /// #     duplicate_address_nonces: [6; 32],
+    /// # };
+    /// let mut device = Loopback::new(Medium::Ip);
+    /// let made = Net::builder(HardwareAddress::Ip, secrets, Limits::new())
+    ///     .allocator(System)
+    ///     .build(&mut device, Instant::ZERO);
+    /// let net: OwnedNet<System> = match made {
+    ///     Ok(net) => net,
+    ///     Err(BuildError::Allocation) => panic!("out of memory"),
+    ///     Err(e) => return Err(e),
+    /// };
+    /// # drop(net);
+    /// # Ok::<(), BuildError>(())
+    /// ```
+    pub fn allocator<A2: Allocator + Clone>(self, allocator: A2) -> Builder<ACQUIRE, R, MB, A2> {
         Builder {
             hardware: self.hardware,
             secrets: self.secrets,
             limits: self.limits,
             cookie_key: self.cookie_key,
             receive_limit: self.receive_limit,
+            allocator,
+        }
+    }
+
+    /// The same settings for a network of another type.
+    fn with_types<const A2: bool, const R2: usize, const MB2: usize>(
+        self,
+    ) -> Builder<A2, R2, MB2, A> {
+        Builder {
+            hardware: self.hardware,
+            secrets: self.secrets,
+            limits: self.limits,
+            cookie_key: self.cookie_key,
+            receive_limit: self.receive_limit,
+            allocator: self.allocator,
         }
     }
 
@@ -178,23 +233,40 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
         }
     }
 
-    /// The network on `device`, at `now`, on memory it allocates now and
-    /// never after.
+    /// The network on `device`, at `now`, on memory it takes from the
+    /// allocator now and never after.
     ///
     /// # Errors
     ///
     /// `Device` for a device the stack refuses, as one whose IP MTU is below
-    /// 68 octets, `Layout` for limits with no layout, and `ArenasRefused`
-    /// when the allocator gives no room for the arenas.
-    #[cfg(feature = "alloc")]
+    /// 68 octets, `Layout` for limits with no layout, and `Allocation` when
+    /// the allocator refuses a request: everything it granted has gone back
+    /// to it then.
     pub fn build<D: Device + ?Sized>(
         self,
         device: &mut D,
         now: Instant,
-    ) -> Result<Net<OwnedTcp, OwnedUdp<ACQUIRE>, R, MB>, BuildError> {
+    ) -> Result<Owned<ACQUIRE, R, MB, A>, BuildError>
+    where
+        A: Allocator + Clone,
+    {
+        let mut heap = HeapOf(self.allocator.clone());
+        self.build_on(&mut heap, device, now)
+    }
+
+    /// [`Self::build`] with its memory from `heap`.
+    fn build_on<D: Device + ?Sized, H: Heap<A>>(
+        self,
+        heap: &mut H,
+        device: &mut D,
+        now: Instant,
+    ) -> Result<Owned<ACQUIRE, R, MB, A>, BuildError>
+    where
+        A: Allocator,
+    {
         let limits = self.limits.config();
         let (on, keys) = self.interface(device, now)?;
-        let sockets = owned_on(&limits, keys)?;
+        let sockets = owned_on(heap, &limits, keys)?;
         Ok(Net { iface: on, sockets })
     }
 

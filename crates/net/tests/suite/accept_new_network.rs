@@ -178,7 +178,7 @@ fn one_arena<const R: usize, const MB: usize>(
             });
         }
         // The allocator has no such room.
-        Err(BuildError::ArenasRefused) => {
+        Err(BuildError::Allocation) => {
             assert!(serves && valid && fits && u.payload_bytes > 1 << 40 && u.sockets != 0);
             return hit("no room");
         }

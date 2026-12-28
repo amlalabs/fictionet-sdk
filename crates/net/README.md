@@ -21,7 +21,9 @@ beside the router and the protocols.
   use. Draw each on its own from a secure random source, new for each machine.
 - **Memory.** `Limits` says how many sockets there are and how large their
   buffers. `Net::builder(hardware, secrets, limits).build(..)` allocates them
-  once. `.build_in(..)` takes memory you declare with `net_storage!`. Nothing is
+  once, from the global allocator or from the one you give to `.allocator(..)`.
+  A refused request is an error, and what was granted goes back.
+  `.build_in(..)` takes memory you declare with `net_storage!`. Nothing is
   allocated after that, and no table grows. That `build` makes the network you
   asked for is proved; for `build_in` it is tested
   ([heap or declared memory](https://github.com/amlalabs/fictionet-sdk/blob/main/docs/proofs.md#heap-or-declared-memory)).
@@ -62,7 +64,7 @@ Run one with `cargo run -p fictionet-net --example tcp_echo`.
 | Feature | Default | What it does |
 |---|---|---|
 | `std` | yes | Uses the standard library. Turns on `alloc`. |
-| `alloc` | yes | Adds `Builder::build`. |
+| `alloc` | yes | Uses the global allocator when you give no allocator, and adds `clone` for a network and `phy::Loopback`. |
 | `socket-tcp-cubic` | yes | Adds CUBIC beside Reno. |
 | `small` | no | Makes the code smaller. |
 

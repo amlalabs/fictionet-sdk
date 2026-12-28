@@ -24,7 +24,10 @@ pub enum BuildError {
     /// An arena given is shorter than [`Limits::layout`](crate::Limits::layout)
     /// says.
     TooSmall(Arena),
-    /// The stack refused its arenas, or the allocator gave no room for them.
+    /// The allocator refused a request for memory. What it had granted for
+    /// the network before has gone back to it.
+    Allocation,
+    /// The stack refused its arenas.
     ArenasRefused,
     /// The device and the hardware address do not make an interface. One of:
     ///
@@ -45,6 +48,7 @@ impl From<InitError> for BuildError {
         match e {
             InitError::Layout(e) => Self::Layout(e),
             InitError::TooSmall { arena, .. } => Self::TooSmall(arena),
+            InitError::Allocation => Self::Allocation,
             InitError::Refused => Self::ArenasRefused,
         }
     }

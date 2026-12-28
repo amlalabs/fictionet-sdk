@@ -24,7 +24,7 @@
 pub mod arenas;
 mod build;
 pub mod fixed;
-#[cfg(feature = "alloc")]
+pub mod heap;
 pub mod owned;
 pub mod types;
 
@@ -34,7 +34,7 @@ use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
 pub use arenas::InitError;
 pub use build::SetKeys;
 pub use fixed::set_on;
-#[cfg(feature = "alloc")]
+pub use heap::{Heap, HeapOf};
 pub use owned::owned_on;
 pub use types::{Config, RouteTableFull};
 

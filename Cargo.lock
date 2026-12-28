@@ -1214,6 +1214,7 @@ dependencies = [
 name = "fictionet-net"
 version = "0.1.0"
 dependencies = [
+ "fictionet-block",
  "fictionet-codec",
  "fictionet-core",
  "fictionet-engine-dhcp",

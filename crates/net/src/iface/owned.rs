@@ -1,8 +1,10 @@
-//! The socket set on memory it owns: one vector per row's buffer, table
-//! and queue, made at construction, for programs with an allocator.
+//! The socket set on memory it owns: one block for each row's buffer, table
+//! and queue, made at construction.
 
-use alloc::vec::Vec;
+use core::alloc::Allocator;
+use core::marker::PhantomData;
 
+use fictionet_block::{Block, Filling};
 use fictionet_layer_tcp::{Conn, NO_RESET, Owed, Run, flight_runs_for};
 use fictionet_layer_udp::{Addresses as UdpAddresses, Bootstrap, Meta, Queue};
 use fictionet_stack::sockets::{
@@ -11,33 +13,35 @@ use fictionet_stack::sockets::{
 
 use super::arenas::InitError;
 use super::build::{SetKeys, SetMemory, set_of, unbound};
+use super::heap::{Heap, with};
+use crate::memory::DefaultAllocator;
 
 /// A TCP row on owned buffers and tables.
-pub type OwnedTcpRow = Conn<Vec<u8>, Vec<Run>>;
+pub type OwnedTcpRow<A> = Conn<Block<u8, A>, Block<Run, A>>;
 /// A UDP row on owned queues.
-pub type OwnedUdpRow = fictionet_layer_udp::Socket<Vec<Meta>, Vec<u8>>;
+pub type OwnedUdpRow<A> = fictionet_layer_udp::Socket<Block<Meta, A>, Block<u8, A>>;
 
-/// TCP memory the set owns.
-pub struct OwnedTcp;
+/// TCP memory the set owns, from the allocator `A`.
+pub struct OwnedTcp<A = DefaultAllocator>(PhantomData<A>);
 
-impl fictionet_layer_tcp::Memory for OwnedTcp {
-    type Buffer = Vec<u8>;
-    type Runs = Vec<Run>;
-    type Rows = Vec<OwnedTcpRow>;
-    type Owed = Vec<Owed>;
+impl<A: Allocator> fictionet_layer_tcp::Memory for OwnedTcp<A> {
+    type Buffer = Block<u8, A>;
+    type Runs = Block<Run, A>;
+    type Rows = Block<OwnedTcpRow<A>, A>;
+    type Owed = Block<Owed, A>;
 }
 
-impl TcpMemory for OwnedTcp {
-    type Entries = Vec<TcpEntry>;
+impl<A: Allocator> TcpMemory for OwnedTcp<A> {
+    type Entries = Block<TcpEntry, A>;
 }
 
-/// UDP memory the set owns.
-pub struct OwnedUdp<const ACQUIRE: bool>;
+/// UDP memory the set owns, from the allocator `A`.
+pub struct OwnedUdp<const ACQUIRE: bool, A = DefaultAllocator>(PhantomData<A>);
 
-impl<const ACQUIRE: bool> fictionet_layer_udp::Memory for OwnedUdp<ACQUIRE> {
-    type Meta = Vec<Meta>;
-    type Payload = Vec<u8>;
-    type Rows = Vec<OwnedUdpRow>;
+impl<const ACQUIRE: bool, A: Allocator> fictionet_layer_udp::Memory for OwnedUdp<ACQUIRE, A> {
+    type Meta = Block<Meta, A>;
+    type Payload = Block<u8, A>;
+    type Rows = Block<OwnedUdpRow<A>, A>;
     type Addresses = UdpAddresses;
     const BOOTSTRAP: Bootstrap = if ACQUIRE {
         Bootstrap::Acquiring
@@ -46,126 +50,160 @@ impl<const ACQUIRE: bool> fictionet_layer_udp::Memory for OwnedUdp<ACQUIRE> {
     };
 }
 
-impl<const ACQUIRE: bool> UdpMemory for OwnedUdp<ACQUIRE> {
-    type Entries = Vec<UdpEntry>;
+impl<const ACQUIRE: bool, A: Allocator> UdpMemory for OwnedUdp<ACQUIRE, A> {
+    type Entries = Block<UdpEntry, A>;
 
     fn set_addresses(held: &mut UdpAddresses, addresses: UdpAddresses) {
         *held = addresses;
     }
 }
 
-/// An empty vector with room for `n` values, or `None` when the allocator
-/// gives none.
-fn room<T>(n: usize) -> Option<Vec<T>> {
-    let mut v = Vec::new();
-    match v.try_reserve_exact(n) {
-        Ok(()) => Some(v),
-        Err(_) => None,
-    }
-}
-
-/// `n` places of `value`, or `None` when the allocator gives no room for
-/// them.
-fn places<T: Clone>(n: usize, value: T) -> Option<Vec<T>> {
-    let Some(mut v) = room(n) else { return None };
-    v.resize(n, value);
-    Some(v)
-}
-
-/// A closed row on its own buffers and run tables, or `None` when the
-/// allocator gives no room for them.
-fn tcp_row(cfg: &fictionet_layer_tcp::Config) -> Option<OwnedTcpRow> {
-    let Some(rx) = places(cfg.receive_bytes, 0) else {
+/// A closed row on its own buffers and run tables, or `None` when one is
+/// refused.
+fn tcp_row<A: Allocator, H: Heap<A>>(
+    heap: &mut H,
+    cfg: &fictionet_layer_tcp::Config,
+) -> Option<OwnedTcpRow<A>> {
+    let Some(rx) = heap.places(cfg.receive_bytes, 0) else {
         return None;
     };
-    let Some(tx) = places(cfg.send_bytes, 0) else {
+    let tx = heap.places(cfg.send_bytes, 0);
+    let Some(row) = with(heap, rx, tx) else {
         return None;
     };
-    let Some(early) = places(cfg.early_runs, Run::EMPTY) else {
+    let early = heap.places(cfg.early_runs, Run::EMPTY);
+    let Some(row) = with(heap, row, early) else {
         return None;
     };
-    let Some(sacked) = places(cfg.runs, Run::EMPTY) else {
+    let sacked = heap.places(cfg.runs, Run::EMPTY);
+    let Some(row) = with(heap, row, sacked) else {
         return None;
     };
-    let Some(flights) = places(flight_runs_for(cfg.send_bytes), Run::EMPTY) else {
+    let flights = heap.places(flight_runs_for(cfg.send_bytes), Run::EMPTY);
+    let Some(((((rx, tx), early), sacked), flights)) = with(heap, row, flights) else {
         return None;
     };
     Some(Conn::closed_with_flight(rx, tx, early, sacked, flights))
 }
 
-/// `cfg.connections` closed rows, or `None` when the allocator gives no room
-/// for them.
-fn tcp_rows(cfg: &fictionet_layer_tcp::Config) -> Option<Vec<OwnedTcpRow>> {
-    let Some(mut rows) = room(cfg.connections) else {
-        return None;
-    };
+/// `cfg.connections` closed rows, or `None` when memory for them is refused.
+fn tcp_rows<A: Allocator, H: Heap<A>>(
+    heap: &mut H,
+    cfg: &fictionet_layer_tcp::Config,
+) -> Option<Block<OwnedTcpRow<A>, A>> {
+    let rows = heap.room(cfg.connections);
+    fill_tcp_rows(heap, rows, cfg)
+}
+
+/// `rows` filled with closed rows, or `None` when it or memory for a row was
+/// refused.
+fn fill_tcp_rows<A: Allocator, H: Heap<A>>(
+    heap: &mut H,
+    rows: Option<Filling<OwnedTcpRow<A>, A>>,
+    cfg: &fictionet_layer_tcp::Config,
+) -> Option<Block<OwnedTcpRow<A>, A>> {
+    let Some(mut rows) = rows else { return None };
     while rows.len() < cfg.connections {
-        let Some(row) = tcp_row(cfg) else { break };
-        rows.push(row);
+        let Some(row) = tcp_row(heap, cfg) else { break };
+        _ = rows.push(row);
     }
-    if rows.len() == cfg.connections {
-        Some(rows)
-    } else {
-        None
+    match rows.full() {
+        Ok(rows) => Some(rows),
+        Err(rows) => {
+            heap.give_back(rows);
+            None
+        }
     }
 }
 
-/// An empty queue on its own entries and octets, or `None` when the
-/// allocator gives no room for them.
-fn queue(cfg: &fictionet_layer_udp::Config) -> Option<Queue<Vec<Meta>, Vec<u8>>> {
-    let Some(entries) = places(cfg.entries, Meta::EMPTY) else {
+/// An empty queue on its own entries and octets, or `None` when one is
+/// refused.
+fn queue<A: Allocator, H: Heap<A>>(
+    heap: &mut H,
+    cfg: &fictionet_layer_udp::Config,
+) -> Option<Queue<Block<Meta, A>, Block<u8, A>>> {
+    let Some(entries) = heap.places(cfg.entries, Meta::EMPTY) else {
         return None;
     };
-    let Some(payload) = places(cfg.payload_bytes, 0) else {
+    let payload = heap.places(cfg.payload_bytes, 0);
+    let Some((entries, payload)) = with(heap, entries, payload) else {
         return None;
     };
     Some(Queue::new(entries, payload))
 }
 
-/// An unbound row on its own two queues, or `None` when the allocator gives
-/// no room for them.
-fn udp_row(cfg: &fictionet_layer_udp::Config) -> Option<OwnedUdpRow> {
-    let Some(rx) = queue(cfg) else { return None };
-    let Some(tx) = queue(cfg) else { return None };
+/// An unbound row on its own two queues, or `None` when memory for them is
+/// refused.
+fn udp_row<A: Allocator, H: Heap<A>>(
+    heap: &mut H,
+    cfg: &fictionet_layer_udp::Config,
+) -> Option<OwnedUdpRow<A>> {
+    let Some(rx) = queue(heap, cfg) else {
+        return None;
+    };
+    let tx = queue(heap, cfg);
+    let Some((rx, tx)) = with(heap, rx, tx) else {
+        return None;
+    };
     Some(unbound(rx, tx))
 }
 
-/// `cfg.sockets` unbound rows, or `None` when the allocator gives no room for
-/// them.
-fn udp_rows(cfg: &fictionet_layer_udp::Config) -> Option<Vec<OwnedUdpRow>> {
-    let Some(mut rows) = room(cfg.sockets) else {
-        return None;
-    };
+/// `cfg.sockets` unbound rows, or `None` when memory for them is refused.
+fn udp_rows<A: Allocator, H: Heap<A>>(
+    heap: &mut H,
+    cfg: &fictionet_layer_udp::Config,
+) -> Option<Block<OwnedUdpRow<A>, A>> {
+    let rows = heap.room(cfg.sockets);
+    fill_udp_rows(heap, rows, cfg)
+}
+
+/// `rows` filled with unbound rows, or `None` when it or memory for a row was
+/// refused.
+fn fill_udp_rows<A: Allocator, H: Heap<A>>(
+    heap: &mut H,
+    rows: Option<Filling<OwnedUdpRow<A>, A>>,
+    cfg: &fictionet_layer_udp::Config,
+) -> Option<Block<OwnedUdpRow<A>, A>> {
+    let Some(mut rows) = rows else { return None };
     while rows.len() < cfg.sockets {
-        let Some(row) = udp_row(cfg) else { break };
-        rows.push(row);
+        let Some(row) = udp_row(heap, cfg) else { break };
+        _ = rows.push(row);
     }
-    if rows.len() == cfg.sockets {
-        Some(rows)
-    } else {
-        None
+    match rows.full() {
+        Ok(rows) => Some(rows),
+        Err(rows) => {
+            heap.give_back(rows);
+            None
+        }
     }
 }
 
 /// Everything a socket set for `cfg` holds, `need` its layout, or `None` when
-/// the allocator gives no room for it.
-fn set_memory<const ACQUIRE: bool>(
+/// memory for it is refused.
+fn set_memory<const ACQUIRE: bool, A: Allocator, H: Heap<A>>(
+    heap: &mut H,
     cfg: &SocketConfig,
     need: &SocketLayout,
-) -> Option<SetMemory<OwnedTcp, OwnedUdp<ACQUIRE>>> {
-    let Some(tcp_rows) = tcp_rows(&cfg.tcp) else {
+) -> Option<SetMemory<OwnedTcp<A>, OwnedUdp<ACQUIRE, A>>> {
+    let Some(tcp_rows) = tcp_rows(heap, &cfg.tcp) else {
         return None;
     };
-    let Some(tcp_owed) = places(cfg.tcp.resets, NO_RESET) else {
+    let tcp_owed = heap.places(cfg.tcp.resets, NO_RESET);
+    let Some(tcp) = with(heap, tcp_rows, tcp_owed) else {
         return None;
     };
-    let Some(tcp_entries) = places(need.tcp_entries, TcpEntry::EMPTY) else {
+    let tcp_entries = heap.places(need.tcp_entries, TcpEntry::EMPTY);
+    let Some(tcp) = with(heap, tcp, tcp_entries) else {
         return None;
     };
-    let Some(udp_rows) = udp_rows(&cfg.udp) else {
+    let udp_rows = udp_rows(heap, &cfg.udp);
+    let Some(both) = with(heap, tcp, udp_rows) else {
         return None;
     };
-    let Some(udp_entries) = places(need.udp_entries, UdpEntry::EMPTY) else {
+    let udp_entries = heap.places(need.udp_entries, UdpEntry::EMPTY);
+    let Some(((((tcp_rows, tcp_owed), tcp_entries), udp_rows), udp_entries)) =
+        with(heap, both, udp_entries)
+    else {
         return None;
     };
     Some(SetMemory {
@@ -178,26 +216,30 @@ fn set_memory<const ACQUIRE: bool>(
     })
 }
 
-/// A socket set for `cfg` on memory it owns; its UDP sockets may acquire the
-/// interface's IPv4 address when `ACQUIRE`.
+/// A socket set for `cfg` on memory from `heap`; its UDP sockets may acquire
+/// the interface's IPv4 address when `ACQUIRE`.
 ///
 /// # Errors
 ///
-/// `Layout` for a configuration with none, `Refused` when the allocator
-/// gives no room for the arenas or a layer refuses them.
-pub fn owned_on<const ACQUIRE: bool>(
+/// `Layout` for a configuration with none, `Allocation` when memory is
+/// refused, and `Refused` when a layer refuses its arenas.
+pub fn owned_on<const ACQUIRE: bool, A: Allocator, H: Heap<A>>(
+    heap: &mut H,
     cfg: &SocketConfig,
     keys: SetKeys,
-) -> Result<SocketSet<OwnedTcp, OwnedUdp<ACQUIRE>>, InitError> {
+) -> Result<SocketSet<OwnedTcp<A>, OwnedUdp<ACQUIRE, A>>, InitError> {
     let need = match socket_layout(cfg) {
         Ok(need) => need,
         Err(e) => return Err(InitError::Layout(e)),
     };
-    match set_memory(cfg, &need) {
+    match set_memory(heap, cfg, &need) {
         Some(memory) => match set_of(cfg, memory, keys) {
             Some(set) => Ok(set),
             None => Err(InitError::Refused),
         },
-        None => Err(InitError::Refused),
+        None => Err(InitError::Allocation),
     }
 }
+
+#[cfg(all(test, feature = "std"))]
+mod tests;

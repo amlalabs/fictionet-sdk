@@ -40,8 +40,6 @@ use crate::error::{
     AcceptError, AddressRefused, BindError, BootstrapError, ConnectError, GroupError,
     HardwareAddrRefused, InvalidHandle, ListenError, RouteTableFull, UdpSendError,
 };
-#[cfg(feature = "alloc")]
-use crate::memory::{OwnedTcp, OwnedUdp};
 use crate::phy::Device;
 use crate::socket::LocalEndpoint;
 use crate::socket::tcp::TcpOptions;
@@ -51,7 +49,10 @@ use crate::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::{
     PollIngressSingleResult, PollResult, Route,
     iface::InterfaceOf,
-    memory::{BorrowTcp, BorrowUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY},
+    memory::{
+        BorrowTcp, BorrowUdp, DefaultAllocator, OwnedTcp, OwnedUdp, STANDARD_MESSAGES,
+        STANDARD_REASSEMBLY,
+    },
 };
 
 /// The interface and every socket: one network. It owns the sockets; the
@@ -89,16 +90,14 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> core::fmt::D
     }
 }
 
-/// A network on memory it owns: [`Builder::build`].
-#[cfg(feature = "alloc")]
-pub type OwnedNet = Net<OwnedTcp, OwnedUdp<false>>;
+/// A network on memory it owns, from the allocator `A`: [`Builder::build`].
+pub type OwnedNet<A = DefaultAllocator> = Net<OwnedTcp<A>, OwnedUdp<false, A>>;
 /// A network on memory borrowed for `'a`: [`Builder::build_in`].
 pub type BorrowedNet<'a> = Net<BorrowTcp<'a>, BorrowUdp<'a, false>>;
 /// A network on memory it owns whose UDP sockets may acquire the
 /// interface's IPv4 address: [`Builder::acquiring`], then
 /// [`Builder::build`].
-#[cfg(feature = "alloc")]
-pub type AcquiringOwnedNet = Net<OwnedTcp, OwnedUdp<true>>;
+pub type AcquiringOwnedNet<A = DefaultAllocator> = Net<OwnedTcp<A>, OwnedUdp<true, A>>;
 /// A network on memory borrowed for `'a` whose UDP sockets may acquire the
 /// interface's IPv4 address: [`Builder::acquiring`], then
 /// [`Builder::build_in`].

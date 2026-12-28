@@ -1,5 +1,6 @@
 #![no_std]
 #![forbid(unsafe_code)]
+#![cfg_attr(fictionet_model, feature(allocator_api))]
 //! A TCP/IP stack for programs that own their memory, clock and
 //! randomness, as lwIP's `NO_SYS` users do.
 //!
@@ -85,7 +86,9 @@
 //! [`Secrets`], each drawn by the program from its platform's randomness,
 //! and its [`Limits`]: how many sockets and how large their buffers. The
 //! [`Builder`] takes the optional settings and makes the network:
-//! `.build(..)` allocates the memory once; `.build_in(..)` takes memory the program hands in, which
+//! `.build(..)` takes the memory once from an allocator, the global one or
+//! the one given to [`.allocator(..)`](Builder::allocator), and gives an error
+//! when it is refused; `.build_in(..)` takes memory the program hands in, which
 //! [`net_storage!`](crate::net_storage) declares. Nothing is allocated
 //! after, and no table grows.
 //!
@@ -125,7 +128,12 @@
 //! moment, open connections included. The two are separate: nothing done to
 //! one changes the other, and the same calls give the same results on both.
 //! A handle made before the copy names the same socket in each. The clone
-//! allocates memory of its own.
+//! has memory of its own, from a clone of the allocator.
+//!
+//! `clone` is the one call that can end the program when memory runs out: it
+//! has no way to return an error, and then calls
+//! [`handle_alloc_error`](alloc::alloc::handle_alloc_error), as the `clone`
+//! of a `Vec` does. It needs the feature `alloc`.
 //!
 //! - **Handles.** A handle has `clone` as well, so that each copy of the
 //!   network has its own handle: the clone names the same socket. Two clones
@@ -311,9 +319,7 @@ pub mod wire;
 pub use fictionet_stack::iface::{PollIngressSingleResult, PollResult};
 pub use iface::types::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route, RouteList};
 pub use net::{
-    AcquiringBorrowedNet, BootstrapSocket, BorrowedNet, BoundUdp, Builder, Error, Limits, Listener,
-    Net, Secrets, Socket, SocketError, Tcp, TcpListener, TcpSocket, TcpStream, Udp, UdpMetadata,
-    UdpSocket, UdpTable,
+    AcquiringBorrowedNet, AcquiringOwnedNet, BootstrapSocket, BorrowedNet, BoundUdp, Builder,
+    Error, Limits, Listener, Net, OwnedNet, Secrets, Socket, SocketError, Tcp, TcpListener,
+    TcpSocket, TcpStream, Udp, UdpMetadata, UdpSocket, UdpTable,
 };
-#[cfg(feature = "alloc")]
-pub use net::{AcquiringOwnedNet, OwnedNet};

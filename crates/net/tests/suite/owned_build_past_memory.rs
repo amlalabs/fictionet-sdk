@@ -30,8 +30,8 @@ fn an_owned_build_past_memory_answers_an_error() {
     let built = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits)
         .build(&mut device, Instant::ZERO);
     assert!(
-        matches!(built, Err(BuildError::ArenasRefused)),
-        "the build did not answer ArenasRefused"
+        matches!(built, Err(BuildError::Allocation)),
+        "the build did not answer Allocation"
     );
 }
 
@@ -70,10 +70,7 @@ fn every_limit_past_memory_is_refused() {
         ] {
             let answer = built(limits, Medium::Ip, 1500);
             assert!(
-                matches!(
-                    answer,
-                    Err(BuildError::Layout(_) | BuildError::ArenasRefused)
-                ),
+                matches!(answer, Err(BuildError::Layout(_) | BuildError::Allocation)),
                 "{limits:?}: {answer:?}"
             );
         }
