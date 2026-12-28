@@ -418,7 +418,9 @@ lies before the highest right edge the peer has offered. Retransmissions of
 octets before the edge pass as any octet before it. Keep-alives, window
 probes (both `keepAliveForm`) and resets are exempt as in `DataWindowOk`.
 Before the peer offered any window there is no edge, and `DataWindowOk` alone
-governs (data only on a SYN). -/
+governs (data only on a SYN). A FIN sent then (CLOSE in SYN-RECEIVED) lies at
+the first edge when the ACK of our SYN offers a zero window: the retransmission
+timer sends it again there (RFC 6298 (5.4)), at SND.UNA. -/
 def OfferedEdgeOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
   if keepAliveForm (sndState a p) s then True else
   s.header.flags.rst = false →
@@ -426,7 +428,9 @@ def OfferedEdgeOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
   | none => True
   | some e =>
     (∀ i < s.data.length, lt32 (s.firstDataSeq + UInt32.ofNat i) e = true) ∧
-    (s.header.flags.fin = true → peerAckWindow a p ≠ none → lt32 (finSeqOf s) e = true)
+    (s.header.flags.fin = true → peerAckWindow a p ≠ none →
+      lt32 (finSeqOf s) e = true ∨
+        (finSeqOf s = (sndState a p).una ∧ adoptedZero a p = true ∧ finSends a p ≠ []))
 
 /- RFC 9293 §3.4, verbatim:
 

@@ -25,6 +25,8 @@ below offers ten octets, the right edge 1011.
 * `fin_before_any_window_is_set`: after a CLOSE in SYN-RECEIVED an ACK of
   nothing new can offer an edge and set no window. That edge does not bound
   the FIN.
+* `fin_again_at_the_first_edge`: when the ACK of our SYN offers a zero window,
+  that FIN lies at the edge and may go again.
 -/
 
 namespace TcpProtoSpec.FinWindowWitnesses
@@ -220,6 +222,21 @@ theorem fin_before_any_window_is_set :
     lt32 (finSeqOf (finAlone 1012 1001).seg) 1000 = false ∧
     adoptedZero agreed closedEarly = false ∧
     OfferedEdgeOk agreed closedEarly (finAlone 1012 1001).seg := by
+  decide +kernel
+
+/-- The same CLOSE in SYN-RECEIVED; then the peer acknowledges our SYN alone
+and offers a zero window. -/
+def closedAtTheEdge : List Event :=
+  closedEarly.take 3 ++ [.received (rx 13 (wire rp lp 5001 1001 16 0 [] []) [] 5001)]
+
+/-- The FIN at 1001 lies at the first edge the peer offers. The retransmission
+timer sends it again (RFC 6298 (5.4)). -/
+theorem fin_again_at_the_first_edge :
+    peerAckWindow agreed closedAtTheEdge = some (1001, 0) ∧
+    maxOfferedEdge agreed closedAtTheEdge = some 1001 ∧
+    finSends agreed closedAtTheEdge = [false] ∧
+    DataWindowOk agreed closedAtTheEdge (finAlone 1012 1001).seg ∧
+    OfferedEdgeOk agreed closedAtTheEdge (finAlone 1012 1001).seg := by
   decide +kernel
 
 end TcpProtoSpec.FinWindowWitnesses
