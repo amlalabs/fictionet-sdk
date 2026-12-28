@@ -1673,12 +1673,19 @@ impl Monitor {
             // Its first SYN met the peer's on the way out of the link: the
             // SYN,ACK names the SYN it heard (1413000000354).
             side.heard_end = Some(t.ack);
-        } else if solicited && side.heard_end != Some(t.ack) && side.syn_ack != Some(t.ack) {
+        } else if solicited
+            && side.heard_end != Some(t.ack)
+            && side.heard_first != Some(t.ack)
+            && side.syn_ack != Some(t.ack)
+        {
             // The same ISN answering another SYN it heard (a listener back
             // in LISTEN whose ISN clock had not moved, 12003894): RCV.NXT
             // is this SYN,ACK's ACK, and the ACKs before it were another
-            // connection's.
+            // connection's. A SYN,ACK for the SYN that set RCV.NXT takes
+            // nothing back: a FIN may have come before it left
+            // (500100031135, a simultaneous open).
             side.heard_end = Some(t.ack);
+            side.heard_first = Some(t.ack);
             side.ooo.clear();
             side.last_ack = None;
             // So were the options of the SYN,ACKs before it.
@@ -4198,6 +4205,51 @@ mod tests {
         let rules: Vec<_> = monitor.violations.iter().map(|v| v.rule).collect();
         assert!(!rules.contains(&"ack-unsent"), "{rules:?}");
         assert!(!rules.contains(&"ack-backward"), "{rules:?}");
+    }
+
+    #[test]
+    fn a_syn_ack_after_the_fin_it_crossed_takes_nothing_back() {
+        // 500100031135 (ours>linux): a simultaneous open; the peer's FIN
+        // reached the side before the side's own SYN,ACK left its queue. The
+        // SYN,ACK names the SYN heard, and the ACK after it the FIN.
+        let (syn, ip) = syn_packet();
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip.clone()
+        };
+        let rules = |ack: u32| {
+            let theirs = |seq: u32, ack: u32, flags: u8| Tcp {
+                sport: syn.dport,
+                dport: syn.sport,
+                seq,
+                ack,
+                flags,
+                ..syn.clone()
+            };
+            let fin = Tcp {
+                seq: syn.seq + 1,
+                ack: 501,
+                flags: flag::FIN | flag::ACK,
+                ..syn.clone()
+            };
+            let mut monitor = Monitor::default();
+            monitor.sent_tcp(0, Direction::In, &back, &theirs(500, 0, flag::SYN));
+            monitor.delivered(10, &ip, &syn);
+            monitor.delivered(20, &ip, &fin);
+            let syn_ack = theirs(500, syn.seq + 1, flag::SYN | flag::ACK);
+            monitor.sent_tcp(30, Direction::In, &back, &syn_ack);
+            monitor.sent_tcp(40, Direction::In, &back, &theirs(501, ack, flag::ACK));
+            monitor
+                .violations
+                .iter()
+                .map(|v| v.rule)
+                .collect::<Vec<_>>()
+        };
+        let whole = rules(syn.seq + 2);
+        assert!(!whole.contains(&"ack-unsent"), "{whole:?}");
+        let past = rules(syn.seq + 3);
+        assert!(past.contains(&"ack-unsent"), "{past:?}");
     }
 
     #[test]
