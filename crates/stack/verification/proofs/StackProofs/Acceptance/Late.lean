@@ -18,7 +18,7 @@ Neighbor Discovery's timers run out (RFC 4861 10, RFC 4862 5.4), and the first R
   from the last time it was sent or put off, or the last ACK of new data (RFC 6298 5), unless R2 was reached before
   it could (RFC 9293 3.8.3 (c));
 * a zero window is probed when it has stood for the retransmission timeout (RFC 9293 3.8.6.1,
-  SHLD-29), and data that waits for a larger window goes when the override timeout, a second at
+  SHLD-29), and again when the interval between probes is over (SHLD-30), and data that waits for a larger window goes when the override timeout, a second at
   most, has passed since a segment came or a poll left it waiting (3.8.6.2.1);
 * TIME-WAIT ends after two MSL (3.6.1), and a connection that was not the first to close ends when
   its FIN is acknowledged (3.10.7.4);
@@ -67,17 +67,23 @@ def Waits (a : Agreed) (log : TcpEntries) : Prop :=
   established a (proj log) = true ∧ (sndState a (proj log)).una = (sndState a (proj log)).nxt ∧
     (0 < queued a log ∨ ((log.any fun | .user _ .close => true | _ => false) = true ∧ ourFinSeq (proj log) = none))
 
-/-- When the next window probe is due by its interval, if two have gone since the window closed: twice the last
-interval after the last one ("SHOULD increase exponentially the interval between successive probes", RFC 9293 3.8.6.1,
-SHLD-30). -/
-def spacedProbe (a : Agreed) (log : TcpEntries) : Nat :=
-  match zeroSince a (proj log) with
-  | none => 0
-  | some shut =>
-    match (((txs (proj log)).filter fun x => decide (shut ≤ x.t) &&
-        (!x.seg.data.isEmpty || (x.seg.header.flags.fin && !x.seg.header.flags.rst))).map (·.t)).reverse with
-    | last :: before :: _ => last + 2 * (last - before)
-    | _ => 0
+/-- When the window probes (`isWindowProbe`) went since the window closed (`zeroSinceEff`), the last one first. -/
+def probesSent (a : Agreed) (log : TcpEntries) : List Nat :=
+  ((prefixes log).filterMap fun pe => match pe.2 with
+    | .sent x _ => if isWindowProbe a pe.1 x.seg && (zeroSinceEff a (proj log)).any (fun shut => decide (shut ≤ x.t))
+        then some x.t else none
+    | _ => none).reverse
+
+/-- When the next window probe is due by its interval, if one has gone since the window closed: the retransmission timeout
+after the first, and then twice the last interval after the last one, at most the longest retransmission timeout ("SHOULD
+increase exponentially the interval between successive probes", RFC 9293 3.8.6.1, SHLD-30). -/
+def spacedProbe (a : Agreed) (log : TcpEntries) : Rat :=
+  match probesSent a log with
+  | [] => 0
+  | [last] => last + wholeRto tcpEndpointConfig.rto a log
+  | last :: before :: _ =>
+    let next : Rat := 2 * ((last - before : Nat) : Rat)
+    last + tcpEndpointConfig.rto.cap.elim next (min next)
 
 /-- When something last went, came or was asked on the connection. -/
 def lastMoved (log : TcpEntries) : Nat :=
