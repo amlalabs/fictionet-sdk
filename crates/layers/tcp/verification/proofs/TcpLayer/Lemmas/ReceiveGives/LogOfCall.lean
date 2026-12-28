@@ -88,7 +88,7 @@ variable {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {t
 include reads named
 
 /-- A connection that ended has events of its own; and only a segment, the last of them, reopens it. -/
-private theorem next_from_start {k : Nat} {b : Inc M} (before : (cs nm)[k]? = some b) (at_ : (cs nm)[k + 1]? = some z) :
+theorem next_from_start {k : Nat} {b : Inc M} (before : (cs nm)[k]? = some b) (at_ : (cs nm)[k + 1]? = some z) :
     ∃ front e, b.own = front ++ [e] ∧ (Still e → z.start.isReopened = false) := by
   obtain ⟨_, ⟨ended_, -, carried⟩, -⟩ := follows_at none _ k b z (reads.1 nm named).2.1 before at_
   rcases List.eq_nil_or_concat b.own with none_ | ⟨front, e, own⟩
@@ -140,21 +140,6 @@ private theorem grown (n m : Nat) :
       exact ⟨rfl, rfl⟩
     · rw [Nat.sub_eq_zero_of_le (by omega), List.take_zero]
       exact ⟨rfl, rfl⟩
-
-/-- Before the first event it is empty: the first connection takes nothing over, and a later one begins behind events of the one before. -/
-theorem log_zero : logTo (cs nm) k z 0 = [] := by
-  unfold logTo
-  split
-  · next first =>
-    cases k with
-    | zero => rw [(first_of_recReads (reads.1 nm named) at_).2, Nat.zero_sub, List.take_zero]; rfl
-    | succ k =>
-      obtain ⟨b, before⟩ : ∃ b, (cs nm)[k]? = some b :=
-        ⟨_, List.getElem?_eq_getElem (Nat.lt_of_succ_lt (List.getElem?_eq_some_iff.mp at_).1)⟩
-      obtain ⟨_, _, own, -⟩ := next_from_start reads named before at_
-      rw [next_at before, own, List.length_append, List.length_singleton] at first
-      omega
-  · rfl
 
 variable {before more after : List (Ev M)} (events : (subLog nm log).map Tagged.ev = before ++ (more ++ after))
 include events

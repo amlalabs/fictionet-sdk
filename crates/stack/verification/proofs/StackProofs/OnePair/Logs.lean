@@ -1,7 +1,6 @@
 import StackProofs.Acceptance.OnePair
 import StackProofs.Acceptance.WrongRuns
 import TcpLayer.Top.Calls.EndRules
-import TcpLayer.Lemmas.ReceiveGives.LogOfCall
 import TcpLayer.Top.Join.RecordOpened
 import TcpTwoEnds.ByCalls
 
@@ -74,7 +73,7 @@ theorem OnRecord.events_start (on : OnRecord o run e ran host) (c : Conn) : host
 
 /-- So the log of a connection is empty then. -/
 theorem OnRecord.log_start (on : OnRecord o run e ran host) (has : host.Has run.length c) : host.log c 0 = [] := by
-  have none_ := TcpLayerReceiveGives.log_zero on.reads has.1 has.2
+  have none_ := TcpTop.log_zero on.reads has.1 has.2
   rwa [← on.events_start c] at none_
 
 end
