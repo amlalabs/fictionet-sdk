@@ -27,15 +27,16 @@ structure ReadsThrough where
 def nativeReads : ReadsThrough where
   stream p _ read n stream := do
     let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-    let got ← read (mutRef _).derefInst view
+    let got ← read (sockets.calls.TcpCalls.Insts.CoreOpsDerefDeref (mutRef _).derefInst) view
     ok (got, back view)
   datagrams p _ _ bound read n socket := do
     let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-    let got ← read (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDeref _ (mutRef _).derefInst) view
+    let got ← read (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDeref _
+      (sockets.calls.UdpCalls.Insts.CoreOpsDerefDeref (mutRef _).derefInst)) view
     ok (got, back view)
   listener p _ read n listener := do
     let (view, back) ← fictionet_net.net.Net.listener_mut p.tcp p.udp n listener
-    let got ← read (mutRef _).derefInst (mutRef _).derefInst view
+    let got ← read (mutRef _).derefInst (sockets.calls.TcpCalls.Insts.CoreOpsDerefDeref (mutRef _).derefInst) view
     ok (got, back view)
 
 /-- The stack's answer as the program gets it, with what the call was lent as it was. -/

@@ -85,31 +85,31 @@ def nativeData : DataCalls where
     fictionet_net.net.view.Tcp.peek p.tcp (sharedRef _) view max
   tcpPeekSlice p n stream out := do
     let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-    let (answer, view, filled) ← fictionet_net.net.view.Tcp.peek_slice p.tcp (mutRef _) view out
+    let (answer, view, filled) ← fictionet_net.net.view.TcpTcpCalls.peek_slice p.tcp (mutRef _) view out
     ok (answer, back view, filled)
   consume p n stream count := do
     let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-    let (answer, view) ← fictionet_net.net.view.Tcp.consume p.tcp (mutRef _) view count
+    let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.consume p.tcp (mutRef _) view count
     ok (answer, back view)
   recv p n stream out := do
     let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-    let (answer, view, filled) ← fictionet_net.net.view.Tcp.recv p.tcp (mutRef _) view out
+    let (answer, view, filled) ← fictionet_net.net.view.TcpTcpCalls.recv p.tcp (mutRef _) view out
     ok (answer, back view, filled)
   recvWith p _ _ call n stream read := do
     let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-    let (answer, view) ← fictionet_net.net.view.Tcp.recv_with p.tcp (mutRef _) call view read
+    let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.recv_with p.tcp (mutRef _) call view read
     ok (answer, back view)
   send p n stream data := do
     let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-    let (answer, view) ← fictionet_net.net.view.Tcp.send p.tcp (mutRef _) view data
+    let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.send p.tcp (mutRef _) view data
     ok (answer, back view)
   tcpReserve p n stream := do
     let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-    let (answer, roomBack) ← fictionet_net.net.view.Tcp.reserve p.tcp (mutRef _) view
+    let (answer, roomBack) ← fictionet_net.net.view.TcpTcpCalls.reserve p.tcp (mutRef _) view
     ok (answer, fun written => back (roomBack (leftIn answer written)))
   tcpCommit p n stream count := do
     let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-    let (answer, view) ← fictionet_net.net.view.Tcp.commit p.tcp (mutRef _) view count
+    let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.commit p.tcp (mutRef _) view count
     ok (answer, back view)
   udpPeek p _ bound n socket := do
     let view ← fictionet_net.net.Net.udp p.tcp p.udp bound n socket
@@ -122,25 +122,23 @@ def nativeData : DataCalls where
     fictionet_net.net.view.Udp.peek_slice p.udp (sharedRef _) view out
   recvFrom p _ bound n socket out := do
     let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-    let (answer, view, filled) ← fictionet_net.net.view.Udp.recv_from p.udp
-      (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDerefMut _ (mutRef _)) view out
+    let (answer, view, filled) ← fictionet_net.net.view.UdpSocketsOnUdpCallsK.recv_from p.udp (mutRef _) view out
     ok (answer, back view, filled)
   recvFromWith p _ _ _ bound call n socket read := do
     let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-    let (answer, view) ← fictionet_net.net.view.Udp.recv_from_with p.udp
-      (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDerefMut _ (mutRef _)) call view read
+    let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsK.recv_from_with p.udp (mutRef _) call view read
     ok (answer, back view)
   sendTo p _ _ bound into n socket data to_ := do
     let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-    let (answer, view) ← fictionet_net.net.view.UdpSocketsOnSShared0InterfaceOf.send_to p.udp (mutRef _) into view data to_
+    let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.send_to p.udp (mutRef _) into view data to_
     ok (answer, back view)
   udpReserve p _ _ bound into n socket len to_ := do
     let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-    let (answer, roomBack) ← fictionet_net.net.view.UdpSocketsOnSShared0InterfaceOf.reserve p.udp (mutRef _) into view len to_
+    let (answer, roomBack) ← fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.reserve p.udp (mutRef _) into view len to_
     ok (answer, fun written => back (roomBack (leftIn answer written)))
   udpCommit p _ bound n socket := do
     let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-    let (answer, view) ← fictionet_net.net.view.UdpSocketsOnSShared0InterfaceOf.commit p.udp (mutRef _) view
+    let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.commit p.udp (mutRef _) view
     ok (answer, back view)
   sendBroadcast p := fictionet_net.net.Net.send_broadcast p.tcp p.udp
   ofEndpoint := fictionet_net.net.view.UdpMetadata.Insts.CoreConvertFromEndpoint.from

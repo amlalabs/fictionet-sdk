@@ -94,33 +94,31 @@ def nativeSockets : SocketCalls where
     fictionet_net.net.view.Listener.options p.tcp (sharedRef _) (sharedRef _) view
   setTcpOptions p n stream options := do
     let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-    let (answer, view) ← fictionet_net.net.view.Tcp.set_options p.tcp (mutRef _) view options
+    let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.set_options p.tcp (mutRef _) view options
     ok (answer, back view)
   shutdown p n stream := do
     let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-    let (answer, view) ← fictionet_net.net.view.Tcp.shutdown p.tcp (mutRef _) view
+    let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.shutdown p.tcp (mutRef _) view
     ok (answer, back view)
   takeTcpError p n stream := do
     let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-    let (answer, view) ← fictionet_net.net.view.Tcp.take_error p.tcp (mutRef _) view
+    let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.take_error p.tcp (mutRef _) view
     ok (answer, back view)
   takeAbandoned p n stream := do
     let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
-    let (answer, view) ← fictionet_net.net.view.Tcp.take_abandoned p.tcp (mutRef _) view
+    let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.take_abandoned p.tcp (mutRef _) view
     ok (answer, back view)
   setUdpOptions p _ bound n socket options := do
     let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-    let (answer, view) ← fictionet_net.net.view.Udp.set_options p.udp
-      (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDerefMut _ (mutRef _)) view options
+    let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsK.set_options p.udp (mutRef _) view options
     ok (answer, back view)
   takeUdpError p _ bound n socket := do
     let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-    let (answer, view) ← fictionet_net.net.view.Udp.take_error p.udp
-      (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDerefMut _ (mutRef _)) view
+    let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsK.take_error p.udp (mutRef _) view
     ok (answer, back view)
   setListenerOptions p n listener options := do
     let (view, back) ← fictionet_net.net.Net.listener_mut p.tcp p.udp n listener
-    let (answer, view) ← fictionet_net.net.view.Listener.set_options p.tcp (mutRef _) (mutRef _) view options
+    let (answer, view) ← fictionet_net.net.view.ListenerLTcpCalls.set_options p.tcp (mutRef _) (mutRef _) view options
     ok (answer, back view)
   abortStream p := fictionet_net.net.Net.abort p.tcp p.udp
     fictionet_net.net.handles.TcpStream.Insts.Fictionet_netNetHandlesTcpSocket
