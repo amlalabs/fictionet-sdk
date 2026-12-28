@@ -226,7 +226,7 @@ struct Side {
     sends: BTreeMap<u32, Vec<(i64, u32)>>,
     /// The highest ACK delivered to this side in a segment it surely took:
     /// not one carried in overlapping fragments ([`Monitor::may_drop`]),
-    /// which it may have dropped whole.
+    /// which it may have dropped whole, nor one wholly below RCV.NXT.
     sure_una: Option<u32>,
     /// The send window as RFC 9293 section 3.10.7.4 keeps it from the
     /// segments delivered to this side: SND.WL1, SND.WL2 and the right
@@ -2363,7 +2363,8 @@ impl Monitor {
             // `max_window`). DST 1432500002969 (ours>gvisor): the ACK of
             // the SYN,ACK, 29184 << 7, came after the first 1128 octets.
             let reaches = t.seq.wrapping_add(t.len().saturating_sub(1));
-            if rcv_nxt.is_none_or(|n| !seq_lt(reaches, n)) {
+            let read = rcv_nxt.is_none_or(|n| !seq_lt(reaches, n));
+            if read {
                 side.max_heard_window = side.max_heard_window.max(edge.wrapping_sub(t.ack));
             }
             let widened = side.heard_right_edge.is_none_or(|e| seq_lt(e, edge));
@@ -2397,8 +2398,10 @@ impl Monitor {
             // An ACK of octets only a segment it may have dropped whole
             // acknowledged before is new to it if that one was dropped: its
             // SND.UNA moves now, and the timer restarts (RFC 6298 5.3; DST
-            // seed 1420500000886).
-            let surely_advanced = !may_drop && side.sure_una.is_none_or(|u| seq_lt(u, t.ack));
+            // seed 1420500000886). A segment whose ACK it does not read is
+            // dropped too (300018247613: a FIN sent again).
+            let surely_advanced =
+                read && !may_drop && side.sure_una.is_none_or(|u| seq_lt(u, t.ack));
             if surely_advanced {
                 side.sure_una = Some(t.ack);
             }
@@ -3546,11 +3549,12 @@ mod tests {
             payload: Vec::new(),
             ..t.clone()
         };
-        let sends = |may_drop: bool| {
+        let sends = |may_drop: bool, seq: u32| {
             let mut monitor = Monitor::default();
             monitor.delivered(-10, &back, &syn_ack);
             monitor.sent_tcp(0, Direction::Out, &ip, &t);
             let carried = Tcp {
+                seq,
                 ack: t.seq + 58,
                 payload: vec![1; 100],
                 ..back_t.clone()
@@ -3573,11 +3577,14 @@ mod tests {
             monitor.flat_backoff(subject)
         };
         assert_eq!(
-            sends(false),
+            sends(false, 500),
             vec![(358, vec![43_391, 6_200_000, 12_600_000])],
             "control: the first ACK was taken"
         );
-        assert_eq!(sends(true), Vec::new());
+        assert_eq!(sends(true, 500), Vec::new());
+        // 300018247613: the first ACK came on a segment sent again, wholly
+        // below RCV.NXT, which is dropped before its ACK is read.
+        assert_eq!(sends(false, 400), Vec::new());
     }
 
     /// DST seed 15002295 (ours>gvisor): zero-window
