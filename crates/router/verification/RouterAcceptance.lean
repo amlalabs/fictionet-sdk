@@ -14,8 +14,10 @@ import RouterAcceptance.Planted.Waits
 /-! # What is proved of the router
 
 `Answers` is proved here of the translated router via `router_answers`: for every device, every rule, and every
-container that satisfies `Keeps` (arrays, slices, and `Vec`s), every call returns after a bounded number of steps
-and the router comes to rest.
+container that satisfies `Keeps` (arrays and `Vec`s), every call returns after a bounded number of steps
+and the router comes to rest. Borrowed slices (`room::borrowed`), a function as a rule (`rules::function`),
+and any device other than the Lean-written `wire` device in `RouterAcceptance.Given` are not shown to meet
+the premises.
 
 `Contained` (nothing goes out but what came in and its routes and its rule send there, and messages of the router's
 own about it) is defined in `RouterAcceptance.Contained` and checked against planted wrong routers in
