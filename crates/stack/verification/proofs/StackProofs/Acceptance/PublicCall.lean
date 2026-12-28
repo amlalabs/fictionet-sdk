@@ -10,6 +10,9 @@ empty reads and polls with no frame are answers like any other.
 A call that lends octets (`send_room`) ends when the loan does: `written` is what
 the caller left there.
 
+`tcp_mut`, `udp_mut` and `by_ref` only lend a table, and change nothing. They have no row:
+the row is the call made on the view.
+
 A caller gets a handle only from the sockets, or as a clone of one it has: its fields
 are private, and the sockets give out none with tag zero. `minted` says so. The handle may be stale, or of another set.
 
@@ -152,61 +155,61 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       PublicCall p before (before.withSockets next)
   | listen (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint)
     (answer : core.result.Result Unit sockets.tcp.ListenError) (next : p.TcpTable)
-      (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (answer, next)) :
+      (ran : sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (answer, next)) :
       PublicCall p before (before.withTcp next)
   | connect (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (remote : sockets.Endpoint)
     (endpoint : sockets.ListenEndpoint) (answer : core.result.Result Unit sockets.tcp.ConnectError)
     (next : p.TcpTable) (nextIface : p.Iface)
-      (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
+      (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
         remote endpoint = ok (answer, next, nextIface)) :
       PublicCall p before { before with ifaceState := nextIface, sockets := { before.sockets with tcp := next } }
   | setTcpOptions (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (options : sockets.tcp.TcpOptions)
     (answer : core.result.Result Unit sockets.tcp.OptionsError) (next : p.TcpTable)
-      (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)) :
+      (ran : sockets.calls.TcpCallsMutATcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)) :
       PublicCall p before (before.withTcp next)
   | closeTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.tcp.CloseError) (next : p.TcpTable)
-      (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)) :
+      (ran : sockets.calls.TcpCallsMutATcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)) :
       PublicCall p before (before.withTcp next)
   | abortTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.TcpTable)
-      (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (answer, next)) :
+      (ran : sockets.calls.TcpCallsMutATcpSockets.abort p.tcp before.sockets.tcp handle = ok (answer, next)) :
       PublicCall p before (before.withTcp next)
   | takeTcpIcmpError (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (answer : core.result.Result
     (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle) (next : p.TcpTable)
-      (ran : sockets.tcp_calls.TcpSockets.take_icmp_error p.tcp before.sockets.tcp handle = ok (answer, next)) :
+      (ran : sockets.calls.TcpCallsMutATcpSockets.take_icmp_error p.tcp before.sockets.tcp handle = ok (answer, next)) :
       PublicCall p before (before.withTcp next)
   | takeAbandoned (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result U64 sockets.InvalidHandle) (next : p.TcpTable)
-      (ran : sockets.tcp_calls.TcpSockets.take_abandoned p.tcp before.sockets.tcp handle = ok (answer, next)) :
+      (ran : sockets.calls.TcpCallsMutATcpSockets.take_abandoned p.tcp before.sockets.tcp handle = ok (answer, next)) :
       PublicCall p before (before.withTcp next)
   -- TCP data.
   | tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8)
     (answer : core.result.Result Usize sockets.tcp.SendError) (next : p.TcpTable)
-      (ran : sockets.tcp_data.TcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok (answer, next)) :
+      (ran : sockets.calls.TcpCallsMutATcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok (answer, next)) :
       PublicCall p before (before.withTcp next)
   | tcpSendRoom (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (answer : core.result.Result
     (Slice U8) sockets.tcp.SendError) (back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable)
     (written : Slice U8)
-      (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (answer, back))
+      (ran : sockets.calls.TcpCallsMutATcpSockets.send_room p.tcp before.sockets.tcp handle = ok (answer, back))
       (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
       PublicCall p before (before.withTcp (back (loanReturned answer written)))
   | tcpSendWritten (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (count : Usize)
     (answer : core.result.Result Unit sockets.tcp.SendError) (next : p.TcpTable)
-      (ran : sockets.tcp_data.TcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (answer, next)) :
+      (ran : sockets.calls.TcpCallsMutATcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (answer, next)) :
       PublicCall p before (before.withTcp next)
   | tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
     (answer : core.result.Result Usize sockets.tcp.RecvError) (next : p.TcpTable) (filled : Slice U8)
-      (ran : sockets.tcp_data.TcpSockets.recv_slice p.tcp before.sockets.tcp handle out = ok
+      (ran : sockets.calls.TcpCallsMutATcpSockets.recv_slice p.tcp before.sockets.tcp handle out = ok
       (answer, next, filled)) :
       PublicCall p before (before.withTcp next)
   | tcpConsume (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (count : Usize)
     (answer : core.result.Result Unit sockets.tcp.RecvError) (next : p.TcpTable)
-      (ran : sockets.tcp_data.TcpSockets.consume p.tcp before.sockets.tcp handle count = ok (answer, next)) :
+      (ran : sockets.calls.TcpCallsMutATcpSockets.consume p.tcp before.sockets.tcp handle count = ok (answer, next)) :
       PublicCall p before (before.withTcp next)
   | tcpPeekSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
     (answer : core.result.Result Usize sockets.tcp.RecvError) (next : p.TcpTable) (filled : Slice U8)
-      (ran : sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok
+      (ran : sockets.calls.TcpCallsMutATcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok
       (answer, next, filled)) :
       PublicCall p before (before.withTcp next)
   -- What reads a TCP socket.
@@ -236,7 +239,7 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       PublicCall p before (before.withSockets next)
   | closeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.UdpTable)
-      (ran : sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, next)) :
+      (ran : sockets.calls.UdpCallsMutAUdpSockets.close p.udp before.sockets.udp handle = ok (answer, next)) :
       PublicCall p before (before.withUdp next)
   | bindUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint)
     (answer : core.result.Result Unit sockets.udp.BindError) (next : p.Sockets)
@@ -244,12 +247,12 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       PublicCall p before (before.withSockets next)
   | setUdpOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (options : sockets.udp.UdpOptions)
     (answer : core.result.Result Unit sockets.udp.UdpOptionsError) (next : p.UdpTable)
-      (ran : sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle options = ok
+      (ran : sockets.calls.UdpCallsMutAUdpSockets.set_options p.udp before.sockets.udp handle options = ok
       (answer, next)) :
       PublicCall p before (before.withUdp next)
   | takeUdpError (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (answer : core.result.Result
     (Option sockets.udp.UdpError) sockets.InvalidHandle) (next : p.UdpTable)
-      (ran : sockets.udp_calls.UdpSockets.take_error p.udp before.sockets.udp handle = ok (answer, next)) :
+      (ran : sockets.calls.UdpCallsMutAUdpSockets.take_error p.udp before.sockets.udp handle = ok (answer, next)) :
       PublicCall p before (before.withUdp next)
   | permitBootstrap (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.udp.BootstrapError) (next : p.Sockets)
@@ -262,31 +265,31 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   -- UDP data.
   | udpSendSlice (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8)
     (to_ : sockets.udp.UdpTo) (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable)
-      (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ = ok
+      (ran : sockets.calls.UdpCallsMutAUdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ = ok
       (answer, next)) :
       PublicCall p before (before.withUdp next)
   | udpSendRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (len : Usize)
     (to_ : sockets.udp.UdpTo) (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError)
     (back : core.result.Result (Slice U8) sockets.udp.UdpSendError → p.UdpTable) (written : Slice U8)
-      (ran : sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState handle len to_ = ok (answer, back))
+      (ran : sockets.calls.UdpCallsMutAUdpSockets.send_room p.udp before.sockets.udp before.ifaceState handle len to_ = ok (answer, back))
       (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
       PublicCall p before (before.withUdp (back (loanReturned answer written)))
   | udpSendWritten (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable)
-      (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle = ok (answer, next)) :
+      (ran : sockets.calls.UdpCallsMutAUdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle = ok (answer, next)) :
       PublicCall p before (before.withUdp next)
   | giveUpUdpRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.UdpTable)
-      (ran : sockets.udp_calls.UdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, next)) :
+      (ran : sockets.calls.UdpCallsMutAUdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, next)) :
       PublicCall p before (before.withUdp next)
   | udpRecv (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (answer : core.result.Result
     (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (next : p.UdpTable)
-      (ran : sockets.udp_calls.UdpSockets.recv p.udp before.sockets.udp handle = ok (answer, next)) :
+      (ran : sockets.calls.UdpCallsMutAUdpSockets.recv p.udp before.sockets.udp handle = ok (answer, next)) :
       PublicCall p before (before.withUdp next)
   | udpRecvSlice (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
     (answer : core.result.Result (Usize × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (next : p.UdpTable)
     (filled : Slice U8)
-      (ran : sockets.udp_calls.UdpSockets.recv_slice p.udp before.sockets.udp handle out = ok
+      (ran : sockets.calls.UdpCallsMutAUdpSockets.recv_slice p.udp before.sockets.udp handle out = ok
       (answer, next, filled)) :
       PublicCall p before (before.withUdp next)
   -- What reads a UDP socket.
