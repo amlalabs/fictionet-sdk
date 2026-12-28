@@ -2,6 +2,7 @@ import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
 import StackProofs.Top.Glue.PollReturnsWhole
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleRuns
+import StackProofs.Lemmas.StandardMessages
 
 /-! # A device with a peer, for the wrong stacks
 
@@ -145,7 +146,7 @@ theorem tookAll_silent (s : PeerState) (idle : s.pending = none) (frames : List 
 /-! ## Networks -/
 
 /-- A network of the crate's own memories on a device. -/
-abbrev OnNet {D : Type} (driver : device.Device D) : PublicProfile := .owned 7172#usize 6000#usize driver .Off
+abbrev OnNet {D : Type} (driver : device.Device D) : PublicProfile := .owned 7172#usize standardMessages driver .Off
 
 abbrev PeerNet (caps : device.DeviceCapabilities) (answer : List U8 → List (Slice U8)) : PublicProfile := OnNet (peer caps answer)
 
@@ -160,7 +161,7 @@ abbrev atNet {D : Type} {driver : device.Device D} (i : (OnNet driver).Iface) (d
 frames of 1514 octets. -/
 def onNet {D : Type} {driver : device.Device D} {i : Net.Iface} {ss : Net.Sockets} (start : PublicNetStart Net (rest i ss)) (dev : D)
     (address : Option (Std.Array U8 6#usize)) {fresh : (OnNet driver).Iface}
-    (made : iface.InterfaceOf.new 7172#usize 6000#usize driver address start.linkSources start.ports start.ipv4Ids dev start.now =
+    (made : iface.InterfaceOf.new 7172#usize standardMessages driver address start.linkSources start.ports start.ipv4Ids dev start.now =
       ok (some fresh, dev)) : PublicNetStart (OnNet driver) (atNet (withReceiveLimit fresh 1514#usize) dev ss) where
   address := address
   linkSources := start.linkSources

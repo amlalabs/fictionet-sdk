@@ -184,6 +184,9 @@ theorem r4_2_negative_completed_slot_never_expires :
   subst hr
   exact hnf ⟨16, _, finished_r4ab⟩
 
+/-- The frame ends a message. -/
+theorem one_message : endsMessage dummyFrame = true := by decide +kernel
+
 /-- A host with its reply ring full (one message owed, room for one). -/
 def qFull4 : State := { q4aInit with owed := [dummyFrame], ring := 1 }
 
@@ -197,7 +200,7 @@ theorem r4_2_positive_incomplete_slot_expires :
   refine ⟨r4a, by simp [qFull4, q4aInit],
     ⟨source4 frag4a, destination4 frag4a, v4Protocol frag4a, v4Identification frag4a, rfl⟩,
     le_of_eq timeout_r4a, r4a_open,
-    Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl (by simp [qFull4])))⟩, ?_⟩
+    Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl (by simp [qFull4, State.messages, one_message])))⟩, ?_⟩
   simp [qFull4, qExp4, q4aInit, initState]
 
 /-! ## a fragment after the timeout does not join the old slot -/
@@ -478,7 +481,7 @@ theorem r4_13_negative_icmp_slot_not_dropped_with_ring_room :
     subst hn; subst hz
     rcases hcase with hbig | ⟨hring, _⟩
     · exact hbig rIcmp4ab_short
-    · simp [qDrop4] at hring
+    · simp [qDrop4, State.messages, one_message] at hring
   · exact hnoecn ⟨0, rIcmp4ab_ecn⟩
   · have hl : n = 16 := by simpa [rIcmp4ab] using hn
     have := rIcmp4ab_finish_le g hg
@@ -495,7 +498,7 @@ theorem r4_13_positive_icmp_slot_dropped_when_ring_full :
     ⟨source4 icmp4Frag0, destination4 icmp4Frag0, v4Protocol icmp4Frag0,
       v4Identification icmp4Frag0, rfl⟩,
     Or.inl ⟨16, zero4of testCfg icmp4Frag0 .unicast, finished_rIcmp4ab,
-      Or.inr ⟨by simp [qDrop4], rIcmp4ab_short, icmp4EchoReqMsg, 0, rIcmp4ab_reassembles,
+      Or.inr ⟨by simp [qDrop4, State.messages, one_message], rIcmp4ab_short, icmp4EchoReqMsg, 0, rIcmp4ab_reassembles,
         rIcmp4ab_ecn, rIcmp4ab_protocol⟩⟩, ?_⟩
   simp [qDrop4, qIcmp4abHeld, qIcmp4ab, initState]
 
@@ -615,7 +618,7 @@ theorem expire4_nothing_owed_negative_with_ring_room :
   rcases hcase with ⟨_, hA | hB | hC | ⟨z, hz, hcases⟩⟩ | ⟨hne, _⟩
   · simp [r4a, zeroIf4_frag4a] at hA
   · simp [r4a] at hB
-  · simp [q4aInit, initState] at hC
+  · simp [q4aInit, initState, State.messages] at hC
   · have hzz : z = zA := by
       have h0 : r4a.zero = some zA := zeroIf4_frag4a
       rw [h0] at hz

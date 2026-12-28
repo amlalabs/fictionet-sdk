@@ -5,6 +5,7 @@ import NetProofs.Acceptance.NetworkCallsWrongUse
 import StackProofs.Effect.InterfaceLists
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollInterfaceConstructor
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Wrong calls on Ethernet that `AddressesMeetTheirUse` and `NeighbourMeetsItsUse` refuse
 
@@ -41,7 +42,7 @@ def quiet : device.Device Unit where
   transmit := fun s _ _ => ok (none, fun _ => s)
   send := fun s => ok s
 
-private abbrev Eth : PublicProfile := .owned 7172#usize 6000#usize quiet .Off
+private abbrev Eth : PublicProfile := .owned 7172#usize standardMessages quiet .Off
 
 private def station : Std.Array U8 6#usize := Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] (by decide)
 

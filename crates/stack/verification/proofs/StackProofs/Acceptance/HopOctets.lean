@@ -56,12 +56,13 @@ theorem Names4.sent {cfg : HostConfig} {st st' : HostPaths} {k : PathKey} {hop :
 
 theorem answer4_names {cfg : HostConfig} {ch : Whole.Choices} {now : Nat} {st st' : HostPaths} {p : List UInt8}
     {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe : List StackBoundary.Frame} (named : Names4 st.routes)
-    (is : Whole.Answer4 cfg ch now st p link act owe st') : Names4 st'.routes := by
+    {cache : Whole.Pmtu4Cache} {longest : Nat} (is : Whole.Answer4 cfg ch now st cache longest p link act owe st') :
+    Names4 st'.routes := by
   by_cases takes : IcmpAccepted4 cfg p link ch.timestampOption
   · obtain ⟨d, -, right, wrong⟩ := is.1 takes
     by_cases error : ∃ e, FictionetSpec.Ip.Icmp4HasError d.payload e
     · rw [(wrong error).2.2]; exact named
-    · obtain ⟨x, spec, -, -, _, _, _, _, _, -, is⟩ := right (not_exists.mp error)
+    · obtain ⟨x, spec, -, -, _, _, _, _, -, is⟩ := right (not_exists.mp error)
       split at is
       · rw [is.2]; exact named
       · obtain ⟨-, ⟨right, wrong⟩, -⟩ := is

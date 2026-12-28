@@ -276,7 +276,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
         refine ⟨dReq, hmReq, ⟨fun _ => ?_, fun ⟨e, he⟩ => absurd he (hnoErr4 e)⟩⟩
         refine ⟨.echo 0#8 1#16 1#16 [1, 2, 3, 4, 5, 6, 7, 8], some hostIp4,
           hReqIcmp, by rw [hdst]; exact specDest_hostIp4,
-          false, none, none, 0, 0, ?_, Or.inl ⟨?_, (fun h => nomatch h)⟩, rfl⟩
+          none, none, 0, 0, ?_, Or.inl ?_, rfl⟩
         · refine ⟨?_, ?_, hReqIcmp, Or.inl ⟨dRep, rfl, ?_, ?_, ?_⟩⟩
           · intro _; unfold hostAddresses testCfg hostIp4; decide +kernel
           · intro _; exact hReqProps.2.1.symm

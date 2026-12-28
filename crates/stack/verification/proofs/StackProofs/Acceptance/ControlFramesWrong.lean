@@ -63,9 +63,6 @@ theorem handedAnswer {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRout
   obtain ⟨now, owe, _, known, _, down, rfl⟩ := handedBack step above explained settings v4
   have none_ : (takenIn e).v4 = none ∧ ∃ cfg, cfg.local4 = (st.hostConfig c₀).local4 ∧
       HandBack4 cfg st.q.paths r.packet r.link r.why owe := by
-    have same {owe'} (h : { st with q := { st.q with owed := st.q.owed ++ owe } } =
-        { st with q := { st.q with owed := st.q.owed ++ owe' } }) : owe' = owe :=
-      (List.append_cancel_left (congrArg (·.q.owed) h)).symm
     cases e with
     | orderedExpire4 | routedRedirect4 => cases known
     | evolved ev =>
@@ -79,15 +76,15 @@ theorem handedAnswer {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRout
         obtain ⟨_, _, _, _, rfl, -⟩ := step; cases known
       | normal ev =>
         injection known with known; subst known
-        obtain ⟨⟨-, _, ⟨_, ⟨owes, rfl⟩, -⟩, eq⟩, -⟩ := step
+        obtain ⟨⟨-, _, ⟨_, ⟨owes, rfl⟩, -⟩, -⟩, -⟩ := step
         exact ⟨rfl, _, rfl, owes⟩
       | routed ev =>
         injection known with known; subst known
-        obtain ⟨-, -, -, -, -, _, ⟨_, ⟨owes, rfl⟩, -⟩, eq⟩ := step
+        obtain ⟨-, -, -, -, -, _, ⟨_, ⟨owes, rfl⟩, -⟩, -⟩ := step
         exact ⟨rfl, _, rfl, owes⟩
       | taken ev =>
         injection known with known; subst known
-        obtain ⟨-, -, -, taking, -, -, _, ⟨_, ⟨owes, rfl⟩, -⟩, eq⟩ := step
+        obtain ⟨-, -, -, taking, -, -, _, ⟨_, ⟨owes, rfl⟩, -⟩, -⟩ := step
         have none_ := asItself own taking
         refine ⟨none_, _, ?_, owes⟩
         funext a

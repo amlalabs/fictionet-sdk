@@ -60,6 +60,7 @@ def testCh : Choices where
   recognizes6 := fun _ => false
   burst := 10
   perSecond := 10
+  fragments4 := false
 
 def testChRec135 : Choices where
   timestamps := false

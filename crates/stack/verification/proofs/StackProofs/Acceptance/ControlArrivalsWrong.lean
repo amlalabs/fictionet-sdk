@@ -157,7 +157,7 @@ theorem group_echo_refuted {now : Nat} {p : List UInt8} {group : Bool} {out : Ho
     (known : wholeEvent e = some (.icmp6 now p group out act []))
     (asks : ∀ st : IpEvolvedState, ControlRun c₀ start log st →
       let cfg := hostConfigTaking (st.hostConfig c₀) (takenIn e)
-      EchoRequest6 cfg p ∧ ¬ EchoDrop6 cfg st.q (Answerable6 st cfg p) (longest6 st cfg p) p) :
+      EchoRequest6 cfg p ∧ ¬ EchoDrop6 cfg st.q (Answerable6 st cfg p) p) :
     ¬ ControlRun c₀ start (log ++ [e]) st := by
   intro run
   obtain ⟨before, ran, -, arrived, -⟩ := last_event run

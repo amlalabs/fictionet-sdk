@@ -1,5 +1,6 @@
 import FictionetNet
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
+import StackProofs.Lemmas.StandardMessages
 
 /-! # The calls that make a network
 
@@ -53,7 +54,7 @@ structure Makers where
   udpDatagrams : NetLimits → Usize → Result NetLimits
   udpQueueBytes : NetLimits → Usize → Result NetLimits
   builder : fictionet_net.wire.HardwareAddress → NetSecrets → NetLimits →
-    Result (Builder false 7172#usize 6000#usize)
+    Result (Builder false 7172#usize standardMessages)
   synCookies : ∀ {acquire R MB}, Builder acquire R MB → Std.Array U8 32#usize → Result (Builder acquire R MB)
   receiveLimit : ∀ {acquire R MB}, Builder acquire R MB → Usize → Result (Builder acquire R MB)
   acquiring : ∀ {acquire R MB}, Builder acquire R MB → Result (Builder true R MB)
@@ -73,7 +74,7 @@ def native : Makers where
   udpSockets := fictionet_net.net.limits.Limits.udp_sockets
   udpDatagrams := fictionet_net.net.limits.Limits.udp_datagrams
   udpQueueBytes := fictionet_net.net.limits.Limits.udp_queue_bytes
-  builder := fictionet_net.net.NetBorrowTcpBorrowUdp0FalseMutSliceTcpEntryMutSliceU8MutSliceRunMutSliceConnMutSliceU8MutSliceRunMutSliceOwedMutSliceUdpEntryMutSliceMetaMutSliceU8MutSliceSocketMutSliceMetaMutSliceU8AddressesArrayU324ArrayU128471726000.builder
+  builder := fictionet_net.net.NetBorrowTcpBorrowUdp0FalseMutSliceTcpEntryMutSliceU8MutSliceRunMutSliceConnMutSliceU8MutSliceRunMutSliceOwedMutSliceUdpEntryMutSliceMetaMutSliceU8MutSliceSocketMutSliceMetaMutSliceU8AddressesArrayU324ArrayU128471726080.builder
   synCookies := fictionet_net.net.builder.Builder.syn_cookies
   receiveLimit := fictionet_net.net.builder.Builder.impl.receive_limit
   acquiring := fictionet_net.net.builder.Builder.acquiring

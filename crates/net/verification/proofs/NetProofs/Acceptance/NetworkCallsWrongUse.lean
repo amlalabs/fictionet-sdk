@@ -14,6 +14,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinSetAnyIp
 import TcpLayer.Top.CallForm.PrepareClosed
 import TcpLayer.Top.Limits
 import UdpLayer.Top.HoldsNone
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Wrong calls that `AddressesMeetTheirUse` and `NeighbourMeetsItsUse` refuse
 
@@ -84,7 +85,7 @@ theorem refusesAll_refuted : ¬ AddressesMeetTheirUse refusesAll := by
   let nothing : Slice Cidr := Slice.from [] (by scalar_tac)
   have may : HostMayHold nothing := by
     intro config groups4 groups6
-    have none_ := (IpLayerHost.addrs_valid_taken (mem := StackEffect.Tx.ipMem 7172#usize 6000#usize)
+    have none_ := (IpLayerHost.addrs_valid_taken (mem := StackEffect.Tx.ipMem 7172#usize standardMessages)
       (addrs4 := Slice.from [] (by scalar_tac)) (addrs6 := Slice.from [] (by scalar_tac))
       (IpLayerTop.no_addresses_valid _ (Slice.from_val ..) (Slice.from_val ..)) config [] groups4 groups6).mp rfl
     simp only [nothing, Slice.from_val, IpGiven.fours, IpGiven.sixes, List.filterMap_nil]

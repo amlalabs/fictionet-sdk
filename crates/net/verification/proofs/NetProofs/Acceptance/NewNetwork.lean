@@ -32,7 +32,7 @@ What it names beside the calls:
 
 * Of `net`, private: `NewMemory` says a new UDP row by `iface::build::unbound`, and the memory has
   the type `iface::build::SetMemory`. No clause is about another private function.
-* Of the stack and the layers: `arena_mtu`, and IP's `data_in` and `SLOTS`, for what the arenas take;
+* Of the stack and the layers: `arena_mtu`, for the longest IPv4 datagram the arenas take;
   the device's `capabilities`; TCP's `Conn.closed_with_flight`, `Run.EMPTY` and `NO_RESET`, UDP's
   `Queue.new`, `Meta.EMPTY` and its addresses' `NONE`, and the set's `TcpEntry.EMPTY` and
   `UdpEntry.EMPTY`, for new memory; `usize::MAX` for a receive limit the user did not give.
@@ -110,16 +110,13 @@ def UsesMtu (R MB : Usize) (caps : device.DeviceCapabilities) (mtu : Nat) : Prop
 
 /-- The device is one a network can be made on. -/
 def Serves (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fictionet_net.wire.HardwareAddress) : Prop :=
-  ∃ mtu data, UsesMtu R MB caps mtu ∧
-    fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data ∧
+  ∃ mtu most, UsesMtu R MB caps mtu ∧ arena_mtu R MB = ok most ∧
     -- RFC 791 section 3.2: every link carries 68 octets.
     68 ≤ mtu ∧
     -- RFC 1122 section 3.3.2: a host reassembles 576 octets at least, and what its link carries.
-    max mtu 576 ≤ data.val + 20 ∧
-    -- RFC 8200 section 5: on a link IPv6 runs on, 1500 octets.
-    (1280 ≤ mtu → 1500 ≤ data.val + 40) ∧
-    -- No message of ICMP is longer than an IP datagram.
-    MB.val / 4 ≤ 65535 ∧
+    max mtu 576 ≤ most.val ∧
+    -- RFC 8200 section 5: on a link IPv6 runs on, 1500 octets. The IPv6 header is 20 octets longer.
+    (1280 ≤ mtu → 1500 ≤ most.val + 20) ∧
     -- IEEE 802.3: a station's own address is not of a group, and not zero.
     (∀ a, caps.medium = .Ethernet → hardware = .Ethernet a →
       (∃ first, a.val[0]? = some first ∧ first.val % 2 = 0) ∧ ∃ octet ∈ a.val, octet ≠ 0#u8) ∧

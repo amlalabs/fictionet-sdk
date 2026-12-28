@@ -404,7 +404,7 @@ theorem no_reason {c₀ : Config} (mtu : c₀.mtu.val = 1500) {st : IpEvolvedSta
     refine h fun t w => ?_
     simp only [List.nil_append, List.map_cons, List.map_nil]
     exact (List.length_filter_le _ _).trans (by simp [ipHostChoices]; omega)
-  | ring h => rw [ring, empty] at h; exact absurd h (by decide)
+  | ring h => rw [ring, State.messages, empty] at h; exact absurd h (by decide)
   | noHop h =>
     rw [wide, rest] at h
     exact h ⟨_, .onLink (by rfl)⟩
@@ -463,7 +463,7 @@ theorem ignored_refuted {c₀ : Config} {done : List IpNativeRoutedEv} (still : 
     ¬ IpBusy c₀ (· = host) done (.input (.ipv4 echoRequest link)) := by
   rintro ⟨st, run, full, -⟩
   obtain ⟨same, empty, -⟩ := idle_run run rfl rfl still
-  rw [same.book.ring, empty] at full
+  rw [same.book.ring, State.messages, empty] at full
   exact absurd full (by decide)
 
 /-- A host that leaves a Redirect alone, whatever it owes (RFC 1122 3.2.2.2: "A host receiving a Redirect message MUST

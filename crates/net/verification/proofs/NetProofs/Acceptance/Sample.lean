@@ -1,7 +1,7 @@
 import NetProofs.Acceptance.NewNetwork
 import NetProofs.Acceptance.StartReads
 import StackProofs.Lemmas.IpLayerAnswers
-import IpLayer.Top.DataIn
+import StackProofs.Lemmas.StandardMessages
 
 /-! # A device, settings and limits, to try a builder on
 
@@ -20,7 +20,7 @@ namespace NetAccept
 /-! ## The device and the settings -/
 
 abbrev R0 : Usize := 7172#usize
-abbrev M0 : Usize := 6000#usize
+abbrev M0 : Usize := standardMessages
 
 /-- A device that carries nothing. What it holds tells whether its frame was given back. -/
 def quiet (caps : device.DeviceCapabilities) : device.Device Bool where
@@ -64,20 +64,15 @@ theorem arena_most : arena_mtu R0 M0 = ok 1500#usize := by
   rw [run]
   exact congrArg ok (UScalar.eq_of_val_eq (val.trans (by decide)))
 
-theorem arena_data : fictionet_layer_ip.memory.data_in R0 fictionet_layer_ip.reasm.SLOTS = ok 1480#usize := by
-  obtain ⟨data, run, val⟩ := IpEffect.data_in_val R0
-  rw [run]
-  exact congrArg ok (UScalar.eq_of_val_eq (val.trans (by decide)))
-
 /-- The standard arenas serve a bare IP device of 1500 octets. -/
 theorem serves_bare : Serves R0 M0 (bareCaps 1500#usize) .Ip := by
-  refine ⟨1500, 1480#usize, ⟨_, arena_most, rfl⟩, arena_data, by decide, by decide, by decide, by decide, ?_, ?_⟩
+  refine ⟨1500, 1500#usize, ⟨_, arena_most, rfl⟩, arena_most, by decide, by decide, by decide, ?_, ?_⟩
   · rintro _ _ ⟨⟩
   · rintro ⟨⟩
 
 /-- And not one whose links carry 60 octets. -/
 theorem serves_no_short : ¬ Serves R0 M0 (bareCaps 60#usize) .Ip := by
-  rintro ⟨mtu, data, ⟨most, mostRun, uses⟩, -, large, -⟩
+  rintro ⟨mtu, _, ⟨most, mostRun, uses⟩, -, large, -⟩
   cases Library.ok_inj (mostRun.symm.trans arena_most)
   simp at uses
   omega
@@ -87,20 +82,20 @@ def station : fictionet_net.wire.HardwareAddress := .Ethernet (Array.make 6#usiz
 def group : fictionet_net.wire.HardwareAddress := .Ethernet (Array.make 6#usize [1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8])
 
 theorem serves_ether : Serves R0 M0 (etherCaps 1000#usize) station := by
-  refine ⟨986, 1480#usize, ⟨_, arena_most, rfl⟩, arena_data, by decide, by decide, by decide, by decide, ?_,
+  refine ⟨986, 1500#usize, ⟨_, arena_most, rfl⟩, arena_most, by decide, by decide, by decide, ?_,
     fun _ => ⟨_, rfl⟩⟩
   rintro a - ⟨⟩
   exact ⟨⟨2#u8, by decide, by decide⟩, 2#u8, by decide, by decide⟩
 
 theorem serves_no_group : ¬ Serves R0 M0 (etherCaps 1000#usize) group := by
-  rintro ⟨_, _, _, _, _, _, _, _, own, -⟩
+  rintro ⟨_, _, _, _, _, _, _, own, -⟩
   obtain ⟨⟨first, is, even⟩, _⟩ := own _ rfl rfl
   cases is
   revert even; decide
 
 /-- An Ethernet device is not served without a station's address. -/
 theorem serves_no_ether_bare : ¬ Serves R0 M0 (etherCaps 1000#usize) .Ip := by
-  rintro ⟨_, _, _, _, _, _, _, _, _, addressed⟩
+  rintro ⟨_, _, _, _, _, _, _, _, addressed⟩
   obtain ⟨_, is⟩ := addressed rfl
   cases is
 

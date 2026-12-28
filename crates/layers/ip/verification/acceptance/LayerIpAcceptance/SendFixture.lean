@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Host.StaticRouteSelection
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Step.Build
 import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.Host.HeaderFor

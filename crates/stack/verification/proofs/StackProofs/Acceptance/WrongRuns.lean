@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.NotAsked
 import StackProofs.Acceptance.WrongPeer
 import StackProofs.Top.Glue.PollToldTcpAdd
+import StackProofs.Lemmas.StandardMessages
 
 /-! # Reading a run of a wrong stack
 
@@ -436,7 +437,7 @@ structure Obliges (change : Step → Step) : Prop where
 
 /-- With the device `dev`, a program sets the address, adds a socket and dials. -/
 theorem dial_run_on {D : Type} (driver : device.Device D) (dev : D) (address : Option (Std.Array U8 6#usize))
-    (makes : ∀ sources ports ipv4Ids now, ∃ fresh, iface.InterfaceOf.new 7172#usize 6000#usize driver address sources ports ipv4Ids dev now =
+    (makes : ∀ sources ports ipv4Ids now, ∃ fresh, iface.InterfaceOf.new 7172#usize standardMessages driver address sources ports ipv4Ids dev now =
       ok (some fresh, dev))
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) (at_ : sockets.ListenEndpoint)
     (port : at_.port ≠ 0#u16) (named : ∀ a, at_.address = some a → a = here) :

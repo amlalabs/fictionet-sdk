@@ -81,7 +81,6 @@ def hostLimits : memory.Limits :=
     slots := 1#usize
     data_max := 1464#usize
     messages := 2#usize
-    message_bytes := 1280#usize
     path_mtu_entries := (61#usize, 61#usize) }
 
 def hostArenas :
@@ -94,7 +93,7 @@ def hostArenas :
     slots := slOf [reasm.FREE] (by simp)
     reassembly := slOf (List.replicate 1775 0#u8) (by simp only [List.length_replicate]; decide)
     messages := slOf (List.replicate 2 icmp.NO_MESSAGE) (by simp)
-    message_bytes := slOf (List.replicate 2560 0#u8) (by simp only [List.length_replicate]; decide)
+    message_bytes := slOf (List.replicate 3008 0#u8) (by simp only [List.length_replicate]; decide)
     path_mtu4 := slOf (List.replicate 61 NO_PMTU4) (by simp)
     path_mtu6 := slOf (List.replicate 61 NO_PMTU6) (by simp) }
 
@@ -274,7 +273,7 @@ theorem ip_starts_net_default :
   let need : memory.Layout :=
     { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 4#usize, routes6 := 4#usize,
       slots := 1#usize, data_max := 1464#usize, reassembly_bytes := 1775#usize,
-      messages := 2#usize, message_bytes := 1280#usize, messages_bytes := 2560#usize,
+      messages := 2#usize, message_bytes := 1504#usize, messages_bytes := 3008#usize,
       path_mtu_entries := (61#usize, 61#usize) }
   have hlay : memory.layout hostLimits = ok need := by
     have hcap : ¬ (1464#usize > reasm.DATA_MAX) := by rw [IpEffect.reasm_DATA_MAX_eq]; decide
@@ -290,8 +289,8 @@ theorem ip_starts_net_default :
     have hmul0 : (1#usize : Usize) * 1775#usize = ok 1775#usize := by
       obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 1#usize) (y := 1775#usize) (by scalar_tac))
       rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
-    have hmulm : (2#usize : Usize) * 1280#usize = ok 2560#usize := by
-      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1280#usize) (by scalar_tac))
+    have hmulm : (2#usize : Usize) * 1504#usize = ok 3008#usize := by
+      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1504#usize) (by scalar_tac))
       rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
     have hcapped : IpEffect.cappedDataMax hostLimits = 1464#usize := by
       unfold IpEffect.cappedDataMax
@@ -312,7 +311,9 @@ theorem ip_starts_net_default :
         routes6Eq := rfl
         slotsEq := rfl
         messagesEq := rfl
-        messageBytesEq := rfl
+        messageBytesCall := by
+          obtain ⟨place, run, value⟩ := IpEffect.reply_bytes_val 1464#usize (by scalar_tac)
+          exact run.trans (congrArg ok (UScalar.eq_of_val_eq value))
         pathMtuEntriesEq := rfl }⟩
   have hhdr20 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
   have hadd1484 : (1464#usize : Usize) + 20#usize = ok 1484#usize := by
@@ -324,8 +325,7 @@ theorem ip_starts_net_default :
     have hfits : (IpEffect.buildEmtuR hostCfg.mtu).val ≤ (1484#usize : Usize).val := by
       rw [IpEffect.buildEmtuR_val, hmtuV]; decide
     exact IpEffect.limits_valid_of_fields (by unfold hostCfg LENGTH_MAX; decide) hhalfSz
-      (by unfold hostLimits; decide) hmsgLe (by unfold hostLimits hostCfg; decide)
-      (by unfold hostLimits LENGTH_MAX; decide) hlay (by rw [hhdr20]; exact hadd1484') (by unfold hostLimits; decide)
+      (by unfold hostLimits; decide) hmsgLe hlay (by rw [hhdr20]; exact hadd1484') (by unfold hostLimits; decide)
       hfits (by rw [hmtuV]; show IpLayerReassembles.data6Of 1280 ≤ (1464#usize : Usize).val; decide)
   simp only [↓reduceIte, host_addrs_valid, bind_ok]
   have hfew6 : ¬ (Slice.len hostAddrs6 > 8#usize) := by
@@ -339,7 +339,7 @@ theorem ip_starts_net_default :
       (ip0.host.v4.length = 4 ∧ ip0.host.v4_len = 0#usize) ∧
       (ip0.host.v6.length = 4 ∧ ip0.host.v6_len = 0#usize) ∧
       ip0.host.link_mtu6 = 0#u32 ∧ ip0.host.address_limits = (4#usize, 4#usize) := by
-    have notMax : ∀ size : Usize, size.val ≤ 2560 → size ≠ core.num.Usize.MAX := by
+    have notMax : ∀ size : Usize, size.val ≤ 3008 → size ≠ core.num.Usize.MAX := by
       rintro _ small rfl
       scalar_tac
     have hfit : memory.Arenas.fit testMem hostArenas need = ok true := by

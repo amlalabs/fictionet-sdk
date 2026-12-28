@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollReturnsConfigure
 import StackProofs.Top.Glue.PollTestedAddress
 import StackProofs.Top.Glue.PollToldIdle
 import TcpLayer.Top.Wake.Far
+import StackProofs.Lemmas.StandardMessages
 
 /-! # A network that leaves out Link's timers does not meet the statement
 
@@ -21,7 +22,7 @@ set_option autoImplicit false
 namespace NetAccept
 
 /-- An Ethernet network with owned storage. -/
-abbrev Eth : PublicProfile := .owned 7172#usize 6000#usize testedDevice .Off
+abbrev Eth : PublicProfile := .owned 7172#usize standardMessages testedDevice .Off
 
 /-- Public calls reach a state where Link has a deadline and the other layers wait for nothing. -/
 theorem testing : ∃ (initial : Eth.State) (n : NetOf Eth) (dev : Eth.D) (_ : PublicNetStart Eth initial)

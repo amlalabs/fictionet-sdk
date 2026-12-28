@@ -397,7 +397,7 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
     refine ⟨dReq, hreqMean, ⟨fun _ => ?_, fun ⟨e, he⟩ => absurd he (hnoErrReq e)⟩⟩
     refine ⟨.echo 0#8 1#16 1#16 (List.replicate 572 0), some hostIp4,
       hreqIcmpMean, by rw [hdstReq]; exact specDest_hostIp4,
-      false, none, none, 0, 0, ?_, Or.inl ⟨?_, (fun h => nomatch h)⟩, rfl⟩
+      none, none, 0, 0, ?_, Or.inl ?_, rfl⟩
     · refine ⟨?_, ?_, hreqIcmpMean, Or.inl ⟨dRep, rfl, ?_, ?_, ?_⟩⟩
       · intro _; unfold hostAddresses testCfg hostIp4; decide +kernel
       · intro _; rfl
@@ -428,21 +428,20 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
           unfold kOutHP hostIp4 peerIp4; decide +kernel
         have hpathsEq : pmtu576State.paths = pmtu576Paths := rfl
         rw [hpathsEq, hkEq]
-        · rw [hlimOut]
+        · rw [ite_eq_left (by rfl : testCfg.discover4 = true), hlimOut]
           have hmin : min testCfg.mtu4 576 = 576 := by unfold testCfg; decide
           rw [hmin]
           have hgt : ¬ ((5#4).toNat * 4 + 8 + (List.replicate 572 (0 : UInt8)).length ≤ 576) := by
             simp only [List.length_replicate]; decide
-          simp only [Bool.false_eq_true, ↓reduceIte, hgt]
+          simp only [testCh, Bool.false_eq_true, ↓reduceIte, hgt]
           refine ⟨⟨List.replicate 24 0, by rw [← List.replicate_add]⟩, by decide⟩
         · rfl
         · rfl
         · rfl
-    · have hmin : min testCfg.mtu4 (pmtu576Paths.sendLimit testCfg (key4Datagram dRep)) = 576 := by
-        rw [hkeyRep, hlimOut]; unfold testCfg; decide
-      change Carries4Reply (min testCfg.mtu4 (pmtu576Paths.sendLimit testCfg (key4Datagram dRep)))
-        dRep [echoRepFrame576]
-      rw [hmin]
+    · have hmin : min testCfg.mtu4 576 = 576 := by unfold testCfg; decide
+      rw [ite_eq_left (by rfl : testCfg.discover4 = true), show pmtu576State.paths = pmtu576Paths from rfl]
+      dsimp only
+      rw [hkeyRep, hlimOut, hmin]
       refine Or.inl ⟨echoRepFrame576, rfl, ⟨hrepEnc, rfl⟩, ?_⟩
       have hlen576 : echoRep576.length = 576 := by
         have h20 : echoRepHdr576.length = 20 := by unfold echoRepHdr576; decide +kernel

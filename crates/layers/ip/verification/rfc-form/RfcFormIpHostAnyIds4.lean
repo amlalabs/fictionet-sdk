@@ -249,7 +249,7 @@ theorem swap_icmp6 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : Li
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now, State.cfg6]
+  simp [HostStep, Step, Hosts.now, State.cfg6, room6]
 
 theorem keeps_handBack4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast) (why : HandBack) (owe : List StackBoundary.Frame)
     (h : HostStep H ch q (.handBack4 now p link why owe) q') : q'.sent4 = q.sent4 := by
@@ -473,7 +473,7 @@ theorem swap_dropReasm4 (H : Hosts) (ch : Choices) (q q' : State) (k : Key)
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now]
+  simp [HostStep, Step, Hosts.now, State.messages]
 
 theorem keeps_expireReasm4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (k : Key) (owe : List StackBoundary.Frame)
     (h : HostStep H ch q (.expireReasm4 now k owe) q') : q'.sent4 = q.sent4 := by
@@ -489,7 +489,7 @@ theorem swap_expireReasm4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) 
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now]
+  simp [HostStep, Step, Hosts.now, State.messages]
 
 theorem keeps_frag6 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : List UInt8) (group : Bool) (position : Nat) (field : Nat)
     (h : HostStep H ch q (.frag6 now p group position field) q') : q'.sent4 = q.sent4 := by
@@ -537,7 +537,7 @@ theorem swap_completeReasmIcmp6 (H : Hosts) (ch : Choices) (q q' : State) (now :
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now, State.cfg6]
+  simp [HostStep, Step, Hosts.now, State.cfg6, room6]
 
 theorem keeps_completeReasmFrag6 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (k : Key) (full : List UInt8) (group : Bool) (position : Nat) (field : Nat)
     (h : HostStep H ch q (.completeReasmFrag6 now k full group position field) q') : q'.sent4 = q.sent4 := by
@@ -585,7 +585,7 @@ theorem swap_dropReasm6 (H : Hosts) (ch : Choices) (q q' : State) (k : Key)
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now]
+  simp [HostStep, Step, Hosts.now, State.messages]
 
 theorem keeps_releaseHeld (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (k : Key) (packet4 : Option (List UInt8 × StackBoundary.LinkCast))
     (h : HostStep H ch q (.releaseHeld now k packet4) q') : q'.sent4 = q.sent4 := by

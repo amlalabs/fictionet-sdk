@@ -165,18 +165,24 @@ structure Beside {R MB : Usize} (calls : Calls R MB) (asked : Clauses) (c₀ : C
   progress : ∀ {ip log crossed}, Rel ip log crossed →
     ∃ after, calls.takes.LayerInst.lower_progress ip = ok after ∧ Rel after log crossed
 
-/-- The MTU is one IP cannot take: shorter than any link's (RFC 791 3.2, 68 octets), longer than a datagram,
-or longer than the memory it was given holds. -/
+/-- Memory whose longest IPv4 datagram has `most` octets is enough on a link of `mtu`: for a datagram the link carries and
+for one of 576 octets (RFC 1122 3.3.2), and where IPv6 runs for one of 1500 (RFC 8200 5), whose header is 20 octets longer. -/
+def Enough (most mtu : Usize) : Prop :=
+  max mtu.val 576 ≤ most.val ∧ (1280 ≤ mtu.val → 1500 ≤ most.val + 20)
+
+/-- The MTU is one IP cannot take: shorter than any link's (RFC 791 3.2, 68 octets), or one for which the memory it was
+given is not enough. -/
 def NoSuchMtu (R MB mtu : Usize) : Prop :=
-  mtu.val < 68 ∨ 65535 < mtu.val ∨ 65535 < MB.val / 4 ∨ ∃ most, arena_mtu R MB = ok most ∧ most.val < mtu.val
+  mtu.val < 68 ∨ ∃ most, arena_mtu R MB = ok most ∧ ¬ Enough most mtu
 
 /-- Every IP the calls make, for every MTU and every key of the IPv4 Identifications, meets the rules with the clauses `asked`. -/
 def MeetsRules (asked : Clauses) {R MB : Usize} (calls : Calls R MB) : Prop :=
   ∃ pick : RoutePick, ∀ (mtu : Usize) (ipv4Ids : Array U8 32#usize), ∃ made, calls.new mtu ipv4Ids = ok made ∧
     (made = none → NoSuchMtu R MB mtu) ∧
-    ∀ (c₀ : Config) (data : Usize) ip, made = some ip → Config.new mtu = ok c₀ → memory.data_in R reasm.SLOTS = ok data →
-      let room : Room := ⟨reasm.SLOTS.val, icmp.QUEUE.val, data.val⟩
-      ∃ Rel, Rel ip [] [] ∧ Beside calls asked c₀ room pick Rel ∧
+    ∀ (c₀ : Config) (most : Usize) ip, made = some ip → Config.new mtu = ok c₀ → arena_mtu R MB = ok most →
+      -- What a slot holds is the data of the longest IPv4 datagram, without its header.
+      let room : Room := ⟨reasm.SLOTS.val, icmp.QUEUE.val, most.val - 20⟩
+      Enough most mtu ∧ ∃ Rel, Rel ip [] [] ∧ Beside calls asked c₀ room pick Rel ∧
         MeetsRfc calls.takes calls.api (rules asked c₀ room pick) reading RfcFormIpReading.ipMaxPacketLen
           RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp Rel (fun send n => n = send.payload.val)
           _root_.Link.Calls.linkSized true (some (SixOnly mtu))
