@@ -90,7 +90,7 @@ fn host(shape: Shape, seed: u32, tally: &Tally) -> Host {
                 Bytes(vec![0; need.send_bytes], tally.clone()),
                 Runs(vec![Run::EMPTY; need.early], tally.clone()),
                 Runs(vec![Run::EMPTY; need.runs], tally.clone()),
-                Runs(vec![Run::EMPTY; shape.flights], tally.clone()),
+                Runs(vec![Run::EMPTY; 2 * shape.flights], tally.clone()),
             ))
         })
         .collect();
@@ -313,11 +313,14 @@ fn run(shape: Shape, mtu: Option<u32>) -> Vec<(&'static str, usize, usize)> {
     let row = h.rows.0[rows - 1].as_mut().unwrap();
     let una = row.incarnation.send.una;
     assert!(row.incarnation.send.max >= una + total, "the data went out");
-    let mut f = Flight::new(Some(Runs(vec![Run::EMPTY; shape.flights], tally.clone())));
+    let mut f = Flight::new(Some(Runs(
+        vec![Run::EMPTY; 2 * shape.flights],
+        tally.clone(),
+    )));
     let mut at = una;
     for k in 0..shape.flights as u64 {
         let len = packet_len + (k % 2);
-        f.record(at, at + len, una);
+        f.record(at, at + len, una, 0);
         at += len;
     }
     row.flight = f;

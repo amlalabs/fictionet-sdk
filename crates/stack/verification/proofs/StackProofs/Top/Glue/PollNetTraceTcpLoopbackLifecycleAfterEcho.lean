@@ -88,7 +88,7 @@ theorem RowBetween.server_echoed {before after : LoopbackTcpRow}
   sendEmpty := empty
   sendRing := read.sendRing
   retry := read.retry
-  emptyFlight := read.emptyFlight
+  flight := read.flight
   sackedEmpty := read.sackedEmpty
   congestion := read.congestion
   rttConfig := read.rttConfig
@@ -153,7 +153,7 @@ private theorem client_echoed (echo : LoopbackTcpEchoFourthFifth ifc ss packet s
       exact echo.receiverPastIss
     sendUna := una, sendNext := next, sendMax := echo.receiverMax.trans next
     sendWindow := ⟨congrArg UScalar.val more.sendWindow.1, more.sendWindow.2⟩
-    sendEmpty := row.empty, sendRing := more.sendRing, retry := row.retry, emptyFlight := more.emptyFlight
+    sendEmpty := row.empty, sendRing := more.sendRing, retry := row.retry, flight := more.flight
     sackedEmpty := more.sackedEmpty, congestion := more.congestion, rttConfig := more.rttConfigValid, rtt := more.rtt
     rto := echo.receiverRto, timerHold := more.again.timerHold
     received := received

@@ -23,6 +23,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_ACK
+public import FictionetLayerTcp.Groups.flight_RESENT
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
 public import FictionetLayerTcp.Groups.output_Conn_fin_unsent
@@ -33,10 +34,8 @@ public import FictionetLayerTcp.Groups.arrive_Conn_offered
 public import FictionetLayerTcp.Groups.arrive_Conn_first_syn_ack_owed
 public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
 public import FictionetLayerTcp.Groups.flight_Flight_retries_fin
 public import FictionetLayerTcp.Groups.flight_Flight_record_fin
-public import FictionetLayerTcp.Groups.flight_Flight_record_packet
 public import FictionetLayerTcp.Groups.flight_Flight_record
 public import FictionetLayerTcp.Groups.flight_Flight_repaired
 public import FictionetLayerTcp.Groups.flight_Flight_retransmitted
@@ -438,6 +437,7 @@ def output.Conn.sent
           let f1 ←
             flight.Flight.record_fin coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self2.flight i4 repairs_fin
+              (built.plan.seq < self.incarnation.send.max)
           output.Conn.after_fin_sent coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
@@ -477,19 +477,18 @@ def output.Conn.sent
     if «end» > self4.incarnation.send.max
     then
       do
-      let i3 ← flight.SMALLEST_MSS
+      let fresh ← seq.max64 built.plan.seq self.incarnation.send.max
       let f2 ←
-        if built.plan.text > i3
+        if data_end > fresh
         then
-          if built.plan.seq >= self.incarnation.send.max
-          then
-            flight.Flight.record_packet coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self4.flight built.plan.seq
-              data_end self4.incarnation.send.una built.plan.text
-          else
-            flight.Flight.record coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self4.flight
-              self.incarnation.send.max data_end self4.incarnation.send.una
+          do
+          let once ←
+            if built.plan.seq < self.incarnation.send.max
+            then ok flight.RESENT
+            else ok now
+          flight.Flight.record coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self4.flight fresh data_end
+            self4.incarnation.send.una once
         else ok self4.flight
       ok («end», f2)
     else ok (self4.incarnation.send.max, self4.flight)

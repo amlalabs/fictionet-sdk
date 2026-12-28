@@ -3,6 +3,8 @@ module
 public import FictionetLayerTcp.Groups.flight_shift_groups_loop0
 import all FictionetLayerTcp.Groups.flight_shift_groups_loop0
 public import FictionetLayerTcpCounted.flight_index
+public import FictionetLayerTcpCounted.flight_load
+public import FictionetLayerTcpCounted.flight_store
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,12 +26,12 @@ def flight.shift_groups_loop0
   then
     _root_.Counted.tick.{0}
     let i ← flight.index head capacity «at»
-    let r ← _root_.Counted.lift (Slice.index_usize groups i)
+    let group ← flight.load groups i
     let i1 ← _root_.Counted.lift («at» - shift)
     let i2 ← flight.index head capacity i1
-    let s ← _root_.Counted.lift (Slice.update groups i2 r)
+    let groups1 ← flight.store groups i2 group
     let at1 ← _root_.Counted.lift («at» + 1#usize)
-    flight.shift_groups_loop0 s head capacity len shift at1
+    flight.shift_groups_loop0 groups1 head capacity len shift at1
   else _root_.Counted.C.pure groups
 partial_fixpoint
 
@@ -43,11 +45,11 @@ def flight.shift_groups_loop1
     _root_.Counted.tick.{0}
     let at1 ← _root_.Counted.lift («at» - 1#usize)
     let i ← flight.index head capacity at1
-    let r ← _root_.Counted.lift (Slice.index_usize groups i)
+    let group ← flight.load groups i
     let i1 ← _root_.Counted.lift (at1 + shift)
     let i2 ← flight.index head capacity i1
-    let s ← _root_.Counted.lift (Slice.update groups i2 r)
-    flight.shift_groups_loop1 s head capacity after1 shift at1
+    let groups1 ← flight.store groups i2 group
+    flight.shift_groups_loop1 groups1 head capacity after1 shift at1
   else _root_.Counted.C.pure groups
 partial_fixpoint
 
@@ -74,6 +76,8 @@ theorem flight.shift_groups_loop0.up
   (len : Std.Usize) (shift : Std.Usize) («at» : Std.Usize)  :
     Up (fictionet_layer_tcp.flight.shift_groups_loop0 groups head capacity len shift «at») (flight.shift_groups_loop0 groups head capacity len shift «at») := by
   have := @fictionet_layer_tcp.Counted.flight.index.up
+  have := @fictionet_layer_tcp.Counted.flight.load.up
+  have := @fictionet_layer_tcp.Counted.flight.store.up
   apply (up_iff_okThen _ _).mpr
   revert groups «at»
   apply fictionet_layer_tcp.flight.shift_groups_loop0.fixpoint_induct (motive := fun countedF => ∀ groups «at»,
@@ -93,6 +97,8 @@ theorem flight.shift_groups_loop0.down
   (len : Std.Usize) (shift : Std.Usize) («at» : Std.Usize)  :
     Down (fictionet_layer_tcp.flight.shift_groups_loop0 groups head capacity len shift «at») (flight.shift_groups_loop0 groups head capacity len shift «at») := by
   have := @fictionet_layer_tcp.Counted.flight.index.down
+  have := @fictionet_layer_tcp.Counted.flight.load.down
+  have := @fictionet_layer_tcp.Counted.flight.store.down
   apply (down_iff_okThen _ _).mpr
   revert groups «at»
   apply flight.shift_groups_loop0.fixpoint_induct (motive := fun countedG => ∀ groups «at»,
@@ -118,6 +124,8 @@ theorem flight.shift_groups_loop1.up
   (after1 : Std.Usize) (shift : Std.Usize) («at» : Std.Usize)  :
     Up (fictionet_layer_tcp.flight.shift_groups_loop1 groups head capacity after1 shift «at») (flight.shift_groups_loop1 groups head capacity after1 shift «at») := by
   have := @fictionet_layer_tcp.Counted.flight.index.up
+  have := @fictionet_layer_tcp.Counted.flight.load.up
+  have := @fictionet_layer_tcp.Counted.flight.store.up
   apply (up_iff_okThen _ _).mpr
   revert groups «at»
   apply fictionet_layer_tcp.flight.shift_groups_loop1.fixpoint_induct (motive := fun countedF => ∀ groups «at»,
@@ -137,6 +145,8 @@ theorem flight.shift_groups_loop1.down
   (after1 : Std.Usize) (shift : Std.Usize) («at» : Std.Usize)  :
     Down (fictionet_layer_tcp.flight.shift_groups_loop1 groups head capacity after1 shift «at») (flight.shift_groups_loop1 groups head capacity after1 shift «at») := by
   have := @fictionet_layer_tcp.Counted.flight.index.down
+  have := @fictionet_layer_tcp.Counted.flight.load.down
+  have := @fictionet_layer_tcp.Counted.flight.store.down
   apply (down_iff_okThen _ _).mpr
   revert groups «at»
   apply flight.shift_groups_loop1.fixpoint_induct (motive := fun countedG => ∀ groups «at»,

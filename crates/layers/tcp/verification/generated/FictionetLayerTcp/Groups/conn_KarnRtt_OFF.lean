@@ -24,6 +24,6 @@ namespace fictionet_layer_tcp
     Source: 'crates/layers/tcp/src/conn.rs' -/
 @[global_simps, irreducible]
 def conn.KarnRtt.OFF : conn.KarnRtt :=
-  { seq := seq.CYCLE, sent_at := 0#u64, active := false }
+  { seq := seq.CYCLE, sent_at := 0#u64, active := false, measured := 0#u64 }
 
 end fictionet_layer_tcp

@@ -194,7 +194,7 @@ theorem advance_una_cold_first (y d : conn.Conn B E) (una ack acked : U64)
   obtain ⟨r, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have k1 : FK y x1 := by
-    have kept := SampleKeeps.fk (sample_from_ack_keeps iR iM eR eM _ x1 stamps ack hx1)
+    have kept := SampleKeeps.fk (sample_from_ack_keeps iR iM eR eM _ x1 stamps _ ack hx1)
     exact kc.trans {
       recovery := {
         rxt_kept := kept.recovery.rxt_kept, resend_kept := kept.recovery.resend_kept
@@ -298,69 +298,30 @@ theorem advance_una_cold_first (y d : conn.Conn B E) (una ack acked : U64)
 theorem advance_una_inner_first (x d : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
     (ece : Bool) (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece = ok d) :
     FirstA x d := by
-  unfold arrive.Conn.advance_una_inner at h
-  obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have ky : RK x y := by
-    split at hy
-    · obtain ⟨-, a2, a3, a4, -⟩ := left_handshake_gate iR iM eR eM _ y _ _ hy
-      exact { rxt_kept := by rw [a3], resend_kept := a2, recovery_kept := by rw [a4] }
-    · rw [← ok_inj hy]; exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }
-  obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have s1 : FirstA y x1 := by
-    split at hx1
-    · exact advance_una_cold_first iR iM eR eM y x1 _ ack _ stamps ece hx1
-    · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
-      have k2 := SampleKeeps.rk (sample_from_ack_keeps iR iM eR eM y x2 stamps ack hx2)
-      obtain ⟨⟨r1, b⟩, hrb, hx1⟩ := bind_ok_inv hx1
-      have hr : r1 = x2.incarnation.congestion.recovery ∧
-          (b = true ↔ x2.incarnation.congestion.recovery = .Fast) := by
-        cases hx : x2.incarnation.congestion.recovery <;> rw [hx] at hrb <;>
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrb) <;> simp
-      obtain ⟨hr1, hb⟩ := hr
-      subst hr1
-      simp only [uncurry_apply_pair] at hx1
-      cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at hx1
-      · obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
-        rw [← ok_inj hx1]
-        intro hf
-        have h2 : x2.incarnation.resend = .First := hf
-        exact Or.inr ⟨fun f => absurd (hb.mpr (k2.recovery_kept.trans f)) (by simp),
-          by rw [← k2.resend_kept]; exact h2⟩
-      · intro hf
-        obtain ⟨f1, e⟩ := recovery_ack_first iR iM eR eM _ x1 _ ack hx1 hf
-        exact Or.inl ⟨f1, e.imp (fun e' => by rw [← k2.resend_kept]; exact e') id⟩
+  have counted {y x1 : conn.Conn B E} {acked : U64}
+      (step : TcpEffect.AdvanceUnaCongestion iR iM eR eM x y ack acked stamps ece x1) :
+      FirstA y x1 := by
+    cases step with
+    | cold _ run => exact advance_una_cold_first iR iM eR eM _ _ _ _ _ _ _ run
+    | fast _ _ sample _ run =>
+      have kept := SampleKeeps.rk (sample_from_ack_keeps iR iM eR eM _ _ _ _ _ sample)
+      intro owed
+      obtain ⟨fast, before⟩ := recovery_ack_first iR iM eR eM _ _ _ _ run owed
+      exact Or.inl ⟨fast, before.imp (kept.resend_kept.symm.trans ·) id⟩
+    | open_ack _ _ sample notFast _ =>
+      have kept := SampleKeeps.rk (sample_from_ack_keeps iR iM eR eM _ _ _ _ _ sample)
+      exact fun owed => Or.inr ⟨fun fast => notFast (kept.recovery_kept.trans fast),
+        kept.resend_kept.symm.trans owed⟩
   -- An ACK of everything sent clears the resend owed (RFC 6298 5.2); otherwise it is kept.
-  have tail : ∀ z : conn.Conn B E, FirstA z x1 → FirstA z d := by
-    simp only [TcpEffect.allAckedDue_eq, TcpEffect.inFlightDue_eq, bind_ok, uncurry_apply_pair] at h
-    split at h
-    · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-      rw [← ok_inj h]
-      have kept := Keeps.fk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-      exact fun _ _ => FirstA.of_no kept.recovery.resend_kept
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-      have k2 : FK x1 x2 := by
-        have kept := Keeps.fk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-        exact {
-          recovery := {
-            rxt_kept := kept.recovery.rxt_kept
-            resend_kept := kept.recovery.resend_kept
-            recovery_kept := kept.recovery.recovery_kept
-          }
-          una_kept := kept.una_kept
-        }
-      rw [← ok_inj h]; exact fun _ s => s.post (k2.trans { recovery := { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }, una_kept := rfl })
-  exact tail x (s1.pre ky)
+  cases TcpEffect.advance_una_inner_to_run iR iM eR eM h with
+  | all_acked _ _ _ _ _ _ _ _ _ timer =>
+    obtain ⟨set⟩ := timer
+    exact FirstA.of_no (Keeps.rk (set_retransmit_keeps iR iM eR eM _ _ _ set)).resend_kept
+  | in_flight _ _ _ _ _ edge cong _ _ _ timer =>
+    obtain ⟨set⟩ := timer
+    have kept := Keeps.fk (set_retransmit_keeps iR iM eR eM _ _ _ set)
+    exact ((counted cong).pre (handshake_rk iR iM eR eM edge)).post
+      { recovery := { kept.recovery with }, una_kept := kept.una_kept }
 
 /-- `duplicate`, a duplicate ACK: a first resend owed after it was owed before, or the row
 entered fast recovery from outside it; and outside fast recovery after it, `HighRxt` is kept. -/

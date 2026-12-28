@@ -25,8 +25,7 @@ import FictionetLayerTcpCounted.output_Conn_sent
 What a sent segment does to its row: a retransmission or repair recorded in
 the flight table (`retransmitted` or `repaired`, linear in its groups), a
 resend checked (`resend_waits`, a walk of the scoreboard), new text recorded
-(`record` or `record_packet`, on the flight table those left, at most five
-groups larger), and the timers and state updated in a fixed number of steps.
+(`record`, on the flight table those left, at most five groups larger), and the timers and state updated in a fixed number of steps.
 
 The twin is too large for one declaration's budget: its rest after Karn's
 rule is named in parts (`counted_parts`), each bounded on its own. The run
@@ -49,7 +48,7 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
     (i3 : core.convert.AsRef E (Slice assemble.Run)) (i4 : core.convert.AsMut E (Slice assemble.Run))
     (self : conn.Conn B E) (built : output.Built) (now : Std.U64) :
     Bounded (output.Conn.sent i1 i2 i3 i4 self built now)
-      (8000 + 30 * self.flight.len.val + 3 * self.sacked.len.val) := by
+      (8000 + 42 * self.flight.len.val + 3 * self.sacked.len.val) := by
   unfold Counted.Bounded
   intro r c h
   rw [output.Conn.sent.parts_eq] at h
@@ -62,7 +61,7 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
   -- The retransmission or repair: the flight table `f` it leaves.
   obtain ⟨x, c4, c5, h4, h_5, e5⟩ := Counted.run_bind_inv_explicit h_3
   clear h_3
-  have k4 : c4 ≤ 1500 + 25 * self.flight.len.val := Counted.Bounded.run_le (by clear h_5; bound_done) h4
+  have k4 : c4 ≤ 1500 + 33 * self.flight.len.val := Counted.Bounded.run_le (by clear h_5; bound_done) h4
   have f4 : x.2.2.2.1.len.val ≤ self.flight.len.val + 5 := by
     clear h_5
     have retransmitted := flight.Flight.retransmitted_len i3 i4
@@ -134,7 +133,7 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
     run_tree h20
     all_goals run_leaf h20
   -- The new text recorded in the flight table, the timers and state.
-  have k21 : c21 ≤ 4000 + 3 * self.flight.len.val := Counted.Bounded.run_le (by bound_done) h_21
+  have k21 : c21 ≤ 4000 + 9 * self.flight.len.val := Counted.Bounded.run_le (by bound_done) h_21
   omega
 
 end fictionet_layer_tcp.Counted

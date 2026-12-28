@@ -92,7 +92,7 @@ theorem RowPathRetry.of_bare {law : PoolProofs.Lawful eR eM} {row : conn.Conn B 
   RowPathRetry.of_idle
     ⟨outstanding, fun i _ indexed => by omega,
       fun at_ sent low stored => (stored (fin at_ sent low)).elim⟩
-    idle whole
+    idle whole (.of_empty empty)
 
 /-- Before our SYN is acknowledged (SND.UNA not past the ISS, SND.MAX at most
 ISS + 1) the table holds no group, no retry and no pending mark. -/

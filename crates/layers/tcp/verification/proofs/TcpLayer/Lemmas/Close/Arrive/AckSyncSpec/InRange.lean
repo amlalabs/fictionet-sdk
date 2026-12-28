@@ -311,7 +311,7 @@ theorem accept_ack_sync_detail_spec
               ((seg.flags &&& arrive.ECE) != 0#u8))) ∧
       (c.state = .Established → c.send.iss.val < c.send.una.val →
         c.send.una.val < ack.val → AckAdvancingKarn c c' ack ∧
-          AckRttObservation iR iM eR eM c seg.stamps ack c'.rtt hvalid) ∧
+          AckRttObservation iR iM eR eM c seg.stamps c.incarnation.send.una ack c'.rtt hvalid) ∧
       (c.state = .Established → c.send.una.val < ack.val → ack = c.send.max →
         (c.ecn.timer_hold = true ∨ c'.ecn.timer_hold = true) →
         FullAckHeldTimer c c') ∧

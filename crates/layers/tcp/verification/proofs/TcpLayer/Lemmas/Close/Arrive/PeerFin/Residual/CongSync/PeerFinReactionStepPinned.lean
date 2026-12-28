@@ -112,7 +112,7 @@ open TcpLayerTopCloseArrivePeerFinInputs
 open TcpLayerTopCloseArriveFinLog (FinInOrder)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords TcpTopInvPlus)
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -309,7 +309,7 @@ theorem peerFin_est_bare_nonAdv_cong_sync
     {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {ceHon : Bool}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hiu : c.send.iss.val < c.send.una.val)
     (hseg : SegRel sg arv.segment)
@@ -331,7 +331,7 @@ theorem peerFin_est_bare_nonAdv_cong_sync
     have h1 := TcpLayerArrive.has_fin sg.flags
     rw [TcpLayerHas.has_eq] at h1
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
-  obtain ⟨hE, hNE⟩ := peerFin_nonAdv_entered env hrec.2.1.fast_una_le hfin_u8 hgo hlift hle
+  obtain ⟨hE, hNE⟩ := peerFin_nonAdv_entered env hrec.records.2.1.fast_una_le hfin_u8 hgo hlift hle
   rw [burstEs_urg_eq]
   by_cases hadv : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
   · -- The SACK entry: its loss suffix.
@@ -368,7 +368,7 @@ theorem peerFin_est_bare_nonAdv_cong_sync
       intro h; rw [hfin_u8] at h; exact Bool.noConfusion h.2.1
     exact TcpLayerTopDataGeneralGoSameAckEntry.same_ack_entry_cong_sync (bufLaw laws) (runsLaw laws)
       (ur := TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
-      env hmatch0 hrec.1 hiu hgo hseg rfl hack hak
+      env hmatch0 hrec.records.1 hiu hgo hseg rfl hack hak
       (fun h => hnodup ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩)
       (iff_of_false (by rw [peerFin_isDuplicateAck_false inc.agreed inc.proto x hfin]; decide)
         hnodup) hentered huna
@@ -410,7 +410,7 @@ theorem peerFin_est_bare_adv_reaction_step
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hiu : c.send.iss.val < c.send.una.val)
@@ -491,7 +491,7 @@ theorem peerFin_est_bare_adv_reaction_step
     (t := c.now.val) (optRtt := optRtt) (optUrg := optUrg) (reduced := pinEntryRed c c2 sg)
     env hmatch0 hiu hgo' rfl hack hlift hadv hle
     (TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0 hft hestL) hE
-    hrec.2.2.2 hrep hsackArg huna' hfin hua htkC htime (Nat.le_refl _) hsmssCap
+    hrec.records.2.2.2 hrep hsackArg huna' hfin hua htkC htime (Nat.le_refl _) hsmssCap
 
 #print axioms peerFin_est_bare_adv_reaction_step
 
@@ -542,7 +542,7 @@ theorem peerFin_nonAdv_reaction_step
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hopen : IsOpenDataState c.state) (hiu : c.send.iss.val < c.send.una.val)
     (hfw2 : c.state = .FinWait2 → c.send.una = c.send.max)
@@ -579,7 +579,7 @@ theorem peerFin_nonAdv_reaction_step
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := Msg) c.now.val (.urgent n)) := by
     cases optUrg <;> rfl
   rw [hb]
-  obtain ⟨hE, hNE⟩ := peerFin_nonAdv_entered env hrec.2.1.fast_una_le hfin_u8 hgo hlift hle
+  obtain ⟨hE, hNE⟩ := peerFin_nonAdv_entered env hrec.records.2.1.fast_una_le hfin_u8 hgo hlift hle
   obtain ⟨una2, max2, ends2, agr2, has2, last2⟩ :=
     peerFin_nonAdv_ack_row (mem := mem) (laws := laws) env hgo hlift hle
   have huna : c'.send.una = c.send.una := by rw [htkS, una2]
@@ -613,7 +613,7 @@ theorem peerFin_nonAdv_reaction_step
       (bufLaw laws) (runsLaw laws) (x := openRx c c.now.val bts arv .process ceHon q samp) (m := m)
       env hmatch0 hiu hfw2 hgo hseg rfl hack hsyn hak
       (fun hf => absurd (hfin.symm.trans hf) (by decide)) hentered htime (pinEntryRed c c2 sg) optUrg
-      hrec.2.2.2 hrep hsackArg hsmssCap (hrec.1.rtoStrict hft hism) (hrec.1.newrenoNone hft hism)
+      hrec.records.2.2.2 hrep hsackArg hsmssCap (hrec.records.1.rtoStrict hft hism) (hrec.records.1.newrenoNone hft hism)
   · -- No SACK entry: the quiet reaction.
     have hkept := hNE hadv
     have hq : pinReaction c c2 c' ack sg c.now.val =
@@ -658,7 +658,7 @@ theorem peerFin_nonAdv_reaction_step
       obtain ⟨net', -, -, htr⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
       have hsent := TcpLayerTopReducedWindowCut.sentNew_le_of_trace htr hmatch0 hft hism
         env.una_le_max env.flight_le
-      obtain ⟨hece, hmay, hred⟩ := TcpLayerTopEceCutReaction.eceCut_facts hmatch0 hrec.2.1 hft hns
+      obtain ⟨hece, hmay, hred⟩ := TcpLayerTopEceCutReaction.eceCut_facts hmatch0 hrec.records.2.1 hft hns
         (TcpLayerTopRowReads.ecnMayMarkReady_of_not_synRecv hnsr) rfl rfl rfl hsent hseg hcut
       have hla := hclose hcut
       have hpr : proj (entries inc.log ++ Entry.received x m ::
@@ -726,7 +726,7 @@ theorem peerFin_reaction_step_pinned
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hopen : IsOpenDataState c.state) (hiu : c.send.iss.val < c.send.una.val)
     (hfw2 : c.state = .FinWait2 → c.send.una = c.send.max)
@@ -747,19 +747,19 @@ theorem peerFin_reaction_step_pinned
     (htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val)
     (hsmssCap : c.congestion.mss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net
       inc.agreed (entries inc.log ++
-        [Entry.received (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m]))
+        [Entry.received (openRx c c.now.val bts arv .process ceHon q (sampOf (runsLaw laws) c sg.stamps ack tv)) m]))
     (hclose : ¬ c.send.una.val < ack.val → TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg →
       lastAck inc.agreed (inc.proto ++
-        [.received (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))]) = false) :
+        [.received (openRx c c.now.val bts arv .process ceHon q (sampOf (runsLaw laws) c sg.stamps ack tv))]) = false) :
     ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++
-        Entry.received (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m ::
-        burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
+        Entry.received (openRx c c.now.val bts arv .process ceHon q (sampOf (runsLaw laws) c sg.stamps ack tv)) m ::
+        burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
       (pinReaction c c2 c' ack sg c.now.val) := by
   by_cases hadv : c.send.una.val < ack.val
   · exact peerFin_est_bare_adv_reaction_step hR hcs_nm hmatch0 hrec env (open_data_state6 hopen) hiu
       hseg hsyn hack hgo hlift hadv hhi htkS htkC hft' hrep hsackArg hourFin htime hsmssCap
-  · have hrn : rttOf c sg.stamps ack tv = none := by simp [rttOf, hadv]
+  · have hrn : rttOf (runsLaw laws) c sg.stamps ack tv = none := by simp [rttOf, hadv]
     obtain ⟨hpc, hpr⟩ :=
       (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg) (t := c.now.val)).2.2.2 hadv
     rw [hrn, hpc, hpr]

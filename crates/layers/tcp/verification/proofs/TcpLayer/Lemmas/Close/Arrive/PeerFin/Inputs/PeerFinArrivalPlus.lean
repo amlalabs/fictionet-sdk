@@ -103,7 +103,7 @@ open TcpLayerTopDataGeneralGoAdvCongCc (LossKeep adv_open_congestion_cc adv_ece_
   adv_prev_loss_full advEntered entryReaction adv_prev_loss_finish adv_prev_loss)
 open TcpLayerTopDataGeneralGoSameAckCong
   (ColdKeep quietReaction same_ack_quiet_cong same_ack_round_cold same_ack_cong_sync_quiet)
-open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf open_rtt_inputs)
+open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf open_ts_sample)
 open TcpLayerTopDataGeneralGoReactInputs (adv_reaction_ok_open_all adv_reaction_rest_open)
 open TcpLayerTopDataArriveQuietInputs
   (recordsInv_of_now_bump tcpTopInvPlus_of_obsEq tcpTopInvPlus_clock_step
@@ -124,7 +124,7 @@ open TcpLayerTopCloseArriveFinTake (finTail_fin)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowsInvPlus
-  (RowRecords RecordsInv TcpTopInvPlus)
+  (RowRecords LiveRecords RecordsInv TcpTopInvPlus)
 
 set_option autoImplicit false
 
@@ -249,7 +249,7 @@ theorem peerFin_arrival_quiet_plus
     ⟨n1, ecount.trans hcount1, hi1, hup.at_row⟩
   have h4t0 : HasFourTuple row0.state := h4t
   obtain ⟨inc, hlast, hmatch, _⟩ := ((hRows.slot_wf i row0 hslot1b).connected h4t0).matched
-  have hrec0 : RowRecords deviceMtu (runsLaw laws) row0 inc := (hRec1b.records i row0 hslot1b).last inc hlast
+  have hrec0 : LiveRecords deviceMtu (runsLaw laws) row0 inc := (hRec1b.records i row0 hslot1b).live hlast
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs (slotRecordId i row0) = init ++ [inc] := by
     cases h0 : cs (slotRecordId i row0) with
     | nil => rw [h0] at hlast; simp at hlast
@@ -308,7 +308,7 @@ theorem peerFin_arrival_quiet_plus
     · exact hc
     · exact absurd hc Bool.false_ne_true
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
-    config.receive_bytes key hrec0.2.1 h4t0
+    config.receive_bytes key hrec0.records.2.1 h4t0
   have htick : TcpLayerTopDataGeneralRowWith.rowTick
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

@@ -80,11 +80,11 @@ open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
 open TcpLayerTopDataGeneralGoSameAckReact (QuietReact quietReact_reaction quietReact_react
   quietReaction_quiet lossSuffix_quiet react_kept react_frame procInc_cons_split reads_kept
   QuietEntry quietEntry_react urgent_quiet_entries)
-open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf open_rtt_inputs w_rtt_native_of)
+open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf open_ts_sample w_rtt_native_of)
 open TcpLayerTopDataGeneralGoReactInputs (no_further_reactions)
 open TcpLayerTopDataProcBurst (optEntry optCwnd ReceiveRttWitness)
 open TcpLayerTopCloseArrivePeerFin (open_data_has_four_tuple)
-open TcpLayerTopRowsInvPlus (RowRecords)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
@@ -123,7 +123,7 @@ theorem quiet_cut_step_and_latch_tail
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hseg : SegRel sg arv.segment)
@@ -166,7 +166,7 @@ theorem quiet_cut_step_and_latch_tail
   have hestL : established inc.agreed inc.proto = true := by
     unfold established; rw [env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl
   have hnf : c.congestion.recovery ≠ .Fast := fun hf =>
-    TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.2.1 hft hf hcut
+    TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.records.2.1 hft hf hcut
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val := by
@@ -197,7 +197,7 @@ theorem quiet_cut_step_and_latch_tail
     rw [decide_eq_true hcut, TcpLayerTopEceCutReaction.quietReaction_of_ru_ne hru, vcong]
   obtain ⟨net', -, -, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
   obtain ⟨hece, hmay, hred⟩ := TcpLayerTopEceCutReaction.eceCut_facts (seg := arv.segment)
-    hmatch0 hrec.2.1 hft (by rcases hest with e | e | e <;> rw [e] <;> intro h0 <;> cases h0)
+    hmatch0 hrec.records.2.1 hft (by rcases hest with e | e | e <;> rw [e] <;> intro h0 <;> cases h0)
     (TcpLayerTopRowReads.ecnMayMarkReady_of_not_synRecv
       (by rcases hest with e | e | e <;> rw [e] <;> intro h0 <;> cases h0))
     rfl rfl rfl
@@ -206,7 +206,7 @@ theorem quiet_cut_step_and_latch_tail
     hseg hcut
   have notEnter : ∀ q, entersFastRecovery inc.agreed (entries inc.log)
       (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) q none) = false :=
-    fun q => not_entersFastRecovery_of_quiet env hmatch0 hrec.1 hft hiu hestL hseg rfl hack hsyn
+    fun q => not_entersFastRecovery_of_quiet env hmatch0 hrec.records.1 hft hiu hestL hseg rfl hack hsyn
       hquietc hnf
   refine ⟨fun q optUrg => ?_, fun q _ hfr => ?_⟩
   · rw [hrs_eq]
@@ -291,7 +291,7 @@ theorem est_quiet_cut_step_and_latch_tail
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hseg : SegRel sg arv.segment)
@@ -357,7 +357,7 @@ theorem est_quiet_cut_step_and_latch
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hseg : SegRel sg arv.segment)

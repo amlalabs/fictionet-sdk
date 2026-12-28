@@ -23,23 +23,20 @@ namespace TcpLayerPathRetry
 variable {B E Message : Type}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-/-- `Flight::begin_retry` keeps the stored FIN packet length. -/
-theorem begin_retry_fin_length {before after : flight.Flight E} {una max mss : U64}
+/-- `Flight::begin_retry` keeps the stored FIN packet: its length and whether it went again. -/
+theorem begin_retry_fin_fields {before after : flight.Flight E} {una max mss : U64}
     {retryFin : Bool}
     (run : flight.Flight.begin_retry eR eM before una max mss retryFin = ok after) :
-    after.fin_packet_len = before.fin_packet_len := by
+    after.fin_packet_len = before.fin_packet_len ∧ after.fin_resent = before.fin_resent := by
   cases (TcpEffect.flight_begin_retry_effect eR eM before una max mss retryFin after).mp run with
   | none_oversized discard _ cancel =>
     rw [TcpEffect.flight_cancel_retry_eq] at cancel
     cases Library.ok_inj cancel
-    have kept := TcpEffect.flight_discard_acked_groups_fin_length discard
-    exact kept
-  | active discard _ =>
-    have kept := TcpEffect.flight_discard_acked_groups_fin_length discard
-    exact kept
-  | fin discard =>
-    have kept := TcpEffect.flight_discard_acked_groups_fin_length discard
-    exact kept
+    have kept := TcpLayerFlight.flight_discard_fin_fields discard
+    exact ⟨kept.length, kept.resent⟩
+  | active discard _ | fin discard =>
+    have kept := TcpLayerFlight.flight_discard_fin_fields discard
+    exact ⟨kept.length, kept.resent⟩
 
 /-- The reduction just logged backs a position whose cut it proves: nothing
 follows it in the log. -/
@@ -63,10 +60,10 @@ theorem RowPathRetry.after_reduction {law : PoolProofs.Lawful eR eM}
     (sameFlight : reduced.flight = before.flight)
     (sameUna : reduced.send.una = before.send.una)
     (sameMax : reduced.send.max = before.send.max)
+    (sameFin : reduced.send.fin = before.send.fin)
     (lowered : reduced.agreed.send_mss.val < before.agreed.send_mss.val)
     (wf : FlightWf law reduced.flight reduced.send.iss.val reduced.send.una.val
       reduced.send.max.val textBound)
-    (maxInRange : reduced.send.max.val < seq.LIMIT.val)
     (run : flight.Flight.begin_retry eR eM reduced.flight reduced.send.una reduced.send.max
       reduced.incarnation.agreed.send_mss (TcpEffect.icmpRetryFin reduced) = ok stored)
     (budget : PathMtuRepairBudget reduced limit (if agreed.tsOk then 12 else 0))
@@ -78,9 +75,10 @@ theorem RowPathRetry.after_reduction {law : PoolProofs.Lawful eR eM}
     (time : Nat) (error : IcmpError Message) :
     RowPathRetry law after agreed
       (tr ++ [Entry.icmp time error, Entry.wire (Event.pathMtuReduced time limit)]) := by
-  have origin := icmp_path_repair_origin wf maxInRange run
-  obtain ⟨groups, retryCase⟩ := TcpLayerFlight.flight_begin_retry_origin wf maxInRange run
-  have finLength := begin_retry_fin_length run
+  have origin := icmp_path_repair_origin wf run
+  obtain ⟨runs, retryCase⟩ := TcpLayerFlight.flight_begin_retry_origin wf run
+  have groups := TcpLayerFlight.groupAt_of_run runs
+  obtain ⟨finLength, finResent⟩ := begin_retry_fin_fields run
   have pendingAfter : PendingWf law after.flight after.send.max.val := by
     rw [tracked, max, sameMax]
     refine PendingWf.of_groups retry.pending (Nat.le_refl _) ?_ ?_
@@ -126,7 +124,14 @@ theorem RowPathRetry.after_reduction {law : PoolProofs.Lawful eR eM}
       rw [tracked, finLength] at kept ⊢
       rw [lastTxOf_append_unsent agreed tr _ _ unsentNew]
       exact history.finLast at_ sent low kept
-  refine ⟨newHistory, ?_, ?_, pendingAfter⟩
+  have onceAfter : FlightSentOnce law after agreed
+      (tr ++ [Entry.icmp time error, Entry.wire (Event.pathMtuReduced time limit)]) :=
+    retry.once.frame
+      (fun packet => by rw [tracked] at packet; rw [← sameFlight]; exact packet.of_groups runs)
+      (by rw [una, sameUna]) (by rw [tracked, finResent, sameFlight])
+      (fun _ => by rw [show after.send.fin = before.send.fin from fin.trans sameFin])
+      (.of_unsent unsentNew)
+  refine ⟨newHistory, ?_, ?_, pendingAfter, onceAfter⟩
   · rw [tracked]
     intro partial_
     rcases retryCase with ⟨_, whole⟩ | ⟨_, stop, samePending⟩

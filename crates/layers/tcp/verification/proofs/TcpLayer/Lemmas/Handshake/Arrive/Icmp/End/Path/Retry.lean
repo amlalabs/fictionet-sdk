@@ -101,7 +101,6 @@ theorem path_reduction_row_retry {lwE : PoolProofs.Lawful eR eM}
           (TcpEffect.icmpRetryFin reduced) = ok after.flight))
     (rowFlight : FlightWf lwE row.flight row.send.iss.val row.send.una.val row.send.max.val
       textBound)
-    (maxInRange : row.send.max.val < seq.LIMIT.val)
     (armed : reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
         reduced.incarnation.send.iss < reduced.incarnation.send.una →
       row.agreed.send_mss.val + opts ≤ row.send_cold.path_mss.val ∧
@@ -154,9 +153,9 @@ theorem path_reduction_row_retry {lwE : PoolProofs.Lawful eR eM}
     have prior := old.last fourRow
     have base := RowPathRetry.after_reduction (textBound := textBound) prior
       (FlightAtWireCut.after_path_update prior.history written)
-      (by rw [shape]) (by rw [shape]) (by rw [shape])
+      (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape])
       (by have lower := arms.1; exact lower)
-      (by rw [shape]; exact rowFlight) (by rw [shape]; exact maxInRange) beginRetry
+      (by rw [shape]; exact rowFlight) beginRetry
       (by
         rw [← options]
         exact written.repair_budget (by rw [options]; split <;> omega) oldFit arms.1)

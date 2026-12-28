@@ -264,7 +264,7 @@ private theorem advancing (laws : TcpStorageLaws mem) {b x : conn.Conn Bf Rn} {a
   have counted : (UScalar.cast .Usize acked).val = textAcked x ack := by
     have same : acked.val = textAcked x ack := count.trans (by
       unfold textAcked
-      change min ack.val (TcpEffect.advanceUnaFinAt x.send.fin).val - textStart x = _
+      change min ack.val (TcpEffect.sendingFinAt x.send.fin).val - textStart x = _
       cases x.send.fin <;> rfl)
     rw [UScalar.cast_val_eq, same, Nat.mod_eq_of_lt fits]
   have placed : y.send_buffer.storage = x.send_buffer.storage ∧ y.send_buffer.start.val =

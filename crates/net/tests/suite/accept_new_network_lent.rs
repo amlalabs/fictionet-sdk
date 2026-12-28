@@ -99,7 +99,7 @@ const ARENAS: [Arena; 9] = [
 fn lent(limits: Limits, mtu: usize, ports: bool, arena: Option<(usize, isize)>) -> Option<Error> {
     let (t, u) = (limits.tcp, limits.udp);
     // The lengths by the documentation of `Limits::layout`, not by calling it.
-    let runs = t.early_runs + t.runs + t.send_bytes / 17 + 2;
+    let runs = t.early_runs + t.runs + 2 * (t.send_bytes / 17 + 2);
     let mut lens = [
         t.connections,
         t.connections,

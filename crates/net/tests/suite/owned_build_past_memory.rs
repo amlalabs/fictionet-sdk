@@ -9,11 +9,11 @@ use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Error, Limits, Net};
 
-/// `usize::MAX / 2` TCP rows of no octets: `Limits::layout` accepts them,
+/// `usize::MAX / 4` TCP rows of no octets: `Limits::layout` accepts them,
 /// and no allocator gives that many rows: the arenas are refused.
 #[test]
 fn an_owned_build_past_memory_answers_an_error() {
-    let mut limits = Limits::new().tcp(usize::MAX / 2, 0, 0);
+    let mut limits = Limits::new().tcp(usize::MAX / 4, 0, 0);
     limits.tcp.early_runs = 0;
     limits.tcp.runs = 0;
     assert!(
@@ -81,7 +81,7 @@ fn every_limit_past_memory_is_refused() {
 /// the interface's arenas take is no refusal.
 #[test]
 fn the_device_is_checked_before_memory_is_asked_for() {
-    let mut past = Limits::new().tcp(usize::MAX / 2, 0, 0);
+    let mut past = Limits::new().tcp(usize::MAX / 4, 0, 0);
     past.tcp.early_runs = 0;
     past.tcp.runs = 0;
     for (medium, mtu) in [(Medium::Ip, 67), (Medium::Ethernet, 67), (Medium::Ip, 0)] {

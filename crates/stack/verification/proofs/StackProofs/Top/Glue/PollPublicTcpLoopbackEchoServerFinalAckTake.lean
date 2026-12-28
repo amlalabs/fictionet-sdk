@@ -290,6 +290,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
     have same := Prod.mk.inj (Library.ok_inj acknowledged)
     cases same.1
     exact ⟨owes.trans sf.owes, same.2.symm⟩
+  have table := loopback_ack_keeps_flight (row := c) sf.sentSegments unaGe unaLt ackLe maxLim advInner
   have far : adv.incarnation.timers.retransmit = seq.FAR := by
     obtain ⟨row, rowRun, _, _, _, retransmit, _⟩ :=
       TcpLayerTopCloseArriveUnaSpec.advance_una_inner_keeps_recovery_point bRef bMut eRef eMut
@@ -381,8 +382,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
       warm := ?_
       cold := loopback_echo_ack_cold_mask adv endSeq wl1 wl2 taken advStamps advWin advCold had has
       sendRing := advRing
-      emptyFlight := by change ∀ iss una top text, FlightWf _ adv.flight iss una top text
-                        rw [control.2]; exact sf.emptyFlight
+      flight := RowFlightWf.of_frame table rfl rfl advUna.symm rfl rfl
       sackedEmpty := sackLen
       congestion := advCongestion
       rttConfig := by change (RttProofs.config adv.incarnation.rtt_config).Valid
@@ -422,7 +422,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
         unfold fictionet_core.rtt.TcpConfig.DEFAULT
         rfl
       have range := TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := wire.seg)
-        (row := observed) actual config rtoFloor rtoCap
+        (row := observed) actual (by change pre.now.val < _; rw [sf.now, seq.FAR_val]; decide) config rtoFloor rtoCap
       rw [same, TcpEffect.rtoMs_val]
       exact Nat.lt_min.mpr ⟨Nat.lt_of_lt_of_le (by decide) range.1, by rw [seq.FAR_val]; decide⟩
     · intro cleared

@@ -83,7 +83,7 @@ open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest)
 open TcpLayerTopDataGeneralGoAdvCongCc (advEntered)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
-open TcpLayerTopRowsInvPlus (RowRecords)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords)
 open TcpLayerTopDataArriveQuietResidual (KeptJoinSlice OtherGoKeptStepOf KeptFinStepOk)
 open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralGoLog (procInc_entries)
@@ -130,7 +130,7 @@ theorem kept_join_timers
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (_hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (_hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (_hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (_hrecv : Received net bts (.accept arv.segment))
@@ -162,8 +162,8 @@ theorem kept_join_timers
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinText laws c arv sg) :
-    let samp := sampOf c sg.stamps ack tv
-    let optRtt := rttOf c sg.stamps ack tv
+    let samp := sampOf (runsLaw laws) c sg.stamps ack tv
+    let optRtt := rttOf (runsLaw laws) c sg.stamps ack tv
     let cv : CongestionVars :=
       ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
@@ -598,7 +598,7 @@ theorem kept_join_recv
     (hslot : SlotSome mem s at_ c)
     (_hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (_hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (_hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (_hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (_hrecv : Received net bts (.accept arv.segment))

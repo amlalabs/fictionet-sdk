@@ -24,11 +24,10 @@ variable {E : Type _}
 
 theorem flight.Flight.retransmitted.work (self : flight.Flight E) (start «end» una : Std.U64) :
     Bounded (flight.Flight.retransmitted i1 i2 self start «end» una)
-      (80 + flight.Flight.initialize_capacity.cost + 2 * flight.Flight.clear_groups.cost +
+      (102 + flight.Flight.initialize_capacity.cost + 2 * flight.Flight.clear_groups.cost +
         2 * flight.Flight.cancel_retry.cost + 3 * flight.PacketRun.single.cost +
         2 * flight.Flight.group.cost + 2 * flight.PacketRun.packet.cost +
-        flight.PacketRun.pack.cost + 2 * flight.index.cost + flight.PacketRun.unpack.cost +
-        20 * self.len.val) := by
+        28 * self.len.val) := by
   have initialized := flight.Flight.initialize_capacity_len i1 i2
   have discarded := flight.Flight.discard_acked_groups_len i1 i2
   have discarded_log : ∀ (f : flight.Flight E) (una : Std.U64) (r : flight.Flight E) (c : Nat),

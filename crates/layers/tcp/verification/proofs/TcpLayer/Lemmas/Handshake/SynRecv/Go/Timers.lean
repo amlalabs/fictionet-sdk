@@ -159,7 +159,8 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     -- the RTT configuration (`NotBeforeInv.rtt_min_floor`)
     (old_config : c.rtt_config =
       { granularity := 1#u64, initial_rto := 1000#u64,
-        minimum := 1000#u64, maximum := some 60000#u64 }) :
+        minimum := 1000#u64, maximum := some 60000#u64 })
+    (clock_far : c.now.val < seq.FAR.val) :
     (c'.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
         min (t_arm + rtoFloorOf c') seq.FAR.val ≤ c'.timers.retransmit.val) ∧
@@ -343,7 +344,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       by_cases hsa : opened.send.iss.val < opened.send.una.val
       · rw [hcr.1]
         exact TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg)
-          (r_obs hsa advancing).2 old_config rtoLo rtoHi
+          (r_obs hsa advancing).2 clock_far old_config rtoLo rtoHi
       · have heq : opened.incarnation.send.una = opened.incarnation.send.iss :=
           UScalar.eq_of_val_eq (by
             change ¬ c.send.iss.val < c.send.una.val at hsa
@@ -359,11 +360,11 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
             (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
         rw [hgo] at hrun5
         obtain ⟨-, hc5⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun5)
-        obtain ⟨x, valid, cfg, began, obs, -⟩ := syn heq advancing
+        obtain ⟨x, valid, cfg, began, obs, same⟩ := syn heq advancing
         obtain ⟨lo, hi⟩ := TcpLayerTopCloseArriveUnaSpec.begin_data_rto_range began rtoLo rtoHi
         rw [hc5]
         exact TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg) (row := c5) obs
-          (cfg.trans old_config) lo hi
+          (by rw [same.now]; exact clock_far) (cfg.trans old_config) lo hi
     have h2st : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
       rcases hcase with h | h | ⟨-, idl, w', h, -⟩
       · rw [h, r_st]

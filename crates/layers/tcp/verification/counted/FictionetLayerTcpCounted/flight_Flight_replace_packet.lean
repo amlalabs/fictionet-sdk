@@ -38,11 +38,15 @@ def flight.Flight.replace_packet
     _root_.Counted.lift (lift (Array.to_slice
       (Array.make 5#usize [
         { group with «end» := packet.start }, prefix_tail, sent,
-        ({ start := repaired.end, «end» := packet.end, packet_len := i } :
-        flight.PacketRun), { group with start := packet.end }
+        ({
+           start := repaired.end,
+           «end» := packet.end,
+           packet_len := i,
+           sent_at := flight.RESENT
+         } : flight.PacketRun), { group with start := packet.end }
         ])))
   flight.Flight.replace_groups coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst self offset i1 s una
+    coreconvertAsMutESliceRunInst self offset i1 s
 
 theorem flight.Flight.replace_packet.up
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice

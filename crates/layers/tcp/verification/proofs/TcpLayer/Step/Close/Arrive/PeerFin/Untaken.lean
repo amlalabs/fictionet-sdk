@@ -107,7 +107,7 @@ open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 open TcpLayerTopDataGeneralGo (ProcOut segRel_of_take)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
-open TcpLayerTopRowsInvPlus (RowRecords)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk)
@@ -152,7 +152,7 @@ theorem estAdvNoCutStep : OtherGoKeptStepOf cookieKey deviceMtu @EstAdvNoCutSlic
     TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest
   have hrfin : c.recv.fin = false :=
     TcpLayerTopDataGeneralGoTakesText.takesText_recv_fin hRows hslot hmatch0
-      hrec.2.1.recv_fin_state ht
+      hrec.records.2.1.recv_fin_state ht
   have hiu : c.send.iss.val < c.send.una.val :=
     TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env hopen
       (by rw [hest]; intro h0; cases h0)
@@ -171,8 +171,8 @@ theorem estAdvNoCutStep : OtherGoKeptStepOf cookieKey deviceMtu @EstAdvNoCutSlic
   have hverdA : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce := Or.inl hverd
   have hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
-        (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
-        m (rttOf c sg.stamps ack tv) optUrg
+        (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf (runsLaw laws) c sg.stamps ack tv))
+        m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false (inc.own.any Ev.isRebuilt) := by
     obtain ⟨tailCong, tailSend, -⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
@@ -180,10 +180,10 @@ theorem estAdvNoCutStep : OtherGoKeptStepOf cookieKey deviceMtu @EstAdvNoCutSlic
     intro q optUrg
     by_cases hfast : c.congestion.recovery = .Fast
     · exact TcpLayerTopDataArriveQuietResidual.adv_fast_reaction_ok_any hrel hR hRows hslot
-        hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
+        hcs_nm hmatch0 hrec env hnow hseg hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
         hlift hadv htv hfast hno_ent
     exact TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any optUrg hrel hR hRows hslot
-      hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
+      hcs_nm hmatch0 hrec env hnow hseg hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
       hlift hadv htv hfast hno_ent hncut
   obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_no_cut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts hrep hdisc
@@ -233,7 +233,7 @@ theorem peerFinUntakenStep_holds : (PeerFinUntakenStep cookieKey deviceMtu) := b
     | Established => exact Or.inl rfl
     | FinWait1 => exact Or.inr (Or.inl rfl)
     | FinWait2 => exact Or.inr (Or.inr rfl)
-    | CloseWait => exact (hcw ⟨hs, hrec.2.1.recv_fin_state.1 hs⟩).elim
+    | CloseWait => exact (hcw ⟨hs, hrec.records.2.1.recv_fin_state.1 hs⟩).elim
     | _ => exact absurd hst (by rw [hs]; simp [IsOpenDataState])
   have hft : HasFourTuple c.state := TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hst
   -- no FIN kept, or a kept one and no text at RCV.NXT: `TailGeometry` (no retained FIN, or

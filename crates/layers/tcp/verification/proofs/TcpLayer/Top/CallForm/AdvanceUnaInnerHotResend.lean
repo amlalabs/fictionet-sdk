@@ -26,13 +26,13 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-private theorem sample_from_ack_kept {row sampled : conn.Conn B E} {ack : U64}
+private theorem sample_from_ack_kept {row sampled : conn.Conn B E} {una ack : U64}
     {stamps : Option (U32 × U32)}
-    (run : arrive.Conn.sample_from_ack iR iM eR eM row stamps ack = ok sampled) :
+    (run : arrive.Conn.sample_from_ack iR iM eR eM row stamps una ack = ok sampled) :
     sampled.incarnation.resend = row.incarnation.resend ∧
     sampled.incarnation.send.max = row.incarnation.send.max ∧
     sampled.incarnation.send_cold.iw_sent = row.incarnation.send_cold.iw_sent := by
-  obtain ⟨_, _, _, e⟩ := sample_from_ack_changes iR iM eR eM row sampled stamps ack run
+  obtain ⟨_, _, _, e⟩ := sample_from_ack_changes iR iM eR eM row sampled stamps _ ack run
   rw [e]
   exact ⟨rfl, rfl, rfl⟩
 
@@ -75,7 +75,7 @@ private theorem congestion_hot_kept {row entered after : conn.Conn B E}
     · exact absurd mask cold
     · cases echo
   | fast _ _ sample fast _ =>
-    obtain ⟨pass, r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ sample
+    obtain ⟨pass, r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ _ sample
     rw [sampled, TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery] at fast
     exact absurd fast nonFast
   | @open_ack sampledRow _ _ _ sample _ _ =>
@@ -86,8 +86,8 @@ private theorem congestion_hot_kept {row entered after : conn.Conn B E}
 
 /-- What the hot path has kept when it comes to the timer. -/
 private theorem hot_kept {row entered after : conn.Conn B E} {issNext ack acked : U64} {buf : ring.Ring B}
-    {flightResult : Bool × flight.Flight E} {stamps : Option (U32 × U32)}
-    (edge : AdvanceUnaHandshake iR iM eR eM (advanceUnaFlight row flightResult) issNext ack buf entered)
+    {stamps : Option (U32 × U32)}
+    (edge : AdvanceUnaHandshake iR iM eR eM row issNext ack buf entered)
     (cong : AdvanceUnaCongestion iR iM eR eM row entered ack acked stamps false after)
     (mask : row.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8)
     (nonFast : row.incarnation.congestion.recovery ≠ .Fast) :
@@ -115,12 +115,12 @@ theorem advance_una_inner_hot_resend {row after : conn.Conn B E} {ack : U64}
     after.incarnation.resend =
       if row.send.max.val ≤ ack.val then .No else row.incarnation.resend := by
   cases (advance_una_inner_effect iR iM eR eM row ack stamps false after).mp run with
-  | all_acked _ _ _ _ _ _ edge cong reached timer =>
+  | all_acked _ _ _ _ _ edge cong _ reached timer =>
     obtain ⟨-, max, -⟩ := hot_kept iR iM eR eM edge cong mask nonFast
     rw [ite_eq_left (show row.send.max.val ≤ ack.val from congrArg UScalar.val max ▸ reached)]
     cases timer with
     | set set => exact (set_retransmit_kept iR iM eR eM set).1
-  | in_flight _ _ _ _ _ _ edge cong below _ timer =>
+  | in_flight _ _ _ _ _ edge cong _ below _ timer =>
     obtain ⟨resend, max, -⟩ := hot_kept iR iM eR eM edge cong mask nonFast
     rw [ite_eq_right (show ¬ row.send.max.val ≤ ack.val from Nat.not_le.mpr (congrArg UScalar.val max ▸ below))]
     cases timer with
@@ -133,10 +133,10 @@ theorem advance_una_inner_hot_iw_sent {row after : conn.Conn B E} {ack : U64} {s
     (nonFast : row.incarnation.congestion.recovery ≠ .Fast) :
     after.incarnation.send_cold.iw_sent = row.incarnation.send_cold.iw_sent := by
   cases (advance_una_inner_effect iR iM eR eM row ack stamps false after).mp run with
-  | all_acked _ _ _ _ _ _ edge cong _ timer =>
+  | all_acked _ _ _ _ _ edge cong _ _ timer =>
     cases timer with
     | set set => exact (set_retransmit_kept iR iM eR eM set).2.2.trans (hot_kept iR iM eR eM edge cong mask nonFast).2.2
-  | in_flight _ _ _ _ _ _ edge cong _ _ timer =>
+  | in_flight _ _ _ _ _ edge cong _ _ _ timer =>
     cases timer with
     | set set =>
       exact (set_retransmit_kept iR iM eR eM set).2.2.trans (hot_kept iR iM eR eM edge cong mask nonFast).2.2

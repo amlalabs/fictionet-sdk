@@ -158,7 +158,7 @@ structure Ctx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
   st : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck
   cs_nm : cs (slotRecordId at_ c) = init ++ [inc]
   match0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc
-  recs : TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) c inc
+  recs : TcpLayerTopRowsInvPlus.LiveRecords deviceMtu (runsLaw laws) c inc
   env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs
   now_eq : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   recv : Received net bts (.accept arv.segment)
@@ -214,10 +214,11 @@ variable {B E : Type}
 
 /-- The processed decision of `CloseGoInputs`: the CE mark taken in the window with ECN
 on, no out-of-order position queued, the run's RTT sample. -/
-abbrev xOf (c : conn.Conn B E) (bts : Bytes) (arv : Arrival) (sg : arrive.Seg) (ack : U64)
-    (tv : U32) : Rx :=
+abbrev xOf {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (bts : Bytes) (arv : Arrival) (sg : arrive.Seg) (ack : U64) (tv : U32) : Rx :=
   openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
-    (sampOf c sg.stamps ack tv)
+    (sampOf lwE c sg.stamps ack tv)
 
 /-- The record's new last log: the arrival, the receive's own reactions, then `rr`. -/
 abbrev incOf (inc : Inc Msg) (x : Rx) (m : RecvMore) (optRtt : Option Nat)
@@ -241,14 +242,14 @@ def Out (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (rr : List (Entry Msg)) : Prop :=
   (∀ e ∈ rr, Reaction e ∧ e.time = c.now.val) ∧
   ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
-    (entries inc.log ++ Entry.received (xOf c bts arv sg ack tv) m ::
+    (entries inc.log ++ Entry.received (xOf (runsLaw laws) c bts arv sg ack tv) m ::
       burstEs c.now.val optRtt none optCong emit) rr ∧
   AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
-    (xOf c bts arv sg ack tv) m optRtt none optCong emit (inc.own.any Ev.isRebuilt) ∧
+    (xOf (runsLaw laws) c bts arv sg ack tv) m optRtt none optCong emit (inc.own.any Ev.isRebuilt) ∧
   ProcRowOk mem laws config key cookieKey deviceMtu s'
-    (logOf l (slotRecordId at_ c) inc (xOf c bts arv sg ack tv) m optRtt optCong emit rr) at_ c'
-    (incOf inc (xOf c bts arv sg ack tv) m optRtt optCong emit rr) ∧
-  TcpLayerTopRowRecovery.RtoEst c' (incOf inc (xOf c bts arv sg ack tv) m optRtt optCong emit rr) ∧
+    (logOf l (slotRecordId at_ c) inc (xOf (runsLaw laws) c bts arv sg ack tv) m optRtt optCong emit rr) at_ c'
+    (incOf inc (xOf (runsLaw laws) c bts arv sg ack tv) m optRtt optCong emit rr) ∧
+  TcpLayerTopRowRecovery.RtoEst c' (incOf inc (xOf (runsLaw laws) c bts arv sg ack tv) m optRtt optCong emit rr) ∧
   (∀ t y, Entry.lossDetected t y ∈ rr → y = UInt32.ofNat c'.send.una.val)
 
 /-! The ACK classes (old row `c`, the ACK check's row `c2`, the segment, the lifted ACK). -/
@@ -390,7 +391,7 @@ set_option hygiene false in
 local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
-local notation "X" => xOf c bts arv sg ack tv
+local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
 
 set_option hygiene false in
 local notation "NM" => slotRecordId at_ c
@@ -414,7 +415,7 @@ theorem ctx_verd (H : CTX) :
 
 theorem ctx_recv_fin (H : CTX) : c.recv.fin = true := by
   rcases H.st with h0 | h0 | h0
-  · exact H.recs.2.1.recv_fin_state.1 h0
+  · exact H.recs.records.2.1.recv_fin_state.1 h0
   · exact TcpLayerTopCloseArriveClosingHost.closing_recv_fin H.match0 h0
   · exact TcpLayerTopCloseArriveClosingGoStep.lastAck_recv_fin H.match0 h0
 
@@ -536,14 +537,14 @@ at the end of fast recovery (`hdef`). -/
 theorem adv_es_closed (_H : CTX) (cv : CongestionVars) (emit : Bool)
     (hcv : emit = true ∨ (∀ pc, congestionNow (entries inc.log) = some pc → pc.cwnd ≤ cv.cwnd) ∨
       isRecoveryDeflation inc.agreed (entries inc.log ++ Entry.received X m ::
-        TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none) = true) :
-    ∀ j e, (burstEs (X).t (rttOf c sg.stamps ack tv) none (some cv) emit ++ [])[j]? = some e →
+        TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf (runsLaw laws) c sg.stamps ack tv) none) = true) :
+    ∀ j e, (burstEs (X).t (rttOf (runsLaw laws) c sg.stamps ack tv) none (some cv) emit ++ [])[j]? = some e →
       TcpLayerTopStreamClosed.QuietEntry e ∨
         TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log)
-          (Entry.received X m :: (burstEs (X).t (rttOf c sg.stamps ack tv) none (some cv) emit ++ []))
+          (Entry.received X m :: (burstEs (X).t (rttOf (runsLaw laws) c sg.stamps ack tv) none (some cv) emit ++ []))
           (j + 1) e := by
   rw [List.append_nil, burst_cong_split]
-  have hh := head_facts (X).t (rttOf c sg.stamps ack tv)
+  have hh := head_facts (X).t (rttOf (runsLaw laws) c sg.stamps ack tv)
   refine TcpLayerTopStreamClosedClose.esClosed_one (fun e he => (hh e he).1)
     (optCwnd_quiet emit _) ?_
   rcases hcv with rfl | hle | hd
@@ -620,11 +621,11 @@ state). -/
 theorem nonadv_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) X m
-      (rttOf c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) := by
+      (rttOf (runsLaw laws) c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) := by
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
-  have hr : rttOf c sg.stamps ack tv = none := by
+  have hr : rttOf (runsLaw laws) c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
-  have hs : sampOf c sg.stamps ack tv = none := by
+  have hs : sampOf (runsLaw laws) c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.sampOf; simp [hnadv]
   have hx : X = openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
       none := by
@@ -700,7 +701,7 @@ theorem nonadv_fin_kept (H : CTX) (hle : ack.val ≤ c.send.una.val) :
 /-- `AdvReactionOk` of class E: no congestion record, no window cut. -/
 theorem classE_reaction (H : CTX) (hE : ClassE c c2 sg ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) X m
-      (rttOf c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) :=
+      (rttOf (runsLaw laws) c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) :=
   nonadv_reaction H hE.1 (Nat.le_of_eq hE.2.2.2.2)
 
 /-! ### Class F: SEG.ACK < SND.UNA, no SACK entry, no ECN-Echo cut -/
@@ -708,7 +709,7 @@ theorem classE_reaction (H : CTX) (hE : ClassE c c2 sg ack) :
 /-- `AdvReactionOk` of class F: no congestion record, no window cut. -/
 theorem classF_reaction (H : CTX) (hF : ClassF c c2 sg ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) X m
-      (rttOf c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) :=
+      (rttOf (runsLaw laws) c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) :=
   nonadv_reaction H hF.1 (Nat.le_of_lt hF.2.2.2.2)
 
 /-! ### Class E3: an ACK of nothing new entering fast recovery -/
@@ -770,7 +771,7 @@ theorem classE3_sack_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
     (hsack : SackArg c decoded sack sack_len) :
     ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received X m ::
-        burstEs c.now.val (rttOf c sg.stamps ack tv) none none false)
+        burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) none none false)
       (lossSuffix c c2 c.now.val (ecnOn c)) := by
   have hak0 := classE3_ack_una H hE3
   obtain ⟨hiu, hnf, hf2, -⟩ := hE3
@@ -778,7 +779,7 @@ theorem classE3_sack_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
     (by rw [← H.bts_eq]; exact H.recv) H.rep
   have hnadv : ¬ c.send.una.val < ack.val := by rw [hak0]; exact Nat.lt_irrefl _
-  have hr : rttOf c sg.stamps ack tv = none := by
+  have hr : rttOf (runsLaw laws) c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
   rw [hr]
   change ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
@@ -809,14 +810,14 @@ theorem classE3_sack_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
         (entries inc.log ++ [Entry.received X m]) := by
     simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
       hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)
-        (sampOf c sg.stamps ack tv) none none []
+        (sampOf (runsLaw laws) c sg.stamps ack tv) none none []
   intro offer handed
   refine TcpLayerTopDataGeneralGoReactCong.same_ack_sack_entry_step config.receive_bytes key net
     (bufLaw laws) (runsLaw laws) (x := X) (m := m) H.env H.match0 hiu
     (fun hfw2 => by rcases H.st with h0 | h0 | h0 <;> rw [h0] at hfw2 <;> cases hfw2)
     H.go hseg rfl H.ackf H.syn hak ?_ (fun h => hnf (h.symm.trans hf2)) htime (ecnOn c) none
-    H.recs.2.2.2 (ds := decoded.options) H.rep hsack hsmssCap
-    (H.recs.1.rtoStrict hft hsyn_max) (H.recs.1.newrenoNone hft hsyn_max)
+    H.recs.records.2.2.2 (ds := decoded.options) H.rep hsack hsmssCap
+    (H.recs.records.1.rtoStrict hft hsyn_max) (H.recs.records.1.newrenoNone hft hsyn_max)
   intro hfin ⟨ht, hfl, hg⟩
   exact hT ⟨hak0, ht, fin_u8_false hseg hfin, hfl, hg⟩
 

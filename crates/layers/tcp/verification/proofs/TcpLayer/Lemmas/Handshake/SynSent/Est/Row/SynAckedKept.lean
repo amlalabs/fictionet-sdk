@@ -87,9 +87,9 @@ private theorem refresh_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8))
 private theorem sample_from_ack_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
-    (stamps : Option (U32 × U32)) (ack : U64)
-    (h : arrive.Conn.sample_from_ack iR iM eR eM c stamps ack = ok c') : Kept c c' := by
-  obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM c c' stamps ack h
+    (stamps : Option (U32 × U32)) (una ack : U64)
+    (h : arrive.Conn.sample_from_ack iR iM eR eM c stamps una ack = ok c') : Kept c c' := by
+  obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM c c' stamps _ ack h
   rw [e]
   kept_rfl
 
@@ -136,7 +136,7 @@ theorem syn_acked_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   | .drained (self1 := s1) (self2 := s1b) (self3 := s2)
       (sample_ok := hs1) (refresh_ok := hs1b) (retransmit_ok := hs2) (idle := hidle) .. =>
     have p1 : Kept c s1 :=
-      Kept.trans (by kept_rfl) (sample_from_ack_kept iR iM eR eM _ s1 sg.stamps c.incarnation.send.una hs1)
+      Kept.trans (by kept_rfl) (sample_from_ack_kept iR iM eR eM _ s1 sg.stamps _ _ hs1)
     have p1b : Kept s1 s1b :=
       Kept.trans (by kept_rfl) (refresh_kept iR iM eR eM _ s1b hs1b)
     have p2 : Kept s1b s2 := set_retransmit_kept iR iM eR eM s1b s2 _ hs2
@@ -144,7 +144,7 @@ theorem syn_acked_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   | .armed (self1 := s1) (self2 := s1b) (self3 := s2)
       (sample_ok := hs1) (refresh_ok := hs1b) (retransmit_ok := hs2) (idle := hidle) .. =>
     have p1 : Kept c s1 :=
-      Kept.trans (by kept_rfl) (sample_from_ack_kept iR iM eR eM _ s1 sg.stamps c.incarnation.send.una hs1)
+      Kept.trans (by kept_rfl) (sample_from_ack_kept iR iM eR eM _ s1 sg.stamps _ _ hs1)
     have p1b : Kept s1 s1b :=
       Kept.trans (by kept_rfl) (refresh_kept iR iM eR eM _ s1b hs1b)
     have p2 : Kept s1b s2 :=
@@ -198,5 +198,30 @@ theorem agree_rtt {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   | .agreed (refresh_ok := href) .. =>
     obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c' href
     exact ⟨rfl, rfl⟩
+
+/-- `alive.Conn.heard` keeps the packet table. -/
+theorem heard_flight {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (now : U64)
+    (h : alive.Conn.heard iR iM eR eM c now = ok c') : c'.flight = c.flight := by
+  cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp h with
+  | on _ h =>
+    rw [TcpEffect.arm_idle_eq] at h
+    rw [← ok_inj h]
+  | off => rfl
+
+/-- `arrive.Conn.agree` keeps the packet table. -/
+theorem agree_flight {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
+    (mss : Option U16) (ws : Option U8) (stamps : Option (U32 × U32))
+    (sack_perm : fictionet_proto_tcp.segment.Permitted) (shift : U8)
+    (h : arrive.Conn.agree iR iM eR eM c mss ws stamps sack_perm shift = ok c') :
+    c'.flight = c.flight := by
+  rw [TcpEffect.agree_effect] at h
+  match h with
+  | .agreed (refresh_ok := href) .. =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c' href
+    rfl
 
 end TcpLayerTopHandshakeSynSentEstRow

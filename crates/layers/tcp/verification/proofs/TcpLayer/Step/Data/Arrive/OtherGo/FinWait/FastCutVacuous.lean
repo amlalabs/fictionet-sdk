@@ -72,7 +72,7 @@ open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoSameAckReact
   (quietEntry_react urgent_quiet_entries quietReaction_quiet)
-open TcpLayerTopRowsInvPlus (RowRecords)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
   (OtherGoKeptStepOf OtherGoFinWaitSameStep FinWaitSameSlice same_ack_retrans_sync_any quiet_slice_noadv_guard
@@ -142,7 +142,7 @@ theorem otherGoFinWaitSameStep_holds : (OtherGoFinWaitSameStep cookieKey deviceM
     · exact Or.inr (Or.inr h0)
   have hft : HasFourTuple c.state := ht.hasFourTuple
   have hrfin : c.recv.fin = false :=
-    takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
+    takesText_recv_fin hRows hslot hmatch0 hrec.records.2.1.recv_fin_state ht
   have hkf1 : TextAckKept c sg :=
     textAckKept_of_not_advancing hR hRows hslot hcs_nm hmatch0 (fun a ha => by
       rw [hlift] at ha
@@ -223,7 +223,7 @@ theorem fastCut_vacuous
     bytes netR decoded sack sack_len ce ack hs _hrel _hR _hRows _hNB _hDue _hslot hopen _hcs_nm
     _hmatch0 hrec
   obtain ⟨hf, hcut⟩ := hvac hs
-  exact (TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.2.1
+  exact (TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.records.2.1
     (TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hopen) hf hcut).elim
 
 #print axioms fastCut_vacuous

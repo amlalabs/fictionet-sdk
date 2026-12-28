@@ -5,13 +5,13 @@ public import FictionetLayerTcp.Groups.flight_PacketRun
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.flight_Flight_cancel_retry
 public import FictionetLayerTcp.Groups.flight_Flight_clear_groups
-public import FictionetLayerTcp.Groups.flight_Flight_discard_acked_groups_loop
-public import FictionetLayerTcp.Groups.flight_PacketRun_EMPTY
-public import FictionetLayerTcp.Groups.flight_PacketRun_single
-public import FictionetLayerTcp.Groups.flight_PacketRun_packet
-public import FictionetLayerTcp.Groups.flight_Flight_initialize_capacity
+public import FictionetLayerTcp.Groups.flight_RESENT
 public import FictionetLayerTcp.Groups.flight_Flight_group
 public import FictionetLayerTcp.Groups.flight_Flight_first_after_loop
+public import FictionetLayerTcp.Groups.flight_PacketRun_packet
+public import FictionetLayerTcp.Groups.flight_Flight_discard_acked_groups_loop
+public import FictionetLayerTcp.Groups.flight_PacketRun_single
+public import FictionetLayerTcp.Groups.flight_Flight_initialize_capacity
 public import FictionetLayerTcp.Groups.flight_Flight_replace_groups
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -111,6 +111,6 @@ def flight.Flight.retransmitted
             ]))
       flight.Flight.replace_groups coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst { self2 with pending_packet_end := i1 }
-        first after1 s una
+        first after1 s
 
 end fictionet_layer_tcp

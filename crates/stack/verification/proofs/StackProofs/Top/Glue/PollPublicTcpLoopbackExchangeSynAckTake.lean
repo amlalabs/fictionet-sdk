@@ -1,5 +1,6 @@
 import TcpLayer.Top.Answers.NothingToSend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckDecode
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynTxFields
 import TcpLayer.Lemmas.Handshake.Arrive.Base.SynRoute
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
 
@@ -249,13 +250,20 @@ theorem bare_ip_loopback_take_syn_ack_with_output_fields
     rw [ready.receiveShift]; decide
   have buf : client.recv_buffer.len.val ≤ (laws.view client.recv_buffer.storage).length := by
     rw [ready.recvBufLen]; exact Nat.zero_le _
+  have limit : client.send.max.val ≤ seq.LIMIT.val := by
+    change client.incarnation.send.max.val ≤ _
+    rw [p1.synTx.afterMax, p1.synTx.nextVal, p1.synTx.issVal, seq.CYCLE_val, seq.LIMIT_val]
+    have bound : p1.synTx.iss32.val < 2 ^ 32 := p1.synTx.iss32.hBounds
+    omega
+  have table := TcpLayerTopCloseArriveAckSpec.TableAnswers.of_wf
+    ((loopback_syn_tx_row_after_fields opened p1.synTx).emptyFlight _ _ _ _) limit
   have ignored : syn_ignored sg.flags .Taken loopbackNet = ok false := by
     rw [segmentFlags]; exact synAckNotIgnored
   obtain ⟨after, rows, rowRun, general, _, clientAt, others⟩ :=
     TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare
       vecTcpMemory vecTcpStorageLaws laws host loopbackNet bytes .Taken false 0#u64
       decode segment ignored find slot p1.synTx.afterState afterIss clock oldClock wake tw unaBound
-      ackSet lifted good echo accepts rst syn mss (by decide) shift ready.rttValid ready.rttBounded buf bare
+      ackSet lifted good echo accepts rst syn mss (by decide) shift ready.rttValid ready.rttBounded table buf bare
   let host3 : AppVecTcpHost := { host with
       clock := 0#u64
       rows := rows

@@ -29,7 +29,7 @@ def flight.Flight.first_after_loop
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (o : Option E) (i : Std.Usize) (i1 : Std.Usize)
   (high : Std.Usize) (pr : flight.PacketRun) (i2 : Std.U64) (i3 : Std.U64)
-  (i4 : Std.U64) (i5 : Std.U64) (b : Bool) (position : Std.U64)
+  (i4 : Std.U64) (i5 : Std.U64) (b : Bool) (b1 : Bool) (position : Std.U64)
   (low : Std.Usize) (high1 : Std.Usize) :
   Result Std.Usize
   := do
@@ -51,18 +51,19 @@ def flight.Flight.first_after_loop
           retry_end := i3,
           pending_packet_end := i4,
           fin_packet_len := i5,
-          retry_fin := b
+          fin_resent := b,
+          retry_fin := b1
         } mid
     if pr1.end <= position
     then
       let low1 ← mid + 1#usize
       flight.Flight.first_after_loop coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b position
+        coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b b1 position
         low1 high1
     else
       flight.Flight.first_after_loop coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b position low
-        mid
+        coreconvertAsMutESliceRunInst o i i1 high pr i2 i3 i4 i5 b b1 position
+        low mid
   else ok low
 partial_fixpoint
 
@@ -78,6 +79,7 @@ def flight.Flight.first_after
   flight.Flight.first_after_loop coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst self.arena self.capacity self.head 
     self.len self.tail self.retry_at self.retry_end self.pending_packet_end
-    self.fin_packet_len self.retry_fin position 0#usize self.len
+    self.fin_packet_len self.fin_resent self.retry_fin position 0#usize
+    self.len
 
 end fictionet_layer_tcp

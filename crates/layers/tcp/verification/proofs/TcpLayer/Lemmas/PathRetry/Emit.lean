@@ -227,7 +227,6 @@ theorem RowPathRetry.after_emit {law : PoolProofs.Lawful eR eM}
     (room : row.send.max.val - row.send.una.val ≤ 1073741826)
     (roomAfter : max row.send.max.val (built.plan.seq.val + built.plan.text.val +
       (sentHasSyn built.plan).val + (sentHasFin built.plan).val) - row.send.una.val ≤ 1073741826)
-    (textLimit : textStart row + row.send_buffer.len.val < seq.LIMIT.val)
     (fits : built.plan.text.val ≤ row.agreed.send_mss.val)
     (seqLo : (0 < built.plan.text.val ∨ built.plan.flags.val.testBit 1 = true ∨
       built.plan.flags.val.testBit 0 = true) → row.send.una.val ≤ built.plan.seq.val)
@@ -237,8 +236,11 @@ theorem RowPathRetry.after_emit {law : PoolProofs.Lawful eR eM}
       textStart row + row.send_buffer.len.val ≤ built.plan.seq.val + built.plan.text.val)
     (finSent : ∀ at_ : U64, row.send.fin = .Sent at_ → row.send.una.val ≤ at_.val →
       at_.val = textStart row + row.send_buffer.len.val ∧ at_.val < row.send.max.val)
+    (finSame : built.plan.flags.val.testBit 0 = true → ∀ at_ : U64, row.send.fin = .Sent at_ →
+      row.send.una.val ≤ at_.val → at_.val = built.plan.seq.val + built.plan.text.val)
     (run : output.Conn.sent bR bM eR eM row built now = ok after)
     -- The segment on the wire.
+    (time : packet.t = now.val)
     (rst : packet.seg.header.flags.rst = false)
     (seqEq : packet.seg.header.seq = UInt32.ofNat built.plan.seq.val)
     (dataLen : packet.seg.data.length = built.plan.text.val)
@@ -286,14 +288,19 @@ theorem RowPathRetry.after_emit {law : PoolProofs.Lawful eR eM}
       (sentHasFin built.plan).val := by
     unfold Segment.segLen
     rw [dataLen, synBit, finBit, synVal, finVal]
-  refine retry.after_sent_run wf ready.max_lt room textLimit ready.plan_facts.seq_le_max fits
+  refine retry.after_sent_run wf ready.max_lt room ready.plan_facts.seq_le_max fits
     small (fun positive => by have := (span positive).2.1; omega)
     (fun positive => Nat.lt_of_lt_of_le (textAcked positive) (span positive).1)
-    (fun repair => ready_repair_selected ready repair) run
+    (fun repair => ready_repair_selected ready repair) run time seqEq
+    (fun positive => ?_) (by rw [finVal]; split <;> omega)
     (stream_of_plan rst seqEq dataLen (fun positive => (span positive).1)
       ready.plan_facts.seq_le_max room ready.una_max sync unsentSyn)
-    ?_ (fun positive => by have := header positive; omega) (fun _ => by omega) outstanding
-    ?_ ?_
+    ?_ (fun positive => by have := header positive; omega) (fun _ => by omega) ready.una_max sync
+    outstanding ?_ ?_ (fun hasFin => finSame ?_)
+  · have noSyn := (span positive).2.2
+    rw [noSyn] at synVal
+    simp only [Bool.false_eq_true, ↓reduceIte] at synVal
+    omega
   · -- The positions the segment occupies.
     intro pos low high
     by_cases empty : packet.seg.segLen = 0
@@ -370,5 +377,9 @@ theorem RowPathRetry.after_emit {law : PoolProofs.Lawful eR eM}
         rw [sb] at synVal
         simp only [↓reduceIte] at synVal
         omega
+  · by_contra noFin
+    rw [Bool.not_eq_true] at noFin
+    rw [noFin] at finVal
+    exact hasFin (UScalar.eq_of_val_eq finVal)
 
 end TcpLayerPathRetry

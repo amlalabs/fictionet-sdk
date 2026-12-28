@@ -555,8 +555,8 @@ theorem agreeTs_karn_eta {B E : Type} (o : Bool) (x : conn.Conn B E) (st : Optio
 
 theorem agreeTs_karn_imp {B E : Type} (o : Bool) (x : conn.Conn B E) (st : Option (U32 × U32))
     (h : (agreeTs o x st).2.2.1.active = true) : x.incarnation.karn.active = true := by
-  rw [TcpLayerTopHandshakeSynSentEstFacts.agreeTs_karn_active] at h
-  exact h
+  unfold agreeTs at h
+  cases o <;> rcases st with _ | ⟨_, _⟩ <;> exact h
 
 theorem agreeTs_karn_off {B E : Type} (o : Bool) (x : conn.Conn B E) (st : Option (U32 × U32))
     (h : (agreeTs o x st).2.1 = .Off) :

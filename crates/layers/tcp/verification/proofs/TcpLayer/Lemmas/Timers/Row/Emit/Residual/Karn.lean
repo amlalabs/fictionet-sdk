@@ -177,7 +177,7 @@ theorem sent_karn_result (now : U64) (old sent : conn.Conn B E) (built : output.
           if built.plan.seq.val < old.incarnation.send.max.val then
             { old.incarnation.karn with active := false }
           else if old.incarnation.karn.active = false then
-            { seq := e1, sent_at := now, active := true }
+            { old.incarnation.karn with seq := e1, sent_at := now, active := true }
           else old.incarnation.karn
         else old.incarnation.karn := by
   apply TcpLayerTopTimersBurstSent.sent_walk_prefix_karn iR iM eR eM now old sent built run

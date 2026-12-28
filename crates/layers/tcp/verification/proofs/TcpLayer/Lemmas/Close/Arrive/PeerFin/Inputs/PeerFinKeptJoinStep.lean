@@ -81,7 +81,7 @@ open TcpLayerTopCloseArriveFinTake (finTail_fin)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowsInvPlus
-  (RowRecords RecordsInv TcpTopInvPlus)
+  (RowRecords LiveRecords RecordsInv TcpTopInvPlus)
 
 set_option autoImplicit false
 
@@ -292,7 +292,7 @@ def PeerFinGoPlusStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.
     IsOpenDataState c.state →
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
-    RowRecords deviceMtu (runsLaw laws) c inc →
+    LiveRecords deviceMtu (runsLaw laws) c inc →
     OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
     c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now →
@@ -361,7 +361,7 @@ def PeerFinUntakenStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std
     IsOpenDataState c.state →
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
-    RowRecords deviceMtu (runsLaw laws) c inc →
+    LiveRecords deviceMtu (runsLaw laws) c inc →
     OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
     c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now →
@@ -432,7 +432,7 @@ def PeerFinKeptJoinStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.St
     IsOpenDataState c.state →
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
-    RowRecords deviceMtu (runsLaw laws) c inc →
+    LiveRecords deviceMtu (runsLaw laws) c inc →
     OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
     c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now →

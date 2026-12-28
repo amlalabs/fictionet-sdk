@@ -342,7 +342,9 @@ theorem arrive_synSent_synAck_bare_taken_plus
     TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare mem laws (bufLaw laws) base
       net bytes sy ce effective decode segment notIgnored nativeFind slot state sent clockAtMax
       oldClock quietAtClock far unaLimit ackSet lifted good echoOk accepts noRst synSet room positive
-      shiftBound rttValid rttBounded (rows.slot_wf at_ row slot).recv_ring.2.1 bare
+      shiftBound rttValid rttBounded
+      (.of_wf (rows.slot_wf at_ row slot).planning.bounds maxLimit.le)
+      (rows.slot_wf at_ row slot).recv_ring.2.1 bare
   have hwf := (rows.slot_wf at_ row slot).recv_ring
   obtain ⟨fx, sackCong⟩ := synSentFactsOk_of_records (cookieKey := cookieKey) (deviceMtu := deviceMtu) baseRel reads rows baseRecords slot state sent list matched
   have fxc : SynSentFacts c inc :=
@@ -520,7 +522,10 @@ theorem arrive_synSent_synAck_bare_taken_plus
       (rowRecords_of_bump nativeClock oldClock ((baseRecords.records at_ row slot).last inc last))
       matchedC state sent maxBound una fxc noProc traceOld pairNetwork
       (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel (cookieKey := cookieKey) (deviceMtu := deviceMtu) baseRel reads list matched) ackSet lifted
-      good hf rttValid rttBounded hdata rfl rfl specAckOn specSynOn rfl hackw
+      good hf rttValid rttBounded (rows.slot_wf at_ row slot).planning.bounds
+      maxLimit.le
+      (clockAtMax.trans_lt (Nat.max_lt.mpr
+        ⟨TcpLayerStepClock.callTime_lt_far _, baseRel.clock_inv.clock_lt_far⟩)) hdata rfl rfl specAckOn specSynOn rfl hackw
       nativeAt.symm htsHead htv rfl htsOk entryTimes offset hports
   let cg := congOf after
   obtain ⟨hcgIw, hcgSl⟩ := TcpLayerTopHandshakeSynSentEstFields.synAck_cong_inputs

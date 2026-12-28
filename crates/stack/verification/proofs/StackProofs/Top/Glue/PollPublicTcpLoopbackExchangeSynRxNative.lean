@@ -782,7 +782,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       keepAliveOwed := rfl
       flightRetryEnd := hClrFlRetry
       idle := hIdleOff
-      karnActive := rfl
+      karnActive := congrArg conn.KarnRtt.active conn.KarnRtt.OFF_eq
       stamps := by rw [hAgreedEq]; change TcpEffect.agreeStamps false seg.stamps = .Off; rfl
       scaling := by rw [hAgreedEq]; change TcpEffect.agreeScaling decoded.options.window_scale = .On; rw [hWs]; rfl
       sack := by rw [hAgreedEq]; change TcpEffect.agreeSack decoded.options.sack_permitted = .On; rw [hSack]; rfl

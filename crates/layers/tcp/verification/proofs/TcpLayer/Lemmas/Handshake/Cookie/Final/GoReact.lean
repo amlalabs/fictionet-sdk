@@ -22,7 +22,7 @@ on the SYN-RECEIVED go path. The go step logs the <ACK>'s own reactions as
 (`urgentReport c c' sg`), the first congestion record (the processed row's
 congestion state) and a window cut (`eceCut c sg`). On the seated row:
 
-* `seated_rtt_none`: no RTT sample. The rebuilt <SYN,ACK> was not timed
+* `seated_no_sample`, `seated_rtt_none`: no RTT sample. The rebuilt <SYN,ACK> was not timed
   (Karn's timer is off, `Run.karnOff`) and the connection agreed no
   Timestamps, so `ackRttSample` has nothing (RFC 6298 section 3, RFC 4987
   section 3.6).
@@ -80,27 +80,40 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
   {sent : U64} {nm : Nat} {inc : Inc Msg} {net : Network} {tag : Cookie.Tag} {localMss : Nat}
   {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore} {y : Rx}
 
-/-- **No RTT sample on the seated row**: the rebuilt <SYN,ACK> was not timed
-and no Timestamps were agreed. -/
-theorem seated_rtt_none
+/-- **No RTT sample on the seated row**: the rebuilt <SYN,ACK> was not timed,
+the packet table holds no packet at the SYN, and no Timestamps were agreed. -/
+theorem seated_no_sample
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent)
     (stamps : Option (U32 × U32)) (ack : U64) (tv : U32) :
-    TcpLayerTopDataGeneralGoRttInputs.rttOf (TcpEffect.cookieSynAckSent seatedRow sent eff) stamps
-      ack tv = none := by
-  have karn := run.karnOff
+    TcpLayerTopCloseArriveAckSpec.ackRttSample mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent eff) stamps
+      (TcpEffect.cookieSynAckSent seatedRow sent eff).incarnation.send.una ack tv = none := by
+  have karn : (TcpEffect.cookieSynAckSent seatedRow sent eff).karn.active = false := run.karnOff
   have noStamps : (TcpEffect.cookieSynAckSent seatedRow sent eff).incarnation.agreed.stamps = .Off := by
     obtain ⟨start, -, -, heq⟩ := run.closed
     rw [heq]
     exact run.acceptedFacts.stamps
-  have none : TcpLayerTopCloseArriveAckSpec.ackRttSample
-      (TcpEffect.cookieSynAckSent seatedRow sent eff) stamps ack tv = none := by
-    unfold TcpLayerTopCloseArriveAckSpec.ackRttSample
-    have karn' : (TcpEffect.cookieSynAckSent seatedRow sent eff).incarnation.karn.active = false := karn
-    simp [karn', noStamps]
+  have wf := (TcpLayerCookieSeatedPremises.seated_slotWfWith run (matched := True) fun _ => trivial).1
+  have facts := run.seatedFacts
+  have connected := wf.connected (by rw [facts.state]; trivial)
+  have once := TcpLayerFlight.flight_sent_once_syn wf.flight.bounds (Nat.le_of_lt connected.max_lt_limit)
+    (Nat.le_of_eq (congrArg UScalar.val facts.una)) ack
+    (TcpEffect.sendingFinAt (TcpEffect.cookieSynAckSent seatedRow sent eff).send.fin)
+  unfold TcpLayerTopCloseArriveAckSpec.ackRttSample
+  rw [TcpLayerTopCloseArriveAckSpec.ownSentAt_of_resent _ _ once]
+  simp [karn, noStamps]
+
+/-- The receive's RTT reaction on the seated row: none (`seated_no_sample`). -/
+theorem seated_rtt_none
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
+      seatedRow sent)
+    (stamps : Option (U32 × U32)) (ack : U64) (tv : U32) :
+    TcpLayerTopDataGeneralGoRttInputs.rttOf (runsLaw laws) (TcpEffect.cookieSynAckSent seatedRow sent eff) stamps
+      ack tv = none := by
   unfold TcpLayerTopDataGeneralGoRttInputs.rttOf
   split
-  · rw [none]; rfl
+  · rw [seated_no_sample run]; rfl
   · rfl
 
 /-- **No window cut on the seated row**: the connection agreed no ECN. -/
@@ -353,6 +366,7 @@ theorem seated_record
     cases ends.network <;> simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerDeviceMms.nativeVersion] <;>
       intro h add <;> omega
 
+#print axioms seated_no_sample
 #print axioms seated_rtt_none
 #print axioms seated_no_cut
 #print axioms seated_urgent

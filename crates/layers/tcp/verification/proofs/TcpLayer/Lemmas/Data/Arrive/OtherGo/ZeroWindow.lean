@@ -104,7 +104,7 @@ open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoAdvCongCc (advEntered)
 open TcpLayerTopDataGeneralGoSameAckReact (quietEntry_react urgent_quiet_entries quietReaction_quiet)
 open TcpLayerTopDataProcBurst (optEntry)
-open TcpLayerTopRowsInvPlus (RowRecords)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
@@ -163,7 +163,7 @@ theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey dev
   have history := TcpLayerTopDataGeneralGo.noKeptHistory
     (tcpLocalConfigOf config.receive_bytes deviceMtu key) hnoKept (a := inc.agreed) (p := inc.proto)
   have hcutFast : eceCut c sg → c.congestion.recovery ≠ .Fast := fun hcut hf =>
-    TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.2.1 hft hf hcut
+    TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.records.2.1 hft hf hcut
   obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _))
   by_cases hadv : c.send.una.val < ack.val
@@ -174,7 +174,7 @@ theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey dev
     · -- An advancing ACK with an ECN-Echo cut (outside fast recovery: `not_eceCut_of_fast`).
       have hnf := hcutFast hcut
       have hreact := TcpLayerTopDataArriveOtherGoEceCut.est_adv_cut_reaction_ok (bts := bts) (m := m)
-        (tv := tv) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst
+        (tv := tv) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hsyn hack hnet hdst
         hsrc hrr hgo hrun' (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin tailCong
         tailSend tailFour (TcpLayerTopDataGeneralGoTakesText.KeptFinOk.of_untaken hfin.untaken) hverd
         hbytes hlift hadv htv hnf
@@ -193,13 +193,13 @@ theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey dev
     have hreact : ∀ q (optUrg : Option Nat),
         AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
           (openRx c c.now.val (tcpOcts bytes.val) arv .process (false && ecnOn c) q
-            (sampOf c sg.stamps ack tv))
-          m (rttOf c sg.stamps ack tv) optUrg
+            (sampOf (runsLaw laws) c sg.stamps ack tv))
+          m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg
           (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
           false (inc.own.any Ev.isRebuilt) := by
       by_cases hfast : c.congestion.recovery = .Fast
-      · exact fun q optUrg => TcpLayerTopDataArriveQuietResidual.adv_fast_reaction_ok_any hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hfast hno_ent
-      exact fun q optUrg => TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any optUrg hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hfast hno_ent hncut
+      · exact fun q optUrg => TcpLayerTopDataArriveQuietResidual.adv_fast_reaction_ok_any hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hfast hno_ent
+      exact fun q optUrg => TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any optUrg hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hfast hno_ent hncut
     subst hbts
     have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := TcpLayerTopDataGeneralGoTakesText.IssAdv.not_of_established hest
     have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := TcpLayerTopDataGeneralGoTakesText.IssAdv.not_of_established hest
@@ -353,7 +353,7 @@ theorem otherGoTakesTextQuietStep_holds : (OtherGoTakesTextQuietStep cookieKey d
   have hft : HasFourTuple c.state := ht.hasFourTuple
   have hrfin : c.recv.fin = false :=
     TcpLayerTopDataGeneralGoTakesText.takesText_recv_fin hRows hslot hmatch0
-      hrec.2.1.recv_fin_state ht
+      hrec.records.2.1.recv_fin_state ht
   have hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg :=
     TcpLayerTopDataGeneralGoTakesText.textAckKept_of_not_advancing hR hRows hslot hcs_nm hmatch0
       (fun a ha => by
@@ -414,7 +414,7 @@ theorem otherGoTakesTextQuietStep_holds : (OtherGoTakesTextQuietStep cookieKey d
             ((sg.flags &&& arrive.FIN) != 0#u8) = false)) :=
       whichAck0.imp id (fun h0 => ⟨h0.1, h0.2.1⟩)
     have hnf : c.congestion.recovery ≠ .Fast := fun hf =>
-      TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.2.1 hft hf hcut
+      TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.records.2.1 hft hf hcut
     have hrecKept : c2.congestion.recovery = c.congestion.recovery :=
       whichAck0.elim oldKept (fun h0 => h0.2.2)
     have hsentKept := hround hnf hrecKept

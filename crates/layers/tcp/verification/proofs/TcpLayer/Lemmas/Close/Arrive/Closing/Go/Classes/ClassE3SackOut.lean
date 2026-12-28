@@ -82,7 +82,7 @@ set_option hygiene false in
 local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
-local notation "X" => xOf c bts arv sg ack tv
+local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
 
 set_option hygiene false in
 local notation "NM" => slotRecordId at_ c
@@ -94,7 +94,7 @@ the receive's own reactions, and the loss reaction `lossSuffix` after them
 (`nonadv_reaction`), `classE3_third_cong` and `classE3_third_ecn`. -/
 theorem classE3_third_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack)
     (hretx : RetxArmed c' s'.clock) :
-    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+    ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts H hE3.1 hretx none false (lossSuffix c c2 c.now.val (ecnOn c))
     (lossSuffix_reaction c c2 c.now.val (ecnOn c)) (lossSuffix_nortt c c2 c.now.val (ecnOn c))
     (fun _ _ h => by
@@ -124,7 +124,7 @@ section 5): as `classE3_third_out`, with the entry's loss reaction (`classE3_sac
 `classE3_sack_cong`, `classE3_sack_ecn`) and the SACK arguments of the run (`hsack`). -/
 theorem classE3_sack_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack)
     (hsack : SackArg c decoded sack sack_len) (hretx : RetxArmed c' s'.clock) :
-    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+    ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts H hE3.1 hretx none false (lossSuffix c c2 c.now.val (ecnOn c))
     (lossSuffix_reaction c c2 c.now.val (ecnOn c)) (lossSuffix_nortt c c2 c.now.val (ecnOn c))
     (fun _ _ h => by

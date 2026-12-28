@@ -23,7 +23,7 @@ private theorem syn_acked_timer {row next : conn.Conn B E} {seg : arrive.Seg}
     (run : arrive.Conn.syn_acked iR iM eR eM row seg = ok next) :
     TimerRuns next row ∧ next.retrans.una_since = row.now := by
   have armed {sampled refreshed set out : conn.Conn B E} {t : fictionet_core.rtt.Tcp}
-      (sample : arrive.Conn.sample_from_ack iR iM eR eM { row with incarnation.rtt := t } seg.stamps row.send.una =
+      (sample : arrive.Conn.sample_from_ack iR iM eR eM { row with incarnation.rtt := t } seg.stamps row.send.iss row.send.una =
         ok sampled)
       (refresh : conn.Conn.refresh_cold_mask iR iM eR eM (synAckedPreRefresh sampled) = ok refreshed)
       (idle : SynAckedIdle iR iM eR eM set out)
@@ -33,7 +33,7 @@ private theorem syn_acked_timer {row next : conn.Conn B E} {seg : arrive.Seg}
         set.send_buffer.len = refreshed.send_buffer.len)
       (later : (rtoFromNow set).val ≤ set.timers.retransmit.val) :
       TimerRuns out row ∧ out.retrans.una_since = row.now := by
-    have frame := sample_from_ack_storage_frame iR iM eR eM true _ _ _ _ sample
+    have frame := sample_from_ack_storage_frame iR iM eR eM true _ _ _ _ _ sample
     have storage := frame.receiveStorage
     obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM (synAckedPreRefresh sampled)
     obtain rfl := Library.ok_inj (refresh.symm.trans shaped)

@@ -8,7 +8,7 @@ public import FictionetLayerTcp.Groups.congestion_NO_RTT
 public import FictionetLayerTcp.Groups.congestion_MIN_RTT_THRESH
 public import FictionetLayerTcp.Groups.congestion_CSS_ROUNDS
 public import FictionetLayerTcp.Groups.arrive_Conn_sample
-public import FictionetLayerTcp.Groups.arrive_Conn_sample_karn
+public import FictionetLayerTcp.Groups.arrive_Conn_sample_own_clock
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,7 +34,7 @@ def arrive.Conn.sample_from_ack
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (stamps : Option (Std.U32 × Std.U32))
-  (ack : Std.U64) :
+  (una : Std.U64) (ack : Std.U64) :
   Result (conn.Conn B E)
   := do
   let i ← self.incarnation.send.iss + 1#u64
@@ -44,75 +44,67 @@ def arrive.Conn.sample_from_ack
       congestion.hystart_round self.incarnation.congestion ack
         self.incarnation.send.max
     else ok self.incarnation.congestion
-  let (self1, rtt) ←
-    if self.incarnation.karn.active && (ack >= self.incarnation.karn.seq)
+  let (rtt, self1) ←
+    arrive.Conn.sample_own_clock coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      { self with incarnation := { self.incarnation with congestion := c } }
+      una ack
+  let (s, b) ←
+    match self1.incarnation.agreed.stamps with
+    | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+    | conn.Stamps.On => ok (conn.Stamps.On, true)
+  let (self2, rtt1) ←
+    if (rtt = congestion.NO_RTT) && b
     then
-      do
-      let (rtt1, self2) ←
-        arrive.Conn.sample_karn coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          { self with incarnation := { self.incarnation with congestion := c }
-          }
-      ok (self2, rtt1)
-    else
-      do
-      let (s, b) ←
-        match self.incarnation.agreed.stamps with
-        | conn.Stamps.Off => ok (conn.Stamps.Off, false)
-        | conn.Stamps.On => ok (conn.Stamps.On, true)
-      if b
-      then
-        match stamps with
-        | none =>
-          ok
-            ({
-               self
-                 with
-                 incarnation :=
-                   {
-                     self.incarnation
-                       with
-                       agreed := { self.incarnation.agreed with stamps := s },
-                       congestion := c
-                   }
-             }, congestion.NO_RTT)
-        | some p =>
-          let (_, echo) := p
-          let (rtt1, self2) ←
-            arrive.Conn.sample coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self
-                  with
-                  incarnation :=
-                    {
-                      self.incarnation
-                        with
-                        agreed := { self.incarnation.agreed with stamps := s },
-                        congestion := c
-                    }
-              } echo
-          ok (self2, rtt1)
-      else
+      match stamps with
+      | none =>
         ok
           ({
-             self
+             self1
                with
                incarnation :=
                  {
-                   self.incarnation
+                   self1.incarnation
                      with
-                     agreed := { self.incarnation.agreed with stamps := s },
-                     congestion := c
+                     agreed := { self1.incarnation.agreed with stamps := s }
                  }
-           }, congestion.NO_RTT)
-  if (ack > i) && (rtt != congestion.NO_RTT)
+           }, rtt)
+      | some p =>
+        do
+        let (_, echo) := p
+        let (rtt2, self3) ←
+          arrive.Conn.sample coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self1
+                with
+                incarnation :=
+                  {
+                    self1.incarnation
+                      with
+                      agreed := { self1.incarnation.agreed with stamps := s }
+                  }
+            } echo
+        ok (self3, rtt2)
+    else
+      ok
+        ({
+           self1
+             with
+             incarnation :=
+               {
+                 self1.incarnation
+                   with
+                   agreed := { self1.incarnation.agreed with stamps := s }
+               }
+         }, rtt)
+  if (ack > i) && (rtt1 != congestion.NO_RTT)
   then
-    let c1 ← congestion.hystart_sample self1.incarnation.congestion rtt
+    let c1 ← congestion.hystart_sample self2.incarnation.congestion rtt1
     ok
-      { self1 with incarnation := { self1.incarnation with congestion := c1 } }
-  else ok self1
+      { self2 with incarnation := { self2.incarnation with congestion := c1 } }
+  else ok self2
 
 end fictionet_layer_tcp

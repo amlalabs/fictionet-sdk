@@ -61,7 +61,7 @@ open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoSameAckReact
   (quietEntry_react urgent_quiet_entries quietReaction_quiet)
-open TcpLayerTopRowsInvPlus (RowRecords)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual (OtherGoKeptStepOf OtherGoFinWaitSameStep FinWaitSameSlice
   quiet_slice_noadv_guard)
@@ -95,7 +95,7 @@ theorem otherGoFinWait1AdvStep_holds : (OtherGoFinWait1AdvStep cookieKey deviceM
   have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := TcpLayerTopDataGeneralGoTakesText.IssAdv.not_of_lt hiu
   have ht : TakesText c.state := Or.inr (Or.inl hfw1)
   have hrfin : c.recv.fin = false :=
-    takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
+    takesText_recv_fin hRows hslot hmatch0 hrec.records.2.1.recv_fin_state ht
   have hk : AdvKept c sg := by
     refine ⟨Or.inr hfw1, fun _ => fun a ha => ⟨fun _ hna => ?_, fun h2 => ?_⟩, Or.inl fun _ => hiu⟩
     · rw [hlift] at ha
@@ -120,8 +120,8 @@ theorem otherGoFinWait1AdvStep_holds : (OtherGoFinWait1AdvStep cookieKey deviceM
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
   have hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
-        (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv))
-        m (rttOf c sg.stamps ack tv) optUrg
+        (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf (runsLaw laws) c sg.stamps ack tv))
+        m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false (inc.own.any Ev.isRebuilt) := by
     subst hbts
@@ -130,10 +130,10 @@ theorem otherGoFinWait1AdvStep_holds : (OtherGoFinWait1AdvStep cookieKey deviceM
     intro q optUrg
     by_cases hfast : c.congestion.recovery = .Fast
     · exact TcpLayerTopDataArriveQuietResidual.adv_fast_reaction_ok_any hrel hR hRows hslot
-        hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
+        hcs_nm hmatch0 hrec env hnow hseg hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
         hlift hadv htv hfast hno_ent
     exact TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any optUrg hrel hR hRows hslot
-      hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
+      hcs_nm hmatch0 hrec env hnow hseg hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
       hlift hadv htv hfast hno_ent hncut
   obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_no_cut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts hrep hdisc

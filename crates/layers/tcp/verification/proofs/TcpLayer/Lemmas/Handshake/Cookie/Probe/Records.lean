@@ -519,7 +519,7 @@ theorem probe_records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws
   have hretry' : TcpLayerPathRetry.RowRetry (runsLaw laws) c' (init ++ [inc']) := by
     refine TcpLayerPathRetry.RowRetry.snoc fun _ =>
       TcpLayerPathRetry.RowPathRetry.of_idle ?_
-        (by rw [hcleared]) (by rw [hcleared])
+        (by rw [hcleared]) (by rw [hcleared]) (.of_empty (by rw [hcleared]; rfl))
     refine
       { outstanding := fun pos hlo hhi => by
           have huna' : c'.send.una = c0.send.una := by rw [ctx.ack.rowEq]

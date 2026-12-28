@@ -5,7 +5,7 @@ import TcpLayer.Lemmas.Flight.RetryFields
 `RetryLe f f'`: the table `f'` ends the path repair of `f` (`retry_end = 0`),
 or keeps its end, moves its cursor `retry_at` on or keeps it, and owes the
 FIN only if `f` did. `replace_groups`, `replace_packet`, `retransmitted`,
-`record_fin`, `record` and `record_packet` keep the repair or end it;
+`record_fin` and `record` keep the repair or end it;
 `repaired` moves the cursor to the end of the repaired octets
 (`crates/layers/tcp/src/flight.rs`). -/
 
@@ -68,16 +68,16 @@ private theorem discard_acked_kept {E : Type _}
 theorem replace_groups_kept {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f out : flight.Flight E} {first after_ : Usize} {parts : Slice flight.PacketRun} {una : U64}
-    (h : flight.Flight.replace_groups eR eM f first after_ parts una = ok out) :
+    {f out : flight.Flight E} {first after_ : Usize} {parts : Slice flight.PacketRun}
+    (h : flight.Flight.replace_groups eR eM f first after_ parts = ok out) :
     RetryKept f out := by
-  match (flight_replace_groups_effect eR eM f first after_ parts una out).mp h with
-  | .overflow (cancel_ok := hcan) .. => exact Or.inr (cancel_end hcan)
-  | .no_arena .. => exact Or.inl ⟨rfl, rfl, rfl⟩
-  | .to_empty (clear_ok := hcl) .. =>
-    rw [flight_clear_groups_eq, Result.ok.injEq] at hcl
-    rw [← hcl]; exact Or.inl ⟨rfl, rfl, rfl⟩
-  | .updated .. => exact Or.inl ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, _, free, _, _, _, written⟩ :=
+    (flight_replace_groups_effect eR eM f first after_ parts out).mp h
+  have kept := free.retry_fields
+  cases written with
+  | overflow => exact Or.inr rfl
+  | no_arena => exact Or.inl kept
+  | written _ _ _ _ _ _ _ reload => cases reload <;> exact Or.inl ⟨kept.upper, kept.cursor, kept.fin⟩
 
 theorem replace_packet_kept {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -119,16 +119,7 @@ theorem repaired_fields {E : Type _}
     match hu with
     | .past_end .. => exact Or.inl ⟨rfl, rfl, rfl⟩
     | .outside_packet .. => exact Or.inl ⟨rfl, rfl, rfl⟩
-    | .keep_groups .. => exact Or.inl ⟨rfl, rfl, rfl⟩
-    | .replace_shifted (replace_ok := hrep) .. =>
-      rcases replace_packet_kept hrep with k | z
-      · exact Or.inl ⟨k.upper, k.cursor, k.fin⟩
-      · exact Or.inr z
-    | .replace_partial (replace_ok := hrep) .. =>
-      rcases replace_packet_kept hrep with k | z
-      · exact Or.inl ⟨k.upper, k.cursor, k.fin⟩
-      · exact Or.inr z
-    | .replace_small (replace_ok := hrep) .. =>
+    | .replaced (replace_ok := hrep) .. =>
       rcases replace_packet_kept hrep with k | z
       · exact Or.inl ⟨k.upper, k.cursor, k.fin⟩
       · exact Or.inr z
@@ -147,39 +138,32 @@ theorem repaired_fields {E : Type _}
 theorem record_fin_le {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f out : flight.Flight E} {packetLen : U64} {repaired : Bool}
-    (h : flight.Flight.record_fin eR eM f packetLen repaired = ok out) :
+    {f out : flight.Flight E} {packetLen : U64} {repaired resent : Bool}
+    (h : flight.Flight.record_fin eR eM f packetLen repaired resent = ok out) :
     RetryLe f out ∧ (repaired = true → RetryKept f out) := by
-  cases (flight_record_fin_effect eR eM f packetLen repaired out).mp h with
+  cases (flight_record_fin_effect eR eM f packetLen repaired resent out).mp h with
   | @mk ready capacity =>
     have k := capacity.retry_fields
     by_cases configured : ready.capacity = 0#usize
-    · rw [flight_recorded_fin_without_capacity ready packetLen repaired configured]
+    · rw [flight_recorded_fin_without_capacity ready packetLen repaired resent configured]
       exact ⟨RetryLe.of_fields k, fun _ => Or.inl k⟩
     · cases repaired with
       | false =>
-        rw [flight_recorded_fin_with_capacity ready packetLen configured]
+        rw [flight_recorded_fin_with_capacity ready packetLen resent configured]
         refine ⟨Or.inr ⟨k.upper, le_of_eq (congrArg UScalar.val k.cursor.symm), ?_⟩,
           fun hc => by cases hc⟩
         intro t; cases t
       | true =>
-        rw [flight_recorded_fin_after_repair ready packetLen configured]
-        have z : (flightCancelled { ready with fin_packet_len := packetLen }).retry_end = 0#u64 := rfl
+        rw [flight_recorded_fin_after_repair ready packetLen resent configured]
+        have z : (flightCancelled
+            { ready with fin_packet_len := packetLen, fin_resent := resent }).retry_end = 0#u64 := rfl
         exact ⟨Or.inl z, fun _ => Or.inr z⟩
-
-theorem record_packet_kept {E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f out : flight.Flight E} {start «end» una plen : U64}
-    (h : flight.Flight.record_packet eR eM f start «end» una plen = ok out) :
-    FlightRetryFields f out :=
-  flight_record_packet_retry_fields h
 
 theorem record_kept {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f out : flight.Flight E} {start «end» una : U64}
-    (h : flight.Flight.record eR eM f start «end» una = ok out) :
+    {f out : flight.Flight E} {start «end» una sentAt : U64}
+    (h : flight.Flight.record eR eM f start «end» una sentAt = ok out) :
     FlightRetryFields f out :=
   flight_record_retry_fields h
 

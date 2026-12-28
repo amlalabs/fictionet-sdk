@@ -29,7 +29,7 @@ theorem rows_shown {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.D
           row.recv_buffer.storage.slice.val.length = cfg.tcp.receive_bytes.val ∧
           row.send_buffer.storage.slice.val.length = cfg.tcp.send_bytes.val ∧
           ∃ flights, row.flight.arena = some flights ∧
-            flights.slice.val.length = cfg.tcp.send_bytes.val / 17 + 2 := by
+            flights.slice.val.length = 2 * (cfg.tcp.send_bytes.val / 17 + 2) := by
   have fresh : start.tcpHost = start.tcpFresh := by
     have installed := start.installed
     rw [plain] at installed

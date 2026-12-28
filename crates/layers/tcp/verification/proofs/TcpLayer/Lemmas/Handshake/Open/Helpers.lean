@@ -1,4 +1,5 @@
 import Endpoints
+import TcpLayer.Effect.Conn.KarnRttOff
 import TcpLayer.Effect.Ring.Clear
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -426,7 +427,8 @@ theorem open_active_extra_spec {B E : Type}
         rw [hrt_eq]; exact RttSpec.FiniteTcp.initial_bounded ⟨RttProofs.config c.next_rtt_config, htc_val⟩ htc_repr
       obtain rfl := ok_inj hs1
       exact ⟨rfl, htc_val, htc_eq, hrbnd, hrto_val, hrt_sst, rfl, rfl, rfl, hidle_far, hstart_eq,
-        rfl, rfl, rfl, rfl, rfl, by simp [conn.SendCold.EMPTY_eq], rfl, rfl, rfl, rfl, rfl, (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl)⟩
+        rfl, rfl, rfl, rfl, rfl, by simp [conn.SendCold.EMPTY_eq], rfl, rfl,
+        congrArg conn.KarnRtt.active conn.KarnRtt.OFF_eq, rfl, rfl, (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl)⟩
     have hmss : ∃ r_mss s_mss : U64,
         (r_mss, s_mss) = TcpEffect.defaultMssPair ends.network ∧
         s_mss.val ≤ 65535 ∧ r_mss = TcpEffect.deviceMss ends.network 0#u32 := by

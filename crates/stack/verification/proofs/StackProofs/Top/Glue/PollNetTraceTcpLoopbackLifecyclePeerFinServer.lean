@@ -119,10 +119,8 @@ theorem RowBetween.close_wait (received : LoopbackFinReceived row after) (readba
     sendEmpty := (congrArg (fun ring => ring.len) received.sendRing).trans r.sendEmpty
     sendRing := by change RingWf _ after.send_buffer; rw [received.sendRing]; exact r.sendRing
     retry := (congrArg (fun flight => flight.retry_end) arrival.flight).trans r.retry
-    emptyFlight := by
-      change ∀ iss una top text, FlightWf (runsLaw vecTcpStorageLaws) after.flight iss una top text
-      rw [arrival.flight]
-      exact r.emptyFlight
+    flight := RowFlightWf.of_frame r.flight arrival.flight readback.iss received.sendUna received.sendMax
+      (congrArg (fun ring => ring.len) received.sendRing)
     sackedEmpty := (congrArg (fun runs => runs.len) arrival.sacked).trans r.sackedEmpty
     congestion := by
       change CongestionWf after.incarnation.congestion after.incarnation.cc.cubic

@@ -1,12 +1,16 @@
+import TcpLayer.Effect.Flight.InitializeCapacity
+import TcpLayer.Effect.Flight.DropSmall
 import FictionetLayerTcp.Groups.flight_Flight_replace_groups
+import TcpLayer.Effect.Flight.CancelRetry
+import TcpLayer.Effect.Flight.ClearGroups
 import Library
 
 /-! # `Flight::replace_groups`, the one place proofs read it
 
-Replaces the group range `[first..after)` with the non-empty elements of
-`parts`, spilling `tail`, shifting the suffix, writing `parts`, and reloading
-`tail` (or clearing when `new_len = 0`), leaving `self` unchanged when
-`new_len > capacity` or `arena = none`.
+Replaces the groups `first..after_` with the non-empty elements of `parts`.
+When the table is too small, `drop_small` first makes room (`FreeRoom`); when
+that is not enough, all groups go and the retry with them. Otherwise `tail` is
+stored, the suffix moves, `parts` are written and `tail` is loaded again.
 
 `flight_replace_groups_effect` states a run as `ReplaceGroupsRun`. This is the
 only file that unfolds `flight.Flight.replace_groups`. -/
@@ -18,178 +22,237 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-/-- Optional spill of `self.tail` into `groups[index(head, capacity, len - 1)]`. -/
-inductive SpillTail {E : Type _} (self : flight.Flight E) (una : U64)
-    (groups : Slice assemble.Run) : Slice assemble.Run → Prop
-  | skip (is_empty : self.len = 0#usize) :
-      SpillTail self una groups groups
-  | write {packed : assemble.Run} {last_off idx : Usize} {groups1 : Slice assemble.Run}
-      (non_empty : self.len ≠ 0#usize)
-      (pack_ok : flight.PacketRun.pack self.tail una = ok packed)
-      (sub_ok : self.len - 1#usize = ok last_off)
-      (idx_ok : flight.index self.head self.capacity last_off = ok idx)
-      (upd_ok : Slice.update groups idx packed = ok groups1) :
-      SpillTail self una groups groups1
+/-- The room `replace_groups` makes, and the place of the first group replaced. -/
+inductive FreeRoom {E : Type _}
+    (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run))
+    (self : flight.Flight E) (first after_ size : Usize) : flight.Flight E × Usize → Prop
+  | drop {excess before first1 : Usize} {out : flight.Flight E}
+      (over : size > self.capacity)
+      (excess_ok : size - self.capacity = ok excess)
+      (drop_ok : flight.Flight.drop_small eR eM self excess first after_ = ok (before, out))
+      (first_ok : first - before = ok first1) :
+      FreeRoom eR eM self first after_ size (out, first1)
+  | keep (fits : ¬ size > self.capacity) : FreeRoom eR eM self first after_ size (self, first)
 
-/-- What a run of `Flight::replace_groups` answers. -/
+/-- Making room keeps the path retry. -/
+theorem FreeRoom.retry_fields {E : Type _}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {self self1 : flight.Flight E} {first after_ size first1 : Usize}
+    (free : FreeRoom eR eM self first after_ size (self1, first1)) : FlightRetryFields self self1 := by
+  cases free with
+  | drop _ _ drop_ok =>
+    cases (flight_drop_small_effect eR eM self _ first after_ _).mp drop_ok <;> exact ⟨rfl, rfl, rfl⟩
+  | keep => exact ⟨rfl, rfl, rfl⟩
+
+/-- `tail` stored among the runs `groups`. -/
+inductive SpillRuns {E : Type _} (self : flight.Flight E) (groups : Slice assemble.Run) :
+    Slice assemble.Run → Prop
+  | skip (is_empty : self.len = 0#usize) : SpillRuns self groups groups
+  | write {lastOff last : Usize} {groups1 : Slice assemble.Run}
+      (non_empty : self.len ≠ 0#usize)
+      (sub_ok : self.len - 1#usize = ok lastOff)
+      (last_ok : flight.index self.head self.capacity lastOff = ok last)
+      (store_ok : flight.store groups last self.tail = ok groups1) :
+      SpillRuns self groups groups1
+
+/-- The table with the `newLen` groups of the runs `groups`, the last one loaded into `tail`. -/
+inductive ReloadTail {E : Type _} (self : flight.Flight E) (groups : Slice assemble.Run)
+    (newLen : Usize) : flight.Flight E → Prop
+  | empty (is_zero : newLen = 0#usize) :
+      ReloadTail self groups newLen
+        { self with len := 0#usize, tail := { self.tail with packet_len := 0#u64 } }
+  | last {lastOff last : Usize} {tail : flight.PacketRun}
+      (non_zero : newLen ≠ 0#usize)
+      (sub_ok : newLen - 1#usize = ok lastOff)
+      (last_ok : flight.index self.head self.capacity lastOff = ok last)
+      (load_ok : flight.load groups last = ok tail) :
+      ReloadTail self groups newLen { self with len := newLen, tail }
+
+/-- The table with `count` parts in the place of the groups `first..after_`. -/
+inductive ReplaceWritten {E : Type _} (eM : core.convert.AsMut E (Slice assemble.Run))
+    (self : flight.Flight E) (first after_ count removed base room : Usize)
+    (parts : Slice flight.PacketRun) : flight.Flight E → Prop
+  /-- The parts have no room: all groups go, and the retry. -/
+  | overflow (over : count > room) :
+      ReplaceWritten eM self first after_ count removed base room parts
+        (flightCancelled
+          { self with len := 0#usize, tail := { self.tail with packet_len := 0#u64 } })
+  | no_arena {newLen : Usize}
+      (fits : ¬ count > room)
+      (newLen_ok : base + count = ok newLen)
+      (is_none : self.arena = none) :
+      ReplaceWritten eM self first after_ count removed base room parts self
+  | written {newLen : Usize} {arena : E} {groups groups1 groups2 groups3 : Slice assemble.Run}
+      {back : Slice assemble.Run → E} {out : flight.Flight E}
+      (fits : ¬ count > room)
+      (newLen_ok : base + count = ok newLen)
+      (is_some : self.arena = some arena)
+      (as_mut_ok : eM.as_mut arena = ok (groups, back))
+      (spill : SpillRuns self groups groups1)
+      (shift_ok : flight.shift_groups groups1 self.head self.capacity self.len after_ count
+        removed = ok groups2)
+      (write_ok : flight.write_parts groups2 self.head self.capacity first parts = ok groups3)
+      (reload : ReloadTail { self with arena := some (back groups3) } groups3 newLen out) :
+      ReplaceWritten eM self first after_ count removed base room parts out
+
+/-- What a run of `Flight::replace_groups` answers. `count` parts take the place of `removed`
+groups at `first1` in the table `self1`. -/
 inductive ReplaceGroupsRun {E : Type _}
+    (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run))
     (self : flight.Flight E) (first after_ : Usize)
-    (parts : Slice flight.PacketRun) (una : U64) : flight.Flight E → Prop
-  /-- Resulting length exceeds `capacity`: clears groups and cancels retry. -/
-  | overflow {count removed base room : Usize} {self1 out : flight.Flight E}
+    (parts : Slice flight.PacketRun) : flight.Flight E → Prop
+  | mk {count removed rest size first1 after1 base room : Usize} {self1 out : flight.Flight E}
       (count_ok : flight.count_non_empty parts = ok count)
-      (rem_ok : after_ - first = ok removed)
-      (base_ok : self.len - removed = ok base)
-      (room_ok : self.capacity - base = ok room)
-      (over : count > room)
-      (clear_ok : flight.Flight.clear_groups self = ok self1)
-      (cancel_ok : flight.Flight.cancel_retry self1 = ok out) :
-      ReplaceGroupsRun eM self first after_ parts una out
-  /-- No arena: returns `self` unchanged. -/
-  | no_arena {count removed base room new_len : Usize}
-      (count_ok : flight.count_non_empty parts = ok count)
-      (rem_ok : after_ - first = ok removed)
-      (base_ok : self.len - removed = ok base)
-      (room_ok : self.capacity - base = ok room)
-      (fits : ¬ count > room)
-      (new_len_ok : base + count = ok new_len)
-      (is_none : self.arena = none) :
-      ReplaceGroupsRun eM self first after_ parts una self
-  /-- Resulting table is empty (`new_len = 0`): writes arena and clears groups. -/
-  | to_empty {count removed base room new_len : Usize} {arena : E}
-      {groups groups1 groups2 groups3 : Slice assemble.Run}
-      {as_mut_back : Slice assemble.Run → E} {out : flight.Flight E}
-      (count_ok : flight.count_non_empty parts = ok count)
-      (rem_ok : after_ - first = ok removed)
-      (base_ok : self.len - removed = ok base)
-      (room_ok : self.capacity - base = ok room)
-      (fits : ¬ count > room)
-      (new_len_ok : base + count = ok new_len)
-      (is_some : self.arena = some arena)
-      (as_mut_ok : eM.as_mut arena = ok (groups, as_mut_back))
-      (spill : SpillTail self una groups groups1)
-      (shift_ok : flight.shift_groups groups1 self.head self.capacity self.len after_ count removed =
-        ok groups2)
-      (write_ok : flight.write_parts groups2 self.head self.capacity first parts una = ok groups3)
-      (is_zero : new_len = 0#usize)
-      (clear_ok : flight.Flight.clear_groups { self with arena := some (as_mut_back groups3) } =
-        ok out) :
-      ReplaceGroupsRun eM self first after_ parts una out
-  /-- Resulting table is non-empty: updates arena, `len`, and unpacked `tail`. -/
-  | updated {count removed base room new_len last_off idx : Usize} {arena : E}
-      {groups groups1 groups2 groups3 : Slice assemble.Run}
-      {as_mut_back : Slice assemble.Run → E} {slot : assemble.Run} {tail' : flight.PacketRun}
-      (count_ok : flight.count_non_empty parts = ok count)
-      (rem_ok : after_ - first = ok removed)
-      (base_ok : self.len - removed = ok base)
-      (room_ok : self.capacity - base = ok room)
-      (fits : ¬ count > room)
-      (new_len_ok : base + count = ok new_len)
-      (is_some : self.arena = some arena)
-      (as_mut_ok : eM.as_mut arena = ok (groups, as_mut_back))
-      (spill : SpillTail self una groups groups1)
-      (shift_ok : flight.shift_groups groups1 self.head self.capacity self.len after_ count removed =
-        ok groups2)
-      (write_ok : flight.write_parts groups2 self.head self.capacity first parts una = ok groups3)
-      (non_zero : new_len ≠ 0#usize)
-      (last_ok : new_len - 1#usize = ok last_off)
-      (idx_ok : flight.index self.head self.capacity last_off = ok idx)
-      (read_ok : Slice.index_usize groups3 idx = ok slot)
-      (unpack_ok : flight.PacketRun.unpack slot = ok tail') :
-      ReplaceGroupsRun eM self first after_ parts una
-        { self with arena := some (as_mut_back groups3), len := new_len, tail := tail' }
+      (removed_ok : after_ - first = ok removed)
+      (rest_ok : self.len - removed = ok rest)
+      (size_ok : rest + count = ok size)
+      (free : FreeRoom eR eM self first after_ size (self1, first1))
+      (after_ok : first1 + removed = ok after1)
+      (base_ok : self1.len - removed = ok base)
+      (room_ok : self1.capacity - base = ok room)
+      (written : ReplaceWritten eM self1 first1 after1 count removed base room parts out) :
+      ReplaceGroupsRun eR eM self first after_ parts out
+
+private theorem free_room_iff {E : Type _}
+    (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run))
+    (self : flight.Flight E) (first after_ rest count size : Usize)
+    (size_ok : rest + count = ok size) (out : flight.Flight E × Usize) :
+    (if size > self.capacity then do
+        let i2 ← rest + count
+        let excess ← i2 - self.capacity
+        let (i3, self2) ← flight.Flight.drop_small eR eM self excess first after_
+        let first2 ← first - i3
+        ok (self2, first2)
+      else ok (self, first)) = ok out ↔ FreeRoom eR eM self first after_ size out := by
+  constructor
+  · intro h
+    split at h
+    · next over =>
+      rw [size_ok, bind_ok] at h
+      obtain ⟨excess, hexcess, h⟩ := Library.bind_ok_inv h
+      obtain ⟨⟨before, self2⟩, hdrop, h⟩ := Library.bind_ok_inv h
+      obtain ⟨first1, hfirst, h⟩ := Library.bind_ok_inv h
+      obtain rfl := Library.ok_inj h
+      exact .drop over hexcess hdrop hfirst
+    · next fits =>
+      obtain rfl := Library.ok_inj h
+      exact .keep fits
+  · intro run
+    cases run with
+    | drop over hexcess hdrop hfirst =>
+      simp only [over, ↓reduceIte, size_ok, bind_ok, hexcess, hdrop, uncurry_apply_pair, hfirst]
+    | keep fits => simp only [fits, ↓reduceIte]
+
+private theorem spill_runs_iff {E : Type _} (self : flight.Flight E)
+    (groups out : Slice assemble.Run) :
+    (if (self.len != 0#usize) = true then do
+        let i3 ← self.len - 1#usize
+        let i4 ← flight.index self.head self.capacity i3
+        flight.store groups i4 self.tail
+      else ok groups) = ok out ↔ SpillRuns self groups out := by
+  constructor
+  · intro h
+    split at h
+    · next ne =>
+      obtain ⟨lastOff, hsub, h⟩ := Library.bind_ok_inv h
+      obtain ⟨last, hlast, h⟩ := Library.bind_ok_inv h
+      exact .write (bne_iff_ne.mp ne) hsub hlast h
+    · next e =>
+      obtain rfl := Library.ok_inj h
+      exact .skip (Decidable.of_not_not fun ne => e (bne_iff_ne.mpr ne))
+  · intro run
+    cases run with
+    | skip e => simp only [e, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    | write ne hsub hlast hstore =>
+      simp only [bne_iff_ne.mpr ne, ↓reduceIte, hsub, bind_ok, hlast, hstore]
+
+private theorem reload_tail_iff {E : Type _} (self : flight.Flight E)
+    (groups : Slice assemble.Run) (newLen : Usize) (out : flight.Flight E) :
+    (if newLen = 0#usize then flight.Flight.clear_groups self
+      else do
+        let i3 ← newLen - 1#usize
+        let i4 ← flight.index self.head self.capacity i3
+        let pr ← flight.load groups i4
+        ok { self with len := newLen, tail := pr }) = ok out ↔
+      ReloadTail self groups newLen out := by
+  constructor
+  · intro h
+    split at h
+    · next zero =>
+      rw [flight_clear_groups_eq] at h
+      obtain rfl := Library.ok_inj h
+      exact .empty zero
+    · next ne =>
+      obtain ⟨lastOff, hsub, h⟩ := Library.bind_ok_inv h
+      obtain ⟨last, hlast, h⟩ := Library.bind_ok_inv h
+      obtain ⟨tail, hload, h⟩ := Library.bind_ok_inv h
+      obtain rfl := Library.ok_inj h
+      exact .last ne hsub hlast hload
+  · intro run
+    cases run with
+    | empty zero => simp only [zero, ↓reduceIte, flight_clear_groups_eq]
+    | last ne hsub hlast hload => simp only [ne, ↓reduceIte, hsub, bind_ok, hlast, hload]
 
 /-- The effect lemma of `Flight::replace_groups`, the only proof that unfolds it. -/
 theorem flight_replace_groups_effect {E : Type _}
     (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run))
     (self : flight.Flight E) (first after_ : Usize)
-    (parts : Slice flight.PacketRun) (una : U64) (out : flight.Flight E) :
-    flight.Flight.replace_groups eR eM self first after_ parts una = ok out ↔
-      ReplaceGroupsRun eM self first after_ parts una out := by
+    (parts : Slice flight.PacketRun) (out : flight.Flight E) :
+    flight.Flight.replace_groups eR eM self first after_ parts = ok out ↔
+      ReplaceGroupsRun eR eM self first after_ parts out := by
+  unfold flight.Flight.replace_groups
   constructor
   · intro h
-    unfold flight.Flight.replace_groups at h
-    obtain ⟨count, hcnt, h⟩ := Library.bind_ok_inv h
-    obtain ⟨removed, hrem, h⟩ := Library.bind_ok_inv h
+    obtain ⟨count, hcount, h⟩ := Library.bind_ok_inv h
+    obtain ⟨removed, hremoved, h⟩ := Library.bind_ok_inv h
+    obtain ⟨rest, hrest, h⟩ := Library.bind_ok_inv h
+    obtain ⟨size, hsize, h⟩ := Library.bind_ok_inv h
+    obtain ⟨⟨self1, first1⟩, hfree, h⟩ := Library.bind_ok_inv h
+    obtain ⟨after1, hafter, h⟩ := Library.bind_ok_inv h
     obtain ⟨base, hbase, h⟩ := Library.bind_ok_inv h
     obtain ⟨room, hroom, h⟩ := Library.bind_ok_inv h
-    by_cases hover : count > room
-    · simp only [hover, ↓reduceIte] at h
-      obtain ⟨self1, hcl, hcan⟩ := Library.bind_ok_inv h
-      exact .overflow hcnt hrem hbase hroom hover hcl hcan
-    · simp only [hover, ↓reduceIte] at h
-      obtain ⟨new_len, hnl, h⟩ := Library.bind_ok_inv h
-      cases ha : self.arena with
+    refine .mk hcount hremoved hrest hsize ((free_room_iff eR eM self first after_ rest count size
+      hsize _).mp hfree) hafter hbase hroom ?_
+    split at h
+    · next over =>
+      rw [flight_clear_groups_eq, bind_ok, flight_cancel_retry_eq] at h
+      obtain rfl := Library.ok_inj h
+      exact .overflow over
+    · next fits =>
+      obtain ⟨newLen, hnew, h⟩ := Library.bind_ok_inv h
+      cases ha : self1.arena with
       | none =>
         simp only [ha] at h
-        cases Library.ok_inj h
-        exact .no_arena hcnt hrem hbase hroom hover hnl ha
+        obtain rfl := Library.ok_inj h
+        exact .no_arena fits hnew ha
       | some arena =>
         simp only [ha] at h
         obtain ⟨⟨groups, back⟩, hmut, h⟩ := Library.bind_ok_inv h
-        obtain ⟨groups1, hsp, h⟩ := Library.bind_ok_inv h
-        have hspill : SpillTail self una groups groups1 := by
-          by_cases he : self.len = 0#usize
-          · simp only [he, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hsp
-            cases Library.ok_inj hsp
-            exact .skip he
-          · have hne : (self.len != 0#usize) = true := bne_iff_ne.mpr he
-            simp only [hne, ↓reduceIte] at hsp
-            obtain ⟨packed, hpack, hsp⟩ := Library.bind_ok_inv hsp
-            obtain ⟨loff, hsub, hsp⟩ := Library.bind_ok_inv hsp
-            obtain ⟨idx, hidx, hupd⟩ := Library.bind_ok_inv hsp
-            exact .write he hpack hsub hidx hupd
-        obtain ⟨groups2, hsh, h⟩ := Library.bind_ok_inv h
-        obtain ⟨groups3, hwr, h⟩ := Library.bind_ok_inv h
-        by_cases hz : new_len = 0#usize
-        · simp only [hz, ↓reduceIte] at h
-          exact .to_empty hcnt hrem hbase hroom hover hnl ha hmut hspill hsh hwr hz h
-        · simp only [hz, ↓reduceIte] at h
-          obtain ⟨loff, hloff, h⟩ := Library.bind_ok_inv h
-          obtain ⟨idx, hidx, h⟩ := Library.bind_ok_inv h
-          obtain ⟨slot, hread, h⟩ := Library.bind_ok_inv h
-          obtain ⟨pr, hunpack, h⟩ := Library.bind_ok_inv h
-          cases Library.ok_inj h
-          exact .updated hcnt hrem hbase hroom hover hnl ha hmut hspill hsh hwr hz hloff hidx hread
-            hunpack
-  · intro run
-    unfold flight.Flight.replace_groups
-    have evalSpill : ∀ {groups groups1}, SpillTail self una groups groups1 →
-        (if self.len != 0#usize then do
-          let r ← flight.PacketRun.pack self.tail una
-          let i1 ← self.len - 1#usize
-          let i2 ← flight.index self.head self.capacity i1
-          Slice.update groups i2 r
-        else ok groups) = ok groups1 := by
-      intro _ _ hs
-      match hs with
-      | .skip (is_empty := he) =>
-        simp only [he, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-      | .write (non_empty := he) (pack_ok := hp) (sub_ok := hsub) (idx_ok := hidx)
-          (upd_ok := hupd) =>
-        have hne : (self.len != 0#usize) = true := bne_iff_ne.mpr he
-        simp only [hne, ↓reduceIte, hp, bind_ok, hsub, hidx, hupd]
-    match run with
-    | .overflow (count_ok := hc) (rem_ok := hr) (base_ok := hb) (room_ok := hrm)
-        (over := ho) (clear_ok := hcl) (cancel_ok := hcan) =>
-      simp only [hc, bind_ok, hr, hb, hrm, ho, ↓reduceIte, hcl, hcan]
-    | .no_arena (count_ok := hc) (rem_ok := hr) (base_ok := hb) (room_ok := hrm)
-        (fits := hf) (new_len_ok := hnl) (is_none := ha) =>
-      simp only [hc, bind_ok, hr, hb, hrm, hf, ↓reduceIte, hnl, ha]
-    | .to_empty (count_ok := hc) (rem_ok := hr) (base_ok := hb) (room_ok := hrm)
-        (fits := hf) (new_len_ok := hnl) (is_some := ha) (as_mut_ok := hmut) (spill := hsp)
-        (shift_ok := hsh) (write_ok := hwr) (is_zero := hz) (clear_ok := hcl) =>
-      rw [hc, bind_ok, hr, bind_ok, hb, bind_ok, hrm, bind_ok, ite_eq_right hf, hnl, bind_ok]
-      simp only [ha, hmut, bind_ok, uncurry_apply_pair, evalSpill hsp, hsh, hwr, hz, ↓reduceIte]
-      exact hcl
-    | .updated (count_ok := hc) (rem_ok := hr) (base_ok := hb) (room_ok := hrm)
-        (fits := hf) (new_len_ok := hnl) (is_some := ha) (as_mut_ok := hmut) (spill := hsp)
-        (shift_ok := hsh) (write_ok := hwr) (non_zero := hnz) (last_ok := hl)
-        (idx_ok := hidx) (read_ok := hread) (unpack_ok := hunpack) =>
-      rw [hc, bind_ok, hr, bind_ok, hb, bind_ok, hrm, bind_ok, ite_eq_right hf, hnl, bind_ok]
-      simp only [ha, hmut, bind_ok, uncurry_apply_pair, evalSpill hsp, hsh, hwr, hnz, ↓reduceIte,
-        hl, hidx, hread, hunpack]
+        obtain ⟨groups1, hspill, h⟩ := Library.bind_ok_inv h
+        obtain ⟨groups2, hshift, h⟩ := Library.bind_ok_inv h
+        obtain ⟨groups3, hwrite, h⟩ := Library.bind_ok_inv h
+        exact .written fits hnew ha hmut ((spill_runs_iff self1 groups groups1).mp hspill) hshift
+          hwrite ((reload_tail_iff { self1 with arena := some (back groups3) } groups3 newLen
+            out).mp h)
+  · rintro @⟨count, removed, rest, size, first1, after1, base, room, self1, _, hcount, hremoved, hrest, hsize, free, hafter, hbase, hroom, written⟩
+    rw [hcount, bind_ok, hremoved, bind_ok, hrest, bind_ok]
+    refine Library.bind_eq_ok.mpr ⟨_, hsize, Library.bind_eq_ok.mpr
+      ⟨_, (free_room_iff eR eM self first after_ _ _ _ hsize _).mpr free, ?_⟩⟩
+    simp only [uncurry_apply_pair, hafter, bind_ok, hbase, hroom]
+    cases written with
+    | overflow over =>
+      simp only [over, ↓reduceIte, flight_clear_groups_eq, bind_ok, flight_cancel_retry_eq]
+    | no_arena fits hnew ha => simp only [fits, ↓reduceIte, hnew, bind_ok, ha]
+    | @written newLen arena groups groups1 groups2 groups3 back _ fits hnew ha hmut spill hshift
+        hwrite reload =>
+      simp only [fits, ↓reduceIte, hnew, bind_ok, ha, hmut, uncurry_apply_pair]
+      refine Library.bind_eq_ok.mpr ⟨groups1, (spill_runs_iff _ groups groups1).mpr spill, ?_⟩
+      rw [hshift, bind_ok, hwrite, bind_ok]
+      exact (reload_tail_iff { self1 with arena := some (back groups3) } groups3 newLen out).mpr
+        reload
 
 end TcpEffect

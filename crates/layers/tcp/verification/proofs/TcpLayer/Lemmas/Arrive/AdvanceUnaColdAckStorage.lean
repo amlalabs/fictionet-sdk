@@ -192,11 +192,11 @@ theorem advance_una_cold_storage_frame (x d : conn.Conn B E) (una ack acked : U6
   have sampleFrame {cleared sampled : conn.Conn B E} {sacked : assemble.Runs E}
       (clear : conn.Conn.clear_limited_transmit iR iM eR eM x = ok cleared)
       (sample : arrive.Conn.sample_from_ack iR iM eR eM
-        (TcpEffect.advanceUnaColdPreSample cleared ack sacked) stamps ack = ok sampled) :
+        (TcpEffect.advanceUnaColdPreSample cleared ack sacked) stamps una ack = ok sampled) :
       AckStorageFrame full x sampled := by
     have beforeSample : AckStorageFrame full x (TcpEffect.advanceUnaColdPreSample cleared ack sacked) :=
       show AckStorageFrame full x cleared from clear_limited_storage_frame iR iM eR eM full x cleared clear
-    exact beforeSample.trans (sample_from_ack_storage_frame iR iM eR eM full _ sampled stamps ack sample)
+    exact beforeSample.trans (sample_from_ack_storage_frame iR iM eR eM full _ sampled stamps _ ack sample)
   have epFrame {a b : conn.Conn B E} (ep : arrive.Conn.ep_round_ack iR iM eR eM a ack = ok b) :
       AckStorageFrame full a b := by
     obtain ⟨_, rfl⟩ := ep_round_ack_result iR iM eR eM a b ack ep

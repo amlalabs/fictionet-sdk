@@ -118,7 +118,10 @@ theorem RowBetween.sends
     keepAliveOwed := h.keepAlive
     reset := h.reset
     sendFin := fin
-    noPathRetry := h.retry }
+    noPathRetry := h.retry
+    pastIss := h.sendUna ▸ h.pastIss
+    sendEmpty := h.sendEmpty
+    flight := h.flight }
   now := h.now
   wake := wake
   ends := h.ends
@@ -194,7 +197,7 @@ theorem RowBetween.holding
     ackDelay := h.ackDelay, issCycle := h.issCycle, pastIss := h.pastIss, sendUna := h.sendUna
     sendNext := h.sendNext, sendMax := h.sendMax, sendEmpty := h.sendEmpty
     sendWindow := ⟨h.sendWindow.1, loopback_received_row_open (rx := rx) (next := next) h.sendWindow.2 (by decide)⟩
-    sendRing := h.sendRing, retry := h.retry, emptyFlight := h.emptyFlight, sackedEmpty := h.sackedEmpty
+    sendRing := h.sendRing, retry := h.retry, flight := h.flight, sackedEmpty := h.sackedEmpty
     congestion := h.congestion, rttConfig := h.rttConfig, rtt := h.rtt, rto := h.rto, timerHold := h.timerHold
     received := rfl, recvEdge := edge, recvCapacity := (loopback_ring_view_length rx).symm.trans capacity
     early := h.early, sendMss := h.sendMss, sendShift := h.sendShift, receiveShift := h.receiveShift
@@ -213,7 +216,8 @@ theorem RowBetween.awaits {sent : LoopbackTcpRow} {endSeq : U64}
     (sentUna : sent.incarnation.send.una = una) (sentNext : sent.incarnation.send.next = endSeq)
     (sentMax : sent.incarnation.send.max = endSeq) (end_ : endSeq.val = una.val + 6)
     (length : sent.send_buffer.len = 6#usize) (ring : RingWf (bufLaw vecTcpStorageLaws) sent.send_buffer)
-    (flight : sent.flight = row.flight) (ackOwed : sent.incarnation.ack_owed = false)
+    (flight : RowFlightWf (runsLaw vecTcpStorageLaws) sent ∧ sent.flight.retry_end = 0#u64)
+    (ackOwed : sent.incarnation.ack_owed = false)
     (ackTimer : sent.incarnation.timers.ack = seq.FAR) (persist : sent.incarnation.timers.persist = seq.FAR)
     (quiet : 0#u64 < sent.incarnation.timers.wake ∧ sent.owes = false) (fin : row.incarnation.send.fin = .None) :
     LoopbackEchoFinalAckFields sent localPort remotePort una endSeq recvNext 8186#u64 where
@@ -250,7 +254,7 @@ theorem RowBetween.awaits {sent : LoopbackTcpRow} {endSeq : U64}
   resend := kept.resend.trans h.resend
   keepAliveOwed := kept.keepAliveOwed.trans h.keepAlive
   owes := quiet.2
-  noPathRetry := by rw [flight]; exact h.retry
+  noPathRetry := flight.2
   ackTimer := ackTimer
   persistTimer := persist
   timeWaitTimer := kept.timeWait.trans timeWait
@@ -271,10 +275,7 @@ theorem RowBetween.awaits {sent : LoopbackTcpRow} {endSeq : U64}
   congNone := by rw [kept.congestion]; exact calm
   cold := kept.postColdSound h.cold
   sendRing := ring
-  sentSegments := by
-    unfold RowFlightWf
-    rw [flight]
-    exact h.emptyFlight _ _ _ _
+  sentSegments := flight.1
   sacked := by
     have none_ : sent.sacked.len = 0#usize := by rw [kept.sacked]; exact h.sackedEmpty
     refine ⟨?_, ?_, ?_⟩ <;> simp [TcpLayerSackInv.boardOf, none_, TcpProtoSpec.SackRecovery.Apart]
@@ -284,7 +285,6 @@ theorem RowBetween.awaits {sent : LoopbackTcpRow} {endSeq : U64}
     exact h.congestion
   rttConfig := by rw [kept.rttConfig]; exact h.rttConfig
   rtt := by rw [kept.rtt]; exact h.rtt
-  emptyFlight := by rw [flight]; exact h.emptyFlight
   noFar := kept.twAtFar.trans h.noFar
 
 /-- The client's row once the second `hello` is acknowledged. -/
@@ -333,7 +333,7 @@ theorem RowBetween.again {sent acked : LoopbackTcpRow} {endSeq : U64}
   sendEmpty := empty
   sendRing := read.sendRing
   retry := read.retry
-  emptyFlight := read.emptyFlight
+  flight := read.flight
   sackedEmpty := read.sackedEmpty
   congestion := read.congestion
   rttConfig := read.rttConfig

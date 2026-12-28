@@ -207,7 +207,7 @@ inductive AdvanceUnaColdRun (self : conn.Conn B E) (una ack acked : U64)
       (clear_ok : conn.Conn.clear_limited_transmit iR iM eR eM self = ok self1)
       (prune_ok : assemble.Runs.prune_below eR eM self1.sacked ack = ok sacked1)
       (sample_ok : arrive.Conn.sample_from_ack iR iM eR eM
-        (advanceUnaColdPreSample self1 ack sacked1) stamps ack = ok self2)
+        (advanceUnaColdPreSample self1 ack sacked1) stamps una ack = ok self2)
       (ece : eceBlock = true)
       (fast : self2.incarnation.congestion.recovery = congestion.Recovery.Fast)
       (ep_ok : arrive.Conn.ep_round_ack iR iM eR eM self2 ack = ok self3)
@@ -224,7 +224,7 @@ inductive AdvanceUnaColdRun (self : conn.Conn B E) (una ack acked : U64)
       (clear_ok : conn.Conn.clear_limited_transmit iR iM eR eM self = ok self1)
       (prune_ok : assemble.Runs.prune_below eR eM self1.sacked ack = ok sacked1)
       (sample_ok : arrive.Conn.sample_from_ack iR iM eR eM
-        (advanceUnaColdPreSample self1 ack sacked1) stamps ack = ok self2)
+        (advanceUnaColdPreSample self1 ack sacked1) stamps una ack = ok self2)
       (ece : eceBlock = true)
       (fast : self2.incarnation.congestion.recovery = congestion.Recovery.Fast)
       (ep_ok : arrive.Conn.ep_round_ack iR iM eR eM self2 ack = ok self3)
@@ -241,7 +241,7 @@ inductive AdvanceUnaColdRun (self : conn.Conn B E) (una ack acked : U64)
       (clear_ok : conn.Conn.clear_limited_transmit iR iM eR eM self = ok self1)
       (prune_ok : assemble.Runs.prune_below eR eM self1.sacked ack = ok sacked1)
       (sample_ok : arrive.Conn.sample_from_ack iR iM eR eM
-        (advanceUnaColdPreSample self1 ack sacked1) stamps ack = ok self2)
+        (advanceUnaColdPreSample self1 ack sacked1) stamps una ack = ok self2)
       (ece : eceBlock = true)
       (not_fast : self2.incarnation.congestion.recovery ≠ congestion.Recovery.Fast)
       (refresh_ok : conn.Conn.refresh_cold_mask iR iM eR eM
@@ -255,7 +255,7 @@ inductive AdvanceUnaColdRun (self : conn.Conn B E) (una ack acked : U64)
       (clear_ok : conn.Conn.clear_limited_transmit iR iM eR eM self = ok self1)
       (prune_ok : assemble.Runs.prune_below eR eM self1.sacked ack = ok sacked1)
       (sample_ok : arrive.Conn.sample_from_ack iR iM eR eM
-        (advanceUnaColdPreSample self1 ack sacked1) stamps ack = ok self2)
+        (advanceUnaColdPreSample self1 ack sacked1) stamps una ack = ok self2)
       (not_ece : eceBlock = false)
       (fast : self2.incarnation.congestion.recovery = congestion.Recovery.Fast)
       (ep_ok : arrive.Conn.ep_round_ack iR iM eR eM self2 ack = ok self3)
@@ -271,7 +271,7 @@ inductive AdvanceUnaColdRun (self : conn.Conn B E) (una ack acked : U64)
       (clear_ok : conn.Conn.clear_limited_transmit iR iM eR eM self = ok self1)
       (prune_ok : assemble.Runs.prune_below eR eM self1.sacked ack = ok sacked1)
       (sample_ok : arrive.Conn.sample_from_ack iR iM eR eM
-        (advanceUnaColdPreSample self1 ack sacked1) stamps ack = ok self2)
+        (advanceUnaColdPreSample self1 ack sacked1) stamps una ack = ok self2)
       (not_ece : eceBlock = false)
       (not_fast : self2.incarnation.congestion.recovery ≠ congestion.Recovery.Fast)
       (cc_step : AdvanceUnaColdPlainCc iR iM eR eM self2 una ack acked self4)
@@ -348,7 +348,7 @@ private def body (self : conn.Conn B E) (una ack acked : U64)
   let self1 ← conn.Conn.clear_limited_transmit iR iM eR eM self
   let sacked1 ← assemble.Runs.prune_below eR eM self1.sacked ack
   let self2 ← arrive.Conn.sample_from_ack iR iM eR eM
-    (advanceUnaColdPreSample self1 ack sacked1) stamps ack
+    (advanceUnaColdPreSample self1 ack sacked1) stamps una ack
   let self3 ← epStepBody iR iM eR eM self2 ack
   let self4 ← congestionBody iR iM eR eM self2 self3 una ack acked eceBlock
   let self5 ← tailBody iR iM eR eM self2 self4 ack
@@ -375,7 +375,7 @@ private theorem advance_una_cold_body (self : conn.Conn B E) (una ack acked : U6
     (funext fun sacked1 => ?_)
   refine congrArg
     (fun k => Std.bind (arrive.Conn.sample_from_ack iR iM eR eM
-      (advanceUnaColdPreSample self1 ack sacked1) stamps ack) k)
+      (advanceUnaColdPreSample self1 ack sacked1) stamps una ack) k)
     (funext fun self2 => ?_)
   refine (congrArg (fun m => Std.bind m _)
     (?_ : _ = ok (self2.incarnation.congestion.recovery,

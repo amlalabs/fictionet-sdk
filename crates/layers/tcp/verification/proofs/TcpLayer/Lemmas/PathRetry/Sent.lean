@@ -4,7 +4,7 @@ import TcpLayer.Inv.PathRetry.Frame
 
 A segment adds no position to those the planner may select, and none of the
 positions it carried stays selectable (`SentKeeps`, a fact about the native
-table). So the reduction that armed the retry still backs every position
+table), and each packet with a send time still went once. So the reduction that armed the retry still backs every position
 that stays selectable: the new log entry does not carry it. -/
 
 open Aeneas Aeneas.Std Result
@@ -23,7 +23,7 @@ variable {B E Message : Type}
 /-- What sending the data positions `[start, finish)` does to the table: a
 position selectable afterwards was selectable before and was not sent, and a
 retry that runs afterwards ran before. The native test
-`path_retry_history_matches_last_packets` checks it for `record_packet`,
+`path_retry_history_matches_last_packets` checks it for `record`,
 `repaired` and `retransmitted`. -/
 structure SentKeeps (law : PoolProofs.Lawful eR eM) (before after : flight.Flight E)
     (una mss start finish : Nat) : Prop where
@@ -64,6 +64,7 @@ theorem RowPathRetry.after_sent {law : PoolProofs.Lawful eR eM} {before after : 
     (keeps : SentKeeps law before.flight after.flight before.send.una.val
       before.agreed.send_mss.val start finish)
     (pending : PendingWf law after.flight after.send.max.val)
+    (once : FlightSentOnce law after agreed (tr ++ [.sent packet mark]))
     (una : after.send.una = before.send.una)
     (mss : after.agreed.send_mss = before.agreed.send_mss)
     (outside : ∀ pos, before.send.una.val ≤ pos → (pos < start ∨ finish ≤ pos) →
@@ -74,7 +75,7 @@ theorem RowPathRetry.after_sent {law : PoolProofs.Lawful eR eM} {before after : 
       before.flight.retry_fin = true ∧ before.send.fin = .Sent at_ ∧
         occupies packet.seg (UInt32.ofNat at_.val) = false) :
     RowPathRetry law after agreed (tr ++ [.sent packet mark]) := by
-  refine ⟨history, keeps.marked, ?_, pending⟩
+  refine ⟨history, keeps.marked, ?_, pending, once⟩
   intro active
   obtain ⟨j, limit, armed⟩ := retry.armed (keeps.running active)
   have inside := armed.index_lt

@@ -67,14 +67,12 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
         x.send.una x.send.max = ok cg ∧
       d.congestion = cg ∧ ColdKeep x d ∧ d.ecn = x.ecn := by
   unfold arrive.Conn.advance_una_inner at h
-  obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨acked, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
@@ -122,6 +120,8 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
       · show x2.send_cold = x.send_cold
         rw [sampledCold, hy1.1.2.1]
   obtain ⟨pass, sampled, cg, hcg, hc1, hk1, he1⟩ := h1
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   refine ⟨acked, pass, sampled, cg, hcg, ?_⟩
   let frame := fun row : conn.Conn B E =>
     row.congestion = x1.congestion ∧ ColdKeep x1 row ∧ row.ecn = x1.ecn

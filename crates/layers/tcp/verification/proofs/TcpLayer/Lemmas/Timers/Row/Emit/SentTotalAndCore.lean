@@ -147,7 +147,7 @@ theorem sent_total_and_core_at {B E : Type}
       cases hcond : TcpEffect.sentRepairCond c b.plan with
       | true =>
         obtain ⟨f0, hrep, hwf0, _⟩ := TcpLayerFlight.flight_repaired_total hflight hmax_lt
-          c.incarnation.send.una b.plan.seq i3 c.incarnation.agreed.send_mss (by omega) (by omega)
+          c.incarnation.send.una b.plan.seq i3 c.incarnation.agreed.send_mss (by omega)
         exact ⟨f0, .repaired hcond hi3 hrep, hwf0⟩
       | false =>
         let retxEnd := TcpEffect.lesser i3 c.incarnation.send.max
@@ -156,7 +156,7 @@ theorem sent_total_and_core_at {B E : Type}
         have htxt_le : i3.val ≤ textStart c + c.send_buffer.len.val := by
           have := (hspan_txt hposv).2.1; omega
         obtain ⟨f0, hret, hwf0, _⟩ := TcpLayerFlight.flight_retransmitted_total hflight hmax_lt
-          b.plan.seq retxEnd c.incarnation.send.una (by omega) (by omega) (by omega) (by omega)
+          b.plan.seq retxEnd c.incarnation.send.una (by omega) (by omega) (by omega)
           (hpast hposv)
         exact ⟨f0, .retransmitted hlt hpos hcond hi3 hmin hret, hwf0⟩
     · exact ⟨c.flight, .skip hretx, hflight⟩
@@ -232,7 +232,8 @@ theorem sent_total_and_core_at {B E : Type}
   -- Stage 3: `SentEndRun`
   have hs3_ex : ∃ (self3 : conn.Conn B E) (end1 : U64),
       TcpEffect.SentEndRun bR bM eR eM self2 b.plan b.header
-        (TcpEffect.sentRepairsFin c b.plan) self3 i3 end1 ∧
+        (TcpEffect.sentRepairsFin c b.plan) (decide (b.plan.seq < c.incarnation.send.max))
+        self3 i3 end1 ∧
       SentCorePreserved c self3 ∧ ColdMaskSound self3 ∧
       self3.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
       self3.incarnation.recv = c.incarnation.recv ∧
@@ -259,7 +260,8 @@ theorem sent_total_and_core_at {B E : Type}
         obtain ⟨packetLen, packetLenOk, _⟩ := Library.add_ok b.plan.text
           (UScalar.cast .U64 b.header) (by omega)
         obtain ⟨recorded, recordOk, historyWf⟩ := TcpLayerFlight.flight_record_fin_total
-          packetLen (TcpEffect.sentRepairsFin c b.plan) beforeFin
+          packetLen (TcpEffect.sentRepairsFin c b.plan)
+          (decide (b.plan.seq < c.incarnation.send.max)) beforeFin
         have haf := TcpLayerTopTimersEmitSent.after_fin_sent_spec bR bM eR eM
           { self2 with incarnation.send.fin := .Sent i3, flight := recorded }
         have unaKept : self2.incarnation.send.una = c.incarnation.send.una := congrArg conn.Sending.una hsend2
@@ -344,7 +346,7 @@ theorem sent_total_and_core_at {B E : Type}
 
   -- Stage 5a: `SentFlightRecordRun`
   have hs5f_ex : ∃ f1 : flight.Flight E,
-      TcpEffect.SentFlightRecordRun eR eM c self4 b.plan i3 end1 f1 ∧
+      TcpEffect.SentFlightRecordRun eR eM c self4 b.plan i3 end1 now f1 ∧
       FlightWf lwE f1 issBound c.send.una.val
         (max c.send.max.val i3.val) (textStart c + c.send_buffer.len.val) := by
     have hwf4 : FlightWf lwE self4.flight issBound c.send.una.val c.send.max.val
@@ -352,42 +354,22 @@ theorem sent_total_and_core_at {B E : Type}
     have keepFlight : FlightWf lwE self4.flight issBound c.send.una.val
         (max c.send.max.val i3.val) (textStart c + c.send_buffer.len.val) :=
       hwf4.mono (Nat.le_max_left _ _) (Nat.le_refl _) id
-    by_cases hadv : end1 > self4.incarnation.send.max
-    · by_cases hbig : b.plan.text > 16#u64
-      · have htxt_pos : 0 < b.plan.text.val := by
-          have : 16 < b.plan.text.val := hbig; omega
-        have hi3_text : i3.val ≤ textStart c + c.send_buffer.len.val := by
-          have := (hspan_txt htxt_pos).2.1; omega
-        let newMax := max c.send.max.val i3.val
-        have newMaxInRange : newMax < seq.LIMIT.val :=
-          max_lt hmax_lt (hi3_text.trans_lt hsend_end)
-        have room : newMax - c.incarnation.send.una.val ≤ 2147483647 := by
-          change max c.incarnation.send.max.val i3.val - c.incarnation.send.una.val ≤ 2147483647
-          omega
-        by_cases hfresh : b.plan.seq ≥ c.incarnation.send.max
-        · have hafter : ∀ i, i < self4.flight.len.val →
-              (TcpLayerTopInv.flightGroupAt lwE self4.flight i).2.1 ≤ b.plan.seq.val := by
-            intro i hi
-            obtain ⟨_, _, _, _, groupEnd, _⟩ := hwf4.groups_wf i hi
-            exact groupEnd.trans hfresh
-          have hpwf : TcpLayerTopInv.PacketGroupWf (b.plan.seq.val, i3.val, b.plan.text.val)
-              newMax (textStart c + c.send_buffer.len.val) := by
-            dsimp [PacketGroupWf]
-            exact ⟨htxt_pos, by omega, by omega, ⟨1, by omega⟩, Nat.le_max_right _ _, hi3_text⟩
-          obtain ⟨f1, hrec, recorded, _⟩ := TcpLayerFlight.flight_record_packet_total keepFlight newMaxInRange
-            b.plan.seq i3 self4.incarnation.send.una b.plan.text (by rw [huna4]; exact room) hpwf hafter
-            (hpast htxt_pos)
-          exact ⟨f1, .record_packet hadv hbig hfresh hrec, recorded⟩
-        · obtain ⟨f1, hrec, recorded, _⟩ := TcpLayerFlight.flight_record_total hwf4 (Nat.le_max_left _ _)
-            (Nat.le_refl _) newMaxInRange c.incarnation.send.max i3 self4.incarnation.send.una
-            (by rw [huna4]; exact room) (Nat.le_refl _) (Nat.le_max_right _ _) hi3_text (by omega)
-            (by
-              have past := hpast htxt_pos
-              have below : ¬ c.incarnation.send.max.val ≤ b.plan.seq.val := hfresh
-              omega)
-          exact ⟨f1, .record_overlap hadv hbig hfresh hrec, recorded⟩
-      · exact ⟨self4.flight, .small_text hadv hbig, keepFlight⟩
-    · exact ⟨self4.flight, .no_advance hadv, keepFlight⟩
+    by_cases fresh : end1 > self4.incarnation.send.max ∧
+        i3 > TcpEffect.greater b.plan.seq c.incarnation.send.max
+    · have startVal := TcpEffect.greater_val b.plan.seq c.incarnation.send.max
+      have above : (TcpEffect.greater b.plan.seq c.incarnation.send.max).val < i3.val := fresh.2
+      have positive : 0 < b.plan.text.val := by omega
+      have inText : i3.val ≤ textStart c + c.send_buffer.len.val := by
+        have := (hspan_txt positive).2.1; omega
+      have past := hpast positive
+      obtain ⟨_, f1, _, run, recorded, _⟩ := TcpLayerFlight.flight_record_total hwf4
+        (Nat.le_max_left _ _) (Nat.le_refl _) (TcpEffect.greater b.plan.seq c.incarnation.send.max) i3
+        self4.incarnation.send.una (TcpEffect.sentOnceAt c b.plan now)
+        (fun g held => (hwf4.each held).1.2.2.2.2.1.trans
+          ((Nat.le_max_right _ _).trans startVal.ge))
+        above (Nat.le_max_right _ _) inText (by omega) (by omega)
+      exact ⟨f1, .recorded fresh.1 fresh.2 run, recorded⟩
+    · exact ⟨self4.flight, .kept fresh, keepFlight⟩
   obtain ⟨f1, hrec_run, flightRecorded⟩ := hs5f_ex
   -- ACK and send cursor updates
   have hs5_ex : ∃ (self5 : conn.Conn B E) (tc0 : Bool),
@@ -608,10 +590,8 @@ theorem sent_total_and_core_at {B E : Type}
       exact Nat.not_lt_of_ge endAtIss traveled
     have recorded : f1 = self4.flight := by
       cases hrec_run with
-      | no_advance => rfl
-      | small_text advances _ => exact (noAdvance advances).elim
-      | record_packet advances _ _ _ => exact (noAdvance advances).elim
-      | record_overlap advances _ _ _ => exact (noAdvance advances).elim
+      | kept => rfl
+      | recorded advances _ _ => exact (noAdvance advances).elim
     rw [flightFin, recorded, flightKarn, afterEnd, hflt2, noDataChange textZero]
     exact initial initialMax
   have finalWork : TcpLayerFlight.flightRetryWork c1.flight = TcpLayerFlight.flightRetryWork self3.flight := by

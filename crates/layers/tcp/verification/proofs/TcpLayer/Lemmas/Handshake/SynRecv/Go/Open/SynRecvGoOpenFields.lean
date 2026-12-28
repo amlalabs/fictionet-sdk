@@ -320,6 +320,7 @@ theorem synRecv_go_open_fields
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
+    (clock : c.now.val < seq.FAR.val)
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
@@ -370,7 +371,8 @@ theorem synRecv_go_open_fields
       conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
-      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
+      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg.stamps
+          c.incarnation.send.una ack tv).map
         fun sample => sample.acknowledged_at.val - sample.sent_at.val)
     (rttConfig : c.rtt_config =
       { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64,
@@ -445,7 +447,7 @@ theorem synRecv_go_open_fields
     state wf hm hui hshift hlo hwnd hruns hroom hnot hseg hrst past hack hverd hrfin hnoKept
     hbytes hgo hrun hxseg hact (by rw [← hsplit]; exact hes)
   obtain ⟨hrto, hrtoEst⟩ := TcpLayerTopHandshakeSynRecvGoRtt.synRecv_go_rto_sync (l' := l') (nm' := nm')
-    (m := m) (t := x.t) (optRtt := optRtt) state wf env.fin hm hph hui hlo hwnd hruns hroom hnot hseg hrst
+    (m := m) (t := x.t) (optRtt := optRtt) state clock wf env.fin hm hph hui hlo hwnd hruns hroom hnot hseg hrst
     past hack hverd hrfin hnoKept hbytes hgo hrun hes2 hes2_rtt w_rtt_native rttConfig
     contained hsnd'
   rw [← hsplit] at hrto hrtoEst

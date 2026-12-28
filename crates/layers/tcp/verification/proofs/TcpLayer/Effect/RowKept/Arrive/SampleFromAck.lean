@@ -1,7 +1,7 @@
 import TcpLayer.Effect.RowKept.Walk
 import TcpLayer.Effect.Arrive.SampleFromAck
 import TcpLayer.Effect.RowKept.Arrive.Sample
-import TcpLayer.Effect.RowKept.Arrive.SampleKarn
+import TcpLayer.Effect.RowKept.Arrive.SampleOwnClock
 
 /-! # `arrive::Conn::sample_from_ack` keeps its row (`RowKept`)
 
@@ -24,9 +24,9 @@ theorem «fictionet_layer_tcp.arrive.Conn.sample_from_ack»
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
     {self : conn.Conn B E}
     {stamps : Option (Std.U32 × Std.U32)}
-    {ack : Std.U64}
+    {una ack : Std.U64}
     {r : conn.Conn B E}
-    (h : _root_.fictionet_layer_tcp.arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps ack = ok r) :
+    (h : _root_.fictionet_layer_tcp.arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self stamps una ack = ok r) :
     RowKept r self := by
   kept_read _root_.TcpEffect.sample_from_ack_effect
 

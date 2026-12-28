@@ -2,8 +2,8 @@
 module
 public import FictionetLayerTcp.Groups.flight_Flight_group
 import all FictionetLayerTcp.Groups.flight_Flight_group
-public import FictionetLayerTcpCounted.flight_PacketRun_unpack
 public import FictionetLayerTcpCounted.flight_index
+public import FictionetLayerTcpCounted.flight_load
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,8 +32,7 @@ def flight.Flight.group
     | some arena =>
       let s ← _root_.Counted.storage (coreconvertAsRefESliceRunInst.as_ref arena)
       let i1 ← flight.index self.head self.capacity offset
-      let r ← _root_.Counted.lift (Slice.index_usize s i1)
-      flight.PacketRun.unpack r
+      flight.load s i1
 
 theorem flight.Flight.group.up
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
@@ -41,7 +40,7 @@ theorem flight.Flight.group.up
   assemble.Run)) (self : flight.Flight E) (offset : Std.Usize)  :
     Up (fictionet_layer_tcp.flight.Flight.group coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self offset) (flight.Flight.group coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self offset) := by
   have := @fictionet_layer_tcp.Counted.flight.index.up
-  have := @fictionet_layer_tcp.Counted.flight.PacketRun.unpack.up
+  have := @fictionet_layer_tcp.Counted.flight.load.up
   unfold fictionet_layer_tcp.flight.Flight.group flight.Flight.group
   count_walk
 
@@ -51,7 +50,7 @@ theorem flight.Flight.group.down
   assemble.Run)) (self : flight.Flight E) (offset : Std.Usize)  :
     Down (fictionet_layer_tcp.flight.Flight.group coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self offset) (flight.Flight.group coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self offset) := by
   have := @fictionet_layer_tcp.Counted.flight.index.down
-  have := @fictionet_layer_tcp.Counted.flight.PacketRun.unpack.down
+  have := @fictionet_layer_tcp.Counted.flight.load.down
   unfold fictionet_layer_tcp.flight.Flight.group flight.Flight.group
   count_walk
 

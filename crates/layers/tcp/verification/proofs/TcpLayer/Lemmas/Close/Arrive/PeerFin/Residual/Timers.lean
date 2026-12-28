@@ -366,7 +366,7 @@ theorem peerFin_ack_stage_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     by_cases hadv : c.send.una.val < ack.val
     · by_cases hsa : c.send.iss.val < c.send.una.val
       · exact TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg)
-          (r_obs hsa hadv).2 (hNB.rtt_min_floor at_ c hslot).2 o_rlo o_rhi
+          (r_obs hsa hadv).2 env.clock_far (hNB.rtt_min_floor at_ c hslot).2 o_rlo o_rhi
       · have heq : c.send.una = c.send.iss :=
           UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
         obtain ⟨step5, c5, hrun5, syn⟩ :=
@@ -379,11 +379,11 @@ theorem peerFin_ack_stage_timers {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
             env.cong env.rtt_valid env.rtt_bounded hflight
         rw [hgo] at hrun5
         obtain ⟨-, hc5⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun5)
-        obtain ⟨x, _, cfg, began, obs, -⟩ := syn heq hadv
+        obtain ⟨x, _, cfg, began, obs, same⟩ := syn heq hadv
         obtain ⟨lo, hi⟩ := TcpLayerTopCloseArriveUnaSpec.begin_data_rto_range began o_rlo o_rhi
         rw [← hcr.1, hc5]
         exact TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg) (row := c5) obs
-          (cfg.trans (hNB.rtt_min_floor at_ c hslot).2) lo hi
+          (by rw [same.now]; exact env.clock_far) (cfg.trans (hNB.rtt_min_floor at_ c hslot).2) lo hi
     · rw [(r_same hadv).1]; exact ⟨o_rlo, o_rhi⟩
   have rClocks : r.retrans.una_since.val ≤ c.now.val ∧ r.retrans.retry_since.val ≤ c.now.val ∧
       (r.retrans.probe_since = seq.FAR ∨ r.retrans.probe_since.val ≤ c.now.val) := by

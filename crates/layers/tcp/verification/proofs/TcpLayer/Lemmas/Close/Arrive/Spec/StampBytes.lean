@@ -99,7 +99,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
           incarnation.retrans := { c.incarnation.retrans with
             una_since := c.now, retry_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
             r1_advised := false, probe_at := seq.FAR, negative_advice_owed := false },
-          incarnation.karn := { c.incarnation.karn with active := false },
+          incarnation.karn := conn.KarnRtt.OFF,
           incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
           incarnation.send_cold := conn.SendCold.EMPTY,
           incarnation.has_rx_ack_window := false,
@@ -172,7 +172,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     incarnation.retrans := { c.incarnation.retrans with
       una_since := c.now, retry_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
       r1_advised := false, probe_at := seq.FAR, negative_advice_owed := false },
-    incarnation.karn := { c.incarnation.karn with active := false },
+    incarnation.karn := conn.KarnRtt.OFF,
     incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
     incarnation.send_cold := conn.SendCold.EMPTY,
     incarnation.has_rx_ack_window := false,

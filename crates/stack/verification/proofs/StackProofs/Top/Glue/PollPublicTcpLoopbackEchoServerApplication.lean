@@ -214,7 +214,7 @@ theorem loopback_echo_server_reply_fields
   exact ⟨⟨⟨fields.sent.seqBound, fields.sent.sendNext, fields.sent.sendMax, fields.sent.sendUna,
       rfl, edge, fields.sent.receiveShift, fields.sent.resend, fields.sent.idle, fields.sent.persistFar,
       fields.sent.retransFar, fields.sent.state, fields.sent.keepAliveOwed, fields.sent.reset, fields.sent.sendFin,
-      fields.sent.noPathRetry⟩,
+      fields.sent.noPathRetry, fields.sent.pastIss, fields.sent.sendEmpty, fields.sent.flight⟩,
     fields.now, fields.wake, fields.ends, fields.txBaseSum, fields.txMaxLen, cap, rfl, fields.stampsOff, fields.txWarm,
     fields.sendMss, fields.windowRoom, fields.cwndRoom⟩,
     ⟨fields.sendWindow.1, loopback_received_row_open_first (rx := rx) (next := next) fields.sendWindow.2⟩, fields.cwnd, fields.issBound, fields.nextNeIss,

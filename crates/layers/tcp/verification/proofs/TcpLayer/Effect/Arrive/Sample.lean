@@ -75,11 +75,12 @@ theorem sample_effect (x d : conn.Conn B E) (echo : U32) (r : U64) :
       simp only [lift, bind_ok, notOld, ↓reduceIte]
       exact observe
 
-/-- What a sample changes: the RTT estimator, the least sample and HyStart++'s state. -/
+/-- What a sample changes: the RTT estimator, the least sample and the mark of the last
+measurement. -/
 theorem sample_changes (x d : conn.Conn B E) (echo : U32) (r : U64)
     (h : arrive.Conn.sample iR iM eR eM x echo = ok (r, d)) :
-    ∃ t m s, d = { x with
-      incarnation.rtt := t, incarnation.min_rtt_sample := m, incarnation.congestion.hystart := s } := by
+    ∃ t m k, d = { x with
+      incarnation.rtt := t, incarnation.min_rtt_sample := m, incarnation.karn.measured := k } := by
   cases (sample_effect iR iM eR eM x d echo r).mp h with
   | rejected => exact ⟨_, _, _, rfl⟩
   | observed _ _ observe => exact observe_rtt_frame iR iM eR eM _ _ _ _ observe

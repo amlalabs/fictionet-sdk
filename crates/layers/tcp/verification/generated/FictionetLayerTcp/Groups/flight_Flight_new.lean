@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
-public import FictionetLayerTcp.Groups.flight_PacketRun_EMPTY
+public import FictionetLayerTcp.Groups.flight_RESENT
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,6 +39,7 @@ def flight.Flight.new
         retry_end := 0#u64,
         pending_packet_end := 0#u64,
         fin_packet_len := 0#u64,
+        fin_resent := false,
         retry_fin := false
       }
   else
@@ -53,6 +54,7 @@ def flight.Flight.new
         retry_end := 0#u64,
         pending_packet_end := 0#u64,
         fin_packet_len := 0#u64,
+        fin_resent := false,
         retry_fin := false
       }
 

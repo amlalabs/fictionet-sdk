@@ -51,8 +51,8 @@ theorem flight.Flight.cancel_retry_len {E : Type _} (self : flight.Flight E)
 
 theorem flight.Flight.record_fin_len {E : Type _}
     (i1 : core.convert.AsRef E (Slice assemble.Run)) (i2 : core.convert.AsMut E (Slice assemble.Run))
-    (self : flight.Flight E) (packet_len : Std.U64) (repaired : Bool) {r : flight.Flight E}
-    {c : Nat} (h : (flight.Flight.record_fin i1 i2 self packet_len repaired).run = ok (r, c)) :
+    (self : flight.Flight E) (packet_len : Std.U64) (repaired resent : Bool) {r : flight.Flight E}
+    {c : Nat} (h : (flight.Flight.record_fin i1 i2 self packet_len repaired resent).run = ok (r, c)) :
     r.len.val = self.len.val := by
   have initialized := @flight.Flight.initialize_capacity_len E i1 i2
   have cancelled := @flight.Flight.cancel_retry_len E

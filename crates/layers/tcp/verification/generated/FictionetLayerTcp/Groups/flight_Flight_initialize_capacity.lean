@@ -33,6 +33,7 @@ def flight.Flight.initialize_capacity
   | some arena =>
     let s ← coreconvertAsRefESliceRunInst.as_ref arena
     let i := Slice.len s
-    ok { self with capacity := i }
+    let i1 ← i / 2#usize
+    ok { self with capacity := i1 }
 
 end fictionet_layer_tcp

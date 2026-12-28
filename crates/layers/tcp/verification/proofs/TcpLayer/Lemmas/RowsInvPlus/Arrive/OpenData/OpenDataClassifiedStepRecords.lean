@@ -263,9 +263,9 @@ theorem openData_classified_step_records
   have hwf0 := slotWf_of_rowsInv hRows hslot
   obtain ⟨inc, hlast, hmatch, _⟩ := ((hRows.slot_wf at_ row0 hslot).connected h4t0).matched
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
-  have hrec0 : RowRecords deviceMtu (runsLaw laws) row0 inc := (hRec.records at_ row0 hslot).last inc hlast
+  have hrec0 : LiveRecords deviceMtu (runsLaw laws) row0 inc := (hRec.records at_ row0 hslot).live hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
-    config.receive_bytes key hrec0.2.1 h4t0
+    config.receive_bytes key hrec0.records.2.1 h4t0
   have hst6 := open_data_state6 (st := row0.state) hopen
   have hco : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row0 inc.agreed inc.proto :=
     hmatch.crossing_offers h4t0
@@ -513,7 +513,8 @@ theorem openData_classified_step_records
     have hrec_go : RowRecords deviceMtu (runsLaw laws) row0 inc →
         RowRecords deviceMtu (runsLaw laws) final inc' ∧ OrphanDeadlineStep row0 final inc inc' :=
       fun oldRec => goRecords (net := netSwap (TcpSegmentRfc.netOf net)) (netR := net)
-        (decoded := decoded) hrel hR hRows hNB hDue hslot (.of_open hopen) hcs_eq hmatch oldRec
+        (decoded := decoded) hrel hR hRows hNB hDue hslot (.of_open hopen) hcs_eq hmatch
+        ⟨oldRec, hrec0.retry⟩
         (fun hn _ => hrto_far (hnow_row.symm.trans hn)) env hgo hrun
         hsr hflags hverd (by rw [hnow_row]; exact hact) hbytes hrep
         (TcpLayerTopCloseArriveClosingGo.runSack_arg row0 decoded sg (dgCeBit dg) (by
@@ -524,7 +525,7 @@ theorem openData_classified_step_records
       (hss := Or.inl hne0.2.2.2.2) (handoffIssued := Or.inl hne0.2.2.2.1) hrel hR hRows hNB hDue
       hslot h4t0 hcs_eq hmatch hb_read hout hclk_s' rfl rfl rfl rfl rfl hrep_s'
       rfl rfl rfl ecount hother' hat' hrec_go
-      (TcpLayerTopOpenGoRetry.open_go_retry hRows hslot h4t0 hmatch hrec0 env hgo hrun hsr hflags
+      (TcpLayerTopOpenGoRetry.open_go_retry hRows hslot h4t0 hmatch hrec0.records env hgo hrun hsr hflags
         hverd (by rw [hnow_row]; exact hact) hbytes hout)
     rw [hL] at hAt' hOT'
     exact ⟨rows_final, _, ecount, hat', hother', Or.inr ⟨hout.not_closed, hout.not_listen⟩,

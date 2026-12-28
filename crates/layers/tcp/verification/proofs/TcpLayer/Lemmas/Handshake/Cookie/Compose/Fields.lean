@@ -111,7 +111,7 @@ theorem sndState_rsy_una {r : Rx} {s : Tx} {y : Rx} (a : Agreed) (sh : TcpLayerC
 theorem seatFieldsHyp : SeatFieldsHyp := by
   intro M Bf Rn Rw Ow mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted free
     seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' ym ctx htr
-  obtain ⟨run, op, named, localPort, ack, -⟩ := ctx
+  obtain ⟨run, op, named, localPort, ack, clock⟩ := ctx
   set c := TcpEffect.cookieSynAckSent seatedRow sent eff with hc
   have sh := op.shape
   obtain ⟨st0, -, -, -, -, now0, -, -, -, -, hiss0, -⟩ :=
@@ -181,23 +181,17 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at he
         rcases he with rfl | rfl <;> cases ht)] at hrp
     cases hrp
-  -- no RTT sample: Karn off, no Timestamps
+  -- no RTT sample
   have noSample : ∀ ackv : U64, seq.lift_seq c.send.una sg.ack = ok ackv →
       c.send.una.val < ackv.val → ∀ tv : U32,
       conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
-      (none : Option Nat) = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ackv tv).map
+      (none : Option Nat) = (TcpLayerTopCloseArriveAckSpec.ackRttSample mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg.stamps
+          c.incarnation.send.una ackv tv).map
         fun sample => sample.acknowledged_at.val - sample.sent_at.val := by
     intro ackv _ _ tv _
-    have karn := run.karnOff
-    have noStamps : c.incarnation.agreed.stamps = .Off := by
-      rw [hc, hseat]; exact run.acceptedFacts.stamps
-    have none' : TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ackv tv = none := by
-      unfold TcpLayerTopCloseArriveAckSpec.ackRttSample
-      have karn' : c.incarnation.karn.active = false := karn
-      simp [karn', noStamps]
-    rw [none']; rfl
+    rw [TcpLayerCookieFinal.seated_no_sample run]; rfl
   -- the estimator: empty on the accepted row, no sample on the seated log
   have contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto (seatInc inc p a r rm s sm).agreed
@@ -243,7 +237,7 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
       cookieRest nm y.t (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) (cvOf c'))
     (nm' := nm) (x := y) (m := ym) (optRtt := none)
     (optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
-    htr st0 wf hm (seated_synrecv_max run) (seated_syn_recv_fresh run) (seated_ecn_may_mark run)
+    htr (by rw [now0]; exact clock) st0 wf hm (seated_synrecv_max run) (seated_syn_recv_fresh run) (seated_ecn_may_mark run)
     synAckOwed rtoRec (by rw [hproto]; exact env) (by rw [hproto]; exact logs.hshift) recv.hlo
     recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst (TcpLayerOldSyn.past_of_no_syn hsyn) hackf hverd recv.hrfin recv.hnoKept
     ack.fit hgo ack.run rfl op.ackTaken ack.verdict ack.rcvNxt hxt

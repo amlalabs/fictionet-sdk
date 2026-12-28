@@ -154,7 +154,7 @@ set_option hygiene false in
 local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
-local notation "X" => xOf c bts arv sg ack tv
+local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
 
 set_option hygiene false in
 local notation "NM" => slotRecordId at_ c
@@ -228,12 +228,12 @@ theorem nonadv_noadv (H : CTX) (hle : ack.val ≤ c.send.una.val)
 theorem classB_nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) (hf : c.congestion.recovery = .Fast) :
     Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
-      (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false
+      (logOf l NM inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) none false
         (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false)) NM c'
-      (incOf inc X m (rttOf c sg.stamps ack tv) none false
+      (incOf inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) none false
         (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false)) := by
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
-  have hr : rttOf c sg.stamps ack tv = none := by
+  have hr : rttOf (runsLaw laws) c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
   rw [hr]
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
@@ -248,7 +248,7 @@ theorem classB_nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   have hcwfin : c.state = .CloseWait → ∀ at' : U64, c.send.fin ≠ .Sent at' := by
     exact ctx_cw_fin H
   have hrfin := ctx_recv_fin H
-  have hreads := H.recs.2.1
+  have hreads := H.recs.records.2.1
   have hnc : ¬ eceCut c sg := TcpLayerTopReducedWindowCut.not_eceCut_of_fast hreads hft hf
   obtain ⟨hnoadv, -⟩ := nonadv_noadv H hle hf
   have hkept := fast_recovery_kept H hiu hle hf
@@ -374,12 +374,12 @@ theorem classB_nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 theorem classB_nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) (hf : c.congestion.recovery = .Fast) :
     Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
-      (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false
+      (logOf l NM inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) none false
         (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false)) NM c'
-      (incOf inc X m (rttOf c sg.stamps ack tv) none false
+      (incOf inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) none false
         (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false)) := by
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
-  have hr : rttOf c sg.stamps ack tv = none := by
+  have hr : rttOf (runsLaw laws) c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
   rw [hr]
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
@@ -623,10 +623,10 @@ theorem classB_nonadv_step (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) (hf : c.congestion.recovery = .Fast) :
     ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received X m ::
-        burstEs c.now.val (rttOf c sg.stamps ack tv) none none false)
+        burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) none none false)
       (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false) := by
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
-  have hr : rttOf c sg.stamps ack tv = none := by
+  have hr : rttOf (runsLaw laws) c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
   rw [hr]
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
@@ -673,7 +673,7 @@ theorem classB_nonadv_step (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         (entries inc.log ++ [Entry.received X m]) := by
     simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
       hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)
-        (sampOf c sg.stamps ack tv) none none []
+        (sampOf (runsLaw laws) c sg.stamps ack tv) none none []
   exact TcpLayerTopDataGeneralGoReactCong.same_ack_record_step (optUrg := none) (reduced := false)
     config.receive_bytes key net (bufLaw laws) (runsLaw laws) H.env H.match0 hiu H.go hseg rfl
     H.ackf H.syn hnoadv (fun h _ => hquietc h) (fast_recovery_kept H hiu hle hf) htime
@@ -690,11 +690,11 @@ recovery with SACK agreed (`same_ack_quiet_drop_sack`) it is the recovery's defl
 (`deflation_of_sack`); otherwise it does not lower cwnd. -/
 theorem classB_nonadv_closed (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hf : c.congestion.recovery = .Fast) (hle : ack.val ≤ c.send.una.val) :
-    ∀ j e, (burstEs (X).t (rttOf c sg.stamps ack tv) none none false ++
+    ∀ j e, (burstEs (X).t (rttOf (runsLaw laws) c sg.stamps ack tv) none none false ++
         TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false)[j]? = some e →
       TcpLayerTopStreamClosed.QuietEntry e ∨
         TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log)
-          (Entry.received X m :: (burstEs (X).t (rttOf c sg.stamps ack tv) none none false ++
+          (Entry.received X m :: (burstEs (X).t (rttOf (runsLaw laws) c sg.stamps ack tv) none none false ++
             TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false)) (j + 1) e := by
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
     (by rw [← H.bts_eq]; exact H.recv) H.rep
@@ -703,7 +703,7 @@ theorem classB_nonadv_closed (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   have hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by
     rcases H.st with h0 | h0 | h0 <;> simp [h0]
-  have hreads := H.recs.2.1
+  have hreads := H.recs.records.2.1
   have hnc : ¬ eceCut c sg := TcpLayerTopReducedWindowCut.not_eceCut_of_fast hreads hft hf
   obtain ⟨hnoadv, -⟩ := nonadv_noadv H hle hf
   have hkept := fast_recovery_kept H hiu hle hf
@@ -730,11 +730,11 @@ theorem classB_nonadv_closed (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     rw [e, hcl] at h2
     cases h2
   obtain ⟨⟨c0, h0, hcw, -⟩, -⟩ := H.match0.cong_sync hft hestL
-  have hb : ∀ e ∈ (burstEs (X).t (rttOf c sg.stamps ack tv) none none false : List (Entry Msg)),
+  have hb : ∀ e ∈ (burstEs (X).t (rttOf (runsLaw laws) c sg.stamps ack tv) none none false : List (Entry Msg)),
       TcpLayerTopStreamClosed.QuietEntry e ∧ (e.isReaction = true ∧ e.isCongestion = false) ∧
         ((∀ t c, e ≠ .congestion t c) ∧ (∀ t c, e ≠ .idleRestart t c)) := by
     intro e he
-    cases hr : rttOf c sg.stamps ack tv <;>
+    cases hr : rttOf (runsLaw laws) c sg.stamps ack tv <;>
       simp [hr, burstEs, TcpLayerTopDataProcBurst.optEntry] at he
     subst he
     exact ⟨trivial, ⟨rfl, rfl⟩, by simp, by simp⟩
@@ -763,7 +763,7 @@ the receive is the quiet reaction (`classB_nonadv_step`), with `nonadv_reaction`
 `classB_nonadv_cong` and `classB_nonadv_ecn`. -/
 theorem classB_nonadv_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hf : c.congestion.recovery = .Fast) (hle : ack.val ≤ c.send.una.val) :
-    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+    ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts (hloss := fun t y h =>
     False.elim (TcpLayerTopDataGeneralGoSameAckCong.quietReaction_no_loss c c' _ false t y h)) H hiu (close_go_retransmit_armed H) none false (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false)
     (fun e he => ⟨TcpLayerTopDataGeneralGoSameAckReact.quietReact_reaction
@@ -779,7 +779,7 @@ theorem classB_nonadv_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (fun _ _ _ h3 => (h3.2.2.2.2.2.2.1 hf).elim)
     (nonadv_reaction H hiu hle) (classB_nonadv_cong H hiu hle hf)
     (fun _ => classB_nonadv_ecn H hiu hle hf)
-    (sc_rx_noCut H hiu (TcpLayerTopReducedWindowCut.not_eceCut_of_fast H.recs.2.1
+    (sc_rx_noCut H hiu (TcpLayerTopReducedWindowCut.not_eceCut_of_fast H.recs.records.2.1
       (by rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> trivial) hf) _)
     (classB_nonadv_closed H hiu hf hle)⟩
 

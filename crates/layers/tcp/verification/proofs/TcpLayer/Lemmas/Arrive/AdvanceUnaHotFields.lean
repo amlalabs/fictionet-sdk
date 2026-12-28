@@ -31,18 +31,11 @@ private theorem handshake_preserves_hot_inputs {row entered : conn.Conn B E}
     cases (left_handshake_edge_effect iR iM eR eM _ _ _ _).mp edge <;>
       exact ⟨fun bits disjoint => leftHandshakeMask_other_bits row.incarnation.cold_mask _ bits disjoint, rfl⟩
 
-private theorem sample_preserves_mask {row sampled : conn.Conn B E} {ack : U64} {stamps : Option (U32 × U32)}
-    (run : arrive.Conn.sample_from_ack iR iM eR eM row stamps ack = ok sampled) :
+private theorem sample_preserves_mask {row sampled : conn.Conn B E} {una ack : U64} {stamps : Option (U32 × U32)}
+    (run : arrive.Conn.sample_from_ack iR iM eR eM row stamps una ack = ok sampled) :
     sampled.incarnation.cold_mask = row.incarnation.cold_mask := by
-  cases (sample_from_ack_effect iR iM eR eM row sampled stamps ack).mp run with
-  | echoed _ _ _ _ sample =>
-    obtain ⟨_, _, _, rfl⟩ := sample_changes iR iM eR eM _ _ _ _ sample
-    dsimp only [TcpEffect.sampled, TcpEffect.rounded]; split <;> rfl
-  | unechoed _ _ _ _ => rfl
-  | timed _ _ _ sample =>
-    obtain ⟨_, _, _, rfl⟩ := sample_karn_changes iR iM eR eM _ _ _ sample
-    dsimp only [TcpEffect.sampled, TcpEffect.rounded]; split <;> rfl
-  | untimed _ _ _ => rfl
+  obtain ⟨_, _, _, e⟩ := sample_from_ack_changes iR iM eR eM row sampled stamps una ack run
+  rw [e]
 
 private theorem timer_preserves_hot_fields {row after : conn.Conn B E} {at_ : U64}
     (run : conn.Conn.set_retransmit iR iM eR eM row at_ = ok after) :
@@ -68,7 +61,7 @@ private theorem congestion_preserves_hot_mask {row entered after : conn.Conn B E
     · exact absurd mask cold
     · cases echo
   | fast _ _ sample fast _ =>
-    obtain ⟨pass, r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ sample
+    obtain ⟨pass, r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ _ sample
     rw [sampled, TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery] at fast
     exact absurd fast nonFast
   | @open_ack sampledRow newCong _ _ sample _ opened =>
@@ -77,7 +70,7 @@ private theorem congestion_preserves_hot_mask {row entered after : conn.Conn B E
       exact sample_preserves_mask iR iM eR eM sample
     · change (_ ≤ 1073725440 → _ ≤ newCong.cwnd.val)
       intro bounded
-      obtain ⟨pass, r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ sample
+      obtain ⟨pass, r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ _ sample
       have same : sampledRow.incarnation.congestion.cwnd = entered.incarnation.congestion.cwnd := (congrArg congestion.Congestion.cwnd sampled).trans
         (TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd entered.incarnation.congestion ack entered.incarnation.send.max pass r)
       have boundedSample := bounded
@@ -88,9 +81,9 @@ private theorem congestion_preserves_hot_mask {row entered after : conn.Conn B E
         (TcpLayerTopDataGeneralGoAdvCong.open_ack_step opened).1
 
 private theorem hot_fields_at_congestion {row entered after : conn.Conn B E}
-    {issNext ack acked : U64} {buf : ring.Ring B} {flightResult : Bool × flight.Flight E}
+    {issNext ack acked : U64} {buf : ring.Ring B}
     {stamps : Option (U32 × U32)}
-    (edge : AdvanceUnaHandshake iR iM eR eM (advanceUnaFlight row flightResult) issNext ack buf entered)
+    (edge : AdvanceUnaHandshake iR iM eR eM row issNext ack buf entered)
     (cong : AdvanceUnaCongestion iR iM eR eM row entered ack acked stamps false after)
     (mask : row.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8)
     (nonFast : row.incarnation.congestion.recovery ≠ .Fast) :
@@ -128,7 +121,7 @@ theorem advance_una_inner_hot_fields_with_recovery {row after : conn.Conn B E} {
     after.incarnation.congestion.recovery = .None := by
   have native := (advance_una_inner_effect iR iM eR eM row ack stamps false after).mp run
   cases native with
-  | all_acked _ _ _ _ _ _ edge cong _ timer =>
+  | all_acked _ _ _ _ _ edge cong _ _ timer =>
     obtain ⟨keeps, grows, recovery⟩ := hot_fields_at_congestion iR iM eR eM edge cong mask nonFast
     cases timer with
     | set set =>
@@ -136,7 +129,7 @@ theorem advance_una_inner_hot_fields_with_recovery {row after : conn.Conn B E} {
       exact ⟨fun bits disjoint => by rw [newMask]; exact keeps bits disjoint,
         fun bound => by rw [newCong]; exact grows bound,
         by rw [newCong]; exact recovery⟩
-  | in_flight _ _ _ _ _ _ edge cong _ _ timer =>
+  | in_flight _ _ _ _ _ edge cong _ _ _ timer =>
     obtain ⟨keeps, grows, recovery⟩ := hot_fields_at_congestion iR iM eR eM edge cong mask nonFast
     cases timer with
     | set set =>
@@ -185,8 +178,8 @@ theorem advance_una_hot_fields {row after : conn.Conn B E} {ack : U64} {stamps :
     native clear notFast
 
 private theorem handshake_keeps_iw_clear {row entered : conn.Conn B E}
-    {issNext ack : U64} {buf : ring.Ring B} {flightResult : Bool × flight.Flight E}
-    (edge : AdvanceUnaHandshake iR iM eR eM (advanceUnaFlight row flightResult) issNext ack buf entered)
+    {issNext ack : U64} {buf : ring.Ring B}
+    (edge : AdvanceUnaHandshake iR iM eR eM row issNext ack buf entered)
     (past : row.incarnation.send.iss.val + 1 < ack.val)
     (clear : row.incarnation.cold_mask.val &&& conn.COLD_IW.val = 0) :
     entered.incarnation.cold_mask.val &&& conn.COLD_IW.val = 0 := by
@@ -215,9 +208,9 @@ private theorem handshake_keeps_iw_clear {row entered : conn.Conn B E}
       simp [notFirst add]
 
 private theorem hot_iw_at_congestion {row entered after : conn.Conn B E}
-    {issNext ack acked : U64} {buf : ring.Ring B} {flightResult : Bool × flight.Flight E}
+    {issNext ack acked : U64} {buf : ring.Ring B}
     {stamps : Option (U32 × U32)}
-    (edge : AdvanceUnaHandshake iR iM eR eM (advanceUnaFlight row flightResult) issNext ack buf entered)
+    (edge : AdvanceUnaHandshake iR iM eR eM row issNext ack buf entered)
     (cong : AdvanceUnaCongestion iR iM eR eM row entered ack acked stamps false after)
     (mask : row.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8)
     (nonFast : row.incarnation.congestion.recovery ≠ .Fast)
@@ -244,13 +237,13 @@ theorem advance_una_inner_hot_iw_stays_clear {row after : conn.Conn B E} {ack : 
     (clear : row.incarnation.cold_mask.val &&& conn.COLD_IW.val = 0) :
     after.incarnation.cold_mask.val &&& conn.COLD_IW.val = 0 := by
   cases (advance_una_inner_effect iR iM eR eM row ack stamps false after).mp run with
-  | all_acked _ _ _ _ _ _ edge cong _ timer =>
+  | all_acked _ _ _ _ _ edge cong _ _ timer =>
     have kept := hot_iw_at_congestion iR iM eR eM edge cong mask nonFast past clear
     cases timer with
     | set set =>
       rw [(timer_preserves_hot_fields iR iM eR eM set).1]
       exact kept
-  | in_flight _ _ _ _ _ _ edge cong _ _ timer =>
+  | in_flight _ _ _ _ _ edge cong _ _ _ timer =>
     have kept := hot_iw_at_congestion iR iM eR eM edge cong mask nonFast past clear
     cases timer with
     | set set =>

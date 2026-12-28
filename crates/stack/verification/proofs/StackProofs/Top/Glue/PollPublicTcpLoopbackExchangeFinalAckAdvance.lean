@@ -17,17 +17,17 @@ private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
 private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
-/-- The actual SYN opening acknowledgment retains the estimator and its
+/-- The actual SYN opening acknowledgment retains the clock, the estimator and its
 configuration before advancing the send acknowledgment. -/
 theorem loopback_server_ack_of_syn_retains_rtt (before opened : LoopbackTcpRow)
     (wireSeq : U32) (offered : U64) (ack : U64)
     (call : arrive.Conn.ack_of_syn bRef bMut eRef eMut before wireSeq offered ack = ok opened) :
     opened.incarnation.rtt = before.incarnation.rtt ∧
-      opened.incarnation.rtt_config = before.incarnation.rtt_config := by
+      opened.incarnation.rtt_config = before.incarnation.rtt_config ∧ opened.now = before.now := by
   cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before wireSeq offered ack opened).mp call with
   | established _ _ _ refresh | finWait1 _ _ _ refresh | other _ _ refresh =>
     obtain ⟨_, rfl⟩ := TcpLayerArrive.refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
 
 /-- The row whose ACK advances after the prediction path records the incoming
 window field. Preserve the window maximum already installed by SYN opening. -/
@@ -75,7 +75,7 @@ structure LoopbackAckAdvanceReadback (before after : LoopbackTcpRow) (ack : U64)
   sackedLen : after.sacked.len = 0#usize
   issFloor : seq.CYCLE.val ≤ after.incarnation.send.iss.val
   sameRttConfig : after.incarnation.rtt_config = before.incarnation.rtt_config
-  rtoRange : ∀ seg : arrive.Seg, seg.stamps = none →
+  rtoRange : ∀ seg : arrive.Seg, seg.stamps = none → before.now.val < seq.FAR.val →
     before.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT →
     1000 ≤ before.incarnation.rtt.rto.val → before.incarnation.rtt.rto.val ≤ 60000 →
     1000 ≤ after.incarnation.rtt.rto.val ∧ after.incarnation.rtt.rto.val ≤ 60000
@@ -193,6 +193,7 @@ theorem loopback_server_advance_final_ack_with_readback
       omega
     exact UScalar.eq_of_val_eq empty
   have rtoRange (seg : arrive.Seg) (stamps : seg.stamps = none)
+      (clock : row.now.val < seq.FAR.val)
       (config : row.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
       (floor : 1000 ≤ row.incarnation.rtt.rto.val) (cap : row.incarnation.rtt.rto.val ≤ 60000) :
       1000 ≤ advanced.incarnation.rtt.rto.val ∧ advanced.incarnation.rtt.rto.val ≤ 60000 := by
@@ -203,7 +204,7 @@ theorem loopback_server_advance_final_ack_with_readback
         storage.congestion storage.rttConfig storage.rtt hRoom
     have sameRow : observedRow = advanced := Result.ok_injective (observedRun.symm.trans run)
     subst observedRow
-    obtain ⟨sampled, valid, sampledCfg, began, sampledObserve, _⟩ := observe una
+    obtain ⟨sampled, valid, sampledCfg, began, sampledObserve, same⟩ := observe una
     obtain ⟨beginFloor, beginCap⟩ := TcpLayerTopCloseArriveUnaSpec.begin_data_rto_range began floor cap
     rw [← stamps] at sampledObserve
     have defaultConfig : sampled.incarnation.rtt_config =
@@ -215,7 +216,7 @@ theorem loopback_server_advance_final_ack_with_readback
       unfold fictionet_core.rtt.TcpConfig.DEFAULT
       rfl
     exact TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := seg)
-      (row := advanced) sampledObserve defaultConfig beginFloor beginCap
+      (row := advanced) sampledObserve (by rw [same.now]; exact clock) defaultConfig beginFloor beginCap
   have hLength : advanced.send_buffer.len.val = row.send_buffer.len.val := by
     exact (congrArg (fun n : Nat => advanced.send_buffer.len.val = before.send_buffer.len.val - n)
       room).mp hLen

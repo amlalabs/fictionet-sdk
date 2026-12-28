@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
-public import FictionetLayerTcp.Groups.flight_PacketRun_EMPTY
+public import FictionetLayerTcp.Groups.flight_RESENT
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,6 +29,6 @@ def flight.PacketRun.single
   let i ← flight.SMALLEST_MSS
   if packet_len <= i
   then ok flight.PacketRun.EMPTY
-  else ok { start, «end», packet_len }
+  else ok { start, «end», packet_len, sent_at := flight.RESENT }
 
 end fictionet_layer_tcp

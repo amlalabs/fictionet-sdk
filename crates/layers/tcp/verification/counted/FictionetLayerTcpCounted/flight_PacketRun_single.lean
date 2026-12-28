@@ -24,7 +24,7 @@ def flight.PacketRun.single
   let i ← flight.SMALLEST_MSS
   if packet_len <= i
   then _root_.Counted.C.pure flight.PacketRun.EMPTY
-  else _root_.Counted.C.pure { start, «end», packet_len }
+  else _root_.Counted.C.pure { start, «end», packet_len, sent_at := flight.RESENT }
 
 theorem flight.PacketRun.single.up
   (start : Std.U64) («end» : Std.U64)  :

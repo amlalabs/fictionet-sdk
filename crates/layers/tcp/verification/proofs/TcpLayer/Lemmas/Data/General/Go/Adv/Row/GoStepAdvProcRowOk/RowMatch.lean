@@ -200,7 +200,8 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
     (_w_rtt_native : ∀ tv : U32, conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
-      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
+      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg.stamps
+          c.incarnation.send.una ack tv).map
         fun sample => sample.acknowledged_at.val - sample.sent_at.val)
     -- the old log's entries are no later than the row's clock
     (_htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val)

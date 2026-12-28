@@ -152,10 +152,10 @@ theorem agree_preserves_send {B E : Type} (iR : core.convert.AsRef B (Slice U8))
 
 private theorem sample_from_ack_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
-    (stamps : Option (U32 × U32)) (ack : U64)
-    (h : arrive.Conn.sample_from_ack iR iM eR eM c stamps ack = ok c') :
+    (stamps : Option (U32 × U32)) (una ack : U64)
+    (h : arrive.Conn.sample_from_ack iR iM eR eM c stamps una ack = ok c') :
     c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.state = c.incarnation.state ∧ c'.incarnation.ack_owed = c.incarnation.ack_owed ∧ (c'.incarnation.recv, c'.early) = (c.incarnation.recv, c.early) := by
-  obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM c c' stamps ack h
+  obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM c c' stamps _ ack h
   rw [e]
   exact ⟨rfl, rfl, rfl, rfl⟩
 
@@ -195,7 +195,7 @@ theorem syn_acked_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   obtain ⟨s1b, hs1b, h⟩ := bind_ok_inv h
   obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
   obtain ⟨b, _, h⟩ := bind_ok_inv h
-  have p1 := sample_from_ack_preserves iR iM eR eM _ s1 sg.stamps c.incarnation.send.una hs1
+  have p1 := sample_from_ack_preserves iR iM eR eM _ s1 sg.stamps _ c.incarnation.send.una hs1
   have p1b := refresh_cold_mask_preserves iR iM eR eM _ s1b hs1b
   have p2 : s2.incarnation.send = s1b.incarnation.send ∧ s2.incarnation.state = s1b.incarnation.state ∧ s2.incarnation.ack_owed = s1b.incarnation.ack_owed ∧ (s2.incarnation.recv, s2.early) = (s1b.incarnation.recv, s1b.early) := by
     split at hs2

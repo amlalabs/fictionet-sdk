@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.flight_index
+public import FictionetLayerTcp.Groups.flight_load
+public import FictionetLayerTcp.Groups.flight_store
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,12 +33,12 @@ def flight.shift_groups_loop0
   if «at» < len
   then
     let i ← flight.index head capacity «at»
-    let r ← Slice.index_usize groups i
+    let group ← flight.load groups i
     let i1 ← «at» - shift
     let i2 ← flight.index head capacity i1
-    let s ← Slice.update groups i2 r
+    let groups1 ← flight.store groups i2 group
     let at1 ← «at» + 1#usize
-    flight.shift_groups_loop0 s head capacity len shift at1
+    flight.shift_groups_loop0 groups1 head capacity len shift at1
   else ok groups
 partial_fixpoint
 
@@ -52,11 +54,11 @@ def flight.shift_groups_loop1
   then
     let at1 ← «at» - 1#usize
     let i ← flight.index head capacity at1
-    let r ← Slice.index_usize groups i
+    let group ← flight.load groups i
     let i1 ← at1 + shift
     let i2 ← flight.index head capacity i1
-    let s ← Slice.update groups i2 r
-    flight.shift_groups_loop1 s head capacity after1 shift at1
+    let groups1 ← flight.store groups i2 group
+    flight.shift_groups_loop1 groups1 head capacity after1 shift at1
   else ok groups
 partial_fixpoint
 

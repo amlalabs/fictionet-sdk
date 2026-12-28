@@ -49,21 +49,21 @@ inductive SentIdleRun (self1 : conn.Conn B E) (plan : output.Plan) (now : U64) :
   | off (idle_ok : alive.Conn.idle_on iR iM eR eM self1 = ok false) : SentIdleRun self1 plan now false self1
 /-- Stage 3 of `Conn::sent`: advancing `dataEnd` and `endSeq` across payload, `SYN`, and `FIN`, calling `after_fin_sent` on `FIN`. -/
 inductive SentEndRun (self2 : conn.Conn B E) (plan : output.Plan) (header : Usize)
-    (repairsFin : Bool) : conn.Conn B E → U64 → U64 → Prop
+    (repairsFin again : Bool) : conn.Conn B E → U64 → U64 → Prop
   | plain {dataEnd : U64} (no_syn_fin : sentSynFin plan = 0#u8) (text_end_ok : plan.seq + plan.text = ok dataEnd) :
-      SentEndRun self2 plan header repairsFin self2 dataEnd dataEnd
+      SentEndRun self2 plan header repairsFin again self2 dataEnd dataEnd
   | syn_only {dataEnd synEnd endSeq : U64} (has_syn_fin : sentSynFin plan ≠ 0#u8) (no_fin : sentHasFin plan = 0#u64)
       (text_end_ok : plan.seq + plan.text = ok dataEnd) (syn_end_ok : dataEnd + sentHasSyn plan = ok synEnd)
-      (end_ok : synEnd + sentHasFin plan = ok endSeq) : SentEndRun self2 plan header repairsFin self2 dataEnd endSeq
+      (end_ok : synEnd + sentHasFin plan = ok endSeq) : SentEndRun self2 plan header repairsFin again self2 dataEnd endSeq
   | with_fin {dataEnd synEnd endSeq packetLen : U64} {f : flight.Flight E} {self3 : conn.Conn B E}
       (has_syn_fin : sentSynFin plan ≠ 0#u8) (has_fin : sentHasFin plan ≠ 0#u64)
       (text_end_ok : plan.seq + plan.text = ok dataEnd)
       (packet_len_ok : plan.text + UScalar.cast .U64 header = ok packetLen)
-      (record_fin_ok : flight.Flight.record_fin eR eM self2.flight packetLen repairsFin = ok f)
+      (record_fin_ok : flight.Flight.record_fin eR eM self2.flight packetLen repairsFin again = ok f)
       (after_fin_ok : output.Conn.after_fin_sent iR iM eR eM
         { self2 with incarnation.send.fin := .Sent dataEnd, flight := f } = ok self3)
       (syn_end_ok : dataEnd + sentHasSyn plan = ok synEnd) (end_ok : synEnd + sentHasFin plan = ok endSeq) :
-      SentEndRun self2 plan header repairsFin self3 dataEnd endSeq
+      SentEndRun self2 plan header repairsFin again self3 dataEnd endSeq
 /-- Stage 4 of `Conn::sent`: updating Karn RTT tracking when sequence space advances. -/
 inductive SentKarnRun (self3 : conn.Conn B E) (plan : output.Plan) (endSeq prevMax now : U64) : conn.Conn B E → Prop
   | karn {self4 : conn.Conn B E} (advances : endSeq ≠ plan.seq)
@@ -147,14 +147,21 @@ inductive SentRun (self : conn.Conn B E) (built : output.Built) (now : U64) : co
       (resend_run : SentResendRun iR iM eR eM { self with flight := f0, incarnation.wait_v6 := 0#u128 } built.plan self1)
       (idle_run : SentIdleRun iR iM eR eM self1 built.plan now idle self2)
       (end_run : SentEndRun iR iM eR eM self2 built.plan built.header
-        (sentRepairsFin self built.plan) self3 dataEnd endSeq)
+        (sentRepairsFin self built.plan) (decide (built.plan.seq < self.incarnation.send.max)) self3 dataEnd endSeq)
       (karn_run : SentKarnRun iR iM eR eM self3 built.plan endSeq self.incarnation.send.max now self4)
-      (flight_record_run : SentFlightRecordRun eR eM self self4 built.plan dataEnd endSeq f1)
+      (flight_record_run : SentFlightRecordRun eR eM self self4 built.plan dataEnd endSeq now f1)
       (ack_run : SentAckRun iR iM eR eM self4 built.plan built.window endSeq self.incarnation.send.max f1 idle self5 timerChanged1)
       (retrans_run : SentRetransRun iR iM eR eM self self5 built.plan endSeq now timerChanged1 self6 timerChanged2)
       (syn_fin_cold_run : SentSynFinColdRun iR iM eR eM self6 built.plan self.incarnation.send.max endSeq now self7)
       (tail_run : SentTailRun iR iM eR eM self7 now idle timerChanged2 out) :
       SentRun self built now out
+
+/-- The choice of the send time in the translated code. -/
+private theorem once_step_eq (self : conn.Conn B E) (plan : output.Plan) (now : U64) :
+    (if plan.seq < self.incarnation.send.max then ok flight.RESENT else ok now) =
+      ok (sentOnceAt self plan now) := by
+  unfold sentOnceAt
+  split <;> rfl
 
 theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
     {out : conn.Conn B E} (h : output.Conn.sent iR iM eR eM self built now = ok out) :
@@ -294,7 +301,7 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
   obtain ⟨⟨self3, endSeq⟩, hend, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   have hend_run : SentEndRun iR iM eR eM self2 built.plan built.header
-        (sentRepairsFin self built.plan) self3 dataEnd endSeq := by
+        (sentRepairsFin self built.plan) (decide (built.plan.seq < self.incarnation.send.max)) self3 dataEnd endSeq := by
     by_cases hsf : sentSynFin built.plan = 0#u8
     · simp only [show built.plan.flags &&& (arrive.SYN ||| arrive.FIN) = 0#u8 from hsf, ↓reduceIte,
         Result.ok.injEq, Prod.mk.injEq] at hend
@@ -322,26 +329,22 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
   rw [next_seq_step_eq self4 built.plan endSeq, bind_ok] at h
   obtain ⟨⟨maxOut, f1⟩, hfrec, h⟩ := Library.bind_ok_inv h
   obtain ⟨rfl, hfrec_run⟩ : maxOut = sentMaxSeq self4 endSeq ∧
-      SentFlightRecordRun eR eM self self4 built.plan dataEnd endSeq f1 := by
+      SentFlightRecordRun eR eM self self4 built.plan dataEnd endSeq now f1 := by
     by_cases hgt : endSeq > self4.incarnation.send.max
-    · simp only [hgt, ↓reduceIte, flight_smallest_mss_eq, bind_ok, sentMaxSeq] at hfrec ⊢
-      by_cases hbig : built.plan.text > 16#u64
-      · simp only [hbig, ↓reduceIte] at hfrec
-        by_cases hfr : built.plan.seq ≥ self.incarnation.send.max
-        · simp only [hfr, ↓reduceIte] at hfrec
-          obtain ⟨f2, hf2, hok⟩ := Library.bind_ok_inv hfrec
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
-          exact ⟨rfl, .record_packet hgt hbig hfr hf2⟩
-        · simp only [hfr, ↓reduceIte] at hfrec
-          obtain ⟨f2, hf2, hok⟩ := Library.bind_ok_inv hfrec
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
-          exact ⟨rfl, .record_overlap hgt hbig hfr hf2⟩
-      · simp only [hbig, ↓reduceIte, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hfrec
-        obtain ⟨rfl, rfl⟩ := hfrec
-        exact ⟨rfl, .small_text hgt hbig⟩
+    · simp only [hgt, ↓reduceIte, max64_eq, bind_ok, sentMaxSeq] at hfrec ⊢
+      obtain ⟨f2, hf2, hok⟩ := Library.bind_ok_inv hfrec
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
+      refine ⟨rfl, ?_⟩
+      split at hf2
+      · rename_i fresh
+        rw [once_step_eq self built.plan now, bind_ok] at hf2
+        exact .recorded hgt fresh hf2
+      · rename_i none
+        cases Library.ok_inj hf2
+        exact .kept fun both => none both.2
     · simp only [hgt, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq, sentMaxSeq] at hfrec ⊢
       obtain ⟨rfl, rfl⟩ := hfrec
-      exact ⟨rfl, .no_advance hgt⟩
+      exact ⟨rfl, .kept fun both => hgt both.1⟩
   simp only [uncurry_apply_pair] at h
   obtain ⟨⟨self5, timerChanged1⟩, hack, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -740,13 +743,14 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
     refine (congrArg (fun r => Aeneas.Std.bind r _)
       (?_ : _ = ok (sentMaxSeq self4 endSeq, f1))).trans ?_
     · cases hfrec with
-      | no_advance hle => simp only [hle, ↓reduceIte, sentMaxSeq]
-      | small_text hgt hsm =>
-        simp only [hgt, ↓reduceIte, flight_smallest_mss_eq, bind_ok, hsm, sentMaxSeq]
-      | record_packet hgt hbig hfr hf2 =>
-        simp only [hgt, ↓reduceIte, flight_smallest_mss_eq, bind_ok, hbig, hfr, hf2, sentMaxSeq]
-      | record_overlap hgt hbig hov hf2 =>
-        simp only [hgt, ↓reduceIte, flight_smallest_mss_eq, bind_ok, hbig, hov, hf2, sentMaxSeq]
+      | kept none =>
+        by_cases hgt : endSeq > self4.incarnation.send.max
+        · have old : ¬ dataEnd > greater built.plan.seq self.incarnation.send.max :=
+            fun fresh => none ⟨hgt, fresh⟩
+          simp only [hgt, ↓reduceIte, max64_eq, bind_ok, old, sentMaxSeq]
+        · simp only [hgt, ↓reduceIte, sentMaxSeq]
+      | recorded hgt fresh hf2 =>
+        simp only [hgt, ↓reduceIte, max64_eq, bind_ok, fresh, once_step_eq, hf2, sentMaxSeq]
     rw [bind_ok]; simp only [uncurry_apply_pair]
     refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (self5, timerChanged1))).trans ?_
     · match hack with

@@ -1,4 +1,4 @@
-import FictionetLayerTcpCounted.flight_PacketRun_unpack
+import FictionetLayerTcpCounted.flight_load
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
 import FictionetLayerTcpCounted.flight_Flight_discard_acked_groups_loop
@@ -6,7 +6,7 @@ import FictionetLayerTcpCounted.flight_Flight_discard_acked_groups_loop
 /-! # Rounds of `flight.Flight.discard_acked_groups_loop`
 
 The group count `i2` drops by one a round while above `1`: at most `3`
-steps a round (the step, `flight.PacketRun.unpack` and `flight.index`). -/
+steps a round (the step, `flight.load` and `flight.index`). -/
 
 open Aeneas Aeneas.Std Result Counted
 

@@ -29,7 +29,7 @@ def flight.Flight.record_fin
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : flight.Flight E) (packet_len : Std.U64)
-  (repaired : Bool) :
+  (repaired : Bool) (resent : Bool) :
   Result (flight.Flight E)
   := do
   let self1 ←
@@ -41,8 +41,18 @@ def flight.Flight.record_fin
   if self1.capacity != 0#usize
   then
     if repaired
-    then flight.Flight.cancel_retry { self1 with fin_packet_len := packet_len }
-    else ok { self1 with fin_packet_len := packet_len, retry_fin := false }
+    then
+      flight.Flight.cancel_retry
+        { self1 with fin_packet_len := packet_len, fin_resent := resent }
+    else
+      ok
+        {
+          self1
+            with
+            fin_packet_len := packet_len,
+            fin_resent := resent,
+            retry_fin := false
+        }
   else ok self1
 
 end fictionet_layer_tcp

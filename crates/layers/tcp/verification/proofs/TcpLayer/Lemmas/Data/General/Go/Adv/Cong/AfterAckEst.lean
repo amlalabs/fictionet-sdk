@@ -175,13 +175,13 @@ theorem refresh_cold_mask_cc {x d : conn.Conn B E}
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM x d h
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-theorem sample_from_ack_cc {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
-    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
+theorem sample_from_ack_cc {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {una ack : U64}
+    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps una ack = ok d) :
     (∃ pass r, d.congestion = TcpEffect.hyAcked x.congestion ack x.send.max pass r) ∧
       d.send_cold = x.send_cold ∧ d.ecn = x.ecn ∧ d.recovery_exit = x.recovery_exit ∧
       d.settings = x.settings ∧ d.send = x.send := by
-  obtain ⟨pass, r, hr⟩ := TcpEffect.sample_from_ack_congestion iR iM eR eM x d stamps ack h
-  obtain ⟨_, _, _, hd⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps ack h
+  obtain ⟨pass, r, hr⟩ := TcpEffect.sample_from_ack_congestion iR iM eR eM x d stamps _ ack h
+  obtain ⟨_, _, _, hd⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps _ ack h
   refine ⟨⟨pass, r, hr⟩, ?_⟩
   rw [hd]
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
@@ -342,9 +342,9 @@ theorem refresh_cold_mask_cubic {x d : conn.Conn B E}
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM x d h
   rfl
 
-theorem sample_from_ack_cubic {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
-    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : d.cc = x.cc := by
-  obtain ⟨_, _, _, hd⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps ack h
+theorem sample_from_ack_cubic {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {una ack : U64}
+    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps una ack = ok d) : d.cc = x.cc := by
+  obtain ⟨_, _, _, hd⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps _ ack h
   rw [hd]
 
 theorem after_ack_est {x d : conn.Conn B E} {st : arrive.Step}

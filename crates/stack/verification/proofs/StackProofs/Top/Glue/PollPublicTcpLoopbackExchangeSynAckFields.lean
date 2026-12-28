@@ -42,7 +42,8 @@ structure BareIpLoopbackServerSynAckFields
   rttConfig : after.incarnation.rtt_config = before.incarnation.rtt_config
   rttConfigDefault : after.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   rttInitial : after.incarnation.rtt.rto = 1000#u128
-  karn : after.incarnation.karn = { seq := serverNext, sent_at := 0#u64, active := true }
+  karn : after.incarnation.karn = { before.incarnation.karn with
+    seq := serverNext, sent_at := 0#u64, active := true }
   retransmit : after.incarnation.timers.retransmit = 1000#u64
   timers : after.incarnation.timers =
     { conn.Timers.NONE with retransmit := 1000#u64, wake := 1000#u64 }

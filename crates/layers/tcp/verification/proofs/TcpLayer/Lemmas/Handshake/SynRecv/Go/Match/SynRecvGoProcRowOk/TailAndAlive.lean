@@ -115,10 +115,8 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
         xr.rtt_config = c.rtt_config ∧ fictionet_core.rtt.Tcp.begin_data c.rtt = ok xr.rtt ∧
         TcpLayerTopCloseArriveAckSpec.AckRttObservation mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst xr sg.stamps ack c'.rtt valid ∧
-        xr.now = c.now ∧ xr.incarnation.karn = c.incarnation.karn ∧
-        xr.incarnation.agreed = c.incarnation.agreed ∧
-        xr.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) ∧
+          mem.coreconvertAsMutSelf_RunsSliceRunInst xr sg.stamps c.incarnation.send.una ack c'.rtt valid ∧
+        TcpLayerTopCloseArriveAckSpec.SameSampleInputs xr c) ∧
     (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
@@ -524,8 +522,8 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
   · -- the RTT state: the ACK stage's, kept by the receive tail
     intro hui
     have e_rtt' : c'.rtt = c7.rtt := by rw [same7]; exact e_rtt
-    obtain ⟨xr, valid, cfg, began, obs, xnow, xkarn, xagr, xoff⟩ := synObs hui advancing
-    refine ⟨ack0, xr, valid, hlift0, advancing, cfg, began, ?_, xnow, xkarn, xagr, xoff⟩
+    obtain ⟨xr, valid, cfg, began, obs, same⟩ := synObs hui advancing
+    refine ⟨ack0, xr, valid, hlift0, advancing, cfg, began, ?_, { same with }⟩
     rw [e_rtt']
     exact obs
   · -- the deferred bit is kept (COLD_DEFERRED, read by the host step)

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.flight_index
-public import FictionetLayerTcp.Groups.flight_PacketRun_pack
+public import FictionetLayerTcp.Groups.flight_store
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,8 +27,7 @@ namespace fictionet_layer_tcp
 @[rust_loop]
 def flight.write_parts_loop
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
-  (parts : Slice flight.PacketRun) (una : Std.U64) («at» : Std.Usize)
-  (j : Std.Usize) :
+  (parts : Slice flight.PacketRun) («at» : Std.Usize) (j : Std.Usize) :
   Result (Slice assemble.Run)
   := do
   let i := Slice.len parts
@@ -39,14 +38,13 @@ def flight.write_parts_loop
       if part.start < part.end
       then
         do
-        let r ← flight.PacketRun.pack part una
         let i1 ← flight.index head capacity «at»
-        let s ← Slice.update groups i1 r
+        let groups2 ← flight.store groups i1 part
         let at2 ← «at» + 1#usize
-        ok (s, at2)
+        ok (groups2, at2)
       else ok (groups, «at»)
     let j1 ← j + 1#usize
-    flight.write_parts_loop groups1 head capacity parts una at1 j1
+    flight.write_parts_loop groups1 head capacity parts at1 j1
   else ok groups
 partial_fixpoint
 
@@ -55,9 +53,9 @@ partial_fixpoint
 @[expose, reducible]
 def flight.write_parts
   (groups : Slice assemble.Run) (head : Std.Usize) (capacity : Std.Usize)
-  (first : Std.Usize) (parts : Slice flight.PacketRun) (una : Std.U64) :
+  (first : Std.Usize) (parts : Slice flight.PacketRun) :
   Result (Slice assemble.Run)
   := do
-  flight.write_parts_loop groups head capacity parts una first 0#usize
+  flight.write_parts_loop groups head capacity parts first 0#usize
 
 end fictionet_layer_tcp

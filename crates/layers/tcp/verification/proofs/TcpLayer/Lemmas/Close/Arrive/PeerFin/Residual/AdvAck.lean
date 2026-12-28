@@ -148,7 +148,8 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
       TcpLayerTopCloseArriveAckSyncSpec.AckAdvancingKarn c c2 ack ∧
       TcpLayerTopCloseArriveAckSpec.AckRttObservation mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg.stamps ack c2.rtt env.rtt_valid) := by
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg.stamps
+        c.incarnation.send.una ack c2.rtt env.rtt_valid) := by
   have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega

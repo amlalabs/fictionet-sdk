@@ -4,7 +4,7 @@ import Library
 /-! # `Flight::group`, the one place proofs read it
 
 Reads the packet group at `offset`: returns `self.tail` when `offset + 1 = len`,
-or unpacks the arena slot at `flight.index head capacity offset` (or
+or loads the arena group at `flight.index head capacity offset` (or
 `PacketRun.EMPTY` when `arena = none`).
 
 `flight_group_effect` states a run as `FlightGroupRun`. This is the only file
@@ -32,16 +32,15 @@ inductive FlightGroupRun {E : Type _}
       (not_last : next ≠ self.len)
       (is_none : self.arena = none) :
       FlightGroupRun eR self offset flight.PacketRun.EMPTY
-  /-- Earlier group with an arena: unpacks `s[index(head, capacity, offset)]`. -/
+  /-- Earlier group with an arena: loads the group at `index(head, capacity, offset)`. -/
   | from_arena {next idx : Usize} {arena : E} {s : Slice assemble.Run}
-      {slot : assemble.Run} {out : flight.PacketRun}
+      {out : flight.PacketRun}
       (add_ok : offset + 1#usize = ok next)
       (not_last : next ≠ self.len)
       (is_some : self.arena = some arena)
       (as_ref_ok : eR.as_ref arena = ok s)
       (idx_ok : flight.index self.head self.capacity offset = ok idx)
-      (read_ok : Slice.index_usize s idx = ok slot)
-      (unpack_ok : flight.PacketRun.unpack slot = ok out) :
+      (load_ok : flight.load s idx = ok out) :
       FlightGroupRun eR self offset out
 
 /-- The effect lemma of `Flight::group`, the only proof that unfolds it. -/
@@ -67,9 +66,8 @@ theorem flight_group_effect {E : Type _}
       | some arena =>
         simp only [ha] at h
         obtain ⟨s, href, h⟩ := Library.bind_ok_inv h
-        obtain ⟨idx, hidx, h⟩ := Library.bind_ok_inv h
-        obtain ⟨slot, hread, hunpack⟩ := Library.bind_ok_inv h
-        exact .from_arena hadd hlast ha href hidx hread hunpack
+        obtain ⟨idx, hidx, hload⟩ := Library.bind_ok_inv h
+        exact .from_arena hadd hlast ha href hidx hload
   · intro run
     unfold flight.Flight.group
     match run with
@@ -80,8 +78,8 @@ theorem flight_group_effect {E : Type _}
       rw [hadd, bind_ok]
       simp only [hlast, ↓reduceIte, ha]
     | .from_arena (add_ok := hadd) (not_last := hlast) (is_some := ha)
-        (as_ref_ok := href) (idx_ok := hidx) (read_ok := hread) (unpack_ok := hunpack) =>
+        (as_ref_ok := href) (idx_ok := hidx) (load_ok := hload) =>
       rw [hadd, bind_ok]
-      simp only [hlast, ↓reduceIte, ha, href, bind_ok, hidx, hread, hunpack]
+      simp only [hlast, ↓reduceIte, ha, href, bind_ok, hidx, hload]
 
 end TcpEffect

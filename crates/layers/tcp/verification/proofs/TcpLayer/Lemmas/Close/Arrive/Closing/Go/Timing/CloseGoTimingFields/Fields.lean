@@ -56,7 +56,8 @@ theorem close_go_rto_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     (hes2 : ∀ e ∈ es2, ReactEntry e) (hes2_rtt : ∀ e ∈ es2, e.isRtt = false)
     (w_rtt_native : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
       c.send.una.val < ack.val → ∀ tv : U32, conn.Conn.tx_tsval iR iM eR eM c = ok tv →
-      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
+      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample eR eM c sg.stamps
+          c.incarnation.send.una ack tv).map
         fun sample => sample.acknowledged_at.val - sample.sent_at.val)
     (w_rtt_stay : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
       ¬ c.send.una.val < ack.val → optRtt = none)
@@ -84,7 +85,7 @@ theorem close_go_rto_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
   · have obs := (s_obs hsa hadv).2
     rw [← s_rtt] at obs
     exact TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_rto_sync hm hft hest_old hest_after hes2
-      hes2_rtt obs htv (w_rtt_native ack hlift hadv tv htv) config contained
+      hes2_rtt obs env.clock_far htv (w_rtt_native ack hlift hadv tv htv) config contained
   · have hnone := w_rtt_stay ack hlift hadv
     subst hnone
     have hsame : c'.rtt = c.rtt := s_rtt.trans (s_same hadv).1
@@ -491,7 +492,8 @@ theorem close_go_karn_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val)
     (w_rtt_native : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
       c.send.una.val < ack.val → ∀ tv : U32, conn.Conn.tx_tsval iR iM eR eM c = ok tv →
-      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
+      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample eR eM c sg.stamps
+          c.incarnation.send.una ack tv).map
         fun sample => sample.acknowledged_at.val - sample.sent_at.val)
     (w_karn_covered : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
       c.send.una.val < ack.val →
@@ -535,8 +537,7 @@ theorem close_go_karn_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     have hsent : c.karn.sent_at.val ≤ c.now.val := by
       rw [← hst0]; exact htime _ (List.mem_of_getElem? hent)
     have hsome := w_rtt_native ack hlift hadv tv htv
-    simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hcl.2.2, hcov, hsent, and_self,
-      ↓reduceIte, Option.map_some] at hsome
+    rw [TcpLayerTopCloseArriveAckSpec.ackRttSample_of_karn _ _ hcl.2.2 hcov hsent, Option.map_some] at hsome
     obtain ⟨d, hd⟩ : ∃ d, optRtt = some d := ⟨_, hsome⟩
     subst hd
     exact TcpLayerTopDataGeneralGo.karn_cleared_by_rtt_reaction lwB lwE hcl.2.1 (split_react hes2)

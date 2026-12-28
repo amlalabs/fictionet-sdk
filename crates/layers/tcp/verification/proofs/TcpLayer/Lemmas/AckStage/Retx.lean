@@ -168,7 +168,7 @@ theorem advance_una_cold_retx (y d : conn.Conn B E) (una ack acked : U64)
   obtain ⟨r, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have k1 : RK y x1 := by
-    have kept := SampleKeeps.rk (sample_from_ack_keeps iR iM eR eM _ x1 stamps ack hx1)
+    have kept := SampleKeeps.rk (sample_from_ack_keeps iR iM eR eM _ x1 stamps _ ack hx1)
     exact kc.trans {
       rxt_kept := kept.rxt_kept, resend_kept := kept.resend_kept
       recovery_kept := kept.recovery_kept }
@@ -249,70 +249,47 @@ theorem advance_una_cold_retx (y d : conn.Conn B E) (una ack acked : U64)
     exact absurd (hy l4) yNot
   · exact k56.lostP (s4fast rfl)
 
+/-- The ACK's step out of the handshake keeps `HighRxt`, the resend owed and the recovery state. -/
+theorem handshake_rk {x y : conn.Conn B E} {issNext ack : U64} {buffer : ring.Ring B}
+    (edge : TcpEffect.AdvanceUnaHandshake iR iM eR eM x issNext ack buffer y) : RK x y := by
+  cases edge with
+  | left_edge _ run =>
+    obtain ⟨-, resend, cold, cong, -⟩ := left_handshake_gate iR iM eR eM _ y _ _ run
+    exact { rxt_kept := congrArg conn.SendCold.rxt cold, resend_kept := resend,
+            recovery_kept := congrArg congestion.Congestion.recovery cong }
+  | past_edge _ => exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }
+
 /-- `advance_una_inner`, an ACK of new data: `HighRxt` kept, and a `Lost` resend still only in
 fast recovery. -/
 theorem advance_una_inner_retx (x d : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
     (ece : Bool) (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece = ok d) :
     d.send_cold.rxt = x.send_cold.rxt ∧ (LostP x → LostP d) := by
-  unfold arrive.Conn.advance_una_inner at h
-  obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have ky : RK x y := by
-    split at hy
-    · obtain ⟨-, a2, a3, a4, -⟩ := left_handshake_gate iR iM eR eM _ y _ _ hy
-      exact { rxt_kept := by rw [a3], resend_kept := a2, recovery_kept := by rw [a4] }
-    · rw [← ok_inj hy]; exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }
-  obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have s1 : x1.send_cold.rxt = y.send_cold.rxt ∧ (LostP y → LostP x1) := by
-    split at hx1
-    · exact advance_una_cold_retx iR iM eR eM y x1 _ ack _ stamps ece hx1
-    · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
-      have k2 := SampleKeeps.rk (sample_from_ack_keeps iR iM eR eM y x2 stamps ack hx2)
-      obtain ⟨⟨r1, b⟩, hrb, hx1⟩ := bind_ok_inv hx1
-      have hr : r1 = x2.incarnation.congestion.recovery ∧
-          (b = true ↔ x2.incarnation.congestion.recovery = .Fast) := by
-        cases hx : x2.incarnation.congestion.recovery <;> rw [hx] at hrb <;>
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrb) <;> simp
-      obtain ⟨hr1, hb⟩ := hr
-      subst hr1
-      simp only [uncurry_apply_pair] at hx1
-      cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at hx1
-      · obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
-        rw [← ok_inj hx1]
-        refine ⟨k2.rxt_kept, fun hy l => ?_⟩
-        have l2 : y.incarnation.resend = .Lost := by rw [← k2.resend_kept]; exact l
-        exact absurd (hb.mpr (k2.recovery_kept.trans (hy l2))) (by simp)
-      · obtain ⟨a1, a2⟩ := recovery_ack_retx iR iM eR eM _ x1 _ ack hx1
-        exact ⟨a1.trans k2.rxt_kept, fun _ => a2⟩
-  obtain ⟨s1rxt, s1lost⟩ := s1
+  have counted {y x1 : conn.Conn B E} {acked : U64}
+      (step : TcpEffect.AdvanceUnaCongestion iR iM eR eM x y ack acked stamps ece x1) :
+      x1.send_cold.rxt = y.send_cold.rxt ∧ (LostP y → LostP x1) := by
+    cases step with
+    | cold _ run => exact advance_una_cold_retx iR iM eR eM _ _ _ _ _ _ _ run
+    | fast _ _ sample _ run =>
+      have kept := SampleKeeps.rk (sample_from_ack_keeps iR iM eR eM _ _ _ _ _ sample)
+      obtain ⟨rxt, lost⟩ := recovery_ack_retx iR iM eR eM _ _ _ _ run
+      exact ⟨rxt.trans kept.rxt_kept, fun _ => lost⟩
+    | open_ack _ _ sample notFast _ =>
+      have kept := SampleKeeps.rk (sample_from_ack_keeps iR iM eR eM _ _ _ _ _ sample)
+      exact ⟨kept.rxt_kept, fun lost owed =>
+        absurd (kept.recovery_kept.trans (lost (kept.resend_kept.symm.trans owed))) notFast⟩
   -- An ACK of everything sent clears the resend owed (RFC 6298 5.2); otherwise it is kept.
-  have tail : d.send_cold.rxt = x1.send_cold.rxt ∧ (LostP x1 → LostP d) := by
-    simp only [TcpEffect.allAckedDue_eq, TcpEffect.inFlightDue_eq, bind_ok, uncurry_apply_pair] at h
-    split at h
-    · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-      rw [← ok_inj h]
-      have kept := Keeps.rk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-      exact ⟨kept.rxt_kept, fun _ => LostP.of_no kept.resend_kept⟩
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-      have k2 : RK x1 x2 := by
-        have kept := Keeps.rk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-        exact {
-          rxt_kept := kept.rxt_kept
-          resend_kept := kept.resend_kept
-          recovery_kept := kept.recovery_kept
-        }
-      rw [← ok_inj h]; exact ⟨k2.rxt_kept, fun hx l => k2.lostP hx l⟩
-  exact ⟨tail.1.trans (s1rxt.trans ky.rxt_kept), fun hx => tail.2 (s1lost (ky.lostP hx))⟩
+  cases TcpEffect.advance_una_inner_to_run iR iM eR eM h with
+  | all_acked _ _ _ _ _ edge cong _ _ timer =>
+    obtain ⟨set⟩ := timer
+    have kept := Keeps.rk (set_retransmit_keeps iR iM eR eM _ _ _ set)
+    exact ⟨kept.rxt_kept.trans ((counted cong).1.trans (handshake_rk iR iM eR eM edge).rxt_kept),
+      fun _ => LostP.of_no kept.resend_kept⟩
+  | in_flight _ _ _ _ _ edge cong _ _ _ timer =>
+    obtain ⟨set⟩ := timer
+    have kept := Keeps.rk (set_retransmit_keeps iR iM eR eM _ _ _ set)
+    have entered := handshake_rk iR iM eR eM edge
+    exact ⟨kept.rxt_kept.trans ((counted cong).1.trans entered.rxt_kept),
+      fun lost => kept.lostP ((counted cong).2 (entered.lostP lost))⟩
 
 /-- `duplicate`, a duplicate ACK: `HighRxt` kept unless the row was not in fast recovery (a new
 fast retransmit writes it), and a `Lost` resend still only in fast recovery. -/

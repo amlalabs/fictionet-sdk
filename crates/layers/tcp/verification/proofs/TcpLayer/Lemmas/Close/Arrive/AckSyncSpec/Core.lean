@@ -137,7 +137,7 @@ theorem accept_ack_stage_core
             ((match c.agreed.ecn with | .Off => false | .On => true) &&
               ((seg.flags &&& arrive.ECE) != 0#u8))) ∧
       (c.send.iss.val < c.send.una.val → c.send.una.val < ack.val →
-        AckAdvancingKarn c r ack ∧ AckRttObservation iR iM eR eM c seg.stamps ack r.rtt hvalid) ∧
+        AckAdvancingKarn c r ack ∧ AckRttObservation iR iM eR eM c seg.stamps c.incarnation.send.una ack r.rtt hvalid) ∧
       (c.send.una.val < ack.val → ack = c.send.max →
         (c.ecn.timer_hold = true ∨ r.ecn.timer_hold = true) →
         FullAckHeldTimer c r) ∧
@@ -163,10 +163,8 @@ theorem accept_ack_stage_core
         ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
           x.incarnation.rtt_config = c.incarnation.rtt_config ∧
           fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok x.incarnation.rtt ∧
-          AckRttObservation iR iM eR eM x seg.stamps ack r.incarnation.rtt valid ∧
-          x.now = c.now ∧ x.incarnation.karn = c.incarnation.karn ∧
-          x.incarnation.agreed = c.incarnation.agreed ∧
-          x.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) ∧
+          AckRttObservation iR iM eR eM x seg.stamps c.incarnation.send.una ack r.incarnation.rtt valid ∧
+          SameSampleInputs x c) ∧
       ColdMaskSound r ∧
       (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       CongestionWf r.congestion r.cc.cubic ∧
@@ -613,7 +611,7 @@ theorem accept_ack_stage_core
       obtain ⟨first, rest⟩ := fresh same guard
       exact ⟨(TcpEffect.closedResend_cases windowed).elim (·.trans first) (·.1), rest⟩
     have advancingObservation (data : c.send.iss.val < c.send.una.val) (adv : c.send.una.val < ack.val) :
-        AckAdvancingKarn c self6 ack ∧ AckRttObservation iR iM eR eM c seg.stamps ack self6.rtt hvalid :=
+        AckAdvancingKarn c self6 ack ∧ AckRttObservation iR iM eR eM c seg.stamps c.incarnation.send.una ack self6.rtt hvalid :=
       ⟨(advanceStage adv).2.1, (advanceStage adv).2.2.1 data⟩
     have fullHeldDeadline (adv : c.send.una.val < ack.val) (full : ack = c.send.max)
         (hold : c.ecn.timer_hold = true ∨ self6.ecn.timer_hold = true) : FullAckHeldTimer c self6 := by
@@ -803,13 +801,13 @@ theorem accept_ack_stage_core
         ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
           x.incarnation.rtt_config = c.incarnation.rtt_config ∧
           fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok x.incarnation.rtt ∧
-          AckRttObservation iR iM eR eM x seg.stamps ack self6.incarnation.rtt valid ∧
-          x.now = c.now ∧ x.incarnation.karn = c.incarnation.karn ∧
-          x.incarnation.agreed = c.incarnation.agreed ∧
-          x.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset :=
-      advancing_ack_stage_syn iR iM eR eM lwB lwE self2 acked ack seg ece_on c.ecn _ hs3_ok
-        hcms2 hsend_buf flightBefore hsk1_inv hiss_lo hiss_hi huna_ge hir.2 hmax_lim hwf2
-        hvalid hbound hflight_usize adv synEdge
+          AckRttObservation iR iM eR eM x seg.stamps c.incarnation.send.una ack self6.incarnation.rtt valid ∧
+          SameSampleInputs x c := by
+      obtain ⟨x, valid, config, begun, observed, same⟩ :=
+        advancing_ack_stage_syn iR iM eR eM lwB lwE self2 acked ack seg ece_on c.ecn _ hs3_ok
+          hcms2 hsend_buf flightBefore hsk1_inv hiss_lo hiss_hi huna_ge hir.2 hmax_lim hwf2
+          hvalid hbound hflight_usize adv synEdge
+      exact ⟨x, valid, config, begun, observed, { same with }⟩
     have stageKept (adv : c.send.una.val < ack.val) : AckKarnKept c self6 ack :=
       advancing_ack_stage_kept iR iM eR eM lwB lwE self2 acked ack seg ece_on c.ecn _ hs3_ok
         hcms2 hsend_buf flightBefore hsk1_inv hiss_lo hiss_hi huna_ge hir.2 hmax_lim hwf2

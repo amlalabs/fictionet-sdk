@@ -115,7 +115,9 @@ theorem RowPathRetry.after_size_reduction {law : PoolProofs.Lawful eR eM}
       (tr ++ [Entry.wire (Event.pathMtuReduced t limit)]) :=
     FlightAtWireCut.after_reduction history tracked una max fin
   refine ⟨newHistory, by rw [tracked]; exact retry.marked, ?_,
-    by rw [tracked, max]; exact retry.pending⟩
+    by rw [tracked, max]; exact retry.pending,
+    retry.once.kept tracked una (fun _ => by rw [show after.send.fin = before.send.fin from fin])
+      (.of_unsent fun e member z m same => by rw [List.mem_singleton.mp member] at same; cases same)⟩
   intro active
   rw [tracked] at active
   obtain ⟨j0, limit0, armed0⟩ := retry.armed active

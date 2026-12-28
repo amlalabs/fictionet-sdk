@@ -59,7 +59,7 @@ theorem openGoRowRecords : (OpenGoRowRecords cookieKey deviceMtu) := by
     hrel hR hRows hNB hDue hslot hst hcs hm hrec hfar henv hack hrun hseg hflags hverd hact hbytes
     hrepD hsackD hout
   obtain ⟨es, hlog, hes⟩ := hout.burst
-  exact go_records hrel hR hRows hslot hst hcs hm hrec henv hack hrun hout _ rfl es hlog hes
+  exact go_records hrel hR hRows hslot hst hcs hm hrec.records henv hack hrun hout _ rfl es hlog hes
     hseg hflags hverd hact hbytes hfar hrepD hsackD
 
 end TcpLayerTopOpenGoRowRecords

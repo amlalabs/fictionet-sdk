@@ -28,7 +28,7 @@ def flight.Flight.clear
   let self1 ←
     flight.Flight.clear_groups { self with capacity := i, head := 0#usize }
   let self2 ← flight.Flight.cancel_retry self1
-  _root_.Counted.C.pure { self2 with fin_packet_len := 0#u64 }
+  _root_.Counted.C.pure { self2 with fin_packet_len := 0#u64, fin_resent := false }
 
 theorem flight.Flight.clear.up
   {E : Type _} (self : flight.Flight E)  :

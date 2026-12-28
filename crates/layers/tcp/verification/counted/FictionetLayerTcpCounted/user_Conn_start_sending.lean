@@ -125,7 +125,7 @@ def user.Conn.start_sending
                       probe_at := seq.FAR,
                       negative_advice_owed := false
                   },
-                karn := { self1.incarnation.karn with active := false },
+                karn := conn.KarnRtt.OFF,
                 ecn :=
                   { conn.EcnState.OFF with enabled := self1.settings.offer_ecn
                   },

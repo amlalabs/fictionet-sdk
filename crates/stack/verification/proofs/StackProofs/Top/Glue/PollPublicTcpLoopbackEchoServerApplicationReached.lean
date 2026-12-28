@@ -37,7 +37,7 @@ theorem loopback_echo_reached_server_initial_fields
     sent := ⟨bound, data.ordinary.nextUna.trans una, max, una, recv, ?_,
       data.ordinary.receiveShift, data.ordinary.resend, data.idle, data.ordinary.persistTimer,
       data.reply.retransmitFar, state, data.ordinary.keepAlive, data.ordinary.reset, data.sendFin,
-      data.ordinary.retryEnd⟩
+      data.ordinary.retryEnd, una ▸ data.reply.issBelow, data.ordinary.sendEmpty, data.reply.emptyFlight _ _ _ _⟩
     now := quiet.now
     wake := data.wakeFar
     ends := data.ends

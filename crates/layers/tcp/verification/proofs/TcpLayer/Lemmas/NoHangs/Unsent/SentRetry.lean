@@ -46,9 +46,8 @@ theorem sent_retry {B E : Type}
     rw [← hmid]
     generalize a.flight = af at record ⊢
     match record with
-    | .no_advance .. | .small_text .. => exact ⟨rfl, rfl, rfl⟩
-    | .record_packet (rec_ok := r) .. => exact record_packet_kept r
-    | .record_overlap (rec_ok := r) .. => exact record_kept r
+    | .kept .. => exact ⟨rfl, rfl, rfl⟩
+    | .recorded (rec_ok := r) .. => exact record_kept r
   -- The FIN write.
   have finLe : RetryLe stored finished ∧
       (sentRepairsFin c built.plan = true → RetryKept stored finished) := by

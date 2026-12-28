@@ -13,34 +13,30 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-/-- `flight_runs_for(b)` is `b / 17 + 2`: one sent packet's boundary per
-smallest segment (16 octets) and two more. -/
+/-- `flight_runs_for(b)` is `2 * (b / 17 + 2)`: two runs for each packet longer than the
+smallest segment (16 octets) that the buffer holds, and for two more. -/
 theorem flight_runs_for_val (b : Usize) :
-    ∃ f, fictionet_layer_tcp.flight.flight_runs_for b = ok f ∧ f.val = b.val / 17 + 2 := by
+    ∃ f, fictionet_layer_tcp.flight.flight_runs_for b = ok f ∧ f.val = 2 * (b.val / 17 + 2) := by
   unfold fictionet_layer_tcp.flight.flight_runs_for
   rw [TcpEffect.flight_smallest_mss_eq, bind_ok]
   have hc : (UScalar.cast UScalarTy.Usize 16#u64).val = 16 := by
     simp only [UScalar.cast_val_eq, UScalarTy.numBits]
     rcases System.Platform.numBits_eq with h | h <;> simp [h]
   simp only [lift, bind_ok]
-  obtain ⟨i2, h2, h2v⟩ := Library.ok_of_spec
+  obtain ⟨segment, h2, h2v⟩ := Library.ok_of_spec
     (Usize.add_spec (x := UScalar.cast UScalarTy.Usize 16#u64) (y := 1#usize) (by scalar_tac))
+  replace h2v : segment.val = 17 := by scalar_tac
   rw [h2, bind_ok]
-  have hnz : i2.val ≠ 0 := by scalar_tac
-  obtain ⟨i3, h3, h3v⟩ := Library.ok_of_spec (Usize.div_spec b hnz)
+  obtain ⟨packets, h3, h3v⟩ := Library.ok_of_spec (Usize.div_spec b (y := segment) (by omega))
+  replace h3v : packets.val = b.val / 17 := by rw [h3v, h2v]
   rw [h3, bind_ok]
-  have hle : i3.val + (2#usize : Usize).val ≤ Usize.max := by
-    have : i2.val = 17 := by scalar_tac
-    rw [this] at h3v
-    have : b.val ≤ Usize.max := by scalar_tac
-    simp only [h3v]
-    have : b.val / 17 ≤ b.val := Nat.div_le_self _ _
-    scalar_tac
-  obtain ⟨i4, h4, h4v⟩ := Library.ok_of_spec (Usize.add_spec hle)
-  refine ⟨i4, h4, ?_⟩
-  have : i2.val = 17 := by scalar_tac
-  rw [h4v, h3v, this]
-  simp
+  obtain ⟨places, h4, h4v⟩ := Library.ok_of_spec
+    (Usize.add_spec (x := packets) (y := 2#usize) (by scalar_tac))
+  replace h4v : places.val = b.val / 17 + 2 := by rw [h4v, h3v]; rfl
+  rw [h4, bind_ok]
+  obtain ⟨runs, h5, h5v⟩ := Library.ok_of_spec
+    (Usize.mul_spec (x := 2#usize) (y := places) (by scalar_tac))
+  exact ⟨runs, h5, by rw [h5v, h4v]; rfl⟩
 
 end TcpTop
 

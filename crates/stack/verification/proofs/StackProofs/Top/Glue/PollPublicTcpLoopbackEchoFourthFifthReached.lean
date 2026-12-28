@@ -235,7 +235,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
   have receiverFinFields : LoopbackEchoClientFinFields receiver := {
     cold := nativeFin.cold
     sendRing := nativeFin.sendRing
-    emptyFlight := nativeFin.emptyFlight
+    flight := nativeFin.flight
     sackedEmpty := nativeFin.sackedEmpty
     issCycle := nativeFin.issCycle
     congestion := nativeFin.congestion

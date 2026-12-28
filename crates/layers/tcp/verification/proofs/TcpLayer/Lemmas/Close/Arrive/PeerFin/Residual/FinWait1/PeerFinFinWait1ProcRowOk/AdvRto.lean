@@ -174,7 +174,7 @@ open TcpLayerTopCloseArriveFinStep
    finWait1_fin_closing finWait1_fin_timeWait activeClose_of_closeRequested)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords TcpTopInvPlus)
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -205,7 +205,7 @@ theorem peerFin_fw1_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hseg : SegRel sg arv.segment)
@@ -222,22 +222,22 @@ theorem peerFin_fw1_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes (runSack c decoded sg arv.ce) (runSackLen c decoded sg arv.ce) (if sackUsed c decoded sg arv.ce then arv.ce else false) = ok (arrive.Reply.None, c'))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
-    (hready : (established inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] (sampOf c sg.stamps ack tv))]) || ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true)
+    (hready : (established inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] (sampOf (runsLaw laws) c sg.stamps ack tv))]) || ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true)
     (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg))
     (hrsDef : pinReaction c c2 c' ack sg c.now.val = rs)
     (hcrDef : pinCwndRed c c2 ack sg = emitCwndRed)
     (hocDef : pinCong c c2 c' ack = optCong)
     (hsnd :
-      let samp := sampOf c sg.stamps ack tv
-      let optRtt := rttOf c sg.stamps ack tv
+      let samp := sampOf (runsLaw laws) c sg.stamps ack tv
+      let optRtt := rttOf (runsLaw laws) c sg.stamps ack tv
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed ++ rs
       let rest := advRest (slotRecordId at_ c) x.t optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed rs
       let r_evs := procEv (slotRecordId at_ c) inc.pair x m :: rest
       Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
         (procInc inc (Entry.received x m :: es))) :
-    let samp := sampOf c sg.stamps ack tv
-    let optRtt := rttOf c sg.stamps ack tv
+    let samp := sampOf (runsLaw laws) c sg.stamps ack tv
+    let optRtt := rttOf (runsLaw laws) c sg.stamps ack tv
     let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed ++ rs
     let rest := advRest (slotRecordId at_ c) x.t optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed rs
@@ -270,7 +270,7 @@ theorem peerFin_fw1_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
       omega
   have hestAfterOf : ¬ (c.send.una = c.send.iss ∧ ¬ c.send.una.val < ack.val) →
       established inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process
-        (arv.ce && ecnOn c) [] (sampOf c sg.stamps ack tv))]) = true := by
+        (arv.ce && ecnOn c) [] (sampOf (runsLaw laws) c sg.stamps ack tv))]) = true := by
     intro hn
     by_cases hui : c.send.una = c.send.iss
     · exact peerFin_est_after_of_syn_adv hmatch0 env hft hiss_max hui hseg hsyn hack hgo hlift
@@ -284,8 +284,8 @@ theorem peerFin_fw1_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
   have hpinE := fun (hA : c.send.una.val < ack.val) (hE : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) =>
     hocDef ▸ hcrDef ▸ hrsDef ▸ And.intro ((hpinE0 hE).1 hA) (hpinE0 hE).2
   clear hrs_all hpinE0
-  let samp := sampOf c sg.stamps ack tv
-  let optRtt := rttOf c sg.stamps ack tv
+  let samp := sampOf (runsLaw laws) c sg.stamps ack tv
+  let optRtt := rttOf (runsLaw laws) c sg.stamps ack tv
   let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
   let es := burstEs x.t optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed ++ rs
   let rest := advRest (slotRecordId at_ c) x.t optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed rs
@@ -379,24 +379,16 @@ theorem peerFin_fw1_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
           env.cong env.rtt_valid env.rtt_bounded hflight'
       rw [hgo] at hrun2
       obtain ⟨-, hc2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun2)
-      obtain ⟨xr, valid, cfg, began, obs, xnow, xkarn, xagr, xoff⟩ := syn hui hadv
+      obtain ⟨xr, valid, cfg, began, obs, same⟩ := syn hui hadv
       have e_rtt : c'.incarnation.rtt = c2.incarnation.rtt := htk.rtt
       rw [← hc2, ← e_rtt] at obs
-      have htvx : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst xr = ok tv := by
-        rw [TcpLayerTopHandshakeSynRecvGoRtt.tx_tsval_congr _ _ _ _ xnow xoff]; exact htv
-      have hnative : optRtt =
-          (TcpLayerTopCloseArriveAckSpec.ackRttSample xr sg.stamps ack tv).map
-            fun sample => sample.acknowledged_at.val - sample.sent_at.val := by
-        rw [TcpLayerTopHandshakeSynRecvGoRtt.ackRttSample_congr sg.stamps ack tv xnow xkarn xagr]
-        exact TcpLayerTopDataGeneralGoRttInputs.w_rtt_native_of hadv htv tv htv
       rw [hes_split]
       refine And.imp id (fun h _ => h) ?_
       exact (TcpLayerTopHandshakeSynRecvGoRtt.establishing_ack_rto_sync
         (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m) (t := x.t) (es2 := es2)
-        hmatch0.butKarn hft hnest hestAfter hes2_react hes2_nortt began cfg obs htvx hnative
-        (hNB.rtt_min_floor at_ c hslot).2 (hrec.1.rto_est_sync hft))
+        hmatch0.butKarn hft hnest hestAfter hes2_react hes2_nortt began cfg env.clock_far same obs htv
+        (TcpLayerTopDataGeneralGoRttInputs.w_rtt_native_of hadv htv tv htv)
+        (hNB.rtt_min_floor at_ c hslot).2 (hrec.records.1.rto_est_sync hft))
     -- `last_send_rto`: every last send's RTO is at most the RTO now (`lastSend_rto_le`)
     have hlast' : Fld.last_send_rto.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs)
         (slotRecordId at_ c) c' (procInc inc (Entry.received x m :: es)) := by
@@ -477,10 +469,9 @@ theorem peerFin_fw1_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
             (by rw [hcs_nm]; simp)
         have hsent : c.karn.sent_at.val ≤ c.now.val := by
           rw [← hst0]; exact htime _ (List.mem_of_getElem? hent)
-        have hsome := TcpLayerTopDataGeneralGoRttInputs.w_rtt_native_of (stamps := sg.stamps)
-          hadv htv tv htv
-        simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hcl.2.2, hcov, hsent,
-          and_self, ↓reduceIte, Option.map_some] at hsome
+        have hsome := TcpLayerTopDataGeneralGoRttInputs.w_rtt_native_of (lwE := runsLaw laws)
+          (stamps := sg.stamps) hadv htv tv htv
+        rw [TcpLayerTopCloseArriveAckSpec.ackRttSample_of_karn _ _ hcl.2.2 hcov hsent, Option.map_some] at hsome
         obtain ⟨d, hd⟩ : ∃ d, optRtt = some d := ⟨_, hsome⟩
         exact TcpLayerTopDataGeneralGo.karn_cleared_by_rtt_reaction (bufLaw laws) (runsLaw laws)
           hcl.2.1 hes (j := 0) (t := x.t) (delay := d)
@@ -556,15 +547,15 @@ theorem peerFin_fw1_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     have observed : TcpLayerTopCloseArriveAckSpec.AckRttObservation
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        c sg.stamps ack c'.rtt env.rtt_valid := by
+        c sg.stamps c.incarnation.send.una ack c'.rtt env.rtt_valid := by
       rw [htk.rtt]; exact (hobs hiu).2
     rw [hes_split]
     refine And.imp id (fun h _ => h) ?_
     exact (TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_rto_sync
       (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m) (t := x.t) (es2 := es2)
-      hmatch0 hft hestL hestAfter hes2_react hes2_nortt observed htv
+      hmatch0 hft hestL hestAfter hes2_react hes2_nortt observed env.clock_far htv
       (TcpLayerTopDataGeneralGoRttInputs.w_rtt_native_of hadv htv tv htv)
-      (hNB.rtt_min_floor at_ c hslot).2 (hrec.1.rto_est_sync hft))
+      (hNB.rtt_min_floor at_ c hslot).2 (hrec.records.1.rto_est_sync hft))
   have hstill : ∀ z, outstanding (sndState inc.agreed
       (procInc inc (Entry.received x m ::
         (TcpLayerTopDataProcBurst.optEntry optRtt (Entry.rtt x.t) ++ es2))).proto) z = true →
@@ -653,9 +644,9 @@ theorem peerFin_fw1_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
       obtain ⟨-, -, i, s0, n0, -, hent, hst0, -⟩ := (hmatch0.karn_sync hft).1 hcl.2.2
       have hsent : c.karn.sent_at.val ≤ c.now.val := by
         rw [← hst0]; exact htime _ (List.mem_of_getElem? hent)
-      have hsome := TcpLayerTopDataGeneralGoRttInputs.w_rtt_native_of (stamps := sg.stamps) hadv htv tv htv
-      simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hcl.2.2, hcov, hsent,
-        and_self, ↓reduceIte, Option.map_some] at hsome
+      have hsome := TcpLayerTopDataGeneralGoRttInputs.w_rtt_native_of (lwE := runsLaw laws)
+        (stamps := sg.stamps) hadv htv tv htv
+      rw [TcpLayerTopCloseArriveAckSpec.ackRttSample_of_karn _ _ hcl.2.2 hcov hsent, Option.map_some] at hsome
       obtain ⟨d, hd⟩ : ∃ d, optRtt = some d := ⟨_, hsome⟩
       exact TcpLayerTopDataGeneralGo.karn_cleared_by_rtt_reaction (bufLaw laws) (runsLaw laws)
         hcl.2.1 hes (j := 0) (t := x.t) (delay := d)

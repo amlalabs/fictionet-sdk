@@ -69,10 +69,18 @@ structure AdvanceUnaFlightPost {B E : Type}
   max : after.send.max = before.send.max
   fin : after.send.fin = before.send.fin
   updates : ∃ (acked : U64) (pending : Bool),
-    acked.val = min ack.val (TcpEffect.advanceUnaFinAt before.send.fin).val - TcpLayerTopInv.textStart before ∧
+    acked.val = min ack.val (TcpEffect.sendingFinAt before.send.fin).val - TcpLayerTopInv.textStart before ∧
     TcpEffect.AdvanceUnaBuffer bR bM before acked after.send_buffer ∧
     flight.Flight.acknowledge eR eM before.flight ack = ok (pending, after.flight) ∧
     after.owes = (if pending then true else before.owes)
+
+/-- The packet table's own step on two rows that agree on what an ACK stores. -/
+private theorem flight_ack_frame {full : Bool} {before after : conn.Conn B E}
+    (frame : AckStorageFrame full before after) (tracked : Bool × flight.Flight E) :
+    AckStorageFrame full (TcpEffect.advanceUnaFlight before tracked) (TcpEffect.advanceUnaFlight after tracked) := by
+  obtain ⟨pending, stored⟩ := tracked
+  exact congrArg (fun read : AckStorageReadback B E =>
+    { read with flight := stored, owes := if pending then true else read.owes }) frame
 
 private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (eceBlock full : Bool)
@@ -83,17 +91,15 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
       AdvanceUnaFlightPost iR iM eR eM x d ack ∧
       (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) ∧
       d.incarnation.retrans.una_since = x.now ∧ d.incarnation.timers.persist = x.incarnation.timers.persist := by
-  let base (tracked : Bool × flight.Flight E) (sendBuf : ring.Ring B) :=
-    TcpEffect.advanceUnaBase (TcpEffect.advanceUnaFlight x tracked) ack sendBuf
-  have handshake {issNext : U64} {sendBuf : ring.Ring B} {tracked : Bool × flight.Flight E}
-      {row : conn.Conn B E} (edge : TcpEffect.AdvanceUnaHandshake iR iM eR eM
-        (TcpEffect.advanceUnaFlight x tracked) issNext ack sendBuf row) :
-      AckStorageFrame full (base tracked sendBuf) row := by
+  let base (sendBuf : ring.Ring B) := TcpEffect.advanceUnaBase x ack sendBuf
+  have handshake {issNext : U64} {sendBuf : ring.Ring B} {row : conn.Conn B E}
+      (edge : TcpEffect.AdvanceUnaHandshake iR iM eR eM x issNext ack sendBuf row) :
+      AckStorageFrame full (base sendBuf) row := by
     match edge with
     | .left_edge (edge_ok := step) .. =>
       cases (TcpEffect.left_handshake_edge_effect iR iM eR eM _ _ _ _).mp step <;>
         rfl
-    | .past_edge .. => exact AckStorageFrame.refl (base tracked sendBuf)
+    | .past_edge .. => exact AckStorageFrame.refl (base sendBuf)
   have coldAndCong {entered out : conn.Conn B E} {acked : U64}
       (step : TcpEffect.AdvanceUnaCongestion iR iM eR eM x entered ack acked stamps eceBlock out) :
       AckStorageFrame full entered out := by
@@ -101,17 +107,17 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
     | cold _ cold =>
       exact advance_una_cold_storage_frame iR iM eR eM full _ _ _ _ _ _ _ cold
     | fast _ _ sample _ recovery =>
-      exact (sample_from_ack_storage_frame iR iM eR eM full _ _ _ _ sample).trans
+      exact (sample_from_ack_storage_frame iR iM eR eM full _ _ _ _ _ sample).trans
         (recovery_ack_storage_frame iR iM eR eM full _ _ _ _ recovery)
     | @open_ack sampled _ _ _ sample _ _ =>
-      have frame := sample_from_ack_storage_frame iR iM eR eM full entered sampled stamps ack sample
+      have frame := sample_from_ack_storage_frame iR iM eR eM full entered sampled stamps _ ack sample
       exact frame
   have finish {row : conn.Conn B E} {issNext textStart textEnd acked : U64}
       {sendBuf : ring.Ring B} {tracked : Bool × flight.Flight E}
-      (frame : AckStorageFrame full (base tracked sendBuf) row)
+      (frame : AckStorageFrame full (TcpEffect.advanceUnaFlight (base sendBuf) tracked) row)
       (issNextRun : x.incarnation.send.iss + 1#u64 = ok issNext)
       (startRun : seq.max64 x.incarnation.send.una issNext = ok textStart)
-      (endRun : seq.min64 ack (TcpEffect.advanceUnaFinAt x.incarnation.send.fin) = ok textEnd)
+      (endRun : seq.min64 ack (TcpEffect.sendingFinAt x.incarnation.send.fin) = ok textEnd)
       (ackedRun : seq.sub0 textEnd textStart = ok acked)
       (buffer : TcpEffect.AdvanceUnaBuffer iR iM x acked sendBuf)
       (flightAck : flight.Flight.acknowledge eR eM x.flight ack = ok tracked) :
@@ -143,17 +149,18 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
     have pre := (handshake edge).trans (coldAndCong cong)
     have sendMax : before.incarnation.send.max = x.incarnation.send.max := by
       have kept := congrArg conn.Sending.max pre.send
-      cases tracked
       exact kept
+    rw [pre.flight] at flightAck
     have fullAck : full = true := by
       apply Bool.eq_true_of_not_eq_false
       intro notFull
       have below := belowMax notFull
       rw [← sendMax] at below
       exact Nat.not_lt_of_le reached below
-    have afterAck : AckStorageFrame full (base tracked sendBuf) (TcpEffect.advanceUnaAllAcked before) := by
+    have afterAck : AckStorageFrame full (TcpEffect.advanceUnaFlight (base sendBuf) tracked)
+        (TcpEffect.advanceUnaAllAcked (TcpEffect.advanceUnaFlight before tracked)) := by
       subst full
-      exact pre
+      exact flight_ack_frame pre tracked
     match timer with
     | .set (self3 := set) (set_ok := step) .. =>
       have timerFrame := set_retransmit_storage_frame iR iM eR eM full _ set _ step
@@ -163,10 +170,12 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
       (iss_next_ok := issNext) (text_start_ok := startRun) (text_end_ok := endRun)
       (acked_ok := acked) (buf_step := buffer) (flight_ack := flightAck) .. =>
     have pre := (handshake edge).trans (coldAndCong cong)
-    have inFlight : AckStorageFrame full (base tracked sendBuf) (TcpEffect.advanceUnaInFlight before) := pre
+    rw [pre.flight] at flightAck
+    have inFlight : AckStorageFrame full (TcpEffect.advanceUnaFlight (base sendBuf) tracked)
+        (TcpEffect.advanceUnaInFlight (TcpEffect.advanceUnaFlight before tracked)) := flight_ack_frame pre tracked
     match timer with
     | .set (self3 := set) (set_ok := step) .. =>
-      have timerFrame : AckStorageFrame full (base tracked sendBuf) { set with changed := true } :=
+      have timerFrame : AckStorageFrame full (TcpEffect.advanceUnaFlight (base sendBuf) tracked) { set with changed := true } :=
         inFlight.trans (set_retransmit_storage_frame iR iM eR eM full _ set _ step)
       exact finish timerFrame issNext startRun endRun acked buffer flightAck
 
@@ -232,13 +241,13 @@ theorem advance_una_inner_preserves_planning_flight
       TcpLayerTopInv.textStart d + d.send_buffer.len.val := by
     obtain ⟨start, afterUna⟩ := TcpLayerTopInv.textStart_bounds_of_ack post.iss
       (by rw [post.una]; exact advances.le)
-    have endBefore : min ack.val (TcpEffect.advanceUnaFinAt x.send.fin).val ≤
+    have endBefore : min ack.val (TcpEffect.sendingFinAt x.send.fin).val ≤
         TcpLayerTopInv.textStart d := by
       rw [← post.una]
       exact (Nat.min_le_left _ _).trans afterUna
     omega
   obtain ⟨pending, stored, acknowledges, keepsFlight, _⟩ :=
-    TcpLayerFlight.flight_acknowledge_total wf.bounds maxInRange ack
+    TcpLayerFlight.flight_acknowledge_total wf.bounds ack
   obtain ⟨_, sameFlight⟩ := Prod.mk.inj (ok_inj (acknowledges.symm.trans flightAck))
   rw [sameFlight] at keepsFlight
   constructor

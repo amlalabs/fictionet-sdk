@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.flight_PacketRun_EMPTY
+import FictionetLayerTcp.Groups.flight_RESENT
 import FictionetLayerTcp.Groups.flight_Flight_new
 
 /-! # `Flight::new`, the one place proofs read it
@@ -27,6 +27,7 @@ def flightNew {E : Type _} (arena : Option E) : flight.Flight E :=
     retry_end := 0#u64,
     pending_packet_end := 0#u64,
     fin_packet_len := 0#u64,
+    fin_resent := false,
     retry_fin := false }
 
 /-- The effect lemma of `Flight::new`, the only proof that unfolds it. -/

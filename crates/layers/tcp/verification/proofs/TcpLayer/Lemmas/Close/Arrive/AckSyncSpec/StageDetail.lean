@@ -137,7 +137,7 @@ theorem accept_ack_stage_detail_spec
             ((match c.agreed.ecn with | .Off => false | .On => true) &&
               ((seg.flags &&& arrive.ECE) != 0#u8))) ∧
       (c.send.iss.val < c.send.una.val → c.send.una.val < ack.val →
-        AckAdvancingKarn c r ack ∧ AckRttObservation iR iM eR eM c seg.stamps ack r.rtt hvalid) ∧
+        AckAdvancingKarn c r ack ∧ AckRttObservation iR iM eR eM c seg.stamps c.incarnation.send.una ack r.rtt hvalid) ∧
       (c.send.una.val < ack.val → ack = c.send.max →
         (c.ecn.timer_hold = true ∨ r.ecn.timer_hold = true) →
         FullAckHeldTimer c r) ∧
@@ -243,7 +243,7 @@ theorem arrive_ack_with_stage_detail_spec
             ((match c.agreed.ecn with | .Off => false | .On => true) &&
               ((seg.flags &&& arrive.ECE) != 0#u8))) ∧
       (c.send.iss.val < c.send.una.val → c.send.una.val < ack.val →
-        AckAdvancingKarn c r ack ∧ AckRttObservation iR iM eR eM c seg.stamps ack r.rtt hvalid) ∧
+        AckAdvancingKarn c r ack ∧ AckRttObservation iR iM eR eM c seg.stamps c.incarnation.send.una ack r.rtt hvalid) ∧
       (c.send.una.val < ack.val → ack = c.send.max →
         (c.ecn.timer_hold = true ∨ r.ecn.timer_hold = true) →
         FullAckHeldTimer c r) ∧

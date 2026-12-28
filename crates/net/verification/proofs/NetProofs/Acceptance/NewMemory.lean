@@ -31,14 +31,14 @@ abbrev HeapUdpRow := fictionet_layer_udp.Socket (alloc.vec.Vec fictionet_layer_u
 
 /-- The allocator gives all that `set_memory` asks for `cfg`: each table, and what one row has, which
 is asked only when there is a row. A connection has its two buffers, the table of its early text, its
-scoreboard, and the boundaries of its sent packets, one for each 17 octets of the send buffer and two
-more. A UDP socket has two queues, each of entries and of octets. -/
+scoreboard, and the boundaries of its sent packets, two for each 17 octets of the send buffer and
+four more. A UDP socket has two queues, each of entries and of octets. -/
 structure Room (cfg : sockets.layout.SocketConfig) : Prop where
   tcpTable : Gives HeapTcpRow cfg.tcp.connections
   tcpRow : cfg.tcp.connections.val ≠ 0 →
     Gives U8 cfg.tcp.receive_bytes ∧ Gives U8 cfg.tcp.send_bytes ∧
     Gives fictionet_layer_tcp.assemble.Run cfg.tcp.early_runs ∧ Gives fictionet_layer_tcp.assemble.Run cfg.tcp.runs ∧
-    ∀ flights : Usize, flights.val = cfg.tcp.send_bytes.val / 17 + 2 → Gives fictionet_layer_tcp.assemble.Run flights
+    ∀ flights : Usize, flights.val = 2 * (cfg.tcp.send_bytes.val / 17 + 2) → Gives fictionet_layer_tcp.assemble.Run flights
   tcpOwed : Gives fictionet_layer_tcp.Owed cfg.tcp.resets
   tcpEntries : Gives sockets.TcpEntry cfg.tcp.connections
   udpTable : Gives HeapUdpRow cfg.udp.sockets
@@ -59,13 +59,13 @@ def newQueue := fictionet_layer_udp.Queue.new
 
 /-- New heap memory for `cfg`: a CLOSED connection and an unbound UDP socket in each row, on
 zeroed buffers of the sizes asked for, and as many rows as asked for. The table of a connection's
-sent packets' boundaries has an empty place for each 17 octets of the send buffer and two more. -/
+sent packets' boundaries has two empty places for each 17 octets of the send buffer and four more. -/
 structure NewMemory {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
     (cfg : sockets.layout.SocketConfig) (memory : MemoryOf (heapOf acquire R MB driver)) : Prop where
   tcpRows : ∃ rx tx early sacked flights row, Times cfg.tcp.receive_bytes 0#u8 rx ∧ Times cfg.tcp.send_bytes 0#u8 tx ∧
     Times cfg.tcp.early_runs fictionet_layer_tcp.assemble.Run.EMPTY early ∧
     Times cfg.tcp.runs fictionet_layer_tcp.assemble.Run.EMPTY sacked ∧
-    flights.slice.val = List.replicate (cfg.tcp.send_bytes.val / 17 + 2) fictionet_layer_tcp.assemble.Run.EMPTY ∧
+    flights.slice.val = List.replicate (2 * (cfg.tcp.send_bytes.val / 17 + 2)) fictionet_layer_tcp.assemble.Run.EMPTY ∧
     fictionet_layer_tcp.conn.Conn.closed_with_flight
       (alloc.vec.Vec.Insts.CoreConvertAsRefSlice U8) (alloc.vec.Vec.Insts.CoreConvertAsMutSlice U8)
       (alloc.vec.Vec.Insts.CoreConvertAsRefSlice fictionet_layer_tcp.assemble.Run)
@@ -95,9 +95,9 @@ def Taken (cfg : sockets.layout.SocketConfig) : Prop :=
 one row has; the queues of all the UDP sockets, their entries and their octets. -/
 def Fits (cfg : sockets.layout.SocketConfig) : Prop :=
   cfg.tcp.connections.val * (cfg.tcp.receive_bytes.val + cfg.tcp.send_bytes.val) ≤ Usize.max ∧
-    cfg.tcp.connections.val * (cfg.tcp.early_runs.val + cfg.tcp.runs.val + (cfg.tcp.send_bytes.val / 17 + 2)) ≤ Usize.max ∧
+    cfg.tcp.connections.val * (cfg.tcp.early_runs.val + cfg.tcp.runs.val + 2 * (cfg.tcp.send_bytes.val / 17 + 2)) ≤ Usize.max ∧
     cfg.tcp.receive_bytes.val + cfg.tcp.send_bytes.val ≤ Usize.max ∧
-    cfg.tcp.early_runs.val + cfg.tcp.runs.val + (cfg.tcp.send_bytes.val / 17 + 2) ≤ Usize.max ∧
+    cfg.tcp.early_runs.val + cfg.tcp.runs.val + 2 * (cfg.tcp.send_bytes.val / 17 + 2) ≤ Usize.max ∧
     2 * cfg.udp.sockets.val ≤ Usize.max ∧ 2 * cfg.udp.sockets.val * cfg.udp.entries.val ≤ Usize.max ∧
     2 * cfg.udp.sockets.val * cfg.udp.payload_bytes.val ≤ Usize.max
 

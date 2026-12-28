@@ -78,7 +78,7 @@ private theorem read {rows : alloc.vec.Vec HeapTcpRow → alloc.vec.Vec HeapTcpR
       ∀ (i : Usize) (row : HeapTcpRow), (rows was).slice.val[i.val]? = some row →
         row.recv_buffer.storage.slice.val.length = sizes.tcp.receive_bytes.val ∧
         row.send_buffer.storage.slice.val.length = sizes.tcp.send_bytes.val ∧
-        ∃ flights, row.flight.arena = some flights ∧ flights.slice.val.length = sizes.tcp.send_bytes.val / 17 + 2 := by
+        ∃ flights, row.flight.arena = some flights ∧ flights.slice.val.length = 2 * (sizes.tcp.send_bytes.val / 17 + 2) := by
   obtain ⟨net, run⟩ := network meets false (caps := bareCaps 1500#usize) (config := plain) (limits := few)
     (fun _ => rfl) serves_bare few_good room ⟨0#i64⟩
   obtain ⟨memory, new, start, on⟩ := started meets run

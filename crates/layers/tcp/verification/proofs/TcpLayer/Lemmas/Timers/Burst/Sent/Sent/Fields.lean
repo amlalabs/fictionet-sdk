@@ -259,11 +259,12 @@ theorem burst_fields_congr {B E : Type} (now : U64) (a b : conn.Conn B E)
 theorem sent_end_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c self2 self3 : conn.Conn B E) (built : output.Built) (dataEnd end1 : U64) (repairFin : Bool)
+    (c self2 self3 : conn.Conn B E) (built : output.Built) (dataEnd end1 : U64) (repairFin again : Bool)
     (baseState : self2.incarnation.state = c.incarnation.state)
     (baseReopen : self2.reopen = c.reopen)
     (baseFin : self2.incarnation.send.fin = c.incarnation.send.fin)
-    (run : TcpEffect.SentEndRun iR iM eR eM self2 built.plan built.header repairFin self3 dataEnd end1) :
+    (run : TcpEffect.SentEndRun iR iM eR eM self2 built.plan built.header repairFin again self3 dataEnd
+      end1) :
     self3 = { self2 with incarnation.state := self3.incarnation.state, reopen := self3.reopen, incarnation.send := { self2.incarnation.send with fin := self3.incarnation.send.fin }, flight := self3.flight } ∧
       (self3.incarnation.state = c.incarnation.state ∨
        (c.incarnation.state = .SynReceived ∧ self3.incarnation.state = .FinWait1) ∨

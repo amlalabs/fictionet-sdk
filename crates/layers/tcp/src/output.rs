@@ -18,7 +18,7 @@ use crate::conn::{
     Answered, COLD_DEFERRED, COLD_IW, COLD_LIMITED, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin,
     FirstHandoff, FirstSynAck, Nagle, PartialAck, Sack, Scaling, SendCold, Stamps, State,
 };
-use crate::flight::Flight;
+use crate::flight::{Flight, RESENT};
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
 /// The longest the sender's SWS override timeout runs, in milliseconds (RFC
@@ -1656,8 +1656,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let fin = u64::from(syn_fin & FIN != 0);
             let syn = u64::from(syn_fin & SYN != 0);
             if fin != 0 {
-                self.flight
-                    .record_fin(plan.text + built.header as u64, repairs_fin);
+                self.flight.record_fin(
+                    plan.text + built.header as u64,
+                    repairs_fin,
+                    plan.seq < prev_max,
+                );
                 self.incarnation.send.fin = Fin::Sent(data_end);
                 self.after_fin_sent();
             }
@@ -1676,14 +1679,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         if end > self.incarnation.send.max {
             self.incarnation.send.max = end;
-            if plan.text > crate::flight::SMALLEST_MSS {
+            let fresh = max64(plan.seq, prev_max);
+            if data_end > fresh {
                 let una = self.incarnation.send.una;
-                if plan.seq >= prev_max {
-                    self.flight
-                        .record_packet(plan.seq, data_end, una, plan.text);
-                } else {
-                    self.flight.record(prev_max, data_end, una);
-                }
+                let once = if plan.seq < prev_max { RESENT } else { now };
+                self.flight.record(fresh, data_end, una, once);
             }
         }
         if plan.flags & ACK != 0 {
@@ -2372,8 +2372,8 @@ mod tests {
         row.incarnation.agreed.send_mss = 1460;
         row.incarnation.congestion.recovery = Recovery::Fast;
         row.incarnation.resend = Resend::First;
-        row.flight.record(base, base + 1200, base);
-        row.flight.record(base + 1200, base + 2400, base);
+        row.flight.record(base, base + 1200, base, 0);
+        row.flight.record(base + 1200, base + 2400, base, 0);
 
         let fast_resend = Built {
             plan: Plan {
@@ -2413,7 +2413,7 @@ mod tests {
         row.incarnation.send.window = 4000;
         row.incarnation.agreed.send_mss = 1460;
         row.incarnation.congestion.recovery = Recovery::Timeout;
-        row.flight.record(base, base + 1000, base);
+        row.flight.record(base, base + 1000, base, 0);
 
         let crossing = Built {
             plan: Plan {
@@ -2453,7 +2453,7 @@ mod tests {
         row.incarnation.send.window = 0;
         row.incarnation.send.wl1 = base;
         row.incarnation.send.wl2 = base;
-        row.flight.record(base, base + 1200, base);
+        row.flight.record(base, base + 1200, base, 0);
         row.flight.begin_retry(base, base + 1200, 900, false);
         assert!(row.flight.has_retry());
         row.owes = false;
@@ -2478,8 +2478,8 @@ mod tests {
         row.incarnation.send.una = base;
         row.incarnation.send.next = base + 2400;
         row.incarnation.send.max = base + 2400;
-        row.flight.record(base, base + 1200, base);
-        row.flight.record(base + 1200, base + 2400, base);
+        row.flight.record(base, base + 1200, base, 0);
+        row.flight.record(base + 1200, base + 2400, base, 0);
         row.flight.begin_retry(base, base + 2400, 900, false);
         assert!(row.flight.has_retry());
         row.owes = false;
@@ -2505,7 +2505,7 @@ mod tests {
             row.incarnation.send.una = base;
             row.incarnation.send.next = base + 1200;
             row.incarnation.send.max = base + 1200;
-            row.flight.record(base, base + 1200, base);
+            row.flight.record(base, base + 1200, base, 0);
             row.flight.begin_retry(base, base + 1200, 900, false);
             assert!(row.flight.has_retry());
             assert!(row.flight.oversized(base, base, 900).is_some());

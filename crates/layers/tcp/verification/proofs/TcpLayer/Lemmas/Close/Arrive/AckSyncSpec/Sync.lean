@@ -431,7 +431,7 @@ theorem arrive_ack_with_sync_total_detail_spec
               ((seg.flags &&& arrive.ECE) != 0#u8))) ∧
       (c.state = .Established → c.send.iss.val < c.send.una.val →
         c.send.una.val < ack.val → step = .Go → AckAdvancingKarn c c' ack ∧
-          AckRttObservation iR iM eR eM c seg.stamps ack c'.rtt hvalid) ∧
+          AckRttObservation iR iM eR eM c seg.stamps c.incarnation.send.una ack c'.rtt hvalid) ∧
       (c.state = .Established → PersistWaited c c') ∧
       c'.congestion.repair = c.congestion.repair := by
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val

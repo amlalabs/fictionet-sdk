@@ -39,7 +39,7 @@ open TcpLayerTopDataGeneralGoAdvReact (burstEs advRest)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 open TcpLayerTopDataArriveQuietInputs (open_go_ack_lift)
 open TcpLayerTopCloseArriveClosingGo (runSack runSackLen)
-open TcpLayerTopRowsInvPlus (RowRecords)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords)
 
 set_option autoImplicit false
 
@@ -62,7 +62,7 @@ theorem peerFin_closeWait_dup_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (hcw : c.state = .CloseWait)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hnet : network inc.pair = some net)
     (hsyn : arv.segment.header.flags.syn = false)
@@ -98,8 +98,8 @@ theorem peerFin_closeWait_dup_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (hfin_nq : c.send.fin = .None ∨ c.send.fin = .Queued)
     (htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val)
     (hsnd :
-      let samp := sampOf c sg.stamps ack tv
-      let optRtt := rttOf c sg.stamps ack tv
+      let samp := sampOf (runsLaw laws) c sg.stamps ack tv
+      let optRtt := rttOf (runsLaw laws) c sg.stamps ack tv
       let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
       let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
       let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
@@ -107,8 +107,8 @@ theorem peerFin_closeWait_dup_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
         (procInc inc (Entry.received x m :: es)))
     (hadv : c.send.una.val < ack.val) :
-    let samp := sampOf c sg.stamps ack tv
-    let optRtt := rttOf c sg.stamps ack tv
+    let samp := sampOf (runsLaw laws) c sg.stamps ack tv
+    let optRtt := rttOf (runsLaw laws) c sg.stamps ack tv
     let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
     let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
     let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
@@ -167,15 +167,15 @@ theorem peerFin_closeWait_dup_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     have observed : TcpLayerTopCloseArriveAckSpec.AckRttObservation
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        c sg.stamps ack c'.rtt env.rtt_valid := by
+        c sg.stamps c.incarnation.send.una ack c'.rtt env.rtt_valid := by
       rw [htk_rtt]; exact (hobs hiu).2
     rw [hes_split]
     refine And.imp id (fun h _ => h) ?_
     exact (TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_rto_sync
       (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m) (t := x.t) (es2 := es2)
-      hmatch0 hft hestL hestAfter hes2_react hes2_nortt observed htv
+      hmatch0 hft hestL hestAfter hes2_react hes2_nortt observed env.clock_far htv
       (TcpLayerTopDataGeneralGoRttInputs.w_rtt_native_of hadv htv tv htv)
-      (hNB.rtt_min_floor at_ c hslot).2 (hrec.1.rto_est_sync hft))
+      (hNB.rtt_min_floor at_ c hslot).2 (hrec.records.1.rto_est_sync hft))
   have hstill : ∀ z, outstanding (sndState inc.agreed
       (procInc inc (Entry.received x m ::
         (TcpLayerTopDataProcBurst.optEntry optRtt (Entry.rtt x.t) ++ es2))).proto) z = true →
@@ -239,9 +239,9 @@ theorem peerFin_closeWait_dup_adv_rto {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       obtain ⟨-, -, i, s0, n0, -, hent, hst0, -⟩ := (hmatch0.karn_sync hft).1 hcl.2.2
       have hsent : c.karn.sent_at.val ≤ c.now.val := by
         rw [← hst0]; exact htime _ (List.mem_of_getElem? hent)
-      have hsome := TcpLayerTopDataGeneralGoRttInputs.w_rtt_native_of (stamps := sg.stamps) hadv htv tv htv
-      simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hcl.2.2, hcov, hsent,
-        and_self, ↓reduceIte, Option.map_some] at hsome
+      have hsome := TcpLayerTopDataGeneralGoRttInputs.w_rtt_native_of (lwE := runsLaw laws)
+        (stamps := sg.stamps) hadv htv tv htv
+      rw [TcpLayerTopCloseArriveAckSpec.ackRttSample_of_karn _ _ hcl.2.2 hcov hsent, Option.map_some] at hsome
       obtain ⟨d, hd⟩ : ∃ d, optRtt = some d := ⟨_, hsome⟩
       exact TcpLayerTopDataGeneralGo.karn_cleared_by_rtt_reaction (bufLaw laws) (runsLaw laws)
         hcl.2.1 hes (j := 0) (t := x.t) (delay := d)

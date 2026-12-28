@@ -378,7 +378,7 @@ theorem advancing_ack_stage_spec
           (before.timer_hold = true ∧ next.timers.retransmit = before.hold_end)))) ∧
     AckAdvancingKarn row next ack ∧
     (row.send.iss.val < row.send.una.val →
-      AckRttObservation iR iM eR eM row seg.stamps ack next.rtt valid) ∧
+      AckRttObservation iR iM eR eM row seg.stamps row.incarnation.send.una ack next.rtt valid) ∧
     (next.ecn.timer_hold = true → next.timers.retransmit = seq.FAR →
       ((row.ecn.timer_hold = true ∧ row.ecn.hold_end = seq.FAR) ∨
           (before.timer_hold = true ∧ before.hold_end = seq.FAR)) ∨
@@ -477,10 +477,8 @@ theorem advancing_ack_stage_syn
       ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
         x.incarnation.rtt_config = row.incarnation.rtt_config ∧
         fictionet_core.rtt.Tcp.begin_data row.incarnation.rtt = ok x.incarnation.rtt ∧
-        AckRttObservation iR iM eR eM x seg.stamps ack next.incarnation.rtt valid ∧
-          x.now = row.now ∧ x.incarnation.karn = row.incarnation.karn ∧
-          x.incarnation.agreed = row.incarnation.agreed ∧
-          x.incarnation.send_cold.ts_offset = row.incarnation.send_cold.ts_offset := by
+        AckRttObservation iR iM eR eM x seg.stamps row.incarnation.send.una ack next.incarnation.rtt valid ∧
+          SameSampleInputs x row := by
   have copied : min ack.val (match row.send.fin with
         | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
       max row.send.una.val (row.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits := by

@@ -4,10 +4,9 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.flight_Flight_cancel_retry
-public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
-public import FictionetLayerTcp.Groups.flight_PacketRun_packet
 public import FictionetLayerTcp.Groups.flight_Flight_group
 public import FictionetLayerTcp.Groups.flight_Flight_first_after_loop
+public import FictionetLayerTcp.Groups.flight_PacketRun_packet
 public import FictionetLayerTcp.Groups.flight_Flight_oversized_loop
 public import FictionetLayerTcp.Groups.flight_Flight_replace_packet
 public section
@@ -56,30 +55,10 @@ def flight.Flight.repaired
           let i ← if «end» = packet.end
                     then ok 0#u64
                     else ok packet.end
-          if start > packet.start
-          then
-            flight.Flight.replace_packet coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              { self with retry_at := «end», pending_packet_end := i } offset
-              group packet { start, «end» } una
-          else
-            if «end» < packet.end
-            then
-              flight.Flight.replace_packet coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                { self with retry_at := «end», pending_packet_end := i }
-                offset group packet { start, «end» } una
-            else
-              let i1 ← «end» - start
-              let i2 ← flight.SMALLEST_MSS
-              if i1 <= i2
-              then
-                flight.Flight.replace_packet coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
-                  { self with retry_at := «end», pending_packet_end := i }
-                  offset group packet { start, «end» } una
-              else
-                ok { self with retry_at := «end», pending_packet_end := i }
+          flight.Flight.replace_packet coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            { self with retry_at := «end», pending_packet_end := i } offset
+            group packet { start, «end» } una
         else ok { self with retry_at := «end» }
       else ok { self with retry_at := «end» }
     else ok { self with retry_at := «end» }

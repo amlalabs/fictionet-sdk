@@ -135,7 +135,7 @@ open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest)
 open TcpLayerTopDataGeneralGoAdvCongCc (advEntered)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
-open TcpLayerTopRowsInvPlus (RowRecords)
+open TcpLayerTopRowsInvPlus (RowRecords LiveRecords)
 open TcpLayerTopDataArriveQuietResidual (KeptJoinQuietSlice KeptJoinUrgSlice OtherGoKeptStepOf KeptFinStepOk KeptJoinCase
   OtherGoKeptJoinStep otherGoKeptStepOf_or3 other_go_procOut_of_procRowOk)
 open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
@@ -186,7 +186,7 @@ theorem peerFin_est_kept_quiet_procRowOk
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hrecv : Received net bts (.accept arv.segment))
@@ -262,13 +262,13 @@ theorem peerFin_est_kept_quiet_procRowOk
   have hle : ack.val ≤ c.send.una.val := hcls
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
   have hnoadv := peerFin_noadv_of_le env hseg hlift hle
-  have hs0 : sampOf c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
+  have hs0 : sampOf (runsLaw laws) c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
   have htext0 : sg.text ≠ 0#usize := by
     intro h0
     have : sg.text.val = 0 := by rw [h0]; rfl
     omega
   obtain ⟨hEnt, hNEnt⟩ := TcpLayerTopDataArriveOtherGoKeptEntry.nonAdv_entered_of_nodup env
-    hrec.2.1.fast_una_le (fun h => htext0 h.1) hgo hlift hle
+    hrec.records.2.1.fast_una_le (fun h => htext0 h.1) hgo hlift hle
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   have hfin_none : c.send.fin = .None := hRows.est_fin_none at_ c hslot hest
@@ -362,7 +362,7 @@ theorem peerFin_est_kept_quiet_procRowOk
   obtain ⟨hrto', hlast', hkarn', hurg', hrtoEst'⟩ := peerFin_nonAdv_rto_last_karn_urgent
     (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (m := m) (bts := tcpOcts bytes.val) hRows hslot
     hopen hmatch0 env hseg hack (Or.inr htext0) hgo htk hlift hnadv hiss_max hestL hready hes
-    hes_nortt hrec.1.rto_est_sync
+    hes_nortt hrec.records.1.rto_est_sync
   have hpr0 : c'.probes_unanswered = 0#u8 := by
     cases hid : c.idle with
     | On => exact (hon_pr (hidle'.trans hid)).1
@@ -391,7 +391,7 @@ theorem peerFin_est_kept_quiet_procRowOk
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
       env.cong env.rtt_valid env.rtt_bounded hfl hgo hpa_eq (by rw [htk.send])
-      (by rw [← htk.send]; exact hiu') hrec.2.1.probe_sync hft hwnd hntw'
+      (by rw [← htk.send]; exact hiu') hrec.records.2.1.probe_sync hft hwnd hntw'
   have halive' : Fld.alive_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=
     TcpLayerTopDataGeneralGoProcAlive.alive_sync_proc (l := l) (nm := slotRecordId at_ c)
@@ -589,7 +589,7 @@ theorem peerFin_est_kept_quiet_procRowOk
       · rw [hes_u, hrse]
         exact TcpLayerTopDataGeneralGoSameAckEntry.same_ack_entry_cong_sync (bufLaw laws) (runsLaw laws)
           (ur := TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (Report.urgent n)))
-          env hmatch0 hrec.1 hiu hgo hseg rfl hack hak (fun h => htext0 h.1) hdupiff hentered
+          env hmatch0 hrec.records.1 hiu hgo hseg rfl hack hak (fun h => htext0 h.1) hdupiff hentered
           (by rw [htk.send, una2]) (by rw [htk.send, max2]) (by rw [htk.agreed, agr2])
           (by rw [htk.ends, ends2]) htk.congestion htk.send_cold (by rw [htk.has_rx_ack_window, has2])
           (by
@@ -642,23 +642,23 @@ theorem peerFin_est_kept_quiet_procRowOk
           (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m) (bufLaw laws) (runsLaw laws)
           env hmatch0
           hseg hsyn hgo (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hnoadv htk.send htk.agreed tecn hrt_k (hc2est.trans hest.symm) hiu rfl rfl rfl hready
-          hrb.ecn_off_quiet (fun _ first => htext0 first.1) (fun hc => TcpLayerTopEceCutReaction.eceCut_mayMark hrec.2.1 hft
+          hrb.ecn_off_quiet (fun _ first => htext0 first.1) (fun hc => TcpLayerTopEceCutReaction.eceCut_mayMark hrec.records.2.1 hft
             (by rw [hest]; intro h0; cases h0)
             (TcpLayerTopRowReads.ecnMayMarkReady_of_not_synRecv (by rw [hest]; intro h0; cases h0))
             rfl hc) hrecKept
-          htk.congestion (hrec.2.1.cwnd_le_largest hft).1
+          htk.congestion (hrec.records.2.1.cwnd_le_largest hft).1
         rw [hes_u, hrsq]
         exact h0
       exact ⟨hcong', hecn'⟩
   obtain ⟨hcong', hecn'⟩ := hcong_ecn
-  have hmatch' := peerFin_rowMatchesInc (hoff := hrec.2.1.shift_off) (hbare := TcpLayerGoReply.emptyOutside_accept hverd)
+  have hmatch' := peerFin_rowMatchesInc (hoff := hrec.records.2.1.shift_off) (hbare := TcpLayerGoReply.emptyOutside_accept hverd)
       (hsc := by
       -- `stream_closed`: the kept join's reaction on an ACK of nothing new (`sc_kept`)
       dsimp only
       have hntwK : c.state ≠ .TimeWait := by rw [hest]; intro h0; cases h0
       have hnclK : c.state ≠ .Closing := by rw [hest]; intro h0; cases h0
       have hnssK : c.state ≠ .SynSent := by rw [hest]; intro h0; cases h0
-      refine TcpLayerTopStreamClosedPeerFin.sc_kept env hmatch0 hrec.2.1 hft hntwK hnclK hnssK
+      refine TcpLayerTopStreamClosedPeerFin.sc_kept env hmatch0 hrec.records.2.1 hft hntwK hnclK hnssK
         hestL hiu ?_ (Or.inl htext0) hgo hlift hnadv htk.congestion
         (TcpLayerTopStreamClosedPeerFin.ru_of_tail tecn) _ _
         (fun hE => TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction_entered hE)
@@ -739,8 +739,8 @@ theorem otherGoKeptJoinQuiet_kept : OtherGoKeptStepOf cookieKey deviceMtu @KeptJ
   have hest : c.state = .Established := hslice.1
   have hurg : arv.segment.header.flags.urg = false := hslice.2.2.2.1
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hslice.2.2.2.2.1
-  have hs0 : sampOf c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
-  have hr0 : rttOf c sg.stamps ack tv = none := by unfold rttOf; simp [hnadv]
+  have hs0 : sampOf (runsLaw laws) c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
+  have hr0 : rttOf (runsLaw laws) c sg.stamps ack tv = none := by unfold rttOf; simp [hnadv]
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   have hne_iss := peerFin_una_ne_iss_of_not_finWait1 hRows hslot hopen
@@ -778,7 +778,7 @@ theorem otherGoKeptJoinQuiet_kept : OtherGoKeptStepOf cookieKey deviceMtu @KeptJ
     (by rw [hu0]; have h := hreact; rw [hs0, hr0] at h; exact h) (by rw [hu0, hbts]; exact hstep)
   simp only [hu0] at hok hestR
   subst hbts
-  exact ⟨ce && ecnOn c, [], sampOf c sg.stamps ack tv, _, _, none,
+  exact ⟨ce && ecnOn c, [], sampOf (runsLaw laws) c sg.stamps ack tv, _, _, none,
     other_go_procOut_of_procRowOk (hloss := fun t y h => by
         have tailUna := (TcpLayerTopDataArriveOtherGoKeptFinWaitSync.ack_go_fin_una
           (laws := laws) env (by rw [hest]; exact Or.inl rfl) hgo hlift).2.1

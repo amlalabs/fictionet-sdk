@@ -999,6 +999,40 @@ fn a_fin_without_data_fits_the_smallest_path() {
     assert!(crate::common::pull(&mut a, &mut out, 4).is_none());
 }
 
+/// Segments of one octet fill the table of packets in flight, and then a full
+/// one goes. When the path MTU falls, the full one still goes again at once.
+#[test]
+fn a_full_packet_is_repaired_when_small_ones_filled_the_table() {
+    let places = 2;
+    let (mut a, _b) = open_pair(
+        false,
+        made_with_flight(16384, 1000, 2 * places),
+        made(16384, 900_000),
+        false,
+    );
+    a.rows[0].set_nagle(false);
+    let mut out = [0; 1600];
+    for at in 0..places as u64 {
+        crate::common::row_send(&mut a, 0, &[1]).unwrap();
+        assert_eq!(
+            crate::common::pull(&mut a, &mut out, 10 + at).unwrap().0,
+            20 + 1
+        );
+    }
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 20).unwrap();
+    assert_eq!(n, 20 + 1460);
+    let seq = seq_of(&out[..n]);
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(1000), seq),
+        Effect::Kept
+    );
+    let (n, _) = crate::common::pull(&mut a, &mut out, 21).expect("the full one goes again");
+    assert_eq!((n, seq_of(&out[..n])), (20 + 960, seq));
+    let (n, _) = crate::common::pull(&mut a, &mut out, 21).expect("and the rest of it");
+    assert_eq!((n, seq_of(&out[..n])), (20 + 500, seq + 960));
+}
+
 #[test]
 fn an_empty_flight_arena_keeps_fin_on_ordinary_retransmission_timing() {
     let (mut a, mut b) = open_pair(

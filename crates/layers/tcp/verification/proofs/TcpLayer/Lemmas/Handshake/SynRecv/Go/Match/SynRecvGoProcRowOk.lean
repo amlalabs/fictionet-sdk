@@ -719,7 +719,7 @@ theorem synRecv_go_procRowOk
     TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses state wf
       old_hold_floor old_persist_floor old_tw_only old_idle old_wake old_kam old_utm old_iff
       old_kaf old_os old_lh old_ps hlo hwnd hruns hroom hnot hseg hrst past hack
-      (fun _ => hfin0) hverd hrfin hnoKept hbytes hgo hrun old_cfg.2
+      (fun _ => hfin0) hverd hrfin hnoKept hbytes hgo hrun old_cfg.2 hclock
   have hntw : c'.state ≠ .TimeWait := by
     rcases k.live_state with h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hft' : HasFourTuple c'.state := by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> trivial

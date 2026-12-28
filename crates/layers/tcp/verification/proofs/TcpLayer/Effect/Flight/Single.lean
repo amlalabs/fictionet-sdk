@@ -29,7 +29,7 @@ inductive PacketRunSingleRun (start «end» : U64) : flight.PacketRun → Prop
       (sub_ok : «end» - start = ok packet_len)
       (min_ok : flight.SMALLEST_MSS = ok min_mss)
       (gt : ¬ packet_len ≤ min_mss) :
-      PacketRunSingleRun start «end» { start, «end», packet_len }
+      PacketRunSingleRun start «end» { start, «end», packet_len, sent_at := flight.RESENT }
 
 /-- The effect lemma of `PacketRun::single`, the only proof that unfolds it. -/
 theorem packet_run_single_effect (start «end» : U64) (out : flight.PacketRun) :

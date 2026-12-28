@@ -158,7 +158,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
       env.una_iss
   -- The receive's own reactions as the run makes them: its RTT sample, the first congestion
   -- record (the processed row's congestion state) and `cwndReduced` exactly on a cut.
-  set optRtt : Option Nat := TcpLayerTopDataGeneralGoRttInputs.rttOf
+  set optRtt : Option Nat := TcpLayerTopDataGeneralGoRttInputs.rttOf (runsLaw laws)
     ({ row with now := eff } : conn.Conn Bf Rn) sg.stamps ack tv
   set optCong : Option CongestionVars :=
     some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
@@ -169,7 +169,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
       (keptPeerFin c').toList
   -- The decision's RTT sample is the run's.
-  set samp := TcpLayerTopDataGeneralGoRttInputs.sampOf ({ row with now := eff } : conn.Conn Bf Rn)
+  set samp := TcpLayerTopDataGeneralGoRttInputs.sampOf (runsLaw laws) ({ row with now := eff } : conn.Conn Bf Rn)
     sg.stamps ack tv
   -- The decision (`TcpLayerOldSyn.processedRx`).
   let x : Rx := TcpLayerOldSyn.processedRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val
@@ -294,7 +294,8 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
   -- The sample is the echoed timestamp's, at an ACK past SND.UNA (RFC 7323 section 4.1):
   -- `synRecv_rtt_inputs`.
   have hrtt := TcpLayerTopDataGeneralGoRttInputs.synRecv_rtt_inputs (config := config) (key := key)
-    (arv := (arrOf srcA dstA segIn seg).arrival) hRows hslot hm1 env hseg hflags.1
+    (arv := (arrOf srcA dstA segIn seg).arrival) hRows hslot
+    ((hRowsPlus.2.records at_ row hslot).retry hft inc (by rw [hcs_nm]; simp)) hm1 env hseg hflags.1
     (fun y same taken => (keeps y same taken).stamps) hflags.2 hnetI hfits.1 hfits.2.1 hlift hle htv
     x rfl rfl rfl rfl
   have hsamp : ∀ sample, samp = some sample →
@@ -510,10 +511,12 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     (m := segIn.ip) (l' := l) (clock' := s.clock.val) hsr timedSlot hm1.butKarn env env.phase env.una_iss
     env.fin hshift hlo env.recv_win hruns hroomR hnotB hseg hflags.1 past hflags.2 hgv hrfin hnoKept
     F.text_fit hgoA hgen rfl hdata rfl rfl rfl rfl rfl rfl old_armed).2
+  have hnow_far : eff.val < seq.FAR.val := by
+    rw [F.eff_eq]; exact hRel.clock_inv.call_max_lt_far now
   have fields := TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_open_fields
     (l' := (l ++ procEv (slotRecordId at_ ({ row with now := eff } : conn.Conn Bf Rn)) inc.pair x segIn.ip :: (advRest (slotRecordId at_ ({ row with now := eff } : conn.Conn Bf Rn)) x.t optRtt optUrg optCong emitCwndRed []))) (nm' := slotRecordId at_ c') (c := ({ row with now := eff } : conn.Conn Bf Rn)) (x := x) (m := segIn.ip)
     (optRtt := optRtt) (optUrg := optUrg)
-    htrR hsr timedSlot hm1.butKarn readsC.synrecv_max readsC.syn_recv_fresh readsC.ecn_may_mark
+    htrR hnow_far hsr timedSlot hm1.butKarn readsC.synrecv_max readsC.syn_recv_fresh readsC.ecn_may_mark
     (TcpLayerTopHandshakeSynRecvGoOpen.synAckOwed_of_reads readsC hsr env.una_iss hiss_max) hrec.rto_sync env hshift hlo env.recv_win hruns hroomR hnotB hseg hflags.1
     past hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen rfl rfl rfl rfl rfl hcex hpostA.2.1 huna'
     (fun ack' hl' _ tv' htv' => by
@@ -529,7 +532,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
       hsr timedSlot old_hold_floor old_persist_floor
       old_tw_only ⟨d_min, d_ka, d_off⟩ (hNB.timers_wake_eq at_ row hslot) s_kam s_utm s_iff t_kaf
       t_os t_lh t_ps hlo env.recv_win hruns hroomR hnotB hseg hflags.1 past hflags.2
-      (fun _ => env.fin) hgv hrfin hnoKept F.text_fit hgoA hgen old_cfg.2
+      (fun _ => env.fin) hgv hrfin hnoKept F.text_fit hgoA hgen old_cfg.2 hnow_far
   have hecn := TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_ecn_hold_clock (c := ({ row with now := eff } : conn.Conn Bf Rn))
     (clk := s.clock) (clk' := s2.clock) hsr timedSlot env.fin hlo env.recv_win hruns hroomR hnotB
     hseg hflags.1 past hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen
@@ -575,7 +578,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
       exact Or.inl (TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf (c := ({ row with now := eff } : conn.Conn Bf Rn))
         (c' := c') (optRtt := optRtt) hm1 hft
         (TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem)
-        (by rw [kk.agreed]) (fun _ => UScalar.eq_of_val_eq hack_eq) rfl off cleared act adv cov))
+        (fun _ => UScalar.eq_of_val_eq hack_eq) rfl off cleared act adv cov))
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
     (s' := ({ ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }))

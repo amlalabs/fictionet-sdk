@@ -221,24 +221,22 @@ theorem lastSend_time (p : RtoProfile) (a : Agreed) (tr : List (Entry Msg)) (y :
 open TcpLayerTopCloseArriveAckSpec in
 /-- The sample `ackRttSample` selects is one the estimator takes (RFC 6298
 section 3: never retransmitted, and acknowledged no earlier than sent). -/
-theorem ackRttSample_eligible {B E : Type} (c : conn.Conn B E) (stamps : Option (U32 × U32))
-    (ack : U64) (tv : U32) {s : fictionet_core.rtt.TcpSample}
-    (h : ackRttSample c stamps ack tv = some s) : (RttProofs.sample s).Eligible := by
+theorem ackRttSample_eligible {B E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {c : conn.Conn B E} {stamps : Option (U32 × U32)} {una ack : U64} {tv : U32}
+    {s : fictionet_core.rtt.TcpSample}
+    (h : ackRttSample eR eM c stamps una ack tv = some s) : (RttProofs.sample s).Eligible := by
   unfold ackRttSample at h
   split at h
+  · rename_i own
+    cases h
+    exact ⟨ownSentAt_le eR eM own, Or.inl rfl⟩
   · split at h
-    · rename_i picked
-      obtain rfl := Option.some.inj h
-      exact ⟨picked, Or.inl rfl⟩
-    · cases h
-  · split at h
-    · split at h
+    · dsimp only at h
+      split at h
       · cases h
-      · dsimp only at h
-        split at h
-        · obtain rfl := Option.some.inj h
-          exact ⟨Nat.zero_le _, Or.inl rfl⟩
-        · cases h
+        exact ⟨Nat.zero_le _, Or.inl rfl⟩
+      · cases h
     · cases h
 
 #print axioms ackRttSample_eligible
@@ -261,9 +259,9 @@ theorem advancing_ack_rto_sync {B E : Type}
     (beforeEstablished : established inc.agreed inc.proto = true)
     (afterEstablished : established inc.agreed (inc.proto ++ [.received x]) = true)
     (reaction : ∀ e ∈ es2, ReactEntry e) (noSamples : ∀ e ∈ es2, e.isRtt = false)
-    (observation : AckRttObservation iR iM eR eM c stamps ack row.rtt valid)
-    (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
-    (native : optRtt = (ackRttSample c stamps ack tv).map
+    (observation : AckRttObservation iR iM eR eM c stamps c.incarnation.send.una ack row.rtt valid)
+    (clock : c.now.val < seq.FAR.val) (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
+    (native : optRtt = (ackRttSample eR eM c stamps c.incarnation.send.una ack tv).map
       fun s => s.acknowledged_at.val - s.sent_at.val)
     (config : c.rtt_config =
       { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64,
@@ -276,13 +274,13 @@ theorem advancing_ack_rto_sync {B E : Type}
       (rtoAfter tcpEndpointConfig.rto
         (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))).agreed
         (entries (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))).log)).estimate := by
-  have update := observation tv tsval
-  cases hs : ackRttSample c stamps ack tv with
+  have update := observation clock tv tsval
+  cases hs : ackRttSample eR eM c stamps c.incarnation.send.una ack tv with
   | none =>
     rw [hs] at native
     subst native
     exact TcpLayerTopDataGeneralGoHost.advancing_ack_rto_sync_without_sample (es := es2)
-      matched four beforeEstablished afterEstablished reaction noSamples observation tsval hs
+      matched four beforeEstablished afterEstablished reaction noSamples observation clock tsval hs
       contained
   | some sample =>
     rw [hs] at native update
@@ -309,7 +307,7 @@ theorem advancing_ack_rto_sync {B E : Type}
       establishedReceived rfl rfl (by dsimp; rw [config]; rfl)
       (by dsimp; rw [config]; rfl) (by dsimp; rw [config]; rfl)
       (by rw [keep]; exact contained) (by rw [keep]; exact (matched.rto_sync four).2.1)
-      (ackRttSample_eligible c stamps ack tv hs) rfl update horizon
+      (ackRttSample_eligible hs) rfl update horizon
     have sampleReact : ∀ e ∈ [Entry.rtt (Message := Msg) t r], ReactEntry e := by
       intro e he
       rw [List.mem_singleton] at he

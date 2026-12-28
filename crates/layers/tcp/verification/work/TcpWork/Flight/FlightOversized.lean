@@ -22,8 +22,8 @@ theorem flight.Flight.first_after.work {E : Type _}
   unfold flight.Flight.first_after
   have h := flight.Flight.first_after_loop_rounds_le coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst self.arena self.capacity self.head self.len self.tail
-    self.retry_at self.retry_end self.pending_packet_end self.fin_packet_len self.retry_fin
-    position 0#usize self.len
+    self.retry_at self.retry_end self.pending_packet_end self.fin_packet_len self.fin_resent
+    self.retry_fin position 0#usize self.len
   have h0 : (0#usize).val = 0 := by simp
   rw [h0, Nat.sub_zero] at h
   refine Bounded.mono (K := 1 + (Nat.log2 self.len.val + 1) * 5) ?_ (by omega)

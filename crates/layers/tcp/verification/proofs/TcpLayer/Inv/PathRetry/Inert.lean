@@ -1,4 +1,5 @@
 import TcpLayer.Inv.PathRetry.Frame
+import TcpLayer.Inv.PathRetry.InertEntries
 
 /-! # The path retry across segments that carry no position
 
@@ -23,39 +24,6 @@ namespace TcpLayerPathRetry
 
 variable {B E Message : Type}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-
-/-- Every segment of ours in `es` occupies no position or is an <RST>. -/
-def Inert (es : List (Entry Message)) : Prop :=
-  ∀ e ∈ es, ∀ z m, e = .sent z m → z.seg.segLen = 0 ∨ z.seg.header.flags.rst = true
-
-theorem Inert.of_unsent {es : List (Entry Message)} (unsent : ∀ e ∈ es, ∀ z m, e ≠ .sent z m) :
-    Inert es :=
-  fun e member z m same => (unsent e member z m same).elim
-
-theorem Inert.nil : Inert ([] : List (Entry Message)) := fun _ member => by cases member
-
-theorem Inert.append {es fs : List (Entry Message)} (first : Inert es) (second : Inert fs) :
-    Inert (es ++ fs) := by
-  intro e member
-  rcases List.mem_append.mp member with inFirst | inSecond
-  · exact first e inFirst
-  · exact second e inSecond
-
-/-- A segment that occupies no position or is an <RST> is no transmission of `y`. -/
-theorem not_stream_occupies {a : Agreed} {p : List Event} {z : Tx} {y : UInt32}
-    (inert : z.seg.segLen = 0 ∨ z.seg.header.flags.rst = true) :
-    (streamSend a p z.seg && occupies z.seg y) = false := by
-  rcases inert with empty | reset
-  · have none : occupies z.seg y = false := by
-      unfold occupies inRange32
-      rw [empty]
-      cases SerialArithmetic.distance SerialArithmetic.tcpBits z.seg.header.seq.toNat y.toNat <;> simp
-    rw [none, Bool.and_false]
-  · have none : streamSend a p z.seg = false := by
-      unfold streamSend
-      rw [reset]
-      rfl
-    rw [none, Bool.false_and]
 
 /-- Inert entries leave every last transmission as it was. -/
 theorem lastTxOf_append_inert (a : Agreed) (tr es : List (Entry Message)) (y : UInt32)
@@ -120,7 +88,7 @@ theorem ArmedAt.frame_inert {law : PoolProofs.Lawful eR eM} {before after : conn
     exact (armed.fin pending at_ (fin at_ sent) (una.trans low)).append_inert inside.le inert
 
 /-- The frame of `RowPathRetry` across inert entries: the table, the send
-positions and the MSS are kept, a FIN the new row has sent the old row had
+positions and the MSS are kept, the new row has sent the FIN the old row had
 sent, and every position from SND.UNA to SND.MAX is still outstanding in the
 new log. -/
 theorem RowPathRetry.inert_of_fin {law : PoolProofs.Lawful eR eM} {before after : conn.Conn B E}
@@ -128,7 +96,7 @@ theorem RowPathRetry.inert_of_fin {law : PoolProofs.Lawful eR eM} {before after 
     (retry : RowPathRetry law before agreed tr)
     (tracked : after.flight = before.flight)
     (una : after.send.una = before.send.una) (max : after.send.max = before.send.max)
-    (fin : ∀ at_ : U64, after.incarnation.send.fin = .Sent at_ →
+    (fin : ∀ at_ : U64, after.incarnation.send.fin = .Sent at_ ↔
       before.incarnation.send.fin = .Sent at_)
     (mss : after.agreed.send_mss = before.agreed.send_mss)
     (outstanding : ∀ pos : Nat, after.send.una.val ≤ pos → pos < after.send.max.val →
@@ -137,7 +105,7 @@ theorem RowPathRetry.inert_of_fin {law : PoolProofs.Lawful eR eM} {before after 
     (unconfirmed : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuConfirmed t n)) :
     RowPathRetry law after agreed (tr ++ es) := by
   refine ⟨⟨outstanding, ?_, ?_⟩, by rw [tracked]; exact retry.marked, ?_,
-    by rw [tracked, max]; exact retry.pending⟩
+    by rw [tracked, max]; exact retry.pending, retry.once.kept tracked una fin inert⟩
   · intro i pos indexed fromUna
     rw [tracked] at indexed ⊢
     rw [una] at fromUna
@@ -145,7 +113,7 @@ theorem RowPathRetry.inert_of_fin {law : PoolProofs.Lawful eR eM} {before after 
     rw [lastTxOf_append_inert agreed tr es _ inert]
     exact retry.history.dataLast i pos indexed fromUna low high
   · intro at_ sent low stored
-    have sent' := fin at_ sent
+    have sent' := (fin at_).mp sent
     rw [una] at low
     rw [tracked] at stored ⊢
     rw [lastTxOf_append_inert agreed tr es _ inert]
@@ -153,7 +121,8 @@ theorem RowPathRetry.inert_of_fin {law : PoolProofs.Lawful eR eM} {before after 
   · intro active
     rw [tracked] at active
     obtain ⟨j, limit, armed⟩ := retry.armed active
-    exact ⟨j, limit, armed.frame_inert tracked (by rw [una]) mss fin inert unconfirmed⟩
+    exact ⟨j, limit, armed.frame_inert tracked (by rw [una]) mss (fun at_ => (fin at_).mp) inert
+      unconfirmed⟩
 
 /-- The frame of `RowPathRetry` across inert entries: the table, the send
 positions, the sent FIN and the MSS are kept, and every position from
@@ -170,7 +139,7 @@ theorem RowPathRetry.inert {law : PoolProofs.Lawful eR eM} {before after : conn.
     (inert : Inert es)
     (unconfirmed : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuConfirmed t n)) :
     RowPathRetry law after agreed (tr ++ es) :=
-  retry.inert_of_fin tracked una max (fun _ sent => fin ▸ sent) mss outstanding inert unconfirmed
+  retry.inert_of_fin tracked una max (fun _ => by rw [fin]) mss outstanding inert unconfirmed
 
 /-- The frame of `RowPathRetry` across inert entries that leave the send
 state of the log as it was: the outstanding positions are the old ones. -/
@@ -179,7 +148,7 @@ theorem RowPathRetry.inert_snd {law : PoolProofs.Lawful eR eM} {before after : c
     (retry : RowPathRetry law before agreed tr)
     (tracked : after.flight = before.flight)
     (una : after.send.una = before.send.una) (max : after.send.max = before.send.max)
-    (fin : ∀ at_ : U64, after.incarnation.send.fin = .Sent at_ →
+    (fin : ∀ at_ : U64, after.incarnation.send.fin = .Sent at_ ↔
       before.incarnation.send.fin = .Sent at_)
     (mss : after.agreed.send_mss = before.agreed.send_mss)
     (snd : sndState agreed (proj (tr ++ es)) = sndState agreed (proj tr))

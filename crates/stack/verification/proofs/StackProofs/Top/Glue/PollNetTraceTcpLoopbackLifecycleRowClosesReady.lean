@@ -71,7 +71,7 @@ theorem AfterFin.serverBeforeFin (a : AfterFin server client serverPort clientPo
     LoopbackLastAckBeforeFin (loopbackServerCloseRow a.serverRow) where
   cold := loopback_server_close_cold_sound a.serverRow a.server.state a.server.cold
   sendRing := a.server.sendRing
-  emptyFlight := a.server.emptyFlight
+  flight := a.server.flight
   sackedEmpty := a.server.sackedEmpty
   issCycle := a.server.issCycle
   sendLimit := by

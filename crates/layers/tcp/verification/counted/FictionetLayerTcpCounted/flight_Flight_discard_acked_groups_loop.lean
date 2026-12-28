@@ -3,8 +3,8 @@ module
 public import FictionetLayerTcp.Groups.flight_Flight_discard_acked_groups_loop
 import all FictionetLayerTcp.Groups.flight_Flight_discard_acked_groups_loop
 public import FictionetLayerTcpCounted.flight_Flight_clear_groups
-public import FictionetLayerTcpCounted.flight_PacketRun_unpack
 public import FictionetLayerTcpCounted.flight_index
+public import FictionetLayerTcpCounted.flight_load
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,8 +25,7 @@ def flight.Flight.discard_acked_groups_loop
   if i2 > 1#usize
   then
     _root_.Counted.tick.{0}
-    let r ← _root_.Counted.lift (Slice.index_usize groups i1)
-    let pr ← flight.PacketRun.unpack r
+    let pr ← flight.load groups i1
     if pr.end <= una
     then
       let i3 ← flight.index i1 i 1#usize
@@ -59,7 +58,7 @@ theorem flight.Flight.discard_acked_groups_loop.up
   (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize) (una : Std.U64)
   (groups : Slice assemble.Run)  :
     Up (fictionet_layer_tcp.flight.Flight.discard_acked_groups_loop i i1 i2 una groups) (flight.Flight.discard_acked_groups_loop i i1 i2 una groups) := by
-  have := @fictionet_layer_tcp.Counted.flight.PacketRun.unpack.up
+  have := @fictionet_layer_tcp.Counted.flight.load.up
   have := @fictionet_layer_tcp.Counted.flight.index.up
   apply (up_iff_okThen _ _).mpr
   revert i1 i2
@@ -79,7 +78,7 @@ theorem flight.Flight.discard_acked_groups_loop.down
   (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize) (una : Std.U64)
   (groups : Slice assemble.Run)  :
     Down (fictionet_layer_tcp.flight.Flight.discard_acked_groups_loop i i1 i2 una groups) (flight.Flight.discard_acked_groups_loop i i1 i2 una groups) := by
-  have := @fictionet_layer_tcp.Counted.flight.PacketRun.unpack.down
+  have := @fictionet_layer_tcp.Counted.flight.load.down
   have := @fictionet_layer_tcp.Counted.flight.index.down
   apply (down_iff_okThen _ _).mpr
   revert i1 i2

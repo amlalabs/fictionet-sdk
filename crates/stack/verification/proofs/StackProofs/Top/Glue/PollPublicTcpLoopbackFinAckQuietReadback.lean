@@ -48,7 +48,7 @@ structure LoopbackFinQuietAckInput (row : LoopbackTcpRow) (window : U16 := 8185#
 no retransmission is armed, and the timeout is still positive. -/
 structure LoopbackFinAckSettled (before after : LoopbackTcpRow) : Prop where
   iss : after.incarnation.send.iss = before.incarnation.send.iss
-  flight : after.flight = before.flight
+  flight : RowFlightWf (runsLaw vecTcpStorageLaws) after
   sackedEmpty : after.sacked.len = 0#usize
   congestion : CongestionWf after.incarnation.congestion after.incarnation.cc.cubic
   rttConfig : after.incarnation.rtt_config = before.incarnation.rtt_config
@@ -236,6 +236,8 @@ private theorem client_fin_advance_readback (row out : LoopbackTcpRow) (seg : ar
       simp only [zero, bne_self_eq_false, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
     rw [same] at acknowledged
     exact ((Prod.mk.inj (Result.ok_injective acknowledged)).2).symm
+  have table := (TcpLayerArrive.advance_una_inner_preserves_planning_flight bRef bMut eRef eMut (x := input)
+    (FlightSlotWf.planning ready.flight.slot) (Nat.le_of_lt past) advanced (Nat.le_refl _) maxBound inner).bounds
   have retry : out.flight.retry_end = 0#u64 := by
     rw [sameFlight]
     exact before.retry
@@ -271,8 +273,9 @@ private theorem client_fin_advance_readback (row out : LoopbackTcpRow) (seg : ar
     now, idle.trans before.idle, last, reports, reset.trans before.reset, owner.1.trans before.owned, gen,
     positive, ackOwed.trans before.ackOwed, ackClock, persistClock, twClock, idleClock,
     keepAlive.trans before.keepAlive, (by rw [resend]; split <;> first | rfl | exact before.resend), warm, retry,
-    { iss, flight := sameFlight, sackedEmpty, congestion, rttConfig, rtt, retransmitTimer := disarm rfl before.noHold
-      rto := fun positive => loopback_rto_positive_of_ack_observation (observed past) positive
+    { iss, flight := table, sackedEmpty, congestion, rttConfig, rtt, retransmitTimer := disarm rfl before.noHold
+      rto := fun positive => loopback_rto_positive_of_ack_observation (observed past)
+        (by change row.now.val < _; rw [before.now, seq.FAR_val]; decide) positive
       early := rings.2, noFar := far, ecn, settings, cold }⟩
 
 /-- The checked native advancing/window/after-ACK calls recover the quiet

@@ -3,7 +3,7 @@ import Library
 
 /-! # `Flight::initialize_capacity`, the one place proofs read it
 
-Lazily reads `arena`'s slice length into `capacity` when `arena` is `some`, or
+Lazily sets `capacity` to half of `arena`'s slice length, two runs for a group, when `arena` is `some`, or
 returns `self` unchanged when `arena` is `none`.
 
 `flight_initialize_capacity_effect` states a run as `InitializeCapacityRun`.
@@ -23,11 +23,12 @@ inductive InitializeCapacityRun {E : Type _}
   /-- No arena: returns `self` unchanged. -/
   | no_arena (is_none : self.arena = none) :
       InitializeCapacityRun eR self self
-  /-- Arena present: sets `capacity` to `Slice.len s`. -/
-  | with_arena {arena : E} {s : Slice assemble.Run}
+  /-- Arena present: sets `capacity` to half of `Slice.len s`. -/
+  | with_arena {arena : E} {s : Slice assemble.Run} {half : Usize}
       (is_some : self.arena = some arena)
-      (as_ref_ok : eR.as_ref arena = ok s) :
-      InitializeCapacityRun eR self { self with capacity := Slice.len s }
+      (as_ref_ok : eR.as_ref arena = ok s)
+      (half_ok : Slice.len s / 2#usize = ok half) :
+      InitializeCapacityRun eR self { self with capacity := half }
 
 /-- The effect lemma of `Flight::initialize_capacity`, the only proof that unfolds it. -/
 theorem flight_initialize_capacity_effect {E : Type _}
@@ -47,13 +48,15 @@ theorem flight_initialize_capacity_effect {E : Type _}
     | some arena =>
       simp only [ha] at h
       obtain ⟨s, href, h⟩ := Library.bind_ok_inv h
+      obtain ⟨half, hhalf, h⟩ := Library.bind_ok_inv h
       cases Library.ok_inj h
-      simpa [ha] using InitializeCapacityRun.with_arena ha href
+      simpa [ha] using InitializeCapacityRun.with_arena ha href hhalf
   · intro run
     unfold flight.Flight.initialize_capacity
     match run with
     | .no_arena (is_none := ha) => simp only [ha]
-    | .with_arena (is_some := ha) (as_ref_ok := href) => simp only [ha, href, bind_ok]
+    | .with_arena (is_some := ha) (as_ref_ok := href) (half_ok := hhalf) =>
+      simp only [ha, href, bind_ok, hhalf]
 
 /-- Resolves capacity before a flight-table write when it still has its initial marker. -/
 abbrev ensureFlightCapacity {E : Type _}

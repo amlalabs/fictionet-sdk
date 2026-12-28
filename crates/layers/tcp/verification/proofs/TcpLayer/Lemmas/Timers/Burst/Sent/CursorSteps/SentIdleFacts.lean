@@ -755,8 +755,8 @@ theorem sent_halfOpen_retrans {B E : Type}
         obtain rfl := ok_inj his
         exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨s2_st, s2_op, s2_fin, s2_rt⟩ := h2 idle_run
-    have h3_op_rt : ∀ {a b : conn.Conn B E} {d e : U64} {rf : Bool},
-        TcpEffect.SentEndRun iR iM eR eM a built.plan built.header rf b d e →
+    have h3_op_rt : ∀ {a b : conn.Conn B E} {d e : U64} {rf again : Bool},
+        TcpEffect.SentEndRun iR iM eR eM a built.plan built.header rf again b d e →
         a.incarnation.state = c.incarnation.state → a.incarnation.send.fin = c.incarnation.send.fin →
         b.incarnation.opened = a.incarnation.opened ∧
         TcpEffect.resendLimits b.incarnation.retrans = TcpEffect.resendLimits a.incarnation.retrans ∧
@@ -764,7 +764,7 @@ theorem sent_halfOpen_retrans {B E : Type}
           b.incarnation.state = .SynReceived ∧ b.incarnation.send.fin = .None) ∧
         (b.incarnation.state = .SynReceived → b.incarnation.send.fin = .None →
           a.incarnation.state = .SynReceived ∧ a.incarnation.send.fin = .None) := by
-      intro a b d e rf hr hast hafin
+      intro a b d e rf again hr hast hafin
       cases hr with
       | plain _ _ => exact ⟨rfl, rfl, fun hs hf => ⟨hs, hf⟩, fun hs hf => ⟨hs, hf⟩⟩
       | syn_only _ _ _ _ _ => exact ⟨rfl, rfl, fun hs hf => ⟨hs, hf⟩, fun hs hf => ⟨hs, hf⟩⟩

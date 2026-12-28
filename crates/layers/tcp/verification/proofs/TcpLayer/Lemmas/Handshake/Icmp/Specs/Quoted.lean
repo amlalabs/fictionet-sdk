@@ -294,12 +294,11 @@ theorem icmp_path_repair_origin {B E : Type}
     {before : conn.Conn B E} {after : flight.Flight E}
     (flightWf : TcpLayerTopInv.FlightWf law before.flight
       before.send.iss.val before.send.una.val before.send.max.val textBound)
-    (maxInRange : before.send.max.val < seq.LIMIT.val)
     (run : flight.Flight.begin_retry eR eM before.flight before.send.una before.send.max
       before.incarnation.agreed.send_mss (TcpEffect.icmpRetryFin before) = ok after) :
     IcmpPathRepairOrigin law before after := by
-  obtain ⟨priorGroups, stoppedOrActive⟩ := TcpLayerFlight.flight_begin_retry_origin flightWf maxInRange run
-  refine ⟨priorGroups, ?_, ?_⟩
+  obtain ⟨priorGroups, stoppedOrActive⟩ := TcpLayerFlight.flight_begin_retry_origin flightWf run
+  refine ⟨TcpLayerFlight.groupAt_of_run priorGroups, ?_, ?_⟩
   · intro active
     rcases stoppedOrActive with ⟨cancelled, _⟩ | ⟨start, stop, _⟩
     · exact (active cancelled).elim
@@ -370,7 +369,7 @@ theorem FlightAtWireCut.after_advancing_ack {B E : Type}
     {trace : List (TcpProtoSpec.Entry Msg)}
     {packet : TcpProtoSpec.Rx} {mark : TcpProtoSpec.RecvMore}
     (history : FlightAtWireCut law row inc.agreed trace) (flightWf : RowFlightWf law row)
-    (maxInRange : row.send.max.val ≤ seq.LIMIT.val) (advances : row.send.una.val < ack.val)
+    (advances : row.send.una.val < ack.val)
     (native : arrive.Conn.advance_una_inner bR bM eR eM row ack stamps eceBlock = ok after)
     (matched : RowMatchesInc deviceMtu bufferLaw law calls recordId after inc)
     (receive : entries inc.log = trace ++ [.received packet mark])
@@ -379,7 +378,7 @@ theorem FlightAtWireCut.after_advancing_ack {B E : Type}
     FlightAtWireCut law after inc.agreed (trace ++ [.received packet mark]) := by
   have post := TcpLayerArrive.advance_una_inner_flight_post bR bM eR eM row after ack stamps eceBlock native
   obtain ⟨_, _, _, _, flightAck, _⟩ := post.updates
-  have origin := TcpLayerFlight.flight_acknowledge_origin flightWf maxInRange flightAck
+  have origin := TcpLayerFlight.flight_acknowledge_origin flightWf flightAck
   have priorUna {pos : Nat} (latest : after.send.una.val ≤ pos) : row.send.una.val ≤ pos := by
     rw [post.una] at latest
     exact advances.le.trans latest
@@ -394,7 +393,7 @@ theorem FlightAtWireCut.after_advancing_ack {B E : Type}
   · intro i pos indexed current
     dsimp only
     intro low high
-    obtain ⟨old, oldIndex, sameGroup⟩ := origin.groups i indexed
+    obtain ⟨old, oldIndex, sameGroup⟩ := TcpLayerFlight.groupAt_of_run origin.groups i indexed
     rw [sameGroup] at low high ⊢
     rw [TcpProtoSpec.lastTxOf_snoc]
     exact history.dataLast old pos oldIndex (priorUna current) low high
@@ -403,63 +402,6 @@ theorem FlightAtWireCut.after_advancing_ack {B E : Type}
     have oldFin : row.send.fin = .Sent at_ := post.fin.symm.trans lastFin
     rw [TcpProtoSpec.lastTxOf_snoc]
     exact history.finLast at_ oldFin (priorUna current) stored
-
-/-- Recording the actual packet preserves last-wire evidence for retained
-groups and extends the evidence over its newly transmitted payload. -/
-theorem FlightAtWireCut.record_data {B E Message : Type}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E} {after : flight.Flight E}
-    {agreed : TcpProtoSpec.Agreed} {trace : List (TcpProtoSpec.Entry Message)}
-    {start finish packetLen : Nat} {packet : TcpProtoSpec.Tx} {mark : TcpProtoSpec.SendMore}
-    (history : FlightAtWireCut law row agreed trace)
-    (recorded : TcpLayerFlight.FlightRecordPost law row.flight after start finish packetLen)
-    (beforeStart : ∀ i, i < row.flight.len.val → (TcpLayerTopInv.flightGroupAt law row.flight i).2.1 ≤ start)
-    (wireSend : TcpProtoSpec.streamSend agreed (TcpProtoSpec.proj trace) packet.seg = true)
-    (unchanged : ∀ pos : Nat, row.send.una.val ≤ pos → pos < start →
-      TcpProtoSpec.occupies packet.seg (UInt32.ofNat pos) = false)
-    (occupied : ∀ pos : Nat, start ≤ pos → pos < finish →
-      TcpProtoSpec.occupies packet.seg (UInt32.ofNat pos) = true)
-    (packetBytes : packetLen + flightDataHeaderLen agreed ≤ packet.bytes.length) :
-    FlightDataHistory law after row.send.una.val agreed (trace ++ [.sent packet mark]) := by
-  intro i pos indexed fromUna
-  dsimp only
-  intro low high
-  have prior {k : Nat} (oldIndex : k < row.flight.len.val)
-      (lower : (TcpLayerTopInv.flightGroupAt law row.flight k).1 ≤ pos)
-      (higher : pos < (TcpLayerTopInv.flightGroupAt law row.flight k).2.1)
-      (sameLength : (TcpLayerTopInv.flightGroupAt law after i).2.2 =
-        (TcpLayerTopInv.flightGroupAt law row.flight k).2.2) :
-      ∃ latest, TcpProtoSpec.lastTxOf agreed (trace ++ [TcpProtoSpec.Entry.sent packet mark])
-          (UInt32.ofNat pos) = some latest ∧
-        (TcpLayerTopInv.flightGroupAt law after i).2.2 +
-          flightDataHeaderLen agreed ≤ latest.bytes.length := by
-    obtain ⟨latest, last, length⟩ := history.dataLast k pos oldIndex fromUna lower higher
-    have oldPosition := higher.trans_le (beforeStart k oldIndex)
-    refine ⟨latest, ?_, by rwa [sameLength]⟩
-    rw [TcpProtoSpec.lastTxOf_snoc]
-    dsimp only
-    simpa only [unchanged pos fromUna oldPosition, Bool.and_false, Bool.false_eq_true, ↓reduceIte] using last
-  have newlySent (fromStart : start ≤ pos) (beforeFinish : pos < finish)
-      (sameLength : (TcpLayerTopInv.flightGroupAt law after i).2.2 = packetLen) :
-      ∃ latest, TcpProtoSpec.lastTxOf agreed (trace ++ [TcpProtoSpec.Entry.sent packet mark])
-          (UInt32.ofNat pos) = some latest ∧
-        (TcpLayerTopInv.flightGroupAt law after i).2.2 +
-          flightDataHeaderLen agreed ≤ latest.bytes.length := by
-    refine ⟨packet, ?_, by rwa [sameLength]⟩
-    rw [TcpProtoSpec.lastTxOf_snoc]
-    dsimp only
-    rw [wireSend, occupied pos fromStart beforeFinish]
-    rfl
-  rcases recorded.group_origin i indexed with
-    ⟨old, oldIndex, trimmed, sameEnd, sameLength⟩ |
-    ⟨old, oldIndex, sameStart, endsAtStart, endsAtFinish, sameLength, size⟩ | direct
-  · exact prior oldIndex (trimmed.trans low) (sameEnd ▸ high) sameLength
-  · by_cases before : pos < start
-    · exact prior oldIndex (sameStart ▸ low) (endsAtStart ▸ before) sameLength
-    · exact newlySent (Nat.le_of_not_gt before) (endsAtFinish ▸ high) size
-  · rw [direct] at low high
-    exact newlySent low high (congrArg (fun group : Nat × Nat × Nat => group.2.2) direct)
 
 /-- Replacing a transmitted packet updates the wire predecessor of bytes in
 that transmission. A retained prefix or suffix keeps its own last packet. -/
@@ -516,7 +458,7 @@ theorem FlightAtWireCut.path_retry_data {B E Message : Type}
     (packetBytes : plan.text.val + flightDataHeaderLen agreed ≤ packet.bytes.length) :
     FlightDataHistory law after row.send.una.val agreed (trace ++ [.sent packet mark]) := by
   have origin :=
-    TcpLayerFlight.sent_path_retry_packet_origin wf maxInRange (by omega) noResend chosen positive sent
+    TcpLayerFlight.sent_path_retry_packet_origin wf maxInRange noResend chosen positive sent
   obtain ⟨_, _, afterUna, _, _, withinMax, _⟩ := TcpLayerFlight.plan_path_retry_some_pure chosen
   refine history.replace_packet_data origin wireSend ?_ (by omega)
   intro i pos present fromUna low high
@@ -539,28 +481,6 @@ theorem FlightAtWireCut.path_retry_data {B E Message : Type}
         exact oldEnd.trans_le (textBound.trans finAfterText)
     have onWire := isData.trans_le coversData
     simp only [isData, onWire, and_true]
-
-/-- Recording FIN binds the stored length to the wire packet at its own
-sequence position, including when the packet also carried data. -/
-theorem flight_record_fin_wire_history {E Message : Type}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {before after : flight.Flight E} {packetLen at_ : U64} {repair : Bool}
-    {agreed : TcpProtoSpec.Agreed} {trace : List (TcpProtoSpec.Entry Message)}
-    {packet : TcpProtoSpec.Tx} {mark : TcpProtoSpec.SendMore}
-    (recorded : flight.Flight.record_fin eR eM before packetLen repair = ok after)
-    (configured : after.capacity ≠ 0#usize)
-    (wireSend : TcpProtoSpec.streamSend agreed (TcpProtoSpec.proj trace) packet.seg = true)
-    (occupied : TcpProtoSpec.occupies packet.seg (UInt32.ofNat at_.val) = true)
-    (packetBytes : packetLen.val = packet.bytes.length) :
-    TcpProtoSpec.lastTxOf agreed (trace ++ [TcpProtoSpec.Entry.sent packet mark])
-      (UInt32.ofNat at_.val) = some packet ∧ after.fin_packet_len.val = packet.bytes.length := by
-  have fin := TcpLayerFlight.flight_record_fin_history recorded configured
-  refine ⟨?_, by rw [fin.packetLength]; exact packetBytes⟩
-  rw [TcpProtoSpec.lastTxOf_snoc]
-  dsimp only
-  rw [wireSend, occupied]
-  rfl
 
 theorem IcmpPathRepairOrigin.data_cut {B E Message : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}

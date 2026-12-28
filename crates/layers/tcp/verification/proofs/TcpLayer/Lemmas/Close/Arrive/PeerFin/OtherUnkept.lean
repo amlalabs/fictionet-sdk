@@ -104,7 +104,7 @@ theorem kept_of_other_fin {net : TcpProtoSpec.Network}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment)
     (hv1 : rxVerd c arv.segment ≠ .rejectSendAck) (hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
@@ -128,7 +128,7 @@ theorem kept_of_other_fin {net : TcpProtoSpec.Network}
         rxVerd c arv.segment = .accept ∧ c'.recv.fin = true ∧
         (established inc.agreed
           (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
-            (sampOf c sg.stamps ack tv))]) ||
+            (sampOf (runsLaw laws) c sg.stamps ack tv))]) ||
           ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true))
     (hunt : ¬ (c'.recv.fin = false ∧
       (¬ TcpLayerArrive.KeptFin c ∨ TcpLayerTopDataGeneralGoTakesText.NoTextAtNext c arv.segment))) :
@@ -136,7 +136,7 @@ theorem kept_of_other_fin {net : TcpProtoSpec.Network}
   by_contra hnk
   have hft : HasFourTuple c.state := TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hst
   have hst3 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 := by
-    have hcwf := hrec.2.1.recv_fin_state.1
+    have hcwf := hrec.records.2.1.recv_fin_state.1
     cases hs : c.state <;> simp only [IsOpenDataState, hs] at hst
     · exact Or.inl rfl
     · exact Or.inr (Or.inl rfl)
@@ -144,7 +144,7 @@ theorem kept_of_other_fin {net : TcpProtoSpec.Network}
     · exact absurd ⟨hs, hcwf hs⟩ hcw
   have hfresh : c.recv.fin = false :=
     TcpLayerTopDataGeneralGoTakesText.takesText_recv_fin hRows hslot hmatch0
-      hrec.2.1.recv_fin_state hst3
+      hrec.records.2.1.recv_fin_state hst3
   have htaken : c'.recv.fin = true := by
     cases h : c'.recv.fin
     · exact absurd ⟨h, Or.inl hnk⟩ hunt
@@ -216,7 +216,7 @@ theorem taken_of_kept {net : TcpProtoSpec.Network}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment)
     (hv1 : rxVerd c arv.segment ≠ .rejectSendAck) (hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
@@ -241,7 +241,7 @@ theorem taken_of_kept {net : TcpProtoSpec.Network}
     c'.recv.fin = true := by
   have hft : HasFourTuple c.state := TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hst
   have hst3 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 := by
-    have hcwf := hrec.2.1.recv_fin_state.1
+    have hcwf := hrec.records.2.1.recv_fin_state.1
     cases hs : c.state <;> simp only [IsOpenDataState, hs] at hst
     · exact Or.inl rfl
     · exact Or.inr (Or.inl rfl)
@@ -249,7 +249,7 @@ theorem taken_of_kept {net : TcpProtoSpec.Network}
     · exact absurd ⟨hs, hcwf hs⟩ hcw
   have hfresh : c.recv.fin = false :=
     TcpLayerTopDataGeneralGoTakesText.takesText_recv_fin hRows hslot hmatch0
-      hrec.2.1.recv_fin_state hst3
+      hrec.records.2.1.recv_fin_state hst3
   cases hcf : c'.recv.fin
   swap
   · rfl
@@ -342,7 +342,7 @@ theorem other_fin_empty {net : TcpProtoSpec.Network}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment)
     (hv1 : rxVerd c arv.segment ≠ .rejectSendAck) (hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
@@ -366,7 +366,7 @@ theorem other_fin_empty {net : TcpProtoSpec.Network}
         rxVerd c arv.segment = .accept ∧ c'.recv.fin = true ∧
         (established inc.agreed
           (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
-            (sampOf c sg.stamps ack tv))]) ||
+            (sampOf (runsLaw laws) c sg.stamps ack tv))]) ||
           ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true))
     (hunt : ¬ (c'.recv.fin = false ∧
       (¬ TcpLayerArrive.KeptFin c ∨ TcpLayerTopDataGeneralGoTakesText.NoTextAtNext c arv.segment)))
@@ -384,7 +384,7 @@ theorem other_fin_empty {net : TcpProtoSpec.Network}
       hrun hcw hkept hunt
   have hft : HasFourTuple c.state := TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hst
   have hst3 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 := by
-    have hcwf := hrec.2.1.recv_fin_state.1
+    have hcwf := hrec.records.2.1.recv_fin_state.1
     cases hs : c.state <;> simp only [IsOpenDataState, hs] at hst
     · exact Or.inl rfl
     · exact Or.inr (Or.inl rfl)
@@ -392,7 +392,7 @@ theorem other_fin_empty {net : TcpProtoSpec.Network}
     · exact absurd ⟨hs, hcwf hs⟩ hcw
   have hfresh : c.recv.fin = false :=
     TcpLayerTopDataGeneralGoTakesText.takesText_recv_fin hRows hslot hmatch0
-      hrec.2.1.recv_fin_state hst3
+      hrec.records.2.1.recv_fin_state hst3
   have hkf1 : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1
   have hkf2 : c.recv_cold.early_fin.val < c.recv.edge.val := hkept.2
   have hverdG : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c arv.segment :=

@@ -45,7 +45,7 @@ def arrive.Conn.syn_acked
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
       { self with incarnation := { self.incarnation with rtt := t } }
-      seg.stamps self.incarnation.send.una
+      seg.stamps self.incarnation.send.iss self.incarnation.send.una
   let i ← lift (self1.incarnation.cold_mask ||| conn.COLD_IW)
   let self2 ←
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst

@@ -1,6 +1,6 @@
 import TcpLayer.Effect.RowKept.Walk
 import TcpLayer.Effect.Arrive.SampleKarn
-import TcpLayer.Effect.RowKept.Arrive.ObserveRtt
+import TcpLayer.Effect.RowKept.Arrive.SampleSent
 
 /-! # `arrive::Conn::sample_karn` keeps its row (`RowKept`)
 

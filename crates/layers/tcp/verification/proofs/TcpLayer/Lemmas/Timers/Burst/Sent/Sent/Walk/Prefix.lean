@@ -477,7 +477,7 @@ theorem sent_walk_prefix_karn {B E : Type}
         if built.plan.seq.val < c.incarnation.send.max.val then
           { c.incarnation.karn with active := false }
         else if c.incarnation.karn.active = false then
-          { seq := end1, sent_at := now, active := true }
+          { c.incarnation.karn with seq := end1, sent_at := now, active := true }
         else c.incarnation.karn
       else c.incarnation.karn)
     (_hs1_cong : ResentCongKeep c self1)
@@ -531,7 +531,7 @@ theorem sent_walk_prefix_karn {B E : Type}
     have hs2_facts := sent_idle_facts iR iM eR eM c0 self1 self2 built now idle resendFacts.row hidle_iff hs2
     obtain ⟨hs2_eq, hs2_ka, hs2_idle, hs2_lka⟩ := hs2_facts
     -- Step 3: sequence bounds and the actual FIN write
-    have hs3_facts := sent_end_facts iR iM eR eM c self2 self3 built dataEnd end1 _
+    have hs3_facts := sent_end_facts iR iM eR eM c self2 self3 built dataEnd end1 _ _
       (by rw [hs2_eq, hs1_eq]) (by rw [hs2_eq, hs1_eq]) (by rw [hs2_eq, hs1_eq]) hend_run
     obtain ⟨hs3_eq, hs3_st, hs3_reopen, hend1_v, hend1_ne, hs3_established, hs3_fin⟩ := hs3_facts
     -- Step 4: `sent_karn`
@@ -544,7 +544,7 @@ theorem sent_walk_prefix_karn {B E : Type}
           if built.plan.seq.val < c.incarnation.send.max.val then
             { c.incarnation.karn with active := false }
           else if c.incarnation.karn.active = false then
-            { seq := end1, sent_at := now, active := true }
+            { c.incarnation.karn with seq := end1, sent_at := now, active := true }
           else c.incarnation.karn
         else c.incarnation.karn := by
       have hk3 : self3.incarnation.karn = c.incarnation.karn := by rw [hs3_eq, hs2_eq, hs1_eq]

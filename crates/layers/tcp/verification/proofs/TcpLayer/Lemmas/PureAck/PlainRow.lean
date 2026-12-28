@@ -189,9 +189,9 @@ private theorem next_val {iss next : U64} (run : iss + 1#u64 = ok next) :
   exact this.2.1
 
 private theorem edge_kept {x y : conn.Conn B E} {issNext ack : U64} {buf : ring.Ring B}
-    {acknowledged : Bool × flight.Flight E} (next : x.send.iss + 1#u64 = ok issNext)
-    (run : AdvanceUnaHandshake iR iM eR eM (advanceUnaFlight x acknowledged) issNext ack buf y) :
-    Kept x y ∧ y.flight = acknowledged.2 ∧ y.congestion = x.congestion ∧ IwAfter x ack y ∧
+    (next : x.send.iss + 1#u64 = ok issNext)
+    (run : AdvanceUnaHandshake iR iM eR eM x issNext ack buf y) :
+    Kept x y ∧ y.flight = x.flight ∧ y.congestion = x.congestion ∧ IwAfter x ack y ∧
     (∀ bits : Nat, bits &&& conn.COLD_IW.val = 0 →
       y.cold_mask.val &&& bits = x.cold_mask.val &&& bits) := by
   have value := next_val next
@@ -231,11 +231,11 @@ private theorem congestion_kept {x y z : conn.Conn B E} {ack acked : U64}
     · exact absurd mask cold
     · cases echo
   | fast _ _ sample fast _ =>
-    obtain ⟨pass, r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ sample
+    obtain ⟨pass, r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ _ sample
     rw [sampled, TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery] at fast
     exact absurd (calm.symm.trans fast) (by intro h; cases h)
   | open_ack _ _ sample _ _ =>
-    obtain ⟨_, _, _, row⟩ := sample_from_ack_changes iR iM eR eM _ _ _ _ sample
+    obtain ⟨_, _, _, row⟩ := sample_from_ack_changes iR iM eR eM _ _ _ _ _ sample
     rw [row]
     exact ⟨(by kept_rfl), rfl, rfl⟩
 
@@ -254,27 +254,29 @@ private theorem advanced_kept {x z : conn.Conn B E} {ack : U64}
     Kept x z ∧ IwAfter x ack z ∧ (x.flight.retry_end = 0#u64 → z.flight = x.flight) := by
   have middle {y y2 : conn.Conn B E} {issNext acked : U64} {buf : ring.Ring B}
       {acknowledged : Bool × flight.Flight E} (next : x.send.iss + 1#u64 = ok issNext)
-      (table : flight.Flight.acknowledge eR eM x.flight ack = ok acknowledged)
-      (edge : AdvanceUnaHandshake iR iM eR eM (advanceUnaFlight x acknowledged) issNext ack buf y)
-      (cong : AdvanceUnaCongestion iR iM eR eM x y ack acked none false y2) :
-      Kept x y2 ∧ IwAfter x ack y2 ∧ (x.flight.retry_end = 0#u64 → y2.flight = x.flight) := by
+      (edge : AdvanceUnaHandshake iR iM eR eM x issNext ack buf y)
+      (cong : AdvanceUnaCongestion iR iM eR eM x y ack acked none false y2)
+      (table : flight.Flight.acknowledge eR eM y2.flight ack = ok acknowledged) :
+      Kept x y2 ∧ IwAfter x ack y2 ∧
+        (x.flight.retry_end = 0#u64 → acknowledged.2 = x.flight) := by
     obtain ⟨kept, tracked, same, iw, bits⟩ := edge_kept iR iM eR eM next edge
     have clear : y.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8 := by
       apply UScalar.eq_of_val_eq
       rw [UScalar.val_and, bits _ (by rw [conn.COLD_RX_eq, conn.COLD_LIMITED_eq, conn.COLD_IW_eq]; decide)]
       exact congrArg UScalar.val mask
     obtain ⟨kept2, tracked2, mask2⟩ := congestion_kept iR iM eR eM cong clear (by rw [same]; exact calm)
+    have same := tracked2.trans tracked
     exact ⟨kept.trans kept2, iw.of_mask mask2, fun idle =>
-      tracked2.trans (tracked.trans (flight_kept_idle eR eM idle table))⟩
+      (flight_kept_idle eR eM (by rw [same]; exact idle) table).trans same⟩
   cases (advance_una_inner_effect iR iM eR eM x ack none false z).mp run with
-  | all_acked next _ _ _ _ table edge cong _ timer =>
-    obtain ⟨kept, iw, tracked⟩ := middle next table edge cong
+  | all_acked next _ _ _ _ edge cong table _ timer =>
+    obtain ⟨kept, iw, tracked⟩ := middle next edge cong table
     cases timer with
     | set set =>
       obtain ⟨k, f, m⟩ := timer_kept iR iM eR eM set
       exact ⟨kept.trans { k with }, iw.of_mask m, fun idle => f.trans (tracked idle)⟩
-  | in_flight next _ _ _ _ table edge cong _ _ timer =>
-    obtain ⟨kept, iw, tracked⟩ := middle next table edge cong
+  | in_flight next _ _ _ _ edge cong table _ _ timer =>
+    obtain ⟨kept, iw, tracked⟩ := middle next edge cong table
     cases timer with
     | set set =>
       obtain ⟨k, f, m⟩ := timer_kept iR iM eR eM set

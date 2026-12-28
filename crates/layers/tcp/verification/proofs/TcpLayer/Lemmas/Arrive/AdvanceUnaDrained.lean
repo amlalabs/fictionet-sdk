@@ -20,18 +20,11 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-private theorem sample_keeps_ring {row sampled : conn.Conn B E} {ack : U64} {stamps : Option (U32 × U32)}
-    (run : arrive.Conn.sample_from_ack iR iM eR eM row stamps ack = ok sampled) :
+private theorem sample_keeps_ring {row sampled : conn.Conn B E} {una ack : U64} {stamps : Option (U32 × U32)}
+    (run : arrive.Conn.sample_from_ack iR iM eR eM row stamps una ack = ok sampled) :
     sampled.send_buffer = row.send_buffer := by
-  cases (sample_from_ack_effect iR iM eR eM row sampled stamps ack).mp run with
-  | echoed _ _ _ _ sample =>
-    obtain ⟨_, _, _, rfl⟩ := sample_changes iR iM eR eM _ _ _ _ sample
-    dsimp only [TcpEffect.sampled, TcpEffect.rounded]; split <;> rfl
-  | unechoed _ _ _ _ => rfl
-  | timed _ _ _ sample =>
-    obtain ⟨_, _, _, rfl⟩ := sample_karn_changes iR iM eR eM _ _ _ sample
-    dsimp only [TcpEffect.sampled, TcpEffect.rounded]; split <;> rfl
-  | untimed _ _ _ => rfl
+  obtain ⟨_, _, _, e⟩ := sample_from_ack_changes iR iM eR eM row sampled stamps una ack run
+  rw [e]
 
 private theorem timer_keeps_ring {row after : conn.Conn B E} {at_ : U64}
     (run : conn.Conn.set_retransmit iR iM eR eM row at_ = ok after) : after.send_buffer = row.send_buffer := by
@@ -55,7 +48,7 @@ private theorem congestion_keeps_ring {row entered after : conn.Conn B E} {ack a
     · exact absurd mask cold
     · cases echo
   | fast _ _ sample fast _ =>
-    obtain ⟨pass, r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ sample
+    obtain ⟨pass, r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ _ sample
     rw [sampled, TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery] at fast
     exact absurd fast nonFast
   | @open_ack sampledRow _ _ _ sample _ _ =>
@@ -68,8 +61,8 @@ private theorem ring_of_run {row after : conn.Conn B E} {ack : U64} {stamps : Op
     (mask : row.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8)
     (nonFast : row.incarnation.congestion.recovery ≠ .Fast) :
     ∃ acked, AdvanceUnaBuffer iR iM row acked after.send_buffer := by
-  have kept {issNext acked : U64} {buf : ring.Ring B} {entered next : conn.Conn B E} {flightResult : Bool × flight.Flight E}
-      (edge : AdvanceUnaHandshake iR iM eR eM (advanceUnaFlight row flightResult) issNext ack buf entered)
+  have kept {issNext acked : U64} {buf : ring.Ring B} {entered next : conn.Conn B E}
+      (edge : AdvanceUnaHandshake iR iM eR eM row issNext ack buf entered)
       (cong : AdvanceUnaCongestion iR iM eR eM row entered ack acked stamps false next) : next.send_buffer = buf := by
     obtain ⟨bits, recovery⟩ := handshake_preserves_hot_inputs iR iM eR eM edge
     have clear : entered.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8 := by
@@ -78,12 +71,12 @@ private theorem ring_of_run {row after : conn.Conn B E} {ack : U64} {stamps : Op
       exact congrArg UScalar.val mask
     exact (congestion_keeps_ring iR iM eR eM cong clear (by rwa [recovery])).trans (edge_gives_ring iR iM eR eM edge)
   cases (advance_una_inner_effect iR iM eR eM row ack stamps false after).mp run with
-  | all_acked _ _ _ _ buffer _ edge cong _ timer =>
+  | all_acked _ _ _ _ buffer edge cong _ _ timer =>
     have same := kept edge cong
     cases timer with
     | set set =>
       exact ⟨_, Eq.mpr (congrArg (AdvanceUnaBuffer iR iM row _) ((timer_keeps_ring iR iM eR eM set).trans same)) buffer⟩
-  | in_flight _ _ _ _ buffer _ edge cong _ _ timer =>
+  | in_flight _ _ _ _ buffer edge cong _ _ _ timer =>
     have same := kept edge cong
     cases timer with
     | set set =>
@@ -130,9 +123,8 @@ theorem advance_una_inner_hot_iw_cleared {row after : conn.Conn B E} {ack : U64}
     obtain ⟨actual, native, sum⟩ := Library.ok_of_spec (U64.add_spec (x := row.incarnation.send.iss) (y := 1#u64) room)
     rw [Result.ok_injective (add.symm.trans native)]
     exact sum
-  have cleared {issNext acked : U64} {buf : ring.Ring B} {entered next : conn.Conn B E}
-      {flightResult : Bool × flight.Flight E} (iss : row.incarnation.send.iss + 1#u64 = ok issNext)
-      (edge : AdvanceUnaHandshake iR iM eR eM (advanceUnaFlight row flightResult) issNext ack buf entered)
+  have cleared {issNext acked : U64} {buf : ring.Ring B} {entered next : conn.Conn B E} (iss : row.incarnation.send.iss + 1#u64 = ok issNext)
+      (edge : AdvanceUnaHandshake iR iM eR eM row issNext ack buf entered)
       (cong : AdvanceUnaCongestion iR iM eR eM row entered ack acked stamps false next) :
       next.incarnation.cold_mask.val &&& conn.COLD_IW.val = 0 := by
     obtain ⟨bits, recovery⟩ := handshake_preserves_hot_inputs iR iM eR eM edge
@@ -158,13 +150,13 @@ theorem advance_una_inner_hot_iw_cleared {row after : conn.Conn B E} {ack : U64}
         rw [same] at past
         omega
   cases (advance_una_inner_effect iR iM eR eM row ack stamps false after).mp run with
-  | all_acked iss _ _ _ _ _ edge cong _ timer =>
+  | all_acked iss _ _ _ _ edge cong _ _ timer =>
     have clear := cleared iss edge cong
     cases timer with
     | set set =>
       rw [(timer_preserves_hot_fields iR iM eR eM set).1]
       exact clear
-  | in_flight iss _ _ _ _ _ edge cong _ _ timer =>
+  | in_flight iss _ _ _ _ edge cong _ _ _ timer =>
     have clear := cleared iss edge cong
     cases timer with
     | set set =>

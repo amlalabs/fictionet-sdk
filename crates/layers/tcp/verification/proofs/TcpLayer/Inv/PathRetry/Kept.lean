@@ -63,7 +63,9 @@ theorem RowPathRetry.frame_idle {B E : Type}
   ⟨flightAtWireCut_frame retry.history tracked una max fin silent,
     by rw [tracked]; exact retry.marked,
     fun active => by rw [tracked] at active; exact (active idle).elim,
-    by rw [tracked, max]; exact retry.pending⟩
+    by rw [tracked, max]; exact retry.pending,
+    retry.once.kept tracked una (fun _ => by rw [show after.send.fin = before.send.fin from fin])
+      (.of_unsent (unsent_of_silent silent))⟩
 
 /-- `RowRetry.of_silent_one` for a step that may change the MSS when no retry
 is armed (a path-MTU report that arms none). -/
@@ -133,49 +135,13 @@ theorem RowRetry.of_received {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)
       rw [List.mem_singleton.mp member] at same
       cases same)
 
-/-- `RowPathRetry.inert` for a step that may queue a FIN: every FIN the new row
-has sent the old row had sent. -/
-theorem RowPathRetry.inert_fin {B E : Type}
-    {eR' : core.convert.AsRef E (Slice assemble.Run)} {eM' : core.convert.AsMut E (Slice assemble.Run)}
-    {law : PoolProofs.Lawful eR' eM'} {before after : conn.Conn B E}
-    {agreed : Agreed} {tr es : List (Entry Msg)}
-    (retry : RowPathRetry law before agreed tr)
-    (tracked : after.flight = before.flight)
-    (una : after.send.una = before.send.una) (max : after.send.max = before.send.max)
-    (fin : ∀ at_ : U64, after.incarnation.send.fin = .Sent at_ →
-      before.incarnation.send.fin = .Sent at_)
-    (mss : after.agreed.send_mss = before.agreed.send_mss)
-    (outstanding : ∀ pos : Nat, after.send.una.val ≤ pos → pos < after.send.max.val →
-      TcpProtoSpec.outstanding (sndState agreed (proj (tr ++ es))) (UInt32.ofNat pos) = true)
-    (inert : Inert es)
-    (unconfirmed : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuConfirmed t n)) :
-    RowPathRetry law after agreed (tr ++ es) := by
-  refine ⟨⟨outstanding, ?_, ?_⟩, by rw [tracked]; exact retry.marked, ?_,
-    by rw [tracked, max]; exact retry.pending⟩
-  · intro i pos indexed fromUna
-    rw [tracked] at indexed ⊢
-    rw [una] at fromUna
-    intro group low high
-    rw [lastTxOf_append_inert agreed tr es _ inert]
-    exact retry.history.dataLast i pos indexed fromUna low high
-  · intro at_ sent low stored
-    have earlier := fin at_ sent
-    rw [una] at low
-    rw [tracked] at stored ⊢
-    rw [lastTxOf_append_inert agreed tr es _ inert]
-    exact retry.history.finLast at_ earlier low stored
-  · intro active
-    rw [tracked] at active
-    obtain ⟨j, limit, armed⟩ := retry.armed active
-    exact ⟨j, limit, armed.frame_inert tracked (by rw [una]) mss fin inert unconfirmed⟩
-
 /-- `RowRetry.of_inert_snd` for a step that may queue a FIN (CLOSE). -/
 theorem RowRetry.of_inert_snd_fin {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)}
     {inc inc' : Inc Msg} {es : List (Entry Msg)}
     (retry : RowRetry lwE row (init ++ [inc]))
     (tracked : row'.flight = row.flight)
     (una : row'.send.una = row.send.una) (max : row'.send.max = row.send.max)
-    (fin : ∀ at_ : U64, row'.incarnation.send.fin = .Sent at_ →
+    (fin : ∀ at_ : U64, row'.incarnation.send.fin = .Sent at_ ↔
       row.incarnation.send.fin = .Sent at_)
     (mss : row'.agreed.send_mss = row.agreed.send_mss)
     (state : HasFourTuple row'.state → HasFourTuple row.state)
@@ -196,7 +162,7 @@ theorem RowRetry.of_inert_snd_fin {row row' : conn.Conn Bf Rn} {init : List (Inc
     rw [max] at high
     exact old.history.outstanding pos low high
   rw [agreed, log]
-  exact old.inert_fin tracked una max fin mss out inert unconfirmed
+  exact old.inert_of_fin tracked una max fin mss out inert unconfirmed
 
 /-- `RowPathRetry.inert` for a table with no retry armed: the MSS may change. -/
 theorem RowPathRetry.inert_idle {B E : Type}
@@ -214,7 +180,8 @@ theorem RowPathRetry.inert_idle {B E : Type}
     RowPathRetry law after agreed (tr ++ es) := by
   refine ⟨⟨outstanding, ?_, ?_⟩, by rw [tracked]; exact retry.marked,
     fun active => by rw [tracked] at active; exact (active idle).elim,
-    by rw [tracked, max]; exact retry.pending⟩
+    by rw [tracked, max]; exact retry.pending,
+    retry.once.kept tracked una (fun _ => by rw [show after.send.fin = before.send.fin from fin]) inert⟩
   · intro i pos indexed fromUna
     rw [tracked] at indexed ⊢
     rw [una] at fromUna

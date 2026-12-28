@@ -143,14 +143,14 @@ theorem open_go_retry {net : TcpProtoSpec.Network}
   rw [agreed, log] at outstanding ⊢
   by_cases adv : c.send.una.val < ack.val
   · obtain ⟨pending, run⟩ := advanced adv
-    have origin := TcpLayerFlight.flight_acknowledge_origin henv.flight.planning.bounds
-      (le_of_lt henv.max_lim) run
+    have origin := TcpLayerFlight.flight_acknowledge_origin henv.flight.planning.bounds run
     rw [← flight'] at origin
     have history := TcpLayerPathRetry.FlightAtWireCut.of_acknowledge old.history origin unaUp
       (fun at_ sent => fin' ▸ sent) outstanding unsent
     exact old.after_ack history origin
       (fun retryFin => TcpLayerPathRetry.acknowledge_retry_fin run (by rw [← flight']; exact retryFin))
-      unaUp (by rw [max']) mss' (fun at_ sent => fin' ▸ sent) unsent unconfirmed
+      unaUp (by rw [max']) mss' (fun _ => by rw [show c'.send.fin = c.send.fin from fin']) unsent
+      unconfirmed
   · have tracked : c'.flight = c.flight := flight'.trans (kept adv)
     have una : c'.send.una = c.send.una := by rw [una']; simp only [adv, ↓reduceIte]
     exact old.quiet tracked una max' fin' mss' outstanding unsent unconfirmed

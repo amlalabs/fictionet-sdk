@@ -68,7 +68,8 @@ theorem LoopbackTcpEchoFirstTwoClose.released_server_last_ack_before_fin
   refine {
     cold := released_server_cold_sound two.receiver two.received.state arrival.cold
     sendRing := ?_
-    emptyFlight := ?_
+    flight := RowFlightWf.of_frame ack.flight arrival.flight two.readback.iss two.received.sendUna
+      two.received.sendMax (congrArg (fun ring => ring.len) two.received.sendRing)
     sackedEmpty := ?_
     issCycle := ?_
     sendLimit := ?_
@@ -88,9 +89,6 @@ theorem LoopbackTcpEchoFirstTwoClose.released_server_last_ack_before_fin
   · change RingWf _ two.receiver.send_buffer
     rw [two.received.sendRing]
     exact ack.sendRing
-  · change ∀ iss una top text, FlightWf _ two.receiver.flight iss una top text
-    rw [arrival.flight]
-    exact ack.emptyFlight
   · change two.receiver.sacked.len = 0#usize
     rw [arrival.sacked]
     exact ack.sackedEmpty

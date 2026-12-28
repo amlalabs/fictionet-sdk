@@ -680,7 +680,7 @@ def OpenGoRowRecords (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U
     SlotSome mem s at_ c → IsCloseOrOpenState c.state →
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
-    RowRecords deviceMtu (runsLaw laws) c inc →
+    LiveRecords deviceMtu (runsLaw laws) c inc →
     -- at the clock's last value the retransmission timer of a row with data in flight or a
     -- deferred first handoff is stopped: every finite deadline is reached at `seq.FAR` and the
     -- arrival's tick fired it, re-arming at `now.saturating_add(rto) = seq.FAR`

@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.flight_PacketRun
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
-public import FictionetLayerTcp.Groups.flight_Flight_record_packet
+public import FictionetLayerTcp.Groups.flight_Flight_append_group
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,15 +28,27 @@ def flight.Flight.record
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : flight.Flight E) (start : Std.U64) («end» : Std.U64)
-  (una : Std.U64) :
+  (una : Std.U64) (sent_at : Std.U64) :
   Result (flight.Flight E)
   := do
-  let packet_len ← lift (core.num.U64.saturating_sub «end» start)
-  let i ← flight.SMALLEST_MSS
-  if packet_len > i
+  let i ← «end» - start
+  if self.tail.end = start
   then
-    flight.Flight.record_packet coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self start «end» una packet_len
-  else ok self
+    if self.tail.packet_len = i
+    then
+      if self.tail.sent_at = sent_at
+      then ok { self with tail := { self.tail with «end» } }
+      else
+        flight.Flight.append_group coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self
+          { start, «end», packet_len := i, sent_at } una
+    else
+      flight.Flight.append_group coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+        { start, «end», packet_len := i, sent_at } una
+  else
+    flight.Flight.append_group coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+      { start, «end», packet_len := i, sent_at } una
 
 end fictionet_layer_tcp

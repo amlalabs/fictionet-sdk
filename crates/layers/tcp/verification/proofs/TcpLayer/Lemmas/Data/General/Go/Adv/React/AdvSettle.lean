@@ -247,7 +247,8 @@ theorem adv_settle {B E : Type}
     (w_karn_covered : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       c.karn.seq.val ≤ ack.val)
     (w_rtt_native : ∀ tv : U32, conn.Conn.tx_tsval iR iM eR eM c = ok tv →
-      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
+      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample eR eM c sg.stamps
+          c.incarnation.send.una ack tv).map
         fun sample => sample.acknowledged_at.val - sample.sent_at.val) :
     c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       ∃ r, optRtt = some r := by
@@ -259,8 +260,7 @@ theorem adv_settle {B E : Type}
     rw [← hst]; exact htime _ (List.mem_of_getElem? hent)
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec iR iM eR eM c
   have hsome := w_rtt_native tv htv
-  simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hact_k, hcov, hsent, and_self,
-    ↓reduceIte, Option.map_some] at hsome
+  rw [TcpLayerTopCloseArriveAckSpec.ackRttSample_of_karn _ _ hact_k hcov hsent, Option.map_some] at hsome
   exact ⟨_, hsome⟩
 
 end SliceOut

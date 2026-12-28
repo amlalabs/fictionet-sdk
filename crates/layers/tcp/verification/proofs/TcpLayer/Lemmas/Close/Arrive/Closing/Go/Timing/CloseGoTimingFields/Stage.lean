@@ -145,7 +145,7 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
             c.timers.retransmit.val ≤ r.timers.retransmit.val))) ∧
       (c.send.iss.val < c.send.una.val → c.send.una.val < ack.val →
         TcpLayerTopCloseArriveAckSyncSpec.AckAdvancingKarn c r ack ∧
-        TcpLayerTopCloseArriveAckSpec.AckRttObservation iR iM eR eM c sg.stamps ack r.rtt
+        TcpLayerTopCloseArriveAckSpec.AckRttObservation iR iM eR eM c sg.stamps c.incarnation.send.una ack r.rtt
           env.rtt_valid) ∧
       (c.send.una.val < ack.val →
         TcpLayerTopCloseArriveAckSyncSpec.AckAdvancingTimers c r ack) ∧

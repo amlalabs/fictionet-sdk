@@ -12,7 +12,7 @@ use fictionet_interface_streams::tcp::{
 };
 use fictionet_layer_tcp::{
     Algorithm, Arenas, Bound, Config, Conn, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Sack,
-    Stamps, State, Syns, Tcp, addresses_of, layout, runs_for, wire,
+    Stamps, State, Syns, Tcp, addresses_of, flight_runs_for, layout, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
@@ -47,10 +47,15 @@ pub const F_ECE: u8 = 0x40;
 pub const F_CWR: u8 = 0x80;
 
 pub fn made(bytes: usize, seed: u32) -> Host {
-    made_rows(1, bytes, seed)
+    made_with(1, bytes, seed, Some(flight_runs_for(bytes)))
 }
 
+/// A host whose rows keep no table of the packets in flight.
 pub fn made_rows(connections: usize, bytes: usize, seed: u32) -> Host {
+    made_with(connections, bytes, seed, None)
+}
+
+fn made_with(connections: usize, bytes: usize, seed: u32, flight_runs: Option<usize>) -> Host {
     let config = Config {
         connections,
         receive_bytes: bytes,
@@ -62,12 +67,16 @@ pub fn made_rows(connections: usize, bytes: usize, seed: u32) -> Host {
     let need = layout(&config);
     let rows = (0..need.rows)
         .map(|_| {
-            Conn::closed(
-                vec![0; need.receive_bytes],
-                vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.early],
-                vec![Run::EMPTY; need.runs],
-            )
+            let rx = vec![0; need.receive_bytes];
+            let tx = vec![0; need.send_bytes];
+            let early = vec![Run::EMPTY; need.early];
+            let sacked = vec![Run::EMPTY; need.runs];
+            match flight_runs {
+                Some(runs) => {
+                    Conn::closed_with_flight(rx, tx, early, sacked, vec![Run::EMPTY; runs])
+                }
+                None => Conn::closed(rx, tx, early, sacked),
+            }
         })
         .collect();
     let arenas = Arenas {

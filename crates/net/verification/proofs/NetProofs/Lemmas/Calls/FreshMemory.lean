@@ -39,9 +39,9 @@ theorem closed_row_on (cfg : fictionet_layer_tcp.memory.Config) (runs : Usize) :
     ∃ row, closedRow cfg runs = ok row ∧ OnFresh cfg row :=
   TcpEffect.closed_with_flight_on _ _ _ _ _ _ _ _ _
 
-/-- A new row: its table of boundaries has one for each 17 octets of the send buffer, and two more. -/
+/-- A new row: its table of boundaries has two for each 17 octets of the send buffer, and four more. -/
 def NewTcpRow (cfg : fictionet_layer_tcp.memory.Config) (row : VecTcpRow) : Prop :=
-  ∃ runs : Usize, runs.val = cfg.send_bytes.val / 17 + 2 ∧ closedRow cfg runs = ok row
+  ∃ runs : Usize, runs.val = 2 * (cfg.send_bytes.val / 17 + 2) ∧ closedRow cfg runs = ok row
 
 theorem NewTcpRow.on {cfg : fictionet_layer_tcp.memory.Config} {row : VecTcpRow} (new : NewTcpRow cfg row) :
     OnFresh cfg row := by

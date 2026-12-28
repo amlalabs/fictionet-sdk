@@ -90,8 +90,6 @@ structure LoopbackEchoClientReplyBeforeAck (row : LoopbackTcpRow) : Prop where
   recvFin : row.incarnation.recv.fin = false
   agreedEcn : row.incarnation.agreed.ecn = .Off
   twAtFar : row.incarnation.tw_at_far = false
-  emptyFlight : ∀ iss una top text,
-    FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una top text
   generation : row.generation = 2#u64
   first : row.incarnation.send.una.val ≤ row.incarnation.send.iss.val + 1
   cwndFloor : 1460 ≤ row.incarnation.congestion.cwnd.val
@@ -114,8 +112,7 @@ structure LoopbackEchoClientAgainFields (row : LoopbackTcpRow) : Prop where
 structure LoopbackEchoClientFinFields (row : LoopbackTcpRow) : Prop where
   cold : ColdMaskSound row
   sendRing : RingWf (bufLaw vecTcpStorageLaws) row.send_buffer
-  emptyFlight : ∀ iss una top text,
-    FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una top text
+  flight : RowFlightWf (runsLaw vecTcpStorageLaws) row
   sackedEmpty : row.sacked.len = 0#usize
   issCycle : seq.CYCLE.val ≤ row.incarnation.send.iss.val
   congestion : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic

@@ -87,16 +87,16 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
       (x.congestion.mss.val ≤ x.congestion.ssthresh.val →
         d.congestion.mss.val ≤ d.congestion.ssthresh.val) := by
   unfold arrive.Conn.advance_una_inner at h
-  obtain ⟨⟨f, fa⟩, hfa, h⟩ := bind_ok_inv h
+  rw [TcpEffect.sending_fin_at_eq, bind_ok] at h
   obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
   obtain ⟨ts, hts, h⟩ := bind_ok_inv h
   obtain ⟨te, hte, h⟩ := bind_ok_inv h
   obtain ⟨acked, hacked, h⟩ := bind_ok_inv h
   -- the octets `advance_una_cold` is told the ACK covers
-  have hfav : fa.val = TcpLayerTopDataGeneralGoAckBuf.finAt x := by
+  have hfav : (TcpEffect.sendingFinAt x.incarnation.send.fin).val =
+      TcpLayerTopDataGeneralGoAckBuf.finAt x := by
     unfold TcpLayerTopDataGeneralGoAckBuf.finAt
-    cases hk : x.incarnation.send.fin <;> rw [hk] at hfa <;>
-      exact congrArg UScalar.val (Prod.mk.inj (ok_inj hfa)).2.symm
+    cases x.incarnation.send.fin <;> rfl
   have hi1v : i1.val = x.send.iss.val + 1 := by
     rw [TcpLayerCongestion.add_ok_val hi1]; rfl
   have htsv : ts.val = max x.send.una.val (x.send.iss.val + 1) := by
@@ -105,8 +105,6 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
     unfold textStart
     rw [TcpLayerCongestion.sub0_val hacked, TcpEffect.min64_val hte, htsv, hfav]
   simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
@@ -156,6 +154,8 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
       rw [hy1.2.2.2.1] at hz
       exact absurd hf (quiet_of_mask_clear hrx' hz).2.1
   obtain ⟨hp1, hq1, hr1, epoch1, threshold1⟩ := h1
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   have retime {before after : conn.Conn B E} {at_ : U64}
       (run : conn.Conn.set_retransmit iR iM eR eM before at_ = ok after)
       (prior : LossFrame x1 before) : LossFrame x1 after :=

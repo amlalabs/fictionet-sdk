@@ -58,7 +58,7 @@ Total, named-projection Aeneas `*_spec` lemmas for the sub-helpers invoked by
 (`Established`, `FinWait1`, `FinWait2`, `CloseWait`, `Closing`, `LastAck`):
 1. `record_window_spec`, `update_window_spec`
 2. `ingest_sack_blocks_total_spec` (via `assemble.Runs.add` totality + `TcpLayerSackInv.ingest_sack_inv`)
-3. `sample_total_spec`, `sample_karn_total_spec`, `sample_from_ack_total_spec` (via `RttProofs.tcp_observe_spec`)
+3. `sample_total_spec`, `sample_sent_total_spec` (via `RttProofs.tcp_observe_spec`)
 4. `handle_ece_total_spec` (via `TcpLayerSackEcn.handle_ece_rfc` + `TcpLayerArrive.handle_ece_frame`)
 -/
 
@@ -163,106 +163,107 @@ theorem ep_round_ack_total (c : conn.Conn B E) (ack : U64) :
   unfold arrive.Conn.ep_round_ack
   exact ep_round_check_total iR iM eR eM c _
 
-/-! ## 3. Total `sample`, `sample_karn`, and `sample_from_ack` -/
+/-! ## 3. Total `sample` and `sample_sent` -/
 
 /-- An RTT observation at or after its send moves the estimator, records the
-minimum sample and answers the sample (HyStart++ counts it in `sample_from_ack`). -/
+minimum sample and SND.MAX, and answers the sample (HyStart++ counts it in
+`sample_from_ack`). -/
 theorem observe_rtt_ok (c : conn.Conn B E) (obs : fictionet_core.rtt.TcpSample)
     (t : fictionet_core.rtt.Tcp) (hle : obs.sent_at.val ≤ obs.acknowledged_at.val)
     (ht : fictionet_core.rtt.Tcp.observe c.incarnation.rtt_config c.incarnation.rtt obs = ok t) :
     ∃ m e : U64, arrive.Conn.observe_rtt iR iM eR eM c obs =
-      ok (e, { c with incarnation.rtt := t, incarnation.min_rtt_sample := some m }) ∧
+      ok (e, { c with
+        incarnation.rtt := t, incarnation.min_rtt_sample := some m,
+        incarnation.karn.measured := c.incarnation.send.max }) ∧
       e.val = obs.acknowledged_at.val - obs.sent_at.val := by
   obtain ⟨e, he, hev⟩ := ok_of_spec (UScalar.sub_spec (x := obs.acknowledged_at) (y := obs.sent_at) hle)
   exact ⟨TcpEffect.leastSample c.incarnation.min_rtt_sample e, e,
     (TcpEffect.observe_rtt_effect iR iM eR eM c _ obs e).mpr (.run he ht), hev.1⟩
 
+/-- An observation at or after its send leaves a bounded estimator, that of the specification,
+and answers the elapsed time. -/
+theorem observe_rtt_total (c : conn.Conn B E) (obs : fictionet_core.rtt.TcpSample)
+    (hle : obs.sent_at.val ≤ obs.acknowledged_at.val)
+    (hvalid : (RttProofs.config c.incarnation.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.incarnation.rtt).Bounded) :
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (k e : U64),
+      arrive.Conn.observe_rtt iR iM eR eM c obs =
+        ok (e, { c with
+          incarnation.rtt := rtt', incarnation.min_rtt_sample := m, incarnation.karn.measured := k }) ∧
+      (RttProofs.tcp rtt').Bounded ∧
+      RttProofs.tcp rtt' = RttSpec.FiniteTcp.observe ⟨RttProofs.config c.incarnation.rtt_config, hvalid⟩
+        (RttProofs.tcp c.incarnation.rtt) (RttProofs.sample obs) ∧
+      e.val = obs.acknowledged_at.val - obs.sent_at.val := by
+  obtain ⟨rtt', run, observed⟩ := ok_of_spec
+    (RttProofs.tcp_observe_spec c.incarnation.rtt_config c.incarnation.rtt obs hvalid hbound)
+  have representable : (RttProofs.sample obs).Representable := by
+    simp only [RttProofs.sample, RttSpec.Tcp.Sample.Representable, RttSpec.clockLimit]
+    constructor <;> scalar_tac
+  obtain ⟨m, e, ran, elapsed⟩ := observe_rtt_ok iR iM eR eM c obs rtt' hle run
+  refine ⟨rtt', some m, _, e, ran, ?_, observed, elapsed⟩
+  rw [observed]
+  exact RttSpec.FiniteTcp.observe_bounded ⟨RttProofs.config c.incarnation.rtt_config, hvalid⟩
+    (RttProofs.tcp c.incarnation.rtt) (RttProofs.sample obs) hbound representable
+
 theorem sample_total_spec (c : conn.Conn B E) (echo : U32)
     (hvalid : (RttProofs.config c.incarnation.rtt_config).Valid)
     (hbound : (RttProofs.tcp c.incarnation.rtt).Bounded) :
-    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (e : U64), arrive.Conn.sample iR iM eR eM c echo =
-        ok (e, { c with incarnation.rtt := rtt', incarnation.min_rtt_sample := m }) ∧
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (k e : U64),
+      arrive.Conn.sample iR iM eR eM c echo =
+        ok (e, { c with
+          incarnation.rtt := rtt', incarnation.min_rtt_sample := m, incarnation.karn.measured := k }) ∧
       (RttProofs.tcp rtt').Bounded ∧
       (∀ tv : U32, conn.Conn.tx_tsval iR iM eR eM c = ok tv →
         let r := core.num.U32.wrapping_sub tv echo
-        (r.val ≥ 2147483648 → rtt' = c.incarnation.rtt ∧ e = congestion.NO_RTT) ∧
+        (r.val ≥ 2147483648 → rtt' = c.incarnation.rtt) ∧
         (r.val < 2147483648 →
           RttProofs.tcp rtt' = RttSpec.FiniteTcp.observe ⟨RttProofs.config c.incarnation.rtt_config, hvalid⟩
             (RttProofs.tcp c.incarnation.rtt)
             (RttProofs.sample
               { sent_at := 0#u64, acknowledged_at := core.convert.num.FromU64U32.from r,
-                retransmitted := false, timestamp_disambiguated := true }) ∧
-          e.val = r.val)) := by
+                retransmitted := false, timestamp_disambiguated := true }))) := by
   obtain ⟨tv, htv, _⟩ := tx_tsval_spec iR iM eR eM c
-  set r := core.num.U32.wrapping_sub tv echo
-  by_cases hge : r >= 2147483648#u32
-  · have hgev : (core.num.U32.wrapping_sub tv echo).val ≥ 2147483648 := hge
-    dsimp only [r] at hge
-    exact ⟨c.incarnation.rtt, c.incarnation.min_rtt_sample, congestion.NO_RTT,
-      (TcpEffect.sample_effect iR iM eR eM c c echo _).mpr (.rejected htv hge), hbound,
-      fun tv0 htv0 => by
-        rw [htv] at htv0; obtain rfl := Result.ok_injective htv0
-        exact ⟨fun _ => ⟨rfl, rfl⟩, fun hlt => by omega⟩⟩
-  · have hltv : (core.num.U32.wrapping_sub tv echo).val < 2147483648 := by
-      have : ¬ (r.val ≥ 2147483648) := hge; dsimp only [r] at this; omega
-    let obs : fictionet_core.rtt.TcpSample := TcpEffect.echoSample tv echo
-    obtain ⟨rtt', hrtt', hrtt'_eq⟩ := ok_of_spec
-      (RttProofs.tcp_observe_spec c.incarnation.rtt_config c.incarnation.rtt obs hvalid hbound)
-    have hrep : (RttProofs.sample obs).Representable := by
-      simp only [obs, TcpEffect.echoSample, RttProofs.sample, RttSpec.Tcp.Sample.Representable,
-        RttSpec.clockLimit]
-      constructor <;> scalar_tac
-    have hbound' : (RttProofs.tcp rtt').Bounded := by
-      rw [hrtt'_eq]
-      exact RttSpec.FiniteTcp.observe_bounded ⟨RttProofs.config c.incarnation.rtt_config, hvalid⟩
-        (RttProofs.tcp c.incarnation.rtt) (RttProofs.sample obs) hbound hrep
-    obtain ⟨m, e, hm, hev⟩ := observe_rtt_ok iR iM eR eM c obs rtt'
-      (by simp [obs, TcpEffect.echoSample]) hrtt'
-    exact ⟨rtt', some m, e,
-      (TcpEffect.sample_effect iR iM eR eM c _ echo e).mpr (.observed htv hltv hm), hbound',
-      fun tv0 htv0 => by
-        rw [htv] at htv0; obtain rfl := Result.ok_injective htv0
-        refine ⟨fun h => by omega, fun _ => ⟨hrtt'_eq, ?_⟩⟩
-        rw [hev]; simp [obs, TcpEffect.echoSample]⟩
+  by_cases old : core.num.U32.wrapping_sub tv echo >= 2147483648#u32
+  · have oldVal : (core.num.U32.wrapping_sub tv echo).val ≥ 2147483648 := old
+    refine ⟨c.incarnation.rtt, c.incarnation.min_rtt_sample, c.incarnation.karn.measured, _,
+      (TcpEffect.sample_effect iR iM eR eM c c echo _).mpr (.rejected htv old), hbound, ?_⟩
+    intro tv' htv'
+    obtain rfl := Result.ok_injective (htv.symm.trans htv')
+    exact ⟨fun _ => rfl, fun young => by omega⟩
+  · have young : (core.num.U32.wrapping_sub tv echo).val < 2147483648 := Nat.lt_of_not_le old
+    obtain ⟨rtt', m, k, e, run, bounded, observed, -⟩ := observe_rtt_total iR iM eR eM c
+      (TcpEffect.echoSample tv echo) (Nat.zero_le _) hvalid hbound
+    refine ⟨rtt', m, k, e, (TcpEffect.sample_effect iR iM eR eM c _ echo e).mpr (.observed htv young run),
+      bounded, ?_⟩
+    intro tv' htv'
+    obtain rfl := Result.ok_injective (htv.symm.trans htv')
+    exact ⟨fun old => by omega, fun _ => observed⟩
 
-theorem sample_karn_total_spec (c : conn.Conn B E)
+/-- The sample of a segment that went once, at `sentAt`: none while the clock reads before
+then. -/
+theorem sample_sent_total_spec (c : conn.Conn B E) (sentAt : U64)
     (hvalid : (RttProofs.config c.incarnation.rtt_config).Valid)
     (hbound : (RttProofs.tcp c.incarnation.rtt).Bounded) :
-    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (e : U64), arrive.Conn.sample_karn iR iM eR eM c =
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (k e : U64),
+      arrive.Conn.sample_sent iR iM eR eM c sentAt =
         ok (e, { c with
-          incarnation.rtt := rtt', incarnation.min_rtt_sample := m,
-          incarnation.karn := { c.incarnation.karn with active := false } }) ∧
+          incarnation.rtt := rtt', incarnation.min_rtt_sample := m, incarnation.karn.measured := k }) ∧
       (RttProofs.tcp rtt').Bounded ∧
-      (c.now.val < c.incarnation.karn.sent_at.val → rtt' = c.incarnation.rtt ∧ e = congestion.NO_RTT) ∧
-      (c.incarnation.karn.sent_at.val ≤ c.now.val →
+      (c.now.val < sentAt.val → rtt' = c.incarnation.rtt ∧ e = congestion.NO_RTT) ∧
+      (sentAt.val ≤ c.now.val →
         RttProofs.tcp rtt' = RttSpec.FiniteTcp.observe ⟨RttProofs.config c.incarnation.rtt_config, hvalid⟩
-          (RttProofs.tcp c.incarnation.rtt)
-          (RttProofs.sample
-            { sent_at := c.incarnation.karn.sent_at, acknowledged_at := c.now,
-              retransmitted := false, timestamp_disambiguated := false }) ∧
-        e.val = c.now.val - c.incarnation.karn.sent_at.val) := by
-  by_cases hlt : c.now < c.incarnation.karn.sent_at
-  · have hltv : c.now.val < c.incarnation.karn.sent_at.val := hlt
-    exact ⟨c.incarnation.rtt, c.incarnation.min_rtt_sample, congestion.NO_RTT,
-      (TcpEffect.sample_karn_effect iR iM eR eM c _ _).mpr (.early hlt), hbound, fun _ => ⟨rfl, rfl⟩,
-      fun h => by omega⟩
-  · have hgev : c.incarnation.karn.sent_at.val ≤ c.now.val := by
-      have : ¬ (c.now.val < c.incarnation.karn.sent_at.val) := hlt; omega
-    let obs : fictionet_core.rtt.TcpSample := TcpEffect.karnSample c
-    obtain ⟨rtt', hrtt', hrtt'_eq⟩ := ok_of_spec
-      (RttProofs.tcp_observe_spec c.incarnation.rtt_config c.incarnation.rtt obs hvalid hbound)
-    have hrep : (RttProofs.sample obs).Representable := by
-      simp only [obs, TcpEffect.karnSample, RttProofs.sample, RttSpec.Tcp.Sample.Representable,
-        RttSpec.clockLimit]
-      constructor <;> scalar_tac
-    have hbound' : (RttProofs.tcp rtt').Bounded := by
-      rw [hrtt'_eq]
-      exact RttSpec.FiniteTcp.observe_bounded ⟨RttProofs.config c.incarnation.rtt_config, hvalid⟩
-        (RttProofs.tcp c.incarnation.rtt) (RttProofs.sample obs) hbound hrep
-    obtain ⟨m, e, hm, hev⟩ := observe_rtt_ok iR iM eR eM (TcpEffect.unkarned c) obs rtt' hgev hrtt'
-    exact ⟨rtt', some m, e,
-      (TcpEffect.sample_karn_effect iR iM eR eM c _ e).mpr (.observed hlt hm), hbound',
-      fun h => by omega, fun _ => ⟨hrtt'_eq, hev⟩⟩
+          (RttProofs.tcp c.incarnation.rtt) (RttProofs.sample (TcpEffect.sentSample c sentAt)) ∧
+        e.val = c.now.val - sentAt.val) := by
+  by_cases before : c.now < sentAt
+  · have beforeVal : c.now.val < sentAt.val := before
+    exact ⟨c.incarnation.rtt, c.incarnation.min_rtt_sample, c.incarnation.karn.measured, _,
+      (TcpEffect.sample_sent_effect iR iM eR eM c _ _ _).mpr (.early before), hbound,
+      fun _ => ⟨rfl, rfl⟩, fun after => by omega⟩
+  · have after : sentAt.val ≤ c.now.val := Nat.le_of_not_lt before
+    obtain ⟨rtt', m, k, e, run, bounded, observed⟩ := observe_rtt_total iR iM eR eM c
+      (TcpEffect.sentSample c sentAt) after hvalid hbound
+    exact ⟨rtt', m, k, e, (TcpEffect.sample_sent_effect iR iM eR eM c _ _ _).mpr (.observed before run),
+      bounded, fun h => by omega, fun _ => observed⟩
 
 /-- Subtracting a timestamp emitted with the same connection offset gives
 elapsed time modulo the wire clock period. -/

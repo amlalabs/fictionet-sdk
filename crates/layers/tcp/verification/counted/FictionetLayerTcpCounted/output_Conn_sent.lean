@@ -16,11 +16,9 @@ public import FictionetLayerTcpCounted.conn_Timers_settle
 public import FictionetLayerTcpCounted.flight_Flight_has_retry
 public import FictionetLayerTcpCounted.flight_Flight_record
 public import FictionetLayerTcpCounted.flight_Flight_record_fin
-public import FictionetLayerTcpCounted.flight_Flight_record_packet
 public import FictionetLayerTcpCounted.flight_Flight_repaired
 public import FictionetLayerTcpCounted.flight_Flight_retransmitted
 public import FictionetLayerTcpCounted.flight_Flight_retries_fin
-public import FictionetLayerTcpCounted.icmp_MTU_MIN_V4
 public import FictionetLayerTcpCounted.output_Conn_after_fin_sent
 public import FictionetLayerTcpCounted.output_Conn_fin_unsent
 public import FictionetLayerTcpCounted.output_Conn_resend_waits
@@ -417,6 +415,7 @@ def output.Conn.sent
           let f1 ←
             flight.Flight.record_fin coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self2.flight i4 repairs_fin
+              (built.plan.seq < self.incarnation.send.max)
           output.Conn.after_fin_sent coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
@@ -456,19 +455,18 @@ def output.Conn.sent
     if «end» > self4.incarnation.send.max
     then
       counted_do
-      let i3 ← flight.SMALLEST_MSS
+      let fresh ← seq.max64 built.plan.seq self.incarnation.send.max
       let f2 ←
-        if built.plan.text > i3
+        if data_end > fresh
         then
-          if built.plan.seq >= self.incarnation.send.max
-          then
-            flight.Flight.record_packet coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self4.flight built.plan.seq
-              data_end self4.incarnation.send.una built.plan.text
-          else
-            flight.Flight.record coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self4.flight
-              self.incarnation.send.max data_end self4.incarnation.send.una
+          counted_do
+          let once ←
+            if built.plan.seq < self.incarnation.send.max
+            then _root_.Counted.C.pure flight.RESENT
+            else _root_.Counted.C.pure now
+          flight.Flight.record coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self4.flight fresh data_end
+            self4.incarnation.send.una once
         else _root_.Counted.C.pure self4.flight
       _root_.Counted.C.pure («end», f2)
     else _root_.Counted.C.pure (self4.incarnation.send.max, self4.flight)
@@ -1319,12 +1317,10 @@ theorem output.Conn.sent.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.record_fin.up
   have := @fictionet_layer_tcp.Counted.output.Conn.after_fin_sent.up
   have := @fictionet_layer_tcp.Counted.output.Conn.sent_karn.up
-  have := @fictionet_layer_tcp.Counted.flight.SMALLEST_MSS.up
-  have := @fictionet_layer_tcp.Counted.flight.Flight.record_packet.up
+  have := @fictionet_layer_tcp.Counted.seq.max64.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.record.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.first_syn_ack_owed.up
   have := @fictionet_layer_tcp.Counted.conn.Sending.data_end.up
-  have := @fictionet_layer_tcp.Counted.seq.max64.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.offered_syn.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.offered.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
@@ -1359,12 +1355,10 @@ theorem output.Conn.sent.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.record_fin.down
   have := @fictionet_layer_tcp.Counted.output.Conn.after_fin_sent.down
   have := @fictionet_layer_tcp.Counted.output.Conn.sent_karn.down
-  have := @fictionet_layer_tcp.Counted.flight.SMALLEST_MSS.down
-  have := @fictionet_layer_tcp.Counted.flight.Flight.record_packet.down
+  have := @fictionet_layer_tcp.Counted.seq.max64.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.record.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.first_syn_ack_owed.down
   have := @fictionet_layer_tcp.Counted.conn.Sending.data_end.down
-  have := @fictionet_layer_tcp.Counted.seq.max64.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.offered_syn.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.offered.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down

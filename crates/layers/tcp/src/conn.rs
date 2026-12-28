@@ -758,6 +758,9 @@ pub struct KarnRtt {
     pub(crate) sent_at: u64,
     /// Whether an unambiguous non-Timestamp RTT measurement is in flight.
     pub(crate) active: bool,
+    /// SND.MAX at the last RTT measurement: a segment that ends above it was
+    /// sent after it.
+    pub(crate) measured: u64,
 }
 
 impl KarnRtt {
@@ -766,6 +769,7 @@ impl KarnRtt {
         seq: CYCLE,
         sent_at: 0,
         active: false,
+        measured: 0,
     };
 }
 
@@ -1284,6 +1288,14 @@ impl Sending {
             self.max.saturating_sub(1)
         } else {
             self.max
+        }
+    }
+
+    /// The position of a FIN that was sent, or [`FAR`].
+    pub(crate) const fn fin_at(&self) -> u64 {
+        match self.fin {
+            Fin::Sent(at) => at,
+            _ => FAR,
         }
     }
 }

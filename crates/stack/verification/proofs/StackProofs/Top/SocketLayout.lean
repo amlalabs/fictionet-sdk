@@ -93,8 +93,8 @@ together, or `none` past `usize`. -/
 theorem tcp_row_runs_spec (t : fictionet_layer_tcp.memory.Config) :
     ∃ r, sockets.layout.tcp_row_runs t = ok r ∧
       (match r with
-        | none => Usize.max < t.early_runs.val + t.runs.val + (t.send_bytes.val / 17 + 2)
-        | some s => s.val = t.early_runs.val + t.runs.val + (t.send_bytes.val / 17 + 2)) := by
+        | none => Usize.max < t.early_runs.val + t.runs.val + 2 * (t.send_bytes.val / 17 + 2)
+        | some s => s.val = t.early_runs.val + t.runs.val + 2 * (t.send_bytes.val / 17 + 2)) := by
   unfold sockets.layout.tcp_row_runs
   obtain ⟨o, ho, hos⟩ := add_spec t.early_runs t.runs
   rw [ho, bind_ok]
@@ -119,7 +119,7 @@ def Valid (cfg : sockets.layout.SocketConfig) : Prop :=
 
 /-- The runs of one TCP row, as natural numbers. -/
 def rowRuns (cfg : sockets.layout.SocketConfig) : Nat :=
-  cfg.tcp.early_runs.val + cfg.tcp.runs.val + (cfg.tcp.send_bytes.val / 17 + 2)
+  cfg.tcp.early_runs.val + cfg.tcp.runs.val + 2 * (cfg.tcp.send_bytes.val / 17 + 2)
 
 /-- Every sum and product the layout takes fits a `usize`. -/
 def Fits (cfg : sockets.layout.SocketConfig) : Prop :=

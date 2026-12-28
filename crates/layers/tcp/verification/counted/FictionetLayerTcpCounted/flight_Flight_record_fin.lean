@@ -20,7 +20,7 @@ def flight.Flight.record_fin
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : flight.Flight E) (packet_len : Std.U64)
-  (repaired : Bool) :
+  (repaired : Bool) (resent : Bool) :
   C (flight.Flight E)
   := counted_do
   _root_.Counted.tick.{0}
@@ -33,16 +33,26 @@ def flight.Flight.record_fin
   if self1.capacity != 0#usize
   then
     if repaired
-    then flight.Flight.cancel_retry { self1 with fin_packet_len := packet_len }
-    else _root_.Counted.C.pure { self1 with fin_packet_len := packet_len, retry_fin := false }
+    then
+      flight.Flight.cancel_retry
+        { self1 with fin_packet_len := packet_len, fin_resent := resent }
+    else
+      _root_.Counted.C.pure
+        {
+          self1
+            with
+            fin_packet_len := packet_len,
+            fin_resent := resent,
+            retry_fin := false
+        }
   else _root_.Counted.C.pure self1
 
 theorem flight.Flight.record_fin.up
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : flight.Flight E) (packet_len : Std.U64)
-  (repaired : Bool)  :
-    Up (fictionet_layer_tcp.flight.Flight.record_fin coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired) (flight.Flight.record_fin coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired) := by
+  (repaired : Bool) (resent : Bool)  :
+    Up (fictionet_layer_tcp.flight.Flight.record_fin coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired resent) (flight.Flight.record_fin coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired resent) := by
   have := @fictionet_layer_tcp.Counted.flight.Flight.initialize_capacity.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.cancel_retry.up
   unfold fictionet_layer_tcp.flight.Flight.record_fin flight.Flight.record_fin
@@ -52,8 +62,8 @@ theorem flight.Flight.record_fin.down
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : flight.Flight E) (packet_len : Std.U64)
-  (repaired : Bool)  :
-    Down (fictionet_layer_tcp.flight.Flight.record_fin coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired) (flight.Flight.record_fin coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired) := by
+  (repaired : Bool) (resent : Bool)  :
+    Down (fictionet_layer_tcp.flight.Flight.record_fin coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired resent) (flight.Flight.record_fin coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired resent) := by
   have := @fictionet_layer_tcp.Counted.flight.Flight.initialize_capacity.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.cancel_retry.down
   unfold fictionet_layer_tcp.flight.Flight.record_fin flight.Flight.record_fin
@@ -63,9 +73,9 @@ theorem flight.Flight.record_fin.erase
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : flight.Flight E) (packet_len : Std.U64)
-  (repaired : Bool)  :
-    Erases (fictionet_layer_tcp.flight.Flight.record_fin coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired) (flight.Flight.record_fin coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired) :=
-  Erases.of (flight.Flight.record_fin.up coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired) (flight.Flight.record_fin.down coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired)
+  (repaired : Bool) (resent : Bool)  :
+    Erases (fictionet_layer_tcp.flight.Flight.record_fin coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired resent) (flight.Flight.record_fin coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired resent) :=
+  Erases.of (flight.Flight.record_fin.up coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired resent) (flight.Flight.record_fin.down coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self packet_len repaired resent)
 
 end fictionet_layer_tcp.Counted
 

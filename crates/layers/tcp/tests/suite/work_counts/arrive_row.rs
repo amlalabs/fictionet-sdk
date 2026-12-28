@@ -82,7 +82,7 @@ fn host(sizes: Sizes, seed: u32, tally: &Tally) -> Host {
                     tx,
                     early,
                     sacked,
-                    Runs(vec![Run::EMPTY; sizes.flights], tally.clone()),
+                    Runs(vec![Run::EMPTY; 2 * sizes.flights], tally.clone()),
                 )
             } else {
                 Conn::closed(rx, tx, early, sacked)
@@ -394,11 +394,11 @@ fn flights(groups: usize, tally: &Tally) -> (Host, u64, Sizes) {
     let max = r.incarnation.send.max;
     assert!(max >= una + total, "the data went out");
     // Groups of packets of alternating lengths, so no two join.
-    let mut f = Flight::new(Some(Runs(vec![Run::EMPTY; groups], tally.clone())));
+    let mut f = Flight::new(Some(Runs(vec![Run::EMPTY; 2 * groups], tally.clone())));
     let mut at = una;
     for k in 0..groups as u64 {
         let len = packet + (k % 2);
-        f.record(at, at + len, una);
+        f.record(at, at + len, una, 0);
         at += len;
     }
     f.begin_retry(una, at, SMALLEST_MSS, false);

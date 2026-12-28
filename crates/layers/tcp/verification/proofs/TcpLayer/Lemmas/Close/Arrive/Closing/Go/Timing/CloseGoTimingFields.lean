@@ -317,7 +317,8 @@ theorem close_go_rto_sync_synack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     (hes2 : ∀ e ∈ es2, ReactEntry e) (hes2_rtt : ∀ e ∈ es2, e.isRtt = false)
     (w_rtt_native : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
       c.send.una.val < ack.val → ∀ tv : U32, conn.Conn.tx_tsval iR iM eR eM c = ok tv →
-      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
+      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample eR eM c sg.stamps
+          c.incarnation.send.una ack tv).map
         fun sample => sample.acknowledged_at.val - sample.sent_at.val)
     (config : c.rtt_config =
       { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64,
@@ -381,7 +382,7 @@ theorem close_go_rto_sync_synack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       env.cong env.rtt_valid env.rtt_bounded hflight
   rw [hgo] at hrun2
   obtain ⟨-, hc2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun2)
-  obtain ⟨xr, valid, cfg, began, obs, xnow, xkarn, xagr, xoff⟩ := syn hui hadv
+  obtain ⟨xr, valid, cfg, began, obs, same⟩ := syn hui hadv
   rw [← hc2] at obs
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
@@ -389,14 +390,8 @@ theorem close_go_rto_sync_synack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   have e_rtt : c'.incarnation.rtt = c2.incarnation.rtt := by rw [hshape]
   rw [← e_rtt] at obs
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec iR iM eR eM c
-  have htvx : conn.Conn.tx_tsval iR iM eR eM xr = ok tv := by
-    rw [TcpLayerTopHandshakeSynRecvGoRtt.tx_tsval_congr _ _ _ _ xnow xoff]; exact htv
-  have hnative : optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample xr sg.stamps ack tv).map
-      fun sample => sample.acknowledged_at.val - sample.sent_at.val := by
-    rw [TcpLayerTopHandshakeSynRecvGoRtt.ackRttSample_congr sg.stamps ack tv xnow xkarn xagr]
-    exact w_rtt_native ack hlift hadv tv htv
   exact TcpLayerTopHandshakeSynRecvGoRtt.establishing_ack_rto_sync hm.butKarn hft hnest hest hes2 hes2_rtt
-    began cfg obs htvx hnative config contained
+    began cfg env.clock_far same obs htv (w_rtt_native ack hlift hadv tv htv) config contained
 
 #print axioms close_go_rto_sync_synack
 
@@ -576,7 +571,8 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val)
     (w_rtt_native : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
       c.send.una.val < ack.val → ∀ tv : U32, conn.Conn.tx_tsval iR iM eR eM c = ok tv →
-      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
+      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample eR eM c sg.stamps
+          c.incarnation.send.una ack tv).map
         fun sample => sample.acknowledged_at.val - sample.sent_at.val)
     (w_rtt_stay : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
       ¬ c.send.una.val < ack.val → optRtt = none)

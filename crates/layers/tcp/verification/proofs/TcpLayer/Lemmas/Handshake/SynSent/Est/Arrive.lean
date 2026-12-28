@@ -433,7 +433,8 @@ sample no such segment unless Karn's algorithm or a stale echo rules a sample
 out, `RttSamplingPossible`), and the SMSS cap of the burst's congestion
 values. Timestamps are read over the log through the `<SYN,ACK>`, which
 agrees them (RFC 7323 section 3.2). Given the row facts `R`, the native row
-`after` (`SynAckRowFacts`), the RTT estimator's validity, the decision carrying
+`after` (`SynAckRowFacts`), the RTT estimator's validity, the row's packet table,
+the clock below the last instant, the decision carrying
 the native RTT sample (`synAckSample`, RFC 7323 section 4.1), the row's
 timestamp offset the configuration gives the connection (`RowsInv`'s
 `ts_offset_sync`), and the log's ports through the arrival. -/
@@ -463,6 +464,7 @@ def SynAckBareReact (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw
       rttN kact after →
     (RttProofs.config c.incarnation.rtt_config).Valid →
     (RttProofs.tcp c.incarnation.rtt).Bounded →
+    RowFlightWf (runsLaw laws) c → c.send.max.val ≤ seq.LIMIT.val → c.now.val < seq.FAR.val →
     fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dataRtt →
     a' = synAckSpecAgreed c mss ws shift seg →
     x.d.action = .process → x.seg.header.flags.ack = true → x.seg.isSyn = true →

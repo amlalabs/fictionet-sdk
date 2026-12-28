@@ -12,6 +12,7 @@ use crate::conn::{
     Ecn, EcnState, Fin, FirstSynAck, Opened, PartialAck, Sack, Scaling, Stamps, State,
     floored_send_mss,
 };
+use crate::flight::RESENT;
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
 use crate::user::CallError;
 
@@ -399,7 +400,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// and the retransmission timer stopped while nothing else is outstanding.
     fn syn_acked(&mut self, seg: &Seg) {
         self.incarnation.rtt = Estimator::begin_data(self.incarnation.rtt);
-        self.sample_from_ack(seg.stamps, self.incarnation.send.una);
+        self.sample_from_ack(
+            seg.stamps,
+            self.incarnation.send.iss,
+            self.incarnation.send.una,
+        );
         self.incarnation.retrans.r1_advised = false;
         self.incarnation.retrans.retransmissions = 0;
         self.incarnation.retrans.probe_since = FAR;
@@ -421,23 +426,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// The RTT sample of an advancing ACK up to `ack`: this end's own clock
     /// when it acknowledges the segment Karn's measurement times, sent once
-    /// (RFC 6298 section 3, MUST-18); else, when Timestamps were agreed, the
-    /// echoed timestamp (RFC 7323 section 4.1). An ACK of data also counts
+    /// (RFC 6298 section 3, MUST-18), or, after a retransmission, another
+    /// segment sent once since the last measurement; else, when Timestamps
+    /// were agreed, the echoed timestamp (RFC 7323 section 4.1). `una` is
+    /// SND.UNA before this ACK. An ACK of data also counts
     /// for `HyStart++`: its round ends first when the ACK passes it (RFC
     /// 9406 section 4.2), so the sample counts in the round the ACK starts.
     /// The ACK of the SYN alone acknowledges no data, and `HyStart++` starts
     /// after it, as Linux's does in `tcp_init_transfer`.
     #[inline]
-    fn sample_from_ack(&mut self, stamps: Option<(u32, u32)>, ack: u64) {
+    fn sample_from_ack(&mut self, stamps: Option<(u32, u32)>, una: u64, ack: u64) {
         let data = ack > self.incarnation.send.iss + 1;
         if data {
             let next = self.incarnation.send.max;
             congestion::hystart_round(&mut self.incarnation.congestion, ack, next);
         }
-        let mut rtt = congestion::NO_RTT;
-        if self.incarnation.karn.active & (ack >= self.incarnation.karn.seq) {
-            rtt = self.sample_karn();
-        } else if matches!(self.incarnation.agreed.stamps, Stamps::On)
+        let mut rtt = self.sample_own_clock(una, ack);
+        if (rtt == congestion::NO_RTT) & matches!(self.incarnation.agreed.stamps, Stamps::On)
             && let Some((_, echo)) = stamps
         {
             rtt = self.sample(echo);
@@ -447,6 +452,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// The RTT sample this end's own clock gives of an ACK from `una` to
+    /// `ack`, or [`congestion::NO_RTT`].
+    #[inline]
+    fn sample_own_clock(&mut self, una: u64, ack: u64) -> u64 {
+        if self.incarnation.karn.active & (ack >= self.incarnation.karn.seq) {
+            return self.sample_karn();
+        }
+        if ack <= self.incarnation.karn.measured {
+            return congestion::NO_RTT;
+        }
+        let fin_at = self.incarnation.send.fin_at();
+        let sent_at = self.flight.sent_once(una, ack, fin_at);
+        if sent_at == RESENT {
+            return congestion::NO_RTT;
+        }
+        self.sample_sent(sent_at)
+    }
+
     /// A non-Timestamp RTT sample via Karn's algorithm (RFC 6298 section 3,
     /// RFC 9293 MUST-18): taken only when the timed segment was never
     /// retransmitted (`karn.active`). Answers the sample in milliseconds,
@@ -454,11 +477,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline]
     fn sample_karn(&mut self) -> u64 {
         self.incarnation.karn.active = false;
-        if self.now < self.incarnation.karn.sent_at {
+        self.sample_sent(self.incarnation.karn.sent_at)
+    }
+
+    /// The RTT sample of a segment that went once, at `sent_at`.
+    fn sample_sent(&mut self, sent_at: u64) -> u64 {
+        if self.now < sent_at {
             return congestion::NO_RTT;
         }
         let observation = TcpSample {
-            sent_at: self.incarnation.karn.sent_at,
+            sent_at,
             acknowledged_at: self.now,
             retransmitted: false,
             timestamp_disambiguated: false,
@@ -490,6 +518,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline]
     fn observe_rtt(&mut self, observation: &TcpSample) -> u64 {
         let elapsed = observation.acknowledged_at - observation.sent_at;
+        self.incarnation.karn.measured = self.incarnation.send.max;
         self.incarnation.min_rtt_sample = Some(match self.incarnation.min_rtt_sample {
             Some(previous) => min64(previous, elapsed),
             None => elapsed,
@@ -1852,7 +1881,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.reopen.from_tw = false;
         self.incarnation.retrans.r1_advised = false;
         self.incarnation.retrans.retransmissions = 0;
-        self.sample_from_ack(stamps, ack);
+        self.sample_from_ack(stamps, una, ack);
         let was_fast = matches!(self.incarnation.congestion.recovery, Recovery::Fast);
         let prev_recover = self.incarnation.congestion.recover;
         if was_fast {
@@ -1972,10 +2001,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn advance_una_inner(&mut self, ack: u64, stamps: Option<(u32, u32)>, ece_block: bool) {
         let una = self.incarnation.send.una;
-        let fin_at = match self.incarnation.send.fin {
-            Fin::Sent(at) => at,
-            _ => FAR,
-        };
+        let fin_at = self.incarnation.send.fin_at();
         // The SYN takes the position at ISS, and the FIN the one after the
         // text: neither is in the send buffer.
         let text_start = max64(una, self.incarnation.send.iss + 1);
@@ -1985,9 +2011,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.send_buffer.clear();
         } else {
             self.send_buffer.consume(acked as usize);
-        }
-        if self.flight.acknowledge(ack) {
-            self.owes = true;
         }
         self.incarnation.send.una = ack;
         self.incarnation.retrans.una_since = self.now;
@@ -2000,7 +2023,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if ((self.incarnation.cold_mask & (COLD_RX | COLD_LIMITED)) != 0) | ece_block {
             self.advance_una_cold(una, ack, acked, stamps, ece_block);
         } else {
-            self.sample_from_ack(stamps, ack);
+            self.sample_from_ack(stamps, una, ack);
             if matches!(self.incarnation.congestion.recovery, Recovery::Fast) {
                 self.recovery_ack(acked, ack);
             } else {
@@ -2008,6 +2031,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.incarnation.congestion =
                     congestion::open_ack(self.incarnation.congestion, acked, una, next);
             }
+        }
+        // After the sample, which reads the packets this ACK covers.
+        if self.flight.acknowledge(ack) {
+            self.owes = true;
         }
         if ack >= self.incarnation.send.max {
             self.incarnation.send_cold.largest_flight_segment = 0;
@@ -2833,7 +2860,7 @@ mod hot_resend_tests {
         row.incarnation.send.window = 0;
         row.incarnation.agreed.send_mss = 600;
         assert_eq!(row.send_buffer.write(&[7; 4000]), 4000);
-        row.flight.record(base, base + sent, base);
+        row.flight.record(base, base + sent, base, 0);
         row.set_retransmit(now);
         row.tick(now);
         (row, base)

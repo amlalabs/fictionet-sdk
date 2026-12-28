@@ -422,7 +422,7 @@ theorem close_go_procOut {mem : memory.Memory M Bf Rn Rw Ow}
       rs)
     -- the receive's RTT reaction is the run's own (`rttOf` at the lifted ACK)
     (ack : U64) (tv : U32) (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hrttEq : optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv) :
+    (hrttEq : optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf (runsLaw laws) c sg.stamps ack tv) :
     let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
     let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
     let rest : List (CallsEv Msg) := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
@@ -512,13 +512,12 @@ theorem close_go_procOut {mem : memory.Memory M Bf Rn Rw Ow}
     hverd.imp id fun hv => ⟨hv, zeroWindow_of_actionOk config.receive_bytes key
       (Or.inl env.phase) env.time_wait c.now.val bts
       arv _ _ _ (hact (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp) hv hrst hsyn hack⟩
-  obtain ⟨ack', hlift', s_una, s_agr⟩ :=
+  obtain ⟨ack', hlift', s_una, -⟩ :=
     close_go_una_agreed (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst hsyn hack hverdL hgo hrun
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
   have hsettle := TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf hmatch0 hft
     (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now hrel hR hmatch0 hcs_nm hnow)
-    (by rw [s_agr])
     (fun a => by
       rw [s_una] at a ⊢
       by_cases hh : c.send.una.val < ack.val
@@ -558,7 +557,7 @@ reactions with their RFC justifications (no reaction after them: `rs = []`),
 and the processed row's `ProcRowOk` against the log they make. The decision's
 RTT sample is the run's (`TcpLayerTopDataGeneralGoRttInputs.sampOf` at the
 lifted ACK `ack` and the run's TSval `tv`), whose timestamp witness is
-`TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs`. -/
+`TcpLayerTopDataGeneralGoRttInputs.open_ts_sample`. -/
 def CloseGoInputs (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -628,7 +627,7 @@ def CloseGoInputs (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
     ∃ (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
       (rr : List (Entry Msg)),
-      let samp := TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv
+      let samp := TcpLayerTopDataGeneralGoRttInputs.sampOf (runsLaw laws) c sg.stamps ack tv
       let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
       let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rr
       let rest : List (CallsEv Msg) :=
@@ -636,7 +635,7 @@ def CloseGoInputs (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
       let inc' := procInc inc (Entry.received x m :: es)
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
       -- the receive's RTT reaction is the run's own (`rttOf`, the native sample link)
-      optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv ∧
+      optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf (runsLaw laws) c sg.stamps ack tv ∧
       -- the reactions after the receive's own (a fast retransmit's `lossSuffix`)
       (∀ e ∈ rr, Reaction e ∧ e.time = c.now.val) ∧
       ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
@@ -709,49 +708,49 @@ theorem close_go_procOut_of_parts {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
     (rr : List (Entry Msg))
-    (hrttEq : optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv)
+    (hrttEq : optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf (runsLaw laws) c sg.stamps ack tv)
     (hrs : ∀ e ∈ rr, Reaction e ∧ e.time = c.now.val)
     (hloss : ∀ t y, Entry.lossDetected t y ∈ rr → y = UInt32.ofNat c'.send.una.val)
     (hstep : ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++
         Entry.received (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
-          (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)) m ::
+          (TcpLayerTopDataGeneralGoRttInputs.sampOf (runsLaw laws) c sg.stamps ack tv)) m ::
         burstEs c.now.val optRtt none optCong emitCwndRed)
       rr)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
-        (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)) m optRtt none optCong
+        (TcpLayerTopDataGeneralGoRttInputs.sampOf (runsLaw laws) c sg.stamps ack tv)) m optRtt none optCong
       emitCwndRed (inc.own.any Ev.isRebuilt))
     (hok : ProcRowOk mem laws config key cookieKey deviceMtu s'
       (l ++ procEv (slotRecordId at_ c) inc.pair
           (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
-            (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)) m ::
+            (TcpLayerTopDataGeneralGoRttInputs.sampOf (runsLaw laws) c sg.stamps ack tv)) m ::
         advRest (slotRecordId at_ c)
           (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
-            (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)).t optRtt none optCong emitCwndRed rr) at_ c'
+            (TcpLayerTopDataGeneralGoRttInputs.sampOf (runsLaw laws) c sg.stamps ack tv)).t optRtt none optCong emitCwndRed rr) at_ c'
       (procInc inc (Entry.received
           (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
-            (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)) m ::
+            (TcpLayerTopDataGeneralGoRttInputs.sampOf (runsLaw laws) c sg.stamps ack tv)) m ::
         (burstEs
           (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
-            (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)).t
+            (TcpLayerTopDataGeneralGoRttInputs.sampOf (runsLaw laws) c sg.stamps ack tv)).t
           optRtt none optCong emitCwndRed ++ rr))))
     (est : TcpLayerTopRowRecovery.RtoEst c'
       (procInc inc (Entry.received
           (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
-            (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)) m ::
+            (TcpLayerTopDataGeneralGoRttInputs.sampOf (runsLaw laws) c sg.stamps ack tv)) m ::
         (burstEs
           (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
-            (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)).t
+            (TcpLayerTopDataGeneralGoRttInputs.sampOf (runsLaw laws) c sg.stamps ack tv)).t
           optRtt none optCong emitCwndRed ++ rr)))) :
     ∃ ceHon q samp rest inc' urg,
       ProcOut mem laws config key cookieKey deviceMtu s' cs l ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg := by
-  -- The decision's RTT sample is the run's; its timestamp witness is `open_rtt_inputs`
+  -- The decision's RTT sample is the run's; its timestamp witness is `open_ts_sample`
   -- (RFC 7323 section 4.1: the echoed timestamp, at an ACK of new data).
   have hseg : SegRel sg arv.segment :=
     (TcpLayerTopDataGeneralGo.segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep).1
-  have hrtt := TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs (config := config) (key := key)
+  have hsamp := TcpLayerTopDataGeneralGoRttInputs.open_ts_sample (config := config) (key := key)
     hRows hslot hmatch0 env hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv
   -- the ACK deadlines of the old log, from the recoverable log
   have hfresh : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
@@ -786,8 +785,8 @@ theorem close_go_procOut_of_parts {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨-, -, hout⟩ := close_go_procOut (s' := s') (m := m) hrel hR hRows hslot hst hcwfin hcs_nm
     hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnet hloc hdst hsrc
     (fun h => by simp [hret] at h) hv2 hrst hsyn hack hingress hact
-    hgo hrun hverd (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)
-    (hrtt.1 bts (arv.ce && rxInWin c arv.segment && ecnOn c) []) hfresh hoff
+    hgo hrun hverd (TcpLayerTopDataGeneralGoRttInputs.sampOf (runsLaw laws) c sg.stamps ack tv)
+    (hsamp bts (arv.ce && rxInWin c arv.segment && ecnOn c) []) hfresh hoff
     optRtt optCong emitCwndRed hreact rr hrs hloss hstep ack tv hlift hrttEq
   exact ⟨_, _, _, _, _, _, hout hok est⟩
 

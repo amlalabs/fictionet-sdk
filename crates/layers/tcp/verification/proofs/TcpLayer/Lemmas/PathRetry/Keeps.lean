@@ -70,6 +70,6 @@ theorem RowPathRetry.of_cleared {law : PoolProofs.Lawful eR eM} {row : conn.Conn
     (cleared : row.flight = TcpEffect.flightCleared before) :
     RowPathRetry law row agreed tr :=
   RowPathRetry.of_idle (FlightAtWireCut.of_cleared closed cleared)
-    (by rw [cleared]) (by rw [cleared])
+    (by rw [cleared]) (by rw [cleared]) (.of_empty (by rw [cleared]; rfl))
 
 end TcpLayerPathRetry
