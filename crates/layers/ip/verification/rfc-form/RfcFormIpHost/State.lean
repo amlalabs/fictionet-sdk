@@ -605,8 +605,9 @@ def discardPaths6 (cfg : HostConfig) (st : HostPaths) (now : Nat)
       else next = st
   | _ => next = st
 
-/-- The octets of data a reassembly has room for: the slot's, or what the host says it can receive. -/
-def room6 (cfg : HostConfig) (q : State) : Nat := q.reassembly_data4.getD (cfg.emtu6 - 40)
+/-- The octets of data a reassembly has room for: the slot's, or what the host says it can receive, and no more than the
+65,535 octets Payload Length can say (RFC 8200 4.5). -/
+def room6 (cfg : HostConfig) (q : State) : Nat := min (q.reassembly_data4.getD (cfg.emtu6 - 40)) 65535
 
 /-- How an accepted ICMPv6 message is answered at millisecond time `now` (`Icmp6AllowedAction` with
 this node's addresses, fixed choices, and RFC 6980 5 `hadFragmentHeader`, which defaults to
