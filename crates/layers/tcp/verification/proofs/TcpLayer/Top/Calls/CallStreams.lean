@@ -5,8 +5,8 @@ import TcpLayer.Top.Calls.OnlyCalls
 /-! # The streams of a connection's log over one call
 
 Two halves. When a call adds SENDs or RECEIVEs, and nothing else crosses TCP, the log of the connection that the name had then grows by
-their octets, and no other log of the name does (`streams_of_call`). When none of them is one of the name, no log of it grows by an
-octet (`sent_without`, `received_without`), whatever else crosses. -/
+their octets, and no other log of the name does (`streams_of_call`). When none of them has an octet on the name, no log of it grows by
+one (`sent_without`, `received_without`), whatever else crosses. -/
 
 open fictionet_interface_streams.tcp (TcpHostCall)
 open Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpLayerTopJoin TcpLayerReceiveGives
@@ -76,19 +76,19 @@ private theorem count_split : (subLog nm (before ++ toHostLog (project es))).len
     ((subLog nm before).map Tagged.ev).length + ((subLog nm (toHostLog (project es))).map Tagged.ev).length := by
   simp [Uniq.subLog_append]
 
-/-- Without a SEND on the name none of its logs has more octets sent. -/
-theorem sent_without (none_ : sendsOf (subLog nm (toHostLog (project es))) = []) :
+/-- Without a SEND of octets on the name none of its logs has more octets sent. -/
+theorem sent_without (none_ : (sendsOf (subLog nm (toHostLog (project es)))).flatten = []) :
     sendStream (logTo (cs nm) k z (subLog nm (before ++ toHostLog (project es))).length) =
       sendStream (logTo (cs nm) k z (subLog nm before).length) := by
   simpa only [count_split, List.length_map] using (log_without reads named at_ events_split).1
-    ((streams_added reads).1.trans (by rw [none_]; rfl))
+    ((streams_added reads).1.trans none_)
 
-/-- Without a RECEIVE on the name none of its logs has more octets received. -/
-theorem received_without (none_ : takesOf (subLog nm (toHostLog (project es))) = []) :
+/-- Without a RECEIVE of octets on the name none of its logs has more octets received. -/
+theorem received_without (none_ : (takesOf (subLog nm (toHostLog (project es)))).flatten = []) :
     receivedStream (logTo (cs nm) k z (subLog nm (before ++ toHostLog (project es))).length) =
       receivedStream (logTo (cs nm) k z (subLog nm before).length) := by
   simpa only [count_split, List.length_map] using (log_without reads named at_ events_split).2
-    ((streams_added reads).2.trans (by rw [none_]; rfl))
+    ((streams_added reads).2.trans none_)
 
 open Classical in
 /-- **The octets of the SENDs and RECEIVEs of one call are on the log of the connection that was in place before it.** `now` is a reading
