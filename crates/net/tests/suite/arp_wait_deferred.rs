@@ -245,6 +245,59 @@ fn arp_reply_unblocks_deferred_udp() {
     assert_eq!(meta.endpoint().port, 40000);
 }
 
+/// The data octet of the UDP datagram to 10.0.0.2 in the frame `f`, if it
+/// is one.
+fn datagram_to_b(f: &[u8]) -> Option<u8> {
+    let to_b = f[12..14] == [0x08, 0x00] && f[14 + 9] == 17 && f[30..34] == [10, 0, 0, 2];
+    to_b.then(|| f[42])
+}
+
+/// A socket's datagram to a neighbour that answers waits for none of the
+/// datagrams queued before it to neighbours that do not.
+#[test]
+fn a_datagram_waits_for_no_other_neighbour() {
+    let waited = |silent: u8| {
+        let (mut da, mut db) = pair_pipes(Medium::Ethernet);
+        let mut a = host_a(&mut da);
+        let mut b = host(&mut db, EthernetAddress(MAC_B), 6, 2, 2);
+        let h = a.bind_udp(40000).unwrap();
+        for last in (0..silent).map(|i| 100 + i).chain([2]) {
+            let to = Endpoint::new(Address::V4([10, 0, 0, last]), 9000);
+            a.udp_mut(&h).send_to(&[last], to).unwrap();
+        }
+        (0..10_000).find(|ms| {
+            let now = Instant::from_millis(5 + ms);
+            let _ = a.poll(now, &mut da);
+            let sent = db.rx.borrow().iter().any(|f| datagram_to_b(f) == Some(2));
+            let _ = b.poll(now, &mut db);
+            sent
+        })
+    };
+    assert_eq!([0, 1, 2, 3].map(waited), [Some(1); 4], "ms waited");
+}
+
+/// Datagrams to one neighbour leave in the order they were queued, also
+/// when one to another neighbour waits between them.
+#[test]
+fn datagrams_to_one_neighbour_keep_their_order() {
+    let (mut da, db) = pair_pipes(Medium::Ethernet);
+    let mut a = host_a(&mut da);
+    let h = a.bind_udp(40000).unwrap();
+    for (last, data) in [(2, 1), (100, 2), (2, 3)] {
+        let to = Endpoint::new(Address::V4([10, 0, 0, last]), 9000);
+        a.udp_mut(&h).send_to(&[data], to).unwrap();
+    }
+    for ms in 0..600 {
+        if ms == 500 {
+            da.rx.borrow_mut().push_back(arp_reply_to_a());
+        }
+        let _ = a.poll(Instant::from_millis(5 + ms), &mut da);
+    }
+    let sent = db.rx.borrow();
+    let sent: Vec<u8> = sent.iter().filter_map(|f| datagram_to_b(f)).collect();
+    assert_eq!(sent, [1, 3]);
+}
+
 const MAC_A: [u8; 6] = [0x02, 0, 0, 0, 0, 0x0a];
 const MAC_B: [u8; 6] = [0x02, 0, 0, 0, 0, 0x0b];
 
