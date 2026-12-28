@@ -36,9 +36,7 @@ structure PublicNetStart (p : PublicProfile) (state : p.State) : Type where
   caps : sockets.Capacities
   ifaceNew : iface.InterfaceOf.new p.R p.MB p.driver address linkSources ports ipv4Ids device now =
     ok (some fresh, state.dev)
-  limited : Stack.set_receive_limit fresh.stack receiveLimit = ok state.ifaceState.stack
-  /-- The rest of the interface is as it was made. -/
-  iface : state.ifaceState = { fresh with stack := state.ifaceState.stack }
+  limited : iface.settings.InterfaceOf.set_receive_limit fresh receiveLimit = ok state.ifaceState
   tcpNew : fictionet_layer_tcp.Tcp.new p.tcp.fictionet_layer_tcpmemoryMemoryInst tcpCfg tcpArenas tcpKey =
     ok (some tcpFresh)
   installed : TcpLayerTopStart.InstallsCookieKey p.tcp.fictionet_layer_tcpmemoryMemoryInst tcpFresh tcpHost cookieKey

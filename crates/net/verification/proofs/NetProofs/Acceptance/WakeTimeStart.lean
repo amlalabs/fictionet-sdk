@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
 import NetProofs.Lemmas.Calls.Base
 import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
@@ -28,8 +29,8 @@ theorem startOf {D : Type} {driver : device.Device D} {station : Option (Std.Arr
            receiveLimit := fresh.stack.link.receive_limit, id := 0#u32, tcpCfg := _, tcpArenas := _, tcpKey := zeros
            cookieKey := none, tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _
            udp, udpEntries := _, caps := _, ifaceNew := make
-           limited := StackEffect.set_receive_limit_kept _
-           iface := rfl, tcpNew := makeTcp, installed := rfl, udpNew := makeUdp, socketsNew := made }⟩
+           limited := interface_set_receive_limit _ _
+           tcpNew := makeTcp, installed := rfl, udpNew := makeUdp, socketsNew := made }⟩
 
 /-- The stack's clock at time 0. -/
 theorem clock_zero {now : time.Instant} {last : U64} (zero : now = ⟨0#i64⟩)

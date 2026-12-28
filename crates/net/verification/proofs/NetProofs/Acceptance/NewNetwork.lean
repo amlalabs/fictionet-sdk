@@ -37,7 +37,7 @@ What it names beside the calls:
   `Queue.new`, `Meta.EMPTY` and its addresses' `NONE`, and the set's `TcpEntry.EMPTY` and
   `UdpEntry.EMPTY`, for new memory; `usize::MAX` for a receive limit the user did not give.
 * `PublicNetStart`, the start of the whole-stack statement. It names the constructors of the layers,
-  `Stack.set_receive_limit`, and `TcpLayerTopStart.InstallsCookieKey`.
+  the interface's `set_receive_limit`, and `TcpLayerTopStart.InstallsCookieKey`.
 
 What it does not say: in which order the allocator is asked, and that nothing is asked after a refusal.
 

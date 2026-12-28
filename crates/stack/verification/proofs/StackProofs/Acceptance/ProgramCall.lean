@@ -59,15 +59,12 @@ inductive Reading where
   | reassemblyTimeout (wait : time.Duration)
   | hardware (address : Option (Std.Array U8 6#usize))
   | medium (medium : fictionet_layer_link.Medium)
-  /-- The largest IP packet the device carries. -/
-  | mtu (mtu : U32)
   | clock (now : time.Instant)
   | addressing (addressing : iface.Addressing)
   /-- The addresses and the routes the interface was given, in the order given. -/
   | addresses (list : List fictionet_core.addresses.Cidr)
   | routes (list : List fictionet_layer_ip.given.GivenRoute)
   | source (remote : addresses.Address) (answer : Option addresses.Address)
-  | broadcast (remote : U32) (answer : Bool)
   | tcpOptions (handle : sockets.TcpHandle) (answer : core.result.Result sockets.tcp.TcpOptions sockets.InvalidHandle)
   | tcpStatus (handle : sockets.TcpHandle) (answer : core.result.Result sockets.tcp.TcpStatus sockets.InvalidHandle)
   | udpOptions (handle : sockets.UdpHandle) (answer : core.result.Result sockets.udp.UdpOptions sockets.InvalidHandle)
@@ -148,7 +145,7 @@ inductive ProgramCall where
   /-- The permission to send from 0.0.0.0, given or taken back. -/
   | udpPermission (handle : sockets.UdpHandle) (on : Bool) (done : Bool)
   | reads (what : Reading)
-  /-- The draw of a port, and the size limits of a UDP datagram. -/
+  /-- The size limits of a UDP datagram. -/
   | other
 
 /-- What the program sees of a native run. -/
@@ -215,18 +212,16 @@ def shownBy {p : PublicProfile} {before after : p.State} : PublicCall p before a
   | .readReassemblyTimeout wait _ => .reads (.reassemblyTimeout wait)
   | .readHardwareAddr address _ => .reads (.hardware address)
   | .readMedium medium _ => .reads (.medium medium)
-  | .deviceIpMtu mtu _ => .reads (.mtu mtu)
   | .readNow now _ => .reads (.clock now)
   | .readAddressing addressing _ => .reads (.addressing addressing)
   | .readIpAddrs list _ => .reads (.addresses list.val)
   | .readRoutes list _ => .reads (.routes list.val)
   | .sourceFor remote answer _ => .reads (.source remote answer)
-  | .directedBroadcast remote answer _ => .reads (.broadcast remote answer)
   | .tcpOptions handle _ answer _ => .reads (.tcpOptions handle answer)
   | .tcpStatus handle _ answer _ => .reads (.tcpStatus handle answer)
   | .udpOptions handle _ answer _ => .reads (.udpOptions handle answer)
   | .udpStatus handle _ answer _ => .reads (.udpStatus handle answer)
-  | .drawPort .. | .udpMaxSizes .. => .other
+  | .udpMaxSizes .. => .other
 
 /-- One call, as the program, its device and its clock see it. -/
 structure Step where

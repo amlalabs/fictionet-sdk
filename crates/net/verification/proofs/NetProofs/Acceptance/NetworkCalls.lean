@@ -119,7 +119,6 @@ variable {p : PublicProfile}
 
 /-- `n` with another interface of the stack, and with another stack below it. -/
 def withInterface (n : NetOf p) (core : p.Iface) : NetOf p := { n with iface := { core } }
-def withStack (n : NetOf p) (stack : Stack p.R p.MB) : NetOf p := withInterface n { n.iface.core with stack }
 
 end
 
@@ -345,8 +344,8 @@ structure NeighbourMeetsItsUse (calls : NetworkCalls) : Prop where
 structure SettingsMeet (calls : NetworkCalls) : Prop where
   setHardwareAddr : ∀ (p : PublicProfile) (n : NetOf p) (address : Option (Std.Array U8 6#usize)),
     calls.setHardwareAddr p n (hardware address) = do
-      let (taken, stack) ← Stack.set_hardware_addr n.iface.core.stack address
-      ok (refusal .HardwareAddress taken, withStack n stack)
+      let (taken, core) ← iface.settings.InterfaceOf.set_hardware_addr n.iface.core address
+      ok (refusal .HardwareAddress taken, withInterface n core)
   /-- "with nothing changed" -/
   refusedHardware : ∀ (p : PublicProfile) (n next : NetOf p) (address : Hardware) (why : fictionet_net.net.error.Error),
     calls.setHardwareAddr p n address = ok (.Err why, next) → next = n
@@ -354,30 +353,30 @@ structure SettingsMeet (calls : NetworkCalls) : Prop where
     let (core, sockets) ← iface.InterfaceOf.set_any_ip p.tcp p.udp n.iface.core on n.sockets
     ok { iface := { core }, sockets }
   setReceiveLimit : ∀ (p : PublicProfile) (n : NetOf p) (limit : Usize), calls.setReceiveLimit p n limit = do
-    let stack ← Stack.set_receive_limit n.iface.core.stack limit
-    ok (withStack n stack)
+    let core ← iface.settings.InterfaceOf.set_receive_limit n.iface.core limit
+    ok (withInterface n core)
   setReassemblyTimeout : ∀ (p : PublicProfile) (n : NetOf p) (timeout : time.Duration),
     calls.setReassemblyTimeout p n timeout = do
-      let (_, stack) ← Stack.set_reassembly_timeout n.iface.core.stack timeout
-      ok (withStack n stack)
+      let (_, core) ← iface.settings.InterfaceOf.set_reassembly_timeout n.iface.core timeout
+      ok (withInterface n core)
   learnNeighbour4 : ∀ (p : PublicProfile) (n : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
     (link : fictionet_net.wire.EthernetAddress), calls.learnNeighbour4 p n address link = do
-      let (stack, sockets) ← Stack.learn_neighbour4 (ofSockets p) n.iface.core.stack n.sockets (number4 address.octets) link
-      ok { withStack n stack with sockets }
+      let (core, sockets) ← iface.settings.InterfaceOf.learn_neighbour4 p.tcp p.udp n.iface.core n.sockets (number4 address.octets) link
+      ok { withInterface n core with sockets }
   joinGroup : ∀ (p : PublicProfile) {A : Type} (names : NamesGroup A) (n : NetOf p) (group : A),
     calls.joinGroup p names n group = do
       let address ← names.into group
-      let (joined, stack) ← match address with
-        | .V4 a => Stack.join_group4 n.iface.core.stack (number4 a)
-        | .V6 a => Stack.join_group6 n.iface.core.stack (number6 a)
-      ok (joined, withStack n stack)
+      let (joined, core) ← match address with
+        | .V4 a => iface.settings.InterfaceOf.join_group4 n.iface.core (number4 a)
+        | .V6 a => iface.settings.InterfaceOf.join_group6 n.iface.core (number6 a)
+      ok (joined, withInterface n core)
   leaveGroup : ∀ (p : PublicProfile) {A : Type} (names : NamesGroup A) (n : NetOf p) (group : A),
     calls.leaveGroup p names n group = do
       let address ← names.into group
-      let (had, stack) ← match address with
-        | .V4 a => Stack.leave_group4 n.iface.core.stack (number4 a)
-        | .V6 a => Stack.leave_group6 n.iface.core.stack (number6 a)
-      ok (had, withStack n stack)
+      let (had, core) ← match address with
+        | .V4 a => iface.settings.InterfaceOf.leave_group4 n.iface.core (number4 a)
+        | .V6 a => iface.settings.InterfaceOf.leave_group6 n.iface.core (number6 a)
+      ok (had, withInterface n core)
 
 /-- The reads. -/
 structure InterfaceReadsMeet (calls : NetworkCalls) : Prop where
@@ -385,20 +384,20 @@ structure InterfaceReadsMeet (calls : NetworkCalls) : Prop where
     calls.hasGroup p names n group = do
       let address ← names.into group
       match address with
-        | .V4 a => Stack.has_group4 n.iface.core.stack (number4 a)
-        | .V6 a => Stack.has_group6 n.iface.core.stack (number6 a)
+        | .V4 a => iface.settings.InterfaceOf.has_group4 n.iface.core (number4 a)
+        | .V6 a => iface.settings.InterfaceOf.has_group6 n.iface.core (number6 a)
   hardwareAddr : ∀ (p : PublicProfile) (n : NetOf p), calls.hardwareAddr p n = do
-    let address ← Stack.hardware_addr n.iface.core.stack
+    let address ← iface.settings.InterfaceOf.hardware_addr n.iface.core
     ok (hardware address)
-  anyIp : ∀ (p : PublicProfile) (n : NetOf p), calls.anyIp p n = Stack.any_ip n.iface.core.stack
-  receiveLimit : ∀ (p : PublicProfile) (n : NetOf p), calls.receiveLimit p n = Stack.receive_limit n.iface.core.stack
+  anyIp : ∀ (p : PublicProfile) (n : NetOf p), calls.anyIp p n = iface.settings.InterfaceOf.any_ip n.iface.core
+  receiveLimit : ∀ (p : PublicProfile) (n : NetOf p), calls.receiveLimit p n = iface.settings.InterfaceOf.receive_limit n.iface.core
   reassemblyTimeout : ∀ (p : PublicProfile) (n : NetOf p),
-    calls.reassemblyTimeout p n = Stack.reassembly_timeout n.iface.core.stack
+    calls.reassemblyTimeout p n = iface.settings.InterfaceOf.reassembly_timeout n.iface.core
   udpMaxSizes : ∀ (p : PublicProfile) (n : NetOf p) («local» remote : addresses.Address) (tos : U8),
     calls.udpMaxSizes p n «local» remote tos =
-      Stack.udp_max_sizes n.iface.core.stack «local» remote tos
+      iface.settings.InterfaceOf.udp_max_sizes n.iface.core «local» remote tos
   sourceAddress : ∀ (p : PublicProfile) (n : NetOf p) (destination : addresses.Address),
-    calls.sourceAddress p n destination = Stack.source_for n.iface.core.stack destination
+    calls.sourceAddress p n destination = iface.settings.InterfaceOf.source_for n.iface.core destination
 
 /-- The statement, for the calls `calls`. -/
 def NetworkCallsMeet (calls : NetworkCalls) : Prop :=

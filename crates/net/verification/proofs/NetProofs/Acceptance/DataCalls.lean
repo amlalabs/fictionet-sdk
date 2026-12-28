@@ -132,15 +132,15 @@ def nativeData : DataCalls where
     ok (answer, back view)
   sendTo p _ _ bound into n socket data to_ := do
     let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-    let (answer, view) ← fictionet_net.net.view.UdpSocketsOnSShared0Stack.send_to p.udp (mutRef _) into view data to_
+    let (answer, view) ← fictionet_net.net.view.UdpSocketsOnSShared0InterfaceOf.send_to p.udp (mutRef _) into view data to_
     ok (answer, back view)
   udpReserve p _ _ bound into n socket len to_ := do
     let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-    let (answer, roomBack) ← fictionet_net.net.view.UdpSocketsOnSShared0Stack.reserve p.udp (mutRef _) into view len to_
+    let (answer, roomBack) ← fictionet_net.net.view.UdpSocketsOnSShared0InterfaceOf.reserve p.udp (mutRef _) into view len to_
     ok (answer, fun written => back (roomBack (leftIn answer written)))
   udpCommit p _ bound n socket := do
     let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-    let (answer, view) ← fictionet_net.net.view.UdpSocketsOnSShared0Stack.commit p.udp (mutRef _) view
+    let (answer, view) ← fictionet_net.net.view.UdpSocketsOnSShared0InterfaceOf.commit p.udp (mutRef _) view
     ok (answer, back view)
   sendBroadcast p := fictionet_net.net.Net.send_broadcast p.tcp p.udp
   ofEndpoint := fictionet_net.net.view.UdpMetadata.Insts.CoreConvertFromEndpoint.from
@@ -254,22 +254,22 @@ structure DatagramsMeet (calls : DataCalls) : Prop where
     (h : sockets.UdpHandle) (data : Slice U8) (to_ : T), bound.privateUdpInst.handle socket () = ok h →
       calls.sendTo p bound into n socket data to_ = do
         let addresses ← into.into to_
-        let (answer, udp) ← sockets.udp_calls.UdpSockets.send_slice p.udp n.sockets.udp n.iface.core.stack h data addresses
+        let (answer, udp) ← sockets.udp_calls.UdpSockets.send_slice p.udp n.sockets.udp n.iface.core h data addresses
         ok (told udpSendRefused id answer, withUdp n udp)
   reserve : ∀ (p : PublicProfile) {S T : Type} (bound : BoundUdp S) (into : Names T) (n : NetOf p) (socket : S)
     (h : sockets.UdpHandle) (len : Usize) (to_ : T), bound.privateUdpInst.handle socket () = ok h →
       calls.udpReserve p bound into n socket len to_ = do
         let addresses ← into.into to_
-        let (answer, back) ← sockets.udp_calls.UdpSockets.send_room p.udp n.sockets.udp n.iface.core.stack h len addresses
+        let (answer, back) ← sockets.udp_calls.UdpSockets.send_room p.udp n.sockets.udp n.iface.core h len addresses
         ok (told udpSendRefused id answer, fun written => withUdp n (back (leftIn answer written)))
   commit : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle),
     bound.privateUdpInst.handle socket () = ok h → calls.udpCommit p bound n socket = do
-      let (answer, udp) ← sockets.udp_calls.UdpSockets.send_written p.udp n.sockets.udp n.iface.core.stack h
+      let (answer, udp) ← sockets.udp_calls.UdpSockets.send_written p.udp n.sockets.udp n.iface.core h
       ok (told udpSendRefused id answer, withUdp n udp)
   /-- "Queues `data` from 0.0.0.0 to 255.255.255.255, port `port`." -/
   sendBroadcast : ∀ (p : PublicProfile) (n : NetOf p) (socket : BootstrapSocket) (port : U16) (data : Slice U8),
     calls.sendBroadcast p n socket port data = do
-      let (answer, udp) ← sockets.udp_calls.UdpSockets.send_slice p.udp n.sockets.udp n.iface.core.stack socket.h data
+      let (answer, udp) ← sockets.udp_calls.UdpSockets.send_slice p.udp n.sockets.udp n.iface.core socket.h data
         (everyHost port)
       ok (told udpSendRefused id answer, withUdp n udp)
   /-- A datagram goes to the address and port the program names, and the source is left to the network. -/

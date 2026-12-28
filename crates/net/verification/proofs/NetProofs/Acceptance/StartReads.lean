@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollInterfaceConstructor
 import StackProofs.Top.Glue.PollNetTraceStart
@@ -24,9 +25,7 @@ theorem now_shown : state.ifaceState.now = start.now := by
   exact (congrArg (·.now) start.iface).trans now
 
 theorem limit_shown : state.ifaceState.stack.link.receive_limit = start.receiveLimit := by
-  have ran := start.limited
-  simp only [Stack.set_receive_limit, fictionet_layer_link.Link.set_receive_limit, Std.bind_ok] at ran
-  rw [← Library.ok_inj ran]
+  rw [start.iface]
 
 theorem host_shown : state.sockets.tcp.host = start.tcpHost ∧ state.sockets.udp.udp = start.udp :=
   ⟨(socket_set_new_fields start.socketsNew).tcpHostEq, (socket_set_new_fields start.socketsNew).udpLayerEq⟩

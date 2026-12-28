@@ -66,14 +66,12 @@ instance of the same text. `StepOf` is the native one.
 
 ## What it does not say
 
-* The port `draw_port` gives and the two sizes `udp_max_sizes` gives: they are `ProgramCall.other`,
+* The two sizes `udp_max_sizes` gives: they are `ProgramCall.other`,
   and only that they change nothing is said. Of `source_for` for IPv6, that the address is one of the
   interface, and not that it is the best by RFC 6724. Of the octets a UDP socket holds to read, only
   that the next datagram is among them.
-* A program that drives the `stack` crate itself, without `net`, has more public calls than a run
-  here, all of the `Stack` under the interface: `set_loopback` after the start, `advance_clock`,
-  `set_acquiring4`, `path_mtu`, `pull`, and those that take or build one frame (`deliver_frame…`,
-  `prepare_…`, `emit_…`, in `tx.rs`). A program of `net` cannot call them, and `PublicCall` has none of them.
+* A program that drives the `stack` crate itself, without `net`, can give a call another socket set than the
+  one it gave before, or put the tables of one set into another: a run here has one interface and one set.
 * That a call returns at all: that is `public_net_calls_return`.
 * That a run is infinite, or that a connection makes progress for ever: a run here is finite.
 * Why the permission to send from 0.0.0.0 was refused (`udpPermission`): no call reads the reason.

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
 import LinkLayer.Top.Called.Lookup
 import LinkLayer.Top.NewProbes
 import NetProofs.Acceptance.NetworkCallsWrongUse
@@ -24,7 +25,7 @@ def holdingFirst {p : PublicProfile} (n : NetOf p) (cidrs : Slice Cidr) : NetOf 
   | ⟨.V6 a, len⟩ :: _ =>
     let stack := n.iface.core.stack
     let host := stack.ip.host
-    withStack n { stack with ip := { stack.ip with
+    withInterface n { n.iface.core with stack.ip := { stack.ip with
       host := { host with v6 := Array.repeat 4#usize ⟨core.num.U128.from_be_bytes a, len⟩, v4_len := 0#usize, v6_len := 1#usize } } }
   | _ => n
 
@@ -60,8 +61,8 @@ private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) �
       cookieKey := old.cookieKey, tcpFresh := old.tcpFresh, tcpHost := old.tcpHost, tcpEntries := old.tcpEntries
       udpCfg := old.udpCfg, udpHost := old.udpHost, udpArenas := old.udpArenas, udp := old.udp
       udpEntries := old.udpEntries, caps := old.caps, ifaceNew := made
-      limited := by unfold Stack.set_receive_limit fictionet_layer_link.Link.set_receive_limit; rw [Std.bind_ok]
-      iface := rfl, tcpNew := old.tcpNew, installed := old.installed, udpNew := old.udpNew, socketsNew := old.socketsNew }
+      limited := interface_set_receive_limit _ _
+      tcpNew := old.tcpNew, installed := old.installed, udpNew := old.udpNew, socketsNew := old.socketsNew }
   obtain ⟨caps, medium, _, _, _, link0, _, _, _, capable, ⟨_, linked⟩, _, linkNew, link, _, _, _, _, _, _, _, _, config, _⟩ :=
     (iface_new_initial_facts _ _ _ _ _ _ _ _ _ made).readback
   obtain ⟨linkMedium, _, _, _, broadcasts, rows, _⟩ := link_new_initial_fields _ _ _ _ _ _ linkNew
@@ -104,8 +105,8 @@ theorem untested_refuted : ¬ NetworkCallsMeet untested := by
   let mine : Slice Cidr := Slice.from [⟨.V6 (candidate i), 64#u8⟩] (by scalar_tac)
   have anyIp : nativeNetwork.anyIp Eth n = ok false := by
     change fictionet_net.net.Net.any_ip Eth.tcp Eth.udp n = ok false
-    simp only [fictionet_net.net.Net.any_ip, fictionet_net.iface.InterfaceOf.any_ip, StackEffect.interface_stack_eq,
-      Std.bind_ok, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, off]
+    simp only [fictionet_net.net.Net.any_ip, fictionet_net.iface.InterfaceOf.any_ip,
+      iface.settings.InterfaceOf.any_ip, Std.bind_ok, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, off]
   have unusable := meets.2.2.2.2.1.tested Eth n _ mine before reached rfl anyIp ⟨ethernet, by rw [probes]; decide⟩ shown
     ⟨.V6 (candidate i), 64#u8⟩ (by simp [mine]) (fun four => four)
     (fun old mem same => new (List.mem_map.mpr ⟨old, mem, same⟩))

@@ -1,7 +1,6 @@
 import NetProofs.Acceptance.NetworkCalls
 import IpLayer.Top.NoAddresses
 import StackProofs.Effect.Iface.TellsSockets
-import StackProofs.Effect.InterfaceStack
 import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Effect.Stack.LearnNeighbour4
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
@@ -33,7 +32,7 @@ namespace NetAccept.NetworkWrong
 def holding {p : PublicProfile} (n : NetOf p) (v4 : Std.Array fictionet_layer_ip.Cidr4 4#usize) (count : Usize) : NetOf p :=
   let stack := n.iface.core.stack
   let host := stack.ip.host
-  withStack n { stack with ip := { stack.ip with
+  withInterface n { n.iface.core with stack.ip := { stack.ip with
     host := { host with v4, v4_len := count, v6_len := 0#usize, config := { host.config with any_ip := false } } } }
 
 def refusesAll : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => ok (.Err .Address, n) }
@@ -49,8 +48,8 @@ def squats : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => ok 
 def deafTcp : NetworkCalls :=
   { nativeNetwork with
     learnNeighbour4 := fun p n address link => do
-      let (stack, told) ← Stack.learn_neighbour4 (ofSockets p) n.iface.core.stack n.sockets (number4 address.octets) link
-      ok { withStack n stack with sockets := { n.sockets with udp := told.udp } } }
+      let (core, told) ← iface.settings.InterfaceOf.learn_neighbour4 p.tcp p.udp n.iface.core n.sockets (number4 address.octets) link
+      ok { withInterface n core with sockets := { n.sockets with udp := told.udp } } }
 
 abbrev Lo := OwnedLoopbackNet
 private def octet : Slice U8 := Slice.from [7#u8] (by scalar_tac)
@@ -112,8 +111,8 @@ theorem squats_refuted : ¬ AddressesMeetTheirUse squats := by
   let n : NetOf Lo := { iface := { core }, sockets }
   have off : nativeNetwork.anyIp Lo n = ok false := by
     change fictionet_net.net.Net.any_ip Lo.tcp Lo.udp n = ok false
-    simp only [fictionet_net.net.Net.any_ip, fictionet_net.iface.InterfaceOf.any_ip, StackEffect.interface_stack_eq,
-      Std.bind_ok, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, n]
+    simp only [fictionet_net.net.Net.any_ip, fictionet_net.iface.InterfaceOf.any_ip,
+      iface.settings.InterfaceOf.any_ip, Std.bind_ok, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, n]
     rw [(ipNativeUnifiedRel_any_ip (before := iface0.stack) first.lower.lower.ip (StackEffect.set_any_ip_ran ran).1).2.ip]
   have unusable := meets.leftOut Lo n _ (Slice.from [] (by scalar_tac))
     ⟨_, _, ⟨start⟩, .cons (.setAnyIp false core sockets ran) (.nil _), by show (1 + 0 : Nat) < 2 ^ 61; decide⟩ rfl off one_

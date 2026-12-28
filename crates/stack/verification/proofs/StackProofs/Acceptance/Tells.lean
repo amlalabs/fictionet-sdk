@@ -121,7 +121,9 @@ def TellsTcp (o : Offsets) (s : Settings) (r : Records) (step : Step) (calls : L
       g' = g.opened h nm (some at_) ∧ RunsWith (userCalls r.tcpEvents) nm (g'.options h)
   | .tcpListen h at_ (.Err e) => (∀ c ∈ calls, AroundOpen (g.nm h) none c) ∧ ListenRefused o s r g h at_ e ∧ g' = g
   | .tcpConnect h remote from_ (.Ok ()) => h ∈ g.tcps ∧ ∃ call nm source port, OpensOnce calls (g.nm h) call nm ∧
-      ConnectsTo step.addressing remote from_ call ∧ (∃ row, call = .OpenActive row source port remote.address remote.port) ∧
+      ConnectsTo step.addressing remote from_ call ∧
+      ¬ DirectedBroadcast step.addressing remote.address ∧
+      (∃ row, call = .OpenActive row source port remote.address remote.port) ∧
       g' = { g.opened h nm none with
         dials := (g.opened h nm none).dials ++ [⟨⟨source, port, remote⟩, h, nm, step.now, g.sent.length, g.got.length, r.linkLog.length⟩] } ∧
       RunsWith (userCalls r.tcpEvents) nm (g'.options h)

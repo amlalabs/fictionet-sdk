@@ -202,10 +202,8 @@ structure RunsMeet (calls : OpenCalls) : Prop where
       let remote ← toRemote.into remote
       let named ← toLocal.into from_
       onNewTcp n options fun n h => do
-        let (answer, tcp, cx) ← sockets.tcp_calls.TcpSockets.connect p.tcp n.sockets.tcp h n.iface.core.cx
-          n.iface.core.stack remote named
-        ok (told connectRefused (fun _ => { h }) answer,
-          { withTcp n tcp with iface := { core := { n.iface.core with cx } } })
+        let (answer, tcp, core) ← sockets.tcp_calls.TcpSockets.connect p.tcp n.sockets.tcp h n.iface.core remote named
+        ok (told connectRefused (fun _ => { h }) answer, { withTcp n tcp with iface := { core } })
   bindUdpWith : ∀ (p : PublicProfile) {T : Type} (into : core.convert.Into T LocalEnd) (n : NetOf p) (at_ : T)
     (options : UdpOptions), calls.bindUdpWith p into n at_ options = do
       let named ← into.into at_

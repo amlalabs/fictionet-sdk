@@ -1,7 +1,6 @@
 import NetProofs.Acceptance.NetworkCalls
 import IpLayer.Top.Given.Lists
 import StackProofs.Effect.Iface.TellsSockets
-import StackProofs.Effect.InterfaceStack
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
@@ -68,7 +67,7 @@ def cuts : NetworkCalls :=
 def takesNoRoute : NetworkCalls := { nativeNetwork with setRoutes := fun _ n _ => ok (.Err .RouteTableFull, n) }
 def forgets : NetworkCalls := { nativeNetwork with ipAddrs := fun _ _ => ok (Slice.from [] (by scalar_tac)) }
 def denies : NetworkCalls :=
-  { nativeNetwork with anyIp := fun _ n => do let on ← Stack.any_ip n.iface.core.stack; ok (!on) }
+  { nativeNetwork with anyIp := fun _ n => do let on ← iface.settings.InterfaceOf.any_ip n.iface.core; ok (!on) }
 def deaf : NetworkCalls := { nativeNetwork with setReceiveLimit := fun _ n _ => ok n }
 def anyGroup : NetworkCalls :=
   { nativeNetwork with joinGroup := fun _ _ names n group => do let _ ← names.into group; ok (true, n) }
@@ -86,16 +85,16 @@ def leavesRecord : NetworkCalls :=
     setIpAddrs := fun p n cidrs => do
       let (answer, next) ← nativeNetwork.setIpAddrs p n cidrs
       let core := next.iface.core
-      ok (answer, withStack next { core.stack with link := { core.stack.link with owed_up_len := 1#usize } }) }
+      ok (answer, withInterface next { core with stack.link.owed_up_len := 1#usize }) }
 def untold : NetworkCalls :=
   { nativeNetwork with
     learnNeighbour4 := fun p n address link => do
-      let (stack, _) ← Stack.learn_neighbour4 (ofSockets p) n.iface.core.stack n.sockets (number4 address.octets) link
-      ok (withStack n stack) }
+      let (core, _) ← iface.settings.InterfaceOf.learn_neighbour4 p.tcp p.udp n.iface.core n.sockets (number4 address.octets) link
+      ok (withInterface n core) }
 
 /-- What waited may go, and nothing else changed. -/
 def unwaited {p : PublicProfile} (n : NetOf p) : NetOf p :=
-  { withStack n { n.iface.core.stack with ip := { n.iface.core.stack.ip with deferred_at := core.num.U64.MAX } } with
+  { withInterface n { n.iface.core with stack.ip.deferred_at := core.num.U64.MAX } with
     sockets := { n.sockets with
       tcp := { n.sockets.tcp with host := { n.sockets.tcp.host with deferred_mask := 0#u8 } }
       udp := { n.sockets.udp with udp := { n.sockets.udp.udp with deferred_at := core.num.U64.MAX } } } }
@@ -355,9 +354,6 @@ theorem deaf_refuted : ¬ NetworkCallsMeet deaf := by
   have kept (limit : Usize) : iface0.stack.link.receive_limit = limit := by
     obtain ⟨stack, ran, told⟩ := Library.bind_ok_inv (meets.2.2.1.setReceiveLimit Lo n limit).symm
     have stored := interface_set_receive_limit iface0 limit
-    rw [StackEffect.interface_stack_mut_eq, Std.bind_ok] at stored
-    change Std.bind (Stack.set_receive_limit iface0.stack limit) (fun left => ok { iface0 with stack := left }) = _ at stored
-    rw [show Stack.set_receive_limit iface0.stack limit = ok stack from ran, Std.bind_ok] at stored
     have same := congrArg (fun n : NetOf Lo => n.iface.core.stack.link.receive_limit) (Library.ok_inj told)
     exact same.symm.trans (congrArg (fun i : Lo.Iface => i.stack.link.receive_limit) (Library.ok_inj stored))
   cases (kept 1#usize).symm.trans (kept 2#usize)

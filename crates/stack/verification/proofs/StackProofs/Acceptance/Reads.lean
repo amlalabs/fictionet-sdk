@@ -140,13 +140,9 @@ def ReadsTrue (step : Step) : Reading → Prop
     | .Ip => address = none
     | .Ethernet => ∃ a, address = some a ∧ LinkNow s r fun q => q.station.hw = a.val.map _root_.Link.ofWire
   | .medium medium => medium = s.medium
-  | .mtu mtu => mtu = s.mtu
   | .addresses list => list = g.asked
   | .routes list => list = g.routes
   | .source remote answer => SourceFor s r step.addressing remote answer
-  -- As the broadcast address of a network the interface is on (`DirectedBroadcast`).
-  | .broadcast remote is => is = true ↔ ∃ c ∈ heldBy step.addressing false, c.2 < 31 ∧
-      remote.val = c.1 / 2 ^ (32 - c.2) * 2 ^ (32 - c.2) + (2 ^ (32 - c.2) - 1)
   | .clock now => now.micros.val = step.now
   | .addressing addressing => addressing = step.addressing
   | .tcpOptions h (.Ok options) => h ∈ g.tcps ∧ SameOptions (g.options h) options

@@ -185,8 +185,7 @@ def onNet {D : Type} {driver : device.Device D} {i : Net.Iface} {ss : Net.Socket
   udpEntries := start.udpEntries
   caps := start.caps
   ifaceNew := made
-  limited := by unfold Stack.set_receive_limit fictionet_layer_link.Link.set_receive_limit; rw [Std.bind_ok]
-  iface := rfl
+  limited := interface_set_receive_limit _ _
   tcpNew := start.tcpNew
   installed := start.installed
   udpNew := start.udpNew

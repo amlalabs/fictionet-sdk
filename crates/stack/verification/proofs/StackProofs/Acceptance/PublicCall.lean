@@ -72,43 +72,34 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   | setAnyIp (on : Bool) (next : p.Iface) (told : p.Sockets)
       (ran : iface.InterfaceOf.set_any_ip p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)) :
       PublicCall p before ((before.withIface next).withSockets told)
-  | joinGroup4 (group : U32) (answer : Bool) (next : Stack p.R p.MB)
-      (ran : Stack.join_group4 before.ifaceState.stack group = ok (answer, next)) :
-      PublicCall p before (before.withStack next)
-  | joinGroup6 (group : U128) (answer : Bool) (next : Stack p.R p.MB)
-      (ran : Stack.join_group6 before.ifaceState.stack group = ok (answer, next)) :
-      PublicCall p before (before.withStack next)
-  | leaveGroup4 (group : U32) (answer : Bool) (next : Stack p.R p.MB)
-      (ran : Stack.leave_group4 before.ifaceState.stack group = ok (answer, next)) :
-      PublicCall p before (before.withStack next)
-  | leaveGroup6 (group : U128) (answer : Bool) (next : Stack p.R p.MB)
-      (ran : Stack.leave_group6 before.ifaceState.stack group = ok (answer, next)) :
-      PublicCall p before (before.withStack next)
-  | setReceiveLimit (limit : Usize) (next : Stack p.R p.MB)
-      (ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next) :
-      PublicCall p before (before.withStack next)
-  | setReassemblyTimeout (timeout : time.Duration) (answer : Bool) (next : Stack p.R p.MB)
-      (ran : Stack.set_reassembly_timeout before.ifaceState.stack timeout = ok (answer, next)) :
-      PublicCall p before (before.withStack next)
-  | setHardwareAddr (address : Option (Std.Array U8 6#usize)) (answer : Bool) (next : Stack p.R p.MB)
-      (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next)) :
-      PublicCall p before (before.withStack next)
-  | learnNeighbour4 (address : U32) (link : Std.Array U8 6#usize) (next : Stack p.R p.MB) (told : p.Sockets)
-      (ran : Stack.learn_neighbour4 (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
-        before.ifaceState.stack before.sockets address link = ok (next, told)) :
-      PublicCall p before ((before.withStack next).withSockets told)
-  | drawPort (answer : U16) (next : iface.context.Context)
-      (ran : iface.context.Context.draw_port before.ifaceState.cx = ok (answer, next)) :
-      PublicCall p before (before.withIface { before.ifaceState with cx := next })
+  | joinGroup4 (group : U32) (answer : Bool) (next : p.Iface)
+      (ran : iface.settings.InterfaceOf.join_group4 before.ifaceState group = ok (answer, next)) :
+      PublicCall p before (before.withIface next)
+  | joinGroup6 (group : U128) (answer : Bool) (next : p.Iface)
+      (ran : iface.settings.InterfaceOf.join_group6 before.ifaceState group = ok (answer, next)) :
+      PublicCall p before (before.withIface next)
+  | leaveGroup4 (group : U32) (answer : Bool) (next : p.Iface)
+      (ran : iface.settings.InterfaceOf.leave_group4 before.ifaceState group = ok (answer, next)) :
+      PublicCall p before (before.withIface next)
+  | leaveGroup6 (group : U128) (answer : Bool) (next : p.Iface)
+      (ran : iface.settings.InterfaceOf.leave_group6 before.ifaceState group = ok (answer, next)) :
+      PublicCall p before (before.withIface next)
+  | setReceiveLimit (limit : Usize) (next : p.Iface)
+      (ran : iface.settings.InterfaceOf.set_receive_limit before.ifaceState limit = ok next) :
+      PublicCall p before (before.withIface next)
+  | setReassemblyTimeout (timeout : time.Duration) (answer : Bool) (next : p.Iface)
+      (ran : iface.settings.InterfaceOf.set_reassembly_timeout before.ifaceState timeout = ok (answer, next)) :
+      PublicCall p before (before.withIface next)
+  | setHardwareAddr (address : Option (Std.Array U8 6#usize)) (answer : Bool) (next : p.Iface)
+      (ran : iface.settings.InterfaceOf.set_hardware_addr before.ifaceState address = ok (answer, next)) :
+      PublicCall p before (before.withIface next)
+  | learnNeighbour4 (address : U32) (link : Std.Array U8 6#usize) (next : p.Iface) (told : p.Sockets)
+      (ran : iface.settings.InterfaceOf.learn_neighbour4 p.tcp p.udp before.ifaceState before.sockets address link =
+        ok (next, told)) :
+      PublicCall p before ((before.withIface next).withSockets told)
   -- What reads the interface.
   | sourceFor (remote : fictionet_core.addresses.Address) (answer : Option fictionet_core.addresses.Address)
-      (ran : Stack.source_for before.ifaceState.stack remote = ok answer) :
-      PublicCall p before before
-  | directedBroadcast (remote : U32) (answer : Bool)
-      (ran : iface.context.Context.directed_broadcast before.ifaceState.cx remote = ok answer) :
-      PublicCall p before before
-  | deviceIpMtu (answer : U32)
-      (ran : iface.context.Context.impl.device_ip_mtu before.ifaceState.cx = ok answer) :
+      (ran : iface.settings.InterfaceOf.source_for before.ifaceState remote = ok answer) :
       PublicCall p before before
   | readNow (answer : time.Instant)
       (ran : iface.InterfaceOf.impl.now before.ifaceState = ok answer) :
@@ -123,29 +114,29 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       (ran : iface.InterfaceOf.routes before.ifaceState = ok answer) :
       PublicCall p before before
   | readHardwareAddr (answer : Option (Std.Array U8 6#usize))
-      (ran : Stack.hardware_addr before.ifaceState.stack = ok answer) :
+      (ran : iface.settings.InterfaceOf.hardware_addr before.ifaceState = ok answer) :
       PublicCall p before before
   | readMedium (answer : fictionet_layer_link.Medium)
-      (ran : Stack.medium before.ifaceState.stack = ok answer) :
+      (ran : iface.settings.InterfaceOf.medium before.ifaceState = ok answer) :
       PublicCall p before before
   | readReceiveLimit (answer : Usize)
-      (ran : Stack.receive_limit before.ifaceState.stack = ok answer) :
+      (ran : iface.settings.InterfaceOf.receive_limit before.ifaceState = ok answer) :
       PublicCall p before before
   | readReassemblyTimeout (answer : time.Duration)
-      (ran : Stack.reassembly_timeout before.ifaceState.stack = ok answer) :
+      (ran : iface.settings.InterfaceOf.reassembly_timeout before.ifaceState = ok answer) :
       PublicCall p before before
   | readAnyIp (answer : Bool)
-      (ran : Stack.any_ip before.ifaceState.stack = ok answer) :
+      (ran : iface.settings.InterfaceOf.any_ip before.ifaceState = ok answer) :
       PublicCall p before before
   | hasGroup4 (group : U32) (answer : Bool)
-      (ran : Stack.has_group4 before.ifaceState.stack group = ok answer) :
+      (ran : iface.settings.InterfaceOf.has_group4 before.ifaceState group = ok answer) :
       PublicCall p before before
   | hasGroup6 (group : U128) (answer : Bool)
-      (ran : Stack.has_group6 before.ifaceState.stack group = ok answer) :
+      (ran : iface.settings.InterfaceOf.has_group6 before.ifaceState group = ok answer) :
       PublicCall p before before
   | udpMaxSizes (source : fictionet_core.addresses.Address) (remote : fictionet_core.addresses.Address)
     (tos : U8) (answer : Usize × Usize)
-      (ran : Stack.udp_max_sizes before.ifaceState.stack source remote tos = ok answer) :
+      (ran : iface.settings.InterfaceOf.udp_max_sizes before.ifaceState source remote tos = ok answer) :
       PublicCall p before before
   -- TCP sockets: their life, options and reports.
   | addTcp (answer : core.result.Result sockets.TcpHandle sockets.Full) (next : p.Sockets)
@@ -171,11 +162,10 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       PublicCall p before (before.withTcp next)
   | connect (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (remote : sockets.Endpoint)
     (endpoint : sockets.ListenEndpoint) (answer : core.result.Result Unit sockets.tcp.ConnectError)
-    (next : p.TcpTable) (context : iface.context.Context)
-      (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx
-        before.ifaceState.stack remote endpoint = ok (answer, next, context)) :
-      PublicCall p before ({ before with ifaceState := { before.ifaceState with cx := context }, sockets :=
-        { before.sockets with tcp := next } })
+    (next : p.TcpTable) (nextIface : p.Iface)
+      (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
+        remote endpoint = ok (answer, next, nextIface)) :
+      PublicCall p before { before with ifaceState := nextIface, sockets := { before.sockets with tcp := next } }
   | setTcpOptions (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (options : sockets.tcp.TcpOptions)
     (answer : core.result.Result Unit sockets.tcp.OptionsError) (next : p.TcpTable)
       (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)) :
@@ -278,18 +268,18 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   -- UDP data.
   | udpSendSlice (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8)
     (to_ : sockets.udp.UdpTo) (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable)
-      (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState.stack handle data to_ = ok
+      (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ = ok
       (answer, next)) :
       PublicCall p before (before.withUdp next)
   | udpSendRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (len : Usize)
     (to_ : sockets.udp.UdpTo) (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError)
     (back : core.result.Result (Slice U8) sockets.udp.UdpSendError → p.UdpTable) (written : Slice U8)
-      (ran : sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState.stack handle len to_ = ok (answer, back))
+      (ran : sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState handle len to_ = ok (answer, back))
       (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
       PublicCall p before (before.withUdp (back (loanReturned answer written)))
   | udpSendWritten (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable)
-      (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState.stack handle = ok (answer, next)) :
+      (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle = ok (answer, next)) :
       PublicCall p before (before.withUdp next)
   | giveUpUdpRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.UdpTable)
