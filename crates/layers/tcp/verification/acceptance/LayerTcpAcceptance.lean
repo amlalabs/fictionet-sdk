@@ -340,7 +340,7 @@ namespace TcpLayerAcceptance
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 14298076527151255420)
+  (pin := 18007023134623641854)
 
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/

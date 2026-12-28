@@ -499,9 +499,11 @@ Kinds:
   is SND.UNA minus the smaller of MAX.SND.WND and the sequence positions
   acknowledged after the SYN, so never below ISS + 1. An ACK below it is
   answered with an ACK and the segment dropped. Duplicate ACKs for data that
-  was sent and acknowledged are still accepted. Before the SYN is acknowledged
-  the bound is SND.UNA - MAX.SND.WND, so SYN-RECEIVED still answers an
-  unacceptable ACK with a reset.
+  was sent and acknowledged are still accepted. In SYN-RECEIVED the bound is
+  SND.UNA - MAX.SND.WND, so an unacceptable ACK is still answered with a
+  reset. If the application closes there, the FIN goes out before the SYN is
+  acknowledged, and in the states after that the bound is SND.UNA: an old ACK
+  would only be ignored, and old text read.
 - **RFC 5961 5.2:** uses `SND.UNA - MAX.SND.WND` as the lower bound.
 - **Kind:** Adds a limit.
 - **Why:** Linux `tcp_ack` caps the backward ACK window by the octets already

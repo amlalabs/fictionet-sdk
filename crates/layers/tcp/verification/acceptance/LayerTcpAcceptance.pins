@@ -1752,7 +1752,7 @@ spec TcpProtoSpec.Core.Options TcpProtoSpec.TsConn 8322544635313617911
 spec TcpProtoSpec.Core.Options TcpProtoSpec.TsState 16386574674309947677
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Tx 11154219257160634481
 spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.ackAction 6279356468660701617
-spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.ackReach 4386693589141201320
+spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.ackReach 10434724297966108400
 spec TcpProtoSpec.Core.SendState TcpProtoSpec.ackedStreamOffset 17933474816364966778
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.activeClose 16366222310997840496
 spec TcpProtoSpec.Core.Log TcpProtoSpec.closeRequestedIn 16758656791578561650

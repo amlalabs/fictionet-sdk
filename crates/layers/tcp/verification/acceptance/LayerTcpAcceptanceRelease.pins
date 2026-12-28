@@ -224,7 +224,7 @@ spec TcpProtoSpec.Endpoint.ReceiveData TcpProtoSpec.acceptedBytes 75034381019378
 spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.ackAction 6279356468660701617
 spec TcpProtoSpec.Core.Trace TcpProtoSpec.ackAllowance 2448774345179876018
 spec TcpProtoSpec.Core.Trace TcpProtoSpec.ackDelayMs 1084756721887176023
-spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.ackReach 4386693589141201320
+spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.ackReach 10434724297966108400
 spec TcpProtoSpec.Core.SendState TcpProtoSpec.ackedStreamOffset 17933474816364966778
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.acksNew 247125293571934337
 spec TcpProtoSpec.Core.Trace TcpProtoSpec.acksRx 3271113120011323197

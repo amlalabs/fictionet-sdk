@@ -538,13 +538,17 @@ def effectiveRcvWnd (a : Agreed) (p : List Event) (x : Rx) : Nat :=
 
 /-- How far below SND.UNA the RFC 5961 ACK check reaches (§3.10.7.4 fifth
 check): MAX.SND.WND, or the configured cap in its place; with
-`boundAckByAcknowledged` and our SYN acknowledged, at most the octets
-acknowledged after the SYN, so the check never accepts an ACK of an octet
-before the first one sent. -/
+`boundAckByAcknowledged`, at most the octets acknowledged after the SYN, so
+the check never accepts an ACK of an octet before the first one sent. This
+holds once our SYN is acknowledged, and also before that if a CLOSE in
+SYN-RECEIVED has sent the FIN (§3.10.4): the later states ignore an old ACK
+and take the text, where SYN-RECEIVED answers it with a reset. -/
 def ackReach (cfg : LocalConfig) (a : Agreed) (p : List Event) : Nat :=
   let st := sndState a p
   let maxWnd := cfg.maxSndWndCap.getD st.maxWnd
-  if cfg.boundAckByAcknowledged && st.synAcked then min maxWnd (ackedStreamOffset a p) else maxWnd
+  if cfg.boundAckByAcknowledged && (st.synAcked || phase a p == .synchronized) then
+    min maxWnd (ackedStreamOffset a p)
+  else maxWnd
 
 /-- Whether a SYN-RECEIVED connection that a reset, a SYN or the R2 timeout
 ends goes back (§3.10.7.4: "If this connection was initiated with a passive
