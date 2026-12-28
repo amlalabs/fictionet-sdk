@@ -43,8 +43,8 @@ reads `HostForm.form` for a layer of calls:
   way so RTO retransmits it) while emitting `down = [.conn ...]` and
   `below = [reason.below]`. Without `lost`, for want of a route or of the
   source address, it is not logged: it was not sent, SND.NXT stays (RFC 9293
-  §3.8) and it is still to be sent when the host has a way for it again. The
-  retransmission timer runs meanwhile (`TimerRunsWhileKept`), from a `.lowerDeferred`
+  §3.8) and it is still to be sent when the host has a way for it again. A
+  timer runs meanwhile (`TimerRunsWhileKept`), from a `.lowerDeferred`
   if from nothing else, so R2 ends a connection that never gets a way (RFC 9293
   §3.8.3 (c)).
 * `pathLimited`: IP refused a connection segment's SEND as larger than it
@@ -806,9 +806,15 @@ def lowersPath (lcfg : LocalConfig) (cs : Nat → List (Inc Message))
       limit < pathLimit (lcfg.pathVersion (pairVersion pair)) (proj (entries evs)))
   | none => false
 
-/-- The retransmission timer of record `nm` runs after the host log `pre`, as `cs` reads it. -/
+/-- A timer runs that R2 ends the connection by (RFC 9293 §3.8.3): the retransmission timer, for a segment that is
+outstanding or was put off, or, while text or the FIN waits for the peer's closed window, the timer of the probes. That
+one runs from the first probe on, also once the peer has answered it (§3.8.6.1). -/
+def retryRuns (a : Agreed) (log : List (Entry Message)) : Bool :=
+  (earliestRtoPosition a log).isSome || (windowWaits a log && (windowProbesAnswer a log).isSome)
+
+/-- `retryRuns` for record `nm` after the host log `pre`, as `cs` reads it. -/
 def timerRuns (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm : Nat) : Bool :=
-  (current (cs nm) (subLog nm pre).length).any fun (c, evs) => (earliestRtoPosition c.agreed (entries evs)).isSome
+  (current (cs nm) (subLog nm pre).length).any fun (c, evs) => retryRuns c.agreed (entries evs)
 
 /-- A size refusal `x` after the host log `pre`, as `cs` reads it, logged as
 the path reduction exactly when its limit lowers the connection's path
@@ -823,7 +829,7 @@ def sizeRefusalOk (lcfg : LocalConfig) (cs : Nat → List (Inc Message))
   | _ => True
 
 /-- A segment that IP refuses and the host keeps to be sent later is of a connection of the log, and that
-connection's retransmission timer runs, so R2 ends a connection for which nothing changes (RFC 9293 §3.8.3). An ACK
+connection's timer runs (`retryRuns`), so R2 ends a connection for which nothing changes (RFC 9293 §3.8.3). An ACK
 alone needs no timer. -/
 def TimerRunsWhileKept (cs : Nat → List (Inc Message)) (log : List (CallsEv Message)) : Prop :=
   ∀ (i nm : Nat) pair tx more reason, log[i]? = some (.unsentSeg nm pair tx more reason false) →

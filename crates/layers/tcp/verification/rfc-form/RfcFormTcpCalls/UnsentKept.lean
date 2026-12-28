@@ -1,10 +1,13 @@
 import RfcFormTcpCalls.AtEach
+import TcpProtoSpec.UserTimeoutProbeWitnesses
 
 /-! # Which refused segments TCP may keep unsent
 
-A segment that IP refused for want of a route is still to be sent (`kept_is_not_sent`), while the retransmission timer runs:
-a put-off starts it (`put_off_starts_timer`), and a host that keeps the segment without it is refused
-(`no_timer_refuted`), and so is one that keeps a segment of no connection (`no_connection_refuted`). One that is too large, or whose next hop did not answer, may not be kept so. -/
+A segment that IP refused for want of a route is still to be sent (`kept_is_not_sent`), while a timer runs that R2 ends
+the connection by: a put-off starts it (`put_off_starts_timer`), and so does a probe of the closed window
+(`probe_starts_timer`). A host that keeps the segment without it is refused (`no_timer_refuted`), and so is one that keeps
+a segment of no connection (`no_connection_refuted`). One that is too large, or whose next hop did not answer, may not be
+kept so. -/
 
 namespace TcpProtoSpec.HostCalls.UnsentKept
 
@@ -23,6 +26,12 @@ theorem put_off_starts_timer (a : Agreed) (log : List (Entry Message)) (t : Nat)
     (none_ : earliestOutstanding a (proj log) = none) (idle : deferredRtoOrigin a log = none) :
     earliestRtoPosition a (log ++ [.lowerDeferred t y syn]) = some y :=
   earliestRtoPosition_snoc_lowerDeferred a log t y syn none_ idle
+
+open TcpAuditR3Witnesses UserTimeoutProbeWitnesses in
+/-- Text waits for the closed window. No timer that counts runs before the first probe; it runs once that has gone, also
+after the peer has answered it. -/
+theorem probe_starts_timer : ((probed empty).inits.drop 6).map (retryRuns agreed) = [false, true, true, true] := by
+  decide +kernel
 
 /-- A host that keeps a SYN, and no timer runs in any reading, is refused: its dial could stay open for ever. -/
 theorem no_timer_refuted {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
