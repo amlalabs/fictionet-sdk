@@ -248,10 +248,12 @@ def rtoStallSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option
   if zeroWindowRegime a (proj tr) then rtoProbeSince a tr y
   else ordinaryRtoStallSince a tr y
 
-/-- Only a running stall with unanswered probes can add an R1 timeout. -/
+/-- Only a running stall with unanswered probes can add an R1 timeout. What the
+layer below put off has not gone, so with nothing outstanding no answer is one
+to it. -/
 def rtoCounts (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Bool :=
   (rtoStallSince a tr y).isSome &&
-    !(zeroWindowRegime a (proj tr) && probesAnswered a (proj tr))
+    !(zeroWindowRegime a (proj tr) && probesAnswered a (proj tr) && (earliestOutstanding a (proj tr)).isSome)
 
 /-- A due timer has no effect on the oldest position that is waiting for
 transmission or acknowledgment. -/
