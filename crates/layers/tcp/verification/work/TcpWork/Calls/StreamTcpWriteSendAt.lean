@@ -19,7 +19,7 @@ theorem stream.Tcp.write_send_at.work {M : Type _} {Clause0_Buffer : Type _} {Cl
     (data : Slice Std.U8) :
     Bounded (stream.Tcp.write_send_at memoryMemoryInst self now «at» data)
       (2 + user.Conn.send_refusal.cost + user.Conn.send_past_limit.cost + tcp_error_of.cost +
-        output.Conn.text_untimed.cost + Tcp.step_clock.cost + (6 + ring.wrap.cost + 2 * data.length)) := by
+        user.Conn.text_held.cost + output.Conn.text_untimed.cost + Tcp.step_clock.cost + (6 + ring.wrap.cost + 2 * data.length)) := by
   unfold stream.Tcp.write_send_at
   bound_done
 

@@ -102,6 +102,14 @@ theorem Shrinks.of_eq {a b : conn.Conn B E} (hs : b.sacked.len = a.sacked.len)
   rw [hs, he, hf, hst, hm, hu]
   omega
 
+/-- A row shrinks as one with its four numbers and state does. -/
+theorem Shrinks.of_same {a b c : conn.Conn B E} (h : Shrinks b c) (hs : b.sacked.len = a.sacked.len)
+    (he : b.early.len = a.early.len) (hf : b.flight.len = a.flight.len)
+    (hst : b.incarnation.state = a.incarnation.state)
+    (hm : b.incarnation.send.max = a.incarnation.send.max)
+    (hu : b.incarnation.send.una = a.incarnation.send.una) : Shrinks a c :=
+  (Shrinks.of_eq hs he hf hst hm hu).trans h
+
 /-- A row whose three tables are no longer than another's, in a state that
 does not plan with `plan_open` (here CLOSED), shrinks from it. -/
 theorem Shrinks.of_closed {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.len.val)

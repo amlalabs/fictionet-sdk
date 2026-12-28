@@ -24,7 +24,7 @@ namespace fictionet_layer_tcp.Counted
 
 explore_def arrive_row_with_mtu
 
-theorem arrive_row_with_mtu.work {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+theorem arrive_row_with_mtu.work {B E : Type} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice

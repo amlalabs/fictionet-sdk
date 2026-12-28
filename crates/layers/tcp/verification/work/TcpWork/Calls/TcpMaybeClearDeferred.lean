@@ -19,7 +19,7 @@ theorem Tcp.maybe_clear_deferred.work
     (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
     (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
     (now : Std.U64) (n : Std.Usize) (hcount : memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self.rows = ok n) :
-    Bounded (Tcp.maybe_clear_deferred memoryMemoryInst self now) (3 + 23 * n.val) := by
+    Bounded (Tcp.maybe_clear_deferred memoryMemoryInst self now) (3 + 28 * n.val) := by
   unfold Tcp.maybe_clear_deferred
   bound_done
 

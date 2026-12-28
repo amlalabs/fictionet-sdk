@@ -802,7 +802,9 @@ elab "explore_def " id:ident : command => do
   let twin ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
   liftTermElabM do
     let info ← getConstInfo twin
-    let some val := info.value? | throwError "explore_def: {twin} has no body"
+    unless info.hasValue do throwError "explore_def: {twin} has no body"
+    -- A step count is the same in every universe; read at `Type`, it can use the bounds stated there.
+    let val := info.instantiateValueLevelParams! (info.levelParams.map fun _ => Level.zero)
     let nat := mkConst ``Nat
     let K ← withLocalDeclD `NE nat fun ne => withLocalDeclD `NS nat fun ns =>
       withLocalDeclD `NF nat fun nf => withLocalDeclD `L nat fun l => do
