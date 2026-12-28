@@ -1044,6 +1044,14 @@ impl<M: Memory> Host<M> {
         }
     }
 
+    /// Whether an error can take a place after dropping any unsendable head.
+    fn room_for_error(&mut self, now: u64) -> bool {
+        if self.icmp.len >= self.icmp.count {
+            self.settle_owed(now);
+        }
+        self.icmp.len < self.icmp.count
+    }
+
     /// Rechecks the owed messages of `family` after its addresses or routes
     /// changed. One whose source the host may no longer send from is dropped
     /// (RFC 1122 section 3.2.1.3: "When a host sends any datagram, the IP

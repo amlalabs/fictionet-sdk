@@ -1070,7 +1070,7 @@ fn source_for_error4<M: Memory>(host: &Host<M>, dst: u32, src: u32) -> u32 {
 /// Time Exceeded, code 1, about that fragment (RFC 1122 section 3.3.2: "an
 /// ICMP Time Exceeded message sent to the source host (if fragment zero
 /// has been received)"; RFC 792).
-pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, _now: u64) {
+pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, now: u64) {
     let slot = gathered.slot(at);
     if !matches!(slot.cast, LinkCast::Unicast) {
         return;
@@ -1091,6 +1091,9 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, 
         return;
     }
     if (slot.key.protocol == ICMP) && is_icmp_error(&first[slot.head..]) {
+        return;
+    }
+    if !host.room_for_error(now) {
         return;
     }
     let from = source_for_error4(host, dst, src);
@@ -1165,9 +1168,7 @@ fn report<M: Memory>(
     // An error that cannot leave (no first hop, no place among the owed
     // messages) takes no token, as in `v6::report`: the rate is of the errors
     // sent (RFC 1812 section 4.3.2.8, which is for routers).
-    if host.next_hop4_for(h.destination, h.source, 0).is_none()
-        || (host.icmp.len >= host.icmp.count)
-    {
+    if host.next_hop4_for(h.destination, h.source, 0).is_none() || !host.room_for_error(now) {
         return;
     }
     if !host.limit4.take(now) {

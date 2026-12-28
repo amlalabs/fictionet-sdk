@@ -1018,7 +1018,7 @@ fn report<M: Memory>(
     } else {
         return;
     };
-    if host.next_hop6(source).is_none() || (host.icmp.len >= host.icmp.count) {
+    if host.next_hop6(source).is_none() || !host.room_for_error(now) {
         return;
     }
     if !host.limit.take(now) {

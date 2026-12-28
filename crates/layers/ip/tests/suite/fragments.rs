@@ -2444,7 +2444,14 @@ fn ring_of_an_unsendable_reply() -> Layer4 {
     limits.messages = 1;
     let mut l = layer_with(limits);
     assert!(done(l.arrive(0, v6in(&v6(58, YOU6, ME6, &echo6(1400))))));
-    l.host.too_big6(1, YOU6, 1280);
+    l.path_too_big(
+        1,
+        fictionet_interface_datagrams::TooBig {
+            destination: Address::V6(YOU6.to_be_bytes()),
+            mtu: 1280,
+            quoted: (0, 0),
+        },
+    );
     l
 }
 
@@ -2522,4 +2529,69 @@ fn an_echo_request_never_takes_the_place_of_a_reply_that_fits() {
         assert_eq!(out.len(), 1);
         assert_eq!(&out[0][44..], &first[4..], "the reply owed before");
     }
+}
+
+#[test]
+fn time_exceeded_takes_the_place_of_an_unsendable_reply() {
+    let mut seen = Vec::new();
+    for first in [
+        frag4(17, 31, 0, true, 0, &[0; 16]),
+        frag6(31, 0, true, 17, &[0; 16]),
+    ] {
+        let mut ip = ring_of_an_unsendable_reply();
+        let six = first[0] >> 4 == 6;
+        let input = if six { v6in(&first) } else { v4in(&first) };
+        assert!(done(ip.arrive(2, input)));
+        ip.expire(60_002);
+        seen.push(exceeded(&mut ip, 60_002));
+    }
+
+    let mut ip = ring_of_an_unsendable_reply();
+    assert!(done(ip.arrive(2, v6in(&frag6(31, 0, true, 17, &[0; 16])))));
+    assert!(done(
+        ip.arrive(60_002, v6in(&frag6(31, 2, false, 17, &[0; 8])))
+    ));
+    seen.push(exceeded(&mut ip, 60_002));
+
+    assert_eq!(seen, [vec![(4, 31)], vec![(6, 31)], vec![(6, 31)]]);
+}
+
+#[test]
+fn parameter_problem_takes_the_place_of_an_unsendable_reply() {
+    // Destination Options with an unknown option requiring an ICMP error.
+    let mut data = vec![17, 0, 0x80, 4, 0, 0, 0, 0];
+    data.resize(24, 0);
+    let mut ip = ring_of_an_unsendable_reply();
+    assert!(done(
+        ip.arrive(2, v6in(&frag6(5, 0, true, 60, &data[..16])))
+    ));
+    assert!(done(
+        ip.arrive(2, v6in(&frag6(5, 2, false, 60, &data[16..])))
+    ));
+    let sent = drain(&mut ip, 2);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0][40..42], [4, 2]);
+}
+
+#[test]
+fn an_error_for_a_refusal_takes_the_place_of_an_unsendable_reply() {
+    let udp = [0, 1, 0, 2, 0, 8, 0, 0];
+    let mut seen = Vec::new();
+    for packet in [frag4(17, 31, 0, false, 0, &udp), v6(17, YOU6, ME6, &udp)] {
+        let mut ip = ring_of_an_unsendable_reply();
+        let six = packet[0] >> 4 == 6;
+        let input = if six { v6in(&packet) } else { v4in(&packet) };
+        let Arrival::Up(Up::Upward(Upward::Transport { d, .. })) = ip.arrive(2, input) else {
+            panic!("expected a datagram");
+        };
+        ip.refused(2, PairRefusal::Refused(PortUnreachable { datagram: d }));
+        let at = if six { 40 } else { 20 };
+        seen.push(
+            drain(&mut ip, 2)
+                .iter()
+                .map(|p| [p[at], p[at + 1]])
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert_eq!(seen, [vec![[3, 3]], vec![[1, 4]]]);
 }
