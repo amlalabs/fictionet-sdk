@@ -33,7 +33,7 @@ spec TcpWireSpec TcpProtoSpec.TcpOption.unknown 3393029884017589129
 spec TcpWireSpec TcpProtoSpec.TcpOption.windowScale 80931561279594232
 
 theorem TcpLayerArrive.arrive_rfc
-statement 2338110130
+statement 2560199622
 spec SerialArithmetic SerialArithmetic.Comparison 16143433015946422129
 spec SerialArithmetic SerialArithmetic.Valid 16578348737108389969
 spec SerialArithmetic SerialArithmetic.classify 15415133448961051440
@@ -1745,13 +1745,14 @@ spec TcpWireSpec TcpProtoSpec.SackBlock 7892360259594806305
 spec TcpWireSpec TcpProtoSpec.Segment 10202761128940263526
 spec TcpProtoSpec.Core.Log TcpProtoSpec.SendLocal 4991950576636889311
 spec TcpProtoSpec.Core.Log TcpProtoSpec.SndState 2484738295759468395
-spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.SyncedActionOk 6784864318607030375
+spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.SyncedActionOk 9062310794126496658
 spec TcpWireSpec TcpProtoSpec.TcpOption 17423789427543869417
 spec TcpProtoSpec.Core.Options TcpProtoSpec.TsClock 4426740906965600079
 spec TcpProtoSpec.Core.Options TcpProtoSpec.TsConn 8322544635313617911
 spec TcpProtoSpec.Core.Options TcpProtoSpec.TsState 16386574674309947677
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Tx 11154219257160634481
 spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.ackAction 6279356468660701617
+spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.ackCheckUna 17644765234171372415
 spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.ackReach 10434724297966108400
 spec TcpProtoSpec.Core.SendState TcpProtoSpec.ackedStreamOffset 17933474816364966778
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.activeClose 16366222310997840496
@@ -1777,7 +1778,7 @@ spec TcpWireSpec TcpProtoSpec.instDecidableEqSackBlock 17097656377204410499
 spec TcpWireSpec TcpProtoSpec.instDecidableEqTcpOption 669092372576133098
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckAt 9171376639245310996
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckAtStep 2082217526494668476
-spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckPaceEligible 17939659909883819277
+spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckPaceEligible 18302085066771638401
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckPaced 3078728628032283171
 spec TcpProtoSpec.Core.Log TcpProtoSpec.isHandshakeSyn 4110666102355988034
 spec TcpProtoSpec.Core.Log TcpProtoSpec.keepAliveForm 552796911466544530

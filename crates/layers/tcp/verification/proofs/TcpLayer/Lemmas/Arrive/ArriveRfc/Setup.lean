@@ -40,18 +40,22 @@ set_option linter.unreachableTactic false
 
 namespace TcpLayerArrive
 
-/-- How far below SND.UNA the row's ACK check reaches (`TcpEffect.ackLow`): MAX.SND.WND, capped at
-the octets acknowledged after our SYN, but for a SYN-RECEIVED row (`received`) whose SYN is not
-acknowledged. Written out by a macro, so the statements checked by `#rfc_acceptance` name no
-package definition. -/
-local macro "reachOf⟦" c:term ", " received:term "⟧" : term =>
-  `(if (conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val <
+/-- SND.UNA of `rfc/tcp`'s ACK check on the row: SND.UNA, and one more when the row has left
+SYN-RECEIVED (`received` is false) with our SYN not acknowledged, after a CLOSE. This and
+`reachOf` are macros, so the statements checked by `#rfc_acceptance` name no package definition. -/
+scoped macro "checkUna⟦" c:term ", " received:term "⟧" : term =>
+  `(if $received ∨ (conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val <
       (conn.Incarnation.send (conn.Conn.incarnation $c)).una.val
-    then min (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val
+    then UInt32.ofNat (conn.Incarnation.send (conn.Conn.incarnation $c)).una.val
+    else UInt32.ofNat (conn.Incarnation.send (conn.Conn.incarnation $c)).una.val + 1)
+
+/-- How far below that the check reaches: MAX.SND.WND, outside SYN-RECEIVED capped at the octets
+acknowledged after our SYN. -/
+scoped macro "reachOf⟦" c:term ", " received:term "⟧" : term =>
+  `(if $received then (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val
+    else min (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val
       ((conn.Incarnation.send (conn.Conn.incarnation $c)).una.val -
-        ((conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val + 1))
-    else if $received then (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val
-    else 0)
+        ((conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val + 1)))
 
 
 namespace ArriveRfcInternal

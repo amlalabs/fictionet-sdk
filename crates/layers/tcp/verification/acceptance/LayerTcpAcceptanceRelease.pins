@@ -193,7 +193,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.SndState 2484738295759468395
 framework RfcFormTcp TcpProtoSpec.Start 8682869784858437899
 framework RfcFormTcp TcpProtoSpec.Superseded 1797746444200749018
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.SynRequiresOpenOk 3826387182178714333
-spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.SyncedActionOk 6784864318607030375
+spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.SyncedActionOk 9062310794126496658
 spec TcpWireSpec TcpProtoSpec.TcpOption 17423789427543869417
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Threshold 9525176213369282987
 spec TcpProtoSpec.Endpoint.TimeoutClose TcpProtoSpec.TimeoutCloseOk 7322010208281328720
@@ -223,6 +223,7 @@ spec TcpProtoSpec.Core.Segment TcpProtoSpec.acceptableWith 15189156304753056391
 spec TcpProtoSpec.Endpoint.ReceiveData TcpProtoSpec.acceptedBytes 7503438101937899859
 spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.ackAction 6279356468660701617
 spec TcpProtoSpec.Core.Trace TcpProtoSpec.ackAllowance 2448774345179876018
+spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.ackCheckUna 17644765234171372415
 spec TcpProtoSpec.Core.Trace TcpProtoSpec.ackDelayMs 1084756721887176023
 spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.ackReach 10434724297966108400
 spec TcpProtoSpec.Core.SendState TcpProtoSpec.ackedStreamOffset 17933474816364966778
@@ -331,7 +332,7 @@ spec TcpWireSpec TcpProtoSpec.instDecidableEqTcpOption 669092372576133098
 spec TcpProtoSpec.Core.Log TcpProtoSpec.instDecidableRstFormOk 16937592768029630292
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckAt 9171376639245310996
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckAtStep 2082217526494668476
-spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckPaceEligible 17939659909883819277
+spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckPaceEligible 18302085066771638401
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckPaced 3078728628032283171
 spec TcpProtoSpec.Endpoint.IpInterface TcpProtoSpec.ipOptionUnderstood 9519629944746451619
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.ipv4HeaderLengthOk 11128313854597749650

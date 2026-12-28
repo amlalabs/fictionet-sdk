@@ -232,7 +232,7 @@ theorem send_written_urgent_row_wit (rep : conn.Reports) (sc : conn.SendCold) :
     simp only [c, row]
     simp only [TcpEffect.max64_eq, TcpEffect.greater]
     rw [sat_add_u64_eq 4294967296#u64 1#u64 4294967297#u64 (by decide)]
-    simp only [show (4294967296#u64 < 4294967297#u64) from by decide, ↓reduceIte]
+    simp only [lt_irrefl, ↓reduceIte]
   obtain ⟨m, hm⟩ := refresh_cold_mask_ok asRef asMut asRefRuns asMutRuns
     (TcpEffect.urgentRow c 0#usize 4294967297#u64 { c.send_buffer with len := 0#usize })
   exact ⟨_, (TcpEffect.send_written_urgent_effect asRef asMut asRefRuns asMutRuns c 0#usize true _).mpr
@@ -277,11 +277,13 @@ def icmpWindowRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
     settings := { row.settings with reports := .On } }
 
 
-theorem soft_icmp_lift_wit :
-    seq.lift_seq icmpWindowRow.incarnation.send.una 0#u32 = ok 4294967296#u64 := by
+theorem lift_zero_wit {una : U64} (near : una = 4294967296#u64 ∨ una = 4294967297#u64) :
+    seq.lift_seq una 0#u32 = ok 4294967296#u64 := by
   obtain ⟨p, hp, hpv⟩ := TcpLayerAcceptable.ok_of_spec
-    (TcpLayerAcceptable.lift_seq_spec icmpWindowRow.incarnation.send.una 0#u32 (by decide))
-  rw [hp]; exact congrArg ok (UScalar.eq_of_val_eq (by rw [hpv]; decide))
+    (TcpLayerAcceptable.lift_seq_spec una 0#u32 (by rcases near with rfl | rfl <;> decide))
+  rcases near with rfl | rfl
+  all_goals
+    rw [hp]; exact congrArg ok (UScalar.eq_of_val_eq (by rw [hpv]; decide))
 
 
 theorem soft_icmp_reading : icmp.reading softIcmpMsg false = ok .Soft := by
@@ -294,7 +296,7 @@ theorem soft_icmp_error_wit :
     ∃ c', icmp.Conn.icmp_error_with_quote asRef asMut asRefRuns asMutRuns icmpWindowRow softIcmpMsg false 0#u32
       0#u16 0#u16 = ok (.Kept, c') := by
   exact ⟨_, (TcpEffect.icmp_error_with_quote_effect _ _ _ _ _ _ _ _ _ _ _).mpr
-    (.ordinary soft_icmp_reading (Or.inr rfl) soft_icmp_lift_wit ⟨by decide, by decide⟩)⟩
+    (.ordinary soft_icmp_reading (Or.inr rfl) (lift_zero_wit (.inl rfl)) ⟨by decide, by decide⟩)⟩
 
 
 /-! ## Several passive OPENs on one port -/

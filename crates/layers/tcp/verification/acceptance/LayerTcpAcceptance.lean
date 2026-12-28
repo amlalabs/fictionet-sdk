@@ -30,6 +30,7 @@ import TcpSegmentCheck
 import LayerTcpAcceptance.Segments
 import LayerTcpAcceptance.ChosenReply
 import LayerTcpAcceptance.Calls
+import LayerTcpAcceptance.SynUnacked
 
 /-! # RFC acceptance: the TCP layer
 
@@ -122,13 +123,13 @@ namespace TcpLayerAcceptance
     obtain ⟨d, sg, r, c', h1, h2, h3⟩ := witness_arrive
     exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, row, v4, sl ackBytes, ackSeg, d, sg, r, c', ack_decodes, h1, h2,
       by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-      (fun h => by cases h), h3, trivial⟩)
+      (fun h => by cases h), by decide, fun _ => by decide, h3, trivial⟩)
   (mutant arrive.Conn.arrive_open := fun _ _ _ _ c _ _ => ok (.None, c))
   (refutes := fun claim => by
     obtain ⟨d, sg, r, c', h1, h2, -⟩ := witness_arrive
     have h := (claim asRef asMut asRefRuns asMutRuns row v4 (sl ackBytes) ackSeg d sg .None row ack_decodes h1 h2
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-      (fun h => by cases h) rfl).2.1 (by decide +kernel) (by decide)
+      (fun h => by cases h) (by decide) (fun _ => by decide) rfl).2.1 (by decide +kernel) (by decide)
       (fun hz => by rcases hz.2.2.1 with ⟨h0, _⟩ | ⟨h0, _⟩ <;> (revert h0; decide))
     rcases h.2 (fun x => by have := x.1; simp [row] at this) with ⟨-, h2⟩ | ⟨lifted, -, hretry⟩
     swap
@@ -151,7 +152,7 @@ namespace TcpLayerAcceptance
     rw [hcr _ (hst0 _), ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 17447610417199267580)
+  (pin := 5146255365004982130)
 
 
 /-! ## The segment out -/
@@ -340,7 +341,7 @@ namespace TcpLayerAcceptance
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 18007023134623641854)
+  (pin := 5175162987527084604)
 
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/

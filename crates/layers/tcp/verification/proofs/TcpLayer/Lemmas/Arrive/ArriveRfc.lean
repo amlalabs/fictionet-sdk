@@ -11,20 +11,6 @@ set_option linter.unreachableTactic false
 
 namespace TcpLayerArrive
 
-/-- How far below SND.UNA the row's ACK check reaches (`TcpEffect.ackLow`): MAX.SND.WND, capped at
-the octets acknowledged after our SYN, but for a SYN-RECEIVED row (`received`) whose SYN is not
-acknowledged. Written out by a macro, so the statements checked by `#rfc_acceptance` name no
-package definition. -/
-
-local macro "reachOf⟦" c:term ", " received:term "⟧" : term =>
-  `(if (conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val <
-      (conn.Incarnation.send (conn.Conn.incarnation $c)).una.val
-    then min (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val
-      ((conn.Incarnation.send (conn.Conn.incarnation $c)).una.val -
-        ((conn.Incarnation.send (conn.Conn.incarnation $c)).iss.val + 1))
-    else if $received then (conn.Incarnation.send (conn.Conn.incarnation $c)).max_window.val
-    else 0)
-
 
 open TcpLayerAcceptable (lifted dist at_next in_win layerOk layerOk_eq and_low sub0_spec
   lift_seq_spec acceptable_spec ok_of_spec)
@@ -125,6 +111,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     (hN : c.incarnation.send.una.val ≤ c.incarnation.send.max.val) (hN2 : c.incarnation.send.max.val ≤ c.incarnation.send.una.val + 1073741824)
     (hM : c.incarnation.send.max_window.val < 1073741824)
     (hsent : c.incarnation.state = .SynReceived → c.incarnation.send.max ≠ c.incarnation.send.iss)
+    (hI : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
     (h : arrive.Conn.arrive_open_general iR iM eR eM c sg bytes = ok (reply, c')) :
     let rcvNxt := UInt32.ofNat c.incarnation.recv.next.val
     let rcvWnd := c.incarnation.recv.edge.val - c.incarnation.recv.next.val
@@ -229,7 +216,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     (verdict = .accept → f.rst = false → oldSyn → f.ack = false →
       (firstSyn → synAckAgain) ∧ (¬ firstSyn → reply = .None ∧ c' = c)) ∧
     (verdict = .accept → f.rst = false → (f.syn = false ∨ oldSyn) → f.ack = true →
-      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .replyAck →
+      TcpProtoSpec.ackAction true synReceived checkUna⟦c, synReceived⟧ nxt reachOf⟦c, synReceived⟧ s.header.ack = .replyAck →
       reply = .None ∧
         c' = if ackPaced then
           { cPacedAck with owes := cPacedAck.incarnation.ack_owed || cPacedAck.owes }
@@ -243,7 +230,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     (verdict = .accept → f.rst = false → (f.syn = false ∨ oldSyn) → f.ack = true →
       (c.incarnation.state = .SynReceived ∨ c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
         c.incarnation.state = .FinWait2) →
-      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .process →
+      TcpProtoSpec.ackAction true synReceived checkUna⟦c, synReceived⟧ nxt reachOf⟦c, synReceived⟧ s.header.ack = .process →
       TcpProtoSpec.le32 s.header.seq rcvNxt = true → skip < s.data.length →
       ∃ st, iR.as_ref c.recv_buffer.storage = ok st ∧
         ∀ y : U64, y.val = c.incarnation.recv.next.val +
@@ -311,7 +298,11 @@ the ISN and the row aborts before `LIMIT = 2^62`); RCV.WND is at most
 RFC 7323 section 2.3); SND.UNA ≤ SND.NXT ≤ SND.UNA + 2^30 (no more than a
 window, the SYN and FIN outstanding), SND.NXT being the highest position
 sent (`send.max`, rfc/tcp's SND.NXT; `send.next` is where the row resends
-from). -/
+from); ISS ≤ SND.UNA (`SlotWf.iss_le_una`), and ISS < SND.UNA in ESTABLISHED,
+which a row enters only once its SYN is acknowledged
+(`TcpLayerTopDataGeneralPredictedStep.syn_acked_of_rows`, of every row that
+calls reach). The statement is false without the last one, for a row no call
+makes (`TcpLayerAcceptance.established_unacked_takes_text`). -/
 theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -326,6 +317,8 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hN : c.incarnation.send.una.val ≤ c.incarnation.send.max.val) (hN2 : c.incarnation.send.max.val ≤ c.incarnation.send.una.val + 1073741824)
     (hM : c.incarnation.send.max_window.val < 1073741824)
     (hsent : c.incarnation.state = .SynReceived → c.incarnation.send.max ≠ c.incarnation.send.iss)
+    (hI : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
+    (hE : c.incarnation.state = .Established → c.incarnation.send.iss.val < c.incarnation.send.una.val)
     (h : arrive.Conn.arrive_open iR iM eR eM c sg bytes = ok (reply, c')) :
     let rcvNxt := UInt32.ofNat c.incarnation.recv.next.val
     let rcvWnd := c.incarnation.recv.edge.val - c.incarnation.recv.next.val
@@ -430,7 +423,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (verdict = .accept → f.rst = false → oldSyn → f.ack = false →
       (firstSyn → synAckAgain) ∧ (¬ firstSyn → reply = .None ∧ c' = c)) ∧
     (verdict = .accept → f.rst = false → (f.syn = false ∨ oldSyn) → f.ack = true →
-      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .replyAck →
+      TcpProtoSpec.ackAction true synReceived checkUna⟦c, synReceived⟧ nxt reachOf⟦c, synReceived⟧ s.header.ack = .replyAck →
       reply = .None ∧
         c' = if ackPaced then
           { cPacedAck with owes := cPacedAck.incarnation.ack_owed || cPacedAck.owes }
@@ -444,7 +437,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (verdict = .accept → f.rst = false → (f.syn = false ∨ oldSyn) → f.ack = true →
       (c.incarnation.state = .SynReceived ∨ c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
         c.incarnation.state = .FinWait2) →
-      TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c, synReceived⟧ s.header.ack = .process →
+      TcpProtoSpec.ackAction true synReceived checkUna⟦c, synReceived⟧ nxt reachOf⟦c, synReceived⟧ s.header.ack = .process →
       TcpProtoSpec.le32 s.header.seq rcvNxt = true → skip < s.data.length →
       ∃ st, iR.as_ref c.recv_buffer.storage = ok st ∧
         ∀ y : U64, y.val = c.incarnation.recv.next.val +

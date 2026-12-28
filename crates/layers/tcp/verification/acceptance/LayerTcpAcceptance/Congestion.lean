@@ -264,10 +264,10 @@ theorem conn_recovery_ack_wit :
   simp only [nrFast, nrRow, row, defSendCold, conn.SendCold.EMPTY_eq, TcpEffect.max64_eq, TcpEffect.greater, lift, bind_ok, uncurry_apply_pair,
     Bool.false_eq_true, ↓reduceIte,
     show (200#u64 : U64) > 100#u64 from by decide,
-    show (200#u64 : U64) < 4294967296#u64 from by decide,
+    show (200#u64 : U64) < 4294967297#u64 from by decide,
     show (0#u64 : U64) < 1#u64 from by decide]
   rw [sat_add_u64_eq 200#u64 1#u64 201#u64 (by decide)]
-  simp only [show (201#u64 : U64) < 4294967296#u64 from by decide, ↓reduceIte]
+  simp only [show (201#u64 : U64) < 4294967297#u64 from by decide, ↓reduceIte]
   obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq asRef asMut asRefRuns asMutRuns _
   exact ⟨_, hm⟩
 

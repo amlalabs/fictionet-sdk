@@ -115,8 +115,8 @@ def defSettings : conn.Settings :=
     offer_ecn := .Off, ack_delay_ms := 0#u64, algorithm := .Reno,
     challenge_limit := 0#u32, challenge_interval_ms := 1000#u64 }
 
-/-- An established row whose RCV.NXT is the position of sequence number 1
-and whose receive window is closed; nothing else read. -/
+/-- An established row that had its SYN acknowledged and sent nothing after it. RCV.NXT is the position of
+sequence number 1 and the receive window is closed; nothing else read. -/
 def row : conn.Conn (Slice U8) (Slice assemble.Run) where
   incarnation :=
     { state := .Established
@@ -138,9 +138,9 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
           stamps := .Off, scaling := .Off, sack := .Off, ecn := .Off }
       timers := { retransmit := 0#u64, persist := 0#u64, time_wait := 0#u64, ack := 0#u64, idle := 0#u64, wake := 0#u64 }
       send :=
-        { iss := 4294967296#u64, una := 4294967296#u64, «next» := 4294967296#u64,
-          «max» := 4294967296#u64, window := 0#u64, wl1 := 4294967296#u64, wl2 := 4294967296#u64,
-          max_window := 0#u64, taken := 0#u64, edge := 4294967296#u64, fin := .None }
+        { iss := 4294967296#u64, una := 4294967297#u64, «next» := 4294967297#u64,
+          «max» := 4294967297#u64, window := 0#u64, wl1 := 4294967296#u64, wl2 := 4294967297#u64,
+          max_window := 0#u64, taken := 0#u64, edge := 4294967297#u64, fin := .None }
       recv :=
         { irs := 4294967296#u64, «next» := 4294967297#u64, edge := 4294967297#u64,
           urgent := 4294967297#u64, fin := false, unacknowledged := 0#u8 }

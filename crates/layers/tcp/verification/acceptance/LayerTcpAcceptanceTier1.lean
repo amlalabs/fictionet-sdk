@@ -139,12 +139,12 @@ namespace TcpLayerAcceptance
   (witness := by
     obtain ⟨c', hc'⟩ := soft_icmp_error_wit
     exact ⟨Slice U8, Slice assemble.Run, Unit, asRef, asMut, asRefRuns, asMutRuns, icmpWindowRow, c', softIcmpMsg, false, 0#u32,
-      0#u16, 0#u16, 4294967296#u64, .Kept, softIcmpErr, rfl, rfl, rfl, by decide, soft_icmp_lift_wit,
+      0#u16, 0#u16, 4294967296#u64, .Kept, softIcmpErr, rfl, rfl, rfl, by decide, lift_zero_wit (.inl rfl),
       ⟨by decide, by decide⟩, hc', trivial⟩)
   (mutant icmp.Conn.icmp_error_with_quote := fun _ _ _ _ c _ _ _ _ _ => ok (.Abort, c))
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns icmpWindowRow icmpWindowRow softIcmpMsg false 0#u32
-      0#u16 0#u16 4294967296#u64 .Abort softIcmpErr rfl rfl rfl (by decide) soft_icmp_lift_wit
+      0#u16 0#u16 4294967296#u64 .Abort softIcmpErr rfl rfl rfl (by decide) (lift_zero_wit (.inl rfl))
       ⟨by decide, by decide⟩ rfl).1
     cases h)
   (pin := 9848392413848132367)
@@ -155,7 +155,7 @@ namespace TcpLayerAcceptance
     obtain ⟨c_urg, rem, hup, hnote, hrem⟩ := note_urgent_row_wit defReports
     obtain ⟨c_wr, hwr⟩ := send_written_urgent_row_wit defReports defSendCold
     obtain ⟨out, hout⟩ := outgoing_row_reports_wit defReports
-    have hpos : seq.lift_seq row.incarnation.send.una 0#u32 = ok 4294967296#u64 := soft_icmp_lift_wit
+    have hpos : seq.lift_seq row.incarnation.send.una 0#u32 = ok 4294967296#u64 := lift_zero_wit (.inr rfl)
     have hrep : conn.Conn.take_report asRef asMut asRefRuns asMutRuns row = ok (none, row) := by
       exact (conn.Conn.take_report_effect _ _ _ _ _ _ _).mpr
         (.idle (by simp [reportNext, row, defReports]))
@@ -170,7 +170,7 @@ namespace TcpLayerAcceptance
     obtain ⟨c_urg, rem, hup, hnote, hrem⟩ := note_urgent_row_wit rep
     obtain ⟨c_wr, hwr⟩ := send_written_urgent_row_wit rep defSendCold
     obtain ⟨out, hout⟩ := outgoing_row_reports_wit rep
-    have hpos : seq.lift_seq rRep.incarnation.send.una 0#u32 = ok 4294967296#u64 := soft_icmp_lift_wit
+    have hpos : seq.lift_seq rRep.incarnation.send.una 0#u32 = ok 4294967296#u64 := lift_zero_wit (.inr rfl)
     have hicmp : icmp.Conn.icmp_error_with_quote asRef asMut asRefRuns asMutRuns rRep quenchMsg false 0#u32
         0#u16 0#u16 = ok (.Kept, rRep) := by
       exact (TcpEffect.icmp_error_with_quote_effect _ _ _ _ _ _ _ _ _ _ _).mpr (.quench quench_reading)
