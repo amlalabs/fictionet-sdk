@@ -61,6 +61,15 @@ impl<D: Clone> Clone for Port<D> {
     }
 }
 
+/// Shows the device, or `None` for a port that is not in use.
+impl<D: fmt::Debug> fmt::Debug for Port<D> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Port")
+            .field("device", &self.used.as_ref().map(|used| &used.device))
+            .finish_non_exhaustive()
+    }
+}
+
 /// A port in use.
 #[derive(Clone)]
 pub struct Used<D> {

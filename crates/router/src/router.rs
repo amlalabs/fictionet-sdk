@@ -54,6 +54,12 @@ impl<Ports: Clone, Routes: Clone, Slots: Clone, R: Clone> Clone
     }
 }
 
+impl<Ports, Routes, Slots, R> core::fmt::Debug for Router<Ports, Routes, Slots, R> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Router").finish_non_exhaustive()
+    }
+}
+
 /// A router on the heap.
 #[cfg(feature = "alloc")]
 pub type OwnedRouter<D, R = (), const MTU: usize = 1500> = Router<

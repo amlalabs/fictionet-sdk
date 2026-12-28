@@ -78,6 +78,17 @@ where
     }
 }
 
+/// Shows the interface's own addresses, and nothing of the sockets.
+impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> core::fmt::Debug
+    for Net<TM, UM, R, MB>
+{
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Net")
+            .field("interface", &self.iface)
+            .finish_non_exhaustive()
+    }
+}
+
 /// A network on memory it owns: [`Builder::build`].
 #[cfg(feature = "alloc")]
 pub type OwnedNet = Net<OwnedTcp, OwnedUdp<false>>;

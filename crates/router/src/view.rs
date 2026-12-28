@@ -10,6 +10,7 @@ use crate::{Origin, Refusal};
 
 /// A packet, as a [`Rule`](crate::Rule) sees it. A rule may change its flow,
 /// and nothing else of it.
+#[derive(Debug)]
 pub struct Packet<'a> {
     octets: &'a [u8],
     origin: Origin,

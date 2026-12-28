@@ -60,6 +60,7 @@ impl Size {
 ///
 /// `links` and `gateways` have a row per port, `routes` a row per route,
 /// and the trees `v4` and `v6` a row per node: [`Size`] gives how many.
+#[derive(Debug)]
 pub struct Setup<M: Memory> {
     /// The link of each port.
     pub links: M::Links,
@@ -83,6 +84,15 @@ pub struct Config<M: Memory> {
     ports: usize,
     gateways: M::Gateways,
     routing: Routing<M::Routes, M::Nodes>,
+}
+
+/// Shows how many ports have a link.
+impl<M: Memory> core::fmt::Debug for Config<M> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Config")
+            .field("ports", &self.ports)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<M: Memory> Config<M> {

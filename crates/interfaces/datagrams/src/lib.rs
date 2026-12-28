@@ -634,6 +634,21 @@ pub enum SendRefusal {
     AddressUnreachable6,
 }
 
+impl core::fmt::Display for SendRefusal {
+    #[cold]
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Arguments => f.write_str("an address or option IP does not send with"),
+            Self::NoRoute => f.write_str("no route to the destination"),
+            Self::TooLarge(most) => write!(f, "too large: at most {most} octets go"),
+            Self::LocalNetwork => f.write_str("the link did not take the packet"),
+            Self::AddressUnreachable6 => f.write_str("the next hop did not answer"),
+        }
+    }
+}
+
+impl core::error::Error for SendRefusal {}
+
 /// The result of a SEND, `StackBoundary.SendResult`, handed back to the
 /// transport that made it: one for each SEND, in the order of the SENDs.
 ///
@@ -989,6 +1004,13 @@ pub struct IcmpMessage {
     /// Parameter Problem; RFC 4443 3.4), or a next-hop MTU (RFC 1191 4; RFC
     /// 4443 3.2).
     pub rest: [u8; 4],
+}
+
+impl core::fmt::Display for IcmpMessage {
+    #[cold]
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "ICMP type {} code {}", self.kind, self.code)
+    }
 }
 
 /// What a Fragmentation Needed or Packet Too Big reports of a path.

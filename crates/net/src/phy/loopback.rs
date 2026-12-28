@@ -45,6 +45,12 @@ impl Loopback {
         self.mtu = mtu;
         self
     }
+
+    /// Number of queued frames waiting to be received.
+    #[must_use]
+    pub fn queued(&self) -> usize {
+        self.queue.len()
+    }
 }
 
 impl Device for Loopback {

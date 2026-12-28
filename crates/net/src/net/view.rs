@@ -91,6 +91,15 @@ pub struct Tcp<T> {
     pub(super) h: TcpHandle,
 }
 
+/// Shows the socket, and nothing of the table.
+impl<T> core::fmt::Debug for Tcp<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Tcp")
+            .field("handle", &self.h)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     /// The connection's status, a copy made now. `may_send` is true once
     /// the handshake is done, as smoltcp's; `state` is
@@ -361,6 +370,15 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
 pub struct Udp<T> {
     pub(super) table: T,
     pub(super) h: UdpHandle,
+}
+
+/// Shows the socket, and nothing of the table.
+impl<T> core::fmt::Debug for Udp<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Udp")
+            .field("handle", &self.h)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The table of a net's UDP sockets with the interface that sends for them: what
@@ -639,6 +657,15 @@ where
 pub struct Listener<L, T> {
     pub(super) handle: L,
     pub(super) table: T,
+}
+
+/// Shows the listener, and nothing of the table.
+impl<L: core::fmt::Debug, T> core::fmt::Debug for Listener<L, T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Listener")
+            .field("listener", &self.handle)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets<TM>>>

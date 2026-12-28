@@ -85,6 +85,7 @@ pub trait Memory {
 /// The memory the network keeps its packets and its wake order in, given
 /// once to [`Network::new`], a row per port in each: each port's lane has
 /// as many rows as its link holds.
+#[derive(Debug)]
 pub struct Tables<M: Memory> {
     /// Each port's link and its rows.
     pub lanes: M::Lanes,
@@ -211,6 +212,18 @@ pub struct Network<M: Memory> {
     taken: u64,
     delivered: u64,
     drops: Counts,
+}
+
+/// Shows the counts, and none of the packets.
+impl<M: Memory> core::fmt::Debug for Network<M> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Network")
+            .field("config", &self.config)
+            .field("held", &self.held)
+            .field("taken", &self.taken)
+            .field("delivered", &self.delivered)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<M: Memory> Clone for Network<M>

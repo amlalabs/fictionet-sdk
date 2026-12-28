@@ -26,6 +26,16 @@ pub struct Slot<const MTU: usize> {
     pub(crate) next: usize,
 }
 
+/// Shows where its packet came from, and none of the octets.
+impl<const MTU: usize> core::fmt::Debug for Slot<MTU> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Slot")
+            .field("len", &self.len)
+            .field("origin", &self.origin)
+            .finish_non_exhaustive()
+    }
+}
+
 /// What the router knows of a packet that waits.
 #[derive(Clone, Copy)]
 pub struct Held {
