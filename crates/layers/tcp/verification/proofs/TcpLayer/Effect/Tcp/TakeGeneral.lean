@@ -14,8 +14,8 @@ the segment is an ACK without SYN or RST); then the call
 checks for a TIME-WAIT hand-off to a listener (`time_wait_handoff`), refuses
 the segment when the reset ring is full and the target row (or listener SYN)
 would owe a reset, closes a handing-off TIME-WAIT row (`end_time_wait`), then
-runs the target row's arrival (`arrive_row_with`), seats any inherited
-TIME-WAIT hand-off state on `SYN-RECEIVED`, and owes any reply it gives.
+runs the target row's arrival (`arrive_row_with`), settles a SYN the row took
+(`settle_taken_syn`), and owes any reply it gives.
 
 `take_general_effect` states what a run of it does as `Run`: one constructor
 per outcome, each naming the calls the run made and what they answered. It
@@ -95,11 +95,6 @@ local macro "hand_off_mp" targetSlot:ident : tactic => `(tactic| (
     obtain ⟨h1, rfl, rfl, h1_key, h1_micros, handProof, h1_upd⟩ := handRes))
 
 set_option hygiene false in
-/-- A run's `FinishHandoff` step read back into `FinishHandoff`. -/
-local macro "finish_mp" : tactic => `(tactic| (
-    obtain ⟨row2, finishProof, inner⟩ := finish_handoff_of_run mem prevMax row1 _ _ inner))
-
-set_option hygiene false in
 /-- A run's report flag and reply owed, read back into `Owe`, and the row's `Arrive`. -/
 local macro "owe_mp" targetSlot:ident : tactic => `(tactic| (
     have rflAt1 : at1 = handoffSlot handed $targetSlot := hat1_eq
@@ -110,7 +105,7 @@ local macro "owe_mp" targetSlot:ident : tactic => `(tactic| (
       | None =>
         try simp only [bind_ok, ↓reduceIte, h1_upd, tcp_reports_owed_eta] at h
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-        exact .taken handoff view room handProof (.live slot arrived finishProof fields (by
+        exact .taken handoff view room handProof (.live slot arrived settle fields (by
             simp only [pending, Bool.false_eq_true, ↓reduceIte]
             exact .none rfl))
       | _ =>
@@ -118,7 +113,7 @@ local macro "owe_mp" targetSlot:ident : tactic => `(tactic| (
         obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
         obtain ⟨owed', oweRun, h⟩ := Library.bind_ok_inv h
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-        exact .taken handoff view room handProof (.live slot arrived finishProof fields (by
+        exact .taken handoff view room handProof (.live slot arrived settle fields (by
             simp only [pending, Bool.false_eq_true, ↓reduceIte]
             exact .reset (fun e => by cases e) readEnds oweRun))))
 
@@ -149,7 +144,8 @@ local macro "arrive_mp" targetSlot:ident : tactic => `(tactic| (
       subst reply
       rw [← h1_key, ← h1_micros] at arrived
       try simp only [uncurry_apply_pair] at inner
-      finish_mp
+      obtain ⟨row2, settle, inner⟩ := Library.bind_ok_inv inner
+      rw [← h1_key, ← h1_micros] at settle
       obtain ⟨noReply, replyRun, inner⟩ := Library.bind_ok_inv inner
       have noReplyEq : noReply = replyNone r1 := by
         revert replyRun; cases r1 <;> intro replyRun <;> exact (Result.ok_injective replyRun).symm
@@ -469,163 +465,5 @@ theorem take_general_after_tick_no_match_eq
   | some p =>
     obtain ⟨v, e⟩ := p
     after_tick_tail
-
-/-- The host after the target row's arrival is written back and its report flag raised. -/
-def written (host : Tcp M Bf Rn Rw Ow) (back : Option (conn.Conn Bf Rn) → Rw) (row' : conn.Conn Bf Rn) :
-    Tcp M Bf Rn Rw Ow :=
-  if row'.reports.pending then { host with rows := back (some row'), reports_owed := true }
-  else { host with rows := back (some row') }
-
-set_option hygiene false in
-/-- The row arrival's tail in `take_general_row_eq`: the report flag, then the reply owed. -/
-local macro "row_eq_owe" : tactic => `(tactic| (
-    cases pending : row'.reports.pending <;> cases repOwed : s3.reports_owed <;> cases reply <;>
-      simp only [written, pending, repOwed, stampEcr, bind_ok, Bool.false_eq_true, ↓reduceIte,
-        Option.isSome_none, Option.isSome_some] <;>
-      first | rfl | exact absurd rfl replied))
-
-set_option hygiene false in
-/-- The row arrival's tail in `take_general_row_eq`, after the reset-ring check. -/
-local macro "row_eq_tail" : tactic => `(tactic| (
-    rw [slot, bind_ok]
-    try simp only [uncurry_apply_pair, bind_ok]
-    conv_lhs => rw [arrived, bind_ok]
-    try simp only [uncurry_apply_pair, bind_ok]
-    rw [Std.bind_assoc]
-    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (replyNone reply))).trans ?_
-    · cases reply <;> rfl
-    rw [bind_ok, Std.bind_assoc]
-    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (stateQuiet row'))).trans ?_
-    · unfold stateQuiet; cases row'.incarnation.state <;> rfl
-    rw [bind_ok]
-    cases fields with
-    | quiet state =>
-      rw [(resetFields_quiet_iff row' reply).mpr state]
-      simp only [bind_ok, ↓reduceIte, uncurry_apply_pair]
-      row_eq_owe
-    | live replied closed listen readTos readTsVal =>
-      have loud : (replyNone reply || stateQuiet row') = false := by
-        cases quiet : (replyNone reply || stateQuiet row')
-        · rfl
-        · rcases (resetFields_quiet_iff row' reply).mp quiet with q | q | q
-          · exact absurd q replied
-          · exact absurd q closed
-          · exact absurd q listen
-      rw [loud]
-      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-      rw [readTos, bind_ok, readTsVal, bind_ok]
-      simp only [uncurry_apply_pair, bind_ok]
-      row_eq_owe))
-
-/-- A take at the device MTU `mtu` without TIME-WAIT hand-off whose found row stays
-after its tick and takes the segment (no reset refused) on the host `s3` that
-`cookie.Tcp.confirm_cookie` left: the whole result, failures included, is the row
-written back, its report flag raised, then its reply owed. -/
-theorem take_general_with_mtu_row_eq
-    (s s1 s2 s3 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now eff : U64) (mtu : U32)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (at_ : Usize)
-    (twOffers : Bool) (owed : Slice Owed)
-    (row row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
-    (reply : arrive.Reply) (tos : U8) (hop : Option U8) (tsVal : U32)
-    (clock : Tcp.step_clock mem s now = ok (eff, s1))
-    (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
-    (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (keep : syn_ignored sg.flags syns network = ok false)
-    (find : Tcp.find_for mem s1 network decoded.fields.source_port
-      decoded.fields.destination_port = ok (some at_))
-    (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
-    (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at_ network decoded sg syns eff mtu = ok s3)
-    (handoff : Tcp.time_wait_handoff mem s3 at_ network decoded.fields.source_port
-      decoded.fields.destination_port sg decoded.options.mss mtu =
-        ok (twOffers, none))
-    (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s3.owed = ok owed)
-    (room : s3.owed_len = Slice.len owed →
-      Tcp.row_would_owe_reset mem s3 at_ sg = ok false ∧
-      Tcp.syn_would_owe_reset mem s3 at_ sg decoded.options.mss network mtu = ok false)
-    (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s3.rows at_ =
-      ok (some row, back))
-    (arrived : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s3.key s3.micros decoded sg bytes network
-      decoded.fields.source_port decoded.fields.destination_port ce twOffers eff mtu = ok (reply, row'))
-    (fields : ResetFields mem row' reply tos hop tsVal) :
-    Tcp.take_general_with_mtu mem s network bytes syns ce now mtu =
-      (match (generalizing := false) reply with
-      | .None =>
-        ok (.Row at_, written s3 back row')
-      | _ => do
-        let ends : conn.Ends ← ends_of network decoded.fields.source_port
-          decoded.fields.destination_port
-        let h5 : Tcp M Bf Rn Rw Ow ← Tcp.owe_with_ts mem (written s3 back row')
-          ends reply tos hop sg.stamps.isSome tsVal (stampEcr sg)
-        ok (.Row at_, h5)) := by
-  unfold Tcp.take_general_with_mtu Tcp.take_general_looked
-  by_cases zero : mtu = 0#u32
-  all_goals first
-    | (subst zero; rw [arrive_row_with_mtu_zero] at arrived; simp only [↓reduceIte])
-    | simp only [zero, ↓reduceIte]
-  all_goals
-    simp only [clock, decode, seg, keep, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
-    obtain ⟨sq, sa, sf, sw, su, sat, stx, sst⟩ := sg
-    cases sst
-    case' some p => obtain ⟨v, e⟩ := p
-    all_goals
-      simp only [bind_ok, uncurry_apply_pair, find, tick, confirm, handoff, view, Bool.false_eq_true,
-        ↓reduceIte]
-      by_cases full : s3.owed_len = Slice.len owed
-      · obtain ⟨noRow, noSyn⟩ := room full
-        simp only [eq_true full, ↓reduceIte]; rw [noRow, bind_ok]
-        simp only [Bool.false_eq_true, ↓reduceIte, noSyn, bind_ok]
-        row_eq_tail
-      · simp only [eq_false full, ↓reduceIte]
-        row_eq_tail
-
-/-- `take_general_with_mtu_row_eq` at MTU 0: the take without a device. -/
-theorem take_general_row_eq
-    (s s1 s2 s3 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now eff : U64)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (at_ : Usize)
-    (twOffers : Bool) (owed : Slice Owed)
-    (row row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
-    (reply : arrive.Reply) (tos : U8) (hop : Option U8) (tsVal : U32)
-    (clock : Tcp.step_clock mem s now = ok (eff, s1))
-    (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
-    (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (keep : syn_ignored sg.flags syns network = ok false)
-    (find : Tcp.find_for mem s1 network decoded.fields.source_port
-      decoded.fields.destination_port = ok (some at_))
-    (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
-    (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at_ network decoded sg syns eff 0#u32 = ok s3)
-    (handoff : Tcp.time_wait_handoff mem s3 at_ network decoded.fields.source_port
-      decoded.fields.destination_port sg decoded.options.mss 0#u32 =
-        ok (twOffers, none))
-    (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s3.owed = ok owed)
-    (room : s3.owed_len = Slice.len owed →
-      Tcp.row_would_owe_reset mem s3 at_ sg = ok false ∧
-      TcpEffect.synResetWithoutDevice mem s3 at_ sg decoded.options.mss = ok false)
-    (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s3.rows at_ =
-      ok (some row, back))
-    (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s3.key s3.micros decoded sg bytes network
-      decoded.fields.source_port decoded.fields.destination_port ce twOffers eff = ok (reply, row'))
-    (fields : ResetFields mem row' reply tos hop tsVal) :
-    Tcp.take_general mem s network bytes syns ce now =
-      (match (generalizing := false) reply with
-      | .None =>
-        ok (.Row at_, written s3 back row')
-      | _ => do
-        let ends : conn.Ends ← ends_of network decoded.fields.source_port
-          decoded.fields.destination_port
-        let h5 : Tcp M Bf Rn Rw Ow ← Tcp.owe_with_ts mem (written s3 back row')
-          ends reply tos hop sg.stamps.isSome tsVal (stampEcr sg)
-        ok (.Row at_, h5)) := by
-  unfold Tcp.take_general
-  exact take_general_with_mtu_row_eq mem s s1 s2 s3 network bytes syns ce now eff 0#u32 decoded sg at_
-    twOffers owed row row' back reply tos hop tsVal clock decode seg keep find tick confirm handoff view
-    (fun full => ⟨(room full).1, by
-      rw [TcpEffect.syn_would_owe_reset_at_zero]; exact (room full).2⟩)
-    slot arrived fields
 
 end TcpLayerTakeGeneral

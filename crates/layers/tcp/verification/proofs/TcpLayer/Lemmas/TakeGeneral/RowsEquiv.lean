@@ -95,7 +95,7 @@ theorem arrive_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStora
     refine ⟨_, .vacant slotA, ?_⟩
     rw [laws.keep_vacant_row a.rows at_ backA slotA, laws.keep_vacant_row b.rows at_ _ slot]
     exact hobs
-  | @live row row1 row' back reply tos hop tsVal owed slot arrived finish fields owe =>
+  | @live row row1 row' back reply tos hop tsVal owed slot arrived settle fields owe =>
     obtain ⟨backA, slotA⟩ := row_mut_of_rowsEquiv laws hobs slot
     obtain ⟨countA, rowsA⟩ := laws.write_row_mut a.rows at_ row backA slotA row'
     obtain ⟨countB, rowsB⟩ := laws.write_row_mut b.rows at_ row back slot row'
@@ -124,9 +124,8 @@ theorem arrive_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStora
       | reset replied readEnds owe =>
         obtain ⟨owedA, oweA, equiv⟩ := owe_with_ts_equiv reported _ _ _ _ _ _ _ owe
         exact ⟨owedA, .reset replied readEnds oweA, equiv⟩
-    have sameKey : a.key = b.key := hobs.key
-    have sameMicros : a.micros = b.micros := hobs.micros
-    exact ⟨owedA, .live slotA (by rw [sameKey, sameMicros]; exact arrived) finish fields oweA, owedEquiv⟩
+    rw [← hobs.key, ← hobs.micros] at arrived settle
+    exact ⟨owedA, .live slotA arrived settle fields oweA, owedEquiv⟩
 
 /-- Updating the same observed donor row preserves row equivalence. -/
 theorem handoff_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)

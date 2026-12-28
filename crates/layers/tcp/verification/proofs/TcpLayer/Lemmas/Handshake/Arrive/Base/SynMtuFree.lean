@@ -233,10 +233,10 @@ theorem atRow_row_free (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {at_ 
       refine .taken (hx' mtu') view (fun full => ⟨(room full).1, sw (room full).2⟩) (.none rfl) ?_
       cases arrive with
       | vacant slot => exact .vacant slot
-      | live slot arrived finish fields owe =>
+      | live slot arrived settle fields owe =>
         have same := row_of_mut (laws := laws) rowAt slot
         subst same
-        refine .live slot ?_ finish fields owe
+        refine .live slot ?_ settle fields owe
         rw [free _ _ _ _ _ _ _ _ _ mtu' mtu]
         exact arrived
 

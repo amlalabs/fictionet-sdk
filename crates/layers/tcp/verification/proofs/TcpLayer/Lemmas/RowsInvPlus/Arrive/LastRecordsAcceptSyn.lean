@@ -672,6 +672,47 @@ theorem lastRecords_accept_syn_of_run {row accepted : conn.Conn Bf Rn}
   exact lastRecords_accept_syn listens run usable marker probe probeAt clean protoOld logNew protoNew
     (fun _ => ece) window challengeZero setup opened
 
+/-- The records of the row that a passive-SYN accept installs. -/
+theorem lastRecords_installed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+    {l l' : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
+    {sack_perm : fictionet_proto_tcp.segment.Permitted} {sg : arrive.Seg} {ends : conn.Ends} {eff : U64}
+    {ts_off : U32} {init : List (Inc Msg)} {inc inc' : Inc Msg} {rx : Rx} {more : RecvMore}
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s at_ row)
+    (listens : row.state = .Listen)
+    (slot' : SlotSome mem s' at_
+      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } })
+    (newCs : cs' (slotRecordId at_ row) = init ++ [inc'])
+    (run : user.Conn.accept_syn_with_mtu
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := eff } mss ws sack_perm sg ends eff deviceMtu = ok row')
+    (usable : row'.agreed.send_mss ≠ 0#u64)
+    (clean : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk row.bound e)
+    (protoOld : inc.proto = []) (logNew : entries inc'.log = entries inc.log ++ [.received rx more])
+    (protoNew : inc'.proto = [.received rx])
+    (after : RowsInv mem laws config key cookieKey deviceMtu s' cs' l') :
+    row'.state = .SynReceived ∧ slotRecordId at_ row' = slotRecordId at_ row ∧
+      LastRecords deviceMtu (runsLaw laws)
+        { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
+        (init ++ [inc']) := by
+  obtain ⟨_, ⟨ran, accepted, generation, -⟩, -, -⟩ :=
+    TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := eff } mss ws sack_perm sg ends eff
+      deviceMtu
+  obtain rfl := ok_inj (run.symm.trans ran)
+  have sameId : slotRecordId at_ row' = slotRecordId at_ row := by unfold slotRecordId; rw [generation]
+  obtain ⟨-, _, -, matchedOld, -⟩ := (rows.slot_wf at_ row slot).listener listens
+  obtain ⟨last, isLast, matched, _⟩ := ((after.slot_wf at_ _ slot').connected (by
+    show HasFourTuple row'.state
+    rw [accepted]
+    trivial)).matched
+  change (cs' (slotRecordId at_ row')).getLast? = _ at isLast
+  rw [sameId, newCs, List.getLast?_concat] at isLast
+  obtain rfl := Option.some.inj isLast
+  exact ⟨accepted, sameId, lastRecords_accept_syn_of_run listens run usable clean protoOld logNew protoNew
+    matched.ecn_setup_syn_ack (TcpLayerTopRowReads.opened_passive_of_listen matchedOld listens)⟩
+
 /-- `RecordsInv` preserved across passive-SYN accept (`LISTEN + SYN -> SYN-RECEIVED`). -/
 theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -702,37 +743,17 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     (hproto' : inc'.proto = [.received rx])
     {l' : List (CallsEv Msg)} (after : RowsInv mem laws config key cookieKey deviceMtu s' cs' l') :
     RecordsInv deviceMtu laws s' cs' := by
-  obtain ⟨actual, ⟨hrun, accepted, hgen, -⟩, -, -⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) { row with now := eff } mss ws sack_perm sg ends eff deviceMtu
-  rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  have hid : slotRecordId at_
-      ({ row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } : conn.Conn Bf Rn) =
-      slotRecordId at_ row := by
-    unfold slotRecordId; dsimp only; rw [hgen]
+  have ⟨places, counted, below, _⟩ := hslot
+  obtain ⟨accepted, hid, records⟩ := lastRecords_installed hrows hslot hlis
+    ⟨places, count.trans counted, below, at_row⟩ hcs'_nm hacc hmss0 hent_ok hproto0 hlog' hproto' after
   refine recordsInv_step_named hold hrows count other hcs'_other cs_rest hslot at_row (fun _ => ?_)
     (fun _ => .of_four (by
       show HasFourTuple row'.state
-      rw [show row'.state = .SynReceived from accepted]
+      rw [accepted]
       trivial))
+  change LastRecords _ _ _ (cs' (slotRecordId at_ row'))
   rw [hid, hcs'_nm]
-  have hopened : ({ row with now := eff } : conn.Conn Bf Rn).opened = conn.Opened.Passive := by
-    obtain ⟨-, inc0, -, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).listener hlis
-    show row.opened = conn.Opened.Passive
-    exact TcpLayerTopRowReads.opened_passive_of_listen hrm0 hlis
-  obtain ⟨places, counted, below, _⟩ := hslot
-  obtain ⟨last, isLast, matched, _⟩ := ((after.slot_wf at_ _
-    ⟨places, count.trans counted, below, at_row⟩).connected (by
-      show HasFourTuple row'.state
-      rw [show row'.state = .SynReceived from accepted]
-      trivial)).matched
-  rw [hid, hcs'_nm, List.getLast?_concat] at isLast
-  obtain rfl := Option.some.inj isLast
-  exact lastRecords_accept_syn_of_run hlis hacc hmss0 hent_ok hproto0 hlog' hproto'
-    matched.ecn_setup_syn_ack hopened
+  exact records
 
 end
 
@@ -740,6 +761,7 @@ end
 #print axioms rowReads_accept_syn
 #print axioms rowRecords_accept_syn
 #print axioms lastRecords_accept_syn
+#print axioms lastRecords_installed
 #print axioms recordsInv_accept_syn
 #print axioms lastRecords_finish_listener_handoff
 end TcpLayerTopRowsInvPlusArrive

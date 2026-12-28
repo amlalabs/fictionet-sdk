@@ -498,6 +498,7 @@ public import FictionetLayerTcpCounted.seq_min64
 public import FictionetLayerTcpCounted.seq_reached
 public import FictionetLayerTcpCounted.seq_sub0
 public import FictionetLayerTcpCounted.seq_wire
+public import FictionetLayerTcpCounted.settle_taken_syn
 public import FictionetLayerTcpCounted.source_syns
 public import FictionetLayerTcpCounted.stream_Tcp_abort_at
 public import FictionetLayerTcpCounted.stream_Tcp_close_at

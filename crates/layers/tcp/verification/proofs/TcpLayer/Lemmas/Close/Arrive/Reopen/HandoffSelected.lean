@@ -102,8 +102,8 @@ theorem public_handoff_of_selected_decoded
     | V6 _ peer =>
       rw [hnet] at hmay
       simpa [TcpLayerMappedPeer.mapped, conn.Conn.ends, hnet] using hmay
-  obtain ⟨next, closed, prepared, accepted, final, initial, ends, offset,
-      listenerSlot, listenerState, listenerOffer, takes, first, _, nativeReceive, run⟩ :=
+  obtain ⟨next, closed, prepared, accepted, final, whole, seated, initial, ends, offset,
+      listenerSlot, listenerState, listenerOffer, takes, first, _, nativeReceive, run, native, numbered⟩ :=
     accepted_handoff_of_selected (unmapped := unmapped) mem (ce := ce) rows reads before.clock_inv atClock network segment
       donorActive.slot timeWait selected
   have listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset deviceMtu := by
@@ -193,7 +193,7 @@ theorem public_handoff_of_selected_decoded
     · rw [donorPair]; change wire.header.dstPort = _; rw [header]; rfl
     · rw [donorPair]; change wire.header.srcPort = _; rw [header]; rfl
     · rw [donorPair]
-  obtain ⟨after, readAfter, clockAfter, queueAfter, rowsAfter, timingAfter, dueAfter, onTime, recordsAfter⟩ :=
+  obtain ⟨after, readAfter, clockAfter, queueAfter, rowsAfter, timingAfter, dueAfter, onTime, received, recordsAfter⟩ :=
     handoff_final_witness run before reads rows timing due (rx := rx) (more := more) (agreed := agreed)
       donorActive listenerSlot donorRecord listenerRecord timeWait notDue listenerState
       (congrArg UScalar.val atClock) donorRoute matched.in_names
@@ -211,9 +211,9 @@ theorem public_handoff_of_selected_decoded
         (endsToPair accepted.ends).localSocket.address (rx.input more)) := by
     rw [receiverPair, donorPair]
     exact below
-  exact public_handoff_of_accepted before publicRun clockRead decode segment keep findDonor tick run
+  exact public_handoff_of_accepted before publicRun clockRead decode segment keep findDonor tick run native numbered
     rx more prefixTime belowRead rfl readAfter clockAfter queueAfter rowsAfter timingAfter dueAfter
-    prefixAt prefixOnTime onTime (fun initialRecords => recordsAfter (prefixRecords initialRecords))
+    prefixAt prefixOnTime onTime received (fun initialRecords => recordsAfter (prefixRecords initialRecords))
 
 /-- The original receive reached its live TIME-WAIT donor and the native
 decision retained that slot. The receive still has the clock and row frames. -/

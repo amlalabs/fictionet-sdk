@@ -110,6 +110,7 @@ import TcpWork.Calls.MemoryResetRows
 import TcpWork.Calls.OutputShiftFor
 import TcpWork.Calls.RingRingWrite
 import TcpWork.Calls.SeatSynIss
+import TcpWork.Calls.SettleTakenSyn
 import TcpWork.Calls.StreamCopyPrefix
 import TcpWork.Calls.StreamTcpReadRecvAt
 import TcpWork.Calls.StreamTcpWriteSendAt

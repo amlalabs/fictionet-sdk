@@ -719,7 +719,7 @@ theorem replace_listener_after_zero_mss_with
     rel reads rows notBefore due selected update (fun h => reports.trans h) (fun h => advice.trans h)
     newGen (fun h => (noTuple h).elim) (fun _ => newPort) newBound
     (state.trans listening.symm) newReset (congrArg conn.Reports.pending newReports)
-    newPending (fun h => ?_) (fun inc matched => ?_) (fun _ => ?_)
+    newPending (fun h => ?_) (fun inc _ matched => ?_) (fun _ => ?_)
     (Or.inr ⟨by rw [shape, layout]; exact noFloor, by rw [listening]; exact conn.State.noConfusion⟩)
   · change (listener.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 at h
     rw [shape] at h; exact (h clear).elim

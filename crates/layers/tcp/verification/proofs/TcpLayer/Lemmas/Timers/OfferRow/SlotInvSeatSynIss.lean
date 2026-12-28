@@ -53,29 +53,21 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- `seat_syn_iss` + `now := eff` preserves `SlotInv`. -/
+/-- `seat_syn_iss` + `now := eff` keeps `SlotInv`, given what it keeps of the row and its slot (`clauses`, `slot`). -/
 theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row seated : conn.Conn Bf Rn}
     {start eff micros : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (hOwes : row.owes = true)
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss)
-    (hStartLo : seq.CYCLE.val ≤ start.val) (hStartHi : start.val < seq.LIMIT.val - 1)
-    (hDue : row.incarnation.isn = conn.Isn.Due) (hStartCy : start.val < seq.CYCLE.val + seq.CYCLE.val)
     (hClk : clk.val ≤ eff.val)
-    (hRed : row.ecn.reduced_until.val < seq.CYCLE.val)
-    (hNoRed : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      lastReductionOffset inc.agreed (entries inc.log) = none)
-    (hUrg : ∀ (_inc : Inc Msg), row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val)
     (hReopen : row.reopen.from_tw = true →
       lt32 (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
         (UInt32.ofNat start.val) = true)
-    (hPassive : row.state = .SynReceived →
-      row.opened = conn.Opened.Passive)
+    (finUnsent : ∀ at', row.send.fin ≠ .Sent at')
     (hEq : seated = { row with
       now := eff,
       incarnation.send := { row.incarnation.send with
@@ -91,6 +83,8 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
               (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
                 (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
         else row.incarnation.send_cold })
+    (clauses : RowClauses laws config key seated)
+    (slot : RowSlotWf deviceMtu laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) seated)
     (hFresh : row.reopen.from_tw = false → FreshIssSelected key seated) :
     SlotInv laws config key cookieKey deviceMtu cs l eff ro ao i seated := by
   have four : HasFourTuple row.state := by
@@ -99,88 +93,21 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
   have hNow : row.now.val ≤ eff.val := h.row_now_le.trans hClk
   have hback : ∀ inc, ActiveAt deviceMtu laws cs l i seated inc → ActiveAt deviceMtu laws cs l i row inc := fun inc ha =>
     TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha (by rw [hEq]) (by rw [hEq])
-  have hframe : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
-      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i seated) seated inc := by
-    intro inc ha
-    have hmem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? ha.2.1
-    obtain ⟨_, _, _, trace⟩ := (reads.1 _ ha.2.2.in_names).2.2.2.2.2.2.2.2 inc hmem
-    rw [show slotRecordId i seated = slotRecordId i row by simp [slotRecordId, hEq]]
-    exact rmi_seat_syn_iss ha.2.2 trace.1 trace.events_ok
-      hState hUnaIss hMaxIss hStartLo hStartHi hNow hRed (hNoRed inc ha.2.1) (hUrg inc) hPassive hEq
-  have finUnsent : ∀ inc, ActiveAt deviceMtu laws cs l i row inc → ∀ at', row.send.fin = .Sent at' → False := by
-    intro inc ha
-    obtain ⟨_, _, _, trace⟩ := (reads.1 _ ha.2.2.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? ha.2.1)
-    exact fin_not_sent_of_pre_sync ha.2.2 trace.events_ok hState hMaxIss
   have rd : RowReadyOrDeferred seated := Or.inl (by rw [hEq]; exact hOwes)
-  have hSack : TcpLayerSackInv.SackBoardInv (runsLaw laws) seated := by
-    have hS := h.slot_wf.sack_board
-    have bounds := h.slot_wf.connected
-    obtain ⟨hLenLe, hApart, hWithin⟩ := hS
-    have hBoardNil : TcpLayerSackInv.boardOf ((runsLaw laws).view row.sacked.rows) row.sacked.len = [] := by
-      cases hbd : TcpLayerSackInv.boardOf ((runsLaw laws).view row.sacked.rows) row.sacked.len with
-      | nil => rfl
-      | cons x xs =>
-        exfalso
-        have hlt : x.1 < x.2 := by
-          rw [hbd] at hApart
-          cases xs with
-          | nil => exact hApart
-          | cons _ _ => exact hApart.1
-        have hmem : x ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view row.sacked.rows) row.sacked.len := by
-          rw [hbd]; exact List.mem_cons_self ..
-        have ⟨hlo, hhi⟩ := hWithin x hmem
-        have : row.send.una.val = row.send.max.val := by rw [hUnaIss, hMaxIss]
-        change row.send.una.val + 1 ≤ x.1 at hlo
-        change x.2 ≤ row.send.max.val at hhi
-        omega
-    refine ⟨by rw [hEq]; exact hLenLe, ?_, ?_⟩
-    · rw [hEq]; exact hApart
-    · intro x hx
-      rw [hEq] at hx
-      change x ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view row.sacked.rows) row.sacked.len at hx
-      rw [hBoardNil] at hx; cases hx
-  have hCold : ColdMaskSound seated := by
-    have hc := h.cold_mask_sound
-    unfold ColdMaskSound at hc ⊢
-    rcases hc with ⟨c1, c2⟩
-    refine ⟨?_, ?_⟩
-    · intro htx
-      rw [hEq]; apply c1
-      unfold coldTx at htx ⊢
-      rw [hEq] at htx
-      dsimp only [conn.Conn.send_cold] at htx
-      cases hua : row.incarnation.send_cold.urgent_active
-      · simp only [hua, Bool.false_eq_true, ↓reduceIte] at htx; exact htx
-      · simp [hua]
-    · intro hrx
-      rw [hEq]; apply c2
-      unfold coldRx at hrx ⊢
-      rw [hEq] at hrx
-      dsimp only [conn.Conn.send_cold] at hrx
-      cases hua : row.incarnation.send_cold.urgent_active
-      · simp only [hua, Bool.false_eq_true, ↓reduceIte] at hrx; exact hrx
-      · simp [hua]
   subst hEq
   refine
     { h with
+      toRowClauses := clauses
+      slot_wf := slot
       row_now_le := Nat.le_refl _
       row_ecn_hold_clock := h.row_ecn_hold_clock.of_frame rfl id rfl hClk (now := hNow)
       row_fresh_isn := fun f _ _ => ⟨hFresh f, TcpEffect.isnTime_ms ..⟩
-      cold_mask_sound := hCold
-      iss_lt := by show start.val < _; omega
-      syn_una_iss_sync := fun _ => ⟨fun _ => rfl, fun _ => hState.imp id Or.inl⟩
-      ts_offset_sync := fun hft => by
-        dsimp only [conn.Conn.send_cold]
-        cases row.incarnation.send_cold.urgent_active <;> exact h.ts_offset_sync hft
-      pre_sync_clean := ?_
-      send_max_le_buf := ?_
-      slot_wf := ?_
       reopen_saved_sync := ?_
       rto_floor := ?_
       persist_floor := ?_
       persist_at_una := fun inc ha finite => (h.persist_at_una inc (hback inc ha) finite).imp
         (fun rest => ⟨rfl, rest.2.mono le_rfl (Nat.sub_self start.val ▸ Nat.zero_le _) rfl fun at_ sent =>
-          (finUnsent inc (hback inc ha) at_ sent).elim⟩) (·.trans (Nat.add_le_add_right hClk 1))
+          (finUnsent at_ sent).elim⟩) (·.trans (Nat.add_le_add_right hClk 1))
       time_wait_exact := fun _ _ htw => by rcases hState with hs | hs <;> rw [hs] at htw <;> cases htw
       user_timeout_valid := fun hne => by
         obtain ⟨u1, u2, u3⟩ := h.user_timeout_valid hne
@@ -209,41 +136,6 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
       unsent_progress := fun _ _ _ _ _ _ => Or.inl rd
       pending_reset_tracked := fun _ => hOwes
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
-  · refine ⟨h.pre_sync_clean.1, h.pre_sync_clean.2.1, fun hss => ?_⟩
-    obtain ⟨p1, p2, _, p4, p5⟩ := h.pre_sync_clean.2.2 hss
-    exact ⟨p1, p2, Nat.le_succ _, p4, p5⟩
-  · intro _
-    unfold textStart; dsimp only; omega
-  · have bounds := h.slot_wf.connected
-    refine { h.slot_wf with
-        sack_board := hSack
-        flight := h.slot_wf.flight.of_unsent hMaxIss _ _ _ _
-        initial_none := fun _ => by
-          have none_ := h.slot_wf.initial_none (by rw [hMaxIss]; exact Nat.le_succ _)
-          dsimp only [conn.Conn.send_cold] at none_ ⊢
-          cases row.incarnation.send_cold.urgent_active <;> exact none_
-        deferred_first := fun _ => rfl
-        closed := fun hc => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim
-        listener := fun hl => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim
-        connected := ?_ }
-    intro ft
-    obtain ⟨b1, _, _, _, _, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
-      a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, _, a28, a29,
-      inc, last, matched, generation⟩ := bounds ft
-    have hact : ActiveAt deviceMtu laws cs l i row inc :=
-      ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, last, matched⟩
-    have hfinNotSent := finUnsent inc hact
-    refine ⟨hStartLo, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
-      by dsimp only [conn.Conn.send]; omega,
-      ⟨room_span_le _ (by dsimp only [conn.Conn.send]; omega),
-        sendCeil_seat a6.2 hDue b1 hUnaIss hStartCy rfl rfl rfl rfl rfl hfinNotSent⟩,
-      a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
-      a21.trans hNow, a22.trans hNow, a23.trans hNow, a24.trans hNow, a25,
-      (by
-        unfold TcpLayerTopInv.CongestionWf at a26 ⊢
-        exact ⟨a26.1, hStartLo, Nat.lt_of_lt_of_le hStartHi (Nat.sub_le _ _)⟩),
-      fun at' hfs => (hfinNotSent at' hfs).elim, a28, a29.imp_right (fun old => old.trans hNow),
-      inc, last, hframe inc hact, generation⟩
   · intro inc active reopened
     obtain ⟨state, passive, _⟩ := h.reopen_saved_sync inc (hback inc active) reopened
     exact ⟨state, passive, Or.inr (hReopen reopened)⟩

@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Listen.Still
+import TcpLayer.Lemmas.Handshake.Listen.Numbered
 import TcpLayer.Lemmas.Handshake.Listen.RowReadsMtu
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Flags
@@ -161,9 +162,9 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ∃ (eff : U64) (ts_off : U32) (s2 : Tcp M Bf Rn Rw Ow) (row' : conn.Conn Bf Rn)
-      (sg : arrive.Seg) (ends : conn.Ends),
+      (sg : arrive.Seg) (ends : conn.Ends) (numbered : Tcp M Bf Rn Rw Ow),
       eff.val = max s.clock.val (callTime now) ∧
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s2) ∧
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, numbered) ∧
       arrive.seg_of decoded (Slice.len bytes) = ok sg ∧
       sg.seq = decoded.fields.sequence ∧
       sg.flags = decoded.fields.flags ∧
@@ -192,7 +193,8 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       s2.generation = s.generation ∧ s2.cookies = s.cookies ∧
       s2.cookie_ack_mtu = s.cookie_ack_mtu ∧ s2.device_mtu = s.device_mtu ∧
-      row'.agreed.send_mss ≠ 0#u64 := by
+      row'.agreed.send_mss ≠ 0#u64 ∧
+      ∃ taken seated, TcpLayerSynNumbered.Numbered mem s2 numbered at_ taken seated := by
   have hnot_est : ∀ j rj,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some j) →
       SlotSome mem s j rj → rj.state ≠ .Established := by
@@ -322,6 +324,9 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     dsimp only [s0_ticked]
     rw [hrow_b1 at_]
     simp
+  have slotTicked : SlotSome mem s0_ticked at_ row1 := by
+    obtain ⟨n, counted, below, _⟩ := hslot
+    exact ⟨n, (hcnt_b1.trans hcnt0).trans counted, below, hrowTicked⟩
   have guardMtu : Tcp.syn_would_owe_reset mem s0_ticked at_ sg decoded.options.mss net deviceMtu =
       ok false :=
     TcpLayerListenMtu.syn_would_owe_reset_listen_room mem s0_ticked hrowTicked hlis sg _ net deviceMtu
@@ -388,17 +393,22 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
   have hrep_idem : (if row_ts.reports.pending = true then ok true else ok s0.reports_owed) = ok s0.reports_owed := by
     change (if row'.reports.pending = true then ok true else ok s0.reports_owed) = ok s0.reports_owed
     rw [hr'_rep]; exact hrep_row_idem
-  let s2 : Tcp M Bf Rn Rw Ow := { s0_ticked with rows := back2 (some row_ts), reports_owed := s0.reports_owed }
-  have owedEq : (if row_ts.reports.pending
-      then { s0_ticked with rows := back2 (some row_ts), reports_owed := true }
-      else { s0_ticked with rows := back2 (some row_ts) }) = s2 := by
+  have waits := TcpLayerSynNumbered.accepted_waits (bufLaw laws) hacc_syn
+  obtain ⟨seated, settled, sameReports, numbered⟩ := TcpLayerSynNumbered.numbered_accepted laws (t := s0_ticked)
+    (row := row_ts) slotTicked hmut2 waits hclk0_eq
+  let s2 : Tcp M Bf Rn Rw Ow := { s0_ticked with rows := back2 (some row_ts) }
+  let final : Tcp M Bf Rn Rw Ow := { s0_ticked with rows := back2 (some seated) }
+  have owedEq : (if seated.reports.pending
+      then { s0_ticked with rows := back2 (some seated), reports_owed := true }
+      else { s0_ticked with rows := back2 (some seated) }) = final := by
+    rw [sameReports]
     cases pending : row_ts.reports.pending
     · rfl
     · simp only [pending, ↓reduceIte] at hrep_idem ⊢
       have owed : true = s0.reports_owed := ok_inj hrep_idem
-      dsimp only [s2]
+      dsimp only [final, s0_ticked]
       rw [← owed]
-  have htake_ok : Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (.Row at_, s2) := by
+  have htake_ok : Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (.Row at_, final) := by
     apply hreach
     have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem s0_ticked at_ net
       decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss deviceMtu row1
@@ -409,16 +419,18 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
           Tcp.syn_would_owe_reset mem s0_ticked at_ sg decoded.options.mss net deviceMtu = ok false :=
       ⟨hrwor_false, guardMtu⟩
     have arrived := TcpLayerTakeGeneral.Arrive.live (mem := mem) (twOffers := TcpEffect.rowSynOffer row1 sg)
-      (prevMax := none) hmut2 harr_row1 (.none rfl) (.quiet (Or.inl rfl)) (.none rfl)
+      (prevMax := none) hmut2 harr_row1
+      (by rw [show row1.incarnation.state = .Listen from hlis]; exact settled) (.quiet (Or.inl rfl)) (.none rfl)
     rw [owedEq] at arrived
     exact .row hfind0 htick_take
       (TcpLayerCookieQuiet.open_cookie_listener_quiet mem hrowTicked
         (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_syn (hsyn_iff.mpr hsyn)))))
       (.taken handoff view room (.none rfl) arrived)
-  have harr := htake_arr (.Row at_) s2 htake_ok
-  refine ⟨eff, ts_off, s2, row', sg, ends, heff, harr, hsg, gseq, gfl, gwnd, gstamps, hends, hel, her,
+  have harr := htake_arr (.Row at_) final htake_ok
+  refine ⟨eff, ts_off, s2, row', sg, ends, final, heff, harr, hsg, gseq, gfl, gwnd, gstamps, hends, hel, her,
     (by cases net <;> exact hen), (by rwa [← hk0]), hacc_syn, ho0, hos0, hol0, hk0, ht0, hrep0, hadv0,
-    hdm0, hda0, hclk0_eq, (hcnt_b2.trans hcnt_b1).trans hcnt0, ?_, ?_, hgen0, hck0, ham0, hdev0, nonzero⟩
+    hdm0, hda0, hclk0_eq, (hcnt_b2.trans hcnt_b1).trans hcnt0, ?_, ?_, hgen0, hck0, ham0, hdev0, nonzero,
+    row_ts, seated, numbered⟩
   · dsimp only [s2]
     rw [hrow_b2 at_]
     simp [row_ts]

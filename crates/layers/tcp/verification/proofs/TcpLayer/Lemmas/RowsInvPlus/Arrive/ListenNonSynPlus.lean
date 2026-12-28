@@ -328,7 +328,11 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
     dsimp only [s0_ticked]; rw [hrow_b1 at_]; simp
   have flagsEq : TcpProtoSpec.Flags.ofNat sg.flags.val = seg.header.flags := by rw [hseg_hdr, gfl]
   -- The take on the listener when the confirm hook leaves the host as it was.
-  have takeQuiet : ∀ {wr : Bool},
+  have takeQuiet : ∀ {wr : Bool} {rep : arrive.Reply},
+      listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row1 s0.key decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+        sg ends eff = ok (rep, row1) →
       fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s0_ticked at_ net decoded sg syns eff 0#u32 = ok s0_ticked →
       (s0_ticked.owed_len = Slice.len ((owedLaw laws).view s0_ticked.owed) →
         Tcp.row_would_owe_reset mem s0_ticked at_ sg = ok wr) →
@@ -336,9 +340,11 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
         TcpEffect.synResetWithoutDevice mem s0_ticked at_ sg decoded.options.mss = ok false) →
       TcpLayerTopHandshakeTakeRow.TakeOut mem laws s0 net bytes syns ce eff eff decoded sg at_
         s0_ticked row1 back2 ends wr seg_ts_present seg_ts_ecr :=
-    fun quiet wouldReset opens =>
+    fun still quiet wouldReset opens =>
       TcpLayerCookieListenSplit.takeOut_of_lookup mem laws hclk0' hdec hsg hign_sg
         (.kept hfind0' htick_take') quiet hmarks hmut2 notTimeWait hends wouldReset opens
+        (fun _ _ run => .inr
+          ((Library.ok_pair_inj ((harr_row_listen1 _ still).symm.trans run)).2 ▸ TcpEffect.synUnsent_listen hlis))
   have hrst_iff : ((sg.flags &&& arrive.RST) != 0#u8) = true ↔ seg.header.flags.rst = true := by
     rw [flag_test_iff_bit sg.flags arrive.RST 2 (by simp [arrive.RST_eq]) (by omega), hseg_hdr, gfl]; rfl
   have hack_iff : ((sg.flags &&& arrive.ACK) != 0#u8) = true ↔ seg.header.flags.ack = true := by
@@ -407,7 +413,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       · exact TcpLayerCookieQuiet.quiet_of_rst (by rw [flagsEq]; exact hr)
       · exact TcpLayerCookieQuiet.quiet_of_no_ack (by rw [flagsEq]; exact ha)
     have hgen : Tcp.take_general mem s0 net bytes syns ce eff = ok (.Row at_, s2) := by
-      have hgo := (takeQuiet (TcpLayerCookieQuiet.open_cookie_listener_quiet mem hrow_ticked quiet)
+      have hgo := (takeQuiet hl_ok (TcpLayerCookieQuiet.open_cookie_listener_quiet mem hrow_ticked quiet)
         (fun _ => hrwor_false) (fun _ => opening)).2
         (fun h0 => by cases h0.2) .None row1 0#u8 none (harr_row_listen1 .None hl_ok)
         ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
@@ -511,7 +517,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       have hs2_dev : s2.device_mtu = s.device_mtu := by
         obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact hdev0
       have hgen : Tcp.take_general mem s0 net bytes syns ce eff = ok (.Row at_, s2) := by
-        have hgo := (takeQuiet (wr := false) quietRun
+        have hgo := (takeQuiet (wr := false) hl_ok quietRun
           (fun h0 => absurd h0 howed_len_ne) (fun h0 => absurd h0 howed_len_ne)).2
           (fun h0 => howed_len_ne h0.1) (.Reset sg.ack) row1 0#u8 none
           (harr_row_listen1 (.Reset sg.ack) hl_ok)

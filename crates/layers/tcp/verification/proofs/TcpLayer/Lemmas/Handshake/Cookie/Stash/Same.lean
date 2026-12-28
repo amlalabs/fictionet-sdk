@@ -56,7 +56,7 @@ theorem arrive_same {h : Tcp M Bf Rn Rw Ow} {m : U32} {at1 : Usize}
     Arrive mem (stash m h) at1 network bytes decoded sg ce eff mtu twOffers prevMax (stash m t) := by
   cases run with
   | vacant slot => exact .vacant slot
-  | @live row row1 row2 back reply tos hop tsVal owed slot arrived finish fields owe =>
+  | @live row row1 row2 back reply tos hop tsVal owed slot arrived settle fields owe =>
     have key : ((if row2.reports.pending
         then { stash m h with rows := back (some row2), reports_owed := true }
         else { stash m h with rows := back (some row2) }) : Tcp M Bf Rn Rw Ow) =
@@ -64,7 +64,7 @@ theorem arrive_same {h : Tcp M Bf Rn Rw Ow} {m : U32} {at1 : Usize}
           then { h with rows := back (some row2), reports_owed := true }
           else { h with rows := back (some row2) }) : Tcp M Bf Rn Rw Ow) := by
       split <;> rfl
-    refine .live slot arrived finish fields ?_
+    refine .live slot arrived settle fields ?_
     rw [key]
     exact owe_unstash mem owe
 

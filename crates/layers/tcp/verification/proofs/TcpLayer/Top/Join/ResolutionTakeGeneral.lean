@@ -84,14 +84,6 @@ private theorem tick_row (steps : ArriveSteps mem Ready Taken) (laws : TcpStorag
     · exact steps.trans clocked (steps.ticked tick)
     · exact tick ▸ clocked
 
-private theorem finish_waiter {row next : conn.Conn Bf Rn} {floor : Option U64} (run : FinishHandoff mem floor row next) :
-    TcpEffect.Keeps next row := by
-  cases run with
-  | none | other => keeps_row
-  | synRecv _ _ _ refresh =>
-    have kept := TcpEffect.refresh_cold_mask_waiter refresh
-    exact kept
-
 private theorem arrive_at (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem) {i : Usize}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
@@ -100,13 +92,14 @@ private theorem arrive_at (steps : ArriveSteps mem Ready Taken) (laws : TcpStora
     RowsRel mem (fun _ => Taken) origin after := by
   cases run with
   | vacant read => exact taken_rows (steps.none_taken held) (laws.keep_vacant_row before.rows i _ read)
-  | @live row _ last back _ _ _ _ _ read take finish _ owed =>
+  | @live row _ last back _ _ _ _ _ read take settle _ owed =>
     have kept := TcpEffect.arrive_row_with_mtu_waiter_of_states
       (TcpEffect.arrive_syn_sent_waiter_of_text TcpEffect.arrive_text_waiter) TcpEffect.arrive_open_with_waiter take
     have written : RowsRel mem (fun _ => Taken) origin
         (if last.reports.pending then {before with rows := back (some last), reports_owed := true}
           else {before with rows := back (some last)}) := by
-      split <;> exact steps.write laws held read rfl (steps.segment (.of_waiter ((finish_waiter finish).trans kept)) take finish)
+      split <;> exact steps.write laws held read rfl
+        (steps.segment (.of_waiter ((TcpEffect.settle_taken_syn_waiter settle).trans kept)) take settle)
     cases owed with
     | none => exact written
     | reset _ _ owe => exact taken_rows written (rows_of_owe_with_ts owe)

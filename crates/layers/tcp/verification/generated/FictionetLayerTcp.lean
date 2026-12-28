@@ -683,6 +683,7 @@ public import FictionetLayerTcp.Groups.listen
 public import FictionetLayerTcp.Groups.seat_syn_iss
 public import FictionetLayerTcp.Groups.arrive_row_with_mtu
 public import FictionetLayerTcp.Groups.arrive_row_with
+public import FictionetLayerTcp.Groups.settle_taken_syn
 public import FictionetLayerTcp.Groups.Tcp_syn_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_time_wait_handoff
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset

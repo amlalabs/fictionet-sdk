@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -275,24 +276,18 @@ def ListenSynAcceptFacts (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf 
     (row.now.val ≤ eff.val ∧ row'.now = eff) ∧
     row'.agreed.send_mss ≠ 0#u64
 
-/-- The taken listener arrival carries the exact post-step witness for the
-selected record update. -/
+/-- A listener's arrival that takes a SYN: its events, its relation and its records step. -/
 def ListenSynAcceptResult (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
-    (now : U64) (b : Bl) (at_ : Usize) (row : conn.Conn Bf Rn)
-    (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
+    (now : U64) (b : Bl) (s' : Tcp M Bf Rn Rw Ow) : Prop :=
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-  ∃ s' es cs', (tcpTakes mem).arrive s now b = ok (.Done, s') ∧
-    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ .below b :: answer .Done) ∧
+  ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ .below b :: answer .Done) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-    (HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
-      NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es)) ∧
-    ListenSynAcceptFacts deviceMtu mem s s' cs cs' l at_ row decoded
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es)
 
-/-- `ListenSynAcceptResult` at the reached state `s'`, without the run that reaches it:
-the step's events, its relation and its exact post-step witness. -/
+/-- The host `s'` has taken the SYN and not chosen its number yet: the step's events, its relation
+and its exact post-step witness. -/
 def ListenSynAcceptAt (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)

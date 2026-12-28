@@ -136,19 +136,17 @@ private theorem row_found (laws : TcpStorageLaws mem) {h after : Tcp M Bf Rn Rw 
           obtain ⟨_, _, seen, edit⟩ := laws.rows.1 ticked'.rows i
           obtain rfl := congrArg Prod.fst (Library.ok_inj (edit.symm.trans slot))
           cases Library.ok_inj (read.symm.trans seen)
-        | @live old arrived final back reply tos hop value _ slot take finish _ owed =>
-          cases finish with
-          | other _ hand | synRecv _ hand => cases hand
-          | none =>
-            obtain ⟨-, -, written⟩ := slot_write laws (after := after) (row := arrived) slot (by
-              cases owed with
-              | none => split <;> rfl
-              | reset _ _ owe =>
-                obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem owe
-                split <;> rfl)
-            obtain ⟨rfl, there'⟩ := written c there
-            obtain rfl := SlotSome.unique nextSlot there'
-            exact .taken seg ran live take
+        | @live old arrived final back reply tos hop value _ slot take settle _ owed =>
+          obtain ⟨-, -, written⟩ := slot_write laws (after := after) (row := final) slot (by
+            cases owed with
+            | none => split <;> rfl
+            | reset _ _ owe =>
+              obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem owe
+              split <;> rfl)
+          obtain ⟨rfl, there'⟩ := written c there
+          obtain rfl := Library.ok_inj ((TcpEffect.settle_taken_syn_same (.inl notListen)).symm.trans settle)
+          obtain rfl := SlotSome.unique nextSlot there'
+          exact .taken seg ran live take
 
 /-- **Every segment that TCP takes makes of the row of its connection what `RowTaken` says.** -/
 theorem row_taken (laws : TcpStorageLaws mem)

@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.FirstValues
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.ListenSynAcceptPlusOf
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -624,14 +625,16 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
     (pre : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    ListenSynAcceptResult mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) at_ row decoded := by
-  obtain ⟨eff, ts_off, s2, row', sg, ends, heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps, -, hhel,
+    ∃ s', (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
+      ListenSynAcceptResult mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) s' := by
+  obtain ⟨eff, ts_off, s2, row', sg, ends, s', heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps, -, hhel,
       hher, hhen, htsOffset, hacc, finalOwed, finalOwedStart, finalOwedLen, finalKey, finalTurn,
       finalReports, finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected,
-      finalOther, finalGeneration, finalCookies, finalAckMtu, finalDeviceMtu, positive⟩ :=
+      finalOther, finalGeneration, finalCookies, finalAckMtu, finalDeviceMtu, positive,
+      _, _, numbered⟩ :=
     arrive_listen_syn_step now proto dg net unmapped bytes syns ce decoded seg at_ row hRel hdec hign hfind hslot hlis
       hrst hack hsyn hfin hrec_raw hseg_hdr usableMss htake_arr
-  obtain ⟨es, cs', rest⟩ := listen_syn_records_of_step (v6ev := v6ev) now proto dg srcA dstA net bytes syns segIn decoded
+  have accepted := listen_syn_records_of_step (v6ev := v6ev) now proto dg srcA dstA net bytes syns segIn decoded
     seg at_ row hRel hnet_of hdec hign
     (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows hslot hlis hfind) hslot hlis
     hrst hack hsyn hfin hrec_raw hseg_hdr mssHead wsHead hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts
@@ -639,6 +642,6 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
     row' sg ends heff hsg_seq hsg_flags hsg_window hsg_stamps hhel hher hhen htsOffset hacc positive finalOwed
     finalOwedStart finalOwedLen finalKey finalTurn finalReports finalAdvice finalDeferred finalDeferredAt
     finalClock finalCount finalSelected finalOther finalGeneration pre
-  exact ⟨s2, es, cs', harr, rest⟩
+  exact ⟨s', harr, TcpLayerTopRowsInvPlusArrive.listenSynAccept_numbered pre.2.1 hslot hlis accepted numbered⟩
 
 end TcpLayerTopHandshakeArriveListenSyn

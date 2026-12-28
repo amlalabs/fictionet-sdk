@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.DeviceMtu.Fresh
 import TcpLayer.Lemmas.DeviceMtu.ListenHost
+import TcpLayer.Lemmas.DeviceMtu.NumberedRow
 import TcpLayer.Top.Answers.NothingToSend
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Wf
@@ -80,7 +81,7 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     let curMtu := effectiveMtu initMtu dynLog
     ∃ (eff : U64) (ts_off : U32) (s2 : Tcp M Bf Rn Rw Ow) (row' : conn.Conn Bf Rn)
-      (sg : arrive.Seg) (ends : conn.Ends),
+      (sg : arrive.Seg) (ends : conn.Ends) (seated : conn.Conn Bf Rn),
       eff.val = max s.clock.val (callTime now) ∧
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s2) ∧
       arrive.seg_of decoded (Slice.len bytes) = ok sg ∧
@@ -106,13 +107,17 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ =
-        ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }) ∧
+        ok (some seated) ∧
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       s2.generation = s.generation ∧ s2.cookies = s.cookies ∧
       s2.cookie_ack_mtu = s.cookie_ack_mtu ∧ s2.device_mtu = s.device_mtu ∧
       row'.agreed.send_mss ≠ 0#u64 ∧
-      row'.incarnation.agreed.receive_mss = TcpEffect.deviceMss (swapNet net) curMtu := by
+      row'.incarnation.agreed.receive_mss = TcpEffect.deviceMss (swapNet net) curMtu ∧
+      seat_syn_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        { row' with incarnation.send_cold.ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off }
+        s.key s.micros eff = ok seated := by
   let curMtu := effectiveMtu initMtu dynLog
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := hrec_raw.2.2.2.1; rw [← hrec_raw.2.2.2.2.2.1, hseg_hdr] at h1
@@ -215,6 +220,9 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hcnt_b2, hrow_b2⟩ := laws.rows.2.1 s0_ticked.rows at_ row1 back2 hmut2 row_ts
   have hrowTicked : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0_ticked.rows at_ = ok (some row1) := by
     dsimp only [s0_ticked]; rw [hrow_b1 at_]; simp
+  have slotTicked : SlotSome mem s0_ticked at_ row1 := by
+    obtain ⟨n, counted, below, _⟩ := hslot
+    exact ⟨n, hcnt_b1.trans counted, below, hrowTicked⟩
   have guardMtu : Tcp.syn_would_owe_reset mem s0_ticked at_ sg decoded.options.mss net curMtu = ok false :=
     TcpLayerListenMtu.syn_would_owe_reset_listen_room mem s0_ticked hrowTicked hlis sg _ net curMtu roomNet
   have hrwor_false : Tcp.row_would_owe_reset mem s0_ticked at_ sg = ok false := by
@@ -275,15 +283,21 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
   have hrep_idem : (if row_ts.reports.pending = true then ok true else ok s0.reports_owed) = ok s0.reports_owed := by
     change (if row'.reports.pending = true then ok true else ok s0.reports_owed) = ok s0.reports_owed
     rw [hr'_rep]; exact hrep_row_idem
-  let s2 : Tcp M Bf Rn Rw Ow := { s0_ticked with rows := back2 (some row_ts), reports_owed := s0.reports_owed }
-  have owedEq : (if row_ts.reports.pending
-      then { s0_ticked with rows := back2 (some row_ts), reports_owed := true }
-      else { s0_ticked with rows := back2 (some row_ts) }) = s2 := by
+  have waits := TcpLayerSynNumbered.accepted_waits (bufLaw laws) hacc_syn
+  obtain ⟨seated, settled, sameReports, numbered⟩ := TcpLayerSynNumbered.numbered_accepted laws (t := s0_ticked)
+    (row := row_ts) slotTicked hmut2 waits rfl
+  let final : Tcp M Bf Rn Rw Ow := { s0_ticked with rows := back2 (some seated) }
+  have owedEq : (if seated.reports.pending
+      then { s0_ticked with rows := back2 (some seated), reports_owed := true }
+      else { s0_ticked with rows := back2 (some seated) }) = final := by
+    rw [sameReports]
     cases pending : row_ts.reports.pending
     · rfl
     · simp only [pending, ↓reduceIte] at hrep_idem ⊢
-      have owed : true = s0.reports_owed := ok_inj hrep_idem; dsimp only [s2]; rw [← owed]
-  have htake_ok : Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (.Row at_, s2) := by
+      have owed : true = s0.reports_owed := ok_inj hrep_idem
+      dsimp only [final, s0_ticked]
+      rw [← owed]
+  have htake_ok : Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (.Row at_, final) := by
     apply hreach
     have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem s0_ticked at_ net
       decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss curMtu row1
@@ -294,18 +308,20 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
           Tcp.syn_would_owe_reset mem s0_ticked at_ sg decoded.options.mss net curMtu = ok false :=
       ⟨hrwor_false, guardMtu⟩
     have arrived := TcpLayerTakeGeneral.Arrive.live (mem := mem) (twOffers := TcpEffect.rowSynOffer row1 sg)
-      (prevMax := none) hmut2 harr_row1 (.none rfl) (.quiet (Or.inl rfl)) (.none rfl)
+      (prevMax := none) hmut2 harr_row1
+      (by rw [show row1.incarnation.state = .Listen from hlis]; exact settled) (.quiet (Or.inl rfl)) (.none rfl)
     rw [owedEq] at arrived
     exact .row hfind0 htick_take
       (TcpLayerCookieQuiet.open_cookie_listener_quiet mem hrowTicked
         (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_syn (hsyn_iff.mpr hsyn)))))
       (.taken handoff view room (.none rfl) arrived)
-  exact ⟨eff, ts_off, s2, row', sg, ends, heff, htake_arr (.Row at_) s2 htake_ok, hsg, gseq, gfl, gwnd, gstamps,
-    hends, hel, her, (by cases net <;> exact hen), hts_off, hacc_syn, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, hcnt_b2.trans hcnt_b1,
-    by dsimp only [s2]; rw [hrow_b2 at_]; simp [row_ts],
-    fun j diff => by dsimp only [s2]; rw [hrow_b2 j, ite_eq_right diff]; dsimp only [s0_ticked]; rw [hrow_b1 j, ite_eq_right diff],
-    rfl, rfl, rfl, rfl, nonzero, hrmss⟩
+  exact ⟨eff, ts_off, final, row', sg, ends, seated, heff, htake_arr (.Row at_) final htake_ok, hsg, gseq, gfl, gwnd,
+    gstamps, hends, hel, her, (by cases net <;> exact hen), hts_off, hacc_syn, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, numbered.update.count.trans (hcnt_b2.trans hcnt_b1), numbered.update.at_row,
+    fun j diff => by
+      rw [numbered.update.other j diff, hrow_b2 j, ite_eq_right diff]
+      exact (hrow_b1 j).trans (ite_eq_right diff),
+    rfl, rfl, rfl, rfl, nonzero, hrmss, numbered.run⟩
 
 private theorem idle_off_of_settings_local (ka ut : U64) :
     (if (ka &&& ut) = seq.FAR then conn.Idle.Off else .On) = conn.Idle.Off ↔
@@ -539,15 +555,14 @@ theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
     {cookieKey : Option TcpCookieKey} {curMtu : U32}
     {s s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {ev : CallsEv Msg}
     {nm : Nat} {pair' : Lookup.Pair AddressesRoutes.Address} {rx : Rx} {more : RecvMore}
-    {now eff : U64} {at_ : Usize} {row row' finalRow : conn.Conn Bf Rn} {ends : conn.Ends}
+    {now eff : U64} {at_ : Usize} {row taken finalRow : conn.Conn Bf Rn} {ends : conn.Ends}
     (clk : DynamicClockInv mem laws config key cookieKey curMtu s l)
     (hq : HostQueueInv mem laws s l)
     (hslot : SlotSome mem s at_ row)
     (hrow_rst0 : row.reset = conn.Reset.None)
     (hslot2_cases : ∀ j rj, SlotSome mem s2 j rj ↔ (at_ = j ∧ finalRow = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj))
     (hrid : slotRecordId at_ finalRow = slotRecordId at_ row)
-    (hfinal_eq : finalRow = { row' with incarnation.send_cold := { row'.send_cold with ts_offset := finalRow.send_cold.ts_offset } })
-    (hrowFacts : AcceptedSynRowFacts laws config row row' ends eff)
+    (hrowFacts : NumberedSynRow key row taken finalRow ends eff)
     (heff : eff.val = max s.clock.val (callTime now))
     (hev_eq : ev = .host (.conn nm ⟨some pair', none, .entry (.received rx more)⟩))
     (hrx_t : rx.t = (tcpHostForm config.receive_bytes 0#u32 key (tcpCookieTags cookieKey)).clock l now)
@@ -603,18 +618,17 @@ theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
       case row_now_le =>
         intro j rj hsj; rw [finalClock]
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj0⟩
-        · rw [hfinal_eq]; change row'.now.val ≤ eff.val; rw [hrowFacts.now_eq]
+        · rw [hrowFacts.now_eq]
         · exact Nat.le_trans (clk.row_now_le j rj hsj0) hclk_le
       case row_ecn_hold_clock =>
         intro j rj hsj; rw [finalClock]
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj0⟩
-        · rw [hfinal_eq]
-          exact .of_free hrowFacts.ecnHoldOff
+        · exact .of_free hrowFacts.ecnHoldOff
         · exact (clk.row_ecn_hold_clock j rj hsj0).clock_mono hclk_le
       case row_fresh_isn =>
         intro j rj hsj; rw [finalClock]
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj0⟩
-        · rw [hfinal_eq]; exact FreshIsnClock.of_due hrowFacts.issued
+        · exact hrowFacts.fresh
         · exact (clk.row_fresh_isn j rj hsj0).clock_mono hclk_le
   · exact
       { owed_match := by
@@ -628,22 +642,22 @@ theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
               obtain rfl := Option.some.inj (ok_inj hr2); rw [hrow_rst0] at hrst'; cases hrst'
             exact ⟨j, rj, e', sq', tos', hop', tsp', tsv', tse', (hslot2_cases j rj).mpr (Or.inr ⟨hja, hsj⟩), hid, hrst', hmat⟩
           · rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hfinal_eq] at hrst'; change row'.reset = _ at hrst'; rw [hrowFacts.reset] at hrst'; cases hrst'
+            · rw [hrowFacts.reset] at hrst'; cases hrst'
             · exact h6 j rj e' sq' tos' hop' tsp' tsv' tse' hsj hrst'
         deferred_rows_sync := fun ⟨j, rj, hsj, hne, hcd⟩ => by
           rw [finalDeferred]
           rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-          · rw [hfinal_eq] at hcd; exact False.elim (hcd hrowFacts.notDeferred)
+          · exact False.elim (hcd hrowFacts.notDeferred)
           · exact hq.deferred_rows_sync ⟨j, rj, hsj, hne, hcd⟩
         deferred_row_logged := fun j rj hsj hne hcd => by
           rw [finalDeferredAt]
           rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-          · rw [hfinal_eq] at hcd; exact False.elim (hcd hrowFacts.notDeferred)
+          · exact False.elim (hcd hrowFacts.notDeferred)
           · exact List.mem_append_left _ (hq.deferred_row_logged j rj hsj hne hcd)
         deferred_timers := fun j rj hsj hne hcd => by
           rw [finalDeferredAt]
           rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-          · rw [hfinal_eq] at hcd; exact False.elim (hcd hrowFacts.notDeferred)
+          · exact False.elim (hcd hrowFacts.notDeferred)
           · deferred_tw (hq.deferred_timers j rj hsj hne hcd)
         deferred_owed_imp := fun hne => by
           rw [finalOwedLen, finalDeferredAt]
@@ -652,21 +666,20 @@ theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
         deferred_at_far := fun hz => by rw [finalDeferredAt]; exact hq.deferred_at_far (by rwa [← finalDeferred])
         reports_owed_sound := fun hf j rj hsj => by
           rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-          · rw [hfinal_eq]; change row'.reports.pending = false; rw [hrowFacts.reports]
+          · rw [hrowFacts.reports]
             exact hq.reports_owed_sound (by rwa [← finalReports]) at_ row hslot
           · exact hq.reports_owed_sound (by rwa [← finalReports]) j rj hsj
         advice_owed_sound := fun hf j rj hsj => by
           rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-          · rw [hfinal_eq]; exact hrowFacts.noAdvice
+          · exact hrowFacts.noAdvice
           · exact hq.advice_owed_sound (by rwa [← finalAdvice]) j rj hsj
         pending_reports_match := by
           obtain ⟨prs, h1, hnd_p, h2, h3⟩ := hq.pending_reports_match
-          have hrep_f : finalRow.reports = row.reports := by rw [hfinal_eq]; exact hrowFacts.reports
           have hrowPend_eq : rowPendingReports finalRow = rowPendingReports row := by
-            unfold rowPendingReports; rw [hrep_f]
+            unfold rowPendingReports; rw [hrowFacts.reports]
           refine ⟨prs, by rw [hrep_eq]; exact h1, hnd_p, fun j rj hsj => ?_, fun nm1 r1 => ?_⟩
           · rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hrep_f, hrowPend_eq]; exact h2 at_ row hslot
+            · rw [hrowFacts.reports, hrowPend_eq]; exact h2 at_ row hslot
             · exact h2 j rj hsj
           · rw [h3 nm1 r1]; constructor
             · rintro ⟨j, rj, hsj, hid, hrp⟩

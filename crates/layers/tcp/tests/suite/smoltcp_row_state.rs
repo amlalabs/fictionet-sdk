@@ -232,7 +232,8 @@ impl TestSocket {
     /// Seats `LOCAL_SEQ` as this end's ISS while its first SYN is still to
     /// go (smoltcp's tests draw it as 10000).
     fn seat_iss(&mut self) {
-        if self.host.rows[0].syn_unsent() {
+        let row = &self.host.rows[0];
+        if row.syn_unsent() || row.syn_ack_unsent() {
             self.host.rows[0].seat_iss(LOCAL_SEQ);
         }
     }
@@ -273,7 +274,8 @@ impl TestSocket {
         let _ = crate::common::on_device(&mut self.host, mtu, |h| {
             Takes::arrive(h, time, Up::Upward(Upward::Transport { protocol, d }))
         });
-        // A SYN taken in LISTEN: this end's ISS seated before the SYN,ACK.
+        // A SYN taken in LISTEN chose an ISS: `LOCAL_SEQ` takes its place
+        // before the SYN,ACK goes.
         self.seat_iss();
     }
 

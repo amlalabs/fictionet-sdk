@@ -7,11 +7,10 @@ import TcpLayer.Lemmas.Handshake.Listen.UntakenMtu
 Here they are at the device MTU `mtu`, the one `Tcp::arrive` passes
 (`take_with_mtu … self.device_mtu`):
 
-* `arrive_of_marks_with_mtu`: the row's `Arrive` at `mtu` from what its
-  `arrive_row_with_mtu` answered, its reset marks and, for a reply, the reset owed.
 * `TakeOut`: what `take_general_with_mtu … mtu` does with a segment the lookup
   sends to slot `at_`: `Untaken` when the owed ring is full and the row owes a
-  reset, else the row's `arrive_row_with_mtu`, its report flag and its reply owed.
+  reset, else the row's `arrive_row_with_mtu`, its settled row (`settle_taken_syn`),
+  its report flag and its reply owed.
 * `takeOut_of_reach`: `TakeOut` from `reach`, which builds the run from the row
   on (`AtRow` at `mtu`), with the row's reset check (`wr`) and the SYN check
   at `mtu` (`opening`, RFC 9293 section 3.7.1) read on a full ring.
@@ -22,56 +21,13 @@ Here they are at the device MTU `mtu`, the one `Tcp::arrive` passes
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv
-open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks stampMarks_eq resetFields_of_marks)
+open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks arrive_of_marks)
 
 set_option autoImplicit false
 
 namespace TcpLayerListenTakeMtu
 
 variable {M Bf Rn Rw Ow : Type}
-
-/-- The row's arrival at the device MTU `mtu` (`Arrive`), from what the row's
-`arrive_row_with_mtu` answered, its reset marks and, for a reply, the reset owed. -/
-theorem arrive_of_marks_with_mtu (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw Ow}
-    {at_ : Usize} {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ce twOffers : Bool} {eff : U64}
-    {mtu : U32} {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
-    {r1 : arrive.Reply} {tos : U8} {hop : Option U8} {ends : conn.Ends}
-    {present : Bool} {ecr : U32}
-    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut h.rows at_ = ok (some row, back))
-    (harr : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row h.key h.micros decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce twOffers eff mtu = ok (r1, row'))
-    (hm : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop)
-    (hmarks : StampMarks sg present ecr)
-    (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends) :
-    (r1 = .None → TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff mtu twOffers none
-      { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed }) ∧
-    (∀ s4, r1 ≠ .None →
-      Tcp.owe_with_ts mem
-          { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed }
-        ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
-      TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff mtu twOffers none s4) := by
-  obtain ⟨rfl, rfl⟩ := stampMarks_eq hmarks
-  have reported : ((if row'.reports.pending
-        then { h with rows := back (some row'), reports_owed := true }
-        else { h with rows := back (some row') }) : Tcp M Bf Rn Rw Ow) =
-      { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed } := by
-    cases row'.reports.pending <;> rfl
-  refine ⟨fun none => ?_, fun s4 replied owe => ?_⟩
-  · subst none
-    have arrive : TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff mtu twOffers none
-        (if row'.reports.pending
-          then { h with rows := back (some row'), reports_owed := true }
-          else { h with rows := back (some row') }) :=
-      .live hmut harr (.none rfl) (.quiet (Or.inl rfl)) (.none rfl)
-    rwa [reported] at arrive
-  · refine .live hmut harr (.none rfl) (resetFields_of_marks mem replied hm) ?_
-    rw [reported]
-    exact .reset replied hends owe
 
 /-- What `Tcp.take_general_with_mtu … mtu` does with a segment the lookup sends
 to slot `at_`, once the host before the row's step is `s2` holding `row2`. -/
@@ -86,23 +42,26 @@ def TakeOut (mem : memory.Memory M Bf Rn Rw Ow)
   ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
     Tcp.take_general_with_mtu mem s net bytes sy ce now mtu = ok (.Untaken, s2)) ∧
   (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-    ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
+    ∀ (r1 : arrive.Reply) (row' settled : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
       arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key s2.micros decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce
         (TcpEffect.rowSynOffer row2 sg) now1 mtu = ok (r1, row') →
+      settle_taken_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row' row2.incarnation.state none s2.key s2.micros now1 = ok settled →
       ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
+        mem.coreconvertAsMutSelf_RunsSliceRunInst settled tos hop →
       (r1 = .None →
         Tcp.take_general_with_mtu mem s net bytes sy ce now mtu =
-          ok (.Row at_, { s2 with rows := back (some row'),
-                                  reports_owed := row'.reports.pending || s2.reports_owed })) ∧
+          ok (.Row at_, { s2 with rows := back (some settled),
+                                  reports_owed := settled.reports.pending || s2.reports_owed })) ∧
       (∀ s4, r1 ≠ .None →
-        Tcp.owe_with_ts mem { s2 with rows := back (some row'),
-                                      reports_owed := row'.reports.pending || s2.reports_owed }
-          ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
+        Tcp.owe_with_ts mem { s2 with rows := back (some settled),
+                                      reports_owed := settled.reports.pending || s2.reports_owed }
+          ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue settled) ecr = ok s4 →
         Tcp.take_general_with_mtu mem s net bytes sy ce now mtu = ok (.Row at_, s4)))
 
 /-- `TakeOut` at `mtu` from `reach`, which builds the run from the row `at_`
@@ -135,14 +94,14 @@ theorem takeOut_of_reach (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
     decoded.fields.destination_port sg decoded.options.mss mtu row2 selected notTimeWait
   have view := (owedLaw laws).as_ref s2.owed
   refine ⟨fun ⟨full, owes⟩ => reach _ _ (.refused handoff view full (owes ▸ hrw full)),
-    fun canTake r1 row' tos hop harr hm => ?_⟩
+    fun canTake r1 row' settled tos hop harr settle hm => ?_⟩
   have room (full : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false ∧
         Tcp.syn_would_owe_reset mem s2 at_ sg decoded.options.mss net mtu = ok false := by
     cases wr with
     | false => exact ⟨hrw full, opening full rfl⟩
     | true => exact absurd ⟨full, rfl⟩ canTake
-  obtain ⟨quiet, replied⟩ := arrive_of_marks_with_mtu mem hmut harr hm hmarks hends
+  obtain ⟨quiet, replied⟩ := arrive_of_marks mem hmut harr settle hm hmarks hends
   exact ⟨fun none => reach _ _ (.taken handoff view room (.none rfl) (quiet none)),
     fun s4 hne owe => reach _ _ (.taken handoff view room (.none rfl) (replied s4 hne owe))⟩
 

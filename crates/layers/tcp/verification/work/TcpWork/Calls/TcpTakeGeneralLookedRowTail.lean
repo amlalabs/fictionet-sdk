@@ -1,11 +1,12 @@
 import TcpWork.Calls.TcpTakeGeneralLookedParts
+import TcpWork.Calls.SettleTakenSyn
 import TcpWork.Hosts.HeldSteps
 
 /-! # The work of `Tcp.take_general_looked`'s row step
 
 `rowTail`: the row the segment is for read from the table the TIME-WAIT
 hand-off left, the row step on it (`K`, the row satisfying `P` since every
-row of that table does), the row reopened from TIME-WAIT, the reset's TOS and
+row of that table does), the taken SYN settled (`settle_taken_syn`), the reset's TOS and
 timestamp read, the row written back and the reply owed. -/
 
 open Aeneas Aeneas.Std Result Counted
@@ -17,7 +18,7 @@ namespace fictionet_layer_tcp.Counted
 
 /-- The work of `rowTail` past the row step's `K`. -/
 noncomputable abbrev Tcp.take_general_looked.rowTailWork (K : Nat) : Nat :=
-  K + 1 + conn.Conn.refresh_cold_mask.cost + conn.Conn.tx_tos.cost + conn.Conn.reset_tsval.cost +
+  K + 1 + settle_taken_syn.cost + conn.Conn.tx_tos.cost + conn.Conn.reset_tsval.cost +
     ends_of.cost + Tcp.owe_with_ts.cost
 
 theorem Tcp.take_general_looked.rowTail.work {M Bf Rn Rw Ow : Type}

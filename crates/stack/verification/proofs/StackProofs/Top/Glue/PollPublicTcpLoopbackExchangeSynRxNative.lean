@@ -6,6 +6,8 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.Frames
 import TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf
 import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Effect.Tcp.SettleTakenSyn
+import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TimeWaitHandoff
@@ -115,7 +117,7 @@ structure LoopbackSynRcvdReadyFields (row : LoopbackTcpRow)
   ends : row.incarnation.ends =
     { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
       local_port := serverPort, remote_port := clientPort }
-  isn : row.incarnation.isn = .Due
+  isn : row.incarnation.isn = .Seated
   owes : row.owes = true
   ackOwed : row.incarnation.ack_owed = false
   generation : row.generation = 1#u64
@@ -141,10 +143,11 @@ structure LoopbackSynRcvdReadyFields (row : LoopbackTcpRow)
   ecn : row.incarnation.ecn = conn.EcnState.OFF
   synTimestamp : row.settings.offer_timestamps = false
   activeTsMode : row.incarnation.send_cold.active_ts_offer = .Current
-  sendIss : row.incarnation.send.iss = seq.CYCLE
-  sendUna : row.incarnation.send.una = seq.CYCLE
-  sendNext : row.incarnation.send.next = seq.CYCLE
-  sendMax : row.incarnation.send.max = seq.CYCLE
+  sendIss : ∃ serverIss : U32, row.incarnation.send.iss.val = seq.CYCLE.val + serverIss.val
+  sendUna : row.incarnation.send.una = row.incarnation.send.iss
+  sendNext : row.incarnation.send.next = row.incarnation.send.iss
+  sendMax : row.incarnation.send.max = row.incarnation.send.iss
+  recover : row.incarnation.congestion.recover = row.incarnation.send.iss
   sendFin : row.incarnation.send.fin = .None
   sendWindow : row.incarnation.send.window = 8192#u64
   urgentActive : row.incarnation.send_cold.urgent_active = false
@@ -580,25 +583,25 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
     rw [hMin8192, Std.bind_ok]
     change (do let i2 ← cliNext64 + 8192#u64; ok _) = ok offeredRow
     rw [hAddEdge, Std.bind_ok]
-  let serverSynRcvd := { offeredRow with changed := true }
+  let taken := { offeredRow with changed := true }
   have hAcceptSyn : user.Conn.accept_syn_with_mtu bRef bMut eRef eMut listenRow
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-      seg ends 0#u64 1500#u32 = ok serverSynRcvd :=
+      seg ends 0#u64 1500#u32 = ok taken :=
     (TcpEffect.accept_syn_with_mtu_effect bRef bMut eRef eMut _ _ _ _ _ _ _ _ _).mpr
       (.accepted hPseudo hAddLocal hAddRemote hMaxLen hStartSending hCapStarted hShift0
         hAddIrs hAddNext hAgree hEce hCwr hRefrFinal hOfferWin)
-  have hAgreedEq : serverSynRcvd.incarnation.agreed = agreedRow.incarnation.agreed := hSynAgreedEq
+  have hAgreedEq : taken.incarnation.agreed = agreedRow.incarnation.agreed := hSynAgreedEq
   have hArriveRow : arrive_row_with_mtu bRef bMut eRef eMut listenRow host.key host.micros
       decoded seg synBytes net decoded.fields.source_port decoded.fields.destination_port
       false (TcpEffect.rowSynOffer listenRow seg) 0#u64 1500#u32 =
-      ok (.None, serverSynRcvd) := by
+      ok (.None, taken) := by
     have hNotR : seq.reached listenRow.incarnation.timers.wake 0#u64 = ok false := by
       rw [hListenFields.2.2.2.2.2.2.1]
       unfold seq.reached conn.Timers.NONE seq.FAR core.num.U64.MAX U64.rMax
       rfl
     have hListenMtu : listen_with_mtu bRef bMut eRef eMut listenRow host.key
         decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-        seg ends 0#u64 1500#u32 = ok (.None, serverSynRcvd) := by
+        seg ends 0#u64 1500#u32 = ok (.None, taken) := by
       rw [TcpEffect.listen_with_mtu_eq]
       have hRstS : arrive.has seg.flags arrive.RST = ok false := by rw [hSegFlags]; exact hNoRst
       have hAckS : arrive.has seg.flags arrive.ACK = ok false := by rw [hSegFlags]; exact hNoAck
@@ -610,15 +613,15 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
         hSynS, Std.bind_ok, hFinS, Std.bind_ok, ite_eq_left (by decide),
         hUnmapped, Std.bind_ok, ite_eq_right (by decide : ¬ false = true),
         hAcceptSyn, Std.bind_ok]
-      have hTsOff : serverSynRcvd.settings.offer_timestamps = false := by
+      have hTsOff : taken.settings.offer_timestamps = false := by
         change started.settings.offer_timestamps = false
         rw [hStSettings]; unfold conn.Settings.DEFAULT; rfl
       rw [ite_eq_right (by simp [hTsOff]), Std.bind_ok]
-      have hMssNe0 : serverSynRcvd.incarnation.agreed.send_mss ≠ 0#u64 := by
+      have hMssNe0 : taken.incarnation.agreed.send_mss ≠ 0#u64 := by
         rw [hAgreedEq]; change (1460#u64 : U64) ≠ 0#u64; decide
       rw [ite_eq_right hMssNe0]
     rw [TcpEffect.arrive_row_with_mtu_eq]
-    refine TcpLayerAnswers.no_wait_answer ?_ (row := serverSynRcvd) rfl (.of_none rfl)
+    refine TcpLayerAnswers.no_wait_answer ?_ (row := taken) rfl (.of_none rfl)
     have hStep0 : (if (0#u64 : U64) > listenRow.now then ok 0#u64 else ok listenRow.now) =
         ok 0#u64 := by
       rw [hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.1, ite_eq_right (by decide : ¬ ((0#u64 : U64) > 0#u64))]
@@ -630,22 +633,24 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       rw [TcpEffect.ends_of_eq]
     rw [hEndsOf, Std.bind_ok, ite_eq_right (by decide : ¬ (1500#u32 : U32) = 0#u32)]
     exact hListenMtu
+  obtain ⟨serverIss, _, serverSynRcvd, hSeat, hIssVal, -, -, -, -, hSeated⟩ :=
+    TcpLayerTopTimersEmitRow.seat_syn_iss_spec bRef bMut eRef eMut taken host.key host.micros 0#u64
+  rw [ite_eq_right (show ¬ taken.incarnation.send_cold.urgent_active = true by
+    change ¬ conn.SendCold.EMPTY.urgent_active = true; unfold conn.SendCold.EMPTY; exact Bool.false_ne_true)] at hSeated
+  have hSettle : settle_taken_syn bRef bMut eRef eMut taken listenRow.incarnation.state none host.key host.micros 0#u64 =
+      ok serverSynRcvd := by
+    rw [serverState, TcpEffect.settle_taken_syn_listener ((TcpEffect.synUnsent_true _).mpr ⟨rfl, .inr rfl, rfl⟩)]
+    exact hSeat
   have hTakeGen : Tcp.take_general_with_mtu vecTcpMemory host net synBytes .Taken false 0#u64 1500#u32 =
       ok (.Row 0#usize, { host with rows := loopbackSynTable serverSynRcvd clientRow extra }) := by
-    have hEq := TcpLayerTakeGeneral.take_general_with_mtu_row_eq (mem := vecTcpMemory)
-      host host host host
-      net synBytes .Taken false 0#u64 0#u64 1500#u32 decoded seg 0#usize
-      (TcpEffect.rowSynOffer listenRow seg) host.owed.slice
-      listenRow serverSynRcvd _ .None 0#u8 none 0#u32
-      hClock hDec hSegOk hKeep hFind hTick hConfirm hHandoff hView hRoom hMut0 hArriveRow
-      (.quiet (Or.inl rfl))
-    refine hEq.trans (congrArg ok (congrArg (Prod.mk (Arrived.Row 0#usize)) ?_))
-    unfold TcpLayerTakeGeneral.written
-    have hPendF : serverSynRcvd.reports.pending = false := hListenFields.2.2.2.2.2.2.2.2.2.2.1
-    rw [hPendF, ite_eq_right (by decide : ¬ false = true)]
+    refine (TcpLayerTakeGeneral.of_run_with_mtu vecTcpMemory (.kept hClock hDec hSegOk hKeep (.row hFind hTick hConfirm
+      (.taken hHandoff hView hRoom (.none rfl) (.live hMut0 hArriveRow hSettle (.quiet (.inl rfl)) (.none rfl)))))).trans ?_
+    have hPendF : serverSynRcvd.reports.pending = false := by
+      rw [hSeated]; exact hListenFields.2.2.2.2.2.2.2.2.2.2.1
+    rw [hPendF, ite_eq_right Bool.false_ne_true]
     have hBack : alloc.vec.Vec.mk ((loopbackSynTable listenRow clientRow extra).slice.set_opt
         0#usize (some serverSynRcvd)) = loopbackSynTable serverSynRcvd clientRow extra := by cases extra <;> rfl
-    exact congrArg (fun r => { host with rows := r }) hBack
+    exact congrArg (fun r => ok (Arrived.Row 0#usize, { host with rows := r })) hBack
   have hTakeMtu : Tcp.take_with_mtu vecTcpMemory host net synBytes .Taken false 0#u64 1500#u32 =
       ok (.Row 0#usize, { host with rows := loopbackSynTable serverSynRcvd clientRow extra }) := by
     rw [TcpEffect.Tcp.take_with_mtu_eq]
@@ -672,7 +677,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
   have hStEcn : started.incarnation.ecn = conn.EcnState.OFF := by
     change ({ conn.EcnState.OFF with enabled := listenRow.settings.offer_ecn } : conn.EcnState) = _
     rw [hListenFields.1]; unfold conn.Settings.DEFAULT conn.EcnState.OFF; rfl
-  have hRecovery : serverSynRcvd.incarnation.congestion.recovery = .None := by
+  have hRecovery : taken.incarnation.congestion.recovery = .None := by
     change (TcpEffect.agreeCongestion irsR cgAgree 1460#u64).recovery = .None
     unfold TcpEffect.agreeCongestion TcpEffect.agreeKeepSingleCwnd
     change (if match listenRow.incarnation.state, cg0.recovery with
@@ -753,17 +758,18 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       actualWindow, actualStamps, nativeEcn, nativeEcnState, current, sendCold, earlyEmpty,
       recovered, conn.Settings.DEFAULT, conn.SendCold.EMPTY, conn.EcnState.OFF]
   have nativeHot (closed : closedRow.incarnation.cold_mask = 0#u8) :
-      serverSynRcvd.incarnation.cold_mask.val &&& 19 = 0 := by
+      taken.incarnation.cold_mask.val &&& 19 = 0 := by
     refine loopback_refresh_hot_mask preSynRcvd refrFinal hRefrFinal nativeTx nativeRx ?_
     change mAgree.val &&& conn.COLD_LIMITED.val = _
     rw [agreedLimited, listenLimited, closed, conn.COLD_LIMITED_val]
     decide
   obtain ⟨rowL0, opened, equality⟩ := listenCall
-  have reports : serverSynRcvd.reports = closedRow.reports := by
+  have reports : taken.reports = closedRow.reports := by
     change listenRow.reports = closedRow.reports
     rw [equality]
     exact loopback_native_closed_passive_open_reports (listen := rowL0) closedState opened
-  refine ⟨serverSynRcvd, cliIss64, cliNext64, cliEdge64, hCliIssEq, hCliNextEq, hCliEdgeVal,
+  subst hSeated
+  refine ⟨_, cliIss64, cliNext64, cliEdge64, hCliIssEq, hCliNextEq, hCliEdgeVal,
     hTakeMtu, ?_, rfl, ?_, ?_, nativeHot, reports⟩
   · exact {
       state := rfl
@@ -794,10 +800,11 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       ecn := hStEcn
       synTimestamp := by change started.settings.offer_timestamps = false; rw [hStSettings]; unfold conn.Settings.DEFAULT; rfl
       activeTsMode := by change conn.SendCold.EMPTY.active_ts_offer = .Current; unfold conn.SendCold.EMPTY; rfl
-      sendIss := rfl
+      sendIss := ⟨serverIss, hIssVal⟩
       sendUna := rfl
       sendNext := rfl
       sendMax := rfl
+      recover := rfl
       sendFin := rfl
       sendWindow := hWin8192
       urgentActive := by change conn.SendCold.EMPTY.urgent_active = false; unfold conn.SendCold.EMPTY; rfl

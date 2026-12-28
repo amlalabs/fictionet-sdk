@@ -337,7 +337,8 @@ theorem finish_open_due_listener_reset_ack_plus
       (.inr (.inl (bne_iff_ne.mpr ackSet)))]
     exact answered
   have run : Tcp.take_general_with_mtu mem starting net bytes sy ce startNow deviceMtu = ok (.Row index, final) :=
-    (take.2 (fun full => roomNe full.1) (.Reset seg.ack) ready 0#u8 none answeredMtu marks).2 final
+    (take.2 (fun full => roomNe full.1) (.Reset seg.ack) ready ready 0#u8 none answeredMtu
+      (TcpEffect.settle_taken_syn_same (.inr (TcpEffect.synUnsent_listen listens))) marks).2 final
       (by intro impossible; cases impossible)
       (by unfold TcpLayerTopCloseSpec.resetTimestampValue
           rw [show ready.incarnation.state = .Listen from listens]

@@ -340,10 +340,10 @@ theorem take_general_ack_state_run
         cases hand <;> try contradiction
         cases arrive with
         | vacant slot => cases (Prod.mk.inj (ok_inj (hmut2.symm.trans slot))).1
-        | @live r0 row1 row2 back reply tos hop tsVal owed slot arrived finish fields owe =>
+        | @live r0 row1 row2 back reply tos hop tsVal owed slot arrived settle fields owe =>
           obtain ⟨h1, rfl⟩ := Prod.mk.inj (ok_inj (hmut2.symm.trans slot))
           cases h1
-          cases finish <;> try contradiction
+          obtain rfl := ok_inj ((TcpEffect.settle_taken_syn_same (.inl hli)).symm.trans settle)
           obtain ⟨X, opened, rfl⟩ := hrw _ _ _ _ _ arrived
           refine ⟨reply, X, opened, fun hnone => ?_⟩
           subst hnone

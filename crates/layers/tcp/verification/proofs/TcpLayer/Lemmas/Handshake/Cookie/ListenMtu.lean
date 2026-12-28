@@ -127,8 +127,8 @@ theorem atRow_listen_mtu (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw
         simp at e
     · cases arrive with
       | vacant slot => exact .vacant slot
-      | live slot arrived finish fields owe =>
-        refine .live slot ?_ finish fields owe
+      | live slot arrived settle fields owe =>
+        refine .live slot ?_ settle fields owe
         rw [arrive_row_with_mtu_free _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ mtu' mtu free]
         exact arrived
 

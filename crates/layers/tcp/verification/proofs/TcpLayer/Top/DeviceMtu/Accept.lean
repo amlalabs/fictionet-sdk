@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.DeviceMtu.AcceptHistory
 import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ArriveTransportListenSynWithRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.LastRecordsAcceptSyn
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.SeatRow
 
 /-! Passive OPEN / SYN accept after a `Tcp.set_device_mtu` change under
 `TcpEventMtuOpenRel`:
@@ -148,13 +149,14 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
   let l := project (projectDynamicMtu dynLog)
   let r := tcpHostForm config.receive_bytes 0#u32 key (tcpCookieTags cookieKey)
   let t := r.clock l now
-  obtain ⟨eff, ts_off, s2, row', sg, ends, heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps,
+  obtain ⟨eff, ts_off, s2, row', sg, ends, finalRow, heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps,
       -, hhel, hher, hhen, htsOffset, hacc, finalOwed, finalOwedStart, finalOwedLen, finalKey, finalTurn,
       finalReports, finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected,
-      finalOther, finalGeneration, finalCookies, finalAckMtu, finalDeviceMtu, positive, hrmss⟩ :=
+      finalOther, finalGeneration, finalCookies, finalAckMtu, finalDeviceMtu, positive, hrmss, chosen⟩ :=
     mtu_arrive_listen_syn_native now proto dg net bytes syns ce decoded seg at_ row rel hcur_nz hdec
       unmapped hign hfind hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr usableMss htake_arr
-  let finalRow : conn.Conn Bf Rn :=
+  rw [rel.clock_inv.key_eq] at chosen
+  let taken : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
   have htakes : TcpLayerTopHandshakeSpecs.ListenerTakes mem s row net
       decoded.fields.source_port decoded.fields.destination_port :=
@@ -209,7 +211,8 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
   have hrowFacts_ex : AcceptedSynRowFacts laws config row row' ends eff := by
     obtain ⟨_, _, _, hrows_ex, _, hnb_ex, _⟩ := rel.witness
     exact mtu_accept_syn_row_wf hrows_ex hnb_ex hslot hlis hacc
-  have hrid : slotRecordId at_ finalRow = nm := by simp [slotRecordId, nm, finalRow, hrowFacts_ex.generation]
+  have finalFacts := numbered_syn_row hrowFacts_ex chosen
+  have hrid : slotRecordId at_ finalRow = nm := by simp [slotRecordId, nm, finalFacts.generation]
   have hslot_ne_nm : ∀ j rj, j ≠ at_ → SlotSome mem s j rj → slotRecordId j rj ≠ nm := fun j rj hja _ heq =>
     hja (congrArg fictionet_interface_streams.tcp.TcpName.row (tcpNameId_inj heq))
   have howed_eq : owedState (l ++ [ev]) = owedState l := by
@@ -225,7 +228,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
       HostQueueInv mem laws s2 (project (projectDynamicMtu (dynLog ++ [.settle (.base ev)]))) := by
     rw [effectiveMtu_append, hdyn_proj]
     exact mtu_listen_syn_clock_and_queue rel.clock_inv rel.host_queue hslot hrow_rst0 hslot2_cases hrid
-      rfl hrowFacts_ex heff rfl rfl finalOwed finalOwedStart finalOwedLen finalKey finalTurn
+      finalFacts heff rfl rfl finalOwed finalOwedStart finalOwedLen finalKey finalTurn
       finalReports finalAdvice finalDeferred finalDeferredAt finalClock finalCount finalCookies
       finalAckMtu finalDeviceMtu
   have hstepWitness : ∀ cs0 incMtu0,
@@ -280,8 +283,30 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
         hdisc_false hloc_grp_false hrst hack hsyn ht_eff (hrows0.rows at_ row hslot).next_rtt_default positive
     dsimp only at matched; rw [pairEq] at matched
     obtain ⟨hproto', hinc'_ok, hrm_new⟩ := matched
-    have matchedFinalRow : RowMatchesInc curMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm finalRow inc' :=
+    have takenMatches : RowMatchesInc curMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm taken inc' :=
       { hrm_new with }
+    have lastNew : (init ++ [inc']).getLast? = some inc' := by simp
+    have takenFrame := mtu_accepted_syn_row_frame hrows0 hnb0 hslot hlis hacc
+      (by rw [← rel.clock_inv.key_eq]; exact htsOffset) lastNew takenMatches
+    have takenRecords : LastRecords curMtu (runsLaw laws) taken (init ++ [inc']) := by
+      have hlog_new : entries inc'.log = entries inc.log ++ [.received rx more] := by
+        show entries (inc.carried ++ (inc.own ++ [.entry (.received rx more)])) = _
+        rw [← List.append_assoc, TcpLayerTopHandshakeListenSynTrace.entries_append_ev]; rfl
+      have hopened : ({ row with now := eff } : conn.Conn Bf Rn).opened = conn.Opened.Passive := by
+        show row.opened = conn.Opened.Passive
+        exact TcpLayerTopRowReads.opened_passive_of_listen hrm_old hlis
+      exact TcpLayerTopRowsInvPlusArrive.lastRecords_accept_syn_of_run (laws := laws)
+        hlis hacc positive hclean.2.2.1 hclean.1 hlog_new hproto'
+        takenMatches.ecn_setup_syn_ack hopened
+    obtain ⟨finalClauses, finalWf, hlast_new⟩ := TcpLayerTopRowsInvPlusPrepare.seated_row takenFrame.1 takenFrame.2
+      takenRecords (stale := fun _ _ => []) (handed := fun _ => false)
+      (fun _ last => by obtain rfl := Option.some.inj (lastNew.symm.trans last); exact hinc'_ok)
+      ((TcpEffect.synUnsent_true _).mpr ⟨hrowFacts_ex.issued, .inr hrowFacts_ex.state, hrowFacts_ex.max_iss⟩)
+      (fun reopened => nomatch hrowFacts_ex.timers.fromTimeWait.symm.trans reopened)
+      ((congrArg (seat_syn_iss _ _ _ _ taken key s.micros) hrowFacts_ex.now_eq).trans chosen)
+    have matchedFinalRow : RowMatchesInc curMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm finalRow inc' := by
+      obtain ⟨_, last, seats, _⟩ := (finalWf.connected (by rw [finalFacts.state]; trivial)).matched
+      exact Option.some.inj (last.symm.trans lastNew) ▸ seats
     let cs_clean : Nat → List (Inc Msg) := fun n => if n ∈ names (toHostLog l) then cs0 n else []
     have hreads_clean : MtuHostReads config.receive_bytes key cookieKey incMtu0
         (eventMtuAt initMtu dynLog) (toHostLog l) cs_clean := mtuHostReads_clean hreads0
@@ -341,7 +366,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
       · unfold recordAt stateOf at hmem; simp [cs_clean, hnm', current] at hmem
     have hphase_ne : phase agreed' [.received rx] ≠ .start := by
       have hp := matchedFinalRow.phase_eq; rw [hproto'] at hp; rw [hp]
-      simp [rowPhase, show finalRow.state = .SynReceived from hrowFacts_ex.state]
+      simp [rowPhase, show finalRow.state = .SynReceived from finalFacts.state]
     have hreads' : MtuHostReads config.receive_bytes key cookieKey incMtu'
         (eventMtuAt initMtu (dynLog ++ [.settle (.base ev)])) (toHostLog (l ++ [ev])) cs' := by
       rw [hthl]
@@ -379,10 +404,6 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
         rw [hrmtu_other _ hnm_ne hnm_l] at hm
         simp only [cs', hnm_ne, cs_clean, hnm_l, ↓reduceIte] at hgl
         exact Or.inr ⟨hja, hs_old, hne, hgl, hrm_other_back _ _ _ _ hnm_ne hm⟩
-    have acceptedFrame := mtu_accepted_syn_row_frame hrows0 hnb0 hslot hlis hacc
-      (by rw [← rel.clock_inv.key_eq]; exact htsOffset)
-      (show (cs' (slotRecordId at_ finalRow)).getLast? = some inc' from by rw [hrid]; simp [cs'])
-      (by simpa only [hrid] using matchedFinalRow)
     have acceptedFacts : TcpLayerTopTimersTickFrameRe.IncFacts inc' :=
       TcpLayerTopTimersTickFrameRe.IncFacts.of_listener_receive hproto'
         rfl
@@ -421,7 +442,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
       { count_ok := by obtain ⟨n0, h1, h2⟩ := hrows0.count_ok; exact ⟨n0, finalCount.trans h1, h2⟩
         rows := fun j rj hsj => by
           rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-          · exact acceptedFrame.1
+          · exact finalClauses
           · exact hrows0.rows j rj hs_old
         reopen_no_syn_data := fun n hn c0 hc0 y m hcar => by
           have hn_l := (hnames' n).mp hn
@@ -449,7 +470,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
           · rw [priorRecord n hnn hn_l] at hc0; exact hrows0.all_syns_ws n hn_l c0 hc0 hnc
         slot_wf := fun j rj hsj => by
           rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hs_old⟩
-          · rw [hrid, hrmtu_nm]; simpa only [hrid] using acceptedFrame.2
+          · rw [hrid, hrmtu_nm]; simpa only [cs', ↓reduceIte] using finalWf
           · have hw := hrows0.slot_wf j rj hs_old
             have hnm_ne := hslot_ne_nm j rj hja hs_old
             refine
@@ -470,7 +491,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
               rcases hc0 with h1 | rfl
               · rw [hcs_nm]; exact List.mem_append_left _ h1
               · exfalso; exact hnot ⟨at_, finalRow, (hslot2_cases at_ finalRow).mpr (Or.inl ⟨rfl, rfl⟩),
-                  by rw [hrowFacts_ex.state]; simp, hrid, by rw [hrmtu_nm]; exact matchedFinalRow⟩
+                  by rw [finalFacts.state]; simp, hrid, by rw [hrmtu_nm]; exact matchedFinalRow⟩
             · rw [priorRecord n hnn hn_l] at hc0; exact hc0
           have hnot_old : ¬ MtuActiveRowOwns incMtu0 mem laws s cs0 l n c0 := by
             rintro ⟨j, rj, hsj, hne_cl, hid, hrmj⟩
@@ -500,18 +521,18 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
           rcases (hslot2_cases i r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨_, hs1'⟩ <;>
           rcases (hslot2_cases j r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨_, hs2'⟩
           · exact False.elim (hij rfl)
-          · rw [hrowFacts_ex.ends_eq]; exact (hno_match_ends j r2 hs2' hft2).symm
-          · rw [hrowFacts_ex.ends_eq]; exact hno_match_ends i r1 hs1' hft1
+          · rw [finalFacts.ends_eq]; exact (hno_match_ends j r2 hs2' hft2).symm
+          · rw [finalFacts.ends_eq]; exact hno_match_ends i r1 hs1' hft1
           · exact hrows0.unique_tcb i j r1 r2 hij hs1' hs2' hft1 hft2
         reopen_saved_sync := fun j rj c0 ha hftw => by
           rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
-          · rw [hrowFacts_ex.timers.fromTimeWait] at hftw; cases hftw
+          · rw [finalFacts.timers.fromTimeWait] at hftw; cases hftw
           · exact hrows0.reopen_saved_sync j rj c0 ha0 hftw
         gen_mono := fun j g hmem => by rw [finalGeneration]; exact hrows0.gen_mono j g ((hnames' _).mp hmem)
         handOffs_complete := hthl.symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe hrows0.handOffs_complete noHandoff
         handoff_recipient := fun j r0 c0 active inherited => by
           rcases hact_cases j r0 c0 active with ⟨rfl, rfl, rfl⟩ | ⟨diff, old⟩
-          · rw [hrowFacts_ex.timers.fromTimeWait] at inherited; cases inherited
+          · rw [finalFacts.timers.fromTimeWait] at inherited; cases inherited
           · have same := priorRecord (slotRecordId j r0) (hslot_ne_nm j r0 diff old.1) old.2.2.2.in_names
             rw [hthl, hostHandedOff_append_same same
               (fun i donor close t0 _ atClose closes _ => TcpLayerTopFrameToListen.handOffRecipient_in_prefix
@@ -559,16 +580,6 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
               obtain ⟨_, hent⟩ := Prod.mk.inj hcf2.2
               refine ⟨p.1, p.2, by rw [List.take_append_of_le_length (Nat.le_of_lt before)]; exact hcur_new, hftw_old, ?_⟩
               rw [hfloor_old, hcf2.1, hent] }
-    have hlast_new : LastRecords curMtu (runsLaw laws) finalRow (init ++ [inc']) := by
-      have hlog_new : entries inc'.log = entries inc.log ++ [.received rx more] := by
-        show entries (inc.carried ++ (inc.own ++ [.entry (.received rx more)])) = _
-        rw [← List.append_assoc, TcpLayerTopHandshakeListenSynTrace.entries_append_ev]; rfl
-      have hopened : ({ row with now := eff } : conn.Conn Bf Rn).opened = conn.Opened.Passive := by
-        show row.opened = conn.Opened.Passive
-        exact TcpLayerTopRowReads.opened_passive_of_listen hrm_old hlis
-      exact TcpLayerTopRowsInvPlusArrive.lastRecords_accept_syn_of_run (laws := laws)
-        hlis hacc positive hclean.2.2.1 hclean.1 hlog_new hproto'
-        matchedFinalRow.ecn_setup_syn_ack hopened
     have hrecs' : MtuRecordsInv incMtu' laws s2 cs' := fun j rj hsj => by
       rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hs_old⟩
       · rw [hrid, hrmtu_nm]; simp only [cs', ↓reduceIte]; exact hlast_new
@@ -578,10 +589,10 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
           rw [hrmtu_other _ hnm_ne hm.in_names, priorRecord _ hnm_ne hm.in_names]; exact hrecs0 j rj hs_old
         · exact LastRecords.of_not_four hft
     obtain ⟨hnb', hdue'⟩ := mtu_listen_syn_notBefore_due hnb0 hdue0 hact_cases hslot2_cases
-      hrowFacts_ex.state hrowFacts_ex.timers hrowFacts_ex.owes hrowFacts_ex.reset
+      finalFacts.state finalFacts.timers finalFacts.owes finalFacts.reset
       matchedFinalRow.no_pending_obl hproto'
       (TcpLayerTopHandshakeListenSynTrace.needsAck_listen_syn agreed' rx rfl rfl)
-      (by rw [finalClock]; exact hclk_le) finalReports hrowFacts_ex.una_max
+      (by rw [finalClock]; exact hclk_le) finalReports finalFacts.una_max
     exact ⟨init, inc, inc', hcs_nm, hproto', hreads', hrows', hrecs', hnb', hdue', hrmtu_nm, matchedFinalRow, hlast_new⟩
   obtain ⟨cs_w, incMtu_w, hr_w, hro_w, hre_w, hnb_w, hdu_w⟩ := rel.witness
   obtain ⟨init_w, inc_w, inc'_w, -, -, hr_w', hro_w', hre_w', hnb_w', hdu_w', -, -, -⟩ :=
@@ -591,7 +602,8 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
     apply accounted.of_waiterKept
     intro j rj hsj hmarked
     rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-    · have kept := SameHolder.of_waiter (TcpEffect.accept_syn_with_mtu_waiter hacc hlis)
+    · have took : TcpEffect.Keeps taken row := { TcpEffect.accept_syn_with_mtu_waiter hacc hlis with }
+      have kept := SameHolder.of_waiter ((TcpEffect.seat_syn_iss_waiter chosen).trans took)
       exact ⟨row, hslot, kept.generation, kept.same_wait hmarked⟩
     · exact ⟨rj, hs_old, rfl, rfl⟩
   have hres_eq : resolutions (l ++ [ev]) = resolutions l := by simp [resolutions, ev]
@@ -647,11 +659,11 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
       opened := by rw [hdyn_proj, hthl]; exact rel.opened.append (NoOpenOrTimer.conn (fun _ _ _ _ heq => by cases heq)),
       resolution := by rw [hdyn_proj, hres_eq]; exact ⟨hBase, waits, trace, agrees, hwaiter⟩ }
   refine ⟨eff, finalRow, s2, ev, rx, heff, harr, finalDeviceMtu.trans rel.clock_inv.device_mtu_eq,
-    (hslot2_cases at_ finalRow).mpr (Or.inl ⟨rfl, rfl⟩), hrid, hrowFacts_ex.state, hrowFacts_ex.now_eq,
-    ht_eff, by change row'.ends.network = swapNet net; rw [hrowFacts_ex.ends_eq, hhen],
-    by change row'.ends.local_port = _; rw [hrowFacts_ex.ends_eq, hhel],
-    by change row'.ends.remote_port = _; rw [hrowFacts_ex.ends_eq, hher],
-    hrmss, fun j rj hne => by rw [hslot2_cases]; simp [Ne.symm hne, hne], hrel',
+    (hslot2_cases at_ finalRow).mpr (Or.inl ⟨rfl, rfl⟩), hrid, finalFacts.state, finalFacts.now_eq,
+    ht_eff, by change finalRow.ends.network = swapNet net; rw [finalFacts.ends_eq, hhen],
+    by change finalRow.ends.local_port = _; rw [finalFacts.ends_eq, hhel],
+    by change finalRow.ends.remote_port = _; rw [finalFacts.ends_eq, hher],
+    (congrArg (·.receive_mss) finalFacts.agreed).trans hrmss, fun j rj hne => by rw [hslot2_cases]; simp [Ne.symm hne, hne], hrel',
     fun cs0 incMtu0 h1 h2 h3 h4 h5 => ?_⟩
   obtain ⟨init, inc, inc', hcs0_nm, hpr', h1', h2', h3', h4', h5', hrmtu', hrm', hlast'⟩ :=
     hstepWitness cs0 incMtu0 h1 h2 h3 h4 h5

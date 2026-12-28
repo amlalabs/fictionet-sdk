@@ -1,7 +1,7 @@
 import TcpLayer.Effect.Arrive.OpenWithWaiter
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Tcp.ArriveRowWaiter
-import TcpLayer.Effect.Tcp.TimeWaitHandoff
+import TcpLayer.Effect.Tcp.SettleTakenSynWaiter
 import TcpLayer.Top.Join.RowSteps
 
 /-! # The writes `arrive` makes to a row
@@ -38,7 +38,9 @@ structure ArriveSteps (mem : memory.Memory M Bf Rn Rw Ow) (Ready Taken : conn.Co
     arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row key micros decoded text bytes network src dst ce tw now mtu = ok (reply, next) →
-    TcpLayerTakeGeneral.FinishHandoff mem floor next last → Taken row last
+    settle_taken_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      next row.incarnation.state floor key micros now = ok last → Taken row last
   /-- The segment that `take_predicted` answers. -/
   predicted : ∀ {before after : Tcp M Bf Rn Rw Ow} {i bytes seq ack w3 w4 offset header flags window now answer},
     RowsKept mem before after →

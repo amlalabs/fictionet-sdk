@@ -52,4 +52,7 @@ theorem synUnsent_true (self : conn.Conn B E) :
       self.incarnation.send.max = self.incarnation.send.iss := by
   rw [synUnsent_eq_decide, decide_eq_true_iff]
 
+theorem synUnsent_listen {self : conn.Conn B E} (listens : self.incarnation.state = .Listen) : synUnsent self = false := by
+  simp [synUnsent_eq_decide, listens]
+
 end TcpEffect

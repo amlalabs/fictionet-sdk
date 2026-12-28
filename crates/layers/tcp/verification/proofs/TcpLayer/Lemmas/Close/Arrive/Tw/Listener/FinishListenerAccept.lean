@@ -267,7 +267,8 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     unfold TcpLayerTopCloseSpec.resetTimestampValue
     rw [show ready.incarnation.state = .Listen from listens]
   have run : Tcp.take_general_with_mtu mem starting net bytes sy ce now deviceMtu = ok (.Row index, final) :=
-    (take.2 (fun full => roomNe full.1) (.Reset seg.ack) ready 0#u8 none answeredMtu marks).2 final
+    (take.2 (fun full => roomNe full.1) (.Reset seg.ack) ready ready 0#u8 none answeredMtu
+      (TcpEffect.settle_taken_syn_same (.inr (TcpEffect.synUnsent_listen listens))) marks).2 final
       (fun impossible => by cases impossible) (by rw [listenZero]; exact enqueue)
   have arrived := publicRun _ _ run
   have finalClock : final.clock = clock :=

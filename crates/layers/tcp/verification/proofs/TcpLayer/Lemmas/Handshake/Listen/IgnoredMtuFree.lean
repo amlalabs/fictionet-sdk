@@ -112,8 +112,8 @@ theorem atRow_listen_ignored {h : Tcp M Bf Rn Rw Ow} {at_ : Usize}
       refine .taken (hx' mtu') view (fun full => ⟨(room full).1, sw mtu'⟩) (.none rfl) ?_
       cases arrive with
       | vacant slot => exact .vacant slot
-      | live slot arrived finish fields owe =>
-        refine .live slot ?_ finish fields owe
+      | live slot arrived settle fields owe =>
+        refine .live slot ?_ settle fields owe
         rw [arrive_row_with_mtu_ignored _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ mtu' mtu ignore]
         exact arrived
 

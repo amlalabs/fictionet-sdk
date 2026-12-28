@@ -89,7 +89,7 @@ theorem tcp_arrive_rows (law : RowsLawful rowOps)
     obtain ⟨hVal, hPut⟩ := Library.ok_pair_inj (slot.symm.trans leftBorrow)
     cases hVal; subst hPut
     exact ⟨putRight none, .vacant rightBorrow, agreeBack⟩
-  | @live row row1 row2 back reply tos hop tsVal owed slot arrived finish fields owe =>
+  | @live row row1 row2 back reply tos hop tsVal owed slot arrived settle fields owe =>
     obtain ⟨value, putLeft, putRight, leftBorrow, rightBorrow, agreeBack⟩ := same.borrow law at1
     obtain ⟨hVal, hPut⟩ := Library.ok_pair_inj (slot.symm.trans leftBorrow)
     cases hVal; subst hPut
@@ -98,14 +98,14 @@ theorem tcp_arrive_rows (law : RowsLawful rowOps)
     | false =>
       simp only [hPend, Bool.false_eq_true, ↓reduceIte] at owe
       obtain ⟨oweOther, hFinalAgree⟩ := tcp_owe_rows hPostAgree owe
-      refine ⟨putRight (some row2), .live rightBorrow arrived finish fields ?_, hFinalAgree⟩
+      refine ⟨putRight (some row2), .live rightBorrow arrived settle fields ?_, hFinalAgree⟩
       simpa only [hPend, Bool.false_eq_true, ↓reduceIte] using oweOther
     | true =>
       simp only [hPend, ↓reduceIte] at owe
       obtain ⟨oweOther, hFinalAgree⟩ := tcp_owe_rows
         (host := { host with rows := back (some row2), reports_owed := true })
         (other := putRight (some row2)) hPostAgree owe
-      refine ⟨putRight (some row2), .live rightBorrow arrived finish fields ?_, hFinalAgree⟩
+      refine ⟨putRight (some row2), .live rightBorrow arrived settle fields ?_, hFinalAgree⟩
       simpa only [hPend, ↓reduceIte] using oweOther
 
 /-- `TcpLayerTakeGeneral.AtRow` preserves the exact `Arrived` answer, every
@@ -295,36 +295,20 @@ local macro "close_fields_tail" curRow:ident reply:ident fields:ident owe:ident 
     try simp only [uncurry_apply_pair, bind_ok]
     close_owe $curRow $reply $owe))
 
-local macro "close_arrive" tcp:ident arrive:ident : tactic => `(tactic| (
+local macro "close_arrive" arrive:ident : tactic => `(tactic| (
   cases $arrive:term with
   | vacant slot =>
     rw [slot, bind_ok]
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  | @live row row1 row2 back reply tos hop tsVal owed slot arrived finish fields owe =>
+  | @live row row1 row2 back reply tos hop tsVal owed slot arrived settle fields owe =>
     rw [slot, bind_ok]
     simp only [uncurry_apply_pair]
     rw [arrive_row_pick, arrived, bind_ok]
     simp only [uncurry_apply_pair, bind_ok]
-    cases finish with
-    | none isNone =>
-      cases isNone <;>
-        (try simp only [bind_ok]
-         close_fields_tail row1 reply fields owe)
-    | other pm isSome notSynRecv =>
-      first
-        | (have hn : (none : Option U64) = some pm := isSome; cases hn)
-        | (rw [Option.some.inj isSome]
-           refine Library.bind_bind_eq_of_ok (a := row1) (handoff_step_other $tcp row1 notSynRecv pm) ?_
-           close_fields_tail row1 reply fields owe)
-    | synRecv pm isSome synRecv refresh =>
-      first
-        | (have hn : (none : Option U64) = some pm := isSome; cases hn)
-        | (rw [Option.some.inj isSome]
-           refine Library.bind_bind_eq_of_ok (a := row2)
-             ((handoff_step_synRecv $tcp row1 synRecv pm).trans refresh) ?_
-           close_fields_tail row2 reply fields owe)))
+    rw [settle, bind_ok]
+    close_fields_tail row2 reply fields owe))
 
-local macro "close_at_row" tcp:ident host:ident atRow:ident : tactic => `(tactic| (
+local macro "close_at_row" host:ident atRow:ident : tactic => `(tactic| (
   cases $atRow:term with
   | @refused twOffers handed owed handoff view full wouldReset =>
     rw [handoff, bind_ok]; simp only [uncurry_apply_pair]
@@ -345,12 +329,12 @@ local macro "close_at_row" tcp:ident host:ident atRow:ident : tactic => `(tactic
         simp only [Bool.false_eq_true, ↓reduceIte]; rw [noSyn, bind_ok]
         simp only [Bool.false_eq_true, ↓reduceIte]
         cases hand with
-        | none _ => simp only [bind_ok, uncurry_apply_pair]; close_arrive $tcp arrive
+        | none _ => simp only [bind_ok, uncurry_apply_pair]; close_arrive arrive
         | vacant handH _ => cases handH
         | live handH _ _ => cases handH
       · simp only [eq_false full, ↓reduceIte]
         cases hand with
-        | none _ => simp only [bind_ok, uncurry_apply_pair]; close_arrive $tcp arrive
+        | none _ => simp only [bind_ok, uncurry_apply_pair]; close_arrive arrive
         | vacant handH _ => cases handH
         | live handH _ _ => cases handH
     · rw [view, bind_ok]
@@ -361,13 +345,13 @@ local macro "close_at_row" tcp:ident host:ident atRow:ident : tactic => `(tactic
         simp only [Bool.false_eq_true, ↓reduceIte]
         cases hand with
         | none noHand => cases noHand
-        | vacant _ slotH => rw [slotH, bind_ok]; simp only [uncurry_apply_pair, bind_ok]; close_arrive $tcp arrive
-        | live _ slotH ended => rw [slotH, bind_ok]; simp only [uncurry_apply_pair, ended, bind_ok]; close_arrive $tcp arrive
+        | vacant _ slotH => rw [slotH, bind_ok]; simp only [uncurry_apply_pair, bind_ok]; close_arrive arrive
+        | live _ slotH ended => rw [slotH, bind_ok]; simp only [uncurry_apply_pair, ended, bind_ok]; close_arrive arrive
       · simp only [eq_false full, ↓reduceIte]
         cases hand with
         | none noHand => cases noHand
-        | vacant _ slotH => rw [slotH, bind_ok]; simp only [uncurry_apply_pair, bind_ok]; close_arrive $tcp arrive
-        | live _ slotH ended => rw [slotH, bind_ok]; simp only [uncurry_apply_pair, ended, bind_ok]; close_arrive $tcp arrive))
+        | vacant _ slotH => rw [slotH, bind_ok]; simp only [uncurry_apply_pair, bind_ok]; close_arrive arrive
+        | live _ slotH ended => rw [slotH, bind_ok]; simp only [uncurry_apply_pair, ended, bind_ok]; close_arrive arrive))
 
 private theorem of_lookedRun {s1 : Host} {network : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {syns : Syns} {ce : Bool} {eff : U64} {mtu : U32} {looked : Lookup}
@@ -404,7 +388,7 @@ private theorem of_lookedRun {s1 : Host} {network : fictionet_proto_tcp.segment.
       refine bind_eq_of_ok (a := some at_) (by cases looked <;> exact find) ?_
       simp only []; rw [tick, bind_ok]; simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
       rw [confirm, bind_ok]
-      close_at_row tcp s3 atRow
+      close_at_row s3 atRow
     | gone find tick findAgain overflow view readRst full noRst =>
       subst noRst
       refine bind_eq_of_ok (a := some _) (by cases looked <;> exact find) ?_
@@ -429,7 +413,7 @@ private theorem of_lookedRun {s1 : Host} {network : fictionet_proto_tcp.segment.
       refine bind_eq_of_ok (a := some at_) (by cases looked <;> exact find) ?_
       simp only []; rw [tick, bind_ok]; simp only [uncurry_apply_pair, ↓reduceIte]
       rw [findAgain, bind_ok]; simp only []; rw [confirm, bind_ok]
-      close_at_row tcp s3 atRow
+      close_at_row s3 atRow
 
 /-- Full row-agreement congruence for `Tcp.take_general_looked` across every
 `Lookup` constructor (`.Found`, `.Missing`, `.Unlooked`), requiring only

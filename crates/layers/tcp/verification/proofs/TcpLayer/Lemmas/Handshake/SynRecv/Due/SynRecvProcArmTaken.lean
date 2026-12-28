@@ -69,8 +69,7 @@ of four states:
   path (room, RST, or full-ring offered) or to a redispatched listener (ignored,
   full-ring offered, ACK→RST, accepted SYN, or zero-MSS SYN→RST).
 * **Listen** (`closed = false`, R2 passive return kept): slot `slot` stays open
-  in `LISTEN` and handles all five listener outcomes directly via
-  `take_general_listen_spec`.
+  in `LISTEN` and handles all five listener outcomes directly.
 * **TimeWait** (`closed = false`, R2 reopen return kept): slot `slot` restores
   the saved live `TIME-WAIT` incarnation (not yet past 2 MSL, `retransmit = FAR`,
   `user_timeout_at = FAR`) and routes to the live `TIME-WAIT` continuation.

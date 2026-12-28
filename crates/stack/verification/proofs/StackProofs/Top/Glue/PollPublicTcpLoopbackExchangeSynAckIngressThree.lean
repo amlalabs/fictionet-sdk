@@ -60,11 +60,6 @@ theorem bare_ip_loopback_three_tcp_syn_ack_ingress_and_mask
     change p1.ss1.tcp.host.clock = 0#u64
     rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
     exact opened.hostClock
-  have cookies : p2.ss2.tcp.host.cookies = none := by
-    rw [p2.ss2TcpHost, p2.synAckTx.hostAfterEq]
-    change p1.ss1.tcp.host.cookies = none
-    rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
-    exact opened.hostCookies
   have key : p2.ss2.tcp.host.key = tcpKey := by
     rw [p2.ss2TcpHost, p2.synAckTx.hostAfterEq]
     change p1.ss1.tcp.host.key = tcpKey
@@ -76,7 +71,7 @@ theorem bare_ip_loopback_three_tcp_syn_ack_ingress_and_mask
       p1.synTx.iss32 p2.synAckTx.cliAck32 p2.synAckTx.srvIss32
       p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64
       p1.synTx.issVal p1.synTx.nextVal p2.synAckTx.cliAckVal p2.synAckTx.srvIssVal p2.synAckTx.srvNextVal
-      p2.ss2TcpRows clock cookies key p2.synAckTx.afterState p2.synAckTx.afterEnds clientFields
+      p2.ss2TcpRows clock key p2.synAckTx.afterState p2.synAckTx.afterEnds clientFields
       payload (by change payload.val.length = _; rw [payloadValue]; exact payloadLen) payloadEncoding
   have mtu : p2.ss2.tcp.host.device_mtu = 1500#u32 := by
     rw [p2.ss2TcpHost, p2.synAckTx.hostAfterEq]

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.TakeGeneral.RowQuiet
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckRow
 
 /-! Native loopback SYN-ACK ingress establishes client row 1 while preserving the other rows. -/
@@ -25,7 +26,7 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_in_table_and_mask
     (srvIssVal : srvIss64.val = seq.CYCLE.val + srvIss32.val)
     (srvNextVal : srvNext64.val = srvIss64.val + 1)
     (hHostRows : host.rows = loopbackSynTable serverRow clientRow extra)
-    (hHostClk : host.clock = 0#u64) (hHostCookies : host.cookies = none) (hHostKey : host.key = tcpKey)
+    (hHostClk : host.clock = 0#u64) (hHostKey : host.key = tcpKey)
     (serverState : serverRow.incarnation.state = .SynReceived)
     (serverEnds : serverRow.incarnation.ends =
       { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address,
@@ -131,10 +132,6 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_in_table_and_mask
         host.rows := by
       rw [hHostRows]; cases extra <;> rfl
     simp [hostTicked, hBack1]
-  have hConfirm : cookie.Tcp.confirm_cookie vecTcpMemory hostTicked 1#usize net
-      decoded seg .Taken 0#u64 1500#u32 = ok hostTicked := by
-    unfold cookie.Tcp.confirm_cookie
-    rw [show hostTicked.cookies = none from hHostCookies]; rfl
   have hHandoff : Tcp.time_wait_handoff vecTcpMemory hostTicked 1#usize net
       decoded.fields.source_port decoded.fields.destination_port seg decoded.options.mss 1500#u32 =
       ok (TcpEffect.rowSynOffer clientRow seg, none) :=
@@ -204,18 +201,11 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_in_table_and_mask
         { host with
           rows := loopbackSynTable serverRow clientEstab extra
           advice_owed := hostTicked.advice_owed }) := by
-    have hEq := TcpLayerTakeGeneral.take_general_with_mtu_row_eq (mem := vecTcpMemory)
-      host host hostTicked hostTicked
-      net synAckBytes .Taken false 0#u64 0#u64 1500#u32 decoded seg 1#usize
-      (TcpEffect.rowSynOffer clientRow seg) hostTicked.owed.slice
-      clientRow clientEstab _ .None 0#u8 none 0#u32
-      hClock hDec hSegOk hKeep hFind hTick hConfirm hHandoff hView hRoom hMut1T hArriveRow
-      (.quiet (Or.inl rfl))
-    refine hEq.trans (congrArg ok (congrArg (Prod.mk (Arrived.Row 1#usize)) ?_))
-    unfold TcpLayerTakeGeneral.written
+    refine (TcpLayerTakeGeneralRowQuiet.row_quiet_with_mtu vecTcpMemory hClock hDec hSegOk hKeep hFind hTick hHandoff
+      hView hRoom hMut1T vecTcpStorageLaws.rows hArriveRow (by rw [hC.state]; nofun)).trans ?_
     rw [hEstabFields.reportsPending, ite_eq_right (by decide : ¬ false = true)]
     have hHTRows : hostTicked.rows = loopbackSynTable serverRow clientRow extra := hHostRows
-    refine congrArg (fun r => { hostTicked with rows := r }) ?_
+    refine congrArg (fun r => ok (Arrived.Row 1#usize, { hostTicked with rows := r })) ?_
     rw [hHTRows]; cases extra <;> rfl
   have hTakeMtu : Tcp.take_with_mtu vecTcpMemory host net synAckBytes
       .Taken false 0#u64 1500#u32 =
@@ -244,7 +234,7 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_in_table
     (srvIssVal : srvIss64.val = seq.CYCLE.val + srvIss32.val)
     (srvNextVal : srvNext64.val = srvIss64.val + 1)
     (hHostRows : host.rows = loopbackSynTable serverRow clientRow extra)
-    (hHostClk : host.clock = 0#u64) (hHostCookies : host.cookies = none) (hHostKey : host.key = tcpKey)
+    (hHostClk : host.clock = 0#u64) (hHostKey : host.key = tcpKey)
     (serverState : serverRow.incarnation.state = .SynReceived)
     (serverEnds : serverRow.incarnation.ends =
       { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address,
@@ -269,7 +259,7 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_in_table
   obtain ⟨client, edge, advice, edgeValue, take, fields, _⟩ :=
     bare_ip_loopback_tcp_syn_ack_rx_in_table_and_mask host serverRow clientRow extra tcpKey
       serverPort clientPort hPortsNe cliIss32 cliAck32 srvIss32 cliIss64 cliNext64 srvIss64 srvNext64
-      cliIssVal cliNextVal cliAckVal srvIssVal srvNextVal hHostRows hHostClk hHostCookies hHostKey
+      cliIssVal cliNextVal cliAckVal srvIssVal srvNextVal hHostRows hHostClk hHostKey
       serverState serverEnds hC synAckBytes hLen32 hEnc
   exact ⟨client, edge, advice, edgeValue, take, fields⟩
 
@@ -307,7 +297,6 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_and_mask
     p1.synTx.issVal p1.synTx.nextVal p2.synAckTx.cliAckVal p2.synAckTx.srvIssVal p2.synAckTx.srvNextVal
     (by rw [p2.synAckTx.hostAfterEq]; rfl)
     (by rw [p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostClock)
-    (by rw [p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostCookies)
     (by rw [p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostKey)
     p2.synAckTx.afterState p2.synAckTx.afterEnds (loopback_syn_tx_row_after_fields opened p1.synTx)
     synAckBytes hLen32 hEnc

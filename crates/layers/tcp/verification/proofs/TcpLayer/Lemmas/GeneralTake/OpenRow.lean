@@ -149,7 +149,8 @@ theorem take_general_open_row
   refine ⟨back2 (some c'), ?_, hcnt3.trans hcnt2, by rw [hread3]; simp, fun j hj => by
     rw [hread3 j]; simp only [hj, ↓reduceIte]; exact hread2 j hj⟩
   rw [TcpLayerTakeGeneralRowQuiet.row_quiet mem hsc hdec hsg hign hfind1 htick handoff
-    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, listenerGate⟩) hmut_r laws.rows hrw]
+    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, listenerGate⟩) hmut_r laws.rows hrw
+    (by rcases nativeOpen with h | h | h | h <;> intro c0 <;> simp only [h] at c0 <;> cases c0)]
   cases hp : c'.reports.pending
   · rw [ite_eq_right Bool.false_ne_true, Bool.or_false]
   · rw [ite_eq_left rfl, Bool.or_true]

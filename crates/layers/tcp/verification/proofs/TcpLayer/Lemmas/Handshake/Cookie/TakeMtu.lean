@@ -114,7 +114,8 @@ theorem take_general_with_mtu_seated_spec (mem : memory.Memory M Bf Rn Rw Ow)
     cases wr with
     | false => exact ⟨hrw full, noOpeningReset⟩
     | true => exact absurd ⟨full, rfl⟩ canTake
-  obtain ⟨quiet, replied⟩ := arrive_of_marks mem hmut harr hm hmarks hends
+  obtain ⟨quiet, replied⟩ := arrive_of_marks mem hmut harr
+    (TcpEffect.settle_taken_syn_same (.inl (by rw [hstate]; nofun))) hm hmarks hends
   exact ⟨fun none => reach _ _ (.taken handoff view room (.none rfl) (quiet none)),
     fun s4 hne owe => reach _ _ (.taken handoff view room (.none rfl) (replied s4 hne owe))⟩
 

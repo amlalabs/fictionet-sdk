@@ -13,13 +13,13 @@ public import FictionetLayerTcpCounted.arrive_reset_for
 public import FictionetLayerTcpCounted.arrive_row_with
 public import FictionetLayerTcpCounted.arrive_row_with_mtu
 public import FictionetLayerTcpCounted.arrive_seg_of
-public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.conn_Conn_end_time_wait
 public import FictionetLayerTcpCounted.conn_Conn_reset_tsval
 public import FictionetLayerTcpCounted.conn_Conn_tx_tos
 public import FictionetLayerTcpCounted.cookie_Tcp_confirm_cookie
 public import FictionetLayerTcpCounted.cookie_Tcp_cookie_overflow
 public import FictionetLayerTcpCounted.ends_of
+public import FictionetLayerTcpCounted.settle_taken_syn
 public import FictionetLayerTcpCounted.syn_ignored
 public import FictionetProtoTcpCounted.segment_decode_received
 public import CoreProofs.Lemmas.CountedBound
@@ -213,57 +213,13 @@ def Tcp.take_general_looked
                               mtu
                           _root_.Counted.C.pure (row2, r1)
                       let row2 ←
-                        match prev_max with
-                        | none => _root_.Counted.C.pure row1
-                        | some prev_max1 =>
-                          counted_do
-                          let (s1, b5) ←
-                            match row1.incarnation.state with
-                            | conn.State.Closed =>
-                              _root_.Counted.C.pure (conn.State.Closed, false)
-                            | conn.State.Listen =>
-                              _root_.Counted.C.pure (conn.State.Listen, false)
-                            | conn.State.SynSent =>
-                              _root_.Counted.C.pure (conn.State.SynSent, false)
-                            | conn.State.SynReceived =>
-                              _root_.Counted.C.pure (conn.State.SynReceived, true)
-                            | conn.State.Established =>
-                              _root_.Counted.C.pure (conn.State.Established, false)
-                            | conn.State.FinWait1 =>
-                              _root_.Counted.C.pure (conn.State.FinWait1, false)
-                            | conn.State.FinWait2 =>
-                              _root_.Counted.C.pure (conn.State.FinWait2, false)
-                            | conn.State.CloseWait =>
-                              _root_.Counted.C.pure (conn.State.CloseWait, false)
-                            | conn.State.Closing =>
-                              _root_.Counted.C.pure (conn.State.Closing, false)
-                            | conn.State.LastAck =>
-                              _root_.Counted.C.pure (conn.State.LastAck, false)
-                            | conn.State.TimeWait =>
-                              _root_.Counted.C.pure (conn.State.TimeWait, false)
-                          if b5
-                          then
-                            conn.Conn.refresh_cold_mask
-                              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                              {
-                                row1
-                                  with
-                                  incarnation :=
-                                    { row1.incarnation with state := s1 },
-                                  reopen :=
-                                    { from_tw := true, prev_max := prev_max1 }
-                              }
-                          else
-                            _root_.Counted.C.pure
-                              {
-                                row1
-                                  with
-                                  incarnation :=
-                                    { row1.incarnation with state := s1 }
-                              }
+                        settle_taken_syn
+                          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                          row1 row.incarnation.state prev_max self2.key
+                          self2.micros now
                       let b5 ←
                         match r with
                         | arrive.Reply.None => _root_.Counted.C.pure true
@@ -392,52 +348,13 @@ def Tcp.take_general_looked
                           decoded.fields.destination_port ce tw_offers now mtu
                       _root_.Counted.C.pure (row2, r1)
                   let row2 ←
-                    match prev_max with
-                    | none => _root_.Counted.C.pure row1
-                    | some prev_max1 =>
-                      counted_do
-                      let (s1, b3) ←
-                        match row1.incarnation.state with
-                        | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, false)
-                        | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, false)
-                        | conn.State.SynSent => _root_.Counted.C.pure (conn.State.SynSent, false)
-                        | conn.State.SynReceived =>
-                          _root_.Counted.C.pure (conn.State.SynReceived, true)
-                        | conn.State.Established =>
-                          _root_.Counted.C.pure (conn.State.Established, false)
-                        | conn.State.FinWait1 =>
-                          _root_.Counted.C.pure (conn.State.FinWait1, false)
-                        | conn.State.FinWait2 =>
-                          _root_.Counted.C.pure (conn.State.FinWait2, false)
-                        | conn.State.CloseWait =>
-                          _root_.Counted.C.pure (conn.State.CloseWait, false)
-                        | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
-                        | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
-                        | conn.State.TimeWait =>
-                          _root_.Counted.C.pure (conn.State.TimeWait, false)
-                      if b3
-                      then
-                        conn.Conn.refresh_cold_mask
-                          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                          {
-                            row1
-                              with
-                              incarnation :=
-                                { row1.incarnation with state := s1 },
-                              reopen :=
-                                { from_tw := true, prev_max := prev_max1 }
-                          }
-                      else
-                        _root_.Counted.C.pure
-                          {
-                            row1
-                              with
-                              incarnation :=
-                                { row1.incarnation with state := s1 }
-                          }
+                    settle_taken_syn
+                      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                      row1 row.incarnation.state prev_max self2.key
+                      self2.micros now
                   let b3 ←
                     match r with
                     | arrive.Reply.None => _root_.Counted.C.pure true
@@ -595,55 +512,13 @@ def Tcp.take_general_looked
                             mtu
                         _root_.Counted.C.pure (row2, r1)
                     let row2 ←
-                      match prev_max with
-                      | none => _root_.Counted.C.pure row1
-                      | some prev_max1 =>
-                        counted_do
-                        let (s1, b5) ←
-                          match row1.incarnation.state with
-                          | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, false)
-                          | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, false)
-                          | conn.State.SynSent =>
-                            _root_.Counted.C.pure (conn.State.SynSent, false)
-                          | conn.State.SynReceived =>
-                            _root_.Counted.C.pure (conn.State.SynReceived, true)
-                          | conn.State.Established =>
-                            _root_.Counted.C.pure (conn.State.Established, false)
-                          | conn.State.FinWait1 =>
-                            _root_.Counted.C.pure (conn.State.FinWait1, false)
-                          | conn.State.FinWait2 =>
-                            _root_.Counted.C.pure (conn.State.FinWait2, false)
-                          | conn.State.CloseWait =>
-                            _root_.Counted.C.pure (conn.State.CloseWait, false)
-                          | conn.State.Closing =>
-                            _root_.Counted.C.pure (conn.State.Closing, false)
-                          | conn.State.LastAck =>
-                            _root_.Counted.C.pure (conn.State.LastAck, false)
-                          | conn.State.TimeWait =>
-                            _root_.Counted.C.pure (conn.State.TimeWait, false)
-                        if b5
-                        then
-                          conn.Conn.refresh_cold_mask
-                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                            {
-                              row1
-                                with
-                                incarnation :=
-                                  { row1.incarnation with state := s1 },
-                                reopen :=
-                                  { from_tw := true, prev_max := prev_max1 }
-                            }
-                        else
-                          _root_.Counted.C.pure
-                            {
-                              row1
-                                with
-                                incarnation :=
-                                  { row1.incarnation with state := s1 }
-                            }
+                      settle_taken_syn
+                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                        row1 row.incarnation.state prev_max self2.key
+                        self2.micros now
                     let b5 ←
                       match r with
                       | arrive.Reply.None => _root_.Counted.C.pure true
@@ -771,49 +646,12 @@ def Tcp.take_general_looked
                         decoded.fields.destination_port ce tw_offers now mtu
                     _root_.Counted.C.pure (row2, r1)
                 let row2 ←
-                  match prev_max with
-                  | none => _root_.Counted.C.pure row1
-                  | some prev_max1 =>
-                    counted_do
-                    let (s1, b3) ←
-                      match row1.incarnation.state with
-                      | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, false)
-                      | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, false)
-                      | conn.State.SynSent => _root_.Counted.C.pure (conn.State.SynSent, false)
-                      | conn.State.SynReceived =>
-                        _root_.Counted.C.pure (conn.State.SynReceived, true)
-                      | conn.State.Established =>
-                        _root_.Counted.C.pure (conn.State.Established, false)
-                      | conn.State.FinWait1 => _root_.Counted.C.pure (conn.State.FinWait1, false)
-                      | conn.State.FinWait2 => _root_.Counted.C.pure (conn.State.FinWait2, false)
-                      | conn.State.CloseWait =>
-                        _root_.Counted.C.pure (conn.State.CloseWait, false)
-                      | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
-                      | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
-                      | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, false)
-                    if b3
-                    then
-                      conn.Conn.refresh_cold_mask
-                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                        {
-                          row1
-                            with
-                            incarnation :=
-                              { row1.incarnation with state := s1 },
-                            reopen :=
-                              { from_tw := true, prev_max := prev_max1 }
-                        }
-                    else
-                      _root_.Counted.C.pure
-                        {
-                          row1
-                            with
-                            incarnation :=
-                              { row1.incarnation with state := s1 }
-                        }
+                  settle_taken_syn
+                    memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                    memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                    memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                    memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
+                    row.incarnation.state prev_max self2.key self2.micros now
                 let b3 ←
                   match r with
                   | arrive.Reply.None => _root_.Counted.C.pure true
@@ -906,7 +744,7 @@ theorem Tcp.take_general_looked.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.end_time_wait.up
   have := @fictionet_layer_tcp.Counted.arrive_row_with.up
   have := @fictionet_layer_tcp.Counted.arrive_row_with_mtu.up
-  have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
+  have := @fictionet_layer_tcp.Counted.settle_taken_syn.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.tx_tos.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.reset_tsval.up
   unfold fictionet_layer_tcp.Tcp.take_general_looked Tcp.take_general_looked
@@ -937,7 +775,7 @@ theorem Tcp.take_general_looked.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.end_time_wait.down
   have := @fictionet_layer_tcp.Counted.arrive_row_with.down
   have := @fictionet_layer_tcp.Counted.arrive_row_with_mtu.down
-  have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
+  have := @fictionet_layer_tcp.Counted.settle_taken_syn.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.tx_tos.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.reset_tsval.down
   unfold fictionet_layer_tcp.Tcp.take_general_looked Tcp.take_general_looked

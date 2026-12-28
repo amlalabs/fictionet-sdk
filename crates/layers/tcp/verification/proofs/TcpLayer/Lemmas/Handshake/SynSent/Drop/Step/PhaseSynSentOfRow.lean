@@ -172,7 +172,7 @@ theorem take_general_synSent_quiet_front_of_lookup
   · exact TcpLayerTopHandshakeTakeRow.take_general_synSent_spec mem laws s net bytes sy ce
       now clock decoded sg i s2 stepped back2 ends wouldReset present ecr hclock hdec hseg hign
       hmarks hfind htick emut2 (by change row.state ≠ .TimeWait; rw [hst]; exact conn.State.noConfusion) hends (resetWhenFull s2 hrow2)
-      (openingWhenFull s2 hrow2)
+      (openingWhenFull s2 hrow2) (by change row.state ≠ .Listen; rw [hst]; exact conn.State.noConfusion)
       (TcpLayerCookieQuiet.quiet_of_state (by change row.state ≠ .Listen; rw [hst]; exact conn.State.noConfusion))
   · intro j other
     rw [eread, ite_eq_right other]

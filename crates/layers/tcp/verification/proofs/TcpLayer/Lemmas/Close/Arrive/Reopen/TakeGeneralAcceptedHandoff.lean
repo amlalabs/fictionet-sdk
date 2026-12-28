@@ -25,6 +25,7 @@ import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 import TcpLayer.Lemmas.Handshake.Listen.ListenWithMtuAccept
 import TcpLayer.Lemmas.Handshake.Listen.AcceptSynWithMtuNeZero
 import TcpLayer.Lemmas.Handshake.Listen.MssUsable
+import TcpLayer.Lemmas.Handshake.Listen.Numbered
 import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Lemmas.Handshake.Cookie.ListenMtu
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
@@ -46,15 +47,14 @@ variable {M B E R O : Type}
 variable (mem : memory.Memory M B E R O)
 
 /-- The selected listener read after the donor is closed, followed by the
-two observable slot writes and the floor carried into SYN-RECEIVED. The
+two observable slot writes and the floor carried into SYN-RECEIVED, before
+the number of the SYN,ACK is chosen (`TcpLayerSynNumbered.Numbered`). The
 listener's send-room check and its arrival read the host's stored device MTU,
 as `Tcp::arrive` passes `self.device_mtu` (RFC 9293 section 3.7.1). -/
 structure AcceptedHandoff (host final : Tcp M B E R O) (donor listener : Usize)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (ce : Bool) (clock : U64) (previous next closed prepared accepted : conn.Conn B E) : Prop where
-  native : TcpLayerTakeGeneral.AtRow mem host donor net bytes decoded seg ce clock host.device_mtu
-    (.Row listener) final
   distinct : listener ≠ donor
   donor_before : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows donor =
     ok (some previous)
@@ -154,8 +154,9 @@ private theorem arrive_on_listener {next accepted : conn.Conn B E} {key : Array 
     rfl
   · rfl
 
-/-- Close the donor, then take the SYN on the listener and attach the donor's
-previous send maximum to the newly accepted row. -/
+/-- Close the donor, then take the SYN on the listener, attach the donor's
+previous send maximum to the newly accepted row and choose the number of its
+SYN,ACK: the host `whole` that the run leaves. -/
 theorem accepted_handoff (laws : TcpStorageLaws mem)
     {host : Tcp M B E R O} {donor listener : Usize} {previous next accepted : conn.Conn B E}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {ce : Bool} {clock : U64}
@@ -163,7 +164,7 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
     {ends : conn.Ends}
     (donorRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows donor = ok (some previous))
     (donorState : previous.incarnation.state = .TimeWait)
-    (listenerRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows listener = ok (some next))
+    (listenerSlot : SlotSome mem host listener next)
     (listenerState : next.incarnation.state = .Listen)
     (routed : Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
       decoded.fields.destination_port seg decoded.options.mss host.device_mtu =
@@ -183,9 +184,14 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
       { next with now := clock } host.key decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted seg ends clock host.device_mtu = ok (.None, accepted))
     (acceptedState : accepted.incarnation.state = .SynReceived)
-    (acceptedGeneration : accepted.generation = next.generation) :
-    ∃ closed receiver final,
-      AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock previous next closed accepted receiver := by
+    (acceptedGeneration : accepted.generation = next.generation)
+    (waits : TcpEffect.synUnsent accepted = true ∧ accepted.owes = true ∧ accepted.now = clock)
+    (atClock : host.clock = clock) :
+    ∃ closed receiver final whole seated,
+      AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock previous next closed accepted receiver ∧
+      TcpLayerTakeGeneral.AtRow mem host donor net bytes decoded seg ce clock host.device_mtu (.Row listener) whole ∧
+      TcpLayerSynNumbered.Numbered mem final whole listener receiver seated := by
+  obtain ⟨_, listenerCounted, listenerBelow, listenerRead⟩ := listenerSlot
   obtain ⟨actual, selected, atListener, _, fresh, fitting⟩ :=
     TcpEffect.time_wait_handoff_selected mem donorRead donorState routed
   have sameListener : actual = next :=
@@ -228,16 +234,27 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
     reopen := { from_tw := true, prev_max := previous.incarnation.send.max }
     incarnation.cold_mask := mask }
   have receiverState : receiver.incarnation.state = .SynReceived := acceptedState
-  have fields : TcpLayerTakeGeneral.ResetFields mem receiver .None 0#u8 none 0#u32 :=
-    .quiet (Or.inl rfl)
-  let final := TcpLayerTakeGeneral.written afterDonor putListener receiver
-  have finalRows : final.rows = putListener (some receiver) := by
-    simp only [final, TcpLayerTakeGeneral.written]
-    split <;> rfl
+  let final : Tcp M B E R O := { afterDonor with rows := putListener (some receiver) }
   obtain ⟨listenerCount, readAfterListener⟩ :=
     laws.write_row_mut afterDonor.rows listener next putListener editListener receiver
-  refine ⟨closed, receiver, final, {
-    native := ?_
+  obtain ⟨seated, -, numbered⟩ := TcpLayerSynNumbered.numbered_back laws (row := receiver)
+    ⟨_, donorCount.trans listenerCounted, listenerBelow, keptListener⟩ editListener
+    ⟨waits.1, waits.2.1, waits.2.2.trans atClock.symm⟩
+  have settled : settle_taken_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst accepted
+      next.incarnation.state (some previous.incarnation.send.max) host.key host.micros clock = ok seated := by
+    have handed : TcpEffect.handedOver mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst accepted (some previous.incarnation.send.max) = ok receiver := by
+      simp only [TcpEffect.handedOver, acceptedState, TcpLayerStateRead.synReceived, ↓reduceIte]
+      exact refresh
+    rw [TcpEffect.settle_taken_syn_eq, handed, listenerState, ← atClock]
+    simpa only [bind_ok, numbered.unsent, ↓reduceIte] using numbered.run
+  have native : TcpLayerTakeGeneral.AtRow mem host donor net bytes decoded seg ce clock host.device_mtu (.Row listener)
+      { afterDonor with rows := putListener (some seated) } :=
+    .taken routed view (by simpa only [TcpLayerTakeGeneral.handoffSlot] using room) (.live rfl editDonor ended)
+      (.live editListener arrival settled (.quiet (.inl rfl)) (by split <;> exact .none rfl))
+  refine ⟨closed, receiver, final, _, seated, {
     distinct := distinct
     donor_before := donorRead
     donor_tw := donorState
@@ -259,20 +276,14 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
     listener_refresh := refresh
     count := ?_
     unchanged := ?_
-    host_frame := ?_ }⟩
-  · exact .taken routed view (by simpa only [TcpLayerTakeGeneral.handoffSlot] using room)
-      (.live rfl editDonor ended)
-      (.live editListener arrival (.synRecv _ rfl acceptedState refresh) fields (.none rfl))
-  · rw [finalRows, readAfterListener, ite_eq_right (Ne.symm distinct)]
-    exact (readAfterDonor donor).trans (ite_eq_left rfl)
-  · rw [finalRows, readAfterListener, ite_eq_left rfl]
-  · rw [finalRows, listenerCount]
-    exact donorCount
+    host_frame := rfl }, native, numbered⟩
+  · exact (readAfterListener donor).trans ((ite_eq_right (Ne.symm distinct)).trans
+      ((readAfterDonor donor).trans (ite_eq_left rfl)))
+  · exact (readAfterListener listener).trans (ite_eq_left rfl)
+  · exact listenerCount.trans donorCount
   · intro other otherDonor otherListener
-    rw [finalRows, readAfterListener, ite_eq_right otherListener]
-    exact (readAfterDonor other).trans (ite_eq_right otherDonor)
-  · simp only [final, TcpLayerTakeGeneral.written]
-    split <;> rfl
+    exact (readAfterListener other).trans ((ite_eq_right otherListener).trans
+      ((readAfterDonor other).trans (ite_eq_right otherDonor)))
 
 /-- The accepted native row is the accept result at the device MTU `mtu` with
 its endpoint-derived Timestamp offset installed. -/
@@ -302,7 +313,7 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (donorRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows donor = ok (some previous))
     (donorState : previous.state = .TimeWait)
-    (listenerRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows listener = ok (some next))
+    (listenerSlot : SlotSome mem host listener next)
     (listenerState : next.state = .Listen)
     (routed : Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
       decoded.fields.destination_port seg decoded.options.mss host.device_mtu =
@@ -312,12 +323,15 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
     (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
     (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
     (usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable host.device_mtu net next decoded)
-    (listenerWake : next.timers.wake = seq.FAR) (listenerClock : next.now.val ≤ clock.val) :
-    ∃ closed prepared accepted final initial ends offset,
+    (listenerWake : next.timers.wake = seq.FAR) (atClock : host.clock = clock) (listenerClock : next.now.val ≤ clock.val) :
+    ∃ closed prepared accepted final whole seated initial ends offset,
       HandoffListenerPrepared mem next prepared initial host.key decoded seg net ends clock offset
         host.device_mtu ∧
       AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
-        previous next closed prepared accepted := by
+        previous next closed prepared accepted ∧
+      TcpLayerTakeGeneral.AtRow mem host donor net bytes decoded seg ce clock host.device_mtu (.Row listener) whole ∧
+      TcpLayerSynNumbered.Numbered mem final whole listener accepted seated := by
+  obtain ⟨_, _, _, listenerRead⟩ := id listenerSlot
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -361,13 +375,15 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
     TcpLayerListenMtu.syn_would_owe_reset_listen_room mem host listenerRead listenerState seg
       decoded.options.mss net host.device_mtu roomNet
   have still := TcpLayerListenMtu.accepted_still laws initRun
-  obtain ⟨closed, accepted, final, run⟩ := accepted_handoff mem laws donorRead donorState listenerRead
+  have waits := TcpLayerSynNumbered.accepted_waits (bufLaw laws) initRun
+  obtain ⟨closed, accepted, final, whole, seated, run⟩ := accepted_handoff mem laws donorRead donorState listenerSlot
     listenerState routed ((owedLaw laws).as_ref host.owed) (fun _ => ⟨resetFree, room⟩)
     listenerWake listenerClock readEnds (by exact still) listenRun state generation
+    waits atClock
   let stamped := { initial with incarnation.send_cold.ts_offset :=
     TcpLayerTopHandshakeConnSpecs.listenOffset initial offset }
   have endpointFrame : stamped.ends = ends := endpoints
-  exact ⟨closed, stamped, accepted, final, initial, ends, offset,
+  exact ⟨closed, stamped, accepted, final, whole, seated, initial, ends, offset,
     ⟨readEnds, initRun, offsetRun, positive, endpointFrame, rfl⟩, run⟩
 
 /-- Installing the inherited sequence floor preserves the accepted tuple. -/
@@ -404,7 +420,7 @@ theorem accepted_handoff_of_selected
     let pair : TcpProtoSpec.Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩
-    ∃ next closed prepared accepted final initial ends offset,
+    ∃ next closed prepared accepted final whole seated initial ends offset,
       SlotSome mem host listener next ∧ next.state = .Listen ∧ next.settings.offer_timestamps = offers ∧
       (⟨boundToAddr next.bound, UInt16.ofNat next.ends.local_port.val, none⟩ :
         TcpProtoSpec.Lookup.Awaits AddressesRoutes.Address).takes pair ∧
@@ -413,7 +429,9 @@ theorem accepted_handoff_of_selected
       HandoffListenerPrepared mem next prepared initial host.key decoded seg net ends clock offset
         deviceMtu ∧
       AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
-        previous next closed prepared accepted := by
+        previous next closed prepared accepted ∧
+      TcpLayerTakeGeneral.AtRow mem host donor net bytes decoded seg ce clock host.device_mtu (.Row listener) whole ∧
+      TcpLayerSynNumbered.Numbered mem final whole listener accepted seated := by
   intro pair
   have mtuEq : host.device_mtu = deviceMtu := timing.device_mtu_eq
   subst mtuEq
@@ -453,10 +471,11 @@ theorem accepted_handoff_of_selected
   have listenerClock : next.now.val ≤ clock.val := by
     rw [← atClock]
     exact timing.row_now_le listener next slot
-  obtain ⟨closed, prepared, accepted, final, initial, ends, offset, receipt, run⟩ :=
-    accepted_handoff_of_initial_syn mem laws unmapped ce clock segment donorRead timeWait nextRead state selected
-      clearRst clearAck setSyn clearFin usable listenerWake listenerClock
-  exact ⟨next, closed, prepared, accepted, final, initial, ends, offset, slot, state, offer, takes, ordered, usable, receipt, run⟩
+  obtain ⟨closed, prepared, accepted, final, whole, seated, initial, ends, offset, receipt, run⟩ :=
+    accepted_handoff_of_initial_syn mem laws unmapped ce clock segment donorRead timeWait slot state selected
+      clearRst clearAck setSyn clearFin usable listenerWake atClock listenerClock
+  exact ⟨next, closed, prepared, accepted, final, whole, seated, initial, ends, offset, slot, state,
+    offer, takes, ordered, usable, receipt, run⟩
 
 /-- A LISTEN row's SYN send-room check answers at every MTU: at MTU 0, and
 for a segment without SYN or with RST or FIN, as without a device; otherwise
@@ -533,7 +552,7 @@ theorem time_wait_handoff_decision {laws : TcpStorageLaws mem}
 /-- The accepted handoff is the result of the original packet's native run at
 the host's device MTU, with its clock, decode and first lookup in their
 original order. -/
-theorem take_general_accepted_handoff {host clocked stepped final : Tcp M B E R O}
+theorem take_general_accepted_handoff {host clocked stepped final whole : Tcp M B E R O}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {now clock : U64} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {donor listener : Usize} {previous next closed prepared accepted : conn.Conn B E}
@@ -545,9 +564,11 @@ theorem take_general_accepted_handoff {host clocked stepped final : Tcp M B E R 
       ok (some donor))
     (tick : Tcp.tick_row_for_take mem clocked donor clock = ok (false, stepped))
     (acceptedRun : AcceptedHandoff mem stepped final donor listener net bytes decoded seg ce clock
-      previous next closed prepared accepted) :
+      previous next closed prepared accepted)
+    (native : TcpLayerTakeGeneral.AtRow mem stepped donor net bytes decoded seg ce clock stepped.device_mtu
+      (.Row listener) whole) :
     Tcp.take_general_with_mtu mem host net bytes syns ce now host.device_mtu =
-      ok (.Row listener, final) := by
+      ok (.Row listener, whole) := by
   have sameMtu : stepped.device_mtu = host.device_mtu := by
     rw [TcpLayerCookie.tick_row_for_take_device_mtu mem tick]
     obtain ⟨-, rfl⟩ := TcpLayerStepClock.step_clock_ok mem clockRead
@@ -557,7 +578,7 @@ theorem take_general_accepted_handoff {host clocked stepped final : Tcp M B E R 
     (.row findDonor tick
       (TcpLayerCookieQuiet.open_cookie_listener_quiet mem acceptedRun.donor_before
         (TcpLayerCookieQuiet.quiet_of_state (by rw [acceptedRun.donor_tw]; nofun)))
-      acceptedRun.native))
+      native))
 
 /-- The actual recipient keeps the protocol and listener history of the
 listener row prepared by its ordinary SYN receipt. -/
@@ -853,9 +874,8 @@ theorem AcceptedHandoff.records_after
     (before : TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws host cs)
     (otherRecords : ∀ n, n ≠ slotRecordId donor previous → n ≠ slotRecordId listener next →
       after n = cs n)
-    (ordinary : TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) prepared
+    (received : TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) accepted
       (after (slotRecordId listener next)))
-    (unsent : prepared.send.max = prepared.send.iss)
     (donorEnds : RowEnd (bufLaw laws) closed (after (slotRecordId donor closed))) :
     TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws final after := by
   intro i row slot
@@ -867,9 +887,7 @@ theorem AcceptedHandoff.records_after
   · subst i
     subst row
     rw [AcceptedHandoff.listener_record_id mem run]
-    exact ⟨TcpLayerTopRowsInvPlusArrive.lastRecords_finish_listener_handoff
-      ordinary run.prepared_state unsent run.listener_refresh,
-      .of_four (by change HasFourTuple accepted.incarnation.state; rw [run.listener_state]; trivial)⟩
+    exact ⟨received, .of_four (by change HasFourTuple accepted.incarnation.state; rw [run.listener_state]; trivial)⟩
   · rw [otherRecords _ (TcpLayerTopFrameHost.other_id_ne i row isDonor)
       (TcpLayerTopFrameHost.other_id_ne i row isListener)]
     exact before i row oldSlot

@@ -82,7 +82,7 @@ theorem listen_syn_returns {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
     exact ⟨final, TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s final now proto dg
       addresses network datagram readSyns ceRead taken unicast⟩
   have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
-  obtain ⟨_eff, _tsOff, s2, _row', _sg, _ends, -, arrived, -⟩ :=
+  obtain ⟨_eff, _tsOff, _, _row', _sg, _ends, s2, -, arrived, -⟩ :=
     TcpLayerTopHandshakeArriveListenSyn.arrive_listen_syn_step now proto dg net unmapped bytes syns ce
       decoded seg at_ row rel decode admitSyn find selected listen
       (by rw [flags]; exact rst) (by rw [flags]; exact ack) (by rw [flags]; exact syn)

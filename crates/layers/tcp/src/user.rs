@@ -191,8 +191,7 @@ impl<B, E> Conn<B, E> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
-    /// The sending side, its ISS chosen when the first SYN is built
-    /// (`seat_iss`), and the connection's timers stopped, the keep-alive
+    /// The sending side, its ISS still to be chosen (`Isn`), and the connection's timers stopped, the keep-alive
     /// counted from now.
     fn start_sending(&mut self) {
         self.seat_iss(0);
@@ -281,8 +280,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Seats the ISS `iss` (wire value), lifted, while the first SYN has
-    /// not gone (`syn_unsent`): the ISN is the clock's at the time that SYN
-    /// is sent (RFC 9293 section 3.4.1). RFC 6582's `recover` is seated with
+    /// not gone: the ISN is the clock's at the time it is chosen (`Isn`,
+    /// RFC 9293 section 3.4.1). RFC 6582's `recover` is seated with
     /// it.
     pub(crate) fn seat_iss(&mut self, iss: u32) {
         let start = CYCLE + u64::from(iss);

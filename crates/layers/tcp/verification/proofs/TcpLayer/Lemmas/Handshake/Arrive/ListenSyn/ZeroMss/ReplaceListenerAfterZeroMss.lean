@@ -283,7 +283,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     .reset notNone endsRead (by rw [← marksEq.1, ← marksEq.2]; exact enqueue)
   rw [← owedEq] at owe
   have done := reach _ _ (.taken handoff view (fun full => (notFull full).elim) (.none rfl)
-    (.live mutate step (.none rfl) (.quiet (Or.inr (Or.inr state))) owe))
+    (.live mutate step (TcpEffect.settle_taken_syn_same (.inr (TcpEffect.synUnsent_listen state))) (.quiet (Or.inr (Or.inr state))) owe))
   exact ⟨next, listener, ack, item, done, written, state, keepSettings.trans settings,
     keepClock.trans clock, keepGen.trans generation, keepBound.trans bound, keepReports.trans reports,
     keepEnds.trans endpoints, listenerWake, cold, len, stored, itemEnds, itemSeq, itemAck, itemFlags,

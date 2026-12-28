@@ -161,7 +161,7 @@ theorem take_general_ack_state_total
     ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, hopening⟩) hmut2 laws.rows
     (arrive_row_with_ack_state_rev _ _ _ _ c1 c1 X s2.key d seg bytes net
       d.fields.source_port d.fields.destination_port _ now1 .None hrt hc1st hsack hsyn0 hrst0 hgen)
-    (TcpLayerCookieQuiet.quiet_of_state hli)⟩
+    hli⟩
 
 #print axioms arrive_row_with_ack_state_rev
 #print axioms take_general_ack_state_total

@@ -132,13 +132,12 @@ theorem listenSynAcceptPlus :
        rel.only_logged, rel.opened⟩,
       atTime, onTime⟩
   · have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
-    obtain ⟨after, events, cs', arrived, rel, atTime, onTime, ⟨reads', rows', nb', due'⟩, facts⟩ :=
+    obtain ⟨after, arrived, events, rel, atTime, onTime, step⟩ :=
       arrive_transport_listen_syn_decoded_with_records (v6ev := v6ev) now proto dg H.toRel addresses network datagram
         syns decode unmapped admission find selected listens unicast rst ack syn fin usable
         (cs := cs) ⟨reads, rows.1, nb, due⟩
     exact ⟨after, events, arrived,
-      tcpTopInvPlus_of_listenSynAccept rows selected listens rel ⟨reads', rows', nb', due'⟩ facts,
-      atTime, onTime⟩
+      TcpTopInvPlus.of_step rel step rows.2, atTime, onTime⟩
 
 /-- The `LISTEN` usable-SYN arrival over the carried relation: the accepted
 child's records step, as the arrival obligation. -/

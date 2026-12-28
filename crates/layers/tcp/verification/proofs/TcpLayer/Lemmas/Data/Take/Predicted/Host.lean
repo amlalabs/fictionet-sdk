@@ -270,10 +270,11 @@ theorem take_general_open_run
         cases hand <;> try contradiction
         cases arrive with
         | vacant slot => cases (Prod.mk.inj (ok_inj (hmut2.symm.trans slot))).1
-        | @live r0 row1 row2 back reply tos hop tsVal owed slot arrived finish fields owe =>
+        | @live r0 row1 row2 back reply tos hop tsVal owed slot arrived settle fields owe =>
           obtain ⟨h1, rfl⟩ := Prod.mk.inj (ok_inj (hmut2.symm.trans slot))
           cases h1
-          cases finish <;> try contradiction
+          have notListening : c1.incarnation.state ≠ .Listen := fun listens => nomatch hc1st.symm.trans listens
+          obtain rfl := ok_inj ((TcpEffect.settle_taken_syn_same (.inl notListening)).symm.trans settle)
           rw [TcpLayerTakeGeneral.arrive_row_with_mtu_zero, hrw] at arrived
           obtain ⟨X, opened, rfl⟩ := TcpEffect.thenWaits_inv arrived
           refine ⟨reply, X, opened, fun hnone => ?_⟩

@@ -197,8 +197,8 @@ theorem listener_mapped_run_of_lookup {mem : memory.Memory M Bf Rn Rw Ow}
           (by rw [stampsPresent]; exact usable))
   have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM row1 0#u8 none :=
     ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
-  have run := (take.2 (fun impossible => by cases impossible.2) .None row1 0#u8
-    none answered marks).1 rfl
+  have run := (take.2 (fun impossible => by cases impossible.2) .None row1 row1 0#u8
+    none answered (TcpEffect.settle_taken_syn_same (.inr (TcpEffect.synUnsent_listen listens))) marks).1 rfl
   have heff : clock.val = max after.clock.val (callTime clock) := by
     rw [clockAfter]; exact (Nat.max_eq_left (TcpLayerStepClock.callTime_le clock)).symm
   obtain ⟨sameCount, rowsRead⟩ := laws.rows.2.1 after.rows index row back mutate row1
@@ -497,8 +497,8 @@ theorem listener_mapped_run_direct_core {mem : memory.Memory M Bf Rn Rw Ow}
           (by rw [stampsPresent]; exact usable))
   have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM row1 0#u8 none :=
     ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
-  have runGen := (take.2 (fun impossible => by cases impossible.2) .None row1 0#u8
-    none answered marks).1 rfl
+  have runGen := (take.2 (fun impossible => by cases impossible.2) .None row1 row1 0#u8
+    none answered (TcpEffect.settle_taken_syn_same (.inr (TcpEffect.synUnsent_listen listens))) marks).1 rfl
   have runGen' : Tcp.take_general_with_mtu mem host net bytes sy ce now deviceMtu =
       ok (.Row index, { host with
         clock := eff

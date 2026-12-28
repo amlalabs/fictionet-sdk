@@ -1,6 +1,7 @@
 import Library
 import FictionetLayerTcp
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.SettleTakenSyn
 import TcpLayer.Effect.Tcp.TimeWaitHandoff
 import TcpLayer.Effect.Cookie.OpenCookieListener
 
@@ -118,7 +119,7 @@ inductive Owe (h : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Net
       Owe h network decoded sg reply tos hop tsVal h'
 
 /-- The target row at `at1` takes the segment: `arrive_row_with` on it (with
-`twOffers`), any inherited `prevMax` seated on `SYN-RECEIVED`, the row written
+`twOffers`), what a taken SYN leaves to settle (`settle_taken_syn`), the row written
 back, its report flag raised, and its reply owed. -/
 inductive Arrive (h : Tcp M Bf Rn Rw Ow) (at1 : Usize)
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -136,7 +137,9 @@ inductive Arrive (h : Tcp M Bf Rn Rw Ow) (at1 : Usize)
         mem.coreconvertAsMutSelf_RunsSliceRunInst row h.key h.micros decoded sg bytes network
         decoded.fields.source_port decoded.fields.destination_port ce twOffers eff mtu =
           ok (reply, row1))
-      (finish : FinishHandoff mem prevMax row1 row2)
+      (settle : settle_taken_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row1 row.incarnation.state prevMax h.key h.micros eff = ok row2)
       (fields : ResetFields mem row2 reply tos hop tsVal)
       (owe : Owe mem (if row2.reports.pending
           then { h with rows := back (some row2), reports_owed := true }
@@ -414,29 +417,13 @@ local macro "arrive_mpr" : tactic => `(tactic| (
     | vacant slot =>
       rw [slot, bind_ok]
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    | @live row row1 row2 back reply tos hop tsVal owed slot arrived finish fields owe =>
+    | @live row row1 row2 back reply tos hop tsVal owed slot arrived settle fields owe =>
       rw [slot, bind_ok]
       simp only [uncurry_apply_pair]
       rw [arrive_row_pick, arrived, bind_ok]
       simp only [uncurry_apply_pair, bind_ok]
-      cases finish with
-      | none isNone =>
-        cases isNone <;>
-          (try simp only [bind_ok]
-           arrive_fields_tail row1)
-      | other pm isSome notSynRecv =>
-        first
-          | (have hn : (none : Option U64) = some pm := isSome; cases hn)
-          | (rw [Option.some.inj isSome]
-             refine Library.bind_bind_eq_of_ok (a := row1) (handoff_step_other mem row1 notSynRecv pm) ?_
-             arrive_fields_tail row1)
-      | synRecv pm isSome synRecv refresh =>
-        first
-          | (have hn : (none : Option U64) = some pm := isSome; cases hn)
-          | (rw [Option.some.inj isSome]
-             refine Library.bind_bind_eq_of_ok (a := row2)
-               ((handoff_step_synRecv mem row1 synRecv pm).trans refresh) ?_
-             arrive_fields_tail row2)))
+      rw [settle, bind_ok]
+      arrive_fields_tail row2))
 
 set_option hygiene false in
 /-- From `HandOff`, when `handed = none`. -/

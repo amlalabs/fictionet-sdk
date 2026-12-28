@@ -141,11 +141,10 @@ theorem loopback_take_general_write_closing_row
     c hrow2 notTimeWait
   refine ⟨back2 (some c'), ?_, hcnt3.trans hcnt2, by rw [hread3]; simp, fun j hj => by
     rw [hread3 j]; simp only [hj, ↓reduceIte]; exact hread2 j⟩
-  have noCookie : TcpLayerCookieQuiet.ConfirmQuiet s c sg :=
-    TcpLayerCookieQuiet.quiet_of_state (by
-      rcases state with st | st | st <;> change c.incarnation.state = _ at st <;> rw [st] <;> intro h <;> cases h)
+  have notListening : c.incarnation.state ≠ .Listen := by
+    rcases state with st | st | st <;> change c.incarnation.state = _ at st <;> rw [st] <;> intro h <;> cases h
   rw [TcpLayerTakeGeneralRowQuiet.row_quiet mem hsc hdec hsg hign hfind1 htick handoff
-    ((owedLaw laws).as_ref _) (fun _ => ⟨noReset, listenerGate⟩) hmut_r laws.rows hrw noCookie]
+    ((owedLaw laws).as_ref _) (fun _ => ⟨noReset, listenerGate⟩) hmut_r laws.rows hrw notListening]
   cases hp : c'.reports.pending
   · rw [ite_eq_right Bool.false_ne_true, Bool.or_false]
   · rw [ite_eq_left rfl, Bool.or_true]

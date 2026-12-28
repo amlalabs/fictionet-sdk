@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Tcp.PlanRowWaiter
 import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
@@ -303,19 +304,24 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   have take := TcpLayerListenTakeMtu.takeOut_of_lookup mem laws (sy := sy) (ce := ce)
     (wr := false) advance decode segment admitted (.moved find tick next) quiet stampMarks mutate
     (by change row.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds (fun _ => quietReset) (fun _ _ => quietOpening)
+  have waits := TcpLayerSynNumbered.accepted_waits (bufLaw laws) acceptRun
+  obtain ⟨seated, settled, sameReports, numbered⟩ := TcpLayerSynNumbered.numbered_accepted laws (row := stamped) slot
+    mutate waits clockAfter
   obtain ⟨tos, tosRun⟩ : ∃ tos : U8,
-      conn.Conn.tx_tos bR bM eR eM stamped 0#u64 0#u64 arrive.RST = ok tos := by
+      conn.Conn.tx_tos bR bM eR eM seated 0#u64 0#u64 arrive.RST = ok tos := by
     rewrite [conn.Conn.tx_tos_eq]
-    cases stamped.agreed.ecn <;> simp [TcpLayerHas.has_eq, arrive.RST_eq, arrive.SYN_eq, arrive.ACK_eq, lift]
-  have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM stamped tos stamped.hop_limit := by
-    have state : stamped.incarnation.state = .SynReceived := acceptedState
+    cases seated.agreed.ecn <;> simp [TcpLayerHas.has_eq, arrive.RST_eq, arrive.SYN_eq, arrive.ACK_eq, lift]
+  have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM seated tos seated.hop_limit := by
+    have state : seated.incarnation.state = .SynReceived :=
+      (TcpEffect.seat_syn_iss_state numbered.run).trans acceptedState
     refine ⟨?_, fun _ => ⟨tosRun, rfl⟩⟩
     intro closed
     rw [state] at closed
     rcases closed with impossible | impossible <;> cases impossible
-  have run := (take.2 (fun impossible => by cases impossible.2) .None stamped tos stamped.hop_limit
-    answered marks).1 rfl
-  have reportsKeep : (stamped.reports.pending || after.reports_owed) = after.reports_owed := by
+  have run := (take.2 (fun impossible => by cases impossible.2) .None stamped seated tos seated.hop_limit
+    answered (by rw [show row.incarnation.state = .Listen from listens]; exact settled) marks).1 rfl
+  have reportsKeep : (seated.reports.pending || after.reports_owed) = after.reports_owed := by
+    rw [sameReports]
     change (accepted.reports.pending || after.reports_owed) = after.reports_owed
     rw [acceptedReports]
     cases owedFlag : after.reports_owed
@@ -337,14 +343,14 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       (by cases net <;> exact endsNet) offsetRun acceptRun usable rfl rfl rfl rfl rfl rfl rfl rfl rfl clockAfter
       sameCount (by rw [rowReads index, ite_eq_left rfl])
       (fun j other => by rw [rowReads j, ite_eq_right other])
-      reads rows notBefore due
+      reads rows notBefore due (numbered := numbered)
   let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   have suffixClock : form.clock (l ++ events) clock = clock.val := by
     unfold form Rfc.clock
     rw [← prior.clock_inv.clock_eq, clockAfter]
     exact max_eq_right (TcpLayerStepClock.callTime_le clock)
   rw [suffixClock] at atTime onTime
-  exact ⟨final, suffix, run, related, atTime, onTime, records⟩
+  exact ⟨_, suffix, run, related, atTime, onTime, records⟩
 
 #print axioms listener_accept_run_after_timeout
 

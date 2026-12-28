@@ -52,8 +52,9 @@ pub enum Opened {
 }
 
 /// Whether the connection's ISS is still to be chosen (RFC 9293 section
-/// 3.4.1): it is chosen when the first SYN or SYN,ACK is built, so the ISN
-/// is the clock's at the time that segment is sent.
+/// 3.4.1): a dialling end's when its first SYN is built, a listener's when
+/// it takes the peer's SYN (section 3.10.7.2), so the ISN is the clock's at
+/// that time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Isn {
     /// Still to be chosen.

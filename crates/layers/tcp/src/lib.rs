@@ -1873,6 +1873,7 @@ impl<M: Memory> Tcp<M> {
         };
         let (reply, reported, rst_tos, rst_hop, rst_ts_val) = match self.rows.row_mut(at) {
             Some(row) => {
+                let before = row.incarnation.state;
                 let r = if mtu == 0 {
                     arrive_row_with(
                         row,
@@ -1905,13 +1906,7 @@ impl<M: Memory> Tcp<M> {
                         mtu,
                     )
                 };
-                if let Some(prev_max) = prev_max
-                    && matches!(row.incarnation.state, State::SynReceived)
-                {
-                    row.reopen.from_tw = true;
-                    row.reopen.prev_max = prev_max;
-                    row.refresh_cold_mask();
-                }
+                settle_taken_syn(row, before, prev_max, &self.key, self.micros, now);
                 let st = row.incarnation.state;
                 // A connection using Timestamps puts its clock in the reset.
                 let (tos, hop, ts_val) =
@@ -3653,7 +3648,7 @@ fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[R
     )
 }
 
-/// Seats the initial sequence number on the first SYN (RFC 9293 §3.4.1 and
+/// Seats the initial sequence number of a row that sent no SYN (RFC 9293 §3.4.1 and
 /// RFC 6191 TIME-WAIT reuse), outlined off the steady-state `plan_row` path.
 /// It is chosen in the millisecond `now`, at the microsecond of it that the
 /// caller's clock `micros` shows.
@@ -3675,6 +3670,31 @@ fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     }
     row.seat_iss(iss);
     row.incarnation.isn_chosen_at = at;
+}
+
+/// Settles `row`, in state `before` when a segment arrived on it, if it took
+/// a SYN: the SND.MAX of the connection in TIME-WAIT whose place it took
+/// (`prev_max`) is recorded, and a row that was in LISTEN has its ISS
+/// chosen ("ISS should be selected" while the SYN is processed, RFC 9293
+/// section 3.10.7.2; Linux `tcp_conn_request`).
+fn settle_taken_syn<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &mut Conn<B, E>,
+    before: State,
+    prev_max: Option<u64>,
+    key: &[u8; 32],
+    micros: u64,
+    now: u64,
+) {
+    if let Some(prev_max) = prev_max
+        && matches!(row.incarnation.state, State::SynReceived)
+    {
+        row.reopen.from_tw = true;
+        row.reopen.prev_max = prev_max;
+        row.refresh_cold_mask();
+    }
+    if matches!(before, State::Listen) && row.syn_unsent() {
+        seat_syn_iss(row, key, micros, now);
+    }
 }
 
 /// What [`plan_row`] answers when the restart after idle lowered cwnd

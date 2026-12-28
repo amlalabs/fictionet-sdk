@@ -35,14 +35,11 @@ private theorem ArriveSteps.rests (laws : TcpStorageLaws mem) : ArriveSteps mem 
   ticked := .of_tick
   seated same listens _ := .of_not (fun stands => stands.not_opening.2.1 listens) same.closed
   ended _ closed := ⟨fun _ => closed, fun _ => .inl closed⟩
-  segment same run finish := by
+  segment same run settle := by
     refine ⟨same.closed, ?_⟩
-    cases finish with
-    | none | other => exact .of_row run
-    | synRecv _ _ opening refresh =>
-      obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq _ _ _ _ _
-      obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
-      exact fun _ rests => (rests.stands.not_opening.2.2.2 opening).elim
+    obtain rfl | opening := TcpEffect.settle_taken_syn_opening settle
+    · exact .of_row run
+    · exact fun _ rests => (opening.elim rests.stands.not_opening.2.2.1 rests.stands.not_opening.2.2.2).elim
   predicted kept run := (kept.mono fun _ _ _ same => same.closed).and ((predicted_rows laws run).mono fun _ _ _ => And.left)
   reported same run kept _ := ⟨same.closed, .of_reported run kept⟩
 
@@ -55,14 +52,12 @@ private theorem ArriveSteps.carried (laws : TcpStorageLaws mem) : ArriveSteps me
   ticked := .of_tick
   seated _ _ opening := .of_not (by simp [TcpEffect.Opened, opening])
   ended _ closed := .of_closed closed
-  segment _ run finish := by
-    cases finish with
-    | none | other =>
-      rw [TcpEffect.arrive_row_with_mtu_eq] at run
+  segment _ run settle := by
+    obtain rfl | opening := TcpEffect.settle_taken_syn_opening settle
+    · rw [TcpEffect.arrive_row_with_mtu_eq] at run
       obtain ⟨_, -, waits⟩ := TcpEffect.thenWaits_inv run
       exact .of_waited (waits ▸ waitedRow_twice _)
-    | synRecv _ _ opening refresh =>
-      exact (Resting.of_not (by simp [TcpEffect.Opened, refreshed_state refresh, opening])).carried
+    · exact (Resting.of_not (by rcases opening with opening | opening <;> simp [TcpEffect.Opened, opening])).carried
   predicted _ run := (predicted_rows laws run).mono fun _ _ _ => And.right
   reported _ run kept gone := (Resting.of_reported run kept gone).carried
 

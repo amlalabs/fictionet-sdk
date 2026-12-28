@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitEmpty
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ListenSynAcceptResult
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Wf
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.SeatStep
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Cookie.NoRebuilt
@@ -25,8 +26,8 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Array U8 32#usize}
-  {original start clocked stepped final : Tcp M B E R O}
-  {donor listener : Usize} {previous next closed prepared accepted : conn.Conn B E}
+  {original start clocked stepped final whole : Tcp M B E R O}
+  {donor listener : Usize} {previous next closed prepared accepted seated : conn.Conn B E}
   {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
   {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
   {ce : Bool} {now clock : U64} {syns : Syns}
@@ -86,6 +87,7 @@ theorem handoff_final_witness
       ClockInv mem laws config key cookieKey deviceMtu final lf ∧ HostQueueInv mem laws final lf ∧
       RowsInv mem laws config key cookieKey deviceMtu final after lf ∧ NotBeforeInv deviceMtu mem laws final after lf ∧
       DueInv deviceMtu mem laws final after lf ∧ OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events rx.t rx.t ∧
+      LastRecords deviceMtu (runsLaw laws) accepted (after (slotRecordId listener accepted)) ∧
       (RecordsInv deviceMtu laws stepped cs → RecordsInv deviceMtu laws final after) := by
   intro events lf opened openedOk ordinaryMatch
   obtain ⟨_, _, _, listenerMatch, _⟩ := (rows.slot_wf listener next listenerSlot).listener listenerState
@@ -233,16 +235,20 @@ theorem handoff_final_witness
     afterReads (calls ▸ rowsFinal)
   have onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events rx.t rx.t := by
     simpa only [wirePair] using onTime'
+  have received : LastRecords deviceMtu (runsLaw laws) accepted (after (slotRecordId listener next)) :=
+    TcpLayerTopRowsInvPlusArrive.lastRecords_finish_listener_handoff (accepted := prepared)
+      (preparedShape.symm ▸ (listenerAfter.symm ▸ records)) run.prepared_state issuance.2 run.listener_refresh
   exact ⟨after, postReads, clockFinal, queueFinal, rowsFinal, notBeforeFinal, dueFinal, onTime,
-    fun existing => AcceptedHandoff.records_after mem run existing
-      (fun _ => alignedFrame.other_records) (preparedShape.symm ▸ (listenerAfter.symm ▸ records)) issuance.2
+    (AcceptedHandoff.listener_record_id mem run).symm ▸ received,
+    fun existing => AcceptedHandoff.records_after mem run existing (fun _ => alignedFrame.other_records) received
       (by
         rw [TcpLayerTopCloseRowEnd.recordId_same run.donor_generation, donorAfter]
         exact rowEnd_of_donor reads rows donorActive.slot donorActive.live donorRecord
           donorActive.matched run.donor_end)⟩
 
-/-- The public arrival commits both slot writes. Its records witness carries
-the ordinary LISTEN acceptance across the native handoff marker. -/
+/-- The public arrival commits both slot writes and chooses the number of the
+SYN,ACK. Its records witness carries the ordinary LISTEN acceptance across the
+native handoff marker. -/
 theorem public_handoff_of_accepted
     (before : TcpTopRel mem laws config key cookieKey deviceMtu stepped (l ++ beforeEvents) h)
     (publicRun : ∀ result afterHost, Tcp.take_general_with_mtu mem start net bytes syns ce now deviceMtu =
@@ -256,6 +262,9 @@ theorem public_handoff_of_accepted
     (tick : Tcp.tick_row_for_take mem clocked donor clock = ok (false, stepped))
     (run : AcceptedHandoff mem stepped final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
+    (native : TcpLayerTakeGeneral.AtRow mem stepped donor net bytes decoded seg ce clock stepped.device_mtu
+      (.Row listener) whole)
+    (numbered : TcpLayerSynNumbered.Numbered mem final whole listener accepted seated)
     (rx : Rx) (more : RecvMore)
     (atTime : rx.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (below : tcpReading.below (downs h) (.record input) =
@@ -274,30 +283,33 @@ theorem public_handoff_of_accepted
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At rx.t beforeEvents →
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l beforeEvents rx.t rx.t →
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ beforeEvents) events rx.t rx.t →
+    LastRecords deviceMtu (runsLaw laws) accepted (after (slotRecordId listener accepted)) →
     (RecordsInv deviceMtu laws original cs → RecordsInv deviceMtu laws final after) →
     TimeWaitTakenRecords mem laws config key cookieKey deviceMtu original cs l h now input := by
   dsimp only
-  intro reads afterClock queue rows notBefore due atBefore onTimeBefore onTime carryRecords
-  have taken := take_general_accepted_handoff mem clockRead decode segment keep findDonor tick run
+  intro reads afterClock queue rows notBefore due atBefore onTimeBefore onTime received carryRecords
+  have taken := take_general_accepted_handoff mem clockRead decode segment keep findDonor tick run native
   have startMtu : start.device_mtu = deviceMtu := by
     rw [← before.clock_inv.device_mtu_eq, TcpLayerCookie.tick_row_for_take_device_mtu mem tick]
     obtain ⟨-, rfl⟩ := TcpLayerStepClock.step_clock_ok mem clockRead
     rfl
   rw [startMtu] at taken
-  have related := tcpTopRel_after_handoff before (slotRecordId donor previous)
+  obtain ⟨related, _, reads', rows', notBefore', due', kept⟩ := (TcpLayerTopRowsInvPlusPrepare.seat_syn_iss_step
+    (tcpTopRel_after_handoff before (slotRecordId donor previous)
     (slotRecordId listener next) (endsToPair accepted.ends) rx more input below
-    reads afterClock queue rows notBefore due processed
+    reads afterClock queue rows notBefore due processed) reads rows notBefore due numbered.slot received
+    numbered.owes numbered.unsent numbered.atClock numbered.run).2 whole numbered.update numbered.reports numbered.advice
   let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
     (endsToPair accepted.ends) rx more
-  have records : RecordsStep mem laws config key cookieKey deviceMtu original cs final ((l ++ beforeEvents) ++ events) :=
-    ⟨after, reads, rows, notBefore, due, carryRecords⟩
+  have records : RecordsStep mem laws config key cookieKey deviceMtu original cs whole ((l ++ beforeEvents) ++ events) :=
+    ⟨_, reads', rows', notBefore', due', fun old => kept (carryRecords old)⟩
   have atEvents : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At rx.t events := handoff_at rx.t rfl
   have atAll := at_append atBefore atEvents
   have onTimeAll : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l (beforeEvents ++ events) rx.t rx.t := by
     intro recovery
     rw [← List.append_assoc]
     exact onTime (onTimeBefore recovery)
-  exact ⟨final, beforeEvents ++ events, publicRun _ _ taken,
+  exact ⟨whole, beforeEvents ++ events, publicRun _ _ taken,
     by simpa only [List.append_assoc] using related,
     by simpa only [List.append_assoc] using records, atTime ▸ atAll, atTime ▸ onTimeAll⟩
 

@@ -109,12 +109,13 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (hs'_ck : s2.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s2.device_mtu = s.device_mtu := by first | rfl | assumption)
-    (v6ev : TcpEffect.V6Device net deviceMtu) :
-    ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s2 (l ++ es) (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
+    (v6ev : TcpEffect.V6Device net deviceMtu) {s' : Tcp M Bf Rn Rw Ow} {taken seated : conn.Conn Bf Rn}
+    (numbered : TcpLayerSynNumbered.Numbered mem s2 s' at_ taken seated) :
+    ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
-      RecordsStep mem laws config key cookieKey deviceMtu s cs s2 (l ++ es) := by
+      RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) := by
   have roomEnds : (if ({ row with now := eff } : conn.Conn Bf Rn).settings.offer_timestamps &&
       sg.stamps.isSome then 12 else 0) < (TcpEffect.deviceMss ends.network deviceMtu).val := by
     have same : sg.stamps.isSome = decoded.options.timestamps.isSome := by
@@ -124,7 +125,7 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     revert usable; unfold ListenSynMssUsable; generalize net = n; cases n <;> exact id
   have positive : row'.agreed.send_mss ≠ 0#u64 :=
     TcpLayerListenMtu.accept_syn_with_mtu_ne_zero _ _ _ _ _ _ _ _ _ sg ends eff deviceMtu hacc roomEnds
-  obtain ⟨events, _, related, atTime, onTime, witness, accepted⟩ :=
+  have accepted :=
     listen_syn_records_of_step (v6ev := v6ev) now proto dg srcA dstA net bytes syns segIn decoded seg at_ row
       hRel hnet_of hdec hign htakes hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr mssHead wsHead
       hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts hsourceMatch hsegIn_ret hdisc_false hnotGroup
@@ -132,8 +133,7 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
       hsg_stamps hhel hher hhen htsOffset hacc positive finalOwed finalOwedStart finalOwedLen finalKey finalTurn
       finalReports finalAdvice finalDeferred finalDeferredAt finalClock finalCount finalSelected
       finalOther hs'_gen ⟨hreads, hrows, hnb, hdue⟩
-  exact ⟨events, related, atTime, onTime,
-    TcpLayerTopRowsInvPlusArrive.recordsStep_of_listenSynAccept hrows hslot hlis witness accepted⟩
+  exact TcpLayerTopRowsInvPlusArrive.listenSynAccept_numbered hrows hslot hlis accepted numbered
 
 #print axioms listen_syn_accept_rel
 

@@ -59,7 +59,6 @@ structure BareIpLoopbackSynAckTxOutcome
   srvIss64 : U64
   srvNext64 : U64
   cliAck32 : U32
-  serverSeated : LoopbackTcpRow
   serverAfter : LoopbackTcpRow
   hostPrep : AppVecTcpHost
   hostAfter : AppVecTcpHost
@@ -76,7 +75,7 @@ structure BareIpLoopbackSynAckTxOutcome
       ok (some { len := 32#usize, requested := loopbackSynIpSend, least := 0#usize }, hostPrep)
   hostPrepEq : hostPrep =
     { synTx.hostAfter with
-      rows := loopbackTwoTcpRows serverSeated synTx.rowAfter
+      rows := loopbackTwoTcpRows serverSynRcvd synTx.rowAfter
       prepared := .Row 0#usize
       built := synAckBuilt }
   emitSynAck : ∀ (out : Slice U8), out.length = 32 →
@@ -123,7 +122,6 @@ structure BareIpLoopbackNativeSynAckTxOutcome
   srvIss64 : U64
   srvNext64 : U64
   cliAck32 : U32
-  serverSeated : LoopbackTcpRow
   serverAfter : LoopbackTcpRow
   hostPrep : AppVecTcpHost
   hostAfter : AppVecTcpHost
@@ -140,7 +138,7 @@ structure BareIpLoopbackNativeSynAckTxOutcome
       ok (some { len := 32#usize, requested := loopbackSynIpSend, least := 0#usize }, hostPrep)
   hostPrepEq : hostPrep =
     { host with
-      rows := loopbackSynTable serverSeated clientRow extra
+      rows := loopbackSynTable serverSynRcvd clientRow extra
       prepared := .Row 0#usize
       built := synAckBuilt }
   emitSynAck : ∀ (out : Slice U8), out.length = 32 →
@@ -212,79 +210,60 @@ theorem bare_ip_loopback_native_syn_ack_tx
       Nat.add_mod_left, Nat.mod_mod]
   obtain ⟨cliAck32, hCliAckWire, hCliAckVal⟩ := hCliAckWire0
   let fl := arrive.SYN ||| arrive.ACK
-  obtain ⟨srvIss32, srvIss64, serverSeated, hSeat, hIssVal, hIssLo, hIssHi, -, -, hSeatedEq⟩ :=
-    TcpLayerTopTimersEmitRow.seat_syn_iss_spec bRef bMut eRef eMut serverSynRcvd tcpKey host.micros 0#u64
+  let srvIss64 := serverSynRcvd.incarnation.send.iss
+  obtain ⟨srvIss32, hIssVal⟩ : ∃ iss : U32, srvIss64.val = seq.CYCLE.val + iss.val := hR.sendIss
   have hWireSrvIss : seq.wire srvIss64 = ok srvIss32 :=
     loopback_seq_wire_of_cycle_add srvIss32 srvIss64 hIssVal
   let synAckPlan : output.Plan := { seq := srvIss64, text := 0#u64, flags := fl }
   let synAckBuilt : output.Built := { plan := synAckPlan, header := 32#usize, window := 8192#u16 }
-  have hSeatedSC : serverSeated.incarnation.send_cold = serverSynRcvd.incarnation.send_cold := by
-    rw [hSeatedEq]; simp [hR.urgentActive]
-  have hSeatedUrg : serverSeated.incarnation.send_cold.urgent_active = false := by
-    rw [hSeatedSC]; exact hR.urgentActive
-  have hSeatedNet : serverSeated.incarnation.ends.network =
+  have hSeatedNet : serverSynRcvd.incarnation.ends.network =
       .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address := by
-    rw [hSeatedEq, hR.ends]
-  have hSeatedWin : output.Conn.window_field bRef bMut eRef eMut serverSeated fl = ok 8192#u16 :=
-    loopback_syn_ack_window_8192 serverSeated cliNext64 cliEdge64
-      (by rw [hSeatedEq]; exact hR.recvBufStorage)
-      (by rw [hSeatedEq]; exact hR.recvBufLen)
-      (by rw [hSeatedEq]; exact hR.recvNext)
-      (by rw [hSeatedEq]; exact hR.recvEdge) hCliEdge
-  have hSeatedOut : output.Conn.outgoing bRef bMut eRef eMut serverSeated synAckPlan 8192#u16 =
+    rw [hR.ends]
+  have hSeatedWin : output.Conn.window_field bRef bMut eRef eMut serverSynRcvd fl = ok 8192#u16 :=
+    loopback_syn_ack_window_8192 serverSynRcvd cliNext64 cliEdge64
+      hR.recvBufStorage hR.recvBufLen hR.recvNext hR.recvEdge hCliEdge
+  have hSeatedOut : output.Conn.outgoing bRef bMut eRef eMut serverSynRcvd synAckPlan 8192#u16 =
       ok (loopbackSynAckOutgoing serverPort clientPort srvIss32 cliAck32) :=
-    loopback_syn_ack_outgoing_eq serverSeated serverPort clientPort srvIss32 cliAck32 srvIss64
-      (by rw [hSeatedEq]; exact hR.ends)
-      (by rw [hSeatedEq]; exact hR.stamps)
-      (by rw [hSeatedEq]; exact hR.scaling)
-      (by rw [hSeatedEq]; exact hR.sack)
-      (by rw [hSeatedEq]; exact hR.agreedEcn)
-      (by rw [hSeatedEq, hR.ecn]; unfold conn.EcnState.OFF; rfl)
-      hSeatedUrg
-      (by rw [hSeatedEq]; exact hR.synTimestamp)
-      (by rw [hSeatedSC]; exact hR.activeTsMode)
-      (by rw [hSeatedEq]; exact hR.receiveShift)
-      (by rw [hSeatedEq]; exact hR.receiveMss)
+    loopback_syn_ack_outgoing_eq serverSynRcvd serverPort clientPort srvIss32 cliAck32 srvIss64
+      hR.ends hR.stamps hR.scaling hR.sack hR.agreedEcn (by rw [hR.ecn]; unfold conn.EcnState.OFF; rfl)
+      hR.urgentActive hR.synTimestamp hR.activeTsMode hR.receiveShift hR.receiveMss
       hWireSrvIss
-      (by rw [hSeatedEq, hR.recvNext]; exact hCliAckWire)
+      (by rw [hR.recvNext]; exact hCliAckWire)
   have hCast0 : UScalar.cast .Usize (0#u64 : U64) = 0#usize :=
     UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
-  have hBuild : output.Conn.build bRef bMut eRef eMut serverSeated synAckPlan = ok (some synAckBuilt) := by
-    refine (TcpEffect.build_effect bRef bMut eRef eMut serverSeated synAckPlan (some synAckBuilt)).mpr ?_
+  have hBuild : output.Conn.build bRef bMut eRef eMut serverSynRcvd synAckPlan = ok (some synAckBuilt) := by
+    refine (TcpEffect.build_effect bRef bMut eRef eMut serverSynRcvd synAckPlan (some synAckBuilt)).mpr ?_
     refine .full_some hSeatedWin
       (by rw [TcpEffect.needs_full_header_val]; simp [synAckPlan, fl, arrive.SYN, arrive.ACK])
       (by
-        change output.Conn.full_header_len bRef bMut eRef eMut serverSeated synAckPlan 8192#u16
+        change output.Conn.full_header_len bRef bMut eRef eMut serverSynRcvd synAckPlan 8192#u16
           (UScalar.cast .Usize 0#u64) = ok (some 32#usize)
         rw [hCast0]
-        refine (TcpEffect.full_header_len_effect bRef bMut eRef eMut serverSeated synAckPlan 8192#u16
+        refine (TcpEffect.full_header_len_effect bRef bMut eRef eMut serverSynRcvd synAckPlan 8192#u16
           0#usize (some 32#usize)).mpr ?_
         exact .mk hSeatedOut (by rw [hSeatedNet]; exact loopback_syn_ack_header_len serverPort clientPort srvIss32 cliAck32))
   have hPlanRow : plan_row bRef bMut eRef eMut serverSynRcvd tcpKey host.micros host0.built 0#u64 =
-      ok (1#u8, serverSeated, synAckBuilt) := by
+      ok (1#u8, serverSynRcvd, synAckBuilt) := by
     rw [TcpEffect.plan_row_eq, loopback_clock_kept hR.now, Std.bind_ok]
-    have hUnsent : user.Conn.syn_unsent bRef bMut eRef eMut serverSynRcvd = ok true := by
-      unfold user.Conn.syn_unsent; rw [hR.state, hR.isn, hR.sendMax, hR.sendIss]; simp
-    rw [hUnsent, Std.bind_ok, ite_eq_left rfl, hSeat, Std.bind_ok]
-    have hPlan : output.Conn.plan bRef bMut eRef eMut serverSeated = ok (.Segment synAckPlan) := by
-      refine (TcpEffect.plan_effect bRef bMut eRef eMut serverSeated (.Segment synAckPlan)).mpr ?_
-      refine .synReceived (by rw [hSeatedEq]; exact hR.state)
-        ((TcpEffect.plan_syn_received_effect bRef bMut eRef eMut serverSeated (.Segment synAckPlan)).mpr ?_)
-      exact .syn (by rw [hSeatedEq])
-        (TcpEffect.plan_syn_at_iss bRef bMut eRef eMut fl (by rw [hSeatedEq]))
-        (by
-          unfold output.segment_or_nothing
-          have hIssSeated : serverSeated.incarnation.send.iss = srvIss64 := by rw [hSeatedEq]
-          rw [hIssSeated])
-    rw [loopback_wait_kept (by rw [hSeatedEq]; exact hR.sendBufLen)
-      (.inr (TcpEffect.finUnsent_none _ (by rw [hSeatedEq]; exact hR.sendFin))), Std.bind_ok, hPlan, Std.bind_ok]
+    have hUnsent : user.Conn.syn_unsent bRef bMut eRef eMut serverSynRcvd = ok false := by
+      rw [TcpEffect.syn_unsent_eq]; simp [TcpEffect.synUnsent_eq_decide, hR.isn]
+    rw [hUnsent, Std.bind_ok, ite_eq_right Bool.false_ne_true, Std.bind_ok]
+    have hPlan : output.Conn.plan bRef bMut eRef eMut serverSynRcvd = ok (.Segment synAckPlan) := by
+      refine (TcpEffect.plan_effect bRef bMut eRef eMut serverSynRcvd (.Segment synAckPlan)).mpr ?_
+      refine .synReceived hR.state
+        ((TcpEffect.plan_syn_received_effect bRef bMut eRef eMut serverSynRcvd (.Segment synAckPlan)).mpr ?_)
+      exact .syn hR.sendNext
+        (TcpEffect.plan_syn_at_iss bRef bMut eRef eMut fl hR.sendNext)
+        rfl
+    rw [loopback_wait_kept hR.sendBufLen
+      (.inr (TcpEffect.finUnsent_none _ hR.sendFin)), Std.bind_ok, hPlan, Std.bind_ok]
     simp only [synAckPlan, show ¬ ((0#u64 : U64) > 0#u64) by decide,
-      show ¬ (srvIss64 < serverSeated.incarnation.send.max) by rw [hSeatedEq]; exact lt_irrefl _,
+      show ¬ (srvIss64 < serverSynRcvd.incarnation.send.max) by rw [hR.sendMax]; exact lt_irrefl _,
       ↓reduceIte]
     rw [hBuild, Std.bind_ok]
   let hostPrep : AppVecTcpHost :=
     { host with
-      rows := loopbackSynTable serverSeated clientRow extra
+      rows := loopbackSynTable serverSynRcvd clientRow extra
       prepared := .Row 0#usize
       built := synAckBuilt }
   have hRow0SynAck : Tcp.offer vecTcpMemory host0 0#usize 0#u64 = ok (some 32#usize, hostPrep) := by
@@ -312,12 +291,12 @@ theorem bare_ip_loopback_native_syn_ack_tx
       unfold output.Built.length
       simp only [synAckBuilt, synAckPlan, lift, Std.bind_ok, hCast0]
       exact StackDifftest.usize_add_eq 32#usize 0#usize 32#usize rfl
-    apply thenOk3 (a := synAckBuilt) (b := serverSeated) (c := 1#u8) (by
+    apply thenOk3 (a := synAckBuilt) (b := serverSynRcvd) (c := 1#u8) (by
       rw [ite_eq_right (by intro h; exact hNotAgain h)])
     rw [ite_eq_right (by decide : ¬ ((1#u8 : U8) != 1#u8) = true)]
     apply thenOk hLenBuilt
     have hSet0 : alloc.vec.Vec.mk ((loopbackSynTable serverSynRcvd clientRow extra).slice.set_opt
-        0#usize (some serverSeated)) = loopbackSynTable serverSeated clientRow extra := by cases extra <;> rfl
+        0#usize (some serverSynRcvd)) = loopbackSynTable serverSynRcvd clientRow extra := by cases extra <;> rfl
     rw [hSet0]; congr 1; simp [hostPrep, host0]; exact ⟨hostKey.symm, hostClock.symm⟩
   have hPrep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       vecTcpMemory host0 0#u64 =
@@ -334,13 +313,12 @@ theorem bare_ip_loopback_native_syn_ack_tx
           rfl hostOwed hostDeferred hostTurn 32#usize closed owes wake hRow0SynAck
     apply thenOk2 hChoose
     dsimp only [hostPrep]
-    apply thenOk (loopback_vec_row (loopbackSynTable serverSeated clientRow extra) 0#usize)
-    have hGet0S : ((loopbackSynTable serverSeated clientRow extra).slice.val :
-        List LoopbackTcpRow)[(0#usize : Usize).val]? = some serverSeated := by cases extra <;> rfl
+    apply thenOk (loopback_vec_row (loopbackSynTable serverSynRcvd clientRow extra) 0#usize)
+    have hGet0S : ((loopbackSynTable serverSynRcvd clientRow extra).slice.val :
+        List LoopbackTcpRow)[(0#usize : Usize).val]? = some serverSynRcvd := by cases extra <;> rfl
     rw [hGet0S]
-    apply thenOk (a := (serverSeated.incarnation.cold_mask &&& conn.COLD_TX)) rfl
-    have hColdClear : (serverSeated.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 := by
-      rw [hSeatedEq]; exact hR.coldTxClear
+    apply thenOk (a := (serverSynRcvd.incarnation.cold_mask &&& conn.COLD_TX)) rfl
+    have hColdClear : (serverSynRcvd.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 := hR.coldTxClear
     rw [hColdClear]
     apply thenOk2 (a := synAckBuilt) (b := (0#u8, none)) (by rw [ite_eq_right (by decide)])
     rw [hSeatedNet]
@@ -352,7 +330,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
       have hB : srvIss32.val < 2 ^ 32 := srvIss32.hBounds
       have hM : U64.max = 18446744073709551615 := by scalar_tac
       omega))
-  let cleared : LoopbackTcpRow := { serverSeated with incarnation.wait_v6 := 0#u128 }
+  let cleared : LoopbackTcpRow := { serverSynRcvd with incarnation.wait_v6 := 0#u128 }
   have hEndRun (again : Bool) : TcpEffect.SentEndRun bRef bMut eRef eMut cleared synAckPlan 32#usize false
       again cleared srvIss64 srvNext64 := by
     have hTxt0 : (srvIss64 + 0#u64 : Result U64) = ok srvIss64 := by
@@ -368,26 +346,26 @@ theorem bare_ip_loopback_native_syn_ack_tx
     exact .syn_only (by unfold TcpEffect.sentSynFin; dsimp only [synAckPlan]; unfold fl arrive.SYN arrive.ACK arrive.FIN; decide)
       hHasFin hTxt0 (by rw [hHasSyn]; exact hNextAdd) (by rw [hHasFin]; exact hEnd0)
   have hKarn : output.Conn.sent_karn bRef bMut eRef eMut cleared srvIss64 srvNext64
-      serverSeated.incarnation.send.max 0#u64 =
+      serverSynRcvd.incarnation.send.max 0#u64 =
       ok { cleared with incarnation := { cleared.incarnation with
         karn := { cleared.incarnation.karn with
           seq := srvNext64, sent_at := 0#u64, active := true } } } :=
     TcpEffect.sent_karn_arm_any bRef bMut eRef eMut cleared srvIss64 srvNext64
-      serverSeated.incarnation.send.max 0#u64 (by rw [hSeatedEq])
-      (by change serverSeated.incarnation.karn.active = false; rw [hSeatedEq]; exact hR.karnActive)
+      serverSynRcvd.incarnation.send.max 0#u64 (le_of_eq (congrArg UScalar.val hR.sendMax))
+      (by change serverSynRcvd.incarnation.karn.active = false; exact hR.karnActive)
   let self4 : LoopbackTcpRow := { cleared with incarnation := { cleared.incarnation with
     karn := { cleared.incarnation.karn with
           seq := srvNext64, sent_at := 0#u64, active := true } } }
   let self5Pre : LoopbackTcpRow :=
-    TcpEffect.sentPreOfferedSyn self4 synAckPlan srvNext64 serverSeated.incarnation.send.max self4.flight
+    TcpEffect.sentPreOfferedSyn self4 synAckPlan srvNext64 serverSynRcvd.incarnation.send.max self4.flight
   have hOfferedSyn : arrive.Conn.offered_syn bRef bMut eRef eMut self5Pre 8192#u16 = ok self5Pre := by
     unfold arrive.Conn.offered_syn
     have hCast8192 : core.convert.num.FromU64U16.from 8192#u16 = 8192#u64 :=
       UScalar.eq_of_val_eq (by change (UScalar.cast .U64 8192#u16).val = 8192; rw [UScalar.cast_val_eq]; decide)
     have hRNext : self5Pre.incarnation.recv.next = cliNext64 := by
-      change serverSeated.incarnation.recv.next = _; rw [hSeatedEq]; exact hR.recvNext
+      change serverSynRcvd.incarnation.recv.next = _; exact hR.recvNext
     have hREdge : self5Pre.incarnation.recv.edge = cliEdge64 := by
-      change serverSeated.incarnation.recv.edge = _; rw [hSeatedEq]; exact hR.recvEdge
+      change serverSynRcvd.incarnation.recv.edge = _; exact hR.recvEdge
     have hAddEdge : (cliNext64 + 8192#u64 : Result U64) = ok cliEdge64 := by
       have h8192 : (8192#u64 : U64).val = 8192 := rfl
       obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec
@@ -411,35 +389,35 @@ theorem bare_ip_loopback_native_syn_ack_tx
     exact congrArg ok (hEdgeEta self5Pre cliNext64 cliEdge64 hRNext hREdge)
   have hAckTcFalse : TcpEffect.sentAckTimerChanged self4 false = false := by
     rw [TcpEffect.sentAckTimerChanged_eq_false]
-    exact ⟨by change serverSeated.incarnation.timers.ack = _; rw [hSeatedEq, hR.timers]; unfold conn.Timers.NONE; rfl, rfl⟩
+    exact ⟨by change serverSynRcvd.incarnation.timers.ack = _; rw [hR.timers]; unfold conn.Timers.NONE; rfl, rfl⟩
   have hRto : conn.Conn.rto_ms bRef bMut eRef eMut self5Pre = ok 1000#u64 := by
     rw [TcpEffect.rto_ms_eq]; congr 1
     apply UScalar.eq_of_val_eq
     rw [TcpEffect.rtoMs_val]
     have hRtoV : self5Pre.incarnation.rtt.rto = 1000#u128 := by
-      change serverSeated.incarnation.rtt.rto = _; rw [hSeatedEq]; exact hR.rttRto
+      change serverSynRcvd.incarnation.rtt.rto = _; exact hR.rttRto
     rw [hRtoV, seq.FAR_val]; decide
   have hNextNe : srvNext64 ≠ srvIss64 := by
     intro hEq; have h1 : (1#u64 : U64).val = 1 := rfl; have := congrArg UScalar.val hEq; omega
   have hNextGt : srvNext64 > srvIss64 := by
     have h1 : (1#u64 : U64).val = 1 := rfl; change srvIss64.val < srvNext64.val; omega
   have hRetFar : self5Pre.incarnation.timers.retransmit = seq.FAR := by
-    change serverSeated.incarnation.timers.retransmit = _; rw [hSeatedEq, hR.timers]; unfold conn.Timers.NONE; rfl
+    change serverSynRcvd.incarnation.timers.retransmit = _; rw [hR.timers]; unfold conn.Timers.NONE; rfl
   have hEcnHoldOff : self5Pre.incarnation.ecn.timer_hold = false := by
-    change serverSeated.incarnation.ecn.timer_hold = _; rw [hSeatedEq, hR.ecn]; unfold conn.EcnState.OFF; rfl
-  have hNeedsRetrans : TcpEffect.sentNeedsRetrans serverSeated self5Pre synAckPlan srvNext64 = true := by
+    change serverSynRcvd.incarnation.ecn.timer_hold = _; rw [hR.ecn]; unfold conn.EcnState.OFF; rfl
+  have hNeedsRetrans : TcpEffect.sentNeedsRetrans serverSynRcvd self5Pre synAckPlan srvNext64 = true := by
     unfold TcpEffect.sentNeedsRetrans; simp [synAckPlan, hNextNe, hRetFar]
   let self6 : LoopbackTcpRow :=
-    TcpEffect.sentArmRow serverSeated self5Pre self5Pre synAckPlan srvNext64 0#u64 1000#u64 false
+    TcpEffect.sentArmRow serverSynRcvd self5Pre self5Pre synAckPlan srvNext64 0#u64 1000#u64 false
   let tc2 : Bool :=
-    (TcpEffect.sentArmFields serverSeated self5Pre self5Pre synAckPlan srvNext64 0#u64 1000#u64 false).timerChanged
+    (TcpEffect.sentArmFields serverSynRcvd self5Pre self5Pre synAckPlan srvNext64 0#u64 1000#u64 false).timerChanged
   have hTc2 : tc2 = true := by
-    change (TcpEffect.sentArmFields serverSeated self5Pre self5Pre synAckPlan srvNext64 0#u64 1000#u64 false).timerChanged = true
+    change (TcpEffect.sentArmFields serverSynRcvd self5Pre self5Pre synAckPlan srvNext64 0#u64 1000#u64 false).timerChanged = true
     unfold TcpEffect.sentArmFields; simp [synAckPlan, hNextNe, hRetFar, hEcnHoldOff]
   have hUnsent0 : conn.Conn.unsent bRef bMut eRef eMut self6 = ok 0#u64 := by
     unfold conn.Conn.unsent
     have hBuf0 : self6.send_buffer.len = 0#usize := by
-      change serverSeated.send_buffer.len = _; rw [hSeatedEq]; exact hR.sendBufLen
+      change serverSynRcvd.send_buffer.len = _; exact hR.sendBufLen
     have hCastU64 : UScalar.cast .U64 (0#usize : Usize) = 0#u64 :=
       UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
     rw [hBuf0, TcpEffect.sub0_eq, Std.bind_ok, hCastU64, lift, Std.bind_ok, TcpEffect.sub0_eq]
@@ -447,13 +425,13 @@ theorem bare_ip_loopback_native_syn_ack_tx
       rw [Library.u64_saturating_sub_val]; have h0 : (0#u64 : U64).val = 0 := rfl; omega)
   have hNoPersist : TcpEffect.sentNeedsPersistArm self6 0#u64 = false := by
     refine TcpEffect.sentNeedsPersistArm_of_done (TcpEffect.finUnsent_none _ ?_)
-    change serverSeated.incarnation.send.fin = _; rw [hSeatedEq]; exact hR.sendFin
+    change serverSynRcvd.incarnation.send.fin = _; exact hR.sendFin
   let self8 : LoopbackTcpRow :=
     { self6 with incarnation := { self6.incarnation with
       timers := { self6.incarnation.timers with persist := TcpEffect.sentPersistNoArm self6 0#u64 } } }
   obtain ⟨wake64, hSettleEq, hWakeVal⟩ := TcpEffect.settle_exists self8.incarnation.timers
   have hRet1000 : self8.incarnation.timers.retransmit = 1000#u64 := by
-    change (TcpEffect.sentArmFields serverSeated self5Pre self5Pre synAckPlan srvNext64 0#u64 1000#u64 false).retransAt = 1000#u64
+    change (TcpEffect.sentArmFields serverSynRcvd self5Pre self5Pre synAckPlan srvNext64 0#u64 1000#u64 false).retransAt = 1000#u64
     unfold TcpEffect.sentArmFields
     have hSat1000 : core.num.U64.saturating_add 0#u64 1000#u64 = 1000#u64 :=
       UScalar.eq_of_val_eq (by
@@ -465,11 +443,11 @@ theorem bare_ip_loopback_native_syn_ack_tx
     simp [synAckPlan, hNextNe, hRetFar, hEcnHoldOff, hSat1000]
   have hAckFar : self8.incarnation.timers.ack = seq.FAR := rfl
   have hTwFar : self8.incarnation.timers.time_wait = seq.FAR := by
-    change serverSeated.incarnation.timers.time_wait = _; rw [hSeatedEq, hR.timers]; unfold conn.Timers.NONE; rfl
+    change serverSynRcvd.incarnation.timers.time_wait = _; rw [hR.timers]; unfold conn.Timers.NONE; rfl
   have hIdleFar : self8.incarnation.timers.idle = seq.FAR := by
-    change serverSeated.incarnation.timers.idle = _; rw [hSeatedEq, hR.timers]; unfold conn.Timers.NONE; rfl
+    change serverSynRcvd.incarnation.timers.idle = _; rw [hR.timers]; unfold conn.Timers.NONE; rfl
   have hPersFar0 : self6.incarnation.timers.persist = seq.FAR := by
-    change serverSeated.incarnation.timers.persist = _; rw [hSeatedEq, hR.timers]; unfold conn.Timers.NONE; rfl
+    change serverSynRcvd.incarnation.timers.persist = _; rw [hR.timers]; unfold conn.Timers.NONE; rfl
   have hPersFar : self8.incarnation.timers.persist = seq.FAR := by
     change TcpEffect.sentPersistNoArm self6 0#u64 = seq.FAR
     unfold TcpEffect.sentPersistNoArm; simp [hPersFar0]
@@ -483,26 +461,25 @@ theorem bare_ip_loopback_native_syn_ack_tx
     { self8 with incarnation := { self8.incarnation with
       timers := { self8.incarnation.timers with wake := wake64 } } }
   let serverAfter : LoopbackTcpRow := TcpEffect.sentFinalRow self9 false
-  have hColdClear : (serverSeated.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 := by
-    rw [hSeatedEq]; exact hR.coldTxClear
-  have hRepFinFalse : TcpEffect.sentRepairsFin serverSeated synAckPlan = false := by
+  have hColdClear : (serverSynRcvd.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 := hR.coldTxClear
+  have hRepFinFalse : TcpEffect.sentRepairsFin serverSynRcvd synAckPlan = false := by
     unfold TcpEffect.sentRepairsFin; dsimp only [synAckPlan]
     rw [show decide ((0#u64 : U64) > 0#u64) = false by decide,
       show (fl &&& arrive.FIN != 0#u8) = false by unfold fl arrive.SYN arrive.ACK arrive.FIN; decide]
     simp
-  have hRetransRun : TcpEffect.SentRetransRun bRef bMut eRef eMut serverSeated self5Pre
+  have hRetransRun : TcpEffect.SentRetransRun bRef bMut eRef eMut serverSynRcvd self5Pre
       synAckPlan srvNext64 0#u64 (TcpEffect.sentAckTimerChanged self4 false) self6 tc2 := by
     rw [hAckTcFalse]
     exact .empty hNeedsRetrans (lt_irrefl 0#u64) hRto
   have hColdClear6 : (self6.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 := hColdClear
-  have hSent : output.Conn.sent bRef bMut eRef eMut serverSeated synAckBuilt 0#u64 = ok serverAfter := by
-    refine (TcpEffect.sent_effect bRef bMut eRef eMut serverSeated synAckBuilt 0#u64 serverAfter).mpr ?_
+  have hSent : output.Conn.sent bRef bMut eRef eMut serverSynRcvd synAckBuilt 0#u64 = ok serverAfter := by
+    refine (TcpEffect.sent_effect bRef bMut eRef eMut serverSynRcvd synAckBuilt 0#u64 serverAfter).mpr ?_
     refine .mk
-      (.skip (by intro h; rw [hSeatedEq] at h; exact lt_irrefl _ h.1))
-      (.no_resend (by rw [hSeatedEq]; exact hR.resend))
-      (.off (by unfold alive.Conn.idle_on; rw [hSeatedEq, hR.idle]))
+      (.skip (by intro h; exact absurd h.1 (by rw [hR.sendMax]; exact lt_irrefl _)))
+      (.no_resend hR.resend)
+      (.off (by unfold alive.Conn.idle_on; rw [hR.idle]))
       (by show TcpEffect.SentEndRun bRef bMut eRef eMut cleared synAckPlan 32#usize
-            (TcpEffect.sentRepairsFin serverSeated synAckPlan) _ cleared srvIss64 srvNext64
+            (TcpEffect.sentRepairsFin serverSynRcvd synAckPlan) _ cleared srvIss64 srvNext64
           rw [hRepFinFalse]; exact hEndRun _)
       (.karn hNextNe hKarn)
       .no_text
@@ -518,23 +495,23 @@ theorem bare_ip_loopback_native_syn_ack_tx
     unfold TcpEffect.sentClearsOwes
     have hAckO : self9.incarnation.ack_owed = false := rfl
     have hNxtNeIss : self9.incarnation.send.next ≠ self9.incarnation.send.iss := by
-      change TcpEffect.sentNextSeq self4 synAckPlan srvNext64 ≠ serverSeated.incarnation.send.iss
-      rw [hSeatedEq]; unfold TcpEffect.sentNextSeq
+      change TcpEffect.sentNextSeq self4 synAckPlan srvNext64 ≠ srvIss64
+      unfold TcpEffect.sentNextSeq
       have hGt' : srvNext64 > self4.incarnation.send.next := by
-        change srvNext64 > serverSeated.incarnation.send.next; rw [hSeatedEq]; exact hNextGt
+        change srvNext64 > serverSynRcvd.incarnation.send.next; rw [hR.sendNext]; exact hNextGt
       simp [synAckPlan, hNextNe, hGt']
     have hRetry0 : self9.flight.retry_end = 0#u64 := by
-      change serverSeated.flight.retry_end = 0#u64; rw [hSeatedEq]; exact hR.flightRetryEnd
+      change serverSynRcvd.flight.retry_end = 0#u64; exact hR.flightRetryEnd
     have hResendNo : self9.incarnation.resend = .No := by
-      change serverSeated.incarnation.resend = .No; rw [hSeatedEq]; exact hR.resend
+      change serverSynRcvd.incarnation.resend = .No; exact hR.resend
     have hKaNo : self9.incarnation.keep_alive_owed = .No := by
-      change serverSeated.incarnation.keep_alive_owed = .No; rw [hSeatedEq]; exact hR.keepAliveOwed
+      change serverSynRcvd.incarnation.keep_alive_owed = .No; exact hR.keepAliveOwed
     have hRstNone : self9.reset = .None := by
-      change serverSeated.reset = .None; rw [hSeatedEq]; exact hR.reset
+      change serverSynRcvd.reset = .None; exact hR.reset
     have hFinUnsent : TcpEffect.finUnsent self9 = false := by
       unfold TcpEffect.finUnsent
       have hFin : self9.incarnation.send.fin = .None := by
-        change serverSeated.incarnation.send.fin = _; rw [hSeatedEq]; exact hR.sendFin
+        change serverSynRcvd.incarnation.send.fin = _; exact hR.sendFin
       rw [hFin]
     simp [hAckO, hNxtNeIss, hRetry0, hResendNo, hKaNo, hRstNone, hFinUnsent]
   have hAfterOwes : serverAfter.owes = false := by
@@ -625,15 +602,15 @@ theorem bare_ip_loopback_native_syn_ack_tx
           (by simp [loopbackSynAckOutgoing, TcpSegmentRfc.optBytesR, TcpSegmentRfc.mssR,
             TcpSegmentRfc.wsR, TcpSegmentRfc.spR, TcpSegmentRfc.tsR, TcpSegmentRfc.sackR])
         simpa [loopbackSynAckSpec, TcpSegmentRfc.hdrR, hHdr1Val', hHdrLen] using hEnc
-      have hWrite : output.Conn.write bRef bMut eRef eMut serverSeated synAckBuilt out = ok (true, sealed) := by
+      have hWrite : output.Conn.write bRef bMut eRef eMut serverSynRcvd synAckBuilt out = ok (true, sealed) := by
         have hLenOk : (32#usize + UScalar.cast .Usize 0#u64 : Result Usize) = ok 32#usize := by
           rw [hCast0]; exact StackDifftest.usize_add_eq 32#usize 0#usize 32#usize rfl
-        have hBegSyn : output.Conn.begin_syn bRef bMut eRef eMut serverSeated synAckBuilt hdr 0#usize =
+        have hBegSyn : output.Conn.begin_syn bRef bMut eRef eMut serverSynRcvd synAckBuilt hdr 0#usize =
             ok (some sum0, hdr1) :=
-          (TcpEffect.begin_syn_effect bRef bMut eRef eMut serverSeated synAckBuilt hdr 0#usize _).mpr
+          (TcpEffect.begin_syn_effect bRef bMut eRef eMut serverSynRcvd synAckBuilt hdr 0#usize _).mpr
             (.mk hSeatedOut (by rw [hSeatedNet]; exact hBeg))
         have hWriteText0 : TcpEffect.writeText synAckBuilt = 0#usize := hCast0
-        refine (TcpEffect.output_write_effect bRef bMut eRef eMut serverSeated synAckBuilt out (true, sealed)).mpr ?_
+        refine (TcpEffect.output_write_effect bRef bMut eRef eMut serverSynRcvd synAckBuilt out (true, sealed)).mpr ?_
         rw [← hBackSealId]
         exact .written hLenOk hOutSliceLen
           (.full (by rw [TcpEffect.needs_full_header_val]; simp [synAckBuilt, synAckPlan, fl, arrive.SYN, arrive.ACK])
@@ -643,24 +620,24 @@ theorem bare_ip_loopback_native_syn_ack_tx
       rw [TcpEffect.Tcp.layer_emit_eq, TcpEffect.Tcp.write_chosen_eq]
       apply thenOk2 (loopback_step_clock_zero hostPrep hostClock)
       dsimp only [hostPrep]
-      apply thenOk2 (loopback_vec_row_mut (loopbackSynTable serverSeated clientRow extra) 0#usize)
-      have hGet0S : ((loopbackSynTable serverSeated clientRow extra).slice.val :
-          List LoopbackTcpRow)[(0#usize : Usize).val]? = some serverSeated := by cases extra <;> rfl
+      apply thenOk2 (loopback_vec_row_mut (loopbackSynTable serverSynRcvd clientRow extra) 0#usize)
+      have hGet0S : ((loopbackSynTable serverSynRcvd clientRow extra).slice.val :
+          List LoopbackTcpRow)[(0#usize : Usize).val]? = some serverSynRcvd := by cases extra <;> rfl
       rw [hGet0S]
       have hStep0 :
           (do
-            let (ok_, out1) ← output.Conn.write bRef bMut eRef eMut serverSeated synAckBuilt out
+            let (ok_, out1) ← output.Conn.write bRef bMut eRef eMut serverSynRcvd synAckBuilt out
             if ok_ = true then
-              let i ← if (0#u64 : U64) > serverSeated.now then ok 0#u64 else ok serverSeated.now
-              let conn1 ← output.Conn.sent bRef bMut eRef eMut { serverSeated with now := i } synAckBuilt 0#u64
-              ok (({ slice := (loopbackSynTable serverSeated clientRow extra).slice.set_opt 0#usize (some conn1) } : alloc.vec.Vec LoopbackTcpRow), out1)
+              let i ← if (0#u64 : U64) > serverSynRcvd.now then ok 0#u64 else ok serverSynRcvd.now
+              let conn1 ← output.Conn.sent bRef bMut eRef eMut { serverSynRcvd with now := i } synAckBuilt 0#u64
+              ok (({ slice := (loopbackSynTable serverSynRcvd clientRow extra).slice.set_opt 0#usize (some conn1) } : alloc.vec.Vec LoopbackTcpRow), out1)
             else
-              ok (({ slice := (loopbackSynTable serverSeated clientRow extra).slice.set_opt 0#usize (some serverSeated) } : alloc.vec.Vec LoopbackTcpRow), out1)) =
+              ok (({ slice := (loopbackSynTable serverSynRcvd clientRow extra).slice.set_opt 0#usize (some serverSynRcvd) } : alloc.vec.Vec LoopbackTcpRow), out1)) =
           ok (loopbackSynTable serverAfter clientRow extra, sealed) := by
         apply thenOk2 hWrite
         rw [ite_eq_left rfl]
-        apply thenOk (a := serverSeated.now) (by rw [ite_eq_right (by rw [hSeatedEq, hR.now]; decide)])
-        have hRowEta : ({ serverSeated with now := serverSeated.now } : LoopbackTcpRow) = serverSeated := rfl
+        apply thenOk (a := serverSynRcvd.now) (by rw [ite_eq_right (by rw [hR.now]; decide)])
+        have hRowEta : ({ serverSynRcvd with now := serverSynRcvd.now } : LoopbackTcpRow) = serverSynRcvd := rfl
         rw [hRowEta]
         apply thenOk hSent
         cases extra <;> rfl
@@ -684,7 +661,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
     unfold serverAfter TcpEffect.sentFinalRow; split <;> exact hWake1000
   have hAfterTwEq : serverAfter.incarnation.tw_at_far = false := by
     unfold serverAfter TcpEffect.sentFinalRow
-    split <;> (change serverSeated.incarnation.tw_at_far = false; rw [hSeatedEq]; exact hR.twAtFar)
+    split <;> (change serverSynRcvd.incarnation.tw_at_far = false; exact hR.twAtFar)
   have hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter) := by
     have hQ0 : Tcp.offer vecTcpMemory hostAfter 0#usize 0#u64 = ok (none, hostAfter) :=
@@ -707,54 +684,42 @@ theorem bare_ip_loopback_native_syn_ack_tx
           hostOwed hostDeferred rfl closed owes wake hQ0 hQ1
     exact thenOk2 hChoose rfl
   refine ⟨{
-    srvIss32, srvIss64, srvNext64, cliAck32, serverSeated, serverAfter, hostPrep, hostAfter, synAckBuilt,
+    srvIss32, srvIss64, srvNext64, cliAck32, serverAfter, hostPrep, hostAfter, synAckBuilt,
     srvIssVal := hIssVal, srvNextVal := hNextVal, cliAckWire := hCliAckWire, cliAckVal := hCliAckVal,
     prepareSynAck := hPrep, hostPrepEq := rfl, emitSynAck := hEmit, hostAfterEq := rfl,
-    afterState := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSeated.incarnation.state = _; rw [hSeatedEq]; exact hR.state),
-    afterEnds := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSeated.incarnation.ends = _; rw [hSeatedEq]; exact hR.ends),
-    afterIss := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSeated.incarnation.send.iss = _; rw [hSeatedEq]),
-    afterUna := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSeated.incarnation.send.una = _; rw [hSeatedEq]),
+    afterState := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSynRcvd.incarnation.state = _; exact hR.state),
+    afterEnds := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSynRcvd.incarnation.ends = _; exact hR.ends),
+    afterIss := by unfold serverAfter TcpEffect.sentFinalRow; split <;> rfl,
+    afterUna := by unfold serverAfter TcpEffect.sentFinalRow; split <;> exact hR.sendUna,
     afterNext := by
       have hGtN : srvNext64 > self4.incarnation.send.next := by
-        change srvNext64 > serverSeated.incarnation.send.next; rw [hSeatedEq]; exact hNextGt
+        change srvNext64 > serverSynRcvd.incarnation.send.next; rw [hR.sendNext]; exact hNextGt
       unfold serverAfter TcpEffect.sentFinalRow
       split <;>
         (change TcpEffect.sentNextSeq self4 synAckPlan srvNext64 = srvNext64
          unfold TcpEffect.sentNextSeq; simp [synAckPlan, hNextNe, hGtN]),
     afterMax := by
       have hGtM : srvNext64 > self4.incarnation.send.max := by
-        change srvNext64 > serverSeated.incarnation.send.max; rw [hSeatedEq]; exact hNextGt
+        change srvNext64 > serverSynRcvd.incarnation.send.max; rw [hR.sendMax]; exact hNextGt
       unfold serverAfter TcpEffect.sentFinalRow
       split <;>
         (change TcpEffect.sentMaxSeq self4 srvNext64 = srvNext64
          unfold TcpEffect.sentMaxSeq; simp [hGtM]),
-    afterRecvNext := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSeated.incarnation.recv.next = _; rw [hSeatedEq]; exact hR.recvNext),
-    afterRecvEdge := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSeated.incarnation.recv.edge = _; rw [hSeatedEq]; exact hR.recvEdge),
+    afterRecvNext := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSynRcvd.incarnation.recv.next = _; exact hR.recvNext),
+    afterRecvEdge := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSynRcvd.incarnation.recv.edge = _; exact hR.recvEdge),
     afterOwes := hAfterOwes,
     afterWake := hAfterWakeEq,
     afterTwAtFar := hAfterTwEq,
-    afterReset := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSeated.reset = _; rw [hSeatedEq]; exact hR.reset),
-    afterReportsPending := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSeated.reports.pending = _; rw [hSeatedEq]; exact hR.reportsPending),
+    afterReset := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSynRcvd.reset = _; exact hR.reset),
+    afterReportsPending := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSynRcvd.reports.pending = _; exact hR.reportsPending),
     afterReports := by
       unfold serverAfter TcpEffect.sentFinalRow
-      split <;> (change serverSeated.reports = _; rw [hSeatedEq])
+      split <;> rfl
     prepareQuiet := hPrepQuiet }, ?_⟩
-  have seatedTx : TcpLayerTopInv.coldTx serverSeated = TcpLayerTopInv.coldTx serverSynRcvd := by
-    rw [hSeatedEq]
-    simp [TcpLayerTopInv.coldTx, conn.Conn.tos, conn.Conn.hop_limit, conn.Conn.ecn,
-      conn.Conn.agreed, conn.Conn.send_cold, conn.Conn.congestion, conn.Conn.state, conn.Conn.send,
-      hR.urgentActive]
-  have seatedRx : TcpLayerTopInv.coldRx serverSeated = TcpLayerTopInv.coldRx serverSynRcvd := by
-    rw [hSeatedEq]
-    simp [TcpLayerTopInv.coldRx, conn.Conn.send_cold, conn.Conn.congestion, conn.Conn.retrans,
-      conn.Conn.ecn, conn.Conn.agreed, conn.Conn.recv_cold, hR.urgentActive]
-  have seatedR1 : serverSeated.incarnation.retrans.r1_advised = false := by
-    rw [hSeatedEq]
-    exact hR.r1Clear
   have sentR1 : self9.incarnation.retrans.r1_advised = false :=
-    loopback_syn_ack_arm_r1_clear serverSeated self5Pre synAckPlan srvNext64
-      (by change serverSeated.incarnation.send.max = serverSeated.incarnation.send.una; rw [hSeatedEq])
-      (bne_iff_ne.mpr hNextNe) hRetFar seatedR1
+    loopback_syn_ack_arm_r1_clear serverSynRcvd self5Pre synAckPlan srvNext64
+      (hR.sendMax.trans hR.sendUna.symm)
+      (bne_iff_ne.mpr hNextNe) hRetFar hR.r1Clear
   have hFinal : serverAfter = { self9 with owes := false } := by
     simp [serverAfter, TcpEffect.sentFinalRow, hClr]
   change BareIpLoopbackServerSynAckFields serverSynRcvd serverAfter srvNext64 ∧
@@ -768,13 +733,12 @@ theorem bare_ip_loopback_native_syn_ack_tx
       idle := ?_
       earlyLen := ?_
       lastKeepAlive := ?_
-      mask := by change serverSeated.incarnation.cold_mask = _; rw [hSeatedEq]
-      nativeColdTx := seatedTx
+      mask := rfl
+      nativeColdTx := rfl
       nativeColdRx := by
-        rw [← seatedRx]
         simp only [TcpLayerTopInv.coldRx]
         congr 5
-        exact sentR1.trans seatedR1.symm
+        exact sentR1.trans hR.r1Clear.symm
       stamps := ?_
       sendShift := ?_
       sendWindow := ?_
@@ -786,7 +750,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
       txMaxLen := ?_
       recvBufStorage := ?_
       recvBufLen := ?_
-      recvFin := by change serverSeated.incarnation.recv.fin = _; rw [hSeatedEq]; exact hR.recvFin
+      recvFin := by change serverSynRcvd.incarnation.recv.fin = _; exact hR.recvFin
       recvEdgeOffset := ?_
       sacked := ?_
       flight := ?_
@@ -794,9 +758,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
       rttConfig := ?_
       rttConfigDefault := ?_
       rttInitial := ?_
-      karn := by
-        change { serverSeated.incarnation.karn with seq := srvNext64, sent_at := 0#u64, active := true } = _
-        rw [hSeatedEq]
+      karn := rfl
       retransmit := hRet1000
       timers := ?_
       sendBufLen := ?_
@@ -810,57 +772,52 @@ theorem bare_ip_loopback_native_syn_ack_tx
       sendMss := ?_
       reset := ?_
       cwnd := by
-        have noRewind : ¬ synAckPlan.seq < serverSeated.incarnation.send.max := by
-          change ¬ srvIss64 < serverSeated.incarnation.send.max
-          rw [hSeatedEq]
+        have noRewind : ¬ synAckPlan.seq < serverSynRcvd.incarnation.send.max := by
+          change ¬ srvIss64 < serverSynRcvd.incarnation.send.max
+          rw [hR.sendMax]
           exact lt_irrefl _
         change (TcpEffect.sentSynAckFields _ synAckPlan.seq _).1.val = 4380
         unfold TcpEffect.sentSynAckFields
         rw [ite_eq_right (fun h => noRewind h.1)]
-        change serverSeated.incarnation.congestion.cwnd.val = _
-        rw [hSeatedEq]
+        change serverSynRcvd.incarnation.congestion.cwnd.val = _
         exact hR.cwnd
       sendBufStorage := by
-        change serverSeated.send_buffer.storage = _
-        rw [hSeatedEq]
+        change serverSynRcvd.send_buffer.storage = _
         exact hR.sendBufStorage
       iwSentZero := by
-        change serverSeated.incarnation.send_cold.iw_sent = _
-        rw [hSeatedSC]
+        change serverSynRcvd.incarnation.send_cold.iw_sent = _
         exact hR.iwSentZero }
-    · change serverSeated.generation = _; rw [hSeatedEq]; exact hR.generation
-    · change serverSeated.orphaned = _; rw [hSeatedEq]; exact hR.owned
-    · change serverSeated.now = _; rw [hSeatedEq]; exact hR.now
-    · change serverSeated.incarnation.idle = _; rw [hSeatedEq]; exact hR.idle
-    · change serverSeated.early.len = _; rw [hSeatedEq]
-    · change serverSeated.incarnation.last_keep_alive = _; rw [hSeatedEq]
-    · change serverSeated.incarnation.agreed.stamps = _; rw [hSeatedEq]; exact hR.stamps
-    · change serverSeated.incarnation.agreed.send_shift = _; rw [hSeatedEq]; exact hR.sendShift
-    · change serverSeated.incarnation.send.window = _; rw [hSeatedEq]; exact hR.sendWindow
-    · change serverSeated.incarnation.send.fin = _; rw [hSeatedEq]; exact hR.sendFin
-    · change serverSeated.send_buffer = _; rw [hSeatedEq]
-    · change serverSeated.recv_buffer = _; rw [hSeatedEq]
-    · change serverSeated.recv_buffer.start = _; rw [hSeatedEq]; exact hR.recvBufStart
-    · change ∃ pc, fictionet_proto_tcp.segment.pseudo_const serverSeated.incarnation.ends.network =
-          ok pc ∧ serverSeated.incarnation.tx_base_sum.val =
-            pc.val + serverSeated.incarnation.ends.local_port.val + serverSeated.incarnation.ends.remote_port.val
-      rw [hSeatedEq]
+    · change serverSynRcvd.generation = _; exact hR.generation
+    · change serverSynRcvd.orphaned = _; exact hR.owned
+    · change serverSynRcvd.now = _; exact hR.now
+    · change serverSynRcvd.incarnation.idle = _; exact hR.idle
+    · rfl
+    · rfl
+    · change serverSynRcvd.incarnation.agreed.stamps = _; exact hR.stamps
+    · change serverSynRcvd.incarnation.agreed.send_shift = _; exact hR.sendShift
+    · change serverSynRcvd.incarnation.send.window = _; exact hR.sendWindow
+    · change serverSynRcvd.incarnation.send.fin = _; exact hR.sendFin
+    · rfl
+    · rfl
+    · change serverSynRcvd.recv_buffer.start = _; exact hR.recvBufStart
+    · change ∃ pc, fictionet_proto_tcp.segment.pseudo_const serverSynRcvd.incarnation.ends.network =
+          ok pc ∧ serverSynRcvd.incarnation.tx_base_sum.val =
+            pc.val + serverSynRcvd.incarnation.ends.local_port.val + serverSynRcvd.incarnation.ends.remote_port.val
       exact hR.txBaseSum
-    · change fictionet_proto_tcp.segment.max_segment_len serverSeated.incarnation.ends.network =
-        ok serverSeated.incarnation.tx_max_len
-      rw [hSeatedEq]
+    · change fictionet_proto_tcp.segment.max_segment_len serverSynRcvd.incarnation.ends.network =
+        ok serverSynRcvd.incarnation.tx_max_len
       exact hR.txMaxLen
-    · change serverSeated.recv_buffer.storage = _; rw [hSeatedEq]; exact hR.recvBufStorage
-    · change serverSeated.recv_buffer.len = _; rw [hSeatedEq]; exact hR.recvBufLen
-    · change serverSeated.incarnation.recv.edge.val = serverSeated.incarnation.recv.next.val + 8192
-      rw [hSeatedEq, hR.recvEdge, hR.recvNext]
+    · change serverSynRcvd.recv_buffer.storage = _; exact hR.recvBufStorage
+    · change serverSynRcvd.recv_buffer.len = _; exact hR.recvBufLen
+    · change serverSynRcvd.incarnation.recv.edge.val = serverSynRcvd.incarnation.recv.next.val + 8192
+      rw [hR.recvEdge, hR.recvNext]
       exact hCliEdge
-    · change serverSeated.sacked = _; rw [hSeatedEq]
-    · change serverSeated.flight = _; rw [hSeatedEq]
-    · change serverSeated.incarnation.rtt = _; rw [hSeatedEq]
-    · change serverSeated.incarnation.rtt_config = _; rw [hSeatedEq]
-    · change serverSeated.incarnation.rtt_config = _; rw [hSeatedEq]; exact hR.rttConfigDefault
-    · change serverSeated.incarnation.rtt.rto = _; rw [hSeatedEq]; exact hR.rttRto
+    · rfl
+    · rfl
+    · rfl
+    · rfl
+    · change serverSynRcvd.incarnation.rtt_config = _; exact hR.rttConfigDefault
+    · change serverSynRcvd.incarnation.rtt.rto = _; exact hR.rttRto
     · have adjusted : self9.incarnation.timers =
           { conn.Timers.NONE with retransmit := 1000#u64, wake := 1000#u64 } := by
         change conn.Timers.mk self8.incarnation.timers.retransmit self8.incarnation.timers.persist
@@ -869,40 +826,37 @@ theorem bare_ip_loopback_native_syn_ack_tx
         rw [hRet1000, hPersFar, hTwFar, hAckFar, hIdleFar, hWake1000]
         simp [conn.Timers.NONE, seq.FAR]
       exact adjusted
-    · change serverSeated.send_buffer.len = _; rw [hSeatedEq]; exact hR.sendBufLen
-    · change serverSeated.flight.retry_end = _; rw [hSeatedEq]; exact hR.flightRetryEnd
-    · change serverSeated.incarnation.congestion.recovery = _; rw [hSeatedEq]; exact hR.recovery
-    · change serverSeated.incarnation.resend = _; rw [hSeatedEq]; exact hR.resend
-    · change serverSeated.incarnation.keep_alive_owed = _; rw [hSeatedEq]; exact hR.keepAliveOwed
-    · change serverSeated.incarnation.agreed.receive_shift = _; rw [hSeatedEq]; exact hR.receiveShift
-    · change serverSeated.incarnation.agreed.send_mss = _; rw [hSeatedEq]; exact hR.sendMss
-    · change serverSeated.reset = _; rw [hSeatedEq]; exact hR.reset
+    · change serverSynRcvd.send_buffer.len = _; exact hR.sendBufLen
+    · change serverSynRcvd.flight.retry_end = _; exact hR.flightRetryEnd
+    · change serverSynRcvd.incarnation.congestion.recovery = _; exact hR.recovery
+    · change serverSynRcvd.incarnation.resend = _; exact hR.resend
+    · change serverSynRcvd.incarnation.keep_alive_owed = _; exact hR.keepAliveOwed
+    · change serverSynRcvd.incarnation.agreed.receive_shift = _; exact hR.receiveShift
+    · change serverSynRcvd.incarnation.agreed.send_mss = _; exact hR.sendMss
+    · change serverSynRcvd.reset = _; exact hR.reset
   · intro input
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-    · change RingWf (bufLaw vecTcpStorageLaws) serverSeated.send_buffer
-      rw [hSeatedEq]; exact input.ring
+    · change RingWf (bufLaw vecTcpStorageLaws) serverSynRcvd.send_buffer
+      exact input.ring
     · unfold RowFlightWf
-      change FlightWf (runsLaw vecTcpStorageLaws) serverSeated.flight _ _ _ _
-      have hFlight : serverSeated.flight = serverSynRcvd.flight := by rw [hSeatedEq]
-      rw [hFlight]
+      change FlightWf (runsLaw vecTcpStorageLaws) serverSynRcvd.flight _ _ _ _
       exact input.flight _ _ _ _
-    · change TcpLayerSackInv.RunsInv (runsLaw vecTcpStorageLaws) serverSeated.sacked _ _
-      have hSacked : serverSeated.sacked = serverSynRcvd.sacked := by rw [hSeatedEq]
-      rw [hSacked]
+    · change TcpLayerSackInv.RunsInv (runsLaw vecTcpStorageLaws) serverSynRcvd.sacked _ _
       exact input.sacked _ _
     · refine ⟨?_, ?_, ?_⟩
-      · change serverSeated.incarnation.congestion.mss.val ≤ 65535
-        rw [hSeatedEq]; exact input.congestionMss
-      · change seq.CYCLE.val ≤ serverSeated.incarnation.congestion.recover.val
-        rw [hSeatedEq]; exact hIssLo
-      · change serverSeated.incarnation.congestion.recover.val < seq.LIMIT.val
-        rw [hSeatedEq]
-        change srvIss64.val < seq.LIMIT.val
-        omega
-    · change (RttProofs.config serverSeated.incarnation.rtt_config).Valid
-      rw [hSeatedEq]; exact input.rttConfig
-    · change (RttProofs.tcp serverSeated.incarnation.rtt).Bounded
-      rw [hSeatedEq]; exact input.rtt
+      · change serverSynRcvd.incarnation.congestion.mss.val ≤ 65535
+        exact input.congestionMss
+      · change seq.CYCLE.val ≤ serverSynRcvd.incarnation.congestion.recover.val
+        rw [hR.recover, hIssVal]
+        exact Nat.le_add_right _ _
+      · change serverSynRcvd.incarnation.congestion.recover.val < seq.LIMIT.val
+        rw [hR.recover, hIssVal, seq.LIMIT_val, seq.CYCLE_val]
+        have := srvIss32.hBounds
+        scalar_tac
+    · change (RttProofs.config serverSynRcvd.incarnation.rtt_config).Valid
+      exact input.rttConfig
+    · change (RttProofs.tcp serverSynRcvd.incarnation.rtt).Bounded
+      exact input.rtt
 
 theorem bare_ip_loopback_tcp_syn_ack_tx_with_storage
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
@@ -927,7 +881,7 @@ theorem bare_ip_loopback_tcp_syn_ack_tx_with_storage
     (by rw [synTx.hostAfterEq]; rfl) (by rw [synTx.hostAfterEq]; exact opened.hostKey)
     synTx.afterWake synTx.afterOwes (by intro spare impossible; cases impossible)
     serverSynRcvd cliIss64 cliNext64 cliEdge64 hCliIss hCliNext hCliEdge hR
-  exact ⟨⟨tx.srvIss32, tx.srvIss64, tx.srvNext64, tx.cliAck32, tx.serverSeated, tx.serverAfter,
+  exact ⟨⟨tx.srvIss32, tx.srvIss64, tx.srvNext64, tx.cliAck32, tx.serverAfter,
     tx.hostPrep, tx.hostAfter, tx.synAckBuilt, tx.srvIssVal, tx.srvNextVal, tx.cliAckWire, tx.cliAckVal,
     tx.prepareSynAck, tx.hostPrepEq, tx.emitSynAck, tx.hostAfterEq, tx.afterState, tx.afterEnds,
     tx.afterIss, tx.afterUna, tx.afterNext, tx.afterMax, tx.afterRecvNext, tx.afterRecvEdge,

@@ -73,7 +73,7 @@ theorem arrive_stash {h : Tcp M Bf Rn Rw Ow} {m : U32} {at1 : Usize}
       t = stash m t0 := by
   cases run with
   | vacant slot => exact ⟨_, .vacant slot, rfl⟩
-  | @live row row1 row2 back reply tos hop tsVal owed slot arrived finish fields owe =>
+  | @live row row1 row2 back reply tos hop tsVal owed slot arrived settle fields owe =>
     have key : ((if row2.reports.pending
         then { stash m h with rows := back (some row2), reports_owed := true }
         else { stash m h with rows := back (some row2) }) : Tcp M Bf Rn Rw Ow) =
@@ -83,7 +83,7 @@ theorem arrive_stash {h : Tcp M Bf Rn Rw Ow} {m : U32} {at1 : Usize}
       split <;> rfl
     rw [key] at owe
     obtain ⟨t0, owe0, e0⟩ := owe_stash mem owe
-    refine ⟨t0, .live slot ?_ finish fields owe0, e0⟩
+    refine ⟨t0, .live slot ?_ settle fields owe0, e0⟩
     rw [arrive_row_with_mtu_noSyn _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ mtu' mtu noSyn]
     exact arrived
 

@@ -27,8 +27,8 @@ use std::collections::BTreeMap;
 use common::*;
 use fictionet_core::layer::Layer;
 use fictionet_layer_tcp::{
-    Algorithm, Bound, CYCLE, Ecn, Ends, FAR, Fin, Incarnation, Isn, KeepAlive, Recovery, Sack,
-    Stamps, State, Syns, lift_seq, wire,
+    Algorithm, Bound, CYCLE, Ecn, Ends, FAR, Fin, Incarnation, KeepAlive, Recovery, Sack, Stamps,
+    State, Syns, lift_seq, wire,
 };
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
 
@@ -511,14 +511,11 @@ impl Episode {
                 rep.fail("iss_guard", v);
             }
         }
-        // Round 21 (SeatReads): a row whose ISS is still to be chosen
-        // (SYN-SENT / SYN-RECEIVED, SND.MAX = ISS, isn Due) has a window
+        // Round 21 (SeatReads): a row whose first SYN is still to go
+        // (SYN-SENT / SYN-RECEIVED, SND.MAX = ISS) has a window
         // above one SMSS: the initial window (connect, accept_syn), lowered
         // only by lowered_before_data or an SMSS-only PMTU drop.
-        if matches!(r.state, State::SynSent | State::SynReceived)
-            && r.send.max == r.send.iss
-            && matches!(r.isn, Isn::Due)
-        {
+        if matches!(r.state, State::SynSent | State::SynReceived) && r.send.max == r.send.iss {
             rep.reach("seat_cwnd");
             rep.reach(match r.state {
                 State::SynSent => "seat_cwnd/SynSent",
@@ -528,7 +525,7 @@ impl Episode {
                 let v = self.violation(
                     i,
                     format!(
-                        "{:?} unseated: cwnd {} <= mss {}",
+                        "{:?} SYN unsent: cwnd {} <= mss {}",
                         r.state, r.congestion.cwnd, r.congestion.mss
                     ),
                 );
@@ -1632,10 +1629,10 @@ fn iss_rows_hold_free_and_guarded() {
     }
 }
 
-/// Round 21 (SeatReads): SMSS < cwnd on every row whose ISS is still to
-/// be chosen, SYN-SENT and SYN-RECEIVED.
+/// Round 21 (SeatReads): SMSS < cwnd on every row whose first SYN is still
+/// to go, SYN-SENT and SYN-RECEIVED.
 #[test]
-fn unseated_rows_cwnd_above_smss() {
+fn syn_unsent_rows_cwnd_above_smss() {
     let rep = search();
     holds(&rep, "seat_cwnd");
     for st in ["seat_cwnd/SynSent", "seat_cwnd/SynReceived"] {
@@ -2319,13 +2316,13 @@ fn syn_sent_timeout_keeps_cwnd_at_most_smss() {
     assert!(timeout_seen > 0);
 }
 
-/// seat_cwnd, targeted: a row whose ISS is still to be chosen, opened by
+/// seat_cwnd, targeted: a row whose first SYN is still to go, opened by
 /// connect (SYN-SENT) or by accept_syn (SYN-RECEIVED, peer MSS 1, 12, 536,
 /// 1460, none), Reno or CUBIC, ECN and Timestamps on or off, takes an ICMP
 /// Packet Too Big quoting ISS (MTU 1280, 576, 296, 68) before its SYN
 /// leaves: SMSS < cwnd before and after.
 #[test]
-fn unseated_rows_cwnd_above_smss_targeted() {
+fn syn_unsent_rows_cwnd_above_smss_targeted() {
     use fictionet_interface_datagrams::IcmpMessage;
     let too_big = |mtu: u16| {
         let m = mtu.to_be_bytes();
@@ -2337,10 +2334,8 @@ fn unseated_rows_cwnd_above_smss_targeted() {
     };
     let check = |r: &Incarnation, what: &str| {
         assert!(
-            matches!(r.state, State::SynSent | State::SynReceived)
-                && r.send.max == r.send.iss
-                && matches!(r.isn, Isn::Due),
-            "{what}: row not unseated ({:?})",
+            matches!(r.state, State::SynSent | State::SynReceived) && r.send.max == r.send.iss,
+            "{what}: the SYN has gone ({:?})",
             r.state
         );
         assert!(

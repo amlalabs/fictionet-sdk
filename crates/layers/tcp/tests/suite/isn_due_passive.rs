@@ -1,7 +1,8 @@
 //! Witness for `RowReads.isn_due_passive`: a row whose ISS is still to be
-//! chosen (`isn = Due`) has taken no peer SYN in SYN-SENT. `start_sending`
-//! (connect, and the passive open of `accept_syn`) sets `Due`; a peer SYN
-//! that reaches a SYN-SENT row before its SYN left seats the ISS first
+//! chosen (`isn = Due`) has taken no peer SYN. `start_sending` (connect, and
+//! the passive open of `accept_syn`) sets `Due`; the arrival of a SYN on a
+//! LISTEN row chooses the ISS before it ends (RFC 9293 section 3.10.7.2); a
+//! peer SYN that reaches a SYN-SENT row before its SYN left seats the ISS first
 //! (lib.rs `seat_syn_iss` before `arrive_syn_sent`), so a crossing row is
 //! never `Due`. A SYN,ACK at SND.MAX = ISS is answered with a reset and is
 //! not taken, so the row stays SYN-SENT with no peer SYN.
@@ -81,9 +82,9 @@ fn syn_ack_before_our_syn_is_not_taken() {
 }
 
 /// The passive open: a LISTEN row takes the SYN (`accept_syn`), and its
-/// SYN,ACK has not gone: `isn = Due`, the only peer SYN passive.
+/// SYN,ACK has not gone: its ISS is chosen, and the SYN,ACK carries it.
 #[test]
-fn passive_open_is_due_with_a_passive_syn() {
+fn passive_open_seats_when_the_syn_is_taken() {
     let mut a = made(65536, 8);
     let mut b = made(65536, 9);
     b.listen(0, 80, Bound::Any).unwrap();
@@ -93,10 +94,12 @@ fn passive_open_is_due_with_a_passive_syn() {
     let _ = b.take(&A_TO_B, &from_a[0], Syns::Taken, 3);
     let r = b.rows[0].incarnation;
     assert_eq!(r.state, State::SynReceived);
-    assert_eq!(r.isn, Isn::Due, "accept_syn leaves the ISS to the SYN,ACK");
+    assert_eq!(r.isn, Isn::Seated, "the arrival of the SYN seats the ISS");
+    assert_eq!(r.send.max, r.send.iss, "nothing of ours sent yet");
+    let chosen = r.send.iss;
     let from_b = drain(&mut b, 4);
     assert!(!from_b.is_empty());
     let r = b.rows[0].incarnation;
-    assert_eq!(r.isn, Isn::Seated, "the SYN,ACK seats the ISS");
+    assert_eq!(r.send.iss, chosen, "the SYN,ACK carries the ISS chosen");
     assert!(r.send.iss < r.send.max);
 }
