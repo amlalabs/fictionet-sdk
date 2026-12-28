@@ -1,4 +1,4 @@
-import NetProofs.Lemmas.Calls.Refused
+import NetProofs.Acceptance.SocketCalls
 import StackProofs.Effect.SocketViewCalls
 
 /-! # What a view of a listener does
@@ -23,7 +23,7 @@ variable {p : PublicProfile} {L T : Type} (handle : core.ops.deref.Deref L TcpLi
 theorem listener_view_status_eq (named : handle.deref view.handle = ok listener) (lent : read.deref view.table = ok table) :
     fictionet_net.net.view.Listener.status p.tcp handle read view = match listener.listening.row with
       | none => ok (.Ok none)
-      | some h => showing (sockets.tcp.TcpSockets.status p.tcp table h) (told dead some) := by
+      | some h => showing (sockets.tcp.TcpSockets.status p.tcp table h) (told some) := by
   simp only [fictionet_net.net.view.Listener.status, named, Std.bind_ok]
   cases listener.listening.row with
   | none => rfl
@@ -31,7 +31,7 @@ theorem listener_view_status_eq (named : handle.deref view.handle = ok listener)
     simp only [lent, Std.bind_ok, showing]
     congr 1
     funext given
-    cases given <;> simp [core.result.Result.Insts.CoreOpsTry.branch, told, from_dead_eq,
+    cases given <;> simp [core.result.Result.Insts.CoreOpsTry.branch, told,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- `Listener::is_listening` reads the state of that status. -/
@@ -39,7 +39,7 @@ theorem listener_view_is_listening_eq (named : handle.deref view.handle = ok lis
     (lent : read.deref view.table = ok table) :
     fictionet_net.net.view.Listener.is_listening p.tcp handle read view = match listener.listening.row with
       | none => ok (.Ok false)
-      | some h => showing (sockets.tcp.TcpSockets.status p.tcp table h) (told dead (takes ·.state)) := by
+      | some h => showing (sockets.tcp.TcpSockets.status p.tcp table h) (told (takes ·.state)) := by
   simp only [fictionet_net.net.view.Listener.is_listening, listener_view_status_eq handle read named lent]
   cases listener.listening.row with
   | none => simp [core.result.Result.Insts.CoreOpsTry.branch, core.option.Option.is_some_and]
@@ -61,7 +61,7 @@ theorem listener_view_options_eq (named : handle.deref view.handle = ok listener
     (lent : read.deref view.table = ok table) :
     fictionet_net.net.view.Listener.options p.tcp handle read view = match listener.listening.row with
       | none => ok (.Ok listener.listening.options)
-      | some h => showing (sockets.tcp.TcpSockets.options p.tcp table h) (told dead fun _ => listener.listening.options) := by
+      | some h => showing (sockets.tcp.TcpSockets.options p.tcp table h) (told fun _ => listener.listening.options) := by
   simp only [fictionet_net.net.view.Listener.options, named, Std.bind_ok]
   cases listener.listening.row with
   | none => rfl
@@ -69,7 +69,7 @@ theorem listener_view_options_eq (named : handle.deref view.handle = ok listener
     simp only [lent, Std.bind_ok, showing]
     congr 1
     funext given
-    cases given <;> simp [core.result.Result.Insts.CoreOpsTry.branch, told, from_dead_eq,
+    cases given <;> simp [core.result.Result.Insts.CoreOpsTry.branch, told,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 end
@@ -84,7 +84,7 @@ theorem listener_view_set_options_eq {p : PublicProfile} (listener : TcpListener
           else ok (.Ok (), { handle := { listening := { listener.listening with options } }, table })
       | some h => (do
         let r ← sockets.tcp.TcpSockets.set_options p.tcp table h options
-        ok (told tcpOptionRefused id r.1, {
+        ok (r.1, {
           handle := match r.1 with
             | .Ok _ => { listening := { listener.listening with options } }
             | .Err _ => listener
@@ -106,7 +106,7 @@ theorem listener_view_set_options_eq {p : PublicProfile} (listener : TcpListener
     simp only [Std.uncurry, id]
     congr 1
     funext ⟨given, _⟩
-    cases given <;> simp [core.result.Result.Insts.CoreOpsTry.branch, told, from_tcp_options_error_eq, row,
+    cases given <;> simp [core.result.Result.Insts.CoreOpsTry.branch, row,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 end NetAccept

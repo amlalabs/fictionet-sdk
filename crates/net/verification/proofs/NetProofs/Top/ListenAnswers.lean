@@ -31,8 +31,8 @@ private theorem no_tcp {p : PublicProfile} {n left : NetOf p} {h : sockets.TcpHa
   exact opened.names.tag (tag.symm.trans zero)
 
 /-- "Passive open": the handle is new, and it names a socket in LISTEN on the endpoint the program named. -/
-theorem listen_with_listens {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
-    {named : LocalEnd} {listener : TcpListener} {options : TcpOptions} (reached : Reached n)
+theorem listen_with_listens {p : PublicProfile} {T : Type} {into : core.convert.Into T ListenEnd} {n left : NetOf p} {at_ : T}
+    {named : ListenEnd} {listener : TcpListener} {options : TcpOptions} (reached : Reached n)
     (converted : into.into at_ = ok named)
     (ran : nativeOpens.listenWith p into n at_ options = ok (.Ok listener, left)) :
     named.port ≠ 0#u16 ∧ ¬ NoHops options ∧ listener.listening.local = named ∧

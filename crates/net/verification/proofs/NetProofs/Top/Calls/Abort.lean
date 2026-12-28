@@ -1,4 +1,4 @@
-import NetProofs.Lemmas.Calls.Refused
+import NetProofs.Acceptance.SocketCalls
 
 /-! # `Net::abort` is the stack's removal of the socket's row -/
 
@@ -14,13 +14,12 @@ theorem abort_stream_eq {p : PublicProfile} (n : NetOf p) (stream : TcpStream) :
     fictionet_net.net.Net.abort p.tcp p.udp
         fictionet_net.net.handles.TcpStream.Insts.Fictionet_netNetHandlesTcpSocket n stream = (do
       let r ← sockets.SocketSet.remove_tcp p.tcp p.udp n.sockets stream.h
-      ok (gives stream dead () r.1, { n with sockets := r.2 })) := by
+      ok (gives stream () r.1, { n with sockets := r.2 })) := by
   simp only [fictionet_net.net.Net.abort,
-    fictionet_net.net.handles.TcpStream.Insts.Fictionet_netNetHandlesPrivateReset.reset, Std.bind_assoc]
+    fictionet_net.net.handles.TcpStream.Insts.Fictionet_netNetHandlesPrivateReset.reset]
   congr 1
   funext ⟨given, _⟩
-  cases given <;> simp [core.result.Result.Insts.CoreOpsTry.branch, gives, from_dead_eq,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, fictionet_net.net.error.SocketError.new]
+  cases given <;> simp [gives, fictionet_net.net.error.SocketError.new]
 
 /-- Aborting a listener does the same with its row, if it has one, and else nothing. -/
 theorem abort_listener_eq {p : PublicProfile} (n : NetOf p) (listener : TcpListener) :
@@ -30,17 +29,15 @@ theorem abort_listener_eq {p : PublicProfile} (n : NetOf p) (listener : TcpListe
       | none => ok (.Ok (), n)
       | some h => (do
         let r ← sockets.SocketSet.remove_tcp p.tcp p.udp n.sockets h
-        ok (gives listener dead () r.1, { n with sockets := r.2 })) := by
+        ok (gives listener () r.1, { n with sockets := r.2 })) := by
   simp only [fictionet_net.net.Net.abort,
     fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesPrivateReset.reset]
   cases listener.listening.row with
   | none => simp
   | some h =>
-    simp only [Std.bind_assoc]
+    dsimp only
     congr 1
     funext ⟨given, _⟩
-    cases given <;> simp [core.result.Result.Insts.CoreOpsTry.branch, gives, from_dead_eq,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      fictionet_net.net.error.SocketError.new]
+    cases given <;> simp [gives, fictionet_net.net.error.SocketError.new]
 
 end NetAccept

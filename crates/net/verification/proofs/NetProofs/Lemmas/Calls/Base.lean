@@ -35,9 +35,4 @@ abbrev one {p : PublicProfile} {before after : p.State} (call : PublicCall p bef
 def Leaves {p : PublicProfile} {before last : p.State} (_ : PublicTrace p before last) (after : p.State) : Prop :=
   last = after
 
-/-- Converting a full socket table error yields `Error.Full`. -/
-theorem error_from_full_eq (f : fictionet_stack.sockets.Full) :
-    fictionet_net.net.error.Error.Insts.CoreConvertFromFull.from f =
-      ok fictionet_net.net.error.Error.Full := rfl
-
 end NetCalls

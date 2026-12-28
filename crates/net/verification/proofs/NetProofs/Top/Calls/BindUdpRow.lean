@@ -16,7 +16,7 @@ namespace NetCalls
 
 /-- The socket `net.bind_udp_with(local, options)` answers, on any network public calls reach, holds the handle of
 a row that was not in use and that it names. -/
-theorem bind_udp_with_names {p : PublicProfile} {T : Type} {into : core.convert.Into T sockets.ListenEndpoint}
+theorem bind_udp_with_names {p : PublicProfile} {T : Type} {into : core.convert.Into T NetAccept.LocalEnd}
     {«local» : T} {n n' : NetOf p} {dev : p.D} {m : PublicModel p} {options : sockets.udp.UdpOptions}
     {socket : fictionet_net.net.handles.UdpSocket}
     (reached : PublicReached p (stateOf n dev) m)
@@ -29,7 +29,7 @@ theorem bind_udp_with_names {p : PublicProfile} {T : Type} {into : core.convert.
   have left : n'.sockets = last.sockets := by rw [← after]; rfl
   rw [left]
   cases made with
-  | taken h minted next added kept changed last asked =>
+  | taken h minted next added kept changed _ _ last asked =>
     cases took
     obtain ⟨entries, _, old, _, held⟩ := udp_row_held (udp_table_of reached) added
     obtain ⟨final, new, held⟩ := held.set_options (StackEffect.udp_view_set_options _ ▸ changed)
@@ -41,9 +41,9 @@ theorem bind_udp_with_names {p : PublicProfile} {T : Type} {into : core.convert.
 
 /-- A `net.bind_udp_with` refused by anything but `Full` leaves a row that was not in use free, its
 generation one higher. -/
-theorem bind_udp_with_refused {p : PublicProfile} {T : Type} {into : core.convert.Into T sockets.ListenEndpoint}
+theorem bind_udp_with_refused {p : PublicProfile} {T : Type} {into : core.convert.Into T NetAccept.LocalEnd}
     {«local» : T} {n n' : NetOf p} {dev : p.D} {m : PublicModel p} {options : sockets.udp.UdpOptions}
-    {e : fictionet_net.net.error.Error}
+    {e : NetAccept.BindError}
     (reached : PublicReached p (stateOf n dev) m)
     (ran : fictionet_net.net.Net.bind_udp_with p.tcp p.udp into n «local» options = ok (.Err e, n')) (row : e ≠ .Full) :
     ∃ h entries final old new, UdpRowTurned .Free n.sockets.udp n'.sockets.udp h entries final old new := by
@@ -62,7 +62,14 @@ theorem bind_udp_with_refused {p : PublicProfile} {T : Type} {into : core.conver
     obtain ⟨_, _, held⟩ := held.set_options (StackEffect.udp_view_set_options _ ▸ changed)
     obtain ⟨final, new, freed⟩ := held.removed (udp_table_of r3) minted remove
     exact ⟨h, entries, final, old, new, freed⟩
-  | refused h minted next added kept changed e' tried asked removed last remove =>
+  | noPort h minted next added kept changed _ removed last remove =>
+    obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp (.Ok h) next added) reached
+    obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options _ kept changed) r2
+    obtain ⟨entries, _, old, _, held⟩ := udp_row_held (udp_table_of reached) added
+    obtain ⟨_, _, held⟩ := held.set_options (StackEffect.udp_view_set_options _ ▸ changed)
+    obtain ⟨final, new, freed⟩ := held.removed (udp_table_of r3) minted remove
+    exact ⟨h, entries, final, old, new, freed⟩
+  | refused h minted next added kept changed _ _ e' tried asked removed last remove =>
     obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp (.Ok h) next added) reached
     obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options _ kept changed) r2
     obtain ⟨_, _, _, r4⟩ := public_call_steps (.bindUdp h minted _ _ tried asked) r3
@@ -72,9 +79,9 @@ theorem bind_udp_with_refused {p : PublicProfile} {T : Type} {into : core.conver
     exact ⟨h, entries, final, old, new, freed⟩
 
 /-- `net.bind_udp_with` does not answer `Full` while a row is free and has a generation left. -/
-theorem bind_udp_with_finds {p : PublicProfile} {T : Type} {into : core.convert.Into T sockets.ListenEndpoint}
+theorem bind_udp_with_finds {p : PublicProfile} {T : Type} {into : core.convert.Into T NetAccept.LocalEnd}
     {«local» : T} {n n' : NetOf p} {dev : p.D} {m : PublicModel p} {options : sockets.udp.UdpOptions}
-    {e : fictionet_net.net.error.Error}
+    {e : NetAccept.BindError}
     {entries : Slice sockets.UdpEntry} {r : U32} {free : sockets.UdpEntry}
     (reached : PublicReached p (stateOf n dev) m)
     (read : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref n.sockets.udp.entries = ok entries)
@@ -87,15 +94,15 @@ theorem bind_udp_with_finds {p : PublicProfile} {T : Type} {into : core.convert.
   cases made with
   | full next added => exact (add_udp_finds (udp_table_of reached) added read here state room rfl).elim
   | taken => cases refused
-  | refusedOptions _ _ _ _ e' => cases refused; cases e' <;> nofun
-  | refused _ _ _ _ _ _ e' => cases refused; cases e' <;> nofun
+  | refusedOptions | noPort => cases refused; nofun
+  | refused _ _ _ _ _ _ _ _ e' => cases refused; cases e' <;> nofun
 
 /-- The next `net.bind_udp_with` after a refused one is not refused by `Full`, if the row the first took
 has a generation left. -/
-theorem bind_udp_with_again {p : PublicProfile} {T S : Type} {into : core.convert.Into T sockets.ListenEndpoint}
-    {intoAgain : core.convert.Into S sockets.ListenEndpoint} {«local» : T} {again : S}
+theorem bind_udp_with_again {p : PublicProfile} {T S : Type} {into : core.convert.Into T NetAccept.LocalEnd}
+    {intoAgain : core.convert.Into S NetAccept.LocalEnd} {«local» : T} {again : S}
     {n n' n'' : NetOf p} {dev : p.D} {m : PublicModel p} {options optionsAgain : sockets.udp.UdpOptions}
-    {e e' : fictionet_net.net.error.Error}
+    {e e' : NetAccept.BindError}
     (reached : PublicReached p (stateOf n dev) m)
     (ran : fictionet_net.net.Net.bind_udp_with p.tcp p.udp into n «local» options = ok (.Err e, n')) (row : e ≠ .Full)
     (ranAgain : fictionet_net.net.Net.bind_udp_with p.tcp p.udp intoAgain n' again optionsAgain = ok (.Err e', n'')) :

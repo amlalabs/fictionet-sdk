@@ -1,9 +1,9 @@
-import NetProofs.Lemmas.Calls.Base
+import NetProofs.Acceptance.NetworkCalls
 
 /-! # The multicast groups and the neighbour a user names are the stack's calls -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open StackGlue.Poll
+open StackGlue.Poll NetAccept
 
 set_option autoImplicit false
 
@@ -30,44 +30,50 @@ theorem learn_neighbour4 {address : fictionet_net.core.net.ip_addr.Ipv4Addr} {li
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
   exact ⟨next, told, run, rfl⟩
 
-variable {A : Type} {addr : A} {group : addresses.Address} {answer : Bool}
+variable {A : Type} {addr : A} {group : addresses.Address}
   (into : core.convert.Into A addresses.Address)
 
 /-- `Net::join_multicast_group` is one `join_group4` or `join_group6` of the stack, by the address the
-caller's value converts to. The user gets the stack's answer. -/
-theorem join_multicast_group (named : into.into addr = ok group)
+caller's value converts to. The user hears
+whether the stack took the group. -/
+theorem join_multicast_group {answer : Refusable Unit GroupError} (named : into.into addr = ok group)
     (ran : fictionet_net.net.Net.join_multicast_group p.tcp p.udp into n addr = ok (answer, n')) :
-    ∃ next, match group with
-      | .V4 a => ∃ below, Leaves (before := stateOf n dev) (one (.joinGroup4 (bits4 a) answer next below)) (stateOf n' dev)
-      | .V6 a => ∃ below, Leaves (before := stateOf n dev) (one (.joinGroup6 (bits6 a) answer next below)) (stateOf n' dev) := by
+    ∃ taken next, answer = accepted taken ∧ match group with
+      | .V4 a => ∃ below, Leaves (before := stateOf n dev) (one (.joinGroup4 (bits4 a) taken next below)) (stateOf n' dev)
+      | .V6 a => ∃ below, Leaves (before := stateOf n dev) (one (.joinGroup6 (bits6 a) taken next below)) (stateOf n' dev) := by
   simp only [fictionet_net.net.Net.join_multicast_group, fictionet_net.iface.InterfaceOf.join_multicast_group, named, Std.bind_ok] at ran
-  obtain ⟨⟨_, _⟩, inner, rest⟩ := Counted.bind_ok_inv ran
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
+  obtain ⟨⟨taken, left⟩, inner, rest⟩ := Counted.bind_ok_inv ran
+  have done : answer = accepted taken ∧ n' = { n with iface := left } := by
+    cases taken <;> (obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest); exact ⟨rfl, rfl⟩)
+  obtain ⟨rfl, rfl⟩ := done
   cases group <;>
   · simp only [lift, Std.bind_ok] at inner
     obtain ⟨⟨_, next⟩, run, rest⟩ := Counted.bind_ok_inv inner
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-    exact ⟨next, run, rfl⟩
+    exact ⟨_, next, rfl, run, rfl⟩
 
 /-- `Net::leave_multicast_group` is one `leave_group4` or `leave_group6` of the stack, by the address the
-caller's value converts to. The user gets the stack's answer. -/
-theorem leave_multicast_group (named : into.into addr = ok group)
+caller's value converts to. The user hears
+whether the stack had the group. -/
+theorem leave_multicast_group {answer : Refusable Unit GroupError} (named : into.into addr = ok group)
     (ran : fictionet_net.net.Net.leave_multicast_group p.tcp p.udp into n addr = ok (answer, n')) :
-    ∃ next, match group with
-      | .V4 a => ∃ below, Leaves (before := stateOf n dev) (one (.leaveGroup4 (bits4 a) answer next below)) (stateOf n' dev)
-      | .V6 a => ∃ below, Leaves (before := stateOf n dev) (one (.leaveGroup6 (bits6 a) answer next below)) (stateOf n' dev) := by
+    ∃ taken next, answer = accepted taken ∧ match group with
+      | .V4 a => ∃ below, Leaves (before := stateOf n dev) (one (.leaveGroup4 (bits4 a) taken next below)) (stateOf n' dev)
+      | .V6 a => ∃ below, Leaves (before := stateOf n dev) (one (.leaveGroup6 (bits6 a) taken next below)) (stateOf n' dev) := by
   simp only [fictionet_net.net.Net.leave_multicast_group, fictionet_net.iface.InterfaceOf.leave_multicast_group, named, Std.bind_ok] at ran
-  obtain ⟨⟨_, _⟩, inner, rest⟩ := Counted.bind_ok_inv ran
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
+  obtain ⟨⟨taken, left⟩, inner, rest⟩ := Counted.bind_ok_inv ran
+  have done : answer = accepted taken ∧ n' = { n with iface := left } := by
+    cases taken <;> (obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest); exact ⟨rfl, rfl⟩)
+  obtain ⟨rfl, rfl⟩ := done
   cases group <;>
   · simp only [lift, Std.bind_ok] at inner
     obtain ⟨⟨_, next⟩, run, rest⟩ := Counted.bind_ok_inv inner
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-    exact ⟨next, run, rfl⟩
+    exact ⟨_, next, rfl, run, rfl⟩
 
 /-- `Net::has_multicast_group` is one `has_group4` or `has_group6` of the stack, by the address the
 caller's value converts to. The user gets the stack's answer. -/
-theorem has_multicast_group (named : into.into addr = ok group)
+theorem has_multicast_group {answer : Bool} (named : into.into addr = ok group)
     (ran : fictionet_net.net.Net.has_multicast_group p.tcp p.udp into n addr = ok answer) :
     match group with
       | .V4 a => ∃ below, Leaves (before := stateOf n dev) (one (.hasGroup4 (bits4 a) answer below)) (stateOf n dev)

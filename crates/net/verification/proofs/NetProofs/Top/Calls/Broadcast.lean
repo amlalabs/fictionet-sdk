@@ -1,5 +1,4 @@
 import NetProofs.Lemmas.Calls.Base
-import NetProofs.Lemmas.Calls.DataAnswers
 import NetProofs.Lemmas.Calls.InterfaceCore
 import StackProofs.Effect.SocketSetMut
 import StackProofs.Effect.SocketViewCalls
@@ -34,13 +33,10 @@ theorem send_broadcast_eq {p : PublicProfile} (n : NetOf p) (socket : fictionet_
     fictionet_net.net.Net.send_broadcast p.tcp p.udp n socket port data = (do
       let r ← sockets.udp_calls.UdpSockets.send_slice p.udp n.sockets.udp n.iface.core socket.h data
         (limitedBroadcast port)
-      ok (answerOf udpSendError r.1, { n with sockets := { n.sockets with udp := r.2 } })) := by
+      ok (r.1, { n with sockets := { n.sockets with udp := r.2 } })) := by
   simp only [fictionet_net.net.Net.send_broadcast, StackEffect.socket_set_udp_mut_eq, StackEffect.udp_view_send_slice, interface_core_eq,
-    fictionet_net.net.broadcast, limitedBroadcast, Std.bind_ok, Std.uncurry]
-  congr 1
-  funext ⟨given, _⟩
-  cases given <;> simp [answerOf, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, from_udp_send_error_eq]
+    fictionet_net.net.broadcast, limitedBroadcast, Std.bind_ok]
+  rfl
 
 /-- So it is one public `send_slice` from 0.0.0.0 to 255.255.255.255 and the user's
 port, whose answer the user gets. -/
@@ -48,14 +44,14 @@ theorem send_broadcast {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
     {socket : fictionet_net.net.handles.BootstrapSocket} {port : U16} {data : Slice U8} {answer}
     (minted : socket.h.tag ≠ 0#u64)
     (ran : fictionet_net.net.Net.send_broadcast p.tcp p.udp n socket port data = ok (answer, n')) :
-    ∃ given next below, answer = answerOf udpSendError given ∧
+    ∃ next below,
       Leaves (before := stateOf n dev)
-        (one (.udpSendSlice socket.h minted data (limitedBroadcast port) given next below))
+        (one (.udpSendSlice socket.h minted data (limitedBroadcast port) answer next below))
         (stateOf n' dev) := by
   rw [send_broadcast_eq] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨rfl, rfl⟩ := rest
-  exact ⟨r.1, r.2, (StackEffect.udp_view_send_slice _ ▸ run), rfl, rfl⟩
+  exact ⟨r.2, (StackEffect.udp_view_send_slice _ ▸ run), rfl⟩
 
 end NetCalls

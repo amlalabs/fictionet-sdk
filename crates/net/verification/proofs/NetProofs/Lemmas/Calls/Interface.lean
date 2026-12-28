@@ -72,11 +72,7 @@ private theorem interface_runs {D : Type} {acquire : Bool} {R MB : Usize} {drive
   simp only [entropy.IsnKey.new, entropy.UdpPortSource.new, entropy.PortSource.new, entropy.NdSource.new,
     entropy.DadSource.new, entropy.Ipv4IdKey.new, Std.bind_ok]
   refine congrArg (Std.bind _) (funext fun (made, dev) => ?_)
-  cases made with
-  | Ok on => exact thenOk (a := .Continue on) rfl rfl
-  | Err _ =>
-    refine thenOk (a := .Break (.Err ())) rfl ?_
-    exact thenOk (a := core.result.Result.Err .Device) (thenOk rfl rfl) rfl
+  cases made <;> rfl
 
 /-- The interface and keys `interface` gave: the stack's constructor and its
 receive limit, on the user's settings. -/

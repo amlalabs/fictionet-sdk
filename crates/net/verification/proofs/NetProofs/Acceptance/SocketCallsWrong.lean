@@ -31,9 +31,9 @@ def noError : SocketCalls := { nativeSockets with takeTcpError := fun _ n _ => o
 
 def blind : SocketCalls :=
   { nativeSockets with
-    listenerStatus := fun _ _ _ => ok (.Err .InvalidHandle)
-    isListening := fun _ _ _ => ok (.Err .InvalidHandle)
-    listenerOptions := fun _ _ _ => ok (.Err .InvalidHandle) }
+    listenerStatus := fun _ _ _ => ok (.Err ())
+    isListening := fun _ _ _ => ok (.Err ())
+    listenerOptions := fun _ _ _ => ok (.Err ()) }
 
 def keepsOld : SocketCalls :=
   { nativeSockets with setListenerOptions := fun _ n listener _ => ok (.Ok (), n, listener) }

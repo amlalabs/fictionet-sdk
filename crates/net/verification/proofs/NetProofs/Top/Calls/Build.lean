@@ -28,14 +28,14 @@ variable {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D} {
 
 /-- The layout's refusal is the user's `Layout`. -/
 private theorem from_layout (why : sockets.layout.LayoutError) :
-    fictionet_net.net.error.Error.Insts.CoreConvertFromInitError.from (.Layout why) = ok (.Layout why) := by
-  unfold fictionet_net.net.error.Error.Insts.CoreConvertFromInitError.from
+    fictionet_net.error.BuildError.Insts.CoreConvertFromInitError.from (.Layout why) = ok (.Layout why) := by
+  unfold fictionet_net.error.BuildError.Insts.CoreConvertFromInitError.from
   rfl
 
 /-- No memory, or rows that cannot be numbered, is the user's `ArenasRefused`. -/
 private theorem from_refused :
-    fictionet_net.net.error.Error.Insts.CoreConvertFromInitError.from .Refused = ok .ArenasRefused := by
-  unfold fictionet_net.net.error.Error.Insts.CoreConvertFromInitError.from
+    fictionet_net.error.BuildError.Insts.CoreConvertFromInitError.from .Refused = ok .ArenasRefused := by
+  unfold fictionet_net.error.BuildError.Insts.CoreConvertFromInitError.from
   rfl
 
 /-- The sizes are the ones `build` hands on. -/
@@ -45,7 +45,7 @@ private theorem sizes_run (limits : fictionet_net.net.limits.Limits) :
   rfl
 
 /-- `build` leaves with the interface's refusal. -/
-private theorem build_interface_refused {e : fictionet_net.net.error.Error}
+private theorem build_interface_refused {e : fictionet_net.error.BuildError}
     (refused : fictionet_net.net.builder.Builder.interface driver b dev now = ok (.Err e, dev)) :
     fictionet_net.net.builder.Builder.build driver b dev now = ok (.Err e, dev) := by
   unfold fictionet_net.net.builder.Builder.build
@@ -61,7 +61,7 @@ private theorem build_interface_made {on keys answer}
       | core.result.Result.Ok set =>
         ok (core.result.Result.Ok ({ iface := on, sockets := set } : NetOf (heap acquire R MB driver)), dev)
       | core.result.Result.Err e => do
-        let e ← fictionet_net.net.error.Error.Insts.CoreConvertFromInitError.from e
+        let e ← fictionet_net.error.BuildError.Insts.CoreConvertFromInitError.from e
         ok (core.result.Result.Err e, dev)) = ok out) :
     fictionet_net.net.builder.Builder.build driver b dev now = ok out := by
   unfold fictionet_net.net.builder.Builder.build

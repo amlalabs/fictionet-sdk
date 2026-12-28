@@ -30,7 +30,7 @@ import StackProofs.Top.Glue.PollWakeInTime
 * `forgets`: `ip_addrs` shows no address, whatever was set.
 * `denies`: `any_ip` reads the other way round.
 * `deaf`: `set_receive_limit` changes nothing.
-* `anyGroup`: `join_multicast_group` answers yes to an address that is no group.
+* `anyGroup`: `join_multicast_group` answers Ok to an address that is no group.
 * `sameList`: `set_ip_addrs` answers Ok, and the list stays as it was.
 * `crowds`: `set_ip_addrs` answers Ok to five IPv4 addresses, and keeps the old list.
 * `late`: `set_ip_addrs` takes the list and leaves the TCP sockets at the time they had.
@@ -62,17 +62,17 @@ def reads : NetworkCalls :=
       let (answer, core, dev, sockets) ← iface.InterfaceOf.poll p.driver p.tcp p.udp n.iface.core now dev n.sockets
       ok (answer, { iface := { core }, sockets }, dev) }
 def leavesFrame : NetworkCalls := { nativeNetwork with pollIngressSingle := fun _ n _ dev => ok (.None, n, dev) }
-def refuses : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => ok (.Err .Address, n) }
+def refuses : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => ok (.Err (), n) }
 def cuts : NetworkCalls :=
   { nativeNetwork with
     setRoutes := fun p n routes => if 8 < routes.length then ok (.Ok (), n) else nativeNetwork.setRoutes p n routes }
-def takesNoRoute : NetworkCalls := { nativeNetwork with setRoutes := fun _ n _ => ok (.Err .RouteTableFull, n) }
+def takesNoRoute : NetworkCalls := { nativeNetwork with setRoutes := fun _ n _ => ok (.Err (), n) }
 def forgets : NetworkCalls := { nativeNetwork with ipAddrs := fun _ _ => ok (Slice.from [] (by scalar_tac)) }
 def denies : NetworkCalls :=
   { nativeNetwork with anyIp := fun _ n => do let on ← iface.settings.InterfaceOf.any_ip n.iface.core; ok (!on) }
 def deaf : NetworkCalls := { nativeNetwork with setReceiveLimit := fun _ n _ => ok n }
 def anyGroup : NetworkCalls :=
-  { nativeNetwork with joinGroup := fun _ _ names n group => do let _ ← names.into group; ok (true, n) }
+  { nativeNetwork with joinGroup := fun _ _ names n group => do let _ ← names.into group; ok (.Ok (), n) }
 def sameList : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => ok (.Ok (), n) }
 def late : NetworkCalls :=
   { nativeNetwork with
@@ -290,7 +290,7 @@ theorem refuses_refuted : ¬ NetworkCallsMeet refuses := by
   have run := meets.2.1.setIpAddrs Lo { iface := { core := iface0 }, sockets := e.bound₂ } bareIpLoopbackCidrs
   rw [show iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp iface0 bareIpLoopbackCidrs e.bound₂ = _ from e.setIpAddrs,
     Std.bind_ok] at run
-  simp [refuses, refusal] at run
+  simp [refuses, accepted] at run
 
 def anyAddress : addresses.Address := .V4 (Array.repeat 4#usize 0#u8)
 
@@ -311,7 +311,7 @@ theorem takesNoRoute_refuted : ¬ NetworkCallsMeet takesNoRoute := by
   intro meets
   obtain ⟨iface0, ss, _, _⟩ := some_exchange
   let n : NetOf Lo := { iface := { core := iface0 }, sockets := ss }
-  rcases meets.2.1.routesFit Lo n n (Slice.from [route] (by scalar_tac)) .RouteTableFull rfl with long | ⟨r, mem, router⟩
+  rcases meets.2.1.routesFit Lo n n (Slice.from [route] (by scalar_tac)) rfl with long | ⟨r, mem, router⟩
   · simp at long
   · obtain rfl : r = route := by simpa using mem
     revert router
@@ -364,7 +364,9 @@ theorem anyGroup_refuted : ¬ NetworkCallsMeet anyGroup := by
   have run := meets.2.2.1.joinGroup Lo ⟨ok⟩ { iface := { core := iface0 }, sockets := ss } host
   simp only [anyGroup, Std.bind_ok, host] at run
   obtain ⟨⟨joined, _⟩, ran, told⟩ := Library.bind_ok_inv run.symm
-  obtain ⟨rfl, _⟩ := Library.ok_pair_inj told
+  cases joined with
+  | false => cases (Library.ok_pair_inj told).1
+  | true =>
   obtain ⟨_, took, _⟩ := StackEffect.interface_join_group4_iff.mp ran
   obtain ⟨_, receipt, _⟩ := multicast_call_receipt (call := .join4 _) ready took
   have group : FictionetSpec.Ip.igmpReportableGroup (number4 (Array.repeat 4#usize 1#u8)).bv := by

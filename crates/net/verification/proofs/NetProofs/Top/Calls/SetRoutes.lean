@@ -1,11 +1,11 @@
 import IpLayer.Top.Given.Lists
-import NetProofs.Lemmas.Calls.GivenList
+import NetProofs.Acceptance.NetworkCalls
 import StackProofs.Top.Glue.PollNativeGivenSetters
 
 /-! # `Net::set_routes` is the stack's `set_routes` on the user's list -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open StackGlue.Poll
+open StackGlue.Poll NetAccept
 
 set_option autoImplicit false
 
@@ -49,16 +49,11 @@ theorem set_routes_loop_returns (routes : Slice fictionet_net.iface.types.Route)
   rw [fictionet_net.iface.InterfaceOf.set_routes_loop]
   simp only [given_route_of_eq, Std.bind_ok]
 
-/-- The user's answer: `Ok` when the stack took the list. -/
-def routesAnswer : Bool → core.result.Result Unit fictionet_net.net.error.Error
-  | true => .Ok ()
-  | false => .Err .RouteTableFull
-
 /-- `Net::set_routes` runs the stack's `set_routes` on that list and nothing else. -/
 theorem set_routes_eq {p : PublicProfile} (n : NetOf p) (routes : Slice fictionet_net.iface.types.Route) :
     fictionet_net.net.Net.set_routes p.tcp p.udp n routes = (do
       let r ← iface.InterfaceOf.set_routes n.iface.core (givenRoutes routes)
-      ok (routesAnswer r.1, { n with iface := { core := r.2 } })) := by
+      ok (accepted r.1, { n with iface := { core := r.2 } })) := by
   obtain ⟨filled, loop, holds⟩ := set_routes_loop_returns routes
     (Array.repeat 9#usize fictionet_layer_ip.given.NO_GIVEN_ROUTE)
     (core.cmp.impls.OrdUsize.min (Slice.len routes)
@@ -69,14 +64,12 @@ theorem set_routes_eq {p : PublicProfile} (n : NetOf p) (routes : Slice fictione
     core.option.Option.unwrap_or_some, Std.bind_assoc]
   congr 1
   funext ⟨took, next⟩
-  cases took <;> simp [routesAnswer, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    fictionet_net.net.error.Error.Insts.CoreConvertFromRouteTableFull.from]
+  cases took <;> simp [accepted]
 
 /-- So it is one public `set_routes` with that list, whose answer the user gets. -/
 theorem set_routes {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {routes : Slice fictionet_net.iface.types.Route} {answer}
     (ran : fictionet_net.net.Net.set_routes p.tcp p.udp n routes = ok (answer, n')) :
-    ∃ took next below, answer = routesAnswer took ∧
+    ∃ took next below, answer = accepted took ∧
       Leaves (before := stateOf n dev) (one (.setRoutes (givenRoutes routes) took next below)) (stateOf n' dev) := by
   rw [set_routes_eq] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
@@ -86,13 +79,12 @@ theorem set_routes {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {routes : Sl
 
 /-- A refused route setting was too long or included a gateway the text excludes. -/
 theorem set_routes_refused {p : PublicProfile} {n n' : NetOf p} {routes : Slice fictionet_net.iface.types.Route}
-    {why : fictionet_net.net.error.Error}
-    (ran : fictionet_net.net.Net.set_routes p.tcp p.udp n routes = ok (.Err why, n')) :
+    (ran : fictionet_net.net.Net.set_routes p.tcp p.udp n routes = ok (.Err (), n')) :
     8 < routes.length ∨ ∃ route ∈ routes.val, StackAccept.NotForRouters route.via_router := by
   rw [set_routes_eq] at ran
   obtain ⟨⟨took, _⟩, below, answered⟩ := Counted.bind_ok_inv ran
   cases took with
-  | true => simp [routesAnswer, ok.injEq, Prod.mk.injEq] at answered
+  | true => simp [accepted, ok.injEq, Prod.mk.injEq] at answered
   | false =>
     rcases given_routes_of_refused.mp (StackGlue.Poll.set_routes_refused below) with long | ⟨route, inside, invalid⟩
     · exact .inl ((givenRoutes_too_long routes).mp long)

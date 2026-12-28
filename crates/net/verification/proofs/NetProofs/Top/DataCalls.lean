@@ -1,5 +1,4 @@
 import NetProofs.Acceptance.DataCalls
-import NetProofs.Lemmas.Calls.Refused
 import NetProofs.Top.Calls.Addresses
 import NetProofs.Top.Calls.Broadcast
 import NetProofs.Top.Calls.TcpRead
@@ -17,41 +16,39 @@ set_option autoImplicit false
 namespace NetAccept
 
 private theorem tookAnswer_eq {R : Type} (result : R) (r : core.result.Result Unit sockets.tcp.RecvError) :
-    tookAnswer result r = told recvRefused (fun _ => result) r := by
-  rcases r with _ | e
-  · rfl
-  · cases e <;> rfl
+    tookAnswer result r = told (fun _ => result) r := by
+  cases r <;> rfl
+
+private theorem loanReturned_eq {E : Type} : (loanReturned : core.result.Result (Slice U8) E → _) = leftIn := by
+  funext r written
+  cases r <;> rfl
 
 private theorem stream_meets : StreamMeets nativeData where
-  fillBuf _ n stream := (tcp_fill_buf_eq n stream).trans (by rw [answerOf_eq, recvError_eq]; rfl)
-  peek _ n stream max := (tcp_peek_eq n stream max).trans (by rw [answerOf_eq, recvError_eq]; rfl)
-  peekSlice _ n stream out := (tcp_peek_slice_eq n stream out).trans (by rw [answerOf_eq, recvError_eq]; rfl)
-  consume _ n stream count := (tcp_consume_eq n stream count).trans (by rw [answerOf_eq, recvError_eq]; rfl)
-  recv _ n stream out := (tcp_recv_eq n stream out).trans (by rw [answerOf_eq, recvError_eq]; rfl)
+  fillBuf _ n stream := tcp_fill_buf_eq n stream
+  peek _ n stream max := tcp_peek_eq n stream max
+  peekSlice _ n stream out := tcp_peek_slice_eq n stream out
+  consume _ n stream count := tcp_consume_eq n stream count
+  recv _ n stream out := tcp_recv_eq n stream out
   recvWith _ _ _ call n stream read :=
-    (tcp_recv_with_eq call n stream read).trans (by simp only [tookAnswer_eq, recvError_eq]; rfl)
-  send _ n stream data := (tcp_send_eq n stream data).trans (by rw [answerOf_eq, sendError_eq]; rfl)
+    (tcp_recv_with_eq call n stream read).trans (by simp only [tookAnswer_eq]; rfl)
+  send _ n stream data := tcp_send_eq n stream data
   reserve _ n stream := by
-    refine Eq.trans ?_ ((tcp_reserve_eq n stream).trans (by rw [answerOf_eq, sendError_eq, loanReturned_eq]; rfl))
+    refine Eq.trans ?_ ((tcp_reserve_eq n stream).trans (by rw [loanReturned_eq]; rfl))
     simp only [nativeData, tcpReserve, loanReturned_eq]
-  commit _ n stream count := (tcp_commit_eq n stream count).trans (by rw [answerOf_eq, sendError_eq]; rfl)
+  commit _ n stream count := tcp_commit_eq n stream count
 
 private theorem datagrams_meet : DatagramsMeet nativeData where
-  peek _ _ _ n _ _ names := (udp_peek_eq n names).trans (by rw [answerOf_eq, udpRecvError_eq]; rfl)
-  peekOptions _ _ _ n _ _ names := (udp_peek_options_eq n names).trans (by rw [answerOf_eq, udpRecvError_eq]; rfl)
-  peekSlice _ _ _ n _ _ out names := (udp_peek_slice_eq n out names).trans (by rw [answerOf_eq, udpRecvError_eq]; rfl)
-  recvFrom _ _ _ n _ _ out names := (udp_recv_from_eq n out names).trans (by rw [answerOf_eq, udpRecvError_eq]; rfl)
-  recvFromWith _ _ _ _ _ call n _ _ read names :=
-    (udp_recv_from_with_eq call n read names).trans (by rw [udpRecvError_eq]; rfl)
-  sendTo _ _ _ _ into n _ _ data to_ names :=
-    (udp_send_to_eq into n data to_ names).trans (by rw [answerOf_eq, udpSendError_eq]; rfl)
+  peek _ _ _ n _ _ names := udp_peek_eq n names
+  peekOptions _ _ _ n _ _ names := udp_peek_options_eq n names
+  peekSlice _ _ _ n _ _ out names := udp_peek_slice_eq n out names
+  recvFrom _ _ _ n _ _ out names := udp_recv_from_eq n out names
+  recvFromWith _ _ _ _ _ call n _ _ read names := udp_recv_from_with_eq call n read names
+  sendTo _ _ _ _ into n _ _ data to_ names := udp_send_to_eq into n data to_ names
   reserve _ _ _ _ into n _ _ len to_ names := by
-    refine Eq.trans ?_ ((udp_reserve_eq into n len to_ names).trans
-      (by rw [answerOf_eq, udpSendError_eq, loanReturned_eq]; rfl))
+    refine Eq.trans ?_ ((udp_reserve_eq into n len to_ names).trans (by rw [loanReturned_eq]; rfl))
     simp only [nativeData, udpReserve, loanReturned_eq]
-  commit _ _ _ n _ _ names := (udp_commit_eq n names).trans (by rw [answerOf_eq, udpSendError_eq]; rfl)
-  sendBroadcast _ n socket port data :=
-    (send_broadcast_eq n socket port data).trans (by rw [answerOf_eq, udpSendError_eq]; rfl)
+  commit _ _ _ n _ _ names := udp_commit_eq n names
+  sendBroadcast _ n socket port data := send_broadcast_eq n socket port data
   ofEndpoint := to_endpoint_eq
   ofPair := to_pair_eq
   ofUdpTo := to_udp_to_eq

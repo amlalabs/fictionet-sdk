@@ -17,7 +17,7 @@ set_option autoImplicit false
 namespace NetCalls
 
 /-- A listener `net.listen_with(local, options)` answers holds a handle, of a row that was free and that it names. -/
-theorem listen_with_names {p : PublicProfile} {T : Type} {into : core.convert.Into T sockets.ListenEndpoint}
+theorem listen_with_names {p : PublicProfile} {T : Type} {into : core.convert.Into T NetAccept.ListenEnd}
     {«local» : T} {n n' : NetOf p} {options : sockets.tcp.TcpOptions}
     {listener : fictionet_net.net.handles.TcpListener} (dev : p.D)
     (ran : fictionet_net.net.Net.listen_with p.tcp p.udp into n «local» options = ok (.Ok listener, n')) :
@@ -40,7 +40,7 @@ theorem listen_with_names {p : PublicProfile} {T : Type} {into : core.convert.In
 it names. -/
 theorem connect_with_names {p : PublicProfile} {T S : Type}
     {intoRemote : core.convert.Into T sockets.Endpoint}
-    {into : core.convert.Into S sockets.ListenEndpoint} {remote : T} {«local» : S}
+    {into : core.convert.Into S NetAccept.LocalEnd} {remote : T} {«local» : S}
     {n n' : NetOf p} {options : sockets.tcp.TcpOptions}
     {stream : fictionet_net.net.handles.TcpStream} (dev : p.D)
     (ran : fictionet_net.net.Net.connect_with p.tcp p.udp intoRemote into n remote «local» options = ok (.Ok stream, n')) :
@@ -51,7 +51,7 @@ theorem connect_with_names {p : PublicProfile} {T S : Type}
   have left : n'.sockets = last.sockets := by rw [← after]; rfl
   rw [left]
   cases made with
-  | taken h minted next added kept changed last context asked =>
+  | taken h minted next added kept changed _ _ last context asked =>
     cases took
     obtain ⟨_, _, _, _, row⟩ := add_tcp_taken p.storage.tcpEntries added
     exact .of_taken row ((tcp_set_options_kept p.storage.tcpEntries

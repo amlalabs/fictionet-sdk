@@ -1,5 +1,4 @@
 import NetProofs.Acceptance.ReadsThrough
-import NetProofs.Lemmas.Calls.Refused
 import NetProofs.Lemmas.Calls.SocketsOn
 import NetProofs.Lemmas.Calls.Views
 import NetProofs.Top.Calls.ListenerView
@@ -52,35 +51,35 @@ private theorem read_on {Table K : Type} (held : fictionet_net.net.view.SocketsO
 
 private theorem through_meets : ReadsThroughMeet nativeReads where
   tcpStatus _ n stream := by
-    simp only [stream_through (tcp_view_status_eq (sharedRef _) rfl), showing, Std.bind_assoc, Std.bind_ok, lentBy]
+    simp only [stream_through (tcp_view_status_eq (sharedRef _) rfl), showing]
   tcpOptions _ n stream := by
-    simp only [stream_through (tcp_view_options_eq (sharedRef _) rfl), showing, Std.bind_assoc, Std.bind_ok, lentBy]
+    simp only [stream_through (tcp_view_options_eq (sharedRef _) rfl), showing]
   fillBuf _ n stream := by
     obtain ⟨view, back, lent, same, reads⟩ := tcp_mut_fill_buf n stream
-    simp only [nativeReads, tcp_lent, lent, Std.bind_ok, Std.uncurry, reads, same, tcp_fill_buf_eq, answerOf_eq,
-      recvError_eq, Std.bind_assoc, lentBy, showing]
+    simp only [nativeReads, tcp_lent, lent, Std.bind_ok, Std.uncurry, reads, same, tcp_fill_buf_eq,
+      showing]
   tcpPeek _ n stream max := by
     obtain ⟨view, back, lent, same, reads⟩ := tcp_mut_peek n stream max
-    simp only [nativeReads, tcp_lent, lent, Std.bind_ok, Std.uncurry, reads, same, tcp_peek_eq, answerOf_eq,
-      recvError_eq, Std.bind_assoc, lentBy, showing]
+    simp only [nativeReads, tcp_lent, lent, Std.bind_ok, Std.uncurry, reads, same, tcp_peek_eq,
+      showing]
   udpStatus _ _ bound n _ _ names := by
     simp only [nativeReads, udp_lent, net_udp_mut_eq bound n names, Std.bind_ok, Std.uncurry,
-      udp_view_status_eq _ (read_on _), showing, Std.bind_assoc, lentBy]
+      udp_view_status_eq _ (read_on _), showing]
   udpOptions _ _ bound n _ _ names := by
     simp only [nativeReads, udp_lent, net_udp_mut_eq bound n names, Std.bind_ok, Std.uncurry,
-      udp_view_options_eq _ (read_on _), showing, Std.bind_assoc, lentBy]
+      udp_view_options_eq _ (read_on _), showing]
   udpPeek _ _ bound n _ _ names := by
     obtain ⟨view, back, lent, same, reads⟩ := udp_mut_peek n names
-    simp only [nativeReads, udp_lent, lent, Std.bind_ok, Std.uncurry, reads, same, udp_peek_eq n names, answerOf_eq,
-      udpRecvError_eq, Std.bind_assoc, lentBy, showing]
+    simp only [nativeReads, udp_lent, lent, Std.bind_ok, Std.uncurry, reads, same, udp_peek_eq n names,
+      showing]
   udpPeekOptions _ _ bound n _ _ names := by
     obtain ⟨view, back, lent, same, reads⟩ := udp_mut_peek_options n names
     simp only [nativeReads, udp_lent, lent, Std.bind_ok, Std.uncurry, reads, same, udp_peek_options_eq n names,
-      answerOf_eq, udpRecvError_eq, Std.bind_assoc, lentBy, showing]
+      showing]
   udpPeekSlice _ _ bound n _ _ out names := by
     obtain ⟨view, back, lent, same, reads⟩ := udp_mut_peek_slice n out names
     simp only [nativeReads, udp_lent, lent, Std.bind_ok, Std.uncurry, reads, same, udp_peek_slice_eq n out names,
-      answerOf_eq, udpRecvError_eq, Std.bind_assoc, showing]
+      showing]
   waiting _ n listener none := by
     refine ⟨?_, ?_, ?_⟩
     · simp only [listener_through (listener_view_status_eq (sharedRef _) (sharedRef _) rfl rfl), none, Std.bind_ok]

@@ -37,7 +37,7 @@ def holding {p : PublicProfile} (n : NetOf p) (v4 : Std.Array fictionet_layer_ip
   withInterface n { n.iface.core with stack.ip := { stack.ip with
     host := { host with v4, v4_len := count, v6_len := 0#usize, config := { host.config with any_ip := false } } } }
 
-def refusesAll : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => ok (.Err .Address, n) }
+def refusesAll : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => ok (.Err (), n) }
 
 def homeless : NetworkCalls :=
   { nativeNetwork with setIpAddrs := fun _ n _ => ok (.Ok (), holding n n.iface.core.stack.ip.host.v4 0#usize) }

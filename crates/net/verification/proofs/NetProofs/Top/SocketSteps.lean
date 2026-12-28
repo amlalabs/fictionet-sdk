@@ -42,40 +42,40 @@ include minted
 
 theorem tcp_set_options {options : sockets.tcp.TcpOptions} {answer}
     (ran : nativeSockets.setTcpOptions p n stream options = ok (answer, n')) :
-    ∃ given next below, answer = told tcpOptionRefused id given ∧ Leaves (before := stateOf n dev)
-      (one (.setTcpOptions stream.h minted options given next below)) (stateOf n' dev) := by
+    ∃ next below, Leaves (before := stateOf n dev)
+      (one (.setTcpOptions stream.h minted options answer next below)) (stateOf n' dev) := by
   rw [socket_calls_are_the_stacks.2.1.setTcpOptions] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  exact ⟨r.1, r.2, (StackEffect.tcp_view_set_options _ ▸ run), rfl, rfl⟩
+  exact ⟨r.2, (StackEffect.tcp_view_set_options _ ▸ run), rfl⟩
 
 theorem tcp_shutdown {answer} (ran : nativeSockets.shutdown p n stream = ok (answer, n')) :
-    ∃ given next below, answer = told closeRefused id given ∧ Leaves (before := stateOf n dev)
-      (one (.closeTcp stream.h minted given next below)) (stateOf n' dev) := by
+    ∃ next below, Leaves (before := stateOf n dev)
+      (one (.closeTcp stream.h minted answer next below)) (stateOf n' dev) := by
   rw [socket_calls_are_the_stacks.2.1.shutdown] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  exact ⟨r.1, r.2, (StackEffect.tcp_view_close _ ▸ run), rfl, rfl⟩
+  exact ⟨r.2, (StackEffect.tcp_view_close _ ▸ run), rfl⟩
 
 theorem tcp_take_error {answer} (ran : nativeSockets.takeTcpError p n stream = ok (answer, n')) :
-    ∃ given next below, answer = told dead id given ∧ Leaves (before := stateOf n dev)
-      (one (.takeTcpIcmpError stream.h minted given next below)) (stateOf n' dev) := by
+    ∃ next below, Leaves (before := stateOf n dev)
+      (one (.takeTcpIcmpError stream.h minted answer next below)) (stateOf n' dev) := by
   rw [socket_calls_are_the_stacks.2.1.takeTcpError] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  exact ⟨r.1, r.2, (StackEffect.tcp_view_take_icmp_error _ ▸ run), rfl, rfl⟩
+  exact ⟨r.2, (StackEffect.tcp_view_take_icmp_error _ ▸ run), rfl⟩
 
 /-- The count leaves out octets lost to a reset or a timeout. -/
 theorem tcp_take_abandoned {answer} (ran : nativeSockets.takeAbandoned p n stream = ok (answer, n')) :
-    ∃ given next below, answer = told dead id given ∧ Leaves (before := stateOf n dev)
-      (one (.takeAbandoned stream.h minted given next below)) (stateOf n' dev) := by
+    ∃ next below, Leaves (before := stateOf n dev)
+      (one (.takeAbandoned stream.h minted answer next below)) (stateOf n' dev) := by
   rw [socket_calls_are_the_stacks.2.1.takeAbandoned] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  exact ⟨r.1, r.2, (StackEffect.tcp_view_take_abandoned _ ▸ run), rfl, rfl⟩
+  exact ⟨r.2, (StackEffect.tcp_view_take_abandoned _ ▸ run), rfl⟩
 
 theorem abort_stream {answer} (ran : nativeSockets.abortStream p n stream = ok (answer, n')) :
-    ∃ given next below, answer = gives stream dead () given ∧ Leaves (before := stateOf n dev)
+    ∃ given next below, answer = gives stream () given ∧ Leaves (before := stateOf n dev)
       (one (.removeTcp stream.h minted given next below)) (stateOf n' dev) := by
   rw [socket_calls_are_the_stacks.2.1.abortStream] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
@@ -101,13 +101,13 @@ theorem listener_set_options_waiting {options : sockets.tcp.TcpOptions} {answer 
 theorem listener_set_options {h : sockets.TcpHandle} {options : sockets.tcp.TcpOptions} {answer kept}
     (row : listener.listening.row = some h) (minted : h.tag ≠ 0#u64)
     (ran : nativeSockets.setListenerOptions p n listener options = ok (answer, n', kept)) :
-    ∃ given next below, answer = told tcpOptionRefused id given ∧ kept.listening.row = some h ∧
-      Leaves (before := stateOf n dev) (one (.setTcpOptions h minted options given next below)) (stateOf n' dev) := by
+    ∃ next below, kept.listening.row = some h ∧
+      Leaves (before := stateOf n dev) (one (.setTcpOptions h minted options answer next below)) (stateOf n' dev) := by
   rw [socket_calls_are_the_stacks.2.1.setListenerOptions p n listener h options row] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, left⟩ := Prod.mk.inj (Library.ok_inj rest)
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj left
-  refine ⟨r.1, r.2, (StackEffect.tcp_view_set_options _ ▸ run), rfl, ?_, rfl⟩
+  refine ⟨r.2, (StackEffect.tcp_view_set_options _ ▸ run), ?_, rfl⟩
   obtain ⟨given, _⟩ := r
   cases given <;> exact row
 
@@ -119,7 +119,7 @@ theorem abort_listener_waiting {answer} (row : listener.listening.row = none)
 
 theorem abort_listener {h : sockets.TcpHandle} {answer} (row : listener.listening.row = some h) (minted : h.tag ≠ 0#u64)
     (ran : nativeSockets.abortListener p n listener = ok (answer, n')) :
-    ∃ given next below, answer = gives listener dead () given ∧ Leaves (before := stateOf n dev)
+    ∃ given next below, answer = gives listener () given ∧ Leaves (before := stateOf n dev)
       (one (.removeTcp h minted given next below)) (stateOf n' dev) := by
   rw [socket_calls_are_the_stacks.2.1.abortListener p n listener h row] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
@@ -138,27 +138,27 @@ include names
 
 theorem udp_set_options {options : sockets.udp.UdpOptions} {answer}
     (ran : nativeSockets.setUdpOptions p bound n socket options = ok (answer, n')) :
-    ∃ given next below, answer = told udpOptionRefused id given ∧ Leaves (before := stateOf n dev)
-      (one (.setUdpOptions h minted options given next below)) (stateOf n' dev) := by
+    ∃ next below, Leaves (before := stateOf n dev)
+      (one (.setUdpOptions h minted options answer next below)) (stateOf n' dev) := by
   rw [socket_calls_are_the_stacks.2.1.setUdpOptions p bound n socket h options names] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  exact ⟨r.1, r.2, (StackEffect.udp_view_set_options _ ▸ run), rfl, rfl⟩
+  exact ⟨r.2, (StackEffect.udp_view_set_options _ ▸ run), rfl⟩
 
 theorem udp_take_error {answer} (ran : nativeSockets.takeUdpError p bound n socket = ok (answer, n')) :
-    ∃ given next below, answer = told dead id given ∧ Leaves (before := stateOf n dev)
-      (one (.takeUdpError h minted given next below)) (stateOf n' dev) := by
+    ∃ next below, Leaves (before := stateOf n dev)
+      (one (.takeUdpError h minted answer next below)) (stateOf n' dev) := by
   rw [socket_calls_are_the_stacks.2.1.takeUdpError p bound n socket h names] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  exact ⟨r.1, r.2, (StackEffect.udp_view_take_error _ ▸ run), rfl, rfl⟩
+  exact ⟨r.2, (StackEffect.udp_view_take_error _ ▸ run), rfl⟩
 
 end
 
 /-- The socket the program gets back, of either kind, has the same handle. -/
 theorem start_bootstrap {socket : fictionet_net.net.handles.UdpSocket} {answer} (minted : socket.h.tag ≠ 0#u64)
     (ran : nativeSockets.startBootstrap p n socket = ok (answer, n')) :
-    ∃ given next below, answer = gives socket bootstrapRefused { h := socket.h } given ∧
+    ∃ given next below, answer = gives socket { h := socket.h } given ∧
       Leaves (before := stateOf n dev) (one (.permitBootstrap socket.h minted given next below)) (stateOf n' dev) := by
   rw [socket_calls_are_the_stacks.2.1.startBootstrap] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
@@ -167,7 +167,7 @@ theorem start_bootstrap {socket : fictionet_net.net.handles.UdpSocket} {answer} 
 
 theorem end_bootstrap {socket : fictionet_net.net.handles.BootstrapSocket} {answer} (minted : socket.h.tag ≠ 0#u64)
     (ran : nativeSockets.endBootstrap p n socket = ok (answer, n')) :
-    ∃ given next below, answer = gives socket dead { h := socket.h } given ∧
+    ∃ given next below, answer = gives socket { h := socket.h } given ∧
       Leaves (before := stateOf n dev) (one (.endBootstrap socket.h minted given next below)) (stateOf n' dev) := by
   rw [socket_calls_are_the_stacks.2.1.endBootstrap] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran

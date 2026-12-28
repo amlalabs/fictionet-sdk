@@ -43,24 +43,24 @@ def keepsDatagram : DataCalls :=
   { nativeData with recvFrom := fun p _ bound n socket out => do
       let h ← bound.privateUdpInst.handle socket ()
       let (answer, _, filled) ← sockets.udp_calls.UdpSockets.recv_slice p.udp n.sockets.udp h out
-      ok (told udpRecvRefused id answer, n, filled) }
+      ok (answer, n, filled) }
 
 def hidesSender : DataCalls :=
   { nativeData with recvFrom := fun p _ bound n socket out => do
       let h ← bound.privateUdpInst.handle socket ()
       let (answer, udp, filled) ← sockets.udp_calls.UdpSockets.recv_slice p.udp n.sockets.udp h out
-      ok (told udpRecvRefused (fun got => (got.1, { got.2 with remote := { got.2.remote with port := 0#u16 } })) answer,
+      ok (told (fun got => (got.1, { got.2 with remote := { got.2.remote with port := 0#u16 } })) answer,
         withUdp n udp, filled) }
 
 def keepsOctets : DataCalls :=
   { nativeData with recv := fun p n stream out => do
       let (answer, _, filled) ← sockets.tcp_data.TcpSockets.recv_slice p.tcp n.sockets.tcp stream.h out
-      ok (told recvRefused id answer, n, filled) }
+      ok (answer, n, filled) }
 
 def blankBuffer : DataCalls :=
   { nativeData with recv := fun p n stream out => do
       let (answer, tcp, _) ← sockets.tcp_data.TcpSockets.recv_slice p.tcp n.sockets.tcp stream.h out
-      ok (told recvRefused id answer, withTcp n tcp, out) }
+      ok (answer, withTcp n tcp, out) }
 
 def allSent : DataCalls :=
   { nativeData with send := fun p n stream data => do
@@ -226,7 +226,7 @@ theorem stuck_refuted : ¬ ReadsThroughMeet stuck := by
   intro meets
   obtain ⟨_, _, _, server, _, _, _, e, _, _⟩ := some_connection
   have run := meets.tcpStatus Lo (netOf e.iface9 e.s₉) ⟨server⟩
-  simp only [stuck, lentBy, showing, e.statusClosed, Std.bind_ok] at run
+  simp only [stuck, showing, e.statusClosed, Std.bind_ok] at run
   simp at run
 
 /-! ## A real use -/

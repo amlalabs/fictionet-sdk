@@ -37,7 +37,7 @@ theorem Live.returns (live : Live before) (ask : PublicAsk p) (still : ask.moves
   exact reached.other_calls_return kept ask still needs
 
 /-- An open that returned and left a live network, then gives the row back when it was refused, returns. -/
-private theorem tcp_given_back {S : Type} {opened : Result (SocketAnswer S × NetOf p)} {h : sockets.TcpHandle}
+private theorem tcp_given_back {S E : Type} {opened : Result (SocketAnswer S E × NetOf p)} {h : sockets.TcpHandle}
     (minted : h.tag ≠ 0#u64) (returned : ∃ answer left, opened = ok (answer, left) ∧ Live (stateOf left dev)) :
     ∃ answer, (do
       let (answer, left) ← opened
@@ -45,7 +45,7 @@ private theorem tcp_given_back {S : Type} {opened : Result (SocketAnswer S × Ne
       | .Ok socket => ok (.Ok socket, left)
       | .Err e => do
         let (_, ss) ← sockets.SocketSet.remove_tcp p.tcp p.udp left.sockets h
-        ok (.Err e, withSockets left ss) : Result (SocketAnswer S × NetOf p)) = ok answer := by
+        ok (.Err e, withSockets left ss) : Result (SocketAnswer S E × NetOf p)) = ok answer := by
   obtain ⟨answer, left, rfl, live⟩ := returned
   cases answer with
   | Ok socket => exact ⟨(.Ok socket, left), by rw [Std.bind_ok]; rfl⟩
@@ -59,12 +59,12 @@ private theorem tcp_given_back {S : Type} {opened : Result (SocketAnswer S × Ne
     rfl
 
 /-- What opens the new TCP socket returns on every live network, and leaves one: then the whole does. -/
-theorem on_new_tcp_returns {S : Type} {options : TcpOptions}
-    {opening : NetOf p → sockets.TcpHandle → Result (SocketAnswer S × NetOf p)} (live : Live (stateOf n dev))
+theorem on_new_tcp_returns {S E : Type} {full noOption : E} {options : TcpOptions}
+    {opening : NetOf p → sockets.TcpHandle → Result (SocketAnswer S E × NetOf p)} (live : Live (stateOf n dev))
     (opens : ∀ (made : NetOf p) (h : sockets.TcpHandle), h.tag ≠ 0#u64 →
       made.iface = n.iface → Live (stateOf made dev) →
         ∃ answer left, opening made h = ok (answer, left) ∧ Live (stateOf left dev)) :
-    ∃ answer, onNewTcp n options opening = ok answer := by
+    ∃ answer, onNewTcp full noOption n options opening = ok answer := by
   obtain ⟨added, next, add⟩ := live.returns .addTcp rfl trivial
   have made : Live (stateOf (withSockets n next) dev) := live.step (.addTcp added next add)
   have add : sockets.SocketSet.add_tcp p.tcp p.udp n.sockets = ok (added, next) := add
@@ -87,7 +87,7 @@ theorem on_new_tcp_returns {S : Type} {options : TcpOptions}
     | Ok _ => exact opens _ h minted rfl changed
 
 /-- The same for UDP: an open that returned and left a live network, then gives the row back when it was refused, returns. -/
-private theorem udp_given_back {S : Type} {opened : Result (SocketAnswer S × NetOf p)} {h : sockets.UdpHandle}
+private theorem udp_given_back {S E : Type} {opened : Result (SocketAnswer S E × NetOf p)} {h : sockets.UdpHandle}
     (minted : h.tag ≠ 0#u64) (returned : ∃ answer left, opened = ok (answer, left) ∧ Live (stateOf left dev)) :
     ∃ answer, (do
       let (answer, left) ← opened
@@ -95,7 +95,7 @@ private theorem udp_given_back {S : Type} {opened : Result (SocketAnswer S × Ne
       | .Ok socket => ok (.Ok socket, left)
       | .Err e => do
         let (_, ss) ← sockets.SocketSet.remove_udp p.tcp p.udp left.sockets h
-        ok (.Err e, withSockets left ss) : Result (SocketAnswer S × NetOf p)) = ok answer := by
+        ok (.Err e, withSockets left ss) : Result (SocketAnswer S E × NetOf p)) = ok answer := by
   obtain ⟨answer, left, rfl, live⟩ := returned
   cases answer with
   | Ok socket => exact ⟨(.Ok socket, left), by rw [Std.bind_ok]; rfl⟩
@@ -109,12 +109,12 @@ private theorem udp_given_back {S : Type} {opened : Result (SocketAnswer S × Ne
     rfl
 
 /-- The same for UDP. -/
-theorem on_new_udp_returns {S : Type} {options : UdpOptions}
-    {opening : NetOf p → sockets.UdpHandle → Result (SocketAnswer S × NetOf p)}
+theorem on_new_udp_returns {S E : Type} {full noOption : E} {options : UdpOptions}
+    {opening : NetOf p → sockets.UdpHandle → Result (SocketAnswer S E × NetOf p)}
     (live : Live (stateOf n dev))
     (opens : ∀ (made : NetOf p) (h : sockets.UdpHandle), h.tag ≠ 0#u64 →
       Live (stateOf made dev) → ∃ answer left, opening made h = ok (answer, left) ∧ Live (stateOf left dev)) :
-    ∃ answer, onNewUdp n options opening = ok answer := by
+    ∃ answer, onNewUdp full noOption n options opening = ok answer := by
   obtain ⟨added, next, add⟩ := live.returns .addUdp rfl trivial
   have made : Live (stateOf (withSockets n next) dev) := live.step (.addUdp added next add)
   have add : sockets.SocketSet.add_udp p.tcp p.udp n.sockets = ok (added, next) := add

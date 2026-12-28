@@ -1,3 +1,4 @@
+import NetProofs.Lemmas.Calls.ForStack
 import NetProofs.Lemmas.Calls.Live
 import NetProofs.Top.Calls.BindUdpRow
 import NetProofs.Top.OpenCalls
@@ -6,8 +7,8 @@ import StackProofs.Top.Glue.PollPublicUdpBoundStatus
 
 /-! # What an open answers on a network a program reached
 
-Clauses of `OpensMeet`, each with the clause's own text, for the calls that run: the three calls return, and the
-socket `bind_udp` gives is new, open and bound where the program named. The other clauses are not here. -/
+Clauses of `OpensMeet`, each with the clause's own text, for the calls that run: the three calls return, a port
+given as 0 is refused, and the socket `bind_udp` gives is new, open and bound where the program named. The other clauses are not here. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls
@@ -16,8 +17,8 @@ set_option autoImplicit false
 
 namespace NetAccept
 
-theorem listen_with_returns {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n : NetOf p} {at_ : T}
-    {named : LocalEnd} {options : TcpOptions} (reached : Reached n) (converted : into.into at_ = ok named) :
+theorem listen_with_returns {p : PublicProfile} {T : Type} {into : core.convert.Into T ListenEnd} {n : NetOf p} {at_ : T}
+    {named : ListenEnd} {options : TcpOptions} (reached : Reached n) (converted : into.into at_ = ok named) :
     ∃ answer, nativeOpens.listenWith p into n at_ options = ok answer := by
   obtain ⟨dev, live⟩ := reached.live
   rw [native_runs_meet.listenWith, converted, Std.bind_ok]
@@ -34,18 +35,22 @@ private theorem connect_answers {p : PublicProfile} {T S : Type} {toRemote : cor
     {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd}
     {options : TcpOptions}
     (reached : Reached n) (converted : toRemote.into to_ = ok remote) (convertedLocal : toLocal.into from_ = ok named)
-    (ports : named.port = 0#u16 → PortsLeft n.iface.core.cx) : ∃ answer,
+    (ports : named.port = .Any → PortsLeft n.iface.core.cx) : ∃ answer,
     nativeOpens.connectWith p toRemote toLocal n to_ from_ options = ok answer := by
   obtain ⟨dev, live⟩ := reached.live
   rw [native_runs_meet.connectWith, converted, Std.bind_ok, convertedLocal, Std.bind_ok]
   refine on_new_tcp_returns live fun made h minted same live => ?_
+  cases asks : forStack named with
+  | none => exact ⟨_, _, rfl, live⟩
+  | some given =>
   obtain ⟨answer, tcp, core, run⟩ := live.returns
-    (.connect h minted remote named) rfl
-    (fun zero => by change PortsLeft made.iface.core.cx; rw [same]; exact ports zero)
+    (.connect h minted remote given) rfl
+    (fun zero => by change PortsLeft made.iface.core.cx; rw [same]; exact ports ((forStack_port asks).2.1.mp zero))
   have left : Live (stateOf { withTcp made tcp with iface := { core } } dev) :=
     live.step (.connect h minted _ _ answer tcp core run)
   have run : sockets.tcp_calls.TcpSockets.connect p.tcp made.sockets.tcp h made.iface.core remote
-    named = ok (answer, tcp, core) := StackEffect.tcp_view_connect _ ▸ run
+    given = ok (answer, tcp, core) := StackEffect.tcp_view_connect _ ▸ run
+  dsimp only
   rw [run, Std.bind_ok]
   exact ⟨_, _, rfl, left⟩
 
@@ -53,8 +58,8 @@ theorem connect_with_returns {p : PublicProfile} {T S : Type} {toRemote : core.c
     {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd}
     {options : TcpOptions}
     (reached : Reached n) (converted : toRemote.into to_ = ok remote) (convertedLocal : toLocal.into from_ = ok named)
-    (ported : named.port ≠ 0#u16) : ∃ answer, nativeOpens.connectWith p toRemote toLocal n to_ from_ options = ok answer :=
-  connect_answers reached converted convertedLocal fun zero => absurd zero ported
+    (ported : named.port ≠ .Any) : ∃ answer, nativeOpens.connectWith p toRemote toLocal n to_ from_ options = ok answer :=
+  connect_answers reached converted convertedLocal fun any => absurd any ported
 
 /-- `connect` returns when the program leaves the port to the stack. -/
 theorem connect_with_draws_returns {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
@@ -74,12 +79,58 @@ theorem bind_udp_with_returns {p : PublicProfile} {T : Type} {into : core.conver
   obtain ⟨dev, live⟩ := reached.live
   rw [native_runs_meet.bindUdpWith, converted, Std.bind_ok]
   refine on_new_udp_returns live fun made h minted live => ?_
-  obtain ⟨answer, next, run⟩ := live.returns (.bindUdp h minted named) rfl addresses
+  cases asks : forStack named with
+  | none => exact ⟨_, _, rfl, live⟩
+  | some given =>
+  obtain ⟨answer, next, run⟩ := live.returns (.bindUdp h minted given) rfl addresses
   have left : Live (stateOf (withSockets made next) dev) := live.step (.bindUdp h minted _ answer next run)
-  have run : iface.InterfaceOf.bind_udp p.tcp p.udp made.iface.core made.sockets h named =
+  have run : iface.InterfaceOf.bind_udp p.tcp p.udp made.iface.core made.sockets h given =
     ok (answer, next) := run
+  dsimp only
   rw [run, Std.bind_ok]
   exact ⟨_, _, rfl, left⟩
+
+/-- A port given as 0 is refused before the stack is asked. -/
+theorem connect_with_no_port {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
+    {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd}
+    {options : TcpOptions} (reached : Reached n) (converted : toRemote.into to_ = ok remote)
+    (convertedLocal : toLocal.into from_ = ok named) (zero : named.port = .Number 0#u16) :
+    ∃ e left, nativeOpens.connectWith p toRemote toLocal n to_ from_ options = ok (.Err e, left) ∧
+      (e = .Full ∨ e = .InvalidOption ∨ e = .Unaddressable) := by
+  obtain ⟨⟨answer, left⟩, ran⟩ := connect_with_returns (options := options) reached converted convertedLocal
+    (by rw [zero]; nofun)
+  obtain ⟨dev, _⟩ := reached
+  obtain ⟨_, _, _, again, calls, made⟩ := connect_with (dev := dev) ran
+  cases Library.ok_inj (again.symm.trans convertedLocal)
+  have nothing := forStack_none.mpr zero
+  rw [ran]
+  generalize stateOf left dev = last at calls made
+  cases made with
+  | full => exact ⟨_, _, rfl, .inl rfl⟩
+  | refusedOptions => exact ⟨_, _, rfl, .inr (.inl rfl)⟩
+  | noPort => exact ⟨_, _, rfl, .inr (.inr rfl)⟩
+  | refused _ _ _ _ _ _ _ asks | taken _ _ _ _ _ _ _ asks => cases nothing.symm.trans asks
+
+theorem bind_udp_with_no_port {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n : NetOf p} {at_ : T}
+    {named : LocalEnd} {options : UdpOptions} (reached : Reached n) (converted : into.into at_ = ok named)
+    (zero : named.port = .Number 0#u16) :
+    ∃ e left, nativeOpens.bindUdpWith p into n at_ options = ok (.Err e, left) ∧
+      (e = .Full ∨ e = .InvalidOption ∨ e = .Unaddressable) := by
+  have nothing := forStack_none.mpr zero
+  obtain ⟨dev, live⟩ := reached.live
+  have returned : ∃ answer, nativeOpens.bindUdpWith p into n at_ options = ok answer := by
+    rw [native_runs_meet.bindUdpWith, converted, Std.bind_ok, nothing]
+    exact on_new_udp_returns live fun _ _ _ live => ⟨_, _, rfl, live⟩
+  obtain ⟨⟨answer, left⟩, ran⟩ := returned
+  obtain ⟨_, again, calls, made⟩ := bind_udp_with (dev := dev) ran
+  cases Library.ok_inj (again.symm.trans converted)
+  rw [ran]
+  generalize stateOf left dev = last at calls made
+  cases made with
+  | full => exact ⟨_, _, rfl, .inl rfl⟩
+  | refusedOptions => exact ⟨_, _, rfl, .inr (.inl rfl)⟩
+  | noPort => exact ⟨_, _, rfl, .inr (.inr rfl)⟩
+  | refused _ _ _ _ _ _ _ asks | taken _ _ _ _ _ _ _ asks => cases nothing.symm.trans asks
 
 /-- A handle whose row was not in use named no socket: such a row has the tag 0. -/
 private theorem no_udp {p : PublicProfile} {n : NetOf p} {dev : p.D} {m : PublicModel p} {h : sockets.UdpHandle}
@@ -118,7 +169,7 @@ theorem bind_udp_with_binds {p : PublicProfile} {T : Type} {into : core.convert.
     (ran : nativeOpens.bindUdpWith p into n at_ options = ok (.Ok socket, left)) :
     options.hop_limit ≠ some 0#u8 ∧ NoUdp n socket.h ∧
     UdpIs left socket.h fun s => s.is_open = true ∧ s.endpoint.port ≠ 0#u16 ∧
-      (named.port ≠ 0#u16 → s.endpoint.port = named.port) ∧
+      (∀ port, named.port = .Number port → s.endpoint.port = port) ∧
       (s.endpoint.address = named.address ∨
         s.endpoint.address = none ∧ ∃ a, named.address = some a ∧ Unspecified a) := by
   obtain ⟨dev, m, first, _⟩ := reached.live
@@ -133,7 +184,7 @@ theorem bind_udp_with_binds {p : PublicProfile} {T : Type} {into : core.convert.
   unfold UdpIs
   rw [sockets_eq] at found ⊢
   cases made with
-  | taken h minted next added kept changed last asked =>
+  | taken h minted next added kept changed given asks last asked =>
     cases took
     obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp _ next added) first
     obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options _ kept changed) r2
@@ -143,7 +194,9 @@ theorem bind_udp_with_binds {p : PublicProfile} {T : Type} {into : core.convert.
     have hops : options.hop_limit ≠ some 0#u8 := by
       cases (udp_set_options_of_run p.storage.udpEntries (StackEffect.udp_view_set_options _ ▸ changed)).1
       assumption
-    exact ⟨hops, fresh, status, told, isOpen, nonzero, port, .inl address⟩
+    obtain ⟨where_, any, number⟩ := forStack_port asks
+    exact ⟨hops, fresh, status, told, isOpen, nonzero,
+      fun q same => (port (by rw [Ne, any, same]; nofun)).trans (number q same), .inl (address.trans where_)⟩
   | _ => cases took
 
 #print axioms listen_with_returns
@@ -151,5 +204,7 @@ theorem bind_udp_with_binds {p : PublicProfile} {T : Type} {into : core.convert.
 #print axioms connect_with_draws_returns
 #print axioms bind_udp_with_returns
 #print axioms bind_udp_with_binds
+#print axioms connect_with_no_port
+#print axioms bind_udp_with_no_port
 
 end NetAccept

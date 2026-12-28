@@ -44,7 +44,7 @@ private theorem freed_of_turned {h : sockets.UdpHandle} {entries final : Slice s
 
 /-- "The row is free again then", and "`Full` when no row is free". -/
 theorem bind_udp_with_refuses {T : Type} {into : core.convert.Into T LocalEnd} {at_ : T}
-    {e : Error} {options : UdpOptions} (reached : Reached n)
+    {e : BindError} {options : UdpOptions} (reached : Reached n)
     (ran : nativeOpens.bindUdpWith p into n at_ options = ok (.Err e, left)) :
     (e ≠ .Full → UdpFreed n left) ∧ (e = .Full → ¬ UdpRoom n) := by
   obtain ⟨dev, _, ⟨start⟩, ⟨calls⟩⟩ := reached
