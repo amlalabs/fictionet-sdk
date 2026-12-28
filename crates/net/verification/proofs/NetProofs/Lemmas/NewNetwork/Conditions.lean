@@ -1,5 +1,4 @@
 import NetProofs.Acceptance.NewNetwork
-import NetProofs.Lemmas.Calls.HeapMemory
 import NetProofs.Lemmas.Calls.Interface
 import NetProofs.Top.Calls.SetOf
 
@@ -59,17 +58,6 @@ theorem fits_iff (cfg : sockets.layout.SocketConfig) : StackTop.SocketLayout.Fit
     exact ⟨allBytes, allRuns, bytes, runs, queues, metas, octets⟩
   · rintro ⟨allBytes, allRuns, bytes, runs, queues, metas, octets⟩
     exact ⟨bytes, allBytes, by omega, runs, allRuns, queues, metas, octets⟩
-
-theorem room_iff (cfg : sockets.layout.SocketConfig) : NetCalls.MemoryGiven cfg ↔ Room cfg := by
-  constructor
-  · rintro ⟨⟨table, row⟩, owed, entries, ⟨udpTable, udpRow⟩, udpEntries⟩
-    exact ⟨table, fun some => ⟨(row some).receive, (row some).send, (row some).early, (row some).sacked,
-      (row some).flights⟩, owed, entries, udpTable, fun some => ⟨(udpRow some).entries, (udpRow some).payload⟩,
-      udpEntries⟩
-  · rintro ⟨table, row, owed, entries, udpTable, udpRow, udpEntries⟩
-    exact ⟨⟨table, fun some => have ⟨receive, send, early, sacked, flights⟩ := row some
-      ⟨receive, send, early, sacked, flights⟩⟩, owed, entries,
-      ⟨udpTable, fun some => ⟨(udpRow some).1, (udpRow some).2⟩⟩, udpEntries⟩
 
 theorem numbered_iff (cfg : sockets.layout.SocketConfig) : NetCalls.Numbered cfg ↔ RowsNumbered cfg :=
   ⟨fun ⟨resets, connections, sockets⟩ => ⟨connections, sockets, resets⟩,

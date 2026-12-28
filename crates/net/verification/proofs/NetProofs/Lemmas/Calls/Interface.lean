@@ -21,7 +21,7 @@ def macOf : fictionet_net.wire.HardwareAddress → Option (Std.Array U8 6#usize)
   | .Ethernet a => some a
 
 /-- The interface's settings, of a builder's. -/
-def configOf {acquire : Bool} {R MB : Usize} (b : fictionet_net.net.builder.Builder acquire R MB) :
+def configOf {A : Type} {acquire : Bool} {R MB : Usize} (b : fictionet_net.net.builder.Builder A acquire R MB) :
     fictionet_net.iface.types.Config where
   hardware_addr := b.hardware
   receive_limit := b.receive_limit
@@ -30,7 +30,7 @@ def configOf {acquire : Bool} {R MB : Usize} (b : fictionet_net.net.builder.Buil
   ipv4_ids := ⟨b.secrets.ipv4_identifications⟩
 
 /-- The keys of the socket set, of a builder's settings. -/
-def keysOf {acquire : Bool} {R MB : Usize} (b : fictionet_net.net.builder.Builder acquire R MB) :
+def keysOf {A : Type} {acquire : Bool} {R MB : Usize} (b : fictionet_net.net.builder.Builder A acquire R MB) :
     fictionet_net.iface.build.SetKeys where
   isn := ⟨b.secrets.tcp_sequence_numbers⟩
   cookie := b.cookie_key
@@ -61,8 +61,8 @@ theorem iface_new_ok {D : Type} {R MB : Usize} {driver : device.Device D} {confi
   exact ⟨fresh, new, limit⟩
 
 /-- `Builder::interface` is Net's constructor of the interface on the builder's settings, and its keys. -/
-private theorem interface_runs {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
-    (b : fictionet_net.net.builder.Builder acquire R MB) (device : D) (now : time.Instant) :
+private theorem interface_runs {D : Type} {A : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
+    (b : fictionet_net.net.builder.Builder A acquire R MB) (device : D) (now : time.Instant) :
     fictionet_net.net.builder.Builder.interface driver b device now = (do
       let (made, dev) ← fictionet_net.iface.InterfaceOf.new R MB driver (configOf b) device now
       ok (match made with
@@ -76,8 +76,8 @@ private theorem interface_runs {D : Type} {acquire : Bool} {R MB : Usize} {drive
 
 /-- The interface and keys `interface` gave: the stack's constructor and its
 receive limit, on the user's settings. -/
-theorem interface_ok {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
-    {b : fictionet_net.net.builder.Builder acquire R MB} {device dev : D} {now : time.Instant}
+theorem interface_ok {D : Type} {A : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
+    {b : fictionet_net.net.builder.Builder A acquire R MB} {device dev : D} {now : time.Instant}
     {on : fictionet_net.iface.InterfaceOf R MB} {keys : fictionet_net.iface.build.SetKeys}
     (ran : fictionet_net.net.builder.Builder.interface driver b device now = ok (.Ok (on, keys), dev)) :
     ∃ fresh,
@@ -110,9 +110,9 @@ private theorem iface_new_answers {D : Type} {R MB : Usize} {driver : device.Dev
     exact ⟨_, thenOk (interface_set_receive_limit below config.receive_limit) rfl⟩
 
 /-- `Builder::interface` always answers, and leaves the device as it was. -/
-theorem interface_cases {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D} {dev : D}
+theorem interface_cases {D : Type} {A : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D} {dev : D}
     {caps : device.DeviceCapabilities} (capable : driver.capabilities dev = ok caps)
-    (b : fictionet_net.net.builder.Builder acquire R MB) (now : time.Instant) :
+    (b : fictionet_net.net.builder.Builder A acquire R MB) (now : time.Instant) :
     (¬ DeviceSuits R MB caps (macOf b.hardware) ∧
         fictionet_net.net.builder.Builder.interface driver b dev now = ok (.Err .Device, dev)) ∨
       (DeviceSuits R MB caps (macOf b.hardware) ∧ ∃ on,

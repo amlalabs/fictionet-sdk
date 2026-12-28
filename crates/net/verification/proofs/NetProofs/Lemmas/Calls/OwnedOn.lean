@@ -1,11 +1,12 @@
 import NetProofs.Lemmas.Calls.HeapMemory
 import NetProofs.Top.Calls.SetOf
 
-/-! # `owned_on`: the socket set of a new network on the heap
+/-! # `owned_on`: the socket set of a new network on a heap
 
 The one place its body is opened. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open NetAccept (Event Keeps Owns)
 open StackTop.SocketLayout (Valid Fits)
 open SameVec (thenOk)
 
@@ -13,20 +14,28 @@ set_option autoImplicit false
 
 namespace NetCalls
 
-/-- `owned_on` always answers: the layout's refusal; `Refused` when the allocator does not give the memory or the
-rows cannot be numbered; otherwise the set `set_of` makes on new memory. -/
-theorem owned_on_cases (acquire : Bool) (cfg : sockets.layout.SocketConfig)
-    (keys : fictionet_net.iface.build.SetKeys) :
-    (¬ Valid cfg ∧ fictionet_net.iface.owned.owned_on acquire cfg keys = ok (.Err (.Layout .InvalidConfig))) ∨
-      (Valid cfg ∧ ¬ Fits cfg ∧ fictionet_net.iface.owned.owned_on acquire cfg keys = ok (.Err (.Layout .Overflow))) ∨
-      (Valid cfg ∧ Fits cfg ∧ ¬ (MemoryGiven cfg ∧ Numbered cfg) ∧
-        fictionet_net.iface.owned.owned_on acquire cfg keys = ok (.Err .Refused)) ∨
-      (Valid cfg ∧ Fits cfg ∧ MemoryGiven cfg ∧ Numbered cfg ∧ ∃ memory set, FreshMemory cfg memory ∧
-        fictionet_net.iface.build.set_of
-          fictionet_net.iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryVecTcpEntryVecU8VecRunVecConnVecU8VecRunVecOwed
-          (fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryVecUdpEntryVecMetaVecU8VecSocketVecMetaVecU8AddressesArrayU324ArrayU1284
-            acquire) cfg memory keys = ok (some set) ∧
-        fictionet_net.iface.owned.owned_on acquire cfg keys = ok (.Ok set)) := by
+universe u
+
+variable {A : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {log : H → List Event}
+
+/-- `owned_on` always answers: the layout's refusal, before it asks the heap; `Allocation` when the heap refused and
+all is given back; and on new memory, the set `set_of` makes, or `Refused` when the rows cannot be numbered. -/
+theorem owned_on_cases (keeps : Keeps heap log) (acquire : Bool) (cfg : sockets.layout.SocketConfig)
+    (keys : fictionet_net.iface.build.SetKeys) (start : H) :
+    (¬ Valid cfg ∧ fictionet_net.iface.owned.owned_on acquire heap start cfg keys =
+        ok (.Err (.Layout .InvalidConfig), start)) ∨
+      (Valid cfg ∧ ¬ Fits cfg ∧ fictionet_net.iface.owned.owned_on acquire heap start cfg keys =
+        ok (.Err (.Layout .Overflow), start)) ∨
+      (Valid cfg ∧ Fits cfg ∧ ∃ h,
+        (GaveUp log start h ∧ fictionet_net.iface.owned.owned_on acquire heap start cfg keys = ok (.Err .Allocation, h)) ∨
+        ∃ memory, FreshMemory cfg memory ∧ Holding log start h memory (Owns memory) ∧
+          ((¬ Numbered cfg ∧ fictionet_net.iface.owned.owned_on acquire heap start cfg keys = ok (.Err .Refused, h)) ∨
+            (Numbered cfg ∧ ∃ set,
+              fictionet_net.iface.build.set_of
+                (fictionet_net.iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryBlockTcpEntryABlockU8ABlockRunABlockConnBlockU8ABlockRunAABlockOwedA A)
+                (fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryBlockUdpEntryABlockMetaABlockU8ABlockSocketBlockMetaABlockU8AAAddressesArrayU324ArrayU1284
+                  A acquire) cfg memory keys = ok (some set) ∧
+              fictionet_net.iface.owned.owned_on acquire heap start cfg keys = ok (.Ok set, h)))) := by
   obtain ⟨answer, layout, meaning⟩ := StackTop.SocketLayout.socket_layout_spec cfg
   unfold fictionet_net.iface.owned.owned_on
   rcases answer with need | why
@@ -35,17 +44,17 @@ theorem owned_on_cases (acquire : Bool) (cfg : sockets.layout.SocketConfig)
     | InvalidConfig => exact .inl ⟨meaning, thenOk layout rfl⟩
     | Overflow => exact .inr (.inl ⟨meaning.1, meaning.2, thenOk layout rfl⟩)
   obtain ⟨valid, fits, _, tcp, _, _, _, _, udp, _, _⟩ := meaning
-  refine .inr (.inr ?_)
-  obtain ⟨memory, fresh, ⟨given, run⟩ | ⟨refused, run⟩⟩ := set_memory_gives acquire tcp udp
+  refine .inr (.inr ⟨valid, fits, ?_⟩)
+  rcases set_memory_gives keeps acquire tcp udp start with ⟨memory, h, run, fresh, held⟩ | ⟨h, run, gaveUp⟩
   swap
-  · exact .inl ⟨valid, fits, fun both => refused both.1, thenOk layout (thenOk run rfl)⟩
-  obtain ⟨made, setRun, some_made⟩ := set_of_answers acquire fresh fits keys
+  · exact ⟨h, .inl ⟨gaveUp, thenOk layout (thenOk run rfl)⟩⟩
+  refine ⟨h, .inr ⟨memory, fresh, held, ?_⟩⟩
+  obtain ⟨made, setRun, some_made⟩ := set_of_answers A acquire fresh fits keys
   cases made with
   | none =>
-    refine .inl ⟨valid, fits, fun both => ?_, thenOk layout (thenOk run (thenOk setRun rfl))⟩
-    simpa using some_made.mpr ⟨valid, both.2⟩
-  | some set =>
-    exact .inr ⟨valid, fits, given, (some_made.mp rfl).2, memory, set, fresh, setRun,
+    exact .inl ⟨fun numbered => by simpa using some_made.mpr ⟨valid, numbered⟩,
       thenOk layout (thenOk run (thenOk setRun rfl))⟩
+  | some set =>
+    exact .inr ⟨(some_made.mp rfl).2, set, setRun, thenOk layout (thenOk run (thenOk setRun rfl))⟩
 
 end NetCalls

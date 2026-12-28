@@ -14,6 +14,7 @@ That `Builder::build` joins the two is in `NetProofs/Top/Calls/Build.lean`. That
 `Builder::build_in` does is not proved: it is not translated. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open NetAccept (HeapMemory)
 open StackGlue.Poll
 
 set_option autoImplicit false
@@ -21,8 +22,8 @@ set_option autoImplicit false
 namespace NetCalls
 
 /-- The settings of `start` are those of the builder `b`, the sizes `cfg` and the memory given, at the time `now`. -/
-structure Asked {p : PublicProfile} {acquire : Bool} {R MB : Usize}
-    (b : fictionet_net.net.builder.Builder acquire R MB) (cfg : sockets.layout.SocketConfig)
+structure Asked {p : PublicProfile} {A : Type} {acquire : Bool} {R MB : Usize}
+    (b : fictionet_net.net.builder.Builder A acquire R MB) (cfg : sockets.layout.SocketConfig)
     (memory : fictionet_net.iface.build.SetMemory p.TM p.UM p.TE p.B p.G p.C p.O p.UE p.U p.P p.Rows p.Addr)
     (device : p.D) (now : time.Instant) {state : p.State} (start : PublicNetStart p state) : Prop where
   address : start.address = macOf b.hardware
@@ -46,8 +47,8 @@ structure Asked {p : PublicProfile} {acquire : Bool} {R MB : Usize}
 
 /-- **The interface and the socket set of a new network are a start of the stack's theorem**, at any time `now`,
 on any memory, with the user's settings. -/
-theorem made_is_start {p : PublicProfile} {acquire : Bool}
-    {b : fictionet_net.net.builder.Builder acquire p.R p.MB} {device dev : p.D} {now : time.Instant}
+theorem made_is_start {p : PublicProfile} {A : Type} {acquire : Bool}
+    {b : fictionet_net.net.builder.Builder A acquire p.R p.MB} {device dev : p.D} {now : time.Instant}
     {on : fictionet_net.iface.InterfaceOf p.R p.MB} {keys : fictionet_net.iface.build.SetKeys}
     {cfg : sockets.layout.SocketConfig}
     {memory : fictionet_net.iface.build.SetMemory p.TM p.UM p.TE p.B p.G p.C p.O p.UE p.U p.P p.Rows p.Addr} {set}
@@ -67,9 +68,9 @@ theorem made_is_start {p : PublicProfile} {acquire : Bool}
 
 /-- On new heap memory both answer, for every device, setting and time that suit each other: the start of
 `made_is_start` is there. -/
-theorem heap_starts {D : Type} (acquire : Bool) {R MB : Usize} {driver : device.Device D} {dev : D}
+theorem heap_starts {A D : Type} (acquire : Bool) {R MB : Usize} {driver : device.Device D} {dev : D}
     {caps : device.DeviceCapabilities} (capable : driver.capabilities dev = ok caps)
-    {b : fictionet_net.net.builder.Builder acquire R MB}
+    {b : fictionet_net.net.builder.Builder A acquire R MB}
     {cfg : sockets.layout.SocketConfig} {memory : HeapMemory} (now : time.Instant)
     (suits : DeviceSuits R MB caps (macOf b.hardware))
     (fresh : FreshMemory cfg memory) (fits : StackTop.SocketLayout.Fits cfg) (valid : StackTop.SocketLayout.Valid cfg)
@@ -77,9 +78,9 @@ theorem heap_starts {D : Type} (acquire : Bool) {R MB : Usize} {driver : device.
     ∃ (n : NetOf (heap acquire R MB driver)) (start : PublicNetStart (heap acquire R MB driver) (stateOf n dev)),
       Asked (p := heap acquire R MB driver) b cfg memory dev now start := by
   obtain ⟨⟨on, keys⟩, interfaced⟩ := (interface_succeeds capable b now).mpr suits
-  obtain ⟨made, run, some⟩ := set_of_answers acquire fresh fits keys
+  obtain ⟨made, run, some⟩ := set_of_answers A acquire fresh fits keys
   obtain ⟨set, rfl⟩ := Option.isSome_iff_exists.mp (some.mpr ⟨valid, numbered⟩)
-  rw [← heap_tcp acquire R MB driver, ← heap_udp acquire R MB driver] at run
+  rw [← heap_tcp A acquire R MB driver, ← heap_udp A acquire R MB driver] at run
   obtain ⟨start, asked⟩ := made_is_start (p := heap acquire R MB driver) interfaced run
   exact ⟨_, start, asked⟩
 

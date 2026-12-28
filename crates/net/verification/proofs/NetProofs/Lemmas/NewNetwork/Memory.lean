@@ -20,7 +20,7 @@ variable {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
 theorem times_same {α : Type} (n : Usize) (x : α) : Times n x (same x n) :=
   same_val x n
 
-theorem new_memory {cfg : sockets.layout.SocketConfig} {memory : NetCalls.HeapMemory}
+theorem new_memory {cfg : sockets.layout.SocketConfig} {memory : HeapMemory}
     (fresh : NetCalls.FreshMemory cfg memory) :
     NewMemory (acquire := acquire) (R := R) (MB := MB) (driver := driver) cfg memory := by
   obtain ⟨tcpRows, tcpOwed, tcpEntries, udpRows, udpAddresses, udpEntries⟩ := memory
@@ -35,7 +35,7 @@ theorem new_memory {cfg : sockets.layout.SocketConfig} {memory : NetCalls.HeapMe
   · unfold fictionet_net.iface.build.unbound
     rfl
 
-theorem on_settings {b : Builder acquire R MB} {memory : NetCalls.HeapMemory} {dev : D}
+theorem on_settings {A : Type} {b : Builder A acquire R MB} {memory : HeapMemory} {dev : D}
     {now : time.Instant} {state : (NetCalls.heap acquire R MB driver).State}
     {start : PublicNetStart (NetCalls.heap acquire R MB driver) state}
     (asked : NetCalls.Asked (p := NetCalls.heap acquire R MB driver) b (sizesOf b.limits) memory dev now start) :

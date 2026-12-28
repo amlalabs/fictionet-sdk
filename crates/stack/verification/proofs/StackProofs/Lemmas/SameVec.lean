@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace SameVec
 
 /-- A first step that ran, and the rest on what it gave. -/
-theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
+theorem thenOk {α β : Type*} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
     (first : run = ok a) (rest : f a = target) : (do let x ← run; f x) = target := by
   rw [first, bind_ok, rest]
 

@@ -49,13 +49,16 @@ theorem settings_kept : SettingsKept native where
   builder _ _ _ := by
     unfold native
       fictionet_net.net.NetBorrowTcpBorrowUdp0FalseMutSliceTcpEntryMutSliceU8MutSliceRunMutSliceConnMutSliceU8MutSliceRunMutSliceOwedMutSliceUdpEntryMutSliceMetaMutSliceU8MutSliceSocketMutSliceMetaMutSliceU8AddressesArrayU324ArrayU128471726080.builder
-      fictionet_net.net.builder.BuilderFalse71726080.new
-    rfl
+      fictionet_net.net.builder.BuilderGlobalFalse71726080.new
+    exact thenOk (a := .mk) rfl rfl
   synCookies _ _ := by
     unfold native fictionet_net.net.builder.Builder.syn_cookies entropy.CookieKey.new
     exact thenOk rfl rfl
   receiveLimit _ _ := by
     unfold native fictionet_net.net.builder.Builder.impl.receive_limit
+    rfl
+  allocator _ _ _ := by
+    unfold native fictionet_net.net.builder.Builder.impl.allocator
     rfl
   acquiring _ := by
     unfold native fictionet_net.net.builder.Builder.acquiring fictionet_net.net.builder.Builder.with_types

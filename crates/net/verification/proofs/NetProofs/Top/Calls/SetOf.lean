@@ -13,10 +13,10 @@ import UdpLayer.Top.New
 `set_of` makes both transport layers and the socket set, on memory already
 allocated. On memory of the sizes `cfg`'s layout asks for it always answers.
 
-That `Builder::build` allocates such memory, or answers the allocator's refusal,
-is in `NetProofs/Top/Calls/Build.lean`. -/
+That `Builder::build` takes such memory from the heap, or answers its refusal, is in `NetProofs/Top/Calls/Build.lean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open NetAccept (HeapMemory)
 open StackEffect
 open StackTop.SocketLayout (Valid Fits)
 
@@ -32,11 +32,11 @@ structure Numbered (cfg : sockets.layout.SocketConfig) : Prop where
 
 /-- **`set_of` answers on new heap memory for any `cfg` whose layout fits `usize`**: a socket set exactly when
 the layers take the sizes and the rows can be numbered. Without the layout, `owned_on` refuses first. -/
-theorem set_of_answers (acquire : Bool) {cfg : sockets.layout.SocketConfig} {memory : HeapMemory}
+theorem set_of_answers (A : Type) (acquire : Bool) {cfg : sockets.layout.SocketConfig} {memory : HeapMemory}
     (fresh : FreshMemory cfg memory) (fits : Fits cfg) (keys : fictionet_net.iface.build.SetKeys) :
     ∃ made, fictionet_net.iface.build.set_of
-        fictionet_net.iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryVecTcpEntryVecU8VecRunVecConnVecU8VecRunVecOwed
-        (fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryVecUdpEntryVecMetaVecU8VecSocketVecMetaVecU8AddressesArrayU324ArrayU1284
+        (fictionet_net.iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryBlockTcpEntryABlockU8ABlockRunABlockConnBlockU8ABlockRunAABlockOwedA A)
+        (fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryBlockUdpEntryABlockMetaABlockU8ABlockSocketBlockMetaABlockU8AAAddressesArrayU324ArrayU1284 A
           acquire) cfg memory keys = ok made ∧
       (made.isSome ↔ Valid cfg ∧ Numbered cfg) := by
   obtain ⟨tcpRows, tcpOwed, tcpEntries, udpRows, udpAddresses, udpEntries⟩ := memory

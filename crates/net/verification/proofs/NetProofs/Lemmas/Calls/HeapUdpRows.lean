@@ -1,88 +1,71 @@
-import NetProofs.Lemmas.Calls.HeapVec
+import NetProofs.Lemmas.Calls.HeapRows
 import StackProofs.Lemmas.OwnedUdpNew
 import UdpLayer.Top.Clone
 import UdpLayer.Top.QueueNew
 
-/-! # `udp_rows`: the UDP rows of a new network on the heap
+/-! # `udp_rows`: the UDP rows of a new network on a heap
 
-The one place the bodies of `queue`, `unbound`, `udp_row`, `udp_rows` and its
-loop are opened. -/
+The one place the bodies of `queue`, `unbound`, `udp_row`, `udp_rows` and what
+fills them are opened. -/
 
 open Aeneas Aeneas.Std Result
-open SameVec StackEffect
+open NetAccept SameVec StackEffect
 
 set_option autoImplicit false
 
 namespace NetCalls
 
-/-- The allocator gives one queue its entries and octets. -/
-structure QueueGiven (cfg : fictionet_layer_udp.memory.Config) : Prop where
-  entries : Gives fictionet_layer_udp.Meta cfg.entries
-  payload : Gives U8 cfg.payload_bytes
+universe u
 
-/-- The allocator gives the UDP rows: the table, and each row's queues when there is a row. -/
-structure UdpRowsGiven (cfg : fictionet_layer_udp.memory.Config) : Prop where
-  table : Gives VecUdpRow cfg.sockets
-  row : cfg.sockets.val ≠ 0 → QueueGiven cfg
+variable {A : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {log : H → List Event}
 
-/-- `queue`: an empty queue on new vectors. -/
-private theorem queue_gives (cfg : fictionet_layer_udp.memory.Config) :
-    GivesWhen (fictionet_net.iface.owned.queue cfg) (QueueGiven cfg) (emptyQueue cfg) := by
+/-- `queue`: an empty queue on new blocks. -/
+private theorem queue_gives (keeps : Keeps heap log) (cfg : fictionet_layer_udp.memory.Config) (start : H) :
+    Gives log start (fictionet_net.iface.owned.queue heap start cfg) (· = emptyQueue cfg) := by
   unfold fictionet_net.iface.owned.queue
-  exact GivesWhen.of_iff
-    ((places_gives UdpClone.meta_copies cfg.entries _).next rfl
-      ((places_gives (fun _ => rfl) cfg.payload_bytes 0#u8).last rfl
-        (thenOk (UdpLayerTop.queue_new_eq _ _ _ _ _ _) rfl)))
-    ⟨fun ⟨entries, payload⟩ => ⟨entries, payload⟩, fun given => ⟨given.entries, given.payload⟩⟩
+  refine (places_gives keeps .datagram UdpClone.meta_copies start _ _).next (fun _ => rfl) ?_
+  rintro _ h rfl held
+  refine .join keeps held (places_gives keeps .octet (fun _ => rfl) h _ _) (fun _ => rfl) ?_
+  rintro _ h rfl held
+  have made : newQueue (same _ cfg.entries) (same _ cfg.payload_bytes) = ok (emptyQueue cfg) :=
+    UdpLayerTop.queue_new_eq _ _ _ _ _ _
+  exact .done (thenOk made rfl) rfl (held.as (by rintro _ ⟨_, _, entries, octets, rfl⟩; exact .queue entries octets made))
 
-/-- `udp_row`: an unbound row on new vectors. -/
-private theorem udp_row_gives (cfg : fictionet_layer_udp.memory.Config) :
-    GivesWhen (fictionet_net.iface.owned.udp_row cfg) (QueueGiven cfg) (emptySocket cfg) := by
+/-- `udp_row`: an unbound row on two such queues. -/
+private theorem udp_row_gives (keeps : Keeps heap log) (cfg : fictionet_layer_udp.memory.Config) (start : H) :
+    Gives log start (fictionet_net.iface.owned.udp_row heap start cfg) (· = emptySocket cfg) := by
   unfold fictionet_net.iface.owned.udp_row
-  refine (queue_gives cfg).last rfl ?_
-  simp only [fictionet_net.iface.build.unbound, bind_ok]
-  rfl
+  refine (queue_gives keeps cfg start).next (fun _ => rfl) ?_
+  rintro _ h rfl held
+  refine .join keeps held (queue_gives keeps cfg h) (fun _ => rfl) ?_
+  rintro _ h rfl held
+  have made : fictionet_net.iface.build.unbound (emptyQueue cfg) (emptyQueue cfg) = ok (emptySocket cfg) := by
+    unfold fictionet_net.iface.build.unbound
+    rfl
+  exact .done (thenOk made rfl) rfl (held.as (by rintro _ ⟨_, _, rx, tx, rfl⟩; exact .udpRow rx tx made))
 
-variable {cfg : fictionet_layer_udp.memory.Config} {row : VecUdpRow}
+/-- The steps of `fill_udp_rows`. -/
+private theorem fills_rows (cfg : fictionet_layer_udp.memory.Config) :
+    Fills heap (fun h => fictionet_net.iface.owned.udp_row heap h cfg) cfg.sockets
+      (fun h rows => fictionet_net.iface.owned.fill_udp_rows_loop heap h cfg rows)
+      (fun h rows => fictionet_net.iface.owned.fill_udp_rows heap h rows cfg) where
+  done len := by
+    rw [fictionet_net.iface.owned.fill_udp_rows_loop]
+    exact thenOk len (ite_eq_right (by scalar_tac))
+  stop len less made := by
+    rw [fictionet_net.iface.owned.fill_udp_rows_loop]
+    exact thenOk len ((ite_eq_left less).trans (thenOk made rfl))
+  more len less made pushed := by
+    rw [fictionet_net.iface.owned.fill_udp_rows_loop]
+    exact thenOk len ((ite_eq_left less).trans (thenOk made (thenOk pushed rfl)))
+  refused := by unfold fictionet_net.iface.owned.fill_udp_rows; exact rfl
+  full looped full := by unfold fictionet_net.iface.owned.fill_udp_rows; exact thenOk looped (thenOk full rfl)
+  short looped full back := by unfold fictionet_net.iface.owned.fill_udp_rows; exact thenOk looped (thenOk full (thenOk back rfl))
 
-/-- The loop fills the table when the allocator gives each row its vectors. -/
-private theorem loop_fills (given : fictionet_net.iface.owned.udp_row cfg = ok (some row)) (left : Nat) :
-    ∀ k : Usize, k.val + left = cfg.sockets.val →
-      fictionet_net.iface.owned.udp_rows_loop cfg.sockets cfg.entries cfg.payload_bytes (same row k) =
-        ok (same row cfg.sockets) := by
-  induction left with
-  | zero =>
-    intro k full
-    obtain rfl : k = cfg.sockets := UScalar.eq_of_val_eq full
-    rw [fictionet_net.iface.owned.udp_rows_loop, ite_eq_right (by simp [same])]
-  | succ left ih =>
-    intro k some_left
-    obtain ⟨k', one, pushed⟩ := push_same (value := row) (k := k) (n := cfg.sockets) (by omega)
-    rw [fictionet_net.iface.owned.udp_rows_loop, ite_eq_left (by simp [same]; omega)]
-    exact thenOk given (thenOk pushed (ih k' (by omega)))
-
-/-- `udp_rows`: `cfg.sockets` unbound rows, each on new vectors. -/
-theorem udp_rows_gives (cfg : fictionet_layer_udp.memory.Config) :
-    GivesWhen (fictionet_net.iface.owned.udp_rows cfg) (UdpRowsGiven cfg) (same (emptySocket cfg) cfg.sockets) := by
-  have empty : alloc.vec.Vec.new VecUdpRow = same (emptySocket cfg) 0#usize := by
-    apply alloc.vec.Vec.ext
-    simp [same]
+/-- **`udp_rows`**: `cfg.sockets` unbound rows, each on new blocks. -/
+theorem udp_rows_gives (keeps : Keeps heap log) (cfg : fictionet_layer_udp.memory.Config) (start : H) :
+    Gives log start (fictionet_net.iface.owned.udp_rows heap start cfg) (· = same (emptySocket cfg) cfg.sockets) := by
   unfold fictionet_net.iface.owned.udp_rows
-  refine GivesWhen.of_iff ((room_gives VecUdpRow cfg.sockets).next rfl
-    (Q := cfg.sockets.val ≠ 0 → QueueGiven cfg) (y := same (emptySocket cfg) cfg.sockets) ?_)
-    ⟨fun ⟨table, row⟩ => ⟨table, row⟩, fun given => ⟨given.table, given.row⟩⟩
-  simp only [empty]
-  rcases udp_row_gives cfg with ⟨given, run⟩ | ⟨refused, run⟩
-  · refine .inl ⟨fun _ => given, thenOk (loop_fills run cfg.sockets.val 0#usize (by simp)) (ite_eq_left (same_vec_len _ _))⟩
-  · by_cases none_asked : cfg.sockets.val = 0
-    · obtain zero : 0#usize = cfg.sockets := UScalar.eq_of_val_eq none_asked.symm
-      refine .inl ⟨fun some_asked => absurd none_asked some_asked, ?_⟩
-      rw [fictionet_net.iface.owned.udp_rows_loop, ite_eq_right (by simp [same, none_asked]), bind_ok, ← zero]
-      exact ite_eq_left (same_vec_len _ _)
-    · refine .inr ⟨fun row => refused (row none_asked), ?_⟩
-      rw [fictionet_net.iface.owned.udp_rows_loop, ite_eq_left (by simp [same]; omega)]
-      refine thenOk (thenOk run rfl) (ite_eq_right fun full => none_asked ?_)
-      rw [← full, same_vec_len]
-      rfl
+  exact rows_give keeps (fills_rows cfg) (udp_row_gives keeps cfg) start
 
 end NetCalls

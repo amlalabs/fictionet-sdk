@@ -1,96 +1,70 @@
 import NetProofs.Lemmas.Calls.FreshMemory
-import NetProofs.Lemmas.Calls.HeapVec
+import NetProofs.Lemmas.Calls.HeapRows
 import TcpLayer.Top.Clone
 import TcpLayer.Top.Limits
 
-/-! # `tcp_rows`: the TCP rows of a new network on the heap
+/-! # `tcp_rows`: the TCP rows of a new network on a heap
 
-The one place the bodies of `tcp_row`, `tcp_rows` and its loop are opened. -/
+The one place the bodies of `tcp_row`, `tcp_rows` and what fills them are opened. -/
 
 open Aeneas Aeneas.Std Result
-open SameVec StackEffect
+open NetAccept SameVec
 
 set_option autoImplicit false
 
 namespace NetCalls
 
-/-- The allocator gives one TCP row its five vectors. -/
-structure TcpRowGiven (cfg : fictionet_layer_tcp.memory.Config) : Prop where
-  receive : Gives U8 cfg.receive_bytes
-  send : Gives U8 cfg.send_bytes
-  early : Gives fictionet_layer_tcp.assemble.Run cfg.early_runs
-  sacked : Gives fictionet_layer_tcp.assemble.Run cfg.runs
-  /-- The boundaries of the packets sent: two for each 17 octets of the send buffer, and four more. -/
-  flights : ∀ runs : Usize, runs.val = 2 * (cfg.send_bytes.val / 17 + 2) → Gives fictionet_layer_tcp.assemble.Run runs
+universe u
 
-/-- The allocator gives the TCP rows: the table, and each row's vectors when there is a row. -/
-structure TcpRowsGiven (cfg : fictionet_layer_tcp.memory.Config) : Prop where
-  table : Gives VecTcpRow cfg.connections
-  row : cfg.connections.val ≠ 0 → TcpRowGiven cfg
+variable {A : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {log : H → List Event}
 
-/-- `tcp_row`: a closed row on new vectors. -/
-theorem tcp_row_gives (cfg : fictionet_layer_tcp.memory.Config) :
-    ∃ row, NewTcpRow cfg row ∧ GivesWhen (fictionet_net.iface.owned.tcp_row cfg) (TcpRowGiven cfg) row := by
+/-- `tcp_row`: a closed row on new blocks. -/
+private theorem tcp_row_gives (keeps : Keeps heap log) (cfg : fictionet_layer_tcp.memory.Config) :
+    ∃ row, NewTcpRow cfg row ∧ ∀ start, Gives log start (fictionet_net.iface.owned.tcp_row heap start cfg) (· = row) := by
   obtain ⟨runs, counted, meaning⟩ := TcpTop.flight_runs_for_val cfg.send_bytes
   obtain ⟨row, made, _⟩ := closed_row_on cfg runs
-  refine ⟨row, ⟨runs, meaning, made⟩, ?_⟩
+  refine ⟨row, ⟨runs, meaning, made⟩, fun start => ?_⟩
   unfold fictionet_net.iface.owned.tcp_row
-  refine GivesWhen.of_iff
-    ((places_gives (fun _ => rfl) cfg.receive_bytes 0#u8).next rfl
-      ((places_gives (fun _ => rfl) cfg.send_bytes 0#u8).next rfl
-        ((places_gives TcpClone.run_copies cfg.early_runs _).next rfl
-          ((places_gives TcpClone.run_copies cfg.runs _).next rfl
-            (Q := Gives fictionet_layer_tcp.assemble.Run runs) ?_)))) ?_
-  · simp only [counted, bind_ok]
-    exact (places_gives TcpClone.run_copies runs _).last rfl (thenOk made rfl)
-  · constructor
-    · rintro ⟨receive, send, early, sacked, flights⟩
-      exact ⟨receive, send, early, sacked, fun other is => UScalar.eq_of_val_eq (is.trans meaning.symm) ▸ flights⟩
-    · exact fun given => ⟨given.receive, given.send, given.early, given.sacked, given.flights runs meaning⟩
+  refine (places_gives keeps .octet (fun _ => rfl) start _ _).next (fun _ => rfl) ?_
+  rintro _ h rfl held
+  refine .join keeps held (places_gives keeps .octet (fun _ => rfl) h _ _) (fun _ => rfl) ?_
+  rintro _ h rfl held
+  refine .join keeps held (places_gives keeps .run TcpClone.run_copies h _ _) (fun _ => rfl) ?_
+  rintro _ h rfl held
+  refine .join keeps held (places_gives keeps .run TcpClone.run_copies h _ _) (fun _ => rfl) ?_
+  rintro _ h rfl held
+  refine .after counted ?_
+  refine .join keeps held (places_gives keeps .run TcpClone.run_copies h _ _) (fun _ => rfl) ?_
+  rintro _ h rfl held
+  exact .done (thenOk made rfl) rfl (held.as (by
+    rintro _ ⟨_, _, ⟨_, _, ⟨_, _, ⟨_, _, rx, tx, rfl⟩, early, rfl⟩, sacked, rfl⟩, flights, rfl⟩
+    exact .tcpRow rx tx early sacked flights made))
 
-variable {cfg : fictionet_layer_tcp.memory.Config} {row : VecTcpRow}
+/-- The steps of `fill_tcp_rows`. -/
+private theorem fills_rows (cfg : fictionet_layer_tcp.memory.Config) :
+    Fills heap (fun h => fictionet_net.iface.owned.tcp_row heap h cfg) cfg.connections
+      (fun h rows => fictionet_net.iface.owned.fill_tcp_rows_loop heap h cfg rows)
+      (fun h rows => fictionet_net.iface.owned.fill_tcp_rows heap h rows cfg) where
+  done len := by
+    rw [fictionet_net.iface.owned.fill_tcp_rows_loop]
+    exact thenOk len (ite_eq_right (by scalar_tac))
+  stop len less made := by
+    rw [fictionet_net.iface.owned.fill_tcp_rows_loop]
+    exact thenOk len ((ite_eq_left less).trans (thenOk made rfl))
+  more len less made pushed := by
+    rw [fictionet_net.iface.owned.fill_tcp_rows_loop]
+    exact thenOk len ((ite_eq_left less).trans (thenOk made (thenOk pushed rfl)))
+  refused := by unfold fictionet_net.iface.owned.fill_tcp_rows; exact rfl
+  full looped full := by unfold fictionet_net.iface.owned.fill_tcp_rows; exact thenOk looped (thenOk full rfl)
+  short looped full back := by unfold fictionet_net.iface.owned.fill_tcp_rows; exact thenOk looped (thenOk full (thenOk back rfl))
 
-/-- The loop fills the table when the allocator gives each row its vectors. -/
-private theorem loop_fills (given : fictionet_net.iface.owned.tcp_row cfg = ok (some row)) (left : Nat) :
-    ∀ k : Usize, k.val + left = cfg.connections.val →
-      fictionet_net.iface.owned.tcp_rows_loop cfg.connections cfg.receive_bytes cfg.send_bytes cfg.runs cfg.early_runs
-        cfg.resets (same row k) = ok (same row cfg.connections) := by
-  induction left with
-  | zero =>
-    intro k full
-    obtain rfl : k = cfg.connections := UScalar.eq_of_val_eq full
-    rw [fictionet_net.iface.owned.tcp_rows_loop, ite_eq_right (by simp [same])]
-  | succ left ih =>
-    intro k some_left
-    obtain ⟨k', one, pushed⟩ := push_same (value := row) (k := k) (n := cfg.connections) (by omega)
-    rw [fictionet_net.iface.owned.tcp_rows_loop, ite_eq_left (by simp [same]; omega)]
-    exact thenOk given (thenOk pushed (ih k' (by omega)))
-
-/-- `tcp_rows`: `cfg.connections` closed rows, each on new vectors. -/
-theorem tcp_rows_gives (cfg : fictionet_layer_tcp.memory.Config) :
+/-- **`tcp_rows`**: `cfg.connections` closed rows, each on new blocks. -/
+theorem tcp_rows_gives (keeps : Keeps heap log) (cfg : fictionet_layer_tcp.memory.Config) :
     ∃ row, NewTcpRow cfg row ∧
-      GivesWhen (fictionet_net.iface.owned.tcp_rows cfg) (TcpRowsGiven cfg) (same row cfg.connections) := by
-  obtain ⟨row, new, gives⟩ := tcp_row_gives cfg
-  refine ⟨row, new, ?_⟩
-  have empty : alloc.vec.Vec.new VecTcpRow = same row 0#usize := by
-    apply alloc.vec.Vec.ext
-    simp [same]
+      ∀ start, Gives log start (fictionet_net.iface.owned.tcp_rows heap start cfg) (· = same row cfg.connections) := by
+  obtain ⟨row, new, gives⟩ := tcp_row_gives keeps cfg
+  refine ⟨row, new, fun start => ?_⟩
   unfold fictionet_net.iface.owned.tcp_rows
-  refine GivesWhen.of_iff ((room_gives VecTcpRow cfg.connections).next rfl
-    (Q := cfg.connections.val ≠ 0 → TcpRowGiven cfg) (y := same row cfg.connections) ?_)
-    ⟨fun ⟨table, row⟩ => ⟨table, row⟩, fun given => ⟨given.table, given.row⟩⟩
-  simp only [empty]
-  rcases gives with ⟨given, run⟩ | ⟨refused, run⟩
-  · refine .inl ⟨fun _ => given, thenOk (loop_fills run cfg.connections.val 0#usize (by simp)) (ite_eq_left (same_vec_len _ _))⟩
-  · by_cases none_asked : cfg.connections.val = 0
-    · obtain zero : 0#usize = cfg.connections := UScalar.eq_of_val_eq none_asked.symm
-      refine .inl ⟨fun some_asked => absurd none_asked some_asked, ?_⟩
-      rw [fictionet_net.iface.owned.tcp_rows_loop, ite_eq_right (by simp [same, none_asked]), bind_ok, ← zero]
-      exact ite_eq_left (same_vec_len _ _)
-    · refine .inr ⟨fun row => refused (row none_asked), ?_⟩
-      rw [fictionet_net.iface.owned.tcp_rows_loop, ite_eq_left (by simp [same]; omega)]
-      refine thenOk (thenOk run rfl) (ite_eq_right fun full => none_asked ?_)
-      rw [← full, same_vec_len]
-      rfl
+  exact rows_give keeps (fills_rows cfg) gives start
 
 end NetCalls

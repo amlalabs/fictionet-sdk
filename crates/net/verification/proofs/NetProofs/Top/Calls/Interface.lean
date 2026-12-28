@@ -17,19 +17,19 @@ set_option autoImplicit false
 
 namespace NetCalls
 
-variable {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D} {dev : D}
+variable {D : Type} {A : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D} {dev : D}
   {caps : device.DeviceCapabilities}
 
 /-- It gives an interface exactly when the device, the hardware address and the arenas suit each other. -/
 theorem interface_succeeds (capable : driver.capabilities dev = ok caps)
-    (b : fictionet_net.net.builder.Builder acquire R MB) (now : time.Instant) :
+    (b : fictionet_net.net.builder.Builder A acquire R MB) (now : time.Instant) :
     (∃ made, fictionet_net.net.builder.Builder.interface driver b dev now = ok (.Ok made, dev)) ↔
       DeviceSuits R MB caps (macOf b.hardware) := by
   rcases interface_cases capable b now with ⟨refused, run⟩ | ⟨suits, on, run⟩ <;> rw [run] <;> simp_all
 
 /-- `Device` means: they do not. -/
 theorem refused_device (capable : driver.capabilities dev = ok caps)
-    (b : fictionet_net.net.builder.Builder acquire R MB) (now : time.Instant) :
+    (b : fictionet_net.net.builder.Builder A acquire R MB) (now : time.Instant) :
     fictionet_net.net.builder.Builder.interface driver b dev now = ok (.Err .Device, dev) ↔
       ¬ DeviceSuits R MB caps (macOf b.hardware) := by
   rcases interface_cases capable b now with ⟨refused, run⟩ | ⟨suits, on, run⟩ <;> rw [run] <;> simp_all

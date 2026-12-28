@@ -4,8 +4,7 @@ import StackProofs.Top.SocketLayout
 /-! # Wrong networks, answers and settings do not meet the statement
 
 The builders here are `native` whose `build` changes what `Builder::build` answered, or looks at
-the limits first. As in `NewNetworkWrong.lean`, one that is wrong only in the network it gives is
-refused where the allocator gives the memory (`room`). -/
+the limits first. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll
@@ -18,10 +17,10 @@ namespace NetAccept
 
 /-- `native`, whose `build` changes the answer of `Builder::build`; `change` is told whether the
 sockets may acquire an address, and the limits. -/
-def changed (change : ∀ (p : PublicProfile), Bool → NetLimits → Answer p → Answer p) : Makers :=
-  { native with build := fun {_ acquire _ _} driver b device now => do
-      let (answer, dev) ← native.build driver b device now
-      ok (change _ acquire b.limits answer, dev) }
+def changed (change : ∀ (p : PublicProfile), Bool → NetLimits → Answer p → Answer p) : Makers.{1} :=
+  { calls with build := fun {_ _ _ acquire _ _} driver heap b h device now => do
+      let (answer, h, dev) ← native.build driver heap b h device now
+      ok (change _ acquire b.limits answer, h, dev) }
 
 /-- A network is `ArenasRefused`. -/
 def refused {p : PublicProfile} : Answer p → Answer p
@@ -43,48 +42,47 @@ def swapsCapacities := changed fun _ _ limits answer =>
   | .Ok net => .Ok { net with sockets := { net.sockets with tcp := { net.sockets.tcp with
       receive_bytes := limits.tcp.send_bytes, send_bytes := limits.tcp.receive_bytes } } }
   | .Err e => .Err e
-/-- The allocator's refusal is told as a layout too large. -/
+/-- Too many rows are told as a layout too large. -/
 def blamesLayout := changed fun _ _ _ answer =>
   match answer with
   | .Err .ArenasRefused => .Err (.Layout .Overflow)
   | other => other
 
 /-- Such a builder's answer is the change of one. -/
-private theorem changed_ran {change : ∀ (p : PublicProfile), Bool → NetLimits → Answer p → Answer p} {D : Type}
-    {acquire : Bool} {R MB : Usize} {driver : device.Device D} {b : Builder acquire R MB} {device dev : D}
-    {now : time.Instant} {answer : Answer (heapOf acquire R MB driver)}
-    (ran : (changed change).build driver b device now = ok (answer, dev)) :
-    ∃ was, answer = change (heapOf acquire R MB driver) acquire b.limits was := by
-  obtain ⟨⟨was, _⟩, -, ran⟩ := Library.bind_ok_inv ran
+private theorem changed_ran {change : ∀ (p : PublicProfile), Bool → NetLimits → Answer p → Answer p} {acquire : Bool}
+    {caps : device.DeviceCapabilities} {b : Builder Unit acquire R0 M0} {now : time.Instant} {h dev}
+    {answer : Answer (heapOf acquire R0 M0 (quiet caps))}
+    (ran : (changed change).build (quiet caps) generous b nothing false now = ok (answer, h, dev)) :
+    ∃ was, answer = change (heapOf acquire R0 M0 (quiet caps)) acquire b.limits was := by
+  obtain ⟨⟨was, _, _⟩, -, ran⟩ := Library.bind_ok_inv ran
   exact ⟨was, (Prod.mk.inj (Library.ok_inj ran)).1.symm⟩
 
-/-- With nothing wrong and room, the builder gave a network, which is a start. -/
-private theorem made {make : Makers} (meets : NewNetworkMeets make) (acquire : Bool) (room : Room sizes) :
-    ∃ net : Network (heapOf acquire R0 M0 (quiet (bareCaps 1500#usize))),
-      make.build (quiet (bareCaps 1500#usize)) (plain acquire) false ⟨0#i64⟩ = ok (.Ok net, false) ∧
+/-- With nothing wrong, the builder gave a network, which is a start. -/
+private theorem made {make : Makers.{1}} (meets : NewNetworkMeets make) (acquire : Bool) :
+    ∃ (net : Network (heapOf acquire R0 M0 (quiet (bareCaps 1500#usize)))) (h : Grants),
+      make.build (quiet (bareCaps 1500#usize)) generous (plain acquire) nothing false ⟨0#i64⟩ = ok (.Ok net, h, false) ∧
       ∃ (memory : MemoryOf (heapOf acquire R0 M0 (quiet (bareCaps 1500#usize))))
         (start : PublicNetStart (heapOf acquire R0 M0 (quiet (bareCaps 1500#usize))) (stateOf net false)),
         OnSettings (plain acquire) memory false ⟨0#i64⟩ start := by
-  obtain ⟨net, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain acquire) serves_bare
-    few_good room ⟨0#i64⟩
+  obtain ⟨net, h, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain acquire) serves_bare few_good ⟨0#i64⟩
   obtain ⟨memory, -, start, on⟩ := started meets run
-  exact ⟨net, run, memory, start, on⟩
+  exact ⟨net, h, run, memory, start, on⟩
 
-theorem refusesAll_refuted (room : Room sizes) : ¬ NewNetworkMeets refusesAll := by
+theorem refusesAll_refuted : ¬ NewNetworkMeets refusesAll := by
   intro meets
-  obtain ⟨_, run, _⟩ := made meets false room
+  obtain ⟨_, _, run, _⟩ := made meets false
   obtain ⟨was, is⟩ := changed_ran run
   cases was <;> cases is
 
-theorem refusesAcquiring_refuted (room : Room sizes) : ¬ NewNetworkMeets refusesAcquiring := by
+theorem refusesAcquiring_refuted : ¬ NewNetworkMeets refusesAcquiring := by
   intro meets
-  obtain ⟨_, run, _⟩ := made meets true room
+  obtain ⟨_, _, run, _⟩ := made meets true
   obtain ⟨was, is⟩ := changed_ran run
   cases was <;> cases is
 
-theorem oneNumber_refuted (room : Room sizes) : ¬ NewNetworkMeets oneNumber := by
+theorem oneNumber_refuted : ¬ NewNetworkMeets oneNumber := by
   intro meets
-  obtain ⟨net, run, _, start, on⟩ := made meets false room
+  obtain ⟨net, _, run, _, start, on⟩ := made meets false
   have told := (set_shown start).1.trans on.id
   obtain ⟨was, is⟩ := changed_ran run
   cases was with
@@ -94,9 +92,9 @@ theorem oneNumber_refuted (room : Room sizes) : ¬ NewNetworkMeets oneNumber := 
     have seven : (7#u32 : U32) = 0#u32 := told
     exact absurd (congrArg (·.val) seven) (by decide)
 
-theorem swapsCapacities_refuted (room : Room sizes) : ¬ NewNetworkMeets swapsCapacities := by
+theorem swapsCapacities_refuted : ¬ NewNetworkMeets swapsCapacities := by
   intro meets
-  obtain ⟨net, run, _, start, on⟩ := made meets false room
+  obtain ⟨net, _, run, _, start, on⟩ := made meets false
   have told := (set_shown start).2.1.trans (congrArg (·.tcp_receive) on.capacities)
   obtain ⟨was, is⟩ := changed_ran run
   cases was with
@@ -120,32 +118,31 @@ theorem blamesLayout_refuted : ¬ NewNetworkMeets blamesLayout := by
     intro numbered
     have half := numbered.2.2
     unfold sizesOf owing few at half; simp only [most] at half; scalar_tac
-  obtain ⟨answer, run, right, -⟩ := meets.build R0 M0 (quiet (bareCaps 1500#usize)) (limited owing)
-    false _ rfl ⟨0#i64⟩
+  obtain ⟨answer, _, _, run, logged, right, -⟩ := on_generous meets (bareCaps 1500#usize) (limited owing) ⟨0#i64⟩
   obtain ⟨was, told⟩ := changed_ran run
   match answer, right with
-  | .Ok _, no => exact many no.2.2.2.2
-  | .Err .Device, no => exact no serves_bare
-  | .Err (.Layout .InvalidConfig), no => exact no.2 taken
-  | .Err (.Layout .Overflow), no => exact no.2.2 fits
+  | .Ok _, no => exact many no.2.2.2.1
+  | .Err .Device, no => exact no.1 serves_bare
+  | .Err (.Layout .InvalidConfig), no => exact no.2.1 taken
+  | .Err (.Layout .Overflow), no => exact no.2.2.1 fits
+  | .Err .Allocation, no => exact none_refused logged no.2.2.2.1
   | .Err .ArenasRefused, _ => split at told <;> simp_all
 
 /-! ## The order -/
 
 /-- The limits are looked at before the device. -/
-def limitsFirst : Makers :=
-  { native with build := fun driver b device now => do
+def limitsFirst : Makers.{1} :=
+  { calls with build := fun driver heap b h device now => do
       let cfg ← fictionet_net.net.limits.Limits.config b.limits
       let laid ← sockets.layout.socket_layout cfg
       match laid with
-      | .Err e => ok (.Err (.Layout e), device)
-      | .Ok _ => native.build driver b device now }
+      | .Err e => ok (.Err (.Layout e), h, device)
+      | .Ok _ => native.build driver heap b h device now }
 
 theorem limitsFirst_refuted : ¬ NewNetworkMeets limitsFirst := by
   intro meets
   let bad : NetLimits := { few with tcp := { few.tcp with resets := 0#usize } }
-  obtain ⟨answer, run, right, -⟩ := meets.build R0 M0 (quiet (bareCaps 60#usize)) (limited bad) false
-    _ rfl ⟨0#i64⟩
+  obtain ⟨answer, _, _, run, -, right, -⟩ := on_generous meets (bareCaps 60#usize) (limited bad) ⟨0#i64⟩
   obtain ⟨laid, layout, meaning⟩ := StackTop.SocketLayout.socket_layout_spec (sizesOf bad)
   obtain ⟨cfg, is, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj is
@@ -162,17 +159,17 @@ theorem limitsFirst_refuted : ¬ NewNetworkMeets limitsFirst := by
 /-! ## The settings -/
 
 /-- The size of the receive buffer is taken for the send buffer's. -/
-def swapsBuffers : Makers := { native with tcpReceiveBytes := native.tcpSendBytes }
+def swapsBuffers : Makers.{1} := { calls with tcpReceiveBytes := native.{1}.tcpSendBytes }
 /-- The scoreboard stays as it was when the send buffer changes. -/
-def forgetsRuns : Makers :=
-  { native with tcpSendBytes := fun limits octets => ok { limits with tcp := { limits.tcp with send_bytes := octets } } }
+def forgetsRuns : Makers.{1} :=
+  { calls with tcpSendBytes := fun limits octets => ok { limits with tcp := { limits.tcp with send_bytes := octets } } }
 /-- `acquiring` starts again from no sockets. -/
-def acquiringForgets : Makers :=
-  { native with acquiring := fun b => ok ⟨b.hardware, b.secrets,
-      { b.limits with udp := { b.limits.udp with sockets := 0#usize } }, b.cookie_key, b.receive_limit⟩ }
+def acquiringForgets : Makers.{1} :=
+  { calls with acquiring := fun b => ok ⟨b.hardware, b.secrets,
+      { b.limits with udp := { b.limits.udp with sockets := 0#usize } }, b.cookie_key, b.receive_limit, b.allocator⟩ }
 /-- The key for cookies takes the place of the key of the sequence numbers. -/
-def cookieForIsn : Makers :=
-  { native with synCookies := fun b key => ok { b with secrets := { b.secrets with tcp_sequence_numbers := key } } }
+def cookieForIsn : Makers.{1} :=
+  { calls with synCookies := fun b key => ok { b with secrets := { b.secrets with tcp_sequence_numbers := key } } }
 
 theorem swapsBuffers_refuted : ¬ NewNetworkMeets swapsBuffers := by
   intro meets

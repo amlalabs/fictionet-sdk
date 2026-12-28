@@ -1,4 +1,4 @@
-import FictionetNet
+import NetProofs.Acceptance.Heap
 import StackProofs.Lemmas.OwnedTcpNew
 import StackProofs.Lemmas.OwnedUdpNew
 import TcpLayer.Top.Limits
@@ -10,18 +10,12 @@ layout asks for, every place at its starting value. That it returns such memory
 when the allocator gives it is in `NetProofs/Lemmas/Calls/HeapMemory.lean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open NetAccept (HeapMemory)
 open SameVec StackEffect
 
 set_option autoImplicit false
 
 namespace NetCalls
-
-/-- Heap memory for a socket set. -/
-abbrev HeapMemory : Type :=
-  fictionet_net.iface.build.SetMemory Unit Unit (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec U8)
-    (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (alloc.vec.Vec VecTcpRow) (alloc.vec.Vec fictionet_layer_tcp.Owed)
-    (alloc.vec.Vec sockets.UdpEntry) (alloc.vec.Vec fictionet_layer_udp.Meta) (alloc.vec.Vec U8)
-    (alloc.vec.Vec VecUdpRow) StorageSliceVec.UdpAddresses
 
 /-- A closed connection on new buffers and run tables of `cfg`'s sizes, and a table of `runs` for the boundaries of
 the packets sent. -/
