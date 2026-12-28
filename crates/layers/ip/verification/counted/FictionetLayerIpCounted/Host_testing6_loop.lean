@@ -25,8 +25,10 @@ def Host.testing6_loop
     _root_.Counted.tick.{0}
     let c ← _root_.Counted.lift (Array.index_usize six.addresses «at»)
     if c.address = address
-    then let b ← _root_.Counted.lift (Array.index_usize six.assigned «at»)
-         _root_.Counted.C.pure (Bool.not b)
+    then
+      let b ← _root_.Counted.lift (Array.index_usize six.assigned «at»)
+      let b1 ← _root_.Counted.lift (Array.index_usize six.refused «at»)
+      _root_.Counted.C.pure ((¬ b) && (¬ b1))
     else let at1 ← _root_.Counted.lift («at» + 1#usize)
          Host.testing6_loop address six at1
   else _root_.Counted.C.pure false

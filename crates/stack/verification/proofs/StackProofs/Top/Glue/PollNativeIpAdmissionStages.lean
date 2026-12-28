@@ -20,31 +20,31 @@ variable {R MB : Usize}
 /-- What the link reported of the IPv6 addresses or the router, written down by the literal
 loops, and whether that changed anything. A report that changes nothing checks nothing. -/
 inductive SixReported (six : Configured6) : IpOp → Configured6 → Bool → Prop
-  | assigned {address addresses len assigned deprecated gateway router changes answer changed}
+  | assigned {address addresses len assigned deprecated refused gateway router changes answer changed}
       (run : Ip.address6_loop0 address six false 0#usize =
-        ok (addresses, len, assigned, deprecated, gateway, router, changes, changed)) :
+        ok (addresses, len, assigned, deprecated, refused, gateway, router, changes, changed)) :
       SixReported six (.arrive (.Address (.Assigned address)) answer)
-        ⟨addresses, len, assigned, deprecated, gateway, router, changes⟩ changed
-  | duplicate {address own addresses len assigned deprecated gateway router changes answer changed}
+        ⟨addresses, len, assigned, deprecated, refused, gateway, router, changes⟩ changed
+  | duplicate {address own addresses len assigned deprecated refused gateway router changes answer changed}
       (run : Ip.address6_loop1 address six false 0#usize =
-        ok (addresses, len, assigned, deprecated, gateway, router, changes, changed)) :
+        ok (addresses, len, assigned, deprecated, refused, gateway, router, changes, changed)) :
       SixReported six (.arrive (.Address (.Duplicate address own)) answer)
-        ⟨addresses, len, assigned, deprecated, gateway, router, changes⟩ changed
-  | invalid {address addresses len assigned deprecated gateway router changes answer changed}
+        ⟨addresses, len, assigned, deprecated, refused, gateway, router, changes⟩ changed
+  | invalid {address addresses len assigned deprecated refused gateway router changes answer changed}
       (run : Ip.address6_loop2 address six false 0#usize =
-        ok (addresses, len, assigned, deprecated, gateway, router, changes, changed)) :
+        ok (addresses, len, assigned, deprecated, refused, gateway, router, changes, changed)) :
       SixReported six (.arrive (.Address (.Invalid address)) answer)
-        ⟨addresses, len, assigned, deprecated, gateway, router, changes⟩ changed
-  | deprecated {address addresses len assigned deprecated gateway router changes answer changed}
+        ⟨addresses, len, assigned, deprecated, refused, gateway, router, changes⟩ changed
+  | deprecated {address addresses len assigned deprecated refused gateway router changes answer changed}
       (run : Ip.deprecate6_loop address true six false 0#usize =
-        ok (addresses, len, assigned, deprecated, gateway, router, changes, changed)) :
+        ok (addresses, len, assigned, deprecated, refused, gateway, router, changes, changed)) :
       SixReported six (.arrive (.Address (.Deprecated address)) answer)
-        ⟨addresses, len, assigned, deprecated, gateway, router, changes⟩ changed
-  | preferred {address addresses len assigned deprecated gateway router changes answer changed}
+        ⟨addresses, len, assigned, deprecated, refused, gateway, router, changes⟩ changed
+  | preferred {address addresses len assigned deprecated refused gateway router changes answer changed}
       (run : Ip.deprecate6_loop address false six false 0#usize =
-        ok (addresses, len, assigned, deprecated, gateway, router, changes, changed)) :
+        ok (addresses, len, assigned, deprecated, refused, gateway, router, changes, changed)) :
       SixReported six (.arrive (.Address (.Preferred address)) answer)
-        ⟨addresses, len, assigned, deprecated, gateway, router, changes⟩ changed
+        ⟨addresses, len, assigned, deprecated, refused, gateway, router, changes⟩ changed
   | router {parameters answer} (new : six.router ≠ parameters.router) :
       SixReported six (.arrive (.Parameters parameters) answer) { six with router := parameters.router } true
 

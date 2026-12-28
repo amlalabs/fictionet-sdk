@@ -72,6 +72,7 @@ mod tcp_ends_device_full;
 mod tcp_read_after_end;
 mod two_answers_in_one_millisecond;
 mod typed_set;
+mod udp_any_ip_source_duplicate;
 mod udp_any_ip_source_not_held;
 mod udp_link_local_broadcast;
 mod udp_no_source_address;

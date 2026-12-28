@@ -10,8 +10,8 @@ A report of the link on a configured IPv6 address (`ToIp::Address`: unique, a du
 deprecated or preferred again; RFC 4862 5.4, 5.4.5, 2, 5.5.4) is answered `Done`, and the RFC host
 takes exactly `linkAddress` of the report (`NoticeDone`):
 * when the report leaves what the link last reported of every configured address as it was, the
-  RFC state stays exactly as it was, and IP changes nothing but the deferral `lower_progress` may
-  clear;
+  RFC state stays exactly as it was, and IP changes nothing but which of the addresses the link
+  refused and the deferral `lower_progress` may clear;
 * otherwise IP's configured table becomes `six1` (the table with only the report's marks set),
   `Ip::apply6` reconfigures IP from it (`Apply6Post`: the addresses the link reported unique held,
   the preferred ones before the deprecated ones, the new IPv6 gateway, the owed messages
@@ -35,6 +35,16 @@ theorem report_gateway (v : Whole.Six) (r : StackBoundary.AddressReport) : (v.re
 theorem report_router (v : Whole.Six) (r : StackBoundary.AddressReport) : (v.report r).router = v.router := by
   cases r <;> rfl
 
+/-- The invariant does not read which addresses the link refused. -/
+private theorem ipInv_with_refused {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (refused : Std.Array Bool 8#usize) :
+    IpInv mem c e4 e6 g4 g6
+      { s with host := { s.host with six := { s.host.six with refused } } } q :=
+  IpInvFrame.inv_frame hinv [.six] [] (by ip_frame_same) (by ip_frame_same)
+    (by ip_frame_rest; exacts [hinv.sixLen, { hinv.six with }, { hinv.sixFit with }])
+
 /-- What `notice_address_done` says of a report `r_`, from the related state `(s, q)`. -/
 def AddressDone (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
@@ -43,7 +53,9 @@ def AddressDone (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole
   let r := RfcFormIpReading.ipAddressReportOf r_
   ((q.six.report r).configured = q.six.configured →
     ∃ s', NoticeDone mem H c e4 e6 g4 g6 ct s l h now (.Address r_) (.linkAddress r) s' q ∧
-      s' = { s with deferred_at := s'.deferred_at, retry := s'.retry }) ∧
+      s' = { s with
+        host := { s.host with six := { s.host.six with refused := s'.host.six.refused } }
+        deferred_at := s'.deferred_at, retry := s'.retry }) ∧
   ((q.six.report r).configured ≠ q.six.configured →
     ∃ (six1 : Configured6) (s2 s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
       six1.addresses = s.host.six.addresses ∧ six1.len = s.host.six.len ∧
@@ -61,28 +73,25 @@ def AddressDone (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole
               ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩) } ∧
       s' = { s2 with deferred_at := s'.deferred_at, retry := s'.retry })
 
-/-- From what the scan of a report does: it returns the table `six1`, which differs from IP's
-only in its marks, reads as `rfc/ip`'s reported addresses (`hconf`), is IP's own table when the
-scan reports no change (`same`), and changes what `rfc/ip` reads when it reports one (`differs`);
-`Ip::address6` reconfigures IP from `six1` exactly when the scan reports a change (`hrun`). -/
-theorem address_done_of_scan (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
+/-- **A report of the link on a configured IPv6 address, exactly** (`ToIp::Address`): IP answers
+`Done` and the RFC host takes exactly `linkAddress` of the report; when the report changes
+nothing `rfc/ip` reads, the RFC state stays exactly `q` and IP changes nothing but the refused
+marks and the deferral;
+otherwise IP's table takes the report's marks, `Ip::apply6` reconfigures IP from it, and the RFC
+state is exactly the reconfigured one (`AddressDone`). -/
+theorem notice_address_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     (hH : HostsOf H c₀ e4 g4 g6) {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev}
     {h : List IpEv} {c : Config} {e6 : Addresses6} (hc : GatewayOf c₀ c) {q : Whole.State}
     (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
-    (now : U64) (r_ : fictionet_interface_packets.AddressReport)
-    (six1 : Configured6) (ch : Bool)
-    (haddr : six1.addresses = s.host.six.addresses) (hlen : six1.len = s.host.six.len)
-    (hgw : six1.gateway = s.host.six.gateway) (hrt : six1.router = s.host.six.router)
-    (hcg : six1.changes = s.host.six.changes)
-    (hrun : Ip.address6 mem s (callNow now) r_ =
-      if ch then Ip.apply6 mem { s with host := { s.host with six := six1 } } (callNow now)
-      else ok { s with host := { s.host with six := six1 } })
-    (hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf r_)).configured = IpLayerSend.configuredOf six1)
-    (same : ch = false → six1 = s.host.six)
-    (differs : ch = true →
-      (q.six.report (RfcFormIpReading.ipAddressReportOf r_)).configured ≠ q.six.configured) :
+    (now : U64) (r_ : fictionet_interface_packets.AddressReport) :
     AddressDone mem H c e4 e6 g4 g6 ct s l h q now r_ := by
+  obtain ⟨six1, ch, haddr, hlen, hgw, hrt, hcg, hrun, reads, quiet, moved⟩ :=
+    IpLayerSix.address6_report mem s (callNow now) r_ hrq.inv.sixLen
+  have hconf := reads q.six hrq.inv.six.configured
+  have differs : ch = true →
+      (q.six.report (RfcFormIpReading.ipAddressReportOf r_)).configured ≠ q.six.configured :=
+    fun changed => by rw [hconf, hrq.inv.six.configured]; exact moved changed
   have hrunI := hrq.runsInit
   have hinv := hrq.inv
   have harrive : ∀ s1 s3, Ip.address6 mem s (callNow now) r_ = ok s1 →
@@ -114,23 +123,22 @@ theorem address_done_of_scan (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
       ([Whole.Ev.linkAddress (RfcFormIpReading.ipAddressReportOf r_)].flatMap (Whole.wholeAnyIds4 H ipChoices).down) := by
     simp [Machines.Calls.downs, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps]
   refine ⟨fun heq => ?_, fun hne => ?_⟩
-  · -- No mark changes: the scan reports none, and IP stays as it was.
+  · -- No mark `rfc/ip` reads changes: IP is not configured again.
     have hch : ch = false := by
       cases ch
       · rfl
       · exact absurd heq (differs rfl)
     subst hch
-    have h6 : Ip.address6 mem s (callNow now) r_ = ok s := by
-      rw [hrun, same rfl]
-      rfl
-    obtain ⟨s', hlower, hhost, hinv'⟩ := ipInv_lower_progress hinv
+    have hinv1 : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with six := six1 } } q := by
+      rw [quiet rfl]; exact ipInv_with_refused hinv _
+    obtain ⟨s', hlower, hhost, hinv'⟩ := ipInv_lower_progress hinv1
     have hnow' : s'.host.now = s.host.now := by rw [hhost]
     have hstepH : Whole.HostStep H ipChoices q
         (.linkAddress (RfcFormIpReading.ipAddressReportOf r_)) q := Or.inl ⟨heq, rfl⟩
     have hrun'C := hrq.runs.snoc (Whole.hostStepAnyIds4_of_hostStep hstepH) (by owed_atomic)
     have hrun' := hrun'C.runs
-    refine ⟨s', { arrive := harrive s s' h6 hlower, at_ := ?_, onTime := ?_, rel := ?_ },
-      lower_progress_shape mem hlower⟩
+    refine ⟨s', { arrive := harrive _ s' hrun hlower, at_ := ?_, onTime := ?_, rel := ?_ },
+      by rw [hhost]; exact (lower_progress_shape mem hlower).trans (by rw [quiet rfl])⟩
     · exact fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'
     · exact onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrunI hinv hrq.host.now hrun' hinv' _
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')
@@ -145,7 +153,7 @@ theorem address_done_of_scan (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
   · -- A mark changes: the scan reports it, and `Ip::apply6` reconfigures IP from `six1`.
     have hch : ch = true := by
       cases ch
-      · exact absurd (hconf.trans (by rw [same rfl]; exact hinv.six.configured.symm)) hne
+      · exact absurd (hconf.trans (by rw [quiet rfl]; exact hinv.six.configured.symm)) hne
       · rfl
     subst hch
     obtain ⟨s6, hs6, -, -⟩ := hinv.addr6
@@ -172,22 +180,5 @@ theorem address_done_of_scan (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
       (.linkAddress (RfcFormIpReading.ipAddressReportOf r_)) (fun q'' hr => Or.inr ⟨hne, hr⟩) rfl
       hbelow habove hups hdowns s2 post (fun s3 hl => harrive s2 s3 h6 hl)
     exact ⟨six1, s2, s', haddr, hlen, hgw, hrt, hcg, hconf, post, done, shape⟩
-
-/-- **A report of the link on a configured IPv6 address, exactly** (`ToIp::Address`): IP answers
-`Done` and the RFC host takes exactly `linkAddress` of the report; when the report changes
-nothing `rfc/ip` reads, the RFC state stays exactly `q` and IP changes nothing but the deferral;
-otherwise IP's table takes the report's marks, `Ip::apply6` reconfigures IP from it, and the RFC
-state is exactly the reconfigured one (`AddressDone`). -/
-theorem notice_address_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
-    (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
-    (hH : HostsOf H c₀ e4 g4 g6) {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev}
-    {h : List IpEv} {c : Config} {e6 : Addresses6} (hc : GatewayOf c₀ c) {q : Whole.State}
-    (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
-    (now : U64) (r_ : fictionet_interface_packets.AddressReport) :
-    AddressDone mem H c e4 e6 g4 g6 ct s l h q now r_ := by
-  obtain ⟨six1, ch, addresses, len, gateway, router, changes, run, reported, same, differs⟩ :=
-    IpLayerSix.address6_report mem s (callNow now) r_ hrq.inv.sixLen hrq.inv.six.configured
-  exact address_done_of_scan mem H c₀ e4 g4 g6 hH hc hrq now r_ six1 ch addresses len gateway router
-    changes run reported same differs
 
 end IpLayerTop

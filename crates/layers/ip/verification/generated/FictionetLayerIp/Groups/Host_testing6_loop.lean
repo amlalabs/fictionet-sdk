@@ -34,8 +34,10 @@ def Host.testing6_loop
   then
     let c ← Array.index_usize six.addresses «at»
     if c.address = address
-    then let b ← Array.index_usize six.assigned «at»
-         ok (¬ b)
+    then
+      let b ← Array.index_usize six.assigned «at»
+      let b1 ← Array.index_usize six.refused «at»
+      ok ((¬ b) && (¬ b1))
     else let at1 ← «at» + 1#usize
          Host.testing6_loop address six at1
   else ok false

@@ -93,7 +93,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
       tookBelow RfcFormIpReading.ipReading h (.below b :: Machines.Calls.answer .Done : List IpEv))
     (s2 : StackDriven.IpState R MB)
     (post : Apply6StaticTruncPost { s1 with host := { s1.host with six := six1 } } (callNow now) r6 q1.owed s2)
-    (differs : ∀ s3, (ipTakes R MB).arrive s now b = ok (.Done, s3) → s3.host = s2.host → v ≠ st.q.six)
+    (differs : v ≠ st.q.six)
     (run : ∀ s3, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
         (ipMem R MB) s2 = ok s3 →
       (ipTakes R MB).arrive s now b = ok (.Done, s3)) :
@@ -120,7 +120,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
           owed := q1.owed.filterMap ((st.reconfigView c₀ e6' (gatewayOf six1)).recheck .V6 now6) } }
   have hReport : SixAfterReport st.places6 st.q.six evW six' :=
     (atSt.places.kept hlim1).reported (ipNativeRoutedRuns_places6 atSt.runs) rfl made
-      (differs s3 (run s3 hlower) hhost)
+      differs
   have hHeld : six'.held = e6'.held.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) := inv3.six.held
   have hNetworks : six'.configured.map (·.cidr) = e6'.configured.map cidr6Of := by
     show v.configured.map (·.cidr) = _
@@ -184,7 +184,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
       tookBelow RfcFormIpReading.ipReading h (.below b :: Machines.Calls.answer .Done : List IpEv))
     (s2 : StackDriven.IpState R MB)
     (post : Apply6StaticTruncPost { s1 with host := { s1.host with six := six1 } } (callNow now) r6 q1.owed s2)
-    (differs : ∀ s3, (ipTakes R MB).arrive s now b = ok (.Done, s3) → s3.host = s2.host → v ≠ st.q.six)
+    (differs : v ≠ st.q.six)
     (run : ∀ s3, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
         (ipMem R MB) s2 = ok s3 →
       (ipTakes R MB).arrive s now b = ok (.Done, s3)) :

@@ -39,9 +39,9 @@ def Host.hold6_loop
     Std.U32 × Std.Usize × Std.Usize × (Array Std.U32 8#usize) × (Array
     Std.U128 8#usize) × Clause0_PathMtu6 × (Std.Usize × Std.Usize) × Bool
     × Bool × id4.Identifications × Std.U32 × (Array Cidr6 8#usize) ×
-    Std.Usize × (Array Bool 8#usize) × (Array Bool 8#usize) × Std.U128 ×
-    Std.U128 × Std.U64 × Acquiring × Clause0_PathMtu4 × (Std.Usize ×
-    Std.Usize) × (Std.Usize × Std.Usize))
+    Std.Usize × (Array Bool 8#usize) × (Array Bool 8#usize) × (Array Bool
+    8#usize) × Std.U128 × Std.U128 × Std.U64 × Acquiring ×
+    Clause0_PathMtu4 × (Std.Usize × Std.Usize) × (Std.Usize × Std.Usize))
   := counted_do
   if «at» < self.six.len
   then
@@ -68,8 +68,9 @@ def Host.hold6_loop
       self.groups6_len, self.groups4, self.groups6, self.pmtu6,
       self.path_mtu_entries, self.has_pmtu4, self.has_pmtu6, self.ident4,
       self.link_mtu6, self.six.addresses, self.six.len, self.six.assigned,
-      self.six.deprecated, self.six.gateway, self.six.router, self.six.changes,
-      self.acquiring4, self.pmtu4, self.address_limits, self.route_limits)
+      self.six.deprecated, self.six.refused, self.six.gateway, self.six.router,
+      self.six.changes, self.acquiring4, self.pmtu4, self.address_limits,
+      self.route_limits)
 partial_fixpoint
 
 def Host.hold6
@@ -91,7 +92,7 @@ def Host.hold6
   _root_.Counted.tick.{0}
   let (c, t, i, t1, i1, p, t2, l, l1, i2, p1, i3, i4, i5, i6, i7, t3, t4, i8,
     i9, i10, i11, b, i12, i13, i14, a, a1, t5, p2, b1, b2, i15, i16, a2, i17,
-    a3, a4, i18, i19, i20, a5, t6, p3, p4) ←
+    a3, a4, a5, i18, i19, i20, a6, t6, p3, p4) ←
     Host.hold6_loop memoryMemoryInst self deprecated 0#usize
   _root_.Counted.C.pure
     {
@@ -135,11 +136,12 @@ def Host.hold6
           len := i17,
           assigned := a3,
           deprecated := a4,
+          refused := a5,
           gateway := i18,
           router := i19,
           changes := i20
         },
-      acquiring4 := a5,
+      acquiring4 := a6,
       pmtu4 := t6,
       address_limits := p3,
       route_limits := p4

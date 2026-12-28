@@ -1,6 +1,7 @@
 import AddressOctets
 import FictionetStack
 import CallTime
+import IpLayer.Effect.AddressReport
 import IpLayer.Effect.Host.Add6
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Lemmas.Host.HostJoinGroup6
@@ -93,7 +94,7 @@ abbrev hold6Fields (h : StackHost R MB) :=
     h.routes6, h.want_wake, h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_set,
     h.redirect4_gw, h.groups4_len, h.groups6_len, h.groups4, h.groups6, h.pmtu6, h.path_mtu_entries,
     h.has_pmtu4, h.has_pmtu6, h.ident4, h.link_mtu6, h.six.addresses, h.six.len,
-    h.six.assigned, h.six.deprecated, h.six.gateway, h.six.router, h.six.changes, h.acquiring4,
+    h.six.assigned, h.six.deprecated, h.six.refused, h.six.gateway, h.six.router, h.six.changes, h.acquiring4,
     h.pmtu4, h.address_limits, h.route_limits)
 
 /-- `Host.hold6_loop` adds the assigned addresses of the asked deprecation and
@@ -161,169 +162,17 @@ theorem apply6_quiet (ip : StackIp R MB) (now : U64)
   have hs : H.six.len = ip.host.six.len := by rw [hH]
   split <;> simp only [bind_ok] <;> exact ⟨_, rfl, rfl, rfl, hw, hs⟩
 
-/-- `Ip.address6`'s first scan marks the reported address assigned and keeps
-the rest of the IPv6 configuration. -/
-theorem address6_loop0_frame (a : U128) :
-    ∀ (fuel : Nat) (six : Configured6) (changed : Bool) (i : Usize), six.len.val ≤ 8 →
-      six.len.val - i.val = fuel →
-      ∃ asg ch, Ip.address6_loop0 a six changed i =
-        ok (six.addresses, six.len, asg, six.deprecated, six.gateway, six.router, six.changes, ch) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro six changed i _ rest
-    rw [Ip.address6_loop0]
-    rw [ite_eq_right (by scalar_tac)]
-    exact ⟨six.assigned, changed, rfl⟩
-  | succ fuel ih =>
-    intro six changed i small rest
-    rw [Ip.address6_loop0]
-    rw [ite_eq_left (by scalar_tac)]
-    obtain ⟨c, hc, -⟩ := ok_of_spec (Array.index_usize_spec six.addresses i (by scalar_tac))
-    obtain ⟨b, hb, -⟩ := ok_of_spec (Array.index_usize_spec six.assigned i (by scalar_tac))
-    obtain ⟨next, hnext, hnextVal⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-    rw [hc, bind_ok, hb, bind_ok]
-    split
-    · obtain ⟨upd, hupd, -⟩ := ok_of_spec (Array.update_spec six.assigned i true (by scalar_tac))
-      rw [hupd, bind_ok, hnext, bind_ok]
-      exact ih { six with assigned := upd } true next small (by change six.len.val - next.val = fuel; scalar_tac)
-    · rw [hnext, bind_ok]
-      exact ih six changed next small (by scalar_tac)
-
-/-- `Ip.address6`'s second scan marks the reported address unassigned and
-keeps the rest of the IPv6 configuration. -/
-theorem address6_loop1_frame (a : U128) :
-    ∀ (fuel : Nat) (six : Configured6) (changed : Bool) (i : Usize), six.len.val ≤ 8 →
-      six.len.val - i.val = fuel →
-      ∃ asg ch, Ip.address6_loop1 a six changed i =
-        ok (six.addresses, six.len, asg, six.deprecated, six.gateway, six.router, six.changes, ch) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro six changed i _ rest
-    rw [Ip.address6_loop1]
-    rw [ite_eq_right (by scalar_tac)]
-    exact ⟨six.assigned, changed, rfl⟩
-  | succ fuel ih =>
-    intro six changed i small rest
-    rw [Ip.address6_loop1]
-    rw [ite_eq_left (by scalar_tac)]
-    obtain ⟨c, hc, -⟩ := ok_of_spec (Array.index_usize_spec six.addresses i (by scalar_tac))
-    obtain ⟨b, hb, -⟩ := ok_of_spec (Array.index_usize_spec six.assigned i (by scalar_tac))
-    obtain ⟨next, hnext, hnextVal⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-    rw [hc, bind_ok, hb, bind_ok]
-    split
-    · obtain ⟨upd, hupd, -⟩ := ok_of_spec (Array.update_spec six.assigned i false (by scalar_tac))
-      rw [hupd, bind_ok, hnext, bind_ok]
-      exact ih { six with assigned := upd } true next small (by change six.len.val - next.val = fuel; scalar_tac)
-    · rw [hnext, bind_ok]
-      exact ih six changed next small (by scalar_tac)
-
-/-- `Ip.address6`'s third scan marks the invalid address unassigned and keeps
-the rest of the IPv6 configuration. -/
-theorem address6_loop2_frame (a : U128) :
-    ∀ (fuel : Nat) (six : Configured6) (changed : Bool) (i : Usize), six.len.val ≤ 8 →
-      six.len.val - i.val = fuel →
-      ∃ asg ch, Ip.address6_loop2 a six changed i =
-        ok (six.addresses, six.len, asg, six.deprecated, six.gateway, six.router, six.changes, ch) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro six changed i _ rest
-    rw [Ip.address6_loop2]
-    rw [ite_eq_right (by scalar_tac)]
-    exact ⟨six.assigned, changed, rfl⟩
-  | succ fuel ih =>
-    intro six changed i small rest
-    rw [Ip.address6_loop2]
-    rw [ite_eq_left (by scalar_tac)]
-    obtain ⟨c, hc, -⟩ := ok_of_spec (Array.index_usize_spec six.addresses i (by scalar_tac))
-    obtain ⟨b, hb, -⟩ := ok_of_spec (Array.index_usize_spec six.assigned i (by scalar_tac))
-    obtain ⟨next, hnext, hnextVal⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-    rw [hc, bind_ok, hb, bind_ok]
-    split
-    · obtain ⟨upd, hupd, -⟩ := ok_of_spec (Array.update_spec six.assigned i false (by scalar_tac))
-      rw [hupd, bind_ok, hnext, bind_ok]
-      exact ih { six with assigned := upd } true next small (by change six.len.val - next.val = fuel; scalar_tac)
-    · rw [hnext, bind_ok]
-      exact ih six changed next small (by scalar_tac)
-
-/-- `Ip.deprecate6`'s scan marks the reported address deprecated or preferred
-and keeps the rest of the IPv6 configuration. -/
-theorem deprecate6_loop_frame (a : U128) (deprecated : Bool) :
-    ∀ (fuel : Nat) (six : Configured6) (changed : Bool) (i : Usize), six.len.val ≤ 8 →
-      six.len.val - i.val = fuel →
-      ∃ dep ch, Ip.deprecate6_loop a deprecated six changed i =
-        ok (six.addresses, six.len, six.assigned, dep, six.gateway, six.router, six.changes, ch) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro six changed i _ rest
-    rw [Ip.deprecate6_loop]
-    rw [ite_eq_right (by scalar_tac)]
-    exact ⟨six.deprecated, changed, rfl⟩
-  | succ fuel ih =>
-    intro six changed i small rest
-    rw [Ip.deprecate6_loop]
-    rw [ite_eq_left (by scalar_tac)]
-    obtain ⟨c, hc, -⟩ := ok_of_spec (Array.index_usize_spec six.addresses i (by scalar_tac))
-    obtain ⟨b, hb, -⟩ := ok_of_spec (Array.index_usize_spec six.deprecated i (by scalar_tac))
-    obtain ⟨next, hnext, hnextVal⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-    rw [hc, bind_ok, hb, bind_ok]
-    split
-    · obtain ⟨upd, hupd, -⟩ := ok_of_spec (Array.update_spec six.deprecated i deprecated (by scalar_tac))
-      rw [hupd, bind_ok, hnext, bind_ok]
-      exact ih { six with deprecated := upd } true next small (by change six.len.val - next.val = fuel; scalar_tac)
-    · rw [hnext, bind_ok]
-      exact ih six changed next small (by scalar_tac)
-
-/-- With no ICMP message owed, a deprecation or preference report keeps IP quiet. -/
-theorem deprecate6_quiet (ip : StackIp R MB) (now : U64) (a : U128) (deprecated : Bool)
-    (hicmp : ip.host.icmp.len = 0#usize) (hsix : ip.host.six.len.val ≤ 8) :
-    ∃ ip', Ip.deprecate6 (StackEffect.stackMem R MB) ip now a deprecated = ok ip' ∧ KeepsQuiet ip ip' := by
-  obtain ⟨dep, ch, run⟩ := deprecate6_loop_frame a deprecated _ ip.host.six false 0#usize hsix rfl
-  simp only [Ip.deprecate6]
-  rw [run, bind_ok]
-  cases ch
-  · exact ⟨_, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
-  · obtain ⟨ip', run', q⟩ := apply6_quiet
-      { ip with host := { ip.host with six := { ip.host.six with deprecated := dep } } } now hicmp hsix
-    exact ⟨ip', run', q.reasm, q.icmp, q.want, q.sixLen⟩
-
 /-- With no ICMP message owed, an address report keeps IP quiet. -/
 theorem address6_quiet (ip : StackIp R MB) (now : U64) (r : fictionet_interface_packets.AddressReport)
     (hicmp : ip.host.icmp.len = 0#usize) (hsix : ip.host.six.len.val ≤ 8) :
     ∃ ip', Ip.address6 (StackEffect.stackMem R MB) ip now r = ok ip' ∧ KeepsQuiet ip ip' := by
-  cases r with
-  | Assigned a =>
-    obtain ⟨asg, ch, run⟩ := address6_loop0_frame a _ ip.host.six false 0#usize hsix rfl
-    simp only [Ip.address6]
-    rw [run, bind_ok]
-    cases ch
-    · exact ⟨_, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
-    · obtain ⟨ip', run', q⟩ := apply6_quiet
-        { ip with host := { ip.host with six := { ip.host.six with assigned := asg } } } now hicmp hsix
-      exact ⟨ip', run', q.reasm, q.icmp, q.want, q.sixLen⟩
-  | Duplicate a _ =>
-    obtain ⟨asg, ch, run⟩ := address6_loop1_frame a _ ip.host.six false 0#usize hsix rfl
-    simp only [Ip.address6]
-    rw [run, bind_ok]
-    cases ch
-    · exact ⟨_, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
-    · obtain ⟨ip', run', q⟩ := apply6_quiet
-        { ip with host := { ip.host with six := { ip.host.six with assigned := asg } } } now hicmp hsix
-      exact ⟨ip', run', q.reasm, q.icmp, q.want, q.sixLen⟩
-  | Deprecated a => exact deprecate6_quiet ip now a true hicmp hsix
-  | Preferred a => exact deprecate6_quiet ip now a false hicmp hsix
-  | Invalid a =>
-    obtain ⟨asg, ch, run⟩ := address6_loop2_frame a _ ip.host.six false 0#usize hsix rfl
-    simp only [Ip.address6]
-    rw [run, bind_ok]
-    cases ch
-    · exact ⟨_, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
-    · obtain ⟨ip', run', q⟩ := apply6_quiet
-        { ip with host := { ip.host with six := { ip.host.six with assigned := asg } } } now hicmp hsix
-      exact ⟨ip', run', q.reasm, q.icmp, q.want, q.sixLen⟩
+  obtain ⟨six1, ch, done⟩ := IpLayerSix.address6_report (StackEffect.stackMem R MB) ip now r hsix
+  rw [done.run]
+  cases ch
+  · exact ⟨_, rfl, rfl, rfl, rfl, done.len⟩
+  · obtain ⟨ip', run, kept⟩ := apply6_quiet { ip with host := { ip.host with six := six1 } } now hicmp
+      (by rw [done.len]; exact hsix)
+    exact ⟨ip', run, kept.reasm, kept.icmp, kept.want, kept.sixLen.trans done.len⟩
 
 /-- With no ICMP message owed, a router notice keeps IP quiet. -/
 theorem router6_quiet (ip : StackIp R MB) (now : U64) (router : U128)

@@ -1,12 +1,13 @@
+import IpLayer.Effect.Address6
 import IpLayer.Effect.Address6Marks
-import IpLayer.Effect.Deprecate6
 import RfcFormIpReading
 
 /-! # `Ip::address6`, for every kind of report
 
-`address6` sets the report's marks in IP's table and runs `apply6` on it, when a mark changed; when
-none did it leaves IP as it was. A mark changes exactly when the report changes the configured
-addresses `rfc/ip` has (`Whole.Six.report`; RFC 4862 5.4, 5.4.5, 5.5.4). -/
+`address6` sets the report's marks in IP's table and runs `apply6` on it when an address became one
+IP holds, is no longer one, or changed between preferred and deprecated. That is exactly when the
+report changes the configured addresses `rfc/ip` has (`Whole.Six.report`; RFC 4862 5.4, 5.4.5, 5.5.4).
+Otherwise at most the marks of the refused addresses change, which `rfc/ip` does not have. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerSend
@@ -18,117 +19,89 @@ namespace IpLayerSix
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- `address6` on the report `r_`, from a table that reads as the configured addresses of `v`:
-`six1` is IP's table with the report's marks, and `ch` whether it runs `apply6` on it. -/
+/-- `address6` on the report `r_`: `six1` is IP's table with the report's marks, and `ch` whether it
+runs `apply6` on it. -/
+structure AddressReported (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (r_ : fictionet_interface_packets.AddressReport) (six1 : Configured6) (ch : Bool) : Prop where
+  addresses : six1.addresses = s.host.six.addresses
+  len : six1.len = s.host.six.len
+  gateway : six1.gateway = s.host.six.gateway
+  router : six1.router = s.host.six.router
+  changes : six1.changes = s.host.six.changes
+  run : Ip.address6 mem s now r_ =
+    if ch then Ip.apply6 mem { s with host := { s.host with six := six1 } } now
+    else ok { s with host := { s.host with six := six1 } }
+  reads : ∀ v : Whole.Six, v.configured = configuredOf s.host.six →
+    (v.report (RfcFormIpReading.ipAddressReportOf r_)).configured = configuredOf six1
+  quiet : ch = false → six1 = { s.host.six with refused := six1.refused }
+  moved : ch = true → configuredOf six1 ≠ configuredOf s.host.six
+
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+  {r_ : fictionet_interface_packets.AddressReport}
+
+/-- A report that says whether `a` is unique, from what its scan answers. -/
+private theorem unique_reported {a : U128} {unique : Bool} {answer : Result ScanAnswer}
+    (small : s.host.six.len.val ≤ 8) (marks : ScanMarks s.host.six a unique 0 false answer)
+    (run : ∀ {addresses len assigned deprecated refused gateway router changes changed},
+      answer = ok (addresses, len, assigned, deprecated, refused, gateway, router, changes, changed) →
+      Ip.address6 mem s now r_ =
+        if changed then Ip.apply6 mem { s with host := { s.host with
+          six := { addresses, len, assigned, deprecated, refused, gateway, router, changes } } } now
+        else ok { s with host := { s.host with
+          six := { addresses, len, assigned, deprecated, refused, gateway, router, changes } } })
+    (reading : ∀ v : Whole.Six, (v.report (RfcFormIpReading.ipAddressReportOf r_)).configured =
+      v.configured.map fun e =>
+        if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with assigned := unique } else e) :
+    ∃ six1 ch, AddressReported mem s now r_ six1 ch := by
+  obtain ⟨asg, ref, ch, scan, marked, told⟩ := marks
+  have reads := configuredOf_marked small marked
+  refine ⟨{ s.host.six with assigned := asg, refused := ref }, ch, rfl, rfl, rfl, rfl, rfl, run scan,
+    fun v same => by rw [reading, same]; exact reads.symm, fun still => ?_, fun changed => ?_⟩
+  · have same : asg = s.host.six.assigned := by
+      apply Std.Array.ext
+      apply List.ext_getElem?
+      intro j
+      rw [marked]
+      split
+      · rename_i here
+        by_contra other
+        exact absurd (told.mpr (.inr ⟨j, here.1, here.2.1, here.2.2, Ne.symm other⟩)) (by simp [still])
+      · rfl
+    rw [same]
+  · obtain ⟨j, -, inside, named, other⟩ := (told.mp changed).resolve_left (by simp)
+    exact fun same => configuredOf_mark_changes small inside named other (reads.symm.trans same)
+
+/-- A report that says whether `a` is deprecated. -/
+private theorem deprecated_reported {a : U128} {d : Bool} (small : s.host.six.len.val ≤ 8)
+    (run : Ip.address6 mem s now r_ = Ip.deprecate6 mem s now a d)
+    (reading : ∀ v : Whole.Six, (v.report (RfcFormIpReading.ipAddressReportOf r_)).configured =
+      v.configured.map fun e =>
+        if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with deprecated := d } else e) :
+    ∃ six1 ch, AddressReported mem s now r_ six1 ch := by
+  obtain ⟨dep, ch, scan⟩ := deprecate6_loop_ok a d _ s.host.six false 0#usize small rfl
+  obtain ⟨marked, told⟩ := deprecate6_loop_marks a d _ s.host.six false 0#usize small rfl
+    _ _ _ _ _ _ _ _ _ scan
+  have reads := configuredOf_deprecated small marked
+  refine ⟨{ s.host.six with deprecated := dep }, ch, rfl, rfl, rfl, rfl, rfl,
+    run.trans (deprecate6_run scan), fun v same => by rw [reading, same]; exact reads.symm,
+    fun still => ?_, fun changed => ?_⟩
+  · subst still
+    rw [(deprecate6_loop_unchanged a d _ s.host.six false 0#usize small rfl _ _ _ _ _ _ _ _ scan).2.1]
+  · obtain ⟨j, -, inside, named, other⟩ := (told changed).resolve_left (by simp)
+    exact fun same => configuredOf_deprecate_changes small inside named other (reads.symm.trans same)
+
+/-- `address6` on a report of any kind. -/
 theorem address6_report (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
-    (r_ : fictionet_interface_packets.AddressReport) {v : Whole.Six}
-    (small : s.host.six.len.val ≤ 8) (reads : v.configured = configuredOf s.host.six) :
-    ∃ (six1 : Configured6) (ch : Bool),
-      six1.addresses = s.host.six.addresses ∧ six1.len = s.host.six.len ∧
-      six1.gateway = s.host.six.gateway ∧ six1.router = s.host.six.router ∧
-      six1.changes = s.host.six.changes ∧
-      (Ip.address6 mem s now r_ =
-        if ch then Ip.apply6 mem { s with host := { s.host with six := six1 } } now
-        else ok { s with host := { s.host with six := six1 } }) ∧
-      (v.report (RfcFormIpReading.ipAddressReportOf r_)).configured = configuredOf six1 ∧
-      (ch = false → six1 = s.host.six) ∧
-      (ch = true → (v.report (RfcFormIpReading.ipAddressReportOf r_)).configured ≠ v.configured) := by
+    (r_ : fictionet_interface_packets.AddressReport) (small : s.host.six.len.val ≤ 8) :
+    ∃ six1 ch, AddressReported mem s now r_ six1 ch := by
   cases r_ with
-  | Assigned a =>
-    obtain ⟨asg, ch, hloop⟩ := address6_loop0_ok a _ s.host.six false 0#usize small rfl
-    obtain ⟨hm, hch⟩ := address6_loop0_marks a _ s.host.six false 0#usize small rfl
-      _ _ _ _ _ _ _ _ hloop
-    refine ⟨{ s.host.six with assigned := asg }, ch,
-      rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
-    · unfold Ip.address6; simp only [hloop, bind_ok]; rfl
-    · show (v.configured.map fun e => if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with assigned := true } else e) = _
-      rw [reads, configuredOf_marked small (fun j => hm j)]
-    · intro hf; subst hf
-      obtain ⟨-, hasg, -⟩ := address6_loop0_unchanged a _ s.host.six false 0#usize small rfl
-        _ _ _ _ _ _ _ hloop
-      rw [hasg]
-    · intro ht
-      show (v.configured.map fun e => if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with assigned := true } else e) ≠ _
-      rw [reads]
-      rcases hch ht with h0 | ⟨j, -, hj, hja, hjb⟩
-      · cases h0
-      · exact configuredOf_mark_changes small hj hja hjb
-  | Duplicate a d =>
-    obtain ⟨asg, ch, hloop⟩ := address6_loop1_ok a _ s.host.six false 0#usize small rfl
-    obtain ⟨hm, hch⟩ := address6_loop1_marks a _ s.host.six false 0#usize small rfl
-      _ _ _ _ _ _ _ _ hloop
-    refine ⟨{ s.host.six with assigned := asg }, ch,
-      rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
-    · unfold Ip.address6; simp only [hloop, bind_ok]; rfl
-    · show (v.configured.map fun e => if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with assigned := false } else e) = _
-      rw [reads, configuredOf_marked small (fun j => hm j)]
-    · intro hf; subst hf
-      obtain ⟨-, hasg, -⟩ := address6_loop1_unchanged a _ s.host.six false 0#usize small rfl
-        _ _ _ _ _ _ _ hloop
-      rw [hasg]
-    · intro ht
-      show (v.configured.map fun e => if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with assigned := false } else e) ≠ _
-      rw [reads]
-      rcases hch ht with h0 | ⟨j, -, hj, hja, hjb⟩
-      · cases h0
-      · exact configuredOf_mark_changes small hj hja hjb
-  | Invalid a =>
-    obtain ⟨asg, ch, hloop⟩ := address6_loop2_ok a _ s.host.six false 0#usize small rfl
-    obtain ⟨hm, hch⟩ := address6_loop2_marks a _ s.host.six false 0#usize small rfl
-      _ _ _ _ _ _ _ _ hloop
-    refine ⟨{ s.host.six with assigned := asg }, ch,
-      rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
-    · unfold Ip.address6; simp only [hloop, bind_ok]; rfl
-    · show (v.configured.map fun e => if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with assigned := false } else e) = _
-      rw [reads, configuredOf_marked small (fun j => hm j)]
-    · intro hf; subst hf
-      obtain ⟨-, hasg, -⟩ := address6_loop2_unchanged a _ s.host.six false 0#usize small rfl
-        _ _ _ _ _ _ _ hloop
-      rw [hasg]
-    · intro ht
-      show (v.configured.map fun e => if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with assigned := false } else e) ≠ _
-      rw [reads]
-      rcases hch ht with h0 | ⟨j, -, hj, hja, hjb⟩
-      · cases h0
-      · exact configuredOf_mark_changes small hj hja hjb
-  | Deprecated a =>
-    obtain ⟨dep, ch, hloop⟩ := deprecate6_loop_ok a true _ s.host.six false 0#usize small rfl
-    obtain ⟨hm, hch⟩ := deprecate6_loop_marks a true _ s.host.six false 0#usize small rfl
-      _ _ _ _ _ _ _ _ hloop
-    refine ⟨{ s.host.six with deprecated := dep }, ch,
-      rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
-    · unfold Ip.address6 Ip.deprecate6; simp only [hloop, bind_ok]; rfl
-    · show (v.configured.map fun e => if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with deprecated := true } else e) = _
-      rw [reads, configuredOf_deprecated small (fun j => hm j)]
-    · intro hf; subst hf
-      obtain ⟨-, hdep, -⟩ := deprecate6_loop_unchanged a true _ s.host.six false 0#usize small rfl
-        _ _ _ _ _ _ _ hloop
-      rw [hdep]
-    · intro ht
-      show (v.configured.map fun e => if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with deprecated := true } else e) ≠ _
-      rw [reads]
-      rcases hch ht with h0 | ⟨j, -, hj, hja, hjb⟩
-      · cases h0
-      · exact configuredOf_deprecate_changes small hj hja hjb
-  | Preferred a =>
-    obtain ⟨dep, ch, hloop⟩ := deprecate6_loop_ok a false _ s.host.six false 0#usize small rfl
-    obtain ⟨hm, hch⟩ := deprecate6_loop_marks a false _ s.host.six false 0#usize small rfl
-      _ _ _ _ _ _ _ _ hloop
-    refine ⟨{ s.host.six with deprecated := dep }, ch,
-      rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
-    · unfold Ip.address6 Ip.deprecate6; simp only [hloop, bind_ok]; rfl
-    · show (v.configured.map fun e => if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with deprecated := false } else e) = _
-      rw [reads, configuredOf_deprecated small (fun j => hm j)]
-    · intro hf; subst hf
-      obtain ⟨-, hdep, -⟩ := deprecate6_loop_unchanged a false _ s.host.six false 0#usize small rfl
-        _ _ _ _ _ _ _ hloop
-      rw [hdep]
-    · intro ht
-      show (v.configured.map fun e => if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with deprecated := false } else e) ≠ _
-      rw [reads]
-      rcases hch ht with h0 | ⟨j, -, hj, hja, hjb⟩
-      · cases h0
-      · exact configuredOf_deprecate_changes small hj hja hjb
+  | Assigned a => exact unique_reported small (address6_loop0_marks a _ small) address6_assigned fun _ => rfl
+  | Duplicate a d => exact unique_reported small (address6_loop1_marks a _ small) address6_duplicate fun _ => rfl
+  | Invalid a => exact unique_reported small (address6_loop2_marks a _ small) address6_invalid fun _ => rfl
+  | Deprecated a => exact deprecated_reported (a := a) (d := true) small rfl fun _ => rfl
+  | Preferred a => exact deprecated_reported (a := a) (d := false) small rfl fun _ => rfl
 
 end IpLayerSix

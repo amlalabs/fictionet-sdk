@@ -224,21 +224,10 @@ theorem RoutedInv.header_later_source6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
           | later held _ tested =>
             by_cases yes : IpEffect.stillTested ip.host.six (core.num.U128.from_be_bytes source) = true
             · refine ⟨Library.ok_inj (((inv.admission_reads reads).holds6_run _).symm.trans held), ?_⟩
-              unfold IpEffect.stillTested at yes
-              split at yes
-              next place found =>
-                have test : decide (place.1.address = core.num.U128.from_be_bytes source) = true :=
-                  List.find?_some (p := fun y : Cidr6 × Bool => decide (y.1.address = core.num.U128.from_be_bytes source)) found
-                have named := of_decide_eq_true test
-                have member := List.mem_of_find?_eq_some found
-                unfold IpEffect.configuredFrom at member
-                rw [List.drop_zero] at member
-                change place ∈ (List.zipWith Prod.mk ip.host.six.addresses.val ip.host.six.assigned.val).take
-                  ip.host.six.len.val at member
-                rw [List.take_zipWith] at member
-                rw [(inv.reads6 reads).2.1, inv.six.networks]
-                exact ⟨place.1, (List.of_mem_zip member).1, named⟩
-              next => simp at yes
+              obtain ⟨i, inside, entry, here, named, -⟩ := IpEffect.stillTested_place yes
+              rw [(inv.reads6 reads).2.1, inv.six.networks]
+              exact ⟨entry, List.mem_of_getElem? (i := i) (by
+                rw [IpLayerHost.configuredCidrs, List.getElem?_take, ite_eq_left inside, here]), named⟩
             · simp [yes] at tested
 
 /-- What IP answers for an IPv6 packet of a transport, by the next hop of its reading. -/

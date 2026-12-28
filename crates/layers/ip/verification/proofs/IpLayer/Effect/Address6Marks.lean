@@ -3,7 +3,7 @@ import IpLayer.Effect.Address6
 /-! # The marks `Ip::address6`'s scans set
 
 Each scan marks every configured place of the reported address as the report says and keeps the
-other marks (`address6_loopN_marks`); it reports a change only when it set a mark the place did
+other marks (`address6_loopN_marks`); it reports a change exactly when it set a mark the place did
 not have. Read as `rfc/ip` reads the table, the marks are `Whole.Six.mark`'s
 (`configuredOf_marked`), and a mark that changed changes the configured addresses
 (`configuredOf_mark_changes`). -/
@@ -21,290 +21,98 @@ private theorem ite_yes {α : Type} {p : Prop} [Decidable p] {a b : α} (h : p) 
 private theorem ite_no {α : Type} {p : Prop} [Decidable p] {a b : α} (h : ¬ p) :
     (if p then a else b) = b := by simp [h]
 
-/-- `address6`'s scan that marks `address` assigned: each configured place of `address` from
-`at` on is marked assigned, every other mark is kept, and it reports a change only when it was
-entered with one or it marked a place that was not assigned. -/
-theorem address6_loop0_marks (address : U128) :
-    ∀ (fuel : Nat) (six : Configured6) (changed : Bool) («at» : Usize), six.len.val ≤ 8 →
-      six.len.val - «at».val = fuel →
-      ∀ A L asg D G R C ch, Ip.address6_loop0 address six changed «at» = ok (A, L, asg, D, G, R, C, ch) →
-        (∀ j, asg.val[j]? = if «at».val ≤ j ∧ j < six.len.val ∧
-            (six.addresses.val[j]?.map (·.address)) = some address then some true
-          else six.assigned.val[j]?) ∧
-        (ch = true → changed = true ∨ ∃ j, «at».val ≤ j ∧ j < six.len.val ∧
-          (six.addresses.val[j]?.map (·.address)) = some address ∧ six.assigned.val[j]? ≠ some true) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro six changed i small rest A L asg D G R C ch h
-    rw [Ip.address6_loop0, ite_eq_right (by scalar_tac)] at h
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, -, rfl, -, -, -, -, rfl⟩ := h
-    refine ⟨fun j => ?_, fun hc => Or.inl hc⟩
-    exact (ite_no (fun h => by omega)).symm
-  | succ fuel ih =>
-    intro six changed i small rest A L asg D G R C ch h
-    rw [Ip.address6_loop0, ite_eq_left (by scalar_tac)] at h
-    have hA : six.addresses.val.length = 8 := by
-      have h8 := six.addresses.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; exact h8
-    have hB : six.assigned.val.length = 8 := by
-      have h8 := six.assigned.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; exact h8
-    have hi : i.val < six.len.val := by omega
-    obtain ⟨c, hc, hcv⟩ := ok_of_spec (Array.index_usize_spec six.addresses i (by scalar_tac))
-    obtain ⟨b, hb, hbv⟩ := ok_of_spec (Array.index_usize_spec six.assigned i (by scalar_tac))
-    obtain ⟨next, hnext, hnextv⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-    have hn : next.val = i.val + 1 := by scalar_tac
-    have hca : six.addresses.val[i.val]? = some c := by
-      rw [List.getElem?_eq_getElem (by omega), hcv]
-    have hba : six.assigned.val[i.val]? = some b := by
-      rw [List.getElem?_eq_getElem (by omega), hbv]
-    -- Places other than `i` are decided by the rest of the scan.
-    have hshift : ∀ j, j ≠ i.val →
-        ((i.val ≤ j ∧ j < six.len.val ∧ (six.addresses.val[j]?.map (·.address)) = some address) ↔
-          (next.val ≤ j ∧ j < six.len.val ∧ (six.addresses.val[j]?.map (·.address)) = some address)) := by
-      intro j hji
-      constructor
-      · rintro ⟨h1, h2, h3⟩; exact ⟨by omega, h2, h3⟩
-      · rintro ⟨h1, h2, h3⟩; exact ⟨by omega, h2, h3⟩
-    rw [hc, bind_ok, hb, bind_ok] at h
-    split at h
-    · rename_i hcond
-      simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hcond
-      obtain ⟨upd, hupd, hupdv⟩ := ok_of_spec (Array.update_spec six.assigned i true (by scalar_tac))
-      rw [hupd, bind_ok, hnext, bind_ok] at h
-      obtain ⟨hm, -⟩ := ih { six with assigned := upd } true next small
-        (by change six.len.val - next.val = fuel; omega) A L asg D G R C ch h
-      have hupdj : ∀ j, upd.val[j]? = if j = i.val then some true else six.assigned.val[j]? := by
-        intro j
-        rw [hupdv]
-        simp only [Array.set_val_eq, List.getElem?_set]
-        by_cases hji : j = i.val
-        · subst hji; simp [hB]; omega
-        · simp [Ne.symm hji, hji]
-      have hmatch : (six.addresses.val[i.val]?.map (·.address)) = some address := by
-        rw [hca]; simp [hcond.1]
-      refine ⟨fun j => ?_, fun _ => Or.inr ⟨i.val, le_refl _, hi, hmatch, by
-        rw [hba]; simpa using hcond.2⟩⟩
-      rw [hm j, hupdj j]
-      dsimp only
-      by_cases hji : j = i.val
-      · subst hji
-        rw [ite_no (fun h => by omega), ite_yes rfl, ite_yes ⟨le_refl _, hi, hmatch⟩]
-      · rw [ite_no hji]
-        by_cases hp : next.val ≤ j ∧ j < six.len.val ∧
-            (six.addresses.val[j]?.map (·.address)) = some address
-        · rw [ite_yes hp, ite_yes ((hshift j hji).2 hp)]
-        · rw [ite_no hp, ite_no (fun h => hp ((hshift j hji).1 h))]
-    · rename_i hcond
-      rw [hnext, bind_ok] at h
-      obtain ⟨hm, hch⟩ := ih six changed next small (by omega) A L asg D G R C ch h
-      refine ⟨fun j => ?_, fun hc' => ?_⟩
-      · rw [hm j]
-        by_cases hji : j = i.val
-        · subst hji
-          simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, not_and,
-            Decidable.not_not] at hcond
-          rw [ite_no (fun h => by omega)]
-          by_cases ha : c.address = address
-          · rw [ite_yes ⟨le_refl _, hi, by rw [hca]; simp [ha]⟩, hba, hcond ha]
-          · rw [ite_no (fun h => ha (by rw [hca] at h; simpa using h.2.2))]
-        · by_cases hp : next.val ≤ j ∧ j < six.len.val ∧
-              (six.addresses.val[j]?.map (·.address)) = some address
-          · rw [ite_yes hp, ite_yes ((hshift j hji).2 hp)]
-          · rw [ite_no hp, ite_no (fun h => hp ((hshift j hji).1 h))]
-      · rcases hch hc' with h0 | ⟨j, hj1, hj2, hj3, hj4⟩
-        · exact Or.inl h0
-        · exact Or.inr ⟨j, by omega, hj2, hj3, hj4⟩
+/-- What a scan of `address6` answers: the parts of the table, and whether a mark changed. -/
+abbrev ScanAnswer := Std.Array Cidr6 8#usize × Usize × Std.Array Bool 8#usize × Std.Array Bool 8#usize ×
+  Std.Array Bool 8#usize × U128 × U128 × U64 × Bool
 
-/-- `address6`'s scan that marks `address` a duplicate: each configured place of `address` from
-`at` on is marked not assigned, every other mark is kept, and it reports a change only when it was
-entered with one or it marked a place that was assigned. -/
-theorem address6_loop1_marks (address : U128) :
-    ∀ (fuel : Nat) (six : Configured6) (changed : Bool) («at» : Usize), six.len.val ≤ 8 →
-      six.len.val - «at».val = fuel →
-      ∀ A L asg D G R C ch, Ip.address6_loop1 address six changed «at» = ok (A, L, asg, D, G, R, C, ch) →
-        (∀ j, asg.val[j]? = if «at».val ≤ j ∧ j < six.len.val ∧
-            (six.addresses.val[j]?.map (·.address)) = some address then some false
-          else six.assigned.val[j]?) ∧
-        (ch = true → changed = true ∨ ∃ j, «at».val ≤ j ∧ j < six.len.val ∧
-          (six.addresses.val[j]?.map (·.address)) = some address ∧ six.assigned.val[j]? ≠ some false) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro six changed i small rest A L asg D G R C ch h
-    rw [Ip.address6_loop1, ite_eq_right (by scalar_tac)] at h
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, -, rfl, -, -, -, -, rfl⟩ := h
-    refine ⟨fun j => ?_, fun hc => Or.inl hc⟩
-    exact (ite_no (fun h => by omega)).symm
-  | succ fuel ih =>
-    intro six changed i small rest A L asg D G R C ch h
-    rw [Ip.address6_loop1, ite_eq_left (by scalar_tac)] at h
-    have hA : six.addresses.val.length = 8 := by
-      have h8 := six.addresses.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; exact h8
-    have hB : six.assigned.val.length = 8 := by
-      have h8 := six.assigned.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; exact h8
-    have hi : i.val < six.len.val := by omega
-    obtain ⟨c, hc, hcv⟩ := ok_of_spec (Array.index_usize_spec six.addresses i (by scalar_tac))
-    obtain ⟨b, hb, hbv⟩ := ok_of_spec (Array.index_usize_spec six.assigned i (by scalar_tac))
-    obtain ⟨next, hnext, hnextv⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-    have hn : next.val = i.val + 1 := by scalar_tac
-    have hca : six.addresses.val[i.val]? = some c := by
-      rw [List.getElem?_eq_getElem (by omega), hcv]
-    have hba : six.assigned.val[i.val]? = some b := by
-      rw [List.getElem?_eq_getElem (by omega), hbv]
-    -- Places other than `i` are decided by the rest of the scan.
-    have hshift : ∀ j, j ≠ i.val →
-        ((i.val ≤ j ∧ j < six.len.val ∧ (six.addresses.val[j]?.map (·.address)) = some address) ↔
-          (next.val ≤ j ∧ j < six.len.val ∧ (six.addresses.val[j]?.map (·.address)) = some address)) := by
-      intro j hji
-      constructor
-      · rintro ⟨h1, h2, h3⟩; exact ⟨by omega, h2, h3⟩
-      · rintro ⟨h1, h2, h3⟩; exact ⟨by omega, h2, h3⟩
-    rw [hc, bind_ok, hb, bind_ok] at h
-    split at h
-    · rename_i hcond
-      simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hcond
-      obtain ⟨upd, hupd, hupdv⟩ := ok_of_spec (Array.update_spec six.assigned i false (by scalar_tac))
-      rw [hupd, bind_ok, hnext, bind_ok] at h
-      obtain ⟨hm, -⟩ := ih { six with assigned := upd } true next small
-        (by change six.len.val - next.val = fuel; omega) A L asg D G R C ch h
-      have hupdj : ∀ j, upd.val[j]? = if j = i.val then some false else six.assigned.val[j]? := by
-        intro j
-        rw [hupdv]
-        simp only [Array.set_val_eq, List.getElem?_set]
-        by_cases hji : j = i.val
-        · subst hji; simp [hB]; omega
-        · simp [Ne.symm hji, hji]
-      have hmatch : (six.addresses.val[i.val]?.map (·.address)) = some address := by
-        rw [hca]; simp [hcond.1]
-      refine ⟨fun j => ?_, fun _ => Or.inr ⟨i.val, le_refl _, hi, hmatch, by
-        rw [hba]; simpa using hcond.2⟩⟩
-      rw [hm j, hupdj j]
-      dsimp only
-      by_cases hji : j = i.val
-      · subst hji
-        rw [ite_no (fun h => by omega), ite_yes rfl, ite_yes ⟨le_refl _, hi, hmatch⟩]
-      · rw [ite_no hji]
-        by_cases hp : next.val ≤ j ∧ j < six.len.val ∧
-            (six.addresses.val[j]?.map (·.address)) = some address
-        · rw [ite_yes hp, ite_yes ((hshift j hji).2 hp)]
-        · rw [ite_no hp, ite_no (fun h => hp ((hshift j hji).1 h))]
-    · rename_i hcond
-      rw [hnext, bind_ok] at h
-      obtain ⟨hm, hch⟩ := ih six changed next small (by omega) A L asg D G R C ch h
-      refine ⟨fun j => ?_, fun hc' => ?_⟩
-      · rw [hm j]
-        by_cases hji : j = i.val
-        · subst hji
-          simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, not_and,
-            Decidable.not_not] at hcond
-          rw [ite_no (fun h => by omega)]
-          by_cases ha : c.address = address
-          · rw [ite_yes ⟨le_refl _, hi, by rw [hca]; simp [ha]⟩, hba, hcond ha]
-          · rw [ite_no (fun h => ha (by rw [hca] at h; simpa using h.2.2))]
-        · by_cases hp : next.val ≤ j ∧ j < six.len.val ∧
-              (six.addresses.val[j]?.map (·.address)) = some address
-          · rw [ite_yes hp, ite_yes ((hshift j hji).2 hp)]
-          · rw [ite_no hp, ite_no (fun h => hp ((hshift j hji).1 h))]
-      · rcases hch hc' with h0 | ⟨j, hj1, hj2, hj3, hj4⟩
-        · exact Or.inl h0
-        · exact Or.inr ⟨j, by omega, hj2, hj3, hj4⟩
+/-- A scan of `six` from place `from_` on answers with every configured place of `address` marked
+`unique` and the rest of the table as it was, but for which addresses are refused; it tells of a
+change when it was entered with one (`changed`) or a place had the other mark. -/
+def ScanMarks (six : Configured6) (address : U128) (unique : Bool) (from_ : Nat) (changed : Bool)
+    (answer : Result ScanAnswer) : Prop :=
+  ∃ asg ref ch, answer = ok (six.addresses, six.len, asg, six.deprecated, ref, six.gateway, six.router,
+      six.changes, ch) ∧
+    (∀ j, asg.val[j]? = if from_ ≤ j ∧ j < six.len.val ∧
+        (six.addresses.val[j]?.map (·.address)) = some address then some unique
+      else six.assigned.val[j]?) ∧
+    (ch = true ↔ changed = true ∨ ∃ j, from_ ≤ j ∧ j < six.len.val ∧
+      (six.addresses.val[j]?.map (·.address)) = some address ∧ six.assigned.val[j]? ≠ some unique)
 
-/-- `address6`'s scan that marks `address` invalid: each configured place of `address` from
-`at` on is marked not assigned, every other mark is kept, and it reports a change only when it was
-entered with one or it marked a place that was assigned. -/
-theorem address6_loop2_marks (address : U128) :
+/-- The three scans of `address6` are one loop, which marks `address` as the report says (`unique`). -/
+private theorem scan_marks {scan : Configured6 → Bool → Usize → Result ScanAnswer} (address : U128)
+    (unique : Bool)
+    (step : ∀ six changed «at», scan six changed «at» =
+      if «at» < six.len then do
+        let c ← Array.index_usize six.addresses «at»
+        if c.address = address then do
+          let (_, back) ← Array.index_mut_usize six.refused «at»
+          let b ← Array.index_usize six.assigned «at»
+          if b != unique then do
+            let a ← Array.update six.assigned «at» unique
+            let next ← «at» + 1#usize
+            let r := back (¬ unique)
+            scan { six with assigned := a, refused := r } true next
+          else do
+            let next ← «at» + 1#usize
+            let r := back (¬ unique)
+            scan { six with refused := r } changed next
+        else do
+          let next ← «at» + 1#usize
+          scan six changed next
+      else ok (six.addresses, six.len, six.assigned, six.deprecated, six.refused, six.gateway,
+        six.router, six.changes, changed)) :
     ∀ (fuel : Nat) (six : Configured6) (changed : Bool) («at» : Usize), six.len.val ≤ 8 →
       six.len.val - «at».val = fuel →
-      ∀ A L asg D G R C ch, Ip.address6_loop2 address six changed «at» = ok (A, L, asg, D, G, R, C, ch) →
-        (∀ j, asg.val[j]? = if «at».val ≤ j ∧ j < six.len.val ∧
-            (six.addresses.val[j]?.map (·.address)) = some address then some false
-          else six.assigned.val[j]?) ∧
-        (ch = true → changed = true ∨ ∃ j, «at».val ≤ j ∧ j < six.len.val ∧
-          (six.addresses.val[j]?.map (·.address)) = some address ∧ six.assigned.val[j]? ≠ some false) := by
+      ScanMarks six address unique «at».val changed (scan six changed «at») := by
   intro fuel
   induction fuel with
   | zero =>
-    intro six changed i small rest A L asg D G R C ch h
-    rw [Ip.address6_loop2, ite_eq_right (by scalar_tac)] at h
-    simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, -, rfl, -, -, -, -, rfl⟩ := h
-    refine ⟨fun j => ?_, fun hc => Or.inl hc⟩
-    exact (ite_no (fun h => by omega)).symm
+    intro six changed i _ rest
+    rw [step, ite_eq_right (by scalar_tac)]
+    exact ⟨_, _, _, rfl, fun j => (ite_no (fun h => by omega)).symm, by grind⟩
   | succ fuel ih =>
-    intro six changed i small rest A L asg D G R C ch h
-    rw [Ip.address6_loop2, ite_eq_left (by scalar_tac)] at h
-    have hA : six.addresses.val.length = 8 := by
-      have h8 := six.addresses.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; exact h8
-    have hB : six.assigned.val.length = 8 := by
-      have h8 := six.assigned.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; exact h8
-    have hi : i.val < six.len.val := by omega
+    intro six changed i small rest
     obtain ⟨c, hc, hcv⟩ := ok_of_spec (Array.index_usize_spec six.addresses i (by scalar_tac))
     obtain ⟨b, hb, hbv⟩ := ok_of_spec (Array.index_usize_spec six.assigned i (by scalar_tac))
+    obtain ⟨old, hold, -⟩ := ok_of_spec (Array.index_usize_spec six.refused i (by scalar_tac))
+    obtain ⟨a, ha, hav⟩ := ok_of_spec (Array.update_spec six.assigned i unique (by scalar_tac))
     obtain ⟨next, hnext, hnextv⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-    have hn : next.val = i.val + 1 := by scalar_tac
-    have hca : six.addresses.val[i.val]? = some c := by
-      rw [List.getElem?_eq_getElem (by omega), hcv]
-    have hba : six.assigned.val[i.val]? = some b := by
-      rw [List.getElem?_eq_getElem (by omega), hbv]
-    -- Places other than `i` are decided by the rest of the scan.
-    have hshift : ∀ j, j ≠ i.val →
-        ((i.val ≤ j ∧ j < six.len.val ∧ (six.addresses.val[j]?.map (·.address)) = some address) ↔
-          (next.val ≤ j ∧ j < six.len.val ∧ (six.addresses.val[j]?.map (·.address)) = some address)) := by
-      intro j hji
-      constructor
-      · rintro ⟨h1, h2, h3⟩; exact ⟨by omega, h2, h3⟩
-      · rintro ⟨h1, h2, h3⟩; exact ⟨by omega, h2, h3⟩
-    rw [hc, bind_ok, hb, bind_ok] at h
-    split at h
-    · rename_i hcond
-      simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hcond
-      obtain ⟨upd, hupd, hupdv⟩ := ok_of_spec (Array.update_spec six.assigned i false (by scalar_tac))
-      rw [hupd, bind_ok, hnext, bind_ok] at h
-      obtain ⟨hm, -⟩ := ih { six with assigned := upd } true next small
-        (by change six.len.val - next.val = fuel; omega) A L asg D G R C ch h
-      have hupdj : ∀ j, upd.val[j]? = if j = i.val then some false else six.assigned.val[j]? := by
-        intro j
-        rw [hupdv]
-        simp only [Array.set_val_eq, List.getElem?_set]
-        by_cases hji : j = i.val
-        · subst hji; simp [hB]; omega
-        · simp [Ne.symm hji, hji]
-      have hmatch : (six.addresses.val[i.val]?.map (·.address)) = some address := by
-        rw [hca]; simp [hcond.1]
-      refine ⟨fun j => ?_, fun _ => Or.inr ⟨i.val, le_refl _, hi, hmatch, by
-        rw [hba]; simpa using hcond.2⟩⟩
-      rw [hm j, hupdj j]
-      dsimp only
-      by_cases hji : j = i.val
-      · subst hji
-        rw [ite_no (fun h => by omega), ite_yes rfl, ite_yes ⟨le_refl _, hi, hmatch⟩]
-      · rw [ite_no hji]
-        by_cases hp : next.val ≤ j ∧ j < six.len.val ∧
-            (six.addresses.val[j]?.map (·.address)) = some address
-        · rw [ite_yes hp, ite_yes ((hshift j hji).2 hp)]
-        · rw [ite_no hp, ite_no (fun h => hp ((hshift j hji).1 h))]
-    · rename_i hcond
-      rw [hnext, bind_ok] at h
-      obtain ⟨hm, hch⟩ := ih six changed next small (by omega) A L asg D G R C ch h
-      refine ⟨fun j => ?_, fun hc' => ?_⟩
-      · rw [hm j]
-        by_cases hji : j = i.val
-        · subst hji
-          simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, not_and,
-            Decidable.not_not] at hcond
-          rw [ite_no (fun h => by omega)]
-          by_cases ha : c.address = address
-          · rw [ite_yes ⟨le_refl _, hi, by rw [hca]; simp [ha]⟩, hba, hcond ha]
-          · rw [ite_no (fun h => ha (by rw [hca] at h; simpa using h.2.2))]
-        · by_cases hp : next.val ≤ j ∧ j < six.len.val ∧
-              (six.addresses.val[j]?.map (·.address)) = some address
-          · rw [ite_yes hp, ite_yes ((hshift j hji).2 hp)]
-          · rw [ite_no hp, ite_no (fun h => hp ((hshift j hji).1 h))]
-      · rcases hch hc' with h0 | ⟨j, hj1, hj2, hj3, hj4⟩
-        · exact Or.inl h0
-        · exact Or.inr ⟨j, by omega, hj2, hj3, hj4⟩
+    have after : next.val = i.val + 1 := by simpa using hnextv
+    have inside : i.val < six.len.val := by omega
+    have here : six.addresses.val[i.val]? = some c := by rw [hcv]; simp
+    have mark : six.assigned.val[i.val]? = some b := by rw [hbv]; simp
+    have set : ∀ j, a.val[j]? = if j = i.val then some unique else six.assigned.val[j]? := by
+      intro j; rw [hav]; simp only [Array.set_val_eq, List.getElem?_set]; grind
+    have put : Array.index_mut_usize six.refused i = ok (old, six.refused.set i) := by
+      simp only [Array.index_mut_usize, hold, bind_tc_ok]
+    rw [step, ite_eq_left (by scalar_tac), hc, bind_ok]
+    have rest' : six.len.val - next.val = fuel := by omega
+    simp only [put, hb, ha, hnext, bind_ok, Std.uncurry_apply_pair]
+    split
+    · split
+      · obtain ⟨asg, ref, ch, run, marks, told⟩ :=
+          ih { six with assigned := a, refused := six.refused.set i (¬ unique) } true next small rest'
+        exact ⟨asg, ref, ch, run, by grind, by grind⟩
+      · obtain ⟨asg, ref, ch, run, marks, told⟩ :=
+          ih { six with refused := six.refused.set i (¬ unique) } changed next small rest'
+        exact ⟨asg, ref, ch, run, by grind, by grind⟩
+    · obtain ⟨asg, ref, ch, run, marks, told⟩ := ih six changed next small rest'
+      exact ⟨asg, ref, ch, run, by grind, by grind⟩
+
+/-- The scan for the report that `address` is unique. -/
+theorem address6_loop0_marks (address : U128) (six : Configured6) (small : six.len.val ≤ 8) :
+    ScanMarks six address true 0 false (Ip.address6_loop0 address six false 0#usize) :=
+  scan_marks address true (fun _ _ _ => by rw [Ip.address6_loop0]) _ six false 0#usize small rfl
+
+/-- The scan for the report that `address` is a duplicate. -/
+theorem address6_loop1_marks (address : U128) (six : Configured6) (small : six.len.val ≤ 8) :
+    ScanMarks six address false 0 false (Ip.address6_loop1 address six false 0#usize) :=
+  scan_marks address false (fun _ _ _ => by rw [Ip.address6_loop1]) _ six false 0#usize small rfl
+
+/-- The scan for the report that `address` is no longer valid. -/
+theorem address6_loop2_marks (address : U128) (six : Configured6) (small : six.len.val ≤ 8) :
+    ScanMarks six address false 0 false (Ip.address6_loop2 address six false 0#usize) :=
+  scan_marks address false (fun _ _ _ => by rw [Ip.address6_loop2]) _ six false 0#usize small rfl
 
 /-- The configured addresses of a table whose marks are `asg`: the places of `a` marked `b`,
 the others as before, read as `rfc/ip` marks them (`Whole.Six.mark`). -/
