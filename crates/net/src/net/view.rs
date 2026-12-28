@@ -6,6 +6,7 @@
 use core::ops::{Deref, DerefMut};
 
 use fictionet_core::Address;
+use fictionet_interface_byte_stream::socket::{RecvOutcome, SendOutcome, TcpSocketFacade};
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_stack::Stack;
 use fictionet_stack::sockets::{
@@ -141,6 +142,47 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
             Ok(r) => Ok(r),
             Err(e) => Err(e.into()),
         }
+    }
+}
+
+impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> TcpSocketFacade for Tcp<T> {
+    fn recv_ready(&self) -> usize {
+        let Ok(status) = self.status() else {
+            return 0;
+        };
+        status.recv_queue
+    }
+
+    fn recv_data(&mut self, buf: &mut [u8]) -> RecvOutcome {
+        match self.recv(buf) {
+            Ok(0) => RecvOutcome::Empty,
+            Ok(n) => RecvOutcome::Data(n),
+            Err(Error::Finished) => RecvOutcome::Finished,
+            Err(_) => RecvOutcome::Reset,
+        }
+    }
+
+    fn send_data(&mut self, data: &[u8]) -> SendOutcome {
+        match self.send(data) {
+            Ok(0) => SendOutcome::Full,
+            Ok(n) => SendOutcome::Sent(n),
+            Err(_) => SendOutcome::Closed,
+        }
+    }
+
+    fn close(&mut self) {
+        let _ = self.shutdown();
+    }
+
+    fn abort(&mut self) {
+        let _ = self.table.abort(self.h);
+    }
+
+    fn is_closed(&self) -> bool {
+        let Ok(status) = self.status() else {
+            return true;
+        };
+        matches!(status.state, State::Closed)
     }
 }
 

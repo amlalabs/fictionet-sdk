@@ -54,6 +54,10 @@ required-features = ["alloc"]
 name = "frames"
 required-features = ["alloc"]
 
+[[example]]
+name = "http1"
+required-features = ["alloc"]
+
 [dependencies]
 fictionet-codec = { version = "0.1.0", path = "../base/codec" }
 fictionet-core = { version = "0.1.0", path = "../base/core" }

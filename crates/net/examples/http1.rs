@@ -1,0 +1,170 @@
+//! Serve one HTTP request over a loopback Net.
+//!
+//! ```sh
+//! cargo run -p fictionet-net --example http1
+//! ```
+
+use fictionet_codec::parse::Span;
+use fictionet_core::{Address, Cidr, Time};
+use fictionet_engine_http1::{Command, Config, Event, Head, Http1, NoClock, ResponseContext};
+use fictionet_interface_byte_stream::socket::{MakeBuffer, SocketStream};
+use fictionet_net::phy::{Loopback, Medium};
+use fictionet_net::time::Instant;
+use fictionet_net::wire::HardwareAddress;
+use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
+use fictionet_proto_http1::http1::{self, BodyKind, Field, Known, Version};
+
+type Engine = Http1<Vec<u8>, NoContent, 1024, 64, 1, 8, 6, Known, NoClock>;
+type Transport = SocketStream<Vec<u8>, 8>;
+const REQUEST: &[u8] = b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+
+struct Buffers;
+
+impl MakeBuffer<Vec<u8>> for Buffers {
+    fn alloc(&mut self, len: usize) -> Option<Vec<u8>> {
+        Some(vec![0; len])
+    }
+}
+
+struct NoContent;
+
+impl Head for NoContent {
+    fn octets(&self) -> &[u8] {
+        b"No Content"
+    }
+
+    fn fields(&self) -> usize {
+        0
+    }
+
+    fn field(&self, _: usize) -> Option<Field> {
+        None
+    }
+}
+
+fn server() -> Engine {
+    let limits = http1::Limits {
+        max_target: 256,
+        max_header: 128,
+        max_method: 16,
+        max_trailer: 128,
+        max_field_line: 256,
+        max_status_line: 282,
+    };
+    let config = Config {
+        decoder: http1::Config {
+            limits,
+            max_content: 4096,
+        },
+        idle_timeout: Some(5000),
+        continue_wait: 1000,
+        peer_known_11: false,
+        user_octets: 4096,
+        transport_octets: 4096,
+        piece: 512,
+        stream_segment: 512,
+        stream_backing: 1024,
+        failed_pipeline: false,
+    };
+    Engine::new(config, true, Known, NoClock).expect("HTTP config")
+}
+
+fn serve(
+    net: &mut OwnedNet,
+    tcp: &TcpStream,
+    transport: &mut Transport,
+    http: &mut Engine,
+    now: Time,
+) {
+    let _ = transport.drive(&mut net.tcp_mut(tcp), &mut Buffers);
+    while http.room_below() {
+        let Some(event) = transport.give() else { break };
+        http.take_event(now, event);
+    }
+    http.step(now);
+    while let Some(event) = http.event() {
+        if matches!(event, Event::EndMessage { .. }) {
+            assert!(http.room_above());
+            http.take_command(
+                now,
+                Command::Response {
+                    head: NoContent,
+                    context: ResponseContext {
+                        get_length: None,
+                        upgrade_acceptable: Span { start: 0, end: 0 },
+                        client_needs_downgrade: false,
+                    },
+                    version: Version::HTTP_11,
+                    status: 204,
+                    reason: Span { start: 0, end: 10 },
+                    room: vec![0; 512],
+                    kind: BodyKind::None,
+                    drain: true,
+                },
+            );
+        }
+    }
+    while transport.command_room() {
+        let Some(command) = http.stream_command() else {
+            break;
+        };
+        transport.command(command);
+    }
+}
+
+fn main() -> Result<(), Error> {
+    let mut device = Loopback::new(Medium::Ip);
+    // Fixed for the example. Use randomness from the platform in a real program.
+    let secrets = Secrets {
+        tcp_sequence_numbers: [1; 32],
+        tcp_ports: [2; 32],
+        udp_ports: [3; 32],
+        ipv4_identifications: [4; 32],
+        neighbor_times: [5; 32],
+        duplicate_address_nonces: [6; 32],
+    };
+    let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(3))
+        .build(&mut device, Instant::ZERO)?;
+    let address = Address::V4([10, 0, 0, 1]);
+    net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
+    let mut listener = net.listen(80)?;
+    let client = net.connect((address, 80), 0)?;
+    let mut tcp = None;
+    let mut http = server();
+    let mut transport = Transport::new(4096, 512, 1024).expect("stream limits");
+    let mut sent = 0;
+    let mut response = Vec::new();
+
+    for ms in 0_u32..5000 {
+        net.poll(Instant::from_millis(i64::from(ms)), &mut device);
+        if tcp.is_none() {
+            tcp = net.accept(&mut listener)?;
+        }
+        if let Some(stream) = &tcp {
+            serve(
+                &mut net,
+                stream,
+                &mut transport,
+                &mut http,
+                Time(u64::from(ms)),
+            );
+        }
+        if sent < REQUEST.len() && net.tcp(&client).status()?.may_send {
+            sent += net.tcp_mut(&client).send(&REQUEST[sent..])?;
+        }
+        let mut chunk = [0; 256];
+        match net.tcp_mut(&client).recv(&mut chunk) {
+            Ok(n) => response.extend_from_slice(&chunk[..n]),
+            Err(Error::Finished) => {
+                assert!(response.starts_with(b"HTTP/1.1 204 No Content\r\n"));
+                print!("{}", String::from_utf8_lossy(&response));
+                net.close(client)?;
+                net.close(tcp.expect("connection was accepted"))?;
+                net.close(listener)?;
+                return Ok(());
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    panic!("client did not receive the response");
+}

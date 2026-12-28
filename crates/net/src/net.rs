@@ -496,6 +496,10 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
 
     /// The connection `stream`, for every call: the reads of
     /// [`Self::tcp`], and sends, receives, settings and shutdown.
+    ///
+    /// Drive a byte stream with `transport.drive(&mut net.tcp_mut(&stream), &mut buffers)`.
+    /// After the transport finishes or aborts, give up the handle with
+    /// [`Self::close`].
     #[inline]
     pub const fn tcp_mut(&mut self, stream: &TcpStream) -> Tcp<&mut TcpSockets<TM>> {
         Tcp {
