@@ -83,12 +83,17 @@ def EndpointConfig.Recommended (c : EndpointConfig) : Prop :=
 an expiry of the timer (`inResponse`), comes at least 100 seconds after the
 segment's first transmission. -/
 def R2LongOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  ∀ i t, tr[i]? = some (.wire (.closed t .timeout)) →
+  (∀ i t, tr[i]? = some (.wire (.closed t .timeout)) →
     ∀ j te, inResponse tr j i = true → tr[j]? = some (.timerExpired te) →
     let q := tr.take (j + 1)
     ∀ y f, earliestOutstanding a (proj q) = some y →
       (transmissions a q y).2 = some f → userTimeoutNow q = none →
-      f + 100000 ≤ t
+      f + 100000 ≤ t) ∧
+  (∀ i t, tr[i]? = some (.wire (.closed t .timeout)) →
+    ∀ j te, inResponse tr j i = true → tr[j]? = some (.probeExpired te) →
+    let q := tr.take (j + 1)
+    ∀ f, (windowProbes a q).2.2 = some f → userTimeoutNow q = none →
+      f + 100000 ≤ t)
 
 /- RFC 6298 §5, verbatim:
 
@@ -421,77 +426,43 @@ def ReceiverSwsOk (lcfg : LocalConfig) (cfg : EndpointConfig) (net : Network) (a
   between successive probes (SHLD-30).
 -/
 
-/-- The time the peer's window last became zero, while it still is. -/
-def zeroSince (a : Agreed) (p : List Event) : Option Nat :=
-  (withPrefix p).foldl (fun z pe =>
-    match peerAckWindow a (pe.1 ++ [pe.2]) with
-    | some (_, 0) => z.or (some pe.2.time)
-    | _ => none) none
-
-/- RFC 9293 §3.8.6.1, verbatim:
-
-  The transmitting host SHOULD send the first zero-window probe when a
-  zero window has existed for the retransmission timeout period (SHLD-
-  29) (Section 3.8.1), and SHOULD increase exponentially the interval
-  between successive probes (SHLD-30).
--/
-
-/-- A FIN alone at SND.UNA into a window of zero (the effective window, as in
-`isProbe`): with all data acknowledged it is what is left to send, so it is
-the probe. -/
-def isFinProbe (a : Agreed) (p : List Event) (s : Segment) : Bool :=
-  s.header.flags.fin && !s.header.flags.rst && s.data.isEmpty &&
-    finSeqOf s == (sndState a p).una && adoptedZero a p
-
-/-- Zero-window probe timing (RFC 9293 §3.8.6.1): "The transmitting host
-SHOULD send the first zero-window probe when a zero window has existed for
-the retransmission timeout period (SHLD-29) (Section 3.8.1), and SHOULD
-increase exponentially the interval between successive probes (SHLD-30)."
-The first probe after the window closed comes at least one RTO after it
-closed; each later interval is at least `probeBackoff` times the last. -/
-def ProbeTimingOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  ∀ pe ∈ prefixes tr, match pe.2 with
-    | .sent x _ =>
-      let p := proj pe.1
-      (isProbe a p x.seg || isFinProbe a p x.seg) = true →
-      ∀ z, zeroSince a p = some z →
-        let probes := ((txs p).filter fun t => decide (z ≤ t.t) &&
-          (!t.seg.data.isEmpty || (t.seg.header.flags.fin && !t.seg.header.flags.rst))).map (·.t)
-        match probes.reverse with
-        | [] => (z : Rat) + (rtoAfter cfg.rto a pe.1).rto ≤ x.t
-        | [_] => True
-        | last :: before :: _ => cfg.probeBackoff * ((last - before : Nat) : Rat) ≤ ((x.t - last : Nat) : Rat)
-    | _ => True
-
 /-- The time the effective window (`effectiveWindow`: SND.UNA to the
 last adopted edge) last became zero, while it still is. -/
 def zeroSinceEff (a : Agreed) (p : List Event) : Option Nat :=
   (withPrefix p).foldl (fun z pe =>
     if adoptedZero a (pe.1 ++ [pe.2]) then z.or (some pe.2.time) else none) none
 
-/-- Zero-window probe timing (RFC 9293 §3.8.6.1, SHLD-29, SHLD-30) stated on
-the effective window: the counterpart of `ProbeTimingOk` for the probes
-`OfferedEdgeOk` admits past the highest offered edge (`isEffProbe`). The
-first such probe after the effective window closed comes at least one RTO
-after it closed; each later interval is at least `probeBackoff` times the
-last. An octet or a FIN at SND.UNA that lies before the highest edge offered
-is no such probe: the peer announced a window that takes it, and
-`OfferedEdgeOk` admits it as it admits any octet before that edge. This is so
-when the segment that moved SND.UNA offered a window but was too old to set
-SND.WND (§3.10.7.4). `ProbeTimingOk` stays as is, on the literal window. -/
-def ProbeTimingEffOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+/-- Zero-window probe timing (RFC 9293 §3.8.6.1, SHLD-29 and SHLD-30): the
+first probe comes at least one RTO after the window closed; each later
+interval is at least `probeBackoff` times the last, or the RTO's ceiling. -/
+def ProbeTimingOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ =>
-      let p := proj pe.1
-      (isEffProbe a p x.seg || isFinProbe a p x.seg) = true →
-      (∀ e, maxOfferedEdge a p = some e → lt32 (sndState a p).una e = false) →
-      ∀ z, zeroSinceEff a p = some z →
-        let probes := ((txs p).filter fun t => decide (z ≤ t.t) &&
-          (!t.seg.data.isEmpty || (t.seg.header.flags.fin && !t.seg.header.flags.rst))).map (·.t)
+      isWindowProbe a pe.1 x.seg = true → ∀ z, zeroSinceEff a (proj pe.1) = some z →
+        let probes := (prefixes pe.1).filterMap fun qe => match qe.2 with
+          | .sent y _ => if isWindowProbe a qe.1 y.seg && decide (z ≤ y.t) then some y.t else none
+          | _ => none
         match probes.reverse with
         | [] => (z : Rat) + (rtoAfter cfg.rto a pe.1).rto ≤ x.t
         | [_] => True
-        | last :: before :: _ => cfg.probeBackoff * ((last - before : Nat) : Rat) ≤ ((x.t - last : Nat) : Rat)
+        | last :: before :: _ =>
+          let next := cfg.probeBackoff * ((last - before : Nat) : Rat)
+          (match cfg.rto.cap with | some c => min next c | none => next) ≤ ((x.t - last : Nat) : Rat)
+    | _ => True
+
+/-- The probes' timer (RFC 9293 §3.8.6.1) expires only while text or the FIN
+waits for the closed window, at least one RTO after the window closed, the
+last probe and the last expiry. -/
+def ProbeExpiredOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  ∀ pe ∈ prefixes tr, match pe.2 with
+    | .probeExpired t =>
+      windowWaits a pe.1 = true ∧
+      (∀ z, zeroSinceEff a (proj pe.1) = some z → (z : Rat) + (rtoAfter cfg.rto a pe.1).rto ≤ t) ∧
+      ∀ qe ∈ prefixes pe.1, match qe.2 with
+        | .sent x _ => isWindowProbe a qe.1 x.seg = true →
+            (x.t : Rat) + (rtoAfter cfg.rto a pe.1).rto ≤ t
+        | .probeExpired s => (s : Rat) + (rtoAfter cfg.rto a pe.1).rto ≤ t
+        | _ => True
     | _ => True
 
 end TcpProtoSpec

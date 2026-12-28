@@ -85,12 +85,15 @@ def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
         e.ipv6 = ipv6 ∧ e.type = typ ∧ e.code = code ∧
         e.sourceQuench = false ∧ e.seqInFlight a (proj (tr.take j)) = true
     | .excessiveRetransmission =>
-      ∃ y, (outstanding (sndState a (proj (tr.take i))) y = true ∨
+      (∃ y, (outstanding (sndState a (proj (tr.take i))) y = true ∨
             earliestRtoPosition a (tr.take i) = some y) ∧
         reached a (tr.take i) y t (thresholds cfg a (tr.take i) y).1 = true ∧
-        probesAnswered a (proj (tr.take i)) = false
+        probesAnswered a (proj (tr.take i)) = false) ∨
+      (windowWaits a (tr.take i) = true ∧ windowProbesAnswered a (tr.take i) = false ∧
+        windowProbesReached a (tr.take i) t (windowThresholds cfg (tr.take i)).1 = true)
     | .userTimeout =>
-      (∃ j te, inResponse tr j i = true ∧ tr[j]? = some (.timerExpired te) ∧
+      (∃ j te, inResponse tr j i = true ∧
+        (tr[j]? = some (.timerExpired te) ∨ tr[j]? = some (.probeExpired te)) ∧
         userTimeoutExpiredAt a (tr.take j) te = true) ∨
       (∃ j tc, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc .timeout)) ∧
         userTimeoutExpiredAt a (tr.take j) tc = true)

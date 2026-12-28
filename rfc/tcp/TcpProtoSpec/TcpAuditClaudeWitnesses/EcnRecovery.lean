@@ -286,7 +286,10 @@ immediately with `.wire (.closed 15000 .timeout)` and signaling
 theorem claude_m10_pos :
     UserTimeoutOk agreed m10PosTr ∧ ReportSoundOk ecfg agreed m10PosTr := by
   refine ⟨⟨?_, ?_⟩, ?_⟩
-  · intro i t hi _
+  · intro i t hi' _
+    obtain hi | hi := hi'
+    swap
+    · exact (noProbeExpired_absurd (by decide +kernel) hi).elim
     have hlti : i < 5 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 by omega) with
       rfl | rfl | rfl | rfl | rfl <;> (dsimp only [m10PosTr] at hi; try cases hi)
@@ -301,7 +304,7 @@ theorem claude_m10_pos :
     have hlti : i < 5 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 by omega) with
       rfl | rfl | rfl | rfl | rfl <;> (dsimp only [m10PosTr] at hi; try cases hi)
-    exact Or.inl ⟨2, 15000, by decide +kernel, rfl, by decide +kernel⟩
+    exact Or.inl ⟨2, 15000, by decide +kernel, Or.inl rfl, by decide +kernel⟩
 
 /-- **Negative:** Retransmitting instead of closing after user timeout expiry
 violates `UserTimeoutOk`, and emitting `.aborted` instead of `.userTimeout` also
@@ -310,10 +313,10 @@ theorem claude_m10_neg :
     ¬ UserTimeoutOk agreed m10NegRetxTr ∧
     ¬ UserTimeoutOk agreed m10NegNoReportTr := by
   refine ⟨fun h => ?_, fun h => ?_⟩
-  · obtain ⟨k, t', _, hkc, _⟩ := (h.1 2 15000 rfl (by decide +kernel)).1 (by decide)
+  · obtain ⟨k, t', _, hkc, _⟩ := (h.1 2 15000 (Or.inl rfl) (by decide +kernel)).1 (by decide)
     have hltk : k < 4 := (List.getElem?_eq_some_iff.1 hkc).1
     rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 by omega) with rfl | rfl | rfl | rfl <;> cases hkc
-  · obtain ⟨k, t', _, hkr⟩ := (h.1 2 15000 rfl (by decide +kernel)).2 (by decide)
+  · obtain ⟨k, t', _, hkr⟩ := (h.1 2 15000 (Or.inl rfl) (by decide +kernel)).2 (by decide)
     have hltk : k < 5 := (List.getElem?_eq_some_iff.1 hkr).1
     rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 by omega) with
       rfl | rfl | rfl | rfl | rfl <;> cases hkr
@@ -376,7 +379,9 @@ theorem claude_m11_neg :
       rfl | rfl | rfl | rfl <;> (dsimp only [m11NegUrgent] at hj; try cases hj)
     have hre1 : reactionEnd m11NegUrgent 1 = 2 := by decide +kernel
     omega
-  · obtain ⟨y, hout, hreach, _⟩ := h 1 5 .excessiveRetransmission rfl
+  · rcases h 1 5 .excessiveRetransmission rfl with ⟨y, hout, hreach, _⟩ | ⟨waits, _⟩
+    swap
+    · exact absurd waits (by decide +kernel)
     have hst : sndState agreed (proj (m11NegExcessive.take 1)) =
         { iss := some 1000, nxt := 1001, una := 1000, synAcked := false, wnd := none, maxWnd := 0 } := by
       decide +kernel
@@ -518,7 +523,10 @@ theorem claude_m13_pos :
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨
                  i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 by omega) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hi
-  · have none : (prefixes m13PosTr).all (fun pe => match pe.2 with
+  · refine ⟨?_, ⟨fun _ _ _ sent probe => (by
+        rw [isWindowProbe_of_noWindowProbes (by decide +kernel) sent] at probe; cases probe),
+      fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩⟩
+    have none : (prefixes m13PosTr).all (fun pe => match pe.2 with
         | .sent x _ => !retryAckForm agreed (proj pe.1) x.seg (owedReplies agreed (proj pe.1))
         | _ => true) = true := by decide +kernel
     intro pe member
@@ -680,7 +688,8 @@ theorem claude_m4_minor_pos :
     DeliveryReportOk ecfg agreed m4PosShortUtTr ∧
     DeliveryReportOk ecfg agreed m4PosWithRepTr := by
   refine ⟨?_, ?_⟩
-  · intro i t hi j te _ hte q y hy r2 hr2 hreach _
+  · refine ⟨?_, fun _ _ _ _ _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩
+    intro i t hi j te _ hte q y hy r2 hr2 hreach _
     have hlti : i < 4 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl | rfl <;> try cases hi
     have hltj : j < 4 := (List.getElem?_eq_some_iff.1 hte).1
@@ -691,7 +700,8 @@ theorem claude_m4_minor_pos :
       decide +kernel
     rw [hr20] at hr2; cases hr2
     exact absurd hreach (by decide +kernel)
-  · intro i t hi _ _ _ _ _ _ _ _ _ _ _
+  · refine ⟨?_, fun _ _ _ _ _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩
+    intro i t hi _ _ _ _ _ _ _ _ _ _ _
     have hlti : i < 5 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 by omega) with
       rfl | rfl | rfl | rfl | rfl <;> try cases hi
@@ -702,7 +712,7 @@ with no `.excessiveRetransmission` report, now violates `DeliveryReportOk`. -/
 theorem claude_m4_minor_neg : ¬ DeliveryReportOk ecfg agreed m4NegTr := by
   intro h
   obtain ⟨k, _, hk, hrep⟩ :=
-    h 3 200000 rfl 2 200000 (by decide +kernel) rfl 1000 (by decide +kernel) (.elapsed 180000)
+    h.1 3 200000 rfl 2 200000 (by decide +kernel) rfl 1000 (by decide +kernel) (.elapsed 180000)
       (by decide +kernel) (by decide +kernel) (by decide +kernel)
   rcases (show k = 0 ∨ k = 1 ∨ k = 2 by omega) with rfl | rfl | rfl <;> cases hrep
 

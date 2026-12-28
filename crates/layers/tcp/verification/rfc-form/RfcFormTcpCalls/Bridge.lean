@@ -389,7 +389,7 @@ private theorem incFinishedCalls_to_hostForm {log : List (CallsEv Message)} {nm 
     (hnodef : ∀ t, CallsEv.deferred t nm ∉ log)
     (hfin : IncFinishedCalls cfgOf secret tolPpm cfg log nm c staleOffer handedOff) :
     Inc.Finished cfgOf secret tolPpm cfg c staleOffer handedOff := by
-  obtain ⟨net, hnet, hunt, hack, howed, hpab, hfinAck, htw, hnop, hcl, hab, hret, hact⟩ := hfin
+  obtain ⟨net, hnet, hunt, hack, howed, hpab, hfinAck, htw, hnop, hcl, hab, hret, hprobe, hact⟩ := hfin
   have hack' : AckDeadlinesOk c.agreed c.proto := by
     intro i j r hij hri hneeds hge
     rcases hack i j r hij hri hneeds hge with h | ⟨t_def, hmem, -⟩
@@ -415,18 +415,18 @@ private theorem incFinishedCalls_to_hostForm {log : List (CallsEv Message)} {nm 
     · rcases htime with hlt | ⟨t_def, hmem, -⟩
       · exact Or.inr ⟨k, e, hik, hek, hlt, hend⟩
       · exact absurd hmem (hnodef t_def)
-  exact ⟨net, hnet, htrace, ⟨hvalid, howed, hpab, hfinAck', htw⟩, hnop, hcl, hab, hret, hact⟩
+  exact ⟨net, hnet, htrace, ⟨hvalid, howed, hpab, hfinAck', htw⟩, hnop, hcl, hab, hret, hprobe, hact⟩
 
 private theorem incFinished_to_calls {log : List (CallsEv Message)} {nm : Nat}
     {c : Inc Message} {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (hfin : Inc.Finished cfgOf secret tolPpm cfg c staleOffer handedOff) :
     IncFinishedCalls cfgOf secret tolPpm cfg log nm c staleOffer handedOff := by
-  obtain ⟨net, hnet, htrace, ⟨hvalid, howed, hpab, hfinAck, htw⟩, hnop, hcl, hab, hret, hact⟩ := hfin
+  obtain ⟨net, hnet, htrace, ⟨hvalid, howed, hpab, hfinAck, htw⟩, hnop, hcl, hab, hret, hprobe, hact⟩ := hfin
   obtain ⟨hunt, hack⟩ :=
     (endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg c.agreed
       (entries c.log) c.start.isReopened staleOffer handedOff (c.own.any Ev.isRebuilt)).mp htrace
   refine ⟨net, hnet, hunt, fun i j r hij hri hneeds hge => Or.inl (hack i j r hij hri hneeds hge),
-    howed, hpab, ?_, htw, hnop, hcl, hab, hret, hact⟩
+    howed, hpab, ?_, htw, hnop, hcl, hab, hret, hprobe, hact⟩
   intro i r hri hneeds
   rcases hfinAck i r hri hneeds with ⟨k, t, hik, htk, hlt, hacks⟩ | ⟨k, e, hik, hek, hlt, hend⟩
   · exact Or.inl ⟨k, t, hik, htk, Or.inl hlt, hacks⟩

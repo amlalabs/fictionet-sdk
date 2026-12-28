@@ -382,17 +382,21 @@ Kinds:
   epoch carries over.
 - **Goes away:** no.
 
-## ECN hold: FIN and zero-window probe wait too
+## ECN hold: a FIN waits too
 
-- **Does:** after an ECN-Echo with a congestion window of one, new data, a
-  FIN and a zero-window probe all wait for the retransmit timer.
+- **Does:** after an ECN-Echo with a congestion window of one, new data and
+  a FIN wait for the retransmit timer. The probe of a closed window does not
+  wait: it is an empty segment at SND.UNA - 1 and carries nothing new (see "A
+  closed window is probed with an empty segment").
 - **RFC 3168 6.1.2:** "the sending TCP MUST reset the retransmit timer on
   receiving the ECN-Echo packet when the congestion window is one. The sending
   TCP will then be able to send a new packet only when the retransmit timer
   expires."
-- **Kind:** Reads ("a new packet" taken to include a FIN and a probe).
-- **Why:** a FIN or probe is a new packet; letting them through would send
-  during the hold.
+- **Kind:** Reads ("a new packet" taken to include a FIN, and not an empty
+  segment).
+- **Why:** a FIN is a new packet; letting it through would send during the
+  hold. An empty segment (an acknowledgment, a keep-alive or the probe) takes
+  no sequence number and carries no data.
 - **Goes away:** no.
 
 ## Timestamps on a crossed SYN,ACK
@@ -763,9 +767,11 @@ Kinds:
 ## An empty segment into a closed window goes at SND.UNA
 
 - **Does:** while the peer's window is 0, an acknowledgment alone and the
-  reset of an ABORT carry SEG.SEQ = SND.UNA (`emptySeq`), also with a
-  zero-window probe's octet, a FIN or other text outstanding. With the window
-  open they carry SND.NXT.
+  reset of an ABORT carry SEG.SEQ = SND.UNA (`emptySeq`), also with a FIN or
+  text sent before the window closed still outstanding. With the window open
+  they carry SND.NXT. The probe of the closed window and a keep-alive go at
+  SND.UNA - 1 instead (`keepAliveForm`; see "A closed window is probed with an
+  empty segment").
 - **RFC 9293 3.10.7.4 and 3.10.5:** "<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>" and
   "<SEQ=SND.NXT><CTL=RST>".
 - **Kind:** Departs (neither form is a MUST).
@@ -775,6 +781,31 @@ Kinds:
   Linux `tcp_acceptable_seq` avoids the same drop in another way: SND.NXT when
   it is in the window or less than one unit of the window scale past it, and
   otherwise the window's right edge.
+- **Goes away:** no.
+
+## A closed window is probed with an empty segment
+
+- **Does:** while text or the FIN waits on a closed send window and nothing
+  is outstanding, the probe is an empty segment at SND.UNA - 1
+  (`isWindowProbe`). It takes no octet, so nothing new becomes outstanding and
+  no octet the peer refused is left to send again. Its timer (`probeExpired`)
+  first runs one RTO and doubles up to the RTO's ceiling (SHLD-29, SHLD-30).
+  R1, R2 and the user timeout count the unanswered probes as they count
+  retransmissions (`windowProbes`); while the peer answers them the connection
+  stays open (MUST-37). Text or a FIN sent before the window closed is still
+  sent again by the retransmission timer. Keep-alives wait while text or a
+  FIN waits on the closed window, and the first FIN waits for an open window.
+- **RFC 9293 3.8.6.1:** "The sending TCP peer must regularly transmit at least
+  one octet of new data (if available), or retransmit to the receiving TCP
+  peer even if the send window is zero, in order to "probe" the window."
+- **Kind:** Departs.
+- **Why:** the empty segment lies below the peer's window, so the peer answers
+  it with an ACK that carries its window (RFC 9293 3.10.7.4: "If an incoming
+  segment is not acceptable, an acknowledgment should be sent in reply"), as
+  it would answer an octet it refuses. Linux sends the same empty probe
+  (`tcp_xmit_probe_skb`, SEG.SEQ = SND.UNA - 1). Our receivers, Linux, smoltcp
+  and lwIP answer it with their window, and a lost window update is recovered
+  by the next probe.
 - **Goes away:** no.
 
 ## SYN-SENT rejects acknowledgments with an unsent timestamp echo
@@ -812,7 +843,10 @@ Kinds:
   answered. Every rejected segment is still discarded. The same pace holds
   for an empty segment whose ACK field a closed window lets through (RFC 9293
   3.10.7.4; `zeroWindowEmptyAck`): two hosts with full windows whose window
-  probes were refused would answer each other's ACKs without end.
+  probes were refused would answer each other's ACKs without end. The probe of
+  a closed window, an empty segment at SND.UNA - 1, is an unacceptable segment
+  too: a probe that comes within 500 ms of another answered unacceptable
+  segment goes unanswered, and a later probe draws the answer.
 - **RFC 9293 3.10.7.4 / RFC 5961 5.2 / RFC 7323 5.3:** require sending an
   ACK in reply to every unacceptable segment.
 - **Kind:** Departs.

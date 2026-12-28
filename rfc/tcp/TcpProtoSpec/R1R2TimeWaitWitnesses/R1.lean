@@ -138,13 +138,18 @@ private theorem no_timeout_close (tr : List (Entry Unit)) (i t : Nat)
       (thresholds ecfgR agreed (tr.take (j + 1)) y).2 = some r2 →
       reached agreed (tr.take (j + 1)) y te r2 = false)
     (hut : userTimeoutNow (tr.take i) = none)
-    (hout : earliestOutstanding agreed (proj (tr.take i)) ≠ none) :
+    (hout : earliestOutstanding agreed (proj (tr.take i)) ≠ none)
+    (hprobe : noProbeExpired tr = true) :
     ¬ TimeoutCloseOk ecfgR agreed tr := by
   intro h
   rcases h i t .timeout (Or.inl rfl) hi with
-    ⟨j, te, y, r2, hres, hj, -, hy, hth, hre, -⟩ | ⟨-, -, ms, y, f, hms, -⟩ | ⟨-, hnone, -⟩
+    ⟨j, te, y, r2, hres, hj, -, hy, hth, hre, -⟩ | ⟨-, j, te, r2, -, hj, -⟩ |
+    ⟨-, -, ms, y, f, hms, -⟩ | ⟨-, -, -, ms, f, hms, -⟩ | ⟨-, hnone, -⟩
   · rw [hexp j te y r2 hres hj hy hth] at hre
     cases hre
+  · exact (noProbeExpired_absurd hprobe hj).elim
+  · rw [hut] at hms
+    cases hms
   · rw [hut] at hms
     cases hms
   · exact hout hnone
@@ -155,7 +160,7 @@ the negative advice R1 owes. `r2AboveR1` gives R2 = four timeouts and 500 ms,
 so the close is not justified. -/
 theorem audit2_row14_r2_500ms_closes_at_third_timeout_rejected :
     ¬ TimeoutCloseOk ecfgR agreed row14Tr := by
-  refine no_timeout_close row14Tr 10 7100 rfl ?_ (by decide +kernel) (by decide +kernel)
+  refine no_timeout_close row14Tr 10 7100 rfl ?_ (by decide +kernel) (by decide +kernel) (by decide +kernel)
   intro j te y r2 hres hj hy hth
   have hj10 := lt_of_inResponse hres
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 by
@@ -171,7 +176,7 @@ theorem audit2_row14_r2_500ms_closes_at_third_timeout_rejected :
 justified. -/
 theorem audit1_item3_r2_500ms_no_retransmission_rejected :
     ¬ TimeoutCloseOk ecfgR agreed item3Tr := by
-  refine no_timeout_close item3Tr 6 1100 rfl ?_ (by decide +kernel) (by decide +kernel)
+  refine no_timeout_close item3Tr 6 1100 rfl ?_ (by decide +kernel) (by decide +kernel) (by decide +kernel)
   intro j te y r2 hres hj hy hth
   have hj6 := lt_of_inResponse hres
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
@@ -186,7 +191,7 @@ but the R2 time has not passed, so the close at the fourth timeout is not
 justified. -/
 theorem r2_time_not_passed_close_at_fourth_timeout_rejected :
     ¬ TimeoutCloseOk ecfgR agreed r2LongTr := by
-  refine no_timeout_close r2LongTr 14 15100 rfl ?_ (by decide +kernel) (by decide +kernel)
+  refine no_timeout_close r2LongTr 14 15100 rfl ?_ (by decide +kernel) (by decide +kernel) (by decide +kernel)
   intro j te y r2 hres hj hy hth
   have hj14 := lt_of_inResponse hres
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨
@@ -247,7 +252,10 @@ theorem r2_500ms_fourth_timeout_r2_ok :
          obtain rfl : r2 = .timeoutsAndElapsed 4 500 :=
            Option.some.inj (hth.symm.trans (by decide +kernel))
          exact absurd hre (by decide +kernel))
-  · have none : (prefixes r2PosTr).all (fun pe => match pe.2 with
+  · refine ⟨?_, ⟨fun _ _ _ sent probe => (by
+        rw [isWindowProbe_of_noWindowProbes (by decide +kernel) sent] at probe; cases probe),
+      fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩⟩
+    have none : (prefixes r2PosTr).all (fun pe => match pe.2 with
         | .sent x _ => !retryAckForm agreed (proj pe.1) x.seg (owedReplies agreed (proj pe.1))
         | _ => true) = true := by decide +kernel
     intro pe member
@@ -264,6 +272,8 @@ third retransmission is preceded by negative advice and by the report of the
 delivery problem (RFC 9293 §3.8.3 (b), (e)). -/
 theorem r2_500ms_advice_before_close :
     R1Ok ecfgR agreed r2PosTr := by
+  refine ⟨?_, fun _ _ _ _ _ _ _ first _ probe => by
+    rw [isWindowProbe_of_noWindowProbes (by decide +kernel) first] at probe; cases probe⟩
   intro i j x m z n y hij hx hz hsx hox hsz hoz _ hreach _ hmid
   have hltj : j < 15 := (List.getElem?_eq_some_iff.1 hz).1
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨
@@ -323,7 +333,7 @@ transmission and four timeouts, so the close at the first timeout is not
 justified. -/
 theorem coldaudit_row11_count_r2_before_r1_rejected :
     ¬ TimeoutCloseOk ecfgR agreed row11ColdTr := by
-  refine no_timeout_close row11ColdTr 6 1100 rfl ?_ (by decide +kernel) (by decide +kernel)
+  refine no_timeout_close row11ColdTr 6 1100 rfl ?_ (by decide +kernel) (by decide +kernel) (by decide +kernel)
   intro j te y r2 hres hj hy hth
   have hj6 := lt_of_inResponse hres
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
@@ -408,7 +418,7 @@ theorem deferred_syn_r2_at_handoff_minimum :
 fails even with four counted expiries. -/
 theorem deferred_syn_r2_before_handoff_minimum_rejected :
     ¬ TimeoutCloseOk ecfgR agreed (deferredSynClose 180999) := by
-  refine no_timeout_close _ 6 180999 rfl ?_ (by decide +kernel) (by decide +kernel)
+  refine no_timeout_close _ 6 180999 rfl ?_ (by decide +kernel) (by decide +kernel) (by decide +kernel)
   intro j t y r2 response expired oldest threshold
   have earlier := lt_of_inResponse response
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
@@ -432,6 +442,8 @@ private def lateSynRetried : List (Entry Unit) :=
 the same handoff stall counted by the subsequent physical retry. -/
 theorem deferred_syn_r1_report_survives_first_wire_send :
     R1Ok ecfgR agreed lateSynRetried := by
+  refine ⟨?_, fun _ _ _ _ _ _ _ first _ probe => by
+    rw [isWindowProbe_of_noWindowProbes (by decide +kernel) first] at probe; cases probe⟩
   have sendIndex : ∀ i x m, lateSynRetried[i]? = some (.sent x m) → i = 6 ∨ i = 9 := by
     intro i x m seen
     have inside : i < 10 := (List.getElem?_eq_some_iff.mp seen).1
@@ -470,7 +482,7 @@ a later independent data stall. -/
 theorem deferred_syn_r1_report_does_not_cover_new_data_stall :
     ¬ R1Ok ecfgR agreed dataRetryAfterSynAck := by
   intro good
-  obtain ⟨_, explained⟩ := good 9 14 (rData 12000) sMore (rData 19000) sMore 1001
+  obtain ⟨_, explained⟩ := good.1 9 14 (rData 12000) sMore (rData 19000) sMore 1001
     (by decide) rfl rfl (by decide +kernel) (by decide +kernel)
     (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (by decide +kernel) (by

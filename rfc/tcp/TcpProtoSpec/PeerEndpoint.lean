@@ -189,6 +189,8 @@ theorem peerWit_rttPerRtt : RttPerRttOk peerAgreed peerWit := by
 
 /-- No two segments `peerWit` sends occupy a common position. -/
 theorem peerWit_r1 : R1Ok ecfg peerAgreed peerWit := by
+  refine ⟨?_, fun _ _ _ _ _ _ _ first _ probe => by
+    rw [isWindowProbe_of_noWindowProbes (by decide +kernel) first] at probe; cases probe⟩
   intro i j x m z n y hij hx hz _ hox _ hoz
   peer_at i hx <;> peer_at j hz
   all_goals obtain ⟨rfl, rfl⟩ := hx
@@ -197,7 +199,9 @@ theorem peerWit_r1 : R1Ok ecfg peerAgreed peerWit := by
     exact absurd ⟨y, hox, hoz⟩ (no_occupied _ (fun y => occupies _ y = true) (by decide +kernel))
 
 theorem peerWit_r2 : R2Ok ecfg peerAgreed peerWit := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, fun _ _ _ sent probe => (by
+      rw [isWindowProbe_of_noWindowProbes (by decide +kernel) sent] at probe; cases probe),
+    fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩
   · intro j z n hz _ y _ hout
     peer_at j hz
     all_goals obtain ⟨rfl, rfl⟩ := hz
@@ -408,7 +412,7 @@ theorem peerWit_synRequiresOpen : SynRequiresOpenOk peerAgreed peerWit := by
   peer_rule
 
 theorem peerWit_userTimeout : UserTimeoutOk peerAgreed peerWit := by
-  refine ⟨fun i t h => by peer_at i h, fun i t h => by peer_at i h⟩
+  refine ⟨fun i t h => by rcases h with h | h <;> peer_at i h, fun i t h => by peer_at i h⟩
 
 theorem peerWit_reportSound : ReportSoundOk ecfg peerAgreed peerWit := by
   intro i t r h
@@ -467,8 +471,9 @@ theorem peerWit_valid :
 
 theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by peer_at i h, ?_, fun i t h => by peer_at i h,
+    fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim,
     fun i t y h => by peer_at i h, ?_, fun i t y h => by peer_at i h, ?_,
-    fun i t h => by peer_at i h, fun i t h => by peer_at i h⟩
+    fun i t h => by rcases h with h | h <;> peer_at i h, fun i t h => by peer_at i h⟩
   · intro i x m h ha
     peer_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
@@ -505,7 +510,8 @@ theorem peerWit_finished :
     EndpointFinished peerCfgOf 0 peerNet 0 ecfg peerAgreed peerWit :=
   ⟨peerWit_valid, peerWit_proto_finished, peerWit_noPending,
    fun _ => .inl (by decide +kernel),
-   fun h => absurd h (by decide), fun i t y h => by peer_at i h, fun i t l r h _ _ => by peer_at i h⟩
+   fun h => absurd h (by decide), fun i t y h => by peer_at i h,
+   fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim, fun i t l r h _ _ => by peer_at i h⟩
 
 /-- The log does real work at the application interface: RECEIVE returned
 the active side's "hello", SEND gave "world!" and the segment carrying those

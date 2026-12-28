@@ -1,4 +1,4 @@
-import TcpProtoSpec.Endpoint.SendSequence
+import TcpProtoSpec.Endpoint.WindowProbes
 
 namespace TcpProtoSpec
 
@@ -162,7 +162,9 @@ structure DeferredSend where
   probe : Option Nat
 
 /-- The deferred start of the live stall, if each intervening observation
-left the same position to be sent or acknowledged. -/
+left the same position to be sent or acknowledged. A probe of the closed
+window ends it: the segment waits for the window then, and its first send is
+its first transmission (RFC 9293 §3.8.3 (b), §3.8.6.1). -/
 def deferredRtoOrigin (a : Agreed) (tr : List (Entry Message)) : Option DeferredSend :=
   (prefixes tr).foldl (fun previous (pre, e) =>
     let q := proj pre
@@ -171,6 +173,7 @@ def deferredRtoOrigin (a : Agreed) (tr : List (Entry Message)) : Option Deferred
       if previous.isNone && (earliestOutstanding a q).isNone
       then some ⟨t, seq, syn, if zeroWindowRegime a q then some t else none⟩
       else previous
+    | .sent x _ => if isWindowProbe a pre x.seg then none else previous
     | .wire (.closed _ _) => none
     | .received r _ =>
       let qAfter := proj (pre ++ [e])

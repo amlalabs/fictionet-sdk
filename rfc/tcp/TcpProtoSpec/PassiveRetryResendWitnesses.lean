@@ -166,7 +166,10 @@ theorem ut_wait_for_resend_pos :
     userTimeoutExpiredAt agreed (utAnsweredTr.take 3) 1000 = false ∧
     UserTimeoutOk agreed utAnsweredTr := by
   refine ⟨by decide +kernel, ?_, ?_⟩
-  · intro i t hi expired
+  · intro i t hi' expired
+    obtain hi | hi := hi'
+    swap
+    · exact (noProbeExpired_absurd (by decide +kernel) hi).elim
     have bound : i < 6 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 by omega) with
       rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
@@ -181,14 +184,17 @@ before any retransmission timeout is rejected by `TimeoutCloseOk`. -/
 theorem ut_early_close_neg : ¬ TimeoutCloseOk ecfg agreed utEndedEarlyTr := by
   intro ok
   rcases ok 3 697 .timeout (Or.inl rfl) rfl with
-    ⟨j, te, y, r2, _, timer, _, _, _, _, _⟩ | ⟨_, _, ms, y, f, _, hy, hcond, _, _⟩ | ⟨_, hnone, _⟩
+    ⟨j, te, y, r2, _, timer, _, _, _, _, _⟩ | ⟨_, j, te, r2, _, expired, _⟩ |
+    ⟨_, _, ms, y, f, _, hy, hcond, _, _⟩ | ⟨_, waits, _⟩ | ⟨_, hnone, _⟩
   · have bound : j < 5 := (List.getElem?_eq_some_iff.1 timer).1
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
       rfl | rfl | rfl | rfl | rfl <;> cases timer
+  · exact (noProbeExpired_absurd (by decide +kernel) expired).elim
   · obtain rfl : y = 5000 := Option.some.inj (hy.symm.trans (by decide +kernel))
     rcases hcond with hrel | hcnt
     · exact absurd hrel (by decide +kernel)
     · exact absurd hcnt (by decide +kernel)
+  · exact absurd waits (by decide +kernel)
   · exact absurd hnone (by decide +kernel)
 
 /-- **Positive.** After the first retransmission timeout resends the <SYN,ACK>,
@@ -199,7 +205,10 @@ theorem ut_after_resend_pos :
     TimeoutCloseOk ecfg agreed utEndedAfterResendTr ∧
     ReportSoundOk ecfg agreed utEndedAfterResendTr := by
   refine ⟨⟨?_, ?_⟩, ?_, ?_⟩
-  · intro i t hi expired
+  · intro i t hi' expired
+    obtain hi | hi := hi'
+    swap
+    · exact (noProbeExpired_absurd (by decide +kernel) hi).elim
     have bound : i < 7 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 by omega) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
@@ -213,9 +222,9 @@ theorem ut_after_resend_pos :
     have bound : i < 7 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 by omega) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
-    exact Or.inr (Or.inl ⟨rfl, by decide +kernel, 2000, 5000, 0,
+    exact Or.inr (Or.inr (Or.inl ⟨rfl, by decide +kernel, 2000, 5000, 0,
       by decide +kernel, by decide +kernel, Or.inr (by decide +kernel),
-      by decide +kernel, by omega⟩)
+      by decide +kernel, by omega⟩))
   · intro i t r hi
     have bound : i < 7 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 by omega) with
@@ -227,7 +236,7 @@ elapsed, resending <SYN,ACK> again at the next expiry is rejected by
 `UserTimeoutOk`. -/
 theorem ut_resend_again_neg : ¬ UserTimeoutOk agreed utResentAgainTr := by
   intro ok
-  obtain ⟨k, _, _, closed, _⟩ := (ok.1 5 3000 rfl (by decide +kernel)).1 (by decide)
+  obtain ⟨k, _, _, closed, _⟩ := (ok.1 5 3000 (Or.inl rfl) (by decide +kernel)).1 (by decide)
   have bound : k < 7 := (List.getElem?_eq_some_iff.1 closed).1
   rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases closed

@@ -434,7 +434,7 @@ theorem sndOctetsInv_step_sent {net : Network} {cfg : LocalConfig} {a : Agreed}
               simp only [Option.map_some, Option.some.injEq] at hpw
               subst hpw
               have hw_le := hwnd_le w3.1 w3.2.1 w3.2.2 hw0
-              rcases hlast_ok with h1 | ⟨h1, h2⟩ | ⟨hsb, _, _⟩
+              rcases hlast_ok with h1 | ⟨h1, h2, _⟩ | ⟨hsb, _, _⟩
               · left
                 have : (e_data - st.una).toNat = (y_last - st.una).toNat + 1 := by
                   rw [hed_last]
@@ -796,7 +796,7 @@ theorem sndOctetsInv_step_sent {net : Network} {cfg : LocalConfig} {a : Agreed}
                 rw [hw0] at hpw; simp only [Option.map_some, Option.some.injEq] at hpw; subst hpw
                 have hw_le := hwnd_le w3.1 w3.2.1 w3.2.2 hw0
                 have hsp := u32_sub_add_split st.una yi e_data
-                rcases hdw_i with h1 | ⟨_, h2⟩ | ⟨hsb, _, _⟩
+                rcases hdw_i with h1 | ⟨_, h2, _⟩ | ⟨hsb, _, _⟩
                 · omega
                 · rw [h2] at hsp; omega
                 · exact absurd hsb hany

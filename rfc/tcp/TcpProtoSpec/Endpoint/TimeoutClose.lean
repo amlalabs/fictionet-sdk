@@ -15,19 +15,21 @@ variable {Message : Type}
 /-- The number of keep-alives sent since the last processed segment received
 (RFC 9293 §3.8.4 MUST-26: only processed data/ACK segments reset keep-alive
 liveness; rejected/dropped segments do not). -/
-def keepAlivesUnanswered (a : Agreed) (p : List Event) : Nat :=
-  ((withPrefix p).foldl (fun n pe => match pe.2 with
-    | .sent x => if keepAliveForm (sndState a pe.1) x.seg then n + 1 else n
-    | .received r => if r.d.action == .process then 0 else n
-    | _ => n) 0)
+def keepAlivesUnanswered (a : Agreed) (tr : List (Entry Message)) : Nat :=
+  (prefixes tr).foldl (fun n pe => match pe.2 with
+    | .sent x _ =>
+      if keepAliveForm (sndState a (proj pe.1)) x.seg && !isWindowProbe a pe.1 x.seg then n + 1 else n
+    | .received r _ => if r.d.action == .process then 0 else n
+    | _ => n) 0
 
 /-- The time of the most recent unanswered keep-alive probe since the last
 processed segment received, if any (RFC 9293 §3.8.4, MUST-26, MUST-29). -/
-def lastKeepAliveTime (a : Agreed) (p : List Event) : Option Nat :=
-  ((withPrefix p).foldl (fun t pe => match pe.2 with
-    | .sent x => if keepAliveForm (sndState a pe.1) x.seg then some x.t else t
-    | .received r => if r.d.action == .process then none else t
-    | _ => t) none)
+def lastKeepAliveTime (a : Agreed) (tr : List (Entry Message)) : Option Nat :=
+  (prefixes tr).foldl (fun t pe => match pe.2 with
+    | .sent x _ =>
+      if keepAliveForm (sndState a (proj pe.1)) x.seg && !isWindowProbe a pe.1 x.seg then some x.t else t
+    | .received r _ => if r.d.action == .process then none else t
+    | _ => t) none
 
 /- RFC 9293 §3.8.3, verbatim:
 
@@ -106,13 +108,21 @@ def TimeoutCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message
         (thresholds cfg a q y).2 = some r2 ∧ reached a q y te r2 = true ∧
         (awaitingSynAck a (proj q) = true → ∀ f,
           ordinaryRtoStallSince a q y = some f → f + 180000 ≤ t)) ∨
+    (c = .timeout ∧ ∃ j te r2, inResponse tr j i = true ∧ tr[j]? = some (.probeExpired te) ∧
+      let q := tr.take (j + 1)
+      windowWaits a q = true ∧ windowProbesAnswered a q = false ∧
+        (windowThresholds cfg q).2 = some r2 ∧ windowProbesReached a q te r2 = true) ∨
     (c = .timeout ∧ probesAnswered a p = false ∧
       ∃ ms y f, userTimeoutNow (tr.take i) = some ms ∧ earliestRtoPosition a (tr.take i) = some y ∧
         (relistens a p = false ∨ 0 < retransmissionTimeouts a (tr.take i) y) ∧
         rtoStallSince a (tr.take i) y = some f ∧ f + ms ≤ t) ∨
-    (c = .timeout ∧ earliestOutstanding a p = none ∧ (keepAliveNow cfg (tr.take i)).1 = true ∧
-      2 ≤ keepAlivesUnanswered a p ∧
-      ∀ tk, lastKeepAliveTime a p = some tk →
+    (c = .timeout ∧ windowWaits a (tr.take i) = true ∧ windowProbesAnswered a (tr.take i) = false ∧
+      ∃ ms f, userTimeoutNow (tr.take i) = some ms ∧
+        (windowProbes a (tr.take i)).2.2 = some f ∧ f + ms ≤ t) ∨
+    (c = .timeout ∧ earliestOutstanding a p = none ∧ windowWaits a (tr.take i) = false ∧
+      (keepAliveNow cfg (tr.take i)).1 = true ∧
+      2 ≤ keepAlivesUnanswered a (tr.take i) ∧
+      ∀ tk, lastKeepAliveTime a (tr.take i) = some tk →
         (tk : Rat) + (rtoAfter cfg.rto a (tr.take i)).rto ≤ (t : Rat))
 
 /-- An expired orphan deadline deletes the row without reporting to the released name. -/

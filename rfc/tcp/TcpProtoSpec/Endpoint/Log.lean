@@ -636,6 +636,9 @@ deriving DecidableEq, Repr
 * `rttCleared t`: SRTT and RTTVAR were cleared (RFC 6298 §5, MAY).
 * `timerExpired t`: the retransmission timer expired (RFC 6298 §5).
 * `keepAliveExpired t`: the keep-alive probe-limit timer expired on an idle connection.
+* `probeExpired t`: the timer of the closed window's probes expired (RFC 9293
+  §3.8.6.1): text or the FIN waits for the peer's closed window, and a probe
+  is owed.
 * `ecnHoldReleased t`: the one-segment ECN pacing hold expired before the
   pending first handoff's retransmission deadline (RFC 3168 §6.1.2).
 * `lowerDeferred t seq syn`: TCP handed its first sequence-occupying segment
@@ -678,6 +681,7 @@ inductive Entry (Message : Type) where
   | timerExpired (t : Nat)
   | orphanTimerExpired (t : Nat)
   | keepAliveExpired (t : Nat)
+  | probeExpired (t : Nat)
   | lowerDeferred (t : Nat) (seq : UInt32) (syn : Bool)
   | negativeAdvice (t : Nat)
   | sourceSelected (t : Nat) (address : AddressesRoutes.Address)
@@ -699,7 +703,7 @@ def Entry.time : Entry Message → Nat
   | .wire e => e.time
   | .sent x _ => x.t
   | .received x _ => x.t
-  | .user t _ | .report t _ | .rtt t _ | .rttCleared t | .timerExpired t | .keepAliveExpired t
+  | .user t _ | .report t _ | .rtt t _ | .rttCleared t | .timerExpired t | .probeExpired t | .keepAliveExpired t
   | .lowerDeferred t _ _
   | .negativeAdvice t | .sourceSelected t _ | .congestion t _ | .idleRestart t _ | .icmp t _
   | .memoryLost t => t
@@ -747,7 +751,7 @@ def EntryTimesOk (tr : List (Entry Message)) : Prop :=
 /-- An entry for an event TCP responds to (RFC 9293 §3.10: "user calls,
 arriving segments, and timeouts"): a segment that arrived (with its
 values, or reset for its options), an application call carried out or
-refused, the expiry of the retransmission timer, and what IP or the host
+refused, the expiry of the retransmission timer or of the probes' timer, and what IP or the host
 hands TCP (an ICMP error, the local address IP selected, the interface
 MTUs, path MTU news, a SEND refused as too large, the loss of
 sequence-number memory, resource management's request). Every other entry is part of TCP's response: the
@@ -756,7 +760,7 @@ negative advice, and the deletion. -/
 def Entry.input : Entry Message → Bool
   | .received .. | .user .. | .refused .. | .timerExpired _ | .keepAliveExpired _ | .icmp .. | .sourceSelected .. => true
   | .interfaceMtus .. | .memoryLost _ | .optionReset .. | .reclaimed _ | .lowerDeferred .. => true
-  | .orphanTimerExpired _ | .sizeRefusal .. => true
+  | .orphanTimerExpired _ | .probeExpired _ | .sizeRefusal .. => true
   | .wire (.received _) | .wire (.pathMtuReduced ..) | .wire (.pathMtuConfirmed ..) => true
   | .wire (.pathProbeRequested ..) => true
   | _ => false

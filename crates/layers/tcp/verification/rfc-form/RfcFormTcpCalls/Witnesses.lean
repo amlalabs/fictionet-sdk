@@ -594,10 +594,40 @@ theorem witness_controlOnly_deferred_rto_pos_neg :
     (earliestRtoPosition testAgreed (entries evPlain)).isSome = false := by
   decide +kernel
 
+private def closedWindowRx : Rx :=
+  { estAckRx with
+    arrival := { segment := { estAckSeg with header := { estAckSeg.header with window := 0 } } } }
+
+private def windowProbeTx : Tx :=
+  { testAckTx 1000 with
+    seg := { testAckSeg with header := { testAckSeg.header with seq := 199, ack := 100 } } }
+
+/-- Positive & negative witness (`controlOnly` probes of a closed window): text waits for the
+peer's closed window with nothing outstanding, no deferred segment, no user timeout and no
+release. Once a probe went (`evProbed`) its silence can close the connection at R2, so the
+arm holds; before the first probe (`evWaits`) it does not. -/
+theorem witness_controlOnly_window_probes_pos_neg :
+    let evWaits : List (Ev Unit) :=
+      [.entry (.wire (.received synRx)), .entry (.wire (.sent synAckTx)),
+       .entry (.wire (.received closedWindowRx)), .entry (.user 1 (.send [104] false false))]
+    let evProbed : List (Ev Unit) := evWaits ++ [.entry (.sent windowProbeTx testMore)]
+    phase testAgreed (proj (entries evProbed)) = .synchronized ∧
+    timeWait testAgreed (proj (entries evProbed)) = false ∧
+    (earliestRtoPosition testAgreed (entries evProbed)).isSome = false ∧
+    (userTimeoutNow (entries evProbed)).isSome = false ∧
+    keepAlivesUnanswered testAgreed (entries evProbed) = 0 ∧
+    finWait2 testAgreed (proj (entries evProbed)) = false ∧
+    windowWaits testAgreed (entries evProbed) = true ∧
+    (windowProbes testAgreed (entries evProbed)).2.2.isSome = true ∧
+    windowWaits testAgreed (entries evWaits) = true ∧
+    (windowProbes testAgreed (entries evWaits)).2.2.isSome = false := by
+  decide +kernel
+
 end Witnesses
 
 #print axioms Witnesses.witness_controlOnly_active_start_ack_pos_neg
 #print axioms Witnesses.witness_controlOnly_deferred_rto_pos_neg
+#print axioms Witnesses.witness_controlOnly_window_probes_pos_neg
 #print axioms Witnesses.listener_offer_allows_deferring_syn_without_send_room
 #print axioms Witnesses.listener_without_offer_keeps_syn_with_send_room
 #print axioms Witnesses.active_start_offer_allows_deferring_syn_without_send_room

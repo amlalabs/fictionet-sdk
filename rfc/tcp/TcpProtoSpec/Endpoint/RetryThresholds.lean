@@ -1,4 +1,5 @@
 import TcpProtoSpec.Endpoint.RetryClocks
+import TcpProtoSpec.Endpoint.WindowProbes
 import TcpProtoSpec.HandshakeDebt.RetryAck
 
 namespace TcpProtoSpec
@@ -101,6 +102,10 @@ def r2AboveR1 (r1 : Threshold) : Option Threshold → Option Threshold
     | .timeoutsAndElapsed n1 m1, .timeoutsAndElapsed n2 m2 =>
       some (.timeoutsAndElapsed (max n2 (n1 + 1)) (max m2 (m1 + 1)))
     | r1, r2 => some (.both r2 (r1Past r1))
+
+/-- R1 and R2 of the probes: those of data (`thresholds`). -/
+def windowThresholds (cfg : EndpointConfig) (tr : List (Entry Message)) : Threshold × Option Threshold :=
+  (cfg.r1, r2AboveR1 cfg.r1 (r2Now cfg tr))
 
 theorem reached_count_mono {a : Agreed} {tr : List (Entry Message)} {y : UInt32} {now n n' : Nat}
     (hle : n' ≤ n) (h : reached a tr y now (.count n) = true) :
@@ -303,7 +308,7 @@ The first <SYN,ACK> is not a transmission of the SYN: §3.8.3 (b) counts
 SYN (§3.5, simultaneous open) is another segment at the SYN's sequence number
 (as in `RetransmitTimingOk`). -/
 def R1Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  ∀ i j x m z n y, i < j → tr[i]? = some (.sent x m) → tr[j]? = some (.sent z n) →
+  (∀ i j x m z n y, i < j → tr[i]? = some (.sent x m) → tr[j]? = some (.sent z n) →
     streamSend a (proj (tr.take i)) x.seg = true → occupies x.seg y = true →
     streamSend a (proj (tr.take j)) z.seg = true → occupies z.seg y = true →
     ¬ (z.seg.isSynAck = true ∧ (sndState a (proj (tr.take j))).iss = some y ∧
@@ -318,7 +323,20 @@ def R1Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
       reportsOn cfg (tr.take k₀) = true →
       ∃ k t, sameR1Stall a tr y k j ∧
         reached a (tr.take k) y t (thresholds cfg a (tr.take k) y).1 = true ∧
-        tr[k]? = some (.report t .excessiveRetransmission))
+        tr[k]? = some (.report t .excessiveRetransmission))) ∧
+  (∀ i j x m z n, i < j → tr[i]? = some (.sent x m) → tr[j]? = some (.sent z n) →
+    isWindowProbe a (tr.take i) x.seg = true → isWindowProbe a (tr.take j) z.seg = true →
+    windowProbesReached a (tr.take j) z.t (windowThresholds cfg (tr.take j)).1 = true →
+    windowProbesAnswered a (tr.take j) = false →
+    (∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
+      isWindowProbe a (tr.take k) w.seg = false) →
+    (∃ k t, i < k ∧ k < j ∧ tr[k]? = some (.negativeAdvice t)) ∧
+    (∀ k₀ t₀, sameProbeStall a tr k₀ j → tr[k₀]? = some (.probeExpired t₀) →
+      windowProbesReached a (tr.take (k₀ + 1)) t₀ (windowThresholds cfg (tr.take (k₀ + 1))).1 = true →
+      reportsOn cfg (tr.take k₀) = true →
+      ∃ k t, sameProbeStall a tr k j ∧
+        windowProbesReached a (tr.take k) t (windowThresholds cfg (tr.take k)).1 = true ∧
+        tr[k]? = some (.report t .excessiveRetransmission)))
 
 /-- `R1Ok`'s report clause for the send at `j` reads only the log before `j`. -/
 theorem r1Report_of_take_eq {cfg : EndpointConfig} {a : Agreed} {tr tr' : List (Entry Message)}
@@ -367,44 +385,83 @@ private theorem index_before_snoc {α : Type} {tr : List α} {e x : α} {i : Nat
 theorem r1Ok_snoc_nonSend (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message))
     (e : Entry Message) (notSend : ∀ tx m, e ≠ .sent tx m)
     (ok : R1Ok cfg a tr) : R1Ok cfg a (tr ++ [e]) := by
-  intro i j x m z n y order first retry firstSend firstOccupies secondSend secondOccupies
-    notFirstSynAck reachedR1 unanswered previous
-  have retryBound := index_before_snoc retry (notSend z n)
-  have firstBound : i < tr.length := Nat.lt_trans order retryBound
-  have firstPrefix : (tr ++ [e]).take i = tr.take i :=
-    List.take_append_of_le_length (Nat.le_of_lt firstBound)
-  have retryPrefix : (tr ++ [e]).take j = tr.take j :=
-    List.take_append_of_le_length (Nat.le_of_lt retryBound)
-  rw [firstPrefix] at firstSend
-  rw [retryPrefix] at secondSend notFirstSynAck reachedR1 unanswered
-  rw [List.getElem?_append_left firstBound] at first
-  rw [List.getElem?_append_left retryBound] at retry
-  have clean : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
-      streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false := by
-    intro k later earlier w o selected sent
-    have inside := Nat.lt_trans earlier retryBound
-    have selected' : (tr ++ [e])[k]? = some (.sent w o) := by
-      rwa [List.getElem?_append_left inside]
-    apply previous k later earlier w o selected'
-    rwa [List.take_append_of_le_length (Nat.le_of_lt inside)]
-  obtain ⟨advice, reports⟩ := ok i j x m z n y order first retry firstSend firstOccupies
-    secondSend secondOccupies notFirstSynAck reachedR1 unanswered clean
   refine ⟨?_, ?_⟩
-  · obtain ⟨k, t, later, earlier, advised⟩ := advice
-    exact ⟨k, t, later, earlier, by rwa [List.getElem?_append_left (Nat.lt_trans earlier retryBound)]⟩
-  · intro k₀ t₀ stall₀ timer₀ hit₀ enabled
-    have earlier₀ : k₀ < j := stall₀.elim (·.1) (·.1)
-    have inside₀ := Nat.lt_trans earlier₀ retryBound
-    rw [List.take_append_of_le_length (Nat.le_of_lt inside₀)] at enabled
-    rw [List.take_append_of_le_length (Nat.succ_le_of_lt inside₀)] at hit₀
-    rw [List.getElem?_append_left inside₀] at timer₀
-    obtain ⟨k, t, continuity, hit, reported⟩ := reports k₀ t₀
-      (sameR1Stall_of_take_eq a (tr ++ [e]) tr y k₀ j retryPrefix stall₀) timer₀ hit₀ enabled
-    have earlier : k < j := continuity.elim (·.1) (·.1)
-    have inside := Nat.lt_trans earlier retryBound
-    exact ⟨k, t, sameR1Stall_of_take_eq a tr (tr ++ [e]) y k j retryPrefix.symm continuity,
-      by rwa [List.take_append_of_le_length (Nat.le_of_lt inside)],
-      by rwa [List.getElem?_append_left inside]⟩
+  · intro i j x m z n y order first retry firstSend firstOccupies secondSend secondOccupies
+      notFirstSynAck reachedR1 unanswered previous
+    have retryBound := index_before_snoc retry (notSend z n)
+    have firstBound : i < tr.length := Nat.lt_trans order retryBound
+    have firstPrefix : (tr ++ [e]).take i = tr.take i :=
+      List.take_append_of_le_length (Nat.le_of_lt firstBound)
+    have retryPrefix : (tr ++ [e]).take j = tr.take j :=
+      List.take_append_of_le_length (Nat.le_of_lt retryBound)
+    rw [firstPrefix] at firstSend
+    rw [retryPrefix] at secondSend notFirstSynAck reachedR1 unanswered
+    rw [List.getElem?_append_left firstBound] at first
+    rw [List.getElem?_append_left retryBound] at retry
+    have clean : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
+        streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false := by
+      intro k later earlier w o selected sent
+      have inside := Nat.lt_trans earlier retryBound
+      have selected' : (tr ++ [e])[k]? = some (.sent w o) := by
+        rwa [List.getElem?_append_left inside]
+      apply previous k later earlier w o selected'
+      rwa [List.take_append_of_le_length (Nat.le_of_lt inside)]
+    obtain ⟨advice, reports⟩ := ok.1 i j x m z n y order first retry firstSend firstOccupies
+      secondSend secondOccupies notFirstSynAck reachedR1 unanswered clean
+    refine ⟨?_, ?_⟩
+    · obtain ⟨k, t, later, earlier, advised⟩ := advice
+      exact ⟨k, t, later, earlier, by rwa [List.getElem?_append_left (Nat.lt_trans earlier retryBound)]⟩
+    · intro k₀ t₀ stall₀ timer₀ hit₀ enabled
+      have earlier₀ : k₀ < j := stall₀.elim (·.1) (·.1)
+      have inside₀ := Nat.lt_trans earlier₀ retryBound
+      rw [List.take_append_of_le_length (Nat.le_of_lt inside₀)] at enabled
+      rw [List.take_append_of_le_length (Nat.succ_le_of_lt inside₀)] at hit₀
+      rw [List.getElem?_append_left inside₀] at timer₀
+      obtain ⟨k, t, continuity, hit, reported⟩ := reports k₀ t₀
+        (sameR1Stall_of_take_eq a (tr ++ [e]) tr y k₀ j retryPrefix stall₀) timer₀ hit₀ enabled
+      have earlier : k < j := continuity.elim (·.1) (·.1)
+      have inside := Nat.lt_trans earlier retryBound
+      exact ⟨k, t, sameR1Stall_of_take_eq a tr (tr ++ [e]) y k j retryPrefix.symm continuity,
+        by rwa [List.take_append_of_le_length (Nat.le_of_lt inside)],
+        by rwa [List.getElem?_append_left inside]⟩
+
+  · intro i j x m z n order first retry firstProbe secondProbe reachedR1 unanswered previous
+    have retryBound := index_before_snoc retry (notSend z n)
+    have firstBound : i < tr.length := Nat.lt_trans order retryBound
+    have firstPrefix : (tr ++ [e]).take i = tr.take i :=
+      List.take_append_of_le_length (Nat.le_of_lt firstBound)
+    have retryPrefix : (tr ++ [e]).take j = tr.take j :=
+      List.take_append_of_le_length (Nat.le_of_lt retryBound)
+    rw [firstPrefix] at firstProbe
+    rw [retryPrefix] at secondProbe reachedR1 unanswered
+    rw [List.getElem?_append_left firstBound] at first
+    rw [List.getElem?_append_left retryBound] at retry
+    have clean : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
+        isWindowProbe a (tr.take k) w.seg = false := by
+      intro k later earlier w o selected
+      have inside := Nat.lt_trans earlier retryBound
+      have selected' : (tr ++ [e])[k]? = some (.sent w o) := by
+        rwa [List.getElem?_append_left inside]
+      have clear := previous k later earlier w o selected'
+      rwa [List.take_append_of_le_length (Nat.le_of_lt inside)] at clear
+    obtain ⟨advice, reports⟩ := ok.2 i j x m z n order first retry firstProbe secondProbe
+      reachedR1 unanswered clean
+    refine ⟨?_, ?_⟩
+    · obtain ⟨k, t, later, earlier, advised⟩ := advice
+      exact ⟨k, t, later, earlier, by rwa [List.getElem?_append_left (Nat.lt_trans earlier retryBound)]⟩
+    · intro k₀ t₀ stall₀ timer₀ hit₀ enabled
+      have earlier₀ : k₀ < j := stall₀.1
+      have inside₀ := Nat.lt_trans earlier₀ retryBound
+      rw [List.take_append_of_le_length (Nat.le_of_lt inside₀)] at enabled
+      rw [List.take_append_of_le_length (Nat.succ_le_of_lt inside₀)] at hit₀
+      rw [List.getElem?_append_left inside₀] at timer₀
+      obtain ⟨k, t, continuity, hit, reported⟩ := reports k₀ t₀
+        (sameProbeStall_of_take_eq a (tr ++ [e]) tr k₀ j retryPrefix stall₀) timer₀ hit₀ enabled
+      have earlier : k < j := continuity.1
+      have inside := Nat.lt_trans earlier retryBound
+      exact ⟨k, t, sameProbeStall_of_take_eq a tr (tr ++ [e]) k j retryPrefix.symm continuity,
+        by rwa [List.take_append_of_le_length (Nat.le_of_lt inside)],
+        by rwa [List.getElem?_append_left inside]⟩
 
 /- RFC 9293 §3.8.6.1, verbatim:
 
@@ -538,21 +595,39 @@ def R2Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
           tr[k]? = some (.wire (.closed t' .toListenTimeout))))) ∧
   (∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ => RetryAckThresholdOk cfg a pe.1 x
-    | _ => True)
+    | _ => True) ∧
+  (∀ j z n, tr[j]? = some (.sent z n) → isWindowProbe a (tr.take j) z.seg = true →
+    ∀ r2, (windowThresholds cfg (tr.take j)).2 = some r2 →
+      (match r2 with
+       | .count n => (windowProbes a (tr.take j)).1 < n
+       | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ =>
+         windowProbesReached a (tr.take j) z.t r2 = false) ∨
+      windowProbesAnswered a (tr.take j) = true) ∧
+  (∀ i t, tr[i]? = some (.probeExpired t) → i + 1 < tr.length →
+    ∀ r2, (windowThresholds cfg (tr.take i)).2 = some r2 →
+    windowProbesReached a (tr.take (i + 1)) t r2 = true →
+    windowProbesAnswered a (tr.take i) = false →
+    ∃ k t', inResponse tr i k = true ∧ tr[k]? = some (.wire (.closed t' .timeout)))
 
 /-- A threshold expiry at the end of the trace still needs its response. -/
 abbrev NoPendingR2Timeout (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  ∀ i t, tr[i]? = some (.timerExpired t) →
+  (∀ i t, tr[i]? = some (.timerExpired t) →
       ∀ y, earliestRtoPosition a (tr.take i) = some y →
       ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 →
         r2ReachedAtTimeout a (tr.take i) y t r2 = true → probesAnswered a (proj (tr.take i)) = false →
-        i + 1 < tr.length
+        i + 1 < tr.length) ∧
+  (∀ i t, tr[i]? = some (.probeExpired t) →
+    ∀ r2, (windowThresholds cfg (tr.take i)).2 = some r2 →
+    windowProbesReached a (tr.take (i + 1)) t r2 = true →
+    windowProbesAnswered a (tr.take i) = false →
+    i + 1 < tr.length)
 
 /-- Appending a non-stream event preserves R2 when each earlier threshold timeout already has its response. -/
 theorem R2Ok.snoc_nonStream {cfg a} {tr : List (Entry Message)} {e : Entry Message}
     (ok : R2Ok cfg a tr) (nonStream : ∀ x m, e = .sent x m → streamSend a (proj tr) x.seg = false)
+    (nonProbe : ∀ x m, e = .sent x m → isWindowProbe a tr x.seg = false)
     (responded : NoPendingR2Timeout cfg a tr) : R2Ok cfg a (tr ++ [e]) := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro j x m seen stream
     by_cases before : j < tr.length
     · rw [List.getElem?_append_left before] at seen
@@ -569,7 +644,7 @@ theorem R2Ok.snoc_nonStream {cfg a} {tr : List (Entry Message)} {e : Entry Messa
     have before : i < tr.length := by simpa using following
     rw [List.getElem?_append_left before] at timer
     rw [List.take_append_of_le_length before.le] at oldest chosen hit unanswered
-    have next := responded i t timer y oldest threshold chosen hit unanswered
+    have next := responded.1 i t timer y oldest threshold chosen hit unanswered
     obtain ⟨k, date, during, response⟩ := ok.2.1 i t timer next y oldest threshold chosen hit unanswered
     have bound : k < tr.length := by
       rcases response with closed | ⟨_, closed⟩ <;> exact (List.getElem?_eq_some_iff.mp closed).1
@@ -580,14 +655,38 @@ theorem R2Ok.snoc_nonStream {cfg a} {tr : List (Entry Message)} {e : Entry Messa
   · intro pe member
     rw [prefixes_append_singleton, List.mem_append, List.mem_singleton] at member
     rcases member with old | rfl
-    · exact ok.2.2 pe old
+    · exact ok.2.2.1 pe old
     · cases e with
       | sent x m => exact Replies.retryAckThreshold_of_nonStream (nonStream x m rfl)
       | _ => trivial
+  · intro j z n seen probe
+    by_cases before : j < tr.length
+    · rw [List.getElem?_append_left before] at seen
+      rw [List.take_append_of_le_length before.le] at probe ⊢
+      exact ok.2.2.2.1 j z n seen probe
+    · have bound := (List.getElem?_eq_some_iff.mp seen).1
+      simp only [List.length_append, List.length_singleton] at bound
+      obtain rfl : j = tr.length := by omega
+      simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero,
+        Option.some.injEq] at seen
+      rw [List.take_left, nonProbe z n seen] at probe
+      cases probe
+  · intro i t timer following r2 threshold hit unanswered
+    have before : i < tr.length := by simpa using following
+    rw [List.getElem?_append_left before] at timer
+    rw [List.take_append_of_le_length before.le] at threshold unanswered
+    rw [List.take_append_of_le_length (Nat.succ_le_of_lt before)] at hit
+    have next := responded.2 i t timer r2 threshold hit unanswered
+    obtain ⟨k, date, during, closed⟩ := ok.2.2.2.2 i t timer next r2 threshold hit unanswered
+    have bound : k < tr.length := (List.getElem?_eq_some_iff.mp closed).1
+    refine ⟨k, date, ?_⟩
+    rw [inResponse_append _ _ _ _ bound.le, List.getElem?_append_left bound]
+    exact ⟨during, closed⟩
 
 theorem R2Ok.snoc_nonSend {cfg a} {tr : List (Entry Message)} {e : Entry Message}
     (ok : R2Ok cfg a tr) (noSend : ∀ x m, e ≠ .sent x m) (responded : NoPendingR2Timeout cfg a tr) :
     R2Ok cfg a (tr ++ [e]) :=
-  ok.snoc_nonStream (fun x m same => (noSend x m same).elim) responded
+  ok.snoc_nonStream (fun x m same => (noSend x m same).elim)
+    (fun x m same => (noSend x m same).elim) responded
 
 end TcpProtoSpec

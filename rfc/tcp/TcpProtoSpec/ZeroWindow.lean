@@ -14,8 +14,8 @@ window; the application then writes five octets, and the endpoint sends
 nothing, ever. Before `ZeroWindowProbed` it met every rule over endless runs
 (`silentRun_noIndefiniteBuffering`: MUST-60 lets sending stay held while the
 window is zero). `ZeroWindowProbed` rejects it (`silentRun_not_probed`).
-`probeRun` sends a one-octet probe every second and meets it
-(`probeRun_probed`).
+`probeRun` sends an empty probe at SND.UNA - 1 every second
+(`emptyProbeAt`, `isWindowProbe`) and meets it (`probeRun_probed`).
 -/
 
 namespace TcpProtoSpec.ZeroWindow
@@ -31,6 +31,10 @@ def openAck : Tx := tx 11 (wire lp rp 1001 5001 16 65535 [] []) []
 /-- A one-octet probe at SND.UNA, sent at time `t`. -/
 def probeAt (t : Nat) : Tx := tx t (wire lp rp 1001 5001 24 65535 [] [104]) []
 
+/-- The probe of the closed window: an empty segment at SND.UNA - 1, sent at
+time `t`. -/
+def emptyProbeAt (t : Nat) : Tx := tx t (wire lp rp 1000 5001 16 65535 [] []) []
+
 def sendMore : SendMore :=
   { diffserv := 0, ttl := 64, sourceRoute := none,
     localAddress := .v4 0x0a000001#32 }
@@ -39,19 +43,6 @@ def recvMore : RecvMore := { localAddress := .v4 0x0a000001#32, ipOptions := [] 
 
 /-- The log of the open, the same for both runs. -/
 def opened : List Event := [.sent openSyn, .received zeroSynAck, .sent openAck]
-
-/-- A lone octet first sent as a persist probe is exempt from a loss cut.
-The same octet first sent in an open window still counts as outstanding data
-when the window later closes. -/
-theorem probe_expiry_distinguishes_the_original_send :
-    let segment := (probeAt 4000)
-    let openSynAck := rx 10 (wire rp lp 5000 1001 18 65535 mss1460 []) [.mss 1460] 5001
-    let closes := rx 4001 (wire rp lp 5001 1001 16 0 [] []) [] 5001
-    let shrunk := [.sent openSyn, .received openSynAck, .sent openAck, .sent segment, .received closes]
-    onlyZeroWindowProbeOutstanding agreed (opened ++ [.sent segment]) = true ∧
-    (peerAckWindow agreed shrunk).map Prod.snd = some 0 ∧ flightSize agreed shrunk = 1 ∧
-    onlyZeroWindowProbeOutstanding agreed shrunk = false := by
-  decide +kernel
 
 /-- Open, then SEND of five octets at 20 ms, then nothing but the
 retransmission timer, every second. -/
@@ -62,13 +53,13 @@ def silentRun : Nat → Entry Unit
   | 3 => .user 20 (.send [104, 101, 108, 108, 111] false false)
   | n + 4 => .timerExpired (1000 * (n + 4))
 
-/-- Open, SEND of five octets, then a one-octet probe every second. -/
+/-- Open, SEND of five octets, then an empty probe every second. -/
 def probeRun : Nat → Entry Unit
   | 0 => .sent openSyn sendMore
   | 1 => .received zeroSynAck recvMore
   | 2 => .sent openAck sendMore
   | 3 => .user 20 (.send [104, 101, 108, 108, 111] false false)
-  | n + 4 => .sent (probeAt (1000 * (n + 4))) sendMore
+  | n + 4 => .sent (emptyProbeAt (1000 * (n + 4))) sendMore
 
 /-! ## The open is a correct log -/
 
@@ -82,21 +73,22 @@ theorem ev2 : EventOk exNet exWireConfig agreed ([.sent openSyn, .received zeroS
   have h4 : owedReplies agreed [.sent openSyn, .received zeroSynAck] = [.ackData] := by decide +kernel
   event_rules [h1, h2, h3, h4]
 
-theorem ev3 : EventOk exNet exWireConfig agreed (opened, .sent (probeAt 4000)) := by
-  have h1 : (probeAt 4000).loc.held = fun _ => false := rfl
-  have h2 : (probeAt 4000).seg.sackValues = [] := rfl
-  have h3 : (probeAt 4000).seg.tsValues = [] := rfl
+theorem ev3 : EventOk exNet exWireConfig agreed (opened, .sent (emptyProbeAt 4000)) := by
+  have h1 : (emptyProbeAt 4000).loc.held = fun _ => false := rfl
+  have h2 : (emptyProbeAt 4000).seg.sackValues = [] := rfl
+  have h3 : (emptyProbeAt 4000).seg.tsValues = [] := rfl
   have h4 : owedReplies agreed opened = [] := by decide +kernel
   event_rules [h1, h2, h3, h4]
 
-/-- The open and the first probe form a correct log: the probe is the one
-octet at SND.UNA that `DataWindowOk` allows into a zero window. -/
+/-- The open and the first probe form a correct log: the probe is the empty
+segment at SND.UNA - 1 (`keepAliveForm`) that `DataWindowOk` lets into a zero
+window. -/
 theorem probed_valid :
     ValidTrace exWireCfgOf 0 exNet 0 agreed
-      (opened ++ [.sent (probeAt 4000)]) := by
-  have hpre : withPrefix (opened ++ [.sent (probeAt 4000)]) =
+      (opened ++ [.sent (emptyProbeAt 4000)]) := by
+  have hpre : withPrefix (opened ++ [.sent (emptyProbeAt 4000)]) =
       [([], .sent openSyn), ([.sent openSyn], .received zeroSynAck),
-       ([.sent openSyn, .received zeroSynAck], .sent openAck), (opened, .sent (probeAt 4000))] := rfl
+       ([.sent openSyn, .received zeroSynAck], .sent openAck), (opened, .sent (emptyProbeAt 4000))] := rfl
   unfold ValidTrace
   rw [exWireCfgOf_zero]
   refine ⟨by unfold ConnectionPortsOk; decide +kernel, by decide, by decide, by decide, by decide, by decide,
@@ -127,7 +119,7 @@ theorem silent_pre (d : Nat) :
 
 theorem probe_pre (d : Nat) :
     (List.range (4 + d)).map probeRun =
-      (List.range 4).map probeRun ++ (List.range d).map (fun j => .sent (probeAt (1000 * (j + 4))) sendMore) := by
+      (List.range 4).map probeRun ++ (List.range d).map (fun j => .sent (emptyProbeAt (1000 * (j + 4))) sendMore) := by
   induction d with
   | zero => rfl
   | succ d ih =>
@@ -153,52 +145,65 @@ theorem sndState_append (a : Agreed) (l : List Event) (e : Event) :
 /-- SND.UNA at 1001 with nothing outstanding: the open just completed. -/
 def openedSnd : SndState := sndState agreed opened
 
-/-- After the first probe: SND.NXT 1002, the octet outstanding. -/
-def probedSnd : SndState := sndState agreed (opened ++ [.sent (probeAt 0)])
-
-theorem probedSnd_step (p : List Event) (t : Nat) :
-    sndStep agreed probedSnd (p, .sent (probeAt t)) = probedSnd := by
-  have hk : keepAliveForm probedSnd (probeAt t).seg = false :=
-    (by decide +kernel : keepAliveForm probedSnd (probeAt 0).seg = false)
-  have hiss : probedSnd.iss = some 1000 := by decide +kernel
-  have hnxt : lt32 probedSnd.nxt ((probeAt t).seg.header.seq + UInt32.ofNat (probeAt t).seg.segLen) = false :=
-    (by decide +kernel :
-      lt32 probedSnd.nxt ((probeAt 0).seg.header.seq + UInt32.ofNat (probeAt 0).seg.segLen) = false)
-  simp only [sndStep, hk, hiss, hnxt]
-  rfl
+theorem openedSnd_step (p : List Event) (t : Nat) :
+    sndStep agreed openedSnd (p, .sent (emptyProbeAt t)) = openedSnd := by
+  have hk : keepAliveForm openedSnd (emptyProbeAt t).seg = true :=
+    (by decide +kernel : keepAliveForm openedSnd (emptyProbeAt 0).seg = true)
+  simp only [sndStep, hk, Bool.or_true, ↓reduceIte]
 
 theorem sndState_probes (d : Nat) :
-    sndState agreed (opened ++ (List.range (d + 1)).map (fun j => .sent (probeAt (1000 * (j + 4))))) =
-      probedSnd := by
+    sndState agreed (opened ++ (List.range d).map (fun j => .sent (emptyProbeAt (1000 * (j + 4))))) =
+      openedSnd := by
   induction d with
-  | zero =>
-    show sndState agreed (opened ++ [.sent (probeAt 4000)]) = probedSnd
-    decide +kernel
+  | zero => rw [List.range_zero, List.map_nil, List.append_nil]; rfl
   | succ d ih =>
     rw [List.range_succ, List.map_append, ← List.append_assoc, List.map_cons, List.map_nil,
-      sndState_append, ih, probedSnd_step]
+      sndState_append, ih, openedSnd_step]
 
 theorem proj_probe (d : Nat) :
     proj ((List.range (4 + d)).map probeRun) =
-      opened ++ (List.range d).map (fun j => .sent (probeAt (1000 * (j + 4)))) := by
+      opened ++ (List.range d).map (fun j => .sent (emptyProbeAt (1000 * (j + 4)))) := by
   rw [probe_pre]
   simp only [proj, List.filterMap_append, List.filterMap_map]
   congr 1
-  rw [show (Entry.event? ∘ fun j => (Entry.sent (probeAt (1000 * (j + 4))) sendMore : Entry Unit)) =
-      (some ∘ fun j => Event.sent (probeAt (1000 * (j + 4)))) from rfl, List.filterMap_eq_map]
+  rw [show (Entry.event? ∘ fun j => (Entry.sent (emptyProbeAt (1000 * (j + 4))) sendMore : Entry Unit)) =
+      (some ∘ fun j => Event.sent (emptyProbeAt (1000 * (j + 4)))) from rfl, List.filterMap_eq_map]
 
-/-- Every probe of `probeRun` is a transmission of the stream: never a
-keep-alive (at SND.NXT-1 with nothing outstanding), never an <RST>. -/
-theorem probe_streamSend (d : Nat) :
-    streamSend agreed (proj ((List.range (4 + d)).map probeRun)) (probeAt (1000 * (d + 4))).seg = true := by
-  rw [proj_probe]
-  cases d with
+theorem probeRun_succ (d : Nat) :
+    (List.range (4 + (d + 1))).map probeRun =
+      (List.range (4 + d)).map probeRun ++ [.sent (emptyProbeAt (1000 * (d + 4))) sendMore] := by
+  rw [show 4 + (d + 1) = (4 + d) + 1 by omega, List.range_succ, List.map_append]
+  simp only [List.map_cons, List.map_nil]
+  rw [show 4 + d = d + 4 by omega]
+  rfl
+
+/-- The probes take no octet of the stream: five octets stay queued. -/
+theorem queued_probe (d : Nat) : queued agreed ((List.range (4 + d)).map probeRun) = 5 := by
+  induction d with
   | zero => decide +kernel
-  | succ d =>
-    unfold streamSend
-    rw [sndState_probes]
-    exact (by decide +kernel :
-      (!(probeAt 0).seg.header.flags.rst && !keepAliveForm probedSnd (probeAt 0).seg) = true)
+  | succ d ih =>
+    have kept : newOctets agreed (proj ((List.range (4 + d)).map probeRun))
+        (emptyProbeAt (1000 * (d + 4))).seg = 0 := by
+      unfold newOctets streamSend
+      rw [proj_probe, sndState_probes]
+      have hk : keepAliveForm openedSnd (emptyProbeAt (1000 * (d + 4))).seg = true :=
+        (by decide +kernel : keepAliveForm openedSnd (emptyProbeAt 0).seg = true)
+      simp only [hk, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+    rw [probeRun_succ]
+    unfold queued at ih ⊢
+    unfold written sendStream sentNew at *
+    rw [prefixes_append_singleton]
+    simpa [List.filterMap_append, kept] using ih
+
+/-- Every probe of `probeRun` is the probe of the closed window. -/
+theorem probe_isWindowProbe (d : Nat) :
+    isWindowProbe agreed ((List.range (4 + d)).map probeRun)
+      (emptyProbeAt (1000 * (d + 4))).seg = true := by
+  simp only [isWindowProbe, windowWaits, zeroWindowRegime, adoptedZero, effectiveWindow,
+    earliestOutstanding, proj_probe, sndState_probes, queued_probe]
+  rw [show decide (0 < 5) = true from rfl, Bool.true_or,
+    show (emptyProbeAt (1000 * (d + 4))).seg = (emptyProbeAt 0).seg from rfl]
+  decide +kernel
 
 /-! ## The do-nothing sender -/
 
@@ -253,8 +258,7 @@ theorem probeRun_probed : ZeroWindowProbed agreed probeRun := by
   intro _ n _ _
   left
   obtain ⟨d, hd⟩ : ∃ d, max n 4 = 4 + d := ⟨max n 4 - 4, by omega⟩
-  refine ⟨4 + d, probeAt (1000 * (d + 4)), sendMore, by omega, ?_, probe_streamSend d,
-    (by decide +kernel : (probeAt 0).seg.data ≠ [])⟩
+  refine ⟨4 + d, emptyProbeAt (1000 * (d + 4)), sendMore, by omega, ?_, Or.inr (probe_isWindowProbe d)⟩
   rw [show 4 + d = d + 4 by omega]
   rfl
 

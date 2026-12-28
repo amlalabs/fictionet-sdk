@@ -162,8 +162,8 @@ private theorem abort_only_timer_keepAlive {lcfg : TcpProtoSpec.LocalConfig} (tr
         earliestOutstanding agreed p = none ∧
         (keepAliveNow cfg q).1 = true ∧
         userTimeoutNow q = none ∧
-        2 ≤ keepAlivesUnanswered agreed p ∧
-        (∀ tk, lastKeepAliveTime agreed p = some tk →
+        2 ≤ keepAlivesUnanswered agreed q ∧
+        (∀ tk, lastKeepAliveTime agreed q = some tk →
           (tk : Rat) + (rtoAfter cfg.rto agreed q).rto ≤ (te : Rat)) ∧
         ∃ k x m, j < k ∧ k < i ∧ inResponse tr j k = true ∧ tr[k]? = some (.sent x m) ∧
           x.seg.header.flags.rst = true ∧ x.seg.header.flags.ack = false ∧
@@ -207,7 +207,7 @@ theorem keep_alive_probe_limit_abort_pos :
     by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel⟩)))))
   have htk_eq : tk = 11002 := by
-    have hlast : lastKeepAliveTime agreed (proj (kaTwoProbesTr.take 6)) = some 11002 := by
+    have hlast : lastKeepAliveTime agreed (kaTwoProbesTr.take 6) = some 11002 := by
       decide +kernel
     rw [hlast] at htk
     exact Option.some.inj htk.symm
@@ -304,7 +304,7 @@ theorem soft_icmp_then_keep_alive_abort_ok :
       by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
       by decide +kernel⟩)))))
     have htk_eq : tk = 11002 := by
-      have hlast : lastKeepAliveTime agreed (proj (kaSoftIcmpThenAbortTr.take 8)) = some 11002 := by
+      have hlast : lastKeepAliveTime agreed (kaSoftIcmpThenAbortTr.take 8) = some 11002 := by
         decide +kernel
       rw [hlast] at htk
       exact Option.some.inj htk.symm

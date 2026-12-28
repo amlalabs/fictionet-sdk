@@ -103,6 +103,8 @@ theorem held_data_r1_report_survives_first_wire_send :
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       simp only [heldDataResent, List.getElem?_cons_zero, List.getElem?_cons_succ,
         Option.some.injEq, reduceCtorEq] at seen <;> omega
+  refine ⟨?_, fun _ _ _ _ _ _ _ first _ probe => by
+    rw [isWindowProbe_of_noWindowProbes (by decide +kernel) first] at probe; cases probe⟩
   intro i j x m z n y order first retry _ occupiesFirst _ occupiesRetry _ _ _ _
   obtain rfl | rfl | rfl | rfl := sendIndex i x m first <;>
     obtain rfl | rfl | rfl | rfl := sendIndex j z n retry <;>
@@ -175,6 +177,8 @@ theorem first_synAck_is_not_the_syn : R1Ok ecfgR agreed crossedAtR1 := by
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       simp only [crossedAtR1, List.getElem?_cons_zero, List.getElem?_cons_succ,
         Option.some.injEq, reduceCtorEq] at seen <;> omega
+  refine ⟨?_, fun _ _ _ _ _ _ _ first _ probe => by
+    rw [isWindowProbe_of_noWindowProbes (by decide +kernel) first] at probe; cases probe⟩
   intro i j x m z n y order first retry _ _ _ occupiesRetry notFirstSynAck reachedR1 _ previous
   obtain rfl | rfl | rfl | rfl | rfl := sendIndex i x m first <;>
     obtain rfl | rfl | rfl | rfl | rfl := sendIndex j z n retry <;>
@@ -215,7 +219,7 @@ theorem second_synAck_without_advice_rejected :
     ¬ R1Ok ecfgR agreed (crossedAtR1 ++ [.sent (crossSynAck 8002) sMore]) := by
   intro good
   obtain ⟨k, t, later, earlier, advised⟩ :=
-    (good 10 11 (crossSynAck 8001) sMore (crossSynAck 8002) sMore 1000 (by decide) rfl rfl
+    (good.1 10 11 (crossSynAck 8001) sMore (crossSynAck 8002) sMore 1000 (by decide) rfl rfl
       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
       (by decide +kernel) (by decide +kernel) (by decide +kernel)
       (fun k later earlier => by omega)).1

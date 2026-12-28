@@ -1,5 +1,6 @@
 import TcpProtoSpec.Endpoint.Ecn
 import TcpProtoSpec.Endpoint.RecoveryBounds
+import TcpProtoSpec.Endpoint.WindowProbes
 
 namespace TcpProtoSpec
 
@@ -83,14 +84,16 @@ the first probe that it has not answered. A listener's
 half-open connection (`relistens`) waits until its <SYN,ACK> has timed out
 once (`0 < retransmissionTimeouts`; see `DEVIATIONS.md`). -/
 def userTimeoutExpiredAt (a : Agreed) (pre : List (Entry Message)) (t : Nat) : Bool :=
-  !probesAnswered a (proj pre) &&
+  (!probesAnswered a (proj pre) &&
   match userTimeoutNow pre, earliestRtoPosition a pre with
   | some ms, some y =>
     (!relistens a (proj pre) || decide (0 < retransmissionTimeouts a pre y)) &&
     match rtoStallSince a pre y with
     | some f => decide (f + ms ≤ t)
     | none => false
-  | _, _ => false
+  | _, _ => false) ||
+  (windowWaits a pre && !windowProbesAnswered a pre &&
+    (userTimeoutNow pre).any fun ms => (windowProbes a pre).2.2.any fun f => decide (f + ms ≤ t))
 
 /-- RFC 9293 §3.10.8 (USER TIMEOUT): once `f + ms ≤ t` at a timer expiry with
 a segment outstanding or put off and probes unanswered, the connection MUST abort
@@ -99,7 +102,7 @@ intervening retransmission) and signal `Report.userTimeout`. Likewise, a
 user-timeout deletion `.wire (.closed t .timeout)` signals `Report.userTimeout`
 in its response. -/
 def UserTimeoutOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  (∀ i t, tr[i]? = some (.timerExpired t) →
+  (∀ i t, (tr[i]? = some (.timerExpired t) ∨ tr[i]? = some (.probeExpired t)) →
     userTimeoutExpiredAt a (tr.take i) t = true →
     (i + 1 < tr.length →
       ∃ k t', inResponse tr i k = true ∧ tr[k]? = some (.wire (.closed t' .timeout)) ∧
@@ -111,7 +114,7 @@ def UserTimeoutOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
     i + 1 < tr.length →
     ∃ k t', tr[k]? = some (.report t' .userTimeout) ∧
       (inResponse tr i k = true ∨
-        ∃ j te, j < i ∧ tr[j]? = some (.timerExpired te) ∧
+        ∃ j te, j < i ∧ (tr[j]? = some (.timerExpired te) ∨ tr[j]? = some (.probeExpired te)) ∧
           inResponse tr j i = true ∧ inResponse tr j k = true))
 
 /- RFC 9293 §3.8.5, verbatim:

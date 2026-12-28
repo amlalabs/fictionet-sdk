@@ -566,6 +566,7 @@ def IncFinishedCalls {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
       (ourFinSeq c.proto).isSome = true ∨ ended c.proto = true) ∧
     ((entries c.log).any Entry.abortCall = true → ended c.proto = true) ∧
     RetransmittedOnExpiry c.agreed (entries c.log) ∧
+    ProbedOnExpiry c.agreed (entries c.log) ∧
     ActiveOpenSentOk net c.agreed (entries c.log)
 
 /-! ## Boundary projections -/
@@ -883,7 +884,8 @@ def HostReceiveRefusedOk (log : List (CallsEv Message)) (settled : Nat → Nat �
 * `controlOnly` covers segments that could owe a stateless `<RST>` while the
   bounded owed-reset ring is full: unmatched CLOSED ports, a LISTEN ACK or a
   LISTEN SYN with no send room, `SYN-SENT` / `SYN-RECEIVED` with ACK, or a TCB
-  whose close or timeout timer may close it on `tick`. -/
+  whose close or timeout timer may close it on `tick`: the probes of a closed
+  window that go unanswered end the connection at R2 (RFC 9293 §3.8.3). -/
 def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (cookies : Option Cookie.Tag := none)
     (settled : Nat → Nat → Prop := fun _ _ => False) :
@@ -946,10 +948,12 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
                timeWait c.agreed (proj (entries evs)) = true ∨
                (earliestRtoPosition c.agreed (entries evs)).isSome = true ∨
                (((userTimeoutNow (entries evs)).isSome = true ∨
-                  2 ≤ keepAlivesUnanswered c.agreed (proj (entries evs))) ∧
+                  2 ≤ keepAlivesUnanswered c.agreed (entries evs)) ∧
                 (keepAliveNow cfg (entries evs)).1 = true) ∨
                (finWait2 c.agreed (proj (entries evs)) = true ∧
-                ∃ t, Entry.user t .release ∈ entries evs))))
+                ∃ t, Entry.user t .release ∈ entries evs) ∨
+               (windowWaits c.agreed (entries evs) = true ∧
+                (windowProbes c.agreed (entries evs)).2.2.isSome = true))))
     | _ => False
 
 /-- Collect the resolution operations without changing endpoint events. -/

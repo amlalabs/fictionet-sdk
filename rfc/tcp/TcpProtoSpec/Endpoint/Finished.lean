@@ -26,6 +26,13 @@ def RetransmittedOnExpiry (a : Agreed) (tr : List (Entry Message)) : Prop :=
       occupies x.seg y = true) ∨
     outstanding (sndState a (proj tr)) y = false ∨ ended (proj tr) = true
 
+/-- In a complete log a probe goes after each expiry of the probes' timer,
+unless nothing waits any more or the connection is over. -/
+def ProbedOnExpiry (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  ∀ i t, tr[i]? = some (.probeExpired t) →
+    (∃ j x m, i < j ∧ tr[j]? = some (.sent x m) ∧ isWindowProbe a (tr.take j) x.seg = true) ∨
+    (∃ j, i < j ∧ j ≤ tr.length ∧ windowWaits a (tr.take j) = false) ∨ ended (proj tr) = true
+
 /- RFC 9293 §3.10.1, verbatim:
 
    CLOSED STATE (i.e., TCB does not exist)
@@ -153,6 +160,11 @@ def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List 
     ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 → r2ReachedAtTimeout a (tr.take i) y t r2 = true →
     probesAnswered a (proj (tr.take i)) = false →
     i + 1 < tr.length) ∧
+  (∀ i t, tr[i]? = some (.probeExpired t) →
+    ∀ r2, (windowThresholds cfg (tr.take i)).2 = some r2 →
+    windowProbesReached a (tr.take (i + 1)) t r2 = true →
+    windowProbesAnswered a (tr.take i) = false →
+    i + 1 < tr.length) ∧
   (∀ i t y, tr[i]? = some (.lossDetected t y) →
     (lossEpisode a (tr.take i)).1 = none →
     ∃ k t' c, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion t' c) ∧
@@ -172,21 +184,21 @@ def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List 
       c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
       c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss) ∧
   PendingRttSamplesOkWith cookie a tr ∧
-  (∀ i t, tr[i]? = some (.timerExpired t) →
+  (∀ i t, (tr[i]? = some (.timerExpired t) ∨ tr[i]? = some (.probeExpired t)) →
     userTimeoutExpiredAt a (tr.take i) t = true →
     i + 2 < tr.length) ∧
   (∀ i t, tr[i]? = some (.wire (.closed t .timeout)) →
     userTimeoutExpiredAt a (tr.take i) t = true →
     ∃ k t', tr[k]? = some (.report t' .userTimeout) ∧
       (inResponse tr i k = true ∨
-        ∃ j te, j < i ∧ tr[j]? = some (.timerExpired te) ∧
+        ∃ j te, j < i ∧ (tr[j]? = some (.timerExpired te) ∨ tr[j]? = some (.probeExpired te)) ∧
           inResponse tr j i = true ∧ inResponse tr j k = true))
 
 /-- A complete endpoint log, with nothing left to do: correct, its protocol
 log finished (`TcpProtoSpec.ValidFinishedTrace`), no mandatory end-of-log
 report or deletion left pending (`NoPendingEndpointObligations`), the
 application's CLOSE and ABORT carried out, every expiry of the retransmission
-timer answered, and the SYN of an active OPEN sent (`ActiveOpenSentOk`). -/
+timer and of the probes' timer answered, and the SYN of an active OPEN sent (`ActiveOpenSentOk`). -/
 def EndpointFinished {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
     (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false)
@@ -197,6 +209,6 @@ def EndpointFinished {Secret : Type} (cfgOf : Secret → LocalConfig)
   NoPendingEndpointObligations cfg a tr reopened cookie ∧
   (tr.any Entry.closeCall = true → (ourFinSeq (proj tr)).isSome = true ∨ ended (proj tr) = true) ∧
   (tr.any Entry.abortCall = true → ended (proj tr) = true) ∧
-  RetransmittedOnExpiry a tr ∧ ActiveOpenSentOk net a tr
+  RetransmittedOnExpiry a tr ∧ ProbedOnExpiry a tr ∧ ActiveOpenSentOk net a tr
 
 end TcpProtoSpec

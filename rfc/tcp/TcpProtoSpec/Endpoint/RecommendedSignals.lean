@@ -41,14 +41,21 @@ report comes before the next transmission; here it comes before an R2
 retransmission-timeout close (when R2 was reached at the preceding expiry,
 whether or not a longer user timeout was also configured). -/
 def DeliveryReportOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  ∀ i t, tr[i]? = some (.wire (.closed t .timeout)) →
+  (∀ i t, tr[i]? = some (.wire (.closed t .timeout)) →
     ∀ j te, inResponse tr j i = true → tr[j]? = some (.timerExpired te) →
     let q := tr.take (j + 1)
     ∀ y, earliestRtoPosition a q = some y →
     ∀ r2, (thresholds cfg a q y).2 = some r2 →
     reached a q y te r2 = true →
     reportsOn cfg (tr.take i) = true →
-    ∃ k t', k < i ∧ tr[k]? = some (.report t' .excessiveRetransmission)
+    ∃ k t', k < i ∧ tr[k]? = some (.report t' .excessiveRetransmission)) ∧
+  (∀ i t, tr[i]? = some (.wire (.closed t .timeout)) →
+    ∀ j te, inResponse tr j i = true → tr[j]? = some (.probeExpired te) →
+    let q := tr.take (j + 1)
+    ∀ r2, (windowThresholds cfg q).2 = some r2 →
+    windowProbesReached a q te r2 = true →
+    reportsOn cfg (tr.take i) = true →
+    ∃ k t', k < i ∧ tr[k]? = some (.report t' .excessiveRetransmission))
 
 /- RFC 5681 §3.2, verbatim:
 

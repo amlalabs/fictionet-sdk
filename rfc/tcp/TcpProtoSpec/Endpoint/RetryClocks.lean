@@ -58,7 +58,8 @@ def effectiveTransmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32)
   if zeroWindowRegime a (proj tr) then probeTransmissions a tr y else transmissions a tr y
 
 /-- The peer answers zero-window probes (§3.8.6.1, MUST-37): its effective window is
-zero, a probe was sent, and an ACK arrived after the last probe. -/
+zero, a probe was sent, the window has not opened since the last probe
+(`opensWindow`), and an ACK arrived after it. -/
 def probesAnswered (a : Agreed) (p : List Event) : Bool :=
   adoptedZero a p &&
   match ((withPrefix p).filter fun pe => match pe.2 with
@@ -66,6 +67,7 @@ def probesAnswered (a : Agreed) (p : List Event) : Bool :=
       | _ => false).getLast? with
   | none => false
   | some last =>
+    !(((withPrefix p).drop (last.1.length + 1)).any fun pe => opensWindow a pe.1 pe.2) &&
     ((withPrefix p).drop (last.1.length + 1)).any fun pe => match pe.2 with
       | .received r => r.seg.header.flags.ack && r.d.action == .process
       | _ => false
@@ -132,12 +134,87 @@ theorem rtoProbeSince_snoc_lowerDeferred (a : Agreed) (tr : List (Entry Message)
     rtoProbeSince a (tr ++ [.lowerDeferred t y syn]) y = some t := by
   simp [rtoProbeSince, deferredRtoOrigin_snoc_lowerDeferred a tr t y syn hflight horigin, hprobe, Option.filter_some]
 
-/-- Emitting the waiting segment keeps its original retransmission clock. -/
+/-- A probe of the closed window ends the deferred start. Any other segment
+keeps it. -/
 theorem deferredRtoOrigin_snoc_sent (a : Agreed) (tr : List (Entry Message))
     (x : Tx) (m : SendMore) :
-    deferredRtoOrigin a (tr ++ [.sent x m]) = deferredRtoOrigin a tr := by
+    deferredRtoOrigin a (tr ++ [.sent x m]) =
+      if isWindowProbe a tr x.seg then none else deferredRtoOrigin a tr := by
   unfold deferredRtoOrigin
   rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+/-- A segment that is no probe of the closed window keeps the deferred start. -/
+theorem deferredRtoOrigin_snoc_plain (a : Agreed) (tr : List (Entry Message))
+    (x : Tx) (m : SendMore) (plain : isWindowProbe a tr x.seg = false) :
+    deferredRtoOrigin a (tr ++ [.sent x m]) = deferredRtoOrigin a tr := by
+  rw [deferredRtoOrigin_snoc_sent, plain]
+  rfl
+
+/-- A stream send is no probe of a closed window: the probe has the keep-alive form. -/
+theorem isWindowProbe_false_of_streamSend {a : Agreed} {tr : List (Entry Message)}
+    {s : Segment} (stream : streamSend a (proj tr) s = true) : isWindowProbe a tr s = false := by
+  simp only [streamSend, Bool.and_eq_true, Bool.not_eq_true'] at stream
+  simp [isWindowProbe, stream.2]
+
+/-- A reset is no probe of a closed window. -/
+theorem isWindowProbe_false_of_reset {a : Agreed} {tr : List (Entry Message)}
+    {s : Segment} (reset : s.header.flags.rst = true) : isWindowProbe a tr s = false := by
+  simp [isWindowProbe, keepAliveForm, reset]
+
+/-- A probe of the closed window goes with nothing outstanding and takes no sequence space. -/
+theorem sndState_snoc_windowProbe {a : Agreed} {tr : List (Entry Message)} {x : Tx}
+    {m : SendMore} (probe : isWindowProbe a tr x.seg = true) :
+    sndState a (proj (tr ++ [.sent x m])) = sndState a (proj tr) ∧
+      earliestOutstanding a (proj tr) = none := by
+  simp only [isWindowProbe, windowWaits, Bool.and_eq_true] at probe
+  obtain ⟨⟨⟨⟨-, quiet⟩, -⟩, form⟩, -⟩ := probe
+  refine ⟨?_, Option.isNone_iff_eq_none.mp quiet⟩
+  have projected : proj (tr ++ [.sent x m]) = proj tr ++ [.sent x] := by
+    simp [proj, List.filterMap_append, Entry.event?]
+  have step : sndState a (proj tr ++ [.sent x]) =
+      sndStep a (sndState a (proj tr)) (proj tr, .sent x) := by
+    simp [sndState, withPrefix, ZeroWindow.withPrefixAux_append]
+  rw [projected, step]
+  simp [sndStep, form]
+
+/-- With a first unacknowledged or deferred position after a send, the segment was no probe of
+the closed window: the probe also ends a deferred start. -/
+theorem isWindowProbe_false_of_position {a : Agreed} {tr : List (Entry Message)}
+    {x : Tx} {m : SendMore} {y : UInt32}
+    (after : earliestRtoPosition a (tr ++ [.sent x m]) = some y) :
+    isWindowProbe a tr x.seg = false := by
+  by_contra probe
+  rw [Bool.not_eq_false] at probe
+  obtain ⟨same, quiet⟩ := sndState_snoc_windowProbe (m := m) probe
+  have still : earliestOutstanding a (proj (tr ++ [.sent x m])) = none := by
+    rw [← quiet]
+    unfold earliestOutstanding
+    rw [same]
+  rw [earliestRtoPosition, still, deferredRtoOrigin_snoc_sent, probe] at after
+  cases after
+
+/-- With an octet outstanding after a send, the segment was no probe of the closed window. -/
+theorem isWindowProbe_false_of_outstanding {a : Agreed} {tr : List (Entry Message)}
+    {x : Tx} {m : SendMore} {y : UInt32}
+    (after : outstanding (sndState a (proj (tr ++ [.sent x m]))) y = true) :
+    isWindowProbe a tr x.seg = false := by
+  by_contra probe
+  rw [Bool.not_eq_false] at probe
+  obtain ⟨same, quiet⟩ := sndState_snoc_windowProbe (m := m) probe
+  rw [same] at after
+  unfold earliestOutstanding at quiet
+  unfold outstanding at after
+  simp only [Bool.and_eq_true] at after
+  dsimp only at quiet
+  split at quiet
+  · cases quiet
+  · rename_i idle
+    have equal : (sndState a (proj tr)).una = (sndState a (proj tr)).nxt := by
+      by_contra apart
+      exact idle (by simp [after.1, apart])
+    have within := after.2
+    rw [equal] at within
+    simp [inRange32] at within
 
 /-- After a lower-layer deferral the actual first send starts the clock of the
 transmitted stream and leaves the ordinary clock at the deferral. -/
@@ -150,7 +227,8 @@ theorem first_deferred_send_clocks (a : Agreed) (tr : List (Entry Message))
     ordinaryRtoStallSince a (tr ++ [.sent x m]) origin.seq = some origin.time ∧
       stalledSince a (tr ++ [.sent x m]) origin.seq = some x.t := by
   constructor
-  · simp [ordinaryRtoStallSince, deferredRtoOrigin_snoc_sent, deferred]
+  · simp [ordinaryRtoStallSince, deferredRtoOrigin_snoc_plain a tr x m (isWindowProbe_false_of_streamSend stream),
+    deferred]
   · unfold stalledSince at physical ⊢
     rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
     rw [physical]

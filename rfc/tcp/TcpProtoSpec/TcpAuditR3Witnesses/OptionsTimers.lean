@@ -62,8 +62,9 @@ def o2Pre : List Event :=
 duplicate ACK, and does not reset `keepAlivesUnanswered`. -/
 theorem h2_o2_unprocessed_ignored_pos :
     isDuplicateAck agreed o2Pre o2Ack1 = true ∧
-    keepAlivesUnanswered agreed ([.sent openSyn, .received peerSynAck, .sent synAckAck,
-      .sent (mkTx 100 1000 5001 fAck), .received o2ForgedOow]) = 1 := by
+    keepAlivesUnanswered agreed ([.sent openSyn (sMore), .received peerSynAck (rMore),
+      .sent synAckAck (sMore), .sent (mkTx 100 1000 5001 fAck) (sMore),
+      .received o2ForgedOow (rMore)] : List (Entry Unit)) = 1 := by
   refine ⟨by decide +kernel, by decide +kernel⟩
 
 /-- **Negative:** A subsequent ACK matching only the forged out-of-window
@@ -130,6 +131,7 @@ closing expiry satisfies `DeliveryReportOk` even with `.negativeAdvice` between
 `.timerExpired` and `.closed`. -/
 theorem h2_leadA_delivery_report_pos :
     DeliveryReportOk ecfg agreed leadAReportedTr := by
+  refine ⟨?_, fun _ _ _ _ _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩
   intro i t hi _ _ _ _ _ _ _ _ _ _
   have hlt : i < 9 := (List.getElem?_eq_some_iff.1 hi).1
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 by omega) with
@@ -143,7 +145,7 @@ theorem h2_leadA_delivery_report_filler_neg :
     ¬ DeliveryReportOk ecfg agreed leadAFillerTr := by
   intro h
   obtain ⟨k, _, hk, hrep⟩ :=
-    h 7 200000 rfl 5 200000 (by decide +kernel) rfl 1000 (by decide +kernel) (.elapsed 180000)
+    h.1 7 200000 rfl 5 200000 (by decide +kernel) rfl 1000 (by decide +kernel) (.elapsed 180000)
       (by decide +kernel) (by decide +kernel) (by decide +kernel)
   have hlt : k < 8 := (List.getElem?_eq_some_iff.1 hrep).1
   rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 by omega) with
@@ -555,7 +557,7 @@ theorem h2_t5_toListenTimeout_active_and_ut_neg :
   refine ⟨by decide +kernel, ?_⟩
   intro h
   rcases h 4 6000 .toListenTimeout (Or.inr rfl) rfl with
-    ⟨j, te, y, r2, hir, hj, _, heo, hr2, hreach, _⟩ | ⟨hc, _⟩ | ⟨hc, _⟩
+    ⟨j, te, y, r2, hir, hj, _, heo, hr2, hreach, _⟩ | ⟨hc, _⟩ | ⟨hc, _⟩ | ⟨hc, _⟩ | ⟨hc, _⟩
   · have hjlt : j < 5 := (List.getElem?_eq_some_iff.1 hj).1
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
       rfl | rfl | rfl | rfl | rfl <;> (try cases hj)
@@ -569,6 +571,8 @@ theorem h2_t5_toListenTimeout_active_and_ut_neg :
       rw [h6] at hr2; exact (Option.some.inj hr2).symm
     subst hr
     revert hreach; decide +kernel
+  · cases hc
+  · cases hc
   · cases hc
   · cases hc
 

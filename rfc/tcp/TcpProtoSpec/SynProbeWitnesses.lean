@@ -68,22 +68,25 @@ theorem opening_reaches_r2 :
   exact ⟨opening_valid, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-- A synchronized zero-window connection still accounts for its actual
-one-octet probe; excluding handshake retransmissions does not waive probing. -/
+/-- A synchronized zero-window connection still accounts for its probe, the
+empty segment at SND.UNA - 1 (`isWindowProbe`); excluding handshake
+retransmissions does not waive probing. -/
 theorem synchronized_probe_counted :
     ValidTrace exWireCfgOf 0 exNet 0 agreed
-      (ZeroWindow.opened ++ [.sent (ZeroWindow.probeAt 4000)]) ∧
+      (ZeroWindow.opened ++ [.sent (ZeroWindow.emptyProbeAt 4000)]) ∧
     zeroWindowRegime agreed (proj
       ([.sent openSyn ZeroWindow.sendMore,
         .received ZeroWindow.zeroSynAck ZeroWindow.recvMore,
         .sent ZeroWindow.openAck ZeroWindow.sendMore,
-        .sent (ZeroWindow.probeAt 4000) ZeroWindow.sendMore] : List (Entry Unit))) = true ∧
-    probeTransmissions agreed
+        .user 20 (.send [104] false false),
+        .sent (ZeroWindow.emptyProbeAt 4000) ZeroWindow.sendMore] : List (Entry Unit))) = true ∧
+    windowProbes agreed
       ([.sent openSyn ZeroWindow.sendMore,
         .received ZeroWindow.zeroSynAck ZeroWindow.recvMore,
         .sent ZeroWindow.openAck ZeroWindow.sendMore,
-        .sent (ZeroWindow.probeAt 4000) ZeroWindow.sendMore] : List (Entry Unit)) 1001 =
-      (1, some 4000) := by
+        .user 20 (.send [104] false false),
+        .sent (ZeroWindow.emptyProbeAt 4000) ZeroWindow.sendMore] : List (Entry Unit)) =
+      (1, 0, some 4000) := by
   exact ⟨ZeroWindow.probed_valid, by decide +kernel, by decide +kernel⟩
 
 end TcpProtoSpec.SynProbeWitnesses

@@ -55,11 +55,11 @@ def KeepAliveOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) 
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ =>
       let p := proj pe.1
-      keepAliveForm (sndState a p) x.seg = true →
+      keepAliveForm (sndState a p) x.seg = true → isWindowProbe a pe.1 x.seg = false →
         (keepAliveNow cfg pe.1).1 = true ∧
         (∀ r, ((rxs p).filter (fun r => r.d.action == .process)).getLast? = some r →
           r.t + (keepAliveNow cfg pe.1).2 ≤ x.t) ∧
-        (∀ tk, lastKeepAliveTime a p = some tk →
+        (∀ tk, lastKeepAliveTime a pe.1 = some tk →
           (tk : Rat) + (rtoAfter cfg.rto a pe.1).rto ≤ (x.t : Rat))
     | _ => True
 

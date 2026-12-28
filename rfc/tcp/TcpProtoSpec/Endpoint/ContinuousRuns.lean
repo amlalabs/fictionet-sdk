@@ -1,4 +1,5 @@
 import TcpProtoSpec.Endpoint.ApplicationCalls
+import TcpProtoSpec.Endpoint.WindowProbes
 
 namespace TcpProtoSpec
 
@@ -69,9 +70,11 @@ def ZeroWindowProbed (a : Agreed) (r : Nat → Entry Message) : Prop :=
   let pre (n : Nat) : List (Entry Message) := (List.range n).map r
   (∀ t, ∃ n, t ≤ (r n).time) →
   ∀ n, (∃ b, peerAckWindow a (proj (pre n)) = some (b, 0)) →
-    (0 < queued a (pre n) ∨ sentOctets a (proj (pre n)) ≠ []) →
-    (∃ k x m, n ≤ k ∧ r k = .sent x m ∧ streamSend a (proj (pre k)) x.seg = true ∧
-      x.seg.data ≠ []) ∨
+    (0 < queued a (pre n) ∨ sentOctets a (proj (pre n)) ≠ [] ∨
+      ((pre n).any Entry.closeCall = true ∧ (ourFinSeq (proj (pre n))).isNone = true)) →
+    (∃ k x m, n ≤ k ∧ r k = .sent x m ∧
+      ((streamSend a (proj (pre k)) x.seg = true ∧ x.seg.data ≠ []) ∨
+        isWindowProbe a (pre k) x.seg = true)) ∨
     (∃ k, n ≤ k ∧ ended (proj (pre k)) = true) ∨
     (∃ k b w, n ≤ k ∧ peerAckWindow a (proj (pre k)) = some (b, w) ∧ 0 < w)
 

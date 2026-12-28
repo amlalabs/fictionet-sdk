@@ -156,8 +156,8 @@ def finSends (a : Agreed) (p : List Event) : List Bool :=
 range of new sequence numbers that may be emitted by a TCP implementation
 lies between SND.NXT and SND.UNA + SND.WND - 1" (RFC 9293 §4, "send window"),
 and a FIN takes a sequence number (§3.4). The cases are those of a data octet
-(`DataWindowOk`): in the window; at SND.UNA into a zero window, where it is
-the probe; or sent again without regard to the window, when its original was
+(`DataWindowOk`): in the window; at SND.UNA into a zero window when it was
+sent before (the retransmission timer's); or sent again without regard to the window, when its original was
 in window and this is the first retransmission or it lies out of window by
 less than 2^Rcv.Wind.Shift (RFC 7323 §2.4 rules 4 and 5).
 
@@ -171,7 +171,7 @@ def FinWindowOk (a : Agreed) (p : List Event) (y : UInt32) : Prop :=
     let distance := if off < w then 0
       else if lt32 y ak then (ak - y).toNat
       else off - w + 1
-    off < w ∨ (w = 0 ∧ off = 0) ∨
+    off < w ∨ (w = 0 ∧ off = 0 ∧ finSends a p ≠ []) ∨
     ((finSends a p).head? = some true ∧
       ((finSends a p).length = 1 ∨ distance < 2 ^ sndShiftNow a p))
 
@@ -188,12 +188,9 @@ peer's window (RFC 7323 §2.4):
   names is the data receiver's, which this sender holds as Snd.Wind.Shift
   (§2.3: the peer's shift.cnt is stored in Snd.Wind.Shift);
 * other retransmissions only within that window (rule 5);
-* a zero window is probed with one octet, the one at SND.UNA: new data if
-  nothing is outstanding, else a retransmission (RFC 9293 §3.8.6.1,
-  MUST-36: "must regularly transmit at least one octet of new data (if
-  available), or retransmit ... even if the send window is zero"). Rule 3
-  keeps every other initial transmission inside the window, so the probe is
-  the one octet §3.8.6.1 requires and no more.
+* into a zero window, the octet at SND.UNA sent before, again (the
+  retransmission timer, RFC 6298 (5.4)). No new octet goes into a zero
+  window: its probe is an empty segment (`isWindowProbe`, `DEVIATIONS.md`).
 
 Before a window has been set there is none, and data may go only in a SYN
 segment. Reset diagnostic text is outside stream flow control (§3.5.3). -/
@@ -209,7 +206,7 @@ def DataWindowOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
       let distance := if off < w then 0
         else if lt32 y ak then (ak - y).toNat
         else off - w + 1
-      off < w ∨ (w = 0 ∧ off = 0) ∨
+      off < w ∨ (w = 0 ∧ off = 0 ∧ sentBefore a p y = true) ∨
       (sentBefore a p y = true ∧ OrigInWindow a p y ∧
         (sendCount a p y = 1 ∨ distance < 2 ^ sndShiftNow a p))) ∧
   (s.header.flags.fin = true → FinWindowOk a p (finSeqOf s))
@@ -273,13 +270,11 @@ literal §3.10.7.4 window as a separate check.
 
 Exceptions, both from the RFC:
 
-* A zero-window probe (§3.8.6.1, MUST-36) judged on the effective window: a
-  segment of one octet, the octet at SND.UNA, while the effective width is 0
-  (`isEffProbe`). Its timing (§3.8.6.1 SHLD-29, SHLD-30) is a SHOULD and
-  needs the RTO, so it is stated at the endpoint, next to the literal
-  `ProbeTimingOk`, as `ProbeTimingEffOk` (TcpProtoSpec.Endpoint).
-* A keep-alive (§3.8.4) sits at SND.NXT - 1, already sent, and resets carry
-  no stream data (§3.5.3); `DataWindowOk` exempts both the same way.
+* A keep-alive (§3.8.4) sits at SND.NXT - 1, already sent; the probe of a
+  closed window (§3.8.6.1, `isWindowProbe`) has the same form.
+* Resets carry no stream data (§3.5.3).
+
+`DataWindowOk` exempts both the same way.
 
 Retransmissions need no exception: an octet sent before was before the
 highest edge then, and the highest edge never moves left. That is what makes
@@ -404,29 +399,34 @@ def emptySeq (a : Agreed) (p : List Event) : UInt32 :=
   if st.synAcked && adoptedZero a p then st.una else st.nxt
 
 /-- A zero-window probe judged on the effective window (RFC 9293 §3.8.6.1):
-one octet, the one at SND.UNA, sent while the effective width is 0. -/
+one octet, or the FIN alone, at SND.UNA, sent while the effective width is 0. -/
 def isEffProbe (a : Agreed) (tr : List Event) (s : Segment) : Bool :=
-  s.data.length == 1 && s.firstDataSeq == (sndState a tr).una && adoptedZero a tr
+  (s.data.length == 1 || (s.data.length == 0 && s.header.flags.fin)) &&
+    s.firstDataSeq == (sndState a tr).una && adoptedZero a tr
 
-/-- RFC 9293 §3.8, §3.8.6: every data octet of a sent segment lies before the
-highest right edge the peer has offered. The one exception is a zero-window
-probe on the effective window (§3.8.6.1, `isEffProbe`): one octet at
-SND.UNA while the effective width is 0. A FIN takes a sequence number (§3.4)
-and, once a window is set (`FinWindowOk`), keeps the same rule: it lies before
-that edge, or at SND.UNA while the effective width is 0. Retransmissions of octets before the
-edge pass as any octet before it. Keep-alives and resets are exempt as in
-`DataWindowOk`. Before the peer offered any window there is no edge, and
-`DataWindowOk` alone governs (data only on a SYN). -/
+/-- A processed ACK after which the effective send window is open, its width
+above 0 (`adoptedZero` false), with `pre` the log before it. The probes of a
+closed window, and the answers to them, end there: when the window closes
+again, only an ACK after a probe sent since answers (RFC 9293 §3.8.6.1). -/
+def opensWindow (a : Agreed) (pre : List Event) (e : Event) : Bool :=
+  match e with
+  | .received r => r.seg.header.flags.ack && r.d.action == .process && !adoptedZero a (pre ++ [e])
+  | _ => false
+
+/-- RFC 9293 §3.8, §3.8.6: every data octet of a sent segment, and its FIN,
+lies before the highest right edge the peer has offered. Retransmissions of
+octets before the edge pass as any octet before it. Keep-alives, window
+probes (both `keepAliveForm`) and resets are exempt as in `DataWindowOk`.
+Before the peer offered any window there is no edge, and `DataWindowOk` alone
+governs (data only on a SYN). -/
 def OfferedEdgeOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
   if keepAliveForm (sndState a p) s then True else
   s.header.flags.rst = false →
   match maxOfferedEdge a p with
   | none => True
   | some e =>
-    (∀ i < s.data.length,
-      lt32 (s.firstDataSeq + UInt32.ofNat i) e = true ∨ isEffProbe a p s = true) ∧
-    (s.header.flags.fin = true → peerAckWindow a p ≠ none →
-      lt32 (finSeqOf s) e = true ∨ (finSeqOf s = (sndState a p).una ∧ adoptedZero a p = true))
+    (∀ i < s.data.length, lt32 (s.firstDataSeq + UInt32.ofNat i) e = true) ∧
+    (s.header.flags.fin = true → peerAckWindow a p ≠ none → lt32 (finSeqOf s) e = true)
 
 /- RFC 9293 §3.4, verbatim:
 

@@ -17,10 +17,11 @@ below offers ten octets, the right edge 1011.
   FIN alone behind them does not.
 * `fin_again_into_a_shrunk_window`: a FIN that went in the window may go
   again after the peer took the window back (RFC 7323 §2.4 rule 4).
-* `fin_is_the_probe`: the FIN alone at SND.UNA into a zero window passes both
-  window rules. `fin_at_once_is_early`, `fin_after_the_timeout`: the timing
-  rules of §3.8.6.1 reject it 3 ms after the window closed, and accept it one
-  retransmission timeout after.
+* `fin_waits_for_the_window`: the first FIN alone at SND.UNA into a zero
+  window fails both window rules; the probe is the empty segment at
+  SND.UNA - 1. `probe_at_once_is_early`, `probe_after_the_timeout`: the timing
+  rules of §3.8.6.1 reject the probe 3 ms after the window closed, and accept
+  it one retransmission timeout after.
 * `fin_before_any_window_is_set`: after a CLOSE in SYN-RECEIVED an ACK of
   nothing new can offer an edge and set no window. That edge does not bound
   the FIN.
@@ -43,7 +44,8 @@ def text (n : Nat) (fin : Bool) : Tx :=
 def opened : List Event := [.sent openSyn, .received synAck10, .sent openAck]
 
 /-- The window rule over the data octets alone, as `DataWindowOk` stated it
-before it counted the FIN. Kept here only to compare. -/
+before it counted the FIN (and before a new octet at SND.UNA into a zero
+window was refused). Kept here only to compare. -/
 def oldDataWindowOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
   if keepAliveForm (sndState a p) s then True else
   s.header.flags.rst = false →
@@ -60,7 +62,7 @@ def oldDataWindowOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
       (sentBefore a p y = true ∧ OrigInWindow a p y ∧
         (sendCount a p y = 1 ∨ distance < 2 ^ sndShiftNow a p))
 
-/-- The new rule is the old one and the FIN's. -/
+/-- The new rule implies the old one. -/
 theorem dataWindowOk_old {a : Agreed} {p : List Event} {s : Segment} (h : DataWindowOk a p s) :
     oldDataWindowOk a p s := by
   unfold oldDataWindowOk
@@ -69,7 +71,16 @@ theorem dataWindowOk_old {a : Agreed} {p : List Event} {s : Segment} (h : DataWi
   · trivial
   · rename_i form
     simp only [form] at h
-    exact fun rst => (h rst).1
+    intro rst i hi
+    have hi' := (h rst).1 i hi
+    revert hi'
+    cases peerAckWindow a p with
+    | none => exact id
+    | some v =>
+      obtain ⟨ak, w⟩ := v
+      intro hi'
+      dsimp only at hi' ⊢
+      exact hi'.imp_right (Or.imp_left fun h => ⟨h.1, h.2.1⟩)
 
 /-- **The gap.** Ten octets fill the window and the FIN lies one past it. -/
 theorem old_rule_took_the_fin_past_the_edge :
@@ -115,84 +126,78 @@ theorem fin_again_into_a_shrunk_window :
     OfferedEdgeOk agreed sent (finAlone 1012 1010).seg := by
   decide +kernel
 
-/-! ## The FIN as the probe -/
+/-! ## The FIN waits; the probe is empty -/
 
-/-- The log of the open with a zero window, then the FIN alone at `t`. -/
+/-- The open with a zero window, the application's CLOSE at 12, then the
+empty probe at `t`. -/
 def closes (t : Nat) : List (Entry Unit) :=
   [.sent openSyn ZeroWindow.sendMore, .received ZeroWindow.zeroSynAck ZeroWindow.recvMore,
-   .sent ZeroWindow.openAck ZeroWindow.sendMore, .sent (finAlone t 1001) ZeroWindow.sendMore]
+   .sent ZeroWindow.openAck ZeroWindow.sendMore, .user 12 .close,
+   .sent (ZeroWindow.emptyProbeAt t) ZeroWindow.sendMore]
 
-theorem fin_is_the_probe :
-    DataWindowOk agreed ZeroWindow.opened (finAlone 13 1001).seg ∧
-    OfferedEdgeOk agreed ZeroWindow.opened (finAlone 13 1001).seg ∧
-    isFinProbe agreed ZeroWindow.opened (finAlone 13 1001).seg = true := by
+/-- The first FIN alone at SND.UNA into a zero window fails both window
+rules; the empty segment at SND.UNA - 1 passes them, and with the CLOSE
+waiting it is the probe. -/
+theorem fin_waits_for_the_window :
+    ¬ DataWindowOk agreed ZeroWindow.opened (finAlone 13 1001).seg ∧
+    ¬ OfferedEdgeOk agreed ZeroWindow.opened (finAlone 13 1001).seg ∧
+    DataWindowOk agreed ZeroWindow.opened (ZeroWindow.emptyProbeAt 13).seg ∧
+    OfferedEdgeOk agreed ZeroWindow.opened (ZeroWindow.emptyProbeAt 13).seg ∧
+    isWindowProbe agreed ((closes 13).take 4) (ZeroWindow.emptyProbeAt 13).seg = true := by
   decide +kernel
 
 theorem prefixes_closes (t : Nat) : prefixes (closes t) =
     [([], .sent openSyn ZeroWindow.sendMore),
      ((closes t).take 1, .received ZeroWindow.zeroSynAck ZeroWindow.recvMore),
      ((closes t).take 2, .sent ZeroWindow.openAck ZeroWindow.sendMore),
-     ((closes t).take 3, .sent (finAlone t 1001) ZeroWindow.sendMore)] := rfl
+     ((closes t).take 3, .user 12 .close),
+     ((closes t).take 4, .sent (ZeroWindow.emptyProbeAt t) ZeroWindow.sendMore)] := rfl
 
-/-- The window closed at 10. A FIN 3 ms later is a probe before its time. -/
-theorem fin_at_once_is_early :
-    ¬ ProbeTimingOk EndpointSatisfiable.ecfg agreed (closes 13) ∧
-    ¬ ProbeTimingEffOk EndpointSatisfiable.ecfg agreed (closes 13) := by
-  have hp : isFinProbe agreed (proj ((closes 13).take 3)) (finAlone 13 1001).seg = true := by
-    decide +kernel
-  have hq : ((txs (proj ((closes 13).take 3))).filter fun t => decide (10 ≤ t.t) &&
-      (!t.seg.data.isEmpty || (t.seg.header.flags.fin && !t.seg.header.flags.rst))).map (·.t) = [] := by
-    decide +kernel
-  have hr : (rtoAfter EndpointSatisfiable.ecfg.rto agreed ((closes 13).take 3)).rto = 1000 := by
-    decide +kernel
-  have at3 : ((closes 13).take 3, Entry.sent (finAlone 13 1001) ZeroWindow.sendMore) ∈
+theorem closes_window (t : Nat) :
+    zeroSinceEff agreed (proj ((closes t).take 4)) = some 10 := by
+  show zeroSinceEff agreed (proj ((closes 0).take 4)) = some 10
+  decide +kernel
+
+theorem closes_rto (t : Nat) :
+    (rtoAfter EndpointSatisfiable.ecfg.rto agreed ((closes t).take 4)).rto = 1000 := by
+  show (rtoAfter EndpointSatisfiable.ecfg.rto agreed ((closes 0).take 4)).rto = 1000
+  decide +kernel
+
+/-- The window closed at 10. A probe 3 ms later is before its time. -/
+theorem probe_at_once_is_early : ¬ ProbeTimingOk EndpointSatisfiable.ecfg agreed (closes 13) := by
+  have at4 : ((closes 13).take 4, Entry.sent (ZeroWindow.emptyProbeAt 13) ZeroWindow.sendMore) ∈
       prefixes (closes 13) := by rw [prefixes_closes]; simp
-  constructor
-  · intro h
-    have h3 := h _ at3 (by rw [hp, Bool.or_true]) 10 (by decide +kernel)
-    simp only [hq, List.reverse_nil, hr] at h3
-    exact absurd h3 (by decide +kernel)
-  · intro h
-    have he : maxOfferedEdge agreed (proj ((closes 13).take 3)) = some 1001 := by decide +kernel
-    have h3 := h _ at3 (by rw [hp, Bool.or_true])
-      (by intro e h; cases he.symm.trans h; decide +kernel) 10 (by decide +kernel)
-    simp only [hq, List.reverse_nil, hr] at h3
-    exact absurd h3 (by decide +kernel)
+  intro h
+  have h4 := h _ at4 (by decide +kernel) 10 (closes_window 13)
+  simp only [closes_rto] at h4
+  split at h4
+  · exact absurd h4 (by decide +kernel)
+  all_goals
+    rename_i heq
+    have hl := congrArg List.isEmpty heq
+    simp only [List.isEmpty_cons] at hl
+    exact absurd hl (by decide +kernel)
 
-/-- One retransmission timeout after the window closed the FIN may go. -/
-theorem fin_after_the_timeout :
-    ProbeTimingOk EndpointSatisfiable.ecfg agreed (closes 1010) ∧
-    ProbeTimingEffOk EndpointSatisfiable.ecfg agreed (closes 1010) := by
-  have hq : ((txs (proj ((closes 1010).take 3))).filter fun t => decide (10 ≤ t.t) &&
-      (!t.seg.data.isEmpty || (t.seg.header.flags.fin && !t.seg.header.flags.rst))).map (·.t) = [] := by
-    decide +kernel
-  have hr : (rtoAfter EndpointSatisfiable.ecfg.rto agreed ((closes 1010).take 3)).rto = 1000 := by
-    decide +kernel
-  constructor
-  · intro pe hpe
-    rw [prefixes_closes] at hpe
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hpe
-    rcases hpe with rfl | rfl | rfl | rfl
-    · intro h; exact absurd h (by decide +kernel)
-    · trivial
-    · intro h; exact absurd h (by decide +kernel)
-    · intro _ z hz
-      have hz' : zeroSince agreed (proj ((closes 1010).take 3)) = some 10 := by decide +kernel
-      cases hz'.symm.trans hz
-      simp only [hq, List.reverse_nil, hr]
-      decide +kernel
-  · intro pe hpe
-    rw [prefixes_closes] at hpe
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hpe
-    rcases hpe with rfl | rfl | rfl | rfl
-    · intro h; exact absurd h (by decide +kernel)
-    · trivial
-    · intro h; exact absurd h (by decide +kernel)
-    · intro _ _ z hz
-      have hz' : zeroSinceEff agreed (proj ((closes 1010).take 3)) = some 10 := by decide +kernel
-      cases hz'.symm.trans hz
-      simp only [hq, List.reverse_nil, hr]
-      decide +kernel
+/-- One retransmission timeout after the window closed the probe may go. -/
+theorem probe_after_the_timeout : ProbeTimingOk EndpointSatisfiable.ecfg agreed (closes 1010) := by
+  intro pe hpe
+  rw [prefixes_closes] at hpe
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpe
+  rcases hpe with rfl | rfl | rfl | rfl | rfl
+  · intro h; exact absurd h (by decide +kernel)
+  · trivial
+  · intro h; exact absurd h (by decide +kernel)
+  · trivial
+  · intro _ z hz
+    cases (closes_window 1010).symm.trans hz
+    simp only [closes_rto]
+    split
+    · decide +kernel
+    all_goals
+      rename_i heq
+      have hl := congrArg List.isEmpty heq
+      simp only [List.isEmpty_cons] at hl
+      exact absurd hl (by decide +kernel)
 
 /-! ## A FIN before any window is set -/
 

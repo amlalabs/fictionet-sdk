@@ -23,8 +23,9 @@ theorem wit_valid :
 
 theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by wit_at i h, ?_, fun i t h => by wit_at i h,
+    fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim,
     fun i t y h => by wit_at i h, ?_, fun i t y h => by wit_at i h, ?_,
-    fun i t h => by wit_at i h, fun i t h => by wit_at i h⟩
+    fun i t h => by rcases h with h | h <;> wit_at i h, fun i t h => by wit_at i h⟩
   · intro i x m h ha
     wit_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
@@ -60,7 +61,8 @@ carried out by the FIN. -/
 theorem wit_finished :
     EndpointFinished exWireCfgOf 0 exNet 0 ecfg agreed wit :=
   ⟨wit_valid, wit_proto_finished, wit_noPending, fun _ => .inl (by decide +kernel),
-   fun h => absurd h (by decide), fun i t y h => by wit_at i h, fun i t l r h _ _ => by
+   fun h => absurd h (by decide), fun i t y h => by wit_at i h,
+   fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim, fun i t l r h _ _ => by
      wit_at i h
      all_goals exact .inl ⟨2, openSyn, sendMore, by decide, w2, by decide +kernel⟩⟩
 
@@ -122,7 +124,7 @@ nothing has no SYN and has not ended, so its log is not finished. -/
 theorem open_silent_not_finished :
     ¬EndpointFinished exWireCfgOf 0 exNet 0 ecfg agreed (wit.take 2) := by
   intro h
-  rcases h.2.2.2.2.2.2 0 0 none none rfl (by decide) (by decide +kernel) with ⟨j, x, m, hj, hx, _⟩ | hend
+  rcases h.2.2.2.2.2.2.2 0 0 none none rfl (by decide) (by decide +kernel) with ⟨j, x, m, hj, hx, _⟩ | hend
   · have hlen := (List.getElem?_eq_some_iff.1 hx).1
     simp only [List.length_take, wit_length] at hlen
     obtain rfl : j = 1 := by omega

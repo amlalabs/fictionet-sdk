@@ -85,7 +85,8 @@ theorem recoveryEntered_of_lossEpisode (a : Agreed) (tr : List (Entry Message))
 
 /-- The window bound of `CwndBoundOk` for payload octet `i` of segment `s`
 sent after log `q` under congestion state `c`: within SND.UNA + min(cwnd, rwnd)
-(RFC 5681 §2); the zero-window probe octet at SND.UNA (MUST-36); a
+(RFC 5681 §2); the retransmission of the octet at SND.UNA into a zero window
+(RFC 6298 (5.4)); no new octet goes there, the probe is empty (`isWindowProbe`); a
 retransmission of an originally-in-window octet within cwnd (RFC 7323 §2.4
 rule 4, RFC 9293 §3.8.6 MAY-7); a Limited Transmit octet within cwnd plus
 2*SMSS and rwnd (RFC 3042 §2, RFC 5681 §3.2 step 1), with SACK only when
@@ -99,7 +100,7 @@ def CwndOctetOk (a : Agreed) (q : List (Entry Message)) (s : Segment) (c : Conge
   let rwnd := ((peerAckWindow a p).map (·.2)).getD 0
   let y := s.firstDataSeq + UInt32.ofNat i
   (y - st.una).toNat < min c.cwnd rwnd ∨
-  (rwnd = 0 ∧ (y - st.una).toNat = 0) ∨
+  (rwnd = 0 ∧ (y - st.una).toNat = 0 ∧ sentBefore a p y = true) ∨
   (sentBefore a p y = true ∧ OrigInWindow a p y ∧ (y - st.una).toNat < c.cwnd) ∨
   (limited = true ∧ sentBefore a p y = false ∧ (y - st.una).toNat < c.cwnd + 2 * c.smss ∧
     (y - st.una).toNat < rwnd) ∨

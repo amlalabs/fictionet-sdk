@@ -495,6 +495,8 @@ theorem wit_rttPerRtt : RttPerRttOk agreed wit := by
 
 /-- No two segments `wit` sends occupy a common position. -/
 theorem wit_r1 : R1Ok ecfg agreed wit := by
+  refine ⟨?_, fun _ _ _ _ _ _ _ first _ probe => by
+    rw [isWindowProbe_of_noWindowProbes (by decide +kernel) first] at probe; cases probe⟩
   intro i j x m z n y hij hx hz _ hox _ hoz
   wit_at i hx <;> wit_at j hz
   all_goals obtain ⟨rfl, rfl⟩ := hx
@@ -503,7 +505,9 @@ theorem wit_r1 : R1Ok ecfg agreed wit := by
     exact absurd ⟨y, hox, hoz⟩ (no_occupied _ (fun y => occupies _ y = true) (by decide +kernel))
 
 theorem wit_r2 : R2Ok ecfg agreed wit := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, fun _ _ _ sent probe => (by
+      rw [isWindowProbe_of_noWindowProbes (by decide +kernel) sent] at probe; cases probe),
+    fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩
   · intro j z n hz _ y _ hout
     wit_at j hz
     all_goals obtain ⟨rfl, rfl⟩ := hz
@@ -724,7 +728,7 @@ theorem wit_synRequiresOpen : SynRequiresOpenOk agreed wit := by
   wit_prefix_rule
 
 theorem wit_userTimeout : UserTimeoutOk agreed wit := by
-  refine ⟨fun i t h => by wit_at i h, fun i t h => by wit_at i h⟩
+  refine ⟨fun i t h => by rcases h with h | h <;> wit_at i h, fun i t h => by wit_at i h⟩
 
 theorem wit_reportSound : ReportSoundOk ecfg agreed wit := by
   intro i t r h

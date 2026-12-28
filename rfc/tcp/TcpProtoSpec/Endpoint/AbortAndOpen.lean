@@ -140,8 +140,8 @@ def AbortCloseOk (net : Network) (lcfg : LocalConfig) (a : Agreed) (tr : List (E
         earliestOutstanding a p = none ∧
         (keepAliveNow cfg q).1 = true ∧
         userTimeoutNow q = none ∧
-        2 ≤ keepAlivesUnanswered a p ∧
-        (∀ tk, lastKeepAliveTime a p = some tk →
+        2 ≤ keepAlivesUnanswered a q ∧
+        (∀ tk, lastKeepAliveTime a q = some tk →
           (tk : Rat) + (rtoAfter cfg.rto a q).rto ≤ (te : Rat)) ∧
         ∃ k x m, j < k ∧ k < i ∧ inResponse tr j k = true ∧ tr[k]? = some (.sent x m) ∧
           x.seg.header.flags.rst = true ∧ x.seg.header.flags.ack = false ∧

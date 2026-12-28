@@ -606,7 +606,8 @@ def SndState.init : SndState := { iss := none, nxt := 0, una := 0, wnd := none, 
 /-- RFC 9293 §3.8.4: a keep-alive probes the preceding sequence position
     with zero or one garbage octet (never SYN, FIN, RST, or URG). It cannot
     extend or rewrite the stream. Idle scheduling is `KeepAliveOk`
-    (`TcpProtoSpec.Endpoint`). -/
+    (`TcpProtoSpec.Endpoint`). A window probe (`isWindowProbe`) has the same
+    form. -/
 def keepAliveForm (st : SndState) (s : Segment) : Bool :=
   st.synAcked && st.una == st.nxt && s.header.flags.ack &&
     !s.header.flags.syn && !s.header.flags.fin && !s.header.flags.rst && !s.header.flags.urg &&

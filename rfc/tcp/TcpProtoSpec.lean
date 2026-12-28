@@ -39,8 +39,8 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.8.5 | Support urgency, including arbitrarily long urgent sequences | `Segment.urgentPointer?`, `SendRules` |
 | 9293 §3.8.5 | Point urgency past the last urgent octet | `Segment.urgentPointer?`, `SendRules` |
 | 9293 §3.8.6 | Tolerate a retracted send window | `DataWindowOk` |
-| 9293 §§3.8, 3.8.6 | Send no octet past the highest right edge the peer offered | `OfferedEdgeOk`, `maxOfferedEdge`, `effectiveWindow`, `isEffProbe` |
-| 9293 §3.8.6.1 | Support zero-window probes, one octet at SND.UNA | `isProbe`, `DataWindowOk` |
+| 9293 §§3.8, 3.8.6 | Send no octet past the highest right edge the peer offered | `OfferedEdgeOk`, `maxOfferedEdge`, `effectiveWindow` |
+| 9293 §3.8.6.1 | Probe a closed window, with an empty segment at SND.UNA - 1 (`DEVIATIONS.md`) | `ZeroWindowProbed`, `isWindowProbe` |
 | 9293 §3.8.6.3 | Acknowledge within the half-second limit | `AckDeadlinesOk`, `ackDelayMs` |
 | 5681 §4.2 | At most one ACK for each arriving segment, window updates apart | `AckCountOk`, `bareAck`, `windowUpdate` |
 | 9293 §3.9.2.3 | Silently discard a SYN addressed to a broadcast or multicast address, or from an invalid source | `discardsSyn`, `RecvOk`, `ClosedOk`, `ListenOk` |

@@ -266,6 +266,8 @@ theorem cookieWit_rttPerRtt : RttPerRttOkWith true peerAgreed cookieWit := by
     | exact absurd hex (no_occupied _ _ (by decide +kernel))
 
 theorem cookieWit_r1 : R1Ok ecfg peerAgreed cookieWit := by
+  refine ⟨?_, fun _ _ _ _ _ _ _ first _ probe => by
+    rw [isWindowProbe_of_noWindowProbes (by decide +kernel) first] at probe; cases probe⟩
   intro i j x m z n y hij hx hz _ hox _ hoz
   cookie_at i hx <;> cookie_at j hz
   all_goals obtain ⟨rfl, rfl⟩ := hx
@@ -274,7 +276,9 @@ theorem cookieWit_r1 : R1Ok ecfg peerAgreed cookieWit := by
     exact absurd ⟨y, hox, hoz⟩ (no_occupied _ (fun y => occupies _ y = true) (by decide +kernel))
 
 theorem cookieWit_r2 : R2Ok ecfg peerAgreed cookieWit := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, fun _ _ _ sent probe => (by
+      rw [isWindowProbe_of_noWindowProbes (by decide +kernel) sent] at probe; cases probe),
+    fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim⟩
   · intro j z n hz _ y _ hout
     cookie_at j hz
     all_goals obtain ⟨rfl, rfl⟩ := hz
@@ -489,7 +493,7 @@ theorem cookieWit_synRequiresOpen : SynRequiresOpenOk peerAgreed cookieWit := by
   cookie_rule
 
 theorem cookieWit_userTimeout : UserTimeoutOk peerAgreed cookieWit := by
-  refine ⟨fun i t h => by cookie_at i h, fun i t h => by cookie_at i h⟩
+  refine ⟨fun i t h => by rcases h with h | h <;> cookie_at i h, fun i t h => by cookie_at i h⟩
 
 theorem cookieWit_reportSound : ReportSoundOk ecfg peerAgreed cookieWit := by
   intro i t r h
@@ -619,8 +623,9 @@ is not refused for the missing sample of the rebuilt <SYN,ACK>. -/
 theorem cookieWit_noPending :
     NoPendingEndpointObligations ecfg peerAgreed cookieWit false true := by
   refine ⟨?_, ?_, ?_, fun i t e h => by cookie_at i h, ?_, fun i t h => by cookie_at i h,
+    fun _ _ expired => (noProbeExpired_absurd (by decide +kernel) expired).elim,
     fun i t y h => by cookie_at i h, ?_, fun i t y h => by cookie_at i h, cookieWit_pendingRtt,
-    fun i t h => by cookie_at i h, fun i t h => by cookie_at i h⟩
+    fun i t h => by rcases h with h | h <;> cookie_at i h, fun i t h => by cookie_at i h⟩
   · intro i x m h ha
     cookie_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
