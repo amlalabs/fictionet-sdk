@@ -2,7 +2,7 @@
 module
 public import FictionetLayerUdp.Groups.Udp_refuse
 import all FictionetLayerUdp.Groups.Udp_refuse
-public import FictionetLayerUdpCounted.Queue_pop
+public import FictionetLayerUdpCounted.Socket_drop_send
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,12 +31,12 @@ def Udp.refuse
   | none => let t := row_mut_back none
             _root_.Counted.C.pure { self with rows := t }
   | some s =>
-    let q ←
-      Queue.pop memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+    let s1 ←
+      Socket.drop_send memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
         memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
         memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-        memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx
-    let t := row_mut_back (some { s with wait_v6 := WaitV6.None, tx := q })
+        memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s s.waiting
+    let t := row_mut_back (some s1)
     _root_.Counted.C.pure { self with rows := t }
 
 theorem Udp.refuse.up
@@ -46,7 +46,7 @@ theorem Udp.refuse.up
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («at» : Std.Usize)  :
     Up (fictionet_layer_udp.Udp.refuse memoryMemoryInst self «at») (Udp.refuse memoryMemoryInst self «at») := by
-  have := @fictionet_layer_udp.Counted.Queue.pop.up
+  have := @fictionet_layer_udp.Counted.Socket.drop_send.up
   unfold fictionet_layer_udp.Udp.refuse Udp.refuse
   count_walk
 
@@ -57,7 +57,7 @@ theorem Udp.refuse.down
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («at» : Std.Usize)  :
     Down (fictionet_layer_udp.Udp.refuse memoryMemoryInst self «at») (Udp.refuse memoryMemoryInst self «at») := by
-  have := @fictionet_layer_udp.Counted.Queue.pop.down
+  have := @fictionet_layer_udp.Counted.Socket.drop_send.down
   unfold fictionet_layer_udp.Udp.refuse Udp.refuse
   count_walk
 
@@ -71,5 +71,3 @@ theorem Udp.refuse.erase
   Erases.of (Udp.refuse.up memoryMemoryInst self «at») (Udp.refuse.down memoryMemoryInst self «at»)
 
 end fictionet_layer_udp.Counted
-
-counted_cost fictionet_layer_udp.Counted.Udp.refuse

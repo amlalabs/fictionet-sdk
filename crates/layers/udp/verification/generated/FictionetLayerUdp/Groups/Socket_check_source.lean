@@ -3,10 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.memory_AddressList
 public import FictionetLayerUdp.Groups.check
 public import FictionetLayerUdp.Groups.Queue_check_sources_loop
-public import FictionetLayerUdp.Groups.WaitV6
+public import FictionetLayerUdp.Groups.Socket
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

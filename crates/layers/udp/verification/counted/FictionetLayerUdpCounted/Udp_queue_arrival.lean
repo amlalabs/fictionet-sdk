@@ -58,7 +58,8 @@ def Udp.queue_arrival
           port := source_port,
           offset := 0#usize,
           len := 0#usize,
-          entry := (Entry.Datagram specific1 c i)
+          entry := (Entry.Datagram specific1 c i),
+          wait_v6 := WaitV6.None
         } options s1
     let t := row_mut_back (some { s with rx := q })
     _root_.Counted.C.pure { self with rows := t }

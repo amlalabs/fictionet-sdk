@@ -2,9 +2,7 @@
 //! them, made the same way whether the memory is owned or lent.
 
 use fictionet_layer_tcp::Tcp;
-use fictionet_layer_udp::{
-    Bootstrap, HostConfig, Queue, Socket as UdpSocketRow, SourceCheck, Udp, WaitV6,
-};
+use fictionet_layer_udp::{Bootstrap, HostConfig, Queue, Socket as UdpSocketRow, SourceCheck, Udp};
 use fictionet_stack::sockets::{Capacities, SocketConfig, SocketSet, TcpMemory, UdpMemory};
 
 use fictionet_core::{CookieKey, IsnKey, UdpPortSource};
@@ -81,8 +79,7 @@ pub fn set_of<TM: TcpMemory, UM: UdpMemory>(
 pub const fn unbound<M, P>(rx: Queue<M, P>, tx: Queue<M, P>) -> UdpSocketRow<M, P> {
     UdpSocketRow {
         port: 0,
-        deferred: false,
-        wait_v6: WaitV6::None,
+        waiting: 0,
         address: None,
         checked4: SourceCheck::Unchecked,
         checked6: SourceCheck::Unchecked,

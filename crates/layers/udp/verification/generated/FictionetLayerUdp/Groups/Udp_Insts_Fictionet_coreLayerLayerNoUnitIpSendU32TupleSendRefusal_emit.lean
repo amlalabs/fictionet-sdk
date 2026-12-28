@@ -9,10 +9,9 @@ public import FictionetProtoUdp.Groups.datagram_begin
 public import FictionetProtoUdp.Groups.datagram_seal
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.Queue_front
-public import FictionetLayerUdp.Groups.Queue_front_data
-public import FictionetLayerUdp.Groups.Queue_pop_front
-public import FictionetLayerUdp.Groups.WaitV6
+public import FictionetLayerUdp.Groups.Queue_data
+public import FictionetLayerUdp.Groups.Queue_at
+public import FictionetLayerUdp.Groups.Queue_remove
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.resolved
@@ -58,10 +57,11 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
     ok ({ self with rows := t, chosen := core.num.Usize.MAX }, out)
   | some s =>
     let o1 ←
-      Queue.front memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+      Queue.at memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
         memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
         memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-        memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx
+        memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx 
+        s.waiting
     match o1 with
     | none =>
       let t := row_mut_back o
@@ -74,38 +74,34 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
         let t := row_mut_back o
         ok ({ self with rows := t, chosen := core.num.Usize.MAX }, out)
       else
-        let port ←
+        let (e, port) ←
           match m.entry with
-          | Entry.Outbound source_port _ _ _ _ => ok source_port
-          | Entry.Datagram _ _ _ => ok s.port
+          | Entry.Outbound source_port _ _ _ _ => ok (m.entry, source_port)
+          | Entry.Datagram _ _ _ => ok (m.entry, s.port)
         let «local» ←
           if boots
           then ok m.local
           else resolved m.local self.source4 self.source6
         let data ←
-          Queue.front_data
-            memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+          Queue.data memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
-            s.tx
-        let (wv, addresses) ←
+            s.tx { m with entry := e }
+        let addresses ←
           match «local» with
           | fictionet_core.addresses.Address.V4 source =>
-            do
-            let o2 ←
-              match m.remote with
-              | fictionet_core.addresses.Address.V4 destination =>
-                ok (some (fictionet_proto_udp.datagram.Addresses.V4 source
-                  destination))
-              | fictionet_core.addresses.Address.V6 _ => ok none
-            ok (s.wait_v6, o2)
+            match m.remote with
+            | fictionet_core.addresses.Address.V4 destination =>
+              ok (some (fictionet_proto_udp.datagram.Addresses.V4 source
+                destination))
+            | fictionet_core.addresses.Address.V6 _ => ok none
           | fictionet_core.addresses.Address.V6 source =>
             match m.remote with
-            | fictionet_core.addresses.Address.V4 _ => ok (s.wait_v6, none)
+            | fictionet_core.addresses.Address.V4 _ => ok none
             | fictionet_core.addresses.Address.V6 destination =>
-              ok (WaitV6.None, some (fictionet_proto_udp.datagram.Addresses.V6
-                source destination))
+              ok (some (fictionet_proto_udp.datagram.Addresses.V6 source
+                destination))
         let out1 ←
           match addresses with
           | none =>
@@ -132,14 +128,13 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
             fictionet_proto_udp.datagram.seal port m.port i1
               fictionet_proto_udp.datagram.Checksum.Computed sum1 out2
         let q ←
-          Queue.pop_front
-            memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+          Queue.remove memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
-            s.tx
+            s.tx s.waiting
         let i1 ← self.chosen + 1#usize
-        let t := row_mut_back (some { s with wait_v6 := wv, tx := q })
+        let t := row_mut_back (some { s with tx := q })
         ok ({ self with rows := t, turn := i1, chosen := core.num.Usize.MAX },
           out1)
 

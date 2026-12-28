@@ -9,7 +9,7 @@ public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.unspecified_source
 public import FictionetLayerUdp.Groups.Udp_next_sender_loop
-public import FictionetLayerUdp.Groups.Udp_next_sender_maybe_deferred
+public import FictionetLayerUdp.Groups.Udp_retry_at
 public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
 public import FictionetLayerUdp.Groups.Udp_sendable_unspecified
@@ -49,21 +49,13 @@ def
   := do
   match self.send_error with
   | none =>
-    let (self1, «at») ←
-      if self.deferred_at = core.num.U64.MAX
-      then do
-           let at1 ← Udp.next_sender memoryMemoryInst self
-           ok (self, at1)
-      else
-        do
-        let (at1, self2) ←
-          Udp.next_sender_maybe_deferred memoryMemoryInst self now
-        ok (self2, at1)
-    match «at» with
+    let self1 ← Udp.retry_at memoryMemoryInst self now
+    let o ← Udp.next_sender memoryMemoryInst self1
+    match o with
     | none => ok (fictionet_core.layer.Pulled.Nothing, self1)
-    | some at1 =>
-      let o ← Udp.first memoryMemoryInst self1 at1
-      match o with
+    | some «at» =>
+      let o1 ← Udp.first memoryMemoryInst self1 «at»
+      match o1 with
       | none => ok (fictionet_core.layer.Pulled.Nothing, self1)
       | some m =>
         let b ← unspecified_source memoryMemoryInst m self1.bootstrap
@@ -73,7 +65,7 @@ def
           else Udp.sendable memoryMemoryInst self1 m
         if sendable
         then ok (fictionet_core.layer.Pulled.Nothing, self1)
-        else Udp.unsendable memoryMemoryInst self1 at1
+        else Udp.unsendable memoryMemoryInst self1 «at»
   | some why =>
     let self1 ←
       Udp.queue_failed_v6 memoryMemoryInst { self with send_error := none }

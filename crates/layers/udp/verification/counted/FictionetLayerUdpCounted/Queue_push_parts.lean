@@ -4,7 +4,7 @@ public import FictionetLayerUdp.Groups.Queue_push_parts
 import all FictionetLayerUdp.Groups.Queue_push_parts
 public import FictionetLayerUdpCounted.Queue_place
 public import FictionetLayerUdpCounted.Queue_put
-public import FictionetLayerUdpCounted.Queue_wrap_runs_loop
+public import FictionetLayerUdpCounted.Queue_wrap_runs
 public import FictionetLayerUdpCounted.total
 public import FictionetLayerUdpCounted.wrap_slot
 public import CoreProofs.Lemmas.CountedBound

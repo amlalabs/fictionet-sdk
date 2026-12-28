@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.wrap_slot
 public section

@@ -37,10 +37,24 @@ def Udp.deferred_chosen
         { self with rows := t, chosen := core.num.Usize.MAX, deferred_at := now
         }
     | some s =>
-      let t := row_mut_back (some { s with deferred := true })
-      _root_.Counted.C.pure
-        { self with rows := t, chosen := core.num.Usize.MAX, deferred_at := now
-        }
+      if s.waiting < s.tx.len
+      then
+        let i ← _root_.Counted.lift (s.waiting + 1#usize)
+        let t := row_mut_back (some { s with waiting := i })
+        _root_.Counted.C.pure
+          {
+            self
+              with
+              rows := t, chosen := core.num.Usize.MAX, deferred_at := now
+          }
+      else
+        let t := row_mut_back o
+        _root_.Counted.C.pure
+          {
+            self
+              with
+              rows := t, chosen := core.num.Usize.MAX, deferred_at := now
+          }
   else _root_.Counted.C.pure { self with chosen := core.num.Usize.MAX }
 
 theorem Udp.deferred_chosen.up

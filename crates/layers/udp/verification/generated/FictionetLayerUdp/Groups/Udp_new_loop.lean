@@ -5,7 +5,6 @@ public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
 public import FictionetLayerUdp.Groups.MIN_RECEIVE_BUFFER
 public import FictionetLayerUdp.Groups.Queue_clear
-public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.Socket_close
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.memory_Config
@@ -64,8 +63,7 @@ def Udp.new_loop
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
             row1.tx
-        ok (row_mut_back (some
-          { row1 with deferred := false, wait_v6 := WaitV6.None, tx := q }))
+        ok (row_mut_back (some { row1 with waiting := 0#usize, tx := q }))
     let at1 ← «at» + 1#usize
     Udp.new_loop memoryMemoryInst count rows1 at1
   else ok rows

@@ -149,6 +149,17 @@ pub enum Entry {
     },
 }
 
+/// The IPv6 neighbour resolution of a queued datagram.
+#[derive(Clone, Copy, Debug)]
+pub enum WaitV6 {
+    /// The datagram has no outstanding neighbour resolution.
+    None,
+    /// The datagram waits for the address resolution of this next hop.
+    Resolving(u128),
+    /// Resolution failed and a SEND result is owed to the socket.
+    Failed,
+}
+
 /// One entry in a queue: the other end, and where its octets lie.
 #[derive(Copy, Debug)]
 #[repr(C)]
@@ -167,6 +178,8 @@ pub struct Meta {
     pub len: usize,
     /// What it holds.
     pub entry: Entry,
+    /// The resolution a datagram to send waits for.
+    pub wait_v6: WaitV6,
 }
 
 impl Meta {
@@ -184,6 +197,7 @@ impl Meta {
             df_mode: DfMode::Want,
             source: SourceCheck::Unchecked,
         },
+        wait_v6: WaitV6::None,
     };
 
     /// The octets of IP options in front of its data.
@@ -283,30 +297,48 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         if gap == 0 {
             return;
         }
-        self.move_octets(gap);
-        let entries = self.meta.as_ref().len();
-        let mut seen = 0;
-        while seen < self.len {
-            let slot = wrap_slot(self.start + seen, entries);
-            let offset = self.meta.as_ref()[slot].offset;
-            self.meta.as_mut()[slot].offset = offset + gap;
-            seen += 1;
-        }
+        let head = self.meta.as_ref()[self.start].offset;
+        self.move_up(head, self.tail, gap);
+        self.rebase(0, head, head + gap);
         self.tail += gap;
     }
 
-    /// Moves the octets from the oldest run to the tail `gap` further on.
-    fn move_octets(&mut self, gap: usize) {
-        let head = self.meta.as_ref()[self.start].offset;
+    /// The octets of the entries from the one with `first` older ones on have
+    /// moved, as one run, from `from` to `to`: corrects where they lie.
+    fn rebase(&mut self, first: usize, from: usize, to: usize) {
+        let entries = self.meta.as_ref().len();
+        let mut seen = first;
+        while seen < self.len {
+            let slot = wrap_slot(self.start + seen, entries);
+            let offset = self.meta.as_ref()[slot].offset;
+            self.meta.as_mut()[slot].offset = offset + to - from;
+            seen += 1;
+        }
+    }
+
+    /// Moves the octets from `from` to `end` `gap` further on.
+    fn move_up(&mut self, from: usize, end: usize, gap: usize) {
         // From the last octet to the first, at most `gap` at a time: no
         // octet is written before it has moved.
-        let mut end = self.tail;
-        while end > head {
-            let left = end - head;
+        let mut end = end;
+        while end > from {
+            let left = end - from;
             let n = if left < gap { left } else { gap };
-            let (from, to) = self.payload.as_mut().split_at_mut(end);
-            to[gap - n..gap].copy_from_slice(&from[end - n..]);
+            let (low, high) = self.payload.as_mut().split_at_mut(end);
+            high[gap - n..gap].copy_from_slice(&low[end - n..]);
             end -= n;
+        }
+    }
+
+    /// Moves the octets from `from` to `end` back by `gap`.
+    fn move_down(&mut self, from: usize, end: usize, gap: usize) {
+        let mut from = from;
+        while from < end {
+            let left = end - from;
+            let n = if left < gap { left } else { gap };
+            let (low, high) = self.payload.as_mut().split_at_mut(from);
+            low[from - gap..from - gap + n].copy_from_slice(&high[..n]);
+            from += n;
         }
     }
 
@@ -354,6 +386,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
             offset: at,
             len,
             entry,
+            wait_v6: WaitV6::None,
         };
         self.len += 1;
         self.tail = at + len;
@@ -465,6 +498,17 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         Some(&self.meta.as_ref()[self.start])
     }
 
+    /// The entry of the datagram with `before` older ones.
+    #[inline]
+    #[must_use]
+    pub fn at(&self, before: usize) -> Option<&Meta> {
+        if before >= self.len {
+            return None;
+        }
+        let entries = self.meta.as_ref().len();
+        Some(&self.meta.as_ref()[wrap_slot(self.start + before, entries)])
+    }
+
     /// The first datagram's data: its run past any IP options.
     #[inline]
     #[must_use]
@@ -509,6 +553,99 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         } else {
             let entries = self.meta.as_ref().len();
             self.start = wrap_slot(self.start + 1, entries);
+        }
+    }
+
+    /// Sets the resolution the datagram with `before` older ones waits for.
+    fn set_wait(&mut self, before: usize, wait: WaitV6) {
+        if before < self.len {
+            let entries = self.meta.as_ref().len();
+            self.meta.as_mut()[wrap_slot(self.start + before, entries)].wait_v6 = wait;
+        }
+    }
+
+    /// Marks every datagram that waits for the resolution of `hop` as failed.
+    fn fail_v6(&mut self, hop: u128) {
+        let entries = self.meta.as_ref().len();
+        let mut seen = 0;
+        while seen < self.len {
+            let slot = wrap_slot(self.start + seen, entries);
+            let m = self.meta.as_ref()[slot];
+            if let WaitV6::Resolving(waiting) = m.wait_v6
+                && waiting == hop
+            {
+                self.meta.as_mut()[slot].wait_v6 = WaitV6::Failed;
+            }
+            seen += 1;
+        }
+    }
+
+    /// How many datagrams are older than the oldest whose lookup failed.
+    fn failed_v6(&self) -> Option<usize> {
+        let mut before = 0;
+        while let Some(m) = self.at(before) {
+            if matches!(m.wait_v6, WaitV6::Failed) {
+                return Some(before);
+            }
+            before += 1;
+        }
+        None
+    }
+
+    /// Drops the datagram with `before` older ones, which keep their order.
+    #[inline]
+    pub fn remove(&mut self, before: usize) {
+        if before >= self.len {
+            return;
+        }
+        if before > 0 {
+            self.close_run(before);
+        }
+        self.pop_front();
+    }
+
+    /// Closes the run of the datagram with `before` older ones, so that no
+    /// octets lie free between two runs, and moves the older entries over
+    /// its entry: the first place is the one left over.
+    #[cold]
+    #[inline(never)]
+    fn close_run(&mut self, before: usize) {
+        let entries = self.meta.as_ref().len();
+        let head = self.meta.as_ref()[self.start].offset;
+        let gone = self.meta.as_ref()[wrap_slot(self.start + before, entries)];
+        let gap = if before + 1 == self.len {
+            // The newest one: the octets after the run before it are free.
+            let newest = self.meta.as_ref()[wrap_slot(self.start + before - 1, entries)];
+            self.tail = newest.offset + newest.len;
+            0
+        } else if gone.len == 0 {
+            0
+        } else if gone.offset >= head {
+            self.move_up(head, gone.offset, gone.len);
+            gone.len
+        } else {
+            // The queue has wrapped between the two: the newer runs move.
+            let next = gone.offset + gone.len;
+            self.move_down(next, self.tail, gone.len);
+            self.rebase(before + 1, next, gone.offset);
+            self.tail -= gone.len;
+            0
+        };
+        self.move_entries(before, gap);
+    }
+
+    /// Moves the `count` oldest entries one place on, over the one after
+    /// them; their runs lie `gap` octets further on.
+    fn move_entries(&mut self, count: usize, gap: usize) {
+        let entries = self.meta.as_ref().len();
+        let mut to = count;
+        while to > 0 {
+            let m = self.meta.as_ref()[wrap_slot(self.start + to - 1, entries)];
+            self.meta.as_mut()[wrap_slot(self.start + to, entries)] = Meta {
+                offset: m.offset + gap,
+                ..m
+            };
+            to -= 1;
         }
     }
 
@@ -691,28 +828,16 @@ pub enum BootstrapRefusal {
     NotHere,
 }
 
-/// IPv6 neighbour resolution for the datagram at the head of a send queue.
-#[derive(Clone, Copy)]
-pub enum WaitV6 {
-    /// The datagram has no outstanding neighbour resolution.
-    None,
-    /// The datagram waits for the address resolution of this next hop.
-    Resolving(u128),
-    /// Resolution failed and a SEND result is owed to the socket.
-    Failed,
-}
-
 /// One socket: the port it is bound to (zero for none), the local address
 /// it is bound to (`None` for every one), and its two queues.
 pub struct Socket<M, P> {
     /// The local port; zero when not bound.
     pub port: u16,
-    /// Whether outbound sends on this socket are deferred by the layer below
-    /// (e.g. waiting for ARP/ND resolution) until time advances or
-    /// `Layer::unblocked` fires.
-    pub deferred: bool,
-    /// Resolution status of the first datagram queued to send.
-    pub wait_v6: WaitV6,
+    /// How many of the oldest datagrams to send wait for the layer below
+    /// (for an ARP or ND resolution) until time advances or
+    /// `Layer::unblocked` fires; the one behind them is sent next. A sender
+    /// keeps a queue "for each neighbor" (RFC 4861 section 7.2.2).
+    pub waiting: usize,
     /// The local address it takes datagrams for, or every one.
     pub address: Option<Address>,
     /// Whether a datagram this socket sends to an IPv4 destination from its
@@ -737,8 +862,7 @@ impl<M: Clone, P: Clone> Clone for Socket<M, P> {
     fn clone(&self) -> Self {
         Self {
             port: self.port,
-            deferred: self.deferred,
-            wait_v6: self.wait_v6,
+            waiting: self.waiting,
             address: self.address,
             checked4: self.checked4,
             checked6: self.checked6,
@@ -780,6 +904,15 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
         self.remote = req.remote;
         self.bootstrap = Bootstrap::Off;
         BindOutcome::Bound(self.receive_port())
+    }
+
+    /// Drops the datagram to send with `before` older ones.
+    #[inline]
+    fn drop_send(&mut self, before: usize) {
+        self.tx.remove(before);
+        if before < self.waiting {
+            self.waiting -= 1;
+        }
     }
 
     /// Checks the bound local address (the interface's of each family when
@@ -1020,8 +1153,8 @@ pub struct Udp<M: Memory> {
     /// Number of ephemeral port selections performed so far: the keystream
     /// block the next one reads.
     pub ephemeral_binds: u64,
-    /// Timestamp at which one or more socket rows were deferred by the layer
-    /// below, or `u64::MAX` when no socket row is deferred.
+    /// When the layer below last had a datagram wait (`Socket::waiting`), or
+    /// `u64::MAX` when none does.
     pub deferred_at: u64,
     /// The bootstrap permission captured when this layer was built.
     pub bootstrap: BootstrapMode<M>,
@@ -1101,8 +1234,7 @@ impl<M: Memory> Udp<M> {
             if let Some(row) = rows.row_mut(at) {
                 row.close();
                 row.tx.clear();
-                row.wait_v6 = WaitV6::None;
-                row.deferred = false;
+                row.waiting = 0;
             }
             at += 1;
         }
@@ -1734,6 +1866,7 @@ impl<M: Memory> Udp<M> {
             offset: 0,
             len: 0,
             entry,
+            wait_v6: WaitV6::None,
         };
         if let Some(s) = self.rows.row_mut(at) {
             let _ = s.rx.push_parts(m, options, &octets[HEADER..]);
@@ -1876,7 +2009,8 @@ impl<M: Memory> Udp<M> {
         }
     }
 
-    /// The next socket with a datagram to send, from `turn` on.
+    /// The next socket with a datagram to send that does not wait, from
+    /// `turn` on.
     #[inline]
     fn next_sender(&self) -> Option<usize> {
         let count = self.rows.count();
@@ -1884,7 +2018,7 @@ impl<M: Memory> Udp<M> {
         let mut seen = 0;
         while seen < count {
             if let Some(s) = self.rows.row(at)
-                && s.tx.len > 0
+                && s.tx.len > s.waiting
             {
                 return Some(at);
             }
@@ -1908,52 +2042,23 @@ impl<M: Memory> Udp<M> {
         let mut at = 0;
         while at < count {
             if let Some(s) = self.rows.row_mut(at) {
-                s.deferred = false;
+                s.waiting = 0;
             }
             at += 1;
         }
     }
 
-    /// Cold path of [`next_sender`](Self::next_sender) while at least one
-    /// socket row is deferred at the current instant: skips deferred rows so
-    /// other sockets can still send.
-    #[cold]
-    #[inline(never)]
-    fn next_sender_deferred(&self) -> Option<usize> {
-        let count = self.rows.count();
-        let mut at = if self.turn < count { self.turn } else { 0 };
-        let mut seen = 0;
-        while seen < count {
-            if let Some(s) = self.rows.row(at)
-                && (s.tx.len > 0)
-                && !s.deferred
-            {
-                return Some(at);
-            }
-            seen += 1;
-            at += 1;
-            if at == count {
-                at = 0;
-            }
-        }
-        None
-    }
-
-    /// Cold path of sender selection when `self.deferred_at != u64::MAX`:
-    /// clears deferrals once time moves past `deferred_at`, otherwise scans
-    /// non-deferred rows.
-    #[cold]
-    #[inline(never)]
-    fn next_sender_maybe_deferred(&mut self, now: u64) -> Option<usize> {
-        if now != self.deferred_at {
+    /// Lets every datagram that waited be sent again once time has moved
+    /// past `deferred_at`.
+    #[inline]
+    fn retry_at(&mut self, now: u64) {
+        if (self.deferred_at != u64::MAX) && (now != self.deferred_at) {
             self.clear_deferred();
-            return self.next_sender();
         }
-        self.next_sender_deferred()
     }
 
-    /// Marks the socket `prepare` chose as deferred at `now` until time
-    /// advances or `Layer::unblocked` fires. Other sockets can still send;
+    /// Has the datagram `prepare` chose wait at `now` until time advances or
+    /// `Layer::unblocked` fires. Every other datagram can still be sent;
     /// `turn` stays, so that the sockets that waited longest go first when
     /// what they wait for is there for only some of them.
     #[cold]
@@ -1963,46 +2068,44 @@ impl<M: Memory> Udp<M> {
         self.chosen = usize::MAX;
         let count = self.rows.count();
         if (at < count) & (now < u64::MAX) {
-            if let Some(s) = self.rows.row_mut(at) {
-                s.deferred = true;
-            }
             self.deferred_at = now;
+            if let Some(s) = self.rows.row_mut(at)
+                && s.waiting < s.tx.len
+            {
+                s.waiting += 1;
+            }
         }
     }
 
-    /// Cold path of [`Layer::wake`] while at least one row is deferred:
-    /// returns `0` if any non-deferred socket has a queued datagram,
-    /// `u64::MAX - 1` if only deferred sockets have queued datagrams (so
-    /// `Chain::wake` takes the lower layer's own resolution retry deadline
-    /// while standalone `Udp` stays non-quiescent), and `u64::MAX` if all
-    /// send queues are empty.
+    /// [`Layer::wake`] when no datagram can be sent now: `u64::MAX - 1`
+    /// while some wait (so `Chain::wake` takes the lower layer's own
+    /// resolution retry deadline while standalone `Udp` stays
+    /// non-quiescent), and `u64::MAX` if all send queues are empty.
     #[cold]
     #[inline(never)]
-    fn wake_deferred(&self) -> u64 {
+    fn wake_waiting(&self) -> u64 {
         let count = self.rows.count();
-        let mut any_deferred = false;
         let mut at = 0;
         while at < count {
             if let Some(s) = self.rows.row(at)
                 && s.tx.len > 0
             {
-                if !s.deferred {
-                    return 0;
-                }
-                any_deferred = true;
+                return u64::MAX - 1;
             }
             at += 1;
         }
-        if any_deferred { u64::MAX - 1 } else { u64::MAX }
+        u64::MAX
     }
 
-    /// The entry of the first datagram queued on the socket at `at`.
+    /// The entry of the datagram the socket at `at` sends next: the first
+    /// that does not wait.
     #[inline]
-    fn first(&self, at: usize) -> Option<&Meta> {
+    #[must_use]
+    pub fn first(&self, at: usize) -> Option<&Meta> {
         let Some(s) = self.rows.row(at) else {
             return None;
         };
-        s.tx.front()
+        s.tx.at(s.waiting)
     }
 
     /// The same datagram's entry, copied out of the queue.
@@ -2106,7 +2209,7 @@ impl<M: Memory> Udp<M> {
             && self.find_acquiring(port).is_some()
     }
 
-    /// Whether the datagram first on the socket at `at` goes from the
+    /// Whether the datagram the socket at `at` sends next goes from the
     /// unspecified address (`boots`).
     #[allow(clippy::inline_always, reason = "read on every datagram emit writes")]
     #[cfg_attr(not(feature = "small"), inline(always))]
@@ -2141,7 +2244,7 @@ impl<M: Memory> Udp<M> {
             & fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
     }
 
-    /// The datagram first on the socket at `at`, which UDP may not send as
+    /// The datagram next on the socket at `at`, which UDP may not send as
     /// it stands: when its source is one of the host's addresses and it
     /// fits, it goes at the next `prepare`; otherwise it is dropped and
     /// refused. A fitting datagram reports `SourceNotLocal` when the host
@@ -2149,7 +2252,7 @@ impl<M: Memory> Udp<M> {
     /// left its source to an interface with no address of its family, or
     /// when its bootstrap permission ended; one that does not fit reports
     /// `DoesNotFit`. The socket's sources are checked again
-    /// (`Socket::check_source`), the first datagram's among them, so the
+    /// (`Socket::check_source`), this datagram's among them, so the
     /// next send from a checked one never looks it up.
     #[cold]
     #[inline(never)]
@@ -2189,13 +2292,12 @@ impl<M: Memory> Udp<M> {
         }
     }
 
-    /// Drops the first datagram queued on the socket at `at`.
+    /// Drops the datagram the socket at `at` sends next.
     #[cold]
     #[inline(never)]
     fn refuse(&mut self, at: usize) {
         if let Some(s) = self.rows.row_mut(at) {
-            s.tx.pop();
-            s.wait_v6 = WaitV6::None;
+            s.drop_send(s.waiting);
         }
     }
 
@@ -2209,10 +2311,11 @@ impl<M: Memory> Udp<M> {
         let mut at = 0;
         while at < count {
             if let Some(s) = self.rows.row(at)
-                && matches!(s.wait_v6, WaitV6::Failed)
-                && s.tx.len != 0
+                && let Some(before) = s.tx.failed_v6()
             {
-                self.refuse(at);
+                if let Some(s) = self.rows.row_mut(at) {
+                    s.drop_send(before);
+                }
                 self.send_error = Some(SendRefusal::AddressUnreachable6);
                 self.send_error_at = at;
                 return;
@@ -2890,12 +2993,8 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
                 result: SendResult::Refused(why),
             });
         }
-        let at = if self.deferred_at == u64::MAX {
-            self.next_sender()
-        } else {
-            self.next_sender_maybe_deferred(now)
-        };
-        match at {
+        self.retry_at(now);
+        match self.next_sender() {
             Some(at) => match self.first(at) {
                 Some(m) => {
                     let sendable = if unspecified_source(m, &self.bootstrap) {
@@ -2943,8 +3042,8 @@ impl<M: Memory> Layer for Udp<M> {
     fn want(&mut self, _now: u64, _request: &NoUnit) {}
 
     /// The next datagram a socket queued that UDP may send. Returns `None`
-    /// while a SEND error awaits `pull`, when no non-deferred socket has a
-    /// queued datagram, or when UDP may not send the next queued datagram
+    /// while a SEND error awaits `pull`, when every queued datagram
+    /// waits, or when UDP may not send the next queued datagram
     /// as it stands (`sendable`) and it awaits `pull`, which lets it go
     /// once its source is looked up or reports why it is refused
     /// (`unsendable`).
@@ -2958,12 +3057,8 @@ impl<M: Memory> Layer for Udp<M> {
             self.chosen = usize::MAX;
             return None;
         };
-        let at = if self.deferred_at == u64::MAX {
-            self.next_sender()
-        } else {
-            self.next_sender_maybe_deferred(now)
-        };
-        let Some(at) = at else {
+        self.retry_at(now);
+        let Some(at) = self.next_sender() else {
             self.chosen = usize::MAX;
             return None;
         };
@@ -3003,7 +3098,7 @@ impl<M: Memory> Layer for Udp<M> {
         let Some(s) = self.rows.row_mut(at) else {
             return;
         };
-        let Some(m) = s.tx.front() else {
+        let Some(m) = s.tx.at(s.waiting) else {
             return;
         };
         let length = HEADER + m.len;
@@ -3019,19 +3114,16 @@ impl<M: Memory> Layer for Udp<M> {
         } else {
             resolved(m.local, source4, source6)
         };
-        let data = s.tx.front_data();
+        let data = s.tx.data(m);
         let addresses = match (local, m.remote) {
             (Address::V4(source), Address::V4(destination)) => Some(datagram::Addresses::V4 {
                 source,
                 destination,
             }),
-            (Address::V6(source), Address::V6(destination)) => {
-                s.wait_v6 = WaitV6::None;
-                Some(datagram::Addresses::V6 {
-                    source,
-                    destination,
-                })
-            }
+            (Address::V6(source), Address::V6(destination)) => Some(datagram::Addresses::V6 {
+                source,
+                destination,
+            }),
             _ => None,
         };
         if let Some(addresses) = addresses {
@@ -3041,7 +3133,7 @@ impl<M: Memory> Layer for Udp<M> {
         } else {
             out[HEADER..].copy_from_slice(data);
         }
-        s.tx.pop_front();
+        s.tx.remove(s.waiting);
         self.turn = at + 1;
     }
 
@@ -3065,10 +3157,8 @@ impl<M: Memory> Layer for Udp<M> {
 
     #[cold]
     fn waiting_for_v6(&mut self, hop: u128) {
-        if let Some(s) = self.rows.row_mut(self.chosen)
-            && s.tx.len != 0
-        {
-            s.wait_v6 = WaitV6::Resolving(hop);
+        if let Some(s) = self.rows.row_mut(self.chosen) {
+            s.tx.set_wait(s.waiting, WaitV6::Resolving(hop));
         }
     }
 
@@ -3077,10 +3167,8 @@ impl<M: Memory> Layer for Udp<M> {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
-            if let Some(s) = self.rows.row_mut(at)
-                && matches!(s.wait_v6, WaitV6::Resolving(waiting) if waiting == hop)
-            {
-                s.wait_v6 = WaitV6::Failed;
+            if let Some(s) = self.rows.row_mut(at) {
+                s.tx.fail_v6(hop);
             }
             at += 1;
         }
@@ -3098,12 +3186,10 @@ impl<M: Memory> Layer for Udp<M> {
 
     #[inline]
     fn wake(&self) -> u64 {
-        if self.deferred_at != u64::MAX {
-            return self.wake_deferred();
-        }
         match self.next_sender() {
             Some(_) => 0,
-            None => u64::MAX,
+            None if self.deferred_at == u64::MAX => u64::MAX,
+            None => self.wake_waiting(),
         }
     }
 }

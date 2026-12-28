@@ -37,7 +37,7 @@ use fictionet_layer_tcp::{
 };
 use fictionet_layer_udp::{
     Addresses, Arenas as UdpArenas, Bootstrap, Config as UdpConfig, HostConfig, MIN_RECEIVE_BUFFER,
-    Memory as UdpLayerMemory, Meta, Queue, Socket, SourceCheck, Udp, WaitV6,
+    Memory as UdpLayerMemory, Meta, Queue, Socket, SourceCheck, Udp,
 };
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
@@ -92,8 +92,7 @@ const fn unbound<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>>
 ) -> Socket<M, P> {
     Socket {
         port: 0,
-        deferred: false,
-        wait_v6: WaitV6::None,
+        waiting: 0,
         address: None,
         checked4: SourceCheck::Unchecked,
         checked6: SourceCheck::Unchecked,

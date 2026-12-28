@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.WaitV6
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

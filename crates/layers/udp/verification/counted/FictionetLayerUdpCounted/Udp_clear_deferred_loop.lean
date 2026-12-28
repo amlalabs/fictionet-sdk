@@ -30,7 +30,7 @@ def Udp.clear_deferred_loop
     let t1 ←
       match o with
       | none => _root_.Counted.C.pure (row_mut_back none)
-      | some s => _root_.Counted.C.pure (row_mut_back (some { s with deferred := false }))
+      | some s => _root_.Counted.C.pure (row_mut_back (some { s with waiting := 0#usize }))
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     Udp.clear_deferred_loop memoryMemoryInst t1 count at1
   else _root_.Counted.C.pure t

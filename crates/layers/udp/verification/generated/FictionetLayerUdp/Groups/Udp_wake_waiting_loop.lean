@@ -20,65 +20,44 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::next_sender_deferred]: loop 0:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::wake_waiting]: loop 0:
     Source: 'crates/layers/udp/src/lib.rs' -/
 @[rust_loop]
-def Udp.next_sender_deferred_loop
+def Udp.wake_waiting_loop
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (t : Clause0_Rows) (count : Std.Usize) («at» : Std.Usize)
-  (seen : Std.Usize) :
-  Result (Option Std.Usize)
+  (t : Clause0_Rows) (count : Std.Usize) («at» : Std.Usize) :
+  Result Std.U64
   := do
-  if seen < count
+  if «at» < count
   then
     let o ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»
     match o with
     | none =>
-      let seen1 ← seen + 1#usize
       let at1 ← «at» + 1#usize
-      if at1 = count
-      then Udp.next_sender_deferred_loop memoryMemoryInst t count 0#usize seen1
-      else Udp.next_sender_deferred_loop memoryMemoryInst t count at1 seen1
+      Udp.wake_waiting_loop memoryMemoryInst t count at1
     | some s =>
       if s.tx.len > 0#usize
-      then
-        if s.deferred
-        then
-          let seen1 ← seen + 1#usize
-          let at1 ← «at» + 1#usize
-          if at1 = count
-          then
-            Udp.next_sender_deferred_loop memoryMemoryInst t count 0#usize
-              seen1
-          else Udp.next_sender_deferred_loop memoryMemoryInst t count at1 seen1
-        else ok (some «at»)
+      then core.num.U64.MAX - 1#u64
       else
-        let seen1 ← seen + 1#usize
         let at1 ← «at» + 1#usize
-        if at1 = count
-        then
-          Udp.next_sender_deferred_loop memoryMemoryInst t count 0#usize seen1
-        else Udp.next_sender_deferred_loop memoryMemoryInst t count at1 seen1
-  else ok none
+        Udp.wake_waiting_loop memoryMemoryInst t count at1
+  else ok core.num.U64.MAX
 partial_fixpoint
 
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::next_sender_deferred]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::wake_waiting]:
     Source: 'crates/layers/udp/src/lib.rs' -/
-def Udp.next_sender_deferred
+def Udp.wake_waiting
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
-  Result (Option Std.Usize)
+  Result Std.U64
   := do
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows
-  let «at» ← if self.turn < count
-                 then ok self.turn
-                 else ok 0#usize
-  Udp.next_sender_deferred_loop memoryMemoryInst self.rows count «at» 0#usize
+  Udp.wake_waiting_loop memoryMemoryInst self.rows count 0#usize
 
 end fictionet_layer_udp

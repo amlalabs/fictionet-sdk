@@ -10,7 +10,7 @@ public import FictionetLayerUdp.Groups.resolved
 public import FictionetLayerUdp.Groups.unspecified_source
 public import FictionetLayerUdp.Groups.send_of
 public import FictionetLayerUdp.Groups.Udp_next_sender_loop
-public import FictionetLayerUdp.Groups.Udp_next_sender_maybe_deferred
+public import FictionetLayerUdp.Groups.Udp_retry_at
 public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
 public import FictionetLayerUdp.Groups.Udp_prepare_unspecified
@@ -46,26 +46,18 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
   := do
   match self.send_error with
   | none =>
-    let (self1, «at») ←
-      if self.deferred_at = core.num.U64.MAX
-      then do
-           let at1 ← Udp.next_sender memoryMemoryInst self
-           ok (self, at1)
-      else
-        do
-        let (at1, self2) ←
-          Udp.next_sender_maybe_deferred memoryMemoryInst self now
-        ok (self2, at1)
-    match «at» with
+    let self1 ← Udp.retry_at memoryMemoryInst self now
+    let o ← Udp.next_sender memoryMemoryInst self1
+    match o with
     | none => ok (none, { self1 with chosen := core.num.Usize.MAX })
-    | some at1 =>
-      let o ← Udp.first memoryMemoryInst self1 at1
-      match o with
+    | some «at» =>
+      let o1 ← Udp.first memoryMemoryInst self1 «at»
+      match o1 with
       | none => ok (none, { self1 with chosen := core.num.Usize.MAX })
       | some m =>
         let b ← unspecified_source memoryMemoryInst m self1.bootstrap
         if b
-        then Udp.prepare_unspecified memoryMemoryInst self1 at1 m
+        then Udp.prepare_unspecified memoryMemoryInst self1 «at» m
         else
           let b1 ← Udp.sendable memoryMemoryInst self1 m
           if b1
@@ -74,7 +66,7 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
             let i ← HEADER + m.len
             let is ← send_of «local» m.remote m.entry i false
             ok (some { len := i, requested := is, least := 0#usize },
-              { self1 with chosen := at1 })
+              { self1 with chosen := «at» })
           else ok (none, { self1 with chosen := core.num.Usize.MAX })
   | some _ => ok (none, { self with chosen := core.num.Usize.MAX })
 

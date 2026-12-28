@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.Queue
+public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.WaitV6
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,8 +33,7 @@ def iface.build.unbound
   ok
     {
       port := 0#u16,
-      deferred := false,
-      wait_v6 := fictionet_layer_udp.WaitV6.None,
+      waiting := 0#usize,
       address := none,
       checked4 := fictionet_layer_udp.SourceCheck.Unchecked,
       checked6 := fictionet_layer_udp.SourceCheck.Unchecked,

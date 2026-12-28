@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.WaitV6
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,7 +41,8 @@ def Meta.EMPTY : Meta :=
         SourceCheck.Unchecked
         0#u8
         none
-        fictionet_interface_datagrams.DfMode.Want)
+        fictionet_interface_datagrams.DfMode.Want),
+    wait_v6 := WaitV6.None
   }
 
 end fictionet_layer_udp

@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
-public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.WaitV6
+public import FictionetLayerUdp.Groups.Socket
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

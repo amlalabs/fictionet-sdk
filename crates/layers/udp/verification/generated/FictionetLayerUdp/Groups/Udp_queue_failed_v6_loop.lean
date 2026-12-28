@@ -2,12 +2,10 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
-public import FictionetInterfaceDatagrams.Groups.TooBig
-public import FictionetLayerUdp.Groups.WaitV6
-public import FictionetLayerUdp.Groups.BootstrapMode
+public import FictionetLayerUdp.Groups.Queue_failed_v6_loop
+public import FictionetLayerUdp.Groups.Socket_drop_send
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.memory_Config
-public import FictionetLayerUdp.Groups.Udp_refuse
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,71 +30,52 @@ def Udp.queue_failed_v6_loop
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (t : Clause0_Rows) (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.U32)
-  (i3 : Std.U128) (t1 : Clause0_Addresses) (i4 : Std.Usize) (i5 : Std.Usize)
-  (o : Option fictionet_interface_datagrams.SendRefusal) (i6 : Std.Usize)
-  (a : Array Std.U8 32#usize) (i7 : Std.U64) (i8 : Std.U64)
-  (bm : BootstrapMode M) (o1 : Option fictionet_interface_datagrams.TooBig)
-  (c : memory.Config) (count : Std.Usize) («at» : Std.Usize) :
-  Result (Clause0_Rows × Std.Usize × Std.Usize × Std.U32 × Std.U128 ×
-    Clause0_Addresses × Std.Usize × Std.Usize × (Option
-    fictionet_interface_datagrams.SendRefusal) × Std.Usize × (Array Std.U8
-    32#usize) × Std.U64 × Std.U64 × (BootstrapMode M) × (Option
-    fictionet_interface_datagrams.TooBig) × memory.Config)
+  (t : Clause0_Rows) (o : Option fictionet_interface_datagrams.SendRefusal)
+  (i : Std.Usize) (count : Std.Usize) («at» : Std.Usize) :
+  Result (Clause0_Rows × (Option fictionet_interface_datagrams.SendRefusal) ×
+    Std.Usize)
   := do
   if «at» < count
   then
-    let o2 ←
+    let o1 ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»
-    match o2 with
+    match o1 with
     | none =>
       let at1 ← «at» + 1#usize
-      Udp.queue_failed_v6_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 a i7
-        i8 bm o1 c count at1
+      Udp.queue_failed_v6_loop memoryMemoryInst t o i count at1
     | some s =>
-      let b ←
-        match s.wait_v6 with
-        | WaitV6.None => ok false
-        | WaitV6.Resolving _ => ok false
-        | WaitV6.Failed => ok true
-      if b
-      then
-        if s.tx.len != 0#usize
-        then
-          let self ←
-            Udp.refuse memoryMemoryInst
-              {
-                rows := t,
-                turn := i,
-                chosen := i1,
-                source4 := i2,
-                source6 := i3,
-                addresses := t1,
-                size4_max := i4,
-                size6_max := i5,
-                send_error := o,
-                send_error_at := i6,
-                ephemeral_key := a,
-                ephemeral_binds := i7,
-                deferred_at := i8,
-                bootstrap := bm,
-                too_big := o1,
-                config := c
-              } «at»
-          ok (self.rows, self.turn, self.chosen, self.source4, self.source6,
-            self.addresses, self.size4_max, self.size6_max, some
-            fictionet_interface_datagrams.SendRefusal.AddressUnreachable6,
-            «at», self.ephemeral_key, self.ephemeral_binds, self.deferred_at,
-            self.bootstrap, self.too_big, self.config)
-        else
-          let at1 ← «at» + 1#usize
-          Udp.queue_failed_v6_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6
-            a i7 i8 bm o1 c count at1
-      else
+      let o2 ←
+        Queue.failed_v6 memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+          memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+          memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx
+      match o2 with
+      | none =>
         let at1 ← «at» + 1#usize
-        Udp.queue_failed_v6_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 a
-          i7 i8 bm o1 c count at1
-  else ok (t, i, i1, i2, i3, t1, i4, i5, o, i6, a, i7, i8, bm, o1, c)
+        Udp.queue_failed_v6_loop memoryMemoryInst t o i count at1
+      | some before =>
+        let (o3, row_mut_back) ←
+          memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut t
+            «at»
+        match o3 with
+        | none =>
+          let t1 := row_mut_back none
+          ok (t1, some
+            fictionet_interface_datagrams.SendRefusal.AddressUnreachable6,
+            «at»)
+        | some s1 =>
+          let s2 ←
+            Socket.drop_send
+              memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+              memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+              memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s1
+              before
+          let t1 := row_mut_back (some s2)
+          ok (t1, some
+            fictionet_interface_datagrams.SendRefusal.AddressUnreachable6,
+            «at»)
+  else ok (t, o, i)
 partial_fixpoint
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::queue_failed_v6]:
@@ -115,30 +94,9 @@ def Udp.queue_failed_v6
     let count ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
         self.rows
-    let (t, i, i1, i2, i3, t1, i4, i5, o, i6, a, i7, i8, bm, o1, c) ←
-      Udp.queue_failed_v6_loop memoryMemoryInst self.rows self.turn self.chosen
-        self.source4 self.source6 self.addresses self.size4_max self.size6_max
-        self.send_error self.send_error_at self.ephemeral_key
-        self.ephemeral_binds self.deferred_at self.bootstrap self.too_big
-        self.config count 0#usize
-    ok
-      {
-        rows := t,
-        turn := i,
-        chosen := i1,
-        source4 := i2,
-        source6 := i3,
-        addresses := t1,
-        size4_max := i4,
-        size6_max := i5,
-        send_error := o,
-        send_error_at := i6,
-        ephemeral_key := a,
-        ephemeral_binds := i7,
-        deferred_at := i8,
-        bootstrap := bm,
-        too_big := o1,
-        config := c
-      }
+    let (t, o, i) ←
+      Udp.queue_failed_v6_loop memoryMemoryInst self.rows self.send_error
+        self.send_error_at count 0#usize
+    ok { self with rows := t, send_error := o, send_error_at := i }
 
 end fictionet_layer_udp

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.WaitV6
+public import FictionetLayerUdp.Groups.Queue_set_wait
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.memory_Config
 public section
@@ -40,11 +41,13 @@ def
   | none => let t := row_mut_back none
             ok { self with rows := t }
   | some s =>
-    if s.tx.len != 0#usize
-    then
-      let t := row_mut_back (some { s with wait_v6 := (WaitV6.Resolving hop) })
-      ok { self with rows := t }
-    else let t := row_mut_back o
-         ok { self with rows := t }
+    let q ←
+      Queue.set_wait memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+        memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+        memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+        memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx 
+        s.waiting (WaitV6.Resolving hop)
+    let t := row_mut_back (some { s with tx := q })
+    ok { self with rows := t }
 
 end fictionet_layer_udp

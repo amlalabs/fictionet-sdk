@@ -390,7 +390,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             return;
         }
         if let Some(row) = self.udp.rows.row_mut(at) {
-            row.deferred = false;
+            row.waiting = 0;
         }
         if let Some(e) = self.entries.as_mut().get_mut(at) {
             e.state = Use::Free;
@@ -538,14 +538,13 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         self.pull_heads(now)
     }
 
-    /// One row: with no refusal or deferral to process, a sendable head
-    /// leaves the pull nothing to report or write back.
+    /// One row: with no refusal or deferral to process, a sendable next
+    /// datagram leaves the pull nothing to report or write back.
     fn pull_single(&mut self, now: u64) -> bool {
         if self.udp.send_error.is_none()
             && (self.udp.deferred_at == u64::MAX)
-            && let Some(s) = self.udp.rows.row(0)
-            && let Some(head) = s.tx.front()
-            && self.udp.queued_is_sendable(head)
+            && let Some(next) = self.udp.first(0)
+            && self.udp.queued_is_sendable(next)
         {
             return false;
         }
@@ -556,8 +555,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         handed
     }
 
-    /// Pulls reports and checks the queued head UDP selects. A silent
-    /// source deferral passes the socket's turn, so the next head is
+    /// Pulls reports and checks the next datagram UDP selects. A silent
+    /// source deferral passes the socket's turn, so the next one is
     /// checked too; a deferral that wraps to the same turn has passed every
     /// eligible socket in that round.
     fn pull_heads(&mut self, now: u64) -> bool {

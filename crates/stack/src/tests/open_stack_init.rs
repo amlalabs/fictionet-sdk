@@ -188,8 +188,7 @@ fn node(last: u8, seed: u64) -> Node {
     let mut urows: Vec<UdpRow> = (0..uneed.rows)
         .map(|_| Socket {
             port: 0,
-            deferred: false,
-            wait_v6: fictionet_layer_udp::WaitV6::None,
+            waiting: 0,
             address: None,
             checked4: SourceCheck::Unchecked,
             checked6: SourceCheck::Unchecked,

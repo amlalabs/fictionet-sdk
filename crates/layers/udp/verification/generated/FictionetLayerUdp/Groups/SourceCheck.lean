@@ -70,15 +70,4 @@ def Entry.Insts.CoreMarkerCopy : core.marker.Copy Entry := {
   cloneInst := Entry.Insts.CoreCloneClone
 }
 
-/-- [fictionet_layer_udp::Meta]
-    Source: 'crates/layers/udp/src/lib.rs'
-    Visibility: public -/
-structure Meta where
-  «local» : fictionet_core.addresses.Address
-  remote : fictionet_core.addresses.Address
-  port : Std.U16
-  offset : Std.Usize
-  len : Std.Usize
-  entry : Entry
-
 end fictionet_layer_udp

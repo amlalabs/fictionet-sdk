@@ -166,8 +166,7 @@ fn udp(last: u8, mtu: usize) -> Udp<Datagrams> {
     let need = layout(&config);
     let row = Socket {
         port: 0,
-        deferred: false,
-        wait_v6: fictionet_layer_udp::WaitV6::None,
+        waiting: 0,
         address: None,
         checked4: SourceCheck::Unchecked,
         checked6: SourceCheck::Unchecked,

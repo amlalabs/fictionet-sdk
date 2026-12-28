@@ -3,7 +3,7 @@ module
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
 import all FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
 public import FictionetLayerUdpCounted.Udp_next_sender_loop
-public import FictionetLayerUdpCounted.Udp_wake_deferred_loop
+public import FictionetLayerUdpCounted.Udp_wake_waiting_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,13 +24,13 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
   C Std.U64
   := counted_do
   _root_.Counted.tick.{0}
-  if self.deferred_at != core.num.U64.MAX
-  then Udp.wake_deferred memoryMemoryInst self
-  else
-    let o ← Udp.next_sender memoryMemoryInst self
-    match o with
-    | none => _root_.Counted.C.pure core.num.U64.MAX
-    | some _ => _root_.Counted.C.pure 0#u64
+  let o ← Udp.next_sender memoryMemoryInst self
+  match o with
+  | none =>
+    if self.deferred_at = core.num.U64.MAX
+    then _root_.Counted.C.pure core.num.U64.MAX
+    else Udp.wake_waiting memoryMemoryInst self
+  | some _ => _root_.Counted.C.pure 0#u64
 
 theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -38,8 +38,8 @@ theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake.u
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)  :
     Up (fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake memoryMemoryInst self) (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake memoryMemoryInst self) := by
-  have := @fictionet_layer_udp.Counted.Udp.wake_deferred.up
   have := @fictionet_layer_udp.Counted.Udp.next_sender.up
+  have := @fictionet_layer_udp.Counted.Udp.wake_waiting.up
   unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
   count_walk
 
@@ -49,8 +49,8 @@ theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake.d
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)  :
     Down (fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake memoryMemoryInst self) (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake memoryMemoryInst self) := by
-  have := @fictionet_layer_udp.Counted.Udp.wake_deferred.down
   have := @fictionet_layer_udp.Counted.Udp.next_sender.down
+  have := @fictionet_layer_udp.Counted.Udp.wake_waiting.down
   unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
   count_walk
 

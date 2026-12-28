@@ -175,8 +175,7 @@ fn tcp(key_byte: u8) -> Tcp<Streams> {
 fn udp(address: [u8; 4], port: u16, size_max: usize) -> Udp<Datagrams> {
     let row = UdpRow {
         port: 0,
-        deferred: false,
-        wait_v6: fictionet_layer_udp::WaitV6::None,
+        waiting: 0,
         address: None,
         checked4: fictionet_layer_udp::SourceCheck::Unchecked,
         checked6: fictionet_layer_udp::SourceCheck::Unchecked,

@@ -6,6 +6,7 @@ public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_datagram_options
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.Queue_push_parts
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.memory_Config
@@ -69,7 +70,8 @@ def Udp.queue_arrival
           port := source_port,
           offset := 0#usize,
           len := 0#usize,
-          entry := (Entry.Datagram specific1 c i)
+          entry := (Entry.Datagram specific1 c i),
+          wait_v6 := WaitV6.None
         } options s1
     let t := row_mut_back (some { s with rx := q })
     ok { self with rows := t }

@@ -35,7 +35,7 @@ def Udp.next_sender_loop
       then Udp.next_sender_loop memoryMemoryInst t count 0#usize seen1
       else Udp.next_sender_loop memoryMemoryInst t count at1 seen1
     | some s =>
-      if s.tx.len > 0#usize
+      if s.tx.len > s.waiting
       then _root_.Counted.C.pure (some «at»)
       else
         let seen1 ← _root_.Counted.lift (seen + 1#usize)

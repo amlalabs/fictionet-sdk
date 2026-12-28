@@ -57,8 +57,7 @@ fn row(port: u16) -> Row {
     let need = layout(&CONFIG);
     Socket {
         port,
-        deferred: false,
-        wait_v6: fictionet_layer_udp::WaitV6::None,
+        waiting: 0,
         address: None,
         checked4: SourceCheck::Unchecked,
         checked6: SourceCheck::Unchecked,
@@ -109,10 +108,74 @@ fn resolution_failure_does_not_report_an_empty_socket() {
     udp.waiting_for_v6(1);
     udp.failed_v6(0, 1);
     assert!(matches!(udp.pull(0), Pulled::Nothing));
+}
 
-    udp.rows[0].wait_v6 = fictionet_layer_udp::WaitV6::Failed;
-    udp.failed_v6(1, 1);
-    assert!(matches!(udp.pull(1), Pulled::Nothing));
+/// A failed resolution takes only the datagrams that waited for it: the one
+/// between them keeps its turn, and each loss is told once.
+#[test]
+fn a_failed_resolution_takes_only_its_own_datagrams() {
+    const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
+    let (gone, there) = (Address::v6(ME6 + 1), Address::v6(ME6 + 2));
+    let mut u = layer();
+    u.source6 = ME6;
+    u.set_sizes(1480, 1440);
+    for (to, data) in [(gone, b"1"), (there, b"2"), (gone, b"3")] {
+        assert!(u.rows[0].tx.push(Address::v6(ME6), to, 9, out(53), data));
+    }
+    for (hop, to) in [(7, gone), (8, there), (7, gone)] {
+        assert_eq!(u.prepare(5).unwrap().requested.destination, to);
+        u.waiting_for_v6(hop);
+        u.deferred(5);
+    }
+    assert!(u.prepare(5).is_none());
+    u.failed_v6(6, 7);
+    for _ in 0..2 {
+        let Pulled::Up(FromUdp::IpResult { handle, .. }) = u.pull(6) else {
+            panic!("a loss is told");
+        };
+        assert_eq!(handle, Some(0));
+    }
+    assert!(matches!(u.pull(6), Pulled::Nothing));
+    let next = u.prepare(6).expect("the other datagram");
+    assert_eq!(next.requested.destination, there);
+    let mut buf = vec![0; next.len];
+    u.emit(6, &mut buf);
+    assert_eq!(buf.last(), Some(&b'2'));
+    assert_eq!(u.rows[0].tx.len, 0);
+}
+
+/// Datagrams taken out at any place leave the others in their order with
+/// their data, and no octets free between two of them.
+#[test]
+fn a_datagram_taken_from_the_middle_leaves_no_hole() {
+    let mut q = Queue::new(vec![Meta::EMPTY; 5], vec![0u8; 24]);
+    let mut held: Vec<Vec<u8>> = Vec::new();
+    let mut seed = 1u32;
+    let mut draw = |below: usize| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        (seed >> 16) as usize % below
+    };
+    let (a, mut taken, mut refused) = (Address::v4(ME), 0, 0);
+    for step in 0..200_000 {
+        if draw(2) == 0 {
+            let data = vec![step as u8; draw(12)];
+            let total: usize = held.iter().map(Vec::len).sum();
+            if q.push(a, a, 9, out(53), &data) {
+                held.push(data);
+            } else {
+                refused += 1;
+                assert!(held.len() == 5 || total + 2 * data.len() > 24);
+            }
+        } else if !held.is_empty() {
+            let at = draw(held.len());
+            q.remove(at);
+            held.remove(at);
+            taken += usize::from(at > 0);
+        }
+        let now: Vec<&[u8]> = (0..q.len).map(|i| q.data(q.at(i).unwrap())).collect();
+        assert_eq!(now, held);
+    }
+    assert!(taken > 10_000 && refused > 10_000, "{taken} {refused}");
 }
 
 /// A datagram waits for the address of its next hop, which is found, and it
@@ -1924,8 +1987,8 @@ fn deferred_skips_blocked_row_and_unblocks_on_event_or_time() {
             .push(Address::v4(ME), peer_b, 2000, out(54), b"bbbb")
     );
 
-    // Row 0 is chosen first; deferring it at t=5 advances turn to row 1 while
-    // keeping wake() == 0 because row 1 is still ready.
+    // Row 0 is chosen first; deferring it at t=5 keeps wake() == 0
+    // because row 1 is still ready.
     let h0 = u.prepare(5).expect("row 0 prepared");
     assert_eq!(h0.requested.destination, peer_a);
     u.deferred(5);

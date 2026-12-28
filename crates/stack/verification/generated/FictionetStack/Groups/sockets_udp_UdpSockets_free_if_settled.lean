@@ -49,7 +49,7 @@ def sockets.udp.UdpSockets.free_if_settled
       let t ←
         match o with
         | none => ok (row_mut_back none)
-        | some row => ok (row_mut_back (some { row with deferred := false }))
+        | some row => ok (row_mut_back (some { row with waiting := 0#usize }))
       let (s, as_mut_back) ←
         UdpMemoryInst.coreconvertAsMutSelf_EntriesSliceUdpEntryInst.as_mut
           self.entries

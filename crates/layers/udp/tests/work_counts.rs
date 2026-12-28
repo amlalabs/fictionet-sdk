@@ -10,7 +10,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Holds, Layer, Rows, Takes};
+use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Rows, Takes};
 use fictionet_interface_datagrams::{Datagram, Specific, Up, Upward};
 use fictionet_interface_datagrams_with_ports::{BindRequest, ToUdp};
 use fictionet_interface_packets::LinkCast;
@@ -134,8 +134,7 @@ fn row(t: &Tally, n: usize) -> Row {
     let need = layout(&config(n));
     Socket {
         port: 0,
-        deferred: false,
-        wait_v6: fictionet_layer_udp::WaitV6::None,
+        waiting: 0,
         address: None,
         checked4: SourceCheck::Unchecked,
         checked6: SourceCheck::Unchecked,
@@ -274,6 +273,40 @@ fn wake_unblocked_prepare_pull_scan_the_rows_once() {
         let mut u = layer(&t, n);
         counted(&t, || u.set_sizes(1480, 1460))
     });
+}
+
+/// A full table in which the first and the last datagram wait for the hop
+/// that failed: the pull hands up the first one's result and looks through
+/// every other datagram for the next.
+#[test]
+fn a_pull_after_a_failed_lookup_reads_each_queued_datagram_once() {
+    let entries = config(1).entries;
+    check(
+        "pull, a lookup failed",
+        |n| n * (2 * entries + 2) + 12 * entries + 12,
+        1,
+        |n| {
+            let t = Tally::default();
+            let mut u = layer(&t, n);
+            for r in &mut u.rows.0 {
+                for _ in 0..entries {
+                    let to = Address::V6((ME + 1).to_be_bytes());
+                    let from = Address::V6(ME.to_be_bytes());
+                    assert!(r.tx.push(from, to, 9, Meta::EMPTY.entry, &[7; 8]));
+                }
+            }
+            for at in 0..n * entries {
+                assert!(u.prepare(0).is_some());
+                let ends = at == 0 || at + 1 == n * entries;
+                u.waiting_for_v6(if ends { 7 } else { 8 });
+                u.deferred(0);
+            }
+            u.failed_v6(0, 7);
+            counted(&t, || {
+                assert!(matches!(Takes::pull(&mut u, 0), Pulled::Up(_)));
+            })
+        },
+    );
 }
 
 #[test]

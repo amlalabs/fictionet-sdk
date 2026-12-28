@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.wrap_slot
 public import FictionetLayerUdp.Groups.memory_AddressList

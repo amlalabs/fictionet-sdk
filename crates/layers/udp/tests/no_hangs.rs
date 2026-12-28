@@ -36,8 +36,7 @@ fn row() -> Row {
     let need = layout(&CONFIG);
     Socket {
         port: 0,
-        deferred: false,
-        wait_v6: fictionet_layer_udp::WaitV6::None,
+        waiting: 0,
         address: None,
         checked4: SourceCheck::Unchecked,
         checked6: SourceCheck::Unchecked,
@@ -93,29 +92,26 @@ fn queued(u: &Udp<Heap>) -> u64 {
     u.rows.iter().map(|r| r.tx.len as u64).sum()
 }
 
-/// Rows with a datagram queued that are not deferred at `now` (`free`).
+/// Datagrams queued that do not wait at `now` (`free`).
 fn undeferred(u: &Udp<Heap>, now: u64) -> u64 {
     u.rows
         .iter()
-        .filter(|r| r.tx.len > 0 && !(r.deferred && u.deferred_at == now))
-        .count() as u64
-}
-
-/// The measure every silent move at `now` lowers (`free + (1 - errs)`).
-fn silent_work(u: &Udp<Heap>, now: u64) -> u64 {
-    undeferred(u, now) + u64::from(u.send_error.is_none())
+        .map(|r| {
+            let waiting = if u.deferred_at == now { r.waiting } else { 0 };
+            (r.tx.len - waiting) as u64
+        })
+        .sum()
 }
 
 /// The measure every move at `now` lowers (`udp_no_hangs`'s `ends`):
-/// `(rows + 1) * (2 * burst + errs) + free`.
+/// `2 * burst + errs + free`.
 fn work(u: &Udp<Heap>, now: u64) -> u64 {
-    let rows = u.rows.len() as u64;
-    (rows + 1) * (2 * queued(u) + u64::from(u.send_error.is_some())) + undeferred(u, now)
+    2 * queued(u) + u64::from(u.send_error.is_some()) + undeferred(u, now)
 }
 
 fn run(source4: u32, seed: u64) -> (u64, u64) {
     let rows = CONFIG.sockets as u64;
-    let ticks = rows + 1;
+    let ticks = rows * CONFIG.entries as u64;
     let mut x: u64 = seed;
     let mut rnd = move |n: u64| {
         x ^= x << 13;
@@ -174,7 +170,7 @@ fn run(source4: u32, seed: u64) -> (u64, u64) {
         loop {
             moves += 1;
             assert!(moves < 10_000_000, "no end at one time");
-            let (before, sbefore) = (work(&u, now), silent_work(&u, now));
+            let (before, sbefore) = (work(&u, now), undeferred(&u, now));
             let quiet;
             if let Some(h) = u.prepare(now) {
                 match rnd(3) {
@@ -186,12 +182,12 @@ fn run(source4: u32, seed: u64) -> (u64, u64) {
                     1 => {
                         u.unsent(now, SendRefusal::NoRoute);
                         silent += 1;
-                        assert!(silent_work(&u, now) < sbefore, "unsent kept silentWork");
+                        assert!(undeferred(&u, now) < sbefore, "unsent kept free");
                     }
                     _ => {
                         u.deferred(now);
                         silent += 1;
-                        assert!(silent_work(&u, now) < sbefore, "deferred kept silentWork");
+                        assert!(undeferred(&u, now) < sbefore, "deferred kept free");
                     }
                 }
                 quiet = false;
@@ -202,7 +198,7 @@ fn run(source4: u32, seed: u64) -> (u64, u64) {
                         assert!(w == 0 || w >= u64::MAX - 1, "wake {w}");
                         if w <= now && w != u64::MAX {
                             silent += 1;
-                            assert!(silent_work(&u, now) < sbefore, "rest kept silentWork");
+                            assert!(undeferred(&u, now) < sbefore, "rest kept free");
                             quiet = false;
                         } else {
                             if due_at_start {
@@ -241,7 +237,7 @@ fn every_move_at_one_time_lowers_the_measures() {
         (0, 11),
     ] {
         let (worst, moves) = run(source4, seed);
-        println!("source4 {source4:#x}: worst silent run {worst} (bound 4) over {moves} moves");
+        println!("source4 {source4:#x}: worst silent run {worst} (bound 12) over {moves} moves");
     }
 }
 
@@ -255,8 +251,7 @@ fn made_n(n: usize) -> Udp<Heap> {
     let need = layout(&config);
     let row_n = || Socket {
         port: 0,
-        deferred: false,
-        wait_v6: fictionet_layer_udp::WaitV6::None,
+        waiting: 0,
         address: None,
         checked4: SourceCheck::Unchecked,
         checked6: SourceCheck::Unchecked,
@@ -300,10 +295,10 @@ fn made_n(n: usize) -> Udp<Heap> {
     u
 }
 
-/// The longest silent run at one time with every row holding datagrams
-/// and the layer below refusing or deferring (0: always "never", 1: always
-/// "later", 2: at random, 3: "later" until the last row, then "never"),
-/// against `udpTicks = rows + 1`.
+/// At one time UDP asks for each queued datagram exactly once, whether the
+/// layer below refuses or defers (0: always "never", 1: always "later", 2: at
+/// random, 3: "later" until the last datagram, then "never"). So no silent
+/// run is longer than the number of datagrams queued.
 #[test]
 fn worst_silent_run_with_every_row_queued() {
     for n in [3usize, 16] {
@@ -320,15 +315,17 @@ fn worst_silent_run_with_every_row_queued() {
             let mut u = made_n(n);
             let mut scratch = [0u8; 16];
             let mut now = 1u64;
+            let mut host = 0x0a00_0100;
             for _ in 0..40 {
                 for k in 0..n {
                     for _ in 0..(1 + rnd(3)) {
+                        host += 1;
                         let _ = u.call(
                             now,
                             ToUdp::Send(SendRequest {
                                 src_port: 1000 + k as u16,
                                 source: None,
-                                destination: Address::v4(0x0a00_0002),
+                                destination: Address::v4(host),
                                 dst_port: 4000,
                                 data: &b"xy"[..],
                                 options: &[],
@@ -345,15 +342,23 @@ fn worst_silent_run_with_every_row_queued() {
                     u.unblocked();
                 }
                 let policy = rnd(4);
+                let bound = queued(&u);
+                let mut left: Vec<Address> = u
+                    .rows
+                    .iter()
+                    .flat_map(|r| (0..r.tx.len).map(|i| r.tx.at(i).unwrap().remote))
+                    .collect();
                 let (mut silent, mut run_worst) = (0u64, 0u64);
                 for _ in 0..100_000 {
                     if let Some(h) = u.prepare(now) {
+                        let asked = left.iter().position(|to| *to == h.requested.destination);
+                        left.swap_remove(asked.expect("a datagram is asked for once"));
                         let answer = match policy {
                             0 => 0,
                             1 => 1,
                             2 => rnd(3),
                             _ => {
-                                if silent + 1 >= n as u64 {
+                                if silent + 1 >= bound {
                                     0
                                 } else {
                                     1
@@ -391,19 +396,16 @@ fn worst_silent_run_with_every_row_queued() {
                         }
                     }
                 }
-                assert!(run_worst <= n as u64 + 1);
+                assert!(left.is_empty(), "never asked for: {left:?}");
+                assert!(run_worst <= bound);
                 by_policy[policy as usize] = by_policy[policy as usize].max(run_worst);
                 worst = worst.max(run_worst);
                 now += 1 + rnd(3);
             }
         }
         println!(
-            "rows {n}: udpTicks {}, worst silent run {worst} (never {}, later {}, random {}, later then never {})",
-            n + 1,
-            by_policy[0],
-            by_policy[1],
-            by_policy[2],
-            by_policy[3]
+            "rows {n}: worst silent run {worst} (never {}, later {}, random {}, later then never {})",
+            by_policy[0], by_policy[1], by_policy[2], by_policy[3]
         );
     }
 }

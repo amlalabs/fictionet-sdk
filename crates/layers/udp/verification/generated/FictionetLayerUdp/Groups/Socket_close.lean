@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.Queue_clear
 public import FictionetLayerUdp.Groups.Bootstrap
-public import FictionetLayerUdp.Groups.WaitV6
+public import FictionetLayerUdp.Groups.Socket
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

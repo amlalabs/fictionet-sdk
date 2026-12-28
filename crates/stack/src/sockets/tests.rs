@@ -7,7 +7,6 @@ use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
 use fictionet_layer_tcp::{Arenas, Config, Conn, NO_RESET, Owed, Run, Tcp};
 use fictionet_layer_udp::{
     Addresses, Bootstrap, HostConfig, MIN_RECEIVE_BUFFER, Meta, Queue, Socket, SourceCheck, Udp,
-    WaitV6,
 };
 
 use super::tcp::SendError;
@@ -92,8 +91,7 @@ fn set<const T: usize, const U: usize>() -> SocketSet<Rows<T>, UdpRows<U>> {
             let queue = || Queue::new([Meta::EMPTY; 1], [0; MIN_RECEIVE_BUFFER]);
             Socket {
                 port: 0,
-                deferred: false,
-                wait_v6: WaitV6::None,
+                waiting: 0,
                 address: None,
                 checked4: SourceCheck::Unchecked,
                 checked6: SourceCheck::Unchecked,

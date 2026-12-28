@@ -4,8 +4,8 @@ public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitI
 import all FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 public import FictionetLayerUdpCounted.Udp_first
 public import FictionetLayerUdpCounted.Udp_next_sender_loop
-public import FictionetLayerUdpCounted.Udp_next_sender_maybe_deferred
 public import FictionetLayerUdpCounted.Udp_prepare_unspecified
+public import FictionetLayerUdpCounted.Udp_retry_at
 public import FictionetLayerUdpCounted.Udp_sendable
 public import FictionetLayerUdpCounted.resolved
 public import FictionetLayerUdpCounted.send_of
@@ -35,26 +35,18 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
   _root_.Counted.tick.{0}
   match self.send_error with
   | none =>
-    let (self1, «at») ←
-      if self.deferred_at = core.num.U64.MAX
-      then counted_do
-           let at1 ← Udp.next_sender memoryMemoryInst self
-           _root_.Counted.C.pure (self, at1)
-      else
-        counted_do
-        let (at1, self2) ←
-          Udp.next_sender_maybe_deferred memoryMemoryInst self now
-        _root_.Counted.C.pure (self2, at1)
-    match «at» with
+    let self1 ← Udp.retry_at memoryMemoryInst self now
+    let o ← Udp.next_sender memoryMemoryInst self1
+    match o with
     | none => _root_.Counted.C.pure (none, { self1 with chosen := core.num.Usize.MAX })
-    | some at1 =>
-      let o ← Udp.first memoryMemoryInst self1 at1
-      match o with
+    | some «at» =>
+      let o1 ← Udp.first memoryMemoryInst self1 «at»
+      match o1 with
       | none => _root_.Counted.C.pure (none, { self1 with chosen := core.num.Usize.MAX })
       | some m =>
         let b ← unspecified_source memoryMemoryInst m self1.bootstrap
         if b
-        then Udp.prepare_unspecified memoryMemoryInst self1 at1 m
+        then Udp.prepare_unspecified memoryMemoryInst self1 «at» m
         else
           let b1 ← Udp.sendable memoryMemoryInst self1 m
           if b1
@@ -63,7 +55,7 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
             let i ← _root_.Counted.lift (HEADER + m.len)
             let is ← send_of «local» m.remote m.entry i false
             _root_.Counted.C.pure (some { len := i, requested := is, least := 0#usize },
-              { self1 with chosen := at1 })
+              { self1 with chosen := «at» })
           else _root_.Counted.C.pure (none, { self1 with chosen := core.num.Usize.MAX })
   | some _ => _root_.Counted.C.pure (none, { self with chosen := core.num.Usize.MAX })
 
@@ -74,8 +66,8 @@ theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepar
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (now : Std.U64)  :
     Up (fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memoryMemoryInst self now) (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memoryMemoryInst self now) := by
+  have := @fictionet_layer_udp.Counted.Udp.retry_at.up
   have := @fictionet_layer_udp.Counted.Udp.next_sender.up
-  have := @fictionet_layer_udp.Counted.Udp.next_sender_maybe_deferred.up
   have := @fictionet_layer_udp.Counted.Udp.first.up
   have := @fictionet_layer_udp.Counted.unspecified_source.up
   have := @fictionet_layer_udp.Counted.Udp.prepare_unspecified.up
@@ -92,8 +84,8 @@ theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepar
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (now : Std.U64)  :
     Down (fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memoryMemoryInst self now) (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memoryMemoryInst self now) := by
+  have := @fictionet_layer_udp.Counted.Udp.retry_at.down
   have := @fictionet_layer_udp.Counted.Udp.next_sender.down
-  have := @fictionet_layer_udp.Counted.Udp.next_sender_maybe_deferred.down
   have := @fictionet_layer_udp.Counted.Udp.first.down
   have := @fictionet_layer_udp.Counted.unspecified_source.down
   have := @fictionet_layer_udp.Counted.Udp.prepare_unspecified.down

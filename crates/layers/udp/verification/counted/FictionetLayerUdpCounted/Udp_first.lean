@@ -2,7 +2,7 @@
 module
 public import FictionetLayerUdp.Groups.Udp_first
 import all FictionetLayerUdp.Groups.Udp_first
-public import FictionetLayerUdpCounted.Queue_front
+public import FictionetLayerUdpCounted.Queue_at
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,10 +30,10 @@ def Udp.first
   match o with
   | none => _root_.Counted.C.pure none
   | some s =>
-    Queue.front memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+    Queue.at memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
       memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-      memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx
+      memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx s.waiting
 
 theorem Udp.first.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -42,7 +42,7 @@ theorem Udp.first.up
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («at» : Std.Usize)  :
     Up (fictionet_layer_udp.Udp.first memoryMemoryInst self «at») (Udp.first memoryMemoryInst self «at») := by
-  have := @fictionet_layer_udp.Counted.Queue.front.up
+  have := @fictionet_layer_udp.Counted.Queue.at.up
   unfold fictionet_layer_udp.Udp.first Udp.first
   count_walk
 
@@ -53,7 +53,7 @@ theorem Udp.first.down
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («at» : Std.Usize)  :
     Down (fictionet_layer_udp.Udp.first memoryMemoryInst self «at») (Udp.first memoryMemoryInst self «at») := by
-  have := @fictionet_layer_udp.Counted.Queue.front.down
+  have := @fictionet_layer_udp.Counted.Queue.at.down
   unfold fictionet_layer_udp.Udp.first Udp.first
   count_walk
 

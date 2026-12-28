@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.Queue
-public import FictionetLayerUdp.Groups.Bootstrap
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,19 +49,16 @@ def WaitV6.Insts.CoreMarkerCopy : core.marker.Copy WaitV6 := {
   cloneInst := WaitV6.Insts.CoreCloneClone
 }
 
-/-- [fictionet_layer_udp::Socket]
+/-- [fictionet_layer_udp::Meta]
     Source: 'crates/layers/udp/src/lib.rs'
     Visibility: public -/
-structure Socket (M : Type _) (P : Type _) where
+structure Meta where
+  «local» : fictionet_core.addresses.Address
+  remote : fictionet_core.addresses.Address
   port : Std.U16
-  deferred : Bool
+  offset : Std.Usize
+  len : Std.Usize
+  entry : Entry
   wait_v6 : WaitV6
-  address : Option fictionet_core.addresses.Address
-  checked4 : SourceCheck
-  checked6 : SourceCheck
-  remote : Option (fictionet_core.addresses.Address × Std.U16)
-  bootstrap : Bootstrap
-  rx : Queue M P
-  tx : Queue M P
 
 end fictionet_layer_udp

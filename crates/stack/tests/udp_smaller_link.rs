@@ -10,7 +10,7 @@ use fictionet_core::{Address, Cidr, DadSource, Ipv4IdKey, NdSource, PortSource};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_layer_tcp::{Conn, Run, Tcp};
 use fictionet_layer_udp::{
-    Addresses, Bootstrap, HostConfig, Meta, Queue, Socket, SourceCheck, Udp, WaitV6,
+    Addresses, Bootstrap, HostConfig, Meta, Queue, Socket, SourceCheck, Udp,
 };
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
@@ -80,8 +80,7 @@ fn sockets() -> SocketSet<HeapTcp, HeapUdp> {
     let queue = || Queue::new(vec![Meta::EMPTY; ENTRIES], vec![0; PAYLOAD]);
     let row = || Socket {
         port: 0,
-        deferred: false,
-        wait_v6: WaitV6::None,
+        waiting: 0,
         address: None,
         checked4: SourceCheck::Unchecked,
         checked6: SourceCheck::Unchecked,

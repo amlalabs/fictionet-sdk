@@ -6,6 +6,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetLayerUdp.Groups.Checksummed
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.WaitV6
+public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Socket_receive_port
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

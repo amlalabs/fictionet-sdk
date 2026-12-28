@@ -3,7 +3,7 @@ module
 public import FictionetLayerUdp.Groups.Queue_reserve
 import all FictionetLayerUdp.Groups.Queue_reserve
 public import FictionetLayerUdpCounted.Queue_place
-public import FictionetLayerUdpCounted.Queue_wrap_runs_loop
+public import FictionetLayerUdpCounted.Queue_wrap_runs
 public import FictionetLayerUdpCounted.wrap_slot
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -49,7 +49,15 @@ def Queue.reserve
     let (s1, as_mut_back) ← _root_.Counted.storage (coreconvertAsMutMSliceMetaInst.as_mut self1.meta)
     let s2 ←
       _root_.Counted.lift (Slice.update s1 slot
-        ({ «local», remote, port, offset := «at», len, entry } : Meta))
+        ({
+           «local»,
+           remote,
+           port,
+           offset := «at»,
+           len,
+           entry,
+           wait_v6 := WaitV6.None
+         } : Meta))
     let i1 ← _root_.Counted.lift (self1.len + 1#usize)
     let i2 ← _root_.Counted.lift («at» + len)
     let t := as_mut_back s2

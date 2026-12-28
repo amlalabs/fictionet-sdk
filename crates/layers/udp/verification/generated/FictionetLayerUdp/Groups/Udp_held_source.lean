@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.same_family
 public import FictionetLayerUdp.Groups.check
 public import FictionetLayerUdp.Groups.memory_Memory

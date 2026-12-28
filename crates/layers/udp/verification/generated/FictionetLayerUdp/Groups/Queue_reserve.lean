@@ -3,10 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.Queue_place
 public import FictionetLayerUdp.Groups.wrap_slot
-public import FictionetLayerUdp.Groups.Queue_wrap_runs_loop
+public import FictionetLayerUdp.Groups.Queue_wrap_runs
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,7 +59,15 @@ def Queue.reserve
     let (s1, as_mut_back) ← coreconvertAsMutMSliceMetaInst.as_mut self1.meta
     let s2 ←
       Slice.update s1 slot
-        ({ «local», remote, port, offset := «at», len, entry } : Meta)
+        ({
+           «local»,
+           remote,
+           port,
+           offset := «at»,
+           len,
+           entry,
+           wait_v6 := WaitV6.None
+         } : Meta)
     let i1 ← self1.len + 1#usize
     let i2 ← «at» + len
     let t := as_mut_back s2

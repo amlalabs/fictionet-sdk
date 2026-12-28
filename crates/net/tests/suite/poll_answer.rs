@@ -296,10 +296,11 @@ fn echo_request(from: u8) -> Vec<u8> {
 }
 
 /// A host with one UDP socket whose queue is full. The first datagram goes
-/// to an on-link host that answers no ARP, so the three behind it wait; an
-/// echo request from another silent host leaves IP a reply that waits too,
-/// and both lookups get their three requests. At 5114 ms both lookups have
-/// failed and two more echo requests are in the device.
+/// to an on-link host that answers no ARP; an echo request from another
+/// silent host leaves IP a reply that waits too, and both lookups get their
+/// three requests. Then three datagrams to a known host queue behind the
+/// first. At 5114 ms both lookups have failed and two more echo requests are
+/// in the device.
 fn a_lookup_about_to_fail() -> (OwnedNet, Port, fictionet_net::UdpSocket) {
     let mut port = Port::new();
     let mut net = host(
@@ -312,15 +313,13 @@ fn a_lookup_about_to_fail() -> (OwnedNet, Port, fictionet_net::UdpSocket) {
     );
     net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
     let socket = net.bind_udp(1000).unwrap();
-    for id in 0..ENTRIES as u8 {
-        let to = if id == 0 { 51 } else { 2 };
+    let queue = |net: &mut OwnedNet, id: u8, to: u8| {
+        let to = Endpoint::new(Address::V4([10, 0, 0, to]), 9);
         net.udp_mut(&socket)
-            .send_to(
-                &[b'a' + id; OCTETS],
-                Endpoint::new(Address::V4([10, 0, 0, to]), 9),
-            )
+            .send_to(&[b'a' + id; OCTETS], to)
             .unwrap();
-    }
+    };
+    queue(&mut net, 0, 51);
     port.rx.push_back(echo_request(70));
     for ms in [861, 2462, 3613] {
         net.poll(t(ms), &mut port);
@@ -332,6 +331,9 @@ fn a_lookup_about_to_fail() -> (OwnedNet, Port, fictionet_net::UdpSocket) {
         port.sent.clear();
     }
     assert_eq!(net.udp_mut(&socket).take_error().unwrap(), None);
+    for id in 1..ENTRIES as u8 {
+        queue(&mut net, id, 2);
+    }
     let status = net.udp(&socket).status().unwrap();
     assert_eq!(
         (status.send_queue, status.can_send),
