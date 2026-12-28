@@ -95,9 +95,10 @@ The final theorem holds for any memory that reads back what was written to it.
 Arrays, slices and `Vec` are proved to be such memory. The two ways to make a
 network differ in what is proved of the making:
 
-- **`Builder::build`** allocates the memory. It is proved to make the network you
-  asked for. A run in which the allocator grants a request and later refuses the
-  same one is not covered.
+- **`Builder::build`** allocates the memory, on any allocator. Whatever the
+  allocator refuses, it is proved to make the network you asked for, or to answer
+  `Allocation` with every block given back. [The memory of the
+  heap](#the-memory-of-the-heap) says what stays trusted.
 - **`Builder::build_in`** takes memory you declare. How it cuts that memory into
   buffers is tested, not proved. That the pieces it borrows are memory of the kind
   above is by reading, not by proof.
@@ -112,8 +113,51 @@ network differ in what is proved of the making:
   the theorem uses none of them.
 - Aeneas's model of the Rust standard library is right about arrays, slices and
   `Vec`.
-- The rules in Lean say what the RFCs say. People have to judge that, and the
-  next section is for them.
+- The memory of the heap does what the proofs assume of it, on an allocator that
+  keeps its contract. The [next section](#the-memory-of-the-heap) says what is
+  assumed, and what checks it.
+- The rules in Lean say what the RFCs say. People have to judge that, and
+  [the RFC rules](#the-rfc-rules-and-where-we-depart) is for them.
+
+## The memory of the heap
+
+`Builder::build` takes its memory from any allocator, in Rust or, through
+`fnet_create`, in C. It is proved for a heap that may refuse any request,
+whatever it answered before
+([Heap.lean](../crates/net/verification/proofs/NetProofs/Acceptance/Heap.lean)).
+When everything is granted, the network owns every block. When a request is
+refused, the answer is `BuildError::Allocation`, and every block has gone back.
+
+Between that heap and your allocator there is code that Aeneas does not take. It
+is trusted: the proofs rest on it, and other checks look at it.
+
+| Trusted | Where | What checks it |
+|---|---|---|
+| A room keeps the values put in it, in order, and `push` refuses past its places | `crates/base/block/src/room.rs`, assumed as in [Room.lean](../crates/base/block/verification/proofs/BlockModels/Room.lean) | Kani: `octets_stay_in_order`; Miri |
+| A room's block has the size and alignment asked for, and goes back once, with both; nothing is left after a refusal | `room.rs` | Kani: `one_octet_in_any_length`, `one_wide_value_in_any_length`, `one_empty_value_in_any_length`, `too_large_a_layout_is_refused`; Miri |
+| Each value is dropped once | `room.rs` | Kani: `each_value_is_dropped_once`; Miri, also when a `drop` or a `clone` panics |
+| `Filling::new`, `Block::repeat` and `clone` | `crates/base/block/src/block.rs`, safe code | tests, under Miri |
+| `HeapOf` answers as the heap of the proof does, `build` hands its allocator to it, and `DEFAULT_ALLOCATOR` is the global one | `crates/net/src/iface/heap.rs`, `net/builder.rs`, `memory.rs`, safe code | tests with an allocator that refuses its n-th request, for every n |
+| Three C functions are one Rust allocator | `crates/fictionet-c/src/allocator.rs` | Kani: `a_block_goes_back_as_it_came`, `a_changed_block_keeps_its_octets`; Miri; tests |
+
+When the stack refuses the memory it was given (`BuildError::ArenasRefused`,
+more sockets than it can number), Rust drops that memory. A test shows that it goes
+back, not a proof.
+
+[Kani](https://github.com/model-checking/kani) tries every answer an allocator may
+give. The proofs named `in_any_length`, `too_large_a_layout_is_refused` and
+`a_block_goes_back_as_it_came` hold for every length. `octets_stay_in_order` and
+`each_value_is_dropped_once` go up to 3 values, and
+`a_changed_block_keeps_its_octets` up to 8 octets: they say nothing of longer
+ones. Kani stops at a panic, so what happens after one is checked by Miri only.
+To run both:
+
+```sh
+cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup
+cargo kani -p fictionet-block && cargo kani -p fictionet-c
+cargo +nightly miri test -p fictionet-block --test block
+cargo +nightly miri test -p fictionet-c --test main allocator
+```
 
 ## The RFC rules, and where we depart
 
