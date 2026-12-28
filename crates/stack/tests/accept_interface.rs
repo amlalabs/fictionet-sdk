@@ -51,6 +51,10 @@ type Iface = InterfaceOf<
 >;
 
 fn iface(medium: Medium, address: Option<[u8; 6]>) -> Iface {
+    iface_from(medium, address, Instant::from_millis(7))
+}
+
+fn iface_from(medium: Medium, address: Option<[u8; 6]>, now: Instant) -> Iface {
     let mut wire = Wire {
         medium,
         frame: Vec::new(),
@@ -64,7 +68,7 @@ fn iface(medium: Medium, address: Option<[u8; 6]>) -> Iface {
         PortSource::new([3; 32]),
         Ipv4IdKey::new([4; 32]),
         &mut wire,
-        Instant::from_millis(7),
+        now,
     )
     .expect("the MTU fits")
 }
@@ -473,10 +477,10 @@ fn fresh_sockets() -> SocketSet<FixedMem, FixedMem> {
     .expect("fresh socket set builds")
 }
 
-/// `learn_neighbour4` and `sync_sockets` keep the interface's settings and the live sockets'
-/// handles, options and pending state.
+/// `learn_neighbour4`, and a list of addresses given again, keep the interface's settings and
+/// the live sockets' handles, options and pending state.
 #[test]
-fn learn_neighbour4_and_sync_sockets_keep_interface_and_sockets() {
+fn learn_neighbour4_and_the_same_addresses_keep_interface_and_sockets() {
     for (medium, address) in [
         (Medium::Ethernet, Some([2, 0, 0, 0, 0, 1])),
         (Medium::Ip, None),
@@ -512,7 +516,7 @@ fn learn_neighbour4_and_sync_sockets_keep_interface_and_sockets() {
         assert!(sockets.udp().options(h_udp).is_ok());
         assert_eq!(sockets.udp_mut().take_error(h_udp), Ok(None));
 
-        iface.sync_sockets(&mut sockets);
+        assert!(iface.set_ip_addrs(&[cidr], &mut sockets));
         assert_eq!(held(&iface), before);
         assert_eq!(iface.ip_addrs(), [cidr]);
         assert!(iface.has_group4(0xE000_00FB));
@@ -520,7 +524,7 @@ fn learn_neighbour4_and_sync_sockets_keep_interface_and_sockets() {
         assert!(sockets.udp().options(h_udp).is_ok());
         assert_eq!(sockets.udp_mut().take_error(h_udp), Ok(None));
 
-        // Second sync is a no-op when generations match.
+        // The room lent to the program stands too.
         let to = UdpTo {
             remote: Endpoint {
                 address: Address::V4([10, 0, 0, 2]),
@@ -529,9 +533,24 @@ fn learn_neighbour4_and_sync_sockets_keep_interface_and_sockets() {
             local: None,
         };
         assert!(sockets.udp_mut().send_room(&iface, h_udp, 4, &to).is_ok());
-        iface.sync_sockets(&mut sockets);
+        assert!(iface.set_ip_addrs(&[cidr], &mut sockets));
         assert!(sockets.udp_mut().send_written(&iface, h_udp).is_ok());
     }
+}
+
+/// A bare IP link tests no address, so an IPv6 address is the host's from the call that gives it.
+#[test]
+fn an_ipv6_address_on_a_bare_ip_link_is_held_from_the_call() {
+    let mut iface = iface(Medium::Ip, None);
+    let mut sockets = fresh_sockets();
+    let address = Address::v6(0xfd00 << 112 | 1);
+    assert!(iface.set_ip_addrs(&[Cidr::new(address, 64).unwrap()], &mut sockets));
+    let socket = sockets.add_udp().expect("a free row");
+    let local = ListenEndpoint {
+        address: Some(address),
+        port: 53,
+    };
+    assert_eq!(iface.bind_udp(&mut sockets, socket, local), Ok(()));
 }
 
 /// A SYN waits for the link address of 10.0.0.200. New addresses take that remote off the link, and the router for it is
@@ -554,7 +573,7 @@ fn poll_at_says_now_after_new_addresses() {
         expires_at: None,
     }]));
     let now = Instant::from_millis(7);
-    iface.poll_maintenance(now, &mut sockets);
+    iface.poll(now, &mut wire, &mut sockets);
     iface.learn_neighbour4(&mut sockets, 0x0A00_0003, [2, 0, 0, 0, 0, 3]);
     let stream = sockets.add_tcp().expect("a free row");
     let to = Endpoint {
@@ -578,6 +597,51 @@ fn poll_at_says_now_after_new_addresses() {
     iface.poll(now, &mut wire, &mut sockets);
     assert_eq!(wire.frame[12..14], [8, 0], "the SYN goes at {now:?}");
     assert_eq!(due, Some(now));
+}
+
+/// A SYN has gone and its timer runs: the next poll is due when it was, whether the same addresses are given again or others.
+#[test]
+fn new_addresses_leave_a_timer_at_its_time() {
+    let mut iface = iface(Medium::Ip, None);
+    let mut sockets = fresh_sockets();
+    let mut wire = Wire {
+        medium: Medium::Ip,
+        frame: Vec::new(),
+    };
+    let own = |host| Cidr::new(Address::V4([10, 0, 0, host]), 24).unwrap();
+    assert!(iface.set_ip_addrs(&[own(1)], &mut sockets));
+    let stream = sockets.add_tcp().expect("a free row");
+    let to = Endpoint {
+        address: Address::V4([10, 0, 0, 200]),
+        port: 80,
+    };
+    let from = ListenEndpoint {
+        address: None,
+        port: 49152,
+    };
+    sockets
+        .tcp_mut()
+        .connect(stream, &mut iface, to, from)
+        .expect("connects");
+    let sent = Instant::from_millis(20);
+    iface.poll(sent, &mut wire, &mut sockets);
+    let timer = iface.poll_at(sent, &sockets);
+    assert!(timer.is_some_and(|due| due > sent));
+
+    assert!(iface.set_ip_addrs(&[own(1)], &mut sockets));
+    assert_eq!(iface.poll_at(sent, &sockets), timer);
+    assert!(iface.set_ip_addrs(&[own(1), own(2)], &mut sockets));
+    assert_eq!(iface.poll_at(sent, &sockets), timer);
+}
+
+/// The clock of an interface may start below zero, and new addresses do not move it.
+#[test]
+fn new_addresses_leave_a_clock_below_zero() {
+    let start = Instant::from_micros(-5);
+    let mut iface = iface_from(Medium::Ip, None, start);
+    let own = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
+    assert!(iface.set_ip_addrs(&[own], &mut fresh_sockets()));
+    assert_eq!(iface.now(), start);
 }
 
 struct Line {

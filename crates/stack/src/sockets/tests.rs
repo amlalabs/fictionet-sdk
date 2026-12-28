@@ -253,7 +253,7 @@ fn a_bind_reads_the_addresses_ip_holds() {
         address: Some(address),
         port: 53,
     };
-    iface.poll_maintenance(Instant::from_millis(8), &mut set);
+    iface.poll(Instant::from_millis(8), &mut Wire, &mut set);
     assert!(iface.stack.holds_source(&address));
     iface.stack.ip.configure6(8, &[], 0);
     assert!(!iface.stack.holds_source(&address));

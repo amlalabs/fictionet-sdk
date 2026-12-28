@@ -185,17 +185,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         self.core.poll_egress(timestamp, device, sockets)
     }
 
-    /// Runs bounded interface maintenance at `timestamp`: clamps time (the
-    /// clock of `sockets` moves with it), applies pending route updates, and
-    /// pulls what the layers owe up.
-    pub fn poll_maintenance<TM: TcpMemory, UM: UdpMemory>(
-        &mut self,
-        timestamp: Instant,
-        sockets: &mut SocketSet<TM, UM>,
-    ) {
-        self.core.poll_maintenance(timestamp, sockets);
-    }
-
     /// When the interface next needs a poll, `None` for never.
     pub fn poll_at<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
@@ -285,11 +274,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// Replaces the addresses with `cidrs`, and tells the sockets.
-    ///
-    /// On its own this call does not pull the link's address notices into IP:
-    /// a new IPv6 address on a link with no address test reaches IP at the
-    /// next [`Self::poll_maintenance`] or [`Self::poll`].
-    /// [`crate::Net::set_ip_addrs`] runs that maintenance itself.
     ///
     /// # Errors
     ///

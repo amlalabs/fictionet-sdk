@@ -221,7 +221,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// Replaces the addresses with `cidrs`, now, with the routes routed
-    /// over them, and tells the sockets: what waited may go now. `false`,
+    /// over them, and tells the sockets: what waited may go now. On a link
+    /// with no address test an IPv6 address is the host's from this call.
+    /// `false`,
     /// with nothing changed, for more than [`ADDRESSES`] of a family, all
     /// that IP and the link hold, an address a host may not hold (RFC 1122
     /// section 3.2.1.3, RFC 4291 sections 2.5 and 2.7), or an IPv6 address
@@ -235,8 +237,17 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         if !self.give_ip_addrs(cidrs) {
             return false;
         }
-        self.sync_sockets(socket_set);
+        self.tell_ip_addrs(socket_set);
         true
+    }
+
+    /// Tells the sockets the interface's clock and its addresses, and pulls
+    /// what the layers owe up: IP hears at once of an address the link does
+    /// not test.
+    fn tell_ip_addrs<TM: TcpMemory, UM: UdpMemory>(&mut self, socket_set: &mut SocketSet<TM, UM>) {
+        let _ = self.advance_clocks(self.now, socket_set);
+        self.sync_sockets(socket_set);
+        let _ = self.pull_phase(socket_set);
     }
 
     /// The addresses of [`Self::set_ip_addrs`], before the sockets hear of
@@ -405,7 +416,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// Copies the interface's configuration to the sockets when they have
     /// not taken its latest. A poll does this itself, and [`Self::bind_udp`]
     /// copies what UDP takes of it.
-    pub fn sync_sockets<TM: TcpMemory, UM: UdpMemory>(&self, socket_set: &mut SocketSet<TM, UM>) {
+    fn sync_sockets<TM: TcpMemory, UM: UdpMemory>(&self, socket_set: &mut SocketSet<TM, UM>) {
         if needs_config_sync(socket_set.config_gen, self.stack.config_gen()) {
             self.sync_sockets_slow(socket_set);
         }
@@ -468,23 +479,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         let acquiring = socket_set.has_ipv4_bootstrap();
         socket_set.config_gen = aux_gen_set(self.stack.config_gen(), acquiring);
         socket_set.unblocked_cold();
-    }
-
-    /// Runs bounded interface maintenance at `timestamp`: clamps time (the
-    /// socket table's clock moves with it), applies pending route updates,
-    /// tells the sockets of a new configuration, and pulls what the layers
-    /// owe up, as a poll does before its frames.
-    pub fn poll_maintenance<TM: TcpMemory, UM: UdpMemory>(
-        &mut self,
-        timestamp: Instant,
-        socket_set: &mut SocketSet<TM, UM>,
-    ) {
-        let _ = self.advance_clocks(timestamp, socket_set);
-        if self.changed {
-            self.routes_due();
-        }
-        self.sync_sockets(socket_set);
-        let _ = self.pull_phase(socket_set);
     }
 
     /// Brings the interface and `sockets` to `timestamp`: runs maintenance,
