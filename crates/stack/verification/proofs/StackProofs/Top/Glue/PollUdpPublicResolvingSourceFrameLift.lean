@@ -1,18 +1,14 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceFrameLiftChecks
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryMove
 import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationNative
+import UdpLayer.Top.RowsOk
 
 /-! # The public source history over native steps that write nothing it reads
 
-`UdpSourceFrame` is the widest such step: the rows may change their deferral marks,
+`UdpSourceFrame` is the widest such step: the rows may change how many datagrams wait,
 and the UDP state its deferral time, its sender selection and the `TooBig` it
 holds. Queues, checks, lookups, ports, the owed report and the host fields are the
-same. The returned sockets then have the same history:
-- `OnRows.framed_same`, when the chosen row is the same: every entry as it was;
-- `OnRows.framed`, otherwise: every entry, with a source chosen by an earlier
-  `prepare` forgotten (`PublicSourceHistory.settled`).
-The run, the log and the lookups do not change in either. No part of the returned
-socket set but its UDP rows and fields is mentioned. -/
+same, and so is the history (`PublicSourceState.framed`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -37,15 +33,13 @@ structure UdpSourceFrame (mem : memory.Memory UM U P Rows Addr) (n : Usize) (u u
 theorem UdpRowsExtEq.sourceFrame {mem : memory.Memory UM U P Rows Addr} {u u' : UdpState}
     (same_ : UdpRowsExtEq mem u u') (n : Usize) : UdpSourceFrame mem n u u' := by
   refine ⟨by rw [same_.sameFields], same_.countEq, fun i _ => ⟨fun none => (same_.rowEq i).trans none,
-    fun sock read => ⟨sock.deferred, (same_.rowEq i).trans read⟩⟩⟩
+    fun sock read => ⟨sock.waiting, (same_.rowEq i).trans read⟩⟩⟩
 
 theorem UdpSourceFrame.checks {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk (uRowsFl mem)) {n : Usize}
     {u u' : UdpState} (frame : UdpSourceFrame mem n u u') (count : (uRowsFl mem).count u.rows = ok n) :
     UdpRowChecksKept mem u u' := by
   refine ⟨by rw [frame.fields]; rfl, by rw [frame.fields], fun i sock' read => ?_⟩
-  have inside : i.val < n.val := by
-    by_contra past
-    cases Library.ok_inj (read.symm.trans (laws.past _ _ i (frame.count.trans count) (Nat.le_of_not_lt past)))
+  have inside := laws.inside (frame.count.trans count) read
   obtain ⟨o, _, access⟩ := laws.law.agree u.rows i
   cases o with
   | none => cases Library.ok_inj (((frame.rows i inside).1 access.row).symm.trans read)
@@ -54,61 +48,26 @@ theorem UdpSourceFrame.checks {mem : memory.Memory UM U P Rows Addr} (laws : Row
     obtain rfl := Option.some.inj (Library.ok_inj (now.symm.trans read))
     exact ⟨old, access.row, rfl, rfl, rfl, rfl⟩
 
-/-- Entries whose sources are settled, with the phases they had. -/
-theorem PublicSourceBody.of_settled {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
-    {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
-    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (b : PublicSourceBody mem c s q ups n tagged (entries.map (·.settled)) lookups refusal)
-    (phases : ∀ e ∈ entries, e.QueuedPhase c s.chosen s.send_error) :
-    PublicSourceBody mem c s q ups n tagged entries lookups refusal := by
-  have at_ := publicSourceAt_map (f := (·.settled)) (fun e => ⟨e.settled_slot, e.settled_pos⟩) entries
-  exact { b with
-    ordered := by simpa using List.pairwise_map.mp b.ordered
-    queuedPhase := phases
-    present := fun e he => by simpa using b.present _ (List.mem_map_of_mem he)
-    heads := fun i sock hi hR hLen => by rw [← at_]; exact b.heads i sock hi hR hLen
-    fifo := fun i sock hi hR => by
-      obtain ⟨handle, rx, es, met, pay, tx⟩ := b.fifo i sock hi hR
-      refine ⟨handle, rx, es, met, pay, tx.view, tx.cap, fun e he slot => ?_, ?_,
-        by rw [← publicOrdinaryFrom_congr fun j _ _ => at_ i j]; exact tx.plain, tx.packed⟩
-      · obtain ⟨m, get, entry⟩ := tx.tracked _ (List.mem_map_of_mem he) (by simpa using slot)
-        exact ⟨m, by simpa using get, e.settled_match.mp entry⟩
-      · rw [← publicOrdinaryFrom_congr fun j _ _ => at_ i j]; exact tx.ordinary
-    tailsReady := fun i p hp => b.tailsReady i p (by rwa [at_])
-    lookupHead := fun i some_ => by
-      obtain ⟨e', he', slot, pos, v6⟩ := b.lookupHead i some_
-      obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
-      exact ⟨e, he, by simpa using slot, by simpa using pos, by simpa using v6⟩ }
-
 theorem PublicSourceState.framed {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk (uRowsFl mem))
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {u u' : UdpState} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal)
+    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal)
     (frame : UdpSourceFrame mem n u u') :
-    PublicSourceState mem c₀ facts₀ n u' l h q tagged (entries.map (·.settled)) lookups refusal ∧
-      (u'.chosen = u.chosen → PublicSourceState mem c₀ facts₀ n u' l h q tagged entries lookups refusal) := by
+    PublicSourceState mem c₀ facts₀ n u' l h q tagged entries refusal := by
   have count := frame.count.trans st.body.count
-  have selected := st.body.settled.with_selection (deferredAt := u'.deferred_at) (turn := u'.turn)
+  have selected := st.body.with_selection (deferredAt := u'.deferred_at) (turn := u'.turn)
     (chosen := u'.chosen) laws count frame.rows
   have body : PublicSourceBody mem (cfgWithLive c₀ q.live) u' q.res (publicUdpPortHistory h) n tagged
-      (entries.map (·.settled)) lookups refusal := by
+      entries refusal := by
     rw [frame.fields]; exact { selected with }
   have error : u'.send_error = u.send_error := by rw [frame.fields]
   have checks := (udpTableChecks_native_iff body.config body.bootstrapMode).mpr
     (((udpTableChecks_native_iff st.body.config st.body.bootstrapMode).mp st.checks).kept (frame.checks laws st.body.count))
-  exact ⟨st.moved body error (fun _ _ failed => failed) checks, fun chosen =>
-    st.moved (body.of_settled fun e he => by rw [chosen, error]; exact st.body.queuedPhase e he) error
-      (fun _ _ failed => failed) checks⟩
+  exact st.moved body error (.refl _) checks
 
 end Frame
-
-/-- The history with no source chosen by an earlier `prepare`. -/
-def PublicSourceHistory.settled (history : PublicSourceHistory) : PublicSourceHistory :=
-  { history with entries := history.entries.map (·.settled) }
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr

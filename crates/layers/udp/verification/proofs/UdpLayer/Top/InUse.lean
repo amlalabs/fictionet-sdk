@@ -16,7 +16,7 @@ theorem udp_new_not_in_use (rows : RowsLawful mem.fictionet_corelayerRowsSelf_Ro
     {cfg : memory.Config} {host : memory.HostConfig} {arenas : memory.Arenas X M P R AD} {udp : Udp X M P R AD}
     (new : Udp.new mem cfg host arenas = ok (some udp)) : Udp.in_use mem udp = ok false := by
   obtain ⟨agree, write, past, noneBack⟩ := rows
-  obtain ⟨n, _, sim, _, _⟩ := UdpLayerSim.new_sim mem ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨agree, write⟩, past, noneBack⟩
+  obtain ⟨n, _, sim, _⟩ := UdpLayerSim.new_sim mem ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨agree, write⟩, past, noneBack⟩
     cfg host arenas udp (UdpLayerSim.new_configures_bootstrap mem cfg host arenas udp new) new
   obtain ⟨sends, bound, _, all⟩ := sim.rows
   refine (UdpLayerSim.in_use_false_iff mem ⟨agree, write, past, noneBack⟩ sim.count).mpr ⟨?_, fun i sock inside read => ⟨?_, ?_⟩⟩

@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage StackEffect.StorageSliceVec
+open UdpLayerTop
 
 set_option autoImplicit false
 
@@ -70,7 +71,7 @@ theorem UdpCallEffect.occupied (rows : RowsLawful (rowsOf udp)) {before after : 
   | ended _ _ occupied => exact occupied
   | gave _ _ occupied => exact occupied
 
-theorem UdpCallEffect.room {before after : UdpSocks} {capacity : Usize} {ends gives}
+theorem UdpCallEffect.room (storage : UdpStorageLaws (memOf udp)) {before after : UdpSocks} {capacity : Usize} {ends gives}
     (effect : UdpCallEffect udp before after capacity ends gives) (table : UdpSocketOccupiedTable udp before capacity)
     {handle : sockets.UdpHandle} (minted : handle.tag ≠ 0#u64) {slot : Usize} {row : Socket U P}
     {pending : sockets.udp.Pending} {written : Slice U8}
@@ -79,7 +80,7 @@ theorem UdpCallEffect.room {before after : UdpSocks} {capacity : Usize} {ends gi
       UdpRoomLive udp after handle slot next pending written) ∧
     (ends handle → UdpRoomOver udp after handle) := by
   cases effect with
-  | steady kept nothing => exact ⟨fun _ _ => kept.live live, fun h => absurd live (nothing _ h _ _ _ _)⟩
+  | steady kept nothing => exact ⟨fun _ _ => kept.live storage live, fun h => absurd live (nothing _ h _ _ _ _)⟩
   | added kept _ nothing => exact ⟨fun _ _ => kept.live table minted live, fun h => absurd h (nothing _)⟩
   | @ended h at_ entry next selected wrote _ none_ mine own =>
     obtain ⟨entry', chosen, _⟩ := live.stands.entry
@@ -127,19 +128,11 @@ theorem UdpSplitRowWritten.empty {before after : Rows} {slot : Usize} {row next 
     cases Library.ok_inj (wrote.read.symm.trans read)
   exact (wrote.other i other).trans read
 
-/-- One row written, aged and with its permission. -/
+/-- One row written, aged. -/
 theorem UdpSplitRowWritten.aged {before after : Rows} {slot : Usize} {row next : Socket U P}
-    (wrote : UdpSplitRowWritten udp before after slot row next) (aged : UdpRowPolled (memOf udp) row next)
-    (permit : row.bootstrap = .Acquiring → next.bootstrap = .Acquiring) : UdpRowsAged (memOf udp) before after :=
-  ⟨wrote.count, wrote.each UdpRowPolled.refl aged, wrote.empty, fun i old read held =>
-    let ⟨new, now, kept⟩ := wrote.each (rel := fun old new => old.bootstrap = .Acquiring → new.bootstrap = .Acquiring)
-      (fun _ h => h) permit i old read
-    ⟨new, now, kept held⟩⟩
-
-theorem UdpSplitRowsSame.aged {before after : Rows} (same_ : UdpSplitRowsSame udp before after) :
+    (wrote : UdpSplitRowWritten udp before after slot row next) (aged : UdpRowPolled (memOf udp) row next) :
     UdpRowsAged (memOf udp) before after :=
-  ⟨same_.count, fun i row h => ⟨row, (same_.rows i).trans h, .refl _⟩, fun i h => (same_.rows i).trans h,
-    fun i row h held => ⟨row, (same_.rows i).trans h, held⟩⟩
+  ⟨wrote.count, wrote.empty, wrote.each UdpRowPolled.refl aged⟩
 
 theorem udpSendRoom_effect {before last : UdpSocks} {handle : sockets.UdpHandle} {len : Usize}
     {to_ : sockets.udp.UdpTo} {octets : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
@@ -236,7 +229,7 @@ theorem udpTableCall_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw :
 
 /-- A new permission revokes queued datagrams, and takes no reservation, not even one
 from 0.0.0.0. -/
-theorem udpPermit_aged (storage : UdpStorageLaws (memOf udp)) {before after : Socks}
+theorem udpPermit_aged {before after : Socks}
     {handle : sockets.UdpHandle} {answer : core.result.Result Unit sockets.udp.BootstrapError}
     (call : UdpPermitCall udp before handle answer after) : UdpTableAged udp before.udp after.udp := by
   cases call with
@@ -246,27 +239,20 @@ theorem udpPermit_aged (storage : UdpStorageLaws (memOf udp)) {before after : So
       (.of_rows rows.aged (by rw [frame]) (by rw [frame])) (by rw [frame]; exact ⟨rfl, rfl⟩)
   | @fresh _ slot n row revoked tx _ _ _ count revoke rows _ frame =>
     refine .of_rows (by rw [frame]) (by rw [frame]) (by rw [frame])
-      (.of_rows (UdpRowsAged.trans ?_ (rows.aged ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩ fun _ => rfl))
+      (.of_rows (UdpRowsAged.trans ?_ (rows.aged ⟨⟨rfl, rfl, rfl, .refl _⟩, fun _ => rfl, .refl _⟩))
         (by rw [frame]) (by rw [frame]))
         (by rw [frame]; exact ⟨rfl, rfl⟩)
-    have each : ∀ i row, (rowsOf udp).row before.udp.udp.rows i = ok (some row) →
-        ∃ next, (rowsOf udp).row revoked i = ok (some next) ∧ UdpRowPolled (memOf udp) row next ∧
-          next.bootstrap = row.bootstrap := by
-      intro i row h
-      by_cases inside : i.val < n.val
-      · cases revoke.revoked i (by simp) inside with
-        | empty was => cases Library.ok_inj (was.symm.trans h)
-        | socket was ran now =>
-          obtain rfl := Option.some.inj (Library.ok_inj (was.symm.trans h))
-          exact ⟨_, now, ⟨⟨rfl, rfl, rfl, udpRevoke_aged storage ran⟩, .refl _⟩, rfl⟩
-      · exact ⟨row, (revoke.outside i (.inr (by omega))).trans h, .refl _, rfl⟩
-    refine ⟨revoke.count, fun i row h => (each i row h).imp fun _ h => ⟨h.1, h.2.1⟩, fun i h => ?_,
-      fun i row h held => (each i row h).imp fun _ h => ⟨h.1, h.2.2.trans held⟩⟩
-    by_cases inside : i.val < n.val
+    refine ⟨revoke.count, fun i h => ?_, fun i row h => ?_⟩ <;> by_cases inside : i.val < n.val
     · cases revoke.revoked i (by simp) inside with
       | empty _ now => exact now
       | socket was => cases Library.ok_inj (was.symm.trans h)
     · exact (revoke.outside i (.inr (by omega))).trans h
+    · cases revoke.revoked i (by simp) inside with
+      | empty was => cases Library.ok_inj (was.symm.trans h)
+      | socket was ran now =>
+        obtain rfl := Option.some.inj (Library.ok_inj (was.symm.trans h))
+        exact ⟨_, now, ⟨⟨rfl, rfl, rfl, .revoked ran⟩, id, .refl _⟩⟩
+    · exact ⟨row, (revoke.outside i (.inr (by omega))).trans h, .refl _⟩
 
 theorem UdpPermitCall.entries {before after : Socks} {handle : sockets.UdpHandle}
     {answer : core.result.Result Unit sockets.udp.BootstrapError} (call : UdpPermitCall udp before handle answer after) :
@@ -312,7 +298,7 @@ theorem NativeUdpRoomCall.effect (storage : UdpStorageLaws (memOf udp)) (entries
     have same_ : after.sockets.udp = before.sockets.udp := by rw [same_]
     rw [same_]; exact quiet (.refl _)
   | permit handle answer ran rest =>
-    exact quiet (udpPermit_aged storage (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).steady
+    exact quiet (udpPermit_aged (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).steady
   | endPermit handle answer ran rest =>
     exact quiet (socketSet_end_ipv4_bootstrap_call storage.rows entriesLaw ran).steady
   | poll timestamp answer ran => exact quiet (public_poll_udp_aged storage entriesLaw ran).steady

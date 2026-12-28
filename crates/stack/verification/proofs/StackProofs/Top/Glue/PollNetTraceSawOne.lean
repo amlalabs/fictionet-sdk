@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollNetTraceSaw
 
 `PublicCall.Saw.cases`: the five kinds of step of a call in which the layers hand nothing up. A call that calls no layer,
 `setReceiveLimit`, and a call on the TCP table that made no host call showed nothing and left the model
-(`Saw.of_free`, `Saw.of_receiveLimit`, `Saw.of_no_call`).
+(`Saw.of_free`, `Saw.of_no_call`).
 
 NOT PROVED: that the step is one. Where a call made a host call on TCP, the steps added to TCP's own log
 (`tcpLog`) are free in `Saw`; so are UDP's own events of a bind and of a queued datagram, the step of a

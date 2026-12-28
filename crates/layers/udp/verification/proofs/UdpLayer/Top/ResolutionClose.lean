@@ -1,12 +1,11 @@
 import UdpLayer.Effect.Call
 import RfcFormUdp.ResolutionReportSlot
-import UdpLayer.Inv.CallRel
+import UdpLayer.Top.ResolutionSameSends
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Step.Close
 import UdpLayer.Step.Boot
 import UdpLayer.Step.Query
 import UdpLayer.Step.Receive
-import UdpLayer.Inv.SendQueues
 import UdpLayer.Lemmas.Rfc.Ended
 
 /-! Closing a receive handle leaves its pending sends and resolution state intact. -/
@@ -40,55 +39,7 @@ private theorem close_keeps_send_queues
     have matching := (Prod.mk.inj (Library.ok_inj run)).2
     have nextEq := (Prod.mk.inj matching).1
     subst next
-    exact SameSendQueues.write rows access.row access.row_mut rfl rfl
-
-/-- A receive-only update can use the new receive simulation together with the
-old socket-indexed SEND witness. Equal request metadata is irrelevant. -/
-theorem ResolutionCallRel.same_send_queues {c : Cfg} {facts : Facts} {n : Usize}
-    {s next : Udp X M P R AD} {l h q tagged} {l' h' q'}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
-    (queues : SameSendQueues mem s.rows next.rows)
-    (run : Rfc.Runs (fun state : RunWithResolution =>
-      facts.Coherent ∧ state = { udp := { host := { ports := [] } } })
-      (ResolutionEvent.step facts) l' q')
-    (kept : Kept (formWithResolution Msg facts) udpResolutionReading l' h')
-    (sim : Sim mem c next q'.udp (ups h') n)
-    (agrees : q'.agrees) (pending : q'.pending = q.pending) :
-    ResolutionCallRel mem c facts n next l' h' q' tagged := by
-  have rowBefore {i sock} (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row next.rows i =
-      ok (some sock)) :
-      ∃ old, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some old) ∧
-        sock.tx = old.tx ∧ sock.wait_v6 = old.wait_v6 := by
-    rcases queues i with ⟨_, absent⟩ | ⟨old, new, oldRead, newRead, tx, wait⟩
-    · rw [absent] at read
-      cases Library.ok_inj read
-    · obtain rfl := Option.some.inj (Library.ok_inj (newRead.symm.trans read))
-      exact ⟨old, oldRead, tx, wait⟩
-  obtain ⟨_, seen, _, _⟩ := sim.rows
-  refine ⟨run, kept, sim, agrees, related.queueMap.trans pending.symm, ?_, ?_,
-    related.tailsReady, ?_, ?_⟩
-  · intro i sock inside read nonempty
-    obtain ⟨old, oldRead, tx, wait⟩ := rowBefore read
-    rw [tx] at nonempty
-    rw [wait]
-    exact related.heads i old inside oldRead nonempty
-  · intro i sock inside read
-    obtain ⟨old, oldRead, tx, _⟩ := rowBefore read
-    have recv := seen i sock inside read
-    refine ⟨recv.handle, recv.rx, ?_⟩
-    rw [tx]
-    exact (related.fifo i old inside oldRead).tx
-  · intro entry member
-    obtain ⟨inside, old, read⟩ := related.tagPresent entry member
-    rcases queues entry.1 with ⟨absent, _⟩ | ⟨_, sock, _, newRead, _, _⟩
-    · rw [absent] at read
-      cases Library.ok_inj read
-    · exact ⟨inside, sock, newRead⟩
-  · intro i sock inside slot empty
-    obtain ⟨old, oldRead, tx, wait⟩ := rowBefore slot
-    rw [tx] at empty
-    rw [wait]
-    exact related.emptyReady i old inside oldRead empty
+    exact SameSendQueues.write rows access.row access.row_mut rfl
 
 private theorem call_reading {h : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr)}
     (request : Qy) (answer : An) :
@@ -262,62 +213,24 @@ theorem ResolutionCallRel.permit_bootstrap {c : Cfg} {facts : Facts} {n : Usize}
       exact .nil)
   obtain ⟨g, canonical, rowView⟩ := related.row_witness
   have rowView' := prows.rows g rowView
-  have shape := prows.shape
-  have rowBefore {i sock} (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row next.rows i =
-      ok (some sock)) :
-      ∃ old, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some old) ∧
-        sock.tx.len = old.tx.len ∧ sock.wait_v6 = old.wait_v6 := by
-    rcases shape i with ⟨_, absent⟩ | ⟨old, new, oldRead, newRead, len, wait⟩
-    · rw [absent] at read
-      cases Library.ok_inj read
-    · obtain rfl := Option.some.inj (Library.ok_inj (newRead.symm.trans read))
-      exact ⟨old, oldRead, len, wait⟩
   refine ⟨x, next, after,
     [.ordinary (.step (Event.permitBootstrap (Message := Msg) (handlePort (ups h) hd)) (.bootstrap reply))],
     tagged', native.returns, ?_, ?_⟩
-  · refine ⟨run, kept, (by rw [ups_append]; exact effect.sim), agrees, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · refine .of_sends rows run kept (by rw [ups_append]; exact effect.sim) agrees ?_ (by rw [ups_append]; exact rowView')
+      (fun i _ => ?_) (fun entry member => ?_) fun i sock inside read => ?_
     · show tagged'.map Prod.snd = q.pending.map P
       rw [htagged', List.map_map, ← related.queueMap, List.map_map]
       rfl
-    · intro i sock inside read nonempty
-      obtain ⟨old, oldRead, len, wait⟩ := rowBefore read
-      rw [len] at nonempty
-      obtain ⟨packet, head, status⟩ := related.heads i old inside oldRead nonempty
-      have head' : (pendingAtRow i tagged).head? = some packet := head
-      refine ⟨P packet, ?_, by rw [wait]; exact status⟩
-      change (pendingAtRow i tagged').head? = some (P packet)
-      rw [hrowsP, List.head?_map]
-      rw [head']
-      rfl
-    · intro i sock inside read
-      have row := rowView'.1 i sock inside read
-      dsimp only at row
-      rw [canonical i] at row
-      rw [hrowsP, List.map_map]
-      have hmap : (pendingAtRow i tagged).map (PendingSend.taken ∘ P) =
-          ((pendingAtRow i tagged).map PendingSend.taken).map A := by
-        rw [List.map_map]
-        exact List.map_congr_left fun packet _ => hPA packet
-      rw [hmap, ups_append]
-      exact row
-    · intro i packet member
-      rw [hrowsP, ← List.map_drop] at member
-      obtain ⟨old, oldMember, rfl⟩ := List.mem_map.mp member
-      exact related.tailsReady i old oldMember
-    · intro entry member
-      rw [htagged', List.mem_map] at member
-      obtain ⟨old, oldMember, rfl⟩ := member
-      obtain ⟨inside, sock, read⟩ := related.tagPresent old oldMember
-      refine ⟨inside, ?_⟩
-      rcases shape old.1 with ⟨absent, _⟩ | ⟨_, new, _, newRead, _, _⟩
-      · rw [absent] at read
-        cases Library.ok_inj read
-      · exact ⟨new, newRead⟩
-    · intro i sock inside slot empty
-      obtain ⟨old, oldRead, len, wait⟩ := rowBefore slot
-      rw [len] at empty
-      rw [wait]
-      exact related.emptyReady i old inside oldRead empty
+    · rw [canonical, hrowsP, List.map_map, List.map_map]
+      exact List.map_congr_left fun packet _ => (hPA packet).symm
+    · obtain ⟨old, oldMember, rfl⟩ := List.mem_map.mp member
+      exact (related.tagPresent old oldMember).1
+    · rw [hrowsP]
+      rcases prows.waits i inside with ⟨_, absent⟩ | ⟨old, new, oldRead, newRead, waits⟩
+      · cases Library.ok_inj (absent.symm.trans read)
+      · obtain rfl := Option.some.inj (Library.ok_inj (newRead.symm.trans read))
+        exact (waits _ (related.waits i old inside oldRead)).congr (fun es met pay v => ⟨es, met, pay, v, rfl⟩)
+          (by rw [List.map_map]; rfl)
   · intro sound empty packet member
     obtain ⟨old, oldMember, rfl⟩ := List.mem_map.mp member
     exact sound empty old oldMember

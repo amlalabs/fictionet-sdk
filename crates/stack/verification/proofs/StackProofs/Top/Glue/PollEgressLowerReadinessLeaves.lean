@@ -16,13 +16,8 @@ import StackProofs.Effect.Tx.DeferUdpEth
 import StackProofs.Effect.Tx.SendTcpEth
 import StackProofs.Effect.Tx.SendUdpEth
 
-/-! Pure native `LowerStackReady` leaf preservation lemmas for
-`InterfaceOf.lower_step` (including `.Nothing`), `LowerDrain`,
-`InterfaceOf.tcp_step`, and `InterfaceOf.udp_step` (including `.Retry`
-intermediates with no `PollReach` claim).
-
-Independent of Link history, device grant laws, `LayerStatesLive`, and Lanes
-16–17. -/
+/-! Each step of egress keeps `LowerStackReady`: `InterfaceOf.lower_step`, also where it does nothing, `LowerDrain`,
+`InterfaceOf.tcp_step` and `InterfaceOf.udp_step`, also where the answer is `.Retry`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkEffect LinkLayerState

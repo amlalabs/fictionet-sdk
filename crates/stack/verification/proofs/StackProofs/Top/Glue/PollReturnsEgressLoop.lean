@@ -218,7 +218,7 @@ private theorem InEgress.settle {s : p.State} (live : InEgress b Holds tick s) (
     obtain ⟨resume, goes⟩ : ∃ resume,
         StackEffect.goesOn p.udp s.ifaceState.stack s.sockets.udp.udp asked = ok resume := by
       obtain ⟨_, stands⟩ := live
-      obtain ⟨_, run⟩ := udp_wake_returns (udpRowsOkOfLawful p.storage.udpLayer.rows)
+      obtain ⟨_, run⟩ := UdpLayerTop.udp_wake_returns p.storage.udpLayer.rows
         stands.reached.pollTables.udp.count
       unfold StackEffect.goesOn
       split

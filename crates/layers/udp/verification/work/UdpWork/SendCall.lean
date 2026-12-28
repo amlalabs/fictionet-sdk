@@ -4,6 +4,7 @@ import FictionetLayerUdpCounted.wrap_slot
 import FictionetLayerUdpCounted.Udp_choose_source
 import UdpWork.Holds
 import UdpWork.Rows
+import UdpWork.QueueMoves
 import UdpLayer.Inv.Sim
 import FictionetLayerUdpCounted.Udp_acquiring_sender
 import CoreProofs.Lemmas.Loop.For
@@ -24,51 +25,6 @@ set_option autoImplicit false
 
 namespace fictionet_layer_udp.Counted
 
-/-- Each step of `move_octets` copies one octet or more, and as many as it
-moves on. -/
-theorem Queue.move_octets_loop_rounds_le {P : Type _}
-    (coreconvertAsMutPSliceU8Inst : core.convert.AsMut P (Slice Std.U8)) (t : P) (gap head «end» : Std.Usize)
-    (some_ : 0 < gap.val) :
-    Bounded (Queue.move_octets_loop coreconvertAsMutPSliceU8Inst t gap head «end»)
-      ((«end».val - head.val) * 4) := by
-  generalize hk : «end».val = k
-  induction k using Nat.strong_induction_on generalizing t «end» with
-  | _ k ih =>
-  subst hk
-  have IH : ∀ t (next : Std.Usize), next.val < «end».val →
-      Bounded (Queue.move_octets_loop coreconvertAsMutPSliceU8Inst t gap head next)
-        ((next.val - head.val) * 4) := fun t next less => ih _ less t next rfl
-  clear ih
-  rw [Queue.move_octets_loop]
-  bound_walk_split
-  bound_sat
-  all_goals (clear IH; simp only [gt_iff_lt, UScalar.lt_equiv] at *; omega)
-
-theorem Queue.wrap_runs_loop_rounds_le {M : Type _}
-    (coreconvertAsRefMSliceMetaInst : core.convert.AsRef M (Slice Meta))
-    (coreconvertAsMutMSliceMetaInst : core.convert.AsMut M (Slice Meta)) (t : M) (i i1 gap entries seen : Std.Usize) :
-    Bounded (Queue.wrap_runs_loop coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst t i i1 gap
-        entries seen) ((i1.val - seen.val) * 8) := by
-  generalize hk : i1.val - seen.val = k
-  induction k using Nat.strong_induction_on generalizing t seen with
-  | _ k ih =>
-  subst hk
-  rw [Queue.wrap_runs_loop]
-  bound_ite
-  · rename_i h
-    obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next seen i1 (by scalar_tac)
-    have hstep := Counted.mul_step 8 hnxtv (by scalar_tac : seen.val < i1.val)
-    have IH : ∀ t, Bounded (Queue.wrap_runs_loop coreconvertAsRefMSliceMetaInst
-        coreconvertAsMutMSliceMetaInst t i i1 gap entries nxt) ((i1.val - nxt.val) * 8) :=
-      fun t => ih _ (by scalar_tac) t nxt rfl
-    clear ih
-    bound_done
-  · bound_done
-
-end fictionet_layer_udp.Counted
-
-namespace fictionet_layer_udp.Counted
-
 theorem Queue.wrap_runs.work_le {M : Type _} {P : Type _}
     (coreconvertAsRefMSliceMetaInst : core.convert.AsRef M (Slice Meta))
     (coreconvertAsMutMSliceMetaInst : core.convert.AsMut M (Slice Meta))
@@ -77,8 +33,13 @@ theorem Queue.wrap_runs.work_le {M : Type _} {P : Type _}
     (hT : self.tail.val ≤ T) (hE : self.len.val ≤ E) :
     Bounded (Queue.wrap_runs coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
         coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self) (T * 4 + E * 8 + 8) := by
-  unfold Queue.wrap_runs Queue.move_octets
-  bound_done
+  have positive : ∀ gap : Usize, ¬ gap = 0#usize → 0 < gap.val := fun gap some_ => by scalar_tac
+  have up := Queue.move_up.rounds_le coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
+    coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self
+  have kept := fun q' from_ end_ gap c => @Queue.move_up.len _ _ coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
+    coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self q' from_ end_ gap c
+  unfold Queue.wrap_runs Queue.rebase
+  bound_done_split
 
 /-- `push` moves the queue's runs at most once and copies the data. -/
 theorem Queue.push.work_le {M : Type _} {P : Type _}

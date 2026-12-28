@@ -44,7 +44,7 @@ def Obs.Same (q : Udp.Host.Run) (ups : List Up') (n : Usize)
 /-- The fields of `Sim`. -/
 inductive Fld where
   | config | ephemeral | count | slots | ports | nodup | apart | heldPorts | errs | sentBound
-  | rows | far | boot | bootstrapMode
+  | rows | far | boot | bootstrapMode | waits
   deriving DecidableEq
 
 /-- The record parts field `f` reads. -/
@@ -55,12 +55,13 @@ def Fld.reads : Fld → List Part
   | .nodup | .heldPorts | .sentBound | .far => []
   | .errs => [.sendError]
   | .bootstrapMode => [.bootstrap]
+  | .waits => [.rows, .deferredAt]
 
 /-- The parts beside the record field `f` reads. -/
 def Fld.obs : Fld → List Obs
   | .config | .slots | .bootstrapMode => []
   | .ephemeral => [.ephemeralBinds]
-  | .count | .apart => [.count]
+  | .count | .apart | .waits => [.count]
   | .ports => [.ports, .count]
   | .nodup => [.ports]
   | .heldPorts => [.held, .ports]
@@ -95,6 +96,7 @@ def Fld.holds (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : List Up')
   | .far => ∀ i : Usize, n.val ≤ i.val → handlePort ups i = nullPort
   | .boot => BootOk mem c s.rows q.host.bootstrap n
   | .bootstrapMode => s.bootstrap.mode = c.boot
+  | .waits => NoneWaits mem s.rows s.deferred_at n
 
 variable {mem} {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
 
@@ -113,6 +115,7 @@ theorem Sim.field (h : Sim mem c s q ups n) : ∀ f : Fld, f.holds mem c s q ups
   | .far => h.far
   | .boot => h.boot
   | .bootstrapMode => h.bootstrapMode
+  | .waits => h.waits
 
 theorem Sim.ofFields (h : ∀ f : Fld, f.holds mem c s q ups n) : Sim mem c s q ups n where
   config := h .config
@@ -129,6 +132,7 @@ theorem Sim.ofFields (h : ∀ f : Fld, f.holds mem c s q ups n) : Sim mem c s q 
   far := h .far
   boot := h .boot
   bootstrapMode := h .bootstrapMode
+  waits := h .waits
 
 /-- `Sim` is all of its fields. -/
 theorem sim_iff : Sim mem c s q ups n ↔ ∀ f : Fld, f.holds mem c s q ups n :=

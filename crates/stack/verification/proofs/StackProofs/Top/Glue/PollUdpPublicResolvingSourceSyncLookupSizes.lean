@@ -17,11 +17,10 @@ local notation "UdpState" => Udp UM U P Rows Addr
 theorem PublicSourceBody.with_sizes {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
     {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal) (z4 z6 : Usize) :
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal) (z4 z6 : Usize) :
     PublicSourceBody mem { c with z4 := z4, z6 := z6 } { s with size4_max := z4, size6_max := z6 } q ups n tagged
-      entries lookups refusal :=
+      entries refusal :=
   { b with
     config := ⟨b.config.source4, b.config.source6, rfl, rfl, b.config.addresses, { b.config.cfg_ok with }⟩
     boot := ⟨b.boot.mode, fun p => by

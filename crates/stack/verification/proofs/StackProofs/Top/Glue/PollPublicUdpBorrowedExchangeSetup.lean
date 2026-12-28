@@ -32,31 +32,33 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
     (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
 
-theorem borrow_rows_count2 (rowA rowB : Socket (Slice Meta) (Slice U8)) :
-    (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.count
-      (mkSlice [rowA, rowB] (by simp)) = ok 2#usize := by
+theorem borrow_rows_count (rows : Slice (Socket (Slice Meta) (Slice U8))) :
+    (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.count rows = ok rows.len := by
   simp only [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.count,
     core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
     Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref, Std.bind_ok]
-  exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, mkSlice_val]))
+
+theorem borrow_rows_get (rows : Slice (Socket (Slice Meta) (Slice U8))) (at_ : Usize) :
+    (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.row rows at_ = ok rows.val[at_.val]? := by
+  simp only [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row,
+    core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
+    Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
+    core.slice.Slice.get, core.slice.index.Usize.get, slice_getElem?_eq_val, Std.bind_ok]
+
+theorem borrow_rows_count2 (rowA rowB : Socket (Slice Meta) (Slice U8)) :
+    (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.count
+      (mkSlice [rowA, rowB] (by simp)) = ok 2#usize :=
+  (borrow_rows_count _).trans (congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, mkSlice_val])))
 
 theorem borrow_rows_get0 (rowA rowB : Socket (Slice Meta) (Slice U8)) :
     (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.row
-      (mkSlice [rowA, rowB] (by simp)) 0#usize = ok (some rowA) := by
-  simp only [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row,
-    core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-    Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-    core.slice.Slice.get, core.slice.index.Usize.get, slice_getElem?_eq_val,
-    mkSlice_val, concrete_usize0_val, List.getElem?_cons_zero, Std.bind_ok]
+      (mkSlice [rowA, rowB] (by simp)) 0#usize = ok (some rowA) :=
+  (borrow_rows_get _ _).trans (by rw [mkSlice_val]; rfl)
 
 theorem borrow_rows_get1 (rowA rowB : Socket (Slice Meta) (Slice U8)) :
     (borrowUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.row
-      (mkSlice [rowA, rowB] (by simp)) 1#usize = ok (some rowB) := by
-  simp only [borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row,
-    core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-    Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-    core.slice.Slice.get, core.slice.index.Usize.get, slice_getElem?_eq_val,
-    mkSlice_val, concrete_usize1_val, List.getElem?_cons_succ, List.getElem?_cons_zero, Std.bind_ok]
+      (mkSlice [rowA, rowB] (by simp)) 1#usize = ok (some rowB) :=
+  (borrow_rows_get _ _).trans (by rw [mkSlice_val]; rfl)
 
 private theorem borrowed_udp_reclaim_inactive (s : AppBorrowSockets) (slot : Usize)
     {entry : sockets.UdpEntry} (read : s.udp.entries[slot]? = some entry)

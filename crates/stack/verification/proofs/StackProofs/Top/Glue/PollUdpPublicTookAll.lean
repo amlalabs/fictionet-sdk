@@ -85,13 +85,6 @@ theorem PublicUdpKept.grow {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {l l' : List
     (taken : allTaken more = true := by udp_all_taken) : PublicUdpKept facts₀ c₀ l' (h ++ more) :=
   ⟨kept, allTaken_append_of before.tookAll taken⟩
 
-/-- A layer history with no record left alone, read at the public boundary. -/
-theorem PublicUdpKept.of_layer {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {l : List RetainedUdpEvent}
-    {h : List UdpPullHistoryItem} (kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h)
-    (taken : allTaken h = true := by udp_all_taken) :
-    PublicUdpKept facts₀ c₀ l (h.map PublicUdpHistoryItem.layerEvent) :=
-  ⟨publicUdpReading_keep_layer kept, (allTaken_layer h).trans taken⟩
-
 /-- `publicUdpReading_keep_ready_send`, with the items of a ready send: a call and its answer. -/
 theorem PublicUdpKept.ready_send {facts : Udp.Host.Facts} {cfg : Cfg} {q next : RunWithConfig}
     {packet : Udp.Host.PendingSend} {events : List RetainedUdpEvent} {history : List PublicUdpHistoryItem}

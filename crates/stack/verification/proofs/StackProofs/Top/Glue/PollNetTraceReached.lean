@@ -95,7 +95,7 @@ structure PublicUdpReached (p : PublicProfile) (sockets : p.Sockets) (m : Public
     (PublicUdpOrdinalSourceAlignment m.accepted) m.udp sockets
   /-- The datagrams the RFC model holds as ordinary ones are the ledger's, in order. -/
   aligned : ∃ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
-      m.base.udpRows sockets.udp.udp m.udp.ordinary m.udp.log.model q tagged m.udp.entries m.udp.lookups m.udp.refusal ∧
+      m.base.udpRows sockets.udp.udp m.udp.ordinary m.udp.log.model q tagged m.udp.entries m.udp.refusal ∧
     PublicUdpOrdinalAlignment m.accepted m.udp tagged
   ledger : ∃ owing, UdpLedger m.accepted m.ended owing ∧
     UdpOrdinaryOwing sockets.udp.udp m.accepted m.udp.refusal owing

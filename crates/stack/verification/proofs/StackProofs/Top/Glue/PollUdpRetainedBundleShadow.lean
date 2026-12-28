@@ -1,8 +1,9 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyCheckRows
-import StackProofs.Top.Glue.PollUdpRetainedBundleState
 import UdpLayer.Effect.Arrive
 import UdpLayer.Effect.SocketReceivePort
 import UdpLayer.Inv.SendQueues
+import StackProofs.Top.Glue.PollUdpRetainedBundleEntry
+import StackProofs.Top.Glue.PollUdpLiveFacts
 
 /-! Empty-tx shadow `Sim` construction and `SameNonTxRows` commutation for all
 non-transmit UDP operations (`arrive`, `Query`, `Close`, `Receive`,
@@ -34,30 +35,28 @@ theorem RetainedSendOf.with_ports_boots {c : Cfg}
     h.fits, h.ended, h.sameFamily,
     ⟨h.accepted.reported,
      ⟨fAcc, out, hw, hAl, hWire.trans (sameWireSendFacts_of_sendFactsOf c c ports₁ boots₁ ports₂ boots₂ ps.request)⟩,
-     h.accepted.origin⟩⟩
+     h.accepted.origin⟩, h.waits⟩
 
-/-- Equality of every non-transmit field of two sockets. -/
+/-- Two sockets differ at most in their send queue and in how many of its datagrams wait. -/
 structure NonTxEq (s1 s2 : Socket U P) : Prop where
   port : s1.port = s2.port
   address : s1.address = s2.address
   remote : s1.remote = s2.remote
   rx : s1.rx = s2.rx
-  deferred : s1.deferred = s2.deferred
   bootstrap : s1.bootstrap = s2.bootstrap
-  wait_v6 : s1.wait_v6 = s2.wait_v6
   checked4 : s1.checked4 = s2.checked4
   checked6 : s1.checked6 = s2.checked6
 
 theorem NonTxEq.refl (s : Socket U P) : NonTxEq s s :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem NonTxEq.symm {s1 s2 : Socket U P} (h : NonTxEq s1 s2) : NonTxEq s2 s1 :=
-  ⟨h.port.symm, h.address.symm, h.remote.symm, h.rx.symm, h.deferred.symm,
-   h.bootstrap.symm, h.wait_v6.symm, h.checked4.symm, h.checked6.symm⟩
+  ⟨h.port.symm, h.address.symm, h.remote.symm, h.rx.symm,
+   h.bootstrap.symm, h.checked4.symm, h.checked6.symm⟩
 
 theorem NonTxEq.trans {s1 s2 s3 : Socket U P} (h1 : NonTxEq s1 s2) (h2 : NonTxEq s2 s3) : NonTxEq s1 s3 :=
   ⟨h1.port.trans h2.port, h1.address.trans h2.address, h1.remote.trans h2.remote, h1.rx.trans h2.rx,
-   h1.deferred.trans h2.deferred, h1.bootstrap.trans h2.bootstrap, h1.wait_v6.trans h2.wait_v6,
+   h1.bootstrap.trans h2.bootstrap,
    h1.checked4.trans h2.checked4, h1.checked6.trans h2.checked6⟩
 
 theorem NonTxEq.portOfSock_eq {s1 s2 : Socket U P} (h : NonTxEq s1 s2) :

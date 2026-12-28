@@ -1,3 +1,4 @@
+import UdpLayer.Lemmas.Sim.Sockets
 import UdpLayer.Effect.Call
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
@@ -115,6 +116,7 @@ theorem close_sim
       rw [hnull, close_null hs]
       refine sim_frame hs [.rows] [.handles] (by sim_same) (by sim_kept) ?_
       sim_rest
+      case waits => exact hs.waits.write hRows hro hrm id
       case count => exact by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows =
                       back (some s1) from rfl, (hrows s1).1, hs.count]
       case slots => exact by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1) from rfl,
@@ -193,6 +195,7 @@ theorem close_sim
       rw [hpn]
       refine sim_frame hs [.rows] [.ports, .held, .hostBootstrap, .handles] (by sim_same) (by sim_kept) ?_
       sim_rest
+      case waits => exact hs.waits.write hRows hro hrm id
       case count => exact by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows =
                       back (some s1) from rfl, (hrows s1).1, hs.count]
       case slots => exact by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1) from rfl,

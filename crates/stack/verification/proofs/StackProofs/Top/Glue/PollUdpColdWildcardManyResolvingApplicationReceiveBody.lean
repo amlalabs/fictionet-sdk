@@ -143,17 +143,17 @@ theorem socket_receive_pop {mem : memory.Memory UM U P Rows Addr} {a a' : Socket
     obtain ⟨_, last⟩ := Prod.mk.inj (Library.ok_inj run)
     exact ⟨left, pop, (Prod.mk.inj last).1.symm⟩
 
-/-- A write that keeps the row's send queue and lookup keeps every send queue. -/
+/-- A write that keeps the row's send queue keeps every send queue. -/
 theorem UdpRowWritten.sameTx {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (uRowsRe mem))
     {s s' : UdpState} {slot : Usize} {row row' : Socket U P} (w : UdpRowWritten mem s s' slot row row')
-    (tx : row'.tx = row.tx) (wait : row'.wait_v6 = row.wait_v6) : SameSendQueues mem s.rows s'.rows := by
+    (tx : row'.tx = row.tx) : SameSendQueues mem s.rows s'.rows := by
   intro i
   obtain ⟨o, _, acc⟩ := rows.law.agree s.rows i
   by_cases here : i = slot
-  · subst here; exact .inr ⟨_, _, w.read, w.written, tx, wait⟩
+  · subst here; exact .inr ⟨_, _, w.read, w.written, tx⟩
   · cases o with
     | none => exact .inl ⟨acc.row, (w.other i here).trans acc.row⟩
-    | some old => exact .inr ⟨old, old, acc.row, (w.other i here).trans acc.row, rfl, rfl⟩
+    | some old => exact .inr ⟨old, old, acc.row, (w.other i here).trans acc.row, rfl⟩
 
 end Record
 

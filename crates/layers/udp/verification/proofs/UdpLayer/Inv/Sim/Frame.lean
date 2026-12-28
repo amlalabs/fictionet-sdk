@@ -131,6 +131,12 @@ theorem Fld.frame (f : Fld) (hs : ∀ p ∈ f.reads, p.Same s s')
     have e1 : s'.bootstrap = s.bootstrap := hs .bootstrap (by decide)
     rw [e1]
     exact h
+  case waits =>
+    have e1 : s'.rows = s.rows := hs .rows (by decide)
+    have e2 : s'.deferred_at = s.deferred_at := hs .deferredAt (by decide)
+    have o1 : n' = n := ho .count (by decide)
+    rw [e1, e2, o1]
+    exact h
 
 /-- The frame theorem: a step that changes only the record parts in `changed`
 and moves only the other parts in `moved` keeps every field of `Sim` that

@@ -102,8 +102,8 @@ theorem ExplicitUdpEntry.retainedSendOf {occ : ExplicitUdpOccurrence} {pay : Lis
     {c : Cfg} {ps : Udp.Host.PendingSend} (ports boots : List Udp.Host.ReceivePort)
     (hOk : CfgOk c) (e : ExplicitUdpEntry occ .Held pay m)
     (hHost : toAddress occ.source ∈ hostAddressesOf c) (req : ExplicitUdpRequest occ ps)
-    (hFits : fits_family m.remote m.len c.z4 c.z6 = ok true) :
-    RetainedSendOf c ports boots pay m ps := by
+    (hFits : fits_family m.remote m.len c.z4 c.z6 = ok true)
+    (waits : EntryResolution m.wait_v6 ps.resolution) : RetainedSendOf c ports boots pay m ps := by
   obtain ⟨hResolved, hAccepts⟩ := explicit_host_source hHost hOk
   obtain ⟨A, facts⟩ := src_facts hAccepts hResolved
   obtain ⟨hNamed, _⟩ := accepted_named_source_check hOk facts
@@ -144,7 +144,7 @@ theorem ExplicitUdpEntry.retainedSendOf {occ : ExplicitUdpOccurrence} {pay : Lis
     rw [e.localEq]; exact req.reported
   have hAllowed' := hAllowed
   rw [req.reported, ← e.localEq] at hAllowed'
-  refine RetainedSendOf.of_sendOf hSend ⟨hReported, ⟨_, _, ?_, hAllowed', ⟨rfl, rfl, rfl, rfl⟩⟩, ?_⟩
+  refine RetainedSendOf.of_sendOf hSend ⟨hReported, ⟨_, _, ?_, hAllowed', ⟨rfl, rfl, rfl, rfl⟩⟩, ?_⟩ waits
   · exact AcceptedSendWitness.of_sendAllowed hReported hAllowed' req.options (fun _ => req.notEnded)
       (fun _ _ => by rw [e.localEq]; exact req.source)
   · refine Or.inr ⟨⟨occ.srcPort, .Held, 0#u8, occ.hop, occ.df⟩, .Held,

@@ -22,7 +22,7 @@ theorem standard_owned_udp_pair_public_bind {R MB : Usize} {fresh : iface.Interf
       iface.InterfaceOf.bind_udp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) fresh
           { s₂ with udp := sized s₃.udp fresh.stack.sizes } b ⟨none, portB⟩ =
         ok (.Ok (), { s₂ with udp := sized s₄.udp fresh.stack.sizes }) := by
-  obtain ⟨_, _, rowA, _, bindA', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rows₂, _, rows₃,
+  obtain ⟨_, _, rowA, _, bindA', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rows₂, _, rows₃,
     _, _, quietA, quiet, frame⟩ := standard_owned_udp_pair_bind start pair portA portB nonzeroA nonzeroB apart
   obtain rfl := (Prod.mk.inj (Library.ok_inj (bindA.symm.trans bindA'))).2
   obtain ⟨_, _, udp, _, _, made, _, _, _, source4, source6, addresses, _⟩ := start.before_sync

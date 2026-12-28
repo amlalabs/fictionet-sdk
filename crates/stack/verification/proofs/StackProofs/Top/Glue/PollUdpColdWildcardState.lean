@@ -1,32 +1,13 @@
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
-import StackProofs.Top.Glue.PollUdpRetainedBundleState
+import StackProofs.Top.Glue.PollUdpRetainedBundleEntry
 import StackProofs.Top.Glue.PollUdpSyncSettings
-import StackProofs.Top.Glue.PollBuilderPrePollUdpPlaceholder
 import UdpLayer.Top.SendQueue
 
-/-! # Cold UDP wildcard admission state, events, and separation invariants
+/-! # A queued UDP datagram that leaves its source to the interface
 
-Defines the separate single-wildcard admission state (`ColdWildcardOccurrence`,
-`ColdWildcardPhase`, `ColdWildcardEvent`, `ColdWildcardTxQueue`,
-`ColdWildcardBody`, `ColdWildcardTableState`, `ColdWildcardAdmissionRel`)
-outside `RetainedAcceptedEntry` and `RetainedUdpBundleRel`.
-
-A single tracked family-zero wildcard occurrence (`V4 [0; 4]` or `V6 [0; 16]`)
-is indexed by its exact row and FIFO position `(occ.slot, pos)` while all other
-rows `j ≠ occ.slot` and all other queued entries on row `occ.slot` preserve
-their exact `RetainedRow` / `RetainedSendOf` correspondence. (Repeated pre-poll
-wildcard enqueues would require a compositional multi-wildcard relation.)
-
-Proves exact separation invariants:
-- neither `.unchecked`, `.syncedHeld`, nor `.prepared` satisfies
-  `RetainedAcceptedEntry`, `RetainedTableAccepted`, `RetainedUdpNormalBody`, or
-  nonzero `UdpLayerSim.CheckedSource`;
-- stored zero placeholders are never classified as named `Withdrawn` and never
-  trigger `unspecified_source` (even when `bootstrap.mode = .V4`);
-- `StrictRechecked` on a stored zero placeholder yields `.Held` iff the reached
-  same-family fallback is nonzero and non-group, and `.Unchecked` otherwise
-  (including loss of a previously held fallback), with unchanged `local`,
-  `remote`, `port`, `offset`, `len`, and payload bytes. -/
+`UdpSockets.send_slice` queues it with the zero address of its family (`ColdWildcardOccurrence`).
+Its source check is `.Unchecked`, or `.Held` while the host has a source in that family. A check
+of the row never makes it a withdrawn source, and it is never a send from 0.0.0.0 under a permission. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -125,21 +106,6 @@ structure ColdWildcardOccurrence where
   srcPortNz : srcPort ≠ 0#u16
   dstPortNz : dstPort ≠ 0#u16
 
-/-- Lifecycle phase of the single tracked cold wildcard occurrence prior to
-re-entering `RetainedUdpBundleRel`. -/
-inductive ColdWildcardPhase where
-  | unchecked
-  | syncedHeld
-  | prepared (resolvedAddr : addresses.Address)
-  | pendingUnsentRefusal (why : fictionet_interface_datagrams.SendRefusal)
-
-/-- Native `SourceCheck` carried by the queued entry while still in `row.tx`. -/
-def ColdWildcardPhase.queuedCheck : ColdWildcardPhase → Option SourceCheck
-  | .unchecked => some .Unchecked
-  | .syncedHeld => some .Held
-  | .prepared _ => some .Held
-  | .pendingUnsentRefusal _ => none
-
 /-- Separate event log recording the native lifecycle transitions of the single
 tracked cold wildcard occurrence. -/
 inductive ColdWildcardEvent where
@@ -163,13 +129,19 @@ structure ColdWildcardEntryMatch (occ : ColdWildcardOccurrence) (sc : SourceChec
   octetsEq : UdpQueue.octetsOf pay m = occ.payload
   lenEq : m.len.val = occ.payload.length
 
-/-- A wildcard's entry is read by the datagram it stands for. -/
+/-- `ColdWildcardEntryMatch` reads neither where the octets lie nor the lookup the entry waits for. -/
+theorem ColdWildcardEntryMatch.of_fields {occ : ColdWildcardOccurrence} {sc : SourceCheck} {pay pay' : List U8}
+    {m m' : Meta} (h : ColdWildcardEntryMatch occ sc pay m) (local_ : m'.local = m.local) (remote : m'.remote = m.remote)
+    (port : m'.port = m.port) (len : m'.len = m.len) (entry : m'.entry = m.entry)
+    (octets : octetsOf pay' m' = octetsOf pay m) : ColdWildcardEntryMatch occ sc pay' m' :=
+  ⟨local_.trans h.localEq, remote.trans h.remoteEq, port.trans h.portEq, entry.trans h.entryEq,
+    octets.trans h.octetsEq, by rw [len]; exact h.lenEq⟩
+
 theorem ColdWildcardEntryMatch.same {occ : ColdWildcardOccurrence} {sc : SourceCheck} {pay pay' : List U8}
     {m m' : Meta} (h : ColdWildcardEntryMatch occ sc pay m) (same_ : waitingOf pay' m' = waitingOf pay m) :
-    ColdWildcardEntryMatch occ sc pay' m' := by
-  obtain ⟨hLocal, hRemote, hPort, hLen, hEntry, hOct⟩ := Waiting.mk.inj same_
-  exact ⟨hLocal.trans h.localEq, hRemote.trans h.remoteEq, hPort.trans h.portEq, hEntry.trans h.entryEq,
-    hOct.trans h.octetsEq, by rw [hLen]; exact h.lenEq⟩
+    ColdWildcardEntryMatch occ sc pay' m' :=
+  let ⟨local_, remote, port, len, entry, _, octets⟩ := Waiting.mk.inj same_
+  h.of_fields local_ remote port len entry octets
 
 /-- Native `StrictRechecked` on a stored zero-address wildcard entry preserves
 all metadata and payload bytes, promotes `.Unchecked → .Held` when the reached
@@ -235,17 +207,60 @@ theorem ColdWildcardEntryMatch.recheck {occ : ColdWildcardOccurrence} {sc : Sour
     hSame.2.2.1.trans hMatch.portEq, hEnt', hOct',
     (congrArg UScalar.val hSame.2.2.2.2).trans hMatch.lenEq⟩, hSame⟩
 
-/-- Explicit bootstrap separation: a cold wildcard occurrence (`.Unchecked` or
-`.Held`) never satisfies `unspecified_source`, even when `boot.mode = .V4`. -/
-theorem coldWildcard_not_bootstrap_unspecified
-    {mem : memory.Memory UM U P Rows Addr} {occ : ColdWildcardOccurrence} {sc : SourceCheck} {pay : List U8} {m : Meta}
-    (boot : fictionet_layer_udp.BootstrapMode UM)
-    (hMatch : ColdWildcardEntryMatch occ sc pay m)
-    (hSc : sc = .Unchecked ∨ sc = .Held) :
-    unspecified_source mem m boot = ok false := by
-  unfold unspecified_source
-  rw [hMatch.entryEq]
-  rcases hSc with rfl | rfl <;> simp [bind_ok]
+/-- The IPv6 lookup a queued datagram waits for. `hop` is the token Link gave. -/
+inductive UdpLookup where
+  | none
+  | resolving (hop : U128)
+  | failed (hop : U128)
+  deriving DecidableEq
+
+/-- The native `wait_v6` of its entry. A failed entry forgets the token. -/
+def UdpLookup.native : UdpLookup → WaitV6
+  | .none => .None
+  | .resolving hop => .Resolving hop
+  | .failed _ => .Failed
+
+theorem UdpLookup.failed_of_native {l : UdpLookup} (failed : l.native = .Failed) : ∃ hop, l = .failed hop := by
+  cases l with
+  | failed hop => exact ⟨hop, rfl⟩
+  | none | resolving _ => cases failed
+
+def UdpLookup.hop? : UdpLookup → Option U128
+  | .none => Option.none
+  | .resolving hop | .failed hop => some hop
+
+/-- The lookup after the notice that `token` failed. -/
+def UdpLookup.fail (token : U128) : UdpLookup → UdpLookup
+  | .resolving hop => if hop = token then .failed hop else .resolving hop
+  | other => other
+
+theorem UdpLookup.fail_hop (token : U128) (l : UdpLookup) : (l.fail token).hop? = l.hop? := by
+  cases l with
+  | none | failed _ => rfl
+  | resolving hop => by_cases found : hop = token <;> simp [UdpLookup.fail, UdpLookup.hop?, found]
+
+/-- One such datagram in a queue: its index in its row, the native source check its entry
+carries, and the lookup it waits for. -/
+structure ColdWildcardTracked where
+  occ : ColdWildcardOccurrence
+  pos : Nat
+  check : SourceCheck
+  wait : UdpLookup
+
+/-- What its check says of the host at `c`. An unchecked entry says nothing. -/
+def ColdWildcardTracked.QueuedPhase (t : ColdWildcardTracked) (c : Cfg) : Prop :=
+  match t.check with
+  | .Unchecked => True
+  | .Held => coldWildcardFallbackOk t.occ.family c.s4 c.s6 = true
+  | _ => False
+
+theorem ColdWildcardTracked.QueuedPhase.cases {t : ColdWildcardTracked} {c : Cfg} (h : t.QueuedPhase c) :
+    t.check = .Unchecked ∨ t.check = .Held := by
+  obtain ⟨_, _, check, _⟩ := t
+  cases check with
+  | Unchecked => exact .inl rfl
+  | Held => exact .inr rfl
+  | Withdrawn | Unspecified | Revoked => exact h.elim
 
 end ColdWildcardAdmissionState
 
@@ -254,5 +269,4 @@ end ColdWildcardAdmissionState
 #print axioms coldWildcard_checkOf_eq
 #print axioms coldWildcard_resolved_eq
 #print axioms ColdWildcardEntryMatch.recheck
-#print axioms coldWildcard_not_bootstrap_unspecified
 end StackGlue.Poll

@@ -5,10 +5,8 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingPublicIngressEntries
 
 /-! # The public history over an ingress
 
-`PublicSourceHistory.ingress` adds what UDP took and answered for received
-records. The queued entries, their checks, the lookups and an owed refusal are
-the ones before. `PublicSourceIngress` is the receipt of the socket callbacks of
-received frames, with the native UDP calls in order. -/
+`PublicSourceHistory.ingress` adds what UDP took and answered for received records. The queued entries, their checks,
+the lookups and an owed refusal are the ones before. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -23,11 +21,7 @@ the boundary. -/
 def PublicSourceHistory.ingress (history : PublicSourceHistory) (events : List RetainedUdpEvent)
     (pulls : List UdpPullHistoryItem) : PublicSourceHistory :=
   history.next events (pulls.map fun item => .model (PublicUdpHistoryItem.layerEvent item)) history.entries
-    history.refusal history.lookups
-
-/-- The history with nothing added. -/
-theorem PublicSourceHistory.ingress_nothing (history : PublicSourceHistory) : history.ingress [] [] = history := by
-  simp [PublicSourceHistory.ingress, PublicSourceHistory.next]
+    history.refusal
 
 theorem PublicSourceHistory.ingress_ingress (history : PublicSourceHistory) (events more : List RetainedUdpEvent)
     (pulls later : List UdpPullHistoryItem) :
@@ -57,15 +51,14 @@ theorem PublicSourceHistory.ingress_log (history : PublicSourceHistory) (events 
 
 variable {UM U P Rows Addr : Type}
 
-/-- The same queued entry before and after: its row has the same native send queue
-and the same wait, and the entry at its index is its own, octets and check
-included. -/
+/-- The same queued entry before and after: its row has the same native send queue,
+and the entry at its index is its own, octets, check and wait included. -/
 def PublicSourceEntry.StillQueued (mem : memory.Memory UM U P Rows Addr) (before after : Rows)
     (e : PublicSourceEntry) : Prop :=
   ∃ old new es met m, ∃ pay : Slice U8,
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before e.slot = ok (some old) ∧
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after e.slot = ok (some new) ∧
-    new.tx = old.tx ∧ new.wait_v6 = old.wait_v6 ∧
+    new.tx = old.tx ∧
     View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst new.tx es met pay ∧
     es[e.pos]? = some m ∧ e.Match pay.val m
 

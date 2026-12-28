@@ -51,24 +51,6 @@ theorem flatMap_filterMap_perm_map {n : Usize}
     simp only [List.filterMap_cons, ↓reduceIte, List.cons_append]
     exact List.perm_middle.trans (List.Perm.cons _ ihP)
 
-/-- Append events and boundary history items in `retainedUdpForm`. -/
-theorem kept_append_retained_events {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
-    {l events : List RetainedUdpEvent} {h step : List UdpPullHistoryItem}
-    (before : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h)
-    (allowed : (retainedUdpForm facts₀ c₀).Allowed (l ++ events))
-    (below : events.flatMap (retainedUdpForm facts₀ c₀).below = tookBelow udpPullReading h step)
-    (above : events.flatMap (retainedUdpForm facts₀ c₀).above = tookAbove udpPullReading h step)
-    (up : List.Forall₂ udpPullReading.up (ups step) ((retainedUdpForm facts₀ c₀).madeUp events))
-    (down : List.Forall₂ udpPullReading.down (downs step) ((retainedUdpForm facts₀ c₀).madeDown events)) :
-    Kept (retainedUdpForm facts₀ c₀) udpPullReading (l ++ events) (h ++ step) := by
-  refine ⟨allowed, ?_, ?_, ?_, ?_⟩
-  · rw [List.flatMap_append, before.below, below]
-    simpa only [List.nil_append] using (tookBelow_append (rd := udpPullReading) [] h step).symm
-  · rw [List.flatMap_append, before.above, above]
-    simpa only [List.nil_append] using (tookAbove_append (rd := udpPullReading) [] h step).symm
-  · rw [Rfc.madeUp, List.flatMap_append, ups_append]; exact forall₂_append before.up up
-  · rw [Rfc.madeDown, List.flatMap_append, downs_append]; exact forall₂_append before.down down
-
 /-- Live retained send-entry invariant directly on the current configuration `c`
 and current native metadata `m` (no pre-check ghost snapshot needed): carries
 wire/metadata fields, accepted-source provenance (`RetainedAcceptedEntry`), and
@@ -98,13 +80,15 @@ structure RetainedSendOf (c : Cfg) (ports boots : List Udp.Host.ReceivePort)
   ended : ps.taken.ended = revokedEntry m
   sameFamily : same_family m.local m.remote = ok true
   accepted : RetainedAcceptedEntry c ports boots m ps
+  /-- The entry waits for the lookup its packet records. -/
+  waits : EntryResolution m.wait_v6 ps.resolution
 
 /-- Any `SendOf` entry with `RetainedAcceptedEntry` provenance satisfies
 `RetainedSendOf` at the same configuration. -/
 theorem RetainedSendOf.of_sendOf {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
     {pay : List U8} {m : Meta} {ps : Udp.Host.PendingSend}
     (hSend : SendOf c pay m ps.taken)
-    (hAcc : RetainedAcceptedEntry c ports boots m ps) :
+    (hAcc : RetainedAcceptedEntry c ports boots m ps) (waits : EntryResolution m.wait_v6 ps.resolution) :
     RetainedSendOf c ports boots pay m ps := by
   obtain ⟨o, ho⟩ := hSend.outbound
   have hFam : same_family m.local m.remote = ok true := by
@@ -137,7 +121,7 @@ theorem RetainedSendOf.of_sendOf {c : Cfg} {ports boots : List Udp.Host.ReceiveP
     · exact Or.inr (Or.inl hrv)
   exact ⟨⟨o, ho.entry, ho.src_port, ho.tos, ho.ttl, ho.df, hKind⟩,
     hSend.destination, hSend.dst_port, hSend.data, hSend.no_options,
-    hSend.reported, hSend.fits, hSend.ended, hFam, hAcc⟩
+    hSend.reported, hSend.fits, hSend.ended, hFam, hAcc, waits⟩
 
 /-- Updating `(z4, z6)` preserves `RetainedSendOf` verbatim. -/
 theorem RetainedSendOf.with_sizes {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
@@ -155,7 +139,7 @@ theorem RetainedSendOf.with_sizes {c : Cfg} {ports boots : List Udp.Host.Receive
        · exact Or.inl hB
        · exact Or.inr ⟨o0, sc0, ⟨hTag.1, hTag.2.1, hTag.2.2.1, hTag.2.2.2⟩, hNz, hGrp, hNE⟩⟩
   refine ⟨⟨o, hEnt, hSp, hTos, hTtl, hDf, ?_⟩, h.destination, h.dst_port, h.data,
-    h.no_options, h.reported, h.fits, h.ended, h.sameFamily, hAcc'⟩
+    h.no_options, h.reported, h.fits, h.ended, h.sameFamily, hAcc', h.waits⟩
   rcases hKind with hbs | hrv | ⟨hH, hcs, hNz, hMem⟩ | ⟨hW, hNz, hAbs, hChk⟩
   · exact Or.inl ⟨hbs.unspecified, hbs.acquiring, hbs.v4, hbs.zero, hbs.boot_send, hbs.asked⟩
   · exact Or.inr (Or.inl ⟨hrv.revoked, ⟨hrv.boot.unspecified, hrv.boot.acquiring,
@@ -297,32 +281,33 @@ theorem RetainedSendOf.recheck {c₁ c₂ : Cfg} {ports boots : List Udp.Host.Re
   exact ⟨hOut', by rw [hRem]; exact h.destination, by rw [hPort]; exact h.dst_port,
     by rw [show octetsOf pay m' = octetsOf pay m by unfold octetsOf; rw [hOff, hLen]]; exact h.data,
     h.no_options, by rw [hLoc]; exact h.reported, by rw [hLen]; exact h.fits, hEnd,
-    by rw [hLoc, hRem]; exact h.sameFamily, hAcc'⟩
+    by rw [hLoc, hRem]; exact h.sameFamily, hAcc', by rw [hRest]; exact h.waits⟩
 
 end RetainedLiveBundleEntry
 
-/-- `RetainedSendOf` reads of an entry the datagram it stands for. -/
-theorem RetainedSendOf.same {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
-    {pay pay' : List U8} {m m' : Meta} {ps : Udp.Host.PendingSend}
-    (h : RetainedSendOf c ports boots pay m ps) (same_ : UdpLayerTop.waitingOf pay' m' = UdpLayerTop.waitingOf pay m) :
-    RetainedSendOf c ports boots pay' m' ps := by
-  obtain ⟨hLocal, hRemote, hPort, hLen, hEntry, hOct⟩ := UdpLayerTop.Waiting.mk.inj same_
-  obtain ⟨loc, rem, port, off, len, entry⟩ := m
-  obtain ⟨loc', rem', port', off', len', entry'⟩ := m'
-  dsimp only at hLocal hRemote hPort hLen hEntry
-  subst hLocal hRemote hPort hLen hEntry
+/-- `RetainedSendOf` reads of an entry the datagram it stands for, and the lookup it waits for. -/
+theorem RetainedSendOf.congr {c : Cfg} {ports boots : List Udp.Host.ReceivePort} {pay pay' : List U8} {m m' : Meta}
+    {ps : Udp.Host.PendingSend} {r : Udp.Host.SendResolution} (h : RetainedSendOf c ports boots pay m ps)
+    (local_ : m'.local = m.local) (remote : m'.remote = m.remote) (port : m'.port = m.port) (len : m'.len = m.len)
+    (entry : m'.entry = m.entry) (octets : octetsOf pay' m' = octetsOf pay m) (waits : EntryResolution m'.wait_v6 r) :
+    RetainedSendOf c ports boots pay' m' { ps with resolution := r } := by
+  obtain ⟨_, _, _, off, _, _, _⟩ := m
+  obtain ⟨_, _, _, off', _, _, _⟩ := m'
+  dsimp only at local_ remote port len entry
+  subst local_ remote port len entry
   obtain ⟨o, hEnt, hSp, hTos, hTtl, hDf, hKind⟩ := h.outbound
   refine
     { outbound := ⟨o, hEnt, hSp, hTos, hTtl, hDf, ?_⟩
       destination := h.destination
       dst_port := h.dst_port
-      data := by rw [hOct]; exact h.data
+      data := by rw [octets]; exact h.data
       no_options := h.no_options
       reported := h.reported
       fits := h.fits
       ended := h.ended
       sameFamily := h.sameFamily
-      accepted := ⟨h.accepted.reported, h.accepted.accepted, h.accepted.origin⟩ }
+      accepted := ⟨h.accepted.reported, h.accepted.accepted, h.accepted.origin⟩
+      waits := waits }
   rcases hKind with hb | hr | ⟨hH, hc, hRest⟩ | hW
   · exact Or.inl ⟨hb.unspecified, hb.acquiring, hb.v4, hb.zero, hb.boot_send, hb.asked⟩
   · exact Or.inr (Or.inl ⟨hr.revoked, ⟨hr.boot.unspecified, hr.boot.acquiring, hr.boot.v4,
@@ -330,6 +315,19 @@ theorem RetainedSendOf.same {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
   · exact Or.inr (Or.inr (Or.inl
       ⟨hH, ⟨hc.specified, hc.not_revoked, hc.resolved, hc.held⟩, hRest⟩))
   · exact Or.inr (Or.inr (Or.inr hW))
+
+theorem RetainedSendOf.same {c : Cfg} {ports boots : List Udp.Host.ReceivePort} {pay pay' : List U8} {m m' : Meta}
+    {ps : Udp.Host.PendingSend} (h : RetainedSendOf c ports boots pay m ps)
+    (same_ : UdpLayerTop.waitingOf pay' m' = UdpLayerTop.waitingOf pay m) : RetainedSendOf c ports boots pay' m' ps := by
+  obtain ⟨local_, remote, port, len, entry, wait, octets⟩ := UdpLayerTop.Waiting.mk.inj same_
+  exact h.congr local_ remote port len entry octets (wait ▸ h.waits)
+
+/-- The entry waits for `wait`, and its packet says so. -/
+theorem RetainedSendOf.waiting {c : Cfg} {ports boots : List Udp.Host.ReceivePort} {pay : List U8} {m : Meta}
+    {ps : Udp.Host.PendingSend} {wait : WaitV6} {r : Udp.Host.SendResolution} (h : RetainedSendOf c ports boots pay m ps)
+    (waits : EntryResolution wait r) :
+    RetainedSendOf c ports boots pay (UdpQueue.waitingFor wait m) { ps with resolution := r } :=
+  h.congr rfl rfl rfl rfl rfl rfl waits
 
 /-- The datagrams that waited stand for their packets still. -/
 theorem RetainedSendOf.waited {c : Cfg} {ports boots : List Udp.Host.ReceivePort} {pay pay' : List U8}
@@ -340,7 +338,6 @@ theorem RetainedSendOf.waited {c : Cfg} {ports boots : List Udp.Host.ReceivePort
   UdpLayerTop.older_forall₂ (fun same_ sent => sent.same same_) older h
 
 #print axioms flatMap_filterMap_perm_map
-#print axioms kept_append_retained_events
 #print axioms RetainedSendOf.of_sendOf
 #print axioms RetainedSendOf.with_sizes
 #print axioms RetainedSendOf.fits_family_iff

@@ -146,12 +146,12 @@ private theorem queue_arrival_sameNonTx {mem : memory.Memory UM U P Rows Addr}
            by_cases he : j = at_
            · subst he; simp only [↓reduceIte, ok.injEq, Option.some.injEq] at ha hb
              subst sa; subst sb
-             exact ⟨hEq.port, hEq.address, hEq.remote, rfl, hEq.deferred, hEq.bootstrap,
-               hEq.wait_v6, hEq.checked4, hEq.checked6⟩
+             exact ⟨hEq.port, hEq.address, hEq.remote, rfl, hEq.bootstrap,
+               hEq.checked4, hEq.checked6⟩
            · rw [ite_eq_right he] at ha; rw [ite_eq_right he] at hb
              exact hSame.some_eq j sa sb hj ha hb⟩
       exact ⟨{ s with rows := back1 (some { s1 with rx := qRx }) }, hRun1, hSame',
-        SameSendQueues.write rows acc1.row acc1.row_mut rfl rfl,
+        SameSendQueues.write rows acc1.row acc1.row_mut rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private def reportSelection {memoryMemoryInst : memory.Memory UM U P Rows Addr}

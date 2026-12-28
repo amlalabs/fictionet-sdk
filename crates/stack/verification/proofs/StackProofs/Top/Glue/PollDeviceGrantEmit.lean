@@ -1,3 +1,4 @@
+import UdpLayer.Top.Returns
 import LinkLayer.Top.Written
 import StackProofs.Top.Glue.PollDeviceGrantLengths
 import FictionetStack.Groups.tx_LowerStep_frame_len
@@ -559,7 +560,7 @@ theorem emit_udp_ip_prefix_local
     rw [hBufEq, hCur, Std.bind_ok, uncurry_apply_pair] at returned
     obtain ⟨⟨_, s1⟩, hEmit, returned⟩ := Library.bind_ok_inv returned
     simp only [uncurry_apply_pair] at returned
-    obtain ⟨hPre1Len, hCur1Eq⟩ := hBack s1 (udp_emit_length hEmit)
+    obtain ⟨hPre1Len, hCur1Eq⟩ := hBack s1 (UdpLayerTop.udp_emit_length hEmit)
     obtain ⟨_, _, backPre2, hCur2, hPre2, _, hBack2⟩ :=
       index_mut_range_to_grantWriteback hPre1Len enough le_rfl
     rw [hCur1Eq, hCur2, Std.bind_ok, uncurry_apply_pair] at returned
@@ -603,7 +604,7 @@ theorem emit_udp_eth_prefix_local
     rw [hBufEq, hCur, Std.bind_ok, uncurry_apply_pair] at returned
     obtain ⟨⟨_, s1⟩, hEmit, returned⟩ := Library.bind_ok_inv returned
     simp only [uncurry_apply_pair] at returned
-    obtain ⟨hPre1Len, hCur1Eq⟩ := hBack s1 (udp_emit_length hEmit)
+    obtain ⟨hPre1Len, hCur1Eq⟩ := hBack s1 (UdpLayerTop.udp_emit_length hEmit)
     obtain ⟨_, _, _, hCur2, hPre2, _, hBack2⟩ :=
       index_mut_range_grantWriteback hPre1Len enough (le_trans hL hH) hF
     rw [hCur1Eq, hCur2, Std.bind_ok, uncurry_apply_pair] at returned

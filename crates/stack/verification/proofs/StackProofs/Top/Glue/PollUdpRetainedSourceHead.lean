@@ -4,11 +4,9 @@ import UdpLayer.Lemmas.Sim.Emit
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Effect.Unsendable
 import StackProofs.Top.Glue.UdpStackHolds
-import UdpLayer.Top.PullIdle
+import UdpLayer.Top.Pull
 
-/-! Standalone head-selection primitive, native source/wait predicates,
-downstream `emit`/`unsent`/`deferred` outcomes, and `RetainedCheckSourcesReceipt`
-selection bridge for retained queued UDP sends after `Udp.check_sources`. -/
+/-! Short names for UDP's `prepare`, `emit`, `unsent`, `deferred` and `waiting_for_v6`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -28,6 +26,8 @@ abbrev udpUnsent (mem : memory.Memory UM U P Rows Addr) :=
   Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem
 abbrev udpDeferred (mem : memory.Memory UM U P Rows Addr) :=
   Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem
+abbrev udpWaitingV6 (mem : memory.Memory UM U P Rows Addr) :=
+  Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem
 
 end RetainedSourceHead
 

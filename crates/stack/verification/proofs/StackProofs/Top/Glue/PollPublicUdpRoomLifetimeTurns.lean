@@ -26,6 +26,7 @@ import StackProofs.Effect.Tx.SendUdpEth
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
+open UdpLayerTop
 
 set_option autoImplicit false
 
@@ -76,11 +77,11 @@ private theorem prepare_udp_ip_aged {mem : memory.Memory UM U P Rows Addr} (stor
     {st st' : Stack R MB} {u u' : Udp} {step : tx.UdpIpStep}
     (h : tx.Stack.prepare_udp_ip mem st u = ok (step, st', u')) : UdpAged mem u u' := by
   cases StackEffect.Tx.PrepareUdpIp.of_run h with
-  | idle offered | emit offered _ _ => exact (udpPrepare_aged storage offered).1
-  | later offered _ _ deferred => exact (udpPrepare_aged storage offered).1.trans (udpDeferred_aged storage deferred)
+  | idle offered | emit offered _ _ => exact (prepare_aged storage.rows offered).1
+  | later offered _ _ deferred => exact (prepare_aged storage.rows offered).1.trans (deferred_aged storage.rows deferred)
   | never offered _ unsent =>
-    obtain ⟨first, waits⟩ := udpPrepare_aged storage offered
-    exact first.trans (udpUnsent_aged storage (waits rfl) unsent)
+    obtain ⟨first, waits⟩ := prepare_aged storage.rows offered
+    exact first.trans (unsent_aged storage.rows (waits rfl) unsent)
 
 private theorem prepare_udp_eth_aged {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
     {st st' : Stack R MB} {u u' : Udp} {step : tx.UdpEthStep}
@@ -93,16 +94,16 @@ private theorem prepare_udp_eth_aged {mem : memory.Memory UM U P Rows Addr} (sto
       have first : UdpAged mem u0 ua := by
         cases o with
         | none => cases Library.ok_inj waits; exact .refl _
-        | some _ => exact udpWaitingForV6_aged storage waits
-      exact first.trans (udpDeferred_aged storage deferred)
+        | some _ => exact waiting_for_v6_aged storage.rows waits
+      exact first.trans (deferred_aged storage.rows deferred)
   cases StackEffect.Tx.PrepareUdpEth.of_run h with
-  | idle prepared | emit prepared _ _ _ _ => exact (udpPrepare_aged storage prepared).1
-  | unresolved prepared _ _ deferred => exact (udpPrepare_aged storage prepared).1.trans (unresolved deferred.run)
+  | idle prepared | emit prepared _ _ _ _ => exact (prepare_aged storage.rows prepared).1
+  | unresolved prepared _ _ deferred => exact (prepare_aged storage.rows prepared).1.trans (unresolved deferred.run)
   | refused prepared _ _ _ unsent | never prepared _ unsent =>
-    obtain ⟨first, waits⟩ := udpPrepare_aged storage prepared
-    exact first.trans (udpUnsent_aged storage (waits rfl) unsent)
+    obtain ⟨first, waits⟩ := prepare_aged storage.rows prepared
+    exact first.trans (unsent_aged storage.rows (waits rfl) unsent)
   | later prepared _ _ deferred =>
-    exact (udpPrepare_aged storage prepared).1.trans (udpDeferred_aged storage deferred)
+    exact (prepare_aged storage.rows prepared).1.trans (deferred_aged storage.rows deferred)
 
 theorem udpStep_aged {isIp : Bool}
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
@@ -121,7 +122,7 @@ theorem udpStep_aged {isIp : Bool}
     · pop2 h; obtain ⟨⟨u1, _⟩, hemit, h⟩ := Library.bind_ok_inv h
       simp only [Std.uncurry_apply_pair] at h; pop2 h; pop2 h
       simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
-      exact udpEmit_aged storage hemit
+      exact emit_aged storage.rows hemit
     · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .refl _
   have hEmitEth : ∀ {st st' : Stack R MB} {u u' : Udp} {plan buf out'},
       tx.Stack.emit_udp_eth (memOf udp) st u plan buf = ok (st', u', out') →
@@ -132,9 +133,9 @@ theorem udpStep_aged {isIp : Bool}
       simp only [Std.uncurry_apply_pair] at h; pop2 h; pop2 h; pop2 h; pop2 h; pop2 h; pop h
       split at h
       · pop2 h; pop h; simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
-        exact udpEmit_aged storage hemit
+        exact emit_aged storage.rows hemit
       · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
-        exact udpEmit_aged storage hemit
+        exact emit_aged storage.rows hemit
     · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .refl _
   have hSendIp : ∀ {st st' : Stack R MB} {b b' : Socks} {plan} {d d' : D} {sent : Bool},
       iface.egress.InterfaceOf.send_udp_ip driver tcp udp st b plan ts d =

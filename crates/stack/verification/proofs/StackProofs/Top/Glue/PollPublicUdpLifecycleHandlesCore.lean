@@ -2,19 +2,16 @@ import StackProofs.Top.Glue.PollPublicUdpSplitSendTable
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOccupancyBridge
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import StackProofs.Top.Glue.PollInitialSockets
-import StackProofs.Top.Glue.PollUdpUnblocked
 import FictionetStack.Groups.sockets_tag_of
 import FictionetStack.Groups.sockets_udp_UdpSockets_handle_at
 import FictionetStack.Groups.sockets_UdpHandle
 import StackProofs.Effect.Stack.SocketSetNew
+import FictionetStack
 
-/-! # Public UDP socket-table invariant core and constructor base case
+/-! # The invariant of the UDP socket table, of a new table
 
-Defines `UdpSocketTableInv` over `UdpSockets`, proves `tag_of` injectivity and
-non-zero handle tag properties, derives `UdpNoNamedEmpty`,
-`PrefixUdp.socketReady`, `row_of` characterization, and stale-generation
-rejection, provides reusable frame-preservation lemmas, and establishes the
-constructor base case from `Udp.new` and `SocketSet.new`. -/
+`UdpSocketTableInv` holds of what `Udp.new` and `SocketSet.new` make (`udpSocketTableInv_of_new`). With no socket named
+every send queue is empty (`UdpSocketOccupiedTable.toUdpNoNamedEmpty`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage

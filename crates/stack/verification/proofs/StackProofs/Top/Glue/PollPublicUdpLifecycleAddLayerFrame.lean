@@ -18,7 +18,7 @@ structure UdpAddLayerFrame (udp : sockets.UdpMemory UM UE U P Rows Addr) (before
   count : (udpRowsOf udp).count after.rows = (udpRowsOf udp).count before.rows
   row : ∀ i, (udpRowsOf udp).row after.rows i = (udpRowsOf udp).row before.rows i ∨
     ∃ old, (udpRowsOf udp).row before.rows i = ok (some old) ∧ old.tx.len = 0#usize ∧
-      (udpRowsOf udp).row after.rows i = ok (some { old with deferred := false })
+      (udpRowsOf udp).row after.rows i = ok (some { old with waiting := 0#usize })
 
 theorem UdpAddLayerFrame.refl (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : UdpState) :
     UdpAddLayerFrame udp s s :=

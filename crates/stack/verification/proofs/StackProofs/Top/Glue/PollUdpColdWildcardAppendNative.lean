@@ -3,20 +3,9 @@ import StackProofs.Top.Glue.PollUdpRetainedBundleEntry
 import StackProofs.Top.Glue.PollUdpColdWildcardState
 import StackProofs.Top.Glue.PollActiveUdpSocketRetainedOps
 
-/-! # Ordinary ready UDP send behind a queued cold wildcard: the native queue
+/-! # What a UDP `send_slice` reads before it queues the datagram
 
-A successful public `UdpSockets.send_slice` of an ordinary packet (one that
-satisfies `RetainedSendOf` at the queue's current configuration) while one cold
-wildcard is still queued:
-- `UdpReadySendInput` names the native reads of the call before it runs: the
-  row, its table entry, and the source it goes from;
-- `UdpReadySendWriteback` is what the call leaves on the returned sockets;
-- `ColdWildcardReadyAppend` is the FIFO result on the chosen row, either the
-  wildcard's own row (`esBefore ++ [m] ++ esAfter ++ [newMeta]`) or another one.
-
-The packet's witness is stated before the call, on the caller's octets with the
-run at offset zero (`OrdinaryReadySend`): the place in the ring is the queue's
-choice and no field of `RetainedSendOf` reads it. -/
+`UdpReadySendInput` names the row, its table entry and the source the datagram goes from. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage

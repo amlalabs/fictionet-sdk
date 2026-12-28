@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingState
+import StackProofs.Top.Glue.PollUdpColdWildcardState
 import StackProofs.Top.Glue.PollUdpExplicitSourceRecheckEntry
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEntry
 
@@ -23,11 +23,12 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- A queued datagram from a nonzero source, its index in its row's native FIFO,
-and the native source check its entry carries. -/
+the native source check its entry carries, and the lookup it waits for. -/
 structure ExplicitUdpTracked where
   occ : ExplicitUdpOccurrence
   pos : Nat
   check : SourceCheck
+  wait : UdpLookup
 
 /-- What the check of a queued entry says of the host at `c`. An unchecked
 entry says nothing. -/
@@ -40,7 +41,7 @@ def ExplicitUdpTracked.QueuedPhase (t : ExplicitUdpTracked) (c : Cfg) : Prop :=
 
 theorem ExplicitUdpTracked.QueuedPhase.named {t : ExplicitUdpTracked} {c : Cfg} (h : t.QueuedPhase c) :
     NamedCheck t.check := by
-  obtain ⟨_, _, check⟩ := t
+  obtain ⟨_, _, check, _⟩ := t
   cases check with
   | Unchecked => exact .inl rfl
   | Held => exact .inr (.inl rfl)
@@ -118,36 +119,44 @@ def PublicSourceEntry.pos : PublicSourceEntry → Nat
   | .named t => t.pos
   | .bootstrap t => t.pos
 
-/-- The native entry `m` over the octets `pay` is this one, with its check. -/
-def PublicSourceEntry.Match (e : PublicSourceEntry) (pay : List U8) (m : Meta) : Prop :=
+/-- The IPv6 lookup it waits for. A datagram from 0.0.0.0 goes to IPv4 and waits for none. -/
+def PublicSourceEntry.wait : PublicSourceEntry → UdpLookup
+  | .wildcard t => t.wait
+  | .named t => t.wait
+  | .bootstrap _ => .none
+
+/-- The native entry `m` over the octets `pay` holds this datagram, with its check. -/
+def PublicSourceEntry.Holds (e : PublicSourceEntry) (pay : List U8) (m : Meta) : Prop :=
   match e with
-  | .wildcard t => ∃ check, t.phase.queuedCheck = some check ∧ ColdWildcardEntryMatch t.occ check pay m
+  | .wildcard t => ColdWildcardEntryMatch t.occ t.check pay m
   | .named t => ExplicitUdpEntry t.occ t.check pay m
   | .bootstrap t => BootstrapUdpEntry t.occ t.check pay m
 
-/-- What the phase of the entry says of the host. -/
-def PublicSourceEntry.QueuedPhase (e : PublicSourceEntry) (c : Cfg) (chosen : Usize)
-    (err : Option fictionet_interface_datagrams.SendRefusal) : Prop :=
+/-- The native entry `m` over the octets `pay` is this one. -/
+structure PublicSourceEntry.Match (e : PublicSourceEntry) (pay : List U8) (m : Meta) : Prop where
+  entry : e.Holds pay m
+  wait : m.wait_v6 = e.wait.native
+
+/-- What its check says of the host. -/
+def PublicSourceEntry.QueuedPhase (e : PublicSourceEntry) (c : Cfg) : Prop :=
   match e with
-  | .wildcard t => t.QueuedPhase c chosen err
+  | .wildcard t => t.QueuedPhase c
   | .named t => t.QueuedPhase c
   | .bootstrap _ => c.boot = .Acquiring
 
 /-- An entry outside the ordinary run is read by the datagram it stands for. -/
 theorem PublicSourceEntry.Match.same {e : PublicSourceEntry} {pay pay' : List U8} {m m' : Meta}
     (h : e.Match pay m) (same_ : waitingOf pay' m' = waitingOf pay m) : e.Match pay' m' := by
-  obtain ⟨hLocal, hRemote, hPort, hLen, hEntry, hOct⟩ := Waiting.mk.inj same_
+  obtain ⟨hLocal, hRemote, hPort, hLen, hEntry, hWait, hOct⟩ := Waiting.mk.inj same_
+  refine ⟨?_, hWait.trans h.wait⟩
   cases e with
-  | wildcard t =>
-    obtain ⟨check, checked, entry⟩ := h
-    exact ⟨check, checked, entry.same same_⟩
+  | wildcard t => exact ColdWildcardEntryMatch.same h.entry same_
   | named t =>
-    have entry : ExplicitUdpEntry t.occ t.check pay m := h
+    have entry : ExplicitUdpEntry t.occ t.check pay m := h.entry
     exact (⟨hLocal.trans entry.localEq, hRemote.trans entry.remoteEq, hPort.trans entry.portEq,
       hEntry.trans entry.entryEq, hOct.trans entry.octetsEq, by rw [hLen]; exact entry.lenEq⟩ :
       ExplicitUdpEntry t.occ t.check pay' m')
-  | bootstrap t =>
-    exact BootstrapUdpEntry.same (pay := pay) (m := m) h same_
+  | bootstrap t => exact BootstrapUdpEntry.same (pay := pay) (m := m) h.entry same_
 
 theorem PublicSourceEntry.Match.octets {e : PublicSourceEntry} {pay pay' : List U8} {m : Meta}
     (h : e.Match pay m) (same_ : octetsOf pay' m = octetsOf pay m) : e.Match pay' m :=
@@ -163,26 +172,17 @@ theorem ExplicitUdpEntry.not_bootstrap {occ : ExplicitUdpOccurrence} {sc : Sourc
 /-- The native entry of a wildcard or a named source was not queued under a
 permission. -/
 theorem PublicSourceEntry.Match.not_bootstrap {e : PublicSourceEntry} {pay : List U8} {m : Meta} {c : Cfg}
-    {chosen : Usize} {err : Option fictionet_interface_datagrams.SendRefusal} (phase : e.QueuedPhase c chosen err)
-    (match_ : e.Match pay m) (other : ∀ t, e ≠ .bootstrap t) : ¬ IsBootstrapMeta m := by
-  rintro ⟨_, _, _, _, _, entry, two⟩
+    (phase : e.QueuedPhase c) (match_ : e.Match pay m) (other : ∀ t, e ≠ .bootstrap t) : ¬ IsBootstrapMeta m := by
   cases e with
-  | bootstrap t => exact other t rfl
+  | bootstrap t => exact (other t rfl).elim
+  | named t => exact ExplicitUdpEntry.not_bootstrap match_.entry (ExplicitUdpTracked.QueuedPhase.named phase)
   | wildcard t =>
-    obtain ⟨check, checked, is_⟩ := match_
-    have e' := is_.entryEq
-    rw [entry] at e'
-    injection e' with _ e'
-    subst e'
-    cases p : t.phase <;> rw [p] at checked <;> simp only [ColdWildcardPhase.queuedCheck] at checked <;>
-      rcases two with rfl | rfl <;> cases checked
-  | named t =>
-    have is_ : ExplicitUdpEntry t.occ t.check pay m := match_
-    have e' := is_.entryEq
-    rw [entry] at e'
-    injection e' with _ e'
-    have named : NamedCheck t.check := ExplicitUdpTracked.QueuedPhase.named phase
-    rcases named with n | n | n <;> rcases two with z | z <;> rw [← e', z] at n <;> cases n
+    rintro ⟨_, _, _, _, _, entry, two⟩
+    have is_ := (show ColdWildcardEntryMatch t.occ t.check pay m from match_.entry).entryEq
+    rw [entry] at is_
+    injection is_ with _ is_
+    rcases ColdWildcardTracked.QueuedPhase.cases phase with n | n <;> rcases two with z | z <;>
+      rw [← is_, z] at n <;> cases n
 
 /-- Index `k` of row `i`'s native FIFO holds one of `entries`. -/
 def publicSourceAt (entries : List PublicSourceEntry) (i : Usize) (k : Nat) : Bool :=
@@ -234,14 +234,5 @@ theorem mem_of_publicOrdinaryFrom {entries : List PublicSourceEntry} {i : Usize}
   obtain ⟨e, he, rfl⟩ := List.mem_map.mp h
   obtain ⟨_, _, hEq⟩ := List.mem_zipIdx (List.mem_filter.mp he).1
   rw [hEq]; exact List.getElem_mem _
-
-theorem publicSourceAt_wildcards (tracked : List ColdWildcardTracked) (i : Usize) (k : Nat) :
-    publicSourceAt (tracked.map .wildcard) i k = coldWildcardAt tracked i k := by
-  rw [publicSourceAt, List.any_map]; rfl
-
-theorem publicOrdinaryFrom_wildcards (tracked : List ColdWildcardTracked) (i : Usize) (k : Nat)
-    (es : List Meta) :
-    publicOrdinaryFrom (tracked.map .wildcard) i k es = coldWildcardOrdinaryFrom tracked i k es := by
-  simp [publicOrdinaryFrom, coldWildcardOrdinaryFrom, publicSourceAt_wildcards]
 
 end StackGlue.Poll

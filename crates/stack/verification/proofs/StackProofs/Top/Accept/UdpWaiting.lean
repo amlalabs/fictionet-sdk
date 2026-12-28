@@ -69,7 +69,7 @@ theorem waiting_sum (f : Nat → Nat) (reached : PublicReached p before m) (reco
   obtain ⟨_, ledger, _⟩ := reached.udp.ledger
   obtain ⟨_, _, _, queue⟩ :=
     (state.body.fifo slot row (udp_row_inside p.storage.udpLayer.rows state.body.count at_) at_).tx
-  obtain ⟨rfl, -, -⟩ := coldWildcard_view_unique queue.view tx
+  obtain ⟨rfl, -, -⟩ := UdpLayerSim.view_det queue.view tx
   have waits := congrArg (List.map (f ·.data.length)) (waiting_queued reached.udp records unowed slot)
   rw [List.map_map, List.map_map] at waits
   rw [queue.sum f state.body.ordered state.body.queuedPhase, ← aligned.sources, ← aligned.ordinary,

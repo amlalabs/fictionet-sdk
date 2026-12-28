@@ -12,7 +12,7 @@ import StackProofs.Effect.Tx.PrepareTcpEth
 Extracts every native operation executed when `InterfaceOf.tcp_step` returns
 `.Retry` on Bare IP (`isIp = true`) or Ethernet (`isIp = false`), with no extra
 lower prepare and no global quiet premise. Reuses `tcp_step_retry_network_write`,
-`TransportRetryNetworkWrite.keeps_network_history`, `tcp_step_retry_ready`,
+`tcp_step_retry_ready`,
 `LinkLayerTop.prepare_header_waits`, `ip_ready_v6_next_hop_disabled`,
 `ip_want_keeps_resolving_v6_none`, `ip_prepared_refusal_eq`, and
 `lower_step_replay_after_transport_retry`. -/

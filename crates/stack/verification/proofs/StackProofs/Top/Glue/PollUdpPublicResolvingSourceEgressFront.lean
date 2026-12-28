@@ -1,6 +1,12 @@
+import UdpLayer.Top.SendAddresses
+import StackProofs.Top.Glue.PollNetTraceBootstrapPermission
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressEntry
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressOrdinarySelected
-import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressOrdinaryNoSendNative
+import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietOutcome
+import StackProofs.Top.Glue.PollUdpRetainedBundleSelect
+import StackProofs.Top.Glue.PollUdpRetainedSourceHead
+import UdpLayer.Top.NamedSource
+import UdpLayer.Top.PreparedHead
 
 /-! # The first entry of the row native `prepare` chose
 
@@ -31,22 +37,19 @@ theorem octetsOf_length {pay : List U8} {m : Meta} (bound : m.offset.val + m.len
     (octetsOf pay m).length = m.len.val := by
   rw [octetsOf, List.length_take, List.length_drop]; omega
 
-theorem PublicSourceEntry.Match.wire {e : PublicSourceEntry} {c : Cfg} {chosen : Usize}
-    {err : Option fictionet_interface_datagrams.SendRefusal} {pay : List U8} {m : Meta} (entry : e.Match pay m)
-    (phase : e.QueuedPhase c chosen err) (bound : m.offset.val + m.len.val ≤ pay.length) : ∃ check, PublicSourceWire e check pay m := by
+theorem PublicSourceEntry.Match.wire {e : PublicSourceEntry} {c : Cfg} {pay : List U8} {m : Meta} (entry : e.Match pay m)
+    (phase : e.QueuedPhase c) (bound : m.offset.val + m.len.val ≤ pay.length) : ∃ check, PublicSourceWire e check pay m := by
   cases e with
   | wildcard t =>
-    obtain ⟨check, queued, w⟩ := entry
-    refine ⟨check, w.entryEq, w.remoteEq, w.portEq, w.octetsEq, w.lenEq, fun _ => ?_, fun no => nomatch no⟩
-    rcases ColdWildcardPhase.queuedCheck_cases queued with rfl | rfl
-    · exact .inl rfl
-    · exact .inr (.inl rfl)
+    have w : ColdWildcardEntryMatch t.occ t.check pay m := entry.entry
+    exact ⟨_, w.entryEq, w.remoteEq, w.portEq, w.octetsEq, w.lenEq,
+      fun _ => (ColdWildcardTracked.QueuedPhase.cases phase).imp_right .inl, fun no => nomatch no⟩
   | named t =>
-    have w : ExplicitUdpEntry t.occ t.check pay m := entry
+    have w : ExplicitUdpEntry t.occ t.check pay m := entry.entry
     exact ⟨_, w.entryEq, w.remoteEq, w.portEq, w.octetsEq, w.lenEq,
       fun _ => ExplicitUdpTracked.QueuedPhase.named phase, fun no => nomatch no⟩
   | bootstrap t =>
-    have w : BootstrapUdpEntry t.occ t.check pay m := entry
+    have w : BootstrapUdpEntry t.occ t.check pay m := entry.entry
     exact ⟨_, w.entryEq, w.remoteEq, w.portEq, w.octetsEq, (octetsOf_length bound).symm.trans (congrArg List.length w.octetsEq),
       (fun no => nomatch no), fun _ => w.checkOf⟩
 
@@ -122,119 +125,69 @@ theorem PublicSourceEntry.sameIp (e : PublicSourceEntry) (u : UdpState) :
     | v4 => rw [fam] at family; obtain ⟨o, eq, _⟩ := family; rw [eq]; simp [same_family, coldWildcardResolvedAddr]
     | v6 => rw [fam] at family; obtain ⟨o, eq, _⟩ := family; rw [eq]; simp [same_family, coldWildcardResolvedAddr]
 
-theorem PublicSourceEntry.asked_settled {e : PublicSourceEntry} {c : Cfg} {u : UdpState}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} :
-    e.settled.Asked c u unit ↔ e.Asked c u unit := by
-  cases e <;> exact ⟨fun ⟨a, b, d, f, g, h, i, j, k⟩ => ⟨a, b, d, f, g, h, i, j, k⟩,
-    fun ⟨a, b, d, f, g, h, i, j, k⟩ => ⟨a, b, d, f, g, h, i, j, k⟩⟩
-
 /-- With no SEND error owed nothing is: not by the run and not for an entry. -/
 theorem PublicSourceBody.free {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
     {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal) (idle : s.send_error = none) :
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal) (idle : s.send_error = none) :
     refusal = none ∧ q.udp.errors = [] := by
   have old := b.report
   cases refusal with
   | none => unfold PublicSourceReport at old; rw [idle] at old; exact ⟨rfl, old⟩
   | some r => have := old.1; rw [idle] at this; cases this
 
-/-- The first native entry of a row whose first entry is `e`. -/
+/-- The native entry of the datagram `e`. -/
 theorem PublicSourceBody.front {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
     {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {e : PublicSourceEntry} {sock : Socket U P} {m : Meta} {rest : List Meta} {met : Slice Meta} {pay : Slice U8}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal) (queued : e ∈ entries) (head : e.pos = 0)
-    (read : (uRowsFr mem).row s.rows e.slot = ok (some sock))
-    (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      sock.tx (m :: rest) met pay) :
-    publicSourceAt entries e.slot 0 = true ∧ e.Match pay.val m ∧ (∃ check, PublicSourceWire e check pay.val m) ∧
-      (∀ a, m.remote = .V4 a → sock.wait_v6 = .None) := by
-  have inside := (b.present e queued).1
-  have top : publicSourceAt entries e.slot 0 = true := publicSourceAt_iff.mpr ⟨e, queued, rfl, head⟩
-  obtain ⟨es, met', pay', tx⟩ := (b.fifo _ sock inside read).tx
-  obtain ⟨rfl, rfl, rfl⟩ := view_det view tx.view
-  have same_ : ∀ o ∈ entries, o.slot = e.slot → o.pos = 0 → o.Match pay.val m := fun o ho slot pos => by
-    obtain ⟨x, get, entry⟩ := tx.tracked o ho slot
-    rw [pos] at get
-    obtain rfl := Option.some.inj get
-    exact entry
-  have entry := same_ e queued rfl head
-  have bound : m.offset.val + m.len.val ≤ pay.val.length :=
-    UdpRing.layout_bounds view.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
-  refine ⟨top, entry, entry.wire (b.queuedPhase e queued) bound, fun a v4 => ?_⟩
-  have live : sock.tx.len ≠ 0#usize := fun empty => by
-    have := view.len; rw [empty] at this; simp at this
-  have wait := b.heads _ sock inside read live
-  rw [top] at wait
-  by_cases none_ : lookups e.slot = .none
-  · rw [none_] at wait; exact wait
-  · obtain ⟨o, ho, slot, pos, v6⟩ := b.lookupHead _ none_
-    obtain ⟨_, w⟩ := (same_ o ho slot pos).wire (b.queuedPhase o ho) bound
-    obtain ⟨x, remote⟩ := o.isV6_remote.mp v6
-    rw [w.remoteEq, remote] at v4; cases v4
+    {e : PublicSourceEntry} {sock : Socket U P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} {m : Meta}
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal) (queued : e ∈ entries)
+    (at_ : UdpQueuedAt mem s e.slot e.pos sock es met pay m) :
+    e.Match pay.val m ∧ ∃ check, PublicSourceWire e check pay.val m := by
+  obtain ⟨_, _, _, tx⟩ := (b.fifo _ sock (b.present e queued).1 at_.read).tx
+  obtain ⟨rfl, rfl, rfl⟩ := view_det at_.view tx.view
+  obtain ⟨_, get, entry⟩ := tx.tracked e queued rfl
+  rw [at_.get] at get
+  obtain rfl := Option.some.inj get
+  exact ⟨entry, entry.wire (b.queuedPhase e queued) at_.bound⟩
 
-/-- An ordinary first entry: its row has no lookup of an entry. -/
-theorem PublicSourceBody.ordinary_idle {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
-    {q : Udp.Host.RunWithResolution} {ups : List Up'} {n i : Usize}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
-    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal)
-    (ordinary : publicSourceAt entries i 0 = false) : lookups i = .none := by
-  by_contra some_
-  obtain ⟨e, he, slot, pos, _⟩ := b.lookupHead i some_
-  rw [publicSourceAt_iff.mpr ⟨e, he, slot, pos⟩] at ordinary; cases ordinary
-
-/-- The packet an ordinary first entry stands for. -/
+/-- The packet an ordinary datagram stands for. -/
 theorem PublicSourceBody.ordinary_front {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
-    {q : Udp.Host.RunWithResolution} {ups : List Up'} {n i : Usize}
+    {q : Udp.Host.RunWithResolution} {ups : List Up'} {n i : Usize} {k : Nat}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {sock : Socket U P} {m : Meta} {rest : List Meta} {met : Slice Meta} {pay : Slice U8}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal) (inside : i.val < n.val)
-    (ordinary : publicSourceAt entries i 0 = false)
-    (read : (uRowsFr mem).row s.rows i = ok (some sock))
-    (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      sock.tx (m :: rest) met pay) :
-    ∃ earlier packet later, tagged = earlier ++ (i, packet) :: later ∧ pendingAtRow i earlier = [] ∧
-      HeadResolution sock.wait_v6 packet.resolution ∧
+    {sock : Socket U P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} {m : Meta}
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal) (inside : i.val < n.val)
+    (at_ : UdpQueuedAt mem s i k sock es met pay m) (ordinary : publicSourceAt entries i k = false) :
+    ∃ earlier packet later, tagged = earlier ++ (i, packet) :: later ∧
+      (pendingAtRow i earlier).length = publicOrdinaryBefore entries i k ∧
       RetainedSendOf c q.udp.host.ports q.udp.host.bootstrap pay.val m packet ∧ packet ∈ q.pending := by
-  have live : sock.tx.len ≠ 0#usize := fun empty => by
-    have := view.len; rw [empty] at this; simp at this
-  have head := b.heads _ sock inside read live
-  rw [ite_eq_right (by simp [ordinary])] at head
-  obtain ⟨packet, first, status⟩ := head
-  obtain ⟨earlier, later, split, noEarlier, _⟩ := pendingAtRow_head_position first
-  obtain ⟨es, met', pay', tx⟩ := (b.fifo _ sock inside read).tx
-  obtain ⟨rfl, rfl, rfl⟩ := view_det view tx.view
+  obtain ⟨_, _, _, tx⟩ := (b.fifo _ sock inside at_.read).tx
+  obtain ⟨rfl, rfl, rfl⟩ := view_det at_.view tx.view
+  obtain ⟨here, rfl⟩ := List.getElem?_eq_some_iff.1 at_.get
   have sends := tx.ordinary
-  rw [show m :: rest = [m] ++ rest from rfl, publicOrdinaryFrom_append, publicOrdinaryFrom_one,
-    ite_eq_right (by simp [ordinary])] at sends
-  obtain ⟨more, all⟩ := List.head?_eq_some_iff.mp first
-  rw [all] at sends
-  refine ⟨earlier, packet, later, split, noEarlier, status, ?_, ?_⟩
-  · cases sends with | cons one _ => exact one
-  · rw [← b.queueMap, split, List.map_append, List.map_cons]
-    exact List.mem_append_right _ List.mem_cons_self
+  rw [publicOrdinaryFrom_split entries i here, ite_eq_right (by simp [ordinary]), List.append_assoc] at sends
+  obtain ⟨before, rest, first, others, split⟩ := UdpLayerTop.forall₂_split sends
+  obtain ⟨packet, later, one, _, rfl⟩ := List.forall₂_cons_left_iff.mp others
+  obtain ⟨earlier, later, rfl, count⟩ := pendingAtRow_split (tagged := tagged) (i := i) (packet := packet)
+    (place := before.length) (by rw [split]; simp)
+  refine ⟨earlier, packet, later, rfl, (count.trans first.length_eq.symm).trans (publicOrdinaryFrom_take_length entries i (Nat.le_of_lt here)), one, ?_⟩
+  rw [← b.queueMap, List.map_append, List.map_cons]
+  exact List.mem_append_right _ List.mem_cons_self
 
 theorem PublicSourceState.prepare_front {mem : memory.Memory UM U P Rows Addr}
     (laws : RowsOk (uRowsFr mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {u ready : UdpState}
     {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)} {now : U64}
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal)
+    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal)
     (run : udpPrepare mem u now = ok (some unit, ready)) :
     refusal = none ∧ (∃ s1, UdpPreparedHead mem n u s1 ready now unit) ∧ ready.chosen.val < n.val ∧
       ready.send_error = none ∧ ready.source4 = u.source4 ∧ ready.source6 = u.source6 ∧
-      PublicSourceState mem c₀ facts₀ n ready l h q tagged (entries.map (·.settled)) lookups none := by
+      PublicSourceState mem c₀ facts₀ n ready l h q tagged entries none := by
   obtain ⟨s1, prepared⟩ := udp_prepare_head_of_run laws st.body.count st.body.boot.mode st.body.bootstrapMode
     (fun i sock inside read => let ⟨es, met, pay, tx⟩ := (st.body.fifo i sock inside read).tx; ⟨es, met, pay, tx.view⟩)
     run
@@ -251,29 +204,31 @@ theorem PublicSourceState.prepare_front {mem : memory.Memory UM U P Rows Addr}
   · rw [frame]
   · rw [frame]
 
-/-- The SEND of the entry first on the chosen row. -/
+/-- The SEND of the entry the chosen row sends next. -/
 theorem PublicSourceBody.entry_asked {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
     {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     {e : PublicSourceEntry} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (b : PublicSourceBody mem c s q ups n tagged (entries.map (·.settled)) lookups refusal) (queued : e ∈ entries)
-    (head : e.pos = 0) (ready : RetainedReady mem s n unit) (chosen : s.chosen = e.slot) : e.Asked c s unit := by
-  rw [← PublicSourceEntry.asked_settled]
-  obtain ⟨noError, i, sock, met, pay, m, rest, source, initializing, at_, inside, read, view, fits, total,
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal) (queued : e ∈ entries)
+    {sock : Socket U P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} {m : Meta}
+    (next : UdpNextAt mem s e.slot e.pos sock es met pay m)
+    (ready : RetainedReady mem s n unit) (chosen : s.chosen = e.slot) : e.Asked c s unit := by
+  obtain ⟨noError, i, sock', es', met', pay', m', source, initializing, rfl, inside, read, view, place, fits, total,
     request, _, case_⟩ := ready.ready
-  obtain rfl : i = e.settled.slot := at_.symm.trans (chosen.trans e.settled_slot.symm)
-  have member : e.settled ∈ entries.map (·.settled) := List.mem_map_of_mem queued
-  have phase := b.queuedPhase _ member
-  obtain ⟨_, entry, ⟨check, w⟩, _⟩ := b.front member (by simpa using head) read view
-  have len : unit.len.val = 8 + e.settled.payload.length := by
-    have add := UScalar.add_equiv HEADER m.len
+  rw [chosen] at read
+  obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans next.read))
+  obtain ⟨rfl, rfl, rfl⟩ := view_det view next.view
+  obtain rfl := Option.some.inj (place.symm.trans next.place)
+  have phase := b.queuedPhase _ queued
+  obtain ⟨entry, check, w⟩ := b.front queued next.toUdpQueuedAt
+  have len : unit.len.val = 8 + e.payload.length := by
+    have add := UScalar.add_equiv HEADER m'.len
     rw [total] at add
     rw [add.2.1, UdpLayerSend.header_val, w.lenEq]
-  have finish : source = e.settled.sendSource s →
-      (e.settled.fromHost → toAddress (e.settled.sendSource s) ∈ hostAddressesOf c) →
-      initializing = e.settled.occ.initializing → e.settled.Asked c s unit := by
+  have finish : source = e.sendSource s →
+      (e.fromHost → toAddress (e.sendSource s) ∈ hostAddressesOf c) →
+      initializing = e.occ.initializing → e.Asked c s unit := by
     rintro rfl held rfl
     unfold send_of at request
     rw [w.entryEq] at request
@@ -281,12 +236,12 @@ theorem PublicSourceBody.entry_asked {mem : memory.Memory UM U P Rows Addr} {c :
     have fields := Library.ok_inj request
     exact ⟨len, by rw [← fields], held, by rw [← fields]; exact w.remoteEq, by rw [← fields], by rw [← fields],
       by rw [← fields], by rw [← fields], by rw [← fields]⟩
-  cases zero_ : e.settled.occ.initializing with
+  cases zero_ : e.occ.initializing with
   | true =>
     cases e with
     | wildcard _ | named _ => cases zero_
     | bootstrap t =>
-      have match_ : BootstrapUdpEntry t.occ t.check pay.val m := entry
+      have match_ : BootstrapUdpEntry t.occ t.check pay'.val m' := entry.entry
       have on : c.boot = .Acquiring := phase
       obtain ⟨_, off, _⟩ | ⟨rfl, rfl, _⟩ := case_
       · have no := off _ b.boot.mode
@@ -300,36 +255,35 @@ theorem PublicSourceBody.entry_asked {mem : memory.Memory UM U P Rows Addr} {c :
   · rw [w.entryEq] at isBoot
     rcases w.named zero_ with rfl | rfl | rfl <;> cases isBoot
   have config := b.config
-  have sendable := ready.sendable _ sock met pay m rest at_ read view (by rw [named]; rfl)
-  obtain ⟨_, again, sendableIff⟩ := sendable_spec mem s m
+  have sendable := ready.sendable _ _ _ _ _ (chosen ▸ read) view place (by rw [named]; rfl)
+  obtain ⟨_, again, sendableIff⟩ := sendable_spec mem s _
   obtain rfl := Library.ok_inj (again.symm.trans sendable)
   obtain ⟨origin, _⟩ := sendableIff.mp rfl
   -- The address native code resolved, and that the host has it.
-  obtain ⟨from_, held⟩ : source = e.settled.sendSource s ∧
-      (e.settled.fromHost → toAddress (e.settled.sendSource s) ∈ hostAddressesOf c) := by
+  obtain ⟨from_, held⟩ : source = e.sendSource s ∧
+      (e.fromHost → toAddress (e.sendSource s) ∈ hostAddressesOf c) := by
     cases e with
     | bootstrap _ => cases zero_
     | wildcard t =>
-      obtain ⟨chk, queued, wild⟩ := entry
+      have wild : ColdWildcardEntryMatch t.occ t.check pay'.val m' := entry.entry
       refine ⟨?_, fun _ => ?_⟩
       · rw [wild.localEq, coldWildcard_resolved_eq] at resolves; exact (Library.ok_inj resolves).symm
       · change toAddress (coldWildcardResolvedAddr t.occ.family s.source4 s.source6) ∈ _
         rw [config.source4, config.source6]
         refine coldWildcard_resolved_mem_host ?_
-        rcases ColdWildcardPhase.queuedCheck_cases queued with rfl | rfl
-        · rcases origin with checked | own
-          · rw [wild.entryEq] at checked; cases checked
-          · rw [wild.localEq, wild.remoteEq, coldWildcard_source_ok t.settled.occ.remoteOk, config.source4,
-              config.source6] at own
-            exact Library.ok_inj own
-        · obtain ⟨occ, pos, kind⟩ := t
-          cases kind with
-          | unchecked => cases queued
-          | syncedHeld => exact phase
-          | prepared _ => exact phase
-          | pendingUnsentRefusal _ => cases queued
+        rcases origin with checked | own
+        · rw [wild.entryEq] at checked
+          have held : t.check = .Held := by
+            rcases ColdWildcardTracked.QueuedPhase.cases phase with is_ | is_
+            · rw [is_] at checked; cases checked
+            · exact is_
+          have phase : t.QueuedPhase c := phase
+          unfold ColdWildcardTracked.QueuedPhase at phase
+          rw [held] at phase; exact phase
+        · rw [wild.localEq, wild.remoteEq, coldWildcard_source_ok t.occ.remoteOk, config.source4, config.source6] at own
+          exact Library.ok_inj own
     | named t =>
-      have named : ExplicitUdpEntry t.occ t.check pay.val m := entry
+      have named : ExplicitUdpEntry t.occ t.check pay'.val m' := entry.entry
       have phase : t.QueuedPhase c := phase
       refine ⟨?_, fun _ => ?_⟩
       · rw [named.localEq, named_source_kept t.occ.nonzero] at resolves
@@ -349,35 +303,62 @@ theorem PublicSourceBody.entry_asked {mem : memory.Memory UM U P Rows Addr} {c :
           cases Library.ok_inj own
   exact finish from_ held zero_.symm
 
-/-- The SEND of the ordinary packet first on the chosen row. -/
+/-- The datagram from 0.0.0.0 that the chosen row sends next has its permission. -/
+theorem PublicSourceBody.bootstrap_goes {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
+    {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
+    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
+    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
+    {t : BootstrapUdpTracked} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal) (queued : .bootstrap t ∈ entries)
+    (sends : UdpSendsAt mem s t.occ.slot t.pos) (ready : RetainedReady mem s n unit) (chosen : s.chosen = t.occ.slot) :
+    t.check = .Unspecified ∧ ∃ i, UdpHolds mem s t.occ.srcPort i := by
+  obtain ⟨_, _, _, _, _, next⟩ := sends
+  obtain ⟨_, _, _, _, _, _, m, _, _, rfl, _, read, view, place, _, _, _, _, case_⟩ := ready.ready
+  rw [chosen] at read
+  obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans next.read))
+  obtain ⟨rfl, rfl, rfl⟩ := view_det view next.view
+  obtain rfl := Option.some.inj (place.symm.trans next.place)
+  have is_ : BootstrapUdpEntry t.occ t.check _ m := (b.front queued next.toUdpQueuedAt).1.entry
+  obtain ⟨_, off, _⟩ | ⟨_, _, boot, _, _, i, row, holder⟩ := case_
+  · have on : c.boot = .Acquiring := b.queuedPhase _ queued
+    have no := off _ b.boot.mode
+    rw [on, is_.entryEq] at no
+    rcases is_.checkOf with check | check <;> rw [check] at no <;> cases no
+  · refine ⟨is_.checkOf.resolve_right fun revoked => ?_, i, row, holder.row,
+      holder.port_eq.trans (by rw [is_.entryEq]; rfl), holder.acquiring⟩
+    rw [is_.entryEq, revoked] at boot; cases boot
+
+/-- The SEND of the ordinary packet the chosen row sends next. -/
 theorem PublicSourceState.ordinary_selected {mem : memory.Memory UM U P Rows Addr}
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {s : UdpState} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries lookups refusal)
-    (ready : RetainedReady mem s n unit) (ordinary : publicSourceAt entries s.chosen 0 = false) :
+    (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries refusal)
+    {k : Nat} (ready : RetainedReady mem s n unit) (sends : UdpSendsAt mem s s.chosen k)
+    (ordinary : publicSourceAt entries s.chosen k = false) :
     ∃ earlier packet later src addrs sent,
-      ColdWildcardOrdinarySelected mem c₀ s q tagged earlier later packet src addrs sent unit ∧
+      ColdWildcardOrdinarySelected mem c₀ s q tagged earlier later entries k packet src addrs sent unit ∧
       packet.request.dfMode = Udp.Host.udpDfMode unit.requested.df_mode ∧
       packet.request.destination = toAddress unit.requested.destination := by
   have b := st.body
-  obtain ⟨noError, i, sock, met, pay, m, rest, source, initializing, rfl, inside, read, view, fits, total,
+  obtain ⟨_, _, _, _, _, next⟩ := sends
+  obtain ⟨noError, _, sock', es', met', pay', m', source, initializing, rfl, inside, read, view, place, fits, total,
     request, _, case_⟩ := ready.ready
+  obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans next.read))
+  obtain ⟨rfl, rfl, rfl⟩ := view_det view next.view
+  obtain rfl := Option.some.inj (place.symm.trans next.place)
   obtain ⟨_, noErrors⟩ := b.free noError
-  obtain ⟨earlier, packet, later, split, first, status, sent, queued⟩ := b.ordinary_front inside ordinary read view
-  have bound : m.offset.val + m.len.val ≤ pay.length :=
-    UdpRing.layout_bounds view.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
-  obtain ⟨live, addrs, sp, out_⟩ := udp_prepared_sendable b.config b.bootstrapMode b.boot ready rfl read view
-    fits total request case_ sent bound
+  obtain ⟨earlier, packet, later, split, before, sent, queued⟩ := b.ordinary_front inside next.toUdpQueuedAt ordinary
+  obtain ⟨live, addrs, sp, out_⟩ := udp_prepared_sendable b.config b.bootstrapMode b.boot ready next
+    fits total request case_ sent
   have committed : committedReq packet.request packet.taken.source =
-      { packet.request with source := some (toAddress m.local) } := by rw [sent.reported]; rfl
+      { packet.request with source := some (toAddress m'.local) } := by rw [sent.reported]; rfl
   obtain ⟨out, allowed, asks, unit_⟩ := out_.sends _ rfl
-  obtain ⟨hSource, hDestination⟩ := send_of_addresses request
-  refine ⟨earlier, packet, later, toAddress m.local, addrs, out,
+  obtain ⟨hSource, hDestination⟩ := UdpEffect.send_of_addresses request
+  refine ⟨earlier, packet, later, toAddress m'.local, addrs, out,
     { split := split
-      first := first
       source := congrArg (fun a => (packet.request, a)) sent.reported
       live := live
       notFailed := st.slotSound noError noErrors packet queued
@@ -386,7 +367,8 @@ theorem PublicSourceState.ordinary_selected {mem : memory.Memory UM U P Rows Add
       sameIp := by rw [hSource, hDestination]; exact out_.same_ip
       request := asks
       unit := fun raw h => unit_ raw (by simpa [committed] using h)
-      entry := ⟨sock, m, rest, met, pay, read, view, status, sent⟩ }, ?_, by rw [hDestination]; exact sent.destination.symm⟩
+      before, ordinary
+      entry := ⟨_, _, _, _, _, next, sent⟩ }, ?_, by rw [hDestination]; exact sent.destination.symm⟩
   · unfold RetainedSendAllowed
     rw [live, show committedReq packet.taken.req packet.taken.source = _ from committed]
     rw [committed] at allowed

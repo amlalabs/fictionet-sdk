@@ -1,5 +1,5 @@
 import StackProofs.Top.Accept.UdpNamedLookup
-import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeLayer
+import UdpLayer.Top.RowsAged
 import StackProofs.Top.Glue.PollPublicUdpSplitSendTable
 
 /-! # The UDP rows over a call that takes no datagram
@@ -10,6 +10,7 @@ Such a call leaves each row's tag, state and generation, and an arrival goes beh
 Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open UdpLayerTop
 
 set_option autoImplicit false
 
@@ -68,7 +69,7 @@ theorem SameUdpRows.refl (set : p.Sockets) : SameUdpRows set set :=
   .of_entries rfl fun _ row read => ⟨row, read, .refl _⟩
 
 /-- Rows that aged have receive queues that only grew. -/
-theorem _root_.StackGlue.Poll.UdpRowsAged.queues {set set' : p.Sockets}
+theorem _root_.UdpLayerTop.UdpRowsAged.queues {set set' : p.Sockets}
     (aged : UdpRowsAged (udpMemOf p.udp) set.udp.udp.rows set'.udp.udp.rows) : UdpQueuesGrown set set' :=
   fun slot row read => (aged.some_ slot row read).imp fun _ next => ⟨next.1, next.2.rx⟩
 
@@ -84,7 +85,7 @@ theorem UdpHeadIs.grown {table table' : p.UdpTable} {h : sockets.UdpHandle} {d :
   obtain ⟨es', e', read, here, tag⟩ := entry
   obtain ⟨place, _⟩ := udp_selected found.rowOf
   obtain ⟨row', now, grown⟩ := queue slot row place found.read
-  obtain ⟨old, more, met, pay, view, older⟩ := grown _ _ _ found.view
+  obtain ⟨old, more, met, pay, view, older⟩ := grown (.of_chain p.storage.udpLayer.metas) (.of_chain p.storage.udpLayer.payload) _ _ _ found.view
   obtain ⟨m', rest', rfl, sameHead, -⟩ := List.map_eq_cons_iff.mp older
   obtain ⟨hLocal, hRemote, hPort, hLen, hEntry, hData⟩ := UdpLayerTop.Waiting.mk.inj sameHead
   have dg : ∃ sp ch k, UdpLayerSim.DatagramAt m' sp ch k := by

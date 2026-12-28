@@ -218,6 +218,8 @@ theorem udp_waiting_on_link_ip
     {udpMem : fictionet_layer_udp.memory.Memory X M P R AD}
     (metadata : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
       udpMem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (payload : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_PayloadSliceU8Inst
+      udpMem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : Machines.Storage.RowsLawful udpMem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : UdpLayerSim.Cfg} {facts : Udp.Host.Facts} {n : Usize} :
     let lo :=
@@ -238,7 +240,7 @@ theorem udp_waiting_on_link_ip
   obtain ⟨agree, write, past, noneBack⟩ := rows
   have rowLaw : UdpLayerSim.RowsOk udpMem.fictionet_corelayerRowsSelf_RowsSocketInst :=
     ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨agree, write⟩, past, noneBack⟩
-  exact UdpLayerTop.udp_resolution_waiting (UdpLayerRfc.Lawful.of_chain metadata) rowLaw token before prepared
+  exact UdpLayerTop.udp_resolution_waiting (.of_chain metadata) (.of_chain payload) rowLaw token before prepared
     (link_ip_resolution_is_ipv6 ipMem tells learns hd.requested read) ready
 
 #print axioms udp_waiting_on_link_ip

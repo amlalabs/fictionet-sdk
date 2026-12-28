@@ -88,11 +88,17 @@ theorem KeepsBootstraps.rechecked (s4 : U32) (s6 : U128) (addresses : UdpEffect.
 theorem KeepsBootstraps.same : KeepsBootstraps fun e => e :=
   ⟨fun _ t is_ => ⟨t, is_, rfl, .inl rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
 
-theorem KeepsBootstraps.settled : KeepsBootstraps (·.settled) where
+/-- An entry that waits keeps its datagram and its place. -/
+theorem KeepsBootstraps.waits (i : Usize) (k : Nat) (wait : UdpLookup) :
+    KeepsBootstraps fun e => if e.slot = i ∧ e.pos = k then e.withWait wait else e where
   was e t' is_ := by
-    cases e <;> cases is_
-    exact ⟨_, rfl, rfl, .inl rfl⟩
-  place e := ⟨e.settled_slot, e.settled_pos⟩
+    split at is_ <;> cases e <;> cases is_ <;> exact ⟨_, rfl, rfl, .inl rfl⟩
+  place e := by split <;> simp
+
+/-- So does one whose lookup failed. -/
+theorem KeepsBootstraps.failLookup (token : U128) : KeepsBootstraps (·.failLookup token) where
+  was e t' is_ := by cases e <;> cases is_; exact ⟨_, rfl, rfl, .inl rfl⟩
+  place e := by simp
 
 /-- One after the other. -/
 theorem KeepsBootstraps.comp {f g : PublicSourceEntry → PublicSourceEntry} (first : KeepsBootstraps f)
@@ -127,80 +133,44 @@ theorem UdpLedgerKept.clearReportOwed (accepted : List PublicUdpOrdinalEntry) :
     UdpLedgerKept accepted (accepted.map fun e => { e with reportOwed := none }) :=
   .map accepted (fun _ t' is_ => ⟨t', is_, rfl, .inl rfl⟩) fun _ _ => rfl
 
-private theorem bootstrap_of_headLeft {entry : PublicUdpOrdinalEntry} {slot : Usize} {t' : BootstrapUdpTracked}
-    (is_ : (entry.sourceHeadLeft slot).sourceEntry = some (.bootstrap t')) :
-    ∃ t, entry.sourceEntry = some (.bootstrap t) ∧ t'.occ = t.occ ∧
-      (t'.check = t.check ∨ t'.check = .Revoked) := by
-  obtain ⟨acc, pos, queued, owed⟩ := entry
-  cases queued with
-  | none => cases is_
-  | some q =>
-    cases q with
-    | ordinary _ _ _ => cases is_
-    | source e =>
-      have left : (if e.settled.slot = slot ∧ e.settled.pos = 0 then none
-          else some (e.settled.onRow slot fun o => o.at_ (o.pos - 1))) = some (PublicSourceEntry.bootstrap t') := by
-        refine Eq.trans ?_ is_
-        change _ = (Option.map PublicUdpOrdinalPosition.source (ite _ _ _)).bind
-          PublicUdpOrdinalPosition.sourceEntry
-        split <;> rfl
-      split at left
-      · cases left
-      · unfold PublicSourceEntry.onRow at left
-        cases e <;> split at left <;> cases left <;> exact ⟨_, rfl, rfl, .inl rfl⟩
-
-/-- One number is none from 0.0.0.0 now, and the others are mapped. -/
-theorem UdpLedgerKept.of_one {accepted next : List PublicUdpOrdinalEntry} {id : Nat}
-    {new : PublicUdpOrdinalEntry} {f : PublicUdpOrdinalEntry → PublicUdpOrdinalEntry}
-    (len : next.length = accepted.length) (at_ : next[id]? = some new)
-    (none_ : ∀ t, new.sourceEntry ≠ some (.bootstrap t)) (others : ∀ j, j ≠ id → next[j]? = (accepted[j]?).map f)
-    (keeps : ∀ entry t', (f entry).sourceEntry = some (.bootstrap t') →
-      ∃ t, entry.sourceEntry = some (.bootstrap t) ∧ t'.occ = t.occ ∧ (t'.check = t.check ∨ t'.check = .Revoked))
-    (order : InQueueOrder accepted → InQueueOrder next) : UdpLedgerKept accepted next := by
-  refine ⟨Nat.le_of_eq len.symm, fun j entry' t' _ here is_ => ?_, order⟩
-  by_cases eq : j = id
-  · subst eq
-    obtain rfl := Option.some.inj (at_.symm.trans here)
-    exact (none_ t' is_).elim
-  · rw [others j eq] at here
-    obtain ⟨old, read, rfl⟩ := Option.map_eq_some_iff.mp here
-    obtain ⟨t, was, kept⟩ := keeps old t' is_
-    exact ⟨old, t, read, was, kept⟩
-
-/-- The first datagram of the row `slot` left. -/
-theorem UdpLedgerKept.of_head_left {accepted next : List PublicUdpOrdinalEntry} {id : Nat}
-    {entry : PublicUdpOrdinalEntry} {slot : Usize}
-    (len : next.length = accepted.length) (gone : next[id]? = some { entry with queued := none })
-    (others : ∀ j, j ≠ id → next[j]? = (accepted[j]?).map (PublicUdpOrdinalEntry.sourceHeadLeft slot))
-    (at_ : accepted[id]? = some entry) (first : InQueueOrder accepted → entry.place slot = some 0) :
-    UdpLedgerKept accepted next :=
-  .of_one len gone (fun _ => nofun) others (fun _ _ => bootstrap_of_headLeft) fun order =>
-    order.head_left at_ (first order) gone rfl others
-
-theorem UdpLedgerKept.set_cleared (accepted : List PublicUdpOrdinalEntry) {id : Nat}
-    {was entry : PublicUdpOrdinalEntry} (at_ : accepted[id]? = some was) (gone : was.queued = none)
-    (cleared : entry.queued = none) : UdpLedgerKept accepted (accepted.set id entry) := by
-  refine ⟨by simp, fun j entry' t' _ at_ is_ => ?_, fun order => order.of_same (by simp) fun j old new read read' slot => ?_⟩
-  swap
-  · rw [List.getElem?_set] at read'
-    split at read'
-    · next here =>
-      subst here
-      obtain rfl := Option.some.inj (at_.symm.trans read)
-      split at read'
-      · obtain rfl := Option.some.inj read'
-        unfold PublicUdpOrdinalEntry.place; rw [gone, cleared]
-      · cases read'
-    · obtain rfl := Option.some.inj (read.symm.trans read'); rfl
+/-- A datagram left index `k` of the row `slot`. -/
+theorem UdpLedgerKept.left {accepted : List PublicUdpOrdinalEntry} {id k : Nat} {entry : PublicUdpOrdinalEntry}
+    {slot : Usize} (at_ : accepted[id]? = some entry) (place : InQueueOrder accepted → entry.place slot = some k) :
+    UdpLedgerKept accepted (publicUdpLedgerLeft accepted slot k id entry) := by
+  refine ⟨by simp [publicUdpLedgerLeft], fun j entry' t' _ here is_ => ?_, fun order => order.left at_ (place order)⟩
   by_cases eq : id = j
   · subst eq
-    rw [List.getElem?_set_self (by simpa using (List.getElem?_eq_some_iff.mp at_).1)] at at_
-    obtain rfl := Option.some.inj at_
-    unfold PublicUdpOrdinalEntry.sourceEntry at is_
-    rw [cleared] at is_
+    rw [publicUdpLedgerLeft, List.getElem?_set_self (by simpa using (List.getElem?_eq_some_iff.mp at_).1)] at here
+    obtain rfl := Option.some.inj here
     cases is_
-  · rw [List.getElem?_set_ne eq] at at_
-    exact ⟨entry', t', at_, is_, rfl, .inl rfl⟩
+  · rw [publicUdpLedgerLeft, List.getElem?_set_ne eq, List.getElem?_map] at here
+    obtain ⟨old, read, rfl⟩ := Option.map_eq_some_iff.mp here
+    rw [PublicUdpOrdinalEntry.closeUp_source] at is_
+    obtain ⟨e, was, made⟩ := Option.map_eq_some_iff.mp is_
+    unfold PublicSourceEntry.onRow at made
+    cases e <;> split at made <;> cases made <;> exact ⟨old, _, read, was, rfl, .inl rfl⟩
+
+/-- One number is another entry at the same place, and none from 0.0.0.0. -/
+theorem UdpLedgerKept.set (accepted : List PublicUdpOrdinalEntry) {id : Nat} {was entry : PublicUdpOrdinalEntry}
+    (at_ : accepted[id]? = some was) (place : ∀ slot, entry.place slot = was.place slot)
+    (none_ : ∀ t, entry.sourceEntry ≠ some (.bootstrap t)) : UdpLedgerKept accepted (accepted.set id entry) := by
+  have inside := (List.getElem?_eq_some_iff.mp at_).1
+  refine ⟨by simp, fun j entry' t' _ read is_ => ?_, fun order => order.of_same (by simp) fun j old new read read' slot => ?_⟩
+  · by_cases eq : id = j
+    · subst eq
+      rw [List.getElem?_set_self inside] at read
+      obtain rfl := Option.some.inj read
+      exact (none_ t' is_).elim
+    · rw [List.getElem?_set_ne eq] at read
+      exact ⟨entry', t', read, is_, rfl, .inl rfl⟩
+  · by_cases eq : id = j
+    · subst eq
+      rw [List.getElem?_set_self inside] at read'
+      obtain rfl := Option.some.inj read'
+      obtain rfl := Option.some.inj (at_.symm.trans read)
+      exact place slot
+    · rw [List.getElem?_set_ne eq, read] at read'
+      exact Option.some.inj read' ▸ rfl
 
 /-- An event of a call of the program on UDP: the call, or its answer. -/
 def UdpUserEvent : PublicUdpHistoryItem → Prop

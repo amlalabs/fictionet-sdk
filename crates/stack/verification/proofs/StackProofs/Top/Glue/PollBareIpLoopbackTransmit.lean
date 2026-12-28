@@ -18,8 +18,6 @@ local notation "MB0" => standardMessages
 private abbrev udpMemory := vecUdpSocketsMemory .Off
 private abbrev mem := vecUdpMemory .Off
 private abbrev Row := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
-private abbrev metaRead := mem.coreconvertAsRefSelf_MetaSliceMetaInst
-private abbrev payloadRead := mem.coreconvertAsRefSelf_PayloadSliceU8Inst
 private abbrev octets := core.num.U32.to_be_bytes bareIpLoopbackCidr.address
 private abbrev localIp := addresses.Address.V4 octets
 
@@ -65,7 +63,7 @@ theorem bare_ip_loopback_udp_step_sent
     (plan : tx.Stack.prepare_udp_ip mem s.stack ss.udp.udp =
       ok (.Emit ⟨20#usize, total, (bareIpLoopbackUdpHeader len none .Want).requested⟩,
         { s.stack with turn := .Second }, { ss.udp.udp with chosen := 0#usize }))
-    (rows : ss.udp.udp.rows.slice.val = [a, b]) (view : UdpQueue.View metaRead payloadRead a.tx [m] met pay)
+    (rows : ss.udp.udp.rows.slice.val = [a, b]) (lone : UdpLayerTop.OnlySend mem ss.udp.udp 2#usize 0#usize a m met pay)
     (src : resolved m.local ss.udp.udp.source4 ss.udp.udp.source6 = ok localIp)
     (srcPort : U16) (entry : m.entry = .Outbound srcPort .Held 0#u8 none .Want)
     (remote : m.remote = localIp)
@@ -73,7 +71,7 @@ theorem bare_ip_loopback_udp_step_sent
     ∃ (next : iface.InterfaceOf R0 MB0) (out : AppVecSockets) (a' : Row) (frame : Slice U8) (packet : Ipv4Datagram),
       iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         s stamp ⟨[], none⟩ ss = ok (.Sent, next, ⟨[frame], none⟩, out) ∧
-      out.udp.udp.rows.slice.val = [a', b] ∧ a'.tx.len = 0#usize ∧ a'.rx = a.rx ∧ a' = { a with tx := a'.tx } ∧
+      out.udp.udp.rows.slice.val = [a', b] ∧ a'.tx.len = 0#usize ∧ a' = { a with tx := a'.tx } ∧
       out.udp.entries = ss.udp.entries ∧ out.config_gen = ss.config_gen ∧
       out.udp.udp = { ss.udp.udp with rows := out.udp.udp.rows, chosen := core.num.Usize.MAX, turn := 1#usize } ∧
       next = { s with stack := { s.stack with turn := .First, ip := { s.stack.ip with
@@ -110,9 +108,8 @@ theorem bare_ip_loopback_udp_step_sent
     have exactLength : payload.length = total.val - 20 := windowSpec.length
     omega
   let pre : AppVecUdpState := { ss.udp.udp with chosen := 0#usize }
-  obtain ⟨afterUdp, a', udpWire, emit, afterRows, empty, emptyRx, socketFrame, udpFrame, udpSize, udpData, udpEncoded⟩ :=
-    bare_ip_loopback_udp_emit pre a b m met pay payload len s.stack.last_now rows rfl view src
-      srcPort none .Want entry remote length room fits
+  obtain ⟨afterUdp, a', udpWire, emit, afterRows, empty, socketFrame, udpFrame, udpSize, udpData, udpEncoded⟩ :=
+    bare_ip_loopback_udp_emit s.stack.last_now rows lone src entry remote length room fits
   let mid := putPayload udpWire
   have assembled : mid.val = buf.val.take 20 ++ udpWire.val := by
     change (putPayload udpWire).val = _
@@ -151,7 +148,7 @@ theorem bare_ip_loopback_udp_step_sent
       ok (true, stack', out, ⟨[frame], none⟩) :=
     StackEffect.Tx.SendUdpIp.run (.sent lent serialized (send frame))
   have delivered : packet.payload = octs (frame.val.drop 20) := by rw [packetData, wireData]
-  refine ⟨{ s with stack := stack' }, out, a', frame, packet, ?_, afterRows, empty, emptyRx, socketFrame, rfl, rfl, udpFrame, ?_,
+  refine ⟨{ s with stack := stack' }, out, a', frame, packet, ?_, afterRows, empty, socketFrame, rfl, rfl, udpFrame, ?_,
     ipBytes, encoded, ihl, ipLength.trans midLength, df, mf, off, proto, src, dst, delivered, ?_, ?_,
     payload, udpWire, room.trans length, emit, frameBody.symm⟩
   · unfold iface.egress.InterfaceOf.udp_step

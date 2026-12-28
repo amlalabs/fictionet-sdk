@@ -20,8 +20,7 @@ variable {R MB : Usize} {p : PublicProfile}
 /-- What a transport gives IP to send: the request and the transport's octets. -/
 abbrev PublicTransportUnit := fictionet_interface_datagrams.IpSend U32 Unit × List U8
 
-/-- Every unit the transports gave IP, in order: the list that
-`PublicCrossed.udp_sent_positions` reads. -/
+/-- Every unit the transports gave IP, in order. -/
 def PublicModel.transportUnits (m : PublicModel p) : List PublicTransportUnit :=
   writtenUnitsAbove (unlesson ipLessonCall ipLessonAnswer m.ipEvents)
 

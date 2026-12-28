@@ -3,7 +3,6 @@ import UdpLayer.Top.ResolutionConsumed
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Step.Emit
 import UdpLayer.Step.Unsent
-import RfcFormUdp.ResolutionIpv4
 
 /-! The selected socket commits the sameRequest datagram to IP in both native and
 RFC histories. A refusal also records the IP result owed to the user. -/
@@ -74,6 +73,8 @@ private theorem kept_send_match {facts : Facts} {l h xs}
 theorem ResolutionCallRel.unsent {c : Cfg} {facts : Facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged} {hd : fictionet_core.layer.Header Rd}
     (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (ready : Ready mem s n hd)
     (noDebt : ∀ packet ∈ q.pending, packet.resolution.isFailed = false)
@@ -84,10 +85,10 @@ theorem ResolutionCallRel.unsent {c : Cfg} {facts : Facts} {n : Usize}
         (h ++ [.down (.request hd.requested), .unsent reason]) after tagged' ∧
       (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨g, canonical, rowView⟩ := related.row_witness
-  obtain ⟨next, native⟩ := unsent_sim_from_rows mem rows related.sim ready rowView now reason facts sendFacts
-  obtain ⟨request, source, unit, udp, proof, consumed⟩ := native.after
-  obtain ⟨earlier, packet, later, position, key, finish⟩ :=
-    related.consumed_send canonical consumed proof.sim (fun _ _ _ _ _ => rfl)
+  obtain ⟨next, native⟩ := unsent_sim_from_rows mem metaLaw payload rows related.sim ready rowView now reason facts sendFacts
+  obtain ⟨request, source, unit, _, _, _, udp, proof, consumed⟩ := native.after
+  obtain ⟨earlier, packet, later, _, position, key, finish⟩ :=
+    related.consumed_send rows canonical consumed proof.sim
   have pending := noDebt packet (by rw [position]; simp)
   let sent : Udp.Host.Ev Msg :=
     .send (sendFactsOf c q.udp.host.ports q.udp.host.bootstrap request) request source unit
@@ -136,31 +137,11 @@ theorem ResolutionCallRel.unsent {c : Cfg} {facts : Facts} {n : Usize}
         (by simpa only [List.map_append, after, newSending] using run) kept
       simpa only [List.map_append, after, newSending] using finished
 
-private theorem ResolutionCallRel.ipv4_marker {c : Cfg} {facts : Facts} {n : Usize}
-    {s : Udp X M P R AD} {l h q tagged}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
-    {i : Usize} {sock : Socket M P} {packet : PendingSend}
-    (inside : i.val < n.val)
-    (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock))
-    (head : (pendingAtRow i tagged).head? = some packet)
-    (ipv4 : packet.request.destination.isV4 = true) : sock.wait_v6 = .None := by
-  by_cases empty : sock.tx.len = 0#usize
-  · exact related.emptyReady i sock inside read empty
-  · obtain ⟨other, selected, status⟩ := related.heads i sock inside read empty
-    obtain rfl := (Option.some.inj (selected.symm.trans head)).symm
-    have member : packet ∈ q.pending := by
-      obtain ⟨earlier, later, split, _, _⟩ := pendingAtRow_head_position head
-      rw [← related.queueMap, split, List.map_append, List.map_cons]
-      exact List.mem_append_right _ List.mem_cons_self
-    have ready := Ipv4SendsReady.of_run related.run packet member ipv4
-    rw [ready] at status
-    generalize sock.wait_v6 = marker at status ⊢
-    cases status
-    rfl
-
 theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged} {hd : fictionet_core.layer.Header Rd}
     (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (ready : Ready mem s n hd)
     (noDebt : ∀ packet ∈ q.pending, packet.resolution.isFailed = false)
@@ -174,26 +155,10 @@ theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {n : Usize}
       (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨g, canonical, rowView⟩ := related.row_witness
   obtain ⟨next, encoded, native⟩ :=
-    emit_sim_from_rows mem rows related.sim ready rowView now out length facts sendFacts
-  obtain ⟨request, source, unit, udp, proof, consumed⟩ := native.after
-  have reset : ∀ i sock, i.val < n.val →
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
-      g i.val = ⟨request, source, false⟩ :: (g i.val).drop 1 →
-      (if request.destination.isV4 then sock.wait_v6 else .None) = .None := by
-    intro i sock inside read gAt
-    by_cases ipv4 : request.destination.isV4 = true
-    · rw [ite_eq_left ipv4]
-      rw [canonical i] at gAt
-      cases queue : pendingAtRow i tagged with
-      | nil => simp [queue] at gAt
-      | cons packet rest =>
-        rw [queue, List.map_cons] at gAt
-        have sameRequest := congrArg Taken.req (List.cons.inj gAt).1
-        change packet.request = request at sameRequest
-        exact related.ipv4_marker inside read (by rw [queue]; rfl) (by rw [sameRequest]; exact ipv4)
-    · rw [ite_eq_right ipv4]
-  obtain ⟨earlier, packet, later, position, key, finish⟩ :=
-    related.consumed_send canonical consumed proof.sim reset
+    emit_sim_from_rows mem metaLaw payload rows related.sim ready rowView now out length facts sendFacts
+  obtain ⟨request, source, unit, _, _, _, udp, proof, consumed⟩ := native.after
+  obtain ⟨earlier, packet, later, _, position, key, finish⟩ :=
+    related.consumed_send rows canonical consumed proof.sim
   have pending := noDebt packet (by rw [position]; simp)
   let sent : Udp.Host.Ev Msg :=
     .send (sendFactsOf c q.udp.host.ports q.udp.host.bootstrap request) request source unit

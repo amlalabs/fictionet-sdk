@@ -17,8 +17,8 @@ latest one it was given, and refuses nothing. The code says the same (`Stack::ad
 public call makes is given the latest time, in milliseconds, of those the program gave the
 constructor and the polls up to then, that public call included. A setting is one call in that list,
 the stack's own function at the stack's clock; `PassesClock` says that it hands IP that clock.
-`poll_at` and `poll_delay` only ask, so the time given to them does not count. `never_back` reads it as the plain fact: the times
-IP gets, in order, never go down. -/
+`poll_at` and `poll_delay` only ask, so the time given to them does not count. So the times IP
+gets, in order, never go down. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

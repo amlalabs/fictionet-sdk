@@ -76,8 +76,7 @@ theorem placed_layout {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay :
 theorem append_view (hM : Lawful refM mutM) {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     {at' len : Usize} (v : View refM refP q es met pay) (placed : Placement q len met pay at') (m : Meta) :
     ∃ next q' met', at' + len = ok next ∧ UdpEffect.QueuePushCommit refM mutM q at' len next m q' ∧
-      q'.payload = q.payload ∧ met'.length = met.length ∧
-      View refM refP q' (es ++ [{ m with offset := at', len := len }]) met' pay := by
+      q'.payload = q.payload ∧ met'.length = met.length ∧ View refM refP q' (es ++ [{ m with offset := at', len := len }]) met' pay := by
   have fits := placed.fits
   have free := placed.room
   have held := v.len
@@ -172,7 +171,7 @@ theorem reserve_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
     refine ⟨some at', q', {
       call := UdpEffect.queue_reserve_effect.2 (.placed found r.call hnext commit)
       full := by intro h; cases h
-      places := fun met read => ⟨met', view.hmeta, places.trans (r.met_len met read)⟩
+      places := fun met read => ⟨met', view.hmeta, places.trans (r.room met read)⟩
       queued := ?_ }⟩
     intro other eq
     obtain rfl := Option.some.inj eq

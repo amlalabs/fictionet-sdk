@@ -16,8 +16,7 @@ Constructs the 2-row borrowed-slice `SocketSet` (`borrowTcpSocketsMemory`,
   empty `UdpAddresses.NONE` (`source4 = 0`, `source6 = 0`, `size4_max = 0`,
   `size6_max = 0`, `addresses = NONE`),
 - passed directly into `SocketSet.new` (`config_gen = 0#u64`),
-for arbitrary `(id : U32)` and `(tcpKey udpKey : Std.Array U8 32#usize)`, and
-instantiates `BuilderColdStart` via `builder_cold_start_borrowed`. -/
+for arbitrary `(id : U32)` and `(tcpKey udpKey : Std.Array U8 32#usize)`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec

@@ -1,13 +1,11 @@
 import StackProofs.Top.Glue.UdpSendChosen
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeColdStart
-import StackProofs.Top.Glue.PollBuilderPrePollUdpPlaceholder
 
 /-! # Two borrowed UDP sockets are bound, and one sends
 
 From cold `StandardBorrowedSocketStartBeforeSync`, `add_udp` twice and a wildcard `bind` twice give `BorrowedBoundPair`:
-both rows are bound with `checked4 = checked6 = .Unchecked`, and UDP itself still refuses every send
-(`BorrowedBoundPair.call_refused`). `borrowed_first_send` is the first `send_slice` of the first socket, from any set
+both rows are bound with `checked4 = checked6 = .Unchecked`. `borrowed_first_send` is the first `send_slice` of the first socket, from any set
 with those two rows, whatever their check says. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp

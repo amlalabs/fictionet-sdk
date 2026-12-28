@@ -21,16 +21,17 @@ theorem lastEnd_append (x : Nat × Nat) (w : List (Nat × Nat)) : ∀ u, lastEnd
   | [_] => rfl
   | _ :: b :: u => lastEnd_append x w (b :: u)
 
-private theorem packed_snoc {cap : Nat} {r : Nat × Nat} : ∀ {rs : List (Nat × Nat)}, Packed cap rs →
-    (rs ≠ [] → r.1 = lastEnd rs ∨ lastEnd rs = cap) → Packed cap (rs ++ [r])
-  | [], _, _ => trivial
-  | [_], _, next => ⟨next (by simp), trivial⟩
-  | _ :: _ :: _, packed, next => ⟨packed.1, packed_snoc packed.2 fun _ => next (by simp)⟩
-
-private theorem packed_join {cap : Nat} {x : Nat × Nat} {w : List (Nat × Nat)} : ∀ {u : List (Nat × Nat)},
-    Packed cap (u ++ x :: w) → u ≠ [] → x.1 = lastEnd u ∨ lastEnd u = cap
-  | [_], packed, _ => packed.1
-  | _ :: b :: u, packed, _ => packed_join (u := b :: u) packed.2 (by simp)
+/-- A row of runs is packed when its two parts are and they meet, or the first ends at the end of the ring. -/
+theorem packed_append {cap : Nat} : ∀ (xs ys : List (Nat × Nat)),
+    Packed cap (xs ++ ys) ↔ Packed cap xs ∧ Packed cap ys ∧ (xs ≠ [] → ∀ y ∈ ys.head?, y.1 = lastEnd xs ∨ lastEnd xs = cap)
+  | [], ys => by simp [Packed]
+  | [a], [] => by simp [Packed]
+  | [a], y :: ys => by simp [Packed, lastEnd, and_comm]
+  | a :: b :: rest, ys => by
+    have ih := packed_append (cap := cap) (b :: rest) ys
+    simp only [List.cons_append, Packed, lastEnd] at ih ⊢
+    rw [ih]
+    simp [and_assoc]
 
 /-- The tail is where the last run ends. -/
 theorem layout_lastEnd {cap t : Nat} {rs : List (Nat × Nat)} (layout : Layout cap t rs) : lastEnd rs = t := by
@@ -60,7 +61,8 @@ theorem packed_of_end {cap : Nat} {rs : List (Nat × Nat)} (layout : Layout cap 
 theorem packed_place {cap t len at' : Nat} {rs : List (Nat × Nat)} (layout : Layout cap t rs) (packed : Packed cap rs)
     (placed : Placed cap t len ((rs.head?.map Prod.fst).getD 0) (!rs.isEmpty) at') (front : at' < t → t = cap) :
     Packed cap (rs ++ [(at', len)]) := by
-  refine packed_snoc packed fun some_ => ?_
+  refine (packed_append _ _).2 ⟨packed, trivial, fun some_ y is => ?_⟩
+  obtain rfl := Option.some.inj is
   rw [layout_lastEnd layout]
   rcases placed with first | after | wraps | wrapped
   · exact absurd first.empty (by simp [some_])
@@ -91,7 +93,7 @@ theorem packed_room {cap t len : Nat} {r : Nat × Nat} {rest : List (Nat × Nat)
     have := two.at_zero
     have := two.before_first
     rw [segments.split] at packed
-    have := packed_join packed (by simp)
+    have := ((packed_append _ _).1 packed).2.2 (by simp) x rfl
     rw [ite_eq_right (by omega)] at none_
     omega
 

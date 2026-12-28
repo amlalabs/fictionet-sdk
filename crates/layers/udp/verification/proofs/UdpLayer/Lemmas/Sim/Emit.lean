@@ -1,5 +1,5 @@
 import UdpLayer.Effect.SendOf
-import UdpLayer.Lemmas.Sim.Ready
+import UdpLayer.Lemmas.Sim.NextSend
 import UdpLayer.Lemmas.Sim.Rel
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Record.Build.IpSend
@@ -44,6 +44,8 @@ structure SendableOut (c : Cfg) (st : Udp.Host.State) (req : Udp.Host.SendReques
   src_port : sp.val = req.srcPort
   /-- The datagram's length. -/
   len : hdLen.val = 8 + req.data.length
+  /-- It fits UDP's Length field. -/
+  fits_length : hdLen.val ≤ Udp.maxLength
   /-- `rfc/udp` finds that the send fits. -/
   fits : Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap req) req
   /-- The datagram's IP send. -/
@@ -182,7 +184,7 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
     | .V6 _, .V6 _, .v6 _ _ _ _, ⟨h1, h2⟩ => subst h1 h2; rfl
   have hhl_map : req.ttl.map UInt8.toNat = ob.ttl.map (·.val) := by
     rw [← hhl]; cases ob.ttl <;> rfl
-  refine ⟨A, ob.srcPort, { same_ip := hA, src_port := hsp, len := by omega, fits := hsfits, sends := fun outBytes hout => ?_ }⟩
+  refine ⟨A, ob.srcPort, { same_ip := hA, src_port := hsp, len := by omega, fits_length := by omega, fits := hsfits, sends := fun outBytes hout => ?_ }⟩
   set o : Udp.Host.IpSend :=
     { ipv6 := !req.destination.isV4
       source := (toAddress m.local).octets
@@ -237,5 +239,31 @@ theorem sendOf_sendAllowed {c : Cfg} {st : Udp.Host.State} {pay : List U8} {m : 
   · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hc.source_ok hsfits⟩
   · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hb.source_ok hsfits⟩
   · exact Or.inr hr.refusal
+
+/-- **The send behind a prepared datagram**: the one its socket sends next,
+whose permission has not ended, and what it gives IP. -/
+theorem Ready.sends {X M P R AD : Type} {mem : memory.Memory X M P R AD} {c : Cfg} {s : Udp X M P R AD}
+    {q : Udp.Host.Run} {ups : List Up'} {n : Usize} {g : Nat → List Udp.Host.Taken} {hd : fictionet_core.layer.Header Rd}
+    (ready : Ready mem s n hd) (sim : Sim mem c s q ups n) (view : RowsWithSends mem c s q ups n g) :
+    ∃ sock es met pay m req rep source initializing A port,
+      NextSend mem c s.rows n g s.chosen sock es met pay m ⟨req, rep, false⟩ ∧
+      GoesFrom mem s n m source initializing ∧ HEADER + m.len = ok hd.len ∧
+      SendableOut c q.host req rep source m hd.len hd.requested A port := by
+  obtain ⟨_, at_, sock, es, met, pay, m, source, initializing, rfl, within, read, queue, place, fits, total, asked, _,
+    goes⟩ := ready
+  obtain ⟨⟨req, rep, ended⟩, next⟩ := next_send_at within read queue place view
+  have send := next.send
+  obtain rfl : ended = false := by
+    rcases goes with ⟨_, own, _⟩ | ⟨_, _, boot, _⟩
+    · exact send.not_ended (own c.boot sim.boot.mode)
+    · exact send.not_ended_of_boot boot
+  have inside : m.offset.val + m.len.val ≤ pay.val.length :=
+    UdpRing.layout_bounds queue.layout (UdpQueue.run m) (List.mem_map_of_mem (List.mem_of_getElem? place))
+  obtain ⟨A, port, out⟩ := sendable_ipSend (st := q.host) sim.config.size4_max sim.config.size6_max fits total asked send
+    inside (by
+      rcases goes with ⟨own, not_boot, from_⟩ | ⟨init, from_, boot, acquiring, held⟩
+      · exact .inl ⟨own, not_boot c.boot sim.boot.mode, by rw [← sim.config.source4, ← sim.config.source6]; exact from_⟩
+      · exact .inr ⟨init, from_, unspecOf_of_bootOf_eq boot, bootstrap_of_bootsNow sim acquiring held send _⟩)
+  exact ⟨sock, es, met, pay, m, req, rep, source, initializing, A, port, next, goes, total, out⟩
 
 end UdpLayerSim

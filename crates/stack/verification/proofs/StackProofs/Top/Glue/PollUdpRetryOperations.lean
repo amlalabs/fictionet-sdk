@@ -16,7 +16,7 @@ on both Bare IP (`isIp = true`) and Ethernet (`isIp = false`), completely
 independent of an extra same-tick lower prepare or global quiet premise.
 
 Reuses `udp_step_retry_network_write`, `udp_step_retry_ready`,
-`udp_step_retry_keeps_clock`, `TransportRetryNetworkWrite.keeps_network_history`,
+`udp_step_retry_keeps_clock`,
 `LinkLayerTop.prepare_header_waits`, `StackGlue.ip_prepared_refusal_eq`,
 `network_ip_wait_has_no_resolution`, and `lower_step_replay_after_udp_retry`.
 
@@ -25,8 +25,7 @@ native family-disabled failure, corresponding UDP `waiting_for_v6`/`deferred`/`u
 and native cached writes (`Ip.want`, `Link.want`, `Stack.sync_link_due`), unchanged
 device with zero frames (`dev' = dev`, `TxDeviceTrace driver ts dev [] dev'`),
 joined `(networkTakes R MB).LayerInst.{header,want,resolving_v6}` adapters for
-arbitrary retained `netPending`, and the single following `lower_step` / `RetryHandoff`
-interface without running or assuming a second lower prepare. -/
+arbitrary retained `netPending`, and the single following `lower_step` without running or assuming a second lower prepare. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
 open fictionet_interface_datagrams (IpSend SendRefusal)

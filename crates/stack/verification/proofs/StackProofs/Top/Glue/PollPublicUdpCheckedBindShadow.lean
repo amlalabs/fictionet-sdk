@@ -65,7 +65,7 @@ private theorem check_source_nonTx {mem : memory.Memory UM U P Rows Addr} {a b a
   obtain ⟨_, _, second⟩ := Library.bind_ok_inv second
   obtain rfl := Library.ok_inj first
   obtain rfl := Library.ok_inj second
-  exact ⟨same.port, rfl, same.remote, same.rx, same.deferred, same.bootstrap, same.wait_v6, rfl, rfl⟩
+  exact ⟨same.port, rfl, same.remote, same.rx, same.bootstrap, rfl, rfl⟩
 
 /-- The write of the row, over both tables. -/
 private theorem bind_row_nonTx {mem : memory.Memory UM U P Rows Addr}
@@ -110,7 +110,7 @@ private theorem bind_row_nonTx {mem : memory.Memory UM U P Rows Addr}
         · rw [socket_bind_bound _ _ _ _ _ _ zero] at bind bind₀
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj bind)
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj bind₀)
-          exact ⟨rfl, rfl, rfl, rfl, socks.rx, socks.deferred, rfl, socks.wait_v6, rfl, rfl⟩
+          exact ⟨rfl, rfl, rfl, rfl, socks.rx, rfl, rfl, rfl⟩
       have after := check_source_nonTx made.2 check check₀
       have at₁ := (rows.law.write _ _ _ _ write checked).rows
       have at₀ := (rows.law.write _ _ _ _ write₀ checked₀).rows

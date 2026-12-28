@@ -1,25 +1,15 @@
-import StackProofs.Top.Glue.PollEntryPrefix
+import StackProofs.Top.Glue.PollEntryPrefixArrive
+import StackProofs.Top.Glue.PollEntryMedium
 import StackProofs.Top.Glue.PollCachedGuardsCore
-import StackProofs.Top.Glue.PollUdpUnblocked
-import UdpLayer.Effect.ResolutionFailure
 import StackProofs.Top.Glue.PollEntryRoutesSpec
+import FictionetStack
+import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_failed_v6_loop
+import Library
 
-/-! # Admitted-clock reachability (`ReachAt`) and closing-sweep history preservation
+/-! # Steps of the machine at clocks that `okT` admits
 
-Provides:
-1. `ReachAt`: multi-step reachability over the unmodified native machine where
-   every call timestamp `now` satisfies `okT now`, with zero wrapper operations
-   and zero extra model events, projecting directly to native `Reach`
-   (`ReachAt.toReach`).
-2. `Lawful.reachAt`, `chain_schedule_reachAt`, `chain_acquire_schedule_reachAt`,
-   `chain_socket_sync_reachAt_of`, `chain_routes_reachAt_of`,
-   `poll_transport_choice_reachAt_invariant`, and `chain_transport_idle_reachAt_of`:
-   arbitrary-`okT` counterparts of the existing `Reach` induction theorems.
-3. Instantiated `AdmittedClockJoinedBundle` transfers at `okT := fun now => now = T`
-   (`T.val < U64.max`), including `outerChainInvAtIpCeiling_of_schedule_reachAt`,
-   `outerChainInvAtIpCeiling_of_configured_reachAt`, unconditional upper-transport
-   call preservation (`chain_upper_call_keeps_outerChainInvAtIpCeiling`), and full
-   closing-sweep preservation (`finish_egress_poll_preserves_outerChainInvAtIpCeiling`). -/
+`ReachAt` is `Reach` with every clock `now` among those `okT` admits (`ReachAt.toReach`). `Lawful.reachAt` is the
+induction over it, and `chain_routes_reachAt_of` the steps that install routes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls

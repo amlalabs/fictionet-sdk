@@ -1,13 +1,13 @@
-import UdpWork.Prepare
 import UdpWork.Emit
 import UdpLayer.Step.Prepare
-import UdpLayer.Lemmas.Sim.Deferred
 import StackWork.Udp.Bounds
+import StackWork.Udp.SendQueues
 
 /-! # The work of UDP's sending calls: `prepare` and `emit`
 
 Under the layer's invariant, `prepare` returns, and each call's counted run
-takes at most its bound: `n` rows, `emit`'s buffer of `L` octets. -/
+takes at most its bound: `n` rows, `emit`'s buffer of `L` octets, and each send
+queue at most `E` datagrams in `T` octets. -/
 
 open Aeneas Aeneas.Std Result Counted fictionet_layer_udp UdpLayerSim UdpLayerRfc UdpQueue
 
@@ -24,28 +24,33 @@ theorem clear_deferred_count (hRows : RowsOk mem.fictionet_corelayerRowsSelf_Row
     ∀ s1 w, (fictionet_layer_udp.Counted.Udp.clear_deferred mem s).run = ok (s1, w) →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s1.rows = ok n := by
   intro s1 w h
-  have hd := fictionet_layer_udp.Counted.Udp.clear_deferred.down mem s
-  unfold Counted.Down at hd
-  obtain ⟨s', hout⟩ := clear_deferred_spec mem hRows hs
-  have := (hd s1 w h).symm.trans hout.clear
-  rw [ok.injEq] at this
-  subst this
-  exact hout.sim.count
+  obtain ⟨_, ran, each⟩ := clear_deferred_spec hRows hs.count
+  obtain rfl := Library.ok_inj (ran.symm.trans ((fictionet_layer_udp.Counted.Udp.clear_deferred.erase mem s s1).2 ⟨w, h⟩))
+  exact each.count.trans hs.count
 
 theorem udp_prepare_work
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim mem c s q ups n) (now : U64) :
     ∃ out w, (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now).run = ok (out, w) ∧ w ≤ prepareBound n.val := by
-  obtain ⟨o, s1, hout⟩ := prepare_sim mem hM hRows hs now
+  obtain ⟨o, s1, hout⟩ := prepare_sim mem hM hP hRows hs now
   obtain ⟨w, hw⟩ := (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare.erase mem s now (o, s1)).mp hout.prepare
   refine ⟨(o, s1), w, hw, ?_⟩
   exact (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare.work mem s now hs.count (clear_deferred_count mem hRows hs)).run_le hw
 
-theorem udp_emit_work {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
-    {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (out : Slice U8) :
-    Bounded (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out) (emitBound n.val out.length) := by
-  exact fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.work mem s now out hs.count
+theorem udp_emit_work
+    (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (out : Slice U8) {E T : Nat}
+    (hE : ∀ j sk, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sk) →
+      sk.tx.len.val ≤ E)
+    (hT : ∀ j sk p, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sk) →
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref sk.tx.payload = ok p → p.length ≤ T) :
+    Bounded (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out) (emitBound n.val out.length E T) := by
+  exact fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.work mem s now out
+    (send_queues mem hP hRows (queues_within mem hRows hs hT) hE) hs.count
 
 end StackWork.Udp

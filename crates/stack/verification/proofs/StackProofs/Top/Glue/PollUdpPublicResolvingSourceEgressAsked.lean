@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryReplay
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
-import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressOrdinaryEmit
+import StackProofs.Top.Glue.PollUdpEgressRuns
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressOrdinarySelected
 
 /-! # The run when IP is asked for an ordinary SEND
 
@@ -23,14 +24,13 @@ local notation "UdpState" => Udp UM U P Rows Addr
 theorem PublicSourceState.ordinary_asked {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg}
     {facts₀ : Udp.Host.Facts} (sendFacts : facts₀.sendFacts = sendFactsOf c₀) {n : Usize} {u : UdpState}
     {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
-    {tagged earlier later : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
+    {tagged earlier later : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry} {k : Nat}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     {packet : Udp.Host.PendingSend} {src : Udp.Host.Address} {addrs : Udp.IpAddrs} {sent : Udp.Host.IpSend}
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal)
+    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal)
     (noErrors : q.res.udp.errors = [])
-    (selected : ColdWildcardOrdinarySelected mem c₀ u q tagged earlier later packet src addrs sent unit) :
+    (selected : ColdWildcardOrdinarySelected mem c₀ u q tagged earlier later entries k packet src addrs sent unit) :
     RetainedUdpEvent.step facts₀ c₀ q (.retainedSend (udpSendFactsAt c₀ q packet) packet.request src sent)
       (udpRunSent q (earlier ++ later)) ∧
     (∀ p ∈ (earlier ++ later).map Prod.snd, p ∈ q.res.pending) := by

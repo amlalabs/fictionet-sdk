@@ -255,9 +255,9 @@ private theorem ends_of_true
 theorem PublicSourceState.sources {UM Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg}
     {facts₀ : Udp.Host.Facts} {n : Usize} {u : Udp UM U P Rows Addr} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (state : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal) :
+    (state : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal) :
     (u.source4, u.source6) = ((cfgWithLive c₀ q.live).s4, (cfgWithLive c₀ q.live).s6) :=
   Prod.ext state.body.config.source4 state.body.config.source6
 

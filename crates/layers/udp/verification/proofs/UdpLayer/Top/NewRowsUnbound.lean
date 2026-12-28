@@ -1,7 +1,7 @@
 import UdpLayer.Lemmas.Sim.New
 import UdpLayer.Top.PutOffOnly
 
-/-! # The rows of a new UDP layer are bound to nothing, and their send queues have the places asked for -/
+/-! # The rows of a new UDP layer are bound to nothing, and their send queues have the places and octets asked for -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
 open Machines.Storage
@@ -17,7 +17,7 @@ private theorem row_was (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsS
     (new : Udp.new mem cfg host arenas = ok (some udp)) {i : Usize} {row : Socket M P}
     (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row udp.rows i = ok (some row)) :
     ∃ sock places, row = { UdpQueue.closed sock with
-        deferred := false, tx := UdpQueue.cleared sock.tx, wait_v6 := .None } ∧
+        waiting := 0#usize, tx := UdpQueue.cleared sock.tx } ∧
       UdpLayerSim.QueuesFit mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
         sock cfg.entries.val cfg.payload_bytes.val (Usize.max / 2) places := by
   obtain ⟨agree, write, past, noneBack⟩ := rows
@@ -59,8 +59,19 @@ theorem udp_new_put_off_nothing (rows : RowsLawful mem.fictionet_corelayerRowsSe
     obtain ⟨_, _, rfl, _⟩ := row_was mem rows new read
     rfl
 
+/-- Every send queue has the octets it was configured with. -/
+theorem udp_new_rows_octets (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {cfg : memory.Config} {host : memory.HostConfig} {arenas : memory.Arenas X M P R AD} {udp : Udp X M P R AD}
+    (new : Udp.new mem cfg host arenas = ok (some udp)) {i : Usize} {row : Socket M P}
+    (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row udp.rows i = ok (some row)) :
+    ∃ octets, mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref row.tx.payload = ok octets ∧
+      octets.length = cfg.payload_bytes.val := by
+  obtain ⟨_, _, rfl, fits⟩ := row_was mem rows new read
+  exact ⟨_, fits.tx_payload, fits.tx_bytes⟩
+
 #print axioms udp_new_rows_unbound
 #print axioms udp_new_put_off_nothing
 #print axioms udp_new_rows_places
+#print axioms udp_new_rows_octets
 
 end UdpLayerTop

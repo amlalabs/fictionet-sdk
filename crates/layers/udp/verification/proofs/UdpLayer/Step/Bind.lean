@@ -131,7 +131,7 @@ private theorem bind_ephemeral_sim
       have h2b := hcs2.bootstrap
       have h2tx := hcs2.tx
       obtain ⟨hnotin, hsim', sends⟩ := sim_bind_free mem hRows hs rowView { req with port := port } out
-        hpne0 hFn hs0 hs0p hrm hnc eb1 (q.ephemeralBinds + 1) heb1_val s2 h2p h2a h2r h2rx h2b hcs2.wait_v6 hcs2.tx_len
+        hpne0 hFn hs0 hs0p hrm hnc eb1 (q.ephemeralBinds + 1) heb1_val s2 h2p h2a h2r h2rx h2b hcs2.waiting (fun _ held => held.congr hcs2.waits rfl)
         (fun g' htx => by
           obtain ⟨s3, hck3, hcs3⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
             { s0 with
@@ -161,6 +161,24 @@ private theorem bind_ephemeral_sim
                       sim := ?_ }, ?_⟩ }⟩
       · simpa [Udp.Host.nextEphemeralBinds, hreq0, chosen] using hsim'
       · simpa [Udp.Host.nextEphemeralBinds, hreq0, chosen] using sends
+
+/-- In a state that stands for a run, `bind`'s answer is one of its runs. -/
+theorem bind_runs
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n)
+    (req : fictionet_interface_datagrams_with_ports.BindRequest) : BindRun mem s req n (Udp.bind mem s req) :=
+  bind_spec mem hRows s req hs.count (fun a _ => ⟨_, UdpEffect.own_eq mem s hs.config.addresses a⟩)
+    fun F s0 inside slot _ o s1 bound => by
+      have tx := (hs.rows.choose_spec.1 F s0 inside slot).tx
+      have same_ : s1.tx = s0.tx := by
+        by_cases zero : req.port = 0#u16
+        · obtain ⟨-, rfl⟩ := socket_bind_zero zero bound
+          rfl
+        · obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((socket_bind_bound _ _ _ _ s0 req zero).symm.trans bound)
+          rfl
+      obtain ⟨s2, check, -⟩ := check_source_row _ _ _ _ hM s1 (same_ ▸ tx)
+        mem.AddressListInst s.addresses hs.config.addresses s.source4 s.source6 hs.config.source4 hs.config.source6
+      exact ⟨s2, check⟩
 
 /-- Any bind call (`admits := True`) is `rfc/udp`'s bind rule (`Step` on
 `.bind`): refused for remote port zero (RFC 8085 5.1), for a local address not
@@ -286,7 +304,7 @@ theorem bind_sim_from_rows
       subst hck3
       obtain ⟨hnotin, hsim', sends⟩ := sim_bind_free mem hRows hs rowView req out h0 hFn hs0 hp0 hrm
         (fun j hj => hnc j (by simp) hj) s.ephemeral_binds q.ephemeralBinds hs.ephemeral.2 s2 h3p h3a h3r
-        h3rx h3b hcs3.wait_v6 hcs3.tx_len (fun g' htx => by
+        h3rx h3b hcs3.waiting (fun _ held => held.congr hcs3.waits rfl) (fun g' htx => by
           obtain ⟨s4, hck4, hcs4⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
             { s0 with
               port := req.port
@@ -308,32 +326,8 @@ theorem bind_sim_from_rows
                       sim := ?_ }, ?_⟩ }⟩
       · simpa [Udp.Host.nextEphemeralBinds, hreq_ne0] using hsim'
       · simpa [Udp.Host.nextEphemeralBinds, hreq_ne0] using sends
-  have hchkAll : ∀ (rq : fictionet_interface_datagrams_with_ports.BindRequest), rq.port ≠ 0#u16 →
-      ∀ F s0, F.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows F = ok (some s0) → s0.port = 0#u16 →
-      ∀ o s1, Socket.bind mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 rq = ok (o, s1) →
-        ∃ s2, Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
-          mem.AddressListInst s1 s.source4 s.source6 s.addresses = ok s2 := by
-    intro rq hrq F s0 hF hs0 _ o s1 hb
-    rw [socket_bind_bound mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 rq hrq, Result.ok.injEq, Prod.mk.injEq] at hb
-    obtain ⟨-, rfl⟩ := hb
-    obtain ⟨s2, hck, -⟩ := check_source_row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
-      { s0 with
-        port := rq.port
-        address := rq.address
-        checked4 := SourceCheck.Unchecked
-        checked6 := SourceCheck.Unchecked
-        remote := rq.remote
-        bootstrap := Bootstrap.Off } (hs.rows.choose_spec.1 F s0 hF hs0).tx mem.AddressListInst s.addresses hs.config.addresses s.source4 s.source6 hs.config.source4 hs.config.source6
-    exact ⟨s2, hck⟩
   have owned := fun a => own_spec (X := X) mem hcfg hs.config.source4 hs.config.source6 hs.config.addresses a
-  have run := bind_spec mem hRows s req hs.count (fun a _ => let ⟨b, own, _⟩ := owned a; ⟨b, own⟩)
-    (fun F s0 inside slot free o s1 bound => by
-      by_cases h0 : req.port = 0#u16
-      · obtain ⟨rfl, rfl⟩ := socket_bind_zero h0 bound
-        obtain ⟨s2, check, -⟩ := check_source_row _ _ _ _ hM s1 (hs.rows.choose_spec.1 F s1 inside slot).tx
-          mem.AddressListInst s.addresses hs.config.addresses s.source4 s.source6 hs.config.source4 hs.config.source6
-        exact ⟨s2, check⟩
-      · exact hchkAll req h0 F s0 inside slot free o s1 bound)
+  have run := bind_runs mem hM hRows hs req
   have held : BindAdmitted mem s req → ∀ a, (bindOf req).address = some a → a ∈ hostAddressesOf c := by
     intro admitted a address
     obtain ⟨la, asked, rfl⟩ := Option.map_eq_some_iff.1 address

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpControl
-import StackProofs.Top.Glue.PollEntryPrefix
+import StackProofs.Top.Glue.PollEntryPrefixArrive
+import StackProofs.Top.Glue.PollEntryMedium
 import StackProofs.Top.Glue.PollCachedGuardsCore
 import IpLayer.Step.V4.Arrive
 import IpLayer.Step.V6.Arrive

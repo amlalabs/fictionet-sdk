@@ -39,7 +39,7 @@ theorem udpSockets_send_slice_pushed {udp : sockets.UdpMemory UM UE U P Rows Add
   cases udpSockets_send_slice_call storage.rows entriesLaw ran with
   | @queued _ slot entry row tx loc sc selected found _ push rows _ frame =>
     exact ⟨slot, row, entry, loc, sc, tx, ⟨selected.selected, rows.read, selected.read, udpSendEnds_taken found⟩, push,
-      by rw [frame], rows.count, rows.read, rows.wrote, rows.other, rfl, rfl, rfl, rfl, rfl⟩
+      .of_tx ⟨by rw [frame], rows.count, rows.read, rows.wrote, rows.other⟩⟩
 
 /-- The push on a queue that is read: one datagram more, last, with the caller's octets. -/
 theorem udpQueue_push_pushed {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem) {q q' : Queue U P}
@@ -110,7 +110,7 @@ structure UdpPublicPush {p : PublicProfile} (before : p.State) (model : PublicMo
   shape : UdpSendShape s
   /-- The check is true of the host the model has at the call. -/
   checked : ∀ q tagged, PublicSourceState (udpMemOf p.udp) model.base.udpCfg model.base.udpFacts model.base.udpRows
-      before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged model.udp.entries model.udp.lookups
+      before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged model.udp.entries
       model.udp.refusal →
     UdpSendCheck (cfgWithLive model.base.udpCfg q.live) s
 
@@ -146,7 +146,7 @@ theorem PublicReached.pushExact {p : PublicProfile} {before : p.State} {model : 
     obtain ⟨at', waited, met', pay', pushed, reads⟩ := udpQueue_push_pushed storage queue.view push
     have ends := udpSendEnds_of_run (st₀.checks slot row input.rowAt) st₀.sources input.source
     exact ⟨publicUdpSendOf slot row entry to_ data loc sc, .slice (ran := ran) input, inside,
-      ⟨row, tx, es, waited, met, met', pay, pay', _, wrote, pushed, rfl, rfl, rfl, rfl, reads, by simp [publicUdpSendOf]⟩,
+      ⟨row, tx, es, waited, met, met', pay, pay', _, wrote, pushed, rfl, rfl, rfl, rfl, reads, by simp [publicUdpSendOf], rfl⟩,
       ⟨ends.srcPort, ends.dstPort, ends.family, ends.nonzero⟩, fun q tagged st =>
         check_of_ends (udpSendEnds_of_run (st.checks slot row input.rowAt) st.sources input.source)
           (st.checks slot row input.rowAt).1⟩
@@ -161,8 +161,8 @@ theorem PublicReached.pushExact {p : PublicProfile} {before : p.State} {model : 
     refine ⟨udpWrittenSend slot row entry loc check (octetsOf pay.val (udpSplitMeta row entry loc check)),
       .written (ran := ran) selected rows.read queue.view placed found goes, inside,
       ⟨row, tx, es, waited, met, met', pay, pay', _,
-        ⟨by rw [frame], rows.count, rows.read, rows.wrote, rows.other, rfl, rfl, rfl, rfl, rfl⟩,
-        ⟨queue.view, view, length, keeps, packed⟩, rfl, rfl, rfl, rfl, bytes_, ?_⟩,
+        .of_tx ⟨by rw [frame], rows.count, rows.read, rows.wrote, rows.other⟩,
+        ⟨queue.view, view, length, keeps, packed⟩, rfl, rfl, rfl, rfl, bytes_, ?_, rfl⟩,
       ⟨ends.srcPort, ends.dstPort, ends.family, ends.nonzero⟩, fun q tagged st =>
         check_of_ends (udpSendEnds_of_run (st.checks slot row rows.read) st.sources (udpSendEnds_taken found))
           (st.checks slot row rows.read).1⟩

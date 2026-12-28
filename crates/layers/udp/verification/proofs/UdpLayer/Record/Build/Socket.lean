@@ -1,4 +1,4 @@
-import FictionetLayerUdp.Groups.WaitV6
+import FictionetLayerUdp.Groups.Socket
 
 /-! # The builder of `fictionet_layer_udp.Socket`
 
@@ -12,13 +12,13 @@ set_option autoImplicit false
 
 namespace UdpBuild
 
-/-- A socket on `port` with queues `rx` and `tx`: by default no deferred send, every local address and remote, sources not checked, no bootstrap mode. -/
+/-- A socket on `port` with queues `rx` and `tx`: by default no datagram put off, every local address and remote, sources not checked, no bootstrap mode. -/
 @[simp] abbrev socket
     {M P : Type}
     (port : U16)
     (rx : Queue M P)
     (tx : Queue M P)
-    (deferred : Bool := false)
+    (waiting : Usize := 0#usize)
     (address : Option fictionet_core.addresses.Address := none)
     (checked4 : SourceCheck := SourceCheck.Unchecked)
     (checked6 : SourceCheck := SourceCheck.Unchecked)
@@ -26,8 +26,7 @@ namespace UdpBuild
     (bootstrap : Bootstrap := Bootstrap.Off) :
     Socket M P :=
   { port := port,
-    deferred := deferred,
-    wait_v6 := .None,
+    waiting := waiting,
     address := address,
     checked4 := checked4,
     checked6 := checked6,

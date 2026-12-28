@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressHistory
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressUnsent
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressLater
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressNoSendNative
 
 /-! # A native `udp_step` that answered `.Retry`, on the history of every public SEND -/
 

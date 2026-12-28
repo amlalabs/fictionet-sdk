@@ -14,13 +14,12 @@ import StackProofs.Top.Glue.PollTurnTrace
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import StackProofs.Top.Driven.Own
 
-/-! Core building blocks for live per-layer invariants along typed poll runs:
-1. The TCP relation of a joined host on the native table's rows
-   (`PollTcpRowsAgree` has the transfer by `RowsAgree`).
-2. RFC-reach extractions for Link (bare-IP MTU preservation) and IP
-   (`IpLayerSend.IpInv`, config MTU, clock identification with RFC `latest`).
-3. Scheduler-local `StackDriven.Own` transfer across `LowerCall` and settled
-   `TurnStepJoinedByRows` steps. -/
+/-! # What the layers' relations say of their states along a poll
+
+1. The TCP relation of a joined host on the native table's rows (`PollTcpRowsAgree` has the transfer by `RowsAgree`).
+2. From the relation of Link: the MTU on bare IP, and that its clock is the latest of its log. From the relation of IP:
+   `IpLayerSend.IpInv`.
+3. `StackDriven.Own`, from its parts, across the calls that prepare and emit. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls

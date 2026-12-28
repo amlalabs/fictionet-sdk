@@ -93,11 +93,10 @@ theorem UdpTableChecksNative.kept {mem : memory.Memory UM U P Rows Addr} {u u' :
 
 end Checks
 
-/-- The check a queued entry carries, when it says something of the host now. A wildcard
-whose report is owed has left its queue. A datagram from 0.0.0.0 carries a check
+/-- The check a queued entry carries, when it says something of the host now. A datagram from 0.0.0.0 carries a check
 that says nothing of the host. -/
 def PublicSourceEntry.check? : PublicSourceEntry → Option SourceCheck
-  | .wildcard t => t.phase.queuedCheck
+  | .wildcard t => some t.check
   | .named t => some t.check
   | .bootstrap _ => none
 
@@ -113,7 +112,7 @@ def UdpSourceNative {Addr : Type} (inst : memory.AddressList Addr) (host : UdpSo
 /-- The phase of an entry gives the native reading of its check. -/
 theorem PublicSourceEntry.QueuedPhase.native {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
     {c : Cfg} {u : Udp UM U P Rows Addr}
-    (config : SimConfig mem c u.source4 u.source6 u.size4_max u.size6_max u.addresses) {e : PublicSourceEntry} (phase : e.QueuedPhase c u.chosen u.send_error) :
+    (config : SimConfig mem c u.source4 u.source6 u.size4_max u.size6_max u.addresses) {e : PublicSourceEntry} (phase : e.QueuedPhase c) :
     ∀ sc, e.check? = some sc → UdpSourceNative mem.AddressListInst (udpSourceHost u) e.occ sc := by
   intro sc carried
   have answers : ∀ a, UdpEffect.checkOf c.s4 c.s6 c.addrs a = .Held →
@@ -122,19 +121,19 @@ theorem PublicSourceEntry.QueuedPhase.native {UM U P Rows Addr : Type} {mem : me
     rw [UdpEffect.check_eq config.addresses, config.source4, config.source6, held]
   cases e with
   | wildcard t =>
-    obtain ⟨occ, pos, queued⟩ := t
+    obtain ⟨occ, pos, check, wait⟩ := t
     have held : coldWildcardFallbackOk occ.family c.s4 c.s6 = true →
         (udpSourceHost u).Answers mem.AddressListInst (coldWildcardZeroAddr occ.family) .Held := fun ok_ =>
       answers _ (by rw [coldWildcard_checkOf_eq, ok_]; rfl)
-    cases queued with
-    | unchecked => cases carried; trivial
-    | syncedHeld => cases carried; exact held phase
-    | prepared _ => cases carried; exact held phase.2.2.2.1
-    | pendingUnsentRefusal _ => cases carried
-  | named t =>
-    obtain ⟨occ, pos, queued⟩ := t
     cases carried
-    cases queued with
+    cases check with
+    | Unchecked => trivial
+    | Held => exact held phase
+    | Withdrawn | Unspecified | Revoked => exact phase.elim
+  | named t =>
+    obtain ⟨occ, pos, check, wait⟩ := t
+    cases carried
+    cases check with
     | Unchecked => trivial
     | Held => exact answers _ ((checkOf_held_iff_mem_hostAddressesOf config.cfg_ok occ.nonzero).mpr phase)
     | Withdrawn =>

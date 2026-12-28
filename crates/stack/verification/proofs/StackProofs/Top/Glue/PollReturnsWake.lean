@@ -1,7 +1,7 @@
 import LinkLayer.Top.WakeRuns
 import StackProofs.Top.Glue.PollNativeUnifiedIpControl
 import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
-import StackProofs.Top.Glue.PollPublicPollJoinUdpReturns
+import UdpLayer.Top.Returns
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollPublicPollJoinUdpPull
 import StackProofs.Top.Glue.PollReturnsTcpHost
@@ -46,7 +46,7 @@ theorem PublicReached.sockets_wake_returns (reached : PublicReached p before m) 
       p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host = ok w := by
     obtain ⟨w, run, _⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.wake reached.tcp.1
     exact ⟨w, (TcpLayerTop.wake_mtu _ m.base.mtu).symm.trans run⟩
-  obtain ⟨udp, udpRun⟩ := udp_wake_returns (udpRowsOkOfLawful p.storage.udpLayer.rows) reached.udp.carrier.table.rowCount
+  obtain ⟨udp, udpRun⟩ := UdpLayerTop.udp_wake_returns p.storage.udpLayer.rows reached.udp.carrier.table.rowCount
   change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
     p.udp.fictionet_layer_udpmemoryMemoryInst before.sockets.udp.udp = ok udp at udpRun
   have pending : ∃ i, lift (core.convert.num.FromUsizeBool.from before.sockets.tcp.pending) = ok i := ⟨_, rfl⟩

@@ -179,8 +179,7 @@ theorem downs_layer (h : List UdpPullHistoryItem) : downs (h.map PublicUdpHistor
     rw [show e :: rest = [e] ++ rest from rfl, List.map_append, downs_append, downs_append, ih]
     exact congrArg (· ++ _) first
 
-/-- `kept_append_retained_events` on the public history, from the same four
-facts. -/
+/-- UDP's own events, added to the public history, keep its reading. -/
 theorem publicUdpReading_append_layer {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
     {l events : List RetainedUdpEvent} {history : List PublicUdpHistoryItem} {step : List UdpPullHistoryItem}
     (before : PublicUdpKept facts₀ c₀ l history)

@@ -1,5 +1,6 @@
 import RfcFormUdp.ResolutionReportSlot
-import UdpLayer.Top.ResolutionClose
+import UdpLayer.Lemmas.Bridge
+import UdpLayer.Top.ResolutionSameSends
 import UdpLayer.Step.Arrive
 
 /-! Receiving a datagram or IP notice retains each socket's SEND ledger. -/

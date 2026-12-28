@@ -82,25 +82,24 @@ theorem PublicSourceState.permit {udp : sockets.UdpMemory UM UE U P Rows Addr} {
     {n : Usize} {before after : Sockets} {handle : sockets.UdpHandle}
     {answer : core.result.Result Unit sockets.udp.BootstrapError} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (st : PublicSourceState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n before.udp.udp l h q tagged entries
-      lookups refusal) (call : UdpPermitCall udp before handle answer after) (out : Slice U8) :
+    (st : PublicSourceState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n before.udp.udp l h q tagged entries refusal) (call : UdpPermitCall udp before handle answer after) (out : Slice U8) :
     (answer = .Err .InvalidHandle ∧ after = before) ∨ ∃ slot,
       sockets.udp.UdpSockets.row_of udp before.udp handle = ok (.Ok slot) ∧
       ((∃ why q', answer = .Err (.Refused why) ∧ after = before ∧
           PublicSourceState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n after.udp.udp
             (l ++ [.configured (.pull (.base (.ordinary (.step
               (.permitBootstrap (handlePort (publicUdpPortHistory h) slot)) (.bootstrap .refused)))))])
-            (h ++ (udpPermitItems slot .Refused out).map PublicUdpHistoryItem.layerEvent) q' tagged entries lookups
+            (h ++ (udpPermitItems slot .Refused out).map PublicUdpHistoryItem.layerEvent) q' tagged entries
             refusal) ∨
         ∃ row q', answer = .Ok () ∧ UdpMayPermit udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp slot row ∧
           PublicSourceState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n after.udp.udp
             (l ++ [.configured (.pull (.base (.ordinary (.step
               (.permitBootstrap (handlePort (publicUdpPortHistory h) slot)) (.bootstrap .permitted)))))])
             (h ++ (udpPermitItems slot .Permitted out).map PublicUdpHistoryItem.layerEvent) q' tagged
-            (entries.map (match row.bootstrap with | .Acquiring => id | .Off => .permittedOn row.port)) lookups
+            (entries.map (match row.bootstrap with | .Acquiring => id | .Off => .permittedOn row.port))
             refusal) := by
   have laws := storage.rows
   have host : ∀ {slot row}, (uRowsPt udp.fictionet_layer_udpmemoryMemoryInst).row before.udp.udp.rows slot =

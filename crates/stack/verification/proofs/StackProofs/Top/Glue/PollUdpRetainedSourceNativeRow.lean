@@ -1,14 +1,10 @@
 import StackProofs.Top.Glue.PollUdpConfiguredCheck
 import StackProofs.Top.Glue.UdpStackHolds
 
-/-! Per-row native retained-source readback for `Socket.check_source` and
-`Queue.check_sources` without assuming `QueueSourcesCompatible` at the target.
+/-! # The source check of a queued datagram, and the host's addresses
 
-Proves the exact equivalence between the native source-check cache
-(`UdpEffect.holdsOf`, `UdpEffect.checkOf`) and `hostAddressesOf cNew` under
-`CfgOk cNew`, defines the 5-way pointwise `RetainedSendStatus` and positional
-`RetainedSendEntry` / `RetainedRowReceipt` receipts, and lifts per-row
-`UdpQueue.SameBut` and `StrictRechecked` readback across `Socket.check_source`. -/
+The check says `.Held` just where the host has the address (`checkOf_held_iff_mem_hostAddressesOf`), under `CfgOk cNew`.
+Nothing is asked of the other queued sources. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage

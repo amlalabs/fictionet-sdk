@@ -34,12 +34,6 @@ theorem layerFactsOf_effective {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
             ephemeral := lf.ephemeral
             ephemeral_draw := lf.ephemeral_draw }
 
-/-- Extract `FactsMatchesBase` from `LayerFactsOf`. -/
-theorem factsMatchesBase_of_layerFactsOf {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
-    (lf : LayerFactsOf c₀ facts₀) : FactsMatchesBase facts₀ c₀ :=
-  ⟨lf.settings, lf.send_buffer, lf.max_send_options, lf.send_tunnel_ports,
-    lf.local_fragmentation, lf.host_addresses, lf.host, lf.send_facts⟩
-
 /-- `udpPullReading.above` on an ordinary call `.inl request` reads `callOf` over `ups (projectUdpHistory h)`. -/
 theorem udpPullReading_above_call_inl (h : List UdpPullHistoryItem) (request : Qy) :
     udpPullReading.above (ups h) (.call (.inl request)) = .inl (callOf (ups (projectUdpHistory h)) request) := by
@@ -73,7 +67,6 @@ theorem udpPullReading_above_call_inl (h : List UdpPullHistoryItem) (request : Q
       exact ih
 
 #print axioms layerFactsOf_effective
-#print axioms factsMatchesBase_of_layerFactsOf
 #print axioms udpPullReading_above_call_inl
 
 end StackGlue.Poll

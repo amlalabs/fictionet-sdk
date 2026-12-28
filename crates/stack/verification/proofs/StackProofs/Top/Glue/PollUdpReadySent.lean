@@ -21,7 +21,8 @@ theorem PublicReached.udp_ready_sent {p : PublicProfile} {s : p.State} {m : Publ
   have empty : m.accepted = [] := List.map_eq_nil_iff.mp (aligned.sends.trans none_)
   have entries : m.udp.entries = [] := by rw [← aligned.sources, empty]; rfl
   obtain ⟨-, ⟨_, prepared⟩, _, _, _, _, front⟩ := state.prepare_front (udpRowsOkOfLawful p.storage.udpLayer.rows) ready
-  obtain ⟨_, _, _, _, _, _, selected, -⟩ := front.ordinary_selected prepared.ready (by rw [entries]; rfl)
+  obtain ⟨-, _, sends⟩ := prepared.ready.sends
+  obtain ⟨_, _, _, _, _, _, selected, -⟩ := front.ordinary_selected prepared.ready sends (by rw [entries]; rfl)
   have split := selected.split
   rw [← aligned.ordinary, empty] at split
   exact absurd split (by simp)

@@ -1,8 +1,8 @@
 /-! # The work bounds of UDP's calls
 
 Each bound is numerals over the sizes it names: `n` the socket rows, `A` the
-longest of the host's address lists, `E` the longest socket queue, `L` the
-octets of the packet or buffer the call is given. A call's work is counted
+longest of the host's address lists, `E` the longest socket queue, `T` the
+octets one send queue can hold, `L` the octets of the packet or buffer the call is given. A call's work is counted
 by its counted twin (`cargo xtask counted`): one step per translated call,
 per loop round and per caller callback, and one per octet copied. -/
 
@@ -11,15 +11,18 @@ namespace StackWork.Udp
 /-- `unblocked`: clears every row's deferral mark. -/
 def unblockedBound (n : Nat) : Nat := 2 * n + 3
 
-/-- `wake`: one scan of the rows. -/
-def wakeBound (n : Nat) : Nat := 2 * n + 3
+/-- `wake`: up to two scans of the rows. -/
+def wakeBound (n : Nat) : Nat := 4 * n + 5
 
 /-- `set_sizes`: the two sizes stored. -/
 def setSizesBound : Nat := 1
 
-/-- `deferred`, `unsent`: a fixed number of steps. -/
+/-- `deferred`: a fixed number of steps. -/
 def deferredBound : Nat := 4
-def unsentBound : Nat := 7
+
+/-- `unsent`: the chosen datagram taken out of its send queue, whose octets and
+entries move up. -/
+def unsentBound (E T : Nat) : Nat := 4 * T + 5 * E + 14
 
 /-- The calls that do nothing but answer: `refused`, `held`, `held_refused`,
 `header`, `want`, `wrap`, `release`. -/
@@ -37,8 +40,9 @@ sender found, whether its datagram bootstraps). -/
 def prepareBound (n : Nat) : Nat := 8 * n + 60
 
 /-- `emit`: the chosen datagram copied (and summed) into `out`, `L` octets,
-its header sealed; one scan of the rows (whether it bootstraps). -/
-def emitBound (n L : Nat) : Nat := 2 * n + 2 * L + 400
+its header sealed; one scan of the rows (whether it bootstraps); the datagram
+taken out of its send queue, whose octets and entries move up. -/
+def emitBound (n L E T : Nat) : Nat := 2 * n + 2 * L + 4 * T + 5 * E + 420
 
 /-- `check_sources`: the host's source looked up again, then each row's sources
 checked: its own address and each of its send queue's `E` entries looked up
@@ -56,11 +60,12 @@ def permitBootstrapBound (n E : Nat) : Nat := n * (E * 8 + 8) + 32
 /-- `end_bootstrap`: a fixed number of steps. -/
 def endBootstrapBound : Nat := 2
 
-/-- `pull`: a pending IP SEND error handed up (after dropping the datagrams
-that no longer fit: one scan of the rows), or the next sender found (one or
-two scans) and, when its datagram may not go, refused and its socket's
-sources checked again (`A` the host's address lists, `E` its send queue). -/
-def pullBound (n A E : Nat) : Nat := 15 * n + 3 * A + 200 + E * (A + 12)
+/-- `pull`: a pending IP SEND error handed up and the next datagram whose
+lookup failed looked for (each queued datagram read once), or the next sender
+found (one or two scans) and, when its datagram may not go, refused and its
+socket's sources checked again (`A` the host's address lists, `E` its send
+queue). At most one datagram is taken out of its queue. -/
+def pullBound (n A E T : Nat) : Nat := n * (4 * E + 15) + 4 * T + 3 * A + 220 + E * (A + 17)
 
 /-- `call`, one request of the socket API: a bind (with an ephemeral port, up to
 64512 tries, each a scan of the rows), a send (a try at each row, each

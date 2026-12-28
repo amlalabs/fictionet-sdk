@@ -2,24 +2,12 @@ import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Top.Glue.PollEntryLinkConfiguredClockOps
 import StackProofs.Top.Glue.PollEntryAddressedConfig
 
-/-! # Native configuration batch laws and the staged invariant
+/-! # A whole `Stack.configure`, for IP and for Link
 
-Replaces the three unrestricted single-call configuration premises
-(`LinkRoutesStep`, `IpRoutesStep`, and `UdpSyncStep`) with the actual whole-batch
-native laws for `Stack.configure`, `Stack.set_acquiring4`, and
-`InterfaceOf.sync_sockets_slow`:
-1. `IpConfigureCommitStep`: whole committed `Stack.configure = ok (true, out)`
-   on IP (instantiated directly by `IpRecoveredPollRel.configure`).
-2. `StagedUdpSyncBatchStep`: whole native `InterfaceOf.sync_sockets_slow` on
-   UDP, whose history it leaves as it was (from
-   `sync_sockets_slow_udp_configured_return`).
-3. `LinkStagedClockLaws`: staged Link relation across `Stack.configure` with
-   fused recovery on `linkTakes.arrive`, slow-path `linkTakes.pull` (leaving the
-   fast pull path untouched), `linkLayer.prepare`, and `iface.egress.InterfaceOf.lower_step`
-   (instantiated both trivially for direct Links and via `LinkClockRel c₀` for
-   IPv6-capable Ethernet Links).
-4. `StagedOuter`: uniform outer invariant across aligned and clock-lagged Link
-   states. -/
+1. `IpConfigureCommitStep`: a committed `Stack.configure = ok (true, out)`, on IP.
+2. `LinkStagedClockLaws`: Link across `Stack.configure`, whose clock may lag until its next call. It holds of a Link
+   related directly (`linkStagedClockLaws_of_direct`) and of an Ethernet Link with IPv6
+   (`linkStagedClockLaws_of_ethernetClock`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip

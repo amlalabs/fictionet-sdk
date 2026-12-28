@@ -1,6 +1,6 @@
 import StackProofs.Lemmas.TookMem
 import StackProofs.Top.Glue.PollNetTraceReached
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPhase
+import StackProofs.Top.Glue.PollNetTraceBootstrapPermission
 
 /-! # Who holds the permission to send from 0.0.0.0, read from the RFC run
 
@@ -203,6 +203,10 @@ variable {p : PublicProfile} {state after : p.State} {m next : PublicModel p}
 /-- The row `i` of UDP holds the permission on `port`. -/
 abbrev PublicHolds (p : PublicProfile) (sockets : p.Sockets) (port : U16) (i : Usize) : Prop :=
   UdpHolds p.udp.fictionet_layer_udpmemoryMemoryInst sockets.udp.udp port i
+
+/-- The datagram accepted as number `id` waits to go from 0.0.0.0, and may. -/
+abbrev UdpGoes (p : PublicProfile) (sockets : p.Sockets) (accepted : List PublicUdpOrdinalEntry) (id : Nat) : Prop :=
+  UdpMayGo p.udp.fictionet_layer_udpmemoryMemoryInst sockets.udp.udp accepted id
 
 /-- A row that holds the permission stands for a port of the run that does. -/
 theorem PublicReached.holding (reached : PublicReached p state m) {port : U16} {i : Usize}

@@ -1,8 +1,6 @@
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangePull
 import StackProofs.Top.Glue.PollCachedGuardsCache
 import StackProofs.Top.Glue.PollEgressPhase
-import UdpLayer.Lemmas.Rfc.Copy
-import UdpLayer.Lemmas.Rfc.SendQueue
 import Ipv4Write
 import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Effect.Time.TotalMicros
@@ -29,10 +27,6 @@ local notation:max "wire" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (USc
 
 private abbrev borrowUdpMem := borrowUdpMemory .Off
 private abbrev BorrowRow := Socket (Slice Meta) (Slice U8)
-private abbrev bMetaRead := borrowUdpMem.coreconvertAsRefSelf_MetaSliceMetaInst
-private abbrev bMetaWrite := borrowUdpMem.coreconvertAsMutSelf_MetaSliceMetaInst
-private abbrev bPayRead := borrowUdpMem.coreconvertAsRefSelf_PayloadSliceU8Inst
-private abbrev bPayWrite := borrowUdpMem.coreconvertAsMutSelf_PayloadSliceU8Inst
 
 private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
     (first : run = ok a) (rest : f a = target) : (do let x ← run; f x) = target := by
@@ -333,8 +327,7 @@ theorem borrow_tx_ip_header_loopback {R MB : Usize} (st : Stack R MB) (payLen : 
   exact thenOk hHeaderFor rfl
 
 /-- Exact execution of `tx.Stack.emit_udp_ip` on the single queued loopback UDP
-datagram: runs `Udp.emit` (`begin` + `Internet.copy` + `seal` via
-`UdpLayerRfc.begin_copy_seal_rfc`) followed by `Ip.wrap` (`ipv4.write` via
+datagram: `Udp.emit` (`UdpLayerTop.OnlySend.emit`) followed by `Ip.wrap` (`ipv4.write` via
 `Ipv4Write.ipv4_header_write`), emptying row 0's transmit queue and producing
 exact `Ipv4Encodes` and `Udp.Encodes` proofs on the emitted frame. -/
 theorem borrow_emit_udp_ip_loopback
@@ -342,10 +335,8 @@ theorem borrow_emit_udp_ip_loopback
     (rowA rowB : BorrowRow) (m : Meta) (met : Slice Meta) (pay data buf : Slice U8)
     (portA portB : U16) (payLen : U32) (udpLen total : Usize)
     (hRows : u.rows = mkSlice [rowA, rowB] (by simp))
-    (hChosen : u.chosen = 0#usize)
+    (lone : UdpLayerTop.OnlySend borrowUdpMem u 2#usize 0#usize rowA m met pay)
     (hResolved : resolved m.local u.source4 u.source6 = ok (.V4 borrowedBareIpLoopbackOctets))
-    (hBoot : u.bootstrap = { mode := .Off, memory := () })
-    (view : UdpQueue.View bMetaRead bPayRead rowA.tx [m] met pay)
     (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets) (hPort : m.port = portB)
     (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
     (hOct : UdpQueue.octetsOf pay.val m = data.val)
@@ -376,7 +367,7 @@ theorem borrow_emit_udp_ip_loopback
       let rowA' : BorrowRow := { rowA with tx := qTxEmpty }
       let u' : AppBorrowUdpState :=
         { u with rows := mkSlice [rowA', rowB] (by simp), turn := 1#usize, chosen := core.num.Usize.MAX }
-      tx.Stack.emit_udp_ip borrowUdpMem { st with turn := .Second } u plan buf =
+      tx.Stack.emit_udp_ip borrowUdpMem { st with turn := .Second } { u with chosen := 0#usize } plan buf =
         ok ({ st with ip := ip', turn := .First }, u', pkt) ∧
       qTxEmpty.len = 0#usize ∧
       pkt.length = 28 + data.length ∧
@@ -393,27 +384,10 @@ theorem borrow_emit_udp_ip_loopback
         ⟨portA.val, portB.val, wire data.val⟩ (wire udpOut.val) ∧
       ∃ scratch : Slice U8, scratch.length = 8 + data.length ∧
         Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit borrowUdpMem
-          u st.last_now scratch = ok (u', udpOut) := by
+          { u with chosen := 0#usize } st.last_now scratch = ok (u', udpOut) := by
   intro req plan udpAddrs
-  have hFitM : m.offset.val + m.len.val ≤ pay.length := by
-    rcases view.layout with ⟨u', w', hs⟩
-    have hS := hs.split; simp only [List.map_nil] at hS
-    have hFits := hs.fits
-    cases u' with
-    | nil => exact (hs.nonempty rfl).elim
-    | cons r rs =>
-      simp only [List.cons_append, List.cons.injEq] at hS
-      obtain ⟨rfl, -⟩ := hS
-      have hLe := UdpRing.lastEnd_ge (UdpQueue.run m) rs hs.contig
-      have hPL : pay.val.length = pay.length := rfl
-      dsimp [UdpQueue.run] at hLe hFits; omega
   have hDataLen : m.len.val = data.length := by
-    have hPL : pay.val.length = pay.length := rfl
-    have hDL : data.val.length = data.length := rfl
-    have hO : (UdpQueue.octetsOf pay.val m).length = data.val.length := congrArg List.length hOct
-    simp only [UdpQueue.octetsOf, List.length_take, List.length_drop,
-      Nat.min_eq_left (by omega : m.len.val ≤ pay.val.length - m.offset.val)] at hO
-    omega
+    rw [← lone.length, hOct]
   have hBufLenVal : buf.length = total.val := by
     simpa [Slice.len] using congrArg UScalar.val hBufLen
   have hPlanLe : (20#usize : Usize) ≤ total ∧ total ≤ buf.len := by
@@ -426,109 +400,44 @@ theorem borrow_emit_udp_ip_loopback
       (by change 20 ≤ total.val; omega) (by change total.val ≤ buf.length; omega))
   have hSUdpLen : sUdp.length = udpLen.val := by
     simpa [hTotal] using hSUdpLen'
-  -- 1. `Udp.emit` on `sUdp` via `UdpLayerRfc.begin_copy_seal_rfc`.
-  have hMut0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut u.rows 0#usize =
-      ok (some rowA, fun o => u.rows.set_opt 0#usize o) := by
-    rw [hRows]
-    simp only [borrowUdpMem, borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row_mut,
-      core.convert.AsMutMut, core.convert.AsMutMut.as_mut,
-      Slice.Insts.CoreConvertAsMutSlice, Slice.Insts.CoreConvertAsMutSlice.as_mut,
-      core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair,
-      slice_getElem?_eq_val, mkSlice_val, concrete_usize0_val, List.getElem?_cons_zero]
-  have hFront : Queue.front bMetaRead bMetaWrite bPayRead bPayWrite rowA.tx = ok (some m) :=
-    UdpQueue.front_view bMetaRead bMetaWrite bPayRead bPayWrite view
-  have hHdrAdd : HEADER + m.len = ok udpLen := by
-    have h8 : HEADER.val = 8 := by unfold HEADER; rfl
-    obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len)
-      (by rw [h8, hDataLen]; have := usize_max_ge_6000; omega))
-    have hEq : v = udpLen := UScalar.eq_of_val_eq (by omega)
-    rwa [hEq] at hv
-  have hSUdpLenEq : sUdp.len = udpLen := UScalar.eq_of_val_eq (by simpa [Slice.len] using hSUdpLen)
-  have hStartLt : rowA.tx.start.val < met.length := view.start
-  have hAt0 : met.val[rowA.tx.start.val]'hStartLt = m := by
-    have hS := view.slots 0 (by simp)
-    have hMod : (rowA.tx.start.val + 0) % met.length = rowA.tx.start.val := by
-      rw [Nat.add_zero]; exact Nat.mod_eq_of_lt hStartLt
-    rw [hMod, List.getElem?_eq_getElem hStartLt] at hS
-    exact Option.some.inj hS
-  have hMetaOpt0 : Meta.options (met.val[rowA.tx.start.val]'hStartLt) = ok 0#usize := by
-    rw [hAt0]; unfold Meta.options; rw [hEnt]
-  have hFitPay : (met.val[rowA.tx.start.val]'hStartLt).offset.val +
-      (met.val[rowA.tx.start.val]'hStartLt).len.val ≤ pay.length := by
-    rw [hAt0]; exact hFitM
-  have hLenNe0 : rowA.tx.len ≠ 0#usize := by
-    intro h0
-    have h1 : rowA.tx.len.val = 0 := congrArg UScalar.val h0
-    have h2 : rowA.tx.len.val = 1 := view.len
-    omega
-  obtain ⟨fd, hFrontData, hFdVal⟩ := UdpLayerRfc.front_data_spec bMetaRead bMetaWrite bPayRead bPayWrite
-    rowA.tx met pay view.hmeta view.hpay hLenNe0 hStartLt hFitPay hMetaOpt0
-  have hFdEqData : fd.val = data.val := by
-    rw [hFdVal, hAt0]; exact hOct
-  have hFdLen : fd.length = data.length := congrArg List.length hFdEqData
-  obtain ⟨bcs, hBcs⟩ := UdpLayerRfc.begin_copy_seal_rfc
-    (.V4 borrowedBareIpLoopbackOctets borrowedBareIpLoopbackOctets) udpAddrs ⟨rfl, rfl⟩
-    portA portB udpLen fd sUdp (by omega) hSUdpLen (by omega)
-  have hBcsEnc : Udp.Encodes { addrs := udpAddrs }
-      ⟨portA.val, portB.val, wire data.val⟩ (wire bcs.out2.val) := by
-    simpa [hFdEqData] using hBcs.encodes
-  have hOut2Len : bcs.out2.length = 8 + data.length := by
-    have hBe2 : ∀ n : Nat, (Wire.beBytes 2 n).length = 2 := fun n => by simp [Wire.beBytes]
-    have hOctLen := congrArg List.length hBcs.octets
-    simp only [List.length_map, Udp.layout, List.length_append, Udp.beBytes,
-      hBe2, hFdEqData] at hOctLen
-    change bcs.out2.val.length = 8 + data.val.length; omega
-  have hLen1 : rowA.tx.len = 1#usize := UScalar.eq_of_val_eq view.len
-  obtain ⟨q0, hSub1, hQ0v⟩ := Library.ok_of_spec (Usize.sub_spec (x := rowA.tx.len) (y := 1#usize)
-    (by rw [hLen1]))
-  have hQ0Zero : q0 = 0#usize := UScalar.eq_of_val_eq (by rw [hQ0v.1, hLen1]; decide)
-  rw [hQ0Zero] at hSub1
-  let qTxEmpty : Queue (Slice Meta) (Slice U8) :=
-    { rowA.tx with len := 0#usize, start := 0#usize, tail := 0#usize }
-  have hPop : Queue.pop_front bMetaRead bMetaWrite bPayRead bPayWrite rowA.tx = ok qTxEmpty := by
-    rw [UdpQueue.pop_front_eq_pop bMetaRead bMetaWrite bPayRead bPayWrite rowA.tx hLenNe0]
-    exact (UdpQueue.pop_effect bMetaRead bMetaWrite bPayRead bPayWrite rowA.tx qTxEmpty).mpr
-      (.last hLenNe0 hSub1 rfl)
-  have hSetRow0 : u.rows.set_opt 0#usize (some { rowA with wait_v6 := rowA.wait_v6, tx := qTxEmpty }) =
-      mkSlice [{ rowA with tx := qTxEmpty }, rowB] (by simp) := by
-    rw [hRows]; exact mkSlice2_set_opt_0 rowA rowB { rowA with tx := qTxEmpty }
-  have hUdpEmit :
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-        borrowUdpMem u st.last_now sUdp =
-      ok ({ u with rows := mkSlice [{ rowA with tx := qTxEmpty }, rowB] (by simp),
-                   turn := 1#usize, chosen := core.num.Usize.MAX }, bcs.out2) := by
-    unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-    rw [hChosen]
-    have hBoots : Udp.first_boots borrowUdpMem
-        { u with chosen := core.num.Usize.MAX } 0#usize = ok false := by
-      unfold Udp.first_boots Udp.first Udp.boots unspecified_source
-      have hR0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows 0#usize = ok (some rowA) := by
-        rw [hRows]; exact borrow_rows_get0 rowA rowB
-      simp only [hR0, Std.bind_ok, hFront, hBoot, hEnt, Bool.false_eq_true, ↓reduceIte]
-    apply thenOk hBoots
-    simp only [hMut0, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-      hFront, hHdrAdd, hSUdpLenEq, bne_self_eq_false, hEnt, hResolved, hFrontData, hRem, hPort,
-      hBcs.begin_ok, hBcs.tail_ok, hBcs.copy_ok, lift, hBcs.seal_ok, hPop,
-      StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, hSetRow0]
-  -- 2. Put `bcs.out2` back into `buf` (`out1`), then run `Ip.wrap` via `Ipv4Write.ipv4_header_write`.
-  let out1 := backRange bcs.out2
-  have hOut1Val : out1.val = buf.val.take 20 ++ bcs.out2.val ++ buf.val.drop total.val := by
-    have hB : out1.val = (buf.setSlice! 20 bcs.out2.val).val :=
-      congrArg Slice.val (hBackRange bcs.out2)
+  -- 1. `Udp.emit` on `sUdp`.
+  have hHdrAdd : HEADER + m.len = ok udpLen :=
+    StackDifftest.usize_add_eq HEADER m.len udpLen (by rw [UdpLayerSend.header_val, hDataLen, hUdpLen])
+  have laws := borrowUdpStorageLaws .Off
+  have hSame : UdpLayerRfc.SameIp (.V4 borrowedBareIpLoopbackOctets) m.remote udpAddrs := by rw [hRem]; exact ⟨rfl, rfl⟩
+  have hMax : Udp.maxLength = 65535 := rfl
+  obtain ⟨u1, udpOut, qTxEmpty, hUdpEmit, emitted, row, hEmpty⟩ := lone.emit (UdpLayerTop.rows_ok laws.rows)
+    (.of_chain laws.metas) (.of_chain laws.payload) st.last_now (by simp [unspecified_source, hEnt]) hResolved hSame hEnt
+    hHdrAdd (by omega) hSUdpLen
+  have hTwo := (borrow_two_rows.2 hRows).first_changed row
+  have hRowsAfter : u1.rows = mkSlice [{ rowA with tx := qTxEmpty }, rowB] (by simp) := borrow_two_rows.1 hTwo
+  have hTurnAfter : u1.turn = 1#usize := UScalar.eq_of_val_eq emitted.turn
+  have hAfter := emitted.frame
+  rw [hRowsAfter, hTurnAfter] at hAfter
+  rw [hAfter] at hUdpEmit
+  have hOut2Len : udpOut.length = 8 + data.length := by
+    rw [emitted.length, UdpLayerRfc.octs_length, hOct]
+  have hEncoded : Udp.Encodes { addrs := udpAddrs } ⟨portA.val, portB.val, wire data.val⟩ (wire udpOut.val) := by
+    rw [← hOct, ← hPort]; exact emitted.encodes
+  -- 2. Put `udpOut` back into `buf` (`out1`), then run `Ip.wrap` via `Ipv4Write.ipv4_header_write`.
+  let out1 := backRange udpOut
+  have hOut1Val : out1.val = buf.val.take 20 ++ udpOut.val ++ buf.val.drop total.val := by
+    have hB : out1.val = (buf.setSlice! 20 udpOut.val).val :=
+      congrArg Slice.val (hBackRange udpOut)
     have hBV : buf.val.length = total.val := hBufLenVal
-    have hO2V : bcs.out2.val.length = 8 + data.length := hOut2Len
-    have hMin : min bcs.out2.val.length (buf.val.length - 20) = bcs.out2.val.length :=
+    have hO2V : udpOut.val.length = 8 + data.length := hOut2Len
+    have hMin : min udpOut.val.length (buf.val.length - 20) = udpOut.val.length :=
       Nat.min_eq_left (by omega)
-    have hTotEq : 20 + bcs.out2.val.length = total.val := by omega
+    have hTotEq : 20 + udpOut.val.length = total.val := by omega
     rw [Slice.setSlice!_val, List.setSlice!, hMin, List.take_of_length_le (le_refl _), hTotEq] at hB
     exact hB
   have hOut1Len : out1.length = total.val := by
     change out1.val.length = total.val
     have hBV : buf.val.length = total.val := hBufLenVal
-    have hO2V : bcs.out2.val.length = 8 + data.length := hOut2Len
+    have hO2V : udpOut.val.length = 8 + data.length := hOut2Len
     rw [hOut1Val, List.length_append, List.length_append, List.length_take, List.length_drop,
       hBV, hO2V]; omega
-  have hOut1Drop20 : (wire out1.val).drop 20 = wire bcs.out2.val := by
+  have hOut1Drop20 : (wire out1.val).drop 20 = wire udpOut.val := by
     have hBV : buf.val.length = total.val := hBufLenVal
     have hDropNil : buf.val.drop total.val = [] := List.drop_eq_nil_of_le (by omega)
     rw [hOut1Val, hDropNil, List.append_nil, List.map_append,
@@ -609,7 +518,7 @@ theorem borrow_emit_udp_ip_loopback
     apply thenOk (a := true) rfl
     apply thenOk hWriteRun
     rfl
-  have hEmitRun : tx.Stack.emit_udp_ip borrowUdpMem { st with turn := .Second } u plan buf =
+  have hEmitRun : tx.Stack.emit_udp_ip borrowUdpMem { st with turn := .Second } { u with chosen := 0#usize } plan buf =
       ok ({ st with ip := { st.ip with host := hCached }, turn := .First },
           { u with rows := mkSlice [{ rowA with tx := qTxEmpty }, rowB] (by simp),
                    turn := 1#usize, chosen := core.num.Usize.MAX }, pkt0) := by
@@ -621,10 +530,10 @@ theorem borrow_emit_udp_ip_loopback
     apply thenOk hIpWrap
     exact congrArg ok (Prod.ext rfl (Prod.ext rfl hBackEq))
   have hPkt0Len28 : pkt0.length = 28 + data.length := by rw [hPkt0Len, hOut1Len]; omega
-  refine ⟨pkt0, bcs.out2, qTxEmpty, hostNow, d, hEmitRun, rfl,
+  refine ⟨pkt0, udpOut, qTxEmpty, hostNow, d, hEmitRun, hEmpty,
     hPkt0Len28, hOut2Len, hPkt0Drop.trans hOut1Drop20, hEnc, hIhl, by omega, hDf, hMf, hFrag,
     hTtl, by simpa [outgoing, PROTOCOL] using hProto, hSrc, hDst, hOpts,
-    hPay.trans hOut1Drop20, hBcsEnc, sUdp, hSUdpLen.trans hUdpLen, hUdpEmit⟩
+    hPay.trans hOut1Drop20, hEncoded, sUdp, hSUdpLen.trans hUdpLen, hUdpEmit⟩
 
 #print axioms borrow_advance_time_same
 #print axioms borrow_tcp_prepare_empty

@@ -1,10 +1,10 @@
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPhase
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapTable
 import StackProofs.Top.Glue.PollNetTraceUdpLedger
 
-/-! # The permission of a datagram from 0.0.0.0 that is first on the chosen row
+/-! # The permission of a queued datagram from 0.0.0.0
 
-What native code read of the permission when it chose the datagram, and which accepted
-send the datagram is. -/
+Which row holds the permission on a port, which queued datagrams go from 0.0.0.0, and which of the
+accepted datagrams may go now. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -12,6 +12,19 @@ open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machin
 set_option autoImplicit false
 
 namespace StackGlue.Poll
+
+/-- The row that holds the permission on `port`. -/
+def UdpHolds {UM U P Rows Addr : Type} (mem : memory.Memory UM U P Rows Addr) (u : Udp UM U P Rows Addr) (port : U16)
+    (i : Usize) : Prop :=
+  ∃ row, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok (some row) ∧ row.port = port ∧
+    row.bootstrap = .Acquiring
+
+/-- The datagram accepted as number `id` waits to go from 0.0.0.0, and may: its check is the one it was
+queued with, and a row holds the permission on its port. -/
+def UdpMayGo {UM U P Rows Addr : Type} (mem : memory.Memory UM U P Rows Addr) (u : Udp UM U P Rows Addr)
+    (accepted : List PublicUdpOrdinalEntry) (id : Nat) : Prop :=
+  ∃ entry t, accepted[id]? = some entry ∧ entry.sourceEntry = some (.bootstrap t) ∧ t.check = .Unspecified ∧
+    ∃ i, UdpHolds mem u t.occ.srcPort i
 
 /-- The queued datagrams from 0.0.0.0 of a history. -/
 def publicBootstraps (entries : List PublicSourceEntry) : List BootstrapUdpTracked :=
@@ -28,15 +41,5 @@ theorem mem_publicBootstraps {entries : List PublicSourceEntry} {t : BootstrapUd
     cases e <;> cases is_
     exact here
   · exact fun here => ⟨_, here, rfl⟩
-
-/-- The queued datagram `t` is the send accepted as number `id`, and no other number
-stands for its place. -/
-structure PublicBootstrapSend (accepted : List PublicUdpOrdinalEntry) (t : BootstrapUdpTracked) (id : Nat)
-    (entry : PublicUdpOrdinalEntry) : Prop where
-  read : accepted[id]? = some entry
-  queued : entry.sourceEntry = some (.bootstrap t)
-  sends : t.occ.Sends entry.accepted
-  unique : ∀ (j : Nat) (other : PublicUdpOrdinalEntry) (e : PublicSourceEntry), accepted[j]? = some other →
-    other.sourceEntry = some e → e.slot = t.occ.slot → e.pos = t.pos → id = j
 
 end StackGlue.Poll

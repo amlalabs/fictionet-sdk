@@ -36,6 +36,14 @@ theorem pop_front_eq_pop (mutM : core.convert.AsMut M (Slice Meta))
     Queue.pop_front refM mutM refP mutP q = Queue.pop refM mutM refP mutP q := by
   simp [Queue.pop, nonempty]
 
+/-- `remove` with no older ones drops the oldest entry. -/
+theorem remove_oldest (mutM : core.convert.AsMut M (Slice Meta))
+    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
+    (q : Queue M P) (nonempty : q.len ≠ 0#usize) :
+    Queue.remove refM mutM refP mutP q 0#usize = Queue.pop refM mutM refP mutP q := by
+  have inQueue : ¬ (0#usize) ≥ q.len := fun none_ => nonempty (UScalar.eq_of_val_eq (Nat.le_zero.1 none_))
+  simp [Queue.remove, inQueue, pop_front_eq_pop refM mutM refP mutP q nonempty]
+
 /-- `pop`'s answers are its runs. -/
 theorem pop_effect (mutM : core.convert.AsMut M (Slice Meta))
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))

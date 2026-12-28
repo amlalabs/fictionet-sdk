@@ -238,7 +238,7 @@ private def queue : Queue (alloc.vec.Vec Meta) (alloc.vec.Vec U8) :=
     start := 0#usize, len := 0#usize, tail := 0#usize }
 
 private def emptyUdpRow : UdpRow :=
-  { port := 0#u16, deferred := false, wait_v6 := .None, address := none,
+  { port := 0#u16, waiting := 0#usize, address := none,
     checked4 := .Unchecked, checked6 := .Unchecked, remote := none,
     bootstrap := .Off, rx := queue, tx := queue }
 
@@ -517,13 +517,13 @@ theorem standard_owned_udp_initial_rows {id : U32} {tcpKey udpKey : Array U8 32#
       row.tx.start = 0#usize ∧ row.tx.tail = 0#usize ∧
       row.tx.meta.slice.length = 2 ∧ row.tx.payload.slice.length = 1452 ∧
       ss.udp.udp.source4 = 0#u32 ∧ ss.udp.udp.source6 = 0#u128 ∧
-      row.rx = row.tx ∧ UdpLayerTop.Unsourced row := by
+      row.rx = row.tx ∧ row.waiting = 0#usize ∧ UdpLayerTop.Unsourced row := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rows, source4, source6, _⟩ := start
   have payloadSize : emptyUdpRow.tx.payload.slice.length = 1452 := by
     have length := vecOf_length (List.replicate 1452 0#u8) (by rw [List.length_replicate]; scalar_tac)
     simpa only [emptyUdpRow, queue, List.length_replicate] using length
   exact ⟨emptyUdpRow, by rw [rows]; rfl, rfl, rfl, rfl, rfl, rfl, rfl, payloadSize,
-    source4, source6, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
+    source4, source6, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
 
 #print axioms standard_owned_udp_initial_rows
 #print axioms StandardOwnedSocketStart

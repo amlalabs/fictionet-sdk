@@ -27,9 +27,7 @@ local notation:max "wire" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (USc
 private abbrev borrowUdpMem := borrowUdpMemory .Off
 private abbrev borrowUdpSockMem := borrowUdpSocketsMemory .Off
 private abbrev bMetaRead := borrowUdpMem.coreconvertAsRefSelf_MetaSliceMetaInst
-private abbrev bMetaWrite := borrowUdpMem.coreconvertAsMutSelf_MetaSliceMetaInst
 private abbrev bPayRead := borrowUdpMem.coreconvertAsRefSelf_PayloadSliceU8Inst
-private abbrev bPayWrite := borrowUdpMem.coreconvertAsMutSelf_PayloadSliceU8Inst
 
 private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
     (first : run = ok a) (rest : f a = target) :
@@ -71,19 +69,16 @@ theorem borrowed_udp_told_poll1_egress
     rw [hLoc, ← borrowedBareIpLoopbackOctets_to_be_bytes]
     exact bare_ip_loopback_own_resolved _ _
   have sendable := borrow_udp_sendable set.udp.udp m rfl rfl rfl hLoc hRem (by omega)
-  have turn : set.udp.udp.turn = 0#usize := by change s₄.udp.udp.turn = _; rw [pair.udp₄]; exact start.udpTurn
   have noError : set.udp.udp.send_error = none := by
     change s₄.udp.udp.send_error = _; rw [pair.udp₄]; exact start.udpSendErr
   have noDeferred : set.udp.udp.deferred_at = core.num.U64.MAX := by
     change s₄.udp.udp.deferred_at = _; rw [pair.udp₄]; exact start.udpDeferredAt
-  have bootOff : set.udp.udp.bootstrap = { mode := .Off, memory := () } := by
-    change s₄.udp.udp.bootstrap = _; rw [pair.udp₄]; exact start.udpBootstrap
+  have lone := (borrow_two_rows (rows := set.udp.udp.rows)).2 rfl |>.only_send (s := set.udp.udp) view rfl rfl noError
+    noDeferred
   have pull (quiet : Bool) := borrow_pull_phase_queued (iface1 := iface1) (sSync := { set with udp_quiet := quiet })
     cfg.linkOwedUpLen cfg.stackLinkDue cfg.lastNowLeMax cfg.generationEq
     (by change s₄.tcp.host.reports_owed = _; rw [tcp]; exact start.tcpReportsOwed)
-    (by change s₄.tcp.host.deferred_mask = _; rw [tcp]; exact start.tcpDeferredMask) pair.count rfl turn noError noDeferred
-    bootOff (by change 0 < qTx.len.val; simp [view.len])
-    (UdpQueue.front_view bMetaRead bMetaWrite bPayRead bPayWrite view) hEnt sendable
+    (by change s₄.tcp.host.deferred_mask = _; rw [tcp]; exact start.tcpDeferredMask) pair.count lone hEnt sendable
   have receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice borrowTcpSocketsMemory
       borrowUdpSockMem iface1 iface1.now ⟨[], none⟩ { set with udp_quiet := false } =
       ok (false, iface1, ⟨[], none⟩, { set with udp_quiet := false }) :=
@@ -108,7 +103,7 @@ theorem borrowed_udp_told_poll1_egress
       (by change s₄.tcp.reported = _; rw [tcp]; exact start.tcpReported)
       (by change s₄.tcp.host.reports_owed = _; rw [tcp]; exact start.tcpReportsOwed)
       (by change s₄.tcp.room_given = _; rw [tcp]; exact start.tcpRoomGiven)
-      pair.count rfl turn own sendable noError noDeferred bootOff view hRem hPort hEnt hOct len hFit
+      pair.count rfl own sendable noError noDeferred view hRem hPort hEnt hOct len hFit
   let st2 : Stack R0 MB0 :=
     { iface1.stack with
       link := link',

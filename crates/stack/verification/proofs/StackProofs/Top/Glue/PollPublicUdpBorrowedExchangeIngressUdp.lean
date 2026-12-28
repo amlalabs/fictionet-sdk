@@ -345,7 +345,7 @@ theorem borrow_udp_take_row1
       { «local» := .V4 borrowedBareIpLoopbackOctets,
         remote := .V4 borrowedBareIpLoopbackOctets,
         port := portA, offset := 0#usize, len := 0#usize,
-        entry := .Datagram (some (.V4 borrowedBareIpLoopbackOctets)) ck 0#usize }
+        entry := .Datagram (some (.V4 borrowedBareIpLoopbackOctets)) ck 0#usize, wait_v6 := .None }
     obtain ⟨pushed, qRx1, hPushOut⟩ := UdpQueue.push_view bMetaRead bMetaWrite bPayRead bPayWrite
       borrow_slice_lawful borrow_slice_lawful borrow_empty_rx_view mTemplate opts paySlice
     have hPushedTrue : pushed = true := by

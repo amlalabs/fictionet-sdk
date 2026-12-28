@@ -1,11 +1,7 @@
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollEgressSteps
 import StackProofs.Top.Glue.PollReceivePrep
 
-/-! # Installed static-route preservation across `InterfaceOf.poll`
-
-Combines `receive_frames_keeps_installed_routes`,
-`pull_phase_keeps_installed_routes`, and egress-step preservation into
-`egress_loop_keeps_installed_routes` and `poll_keeps_installed_routes`. -/
+/-! # The egress loop keeps the installed routes -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open LinkLayerState

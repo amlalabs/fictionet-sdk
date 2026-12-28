@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
 
-/-! # Translated `SocketSet.add_tcp`, distinct rearm allocation, and same-slot reuse
+/-! # Translated `SocketSet.add_tcp` and same-slot reuse
 
 Proves exact slot-table behavior of `SocketSet.add_tcp` on translated
 `FictionetStack` state:
@@ -14,11 +14,7 @@ Proves exact slot-table behavior of `SocketSet.add_tcp` on translated
    allocated slot transitioned `Free → Named` with incremented generation and
    matching `sockets.tag_of`, `row_of ss'.tcp h = ok (.Ok slot)`, and every other
    slot untouched.
-3. **Distinct rearm handle (`socketSet_add_tcp_fresh_distinct_from_live`):**
-   proves a fresh row allocated by `add_tcp` has `hFresh.row ≠ hLive.row`,
-   `hFresh ≠ hLive`, and preserves `row_of ss'.tcp hLive = ok (.Ok liveSlot)`
-   for every live non-`Free` handle `hLive`.
-4. **Same-slot reuse freshness (`socketSet_add_tcp_same_slot_reuse_fresh`):**
+3. **Same-slot reuse freshness (`socketSet_add_tcp_same_slot_reuse_fresh`):**
    when `add_tcp` reuses a previously freed slot (`hNew.row = hOld.row`), proves
    `hNew.tag ≠ hOld.tag`, `hNew ≠ hOld`, `row_of ss'.tcp hNew = ok (.Ok slot)`,
    `row_of ss'.tcp hOld = ok (.Err ())`, and `status ss'.tcp hOld = ok (.Err ())`. -/

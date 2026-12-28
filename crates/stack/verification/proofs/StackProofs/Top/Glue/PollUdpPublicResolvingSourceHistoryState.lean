@@ -1,13 +1,13 @@
+import UdpLayer.Top.TableReads
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryLog
 import StackProofs.Top.Glue.PollUdpPublicTookAll
 
 /-! # The UDP table with every accepted public SEND
 
-`PublicSourceBody` is `ColdWildcardManyResolvingBody` with `PublicSourceEntry`
-for the entries outside the ordinary run. `PublicSourceState` reads the upper
-boundary by `publicUdpReading`, so an ordinary SEND keeps its DF mode, and adds
-`checks`: the row's own source checks are true of the host. One state covers the
-stage without lookups, the stage that owes a report, and the stage with lookups. -/
+Each datagram in a row's native queue is one of `entries`, at its index, or stands for one of the
+model's ordinary packets, in order. Whichever it is, it keeps the lookup it waits for.
+`PublicSourceState` reads the upper boundary by `publicUdpReading`, so an ordinary SEND keeps its
+DF mode, and adds `checks`: the row's own source checks are true of the host. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -59,7 +59,7 @@ def PublicSourceReport (mem : memory.Memory UM U P Rows Addr) (s : UdpState)
 structure PublicSourceBody (mem : memory.Memory UM U P Rows Addr)
     (c : Cfg) (s : UdpState) (q : Udp.Host.RunWithResolution)
     (ups : List Up') (n : Usize) (tagged : List (Usize × Udp.Host.PendingSend))
-    (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups)
+    (entries : List PublicSourceEntry)
     (refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)) : Prop where
   config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses
   bootstrapMode : s.bootstrap.mode = c.boot
@@ -82,23 +82,26 @@ structure PublicSourceBody (mem : memory.Memory UM U P Rows Addr)
   queueMap : tagged.map Prod.snd = q.pending
   /-- On one row `entries` is in FIFO order, so no two share an index. -/
   ordered : entries.Pairwise fun a b => a.slot = b.slot → a.pos < b.pos
-  queuedPhase : ∀ e ∈ entries, e.QueuedPhase c s.chosen s.send_error
+  queuedPhase : ∀ e ∈ entries, e.QueuedPhase c
   present : ∀ e ∈ entries, e.slot.val < n.val ∧ ∃ sock, (uRowsPs mem).row s.rows e.slot = ok (some sock)
-  heads : ∀ i sock, i.val < n.val → (uRowsPs mem).row s.rows i = ok (some sock) → sock.tx.len ≠ 0#usize →
-    if publicSourceAt entries i 0 then sock.wait_v6 = (lookups i).native
-    else ∃ packet, (pendingAtRow i tagged).head? = some packet ∧ HeadResolution sock.wait_v6 packet.resolution
   emptyRow : ∀ i, i.val < n.val → (uRowsPs mem).row s.rows i = ok none →
     pendingAtRow i tagged = [] ∧ handlePort ups i = nullPort
   fifo : ∀ i sock, i.val < n.val → (uRowsPs mem).row s.rows i = ok (some sock) →
     PublicSourceRow mem c q.udp ups entries i sock (pendingAtRow i tagged)
-  tailsReady : ∀ i packet,
-    packet ∈ (pendingAtRow i tagged).drop (if publicSourceAt entries i 0 then 0 else 1) → packet.resolution = .ready
   tagPresent : ∀ entry ∈ tagged, entry.1.val < n.val ∧ ∃ sock, (uRowsPs mem).row s.rows entry.1 = ok (some sock)
-  emptyReady : ∀ i sock, i.val < n.val → (uRowsPs mem).row s.rows i = ok (some sock) →
-    sock.tx.len = 0#usize → sock.wait_v6 = .None
-  /-- Only a row whose first entry is one of `entries`, to an IPv6 remote, has a
-  lookup of its own. -/
-  lookupHead : ∀ i, lookups i ≠ .none → ∃ e ∈ entries, e.slot = i ∧ e.pos = 0 ∧ e.occ.isV6
+  /-- Only a datagram to an IPv6 remote waits for a lookup. -/
+  waits : ∀ e ∈ entries, e.wait ≠ .none → e.occ.isV6
+
+/-- Whatever is queued, the table reads back. -/
+theorem PublicSourceBody.reads {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
+    {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
+    {entries : List PublicSourceEntry}
+    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal) : TableReads mem n s where
+  count := b.count
+  views i sock inside read := let ⟨es, met, pay, tx⟩ := (b.fifo i sock inside read).tx; ⟨es, met, pay, tx.view⟩
+  addresses := ⟨_, b.config.addresses⟩
+  bootstrap := ⟨_, b.boot.mode, b.bootstrapMode⟩
 
 /-- One of a row's own source checks, `sc`, made for the address `local_` the row
 sends from. It is unchecked, or the host held that source. -/
@@ -125,23 +128,22 @@ structure PublicSourceState (mem : memory.Memory UM U P Rows Addr)
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (u : UdpState)
     (l : List RetainedUdpEvent) (h : List PublicUdpHistoryItem)
     (q : RunWithConfig) (tagged : List (Usize × Udp.Host.PendingSend))
-    (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups)
+    (entries : List PublicSourceEntry)
     (refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)) : Prop where
   run : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q
   kept : PublicUdpKept facts₀ c₀ l h
-  body : PublicSourceBody mem (cfgWithLive c₀ q.live) u q.res (publicUdpPortHistory h) n tagged entries lookups
+  body : PublicSourceBody mem (cfgWithLive c₀ q.live) u q.res (publicUdpPortHistory h) n tagged entries
     refusal
   slotSound : u.send_error = none → q.res.ReportSlotSound
-  lookupSound : u.send_error = none → ∀ i hop, lookups i ≠ .failed hop
+  /-- A datagram whose lookup failed stays queued only while a SEND error is owed. -/
+  lookupSound : u.send_error = none → ∀ e ∈ entries, ∀ hop, e.wait ≠ .failed hop
   checks : UdpTableChecksTrue mem (cfgWithLive c₀ q.live) u
 
 end State
 
-/-- The entry each lookup belongs to is the one that started to wait for it. -/
-def PublicSourceLookupsLogged (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups)
-    (log : List PublicSourceLookupEvent) : Prop :=
-  ∀ i hop, (lookups i).hop? = some hop → ∃ e ∈ entries, e.slot = i ∧ e.pos = 0 ∧
-    ∃ source, .waits e.occ source hop ∈ log
+/-- Each entry that waits for a lookup started to wait for it. -/
+def PublicSourceLookupsLogged (entries : List PublicSourceEntry) (log : List PublicSourceLookupEvent) : Prop :=
+  ∀ e ∈ entries, ∀ hop, e.wait.hop? = some hop → ∃ source, .waits e.occ source hop ∈ log
 
 /-- The ordinary run, the one chronological log, and what is queued now. -/
 structure PublicSourceHistory where
@@ -149,7 +151,6 @@ structure PublicSourceHistory where
   log : PublicUdpLog
   entries : List PublicSourceEntry
   refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)
-  lookups : ColdWildcardLookups
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
@@ -158,16 +159,15 @@ local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 many are in use. -/
 def PublicSourceHistory.OnRows (history : PublicSourceHistory) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (set : Sockets) : Prop :=
-  PublicSourceLookupsLogged history.entries history.lookups history.log.lookups ∧
+  PublicSourceLookupsLogged history.entries history.log.lookups ∧
     ∃ q tagged, PublicSourceState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n set.udp.udp
-      history.ordinary history.log.model q tagged history.entries history.lookups history.refusal
+      history.ordinary history.log.model q tagged history.entries history.refusal
 
-/-- The history after a step that adds `ordinary` and `log` and leaves `entries`,
-`refusal` and `lookups`. -/
+/-- The history after a step that adds `ordinary` and `log` and leaves `entries` and
+`refusal`. -/
 def PublicSourceHistory.next (history : PublicSourceHistory) (ordinary : List RetainedUdpEvent)
     (log : PublicUdpLog) (entries : List PublicSourceEntry)
-    (refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal))
-    (lookups : ColdWildcardLookups) : PublicSourceHistory :=
-  ⟨history.ordinary ++ ordinary, history.log ++ log, entries, refusal, lookups⟩
+    (refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)) : PublicSourceHistory :=
+  ⟨history.ordinary ++ ordinary, history.log ++ log, entries, refusal⟩
 
 end StackGlue.Poll

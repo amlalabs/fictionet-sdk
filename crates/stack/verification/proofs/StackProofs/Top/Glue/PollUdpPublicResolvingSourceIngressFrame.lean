@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyArriveBody
 /-! # Frame for a step that touches no send queue
 
 The public table outside its send queues is `UdpNonTxBody`. A step that keeps
-every send queue and every wait gives that part after it, and the rest of the
+every send queue gives that part after it, and the rest of the
 table follows. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -34,9 +34,9 @@ theorem publicSourceOrdinaryState_rows
 
 theorem PublicSourceBody.toNonTx {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
     {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal) :
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal) :
     UdpNonTxBody mem c (publicSourceOrdinaryState refusal s) q.udp ups n ∧ UdpTxReads mem c n s.rows := by
   constructor
   · cases refusal with
@@ -59,16 +59,14 @@ theorem PublicSourceBody.toNonTx {mem : memory.Memory UM U P Rows Addr} {c : Cfg
 with another pending send error. -/
 private theorem PublicSourceBody.with_nonTx_report {mem : memory.Memory UM U P Rows Addr} {c : Cfg}
     {s s' : UdpState} {q : Udp.Host.RunWithResolution} {udp' : Udp.Host.Run} {ups ups' : List Up'} {n : Usize}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     {error : Option fictionet_interface_datagrams.SendRefusal}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal)
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal)
     (t : UdpNonTxBody mem c { s' with send_error := error } udp' ups' n)
     (sameTx : SameSendQueues mem s.rows s'.rows) (sameSending : udp'.sending = q.udp.sending)
-    (sameChosen : s'.chosen = s.chosen)
-    (sameError : s'.send_error = s.send_error ∧ s'.send_error_at = s.send_error_at)
     (report : PublicSourceReport mem s' udp'.errors n refusal) :
-    PublicSourceBody mem c s' { q with udp := udp' } ups' n tagged entries lookups refusal :=
+    PublicSourceBody mem c s' { q with udp := udp' } ups' n tagged entries refusal :=
   have live : ∀ {i}, (∃ sock, (rowsFr mem).row s.rows i = ok (some sock)) →
       ∃ sock, (rowsFr mem).row s'.rows i = ok (some sock) := fun ⟨_, read⟩ =>
     let ⟨sk, read', _⟩ := sameSendQueues_row_after sameTx read
@@ -81,38 +79,30 @@ private theorem PublicSourceBody.with_nonTx_report {mem : memory.Memory UM U P R
     perm := by rw [sameSending]; exact b.perm
     far := t.far, boot := t.boot
     agrees := b.agrees.trans sameSending.symm
-    queuedPhase := fun e he => by rw [sameChosen, sameError.1]; exact b.queuedPhase e he
     present := fun e he => ⟨(b.present e he).1, live (b.present e he).2⟩
-    heads := fun i sk hi read some => by
-      obtain ⟨old, readOld, tx, wait⟩ := sameSendQueues_row_before sameTx read
-      rw [← wait]; exact b.heads i old hi readOld (by rw [tx]; exact some)
     emptyRow := fun i hi read => ⟨(b.emptyRow i hi (sameSendQueues_none_before sameTx read)).1, t.emptyRow i hi read⟩
     fifo := fun i sk hi read => by
-      obtain ⟨old, readOld, sameQueue, _⟩ := sameSendQueues_row_before sameTx read
+      obtain ⟨old, readOld, sameQueue⟩ := sameSendQueues_row_before sameTx read
       obtain ⟨es, met, pay, tx⟩ := (b.fifo i old hi readOld).tx
       exact ⟨(t.row i sk hi read).handle, (t.row i sk hi read).rx, es, met, pay, sameQueue ▸ tx.view,
         tx.cap, tx.tracked, tx.ordinary.imp fun _ _ kept => kept.with_ports_boots, tx.plain, tx.packed⟩
-    tagPresent := fun e he => ⟨(b.tagPresent e he).1, live (b.tagPresent e he).2⟩
-    emptyReady := fun i sk hi read none' => by
-      obtain ⟨old, readOld, tx, wait⟩ := sameSendQueues_row_before sameTx read
-      rw [← wait]; exact b.emptyReady i old hi readOld (by rw [tx]; exact none') }
+    tagPresent := fun e he => ⟨(b.tagPresent e he).1, live (b.tagPresent e he).2⟩ }
 
-/-- Frame for a step that touches no send queue, no wait and no pending send error. -/
+/-- Frame for a step that touches no send queue and no pending send error. -/
 theorem PublicSourceBody.with_nonTx {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s s' : UdpState}
     {q : Udp.Host.RunWithResolution} {udp' : Udp.Host.Run} {ups ups' : List Up'} {n : Usize}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal)
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal)
     (t : UdpNonTxBody mem c (publicSourceOrdinaryState refusal s') udp' ups' n)
     (sameTx : SameSendQueues mem s.rows s'.rows) (sameSending : udp'.sending = q.udp.sending)
-    (sameChosen : s'.chosen = s.chosen)
     (sameError : s'.send_error = s.send_error ∧ s'.send_error_at = s.send_error_at) :
-    PublicSourceBody mem c s' { q with udp := udp' } ups' n tagged entries lookups refusal := by
+    PublicSourceBody mem c s' { q with udp := udp' } ups' n tagged entries refusal := by
   cases refusal with
-  | none => exact b.with_nonTx_report (error := s'.send_error) t sameTx sameSending sameChosen sameError t.errs
+  | none => exact b.with_nonTx_report (error := s'.send_error) t sameTx sameSending t.errs
   | some r =>
     obtain ⟨err, errAt, _, lt, old, read⟩ := b.report
-    refine b.with_nonTx_report (error := none) t sameTx sameSending sameChosen sameError
+    refine b.with_nonTx_report (error := none) t sameTx sameSending
       ⟨sameError.1.trans err, sameError.2.trans errAt, t.errs, lt, ?_⟩
     obtain ⟨sk, read', _⟩ := sameSendQueues_row_after sameTx read
     exact ⟨sk, read'⟩

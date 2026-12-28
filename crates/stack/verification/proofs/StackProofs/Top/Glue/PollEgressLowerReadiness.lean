@@ -4,17 +4,10 @@ import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTurn
 
-/-! Pure native `LowerStackReady` preservation across full egress turns, rounds
-(including `.Retry` followed by lower steps and `LowerDrain`), `UntilRun`,
-`UntilBlockedRun`, `EgressLoopRun`, and full public
-`InterfaceOf.poll` (composing the constructor boundary
-`stack_new_lowerStackReady` / `iface_new_lowerStackReady` and the full
-pre-egress prefix `poll_before_egress_keeps_ready`).
+/-! # The lower layers stay ready across egress
 
-This module establishes the three pure native readiness legs (`link_due`,
-`link.now ≤ last_now`, `ip.host.now ≤ last_now`) unconditionally, with no
-`PollReach` claim on `.Retry` intermediates, no device transmit-grant laws,
-and no `LayerStatesLive` obligations. -/
+`LowerStackReady` (no link-up notice due, and neither Link nor IP ahead of the stack's clock) is kept by the turns,
+by a round, by the runs of rounds and by the whole egress loop, with no law asked of the device. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -327,12 +320,8 @@ theorem egress_loop_keeps_ready {isIp udpEmpty : Bool}
 
 /-! ## Section 3: Explicit initial readiness bridge and full public poll -/
 
-/-- Exact initial native readiness bridge beyond `PollIfaceInvariants`:
-`PollIfaceInvariants` carries `linkDue`, so adding the two native clock bounds
-`link.now ≤ last_now` and `ip.host.now ≤ last_now` (discharged at construction
-by `stack_new_lowerStackReady` / `iface_new_lowerStackReady` and preserved
-across every poll by `poll_keeps_lowerStackReady`) yields full
-`LowerStackReady`. -/
+/-- `LowerStackReady` from `PollIfaceInvariants`, which has `linkDue`, and the two bounds on the clocks of Link and
+IP. -/
 theorem lowerStackReady_of_pollIfaceInvariants {s : iface.InterfaceOf R MB}
     (hInv : PollIfaceInvariants s)
     (hLinkClock : s.stack.link.now.val ≤ s.stack.last_now.val)

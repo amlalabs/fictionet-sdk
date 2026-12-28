@@ -6,8 +6,7 @@ import UdpLayer.Step.Boot
 import StackProofs.Top.Glue.PollUdpRetainedBundleSelect
 import UdpLayer.Step.Bind
 
-/-! `ToUdp.Bind` (both explicit port and ephemeral port selection) on
-`RetainedUdpBundleState` over `retainedUdpForm`. -/
+/-! The choice of a port, on rows that differ only in what their send queues hold. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage

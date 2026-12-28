@@ -8,23 +8,10 @@ import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollFixedDeviceContext
 
-/-! # Used-extent TX grant traces directly from native public polls
+/-! # A device trace is a trace of granted buffers
 
-Defines `GrantFrameOp`, `TxGrantTrace`, `GrantPollStepTrace`, and
-`GrantPollSequenceTraces`, recording for every transmitted frame:
-- the actual full granted buffer (`len ≤ grantBuf.len`),
-- the exact used extent (`len`),
-- the exact `len`-byte emitted wire octets (`emitted`), and
-- the exact full native writeback (`writtenBuf = grantWriteback grantBuf emitted`)
-  passed to `Device.send`,
-alongside every denied `transmit` call (`none` or short buffer) and its
-untouched writeback.
-
-Derives `TxGrantTrace`, `GrantPollStepTrace`, and `GrantPollSequenceTraces`
-directly from every returned native `lower_step`, `turn`, `EgressLoopRun`,
-`InterfaceOf.poll`, and `PollSequence` with zero `ExactTxGrant` premise, and
-proves exact bidirectional bridges with `TxDeviceTrace` / `PollStepTrace` /
-`PollSequenceTraces` under `ExactTxGrant`. -/
+`TxDeviceTrace.toTxGrantTrace`: where every grant has exactly the asked length, the frames sent are the ones a
+`TxGrantTrace` records with their whole buffers. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 

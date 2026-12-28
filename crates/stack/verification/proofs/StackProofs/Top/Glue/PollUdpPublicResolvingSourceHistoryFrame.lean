@@ -1,3 +1,4 @@
+import UdpLayer.Top.NextLeft
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
 
 /-! # Frame for a native step that writes one UDP row
@@ -24,33 +25,29 @@ private abbrev uRowsPf (mem : memory.Memory UM U P Rows Addr) :=
 /-- From `before` to `after` row `slot` went from `row` to `row'`, the same receive
 port holding the same datagrams. Every other row and UDP field is the same. -/
 structure UdpSendRowWritten (mem : memory.Memory UM U P Rows Addr) (before after : UdpState) (slot : Usize)
-    (row row' : Socket U P) : Prop where
-  fields : after = { before with rows := after.rows }
-  count : (uRowsPf mem).count after.rows = (uRowsPf mem).count before.rows
-  read : (uRowsPf mem).row before.rows slot = ok (some row)
-  written : (uRowsPf mem).row after.rows slot = ok (some row')
-  other : ∀ j, j ≠ slot → (uRowsPf mem).row after.rows j = (uRowsPf mem).row before.rows j
+    (row row' : Socket U P) : Prop extends OneRow mem before after slot row row' where
   port : row'.port = row.port
   address : row'.address = row.address
   remote : row'.remote = row.remote
   bootstrap : row'.bootstrap = row.bootstrap
   rx : row'.rx = row.rx
 
+/-- Only the send queue changed, and how many of its datagrams wait for the layer below. -/
+theorem UdpSendRowWritten.of_tx {mem : memory.Memory UM U P Rows Addr} {before after : UdpState} {slot : Usize}
+    {row : Socket U P} {tx : Queue U P} {waiting : Usize}
+    (one : OneRow mem before after slot row { row with tx, waiting }) :
+    UdpSendRowWritten mem before after slot row { row with tx, waiting } := ⟨one, rfl, rfl, rfl, rfl, rfl⟩
+
 /-- What is queued on row `slot` after the step, and nothing else. -/
 structure PublicSourceRowStep (mem : memory.Memory UM U P Rows Addr) (c : Cfg) (s : UdpState)
-    (q : Udp.Host.Run) (slot : Usize) (row' : Socket U P) (entries entries' : List PublicSourceEntry)
-    (lookups lookups' : ColdWildcardLookups) (pending : List Udp.Host.PendingSend) : Prop where
+    (q : Udp.Host.Run) (slot : Usize) (row' : Socket U P) (entries entries' : List PublicSourceEntry) (pending : List Udp.Host.PendingSend) : Prop where
   others : ∀ e : PublicSourceEntry, e.slot ≠ slot → (e ∈ entries' ↔ e ∈ entries)
   ordered : entries'.Pairwise fun a b => a.slot = b.slot → a.pos < b.pos
-  queuedPhase : ∀ e ∈ entries', e.slot = slot → e.QueuedPhase c s.chosen s.send_error
-  lookupsOther : ∀ i, i ≠ slot → lookups' i = lookups i
-  lookupHead : lookups' slot ≠ .none → ∃ e ∈ entries', e.slot = slot ∧ e.pos = 0 ∧ e.occ.isV6
+  queuedPhase : ∀ e ∈ entries', e.slot = slot → e.QueuedPhase c
   queue : ∃ es met pay, PublicSourceTxQueue mem c q.host.ports q.host.bootstrap entries' slot row'.tx pending
     es met pay
-  head : row'.tx.len ≠ 0#usize → if publicSourceAt entries' slot 0 then row'.wait_v6 = (lookups' slot).native
-    else ∃ packet, pending.head? = some packet ∧ HeadResolution row'.wait_v6 packet.resolution
-  emptyReady : row'.tx.len = 0#usize → row'.wait_v6 = .None
-  tails : ∀ packet ∈ pending.drop (if publicSourceAt entries' slot 0 then 0 else 1), packet.resolution = .ready
+  /-- Only a datagram to an IPv6 remote waits for a lookup. -/
+  waits : ∀ e ∈ entries', e.slot = slot → e.wait ≠ .none → e.occ.isV6
 
 /-- The ordinary packets after the step: only row `slot` has others, and the
 model's host, owed errors and port counter are the same. -/
@@ -72,14 +69,12 @@ theorem PublicSourceRunStep.refl {q : Udp.Host.RunWithResolution} {tagged : List
 theorem PublicSourceBody.write_row {mem : memory.Memory UM U P Rows Addr} {c : Cfg}
     {s s' : UdpState} {q q' : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged tagged' : List (Usize × Udp.Host.PendingSend)} {entries entries' : List PublicSourceEntry}
-    {lookups lookups' : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     {slot : Usize} {row row' : Socket U P}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal) (slotLt : slot.val < n.val)
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal) (slotLt : slot.val < n.val)
     (w : UdpSendRowWritten mem s s' slot row row') (runs : PublicSourceRunStep q q' slot tagged tagged')
-    (step : PublicSourceRowStep mem c s q.udp slot row' entries entries' lookups lookups'
-      (pendingAtRow slot tagged')) :
-    PublicSourceBody mem c s' q' ups n tagged' entries' lookups' refusal := by
+    (step : PublicSourceRowStep mem c s q.udp slot row' entries entries' (pendingAtRow slot tagged')) :
+    PublicSourceBody mem c s' q' ups n tagged' entries' refusal := by
   have hCases : ∀ {i sock}, (uRowsPf mem).row s'.rows i = ok (some sock) →
       (i = slot ∧ sock = row') ∨ (i ≠ slot ∧ (uRowsPf mem).row s.rows i = ok (some sock)) := by
     intro i sock hR
@@ -139,13 +134,10 @@ theorem PublicSourceBody.write_row {mem : memory.Memory UM U P Rows Addr} {c : C
       ordered := step.ordered
       queuedPhase := fun e he => ?_
       present := fun e he => ?_
-      heads := fun i sock hi hR hLen => ?_
       emptyRow := fun i hi hR => ?_
       fifo := fun i sock hi hR => ?_
-      tailsReady := fun i p hp => ?_
       tagPresent := hTags
-      emptyReady := fun i sock hi hR hLen => ?_
-      lookupHead := fun i some_ => ?_ }
+      waits := fun e he => ?_ }
   · rw [runs.host, b.ports p]
     constructor
     · rintro ⟨i, si, hb, rfl⟩
@@ -163,17 +155,13 @@ theorem PublicSourceBody.write_row {mem : memory.Memory UM U P Rows Addr} {c : C
     · rw [portEq]; exact b.apart i j row sj hi hj w.read oldJ (by rwa [← w.port]) hPj hNe
     · subst hJ; rw [portEq]; exact b.apart i j si row hi hj oldI w.read hPi (by rwa [← w.port]) hNe
     · exact b.apart i j si sj hi hj oldI oldJ hPi hPj hNe
-  · rw [w.fields]
-    by_cases h : e.slot = slot
+  · by_cases h : e.slot = slot
     · exact step.queuedPhase e he h
     · exact b.queuedPhase e ((step.others e h).mp he)
   · by_cases h : e.slot = slot
     · rw [h]; exact ⟨slotLt, _, w.written⟩
     · obtain ⟨lt, live⟩ := b.present e ((step.others e h).mp he)
       exact ⟨lt, hLive live⟩
-  · rcases hCases hR with ⟨rfl, rfl⟩ | ⟨h, old⟩
-    · exact step.head hLen
-    · rw [sameAt h, step.lookupsOther i h, runs.other i h]; exact b.heads i sock hi old hLen
   · rw [hRows] at hR
     by_cases h : i = slot
     · rw [ite_eq_left h] at hR; cases Library.ok_inj hR
@@ -188,27 +176,18 @@ theorem PublicSourceBody.write_row {mem : memory.Memory UM U P Rows Addr} {c : C
         by rw [publicOrdinaryFrom_congr fun j _ _ => sameAt h j]; exact tx.plain, tx.packed⟩
       · exact tx.tracked e ((step.others e (hSlot ▸ h)).mp he) hSlot
       · rw [publicOrdinaryFrom_congr fun j _ _ => sameAt h j, runs.host, runs.other i h]; exact tx.ordinary
-  · by_cases h : i = slot
-    · subst h; exact step.tails p hp
-    · rw [sameAt h, runs.other i h] at hp; exact b.tailsReady i p hp
-  · rcases hCases hR with ⟨rfl, rfl⟩ | ⟨_, old⟩
-    · exact step.emptyReady hLen
-    · exact b.emptyReady i sock hi old hLen
-  · by_cases h : i = slot
-    · subst h; exact step.lookupHead some_
-    · rw [step.lookupsOther i h] at some_
-      obtain ⟨e, he, at_, rest⟩ := b.lookupHead i some_
-      exact ⟨e, (step.others e (at_ ▸ h)).mpr he, at_, rest⟩
+  · by_cases h : e.slot = slot
+    · exact step.waits e he h
+    · exact b.waits e ((step.others e h).mp he)
 
 /-- The body reads the history only through the port of each handle. -/
 theorem PublicSourceBody.with_ups {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
     {q : Udp.Host.RunWithResolution} {ups ups' : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal)
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal)
     (same_ : ∀ i : Usize, handlePort ups' i = handlePort ups i) :
-    PublicSourceBody mem c s q ups' n tagged entries lookups refusal :=
+    PublicSourceBody mem c s q ups' n tagged entries refusal :=
   { b with
     far := fun i past => (same_ i).trans (b.far i past)
     emptyRow := fun i inside read => ⟨(b.emptyRow i inside read).1, (same_ i).trans (b.emptyRow i inside read).2⟩

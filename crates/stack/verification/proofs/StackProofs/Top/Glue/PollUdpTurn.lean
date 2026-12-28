@@ -13,11 +13,9 @@ import FictionetStack.Groups.iface_egress_InterfaceOf_udp_turn_loop
 import FictionetStack.Groups.iface_egress_InterfaceOf_send_udp_ip
 import FictionetStack.Groups.iface_egress_InterfaceOf_send_udp_eth
 
-/-! # Typed UDP turn steps against the four-layer join
+/-! # The steps of a UDP turn
 
-Matches `send_udp_ip`, `send_udp_eth`, `udp_step`, and finite `udp_turn` runs
-to `ifacePrepare` and `ifaceEmit` across both pair turns through
-`PollRelation.Related` and `Related.frame`. -/
+`UdpTurnRun` lists the `udp_step`s of a `udp_turn`. The loop returns just where there is such a run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_link

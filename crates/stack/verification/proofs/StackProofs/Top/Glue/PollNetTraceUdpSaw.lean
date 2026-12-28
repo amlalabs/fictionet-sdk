@@ -25,11 +25,10 @@ theorem PublicCall.StepsSaw.udpRan {next : p.UdpTable} {call : PublicCall p befo
     (slot : UdpCallKept before.sockets.udp.udp next.udp)
     (moved : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
         model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
-        model.udp.entries model.udp.lookups model.udp.refusal →
+        model.udp.entries model.udp.refusal →
       ∃ q', PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg model.base.udpFacts
         model.base.udpRows next.udp (model.udp.ordinary ++ run)
-        (model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q' tagged model.udp.entries
-        model.udp.lookups model.udp.refusal)
+        (model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q' tagged model.udp.entries model.udp.refusal)
     (passes : UdpFinishNothing items := by intro _ here; cases here)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=

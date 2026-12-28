@@ -91,7 +91,8 @@ private theorem draft_of_reserved (stands : StandsWith o s n before m g r) (mint
     (reserved : entry.pending.len ≠ core.num.Usize.MAX) :
     ∃ row written, g.draft handle = some (written.val, entry.pending.to) ∧
       UdpRoomLive p.udp before.sockets.udp handle slot row entry.pending written ∧
-      (entry.pending.place ≠ 0#usize → waiting r slot = [] → g.drafted handle < r.ended.length) := by
+      (udpTxPlace (udpMemOf p.udp) row.tx entry.pending.len ≠ ok (some entry.pending.place) →
+        g.drafted handle < r.ended.length) := by
   have socket := stands.program.udp handle entry (udpNamed_of_selected minted selected)
   obtain ⟨⟨_, to_⟩, draft⟩ := Option.isSome_iff_exists.mp (socket.placed.mpr reserved)
   obtain ⟨-, rfl⟩ := socket.draft _ _ draft
@@ -189,15 +190,7 @@ private theorem written_moved (stands : StandsWith o s n before m g r) (minted :
     g.drafted handle < r.ended.length := by
   obtain ⟨_, _, -, live, ended⟩ := draft_of_reserved stands minted selected reserved
   cases Library.ok_inj (read.symm.trans live.stands.read)
-  obtain ⟨_, _, _, _, view, was, aged⟩ := live.home
-  cases Library.ok_inj (placed.symm.trans (aged.place view was))
-  obtain ⟨_, _, _, view⟩ := (stands.reached.udpQueuesRead slot row read).2
-  have many := waiting_length stands.reached stands.records stands.unowed read view
-  split at elsewhere
-  · rename_i empty
-    exact ended (fun zero => elsewhere (by rw [zero]))
-      (List.eq_nil_of_length_eq_zero (by rw [← many, empty]; rfl))
-  · exact (elsewhere rfl).elim
+  exact ended fun is => elsewhere (Library.ok_inj (placed.symm.trans is))
 
 theorem tellsCall_udpSendWritten (addresses : AddressesHeld before.ifaceState.cx) (handle : sockets.UdpHandle)
     (minted : handle.tag ≠ 0#u64) (answer : core.result.Result Unit sockets.udp.UdpSendError) (now : p.UdpTable)

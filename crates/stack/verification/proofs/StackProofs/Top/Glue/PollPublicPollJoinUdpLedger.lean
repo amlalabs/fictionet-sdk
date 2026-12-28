@@ -70,6 +70,17 @@ theorem UdpLedger.map {accepted : List PublicUdpOrdinalEntry} {ended : List (Nat
     (stays : ∀ entry : PublicUdpOrdinalEntry, entry.Stays (f entry)) : UdpLedger (accepted.map f) ended owing :=
   ledger.related (List.length_map _) fun _ old read => ⟨f old, by rw [List.getElem?_map, read]; rfl, stays old⟩
 
+/-- One number is another entry with the same datagram. -/
+theorem UdpLedger.set {accepted : List PublicUdpOrdinalEntry} {ended : List (Nat × UdpOutcome)} {owing : Option Nat}
+    (ledger : UdpLedger accepted ended owing) {id : Nat} {old new : PublicUdpOrdinalEntry} (at_ : accepted[id]? = some old)
+    (stays : old.Stays new) : UdpLedger (accepted.set id new) ended owing :=
+  ledger.related List.length_set fun j e read => by
+    by_cases here : id = j
+    · subst here
+      obtain rfl := Option.some.inj (at_.symm.trans read)
+      exact ⟨new, List.getElem?_set_self (List.getElem?_eq_some_iff.mp at_).1, stays⟩
+    · exact ⟨e, (List.getElem?_set_ne here).trans read, .refl e⟩
+
 /-- Where a number goes that leaves its place: its report is owed in its own entry, or
 in the native slot alone, or it ended. -/
 inductive UdpLedgerMove (id : Nat) (entry : PublicUdpOrdinalEntry) :
@@ -154,28 +165,6 @@ theorem UdpLedger.fresh {accepted : List PublicUdpOrdinalEntry} {ended : List (N
 
 variable {p : PublicProfile}
 
-theorem PublicUdpOrdinalEntry.queued_source {entry : PublicUdpOrdinalEntry} {e : PublicSourceEntry}
-    (read : entry.sourceEntry = some e) : entry.queued = some (.source e) := by
-  obtain ⟨place, queued, is⟩ := Option.bind_eq_some_iff.mp read
-  cases place with
-  | source => obtain rfl := Option.some.inj is; exact queued
-  | _ => cases is
-
-theorem PublicUdpOrdinalEntry.queued_packet {entry : PublicUdpOrdinalEntry} {slot : Usize}
-    {packet : Udp.Host.PendingSend} (read : entry.ordinaryAt slot = some packet) :
-    ∃ pos, entry.queued = some (.ordinary slot pos packet) := by
-  obtain ⟨⟨i, x⟩, ordinary, here⟩ := Option.bind_eq_some_iff.mp read
-  obtain ⟨place, queued, is⟩ := Option.bind_eq_some_iff.mp ordinary
-  cases place with
-  | ordinary i' pos x' =>
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj is)
-    split at here
-    · rename_i eq
-      obtain rfl := Option.some.inj here
-      exact ⟨pos, by rw [queued, show i' = slot from eq]⟩
-    · cases here
-  | _ => cases is
-
 private theorem offered_of_layerEvent {item : UdpPullHistoryItem} {b : UdpLayerSim.Bl}
     (is : PublicUdpHistoryItem.layerEvent item = .offered b) : item = .offered b := by
   cases item with
@@ -213,11 +202,11 @@ theorem PublicUdpAt.items {m : PublicModel p} {u u' : Udp p.UM p.U p.P p.Rows p.
     (slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at)
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
       m.base.udpRows u' (next.ordinary ++ events) (next.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q'
-      tagged next.entries next.lookups next.refusal)
+      tagged next.entries next.refusal)
     (noUdpCall : ∀ item ∈ items, ¬ UdpUserEvent (PublicUdpHistoryItem.layerEvent item))
     (written : SizesWritten m.base.mtu.val events := by exact .none rfl) :
     PublicUdpAt m u' (h ++ items.map PublicUdpHistoryItem.layerEvent)
-      (next.next events (publicLayerLog items) next.entries next.refusal next.lookups) (log ++ publicLayerLog items)
+      (next.next events (publicLayerLog items) next.entries next.refusal) (log ++ publicLayerLog items)
       accepted ends owing q' tagged := by
   obtain ⟨model, looks⟩ := publicLayerLog_model items
   refine ⟨?_, ?_, ?_, at_.crossing.layer items taken, at_.ledger, ⟨?_, fun id owes => ?_⟩, ?_, ?_, ?_, ?_,
@@ -228,9 +217,9 @@ theorem PublicUdpAt.items {m : PublicModel p} {u u' : Udp p.UM p.U p.P p.Rows p.
   · rw [slot.1]; exact at_.owing.slot
   · rw [slot.2]; exact at_.owing.row id owes
   · simpa using at_.read.append quiet
-  · change PublicSourceLookupsLogged _ _ (PublicUdpLog.lookups (next.log ++ _))
+  · change PublicSourceLookupsLogged _ (PublicUdpLog.lookups (next.log ++ _))
     rw [PublicUdpLog.lookups_append, looks, List.append_nil]; exact at_.lookups
-  · change PublicSourceState _ _ _ _ _ _ (PublicUdpLog.model (next.log ++ _)) _ _ _ _ _
+  · change PublicSourceState _ _ _ _ _ _ (PublicUdpLog.model (next.log ++ _)) _ _ _ _
     rw [PublicUdpLog.model_append, model]; exact state
   · refine ⟨at_.aligned.sources, at_.aligned.ordinary, at_.aligned.owed, ?_⟩
     change _ = PublicUdpLog.sends (next.log ++ _)

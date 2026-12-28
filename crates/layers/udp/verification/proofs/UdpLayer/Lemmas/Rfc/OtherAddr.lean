@@ -13,8 +13,8 @@ besides the interface's (`source4`, `source6`); `0` marks an empty place
 (RFC 1122 3.3.4.2).
 UDP checks a queued datagram's source against them when it is queued and when
 the host's addresses change (`check`), and keeps the answer in the entry
-(`Entry::Outbound`'s `source`). `sendable_spec`, `boots_spec`,
-`find_acquiring_spec` and `refuse_spec` state the send checks that read that
+(`Entry::Outbound`'s `source`). `sendable_spec`, `boots_spec`
+and `find_acquiring_spec` state the send checks that read that
 answer; `Dropped` is the send queues across the drops. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
@@ -253,14 +253,6 @@ theorem sendable_unspecified_spec (b : Bootstrap)
     constructor
     · intro h; subst h; exact ⟨(hcv.1 rfl).1, (hcv.1 rfl).2, rfl⟩
     · rintro ⟨-, -, h⟩; simpa using h
-
-theorem refuse_spec
-    (self : Udp X M P R AD) (at' : Usize) (s : Socket M P) (back : Option (Socket M P) → R)
-    (hrm : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut self.rows at' = ok (some s, back)) (q' : Queue M P)
-    (hpop : Queue.pop mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx = ok q') :
-    Udp.refuse mem self at' =
-      ok { self with rows := back (some { s with tx := q', wait_v6 := .None }) } :=
-  (UdpLayerSim.refuse_effect mem self at' _).mpr (.popped hrm hpop)
 
 /-- `s1` is socket `s0` with some of the first datagrams of its send queue
 dropped, each one that `unsendable` holds of. -/

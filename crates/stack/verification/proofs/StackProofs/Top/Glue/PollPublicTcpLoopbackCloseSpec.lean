@@ -3,23 +3,10 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSpec
 import TcpLayer.Top.Calls.Status
 import StackProofs.Lemmas.StandardMessages
 
-/-! # Constructive bare-IP loopback TCP graceful close, settling, reuse & refusal spec
+/-! # The end of a TCP connection on the bare-IP loopback
 
-Defines:
-1. `LoopbackStaleHandleRefusals` and `loopbackStaleHandleRefusals_of_row_of_err`:
-   bundles all eight executable native stale-handle refusals (`row_of`,
-   `status`, `recv_slice`, `send_slice`, `peek_slice`, `consume`, `close`,
-   `release_tcp`).
-2. `LoopbackTcpCloseWireSteps`: lower-layer TCP `prepare`/`emit`/`take_with_mtu`
-   witnesses for the five graceful-close and settling polls.
-3. `BareIpLoopbackTcpCloseReuseOutcome`: complete constructive witness bundling
-   client `close`, the first two close polls, server `status` (`may_recv = false`,
-   `send_queue = 0`), server `close` + `release_tcp` (immediate all-8 refusals
-   and pre-settle `add_tcp = Err ()` in the two-row fixture), the remaining
-   three close and settling polls (settling slot `0` from `Use.Leaving` to
-   `Use.Free` with preserved `generation`), and same-slot native `add_tcp`
-   reuse preserving `hClient` and optional replenished listener `hFresh` with
-   post-reuse all-8 refusals. -/
+`LoopbackStaleHandleRefusals`: a handle whose row is gone is refused by each of the eight calls that take one. After it,
+what `settle`, `status` and `add_tcp` do with a closed row: `add_tcp` uses the free row 0 again. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp

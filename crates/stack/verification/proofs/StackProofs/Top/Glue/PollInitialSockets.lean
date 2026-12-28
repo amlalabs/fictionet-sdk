@@ -263,7 +263,7 @@ theorem udp_new_initial_rows
       ∀ (i : Usize) sock, i < n → (udpRowOps).row udpLayer.rows i = ok (some sock) →
         ∃ old, (udpRowOps).row udpArenas.rows i = ok (some old) ∧
           sock = { UdpQueue.closed old with
-            deferred := false, tx := UdpQueue.cleared old.tx, wait_v6 := .None } := by
+            waiting := 0#usize, tx := UdpQueue.cleared old.tx } := by
   obtain ⟨_, _, _, _, fresh⟩ := UdpLayerTop.udp_new_host startUdp
   obtain ⟨count, _, counted, closed⟩ := UdpLayerTop.udp_new_closes hURows startUdp
   refine ⟨by rw [fresh], by rw [fresh], by rw [fresh], by rw [fresh], count, counted, fun i sock inside read => ?_⟩

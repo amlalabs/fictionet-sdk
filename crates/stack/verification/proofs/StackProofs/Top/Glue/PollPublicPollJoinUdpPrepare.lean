@@ -1,4 +1,3 @@
-import Batteries.Tactic.OpenPrivate
 import StackProofs.Top.Glue.PollPublicPollJoinUdpEmit
 import StackProofs.Top.Glue.PollPublicPollJoinUdpUnsent
 import StackProofs.Top.Glue.PollPublicPollJoinUdpDeferred
@@ -18,8 +17,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-open private prepare_of_owed prepare_chose_none from StackProofs.Top.Glue.PollUdpColdWildcardManyEgressNoSendFrame
-
 section Step
 
 variable {UM U P Rows Addr : Type}
@@ -33,45 +30,16 @@ answers a SEND, the state is one `emit`, `unsent` and `deferred` start from. -/
 theorem UdpCarried.prepare {u : UdpState} (storage : UdpStorageLaws mem)
     (carried : UdpCarried mem c₀ facts₀ n u next accepted ended owing) (now : U64) :
     ∃ o u', udpPrepare mem u now = ok (o, u') ∧
-      UdpCarried mem c₀ facts₀ n u' (next.next [] [] (next.entries.map (·.settled)) next.refusal next.lookups)
-        (accepted.map (PublicUdpOrdinalEntry.mapSource PublicSourceEntry.settled)) ended owing ∧
-      ∀ unit, o = some unit → RetainedReady mem u' n unit := by
+      UdpCarried mem c₀ facts₀ n u' next accepted ended owing ∧ ∀ unit, o = some unit → RetainedReady mem u' n unit := by
   have laws := udpRowsOkOfLawful storage.rows
   obtain ⟨q, tagged, st, aligned⟩ := carried.state
-  obtain ⟨o, u', run⟩ := st.body.prepare_returns laws now
-  have both : UdpPullFrame u u' ∧ (∀ unit, o = some unit → RetainedReady mem u' n unit) ∧
-      PublicSourceState mem c₀ facts₀ n u' next.ordinary next.log.model q tagged (next.entries.map (·.settled))
-        next.lookups next.refusal := by
-    cases o with
-    | some unit =>
-      obtain ⟨clear, ⟨s1, prepared⟩, _, _, _, _, state⟩ := st.prepare_front laws run
-      refine ⟨?_, fun _ same_ => Option.some.inj same_ ▸ prepared.ready, by rw [clear]; exact state⟩
-      have old := prepared.select.frame
-      unfold UdpPullFrame at old ⊢
-      rw [prepared.state, old]
-    | none =>
-      refine ⟨?_, (fun _ no => nomatch no), st.prepare_none storage run⟩
-      by_cases free : u.send_error = none
-      · obtain ⟨s1, r, select⟩ := udp_select_run laws st.body.count now
-        obtain rfl := prepare_chose_none free select run
-        have frame := select.frame
-        unfold UdpPullFrame at frame ⊢
-        conv_lhs => rw [frame]
-      · obtain ⟨_, rfl⟩ := prepare_of_owed free run
-        unfold UdpPullFrame; rfl
-  obtain ⟨frame, ready, state⟩ := both
-  let after := next.next [] [] (next.entries.map (·.settled)) next.refusal next.lookups
-  have ⟨aligned', _, _, get⟩ := aligned.source_frame (after := after) PublicSourceEntry.settled
-    (fun item => ⟨item.settled_occ, item.settled_pos⟩) rfl rfl (by simp [after, PublicSourceHistory.next])
-  refine ⟨o, u', run, ⟨carried.ledger.settled, ⟨?_, fun id some_ => ?_⟩, ?_, q, tagged, ?_,
-    aligned'⟩, ready⟩
-  · rw [frame]; exact carried.owes.slot
-  · obtain ⟨entry, read, row⟩ := carried.owes.row id some_
-    exact ⟨_, by rw [get, read, Option.map_some], by rw [frame]; exact row⟩
-  · change PublicSourceLookupsLogged _ _ (PublicUdpLog.lookups (next.log ++ []))
-    rw [List.append_nil]; exact carried.logged.settled
-  · change PublicSourceState _ c₀ facts₀ n u' (next.ordinary ++ []) (PublicUdpLog.model (next.log ++ [])) _ _ _ _ _
-    rw [List.append_nil, List.append_nil]; exact state
+  obtain ⟨o, u', run⟩ := udp_prepare_returns storage.rows st.body.reads now
+  obtain ⟨frame, _⟩ := udp_prepare_kept laws st.body.count run
+  refine ⟨o, u', run, ⟨carried.ledger, carried.owes.kept (by rw [frame]; exact ⟨rfl, rfl⟩), carried.logged, q, tagged,
+    st.prepare_kept storage run, aligned⟩, fun unit is_ => ?_⟩
+  subst is_
+  obtain ⟨_, ⟨_, prepared⟩, _⟩ := st.prepare_front laws run
+  exact prepared.ready
 
 end Step
 
@@ -85,11 +53,7 @@ private theorem since_prepared {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
   obtain ⟨next, log, accepted, ends, owing, run, logged, crossing, written, ledgerKept, noUdpCall,
     carried⟩ := since.carried
   obtain ⟨o, u', ran, after, ready⟩ := carried.prepare p.storage.udpLayer now
-  obtain ⟨old, sends, reads⟩ := written
-  refine ⟨o, u', ran, after.on (run.more (events := []) rfl (.none rfl)) ⟨?_, logged.2⟩ crossing ⟨old, sends.trans ?_, reads⟩
-    (ledgerKept.trans (.mapSource accepted .settled)) noUdpCall, ready⟩
-  · change next.log ++ [] = _; rw [List.append_nil]; exact logged.1
-  · change _ = PublicUdpLog.sends (next.log ++ []); rw [List.append_nil]
+  exact ⟨o, u', ran, after.on run logged crossing written ledgerKept noUdpCall, ready⟩
 
 /-- `Lawful.prepare` of UDP, for any reached table. -/
 theorem publicUdp_prepare {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem} (now : U64)
@@ -113,7 +77,7 @@ theorem publicUdp_prepare {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicU
     after.carried
   obtain ⟨small, payload, _⟩ := prepared.request
   refine ⟨small, payload.symm, fun out size => ?_, fun why => ?_, ?_⟩
-  · obtain ⟨u'', wire, emitted, length, step⟩ :=
+  · obtain ⟨u'', wire, _, emitted, length, step, _⟩ :=
       carried.emit p.storage.udpLayer m.base.udpLayer.send_facts prepared now size
     exact ⟨u'', wire, emitted, length, step.on run logged crossing written ledgerKept noUdpCall⟩
   · obtain ⟨u'', unsent, step⟩ := carried.unsent p.storage.udpLayer m.base.udpLayer.send_facts prepared now why

@@ -2,14 +2,15 @@ import UdpLayer.Lemmas.Rfc.Find
 import UdpLayer.Lemmas.Rfc.ReceiveQueue
 import UdpLayer.Effect.QueuePop
 import UdpLayer.Effect.QueueFront
+import FictionetLayerUdp.Groups.Queue_at
+import FictionetLayerUdp.Groups.Queue_data
+import UdpLayer.Top.QueuedAt
 
 /-! # Sending: the send queue
 
-`front_spec`, `front_data_spec` and `pop_spec` read a send queue's oldest
-entry; `next_sender_loop_spec` finds the next socket with one, round robin
-from `turn`; `TxInv` is what `send_rfc` assumes of each queued entry, and
-`total`, `total_drop` and `pop_spec2` follow the send queues across
-`prepare`'s drops. -/
+`front_spec`, `at_zero_spec` and `pop_spec` read a queue's oldest entry and
+`data_spec` an entry's octets; `next_sender_loop_spec` finds the next socket with a datagram that does
+not wait, round robin from `turn`; `TxInv` is what `send_rfc` assumes of each queued entry. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
 
@@ -28,37 +29,40 @@ theorem front_spec
   subst hmeq
   exact (UdpQueue.front_effect refM mutM refP mutP q _).mpr (.entry hne hm hmv)
 
-theorem front_data_spec
-    (q : Queue M P) (met : Slice Meta) (pay : Slice U8)
-    (hm : refM.as_ref q.meta = ok met) (hp : refP.as_ref q.payload = ok pay)
-    (hne : q.len ≠ 0#usize) (hst : q.start.val < met.length)
-    (hfit : (met.val[q.start.val]'hst).offset.val + (met.val[q.start.val]'hst).len.val ≤ pay.length)
-    (hout : Meta.options (met.val[q.start.val]'hst) = ok 0#usize) :
-    ∃ d, Queue.front_data refM mutM refP mutP q = ok d ∧
-      d.val = (pay.val.drop (met.val[q.start.val]'hst).offset.val).take
-        (met.val[q.start.val]'hst).len.val := by
-  unfold Queue.front_data
+/-- `at` with no older ones answers the oldest entry. -/
+theorem at_zero_spec
+    (q : Queue M P) (met : Slice Meta)
+    (hm : refM.as_ref q.meta = ok met) (hne : q.len ≠ 0#usize) (hst : q.start.val < met.length) :
+    Queue.at refM mutM refP mutP q 0#usize = ok (some (met.val[q.start.val]'hst)) := by
+  have size := slice_len_val met
+  obtain ⟨i, hi, iVal⟩ := ok_of_spec (Usize.add_spec (x := q.start) (y := 0#usize) (by
+    have := met.property; scalar_tac))
+  obtain rfl : i = q.start := UScalar.eq_of_val_eq (iVal.trans rfl)
+  obtain ⟨slot, hslot, slotVal⟩ := wrap_slot_spec q.start (Slice.len met) (by omega)
+  obtain rfl : slot = q.start := UScalar.eq_of_val_eq (by rw [slotVal, size, Nat.mod_eq_of_lt hst])
   obtain ⟨m, hmv, hmeq⟩ := ok_of_spec (Slice.index_usize_spec met q.start hst)
-  have hmeq' : m = met.val[q.start.val]'hst := hmeq
-  subst hmeq'
-  obtain ⟨i0, hi0, hi0v⟩ := ok_of_spec (Usize.add_spec (x := (met.val[q.start.val]'hst).offset)
-    (y := 0#usize) (by have := pay.property; scalar_tac))
-  obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := (met.val[q.start.val]'hst).offset)
-    (y := (met.val[q.start.val]'hst).len) (by have := pay.property; scalar_tac))
-  have hi0' : i0 = (met.val[q.start.val]'hst).offset := UScalar.eq_of_val_eq (by rw [hi0v]; rfl)
-  subst hi0'
-  obtain ⟨d, hd, hdv, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
-    ({ start := (met.val[q.start.val]'hst).offset, «end» := i } : core.ops.range.Range Usize) pay
-    (by show (met.val[q.start.val]'hst).offset.val ≤ i.val; omega)
-    (by show i.val ≤ pay.length; omega))
-  have hgt : ¬ (0#usize > (met.val[q.start.val]'hst).len) := by
-    intro h; have : (met.val[q.start.val]'hst).len.val < (0#usize).val := h; simp at this
+  have inQueue : ¬ (0#usize) ≥ q.len := fun none_ => hne (UScalar.eq_of_val_eq (Nat.le_zero.1 none_))
+  simp only [Queue.at, inQueue, ↓reduceIte, hm, bind_ok, hi, hslot, hmv]
+  exact congrArg (fun m => ok (some m)) hmeq
+
+/-- `data` reads the octets of an entry with no IP options. -/
+theorem data_spec
+    (q : Queue M P) (pay : Slice U8) (m : Meta) (hp : refP.as_ref q.payload = ok pay)
+    (hfit : m.offset.val + m.len.val ≤ pay.length) (hout : Meta.options m = ok 0#usize) :
+    ∃ d, Queue.data refM mutM refP mutP q m = ok d ∧ d.val = (pay.val.drop m.offset.val).take m.len.val := by
+  obtain ⟨first, hfirst, firstVal⟩ := ok_of_spec (Usize.add_spec (x := m.offset) (y := 0#usize) (by
+    have := pay.property; scalar_tac))
+  obtain rfl : first = m.offset := UScalar.eq_of_val_eq (firstVal.trans rfl)
+  obtain ⟨last, hlast, lastVal⟩ := ok_of_spec (Usize.add_spec (x := m.offset) (y := m.len) (hfit.trans pay.property))
+  obtain ⟨d, read, dVal, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+    ({ start := m.offset, «end» := last } : core.ops.range.Range Usize) pay
+    (by show m.offset.val ≤ last.val; omega) (by show last.val ≤ pay.length; omega))
+  have few : ¬ (0#usize) > m.len := Nat.not_lt_zero _
   refine ⟨d, ?_, ?_⟩
-  · simp [hne, hm, hmv, hp, hi, hd, hout, hi0]
-  · rw [hdv]
-    simp only [List.slice, hiv]
-    congr 1
-    omega
+  · simp only [Queue.data, hout, bind_ok, few, ↓reduceIte, hp, hfirst, hlast]
+    exact read
+  · rw [dVal, List.slice, lastVal]
+    exact congrArg (fun n => List.take n _) (Nat.add_sub_cancel_left ..)
 
 theorem pop_spec
     (q : Queue M P) (met : Slice Meta)
@@ -86,13 +90,10 @@ theorem reach (turn n i : Nat) (hi : i < n) : ∃ k, k < n ∧ (turn + k) % n = 
     rw [Nat.mul_add, Nat.mul_one]; omega
   rw [this, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hi]
 
-/-- Row `j` of `t`, below `count`, holds a socket with a queued datagram. -/
-structure QueuedAt (t : R) (count j : Usize) : Prop where
-  /-- Below the count. -/
-  below : j.val < count.val
-  /-- Its socket's send queue is not empty. -/
-  queued : ∃ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) ∧
-    s.tx.len ≠ 0#usize
+/-- Each datagram queued in the first `count` rows of `t` waits for the layer below. -/
+def AllWait (t : R) (count : Usize) : Prop :=
+  ∀ (i : Usize) sock, i.val < count.val →
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some sock) → sock.tx.len ≤ sock.waiting
 
 theorem next_sender_loop_spec
     (t : R) (count : Usize) (a0 : Nat) (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok o) :
@@ -103,7 +104,7 @@ theorem next_sender_loop_spec
         | some j => QueuedAt mem t count j
         | none => ∀ k' : Nat, seen.val ≤ k' → k' < count.val → ∀ j : Usize,
             j.val = (a0 + k') % count.val → ∀ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) →
-            s.tx.len = 0#usize := by
+            s.tx.len ≤ s.waiting := by
   intro k
   induction k with
   | zero =>
@@ -149,12 +150,12 @@ theorem next_sender_loop_spec
     obtain ⟨nx, hnx, hnxv⟩ := hnext
     obtain ⟨r, hr, hm⟩ := ih nx seen1 (by omega) (by omega) hnxv
     obtain ⟨o, ho⟩ := hrow at'
-    have rest : (∀ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t at' = ok (some s) → s.tx.len = 0#usize) →
+    have rest : (∀ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t at' = ok (some s) → s.tx.len ≤ s.waiting) →
         (match (generalizing := false) r with
           | some j => QueuedAt mem t count j
           | none => ∀ k' : Nat, seen.val ≤ k' → k' < count.val → ∀ j : Usize,
               j.val = (a0 + k') % count.val → ∀ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) →
-              s.tx.len = 0#usize) := by
+              s.tx.len ≤ s.waiting) := by
       intro hhere
       rcases r with _ | j
       · intro k' hk1 hk2 j hj s hs
@@ -170,37 +171,28 @@ theorem next_sender_loop_spec
       rw [Udp.next_sender_loop]
       simp only [hlt, ↓reduceIte, ho, bind_ok, hs1, ha1]
       rw [hnx, hr]
-    · by_cases hlen : s.tx.len > 0#usize
-      · have hne : s.tx.len ≠ 0#usize := by
-          intro e; have : 0 < s.tx.len.val := hlen; rw [e] at this; simp at this
-        refine ⟨some at', ?_, ?_⟩
+    · by_cases hlen : s.tx.len > s.waiting
+      · refine ⟨some at', ?_, ?_⟩
         · rw [Udp.next_sender_loop]
           simp only [hlt, ↓reduceIte, ho, bind_ok, hlen]
-        · exact { below := hatlt, queued := ⟨s, ho, hne⟩ }
-      · have hlenv : s.tx.len.val = 0 := by
-          have : ¬ (0 < s.tx.len.val) := hlen
-          omega
-        refine ⟨r, ?_, rest (fun s' hs' => ?_)⟩
+        · exact { below := hatlt, queued := ⟨s, ho, hlen⟩ }
+      · refine ⟨r, ?_, rest (fun s' hs' => ?_)⟩
         · rw [Udp.next_sender_loop]
           simp only [hlt, ↓reduceIte, ho, bind_ok, hlen, hs1, ha1]
           rw [hnx, hr]
         · rw [ho, Result.ok.injEq, Option.some.injEq] at hs'
           subst hs'
-          apply UScalar.eq_of_val_eq
-          rw [hlenv]
-          rfl
+          scalar_tac
 
-/-- `next_sender` answers a row with a queued datagram, or none when every send
-queue is empty. -/
+/-- `next_sender` answers a row with a queued datagram that does not wait, or
+none when every queued datagram waits. -/
 theorem next_sender_spec (s : Udp X M P R AD) (n : Usize)
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
     (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o) :
     ∃ r, Udp.next_sender mem s = ok r ∧
       match r with
       | some j => QueuedAt mem s.rows n j
-      | none => ∀ (i : Usize) sock, i.val < n.val →
-          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
-          sock.tx.len = 0#usize := by
+      | none => AllWait mem s.rows n := by
   set a0 : Usize := if s.turn < n then s.turn else 0#usize with ha0
   obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) mem s.rows n a0.val hrow n.val a0 0#usize
     (by simp) (by simp) (fun h => by
@@ -220,11 +212,11 @@ theorem next_sender_spec (s : Udp X M P R AD) (n : Usize)
       exact hm k (by simp) hk i hkv.symm sock hsi
     · exact hm
 
-/-- The one row is chosen when it has a queued datagram. -/
+/-- The one row is chosen when it has a queued datagram that does not wait. -/
 theorem next_sender_single {s : Udp X M P R AD} {sock : Socket M P}
     (single : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok 1#usize)
     (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows 0#usize = ok (some sock))
-    (queued : sock.tx.len ≠ 0#usize) : Udp.next_sender mem s = ok (some 0#usize) := by
+    (queued : sock.waiting < sock.tx.len) : Udp.next_sender mem s = ok (some 0#usize) := by
   have start : (if s.turn < 1#usize then ok s.turn else ok 0#usize) = ok 0#usize := by
     split
     · congr 1
@@ -233,13 +225,7 @@ theorem next_sender_single {s : Udp X M P R AD} {sock : Socket M P}
   unfold Udp.next_sender
   simp only [single, bind_ok, start]
   rw [Udp.next_sender_loop, ite_eq_left (show (0#usize) < 1#usize by decide)]
-  simp only [row, bind_ok, ite_eq_left (show sock.tx.len > 0#usize by scalar_tac)]
-
-/-- `next_sender` reads the rows and the turn alone. -/
-theorem next_sender_congr {s u : Udp X M P R AD} (rows : u.rows = s.rows) (turn : u.turn = s.turn) :
-    Udp.next_sender mem u = Udp.next_sender mem s := by
-  unfold Udp.next_sender
-  rw [rows, turn]
+  simp only [row, bind_ok, ite_eq_left (show sock.tx.len > sock.waiting from queued)]
 
 /-- A send queue's integrity: its positions lie in its entries, and every
 queued entry lies inside its octets. -/
@@ -249,66 +235,6 @@ def TxInv
     q.len.val ≤ met.length ∧ (q.len.val ≠ 0 → q.start.val < met.length) ∧
     ∀ k, k < q.len.val → ∀ m ∈ met.val[(q.start.val + k) % met.length]?,
       m.offset.val + m.len.val ≤ pay.length ∧ ∃ sp sc t hl df, m.entry = .Outbound sp sc t hl df
-
-/-- What `pop` leaves of a send queue: the same entries and octets, one
-datagram fewer, still `TxInv`, the start one slot on. -/
-structure PopOut (q q' : Queue M P) : Prop where
-  /-- The call. -/
-  call : Queue.pop refM mutM refP mutP q = ok q'
-  /-- The entries are the same. -/
-  metas : q'.meta = q.meta
-  /-- The octets are the same. -/
-  payload : q'.payload = q.payload
-  /-- One datagram fewer. -/
-  len : q'.len.val + 1 = q.len.val
-  /-- The queue keeps its integrity. -/
-  inv : TxInv refM refP q'
-  /-- The start moves one slot on. -/
-  start : q'.len.val ≠ 0 → ∀ met', refM.as_ref q.meta = ok met' →
-    q'.start.val = (q.start.val + 1) % met'.length
-
-theorem pop_spec2
-    (hM : Lawful refM mutM) (hP : Lawful refP mutP)
-    (q : Queue M P) (hinv : TxInv refM refP q) (hne : q.len ≠ 0#usize) :
-    ∃ q', PopOut refM mutM refP mutP q q' := by
-  obtain ⟨met, hm⟩ := lawful_ref hM q.meta
-  obtain ⟨pay, hp⟩ := lawful_ref hP q.payload
-  have hlen : 1 ≤ q.len.val := by
-    have : q.len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq (by simpa using e))
-    omega
-  obtain ⟨hl, hs, hk⟩ := hinv met pay hm hp
-  have hst := hs (by omega)
-  obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.start) (y := 1#usize) (by
-    have := met.property; scalar_tac))
-  obtain ⟨i1, hi1, hi1v⟩ := wrap_slot_spec i (Slice.len met)
-    (by rw [slice_len_val]; omega)
-  obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.sub_spec (x := q.len) (y := 1#usize) (by scalar_tac))
-  have one : (1#usize).val = 1 := rfl
-  rw [one] at hiv hi2v
-  rw [slice_len_val] at hi1v
-  by_cases h0 : i2 = 0#usize
-  · refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize },
-      { call := (UdpQueue.pop_effect refM mutM refP mutP _ _).mpr (.last hne hi2 h0), metas := rfl, payload := rfl, len := by simp only; omega,
-        inv := ?_, start := ?_ }⟩
-    · intro met' pay' hm' hp'
-      have : i2.val = 0 := by rw [h0]; rfl
-      refine ⟨by simp only; omega, fun h => absurd this h, fun k hk' => by simp only at hk'; omega⟩
-    · intro h; exfalso; apply h; show i2.val = 0; rw [h0]; rfl
-  · have hi2n : i2.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by simpa using e))
-    refine ⟨{ q with start := i1, len := i2 }, {
-      call := (UdpQueue.pop_effect refM mutM refP mutP _ _).mpr (.next hne hi2 h0 hm hi hi1),
-      metas := rfl, payload := rfl, len := by simp only; omega, inv := ?_, start := fun _ met' hm' => by
-        rw [hm, Result.ok.injEq] at hm'; subst hm'; simp only; rw [hi1v, hiv] }⟩
-    intro met' pay' hm' hp'
-    rw [hm, Result.ok.injEq] at hm'
-    rw [hp, Result.ok.injEq] at hp'
-    subst hm' hp'
-    refine ⟨by simp only; omega, fun _ => by simp only; rw [hi1v]; exact Nat.mod_lt _ (by omega),
-      fun k hk' m hmm => ?_⟩
-    simp only at hk' hmm
-    apply hk (k + 1) (by omega) m
-    rw [hi1v, hiv, Nat.mod_add_mod, Nat.add_assoc, Nat.add_comm 1 k] at hmm
-    exact hmm
 
 /-- Row `i` of `t` is `o` for `row`, and `o` with the write-back `back` for
 `row_mut`. -/
@@ -348,65 +274,6 @@ theorem RowsLaw.of_chain
     RowsLaw rowsI where
   agree t i := let ⟨o, back, h1, h2⟩ := h.1 t i; ⟨o, back, { row := h1, row_mut := h2 }⟩
   write t i s back hm s' := let ⟨h1, h2⟩ := h.2 t i s back hm s'; { count := h1, rows := h2 }
-
-/-- How many datagrams a row's send queue holds. -/
-noncomputable def rowLen {M P : Type} (r : Result (Option (Socket M P))) : Nat :=
-  open Classical in
-  if h : ∃ s, r = ok (some s) then (Classical.choose h).tx.len.val else 0
-
-theorem rowLen_some {M P : Type} (s : Socket M P) : rowLen (ok (some s)) = s.tx.len.val := by
-  have h : ∃ s', (ok (some s) : Result (Option (Socket M P))) = ok (some s') := ⟨s, rfl⟩
-  unfold rowLen
-  rw [dite_eq_left_of_eq_true (eq_true h)]
-  have := Classical.choose_spec h
-  rw [Result.ok.injEq, Option.some.injEq] at this
-  rw [← this]
-
-/-- The queued datagrams of the rows below `n`, counted. -/
-noncomputable def txl (t : R)
-    (j : Nat) : Nat :=
-  if h : j < 2 ^ UScalarTy.Usize.numBits then rowLen (rowsI.row t (UScalar.ofNatCore j h)) else 0
-
-noncomputable def total (t : R)
-    (n : Nat) : Nat :=
-  ∑ j ∈ Finset.range n, txl rowsI t j
-
-theorem ofNatCore_self (i : Usize) (h : i.val < 2 ^ UScalarTy.Usize.numBits) :
-    UScalar.ofNatCore i.val h = i := UScalar.eq_of_val_eq (UScalar.ofNatCore_val_eq h)
-
-theorem total_drop
-    (hlaw : RowsLaw rowsI) (t : R) (i : Usize) (s : Socket M P) (back : Option (Socket M P) → R)
-    (hrm : rowsI.row_mut t i = ok (some s, back)) (s' : Socket M P)
-    (hl : s'.tx.len.val + 1 = s.tx.len.val) (n : Nat) (hi : i.val < n) :
-    total rowsI (back (some s')) n + 1 = total rowsI t n := by
-  have hwrit := hlaw.write t i s back hrm s'
-  have hback := hwrit.rows
-  obtain ⟨o, back', hrowAt⟩ := hlaw.agree t i
-  have hr := hrowAt.row
-  have hrm' := hrowAt.row_mut
-  rw [hrm, Result.ok.injEq, Prod.mk.injEq] at hrm'
-  obtain ⟨rfl, -⟩ := hrm'
-  have hmem : i.val ∈ Finset.range n := Finset.mem_range.2 hi
-  unfold total
-  rw [← Finset.add_sum_erase _ _ hmem, ← Finset.add_sum_erase _ _ hmem]
-  have hb : i.val < 2 ^ UScalarTy.Usize.numBits := by have := i.hBounds; scalar_tac
-  have e1 : txl rowsI (back (some s')) i.val = s'.tx.len.val := by
-    simp only [txl, hb, ↓reduceDIte, ofNatCore_self, hback, ↓reduceIte, rowLen_some]
-  have e2 : txl rowsI t i.val = s.tx.len.val := by
-    simp only [txl, hb, ↓reduceDIte, ofNatCore_self, hr, rowLen_some]
-  have e3 : ∑ j ∈ (Finset.range n).erase i.val, txl rowsI (back (some s')) j =
-      ∑ j ∈ (Finset.range n).erase i.val, txl rowsI t j := by
-    apply Finset.sum_congr rfl
-    intro j hj
-    have hji : j ≠ i.val := Finset.ne_of_mem_erase hj
-    unfold txl
-    split
-    · rename_i hjb
-      have : UScalar.ofNatCore j hjb ≠ i := fun e => hji (by rw [← e, UScalar.ofNatCore_val_eq])
-      rw [hback]; simp only [this, ↓reduceIte]
-    · rfl
-  rw [e1, e2, e3]
-  omega
 
 theorem from_to_u32 (x : U32) : core.num.U32.from_be_bytes (core.num.U32.to_be_bytes x) = x := by
   apply UScalar.eq_of_val_eq

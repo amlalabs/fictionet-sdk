@@ -17,11 +17,9 @@ import StackProofs.Effect.Tx.PrepareTcpEth
 import StackProofs.Effect.Tx.SendTcpEth
 import FictionetStack.Groups.iface_egress_InterfaceOf_send_tcp_eth
 
-/-! # Typed TCP turn steps against the four-layer join
+/-! # The steps of a TCP turn
 
-Matches `send_tcp_ip`, `send_tcp_eth`, `tcp_step`, `TcpSockets.egress_done`,
-`Tcp.single_row_idle_wake`, and finite `tcp_turn` runs to `ifacePrepare` and
-`ifaceEmit` through `PollRelation.Related` and `Related.frame`. -/
+`TcpTurnRun` lists the `tcp_step`s of a `tcp_turn`. The loop returns just where there is such a run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_link

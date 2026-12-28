@@ -19,7 +19,7 @@ theorem socket_bind_any {other bound : Socket M P} (s : Socket M P)
     {req : fictionet_interface_datagrams_with_ports.BindRequest}
     {outcome : fictionet_interface_datagrams_with_ports.BindOutcome}
     (run : Socket.bind refM mutM refP mutP other req = ok (outcome, bound)) :
-    ∃ s', Socket.bind refM mutM refP mutP s req = ok (outcome, s') ∧ s'.tx = s.tx ∧ s'.wait_v6 = s.wait_v6 := by
+    ∃ s', Socket.bind refM mutM refP mutP s req = ok (outcome, s') ∧ s'.tx = s.tx ∧ s'.waiting = s.waiting := by
   by_cases zero : req.port = 0#u16
   · obtain ⟨_, s', here⟩ := socket_bind_ok refM mutM refP mutP s req
     obtain ⟨rfl, rfl⟩ := socket_bind_zero zero here

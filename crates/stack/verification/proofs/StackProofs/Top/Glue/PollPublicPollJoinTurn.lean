@@ -42,7 +42,7 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
     cases turn with
     | First => rw [(tcp_step_keeps_udp isIp p.driver p.tcp p.udp step).1]; exact at_.udp.carrier.table
     | Second =>
-      obtain ⟨facade, rows⟩ := udp_step_rows p.storage.udpLayer.rows ⟨_, at_.udp.carrier.table.rowCount⟩
+      obtain ⟨facade, rows⟩ := udp_step_rows p.storage.udpLayer.rows
         (fun _ request header run => at_.header_bound spec request header run) step
       exact at_.udp.carrier.table.drained (congrArg (·.udp) facade) rows
   have rooms : UdpRoomsMade p.udp after.sockets.udp := by

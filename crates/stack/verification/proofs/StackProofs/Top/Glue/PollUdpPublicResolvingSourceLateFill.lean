@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeQueue
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeState
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceLateFilled
 
 /-! # The octets a caller writes between `send_room` and `send_written`

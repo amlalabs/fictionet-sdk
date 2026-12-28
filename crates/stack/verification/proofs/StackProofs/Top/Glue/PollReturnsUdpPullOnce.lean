@@ -35,7 +35,7 @@ theorem udp_pull_once_returns {UE : Type} {udp : sockets.UdpMemory UM UE U P Row
       UdpPulledOnce udp.fictionet_layer_udpmemoryMemoryInst n now us.udp had next.udp ∧
       (had = false → FirstsOutbound udp.fictionet_layer_udpmemoryMemoryInst next.udp →
         UdpSettled udp.fictionet_layer_udpmemoryMemoryInst now next.udp) := by
-  obtain ⟨p, out, pull, afterReads, most, ends⟩ := udp_pull_work storage.metas storage.rows table now
+  obtain ⟨p, out, pull, afterReads, most, ends⟩ := udp_pull_work storage.metas storage.payload storage.rows table now
   obtain ⟨next, once, after⟩ := pull_once_of_pull entries us pull
   refine ⟨pullAnswers p, next, once, ?_, fun quiet firsts => ?_⟩
   · rw [after.udp_eq]

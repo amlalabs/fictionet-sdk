@@ -21,16 +21,16 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
-/-- Where the datagram `hd` that `prepare` gave comes from: `m`, the first
-entry of the chosen row's send queue. Its source is `m`'s own. Either `own`
+/-- Where the datagram `hd` that `prepare` gave comes from: `m`, the
+oldest datagram of the chosen row's send queue that does not wait. Its source is `m`'s own. Either `own`
 answers yes for it on the layer's copy of the addresses, and it is one of the
 host's there; or it is the IPv4 zero address, sent while the host acquires its
 address. -/
 structure SentFrom (c : Cfg) (s : Udp X M P R AD) (hd : fictionet_core.layer.Header Rd) (m : Meta) : Prop where
-  /-- `m` is first in the chosen row's send queue. -/
-  front : ∃ sock rest met pay, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows s.chosen = ok (some sock) ∧
+  /-- `m` is the first after those that wait in the chosen row's send queue. -/
+  next : ∃ sock es met pay, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows s.chosen = ok (some sock) ∧
     View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx
-      (m :: rest) met pay
+      es met pay ∧ es[sock.waiting.val]? = some m
   /-- The source is the entry's. -/
   source : hd.requested.source = m.local
   /-- So is the destination. -/
@@ -57,6 +57,7 @@ structure WrittenAs (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : Lis
 that copy allows, and what is written is a send the RFC allows. -/
 theorem send_from_own_copy
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD}
     {q : Udp.Host.Run} {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n)
     (facts : Udp.Host.Facts) (configured : facts.sendFacts = sendFactsOf c) (now : U64) :
@@ -64,31 +65,15 @@ theorem send_from_own_copy
       Sim mem c s1 q ups n ∧
       ∀ hd, o = some hd → ∃ m, SentFrom mem c s1 hd m ∧
         ∀ (later : U64) (out : Slice U8), out.length = hd.len.val → WrittenAs mem c s1 q ups n hd m later out := by
-  obtain ⟨o, s1, prepared⟩ := prepare_sim mem hM hRows hs now
+  obtain ⟨o, s1, prepared⟩ := prepare_sim mem hM hP hRows hs now
   refine ⟨o, s1, prepared.prepare, prepared.sim, fun hd given => ?_⟩
   have sim := prepared.sim
   have ready := (prepared.ready hd given).2
-  obtain ⟨-, at_, sock, met, pay, m, rest, source, initializing, chosen, below, row, view, -, length, request,
+  obtain ⟨-, at_, sock, es, met, pay, m, source, initializing, chosen, below, row, view, place, -, -, request,
     -, kind⟩ := id ready
-  obtain ⟨g, rows, -, -⟩ := sim.rows
-  obtain ⟨es, met', pay', queue⟩ := (rows at_ sock below row).tx
-  -- the first entry of the row, read through the state's own view of it
-  have entry : es.head? = some m := by
-    have metas : met = met' := Library.ok_inj (view.hmeta.symm.trans queue.view.hmeta)
-    subst metas
-    have count : es.length = (m :: rest).length := by rw [← queue.view.len, view.len]
-    cases es with
-    | nil => simp at count
-    | cons first tail =>
-      have a := view.slots 0 (by simp)
-      have b := queue.view.slots 0 (by simp)
-      rw [a] at b
-      simpa using b.symm
-  obtain ⟨tail, rfl⟩ : ∃ tail, es = m :: tail := by
-    cases es with
-    | nil => simp at entry
-    | cons first tail => exact ⟨tail, by simpa using entry⟩
-  obtain ⟨taken, -, queued, -, -⟩ := List.forall₂_cons_left_iff.1 queue.sends
+  obtain ⟨_, rows⟩ := sim.rows
+  obtain ⟨taken, next⟩ := next_send_at below row view place rows
+  have queued := next.send
   obtain ⟨A, read⟩ := sendOf_source
     (sendFactsOf c q.host.ports q.host.bootstrap taken.req) rfl (rep := taken.source) (ended := taken.ended) queued
   obtain ⟨parts, outbound⟩ := queued.outbound
@@ -117,17 +102,17 @@ theorem send_from_own_copy
         · rw [checked.not_init] at h; cases h
       obtain ⟨b, answer, iff⟩ := own_spec (X := X) mem sim.config.cfg_ok sim.config.source4 sim.config.source6
         sim.config.addresses m.local
-      exact { front := ⟨sock, rest, met, pay, by rw [chosen]; exact row, view⟩,
+      exact { next := ⟨sock, es, met, pay, by rw [chosen]; exact row, view, place⟩,
               source := asked.1.trans itself, destination := asked.2.1,
               admitted := Or.inl ⟨asked.2.2.trans plain, by rw [answer, iff.2 held], held⟩ }
     · have mode : c.boot = .Acquiring := Library.ok_inj (sim.boot.mode.symm.trans acquiring)
-      exact { front := ⟨sock, rest, met, pay, by rw [chosen]; exact row, view⟩,
+      exact { next := ⟨sock, es, met, pay, by rw [chosen]; exact row, view, place⟩,
               source := asked.1.trans own, destination := asked.2.1,
               admitted := Or.inr ⟨asked.2.2.trans init, boot, mode⟩ }
   refine ⟨m, from_, fun later out fits => ?_⟩
   obtain ⟨g', view'⟩ := sim.rows
-  obtain ⟨s', out', result⟩ := emit_sim_from_rows mem hRows sim ready view' later out fits facts configured
-  obtain ⟨req, reported, packet, q', step, -⟩ := result.after
+  obtain ⟨s', out', result⟩ := emit_sim_from_rows mem hM hP hRows sim ready view' later out fits facts configured
+  obtain ⟨req, reported, packet, _, _, _, q', step, -⟩ := result.after
   have allowed := (Udp.Host.runStep_send_iff.1 step.step).step.1
   have down : UnitSend hd.requested out'.val packet := by
     have := step.down

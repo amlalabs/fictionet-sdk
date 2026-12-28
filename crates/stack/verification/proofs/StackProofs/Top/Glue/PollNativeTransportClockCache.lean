@@ -138,8 +138,6 @@ theorem ip_want_keeps_cache_fields
     · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-! ## Section 3: Exact read sites and clock freshness for all 4 prepares -/
-
 /-! ## Section 4: Complete `tcp_step` and `udp_step` theorems (all 4 `Went` outcomes) -/
 
 #print axioms IpPollClockReady.of_lower_drain_run_true

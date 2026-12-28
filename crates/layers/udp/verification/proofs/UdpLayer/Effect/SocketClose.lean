@@ -20,7 +20,7 @@ def closed (s : Socket M P) : Socket M P :=
 section
 variable (s : Socket M P)
 @[simp] theorem closed_port : (closed s).port = 0#u16 := rfl
-@[simp] theorem closed_deferred : (closed s).deferred = s.deferred := rfl
+@[simp] theorem closed_waiting : (closed s).waiting = s.waiting := rfl
 @[simp] theorem closed_address : (closed s).address = none := rfl
 @[simp] theorem closed_checked4 : (closed s).checked4 = .Unchecked := rfl
 @[simp] theorem closed_checked6 : (closed s).checked6 = .Unchecked := rfl

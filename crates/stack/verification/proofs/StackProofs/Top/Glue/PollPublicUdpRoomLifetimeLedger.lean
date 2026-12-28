@@ -62,6 +62,6 @@ theorem NativeUdpRoomCall.given (storage : UdpStorageLaws (memOf udp)) (entriesL
           omega
         exact ⟨slot, { row with tx := tx }, ⟨to_, place, len⟩,
           ⟨⟨⟨_, entries.selects selected rfl, rfl⟩, count, size, rows.wrote, ⟨pay', view'.hpay, fits, inside⟩⟩,
-          (udpSplitEnds_source (udpSendEnds_taken found)).1, tx, es, met, pay', view', now, .refl _⟩, now⟩
+          (udpSplitEnds_source (udpSendEnds_taken found)).1, .of_place view' now⟩, now⟩
 
 end StackGlue.Poll

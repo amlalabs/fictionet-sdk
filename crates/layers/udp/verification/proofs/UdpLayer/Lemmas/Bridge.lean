@@ -1,3 +1,4 @@
+import UdpLayer.Top.MatchedLists
 import UdpLayer.Lemmas.Sim.Prepare
 import UdpLayer.Lemmas.Sim.Rel
 import UdpLayer.Lemmas.Rfc.Find
@@ -218,14 +219,6 @@ theorem udpReading_down_iff (d : Item Rd Rf) (o : Udp.Host.ToIp) :
     cases o with
     | portUnreachable a => simp only [Udp.Host.udpReading, downRel, udpArrivalOf_eq]
     | _ => simp [Udp.Host.udpReading, downRel]
-
-theorem forall₂_append {α β : Type} {R : α → β → Prop}
-    {a1 a2 : List α} {b1 b2 : List β}
-    (h1 : List.Forall₂ R a1 b1) (h2 : List.Forall₂ R a2 b2) :
-    List.Forall₂ R (a1 ++ a2) (b1 ++ b2) := by
-  induction h1 with
-  | nil => exact h2
-  | cons hab _ ih => exact .cons hab ih
 
 /-- Extend the same call history for the ordinary and resolution-aware UDP readings. -/
 theorem extend_kept {E B U W D : Type} {r : Rfc E B U W D}

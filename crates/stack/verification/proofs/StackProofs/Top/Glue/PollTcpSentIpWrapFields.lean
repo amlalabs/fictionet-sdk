@@ -1,9 +1,11 @@
-import StackProofs.Top.Glue.PollEntryPrefix
+import StackProofs.Top.Glue.PollEntryPrefixArrive
+import StackProofs.Top.Glue.PollEntryMedium
 import StackProofs.Top.Glue.PollCachedGuardsCore
-import StackProofs.Top.Glue.PollUdpUnblocked
-import UdpLayer.Effect.ResolutionFailure
 import IpLayer.Top.LaterClock
 import IpLayer.Effect.Host.CacheHop4
+import FictionetStack
+import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_failed_v6_loop
+import Library
 
 /-! Unconditional same-tick IP quiet-prepare transfer across `Ip.wrap` and
 native TCP `.Sent` steps on both bare-IP and Ethernet media.
@@ -15,15 +17,7 @@ Provides:
   classification of `Ip.wrap` across all four address-family pairs, `Df.Set` /
   `Df.Clear`, `Host.cache_hop4`, `Identifications.take`, `Host.set_now`, and
   `wrap6`.
-- `tcp_step_sent_ip_step`, `tcp_step_full_ip_state_eq`, `tcp_step_sent_ip_fields_preserved`:
-  exact IP state transitions of `InterfaceOf.tcp_step` returning `.Sent` / `.Full`
-  on both `isIp = true` and `isIp = false`.
-- `ip_wrap_keeps_ipPrepareQuietAt`, `ip_wrap_keeps_prepare_none`,
-  `tcp_step_sent_keeps_ipPrepareQuietAt`, `tcp_step_sent_keeps_ip_prepare_none`:
-  unconditional transfer of both `IpPrepareQuietAt` and direct raw
-  `(ipLayer R MB).prepare ip tick = ok (none, ip)` across `Ip.wrap` and native
-  TCP `.Sent` (covering static routes, deferred/retry-waiting ICMP heads,
-  PMTU4/6, and reassembly tables with zero extra premises). -/
+-/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackDriven.Prepare (ipLayer)

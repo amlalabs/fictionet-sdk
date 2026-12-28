@@ -31,8 +31,7 @@ structure SizesHeld (s : Settings) (state : p.State) : Prop where
   udpCap : s.udpStart.cap = s.udp.payload_bytes.val
 
 theorem SizesHeld.start {start : PublicNetStart p before} (made : MadeAsRun o start s) : SizesHeld s before := by
-  obtain ⟨_, _, _, _, _, new, -⟩ :=
-    initial_socket_set_udp_history p.storage.udpLayer.rows p.storage.udpEntries start.udpNew start.socketsNew
+  have new := UdpLayerTop.udp_new_made _ _ _ _ _ start.udpNew
   obtain ⟨receive, send⟩ := start.tcp_sizes
   obtain ⟨entries, octets⟩ := start.udp_sizes
   rw [← made.asked.tcp] at receive send

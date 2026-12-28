@@ -1,6 +1,7 @@
 import UdpLayer.Effect.Source4Of
 import UdpLayer.Lemmas.Queue
 import UdpLayer.Inv.Sim
+import UdpLayer.Top.EachRow
 
 /-! # `Udp::check_sources`
 
@@ -131,6 +132,34 @@ theorem check_sources_keeps_too_big {s s' : Udp X M P R AD} (run : Udp.check_sou
   iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   rfl
+
+/-- Every run of `check_sources` checks the sources of each socket. -/
+theorem check_sources_each (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {E : Socket M P → Socket M P → Prop}
+    (same_ : ∀ sock, E sock sock) (joins : ∀ {x y z}, E x y → E y z → E x z)
+    (edit : ∀ {old new : Socket M P} {s4 s6 ad}, Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+      mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst old s4 s6 ad = ok new → E old new)
+    {s s' : Udp X M P R AD} (run : Udp.check_sources mem s = ok s') :
+    ∃ rows source4, s' = { s with rows, source4 } ∧ EachRow mem E s.rows rows := by
+  unfold Udp.check_sources at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨n, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨rows, checks, run⟩ := Library.bind_ok_inv run
+  refine ⟨rows, _, (Library.ok_inj run).symm, .of_loop same_ joins (n := n)
+    (loop := fun table at_ => Udp.check_sources_loop mem table _ s.source6 s.addresses n at_)
+    (fun table at_ stop => ?_) (fun table at_ after inside run => ?_) _ _ _ _ rfl checks⟩
+  · rw [Udp.check_sources_loop, ite_eq_right stop]
+  · rw [Udp.check_sources_loop, ite_eq_left inside] at run
+    obtain ⟨⟨slot, back⟩, row, run⟩ := Library.bind_ok_inv run
+    obtain ⟨mid, wrote, run⟩ := Library.bind_ok_inv run
+    obtain ⟨next, advance, run⟩ := Library.bind_ok_inv run
+    refine ⟨mid, next, ?_, advance, run⟩
+    cases slot with
+    | none => cases Library.ok_inj wrote; exact .write laws same_ row .none
+    | some old =>
+      obtain ⟨_, check, wrote⟩ := Library.bind_ok_inv wrote
+      cases Library.ok_inj wrote
+      exact .write laws same_ row (.some (edit check))
 
 #print axioms udp_check_sources
 

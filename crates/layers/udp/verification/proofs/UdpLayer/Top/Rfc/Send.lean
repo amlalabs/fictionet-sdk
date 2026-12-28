@@ -197,7 +197,8 @@ theorem send_rfc_core
     (hM : lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst) (hRows : rowsLaw mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (hn : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n) (hse : self.send_error = none)
     (hdef : self.deferred_at = core.num.U64.MAX)
-    (hq : ∀ i s, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok (some s) → txInv mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s.tx)
+    (hq : ∀ i s, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok (some s) →
+      s.waiting = 0#usize ∧ txInv mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s.tx)
     (haddrs : ∃ v4 v6, SendAddrs mem b self n v4 v6) :
     ∃ o self1, SendCoreOut mem b self now n o self1 := by
   -- The notations' matches are elaborated in this file: their lemmas, restated here.
@@ -253,7 +254,8 @@ theorem send_rfc_core
     obtain ⟨pay, -, hpay, -, -⟩ := hP s.tx.payload
     have hne' : s.tx.len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq (by simpa using e))
     have hs0 : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows at' = ok (some s) := by rwa [hrows1] at hs
-    obtain ⟨-, hst, hk⟩ := hq at' s hatn hs0 met pay hmet hpay
+    obtain ⟨noneWaits, hti⟩ := hq at' s hatn hs0
+    obtain ⟨-, hst, hk⟩ := hti met pay hmet hpay
     have hst' := hst hne'
     have hmeq : m = met.val[s.tx.start.val]'hst' := by
       rw [List.getElem?_eq_getElem hst', Option.some.injEq] at hmm; exact hmm.symm
@@ -286,8 +288,8 @@ theorem send_rfc_core
       simp only [List.length_take, List.length_drop]
       have : m.offset.val + m.len.val ≤ pay.val.length := hfit
       omega
-    have hfront := front_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx met hmet hne hst'
-    rw [← hmeq] at hfront
+    have hfront := at_zero_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx met hmet hne hst'
+    rw [← hmeq, ← noneWaits] at hfront
     -- The source IP is given, its facts, and the source `emit` writes.
     obtain ⟨src, init, hrq, hsrcIs, hemitLocal, ⟨AA, hA⟩, hgoal⟩ :
         ∃ src init, rq = (fictionet_interface_datagrams.IpSend.mk src m.remote PROTOCOL tos hl df
@@ -420,11 +422,8 @@ theorem send_rfc_core
       rw [hs, Result.ok.injEq] at hrow'
       subst hrow'
       have hout' : out.length = 8 + m.len.val := by rw [hout]; exact ihv
-      have hfit' : (met.val[s.tx.start.val]'hst').offset.val +
-          (met.val[s.tx.start.val]'hst').len.val ≤ pay.length := by rw [← hmeq]; exact hfit
-      obtain ⟨d, hd, hdv⟩ := front_data_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx met pay hmet hpay hne hst'
-        hfit' (by rw [← hmeq]; simp [UdpQueue.options_eq, UdpQueue.optionsOf, hent])
-      rw [← hmeq] at hdv
+      obtain ⟨d, hd, hdv⟩ := data_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx pay m hpay hfit
+        (by simp [UdpQueue.options_eq, UdpQueue.optionsOf, hent])
       have hdl : d.length = m.len.val := by
         show d.val.length = _; rw [hdv]; exact hdatalen
       obtain ⟨q', hq'⟩ := pop_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx met hmet hne hst'
@@ -440,13 +439,14 @@ theorem send_rfc_core
           (UdpLayerSim.first_effect _ _ _ _).mpr (.socket hs hfront)
         exact UdpLayerSim.first_boots_of _ hfirst hbb
       obtain ⟨out2, hemit, hout_lay, henc⟩ := UdpLayerSim.emit_spec { mem with BOOTSTRAP := ok b } (A := AA)
-        { chosen := hch, slot := hrm, nonempty := hne, front := hfront, entry := ⟨_, _, _, _, hent⟩
+        { chosen := hch, slot := hrm, next := hfront, entry := ⟨_, _, _, _, hent⟩
           sourced := by
             rcases hemitLocal with ⟨normal, localAddress⟩ | ⟨bootstrap, localAddress⟩
             · exact ⟨false, hfb false normal, localAddress⟩
             · exact ⟨true, hfb true bootstrap, congrArg ok localAddress.symm⟩
           addresses := hA, octets := hd, sized := hdl, total := hi, length_eq := ihv
-          fits := by omega, popped := hq', next := ht1 } now hout
+          fits := by omega, after := ht1
+          dropped := by rw [noneWaits]; exact (UdpQueue.remove_oldest _ _ _ _ s.tx hne).trans hq' } now hout
       rw [hdv] at hout_lay henc
       exact ⟨_, out2, hemit, hout_lay, henc⟩
 

@@ -51,17 +51,16 @@ theorem PublicSourceBody.checked {mem : memory.Memory UM U P Rows Addr}
     (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg}
     {s o s' : UdpState} {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     {a : UdpEffect.AddressLists}
     (installed : o = { s with source4 := o.source4, source6 := o.source6, addresses := o.addresses })
-    (b : PublicSourceBody mem c o q ups n tagged entries lookups refusal)
+    (b : PublicSourceBody mem c o q ups n tagged entries refusal)
     (reads : UdpEffect.ReadsAs mem.AddressListInst s.addresses a)
     (hOk : CfgOk { c with s4 := UdpEffect.source4Of s.source4 a, s6 := s.source6, addrs := a })
     (table : UdpTableChecked mem a s s') :
     PublicSourceBody mem
       { c with s4 := UdpEffect.source4Of s.source4 a, s6 := s.source6, addrs := a } s' q ups n tagged
-      (entries.map (·.rechecked (UdpEffect.source4Of s.source4 a) s.source6 a)) lookups refusal := by
+      (entries.map (·.rechecked (UdpEffect.source4Of s.source4 a) s.source6 a)) refusal := by
   have hRows : o.rows = s.rows := by rw [installed]
   have hErr : o.send_error = s.send_error := by rw [installed]
   have hErrAt : o.send_error_at = s.send_error_at := by rw [installed]
@@ -98,15 +97,12 @@ theorem PublicSourceBody.checked {mem : memory.Memory UM U P Rows Addr}
       ordered := ?_
       queuedPhase := fun t ht => ?_
       present := fun t ht => ?_
-      heads := fun i sock' hi hRow hLen => ?_
       emptyRow := fun i hi hRow => b.emptyRow i hi (hRows.symm ▸ table.back_empty law hRow)
       fifo := fun i sock' hi hRow => ?_
-      tailsReady := fun i p hp => b.tailsReady i p (by rwa [publicSourceAt_rechecked] at hp)
       tagPresent := fun e he => ⟨(b.tagPresent e he).1, live (b.tagPresent e he).2⟩
-      emptyReady := fun i sock' hi hRow hLen => ?_
-      lookupHead := fun i some_ => by
-        obtain ⟨e, he, at_, pos, v6⟩ := b.lookupHead i some_
-        exact ⟨_, List.mem_map_of_mem he, by simpa using at_, by simpa using pos, by simpa using v6⟩ }
+      waits := fun e he some_ => by
+        obtain ⟨o, ho, rfl⟩ := List.mem_map.mp he
+        rw [PublicSourceEntry.rechecked_occ]; exact b.waits o ho (by simpa using some_) }
   · rw [fields]
     have old := b.config
     rw [installed] at old
@@ -142,11 +138,6 @@ theorem PublicSourceBody.checked {mem : memory.Memory UM U P Rows Addr}
   · obtain ⟨t0, ht0, rfl⟩ := List.mem_map.mp ht
     rw [PublicSourceEntry.rechecked_slot]; exact ⟨(b.present t0 ht0).1, live (b.present t0 ht0).2⟩
   · obtain ⟨sock, hRow0, hc⟩ := back hRow
-    have hWait : sock'.wait_v6 = sock.wait_v6 := by rw [hc.fields]
-    have hTx : sock'.tx.len = sock.tx.len := by rw [hc.fields]
-    rw [publicSourceAt_rechecked, hWait]
-    exact b.heads i sock hi (hRows.symm ▸ hRow0) (hTx ▸ hLen)
-  · obtain ⟨sock, hRow0, hc⟩ := back hRow
     obtain ⟨handle, rx, es, met, pay, tx⟩ := b.fifo i sock hi (hRows.symm ▸ hRow0)
     obtain ⟨es', met', view', checked⟩ := hc.entries es met pay tx.view
     refine ⟨?_, ?_, es', met', pay, .recheck (c := c) hOk rfl rfl b.queuedPhase tx view' checked⟩
@@ -154,10 +145,6 @@ theorem PublicSourceBody.checked {mem : memory.Memory UM U P Rows Addr}
     · obtain ⟨er, mr, pr, rx⟩ := RxQueue.socket rx (by rw [hc.fields]) hc.same.port hc.same.address
         hc.same.remote
       exact ⟨er, mr, pr, rx.view, rx.cap, rx.datagrams, rx.unbound, rx.held⟩
-  · obtain ⟨sock, hRow0, hc⟩ := back hRow
-    have hWait : sock'.wait_v6 = sock.wait_v6 := by rw [hc.fields]
-    have hTx : sock'.tx.len = sock.tx.len := by rw [hc.fields]
-    rw [hWait]; exact b.emptyReady i sock hi (hRows.symm ▸ hRow0) (hTx ▸ hLen)
 
 end Check
 

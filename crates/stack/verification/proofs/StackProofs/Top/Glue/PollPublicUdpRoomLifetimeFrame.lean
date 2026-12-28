@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeUpper
-import StackProofs.Top.Glue.PollPublicUdpSplitSendOthers
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOccupancyWrite
 
 /-! # What keeps a UDP room, and what keeps a handle without one
@@ -10,6 +9,7 @@ entry and at most its row. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage StackEffect.StorageSliceVec
+open UdpLayerTop
 
 set_option autoImplicit false
 
@@ -44,13 +44,6 @@ structure UdpTableSteady (udp : sockets.UdpMemory UM UE U P Rows Addr) (before a
   some_ : ∀ i row, (rowsOf udp).row before.udp.rows i = ok (some row) →
     ∃ next, (rowsOf udp).row after.udp.rows i = ok (some next) ∧ UdpRowSteady (memOf udp) row next
   none_ : ∀ i, (rowsOf udp).row before.udp.rows i = ok none → (rowsOf udp).row after.udp.rows i = ok none
-
-theorem UdpTxAged.payload {mem : memory.Memory UM U P Rows Addr} {q q' : Queue U P} (aged : UdpTxAged mem q q') :
-    q'.payload = q.payload := by
-  induction aged with
-  | refl => rfl
-  | popped _ ran ih => exact (udpQueue_pop_payload ran).trans ih
-  | reread _ read ih => rw [read.queue]; exact ih
 
 theorem UdpEntryAged.steady {before after : sockets.UdpEntry} (aged : UdpEntryAged before after) :
     UdpEntrySteady before after := by
@@ -116,7 +109,7 @@ theorem UdpTableSteady.selects {before after : UdpSocks} (steady : UdpTableStead
   dsimp only at named ⊢
   rw [facts.1]; exact named
 
-theorem UdpTableSteady.live {before after : UdpSocks} (steady : UdpTableSteady udp before after)
+theorem UdpTableSteady.live (storage : UdpStorageLaws (memOf udp)) {before after : UdpSocks} (steady : UdpTableSteady udp before after)
     {handle : sockets.UdpHandle} {slot : Usize} {row : Socket U P} {pending : sockets.udp.Pending} {written : Slice U8}
     (live : UdpRoomLive udp before handle slot row pending written) :
     ∃ next, UdpRowAged (memOf udp) row next ∧ UdpRoomLive udp after handle slot next pending written := by
@@ -124,11 +117,12 @@ theorem UdpTableSteady.live {before after : UdpSocks} (steady : UdpTableSteady u
   obtain ⟨entry', selected', same_⟩ := steady.selects selected
   obtain ⟨next, read, aged⟩ := steady.some_ slot row live.stands.read
   obtain ⟨port, address, remote⟩ := aged.bound live.bound
-  obtain ⟨q, es, met, pay, view, found, old⟩ := live.home
   obtain ⟨octets, readOctets, fits, bytes⟩ := live.stands.bytes
+  obtain ⟨home, octets', readOctets', size, same_octets⟩ := live.home.aged (.of_chain storage.metas)
+    (.of_chain storage.payload) aged.tx readOctets
   exact ⟨next, ⟨port, address, remote, aged.tx⟩, ⟨⟨entry', selected', same_.trans isPending⟩, live.stands.active,
-    live.stands.length, read, ⟨octets, by rw [aged.tx.payload]; exact readOctets, fits, bytes⟩⟩,
-    by rw [port]; exact live.bound, q, es, met, pay, view, found, old.trans aged.tx⟩
+    live.stands.length, read, ⟨octets', readOctets', by rw [size]; exact fits, same_octets.trans bytes⟩⟩,
+    by rw [port]; exact live.bound, home⟩
 
 /-- A handle the table refuses: its row has no entry, or one with another tag. -/
 theorem udpRow_of_refused {table : UdpSocks} {entries : Slice sockets.UdpEntry}
@@ -330,6 +324,11 @@ theorem UdpSplitEntryWritten.steady {before after : UdpSocks} {slot : Usize} {en
     obtain rfl := Option.some.inj (at_.symm.trans h)
     exact ⟨next, by rw [isNew]; exact List.getElem?_set_self (List.getElem?_eq_some_iff.1 at_).1, same_⟩
   · exact ⟨e, by rw [isNew, List.getElem?_set_ne here]; exact h, .inl rfl⟩
+
+/-- Rows that read as they did have aged. -/
+theorem UdpSplitRowsSame.aged {before after : Rows} (same_ : UdpSplitRowsSame udp before after) :
+    UdpRowsAged (memOf udp) before after :=
+  ⟨same_.count, fun i h => (same_.rows i).trans h, fun i row h => ⟨row, (same_.rows i).trans h, .refl _⟩⟩
 
 /-- The same entries and rows that aged. -/
 theorem UdpTableSteady.of_rows {before after : UdpSocks} (set : after.set = before.set)

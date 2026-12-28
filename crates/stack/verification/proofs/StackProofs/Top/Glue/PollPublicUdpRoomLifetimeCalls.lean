@@ -1,6 +1,10 @@
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeState
 import StackProofs.Top.Glue.PollPublicUdpSplitSendPublic
-import StackProofs.Top.Glue.PollPublicUdpSplitSendOthers
+import StackProofs.Top.Glue.PollPublicUdpSplitSendSlice
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_set_options
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_take_error
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_recv
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_recv_slice
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdp
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEntry
 import FictionetStack.Groups.sockets_udp_BootstrapError

@@ -12,16 +12,11 @@ import TcpLayer.Top.Join.ResolutionSettleMeets
 import UdpLayer.Top.Join.ReportPullResolution
 import LinkLayer.Top.Form.Ethernet.Meets
 
-/-! # Evolved boundary lessons, retry operations, and resolutions
+/-! # What one layer learns of another, per layer
 
-Proves all six composed boundary fields of `ParametricJoinedBundle` (`joini`,
-`insideRetry`, `join`, `retries`, `resi`, and `res`) for arbitrary evolving
-Link, IP, TCP, and UDP relations, reusing the relation-independent `JoinLessons`
-and `JoinCalls` proofs wherever permitted and keeping every evolving witness
-explicit. Also provides generic `Kept` preservation for silent resolution
-events, native `Ip.deferred_for` from the messages owed,
-relation-parametric UDP/TCP `LearnsQuiet`, minimal per-layer boundary
-witnesses, and ready-to-plug concrete witnesses. -/
+The history events that record a failed or a waiting lookup keep a reading (`kept_append_failedUp` and the ones after
+it), IP names what it put off (`ip_deferred_for_of_owes`), a settings change teaches UDP nothing
+(`configured_udp_learns_quiet`), and IP gives its part of the joins (`IpBoundaryWitness`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip fictionet_layer_tcp fictionet_layer_udp
@@ -184,10 +179,6 @@ theorem IpBoundaryWitness.of_owes_and_fields {R MB : Usize} {E₂ : Type}
   recordWaiting := recordWaiting
 
 end BoundaryWitnesses
-
-/-! ## Section 5: All six `ParametricJoinedBundle` boundary fields -/
-
-/-! ## Section 6: Concrete witnesses and end-to-end compile check -/
 
 #print axioms kept_append_failedUp
 #print axioms kept_append_failed

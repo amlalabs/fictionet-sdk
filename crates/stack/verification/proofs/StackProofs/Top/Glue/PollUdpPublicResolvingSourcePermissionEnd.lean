@@ -28,9 +28,8 @@ def udpEndItems (slot : Usize) (out : Slice U8) : List UdpPullHistoryItem :=
 theorem PublicSourceState.end_permission {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
     {n slot : Usize} {s next : Udp UM U P Rows Addr} {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem}
     {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (storage : UdpStorageLaws mem) (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries lookups refusal)
+    (storage : UdpStorageLaws mem) (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries refusal)
     {row : Socket U P} (count : (uRowsCe mem).count next.rows = (uRowsCe mem).count s.rows)
     (read : (uRowsCe mem).row s.rows slot = ok (some row))
     (wrote : (uRowsCe mem).row next.rows slot = ok (some { row with bootstrap := .Off }))
@@ -39,18 +38,18 @@ theorem PublicSourceState.end_permission {mem : memory.Memory UM U P Rows Addr} 
     ∃ q' : RunWithConfig, PublicSourceState mem c₀ facts₀ n next
       (l ++ [.configured (.pull (.base (.ordinary (.step (.endBootstrap (handlePort (publicUdpPortHistory h) slot))
         (.bootstrap .ended)))))])
-      (h ++ (udpEndItems slot out).map PublicUdpHistoryItem.layerEvent) q' tagged entries lookups refusal := by
+      (h ++ (udpEndItems slot out).map PublicUdpHistoryItem.layerEvent) q' tagged entries refusal := by
   have rows := udpRowsOkOfLawful storage.rows
   have body := st.body
   have error : next.send_error = s.send_error ∧ next.send_error_at = s.send_error_at := by rw [frame]; exact ⟨rfl, rfl⟩
   have sameTx : SameSendQueues mem s.rows next.rows := by
     intro i
     by_cases here : i = slot
-    · subst here; exact .inr ⟨_, _, read, wrote, rfl, rfl⟩
+    · subst here; exact .inr ⟨_, _, read, wrote, rfl⟩
     · obtain ⟨o, _, was⟩ := rows.law.agree s.rows i
       cases o with
       | none => exact .inl ⟨was.row, (other i here).trans was.row⟩
-      | some old => exact .inr ⟨old, old, was.row, (other i here).trans was.row, rfl, rfl⟩
+      | some old => exact .inr ⟨old, old, was.row, (other i here).trans was.row, rfl⟩
   have inside : slot.val < n.val := by
     by_contra past
     cases Library.ok_inj (read.symm.trans (rows.past _ _ slot body.count (Nat.le_of_not_lt past)))
@@ -112,7 +111,7 @@ theorem PublicSourceState.end_permission {mem : memory.Memory UM U P Rows Addr} 
       (by rw [publicSourceOrdinaryState_rows refusal next]; exact agree) ?_
     rw [frame]
     cases refusal <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  refine ⟨{ q with res := { q.res with udp := udp' } }, runs, ?_, body.with_nonTx table sameTx rfl (by rw [frame]) error,
+  refine ⟨{ q with res := { q.res with udp := udp' } }, runs, ?_, body.with_nonTx table sameTx rfl error,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary resStep (by simp),
     fun empty => st.lookupSound (error.1.symm.trans empty), ?_⟩
   · refine publicUdp_append_base_events (events := [.ordinary (.step (.endBootstrap p) (.bootstrap .ended))])

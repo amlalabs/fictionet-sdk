@@ -1,3 +1,4 @@
+import UdpLayer.Lemmas.Sim.Sockets
 import UdpLayer.Effect.Call
 import UdpLayer.Effect.SocketReceive
 import UdpLayer.Inv.SendQueues
@@ -125,6 +126,7 @@ theorem receive_sim
       intro a hupa
       refine sim_frame hs [.rows] [.handles] (by sim_same) (by sim_kept) ?_
       sim_rest
+      case waits => exact hs.waits.write hRows hro hrm id
       case count => exact by rw [show ({ s with rows := back (some s0) } : Udp X M P R AD).rows =
                       back (some s0) from rfl, hcnt, hs.count]
       case slots => exact by rw [show ({ s with rows := back (some s0) } : Udp X M P R AD).rows = back (some s0) from rfl,
@@ -156,7 +158,7 @@ theorem receive_sim
           intro ep; exact absurd (decide_eq_true ep) (hf0 h hm)
       refine ⟨_, _, _,
           { returns := hcall,
-            after := ⟨.received none, q.host, { step := ⟨q.host.held, ⟨hnone, rfl⟩, rfl⟩, answer := rfl, sim := ?_ }, SameSendQueues.write hRows hro hrm rfl rfl⟩ }⟩
+            after := ⟨.received none, q.host, { step := ⟨q.host.held, ⟨hnone, rfl⟩, rfl⟩, answer := rfl, sim := ?_ }, SameSendQueues.write hRows hro hrm rfl⟩ }⟩
       exact hkeep _ (hup none out)
     | cons m rest =>
       have hp0 : s0.port ≠ 0#u16 := fun e => by have := hes0 e; cases this
@@ -199,9 +201,10 @@ theorem receive_sim
                     { split := by rw [hheldEq]; exact hheldSplit, port := by rw [hheldEq]; exact hheadp,
                       rest := rfl }⟩, rfl⟩,
                   answer := rfl,
-                  sim := ?_ }, SameSendQueues.write hRows hro hrm rfl rfl⟩ }⟩
+                  sim := ?_ }, SameSendQueues.write hRows hro hrm rfl⟩ }⟩
         refine sim_frame hs [.rows] [.held, .handles] (by sim_same) (by sim_kept) ?_
         sim_rest
+        case waits => exact hs.waits.write hRows hro hrm id
         case count => exact by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows =
                         back (some s1) from rfl, hcnt, hs.count]
         case slots => exact by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1) from rfl,
@@ -310,7 +313,7 @@ theorem receive_sim
                 { step := ⟨UdpClause.tooSmall_iff.2 ⟨heldOfEntry s0 pay.val m,
                     { mem := (by rw [hheldSplit]; simp), port := hheadp, needed_eq := hneed, short := (by omega) }⟩, rfl⟩,
                   answer := rfl,
-                  sim := ?_ }, SameSendQueues.write hRows hro hrm rfl rfl⟩ }⟩
+                  sim := ?_ }, SameSendQueues.write hRows hro hrm rfl⟩ }⟩
         exact hkeep _ (hupTS _ out)
 
 end UdpLayerSim

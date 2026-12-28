@@ -5,19 +5,20 @@ import UdpLayer.Step.BindAt
 import UdpLayer.Top.SocketBind
 import UdpLayer.Effect.RevokeEnded
 import UdpLayer.Step.Send
-import StackProofs.Top.Glue.PollUdpRetainedBundlePrepare
+import StackProofs.Top.Glue.PollUdpRetainedBundleSelect
+import UdpLayer.Top.NamedSource
+import UdpLayer.Top.PreparedHead
 import UdpLayer.Step.Emit
 import UdpLayer.Step.Unsent
 import UdpLayer.Step.Deferred
 import LayerDeferred
 import UdpLayer.Step.Wake
 import UdpLayer.Lemmas.NoHangs.Measure
-import UdpLayer.Lemmas.Sim.ResolutionFailure
-import StackProofs.Top.Glue.PollUdpRetainedBundleNew
 import StackProofs.Top.Glue.PollConfiguredIpCommit
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtu
 import StackProofs.Top.Glue.Maintenance
 import StackProofs.Top.Glue.PollUdpSyncSettings
+import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_waiting_for_v6
 
 /-! Connect native UDP socket synchronization to the evolving poll bundle.
 

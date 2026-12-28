@@ -1,14 +1,14 @@
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeSync
 import StackProofs.Top.Glue.TcpPullQuiet
+import StackProofs.Top.Glue.TwoUdpRows
 import UdpLayer.Top.NamedSource
-import UdpLayer.Top.Pull
 import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Lemmas.StandardMessages
 
 /-! # Borrowed bare-IP loopback UDP sender selection and pull phases
 
-Proves exact evaluations of `Udp.next_sender`, `Udp.sendable`, and
+Proves exact evaluations of `Udp.sendable` and
 `InterfaceOf.pull_phase` (both with row 0 queued for Poll 1 and with both
 transmit queues empty for Poll 2) on the configured bare-IP loopback interface
 and 2-row borrowed-slice `SocketSet`. -/
@@ -26,79 +26,17 @@ local notation "MB0" => standardMessages
 private abbrev borrowUdpMem := borrowUdpMemory .Off
 private abbrev borrowUdpSockMem := borrowUdpSocketsMemory .Off
 private abbrev BorrowRow := Socket (Slice Meta) (Slice U8)
-private abbrev bMetaRead := borrowUdpMem.coreconvertAsRefSelf_MetaSliceMetaInst
-private abbrev bMetaWrite := borrowUdpMem.coreconvertAsMutSelf_MetaSliceMetaInst
-private abbrev bPayRead := borrowUdpMem.coreconvertAsRefSelf_PayloadSliceU8Inst
-private abbrev bPayWrite := borrowUdpMem.coreconvertAsMutSelf_PayloadSliceU8Inst
 
-/-- `Udp.next_sender` selects row `0` when `turn = 0`, row 0 has nonempty `tx`,
-and there are 2 rows. -/
-theorem borrow_udp_next_sender_zero (u : AppBorrowUdpState) (rowA rowB : BorrowRow)
-    (hRows : u.rows = mkSlice [rowA, rowB] (by simp))
-    (hTurn : u.turn = 0#usize) (hTxPos : 0 < rowA.tx.len.val) :
-    Udp.next_sender borrowUdpMem u = ok (some 0#usize) := by
-  have hCnt : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok 2#usize := by
-    rw [hRows]; exact borrow_rows_count2 rowA rowB
-  have hR0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows 0#usize = ok (some rowA) := by
-    rw [hRows]; exact borrow_rows_get0 rowA rowB
-  have hGt : rowA.tx.len > 0#usize := hTxPos
-  unfold Udp.next_sender
-  rw [hCnt, Std.bind_ok]
-  simp only [hTurn, show (0#usize : Usize) < 2#usize by decide, ↓reduceIte, Std.bind_ok]
-  rw [Udp.next_sender_loop]
-  simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte, hR0, hGt, Std.bind_ok]
-
-/-- `Udp.next_sender` returns `none` when both rows have empty transmit queues. -/
-theorem borrow_udp_next_sender_none (u : AppBorrowUdpState) (rowA rowB : BorrowRow)
-    (hRows : u.rows = mkSlice [rowA, rowB] (by simp))
-    (hTurn : u.turn < 2#usize)
-    (hEmptyA : rowA.tx.len = 0#usize) (hEmptyB : rowB.tx.len = 0#usize) :
-    Udp.next_sender borrowUdpMem u = ok none := by
-  have hCnt : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok 2#usize := by
-    rw [hRows]; exact borrow_rows_count2 rowA rowB
-  have hRowEmpty : ∀ (i : Usize), i < 2#usize →
-      ∃ r, borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok (some r) ∧
-        r.tx.len = 0#usize := by
-    intro i hi
-    have hVal : i.val = 0 ∨ i.val = 1 := by change i.val < 2 at hi; omega
-    rcases hVal with h0 | h1
-    · have hi0 : i = 0#usize := UScalar.eq_of_val_eq h0
-      subst hi0; exact ⟨rowA, by rw [hRows]; exact borrow_rows_get0 rowA rowB, hEmptyA⟩
-    · have hi1 : i = 1#usize := UScalar.eq_of_val_eq h1
-      subst hi1; exact ⟨rowB, by rw [hRows]; exact borrow_rows_get1 rowA rowB, hEmptyB⟩
-  have hLoop : ∀ (k : Nat) (at_ seen : Usize), at_ < 2#usize → seen.val + k = 2 →
-      Udp.next_sender_loop borrowUdpMem u.rows 2#usize at_ seen = ok none := by
-    intro k; induction k with
-    | zero =>
-      intro at_ seen _ hSum
-      have hGe : ¬ seen < 2#usize := by change ¬ seen.val < 2; omega
-      rw [Udp.next_sender_loop, ite_eq_right hGe]
-    | succ m ih =>
-      intro at_ seen hAt hSum
-      have hSeenLt : seen < 2#usize := by change seen.val < 2; omega
-      obtain ⟨r, hR, hZero⟩ := hRowEmpty at_ hAt
-      obtain ⟨at1, hAtAdd, hAt1⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-      obtain ⟨seen1, hSeenAdd, hSeen1⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := seen) (y := 1#usize) (by scalar_tac))
-      have hAt1V : at1.val = at_.val + 1 := hAt1
-      have hSeen1V : seen1.val = seen.val + 1 := hSeen1
-      rw [Udp.next_sender_loop, ite_eq_left hSeenLt]
-      simp only [hR, hZero, show ¬ (0#usize : Usize) > 0#usize by decide, ↓reduceIte,
-        Std.bind_ok, hAtAdd, hSeenAdd]
-      by_cases hEq2 : at1 = 2#usize
-      · simp only [hEq2, ↓reduceIte]
-        exact ih 0#usize seen1 (by decide) (by omega)
-      · simp only [hEq2, ↓reduceIte]
-        have hLt2 : at1 < 2#usize := by
-          have hNeVal : at1.val ≠ 2 := fun h => hEq2 (UScalar.eq_of_val_eq h)
-          have : at_.val < 2 := hAt
-          change at1.val < 2; omega
-        exact ih at1 seen1 hLt2 (by omega)
-  unfold Udp.next_sender
-  rw [hCnt, Std.bind_ok]
-  simp only [hTurn, ↓reduceIte, Std.bind_ok]
-  exact hLoop 2 u.turn 0#usize hTurn rfl
+/-- A borrowed table of two sockets, read as its slice. -/
+theorem borrow_two_rows {rows : Slice BorrowRow} {a b : BorrowRow} :
+    TwoUdpRows borrowUdpMem rows a b ↔ rows = mkSlice [a, b] (by simp) := by
+  constructor
+  · intro two
+    exact Slice.ext _ _ (two_items (congrArg UScalar.val (Library.ok_inj ((borrow_rows_count rows).symm.trans two.count)))
+      (Library.ok_inj ((borrow_rows_get rows _).symm.trans two.first))
+      (Library.ok_inj ((borrow_rows_get rows _).symm.trans two.second)))
+  · rintro rfl
+    exact ⟨borrow_rows_count2 a b, borrow_rows_get0 a b, borrow_rows_get1 a b⟩
 
 /-- A datagram from the host's address to itself may go under `size4_max = 1480`, checked or not. -/
 theorem borrow_udp_sendable (u : AppBorrowUdpState) (m : Meta)
@@ -129,38 +67,31 @@ private theorem stack_pull_idle_link {R MB : Usize} {s : Stack R MB}
 empty returns `ok (false, iface1, { sSync with udp_quiet := false })` (`udp_tx_empty = false`). -/
 theorem borrow_pull_phase_queued
     {R MB : Usize} {iface1 : iface.InterfaceOf R MB} {sSync : AppBorrowSockets}
-    {rowA rowB : BorrowRow} {m : Meta} {portA : U16}
+    {rowA : BorrowRow} {m : Meta} {met : Slice Meta} {pay : Slice U8} {portA : U16}
     (hOwedUp : iface1.stack.link.owed_up_len = 0#usize)
     (hLinkDue : iface1.stack.link_due = core.num.U64.MAX)
     (hLastLe : iface1.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (hGenEq : iface1.stack.generation = iface1.stack.ip.host.six.changes)
     (hTcpRep : sSync.tcp.host.reports_owed = false) (hTcpDef : sSync.tcp.host.deferred_mask = 0#u8)
     (hUdpCount : sSync.udp.count = 2#usize)
-    (hRows : sSync.udp.udp.rows = mkSlice [rowA, rowB] (by simp))
-    (hTurn : sSync.udp.udp.turn = 0#usize)
-    (hSendErr : sSync.udp.udp.send_error = none)
-    (hDefAt : sSync.udp.udp.deferred_at = core.num.U64.MAX)
-    (hBoot : sSync.udp.udp.bootstrap = { mode := .Off, memory := () })
-    (hTxPos : 0 < rowA.tx.len.val)
-    (hFrontA : Queue.front bMetaRead bMetaWrite bPayRead bPayWrite rowA.tx = ok (some m))
+    (lone : UdpLayerTop.OnlySend borrowUdpMem sSync.udp.udp 2#usize 0#usize rowA m met pay)
     (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
     (hSendable : Udp.sendable borrowUdpMem sSync.udp.udp m = ok true) :
     iface.InterfaceOf.pull_phase borrowTcpSocketsMemory borrowUdpSockMem iface1 sSync =
       ok (false, iface1, { sSync with udp_quiet := false }) := by
   have hTcpPull : sockets.tcp.TcpSockets.pull_reports borrowTcpSocketsMemory sSync.tcp
       iface1.stack.last_now = ok (false, sSync.tcp) := tcp_pull_reports_quiet hTcpRep (.inl hTcpDef)
-  have hCnt : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count sSync.udp.udp.rows = ok 2#usize := by
-    rw [hRows]; exact borrow_rows_count2 rowA rowB
+  have hCnt : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count sSync.udp.udp.rows = ok 2#usize :=
+    lone.count
   have hR0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row sSync.udp.udp.rows 0#usize =
-      ok (some rowA) := by
-    rw [hRows]; exact borrow_rows_get0 rowA rowB
+      ok (some rowA) := lone.row
   have hWaiting : sockets.udp.UdpSockets.waiting borrowUdpSockMem sSync.udp = ok true := by
     have hTx0 : sockets.udp.UdpSockets.tx_len borrowUdpSockMem sSync.udp 0#usize = ok rowA.tx.len := by
       unfold sockets.udp.UdpSockets.tx_len
       have hR0' : borrowUdpSockMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
           sSync.udp.udp.rows 0#usize = ok (some rowA) := hR0
       simp only [hR0', Std.bind_ok]
-    have hGt : rowA.tx.len > 0#usize := hTxPos
+    have hGt : rowA.tx.len > 0#usize := by change 0 < rowA.tx.len.val; simp [lone.view.len]
     have hL0 : sockets.udp.UdpSockets.first_waiting_loop borrowUdpSockMem sSync.udp 2#usize 0#usize =
         ok 0#usize := by
       rw [sockets.udp.UdpSockets.first_waiting_loop]
@@ -180,13 +111,8 @@ theorem borrow_pull_phase_queued
     exact congrArg ok (by simp [hNe])
   have hUdpPull :
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-        borrowUdpMem sSync.udp.udp iface1.stack.last_now = ok (.Nothing, sSync.udp.udp) := by
-    have hFirst : Udp.first borrowUdpMem sSync.udp.udp 0#usize = ok (some m) := by
-      unfold Udp.first; simp only [hR0, Std.bind_ok]; exact hFrontA
-    have hUnspec : unspecified_source borrowUdpMem m sSync.udp.udp.bootstrap = ok false := by
-      unfold unspecified_source; rw [hBoot]; simp [hEnt]
-    exact UdpLayerTop.udp_pull_sendable _ _ hSendErr hDefAt
-      (borrow_udp_next_sender_zero sSync.udp.udp rowA rowB hRows hTurn hTxPos) hFirst hUnspec hSendable
+        borrowUdpMem sSync.udp.udp iface1.stack.last_now = ok (.Nothing, sSync.udp.udp) :=
+    lone.pull (UdpLayerTop.rows_ok (borrowUdpStorageLaws .Off).rows) _ (by simp [unspecified_source, hEnt]) hSendable
   have hPullAll : sockets.udp.UdpSockets.pull_all borrowUdpSockMem sSync.udp iface1.stack.last_now =
       ok (false, sSync.udp) := by
     have hCnt' : borrowUdpSockMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
@@ -285,8 +211,6 @@ theorem borrow_pull_phase_empty
   rw [hMaint, Std.bind_ok]
   simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
 
-#print axioms borrow_udp_next_sender_zero
-#print axioms borrow_udp_next_sender_none
 #print axioms borrow_udp_sendable
 #print axioms borrow_pull_phase_queued
 #print axioms borrow_pull_phase_empty

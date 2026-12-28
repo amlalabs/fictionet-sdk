@@ -9,22 +9,12 @@ import LinkLayer.Top.Form.Ethernet.Clock
 import LinkLayer.Top.Form.Ethernet.Meets
 import LinkLayer.Top.ReceiveLimit
 
-/-! # Concrete per-medium Link, IP, and UDP pack builders
+/-! # The Link and IP packs of each medium, from the constructors
 
-Instantiates `LinkBundlePack`, `LinkSilentAdvance`, `IpBundlePack`, and
-`UdpBundlePack` directly from actual layer and interface constructors:
-1. Evolving IPv6-capable Ethernet Link pack (`linkConfigBundlePack_of_new`)
-   over `LinkConfigRel c₀` and `linkConfigRfc c₀`, with its arbitrary-clock
-   silent `Link.advance` chronology receipt.
-2. Static IPv6-disabled Ethernet (`disabledV6LinkBundlePack_of_new`) and
-   bare-IP (`bareIpLinkBundlePack_of_new`) Link packs with their silent
-   `Link.advance` receipts.
-3. Static IP pack (`staticIpBundlePack_of_new`) from `InterfaceOf.new` under
-   RFC 791's minimum IPv4 MTU (`576 ≤ device_ip_mtu`), discharging all ten
-   array storage laws via `StackDriven.ipMem_laws` and preserving
-   `six.changes = 1#u64`.
-4. Static UDP pack (`staticUdpBundlePack_of_new`) from `Udp.new` and
-   `UdpStorageLaws`. -/
+1. Ethernet with IPv6 (`linkConfigBundlePack_of_new`), over `LinkConfigRel c₀` and `linkConfigRfc c₀`.
+2. Ethernet without IPv6 (`disabledV6LinkBundlePack_of_new`) and bare IP (`bareIpLinkBundlePack_of_new`).
+3. IP (`staticIpBundlePack_of_new`), from `InterfaceOf.new` with a device MTU of 576 or more, the least IPv4 allows
+   (RFC 791). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage

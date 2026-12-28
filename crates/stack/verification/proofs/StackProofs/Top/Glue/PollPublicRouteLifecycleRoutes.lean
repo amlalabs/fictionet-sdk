@@ -3,23 +3,11 @@ import StackProofs.Top.Glue.PollPublicRouteLifecyclePollRoutes
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 import StackProofs.Top.Glue.PollDeviceGrantTrace
 
-/-! # Route-capable public `configure`/`poll` actions, sequences, and observations
+/-! # The installed routes and the addressing asked for
 
-Defines:
-1. `InstalledContextRoutes`: exact alignment between `s.cx.addressing.routing`
-   and the installed IPv4/IPv6 static route tables on `s.stack.ip`, with each
-   effective length capped by both the requested length and native capacity
-   (`min reqLen (min 8 limit)`).
-2. `PublicRouteAction`, `PublicRouteStep`, and `PublicRouteSequence` (with
-   `.append`, `.snoc`, and `.of_poll_sequence`): real `InterfaceOf.configure`
-   (accepted with arbitrary nonempty or empty routes, or refused) and
-   `InterfaceOf.poll` transitions with no empty-route restriction.
-3. `PublicRouteStepObservation` / `PublicRouteSequenceObservations` (for any
-   native-TX driver) and `PublicRouteStepObservationExactTx` /
-   `PublicRouteSequenceObservationsExactTx` (for exact-TX drivers): concrete
-   observations preserving every accepted route change (including IPv6
-   addressed configurations), every refused `configure` result, and every
-   `poll` pre-state and returned device/socket/trace record. -/
+`InstalledContextRoutes`: the static routes of `s.stack.ip` are the routing of `s.cx.addressing`, each list cut to
+what its table holds. A new interface has it (`installedContextRoutes_of_iface_new`). `PublicRouteAction` is a call
+that can change them: `configure` or `poll`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 

@@ -8,6 +8,7 @@ empty, and names a free one. Full or not, every room stands. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage StackEffect.StorageSliceVec
+open UdpLayerTop
 
 set_option autoImplicit false
 
@@ -35,11 +36,11 @@ structure UdpTableAdded (udp : sockets.UdpMemory UM UE U P Rows Addr) (before af
     ∃ new, (entriesOf udp).as_ref after.entries = ok new ∧ new.length = old.length ∧
       ∀ (i : Nat) e, old.val[i]? = some e → ∃ e', new.val[i]? = some e' ∧ UdpEntryAdded e e'
   some_ : ∀ i row, (rowsOf udp).row before.udp.rows i = ok (some row) →
-    ∃ deferred, (rowsOf udp).row after.udp.rows i = ok (some { row with deferred := deferred })
+    ∃ waiting, (rowsOf udp).row after.udp.rows i = ok (some { row with waiting := waiting })
   none_ : ∀ i, (rowsOf udp).row before.udp.rows i = ok none → (rowsOf udp).row after.udp.rows i = ok none
 
 theorem UdpTableAdded.refl (table : UdpSocks) : UdpTableAdded udp table table :=
-  ⟨⟨rfl, rfl⟩, fun old h => ⟨old, h, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, fun _ row h => ⟨row.deferred, h⟩,
+  ⟨⟨rfl, rfl⟩, fun old h => ⟨old, h, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, fun _ row h => ⟨row.waiting, h⟩,
     fun _ h => h⟩
 
 theorem UdpTableAdded.trans {a b c : UdpSocks} (first : UdpTableAdded udp a b) (second : UdpTableAdded udp b c) :
@@ -72,7 +73,7 @@ private theorem added_of_write {before after : UdpSocks} {slot : Usize} {entries
     (readNew : (entriesOf udp).as_ref after.entries = ok (entries.set_opt slot (some next)))
     (added : UdpEntryAdded entry next) (sizes : UdpSizesKept before after)
     (some_ : ∀ i row, (rowsOf udp).row before.udp.rows i = ok (some row) →
-      ∃ deferred, (rowsOf udp).row after.udp.rows i = ok (some { row with deferred := deferred }))
+      ∃ waiting, (rowsOf udp).row after.udp.rows i = ok (some { row with waiting := waiting }))
     (none_ : ∀ i, (rowsOf udp).row before.udp.rows i = ok none → (rowsOf udp).row after.udp.rows i = ok none) :
     UdpTableAdded udp before after := by
   refine ⟨sizes, fun old h => ?_, some_, none_⟩
@@ -109,8 +110,8 @@ private theorem reclaim_added (rowsLaw : RowsLawful (rowsOf udp)) (entriesLaw : 
       · by_cases here : i = slot
         · subst here
           obtain rfl := Library.ok_inj (readRow.symm.trans h)
-          exact ⟨false, (rows i).trans (ite_eq_left rfl)⟩
-        · exact ⟨row.deferred, (rows i).trans ((ite_eq_right here).trans h)⟩
+          exact ⟨0#usize, (rows i).trans (ite_eq_left rfl)⟩
+        · exact ⟨row.waiting, (rows i).trans ((ite_eq_right here).trans h)⟩
       · by_cases here : i = slot
         · subst here
           obtain rfl := Library.ok_inj (readRow.symm.trans h)
@@ -124,7 +125,7 @@ private theorem mint_added {before after : UdpSocks} {slot : Usize} {generation 
     have same_ := congrArg sockets.udp.UdpSockets.udp mint.fields
     exact same_
   refine added_of_write read at_ readNew (.inr ⟨by rw [free]; simp, .inl ?_⟩) (by rw [mint.fields]; exact ⟨rfl, rfl⟩)
-    (fun _ row h => ⟨row.deferred, by rw [rows]; exact h⟩) fun _ h => by rw [rows]; exact h
+    (fun _ row h => ⟨row.waiting, by rw [rows]; exact h⟩) fun _ h => by rw [rows]; exact h
   simp only [udpMintedEntry, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]
 
 /-- Every scan, from any slot, with any answer. -/
@@ -138,7 +139,7 @@ theorem UdpAddScan.added (rowsLaw : RowsLawful (rowsOf udp)) (entriesLaw : Entri
     obtain ⟨entries, _, readMid, _, _, readNext⟩ := read
     have rows := congrArg sockets.udp.UdpSockets.udp fields
     refine ⟨by rw [fields]; exact ⟨rfl, rfl⟩, fun old h => ?_,
-      fun _ row h => ⟨row.deferred, by rw [rows]; exact h⟩, fun _ h => by rw [rows]; exact h⟩
+      fun _ row h => ⟨row.waiting, by rw [rows]; exact h⟩, fun _ h => by rw [rows]; exact h⟩
     obtain rfl := Library.ok_inj (readMid.symm.trans h)
     exact ⟨_, readNext, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩
   | unrepresentable _ _ reclaim _ mint _ ih =>
@@ -170,8 +171,8 @@ theorem UdpTableAdded.live {before after : UdpSocks} (added : UdpTableAdded udp 
   have selected' : UdpSplitEntryAt udp after handle slot entry' :=
     ⟨by rw [udpRow_of_eq readNew, ← selected.row, there]; exact lookup, selected.row, ⟨new, readNew, there⟩,
       selected.tag⟩
-  obtain ⟨deferred, readRow⟩ := added.some_ slot row live.stands.read
-  exact ⟨{ row with deferred := deferred }, ⟨rfl, rfl, rfl, .refl _⟩, ⟨⟨entry', selected', isPending⟩, live.stands.active, live.stands.length,
+  obtain ⟨waiting, readRow⟩ := added.some_ slot row live.stands.read
+  exact ⟨{ row with waiting := waiting }, ⟨rfl, rfl, rfl, .refl _⟩, ⟨⟨entry', selected', isPending⟩, live.stands.active, live.stands.length,
     readRow, live.stands.bytes⟩, live.bound, live.home⟩
 
 end StackGlue.Poll

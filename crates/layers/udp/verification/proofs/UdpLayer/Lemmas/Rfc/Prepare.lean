@@ -148,7 +148,7 @@ theorem prepare_spec
     (self : Udp X M P R AD) (hmode : self.bootstrap.mode = b) (now : U64)
     (hn : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n) (hse : self.send_error = none)
     (hdef : self.deferred_at = core.num.U64.MAX)
-    (hinv : ∀ i s, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok (some s) → TxInv mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s.tx) :
+    (hinv : ∀ i s, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok (some s) → s.waiting = 0#usize ∧ TxInv mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s.tx) :
     ∃ o self1, PrepareOut mem b n self now o self1 := by
   have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok o := fun i => by
     obtain ⟨o, _, hrowAt⟩ := hlaw.agree self.rows i
@@ -161,20 +161,24 @@ theorem prepare_spec
       source4 := rfl, source6 := rfl, size4_max := rfl, size6_max := rfl, send_error := rfl,
       send_error_at := rfl, addresses := rfl, bootstrap := rfl, result := Or.inl ?_ }⟩
     · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      simp [hse, hdef, hns]
-    · exact hm
+      simp [Udp.retry_at, hse, hdef, hns]
+    · intro i s hi hs
+      have none_ := hm i s hi hs
+      rw [(hinv i s hi hs).1] at none_
+      scalar_tac
   · have hatn := hm.below
-    obtain ⟨s, hs, hne⟩ := hm.queued
+    obtain ⟨s, hs, ready⟩ := hm.queued
+    obtain ⟨noneWaits, hti⟩ := hinv at' s hatn hs
+    have hne : s.tx.len ≠ 0#usize := by rintro empty; rw [empty] at ready; scalar_tac
     obtain ⟨met, hmet⟩ := lawful_ref hM s.tx.meta
     obtain ⟨pay, hpay⟩ := lawful_ref hP s.tx.payload
-    have hti := hinv at' s hatn hs
     obtain ⟨hl, hst, hk⟩ := hti met pay hmet hpay
     have hne' : s.tx.len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq (by simpa using e))
     have hst' := hst hne'
-    have hfront := front_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx met hmet hne hst'
+    have hfront := at_zero_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx met hmet hne hst'
     have hfirst : Udp.first { mem with BOOTSTRAP := ok b } self at' =
         ok (some (met.val[s.tx.start.val]'hst')) := by
-      exact (UdpLayerSim.first_effect _ _ _ _).mpr (.socket hs hfront)
+      exact (UdpLayerSim.first_effect _ _ _ _).mpr (.socket hs (noneWaits ▸ hfront))
     set m := met.val[s.tx.start.val]'hst' with hmdef
     have hmm : met.val[s.tx.start.val]? = some m := by
       rw [hmdef]; simp [List.getElem?_eq_getElem hst']
@@ -191,7 +195,7 @@ theorem prepare_spec
           send_error := rfl, send_error_at := rfl, addresses := rfl, bootstrap := rfl,
           result := Or.inr ?_ }⟩
         · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-          simp [hse, hdef, hns, hfirst, hus, hc]
+          simp [Udp.retry_at, hse, hdef, hns, hfirst, hus, hc]
         · exact ⟨{ row := at', sock := s, metas := met, entry := m }, {
             below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm,
             refused := Or.inl ⟨hu, hc⟩ }⟩
@@ -214,7 +218,7 @@ theorem prepare_spec
           send_error := rfl, send_error_at := rfl, addresses := rfl, bootstrap := rfl,
           result := ?_ }⟩
         · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-          simp [hse, hdef, hns, hfirst, hus, hc, haddrR, hi, hrq]
+          simp [Udp.retry_at, hse, hdef, hns, hfirst, hus, hc, haddrR, hi, hrq]
         · refine ⟨{ row := at', sock := s, metas := met, entry := m }, i, rq, ?_⟩
           exact {
             chosen := rfl, below := hatn, row := hs, nonempty := hne, metas := hmet,
@@ -241,7 +245,7 @@ theorem prepare_spec
           send_error := rfl, send_error_at := rfl, addresses := rfl, bootstrap := rfl,
           result := Or.inr ?_ }⟩
         · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-          simp [hse, hdef, hns, hfirst, hus, Udp.prepare_unspecified, hsu]
+          simp [Udp.retry_at, hse, hdef, hns, hfirst, hus, Udp.prepare_unspecified, hsu]
         · exact ⟨{ row := at', sock := s, metas := met, entry := m }, {
             below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm,
             refused := Or.inr ⟨hu, hnot⟩ }⟩
@@ -256,7 +260,7 @@ theorem prepare_spec
           send_error := rfl, send_error_at := rfl, addresses := rfl, bootstrap := rfl,
           result := ?_ }⟩
         · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-          simp [hse, hdef, hns, hfirst, hus, Udp.prepare_unspecified, hsu, hi, hrq]
+          simp [Udp.retry_at, hse, hdef, hns, hfirst, hus, Udp.prepare_unspecified, hsu, hi, hrq]
         · refine ⟨{ row := at', sock := s, metas := met, entry := m }, i, rq, ?_⟩
           exact {
             chosen := rfl, below := hatn, row := hs, nonempty := hne, metas := hmet,

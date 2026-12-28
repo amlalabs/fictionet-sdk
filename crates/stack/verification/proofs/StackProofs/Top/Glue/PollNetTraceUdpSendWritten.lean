@@ -78,7 +78,7 @@ theorem PublicCall.udpSendWritten_steps {p : PublicProfile} {before : p.State} {
     have same_ := call.refusal_rows
     exact .udpRan (run := []) (items := []) rfl reached rfl (fun _ here => nomatch here) table rooms
       slot_ fun q tagged st =>
-      ⟨q, by simpa using (st.framed laws (same_.sourceFrame _)).2 (by rw [same_.sameFields])⟩
+      ⟨q, by simpa using st.framed laws (same_.sourceFrame _)⟩
   | Ok result =>
     cases result
     exact .udpPushed rfl reached table rooms (.written handle ran) (fun {s _ _} native made => ⟨s, native, made⟩)

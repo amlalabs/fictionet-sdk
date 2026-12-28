@@ -51,17 +51,16 @@ event `ev`. -/
 theorem PublicSourceState.arrive {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
     {n : Usize} {s next : UdpState} {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem}
     {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     {now : U64} {b : Bl} {a : UdpEffect.TakeArrival} (storage : UdpStorageLaws mem)
     (layerFacts : LayerFactsOf c₀ facts₀)
-    (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries lookups refusal)
+    (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries refusal)
     (evidence : Udp.Host.udpArrivalEvidence b) (run : (UdpTakes mem).arrive s now b = ok (a, next)) :
     ∃ (ev : Udp.Host.Ev Msg) (q' : RunWithConfig) (gain : Option UdpRxGain),
       ev.below = [belowOf (.record b)] ∧ ev.above = [] ∧ a ≠ .Held ∧ Hands Udp.Host.udpBack b a ∧
       UdpArrivalFate mem s b a next gain ∧
       PublicSourceState mem c₀ facts₀ n next (l ++ [.configured (.pull (.base (.ordinary ev)))])
-        (h ++ (.below b :: answer a).map PublicUdpHistoryItem.layerEvent) q' tagged entries lookups refusal := by
+        (h ++ (.below b :: answer a).map PublicUdpHistoryItem.layerEvent) q' tagged entries refusal := by
   have rows := udpRowsOkOfLawful storage.rows
   have body := st.body
   have rxOnly := udp_arrive_rxOnly_of_run rows run
@@ -99,23 +98,23 @@ theorem PublicSourceState.arrive {mem : memory.Memory UM U P Rows Addr} {c₀ : 
   exact ⟨ev, { q with res := { q.res with udp := udp' } }, gain, result.below, result.above, native.not_held,
     native.hands, fate, runs,
     publicUdp_append_arrival st.kept ⟨_, runs⟩ result.below result.above result.up result.down,
-    body.with_nonTx table sameTx rfl (by rw [rxOnly.fields]) error,
+    body.with_nonTx table sameTx rfl error,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary resStep result.noDelivery,
     fun empty => st.lookupSound (error.1.symm.trans empty), arrive_checks rxOnly st.checks⟩
 
 /-- Every entry is still in its place where the send queues stayed. -/
 theorem PublicSourceBody.still_queued {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState} {r' : Rows}
     {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal) (sameTx : SameSendQueues mem s.rows r') :
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal) (sameTx : SameSendQueues mem s.rows r') :
     ∀ e ∈ entries, e.StillQueued mem s.rows r' := by
   intro e he
   obtain ⟨lt, old, read⟩ := b.present e he
-  obtain ⟨new, read', sameQueue, sameWait⟩ := sameSendQueues_row_after sameTx read
+  obtain ⟨new, read', sameQueue⟩ := sameSendQueues_row_after sameTx read
   obtain ⟨es, met, pay, tx⟩ := (b.fifo _ old lt read).tx
   obtain ⟨m, at_, entry⟩ := tx.tracked e he rfl
-  exact ⟨old, new, es, met, m, pay, read, read', sameQueue, sameWait, sameQueue ▸ tx.view, at_, entry⟩
+  exact ⟨old, new, es, met, m, pay, read, read', sameQueue, sameQueue ▸ tx.view, at_, entry⟩
 
 #print axioms PublicSourceState.arrive
 #print axioms PublicSourceBody.still_queued

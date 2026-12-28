@@ -56,10 +56,7 @@ theorem new_sim
             boot := b }
     ∃ n, CfgOk c ∧
       Sim mem c s₀ { host := { ports := [] }, sending := [], errors := [] } [] n ∧
-      UdpEffect.ReadsAs mem.AddressListInst arenas.addresses ad ∧
-      ∀ i sock, i.val < n.val →
-        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s₀.rows i = ok (some sock) →
-        sock.wait_v6 = .None := by
+      UdpEffect.ReadsAs mem.AddressListInst arenas.addresses ad := by
   dsimp only
   obtain ⟨b', ad, n, takes, state⟩ := new_start mem hnew
   obtain rfl := Library.ok_inj (hBOOT.symm.trans takes.mode)
@@ -118,20 +115,7 @@ theorem new_sim
   have hcnt' := hrows.count
   have hslots' := hrows.slots
   have hpost := hrows.closed
-  have ready : ∀ i sock, i.val < n.val →
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok (some sock) →
-      sock.wait_v6 = .None := by
-    intro i sock inside slot
-    obtain ⟨old, _, access⟩ := hRows.law.agree arenas.rows i
-    obtain ⟨absent, reset⟩ := hpost i inside
-    cases old with
-    | none =>
-      rw [absent access.row] at slot
-      cases Library.ok_inj slot
-    | some old =>
-      have resetRow := Option.some.inj (Library.ok_inj ((reset old access.row).symm.trans slot))
-      rw [← resetRow]
-  refine ⟨n, hcfgok, ?_, had, ready⟩
+  refine ⟨n, hcfgok, ?_, had⟩
   -- `new` builds `Sim` from nothing: no earlier `Sim` to frame from, so every field is given.
   refine
     { config :=
@@ -149,7 +133,8 @@ theorem new_sim
       rows := ?_
       far := fun _ _ => rfl
       boot := { mode := hBOOT, ports := ?_, acquiring := ?_ }
-      bootstrapMode := rfl }
+      bootstrapMode := rfl
+      waits := ?_ }
   · intro p
     simp only [List.not_mem_nil, false_iff, not_exists, not_and]
     intro i sock ⟨hi, hsi, hp0⟩
@@ -247,5 +232,11 @@ theorem new_sim
     · rw [hpN hro] at hsi; simp at hsi
     · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
       rw [← hsi] at hb; cases hb
+  · intro _ i sock inside read
+    obtain ⟨empty, reset⟩ := hpost i inside
+    obtain ⟨slot, _, access⟩ := hRows.law.agree arenas.rows i
+    cases slot with
+    | none => cases Library.ok_inj (read.symm.trans (empty access.row))
+    | some old => cases Library.ok_inj (read.symm.trans (reset old access.row)); rfl
 
 end UdpLayerSim

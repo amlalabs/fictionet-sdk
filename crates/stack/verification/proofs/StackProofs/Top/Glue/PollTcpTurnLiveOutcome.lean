@@ -15,10 +15,7 @@ import TcpLayer.Effect.Tcp.DeferredChosen
 import TcpLayer.Effect.Tcp.UnsentChosen
 import TcpLayer.Effect.Tcp.TooLargeChosen
 
-/-! Lift finite `InterfaceOf.tcp_turn` runs from any `EgressCursor` (or from a
-matched first step after an idle lower call or idle UDP primary leg) into
-`TurnHistoryOutcome`, preserving exact socket writebacks, `RelatedByRows`,
-`PollReach`, ordered `TxDeviceTrace`, and shared-prepare `RetryHandoff`. -/
+/-! `RelatedByRows` where a TCP deadline changes, and where `egress_done` marks a socket. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Calls Machines.Storage

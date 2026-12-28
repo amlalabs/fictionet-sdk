@@ -65,11 +65,10 @@ private theorem PublicUdpAt.took {u u' : Udp p.UM p.U p.P p.Rows p.Addr}
         .refresh (udpSyncLive s.stack)])
       next.log.model { q with live := some (udpSyncLive s.stack) } tagged
       (next.entries.map
-        (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs))
-      next.lookups next.refusal) :
+        (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs)) next.refusal) :
     PublicUdpTook m s.stack u u' h next log := by
   obtain ⟨crossing, looks⟩ := rechecks_pass_nothing (udpSyncLive s.stack) next.entries at_.crossing
-  exact ⟨_, _, _, _, _, _, _, _, at_.silent _ (fun e => ⟨e.rechecked_occ _ _ _, e.rechecked_pos _ _ _⟩)
+  exact ⟨_, _, _, _, _, _, _, _, at_.silent _ (fun e => ⟨e.rechecked_occ _ _ _, e.rechecked_wait _ _ _⟩)
     (.rechecked _ _ _) crossing
     ⟨publicSourceSyncRechecks_model .., publicSourceSyncRechecks_sends .., looks⟩
     slot state
@@ -85,7 +84,7 @@ theorem PublicUdpAt.synced {ss ss' : p.Sockets} (at_ : PublicUdpAt m ss.udp.udp 
     PublicUdpTook m s.stack ss.udp.udp ss'.udp.udp h next log := by
   obtain ⟨⟨_, _, _, _, _, _, table, cleared⟩, state⟩ :=
     at_.state.sync_sockets_slow p.storage.udpLayer p.storage.setAddresses sources run
-  exact at_.took sizes ⟨by rw [cleared.fields, table.fields], by rw [cleared.fields, table.fields]⟩ state
+  exact at_.took sizes ⟨by rw [cleared, table.fields], by rw [cleared, table.fields]⟩ state
 
 /-- UDP after the copy, and what it logged. -/
 theorem PublicUdpAt.copied {t t' : p.UdpTable} (at_ : PublicUdpAt m t.udp h next log accepted ends owing q tagged)

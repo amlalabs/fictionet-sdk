@@ -47,11 +47,10 @@ theorem UdpCloseOutcome.source_state
     (closed : UdpCloseOutcome udp before after h slot slots entry row)
     {l : List RetainedUdpEvent} {items : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n before.udp l items q tagged entries lookups refusal) :
+    (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n before.udp l items q tagged entries refusal) :
     ∃ q', PublicSourceState (udpMemOf udp) c₀ facts₀ n after.udp (l ++ udpCloseRun row)
-      (items ++ (udpCloseCalls slot row).map PublicUdpHistoryItem.layerEvent) q' tagged entries lookups refusal := by
+      (items ++ (udpCloseCalls slot row).map PublicUdpHistoryItem.layerEvent) q' tagged entries refusal := by
   have rows := udpRowsOkOfLawful laws
   obtain ⟨layer, call, fields, count, reads⟩ := closed.layer_call laws 0#u64 (Slice.new U8)
   have host : layer = { before.udp with rows := layer.rows } := by
@@ -77,15 +76,15 @@ theorem UdpCloseOutcome.source_state
           change (udpRowsOf udp).row after.udp.rows i = ok (some (udpRowAfterClose old)) at now
           unfold udpRowAfterClose at now
           split at now
-          · exact ⟨false, now⟩
-          · exact ⟨(UdpQueue.closed old).deferred, now⟩
+          · exact ⟨0#usize, now⟩
+          · exact ⟨(UdpQueue.closed old).waiting, now⟩
     · have raw := reads i
       rw [ite_eq_right here] at raw
-      exact ⟨fun none_ => raw.symm.trans none_, fun sock read => ⟨sock.deferred, raw.symm.trans read⟩⟩
+      exact ⟨fun none_ => raw.symm.trans none_, fun sock read => ⟨sock.waiting, raw.symm.trans read⟩⟩
   have settle : ∀ {run : List RetainedUdpEvent} {calls : List PublicUdpHistoryItem} {q' : RunWithConfig},
-      PublicSourceState (udpMemOf udp) c₀ facts₀ n layer run calls q' tagged entries lookups refusal →
-      PublicSourceState (udpMemOf udp) c₀ facts₀ n after.udp run calls q' tagged entries lookups refusal :=
-    fun mid => (mid.framed rows frame).2 (by rw [fields])
+      PublicSourceState (udpMemOf udp) c₀ facts₀ n layer run calls q' tagged entries refusal →
+      PublicSourceState (udpMemOf udp) c₀ facts₀ n after.udp run calls q' tagged entries refusal :=
+    fun mid => mid.framed rows frame
   have others : ∀ i, i ≠ slot → (udpRowsOf udp).row layer.rows i = (udpRowsOf udp).row before.udp.rows i :=
     fun i here => by rw [reads, ite_eq_right here, closed.rows, ite_eq_right here]
   have layerCount := count.symm.trans closed.rowCount
@@ -99,7 +98,7 @@ theorem UdpCloseOutcome.source_state
       · rw [here]; exact written.trans closed.priorRow.symm
       · exact others i here
     refine ⟨q, settle ?_⟩
-    simpa [udpCloseRun, udpCloseCalls] using (st.framed rows kept).2 (by rw [host])
+    simpa [udpCloseRun, udpCloseCalls] using st.framed rows kept
   | some old =>
     obtain ⟨q', mid⟩ := st.close rows ⟨host, layerCount, closed.priorRow, written, others⟩ (Slice.new U8)
     exact ⟨q', settle mid⟩
@@ -112,9 +111,9 @@ theorem UdpAddLayerFrame.sourceFrame {udp : sockets.UdpMemory UM UE U P Rows Add
     · exact unchanged.trans none_
     · cases Library.ok_inj (none_.symm.trans original)
   · rcases frame.row i with unchanged | ⟨old, original, _, cleared⟩
-    · exact ⟨sock.deferred, unchanged.trans read⟩
+    · exact ⟨sock.waiting, unchanged.trans read⟩
     · obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans original))
-      exact ⟨false, cleared⟩
+      exact ⟨0#usize, cleared⟩
 
 /-- Every public add, full or not, with any rows freed on the way: the same history. -/
 theorem UdpAddLayerFrame.source_state
@@ -123,11 +122,10 @@ theorem UdpAddLayerFrame.source_state
     (frame : UdpAddLayerFrame udp before after)
     {l : List RetainedUdpEvent} {items : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n before l items q tagged entries lookups refusal) :
-    PublicSourceState (udpMemOf udp) c₀ facts₀ n after l items q tagged entries lookups refusal := by
-  exact (st.framed (udpRowsOkOfLawful laws) (frame.sourceFrame n)).2 (by rw [frame.fields])
+    (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n before l items q tagged entries refusal) :
+    PublicSourceState (udpMemOf udp) c₀ facts₀ n after l items q tagged entries refusal :=
+  st.framed (udpRowsOkOfLawful laws) (frame.sourceFrame n)
 
 #print axioms UdpCloseOutcome.source_state
 #print axioms UdpAddLayerFrame.sourceFrame

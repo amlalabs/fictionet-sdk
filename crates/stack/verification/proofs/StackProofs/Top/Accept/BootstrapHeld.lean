@@ -5,7 +5,6 @@ import StackProofs.Top.Glue.PollNetTraceBootstrapHolding
 import StackProofs.Top.Glue.PollNetTraceBootstrapPermissionTable
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeTable
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPhase
 
 /-! # No call makes a queued datagram from 0.0.0.0 one that may go
 
@@ -32,7 +31,7 @@ theorem PublicReached.bootstrapTable (reached : PublicReached p before m) :
     BootstrapUdpTable p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows before.sockets.udp.udp
       (publicBootstraps m.udp.entries) := by
   obtain ⟨_, _, st, _⟩ := reached.udp.aligned
-  exact (st.bootstrap_table p.storage.udpLayer).1
+  exact st.bootstrap_table p.storage.udpLayer
 
 /-- A holder's port is not zero. -/
 theorem PublicReached.held_port (reached : PublicReached p before m) {port : U16} {i : Usize}
@@ -166,12 +165,6 @@ theorem PublicCall.Valid.bootstrap_back {call : PublicCall p before after} (vali
   · cases call with
     | permitBootstrap _ _ _ _ ran => exact reached.permit_back ran there here check holds
     | _ => exact (no rfl).elim
-
-/-- The datagram accepted as number `id` waits to go from 0.0.0.0, and may: its check is the one it was
-queued with, and a row holds the permission on its port. -/
-def UdpGoes (p : PublicProfile) (sockets : p.Sockets) (accepted : List PublicUdpOrdinalEntry) (id : Nat) : Prop :=
-  ∃ entry t, accepted[id]? = some entry ∧ entry.sourceEntry = some (.bootstrap t) ∧ t.check = .Unspecified ∧
-    ∃ i, PublicHolds p sockets t.occ.srcPort i
 
 /-- A queued entry of the ledger is one of the history. -/
 theorem PublicReached.queued_mem (reached : PublicReached p before m) {id : Nat} {entry : PublicUdpOrdinalEntry}

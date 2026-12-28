@@ -4,7 +4,7 @@ import UdpLayer.Effect.Unsendable
 import CoreProofs.Lemmas.Loop.Admissible
 
 /-! `UdpSockets.pull_all`, the one place proofs read it and its loops: `pull_single` with one Rust loop, which
-the translation gives five times, and `pull_heads` with one. -/
+the translation gives four times, and `pull_heads` with one. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_udp
@@ -31,24 +31,16 @@ inductive UdpTaken (udp : sockets.UdpMemory UM UE U P Rows Addr) (now : U64) (si
       (moved : mid.udp.turn ≠ s.udp.turn) (rest : UdpTaken udp now single had mid handed b) :
       UdpTaken udp now single had s handed b
 
-/-- One row whose first entry may go, with no report owed and no row deferred. -/
+/-- One socket whose next datagram may go, with no report owed and no datagram deferred. -/
 structure UdpPullAllFast (mem : memory.Memory UM U P Rows Addr) (u : UdpState) : Prop where
   one : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok 1#usize
   free : u.send_error = none
   clear : u.deferred_at = core.num.U64.MAX
-  head : ∃ sock m, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows 0#usize = ok (some sock) ∧
-    Queue.front mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx =
-        ok (some m) ∧
-    Udp.queued_is_sendable mem u m = ok true
+  next : ∃ m, Udp.first mem u 0#usize = ok (some m) ∧ Udp.queued_is_sendable mem u m = ok true
 
-/-- The first row and its first entry can be read. -/
+/-- The datagram the first socket sends next can be read, and so can whether it may go. -/
 def UdpFirstReads (mem : memory.Memory UM U P Rows Addr) (u : UdpState) : Prop :=
-  ∃ slot, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows 0#usize = ok slot ∧
-    ∀ sock, slot = some sock → ∃ head,
-      Queue.front mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-        mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx = ok head ∧
-      ∀ m, head = some m → ∃ b, Udp.queued_is_sendable mem u m = ok b
+  ∃ first, Udp.first mem u 0#usize = ok first ∧ ∀ m, first = some m → ∃ goes, Udp.queued_is_sendable mem u m = ok goes
 
 namespace UdpTaken
 
@@ -92,7 +84,7 @@ end UdpTaken
 
 variable {now : U64} {had handed : Bool} {s b : sockets.udp.UdpSockets UM UE U P Rows Addr}
 
-/-- One of the five copies of the loop of `pull_single`. -/
+/-- One of the four copies of the loop of `pull_single`. -/
 local macro "single_loop_taken" copy:ident rule:ident : tactic => `(tactic| (
   constructor
   · suffices all : ∀ s had out, $copy udp s now had = ok out → UdpTaken udp now true had s out.1 out.2 from
@@ -124,8 +116,6 @@ private theorem loop2_iff : pull_single_loop2 udp s now had = ok (handed, b) ↔
   single_loop_taken pull_single_loop2 pull_single_loop2.fixpoint_induct
 private theorem loop3_iff : pull_single_loop3 udp s now had = ok (handed, b) ↔ UdpTaken udp now true had s handed b := by
   single_loop_taken pull_single_loop3 pull_single_loop3.fixpoint_induct
-private theorem loop4_iff : pull_single_loop4 udp s now had = ok (handed, b) ↔ UdpTaken udp now true had s handed b := by
-  single_loop_taken pull_single_loop4 pull_single_loop4.fixpoint_induct
 
 /-- What `pull_heads` makes of its loop: the set field by field, and last whether something was handed up. -/
 private abbrev headsOut (out : U32 × Rows × Usize × Usize × U32 × U128 × Addr × Usize × Usize ×
@@ -185,9 +175,9 @@ private theorem heads_iff : pull_heads udp s now = ok (handed, b) ↔ UdpTaken u
 /-- UDP pulls nothing and stays as it is on the fast case. -/
 theorem UdpPullAllFast.idle {s : UdpSet} (fast : UdpPullAllFast udp.fictionet_layer_udpmemoryMemoryInst s.udp) :
     pull_once udp s now = ok (false, s) := by
-  obtain ⟨one, free, clear, sock, m, row, front, sendable⟩ := fast
+  obtain ⟨one, free, clear, m, first, sendable⟩ := fast
   exact StackGlue.pull_once_unnoted s
-    (UdpLayerSim.pull_sendable_single _ s.udp now sock m one row front free clear sendable) rfl
+    (UdpLayerSim.pull_sendable_single _ s.udp now m one first free clear sendable) rfl
 
 private theorem single_taken (one : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
       s.udp.rows = ok 1#usize) (run : pull_single udp s now = ok (handed, b)) : UdpTaken udp now true false s handed b := by
@@ -195,58 +185,49 @@ private theorem single_taken (one : udp.fictionet_layer_udpmemoryMemoryInst.fict
   cases owed : s.udp.send_error with
   | some _ =>
     simp only [owed, core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at run
-    exact loop4_iff.mp run
+    exact loop3_iff.mp run
   | none =>
     simp only [owed, core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at run
     by_cases clear : s.udp.deferred_at = core.num.U64.MAX
     · simp only [clear, ↓reduceIte] at run
-      obtain ⟨slot, row, run⟩ := Library.bind_ok_inv run
-      cases slot with
+      obtain ⟨next, first, run⟩ := Library.bind_ok_inv run
+      cases next with
       | none => exact loop0_iff.mp run
-      | some sock =>
-        obtain ⟨head, front, run⟩ := Library.bind_ok_inv run
-        cases head with
-        | none => exact loop1_iff.mp run
-        | some m =>
-          obtain ⟨ready, sendable, run⟩ := Library.bind_ok_inv run
-          cases ready with
-          | true =>
-            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-            exact .last (UdpPullAllFast.idle ⟨one, owed, clear, sock, m, row, front, sendable⟩) (.inl rfl)
-          | false => exact loop2_iff.mp run
+      | some m =>
+        obtain ⟨goes, sendable, run⟩ := Library.bind_ok_inv run
+        cases goes with
+        | true =>
+          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+          exact .last (UdpPullAllFast.idle ⟨one, owed, clear, m, first, sendable⟩) (.inl rfl)
+        | false => exact loop1_iff.mp run
     · simp only [clear, ↓reduceIte] at run
-      exact loop3_iff.mp run
+      exact loop2_iff.mp run
 
 private theorem single_of_taken
     (one : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count s.udp.rows =
       ok 1#usize) (reads : UdpFirstReads udp.fictionet_layer_udpmemoryMemoryInst s.udp)
     (run : UdpTaken udp now true false s handed b) : pull_single udp s now = ok (handed, b) := by
-  obtain ⟨slot, row, reads⟩ := reads
+  obtain ⟨next, first, reads⟩ := reads
   unfold pull_single
   cases owed : s.udp.send_error with
   | some _ =>
-    simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte, loop4_iff.mpr run]
+    simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte, loop3_iff.mpr run]
   | none =>
     simp only [core.option.Option.is_none, Option.isNone_none, ↓reduceIte]
     by_cases clear : s.udp.deferred_at = core.num.U64.MAX
-    · simp only [clear, ↓reduceIte, row, Std.bind_ok]
-      cases slot with
+    · simp only [clear, ↓reduceIte, first, Std.bind_ok]
+      cases next with
       | none => exact loop0_iff.mpr run
-      | some sock =>
-        obtain ⟨head, front, reads⟩ := reads sock rfl
-        simp only [front, Std.bind_ok]
-        cases head with
-        | none => exact loop1_iff.mpr run
-        | some m =>
-          obtain ⟨ready, sendable⟩ := reads m rfl
-          simp only [sendable, Std.bind_ok]
-          cases ready with
-          | true =>
-            obtain ⟨rfl, rfl⟩ := run.of_idle (UdpPullAllFast.idle ⟨one, owed, clear, sock, m, row, front, sendable⟩)
-            rfl
-          | false => exact loop2_iff.mpr run
+      | some m =>
+        obtain ⟨goes, sendable⟩ := reads m rfl
+        simp only [sendable, Std.bind_ok]
+        cases goes with
+        | true =>
+          obtain ⟨rfl, rfl⟩ := run.of_idle (UdpPullAllFast.idle ⟨one, owed, clear, m, first, sendable⟩)
+          rfl
+        | false => exact loop1_iff.mpr run
     · simp only [clear, ↓reduceIte]
-      exact loop3_iff.mpr run
+      exact loop2_iff.mpr run
 
 /-- `pull_all` that returns made these pulls. On the fast case native code leaves the one pull out, since it
 would hand nothing up and change nothing. -/
@@ -260,7 +241,7 @@ theorem udpSockets_pull_all_taken (run : pull_all udp s now = ok (handed, b)) :
   · rename_i one; subst one; exact single_taken count run
   · rename_i several; rw [decide_eq_false several]; exact heads_iff.mp run
 
-/-- The other direction, where the first row and its first entry can be read if there is one row. -/
+/-- The other direction, where the next datagram of the only socket can be read. -/
 theorem udpSockets_pull_all_of_taken {rows : Usize}
     (count : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count s.udp.rows = ok rows)
     (reads : rows = 1#usize → UdpFirstReads udp.fictionet_layer_udpmemoryMemoryInst s.udp)

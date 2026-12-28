@@ -16,6 +16,7 @@ At the end of a phase IP and the sockets may be told that they may send. Each la
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
+open UdpLayerTop
 
 set_option autoImplicit false
 
@@ -78,9 +79,9 @@ private theorem udp_told {next : p.UdpTable} (run : sockets.udp.UdpSockets.unblo
   obtain ⟨_, _, _, since⟩ := PublicPollAt.udpSince at_
   obtain ⟨_, ran, after⟩ := since.unblocked
   obtain rfl := Library.ok_inj (told.symm.trans ran)
-  have fields := (udp_unblocked_of_run (udpRowsOkOfLawful p.storage.udpLayer.rows) since.state.body.count told).1.fields
+  have fields := unblocked_shape p.udp.fictionet_layer_udpmemoryMemoryInst told
   have aged : UdpTableAged p.udp before.sockets.udp { before.sockets.udp with udp := layer } :=
-    .of_rows rfl rfl rfl (udpUnblocked_aged p.storage.udpLayer told)
+    .of_rows rfl rfl rfl (unblocked_aged p.storage.udpLayer.rows told)
   exact (PublicPollAt.udpStep at_
     (synced.withUdp (next := { before.sockets.udp with udp := layer }) (by rw [fields])) (items := [])
     (List.forall_mem_nil _) after (List.append_nil _).symm

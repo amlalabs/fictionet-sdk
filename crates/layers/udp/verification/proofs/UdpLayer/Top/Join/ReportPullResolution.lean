@@ -36,6 +36,8 @@ private theorem udp_report_pull_append {s next : Udp X M P R AD}
 /-- The native failure callback takes the original failure notice and
 refills the same report slot in the enlarged history. -/
 theorem udp_report_pull_failed
+    (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {s : Udp X M P R AD} {history : List UdpPullHistoryItem} (now : U64) (token : U128)
     (related : ∃ log, UdpReportPullRel mem c facts n s log history) :
@@ -43,7 +45,7 @@ theorem udp_report_pull_failed
       ∃ log, UdpReportPullRel mem c facts n next log (history ++ [.failed token.val]) := by
   obtain ⟨log, before⟩ := related
   obtain ⟨_, _, stable⟩ := before.2
-  obtain ⟨next, after, tagged, es, run, advanced, _, noDebt⟩ := stable.1.failed rows now token
+  obtain ⟨next, after, tagged, es, run, advanced, _, noDebt⟩ := stable.1.failed metaLaw payload rows now token
   have preserves : after.ReportSlotSound := by
     intro empty
     apply noDebt
@@ -56,7 +58,8 @@ theorem udp_report_pull_failed
 /-- The native wait and defer mark exactly the IPv6 output of the prepare
 and extend the projection by the original waiting notice. -/
 theorem udp_report_pull_waiting
-    (metadata : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {s₀ s : Udp X M P R AD} {h₀ h : List UdpPullHistoryItem} {now : U64} {hd : layer.Header Rd}
     (token : U128)
@@ -73,7 +76,7 @@ theorem udp_report_pull_waiting
   obtain ⟨_, _, current, stable⟩ := ready.2
   obtain ⟨_, family⟩ := ipv6
   obtain ⟨marked, deferred, q, tagged, wait, defer, after, preserved⟩ :=
-    current.waiting_after_prepare before.sim metadata rows prepare family token
+    current.waiting_after_prepare before.sim metaLaw payload rows prepare family token
   refine ⟨marked, deferred, wait, defer, log ++ [.base (.notice (.waiting token.val))], ?_⟩
   exact udp_report_pull_append ready (step := [.waiting token.val, .deferred (callTime now)])
     ⟨after, preserved stable⟩

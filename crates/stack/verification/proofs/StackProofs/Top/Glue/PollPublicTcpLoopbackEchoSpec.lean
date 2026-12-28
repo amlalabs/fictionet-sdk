@@ -2,28 +2,10 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAnchor
 import TcpLayer.Effect.Output.TextUntimed
 import StackProofs.Lemmas.StandardMessages
 
-/-! # Constructive bare-IP loopback TCP echo over real `InterfaceOf.poll` steps
+/-! # Parts of the TCP echo on the bare-IP loopback
 
-Starting from any post-handshake `LoopbackTcpEstablishedPairAnchor` (covering
-both the two-row `handoffFullUnarmed` and three-row `handoffWithRearm`
-fixtures), constructively executes the complete five-poll native echo trace:
-1. Client `TcpSockets.send_slice` of `b"hello\n"` (`Ok 6#usize`, room check).
-2. First echo poll (`InterfaceOf.poll` on empty queue): emits exact 46-byte
-   IPv4+TCP `PSH|ACK` frame carrying `b"hello\n"`.
-3. Second echo poll (`InterfaceOf.poll` carrying client frame): delivers `b"hello\n"`
-   into server row `0`'s contiguous receive ring and emits 40-byte server ACK.
-4. Server README path (`peek_slice` + `send_slice` + `consume` of exact sent
-   count `6#usize`), plus `consume` past-first-run refusal (`Err InvalidCount`
-   on `7#usize`) and an intermediate `recv_slice` counterpart theorem.
-5. Third echo poll (`InterfaceOf.poll` carrying server ACK): clears client send
-   ring and emits exact 46-byte echoed `PSH|ACK` frame carrying `b"hello\n"`.
-6. Fourth echo poll (`InterfaceOf.poll` carrying server echo): delivers `b"hello\n"`
-   into client row `1`'s contiguous receive ring and emits 40-byte client ACK.
-7. Client `TcpSockets.recv_slice`: returns exact `Ok 6#usize` and exact
-   `b"hello\n"` bytes, clearing client receive ring.
-8. Fifth echo poll (`InterfaceOf.poll` carrying client ACK): clears server send
-   ring with quiet egress, returning a pristine post-echo
-   `LoopbackTcpEstablishedPairAnchor` (preserving optional row `2` listener). -/
+The SENDs that carry `b"hello\n"` and the bare ACK, taking a frame at the peer, and that names read the same in a table
+with the same entries. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp

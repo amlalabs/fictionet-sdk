@@ -19,11 +19,10 @@ theorem ExplicitUdpTracked.rechecked_of_checked {c : Cfg} (ok_ : CfgOk c) {t : E
   · rw [(checkOf_unchecked_iff_not_mem_hostAddressesOf ok_ t.occ.nonzero).mpr absent]
 
 /-- The check a native run writes is true of the host it was made at. -/
-theorem PublicSourceEntry.rechecked_phase {c c' : Cfg} (ok_ : CfgOk c') (boot : c'.boot = c.boot) {chosen chosen' : Usize}
-    {err err' : Option fictionet_interface_datagrams.SendRefusal} {e : PublicSourceEntry}
-    (phase : e.QueuedPhase c chosen err) : (e.rechecked c'.s4 c'.s6 c'.addrs).QueuedPhase c' chosen' err' := by
+theorem PublicSourceEntry.rechecked_phase {c c' : Cfg} (ok_ : CfgOk c') (boot : c'.boot = c.boot) {e : PublicSourceEntry}
+    (phase : e.QueuedPhase c) : (e.rechecked c'.s4 c'.s6 c'.addrs).QueuedPhase c' := by
   cases e with
-  | wildcard t => exact t.rechecked_queuedPhase c' chosen' err'
+  | wildcard t => exact t.rechecked_queuedPhase c'
   | named t =>
     change ExplicitUdpTracked.QueuedPhase (t.rechecked c'.s4 c'.s6 c'.addrs) c'
     have named : NamedCheck t.check := ExplicitUdpTracked.QueuedPhase.named phase
@@ -41,23 +40,24 @@ theorem PublicSourceEntry.rechecked_phase {c c' : Cfg} (ok_ : CfgOk c') (boot : 
       · exact host
   | bootstrap t => exact boot.trans phase
 
-theorem PublicSourceEntry.Match.recheck {c c' : Cfg} (ok_ : CfgOk c') {chosen : Usize}
-    {err : Option fictionet_interface_datagrams.SendRefusal} {e : PublicSourceEntry} {pay : List U8} {m m' : Meta}
-    (phase : e.QueuedPhase c chosen err) (entry : e.Match pay m)
+/-- A source check leaves the lookup a datagram waits for. -/
+@[simp] theorem PublicSourceEntry.rechecked_wait (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
+    (e : PublicSourceEntry) : (e.rechecked s4 s6 a).wait = e.wait := by rcases e with _ | _ | _ <;> rfl
+
+theorem PublicSourceEntry.Match.recheck {c c' : Cfg} (ok_ : CfgOk c') {e : PublicSourceEntry} {pay : List U8}
+    {m m' : Meta} (phase : e.QueuedPhase c) (match_ : e.Match pay m)
     (checked : QueueRechecked c'.s4 c'.s6 c'.addrs m m') : (e.rechecked c'.s4 c'.s6 c'.addrs).Match pay m' := by
+  refine ⟨?_, by rw [e.rechecked_wait, checked.1]; exact match_.wait⟩
   cases e with
   | wildcard t =>
-    obtain ⟨check, queued, entry⟩ := entry
-    have old : check = .Unchecked ∨ check = .Held := by
-      cases h : t.phase <;> rw [h] at queued <;> cases queued <;> simp
-    exact ⟨_, t.rechecked_check c'.s4 c'.s6, (entry.recheck old checked).1⟩
+    exact (ColdWildcardEntryMatch.recheck match_.entry (ColdWildcardTracked.QueuedPhase.cases phase) checked).1
   | named t =>
     obtain ⟨after, moved, entry⟩ :=
-      ExplicitUdpEntry.recheck ok_ (ExplicitUdpTracked.QueuedPhase.named phase) entry checked
+      ExplicitUdpEntry.recheck ok_ (ExplicitUdpTracked.QueuedPhase.named phase) match_.entry checked
     change ExplicitUdpEntry t.occ (t.rechecked c'.s4 c'.s6 c'.addrs).check pay m'
     rw [t.rechecked_of_checked ok_ moved]; exact entry
   | bootstrap t =>
-    have entry : BootstrapUdpEntry t.occ t.check pay m := entry
+    have entry : BootstrapUdpEntry t.occ t.check pay m := match_.entry
     have same_ : m' = m := by
       obtain ⟨rest, kept⟩ := checked
       rcases entry.checkOf with is_ | is_ <;> rw [entry.entryEq, is_] at kept <;>
@@ -120,10 +120,9 @@ theorem publicOrdinaryFrom_forall₂ {r : Meta → Meta → Prop} {es es' : List
 theorem PublicSourceTxQueue.recheck {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr} {c c' : Cfg}
     {ports boots : List Udp.Host.ReceivePort} {entries : List PublicSourceEntry} {i : Usize}
     {q q' : Queue U P} {pending : List Udp.Host.PendingSend} {es es' : List Meta}
-    {met met' : Slice Meta} {pay : Slice U8} {chosen : Usize}
-    {err : Option fictionet_interface_datagrams.SendRefusal}
+    {met met' : Slice Meta} {pay : Slice U8}
     (ok_ : CfgOk c') (boot : c'.boot = c.boot) (cap : c'.cap = c.cap)
-    (phases : ∀ e ∈ entries, e.QueuedPhase c chosen err)
+    (phases : ∀ e ∈ entries, e.QueuedPhase c)
     (before : PublicSourceTxQueue mem c ports boots entries i q pending es met pay)
     (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst q' es' met' pay)
     (checked : List.Forall₂ (QueueRechecked c'.s4 c'.s6 c'.addrs) es es') :
@@ -151,7 +150,6 @@ theorem PublicSourceTxQueue.recheck {UM U P Rows Addr : Type} {mem : memory.Memo
     have old := aligned.length_eq ▸ new
     exact ((List.forall₂_iff_get.mp before.ordinary).2 k old pend).recheck ok_ boot
       ((List.forall₂_iff_get.mp aligned).2 k old new)
-
   · intro m' hm'
     rw [publicOrdinaryFrom_congr fun j _ _ => publicSourceAt_rechecked _ _ _ entries i j] at hm'
     obtain ⟨k, lt, rfl⟩ := List.getElem_of_mem hm'

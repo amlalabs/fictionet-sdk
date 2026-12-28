@@ -1,6 +1,7 @@
 import UdpLayer.Effect.Refused
 import UdpLayer.Top.ResolutionArrive
 import UdpLayer.Top.ResolutionBind
+import UdpLayer.Top.ResolutionClose
 import UdpLayer.Top.ResolutionSend
 import UdpLayer.Top.ResolutionEmit
 import UdpLayer.Top.ResolutionPrepare
@@ -119,7 +120,7 @@ theorem udp_meets_rfc_with_relation
   obtain ⟨hagree, hwrite, hpast, hnone⟩ := hRows
   have hRows' : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst :=
     { law := RowsLaw.of_chain _ ⟨hagree, hwrite⟩, past := hpast, none_back := hnone }
-  obtain ⟨n, hcfg, hsim0, hreads, cleared⟩ := new_sim mem hRows' config host arenas s₀ hb start
+  obtain ⟨n, hcfg, hsim0, hreads⟩ := new_sim mem hRows' config host arenas s₀ hb start
   set ad : UdpEffect.AddressLists :=
     { v4 := Udp.Host.readOr (mem.AddressListInst.ipv4 arenas.addresses) (Slice.new U32),
       v6 := Udp.Host.readOr (mem.AddressListInst.ipv6 arenas.addresses) (Slice.new U128),
@@ -164,7 +165,7 @@ theorem udp_meets_rfc_with_relation
       hf_send hf_view (by rw [hf_ef]; exact ephemeralFacts_permitted)
       (fun k ports req => by rw [hf_ef, hf_draw]; exact ephemeralDrawOf_valid c.ephemeralKey k ports req)
   refine ⟨c,n,facts,rfl,hf_send,rfl,?_,?_⟩
-  · exact ⟨_, [], ResolutionCallRel.initial mem hcoh hsim0 cleared,
+  · exact ⟨_, [], ResolutionCallRel.initial mem hcoh hRows' hsim0,
       fun _ _ none => by cases none⟩
   · refine
       { kept := fun ⟨_, _, r, _⟩ => r.kept
@@ -232,7 +233,7 @@ theorem udp_meets_rfc_with_relation
         cases slot : s.send_error with
         | some report =>
           obtain ⟨next, es, after, tagged', native, kept, _, noDebt⟩ :=
-            rel.pull_pending_ip_refusal hRows' slot now
+            rel.pull_pending_ip_refusal hM' hP' hRows' slot now
           refine ⟨_, next, _, after, tagged', native, kept, ?_⟩
           intro empty
           apply noDebt
@@ -240,19 +241,19 @@ theorem udp_meets_rfc_with_relation
           | none => rfl
           | some reason => rw [kept.sim.errs, occupied] at empty; cases empty
         | none =>
-          obtain ⟨p, next, native⟩ := pull_sim mem hM' hRows' rel.sim now facts hf_send
+          obtain ⟨p, next, native⟩ := pull_sim mem hM' hP' hRows' rel.sim now facts hf_send
           cases p with
           | Nothing =>
             exact ⟨.Nothing, next, [], q, tags, native.returns,
               by simpa only [List.append_nil, pulled] using
-                (rel.pull_nothing hM' hRows' hf_send now native.returns), stable⟩
+                (rel.pull_nothing hM' hP' hRows' hf_send now native.returns), stable⟩
           | Taken =>
             obtain ⟨_, _, proof⟩ := native.after
             exact (proof.not_taken rfl).elim
           | Up x =>
             have noDebt := stable (by rw [rel.sim.errs, slot])
             obtain ⟨es, after, tagged', kept, sound⟩ :=
-              rel.pull_unfit hM' hRows' hf_send now slot noDebt native.returns
+              rel.pull_unfit hM' hP' hRows' hf_send now slot noDebt native.returns
             exact ⟨.Up x, next, es, after, tagged', native.returns, kept, sound stable⟩
       obtain ⟨p, next, es, after, tagged', native, kept, sound⟩ := readback
       refine ⟨p, next, es, native, ⟨after, tagged', kept, sound⟩,
@@ -264,7 +265,7 @@ theorem udp_meets_rfc_with_relation
         (fun _ _ _ ht => nomatch ht), (fun _ => refused.recoverable hRows' hf_send _)⟩
       simpa only [pulled, List.append_assoc, List.singleton_append] using refused
     · intro s l h now ⟨q, tagged, rel, stable⟩
-      obtain ⟨o, next, prepared, kept⟩ := rel.prepare hM' hRows' now
+      obtain ⟨o, next, prepared, kept⟩ := rel.prepare hM' hP' hRows' now
       refine ⟨o, next, [], prepared.prepare, ⟨q, tagged, by simpa only [List.append_nil] using kept, stable⟩,
         (fun _ _ _ ht => nomatch ht), ?_, ?_⟩
       · intro header selected
@@ -273,13 +274,13 @@ theorem udp_meets_rfc_with_relation
         refine ⟨length, trivial, (fun _ => by simpa only [List.append_nil] using rel.recoverable hRows' hf_send _), ?_, ?_, ?_⟩
         · intro out capacity
           obtain ⟨next, written, after, es, remaining, run, count, committed, sound⟩ :=
-            kept.emit hRows' ready noDebt now out capacity hf_send
+            kept.emit hM' hP' hRows' ready noDebt now out capacity hf_send
           exact ⟨next, written, es, run, count,
             ⟨after, remaining, by simpa only [List.append_nil] using committed, sound stable⟩,
             (fun _ _ _ ht => nomatch ht), (fun _ => by simpa only [List.append_nil] using committed.recoverable hRows' hf_send _)⟩
         · intro reason
           obtain ⟨next, after, es, remaining, run, committed, sound⟩ :=
-            kept.unsent hRows' ready noDebt now reason hf_send
+            kept.unsent hM' hP' hRows' ready noDebt now reason hf_send
           exact ⟨next, es, run,
             ⟨after, remaining, by simpa only [List.append_nil] using committed, sound stable⟩,
             (fun _ _ _ ht => nomatch ht), (fun _ => by simpa only [List.append_nil] using committed.recoverable hRows' hf_send _)⟩
@@ -316,7 +317,7 @@ theorem udp_meets_rfc_with_relation
         intro s l h now s' ⟨q, _, rel, _⟩ hpull
         have hsim := rel.sim
         obtain ⟨p, _, hres⟩ :=
-          pull_sim mem hM' hRows' hsim now facts hf_send
+          pull_sim mem hM' hP' hRows' hsim now facts hf_send
         have hpull' := hres.returns
         obtain ⟨_, _, hev⟩ := hres.after
         have hne := hev.not_taken
@@ -325,45 +326,19 @@ theorem udp_meets_rfc_with_relation
         exact absurd hpull'.1.symm hne
       · intro _ _ _ _ _ _ _; exact Nat.le_refl 0
       · intro _ _ _ _ _ _ _; exact Nat.le_refl 0
-      · -- prepare = none ∧ pull = Nothing ∧ wake ≠ U64.max ⇒ deferred rows unblock at w = U64.max - 1
+      · -- prepare = none ∧ pull = Nothing ∧ wake ≠ U64.max ⇒ none waits any more at w = U64.max - 1
         intro s l h now s' s'' w ⟨q, _, rel, _⟩ hprep hpull hwake hne hclk
-        have hsim := rel.sim
-        obtain ⟨o, s1, hres⟩ :=
-          prepare_sim mem hM' hRows' hsim now
-        have hprep' := hres.prepare
-        have hsim1 := hres.sim
-        have hnone := hres.idle
-        have hprep0 :
-            Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-              { mem with } s now = ok (none, s') := hprep
-        rw [hprep0] at hprep'
-        simp only [Result.ok.injEq, Prod.mk.injEq] at hprep'
-        obtain ⟨rfl, rfl⟩ := hprep'
-        obtain ⟨hse', -, hall⟩ := hnone rfl s'' hpull
-        obtain ⟨w', hwo⟩ := wake_sim mem hRows' hsim1
-        have hwake' := hwo.call
-        have hiff := hwo.idle
-        have hdefw := hwo.deferred
-        have hwake0 :
-            Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-              { mem with } s' = ok w := hwake
-        rw [hwake0] at hwake'
-        simp only [Result.ok.injEq] at hwake'
-        subst hwake'
+        obtain ⟨o, s1, first⟩ := prepare_sim mem hM' hP' hRows' rel.sim now
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hprep.symm.trans first.prepare))
+        obtain ⟨free, -, all⟩ := first.idle rfl s'' hpull
+        obtain ⟨w', woken⟩ := wake_sim mem hRows' first.sim
+        obtain rfl := Library.ok_inj (hwake.symm.trans woken.call)
         have hwne : w ≠ core.num.U64.MAX := fun e => by
           apply hne; rw [e]; simp [core.num.U64.MAX, U64.max_eq, U64.rMax]
-        have hwd :=
-          hdefw (fun i sock hi hsi => (hall i sock hi hsi).imp id (fun h => ⟨h.2.1, h.2.2⟩)) hwne
-        have hwval := hwd.at_deferral
-        have hsdef_ne := hwd.deferred
-        obtain ⟨i0, sock0, hbusy⟩ := hwd.busy
-        have hi0 := hbusy.lt
-        have hsi0 := hbusy.row
-        have htx0 := hbusy.nonempty
-        have hdef_eq_now : s'.deferred_at = now := by
-          rcases hall i0 sock0 hi0 hsi0 with h0 | ⟨heq, -, -⟩
-          · exact absurd h0 htx0
-          · exact heq
+        have late := woken.deferred all hwne
+        have hwval := late.at_deferral
+        have stamp : s'.deferred_at = now :=
+          (first.deferred_at (first.send_error.symm.trans free)).resolve_left late.deferred
         have hlatest0 : ∀ xs : List (Udp.Host.ResolutionEvent Msg), (Udp.Host.formWithResolution Msg facts).latest xs = 0 := by
           intro xs
           induction xs with
@@ -379,69 +354,34 @@ theorem udp_meets_rfc_with_relation
           rw [hclk_eq] at hclk
           have hm : 2 ≤ U64.max := by simp [U64.max_eq, U64.rMax]
           omega
-        have hw_ne_def : w ≠ s'.deferred_at := by
-          rw [hdef_eq_now]
-          intro e; rw [e] at hnow_lt; omega
         refine ⟨by rw [hclk_eq]; exact hnow_lt, ?_⟩
-        obtain ⟨o'', s3, hres⟩ :=
-          prepare_sim mem hM' hRows' hsim1 w
-        have hprep3 := hres.prepare
-        have hsim3 := hres.sim
-        have hclr3 := hres.clears_deferral
-        have hnone3 := hres.idle
-        have hs3_def : s3.deferred_at = core.num.U64.MAX := hclr3 hse' hsdef_ne hw_ne_def
-        refine ⟨o'', s3, hprep3, ?_⟩
-        cases o'' with
-        | some hd'' => exact Or.inl rfl
+        obtain ⟨o, s3, again⟩ := prepare_sim mem hM' hP' hRows' first.sim w
+        refine ⟨o, s3, again.prepare, ?_⟩
+        cases o with
+        | some _ => exact Or.inl rfl
         | none =>
-          obtain ⟨p3, s4, hres⟩ :=
-            pull_sim mem hM' hRows' hsim3 w facts hf_send
-          have hpull3 := hres.returns
-          obtain ⟨_, _, hev⟩ := hres.after
-          have hpne3 := hev.not_taken
-          cases p3 with
-          | Up x => exact Or.inr (Or.inl ⟨x, s4, hpull3⟩)
-          | Taken => exact absurd rfl hpne3
+          obtain ⟨p, s4, second⟩ := pull_sim mem hM' hP' hRows' again.sim w facts hf_send
+          cases p with
+          | Up x => exact Or.inr (Or.inl ⟨x, s4, second.returns⟩)
+          | Taken =>
+            obtain ⟨_, _, step⟩ := second.after
+            exact (step.not_taken rfl).elim
           | Nothing =>
-            exfalso
-            obtain ⟨-, -, hall3⟩ := hnone3 rfl s4 hpull3
-            have hall3_0 : ∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s3.rows i = ok (some sock) →
-                sock.tx.len = 0#usize := fun i sock hi hsi => by
-              rcases hall3 i sock hi hsi with h0 | ⟨-, hne_max, -⟩
-              · exact h0
-              · exact absurd hs3_def hne_max
-            obtain ⟨w3, hwo3⟩ := wake_sim mem hRows' hsim3
-            have hiff3 := hwo3.idle
-            have hqnil : q.udp.sending = [] := by
-              obtain ⟨g, hg, hgn, hperm⟩ := hsim3.rows
-              have hflat : (List.range n.val).flatMap g = [] := by
-                rw [List.flatMap_eq_nil_iff]
-                intro j hj
-                rw [List.mem_range] at hj
-                have hjb : j < 2 ^ UScalarTy.Usize.numBits := by have := n.hBounds; scalar_tac
-                let ji : Usize := UScalar.ofNatCore j hjb
-                have hjv : ji.val = j := UScalar.ofNatCore_val_eq hjb
-                obtain ⟨o, _, hrowAt⟩ := hRows'.law.agree s3.rows ji
-                have ho := hrowAt.row
-                rcases o with _ | sock
-                · have := (hgn ji (by omega) ho).1; rwa [hjv] at this
-                · have htx0' := hall3_0 ji sock (by omega) ho
-                  obtain ⟨es, met, pay, htq⟩ := (hg ji sock (by omega) ho).tx
-                  have hv := htq.view
-                  have hfa := htq.sends
-                  have hes0 : es = [] := List.eq_nil_of_length_eq_zero
-                    (by have := hv.len; rw [htx0'] at this; simpa using this.symm)
-                  subst hes0
-                  rw [List.forall₂_nil_left_iff] at hfa
-                  rwa [hjv] at hfa
-              rw [hflat] at hperm
-              exact List.perm_nil.1 hperm.symm
-            exact hwne (hiff.1 hqnil)
+            obtain ⟨-, -, all⟩ := again.idle rfl s4 second.returns
+            have cleared : s3.deferred_at = core.num.U64.MAX := by
+              have either := again.deferred_at free
+              obtain ⟨mid, retried, is⟩ := again.kept
+              rw [is] at either ⊢
+              cases retried with
+              | cleared => rfl
+              | kept => exact either.resolve_right fun is => hnow_lt.ne (congrArg (·.val) (stamp.symm.trans is))
+            exact (hwne (woken.idle.1 ((again.sim.none_queued hRows').2
+              (again.sim.none_queued_of_all_wait cleared all)))).elim
       · -- emit strictly decreases burst
         intro s l h now hd s' out s'' out' ⟨q, _, rel, _⟩ hprep hout hemit
         have hsim := rel.sim
         obtain ⟨o, s1, hres⟩ :=
-          prepare_sim mem hM' hRows' hsim now
+          prepare_sim mem hM' hP' hRows' hsim now
         have hprep' := hres.prepare
         have hsim1 := hres.sim
         have hsome := hres.ready
@@ -453,7 +393,7 @@ theorem udp_meets_rfc_with_relation
         obtain ⟨rfl, rfl⟩ := hprep'
         obtain ⟨-, hready⟩ := hsome hd rfl
         obtain ⟨s2, out2, hres⟩ :=
-          emit_sim mem hRows' hsim1 hready now out hout facts hf_send
+          emit_sim mem hM' hP' hRows' hsim1 hready now out hout facts hf_send
         have hemit' := hres.returns
         obtain ⟨_, q2, hev⟩ := hres.after
         have hsim2 := hev.sim
@@ -470,7 +410,7 @@ theorem udp_meets_rfc_with_relation
         intro s l h now hd s' f s'' ⟨q, _, rel, _⟩ hprep hunsent
         have hsim := rel.sim
         obtain ⟨o, s1, hres⟩ :=
-          prepare_sim mem hM' hRows' hsim now
+          prepare_sim mem hM' hP' hRows' hsim now
         have hprep' := hres.prepare
         have hsim1 := hres.sim
         have hsome := hres.ready
@@ -482,7 +422,7 @@ theorem udp_meets_rfc_with_relation
         obtain ⟨rfl, rfl⟩ := hprep'
         obtain ⟨-, hready⟩ := hsome hd rfl
         obtain ⟨s2, hres⟩ :=
-          unsent_sim mem hRows' hsim1 hready now f facts hf_send
+          unsent_sim mem hM' hP' hRows' hsim1 hready now f facts hf_send
         have hunsent' := hres.returns
         obtain ⟨_, q2, hev⟩ := hres.after
         have hsim2 := hev.sim
@@ -500,7 +440,8 @@ theorem udp_meets_rfc_with_relation
 
 /-- `udp_meets_rfc` with what its relation says of a related state: the
 layer's configuration `c`, the rows' count `n` and the RFC spec's `facts`
-(their send facts `c`'s, `c`'s slot count the arena's), and each related state
+(their send facts `c`'s, `c`'s slot count the arena's and its places in a
+queue the configured ones), and each related state
 simulating a run state of `rfc/udp` (`Sim`). `udp_no_hangs` reads it. -/
 theorem udp_meets_rfc_sim
     (hM : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst

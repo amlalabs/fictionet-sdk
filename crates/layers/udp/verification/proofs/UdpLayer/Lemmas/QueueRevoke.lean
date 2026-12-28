@@ -33,6 +33,10 @@ theorem revokeMeta_rest (port : U16) (m : Meta) :
   · split <;> rfl
   · rfl
 
+/-- It changes no entry's neighbour lookup. -/
+theorem revokeMeta_wait (port : U16) (m : Meta) : (revokeMeta port m).wait_v6 = m.wait_v6 := by
+  rw [revokeMeta_rest]
+
 /-- What the loop of `revoke_unspecified` leaves from entry `seen` on:
 entries `met'` as many as `met`, the slots before `seen` as they were, and
 each queued entry's slot from `seen` on revoked (`revokeMeta`). -/
@@ -173,6 +177,8 @@ structure RevokeOut (q : Queue M P) (es : List Meta) (pay : Slice U8) (port : U1
   call : Queue.revoke_unspecified refM mutM refP mutP q port = ok q'
   /-- Only the entries are rewritten. -/
   rest : q' = { q with «meta» := q'.meta }
+  /-- As many entries fit. -/
+  room : ∀ met, refM.as_ref q.meta = ok met → met'.length = met.length
   /-- The queue holds the entries revoked. -/
   view : View refM refP q' (es.map (revokeMeta port)) met' pay
 
@@ -197,7 +203,9 @@ theorem revoke_view
     simp only [Function.comp_apply]
     rw [revokeMeta_rest]
     rfl
-  refine ⟨{ q with «meta» := t' }, met', { call := ?_, rest := rfl, view := ?_ }⟩
+  refine ⟨{ q with «meta» := t' }, met', {
+    call := ?_, rest := rfl, view := ?_
+    room := fun met₀ read => by rw [hml', Library.ok_inj (read.symm.trans v.hmeta)] }⟩
   · unfold Queue.revoke_unspecified
     simp only [v.hmeta, bind_ok, hlo.call]
   · refine {

@@ -31,8 +31,6 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 local notation "Listening" => sockets.listener.Listening
 
-/-! ## Sequences -/
-
 /-! ## The arms of `accept` -/
 
 /-- `nothing_to_hand_over` fails when `peek h 1` gives octets or another refusal. -/

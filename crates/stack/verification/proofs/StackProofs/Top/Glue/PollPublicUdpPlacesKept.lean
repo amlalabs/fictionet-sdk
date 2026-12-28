@@ -30,7 +30,7 @@ theorem PublicReached.udp_places {before after : p.State} {m : PublicModel p} (r
   have table := reached.udp.carrier.table
   have queues := udpQueuesRead_of_source_history storage reached.udp.carrier.rows
   cases reached.udp_effect call with
-  | steady kept => exact places.steady storage.rows kept
+  | steady kept => exact places.steady storage queues kept
   | added kept => exact places.add storage.rows kept
   | ended _ _ _ _ _ own =>
     cases call with

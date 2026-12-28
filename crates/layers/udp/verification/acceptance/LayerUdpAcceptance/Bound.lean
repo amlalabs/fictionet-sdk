@@ -105,12 +105,12 @@ theorem bound53_not_owes :
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memOne bound53Layer 0#u64 =
         ok (some hd, s') := by
   have hq : ∀ i s, i.val < (1#usize).val → oneRow.row bound53Layer.rows i = ok (some s) →
-      txInv (refS Meta) (refS U8) s.tx := by
+      s.waiting = 0#usize ∧ txInv (refS Meta) (refS U8) s.tx := by
     intro i s hi hrow
     obtain ⟨-, hs⟩ := oneRow_some hi hrow
     simp only [bound53Layer, Option.some.injEq] at hs
     subst hs
-    intro met pay hm hp
+    refine ⟨rfl, fun met pay hm hp => ?_⟩
     simp only [refS, Result.ok.injEq] at hm hp
     subst hm hp
     exact ⟨by simp only [sock53Top, netQueue8192, Slice.length, Slice.from_val, List.length_replicate]; exact Nat.zero_le 8,

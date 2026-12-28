@@ -23,9 +23,8 @@ theorem PublicSourceState.synced {mem : memory.Memory UM U P Rows Addr} (storage
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {u stored u' : Udp UM U P Rows Addr}
     {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal) (told sized : UdpLiveCfg)
+    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal) (told sized : UdpLiveCfg)
     {live : UdpLiveCfg}
     (installed : stored = { u with
       source4 := stored.source4, source6 := live.s6, addresses := stored.addresses
@@ -35,7 +34,7 @@ theorem PublicSourceState.synced {mem : memory.Memory UM U P Rows Addr} (storage
     (installedOk : CfgOk (cfgWithLive c₀ (some live))) (run : Udp.check_sources mem stored = ok u') :
     PublicSourceState mem c₀ facts₀ n u'
       (l ++ [.refresh told, .configured (.configure sized), .refresh live]) h { q with live := some live } tagged
-      (entries.map (·.rechecked live.s4 live.s6 live.addrs)) lookups refusal := by
+      (entries.map (·.rechecked live.s4 live.s6 live.addrs)) refusal := by
   have source6 : stored.source6 = live.s6 := by rw [installed]
   have base := ((PublicSourceRunKept.told ⟨st.run, st.kept⟩ told).configured sized).told live
   rw [List.append_assoc, List.append_assoc] at base
@@ -45,12 +44,15 @@ theorem PublicSourceState.synced {mem : memory.Memory UM U P Rows Addr} (storage
         s4 := UdpEffect.source4Of stored.source4 live.addrs, s6 := stored.source6, addrs := live.addrs } := by
     rw [source4, source6]; cases q.live <;> rfl
   have owed : u'.send_error = u.send_error := by rw [table.fields, installed]
-  refine ⟨base.run, base.kept, ?_, by rw [owed]; exact st.slotSound, by rw [owed]; exact st.lookupSound,
+  refine ⟨base.run, base.kept, ?_, by rw [owed]; exact st.slotSound, fun free e' he hop => ?_,
     fun i sock' read => ?_⟩
   · have b := (st.body.with_sizes live.z4 live.z6).checked storage.rows (s := stored) (by rw [installed]) reads
       (cfg ▸ installedOk) table
     rw [← cfg, source4, source6] at b
     exact b
+  · obtain ⟨e, old, rfl⟩ := List.mem_map.mp he
+    rw [PublicSourceEntry.rechecked_wait]
+    exact st.lookupSound (owed.symm.trans free) e old hop
   · obtain ⟨sock, readOld, _⟩ := table.back storage.rows read
     obtain ⟨sock₁, ran, read₁, _⟩ := table.row i sock readOld
     obtain rfl := Option.some.inj (Library.ok_inj (read₁.symm.trans read))

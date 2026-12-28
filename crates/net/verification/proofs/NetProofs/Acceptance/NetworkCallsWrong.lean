@@ -2,10 +2,10 @@ import NetProofs.Acceptance.NetworkCalls
 import IpLayer.Top.Given.Lists
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.InterfaceSettings
+import StackProofs.Top.Accept.DatagramsWaitStand
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
-import StackProofs.Top.Glue.PollPublicActiveUdpWakeReads
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdpStatus
 import StackProofs.Top.Glue.PollPublicUdpSplitSendSlice
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
@@ -15,7 +15,7 @@ import StackProofs.Top.Glue.PollReturnsGroups
 import StackProofs.Top.Glue.PollReturnsNeighbour
 import NetProofs.Top.Calls.SetAddrs
 import StackProofs.Top.Glue.PollReturnsTrace
-import StackProofs.Top.Glue.PollReturnsWake
+import StackProofs.Top.Glue.PollWakeInTime
 
 /-! # Wrong polls, lists and settings do not meet the statement
 
@@ -139,22 +139,21 @@ private def polling (e : Exchange iface0 ss) :
     PublicCall Lo (stateOf (queuedNet e) ⟨[], none⟩) (stateOf (sentNet e) ⟨[e.pkt], none⟩) :=
   .poll e.iface1.now .SocketStateChanged ⟨e.iface2, ⟨[e.pkt], none⟩, e.emitted⟩ e.firstPoll
 
-/-- A taken send leaves a datagram in a row. -/
-private theorem a_row_waits (start : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) (e : Exchange iface0 ss) :
-    ∃ i sock, UdpTxRow Lo.udp.fictionet_layer_udpmemoryMemoryInst e.queued.udp.rows i sock := by
+/-- A taken send leaves a datagram in a row that may go. -/
+private theorem a_row_may_go (start : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) (e : Exchange iface0 ss) :
+    ∃ i sock, Lo.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row e.queued.udp.rows i =
+      ok (some sock) ∧ sock.waiting.val < sock.tx.len.val := by
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   obtain ⟨m, reached, _⟩ := (e.setUp (.nil _)).tablesKept first (start.tablesKept first)
   have storage := Lo.storage.udpLayer
   obtain ⟨slot, row, entry, loc, sc, tx', input, push, wrote⟩ :=
     udpSockets_send_slice_pushed storage Lo.storage.udpEntries e.send
-  have inside : slot.val < m.base.udpRows.val := by
-    by_contra past
-    cases Library.ok_inj (input.rowAt.symm.trans
-      (storage.rows.2.2.1 _ _ _ reached.udp.carrier.table.rowCount (Nat.le_of_not_lt past)))
+  have inside := udp_row_inside storage.rows reached.udp.carrier.table.rowCount input.rowAt
   obtain ⟨_, _, _, held⟩ := reached.udp.carrier.rows
   obtain ⟨es, met, pay, queue⟩ := (held.body.fifo slot row inside input.rowAt).tx
   obtain ⟨_, _, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue.view push
-  exact ⟨slot, _, wrote.written, pushed.nonempty⟩
+  have waits := (StackAccept.DatagramsWait.trace (e.setUp (.nil _)) first (StackAccept.DatagramsWait.start start)).waits 0#u64
+  exact ⟨slot, _, wrote.written, (waits.within input.rowAt).trans_lt pushed.longer⟩
 
 /-- And the socket says that it has octets to send. -/
 private theorem a_status_says_so (start : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) (e : Exchange iface0 ss) :
@@ -201,20 +200,16 @@ private theorem a_poll_is_due (start : PublicNetStart Lo (OwnedLoopbackExchange.
     (∀ next, iface.InterfaceOf.poll_delay Lo.tcp Lo.udp e.iface1 now (queuedNet e).sockets ≠ ok (none, next)) := by
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   obtain ⟨m, reached, kept⟩ := (e.setUp (one (sending e))).tablesKept first (start.tablesKept first)
-  obtain ⟨lower, lowerRead⟩ := reached.lower_wake_returns
-  obtain ⟨tcpWake, tcpRead, _⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.wake reached.tcp.1
-  replace tcpRead := (TcpLayerTop.wake_mtu _ m.base.mtu).symm.trans tcpRead
-  obtain ⟨udpWake, wake, seen⟩ := active_udp_wake_observed (s := e.iface1) (ss := (queuedNet e).sockets)
-    Lo.storage.udpLayer.rows reached.udp.carrier.table kept.tcp.ready.resting lowerRead tcpRead
-  obtain ⟨i, sock, waits⟩ := a_row_waits start e
-  have due : ¬ (iface.InterfaceOf.poll_at Lo.tcp Lo.udp e.iface1 now (queuedNet e).sockets = ok (none, e.iface1) ∧
-      iface.InterfaceOf.poll_delay Lo.tcp Lo.udp e.iface1 now (queuedNet e).sockets = ok (none, e.iface1)) :=
-    fun both => ((seen.never_iff now).mp both).2.2 i sock waits
-  obtain ⟨⟨_, _, atRun, delayRun, answer⟩⟩ := seen.reads now
+  obtain ⟨wake, _, reads, inTime⟩ := reached.wake_in_time kept.tcp.ready
+  obtain ⟨i, sock, read, free⟩ := a_row_may_go start e
+  have inside := udp_row_inside Lo.storage.udpLayer.rows reached.udp.carrier.table.rowCount read
+  have zero := inTime.udp i sock ⟨inside, read, fun none_ => by simp [none_] at free⟩ free
+  obtain ⟨_, _, atRun, delayRun, answer⟩ := reads now
   cases answer with
-  | never => exact absurd ⟨atRun, delayRun⟩ due
-  | dueNow => exact ⟨fun _ ran => Option.some_ne_none _ (Library.ok_pair_inj (atRun.symm.trans ran)).1, fun _ ran => Option.some_ne_none _ (Library.ok_pair_inj (delayRun.symm.trans ran)).1⟩
-  | future => exact ⟨fun _ ran => Option.some_ne_none _ (Library.ok_pair_inj (atRun.symm.trans ran)).1, fun _ ran => Option.some_ne_none _ (Library.ok_pair_inj (delayRun.symm.trans ran)).1⟩
+  | never isMax => exact absurd (isMax ▸ zero) (by decide)
+  | dueNow | future =>
+    exact ⟨fun _ ran => Option.some_ne_none _ (Library.ok_pair_inj (atRun.symm.trans ran)).1,
+      fun _ ran => Option.some_ne_none _ (Library.ok_pair_inj (delayRun.symm.trans ran)).1⟩
 
 end
 

@@ -5,7 +5,7 @@ public import FictionetLayerUdp
 import all FictionetLayerUdp.Groups.BootstrapMode
 import all FictionetLayerUdp.Groups.Meta_Insts_CoreCloneClone_clone
 import all FictionetLayerUdp.Groups.Queue
-import all FictionetLayerUdp.Groups.Socket_Insts_CoreCloneClone_clone
+import all FictionetLayerUdp.Groups.Socket
 import all FictionetLayerUdp.Groups.memory_Config
 import all FictionetLayerUdp.Groups.memory_Addresses
 

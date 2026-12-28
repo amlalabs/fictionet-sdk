@@ -1,10 +1,9 @@
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollNetTraceIpBook
-import StackProofs.Top.Glue.PollNetTraceBootstrapPermission
+import StackProofs.Top.Glue.PollNetTraceBootstrapHolding
 import StackProofs.Top.Glue.PollNetTraceUdpFinishPosition
 import StackProofs.Top.Glue.PollPublicPollJoinLinkPlaced
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEgressPlain
 
 /-! # What the steps of a list did to the model
 
@@ -19,26 +18,6 @@ open fictionet_layer_udp UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines M
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-/-- On the very table `table` at the clock `tick`, native `prepare` answered the SEND `asked` from 0.0.0.0.
-It was first on the row `prepare` chose and had its permission there. `emit` on the state `prepare` left wrote
-`octets` and left `sent`. In the histories of `m` it is the SEND accepted as number `id`, and `accepted`, the
-list after the step, has it no longer queued. -/
-def PublicPermittedSend (p : PublicProfile) (table sent : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr)
-    (m : PublicModel p) (tick : U64) (accepted : List PublicUdpOrdinalEntry)
-    (asked : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) (octets : List U8) (id : Nat) : Prop :=
-  ∃ (ready : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr) (lent wire : Slice U8) (t : BootstrapUdpTracked)
-    (entry : PublicUdpOrdinalEntry) (addrs : Udp.IpAddrs),
-    udpPrepare p.udp.fictionet_layer_udpmemoryMemoryInst table tick = ok (some asked, ready) ∧
-    .bootstrap t ∈ m.udp.entries ∧
-    BootstrapUdpPrepared p.udp.fictionet_layer_udpmemoryMemoryInst (publicBootstraps m.udp.entries) table ready asked
-      t ∧
-    PublicBootstrapSend m.accepted t id entry ∧ lent.length = asked.len.val ∧
-    udpEmit p.udp.fictionet_layer_udpmemoryMemoryInst ready tick lent = ok (sent, wire) ∧ wire.val = octets ∧
-    SameIp asked.requested.source asked.requested.destination addrs ∧
-    UdpHeadEmitted p.udp.fictionet_layer_udpmemoryMemoryInst ready sent
-      ⟨entry.accepted.srcPort.val, entry.accepted.to_.remote.port.val, octs entry.accepted.data⟩ addrs wire ∧
-    accepted[id]? = some { entry with queued := none }
 
 namespace PublicObservation
 
@@ -104,9 +83,7 @@ inductive PublicStepRows (p : PublicProfile) : List (PublicStepRow p) → Public
 as the `k`-th and went out as `wire`; no other ended in it. The step's one unit is this datagram's: its
 request, with the accepted destination, source and ports, and these octets. It is the item of UDP's
 history that finished as the `k`-th, and the next unit in IP's. If the datagram was accepted with the
-permission to send from 0.0.0.0, native `prepare` answered it on the table the step started with, at
-the clock it started at, with its permission, and `emit` wrote these octets and left the table the
-step returned. -/
+permission to send from 0.0.0.0, it could go from the table the step started with. -/
 def PublicStepSent (p : PublicProfile) (row : PublicStepRow p) (k id : Nat) (wire : List U8) : Prop :=
   ∃ (turn : p.TransportTurn) (calls : List (IpCallAt p.R p.MB)) (send : PublicUdpSend)
     (request : fictionet_interface_datagrams.IpSend U32 Unit),
@@ -117,9 +94,7 @@ def PublicStepSent (p : PublicProfile) (row : PublicStepRow p) (k id : Nat) (wir
       (UdpOutcome.sent wire).Shown send (.written request wire) ∧
       (∃ crossed position, PublicUdpCrossing [] row.after.udp.log crossed ∧
         PublicUdpHistoryItem.FinishAt crossed k (.written request wire) position) ∧
-      (send.check = .Unspecified → ∃ asked, request = asked.requested ∧
-        PublicPermittedSend p turn.sockets.udp.udp turn.nextSockets.udp.udp row.before turn.iface.stack.last_now
-          row.after.accepted asked wire id)
+      (send.check = .Unspecified → UdpGoes p turn.sockets row.before.accepted id)
 
 /-- The step at `index` sent the datagram that ended as the `k`-th. The ends and the acceptances after it
 stand in those of `next`, and the units IP was given before it are those of the steps before. -/

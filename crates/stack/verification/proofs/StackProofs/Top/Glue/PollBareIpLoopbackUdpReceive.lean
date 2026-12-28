@@ -25,7 +25,7 @@ theorem bare_ip_loopback_find_receiver (u : AppVecUdpState) (a b : Row) (portA p
     (aAddress : a.address = none) (bAddress : b.address = none)
     (aRemote : a.remote = none) (bRemote : b.remote = none) :
     UdpEffect.FindRun mem u portB (some localIp) localIp portA (some 1#usize) := by
-  have count := owned_udp_layer_two_rows u a b rows
+  have count := (owned_two_rows.mpr rows).count
   have first := owned_udp_layer_row_at u 0#usize a (by rw [rows]; rfl)
   have second := owned_udp_layer_row_at u 1#usize b (by rw [rows]; rfl)
   refine .mk count (.hit (i := 1#usize) (by decide) (by decide) ?_ ?_)

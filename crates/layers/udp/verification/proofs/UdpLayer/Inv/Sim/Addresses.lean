@@ -79,7 +79,7 @@ theorem new_then_any_ip_on (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsS
       UdpEffect.ReadsAs mem.AddressListInst ad (anyIpOn a)) :
     ∃ c n, c.addrs.any_ip = true ∧
       Sim mem c { s₀ with addresses := ad } { host := { ports := [] }, sending := [], errors := [] } [] n := by
-  obtain ⟨n, _, sim, reads, _⟩ := new_sim mem hRows config host arenas s₀ boots made
+  obtain ⟨n, _, sim, reads⟩ := new_sim mem hRows config host arenas s₀ boots made
   exact ⟨_, n, rfl, sim.any_ip_on (turned _ reads)⟩
 
 #print axioms Sim.with_addresses

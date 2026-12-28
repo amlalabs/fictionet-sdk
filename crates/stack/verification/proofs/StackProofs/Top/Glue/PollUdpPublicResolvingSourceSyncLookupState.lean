@@ -1,10 +1,8 @@
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupLog
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressOutcome
+import StackProofs.Top.Glue.PollUdpEgressRuns
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressEntry
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryLog
 
-/-! # Lookups, failed lookups and the sync on the public history: the results
-
-Each structure says what one native call returned and gives the history at the
-sockets it returned. -/
+/-! # What a sync tells UDP, and the datagram a failed lookup takes out of a queue -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -13,31 +11,54 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- The refusal owed after `first` left. With nothing taken it is the one before. -/
-def publicSourceRefusalAfter
-    (refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)) :
-    List PublicSourceDrop → Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)
-  | [] => refusal
-  | d :: _ => d.occ.map fun occ => (occ, .AddressUnreachable6)
+/-- The datagram `queue_failed_v6` took out of its queue, if any. -/
+inductive PublicSourceLost where
+  | nothing
+  /-- An entry of the public history, which waited for `hop`. -/
+  | entry (e : PublicSourceEntry) (hop : U128)
+  /-- An ordinary packet, at index `k` of row `slot`. -/
+  | packet (slot : Usize) (k : Nat)
 
-/-- The run's events when an ordinary packet whose lookup had failed left. -/
-def publicSourceRefillEvents (first : List PublicSourceDrop) : List RetainedUdpEvent :=
-  first.flatMap fun d => if d.occ.isNone then [coldWildcardRefillEvent] else []
+/-- The entries still queued. -/
+def PublicSourceLost.entries (lost : PublicSourceLost) (entries : List PublicSourceEntry) : List PublicSourceEntry :=
+  match lost with
+  | .nothing => entries
+  | .entry e _ => publicSourceLeft entries e.slot e.pos
+  | .packet slot k => publicSourceLeft entries slot k
+
+/-- What the log gains. An ordinary packet is in the log by the pull that reports it. -/
+def PublicSourceLost.log : PublicSourceLost → PublicUdpLog
+  | .entry e hop => [.source (e.unsentEvent .AddressUnreachable6), .lookup (.refused e.occ hop)]
+  | .nothing | .packet .. => []
+
+/-- What the ordinary run gains. -/
+def PublicSourceLost.events : PublicSourceLost → List RetainedUdpEvent
+  | .packet .. => [coldWildcardRefillEvent]
+  | .nothing | .entry .. => []
+
+/-- The refusal of an entry owed after it, when `before` was owed. -/
+def PublicSourceLost.refusal (lost : PublicSourceLost)
+    (before : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)) :
+    Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal) :=
+  match lost with
+  | .nothing => before
+  | .entry e _ => some (e.occ, .AddressUnreachable6)
+  | .packet .. => none
+
+theorem PublicSourceLost.log_quiet (lost : PublicSourceLost) : lost.log.model = [] ∧ lost.log.sends = [] := by
+  rcases lost with _ | ⟨_ | _ | _, _⟩ | _ <;> exact ⟨rfl, rfl⟩
 
 variable {R MB : Usize}
-
-/-- The run's events when the pull hands up the ordinary refusal `why`. -/
-def publicSourceDeliverEvents
-    (refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal))
-    (why : fictionet_interface_datagrams.SendRefusal) : List RetainedUdpEvent :=
-  if refusal.isNone then
-    [.configured (.pull (.reportPull none)), coldWildcardDeliverEvent (ipSendRefusalOf why)]
-  else []
 
 /-- What UDP holds during the sync, at the sizes `z4` and `z6`: the new addresses, and the
 stack's sources as they are. Only the source check, last, fills a zero IPv4 source from the
 addresses. -/
-def udpSyncTold {R MB : Usize} (st : Stack R MB) (z4 z6 : Usize) : UdpLiveCfg :=
+def udpSyncTold (st : Stack R MB) (z4 z6 : Usize) : UdpLiveCfg :=
   { s4 := st.sources.1, s6 := st.sources.2, addrs := addressListsOf st.addresses, z4 := z4, z6 := z6 }
+
+/-- The UDP configuration a sync from this stack leaves current. -/
+def udpSyncLive (st : Stack R MB) : UdpLiveCfg :=
+  { s4 := UdpEffect.source4Of st.sources.1 (addressListsOf st.addresses), s6 := st.sources.2
+    addrs := addressListsOf st.addresses, z4 := st.sizes.1, z6 := st.sizes.2 }
 
 end StackGlue.Poll

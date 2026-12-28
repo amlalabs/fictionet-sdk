@@ -1,11 +1,12 @@
 import RfcFormUdp.ResolutionReportSlot
-import UdpLayer.Top.ResolutionClose
+import UdpLayer.Lemmas.Bridge
+import UdpLayer.Top.ResolutionSameSends
 import UdpLayer.Lemmas.Rfc.Ended
 import UdpLayer.Step.Bind
 import UdpLayer.Step.BindAt
 
 /-! A bind may refresh SEND source checks on its chosen socket. The tagged
-FIFO retains the same datagrams and resolution markers. -/
+FIFO retains the same datagrams and what each waits for. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerSim UdpLayerRfc
 open Machines Machines.Calls Udp.Host
@@ -29,7 +30,7 @@ theorem ResolutionCallRel.bind_step {c : Cfg} {facts : Facts} {n : Usize}
     (maxPorts : facts.maxPorts = some c.slotCount)
     (req : fictionet_interface_datagrams_with_ports.BindRequest) (out : Slice U8)
     (answer : Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize Msg))
-    {g : Nat → List Udp.Host.Taken} 
+    {g : Nat → List Udp.Host.Taken}
     (canonical : ∀ i : Usize, g i.val = (pendingAtRow i tagged).map Udp.Host.PendingSend.taken)
     (native : BindStep mem c s q.udp (ups h) n g req out answer next) :
     ∃ after events,
@@ -80,46 +81,18 @@ theorem ResolutionCallRel.bind_step {c : Cfg} {facts : Facts} {n : Usize}
     intro _ impossible
     dsimp only [event] at impossible
     cases impossible
-  rcases keptQueues with sameRows | ⟨i, old, new, readOld, read, wait, length, nextRows⟩
+  rcases keptQueues with sameRows | ⟨i, old, new, readOld, read, waits, nextRows⟩
   · have frame : SameSendQueues mem s.rows next.rows := by
       rw [sameRows]
       exact SameSendQueues.refl rows s.rows
     exact related.same_send_queues frame trace kept sim related.agrees rfl
-  · refine ⟨trace, kept, sim, related.agrees, related.queueMap, ?_, ?_, related.tailsReady, ?_, ?_⟩
-    · intro j sock inside slot nonempty
-      rw [read j] at slot
-      by_cases selected : j = i
-      · subst j
-        rw [ite_eq_left rfl] at slot
-        obtain rfl := Option.some.inj (Library.ok_inj slot.symm)
-        rw [length] at nonempty
-        rw [wait]
-        exact related.heads i old inside readOld nonempty
-      · rw [ite_eq_right selected] at slot
-        exact related.heads j sock inside slot nonempty
-    · intro j sock inside slot
-      rw [ups_append, ← canonical]
-      exact nextRows.1 j sock inside slot
-    · intro entry member
-      obtain ⟨inside, socket, slot⟩ := related.tagPresent entry member
-      refine ⟨inside, ?_⟩
-      rw [read entry.1]
-      by_cases selected : entry.1 = i
-      · rw [ite_eq_left selected]
-        exact ⟨new, rfl⟩
-      · rw [ite_eq_right selected]
-        exact ⟨socket, slot⟩
-    · intro j sock inside slot empty
-      rw [read j] at slot
-      by_cases selected : j = i
-      · subst j
-        rw [ite_eq_left rfl] at slot
-        obtain rfl := Option.some.inj (Library.ok_inj slot.symm)
-        rw [length] at empty
-        rw [wait]
-        exact related.emptyReady i old inside readOld empty
-      · rw [ite_eq_right selected] at slot
-        exact related.emptyReady j sock inside slot empty
+  · have inside : i.val < n.val := by
+      by_contra outside
+      cases Library.ok_inj (readOld.symm.trans (rows.past s.rows n i related.sim.count (Nat.le_of_not_lt outside)))
+    exact .of_sends rows trace kept sim related.agrees related.queueMap (by rw [ups_append]; exact nextRows)
+      (fun j _ => canonical j) (fun entry member => (related.tagPresent entry member).1)
+      (related.waits_at inside readOld read (packets := pendingAtRow i tagged)
+        (fun j => by split <;> simp only [*]) (waits _))
 
 theorem ResolutionCallRel.bind {c : Cfg} {facts : Facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}

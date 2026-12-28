@@ -142,10 +142,10 @@ theorem queuesNothing_refuted : ¬ DataCallsMeet queuesNothing := by
     udpSockets_send_slice_pushed storage Lo.storage.udpEntries e.send
   obtain ⟨_, _, _, queue⟩ := (reached.udpQueuesRead slot row input.rowAt).2
   obtain ⟨_, _, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue push
-  refine pushed.moved ?_
   have now := wrote.written
   rw [← kept, input.rowAt] at now
-  exact (congrArg (·.tx) (Option.some.inj (Result.ok_injective now))).symm
+  have same_ : row.tx = tx' := congrArg (·.tx) (Option.some.inj (Result.ok_injective now))
+  exact absurd pushed.longer (same_ ▸ lt_irrefl _)
 
 /-! ## The octets -/
 

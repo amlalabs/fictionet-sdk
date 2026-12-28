@@ -1,17 +1,17 @@
 import UdpWork.Calls
 import FictionetLayerUdpCounted.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
-import FictionetLayerUdpCounted.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
 import FictionetLayerUdpCounted.Udp_set_sizes
 import UdpLayer.Step.Wake
 import UdpLayer.Step.Deferred
 import StackWork.Udp.Bounds
+import StackWork.Udp.SendQueues
 
-/-! # The work of UDP's timer calls: `wake`, `unblocked`, `deferred`, `set_sizes`
+/-! # The work of UDP's timer calls: `wake`, `unblocked`, `deferred`, `unsent`, `set_sizes`
 
 Under the layer's invariant (`Sim`, its `n` rows), each call returns, and its
 counted run takes at most the bound of `Bounds`. -/
 
-open Aeneas Aeneas.Std Result Counted fictionet_layer_udp UdpLayerSim
+open Aeneas Aeneas.Std Result Counted fictionet_layer_udp UdpLayerRfc UdpLayerSim
 
 set_option autoImplicit false
 
@@ -53,8 +53,17 @@ theorem udp_set_sizes_work (s : Udp X M P R AD) (size4 size6 : Usize) :
     Bounded (fictionet_layer_udp.Counted.Udp.set_sizes mem s size4 size6) setSizesBound :=
   (fictionet_layer_udp.Counted.Udp.set_sizes.bounded mem s size4 size6).mono (by unfold setSizesBound; bound_le)
 
-theorem udp_unsent_work (s : Udp X M P R AD) (now : U64) (why : fictionet_interface_datagrams.SendRefusal) :
-    Bounded (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why) unsentBound :=
-  (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.bounded mem s now why).mono (by unfold unsentBound; bound_le)
+theorem udp_unsent_work
+    (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
+    (hs : Sim mem c s q ups n) (now : U64) (why : fictionet_interface_datagrams.SendRefusal) {E T : Nat}
+    (hE : ∀ j sk, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sk) →
+      sk.tx.len.val ≤ E)
+    (hT : ∀ j sk p, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sk) →
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref sk.tx.payload = ok p → p.length ≤ T) :
+    Bounded (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why) (unsentBound E T) :=
+  (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.work mem s now why
+    (send_queues mem hP hRows (queues_within mem hRows hs hT) hE)).mono (by unfold unsentBound; bound_le)
 
 end StackWork.Udp

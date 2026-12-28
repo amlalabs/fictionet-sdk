@@ -36,9 +36,8 @@ private theorem public_bind_shadow_step {mem : memory.Memory UM U P Rows Addr}
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     {c : Cfg} {before after : UdpState} {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (body : PublicSourceBody mem c before q ups n tagged entries lookups refusal)
+    (body : PublicSourceBody mem c before q ups n tagged entries refusal)
     {slot : Usize} {sock : Socket U P}
     (read : (RowsOf mem).row before.rows slot = ok (some sock)) (free : sock.port = 0#u16)
     {req : BindRequest} {answer : BindOutcome} (out : Slice U8)
@@ -88,9 +87,8 @@ private theorem public_bind_model_step {mem : memory.Memory UM U P Rows Addr}
     {before after : UdpState} {q : RunWithConfig} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (st : PublicSourceState mem c₀ facts₀ n before l h q tagged entries lookups refusal)
+    (st : PublicSourceState mem c₀ facts₀ n before l h q tagged entries refusal)
     {slot : Usize} {sock : Socket U P}
     (read : (RowsOf mem).row before.rows slot = ok (some sock)) (free : sock.port = 0#u16)
     {req : BindRequest} {answer : BindOutcome} (out : Slice U8)
@@ -198,9 +196,8 @@ private theorem public_bind_source_queue {mem : memory.Memory UM U P Rows Addr}
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     {c : Cfg} {before after : UdpState} {q : Udp.Host.RunWithResolution} {udp' : Udp.Host.Run}
     {ups ups' : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (body : PublicSourceBody mem c before q ups n tagged entries lookups refusal)
+    (body : PublicSourceBody mem c before q ups n tagged entries refusal)
     (table : UdpNonTxBody mem c (publicSourceOrdinaryState refusal after) udp' ups' n)
     (sending : udp'.sending = q.udp.sending)
     {slot : Usize} {sock : Socket U P} (inside : slot.val < n.val)
@@ -208,9 +205,9 @@ private theorem public_bind_source_queue {mem : memory.Memory UM U P Rows Addr}
     {req : BindRequest} {port : fictionet_interface_datagrams_with_ports.ReceivePort}
     (ran : Udp.bind_at mem before slot req = ok (.Bound port, after)) :
     PublicSourceBody mem c after { q with udp := udp' } ups' n tagged
-      (entries.map (.onRow slot (·.rechecked c.s4 c.s6 c.addrs))) lookups refusal := by
+      (entries.map (.onRow slot (·.rechecked c.s4 c.s6 c.addrs))) refusal := by
   obtain ⟨es, met, pay, queue⟩ := (body.fifo slot sock inside read).tx
-  obtain ⟨_, row, es', met', written, _, _, _, _, _, wait, _, _, _, _, _, _, view', checked⟩ :=
+  obtain ⟨_, row, es', met', written, _, _, _, _, _, _, _, _, _, _, _, view', checked⟩ :=
     udp_bind_at_selected_queue_rechecked mem metaLaw rows read queue.view body.config.addresses ran
   have fields := bind_at_frame rows ran
   have error : after.send_error = before.send_error ∧ after.send_error_at = before.send_error_at := by
@@ -239,7 +236,7 @@ private theorem public_bind_source_queue {mem : memory.Memory UM U P Rows Addr}
       · subst i
         obtain rfl := Option.some.inj (Library.ok_inj (written.symm.trans first))
         obtain rfl := Option.some.inj (Library.ok_inj (selected.symm.trans second))
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · obtain rfl := Option.some.inj (Library.ok_inj (first.symm.trans ((others i here).symm.trans second)))
         exact NonTxEq.refl _
   have midTable := table.with_state (sending := udp'.sending) rows aligned
@@ -247,19 +244,19 @@ private theorem public_bind_source_queue {mem : memory.Memory UM U P Rows Addr}
   have midTx : SameSendQueues mem before.rows mid.rows := by
     intro i
     by_cases here : i = slot
-    · subst i; exact .inr ⟨sock, prior, read, selected, rfl, wait⟩
+    · subst i; exact .inr ⟨sock, prior, read, selected, rfl⟩
     · have unchanged := (others i here).trans (fields.others i here)
-      rcases SameSendQueues.refl rows before.rows i with ⟨absent, _⟩ | ⟨o, _, there, _, _, _⟩
+      rcases SameSendQueues.refl rows before.rows i with ⟨absent, _⟩ | ⟨o, _, there, _, _⟩
       · exact .inl ⟨absent, unchanged.trans absent⟩
-      · exact .inr ⟨o, o, there, unchanged.trans there, rfl, rfl⟩
+      · exact .inr ⟨o, o, there, unchanged.trans there, rfl⟩
   have midBody :=
     body.with_nonTx (show UdpNonTxBody mem c (publicSourceOrdinaryState refusal mid) udp' ups' n from midTable)
-      midTx sending (by change after.chosen = before.chosen; rw [fields.fields]) error
+      midTx sending error
   have writeback : UdpSendRowWritten mem mid after slot prior row :=
-    ⟨rfl, swapped.count.symm, selected, written, fun i apart => (others i apart).symm,
+    ⟨⟨rfl, swapped.count.symm, selected, written, fun i apart => (others i apart).symm⟩,
       rfl, rfl, rfl, rfl, rfl⟩
   rw [body.config.source4, body.config.source6] at checked
-  exact midBody.row_rechecked inside writeback rfl queue.view view' checked
+  exact midBody.row_rechecked inside writeback queue.view view' checked
 
 /-- An entered bind can change only the one Named row and its port draw. -/
 private theorem public_bind_occupied {UE : Type}
@@ -294,9 +291,8 @@ private theorem public_bind_source_state {mem : memory.Memory UM U P Rows Addr}
     {before after : UdpState} {q : RunWithConfig} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (st : PublicSourceState mem c₀ facts₀ n before l h q tagged entries lookups refusal)
+    (st : PublicSourceState mem c₀ facts₀ n before l h q tagged entries refusal)
     {slot : Usize} {sock : Socket U P}
     (read : (RowsOf mem).row before.rows slot = ok (some sock)) (free : sock.port = 0#u16)
     {req : BindRequest} {answer : BindOutcome} (out : Slice U8)
@@ -306,7 +302,7 @@ private theorem public_bind_source_state {mem : memory.Memory UM U P Rows Addr}
       PublicSourceState mem c₀ facts₀ n after
         (l ++ [.configured (.pull (.base (.ordinary (selectedBindEvent (cfgWithLive c₀ q.live) q.res req reply))))])
         (h ++ (selectedBindItems slot req answer out).map PublicUdpHistoryItem.layerEvent)
-        afterModel tagged (bindSourceEntries (cfgWithLive c₀ q.live) slot answer entries) lookups refusal := by
+        afterModel tagged (bindSourceEntries (cfgWithLive c₀ q.live) slot answer entries) refusal := by
   obtain ⟨reply, udp', step, sends, runs, kept, table⟩ :=
     public_bind_model_step rows metaLaw facts st read free out ran
   have frame := bind_at_frame rows ran
@@ -316,7 +312,12 @@ private theorem public_bind_source_state {mem : memory.Memory UM U P Rows Addr}
     ?_,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary step
       fun _ impossible => by simp [selectedBindEvent] at impossible,
-    fun empty => st.lookupSound (error.1.symm.trans empty), ?_⟩
+    fun empty e he hop failed =>
+      have ⟨old, queued, was⟩ : ∃ old ∈ entries, old.wait = .failed hop := by
+        cases answer with
+        | Bound => exact NoNewFailure.rechecked entries slot _ _ _ e he hop failed
+        | Refused => exact ⟨e, he, failed⟩
+      st.lookupSound (error.1.symm.trans empty) old queued hop was, ?_⟩
   · cases answer with
     | Bound port =>
       have inside : slot.val < n.val := by
@@ -326,7 +327,7 @@ private theorem public_bind_source_state {mem : memory.Memory UM U P Rows Addr}
     | Refused why =>
       have unchanged := refused why rfl
       exact st.body.with_nonTx table (by rw [unchanged]; exact SameSendQueues.refl rows before.rows)
-        sends (by rw [frame.fields]) error
+        sends error
   · intro i row written
     by_cases selected : i = slot
     · subst i
@@ -510,7 +511,7 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
       let accepted := model.accepted.map (PublicUdpOrdinalEntry.mapSource recheck)
       have frame {past} (terminal : UdpEndsRead model.accepted model.ended past) :=
         publicUdp_bind_source_ordinal_frame cfg slot aligned logged ledger owed terminal
-          (next := history) rfl rfl sends rfl lookupLog slotReport quietItems
+          (next := history) rfl rfl sends lookupLog slotReport quietItems
       obtain ⟨_, _, _, _, past, _, _, terminal, _, _⟩ := reached.crossed
       obtain ⟨ordinal, positions, logged', ledger', owed', _, _⟩ := frame terminal
       have rows' : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.base.udpRows

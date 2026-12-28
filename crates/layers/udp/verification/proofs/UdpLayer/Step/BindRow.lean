@@ -1,4 +1,6 @@
+import UdpLayer.Inv.SocketWaits
 import UdpLayer.Lemmas.Sim.Prepare
+import UdpLayer.Lemmas.Sim.Sockets
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
@@ -22,7 +24,7 @@ namespace UdpLayerSim
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 /-- A bind leaves the rows, or writes one: the new row's send queue stands for
-the same sends. -/
+the same sends, waiting for the same lookups. -/
 def BindQueues (c : Cfg) (s next : Udp X M P R AD) (q : Udp.Host.Run)
     (history : List Up') (n : Usize)
     (g : Nat → List Udp.Host.Taken) : Prop :=
@@ -30,7 +32,7 @@ def BindQueues (c : Cfg) (s next : Udp X M P R AD) (q : Udp.Host.Run)
   ∃ i old new, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some old) ∧
     (∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row next.rows j =
       if j = i then ok (some new) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j) ∧
-    new.wait_v6 = old.wait_v6 ∧ new.tx.len = old.tx.len ∧
+    (∀ packets, SocketWaits mem old.tx packets → SocketWaits mem new.tx packets) ∧
     RowsWithSends mem c next q history n g
 
 /-- Shared `Sim` preservation when binding a non-clashing nonzero port into free row `F`. -/
@@ -48,7 +50,8 @@ theorem sim_bind_free
     (eb' : U64) (qeb' : Nat) (heb : eb'.val = qeb' % 2 ^ 64)
     (s1 : Socket M P) (h1p : s1.port = chosen.port) (h1a : s1.address = chosen.address)
     (h1r : s1.remote = chosen.remote) (h1rx : s1.rx = s0.rx) (h1b : s1.bootstrap = .Off)
-    (wait : s1.wait_v6 = s0.wait_v6) (length : s1.tx.len = s0.tx.len)
+    (waiting : s1.waiting = s0.waiting)
+    (waits : ∀ packets, SocketWaits mem s0.tx packets → SocketWaits mem s1.tx packets)
     (h1tx : ∀ g : List Udp.Host.Taken,
       (∃ es met pay, TxQueue mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c s0.tx g es met pay) →
       ∃ es met pay, TxQueue mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c s1.tx g es met pay) :
@@ -133,7 +136,7 @@ theorem sim_bind_free
       · rw [ite_eq_right e] at hsj
         obtain ⟨h1, h2⟩ := hgn j hj hsj
         exact ⟨h1, by rw [hupj j e]; exact h2⟩
-  refine ⟨hnotin, ?_, Or.inr ⟨F, s0, s1, hs0, hrows, wait, length, nextRows⟩⟩
+  refine ⟨hnotin, ?_, Or.inr ⟨F, s0, s1, hs0, hrows, waits, nextRows⟩⟩
   refine sim_frame hs [.rows, .ephemeralBinds] [.ports, .ephemeralBinds, .handles] (by sim_same) (by sim_kept) ?_
   sim_rest
   case ephemeral => exact ⟨hs.ephemeral.1, heb⟩
@@ -185,6 +188,7 @@ theorem sim_bind_free
         exact hs.apart i j si sj hi hj hsi hsj hpi hpj hij
   case heldPorts => exact fun h hh' => List.mem_cons_of_mem _ (hs.heldPorts h hh')
   case rows => exact Exists.intro g nextRows
+  case waits => exact hs.waits.write hRows hs0 hrm fun none_ => waiting.trans none_
   case far =>
     intro i hi
     have e : i ≠ F := fun e => by rw [e] at hi; omega
@@ -260,7 +264,7 @@ theorem bind_row_sim
   obtain ⟨s2, hck, hcs2⟩ := checked _ (rowView.1 F s0 hFn hs0).tx
   obtain ⟨fresh, sim, sends⟩ := sim_bind_free mem hRows hs rowView chosen out named hFn hs0 hp0 hrm
     apart s.ephemeral_binds q.ephemeralBinds hs.ephemeral.2 s2 hcs2.port hcs2.address hcs2.remote
-    hcs2.rx hcs2.bootstrap hcs2.wait_v6 hcs2.tx_len (fun sent htx => by
+    hcs2.rx hcs2.bootstrap hcs2.waiting (fun _ held => held.congr hcs2.waits rfl) (fun sent htx => by
       obtain ⟨s3, hck3, hcs3⟩ := checked sent htx
       rw [hck, Result.ok.injEq] at hck3
       subst hck3

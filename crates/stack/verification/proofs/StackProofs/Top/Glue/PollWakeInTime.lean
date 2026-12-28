@@ -28,10 +28,10 @@ structure PublicWakeInTime (p : PublicProfile) (state : p.State) (m : PublicMode
   ip : WakeBefore (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) m.ipLog wake
   tcp : WakeBefore (TcpLayerTopJoin.openResolutionFormWithSettle m.base.tcpCfg m.base.mtu m.base.tcpKey
     m.base.cookieKey) m.tcpLog wake
-  /-- A datagram waits that is not deferred: at once. -/
+  /-- A datagram is queued that is not deferred: at once. -/
   udp : ∀ i sock, UdpLayerSim.BusyRow p.udp.fictionet_layer_udpmemoryMemoryInst state.sockets.udp.udp.rows
       m.base.udpRows i sock →
-    (state.sockets.udp.udp.deferred_at = core.num.U64.MAX ∨ sock.deferred = false) → wake.val = 0
+    sock.waiting.val < sock.tx.len.val → wake.val = 0
 
 /-- Link's wake, before every deadline of its log. The wake does not read the receive limit. -/
 theorem PublicReached.link_wake_before (reached : PublicReached p state m) :
@@ -88,7 +88,7 @@ theorem PublicReached.wake_in_time (reached : PublicReached p state m)
   obtain ⟨tcp, tcpRun, tcpBefore⟩ := reached.tcp_wake_before
   have udpCount := reached.udp.carrier.table.rowCount
   have udpRows := p.storage.udpLayer.rows
-  obtain ⟨udp, udpRun⟩ := udp_wake_returns (udpRowsOkOfLawful udpRows) udpCount
+  obtain ⟨udp, udpRun⟩ := udp_wake_returns udpRows udpCount
   change udpLayerWake p.udp state.sockets = ok udp at udpRun
   obtain ⟨lower, lowerRun, lowerVal⟩ : ∃ w, Stack.lower_wake state.ifaceState.stack = ok w ∧
       w.val = min link.val ip.val := by
@@ -111,7 +111,7 @@ theorem PublicReached.wake_in_time (reached : PublicReached p state m)
     exact value
   refine ⟨wake, selected, reads, linkBefore.le (by omega), ipBefore.le (by omega), tcpBefore.le (by omega),
     fun i sock busy free => ?_⟩
-  have now := UdpLayerTop.wake_ready _ (udpRowsOkOfLawful udpRows) udpCount busy free
+  have now := UdpLayerTop.wake_ready _ udpRows udpCount busy free
   have zero : udp.val = 0 := by rw [Library.ok_inj (udpRun.symm.trans now)]; rfl
   omega
 

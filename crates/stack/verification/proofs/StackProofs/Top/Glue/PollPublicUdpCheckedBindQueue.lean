@@ -33,7 +33,7 @@ private theorem bind_row_selected_queue
       (Rows).row after.rows slot = ok (some row) ∧
       port = UdpBuild.receivePort request.port (address := request.address) (remote := request.remote) ∧
       row.port = request.port ∧ row.address = request.address ∧ row.remote = request.remote ∧
-      row.rx = old.rx ∧ row.wait_v6 = old.wait_v6 ∧ row.deferred = old.deferred ∧
+      row.rx = old.rx ∧ row.waiting = old.waiting ∧
       row.bootstrap = .Off ∧ row.tx.payload = old.tx.payload ∧
       row.tx.start = old.tx.start ∧ row.tx.len = old.tx.len ∧ row.tx.tail = old.tx.tail ∧
       View ReadMeta ReadPayload row.tx entries' metas' payload ∧
@@ -70,8 +70,8 @@ private theorem bind_row_selected_queue
     have selected := (rows.law.write before.rows slot old back write row).rows slot
     rw [ite_eq_left (Eq.refl slot)] at selected
     exact ⟨row, checkedEntries, checkedMetas, selected, BindOutcome.Bound.inj samePort,
-      receipt.port, receipt.address, receipt.remote, receipt.rx, receipt.wait_v6,
-      receipt.deferred, receipt.bootstrap, receipt.tx_payload, receipt.tx_start,
+      receipt.port, receipt.address, receipt.remote, receipt.rx, receipt.waiting,
+      receipt.bootstrap, receipt.tx_payload, receipt.tx_start,
       receipt.tx_len, receipt.tx_tail, checkedView, rechecked⟩
 
 /-- The actual fixed or ephemeral bind rereads the selected row's sources
@@ -89,7 +89,7 @@ theorem udp_bind_at_selected_queue_rechecked
       (Rows).row after.rows slot = ok (some row) ∧
       port = UdpBuild.receivePort selected (address := request.address) (remote := request.remote) ∧
       row.port = selected ∧ row.address = request.address ∧ row.remote = request.remote ∧
-      row.rx = old.rx ∧ row.wait_v6 = old.wait_v6 ∧ row.deferred = old.deferred ∧
+      row.rx = old.rx ∧ row.waiting = old.waiting ∧
       row.bootstrap = .Off ∧ row.tx.payload = old.tx.payload ∧
       row.tx.start = old.tx.start ∧ row.tx.len = old.tx.len ∧ row.tx.tail = old.tx.tail ∧
       View ReadMeta ReadPayload row.tx entries' metas' payload ∧

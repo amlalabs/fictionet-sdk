@@ -1,8 +1,10 @@
+import UdpLayer.Inv.SocketWaits
 import UdpLayer.Effect.Call
 import UdpLayer.Effect.Send
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.SendSource
 import UdpLayer.Lemmas.Sim.Small
+import UdpLayer.Lemmas.Sim.Sockets
 import UdpLayer.Lemmas.Sim.Prepare
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Inv.Sim.Frame
@@ -28,7 +30,8 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
-/-- The rows read after sending, with the exact slot the native scan chose. -/
+/-- The rows read after sending, with the exact slot the native scan chose. The
+datagram queued there waits for nothing. -/
 def SendQueueUpdate {c : Cfg} (s next : Udp X M P R AD) (before after : Udp.Host.Run)
     (history : List Up') (n : Usize)
     (g : Nat → List Udp.Host.Taken)
@@ -40,6 +43,8 @@ def SendQueueUpdate {c : Cfg} (s next : Udp X M P R AD) (before after : Udp.Host
       (∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row next.rows j =
         if j = i then ok (some { sock with tx }) else
           mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j) ∧
+      (∀ packets packet, packet.resolution = .ready → SocketWaits mem sock.tx packets →
+        SocketWaits mem tx (packets ++ [packet])) ∧
       RowsWithSends mem c next after history n
         (fun j => if j = i.val then g j ++ [⟨request, source, false⟩] else g j)
   | .step .. => after = before ∧ ∀ i,
@@ -178,6 +183,7 @@ theorem send_boot_sim
               sim := ?_ }, ⟨rfl, hsame⟩⟩ }⟩
     refine sim_frame hs [.rows] [] (by sim_same) (by sim_kept) ?_
     sim_rest
+    case waits => exact hs.waits.write hRows hjs0 hrm id
     case count => exact by rw [show ({ s with rows := back (some { s0 with tx := s0.tx }) } : Udp X M P R AD).rows = back (some { s0 with tx := s0.tx }) from rfl, hcnt1, hs.count]
     case slots => exact by rw [show ({ s with rows := back (some { s0 with tx := s0.tx }) } : Udp X M P R AD).rows = back (some { s0 with tx := s0.tx }) from rfl,
                           udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hjs0 hrm, hs.slots]
@@ -307,9 +313,10 @@ theorem send_boot_sim
               above := rfl,
               up := .cons hans .nil,
               down := rfl,
-              sim := ?_ }, ⟨j, s0, q1, hjn, hjs0, hrow1, nextRows⟩⟩ }⟩
+              sim := ?_ }, ⟨j, s0, q1, hjn, hjs0, hrow1, fun _ _ fresh held => held.queued hv0 hpq fresh, nextRows⟩⟩ }⟩
     refine sim_frame hs [.rows] [.sending] (by sim_same) (by sim_kept) ?_
     sim_rest
+    case waits => exact hs.waits.write hRows hjs0 hrm id
     case count => exact by rw [show ({ s with rows := back (some { s0 with tx := q1 }) } : Udp X M P R AD).rows =
                           back (some { s0 with tx := q1 }) from rfl, hcnt1, hs.count]
     case slots => exact hslots'

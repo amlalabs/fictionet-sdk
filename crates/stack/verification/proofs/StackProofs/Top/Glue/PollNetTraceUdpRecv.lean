@@ -106,7 +106,7 @@ theorem PublicCall.StepsSaw.udpSameRows {next : p.UdpTable} {call : PublicCall p
     (reached.udp.carrier.table.framed rows facade (same_.sourceFrame _))
     (reached.udp.rooms.sameEntries (by rw [facade]) fun i row read => ⟨row, (same_.rowEq i).trans read, rfl, rfl⟩)
     (by rw [same_.sameFields]; exact ⟨rfl, rfl, rfl⟩) fun q tagged st => ⟨q, ?_⟩
-  have framed := (st.framed rows (same_.sourceFrame _)).2 (by rw [same_.sameFields])
+  have framed := st.framed rows (same_.sourceFrame _)
   simpa using framed
 
 /-- A receive that found nothing. -/

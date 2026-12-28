@@ -1,12 +1,12 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceFrameLift
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupCheck
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupFailed
+import UdpLayer.Top.Returns
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupState
 
 /-! # Native `sync_sockets_slow` on the history of every public SEND
 
 From any entries, lookups and owed report, and any number of rows in use. The sources, addresses
-and sizes are written, every source queued is checked, and the deferral marks are cleared. No
+and sizes are written, every source queued is checked, and no datagram waits for the layer below any more. No
 entry leaves its row, and the report owed stays owed. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -26,9 +26,8 @@ variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 theorem PublicSourceState.copied {s : iface.InterfaceOf R MB} {u checked : Udp UM U P Rows Addr} {addrs : Addr}
     {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n u l h q tagged entries lookups refusal)
+    (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n u l h q tagged entries refusal)
     (storage : UdpStorageLaws (udpMemOf udp)) (addresses : UdpAddressesLawful udp)
     (sources : StackUdpSourcesValid s.stack) (stored : udp.set_addresses u.addresses s.stack.addresses = ok addrs)
     (checks : Udp.check_sources (udpMemOf udp) (syncedUdp s u addrs) = ok checked) :
@@ -40,8 +39,7 @@ theorem PublicSourceState.copied {s : iface.InterfaceOf R MB} {u checked : Udp U
         .refresh (udpSyncLive s.stack)])
       h { q with live := some (udpSyncLive s.stack) } tagged
       (entries.map
-        (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs))
-      lookups refusal := by
+        (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs)) refusal := by
   have reads := addresses u.addresses s.stack.addresses addrs stored
   have installedOk : CfgOk (cfgWithLive c₀ (some (udpSyncLive s.stack))) := by
     have target := sources.targetCfgOk st.body.config.cfg_ok.min_receive_buffer
@@ -54,9 +52,8 @@ theorem PublicSourceState.copied {s : iface.InterfaceOf R MB} {u checked : Udp U
 theorem PublicSourceState.sync_sockets_slow {s : iface.InterfaceOf R MB} {ss ss' : Sockets}
     {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n ss.udp.udp l h q tagged entries lookups refusal)
+    (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n ss.udp.udp l h q tagged entries refusal)
     (storage : UdpStorageLaws (udpMemOf udp)) (addresses : UdpAddressesLawful udp)
     (sources : StackUdpSourcesValid s.stack)
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
@@ -64,15 +61,14 @@ theorem PublicSourceState.sync_sockets_slow {s : iface.InterfaceOf R MB} {ss ss'
       SocketsSync tcp udp s ss ss' addrs checked acquiring generation ∧
       UdpEffect.ReadsAs (udpMemOf udp).AddressListInst addrs (addressListsOf s.stack.addresses) ∧
       UdpTableChecked (udpMemOf udp) (addressListsOf s.stack.addresses) (syncedUdp s ss.udp.udp addrs) checked ∧
-      UdpUnblocked (udpMemOf udp) checked ss'.udp.udp) ∧
+      ss'.udp.udp = { checked with rows := ss'.udp.udp.rows, deferred_at := core.num.U64.MAX }) ∧
     PublicSourceState (udpMemOf udp) c₀ facts₀ n ss'.udp.udp
       (l ++ [.refresh (udpSyncTold s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max),
         .configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2)),
         .refresh (udpSyncLive s.stack)])
       h { q with live := some (udpSyncLive s.stack) } tagged
       (entries.map
-        (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs))
-      lookups refusal := by
+        (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs)) refusal := by
   have laws := udpRowsOkOfLawful storage.rows
   obtain ⟨addrs, checked, acquiring, generation, sync⟩ := sync_sockets_slow_iff.mp run
   obtain ⟨reads, table, next⟩ := st.copied storage addresses sources sync.stored sync.checks
@@ -88,11 +84,9 @@ theorem PublicSourceState.sync_sockets_slow {s : iface.InterfaceOf R MB} {ss ss'
   obtain ⟨released, unblocked, pair⟩ := Library.bind_ok_inv pair
   obtain rfl : released = ss'.udp.udp :=
     congrArg (fun p : TransportPair TM UM B G C O U P Rows Addr => p.second) (Library.ok_inj pair)
-  have cleared := (udp_unblocked_of_run laws (table.count.trans st.body.count) unblocked).1
-  refine ⟨⟨addrs, checked, acquiring, generation, sync, reads, table, cleared⟩,
-    (next.framed laws ⟨by rw [cleared.fields], cleared.count, fun i _ => ⟨fun none => ?_, fun sock some_ => ?_⟩⟩).2
-      (by rw [cleared.fields])⟩
-  · rw [cleared.row i, none, Std.bind_ok]; rfl
-  · exact ⟨_, by rw [cleared.row i, some_, Std.bind_ok]; rfl⟩
+  obtain ⟨_, ran, fields, count, rows⟩ := udp_unblocked_returns storage.rows (table.count.trans st.body.count)
+  obtain rfl := Library.ok_inj (ran.symm.trans unblocked)
+  exact ⟨⟨addrs, checked, acquiring, generation, sync, reads, table, fields⟩,
+    next.framed laws ⟨by rw [fields], count.trans (table.count.trans st.body.count).symm, rows⟩⟩
 
 end StackGlue.Poll

@@ -30,11 +30,12 @@ def sendLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
   (UdpBuild.udp (some sock1234) noAddrs 1500#usize 1500#usize (chosen := 0#usize) (source4 := 3221225985#u32))
 
 theorem send_queues : ∀ i s, i.val < (1#usize).val → oneRow.row sendLayer.rows i = ok (some s) →
-    (txInv (refS Meta) (refS U8) s.tx) := by
-  intro i s hi hrow met pay hm hp
+    s.waiting = 0#usize ∧ (txInv (refS Meta) (refS U8) s.tx) := by
+  intro i s hi hrow
   obtain ⟨-, hs⟩ := oneRow_some hi hrow
   simp only [sendLayer, Option.some.injEq] at hs
   subst hs
+  refine ⟨rfl, fun met pay hm hp => ?_⟩
   simp only [refS, Result.ok.injEq] at hm hp
   subst hm hp
   refine ⟨by simp [sock1234, exTx, sl, Slice.length], fun _ => by

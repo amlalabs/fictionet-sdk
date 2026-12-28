@@ -2,16 +2,12 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynIngress
 import TcpLayer.Effect.Seq.LiftSeq
 import RttProofs
 
-/-! # Bare-IP loopback TCP SYN-ACK decode, sequence lift, and row lookup helpers
+/-! # The SYN-ACK on the bare-IP loopback
 
-Provides reusable primitives for the third poll (client SYN-ACK reception) and the fourth poll:
-1. `loopback_syn_ack_decode_and_seg`: decodes the 32-byte loopback SYN-ACK
-   emitted by the second poll and extracts `arrive.Seg` plus byte-13 SYN flag.
-2. `loopback_lift_seq_succ`: lifts `(base32 + 1) mod 2^32` relative to
-   `base = CYCLE + base32` to `base + 1`.
-3. `loopback_find_for_syn_ack`: `Tcp.find_for` on the two-row loopback table
-   skips server `row 0` (`SynReceived`) and selects client `row 1` (`SynSent`).
-4. `loopback_rtt_default_valid`: validity of `fictionet_core.rtt.TcpConfig.DEFAULT`. -/
+1. `loopback_syn_ack_decode_and_seg`: its 32 octets decode to the segment, with the SYN flag.
+2. `loopback_lift_seq_succ`: `(base32 + 1) mod 2^32`, read near `base = CYCLE + base32`, is `base + 1`.
+3. `loopback_find_for_syn_ack_in_table`: `Tcp.find_for` skips the server's row 0 and picks the client's row 1.
+4. `loopback_rtt_default_valid`: the default settings of the round-trip estimate are valid. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp

@@ -42,15 +42,9 @@ theorem SizesWritten.append {mtu : Nat} {first next : List RetainedUdpEvent} (be
   | none => rw [last, Option.none_or] at here; exact before live here
   | some _ => rw [last, Option.some_or] at here; exact after live (last.trans here)
 
-/-- The reports a pull refills the slot with write no settings. -/
-theorem publicSourceRefillEvents_unset (drops : List PublicSourceDrop) :
-    (publicSourceRefillEvents drops).filterMap writtenSettings = [] := by
-  unfold publicSourceRefillEvents
-  induction drops with
-  | nil => rfl
-  | cons _ _ ih =>
-    rw [List.flatMap_cons, List.filterMap_append, ih]
-    split <;> rfl
+/-- The report of a datagram whose lookup failed writes no settings. -/
+theorem PublicSourceLost.events_unset (lost : PublicSourceLost) : lost.events.filterMap writtenSettings = [] := by
+  cases lost <;> rfl
 
 theorem live_of_runs {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {log : List RetainedUdpEvent} {q : RunWithConfig}
     (run : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) log q) :
@@ -74,18 +68,18 @@ section Sizes
 variable {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
   {n : Usize} {u u' : Udp UM U P Rows Addr} {log events : List RetainedUdpEvent}
   {h h' : List PublicUdpHistoryItem} {q q' : RunWithConfig} {tagged tagged' : List (Usize × Udp.Host.PendingSend)}
-  {entries entries' : List PublicSourceEntry} {lookups lookups' : ColdWildcardLookups}
+  {entries entries' : List PublicSourceEntry}
   {refusal refusal' : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
 
-theorem PublicSourceState.sizes (st : PublicSourceState mem c₀ facts₀ n u log h q tagged entries lookups refusal) :
+theorem PublicSourceState.sizes (st : PublicSourceState mem c₀ facts₀ n u log h q tagged entries refusal) :
     let c := cfgWithLive c₀ (log.filterMap writtenSettings).getLast?
     udpSizes u = (c.z4, c.z6) := by
   rw [← live_of_runs st.run]
   exact Prod.ext st.body.config.size4_max st.body.config.size6_max
 
 /-- UDP keeps the sizes of `mtu` over events that write no others. -/
-theorem PublicSourceState.sizes_kept (st : PublicSourceState mem c₀ facts₀ n u log h q tagged entries lookups refusal)
-    (after : PublicSourceState mem c₀ facts₀ n u' (log ++ events) h' q' tagged' entries' lookups' refusal')
+theorem PublicSourceState.sizes_kept (st : PublicSourceState mem c₀ facts₀ n u log h q tagged entries refusal)
+    (after : PublicSourceState mem c₀ facts₀ n u' (log ++ events) h' q' tagged' entries' refusal')
     {mtu : Nat} (written : SizesWritten mtu events) (was : PayloadsAt mtu (udpSizes u)) :
     PayloadsAt mtu (udpSizes u') := by
   rw [after.sizes, List.filterMap_append, List.getLast?_append]

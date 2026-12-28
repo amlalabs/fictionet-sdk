@@ -4,18 +4,7 @@ import StackProofs.Top.Glue.PollEntryAdmittedClockReach
 import StackProofs.Top.Glue.PollEntryAddressedConfig
 import StackProofs.Top.Glue.PollClosingSweep
 
-/-! # Admitted-clock four-layer `PollReachAt` transfers and closing-sweep preservation
-
-Instantiates `ReachAt` on the native four-layer `AdmittedClockJoinedBundle` at
-`okT := fun now => now = T` (`T.val < U64.max`), providing:
-1. `PollReachAt`, `poll_transport_choice_reachAt_invariant`,
-   `ip_set_acquiring4_keeps_now`, `OuterChainInvAtIpCeiling.chooseTransport`.
-2. `outerChainInvAtIpCeiling_of_schedule_reachAt` and
-   `outerChainInvAtIpCeiling_of_configured_reachAt`.
-3. Unconditional upper-transport call preservation
-   (`chain_upper_call_keeps_outerChainInvAtIpCeiling`), finite TCP pull/settle
-   preservation, and full closing-sweep preservation
-   (`finish_egress_poll_preserves_outerChainInvAtIpCeiling`). -/
+/-! # Setting whether the host acquires its address keeps IP's clock -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_datagrams (IpSend)

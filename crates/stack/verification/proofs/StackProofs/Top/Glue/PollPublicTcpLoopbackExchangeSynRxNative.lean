@@ -27,7 +27,8 @@ import TcpLayer.Effect.Conn.SynTimestampOffer
 Proves:
 1. `loopback_find_for_syn`: concrete `Tcp.find_for` lookup picking the listening
    server row (`row 0`) when `serverPort ≠ clientPort`.
-2. `LoopbackSynRcvdReadyFields` and `bare_ip_loopback_tcp_syn_rx`: concrete
+2. `LoopbackSynRcvdReadyFields` and
+   `bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports`: concrete
    `Tcp.take_with_mtu` transition of server `row 0` from `Listen` to
    `SynReceived`, leaving client `row 1` untouched. -/
 

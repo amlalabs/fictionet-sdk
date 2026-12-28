@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicUdpSplitSendState
 import UdpLayer.Lemmas.QueueRevoke
+import UdpLayer.Top.DatagramWaits
 import UdpLayer.Top.SendQueue
 import UdpLayer.Effect.FindAcquiring
 
@@ -57,9 +58,14 @@ def IsBootstrapMeta (m : Meta) : Prop :=
 theorem BootstrapUdpEntry.same {occ : BootstrapUdpOccurrence} {check : SourceCheck} {pay pay' : List U8} {m m' : Meta}
     (entry : BootstrapUdpEntry occ check pay m) (same_ : UdpLayerTop.waitingOf pay' m' = UdpLayerTop.waitingOf pay m) :
     BootstrapUdpEntry occ check pay' m' := by
-  obtain ⟨local_, remote, port, _, sent, octets⟩ := UdpLayerTop.Waiting.mk.inj same_
+  obtain ⟨local_, remote, port, _, sent, _, octets⟩ := UdpLayerTop.Waiting.mk.inj same_
   exact ⟨entry.checkOf, local_.trans entry.localEq, remote.trans entry.remoteEq, port.trans entry.portEq,
     octets.trans entry.octetsEq, sent.trans entry.entryEq⟩
+
+/-- It says nothing of the lookup its entry waits for. -/
+theorem BootstrapUdpEntry.waiting {occ : BootstrapUdpOccurrence} {check : SourceCheck} {pay : List U8} {m : Meta}
+    (entry : BootstrapUdpEntry occ check pay m) (wait : WaitV6) : BootstrapUdpEntry occ check pay (waitingFor wait m) :=
+  ⟨entry.checkOf, entry.localEq, entry.remoteEq, entry.portEq, entry.octetsEq, entry.entryEq⟩
 
 theorem isBootstrapMeta_same {pay pay' : List U8} {m m' : Meta}
     (same_ : UdpLayerTop.waitingOf pay' m' = UdpLayerTop.waitingOf pay m) : IsBootstrapMeta m' ↔ IsBootstrapMeta m := by

@@ -1,11 +1,11 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietSelect
+import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietOutcome
+import UdpLayer.Top.PullSelect
 import StackProofs.Top.Glue.PollUdpRetainedBundleSelect
 
-/-! # An ordinary head that `Udp.pull` may not leave queued
+/-! # An ordinary datagram that `Udp.pull` does not leave queued
 
-`RetainedSendOf.head_verdict`: native code either leaves the head for `prepare`,
-or refuses it with `DoesNotFit` or `SourceNotLocal`, and the run allows that
-refusal. -/
+`RetainedSendOf.head_verdict`: native code refuses it with `DoesNotFit` or `SourceNotLocal`, and the run allows
+that refusal. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -34,10 +34,8 @@ theorem RetainedSendOf.head_verdict {mem : memory.Memory UM U P Rows Addr} (laws
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
     (first : Udp.first mem s i = ok (some m))
     (send : RetainedSendOf c ports boots pay m packet)
-    (bound : m.offset.val + m.len.val ≤ pay.length) :
-    ∃ b, udpHeadSendable mem s m = ok b ∧
-      (b = false → ∃ notLocal why,
-        UdpHeadRefusal mem s i m (sendFactsOf c ports boots packet.request) packet notLocal why) := by
+    (bound : m.offset.val + m.len.val ≤ pay.length) (cannot : CanGo mem s m false) :
+    ∃ notLocal why, UdpHeadRefusal mem s i m (sendFactsOf c ports boots packet.request) packet notLocal why := by
   have copied := (first_copy_ok mem _ _ _).mpr first
   have reads : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i =>
     let ⟨o, _, acc⟩ := laws.law.agree s.rows i; ⟨o, acc.row⟩
@@ -64,8 +62,10 @@ theorem RetainedSendOf.head_verdict {mem : memory.Memory UM U P Rows Addr} (laws
           fits_family m.remote m.len s.size4_max s.size6_max = ok true) := by
       rw [← UdpLayerMemory.with_boot mem boot.mode]
       exact sendable_unspecified_spec mem c.boot s mode m n count reads
-    refine ⟨b, by simp [udpHeadSendable, hus, hb], ?_⟩
-    rintro rfl
+    obtain rfl : b = false := by
+      cases cannot with
+      | acquiring _ no => exact Library.ok_inj (hb.symm.trans no)
+      | sourced no _ => cases Library.ok_inj (hus.symm.trans no)
     have verdict : Verdict mem s i m false fit := .unspecified copied hus hFit
     cases fit with
     | false => exact ⟨_, _, verdict, Or.inl ⟨rfl, rfl⟩, unfitAllowed rfl⟩
@@ -99,8 +99,10 @@ theorem RetainedSendOf.head_verdict {mem : memory.Memory UM U P Rows Addr} (laws
       · exfalso; simp [hEnt, hW, unspecOf] at hU
   · have hus : unspecified_source mem m s.bootstrap = ok false := by rw [unspec]; simpa using hU
     obtain ⟨b, hb, hbv⟩ := sendable_spec mem s m
-    refine ⟨b, by simp [udpHeadSendable, hus, hb], ?_⟩
-    rintro rfl
+    obtain rfl : b = false := by
+      cases cannot with
+      | acquiring no _ => cases Library.ok_inj (hus.symm.trans no)
+      | sourced _ no => exact Library.ok_inj (hb.symm.trans no)
     have hNz : (toAddress m.local).zero = false := by
       rcases hKind with hbs | hrv | ⟨_, _, hNz, _⟩ | ⟨_, hNz, _, _⟩
       · exact absurd (by simp [hEnt, hbs.unspecified, hbs.acquiring, unspecOf, acquiringOf]) hU

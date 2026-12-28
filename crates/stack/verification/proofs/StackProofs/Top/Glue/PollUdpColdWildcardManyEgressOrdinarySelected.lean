@@ -1,5 +1,5 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyState
-import StackProofs.Top.Glue.PollUdpColdWildcardManySizeFrame
+import StackProofs.Top.Glue.PollUdpEgressRuns
+import StackProofs.Top.Glue.PollUdpNextDatagram
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressOrdinarySendable
 
 /-! # The ordinary send native `Udp.prepare` chose, next to queued cold wildcards
@@ -18,28 +18,20 @@ section ColdWildcardOrdinarySelected
 
 variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
-private abbrev uRowsOs (mem : memory.Memory UM U P Rows Addr) :=
-  mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
 /-- The datagram of an ordinary send. -/
 abbrev udpDatagramOf (packet : Udp.Host.PendingSend) : Udp.Datagram :=
   ⟨packet.request.srcPort, packet.request.dstPort, packet.request.data⟩
 
-/-- The facts RFC 768 and RFC 1122 read for an ordinary send of the run `q`. -/
-abbrev udpSendFactsAt (c₀ : Cfg) (q : RunWithConfig) (packet : Udp.Host.PendingSend) :
-    Udp.Host.SendFacts :=
-  sendFactsOf (cfgWithLive c₀ q.live) q.res.udp.host.ports q.res.udp.host.bootstrap packet.request
-
-/-- The first entry of row `s.chosen` is the ordinary send `packet`, from `src`.
+/-- The datagram row `s.chosen` sends next, at index `k`, is none of `entries`: it is the ordinary send `packet`, from `src`.
 `header` asks IP for the send `out`, and so do the datagram's octets with the
 checksum over `addrs`. -/
 structure ColdWildcardOrdinarySelected (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg)
     (s : UdpState) (q : RunWithConfig) (tagged earlier later : List (Usize × Udp.Host.PendingSend))
-    (packet : Udp.Host.PendingSend) (src : Udp.Host.Address) (addrs : Udp.IpAddrs)
+    (entries : List PublicSourceEntry) (k : Nat)
+        (packet : Udp.Host.PendingSend) (src : Udp.Host.Address) (addrs : Udp.IpAddrs)
     (out : Udp.Host.IpSend)
     (header : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) : Prop where
   split : tagged = earlier ++ (s.chosen, packet) :: later
-  first : pendingAtRow s.chosen earlier = []
   source : packet.requestAndSource = (packet.request, some src)
   live : packet.ended = false
   notFailed : packet.resolution.isFailed = false
@@ -50,12 +42,19 @@ structure ColdWildcardOrdinarySelected (mem : memory.Memory UM U P Rows Addr) (c
   unit : ∀ raw : List U8, octs raw = Udp.layout (udpDatagramOf packet)
       (Udp.transmittedChecksum (Udp.computedChecksum addrs (Udp.layout (udpDatagramOf packet) 0))) →
     downRel (.unit header.requested raw) (.send out)
-  entry : ∃ sock m rest met, ∃ pay : Slice U8,
-    (uRowsOs mem).row s.rows s.chosen = ok (some sock) ∧
-    View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      sock.tx (m :: rest) met pay ∧
-    HeadResolution sock.wait_v6 packet.resolution ∧
+  /-- As many ordinary packets are queued before it on its row. -/
+  before : (pendingAtRow s.chosen earlier).length = publicOrdinaryBefore entries s.chosen k
+  ordinary : publicSourceAt entries s.chosen k = false
+  entry : ∃ sock es met pay m, UdpNextAt mem s s.chosen k sock es met pay m ∧
     RetainedSendOf (cfgWithLive c₀ q.live) q.res.udp.host.ports q.res.udp.host.bootstrap pay.val m packet
+
+theorem ColdWildcardOrdinarySelected.sends {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {s : UdpState}
+    {q : RunWithConfig} {tagged earlier later : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
+    {k : Nat} {packet : Udp.Host.PendingSend} {src : Udp.Host.Address} {addrs : Udp.IpAddrs} {out : Udp.Host.IpSend}
+    {header : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    (selected : ColdWildcardOrdinarySelected mem c₀ s q tagged earlier later entries k packet src addrs out header) :
+    UdpSendsAt mem s s.chosen k :=
+  let ⟨_, _, _, _, _, next, _⟩ := selected.entry; ⟨_, _, _, _, _, next⟩
 
 end ColdWildcardOrdinarySelected
 

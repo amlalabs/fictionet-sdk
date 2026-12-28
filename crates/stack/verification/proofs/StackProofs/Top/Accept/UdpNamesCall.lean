@@ -89,7 +89,7 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
   | setUdpOptions _ _ _ _ _ ran => exact same (congrArg (·.udp) (udp_set_options_of_run entries ran).2)
   | takeUdpError _ _ _ _ ran => exact same (congrArg (·.udp) (udp_take_error_of_run entries ran).2)
   | permitBootstrap _ _ _ _ ran =>
-    exact (udpPermit_aged storage (socketSet_permit_ipv4_bootstrap_call rows ran)).rows.names rows
+    exact (udpPermit_aged (socketSet_permit_ipv4_bootstrap_call rows ran)).rows.names rows
   | endBootstrap _ _ _ _ ran => exact (socketSet_end_ipv4_bootstrap_call rows entries ran).names
   | udpSendSlice _ _ _ _ _ _ ran => exact udpSockets_send_slice_names storage entries ran
   | udpSendRoom _ _ _ _ answer _ written ran length =>

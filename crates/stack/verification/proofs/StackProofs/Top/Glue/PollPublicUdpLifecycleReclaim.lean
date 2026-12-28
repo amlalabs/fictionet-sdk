@@ -33,7 +33,7 @@ inductive UdpReclaimBranch (udp : sockets.UdpMemory UM UE U P Rows Addr) (before
         ok (entries.set_opt slot (some { entry with state := .Free })))
       (rowCount : (udpRowsOf udp).count after.udp.rows = (udpRowsOf udp).count before.udp.rows)
       (rows : ∀ i, (udpRowsOf udp).row after.udp.rows i =
-        if i = slot then ok (oldRow.map fun row => { row with deferred := false })
+        if i = slot then ok (oldRow.map fun row => { row with waiting := 0#usize })
         else (udpRowsOf udp).row before.udp.rows i)
 
 theorem udpSockets_leaving_of_entry
@@ -97,7 +97,7 @@ theorem udpSockets_reclaim_exact
               rw [rows.2.2.2 us.udp.rows slot rowBack rowMut]
           | some row =>
               obtain rfl := Library.ok_inj changed
-              exact (rows.2.1 us.udp.rows slot row rowBack rowMut { row with deferred := false }).1
+              exact (rows.2.1 us.udp.rows slot row rowBack rowMut { row with waiting := 0#usize }).1
         · cases oldRow with
           | none =>
               obtain rfl := Library.ok_inj changed
@@ -108,7 +108,7 @@ theorem udpSockets_reclaim_exact
               · simp [same]
           | some row =>
               obtain rfl := Library.ok_inj changed
-              exact (rows.2.1 us.udp.rows slot row rowBack rowMut { row with deferred := false }).2
+              exact (rows.2.1 us.udp.rows slot row rowBack rowMut { row with waiting := 0#usize }).2
 
 #print axioms udpSockets_leaving_of_entry
 #print axioms udpSockets_reclaim_exact

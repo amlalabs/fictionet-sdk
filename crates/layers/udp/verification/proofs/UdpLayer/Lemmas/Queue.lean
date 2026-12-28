@@ -468,7 +468,8 @@ theorem check_sources_view
   have hlen' : es'.length = es.length := by simp [hes']
   refine ⟨{ q with «meta» := t' }, es', met', {
     call := ?_, payload := rfl, start := rfl, len := rfl,
-    tail := rfl, view := ?_, rechecked := ?_ }⟩
+    tail := rfl,
+    view := ?_, rechecked := ?_ }⟩
   · unfold Queue.check_sources
     simp only [v.hmeta, bind_ok, hloop]
   · have hrun : es'.map run = es.map run := by
@@ -492,7 +493,7 @@ theorem check_sources_view
     exact (hf j h1).2
 
 /-- What `Socket::check_source` leaves of `s`, whose send queue holds `es`:
-`s'`, the same port, addresses, receive queue, deferral, bootstrap mode and
+`s'`, the same port, addresses, receive queue, waiting datagrams, bootstrap mode and
 send queue positions, its send queue holding `es'`, each entry of `es` with
 at most its source check changed. -/
 structure CheckSourceOut (s : Socket M P) (es : List Meta) (pay : Slice U8) (s4 : U32) (s6 : U128)
@@ -508,14 +509,12 @@ structure CheckSourceOut (s : Socket M P) (es : List Meta) (pay : Slice U8) (s4 
   remote : s'.remote = s.remote
   /-- The receive queue is the same. -/
   rx : s'.rx = s.rx
-  /-- The deferral is the same. -/
-  deferred : s'.deferred = s.deferred
+  /-- As many datagrams wait. -/
+  waiting : s'.waiting = s.waiting
   /-- The bootstrap mode is the same. -/
   bootstrap : s'.bootstrap = s.bootstrap
   /-- The send queue's octets are the same store. -/
   tx_payload : s'.tx.payload = s.tx.payload
-  /-- The resolution marker is the same. -/
-  wait_v6 : s'.wait_v6 = s.wait_v6
   /-- Its start is the same. -/
   tx_start : s'.tx.start = s.tx.start
   /-- Its length is the same. -/
@@ -546,22 +545,22 @@ theorem check_source_view
         checked4 := UdpEffect.checkOf s4 s6 a (.V4 (Array.repeat 4#usize 0#u8))
         checked6 := UdpEffect.checkOf s4 s6 a (.V6 (Array.repeat 16#usize 0#u8))
         tx := q' }, es', met',
-      { call := ?_, port := rfl, address := ha.symm, remote := rfl, rx := rfl, deferred := rfl,
-        bootstrap := rfl, wait_v6 := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
+      { call := ?_, port := rfl, address := ha.symm, remote := rfl, rx := rfl, waiting := rfl,
+        bootstrap := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
         tx_tail := hqo.tail, view := hqo.view, rechecked := hqo.rechecked }⟩
     unfold Socket.check_source
     simp [ha, hc4, hc6, hq]
   · have hca := UdpEffect.check_eq reads s4 s6 a'
     rcases a' with o | o
     · refine ⟨{ s with checked4 := UdpEffect.checkOf s4 s6 a (.V4 o), checked6 := SourceCheck.Unchecked, tx := q' }, es', met',
-        { call := ?_, port := rfl, address := rfl, remote := rfl, rx := rfl, deferred := rfl,
-          bootstrap := rfl, wait_v6 := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
+        { call := ?_, port := rfl, address := rfl, remote := rfl, rx := rfl, waiting := rfl,
+          bootstrap := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
           tx_tail := hqo.tail, view := hqo.view, rechecked := hqo.rechecked }⟩
       unfold Socket.check_source
       simp [ha, hca, hq]
     · refine ⟨{ s with checked4 := SourceCheck.Unchecked, checked6 := UdpEffect.checkOf s4 s6 a (.V6 o), tx := q' }, es', met',
-        { call := ?_, port := rfl, address := rfl, remote := rfl, rx := rfl, deferred := rfl,
-          bootstrap := rfl, wait_v6 := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
+        { call := ?_, port := rfl, address := rfl, remote := rfl, rx := rfl, waiting := rfl,
+          bootstrap := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
           tx_tail := hqo.tail, view := hqo.view, rechecked := hqo.rechecked }⟩
       unfold Socket.check_source
       simp [ha, hca, hq]

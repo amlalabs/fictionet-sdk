@@ -1,5 +1,4 @@
 import UdpLayer.Top.Join.ReportPullResolution
-import StackProofs.Top.Glue.PollEntryUdpSizeNative
 import StackProofs.Top.Glue.PollEntrySocketSyncReplay
 
 /-! One sync with new UDP sizes, at fixed addresses and an unchanged link MTU, whatever is queued:

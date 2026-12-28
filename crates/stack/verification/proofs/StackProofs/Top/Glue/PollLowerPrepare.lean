@@ -20,7 +20,7 @@ open StackEffect.Tx (linkMem ipMem)
 
 variable {R MB : Usize}
 
-/-! ## Uniform `prepare_lower` against `chainPrepare` and `ifacePrepare` -/
+/-! ## `prepare_lower` against `chainPrepare` -/
 
 private theorem call_time_idem (now : U64) :
     Machines.callNow (Machines.callNow now) = Machines.callNow now := by

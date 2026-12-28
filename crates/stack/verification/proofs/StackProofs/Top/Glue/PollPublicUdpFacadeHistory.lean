@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicRoutedUdpReadyHistory
-import StackProofs.Top.Glue.PollUdpColdWildcardManyAppendReady
+import StackProofs.Top.Glue.PollUdpColdWildcardAppendReady
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -72,115 +72,6 @@ def PublicUdpHistoryItem.layerEvent : UdpPullHistoryItem → PublicUdpHistoryIte
   | .failedUp token => .failedUp token
   | .offered record => .offered record
 
-private theorem facade_ups_layer (events : List UdpPullHistoryItem) :
-    ups (events.map PublicUdpHistoryItem.layerEvent) = (ups events).map embedFacadeTold := by
-  induction events with
-  | nil => rfl
-  | cons e rest ih =>
-    have first : ups [PublicUdpHistoryItem.layerEvent e] = (ups [e]).map embedFacadeTold := by
-      cases e <;> try rfl
-      rename_i asked
-      cases asked with
-      | unit q _ => cases q
-      | request q => cases q
-      | call _ | refusal _ => rfl
-    rw [show e :: rest = [e] ++ rest from rfl, List.map_append, ups_append,
-      ups_append, List.map_append, ih]
-    exact congrArg (· ++ (ups rest).map embedFacadeTold) first
-
-private theorem facade_downs_layer (events : List UdpPullHistoryItem) :
-    downs (events.map PublicUdpHistoryItem.layerEvent) = downs events := by
-  induction events with
-  | nil => rfl
-  | cons e rest ih =>
-    have first : downs [PublicUdpHistoryItem.layerEvent e] = downs [e] := by
-      cases e <;> try rfl
-      rename_i asked
-      cases asked with
-      | unit q _ => cases q
-      | request q => cases q
-      | call _ | refusal _ => rfl
-    rw [show e :: rest = [e] ++ rest from rfl, List.map_append, downs_append, downs_append, ih]
-    exact congrArg (· ++ downs rest) first
-
-private theorem facade_read_layer_told (heard : List (Told Ab UdpPullAnswer Nr)) :
-    (heard.map embedFacadeTold).filterMap readFacadeTold = heard := by
-  induction heard with
-  | nil => rfl
-  | cons first rest ih => cases first <;> simp [embedFacadeTold, readFacadeTold, ih]
-
-private theorem facade_tookBelow_layer (done history : List UdpPullHistoryItem) :
-    tookBelow publicUdpReading (done.map PublicUdpHistoryItem.layerEvent)
-      (history.map PublicUdpHistoryItem.layerEvent) = tookBelow udpPullReading done history := by
-  induction history generalizing done with
-  | nil => rfl
-  | cons e rest ih =>
-    rw [show e :: rest = [e] ++ rest from rfl, List.map_append,
-      tookBelow_append, tookBelow_append, ← List.map_append, ih]
-    have first : tookBelow publicUdpReading (done.map PublicUdpHistoryItem.layerEvent)
-        [PublicUdpHistoryItem.layerEvent e] = tookBelow udpPullReading done [e] := by
-      cases e <;> try rfl
-      case above asked =>
-        cases asked with
-        | unit q _ => cases q
-        | request q => cases q
-        | call _ | refusal _ => rfl
-    exact congrArg (· ++ tookBelow udpPullReading (done ++ [e]) rest) first
-
-private theorem facade_tookAbove_layer (done history : List UdpPullHistoryItem) :
-    tookAbove publicUdpReading (done.map PublicUdpHistoryItem.layerEvent)
-      (history.map PublicUdpHistoryItem.layerEvent) = tookAbove udpPullReading done history := by
-  induction history generalizing done with
-  | nil => rfl
-  | cons e rest ih =>
-    rw [show e :: rest = [e] ++ rest from rfl, List.map_append,
-      tookAbove_append, tookAbove_append, ← List.map_append, ih]
-    have first : tookAbove publicUdpReading (done.map PublicUdpHistoryItem.layerEvent)
-        [PublicUdpHistoryItem.layerEvent e] = tookAbove udpPullReading done [e] := by
-      cases e <;> try rfl
-      rename_i asked
-      cases asked with
-      | unit q _ => cases q
-      | request q => cases q
-      | call q =>
-        change [udpPullReading.above ((ups (done.map PublicUdpHistoryItem.layerEvent)).filterMap readFacadeTold)
-          (.call q)] = [udpPullReading.above (ups done) (.call q)]
-        rw [facade_ups_layer, facade_read_layer_told]
-      | refusal why =>
-        change [udpPullReading.above ((ups (done.map PublicUdpHistoryItem.layerEvent)).filterMap readFacadeTold)
-          (.refusal why)] = [udpPullReading.above (ups done) (.refusal why)]
-        rw [facade_ups_layer, facade_read_layer_told]
-    exact congrArg (· ++ tookAbove udpPullReading (done ++ [e]) rest) first
-
-private theorem facade_up_layer {heard : List (Told Ab UdpPullAnswer Nr)}
-    {made : List (Sum (Udp.Host.Up Msg) Bool)}
-    (aligned : List.Forall₂ udpPullReading.up heard made) :
-    List.Forall₂ publicUdpReading.up (heard.map embedFacadeTold) made := by
-  induction aligned with
-  | nil => exact .nil
-  | @cons told output _ _ read _ ih =>
-    refine .cons ?_ ih
-    cases told <;> exact read
-
-/-- An existing layer-only history has the same interpretation at the
-public boundary, before the first recorded facade send. -/
-theorem publicUdpReading_keep_layer {facts : Udp.Host.Facts} {cfg : Cfg}
-    {events : List RetainedUdpEvent} {history : List UdpPullHistoryItem}
-    (kept : Kept (retainedUdpForm facts cfg) udpPullReading events history) :
-    Kept (retainedUdpForm facts cfg) publicUdpReading events
-      (history.map PublicUdpHistoryItem.layerEvent) := by
-  refine ⟨kept.allowed, ?_, ?_, ?_, ?_⟩
-  · rw [show ([] : List PublicUdpHistoryItem) = ([] : List UdpPullHistoryItem).map
-      PublicUdpHistoryItem.layerEvent from rfl, facade_tookBelow_layer]
-    exact kept.below
-  · rw [show ([] : List PublicUdpHistoryItem) = ([] : List UdpPullHistoryItem).map
-      PublicUdpHistoryItem.layerEvent from rfl, facade_tookAbove_layer]
-    exact kept.above
-  · rw [facade_ups_layer]
-    exact facade_up_layer kept.up
-  · rw [facade_downs_layer]
-    exact kept.down
-
 /-- The model reads precisely the request and result of one public ready
 send. The native call evidence is carried separately at the facade boundary. -/
 def publicUdpReadySendItems (packet : Udp.Host.PendingSend) : List PublicUdpHistoryItem :=
@@ -221,7 +112,6 @@ def publicUdpPortHistory (history : List PublicUdpHistoryItem) : List Up' :=
 variable {UM UE U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
-#print axioms publicUdpReading_keep_layer
 #print axioms publicUdpReading_keep_ready_send
 
 end StackGlue.Poll

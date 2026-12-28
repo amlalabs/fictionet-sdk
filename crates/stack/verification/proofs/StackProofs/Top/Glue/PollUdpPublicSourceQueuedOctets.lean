@@ -37,8 +37,8 @@ private theorem source_places (ordered : entries.Pairwise fun a b => a.slot = b.
 /-- The entries of a row's queue have the lengths of its tracked entries and of its ordinary packets. -/
 theorem PublicSourceTxQueue.sum (f : Nat → Nat)
     (tx : PublicSourceTxQueue mem c ports boots entries i q pending es met pay)
-    (ordered : entries.Pairwise fun a b => a.slot = b.slot → a.pos < b.pos) {chosen : Usize}
-    {err : Option fictionet_interface_datagrams.SendRefusal} (phase : ∀ e ∈ entries, e.QueuedPhase c chosen err) :
+    (ordered : entries.Pairwise fun a b => a.slot = b.slot → a.pos < b.pos)
+    (phase : ∀ e ∈ entries, e.QueuedPhase c) :
     (es.map (f ·.len.val)).sum = ((entries.filter fun e => e.slot = i).map (f ·.occ.payload.length)).sum +
       (pending.map (f ·.request.data.length)).sum := by
   have inside : ∀ m ∈ es, m.offset.val + m.len.val ≤ pay.val.length := fun m here =>

@@ -240,10 +240,7 @@ private theorem queue_arrival_fate {mem : memory.Memory UM U P Rows Addr} (stora
         have older : (es.map (moved place.gap)).map (UdpLayerTop.waitingOf place.octets.val) =
             es.map (UdpLayerTop.waitingOf pay.val) := by
           rw [List.map_map]
-          refine List.map_congr_left fun e he => ?_
-          show UdpLayerTop.Waiting.mk _ _ _ _ _ _ = UdpLayerTop.Waiting.mk _ _ _ _ _ _
-          rw [done.keeps e he]
-          rfl
+          exact List.map_congr_left fun e he => UdpLayerTop.waitingOf_placedAt (done.keeps e he)
         exact ⟨_, .queued record search row view done.view older gain ⟨rfl, fits⟩⟩
 
 /-- Every returned arrival, for every record of IP. -/

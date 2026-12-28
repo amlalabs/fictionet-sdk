@@ -5,7 +5,8 @@ import Library
 
 `BindRowRun`: the socket written by `bind_row`, at the row it is given.
 `BindAtRun`: every run of `bind_at`, its refusals in native order and the
-row it writes. The only proofs that unfold the two. -/
+row it writes. `bind_ephemeral_run`: `bind_ephemeral` writes a row the same
+way. The only proofs that unfold the three. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
 open fictionet_interface_datagrams_with_ports (BindRequest BindOutcome)
@@ -61,6 +62,35 @@ theorem bind_row_effect (s s' : Udp X M P R AD) (at_ : Usize) (req : BindRequest
     cases run with
     | missing row => simp [row]
     | wrote row bind check => simp [row, bind, check]
+
+/-- `bind_ephemeral` writes nothing, draws a port that is not free, or binds a
+socket to the port drawn. -/
+theorem bind_ephemeral_run {s s' : Udp X M P R AD} {req : BindRequest} {answer}
+    (run : Udp.bind_ephemeral mem s req = ok (answer, s')) :
+    s' = s ∨ s' = drewPort s ∨ ∃ at_ port outcome, BindRowRun mem (drewPort s) at_ { req with port } outcome s' := by
+  unfold Udp.bind_ephemeral at run
+  obtain ⟨free, _, run⟩ := Library.bind_ok_inv run
+  cases free with
+  | none => exact .inl (Library.ok_pair_inj run).2.symm
+  | some at_ =>
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, drew, run⟩ := Library.bind_ok_inv run
+    obtain rfl := Library.ok_inj drew
+    obtain ⟨port, _, run⟩ := Library.bind_ok_inv run
+    cases port with
+    | none => exact .inr (.inl (Library.ok_pair_inj run).2.symm)
+    | some port =>
+      obtain ⟨⟨slot, _⟩, row, run⟩ := Library.bind_ok_inv run
+      refine .inr (.inr ⟨at_, port, ?_⟩)
+      cases slot with
+      | none =>
+        obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+        exact ⟨_, .missing row⟩
+      | some _ =>
+        obtain ⟨⟨outcome, _⟩, bind, run⟩ := Library.bind_ok_inv run
+        obtain ⟨_, check, run⟩ := Library.bind_ok_inv run
+        obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+        exact ⟨outcome, .wrote row bind check⟩
 
 /-- The runs of `bind_at` on the row `at_`, its checks in native order. -/
 inductive BindAtRun (s : Udp X M P R AD) (at_ : Usize) (req : BindRequest) :

@@ -42,10 +42,10 @@ private theorem PublicSourceTxQueue.filled {c : Cfg} {ports boots : List Udp.Hos
 
 private theorem PublicSourceBody.filled (laws : RowsLawful (uRowsLf mem)) {c : Cfg} {s s' : Udp UM U P Rows Addr}
     {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal) (filled : UdpFilled mem s s') :
-    PublicSourceBody mem c s' q ups n tagged entries lookups refusal := by
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal) (filled : UdpFilled mem s s') :
+    PublicSourceBody mem c s' q ups n tagged entries refusal := by
   have back : ∀ {i s1}, (uRowsLf mem).row s'.rows i = ok (some s1) →
       ∃ s0 tx, (uRowsLf mem).row s.rows i = ok (some s0) ∧ s1 = { s0 with tx := tx } ∧ UdpTxFilled mem s0.tx tx := by
     intro i s1 h1
@@ -63,7 +63,6 @@ private theorem PublicSourceBody.filled (laws : RowsLawful (uRowsLf mem)) {c : C
     | some s0 => obtain ⟨_, now, _⟩ := filled.some_ i s0 read; cases Library.ok_inj (h1.symm.trans now)
   have live : ∀ {i}, (∃ s0, (uRowsLf mem).row s.rows i = ok (some s0)) → ∃ s1, (uRowsLf mem).row s'.rows i = ok (some s1) :=
     fun ⟨s0, h0⟩ => let ⟨_, h, _⟩ := filled.some_ _ s0 h0; ⟨_, h⟩
-  have len : ∀ {a tx : Queue U P}, UdpTxFilled mem a tx → tx.len = a.len := fun h => by rw [h.queue]
   have count := filled.count.trans b.count
   rw [filled.fields]
   refine
@@ -78,11 +77,9 @@ private theorem PublicSourceBody.filled (laws : RowsLawful (uRowsLf mem)) {c : C
         (fun i s0 hi h0 => let ⟨tx, h1, _⟩ := filled.some_ i s0 h0; ⟨_, h1, ⟨rfl, rfl, rfl, rfl⟩⟩)
         (fun i s1 hi h1 => let ⟨s0, _, h0, e, _⟩ := back h1; ⟨s0, h0, by rw [e]; exact ⟨rfl, rfl, rfl, rfl⟩⟩)
       present := fun t ht => let ⟨hi, old⟩ := b.present t ht; ⟨hi, live old⟩
-      heads := fun i s1 hi h1 hLen => ?_
       emptyRow := fun i hi h => b.emptyRow i hi (backNone h)
       fifo := fun i s1 hi h1 => ?_
-      tagPresent := fun e he => let ⟨hi, old⟩ := b.tagPresent e he; ⟨hi, live old⟩
-      emptyReady := fun i s1 hi h1 hEmpty => ?_ }
+      tagPresent := fun e he => let ⟨hi, old⟩ := b.tagPresent e he; ⟨hi, live old⟩ }
   · rintro ⟨i, s0, hb, rfl⟩
     obtain ⟨_, h, _⟩ := filled.some_ i s0 hb.row
     exact ⟨i, _, ⟨hb.lt, h, hb.bound⟩, rfl⟩
@@ -99,23 +96,19 @@ private theorem PublicSourceBody.filled (laws : RowsLawful (uRowsLf mem)) {c : C
       obtain ⟨err, errAt, errors, lt, rowLive⟩ := old
       exact ⟨err, errAt, errors, lt, live rowLive⟩
   · obtain ⟨s0, _, h0, rfl, one⟩ := back h1
-    exact b.heads i s0 hi h0 (by rw [← len one]; exact hLen)
-  · obtain ⟨s0, _, h0, rfl, one⟩ := back h1
     obtain ⟨handle, rx, es, met, pay, tx⟩ := b.fifo i s0 hi h0
     obtain ⟨pay', tx'⟩ := tx.filled one
     exact ⟨handle, RxQueue.socket rx rfl rfl rfl rfl, es, met, pay', tx'⟩
-  · obtain ⟨s0, _, h0, rfl, one⟩ := back h1
-    exact b.emptyReady i s0 hi h0 (by rw [← len one]; exact hEmpty)
 
 end State
 
 theorem PublicSourceState.filled {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
     (storage : UdpStorageLaws mem) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {u u' : Udp UM U P Rows Addr}
     {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal) (filled : UdpFilled mem u u') :
-    PublicSourceState mem c₀ facts₀ n u' l h q tagged entries lookups refusal := by
+    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal) (filled : UdpFilled mem u u') :
+    PublicSourceState mem c₀ facts₀ n u' l h q tagged entries refusal := by
   have error : u'.send_error = u.send_error := by rw [filled.fields]
   have at_ : u'.send_error_at = u.send_error_at := by rw [filled.fields]
   refine ⟨st.run, st.kept, st.body.filled storage.rows filled,

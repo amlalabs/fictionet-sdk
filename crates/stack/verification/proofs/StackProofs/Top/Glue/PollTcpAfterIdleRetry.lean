@@ -43,8 +43,6 @@ theorem tcp_step_keeps_last_now (isIp : Bool)
     out.ifaceState.stack.last_now = s.stack.last_now :=
   (tcp_step_keeps_udp isIp driver tcp udp returned).2
 
-/-! ## Section 2: Link-disabled (`v6DisabledHop`) prepare and live retry receipts -/
-
 /-! ## Section 3: All 5 TCP-first (`turn = .First`) retry cases after `LowerCall.idle` -/
 
 #print axioms tcp_step_keeps_last_now

@@ -39,13 +39,13 @@ owed report are the ones before. -/
 theorem PublicSourceState.close {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (rowsCl mem))
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {s s' : UdpState} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     {slot : Usize} {row : Socket U P}
-    (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries lookups refusal)
+    (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries refusal)
     (w : UdpRowWritten mem s s' slot row (UdpQueue.closed row)) (out : Slice U8) :
     ∃ q', PublicSourceState mem c₀ facts₀ n s' (l ++ udpClosedRun row)
-      (h ++ (udpClosedCalls slot out).map PublicUdpHistoryItem.layerEvent) q' tagged entries lookups refusal := by
+      (h ++ (udpClosedCalls slot out).map PublicUdpHistoryItem.layerEvent) q' tagged entries refusal := by
   have body := st.body
   have inside : slot.val < n.val := by
     by_contra past
@@ -116,7 +116,7 @@ theorem PublicSourceState.close {mem : memory.Memory UM U P Rows Addr} (rows : R
         rw [ite_eq_left rfl] at ha
         obtain rfl := Option.some.inj (Library.ok_inj ha)
         obtain rfl := Option.some.inj (Library.ok_inj (w.written.symm.trans hb))
-        exact ⟨rfl, rfl, rfl, by simp [agree.rx], agree.deferred.symm, rfl, agree.wait_v6.symm, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, by simp [agree.rx], rfl, rfl, rfl⟩
       · rw [ite_eq_right here] at ha
         rw [w.other i here] at hb
         exact (agree0.some_eq i b a hi hb ha).symm
@@ -129,7 +129,7 @@ theorem PublicSourceState.close {mem : memory.Memory UM U P Rows Addr} (rows : R
     cases refusal <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have error : s'.send_error = s.send_error ∧ s'.send_error_at = s.send_error_at := by
     rw [fields]; exact ⟨rfl, rfl⟩
-  refine ⟨_, runs', kept', body.with_nonTx table (w.sameTx rows rfl rfl) rfl (by rw [fields]) error,
+  refine ⟨_, runs', kept', body.with_nonTx table (w.sameTx rows rfl) rfl error,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary resStep fun _ eq => by simp [event] at eq,
     fun empty => st.lookupSound (error.1.symm.trans empty), fun i sock now => ?_⟩
   by_cases here : i = slot

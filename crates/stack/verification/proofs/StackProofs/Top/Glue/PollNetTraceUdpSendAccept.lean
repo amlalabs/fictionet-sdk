@@ -119,7 +119,7 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
     (slot : UdpCallKept before.sockets.udp.udp next.udp) (s : PublicUdpSend) (pos : Nat)
     (accepted : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
         model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
-        model.udp.entries model.udp.lookups model.udp.refusal →
+        model.udp.entries model.udp.refusal →
       ∃ run added queue, UdpSendAccepted p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
         model.base.udpFacts model.base.udpRows next.udp model.udp s pos tagged run added queue)
     (ip : call.IpSteps [] := by exact rfl) :
@@ -127,7 +127,7 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
       call.Valid p model (model.udpQueued s pos run added queue) (udpSendSeen run added) ∧
       PublicReached p (before.withUdp next) (model.udpQueued s pos run added queue) := by
   obtain ⟨⟨⟨logged, _⟩, _, _, _⟩, ⟨q, tagged, st, ordinals⟩, ledger, _⟩ := reached.udp
-  obtain ⟨run, added, queue, events, row, fifo, last, holds, q', st'⟩ := accepted q tagged st
+  obtain ⟨run, added, queue, events, row, fifo, last, holds, fresh, q', st'⟩ := accepted q tagged st
   have kept : UdpLedgerKept model.accepted (model.accepted ++ [publicUdpOrdinalBirth s pos queue]) :=
     .born _ s fifo (by rw [places_length, ordinals.sources, ordinals.ordinary, row, last])
   let history : PublicSourceHistory := { model.udp with
@@ -146,9 +146,10 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
       { before.sockets with udp := next } := by
     refine ⟨?_, _, _, st'⟩
     rw [lookups]
-    intro i hop some_
-    obtain ⟨e, here, rest⟩ := logged i hop some_
-    exact ⟨e, List.mem_append_left _ here, rest⟩
+    intro e here hop some_
+    rcases List.mem_append.mp here with old | new
+    · exact logged e old hop some_
+    · rw [fresh e (Option.mem_toList.mp new)] at some_; cases some_
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, none_, read, over⟩ :=
     udpSendSeen_others (p := p) run added
   refine ⟨run, added, queue, events, holds, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl rfl

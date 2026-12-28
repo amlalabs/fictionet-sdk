@@ -1,4 +1,5 @@
-import UdpLayer.Top.ResolutionRemove
+import UdpLayer.Inv.CallRel
+import UdpLayer.Lemmas.Sim.RowSends
 
 /-! Match an actual native dequeue to the tagged occurrence and retain all
 other FIFO entries. The unannotated simulation may have selected an equal
@@ -13,20 +14,18 @@ namespace UdpLayerTop
 
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
-theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n : Usize}
-    {s next : Udp X M P R AD} {l h q tagged} {udp : Run}
-    {request : SendRequest} {source : Option Address} {ended : Bool} {update : WaitV6 → WaitV6}
+theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n at_ : Usize}
+    {s next : Udp X M P R AD} {l h q tagged} {udp : Run} {taken : Taken} {place : Nat} {old new : Socket M P}
     {g : Nat → List Taken}
     (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (canonical : ∀ i : Usize, g i.val = (pendingAtRow i tagged).map PendingSend.taken)
-    (consumed : ConsumedSend mem c s next q.udp udp (ups h) n g request source ended update)
-    (sim : Sim mem c next udp (ups h) n)
-    (reset : ∀ i sock, i.val < n.val →
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
-      g i.val = ⟨request, source, ended⟩ :: (g i.val).drop 1 → update sock.wait_v6 = .None) :
+    (consumed : ConsumedSend mem c s next q.udp udp (ups h) n g taken at_ place old new)
+    (sim : Sim mem c next udp (ups h) n) :
     ∃ earlier packet later,
+      (pendingAtRow at_ tagged)[place]? = some packet ∧
       q.pending = earlier.map Prod.snd ++ packet :: later.map Prod.snd ∧
-      packet.taken = ⟨request, source, ended⟩ ∧
+      packet.taken = taken ∧
       let tagged' := earlier ++ later
       let after : RunWithResolution :=
         { udp := { udp with sending := (tagged'.map Prod.snd).map PendingSend.taken }
@@ -37,65 +36,32 @@ theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n : Usize}
           (ResolutionEvent.step facts) l' after →
         Kept (formWithResolution Msg facts) udpResolutionReading l' h' →
         ResolutionCallRel mem c facts n next l' h' after tagged' := by
-  obtain ⟨i, old, new, remain, pre, post, inside, row, read, wait, first, beforeSends, afterSends, rowView⟩ :=
-    consumed
-  have physical : pendingAtRow i tagged ≠ [] := by
-    intro empty
-    rw [canonical i, empty, List.map_nil] at first
-    cases first
-  obtain ⟨packet, head⟩ : ∃ packet, (pendingAtRow i tagged).head? = some packet := by
-    cases queue : pendingAtRow i tagged with
-    | nil => exact (physical queue).elim
-    | cons hd tl => exact ⟨hd, rfl⟩
-  obtain ⟨earlier, later, split, noEarlier, _⟩ := pendingAtRow_head_position head
+  have here := consumed.here
+  rw [canonical at_, List.getElem?_map, Option.map_eq_some_iff] at here
+  obtain ⟨packet, here, rfl⟩ := here
+  obtain ⟨earlier, later, rfl, rfl⟩ := pendingAtRow_split here
   have pending : q.pending = earlier.map Prod.snd ++ packet :: later.map Prod.snd := by
-    rw [← related.queueMap, split, List.map_append, List.map_cons]
-  have actualHead : pendingAtRow i tagged = packet :: pendingAtRow i later := by
-    rw [split]
-    simp only [pendingAtRow, List.filterMap_append, List.filterMap_cons, ↓reduceIte]
-    change pendingAtRow i earlier ++ packet :: pendingAtRow i later = _
-    rw [noEarlier]
-    rfl
-  have identified := first
-  rw [canonical i, actualHead, List.map_cons] at identified
-  have pair : packet.taken = ⟨request, source, ended⟩ := (List.cons.inj identified).1
-  have tail : (pendingAtRow i later).map PendingSend.taken = remain :=
-    (List.cons.inj identified).2
-  refine ⟨earlier, packet, later, pending, pair, ?_⟩
+    rw [← related.queueMap, List.map_append, List.map_cons]
+  refine ⟨earlier, packet, later, here, pending, rfl, ?_⟩
   intro tagged' after l' h' up run kept
   have permutation : udp.sending.Perm after.udp.sending := by
-    rw [afterSends]
-    apply (List.perm_cons ⟨request, source, ended⟩).1
-    have actual := List.perm_middle (a := ⟨request, source, ended⟩) (l₁ := pre) (l₂ := post)
-    have exactPosition := List.perm_middle (a := packet.taken)
-      (l₁ := (earlier.map Prod.snd).map PendingSend.taken)
-      (l₂ := (later.map Prod.snd).map PendingSend.taken)
-    rw [← beforeSends] at actual
-    rw [pair] at exactPosition
-    have atPosition : q.udp.sending =
-        (earlier.map Prod.snd).map PendingSend.taken ++
-          ⟨request, source, ended⟩ :: (later.map Prod.snd).map PendingSend.taken := by
-      rw [← related.agrees, pending, List.map_append, List.map_cons, pair]
-    rw [← atPosition] at exactPosition
-    simpa only [after, tagged', List.map_append] using actual.symm.trans exactPosition
-  have clean : new.wait_v6 = .None := by
-    rw [wait]
-    apply reset i old inside row
-    rw [first]; rfl
-  have nextSim : Sim mem c next after.udp (ups h') n :=
-    sim_ups (sim_sending_perm sim permutation) up
-  refine related.remove_head split noEarlier read clean run kept nextSim rfl rfl ?_
-  intro j sock within slot
-  have row := rowView.1 j sock within slot
-  rw [pendingAtRow_drop_head split noEarlier]
-  by_cases selected : j = i
-  · subst j
-    rw [ite_eq_left rfl, actualHead]
-    simpa only [↓reduceIte, List.drop_succ_cons, List.drop_zero, tail] using
-      row_congr (q' := after.udp) row rfl (up i)
-  · have distinct : j.val ≠ i.val := fun eq => selected (UScalar.eq_of_val_eq eq)
-    rw [ite_eq_right selected, ← canonical]
-    simpa only [ite_eq_right distinct] using row_congr (q' := after.udp) row rfl (up j)
+    obtain ⟨pre, post, whole, left⟩ := consumed.split
+    rw [left]
+    refine (List.perm_cons packet.taken).1 (List.perm_middle.symm.trans ?_)
+    rw [← whole, ← related.agrees, pending, List.map_append, List.map_cons]
+    refine List.perm_middle.trans (.of_eq ?_)
+    simp only [after, tagged', List.map_append]
+  have queues := pendingAtRow_erased (i := at_) (earlier := earlier) (later := later) packet
+  refine .of_sends rows run kept (sim_ups (sim_sending_perm sim permutation) up) rfl rfl
+    ((RowsWithSends.sending_perm consumed.left permutation).congr rfl rfl up) (fun j _ => ?_) (fun entry member => ?_)
+    (related.waits_at consumed.within consumed.read consumed.rows queues (consumed.waits _))
+  · rw [queues, canonical, canonical]
+    by_cases this_ : j = at_
+    · rw [ite_eq_left this_, ite_eq_left (congrArg _ this_), List.eraseIdx_map]
+    · rw [ite_eq_right this_, ite_eq_right fun e => this_ (UScalar.eq_of_val_eq e)]
+  · refine (related.tagPresent entry ?_).1
+    exact (List.mem_append.1 member).elim (List.mem_append_left _)
+      fun later => List.mem_append_right _ (List.mem_cons_of_mem _ later)
 
 #print axioms ResolutionCallRel.consumed_send
 

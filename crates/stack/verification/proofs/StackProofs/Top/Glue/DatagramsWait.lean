@@ -132,31 +132,31 @@ theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Ins
       ok (went, after.toTuple)) : DatagramsWait p after.ifaceState.stack after.sockets := by
   intro t
   obtain ⟨m, there, turn⟩ := here
+  have metas := UdpLayerRfc.Lawful.of_chain p.storage.udpLayer.metas
+  have payloads := UdpLayerRfc.Lawful.of_chain p.storage.udpLayer.payload
   have laws := udpRowsOkOfLawful p.storage.udpLayer.rows
   have untold : Untold s.ifaceState.stack after.ifaceState.stack := .udp_step there.lower.ready ran
   have later : DatagramsPutOff p t.val (DatagramWaitsNow after.ifaceState.stack t) s.sockets.udp :=
     (waits t).weaker fun _ _ _ waits => waits.untold untold
   have timed := (waits t).timed
   have wrote {u} (same : after.sockets = { s.sockets with udp := { s.sockets.udp with udp := u } })
-      (kept : PutOffKept udpMem s.sockets.udp.udp u) : DatagramsPutOff p t.val (DatagramWaitsNow after.ifaceState.stack t) after.sockets.udp :=
+      (kept : SendsKept udpMem s.sockets.udp.udp u) : DatagramsPutOff p t.val (DatagramWaitsNow after.ifaceState.stack t) after.sockets.udp :=
     later.kept (by rw [same]) (by rw [same]; exact kept)
   have prepared {offer host} (prepare : (udpLayer udpMem).prepare s.sockets.udp.udp s.ifaceState.stack.last_now =
-      ok (offer, host)) : PutOffKept udpMem s.sockets.udp.udp host := prepare_kept laws timed prepare
+      ok (offer, host)) : SendsKept udpMem s.sockets.udp.udp host := prepare_kept laws prepare
   have refused {header host why last}
       (prepare : (udpLayer udpMem).prepare s.sockets.udp.udp s.ifaceState.stack.last_now = ok (some header, host))
       (unsent : (udpLayer udpMem).unsent host s.ifaceState.stack.last_now why = ok last) :
-      PutOffKept udpMem s.sockets.udp.udp last :=
-    have ⟨_, _, _, _, offers, _⟩ := there.udp.offers timed prepare
-    (prepared prepare).trans (unsent_kept laws offers unsent)
+      SendsKept udpMem s.sockets.udp.udp last :=
+    (prepared prepare).trans (unsent_kept (now := s.ifaceState.stack.last_now) metas payloads laws unsent)
   have sent {header host}
       (prepare : (udpLayer udpMem).prepare s.sockets.udp.udp s.ifaceState.stack.last_now = ok (some header, host))
       (wrote : after.sockets.udp.udp = host ∨ ∃ now room out,
         (udpLayer udpMem).emit host now room = ok (after.sockets.udp.udp, out)) :
-      PutOffKept udpMem s.sockets.udp.udp after.sockets.udp.udp := by
-    obtain ⟨_, _, _, _, offers, -⟩ := there.udp.offers timed prepare
-    rcases wrote with same | ⟨_, _, _, emit⟩
+      SendsKept udpMem s.sockets.udp.udp after.sockets.udp.udp := by
+    rcases wrote with same | ⟨tick, _, _, emit⟩
     · exact same ▸ prepared prepare
-    · exact (prepared prepare).trans (emit_kept laws ⟨offers.fresh, offers.asks⟩ emit)
+    · exact (prepared prepare).trans (emit_kept (now := tick) metas payloads laws emit)
   -- The datagram has to wait for a lookup.
   have put_off {header host token marked last answer ip}
       (prepare : (udpLayer udpMem).prepare s.sockets.udp.udp s.ifaceState.stack.last_now = ok (some header, host))
@@ -201,7 +201,7 @@ theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Ins
     cases token with
     | none => cases Library.ok_inj told; exact PutOffOnly.deferred laws put offers holds deferred
     | some =>
-      obtain ⟨kept, still⟩ := waiting_kept laws told
+      obtain ⟨kept, still⟩ := waiting_kept metas laws told
       exact PutOffOnly.deferred laws (put.kept kept) (still offers) holds deferred
   cases went with
   | Sent =>

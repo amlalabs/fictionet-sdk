@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeReread
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeState
 import StackProofs.Top.Glue.PollUdpConfiguredSizeStep
 import UdpLayer.Lemmas.Sim.BindFrame
 import UdpLayer.Top.SocketBind
@@ -10,6 +10,7 @@ A bind writes the port, the address and the send queue of one row. Every receive
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
+open UdpLayerTop
 
 set_option autoImplicit false
 
@@ -32,7 +33,7 @@ theorem udpBindRow_queue (storage : UdpStorageLaws mem) {before after : Udp UM U
     obtain ⟨is, rfl⟩ := Prod.mk.inj (Library.ok_inj (mutable.symm.trans write))
     cases is
     exact ⟨checked, ((storage.rows.2.1 _ _ _ _ mutable checked).2 slot).trans (ite_eq_left rfl),
-      UdpLayerTop.socket_bind_rx _ _ _ _ bind ▸ (udpCheckSource_aged storage check).1.rx⟩
+      UdpLayerTop.socket_bind_rx _ _ _ _ bind ▸ (UdpRowPolled.checked check).rx⟩
 
 theorem udpBindAt_queues (storage : UdpStorageLaws mem) {before after : Udp UM U P Rows Addr} {slot : Usize}
     {request : fictionet_interface_datagrams_with_ports.BindRequest}

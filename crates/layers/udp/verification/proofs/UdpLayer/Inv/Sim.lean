@@ -398,7 +398,8 @@ structure RxQueue (c : Cfg) (kept : List Udp.Host.Held) (s : Socket M P) (es : L
     kept.filter (fun h => decide (h.port = portOfSock s)) = es.map (heldOfEntry s pay.val)
 
 /-- A send queue `tx` reads as the entries `es`, `met`, `pay`, holds at least
-`c.cap` octets, and stands for the sends `g`, one entry each. -/
+`c.cap` octets, and stands for the sends `g`,
+one entry each. -/
 structure TxQueue (c : Cfg) (tx : Queue M P) (g : List Udp.Host.Taken)
     (es : List Meta) (met : Slice Meta) (pay : Slice U8) : Prop where
   /-- The queue reads as `es`, `met`, `pay`. -/
@@ -632,6 +633,22 @@ theorem boot_congr
     obtain ⟨a, b, c'⟩ := h.acquiring i s0 hi hs0 (by rw [← e.bootstrap]; exact hb1)
     exact ⟨by rw [e.port]; exact a, by rw [e.address]; exact b, by rw [e.remote]; exact c'⟩
 
+/-- With nothing deferred (`deferred` is the end of time), no datagram of the
+first `n` rows of `t` waits. -/
+def NoneWaits (t : R) (deferred : U64) (n : Usize) : Prop :=
+  deferred = core.num.U64.MAX → ∀ i s', i.val < n.val →
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s') → s'.waiting = 0#usize
+
+variable {mem} in
+/-- `NoneWaits` holds of rows none of whose sockets has datagrams wait where it
+had none before. -/
+theorem NoneWaits.congr {t t' : R} {deferred : U64} {n : Usize} (h : NoneWaits mem t deferred n)
+    (back : ∀ i s1, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = ok (some s1) →
+      ∃ s0, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s0) ∧ (s0.waiting = 0#usize → s1.waiting = 0#usize)) :
+    NoneWaits mem t' deferred n := fun quiet i s1 inside read =>
+  let ⟨s0, before, keeps⟩ := back i s1 inside read
+  keeps (h quiet i s0 inside before)
+
 /-- The layer's interface addresses `s4`, `s6`, sizes `z4`, `z6`, host
 addresses `ad` hold the configuration `c`: the same addresses and sizes, and
 `c` valid. -/
@@ -657,7 +674,8 @@ pending IP SEND error (if any) matches `q.errors` and is bounded by
 `q.host.sent`; the ephemeral-port key and counter match `q.ephemeralBinds`;
 the populated socket slot count matches `c.slotCount`; each row stands for
 its part (`Row`), the sends of all rows together being the sends taken; a
-handle past the rows, or of a place with no row, names none; the memory's
+handle past the rows, or of a place with no row, names none; with nothing
+deferred no datagram waits (`NoneWaits`); the memory's
 bound is the configuration's, and the receive ports that hold the bootstrap
 permission are the bound sockets that hold it, each bound to no address and
 no remote. -/
@@ -682,6 +700,7 @@ structure Sim
   far : ∀ i : Usize, n.val ≤ i.val → handlePort ups i = nullPort
   boot : BootOk mem c s.rows q.host.bootstrap n
   bootstrapMode : s.bootstrap.mode = c.boot
+  waits : NoneWaits mem s.rows s.deferred_at n
 
 /-- The rows read back what is written back (`RowsLaw`); a place past the
 count holds no row (core's `Rows`: "a place that holds no row of this kind

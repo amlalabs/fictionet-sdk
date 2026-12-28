@@ -27,9 +27,9 @@ variable {p : PublicProfile}
 
 theorem _root_.StackGlue.Poll.PublicNetStart.udp_unbound_idle {state : p.State} (start : PublicNetStart p state) :
     UdpUnboundIdle p.udp state.sockets.udp := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, empty⟩ :=
+  obtain ⟨_, _, _, empty⟩ :=
     initial_socket_set_udp_history p.storage.udpLayer.rows p.storage.udpEntries start.udpNew start.socketsNew
-  exact fun _ _ slot _ row _ rowAt _ => .inr (empty slot row rowAt).2.2.2
+  exact fun _ _ slot _ row _ rowAt _ => .inr (empty slot row rowAt)
 
 theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.State} {m : PublicModel p}
     (reached : PublicReached p before m) (call : PublicCall p before after)
@@ -77,7 +77,7 @@ theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.Stat
     exact idle.steady storage.rows entries (udpSockets_take_error_steady entries table minted ran)
   | permitBootstrap _ _ _ _ ran =>
     exact idle.steady storage.rows entries
-      (udpPermit_aged storage (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).steady
+      (udpPermit_aged (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).steady
   | endBootstrap _ _ _ _ ran => 
     exact idle.steady storage.rows entries (socketSet_end_ipv4_bootstrap_call storage.rows entries ran).steady
   | udpSendSlice _ _ _ _ _ _ ran => exact idle.sendSlice storage entries ran fun ok_ => by subst ok_; exact bound

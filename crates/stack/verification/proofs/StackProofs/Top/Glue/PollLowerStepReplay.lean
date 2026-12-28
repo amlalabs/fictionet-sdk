@@ -1,15 +1,15 @@
 import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollTransportChoice
-import StackProofs.Top.Glue.PollEntryPrefix
+import StackProofs.Top.Glue.PollEntryPrefixArrive
+import StackProofs.Top.Glue.PollEntryMedium
 import StackProofs.Top.Glue.PollCachedGuardsCore
-import StackProofs.Top.Glue.PollUdpUnblocked
 import StackProofs.Top.Glue.PollEgressTx
 import StackProofs.Lemmas.IpLessons
 import RfcFormIpReading
+import FictionetStack
 
-/-! Exact native `InterfaceOf.lower_step` replay into `LowerCall` +
-`RelatedByRows`, ruling out `Retry`, exposing the exact byte-size and layer
-readiness laws, and directly feeding `egressHistorySpec_of_socket_replay`. -/
+/-! What `InterfaceOf.lower_step` can answer (`lower_step_outcomes`): never `Retry`, and with a device that grants
+exactly what is asked, no frame is dropped for its size. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
 open StackDriven.Prepare (chainPrepare ifaceEmit ipLayer ipTakes linkTakes)
@@ -104,10 +104,6 @@ theorem lower_step_outcomes {s out : Stack R MB} {dev deviceOut : D} {answer : i
   | Sent => exact Or.inr (Or.inl rfl)
   | Full => exact Or.inr (Or.inr rfl)
   | Retry => exact (lower_step_ne_retry returned rfl).elim
-
-/-! ## Section 3: Live lower-step replay under `RelatedByRows` -/
-
-/-! ## Section 4: Per-outcome specializations (`Nothing`, `Full`, `Sent`) -/
 
 /-! ## Section 5: Real IP-bound specialization & `egressHistorySpec_of_socket_replay` bridge -/
 

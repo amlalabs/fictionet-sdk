@@ -25,10 +25,10 @@ its queued sends, which `Sim` describes. -/
 theorem PublicSourceState.arrive_returns {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg}
     {facts₀ : Udp.Host.Facts} {n : Usize} {s : UdpState} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     (storage : UdpStorageLaws mem) (layerFacts : LayerFactsOf c₀ facts₀)
-    (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries lookups refusal) (now : U64) {b : Bl}
+    (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries refusal) (now : U64) {b : Bl}
     (evidence : Udp.Host.udpArrivalEvidence b) :
     ∃ a next r0 next0, (UdpTakes mem).arrive s now b = ok (a, next) ∧
       (UdpTakes mem).arrive { publicSourceOrdinaryState refusal s with rows := r0 } now b = ok (a, next0) ∧
@@ -110,11 +110,11 @@ private theorem arrival_unfinished {mem : memory.Memory UM U P Rows Addr} {s nex
 theorem PublicSourceState.upper_refusal {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg}
     {facts₀ : Udp.Host.Facts} {n : Usize} {s : UdpState} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries lookups refusal) (why : Ur) :
+    (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries refusal) (why : Ur) :
     PublicSourceState mem c₀ facts₀ n s (l ++ [.configured (.pull (.base (.ordinary .upperRefusal)))])
-      (h ++ [PublicUdpHistoryItem.layerEvent (.above (.refusal why))]) q tagged entries lookups refusal := by
+      (h ++ [PublicUdpHistoryItem.layerEvent (.above (.refusal why))]) q tagged entries refusal := by
   have step : Udp.Host.ResolutionEvent.step (Message := Msg) (effectiveConfigFacts facts₀ c₀ q.live) q.res
       (.ordinary .upperRefusal) q.res := ⟨st.body.agrees, st.body.agrees, trivial, rfl, rfl⟩
   have ran := Rfc.Runs.snoc st.run

@@ -1,6 +1,6 @@
 import FictionetLayerUdp
 
-/-! # A row whose socket holds a datagram to send -/
+/-! # Rows whose sockets hold datagrams to send -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
 
@@ -19,5 +19,10 @@ structure BusyRow (t : R) (n i : Usize) (sock : Socket M P) : Prop where
   row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some sock)
   /-- Its send queue is not empty. -/
   nonempty : sock.tx.len ≠ 0#usize
+
+/-- No socket of the first `n` rows of `t` holds a datagram to send. -/
+def NoneQueued (t : R) (n : Usize) : Prop :=
+  ∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some sock) →
+    sock.tx.len = 0#usize
 
 end UdpLayerSim

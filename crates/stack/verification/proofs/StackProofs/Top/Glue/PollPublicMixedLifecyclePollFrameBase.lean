@@ -1,5 +1,6 @@
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
+import StackProofs.Top.Glue.PollPublicUdpPullsAged
 import StackProofs.Effect.Stack.ConfigGen
 
 /-! # `UdpSocketsPollFrame` and `PollSocketPredPreserved` across every phase of `InterfaceOf.poll`
@@ -40,17 +41,15 @@ theorem udp_pull_all_pollFrame {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : UdpSocks} {tick : U64}
-    (hRead : ∃ n, (udpRowsOf udp).count before.udp.rows = ok n)
     {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before tick = ok (handed, after)) :
     UdpSocketsPollFrame udp before after :=
-  let ⟨_, _, noted, _⟩ := pull_all_pulled run
-  .noted entries noted (udp_pull_run_txMonotone udpRows hRead (udp_pull_all_to_run udp run).1)
+  let ⟨_, pulls, noted, _⟩ := pull_all_pulled run
+  .noted entries noted ((udpPulls_aged udpRows pulls).1.rows.txMonotone udpRows)
 
 theorem sync_sockets_slow_pollFrame
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
     {s : iface.InterfaceOf R MB} {ss after : Socks}
-    (hRead : ∃ n, (udpRowsOf udp).count ss.udp.udp.rows = ok n)
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after) :
     UdpSocketsPollFrame udp ss.udp after.udp := by
   obtain ⟨addresses, uChk, _, _, sync⟩ := sync_sockets_slow_iff.1 run
@@ -62,7 +61,7 @@ theorem sync_sockets_slow_pollFrame
   cases Library.ok_inj run
   have hChk : UdpRowsTxEmptyMonotone (udpMemOf udp) ss.udp.udp uChk :=
     (UdpRowsTxEmptyMonotone.of_rows_eq (u := ss.udp.udp) (u' := syncedUdp s ss.udp.udp addresses) rfl).trans
-      (udp_check_sources_txMonotone udpRows sync.checks)
+      ((check_sources_aged udpRows sync.checks).rows.txMonotone udpRows)
   have hChkFr : UdpSocketsPollFrame udp ss.udp
       { ss.udp with udp := uChk } := .of_rows rfl rfl rfl hChk
   refine hChkFr.trans ?_
@@ -71,8 +70,7 @@ theorem sync_sockets_slow_pollFrame
   · unfold sockets.udp.UdpSockets.unblock_cold at hUnb
     obtain ⟨uFin, hClr, hUnb⟩ := Library.bind_ok_inv hUnb
     cases Library.ok_inj hUnb
-    obtain ⟨n, hn⟩ := hRead
-    exact .of_rows rfl rfl rfl (udp_unblocked_txMonotone udpRows ⟨n, hChk.1.trans hn⟩ hClr)
+    exact .of_rows rfl rfl rfl ((unblocked_aged udpRows hClr).rows.txMonotone udpRows)
   · cases Library.ok_inj hUnb; exact .refl _
 
 theorem socket_arrive_pollFrame
@@ -90,7 +88,7 @@ theorem socket_arrive_pollFrame
     unfold sockets.upper.SocketSet.arrive_udp_cold at hc
     obtain ⟨⟨a, u⟩, hArr, hc⟩ := Library.bind_ok_inv hc
     have hFrU : UdpSocketsPollFrame udp ss.udp { ss.udp with udp := u } :=
-      .of_rows rfl rfl rfl (udp_arrive_txMonotone udpRows (tick := tick) hArr)
+      .of_rows rfl rfl rfl ((arrive_aged udpRows (now := tick) hArr).rows.txMonotone udpRows)
     cases a with
     | Done | Held | Refused => cases (Library.ok_pair_inj hc).2; exact hFrU
     | Up rep =>
@@ -120,7 +118,7 @@ theorem socket_arrive_pollFrame
           | false =>
             obtain ⟨⟨a, u⟩, hTake, run⟩ := Library.bind_ok_inv run
             have hFr : UdpSocketsPollFrame udp ss.udp { ss.udp with udp := u } :=
-              .of_rows rfl rfl rfl (udp_take_txMonotone udpRows (UdpEffect.take_to_run hTake))
+              .of_rows rfl rfl rfl ((take_aged udpRows (UdpEffect.take_to_run hTake)).rows.txMonotone udpRows)
             cases a <;> (cases (Library.ok_pair_inj run).2; exact hFr)
     · cases (Library.ok_pair_inj run).2; exact .refl _
 
@@ -128,7 +126,6 @@ theorem socket_unblocked_pollFrame
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
     {ss after : Socks}
-    (hRead : ∃ n, (udpRowsOf udp).count ss.udp.udp.rows = ok n)
     (run : (socketUpper tcp udp).unblocked ss = ok after) :
     UdpSocketsPollFrame udp ss.udp after.udp := by
   change sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked tcp udp ss = ok after at run
@@ -142,7 +139,7 @@ theorem socket_unblocked_pollFrame
   · unfold sockets.udp.UdpSockets.unblock_cold at hcl
     obtain ⟨u2, hUnb, hcl⟩ := Library.bind_ok_inv hcl
     cases Library.ok_inj hcl
-    exact .of_rows rfl rfl rfl (udp_unblocked_txMonotone udpRows hRead hUnb)
+    exact .of_rows rfl rfl rfl ((unblocked_aged udpRows hUnb).rows.txMonotone udpRows)
   · cases Library.ok_inj hcl; exact .refl _
 
 theorem socket_learned_pollFrame
@@ -166,13 +163,11 @@ theorem socket_failed_v6_pollFrame
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {ss after : Socks} {now : U64} {hop : U128}
-    (hRead : ∃ n, (udpRowsOf udp).count ss.udp.udp.rows = ok n)
     (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) :
     UdpSocketsPollFrame udp ss.udp after.udp := by
   obtain ⟨_, _, _, _, lost, pulls, noted, _⟩ := socket_failed_v6_eq run
-  have hM := udp_failed_v6_txMonotone udpRows (now := now) hRead lost
-  obtain ⟨n, hn⟩ := hRead
-  exact .noted entries noted (hM.trans (udp_error_drain_txMonotone udpRows ⟨n, hM.1.trans hn⟩ pulls.toDrain))
+  exact .noted entries noted (((failed_v6_aged udpRows (now := now) lost).trans
+    (udpPulls_aged udpRows pulls.toPulls).1).rows.txMonotone udpRows)
 
 theorem deliver_frame_pollFrame
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -180,7 +175,6 @@ theorem deliver_frame_pollFrame
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {st st' : Stack R MB} {ss after : Socks} {frame}
-    (hRead : ∃ n, (udpRowsOf udp).count ss.udp.udp.rows = ok n)
     (run : Stack.deliver_frame (socketUpper tcp udp) st ss frame = ok (st', after)) :
     UdpSocketsPollFrame udp ss.udp after.udp := by
   have hErr : ∀ {i i' : StackDriven.IpState R MB} {tick} {b a : Socks},
@@ -210,22 +204,20 @@ theorem deliver_frame_pollFrame
         exact socket_arrive_pollFrame udpRows entries harr
     exact h1.trans (hErr hread)
   have hPkt : ∀ {i i' : StackDriven.IpState R MB} {tick p answer} {b a : Socks},
-      (∃ n, (udpRowsOf udp).count b.udp.udp.rows = ok n) →
       deliver_ip_packet (socketUpper tcp udp) i b tick p = ok (answer, i', a) →
       UdpSocketsPollFrame udp b.udp a.udp := by
-    intro i i' tick p answer b a hRb hp
+    intro i i' tick p answer b a hp
     unfold deliver_ip_packet at hp
     obtain ⟨mid, told, hp⟩ := StackEffect.RouteTold.of_run hp
     have first : UdpSocketsPollFrame udp b.udp mid.udp := told.keeps (P := fun next => UdpSocketsPollFrame udp b.udp next.udp)
-      (.refl _) (socket_unblocked_pollFrame udpRows hRb)
+      (.refl _) (socket_unblocked_pollFrame udpRows)
     refine first.trans ?_
-    obtain ⟨n, hn⟩ := hRb
     obtain ⟨⟨act, _⟩, _, hp⟩ := Library.bind_ok_inv hp
     cases act with
     | Done =>
       obtain ⟨_, hunb, hp⟩ := Library.bind_ok_inv hp
       cases (Prod.mk.inj (Library.ok_pair_inj hp).2).2
-      exact socket_unblocked_pollFrame udpRows ⟨n, first.2.2.2.1.trans hn⟩ hunb
+      exact socket_unblocked_pollFrame udpRows hunb
     | Up =>
       obtain ⟨isErr, _, hp⟩ := Library.bind_ok_inv hp
       obtain ⟨⟨_, _⟩, harr, hp⟩ := Library.bind_ok_inv hp
@@ -251,59 +243,22 @@ theorem deliver_frame_pollFrame
     unfold Stack.link_took at step
     pop step; obtain ⟨_, hunb, step⟩ := Library.bind_ok_inv step
     cases (Library.ok_pair_inj step).2
-    exact socket_unblocked_pollFrame udpRows hRead hunb
+    exact socket_unblocked_pollFrame udpRows hunb
   | Up =>
     obtain ⟨⟨o, _, mid⟩, hdel, step⟩ := Library.bind_ok_inv step
-    have h1 := hPkt hRead hdel
+    have h1 := hPkt hdel
     cases o with
     | none => cases (Library.ok_pair_inj step).2; exact h1
     | some =>
       unfold Stack.ip_refused at step
       pop step; obtain ⟨_, hunb, step⟩ := Library.bind_ok_inv step
       cases (Library.ok_pair_inj step).2
-      obtain ⟨n, hn⟩ := hRead
-      exact h1.trans (socket_unblocked_pollFrame udpRows ⟨n, h1.2.2.2.1.trans hn⟩ hunb)
+      exact h1.trans (socket_unblocked_pollFrame udpRows hunb)
   | Held =>
     obtain ⟨_, hunb, step⟩ := Library.bind_ok_inv step
     cases (Library.ok_pair_inj step).2
-    exact socket_unblocked_pollFrame udpRows hRead hunb
+    exact socket_unblocked_pollFrame udpRows hunb
   | Refused => cases (Library.ok_pair_inj step).2; exact .refl _
-
-theorem receive_frames_pollFrame
-    {isIp acquiring : Bool} {driver : device.Device D}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (udpRows : RowsLawful (udpRowsOf udp))
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {s next : iface.InterfaceOf R MB} {tick : time.Instant} {d d' : D}
-    {before after : Socks} {received : Bool}
-    (hRead : ∃ n, (udpRowsOf udp).count before.udp.udp.rows = ok n)
-    (medium : acquiring = false → (isIp = true → s.stack.link.medium = .Ip) ∧
-      (isIp = false → s.stack.link.medium = .Ethernet))
-    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring driver tcp udp s tick d before =
-      ok (received, next, d', after)) :
-    UdpSocketsPollFrame udp before.udp after.udp := by
-  have hLoop : ∀ {s0 : iface.InterfaceOf R MB} {d0 : D} {b0 : Socks} {rec0 : Bool} {res},
-      ReceiveLoopRun isIp acquiring driver tcp udp tick s0 d0 b0 rec0 res →
-      (∃ n, (udpRowsOf udp).count b0.udp.udp.rows = ok n) →
-      (acquiring = false → (isIp = true → s0.stack.link.medium = .Ip) ∧
-        (isIp = false → s0.stack.link.medium = .Ethernet)) →
-      UdpSocketsPollFrame udp b0.udp res.2.2.2.udp := by
-    intro s0 d0 b0 rec0 res hrun
-    induction hrun with
-    | stop _ => intro _ _; exact .refl _
-    | @step s1 next1 _ _ _ b1 _ _ frame _ _ delivered _ _ ih =>
-      intro hR hMed
-      rw [deliver_branch_eq isIp acquiring tcp udp s1.stack b1 frame hMed] at delivered
-      have hDel := deliver_frame_pollFrame udpRows entries hR delivered
-      obtain ⟨_, _, sameMed⟩ := deliver_frame_keeps_fields (socketUpper tcp udp) delivered
-      obtain ⟨n, hn⟩ := hR
-      have hMed' : acquiring = false → (isIp = true → next1.link.medium = .Ip) ∧
-          (isIp = false → next1.link.medium = .Ethernet) := by
-        intro h; obtain ⟨hi, he⟩ := hMed h
-        exact ⟨fun y => sameMed.trans (hi y), fun m => sameMed.trans (he m)⟩
-      exact hDel.trans (ih ⟨n, hDel.2.2.2.1.trans hn⟩ hMed')
-  exact hLoop ((receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp run) hRead medium
 
 end PollPhaseFrames
 

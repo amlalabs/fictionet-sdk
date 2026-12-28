@@ -18,6 +18,9 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 local notation "UdpTakes" =>
   Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
 
+/-- UDP's `pull`. -/
+abbrev udpPull := (UdpTakes mem).pull
+
 /-- `s'` has the sources, addresses, size limits and path lesson of `s`. -/
 structure HostKept (s s' : Udp X M P R AD) : Prop where
   source4 : s'.source4 = s.source4
@@ -52,9 +55,8 @@ theorem udp_pull_nothing_no_error {s s' : Udp X M P R AD} {now : U64}
     (run : (UdpTakes mem).pull s now = ok (.Nothing, s')) : s.send_error = none ∧ s'.send_error = none := by
   have picked {turn : Option Usize} {s1 : Udp X M P R AD} (next : NextTurn mem s now turn s1) :
       s1.send_error = s.send_error := by
-    cases next with
-    | all => rfl
-    | some_wait _ found => exact (next_sender_settings mem found).2
+    obtain ⟨_, _, rfl, _⟩ := retry_at_writes next.retried
+    rfl
   generalize answer : fictionet_core.layer.Pulled.Nothing = p at run
   cases pulls_of_pull mem run with
   | owed => cases answer
@@ -88,7 +90,7 @@ theorem udp_pull_sendable {s : Udp X M P R AD} {at_ : Usize} {m : Meta} (now : U
     (turn : Udp.next_sender mem s = ok (some at_)) (head : Udp.first mem s at_ = ok (some m))
     (source : unspecified_source mem m s.bootstrap = ok false) (sendable : Udp.sendable mem s m = ok true) :
     (UdpTakes mem).pull s now = ok (.Nothing, s) :=
-  pull_of_pulls mem (.ready free (.all awake turn) head (.sourced source sendable))
+  pull_of_pulls mem (.ready free ⟨retry_at_current (.inl awake), turn⟩ head (.sourced source sendable))
 
 #print axioms udp_pull_keeps_host
 #print axioms udp_failed_v6_keeps_host

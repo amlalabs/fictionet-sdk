@@ -6,20 +6,12 @@ import LinkLayer.Top.Mtu.Ipv6Up
 import LinkLayer.Top.Form.BareIp.Meets
 import StackProofs.Top.Glue.PollEntryBareIpConfigRel
 
-/-! # Bare-IP configured Link: `Stack.configure` replay, chain hooks, and `ParametricJoinedBundle`
+/-! # `Stack.configure` on Link on bare IP
 
-Builds on `PollEntryBareIpConfigMeets` (transitively re-exporting
-`PollEntryBareIpConfigRel` and `PollEntryBareIpConfigRequest`) to provide:
-1. Full 5-stage native `Stack.configure` Link replay into `BareIpConfigRel c₀`
-   with zero clock premise (`stack_configure_link_preserves_bareIpConfigRel`),
-   exposing unchanged `now`, `medium = .Ip`, and BOTH outgoing Link MTUs
-   (`device_mtu` and `nd.link_mtu`).
-2. Nested four-layer `ChainInv` hooks for direct `LinkRoutesCall` steps and
-   `Stack.configure`'s Link half.
-3. Bare-IP `ParametricJoinedBundle` components (`bareIpConfig_hands_v6_ok`,
-   `BareIpLogRel.resolving_v6`, `bareIpConfig_joinResolution_of_ip`,
-   `bareIpConfig_link_ip_resolution`, `bareIpConfig_ip_fits_link`, and
-   `bareIpConfig_parametricJoinedBundle`). -/
+1. `Stack.configure` keeps the relation `BareIpConfigRel c₀` of Link, alone and inside the four joined layers.
+2. What Link hands IP on bare IP, how the two resolve an address, and that IP's packets fit Link
+   (`bareIpConfig_hands_v6_ok`, `bareIpConfig_joinResolution_of_ip`, `bareIpConfig_link_ip_resolution`,
+   `bareIpConfig_ip_fits_link`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_link fictionet_layer_ip
@@ -33,7 +25,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-! ## Section 2: Nested four-layer chain hooks for bare-IP routes -/
+/-! ## The routes, inside the four joined layers -/
 
 section ChainHooks
 
@@ -146,7 +138,7 @@ theorem chain_outer_stack_configure_bareIp_link_step {R MB : Usize} {c₀ : _roo
 
 end ChainHooks
 
-/-! ## Section 3: Bare-IP `ParametricJoinedBundle` feed (`hand₁`, `resi`, `ip_fits_link`) -/
+/-! ## Link and IP on bare IP -/
 
 /-- IPv6 arrival-evidence handoff (`hand₁`) for `BareIpConfigRel c₀` over `linkConfigRfc c₀`. -/
 theorem bareIpConfig_hands_v6_ok {c₀ : _root_.Link.Calls.Config} {deviceMtu : U32} {ahead : Prop}

@@ -87,12 +87,11 @@ theorem CallRan.quiet_at (c : CallRan codeOffsets s n call m next seen entries c
     ((stood.with_.tcpDue.at_begun begins later).in_loop choice)
   have ⟨owes, lower⟩ := rests lower_rest_kept quiet here
   have unowed := quiet.told begins.told
-  have table := thereBegun.udp.carrier.table.rowCount
-  have ⟨_, _, _, empty, ⟨_, since⟩, udp⟩ := quiet.keeps laws (udp_since_carries begun.sockets.udp) here ⟨⟨_, table⟩, .refl _⟩
+  have ⟨_, _, _, empty, since, udp⟩ := quiet.keeps laws (udp_since_carries begun.sockets.udp) here (.refl _)
   have leftOut : udpEmpty = true → ∃ us, sockets.udp.UdpSockets.waiting p.udp us = ok false ∧
       UdpSocketsPollFrame p.udp us begun.sockets.udp := by
     cases begins with
-    | poll entry => exact poll_before_egress_leaves_udp_out reached entry
+    | poll entry => exact poll_before_egress_leaves_udp_out entry
     | egress => exact nofun
   exact ⟨begun, mid, _, _, _, _, _, {
     parts, received := before_, placed, quiet := between, rest := last, unread, reachedBegun := thereBegun, reached := thereMid

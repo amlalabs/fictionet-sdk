@@ -52,10 +52,10 @@ theorem UdpArriveRxOnly.sameSendQueues {mem : memory.Memory UM U P Rows Addr} {s
   · intro i
     by_cases at_ : i = slot
     · subst at_
-      exact .inr ⟨sock, { sock with rx := rx' }, read, by rw [after, ite_eq_left rfl], rfl, rfl⟩
-    · rcases SameSendQueues.refl rows s.rows i with ⟨empty, _⟩ | ⟨old, _, readOld, _, _, _⟩
+      exact .inr ⟨sock, { sock with rx := rx' }, read, by rw [after, ite_eq_left rfl], rfl⟩
+    · rcases SameSendQueues.refl rows s.rows i with ⟨empty, _⟩ | ⟨old, _, readOld, _, _⟩
       · exact .inl ⟨empty, by rw [after, ite_eq_right at_]; exact empty⟩
-      · exact .inr ⟨old, old, readOld, by rw [after, ite_eq_right at_]; exact readOld, rfl, rfl⟩
+      · exact .inr ⟨old, old, readOld, by rw [after, ite_eq_right at_]; exact readOld, rfl⟩
 
 private theorem queue_arrival_rxOnly {mem : memory.Memory UM U P Rows Addr}
     (rows : RowsOk (uRowsAn mem)) {s next : UdpState} {slot : Usize}

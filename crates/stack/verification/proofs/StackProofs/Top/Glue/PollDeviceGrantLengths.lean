@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollLowerMatch
 import StackProofs.Top.Glue.PollTcpEthernetMatch
 import StackProofs.Top.Glue.PollUdpEthernetMatch
 
-/-! # Unconditional slice-length preservation for IP and UDP TX writers
+/-! # Unconditional slice-length preservation for IP's TX writers
 
 Every layer-level emit and wrap routine called by the stack's native TX emitters
 preserves the length of the borrowed slice unconditionally whenever it returns
@@ -162,59 +162,7 @@ theorem ip_wrap_length {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
       cases (Library.ok_pair_inj hW6).2
       exact ipv6_write_length hw
 
-/-- `Udp.emit` preserves slice length unconditionally. -/
-theorem udp_emit_length {M U P Rows Addr : Type}
-    {mem : fictionet_layer_udp.memory.Memory M U P Rows Addr}
-    {u u' : fictionet_layer_udp.Udp M U P Rows Addr}
-    {now : U64} {out out' : Slice U8}
-    (h : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-      mem u now out = ok (u', out')) :
-    out'.length = out.length := by
-  unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨o, _⟩, _, h⟩ := Library.bind_ok_inv h
-  dsimp only at h
-  cases o with
-  | none => exact congrArg Slice.length (Library.ok_pair_inj h).2.symm
-  | some _ =>
-    obtain ⟨o1, _, h⟩ := Library.bind_ok_inv h
-    cases o1 with
-    | none => exact congrArg Slice.length (Library.ok_pair_inj h).2.symm
-    | some _ =>
-      obtain ⟨length, _, h⟩ := Library.bind_ok_inv h
-      cases hNe : (out.len != length) with
-      | true =>
-        simp only [hNe, ↓reduceIte] at h
-        exact congrArg Slice.length (Library.ok_pair_inj h).2.symm
-      | false =>
-        simp only [hNe, Bool.false_eq_true, ↓reduceIte] at h
-        iterate 3 obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨⟨_, addrs⟩, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨_, hOut1, h⟩ := Library.bind_ok_inv h
-        iterate 2 obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        cases (Library.ok_pair_inj h).2
-        cases addrs with
-        | none =>
-          obtain ⟨⟨_, _⟩, h0, hOut1⟩ := Library.bind_ok_inv hOut1
-          obtain ⟨s2, _, hOut1⟩ := Library.bind_ok_inv hOut1
-          cases Library.ok_inj hOut1
-          exact (Counted.len_index_mut_range_from h0).2 s2
-        | some _ =>
-          obtain ⟨_, _, hOut1⟩ := Library.bind_ok_inv hOut1
-          obtain ⟨⟨_, _⟩, h0, hOut1⟩ := Library.bind_ok_inv hOut1
-          obtain ⟨⟨_, _, s2⟩, _, hOut1⟩ := Library.bind_ok_inv hOut1
-          obtain ⟨_, _, hOut1⟩ := Library.bind_ok_inv hOut1
-          unfold fictionet_proto_udp.datagram.seal at hOut1
-          iterate 11 obtain ⟨_, _, hOut1⟩ := Library.bind_ok_inv hOut1
-          obtain ⟨⟨_, _⟩, h1, hOut1⟩ := Library.bind_ok_inv hOut1
-          iterate 2 obtain ⟨_, _, hOut1⟩ := Library.bind_ok_inv hOut1
-          obtain ⟨s5, _, hOut1⟩ := Library.bind_ok_inv hOut1
-          cases Library.ok_inj hOut1
-          exact ((Counted.len_index_mut_range_to h1).2.2 s5).trans
-            ((Counted.len_index_mut_range_from h0).2 s2)
-
 #print axioms slice_fill_zero_length
 #print axioms ip_wrap_length
-#print axioms udp_emit_length
 
 end StackGlue.Poll

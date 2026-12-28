@@ -4,8 +4,8 @@ import StackProofs.Top.Glue.PollPublicTcpLifecycleStreamRows
 
 /-! # The public state after either half of a split send
 
-A refused `send_room` leaves the joined layers where they were. A lent room is the
-write of `pollApiWithTcpRoomWrite`, with the caller's octets. A `send_written` that
+A refused `send_room` leaves the joined layers where they were. A lent room is a
+write of the caller's octets. A `send_written` that
 reaches the layer is one SEND of the octets that lie past the held ones then. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp

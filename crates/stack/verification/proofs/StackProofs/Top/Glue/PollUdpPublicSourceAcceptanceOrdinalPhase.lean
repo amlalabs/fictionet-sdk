@@ -50,26 +50,6 @@ theorem PublicUdpOrdinalAlignment.of_source_map {ledger : List PublicUdpOrdinalE
   · simpa only [List.filterMap_map, Function.comp_def, PublicUdpOrdinalEntry.mapSource, owed] using aligned.owed
   · simpa only [List.map_map, Function.comp_def, PublicUdpOrdinalEntry.mapSource, sends] using aligned.sends
 
-theorem PublicUdpOrdinalAlignment.source_frame {ledger : List PublicUdpOrdinalEntry}
-    {history after : PublicSourceHistory} {ordinary : List (Usize × Udp.Host.PendingSend)}
-    (aligned : PublicUdpOrdinalAlignment ledger history ordinary)
-    (f : PublicSourceEntry → PublicSourceEntry)
-    (keeps : ∀ entry, (f entry).occ = entry.occ ∧ (f entry).pos = entry.pos)
-    (sources : after.entries = history.entries.map f)
-    (owed : after.refusal = history.refusal) (sends : after.log.sends = history.log.sends) :
-    let next := ledger.map (PublicUdpOrdinalEntry.mapSource f)
-    PublicUdpOrdinalAlignment next after ordinary ∧
-    PublicUdpOrdinalSourceAlignment next (history.entries.map fun entry => (entry.occ, entry.pos))
-      (history.refusal.map Prod.fst) ∧
-    next.length = ledger.length ∧
-    ∀ id : Nat, next[id]? = ledger[id]?.map (PublicUdpOrdinalEntry.mapSource f) := by
-  have samePositions : after.entries.map (fun entry => (entry.occ, entry.pos)) =
-      history.entries.map (fun entry => (entry.occ, entry.pos)) := by
-    rw [sources, List.map_map]
-    exact List.map_congr_left fun entry _ => Prod.ext (keeps entry).1 (keeps entry).2
-  have next := aligned.of_source_map f sources owed sends
-  exact ⟨next, by simpa only [samePositions, owed] using next.source_positions, List.length_map _,
-    fun id => List.getElem?_map⟩
+#print axioms PublicUdpOrdinalAlignment.of_source_map
 
-#print axioms PublicUdpOrdinalAlignment.source_frame
 end StackGlue.Poll

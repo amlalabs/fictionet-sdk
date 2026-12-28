@@ -38,10 +38,6 @@ structure PollTables (p : PublicProfile) (m : PublicModel p) (ss : p.Sockets) : 
 theorem PublicReached.pollTables (reached : PublicReached p before m) : PollTables p m before.sockets :=
   ⟨reached.tcpLive, by obtain ⟨_, _, _, state⟩ := reached.udp.carrier.rows; exact state.body.reads⟩
 
-private theorem udp_rows_ok (p : PublicProfile) :
-    RowsOk p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst :=
-  udpRowsOkOfLawful p.storage.udpLayer.rows
-
 /-- TCP forgets which rows the layers below made wait, at the same history, whatever device
 MTU the host holds. -/
 theorem tcp_unblocked_at_mtu {log events}
@@ -93,22 +89,8 @@ theorem udp_unblock_returns {us : p.UdpTable} {n : Usize} (table : UdpLayerTop.T
     ∃ next, sockets.udp.UdpSockets.unblock p.udp us = ok next ∧ UdpLayerTop.TableReads UdpMem n next.udp := by
   unfold sockets.udp.UdpSockets.unblock sockets.udp.UdpSockets.unblock_cold
   split
-  · rename_i waits
-    obtain ⟨rows, cleared⟩ := clear_deferred_loop_spec UdpMem (udp_rows_ok p) n n.val 0#usize us.udp.rows (by simp)
-      (by simp) table.count
-    refine ⟨{ us with udp := { us.udp with rows, deferred_at := core.num.U64.MAX } }, ?_,
-      ⟨cleared.row_count, fun i sock inside read => ?_, table.addresses, table.bootstrap⟩⟩
-    · unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
-        fictionet_layer_udp.Udp.clear_deferred
-      simp only [waits, ↓reduceIte, show fictionet_core.layer.Rows.count _ us.udp.rows = ok n from table.count,
-        cleared.loop, Std.bind_ok]
-    · obtain ⟨o, _, acc⟩ := (udp_rows_ok p).law.agree us.udp.rows i
-      obtain ⟨none_, some_⟩ := cleared.after i (by simp) inside
-      cases o with
-      | none => cases Library.ok_inj ((none_ acc.row).symm.trans read)
-      | some old =>
-        obtain rfl := Option.some.inj (Library.ok_inj ((some_ old acc.row).symm.trans read))
-        exact table.views i old inside acc.row
+  · obtain ⟨next, run, reads⟩ := UdpLayerTop.udp_unblocked_reads p.storage.udpLayer.rows table
+    exact ⟨{ us with udp := next }, (congrArg (Std.bind · fun u => ok { us with udp := u }) run).trans (Std.bind_ok _ _), reads⟩
   · exact ⟨us, rfl, table⟩
 
 private theorem aux_bit : ∃ bit, AUX_GEN_BIT = ok bit := by

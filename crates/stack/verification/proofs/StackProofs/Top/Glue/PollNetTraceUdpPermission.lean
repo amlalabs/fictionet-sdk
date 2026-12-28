@@ -71,18 +71,17 @@ theorem KeepsBootstraps.permittedOn (port : U16) : KeepsBootstraps (·.permitted
 /-- `PublicReached.udpRan` for a call that rewrites entries of the history by `g`. -/
 theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached p before model)
     {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem} (host : UdpHostItems items)
-    (g : PublicSourceEntry → PublicSourceEntry) (keeps : ∀ e, (g e).occ = e.occ ∧ (g e).pos = e.pos)
+    (g : PublicSourceEntry → PublicSourceEntry) (keeps : ∀ e, (g e).occ = e.occ ∧ (g e).wait = e.wait)
     (keepsBoot : KeepsBootstraps g)
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
     (rooms : UdpRoomsMade p.udp next)
     (slot : UdpCallKept before.sockets.udp.udp next.udp)
     (moved : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
         model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
-        model.udp.entries model.udp.lookups model.udp.refusal →
+        model.udp.entries model.udp.refusal →
       ∃ q', PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg model.base.udpFacts
         model.base.udpRows next.udp (model.udp.ordinary ++ run)
-        (model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q' tagged (model.udp.entries.map g)
-        model.udp.lookups model.udp.refusal)
+        (model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q' tagged (model.udp.entries.map g) model.udp.refusal)
     (passes : UdpFinishNothing items) :
     (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpSteps [] →
         call.Valid p model (model.udpRewritten run items g) (udpRanSeen run items)) ∧
@@ -170,7 +169,7 @@ theorem UdpPermitCall.facade {TM UM TE UE B G C O U P Rows Addr : Type} {udp : s
       after.udp = { before.udp with udp := after.udp.udp } ∧
       UdpCallKept before.udp.udp after.udp.udp := by
   have laws := storage.rows
-  have rooms : UdpRoomsMade udp after.udp := rooms.steady_same (udpPermit_aged storage call).steady call.entries
+  have rooms : UdpRoomsMade udp after.udp := rooms.steady_same (udpPermit_aged call).steady call.entries
   have rewritten : ∀ {f}, UdpRowsRechecked udp.fictionet_layer_udpmemoryMemoryInst f before.udp.udp.rows
         after.udp.udp.rows → after.udp = { before.udp with udp := after.udp.udp } →
       UdpSocketOccupiedTable udp after.udp capacity := by

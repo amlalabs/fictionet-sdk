@@ -54,6 +54,7 @@ structure LoopbackSent {R MB : Usize} (s : iface.InterfaceOf R MB) (bound told q
   emptyA : rowA.rx.len = 0#usize
   emptyB : rowB.rx.len = 0#usize
   idleB : rowB.tx.len = 0#usize
+  free : rowA.waiting = 0#usize
   spaceB : OwnedUdpReceiveSpace rowB
   view : UdpQueue.View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
     rowA.tx [m] met pay
@@ -77,7 +78,7 @@ theorem bare_ip_loopback_told_send {R MB : Usize} {s : iface.InterfaceOf R MB}
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧ ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
       LoopbackSent s s₄ told queued a b portA portB data rowA rowB m met pay := by
   obtain ⟨s₃, s₄, rowA, rowB, bindA, bindB, rows, atA, atB, _, emptyA, emptyB, idleA, idleB, wildA, _, txStart, txTail,
-    metaSize, paySize, entries, lookupA, wildB, idle, count, remoteA, spaceB, _⟩ :=
+    metaSize, paySize, entries, lookupA, wildB, idle, count, remoteA, spaceB, _, free, _⟩ :=
     standard_owned_udp_pair_bind start pair portA portB nonzeroA nonzeroB differentPorts
   have destination : core.num.U32.from_be_bytes bareIpLoopbackOctets ≠ 0#u32 := by
     unfold bareIpLoopbackOctets
@@ -112,7 +113,7 @@ theorem bare_ip_loopback_told_send {R MB : Usize} {s : iface.InterfaceOf R MB}
       count := (congrArg (fun s : AppVecSockets => s.udp.count) frame).trans count
       generation := (congrArg sockets.SocketSet.config_gen frame).trans current
       entries := kept, lookupA := (names a rfl).trans lookupA, lookupB := (names b entries).trans lookupB
-      rows := sentRows, atA, atB, wildA := rfl, wildB := rfl, remoteA, emptyA, emptyB, idleB
+      rows := sentRows, atA, atB, wildA := rfl, wildB := rfl, remoteA, emptyA, emptyB, idleB, free
       spaceB := { spaceB with }, view, loc, remote, toPort, entry := atA ▸ entry, len, octets := whole.symm.trans octets }⟩
 
 #print axioms bare_ip_loopback_told_send

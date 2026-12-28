@@ -93,16 +93,11 @@ inductive PublicSourceEvent where
   | deferred (occ : PublicSourceOccurrence) (source : addresses.Address) (clock : Nat)
   | bootstrap (event : BootstrapUdpEvent)
 
-/-- `ColdWildcardLookupEvent` for either kind of entry. -/
+/-- A datagram starts to wait for a lookup, hears that it failed, or leaves its queue for that. -/
 inductive PublicSourceLookupEvent where
   | waits (occ : PublicSourceOccurrence) (source : addresses.Address) (hop : U128)
   | failed (occ : PublicSourceOccurrence) (hop : U128)
   | refused (occ : PublicSourceOccurrence) (hop : U128)
-
-def PublicSourceLookupEvent.ofWildcard : ColdWildcardLookupEvent → PublicSourceLookupEvent
-  | .waits occ source hop => .waits (.wildcard occ) source hop
-  | .failed occ hop => .failed (.wildcard occ) hop
-  | .refused occ hop => .refused (.wildcard occ) hop
 
 inductive PublicUdpEvent where
   | send (s : PublicUdpSend)

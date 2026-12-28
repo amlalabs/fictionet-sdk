@@ -9,15 +9,12 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 import StackProofs.Top.Glue.TcpPullQuiet
 import StackProofs.Lemmas.StandardMessages
 
-/-! # Bare-IP loopback post-handshake anchor and `finish_egress_poll` helpers
+/-! # The established pair on the bare-IP loopback, and `finish_egress_poll`
 
-Builds on `PollPublicTcpLoopbackPollRunners` to provide:
-1. Concrete `finish_egress_poll` lemmas covering non-pending polls, pending
-   polls while slot `0` is still leaving (`LastAck`), and the settling poll
-   where slot `0` settles from `Use.Leaving` to `Use.Free` (`pending := false`).
-2. Post-handshake `LoopbackTcpEstablishedRowFields`,
-   `LoopbackListenerReplenishTail` (supporting both two-row `fullUnarmed` and
-   three-row `withRearm` fixtures), and `LoopbackTcpEstablishedPairAnchor`. -/
+1. `finish_egress_poll` where nothing is pending, where row 0 still leaves, and where it settles from `Use.Leaving` to
+   `Use.Free`.
+2. `LoopbackTcpEstablishedRowFields`: a row after the handshake. `LoopbackListenerReplenishTail`: the third row, if
+   the listener was armed again. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp

@@ -141,9 +141,7 @@ theorem UdpSendRoomCall.rooms_made {before after : UdpSocks} {handle : sockets.U
   | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept =>
     exact rooms.steady entriesLaw
       (.of_rows (by rw [kept.frame]) (by rw [kept.frame]) (by rw [kept.frame])
-        ⟨kept.rows.count, fun i row h => ⟨row, (kept.rows.rows i).trans h, .refl _⟩,
-          fun i h => (kept.rows.rows i).trans h, fun i row h held => ⟨row, (kept.rows.rows i).trans h, held⟩⟩
-          (by rw [kept.frame]; exact ⟨rfl, rfl⟩))
+        kept.rows.aged (by rw [kept.frame]; exact ⟨rfl, rfl⟩))
   | room selected found _ _ _ _ rows entries =>
     have found := udpSendEnds_taken found
     exact rooms.slot ⟨entries, rows.other⟩ fun _ =>

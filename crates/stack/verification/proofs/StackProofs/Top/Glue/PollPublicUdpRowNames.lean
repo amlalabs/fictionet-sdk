@@ -13,6 +13,7 @@ one of its row, a close takes it away, and every other call leaves all of them. 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage StackEffect.StorageSliceVec
 open fictionet_interface_datagrams_with_ports
+open UdpLayerTop
 
 set_option autoImplicit false
 
@@ -77,7 +78,7 @@ private theorem udpNameAt_each (law : RowsLawful mem.fictionet_corelayerRowsSelf
     obtain ⟨next, now, address, port⟩ := some_ i row read
     simp [udpNameAt, read, now, address, port]
 
-theorem UdpRowsAged.names (aged : UdpRowsAged mem before after)
+theorem _root_.UdpLayerTop.UdpRowsAged.names (aged : UdpRowsAged mem before after)
     (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst) : udpNameAt mem after = udpNameAt mem before :=
   udpNameAt_each law (fun i row read =>
     let ⟨next, now, one⟩ := aged.some_ i row read

@@ -11,11 +11,11 @@ import StackProofs.Top.Glue.TcpPrepare
    `sc = .Held ∨ sc = .Withdrawn` (`sc = .Held ↔ toAddress m.local ∈ hostAddressesOf cNow`,
    hence `sc = .Withdrawn` whenever absent, never `.Unchecked`), keeping named
    acceptance evidence strictly distinct from pre-synchronization zero-address
-   wildcard placeholders (`WildcardPlaceholderEntry`).
+   wildcard placeholders.
 2. Derives queue-level `RetainedSendingAccepted` automatically from any
    reachable `udpConfiguredForm` or `retainedUdpForm` run.
 3. Proves transitivity of `QueueRechecked` (`StrictRechecked`) and preservation
-   of `RetainedAcceptedEntry` / `RetainedTableAccepted` across repeated
+   of `RetainedAcceptedEntry` across repeated
    `check_sources` rechecks (including source withdrawal via
    `QueueRechecked.withdrawn` and an address returning after withdrawal back to
    `SourceCheck.Held` via `QueueRechecked.keeps_named`) and `(udpLayer mem).unblocked`. -/
@@ -32,9 +32,6 @@ section RetainedAcceptedProvenance
 
 variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
-private abbrev uRowsProv (mem : memory.Memory UM U P Rows Addr) :=
-  mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
 /-- Accepted-source tag witness for an ordinary queued outbound entry: records
 that the entry originated from an accepted public send (`namedSource = true`,
 tag strictly in `{.Held, .Withdrawn}`, never `.Unchecked`, `.Unspecified`, or
@@ -105,21 +102,6 @@ theorem RetainedSendingAccepted.mono {c₁ c₂ : Cfg} {s₁ s₂ : List Udp.Hos
   intro p hp src hRep hOpt hLim
   obtain ⟨fAcc, out, hw, hAcc, hWire⟩ := h p (hSub p hp) src hRep hOpt hLim
   exact ⟨fAcc, out, hw, hAcc, hWire.trans (sameWireSendFacts_of_sendFactsOf c₁ c₂ [] [] [] [] p.req)⟩
-
-/-- Table-wide positional accepted-source provenance: every populated row
-`j < n` carries `RetainedAcceptedEntry` at every FIFO index `k`. -/
-def RetainedTableAccepted (mem : memory.Memory UM U P Rows Addr)
-    (cNow : Cfg) (q : Udp.Host.RunWithResolution) (n : Usize)
-    (u : UdpState) (tagged : List (Usize × Udp.Host.PendingSend)) : Prop :=
-  ∀ j sock, j.val < n.val →
-    (uRowsProv mem).row u.rows j = ok (some sock) →
-    ∃ es met pay,
-      View mem.coreconvertAsRefSelf_MetaSliceMetaInst
-        mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay ∧
-      es.length = (pendingAtRow j tagged).length ∧
-      ∀ k (hk1 : k < es.length) (hk2 : k < (pendingAtRow j tagged).length),
-        RetainedAcceptedEntry cNow q.udp.host.ports q.udp.host.bootstrap
-          (es[k]'hk1) ((pendingAtRow j tagged)[k]'hk2)
 
 private theorem chosenSource_zero_false {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
     {req : Udp.Host.SendRequest} {a : Udp.Host.Address}

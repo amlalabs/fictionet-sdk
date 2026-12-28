@@ -6,8 +6,7 @@ import StackProofs.Effect.Stack.SyncLinkDue
 import TcpLayer.Effect.Tcp.TakesArrive
 import UdpLayer.Effect.Arrive
 
-/-! The arrivals of the joined layers hold no record, every `JoinArriveRun` step is one of `PollReach`, and the socket set
-dispatches as `SocketDispatchHyp` says. -/
+/-! The arrivals of the joined layers hold no record, and the socket set dispatches as `SocketDispatchHyp` says. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack

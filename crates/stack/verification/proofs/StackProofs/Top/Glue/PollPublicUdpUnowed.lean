@@ -143,7 +143,7 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
 /-- A new socket set has none. -/
 theorem PublicNetStart.udpUnowed (start : PublicNetStart p after) : after.sockets.udp.udp.send_error = none := by
   rw [(socket_set_new_fields start.socketsNew).udpLayerEq]
-  exact udp_new_no_report start.udpNew
+  exact (UdpLayerTop.udp_new_made _ _ _ _ _ start.udpNew).layerSendError
 
 #print axioms PublicReached.udpUnowed
 #print axioms PublicNetStart.udpUnowed

@@ -1,3 +1,4 @@
+import UdpLayer.Lemmas.Sim.Sockets
 import UdpLayer.Inv.SendQueues
 import UdpLayer.Lemmas.Sim.Arrival
 import UdpLayer.Lemmas.Sim.Bind
@@ -390,9 +391,10 @@ theorem take_sim
           refine ⟨.Done, _,
           { take := htake, refused := (fun _ h => by cases h),
             run := ⟨.lost p D, q.host, { step := ⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := UdpClause.lost_iff.mpr { receive := hD, port_held := hpmem, receives := hrecv, cause := hlost } }⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := ?_ }⟩,
-                   sendQueues := SameSendQueues.write hRows hsj hrm rfl rfl }⟩
+                   sendQueues := SameSendQueues.write hRows hsj hrm rfl }⟩
           refine sim_frame hs [.rows] [] (by sim_same) (by sim_kept) ?_
           sim_rest
+          case waits => exact hs.waits.write hRows hsj hrm id
           case count => exact by rw [show ({ s with rows := back (some sj) } : Udp X M P R AD).rows =
                           back (some sj) from rfl, hcnt, hs.count]
           case slots => exact by rw [show ({ s with rows := back (some sj) } : Udp X M P R AD).rows = back (some sj) from rfl,
@@ -444,9 +446,10 @@ theorem take_sim
           refine ⟨.Done, _,
           { take := htake, refused := (fun _ h => by cases h),
             run := ⟨.deliver p D a.options none, { q.host with held := q.host.held ++ [⟨p, D, a.options, none⟩] }, { step := ⟨UdpClause.arrivalAllowed_iff.2 ⟨ctx, { ctx_eq := hctx, allowed := UdpClause.deliver_iff.mpr { receive := hD, port_held := hpmem, receives := hrecv, options_eq := rfl, tos_eq := Or.inl rfl } }⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := ?_ }⟩,
-                   sendQueues := SameSendQueues.write hRows hsj hrm rfl rfl }⟩
+                   sendQueues := SameSendQueues.write hRows hsj hrm rfl }⟩
           refine sim_frame hs [.rows] [.held] (by sim_same) (by sim_kept) ?_
           sim_rest
+          case waits => exact hs.waits.write hRows hsj hrm id
           case count => exact by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows =
                           back (some sj1) from rfl, hcnt, hs.count]
           case slots => exact by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows = back (some sj1) from rfl,

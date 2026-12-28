@@ -24,13 +24,14 @@ private abbrev uRowsPm (mem : memory.Memory UM U P Rows Addr) :=
 structure PublicSourceRewrite (f : Meta → Meta) (g : PublicSourceEntry → PublicSourceEntry) : Prop where
   occ : ∀ e, (g e).occ = e.occ
   pos : ∀ e, (g e).pos = e.pos
-  phase : ∀ e c chosen err, e.QueuedPhase c chosen err → (g e).QueuedPhase c chosen err
-  entry : ∀ e c chosen err pay m, e.QueuedPhase c chosen err → e.Match pay m → (g e).Match pay (f m)
+  wait : ∀ e, (g e).wait = e.wait
+  phase : ∀ e c, e.QueuedPhase c → (g e).QueuedPhase c
+  entry : ∀ e c pay m, e.QueuedPhase c → e.Match pay m → (g e).Match pay (f m)
   other : ∀ m, ¬ IsBootstrapMeta m → f m = m
   run : ∀ m, run (f m) = run m
 
 theorem PublicSourceRewrite.refl : PublicSourceRewrite id id :=
-  ⟨fun _ => rfl, fun _ => rfl, fun _ _ _ _ h => h, fun _ _ _ _ _ _ _ h => h, fun _ _ => rfl, fun _ => rfl⟩
+  ⟨fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ _ h => h, fun _ _ _ _ _ h => h, fun _ _ => rfl, fun _ => rfl⟩
 
 /-- A new permission on `port` ends the one the queued datagrams had. -/
 def PublicSourceEntry.permittedOn (port : U16) : PublicSourceEntry → PublicSourceEntry
@@ -39,7 +40,7 @@ def PublicSourceEntry.permittedOn (port : U16) : PublicSourceEntry → PublicSou
 
 theorem publicSource_permittedOn_rewrite (port : U16) :
     PublicSourceRewrite (revokeMeta port) (.permittedOn port) := by
-  refine ⟨fun e => ?_, fun e => ?_, fun e c chosen err h => ?_, fun e c chosen err pay m phase entry => ?_,
+  refine ⟨fun e => ?_, fun e => ?_, fun e => by cases e <;> rfl, fun e c h => ?_, fun e c pay m phase entry => ?_,
     fun m other => revokeMeta_other port other, fun m => by unfold revokeMeta; split <;> [split <;> rfl; rfl]⟩
   · cases e with
     | bootstrap t => exact congrArg PublicSourceOccurrence.bootstrap (t.permittedOn_occ port).1
@@ -50,9 +51,9 @@ theorem publicSource_permittedOn_rewrite (port : U16) :
   · cases e <;> exact h
   · cases e with
     | bootstrap t =>
-      have moved := BootstrapUdpEntry.revoked (t := t) port entry
+      have moved := BootstrapUdpEntry.revoked (t := t) port entry.entry
       rw [← (t.permittedOn_occ port).1] at moved
-      exact moved
+      exact ⟨moved, (congrArg Meta.wait_v6 (revokeMeta_rest port m)).trans entry.wait⟩
     | wildcard _ | named _ =>
       rw [revokeMeta_other port (PublicSourceEntry.Match.not_bootstrap phase entry fun _ no => by cases no)]; exact entry
 
@@ -88,14 +89,14 @@ theorem RetainedSendOf.not_fromZero {c : Cfg} {ports boots : List Udp.Host.Recei
 /-- The table after such an answer. `boots` are the ports that have the permission now. -/
 theorem PublicSourceBody.permission {mem : memory.Memory UM U P Rows Addr} (laws : RowsLawful (uRowsPm mem))
     {c : Cfg} {s s' : Udp UM U P Rows Addr} {q : Udp.Host.RunWithResolution} {ups ups' : List Up'} {n : Usize}
-    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     {f : Meta → Meta} {g : PublicSourceEntry → PublicSourceEntry} {boots : List Udp.Host.ReceivePort}
-    (b : PublicSourceBody mem c s q ups n tagged entries lookups refusal) (rewrite_ : PublicSourceRewrite f g)
+    (b : PublicSourceBody mem c s q ups n tagged entries refusal) (rewrite_ : PublicSourceRewrite f g)
     (kept : UdpRowsRechecked mem f s.rows s'.rows) (frame : s' = { s with rows := s'.rows })
     (boot : BootOk mem c s'.rows boots n) (ports : ∀ i, handlePort ups' i = handlePort ups i) :
     PublicSourceBody mem c s' { q with udp := { q.udp with host := { q.udp.host with bootstrap := boots } } } ups' n
-      tagged (entries.map g) lookups refusal := by
+      tagged (entries.map g) refusal := by
   have back : ∀ {i new}, (uRowsPm mem).row s'.rows i = ok (some new) → ∃ old, (uRowsPm mem).row s.rows i = ok (some old) ∧
       new = { old with bootstrap := new.bootstrap, tx := new.tx } ∧
       ∀ es met pay, UdpTxView mem old.tx es met pay → ∃ met', UdpTxView mem new.tx (es.map f) met' pay := by
@@ -122,13 +123,6 @@ theorem PublicSourceBody.permission {mem : memory.Memory UM U P Rows Addr} (laws
     cases o with
     | none => exact was
     | some old => obtain ⟨_, now', _⟩ := kept.row i old was; cases Library.ok_inj (now.symm.trans now')
-  have length : ∀ {i old new}, i.val < n.val → (uRowsPm mem).row s.rows i = ok (some old) →
-      (∀ es met pay, UdpTxView mem old.tx es met pay → ∃ met', UdpTxView mem new.tx (es.map f) met' pay) →
-      (new : Socket U P).tx.len = old.tx.len := by
-    intro i old new inside was views
-    obtain ⟨es, met, pay, tx⟩ := (b.fifo i old inside was).tx
-    obtain ⟨met', view⟩ := views es met pay tx.view
-    exact UScalar.eq_of_val_eq (by rw [view.len, tx.view.len, List.length_map])
   exact {
     config := by rw [frame]; exact b.config
     bootstrapMode := by rw [frame]; exact b.bootstrapMode
@@ -170,16 +164,12 @@ theorem PublicSourceBody.permission {mem : memory.Memory UM U P Rows Addr} (laws
       rw [slotOf, slotOf] at same_; rw [rewrite_.pos, rewrite_.pos]; exact lt same_)
     queuedPhase := fun e here => by
       obtain ⟨e, old_, rfl⟩ := List.mem_map.mp here
-      rw [frame]; exact rewrite_.phase e _ _ _ (b.queuedPhase e old_)
+      exact rewrite_.phase e _ (b.queuedPhase e old_)
     present := fun e here => by
       obtain ⟨e, old_, rfl⟩ := List.mem_map.mp here
       obtain ⟨inside, _, was⟩ := b.present e old_
       obtain ⟨new, now, _⟩ := fwd was
       rw [slotOf]; exact ⟨inside, new, now⟩
-    heads := fun i new hi now some_ => by
-      obtain ⟨old, was, same_, views⟩ := back now
-      rw [placed, show new.wait_v6 = old.wait_v6 by rw [same_]]
-      exact b.heads i old hi was (by rw [← length hi was views]; exact some_)
     emptyRow := fun i hi now => ⟨(b.emptyRow i hi (none_ now)).1, (ports i).trans (b.emptyRow i hi (none_ now)).2⟩
     fifo := fun i new hi now => by
       obtain ⟨old, was, same_, views⟩ := back now
@@ -192,7 +182,7 @@ theorem PublicSourceBody.permission {mem : memory.Memory UM U P Rows Addr} (laws
       · obtain ⟨e, old_, rfl⟩ := List.mem_map.mp here
         obtain ⟨m, get, entry⟩ := tx.tracked e old_ ((slotOf e).symm.trans at_)
         exact ⟨f m, by rw [rewrite_.pos, List.getElem?_map, get]; rfl,
-          rewrite_.entry e _ _ _ _ _ (b.queuedPhase e old_) entry⟩
+          rewrite_.entry e _ _ _ (b.queuedPhase e old_) entry⟩
       all_goals
         have same_es : publicOrdinaryFrom (entries.map g) i 0 (es.map f) = publicOrdinaryFrom entries i 0 es := by
           rw [publicOrdinaryFrom_congr fun j _ _ => placed i j]
@@ -204,18 +194,14 @@ theorem PublicSourceBody.permission {mem : memory.Memory UM U P Rows Addr} (laws
         first
           | exact tx.ordinary.imp fun _ _ sent => sent.with_boots
           | exact tx.plain
-    tailsReady := fun i packet here => b.tailsReady i packet (by rw [placed] at here; exact here)
     tagPresent := fun e here => by
       obtain ⟨inside, _, was⟩ := b.tagPresent e here
       obtain ⟨new, now, _⟩ := fwd was
       exact ⟨inside, new, now⟩
-    emptyReady := fun i new hi now none_ => by
-      obtain ⟨old, was, same_, views⟩ := back now
-      rw [show new.wait_v6 = old.wait_v6 by rw [same_]]
-      exact b.emptyReady i old hi was (by rw [← length hi was views]; exact none_)
-    lookupHead := fun i some_ => by
-      obtain ⟨e, here, slot, pos, v6⟩ := b.lookupHead i some_
-      exact ⟨g e, List.mem_map_of_mem here, (slotOf e).trans slot, (rewrite_.pos e).trans pos, by rw [rewrite_.occ]; exact v6⟩ }
+    waits := fun e here some_ => by
+      obtain ⟨e, old_, rfl⟩ := List.mem_map.mp here
+      rw [rewrite_.wait] at some_
+      rw [rewrite_.occ]; exact b.waits e old_ some_ }
 
 /-- The call and its answer, as the layer's history has them. -/
 def udpPermitItems (slot : Usize) (o : fictionet_interface_datagrams_with_ports.BootstrapOutcome) (out : Slice U8) :
@@ -225,11 +211,11 @@ def udpPermitItems (slot : Usize) (o : fictionet_interface_datagrams_with_ports.
 theorem PublicSourceState.permission {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem) {c₀ : Cfg}
     {facts₀ : Udp.Host.Facts} {n slot : Usize} {s next : Udp UM U P Rows Addr} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     {f : Meta → Meta} {g : PublicSourceEntry → PublicSourceEntry} {boots : List Udp.Host.ReceivePort}
     {o : fictionet_interface_datagrams_with_ports.BootstrapOutcome}
-    (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries lookups refusal) (rewrite_ : PublicSourceRewrite f g)
+    (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries refusal) (rewrite_ : PublicSourceRewrite f g)
     (kept : UdpRowsRechecked mem f s.rows next.rows) (frame : next = { s with rows := next.rows })
     (boot : BootOk mem (cfgWithLive c₀ q.live) next.rows boots n)
     (allowed : ∀ i row, (uRowsPm mem).row next.rows i = ok (some row) → row.bootstrap = .Acquiring →
@@ -240,7 +226,7 @@ theorem PublicSourceState.permission {mem : memory.Memory UM U P Rows Addr} (sto
     ∃ q' : RunWithConfig, q'.live = q.live ∧ PublicSourceState mem c₀ facts₀ n next
       (l ++ [.configured (.pull (.base (.ordinary (.step
         (.permitBootstrap (handlePort (publicUdpPortHistory h) slot)) (.bootstrap (bootstrapOf o))))))])
-      (h ++ (udpPermitItems slot o out).map PublicUdpHistoryItem.layerEvent) q' tagged (entries.map g) lookups
+      (h ++ (udpPermitItems slot o out).map PublicUdpHistoryItem.layerEvent) q' tagged (entries.map g)
       refusal := by
   have laws := storage.rows
   have body := st.body
@@ -293,7 +279,7 @@ theorem PublicSourceState.permission {mem : memory.Memory UM U P Rows Addr} (sto
     rw [publicUdpPortHistory_append_layer, projectUdpHistory_append, ups_append, ← publicUdpPortHistory_eq]; rfl
   refine ⟨{ q with res := { q.res with udp := udp' } }, rfl, runs, ?_, ?_,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary resStep (by simp),
-    fun empty => st.lookupSound (error.1.symm.trans empty), ?_⟩
+    fun empty e here => ?_, ?_⟩
   · refine publicUdp_append_base_events (events := [.ordinary (.step e r)])
       (step := udpPermitItems slot o out) st.kept ⟨_, runs⟩ rfl ?_ ?_ .nil
     · show [Sum.inl (Udp.Host.Call.permitBootstrap (handlePort (publicUdpPortHistory h) slot))] = _
@@ -303,6 +289,8 @@ theorem PublicSourceState.permission {mem : memory.Memory UM U P Rows Addr} (sto
       rfl
     · exact .cons rfl .nil
   · exact body.permission laws rewrite_ kept frame boot fun i => by rw [ports, handlePort_append]
+  · obtain ⟨e, old_, rfl⟩ := List.mem_map.mp here
+    rw [rewrite_.wait]; exact st.lookupSound (error.1.symm.trans empty) e old_
   · intro i new now
     obtain ⟨o', _, was, _⟩ := laws.1 s.rows i
     cases o' with

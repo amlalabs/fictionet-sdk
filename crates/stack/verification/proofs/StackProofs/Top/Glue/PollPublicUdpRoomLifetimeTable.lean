@@ -13,6 +13,7 @@ entries no handle names. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage StackEffect.StorageSliceVec
+open UdpLayerTop
 
 set_option autoImplicit false
 
@@ -78,13 +79,13 @@ theorem udpSockets_bind_steady (storage : UdpStorageLaws (memOf udp)) {before af
             UdpTableSteady udp before { before with udp := u' } := by
           intro u0 req outcome u' rows run
           cases run with
-          | missing read' => exact .of_rows rfl rfl rfl (by rw [← rows]; exact .missing storage.rows read')
+          | missing read' => exact .of_rows rfl rfl rfl (by rw [← rows]; exact .write storage.rows read' .none)
           | @wrote back sock bound checked _ read' bind check =>
             rw [rows] at read'
             have written := udpSplitRowWritten_of_back storage.rows read' checked
             obtain rfl := Option.some.inj (Library.ok_inj (written.read.symm.trans read))
             have tx : UdpTxAged (memOf udp) sock.tx checked.tx := by
-              have aged := (udpCheckSource_aged storage check).1.tx
+              have aged := (UdpRowPolled.checked check).tx
               have same_ : bound.tx = sock.tx := by
                 unfold Socket.bind at bind
                 split at bind
@@ -122,7 +123,7 @@ theorem udpSockets_recv_steady (storage : UdpStorageLaws (memOf udp)) {before af
     cases o with
     | none =>
       obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-      exact .of_rows rfl rfl rfl (.missing storage.rows mutable)
+      exact .of_rows rfl rfl rfl (.write storage.rows mutable .none)
     | some row =>
       obtain ⟨front, _, ran⟩ := Library.bind_ok_inv ran
       cases front with
@@ -150,7 +151,7 @@ theorem udpSockets_recv_slice_steady (storage : UdpStorageLaws (memOf udp)) {bef
     cases o with
     | none =>
       obtain ⟨rfl, _⟩ := Prod.mk.inj (Prod.mk.inj (Library.ok_inj ran)).2
-      exact .of_rows rfl rfl rfl (.missing storage.rows mutable)
+      exact .of_rows rfl rfl rfl (.write storage.rows mutable .none)
     | some row =>
       obtain ⟨front, _, ran⟩ := Library.bind_ok_inv ran
       cases front with

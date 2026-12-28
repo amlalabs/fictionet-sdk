@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollEgressPhase
-import StackProofs.Top.Glue.PollUdpColdWildcardManyMaintenanceFailedOutcome
+import StackProofs.Top.Glue.PollUdpColdWildcardArrivalShadow
+import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietOutcome
+import UdpLayer.Top.PullSelect
 
 /-! # Ordered indexed UDP evidence through native egress
 

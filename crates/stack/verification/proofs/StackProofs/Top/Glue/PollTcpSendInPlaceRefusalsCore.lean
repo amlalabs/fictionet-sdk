@@ -168,8 +168,7 @@ theorem tcp_send_room_refused_rows_agree
 /-- Uncommitted `TcpSockets.send_room` (`.Ok first` followed by an arbitrary
 free-room write `writtenOver first payload.val` with `payload.val.length ≤ first.val.length`)
 preserves `RowsHeld` (hence `OpenResolutionRelWithSettle` at the exact same
-log and history), and when `payload.val = []` preserves `RowsAgree` and
-`PollLiveStateByRows` directly with `final = joined`. -/
+log and history), and when `payload.val = []` preserves `RowsAgree`. -/
 theorem public_tcp_send_room_uncommitted_rowsHeld
     (laws : TcpStorageLaws TcpMem)
     (inj : BufferAsRefInjective (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst)

@@ -23,21 +23,23 @@ structure GoesAs (head : Meta) (sent : PublicUdpSend) : Prop where
   remote : head.remote = sent.to_.remote.address
   tos : tosOf head = 0#u8
 
-private theorem goes_as_source {e : PublicSourceEntry} {pay : List U8} {head : Meta} {sent : PublicUdpSend}
-    (match_ : e.Match pay head) (sends : e.occ.Sends sent) : GoesAs head sent := by
+private theorem goes_as_source {e : PublicSourceEntry} {check : SourceCheck} {pay : List U8} {head : Meta}
+    {sent : PublicUdpSend} (match_ : e.Match pay head) (wire : PublicSourceWire e check pay head)
+    (sends : e.occ.Sends sent) : GoesAs head sent := by
+  refine ⟨?_, wire.remoteEq.trans sends.remote, by rw [tosOf, wire.entryEq]⟩
   cases e with
   | wildcard t =>
-    obtain ⟨_, -, is_⟩ := match_
-    have sends : t.occ.Sends sent := sends
-    exact ⟨is_.localEq.trans sends.source, is_.remoteEq.trans sends.remote, by rw [tosOf, is_.entryEq]⟩
+    have is_ : ColdWildcardEntryMatch t.occ t.check pay head := match_.entry
+    have goes : t.occ.Sends sent := sends
+    exact is_.localEq.trans goes.source
   | named t =>
-    have is_ : ExplicitUdpEntry t.occ t.check pay head := match_
-    have sends : t.occ.Sends sent := sends
-    exact ⟨is_.localEq.trans sends.source, is_.remoteEq.trans sends.remote, by rw [tosOf, is_.entryEq]⟩
+    have is_ : ExplicitUdpEntry t.occ t.check pay head := match_.entry
+    have goes : t.occ.Sends sent := sends
+    exact is_.localEq.trans goes.source
   | bootstrap t =>
-    have is_ : BootstrapUdpEntry t.occ t.check pay head := match_
-    have sends : t.occ.Sends sent := sends
-    exact ⟨is_.localEq.trans sends.source, is_.remoteEq.trans sends.remote, by rw [tosOf, is_.entryEq]⟩
+    have is_ : BootstrapUdpEntry t.occ t.check pay head := match_.entry
+    have goes : t.occ.Sends sent := sends
+    exact is_.localEq.trans goes.source
 
 private theorem goes_as_ordinary {c : Cfg} {ports boots : List Udp.Host.ReceivePort} {pay : List U8} {head : Meta}
     {packet : Udp.Host.PendingSend} {sent : PublicUdpSend} (is_ : RetainedSendOf c ports boots pay head packet)
@@ -89,26 +91,25 @@ private theorem first_accepted (reached : PublicUdpReached p before.sockets m) {
   obtain ⟨_, ledger, _⟩ := reached.ledger
   have holds {id : Nat} {entry : PublicUdpOrdinalEntry} (read : m.accepted[id]? = some entry) :=
     ledger.holds entry (List.mem_of_getElem? read)
+  have queued : UdpQueuedAt p.udp.fictionet_layer_udpmemoryMemoryInst before.sockets.udp.udp slot 0 row (head :: later)
+    metas octets head := ⟨at_, tx, rfl⟩
   cases front : publicSourceAt m.udp.entries slot 0 with
   | true =>
     obtain ⟨e, inside, rfl, zero⟩ := publicSourceAt_iff.mp front
     obtain ⟨id, entry, read, is_, -⟩ := aligned.queued_source_id state.body.ordered inside
-    refine ⟨id, entry, read, zero ▸ PublicUdpOrdinalEntry.place_source is_,
-      goes_as_source (state.body.front inside zero at_ tx).2.1 ?_⟩
-    obtain ⟨place, queued, is_⟩ := Option.bind_eq_some_iff.mp is_
-    cases place <;> cases is_
-    exact holds read _ queued
+    obtain ⟨match_, _, wire⟩ := state.body.front inside (zero ▸ queued)
+    exact ⟨id, entry, read, zero ▸ PublicUdpOrdinalEntry.place_source is_,
+      goes_as_source match_ wire (holds read _ (PublicUdpOrdinalEntry.queued_source is_))⟩
   | false =>
-    obtain ⟨_, packet, _, split, none_, -, is_, -⟩ := state.body.ordinary_front
-      (udp_row_inside p.storage.udpLayer.rows state.body.count at_) front at_ tx
-    obtain ⟨id, entry, read, picked, prior⟩ := aligned.ordinary_head_id (slot := slot) (packet := packet) (by
-      rw [split]; unfold pendingAtRow at none_ ⊢; simp [none_])
-    refine ⟨id, entry, read, reached.order.first_ordinary aligned front read picked prior, ?_⟩
-    obtain ⟨_, _, _ | _ | ⟨i, pos, own⟩, _⟩ := entry <;> try cases picked
-    change (if i = slot then some own else none) = _ at picked
-    split at picked <;> cases picked
-    obtain ⟨-, request, source, -⟩ := holds read _ rfl
-    exact goes_as_ordinary is_ request source
+    obtain ⟨_, packet, _, split, count, is_, -⟩ := state.body.ordinary_front
+      (udp_row_inside p.storage.udpLayer.rows state.body.count at_) queued front
+    obtain ⟨a, entry, b, parts, rfl, pick, -⟩ := publicUdpOrdinaryLedger_split (aligned.ordinary.trans split)
+    have picked : entry.ordinaryAt slot = some packet := by simp [PublicUdpOrdinalEntry.ordinaryAt, pick]
+    have read : m.accepted[a.length]? = some entry := by rw [parts]; simp
+    obtain ⟨_, waits⟩ := PublicUdpOrdinalEntry.queued_packet picked
+    obtain ⟨-, request, source, -⟩ := holds read _ waits
+    exact ⟨a.length, entry, read, reached.order.ordinary_place aligned parts picked front count,
+      goes_as_ordinary is_ request source⟩
 
 /-- **The oldest datagram that waits is the first of its row.** -/
 theorem waiting_first (reached : PublicReached p before m) (records : RecordsOf n m r)
@@ -159,9 +160,9 @@ theorem waiting_put_off {now_ : Nat} (reached : PublicReached p before m) (recor
     ∃ sent, x.2 = datagramOf sent ∧ Q sent.source sent.to_.remote.address 0#u8 := by
   obtain ⟨row, head, _, _, _, sent, at_, tx, is_, goes⟩ := waiting_first reached records unowed waits
   have ⟨rowCount, udpRows⟩ := And.intro reached.udp.carrier.table.rowCount p.storage.udpLayer.rows
-  obtain ⟨late, on⟩ := not_or.mp fun free => (later (UdpLayerTop.wake_ready _ (udpRowsOkOfLawful udpRows) rowCount
-    ⟨udp_row_inside udpRows rowCount at_, at_, queue_busy tx⟩ free)).ne rfl
-  have := put.row (current late) at_ (Bool.eq_true_of_not_eq_false on) tx
+  have waits : row.waiting ≠ 0#usize := fun none_ => (later (UdpLayerTop.wake_ready _ udpRows rowCount
+    ⟨udp_row_inside udpRows rowCount at_, at_, queue_busy tx⟩ (by rw [none_, tx.len]; exact Nat.succ_pos _))).ne rfl
+  have := put.oldest (current (put.timed _ _ at_ waits)) at_ tx waits
   rw [goes.source, goes.remote, goes.tos] at this
   exact ⟨sent, is_, this⟩
 

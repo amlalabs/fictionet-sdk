@@ -5,6 +5,7 @@ import StackProofs.Top.Accept.WaitsCalls
 import StackProofs.Top.Glue.DatagramsCalls
 import StackProofs.Top.Glue.DatagramsWaitKept
 import StackProofs.Top.Glue.PollInitialSockets
+import StackProofs.Top.Glue.PollNetTraceSteps
 import UdpLayer.Top.NewRowsUnbound
 import StackProofs.Top.Glue.PollStackConfigGen
 
@@ -53,7 +54,18 @@ theorem DatagramsWait.step (call : PublicCall p before after) (reached : PublicR
     (DatagramsWait.later stands)
     (fun alone => stands.waits.public_call call alone reached.udp there.udp)
 
+/-- **Any sequence of public calls.** -/
+theorem DatagramsWait.trace (calls : PublicTrace p before after) (reached : PublicReached p before m)
+    (stands : WaitsStand (DatagramsWait p) before.ifaceState.stack before.sockets) :
+    WaitsStand (DatagramsWait p) after.ifaceState.stack after.sockets := by
+  induction calls generalizing m with
+  | nil => exact stands
+  | cons call _ ih =>
+    obtain ⟨_, _, _, next⟩ := public_call_steps call reached
+    exact ih next (DatagramsWait.step call reached next stands)
+
 #print axioms DatagramsWait.start
 #print axioms DatagramsWait.step
+#print axioms DatagramsWait.trace
 
 end StackAccept

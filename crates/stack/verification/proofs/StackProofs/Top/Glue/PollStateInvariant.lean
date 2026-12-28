@@ -1,10 +1,9 @@
 import StackProofs.Lemmas.HeadlineJoinCore
-import StackProofs.Top.Glue.PollEntryPrefix
+import StackProofs.Top.Glue.PollEntryPrefixArrive
+import StackProofs.Top.Glue.PollEntryMedium
 import StackProofs.Top.Glue.PollCachedGuardsCore
 
-/-! Unified 7-premise poll-entry invariant (`PollLiveState` and row-agreement
-`PollLiveStateByRows`), together with its interface/socket sub-invariants and Astra's 6-field
-`PollPrefixLive` / `PollPrefixLiveByRows` shapes. -/
+/-! What a poll reads of the interface as it starts (`PollIfaceInvariants`), and that a TCP deadline of 0 is a true one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Calls StackHeadlineJoin StackIpTold StackIpLessons

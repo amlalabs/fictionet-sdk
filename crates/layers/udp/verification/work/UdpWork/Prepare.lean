@@ -12,10 +12,8 @@ open Aeneas Aeneas.Std Result Counted
 
 set_option autoImplicit false
 
-counted_work fictionet_layer_udp.Counted.Udp.next_sender_maybe_deferred {n : Usize}
+counted_work fictionet_layer_udp.Counted.Udp.retry_at {n : Usize}
   (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
-  (hcd : ∀ s1 c, (fictionet_layer_udp.Counted.Udp.clear_deferred memoryMemoryInst self).run =
-    ok (s1, c) → memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count s1.rows = ok n)
 counted_work fictionet_layer_udp.Counted.Udp.sendable_unspecified {n : Usize}
   (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
 counted_work fictionet_layer_udp.Counted.Udp.prepare_unspecified {n : Usize}
@@ -23,25 +21,19 @@ counted_work fictionet_layer_udp.Counted.Udp.prepare_unspecified {n : Usize}
 
 namespace fictionet_layer_udp.Counted
 
-/-- What `next_sender_maybe_deferred` hands back is the state it was given,
-or the state `clear_deferred` makes of it. -/
-theorem Udp.next_sender_maybe_deferred_rows {M : Type _} {Me Pa Ro Ad : Type _}
+/-- What `retry_at` hands back is the state it was given, or the state
+`clear_deferred` makes of it. -/
+theorem Udp.retry_at_rows {M : Type _} {Me Pa Ro Ad : Type _}
     (mem : memory.Memory M Me Pa Ro Ad) (self : Udp M Me Pa Ro Ad) (now : U64)
-    {o : Option Usize} {s2 : Udp M Me Pa Ro Ad} {c : Nat}
-    (h : (Udp.next_sender_maybe_deferred mem self now).run = ok ((o, s2), c)) :
+    {s2 : Udp M Me Pa Ro Ad} {c : Nat} (h : (Udp.retry_at mem self now).run = ok (s2, c)) :
     s2 = self ∨ ∃ c', (Udp.clear_deferred mem self).run = ok (s2, c') := by
-  unfold Udp.next_sender_maybe_deferred at h
+  unfold Udp.retry_at at h
   obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   split at h
-  · obtain ⟨s1, c1, _, h1, h, -⟩ := Counted.run_bind_inv_explicit h
-    obtain ⟨o', _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-    rw [Counted.run_pure_value, ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-    obtain ⟨⟨-, rfl⟩, -⟩ := h
-    exact Or.inr ⟨c1, h1⟩
-  · obtain ⟨o', _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-    rw [Counted.run_pure_value, ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-    obtain ⟨⟨-, rfl⟩, -⟩ := h
-    exact Or.inl rfl
+  · split at h
+    · exact .inr ⟨_, h⟩
+    · exact .inl (Counted.run_pure_value_ok h).1
+  · exact .inl (Counted.run_pure_value_ok h).1
 
 theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare.work
     {M : Type _} {Me Pa Ro Ad : Type _}
@@ -50,10 +42,10 @@ theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepar
     (hcd : ∀ s1 c, (Udp.clear_deferred mem self).run = ok (s1, c) →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s1.rows = ok n) :
     Bounded (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem self now) (8 * n.val + 60) := by
-  have hres : ∀ o s2 c, (Udp.next_sender_maybe_deferred mem self now).run = ok ((o, s2), c) →
+  have hres : ∀ s2 c, (Udp.retry_at mem self now).run = ok (s2, c) →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s2.rows = ok n := by
-    intro o s2 c h
-    rcases Udp.next_sender_maybe_deferred_rows mem self now h with rfl | ⟨c', h'⟩
+    intro s2 c h
+    rcases Udp.retry_at_rows mem self now h with rfl | ⟨c', h'⟩
     · exact hc
     · exact hcd _ _ h'
   unfold fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietFrame
-import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietSelect
+import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietOutcome
+import UdpLayer.Top.PullSelect
 
 /-! # Whether a cold wildcard may go from the interface's address -/
 

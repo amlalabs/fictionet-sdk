@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollPublicPollJoinUdpHead
 import StackProofs.Top.Glue.PollNetTraceUdpEnds
-import StackProofs.Top.Glue.PollUdpRetainedBundlePrepare
+import StackProofs.Top.Glue.PollUdpRetainedBundleSelect
+import UdpLayer.Top.NamedSource
+import UdpLayer.Top.PreparedHead
 import UdpLayer.Top.HostNotZero
 
 /-! # The SEND UDP asks of IP is that of the accepted datagram, every field of it -/
@@ -64,22 +66,22 @@ private theorem ttl_injective : Function.Injective fun t : U8 => (⟨t.bv⟩ : U
 
 /-- An ordinary packet. -/
 theorem ordinary_shown {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig}
-    {tagged earlier later : List (Usize × Udp.Host.PendingSend)} {packet : Udp.Host.PendingSend}
+    {tagged earlier later : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry} {k : Nat}
+    {packet : Udp.Host.PendingSend}
     {src : Udp.Host.Address} {addrs : Udp.IpAddrs} {out : Udp.Host.IpSend}
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} (ready : RetainedReady mem u n unit)
-    (selected : ColdWildcardOrdinarySelected mem c₀ u q tagged earlier later packet src addrs out unit)
+    (selected : ColdWildcardOrdinarySelected mem c₀ u q tagged earlier later entries k packet src addrs out unit)
     {send : PublicUdpSend} {slot : Usize} {pos : Nat}
     (held : (PublicUdpOrdinalPosition.ordinary slot pos packet).Holds send) {wire : List U8}
     (octets : Udp.Encodes { addrs := addrs } (udpDatagramOf packet) (octs wire)) :
     UdpOutcome.Shown send (.sent wire) (.written unit.requested wire) := by
   obtain ⟨_, request, source, check, nonzero⟩ := held
   obtain ⟨_, payload, receiver⟩ := ready.request
-  obtain ⟨sock, m, rest, met, pay, read, view, _, entry⟩ := selected.entry
-  obtain ⟨_, _, sock', met', pay', m', rest', from_, initializing, rfl, _, read', view', _, _, made, _, which⟩ :=
-    ready.ready
-  obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans read'))
-  obtain ⟨same_, _, _⟩ := view_det view view'
-  obtain ⟨rfl, _⟩ := List.cons.inj same_
+  obtain ⟨_, _, _, _, _, next, entry⟩ := selected.entry
+  obtain ⟨_, _, _, _, _, _, m, from_, initializing, rfl, _, read, view, place, _, _, made, _, which⟩ := ready.ready
+  obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans next.read))
+  obtain ⟨rfl, rfl, rfl⟩ := view_det view next.view
+  obtain rfl := Option.some.inj (place.symm.trans next.place)
   obtain ⟨o, native, _, tos, ttl, df, kind⟩ := entry.outbound
   simp only [send_of, native] at made
   obtain ⟨_, _, made⟩ := Library.bind_ok_inv made

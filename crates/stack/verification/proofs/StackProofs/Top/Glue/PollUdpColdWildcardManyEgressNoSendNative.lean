@@ -5,12 +5,7 @@ import StackProofs.Top.Glue.PollUdpRetainedSourceHead
 import IpLayer.Top.Pads
 import LinkLayer.Effect.Discovery.Resolving
 
-/-! # The native calls of a `udp_step` that sent nothing
-
-`udp_step_no_send_of_run` inverts every successful `InterfaceOf.udp_step` whose
-result is not `.Sent`, on bare IP and on Ethernet. `UdpNoSendCalls` lists the UDP
-calls it made, in order. `UdpRetryOps` and `UdpFullOps` hold the IP, Link and
-device side. -/
+/-! # The next hop of an IPv4 datagram that IP takes is an IPv4 one -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 
@@ -20,9 +15,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 variable {UM U P Rows Addr : Type}
-
-abbrev udpWaitingV6 (mem : memory.Memory UM U P Rows Addr) :=
-  Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem
 
 /-- A ready IPv4 header names an IPv4 next hop. -/
 theorem ip_ready_v4_next_hop {ip next : StackDriven.IpState R MB}

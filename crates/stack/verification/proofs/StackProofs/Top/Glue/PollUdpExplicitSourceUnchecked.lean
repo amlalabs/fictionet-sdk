@@ -1,9 +1,8 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardAppendNative
 
-/-! # A UDP datagram from a source its caller named, in its row's queue
+/-! # A UDP datagram from a source its caller named
 
-`ExplicitUdpOccurrence` is the datagram as the caller sent it. `ExplicitUdpAt` places it in its row's send
-queue, between the entries before and after it. -/
+`ExplicitUdpOccurrence` is the datagram as the caller sent it. `ExplicitUdpEntry` is its entry in the send queue. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage

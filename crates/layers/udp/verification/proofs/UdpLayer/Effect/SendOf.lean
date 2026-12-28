@@ -21,14 +21,6 @@ theorem send_of_returns (l r : fictionet_core.addresses.Address) (e : Entry) (le
   unfold send_of
   cases e <;> simp [count]
 
-/-- Every request names the addresses `send_of` was given. -/
-theorem send_of_addresses {l r : fictionet_core.addresses.Address} {e : Entry} {len : Usize}
-    {init : Bool} {req : fictionet_interface_datagrams.IpSend U32 Unit}
-    (run : send_of l r e len init = ok req) : req.source = l ∧ req.destination = r := by
-  obtain ⟨n, count, -⟩ := DatagramsEffect.length_val len
-  unfold send_of at run
-  cases e <;> simp only [count, bind_ok, Result.ok.injEq] at run <;> subst run <;> exact ⟨rfl, rfl⟩
-
 /-- The request for an entry queued to send: `len`'s octet count, whatever the
 addresses and the entry's options. -/
 theorem send_of_outbound (len : Usize) :

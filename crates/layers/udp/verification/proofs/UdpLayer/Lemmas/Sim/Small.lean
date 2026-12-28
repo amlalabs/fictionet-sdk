@@ -152,8 +152,15 @@ theorem forall₂_sendOf_sameBut {c : Cfg} {pay : List U8} :
   | _ :: _, _ :: _, _ :: _, .cons h1 h2, .cons h3 h4 =>
     .cons (sendOf_sameBut h1 h3) (forall₂_sendOf_sameBut h2 h4)
 
+/-- Changing source checks changes no datagram's neighbour lookup. -/
+theorem waits_sameBut {s4 : U32} {s6 : U128} {a : UdpEffect.AddressLists} {es es' : List Meta}
+    (h : List.Forall₂ (UdpQueue.SameBut s4 s6 a) es es') : es'.map Meta.wait_v6 = es.map Meta.wait_v6 := by
+  induction h with
+  | nil => rfl
+  | cons one _ ih => rw [List.map_cons, List.map_cons, ih, one.rest]
+
 /-- What `Socket::check_source` leaves of the socket `s`: `s'`, its port,
-addresses, receive queue, deferral and permission unchanged and its send queue
+addresses, receive queue, waiting datagrams and permission unchanged and its send queue
 standing for the same sends `g`. -/
 structure CheckSourceOut (c : Cfg) (s s' : Socket M P)
     (g : List Udp.Host.Taken) : Prop where
@@ -165,14 +172,13 @@ structure CheckSourceOut (c : Cfg) (s s' : Socket M P)
   remote : s'.remote = s.remote
   /-- The receive queue. -/
   rx : s'.rx = s.rx
-  /-- The deferral. -/
-  deferred : s'.deferred = s.deferred
+  /-- As many datagrams wait. -/
+  waiting : s'.waiting = s.waiting
   /-- The bootstrap permission. -/
   bootstrap : s'.bootstrap = s.bootstrap
-  /-- The send queue length. -/
-  tx_len : s'.tx.len = s.tx.len
-  /-- The resolution marker. -/
-  wait_v6 : s'.wait_v6 = s.wait_v6
+  /-- Each datagram's neighbour lookup. -/
+  waits : ∀ es met pay, View refM refP s.tx es met pay →
+    ∃ es' met' pay', View refM refP s'.tx es' met' pay' ∧ es'.map Meta.wait_v6 = es.map Meta.wait_v6
   /-- The send queue stands for the same sends. -/
   tx : ∃ es met pay, TxQueue refM refP c s'.tx g es met pay
 
@@ -194,14 +200,16 @@ theorem check_source_row
   have ha := hcso.address
   have hr := hcso.remote
   have hrx := hcso.rx
-  have hd := hcso.deferred
+  have hd := hcso.waiting
   have hb := hcso.bootstrap
   have v' := hcso.view
   have hsb := hcso.rechecked.imp fun _ _ h => h.sameBut
   subst h4 h6
   exact ⟨s', hck,
-    { port := hp, address := ha, remote := hr, rx := hrx, deferred := hd, bootstrap := hb,
-      tx_len := hcso.tx_len, wait_v6 := hcso.wait_v6,
+    { port := hp, address := ha, remote := hr, rx := hrx, waiting := hd, bootstrap := hb,
+      waits := fun _ _ _ v => by
+        obtain ⟨rfl, _, _⟩ := view_det v ht.view
+        exact ⟨es', met', pay, v', waits_sameBut hsb⟩,
       tx := ⟨es', met', pay, { ht with view := v', sends := forall₂_sendOf_sameBut hsb ht.sends }⟩ }⟩
 
 end UdpLayerSim

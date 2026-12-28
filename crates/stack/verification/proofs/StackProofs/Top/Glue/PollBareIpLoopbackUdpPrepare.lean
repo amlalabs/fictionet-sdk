@@ -9,10 +9,6 @@ namespace StackGlue.Poll
 
 private abbrev mem := vecUdpMemory .Off
 private abbrev Row := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
-private abbrev metaRead := mem.coreconvertAsRefSelf_MetaSliceMetaInst
-private abbrev metaWrite := mem.coreconvertAsMutSelf_MetaSliceMetaInst
-private abbrev payloadRead := mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-private abbrev payloadWrite := mem.coreconvertAsMutSelf_PayloadSliceU8Inst
 private abbrev localIp := addresses.Address.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address)
 
 /-- The header request from a prepared loopback datagram, including the UDP header length. -/
@@ -27,11 +23,8 @@ def bareIpLoopbackUdpHeader (len : Usize) (hop : Option U8) (df : fictionet_inte
 
 /-- Native UDP prepare selects the bound sending row and supplies the exact
 source, destination, UDP length and per-packet options to IP. -/
-theorem bare_ip_loopback_udp_prepare (u : AppVecUdpState) (a b : Row)
-    (m : Meta) (met : Slice Meta) (pay : Slice U8) (now : U64)
-    (rows : u.rows.slice.val = [a, b]) (emptyB : b.tx.len = 0#usize)
-    (view : UdpQueue.View metaRead payloadRead a.tx [m] met pay)
-    (noError : u.send_error = none) (idle : u.deferred_at = core.num.U64.MAX)
+theorem bare_ip_loopback_udp_prepare {u : AppVecUdpState} {a : Row} {m : Meta} {met : Slice Meta} {pay : Slice U8} (now : U64)
+    (lone : UdpLayerTop.OnlySend mem u 2#usize 0#usize a m met pay)
     (src : resolved m.local u.source4 u.source6 = ok localIp)
     (sendable : Udp.sendable mem u m = ok true)
     (port : U16) (hop : Option U8) (df : fictionet_interface_datagrams.DfMode)
@@ -41,14 +34,6 @@ theorem bare_ip_loopback_udp_prepare (u : AppVecUdpState) (a b : Row)
       len.val = 8 + m.len.val ∧
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem u now =
         ok (some (bareIpLoopbackUdpHeader len hop df), { u with chosen := 0#usize }) := by
-  have sendA : a.tx.len > 0#usize := by
-    change 0 < a.tx.len.val
-    simp [view.len]
-  have chosen := bare_ip_loopback_next_sender u a b rows sendA emptyB
-  have rowA := owned_udp_layer_row_at u 0#usize a (by rw [rows]; rfl)
-  have head : Udp.first mem u 0#usize = ok (some m) :=
-    (UdpLayerSim.first_effect mem u 0#usize (some m)).2
-      (.socket rowA (UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite view))
   have room : HEADER.val + m.len.val ≤ Usize.max := by
     rw [UdpLayerSend.header_val]
     scalar_tac
@@ -65,9 +50,9 @@ theorem bare_ip_loopback_udp_prepare (u : AppVecUdpState) (a b : Row)
       omega
     simp only [lift, Std.bind_ok, bounded, ↓reduceIte]
   refine ⟨len, lenValue, ?_⟩
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-  simp [noError, idle, chosen, head, unspecified_source, entry, sendable, src,
-    add, send_of, remote, wireLen, bareIpLoopbackUdpHeader]
+  have named : unspecified_source mem m u.bootstrap = ok false := by simp [unspecified_source, entry]
+  exact lone.prepare (UdpLayerTop.rows_ok (vecUdpStorageLaws .Off).rows) now named sendable src add
+    (by simp [send_of, entry, remote, wireLen])
 
 #print axioms bare_ip_loopback_udp_prepare
 

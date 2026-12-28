@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollBareIpLoopbackUdpSource
 import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.SocketSync
+import StackProofs.Top.Glue.TwoUdpRows
 import UdpLayer.Lemmas.Send
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -19,16 +20,18 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
     (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
 
+/-- A row of an owned table is the item there. -/
+private theorem owned_udp_layer_row (rows : alloc.vec.Vec Row) (at_ : Usize) :
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows at_ = ok rows.slice.val[at_.val]? := by
+  change layer.Rows.Blanket.row (alloc.vec.Vec.Insts.CoreConvertAsRefSlice Row)
+    (alloc.vec.Vec.Insts.CoreConvertAsMutSlice Row) rows at_ = _
+  unfold layer.Rows.Blanket.row
+  exact thenOk (a := rows.slice) rfl rfl
+
 theorem owned_udp_layer_row_at (u : AppVecUdpState) (at_ : Usize) (row : Row)
     (read : u.rows.slice.val[at_.val]? = some row) :
-    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows at_ = ok (some row) := by
-  change layer.Rows.Blanket.row (alloc.vec.Vec.Insts.CoreConvertAsRefSlice Row)
-    (alloc.vec.Vec.Insts.CoreConvertAsMutSlice Row) u.rows at_ = _
-  unfold layer.Rows.Blanket.row
-  apply thenOk (a := u.rows.slice) rfl
-  unfold core.slice.Slice.get
-  rw [← read]
-  rfl
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows at_ = ok (some row) :=
+  (owned_udp_layer_row u.rows at_).trans (congrArg ok read)
 
 theorem bare_ip_loopback_ipv4_fits (m : Meta) (ip : Array U8 4#usize)
     (remote : m.remote = .V4 ip) (length : m.len.val ≤ 1472) :
@@ -49,14 +52,21 @@ theorem bare_ip_loopback_sendable (u : AppVecUdpState) (m : Meta) (ip : Array U8
     (by rw [source4, UdpEffect.group4_eq]; exact congrArg ok (by decide))
     (by rw [sizes.1, sizes.2]; exact bare_ip_loopback_ipv4_fits m ip remote length)
 
-theorem owned_udp_layer_two_rows (u : AppVecUdpState) (a b : Row)
-    (rows : u.rows.slice.val = [a, b]) :
-    mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok 2#usize := by
-  have len : u.rows.slice.len = 2#usize := by
-    apply UScalar.eq_of_val_eq
-    simp [Slice.len, rows]
-  change (do let slice ← ok u.rows.slice; ok slice.len) = _
-  exact thenOk (a := u.rows.slice) rfl (congrArg Result.ok len)
+theorem owned_udp_layer_count (rows : alloc.vec.Vec Row) :
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows = ok rows.slice.len := thenOk (a := rows.slice) rfl rfl
+
+/-- An owned table of two sockets, read as its list. -/
+theorem owned_two_rows {rows : alloc.vec.Vec Row} {a b : Row} :
+    TwoUdpRows mem rows a b ↔ rows.slice.val = [a, b] := by
+  constructor
+  · intro two
+    exact two_items (congrArg UScalar.val (Library.ok_inj ((owned_udp_layer_count rows).symm.trans two.count)))
+      (Library.ok_inj ((owned_udp_layer_row rows _).symm.trans two.first))
+      (Library.ok_inj ((owned_udp_layer_row rows _).symm.trans two.second))
+  · intro items
+    have length : rows.slice.len = 2#usize := UScalar.eq_of_val_eq (congrArg List.length items)
+    exact ⟨(owned_udp_layer_count rows).trans (congrArg ok length), (owned_udp_layer_row rows _).trans (by rw [items]; rfl),
+      (owned_udp_layer_row rows _).trans (by rw [items]; rfl)⟩
 
 /-- The loopback's IP sizes send any datagram of up to 1452 octets whole. -/
 theorem loopback_send_fits {R MB : Usize} {st : fictionet_stack.Stack R MB} (sizes : st.sizes = (1480#usize, 1460#usize))

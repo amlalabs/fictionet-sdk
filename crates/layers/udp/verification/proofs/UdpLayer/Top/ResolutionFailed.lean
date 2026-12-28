@@ -1,24 +1,25 @@
-import UdpLayer.Top.ResolutionRemove
-import UdpLayer.Inv.CallRel
 import UdpLayer.Lemmas.Bridge
-import UdpLayer.Lemmas.Sim.ResolutionFailure
 import UdpLayer.Lemmas.Rfc.Ended
+import UdpLayer.Lemmas.Sim.Lookup
+import UdpLayer.Lemmas.Sim.Refill
+import UdpLayer.Top.ResolutionConsumed
 
 /-! Apply a failure notice to the socket-indexed UDP call history. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerSim
-open Machines Machines.Calls Udp.Host UdpQueue
+open Machines Machines.Calls Udp.Host UdpLayerRfc
 
 set_option autoImplicit false
 
 namespace UdpLayerTop
 
-/-- The notice itself marks every matching head. The native scan runs
-after this step and may move one debt into the report slot. -/
+/-- The notice itself marks every datagram that waits for the lookup. The native
+scan runs after this step and may move one debt into the report slot. -/
 theorem ResolutionCallRel.mark_failure {X M P R AD : Type}
     {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}
     (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (now : U64) (token : U128) :
     ∃ marked after tagged',
@@ -28,181 +29,74 @@ theorem ResolutionCallRel.mark_failure {X M P R AD : Type}
         (h ++ [.failed token.val]) after tagged' := by
   let mark (packet : PendingSend) :=
     { packet with resolution := packet.resolution.recordFailure token.val }
-  let tagged' := tagged.map fun entry => (entry.1, mark entry.2)
   let after := { q with pending := recordResolutionFailure token.val q.pending }
-  obtain ⟨marked, read, count, run⟩ :=
-    failed_resolution_effect mem rows s now token n related.sim.count
+  obtain ⟨g, canonical, view⟩ := related.row_witness
+  obtain ⟨marked, run, each, sim, sends⟩ := failed_v6_spec mem metaLaw rows related.sim view now token
   have step := ResolutionStep.failed q.pending token.val
-  have markedAgrees : after.agrees := step.keeps_taken.trans related.agrees
   have committed : ResolutionEvent.step (Message := Msg) facts q (.notice (.failed token.val)) after :=
-    ⟨related.agrees, markedAgrees, rfl, step⟩
-  have history := Rfc.Runs.snoc related.run committed
-  have kept := extend_kept related.kept (es := [.notice (.failed token.val)])
-    (xs := [.failed token.val]) ⟨after, history⟩ rfl rfl .nil .nil
+    ⟨related.agrees, step.keeps_taken.trans related.agrees, rfl, step⟩
+  have log := Rfc.Runs.snoc related.run committed
   have sameUp : ups (h ++ [.failed token.val]) = ups h := by
     rw [ups_append]
     exact List.append_nil _
-  have sim := mark_failed_rows_sim mem rows.law related.sim count read
-  refine ⟨{ s with rows := marked }, after, tagged', run,
-    ⟨history, kept, ?_, markedAgrees, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
-  · rw [sameUp]
-    exact sim
-  · simp only [tagged', after, List.map_map, Function.comp_def, recordResolutionFailure,
-      ← related.queueMap, mark]
-  · intro i sock inside slot nonempty
-    change ∃ packet, (pendingAtRow i tagged').head? = some packet ∧
-      HeadResolution sock.wait_v6 packet.resolution
-    rw [show pendingAtRow i tagged' = (pendingAtRow i tagged).map mark from
-      pendingAtRow_map i mark tagged, List.head?_map]
-    exact related.heads.record_failure mem token rows.law read i sock inside slot nonempty
-  · intro i sock inside slot
-    rw [sameUp]
-    change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row marked i = ok (some sock) at slot
-    obtain ⟨old, _, access⟩ := rows.law.agree s.rows i
-    rw [read i inside, access.row, bind_ok] at slot
-    cases old with
-    | none => cases Library.ok_inj slot
-    | some value =>
-      obtain rfl := (Option.some.inj (Library.ok_inj slot)).symm
-      change Row _ _ c q.udp (ups h) i (markResolutionFailed token value)
-        ((pendingAtRow i tagged').map PendingSend.taken)
-      rw [pendingAtRow_map]
-      change Row _ _ c q.udp (ups h) i (markResolutionFailed token value)
-        ((recordResolutionFailure token.val (pendingAtRow i tagged)).map PendingSend.taken)
-      rw [recordResolutionFailure_keeps_taken]
-      have original := related.fifo i value inside access.row
-      exact ⟨original.handle, RxQueue.socket original.rx rfl rfl rfl rfl, original.tx⟩
-  · intro i packet member
-    rw [pendingAtRow_map, ← List.map_drop, List.mem_map] at member
-    obtain ⟨old, oldMember, rfl⟩ := member
-    have ready := related.tailsReady i old oldMember
-    simp only [mark, ready, SendResolution.recordFailure]
-  · intro entry member
-    obtain ⟨old, actual, rfl⟩ := List.mem_map.mp member
-    obtain ⟨inside, socket, slot⟩ := related.tagPresent old actual
-    refine ⟨inside, markResolutionFailed token socket, ?_⟩
-    change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row marked old.1 = _
-    rw [read old.1 inside, slot, bind_ok, Option.map_some]
-  · intro i sock inside slot empty
-    change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row marked i = ok (some sock) at slot
-    obtain ⟨old, _, access⟩ := rows.law.agree s.rows i
-    rw [read i inside, access.row, bind_ok] at slot
-    cases old with
-    | none => cases Library.ok_inj slot
-    | some old =>
-      obtain rfl := (Option.some.inj (Library.ok_inj slot)).symm
-      simp only [markResolutionFailed, related.emptyReady i old inside access.row empty]
+  have queues (i : Usize) := pendingAtRow_map i mark tagged
+  refine ⟨{ s with rows := marked }, after, tagged.map fun entry => (entry.1, mark entry.2), run,
+    .of_sends rows log (extend_kept related.kept (xs := [.failed token.val]) ⟨after, log⟩ rfl rfl .nil .nil)
+      (by rw [sameUp]; exact sim) committed.2.1 ?_ (by rw [sameUp]; exact sends)
+      (fun i _ => ?_) (fun entry member => ?_) fun i new inside read => ?_⟩
+  · simp only [after, List.map_map, Function.comp_def, recordResolutionFailure, ← related.queueMap, mark]
+  · rw [queues, canonical]
+    exact (recordResolutionFailure_keeps_taken token.val _).symm
+  · obtain ⟨old, actual, rfl⟩ := List.mem_map.mp member
+    exact (related.tagPresent old actual).1
+  · obtain ⟨old, was, failed⟩ := each.back inside read
+    rw [queues]
+    exact (related.waits i old inside was).failed metaLaw failed.marked
 
-/-- The report scan consumes the first packet of the socket that actually
-lost its head. The remaining queue starts with an unmarked packet. -/
+/-- The report scan takes one packet whose lookup failed out of the socket that
+lost it, when the report slot is free. Afterwards a free slot means no failure
+is left to report. -/
 theorem ResolutionCallRel.refill {X M P R AD : Type}
     {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Facts} {n : Usize}
-    {s next : Udp X M P R AD} {l h q tagged}
+    {s : Udp X M P R AD} {l h q tagged}
     (related : ResolutionCallRel mem c facts n s l h q tagged)
-    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (room : q.udp.errors = [])
-    (run : Udp.queue_failed_v6 mem s = ok next) :
-    ∃ es after tagged',
+    (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
+    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) :
+    ∃ next es after tagged',
+      Udp.queue_failed_v6 mem s = ok next ∧
       ResolutionCallRel mem c facts n next (l ++ es) h after tagged' ∧
-      (es = [] ∨ es = [.refill]) := by
-  cases queue_failed_resolution_effect mem s next n related.sim.count run with
-  | unchanged =>
-    exact ⟨[], q, tagged, by simpa only [List.append_nil] using related, Or.inl rfl⟩
-  | @queued i sock popped inside read failed nonempty dropped =>
-    obtain ⟨packet, head, status⟩ := related.heads i sock inside read nonempty
-    rw [failed] at status
-    obtain ⟨token, debt⟩ := status.failed_token
-    obtain ⟨earlier, later, split, noEarlier, _⟩ := pendingAtRow_head_position head
-    let tagged' := earlier ++ later
+      (es = [] ∨ es = [.refill]) ∧
+      (next.send_error = none → ∀ packet ∈ after.pending, packet.resolution.isFailed = false) := by
+  obtain ⟨g, canonical, view⟩ := related.row_witness
+  obtain ⟨next, _, run, report, sim⟩ := queue_failed_v6_sim mem metaLaw payload rows related.sim view
+  cases report with
+  | full owed => exact ⟨s, [], q, tagged, run, by rwa [List.append_nil], .inl rfl, fun free => (owed free).elim⟩
+  | clean none_failed =>
+    exact ⟨s, [], q, tagged, run, by rwa [List.append_nil], .inl rfl, fun _ => related.no_debt mem none_failed⟩
+  | @taken _ _ _ at_ _ old _ free owed consumed failed =>
+    obtain ⟨earlier, packet, later, here, pending, _, finish⟩ := related.consumed_send rows canonical consumed sim
+    obtain ⟨_, token, is, debt⟩ := failed _ (related.waits at_ old consumed.within consumed.read)
+    obtain rfl := Option.some.inj (here.symm.trans is)
     let after : RunWithResolution :=
       { udp := { q.udp with
           host := { q.udp.host with sent := q.udp.host.sent + 1 }
-          sending := (tagged'.map Prod.snd).map PendingSend.taken
+          sending := ((earlier ++ later).map Prod.snd).map PendingSend.taken
           errors := [.addressUnreachable6] }
-        pending := tagged'.map Prod.snd }
-    have pending : q.pending = earlier.map Prod.snd ++ packet :: later.map Prod.snd := by
-      rw [← related.queueMap, split, List.map_append, List.map_cons]
+        pending := (earlier ++ later).map Prod.snd }
     have step : ResolutionEvent.step (Message := Msg) facts q .refill after := by
       refine ⟨related.agrees, rfl, ?_⟩
       change QueueResolutionError q.udp q.pending after.udp after.pending
-      rw [pending]
-      have sends : q.udp.sending =
-          (earlier.map Prod.snd ++ packet :: later.map Prod.snd).map PendingSend.taken := by
-        rw [← related.agrees, pending]
-      simpa only [after, tagged', List.map_append] using
-        QueueResolutionError.queue q.udp packet (earlier.map Prod.snd) (later.map Prod.snd) token debt room sends
+      have sends := related.agrees.symm
+      rw [pending] at sends ⊢
+      simpa only [after, List.map_append] using
+        QueueResolutionError.queue q.udp packet (earlier.map Prod.snd) (later.map Prod.snd) token debt
+          (by rw [related.sim.errs, free]) sends
     have trace := Rfc.Runs.snoc related.run step
-    have kept := extend_kept related.kept (es := [.refill]) (xs := []) ⟨after, trace⟩
-      rfl rfl .nil .nil
-    have sameHist : h ++ [] = h := List.append_nil _
-    rw [sameHist] at kept
-    have nextQueue (j : Usize) : pendingAtRow j tagged' =
-        if j = i then (pendingAtRow j tagged).drop 1 else pendingAtRow j tagged :=
-      pendingAtRow_drop_head split noEarlier
-    obtain ⟨g, canonical, rowView⟩ := related.row_witness mem
-    obtain ⟨entries, met, pay, tx⟩ := (rowView.1 i sock inside read).tx
-    cases entries with
-    | nil =>
-      have empty : sock.tx.len = 0#usize := UScalar.eq_of_val_eq tx.view.len
-      exact (nonempty empty).elim
-    | cons entry rest =>
-      obtain ⟨slot, back, access⟩ := rows.law.agree s.rows i
-      have same := Library.ok_inj (access.row.symm.trans read)
-      subst slot
-      obtain ⟨queue, pop, tail⟩ := pop_view
-        mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-        mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst tx.view
-      have refused := UdpLayerRfc.refuse_spec mem s i sock back access.row_mut queue pop
-      obtain rfl := Library.ok_inj (dropped.symm.trans refused)
-      obtain ⟨removed, remaining, first, readback, afterRows⟩ :=
-        sim_tx_pop_from_rows mem rows related.sim rowView inside read access.row_mut tx.view tail
-          s.turn s.chosen (some .AddressUnreachable6) i (q.udp.host.sent + 1)
-          [.addressUnreachable6] rfl (by simp)
-      have pendingHead : pendingAtRow i tagged = packet :: pendingAtRow i later := by
-        rw [split]
-        simp only [pendingAtRow, List.filterMap_append, List.filterMap_cons, ↓reduceIte]
-        change pendingAtRow i earlier ++ packet :: pendingAtRow i later = _
-        rw [noEarlier]
-        rfl
-      have firstPair : ⟨removed.req, removed.rep, removed.ended⟩ = packet.taken := by
-        rw [canonical i, pendingHead, List.map_cons] at first
-        exact (List.cons.inj first).1.symm
-      have fifoTail : remaining = (pendingAtRow i later).map PendingSend.taken := by
-        rw [canonical i, pendingHead, List.map_cons] at first
-        exact (List.cons.inj first).2.symm
-      have reordered : (removed.pre ++ removed.post).Perm after.udp.sending := by
-        apply (List.perm_cons ⟨removed.req, removed.rep, removed.ended⟩).1
-        have actual := List.perm_middle (a := ⟨removed.req, removed.rep, removed.ended⟩)
-          (l₁ := removed.pre) (l₂ := removed.post)
-        have selected := List.perm_middle (a := packet.taken)
-          (l₁ := (earlier.map Prod.snd).map PendingSend.taken)
-          (l₂ := (later.map Prod.snd).map PendingSend.taken)
-        rw [← readback.split] at actual
-        rw [← firstPair] at selected
-        have current : q.udp.sending =
-            (earlier.map Prod.snd).map PendingSend.taken ++
-              ⟨removed.req, removed.rep, removed.ended⟩ :: (later.map Prod.snd).map PendingSend.taken := by
-          rw [← related.agrees, pending, List.map_append, List.map_cons, firstPair]
-        rw [← current] at selected
-        simpa only [after, tagged', List.map_append] using actual.symm.trans selected
-      let newSocket : Socket M P := { sock with tx := queue, wait_v6 := .None }
-      let written := rows.law.write s.rows i sock back access.row_mut newSocket
-      have fifo (j : Usize) (new : Socket M P) (within : j.val < n.val)
-          (slot : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some newSocket)) j = ok (some new)) :
-          Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-            c after.udp (ups h) j new ((pendingAtRow j tagged').map PendingSend.taken) := by
-        have queued := afterRows.1 j new within slot
-        by_cases selected : j = i
-        · subst j
-          rw [nextQueue, ite_eq_left rfl, pendingHead]
-          simpa only [↓reduceIte, fifoTail, List.drop_succ_cons, List.drop_zero] using
-            row_congr (q' := after.udp) queued rfl rfl
-        · have distinct : j.val ≠ i.val := fun eq => selected (UScalar.eq_of_val_eq eq)
-          rw [nextQueue, ite_eq_right selected, ← canonical]
-          simpa only [distinct, ↓reduceIte] using row_congr (q' := after.udp) queued rfl rfl
-      exact ⟨[.refill], after, tagged',
-        related.remove_head split noEarlier written.rows rfl trace kept
-          (sim_sending_perm readback.sim reordered) rfl rfl fifo, Or.inr rfl⟩
+    have kept := extend_kept related.kept (es := [.refill]) (xs := []) ⟨after, trace⟩ rfl rfl .nil .nil
+    rw [List.append_nil] at kept
+    exact ⟨next, [.refill], after, earlier ++ later, run, finish _ h (fun _ => rfl) trace kept, .inr rfl,
+      fun free => by rw [owed] at free; cases free⟩
 
 /-- Apply the failure callback, taking a report debt only when the
 existing send-result slot is free. -/
@@ -210,6 +104,8 @@ theorem ResolutionCallRel.failed {X M P R AD : Type}
     {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}
     (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (now : U64) (token : U128) :
     ∃ next after tagged' es,
@@ -218,23 +114,10 @@ theorem ResolutionCallRel.failed {X M P R AD : Type}
         (l ++ ResolutionEvent.notice (.failed token.val) :: es) (h ++ [.failed token.val]) after tagged' ∧
       (es = [] ∨ es = [.refill]) ∧
       (next.send_error = none → ∀ packet ∈ after.pending, packet.resolution.isFailed = false) := by
-  obtain ⟨marked, afterMark, tags, run, mark⟩ := related.mark_failure rows now token
-  cases slot : marked.send_error with
-  | some reason =>
-    have scanned : Udp.queue_failed_v6 mem marked = ok marked :=
-      queue_failed_v6_full mem slot
-    refine ⟨marked, afterMark, tags, [], run.trans scanned, mark, Or.inl rfl, ?_⟩
-    intro empty
-    rw [slot] at empty
-    cases empty
-  | none =>
-    have empty : afterMark.udp.errors = [] := by rw [mark.sim.errs, slot]
-    obtain ⟨next, scan⟩ := queue_failed_resolution_returns mem rows mark.sim
-    obtain ⟨es, after, remaining, result, events⟩ := mark.refill rows empty scan
-    refine ⟨next, after, remaining, es, run.trans scan, ?_, events, ?_⟩
-    · simpa only [List.append_assoc, List.singleton_append] using result
-    · intro emptySlot
-      exact result.no_debt mem ((queue_failed_resolution_readback mem marked next n mark.sim.count scan).2 emptySlot)
+  obtain ⟨_, _, _, run, mark⟩ := related.mark_failure metaLaw rows now token
+  obtain ⟨next, es, after, tagged', scan, result, events, clean⟩ := mark.refill metaLaw payload rows
+  exact ⟨next, after, tagged', es, run.trans scan,
+    by simpa only [List.append_assoc, List.singleton_append] using result, events, clean⟩
 
 #print axioms ResolutionCallRel.mark_failure
 #print axioms ResolutionCallRel.refill

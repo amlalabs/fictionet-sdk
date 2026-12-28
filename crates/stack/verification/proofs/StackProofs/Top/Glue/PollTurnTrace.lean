@@ -1,12 +1,10 @@
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTurn
 
-/-! # Ordered joined traces for typed TCP and UDP turns
+/-! # What a turn does at the device
 
-Lifts finite `TcpTurnRun` and `UdpTurnRun` executions to ordered per-iteration
-joined witnesses recording each `ifacePrepare`, `ifaceEmit`, `Device.transmit`,
-`Device.send`, transmitted frame slice, TX denial (both `none` and short-buffer
-denial), and retry `Control` handoff, with `changed` threaded across all exits. -/
+`FrameOp` is one frame sent or refused. `TransportRetryNetworkWrite` is what a step that answers `.Retry` writes in IP
+and Link. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack

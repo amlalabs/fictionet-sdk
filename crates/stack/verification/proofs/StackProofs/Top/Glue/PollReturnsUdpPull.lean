@@ -1,3 +1,4 @@
+import UdpLayer.Top.Returns
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollReturnsUdpPullOnce
 import StackProofs.Top.Glue.PollReturnsSteps
@@ -57,16 +58,6 @@ private theorem taken_returns (storage : StackEffect.StorageSliceVec.UdpStorageL
       obtain ⟨_, out, taken, reads, most, settled⟩ := ih _ (by rw [← rank]; exact less) rfl left.table
       exact ⟨_, out, .passed once (Bool.eq_false_iff.mpr several) moved taken, reads, Nat.le_trans most most_, settled⟩
 
-private theorem queued_sendable_returns {n : Usize} {u : UdpState} (table : TableReads (memOf udp) n u)
-    (m : fictionet_layer_udp.Meta) : ∃ b, Udp.queued_is_sendable (memOf udp) u m = ok b := by
-  obtain ⟨boot, mode, at_⟩ := table.bootstrap
-  have source : unspecified_source (memOf udp) m u.bootstrap = ok (unspecOf m.entry && acquiringOf boot) := by
-    rw [← UdpLayerMemory.with_boot (memOf udp) mode]
-    exact unspecified_source_spec (memOf udp) boot m u.bootstrap at_
-  obtain ⟨b, ready, _⟩ := sendable_spec (memOf udp) u m
-  simp only [Udp.queued_is_sendable, source, Std.bind_ok, ready]
-  split <;> exact ⟨_, rfl⟩
-
 /-- UDP's reports, taken until it answers nothing. IP's refusals are noted in the entries. -/
 theorem udp_pull_all_returns (storage : StackEffect.StorageSliceVec.UdpStorageLaws (memOf udp))
     (entries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
@@ -76,18 +67,8 @@ theorem udp_pull_all_returns (storage : StackEffect.StorageSliceVec.UdpStorageLa
       pullWork (memOf udp) n now out.udp ≤ pullWork (memOf udp) n now us.udp ∧
       (FirstsOutbound (memOf udp) out.udp → UdpSettled (memOf udp) now out.udp) := by
   obtain ⟨handed, out, taken, reads, most⟩ := taken_returns storage entries now (decide (n = 1#usize)) table
-  have run := StackEffect.udpSockets_pull_all_of_taken (table.count) (fun one => by
-    obtain ⟨found, _, acc⟩ := (udpRowsOkOfLawful storage.rows).law.agree us.udp.rows 0#usize
-    refine ⟨found, acc.row, ?_⟩
-    rintro sock rfl
-    obtain ⟨es, met, pay, view⟩ := table.views 0#usize sock (by rw [one]; decide) acc.row
-    cases es with
-    | nil =>
-      have empty : sock.tx.len = 0#usize := UScalar.eq_of_val_eq (by rw [view.len]; rfl)
-      exact ⟨none, by simp only [Queue.front, empty, ↓reduceIte], fun _ none_ => by cases none_⟩
-    | cons head rest =>
-      exact ⟨some head, front_view _ (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst _
-        (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst view, fun m _ => queued_sendable_returns table m⟩) taken
+  have run := StackEffect.udpSockets_pull_all_of_taken table.count
+    (fun one => udp_first_returns storage.rows table (by rw [one]; decide)) taken
   let ⟨reports, pulls, noted, _⟩ := pull_all_pulled run
   exact ⟨handed, out, run, ⟨reports, pulls, noted⟩, reads, most⟩
 

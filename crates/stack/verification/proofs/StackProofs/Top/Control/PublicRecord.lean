@@ -5,9 +5,8 @@ import StackProofs.Top.Glue.PollNetTraceLinkIpv6
 
 /-! # The record of IP behind any public calls
 
-`public_calls_controlled`: after any sequence of public calls from the state the constructors made, every
-event of IP's record is explained, its message goes by its own path, and what is said of an arrival holds of
-it. `PublicReached.controlled` says so of any state that public calls reach, and what IP waits for there.
+`PublicReached.controlled`: in any state that public calls reach, every event of IP's record is explained, its message
+goes by its own path, and what is said of an arrival holds of it. It says what IP waits for there, too.
 `PublicReached.ip_left`: every packet IP left alone is one the text lets it leave.
 
 Every event is covered (`CoveredEvent`): IP has an event about an IPv6 packet only on a link with an MTU of 1280

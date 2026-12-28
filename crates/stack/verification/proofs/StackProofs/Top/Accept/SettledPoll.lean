@@ -62,7 +62,7 @@ theorem settledOf_after_sending_poll {call : PublicCall p before after} {step : 
     obtain rfl := clear.mp took
     rw [← congrArg (·.ifaceState) same] at lowerRun ⊢
     exact loop_wakes_later loop answered sweep (kept.at_loop reached there ran entry loop same).1
-      (poll_before_egress_leaves_udp_out reached entry) (poll_told ran) lowerRun udpRun
+      (poll_before_egress_leaves_udp_out entry) (poll_told ran) lowerRun udpRun
   | pollEgress _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, clear, egress, answered⟩ := answered_loop_after_poll_egress run
     obtain rfl := clear.mp took

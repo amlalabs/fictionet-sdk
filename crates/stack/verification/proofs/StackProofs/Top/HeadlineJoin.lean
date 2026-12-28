@@ -224,13 +224,13 @@ theorem iface_reach_joined_real
       obtain ⟨next, run, kept⟩ := TcpLayerTop.closed_failed hTcpRows (fun _ => rfl) now token nonzero related
       exact ⟨next, run, log, kept⟩
     · intro _ _ _ _ _ now token _ _ _ related
-      exact UdpLayerTop.udp_resolution_failed udpRows now token related
+      exact UdpLayerTop.udp_resolution_failed (.of_chain hUM) (.of_chain hUP) udpRows now token related
     · intro _ _ _ _ _ _ _ _ _ _ token _ _ _ before prepare ready defer
       rw [quietRel] at before ready ⊢
       exact TcpLayerTop.closed_waiting_from_ready cfgOf secret tolPpm tcpCfg hTcpRows hTcpClock
         token before prepare ready defer
     · intro _ _ _ _ _ _ _ _ _ _ token _ receipt _ before prepare ready _
-      exact udp_waiting_on_link_ip ipMem linkTold (ipLearns ipMem) hUM hURows token receipt before prepare ready
+      exact udp_waiting_on_link_ip ipMem linkTold (ipLearns ipMem) hUM hUP hURows token receipt before prepare ready
   obtain ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, -, -, -, -, j, jp⟩ :=
     iface_reach_joined_recorded m₁ m₂ m₃ m₄ (chainInv_handsOff hand₁ hand₂)
       (fun t pr rq hd _ h => IpLayerPads.pads_nothing ipMem t pr rq hd trivial h)
@@ -432,7 +432,7 @@ theorem stack_reach_joined_real
       obtain ⟨out, run, keeps⟩ := TcpLayerTop.closed_failed hTcpRows (fun _ => rfl) now token nonzero related
       exact ⟨out, run, log, keeps⟩
     · intro _ _ _ _ _ now token _ _ _ related
-      exact UdpLayerTop.udp_resolution_failed udpRows now token related
+      exact UdpLayerTop.udp_resolution_failed (.of_chain hUM) (.of_chain hUP) udpRows now token related
   have outerResolution := JoinResolution.chainUpper
     (tells := ipTold ipMem) (learns := transportsLearn tcpMem udpMem)
     (lo₀ := linkTakes) (lo := ipTakes ipMem) (up := transportsT tcpMem udpMem)
@@ -634,13 +634,13 @@ theorem iface_reach_joined_open_api
       have nonzero := (link_ip_failed_token ipMem linkTold (ipLearns ipMem) took).2
       exact TcpLayerTopJoin.tcp_resolution_failed now token nonzero related
     · intro _ _ _ _ _ now token _ _ _ related
-      exact UdpLayerTop.udp_resolution_failed udpRows now token related
+      exact UdpLayerTop.udp_resolution_failed (.of_chain hUM) (.of_chain hUP) udpRows now token related
     · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepare ready _
       have nonzero := (link_ip_resolution_token ipMem linkTold (ipLearns ipMem) hd.requested receipt).1
       exact TcpLayerTopJoin.tcp_resolution_waiting TcpLayerTopJoin.tcp_prepare_keeps
         token nonzero before prepare ready
     · intro _ _ _ _ _ _ _ _ _ _ token _ receipt _ before prepare ready _
-      exact udp_waiting_on_link_ip ipMem linkTold (ipLearns ipMem) hUM hURows token receipt before prepare ready
+      exact udp_waiting_on_link_ip ipMem linkTold (ipLearns ipMem) hUM hUP hURows token receipt before prepare ready
   obtain ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, -, -, -, -, j, jp⟩ :=
     iface_reach_joined_recorded m₁ m₂ m₃ m₄ (chainInv_handsOff hand₁ hand₂)
       (fun t pr rq hd _ h => IpLayerPads.pads_nothing ipMem t pr rq hd trivial h)
@@ -835,7 +835,7 @@ theorem stack_reach_joined_open_api
           exact live
       exact TcpLayerTopJoin.tcp_resolution_failed now token nonzero related
     · intro _ _ _ _ _ now token _ _ _ related
-      exact UdpLayerTop.udp_resolution_failed udpRows now token related
+      exact UdpLayerTop.udp_resolution_failed (.of_chain hUM) (.of_chain hUP) udpRows now token related
   have outerResolution := JoinResolution.chainUpper
     (tells := ipTold ipMem) (learns := transportsLearn tcpMem udpMem)
     (lo₀ := linkTakes) (lo := ipTakes ipMem) (up := transportsT tcpMem udpMem)

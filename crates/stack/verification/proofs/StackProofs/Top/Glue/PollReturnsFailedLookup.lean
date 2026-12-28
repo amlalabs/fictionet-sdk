@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollReturnsUdpDrain
+import UdpLayer.Top.Returns
 import StackProofs.Top.Glue.PollReturnsSteps
 import TcpLayer.Top.Join.ResolutionSettleMeets
 import StackProofs.Top.Glue.SocketUdpDrains
@@ -34,39 +35,6 @@ theorem TcpTableLive.failed_v6 (live : TcpTableLive p m one) (now : U64) (hop : 
   obtain ⟨frame, reads⟩ := TcpLayerTop.failed_v6_frame run
   exact ⟨_, reads one.host rfl rfl, frame.symm⟩
 
-section Udp
-
-variable {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
-
-/-- UDP fails the sockets that wait for the lookup, and takes one of their datagrams back. -/
-private theorem udp_failed_reads (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {n : Usize}
-    {u : Udp UM U P Rows Addr} (table : TableReads mem n u) (now : U64) (hop : U128) :
-    ∃ next, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem u now hop = ok next ∧
-      TableReads mem n next := by
-  obtain ⟨after, read, count, run⟩ := failed_resolution_effect mem laws u now hop n table.count
-  have marked : TableReads mem n { u with rows := after } := by
-    refine ⟨count, fun i sock inside row => ?_, table.addresses, table.bootstrap⟩
-    rw [read i inside] at row
-    obtain ⟨o, old, row⟩ := Library.bind_ok_inv row
-    cases o with
-    | none => cases Library.ok_inj row
-    | some before =>
-      obtain rfl := Option.some.inj (Library.ok_inj row)
-      obtain ⟨es, met, pay, view⟩ := table.views i before inside old
-      have alike : (markResolutionFailed hop before).tx = before.tx := by
-        unfold markResolutionFailed; split <;> (try split) <;> rfl
-      exact ⟨es, met, pay, by rw [alike]; exact view⟩
-  cases owed : u.send_error with
-  | none =>
-    obtain ⟨next, queued, scanned⟩ := udp_queue_failed_scanned laws marked owed
-    exact ⟨next, run.trans queued, scanned.table⟩
-  | some _ =>
-    refine ⟨{ u with rows := after }, run.trans ?_, marked⟩
-    unfold Udp.queue_failed_v6
-    simp [owed, core.option.Option.is_some]
-
-end Udp
-
 /-- The loop follows UDP's own pulls to where they end. -/
 private theorem report_loop_of_pulls {now : U64} {u out : Udp p.UM p.U p.P p.Rows p.Addr} {reports : List Ab}
     (pulls : UdpRefusalPulls UdpMem now u reports out) : ∀ (table : p.UdpTable) (changed : Bool), table.udp = u →
@@ -92,8 +60,11 @@ private theorem report_loop_of_pulls {now : U64} {u out : Udp p.UM p.U p.P p.Row
 
 theorem failed_lookup_returns (p : PublicProfile) : FailedLookupReturns p := fun {m ss} now hop some_ tables => by
   obtain ⟨tcp, tells, live⟩ := tables.tcp.failed_v6 now hop some_
-  obtain ⟨udp, fails, reads⟩ := udp_failed_reads (udpRowsOkOfLawful p.storage.udpLayer.rows) tables.udp now hop
-  obtain ⟨_, _, pulls, after, _⟩ := udp_send_error_drain_returns (udpRowsOkOfLawful p.storage.udpLayer.rows) now reads
+  obtain ⟨udp, fails, reads⟩ := udp_failed_v6_reads p.storage.udpLayer.metas p.storage.udpLayer.payload
+    p.storage.udpLayer.rows tables.udp now hop
+  change Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+    p.udp.fictionet_layer_udpmemoryMemoryInst ss.udp.udp now hop = ok udp at fails
+  obtain ⟨_, _, pulls, after, _⟩ := udp_send_error_drain_returns p.storage.udpLayer now reads
   obtain ⟨last, loop, rfl⟩ := report_loop_of_pulls (p := p) pulls { ss.udp with udp } ss.arrived_changed rfl
   unfold sockets.upper.SocketSet.report_failed_v6
   rw [tells, Std.bind_ok, fails, Std.bind_ok, loop, Std.bind_ok]

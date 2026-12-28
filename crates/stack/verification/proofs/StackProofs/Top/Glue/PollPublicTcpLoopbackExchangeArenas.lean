@@ -116,7 +116,7 @@ private def loopbackUdpQueue :
 
 private def loopbackEmptyUdpRow :
     fictionet_layer_udp.Socket (alloc.vec.Vec fictionet_layer_udp.Meta) (alloc.vec.Vec U8) :=
-  { port := 0#u16, deferred := false, wait_v6 := .None, address := none,
+  { port := 0#u16, waiting := 0#usize, address := none,
     checked4 := .Unchecked, checked6 := .Unchecked, remote := none,
     bootstrap := .Off, rx := loopbackUdpQueue, tx := loopbackUdpQueue }
 

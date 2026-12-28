@@ -7,25 +7,13 @@ import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Time.FromMicros
 import StackProofs.Effect.Time.TotalMicros
 
-/-! # Deferred addressing staging, commit-point readback, and installed-route preservation
+/-! # Addressing staged now and committed by a poll
 
-Reuses `SameSettled`, `effectiveRouteCount`, `InstalledContextRoutes`,
-and the verified post-commit preservation theorems from
-`PollPublicRouteLifecyclePollRoutes` together with `set_addressing_routes_due_iff`
-and `stack_configure_native_readback`:
-1. `iface_set_addressing_exact`: a call of `InterfaceOf.set_addressing` leaves
-   `dev`, `sockets`, `stack`, and installed routes unchanged while staging the
-   requested `Addressing` with `changed = true`.
-2. `public_poll_deferred_commit_outcome`: every completed `InterfaceOf.poll`
-   starting from `before.changed = true` either commits the staged request at
-   `routes_due` (retaining both the commit-point `cfg` with full
-   `IpNativePostCommit` — including IPv6 address installation fields — and the
-   end-of-poll installed route state, `InstalledContextRoutes after`,
-   `after.cx = before.cx`, and `after.changed = false`), or refuses it (keeping
-   both the unchanged installed route table and the retained requested context
-   visible with `after.changed = false`).
-3. `iface_configure_accepted_readback`: direct `IpNativePostCommit` and capped
-   route readback for immediate accepted `InterfaceOf.configure` calls. -/
+1. `iface_set_addressing_exact`: `InterfaceOf.set_addressing` stages the request with `changed = true` and leaves the
+   device, the sockets, the stack and the installed routes.
+2. `DeferredPollCommitAccepted` and `DeferredPollCommitRefused`: a poll commits the staged request, or refuses it and
+   keeps the installed routes.
+3. `iface_configure_accepted_readback`: what an accepted `InterfaceOf.configure` leaves to read. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerQueue

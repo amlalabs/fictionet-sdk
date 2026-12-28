@@ -1,4 +1,4 @@
-import UdpLayer.Top.PullWork
+import UdpLayer.Top.EgressWork
 import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.PrepareUdpIp
@@ -81,7 +81,7 @@ private theorem slice_range_length (buf s : Slice U8) (a b : Usize)
 
 private theorem emit_udp_ip_work_lt
     (mem : memory.Memory UM Meta Payload UdpRows Addresses)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (storage : StackEffect.StorageSliceVec.UdpStorageLaws mem)
     {n : Usize}
     {st st' : Stack R MB}
     {u u₁ u₂ : Udp UM Meta Payload UdpRows Addresses}
@@ -114,12 +114,12 @@ private theorem emit_udp_ip_work_lt
   have hslen : s.length = hd.len.val :=
     (slice_range_length buf s plan.hdr_len plan.total back1 hord hbuf hslice).trans hlen
   obtain ⟨live₂, workLt⟩ :=
-    udp_emit_work_lt hRows live hprep hslen hudpEmit
+    udp_emit_work_lt storage.metas storage.payload storage.rows live hprep hslen hudpEmit
   exact ⟨live₂, workLt, rfl⟩
 
 private theorem emit_udp_eth_work_lt
     (mem : memory.Memory UM Meta Payload UdpRows Addresses)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (storage : StackEffect.StorageSliceVec.UdpStorageLaws mem)
     {n : Usize}
     {st st' : Stack R MB}
     {u u₁ u₂ : Udp UM Meta Payload UdpRows Addresses}
@@ -183,12 +183,12 @@ private theorem emit_udp_eth_work_lt
   have hslen : s.length = hd.len.val :=
     (slice_range_length buf s plan.hdr_len plan.total back1 hord htotalBuf hslice).trans hlen
   obtain ⟨live₂, workLt⟩ :=
-    udp_emit_work_lt hRows live hprep hslen hudpEmit
+    udp_emit_work_lt storage.metas storage.payload storage.rows live hprep hslen hudpEmit
   exact ⟨live₂, workLt, hst1Now⟩
 
 private theorem prepare_udp_unresolved_eth_work_le
     (mem : memory.Memory UM Meta Payload UdpRows Addresses)
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (storage : StackEffect.StorageSliceVec.UdpStorageLaws mem)
     {n : Usize}
     {st st' : Stack R MB}
     {u u₁ u₂ : Udp UM Meta Payload UdpRows Addresses}
@@ -208,11 +208,11 @@ private theorem prepare_udp_unresolved_eth_work_le
     cases o with
     | none =>
       obtain rfl := Library.ok_inj hwait
-      obtain ⟨live₂, workLt⟩ := udp_deferred_work_lt hRows live hnow hprep hdef
+      obtain ⟨live₂, workLt⟩ := udp_deferred_work_lt storage.rows live hnow hprep hdef
       exact ⟨live₂, workLt, hstNow⟩
     | some hop =>
       obtain ⟨live₂, workLt⟩ :=
-        udp_waiting_v6_deferred_work_lt hRows live hnow hprep hwait hdef
+        udp_waiting_v6_deferred_work_lt storage.metas storage.rows live hnow hprep hwait hdef
       exact ⟨live₂, workLt, hstNow⟩
 
 end Helpers
@@ -227,7 +227,7 @@ theorem udp_step_work_le
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (hRows : Machines.Storage.RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (storage : StackEffect.StorageSliceVec.UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     {n : Usize}
     {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
@@ -255,7 +255,7 @@ theorem udp_step_work_le
     | idle hprep =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
-      obtain ⟨live₁, workLe⟩ := udp_prepare_work_le hRows live hprep
+      obtain ⟨live₁, workLe⟩ := udp_prepare_work_le storage.rows live hprep
       exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
     | @emit _ unit ip_hdr total hprep _ hadd =>
       obtain ⟨⟨sent, st2, set2, dev2⟩, hsend, hret⟩ := Library.bind_ok_inv rest
@@ -264,7 +264,7 @@ theorem udp_step_work_le
       | refused _ =>
         simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
         obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
-        obtain ⟨live₁, workLe⟩ := udp_prepare_work_le hRows live hprep
+        obtain ⟨live₁, workLe⟩ := udp_prepare_work_le storage.rows live hprep
         exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
       | @sent _ buf _ _ _ _ hlent hemit _ =>
         simp only [↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
@@ -275,17 +275,17 @@ theorem udp_step_work_le
         have hlen : total.val - ip_hdr.len.val = unit.len.val := by omega
         have hbuf : total ≤ Slice.len buf := lent_some_ge hlent
         obtain ⟨live₃, workLt, hstNow⟩ :=
-          emit_udp_ip_work_lt mem hRows live hprep hord hlen hbuf hemit
+          emit_udp_ip_work_lt mem storage live hprep hord hlen hbuf hemit
         exact ⟨live₃, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
     | later hprep _ _ hdef =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
-      obtain ⟨live₂, workLt⟩ := udp_deferred_work_lt hRows live hnow hprep hdef
+      obtain ⟨live₂, workLt⟩ := udp_deferred_work_lt storage.rows live hnow hprep hdef
       exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
     | never hprep _ huns =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
-      obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt hRows live hprep huns
+      obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt storage.metas storage.payload storage.rows live hprep huns
       exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
@@ -295,7 +295,7 @@ theorem udp_step_work_le
     | idle hprep =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
-      obtain ⟨live₁, workLe⟩ := udp_prepare_work_le hRows live hprep
+      obtain ⟨live₁, workLe⟩ := udp_prepare_work_le storage.rows live hprep
       exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
     | @emit _ unit hdr ip1 _ link1 hdr_len total hprep _ _ hadd1 hadd2 =>
       have hval1 : hdr_len.val = fictionet_layer_link.HEADER.val + hdr.len.val :=
@@ -312,13 +312,13 @@ theorem udp_step_work_le
       | refused _ =>
         simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
         obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
-        obtain ⟨live₁, workLe⟩ := udp_prepare_work_le hRows live hprep
+        obtain ⟨live₁, workLe⟩ := udp_prepare_work_le storage.rows live hprep
         exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
       | @sent _ buf _ _ _ _ hlent hemit _ =>
         simp only [↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
         obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
         obtain ⟨live₃, workLt, hstNow⟩ :=
-          emit_udp_eth_work_lt mem hRows
+          emit_udp_eth_work_lt mem storage
             (st := { s.stack with link := link1, ip := ip1, turn := .Second }) live hprep
             hlink hord (StackEffect.Tx.le_padded ..) hlen (lent_some_ge hlent) hemit
         exact ⟨live₃, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
@@ -326,23 +326,23 @@ theorem udp_step_work_le
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
       obtain ⟨live₂, workLt, hstNow⟩ :=
-        prepare_udp_unresolved_eth_work_le mem hRows
+        prepare_udp_unresolved_eth_work_le mem storage
           (st := { s.stack with link := link1, ip := ip1, turn := .Second }) live hnow hprep hunres.run
       exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
     | refused hprep _ _ _ huns | never hprep _ huns =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
-      obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt hRows live hprep huns
+      obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt storage.metas storage.payload storage.rows live hprep huns
       exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
     | later hprep _ _ hdef =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
-      obtain ⟨live₂, workLt⟩ := udp_deferred_work_lt hRows live hnow hprep hdef
+      obtain ⟨live₂, workLt⟩ := udp_deferred_work_lt storage.rows live hnow hprep hdef
       exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
 
 /-- A step of UDP leaves it no more to do at the clock of the stack, and less when the egress goes on after it. -/
 theorem udp_step_work_falls (p : PublicProfile) : UdpStepWorkFalls p := fun early table run =>
-  (udp_step_work_le _ p.driver p.tcp p.udp p.storage.udpLayer.rows table early run).2
+  (udp_step_work_le _ p.driver p.tcp p.udp p.storage.udpLayer table early run).2
 
 end UdpSteps
 

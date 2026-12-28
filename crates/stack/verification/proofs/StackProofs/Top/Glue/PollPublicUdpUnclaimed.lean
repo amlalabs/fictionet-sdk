@@ -22,10 +22,10 @@ variable {TM UM TE UE B G C O U P Rows Addr : Type}
 theorem PublicSourceState.arrive_unclaimed {mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr} {c₀ : Cfg}
     {facts₀ : Udp.Host.Facts} {n : Usize} {s : fictionet_layer_udp.Udp UM U P Rows Addr} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
+    {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     (storage : UdpStorageLaws mem) (layerFacts : LayerFactsOf c₀ facts₀)
-    (state : PublicSourceState mem c₀ facts₀ n s l h q tagged entries lookups refusal) (now : U64) {proto : U8}
+    (state : PublicSourceState mem c₀ facts₀ n s l h q tagged entries refusal) (now : U64) {proto : U8}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (own : dg.specific ≠ .Acquiring)
     (evidence : Udp.Host.udpArrivalEvidence (.Upward (.Transport proto dg)))
     {ctx : Udp.RecvCtx} (at_ : (Udp.Host.udpArrivalOf dg).ctx {} = some ctx) {d : Udp.Delivered}

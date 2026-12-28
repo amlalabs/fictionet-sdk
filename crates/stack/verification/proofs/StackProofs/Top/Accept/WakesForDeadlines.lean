@@ -86,7 +86,7 @@ structure InTimeForModel (p : PublicProfile) (before : p.State) (m : PublicModel
     m.base.cookieKey) m.tcpLog t → Before from_ due t
   udp : ∀ i sock, UdpLayerSim.BusyRow p.udp.fictionet_layer_udpmemoryMemoryInst before.sockets.udp.udp.rows
       m.base.udpRows i sock →
-    (before.sockets.udp.udp.deferred_at = core.num.U64.MAX ∨ sock.deferred = false) → due = some from_
+    sock.waiting.val < sock.tx.len.val → due = some from_
 
 /-- Both answers at a reached state, read at the model. -/
 theorem wake_reads (reached : PublicReached p before m) (table : TcpTableReady p.tcp before.sockets.tcp)

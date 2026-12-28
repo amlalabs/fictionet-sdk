@@ -6,10 +6,7 @@ import StackProofs.Top.Glue.PollTurnDispatch
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.PrepareTcpEth
 
-/-! Core sub-bundle definitions (`TcpEgressTurnSpec`, `UdpActiveTurnHooks`,
-`TcpFirstNothingFallback`), idle `tcp_step` inversion (`tcp_step_nothing_inv`),
-and unified `TcpTurnRun` first-step plus burst-tail lifting helpers, strictly
-polymorphic over the joined call API `api`. -/
+/-! What a `tcp_step` that sent nothing did (`tcp_step_nothing_inv`), over any API of the joined layers. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackDriven.Prepare (chainPrepare)
@@ -84,8 +81,6 @@ theorem tcp_step_nothing_inv {isIp : Bool}
       obtain ⟨⟨_, _, _, _⟩, -, ran⟩ := Library.bind_ok_inv ran
       simp only [Std.uncurry_apply_pair] at ran
       split at ran <;> cases (Prod.mk.inj (Library.ok_inj ran)).1
-
-/-! ## Section 2: Clean TCP-only sub-bundle and UDP-active complement -/
 
 /-! ## Section 3: Unified quiet-pair closure and `TcpTurnRun` lifting helpers -/
 

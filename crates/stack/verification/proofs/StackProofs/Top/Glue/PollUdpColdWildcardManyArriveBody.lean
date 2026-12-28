@@ -1,5 +1,5 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyState
 import StackProofs.Top.Glue.PollUdpColdWildcardArrivalShadow
+import StackProofs.Top.Glue.PollUdpColdWildcardState
 
 /-! # Replacing everything but the send queues under any number of wildcards
 
@@ -24,25 +24,25 @@ private abbrev uRowsManyN (mem : memory.Memory UM U P Rows Addr) :=
 theorem sameSendQueues_row_before {mem : memory.Memory UM U P Rows Addr} {r r' : Rows}
     (sameTx : SameSendQueues mem r r') {i : Usize} {sk : Socket U P}
     (read : (uRowsManyN mem).row r' i = ok (some sk)) :
-    ∃ old, (uRowsManyN mem).row r i = ok (some old) ∧ old.tx = sk.tx ∧ old.wait_v6 = sk.wait_v6 := by
-  rcases sameTx i with ⟨_, none'⟩ | ⟨old, new, readOld, readNew, tx, wait⟩
+    ∃ old, (uRowsManyN mem).row r i = ok (some old) ∧ old.tx = sk.tx := by
+  rcases sameTx i with ⟨_, none'⟩ | ⟨old, new, readOld, readNew, tx⟩
   · rw [read] at none'; cases Library.ok_inj none'
   · obtain rfl := Option.some.inj (Library.ok_inj (readNew.symm.trans read))
-    exact ⟨old, readOld, tx.symm, wait.symm⟩
+    exact ⟨old, readOld, tx.symm⟩
 
 theorem sameSendQueues_row_after {mem : memory.Memory UM U P Rows Addr} {r r' : Rows}
     (sameTx : SameSendQueues mem r r') {i : Usize} {old : Socket U P}
     (read : (uRowsManyN mem).row r i = ok (some old)) :
-    ∃ sk, (uRowsManyN mem).row r' i = ok (some sk) ∧ sk.tx = old.tx ∧ sk.wait_v6 = old.wait_v6 := by
-  rcases sameTx i with ⟨none', _⟩ | ⟨old', new, readOld, readNew, tx, wait⟩
+    ∃ sk, (uRowsManyN mem).row r' i = ok (some sk) ∧ sk.tx = old.tx := by
+  rcases sameTx i with ⟨none', _⟩ | ⟨old', new, readOld, readNew, tx⟩
   · rw [read] at none'; cases Library.ok_inj none'
   · obtain rfl := Option.some.inj (Library.ok_inj (readOld.symm.trans read))
-    exact ⟨new, readNew, tx, wait⟩
+    exact ⟨new, readNew, tx⟩
 
 theorem sameSendQueues_none_before {mem : memory.Memory UM U P Rows Addr} {r r' : Rows}
     (sameTx : SameSendQueues mem r r') {i : Usize}
     (read : (uRowsManyN mem).row r' i = ok none) : (uRowsManyN mem).row r i = ok none := by
-  rcases sameTx i with ⟨none', _⟩ | ⟨_, _, _, readNew, _, _⟩
+  rcases sameTx i with ⟨none', _⟩ | ⟨_, _, _, readNew, _⟩
   · exact none'
   · rw [read] at readNew; cases Library.ok_inj readNew
 

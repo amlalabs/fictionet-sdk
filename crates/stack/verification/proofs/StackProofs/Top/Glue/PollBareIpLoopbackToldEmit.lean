@@ -80,16 +80,16 @@ theorem bare_ip_loopback_told_emit {s : iface.InterfaceOf 7172#usize standardMes
   have own : resolved m.local queued.udp.udp.source4 queued.udp.udp.source6 = ok (.V4 bareIpLoopbackOctets) := by
     rw [sent.loc]; exact bare_ip_loopback_own_resolved _ _
   have tcpIdle : OwnedTcpIdle queued.tcp.host := by rw [sent.tcp]; exact { sent.idle.tcpIdle with }
+  have lone := (owned_two_rows.2 sent.rows).only_send sent.view sent.free sent.idleB noError noDeferred
   have pull (quiet : Bool) := bare_ip_loopback_pull_phase s { set with udp_quiet := quiet } rowA rowB m met pay sent.rows
-    count sent.idleB sent.view (by simp [unspecified_source, sent.entry]) sendable noError noDeferred
+    count lone (by simp [unspecified_source, sent.entry]) sendable
     (by change queued.tcp.host.reports_owed = false; rw [sent.tcp]; exact sent.idle.tcpReports)
     tcpIdle.deferred ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
-  obtain ⟨size, sized_, prepare⟩ := bare_ip_loopback_udp_prepare queued.udp.udp rowA rowB m met pay s.stack.last_now
-    sent.rows sent.idleB sent.view noError noDeferred own sendable portA none .Want sent.entry sent.remote (by omega)
+  obtain ⟨size, sized_, prepare⟩ := bare_ip_loopback_udp_prepare s.stack.last_now lone own sendable portA none .Want sent.entry sent.remote (by omega)
   obtain ⟨total, whole, plan⟩ := bare_ip_loopback_udp_plan s.stack queued.udp.udp ip size (by omega) prepare
-  obtain ⟨next, out, sender, frame, packet, step, rows, drained, _, row, entries, generation, udp, rfl, frameSize, framing,
+  obtain ⟨next, out, sender, frame, packet, step, rows, drained, row, entries, generation, udp, rfl, frameSize, framing,
     ihl, _, _, mf, offset, proto, src, dst, payload, _, wire, _⟩ :=
-    bare_ip_loopback_udp_step_sent s set stamp rowA rowB m met pay size total ip plan sent.rows sent.view own portA
+    bare_ip_loopback_udp_step_sent s set stamp rowA rowB m met pay size total ip plan sent.rows lone own portA
       sent.entry sent.remote sized_ (by omega) whole
   have waiting := bare_ip_loopback_udp_waiting set rowA rowB sent.rows count
     (by change 0 < rowA.tx.len.val; simp [sent.view.len])

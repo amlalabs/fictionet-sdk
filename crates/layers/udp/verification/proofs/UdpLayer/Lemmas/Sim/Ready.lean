@@ -196,20 +196,28 @@ theorem bootstrap_of_bootsNow
   refine ⟨portOfSock sj, (hs.boot.ports _).2 ⟨j, sj, { lt := hat.below, row := hat.row, bound := (by rw [hp]; exact hat.port_ne), acquiring := hat.acquiring, boot := hcb }, rfl⟩, ?_⟩
   simp [portOfSock, hp, ho.entry, portOfEntry, ho.src_port]
 
-/-- The state `prepare = ok (some hd, s1)` leaves behind for `emit` or `unsent`. -/
+/-- The datagram `m` goes from `source`: from its own, or, `initializing`, from
+the unspecified address while the host acquires one and the socket bound to its
+port holds the permission. -/
+def GoesFrom (s : Udp X M P R AD) (n : Usize) (m : Meta) (source : fictionet_core.addresses.Address)
+    (initializing : Bool) : Prop :=
+  (initializing = false ∧ (∀ b, mem.BOOTSTRAP = ok b → (unspecOf m.entry && acquiringOf b) = false) ∧
+    resolved m.local s.source4 s.source6 = ok source) ∨
+  (initializing = true ∧ source = m.local ∧ bootOf m.entry = true ∧ mem.BOOTSTRAP = ok .Acquiring ∧
+    BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows n m)
+
+/-- The state `prepare = ok (some hd, s1)` leaves behind for `emit` or `unsent`:
+the chosen socket sends next the datagram that `hd` heads. -/
 def Ready
     (s : Udp X M P R AD) (n : Usize) (hd : fictionet_core.layer.Header Rd) : Prop :=
   s.send_error = none ∧
-  ∃ at' sock met pay m rest addrR initializing,
+  ∃ at' sock es met pay m addrR initializing,
     s.chosen = at' ∧ at'.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at' = ok (some sock) ∧
-    View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx (m :: rest) met pay ∧
+    View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay ∧
+    es[sock.waiting.val]? = some m ∧
     fits_family m.remote m.len s.size4_max s.size6_max = ok true ∧
     HEADER + m.len = ok hd.len ∧
     send_of addrR m.remote m.entry hd.len initializing = ok hd.requested ∧
-    hd.least = 0#usize ∧
-    ((initializing = false ∧ (∀ b, mem.BOOTSTRAP = ok b → (unspecOf m.entry && acquiringOf b) = false) ∧
-        resolved m.local s.source4 s.source6 = ok addrR) ∨
-      (initializing = true ∧ addrR = m.local ∧ bootOf m.entry = true ∧ mem.BOOTSTRAP = ok .Acquiring ∧
-        BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows n m))
+    hd.least = 0#usize ∧ GoesFrom mem s n m addrR initializing
 
 end UdpLayerSim

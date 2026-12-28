@@ -10,8 +10,8 @@ Constructs `trimmedDriver` keeping `capabilities`, `receive`, `release`, and
 `send` identical while slicing adequate transmit grants (`len ≤ buf.len`) to
 `grantUsedPrefix` and restoring the untouched tail via `grantWriteback`.
 Proves `ExactTxGrant (trimmedDriver driver) ts`, exact native simulation across
-`InterfaceOf.new`, `pollBeforeEgress`, egress, `InterfaceOf.poll`, and
-`PollSequence`, and translation back to `TxGrantTrace driver`. -/
+`InterfaceOf.new`, `tcp_step` and `udp_step`, and translation back to
+`TxGrantTrace driver`. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 

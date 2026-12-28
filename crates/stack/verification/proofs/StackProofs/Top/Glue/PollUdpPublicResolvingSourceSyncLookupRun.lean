@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupState
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressAsked
 
-/-! # The ordinary run when a report is handed up, a lookup fails, or the settings change
+/-! # The ordinary run when a lookup fails or the settings change
 
 Each lemma adds the events of one native step to the run and the public history.
 No table is used. -/
@@ -21,36 +21,6 @@ structure PublicSourceRunKept (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (l : List
 
 variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem}
 variable {q : RunWithConfig}
-
-/-- A report names no port. -/
-theorem handlePort_report (h : List PublicUdpHistoryItem) (report : Ab) (i : Usize) :
-    handlePort (publicUdpPortHistory (h ++ (pullHistoryOfReports [report]).map PublicUdpHistoryItem.layerEvent)) i =
-      handlePort (publicUdpPortHistory h) i := by
-  rw [publicUdpPortHistory_append_layer, projectUdpHistory_append, ups_append, ← publicUdpPortHistory_eq]
-  exact handlePort_append _ _ _
-
-/-- The pull hands up the report the run owed. -/
-theorem PublicSourceRunKept.deliver (old : PublicSourceRunKept c₀ facts₀ l h q) (agrees : q.res.agrees)
-    {why : fictionet_interface_datagrams.SendRefusal} (errors : q.res.udp.errors = [ipSendRefusalOf why])
-    (sent : 0 < q.res.udp.host.sent) (at_ : Usize) :
-    PublicSourceRunKept c₀ facts₀
-      (l ++ [.configured (.pull (.reportPull none)), coldWildcardDeliverEvent (ipSendRefusalOf why)])
-      (h ++ (pullHistoryOfReports [.IpResult (some at_) (.Refused why)]).map PublicUdpHistoryItem.layerEvent)
-      (coldWildcardDelivered q) := by
-  have delivered : Udp.Host.RunStep (Message := Msg) q.res.udp (.deliverError (ipSendRefusalOf why))
-      (coldWildcardDelivered q).res.udp :=
-    Udp.Host.runStep_deliverError_iff.mpr
-      { held := ⟨[], [], errors, rfl⟩, step := ⟨sent, rfl, rfl⟩, sending := rfl, ephemeral_binds := rfl }
-  have ran : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
-      (l ++ [.configured (.pull (.reportPull none)), coldWildcardDeliverEvent (ipSendRefusalOf why)])
-      (coldWildcardDelivered q) := by
-    simpa only [List.append_assoc, List.singleton_append] using Rfc.Runs.snoc (Rfc.Runs.snoc old.run
-      (show RetainedUdpEvent.step facts₀ c₀ q (.configured (.pull (.reportPull none))) q from rfl))
-      (show RetainedUdpEvent.step facts₀ c₀ q (coldWildcardDeliverEvent (ipSendRefusalOf why))
-        (coldWildcardDelivered q) from ⟨rfl, agrees, agrees, trivial, delivered, rfl⟩)
-  have reads : udpPullReading.up (.answer (.inr (.Up (.IpResult (some at_) (.Refused why)))))
-      (.inl (.result (.sendError (.passedUp (ipSendRefusalOf why))))) := by cases why <;> rfl
-  exact ⟨ran, publicUdpReading_append_layer old.kept ⟨_, ran⟩ rfl rfl (.cons reads .nil) .nil⟩
 
 /-- `packet`, whose lookup had failed, leaves the run, and its report is owed. -/
 theorem PublicSourceRunKept.refill (old : PublicSourceRunKept c₀ facts₀ l h q) (agrees : q.res.agrees)

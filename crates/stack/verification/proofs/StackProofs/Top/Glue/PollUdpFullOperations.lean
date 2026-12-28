@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.BareNetwork
 import StackProofs.Top.Glue.PollIpHeader
 import StackProofs.Top.Glue.PollUdpStepDecision
 import LinkLayer.Effect.Header
+import UdpLayer.Top.Returns
 
 /-! Exact native operation extraction for `InterfaceOf.udp_step` returning `.Full`
 on both Bare IP (`isIp = true`) and Ethernet (`isIp = false`), derived directly
@@ -41,108 +42,6 @@ private abbrev UdpFullSockets (TM UM TE UE B G C O U P Rows Addr : Type) :=
   sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 /-! ## Section 1: Pending UDP prepare framing and native denial / Link helpers -/
-
-/-- Any `some` offer from `Udp.prepare` has zero minimum frame padding, requires
-`send_error = none`, preserves every field of `Udp` except `(rows, chosen, deferred_at)`,
-leaves a pending front datagram at `u'.chosen`, and leaves `rows` untouched whenever
-`deferred_at = U64.MAX` or `tick = deferred_at`. -/
-theorem udp_prepare_some_frame
-    {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {tick : U64}
-    {unit : layer.Header (IpSend U32 Unit)}
-    (hPrep : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare u tick = ok (some unit, u')) :
-    unit.least = 0#usize ∧
-    u.send_error = none ∧
-    u' = { u with rows := u'.rows, chosen := u'.chosen, deferred_at := u'.deferred_at } ∧
-    (∃ m, fictionet_layer_udp.Udp.first udp.fictionet_layer_udpmemoryMemoryInst u' u'.chosen = ok (some m)) ∧
-    ((u.deferred_at = core.num.U64.MAX ∨ tick = u.deferred_at) →
-      u' = { u with chosen := u'.chosen }) := by
-  let U := udp.fictionet_layer_udpmemoryMemoryInst
-  change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    U u tick = ok (some unit, u') at hPrep
-  unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hPrep
-  cases hErr : u.send_error with
-  | some err =>
-    rw [hErr] at hPrep
-    cases (Library.ok_pair_inj hPrep).1
-  | none =>
-    rw [hErr] at hPrep
-    obtain ⟨⟨self1, atOpt⟩, hNext, hPrep⟩ := Library.bind_ok_inv hPrep
-    simp only [uncurry_apply_pair] at hPrep
-    have hSelf1 : self1 = { u with rows := self1.rows, deferred_at := self1.deferred_at } ∧
-        ((u.deferred_at = core.num.U64.MAX ∨ tick = u.deferred_at) → self1 = u) := by
-      by_cases hDefMax : u.deferred_at = core.num.U64.MAX
-      · simp only [hDefMax, ↓reduceIte] at hNext
-        obtain ⟨_, _, hOk⟩ := Library.bind_ok_inv hNext
-        cases (Library.ok_pair_inj hOk).1
-        exact ⟨rfl, fun _ => rfl⟩
-      · simp only [hDefMax, ↓reduceIte] at hNext
-        obtain ⟨⟨_, self2⟩, hMaybe, hOk⟩ := Library.bind_ok_inv hNext
-        simp only [uncurry_apply_pair] at hOk
-        cases (Library.ok_pair_inj hOk).1
-        unfold fictionet_layer_udp.Udp.next_sender_maybe_deferred at hMaybe
-        by_cases hEqDef : tick = u.deferred_at
-        · simp only [hEqDef, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hMaybe
-          obtain ⟨_, _, hOk2⟩ := Library.bind_ok_inv hMaybe
-          cases (Library.ok_pair_inj hOk2).2
-          exact ⟨rfl, fun _ => rfl⟩
-        · have hNeDef : (tick != u.deferred_at) = true := by simp [hEqDef]
-          simp only [hNeDef, ↓reduceIte] at hMaybe
-          obtain ⟨sClr, hClr, hMaybe⟩ := Library.bind_ok_inv hMaybe
-          obtain ⟨_, _, hOk2⟩ := Library.bind_ok_inv hMaybe
-          cases (Library.ok_pair_inj hOk2).2
-          unfold fictionet_layer_udp.Udp.clear_deferred at hClr
-          obtain ⟨_, _, hClr⟩ := Library.bind_ok_inv hClr
-          obtain ⟨_, _, hClrOk⟩ := Library.bind_ok_inv hClr
-          cases Library.ok_inj hClrOk
-          exact ⟨rfl, fun h => (h.elim hDefMax hEqDef).elim⟩
-    cases atOpt with
-    | none => cases (Library.ok_pair_inj hPrep).1
-    | some at1 =>
-      obtain ⟨oMeta, hFirst, hPrep⟩ := Library.bind_ok_inv hPrep
-      cases oMeta with
-      | none => cases (Library.ok_pair_inj hPrep).1
-      | some m =>
-        obtain ⟨bUnspec, _, hPrep⟩ := Library.bind_ok_inv hPrep
-        have hFirstChosen :
-            fictionet_layer_udp.Udp.first U { self1 with chosen := at1 } at1 = ok (some m) := by
-          unfold fictionet_layer_udp.Udp.first at hFirst ⊢
-          exact hFirst
-        cases bUnspec with
-        | true =>
-          simp only [↓reduceIte] at hPrep
-          unfold fictionet_layer_udp.Udp.prepare_unspecified at hPrep
-          obtain ⟨bSend, _, hPrep⟩ := Library.bind_ok_inv hPrep
-          cases bSend with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hPrep
-            cases (Library.ok_pair_inj hPrep).1
-          | true =>
-            simp only [↓reduceIte] at hPrep
-            obtain ⟨_, _, hPrep⟩ := Library.bind_ok_inv hPrep
-            obtain ⟨_, _, hPrep⟩ := Library.bind_ok_inv hPrep
-            obtain ⟨hU, hSt⟩ := Library.ok_pair_inj hPrep
-            cases hU; cases hSt
-            refine ⟨rfl, rfl, ?_, ⟨m, hFirstChosen⟩, fun h => ?_⟩
-            · rw [hSelf1.1]; simp only [hErr]
-            · rw [hSelf1.2 h]; simp only [hErr]
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hPrep
-          obtain ⟨bSend, _, hPrep⟩ := Library.bind_ok_inv hPrep
-          cases bSend with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hPrep
-            cases (Library.ok_pair_inj hPrep).1
-          | true =>
-            simp only [↓reduceIte] at hPrep
-            obtain ⟨_, _, hPrep⟩ := Library.bind_ok_inv hPrep
-            obtain ⟨_, _, hPrep⟩ := Library.bind_ok_inv hPrep
-            obtain ⟨_, _, hPrep⟩ := Library.bind_ok_inv hPrep
-            obtain ⟨hU, hSt⟩ := Library.ok_pair_inj hPrep
-            cases hU; cases hSt
-            refine ⟨rfl, rfl, ?_, ⟨m, hFirstChosen⟩, fun h => ?_⟩
-            · rw [hSelf1.1]; simp only [hErr]
-            · rw [hSelf1.2 h]; simp only [hErr]
 
 private theorem lent_none_extract
     {driver : device.Device D} {dev : D} {ts : time.Instant} {reqLen : Usize}
@@ -252,7 +151,7 @@ theorem udp_ip_step_full_operations
           | none =>
             simp only [ok.injEq, Prod.mk.injEq] at sendRun
             obtain ⟨-, rfl, rfl, rfl⟩ := sendRun
-            have hUdpLeast := (udp_prepare_some_frame udpOffer).1
+            have hUdpLeast := UdpLayerTop.udp_prepare_least udpOffer
             obtain ⟨hCarried, hIpHdr⟩ := StackGlue.tx_ip_header_now_inv fastHeader
             have hLeast := (ip_ready_header_state hIpHdr).2
             have hEnabled := ip_ready_next_hop_enabled hCarried hIpHdr
@@ -390,7 +289,7 @@ theorem udp_eth_step_full_operations
             | none =>
               simp only [ok.injEq, Prod.mk.injEq] at sendRun
               obtain ⟨-, rfl, rfl, rfl⟩ := sendRun
-              have hUdpLeast := (udp_prepare_some_frame udpOffer).1
+              have hUdpLeast := UdpLayerTop.udp_prepare_least udpOffer
               have hLeast := (ip_ready_header_state ipHdrRun).2
               obtain ⟨linkLen, linkLeast, hPrepHdr, hLinkHdr⟩ := LinkLayerTop.send_to_prepared sendToRun
               have hLinkFrame := LinkEffect.prepare_header_frame linkMem _ _ _ _ hPrepHdr
@@ -584,7 +483,6 @@ theorem udp_eth_step_full_network_header
 
 end UdpFullOperations
 
-#print axioms udp_prepare_some_frame
 #print axioms udp_ip_step_full_operations
 #print axioms udp_eth_step_full_operations
 #print axioms udp_step_full_operations

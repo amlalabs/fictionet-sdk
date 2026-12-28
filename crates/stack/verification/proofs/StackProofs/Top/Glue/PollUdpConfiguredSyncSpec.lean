@@ -5,9 +5,7 @@ import UdpLayer.Top.Form.PullProjection
 import UdpLayer.Top.Form.RetainedProjects
 
 /-! Over the evolving UDP configuration form (`UdpLayerTop.udpConfiguredForm`): minimal
-native-vs-RFC counterexamples, the relation whose addresses are checked or still
-to be checked (`UdpConfiguredRel`), and bidirectional `UdpReportPullRel` / `UdpSizeStateRel`
-embeddings.
+native-vs-RFC counterexamples.
 
 `FittingQueueSourcesCompatible` is what a sync asks of the queued sends.
 Not covered: the link takes 1500 octets and the host has 10.0.0.1; a socket queues 1,400

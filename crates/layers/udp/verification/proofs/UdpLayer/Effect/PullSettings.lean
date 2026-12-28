@@ -1,6 +1,7 @@
 import UdpLayer.Effect.Deferred
 import UdpLayer.Effect.Pull
-import UdpLayer.Effect.ResolutionFailure
+import UdpLayer.Lemmas.Sim.Lookup
+import UdpLayer.Top.QueueFailedV6
 import UdpLayer.Lemmas.Sim.Deferred
 
 /-! # A pull keeps the host's settings
@@ -30,43 +31,20 @@ theorem refuse_settings {s s' : Udp X M P R AD} {at_ : Usize} (run : Udp.refuse 
 
 theorem queue_failed_v6_settings {s s' : Udp X M P R AD} (run : Udp.queue_failed_v6 mem s = ok s') :
     UdpSettings s' = UdpSettings s := by
-  obtain ⟨_, effect⟩ := queue_failed_v6_run mem run
-  cases effect with
-  | unchanged => rfl
-  | queued _ _ _ _ drop => exact (refuse_settings mem drop : _)
-
-/-- A pull that hands up an owed refusal does not read the sources or the addresses: it answers the
-same whatever they are, and leaves them. -/
-theorem udp_pull_error_sources_commute {u u' : Udp X M P R AD} {v4 : U32} {v6 : U128} {addrs : AD}
-    {why : fictionet_interface_datagrams.SendRefusal} {now : U64} {p}
-    (hErr : u.send_error = some why)
-    (run : (UdpTakes mem).pull { u with source4 := v4, source6 := v6, addresses := addrs } now = ok (p, u')) :
-    ∃ uOld, (UdpTakes mem).pull u now = ok (p, uOld) ∧
-      u' = { uOld with source4 := v4, source6 := v6, addresses := addrs } ∧
-      uOld.source4 = u.source4 ∧ uOld.source6 = u.source6 ∧ uOld.addresses = u.addresses := by
-  have ran := (pull_ip_refusal_effect mem { u with source4 := v4, source6 := v6, addresses := addrs } now
-    hErr).symm.trans run
-  obtain ⟨next, refill, answer⟩ := Library.bind_ok_inv ran
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj answer)
-  obtain ⟨old, refillOld, moved⟩ :=
-    udp_queue_failed_v6_sources_commute mem (u := { u with send_error := none }) rfl refill
-  have settings := queue_failed_v6_settings mem refillOld
-  simp only [UdpSettings, Prod.mk.injEq] at settings
-  exact ⟨old, (pull_ip_refusal_effect mem u now hErr).trans (by rw [refillOld, Std.bind_ok]), moved,
-    settings.1, settings.2.1, settings.2.2.1⟩
+  obtain ⟨_, _, _, rfl⟩ := queue_failed_v6_writes mem run
+  rfl
 
 theorem failed_v6_settings {s s' : Udp X M P R AD} {now : U64} {hop : U128}
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now hop = ok s') :
     UdpSettings s' = UdpSettings s := by
-  obtain ⟨_, refill⟩ := failed_v6_run mem run
+  obtain ⟨_, _, _, refill⟩ := failed_v6_run mem run
   exact (queue_failed_v6_settings mem refill : _)
 
-/-- The choice of a sender writes neither the settings nor the owed refusal. -/
-theorem next_sender_settings {s s' : Udp X M P R AD} {now : U64} {o : Option Usize}
-    (run : Udp.next_sender_maybe_deferred mem s now = ok (o, s')) :
+/-- A deferral writes neither the settings nor the owed refusal. -/
+theorem deferred_settings {s s' : Udp X M P R AD} {now : U64}
+    (run : Udp.deferred_chosen mem s now = ok s') :
     UdpSettings s' = UdpSettings s ∧ s'.send_error = s.send_error := by
-  obtain ⟨_, _, rfl⟩ := next_sender_maybe_deferred_writes mem run
-  exact ⟨rfl, rfl⟩
+  obtain ⟨_, _, _, _, _, _, rfl⟩ | rfl := UdpEffect.deferred_chosen_run mem run <;> exact ⟨rfl, rfl⟩
 
 private theorem unsendable_settings {s s' : Udp X M P R AD} {at_ : Usize} {r}
     (run : Udp.unsendable mem s at_ = ok (r, s')) : UdpSettings s' = UdpSettings s := by
@@ -82,9 +60,8 @@ theorem pull_settings {s s' : Udp X M P R AD} {now : U64} {p} (run : (UdpTakes m
     UdpSettings s' = UdpSettings s := by
   have picked {turn : Option Usize} {s1 : Udp X M P R AD} (next : NextTurn mem s now turn s1) :
       UdpSettings s1 = UdpSettings s := by
-    cases next with
-    | all => rfl
-    | some_wait _ found => exact (next_sender_settings mem found).1
+    obtain ⟨_, _, rfl, _⟩ := retry_at_writes next.retried
+    rfl
   cases pulls_of_pull mem run with
   | owed _ refill => exact (queue_failed_v6_settings mem refill : _)
   | idle _ turn => exact picked turn

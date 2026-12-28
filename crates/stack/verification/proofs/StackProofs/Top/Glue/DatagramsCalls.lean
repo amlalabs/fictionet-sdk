@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.DatagramsWait
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
 import StackProofs.Top.Glue.PollNetTraceUdpSendWritten
-import StackProofs.Top.Glue.PollPublicPollJoinUdpReturns
+import UdpLayer.Top.Returns
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindNative
 import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
@@ -33,30 +33,15 @@ variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
 local notation "udpMem" => p.udp.fictionet_layer_udpmemoryMemoryInst
 local notation "udpRow" => p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
 
-section
-
-variable {u u' : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr} (time : u'.deferred_at = u.deferred_at)
-
-include time
-
-private theorem same_rows (rows : ∀ i, udpRow u'.rows i = udpRow u.rows i) : PutOffKept udpMem u u' :=
-  fun i new read on => ⟨time, new, (rows i).symm.trans read, .same on rfl rfl rfl⟩
-
-private theorem one_row {slot : Usize} {row next} (read : udpRow u.rows slot = ok (some row))
-    (wrote : udpRow u'.rows slot = ok (some next)) (other : ∀ i, i ≠ slot → udpRow u'.rows i = udpRow u.rows i)
-    (kept : next.deferred = true → RowPutOffKept udpMem row next) : PutOffKept udpMem u u' := by
-  intro i new there on
-  by_cases here : i = slot
-  · subst here
-    obtain rfl := Option.some.inj (Library.ok_inj (wrote.symm.trans there))
-    exact ⟨time, row, read, kept on⟩
-  · exact ⟨time, new, (other i here).symm.trans there, .same on rfl rfl rfl⟩
-
-end
+private theorem eq_ite_of {α : Type} {f g : Usize → α} {slot : Usize} {new : α} (at_ : f slot = new)
+    (others : ∀ i, i ≠ slot → f i = g i) (i : Usize) : f i = if i = slot then new else g i := by
+  split
+  · next here => exact here ▸ at_
+  · exact others i ‹_›
 
 private theorem permitted {ss next : p.Sockets} {handle answer} {n : Usize} (table : TableReads udpMem n ss.udp.udp)
     (ran : sockets.SocketSet.permit_ipv4_bootstrap p.tcp p.udp ss handle = ok (answer, next)) :
-    PutOffKept udpMem ss.udp.udp next.udp.udp := by
+    SendsKept udpMem ss.udp.udp next.udp.udp := by
   unfold sockets.SocketSet.permit_ipv4_bootstrap at ran
   obtain ⟨found, -, ran⟩ := Library.bind_ok_inv ran
   cases found with
@@ -68,53 +53,50 @@ private theorem permitted {ss next : p.Sockets} {handle answer} {n : Usize} (tab
     | Err => cases Library.ok_inj ran; exact kept
     | Ok => obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran; cases Library.ok_inj ran; exact kept
 
-private theorem bound {handle endpoint answer} {next : p.Sockets} {n : Usize} (table : TableReads udpMem n before.sockets.udp.udp)
+private theorem bound {handle endpoint answer} {next : p.Sockets}
     (ran : iface.InterfaceOf.bind_udp p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)) :
-    PutOffKept udpMem before.sockets.udp.udp next.udp.udp := by
+    SendsKept udpMem before.sockets.udp.udp next.udp.udp := by
   have laws := udpRowsOkOfLawful p.storage.udpLayer.rows
   obtain ⟨_, copied, _, copy, bind, rfl⟩ := public_bind_of_run ran
-  have checked : PutOffKept udpMem before.sockets.udp.udp copied.udp := by
+  have checked : SendsKept udpMem before.sockets.udp.udp copied.udp := by
     obtain ⟨_, _, stored, checks, rfl⟩ := copy_to_udp_iff.1 copy.2
-    have kept := fun reads => check_sources_kept (n := n) (.of_chain p.storage.udpLayer.metas) laws reads checks
-    exact .trans (.of_rows rfl rfl)
-      (kept ⟨table.count, table.views, ⟨_, p.storage.setAddresses _ _ _ stored⟩, table.bootstrap⟩)
+    have kept := check_sources_kept (.of_chain p.storage.udpLayer.metas) laws checks
+    exact .trans (.of_rows rfl rfl) kept
   cases udpSockets_checked_bind_of_run bind with
   | invalidHandle | missingRow | occupiedRow => exact checked
-  | checked _ _ _ _ _ _ _ binds => exact checked.trans (bind_at_kept (.of_chain p.storage.udpLayer.metas) laws copy.reads binds)
+  | checked _ _ _ _ _ _ _ binds => exact checked.trans (bind_at_kept (.of_chain p.storage.udpLayer.metas) laws binds)
 
 /-- **A call on the sockets** puts no datagram off. -/
 theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : call.setsStack = false)
-    (reached : PublicUdpReached p before.sockets m) : PutOffKept udpMem before.sockets.udp.udp after.sockets.udp.udp := by
+    (reached : PublicUdpReached p before.sockets m) : SendsKept udpMem before.sockets.udp.udp after.sockets.udp.udp := by
   have entries := p.storage.udpEntries
   have layer := p.storage.udpLayer
   have laws := udpRowsOkOfLawful layer.rows
   have table := reached.carrier.table
   obtain ⟨_, _, state, -⟩ := reached.aligned
   have same {next : p.UdpTable} (is_ : next.udp = before.sockets.udp.udp) :
-      PutOffKept udpMem before.sockets.udp.udp next.udp := .of_rows (by rw [is_]) (by rw [is_])
+      SendsKept udpMem before.sockets.udp.udp next.udp := .of_rows (by rw [is_]) (by rw [is_])
   have closed {next : p.UdpTable} {handle : sockets.UdpHandle} {answer} (minted : handle.tag ≠ 0#u64)
       (ran : sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, next)) :
-      PutOffKept udpMem before.sockets.udp.udp next.udp := by
+      SendsKept udpMem before.sockets.udp.udp next.udp := by
     have done := (udpSockets_close_outcome layer.rows entries table minted ran).2
     cases answer with
     | Err _ => exact same (by rw [done.2])
     | Ok _ =>
       obtain ⟨slot, _, _, row, done⟩ := done
       have time : next.udp.deferred_at = before.sockets.udp.udp.deferred_at := by rw [done.fields]
-      have others (i) (apart : i ≠ slot) := (done.rows i).trans (ite_eq_right apart)
-      have wrote := (done.rows slot).trans (ite_eq_left rfl)
       cases row with
       | none =>
-        refine same_rows time fun i => ?_
+        refine SendsKept.of_reads time fun i => ?_
         by_cases here : i = slot
-        · rw [here]; exact wrote.trans done.priorRow.symm
-        · exact others i here
+        · exact here ▸ ((done.rows slot).trans (ite_eq_left rfl)).trans done.priorRow.symm
+        · exact (done.rows i).trans (ite_eq_right here)
       | some row =>
-        refine one_row time done.priorRow wrote others fun on => ?_
-        unfold udpRowAfterClose at on ⊢
-        split at on
-        · cases on
-        · next busy => rw [ite_eq_right busy]; exact .same on rfl rfl rfl
+        refine .row time done.priorRow done.rows ?_
+        unfold udpRowAfterClose
+        split
+        · exact ⟨.of_tx rfl, fun on => absurd rfl on⟩
+        · exact .same rfl rfl
   cases call with
   | addTcp _ _ ran => exact same (congrArg _ (socketSet_add_tcp_keeps_udp ran))
   | removeTcp _ _ _ _ ran => exact same (congrArg _ (socketSet_remove_tcp_keeps_udp ran))
@@ -125,13 +107,14 @@ theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : cal
     exact same (congrArg (·.udp.udp) alone)
   | addUdp _ _ ran =>
     have added := (socketSet_add_udp_layer_frame layer.rows entries table ran).2.2.2
-    intro i new read on
-    rcases added.row i with is_ | ⟨_, -, -, cleared⟩
-    · exact ⟨by rw [added.fields], new, is_.symm.trans read, .same on rfl rfl rfl⟩
-    · obtain rfl := Option.some.inj (Library.ok_inj (cleared.symm.trans read)); cases on
+    intro i new read
+    rcases added.row i with is_ | ⟨old, was, -, cleared⟩
+    · exact ⟨new, is_.symm.trans read, .of_tx rfl, fun on => ⟨by rw [added.fields], .same on rfl rfl⟩⟩
+    · obtain rfl := Option.some.inj (Library.ok_inj (cleared.symm.trans read))
+      exact ⟨old, was, .of_tx rfl, fun on => absurd rfl on⟩
   | removeUdp _ minted _ _ ran => exact closed minted (socketSet_remove_udp_closes ran).1
   | closeUdp _ minted _ _ ran => exact closed minted ran
-  | bindUdp _ _ _ _ _ ran => exact bound state.body.reads ran
+  | bindUdp _ _ _ _ _ ran => exact bound ran
   | setUdpOptions _ _ _ _ _ ran => exact same (by rw [(udp_set_options_of_run entries ran).2])
   | takeUdpError _ _ _ _ ran => exact same (by rw [(udp_take_error_of_run entries ran).2])
   | giveUpUdpRoom _ _ _ _ ran => exact same (by rw [(udpSockets_give_up_room_call entries ran).rest])
@@ -144,41 +127,42 @@ theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : cal
     cases answer with
     | Err _ =>
       have rows := (udp_send_slice_refused_of_run layer entries ran).2.1
-      exact same_rows (by rw [rows.sameFields]) rows.rowEq
+      exact SendsKept.of_reads (by rw [rows.sameFields]) rows.rowEq
     | Ok _ =>
       obtain ⟨_, _, _, _, _, _, _, push, wrote⟩ := udpSockets_send_slice_pushed layer entries ran
-      exact one_row (by rw [wrote.fields]) wrote.read wrote.written wrote.other (push_kept (.of_chain layer.metas) (.of_chain layer.payload) · push)
+      exact .row (by rw [wrote.fields]) wrote.read (eq_ite_of wrote.written wrote.other) (push_kept (.of_chain layer.metas) (.of_chain layer.payload) push)
   | udpSendRoom _ _ _ _ answer _ written ran length =>
     have filled := (udpSockets_send_room_call layer entries ran written length).filled length
     rw [← show loanReturned answer written = udpRoomReturned answer written by cases answer <;> rfl] at filled
-    intro i new read on
+    intro i new read
     obtain ⟨slot, _, access⟩ := laws.law.agree before.sockets.udp.udp.rows i
     cases slot with
     | none => exact nomatch Library.ok_inj ((filled.none_ i access.row).symm.trans read)
     | some row =>
       obtain ⟨_, wrote, octets⟩ := filled.some_ i row access.row
       obtain rfl := Option.some.inj (Library.ok_inj (wrote.symm.trans read))
-      exact ⟨by rw [filled.fields], row, access.row, on, id, fun _ _ _ _ ⟨m, later, met, _, view, ends⟩ =>
-        have ⟨_, view, _⟩ := octets.octets _ _ _ view
-        ⟨m, later, met, _, view, ends⟩⟩
+      refine ⟨row, access.row, fun _ _ _ view => ?_, fun on => ⟨by rw [filled.fields], on, fun ⟨_, _, _, view, most, is_⟩ => ?_⟩⟩
+      all_goals obtain ⟨_, view, size, -⟩ := octets.octets _ _ _ view
+      · exact ⟨_, _, _, view, rfl, size⟩
+      · exact ⟨_, ⟨_, _, _, view, most, is_⟩, fun m here => ⟨m, here, rfl, rfl, rfl⟩⟩
   | udpSendWritten _ _ answer _ ran =>
     have done := udpSockets_send_written_call layer entries ran
     cases answer with
-    | Err _ => have rows := done.refusal_rows; exact same_rows (by rw [rows.sameFields]) rows.rowEq
+    | Err _ => have rows := done.refusal_rows; exact SendsKept.of_reads (by rw [rows.sameFields]) rows.rowEq
     | Ok _ =>
       cases done with
       | queued _ _ _ reserve _ wrote _ frame =>
-        exact one_row (by rw [frame]) wrote.read wrote.wrote wrote.other (reserve_kept (.of_chain layer.metas) (.of_chain layer.payload) · reserve)
+        exact .row (by rw [frame]) wrote.read (eq_ite_of wrote.wrote wrote.other) (reserve_kept (.of_chain layer.metas) (.of_chain layer.payload) reserve)
   | udpRecv _ _ answer _ ran =>
     have done := native_udp_recv_of_run layer (reached.carrier.rows.readable layer) ran
     cases answer with
     | Err _ =>
       cases done with
       | stale | missing => exact .of_rows rfl rfl
-      | empty _ _ access => exact .write laws.law access rfl rfl (.same · rfl rfl rfl)
+      | empty _ _ access => exact .write laws.law access rfl rfl (.same rfl rfl)
     | Ok _ =>
       obtain ⟨_, _, _, _, _, _, _, _, found, _, rfl, _⟩ := done
-      exact .write laws.law found.access rfl rfl (.same · rfl rfl rfl)
+      exact .write laws.law found.access rfl rfl (.same rfl rfl)
   | udpRecvSlice _ _ _ answer _ _ ran =>
     have done := native_udp_recv_slice_of_run layer (reached.carrier.rows.readable layer) ran
     cases answer with
@@ -186,15 +170,15 @@ theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : cal
       cases why with
       | Truncated =>
         obtain ⟨_, _, _, _, _, _, _, _, found, _, rfl⟩ := done
-        exact .write laws.law found.access rfl rfl (.same · rfl rfl rfl)
+        exact .write laws.law found.access rfl rfl (.same rfl rfl)
       | _ =>
         obtain ⟨_, done⟩ := done
         cases done <;> first
           | exact .of_rows rfl rfl
-          | exact .write laws.law (by assumption) rfl rfl (.same · rfl rfl rfl)
+          | exact .write laws.law (by assumption) rfl rfl (.same rfl rfl)
     | Ok _ =>
       obtain ⟨_, _, _, _, _, _, _, _, found, _, rfl, _⟩ := done
-      exact .write laws.law found.access rfl rfl (.same · rfl rfl rfl)
+      exact .write laws.law found.access rfl rfl (.same rfl rfl)
   | _ => first | exact .of_rows rfl rfl | cases alone
 
 /-- What holds of every datagram UDP put off does after a call on the sockets: a socket with a datagram still counts. -/
@@ -205,12 +189,12 @@ theorem EachPutOff.public_call {Q : Stack p.R p.MB → U64 → addresses.Address
   intro t
   have kept := PutOffOnly.kept (put t) (call.puts_off_none alone reached)
   refine ⟨kept.timed, fun read on => ?_⟩
-  obtain ⟨live, source, destination, tos, head, holds⟩ := kept.rows read on
-  refine ⟨live, source, destination, tos, head, fun now_ => ⟨fun zero => ?_, (holds now_).2⟩⟩
-  obtain ⟨_, _, _, _, view, -⟩ := head
+  obtain ⟨off, are, holds⟩ := kept.rows read on
+  refine ⟨off, are, fun now_ m here => ⟨fun zero => ?_, (holds now_ m here).2⟩⟩
   have table := there.carrier.table
-  exact queue_busy view (table.physically_empty_of_zero_count zero _ _
-    (udp_row_inside p.storage.udpLayer.rows table.rowCount read) read)
+  have few := kept.within read
+  rw [table.physically_empty_of_zero_count zero _ _ (udp_row_inside p.storage.udpLayer.rows table.rowCount read) read] at few
+  exact on (by scalar_tac)
 
 #print axioms PublicCall.puts_off_none
 #print axioms EachPutOff.public_call

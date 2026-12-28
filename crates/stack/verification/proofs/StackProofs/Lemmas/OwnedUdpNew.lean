@@ -22,7 +22,7 @@ def emptyQueue (config : memory.Config) : Queue (alloc.vec.Vec Meta) (alloc.vec.
 
 /-- An unbound socket on two such queues. -/
 def emptySocket (config : memory.Config) : VecUdpRow :=
-  { port := 0#u16, deferred := false, wait_v6 := .None, address := none, checked4 := .Unchecked,
+  { port := 0#u16, waiting := 0#usize, address := none, checked4 := .Unchecked,
     checked6 := .Unchecked, remote := none, bootstrap := .Off, rx := emptyQueue config, tx := emptyQueue config }
 
 /-- `usize::MAX` is odd, so an even total that fits a `usize` is below it. -/

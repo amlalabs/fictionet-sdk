@@ -24,18 +24,17 @@ variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Setting
 def DraftsHeld (state : p.State) (g : Program) (r : Records) : Prop :=
   ∀ h data to_, g.draft h = some (data, to_) → h.tag ≠ 0#u64 ∧ ∃ slot row pending written,
     UdpRoomLive p.udp state.sockets.udp h slot row pending written ∧ written.val = data ∧
-      (pending.place ≠ 0#usize → waiting r slot = [] → g.drafted h < r.ended.length)
+      (udpTxPlace (udpMemOf p.udp) row.tx pending.len ≠ ok (some pending.place) → g.drafted h < r.ended.length)
 
-/-- Where datagrams waited and none does any more, one ended. -/
-theorem waiting_ended {slot : Usize} (some_ : waiting r slot ≠ []) (none_ : waiting (r.and more) slot = []) :
+/-- Where fewer datagrams wait than did, one ended. -/
+theorem waiting_ended {slot : Usize} (fewer : (waiting (r.and more) slot).length < (waiting r slot).length) :
     r.ended.length < (r.and more).ended.length := by
   by_contra same
   have same : more.ended = [] := by simpa [Records.and] using same
-  obtain ⟨x, here⟩ := List.exists_mem_of_ne_nil _ some_
-  refine List.ne_nil_of_mem (a := x) ?_ none_
+  revert fewer
   simp only [waiting, Records.and, acceptedIn, List.filterMap_append, List.zipIdx_append, List.map_append,
-    List.filter_append, same, List.append_nil]
-  exact List.mem_append_left _ here
+    List.filter_append, same, List.append_nil, List.length_append]
+  omega
 
 /-- What the call placed no datagram for had it before. -/
 private theorem draft_was (tells : Tells o s r more g told one) {h : sockets.UdpHandle}
@@ -123,6 +122,7 @@ private theorem draft_over {h : sockets.UdpHandle} (mine : h ∈ g.udps) (ends :
 
 /-- **After every public call.** -/
 theorem DraftsHeld.step (held : DraftsHeld before g r) (reached : PublicReached p before m)
+    (recorded : RecordsOf n m r) (settled : before.sockets.udp.udp.send_error = none)
     (program : ProgramOf o s before g r) (there : PublicReached p after next)
     (unowed : after.sockets.udp.udp.send_error = none) (records : RecordsOf n next (r.and more))
     (shown : StepOf call one) (tells : Tells o s (r.and more) more g told one)
@@ -130,7 +130,7 @@ theorem DraftsHeld.step (held : DraftsHeld before g r) (reached : PublicReached 
     DraftsHeld after (told.after o s one (r.and more) more tcpNow) (r.and more) := by
   intro h data to_ some_
   change told.draft h = _ at some_
-  change _ ∧ ∃ _ _ _ _, _ ∧ _ ∧ (_ → _ → told.drafted h < _)
+  change _ ∧ ∃ _ _ _ _, _ ∧ _ ∧ (_ → told.drafted h < _)
   have storage := p.storage.udpLayer
   by_cases gives : ∃ octets, call.GivesRoom h octets
   · obtain ⟨written, gives⟩ := gives
@@ -146,14 +146,7 @@ theorem DraftsHeld.step (held : DraftsHeld before g r) (reached : PublicReached 
         (.splitSend (.room _ len to_ (.Ok lent) back _ ran length rfl rfl))
         (fun i row read => (udpQueuesRead_of_source_history storage reached.udp.carrier.rows i row read).2)
         ⟨rfl, rfl, _, rfl⟩
-      refine ⟨minted, slot, row, pending, _, live, some_.1, fun moved none_ => (moved ?_).elim⟩
-      obtain ⟨_, _, _, view⟩ :=
-        (udpQueuesRead_of_source_history storage there.udp.carrier.rows slot row live.stands.read).2
-      have empty := waiting_length there records unowed live.stands.read view
-      rw [none_] at empty
-      have again := UdpTxAged.place (.refl _) view place
-      rw [ite_eq_left (UScalar.eq_of_val_eq (by simpa using empty))] at again
-      exact Option.some.inj (Library.ok_inj (place.symm.trans again))
+      exact ⟨minted, slot, row, pending, _, live, some_.1, fun moved => (moved place).elim⟩
     | _ => exact gives.elim
   · have no : ∀ len to_ octets, one.call ≠ .udpRoom h len to_ (.Ok octets) := by
       rw [shown.said]
@@ -163,17 +156,25 @@ theorem DraftsHeld.step (held : DraftsHeld before g r) (reached : PublicReached 
       | _ => cases is
     obtain ⟨was, drafted⟩ := draft_was tells some_ no
     obtain ⟨minted, slot, row, pending, written, live, octets, since⟩ := held h data to_ was
-    obtain ⟨stays, over⟩ := (reached.udp_effect call).room reached.udp.carrier.table minted live
+    obtain ⟨stays, over⟩ := (reached.udp_effect call).room storage reached.udp.carrier.table minted live
     obtain ⟨entry, ⟨_, row_, ⟨_, read, here⟩, tag⟩, -⟩ := live.stands.entry
     have mine := (program.udps h).mpr ⟨entry, minted, ⟨_, read, by rw [← row_]; exact here⟩, tag⟩
     have ends : ¬ call.EndsRoom h := fun ends =>
       nomatch some_.symm.trans (draft_over mine ends (over ends) shown tells placed)
-    obtain ⟨next, -, live⟩ := stays ends gives
-    refine ⟨minted, slot, next, pending, written, live, octets, fun moved none_ => ?_⟩
+    obtain ⟨next, aged, stands⟩ := stays ends gives
+    have reads := (udpQueuesRead_of_source_history storage reached.udp.carrier.rows slot row live.stands.read).2
+    refine ⟨minted, slot, next, pending, written, stands, octets, fun moved => ?_⟩
     rw [drafted]
-    by_cases empty : waiting r slot = []
-    · exact (since moved empty).trans_le (by simp [Records.and])
-    · exact (program.drafted h).trans_lt (waiting_ended empty none_)
+    by_cases same : next.tx.len = row.tx.len
+    · have place := aged.tx.place (.of_chain storage.metas) (.of_chain storage.payload) same reads pending.len
+      exact (since fun is => moved (place.trans is)).trans_le (by simp [Records.and])
+    · obtain ⟨_, _, _, view⟩ := reads
+      obtain ⟨_, _, _, view'⟩ :=
+        (udpQueuesRead_of_source_history storage there.udp.carrier.rows slot next stands.stands.read).2
+      refine (program.drafted h).trans_lt (waiting_ended (slot := slot) ?_)
+      rw [← waiting_length there records unowed stands.stands.read view',
+        ← waiting_length reached recorded settled live.stands.read view]
+      exact lt_of_le_of_ne aged.tx.fewer (same ∘ UScalar.eq_of_val_eq)
 
 #print axioms DraftsHeld.step
 

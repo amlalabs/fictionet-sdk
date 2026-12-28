@@ -4,10 +4,7 @@ import StackProofs.Top.Glue.PollUdpTurn
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareUdpEth
 
-/-! UDP primary-leg `Nothing` inversion, unconditional idempotence of idle
-`Udp.prepare`, turn-level UDP-to-TCP fallback decomposition, and the unified
-`TcpFallbackPrep` preparation bundle covering all four cursor × UDP paths
-(`exact` / `afterLowerIdle` × skipped UDP / actual idle `udp_turn`). -/
+/-! What a `udp_step` that found nothing to send did (`udp_step_nothing_inv`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_datagrams (IpSend)
@@ -27,9 +24,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 
-/-! ## Section 1: Unconditional idempotence of idle `Udp.prepare` -/
-
-/-! ## Section 2: UDP primary-leg `Nothing` inversion and turn fallback -/
+/-! ## A UDP step that found nothing -/
 
 private theorem prepare_udp_ip_none_inv {s s1 : Stack R MB}
     {u u1 : fictionet_layer_udp.Udp UM U P Rows Addr}
@@ -84,7 +79,5 @@ theorem udp_step_nothing_inv {isIp : Bool}
     | Emit plan =>
       obtain ⟨⟨b, _, _, _⟩, _, hRest⟩ := Library.bind_ok_inv hRest
       cases b <;> cases (Prod.mk.inj (Library.ok_inj hRest)).1
-
-/-! ## Section 3: Unified fallback preparation (`TcpFallbackPrep`) -/
 
 end StackGlue.Poll

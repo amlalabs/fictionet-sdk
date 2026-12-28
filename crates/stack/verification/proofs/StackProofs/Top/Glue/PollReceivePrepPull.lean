@@ -5,14 +5,12 @@ import StackProofs.Top.Glue.PollRelation
 import FictionetStack.Groups.next_config_gen
 import StackProofs.Top.Glue.SocketUdpDrains
 import FictionetStack.Groups.sockets_upper_SocketSet_pull_transports
-import FictionetLayerUdp.Groups.Udp_next_sender_deferred_loop
 import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_54d542bc0ea547ed
 import StackProofs.Effect.Stack.ConfigGen
 import FictionetStack.Groups.Stack_poll_maintenance_now
 import FictionetStack.Groups.Stack_sync6
 import FictionetStack.Groups.iface_InterfaceOf_pull_phase
 import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_pull
-import FictionetLayerUdp.Groups.Udp_next_sender_maybe_deferred
 
 /-! Pull preparation, UDP quiet-check semantics, send-error drain traces, and
 maintenance ordering for the typed poll. -/
@@ -210,38 +208,6 @@ theorem udp_waiting_false_iff
         simp [hEq]
 
 end UdpQuiet
-
-section SendErrorDrain
-
-variable {UM UE Meta Payload UdpRows Addresses : Type}
-
-/-- UDP's own pulls, from a state that owes a SEND error until none is owed: what
-`report_failed_v6` does to the UDP state. -/
-inductive UdpSendErrorDrain
-    (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses) (now : U64) :
-    fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses →
-    fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses → Prop where
-  | done {u : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses}
-      (noneErr : u.send_error = none) :
-      UdpSendErrorDrain mem now u u
-  | step {u mid out : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses}
-      {why : fictionet_interface_datagrams.SendRefusal} {p : layer.Pulled UdpLayerSim.Ab}
-      (someErr : u.send_error = some why)
-      (pull : (fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
-        mem).pull u now = ok (p, mid))
-      (rest : UdpSendErrorDrain mem now mid out) :
-      UdpSendErrorDrain mem now u out
-
-/-- The drain, without its reports. -/
-theorem _root_.StackGlue.UdpRefusalPulls.toDrain
-    {mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses} {now : U64}
-    {u out : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {reports : List UdpLayerSim.Ab}
-    (run : UdpRefusalPulls mem now u reports out) : UdpSendErrorDrain mem now u out := by
-  induction run with
-  | done noErr => exact .done noErr
-  | step someErr pull _ ih => exact .step someErr pull ih
-
-end SendErrorDrain
 
 section PullPhase
 

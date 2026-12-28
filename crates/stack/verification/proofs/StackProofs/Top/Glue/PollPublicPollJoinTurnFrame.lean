@@ -14,6 +14,7 @@ import StackProofs.Top.Glue.PollTcpFallbackPrep
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage
 open StackDriven.Prepare (ipLayer)
+open UdpLayerTop
 
 set_option autoImplicit false
 
@@ -43,7 +44,7 @@ private theorem emit_udp_ip_rows (law : RowsLawful RowsInst) {s s' : Stack R MB}
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run; simp only [uncurry_apply_pair] at run
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
-    exact udp_emit_txMonotone law emit
+    exact (emit_aged law emit).rows.txMonotone law
   · cases Library.ok_inj run; exact .refl _
 
 private theorem emit_udp_eth_rows (law : RowsLawful RowsInst) {s s' : Stack R MB}
@@ -64,16 +65,15 @@ private theorem emit_udp_eth_rows (law : RowsLawful RowsInst) {s s' : Stack R MB
     · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run; simp only [uncurry_apply_pair] at run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
-      exact udp_emit_txMonotone law emit
+      exact (emit_aged law emit).rows.txMonotone law
     · cases Library.ok_inj run
-      exact udp_emit_txMonotone law emit
+      exact (emit_aged law emit).rows.txMonotone law
   · cases Library.ok_inj run; exact .refl _
 
 /-- A UDP step writes the UDP layer alone, keeps the count of its rows, and leaves an
 empty send queue empty. -/
 theorem udp_step_rows {isIp : Bool} {went : iface.Went} {s s' : iface.InterfaceOf R MB} {now : time.Instant}
     {dev dev' : D} {set set' : Sockets} (law : RowsLawful RowsInst)
-    (readable : ∃ n, (RowsInst).count set.udp.udp.rows = ok n)
     (headerBound : isIp = false → ∀ request (header : layer.Header (fictionet_interface_packets.Frame U32)),
       (ipLayer R MB).header s.stack.ip request = ok (.Now header, s.stack.ip) → header.len.val ≤ U32.max)
     (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set')) :
@@ -82,42 +82,42 @@ theorem udp_step_rows {isIp : Bool} {went : iface.Went} {s s' : iface.InterfaceO
   cases went with
   | Nothing =>
     obtain ⟨_, _, idle, prepared, rfl⟩ := udp_step_nothing_inv step
-    exact ⟨rfl, udp_prepare_txMonotone law readable prepared⟩
+    exact ⟨rfl, (prepare_aged law prepared).1.rows.txMonotone law⟩
   | Full =>
     cases isIp with
     | true =>
       obtain ⟨_, _, _, _, _, _, _, offered, rest⟩ := udp_ip_step_full_operations driver tcp udp step
       last_fact rest
       subst rest
-      exact ⟨rfl, udp_prepare_txMonotone law readable offered⟩
+      exact ⟨rfl, (prepare_aged law offered).1.rows.txMonotone law⟩
     | false =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, offered, rest⟩ := udp_eth_step_full_operations driver tcp udp step
       last_fact rest
       subst rest
-      exact ⟨rfl, udp_prepare_txMonotone law readable offered⟩
+      exact ⟨rfl, (prepare_aged law offered).1.rows.txMonotone law⟩
   | Sent =>
     cases isIp with
     | true =>
       obtain ⟨_, _, _, _, _, _, _, offered, _, _, _, emitted, _, _, write⟩ :=
         udp_ip_step_sent_operations driver tcp udp step
-      exact ⟨write, (udp_prepare_txMonotone law readable offered).trans (emit_udp_ip_rows law emitted)⟩
+      exact ⟨write, ((prepare_aged law offered).1.rows.txMonotone law).trans (emit_udp_ip_rows law emitted)⟩
     | false =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, offered, _, _, _, _, _, emitted, _, _, write⟩ :=
         udp_eth_step_sent_operations driver tcp udp step
-      exact ⟨write, (udp_prepare_txMonotone law readable offered).trans (emit_udp_eth_rows law emitted)⟩
+      exact ⟨write, ((prepare_aged law offered).1.rows.txMonotone law).trans (emit_udp_eth_rows law emitted)⟩
   | Retry =>
     cases udp_retry_network_operations (udp_step_retry_operations isIp driver tcp udp step) .Nothing headerBound with
     | @deferred _ _ _ _ token prepared _ _ _ recorded deferred _ write
     | @putOff _ _ _ _ token prepared _ _ recorded deferred _ _ _ _ write =>
       subst write
-      have first := udp_prepare_txMonotone law readable prepared
-      refine ⟨rfl, first.trans (.trans ?_ (udp_deferred_txMonotone law deferred))⟩
+      have first := (prepare_aged law prepared).1.rows.txMonotone law
+      refine ⟨rfl, first.trans (.trans ?_ ((deferred_aged law deferred).rows.txMonotone law))⟩
       cases token with
       | none => cases Library.ok_inj recorded; exact .refl _
-      | some _ => exact udp_waiting_for_v6_txMonotone law recorded
+      | some _ => exact (waiting_for_v6_aged law recorded).rows.txMonotone law
     | refused prepared _ unsent _ _ _ write =>
       subst write
-      exact ⟨rfl, (udp_prepare_txMonotone law readable prepared).trans (udp_unsent_txMonotone (now := s.stack.last_now) law unsent)⟩
+      exact ⟨rfl, ((prepare_aged law prepared).1.rows.txMonotone law).trans ((unsent_rows_aged (now := s.stack.last_now) law unsent).txMonotone law)⟩
 
 /-- A table whose layer alone was written, each empty send queue still empty. -/
 theorem UdpSocketOccupiedTable.drained {us us' : sockets.udp.UdpSockets UM UE U P Rows Addr} {capacity : Usize}

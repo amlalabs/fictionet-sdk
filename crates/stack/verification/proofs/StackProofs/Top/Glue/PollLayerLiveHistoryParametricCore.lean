@@ -4,14 +4,7 @@ import StackProofs.Top.Glue.PollIpHeader
 import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollTransportChoice
 
-/-! API-parametric reach-to-layer-invariant extraction and transfer across
-typed poll egress receipts (`LowerCall`, `TurnStepJoinedByRows`,
-`TurnHistoryOutcome`, and `EgressCursor`).
-
-Parametric over any transport API pair `(a₃, a₄)` with `MeetsRfc`,
-`JoinLessons`, and `JoinResolution`, supporting both base
-`chainApi (pairApi a₃ a₄)` and `chainScheduleApi (networkTakes R MB) ...`, plus
-pre-commit `chain_lower_prepare_none` transfer without requiring `chainScheduleApi`. -/
+/-! Short names for the records and events of the four joined layers. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls

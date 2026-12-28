@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeEffect
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage StackEffect.StorageSliceVec
+open UdpLayerTop
 
 set_option autoImplicit false
 
@@ -34,19 +35,13 @@ def UdpPlacesKept (mem : memory.Memory UM U P Rows Addr) (before after : Queue U
 theorem UdpPlacesKept.of_meta {mem : memory.Memory UM U P Rows Addr} {q q' : Queue U P} (same : q'.meta = q.meta) :
     UdpPlacesKept mem q q' := fun metas read => ⟨metas, by rw [same]; exact read, rfl⟩
 
-theorem UdpTxAged.places {mem : memory.Memory UM U P Rows Addr} {q q' : Queue U P} (aged : UdpTxAged mem q q') :
-    UdpPlacesKept mem q q' := by
-  induction aged with
-  | refl => exact .of_meta rfl
-  | @popped mid next _ ran ih =>
-    have same : next.meta = mid.meta := by cases (UdpQueue.pop_effect _ _ _ _ _ _).1 ran <;> rfl
-    exact fun metas read => by rw [same]; exact ih metas read
-  | reread _ read ih =>
-    intro metas was
-    obtain ⟨_, was', size⟩ := ih metas was
-    obtain ⟨_, _, readOld, readNew, same, _⟩ := read.entries
-    obtain rfl := Library.ok_inj (was'.symm.trans readOld)
-    exact ⟨_, readNew, same.trans size⟩
+theorem UdpPlacesKept.of_aged {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem) {q q' : Queue U P}
+    {es : List Meta} {met : Slice Meta} {pay : Slice U8} (view : UdpQueue.View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst q es met pay) (aged : UdpTxAged mem q q') : UdpPlacesKept mem q q' := by
+  intro metas read
+  obtain rfl := Library.ok_inj (view.hmeta.symm.trans read)
+  obtain ⟨_, _, _, now, ⟨many, -⟩, -⟩ := aged.each (.of_chain storage.metas) (.of_chain storage.payload) view
+  exact ⟨_, now.hmeta, many⟩
 
 theorem UdpTxPlaces.of_rows (places : UdpTxPlaces udp n before) (rows : RowsLawful (udpRowsOf udp))
     (some_ : ∀ i row, (udpRowsOf udp).row before.udp.rows i = ok (some row) →
@@ -63,9 +58,12 @@ theorem UdpTxPlaces.of_rows (places : UdpTxPlaces udp n before) (rows : RowsLawf
     obtain ⟨metas, there, many⟩ := places _ _ was
     exact (kept metas there).imp fun _ held => ⟨held.1, held.2.trans many⟩
 
-theorem UdpTxPlaces.steady (places : UdpTxPlaces udp n before) (rows : RowsLawful (udpRowsOf udp))
-    (kept : UdpTableSteady udp before after) : UdpTxPlaces udp n after :=
-  places.of_rows rows (fun i row read => (kept.some_ i row read).imp fun _ next => ⟨next.1, next.2.tx.places⟩) kept.none_
+theorem UdpTxPlaces.steady (places : UdpTxPlaces udp n before) (storage : UdpStorageLaws (memOf udp))
+    (read : UdpQueuesRead udp before) (kept : UdpTableSteady udp before after) : UdpTxPlaces udp n after :=
+  places.of_rows storage.rows (fun i row held =>
+    let ⟨next, now, aged⟩ := kept.some_ i row held
+    let ⟨_, _, _, _, view⟩ := read i row held
+    ⟨next, now, .of_aged storage view aged.tx⟩) kept.none_
 
 theorem UdpTxPlaces.same (places : UdpTxPlaces udp n before)
     (rows : ∀ i, (udpRowsOf udp).row after.udp.rows i = (udpRowsOf udp).row before.udp.rows i) :

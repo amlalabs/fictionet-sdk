@@ -21,7 +21,7 @@ private theorem no_udp_waiting (ss : AppVecSockets) (a b : Row)
     (rows : ss.udp.udp.rows.slice.val = [a, b]) (emptyA : a.tx.len = 0#usize) (emptyB : b.tx.len = 0#usize) :
     sockets.udp.UdpSockets.waiting udpMemory ss.udp = ok false := by
   have count : sockets.udp.UdpSockets.rows udpMemory ss.udp = ok 2#usize :=
-    owned_udp_layer_two_rows ss.udp.udp a b rows
+    (owned_two_rows.mpr rows).count
   have first := owned_udp_layer_row_at ss.udp.udp 0#usize a (by rw [rows]; rfl)
   have second := owned_udp_layer_row_at ss.udp.udp 1#usize b (by rw [rows]; rfl)
   have readFirst : udpMemory.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row

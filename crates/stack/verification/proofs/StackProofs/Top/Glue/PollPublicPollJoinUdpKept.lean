@@ -1,12 +1,15 @@
 import StackProofs.Top.Glue.PollPublicPollJoinSince
 import StackProofs.Top.Glue.PollPublicPollJoinState
 import StackProofs.Top.Glue.PollPublicPollJoinTurnUnit
-import StackProofs.Top.Glue.PollNetTraceBootstrapPermissionStep
+import StackProofs.Top.Glue.PollNetTraceBootstrapHolding
+import StackProofs.Top.Glue.PollPublicPollJoinUdpPrepare
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressQuiet
+import UdpLayer.Top.RowsOk
 
 /-! # What a step keeps of UDP's history
 
 UDP goes on from a model by some history. Here something more is said of the history chosen: of
-the datagrams accepted and of the ends it added. -/
+the ends it added. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue
@@ -17,58 +20,72 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- UDP on its history since `m`, where `keep` holds of the datagrams accepted and of the ends added. -/
+/-- UDP on its history since `m`, where `keep` holds of the ends added. -/
 def UdpKept (m : PublicModel p) (u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr)
-    (h : List PublicUdpHistoryItem) (keep : List PublicUdpOrdinalEntry → List (Nat × UdpOutcome) → Prop) : Prop :=
-  ∃ next log accepted ends owing q tagged, PublicUdpAt m u h next log accepted ends owing q tagged ∧ keep accepted ends
+    (h : List PublicUdpHistoryItem) (keep : List (Nat × UdpOutcome) → Prop) : Prop :=
+  ∃ next log accepted ends owing q tagged, PublicUdpAt m u h next log accepted ends owing q tagged ∧ keep ends
 
 theorem kept_of_on {m : PublicModel p} {u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
-    {h : List PublicUdpHistoryItem} (on : PublicUdpOn m u h) : UdpKept m u h fun _ _ => True := by
+    {h : List PublicUdpHistoryItem} (on : PublicUdpOn m u h) : UdpKept m u h fun _ => True := by
   obtain ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
   exact ⟨next, log, accepted, ends, owing, q, tagged, at_, trivial⟩
 
 theorem UdpKept.imp {m : PublicModel p} {u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
-    {h : List PublicUdpHistoryItem} {keep more : List PublicUdpOrdinalEntry → List (Nat × UdpOutcome) → Prop}
-    (kept : UdpKept m u h keep) (so : ∀ a e, keep a e → more a e) : UdpKept m u h more := by
+    {h : List PublicUdpHistoryItem} {keep more : List (Nat × UdpOutcome) → Prop}
+    (kept : UdpKept m u h keep) (so : ∀ ends, keep ends → more ends) : UdpKept m u h more := by
   obtain ⟨next, log, accepted, ends, owing, q, tagged, at_, holds⟩ := kept
-  exact ⟨next, log, accepted, ends, owing, q, tagged, at_, so _ _ holds⟩
+  exact ⟨next, log, accepted, ends, owing, q, tagged, at_, so _ holds⟩
+
+/-- The state of UDP between public calls, in the form a step of a poll reads. -/
+theorem PublicReached.udpCarried {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
+    ∃ owing, UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows
+      state.sockets.udp.udp m.udp m.accepted m.ended owing := by
+  obtain ⟨owing, ledger, owes⟩ := reached.udp.ledger
+  exact ⟨owing, ledger, owes, reached.udp.carrier.rows.1, reached.udp.aligned⟩
+
+/-- A row that holds the permission after `prepare` held it before. -/
+private theorem UdpHolds.before_prepare {UM U P Rows Addr : Type} {mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
+    (storage : StackEffect.StorageSliceVec.UdpStorageLaws mem) {u ready : fictionet_layer_udp.Udp UM U P Rows Addr} {n i : Usize} {port : U16}
+    {tick : U64} {answer : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n)
+    (run : udpPrepare mem u tick = ok (answer, ready)) (holds : UdpHolds mem ready port i) : UdpHolds mem u port i := by
+  obtain ⟨row, read, port_, boot⟩ := holds
+  have laws := udpRowsOkOfLawful storage.rows
+  obtain ⟨_, after, rows⟩ := udp_prepare_kept laws count run
+  obtain ⟨none_, some_⟩ := rows i (laws.inside after read)
+  obtain ⟨o, _, was, _⟩ := storage.rows.1 u.rows i
+  cases o with
+  | none => cases Library.ok_inj ((none_ was).symm.trans read)
+  | some old =>
+    obtain ⟨_, now⟩ := some_ old was
+    obtain rfl := Option.some.inj (Library.ok_inj (now.symm.trans read))
+    exact ⟨old, was, port_, boot⟩
 
 /-- UDP after the step that sent `asked`: the history that went on has one new end, the number of that
-SEND. If it goes from 0.0.0.0, it is the one that had its permission. -/
+SEND. If it goes from 0.0.0.0, it had its permission when the step started. -/
 theorem permitted_kept {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
     {asked : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {ready sent : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr} {tick : U64}
     (run : udpPrepare p.udp.fictionet_layer_udpmemoryMemoryInst state.sockets.udp.udp tick = ok (some asked, ready))
-    (payload : asked.len.val = asked.requested.payload.val) {lent wire : Slice U8} (size : lent.length = asked.len.val)
-    (wrote : udpEmit p.udp.fictionet_layer_udpmemoryMemoryInst ready tick lent = ok (sent, wire))
-    (on : PublicUdpOn m sent [.down (.unit asked.requested wire.val)]) :
-    UdpKept m sent [.down (.unit asked.requested wire.val)] fun accepted ends =>
-      ∃ id, ends = [(id, .sent wire.val)] ∧ (asked.requested.initializing = true →
-        PublicPermittedSend p state.sockets.udp.udp sent m tick accepted asked wire.val id) := by
-  by_cases acquires : asked.requested.initializing = true
-  · obtain ⟨owing, carried⟩ := at_.udpCarried
-    obtain ⟨t, id, entry, here, is_, send, goes⟩ :=
-      carried.permission_goes_on p.storage.udpLayer run acquires payload.symm
-    obtain ⟨⟨addrs, sameIp, emitted⟩, after, log, accepted, sameRun, sameLog, quiet, crossing, read_, left, gone,
-      ledgerKept, emptyModel⟩ :=
-      goes size wrote
-    obtain ⟨q, tagged, state, aligned⟩ := left.state
-    exact ⟨after, log, accepted, [(id, .sent wire.val)], none, q, tagged,
-      ⟨⟨[], by rw [sameRun, List.append_nil], .none rfl⟩, sameLog, quiet, crossing, left.ledger, left.owes, read_, left.logged, state,
-        aligned, ledgerKept, by rw [emptyModel]; exact fun _ h => nomatch h⟩,
-      id, rfl, fun _ => ⟨ready, lent, wire, t, entry, addrs, run, here, is_, send, size, wrote, rfl, sameIp, emitted,
-        gone⟩⟩
-  · obtain ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
-    refine ⟨next, log, accepted, ends, owing, q, tagged, at_, ?_⟩
-    have read := at_.read
-    unfold UdpEndsRead at read
-    cases read with
-    | @cons e _ _ _ one rest =>
-      cases rest
-      obtain ⟨id, outcome⟩ := e
-      obtain ⟨_, _, shown⟩ := one
-      cases shown
-      exact ⟨id, rfl, fun yes => (acquires yes).elim⟩
+    {lent wire : Slice U8} (size : lent.length = asked.len.val)
+    (wrote : udpEmit p.udp.fictionet_layer_udpmemoryMemoryInst ready tick lent = ok (sent, wire)) :
+    UdpKept m sent [.down (.unit asked.requested wire.val)] fun ends =>
+      ∃ id, ends = [(id, .sent wire.val)] ∧
+        (asked.requested.initializing = true → UdpGoes p state.sockets m.accepted id) := by
+  obtain ⟨_, carried⟩ := at_.udpCarried
+  obtain ⟨_, _, st, _⟩ := carried.state
+  obtain ⟨_, _, ran, after, answered⟩ := carried.prepare p.storage.udpLayer tick
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
+  obtain ⟨_, _, id, emitted, _, ⟨next, ordinary, log, accepted, owing, grew, unset, logged, quiet, crosses, read, left,
+      kept, noCall⟩, goes⟩ :=
+    after.emit p.storage.udpLayer m.base.udpLayer.send_facts (answered _ rfl) tick size
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (emitted.symm.trans wrote)
+  obtain ⟨q, tagged, state_, aligned⟩ := left.state
+  refine ⟨next, log, accepted, _, owing, q, tagged, ⟨⟨ordinary, grew, .none unset⟩, logged, quiet,
+    crosses (l := []) (List.append_nil _) .nil, left.ledger, left.owes, read, left.logged, state_, aligned, kept, noCall⟩,
+    id, rfl, fun acquires => ?_⟩
+  obtain ⟨entry, t, there, queued, check, i, holds⟩ := goes acquires
+  exact ⟨entry, t, there, queued, check, i, holds.before_prepare p.storage.udpLayer st.body.count run⟩
 
 #print axioms permitted_kept
 

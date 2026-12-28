@@ -8,38 +8,26 @@ import UdpLayer.Step.BindAt
 import UdpLayer.Top.SocketBind
 import UdpLayer.Effect.RevokeEnded
 import UdpLayer.Step.Send
-import StackProofs.Top.Glue.PollUdpRetainedBundlePrepare
+import StackProofs.Top.Glue.PollUdpRetainedBundleSelect
+import UdpLayer.Top.NamedSource
+import UdpLayer.Top.PreparedHead
 import UdpLayer.Step.Emit
 import UdpLayer.Step.Unsent
 import UdpLayer.Step.Deferred
 import LayerDeferred
 import UdpLayer.Step.Wake
 import UdpLayer.Lemmas.NoHangs.Measure
-import UdpLayer.Lemmas.Sim.ResolutionFailure
-import StackProofs.Top.Glue.PollUdpRetainedBundleNew
 import StackProofs.Top.Glue.PollUdpSyncSettings
 import StackProofs.Top.Glue.PollEntryUdpConfiguredAdmission
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 import StackProofs.Top.Glue.PollStandardOwnedSocketConstructor
 import StackProofs.Top.Glue.PollReceivePrep
+import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_waiting_for_v6
 
-/-! # Cold builder-order initialization for `InterfaceOf`, `Tcp`, `Udp`, and `SocketSet`
+/-! # A new TCP host has no device MTU yet
 
-Matches the exact call sequence of the Net builders (`crates/net/src/iface/owned.rs::owned_on`
-and `crates/net/src/iface/arenas.rs::set_on`):
-1. `InterfaceOf.new` produces an interface with `68 ≤ device_ip_mtu ≤ 65535`,
-   `addressing = Addressing.NONE`, `changed = false`, `StackUdpSourcesValid`, and
-   `stack.config_gen` having low bit `1` and clear `AUX_GEN_BIT`.
-2. `Tcp.new` followed by optional `InstallsCookieKey` passes the TCP host directly
-   to `SocketSet.new` without any preceding `Tcp.set_device_mtu`, leaving
-   `device_mtu = 0#u32`.
-3. `Udp.new` runs with cold `HostConfig` (`source4 = 0`, `source6 = 0`,
-   `size4_max = 0`, `size6_max = 0`) and `UdpAddresses.NONE`, passing the UDP
-   state directly to `SocketSet.new`.
-4. `SocketSet.new` keeps original transport state and metadata (`config_gen = 0`, `tcp.count = 0`,
-   `udp.count = 0`), establishes both `OpenResolutionRelWithSettle` /
-   `TcpEventMtuOpenRel` at `0#u32` and `UdpConfiguredStableRel` (empty sending
-   queue), and guarantees `needs_config_sync = ok true` before the first poll. -/
+`Tcp.new` leaves `device_mtu` 0, and so does installing a cookie key. The socket set is made before the first
+`Tcp.set_device_mtu`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage

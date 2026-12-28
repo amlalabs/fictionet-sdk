@@ -1,3 +1,4 @@
+import UdpLayer.Lemmas.Sim.Sockets
 import UdpLayer.Effect.Call
 import UdpLayer.Effect.Send
 import UdpLayer.Lemmas.Sim.Answer
@@ -273,6 +274,7 @@ theorem send_sim_from_rows
                         sim := ?_ }, ⟨rfl, hsame⟩⟩ }⟩
         refine sim_frame hs [.rows] [] (by sim_same) (by sim_kept) ?_
         sim_rest
+        case waits => exact hs.waits.congr fun i sock _ read => ⟨sock, (hsame i).symm.trans read, id⟩
         case count => exact hcnt'
         case slots => exact hslots'
         case ports => exact fun p => by rw [hs.ports p]; simp [BoundAt.rows_iff hsame]
@@ -414,9 +416,10 @@ theorem send_sim_from_rows
                         above := rfl,
                         up := .cons hans .nil,
                         down := rfl,
-                        sim := ?_ }, ⟨j, s0, q', hjn, hjs0, hrow', nextRows⟩⟩ }⟩
+                        sim := ?_ }, ⟨j, s0, q', hjn, hjs0, hrow', fun _ _ fresh held => held.queued hv0 hpq fresh, nextRows⟩⟩ }⟩
         refine sim_frame hs [.rows] [.sending] (by sim_same) (by sim_kept) ?_
         sim_rest
+        case waits => exact hs.waits.replaced hjs0 hrow' id
         case count => exact by rw [show ({ s with rows := t' } : Udp X M P R AD).rows = t' from rfl, hcnt']
         case slots => exact hslots'
         case ports =>

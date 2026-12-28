@@ -21,17 +21,17 @@ theorem PublicUdpAt.silent {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pub
     {tagged : List (Usize × Udp.Host.PendingSend)}
     {events : List RetainedUdpEvent}
     (at_ : PublicUdpAt m u h next log accepted ends owing q tagged) (f : PublicSourceEntry → PublicSourceEntry)
-    (keeps : ∀ e, (f e).occ = e.occ ∧ (f e).pos = e.pos) (keepsBoot : KeepsBootstraps f)
+    (keeps : ∀ e, (f e).occ = e.occ ∧ (f e).wait = e.wait) (keepsBoot : KeepsBootstraps f)
     (crossing : PublicUdpCrossing m.udp.log.sends (log ++ added) h)
     (quiet : added.model = [] ∧ added.sends = [] ∧ added.lookups = [])
     (slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at)
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
-      m.base.udpRows u' (next.ordinary ++ events) next.log.model q' tagged (next.entries.map f) next.lookups next.refusal)
+      m.base.udpRows u' (next.ordinary ++ events) next.log.model q' tagged (next.entries.map f) next.refusal)
     (written : SizesWritten m.base.mtu.val events := by exact .none rfl) :
-    PublicUdpAt m u' h (next.next events added (next.entries.map f) next.refusal next.lookups) (log ++ added)
+    PublicUdpAt m u' h (next.next events added (next.entries.map f) next.refusal) (log ++ added)
       (accepted.map (PublicUdpOrdinalEntry.mapSource f)) ends owing q' tagged := by
   obtain ⟨model, sends, looks⟩ := quiet
-  let after := next.next events added (next.entries.map f) next.refusal next.lookups
+  let after := next.next events added (next.entries.map f) next.refusal
   have owes := at_.owing.kept slot
   exact {
     run := at_.run.more rfl written
@@ -45,14 +45,14 @@ theorem PublicUdpAt.silent {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pub
     read := at_.read.kept (more := []) (by
       rw [List.map_map, List.append_nil]; rfl)
     lookups := by
-      change PublicSourceLookupsLogged _ _ (PublicUdpLog.lookups (next.log ++ added))
+      change PublicSourceLookupsLogged _ (PublicUdpLog.lookups (next.log ++ added))
       rw [PublicUdpLog.lookups_append]; exact (at_.lookups.map f keeps).more _
     state := by
-      change PublicSourceState _ _ _ _ _ (next.ordinary ++ events) (PublicUdpLog.model (next.log ++ added)) _ _ _ _ _
+      change PublicSourceState _ _ _ _ _ (next.ordinary ++ events) (PublicUdpLog.model (next.log ++ added)) _ _ _ _
       rw [PublicUdpLog.model_append, model, List.append_nil]; exact state
-    aligned := (at_.aligned.source_frame (after := after) f keeps rfl rfl (by
+    aligned := at_.aligned.of_source_map (after := after) f rfl rfl (by
       change PublicUdpLog.sends (next.log ++ added) = _
-      rw [PublicUdpLog.sends_append, sends, List.append_nil])).1
+      rw [PublicUdpLog.sends_append, sends, List.append_nil])
     ledgerKept := at_.ledgerKept.trans (.mapSource accepted keepsBoot)
     noUdpCall := by rw [PublicUdpLog.model_append, model, List.append_nil]; exact at_.noUdpCall }
 

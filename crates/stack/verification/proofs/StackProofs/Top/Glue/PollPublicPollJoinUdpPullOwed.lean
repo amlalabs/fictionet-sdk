@@ -25,9 +25,8 @@ theorem publicSourceRecordLog_reads
     (why : fictionet_interface_datagrams.SendRefusal) (report : Ab) :
     (publicSourceRecordLog refusal why report).model =
         (publicSourceRecordItems refusal report).map PublicUdpHistoryItem.layerEvent ∧
-      (publicSourceRecordLog refusal why report).sends = [] ∧
-      (publicSourceRecordLog refusal why report).lookups = [] := by
-  rcases refusal with _ | ⟨_ | _, _⟩ <;> exact ⟨rfl, rfl, rfl⟩
+      (publicSourceRecordLog refusal why report).sends = [] := by
+  rcases refusal with _ | ⟨_ | _, _⟩ <;> exact ⟨rfl, rfl⟩
 
 /-- It passed the report, whoever owned it. -/
 theorem PublicUdpCrossing.recorded {old : List PublicUdpSend} {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
@@ -90,35 +89,30 @@ theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List 
     (owed : u.send_error = some why)
     (run : udpPull p.udp.fictionet_layer_udpmemoryMemoryInst u now = ok (a, u')) :
     PublicUdpOn m u' (h ++ pulled a) := by
-  have laws := udpRowsOkOfLawful p.storage.udpLayer.rows
   obtain ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
-  obtain ⟨rfl, owner, drops, entries', lookups', q', tagged', scan, tags, state⟩ :=
-    at_.state.pull_owed laws owed run
-  obtain ⟨id, entry, accepted₁, atId, row, aligned₁, ledger₁, boot₁⟩ := at_.reported owed owner
+  obtain ⟨rfl, owner, lost, q', tagged', scan, state⟩ := at_.state.pull_owed p.storage.udpLayer owed run
+  obtain ⟨id, entry, accepted₁, atId, row, aligned₁, ledger₁, kept₁⟩ := at_.reported owed owner
   let report : Ab := .IpResult (some u.send_error_at) (.Refused why)
-  let added : PublicUdpLog := publicSourceRecordLog next.refusal why report ++ drops.flatMap (·.leftLog)
-  let after := next.next (publicSourceRecordEvents next.refusal why ++ publicSourceRefillEvents drops) added
-    (entries'.map (·.settled)) (publicSourceRefusalAfter none drops) lookups'
-  obtain ⟨readModel, readSends, readLookups⟩ := publicSourceRecordLog_reads next.refusal why report
+  let added : PublicUdpLog := publicSourceRecordLog next.refusal why report ++ lost.log
+  let after := next.next (publicSourceRecordEvents next.refusal why ++ lost.events) added
+    (lost.entries next.entries) (lost.refusal none)
+  obtain ⟨readModel, readSends⟩ := publicSourceRecordLog_reads next.refusal why report
+  have addedSends : added.sends = [] := by
+    rw [PublicUdpLog.sends_append, readSends, lost.log_quiet.2]; rfl
+  have addedModel : added.model = (publicSourceRecordItems next.refusal report).map PublicUdpHistoryItem.layerEvent := by
+    rw [PublicUdpLog.model_append, readModel, lost.log_quiet.1, List.append_nil]
   have sends : after.log.sends = next.log.sends := by
     change PublicUdpLog.sends (next.log ++ added) = _
-    simp only [added, PublicUdpLog.sends_append, readSends, publicSourceLeftLogs_sends, List.append_nil]
-  have model : after.log.model =
-      next.log.model ++ (publicSourceRecordItems next.refusal report).map PublicUdpHistoryItem.layerEvent := by
-    change PublicUdpLog.model (next.log ++ added) = _
-    simp only [added, PublicUdpLog.model_append, publicSourceLeftLogs_model, List.append_nil, readModel]
-  obtain ⟨accepted', owing', aligned, ledger, owes, boot₂⟩ := ledger₁.scanned (u := { u with send_error := none })
-    (after := after) ⟨rfl, fun _ no => nomatch no⟩ aligned₁ at_.state.body.ordered (fun _ => rfl) scan tags
-    rfl rfl sends
-  refine ⟨after, log ++ added, accepted', ends ++ [(id, .reported why)], owing', q', tagged', {
+    rw [PublicUdpLog.sends_append, addedSends, List.append_nil]
+  obtain ⟨accepted', owing', aligned, ledger, owes, kept₂⟩ := ledger₁.scanned (u := { u with send_error := none })
+    (after := after) ⟨rfl, fun _ no => nomatch no⟩ aligned₁ at_.state.body.ordered (fun _ => rfl) scan rfl rfl sends
+  exact ⟨after, log ++ added, accepted', ends ++ [(id, .reported why)], owing', q', tagged', {
     run := at_.run.more rfl (.append (.none (by unfold publicSourceRecordEvents; split <;> rfl))
-      (.none (publicSourceRefillEvents_unset drops)))
+      (.none lost.events_unset))
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
-    quiet := by
-      simp only [added, PublicUdpLog.sends_append, at_.quiet, readSends, publicSourceLeftLogs_sends, List.append_nil]
+    quiet := by rw [PublicUdpLog.sends_append, at_.quiet, addedSends]; rfl
     crossing := by
-      have crossed := (at_.crossing.recorded next.refusal why u.send_error_at fun r is => (owner r is).2).expiredDrops
-        scan
+      have crossed := (at_.crossing.recorded next.refusal why u.send_error_at fun r is => (owner r is).2).lost lost
       rw [List.append_assoc] at crossed
       exact crossed
     ledger
@@ -129,24 +123,20 @@ theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List 
           rw [aligned.sends, sends, at_.aligned.sends, List.append_nil])
       have shown := UdpOutcome.Shown.reported (send := entry.accepted) why
       rwa [← row] at shown
-    lookups := ?_
+    lookups := by
+      change PublicSourceLookupsLogged _ (PublicUdpLog.lookups (next.log ++ added))
+      rw [PublicUdpLog.lookups_append]; exact (at_.lookups.lost lost).more _
     state := by
-      rw [model]
-      change PublicSourceState _ _ _ _ _ (next.ordinary ++ _) _ _ _ _ _ _
-      rw [← List.append_assoc]; exact state
+      change PublicSourceState _ _ _ _ _ (next.ordinary ++ _) (PublicUdpLog.model (next.log ++ added)) _ _ _ _
+      rw [PublicUdpLog.model_append, addedModel, ← List.append_assoc]; exact state
     aligned
-    ledgerKept := (at_.ledgerKept.trans boot₁).trans boot₂
+    ledgerKept := (at_.ledgerKept.trans kept₁).trans kept₂
     noUdpCall := by
-      rw [PublicUdpLog.model_append]
+      rw [PublicUdpLog.model_append, addedModel]
       refine List.forall_mem_append.mpr ⟨at_.noUdpCall, fun item hi => ?_⟩
-      simp only [added, PublicUdpLog.model_append, publicSourceLeftLogs_model, List.append_nil, readModel] at hi
       cases h : next.refusal with
       | none => rw [h] at hi; obtain rfl := List.mem_singleton.mp hi; exact udpRecord_not_user _
       | some _ => rw [h] at hi; cases hi }⟩
-  change PublicSourceLookupsLogged (entries'.map (·.settled)) lookups' (PublicUdpLog.lookups (next.log ++ added))
-  rw [PublicUdpLog.lookups_append]
-  refine PublicSourceLookupsLogged.more ?_ _
-  rw [scan.left.1, scan.left.2]; exact (at_.lookups.drops _).settled
 
 #print axioms PublicUdpAt.reported
 #print axioms PublicUdpOn.pull_owed

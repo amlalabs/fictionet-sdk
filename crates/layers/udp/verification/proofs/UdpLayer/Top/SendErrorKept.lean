@@ -1,4 +1,7 @@
-import UdpLayer.Effect.Unsendable
+import UdpLayer.Effect.Emit
+import UdpLayer.Effect.Prepare
+import UdpLayer.Effect.PullSettings
+import UdpLayer.Lemmas.Sim.Deferred
 
 /-! # Where UDP notes a SEND error, and where it lets go of it
 
@@ -17,85 +20,28 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD) {u u₁ : Udp X M 
 local macro "pop " h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h:ident)
 
-private theorem clear_deferred_shape (run : Udp.clear_deferred mem u = ok u₁) :
-    u₁ = { u with rows := u₁.rows, deferred_at := u₁.deferred_at } := by
-  unfold Udp.clear_deferred at run
-  pop run; pop run; cases Library.ok_inj run; rfl
-
-private theorem next_sender_keeps {index : Option Usize}
-    (run : Udp.next_sender_maybe_deferred mem u now = ok (index, u₁)) : u₁.send_error = u.send_error := by
-  unfold Udp.next_sender_maybe_deferred at run
-  split at run
-  · obtain ⟨_, cleared, run⟩ := Library.bind_ok_inv run
-    pop run; cases (Library.ok_pair_inj run).2
-    rw [clear_deferred_shape mem cleared]
-  · pop run; cases (Library.ok_pair_inj run).2; rfl
-
-private theorem deferred_chosen_keeps (run : Udp.deferred_chosen mem u now = ok u₁) :
-    u₁.send_error = u.send_error := by
-  unfold Udp.deferred_chosen at run
-  pop run; split at run
-  · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run; simp only [Std.uncurry_apply_pair] at run
-    split at run <;> (cases Library.ok_inj run; rfl)
-  · cases Library.ok_inj run; rfl
-
 theorem prepare_keeps_send_error {offer : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem u now = ok (offer, u₁)) :
     u₁.send_error = u.send_error := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at run
-  cases noted : u.send_error with
-  | some _ => simp only [noted] at run; cases (Library.ok_pair_inj run).2; rfl
-  | none =>
-    simp only [noted] at run
-    obtain ⟨⟨mid, index⟩, select, run⟩ := Library.bind_ok_inv run
-    simp only [Std.uncurry_apply_pair] at run
-    have first : mid.send_error = none := by
-      rw [← noted]
-      split at select
-      · pop select; cases (Library.ok_pair_inj select).1; rfl
-      · obtain ⟨⟨_, _⟩, next, select⟩ := Library.bind_ok_inv select
-        simp only [Std.uncurry_apply_pair] at select
-        cases (Library.ok_pair_inj select).1
-        exact next_sender_keeps mem next
-    cases index with
-    | none => cases (Library.ok_pair_inj run).2; exact first
-    | some _ =>
-      obtain ⟨head, _, run⟩ := Library.bind_ok_inv run
-      cases head with
-      | none => cases (Library.ok_pair_inj run).2; exact first
-      | some _ =>
-        pop run; split at run
-        · unfold Udp.prepare_unspecified at run
-          pop run; split at run
-          · pop run; pop run; cases (Library.ok_pair_inj run).2; exact first
-          · cases (Library.ok_pair_inj run).2; exact first
-        · pop run; split at run
-          · pop run; pop run; pop run; cases (Library.ok_pair_inj run).2; exact first
-          · cases (Library.ok_pair_inj run).2; exact first
+  have retried {turn : Option Usize} {s1 : Udp X M P R AD} (next : UdpLayerSim.NextTurn mem u now turn s1) :
+      s1.send_error = u.send_error := by
+    obtain ⟨_, _, rfl, _⟩ := UdpLayerSim.retry_at_writes next.retried
+    rfl
+  cases UdpLayerSim.prepares_of_prepare mem run with
+  | owed => rfl
+  | idle _ turn | empty _ turn | unfit _ turn | ready _ turn => exact (retried turn :)
 
 theorem emit_keeps_send_error {buf out : Slice U8}
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem u now buf = ok (u₁, out)) :
     u₁.send_error = u.send_error := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit at run
-  pop run; obtain ⟨⟨row, _⟩, _, run⟩ := Library.bind_ok_inv run; simp only [Std.uncurry_apply_pair] at run
-  cases row with
-  | none => cases (Library.ok_pair_inj run).1; rfl
-  | some _ =>
-    obtain ⟨head, _, run⟩ := Library.bind_ok_inv run
-    cases head with
-    | none => cases (Library.ok_pair_inj run).1; rfl
-    | some _ =>
-      pop run; split at run
-      · cases (Library.ok_pair_inj run).1; rfl
-      · pop run; pop run; pop run
-        obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run; simp only [Std.uncurry_apply_pair] at run
-        pop run; pop run; pop run; cases (Library.ok_pair_inj run).1; rfl
+  obtain ⟨_, _, rfl, _, _⟩ := UdpLayerSim.emit_run mem run
+  rfl
 
 theorem deferred_keeps_send_error
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem u now = ok u₁) :
     u₁.send_error = u.send_error := by
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred at run
-  exact deferred_chosen_keeps mem run
+  exact (UdpLayerSim.deferred_settings mem run).2
 
 theorem waiting_for_v6_keeps_send_error {hop : U128}
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem u hop = ok u₁) :
@@ -104,7 +50,7 @@ theorem waiting_for_v6_keeps_send_error {hop : U128}
   obtain ⟨⟨row, _⟩, _, run⟩ := Library.bind_ok_inv run; simp only [Std.uncurry_apply_pair] at run
   cases row with
   | none => dsimp only at run; cases Library.ok_inj run; rfl
-  | some _ => dsimp only at run; split at run <;> (cases Library.ok_inj run; rfl)
+  | some _ => pop run; cases Library.ok_inj run; rfl
 
 /-- Unblocking UDP changes only its rows and deferral time. -/
 theorem unblocked_shape
@@ -112,7 +58,8 @@ theorem unblocked_shape
     u₁ = { u with rows := u₁.rows, deferred_at := u₁.deferred_at } := by
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at run
   split at run
-  · exact clear_deferred_shape mem run
+  · obtain ⟨_, rfl⟩ := UdpLayerSim.clear_deferred_writes run
+    rfl
   · cases Library.ok_inj run; rfl
 
 theorem unblocked_keeps_send_error

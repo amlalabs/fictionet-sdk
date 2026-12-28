@@ -143,16 +143,16 @@ def UdpTxReads (mem : memory.Memory UM U P Rows Addr) (c : Cfg) (n : Usize) (r :
     ∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay ∧ c.cap ≤ pay.length
 
-/-- Clearing every send queue leaves a table that agrees everywhere else. -/
+/-- Clearing every send queue, with none left to wait, leaves a table that agrees everywhere else. -/
 theorem exists_clearedTxRows {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {n : Usize} {r : Rows}
     (rows : RowsOk (uRowsNt mem)) (count : (uRowsNt mem).count r = ok n) (reads : UdpTxReads mem c n r) :
     ∃ r0, SameNonTxRows mem n r r0 ∧
       ∀ i sock, i.val < n.val → (uRowsNt mem).row r0 i = ok (some sock) →
-        ∃ met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+        sock.waiting = 0#usize ∧ ∃ met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
           mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx [] met pay ∧ c.cap ≤ pay.length := by
   have upTo : ∀ k, k ≤ n.val → ∃ r0, SameNonTxRows mem n r r0 ∧ UdpTxReads mem c n r0 ∧
       ∀ i sock, i.val < k → (uRowsNt mem).row r0 i = ok (some sock) →
-        ∃ met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+        sock.waiting = 0#usize ∧ ∃ met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
           mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx [] met pay ∧ c.cap ≤ pay.length := by
     intro k
     induction k with
@@ -177,7 +177,7 @@ theorem exists_clearedTxRows {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {n
         have empty := (clear_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
           mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
           mem.coreconvertAsMutSelf_PayloadSliceU8Inst view).2
-        let sk' : Socket U P := { sk with tx := cleared sk.tx }
+        let sk' : Socket U P := { sk with tx := cleared sk.tx, waiting := 0#usize }
         have write := rows.law.write r0 idx sk back acc.row_mut sk'
         refine ⟨back (some sk'), ⟨count, write.count.trans agree.count2, fun i hi => ?_,
           fun i s1 s2 hi h1 h2 => ?_⟩, fun i sock hi hR => ?_, fun i sock hi hR => ?_⟩
@@ -189,7 +189,7 @@ theorem exists_clearedTxRows {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {n
           by_cases hE : i = idx
           · subst hE
             simp only [↓reduceIte, ok.injEq, Option.some.injEq] at h2; subst s2
-            exact (agree.some_eq idx s1 sk hi h1 acc.row).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            exact (agree.some_eq idx s1 sk hi h1 acc.row).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           · rw [ite_eq_right hE] at h2; exact agree.some_eq i s1 s2 hi h1 h2
         · rw [write.rows i] at hR
           by_cases hE : i = idx
@@ -201,7 +201,7 @@ theorem exists_clearedTxRows {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {n
           by_cases hE : i = idx
           · subst hE
             simp only [↓reduceIte, ok.injEq, Option.some.injEq] at hR; subst sock
-            exact ⟨met, pay, empty, cap⟩
+            exact ⟨rfl, met, pay, empty, cap⟩
           · rw [ite_eq_right hE] at hR
             exact cleared0 i sock (by by_contra h; exact hE (atIdx i hi h)) hR
   obtain ⟨r0, agree, _, all⟩ := upTo n.val (le_refl _)
@@ -221,9 +221,9 @@ theorem UdpNonTxBody.toEmptyTxSim {mem : memory.Memory UM U P Rows Addr}
     { config := b0.config, bootstrapMode := b0.bootstrapMode, ephemeral := b0.ephemeral
       count := b0.count, slots := b0.slots, ports := b0.ports, nodup := b0.nodup
       apart := b0.apart, heldPorts := b0.heldPorts, errs := b0.errs, sentBound := b0.sentBound
-      far := b0.far, boot := b0.boot
+      far := b0.far, boot := b0.boot, waits := fun _ i sock hi hR => (empty i sock hi hR).1
       rows := ⟨fun _ => [], fun i sock hi hR =>
-          let ⟨met, pay, view, cap⟩ := empty i sock hi hR
+          let ⟨_, met, pay, view, cap⟩ := empty i sock hi hR
           ⟨(b0.row i sock hi hR).handle, (b0.row i sock hi hR).rx, [], met, pay, view, cap, .nil⟩,
         fun i hi hN => ⟨rfl, b0.emptyRow i hi hN⟩, by simp⟩ }⟩
 

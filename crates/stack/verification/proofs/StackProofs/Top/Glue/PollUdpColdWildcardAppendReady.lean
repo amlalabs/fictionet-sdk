@@ -1,13 +1,9 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardAppendNative
 import UdpLayer.Lemmas.Sim.Bind
 
-/-! # Ordinary ready UDP send behind a queued cold wildcard: the full state
+/-! # What the caller gives of a queued UDP datagram
 
-Carries `ColdWildcardTableState` over a successful public
-`UdpSockets.send_slice` of an ordinary ready packet. The caller gives the
-enqueue's `rfc/udp` run and history and the state that run reaches
-(`UdpReadyEnqueueReadback`); the table, queue, and tag facts come from the
-native call. -/
+`UdpReadyEnqueueReadback`: the run and the history of UDP's rules for the datagram, and the state that run reaches. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage

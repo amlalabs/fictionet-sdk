@@ -3,6 +3,7 @@ import NetProofs.Acceptance.WakeTime
 import NetProofs.Acceptance.WakeTimeStart
 import LinkLayer.Top.WakeClock
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Top.Accept.DatagramsWaitStand
 import StackProofs.Top.Glue.PollLowerCrossed
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 import StackProofs.Top.Glue.PollReturnsConfigure
@@ -119,8 +120,11 @@ private theorem at_once {wakes : Wakes} (meets : WakesMeet wakes) :
     rw [← Library.ok_inj count]
     change n.sockets.udp.udp.rows.slice.val.length = 2
     rw [rows]; rfl
-  obtain ⟨at_, rfl, value⟩ := right.udp 0#usize rowA
-    ⟨by rw [two]; decide, owned_udp_read_row n.sockets.udp 0#usize rowA (by rw [rows]; rfl), busy⟩ (.inl deferred)
+  have queued : UdpLayerSim.BusyRow Lo.udp.fictionet_layer_udpmemoryMemoryInst n.sockets.udp.udp.rows m.base.udpRows 0#usize rowA :=
+    ⟨by rw [two]; decide, owned_udp_read_row n.sockets.udp 0#usize rowA (by rw [rows]; rfl), busy⟩
+  obtain ⟨_, _, first⟩ := public_net_constructed_reached start
+  have timed := ((StackAccept.DatagramsWait.trace calls first (StackAccept.DatagramsWait.start start)).waits 0#u64).timed
+  obtain ⟨at_, rfl, value⟩ := right.udp 0#usize rowA queued (timed.may_go deferred queued)
   have zero : at_ = ⟨0#i64⟩ := by
     have none_ : readMicros n.iface.core.stack.last_now ⟨0#i64⟩ = 0 := by
       have start : n.iface.core.stack.last_now.val = 0 := clock_zero now reached.lower.timeRead

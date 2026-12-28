@@ -7,8 +7,7 @@ import UdpLayer.Top.NamedSource
 /-! # The source of a datagram on the bare-IP loopback
 
 The host has one address, so a send that names no source goes from it, wherever it goes to
-(`bare_ip_loopback_picks_own`). UDP holds that address (`bare_ip_loopback_held`), and a datagram that
-names it goes from it (`bare_ip_loopback_own_resolved`). -/
+(`bare_ip_loopback_picks_own`), and a datagram that names that address goes from it (`bare_ip_loopback_own_resolved`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec

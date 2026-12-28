@@ -6,16 +6,10 @@ import IpLayer.Top.Join.V6UpFromBelow
 import TcpLayer.Top.Join.ResolutionCallbacks
 import UdpLayer.Top.Join.ReportPullResolution
 
-/-! # Dependency packs and boundary-lesson combinators for configured poll bundles
+/-! # What the polls ask of Link and of IP at a starting state
 
-Defines the minimal per-layer dependency packs (`LinkBundlePack`,
-`LinkSilentAdvance`, `IpBundlePack`, `UdpBundlePack`) and the combined boundary
-package (`ConfiguredBoundaryPack`) used to build `ParametricJoinedBundle` at
-concrete interface and socket-set constructors, together with generic
-combinators deriving UDP `LearnsQuiet`, IP-to-transport arrival evidence
-(`HandsOff`), inner and outer `JoinResolution`, and full
-`ConfiguredBoundaryPack` from any evolving Link, IP, and UDP packs paired with
-the fixed-MTU TCP relation. -/
+`LinkBundlePack`, `LinkSilentAdvance` and `IpBundlePack`. `ip_hands_udp_evidence_of_kept`: what IP hands UDP comes with
+its evidence. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage
@@ -29,8 +23,7 @@ namespace StackGlue.Poll
 
 /-! ## Section 1: Minimal per-layer dependency packs and boundary package -/
 
-/-- Minimal Link-layer pack for building `ParametricJoinedBundle` at a starting
-Link state `link` and fixed device IP MTU `deviceMtu`. -/
+/-- What is asked of Link, in the state `link`, at the fixed device IP MTU `deviceMtu`. -/
 structure LinkBundlePack (link : StackDriven.LinkState) (deviceMtu : U32) (E₁ : Type) where
   r₁ : Rfc E₁ _root_.Link.Calls.Below _root_.Link.Calls.Up
     _root_.Link.Calls.Above _root_.Link.Calls.Down
@@ -59,8 +52,7 @@ structure LinkSilentAdvance {E₁ : Type}
   down : es.flatMap r₁.down = []
   latest : r₁.latest es = (LinkEffect.advancedLink link0 targetMs).now.val
 
-/-- Minimal IP-layer pack for building `ParametricJoinedBundle` at a starting
-IP state `ip` and fixed device IP MTU `deviceMtu`. -/
+/-- What is asked of IP, in the state `ip`, at the fixed device IP MTU `deviceMtu`. -/
 structure IpBundlePack (R MB : Usize) (ip : StackDriven.IpState R MB)
     (deviceMtu : U32) (E₂ : Type) where
   r₂ : Rfc E₂ FictionetSpec.Ip.Host.Whole.Below FictionetSpec.Ip.Host.Whole.Up

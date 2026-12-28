@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicPollJoinUdpLedger
-import StackProofs.Top.Glue.PollPublicPollJoinUdpReturns
+import UdpLayer.Top.Returns
 
 /-! # The UDP calls of a poll that pass nothing: `unblocked`, `wake` and the path lesson -/
 
@@ -18,32 +18,24 @@ local notation "udpOf" => StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpme
 /-- A change the history does not read: the same history, log, numbers and ends. -/
 theorem PublicUdpAt.framed {next log accepted ends owing q tagged}
     (at_ : PublicUdpAt m u h next log accepted ends owing q tagged)
-    (frame : UdpSourceFrame p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows u u')
-    (chosen : u'.chosen = u.chosen) : PublicUdpAt m u' h next log accepted ends owing q tagged := by
+    (frame : UdpSourceFrame p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows u u') : PublicUdpAt m u' h next log accepted ends owing q tagged := by
   have slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at := by
     rw [frame.fields]; exact ⟨rfl, rfl⟩
   exact { at_ with
     owing := ⟨by rw [slot.1]; exact at_.owing.slot, fun id owes => by rw [slot.2]; exact at_.owing.row id owes⟩
-    state := (at_.state.framed (udpRowsOkOfLawful p.storage.udpLayer.rows) frame).2 chosen }
+    state := at_.state.framed (udpRowsOkOfLawful p.storage.udpLayer.rows) frame }
 
 theorem PublicUdpOn.framed (on : PublicUdpOn m u h)
-    (frame : UdpSourceFrame p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows u u')
-    (chosen : u'.chosen = u.chosen) : PublicUdpOn m u' h :=
+    (frame : UdpSourceFrame p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows u u') : PublicUdpOn m u' h :=
   let ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
-  ⟨next, log, accepted, ends, owing, q, tagged, at_.framed frame chosen⟩
+  ⟨next, log, accepted, ends, owing, q, tagged, at_.framed frame⟩
 
 /-- UDP told that it may send: the same history, log, numbers and ends. -/
 theorem PublicUdpAt.unblocked {next log accepted ends owing q tagged}
     (at_ : PublicUdpAt m u h next log accepted ends owing q tagged) :
     ∃ u', (udpOf).LayerInst.unblocked u = ok u' ∧ PublicUdpAt m u' h next log accepted ends owing q tagged := by
-  have laws := udpRowsOkOfLawful p.storage.udpLayer.rows
-  have count := at_.state.body.count
-  obtain ⟨u', run⟩ := udp_unblocked_returns laws count
-  obtain ⟨read, _⟩ := udp_unblocked_of_run laws count run
-  refine ⟨u', run, at_.framed ⟨by rw [read.fields], read.count, fun i _ => ⟨fun none => ?_, fun sock some_ => ?_⟩⟩
-    (by rw [read.fields])⟩
-  · rw [read.row i, none, Std.bind_ok]; rfl
-  · exact ⟨_, by rw [read.row i, some_, Std.bind_ok]; rfl⟩
+  obtain ⟨u', run, fields, count, rows⟩ := udp_unblocked_returns p.storage.udpLayer.rows at_.state.body.count
+  exact ⟨u', run, at_.framed ⟨by rw [fields], count.trans at_.state.body.count.symm, rows⟩⟩
 
 theorem PublicUdpOn.unblocked (on : PublicUdpOn m u h) :
     ∃ u', (udpOf).LayerInst.unblocked u = ok u' ∧ PublicUdpOn m u' h :=
@@ -53,11 +45,11 @@ theorem PublicUdpOn.unblocked (on : PublicUdpOn m u h) :
 
 theorem PublicUdpOn.wake (on : PublicUdpOn m u h) : ∃ w, (udpOf).LayerInst.wake u = ok w :=
   let ⟨_, _, _, _, _, _, _, at_⟩ := on
-  udp_wake_returns (udpRowsOkOfLawful p.storage.udpLayer.rows) at_.state.body.count
+  udp_wake_returns p.storage.udpLayer.rows at_.state.body.count
 
 /-- The stack took the path lesson UDP held. -/
 theorem PublicUdpOn.learned (on : PublicUdpOn m u h) : PublicUdpOn m { u with too_big := none } h :=
-  on.framed ⟨rfl, rfl, fun _ _ => ⟨id, fun sock read => ⟨sock.deferred, read⟩⟩⟩ rfl
+  on.framed ⟨rfl, rfl, fun _ _ => ⟨id, fun sock read => ⟨sock.waiting, read⟩⟩⟩
 
 #print axioms PublicUdpAt.unblocked
 #print axioms PublicUdpOn.unblocked

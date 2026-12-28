@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollUdpConfiguredSyncSpec
 import UdpLayer.Top.ResolutionDeferral
 
-/-! Shared `UdpConfiguredRel` queue helpers and `UdpConfiguredRel.set_sizes_step`. -/
+/-! The laws of UDP's rows, from the laws the storage gives. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage

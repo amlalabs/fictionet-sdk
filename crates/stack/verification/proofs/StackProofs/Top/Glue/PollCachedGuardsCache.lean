@@ -4,8 +4,7 @@ import StackProofs.Effect.TcpQuietWake
 import StackProofs.Top.Glue.PollCachedGuardsCore
 import StackProofs.Top.Glue.PollReceivePrepPull
 import FictionetStack.Groups.sockets_tcp_TcpSockets_sweep_leaving_loop
-import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
-import FictionetLayerUdp.Groups.Udp_wake_deferred_loop
+import UdpLayer.Top.Wake
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Effect.Tcp.EarliestLoop
 import TcpLayer.Effect.Tcp.EarliestNearMax
@@ -425,90 +424,6 @@ theorem tcp_finish_egress_poll_idle_wake
       intro hCount _
       exact preIdle (.inr hPend) hCount hPend
 
-private theorem udp_wake_deferred_loop_empty
-    (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    (rowsLaw : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (rows : Rows) (count : Usize)
-    (empty : ∀ (i : Usize) sock, i < count →
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock) →
-      sock.tx.len = 0#usize) :
-    ∀ (fuel : Nat) (atIdx : Usize),
-      count.val - atIdx.val = fuel →
-      fictionet_layer_udp.Udp.wake_deferred_loop mem rows count false atIdx =
-        ok core.num.U64.MAX := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro atIdx hfuel
-    have hGe : ¬ (atIdx < count) := by scalar_tac
-    rw [fictionet_layer_udp.Udp.wake_deferred_loop.eq_def, ite_eq_right hGe]
-    simp
-  | succ fuel ih =>
-    intro atIdx hfuel
-    have hLt : atIdx < count := by scalar_tac
-    obtain ⟨o, _, hRead, _⟩ := rowsLaw.1 rows atIdx
-    obtain ⟨at1, hAdd, hAt1⟩ := Library.ok_of_spec
-      (Usize.add_spec (x := atIdx) (y := 1#usize) (by scalar_tac))
-    have h1 : (1#usize : Usize).val = 1 := rfl
-    have hRest := ih at1 (by omega)
-    rw [fictionet_layer_udp.Udp.wake_deferred_loop.eq_def, ite_eq_left hLt, hRead, Std.bind_ok]
-    cases o with
-    | none =>
-      simp only [hAdd, Std.bind_ok, hRest]
-    | some sock =>
-      have hZero : sock.tx.len = 0#usize := empty atIdx sock hLt hRead
-      have hNotPos : ¬ (sock.tx.len > 0#usize) := by rw [hZero]; decide
-      simp only [hNotPos, ↓reduceIte, hAdd, Std.bind_ok, hRest]
-
-/-- When every UDP row has an empty TX queue, `Udp.wake` returns `U64.MAX`
-regardless of `deferred_at`. -/
-theorem udp_wake_max_of_empty_rows
-    (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    (rowsLaw : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {u : fictionet_layer_udp.Udp UM U P Rows Addr} {count : Usize}
-    (countRead : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok count)
-    (empty : ∀ (i : Usize) sock, i < count →
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok (some sock) →
-      sock.tx.len = 0#usize) :
-    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-      mem u = ok core.num.U64.MAX := by
-  unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-  by_cases hDef : (u.deferred_at != core.num.U64.MAX) = true
-  · rw [ite_eq_left hDef]
-    unfold fictionet_layer_udp.Udp.wake_deferred
-    rw [countRead, Std.bind_ok]
-    exact udp_wake_deferred_loop_empty mem rowsLaw u.rows count empty count.val 0#usize (by simp)
-  · rw [ite_eq_right hDef]
-    have readable : ∀ i, ∃ row, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok row := by
-      intro i
-      obtain ⟨row, _, hRead, _⟩ := rowsLaw.1 u.rows i
-      exact ⟨row, hRead⟩
-    let start := if u.turn < count then u.turn else 0#usize
-    have startIndex : (0#usize : Usize).val < count.val →
-        start.val = (start.val + (0#usize : Usize).val) % count.val := by
-      intro nonempty
-      have fits : start.val < count.val := by
-        unfold start
-        split
-        · assumption
-        · exact nonempty
-      change start.val = (start.val + 0) % count.val
-      rw [Nat.add_zero, Nat.mod_eq_of_lt fits]
-    obtain ⟨answer, scanned, facts⟩ := UdpLayerRfc.next_sender_loop_spec mem u.rows count start.val
-      readable count.val start 0#usize rfl (Nat.zero_le _) startIndex
-    have noneFound : answer = none := by
-      cases answer with
-      | none => rfl
-      | some index =>
-        obtain ⟨sock, hRead, queued⟩ := facts.queued
-        exact (queued (empty index sock facts.below hRead)).elim
-    have noSender : fictionet_layer_udp.Udp.next_sender mem u = ok none := by
-      unfold fictionet_layer_udp.Udp.next_sender
-      rw [countRead, Std.bind_ok]
-      by_cases fits : u.turn < count <;>
-        simpa only [fits, ↓reduceIte, Std.bind_ok, start, noneFound] using scanned
-    rw [noSender, Std.bind_ok]
-
 /-- Discharge the `PollWake` `udpIdle` invariant directly from `UdpNoNamedEmpty`. -/
 theorem udp_idle_wake_of_no_named_empty
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -521,8 +436,7 @@ theorem udp_idle_wake_of_no_named_empty
     us.count = 0#usize →
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       udp.fictionet_layer_udpmemoryMemoryInst us.udp = ok core.num.U64.MAX :=
-  fun hZero => udp_wake_max_of_empty_rows udp.fictionet_layer_udpmemoryMemoryInst rowsLaw
-    countRead (noNamedEmpty count countRead hZero)
+  fun hZero => UdpLayerTop.wake_idle _ rowsLaw countRead (noNamedEmpty count countRead hZero)
 
 end ClosingWakeInvariants
 
@@ -534,7 +448,6 @@ end ClosingWakeInvariants
 #print axioms tcp_wake_max_of_all_closed
 #print axioms tcp_settle_pending_idle_wake
 #print axioms tcp_finish_egress_poll_idle_wake
-#print axioms udp_wake_max_of_empty_rows
 #print axioms udp_idle_wake_of_no_named_empty
 
 end StackGlue.Poll

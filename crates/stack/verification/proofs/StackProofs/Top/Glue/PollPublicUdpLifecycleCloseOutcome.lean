@@ -18,7 +18,7 @@ local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 /-- The row after an accepted close. Its send queue and wait are those it had.
 An empty queue also loses its deferral. -/
 def udpRowAfterClose (row : Socket U P) : Socket U P :=
-  if row.tx.len = 0#usize then { UdpQueue.closed row with deferred := false } else UdpQueue.closed row
+  if row.tx.len = 0#usize then { UdpQueue.closed row with waiting := 0#usize } else UdpQueue.closed row
 
 /-- The entry after an accepted close: Free once nothing is queued, Leaving
 while something is. -/

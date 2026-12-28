@@ -3,8 +3,7 @@ import StackProofs.Top.Glue.PollNetTraceStepRowAt
 
 /-! # A datagram that went from 0.0.0.0 in a call could go before it
 
-The step that sent it names its place in the queue and the permission on the table the step started
-with (`PublicStepSent`). No permission is given between the call's start and that step, so the
+The step that sent it says that it could go from the table the step started with (`PublicStepSent`). No permission is given between the call's start and that step, so the
 datagram could go when the call started. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -37,7 +36,7 @@ theorem PublicCall.Valid.sent_goes {call : PublicCall p before after} (valid : c
     exact at_
   have same_ : send = entry.accepted := Option.some.inj ((up kept readSend).symm.trans
     (up made.ends.accepted (by rw [List.getElem?_map, read]; rfl)))
-  obtain ⟨_, _, _, _, _, t, entry', _, _, _, prepared, place', _⟩ := asks (by rw [same_]; exact check)
+  have goes := asks (by rw [same_]; exact check)
   obtain ⟨first, _, _, rfl, follows, -, -, stands⟩ := made.models.row_at (List.mem_of_getElem? here)
   obtain ⟨dev, there⟩ := stands.starts turn (by rw [step]; rfl)
   have no : asksPermission (shownBy call) = false := by
@@ -47,8 +46,7 @@ theorem PublicCall.Valid.sent_goes {call : PublicCall p before after} (valid : c
       simp at here
     | _ => rfl
   refine reached.goes_between there follows (fun item at_ => noPermit_of_saw no saw item ?_)
-    (List.getElem?_eq_some_iff.mp read).1
-    ⟨entry', t, place'.read, place'.queued, prepared.may.1.1, prepared.may.1.2⟩
+    (List.getElem?_eq_some_iff.mp read).1 goes
   rw [PublicObservation.udps_append, PublicUdpLog.model_append]
   exact List.mem_append_left _ at_
 

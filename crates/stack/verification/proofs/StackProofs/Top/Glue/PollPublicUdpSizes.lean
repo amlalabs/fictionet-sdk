@@ -72,7 +72,7 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
   | setUdpOptions _ minted _ _ _ ran => exact (udpSockets_set_options_steady entriesLaw table minted ran).sizes
   | takeUdpError _ minted _ _ ran => exact (udpSockets_take_error_steady entriesLaw table minted ran).sizes
   | permitBootstrap _ _ _ _ ran =>
-    exact (udpPermit_aged storage (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).sizes
+    exact (udpPermit_aged (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).sizes
   | endBootstrap _ _ _ _ ran =>
     exact (socketSet_end_ipv4_bootstrap_call storage.rows entriesLaw ran).steady.sizes
   | udpSendSlice _ _ _ _ _ _ ran => exact (udpSockets_send_slice_fields storage entriesLaw ran).2.2.1

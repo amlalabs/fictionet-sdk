@@ -153,7 +153,7 @@ theorem emit_udp_ip_written {mem : fictionet_layer_udp.memory.Memory U P Q Rows 
   simp only [uncurry_apply_pair] at run
   have lentLen : lent.length = plan.total.val - plan.hdr_len.val := by
     rw [Slice.length, lentVal, List.length_drop, List.length_take]; omega
-  have bodyLen : body.length = plan.total.val - plan.hdr_len.val := (udp_emit_length wrote).trans lentLen
+  have bodyLen : body.length = plan.total.val - plan.hdr_len.val := (UdpLayerTop.udp_emit_length wrote).trans lentLen
   have size : body.val.length = plan.total.val - plan.hdr_len.val := bodyLen
   have now := filled body bodyLen
   have headLen : (buf.val.take plan.hdr_len.val ++ body.val).length = plan.total.val := by

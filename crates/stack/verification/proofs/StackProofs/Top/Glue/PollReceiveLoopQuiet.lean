@@ -242,8 +242,6 @@ theorem ifaceArrive_control_eq
     exact ⟨hnp3.trans ((network_release_keeps_pending hnr).trans hnp), rfl,
       hf.trans hu1.1, hs.trans hu1.2.1, ht.trans hu1.2.2⟩
 
-/-! ## Non-error arrival preserves both `too_big` lesson slots -/
-
 /-! ## Inductive preservation of `too_big = none` across every `ifaceArrive` -/
 
 #print axioms ifaceArrive_control_eq

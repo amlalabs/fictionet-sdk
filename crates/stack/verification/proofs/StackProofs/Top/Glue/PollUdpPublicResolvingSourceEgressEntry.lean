@@ -1,6 +1,9 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryMove
-import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressOrdinaryNative
-import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressNoSend
+import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietOutcome
+import StackProofs.Top.Glue.PollUdpRetainedBundleSelect
+import StackProofs.Top.Glue.PollUdpRetainedSourceHead
+import UdpLayer.Top.NamedSource
+import UdpLayer.Top.PreparedHead
 
 /-! # The SEND of a queued entry outside the ordinary run
 
@@ -55,6 +58,14 @@ def PublicSourceEntry.unsentEvent (e : PublicSourceEntry) (why : fictionet_inter
   | .named occ => .named (.unsent occ why)
   | .bootstrap occ => .bootstrap (.unsent occ why)
 
+/-- `pull` dropped the entry and answered `why`: that is its one report. -/
+def PublicSourceEntry.refuseEvent (e : PublicSourceEntry) (why : fictionet_interface_datagrams_with_ports.SendRefusal) :
+    PublicSourceEvent :=
+  match e.occ with
+  | .wildcard occ => .refuseWildcard occ e.pos why
+  | .named occ => .named (.refuse occ why)
+  | .bootstrap occ => .bootstrap (.refuse occ why)
+
 section Asked
 
 variable {UM U P Rows Addr : Type}
@@ -63,7 +74,7 @@ local notation "UdpState" => Udp UM U P Rows Addr
 /-- The source native code sends the entry from at `u`. -/
 def PublicSourceEntry.sendSource (e : PublicSourceEntry) (u : UdpState) : addresses.Address :=
   match e.occ with
-  | .wildcard occ => coldWildcardSource occ u
+  | .wildcard occ => coldWildcardResolvedAddr occ.family u.source4 u.source6
   | .named occ => occ.source
   | .bootstrap _ => bootstrapUdpZero
 

@@ -1,3 +1,4 @@
+import UdpLayer.Top.SendAddresses
 import UdpLayer.Top.PutOffCalls
 
 /-! # What a pull that hands up nothing leaves put off
@@ -5,7 +6,7 @@ import UdpLayer.Top.PutOffCalls
 It was put off at the time of the pull (`PutOffOnly.pulled`). And what the header of an offer asks of IP (`send_of_asks`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core.addresses fictionet_layer_udp
-open UdpEffect UdpLayerSim
+open UdpEffect UdpLayerRfc UdpLayerSim
 
 set_option autoImplicit false
 
@@ -17,17 +18,6 @@ variable {X M P R AD : Type} {mem : memory.Memory X M P R AD} {t : Nat} {Q : Add
 local notation "UdpTakes" =>
   Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
 
-/-- The choice of a sender ends a deferral of another time. -/
-private theorem next_turn_time {turn} (next : NextTurn mem s now turn s') :
-    s'.deferred_at = now ∨ s'.deferred_at = core.num.U64.MAX := by
-  cases next with
-  | all quiet _ => exact .inr quiet
-  | some_wait _ next =>
-    rcases next_sender_maybe_deferred_run mem next with ⟨rfl, at_, _⟩ | cleared
-    · exact .inl at_.symm
-    · obtain ⟨_, rfl⟩ := clear_deferred_writes mem cleared
-      exact .inr rfl
-
 private theorem unsendable_time {at_ answer} (run : UnsendableRun mem s at_ answer s') : s'.deferred_at = s.deferred_at := by
   cases run with
   | empty _ => rfl
@@ -37,20 +27,22 @@ private theorem unsendable_time {at_ answer} (run : UnsendableRun mem s at_ answ
     | dropped refused => cases (refuse_effect mem _ _ _).mp refused <;> rfl
 
 private theorem pull_time (run : (UdpTakes mem).pull s now = ok (.Nothing, s')) :
-    s'.deferred_at = now ∨ s'.deferred_at = core.num.U64.MAX := by
+    s'.deferred_at = core.num.U64.MAX ∨ s'.deferred_at = now := by
   cases pulls_of_pull mem run with
-  | idle _ next | empty _ next _ | ready _ next _ _ => exact next_turn_time next
-  | judged _ next _ _ verdict => exact unsendable_time verdict ▸ next_turn_time next
+  | idle _ next | empty _ next _ | ready _ next _ _ => exact retry_at_time next.retried
+  | judged _ next _ _ verdict => exact unsendable_time verdict ▸ retry_at_time next.retried
 
 /-- **A pull that hands up nothing.** What it leaves put off was put off at the time of the pull. -/
-theorem PutOffOnly.pulled (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (put : PutOffOnly mem t Q s)
+theorem PutOffOnly.pulled (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (payloads : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
+    (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (put : PutOffOnly mem t Q s)
     (run : (UdpTakes mem).pull s now = ok (.Nothing, s')) :
     PutOffOnly mem t (fun source destination tos => now.val = t ∧ Q source destination tos) s' := by
-  have after := put.kept (pull_kept laws put.timed run)
+  have after := put.kept (pull_kept metas payloads laws run)
   refine ⟨after.timed, fun read on => ?_⟩
-  obtain ⟨live, source, destination, tos, head, holds⟩ := after.rows read on
-  have time := (pull_time run).resolve_right (after.timed _ _ read on)
-  exact ⟨live, source, destination, tos, head, fun now_ => ⟨time ▸ now_, holds now_⟩⟩
+  obtain ⟨off, are, holds⟩ := after.rows read on
+  have time := (pull_time run).resolve_left (after.timed _ _ read on)
+  exact ⟨off, are, fun now_ m here => ⟨time ▸ now_, holds now_ m here⟩⟩
 
 /-- The header `prepare` answers asks for a datagram between these addresses, with the type of service octet of its entry. -/
 theorem send_of_asks {source destination : Address} {m : Meta} {len : Usize} {initializing : Bool} {request}

@@ -42,7 +42,7 @@ theorem udp_new_closes (lawful : RowsLawful mem.fictionet_corelayerRowsSelf_Rows
           mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok none) ∧
         ∀ old, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row arenas.rows i = ok (some old) →
           mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some
-            { UdpQueue.closed old with deferred := false, tx := UdpQueue.cleared old.tx, wait_v6 := .None }) := by
+            { UdpQueue.closed old with waiting := 0#usize, tx := UdpQueue.cleared old.tx }) := by
   obtain ⟨_, _, count, takes, state⟩ := UdpLayerSim.new_start mem made
   have rows := state.rows ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨lawful.1, lawful.2.1⟩, lawful.2.2.1, lawful.2.2.2⟩
   exact ⟨count, takes.count, rows.count, rows.closed⟩

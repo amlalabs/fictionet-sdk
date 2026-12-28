@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollLayerLiveHistoryCore
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLive
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdp
 import StackProofs.Top.Glue.PollUdpRetainedBundleShadow
+import UdpLayer.Top.RowsOk
 
 /-! # What a reached state gives the TCP and UDP reads
 
@@ -71,11 +72,7 @@ theorem udp_row_inside {rows : Rows} {n slot : Usize} {row : Socket U P}
     (law : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (count : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count rows = ok n)
     (read : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row rows slot =
-      ok (some row)) : slot.val < n.val := by
-  by_contra past
-  have none := law.2.2.1 rows n slot count (by omega)
-  rw [read] at none
-  cases Library.ok_inj none
+      ok (some row)) : slot.val < n.val := (udpRowsOkOfLawful law).inside count read
 
 end Udp
 

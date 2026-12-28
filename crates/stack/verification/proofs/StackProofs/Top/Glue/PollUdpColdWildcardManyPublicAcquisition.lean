@@ -1,14 +1,9 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardManyMaintenanceFailedMark
-import StackProofs.Top.Glue.PollUdpColdWildcardManyMaintenanceFailedNative
-import StackProofs.Top.Glue.PollUdpColdWildcardManyPullOwedFirst
-import StackProofs.Top.Glue.PollUdpColdWildcardManyPullQuietHeads
-import StackProofs.Top.Glue.PollUdpColdWildcardManyPullRunFacts
-import StackProofs.Top.Glue.PollUdpColdWildcardManySyncLog
-import StackProofs.Top.Glue.PollUdpColdWildcardManySyncRead
 import StackProofs.Top.Glue.PollUdpSourceCacheIngress
 import StackProofs.Top.Glue.PollUdpColdWildcardManyPublicReceive
 import StackProofs.Top.Glue.PollNativeUnifiedIpControl
 import StackProofs.Top.Glue.PollEntryAdmittedClockClosing
+import StackProofs.Top.Glue.PollUdpColdWildcardManyCheckQueue
+import StackProofs.Top.Glue.PollUdpColdWildcardManySyncReturn
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerRfc Machines Machines.Calls

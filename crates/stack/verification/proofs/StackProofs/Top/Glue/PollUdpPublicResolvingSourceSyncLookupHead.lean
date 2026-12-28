@@ -20,12 +20,21 @@ local notation "UdpState" => Udp UM U P Rows Addr
 
 structure PublicSourceDraining (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts)
     (n : Usize) (u : UdpState) (l : List RetainedUdpEvent) (h : List PublicUdpHistoryItem) (q : RunWithConfig)
-    (tagged : List (Usize × Udp.Host.PendingSend)) (entries : List PublicSourceEntry)
-    (lookups : ColdWildcardLookups) : Prop where
+    (tagged : List (Usize × Udp.Host.PendingSend)) (entries : List PublicSourceEntry) : Prop where
   base : PublicSourceRunKept c₀ facts₀ l h q
   body : PublicSourceBody mem (cfgWithLive c₀ q.live) { u with send_error := none } q.res
-    (publicUdpPortHistory h) n tagged entries lookups none
+    (publicUdpPortHistory h) n tagged entries none
   checks : UdpTableChecksTrue mem (cfgWithLive c₀ q.live) u
+
+/-- The state says nothing of the report slot. -/
+theorem PublicSourceDraining.slot {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+    {n : Usize} {u : UdpState} {l : List RetainedUdpEvent}
+    {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
+    {entries : List PublicSourceEntry}
+    (st : PublicSourceDraining mem c₀ facts₀ n u l h q tagged entries)
+    (err : Option fictionet_interface_datagrams.SendRefusal) :
+    PublicSourceDraining mem c₀ facts₀ n { u with send_error := err } l h q tagged entries :=
+  ⟨st.base, st.body, st.checks⟩
 
 end Draining
 

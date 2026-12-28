@@ -43,11 +43,11 @@ theorem PublicCall.permitBootstrap_steps {p : PublicProfile} {before : p.State} 
       (udpPermitItems slot .Refused udpNoOctets)) ⟨slot, named, rfl⟩, valid _ rfl rfl, there⟩
   · obtain ⟨gen, shape⟩ := call.generation
     obtain ⟨host, _, passes, _⟩ := udpPermissionItems_host slot udpNoOctets .Permitted
-    have keeps : ∀ e, (udpPermitRewrite row e).occ = e.occ ∧ (udpPermitRewrite row e).pos = e.pos := by
+    have keeps : ∀ e, (udpPermitRewrite row e).occ = e.occ ∧ (udpPermitRewrite row e).wait = e.wait := by
       intro e
       have moved := publicSource_permittedOn_rewrite row.port
       cases flag : row.bootstrap <;> simp only [udpPermitRewrite, flag]
-      · exact ⟨moved.occ e, moved.pos e⟩
+      · exact ⟨moved.occ e, moved.wait e⟩
       · exact ⟨rfl, rfl⟩
     have boots : KeepsBootstraps (udpPermitRewrite row) := by
       cases flag : row.bootstrap <;> simp only [udpPermitRewrite, flag]

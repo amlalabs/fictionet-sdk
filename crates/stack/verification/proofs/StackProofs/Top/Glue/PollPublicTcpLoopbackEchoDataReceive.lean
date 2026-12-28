@@ -8,8 +8,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 /-! # Native TCP receive of the six echo octets
 
-On the reached established loopback pair (`LoopbackTcpEstablishedPairAnchor`,
-two- or three-row host), the native `Tcp.take_with_mtu` at the reached
+On the reached established loopback pair (two- or three-row host), the native `Tcp.take_with_mtu` at the reached
 1500-octet MTU and zero clock consumes the exact 26-octet PSH|ACK segment the
 peer sends at its reached SND.NXT, acknowledging the server's reached cursor.
 It answers `.Row 0` and writes only the server row: RCV.NXT advances by six,

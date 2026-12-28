@@ -3,9 +3,7 @@ import UdpLayer.Step.Pull
 import UdpLayer.Lemmas.Sim.Deferred
 import UdpLayer.Lemmas.Sim.Emit
 
-/-! Retained-source sender selection, single-row recheck, `queue_failed_v6`
-totality, and raw `Takes.pull` (`MeetsRfc.pull`) on `RetainedUdpBundleState` /
-`RetainedUdpBundleRel` over `retainedUdpForm`. -/
+/-! A queued datagram that may go is what the model's committed request asks for. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -15,46 +13,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 section RetainedSelectAndPull
-
-/-- IPv4 packets never acquire an IPv6 resolution marker in any
-`retainedUdpForm` run. -/
-theorem ipv4SendsReady_of_retained_run {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
-    {l : List RetainedUdpEvent} {q : RunWithConfig}
-    (run : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q) :
-    Udp.Host.Ipv4SendsReady q.res.pending := by
-  induction run with
-  | nil hinit =>
-    rw [hinit.2]; intro _ hm; cases hm
-  | snoc _ hstep ih =>
-    rename_i l' q1 ev q2
-    cases ev with
-    | configured ce =>
-      cases ce with
-      | pull pe =>
-        cases pe with
-        | base _ => exact Udp.Host.ResolutionEvent.ipv4_ready hstep.2 ih
-        | reportPull _ => dsimp only [RetainedUdpEvent.step, UdpConfiguredEvent.step] at hstep; subst hstep; exact ih
-      | configure _ => dsimp only [RetainedUdpEvent.step, UdpConfiguredEvent.step] at hstep; subst hstep; exact ih
-    | refresh _ =>
-      dsimp only [RetainedUdpEvent.step] at hstep; subst hstep; exact ih
-    | retainedSend _ _ _ _ =>
-      obtain ⟨_, _, _, _, earlier, packet, later, hPend, _, _, _, _, hPend', _⟩ := hstep
-      intro p hp hv4
-      rw [hPend'] at hp
-      apply ih p _ hv4
-      rw [hPend]
-      rcases List.mem_append.mp hp with hL | hR
-      · exact List.mem_append_left _ hL
-      · exact List.mem_append_right _ (List.mem_cons_of_mem _ hR)
-    | retainedRefuse _ _ _ _ _ =>
-      obtain ⟨_, _, _, _, earlier, packet, later, hPend, _, _, _, _, hPend', _⟩ := hstep
-      intro p hp hv4
-      rw [hPend'] at hp
-      apply ih p _ hv4
-      rw [hPend]
-      rcases List.mem_append.mp hp with hL | hR
-      · exact List.mem_append_left _ hL
-      · exact List.mem_append_right _ (List.mem_cons_of_mem _ hR)
 
 /-- Any sendable (`Held` or `Unspecified`) `RetainedSendOf` entry satisfies
 `SendOf` on `committedReq ps.request ps.taken.source` with `ended = false`,
@@ -105,6 +63,5 @@ theorem RetainedSendOf.toSendOf_committed {c : Cfg} {ports boots : List Udp.Host
 
 end RetainedSelectAndPull
 
-#print axioms ipv4SendsReady_of_retained_run
 #print axioms RetainedSendOf.toSendOf_committed
 end StackGlue.Poll

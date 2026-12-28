@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollUdpRetainedSourceHead
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
 import LayerJoin.ChainIngress
 import LinkLayer.Lemmas.StationSend.Lookup
+import UdpLayer.Top.Returns
 
 /-! # The octets native `emit_udp_eth` writes
 
@@ -90,7 +91,7 @@ theorem emit_udp_eth_written {mem : fictionet_layer_udp.memory.Memory UM U P Row
   rw [open₁, bind_ok, uncurry_apply_pair] at run
   obtain ⟨⟨next, wire⟩, udpRun, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
-  have wireLen : wire.length = body.length := udp_emit_length udpRun
+  have wireLen : wire.length = body.length := UdpLayerTop.udp_emit_length udpRun
   have wireLenR : wire.val.length = r.length := by rw [← bodyVal]; exact wireLen
   obtain ⟨packet, put₂, open₂, packetVal, back₂⟩ := SliceParts.open_range (out := put₁ wire) (p := p) (m := q ++ wire.val)
     (t := z ++ t) (start := HEADER) (stop := plan.total)

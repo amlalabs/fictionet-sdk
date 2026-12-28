@@ -10,6 +10,8 @@ import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendUdpIp
 import StackProofs.Lemmas.StandardMessages
+import UdpLayer.Top.Returns
+import UdpLayer.Top.Wake
 
 /-! # Poll 1 of the bare-IP loopback on borrowed memory
 
@@ -32,9 +34,7 @@ private abbrev borrowUdpMem := borrowUdpMemory .Off
 private abbrev borrowUdpSockMem := borrowUdpSocketsMemory .Off
 private abbrev BorrowRow := Socket (Slice Meta) (Slice U8)
 private abbrev bMetaRead := borrowUdpMem.coreconvertAsRefSelf_MetaSliceMetaInst
-private abbrev bMetaWrite := borrowUdpMem.coreconvertAsMutSelf_MetaSliceMetaInst
 private abbrev bPayRead := borrowUdpMem.coreconvertAsRefSelf_PayloadSliceU8Inst
-private abbrev bPayWrite := borrowUdpMem.coreconvertAsMutSelf_PayloadSliceU8Inst
 
 private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
     (first : run = ok a) (rest : f a = target) :
@@ -91,12 +91,10 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     (hUdpRows : sPull.udp.udp.rows = mkSlice
       [{ concreteEmptySocket with port := portA, checked4 := .Held, tx := qTx' },
        { concreteEmptySocket with port := portB, checked4 := .Held }] (by simp))
-    (hUdpTurn : sPull.udp.udp.turn = 0#usize)
     (hRes : resolved m.local sPull.udp.udp.source4 sPull.udp.udp.source6 = ok (.V4 borrowedBareIpLoopbackOctets))
     (hSendable : Udp.sendable borrowUdpMem sPull.udp.udp m = ok true)
     (hUdpSE : sPull.udp.udp.send_error = none)
     (hUdpDef : sPull.udp.udp.deferred_at = core.num.U64.MAX)
-    (hUdpBoot : sPull.udp.udp.bootstrap = { mode := .Off, memory := () })
     (hView' : UdpQueue.View bMetaRead bPayRead qTx' [m] met' pay)
     (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets) (hPort : m.port = portB)
     (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
@@ -147,6 +145,8 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
           ok (s₆.udp.udp, udpOut) := by
   let rowA' : BorrowRow := { concreteEmptySocket with port := portA, checked4 := .Held, tx := qTx' }
   let rowB' : BorrowRow := { concreteEmptySocket with port := portB, checked4 := .Held }
+  have lone : UdpLayerTop.OnlySend borrowUdpMem sPull.udp.udp 2#usize 0#usize rowA' m met' pay :=
+    (borrow_two_rows.2 hUdpRows).only_send hView' rfl rfl hUdpSE hUdpDef
   have hTxPos : 0 < rowA'.tx.len.val := by
     change 0 < qTx'.len.val; rw [hView'.len]; simp
   obtain ⟨link', _, hLinkShape, hLowerDrain⟩ := borrow_lower_drain_idle iface1.stack iface1.now
@@ -160,10 +160,10 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
   have hDueReady : sockets.tcp.TcpSockets.egress_due borrowTcpSocketsMemory
       { sPull.tcp with now := iface1.stack.last_now } iface1.stack.last_now = ok true := hDue
   have hWaiting : sockets.udp.UdpSockets.waiting borrowUdpSockMem sPull.udp = ok true := by
-    have hCnt : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count sPull.udp.udp.rows = ok 2#usize := by
-      rw [hUdpRows]; exact borrow_rows_count2 rowA' rowB'
-    have hR0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row sPull.udp.udp.rows 0#usize = ok (some rowA') := by
-      rw [hUdpRows]; exact borrow_rows_get0 rowA' rowB'
+    have hCnt : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count sPull.udp.udp.rows = ok 2#usize :=
+      lone.count
+    have hR0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row sPull.udp.udp.rows 0#usize = ok (some rowA') :=
+      lone.row
     have hTx0 : sockets.udp.UdpSockets.tx_len borrowUdpSockMem sPull.udp 0#usize = ok rowA'.tx.len := by
       unfold sockets.udp.UdpSockets.tx_len
       have hR0' : borrowUdpSockMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
@@ -250,37 +250,13 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
   let uChosen : AppBorrowUdpState := { sAfterTcp.udp.udp with chosen := 0#usize }
   have hPrepUdpIp : tx.Stack.prepare_udp_ip borrowUdpMem st1 sAfterTcp.udp.udp =
       ok (.Emit plan, { st1 with turn := .Second }, uChosen) := by
-    have hNext0 : Udp.next_sender borrowUdpMem sAfterTcp.udp.udp = ok (some 0#usize) :=
-      borrow_udp_next_sender_zero sAfterTcp.udp.udp rowA' rowB' hUdpRows hUdpTurn hTxPos
-    have hFirst0 : Udp.first borrowUdpMem sAfterTcp.udp.udp 0#usize = ok (some m) := by
-      unfold Udp.first
-      have hR0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row sAfterTcp.udp.udp.rows 0#usize = ok (some rowA') := by
-        change borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row sPull.udp.udp.rows 0#usize = _
-        rw [hUdpRows]; exact borrow_rows_get0 rowA' rowB'
-      exact thenOk hR0 (UdpQueue.front_view bMetaRead bMetaWrite bPayRead bPayWrite hView')
-    have hUnspec : unspecified_source borrowUdpMem m sAfterTcp.udp.udp.bootstrap = ok false := by
-      unfold unspecified_source; rw [show sAfterTcp.udp.udp.bootstrap = _ from hUdpBoot]
-      simp [hEnt]
     have hSendOf : send_of (.V4 borrowedBareIpLoopbackOctets) m.remote m.entry udpLen false = ok req := by
       unfold send_of; rw [hEnt, hRem]; exact thenOk hPayLenOk rfl
     have hUdpPrep : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         borrowUdpMem sAfterTcp.udp.udp st1.last_now =
-        ok (some { len := udpLen, requested := req, least := 0#usize }, uChosen) := by
-      unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      have hSE : sAfterTcp.udp.udp.send_error = none := hUdpSE
-      have hDef : sAfterTcp.udp.udp.deferred_at = core.num.U64.MAX := hUdpDef
-      rw [hSE]
-      apply thenOk2 (a := sAfterTcp.udp.udp) (b := some 0#usize) (by
-        rw [hDef, ite_eq_left rfl]; exact thenOk hNext0 rfl)
-      apply thenOk hFirst0
-      apply thenOk hUnspec
-      rw [ite_eq_right (by decide)]
-      apply thenOk (show Udp.sendable borrowUdpMem sAfterTcp.udp.udp m = ok true from hSendable)
-      rw [ite_eq_left rfl]
-      apply thenOk hRes
-      apply thenOk hUdpLenAdd
-      apply thenOk hSendOf
-      rfl
+        ok (some { len := udpLen, requested := req, least := 0#usize }, uChosen) :=
+      lone.prepare (UdpLayerTop.rows_ok (borrowUdpStorageLaws .Off).rows) _ (by simp [unspecified_source, hEnt]) hSendable
+        hRes hUdpLenAdd hSendOf
     exact (StackEffect.Tx.PrepareUdpIp.emit hUdpPrep ((StackEffect.Tx.tx_ip_header_turn _ .Second _).symm.trans hTxIpHdr) hTotalAdd).run
   let dummyFrame : Slice U8 := Slice.from (List.replicate total.val 0#u8)
     (by rw [List.length_replicate]; scalar_tac)
@@ -290,8 +266,8 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
   rw [hDummyLen] at hTxDev hBufLen'
   obtain ⟨pkt, udpOut, qTxEmpty, hostNow, d, hEmitIp, hQEmptyLen, hPktLen, hUdpOutLen,
     hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto, hSrc, hDst, hOpts, hPay, hUdpEnc, hNativeEmit⟩ :=
-    borrow_emit_udp_ip_loopback st1 uChosen rowA' rowB' m met' pay data buf portA portB
-      payLen udpLen total hUdpRows rfl hRes hUdpBoot hView' hRem hPort hEnt hOct
+    borrow_emit_udp_ip_loopback st1 sAfterTcp.udp.udp rowA' rowB' m met' pay data buf portA portB
+      payLen udpLen total hUdpRows lone hRes hRem hPort hEnt hOct
       hFit hUdpLen8 hTotal28 hBufLen' hV4Len hV4Head hHop hLast4 hRedir hR4 hPmtu4
   let ip2 : StackEffect.StackIp R MB :=
     { st1.ip with host := { st1.ip.host with
@@ -303,6 +279,8 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
   let uAfter : AppBorrowUdpState :=
     { uChosen with rows := mkSlice [rowAEmpty, rowB'] (by simp), turn := 1#usize, chosen := core.num.Usize.MAX }
   let sAfterUdp : AppBorrowSockets := { sAfterTcp with udp := { sAfterTcp.udp with udp := uAfter } }
+  have idle : UdpLayerSim.NoneQueued borrowUdpMem uAfter.rows 2#usize :=
+    (borrow_two_rows.2 rfl).none_queued hQEmptyLen rfl
   have hSendUdpIp : iface.egress.InterfaceOf.send_udp_ip bareIpLoopbackDevice borrowTcpSocketsMemory
       borrowUdpSockMem { st1 with turn := .Second } { sAfterTcp with udp := { sAfterTcp.udp with udp := uChosen } }
       plan iface1.now ⟨[], none⟩ = ok (true, st2, sAfterUdp, ⟨[pkt], none⟩) := by
@@ -334,19 +312,9 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
   have hUdpStep2 : iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice borrowTcpSocketsMemory
       borrowUdpSockMem iface2 iface1.now ⟨[pkt], none⟩ sAfterUdp =
       ok (.Nothing, iface2, ⟨[pkt], none⟩, sAfterUdp) := by
-    have hNextNone : Udp.next_sender borrowUdpMem uAfter = ok none :=
-      borrow_udp_next_sender_none uAfter rowAEmpty rowB' rfl (by change (1#usize : Usize).val < 2; decide)
-        hQEmptyLen rfl
-    have hPrepNone : tx.Stack.prepare_udp_ip borrowUdpMem st2 uAfter = ok (.None, st2, uAfter) := by
-      have hSE : uAfter.send_error = none := hUdpSE
-      have hDef : uAfter.deferred_at = core.num.U64.MAX := hUdpDef
-      have hUdpNone : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-          borrowUdpMem uAfter st2.last_now = ok (none, uAfter) := by
-        unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-        rw [hSE]
-        apply thenOk2 (a := uAfter) (b := none) (by rw [hDef, ite_eq_left rfl]; exact thenOk hNextNone rfl)
-        rfl
-      exact (StackEffect.Tx.PrepareUdpIp.idle hUdpNone).run
+    have hPrepNone : tx.Stack.prepare_udp_ip borrowUdpMem st2 uAfter = ok (.None, st2, uAfter) :=
+      (StackEffect.Tx.PrepareUdpIp.idle (UdpLayerTop.udp_prepare_idle (mem := borrowUdpMem) (s := uAfter)
+        (borrowUdpStorageLaws .Off).rows (borrow_rows_count2 rowAEmpty rowB') idle hUdpDef st2.last_now)).run
     unfold iface.egress.InterfaceOf.udp_step
     rw [ite_eq_left rfl]
     have hP' : tx.Stack.prepare_udp_ip borrowUdpSockMem.fictionet_layer_udpmemoryMemoryInst
@@ -402,14 +370,8 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     rcases hLinkShape with rfl | ⟨_, rfl⟩ <;> exact hLinkUp
   have owes : StackEffect.owesNow iface2.stack = false := udp_step_sent_owes_nothing hUdpStep1 hIcmp up
   have noWake : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-      borrowUdpMem sAfterUdp.udp.udp = ok core.num.U64.MAX := by
-    have hNextNone : Udp.next_sender borrowUdpMem uAfter = ok none :=
-      borrow_udp_next_sender_none uAfter rowAEmpty rowB' rfl (by change (1#usize : Usize).val < 2; decide)
-        hQEmptyLen rfl
-    have hDef : uAfter.deferred_at = core.num.U64.MAX := hUdpDef
-    change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake borrowUdpMem uAfter = _
-    unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-    simp [hDef, hNextNone]
+      borrowUdpMem sAfterUdp.udp.udp = ok core.num.U64.MAX :=
+    UdpLayerTop.wake_idle borrowUdpMem (borrowUdpStorageLaws .Off).rows (borrow_rows_count2 rowAEmpty rowB') idle
   have hEgressUntil := egress_phase_of_run (driver := bareIpLoopbackDevice) (now := iface1.now)
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
     (isIp := true) (udpEmpty := false) (tcpIdle := false)

@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.SocketSync
 import StackProofs.Top.Glue.SocketUdpHandoff
 import StackProofs.Top.Glue.SocketUdpDrains
 import UdpLayer.Top.PutOffPulled
+import UdpLayer.Top.PutOffTimed
 
 /-! # What the socket set's calls do to the datagrams UDP has put off
 
@@ -36,6 +37,12 @@ private theorem rowsOk (p : PublicProfile) :
     RowsOk p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst :=
   udpRowsOkOfLawful p.storage.udpLayer.rows
 
+private theorem metasOk (p : PublicProfile) : UdpLayerRfc.Lawful p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+    p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst := .of_chain p.storage.udpLayer.metas
+
+private theorem payloadsOk (p : PublicProfile) : UdpLayerRfc.Lawful p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+    p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst := .of_chain p.storage.udpLayer.payload
+
 variable {us next : p.UdpTable}
 
 theorem weaker (put : DatagramsPutOff p t Q us)
@@ -43,7 +50,7 @@ theorem weaker (put : DatagramsPutOff p t Q us)
     DatagramsPutOff p t Q' us := PutOffOnly.weaker put fun _ _ _ => .imp_right (weaker _ _ _)
 
 /-- A call that puts off nothing. -/
-theorem kept (put : DatagramsPutOff p t Q us) (count : next.count = us.count) (kept : PutOffKept udpMem us.udp next.udp) :
+theorem kept (put : DatagramsPutOff p t Q us) (count : next.count = us.count) (kept : SendsKept udpMem us.udp next.udp) :
     DatagramsPutOff p t Q next := by
   unfold DatagramsPutOff
   rw [count]
@@ -71,8 +78,8 @@ theorem failed_v6 (put : DatagramsPutOff p t Q ss.udp) {t' : Nat} {now : U64} {h
     (goes : (socketUpper p.tcp p.udp).unblocked mid = ok after) : DatagramsPutOff p t' Q' after.udp := by
   obtain ⟨_, _, _, -, failed, drained, -⟩ := socket_failed_v6_eq run
   obtain ⟨_, _, -, tells, rfl⟩ := StackEffect.socket_unblocked_ran goes
-  refine told (drained.toPulls.keeps (Q := Timed udpMem) (fun pull timed => timed.kept (pull_kept (rowsOk p) timed pull)) ?_) tells
-  exact failed_v6_timed (rowsOk p) put.timed failed
+  refine told (drained.toPulls.keeps (Q := Timed udpMem) (fun pull timed => timed.kept (pull_kept (metasOk p) (payloadsOk p) (rowsOk p) pull)) ?_) tells
+  exact failed_v6_timed (rowsOk p) (metasOk p) (payloadsOk p) put.timed failed
 
 /-- The sockets take the interface's latest configuration. -/
 theorem sync (put : DatagramsPutOff p t Q ss.udp) {t' : Nat} {s : p.Iface}
@@ -113,11 +120,11 @@ theorem pull_all (put : DatagramsPutOff p t Q us) {now : U64} {handed : Bool}
   | last once _ =>
     obtain ⟨answer, pull, none_, after⟩ := pull_once_inv once
     cases answer <;> cases none_
-    exact ((PutOffOnly.pulled (rowsOk p) put pull).weaker fun _ _ _ ⟨now_, some_, holds⟩ =>
+    exact ((PutOffOnly.pulled (metasOk p) (payloadsOk p) (rowsOk p) put pull).weaker fun _ _ _ ⟨now_, some_, holds⟩ =>
       ⟨after.count_eq ▸ some_, now_, holds⟩)
   | up once _ ih | passed once _ _ _ ih =>
     obtain ⟨_, pull, -, after⟩ := pull_once_inv once
-    exact ih (put.kept after.count_eq (pull_kept (rowsOk p) put.timed pull))
+    exact ih (put.kept after.count_eq (pull_kept (metasOk p) (payloadsOk p) (rowsOk p) pull))
 
 /-- The transports hand up their reports. What is put off after that was put off at the time of the pull. -/
 theorem pull {now : U64} {Q : U64 → Address → Address → U8 → Prop} (put : ∀ t : U64, DatagramsPutOff p t.val (Q t) ss.udp)
@@ -128,9 +135,10 @@ theorem pull {now : U64} {Q : U64 → Address → Address → U8 → Prop} (put 
   cases calls with
   | drained pulled _ => exact ((put t).pull_all pulled).weaker fun _ _ _ => .imp_left UScalar.eq_of_val_eq
   | quiet _ empty =>
-    refine PutOffOnly.none_ fun {i _} read => Bool.eq_false_iff.mpr fun on => ?_
-    obtain ⟨-, _, _, _, ⟨_, _, _, _, head, -⟩, holds⟩ := (put ss.udp.udp.deferred_at).rows read on
-    have some_ := (holds rfl).1
+    refine PutOffOnly.none_ fun {i sock} read => by_contra fun on => ?_
+    obtain ⟨_, ⟨es, _, _, view, most, rfl⟩, holds⟩ := (put ss.udp.udp.deferred_at).rows read on
+    have waits : 0 < sock.waiting.val := Nat.pos_of_ne_zero fun none_ => on (UScalar.eq_of_val_eq none_)
+    have some_ := (holds rfl (es[0]'(by omega)) (List.mem_take_iff_getElem.2 ⟨0, by omega, rfl⟩)).1
     have counted := empty
     unfold sockets.udp.UdpSockets.waiting at counted
     rw [ite_eq_right some_] at counted
@@ -139,7 +147,8 @@ theorem pull {now : U64} {Q : U64 → Address → Address → U8 → Prop} (put 
       by_contra past
       exact nomatch Library.ok_inj (((rowsOk p).past _ _ _ count (Nat.le_of_not_lt past)).symm.trans read)
     have none_ := (udp_waiting_false_iff p.udp p.storage.udpLayer.rows ss.udp count (absurd · some_)).2.mp empty _ _ inside read
-    exact absurd (head.len.symm.trans (congrArg _ none_)) (by simp)
+    have none_ : es.length = 0 := view.len.symm.trans (congrArg _ none_)
+    omega
 
 theorem finish (put : DatagramsPutOff p t Q ss.udp) {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, after)) : DatagramsPutOff p t Q after.udp := by
