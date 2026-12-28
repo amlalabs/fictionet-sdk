@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.SocketUdpNotes
 import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
 import UdpLayer.Effect.Unsendable
+import CoreProofs.Lemmas.Loop.Admissible
 
 /-! `UdpSockets.pull_all`, the one place proofs read it and its loops: `pull_single` with one Rust loop, which
 the translation gives five times, and `pull_heads` with one. -/
