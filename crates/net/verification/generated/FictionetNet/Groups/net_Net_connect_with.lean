@@ -7,9 +7,9 @@ public import FictionetStack.Groups.sockets_SocketSet_add_tcp
 public import FictionetStack.Groups.sockets_SocketSet_remove_tcp
 public import FictionetStack.Groups.sockets_SocketSet_tcp_mut
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_tcp_OptionsError
+public import FictionetStack.Groups.sockets_calls_TcpCallsMutATcpSockets_connect
+public import FictionetStack.Groups.sockets_calls_TcpCallsMutATcpSockets_set_options
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
-public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_connect
 public import FictionetNet.Groups.iface_InterfaceOf_core_mut
 public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_Net
@@ -73,41 +73,46 @@ def net.Net.connect_with
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let (tcp, tcp_mut_back) ←
+    let (tc, tcp_mut_back) ←
       fictionet_stack.sockets.SocketSet.tcp_mut
         fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
         ss
-    let (r1, tcp1) ←
-      fictionet_stack.sockets.tcp.TcpSockets.set_options
-        fictionet_stacksocketsTcpMemoryInst tcp val options
-    match r1 with
+    let (set, tc1) ←
+      fictionet_stack.sockets.calls.TcpCallsMutATcpSockets.set_options
+        fictionet_stacksocketsTcpMemoryInst tc val options
+    match set with
     | core.result.Result.Ok _ =>
+      let ss1 := tcp_mut_back tc1
+      let (tc2, tcp_mut_back1) ←
+        fictionet_stack.sockets.SocketSet.tcp_mut
+          fictionet_stacksocketsTcpMemoryInst
+          fictionet_stacksocketsUdpMemoryInst ss1
       let (io, core_mut_back) ← iface.InterfaceOf.core_mut self.iface
-      let (r2, tcp2, io1) ←
-        fictionet_stack.sockets.tcp_calls.TcpSockets.connect
-          fictionet_stacksocketsTcpMemoryInst tcp1 val io remote1 local1
-      match r2 with
+      let (r1, tc3, io1) ←
+        fictionet_stack.sockets.calls.TcpCallsMutATcpSockets.connect
+          fictionet_stacksocketsTcpMemoryInst tc2 val io remote1 local1
+      match r1 with
       | core.result.Result.Ok _ =>
         let io2 := core_mut_back io1
-        let ss1 := tcp_mut_back tcp2
+        let ss2 := tcp_mut_back1 tc3
         ok (core.result.Result.Ok { h := val },
-          { iface := io2, sockets := ss1 })
+          { iface := io2, sockets := ss2 })
       | core.result.Result.Err e =>
         let refused ←
           core.convert.IntoFrom.into
             net.error.Error.Insts.CoreConvertFromConnectError e
-        let ss1 := tcp_mut_back tcp2
-        let (_, ss2) ←
+        let ss2 := tcp_mut_back1 tc3
+        let (_, ss3) ←
           fictionet_stack.sockets.SocketSet.remove_tcp
             fictionet_stacksocketsTcpMemoryInst
-            fictionet_stacksocketsUdpMemoryInst ss1 val
+            fictionet_stacksocketsUdpMemoryInst ss2 val
         let io2 := core_mut_back io1
-        ok (core.result.Result.Err refused, { iface := io2, sockets := ss2 })
+        ok (core.result.Result.Err refused, { iface := io2, sockets := ss3 })
     | core.result.Result.Err e =>
       let refused ←
         core.convert.IntoFrom.into
           net.error.Error.Insts.CoreConvertFromOptionsError e
-      let ss1 := tcp_mut_back tcp1
+      let ss1 := tcp_mut_back tc1
       let (_, ss2) ←
         fictionet_stack.sockets.SocketSet.remove_tcp
           fictionet_stacksocketsTcpMemoryInst

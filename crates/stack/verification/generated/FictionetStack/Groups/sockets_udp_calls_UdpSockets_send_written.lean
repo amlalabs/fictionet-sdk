@@ -9,8 +9,8 @@ public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_udp_Pending_NONE
 public import FictionetStack.Groups.sockets_udp_UdpSendError
-public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_outbound
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_ends_now
+public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_outbound
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,8 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp_calls::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::send_written]:
-    Source: 'crates/stack/src/sockets/udp_calls.rs'
-    Visibility: public -/
+    Source: 'crates/stack/src/sockets/udp_calls.rs' -/
 def sockets.udp_calls.UdpSockets.send_written
   {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
   {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}

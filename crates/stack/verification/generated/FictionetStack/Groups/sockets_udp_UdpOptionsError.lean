@@ -26,36 +26,4 @@ inductive sockets.udp.UdpOptionsError where
 | InvalidHandle : sockets.udp.UdpOptionsError
 | InvalidOption : sockets.udp.UdpOptionsError
 
-/-- [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpOptionsError}::clone]:
-    Source: 'crates/stack/src/sockets/udp.rs'
-    Visibility: public -/
-def sockets.udp.UdpOptionsError.Insts.CoreCloneClone.clone
-  (self : sockets.udp.UdpOptionsError) :
-  Result sockets.udp.UdpOptionsError
-  := do
-  ok self
-
-/-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpOptionsError}]
-    Source: 'crates/stack/src/sockets/udp.rs' -/
-@[expose, reducible]
-def sockets.udp.UdpOptionsError.Insts.CoreCloneClone : core.clone.Clone
-  sockets.udp.UdpOptionsError := {
-  clone := sockets.udp.UdpOptionsError.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::marker::Copy for fictionet_stack::sockets::udp::UdpOptionsError}]
-    Source: 'crates/stack/src/sockets/udp.rs' -/
-@[expose, reducible]
-def sockets.udp.UdpOptionsError.Insts.CoreMarkerCopy : core.marker.Copy
-  sockets.udp.UdpOptionsError := {
-  cloneInst := sockets.udp.UdpOptionsError.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::udp::UdpOptionsError}]
-    Source: 'crates/stack/src/sockets/udp.rs' -/
-@[expose, reducible]
-def sockets.udp.UdpOptionsError.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq sockets.udp.UdpOptionsError := {
-}
-
 end fictionet_stack

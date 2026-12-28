@@ -5,8 +5,8 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
-public import FictionetStack.Groups.sockets_tcp_FAR
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_give_changed
+public import FictionetStack.Groups.sockets_tcp_Settings_OPENED
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_settings_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

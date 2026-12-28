@@ -12,13 +12,11 @@ public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_finish_open
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
-public import FictionetStack.Groups.sockets_tcp_State
-public import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_default
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_state_at
 public import FictionetStack.Groups.sockets_tcp_ConnectError
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_active
-public import FictionetStack.Groups.sockets_tcp_calls_active_ends
+public import FictionetStack.Groups.sockets_tcp_State
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_state_at
+public import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_default
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,8 +35,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp_calls::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::connect]:
-    Source: 'crates/stack/src/sockets/tcp_calls.rs'
-    Visibility: public -/
+    Source: 'crates/stack/src/sockets/tcp_calls.rs' -/
 def sockets.tcp_calls.TcpSockets.connect
   {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}

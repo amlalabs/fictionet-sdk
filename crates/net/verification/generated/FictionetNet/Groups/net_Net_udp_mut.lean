@@ -5,6 +5,7 @@ public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_SocketSet_udp_mut
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_calls_UdpCalls
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetNet.Groups.iface_InterfaceOf_impl_core
 public import FictionetNet.Groups.net_Net
@@ -50,19 +51,20 @@ def net.Net.udp_mut
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB) (socket : T4) :
   Result ((net.view.Udp (net.view.SocketsOn
+    (fictionet_stack.sockets.calls.UdpCalls
     (fictionet_stack.sockets.udp.UdpSockets UM Clause1_Entries
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
-    Clause1_Clause0_Addresses) (fictionet_stack.iface.InterfaceOf R MB))) ×
-    (net.view.Udp (net.view.SocketsOn (fictionet_stack.sockets.udp.UdpSockets
-    UM Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-    Clause1_Clause0_Rows Clause1_Clause0_Addresses)
-    (fictionet_stack.iface.InterfaceOf R MB)) → net.Net TM UM Clause0_Entries
-    Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
-    Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
-    Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses R
-    MB))
+    Clause1_Clause0_Addresses)) (fictionet_stack.iface.InterfaceOf R MB))) ×
+    (net.view.Udp (net.view.SocketsOn (fictionet_stack.sockets.calls.UdpCalls
+    (fictionet_stack.sockets.udp.UdpSockets UM Clause1_Entries
+    Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
+    Clause1_Clause0_Addresses)) (fictionet_stack.iface.InterfaceOf R MB)) →
+    net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+    Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
+    Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
+    Clause1_Clause0_Addresses R MB))
   := do
-  let (us, udp_mut_back) ←
+  let (uc, udp_mut_back) ←
     fictionet_stack.sockets.SocketSet.udp_mut
       fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
       self.sockets
@@ -71,6 +73,6 @@ def net.Net.udp_mut
   let back :=
     fun u => let ss := udp_mut_back u.table.sockets
              { self with sockets := ss }
-  ok ({ table := { sockets := us, iface := io }, h := uh }, back)
+  ok ({ table := { sockets := uc, iface := io }, h := uh }, back)
 
 end fictionet_net

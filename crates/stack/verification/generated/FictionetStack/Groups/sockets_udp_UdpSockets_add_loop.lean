@@ -6,11 +6,11 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpSockets_rows
 public import FictionetStack.Groups.sockets_UdpHandle
+public import FictionetStack.Groups.sockets_udp_UdpSockets_free_if_settled
 public import FictionetStack.Groups.sockets_tag_of
 public import FictionetStack.Groups.sockets_row_u32
 public import FictionetStack.Groups.sockets_Full
 public import FictionetStack.Groups.sockets_UdpEntry_EMPTY
-public import FictionetStack.Groups.sockets_udp_UdpSockets_free_if_settled
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

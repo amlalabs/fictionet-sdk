@@ -7,8 +7,8 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_UdpHandle
-public import FictionetStack.Groups.sockets_udp_UdpRecvError
 public import FictionetStack.Groups.sockets_udp_calls_to_of
+public import FictionetStack.Groups.sockets_udp_UdpRecvError
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -2,6 +2,10 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetStack.Groups.sockets_udp_UdpSockets
+public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_UdpHandle
+public import FictionetStack.Groups.sockets_udp_UdpOptionsError
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,27 +30,56 @@ structure sockets.udp.UdpOptions where
   hop_limit : Option Std.U8
   df_mode : fictionet_interface_datagrams.DfMode
 
-/-- [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpOptions}::clone]:
-    Source: 'crates/stack/src/sockets/udp.rs'
-    Visibility: public -/
-def sockets.udp.UdpOptions.Insts.CoreCloneClone.clone
-  (self : sockets.udp.UdpOptions) : Result sockets.udp.UdpOptions := do
-  ok self
-
-/-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::UdpOptions}]
-    Source: 'crates/stack/src/sockets/udp.rs' -/
-@[expose, reducible]
-def sockets.udp.UdpOptions.Insts.CoreCloneClone : core.clone.Clone
-  sockets.udp.UdpOptions := {
-  clone := sockets.udp.UdpOptions.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_stack::sockets::udp::{impl core::marker::Copy for fictionet_stack::sockets::udp::UdpOptions}]
-    Source: 'crates/stack/src/sockets/udp.rs' -/
-@[expose, reducible]
-def sockets.udp.UdpOptions.Insts.CoreMarkerCopy : core.marker.Copy
-  sockets.udp.UdpOptions := {
-  cloneInst := sockets.udp.UdpOptions.Insts.CoreCloneClone
-}
+/-- [fictionet_stack::sockets::udp_calls::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::set_options]:
+    Source: 'crates/stack/src/sockets/udp_calls.rs' -/
+def sockets.udp_calls.UdpSockets.set_options
+  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
+  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
+  {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
+  Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
+  Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
+  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  (h : sockets.UdpHandle) (options : sockets.udp.UdpOptions) :
+  Result ((core.result.Result Unit sockets.udp.UdpOptionsError) ×
+    (sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
+    Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses))
+  := do
+  let r ← sockets.udp.UdpSockets.row_of UdpMemoryInst self h
+  match r with
+  | core.result.Result.Ok «at» =>
+    let (o, b) ←
+      match options.hop_limit with
+      | none => ok (none, false)
+      | some i =>
+        do
+        let b1 ← match i with
+                   | 0#uscalar => ok true
+                   | _ => ok false
+        ok (options.hop_limit, b1)
+    if b
+    then
+      ok (core.result.Result.Err sockets.udp.UdpOptionsError.InvalidOption,
+        self)
+    else
+      let (s, as_mut_back) ←
+        UdpMemoryInst.coreconvertAsMutSelf_EntriesSliceUdpEntryInst.as_mut
+          self.entries
+      let (o1, get_mut_back) ←
+        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+          sockets.UdpEntry) s «at»
+      match o1 with
+      | none =>
+        let s1 := get_mut_back none
+        let t := as_mut_back s1
+        ok (core.result.Result.Ok (), { self with entries := t })
+      | some e =>
+        let s1 :=
+          get_mut_back (some
+            { e with hop_limit := o, df_mode := options.df_mode })
+        let t := as_mut_back s1
+        ok (core.result.Result.Ok (), { self with entries := t })
+  | core.result.Result.Err _ =>
+    ok (core.result.Result.Err sockets.udp.UdpOptionsError.InvalidHandle, self)
 
 end fictionet_stack

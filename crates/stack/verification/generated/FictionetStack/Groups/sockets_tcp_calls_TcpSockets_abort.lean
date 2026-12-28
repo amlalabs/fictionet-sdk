@@ -7,7 +7,6 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
 public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_TcpHandle
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_drop_room
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,8 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp_calls::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::abort]:
-    Source: 'crates/stack/src/sockets/tcp_calls.rs'
-    Visibility: public -/
+    Source: 'crates/stack/src/sockets/tcp_calls.rs' -/
 def sockets.tcp_calls.TcpSockets.abort
   {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}

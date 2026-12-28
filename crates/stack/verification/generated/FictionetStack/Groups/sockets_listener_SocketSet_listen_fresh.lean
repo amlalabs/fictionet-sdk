@@ -5,10 +5,9 @@ public import FictionetLayerTcp.Groups.stream_Tcp_names_left
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.sockets_tcp_TcpOptions
 public import FictionetStack.Groups.sockets_TcpHandle
+public import FictionetStack.Groups.sockets_tcp_TcpOptions
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_listen
-public import FictionetStack.Groups.sockets_tcp_OptionsError
 public import FictionetStack.Groups.sockets_SocketSet_add_tcp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

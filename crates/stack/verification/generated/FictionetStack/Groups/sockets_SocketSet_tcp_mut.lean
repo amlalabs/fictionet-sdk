@@ -5,6 +5,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_calls_TcpCalls
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,16 +41,17 @@ def sockets.SocketSet.tcp_mut
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
-  Result ((sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
-    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed) ×
-    (sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
-    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed →
-    sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
-    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
-    Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-    Clause1_Clause0_Rows Clause1_Clause0_Addresses))
+  Result ((sockets.calls.TcpCalls (sockets.tcp.TcpSockets TM Clause0_Entries
+    Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
+    Clause0_Clause0_Owed)) × (sockets.calls.TcpCalls (sockets.tcp.TcpSockets
+    TM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+    Clause0_Clause0_Rows Clause0_Clause0_Owed) → sockets.SocketSet TM UM
+    Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+    Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
+    Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
+    Clause1_Clause0_Addresses))
   := do
-  let back := fun ts => { self with tcp := ts }
+  let back := fun tc => { self with tcp := tc }
   ok (self.tcp, back)
 
 end fictionet_stack

@@ -7,8 +7,8 @@ public import FictionetStack.Groups.sockets_SocketSet_add_udp
 public import FictionetStack.Groups.sockets_SocketSet_remove_udp
 public import FictionetStack.Groups.sockets_SocketSet_udp_mut
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_calls_UdpCallsMutAUdpSockets_set_options
 public import FictionetStack.Groups.sockets_udp_UdpOptions
-public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_set_options
 public import FictionetNet.Groups.iface_InterfaceOf_impl_core
 public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_Net
@@ -70,22 +70,22 @@ def net.Net.bind_udp_with
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let (us, udp_mut_back) ←
+    let (uc, udp_mut_back) ←
       fictionet_stack.sockets.SocketSet.udp_mut
         fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
         ss
-    let (r1, us1) ←
-      fictionet_stack.sockets.udp_calls.UdpSockets.set_options
-        fictionet_stacksocketsUdpMemoryInst us val options
-    match r1 with
+    let (set, uc1) ←
+      fictionet_stack.sockets.calls.UdpCallsMutAUdpSockets.set_options
+        fictionet_stacksocketsUdpMemoryInst uc val options
+    match set with
     | core.result.Result.Ok _ =>
       let io ← iface.InterfaceOf.impl.core self.iface
-      let ss1 := udp_mut_back us1
-      let (r2, ss2) ←
+      let ss1 := udp_mut_back uc1
+      let (r1, ss2) ←
         fictionet_stack.iface.InterfaceOf.bind_udp
           fictionet_stacksocketsTcpMemoryInst
           fictionet_stacksocketsUdpMemoryInst io ss1 val local1
-      match r2 with
+      match r1 with
       | core.result.Result.Ok _ =>
         ok (core.result.Result.Ok { h := val }, { self with sockets := ss2 })
       | core.result.Result.Err e =>
@@ -101,7 +101,7 @@ def net.Net.bind_udp_with
       let refused ←
         core.convert.IntoFrom.into
           net.error.Error.Insts.CoreConvertFromUdpOptionsError e
-      let ss1 := udp_mut_back us1
+      let ss1 := udp_mut_back uc1
       let (_, ss2) ←
         fictionet_stack.sockets.SocketSet.remove_udp
           fictionet_stacksocketsTcpMemoryInst

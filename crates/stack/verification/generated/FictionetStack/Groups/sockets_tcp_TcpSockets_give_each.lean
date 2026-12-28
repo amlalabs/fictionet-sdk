@@ -11,7 +11,7 @@ public import FictionetStack.Groups.sockets_tcp_same_algorithm
 public import FictionetStack.Groups.sockets_tcp_same_hop_limit
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_give
 public import FictionetStack.Groups.sockets_tcp_hop_limit_setting
-public import FictionetStack.Groups.sockets_tcp_counted_user_timeout
+public import FictionetStack.Groups.sockets_tcp_FAR
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

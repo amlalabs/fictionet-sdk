@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_RecvError
-public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_listens
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
+public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_listens
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

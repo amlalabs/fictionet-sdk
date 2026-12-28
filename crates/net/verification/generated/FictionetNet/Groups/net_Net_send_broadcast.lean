@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_SocketSet_udp_mut
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
+public import FictionetStack.Groups.sockets_calls_UdpCallsMutAUdpSockets_send_slice
 public import FictionetNet.Groups.iface_InterfaceOf_impl_core
 public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_Net
@@ -56,25 +56,25 @@ def net.Net.send_broadcast
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
     Clause1_Clause0_Addresses R MB))
   := do
-  let (us, udp_mut_back) ←
+  let (uc, udp_mut_back) ←
     fictionet_stack.sockets.SocketSet.udp_mut
       fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
       self.sockets
   let io ← iface.InterfaceOf.impl.core self.iface
   let ut ← net.broadcast port
-  let (r, us1) ←
-    fictionet_stack.sockets.udp_calls.UdpSockets.send_slice
-      fictionet_stacksocketsUdpMemoryInst us io socket.h data ut
+  let (r, uc1) ←
+    fictionet_stack.sockets.calls.UdpCallsMutAUdpSockets.send_slice
+      fictionet_stacksocketsUdpMemoryInst uc io socket.h data ut
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
-    let ss := udp_mut_back us1
+    let ss := udp_mut_back uc1
     ok (core.result.Result.Ok (), { self with sockets := ss })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit net.error.Error.Insts.CoreConvertFromUdpSendError residual
-    let ss := udp_mut_back us1
+    let ss := udp_mut_back uc1
     ok (r1, { self with sockets := ss })
 
 end fictionet_net

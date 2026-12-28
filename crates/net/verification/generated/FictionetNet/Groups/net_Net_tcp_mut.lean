@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_SocketSet_tcp_mut
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_calls_TcpCalls
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_handles_TcpStream
@@ -46,24 +47,26 @@ def net.Net.tcp_mut
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB)
   (stream : net.handles.TcpStream) :
-  Result ((net.view.Tcp (fictionet_stack.sockets.tcp.TcpSockets TM
-    Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-    Clause0_Clause0_Rows Clause0_Clause0_Owed)) × (net.view.Tcp
+  Result ((net.view.Tcp (fictionet_stack.sockets.calls.TcpCalls
     (fictionet_stack.sockets.tcp.TcpSockets TM Clause0_Entries
     Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
-    Clause0_Clause0_Owed) → net.Net TM UM Clause0_Entries
+    Clause0_Clause0_Owed))) × (net.view.Tcp
+    (fictionet_stack.sockets.calls.TcpCalls
+    (fictionet_stack.sockets.tcp.TcpSockets TM Clause0_Entries
+    Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
+    Clause0_Clause0_Owed)) → net.Net TM UM Clause0_Entries
     Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
     Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
     Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses R
     MB))
   := do
-  let (ts, tcp_mut_back) ←
+  let (tc, tcp_mut_back) ←
     fictionet_stack.sockets.SocketSet.tcp_mut
       fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
       self.sockets
   let back :=
     fun t => let ss := tcp_mut_back t.table
              { self with sockets := ss }
-  ok ({ table := ts, h := stream.h }, back)
+  ok ({ table := tc, h := stream.h }, back)
 
 end fictionet_net

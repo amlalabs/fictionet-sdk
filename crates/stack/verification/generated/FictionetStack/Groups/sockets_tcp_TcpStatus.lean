@@ -10,10 +10,10 @@ public import FictionetLayerTcp.Groups.stream_Tcp_status
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.sockets_tcp_State
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_listened_at
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_state_at
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
+public import FictionetStack.Groups.sockets_tcp_State
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_state_at
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_listened_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

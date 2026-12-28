@@ -8,11 +8,9 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
 public import FictionetStack.Groups.sockets_TcpHandle
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_RecvError
-public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
-public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_shown_at
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_set_shown
+public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_shown_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,8 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::sockets::tcp_data::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::consume]:
-    Source: 'crates/stack/src/sockets/tcp_data.rs'
-    Visibility: public -/
+    Source: 'crates/stack/src/sockets/tcp_data.rs' -/
 def sockets.tcp_data.TcpSockets.consume
   {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}

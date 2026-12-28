@@ -10,7 +10,6 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpSendError
-public import FictionetStack.Groups.sockets_udp_calls_ends_of
 public import FictionetStack.Groups.sockets_udp_calls_limits_to
 public import FictionetStack.Groups.sockets_udp_calls_sourced
 public import FictionetStack.Groups.sockets_udp_calls_unheld

@@ -6,8 +6,9 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
 public import FictionetStack.Groups.sockets_tcp_RecvError
-public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_shown_at
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_set_shown
+public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_shown_at
+public import FictionetStack.Groups.sockets_tcp_data_recv_error
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

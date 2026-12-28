@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.stream_Tcp_read_refusal
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_RecvError
+public import FictionetStack.Groups.sockets_tcp_data_recv_error
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_listens
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

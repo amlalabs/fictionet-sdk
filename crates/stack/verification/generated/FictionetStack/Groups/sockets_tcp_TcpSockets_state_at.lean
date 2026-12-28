@@ -5,7 +5,6 @@ public import FictionetLayerTcp.Groups.stream_Tcp_row_state
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_State
-public import FictionetStack.Groups.sockets_tcp_state_of
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
