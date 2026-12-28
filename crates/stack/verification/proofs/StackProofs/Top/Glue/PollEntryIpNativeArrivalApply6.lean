@@ -6,7 +6,7 @@ import IpLayer.Top.LaterClock
 
 /-! Native `68..65535` IPv6 reconfiguration and link-parameter helpers on
 `IpNativeEvolvedInv`:
-- `IpNativeEvolvedInv.lower_progress`;
+- `IpNativeEvolvedInv.lower_progress` and `kept_native_evolved_append`;
 - `ipNativeEvolvedInv_reconfig_static` preserving `IpNativeEvolvedInv` across
   `Ip.apply6` with arbitrary live static routes `r6` down to the 68-byte IPv4
   link MTU floor;
@@ -43,6 +43,34 @@ theorem IpNativeEvolvedInv.lower_progress
   refine ⟨next, ran, ?_⟩
   rw [lower_progress_shape (ipMem R MB) ran]
   exact ⟨rfl, h.with_retry _ _⟩
+
+theorem kept_native_evolved_append
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {l es : List IpEvolvedEv} {h xs : List IpEv} {st' : IpEvolvedState}
+    (hRun' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st')
+    (hKept : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
+    (hB : es.flatMap (ipEvolvedBelow c₀) = tookBelow RfcFormIpReading.ipReading h xs)
+    (hA : es.flatMap (ipEvolvedAbove c₀) = tookAbove RfcFormIpReading.ipReading h xs)
+    (hU : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) (es.flatMap (ipEvolvedUp c₀)))
+    (hD : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipEvolvedDown c₀))) :
+    Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs) := by
+  have forall2_append : ∀ {α β : Type} {P : α → β → Prop} {a₁ a₂ : List α} {b₁ b₂ : List β},
+      List.Forall₂ P a₁ b₁ → List.Forall₂ P a₂ b₂ → List.Forall₂ P (a₁ ++ a₂) (b₁ ++ b₂) := by
+    intro α β P a₁ a₂ b₁ b₂ h1 h2
+    induction h1 with
+    | nil => exact h2
+    | cons hp _ ih => exact .cons hp ih
+  refine ⟨⟨st', hRun'⟩, ?_, ?_, ?_, ?_⟩
+  · change (l ++ es).flatMap (ipEvolvedBelow c₀) = _
+    have hkb : l.flatMap (ipEvolvedBelow c₀) = tookBelow RfcFormIpReading.ipReading [] h := hKept.below
+    rw [List.flatMap_append, tookBelow_append, List.nil_append, hkb, hB]
+  · change (l ++ es).flatMap (ipEvolvedAbove c₀) = _
+    have hka : l.flatMap (ipEvolvedAbove c₀) = tookAbove RfcFormIpReading.ipReading [] h := hKept.above
+    rw [List.flatMap_append, tookAbove_append, List.nil_append, hka, hA]
+  · change List.Forall₂ _ (ups (h ++ xs)) ((l ++ es).flatMap (ipEvolvedUp c₀))
+    rw [List.flatMap_append, ups_append]; exact forall2_append hKept.up hU
+  · change List.Forall₂ _ (downs (h ++ xs)) ((l ++ es).flatMap (ipEvolvedDown c₀))
+    rw [List.flatMap_append, downs_append]; exact forall2_append hKept.down hD
 
 /-- `IpNativeEvolvedInv` after `Ip.apply6` with arbitrary live IPv6 static
 routes `r6`, across the entire native `68..65535` device MTU range. -/
@@ -274,6 +302,7 @@ theorem IpNativeEvolvedInv.with_set_now_later
 end NativeApply6
 
 #print axioms IpNativeEvolvedInv.lower_progress
+#print axioms kept_native_evolved_append
 #print axioms ipNativeEvolvedInv_reconfig_static
 #print axioms ipNativeEvolvedInv_link_parameters
 #print axioms sixFitBounds_of_six_len_zero
