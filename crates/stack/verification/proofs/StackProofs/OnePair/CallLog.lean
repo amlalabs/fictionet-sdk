@@ -7,13 +7,14 @@ import TcpLayer.Top.Calls.CallStreams
 `OnRecord.call_streams`: a call of the program that wrote octets on a connection, or took some, puts them on the log of that connection
 and on no other, and any other call puts none on any. The log is the one that the reading of the whole run has. -/
 
+open Aeneas.Std fictionet_core fictionet_stack
 open Machines.Calls
 open Machines.Streams (Side)
 open TcpLayerTopJoin (project project_append)
 open TcpLayerReceiveGives (InPlace Unbegun logTo)
 open TcpProtoSpec (sendStream receivedStream)
 open TcpProtoSpec.HostForm (subLog)
-open TcpProtoSpec.HostCalls (tcpNameId toHostLog toHostLog_append tcpOcts)
+open TcpProtoSpec.HostCalls (tcpEndpointConfig tcpNameId toHostLog toHostLog_append tcpOcts)
 
 set_option autoImplicit false
 
@@ -23,7 +24,8 @@ namespace StackAccept.OnePair
 theorem kept_of_replay {o : Offsets} {s : Settings} {steps : List Step} {g : Program} {r : Records} (replay : Replay o s steps g r) :
     Kept (tcpRules o s) TcpLayerTopJoin.tcpReadingWithSettle r.tcpLog r.tcpEvents := by
   cases replay with
-  | nil => exact ⟨⟨TcpProtoSpec.HostForm.form_allowed_nil, trivial⟩, rfl, rfl, .nil, .nil⟩
+  | nil =>
+    exact ⟨⟨⟨TcpProtoSpec.HostCalls.form_allowed_nil, _, .empty⟩, trivial⟩, rfl, rfl, .nil, .nil⟩
   | next _ _ _ _ _ hold => exact hold.crossed.tcp
 
 variable {host : Host} {c : Conn} {i : Nat}
@@ -35,7 +37,8 @@ private theorem begins_iff {M : Type} (x : TcpProtoSpec.Entry M) :
   | _ => simp [begins, TcpProtoSpec.Entry.openCall]
 
 private theorem not_begun : ¬ host.Begun c i ↔ Unbegun (host.log c i) := by
-  simp only [Host.Begun, begins_iff, Unbegun, not_exists, not_and, not_not]
+  simp only [Host.Begun, begins_iff, not_exists, not_and, Classical.not_imp, not_not]
+  rfl
 
 /-- The program has the connection on `h` when it has the name there and the connection is the last of the name that has begun. -/
 private theorem holds_iff {h : sockets.TcpHandle} : host.Holds c h i ↔
@@ -62,14 +65,15 @@ private theorem log_at {l : List (TcpProtoSpec.HostForm.HostEv fictionet_interfa
     host.log c i = logTo (host.conns (tcpNameId c.nm)) c.place c.inc (subLog (tcpNameId c.nm) l).length := by
   subst is; rfl
 
-private theorem took_nothing {xs : List TcpLayerTopJoin.LayerEvSettle} (only : ∀ x ∈ xs, (∃ call, x = .above (.call call)) ∨ ∃ answer, x = .up (.answer answer)) :
+private theorem took_nothing {xs : List TcpLayerTopJoin.LayerEvSettle} (bare : ∀ x ∈ xs,
+      (∃ call, x = .above (.call call)) ∨ ∃ answer, x = .up (.answer answer)) :
     ∀ done, tookBelow TcpLayerTopJoin.tcpReadingWithSettle done xs = [] := by
   induction xs with
   | nil => exact fun _ => rfl
   | cons x xs ih =>
     intro done
-    have rest := ih (fun y here => only y (List.mem_cons_of_mem _ here)) (done ++ [x])
-    rcases only x List.mem_cons_self with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact rest
+    have rest := ih (fun y here => bare y (List.mem_cons_of_mem _ here)) (done ++ [x])
+    rcases bare x List.mem_cons_self with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact rest
 
 open Classical in
 /-- **What a call did with octets is on the log of its connection.** -/
@@ -77,9 +81,9 @@ theorem OnRecord.call_streams (on : OnRecord o run e ran host) (has : host.Has r
     (turn : run[i]? = some (e, step)) :
     sendStream (host.log c (i + 1)) =
         sendStream (host.log c i) ++ tcpOcts (host.part c i (wrote (host.before i).1.room step.call)) ∧
-      ∃ octets, Shows (host.part c i (took step.call)) octets ∧
+      ∃ octets, Saw (host.part c i (took step.call)) octets ∧
         receivedStream (host.log c (i + 1)) = receivedStream (host.log c i) ++ tcpOcts octets := by
-  obtain ⟨more, told, now, tells, only, is⟩ := on.next i step turn
+  obtain ⟨more, told, now, tells, callsOnly, is⟩ := on.next i step turn
   have within : i < run.length := (List.getElem?_eq_some_iff.mp turn).1
   have before := kept_of_replay (on.replay i (Nat.le_of_lt within))
   have after := kept_of_replay (on.replay (i + 1) within)
@@ -88,6 +92,8 @@ theorem OnRecord.call_streams (on : OnRecord o run e ran host) (has : host.Has r
   have grown : host.tcp (i + 1) = host.tcp i ++ toHostLog (project more.tcpLog) := by
     simp only [Host.tcp, is, Records.and, project_append, toHostLog_append]
   obtain ⟨_, now_⟩ := after.allowed.1.1.1
+  rw [show toHostLog (project _) = host.tcp i ++ toHostLog (project more.tcpLog) by
+    simp only [Host.tcp, Records.and, project_append, toHostLog_append]] at now_
   have reads := on.reads
   obtain ⟨later, whole⟩ := on.tcp_begins within (Nat.le_refl _)
   rw [← whole, grown] at reads
@@ -100,12 +106,12 @@ theorem OnRecord.call_streams (on : OnRecord o run e ran host) (has : host.Has r
     rw [TcpTop.sent_without reads named has.2 (by rw [quiet.1]; rfl), TcpTop.received_without reads named has.2 (by rw [quiet.2]; rfl),
       wroteNone, tookNone]
     exact ⟨(List.append_nil _).symm, [], .nil, (List.append_nil _).symm⟩
-  have only := only (Bool.eq_false_of_not_eq_true poll)
-  have moved := tells.moved
-  obtain ⟨answered, sent, taken⟩ := calls_octets c.nm only moved.answered
-  have still : (project more.tcpLog).flatMap CallsEv.below = [] :=
+  have callsOnly := callsOnly (Bool.eq_false_of_not_eq_true poll)
+  have moved := Tells.moved tells
+  obtain ⟨answered, sent, taken⟩ := calls_octets c.nm callsOnly moved.answered
+  have still : (project more.tcpLog).flatMap TcpProtoSpec.HostCalls.CallsEv.below = [] :=
     (TcpLayerTopJoin.base_below (config := host.settings.tcp) (deviceMtu := host.settings.mtu) (key := host.settings.tcpKey)
-      (cookieKey := none)).symm.trans (below.trans (took_nothing only _))
+      (cookieKey := none)).symm.trans (below.trans (took_nothing callsOnly _))
   cases moved with
   | nothing wroteNone tookNone bare =>
     obtain ⟨sends, takes⟩ := TcpTop.octets_in_order answered above up (tcpNameId c.nm)
@@ -127,8 +133,9 @@ theorem OnRecord.call_streams (on : OnRecord o run e ran host) (has : host.Has r
     refine ⟨?_, [], .nil, by simp [tcpOcts]⟩
     simp only [Host.part, holds_iff, holds, Option.some.injEq]
     congr 1
-    split <;> split <;> split <;> simp_all [tcpOcts, Host.events]
-  | took h who seen _ did wroteNone holds shows_ receives =>
+    by_cases there : InPlace (host.conns (tcpNameId c.nm)) c.place c.inc (host.events c i) <;> by_cases same : who = c.nm <;>
+      simp_all [tcpOcts, Host.events]
+  | took h who seen _ did wroteNone holds saw receives =>
     obtain ⟨parts, calls, rfl⟩ := receives
     obtain ⟨sentTo, takenFrom⟩ := TcpTop.streams_of_call reads named has.2 now_ answered still above up
       (opens_none fun c here => .inr (by rw [calls] at here; obtain ⟨_, _, rfl⟩ := List.mem_map.mp here; exact ⟨_, _, rfl⟩))
@@ -136,9 +143,10 @@ theorem OnRecord.call_streams (on : OnRecord o run e ran host) (has : host.Has r
     rw [taken, calls, takenIn_received] at takenFrom
     rw [sentTo, takenFrom, did, wroteNone]
     refine ⟨by simp [tcpOcts, Host.part], if host.Holds c h i then parts.flatten else [], ?_, ?_⟩
-    · simp only [Host.part]; split; exacts [shows_, .nil]
+    · simp only [Host.part]; split; exacts [saw, .nil]
     · simp only [holds_iff, holds, Option.some.injEq]
       congr 1
-      split <;> split <;> split <;> simp_all [tcpOcts, Host.events]
+      by_cases there : InPlace (host.conns (tcpNameId c.nm)) c.place c.inc (host.events c i) <;> by_cases same : who = c.nm <;>
+      simp_all [tcpOcts, Host.events]
 
 end StackAccept.OnePair

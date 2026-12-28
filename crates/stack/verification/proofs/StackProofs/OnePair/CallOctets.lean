@@ -19,12 +19,12 @@ set_option autoImplicit false
 namespace StackAccept.OnePair
 
 /-- The octets are the ones that the program saw, as far as it saw them. -/
-def Shows (seen : List (Option U8)) (octets : List U8) : Prop := List.Forall₂ (fun a b => ∀ x, a = some x → x = b) seen octets
+def Saw (seen : List (Option U8)) (octets : List U8) : Prop := List.Forall₂ (fun a b => ∀ x, a = some x → x = b) seen octets
 
-theorem shows_some (octets : List U8) : Shows (octets.map some) octets :=
+theorem saw_some (octets : List U8) : Saw (octets.map some) octets :=
   List.forall₂_map_left_iff.mpr (List.forall₂_same.mpr fun _ _ _ is => (Option.some.inj is).symm)
 
-theorem shows_none (octets : List U8) : Shows (List.replicate octets.length none) octets := by
+theorem saw_none (octets : List U8) : Saw (List.replicate octets.length none) octets := by
   induction octets with
   | nil => exact .nil
   | cons _ _ ih => exact .cons nofun ih
@@ -39,7 +39,7 @@ inductive Moved (g : Program) (call : ProgramCall) (calls : List UserCall) : Pro
   | wrote (h : sockets.TcpHandle) (nm : TcpName) (octets : List U8) (did : wrote g.room call = some (h, octets)) (none_ : took call = none)
       (named : g.nm h = some nm) (sends : SendsOf calls nm octets)
   | took (h : sockets.TcpHandle) (nm : TcpName) (seen : List (Option U8)) (octets : List U8) (did : took call = some (h, seen))
-      (none_ : OnePair.wrote g.room call = none) (named : g.nm h = some nm) (shows_ : Shows seen octets) (receives : ReceivesOf calls nm octets)
+      (none_ : OnePair.wrote g.room call = none) (named : g.nm h = some nm) (saw : Saw seen octets) (receives : ReceivesOf calls nm octets)
   | nothing (wrote : ∀ h octets, OnePair.wrote g.room call = some (h, octets) → octets = []) (took : took call = none)
       (bare : ∀ c ∈ calls, Bare c)
 
@@ -139,9 +139,9 @@ private theorem moved_tcp (call : ProgramCall) (tells : TellsTcp o s r step call
   -- shown, taken, consume
   · exact .nothing nofun rfl (bare_of_nil tells.1)
   · obtain ⟨-, nm, named, -, receives, -⟩ := tells
-    exact .took _ nm _ _ rfl rfl named (shows_some _) receives
+    exact .took _ nm _ _ rfl rfl named (saw_some _) receives
   · obtain ⟨nm, octets, named, long, -, receives, -⟩ := tells
-    exact .took _ nm _ octets rfl rfl named (long ▸ shows_none octets) receives
+    exact .took _ nm _ octets rfl rfl named (long ▸ saw_none octets) receives
   · exact .nothing nofun rfl (bare_of_refusals tells.1)
   · exact .nothing nofun rfl (bare_of_refusals tells.1)
   · exact .nothing nofun rfl (bare_of_refusals tells.1)
@@ -206,12 +206,14 @@ theorem calls_octets (nm : TcpName) {xs : List TcpLayerTopJoin.LayerEvSettle}
     rcases bare e List.mem_cons_self with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases is
   | case4 => exact ⟨.nil, rfl, rfl⟩
 
+open Classical in
 theorem sentIn_sent (nm who : TcpName) (parts : List (List U8)) :
     (parts.map (.sent who)).flatMap (sentIn nm) = if who = nm then parts.flatten else [] := by
   induction parts with
   | nil => simp
   | cons part parts ih => rw [List.map_cons, List.flatMap_cons, ih]; by_cases same : who = nm <;> simp [sentIn, same]
 
+open Classical in
 theorem takenIn_received (nm who : TcpName) (parts : List (List U8)) :
     (parts.map (.received who)).flatMap (takenIn nm) = if who = nm then parts.flatten else [] := by
   induction parts with
