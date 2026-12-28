@@ -96,6 +96,7 @@
 //! The handler is there because a static library must name one. Should a
 //! call panic, the program stops in it, in a spin loop.
 
+pub mod allocator;
 mod args;
 mod convert;
 mod device;
@@ -104,6 +105,8 @@ mod memory;
 mod net;
 #[doc = include_str!("../docs/porting.md")]
 pub mod porting {}
+#[cfg(kani)]
+mod proofs;
 mod state;
 mod tcp;
 pub mod types;
@@ -128,6 +131,9 @@ pub use udp::{
     fnet_udp_commit, fnet_udp_consume, fnet_udp_fill_buf, fnet_udp_recv_from, fnet_udp_reserve,
     fnet_udp_send_to, fnet_udp_status,
 };
+
+#[cfg(kani)]
+extern crate std;
 
 /// A static library for a program without Rust's standard library must
 /// name a panic handler. Should a call of this crate panic, the program

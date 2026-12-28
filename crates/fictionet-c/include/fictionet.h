@@ -74,6 +74,7 @@ typedef int32_t fnet_err_t;
 #define FNET_ERR_NULL (-27)             /* a pointer the call needs is NULL */
 #define FNET_ERR_ARGUMENT (-28)         /* unknown enum value, missing callback, or not a live network */
 #define FNET_ERR_BUSY (-29)             /* a buffer is out, or the network is polling (a device callback called back) */
+#define FNET_ERR_ALLOCATION (-30)       /* the program's allocator refused a request */
 
 /* The sentence for an error code; static, never NULL. */
 const char *fnet_error_message(fnet_err_t code);
@@ -160,6 +161,26 @@ typedef struct {
 
 /* The octets of memory fnet_new needs for *limits, any alignment. */
 fnet_err_t fnet_layout(const fnet_limits_t *limits, size_t *size);
+
+/* Where a network made by fnet_create takes its memory from: the program's
+ * own functions, all three of them. user is the program's; each function
+ * gets it back.
+ *
+ * alloc gives a block of size octets aligned to align, or NULL to refuse.
+ * realloc gives the block with its new size, the octets that fit kept, or
+ * NULL to refuse, and then the block stays as it was. free takes a block
+ * back. realloc and free get the size and the alignment the block has now.
+ * No size and no block is ever 0 or NULL. A size may be no multiple of
+ * its alignment, which aligned_alloc asks for: round it up for that one.
+ *
+ * The functions and user stay valid until fnet_destroy. They must not call
+ * back into the network. */
+typedef struct {
+    void *user;
+    void *(*alloc)(void *user, size_t size, size_t align);
+    void *(*realloc)(void *user, void *block, size_t old_size, size_t new_size, size_t align);
+    void (*free)(void *user, void *block, size_t size, size_t align);
+} fnet_allocator_t;
 
 /* A network on the size octets at memory, writing it in *net. */
 fnet_err_t fnet_new(void *memory, size_t size, const fnet_config_t *config,

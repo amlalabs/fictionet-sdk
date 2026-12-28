@@ -6,7 +6,7 @@ use fictionet_net::Error;
 
 /// Why a call was refused, as `fnet_err_t`: zero is success, every
 /// refusal is negative. The first group is Rust's [`Error`], variant for
-/// variant; the last four are the C boundary's own.
+/// variant; the last ones are the C boundary's own.
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Code {
@@ -88,6 +88,8 @@ pub enum Code {
     /// `fnet_*_fill_buf`) and this is not the call that gives it back, or
     /// the network is inside `fnet_poll`.
     Busy = -29,
+    /// `FNET_ERR_ALLOCATION`: the program's allocator refused a request.
+    Allocation = -30,
 }
 
 impl Code {
@@ -125,11 +127,12 @@ impl Code {
             Self::Null => c"a pointer the call needs is null",
             Self::Argument => c"an argument out of range",
             Self::Busy => c"a buffer is out, or the network is polling",
+            Self::Allocation => c"the allocator refused a request for memory",
         }
     }
 
     /// Every code, for the message lookup.
-    const ALL: [Self; 30] = [
+    const ALL: [Self; 31] = [
         Self::Ok,
         Self::Full,
         Self::InvalidHandle,
@@ -160,6 +163,7 @@ impl Code {
         Self::Null,
         Self::Argument,
         Self::Busy,
+        Self::Allocation,
     ];
 }
 
@@ -191,6 +195,7 @@ where
             Error::NotAcquiring => Self::NotAcquiring,
             Error::Layout(_) => Self::Layout,
             Error::TooSmall(_) | Error::ArenasRefused => Self::Memory,
+            Error::Allocation => Self::Allocation,
             Error::Device => Self::Device,
             Error::HardwareAddress => Self::HardwareAddress,
             Error::Address | Error::Group => Self::Address,

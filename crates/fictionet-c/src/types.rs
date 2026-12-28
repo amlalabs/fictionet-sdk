@@ -103,6 +103,23 @@ pub type DoneFn = unsafe extern "C" fn(user: *mut c_void);
 /// cannot take a frame now.
 pub type TransmitFn = unsafe extern "C" fn(user: *mut c_void, now_us: i64, len: usize) -> *mut u8;
 
+/// `fnet_allocator_t`: where a network made by `fnet_create` takes its
+/// memory from.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Allocator {
+    /// The program's own; each function gets it back.
+    pub user: *mut c_void,
+    /// `alloc(user, size, align)`: a block, or null to refuse.
+    pub alloc: Option<unsafe extern "C" fn(*mut c_void, usize, usize) -> *mut c_void>,
+    /// `realloc(user, block, old_size, new_size, align)`: the block with its
+    /// new size and its octets, or null to refuse, and then `block` stays.
+    pub realloc:
+        Option<unsafe extern "C" fn(*mut c_void, *mut c_void, usize, usize, usize) -> *mut c_void>,
+    /// `free(user, block, size, align)`.
+    pub free: Option<unsafe extern "C" fn(*mut c_void, *mut c_void, usize, usize)>,
+}
+
 /// `fnet_device_t`: the device under a network, as four callbacks the
 /// network calls only inside `fnet_poll`, never stored past it.
 #[repr(C)]

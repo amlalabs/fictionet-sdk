@@ -5,6 +5,7 @@
 #![allow(unsafe_code, reason = "the tests call the C functions")]
 
 mod suite {
+    mod allocator;
     mod c;
     mod common;
     mod ends;

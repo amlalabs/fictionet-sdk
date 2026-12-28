@@ -15,9 +15,9 @@ use std::{env, fs};
 
 use fictionet_c::Code;
 use fictionet_c::types::{
-    BootstrapSocket, Cidr, Config, Device, Endpoint, FAMILY_IPV4, FAMILY_IPV6, FAMILY_NONE, Ip,
-    Limits, MEDIUM_ETHERNET, MEDIUM_IP, TcpListener, TcpOptions, TcpStatus, TcpStream, UdpSocket,
-    UdpStatus,
+    Allocator, BootstrapSocket, Cidr, Config, Device, Endpoint, FAMILY_IPV4, FAMILY_IPV6,
+    FAMILY_NONE, Ip, Limits, MEDIUM_ETHERNET, MEDIUM_IP, TcpListener, TcpOptions, TcpStatus,
+    TcpStream, UdpSocket, UdpStatus,
 };
 
 /// The crate's folder.
@@ -209,6 +209,16 @@ fn layouts(c: &mut String) {
     );
     layout!(
         c,
+        "fnet_allocator_t",
+        Allocator {
+            user,
+            alloc,
+            realloc,
+            free
+        }
+    );
+    layout!(
+        c,
         "fnet_device_t",
         Device {
             user,
@@ -315,6 +325,7 @@ fn constants(c: &mut String) {
         ("FNET_ERR_NULL", Code::Null),
         ("FNET_ERR_ARGUMENT", Code::Argument),
         ("FNET_ERR_BUSY", Code::Busy),
+        ("FNET_ERR_ALLOCATION", Code::Allocation),
     ];
     for (name, code) in codes {
         constant(c, name, i64::from(code as i32));
