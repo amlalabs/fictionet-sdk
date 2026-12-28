@@ -23,7 +23,7 @@ def kinds.may_hold
   _root_.Counted.tick.{0}
   fictionet_layer_ip.Counted.Ip.addrs_valid
     (fictionet_stack.IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-    7172#usize 6000#usize) addrs4 addrs6
+    7172#usize 6080#usize) addrs4 addrs6
 
 theorem kinds.may_hold.up
   (addrs4 : Slice fictionet_layer_ip.Cidr4)

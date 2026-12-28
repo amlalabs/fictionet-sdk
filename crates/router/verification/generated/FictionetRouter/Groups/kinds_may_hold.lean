@@ -32,6 +32,6 @@ def kinds.may_hold
   := do
   fictionet_layer_ip.Ip.addrs_valid
     (fictionet_stack.IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-    7172#usize 6000#usize) addrs4 addrs6
+    7172#usize 6080#usize) addrs4 addrs6
 
 end fictionet_router
