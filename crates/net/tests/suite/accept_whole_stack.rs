@@ -10,11 +10,12 @@ use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::PollResult;
+use fictionet_net::error::{SendError, UdpSendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
-use fictionet_net::{Error, Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
+use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 
 const ROOM: usize = 2048;
 const ROWS: usize = 6;
@@ -486,7 +487,7 @@ fn life(medium: Medium, seed: u64, seen: &mut Seen) {
                                     w.written += n as u32;
                                     seen.hit(if n < len { "part taken" } else { "all taken" });
                                 }
-                                Err(Error::WouldBlock) => {
+                                Err(SendError::WouldBlock) => {
                                     seen.check(free == 0, "SEND refused with room", &at, || {
                                         format!("{free} free")
                                     });
@@ -548,7 +549,8 @@ fn life(medium: Medium, seed: u64, seen: &mut Seen) {
                             Ok(()) => h.datagrams.push((to, mark, data.len())),
                             Err(e) => {
                                 seen.check(
-                                    matches!(e, Error::WouldBlock) && !h.datagrams.is_empty(),
+                                    matches!(e, UdpSendError::WouldBlock)
+                                        && !h.datagrams.is_empty(),
                                     "datagram refused",
                                     &at,
                                     || format!("{e:?}"),

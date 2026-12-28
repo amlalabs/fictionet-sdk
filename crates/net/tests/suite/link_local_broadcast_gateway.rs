@@ -11,7 +11,7 @@ use super::accept_wire::{Wire, sum};
 use fictionet_core::Cidr;
 use fictionet_net::Route;
 use fictionet_net::phy::Medium;
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
@@ -126,7 +126,7 @@ impl Host {
     fn reaches_nobody(&mut self, by: [u8; 4]) {
         assert_eq!(self.datagram(), [[0; 0]; 0], "a datagram by {by:?}");
         let to = Endpoint::new(Ipv4Address::from(FAR).into(), 80);
-        let _stream = self.net.connect(to, 0);
+        let _stream = self.net.connect(to, LocalPort::Any);
         assert_eq!(self.poll(), [[0; 0]; 0], "a SYN by {by:?}");
         self.wire.rx.push(icmp(FAR, [8, 0], &[0, 1, 0, 1]));
         assert_eq!(self.poll(), [[0; 0]; 0], "an Echo Reply by {by:?}");

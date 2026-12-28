@@ -6,12 +6,13 @@
 use std::collections::BTreeMap;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::BuildError;
 use fictionet_net::memory::{message_arena, reassembly_arena};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
-use fictionet_net::{Error, Net, Secrets};
+use fictionet_net::{Net, Secrets};
 
 struct Rng(u64);
 
@@ -155,7 +156,7 @@ fn one_arena<const R: usize, const MB: usize>(
         .build(&mut device, Instant::from_millis(now));
     let mut hit = |arm| *arms.entry(arm).or_default() += 1;
     let mut net = match answer {
-        Err(Error::Device) => {
+        Err(BuildError::Device) => {
             assert!(
                 !serves,
                 "refused R {R} MB {MB} mtu {near} {medium:?} {hardware:?}"
@@ -168,7 +169,7 @@ fn one_arena<const R: usize, const MB: usize>(
                 "arenas too small to reassemble"
             });
         }
-        Err(Error::Layout(_)) => {
+        Err(BuildError::Layout(_)) => {
             assert!(serves && !(valid && fits));
             return hit(if valid {
                 "layout overflows"
@@ -177,7 +178,7 @@ fn one_arena<const R: usize, const MB: usize>(
             });
         }
         // The allocator has no such room.
-        Err(Error::ArenasRefused) => {
+        Err(BuildError::ArenasRefused) => {
             assert!(serves && valid && fits && u.payload_bytes > 1 << 40 && u.sockets != 0);
             return hit("no room");
         }
@@ -198,7 +199,7 @@ fn one_arena<const R: usize, const MB: usize>(
     let me = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(me, 24).unwrap()]).unwrap();
     let there = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-    let _client = net.connect(there, 0).unwrap();
+    let _client = net.connect(there, LocalPort::Any).unwrap();
     net.poll(Instant::from_millis(0), &mut device);
     assert_eq!(device.sent.len(), 1, "the SYN");
     let again = net

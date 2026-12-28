@@ -317,7 +317,7 @@ pub unsafe extern "C" fn fnet_join_multicast(
     run(state, |s| {
         s.nothing_out()?;
         let done = s.net.join_multicast_group(group?.required()?);
-        put_optional(joined.as_ref(), done.into());
+        put_optional(joined.as_ref(), done.is_ok().into());
         Ok(())
     })
 }
@@ -342,7 +342,7 @@ pub unsafe extern "C" fn fnet_leave_multicast(
     run(state, |s| {
         s.nothing_out()?;
         let done = s.net.leave_multicast_group(group?.required()?);
-        put_optional(left.as_ref(), done.into());
+        put_optional(left.as_ref(), done.is_ok().into());
         Ok(())
     })
 }

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4, GUEST_V6};
 use fictionet_net::Error;
+use fictionet_net::error::UdpRecvError;
 use fictionet_net::time::Instant as Moment;
 
 use crate::dst::frames::{self, Checksum, Ip4};
@@ -66,8 +67,8 @@ fn ours(from: IpAddr, to: IpAddr, port: u16) -> Result<Reads, String> {
         let mut udp = net.udp_mut(&socket);
         let first = match udp.recv_from(&mut [0; SHORT]) {
             Ok((n, _)) => n as u64,
-            Err(Error::Truncated) => 0,
-            Err(e) => return Err(e),
+            Err(UdpRecvError::Truncated) => 0,
+            Err(e) => return Err(e.into()),
         };
         Ok((first, udp.recv_from(&mut [0; 64])?.0 as u64))
     };

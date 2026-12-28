@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Duration;
 use fictionet_net::{Limits, Net};
 use fictionet_router_examples::gateway::gateway;
@@ -304,7 +304,7 @@ fn hears(run: &mut Run, port: usize, own: [u8; 4], to: [u8; 4]) -> Vec<u8> {
     gateway[3] = 1;
     net.set_routes(&[Route::new_ipv4_gateway(gateway.into())])
         .unwrap();
-    let stream = net.connect((v4(to), 80), 0).unwrap();
+    let stream = net.connect((v4(to), 80), LocalPort::Any).unwrap();
     let mut heard = [0; 9];
     for _ in 0..1000 {
         net.poll(run.now, &mut cable);

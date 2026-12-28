@@ -5,7 +5,7 @@
 //! answered for (RFC 4862 sections 5.4 and 5.4.5).
 
 use fictionet_core::{Address, Cidr};
-use fictionet_net::Error;
+use fictionet_net::error::BindError;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::wire::Ipv6Address;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
@@ -131,7 +131,7 @@ fn not_an_address<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, second: Sec
     );
     assert_eq!(
         h.net.bind_udp((untested, 4001)).err(),
-        Some(Error::NotLocal)
+        Some(BindError::NotLocal)
     );
     let _sent = sends_to(&mut h, on(2, PEER));
     h.arrives(echo(V6, (PEER, near(V6, PEER)), untested, 1));

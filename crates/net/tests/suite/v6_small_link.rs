@@ -5,12 +5,13 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{AddressRefused, ConnectError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
-use fictionet_net::{Error, Limits, Net, Secrets, net_storage};
+use fictionet_net::{Limits, Net, Secrets, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 const LIMITS: Limits = Limits::new()
@@ -81,7 +82,7 @@ fn connects<TM: TcpMemory, UM: UdpMemory>(
         // address fails with `EINVAL` ("IPv6 is disabled on this device").
         let six = Cidr::new(ours, 64).unwrap();
         for list in [&[six][..], &[v4, six]] {
-            let answer = if small { Err(Error::Address) } else { Ok(()) };
+            let answer = if small { Err(AddressRefused) } else { Ok(()) };
             assert_eq!(net.set_ip_addrs(list), answer, "IP MTU {mtu}, {list:?}");
             let holds = if small { &[v4][..] } else { list };
             assert_eq!(net.ip_addrs(), holds, "IP MTU {mtu}, {list:?}");
@@ -89,19 +90,22 @@ fn connects<TM: TcpMemory, UM: UdpMemory>(
     }
     // The set has one row: a refused connect gives it back.
     for _ in 0..2 {
-        let named = net.connect(peer, (ours, 0));
-        assert_eq!(named.as_ref().err(), small.then_some(&Error::Unaddressable));
+        let named = net.connect(peer, (ours, LocalPort::Any));
+        assert_eq!(
+            named.as_ref().err(),
+            small.then_some(&ConnectError::Unaddressable)
+        );
         if let Ok(s) = named {
             assert_eq!(net.tcp(&s).status().unwrap().state, State::SynSent);
             net.abort(s).unwrap();
         }
         // On Ethernet the address is under test, so the host has no source
         // to choose (RFC 4862 section 5.4).
-        let unnamed = net.connect(peer, 0);
+        let unnamed = net.connect(peer, LocalPort::Any);
         let none = small || !held || matches!(medium, Medium::Ethernet);
         assert_eq!(
             unnamed.as_ref().err(),
-            none.then_some(&Error::Unaddressable)
+            none.then_some(&ConnectError::Unaddressable)
         );
         if let Ok(s) = unnamed {
             net.abort(s).unwrap();
@@ -109,7 +113,7 @@ fn connects<TM: TcpMemory, UM: UdpMemory>(
     }
     // IPv4 goes on such a link.
     let four = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-    assert!(net.connect(four, 0).is_ok());
+    assert!(net.connect(four, LocalPort::Any).is_ok());
 }
 
 /// Joins an IPv6 and an IPv4 group on a link of IP MTU `mtu`. Linux makes no
@@ -118,11 +122,22 @@ fn connects<TM: TcpMemory, UM: UdpMemory>(
 fn joins<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, mtu: usize) {
     let six = Address::from(Ipv6Address::new(0xff05, 0, 0, 0, 0, 0, 0, 0x77));
     let carried = mtu >= 1280;
-    assert_eq!(net.join_multicast_group(six), carried, "IP MTU {mtu}");
+    assert_eq!(
+        net.join_multicast_group(six).is_ok(),
+        carried,
+        "IP MTU {mtu}"
+    );
     assert_eq!(net.has_multicast_group(six), carried, "IP MTU {mtu}");
-    assert_eq!(net.leave_multicast_group(six), carried, "IP MTU {mtu}");
+    assert_eq!(
+        net.leave_multicast_group(six).is_ok(),
+        carried,
+        "IP MTU {mtu}"
+    );
     // IPv4 goes on such a link.
-    assert!(net.join_multicast_group(Address::V4([239, 1, 1, 1])));
+    assert!(
+        net.join_multicast_group(Address::V4([239, 1, 1, 1]))
+            .is_ok()
+    );
 }
 
 fn on_each_memory(medium: Medium, mtu: usize) {

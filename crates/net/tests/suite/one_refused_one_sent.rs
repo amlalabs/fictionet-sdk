@@ -8,9 +8,9 @@
 use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpSocket};
@@ -154,7 +154,7 @@ const FAR_PORT: u16 = 81;
 
 fn queue(net: &mut OwnedNet, tcp: bool, to: Endpoint) -> Queued {
     if tcp {
-        return Queued::Tcp(net.connect(to, 0).unwrap());
+        return Queued::Tcp(net.connect(to, LocalPort::Any).unwrap());
     }
     let socket = net.bind_udp(to.port + 1000).unwrap();
     net.udp_mut(&socket).send_to(b"unit", to).unwrap();
@@ -315,7 +315,7 @@ fn a_segment_too_long_for_its_path_is_cut_and_the_other_unit_goes() {
         let mut now = 0;
         let mut listener = b.0.listen(NEAR_PORT).unwrap();
         let peer = Endpoint::new(on_link(v6, 2), NEAR_PORT);
-        let stream = a.0.connect(peer, 0).unwrap();
+        let stream = a.0.connect(peer, LocalPort::Any).unwrap();
         exchange(&mut a, &mut b, &mut now);
         let server = b.0.accept(&mut listener).unwrap().expect("the connection");
 

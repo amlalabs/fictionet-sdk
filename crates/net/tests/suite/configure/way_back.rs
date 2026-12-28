@@ -5,8 +5,8 @@
 use super::*;
 use fictionet_net::TcpStream;
 use fictionet_net::memory::{OwnedTcp, OwnedUdp};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Duration;
 
 /// What is refused. `SynAgain` and `DataAgain` went once, and their timer
@@ -102,7 +102,7 @@ impl Case {
 
     fn dial(&mut self) -> TcpStream {
         let to = Endpoint::new(self.peer, 80);
-        self.h.net.connect(to, 0).unwrap()
+        self.h.net.connect(to, LocalPort::Any).unwrap()
     }
 
     /// The segments the host sent since they were last taken.

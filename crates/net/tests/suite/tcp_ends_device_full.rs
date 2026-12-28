@@ -5,12 +5,13 @@
 
 use super::accept_wire::{ACK, FIN, ISS, SYN, Wire, sum};
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{ConnectError, RecvError};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
-use fictionet_net::{Error, Limits, Net, OwnedNet, TcpStream, UdpMetadata};
+use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpMetadata};
 
 const OWN_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const PEER_MAC: [u8; 6] = [2, 0, 0, 0, 0, 2];
@@ -388,7 +389,7 @@ impl Lost {
     }
 
     /// When the connection ends, and what RECEIVE then says.
-    fn ends(&mut self) -> Option<(i64, Result<usize, Error>)> {
+    fn ends(&mut self) -> Option<(i64, Result<usize, RecvError>)> {
         for ms in (100..5_000_000).step_by(100) {
             self.poll(ms);
             if self.host.state(&self.stream) == State::Closed {
@@ -447,7 +448,7 @@ impl Lost {
 fn a_connection_ends_at_r2_whatever_frame_the_device_refuses_first() {
     let own = Lost::new(Medium::Ip, None).ends();
     let (at, read) = own.unwrap();
-    assert_eq!(read, Err(Error::TimedOut));
+    assert_eq!(read, Err(RecvError::TimedOut));
     println!("its own frame refused: TimedOut at {at} ms");
     for (medium, front) in [
         (Medium::Ethernet, None),
@@ -544,7 +545,7 @@ fn a_removed_time_wait_socket_frees_its_place_behind_a_refused_frame() {
     assert!(matches!(
         host.net
             .connect(Endpoint::new(Address::V4([10, 0, 0, 9]), 80), 40_001),
-        Err(Error::Full)
+        Err(ConnectError::Full)
     ));
     // Queue an ARP request before two MSL end so the sending poll refuses the
     // link's ARP reply before TCP's turn runs.

@@ -175,7 +175,7 @@ fn group(family: Family) -> Address {
 /// it holds an address (RFC 3810 section 5.2.13), stays across a change.
 fn unspecified_report_stays<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, family: Family) {
     h.wire.full.set(true);
-    assert!(h.net.join_multicast_group(group(family)));
+    assert!(h.net.join_multicast_group(group(family)).is_ok());
     h.run(5);
     h.addresses(&[cidr(family, A)]);
     h.routes(&[default_route(family, R1)]);
@@ -202,14 +202,14 @@ fn report_goes_with_its_address<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM
     for (kept, count) in [(A, 1), (B, 0)] {
         h.wire.full.set(true);
         h.sent.clear();
-        assert!(h.net.join_multicast_group(group(V4)));
+        assert!(h.net.join_multicast_group(group(V4)).is_ok());
         h.run(5);
         h.addresses(&[cidr(V4, kept)]);
         h.run(5);
         h.wire.full.set(false);
         h.run(5);
         assert_eq!(reports(&h), count, "the host keeps .{kept}");
-        h.net.leave_multicast_group(group(V4));
+        let _ = h.net.leave_multicast_group(group(V4));
         h.addresses(&[cidr(V4, A), cidr(V4, B)]);
         h.run(5);
     }

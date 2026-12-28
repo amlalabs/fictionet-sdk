@@ -17,11 +17,12 @@ use fictionet_engine_http1::{
 };
 use fictionet_interface_byte_stream::Event as ByteEvent;
 use fictionet_interface_byte_stream::socket::{MakeBuffer, SocketStream, TcpSocketFacade};
+use fictionet_net::error::{ListenError, RecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
-use fictionet_net::{Error, Net, OwnedNet, TcpStream};
+use fictionet_net::{Net, OwnedNet, TcpStream};
 
 use super::memory::net_tcp_only;
 use fictionet_proto_http1::{
@@ -704,7 +705,7 @@ fn malformed_http1_request_returns_400_and_closes_cleanly() {
             let mut buf = [0u8; 512];
             match client_sock.recv(&mut buf) {
                 Ok(n) if n > 0 => response.extend_from_slice(&buf[..n]),
-                Err(Error::Finished) => {
+                Err(RecvError::Finished) => {
                     peer_finished = true;
                 }
                 _ => {}
@@ -733,7 +734,7 @@ fn malformed_http1_request_returns_400_and_closes_cleanly() {
 fn byte_stream_abort_survives_immediate_close_and_releases_the_slot() {
     let mut net = NetPair::new(2048);
     let (client, server) = connect_pair(&mut net, 40021);
-    assert!(matches!(net.server.listen(81), Err(Error::Full)));
+    assert!(matches!(net.server.listen(81), Err(ListenError::Full)));
 
     let mut transport = Stream::new(4096, 1024, 4096).expect("valid stream");
     assert!(
@@ -750,7 +751,7 @@ fn byte_stream_abort_survives_immediate_close_and_releases_the_slot() {
     net.poll_network(); // The client reads it.
     assert_eq!(
         net.client.tcp_mut(&client).recv(&mut [0]),
-        Err(Error::Reset)
+        Err(RecvError::Reset)
     );
     net.server.close(replacement).unwrap();
 }

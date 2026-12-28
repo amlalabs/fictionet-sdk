@@ -4,10 +4,11 @@
 
 use super::accept_wire::{ACK, Host, ISS, RST, Wire, peer, sum};
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::CloseError;
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
-use fictionet_net::{Error, Limits, Net};
+use fictionet_net::{Limits, Net};
 
 const HOST: [u8; 4] = [10, 0, 0, 1];
 const HOST_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -127,10 +128,10 @@ fn accept_control_close_of_no_connection() {
     let reset = peer(port, ISS + 1, nxt, RST | ACK, 0, b"");
     host.wire.rx.push(reset);
     host.poll(1);
-    let none = Err(Error::InvalidState);
+    let none = Err(CloseError::InvalidState);
     assert_eq!(host.net.tcp_mut(&stream).shutdown(), none);
     host.net.close(stream.clone()).unwrap();
-    let gone = Err(Error::InvalidHandle);
+    let gone = Err(CloseError::InvalidHandle);
     assert_eq!(host.net.tcp_mut(&stream).shutdown(), gone);
 
     let (stream, ..) = host.open(2, 4000);

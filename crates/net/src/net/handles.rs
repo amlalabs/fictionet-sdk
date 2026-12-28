@@ -1,15 +1,14 @@
 //! The handles a program holds: each names one socket the network owns.
 
-use fictionet_stack::sockets::{Listening, SocketSet, TcpHandle, TcpMemory, UdpHandle, UdpMemory};
+use fictionet_stack::sockets::{
+    InvalidHandle, Listening, SocketSet, TcpHandle, TcpMemory, UdpHandle, UdpMemory,
+};
 
 use self::private::Here;
-use super::Error;
 use crate::socket::tcp::State;
 
 pub(super) mod private {
-    use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpHandle, UdpMemory};
-
-    use crate::net::Error;
+    use fictionet_stack::sockets::{InvalidHandle, SocketSet, TcpMemory, UdpHandle, UdpMemory};
 
     /// What each call below takes, and only this crate makes: a program's
     /// function over [`BoundUdp`](super::BoundUdp) sees the calls, and
@@ -25,7 +24,7 @@ pub(super) mod private {
             &self,
             _: Here,
             set: &mut SocketSet<TM, UM>,
-        ) -> Result<(), Error>;
+        ) -> Result<(), InvalidHandle>;
     }
 
     /// What `Net::abort` does with each TCP handle.
@@ -35,7 +34,7 @@ pub(super) mod private {
             &self,
             _: Here,
             set: &mut SocketSet<TM, UM>,
-        ) -> Result<(), Error>;
+        ) -> Result<(), InvalidHandle>;
     }
 
     /// The UDP handle of a UDP socket of either kind.
@@ -124,12 +123,12 @@ impl private::Sealed for TcpListener {
         &self,
         _: Here,
         set: &mut SocketSet<TM, UM>,
-    ) -> Result<(), Error> {
+    ) -> Result<(), InvalidHandle> {
         match self.listening.row {
             // A connection it was taking (in SYN-RECEIVED) closes as a
             // stream does; a row only listening goes at once.
-            Some(h) if set.tcp().status(h)?.state == State::SynReceived => Ok(set.release_tcp(h)?),
-            Some(h) => Ok(set.remove_tcp(h)?),
+            Some(h) if set.tcp().status(h)?.state == State::SynReceived => set.release_tcp(h),
+            Some(h) => set.remove_tcp(h),
             None => Ok(()),
         }
     }
@@ -140,10 +139,10 @@ impl private::Reset for TcpListener {
         &self,
         _: Here,
         set: &mut SocketSet<TM, UM>,
-    ) -> Result<(), Error> {
+    ) -> Result<(), InvalidHandle> {
         match self.listening.row {
             // A connection it was taking (in SYN-RECEIVED) is reset.
-            Some(h) => Ok(set.remove_tcp(h)?),
+            Some(h) => set.remove_tcp(h),
             None => Ok(()),
         }
     }
@@ -154,8 +153,8 @@ impl private::Reset for TcpStream {
         &self,
         _: Here,
         set: &mut SocketSet<TM, UM>,
-    ) -> Result<(), Error> {
-        Ok(set.remove_tcp(self.h)?)
+    ) -> Result<(), InvalidHandle> {
+        set.remove_tcp(self.h)
     }
 }
 
@@ -164,8 +163,8 @@ impl private::Sealed for TcpStream {
         &self,
         _: Here,
         set: &mut SocketSet<TM, UM>,
-    ) -> Result<(), Error> {
-        Ok(set.release_tcp(self.h)?)
+    ) -> Result<(), InvalidHandle> {
+        set.release_tcp(self.h)
     }
 }
 
@@ -174,8 +173,8 @@ impl private::Sealed for UdpSocket {
         &self,
         _: Here,
         set: &mut SocketSet<TM, UM>,
-    ) -> Result<(), Error> {
-        Ok(set.remove_udp(self.h)?)
+    ) -> Result<(), InvalidHandle> {
+        set.remove_udp(self.h)
     }
 }
 
@@ -184,9 +183,9 @@ impl private::Sealed for BootstrapSocket {
         &self,
         _: Here,
         set: &mut SocketSet<TM, UM>,
-    ) -> Result<(), Error> {
+    ) -> Result<(), InvalidHandle> {
         // Removal ends the permission with the binding.
-        Ok(set.remove_udp(self.h)?)
+        set.remove_udp(self.h)
     }
 }
 

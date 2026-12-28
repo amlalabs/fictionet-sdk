@@ -8,14 +8,15 @@ use std::collections::VecDeque;
 use std::vec;
 use std::vec::Vec;
 
+use crate::error::BindError;
 use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::socket::Endpoint;
 use crate::time::Instant;
 use crate::wire::{EthernetAddress, HardwareAddress};
-use crate::{Error, Limits, Net, OwnedNet, Secrets, UdpSocket, net_storage};
+use crate::{Limits, Net, OwnedNet, Secrets, UdpSocket, net_storage};
 use fictionet_core::{Address, Cidr};
 use fictionet_stack::sockets::{
-    BindError, InvalidHandle, TcpMemory, UdpHandle, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
+    self, InvalidHandle, TcpMemory, UdpHandle, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
 };
 
 /// Two UDP sockets of queues of four datagrams, and no TCP.
@@ -346,7 +347,7 @@ fn a_failed_lookup_frees_the_row<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, 
     w.poll();
     assert_eq!(
         w.net.bind_udp(PORT).err(),
-        Some(Error::Full),
+        Some(BindError::Full),
         "it keeps its row"
     );
     w.port.tx.clear();
@@ -372,7 +373,7 @@ fn a_later_refusal_frees_the_row<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, 
     w.send(&s, b"two");
     w.poll();
     w.net.close(s).unwrap();
-    assert_eq!(w.net.bind_udp(PORT).err(), Some(Error::Full));
+    assert_eq!(w.net.bind_udp(PORT).err(), Some(BindError::Full));
     let other = Cidr::new(address(w.family, 3), 24).unwrap();
     w.net.set_ip_addrs(&[other]).unwrap();
     w.run(100);
@@ -399,7 +400,7 @@ fn a_later_icmp_error_is_dropped<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, 
     w.net.close(s).unwrap();
     w.settle();
     assert_eq!(w.sent, named(PORT, &[b"refused"]));
-    assert_eq!(w.net.bind_udp(PORT).err(), Some(Error::Full));
+    assert_eq!(w.net.bind_udp(PORT).err(), Some(BindError::Full));
     w.run_alone(60_000);
     let s = w.bind(PORT);
     assert_eq!(w.net.udp_mut(&s).take_error(), Ok(None));
@@ -427,7 +428,7 @@ fn the_old_handle_is_refused<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>)
         assert_eq!(set.remove_udp(h), Err(InvalidHandle));
         assert_eq!(
             iface.core().bind_udp(set, h, 7.into()),
-            Err(BindError::InvalidHandle)
+            Err(sockets::BindError::InvalidHandle)
         );
         let mut udp = set.udp_mut();
         assert_eq!(udp.status(h).err(), Some(InvalidHandle));
@@ -476,7 +477,7 @@ fn the_port_is_free_at_close<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>)
     let new = w.bind(PORT);
     assert_eq!(
         w.net.udp_mut(&new).recv_from(&mut [0; 8]).err(),
-        Some(Error::WouldBlock)
+        Some(UdpRecvError::WouldBlock)
     );
     w.peer
         .udp_mut(&w.peer_socket)
@@ -551,7 +552,7 @@ fn a_closed_bootstrap_sockets_broadcast_is_refused_and_frees_its_row() {
     let s = net.start_bootstrap(s).unwrap();
     net.send_broadcast(&s, 67, b"discover").unwrap();
     net.close(s).unwrap();
-    assert_eq!(net.bind_udp(68).err(), Some(Error::Full));
+    assert_eq!(net.bind_udp(68).err(), Some(BindError::Full));
     net.poll(Instant::ZERO, &mut port);
     assert!(port.tx.iter().all(|f| datagram(f).is_none()));
     let s = net.bind_udp(68).unwrap();

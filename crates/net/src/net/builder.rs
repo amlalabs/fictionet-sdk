@@ -5,7 +5,8 @@ use fictionet_core::{
 };
 use fictionet_layer_link::Sources;
 
-use super::{Error, Limits, Net, Secrets};
+use super::{Limits, Net, Secrets};
+use crate::error::BuildError;
 use crate::phy::Device;
 use crate::time::Instant;
 use crate::wire::HardwareAddress;
@@ -131,7 +132,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
     /// the longest IPv4 datagram that both arenas hold, whichever is less. When
     /// they hold less than a host must take (576 octets, and 1500 where IPv6
     /// runs), or the IP MTU is below 68 octets,
-    /// [`build`](Self::build) answers [`Error::Device`]. The stack holds the
+    /// [`build`](Self::build) answers [`BuildError::Device`]. The stack holds the
     /// arenas inline, so their sizes are part of the network's type.
     pub const fn ip_arenas<const R2: usize, const MB2: usize>(self) -> Builder<ACQUIRE, R2, MB2> {
         self.with_types()
@@ -155,7 +156,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
         self,
         device: &mut D,
         now: Instant,
-    ) -> Result<(InterfaceOf<R, MB>, SetKeys), Error> {
+    ) -> Result<(InterfaceOf<R, MB>, SetKeys), BuildError> {
         let keys = SetKeys {
             isn: IsnKey::new(self.secrets.tcp_sequence_numbers),
             cookie: self.cookie_key,
@@ -171,7 +172,10 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
             },
             ipv4_ids: Ipv4IdKey::new(self.secrets.ipv4_identifications),
         };
-        Ok((InterfaceOf::new(config, device, now)?, keys))
+        match InterfaceOf::new(config, device, now) {
+            Ok(on) => Ok((on, keys)),
+            Err(_) => Err(BuildError::Device),
+        }
     }
 
     /// The network on `device`, at `now`, on memory it allocates now and
@@ -187,7 +191,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
         self,
         device: &mut D,
         now: Instant,
-    ) -> Result<Net<OwnedTcp, OwnedUdp<ACQUIRE>, R, MB>, Error> {
+    ) -> Result<Net<OwnedTcp, OwnedUdp<ACQUIRE>, R, MB>, BuildError> {
         let limits = self.limits.config();
         let (on, keys) = self.interface(device, now)?;
         let sockets = owned_on(&limits, keys)?;
@@ -206,7 +210,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
         arenas: SocketArenas<'a>,
         device: &mut D,
         now: Instant,
-    ) -> Result<Net<BorrowTcp<'a>, BorrowUdp<'a, ACQUIRE>, R, MB>, Error> {
+    ) -> Result<Net<BorrowTcp<'a>, BorrowUdp<'a, ACQUIRE>, R, MB>, BuildError> {
         let limits = self.limits.config();
         let (on, keys) = self.interface(device, now)?;
         let sockets = set_on(&limits, arenas, keys)?;

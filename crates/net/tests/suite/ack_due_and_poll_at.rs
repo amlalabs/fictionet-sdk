@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
@@ -97,7 +97,7 @@ impl Run {
         for step in 0..7_500 {
             if step == 500 {
                 let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
-                client = Some(b.connect(to, 0).unwrap());
+                client = Some(b.connect(to, LocalPort::Any).unwrap());
             }
             if server.is_none() {
                 server = a.accept(&mut listener).unwrap();

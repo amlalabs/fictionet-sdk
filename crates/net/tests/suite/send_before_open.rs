@@ -4,11 +4,12 @@
 //! on owned and on borrowed memory.
 
 use fictionet_core::Address;
-use fictionet_net::socket::Endpoint;
+use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
-use fictionet_net::{Error, Net, TcpStream};
+use fictionet_net::{Net, TcpStream};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::tcp_read_after_end::{BUFFER, LIMITS, Port, World, ram, secrets};
@@ -18,7 +19,7 @@ fn queue<TM: TcpMemory, UM: UdpMemory>(
     net: &mut Net<TM, UM>,
     s: &TcpStream,
     data: &[u8],
-) -> Result<(), Error> {
+) -> Result<(), SendError> {
     let mut tcp = net.tcp_mut(s);
     tcp.reserve()?[..data.len()].copy_from_slice(data);
     tcp.commit(data.len())
@@ -35,7 +36,7 @@ fn take<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, s: &TcpStream) -> V
 }
 
 /// Both send calls refuse with `error`.
-fn refused<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, s: &TcpStream, error: Error) {
+fn refused<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, s: &TcpStream, error: SendError) {
     let mut tcp = net.tcp_mut(s);
     assert_eq!(tcp.reserve().err(), Some(error));
     assert_eq!(tcp.send_with(|_| (1, ())), Err(error));
@@ -101,7 +102,10 @@ mod rules {
         mut w: World<TM, UM>,
     ) {
         let mut listener = w.peer.listen(80).unwrap();
-        let ours = w.net.connect(Endpoint::new(THERE, 80), 0).unwrap();
+        let ours = w
+            .net
+            .connect(Endpoint::new(THERE, 80), LocalPort::Any)
+            .unwrap();
         assert_eq!(state(&w.net, &ours), State::SynSent);
         assert_eq!(queue(&mut w.net, &ours, b"one "), Ok(()));
         // The SYN is out and unanswered.
@@ -141,7 +145,10 @@ mod rules {
         mut w: World<TM, UM>,
     ) {
         let mut listener = w.peer.listen(80).unwrap();
-        let ours = w.net.connect(Endpoint::new(THERE, 80), 0).unwrap();
+        let ours = w
+            .net
+            .connect(Endpoint::new(THERE, 80), LocalPort::Any)
+            .unwrap();
         let mut sent = Vec::new();
         loop {
             let from = sent.len();
@@ -154,7 +161,7 @@ mod rules {
             match run {
                 Ok(run) => sent.extend(run),
                 Err(e) => {
-                    assert_eq!(e, Error::WouldBlock, "full, not refused");
+                    assert_eq!(e, SendError::WouldBlock, "full, not refused");
                     break;
                 }
             }
@@ -171,15 +178,18 @@ mod rules {
     }
 
     pub fn a_refused_open_takes_no_more<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
-        let ours = w.net.connect(Endpoint::new(THERE, 81), 0).unwrap();
+        let ours = w
+            .net
+            .connect(Endpoint::new(THERE, 81), LocalPort::Any)
+            .unwrap();
         assert_eq!(queue(&mut w.net, &ours, b"lost"), Ok(()));
         assert!(w.net.tcp_mut(&ours).reserve().is_ok());
         w.settle();
         assert_eq!(state(&w.net, &ours), State::Closed);
-        assert_eq!(w.net.tcp_mut(&ours).commit(1), Err(Error::InvalidCount));
-        refused(&mut w.net, &ours, Error::InvalidState);
+        assert_eq!(w.net.tcp_mut(&ours).commit(1), Err(SendError::InvalidCount));
+        refused(&mut w.net, &ours, SendError::InvalidState);
         let read = w.net.tcp_mut(&ours).recv_with(|run| (run.len(), ()));
-        assert_eq!(read, Err(Error::Refused));
+        assert_eq!(read, Err(RecvError::Refused));
     }
 
     pub fn an_open_reset_in_syn_received_takes_no_more<TM: TcpMemory, UM: UdpMemory>(
@@ -193,7 +203,7 @@ mod rules {
         w.peer.abort(theirs).unwrap();
         w.settle();
         assert_eq!(state(&w.net, &ours), State::Closed);
-        refused(&mut w.net, &ours, Error::InvalidState);
+        refused(&mut w.net, &ours, SendError::InvalidState);
     }
 
     pub fn after_our_close_nothing_more_is_taken<TM: TcpMemory, UM: UdpMemory>(
@@ -202,6 +212,6 @@ mod rules {
         let (ours, _theirs) = crossed(&mut w);
         assert_eq!(queue(&mut w.net, &ours, b"last"), Ok(()));
         w.net.tcp_mut(&ours).shutdown().unwrap();
-        refused(&mut w.net, &ours, Error::InvalidState);
+        refused(&mut w.net, &ours, SendError::InvalidState);
     }
 }

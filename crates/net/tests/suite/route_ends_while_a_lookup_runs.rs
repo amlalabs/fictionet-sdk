@@ -3,7 +3,7 @@
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet};
@@ -83,7 +83,7 @@ fn ack_after(program: Program) -> Option<u64> {
         EthernetAddress([2, 0, 0, 0, 0, 2]),
     );
     // The handle keeps the connection open.
-    let _client = a.connect(Endpoint::new(far, 80), 0).unwrap();
+    let _client = a.connect(Endpoint::new(far, 80), LocalPort::Any).unwrap();
     for ms in 4000..5000 {
         now = Instant::from_millis(ms);
         a.poll(now, &mut port_a);

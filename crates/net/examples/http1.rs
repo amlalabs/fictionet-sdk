@@ -8,7 +8,9 @@ use fictionet_codec::parse::Span;
 use fictionet_core::{Address, Cidr, Time};
 use fictionet_engine_http1::{Command, Config, Event, Head, Http1, NoClock, ResponseContext};
 use fictionet_interface_byte_stream::socket::{MakeBuffer, SocketStream};
+use fictionet_net::error::RecvError;
 use fictionet_net::phy::{Loopback, Medium};
+use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
@@ -128,7 +130,7 @@ fn main() -> Result<(), Error> {
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
     let mut listener = net.listen(80)?;
-    let client = net.connect((address, 80), 0)?;
+    let client = net.connect((address, 80), LocalPort::Any)?;
     let mut tcp = None;
     let mut http = server();
     let mut transport = Transport::new(4096, 512, 1024).expect("stream limits");
@@ -155,7 +157,7 @@ fn main() -> Result<(), Error> {
         let mut chunk = [0; 256];
         match net.tcp_mut(&client).recv(&mut chunk) {
             Ok(n) => response.extend_from_slice(&chunk[..n]),
-            Err(Error::Finished) => {
+            Err(RecvError::Finished) => {
                 assert!(response.starts_with(b"HTTP/1.1 204 No Content\r\n"));
                 print!("{}", String::from_utf8_lossy(&response));
                 net.close(client)?;
@@ -163,7 +165,7 @@ fn main() -> Result<(), Error> {
                 net.close(listener)?;
                 return Ok(());
             }
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.into()),
         }
     }
     panic!("client did not receive the response");

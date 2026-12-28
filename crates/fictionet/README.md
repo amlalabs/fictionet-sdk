@@ -15,7 +15,7 @@ It is whole: paste it into `src/main.rs` and run it.
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::time::Instant;
 use fictionet::{Address, Cidr};
-use fictionet::net::socket::Endpoint;
+use fictionet::net::socket::{Endpoint, LocalPort};
 use fictionet::net::wire::HardwareAddress;
 use fictionet::net::{Error, Limits, Net, Secrets};
 
@@ -37,7 +37,7 @@ fn main() -> Result<(), Error> {
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
     let server = net.bind_udp(7000)?;
-    let client = net.bind_udp(0)?; // 0: any free port
+    let client = net.bind_udp(LocalPort::Any)?;
     net.udp_mut(&client).send_to(b"hello", Endpoint::new(address, 7000))?;
     net.poll(Instant::ZERO, &mut device); // sends it
     net.poll(Instant::ZERO, &mut device); // receives it

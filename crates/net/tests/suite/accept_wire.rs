@@ -4,11 +4,12 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
-use fictionet_net::{Error, Limits, Net, OwnedNet, TcpStream};
+use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
 
 const HOST: [u8; 4] = [10, 0, 0, 1];
 const PEER: [u8; 4] = [10, 0, 0, 9];
@@ -178,7 +179,10 @@ impl Host {
 
     pub fn dial(&mut self) -> TcpStream {
         self.net
-            .connect(Endpoint::new(Address::V4([10, 0, 0, 9]), 80), 0)
+            .connect(
+                Endpoint::new(Address::V4([10, 0, 0, 9]), 80),
+                LocalPort::Any,
+            )
             .unwrap()
     }
 
@@ -266,7 +270,7 @@ fn accept_wire_reset_ends_the_connection() {
         .push(peer(port, 0, syn.seq.wrapping_add(1), RST | ACK, 0, b""));
     host.poll(1);
     let told = host.net.tcp_mut(&stream).send(b"hello");
-    assert!(matches!(told, Err(Error::InvalidState)), "{told:?}");
+    assert!(matches!(told, Err(SendError::InvalidState)), "{told:?}");
     for t in 2..5000 {
         assert!(host.poll(t).is_empty());
     }
@@ -338,7 +342,7 @@ fn accept_wire_user_timeout_after_a_late_poll() {
     host.poll(10);
     host.poll(20_000);
     let told = host.net.tcp_mut(&stream).recv(&mut [0; 4]);
-    assert!(matches!(told, Err(Error::TimedOut)), "{told:?}");
+    assert!(matches!(told, Err(RecvError::TimedOut)), "{told:?}");
 }
 
 /// The first keep-alive goes at the first poll after the interval.
@@ -424,7 +428,7 @@ fn accept_wire_user_timeout_waits_while_probes_are_answered() {
             if !host.poll(t).is_empty() {
                 unanswered.get_or_insert(t);
             }
-            if let Err(Error::TimedOut) = host.net.tcp_mut(&stream).recv(&mut [0; 4]) {
+            if let Err(RecvError::TimedOut) = host.net.tcp_mut(&stream).recv(&mut [0; 4]) {
                 break t;
             }
             assert!(t < 200_000, "timeout {timeout} ms: never ended");
@@ -596,12 +600,18 @@ fn accept_wire_a_new_host_asks_for_short_frames() {
         ])
         .unwrap();
         for n in 1..=8 {
-            assert!(net.join_multicast_group(Address::V4([239, 1, 1, n])));
+            assert!(
+                net.join_multicast_group(Address::V4([239, 1, 1, n]))
+                    .is_ok()
+            );
             let group = Address::from(Ipv6Address::new(0xff05, 0, 0, 0, 0, 0, 1, u16::from(n)));
-            assert!(net.join_multicast_group(group));
+            assert!(net.join_multicast_group(group).is_ok());
         }
-        let _four = net.connect(Endpoint::new(Address::V4([10, 0, 0, 9]), 80), 0);
-        let _six = net.connect(Endpoint::new(six(9), 80), 0);
+        let _four = net.connect(
+            Endpoint::new(Address::V4([10, 0, 0, 9]), 80),
+            LocalPort::Any,
+        );
+        let _six = net.connect(Endpoint::new(six(9), 80), LocalPort::Any);
         wire.room = 0;
         for t in 0..20_000 {
             net.poll(ms(t), &mut wire);
@@ -630,9 +640,9 @@ fn accept_wire_datagram_goes_when_the_device_has_room() {
         let mut went = None;
         for t in 1..=POLLS {
             if t % 2 == 1 {
-                assert!(host.net.join_multicast_group(group));
+                assert!(host.net.join_multicast_group(group).is_ok());
             } else {
-                assert!(host.net.leave_multicast_group(group));
+                assert!(host.net.leave_multicast_group(group).is_ok());
             }
             host.wire.room = room;
             host.wire.refused.clear();
@@ -790,7 +800,10 @@ fn accept_wire_whole_frames_go_on_a_device_of_1514_octets() {
             let there = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 9);
             net.learn_neighbour4(there, EthernetAddress(PEER_STATION));
             let stream = net
-                .connect(Endpoint::new(Address::V4([10, 0, 0, 9]), 80), 0)
+                .connect(
+                    Endpoint::new(Address::V4([10, 0, 0, 9]), 80),
+                    LocalPort::Any,
+                )
                 .unwrap();
             net.poll(ms(0), &mut wire);
             assert_eq!(wire.tx.len(), 1, "the SYN");

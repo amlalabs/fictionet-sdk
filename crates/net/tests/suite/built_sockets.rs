@@ -4,11 +4,12 @@
 //! cannot be seen through a public call.
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{BindError, ListenError};
 use fictionet_net::phy::{FixedLoopback, Medium};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
-use fictionet_net::{Error, Limits, Net, net_storage};
+use fictionet_net::{Limits, Net, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 /// Every number differs, so no two lengths can be swapped unseen.
@@ -27,16 +28,19 @@ fn every_socket_is_free<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>) {
     let here = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(here, 24).unwrap()]).unwrap();
     let streams: Vec<_> = (0..3)
-        .map(|i| net.connect(Endpoint::new(here, 80 + i), 0).unwrap())
+        .map(|i| {
+            net.connect(Endpoint::new(here, 80 + i), LocalPort::Any)
+                .unwrap()
+        })
         .collect();
-    assert_eq!(net.listen(99).err(), Some(Error::Full));
+    assert_eq!(net.listen(99).err(), Some(ListenError::Full));
     for stream in &streams {
         let status = net.tcp(stream).status().unwrap();
         assert_eq!((status.recv_capacity, status.send_capacity), (1024, 512));
         assert_eq!((status.recv_queue, status.send_queue), (0, 0));
     }
     let sockets: Vec<_> = (0..2).map(|i| net.bind_udp(53 + i).unwrap()).collect();
-    assert_eq!(net.bind_udp(99).err(), Some(Error::Full));
+    assert_eq!(net.bind_udp(99).err(), Some(BindError::Full));
     for socket in &sockets {
         let status = net.udp(socket).status().unwrap();
         assert_eq!(

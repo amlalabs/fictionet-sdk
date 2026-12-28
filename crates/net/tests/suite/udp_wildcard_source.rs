@@ -11,11 +11,12 @@
 use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::{Endpoint, ListenEndpoint};
+use fictionet_net::socket::{Endpoint, LocalEndpoint};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv6Address};
-use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 
 struct Sink {
     sent: VecDeque<Vec<u8>>,
@@ -74,7 +75,7 @@ fn host(device: &mut Sink, addresses: &[Cidr]) -> OwnedNet {
 fn sent_to(
     net: &mut OwnedNet,
     device: &mut Sink,
-    at: impl Into<ListenEndpoint>,
+    at: impl Into<LocalEndpoint>,
     peer: Address,
     source: Option<Address>,
 ) -> Vec<u8> {
@@ -175,11 +176,11 @@ fn an_unspecified_address_of_the_other_family_is_refused() {
     let zero4 = Address::V4([0, 0, 0, 0]);
     let zero6 = Address::from(Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 0));
     for (peer, own, zero) in [(peer4, four, zero6), (peer6, six, zero4)] {
-        for at in [ListenEndpoint::from(4000), Endpoint::new(own, 4000).into()] {
+        for at in [LocalEndpoint::from(4000), Endpoint::new(own, 4000).into()] {
             let socket = net.bind_udp(at).unwrap();
             let to = UdpMetadata::new(Endpoint::new(peer, 5000), Some(zero));
             let sent = net.udp_mut(&socket).send_to(b"hello", to);
-            assert_eq!(sent, Err(Error::Unaddressable));
+            assert_eq!(sent, Err(UdpSendError::Unaddressable));
             assert_eq!(net.udp(&socket).status().unwrap().send_queue, 0);
             net.close(socket).unwrap();
         }

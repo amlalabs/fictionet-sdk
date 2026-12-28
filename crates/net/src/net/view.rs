@@ -14,7 +14,11 @@ use fictionet_stack::sockets::{
     UdpSockets, UdpTo,
 };
 
-use super::{Error, TcpListener};
+use super::TcpListener;
+use crate::error::{
+    CloseError, InvalidHandle, OptionsError, RecvError, SendError, UdpOptionsError, UdpRecvError,
+    UdpSendError,
+};
 use crate::socket::tcp::{State, TcpOptions, TcpStatus};
 use crate::socket::udp::{UdpError, UdpOptions, UdpStatus};
 
@@ -97,8 +101,8 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     ///
     /// `InvalidHandle` for a stale handle.
     #[inline]
-    pub fn status(&self) -> Result<TcpStatus, Error> {
-        self.table.status(self.h).map_err(Error::from)
+    pub fn status(&self) -> Result<TcpStatus, InvalidHandle> {
+        self.table.status(self.h)
     }
 
     /// The connection's settings.
@@ -107,8 +111,8 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     ///
     /// `InvalidHandle` for a stale handle.
     #[inline]
-    pub fn options(&self) -> Result<TcpOptions, Error> {
-        self.table.options(self.h).map_err(Error::from)
+    pub fn options(&self) -> Result<TcpOptions, InvalidHandle> {
+        self.table.options(self.h)
     }
 
     /// The first run of ready octets, `max` at most, left in the buffer;
@@ -118,14 +122,11 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     ///
     /// As [`Self::recv`].
     #[inline]
-    pub fn peek<'s>(&'s self, max: usize) -> Result<&'s [u8], Error>
+    pub fn peek<'s>(&'s self, max: usize) -> Result<&'s [u8], RecvError>
     where
         TM: 's,
     {
-        match self.table.peek(self.h, max) {
-            Ok(r) => Ok(r),
-            Err(e) => Err(e.into()),
-        }
+        self.table.peek(self.h, max)
     }
 
     /// The first run of ready octets, for [`Self::consume`]: the zero-copy
@@ -135,14 +136,11 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     ///
     /// As [`Self::recv_with`].
     #[inline]
-    pub fn fill_buf<'s>(&'s self) -> Result<&'s [u8], Error>
+    pub fn fill_buf<'s>(&'s self) -> Result<&'s [u8], RecvError>
     where
         TM: 's,
     {
-        match self.table.readable(self.h) {
-            Ok(r) => Ok(r),
-            Err(e) => Err(e.into()),
-        }
+        self.table.readable(self.h)
     }
 }
 
@@ -158,7 +156,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> TcpSocketFacade for Tc
         match self.recv(buf) {
             Ok(0) => RecvOutcome::Empty,
             Ok(n) => RecvOutcome::Data(n),
-            Err(Error::Finished) => RecvOutcome::Finished,
+            Err(RecvError::Finished) => RecvOutcome::Finished,
             Err(_) => RecvOutcome::Reset,
         }
     }
@@ -199,11 +197,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     ///
     /// `InvalidHandle`, or `InvalidOption` for a hop limit of zero.
     #[inline]
-    pub fn set_options(&mut self, options: TcpOptions) -> Result<(), Error> {
-        self.table
-            .by_ref()
-            .set_options(self.h, &options)
-            .map_err(Error::from)
+    pub fn set_options(&mut self, options: TcpOptions) -> Result<(), OptionsError> {
+        self.table.by_ref().set_options(self.h, &options)
     }
 
     /// Closes this end and keeps reading (CLOSE, smoltcp's `close`): the
@@ -215,8 +210,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// `InvalidHandle` for a stale handle; `InvalidState` when no connection
     /// is left, after a reset, a timeout or the end of both sides.
     #[inline]
-    pub fn shutdown(&mut self) -> Result<(), Error> {
-        self.table.by_ref().close(self.h).map_err(Error::from)
+    pub fn shutdown(&mut self) -> Result<(), CloseError> {
+        self.table.by_ref().close(self.h)
     }
 
     /// The last soft ICMP error reported for the connection, taken.
@@ -225,11 +220,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     ///
     /// `InvalidHandle` for a stale handle.
     #[inline]
-    pub fn take_error(&mut self) -> Result<Option<IcmpMessage>, Error> {
-        self.table
-            .by_ref()
-            .take_icmp_error(self.h)
-            .map_err(Error::from)
+    pub fn take_error(&mut self) -> Result<Option<IcmpMessage>, InvalidHandle> {
+        self.table.by_ref().take_icmp_error(self.h)
     }
 
     /// The octets the connection abandoned since this was last asked,
@@ -239,11 +231,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     ///
     /// `InvalidHandle` for a stale handle.
     #[inline]
-    pub fn take_abandoned(&mut self) -> Result<u64, Error> {
-        self.table
-            .by_ref()
-            .take_abandoned(self.h)
-            .map_err(Error::from)
+    pub fn take_abandoned(&mut self) -> Result<u64, InvalidHandle> {
+        self.table.by_ref().take_abandoned(self.h)
     }
 
     /// Queues as much of `data` as the send buffer has room for: how much,
@@ -253,11 +242,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     ///
     /// `InvalidState` when the connection sends no more.
     #[inline]
-    pub fn send(&mut self, data: &[u8]) -> Result<usize, Error> {
-        self.table
-            .by_ref()
-            .send_slice(self.h, data)
-            .map_err(Error::from)
+    pub fn send(&mut self, data: &[u8]) -> Result<usize, SendError> {
+        self.table.by_ref().send_slice(self.h, data)
     }
 
     /// Copies ready octets into `out` and takes them: how many, `Ok(0)`
@@ -270,11 +256,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// connection ended. `InvalidState` when this end closed it before the
     /// handshake was done.
     #[inline]
-    pub fn recv(&mut self, out: &mut [u8]) -> Result<usize, Error> {
-        self.table
-            .by_ref()
-            .recv_slice(self.h, out)
-            .map_err(Error::from)
+    pub fn recv(&mut self, out: &mut [u8]) -> Result<usize, RecvError> {
+        self.table.by_ref().recv_slice(self.h, out)
     }
 
     /// Lends `fill` the first run of the send buffer's free room, in place:
@@ -287,7 +270,10 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// connection sends no more, `InvalidCount` for a count past the room;
     /// nothing is sent then.
     #[inline]
-    pub fn send_with<R>(&mut self, fill: impl FnOnce(&mut [u8]) -> (usize, R)) -> Result<R, Error> {
+    pub fn send_with<R>(
+        &mut self,
+        fill: impl FnOnce(&mut [u8]) -> (usize, R),
+    ) -> Result<R, SendError> {
         let room = self.table.by_ref().send_room(self.h)?;
         let (n, r) = fill(room);
         match self.table.by_ref().send_written(self.h, n) {
@@ -295,7 +281,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
             Err(e) => {
                 // Gives the room up: nothing of it is sent.
                 let _ = self.table.by_ref().send_written(self.h, 0);
-                Err(e.into())
+                Err(e)
             }
         }
     }
@@ -308,17 +294,14 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// `WouldBlock` when none is ready, `InvalidCount` for a count past the
     /// run, else as [`Self::recv`]; nothing is taken then.
     #[inline]
-    pub fn recv_with<R>(&mut self, read: impl FnOnce(&[u8]) -> (usize, R)) -> Result<R, Error> {
+    pub fn recv_with<R>(&mut self, read: impl FnOnce(&[u8]) -> (usize, R)) -> Result<R, RecvError> {
         let ready = self.table.readable(self.h)?;
         let run = ready.len();
         let (n, r) = read(ready);
         if n > run {
-            return Err(Error::InvalidCount);
+            return Err(RecvError::InvalidCount);
         }
-        self.table
-            .by_ref()
-            .consume(self.h, n)
-            .map_err(Error::from)?;
+        self.table.by_ref().consume(self.h, n)?;
         Ok(r)
     }
 
@@ -329,14 +312,11 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     ///
     /// As [`Self::send_with`].
     #[inline]
-    pub fn reserve<'s>(&'s mut self) -> Result<&'s mut [u8], Error>
+    pub fn reserve<'s>(&'s mut self) -> Result<&'s mut [u8], SendError>
     where
         TM: 's,
     {
-        match self.table.by_ref().send_room(self.h) {
-            Ok(r) => Ok(r),
-            Err(e) => Err(e.into()),
-        }
+        self.table.by_ref().send_room(self.h)
     }
 
     /// Sends the first `n` octets of the room [`Self::reserve`] gave; zero
@@ -347,11 +327,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// `InvalidCount` past the room or with no room reserved since the last
     /// poll.
     #[inline]
-    pub fn commit(&mut self, n: usize) -> Result<(), Error> {
-        self.table
-            .by_ref()
-            .send_written(self.h, n)
-            .map_err(Error::from)
+    pub fn commit(&mut self, n: usize) -> Result<(), SendError> {
+        self.table.by_ref().send_written(self.h, n)
     }
 
     /// Copies ready octets into `out`, leaving them: how many, zero when
@@ -361,11 +338,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     ///
     /// As [`Self::recv`].
     #[inline]
-    pub fn peek_slice(&mut self, out: &mut [u8]) -> Result<usize, Error> {
-        self.table
-            .by_ref()
-            .peek_slice(self.h, out)
-            .map_err(Error::from)
+    pub fn peek_slice(&mut self, out: &mut [u8]) -> Result<usize, RecvError> {
+        self.table.by_ref().peek_slice(self.h, out)
     }
 
     /// Takes the first `n` ready octets: after [`Self::peek`],
@@ -376,8 +350,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// `InvalidCount` when the first run holds fewer than `n` and
     /// [`Self::peek_slice`] did not show as many.
     #[inline]
-    pub fn consume(&mut self, n: usize) -> Result<(), Error> {
-        self.table.by_ref().consume(self.h, n).map_err(Error::from)
+    pub fn consume(&mut self, n: usize) -> Result<(), RecvError> {
+        self.table.by_ref().consume(self.h, n)
     }
 }
 
@@ -417,8 +391,8 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
     ///
     /// `InvalidHandle` for a stale handle.
     #[inline]
-    pub fn status(&self) -> Result<UdpStatus, Error> {
-        self.table.status(self.h).map_err(Error::from)
+    pub fn status(&self) -> Result<UdpStatus, InvalidHandle> {
+        self.table.status(self.h)
     }
 
     /// The socket's settings.
@@ -427,8 +401,8 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
     ///
     /// `InvalidHandle` for a stale handle.
     #[inline]
-    pub fn options(&self) -> Result<UdpOptions, Error> {
-        self.table.options(self.h).map_err(Error::from)
+    pub fn options(&self) -> Result<UdpOptions, InvalidHandle> {
+        self.table.options(self.h)
     }
 
     /// The oldest datagram, left in the queue.
@@ -437,13 +411,13 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
     ///
     /// `WouldBlock` when none waits.
     #[inline]
-    pub fn peek<'s>(&'s self) -> Result<(&'s [u8], UdpMetadata), Error>
+    pub fn peek<'s>(&'s self) -> Result<(&'s [u8], UdpMetadata), UdpRecvError>
     where
         UM: 's,
     {
         match self.table.peek(self.h) {
             Ok((data, to)) => Ok((data, UdpMetadata(to))),
-            Err(e) => Err(e.into()),
+            Err(e) => Err(e),
         }
     }
 
@@ -460,14 +434,11 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
     ///
     /// `WouldBlock` when none waits.
     #[inline]
-    pub fn peek_options<'s>(&'s self) -> Result<&'s [u8], Error>
+    pub fn peek_options<'s>(&'s self) -> Result<&'s [u8], UdpRecvError>
     where
         UM: 's,
     {
-        match self.table.peek_options(self.h) {
-            Ok(options) => Ok(options),
-            Err(e) => Err(e.into()),
-        }
+        self.table.peek_options(self.h)
     }
 
     /// Copies the oldest datagram into `out`, leaving it in the queue.
@@ -477,10 +448,10 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
     /// `WouldBlock` when none waits; `Truncated` when it is longer than
     /// `out`: nothing is copied.
     #[inline]
-    pub fn peek_slice(&self, out: &mut [u8]) -> Result<(usize, UdpMetadata), Error> {
+    pub fn peek_slice(&self, out: &mut [u8]) -> Result<(usize, UdpMetadata), UdpRecvError> {
         match self.table.peek_slice(self.h, out) {
             Ok((n, to)) => Ok((n, UdpMetadata(to))),
-            Err(e) => Err(e.into()),
+            Err(e) => Err(e),
         }
     }
 }
@@ -492,12 +463,8 @@ impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCa
     ///
     /// `InvalidHandle`, or `InvalidOption` for a hop limit of zero.
     #[inline]
-    pub fn set_options(&mut self, options: UdpOptions) -> Result<(), Error> {
-        self.table
-            .sockets
-            .by_ref()
-            .set_options(self.h, &options)
-            .map_err(Error::from)
+    pub fn set_options(&mut self, options: UdpOptions) -> Result<(), UdpOptionsError> {
+        self.table.sockets.by_ref().set_options(self.h, &options)
     }
 
     /// The socket's last error, taken: an ICMP error about a datagram it
@@ -507,12 +474,8 @@ impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCa
     ///
     /// `InvalidHandle` for a stale handle.
     #[inline]
-    pub fn take_error(&mut self) -> Result<Option<UdpError>, Error> {
-        self.table
-            .sockets
-            .by_ref()
-            .take_error(self.h)
-            .map_err(Error::from)
+    pub fn take_error(&mut self) -> Result<Option<UdpError>, InvalidHandle> {
+        self.table.sockets.by_ref().take_error(self.h)
     }
 
     /// Copies the oldest datagram into `out` and takes it: its length and
@@ -530,10 +493,10 @@ impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCa
         reason = "keeps the call fused in the caller's loop, as the set's own"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn recv_from(&mut self, out: &mut [u8]) -> Result<(usize, UdpMetadata), Error> {
+    pub fn recv_from(&mut self, out: &mut [u8]) -> Result<(usize, UdpMetadata), UdpRecvError> {
         match self.table.sockets.by_ref().recv_slice(self.h, out) {
             Ok((n, to)) => Ok((n, UdpMetadata(to))),
-            Err(e) => Err(e.into()),
+            Err(e) => Err(e),
         }
     }
 
@@ -547,10 +510,10 @@ impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCa
     pub fn recv_from_with<R>(
         &mut self,
         read: impl FnOnce(&[u8], UdpMetadata) -> R,
-    ) -> Result<R, Error> {
+    ) -> Result<R, UdpRecvError> {
         match self.table.sockets.by_ref().recv(self.h) {
             Ok((data, to)) => Ok(read(data, UdpMetadata(to))),
-            Err(e) => Err(e.into()),
+            Err(e) => Err(e),
         }
     }
 }
@@ -564,7 +527,7 @@ pub(super) fn udp_send_with<UM, S, const R: usize, const MB: usize, T>(
     len: usize,
     to: &UdpTo,
     fill: impl FnOnce(&mut [u8]) -> Option<T>,
-) -> Result<Option<T>, Error>
+) -> Result<Option<T>, UdpSendError>
 where
     UM: UdpMemory,
     S: DerefMut<Target = UdpSockets<UM>>,
@@ -573,8 +536,8 @@ where
     let filled = fill(room);
     if filled.is_some() {
         sockets.by_ref().send_written(iface, h)?;
-    } else {
-        sockets.by_ref().give_up_room(h)?;
+    } else if sockets.by_ref().give_up_room(h).is_err() {
+        return Err(UdpSendError::InvalidHandle);
     }
     Ok(filled)
 }
@@ -599,13 +562,12 @@ where
     /// the time of the last poll: a path MTU that has aged out since still
     /// counts until the next one.
     #[inline]
-    pub fn send_to(&mut self, data: &[u8], to: impl Into<UdpMetadata>) -> Result<(), Error> {
+    pub fn send_to(&mut self, data: &[u8], to: impl Into<UdpMetadata>) -> Result<(), UdpSendError> {
         let to = to.into();
         self.table
             .sockets
             .by_ref()
             .send_slice(self.table.iface, self.h, data, &to.0)
-            .map_err(Error::from)
     }
 
     /// Lends `fill` the `len` octets of the next datagram to `to`, in place:
@@ -622,7 +584,7 @@ where
         len: usize,
         to: impl Into<UdpMetadata>,
         fill: impl FnOnce(&mut [u8]) -> Option<T>,
-    ) -> Result<Option<T>, Error> {
+    ) -> Result<Option<T>, UdpSendError> {
         let to = to.into();
         udp_send_with(
             &mut self.table.sockets,
@@ -647,20 +609,15 @@ where
         &'s mut self,
         len: usize,
         to: impl Into<UdpMetadata>,
-    ) -> Result<&'s mut [u8], Error>
+    ) -> Result<&'s mut [u8], UdpSendError>
     where
         UM: 's,
     {
         let to = to.into();
-        match self
-            .table
+        self.table
             .sockets
             .by_ref()
             .send_room(self.table.iface, self.h, len, &to.0)
-        {
-            Ok(room) => Ok(room),
-            Err(e) => Err(e.into()),
-        }
     }
 
     /// Queues the datagram [`Self::reserve`] placed.
@@ -669,13 +626,9 @@ where
     ///
     /// `InvalidCount` when none was placed since the last send.
     #[inline]
-    pub fn commit(&mut self) -> Result<(), Error> {
+    pub fn commit(&mut self) -> Result<(), UdpSendError> {
         let iface = self.table.iface;
-        self.table
-            .sockets
-            .by_ref()
-            .send_written(iface, self.h)
-            .map_err(Error::from)
+        self.table.sockets.by_ref().send_written(iface, self.h)
     }
 }
 
@@ -700,7 +653,7 @@ impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets
     ///
     /// `InvalidHandle` when the row names no live socket of this network.
     #[inline]
-    pub fn status(&self) -> Result<Option<TcpStatus>, Error> {
+    pub fn status(&self) -> Result<Option<TcpStatus>, InvalidHandle> {
         match self.handle.listening.row {
             Some(h) => Ok(Some(self.table.status(h)?)),
             None => Ok(None),
@@ -714,7 +667,7 @@ impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets
     ///
     /// `InvalidHandle` when the row names no live socket of this network.
     #[inline]
-    pub fn is_listening(&self) -> Result<bool, Error> {
+    pub fn is_listening(&self) -> Result<bool, InvalidHandle> {
         Ok(self
             .status()?
             .is_some_and(|s| matches!(s.state, State::Listen | State::SynReceived)))
@@ -726,7 +679,7 @@ impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets
     ///
     /// `InvalidHandle` when the row names no live socket of this network.
     #[inline]
-    pub fn options(&self) -> Result<TcpOptions, Error> {
+    pub fn options(&self) -> Result<TcpOptions, InvalidHandle> {
         if let Some(h) = self.handle.listening.row {
             let _ = self.table.options(h)?;
         }
@@ -746,10 +699,12 @@ impl<TM: TcpMemory, L: DerefMut<Target = TcpListener>, T: DerefMut<Target = TcpS
     /// `InvalidHandle` when the row names no live socket of this network,
     /// `InvalidOption` for a hop limit of zero; nothing changes then.
     #[inline]
-    pub fn set_options(&mut self, options: TcpOptions) -> Result<(), Error> {
+    pub fn set_options(&mut self, options: TcpOptions) -> Result<(), OptionsError> {
         match self.handle.listening.row {
             Some(h) => self.table.by_ref().set_options(h, &options)?,
-            None if matches!(options.get_hop_limit(), Some(0)) => return Err(Error::InvalidOption),
+            None if matches!(options.get_hop_limit(), Some(0)) => {
+                return Err(OptionsError::InvalidOption);
+            }
             None => {}
         }
         self.handle.listening.options = options;

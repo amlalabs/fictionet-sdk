@@ -33,12 +33,13 @@ use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
+use fictionet_net::error::{BindError, UdpOptionsError, UdpRecvError, UdpSendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{UdpOptions, UdpStatus};
-use fictionet_net::socket::{Endpoint, ListenEndpoint};
+use fictionet_net::socket::{Endpoint, LocalEndpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv4Address};
-use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
+use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
 
 use super::memory::net_sized;
 
@@ -145,7 +146,7 @@ impl Host {
     }
 
     /// smoltcp's `add` and `bind`: a UDP socket bound to `local`.
-    fn bind(&mut self, local: impl Into<ListenEndpoint>) -> Result<UdpSocket, Error> {
+    fn bind(&mut self, local: impl Into<LocalEndpoint>) -> Result<UdpSocket, BindError> {
         self.net.bind_udp(local)
     }
 
@@ -154,11 +155,11 @@ impl Host {
         h: &UdpSocket,
         data: &[u8],
         to: impl Into<UdpMetadata>,
-    ) -> Result<(), Error> {
+    ) -> Result<(), UdpSendError> {
         self.net.udp_mut(h).send_to(data, to)
     }
 
-    fn recv(&mut self, h: &UdpSocket) -> Result<(Vec<u8>, UdpMetadata), Error> {
+    fn recv(&mut self, h: &UdpSocket) -> Result<(Vec<u8>, UdpMetadata), UdpRecvError> {
         self.net.udp_mut(h).recv_from_with(|d, m| (d.to_vec(), m))
     }
 
@@ -226,14 +227,15 @@ fn remote_metadata_with_local() -> UdpMetadata {
     UdpMetadata::new(REMOTE_END, Some(Address::from(LOCAL_ADDR)))
 }
 
-/// smoltcp refuses a bind to port 0 with `Unaddressable`; as on Linux, it
-/// takes an ephemeral port here (RFC 6056), and an address the interface
-/// does not hold is refused.
+/// A bind to port 0 is refused with `Unaddressable`, as smoltcp's; one to any
+/// port takes an ephemeral one (RFC 6056), and an address the interface does
+/// not hold is refused.
 #[test]
 fn test_bind_unaddressable() {
     let mut host = Host::new(&[LOCAL_ADDR], 0);
-    assert_eq!(host.bind(REMOTE_END).err(), Some(Error::NotLocal));
-    let socket = host.bind(0).unwrap();
+    assert_eq!(host.bind(REMOTE_END).err(), Some(BindError::NotLocal));
+    assert_eq!(host.bind(0).err(), Some(BindError::Unaddressable));
+    let socket = host.bind(LocalPort::Any).unwrap();
     assert!(host.status(&socket).endpoint.port >= 1024);
 }
 
@@ -246,7 +248,7 @@ fn test_bind_twice() {
     let mut host = Host::new(&[LOCAL_ADDR], 0);
     let socket = host.bind(1);
     assert!(socket.is_ok());
-    assert_eq!(host.bind(1).err(), Some(Error::InUse));
+    assert_eq!(host.bind(1).err(), Some(BindError::InUse));
     assert!(host.bind(2).is_ok());
 }
 
@@ -257,12 +259,15 @@ fn test_set_hop_limit_zero() {
         host.net
             .bind_udp_with(LOCAL_PORT, UdpOptions::new().hop_limit(Some(0)))
             .err(),
-        Some(Error::InvalidOption)
+        Some(BindError::InvalidOption)
     );
     let s = host.bind(LOCAL_PORT).unwrap();
     let mut udp = host.net.udp_mut(&s);
     let options = udp.options().unwrap().hop_limit(Some(0));
-    assert_eq!(udp.set_options(options), Err(Error::InvalidOption));
+    assert_eq!(
+        udp.set_options(options),
+        Err(UdpOptionsError::InvalidOption)
+    );
 }
 
 /// smoltcp's send on a socket not yet bound is refused with
@@ -281,7 +286,7 @@ fn test_send_unaddressable() {
                 ..REMOTE_END
             }
         ),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     assert_eq!(
         host.send_slice(
@@ -292,7 +297,7 @@ fn test_send_unaddressable() {
                 ..REMOTE_END
             }
         ),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     assert_eq!(host.send_slice(&socket, b"abcdef", REMOTE_END), Ok(()));
 }
@@ -317,7 +322,7 @@ fn test_send_dispatch() {
     assert_eq!(host.send_slice(&h, b"abcdef", REMOTE_END), Ok(()));
     assert_eq!(
         host.send_slice(&h, b"123456", REMOTE_END),
-        Err(Error::WouldBlock)
+        Err(UdpSendError::WouldBlock)
     );
     assert!(!host.status(&h).can_send);
     host.poll();
@@ -341,7 +346,7 @@ fn test_recv_process() {
     let mut host = Host::new(&[LOCAL_ADDR], 1);
     let h = host.bind(LOCAL_PORT).unwrap();
     assert!(!host.status(&h).can_recv);
-    assert_eq!(host.recv(&h), Err(Error::WouldBlock));
+    assert_eq!(host.recv(&h), Err(UdpRecvError::WouldBlock));
     host.deliver(LOCAL_ADDR, LOCAL_PORT, PAYLOAD);
     assert!(host.status(&h).can_recv);
     // A second does not fit the one entry: dropped.
@@ -357,7 +362,7 @@ fn test_recv_process() {
 fn test_peek_process() {
     let mut host = Host::new(&[LOCAL_ADDR], 1);
     let h = host.bind(LOCAL_PORT).unwrap();
-    assert_eq!(host.net.udp(&h).peek(), Err(Error::WouldBlock));
+    assert_eq!(host.net.udp(&h).peek(), Err(UdpRecvError::WouldBlock));
     host.deliver(LOCAL_ADDR, LOCAL_PORT, PAYLOAD);
     assert_eq!(
         host.net.udp(&h).peek(),
@@ -367,7 +372,7 @@ fn test_peek_process() {
         host.recv(&h),
         Ok((b"abcdef".to_vec(), remote_metadata_with_local()))
     );
-    assert_eq!(host.net.udp(&h).peek(), Err(Error::WouldBlock));
+    assert_eq!(host.net.udp(&h).peek(), Err(UdpRecvError::WouldBlock));
 }
 
 #[test]
@@ -378,7 +383,7 @@ fn test_recv_truncated_slice() {
     let mut slice = [0; 4];
     assert_eq!(
         host.net.udp_mut(&h).recv_from(&mut slice[..]),
-        Err(Error::Truncated)
+        Err(UdpRecvError::Truncated)
     );
 }
 
@@ -390,16 +395,16 @@ fn test_peek_truncated_slice() {
     let mut slice = [0; 4];
     assert!(matches!(
         host.net.udp(&h).peek_slice(&mut slice[..]),
-        Err(Error::Truncated)
+        Err(UdpRecvError::Truncated)
     ));
     assert_eq!(
         host.net.udp_mut(&h).recv_from(&mut slice[..]),
-        Err(Error::Truncated)
+        Err(UdpRecvError::Truncated)
     );
     // smoltcp's `recv_slice` drops the datagram here; ours leaves it.
     assert!(matches!(
         host.net.udp(&h).peek_slice(&mut slice[..]),
-        Err(Error::Truncated)
+        Err(UdpRecvError::Truncated)
     ));
 }
 
@@ -440,7 +445,7 @@ fn test_doesnt_accept_wrong_port() {
 fn test_doesnt_accept_wrong_ip() {
     let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR], 1);
     let ip = host.bind(LOCAL_END).unwrap();
-    assert_eq!(host.bind(LOCAL_PORT).err(), Some(Error::InUse));
+    assert_eq!(host.bind(LOCAL_PORT).err(), Some(BindError::InUse));
     host.deliver(OTHER_ADDR, LOCAL_PORT, PAYLOAD);
     assert!(!host.status(&ip).can_recv);
 }
@@ -452,7 +457,7 @@ fn test_send_large_packet() {
     let too_large = vec![7; MIN_RECEIVE_BUFFER + 1];
     assert_eq!(
         host.send_slice(&socket, &too_large, REMOTE_END),
-        Err(Error::WouldBlock)
+        Err(UdpSendError::WouldBlock)
     );
     assert_eq!(
         host.send_slice(&socket, &too_large[..MIN_RECEIVE_BUFFER], REMOTE_END),
@@ -636,7 +641,7 @@ fn test_removing_an_address_invalidates_a_socket_bound_to_it() {
         .unwrap();
     assert_eq!(
         host.send_slice(&h, PAYLOAD, REMOTE_END),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     host.poll();
     host.poll();
@@ -654,7 +659,7 @@ fn test_send_from_foreign_address_is_refused() {
     let foreign = UdpMetadata::new(REMOTE_END, Some(Address::from(OTHER_ADDR)));
     assert_eq!(
         host.send_slice(&h, PAYLOAD, foreign),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     assert_eq!(host.send_slice(&h, PAYLOAD, REMOTE_END), Ok(()));
     host.poll();
@@ -677,7 +682,7 @@ fn test_send_larger_than_mtu_is_refused() {
     let most = 1500 - 20 - 8;
     assert_eq!(
         host.send_slice(&h, &vec![7; most + 1], REMOTE_END),
-        Err(Error::TooLarge)
+        Err(UdpSendError::TooLarge)
     );
     assert_eq!(host.status(&h).send_queue, 0);
     assert_eq!(host.send_slice(&h, &vec![7; most], REMOTE_END), Ok(()));

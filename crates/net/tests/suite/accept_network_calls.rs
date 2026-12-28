@@ -4,11 +4,14 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{
+    AddressRefused, BindError, HardwareAddrRefused, RouteTableFull, UdpSendError,
+};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
-use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, PollResult, Route};
 
 use super::accept_socket_calls::{Wire, World, host, v4};
@@ -144,7 +147,7 @@ fn accept_network_calls_addresses() {
     for cidrs in bad {
         assert_eq!(
             sets(&mut net, &[], |net| net.set_ip_addrs(&cidrs)),
-            Err(Error::Address),
+            Err(AddressRefused),
             "{cidrs:?}"
         );
     }
@@ -166,7 +169,7 @@ fn accept_network_calls_routes() {
     }
     assert_eq!(
         sets(&mut net, &[], |net| net.set_routes(&nine)),
-        Err(Error::RouteTableFull)
+        Err(RouteTableFull)
     );
     net.poll(ms(1), &mut wire);
     assert_eq!(&net.routes()[..], &nine[..8]);
@@ -217,22 +220,34 @@ fn accept_network_calls_groups() {
     let (mut net, mut wire) = host(1);
     let group = Ipv4Address::new(224, 1, 2, 3);
     assert!(!net.has_multicast_group(group));
-    assert!(!sets(&mut net, &[], |net| net.leave_multicast_group(group)));
-    assert!(sets(&mut net, &[6], |net| net.join_multicast_group(group)));
+    assert!(!sets(&mut net, &[], |net| net
+        .leave_multicast_group(group)
+        .is_ok()));
+    assert!(sets(&mut net, &[6], |net| net
+        .join_multicast_group(group)
+        .is_ok()));
     assert!(net.has_multicast_group(group));
     net.poll(ms(1), &mut wire);
     let report = wire.tx.iter().find(|p| p[9] == 2).expect("the report");
     assert_eq!(report[16..20], [224, 1, 2, 3]);
-    assert!(sets(&mut net, &[6], |net| net.leave_multicast_group(group)));
+    assert!(sets(&mut net, &[6], |net| net
+        .leave_multicast_group(group)
+        .is_ok()));
     assert!(!net.has_multicast_group(group));
     for none in [v4(1), Address::V4([224, 0, 0, 1]), six(1)] {
-        assert!(!sets(&mut net, &[], |net| net.join_multicast_group(none)));
+        assert!(!sets(&mut net, &[], |net| net
+            .join_multicast_group(none)
+            .is_ok()));
         assert!(!net.has_multicast_group(none));
     }
     let group = Ipv6Address::new(0xff02, 0, 0, 0, 0, 0, 1, 2);
-    assert!(sets(&mut net, &[], |net| net.join_multicast_group(group)));
+    assert!(sets(&mut net, &[], |net| net
+        .join_multicast_group(group)
+        .is_ok()));
     assert!(net.has_multicast_group(group));
-    assert!(sets(&mut net, &[], |net| net.leave_multicast_group(group)));
+    assert!(sets(&mut net, &[], |net| net
+        .leave_multicast_group(group)
+        .is_ok()));
     assert!(!net.has_multicast_group(group));
 }
 
@@ -304,7 +319,7 @@ fn accept_network_calls_hardware() {
     ] {
         assert_eq!(
             sets(&mut net, &[], |net| net.set_hardware_addr(bad)),
-            Err(Error::HardwareAddress)
+            Err(HardwareAddrRefused)
         );
     }
     // A learned neighbour is asked nothing: the datagram goes to it at once, from the new address.
@@ -325,7 +340,7 @@ fn accept_network_calls_hardware() {
     let (mut bare, _) = host(1);
     assert_eq!(
         sets(&mut bare, &[], |net| net.set_hardware_addr(station(1))),
-        Err(Error::HardwareAddress)
+        Err(HardwareAddrRefused)
     );
     sets(&mut bare, &[], |net| {
         net.set_hardware_addr(HardwareAddress::Ip)
@@ -368,14 +383,14 @@ fn uses(net: &OwnedNet, own: Address, peer: Address) -> (bool, bool) {
     let mut copy = net.clone();
     let bound = match copy.bind_udp((own, 600)) {
         Ok(_) => true,
-        Err(Error::NotLocal) => false,
+        Err(BindError::NotLocal) => false,
         Err(e) => panic!("bind to {own:?}: {e:?}"),
     };
     let socket = copy.bind_udp(601).unwrap();
     let to = UdpMetadata::new(Endpoint::new(peer, 9), Some(own));
     let sent = match copy.udp_mut(&socket).send_to(b"x", to) {
         Ok(()) => true,
-        Err(Error::Unaddressable) => false,
+        Err(UdpSendError::Unaddressable) => false,
         Err(e) => panic!("send from {own:?}: {e:?}"),
     };
     (bound, sent)

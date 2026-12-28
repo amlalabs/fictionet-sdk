@@ -6,11 +6,12 @@
 use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{UdpRecvError, UdpSendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
-use fictionet_net::{Error, Limits, Net, OwnedNet, UdpSocket};
+use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 /// A bare IP link that delivers one arriving packet and takes `room` more
 /// outgoing packets.
@@ -108,7 +109,7 @@ impl Host {
     }
 
     /// Queues `len` octets that no other datagram of the run has.
-    fn send(&mut self, len: usize, call: Call) -> Result<(), Error> {
+    fn send(&mut self, len: usize, call: Call) -> Result<(), UdpSendError> {
         self.next = self.next.wrapping_add(1);
         let data = vec![self.next; len];
         let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 2000);
@@ -187,7 +188,7 @@ fn a_send_queue_blocks_only_without_room() {
         let room = host.has_room(len);
         match host.send(len, call) {
             Ok(()) => took += 1,
-            Err(Error::WouldBlock) => {
+            Err(UdpSendError::WouldBlock) => {
                 blocked += 1;
                 if room {
                     wrongly.push((step, call, len));
@@ -219,7 +220,7 @@ fn a_place_refused_leaves_the_one_before() {
     udp.reserve(5 * UNIT, to).unwrap().fill(0xee);
     assert_eq!(
         udp.reserve(60 * UNIT, to).map(|_| ()),
-        Err(Error::WouldBlock)
+        Err(UdpSendError::WouldBlock)
     );
     assert_eq!(udp.commit(), Ok(()));
     host.queued.push_back(vec![0xee; 5 * UNIT]);
@@ -270,7 +271,7 @@ fn a_receive_queue_drops_only_without_room() {
             let mut data = vec![0; OCTETS];
             match (udp.recv_from(&mut data), host.queued.pop_front()) {
                 (Ok((len, _)), Some(oldest)) => assert_eq!(data[..len], oldest[..]),
-                (Err(Error::WouldBlock), None) => {}
+                (Err(UdpRecvError::WouldBlock), None) => {}
                 (got, held) => panic!("{step}: {got:?} for {held:?}"),
             }
             continue;

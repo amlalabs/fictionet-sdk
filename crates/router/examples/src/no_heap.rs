@@ -7,7 +7,7 @@ use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpProtocol, Ipv4Address};
-use fictionet_net::{Limits, Net, Secrets, net_storage};
+use fictionet_net::{BorrowedNet, Limits, Net, Secrets, TcpListener, net_storage};
 use fictionet_router::{Hop, LinkSecrets, Origin, Packet, Port, Refusal, Router, Slot};
 
 const TAP: usize = 0;
@@ -79,6 +79,18 @@ fn no_mail(packet: &mut Packet<'_>, _: &mut Hop) -> Result<(), Refusal> {
     }
 }
 
+/// Greets the next connection, if there is one, and closes it.
+fn greet(
+    net: &mut BorrowedNet<'_>,
+    listener: &mut TcpListener,
+) -> Result<(), fictionet_net::Error> {
+    if let Some(stream) = net.accept(listener)? {
+        net.tcp_mut(&stream).send(b"hello")?;
+        net.close(stream)?;
+    }
+    Ok(())
+}
+
 /// `secrets` are the `Net`'s. `wait` sleeps until a
 /// device has a frame or the time given has come.
 pub fn no_heap<T: Device, U: Device, E>(
@@ -112,21 +124,16 @@ where
     )?;
 
     let (mut rows, mut buffers) = (ram::Rows::new(), ram::Buffers::new());
-    let mut net = Net::builder(HardwareAddress::Ip, secrets, SOCKETS).build_in(
-        rows.storage(&mut buffers),
-        &mut router,
-        now,
-    )?;
+    let mut net = Net::builder(HardwareAddress::Ip, secrets, SOCKETS)
+        .build_in(rows.storage(&mut buffers), &mut router, now)
+        .map_err(fictionet_net::Error::from)?;
     router.attach(&mut net)?;
-    let mut listener = net.listen(80)?;
+    let mut listener = net.listen(80).map_err(fictionet_net::Error::from)?;
 
     loop {
         router.poll(now);
         net.poll(now, &mut router);
-        if let Some(stream) = net.accept(&mut listener)? {
-            net.tcp_mut(&stream).send(b"hello")?;
-            net.close(stream).map_err(fictionet_net::Error::from)?;
-        }
+        greet(&mut net, &mut listener)?;
         net.poll(now, &mut router);
         now = wait(
             [router.poll_at(now), net.poll_at(now)]

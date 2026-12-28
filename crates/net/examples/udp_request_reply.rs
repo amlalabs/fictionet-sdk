@@ -7,7 +7,7 @@
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Loopback, Medium};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, Secrets};
@@ -32,7 +32,7 @@ fn main() -> Result<(), Error> {
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
     let server = net.bind_udp(7000)?;
-    let client = net.bind_udp(0)?; // Port 0: any free port.
+    let client = net.bind_udp(LocalPort::Any)?;
 
     // Write the request into the socket's send queue.
     let request = b"ping";

@@ -7,12 +7,13 @@
 use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{CloseError, ListenError, RecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::{State, TcpOptions};
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::HardwareAddress;
-use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpListener, TcpStream, net_storage};
+use fictionet_net::{Limits, Net, OwnedNet, Secrets, TcpListener, TcpStream, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 pub(super) const BUFFER: usize = 4096;
@@ -128,7 +129,7 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
     fn connected(&mut self) -> (TcpStream, TcpStream) {
         let mut listener = self.peer.listen(80).unwrap();
         let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-        let ours = self.net.connect(to, 0).unwrap();
+        let ours = self.net.connect(to, LocalPort::Any).unwrap();
         self.settle();
         let theirs = self.peer.accept(&mut listener).unwrap().expect("accepted");
         self.peer.close(listener).unwrap();
@@ -139,7 +140,7 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
     fn waiting(&mut self) -> (TcpListener, TcpStream) {
         let listener = self.net.listen(80).unwrap();
         let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
-        let theirs = self.peer.connect(to, 0).unwrap();
+        let theirs = self.peer.connect(to, LocalPort::Any).unwrap();
         self.settle();
         (listener, theirs)
     }
@@ -155,7 +156,7 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
 
     /// Our connection is CLOSED, `data` is read from it by every call, and
     /// then every call answers `end`, twice.
-    fn reads(&mut self, ours: &TcpStream, data: &[u8], end: Error) {
+    fn reads(&mut self, ours: &TcpStream, data: &[u8], end: RecvError) {
         assert!(data.len() >= 8);
         let status = self.net.tcp_mut(ours).status().unwrap();
         assert_eq!(status.state, State::Closed);
@@ -198,12 +199,12 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
         for _ in 0..2 {
             let status = s.status().unwrap();
             assert_eq!((status.state, status.recv_queue), (state, 0));
-            assert_eq!(s.recv(&mut out), Err(Error::Finished));
+            assert_eq!(s.recv(&mut out), Err(RecvError::Finished));
         }
     }
 
     /// Every read call answers `end`, now and after further polls.
-    fn ended(&mut self, ours: &TcpStream, end: Error) {
+    fn ended(&mut self, ours: &TcpStream, end: RecvError) {
         for _ in 0..2 {
             let mut s = self.net.tcp_mut(ours);
             let status = s.status().unwrap();
@@ -313,7 +314,7 @@ mod rules {
         w.settle();
         w.net.tcp_mut(&ours).shutdown().unwrap();
         w.settle();
-        w.reads(&ours, DATA, Error::Finished);
+        w.reads(&ours, DATA, RecvError::Finished);
     }
 
     pub fn after_time_wait<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
@@ -328,7 +329,7 @@ mod rules {
             State::TimeWait
         );
         w.run(241_000);
-        w.reads(&ours, DATA, Error::Finished);
+        w.reads(&ours, DATA, RecvError::Finished);
     }
 
     pub fn across_the_end_of_the_buffer<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
@@ -347,7 +348,7 @@ mod rules {
         );
         assert_eq!(w.net.tcp_mut(&ours).recv(&mut out), Ok(3001));
         assert_eq!(out[1..3001], data);
-        w.ended(&ours, Error::Reset);
+        w.ended(&ours, RecvError::Reset);
     }
 
     pub fn after_a_reset<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
@@ -355,7 +356,7 @@ mod rules {
         w.deliver(&theirs, DATA);
         w.peer.abort(theirs).unwrap();
         w.settle();
-        w.reads(&ours, DATA, Error::Reset);
+        w.reads(&ours, DATA, RecvError::Reset);
     }
 
     pub fn after_a_reset_that_follows_our_close<TM: TcpMemory, UM: UdpMemory>(
@@ -371,7 +372,7 @@ mod rules {
         );
         w.peer.abort(theirs).unwrap();
         w.settle();
-        w.reads(&ours, DATA, Error::Reset);
+        w.reads(&ours, DATA, RecvError::Reset);
     }
 
     pub fn after_a_fin_and_then_a_reset<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
@@ -381,7 +382,7 @@ mod rules {
         w.settle();
         w.peer.abort(theirs).unwrap();
         w.settle();
-        w.reads(&ours, DATA, Error::Finished);
+        w.reads(&ours, DATA, RecvError::Finished);
     }
 
     pub fn after_the_user_timeout<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
@@ -397,7 +398,7 @@ mod rules {
         w.up = false;
         assert_eq!(w.net.tcp_mut(&ours).send(b"lost"), Ok(4));
         w.run(5000);
-        w.reads(&ours, DATA, Error::TimedOut);
+        w.reads(&ours, DATA, RecvError::TimedOut);
     }
 
     pub fn after_unanswered_keep_alives<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
@@ -412,7 +413,7 @@ mod rules {
         w.net.tcp_mut(&ours).set_options(options).unwrap();
         w.up = false;
         w.run(60_000);
-        w.reads(&ours, DATA, Error::TimedOut);
+        w.reads(&ours, DATA, RecvError::TimedOut);
     }
 
     pub fn a_reset_or_a_timeout_with_nothing_unread<TM: TcpMemory, UM: UdpMemory>(
@@ -421,7 +422,7 @@ mod rules {
         let (ours, theirs) = w.connected();
         w.peer.abort(theirs).unwrap();
         w.settle();
-        w.ended(&ours, Error::Reset);
+        w.ended(&ours, RecvError::Reset);
         w.net.close(ours).unwrap();
 
         let (ours, _theirs) = w.connected();
@@ -435,17 +436,17 @@ mod rules {
         w.up = false;
         assert_eq!(w.net.tcp_mut(&ours).send(b"lost"), Ok(4));
         w.run(5000);
-        w.ended(&ours, Error::TimedOut);
+        w.ended(&ours, RecvError::TimedOut);
     }
 
     pub fn a_refused_connect<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
         let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 81);
-        let ours = w.net.connect(to, 0).unwrap();
+        let ours = w.net.connect(to, LocalPort::Any).unwrap();
         // RFC 9293 section 3.10.3, SYN-SENT: "Queue for processing after
         // entering ESTABLISHED state."
         assert_eq!(w.net.tcp_mut(&ours).recv(&mut [0; 4]), Ok(0));
         w.settle();
-        w.ended(&ours, Error::Refused);
+        w.ended(&ours, RecvError::Refused);
     }
 
     /// RFC 9293 section 3.10.4, CLOSE in CLOSED: "error: connection does not
@@ -456,14 +457,20 @@ mod rules {
         let (ours, theirs) = w.connected();
         w.peer.abort(theirs).unwrap();
         w.settle();
-        assert_eq!(w.net.tcp_mut(&ours).shutdown(), Err(Error::InvalidState));
-        w.ended(&ours, Error::Reset);
+        assert_eq!(
+            w.net.tcp_mut(&ours).shutdown(),
+            Err(CloseError::InvalidState)
+        );
+        w.ended(&ours, RecvError::Reset);
         w.net.close(ours).unwrap();
 
         let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 81);
-        let ours = w.net.connect(to, 0).unwrap();
+        let ours = w.net.connect(to, LocalPort::Any).unwrap();
         w.settle();
-        assert_eq!(w.net.tcp_mut(&ours).shutdown(), Err(Error::InvalidState));
+        assert_eq!(
+            w.net.tcp_mut(&ours).shutdown(),
+            Err(CloseError::InvalidState)
+        );
         w.net.close(ours).unwrap();
 
         let (ours, _theirs) = w.connected();
@@ -477,7 +484,10 @@ mod rules {
         w.up = false;
         assert_eq!(w.net.tcp_mut(&ours).send(b"lost"), Ok(4));
         w.run(5000);
-        assert_eq!(w.net.tcp_mut(&ours).shutdown(), Err(Error::InvalidState));
+        assert_eq!(
+            w.net.tcp_mut(&ours).shutdown(),
+            Err(CloseError::InvalidState)
+        );
     }
 
     pub fn the_end_stays_once_everything_was_read<TM: TcpMemory, UM: UdpMemory>(
@@ -486,10 +496,13 @@ mod rules {
         let (ours, theirs) = w.connected();
         w.peer.tcp_mut(&theirs).shutdown().unwrap();
         w.settle();
-        assert_eq!(w.net.tcp_mut(&ours).recv(&mut [0; 4]), Err(Error::Finished));
+        assert_eq!(
+            w.net.tcp_mut(&ours).recv(&mut [0; 4]),
+            Err(RecvError::Finished)
+        );
         w.net.tcp_mut(&ours).shutdown().unwrap();
         w.settle();
-        w.ended(&ours, Error::Finished);
+        w.ended(&ours, RecvError::Finished);
     }
 
     pub fn giving_the_handle_up_frees_the_row_at_once<TM: TcpMemory, UM: UdpMemory>(
@@ -505,7 +518,7 @@ mod rules {
                 DATA.len()
             );
             let spare = w.net.listen(90).unwrap();
-            assert_eq!(w.net.listen(91).err(), Some(Error::Full));
+            assert_eq!(w.net.listen(91).err(), Some(ListenError::Full));
             if close {
                 w.net.close(ours).unwrap();
             } else {
@@ -541,18 +554,18 @@ mod rules {
         w.peer.abort(theirs).unwrap();
         w.settle();
         let ours = w.net.accept(&mut listener).unwrap().expect("handed over");
-        w.reads(&ours, DATA, Error::Reset);
+        w.reads(&ours, DATA, RecvError::Reset);
         assert!(w.net.listener(&listener).is_listening().unwrap());
         w.net.close(ours).unwrap();
 
         // With nothing unread, the reset alone.
         let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
-        let theirs = w.peer.connect(to, 0).unwrap();
+        let theirs = w.peer.connect(to, LocalPort::Any).unwrap();
         w.settle();
         w.peer.abort(theirs).unwrap();
         w.settle();
         let ours = w.net.accept(&mut listener).unwrap().expect("handed over");
-        w.ended(&ours, Error::Reset);
+        w.ended(&ours, RecvError::Reset);
     }
 
     pub fn a_connection_that_timed_out_before_accept_is_handed_over<
@@ -569,12 +582,12 @@ mod rules {
             )
             .unwrap();
         let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
-        let theirs = w.peer.connect(to, 0).unwrap();
+        let theirs = w.peer.connect(to, LocalPort::Any).unwrap();
         w.settle();
         w.deliver(&theirs, DATA);
         w.up = false;
         w.run(60_000);
         let ours = w.net.accept(&mut listener).unwrap().expect("handed over");
-        w.reads(&ours, DATA, Error::TimedOut);
+        w.reads(&ours, DATA, RecvError::TimedOut);
     }
 }

@@ -57,8 +57,10 @@ what prints with `{}`, and what dropping the network does.
 - **Randomness is yours.** `Secrets` holds one secret for
   each use, such as TCP sequence numbers and UDP ports. smoltcp takes
   one `random_seed`; lwIP calls `LWIP_RAND()`.
-- **One error type.** Every call returns `Error`, which
-  prints with `{}`; a refused call that took a handle gives it back in
+- **An error type for each kind of call.** `connect` gives a
+  `ConnectError`, a TCP `recv` a `RecvError`, with only the cases that call
+  can give ([`error`](crate::error)). `?` takes each into `Error`, their sum,
+  which prints a short sentence. A refused `close` gives the handle back in
   `SocketError`.
 
 ## smoltcp 0.14
@@ -69,12 +71,12 @@ what prints with `{}`, and what dropping the network does.
 | `IpAddress::v4(10, 0, 0, 1)`, `IpEndpoint`, `IpListenEndpoint` | `Address::V4([10, 0, 0, 1])`, or `from` a standard library address; `Endpoint`, `ListenEndpoint` |
 | `iface.update_ip_addrs(f)` | `net.set_ip_addrs(&[address])?` (the whole list; refuses an address a host may not hold) |
 | `iface.routes_mut()` | `net.set_routes(&[Route::new_ipv4_gateway(router)])?` (the whole list) |
-| `iface.join_multicast_group(a)` | `net.join_multicast_group(a)` |
+| `iface.join_multicast_group(a)` | `net.join_multicast_group(a)?` |
 | `iface.poll(now, dev, &mut sockets)` | `net.poll(now, &mut dev)` |
 | `iface.poll_at` / `poll_delay` | `net.poll_at(now)` / `net.poll_delay(now)` |
 | `sockets.add(tcp::Socket::new(..))` then `listen(80)` | `net.listen(80)?` |
 | a listening socket that became a connection | `net.accept(&mut listener)?`: `Some(stream)` once the handshake is done |
-| `socket.connect(iface.context(), remote, local)` | `net.connect(remote, local)?` |
+| `socket.connect(iface.context(), remote, local)` | `net.connect(remote, local)?`; `LocalPort::Any` for a free local port |
 | setting options before `listen` or `connect` | `net.listen_with(80, TcpOptions::new().ack_delay(None))?`, `connect_with`, `bind_udp_with` |
 | `sockets.get::<tcp::Socket>(h)` / `get_mut` | `net.tcp(&stream)` (reads) / `net.tcp_mut(&stream)` |
 | `send_slice` / `recv_slice` | `net.tcp_mut(&stream).send(..)` / `recv(..)` |
@@ -128,7 +130,7 @@ use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
 use fictionet_core::{Address, Cidr};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, Secrets};
 
@@ -151,7 +153,7 @@ fn main() -> Result<(), Error> {
 
     let mut listener = net.listen(7)?;
     let mut conn = None;
-    let client = net.connect(Endpoint::new(Address::V4([10, 0, 0, 1]), 7), 0)?;
+    let client = net.connect(Endpoint::new(Address::V4([10, 0, 0, 1]), 7), LocalPort::Any)?;
     let mut buffer = [0; 1024];
     let (mut sent, mut echoed) = (false, Vec::new());
     for ms in 0..100 {
@@ -224,7 +226,7 @@ fn main() -> Result<(), Error> {
 | `udp_recv` callback | after a poll, `net.udp_mut(&socket).recv_from(..)` or `recv_from_with(..)` |
 | `udp_remove` | `net.close(socket)?` |
 | `udp_connect`, `udp_disconnect` | none yet: pass the remote to each send, and check the sender of each datagram |
-| `igmp_joingroup`, `mld6_joingroup` | `net.join_multicast_group(a)` |
+| `igmp_joingroup`, `mld6_joingroup` | `net.join_multicast_group(a)?` |
 | `dhcp_start`, `dns_gethostbyname` | A DHCP or DNS engine over a UDP socket, as above |
 | `autoip_start` | none yet |
 
@@ -260,7 +262,8 @@ connects after the first is accepted.
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_core::{Address, Cidr};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::error::RecvError;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, Secrets, TcpStream};
 
@@ -285,7 +288,7 @@ fn main() -> Result<(), Error> {
     let mut conns: Vec<TcpStream> = Vec::new();
 
     let server = Endpoint::new(Address::V4([10, 0, 0, 1]), 7);
-    let mut clients = vec![net.connect(server, 0)?];
+    let mut clients = vec![net.connect(server, LocalPort::Any)?];
     let mut echoed = vec![Vec::new(), Vec::new()];
     let mut sent = [false; 2];
 
@@ -297,7 +300,7 @@ fn main() -> Result<(), Error> {
         if let Some(conn) = net.accept(&mut listener)? {
             conns.push(conn);
             if clients.len() < 2 {
-                clients.push(net.connect(server, 0)?);
+                clients.push(net.connect(server, LocalPort::Any)?);
             }
         }
 
@@ -319,7 +322,7 @@ fn main() -> Result<(), Error> {
                     i += 1;
                 }
                 // Nothing yet.
-                Err(Error::WouldBlock) => i += 1,
+                Err(RecvError::WouldBlock) => i += 1,
                 // p == NULL (the client closed), or the connection failed.
                 Err(_) => net.close(conns.swap_remove(i))?,
             }

@@ -28,7 +28,7 @@
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::time::Instant;
 //! use fictionet_core::{Address, Cidr};
-//! use fictionet_net::socket::Endpoint;
+//! use fictionet_net::socket::{Endpoint, LocalPort};
 //! use fictionet_net::wire::HardwareAddress;
 //! use fictionet_net::{Error, Limits, Net, Secrets};
 //!
@@ -52,7 +52,7 @@
 //!     net.set_ip_addrs(&[address])?;
 //!
 //!     let mut listener = net.listen(7)?;
-//!     let client = net.connect(Endpoint::new(Address::V4([10, 0, 0, 1]), 7), 0)?;
+//!     let client = net.connect(Endpoint::new(Address::V4([10, 0, 0, 1]), 7), LocalPort::Any)?;
 //!     let (mut server, mut sent, mut received) = (None, false, Vec::new());
 //!     for ms in 0..100 {
 //!         net.poll(Instant::from_millis(ms), &mut device);
@@ -100,7 +100,7 @@
 //! [`TcpListener`], [`TcpStream`], [`UdpSocket`] and [`BootstrapSocket`]
 //! each name one socket the network owns. They carry no lifetime. Each is a
 //! place in its own network's table with the row's generation: a handle
-//! whose socket was closed is refused with [`Error::InvalidHandle`] and never
+//! whose socket was closed is refused with `InvalidHandle` and never
 //! reaches the row's next socket. Using a handle on another network is the
 //! program's mistake, as in smoltcp: it names whatever socket has that place
 //! there.
@@ -144,9 +144,14 @@
 //!
 //! # Errors
 //!
-//! Every call returns [`Error`] (or [`SocketError`], which `?` turns into
-//! `Error`). `Error` prints a short sentence with `{}` and is a
-//! [`core::error::Error`]. [`UdpMetadata`], [`Endpoint`](socket::Endpoint) and
+//! Each kind of call has an error type with the cases it can give, in
+//! [`error`]: `connect` gives a [`ConnectError`](error::ConnectError), a TCP
+//! `recv` a [`RecvError`](error::RecvError). A call that takes a handle gives
+//! it back in [`SocketError`]. A function that makes several kinds of call
+//! returns [`Error`], the sum of them, and `?` makes it. All of them print a
+//! short sentence with `{}` and are a [`core::error::Error`].
+//!
+//! [`UdpMetadata`], [`Endpoint`](socket::Endpoint) and
 //! [`Address`](fictionet_core::Address) print with `{}`.
 //!
 //! # Questions every port asks
@@ -174,8 +179,10 @@
 //!   error is in `take_error()`, and with a user timeout set
 //!   ([`TcpOptions::timeout`](crate::socket::tcp::TcpOptions::timeout)) the connection closes when it runs out
 //!   (`Err(TimedOut)`). The handle stays valid: close it.
-//! - **Port 0.** `connect(remote, 0)` and `bind_udp(0)` take an ephemeral
-//!   local port; `listen(0)` is refused with `Unaddressable`.
+//! - **A local port of the network's choice.** `connect(remote,
+//!   LocalPort::Any)` and `bind_udp(LocalPort::Any)` take a free one
+//!   ([`LocalPort`](socket::LocalPort)). Port 0 is refused with
+//!   `Unaddressable`, by `listen` too.
 //! - **A UDP port in use.** A second `bind_udp` on a port another socket
 //!   holds for the address is `InUse`, and one to an address the interface
 //!   does not hold `NotLocal`, as Linux answers.
@@ -192,7 +199,8 @@
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::time::Instant;
 //! use fictionet_core::{Address, Cidr};
-//! use fictionet_net::socket::Endpoint;
+//! use fictionet_net::error::RecvError;
+//! use fictionet_net::socket::{Endpoint, LocalPort};
 //! use fictionet_net::wire::HardwareAddress;
 //! use fictionet_net::{Error, Limits, Net, Secrets, TcpStream};
 //!
@@ -215,7 +223,7 @@
 //!
 //!     let mut listener = net.listen(7)?;
 //!     let mut conns: Vec<TcpStream> = Vec::new();
-//!     let client = net.connect(Endpoint::new(Address::V4([10, 0, 0, 1]), 7), 0)?;
+//!     let client = net.connect(Endpoint::new(Address::V4([10, 0, 0, 1]), 7), LocalPort::Any)?;
 //!     let (mut sent, mut echoed, mut client_closed) = (false, Vec::new(), false);
 //!     let mut scratch = [0; 512];
 //!
@@ -257,8 +265,8 @@
 //!         if sent {
 //!             match c.recv(&mut scratch) {
 //!                 Ok(n) => echoed.extend_from_slice(&scratch[..n]),
-//!                 Err(Error::Finished) => {} // the server closed its side
-//!                 Err(e) => return Err(e),
+//!                 Err(RecvError::Finished) => {} // the server closed its side
+//!                 Err(e) => return Err(e.into()),
 //!             }
 //!         }
 //!         if echoed == b"hello\n" && !client_closed {
@@ -284,6 +292,7 @@ extern crate std;
 
 #[cfg(doctest)]
 mod closed;
+pub mod error;
 mod iface;
 pub mod memory;
 mod net;

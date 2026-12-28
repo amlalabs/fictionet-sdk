@@ -9,8 +9,9 @@
 //! ```
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::phy::{Loopback, Medium};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
@@ -37,7 +38,7 @@ fn main() -> Result<(), Error> {
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
     let mut listener = net.listen(7)?;
-    let client = net.connect(Endpoint::new(address, 7), 0)?;
+    let client = net.connect(Endpoint::new(address, 7), LocalPort::Any)?;
     let mut server = None;
     let (mut sent, mut echoed) = (0, 0);
 
@@ -77,8 +78,8 @@ fn echo(net: &mut OwnedNet, stream: &TcpStream) -> Result<(), Error> {
     let mut tcp = net.tcp_mut(stream);
     let room = match tcp.reserve() {
         Ok(room) => room.len(),
-        Err(Error::WouldBlock) => return Ok(()), // The send buffer is full.
-        Err(e) => return Err(e),
+        Err(SendError::WouldBlock) => return Ok(()), // The send buffer is full.
+        Err(e) => return Err(e.into()),
     };
     // No call lends both buffers of a connection at once, so the echoed
     // bytes pass through a small buffer of the server's own.
@@ -89,12 +90,12 @@ fn echo(net: &mut OwnedNet, stream: &TcpStream) -> Result<(), Error> {
         (n, n)
     });
     match taken {
-        Ok(n) => tcp.send_with(|out| {
+        Ok(n) => Ok(tcp.send_with(|out| {
             out[..n].copy_from_slice(&chunk[..n]);
             (n, ())
-        }),
-        Err(Error::WouldBlock) => Ok(()), // Nothing to read yet.
-        Err(e) => Err(e),
+        })?),
+        Err(RecvError::WouldBlock) => Ok(()), // Nothing to read yet.
+        Err(e) => Err(e.into()),
     }
 }
 
@@ -104,7 +105,7 @@ const fn pattern(i: usize) -> u8 {
 }
 
 /// Writes the next bytes straight into the send buffer: how many.
-fn send_pattern(net: &mut OwnedNet, stream: &TcpStream, sent: usize) -> Result<usize, Error> {
+fn send_pattern(net: &mut OwnedNet, stream: &TcpStream, sent: usize) -> Result<usize, SendError> {
     if sent == TOTAL {
         return Ok(0);
     }
@@ -116,13 +117,13 @@ fn send_pattern(net: &mut OwnedNet, stream: &TcpStream, sent: usize) -> Result<u
         (n, n)
     });
     match result {
-        Err(Error::WouldBlock) => Ok(0),
+        Err(SendError::WouldBlock) => Ok(0),
         other => other,
     }
 }
 
 /// Reads the echo in the receive buffer and checks it: how many bytes.
-fn check_pattern(net: &mut OwnedNet, stream: &TcpStream, seen: usize) -> Result<usize, Error> {
+fn check_pattern(net: &mut OwnedNet, stream: &TcpStream, seen: usize) -> Result<usize, RecvError> {
     let result = net.tcp_mut(stream).recv_with(|ready| {
         for (i, byte) in ready.iter().enumerate() {
             assert_eq!(*byte, pattern(seen + i), "byte {}", seen + i);
@@ -130,7 +131,7 @@ fn check_pattern(net: &mut OwnedNet, stream: &TcpStream, seen: usize) -> Result<
         (ready.len(), ready.len())
     });
     match result {
-        Err(Error::WouldBlock) => Ok(0),
+        Err(RecvError::WouldBlock) => Ok(0),
         other => other,
     }
 }

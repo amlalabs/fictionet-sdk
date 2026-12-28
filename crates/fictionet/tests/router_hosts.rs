@@ -7,9 +7,10 @@
 use std::collections::VecDeque;
 use std::{iter, mem};
 
+use fictionet::net::error::{RecvError, SendError, UdpSendError};
 use fictionet::net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet::net::socket::Endpoint;
 use fictionet::net::socket::tcp::{State, TcpOptions};
+use fictionet::net::socket::{Endpoint, LocalPort};
 use fictionet::net::time::{Duration, Instant};
 use fictionet::net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet::net::{
@@ -310,7 +311,11 @@ fn make_dual_host(port: usize, id: u8, seed: u8, extra_routes: &[Route]) -> Host
 }
 
 /// Sends as much of `data` as fits using strictly in-place `reserve` + `commit`.
-fn tcp_send_in_place(net: &mut OwnedNet, stream: &TcpStream, data: &[u8]) -> Result<usize, Error> {
+fn tcp_send_in_place(
+    net: &mut OwnedNet,
+    stream: &TcpStream,
+    data: &[u8],
+) -> Result<usize, SendError> {
     if data.is_empty() {
         return Ok(0);
     }
@@ -322,7 +327,7 @@ fn tcp_send_in_place(net: &mut OwnedNet, stream: &TcpStream, data: &[u8]) -> Res
                 room[..n].copy_from_slice(&data[..n]);
                 n
             }
-            Err(Error::WouldBlock) => return Ok(0),
+            Err(SendError::WouldBlock) => return Ok(0),
             Err(e) => return Err(e),
         }
     };
@@ -335,13 +340,13 @@ fn tcp_recv_in_place(
     net: &mut OwnedNet,
     stream: &TcpStream,
     out: &mut Vec<u8>,
-) -> Result<usize, Error> {
+) -> Result<usize, RecvError> {
     let mut total = 0;
     loop {
         let chunk_len = {
             let tcp = net.tcp(stream);
             match tcp.fill_buf() {
-                Ok([]) | Err(Error::WouldBlock) => break,
+                Ok([]) | Err(RecvError::WouldBlock) => break,
                 Ok(ready) => {
                     out.extend_from_slice(ready);
                     ready.len()
@@ -366,7 +371,7 @@ fn udp_send_in_place(
     sock: &UdpSocket,
     dst: impl Into<UdpMetadata>,
     data: &[u8],
-) -> Result<(), Error> {
+) -> Result<(), UdpSendError> {
     {
         let mut udp = net.udp_mut(sock);
         let room = udp.reserve(data.len(), dst)?;
@@ -479,7 +484,7 @@ fn run_two_hosts_tcp(world: &mut World, case: &TwoHostCase<'_>) {
     let mut listener = world.hosts[1].net.listen(case.tcp_port).unwrap();
     let client = world.hosts[0]
         .net
-        .connect(Endpoint::new(case.dst_b, case.tcp_port), 0)
+        .connect(Endpoint::new(case.dst_b, case.tcp_port), LocalPort::Any)
         .unwrap();
     let (server, _) = world.accept_established((0, 1), &client, &mut listener, 40, 2, case.label);
 
@@ -495,7 +500,7 @@ fn run_two_hosts_tcp(world: &mut World, case: &TwoHostCase<'_>) {
         world.tick(2);
         match tcp_recv_in_place(&mut world.hosts[1].net, &server, &mut drain) {
             Ok(_) => {}
-            Err(Error::Finished) => {
+            Err(RecvError::Finished) => {
                 saw_finished = true;
                 break;
             }
@@ -634,11 +639,11 @@ fn three_hosts_through_router_ipv4_and_ipv6_tcp_and_udp() {
     let mut lc = world.hosts[2].net.listen(7002).unwrap();
     let ca_b = world.hosts[0]
         .net
-        .connect(Endpoint::new(b_v4, 7001), 0)
+        .connect(Endpoint::new(b_v4, 7001), LocalPort::Any)
         .unwrap();
     let ca_c = world.hosts[0]
         .net
-        .connect(Endpoint::new(c_v6, 7002), 0)
+        .connect(Endpoint::new(c_v6, 7002), LocalPort::Any)
         .unwrap();
 
     let ua = world.hosts[0].net.bind_udp(6100).unwrap();
@@ -722,7 +727,7 @@ fn run_delayed_udp_and_tcp(world: &mut World, case: &DelayCase<'_>) {
     let mut listener = world.hosts[1].net.listen(case.tcp_port).unwrap();
     let client = world.hosts[0]
         .net
-        .connect(Endpoint::new(case.tcp_dst, case.tcp_port), 0)
+        .connect(Endpoint::new(case.tcp_dst, case.tcp_port), LocalPort::Any)
         .unwrap();
     let (server, rtt_elapsed) =
         world.accept_established((0, 1), &client, &mut listener, 120, 5, case.tcp_label);
@@ -820,7 +825,7 @@ fn exercise_full_link_tcp(world: &mut World, dst_b: Address) {
     let mut listener = world.hosts[1].net.listen(8300).unwrap();
     let client = world.hosts[0]
         .net
-        .connect(Endpoint::new(dst_b, 8300), 0)
+        .connect(Endpoint::new(dst_b, 8300), LocalPort::Any)
         .unwrap();
     let (server, _) =
         world.accept_established((0, 1), &client, &mut listener, 60, 5, "TCP on small queue");
@@ -890,7 +895,7 @@ fn exercise_unrouted_tcp_timeout(world: &mut World, blackhole_v4: Address, black
         .net
         .connect_with(
             Endpoint::new(blackhole_v4, 80),
-            0,
+            LocalPort::Any,
             TcpOptions::new().timeout(Some(Duration::from_millis(400))),
         )
         .unwrap();
@@ -898,7 +903,7 @@ fn exercise_unrouted_tcp_timeout(world: &mut World, blackhole_v4: Address, black
         .net
         .connect_with(
             Endpoint::new(blackhole_v6, 80),
-            0,
+            LocalPort::Any,
             TcpOptions::new().timeout(Some(Duration::from_millis(400))),
         )
         .unwrap();
@@ -920,11 +925,11 @@ fn exercise_unrouted_tcp_timeout(world: &mut World, blackhole_v4: Address, black
     let mut sink = Vec::new();
     assert_eq!(
         tcp_recv_in_place(&mut world.hosts[0].net, &c4, &mut sink),
-        Err(Error::TimedOut)
+        Err(RecvError::TimedOut)
     );
     assert_eq!(
         tcp_recv_in_place(&mut world.hosts[0].net, &c6, &mut sink),
-        Err(Error::TimedOut)
+        Err(RecvError::TimedOut)
     );
     world.hosts[0].net.close(c4).unwrap();
     world.hosts[0].net.close(c6).unwrap();
@@ -1089,11 +1094,11 @@ fn any_ip_on_one_host_behind_router_ipv4_and_ipv6() {
     let mut l6 = world.hosts[1].net.listen(81).unwrap();
     let c4 = world.hosts[0]
         .net
-        .connect(Endpoint::new(site_v4, 80), 0)
+        .connect(Endpoint::new(site_v4, 80), LocalPort::Any)
         .unwrap();
     let c6 = world.hosts[0]
         .net
-        .connect(Endpoint::new(site_v6, 81), 0)
+        .connect(Endpoint::new(site_v6, 81), LocalPort::Any)
         .unwrap();
 
     let (s4, _) = world.accept_established((0, 1), &c4, &mut l4, 60, 2, "any_ip IPv4 TCP");

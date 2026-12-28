@@ -4,7 +4,7 @@
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::Device as _;
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net};
@@ -44,7 +44,10 @@ fn polls_of_a_connect(remote: Address, rows: usize) -> u32 {
     let mut stream = None;
     while now < end {
         if now >= start && stream.is_none() {
-            stream = Some(net.connect(Endpoint::new(remote, 7), 0).unwrap());
+            stream = Some(
+                net.connect(Endpoint::new(remote, 7), LocalPort::Any)
+                    .unwrap(),
+            );
         }
         net.poll(now, &mut device);
         while far_end.receive(now).is_some() {}

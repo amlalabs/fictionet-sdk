@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use super::accept_wire::Wire;
 use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::Medium;
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet};
@@ -166,7 +166,7 @@ impl Host {
     }
 
     fn send(&mut self, host: u8) {
-        let socket = self.net.bind_udp(0).unwrap();
+        let socket = self.net.bind_udp(LocalPort::Any).unwrap();
         let to = Endpoint::new(Address::V4([10, 0, 0, host]), 53);
         let _ = self.net.udp_mut(&socket).send_to(b"anyone", to);
         self.net.close(socket).unwrap();

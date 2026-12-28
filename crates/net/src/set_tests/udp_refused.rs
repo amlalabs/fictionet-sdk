@@ -7,7 +7,7 @@
 use std::vec::Vec;
 
 use crate::socket::Endpoint;
-use crate::{Error, UdpMetadata, UdpSocket, net_storage};
+use crate::{UdpMetadata, UdpSocket, net_storage};
 use fictionet_core::Address;
 use fictionet_stack::sockets::{
     InvalidHandle, TcpMemory, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
@@ -39,7 +39,7 @@ fn a_short_buffer_leaves_the_datagram<TM: TcpMemory, UM: UdpMemory>(mut w: World
         let mut out = [7; 5];
         assert_eq!(
             w.net.udp_mut(&s).recv_from(&mut out[..size]),
-            Err(Error::Truncated)
+            Err(UdpRecvError::Truncated)
         );
         assert_eq!(out, [7; 5], "nothing is copied");
         let after = w.net.udp(&s).status().unwrap();
@@ -57,7 +57,7 @@ fn a_short_buffer_leaves_the_datagram<TM: TcpMemory, UM: UdpMemory>(mut w: World
     assert_eq!(w.net.udp_mut(&s).recv_from(&mut out).unwrap().0, 4);
     assert_eq!(
         w.net.udp_mut(&s).recv_from(&mut out),
-        Err(Error::WouldBlock),
+        Err(UdpRecvError::WouldBlock),
         "each was read once"
     );
 }
@@ -67,13 +67,13 @@ fn a_short_buffer_leaves_the_datagram<TM: TcpMemory, UM: UdpMemory>(mut w: World
 fn in_place_takes_what_a_buffer_did_not<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
     let s = with_waiting(&mut w, &[b"abcdef", b"dropped", b"next"]);
     let mut u = w.net.udp_mut(&s);
-    assert_eq!(u.recv_from(&mut [0; 2]), Err(Error::Truncated));
+    assert_eq!(u.recv_from(&mut [0; 2]), Err(UdpRecvError::Truncated));
     assert_eq!(
         u.recv_from_with(|d, _| d.to_vec()),
         Ok(b"abcdef".to_vec()),
         "read in place"
     );
-    assert_eq!(u.recv_from(&mut [0; 4]), Err(Error::Truncated));
+    assert_eq!(u.recv_from(&mut [0; 4]), Err(UdpRecvError::Truncated));
     u.recv_from_with(|_, _| ()).unwrap();
     let mut out = [0; 4];
     assert_eq!(u.recv_from(&mut out).unwrap().0, 4);
@@ -175,15 +175,19 @@ fn a_full_queue_keeps_it<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
     let mut u = w.net.udp_mut(&s);
     assert_eq!(
         u.reserve(2049, (to.address, to.port)).map(|_| ()),
-        Err(Error::TooLarge)
+        Err(UdpSendError::TooLarge)
     );
     u.commit().unwrap();
     for _ in 0..3 {
         u.reserve(4, to).unwrap().copy_from_slice(b"more");
         u.commit().unwrap();
     }
-    assert_eq!(u.reserve(4, to).map(|_| ()), Err(Error::WouldBlock));
-    assert_eq!(u.commit(), Err(Error::InvalidCount), "none was reserved");
+    assert_eq!(u.reserve(4, to).map(|_| ()), Err(UdpSendError::WouldBlock));
+    assert_eq!(
+        u.commit(),
+        Err(UdpSendError::InvalidCount),
+        "none was reserved"
+    );
     w.run(20);
     let data: Vec<_> = w.sent.iter().map(|(_, d)| &d[..]).collect();
     assert_eq!(data, [&b"kept"[..], b"more", b"more", b"more"]);
@@ -205,18 +209,24 @@ fn a_refused_reserve_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: W
     u.reserve(4, to).unwrap().copy_from_slice(b"kept");
     for _ in 0..2 {
         for to in bad {
-            assert_eq!(u.reserve(4, to).map(|_| ()), Err(Error::Unaddressable));
+            assert_eq!(
+                u.reserve(4, to).map(|_| ()),
+                Err(UdpSendError::Unaddressable)
+            );
         }
-        assert_eq!(u.reserve(HUGE, to).map(|_| ()), Err(Error::TooLarge));
-        assert_eq!(u.reserve(1000, to).map(|_| ()), Err(Error::WouldBlock));
+        assert_eq!(u.reserve(HUGE, to).map(|_| ()), Err(UdpSendError::TooLarge));
+        assert_eq!(
+            u.reserve(1000, to).map(|_| ()),
+            Err(UdpSendError::WouldBlock)
+        );
         let filled = u.send_to_with(HUGE, to, |_| Some(()));
-        assert_eq!(filled, Err(Error::TooLarge));
+        assert_eq!(filled, Err(UdpSendError::TooLarge));
     }
     u.commit().unwrap();
     u.reserve(5, to).unwrap().copy_from_slice(b"first");
     u.reserve(6, to).unwrap().copy_from_slice(b"second");
     u.commit().unwrap();
-    assert_eq!(u.commit(), Err(Error::InvalidCount));
+    assert_eq!(u.commit(), Err(UdpSendError::InvalidCount));
     w.run(20);
     let sent = w.sent.split_off(2);
     let data: Vec<_> = sent.iter().map(|(_, d)| &d[..]).collect();

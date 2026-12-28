@@ -9,12 +9,13 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{AddressRefused, UdpSendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
-use fictionet_net::{Error, Limits, Net, UdpMetadata, net_storage};
+use fictionet_net::{Limits, Net, UdpMetadata, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 const LIMITS: Limits = Limits::new()
@@ -79,7 +80,7 @@ fn check_small_link<TM: TcpMemory, UM: UdpMemory>(
     net.set_ip_addrs(&[v4]).unwrap();
     if held {
         let v6 = Cidr::new(ours6, 64).unwrap();
-        assert_eq!(net.set_ip_addrs(&[v4, v6]), Err(Error::Address));
+        assert_eq!(net.set_ip_addrs(&[v4, v6]), Err(AddressRefused));
         assert_eq!(net.ip_addrs(), &[v4]);
     }
     if polled {
@@ -102,7 +103,7 @@ fn check_small_link<TM: TcpMemory, UM: UdpMemory>(
         let data = vec![7u8; len];
         assert_eq!(
             net.udp_mut(&socket).send_to(&data, to6),
-            Err(Error::Unaddressable),
+            Err(UdpSendError::Unaddressable),
             "send_to({len}) medium={:?} mtu={} held={held} polled={polled} named={named_source} df={df_mode:?}",
             link.medium,
             link.mtu
@@ -118,7 +119,7 @@ fn check_small_link<TM: TcpMemory, UM: UdpMemory>(
             .map(|_| ());
         assert_eq!(
             with_res,
-            Err(Error::Unaddressable),
+            Err(UdpSendError::Unaddressable),
             "send_to_with({len}) medium={:?} mtu={} held={held} polled={polled} named={named_source} df={df_mode:?}",
             link.medium,
             link.mtu
@@ -127,7 +128,7 @@ fn check_small_link<TM: TcpMemory, UM: UdpMemory>(
 
         assert_eq!(
             net.udp_mut(&socket).reserve(len, to6).err(),
-            Some(Error::Unaddressable),
+            Some(UdpSendError::Unaddressable),
             "reserve({len}) medium={:?} mtu={} held={held} polled={polled} named={named_source} df={df_mode:?}",
             link.medium,
             link.mtu
@@ -137,7 +138,7 @@ fn check_small_link<TM: TcpMemory, UM: UdpMemory>(
     // Even usize::MAX is refused as Unaddressable on a link without IPv6.
     assert_eq!(
         net.udp_mut(&socket).reserve(usize::MAX, to6).err(),
-        Some(Error::Unaddressable)
+        Some(UdpSendError::Unaddressable)
     );
 
     // IPv4 still works on the same link.
@@ -230,7 +231,7 @@ fn a_udp_send_to_ipv6_on_a_1280_link_is_accepted() {
     assert_eq!(net.udp_mut(&socket).send_to(&[7u8; 1232], peer6), Ok(()));
     assert_eq!(
         net.udp_mut(&socket).send_to(&[7u8; 1233], peer6),
-        Err(Error::TooLarge)
+        Err(UdpSendError::TooLarge)
     );
     net.poll(Instant::ZERO, &mut link);
     assert_eq!(link.sent.len(), 1);

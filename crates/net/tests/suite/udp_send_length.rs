@@ -5,11 +5,12 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv6Address};
-use fictionet_net::{Error, Limits, Net, net_storage};
+use fictionet_net::{Limits, Net, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 const LIMITS: Limits = Limits::new()
@@ -56,7 +57,7 @@ fn refused<TM: TcpMemory, UM: UdpMemory>(
     net: &mut Net<TM, UM>,
     port: &mut Port,
     len: usize,
-    refusal: Error,
+    refusal: UdpSendError,
 ) {
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
@@ -89,7 +90,7 @@ fn refused<TM: TcpMemory, UM: UdpMemory>(
     assert_eq!(data, [&b"one"[..], b"two", b"three"]);
 }
 
-fn on_each_memory(mtu: usize, len: usize, refusal: Error) {
+fn on_each_memory(mtu: usize, len: usize, refusal: UdpSendError) {
     let secrets = || super::secrets_of(1, 1);
     let port = || Port {
         mtu,
@@ -114,14 +115,14 @@ fn on_each_memory(mtu: usize, len: usize, refusal: Error) {
 #[test]
 fn the_longest_length_is_refused() {
     for mtu in [68, 576, 1279] {
-        on_each_memory(mtu, usize::MAX, Error::Unaddressable);
+        on_each_memory(mtu, usize::MAX, UdpSendError::Unaddressable);
     }
 }
 
 #[test]
 fn the_longest_length_but_one_is_refused() {
     for mtu in [68, 576, 1279] {
-        on_each_memory(mtu, usize::MAX - 1, Error::Unaddressable);
+        on_each_memory(mtu, usize::MAX - 1, UdpSendError::Unaddressable);
     }
 }
 
@@ -130,7 +131,7 @@ fn the_longest_length_but_one_is_refused() {
 #[test]
 fn lengths_around_the_first_whose_sum_fits_are_refused() {
     for len in usize::MAX - 8..=usize::MAX - 2 {
-        on_each_memory(1279, len, Error::Unaddressable);
+        on_each_memory(1279, len, UdpSendError::Unaddressable);
     }
 }
 
@@ -138,7 +139,7 @@ fn lengths_around_the_first_whose_sum_fits_are_refused() {
 #[test]
 fn a_link_of_1280_octets_refuses_by_the_datagram_size() {
     for len in [usize::MAX, usize::MAX - 1, usize::MAX - 3] {
-        on_each_memory(1280, len, Error::TooLarge);
+        on_each_memory(1280, len, UdpSendError::TooLarge);
     }
 }
 
@@ -168,7 +169,11 @@ fn a_datagram_too_long_for_the_link_is_refused_before_the_first_poll() {
             if longer == 0 {
                 assert_eq!((answer, sent), (Ok(()), vec![mtu]), "mtu {mtu}");
             } else {
-                assert_eq!((answer, sent), (Err(Error::TooLarge), vec![]), "mtu {mtu}");
+                assert_eq!(
+                    (answer, sent),
+                    (Err(UdpSendError::TooLarge), vec![]),
+                    "mtu {mtu}"
+                );
             }
         }
     }
@@ -190,6 +195,6 @@ fn a_bootstrap_broadcast_too_long_for_the_link_is_refused_before_the_first_poll(
     let s = net.start_bootstrap(s).unwrap();
     assert_eq!(
         net.send_broadcast(&s, 67, &[0; 1473]).err(),
-        Some(Error::TooLarge)
+        Some(UdpSendError::TooLarge)
     );
 }

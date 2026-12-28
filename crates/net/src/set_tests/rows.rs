@@ -8,11 +8,11 @@ use fictionet_core::{Address, Cidr};
 use fictionet_stack::sockets::{BindError, InvalidHandle, ListenEndpoint};
 
 use crate::phy::{Device, DeviceCapabilities, Medium};
-use crate::socket::Endpoint;
 use crate::socket::tcp::State;
+use crate::socket::{Endpoint, LocalPort};
 use crate::time::Instant;
 use crate::wire::HardwareAddress;
-use crate::{Error, Limits, Net, OwnedNet, Secrets};
+use crate::{Limits, Net, OwnedNet, Secrets};
 
 /// One end of a bare-IP link: the frames it received and the frames it
 /// sent.
@@ -102,7 +102,7 @@ fn a_rows_next_socket_is_not_named_by_the_old_handle() {
     set.remove_udp(raw).unwrap();
     let new = one.bind_udp(54).unwrap();
     assert_ne!(old, new);
-    assert_eq!(one.udp(&old).status().err(), Some(Error::InvalidHandle));
+    assert_eq!(one.udp(&old).status().err(), Some(InvalidHandle));
     assert!(one.close(old).is_err());
     assert_eq!(one.udp(&new).status().unwrap().endpoint.port, 54, "kept");
     one.close(new).unwrap();
@@ -130,7 +130,7 @@ fn a_removed_socket_frees_its_only_row_and_its_handle_names_nothing() {
     assert!(sb.add_tcp().is_err(), "one row only");
     sb.tcp_mut().listen(server, 80.into()).unwrap();
     let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-    let client = na.connect(remote, 0).unwrap();
+    let client = na.connect(remote, LocalPort::Any).unwrap();
     settle((&mut na, &mut pa), (&mut nb, &mut pb), 1);
     let state = na.tcp(&client).status().unwrap().state;
     assert_eq!(state, State::Established);

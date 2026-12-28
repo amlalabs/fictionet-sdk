@@ -6,8 +6,8 @@
 use fictionet_core::{Address, Cidr};
 use fictionet_interface_datagrams::{IcmpMessage, SendRefusal};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet};
@@ -77,7 +77,7 @@ fn told_and_sent(silent: Address, tcp: bool, drive: Drive) -> (Told, Vec<(i64, V
     let mut net = host(&mut port, &mut wire);
     let remote = Endpoint::new(silent, 9000);
     let udp = net.bind_udp(9000).unwrap();
-    let stream = tcp.then(|| net.connect(remote, 0).unwrap());
+    let stream = tcp.then(|| net.connect(remote, LocalPort::Any).unwrap());
     if !tcp {
         net.udp_mut(&udp).send_to(b"anyone", remote).unwrap();
     }
@@ -275,7 +275,7 @@ fn wakes_for_the_reset(last: fn(&mut OwnedNet, Instant)) {
     let asked: Vec<_> = (2..10)
         .map(|host| {
             let remote = Endpoint::new(Address::V4([10, 0, 0, host]), 80);
-            net.connect(remote, 0).unwrap()
+            net.connect(remote, LocalPort::Any).unwrap()
         })
         .collect();
     frames(&mut wire);

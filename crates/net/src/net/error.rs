@@ -1,25 +1,19 @@
-//! The one error every call of a [`Net`](super::Net) returns, and the
-//! refusal that gives a socket back.
-//!
-//! `Error` is a few octets, so a call's `Result` comes back as the stack's
-//! own does; the conversions from the stack's refusals are cold, off the
-//! path a call that succeeds takes.
+//! The sum of every call's error, and the refusal that gives a socket back.
 
 use fictionet_core::PrefixTooLong;
-use fictionet_layer_udp::BootstrapRefusal;
-use fictionet_stack::sockets::{
-    AcceptError, BindError, BootstrapError, CloseError, ConnectError, Full, InvalidHandle,
-    LayoutError, ListenError, OptionsError, RecvError, SendError, UdpOptionsError, UdpRecvError,
+
+use crate::error::{
+    AcceptError, AddressRefused, BindError, BootstrapError, BootstrapRefusal, BuildError,
+    CloseError, ConnectError, GroupError, HardwareAddrRefused, InvalidHandle, LayoutError,
+    ListenError, OptionsError, RecvError, RouteTableFull, SendError, UdpOptionsError, UdpRecvError,
     UdpSendError,
 };
+use crate::memory::Arena;
 
-use crate::{
-    iface::{AddressRefused, DeviceRefused, HardwareAddrRefused, InitError, RouteTableFull},
-    memory::Arena,
-};
-
-/// Why a call was refused. It prints a short sentence with `{}`, and is a
-/// [`core::error::Error`], so `?` takes it into `Box<dyn Error>` too.
+/// Any refusal of a network's calls, for a function that makes several.
+///
+/// Each call has an error type of its own ([`error`](crate::error)), and `?`
+/// takes it into this one. It prints a short sentence with `{}`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     /// Every row able to take a socket holds one.
@@ -32,8 +26,8 @@ pub enum Error {
     /// handshake was done, a shutdown with no connection left (Linux's
     /// `ENOTCONN`).
     InvalidState,
-    /// An address or port is unspecified or unreachable: port 0 for a
-    /// listen, an unspecified or broadcast remote.
+    /// An address or port is unspecified or unreachable: port 0, an
+    /// unspecified or broadcast remote.
     Unaddressable,
     /// Nothing to receive now, or no room to send now.
     WouldBlock,
@@ -70,12 +64,12 @@ pub enum Error {
     /// IPv4 bootstrap: the socket is bound to an address or a remote.
     NotAnyIpv4,
     /// IPv4 bootstrap: this network's UDP memory may not acquire an
-    /// address; build it [`acquiring`](super::Builder::acquiring).
+    /// address; build it [`acquiring`](crate::Builder::acquiring).
     NotAcquiring,
     /// The limits have no layout.
     Layout(LayoutError),
     /// An arena is shorter than the limits need: compare its length with
-    /// [`Limits::layout`](super::Limits::layout).
+    /// [`Limits::layout`](crate::Limits::layout).
     TooSmall(Arena),
     /// A layer refused its arenas, or the allocator gave no room for them.
     ArenasRefused,
@@ -93,6 +87,8 @@ pub enum Error {
     /// The route table is full, or a gateway is loopback, multicast, or
     /// the IPv6 unspecified address.
     RouteTableFull,
+    /// The interface is not in the multicast group.
+    Group,
     /// A prefix longer than its family's addresses.
     PrefixTooLong,
 }
@@ -100,27 +96,34 @@ pub enum Error {
 impl core::fmt::Display for Error {
     #[cold]
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let what = match self {
+        f.write_str(match *self {
+            Self::InvalidHandle => return InvalidHandle.fmt(f),
+            Self::InvalidState => return RecvError::InvalidState.fmt(f),
+            Self::WouldBlock => return RecvError::WouldBlock.fmt(f),
+            Self::Finished => return RecvError::Finished.fmt(f),
+            Self::Reset => return RecvError::Reset.fmt(f),
+            Self::Refused => return RecvError::Refused.fmt(f),
+            Self::TimedOut => return RecvError::TimedOut.fmt(f),
+            Self::InvalidCount => return RecvError::InvalidCount.fmt(f),
+            Self::Truncated => return UdpRecvError::Truncated.fmt(f),
+            Self::Unaddressable => return UdpSendError::Unaddressable.fmt(f),
+            Self::TooLarge => return UdpSendError::TooLarge.fmt(f),
+            Self::InvalidOption => return OptionsError::InvalidOption.fmt(f),
+            Self::PortShared => {
+                return BootstrapError::Refused(BootstrapRefusal::PortShared).fmt(f);
+            }
+            Self::NotBound => return BootstrapError::Refused(BootstrapRefusal::NotBound).fmt(f),
+            Self::NotAnyIpv4 => {
+                return BootstrapError::Refused(BootstrapRefusal::NotAnyIpv4).fmt(f);
+            }
+            Self::NotAcquiring => {
+                return BootstrapError::Refused(BootstrapRefusal::NotHere).fmt(f);
+            }
+            Self::Layout(e) => return e.fmt(f),
+            Self::PrefixTooLong => return PrefixTooLong.fmt(f),
             Self::Full => "every socket the limits allow is in use (tcp_sockets, udp_sockets)",
-            Self::InvalidHandle => "the handle names no live socket of this network",
-            Self::InvalidState => "the socket's state does not take the call",
-            Self::Unaddressable => "an address or port is unspecified or unreachable",
-            Self::WouldBlock => "nothing to do now: no data, or no room",
-            Self::Finished => "the peer closed and every octet was read",
-            Self::Reset => "the peer reset the connection",
-            Self::Refused => "the connection was refused",
-            Self::TimedOut => "the connection timed out",
-            Self::InvalidCount => "a count past the room or data given",
-            Self::Truncated => "the datagram was longer than the buffer",
-            Self::TooLarge => "the datagram is longer than the interface sends",
-            Self::InvalidOption => "a setting out of range",
-            Self::PortShared => "another socket holds the port",
             Self::InUse => "the port is in use",
             Self::NotLocal => "the interface does not hold the address",
-            Self::NotBound => "the socket is not bound",
-            Self::NotAnyIpv4 => "the socket is bound to an address or a remote",
-            Self::NotAcquiring => "this network's UDP sockets may not acquire an address",
-            Self::Layout(_) => "no memory size can be computed for these limits",
             Self::TooSmall(_) => "the memory given is smaller than the limits need",
             Self::ArenasRefused => "the stack refused the memory given, or allocation failed",
             Self::Device => "the stack refused the device",
@@ -129,9 +132,8 @@ impl core::fmt::Display for Error {
                 "an address a host may not hold, IPv6 on a link under 1280 octets, or more than four addresses of one family"
             }
             Self::RouteTableFull => "the route table is full",
-            Self::PrefixTooLong => "a prefix longer than its addresses",
-        };
-        f.write_str(what)
+            Self::Group => "the interface is not in the multicast group",
+        })
     }
 }
 
@@ -140,20 +142,20 @@ impl core::error::Error for Error {}
 /// A call that takes a socket and refused: the socket comes back with the
 /// reason, so it is never lost. `?` turns it into [`Error`].
 #[derive(Debug)]
-pub struct SocketError<S> {
+pub struct SocketError<S, E> {
     socket: S,
-    error: Error,
+    error: E,
 }
 
-impl<S> SocketError<S> {
+impl<S, E: Copy> SocketError<S, E> {
     /// The socket and why the call refused.
-    pub(super) const fn new(socket: S, error: Error) -> Self {
+    pub(super) const fn new(socket: S, error: E) -> Self {
         Self { socket, error }
     }
 
     /// Why the call refused.
     #[must_use]
-    pub const fn error(&self) -> Error {
+    pub const fn error(&self) -> E {
         self.error
     }
 
@@ -164,21 +166,26 @@ impl<S> SocketError<S> {
     }
 }
 
-impl<S> core::fmt::Display for SocketError<S> {
+impl<S, E: core::fmt::Display> core::fmt::Display for SocketError<S, E> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        core::fmt::Display::fmt(&self.error, f)
+        self.error.fmt(f)
     }
 }
 
-impl<S: core::fmt::Debug> core::error::Error for SocketError<S> {}
+impl<S: core::fmt::Debug, E: core::fmt::Debug + core::fmt::Display> core::error::Error
+    for SocketError<S, E>
+{
+}
 
-impl<S> From<SocketError<S>> for Error {
-    fn from(e: SocketError<S>) -> Self {
-        e.error
+impl<S, E> From<SocketError<S, E>> for Error
+where
+    Self: From<E>,
+{
+    fn from(e: SocketError<S, E>) -> Self {
+        e.error.into()
     }
 }
 
-/// Each core refusal as the variant of the same name.
 macro_rules! from_core {
     ($($from:ty { $($variant:ident),* })*) => {$(
         impl From<$from> for Error {
@@ -191,14 +198,14 @@ macro_rules! from_core {
 }
 
 from_core! {
-    ListenError { InvalidHandle, InvalidState, Unaddressable }
+    ListenError { Full, InvalidOption, Unaddressable }
     AcceptError { InvalidHandle, InvalidState, Unaddressable, InvalidOption }
-    ConnectError { InvalidHandle, InvalidState, Unaddressable }
+    ConnectError { Full, InvalidOption, InvalidState, Unaddressable }
     CloseError { InvalidHandle, InvalidState }
     SendError { InvalidHandle, InvalidState, WouldBlock, InvalidCount }
     RecvError { InvalidHandle, InvalidState, WouldBlock, Finished, Reset, Refused, TimedOut, InvalidCount }
     OptionsError { InvalidHandle, InvalidOption }
-    BindError { InvalidHandle, InvalidState, Unaddressable, InUse, NotLocal }
+    BindError { Full, InvalidOption, InUse, NotLocal, Unaddressable }
     UdpSendError { InvalidHandle, Unaddressable, WouldBlock, TooLarge, InvalidCount }
     UdpRecvError { InvalidHandle, WouldBlock, Truncated }
     UdpOptionsError { InvalidHandle, InvalidOption }
@@ -239,22 +246,29 @@ macro_rules! from_unit {
 }
 
 from_unit! {
-    Full => Full,
     InvalidHandle => InvalidHandle,
-    DeviceRefused => Device,
     HardwareAddrRefused => HardwareAddress,
     AddressRefused => Address,
     RouteTableFull => RouteTableFull,
+    GroupError => Group,
     PrefixTooLong => PrefixTooLong
 }
 
-impl From<InitError> for Error {
+impl From<LayoutError> for Error {
     #[cold]
-    fn from(e: InitError) -> Self {
+    fn from(e: LayoutError) -> Self {
+        Self::Layout(e)
+    }
+}
+
+impl From<BuildError> for Error {
+    #[cold]
+    fn from(e: BuildError) -> Self {
         match e {
-            InitError::Layout(e) => Self::Layout(e),
-            InitError::TooSmall { arena, .. } => Self::TooSmall(arena),
-            InitError::Refused => Self::ArenasRefused,
+            BuildError::Layout(e) => Self::Layout(e),
+            BuildError::TooSmall(arena) => Self::TooSmall(arena),
+            BuildError::ArenasRefused => Self::ArenasRefused,
+            BuildError::Device => Self::Device,
         }
     }
 }

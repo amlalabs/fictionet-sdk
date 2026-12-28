@@ -5,12 +5,13 @@
 use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{AcceptError, InvalidHandle, RecvError, SendError, UdpSendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
-use fictionet_net::{Error, Net, OwnedNet, TcpStream, UdpSocket};
+use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
 use super::memory::net_sized;
 
@@ -229,7 +230,7 @@ fn midway(medium: Medium) -> (World, Handles) {
     let mut seen = Seen::default();
     let mut listener = world.b.listen(80).unwrap();
     let to_b = |port| Endpoint::new(Address::V4([10, 0, 0, 2]), port);
-    let client = world.a.connect(to_b(80), 0).unwrap();
+    let client = world.a.connect(to_b(80), LocalPort::Any).unwrap();
     let ua = world.a.bind_udp(5000).unwrap();
     let ub = world.b.bind_udp(5001).unwrap();
     for _ in 0..200 {
@@ -350,7 +351,7 @@ fn both_copies_draw_the_same_random_values() {
             ])
             .unwrap();
         let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 81);
-        let _second = world.a.connect(to, 0).unwrap();
+        let _second = world.a.connect(to, LocalPort::Any).unwrap();
         for _ in 0..200 {
             world.turn(&mut seen, &mut |_, _| false);
             world.now += 50;
@@ -371,9 +372,12 @@ fn a_copied_udp_handle_is_refused_once_its_socket_is_closed() {
     world.b.close(h.ub).unwrap();
     let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 5000);
     let refused = |world: &mut World| {
-        let gone = Error::InvalidHandle;
+        let gone = InvalidHandle;
         assert_eq!(world.b.udp(&copy).status().err(), Some(gone));
-        assert_eq!(world.b.udp_mut(&copy).send_to(b"x", to), Err(gone));
+        assert_eq!(
+            world.b.udp_mut(&copy).send_to(b"x", to),
+            Err(UdpSendError::InvalidHandle)
+        );
         assert_eq!(world.b.close(copy.clone()).unwrap_err().error(), gone);
     };
     refused(&mut world);
@@ -398,9 +402,12 @@ fn a_copied_tcp_handle_is_refused_once_its_connection_is_closed() {
     world.a.close(h.client).unwrap();
     world.b.close(h.server).unwrap();
     let refused = |world: &mut World| {
-        let gone = Error::InvalidHandle;
+        let gone = InvalidHandle;
         assert_eq!(world.a.tcp(&copy).status().err(), Some(gone));
-        assert_eq!(world.a.tcp_mut(&copy).send(b"x"), Err(gone));
+        assert_eq!(
+            world.a.tcp_mut(&copy).send(b"x"),
+            Err(SendError::InvalidHandle)
+        );
         assert_eq!(world.a.close(copy.clone()).unwrap_err().error(), gone);
         assert_eq!(world.a.abort(copy.clone()).unwrap_err().error(), gone);
     };
@@ -414,7 +421,7 @@ fn a_copied_tcp_handle_is_refused_once_its_connection_is_closed() {
     }
     // All three of the network's TCP rows, so the closed connection's too.
     let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 81);
-    let next = [(); 3].map(|()| world.a.connect(to, 0).unwrap());
+    let next = [(); 3].map(|()| world.a.connect(to, LocalPort::Any).unwrap());
     refused(&mut world);
     for stream in &next {
         let status = world.a.tcp(stream).status().unwrap();
@@ -430,14 +437,17 @@ fn a_copied_listener_is_refused_once_it_is_closed() {
     let mut copy = listener.clone();
     assert!(world.a.accept(&mut listener).unwrap().is_none());
     world.a.close(listener).unwrap();
-    assert_eq!(world.a.accept(&mut copy).unwrap_err(), Error::InvalidHandle);
+    assert_eq!(
+        world.a.accept(&mut copy).unwrap_err(),
+        AcceptError::InvalidHandle
+    );
 
     let mut next = [91, 92].map(|port| world.a.listen(port).unwrap());
-    assert_eq!(world.a.accept(&mut copy).unwrap_err(), Error::InvalidHandle);
     assert_eq!(
-        world.a.close(copy).unwrap_err().error(),
-        Error::InvalidHandle
+        world.a.accept(&mut copy).unwrap_err(),
+        AcceptError::InvalidHandle
     );
+    assert_eq!(world.a.close(copy).unwrap_err().error(), InvalidHandle);
     for listener in &mut next {
         assert!(world.a.accept(listener).unwrap().is_none());
     }
@@ -452,7 +462,7 @@ fn two_clones_of_a_listener_accept_the_same_connection() {
     let mut listener = world.b.listen(90).unwrap();
     let mut copy = listener.clone();
     let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 90);
-    let _client = world.a.connect(to, 0).unwrap();
+    let _client = world.a.connect(to, LocalPort::Any).unwrap();
     for _ in 0..200 {
         world.turn(&mut Seen::default(), &mut |_, _| false);
         world.now += 10;
@@ -462,10 +472,7 @@ fn two_clones_of_a_listener_accept_the_same_connection() {
     assert_eq!(first, second);
     // One connection: closed through one handle, it is gone for the other.
     world.b.close(first).unwrap();
-    assert_eq!(
-        world.b.tcp(&second).status().err(),
-        Some(Error::InvalidHandle)
-    );
+    assert_eq!(world.b.tcp(&second).status().err(), Some(InvalidHandle));
 }
 
 /// Each of two copies of a network closes the same connection with its own
@@ -477,15 +484,12 @@ fn each_copy_closes_the_connection_with_its_own_handle() {
     let (mut copy, others) = (world.clone(), h.clone());
     let close = |world: &mut World, h: &Handles| {
         world.a.close(h.client.clone()).unwrap();
-        assert_eq!(
-            world.a.tcp(&h.client).status().err(),
-            Some(Error::InvalidHandle)
-        );
+        assert_eq!(world.a.tcp(&h.client).status().err(), Some(InvalidHandle));
         let seen = world.finish(h, &tail(Medium::Ip), b"");
         assert_eq!(seen.at_server, stream());
         assert_eq!(
             world.b.tcp_mut(&h.server).recv(&mut [0; 1]),
-            Err(Error::Finished)
+            Err(RecvError::Finished)
         );
         seen
     };

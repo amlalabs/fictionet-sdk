@@ -4,7 +4,7 @@
 //! is withdrawn.
 
 use fictionet_core::{Address, Cidr};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::wire::Ipv6Address;
 use fictionet_net::{Net, OwnedNet};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
@@ -174,7 +174,13 @@ fn a_connection_does_not_stall<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>
     start(&mut h);
     let mut listener = h.net.listen(80).unwrap();
     let to = Endpoint::new(near(V6, OWN), 80);
-    let client = h.peer.as_mut().unwrap().0.connect(to, 0).unwrap();
+    let client = h
+        .peer
+        .as_mut()
+        .unwrap()
+        .0
+        .connect(to, LocalPort::Any)
+        .unwrap();
     h.run(50);
     let server = h.net.accept(&mut listener).unwrap().expect("accepted");
     let mut buf = [0; 4096];

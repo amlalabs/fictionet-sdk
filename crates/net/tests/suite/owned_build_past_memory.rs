@@ -4,10 +4,11 @@
 //! make is a refusal the caller can see, as Linux answers `ENOMEM` for a
 //! socket or buffer it cannot allocate.
 
+use fictionet_net::error::BuildError;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
-use fictionet_net::{Error, Limits, Net};
+use fictionet_net::{Limits, Net};
 
 /// TCP rows of no octets, which have a layout and which no allocator has
 /// room for.
@@ -29,13 +30,13 @@ fn an_owned_build_past_memory_answers_an_error() {
     let built = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits)
         .build(&mut device, Instant::ZERO);
     assert!(
-        matches!(built, Err(Error::ArenasRefused)),
+        matches!(built, Err(BuildError::ArenasRefused)),
         "the build did not answer ArenasRefused"
     );
 }
 
 /// The answer of `build` with `limits` on a device of `mtu` octets.
-fn built(limits: Limits, medium: Medium, mtu: usize) -> Result<(), Error> {
+fn built(limits: Limits, medium: Medium, mtu: usize) -> Result<(), BuildError> {
     let mut device = Loopback::new(medium).with_mtu(mtu);
     let address = match medium {
         Medium::Ip => HardwareAddress::Ip,
@@ -69,7 +70,10 @@ fn every_limit_past_memory_is_refused() {
         ] {
             let answer = built(limits, Medium::Ip, 1500);
             assert!(
-                matches!(answer, Err(Error::Layout(_) | Error::ArenasRefused)),
+                matches!(
+                    answer,
+                    Err(BuildError::Layout(_) | BuildError::ArenasRefused)
+                ),
                 "{limits:?}: {answer:?}"
             );
         }
@@ -83,7 +87,10 @@ fn every_limit_past_memory_is_refused() {
 fn the_device_is_checked_before_memory_is_asked_for() {
     for (medium, mtu) in [(Medium::Ip, 67), (Medium::Ethernet, 67), (Medium::Ip, 0)] {
         let answer = built(PAST_MEMORY, medium, mtu);
-        assert!(matches!(answer, Err(Error::Device)), "{mtu}: {answer:?}");
+        assert!(
+            matches!(answer, Err(BuildError::Device)),
+            "{mtu}: {answer:?}"
+        );
     }
     for medium in [Medium::Ip, Medium::Ethernet] {
         let small = Limits::new()

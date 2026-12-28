@@ -9,13 +9,14 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::ConnectError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::HardwareAddress;
-use fictionet_net::{Error, Limits, Net, OwnedNet, TcpListener, TcpStream};
+use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream};
 
 use super::memory::net_tcp_only;
 
@@ -78,7 +79,7 @@ fn listener(net: &mut OwnedNet, port: u16) -> TcpListener {
 }
 
 /// A connection of `net` to the server from `port`, with immediate ACKs.
-fn connect(net: &mut OwnedNet, port: u16) -> Result<TcpStream, Error> {
+fn connect(net: &mut OwnedNet, port: u16) -> Result<TcpStream, ConnectError> {
     net.connect_with(server_end(), port, TcpOptions::new().ack_delay(None))
 }
 
@@ -219,7 +220,7 @@ fn a_second_connect_with_the_same_ends_is_refused() {
     w.settle(0);
     let _first = connect(&mut w.a, 10000).unwrap();
     let second = connect(&mut w.a, 10000);
-    assert_eq!(second, Err(Error::InvalidState));
+    assert_eq!(second, Err(ConnectError::InvalidState));
     w.settle(1);
     let syns: Vec<_> = w
         .segments(1, 0)
@@ -233,7 +234,7 @@ fn a_second_connect_with_the_same_ends_is_refused() {
     for port in 10001..10004 {
         let _other = w.a.connect(elsewhere, port).unwrap();
     }
-    assert_eq!(w.a.connect(elsewhere, 10004), Err(Error::Full));
+    assert_eq!(w.a.connect(elsewhere, 10004), Err(ConnectError::Full));
 }
 
 /// Two listeners on one port each take a handshake that

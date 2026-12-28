@@ -4,14 +4,17 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{
+    BindError, BootstrapError, BootstrapRefusal, BuildError, ListenError, UdpRecvError,
+};
 use fictionet_net::memory::{
     Arena, SocketArenas, TcpEntry, TcpRun, UdpEntry, UdpMeta, tcp_row, udp_row,
 };
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
-use fictionet_net::{Builder, Error, Limits, Net, OwnedNet, Secrets};
+use fictionet_net::{Builder, Limits, Net, OwnedNet, Secrets};
 
 use fictionet_layer_tcp::Config as TcpLimits;
 use fictionet_layer_udp::Config as UdpLimits;
@@ -97,7 +100,12 @@ const ARENAS: [Arena; 9] = [
 ];
 
 /// `build_in` with every arena as long as it must be, but for `off` more or fewer places in one.
-fn lent(t: &TcpLimits, u: &UdpLimits, mtu: usize, arena: Option<(usize, isize)>) -> Option<Error> {
+fn lent(
+    t: &TcpLimits,
+    u: &UdpLimits,
+    mtu: usize,
+    arena: Option<(usize, isize)>,
+) -> Option<BuildError> {
     // The lengths by the documentation of `Limits::layout`, not by calling it.
     let runs = t.early_runs + t.runs + 2 * (t.send_bytes / 17 + 2);
     let mut lens = [
@@ -160,15 +168,17 @@ where
     let host = Address::from(core::net::Ipv4Addr::from(HOST));
     net.set_ip_addrs(&[Cidr::new(host, 24).unwrap()]).unwrap();
     for _ in 0..t.connections {
-        let stream = net.connect(Endpoint::new(peer, 80), 0).unwrap();
+        let stream = net
+            .connect(Endpoint::new(peer, 80), LocalPort::Any)
+            .unwrap();
         let status = net.tcp(&stream).status().unwrap();
         assert_eq!(status.recv_capacity, t.receive_bytes);
         assert_eq!(status.send_capacity, t.send_bytes);
         assert_eq!((status.recv_queue, status.send_queue), (0, 0));
     }
-    assert_eq!(net.listen(99).err(), Some(Error::Full));
+    assert_eq!(net.listen(99).err(), Some(ListenError::Full));
     for _ in 0..u.sockets {
-        let socket = net.bind_udp(0).unwrap();
+        let socket = net.bind_udp(LocalPort::Any).unwrap();
         let status = net.udp(&socket).status().unwrap();
         assert_eq!(status.packet_recv_capacity, u.entries);
         assert_eq!(status.packet_send_capacity, u.entries);
@@ -176,7 +186,7 @@ where
         assert_eq!(status.payload_send_capacity, u.payload_bytes);
         assert_eq!((status.recv_queue, status.send_queue), (0, 0));
     }
-    assert_eq!(net.bind_udp(0).err(), Some(Error::Full));
+    assert_eq!(net.bind_udp(LocalPort::Any).err(), Some(BindError::Full));
 }
 
 #[test]
@@ -205,17 +215,17 @@ fn accept_new_network_on_lent_arenas() {
             };
             if !empty {
                 let short = Some((which, -1));
-                assert_eq!(lent(&t, &u, 1500, short), Some(Error::TooSmall(arena)));
+                assert_eq!(lent(&t, &u, 1500, short), Some(BuildError::TooSmall(arena)));
                 // The device is looked at before the arenas.
-                assert_eq!(lent(&t, &u, 67, short), Some(Error::Device));
+                assert_eq!(lent(&t, &u, 67, short), Some(BuildError::Device));
             }
         }
         let refused = UdpLimits { entries: 0, ..u };
         assert!(matches!(
             lent(&t, &refused, 1500, None),
-            Some(Error::Layout(_))
+            Some(BuildError::Layout(_))
         ));
-        assert_eq!(lent(&t, &refused, 67, None), Some(Error::Device));
+        assert_eq!(lent(&t, &refused, 67, None), Some(BuildError::Device));
     }
 }
 
@@ -247,8 +257,10 @@ const fn three(secrets: Secrets) -> Builder {
 fn drawn(secrets: Secrets) -> (u16, u32, u16) {
     let (mut net, mut device) = owned(three(secrets), 0);
     let peer = Address::from(core::net::Ipv4Addr::from(PEER));
-    let _stream = net.connect(Endpoint::new(peer, 80), 0).unwrap();
-    let socket = net.bind_udp(0).unwrap();
+    let _stream = net
+        .connect(Endpoint::new(peer, 80), LocalPort::Any)
+        .unwrap();
+    let socket = net.bind_udp(LocalPort::Any).unwrap();
     net.poll(Instant::ZERO, &mut device);
     let syn = &device.tx[0];
     (
@@ -369,7 +381,7 @@ fn accept_new_network_keeps_the_receive_limit() {
             if octets == takes || limit.is_none() {
                 assert_eq!(got.unwrap().0, octets - 28, "limit {limit:?}");
             } else {
-                assert_eq!(got.err(), Some(Error::WouldBlock), "limit {limit:?}");
+                assert_eq!(got.err(), Some(UdpRecvError::WouldBlock), "limit {limit:?}");
             }
         }
     }
@@ -390,7 +402,10 @@ fn accept_new_network_acquires_only_when_asked() {
         .unwrap();
     let socket = net.bind_udp(68).unwrap();
     let refused = net.start_bootstrap(socket).err().unwrap();
-    assert_eq!(refused.error(), Error::NotAcquiring);
+    assert_eq!(
+        refused.error(),
+        BootstrapError::Refused(BootstrapRefusal::NotHere)
+    );
 
     // `acquiring` keeps the limits set before it.
     let mut net = Net::builder(HardwareAddress::Ip, secrets(1, 2, 5), limits)

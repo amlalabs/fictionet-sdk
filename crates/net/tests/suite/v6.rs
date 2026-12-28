@@ -9,8 +9,11 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use fictionet_net::error::{
+    AddressRefused, BindError, ConnectError, RecvError, UdpRecvError, UdpSendError,
+};
 use fictionet_net::socket::tcp::TcpOptions;
-use fictionet_net::{Error, Limits, Net, TcpListener, TcpStream, UdpMetadata};
+use fictionet_net::{Limits, Net, TcpListener, TcpStream, UdpMetadata};
 use fictionet_net::{
     PollIngressSingleResult, PollResult,
     memory::{OwnedTcp, OwnedUdp, message_arena, reassembly_arena},
@@ -23,7 +26,7 @@ use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
-use fictionet_net::socket::{Endpoint, ListenEndpoint};
+use fictionet_net::socket::{Endpoint, LocalEndpoint};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 
@@ -99,7 +102,7 @@ fn net(device: &mut Pipe, last: u8, address: u128, limits: Limits) -> V6Net {
     if ip_mtu >= 1280 {
         assert_eq!(set, Ok(()));
     } else {
-        assert_eq!(set, Err(Error::Address));
+        assert_eq!(set, Err(AddressRefused));
         assert!(net.ip_addrs().is_empty());
     }
     net
@@ -185,7 +188,7 @@ impl World {
 }
 
 /// A connection from `net` to `remote`, from `local`, with immediate ACKs.
-fn connect(net: &mut V6Net, remote: Endpoint, local: impl Into<ListenEndpoint>) -> TcpStream {
+fn connect(net: &mut V6Net, remote: Endpoint, local: impl Into<LocalEndpoint>) -> TcpStream {
     net.connect_with(remote, local, TcpOptions::new().ack_delay(None))
         .unwrap()
 }
@@ -305,7 +308,10 @@ fn nothing_leaves_from_a_tentative_address() {
     // connection that names it waits (RFC 4862 section 5.4).
     let b = Endpoint::from((v6(B), 80));
     assert_eq!(w.a.source_address(v6(B)), None);
-    assert_eq!(w.a.connect(b, 10000).err(), Some(Error::Unaddressable));
+    assert_eq!(
+        w.a.connect(b, 10000).err(),
+        Some(ConnectError::Unaddressable)
+    );
     let _client = connect(&mut w.a, b, (v6(A), 10000));
     w.run(500, 50);
     for f in w.log.borrow().iter() {
@@ -664,7 +670,11 @@ fn same_ms_sync6_unblocks_a_deferred_tcp_socket_and_gives_udp_the_address() {
     assert_eq!(told, Ok(Some(lost)));
     assert_eq!(w_udp.a.udp(&uh).status().unwrap().send_queue, 0);
     let early = w_udp.a.udp_mut(&uh).send_to(b"hi", zero);
-    assert_eq!(early, Err(Error::Unaddressable), "DAD is not complete");
+    assert_eq!(
+        early,
+        Err(UdpSendError::Unaddressable),
+        "DAD is not complete"
+    );
     w_udp.a.poll(Instant::from_millis(2000), &mut w_udp.da);
     assert!(!ns_for_b(&w_udp), "neither datagram goes");
     w_udp.a.udp_mut(&uh).send_to(b"hi", zero).unwrap();
@@ -809,7 +819,7 @@ fn want_wake_timer_drains_via_needs_ip_drain_without_busy_poll() {
     let _client = connect(
         &mut w.a,
         Endpoint::from((v6(B), 80)),
-        ListenEndpoint::from((v6(A), 10005)),
+        LocalEndpoint::from((v6(A), 10005)),
     );
 
     // t = 0: A is tentative, so TCP SYN triggers ip.want(0) -> want_wake = 1000 ms.
@@ -998,14 +1008,14 @@ fn ethernet_refuses_queued_ipv6_datagrams_when_the_link_mtu_disables_ipv6() {
         let mut w = World::with_limits(Medium::Ethernet, 1279 + 14, one, one);
         w.a.set_any_ip(bind_address.is_some());
         let local = match bind_address {
-            Some(address) => ListenEndpoint::from((address, 5000)),
-            None => ListenEndpoint::from(5000),
+            Some(address) => LocalEndpoint::from((address, 5000)),
+            None => LocalEndpoint::from(5000),
         };
         let handle = w.a.bind_udp(local).unwrap();
         let mut socket = w.a.udp_mut(&handle);
         assert_eq!(
             socket.send_to(b"small", Endpoint::new(v6(B), 5001)),
-            Err(Error::Unaddressable)
+            Err(UdpSendError::Unaddressable)
         );
         assert!(socket.status().unwrap().can_send);
         assert_eq!(socket.status().unwrap().send_queue, 0);
@@ -1039,7 +1049,7 @@ fn a_udp_send_while_the_address_is_tentative_is_refused_and_goes_once_it_is_assi
     w.a.poll(Instant::from_millis(0), &mut w.da);
     assert_eq!(
         w.a.udp_mut(&uh).send_to(b"early", to),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     assert_eq!(w.a.udp(&uh).status().unwrap().send_queue, 0);
     w.a.poll(Instant::from_millis(0), &mut w.da);
@@ -1506,7 +1516,7 @@ fn bare_ip_first_poll_answers_ipv6_syn_without_warmup_poll() {
         w.a.poll(Instant::from_millis(0), &mut w.da);
         assert_eq!(
             w.a.tcp_mut(&client).recv(&mut [0u8; 8]),
-            Err(Error::Refused)
+            Err(RecvError::Refused)
         );
         w.a.close(client).unwrap();
     }
@@ -1515,7 +1525,7 @@ fn bare_ip_first_poll_answers_ipv6_syn_without_warmup_poll() {
     // (synchronizing socket config generation before poll 1).
     {
         let mut w = World::new(Medium::Ip);
-        let _udp = w.b.bind_udp(ListenEndpoint::from(5000)).unwrap();
+        let _udp = w.b.bind_udp(LocalEndpoint::from(5000)).unwrap();
         w.a.poll(Instant::from_millis(0), &mut w.da);
         let _client = w.a.connect(Endpoint::new(v6(B), 9999), 40001).unwrap();
         w.a.poll(Instant::from_millis(0), &mut w.da);
@@ -1534,7 +1544,7 @@ fn bare_ip_first_poll_answers_ipv6_syn_without_warmup_poll() {
     // Same setup with a TCP listener on host B: host B answers SYN-ACK on poll 1.
     {
         let mut w = World::new(Medium::Ip);
-        let listener = w.b.listen(ListenEndpoint::from(8080)).unwrap();
+        let listener = w.b.listen(8080).unwrap();
         w.a.poll(Instant::from_millis(0), &mut w.da);
         let _client = w.a.connect(Endpoint::new(v6(B), 8080), 40002).unwrap();
         w.a.poll(Instant::from_millis(0), &mut w.da);
@@ -1647,7 +1657,7 @@ fn untested_ipv6_address_is_held_for_bind_udp_immediately_while_dad_waits() {
     // Ethernet (DAD runs): refused while tentative, accepted once DAD finishes.
     {
         let mut w = World::new(Medium::Ethernet);
-        assert_eq!(w.a.bind_udp((v6(A), 5000)).err(), Some(Error::NotLocal));
+        assert_eq!(w.a.bind_udp((v6(A), 5000)).err(), Some(BindError::NotLocal));
         w.run(5000, 50);
         let ua = w.a.bind_udp((v6(A), 5000)).unwrap();
         w.a.close(ua).unwrap();
@@ -1727,7 +1737,7 @@ fn untested_ipv6_address_is_held_for_named_udp_send_immediately_while_dad_waits(
         let to = UdpMetadata::new(Endpoint::new(v6(B), 5003), Some(v6(A)));
         assert_eq!(
             w.a.udp_mut(&ua).send_to(b"hello", to),
-            Err(Error::Unaddressable)
+            Err(UdpSendError::Unaddressable)
         );
         w.run(5000, 50);
         assert_eq!(w.a.udp_mut(&ua).send_to(b"hello", to), Ok(()));
@@ -1791,19 +1801,19 @@ fn set_ip_addrs_maintenance_leaves_clock_frames_and_tentative_dad_untouched() {
 
     // C is still tentative and refused for bind_udp and named UDP send; A
     // remains held.
-    assert_eq!(w.a.bind_udp((extra, 5005)).err(), Some(Error::NotLocal));
+    assert_eq!(w.a.bind_udp((extra, 5005)).err(), Some(BindError::NotLocal));
     assert_eq!(
         w.a.udp_mut(&ua).send_to(
             b"no",
             UdpMetadata::new(Endpoint::new(v6(B), 5004), Some(extra))
         ),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
 
     // A refused set_ip_addrs leaves addresses, frames, and timers intact.
     assert_eq!(
         w.a.set_ip_addrs(&[Cidr::new(v6(0), 64).unwrap()]),
-        Err(Error::Address)
+        Err(AddressRefused)
     );
     assert_eq!(*w.da.sent.borrow(), sent_before);
     assert_eq!(w.a.ip_addrs().len(), 2);
@@ -1815,7 +1825,7 @@ fn set_ip_addrs_maintenance_leaves_clock_frames_and_tentative_dad_untouched() {
     let mut buf = [0u8; 8];
     let n = w.b.tcp_mut(&server).recv(&mut buf).unwrap();
     assert_eq!(&buf[..n], b"live");
-    assert_eq!(w.a.bind_udp((extra, 5005)).err(), Some(Error::NotLocal));
+    assert_eq!(w.a.bind_udp((extra, 5005)).err(), Some(BindError::NotLocal));
 
     // After full DAD finishes, C becomes held.
     w.run(9000, 50);
@@ -1895,7 +1905,7 @@ fn ipv6_options_limits_and_padding_are_enforced() {
         let mut buf = [0u8; 64];
         let delivered = match w.a.udp_mut(&sock).recv_from(&mut buf) {
             Ok((n, _)) => Some(buf[..n].to_vec()),
-            Err(Error::WouldBlock) => None,
+            Err(UdpRecvError::WouldBlock) => None,
             Err(e) => panic!("unexpected udp error: {e:?}"),
         };
         let emitted = w.log.borrow().iter().cloned().collect();

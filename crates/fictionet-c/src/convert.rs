@@ -5,7 +5,7 @@ use fictionet_net::socket::tcp::{
     Algorithm, State, TcpOptions as RustTcpOptions, TcpStatus as RustTcpStatus,
 };
 use fictionet_net::socket::udp::UdpStatus as RustUdpStatus;
-use fictionet_net::socket::{Endpoint as RustEndpoint, ListenEndpoint};
+use fictionet_net::socket::{Endpoint as RustEndpoint, ListenEndpoint, LocalEndpoint, LocalPort};
 use fictionet_net::time::Duration;
 
 use crate::error::Code;
@@ -59,11 +59,23 @@ impl Endpoint {
         Ok(RustEndpoint::new(self.addr.required()?, self.port))
     }
 
-    /// A local end: no address is every address.
-    pub(crate) fn local(&self) -> Result<ListenEndpoint, Code> {
+    /// Where a listener listens: no address is every address.
+    pub(crate) fn listen(&self) -> Result<ListenEndpoint, Code> {
         Ok(ListenEndpoint {
             address: self.addr.rust()?,
             port: self.port,
+        })
+    }
+
+    /// The local end of a connection or a UDP socket: no address is every
+    /// address, and port 0 is any port.
+    pub(crate) fn local(&self) -> Result<LocalEndpoint, Code> {
+        Ok(LocalEndpoint {
+            address: self.addr.rust()?,
+            port: match self.port {
+                0 => LocalPort::Any,
+                port => LocalPort::Number(port),
+            },
         })
     }
 

@@ -4,9 +4,9 @@
 //! (2.1)).
 
 use fictionet_core::{Address, Cidr};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{
@@ -86,7 +86,9 @@ fn a_syn_without_df_goes_at_once_and_again_in_time() {
     }
     wire.sent.clear();
 
-    let client = net.connect(Endpoint::new(peer, 80), 0).unwrap();
+    let client = net
+        .connect(Endpoint::new(peer, 80), LocalPort::Any)
+        .unwrap();
     let dialed = now.total_millis();
     let mut times = Vec::new();
     while net.tcp(&client).status().unwrap().state != State::Closed {

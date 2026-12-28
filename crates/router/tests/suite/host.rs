@@ -1,5 +1,6 @@
 //! The router as a host: echo replies, and a `Net` of its own.
 
+use fictionet_net::socket::LocalPort;
 use fictionet_net::{Limits, Net, Secrets};
 
 use super::*;
@@ -166,7 +167,9 @@ fn a_net_on_the_router_takes_connections_through_every_port() {
     far.set_ip_addrs(&[cidr(v4(B), 24)]).unwrap();
     far.set_routes(&[Route::new_ipv4_gateway([10, 0, 1, 1].into())])
         .unwrap();
-    let _stream = far.connect((v4([10, 0, 0, 1]), 80), 0).unwrap();
+    let _stream = far
+        .connect((v4([10, 0, 0, 1]), 80), LocalPort::Any)
+        .unwrap();
     let mut accepted = None;
     while accepted.is_none() {
         far.poll(at_ms(now), &mut cable);

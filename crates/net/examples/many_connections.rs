@@ -13,7 +13,7 @@
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Loopback, Medium};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
@@ -50,7 +50,7 @@ fn main() -> Result<(), Error> {
     // The clients, each with whether it has sent and whether it was greeted.
     let mut clients = Vec::new();
     for name in NAMES {
-        let stream = net.connect(Endpoint::new(address, 7), 0)?;
+        let stream = net.connect(Endpoint::new(address, 7), LocalPort::Any)?;
         clients.push((name, stream, false, false));
     }
     let mut served = Vec::new();
@@ -107,5 +107,6 @@ fn greet(net: &mut OwnedNet, stream: &TcpStream) -> Result<(), Error> {
     tcp.send_with(|out| {
         out[..len].copy_from_slice(&reply[..len]);
         (len, ())
-    })
+    })?;
+    Ok(())
 }

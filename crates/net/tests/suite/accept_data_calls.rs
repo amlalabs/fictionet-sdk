@@ -7,9 +7,10 @@ use std::collections::VecDeque;
 
 use super::accept_socket_calls::{World, host, strangers, v4};
 use fictionet_core::Address;
-use fictionet_net::socket::Endpoint;
+use fictionet_net::error::{RecvError, SendError, UdpRecvError, UdpSendError};
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
-use fictionet_net::{Error, Limits, Net, TcpStream, UdpMetadata, UdpSocket};
+use fictionet_net::{Limits, Net, TcpStream, UdpMetadata, UdpSocket};
 
 struct Dice(u64);
 
@@ -48,7 +49,7 @@ fn accept_data_calls_move_the_octets_in_order() {
         let mut stream = w.a.tcp_mut(&w.client);
         // A refused commit sends nothing. What it leaves of the room is not looked at.
         if let Ok(most) = stream.reserve().map(|lent| lent.len()) {
-            assert_eq!(stream.commit(most + 1), Err(Error::InvalidCount));
+            assert_eq!(stream.commit(most + 1), Err(SendError::InvalidCount));
         }
         let sent = match dice.below(8) {
             0 => {
@@ -64,11 +65,11 @@ fn accept_data_calls_move_the_octets_in_order() {
                     lent[..count].copy_from_slice(&data[..count]);
                     lent[count..].fill(0xee);
                     stream.commit(count).unwrap();
-                    assert_eq!(stream.commit(1), Err(Error::InvalidCount), "used up");
+                    assert_eq!(stream.commit(1), Err(SendError::InvalidCount), "used up");
                     count
                 }
                 Err(e) => {
-                    assert_eq!((e, room), (Error::WouldBlock, 0));
+                    assert_eq!((e, room), (SendError::WouldBlock, 0));
                     0
                 }
             },
@@ -81,7 +82,7 @@ fn accept_data_calls_move_the_octets_in_order() {
                 match stream.send_with(fill) {
                     Ok(count) => count,
                     Err(e) => {
-                        assert_eq!((e, room), (Error::WouldBlock, 0));
+                        assert_eq!((e, room), (SendError::WouldBlock, 0));
                         0
                     }
                 }
@@ -89,9 +90,9 @@ fn accept_data_calls_move_the_octets_in_order() {
             3 => {
                 let too_many = stream.send_with(|lent| (lent.len() + 1, ()));
                 let why = if room == 0 {
-                    Error::WouldBlock
+                    SendError::WouldBlock
                 } else {
-                    Error::InvalidCount
+                    SendError::InvalidCount
                 };
                 assert_eq!(too_many, Err(why));
                 0
@@ -111,7 +112,7 @@ fn accept_data_calls_move_the_octets_in_order() {
         let first = match w.b.tcp(&server).fill_buf() {
             Ok(lent) => lent.to_vec(),
             Err(e) => {
-                assert_eq!((e, ready), (Error::WouldBlock, 0));
+                assert_eq!((e, ready), (RecvError::WouldBlock, 0));
                 Vec::new()
             }
         };
@@ -152,7 +153,7 @@ fn accept_data_calls_move_the_octets_in_order() {
             }
             3 => {
                 let refused = stream.consume(most_taken + 1);
-                assert_eq!(refused, Err(Error::InvalidCount));
+                assert_eq!(refused, Err(RecvError::InvalidCount));
                 past += 1;
                 0
             }
@@ -162,7 +163,7 @@ fn accept_data_calls_move_the_octets_in_order() {
                     (most.min(lent.len()), lent.len())
                 });
                 if ready == 0 {
-                    assert_eq!(took, Err(Error::WouldBlock));
+                    assert_eq!(took, Err(RecvError::WouldBlock));
                 } else {
                     assert_eq!(took, Ok(first.len()));
                 }
@@ -171,9 +172,9 @@ fn accept_data_calls_move_the_octets_in_order() {
             5 => {
                 let refused = stream.recv_with(|lent| (lent.len() + 1, ()));
                 let why = if ready == 0 {
-                    Error::WouldBlock
+                    RecvError::WouldBlock
                 } else {
-                    Error::InvalidCount
+                    RecvError::InvalidCount
                 };
                 assert_eq!(refused, Err(why));
                 0
@@ -190,7 +191,7 @@ fn accept_data_calls_move_the_octets_in_order() {
 }
 
 /// Every call that reads the stream answers `why`; the octets of a buffer stay.
-fn no_read(net: &mut fictionet_net::OwnedNet, stream: &TcpStream, why: Error) {
+fn no_read(net: &mut fictionet_net::OwnedNet, stream: &TcpStream, why: RecvError) {
     let mut out = [7; 9];
     assert_eq!(net.tcp(stream).fill_buf(), Err(why));
     assert_eq!(net.tcp(stream).peek(3), Err(why));
@@ -204,18 +205,18 @@ fn no_read(net: &mut fictionet_net::OwnedNet, stream: &TcpStream, why: Error) {
 /// octets of a buffer stay, and no function is called.
 fn nothing_yet(net: &mut fictionet_net::OwnedNet, stream: &TcpStream) {
     let mut out = [7; 9];
-    assert_eq!(net.tcp(stream).fill_buf(), Err(Error::WouldBlock));
+    assert_eq!(net.tcp(stream).fill_buf(), Err(RecvError::WouldBlock));
     assert_eq!(net.tcp(stream).peek(3), Ok(&[][..]));
     assert_eq!(net.tcp_mut(stream).peek_slice(&mut out), Ok(0));
     assert_eq!(net.tcp_mut(stream).recv(&mut out), Ok(0));
     let lent = net
         .tcp_mut(stream)
         .recv_with(|_| -> (usize, ()) { panic!("nothing to lend") });
-    assert_eq!(lent, Err(Error::WouldBlock));
+    assert_eq!(lent, Err(RecvError::WouldBlock));
     assert_eq!(out, [7; 9]);
 }
 
-fn no_send(net: &mut fictionet_net::OwnedNet, stream: &TcpStream, why: Error) {
+fn no_send(net: &mut fictionet_net::OwnedNet, stream: &TcpStream, why: SendError) {
     let mut stream = net.tcp_mut(stream);
     assert_eq!(stream.send(b"x"), Err(why));
     assert_eq!(stream.reserve().map(|room| room.len()), Err(why));
@@ -227,11 +228,11 @@ fn accept_data_calls_of_a_stream_that_does_not_carry() {
     // Not one of this network's.
     let mut w = World::new();
     let (stranger, _) = strangers();
-    no_read(&mut w.a, &stranger, Error::InvalidHandle);
-    no_send(&mut w.a, &stranger, Error::InvalidHandle);
+    no_read(&mut w.a, &stranger, RecvError::InvalidHandle);
+    no_send(&mut w.a, &stranger, SendError::InvalidHandle);
     let mut view = w.a.tcp_mut(&stranger);
-    assert_eq!(view.consume(0), Err(Error::InvalidHandle));
-    assert_eq!(view.commit(0), Err(Error::InvalidHandle));
+    assert_eq!(view.consume(0), Err(RecvError::InvalidHandle));
+    assert_eq!(view.commit(0), Err(SendError::InvalidHandle));
 
     // Before the handshake is done a read waits: "Queue for processing after entering ESTABLISHED state" (RFC 9293
     // 3.10.3, SYN-SENT).
@@ -240,29 +241,31 @@ fn accept_data_calls_of_a_stream_that_does_not_carry() {
     assert_eq!(w.a.tcp_mut(&w.client).send(b"early"), Ok(5));
 
     // No socket listens there.
-    let refused = w.a.connect(Endpoint::new(v4(2), 81), 0).unwrap();
+    let refused =
+        w.a.connect(Endpoint::new(v4(2), 81), LocalPort::Any)
+            .unwrap();
     w.settle(1);
-    no_read(&mut w.a, &refused, Error::Refused);
-    no_send(&mut w.a, &refused, Error::InvalidState);
+    no_read(&mut w.a, &refused, RecvError::Refused);
+    no_send(&mut w.a, &refused, SendError::InvalidState);
 
     // The peer closed, and later has closed for good.
     let (mut w, server) = open();
     w.b.tcp_mut(&server).send(b"bye").unwrap();
     w.b.tcp_mut(&server).shutdown().unwrap();
-    no_send(&mut w.b, &server, Error::InvalidState);
+    no_send(&mut w.b, &server, SendError::InvalidState);
     w.settle(20);
     let mut out = [0; 9];
     assert_eq!(w.a.tcp_mut(&w.client).recv(&mut out), Ok(3));
     assert_eq!(&out[..3], b"bye");
-    no_read(&mut w.a, &w.client, Error::Finished);
+    no_read(&mut w.a, &w.client, RecvError::Finished);
     assert_eq!(w.a.tcp_mut(&w.client).send(b"on"), Ok(2), "half closed");
 
     // The peer reset it.
     let (mut w, server) = open();
     w.b.abort(server).unwrap();
     w.settle(20);
-    no_read(&mut w.a, &w.client, Error::Reset);
-    no_send(&mut w.a, &w.client, Error::InvalidState);
+    no_read(&mut w.a, &w.client, RecvError::Reset);
+    no_send(&mut w.a, &w.client, SendError::InvalidState);
 
     // The peer is gone.
     let (mut w, _server) = open();
@@ -276,7 +279,7 @@ fn accept_data_calls_of_a_stream_that_does_not_carry() {
     for second in 1..30 {
         w.a.poll(Instant::from_secs(second), &mut w.wa);
     }
-    no_read(&mut w.a, &w.client, Error::TimedOut);
+    no_read(&mut w.a, &w.client, RecvError::TimedOut);
 }
 
 #[test]
@@ -292,18 +295,18 @@ fn accept_data_calls_of_datagrams() {
     socket.send_to(b"second", (v4(2), 2000)).unwrap();
     socket.reserve(5, named).unwrap().copy_from_slice(b"third");
     socket.commit().unwrap();
-    assert_eq!(socket.commit(), Err(Error::InvalidCount), "used up");
+    assert_eq!(socket.commit(), Err(UdpSendError::InvalidCount), "used up");
     let gave = socket.send_to_with(4, there, |room| {
         room.copy_from_slice(b"last");
         Some(17)
     });
     assert_eq!(gave, Ok(Some(17)));
     // The queue of four is full.
-    let full = Err(Error::WouldBlock);
+    let full = Err(UdpSendError::WouldBlock);
     assert_eq!(socket.send_to(b"no", there), full);
     assert_eq!(
         socket.reserve(2, there).map(|r| r.len()),
-        Err(Error::WouldBlock)
+        Err(UdpSendError::WouldBlock)
     );
     w.settle(20);
 
@@ -324,8 +327,14 @@ fn accept_data_calls_of_datagrams() {
     assert_eq!((&out[..count], addresses(whose)), (&b"one"[..], sender));
     // "nothing is copied and the datagram stays the oldest"
     let mut small = [9; 5];
-    assert_eq!(socket.recv_from(&mut small).err(), Some(Error::Truncated));
-    assert_eq!(socket.peek_slice(&mut small).err(), Some(Error::Truncated));
+    assert_eq!(
+        socket.recv_from(&mut small).err(),
+        Some(UdpRecvError::Truncated)
+    );
+    assert_eq!(
+        socket.peek_slice(&mut small).err(),
+        Some(UdpRecvError::Truncated)
+    );
     assert_eq!(small, [9; 5]);
     let read = socket.recv_from_with(|lent, whose| (lent.to_vec(), addresses(whose)));
     assert_eq!(read, Ok((b"second".to_vec(), sender)));
@@ -333,40 +342,56 @@ fn accept_data_calls_of_datagrams() {
     assert_eq!(&out[..5], b"third");
     assert_eq!(socket.recv_from(&mut out).unwrap().0, 4);
     assert_eq!(&out[..4], b"last");
-    assert_eq!(socket.recv_from(&mut out).err(), Some(Error::WouldBlock));
-    assert_eq!(socket.recv_from_with(|_, _| ()), Err(Error::WouldBlock));
-    assert_eq!(socket.peek().err(), Some(Error::WouldBlock));
-    assert_eq!(socket.peek_slice(&mut out).err(), Some(Error::WouldBlock));
+    assert_eq!(
+        socket.recv_from(&mut out).err(),
+        Some(UdpRecvError::WouldBlock)
+    );
+    assert_eq!(
+        socket.recv_from_with(|_, _| ()),
+        Err(UdpRecvError::WouldBlock)
+    );
+    assert_eq!(socket.peek().err(), Some(UdpRecvError::WouldBlock));
+    assert_eq!(
+        socket.peek_slice(&mut out).err(),
+        Some(UdpRecvError::WouldBlock)
+    );
 
     // What no socket may send; a reservation that stands is not lost by it.
     let mut socket = w.a.udp_mut(&from);
     socket.reserve(4, there).unwrap().copy_from_slice(b"held");
     let nowhere = Endpoint::new(Address::V4([0, 0, 0, 0]), 2000);
     for (len, to, why) in [
-        (4, nowhere, Error::Unaddressable),
-        (4, Endpoint::new(v4(2), 0), Error::Unaddressable),
-        (65_536, there, Error::TooLarge),
+        (4, nowhere, UdpSendError::Unaddressable),
+        (4, Endpoint::new(v4(2), 0), UdpSendError::Unaddressable),
+        (65_536, there, UdpSendError::TooLarge),
     ] {
         let refused = socket.reserve(len, to).map(|room| room.len());
         assert_eq!(refused, Err(why), "{len} to {to}");
     }
     socket.commit().unwrap();
-    assert_eq!(socket.send_to(b"x", nowhere), Err(Error::Unaddressable));
+    assert_eq!(
+        socket.send_to(b"x", nowhere),
+        Err(UdpSendError::Unaddressable)
+    );
     let dropped = socket.send_to_with(3, there, |_| None::<()>);
     assert_eq!(dropped, Ok(None));
     w.settle(21);
     let mut socket = w.b.udp_mut(&to);
     assert_eq!(socket.recv_from(&mut out).unwrap().0, 4);
     assert_eq!(&out[..4], b"held");
-    assert_eq!(socket.recv_from(&mut out).err(), Some(Error::WouldBlock));
+    assert_eq!(
+        socket.recv_from(&mut out).err(),
+        Some(UdpRecvError::WouldBlock)
+    );
 
     let (_, stranger) = strangers();
-    let dead = Error::InvalidHandle;
+    let dead = UdpRecvError::InvalidHandle;
     assert_eq!(w.a.udp(&stranger).peek().err(), Some(dead));
     assert_eq!(w.a.udp(&stranger).peek_slice(&mut out).err(), Some(dead));
     let mut socket = w.a.udp_mut(&stranger);
     assert_eq!(socket.recv_from(&mut out).err(), Some(dead));
     assert_eq!(socket.recv_from_with(|_, _| ()), Err(dead));
+    let dead = UdpSendError::InvalidHandle;
     assert_eq!(socket.send_to(b"x", there), Err(dead));
     assert_eq!(socket.reserve(1, there).map(|room| room.len()), Err(dead));
     assert_eq!(socket.commit(), Err(dead));
@@ -397,7 +422,7 @@ fn a_datagram_shown_stays_the_oldest_until_it_is_taken() {
     // Closed with two waiting: the next socket on the port is shown neither.
     w.b.close(to).unwrap();
     let next = w.b.bind_udp(2000).unwrap();
-    assert_eq!(shown(&w, &next), Err(Error::WouldBlock));
+    assert_eq!(shown(&w, &next), Err(UdpRecvError::WouldBlock));
     w.a.udp_mut(&from).send_to(b"fresh", there).unwrap();
     w.settle(22);
     assert_eq!(shown(&w, &next), Ok(b"fresh".to_vec()));
@@ -434,7 +459,7 @@ fn accept_data_calls_to_every_host() {
             assert_eq!(gave, Ok(Some(5)));
         }
         let full = net.send_broadcast(&socket, 67, b"again");
-        assert_eq!(full, Err(Error::WouldBlock));
+        assert_eq!(full, Err(UdpSendError::WouldBlock));
         net.poll(Instant::from_millis(turn), &mut wire);
         let sent = wire.tx.pop().unwrap();
         assert_eq!(sent[12..20], [0, 0, 0, 0, 255, 255, 255, 255]);
@@ -443,9 +468,12 @@ fn accept_data_calls_to_every_host() {
         assert!(wire.tx.is_empty(), "one datagram");
     }
     let long = [0; 1473];
-    assert_eq!(net.send_broadcast(&socket, 67, &long), Err(Error::TooLarge));
+    assert_eq!(
+        net.send_broadcast(&socket, 67, &long),
+        Err(UdpSendError::TooLarge)
+    );
     assert_eq!(
         net.send_broadcast(&socket, 0, b"x"),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
 }

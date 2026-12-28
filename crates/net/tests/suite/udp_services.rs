@@ -4,10 +4,11 @@
 use fictionet_core::{Address, Cidr};
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dns as dns;
+use fictionet_net::error::UdpSendError;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
-use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Error, Net, UdpMetadata, UdpSocket};
+use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Net, UdpMetadata, UdpSocket};
 
 use super::memory::net_sized;
 use super::support::{dhcp_fixture, dns_fixture, fixed_pipe::FixedPipe};
@@ -404,7 +405,10 @@ fn a_place_from_zero_is_refused_for_its_source_after_the_permission_ended() {
     let place = u.reserve(3, from_zero()).unwrap();
     place.copy_from_slice(b"old");
     t.end_and_permit(|net, plain| {
-        assert_eq!(net.udp_mut(plain).commit(), Err(Error::Unaddressable));
+        assert_eq!(
+            net.udp_mut(plain).commit(),
+            Err(UdpSendError::Unaddressable)
+        );
     });
     t.poll();
     assert!(t.received().is_empty());
@@ -470,27 +474,27 @@ fn send_to_on_a_bootstrap_socket_with_no_ipv4_address_is_refused_and_does_not_bl
         t.client_net
             .udp_mut(client)
             .send_to(b"by send_to", endpoint(BROADCAST, 67)),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     assert_eq!(t.client_net.udp(client).status().unwrap().send_queue, 0);
     assert_eq!(
         t.client_net
             .udp_mut(client)
             .send_to_with(4, endpoint(BROADCAST, 67), |_| Some(())),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     assert_eq!(
         t.client_net
             .udp_mut(client)
             .reserve(4, endpoint(BROADCAST, 67))
             .err(),
-        Some(Error::Unaddressable)
+        Some(UdpSendError::Unaddressable)
     );
     assert_eq!(
         t.client_net
             .udp_mut(client)
             .send_to(b"unicast", endpoint(SERVER_IP, 67)),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     assert_eq!(t.client_net.udp(client).status().unwrap().send_queue, 0);
 
@@ -562,7 +566,7 @@ fn a_refused_ipv4_broadcast_on_an_ipv6_only_host_does_not_block_ipv6_behind_it()
         client_net
             .udp_mut(&client)
             .send_to(b"bcast", endpoint(BROADCAST, 67)),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     assert_eq!(client_net.udp(&client).status().unwrap().send_queue, 0);
 

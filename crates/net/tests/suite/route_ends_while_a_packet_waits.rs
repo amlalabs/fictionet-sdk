@@ -5,7 +5,7 @@
 use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
@@ -137,7 +137,7 @@ fn host(v6: bool, port: &mut FixedPipe, wire: &mut FixedPipe) -> (OwnedNet, UdpS
         net.poll(Instant::from_millis(ms), port);
     }
     let now = Instant::from_millis(END - 1000);
-    let socket = net.bind_udp(0).unwrap();
+    let socket = net.bind_udp(LocalPort::Any).unwrap();
     if v6 {
         send(&mut net, &socket, far(v6, 8), b"first");
         net.poll(now, port);
@@ -161,8 +161,10 @@ fn host(v6: bool, port: &mut FixedPipe, wire: &mut FixedPipe) -> (OwnedNet, UdpS
 fn goes_at(v6: bool, waits: Waits, program: AtTheEnd) -> Option<i64> {
     let (mut port, mut wire) = FixedPipe::pair();
     let (mut net, socket) = host(v6, &mut port, &mut wire);
-    let syn = matches!(program, AtTheEnd::PollsAFullDevice)
-        .then(|| net.connect(Endpoint::new(far(v6, 8), 80), 0).unwrap());
+    let syn = matches!(program, AtTheEnd::PollsAFullDevice).then(|| {
+        net.connect(Endpoint::new(far(v6, 8), 80), LocalPort::Any)
+            .unwrap()
+    });
     net.poll(Instant::from_millis(END - 1000), &mut port);
     assert_eq!(frames(&mut wire).len(), usize::from(syn.is_some()));
     // A better route by a gateway that does not answer.
@@ -175,7 +177,7 @@ fn goes_at(v6: bool, waits: Waits, program: AtTheEnd) -> Option<i64> {
             send(&mut net, &socket, to, b"it waits");
             None
         }
-        Waits::Syn => Some(net.connect(Endpoint::new(to, 80), 0).unwrap()),
+        Waits::Syn => Some(net.connect(Endpoint::new(to, 80), LocalPort::Any).unwrap()),
     };
     // It is the only packet to the far network 9.
     let (destination, to) = if v6 {

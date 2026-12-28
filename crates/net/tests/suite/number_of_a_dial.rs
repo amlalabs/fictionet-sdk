@@ -8,7 +8,7 @@
 use super::accept_wire::{ACK, Host, SYN, Wire, read};
 use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::Medium;
-use fictionet_net::socket::{Endpoint, ListenEndpoint};
+use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Limits, Net, TcpStream};
@@ -60,11 +60,7 @@ fn exchange(hosts: [&mut Host; 2], micros: i64) {
 }
 
 fn dial(host: &mut Host, to: Address, port: u16) -> TcpStream {
-    let own = ListenEndpoint {
-        address: None,
-        port,
-    };
-    host.net.connect(Endpoint::new(to, PORT), own).unwrap()
+    host.net.connect(Endpoint::new(to, PORT), port).unwrap()
 }
 
 /// Dials the peer behind two dials to `FAR`, whose SYNs wait first.
@@ -124,12 +120,8 @@ fn a_dial_that_waits_answers_a_simultaneous_open_with_its_number() {
     let mut host = Host::new();
     let _near = dial_without_room(&mut host, 1_000);
     let mut other = peer();
-    let own = ListenEndpoint {
-        address: None,
-        port: PORT,
-    };
     let to = Endpoint::new(OWN, 4000);
-    let _back = other.net.connect(to, own).unwrap();
+    let _back = other.net.connect(to, PORT).unwrap();
     let syn = poll(&mut other, 1_000_000, Vec::new());
     let sent = poll(&mut host, 1_000_000, syn);
     assert_eq!(number(&sent, SYN | ACK), number_at(1_000));

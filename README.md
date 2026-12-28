@@ -21,7 +21,7 @@ one network, joined by a loopback device:
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::time::Instant;
 use fictionet::{Address, Cidr};
-use fictionet::net::socket::Endpoint;
+use fictionet::net::socket::{Endpoint, LocalPort};
 use fictionet::net::wire::HardwareAddress;
 use fictionet::net::{Error, Limits, Net, Secrets};
 
@@ -43,7 +43,7 @@ fn main() -> Result<(), Error> {
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
     let mut listener = net.listen(80)?;
-    let client = net.connect(Endpoint::new(address, 80), 0)?;
+    let client = net.connect(Endpoint::new(address, 80), LocalPort::Any)?;
     let mut server = None;
     for ms in 0..100 {
         net.poll(Instant::from_millis(ms), &mut device);

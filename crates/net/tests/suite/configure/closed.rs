@@ -5,10 +5,11 @@
 //! port's next socket is told nothing.
 
 use fictionet_core::Address;
-use fictionet_net::socket::Endpoint;
+use fictionet_net::error::{BindError, UdpSendError};
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::wire::Ipv6Address;
-use fictionet_net::{Error, UdpMetadata, UdpSocket};
+use fictionet_net::{UdpMetadata, UdpSocket};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{Family, Host, R1, R2, UDP, V4, V6, both, cidr, default_route, far, near, route};
@@ -83,8 +84,8 @@ fn left<TM: TcpMemory, UM: UdpMemory>(h: &Host<TM, UM>) -> Vec<(u8, u8, Vec<u8>)
 
 /// Both rows take a socket, so no closed one keeps a row; the sockets stay.
 fn rows_are_free<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, case: &str) {
-    let one = h.net.bind_udp(0).unwrap();
-    let two = h.net.bind_udp(0);
+    let one = h.net.bind_udp(LocalPort::Any).unwrap();
+    let two = h.net.bind_udp(LocalPort::Any);
     assert!(two.is_ok(), "{case}: {two:?}");
     h.net.close(one).unwrap();
     h.net.close(two.unwrap()).unwrap();
@@ -104,7 +105,7 @@ fn closed_across<TM: TcpMemory, UM: UdpMemory>(
     h.routes(&[default_route(family, R1)]);
     h.run(3000);
     let to = source.to(family, Endpoint::new(far(family), 5000));
-    let open = |h: &mut Host<TM, UM>| -> Result<UdpSocket, Error> {
+    let open = |h: &mut Host<TM, UM>| -> Result<UdpSocket, BindError> {
         match source {
             Source::Bound => h.net.bind_udp(Endpoint::new(near(family, A), PORT)),
             Source::Chosen | Source::Unspecified => h.net.bind_udp(PORT),
@@ -199,7 +200,7 @@ fn closed_during_the_test<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, rep
     let u = h.net.bind_udp(PORT).unwrap();
     let to = Endpoint::new(far(V6), 5000);
     let early = h.net.udp_mut(&u).send_to(&[1], to);
-    assert_eq!(early, Err(Error::Unaddressable));
+    assert_eq!(early, Err(UdpSendError::Unaddressable));
     h.run(2);
     h.net.close(u).unwrap();
     rows_are_free(&mut h, "during the test");

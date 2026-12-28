@@ -7,13 +7,14 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{ConnectError, RecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::TcpOptions;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
-use fictionet_net::{Error, Net, OwnedNet, TcpStream};
+use fictionet_net::{Net, OwnedNet, TcpStream};
 
 use super::memory::net_tcp_only;
 
@@ -182,7 +183,10 @@ fn closed_socket_gives_its_unread_data() {
     let status = w.b.tcp(&w.server).status().unwrap();
     assert!(!status.can_recv & !status.may_recv);
     assert_eq!(status.recv_queue, 0);
-    assert_eq!(w.b.tcp_mut(&w.server).recv(&mut sink), Err(Error::Finished));
+    assert_eq!(
+        w.b.tcp_mut(&w.server).recv(&mut sink),
+        Err(RecvError::Finished)
+    );
 }
 
 /// `close` releases the stream and takes its handle: no call can name it
@@ -231,15 +235,15 @@ fn release_tcp_keeps_the_row_until_its_fin_wait_deadline() {
     // the free one is the only one a connection can take.
     w.now = 130_000;
     w.settle();
-    let spare = w.a.connect(server_end(), 0).unwrap();
+    let spare = w.a.connect(server_end(), LocalPort::Any).unwrap();
     assert_eq!(
-        w.a.connect(server_end(), 0).err(),
-        Some(Error::Full),
+        w.a.connect(server_end(), LocalPort::Any).err(),
+        Some(ConnectError::Full),
         "the client's row is still held"
     );
     w.now += 1;
     w.settle();
-    let again = w.a.connect(server_end(), 0);
+    let again = w.a.connect(server_end(), LocalPort::Any);
     assert!(again.is_ok(), "the client's row is free: {:?}", again.err());
     w.a.close(spare).unwrap();
     w.a.close(again.unwrap()).unwrap();

@@ -4,11 +4,12 @@
 
 use super::accept_wire::{Wire, sum};
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{BindError, ConnectError, UdpRecvError, UdpSendError};
 use fictionet_net::phy::Medium;
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
-use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, Route};
 
 const OUR_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -93,8 +94,8 @@ fn ipv4s(frames: &[Vec<u8>]) -> Vec<([u8; 6], u8)> {
         .collect()
 }
 
-fn send(net: &mut OwnedNet, to: Address) -> Result<(), Error> {
-    let socket = net.bind_udp(0).unwrap();
+fn send(net: &mut OwnedNet, to: Address) -> Result<(), UdpSendError> {
+    let socket = net.bind_udp(LocalPort::Any).unwrap();
     let sent = net.udp_mut(&socket).send_to(b"four", Endpoint::new(to, 53));
     net.close(socket).unwrap();
     sent
@@ -113,21 +114,27 @@ fn accept_settings_groups() {
             Address::from(Ipv6Address::new(0xff00, 0, 0, 0, 0, 0, 0, 5)),
             v6(7),
         ] {
-            assert!(!net.join_multicast_group(no), "{medium:?} joined {no}");
-            assert!(!net.leave_multicast_group(no), "{medium:?} left {no}");
+            assert!(
+                net.join_multicast_group(no).is_err(),
+                "{medium:?} joined {no}"
+            );
+            assert!(
+                net.leave_multicast_group(no).is_err(),
+                "{medium:?} left {no}"
+            );
         }
         let four = |n: u8| Address::V4([224, 1, 1, n]);
         let six = |n: u8| Address::from(Ipv6Address::new(0xff05, 0, 0, 0, 0, 0, 1, u16::from(n)));
         let mut both = |join: bool, n| {
             if join {
                 (
-                    net.join_multicast_group(four(n)),
-                    net.join_multicast_group(six(n)),
+                    net.join_multicast_group(four(n)).is_ok(),
+                    net.join_multicast_group(six(n)).is_ok(),
                 )
             } else {
                 (
-                    net.leave_multicast_group(four(n)),
-                    net.leave_multicast_group(six(n)),
+                    net.leave_multicast_group(four(n)).is_ok(),
+                    net.leave_multicast_group(six(n)).is_ok(),
                 )
             }
         };
@@ -303,21 +310,21 @@ fn accept_settings_ipv6_address() {
     let own = [0x20, 1, 0xd, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
     for medium in [Medium::Ethernet, Medium::Ip] {
         let (mut net, mut wire) = host(medium, &[(v4(1), 24), (v6(1), 64)]);
-        let socket = net.bind_udp(0).unwrap();
+        let socket = net.bind_udp(LocalPort::Any).unwrap();
         let to = Endpoint::new(v6(9), 53);
         // A datagram that names no source has none yet, so its send is refused.
         let unnamed = net.udp_mut(&socket).send_to(b"four", to);
         if medium == Medium::Ethernet {
-            assert_eq!(unnamed, Err(Error::Unaddressable));
+            assert_eq!(unnamed, Err(UdpSendError::Unaddressable));
         } else {
             assert_eq!(unnamed, Ok(()));
         }
         // So has a connection that names none; one that names it waits.
         let peer = Endpoint::new(v6(9), 80);
-        let chosen = net.connect(peer, 0);
+        let chosen = net.connect(peer, LocalPort::Any);
         if medium == Medium::Ethernet {
-            assert_eq!(chosen.err(), Some(Error::Unaddressable));
-            let _stream = net.connect(peer, (v6(1), 0)).unwrap();
+            assert_eq!(chosen.err(), Some(ConnectError::Unaddressable));
+            let _stream = net.connect(peer, (v6(1), LocalPort::Any)).unwrap();
         } else {
             assert!(chosen.is_ok());
         }
@@ -335,9 +342,9 @@ fn accept_settings_ipv6_address() {
             let unnamed = net.udp_mut(&socket).send_to(b"four", to);
             let bound = net.bind_udp((v6(1), 99));
             if t < tested {
-                assert!(matches!(told, Err(Error::Unaddressable)), "{told:?}");
-                assert_eq!(unnamed, Err(Error::Unaddressable));
-                assert!(matches!(bound, Err(Error::NotLocal)), "{bound:?}");
+                assert!(matches!(told, Err(UdpSendError::Unaddressable)), "{told:?}");
+                assert_eq!(unnamed, Err(UdpSendError::Unaddressable));
+                assert!(matches!(bound, Err(BindError::NotLocal)), "{bound:?}");
             } else {
                 assert!(told.is_ok() && unnamed.is_ok() && bound.is_ok());
             }
@@ -401,9 +408,11 @@ fn accept_settings_calls_with_nothing_to_give() {
     let mut out = [0; 8];
     assert!(matches!(
         net.udp_mut(&socket).recv_from(&mut out),
-        Err(Error::WouldBlock)
+        Err(UdpRecvError::WouldBlock)
     ));
-    let stream = net.connect(Endpoint::new(v4(9), 80), 0).unwrap();
+    let stream = net
+        .connect(Endpoint::new(v4(9), 80), LocalPort::Any)
+        .unwrap();
     let local = net.tcp(&stream).status().unwrap().local.unwrap();
     assert_eq!(local.address, Address::V4([10, 0, 0, 1]));
     assert_eq!(net.tcp_mut(&stream).send(&[1; 5000]), Ok(4096));

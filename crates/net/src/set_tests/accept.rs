@@ -6,8 +6,8 @@ use fictionet_stack::sockets::{AcceptError, Listening, RecvError, TcpHandle};
 
 use super::rows::{Port, net, settle};
 use crate::OwnedNet;
-use crate::socket::Endpoint;
 use crate::socket::tcp::{State, TcpOptions};
+use crate::socket::{Endpoint, LocalPort};
 use crate::time::{Duration, Instant};
 use fictionet_core::Address;
 
@@ -27,7 +27,7 @@ fn a_closed_row_with_unread_octets_is_handed_over() {
         options,
     };
     let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-    let client = na.connect(remote, 0).unwrap();
+    let client = na.connect(remote, LocalPort::Any).unwrap();
     settle((&mut na, &mut pa), (&mut nb, &mut pb), 1);
     assert_eq!(na.tcp_mut(&client).send(b"hello"), Ok(5));
     settle((&mut na, &mut pa), (&mut nb, &mut pb), 2);
@@ -60,7 +60,7 @@ fn a_row_whose_idle_connection_timed_out_with_nothing_unread_listens_again() {
         options,
     };
     let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-    let _client = na.connect(remote, 0).unwrap();
+    let _client = na.connect(remote, LocalPort::Any).unwrap();
     settle((&mut na, &mut pa), (&mut nb, &mut pb), 1);
     // The link goes down: no keep-alive is answered.
     let mut ms = 1;
@@ -108,7 +108,7 @@ fn a_listeners_row_reads_once_a_handshake_began() {
     assert_eq!(reads(&mut nb, row), [Err(RecvError::InvalidState); 4]);
 
     let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-    let _client = na.connect(remote, 0).unwrap();
+    let _client = na.connect(remote, LocalPort::Any).unwrap();
     na.poll(Instant::from_millis(1), &mut pa);
     pb.rx.append(&mut pa.tx);
     nb.poll(Instant::from_millis(1), &mut pb);
@@ -131,7 +131,7 @@ fn connected(pb: &mut Port) -> (OwnedNet, Listening, TcpHandle) {
     let local = 80.into();
     sb.tcp_mut().listen(row, local).unwrap();
     let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-    let _client = na.connect(remote, 0).unwrap();
+    let _client = na.connect(remote, LocalPort::Any).unwrap();
     settle((&mut na, &mut pa), (&mut nb, pb), 1);
     let listener = Listening {
         row: Some(row),

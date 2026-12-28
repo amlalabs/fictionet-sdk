@@ -21,7 +21,7 @@ use fictionet_engine_dns::responder::{
 };
 use fictionet_engine_dns::{Name, Question};
 use fictionet_net::phy::{Loopback, Medium};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Net, Secrets};
@@ -146,7 +146,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
     let listening = net.bind_udp(53)?;
-    let asking = net.bind_udp(0)?;
+    let asking = net.bind_udp(LocalPort::Any)?;
     let mut server = server()?;
 
     // Ask for the address of www.example. The ID matches reply to query; a

@@ -11,12 +11,13 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv6Address};
-use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 
 /// A bare IP link that keeps the packets sent.
 #[derive(Default)]
@@ -115,9 +116,9 @@ fn host(link: &mut Link) -> OwnedNet {
 #[derive(Debug, PartialEq)]
 struct End {
     /// What the send naming the source not held answered.
-    first: Result<Option<()>, Error>,
+    first: Result<Option<()>, UdpSendError>,
     /// What the send naming no source answered.
-    second: Result<Option<()>, Error>,
+    second: Result<Option<()>, UdpSendError>,
     /// The sources and data of the datagrams sent.
     sent: Vec<(Address, Vec<u8>)>,
     /// Octets still queued.

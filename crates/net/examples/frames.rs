@@ -16,7 +16,7 @@ use std::path::PathBuf;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Limits, Net, Secrets};
@@ -139,7 +139,7 @@ fn run(device: &mut Tap) -> Result<(), fictionet_net::Error> {
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
     let mut listener = net.listen(7)?;
-    let client = net.connect(Endpoint::new(address, 7), 0)?;
+    let client = net.connect(Endpoint::new(address, 7), LocalPort::Any)?;
     let (mut server, mut sent, mut closed) = (None, false, false);
     for ms in 0..1000 {
         net.poll(Instant::from_millis(ms), device);

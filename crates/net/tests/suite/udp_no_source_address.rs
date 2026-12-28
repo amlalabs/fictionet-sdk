@@ -8,12 +8,13 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv6Address};
-use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
+use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
 
 /// A bare IP link that keeps the packets sent.
 #[derive(Default)]
@@ -109,7 +110,7 @@ impl Host {
         }
     }
 
-    fn send(&mut self, s: &UdpSocket, to: UdpMetadata, data: &[u8]) -> Result<(), Error> {
+    fn send(&mut self, s: &UdpSocket, to: UdpMetadata, data: &[u8]) -> Result<(), UdpSendError> {
         self.net.udp_mut(s).send_to(data, to)
     }
 
@@ -143,14 +144,14 @@ fn a_send_to_a_family_with_no_address_is_refused_at_the_call() {
         let s = host.net.bind_udp(4000).unwrap();
         let other = to(!v6, zero);
         let to = to(v6, zero);
-        assert_eq!(host.send(&s, to, b"none"), Err(Error::Unaddressable));
+        assert_eq!(host.send(&s, to, b"none"), Err(UdpSendError::Unaddressable));
         assert_eq!(
             host.net.udp_mut(&s).send_to_with(4, to, |_| Some(())),
-            Err(Error::Unaddressable)
+            Err(UdpSendError::Unaddressable)
         );
         assert_eq!(
             host.net.udp_mut(&s).reserve(4, to).map(|room| room.len()),
-            Err(Error::Unaddressable)
+            Err(UdpSendError::Unaddressable)
         );
         assert_eq!(host.queued(&s), 0, "nothing queued");
         host.send(&s, other, b"other").unwrap();

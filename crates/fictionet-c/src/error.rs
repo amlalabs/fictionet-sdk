@@ -163,10 +163,13 @@ impl Code {
     ];
 }
 
-impl From<Error> for Code {
+impl<E> From<E> for Code
+where
+    Error: From<E>,
+{
     #[cold]
-    fn from(e: Error) -> Self {
-        match e {
+    fn from(e: E) -> Self {
+        match Error::from(e) {
             Error::Full => Self::Full,
             Error::InvalidHandle => Self::InvalidHandle,
             Error::InvalidState => Self::InvalidState,
@@ -190,17 +193,10 @@ impl From<Error> for Code {
             Error::TooSmall(_) | Error::ArenasRefused => Self::Memory,
             Error::Device => Self::Device,
             Error::HardwareAddress => Self::HardwareAddress,
-            Error::Address => Self::Address,
+            Error::Address | Error::Group => Self::Address,
             Error::RouteTableFull => Self::RouteTableFull,
             Error::PrefixTooLong => Self::PrefixTooLong,
         }
-    }
-}
-
-impl<S> From<fictionet_net::SocketError<S>> for Code {
-    #[cold]
-    fn from(e: fictionet_net::SocketError<S>) -> Self {
-        e.error().into()
     }
 }
 

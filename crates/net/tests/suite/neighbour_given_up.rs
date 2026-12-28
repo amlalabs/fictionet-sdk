@@ -8,8 +8,8 @@
 use fictionet_core::{Address, Cidr};
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_net::Route;
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
@@ -99,7 +99,7 @@ pub fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
 }
 
 pub fn send(net: &mut OwnedNet, to: Address) -> UdpSocket {
-    let socket = net.bind_udp(0).unwrap();
+    let socket = net.bind_udp(LocalPort::Any).unwrap();
     net.udp_mut(&socket)
         .send_to(b"anyone", Endpoint::new(to, 9000))
         .unwrap();
@@ -171,7 +171,9 @@ fn a_connect_whose_neighbour_gives_its_place_up_reads_it_after_the_same_poll() {
     for asks in [Asks::Datagram, Asks::EchoReply] {
         let (mut port, mut wire) = FixedPipe::pair();
         let mut net = host(&mut port, &mut wire);
-        let stream = net.connect(Endpoint::new(silent(0), 80), 0).unwrap();
+        let stream = net
+            .connect(Endpoint::new(silent(0), 80), LocalPort::Any)
+            .unwrap();
         for host in 1..SILENT {
             let _ = send(&mut net, silent(host));
         }

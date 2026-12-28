@@ -3,12 +3,16 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{
+    BindError, BootstrapError, BootstrapRefusal, CloseError, InvalidHandle, ListenError,
+    OptionsError, RecvError, UdpOptionsError,
+};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv6Address};
-use fictionet_net::{Error, Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
+use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 
 /// A device of bare IP packets, with what waits to be read and what was sent.
 #[derive(Default)]
@@ -200,7 +204,7 @@ fn accept_socket_calls_of_a_stream() {
     options = options.hop_limit(Some(0));
     assert_eq!(
         w.a.tcp_mut(&w.client).set_options(options),
-        Err(Error::InvalidOption)
+        Err(OptionsError::InvalidOption)
     );
     assert_eq!(
         kept,
@@ -234,7 +238,10 @@ fn accept_socket_calls_of_a_stream() {
     let mut text = [0; 16];
     assert_eq!(w.b.tcp_mut(&server).recv(&mut text), Ok(9));
     assert_eq!(&text[..9], b"hello all");
-    assert_eq!(w.b.tcp_mut(&server).recv(&mut text), Err(Error::Finished));
+    assert_eq!(
+        w.b.tcp_mut(&server).recv(&mut text),
+        Err(RecvError::Finished)
+    );
     w.b.tcp_mut(&server).send(b"yes").unwrap();
     w.settle(5);
     assert_eq!(w.a.tcp_mut(&w.client).recv(&mut text), Ok(3));
@@ -255,15 +262,21 @@ fn accept_socket_calls_of_a_stream() {
     // A handle that names no socket, for every call.
     let (mut empty, _) = host(5);
     server = {
-        let gone = Err(Error::InvalidHandle);
+        let gone = Err(InvalidHandle);
         assert_eq!(empty.tcp(&server).status().map(|_| ()), gone);
         assert_eq!(empty.tcp(&server).options().map(|_| ()), gone);
-        assert_eq!(empty.tcp_mut(&server).set_options(options), gone);
-        assert_eq!(empty.tcp_mut(&server).shutdown(), gone);
+        assert_eq!(
+            empty.tcp_mut(&server).set_options(options),
+            Err(OptionsError::InvalidHandle)
+        );
+        assert_eq!(
+            empty.tcp_mut(&server).shutdown(),
+            Err(CloseError::InvalidHandle)
+        );
         assert_eq!(empty.tcp_mut(&server).take_error().map(|_| ()), gone);
         assert_eq!(empty.tcp_mut(&server).take_abandoned().map(|_| ()), gone);
         let refused = empty.abort(server).unwrap_err();
-        assert_eq!(refused.error(), Error::InvalidHandle);
+        assert_eq!(refused.error(), InvalidHandle);
         refused.into_socket()
     };
     w.b.abort(server).unwrap();
@@ -293,7 +306,7 @@ fn accept_socket_calls_of_a_listener() {
     options = options.hop_limit(Some(0));
     assert_eq!(
         w.b.listener_mut(&mut w.listener).set_options(options),
-        Err(Error::InvalidOption)
+        Err(OptionsError::InvalidOption)
     );
     assert_eq!(
         w.b.listener(&w.listener).options().unwrap().get_hop_limit(),
@@ -329,7 +342,7 @@ fn accept_socket_calls_of_a_listener() {
     options = options.hop_limit(Some(0));
     assert_eq!(
         w.b.listener_mut(&mut w.listener).set_options(options),
-        Err(Error::InvalidOption)
+        Err(OptionsError::InvalidOption)
     );
     assert_eq!(
         w.b.listener(&w.listener).options().unwrap().get_hop_limit(),
@@ -351,7 +364,7 @@ fn accept_socket_calls_of_a_listener() {
     let given = format!("{:?}", w.b.tcp(&server).status());
     let World { mut b, .. } = {
         let again = w.b.listen(83);
-        assert_eq!(again.err(), Some(Error::Full));
+        assert_eq!(again.err(), Some(ListenError::Full));
         assert_eq!(
             before,
             rest(&w.a, &w.b, &w.others),
@@ -364,13 +377,16 @@ fn accept_socket_calls_of_a_listener() {
     // A listener whose row names no socket.
     let [first, mut second] = taken;
     let (mut empty, _) = host(5);
-    let gone = Err(Error::InvalidHandle);
+    let gone = Err(InvalidHandle);
     assert_eq!(empty.listener(&second).status().map(|_| ()), gone);
     assert_eq!(empty.listener(&second).is_listening().map(|_| ()), gone);
     assert_eq!(empty.listener(&second).options().map(|_| ()), gone);
-    assert_eq!(empty.listener_mut(&mut second).set_options(options), gone);
+    assert_eq!(
+        empty.listener_mut(&mut second).set_options(options),
+        Err(OptionsError::InvalidHandle)
+    );
     let refused = empty.abort(second).unwrap_err();
-    assert_eq!(refused.error(), Error::InvalidHandle);
+    assert_eq!(refused.error(), InvalidHandle);
     b.abort(refused.into_socket()).unwrap();
     b.abort(first).unwrap();
     assert!(b.listen(84).is_ok(), "the row is free");
@@ -415,7 +431,7 @@ fn accept_socket_calls_of_udp() {
     options = options.hop_limit(Some(0));
     assert_eq!(
         w.a.udp_mut(&socket).set_options(options),
-        Err(Error::InvalidOption)
+        Err(UdpOptionsError::InvalidOption)
     );
     assert_eq!(w.a.udp(&socket).options().unwrap().get_hop_limit(), Some(3));
     assert_eq!(w.a.udp_mut(&socket).take_error(), Ok(None));
@@ -432,10 +448,13 @@ fn accept_socket_calls_of_udp() {
     );
 
     let (_, stranger) = strangers();
-    let gone = Err(Error::InvalidHandle);
+    let gone = Err(InvalidHandle);
     assert_eq!(w.a.udp(&stranger).status().map(|_| ()), gone);
     assert_eq!(w.a.udp(&stranger).options().map(|_| ()), gone);
-    assert_eq!(w.a.udp_mut(&stranger).set_options(options), gone);
+    assert_eq!(
+        w.a.udp_mut(&stranger).set_options(options),
+        Err(UdpOptionsError::InvalidHandle)
+    );
     assert_eq!(w.a.udp_mut(&stranger).take_error().map(|_| ()), gone);
 
     // The addresses of a datagram read back as they were given.
@@ -461,7 +480,10 @@ fn accept_socket_calls_bootstrap() {
     let (mut plain, _) = host(1);
     let socket = plain.bind_udp(68).unwrap();
     let refused = plain.start_bootstrap(socket).unwrap_err();
-    assert_eq!(refused.error(), Error::NotAcquiring);
+    assert_eq!(
+        refused.error(),
+        BootstrapError::Refused(BootstrapRefusal::NotHere)
+    );
     let socket = refused.into_socket();
     assert_eq!(plain.udp(&socket).status().unwrap().endpoint.port, 68);
 
@@ -475,14 +497,17 @@ fn accept_socket_calls_bootstrap() {
     // One bound to an address.
     let bound = net.bind_udp((v4(1), 68)).unwrap();
     let refused = net.start_bootstrap(bound).unwrap_err();
-    assert_eq!(refused.error(), Error::NotAnyIpv4);
+    assert_eq!(
+        refused.error(),
+        BootstrapError::Refused(BootstrapRefusal::NotAnyIpv4)
+    );
     let bound = refused.into_socket();
 
     // No second socket gets the port beside it, so no program is told `PortShared` or `NotBound`.
-    assert_eq!(net.bind_udp(68).err(), Some(Error::InUse));
+    assert_eq!(net.bind_udp(68).err(), Some(BindError::InUse));
     net.close(bound).unwrap();
     let any = net.bind_udp(68).unwrap();
-    assert_eq!(net.bind_udp((v4(1), 68)).err(), Some(Error::InUse));
+    assert_eq!(net.bind_udp((v4(1), 68)).err(), Some(BindError::InUse));
 
     // It is given, sends from no address to every host, and is an ordinary socket after.
     let boot = net.start_bootstrap(any).unwrap();
@@ -495,11 +520,11 @@ fn accept_socket_calls_bootstrap() {
     // Handles that name no socket.
     let (_, stranger) = strangers();
     let refused = net.start_bootstrap(stranger).unwrap_err();
-    assert_eq!(refused.error(), Error::InvalidHandle);
+    assert_eq!(refused.error(), BootstrapError::InvalidHandle);
     let boot = net.start_bootstrap(socket).unwrap();
     let (mut empty, _) = host(5);
     let refused = empty.end_bootstrap(boot).unwrap_err();
-    assert_eq!(refused.error(), Error::InvalidHandle);
+    assert_eq!(refused.error(), InvalidHandle);
     let socket = net.end_bootstrap(refused.into_socket()).unwrap();
     net.close(socket).unwrap();
 }
@@ -508,10 +533,12 @@ fn accept_socket_calls_bootstrap() {
 #[test]
 fn accept_socket_calls_shutdown_of_no_connection() {
     let mut w = World::new();
-    let refused = w.a.connect(Endpoint::new(v4(2), 81), 0).unwrap();
+    let refused =
+        w.a.connect(Endpoint::new(v4(2), 81), LocalPort::Any)
+            .unwrap();
     w.settle(1);
     let before = rest(&w.a, &w.b, &w.others);
-    let none = Err(Error::InvalidState);
+    let none = Err(CloseError::InvalidState);
     assert_eq!(w.a.tcp_mut(&refused).shutdown(), none);
     assert_eq!(rest(&w.a, &w.b, &w.others), before);
 }

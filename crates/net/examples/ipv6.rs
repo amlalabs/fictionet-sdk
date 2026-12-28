@@ -8,7 +8,7 @@
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Loopback, Medium};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, Secrets};
@@ -33,7 +33,7 @@ fn main() -> Result<(), Error> {
     net.set_ip_addrs(&[Cidr::new(address, 64)?])?;
 
     let mut listener = net.listen(80)?;
-    let client = net.connect(Endpoint::new(address, 80), 0)?;
+    let client = net.connect(Endpoint::new(address, 80), LocalPort::Any)?;
     let (mut server, mut sent) = (None, false);
     for ms in 0..1000 {
         net.poll(Instant::from_millis(ms), &mut device);

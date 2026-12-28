@@ -3,10 +3,11 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Cidr;
+use fictionet_net::error::UdpRecvError;
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
-use fictionet_net::{Error, Limits, Net, OwnedNet};
+use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::accept_wire::{Wire, sum};
 
@@ -88,7 +89,10 @@ fn host() -> (Wire, OwnedNet) {
 fn the_options_of_the_oldest_datagram_reach_the_program() {
     let (mut wire, mut net) = host();
     let socket = net.bind_udp(PORT).unwrap();
-    assert_eq!(net.udp(&socket).peek_options(), Err(Error::WouldBlock));
+    assert_eq!(
+        net.udp(&socket).peek_options(),
+        Err(UdpRecvError::WouldBlock)
+    );
     wire.rx.extend([
         packet4(&ROUTER_ALERT, b"alert"),
         packet4(&RECORD_ROUTE, b"route"),
@@ -108,7 +112,10 @@ fn the_options_of_the_oldest_datagram_reach_the_program() {
         assert_eq!(net.udp_mut(&socket).recv_from(&mut out).unwrap().0, 5);
         assert_eq!(&out[..5], data);
     }
-    assert_eq!(net.udp(&socket).peek_options(), Err(Error::WouldBlock));
+    assert_eq!(
+        net.udp(&socket).peek_options(),
+        Err(UdpRecvError::WouldBlock)
+    );
 }
 
 /// The extension headers of IPv6 are not IP options of RFC 791.

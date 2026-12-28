@@ -6,12 +6,13 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
+use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::Loopback;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
-use fictionet_net::{Error, Limits, Net, UdpMetadata};
+use fictionet_net::{Limits, Net, UdpMetadata};
 
 #[test]
 fn a_send_from_the_unspecified_address_goes_to_the_broadcast_address_alone() {
@@ -34,11 +35,11 @@ fn a_send_from_the_unspecified_address_goes_to_the_broadcast_address_alone() {
     let other = to(Address::V4([10, 0, 0, 5]));
     assert_eq!(
         net.udp_mut(&s).send_to(b"other", other),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     assert_eq!(
         net.udp_mut(&s).reserve(5, other).map(|room| room.len()),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     let broadcast = to(Address::V4([255, 255, 255, 255]));
     assert_eq!(net.udp_mut(&s).send_to(b"discover", broadcast), Ok(()));

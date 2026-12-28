@@ -11,7 +11,8 @@ use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4};
-use fictionet_net::socket::Endpoint;
+use fictionet_net::error::RecvError;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant as Moment;
 use fictionet_net::{Error, OwnedNet, TcpListener, TcpStream};
 
@@ -123,8 +124,8 @@ impl Subject for Ours {
                     for _ in 0..4 {
                         self.reads.push(match tcp.recv(&mut [0; 64]) {
                             Ok(n) => n.to_string(),
-                            Err(Error::Finished) => "finished".into(),
-                            Err(Error::Reset) => "reset".into(),
+                            Err(RecvError::Finished) => "finished".into(),
+                            Err(RecvError::Reset) => "reset".into(),
                             Err(e) => e.to_string(),
                         });
                     }
@@ -195,7 +196,7 @@ fn run(case: &Case, subject: &mut dyn Subject) -> Result<String, String> {
     let mut script = || -> Result<(), Error> {
         let (mut net, mut port, mut now_ms) = network(SUBJECT_MAC, IpAddr::from(SENDER))?;
         let to = Endpoint::from((IpAddr::from(GUEST_V4), case.port));
-        let mut stream = Some(net.connect(to, 0)?);
+        let mut stream = Some(net.connect(to, LocalPort::Any)?);
         for ms in 0..READ_MS + 200 {
             net.poll(Moment::from_millis(now_ms), &mut port);
             now_ms += 1;

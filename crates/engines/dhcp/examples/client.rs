@@ -15,6 +15,7 @@ use std::rc::Rc;
 use fictionet_core::{Address, Cidr};
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dhcp::server;
+use fictionet_net::error::{BuildError, UdpRecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
@@ -79,7 +80,7 @@ fn network(
     cable: &mut Cable,
     mac: EthernetAddress,
     seed: u8,
-) -> Result<AcquiringOwnedNet, fictionet_net::Error> {
+) -> Result<AcquiringOwnedNet, BuildError> {
     let secrets = Secrets {
         tcp_sequence_numbers: [seed; 32],
         tcp_ports: [seed + 1; 32],
@@ -278,7 +279,7 @@ fn drive_server(
         .recv_from_with(|data, _from| server.receive(data, SERVER_IP.to_bits(), &mut reply));
     let outcome = match request {
         Ok(outcome) => outcome,
-        Err(fictionet_net::Error::WouldBlock) => return Ok(()),
+        Err(UdpRecvError::WouldBlock) => return Ok(()),
         Err(e) => return Err(e.into()),
     };
     let (server::Outcome::Reply { length, dest } | server::Outcome::Commit { length, dest, .. }) =

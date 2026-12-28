@@ -6,12 +6,13 @@
 use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::SendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::{State, TcpOptions};
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
-use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, PollResult};
 
 /// An Ethernet device that takes `room` more frames, keeps the ones sent,
@@ -117,7 +118,9 @@ fn at_the_give_up(
             .tcp_send_bytes(2048),
     );
     net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
-    let c = net.connect(Endpoint::new(PEER.into(), 80), 0).unwrap();
+    let c = net
+        .connect(Endpoint::new(PEER.into(), 80), LocalPort::Any)
+        .unwrap();
     let mut now = t(10);
     loop {
         let answer = net.poll(now, &mut port);
@@ -197,7 +200,9 @@ fn connected() -> (OwnedNet, Port, fictionet_net::TcpStream) {
     let mut peer = host(&mut theirs, PEER_MAC, limits());
     net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
     let _listener = peer.listen(80).unwrap();
-    let first = net.connect(Endpoint::new(PEER.into(), 80), 0).unwrap();
+    let first = net
+        .connect(Endpoint::new(PEER.into(), 80), LocalPort::Any)
+        .unwrap();
     for _ in 0..4 {
         net.poll(t(10), &mut ours);
         theirs.rx.extend(ours.sent.drain(..));
@@ -234,7 +239,7 @@ fn a_report_pulled_while_leaving(poll: fn(&mut OwnedNet, Instant, &mut Port) -> 
     let second = net
         .connect_with(
             Endpoint::new(PEER.into(), 81),
-            0,
+            LocalPort::Any,
             TcpOptions::new().timeout(Some(Duration::from_millis(1500))),
         )
         .unwrap();
@@ -514,7 +519,9 @@ fn times_until_given_up(rows: usize) -> Vec<Instant> {
             .tcp_send_bytes(2048),
     );
     net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
-    let c = net.connect(Endpoint::new(PEER.into(), 80), 0).unwrap();
+    let c = net
+        .connect(Endpoint::new(PEER.into(), 80), LocalPort::Any)
+        .unwrap();
     let mut times = vec![t(10)];
     loop {
         let now = *times.last().unwrap();
@@ -547,7 +554,9 @@ fn a_poll_ingress_single_does_not_take_tcps_report_and_say_packet_processed() {
                 .tcp_send_bytes(2048),
         );
         net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
-        let c = net.connect(Endpoint::new(PEER.into(), 80), 0).unwrap();
+        let c = net
+            .connect(Endpoint::new(PEER.into(), 80), LocalPort::Any)
+            .unwrap();
         let times = times_until_given_up(rows);
         let last = *times.last().unwrap();
         for now in &times {
@@ -661,7 +670,7 @@ fn a_poll_of_one_frame_that_finds_none_ends_the_room_to_write() {
         net.poll_ingress_single(t(11), &mut port),
         PollIngressSingleResult::None
     );
-    assert_eq!(net.tcp_mut(&socket).commit(4), Err(Error::InvalidCount));
+    assert_eq!(net.tcp_mut(&socket).commit(4), Err(SendError::InvalidCount));
 }
 
 /// A connection closed in SYN-SENT is over at once. Its row is free after
@@ -678,17 +687,20 @@ fn a_poll_of_one_frame_that_finds_none_frees_the_row_of_a_closed_connection_that
             .tcp_send_bytes(2048),
     );
     let remote = Endpoint::new(PEER.into(), 80);
-    let socket = net.connect(remote, 0).unwrap();
+    let socket = net.connect(remote, LocalPort::Any).unwrap();
     net.close(socket).unwrap();
     assert!(
-        net.connect(remote, 0).is_err(),
+        net.connect(remote, LocalPort::Any).is_err(),
         "control: no poll since the close"
     );
     assert_eq!(
         net.poll_ingress_single(t(10), &mut port),
         PollIngressSingleResult::None
     );
-    assert!(net.connect(remote, 0).is_ok(), "the row is free");
+    assert!(
+        net.connect(remote, LocalPort::Any).is_ok(),
+        "the row is free"
+    );
 }
 
 /// Polls of one frame that find none answer `None` also when a socket

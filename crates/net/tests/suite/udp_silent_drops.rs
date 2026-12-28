@@ -8,12 +8,13 @@
 //! socket reads why at `take_error` (RFC 1122 section 4.1.4).
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{BindError, UdpSendError};
 use fictionet_net::phy::{Device, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
-use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 
 use super::memory::{Link, links};
 
@@ -130,7 +131,7 @@ fn a_send_naming_a_source_the_host_never_held_is_refused_at_the_call() {
     let from = UdpMetadata::new(to_remote(), Some(NEVER.into()));
     assert_eq!(
         net.udp_mut(&s).send_to(DATA, from),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     assert_eq!(
         net.udp(&s).status().unwrap().send_queue,
@@ -157,7 +158,7 @@ fn a_send_from_a_bound_address_already_removed_is_refused_at_the_call() {
     net.poll(Instant::ZERO, &mut wire);
     assert_eq!(
         net.udp_mut(&s).send_to(DATA, to_remote()),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     assert_eq!(
         net.udp(&s).status().unwrap().send_queue,
@@ -201,7 +202,7 @@ fn a_reply_with_the_metadata_of_a_received_broadcast_is_refused_at_the_call() {
     );
     assert_eq!(
         net.udp_mut(&s).send_to(DATA, meta),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     assert_eq!(
         net.udp(&s).status().unwrap().send_queue,
@@ -316,7 +317,7 @@ fn a_send_naming_a_tentative_ipv6_address_is_refused_until_its_test_ends() {
     let from = UdpMetadata::new(remote, Some(own));
     assert_eq!(
         net.udp_mut(&s).send_to(DATA, from),
-        Err(Error::Unaddressable)
+        Err(UdpSendError::Unaddressable)
     );
     assert_eq!(
         net.udp(&s).status().unwrap().send_queue,
@@ -360,14 +361,14 @@ fn a_loopback_source_is_refused_at_the_bind_and_at_the_send() {
         packets(&mut peer_link).for_each(drop);
         assert_eq!(
             net.bind_udp((lo, PORT)).err(),
-            Some(Error::NotLocal),
+            Some(BindError::NotLocal),
             "a bind to {lo}"
         );
         let any = net.bind_udp(PORT).unwrap();
         let from = UdpMetadata::new(peer, Some(lo));
         assert_eq!(
             net.udp_mut(&any).send_to(DATA, from),
-            Err(Error::Unaddressable),
+            Err(UdpSendError::Unaddressable),
             "a send naming {lo}"
         );
         net.poll(Instant::from_millis(1), &mut wire);
@@ -582,7 +583,7 @@ fn refuses_each_ipv4_send(
 ) {
     assert_eq!(
         net.udp_mut(s).send_to(b"DISCOVER", broadcast),
-        Err(Error::Unaddressable),
+        Err(UdpSendError::Unaddressable),
         "{medium:?}: broadcast without IPv4 address"
     );
     assert_eq!(
@@ -590,17 +591,17 @@ fn refuses_each_ipv4_send(
             room.copy_from_slice(b"DISCOVER");
             Some(())
         }),
-        Err(Error::Unaddressable),
+        Err(UdpSendError::Unaddressable),
         "{medium:?}: send_to_with broadcast without IPv4 address"
     );
     assert_eq!(
         net.udp_mut(s).reserve(8, broadcast).map(|_| ()),
-        Err(Error::Unaddressable),
+        Err(UdpSendError::Unaddressable),
         "{medium:?}: reserve broadcast without IPv4 address"
     );
     assert_eq!(
         net.udp_mut(s).send_to(b"UNICAST", unicast),
-        Err(Error::Unaddressable),
+        Err(UdpSendError::Unaddressable),
         "{medium:?}: unicast without IPv4 address"
     );
     assert_eq!(

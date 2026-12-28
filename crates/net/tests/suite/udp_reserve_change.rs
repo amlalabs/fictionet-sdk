@@ -5,12 +5,13 @@
 //! send. The change is made with and without a poll before the commit.
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv6Address};
-use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
+use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
 
 /// A bare IP link that keeps the packets sent.
 #[derive(Default)]
@@ -66,7 +67,7 @@ enum Poll {
 #[derive(Debug, PartialEq)]
 struct End {
     /// What the call answered.
-    answer: Result<(), Error>,
+    answer: Result<(), UdpSendError>,
     /// Octets queued just after it.
     queued: usize,
     /// The sources and data of the datagrams that left while the settings
@@ -221,7 +222,7 @@ fn on_each(check: impl Fn(Family, Poll, Call)) {
 }
 
 /// Refused at the call: nothing queued, nothing sent, no later error.
-const fn refused(why: Error) -> End {
+const fn refused(why: UdpSendError) -> End {
     End {
         answer: Err(why),
         queued: 0,
@@ -242,7 +243,7 @@ fn a_reserved_datagram_from_a_bound_address_given_up_is_refused() {
         let (mut host, end) = host.end(&s, to, b"ping", call, poll, |h| h.hold(&[1]));
         assert_eq!(
             end,
-            refused(Error::Unaddressable),
+            refused(UdpSendError::Unaddressable),
             "{family:?} {poll:?} {call:?}"
         );
         host.hold(&[1, 3]);
@@ -267,7 +268,7 @@ fn a_reserved_datagram_from_the_only_address_given_up_is_refused() {
         let (_, end) = host.end(&s, to, b"ping", call, poll, |h| h.hold(&[]));
         assert_eq!(
             end,
-            refused(Error::Unaddressable),
+            refused(UdpSendError::Unaddressable),
             "{family:?} {poll:?} {call:?}"
         );
     });
@@ -284,7 +285,7 @@ fn a_reserved_datagram_with_no_source_and_no_address_left_is_refused() {
         let (mut host, end) = host.end(&s, to, b"ping", call, poll, |h| h.hold(&[]));
         assert_eq!(
             end,
-            refused(Error::Unaddressable),
+            refused(UdpSendError::Unaddressable),
             "{family:?} {poll:?} {call:?}"
         );
         host.hold(&[9]);
@@ -329,7 +330,7 @@ fn a_reserved_datagram_from_a_named_address_given_up_is_refused() {
         let (_, end) = host.end(&s, to, b"ping", call, poll, |h| h.hold(&[1]));
         assert_eq!(
             end,
-            refused(Error::Unaddressable),
+            refused(UdpSendError::Unaddressable),
             "{family:?} {poll:?} {call:?}"
         );
     });

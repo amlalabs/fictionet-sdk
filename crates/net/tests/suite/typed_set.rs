@@ -3,13 +3,14 @@
 //! lends too little.
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{BuildError, RecvError, SendError, UdpRecvError, UdpSendError};
 use fictionet_net::memory::{Arena, LayoutError};
 use fictionet_net::phy::Device;
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
-use fictionet_net::{BorrowedNet, Error, Limits, Net, TcpListener, TcpStream};
+use fictionet_net::{BorrowedNet, Limits, Net, TcpListener, TcpStream};
 
 use super::memory::{Link, Memory, links, net_limits};
 
@@ -83,7 +84,7 @@ fn send_written_takes_no_more_than_the_room_and_no_room_past_a_poll() {
     let mut nb = net_in(&mut mb, &mut b, 2, lb);
     let mut listener = nb.listen(80).unwrap();
     let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
-    let client = na.connect(remote, 0).unwrap();
+    let client = na.connect(remote, LocalPort::Any).unwrap();
     assert!(
         !na.tcp_mut(&client).reserve().unwrap().is_empty(),
         "SYN-SENT queues data (RFC 9293 section 3.10.2)"
@@ -97,13 +98,13 @@ fn send_written_takes_no_more_than_the_room_and_no_room_past_a_poll() {
     let room = sender.reserve().unwrap();
     let len = room.len();
     room[..5].copy_from_slice(b"hello");
-    assert_eq!(sender.commit(len + 1), Err(Error::InvalidCount));
+    assert_eq!(sender.commit(len + 1), Err(SendError::InvalidCount));
     let _ = sender.reserve().unwrap();
     na.poll(Instant::from_millis(t + 1), &mut a);
     let mut sender = na.tcp_mut(&client);
     assert_eq!(
         sender.commit(5),
-        Err(Error::InvalidCount),
+        Err(SendError::InvalidCount),
         "a poll gives the room up"
     );
     let room = sender.reserve().unwrap();
@@ -111,7 +112,7 @@ fn send_written_takes_no_more_than_the_room_and_no_room_past_a_poll() {
     sender.commit(5).unwrap();
     assert_eq!(
         nb.tcp(&server).fill_buf().err(),
-        Some(Error::WouldBlock),
+        Some(RecvError::WouldBlock),
         "nothing yet"
     );
     run((&mut na, &mut a), (&mut nb, &mut b), t + 2, |_, nb| {
@@ -119,7 +120,7 @@ fn send_written_takes_no_more_than_the_room_and_no_room_past_a_poll() {
     });
     let mut reader = nb.tcp_mut(&server);
     assert_eq!(reader.fill_buf().unwrap(), b"hello");
-    assert_eq!(reader.consume(6), Err(Error::InvalidCount));
+    assert_eq!(reader.consume(6), Err(RecvError::InvalidCount));
     reader.consume(2).unwrap();
     assert_eq!(reader.fill_buf().unwrap(), b"llo");
 }
@@ -146,7 +147,7 @@ fn a_placed_datagram_goes_only_once_written() {
     u.commit().unwrap();
     assert_eq!(
         u.commit(),
-        Err(Error::InvalidCount),
+        Err(UdpSendError::InvalidCount),
         "one placed datagram is written once"
     );
     for ms in 50..100 {
@@ -161,7 +162,7 @@ fn a_placed_datagram_goes_only_once_written() {
     assert_eq!(from.endpoint().port, 1000);
     assert_eq!(
         nb.udp_mut(&ub).recv_from_with(|_, _| ()),
-        Err(Error::WouldBlock)
+        Err(UdpRecvError::WouldBlock)
     );
 }
 
@@ -245,7 +246,7 @@ fn a_short_arena_is_refused_before_anything_is_written() {
         &mut a,
         Instant::from_millis(0),
     );
-    assert_eq!(got.err(), Some(Error::TooSmall(Arena::TcpBytes)));
+    assert_eq!(got.err(), Some(BuildError::TooSmall(Arena::TcpBytes)));
 }
 
 #[test]
@@ -261,7 +262,7 @@ fn a_warm_poll_allocates_nothing() {
         .unwrap();
     let mut listener = net.listen(80).unwrap();
     let remote = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
-    let client = net.connect(remote, 0).unwrap();
+    let client = net.connect(remote, LocalPort::Any).unwrap();
     let mut server = None;
     let mut buf = [0u8; 64];
     let mut round = |ms: i64, net: &mut BorrowedNet<'_>| {

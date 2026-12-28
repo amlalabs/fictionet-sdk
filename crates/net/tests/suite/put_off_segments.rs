@@ -12,8 +12,8 @@
 use fictionet_core::Cidr;
 use fictionet_layer_link::NEIGHBOURS;
 use fictionet_layer_link::nd::NEIGHBOURS6;
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::{State, TcpOptions};
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
@@ -103,7 +103,11 @@ impl Hosts {
         let mut listener = b.listen(80).unwrap();
         let remote = Endpoint::new(on_link(v6, 2), 80);
         let client = a
-            .connect_with(remote, 0, TcpOptions::new().keep_alive(keep_alive))
+            .connect_with(
+                remote,
+                LocalPort::Any,
+                TcpOptions::new().keep_alive(keep_alive),
+            )
             .unwrap();
         run_both(&mut a, &mut port_a, &mut b, &mut port_b, &mut now, 1);
         let server = b.accept(&mut listener).unwrap().expect("the connection");
@@ -294,7 +298,7 @@ fn send_text(hosts: &mut Hosts) {
 
 fn connect_to_a_closed_port(hosts: &mut Hosts) {
     let closed = Endpoint::new(on_link(hosts.v6, 1), 81);
-    let _refused = hosts.b.connect(closed, 0).unwrap();
+    let _refused = hosts.b.connect(closed, LocalPort::Any).unwrap();
 }
 
 #[test]

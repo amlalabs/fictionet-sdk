@@ -19,12 +19,13 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::{self, TcpOptions, TcpStatus};
+use fictionet_net::socket::{Endpoint, LocalEndpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
-use fictionet_net::{Error, Net, OwnedNet, TcpListener, TcpStream};
+use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream};
 
 use super::memory::net_tcp_only;
 
@@ -184,7 +185,7 @@ impl World {
     }
 
     /// smoltcp's `add` then `connect`: one call.
-    fn client(&mut self, port: u16) -> TcpStream {
+    fn client(&mut self, port: impl Into<LocalEndpoint>) -> TcpStream {
         let remote = Endpoint::new(SERVER, 80);
         self.a
             .connect_with(remote, port, TcpOptions::new().ack_delay(None))
@@ -369,7 +370,10 @@ fn a_server_listens_again_after_its_connection_closes() {
     w.a.tcp_mut(&c1).shutdown().unwrap();
     w.settle();
     let mut buf = [0u8; 16];
-    assert_eq!(w.b.tcp_mut(&server).recv(&mut buf), Err(Error::Finished));
+    assert_eq!(
+        w.b.tcp_mut(&server).recv(&mut buf),
+        Err(RecvError::Finished)
+    );
     w.b.tcp_mut(&server).shutdown().unwrap();
     w.settle();
     assert_eq!(w.sb_(&server).state, tcp::State::Closed);
@@ -396,8 +400,8 @@ fn two_ephemeral_clients_connect() {
     for _ in 0..2 {
         listeners.push(w.listener(80));
     }
-    let c1 = w.client(0);
-    let c2 = w.client(0);
+    let c1 = w.client(LocalPort::Any);
+    let c2 = w.client(LocalPort::Any);
     let p1 = w.ca(&c1).local.unwrap().port;
     let p2 = w.ca(&c2).local.unwrap().port;
     assert_ne!(p1, p2);
@@ -422,8 +426,8 @@ fn a_reset_from_the_peer_closes_the_socket() {
     assert!(!w.ca(&c).may_send);
     assert!(!w.ca(&c).may_recv);
     let mut buf = [0u8; 4];
-    assert_eq!(w.a.tcp_mut(&c).recv(&mut buf), Err(Error::Reset));
-    assert_eq!(w.a.tcp_mut(&c).send(b"x"), Err(Error::InvalidState));
+    assert_eq!(w.a.tcp_mut(&c).recv(&mut buf), Err(RecvError::Reset));
+    assert_eq!(w.a.tcp_mut(&c).send(b"x"), Err(SendError::InvalidState));
 }
 
 /// Data the peer sent before its FIN is all read, then `Finished`; the
@@ -445,14 +449,17 @@ fn data_then_fin_reads_then_finished_and_close_wait_sends() {
     let mut buf = [0u8; 8];
     assert_eq!(w.b.tcp_mut(&server).recv(&mut buf), Ok(3));
     assert!(!w.sb_(&server).may_recv);
-    assert_eq!(w.b.tcp_mut(&server).recv(&mut buf), Err(Error::Finished));
+    assert_eq!(
+        w.b.tcp_mut(&server).recv(&mut buf),
+        Err(RecvError::Finished)
+    );
     assert_eq!(w.b.tcp_mut(&server).send(b"bye"), Ok(3));
     w.b.tcp_mut(&server).shutdown().unwrap();
     assert!(!w.sb_(&server).may_send);
     w.settle();
     assert_eq!(w.a.tcp_mut(&c).recv(&mut buf), Ok(3));
     assert_eq!(&buf[..3], b"bye");
-    assert_eq!(w.a.tcp_mut(&c).recv(&mut buf), Err(Error::Finished));
+    assert_eq!(w.a.tcp_mut(&c).recv(&mut buf), Err(RecvError::Finished));
     assert_eq!(w.ca(&c).state, tcp::State::TimeWait);
     assert!(!w.ca(&c).is_open);
     assert!(!w.ca(&c).is_active);
@@ -502,7 +509,7 @@ fn a_removed_socket_s_connection_is_reset() {
     assert_eq!(w.sl(&server2).unwrap().state, tcp::State::Listen);
 }
 
-/// The ephemeral port `connect` takes for a local port of zero is one no
+/// The ephemeral port `connect` takes for `LocalPort::Any` is one no
 /// other connection to the same remote uses (RFC 6056 section 3.3.1,
 /// Algorithm 1: the port drawn is used only when `check_suitable_port`
 /// finds the four-tuple free). smoltcp's other order, `add` and the
@@ -511,14 +518,14 @@ fn a_removed_socket_s_connection_is_reset() {
 fn an_ephemeral_port_is_not_one_a_connection_to_the_remote_uses() {
     // The port a fresh interface draws first.
     let mut probe = World::new();
-    let first = probe.client(0);
+    let first = probe.client(LocalPort::Any);
     let drawn = probe.ca(&first).local.unwrap().port;
     // The same interface, with a connection already on that port.
     let mut w = World::new();
     let _l1 = w.listener(80);
     let _l2 = w.listener(80);
     let a = w.client(drawn);
-    let b = w.client(0);
+    let b = w.client(LocalPort::Any);
     w.settle();
     let pa = w.ca(&a).local.unwrap();
     let pb = w.ca(&b).local.unwrap();
@@ -537,7 +544,7 @@ fn a_dial_draws_past_a_port_with_a_cookie_to_that_socket() {
     let peer = Endpoint::new(Address::V4([10, 0, 0, 1]), 10002);
     // The first port this server draws.
     let mut w = World::with_server_cookie_key(key());
-    let dialed = w.b.connect(peer, 0).unwrap();
+    let dialed = w.b.connect(peer, LocalPort::Any).unwrap();
     let port = w.sb_(&dialed).local.unwrap().port;
 
     let mut w = World::with_server_cookie_key(key());
@@ -549,6 +556,6 @@ fn a_dial_draws_past_a_port_with_a_cookie_to_that_socket() {
     let now = Instant::from_millis(w.now);
     w.a.poll(now, &mut w.da);
     w.b.poll_ingress_single(now, &mut w.db);
-    let dialed = w.b.connect(peer, 0).unwrap();
+    let dialed = w.b.connect(peer, LocalPort::Any).unwrap();
     assert_ne!(w.sb_(&dialed).local.unwrap().port, port);
 }

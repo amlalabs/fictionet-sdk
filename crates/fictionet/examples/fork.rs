@@ -6,7 +6,7 @@
 //! ```
 
 use fictionet::net::phy::{Loopback, Medium};
-use fictionet::net::socket::Endpoint;
+use fictionet::net::socket::{Endpoint, LocalPort};
 use fictionet::net::time::Instant;
 use fictionet::net::wire::HardwareAddress;
 use fictionet::net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
@@ -46,7 +46,7 @@ fn main() -> Result<(), Error> {
 
     // A server asks its client a question.
     let mut listener = net.listen(80)?;
-    let client = net.connect(Endpoint::new(host, 80), 0)?;
+    let client = net.connect(Endpoint::new(host, 80), LocalPort::Any)?;
     run(&mut net, &mut wire, 0, &client)?;
     let server = net.accept(&mut listener)?.expect("the client connected");
     net.tcp_mut(&server).send(b"Red or blue?")?;

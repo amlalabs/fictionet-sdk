@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_interface_datagrams::IcmpMessage;
+use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp;
@@ -18,7 +19,7 @@ use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::socket::udp::{DfMode, SendRefusal, UdpError};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{HardwareAddress, Ipv4Address};
-use fictionet_net::{Error, Net, OwnedNet, TcpStream, UdpSocket};
+use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
 use super::memory::net_sized;
 
@@ -729,7 +730,7 @@ fn under_do_a_send_takes_what_the_path_takes() {
                 } else {
                     assert_eq!(
                         (taken, went),
-                        (Err(Error::TooLarge), vec![]),
+                        (Err(UdpSendError::TooLarge), vec![]),
                         "{len} does not"
                     );
                 }
@@ -783,7 +784,7 @@ fn under_do_a_commit_takes_what_the_path_takes_now() {
                     udp.send_to(&[7; 1400], to)
                 };
                 let case = format!("{local} set before {set_before} reserved {reserved}");
-                assert_eq!(taken, Err(Error::TooLarge), "{case}");
+                assert_eq!(taken, Err(UdpSendError::TooLarge), "{case}");
                 assert_eq!(host.send_queue(), 0, "{case}");
                 host.poll();
                 assert!(host.outbound.borrow().is_empty(), "{case}");

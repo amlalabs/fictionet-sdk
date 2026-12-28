@@ -6,8 +6,8 @@ use super::accept_wire::{ACK, FIN, Host, ISS, RST, SYN, Wire, peer};
 use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
 use fictionet_net::phy::Medium;
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::{State, TcpStatus};
+use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, TcpListener, TcpStream};
@@ -327,7 +327,9 @@ fn accept_reads_the_source_its_packets_leave_from() {
     net.udp_mut(&socket)
         .send_to(b"data", Endpoint::new(peer, 9))
         .unwrap();
-    let _stream = net.connect(Endpoint::new(peer, 80), 0).unwrap();
+    let _stream = net
+        .connect(Endpoint::new(peer, 80), LocalPort::Any)
+        .unwrap();
     net.poll(Instant::from_millis(1), &mut wire);
     let sources: Vec<&[u8]> = wire.tx.iter().map(|packet| &packet[12..16]).collect();
     assert_eq!(sources, [[10, 1, 0, 1]; 2], "the datagram and the SYN");
@@ -413,8 +415,8 @@ fn accept_reads_settings() {
 
         let group = Address::V4([224, 1, 1, 1]);
         assert!(!net.has_multicast_group(group));
-        assert!(net.join_multicast_group(group) && net.has_multicast_group(group));
+        assert!(net.join_multicast_group(group).is_ok() && net.has_multicast_group(group));
         assert!(!net.has_multicast_group(Address::V4([224, 1, 1, 2])));
-        assert!(net.leave_multicast_group(group) && !net.has_multicast_group(group));
+        assert!(net.leave_multicast_group(group).is_ok() && !net.has_multicast_group(group));
     }
 }

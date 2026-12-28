@@ -21,6 +21,7 @@
 // connection once it is handed over. The TCP layer's own tests
 // (`connection_setup.rs`) make them in SYN-RECEIVED.
 
+use fictionet_net::error::{BindError, RecvError};
 use fictionet_core::{Address, Cidr};
 use net::socket::Endpoint;
 use net::Route;
@@ -464,9 +465,9 @@ impl Stack for Host {
     fn tcp_recv(&mut self, socket: usize, buffer: &mut [u8]) -> Received {
         match &self.handles[socket] {
             Socket::Stream(s) => match self.net.tcp_mut(s).recv(buffer) {
-                Ok(0) | Err(Error::WouldBlock) => Received::Nothing,
+                Ok(0) | Err(RecvError::WouldBlock) => Received::Nothing,
                 Ok(n) => Received::Data(n),
-                Err(Error::Finished) => Received::Finished,
+                Err(RecvError::Finished) => Received::Finished,
                 Err(_) => Received::Invalid,
             },
             // A listener's row reads nothing before the handshake is done,
@@ -580,7 +581,7 @@ impl Stack for Host {
     fn udp_socket(&mut self, port: u16) -> usize {
         let socket = match self.net.bind_udp(port) {
             Ok(s) => Some(s),
-            Err(Error::Full) => panic!("the host's network has a free UDP row"),
+            Err(BindError::Full) => panic!("the host's network has a free UDP row"),
             Err(_) => None,
         };
         self.add(Socket::Udp(socket))
