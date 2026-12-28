@@ -227,7 +227,8 @@ def polls : ProgramCall → Bool
   | .poll .. | .pollEgress .. | .pollOne .. => true
   | _ => false
 
-/-- TCP has the time of the call after it: of every poll, and of a list of addresses that is taken. -/
+/-- TCP has the time of the call after it: of every poll, and of a list of addresses that is taken. That IP has heard of the
+addresses after such a list is said for a program of `net` (`told` and `held` in `NetProofs/Acceptance/NetworkCalls.lean`). -/
 def setsTcpClock : ProgramCall → Bool
   | .addresses _ answer => answer
   | call => polls call

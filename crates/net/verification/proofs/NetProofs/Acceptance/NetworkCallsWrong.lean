@@ -32,7 +32,7 @@ import StackProofs.Top.Glue.PollReturnsWake
 * `anyGroup`: `join_multicast_group` answers yes to an address that is no group.
 * `sameList`: `set_ip_addrs` answers Ok, and the list stays as it was.
 * `crowds`: `set_ip_addrs` answers Ok to five IPv4 addresses, and keeps the old list.
-* `late`: `set_ip_addrs` leaves what the link has for IP to the next poll.
+* `late`: `set_ip_addrs` takes the list and leaves the TCP sockets at the time they had.
 * `leavesRecord`: `set_ip_addrs` leaves a record of the link for IP.
 * `untold`: `learn_neighbour4` tells the link alone, and no socket that it may send.
 * `sleeps`: `learn_neighbour4` lets all that waited go, and `poll_at` then names no time, with a datagram still queued.
@@ -76,8 +76,8 @@ def sameList : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => o
 def late : NetworkCalls :=
   { nativeNetwork with
     setIpAddrs := fun p n cidrs => do
-      let (taken, core, sockets) ← iface.InterfaceOf.set_ip_addrs p.tcp p.udp n.iface.core cidrs n.sockets
-      ok (refusal .Address taken, { iface := { core }, sockets }) }
+      let (answer, next) ← nativeNetwork.setIpAddrs p n cidrs
+      ok (answer, { next with sockets.tcp.now := n.sockets.tcp.now }) }
 def crowds : NetworkCalls :=
   { nativeNetwork with
     setIpAddrs := fun p n cidrs => if 4 < cidrs.length then ok (.Ok (), n) else nativeNetwork.setIpAddrs p n cidrs }
@@ -405,49 +405,29 @@ theorem crowds_refuted : ¬ NetworkCallsMeet crowds := by
   simp only [crowds, ite_eq_left long] at refused
   cases (Prod.mk.inj (Library.ok_inj refused)).1
 
-/-- The clock of the TCP sockets shows that the interface was not asked to catch up. -/
+/-- Whatever time the TCP sockets had, a list that is taken gives them the interface's. -/
 theorem late_refuted : ¬ NetworkCallsMeet late := by
   intro meets
-  obtain ⟨iface0, ss, start, ⟨e⟩⟩ := some_exchange
-  obtain ⟨_, _, first⟩ := public_net_constructed_reached start
-  obtain ⟨_, reached, _⟩ := (e.setUp (.nil _)).tablesKept first (start.tablesKept first)
-  have at_ (now : U64) : now = e.iface1.stack.last_now := by
+  obtain ⟨iface0, ss, _, ⟨e⟩⟩ := some_exchange
+  have at_ (now : U64) : e.told.tcp.now = now := by
     let n : NetOf Lo := { iface := { core := iface0 }, sockets := { e.bound₂ with tcp := { e.bound₂.tcp with now } } }
+    have taken : iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp n.iface.core bareIpLoopbackCidrs n.sockets = _ :=
+      set_ip_addrs_other_clock e.setIpAddrs now
     have run := meets.2.1.setIpAddrs Lo n bareIpLoopbackCidrs
-    simp only [late] at run
-    rw [show iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp n.iface.core bareIpLoopbackCidrs n.sockets = _ from
-      set_ip_addrs_other_clock e.setIpAddrs now, Std.bind_ok, Std.bind_ok] at run
-    obtain ⟨⟨core, sockets⟩, ran, told⟩ := Library.bind_ok_inv run.symm
-    have same := (Prod.mk.inj (Result.ok_injective told)).2
-    rw [show iface.InterfaceOf.poll_maintenance Lo.tcp Lo.udp e.iface1 _ { e.told with tcp := { e.told.tcp with now } } =
-      iface.InterfaceOf.poll_maintenance Lo.tcp Lo.udp e.iface1 _ e.told by simp only [poll_maintenance_eq]; rfl] at ran
-    have clock := reached.poll_maintenance_sets_tcp_clock ran
-    have core_ : core = e.iface1 := congrArg (fun n : NetOf Lo => n.iface.core) same
-    have sockets_ : sockets = { e.told with tcp := { e.told.tcp with now } } := congrArg (fun n : NetOf Lo => n.sockets) same
-    rw [core_, sockets_] at clock
-    exact clock
-  cases (at_ 1#u64).trans (at_ 2#u64).symm
+    rw [taken, Std.bind_ok, show late.setIpAddrs Lo n bareIpLoopbackCidrs = _ from
+      congrArg (· >>= _) ((set_ip_addrs_eq n bareIpLoopbackCidrs).trans (congrArg (· >>= _) taken)), Std.bind_ok,
+      Std.bind_ok] at run
+    exact (congrArg (·.sockets.tcp.now) (Prod.mk.inj (Library.ok_inj run)).2).symm
+  cases (at_ 1#u64).symm.trans (at_ 2#u64)
 
 theorem leavesRecord_refuted : ¬ NetworkCallsMeet leavesRecord := by
   intro meets
   obtain ⟨iface0, ss, start, ⟨e⟩⟩ := some_exchange
-  obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   let n : NetOf Lo := { iface := { core := iface0 }, sockets := e.bound₂ }
-  obtain ⟨_, reached, _⟩ := (e.setUp (.nil _)).tablesKept first (start.tablesKept first)
-  obtain ⟨core, sockets, ran⟩ := reached.pollMaintenance_returns (fun reached => reached.routes_due_returns)
-    (addressesSet_owned _ _ _ _) ⟨0#i64⟩
-  have run : ∃ next : NetOf Lo, nativeNetwork.setIpAddrs Lo n bareIpLoopbackCidrs = ok (.Ok (), next) := by
-    refine ⟨{ iface := { core }, sockets }, (set_ip_addrs_eq n bareIpLoopbackCidrs).trans ?_⟩
-    rw [show iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp n.iface.core bareIpLoopbackCidrs n.sockets = _ from
-      e.setIpAddrs, Std.bind_ok]
-    simp only [↓reduceIte]
-    rw [show iface.InterfaceOf.poll_maintenance Lo.tcp Lo.udp e.iface1 ⟨0#i64⟩ e.told = _ from ran, Std.bind_ok]
-  obtain ⟨next, run⟩ := run
-  have none_ := meets.2.2.2.2.1.told Lo n _ bareIpLoopbackCidrs ⟨_, _, ⟨start⟩, ⟨e.bind (.nil _)⟩⟩ (by
-    change (nativeNetwork.setIpAddrs Lo n bareIpLoopbackCidrs >>= _) = _
-    rw [run]
-    exact Std.bind_ok _ _)
-  cases none_
+  have run : nativeNetwork.setIpAddrs Lo n bareIpLoopbackCidrs = _ :=
+    (set_ip_addrs_eq n bareIpLoopbackCidrs).trans (congrArg (· >>= _) e.setIpAddrs)
+  cases meets.2.2.2.2.1.told Lo n _ bareIpLoopbackCidrs ⟨_, _, ⟨start⟩, ⟨e.bind (.nil _)⟩⟩
+    ((congrArg (· >>= _) run).trans (Std.bind_ok _ _))
 
 theorem untold_refuted : ¬ NetworkCallsMeet untold := by
   intro meets
