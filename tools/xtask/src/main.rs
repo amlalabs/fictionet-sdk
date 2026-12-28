@@ -854,6 +854,11 @@ fn used_files(
 ///   axioms too. The first three of `Address` and `Cidr` in core and of
 ///   `Endpoint` in stack are left out for the same reason.
 ///
+/// `router` leaves out `room::borrowed`, whose calls borrow a borrow to change:
+/// Aeneas has no form for it. It also leaves out
+/// `rules::function`, a function as a rule, which gives back what it was given
+/// to change.
+///
 /// The bodies of the exported macro `net_storage!` expand in a caller's
 /// crate, so no translation of net has them.
 fn left_out(name: &str) -> Vec<String> {
@@ -866,6 +871,10 @@ fn left_out(name: &str) -> Vec<String> {
     if name == "codec" {
         items.push(format!("{krate}::view::text"));
         items.push(format!("{krate}::ascii::trim_ows_str"));
+    }
+    if name == "router" {
+        items.push(format!("{krate}::room::borrowed"));
+        items.push(format!("{krate}::rules::function"));
     }
     let compared = match name {
         "core" => "fictionet_core::addresses",

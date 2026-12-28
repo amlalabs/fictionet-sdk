@@ -589,10 +589,35 @@ input_file layerUdpAcceptancePins where
 @[default_target] lean_lib FictionetNet where
   srcDir := "crates/net/verification/generated"
 
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetNetCounted where
+  srcDir := "crates/net/verification/counted"
+
 @[default_target] lean_lib net where
   srcDir := "crates/net/verification/proofs"
   roots := #[`NetProofs]
   globs := #[.submodules `NetProofs]
+  plugins := #[`@fictionet/lintPlugin]
+
+/-! ## `crates/router/` -/
+
+@[default_target] lean_lib FictionetRouter where
+  srcDir := "crates/router/verification/generated"
+
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetRouterCounted where
+  srcDir := "crates/router/verification/counted"
+
+@[default_target] lean_lib routerAcceptance where
+  srcDir := "crates/router/verification"
+  roots := #[`RouterAcceptance]
+  globs := #[.andSubmodules `RouterAcceptance]
+  plugins := #[`@fictionet/lintPlugin]
+
+@[default_target] lean_lib routerProofs where
+  srcDir := "crates/router/verification"
+  roots := #[`RouterProofs]
+  globs := #[.submodules `RouterProofs]
   plugins := #[`@fictionet/lintPlugin]
 
 /-! ## `crates/protocols/` -/

@@ -1,0 +1,21 @@
+# The entrances whose counted twins `cargo xtask counted` writes, one full Lean name a line.
+fictionet_router.router.Router.Insts.Fictionet_stackDeviceDevice.receive
+fictionet_router.router.Router.Insts.Fictionet_stackDeviceDevice.release
+fictionet_router.router.Router.Insts.Fictionet_stackDeviceDevice.send
+fictionet_router.router.Router.Insts.Fictionet_stackDeviceDevice.transmit
+fictionet_router.router.Router.counts
+fictionet_router.router.Router.new
+fictionet_router.router.Router.poll
+fictionet_router.router.Router.poll_at
+fictionet_router.router.Router.set_ip_addrs
+fictionet_router.router.Router.set_port
+fictionet_router.router.Router.set_routes
+fictionet_router.router.Router.set_rule
+fictionet_router.interface.Port.new
+fictionet_router.router.Router.device_mut
+fictionet_router.host.Router.addresses
+fictionet_router.view.Packet.source
+fictionet_router.view.Packet.destination
+fictionet_router.view.Packet.protocol
+fictionet_router.view.Packet.flow
+fictionet_router.view.Packet.set_flow
