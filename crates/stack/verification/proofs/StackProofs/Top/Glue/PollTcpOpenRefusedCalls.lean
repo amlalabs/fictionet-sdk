@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {stack : Stack R MB}
+variable {R MB : Usize}
 
 theorem TcpUnopened.numbers {asks : TcpHostCall → Prop} {slot : Usize} {aborts : Prop}
     {c : TcpSettleCall × TcpSettleAnswer} (unopened : TcpUnopened asks slot aborts c) {opens : Usize → Prop} : NumbersWithin opens c.1 c.2 := by
@@ -84,10 +84,10 @@ theorem public_tcp_listen_err_calls {endpoint : sockets.ListenEndpoint} {error}
       ⟨fun c mem => ⟨_, row, (unopened c mem).mono (fun _ is => by rw [is]; rfl) False.elim⟩,
         fun c mem => ⟨_, row, (again c mem).mono (fun _ is => by rw [is]; rfl) (⟨_, _, _, _, first, ·⟩)⟩⟩⟩
 
-theorem public_tcp_connect_err_calls {cx cx' : iface.context.Context} {remote : sockets.Endpoint}
+theorem public_tcp_connect_err_calls {i i' : iface.InterfaceOf R MB} {remote : sockets.Endpoint}
     {endpoint : sockets.ListenEndpoint} {error}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts handle cx stack remote endpoint = ok (.Err error, ts', cx'))
-    (named : tcpConnectCalls tcp ts handle cx stack remote endpoint = ok calls) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp ts handle i remote endpoint = ok (.Err error, ts', i'))
+    (named : tcpConnectCalls tcp ts handle i.cx i.stack remote endpoint = ok calls) :
     ∃ es es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es ∧
       TcpTableAfter tcp ts es calls ts' es' ∧
       ∀ c ∈ calls, ∃ slot, sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok slot) ∧

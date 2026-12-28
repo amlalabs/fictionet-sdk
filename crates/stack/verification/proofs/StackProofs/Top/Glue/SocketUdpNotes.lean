@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.SocketIcmp
-import StackProofs.Top.Glue.TransportReportDrain
 import FictionetStack.Groups.sockets_udp_UdpSockets_rows
 import FictionetStack.Groups.sockets_udp_error_of
 import FictionetStack.Groups.sockets_udp_UdpSockets_unsent_error

@@ -11,7 +11,7 @@ namespace StackGlue.Poll
 theorem PublicCall.hasGroup6_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {group : U128} {answer : Bool}
-      (ran : Stack.has_group6 before.ifaceState.stack group = ok answer) :
+      (ran : iface.settings.InterfaceOf.has_group6 before.ifaceState group = ok answer) :
     (PublicCall.hasGroup6 (p := p) (before := before) group answer ran : PublicCall p before before).StepsSaw model
       := .quiet rfl reached
 

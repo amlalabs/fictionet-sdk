@@ -20,7 +20,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {stack : Stack R MB}
+variable {R MB : Usize}
 
 local notation "HostCalls" => List (TcpSettleCall × TcpSettleAnswer)
 
@@ -153,10 +153,10 @@ theorem tcp_listen_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle
       (before c mem).imp_right (.imp_left fun ⟨error, is⟩ => ⟨_, error, rfl, is⟩))
       later (gave e here) read' (wrote e here) inUse rfl
 
-theorem tcp_connect_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle.tag ≠ 0#u64) {cx cx'}
+theorem tcp_connect_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle.tag ≠ 0#u64) {i i' : iface.InterfaceOf R MB}
     {remote endpoint answer}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp one handle cx stack remote endpoint = ok (answer, two, cx'))
-    (named : tcpConnectCalls tcp one handle cx stack remote endpoint = ok calls) : SetsKept tcp calls two := by
+    (run : sockets.tcp_calls.TcpSockets.connect tcp one handle i remote endpoint = ok (answer, two, i'))
+    (named : tcpConnectCalls tcp one handle i.cx i.stack remote endpoint = ok calls) : SetsKept tcp calls two := by
   cases answer with
   | Err _ =>
     refine SetsNothing.kept (fun made named c mem nm setting data => ?_) named

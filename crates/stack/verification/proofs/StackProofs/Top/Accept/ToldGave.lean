@@ -88,7 +88,7 @@ private theorem toldGave_tcp {calls : List UserCall} (known : AcceptKnown g step
   · obtain ⟨around, _, rfl⟩ := tells
     exact .inl ⟨toldGave_same (fun c mem => (around c mem).quiet) rfl rfl rfl, rfl⟩
   -- connect
-  · obtain ⟨has, call, nm, _, _, opens, _, _, rfl, _⟩ := tells
+  · obtain ⟨has, call, nm, _, _, opens, _, _, _, rfl, _⟩ := tells
     exact .inl ⟨.opened _ call nm opens rfl rfl has fun _ has => has, rfl⟩
   · obtain ⟨around, rfl, _⟩ := tells
     exact .inl ⟨toldGave_same (fun c mem => (around c mem).quiet) rfl rfl rfl, rfl⟩

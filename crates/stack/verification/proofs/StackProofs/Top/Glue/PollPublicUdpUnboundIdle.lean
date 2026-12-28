@@ -92,9 +92,9 @@ theorem UdpUnboundIdle.bound (idle : UdpUnboundIdle udp before) {slot : Usize} {
     exact (bound free).elim
 
 theorem UdpUnboundIdle.sendSlice (idle : UdpUnboundIdle udp before) (storage : UdpStorageLaws (memOf udp))
-    (entriesLaw : EntriesLaw udp) {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {data : Slice U8}
+    (entriesLaw : EntriesLaw udp) {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS} {data : Slice U8}
     {to_ : sockets.udp.UdpTo} {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after))
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp before i handle data to_ = ok (answer, after))
     (bound : answer = .Ok () → UdpHandleBound udp before handle) : UdpUnboundIdle udp after := by
   cases udpSockets_send_slice_gives_up storage entriesLaw ran with
   | invalidHandle _ same => rw [same]; exact idle

@@ -1,6 +1,6 @@
+import StackProofs.Top.Driven.States
 import StackProofs.Top.Driven.IfaceChain
 import StackProofs.Effect.Stack.LowerWake
-import FictionetStack.Groups.upper_Transports
 
 /-! # Wake of the hand-written stack and the four-layer join -/
 
@@ -20,7 +20,7 @@ exactly the deadline of the four-layer joined state. -/
 theorem wake_of_layers_eq
     (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
     (udp : fictionet_layer_udp.memory.Memory X U P D A)
-    (s : Stack R MB) (u : upper.Transports T X B G C O U P D A)
+    (s : Stack R MB) (u : StackDriven.Transports T X B G C O U P D A)
     (holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) :
     (do

@@ -82,7 +82,8 @@ theorem refusedRight {s : Settings} {before after : p.State} {m : PublicModel p}
     simp only [shownBy, ProgramCall.reassemblyTimeout.injEq, ProgramCall.hardware.injEq, reduceCtorEq] at said
   · rename_i ran
     obtain ⟨rfl, rfl⟩ := said
-    rcases StackEffect.set_reassembly_timeout_cases ran with ⟨no, -⟩ | ⟨-, refused, -⟩
+    obtain ⟨_, took, -⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
+    rcases StackEffect.set_reassembly_timeout_cases took with ⟨no, -⟩ | ⟨-, refused, -⟩
     · cases no
     · exact refused_timeout_zero refused
   · rename_i ran

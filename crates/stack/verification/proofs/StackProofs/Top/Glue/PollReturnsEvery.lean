@@ -47,7 +47,6 @@ def PublicAsk.movesFrames : PublicAsk p → Bool
 
 /-- What a call that moves no frame asks of its caller. -/
 def PublicAsk.Needs (before : p.State) : PublicAsk p → Prop
-  | .drawPort => PortsLeft before.ifaceState.cx
   | .connect _ _ _ endpoint => endpoint.port = 0#u16 → PortsLeft before.ifaceState.cx
   | .syncSockets | .setIpAddrs _ | .setAnyIp _ | .pollMaintenance _ | .bindUdp .. => AddressesSet p
   | _ => True
@@ -71,7 +70,6 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | poll | pollIngressSingle | pollEgress => cases still
   | pollMaintenance timestamp => exact reached.pollMaintenance_returns (fun reached => reached.routes_due_returns) needs timestamp
   | syncSockets => exact reached.syncSockets_returns needs
-  | drawPort => exact PublicAsk.drawPort_returns needs
   | connect handle minted remote endpoint => exact reached.connect_returns handle minted remote endpoint needs
   | learnNeighbour4 address link => exact PublicAsk.learnNeighbour4_returns reached kept.link address link
   | addTcp => exact reached.addTcp_returns kept.tcp.ready.entries
@@ -91,8 +89,6 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | setReassemblyTimeout => exact PublicAsk.setReassemblyTimeout_returns _
   | setHardwareAddr => exact PublicAsk.setHardwareAddr_returns _
   | sourceFor => exact reached.sourceFor_returns _
-  | directedBroadcast => exact PublicAsk.directedBroadcast_returns _
-  | deviceIpMtu => exact PublicAsk.deviceIpMtu_returns
   | readNow => exact PublicAsk.readNow_returns
   | readAddressing => exact PublicAsk.readAddressing_returns
   | readIpAddrs => exact PublicAsk.readIpAddrs_returns

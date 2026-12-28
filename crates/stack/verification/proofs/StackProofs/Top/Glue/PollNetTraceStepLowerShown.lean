@@ -38,13 +38,13 @@ def PublicCall.LowerShown {before after : p.State} (call : PublicCall p before a
   | .setAnyIp on _ _ _ => PublicObservation.linkSteps seen = [] ∧
       PublicObservation.ipSteps seen = [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))]
   | .joinGroup4 group answer next _ => PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen =
-      [.evolved (.setting (.group (groupCallOf (.join4 group) before.ifaceState.stack next answer)))]
+      [.evolved (.setting (.group (groupCallOf (.join4 group) before.ifaceState.stack next.stack answer)))]
   | .joinGroup6 group answer next _ => PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen =
-      [.evolved (.setting (.group (groupCallOf (.join6 group) before.ifaceState.stack next answer)))]
+      [.evolved (.setting (.group (groupCallOf (.join6 group) before.ifaceState.stack next.stack answer)))]
   | .leaveGroup4 group answer next _ => PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen =
-      [.evolved (.setting (.group (groupCallOf (.leave4 group) before.ifaceState.stack next answer)))]
+      [.evolved (.setting (.group (groupCallOf (.leave4 group) before.ifaceState.stack next.stack answer)))]
   | .leaveGroup6 group answer next _ => PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen =
-      [.evolved (.setting (.group (groupCallOf (.leave6 group) before.ifaceState.stack next answer)))]
+      [.evolved (.setting (.group (groupCallOf (.leave6 group) before.ifaceState.stack next.stack answer)))]
   | .setReassemblyTimeout timeout answer _ _ => PublicObservation.linkSteps seen = [] ∧
       PublicObservation.ipSteps seen = [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
   | .setHardwareAddr address answer _ _ => PublicObservation.ipSteps seen = [] ∧
@@ -53,7 +53,7 @@ def PublicCall.LowerShown {before after : p.State} (call : PublicCall p before a
           address = some station ∧ answer = true ∧
           PublicObservation.linkSteps seen = [setAddressEv station (station_individual valid)])
   | .learnNeighbour4 address link next _ _ => PublicObservation.ipSteps seen = [] ∧
-      LearnShownWithForget before.ifaceState.stack.link.medium before.ifaceState.stack next address link
+      LearnShownWithForget before.ifaceState.stack.link.medium before.ifaceState.stack next.stack address link
         (PublicObservation.linkSteps seen)
   | _ => PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = []
 

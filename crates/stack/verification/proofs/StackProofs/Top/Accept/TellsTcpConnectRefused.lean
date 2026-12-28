@@ -33,13 +33,13 @@ theorem endsTaken_of_elsewhere {r : Records} {set : p.TcpTable} {place : Usize} 
   cases remote.address <;> exact ⟨rfl, rfl⟩
 
 theorem tellsCall_connect_refused {minted : handle.tag ≠ 0#u64} {remote : sockets.Endpoint}
-    {from_ : sockets.ListenEndpoint} {next : p.TcpTable} {cx : iface.context.Context} {place : Usize}
+    {from_ : sockets.ListenEndpoint} {next : p.TcpTable} {cx : p.Iface} {place : Usize}
     {state : sockets.tcp.State} {source : addresses.Address} {drawn : Bool} {e : sockets.tcp.ConnectError}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
     (read : sockets.tcp.TcpSockets.state_at p.tcp before.sockets.tcp place = ok state)
     (opens : StackEffect.tcpConnectFrom state = true)
     (chosen : sockets.tcp_calls.active_ends before.ifaceState.cx before.ifaceState.stack remote from_ = ok (.Ok (source, drawn)))
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx before.ifaceState.stack remote from_ =
+    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
       ok (.Err e, next, cx)) :
     TellsCall codeOffsets s (PublicCall.connect (p := p) (before := before) handle minted remote from_ _ next cx ran) := by
   have calls_ mtu device := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := mtu) (opens := fun _ => True)

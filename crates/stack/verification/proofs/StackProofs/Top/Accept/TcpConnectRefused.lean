@@ -19,7 +19,7 @@ variable {R MB : Usize} {stack : Stack R MB}
 open StackGlue.Poll
 open TcpLayerTopJoin (LayerEvSettle)
 
-variable {cx cx' : iface.context.Context} {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
+variable {cx : iface.context.Context} {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
   {source : addresses.Address} {drawn : Bool} {mtu : U32}
 
 /-- The last test of `active_ends` let these ends pass. -/
@@ -50,17 +50,18 @@ theorem mayConnect_of_active_ends (device : cx.device_ip_mtu = mtu)
 variable {p : PublicProfile} {ts next : p.TcpTable} {config : fictionet_layer_tcp.memory.Config}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {log : List TcpLayerTopJoin.TcpSettleEv}
   {events : List LayerEvSettle} {handle : sockets.TcpHandle} {nm : fictionet_interface_streams.tcp.TcpName}
+  {i i' : iface.InterfaceOf p.R p.MB}
   {given : U64} {state : fictionet_layer_tcp.conn.State} {seen : sockets.tcp.State} {e : sockets.tcp.ConnectError}
 
 local notation "TcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
-theorem tcp_connect_refused (device : cx.device_ip_mtu = mtu)
+theorem tcp_connect_refused (device : i.cx.device_ip_mtu = mtu)
     (rel : TcpTop.TcpRel TcpMem p.storage.tcpLayer config key cookieKey mtu (tcpAtMtu ts.host mtu) log events)
     (row : sockets.tcp.TcpSockets.row_of p.tcp ts handle = ok (.Ok nm.row))
     (stands : TcpTop.RowStands TcpMem ts.host given nm state)
     (read : sockets.tcp.TcpSockets.state_at p.tcp ts nm.row = ok seen) (opens : StackEffect.tcpConnectFrom seen = true)
-    (chosen : sockets.tcp_calls.active_ends cx stack remote from_ = ok (.Ok (source, drawn)))
-    (run : sockets.tcp_calls.TcpSockets.connect p.tcp ts handle cx stack remote from_ = ok (.Err e, next, cx')) :
+    (chosen : sockets.tcp_calls.active_ends i.cx i.stack remote from_ = ok (.Ok (source, drawn)))
+    (run : sockets.tcp_calls.TcpSockets.connect p.tcp ts handle i remote from_ = ok (.Err e, next, i')) :
     e = .InvalidState ∧ drawn = decide (from_.port = 0#u16) ∧
       ((∃ net, fictionet_layer_tcp.network_of source remote.address = ok (some net) ∧
         ∀ port : U16, (if drawn then Ephemeral port else port = from_.port) →
@@ -74,15 +75,15 @@ theorem tcp_connect_refused (device : cx.device_ip_mtu = mtu)
     cases Library.ok_inj (read'.symm.trans read)
     cases past.symm.trans opens
   | ends _ _ _ none_ => cases Library.ok_inj (none_.symm.trans chosen)
-  | @asked _ _ _ _ _ port mid host opened _ _ _ row' read' _ chosen' port_ aborted wide open_ ended =>
+  | @asked _ _ _ _ context port mid host opened _ _ _ row' read' _ chosen' port_ aborted wide open_ ended =>
     cases Library.ok_inj (row'.symm.trans row)
     cases Library.ok_inj (read'.symm.trans read)
     cases Library.ok_inj (chosen'.symm.trans chosen)
     cases Library.ok_inj wide
     obtain ⟨net, may⟩ := mayConnect_of_active_ends device chosen
-    have set : cx'.device_ip_mtu = mtu := (tcp_connect_keeps_device_mtu run).trans device
+    have set : context.device_ip_mtu = mtu := (tcp_connect_keeps_device_mtu run).trans device
     have asks : Asks p.storage.tcpLayer config key cookieKey mtu given nm
-        { mid with host := { mid.host with device_mtu := cx'.device_ip_mtu } } := by
+        { mid with host := { mid.host with device_mtu := context.device_ip_mtu } } := by
       obtain ⟨_, held, slot, -, -, is⟩ := id stands
       obtain rfl := Library.ok_inj (read.symm.trans (tcp_state_at slot.choose_spec.2.2))
       rw [is] at aborted opens

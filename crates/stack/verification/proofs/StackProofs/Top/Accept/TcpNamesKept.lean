@@ -67,7 +67,7 @@ theorem PublicReached.name_kept (reached : PublicReached p before m) (call : Pub
       obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
       · exact .refl _
       · exact moved (sync_sockets_polled syncs)
-    | learnNeighbour4 _ _ _ _ ran => exact moved (unblocked_polled (stack_learn_neighbour4_told ran).2)
+    | learnNeighbour4 _ _ _ _ ran => exact moved (unblocked_polled (interface_learn_neighbour4_told ran))
     | addTcp _ _ ran => exact made (public_tcp_add_calls ran).ran
     | removeTcp _ _ _ _ ran => exact made (public_tcp_remove_ran rows ran)
     | releaseTcp _ _ _ _ ran => exact made (public_tcp_release_ran rows ran)

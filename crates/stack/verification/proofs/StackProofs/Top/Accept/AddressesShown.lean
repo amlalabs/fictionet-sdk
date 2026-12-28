@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetStartInterface
 import IpLayer.Top.Given.Lists
 import IpLayer.Top.Given.Split
 import StackProofs.Acceptance.WholeStack
@@ -97,7 +98,6 @@ theorem _root_.StackGlue.Poll.PublicCall.addresses_after {before after : p.State
     · exact fun _ => rfl
     · cases Library.ok_inj (held.asGiven.symm.trans split)
       exact fun _ => rfl
-  | connect | drawPort => exact fun _ => congrArg (heldBy ·.addressing _) kept
   | _ => exact fun _ => congrArg (heldBy ·.addressing _) kept
 
 /-- What a step shows of the addresses is what the interface holds after the call. -/

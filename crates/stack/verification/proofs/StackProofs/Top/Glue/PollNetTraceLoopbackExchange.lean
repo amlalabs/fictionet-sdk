@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
 import StackProofs.Effect.SocketSetMut
 import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceLoopbackDevice
@@ -40,9 +41,9 @@ private theorem bind_run {s s' : AppBorrowSockets} {h : sockets.UdpHandle} {port
   exact ⟨next, run, rfl⟩
 
 private theorem send_run {s s' : AppBorrowSockets} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {answer : core.result.Result Unit sockets.udp.UdpSendError} {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (ran : borrowedUdpSend s st h data to_ = ok (answer, s')) :
-    ∃ next, sockets.udp_calls.UdpSockets.send_slice LoopbackNet.udp s.udp st h data to_ = ok (answer, next) ∧
+    {answer : core.result.Result Unit sockets.udp.UdpSendError} {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (ran : borrowedUdpSend s i h data to_ = ok (answer, s')) :
+    ∃ next, sockets.udp_calls.UdpSockets.send_slice LoopbackNet.udp s.udp i h data to_ = ok (answer, next) ∧
       s' = { s with udp := next } := by
   unfold borrowedUdpSend at ran
   rw [StackEffect.socket_set_udp_mut_eq, Std.bind_ok] at ran
@@ -88,7 +89,7 @@ structure LoopbackExchange (portA portB : U16) (data out : Slice U8) (iface0 : L
   bindB : iface.InterfaceOf.bind_udp LoopbackNet.tcp LoopbackNet.udp iface0 bound₁ handleB ⟨none, portB⟩ = ok (.Ok (), bound₂)
   setIpAddrs : iface.InterfaceOf.set_ip_addrs LoopbackNet.tcp LoopbackNet.udp iface0 bareIpLoopbackCidrs bound₂ =
     ok (true, iface1, told)
-  send : sockets.udp_calls.UdpSockets.send_slice LoopbackNet.udp told.udp iface1.stack handleA data
+  send : sockets.udp_calls.UdpSockets.send_slice LoopbackNet.udp told.udp iface1 handleA data
     ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)
   /-- Before a poll neither socket has anything to read. -/
   earlyA : sockets.udp_calls.UdpSockets.recv_slice LoopbackNet.udp queued handleA out =
@@ -188,7 +189,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
   have unaddressed := bare_ip_loopback_unaddressed cfg.ifaceNew
   obtain ⟨u₃, bindA, rfl⟩ := bind_run pair.bindA
   obtain ⟨u₄, bindB, rfl⟩ := bind_run pair.bindB
-  obtain ⟨u₅, sent, rfl⟩ := send_run (send _ _ iface1.stack addresses picked (loopback_send_fits cfg.sizesEq fits))
+  obtain ⟨u₅, sent, rfl⟩ := send_run (send _ _ iface1 addresses picked (loopback_send_fits cfg.sizesEq fits))
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   refine ⟨iface0, ss,
     { address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := stamp, fresh := iface0
@@ -196,7 +197,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
       tcpKey, cookieKey := none, tcpFresh := tcpHost, tcpHost, tcpEntries := Slice.new _, udpCfg := concreteUdpCfg
       udpHost := coldBorrowedUdpHost udpKey, udpArenas := coldBorrowedUdpArenas, udp := udpState
       udpEntries := concreteUdpEntries, caps := concreteCapacities, ifaceNew := cfg.ifaceNew
-      limited := StackEffect.set_receive_limit_kept _, iface := rfl
+      limited := interface_set_receive_limit _ _
       tcpNew := start.tcpNew, installed := rfl, udpNew := start.udpNew, socketsNew := start.sockNew },
     { iface1, iface2, iface3, added₁ := s₁, added₂ := s₂, told, emitted := s₆, delivered := s₇
       bound₁ := { s₂ with udp := sized u₃ iface0.stack.sizes }, bound₂ := { s₂ with udp := sized u₄ iface0.stack.sizes }

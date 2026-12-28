@@ -1,3 +1,4 @@
+import StackProofs.Effect.InterfaceSettings
 import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
@@ -54,32 +55,33 @@ private theorem follows_link (model : PublicModel p) (target : U64) (events : Li
 sockets are told that they may send, as after an ARP packet Link took. -/
 theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {address : U32} {link : Std.Array U8 6#usize} {next : Stack p.R p.MB} {told : p.Sockets}
-      (ran : Stack.learn_neighbour4 (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
-        before.ifaceState.stack before.sockets address link = ok (next, told)) :
-    let call : PublicCall p before ((before.withStack next).withSockets told) :=
+    {address : U32} {link : Std.Array U8 6#usize} {next : p.Iface} {told : p.Sockets}
+      (ran : iface.settings.InterfaceOf.learn_neighbour4 p.tcp p.udp
+        before.ifaceState before.sockets address link = ok (next, told)) :
+    let call : PublicCall p before ((before.withIface next).withSockets told) :=
       .learnNeighbour4 address link next told ran
     ∃ target nextModel seen,
       model.base.linkClock.Stage (unlimitedStack before.ifaceState.stack).link target model.linkLog model.linkEvents ∧
       call.Saw model nextModel seen ∧ call.Valid p model nextModel seen ∧
-      PublicReached p ((before.withStack next).withSockets told) nextModel ∧
+      PublicReached p ((before.withIface next).withSockets told) nextModel ∧
       (model.base.medium = .Ethernet →
         LinkArpTableHeld model.base.linkCfg { (unlimitedStack before.ifaceState.stack).link with now := target }
           model.linkLog →
         LinkArpTableHeld model.base.linkCfg
-          { (unlimitedStack next).link with now := nextModel.linkTarget } nextModel.linkLog) ∧
+          { (unlimitedStack next.stack).link with now := nextModel.linkTarget } nextModel.linkLog) ∧
       (model.base.medium = .Ethernet →
         LinkArpRequestsRecorded model.base.linkCfg { (unlimitedStack before.ifaceState.stack).link with now := target }
           model.linkLog →
         LinkArpRequestsRecorded model.base.linkCfg
-          { (unlimitedStack next).link with now := nextModel.linkTarget } nextModel.linkLog) := by
-  have called := StackStep.keeps_linkCalled (.learn ran) reached.lower.called
+          { (unlimitedStack next.stack).link with now := nextModel.linkTarget } nextModel.linkLog) := by
+  obtain ⟨next, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
+  have called := StackStep.keeps_linkCalled (.learn took) reached.lower.called
   have lower := reached.lower.lower
   have ready := reached.lower.ready
   have whole := callNow_eq_of_le_max_instant_ms reached.lower.maxTime
-  have wide := stack_learn_neighbour4_unlimited ran
-  have frame := stack_learn_neighbour4_frame ran
-  obtain ⟨toldIp, heard⟩ := stack_learn_neighbour4_told ran
+  have wide := stack_learn_neighbour4_unlimited took
+  have frame := stack_learn_neighbour4_frame took
+  obtain ⟨toldIp, heard⟩ := stack_learn_neighbour4_told took
   obtain ⟨target, early, stage, ip, clock⟩ : ∃ target, target.val ≤ before.ifaceState.stack.last_now.val ∧
       model.base.linkClock.Stage (unlimitedStack before.ifaceState.stack).link target model.linkLog model.linkEvents ∧
       IpNativeUnifiedRel model.base.ipCfg [] [] [] publicInitialSix model.base.ipStart
@@ -152,8 +154,8 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
     have aged := udpSocketUnblocked_aged p.storage.udpLayer heard
     have table := aged.steady.occupied reached.udp.carrier.table p.storage.udpLayer.rows
     have rooms := reached.udp.rooms.aged p.storage.udpEntries aged
-    have due := stack_learn_neighbour4_due ran
-    clear heard ran wide shown
+    have due := stack_learn_neighbour4_due took
+    clear heard took wide shown
     subst same
     generalize next.link.neighbours = rows, next.link.neighbours_used = used,
       next.link.neighbour_hint = hint, next.link.arp_due = arpDue, next.link_due = linkDue at frame due
@@ -189,11 +191,11 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
 /-- The public teaching call has the settings step named by its actual Link log. -/
 theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {address : U32} {link : Std.Array U8 6#usize} {next : Stack p.R p.MB} {told : p.Sockets}
-    (ran : Stack.learn_neighbour4 (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
-      before.ifaceState.stack before.sockets address link = ok (next, told)) :
+    {address : U32} {link : Std.Array U8 6#usize} {next : p.Iface} {told : p.Sockets}
+    (ran : iface.settings.InterfaceOf.learn_neighbour4 p.tcp p.udp
+      before.ifaceState before.sockets address link = ok (next, told)) :
     (PublicCall.learnNeighbour4 (p := p) (before := before) address link next told ran : PublicCall p before
-      ((before.withStack next).withSockets told)).StepsSaw model := by
+      ((before.withIface next).withSockets told)).StepsSaw model := by
   obtain ⟨_, nextModel, seen, _, saw, valid, reached, _, _⟩ :=
     PublicCall.learnNeighbour4_steps_with_arp_table reached ran
   exact ⟨nextModel, seen, saw, valid, reached⟩

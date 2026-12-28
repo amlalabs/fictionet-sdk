@@ -78,14 +78,7 @@ theorem settledOf_after_non_poll {o : Offsets} {s : Settings} {before after : p.
       have onIface : onInterface step.call = true := by rw [said]; rfl
       simpa [Program.after, said, shownBy, kept onIface] using last
     exact beforeSettled polled h
-  | drawPort _ _ _ =>
-    intro polled last
-    have h : g.settledAt = some polled := by
-      have onIface : onInterface step.call = true := by rw [said]; rfl
-      simpa [Program.after, said, shownBy, kept onIface] using last
-    obtain ⟨at_, wakes⟩ := beforeSettled polled h
-    exact ⟨at_, fun wake selected => wakes wake ⟨selected.layers⟩⟩
-  | sourceFor | directedBroadcast | deviceIpMtu | readNow | readAddressing | readIpAddrs
+  | sourceFor | readNow | readAddressing | readIpAddrs
   | readRoutes | readHardwareAddr | readMedium | readReceiveLimit | readReassemblyTimeout
   | readAnyIp | hasGroup4 | hasGroup6 | udpMaxSizes | tcpOptions | tcpStatus | udpOptions
   | udpStatus =>

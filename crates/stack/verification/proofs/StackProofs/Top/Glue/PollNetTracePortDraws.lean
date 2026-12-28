@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Effect.Iface.New
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollNativeGivenSetters
@@ -23,10 +24,10 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {before after : p.State}
 
-/-- One for a call that may draw a port: a connect, or the draw itself. -/
+/-- One for a call that may draw a port: a connect. -/
 def PublicCall.portDraws (call : PublicCall p before after) : Nat :=
   match call with
-  | .connect .. | .drawPort .. => 1
+  | .connect .. => 1
   | _ => 0
 
 /-- How many calls of a trace may draw a port. -/
@@ -76,12 +77,9 @@ private theorem PublicCall.drawn (call : PublicCall p before after) {draws : Nat
       Drawn after.ifaceState.cx.ports (draws + 0) := by rw [same]; exact drawn
   cases call with
   | connect _ _ _ _ _ _ _ ran =>
-    rcases tcp_connect_context ran with rfl | ⟨_, drew⟩
-    · exact drawn.more
+    rcases StackEffect.tcpSockets_connect_context ran with same | ⟨_, drew⟩
+    · exact same ▸ drawn.more
     · exact drawn.draw drew
-  | drawPort _ _ ran => exact drawn.draw ran
-  | poll | pollIngressSingle | pollEgress | pollMaintenance | pollAt | pollDelay | setAnyIp =>
-    exact left (congrArg (·.ports) kept)
   | setRoutes _ _ _ ran => exact left (set_routes_frame ran).2.2.2
   | setIpAddrs _ answer _ _ ran =>
     refine left ?_
@@ -89,7 +87,7 @@ private theorem PublicCall.drawn (call : PublicCall p before after) {draws : Nat
     · rfl
     · rfl
     · exact Eq.trans (by cases answer <;> rfl) (configure_ports configured)
-  | _ => exact left rfl
+  | _ => exact left (congrArg (·.ports) kept)
 
 private theorem PublicTrace.drawn (calls : PublicTrace p before after) :
     ∀ {draws : Nat}, Drawn before.ifaceState.cx.ports draws →

@@ -57,7 +57,7 @@ theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.Stat
     · exact idle
     · exact aged (public_sync_udp_aged storage syncs)
   | pollMaintenance _ _ _ ran => exact aged (public_poll_maintenance_udp_aged storage entries ran)
-  | learnNeighbour4 _ _ _ _ ran => exact aged (udpSocketUnblocked_aged storage (stack_learn_neighbour4_told ran).2)
+  | learnNeighbour4 _ _ _ _ ran => exact aged (udpSocketUnblocked_aged storage (interface_learn_neighbour4_told ran))
   | addTcp _ _ ran => exact same (congrArg (·.udp) (tcp_add_only ran))
   | removeTcp _ _ _ _ ran => exact same (congrArg (·.udp) (tcp_remove_only ran))
   | releaseTcp _ _ _ _ ran => exact same (congrArg (·.udp) (tcp_release_only ran))

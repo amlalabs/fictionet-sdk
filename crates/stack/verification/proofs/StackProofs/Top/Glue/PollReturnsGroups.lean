@@ -1,3 +1,4 @@
+import StackProofs.Effect.InterfaceSettings
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicMulticastApplication
@@ -29,19 +30,28 @@ private theorem group_call (reached : PublicReached p before model) (call : Mult
   exact multicast_call_returns ready call
 
 theorem PublicReached.joinGroup4_returns (reached : PublicReached p before model) (group : U32) :
-    (PublicAsk.joinGroup4 group : PublicAsk p).Returns before := group_call reached (.join4 group)
+    (PublicAsk.joinGroup4 group : PublicAsk p).Returns before :=
+  let ⟨answer, stack, run⟩ := group_call reached (.join4 group)
+  ⟨answer, _, StackEffect.interface_join_group4_iff.mpr ⟨stack, run, rfl⟩⟩
 
 theorem PublicReached.joinGroup6_returns (reached : PublicReached p before model) (group : U128) :
-    (PublicAsk.joinGroup6 group : PublicAsk p).Returns before := group_call reached (.join6 group)
+    (PublicAsk.joinGroup6 group : PublicAsk p).Returns before :=
+  let ⟨answer, stack, run⟩ := group_call reached (.join6 group)
+  ⟨answer, _, StackEffect.interface_join_group6_iff.mpr ⟨stack, run, rfl⟩⟩
 
 theorem PublicReached.leaveGroup4_returns (reached : PublicReached p before model) (group : U32) :
-    (PublicAsk.leaveGroup4 group : PublicAsk p).Returns before := group_call reached (.leave4 group)
+    (PublicAsk.leaveGroup4 group : PublicAsk p).Returns before :=
+  let ⟨answer, stack, run⟩ := group_call reached (.leave4 group)
+  ⟨answer, _, StackEffect.interface_leave_group4_iff.mpr ⟨stack, run, rfl⟩⟩
 
 theorem PublicReached.leaveGroup6_returns (reached : PublicReached p before model) (group : U128) :
-    (PublicAsk.leaveGroup6 group : PublicAsk p).Returns before := group_call reached (.leave6 group)
+    (PublicAsk.leaveGroup6 group : PublicAsk p).Returns before :=
+  let ⟨answer, stack, run⟩ := group_call reached (.leave6 group)
+  ⟨answer, _, StackEffect.interface_leave_group6_iff.mpr ⟨stack, run, rfl⟩⟩
 
 theorem PublicReached.hasGroup4_returns (reached : PublicReached p before model) (group : U32) :
     (PublicAsk.hasGroup4 group : PublicAsk p).Returns before := by
+  change ∃ answer, Stack.has_group4 before.ifaceState.stack group = ok answer
   obtain ⟨_, ready⟩ := reached.multicastReady
   obtain ⟨answer, run, _⟩ := Library.ok_of_spec
     (IpLayerHost.host_has_group4_spec _ before.ifaceState.stack.ip.host group ready.groups4)
@@ -49,6 +59,7 @@ theorem PublicReached.hasGroup4_returns (reached : PublicReached p before model)
 
 theorem PublicReached.hasGroup6_returns (reached : PublicReached p before model) (group : U128) :
     (PublicAsk.hasGroup6 group : PublicAsk p).Returns before := by
+  change ∃ answer, Stack.has_group6 before.ifaceState.stack group = ok answer
   obtain ⟨_, ready⟩ := reached.multicastReady
   obtain ⟨answer, run, _⟩ := Library.ok_of_spec
     (IpLayerHost.host_has_group6_spec _ before.ifaceState.stack.ip.host group ready.groups6)

@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollEgressState
 
 /-! # That a public call returns
 
-`PublicAsk p` is what a caller hands to one of the 72 calls: the constructor of `PublicCall` with
+`PublicAsk p` is what a caller hands to a public call: the constructor of `PublicCall` with
 its arguments and without its answer. `ask.Returns before` says that the native call, run on these
 arguments at the state `before`, returns. `PublicAsk.Returns.call` reads it back as a `PublicCall`
 with exactly this ask, so no call of the trace is left out and none is another one. -/
@@ -34,10 +34,7 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | setReassemblyTimeout (timeout : time.Duration)
   | setHardwareAddr (address : Option (Std.Array U8 6#usize))
   | learnNeighbour4 (address : U32) (link : Std.Array U8 6#usize)
-  | drawPort
   | sourceFor (remote : fictionet_core.addresses.Address)
-  | directedBroadcast (remote : U32)
-  | deviceIpMtu
   | readNow
   | readAddressing
   | readIpAddrs
@@ -126,38 +123,31 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
     ∃ (next : p.Iface) (told : p.Sockets),
       iface.InterfaceOf.set_any_ip p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)
   | .joinGroup4 group =>
-    ∃ (answer : Bool) (next : Stack p.R p.MB), Stack.join_group4 before.ifaceState.stack group = ok (answer,
+    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.join_group4 before.ifaceState group = ok (answer,
       next)
   | .joinGroup6 group =>
-    ∃ (answer : Bool) (next : Stack p.R p.MB), Stack.join_group6 before.ifaceState.stack group = ok (answer,
+    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.join_group6 before.ifaceState group = ok (answer,
       next)
   | .leaveGroup4 group =>
-    ∃ (answer : Bool) (next : Stack p.R p.MB), Stack.leave_group4 before.ifaceState.stack group = ok (answer,
+    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.leave_group4 before.ifaceState group = ok (answer,
       next)
   | .leaveGroup6 group =>
-    ∃ (answer : Bool) (next : Stack p.R p.MB), Stack.leave_group6 before.ifaceState.stack group = ok (answer,
+    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.leave_group6 before.ifaceState group = ok (answer,
       next)
   | .setReceiveLimit limit =>
-    ∃ (next : Stack p.R p.MB), Stack.set_receive_limit before.ifaceState.stack limit = ok next
+    ∃ (next : p.Iface), iface.settings.InterfaceOf.set_receive_limit before.ifaceState limit = ok next
   | .setReassemblyTimeout timeout =>
-    ∃ (answer : Bool) (next : Stack p.R p.MB), Stack.set_reassembly_timeout before.ifaceState.stack timeout =
+    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.set_reassembly_timeout before.ifaceState timeout =
       ok (answer, next)
   | .setHardwareAddr address =>
-    ∃ (answer : Bool) (next : Stack p.R p.MB), Stack.set_hardware_addr before.ifaceState.stack address = ok
+    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.set_hardware_addr before.ifaceState address = ok
       (answer, next)
   | .learnNeighbour4 address link =>
-    ∃ (next : Stack p.R p.MB) (told : p.Sockets),
-      Stack.learn_neighbour4 (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp) before.ifaceState.stack
+    ∃ (next : p.Iface) (told : p.Sockets),
+      iface.settings.InterfaceOf.learn_neighbour4 p.tcp p.udp before.ifaceState
         before.sockets address link = ok (next, told)
-  | .drawPort =>
-    ∃ (answer : U16) (next : iface.context.Context), iface.context.Context.draw_port before.ifaceState.cx = ok
-      (answer, next)
   | .sourceFor remote =>
-    ∃ (answer : Option fictionet_core.addresses.Address), Stack.source_for before.ifaceState.stack remote = ok answer
-  | .directedBroadcast remote =>
-    ∃ (answer : Bool), iface.context.Context.directed_broadcast before.ifaceState.cx remote = ok answer
-  | .deviceIpMtu =>
-    ∃ (answer : U32), iface.context.Context.impl.device_ip_mtu before.ifaceState.cx = ok answer
+    ∃ (answer : Option fictionet_core.addresses.Address), iface.settings.InterfaceOf.source_for before.ifaceState remote = ok answer
   | .readNow =>
     ∃ (answer : time.Instant), iface.InterfaceOf.impl.now before.ifaceState = ok answer
   | .readAddressing =>
@@ -167,21 +157,21 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
   | .readRoutes =>
     ∃ (answer : Slice fictionet_layer_ip.given.GivenRoute), iface.InterfaceOf.routes before.ifaceState = ok answer
   | .readHardwareAddr =>
-    ∃ (answer : Option (Std.Array U8 6#usize)), Stack.hardware_addr before.ifaceState.stack = ok answer
+    ∃ (answer : Option (Std.Array U8 6#usize)), iface.settings.InterfaceOf.hardware_addr before.ifaceState = ok answer
   | .readMedium =>
-    ∃ (answer : fictionet_layer_link.Medium), Stack.medium before.ifaceState.stack = ok answer
+    ∃ (answer : fictionet_layer_link.Medium), iface.settings.InterfaceOf.medium before.ifaceState = ok answer
   | .readReceiveLimit =>
-    ∃ (answer : Usize), Stack.receive_limit before.ifaceState.stack = ok answer
+    ∃ (answer : Usize), iface.settings.InterfaceOf.receive_limit before.ifaceState = ok answer
   | .readReassemblyTimeout =>
-    ∃ (answer : time.Duration), Stack.reassembly_timeout before.ifaceState.stack = ok answer
+    ∃ (answer : time.Duration), iface.settings.InterfaceOf.reassembly_timeout before.ifaceState = ok answer
   | .readAnyIp =>
-    ∃ (answer : Bool), Stack.any_ip before.ifaceState.stack = ok answer
+    ∃ (answer : Bool), iface.settings.InterfaceOf.any_ip before.ifaceState = ok answer
   | .hasGroup4 group =>
-    ∃ (answer : Bool), Stack.has_group4 before.ifaceState.stack group = ok answer
+    ∃ (answer : Bool), iface.settings.InterfaceOf.has_group4 before.ifaceState group = ok answer
   | .hasGroup6 group =>
-    ∃ (answer : Bool), Stack.has_group6 before.ifaceState.stack group = ok answer
+    ∃ (answer : Bool), iface.settings.InterfaceOf.has_group6 before.ifaceState group = ok answer
   | .udpMaxSizes source remote tos =>
-    ∃ (answer : Usize × Usize), Stack.udp_max_sizes before.ifaceState.stack source remote tos = ok answer
+    ∃ (answer : Usize × Usize), iface.settings.InterfaceOf.udp_max_sizes before.ifaceState source remote tos = ok answer
   | .addTcp =>
     ∃ (answer : core.result.Result sockets.TcpHandle sockets.Full) (next : p.Sockets),
       sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (answer, next)
@@ -199,9 +189,9 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
     ∃ (answer : core.result.Result Unit sockets.tcp.ListenError) (next : p.TcpTable),
       sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (answer, next)
   | .connect handle _ remote endpoint =>
-    ∃ (answer : core.result.Result Unit sockets.tcp.ConnectError) (next : p.TcpTable) (context :
-      iface.context.Context), sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle
-      before.ifaceState.cx before.ifaceState.stack remote endpoint = ok (answer, next, context)
+    ∃ (answer : core.result.Result Unit sockets.tcp.ConnectError) (next : p.TcpTable) (nextIface : p.Iface),
+      sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote endpoint =
+        ok (answer, next, nextIface)
   | .setTcpOptions handle _ options =>
     ∃ (answer : core.result.Result Unit sockets.tcp.OptionsError) (next : p.TcpTable),
       sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)
@@ -276,14 +266,14 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
       sockets.SocketSet.end_ipv4_bootstrap p.tcp p.udp before.sockets handle = ok (answer, next)
   | .udpSendSlice handle _ data to_ =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable),
-      sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState.stack handle data to_ = ok (answer, next)
+      sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ = ok (answer, next)
   | .udpSendRoom handle _ len to_ =>
     ∃ (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError) (back : core.result.Result (Slice U8)
-      sockets.udp.UdpSendError → p.UdpTable), sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState.stack
+      sockets.udp.UdpSendError → p.UdpTable), sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState
       handle len to_ = ok (answer, back)
   | .udpSendWritten handle _ =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable),
-      sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState.stack handle = ok (answer, next)
+      sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle = ok (answer, next)
   | .giveUpUdpRoom handle _ =>
     ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.UdpTable),
       sockets.udp_calls.UdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, next)
@@ -330,10 +320,7 @@ def PublicCall.ask {p : PublicProfile} {before after : p.State} : PublicCall p b
   | .setReassemblyTimeout timeout _ _ _ => .setReassemblyTimeout timeout
   | .setHardwareAddr address _ _ _ => .setHardwareAddr address
   | .learnNeighbour4 address link _ _ _ => .learnNeighbour4 address link
-  | .drawPort _ _ _ => .drawPort
   | .sourceFor remote _ _ => .sourceFor remote
-  | .directedBroadcast remote _ _ => .directedBroadcast remote
-  | .deviceIpMtu _ _ => .deviceIpMtu
   | .readNow _ _ => .readNow
   | .readAddressing _ _ => .readAddressing
   | .readIpAddrs _ _ => .readIpAddrs
@@ -446,18 +433,9 @@ theorem PublicAsk.Returns.call {p : PublicProfile} {before : p.State} {ask : Pub
   case learnNeighbour4 address link =>
     obtain ⟨next, told, ran⟩ := returns
     exact ⟨_, .learnNeighbour4 address link next told ran, rfl⟩
-  case drawPort =>
-    obtain ⟨answer, next, ran⟩ := returns
-    exact ⟨_, .drawPort answer next ran, rfl⟩
   case sourceFor remote =>
     obtain ⟨answer, ran⟩ := returns
     exact ⟨_, .sourceFor remote answer ran, rfl⟩
-  case directedBroadcast remote =>
-    obtain ⟨answer, ran⟩ := returns
-    exact ⟨_, .directedBroadcast remote answer ran, rfl⟩
-  case deviceIpMtu =>
-    obtain ⟨answer, ran⟩ := returns
-    exact ⟨_, .deviceIpMtu answer ran, rfl⟩
   case readNow =>
     obtain ⟨answer, ran⟩ := returns
     exact ⟨_, .readNow answer ran, rfl⟩

@@ -115,9 +115,9 @@ theorem UdpSendWrittenCall.names {RS MS : Std.Usize} {st : fictionet_stack.Stack
   | queued _ _ _ _ _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
 
 theorem udpSockets_send_slice_names (storage : UdpStorageLaws (udpMemOf udp)) (entriesLaw : EntriesLaw udp)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {data : Slice U8} {to_ : sockets.udp.UdpTo}
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after)) :
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp before i handle data to_ = ok (answer, after)) :
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
   cases answer with
   | Ok _ =>

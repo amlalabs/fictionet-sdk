@@ -140,7 +140,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "PTcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => udp.fictionet_layer_udpmemoryMemoryInst
-local notation "Hosts" => upper.Transports.Insts.Fictionet_stackUpper PTcp PUdp
+local notation "Hosts" => hosts PTcp PUdp
 
 /-- The socket tables hear what their two hosts hear. -/
 theorem socket_hosts_read (entries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst

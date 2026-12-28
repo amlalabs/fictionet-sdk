@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {stack : Stack R MB}
+variable {R MB : Usize}
 
 local macro "pop" h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
@@ -404,9 +404,9 @@ private theorem retry_ephemeral_kept {slot : Usize} : ∀ (a : TcpSocks) (ends :
     · cases Library.ok_inj run; exact .refl _
 
 /-- `connect` keeps the table. -/
-theorem tcp_connect_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {cx cx' : iface.context.Context}
+theorem tcp_connect_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB}
     {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint} {answer}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts handle cx stack remote endpoint = ok (answer, after, cx')) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp ts handle i remote endpoint = ok (answer, after, i')) :
     TcpCallKept tcp handle ts after := by
   unfold sockets.tcp_calls.TcpSockets.connect at run
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run

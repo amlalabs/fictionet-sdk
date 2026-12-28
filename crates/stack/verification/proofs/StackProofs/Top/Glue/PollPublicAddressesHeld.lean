@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollAddressesHeld
 import StackProofs.Top.Glue.PollNetTraceStart

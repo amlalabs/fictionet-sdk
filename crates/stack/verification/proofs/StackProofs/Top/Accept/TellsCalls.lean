@@ -17,7 +17,7 @@ call. Its premises are those of `KeepsProgram`, which the join has at every stat
 Here it is proved for
 
 * the calls that call no layer and are on no socket (the reads, `pollAt`, `pollDelay`, `setRoutes`,
-  `drawPort`, `udpMaxSizes`), and the calls that set the interface, `syncSockets` among them;
+  `udpMaxSizes`), and the calls that set the interface, `syncSockets` among them;
 * the four polls: they put no call of the program and no accepted datagram on record;
 * `addTcp`, `setTcpOptions`, `takeTcpIcmpError` and `takeAbandoned`, whatever they answer;
 * `removeTcp`, `releaseTcp` and `abortTcp` answering `Err`, and `listen`, `connect`, `accept` and `closeTcp` on
@@ -228,9 +228,9 @@ theorem tellsCall_listen_port {handle : sockets.TcpHandle} {minted : handle.tag 
 
 theorem tellsCall_connect_unknown {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {remote :
     sockets.Endpoint}
-    {from_ : sockets.ListenEndpoint} {next : p.TcpTable} {cx : iface.context.Context}
+    {from_ : sockets.ListenEndpoint} {next : p.TcpTable} {cx : p.Iface}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx before.ifaceState.stack remote from_ =
+    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
       ok (.Err .InvalidHandle, next, cx)) :
     TellsCall o s (PublicCall.connect (p := p) (before := before) handle minted remote from_ _ next cx ran) :=
   tellsCall_no_call (connect_unknown_no_call row ran) fun r' step program =>

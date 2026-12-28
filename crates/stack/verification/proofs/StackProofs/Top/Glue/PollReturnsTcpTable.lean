@@ -25,7 +25,7 @@ import TcpLayer.Top.Join.Released
 /-! # What every public call keeps of the TCP table, beside `PublicReached`
 
 `add_tcp` and `options` return only on a table that counts its named sockets and whose stored times
-fit a `Duration`. A new socket set has both, and each of the 72 calls keeps them. The count goes
+fit a `Duration`. A new socket set has both, and every public call keeps them. The count goes
 with what `TcpTableReady` says beside it, which the poll's proof already carries.
 
 The third fact is that the TCP row of an entry in use has the generation of the OPEN the entry keeps, and that
@@ -61,7 +61,7 @@ theorem PublicCall.socket_step (call : PublicCall p before after) :
     obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
     · exact .untouched rfl
     · exact .sync_sockets syncs
-  | learnNeighbour4 _ _ _ _ ran => exact .unblocked (stack_learn_neighbour4_told ran).2
+  | learnNeighbour4 _ _ _ _ ran => exact .unblocked (interface_learn_neighbour4_told ran)
   | addTcp _ _ ran => exact .add_tcp ran
   | removeTcp _ _ _ _ ran => exact .remove_tcp ran
   | releaseTcp _ _ _ _ ran => exact .release_tcp ran
@@ -189,7 +189,7 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
     · exact ready
     · exact (sync_sockets_polled syncs).ready rows entries reached.tcp_host_sound ready
   | learnNeighbour4 _ _ _ _ ran =>
-    exact (unblocked_polled (stack_learn_neighbour4_told ran).2).ready rows entries reached.tcp_host_sound ready
+    exact (unblocked_polled (interface_learn_neighbour4_told ran)).ready rows entries reached.tcp_host_sound ready
   | addTcp _ _ ran => exact ready.add_tcp entries ran
   | removeTcp _ minted _ _ ran => exact ready.remove_tcp entries rows minted ran
   | releaseTcp _ minted _ _ ran => exact ready.release_tcp entries rows minted ran
@@ -266,7 +266,7 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
     · exact (sync_sockets_polled syncs).rows_numbered entries p.storage.tcpLayer numbered
         (frame.polled.phase.sync_sockets syncs start)
   | learnNeighbour4 _ _ _ _ ran =>
-    have told := (stack_learn_neighbour4_told ran).2
+    have told := interface_learn_neighbour4_told ran
     exact (unblocked_polled told).rows_numbered entries p.storage.tcpLayer numbered
       (frame.polled.phase.unblocked told start)
   | addTcp _ _ ran => exact live.numbered_add_tcp numbered ran

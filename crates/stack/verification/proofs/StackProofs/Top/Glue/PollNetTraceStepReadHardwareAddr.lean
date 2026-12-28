@@ -11,7 +11,7 @@ namespace StackGlue.Poll
 theorem PublicCall.readHardwareAddr_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {answer : Option (Std.Array U8 6#usize)}
-      (ran : Stack.hardware_addr before.ifaceState.stack = ok answer) :
+      (ran : iface.settings.InterfaceOf.hardware_addr before.ifaceState = ok answer) :
     (PublicCall.readHardwareAddr (p := p) (before := before) answer ran : PublicCall p before before).StepsSaw model :=
       .quiet rfl reached
 

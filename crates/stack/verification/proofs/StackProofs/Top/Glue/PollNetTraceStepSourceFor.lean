@@ -11,7 +11,7 @@ namespace StackGlue.Poll
 theorem PublicCall.sourceFor_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {remote : fictionet_core.addresses.Address} {answer : Option fictionet_core.addresses.Address}
-      (ran : Stack.source_for before.ifaceState.stack remote = ok answer) :
+      (ran : iface.settings.InterfaceOf.source_for before.ifaceState remote = ok answer) :
     (PublicCall.sourceFor (p := p) (before := before) remote answer ran : PublicCall p before before).StepsSaw model
       := .quiet rfl reached
 

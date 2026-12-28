@@ -31,7 +31,7 @@ theorem Began.established_acknowledged
       .cons (.addTcp (.Ok client) began.added₂ began.addClient) <|
       .cons (.listen server mintedServer ⟨none, serverPort⟩ (.Ok ()) began.listening began.listen) <|
       .cons (.connect client mintedClient (ended serverPort) ⟨some (.V4 home), clientPort⟩ (.Ok ())
-        began.connecting iface1.cx began.connect) <|
+        began.connecting iface1 began.connect) <|
       .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨iface2, ⟨[syn], none⟩, s₁⟩ (began.first.symm.trans poll₁)) <|
       .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨iface3, ⟨[synAck], none⟩, s₂⟩ poll₂) <|
       .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨iface4, ⟨[ack], none⟩, s₃⟩ poll₃) <|

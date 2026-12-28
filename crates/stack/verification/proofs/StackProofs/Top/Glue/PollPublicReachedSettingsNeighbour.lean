@@ -1,3 +1,4 @@
+import StackProofs.Effect.InterfaceSettings
 import StackProofs.Effect.Stack.LearnNeighbour4
 import IpLayer.Effect.Ip.Unblocked
 import StackProofs.Top.Glue.PollPublicStackStep
@@ -23,7 +24,7 @@ variable {R MB : Usize}
 inductive InterfaceStep (before : iface.InterfaceOf R MB) : iface.InterfaceOf R MB → Prop where
   | configure {after : iface.InterfaceOf R MB} {addressing applied}
       (ran : iface.InterfaceOf.configure before addressing = ok (applied, after)) : InterfaceStep before after
-  /-- A call on the stack, through `InterfaceOf::stack_mut`. -/
+  /-- A call that goes to the stack. -/
   | stack {stack : Stack R MB} (call : StackStep before.stack stack) : InterfaceStep before { before with stack }
   /-- Any other call that leaves the link: the reads. -/
   | untouched {after : iface.InterfaceOf R MB} (same : after.stack.link = before.stack.link) :
@@ -82,20 +83,18 @@ theorem interface_history_learn_neighbour4 {D : Type} {driver : device.Device D}
     {dev dev' : D} {now : time.Instant} {start reached : iface.InterfaceOf R MB}
     (constructed : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some start, dev'))
     (history : Relation.ReflTransGen InterfaceStep start reached) (neighbour : U32) (mac : Std.Array U8 6#usize)
-    {U : Type} {above : Upper U} {u u' : U} (heard : above.unblocked u = ok u') :
-    ∃ link, (do let (stack, back) ← iface.InterfaceOf.stack_mut reached
-                let (stack', told) ← Stack.learn_neighbour4 above stack u neighbour mac
-                ok (back stack', told)) = ok ({ reached with stack := { reached.stack with
-                  link := link, link_due := if link.due < link.arp_due then link.due else link.arp_due
-                  ip := { reached.stack.ip with deferred_at := core.num.U64.MAX, retry := none } } },
-                  u') ∧
+    {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {ss told : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (heard : (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp).unblocked ss = ok told) :
+    ∃ link, iface.settings.InterfaceOf.learn_neighbour4 tcp udp reached ss neighbour mac =
+        ok ({ reached with stack := { reached.stack with
+          link := link, link_due := if link.due < link.arp_due then link.due else link.arp_due
+          ip := { reached.stack.ip with deferred_at := core.num.U64.MAX, retry := none } } }, told) ∧
       LinkLearn.Learned reached.stack.link reached.stack.last_now neighbour mac link := by
   obtain ⟨_, link, ran, learned⟩ :=
     (interface_history_linkCalled constructed history).learned reached.stack.last_now neighbour mac
-  refine ⟨link, ?_, learned⟩
-  have whole := StackEffect.learn_neighbour4_of (above := above) (s := reached.stack) ran
-    (IpEffect.ip_unblocked_effect (StackEffect.stackMem R MB) reached.stack.ip) heard
-  simp only [iface.InterfaceOf.stack_mut, whole, bind_ok, Std.uncurry_apply_pair]
+  exact ⟨link, StackEffect.interface_learn_neighbour4_iff.mpr ⟨_, StackEffect.learn_neighbour4_of (s := reached.stack) ran
+    (IpEffect.ip_unblocked_effect (StackEffect.stackMem R MB) reached.stack.ip) heard, rfl⟩, learned⟩
 
 #print axioms InterfaceStep.keeps_linkCalled
 #print axioms interface_history_linkCalled

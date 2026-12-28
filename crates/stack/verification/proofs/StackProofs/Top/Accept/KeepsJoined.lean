@@ -51,7 +51,6 @@ theorem keepsProgram {p : PublicProfile} {before after : p.State} {s : Settings}
   | setReassemblyTimeout => apply keepsProgram_setReassemblyTimeout
   | setHardwareAddr => apply keepsProgram_setHardwareAddr
   | learnNeighbour4 => apply keepsProgram_learnNeighbour4
-  | drawPort => apply keepsProgram_drawPort
   | udpMaxSizes => apply keepsProgram_udpMaxSizes
   | addTcp => apply keepsProgram_addTcp
   | removeTcp => apply keepsProgram_removeTcp

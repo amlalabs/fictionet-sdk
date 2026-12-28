@@ -1,3 +1,5 @@
+import StackProofs.Effect.Sockets.TcpConnect
+import StackProofs.Effect.InterfaceSettings
 import IpLayer.Top.PutOff
 import IpLayer.Top.SettersKept
 import StackProofs.Effect.Iface.TellsSockets
@@ -63,27 +65,40 @@ theorem PublicCall.leaves_ip {before after : p.State} {m : PublicModel p} (call 
   case pollDelay ran => exact same_leaves (congrArg (·.stack) (PollDelayRead.of_run ran).2)
   case setRoutes ran => exact same_leaves (set_routes_frame ran).1
   case setAnyIp ran => exact any_ip_leaves (StackEffect.set_any_ip_ran ran).1
-  case joinGroup4 group _ _ ran => exact group_leaves reached (call := .join4 group) ran
-  case joinGroup6 group _ _ ran => exact group_leaves reached (call := .join6 group) ran
-  case leaveGroup4 group _ _ ran => exact group_leaves reached (call := .leave4 group) ran
-  case leaveGroup6 group _ _ ran => exact group_leaves reached (call := .leave6 group) ran
-  case setReceiveLimit limit next ran =>
-    cases Library.ok_inj ((StackEffect.set_receive_limit_eq before.ifaceState.stack limit).symm.trans ran)
+  case joinGroup4 group _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
+    exact group_leaves reached (call := .join4 group) took
+  case joinGroup6 group _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group6_iff.mp ran
+    exact group_leaves reached (call := .join6 group) took
+  case leaveGroup4 group _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group4_iff.mp ran
+    exact group_leaves reached (call := .leave4 group) took
+  case leaveGroup6 group _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran
+    exact group_leaves reached (call := .leave6 group) took
+  case setReceiveLimit limit _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_receive_limit_iff.mp ran
+    cases Library.ok_inj ((StackEffect.set_receive_limit_eq before.ifaceState.stack limit).symm.trans took)
     exact ⟨rfl, id⟩
   case setReassemblyTimeout ran =>
-    rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, rfl⟩ | ⟨-, -, same⟩
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
+    rcases StackEffect.set_reassembly_timeout_cases took with ⟨-, -, rfl⟩ | ⟨-, -, same⟩
     · exact ⟨rfl, id⟩
     · exact same_leaves same
   case setHardwareAddr ran =>
-    rcases stack_set_hardware_addr_moves reached ran with ⟨_, -, -, -, -, same, -⟩ | ⟨-, -, same, -⟩
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_hardware_addr_iff.mp ran
+    rcases stack_set_hardware_addr_moves reached took with ⟨_, -, -, -, -, same, -⟩ | ⟨-, -, same, -⟩
     all_goals
       change LeavesIp _ (EgressState.withStack before _).ifaceState.stack.ip
       rw [same]
       exact ⟨rfl, id⟩
   case learnNeighbour4 ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
     change LeavesIp _ (Stack.ip _)
-    rw [stack_learn_neighbour4_frame ran]
+    rw [stack_learn_neighbour4_frame took]
     exact ⟨rfl, fun _ => ⟨rfl, rfl⟩⟩
+  case connect ran => exact same_leaves (congrArg (·.stack) (StackEffect.tcpSockets_connect_frame ran))
   all_goals exact ⟨rfl, id⟩
 
 #print axioms PublicCall.leaves_ip

@@ -1,3 +1,4 @@
+import StackProofs.Effect.InterfaceSettings
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollReturnsSyncSockets
 import StackProofs.Effect.Stack.LearnNeighbour4
@@ -32,7 +33,10 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
   | pollIngressSingle _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_ingress_single ran
   | pollEgress _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_egress ran
   | pollMaintenance _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_maintenance ran
-  | learnNeighbour4 _ _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .stack (.learn ran)
+  | learnNeighbour4 _ _ _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
+    refine ⟨_, ?_, rfl⟩
+    exact .stack (.learn took)
   | pollAt _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩
     obtain ⟨_, rfl⟩ := PollAtRead.of_run ran; exact .untouched rfl
@@ -57,47 +61,61 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
     obtain rfl := Library.ok_inj passes
     exact .untouched (copied_preserves_layers ran).1
   | joinGroup4 _ _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
     refine ⟨_, ?_, rfl⟩
-    unfold Stack.join_group4 at ran
-    obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    split at ran
-    · obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
-    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
+    unfold Stack.join_group4 at took
+    obtain ⟨⟨_, _⟩, _, took⟩ := Library.bind_ok_inv took
+    simp only [uncurry_apply_pair] at took
+    split at took
+    · obtain ⟨⟨_, _⟩, _, took⟩ := Library.bind_ok_inv took
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj took; exact .untouched rfl
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj took; exact .untouched rfl
   | joinGroup6 _ _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group6_iff.mp ran
     refine ⟨_, ?_, rfl⟩
-    unfold Stack.join_group6 at ran
-    obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    split at ran
-    · obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
-    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
+    unfold Stack.join_group6 at took
+    obtain ⟨⟨_, _⟩, _, took⟩ := Library.bind_ok_inv took
+    simp only [uncurry_apply_pair] at took
+    split at took
+    · obtain ⟨⟨_, _⟩, _, took⟩ := Library.bind_ok_inv took
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj took; exact .untouched rfl
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj took; exact .untouched rfl
   | leaveGroup4 _ _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group4_iff.mp ran
     refine ⟨_, ?_, rfl⟩
-    unfold Stack.leave_group4 at ran
-    obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    split at ran
-    · obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
-    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
+    unfold Stack.leave_group4 at took
+    obtain ⟨⟨_, _⟩, _, took⟩ := Library.bind_ok_inv took
+    simp only [uncurry_apply_pair] at took
+    split at took
+    · obtain ⟨⟨_, _⟩, _, took⟩ := Library.bind_ok_inv took
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj took; exact .untouched rfl
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj took; exact .untouched rfl
   | leaveGroup6 _ _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran
     refine ⟨_, ?_, rfl⟩
-    unfold Stack.leave_group6 at ran
-    obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    split at ran
-    · obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
-    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
-  | setReceiveLimit _ _ ran => refine ⟨_, ?_, rfl⟩; exact .stack (.set_receive_limit ran)
+    unfold Stack.leave_group6 at took
+    obtain ⟨⟨_, _⟩, _, took⟩ := Library.bind_ok_inv took
+    simp only [uncurry_apply_pair] at took
+    split at took
+    · obtain ⟨⟨_, _⟩, _, took⟩ := Library.bind_ok_inv took
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj took; exact .untouched rfl
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj took; exact .untouched rfl
+  | setReceiveLimit _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_receive_limit_iff.mp ran
+    refine ⟨_, ?_, rfl⟩
+    exact .stack (.set_receive_limit took)
   | setReassemblyTimeout _ _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
     refine ⟨_, ?_, rfl⟩
-    rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;>
+    rcases StackEffect.set_reassembly_timeout_cases took with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;>
       exact .untouched rfl
-  | setHardwareAddr _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .stack (.set_hardware_addr ran)
+  | setHardwareAddr _ _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_hardware_addr_iff.mp ran
+    refine ⟨_, ?_, rfl⟩
+    exact .stack (.set_hardware_addr took)
+  | connect _ _ _ _ _ _ _ ran =>
+    refine ⟨_, ?_, rfl⟩
+    exact .untouched (congrArg (·.stack.link) (StackEffect.tcpSockets_connect_frame ran))
   | _ => refine ⟨_, ?_, rfl⟩; exact .untouched rfl
 
 /-- Every public call is a sequence of calls on the link. -/
@@ -113,9 +131,9 @@ theorem PublicAsk.learnNeighbour4_returns {m : PublicModel p} (reached : PublicR
     (link : Std.Array U8 6#usize) : (PublicAsk.learnNeighbour4 address link : PublicAsk p).Returns before := by
   obtain ⟨told, heard, _⟩ := reached.pollTables.unblocked
   obtain ⟨_, _, learned, _⟩ := called.learned before.ifaceState.stack.last_now address link
-  exact ⟨_, told, StackEffect.learn_neighbour4_of (above := sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
+  exact ⟨_, told, StackEffect.interface_learn_neighbour4_iff.mpr ⟨_, StackEffect.learn_neighbour4_of (above := sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
     (s := before.ifaceState.stack) learned
-    (IpEffect.ip_unblocked_effect (StackEffect.stackMem p.R p.MB) before.ifaceState.stack.ip) heard⟩
+    (IpEffect.ip_unblocked_effect (StackEffect.stackMem p.R p.MB) before.ifaceState.stack.ip) heard, rfl⟩⟩
 
 #print axioms PublicCall.keeps_linkCalled
 #print axioms PublicAsk.learnNeighbour4_returns

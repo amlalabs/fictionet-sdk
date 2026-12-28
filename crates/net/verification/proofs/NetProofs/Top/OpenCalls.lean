@@ -79,10 +79,10 @@ private theorem connect_with_runs (p : PublicProfile) {T S : Type} (toRemote : c
       let remote ← toRemote.into remote
       let named ← toLocal.into from_
       onNewTcp n options fun n h => do
-        let (answer, tcp, cx) ← sockets.tcp_calls.TcpSockets.connect p.tcp n.sockets.tcp h n.iface.core.cx n.iface.core.stack
+        let (answer, tcp, core) ← sockets.tcp_calls.TcpSockets.connect p.tcp n.sockets.tcp h n.iface.core
           remote named
         ok (told connectRefused (fun _ => { h }) answer,
-          { withTcp n tcp with iface := { core := { n.iface.core with cx } } })) := by
+          { withTcp n tcp with iface := { core } })) := by
   refine (connect_with_eq toRemote toLocal n remote from_ options).trans ?_
   congr 1
   funext to_
@@ -102,7 +102,7 @@ private theorem connect_with_runs (p : PublicProfile) {T S : Type} (toRemote : c
     | Ok u =>
       simp only [Std.bind_assoc, Std.uncurry_apply_pair]
       congr 1
-      funext ⟨opened, last, cx⟩
+      funext ⟨opened, last, core⟩
       cases opened with
       | Err e => simp only [Std.bind_ok, Std.uncurry_apply_pair, connectRefused_eq]; rfl
       | Ok u => simp only [Std.bind_ok, Std.uncurry_apply_pair]; rfl

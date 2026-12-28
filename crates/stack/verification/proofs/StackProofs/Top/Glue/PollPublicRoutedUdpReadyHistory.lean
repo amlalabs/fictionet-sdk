@@ -49,8 +49,8 @@ theorem public_udp_send_slice_ready_observation
     {row : Socket U P} {entry : sockets.UdpEntry} {loc : addresses.Address} {sc : SourceCheck}
     (body : RetainedUdpNormalBody (udpMemOf udp) (cfgWithLive cfg q.live) us.udp q.res up n tagged)
     (table : UdpSocketTableInv udp us) (tag : handle.tag ≠ 0#u64)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (read : UdpReadySendInput udp us st handle data to_ slot row entry loc sc)
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (read : UdpReadySendInput udp us i.stack handle data to_ slot row entry loc sc)
     (ready : OrdinaryReadySend (cfgWithLive cfg q.live) q.res.udp.host.ports q.res.udp.host.bootstrap
       row to_ entry loc sc data packet)
     (requested : packet.request.source = to_.local.map toAddress)
@@ -62,7 +62,7 @@ theorem public_udp_send_slice_ready_observation
     (fits : Udp.Host.SendFits
       (sendFactsOf (cfgWithLive cfg q.live) q.res.udp.host.ports q.res.udp.host.bootstrap packet.request)
       packet.request)
-    (native : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
+    (native : sockets.udp_calls.UdpSockets.send_slice udp us i handle data to_ = ok (.Ok (), us')) :
     ∃ next,
       UdpSocketTableInv udp us' ∧
       RetainedUdpNormalBody (udpMemOf udp) (cfgWithLive cfg q.live) us'.udp next.res up n

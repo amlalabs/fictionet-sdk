@@ -1,5 +1,5 @@
 import StackProofs.Top.Driven.IfaceChain
-import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_arrive
+import StackProofs.Top.Glue.Hosts
 
 /-! # Transport dispatch in the hand-written stack and core's pair
 
@@ -27,14 +27,14 @@ def arrivalRefusal {Ab Rf : Type} : layer.Arrival Ab Rf → Option Rf
 
 /-- The glue and `Pair` dispatch by the same protocol number, with the same
 refusal and complete TCP and UDP states, including unsupported protocols. -/
-theorem transport_arrive_eq (s : upper.Transports T X B G C O U P D A)
+theorem transport_arrive_eq (s : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (now : U64) (record : _) :
-    upper.Transports.Insts.Fictionet_stackUpper.arrive tcp udp s now record =
+    hosts.arrive tcp udp s now record =
       (do
         let (answer, pair) ← (transportsTakes tcp udp).arrive
           ⟨s.tcp, fictionet_layer_tcp.PROTOCOL, s.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ now record
         ok (arrivalRefusal answer, { tcp := pair.first, udp := pair.second })) := by
-  unfold upper.Transports.Insts.Fictionet_stackUpper.arrive
+  unfold hosts.arrive
   unfold transportsTakes
   dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither]
   unfold layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive
@@ -56,14 +56,14 @@ theorem transport_arrive_eq (s : upper.Transports T X B G C O U P D A)
     · simp only [Std.bind_ok, uncurry_apply_pair, arrivalRefusal]
 
 /-- Both unblocking calls update the complete transport states in TCP-first order. -/
-theorem transport_unblocked_eq (s : upper.Transports T X B G C O U P D A)
+theorem transport_unblocked_eq (s : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) :
-    upper.Transports.Insts.Fictionet_stackUpper.unblocked tcp udp s =
+    hosts.unblocked tcp udp s =
       (do
         let pair ← (transportsTakes tcp udp).LayerInst.unblocked
           ⟨s.tcp, fictionet_layer_tcp.PROTOCOL, s.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
         ok { tcp := pair.first, udp := pair.second }) := by
-  unfold upper.Transports.Insts.Fictionet_stackUpper.unblocked
+  unfold hosts.unblocked
   unfold transportsTakes
   dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
@@ -72,14 +72,14 @@ theorem transport_unblocked_eq (s : upper.Transports T X B G C O U P D A)
 
 /-- Taking a path lesson makes the same state changes and returns the same
 lesson whether TCP supplies it or the call falls through to UDP. -/
-theorem transport_too_big_taken_eq (s : upper.Transports T X B G C O U P D A)
+theorem transport_too_big_taken_eq (s : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) :
-    upper.Transports.Insts.Fictionet_stackUpper.too_big_taken tcp udp s =
+    hosts.too_big_taken tcp udp s =
       (do
         let (lesson, pair) ← (transportsLearns tcp udp).learned
           ⟨s.tcp, fictionet_layer_tcp.PROTOCOL, s.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
         ok (lesson, { tcp := pair.first, udp := pair.second })) := by
-  unfold upper.Transports.Insts.Fictionet_stackUpper.too_big_taken
+  unfold hosts.too_big_taken
   unfold transportsLearns
   dsimp only [layer.Pair.Insts.Fictionet_coreLayerLearns]
   unfold layer.Pair.Insts.Fictionet_coreLayerLearns.learned

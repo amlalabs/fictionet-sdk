@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Top.Accept.RunSettings
 import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollInitialIface

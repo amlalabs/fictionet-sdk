@@ -74,26 +74,38 @@ theorem _root_.StackGlue.Poll.WaitsKept.public_call (kept : WaitsKept p Before W
     obtain ⟨_, -, copied⟩ := Library.bind_ok_inv sets
     have changed := stack_copied_config_gen_changes copied
     exact (carried.told_all (stands.counted (stack_copied_config_gen_marked copied) changed) syncs).stand
-  case joinGroup4 address _ _ ran => exact group (call := .join4 address) ran
-  case joinGroup6 address _ _ ran => exact group (call := .join6 address) ran
-  case leaveGroup4 address _ _ ran => exact group (call := .leave4 address) ran
-  case leaveGroup6 address _ _ ran => exact group (call := .leave6 address) ran
+  case joinGroup4 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
+    exact group (call := .join4 address) took
+  case joinGroup6 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group6_iff.mp ran
+    exact group (call := .join6 address) took
+  case leaveGroup4 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group4_iff.mp ran
+    exact group (call := .leave4 address) took
+  case leaveGroup6 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran
+    exact group (call := .leave6 address) took
   case setReceiveLimit ran =>
-    unfold Stack.set_receive_limit at ran
-    obtain ⟨_, limited, ran⟩ := Library.bind_ok_inv ran
-    cases Library.ok_inj ran
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_receive_limit_iff.mp ran
+    unfold Stack.set_receive_limit at took
+    obtain ⟨_, limited, took⟩ := Library.bind_ok_inv took
+    cases Library.ok_inj took
     exact stands.untold carried ⟨.set_receive_limit limited, .refl _, rfl, id, rfl, (·.set_receive_limit limited)⟩ rfl
   case setReassemblyTimeout ran =>
-    rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
+    rcases StackEffect.set_reassembly_timeout_cases took with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩
     · exact stands.untold carried ⟨.refl _, reassembly_timeout_routed, rfl, id, rfl, id⟩ rfl
     · exact stands
   case setHardwareAddr ran =>
-    unfold Stack.set_hardware_addr at ran
-    obtain ⟨⟨_, _⟩, set, ran⟩ := Library.bind_ok_inv ran
-    cases Library.ok_inj ran
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_hardware_addr_iff.mp ran
+    unfold Stack.set_hardware_addr at took
+    obtain ⟨⟨_, _⟩, set, took⟩ := Library.bind_ok_inv took
+    cases Library.ok_inj took
     exact stands.untold carried ⟨.set_hardware_addr set, .refl _, rfl, id, rfl, (·.set_hardware_addr set)⟩ rfl
   case learnNeighbour4 ran =>
-    obtain ⟨_, _, _, -, -, told, rfl⟩ := StackEffect.learn_neighbour4_ran ran
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
+    obtain ⟨_, _, _, -, -, told, rfl⟩ := StackEffect.learn_neighbour4_ran took
     have count := unblocked_keeps_config_gen told
     exact ⟨stands.marked, kept.told stands.waits told _, count ▸ stands.inStep⟩
   all_goals cases sets

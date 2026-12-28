@@ -148,10 +148,10 @@ theorem socket_arrive_udp_pair_eq
   have cold : (do
       let (refusal, next) ← sockets.upper.SocketSet.arrive_udp_cold tcp udp s now record
       ok (refusal, socketTransports next)) =
-      upper.Transports.Insts.Fictionet_stackUpper.arrive tcp.fictionet_layer_tcpmemoryMemoryInst
+      hosts.arrive tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst (socketTransports s) now record := by
     rw [socket_arrive_udp_cold_eq]
-    unfold upper.Transports.Insts.Fictionet_stackUpper.arrive
+    unfold hosts.arrive
     simp only [routed, different, ↓reduceIte, Std.bind_ok, Std.bind_assoc]
     congr 1
     funext result
@@ -174,7 +174,7 @@ theorem socket_arrive_udp_pair_eq
         simp only [sockets.upper.SocketSet.arrive_udp, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
         exact cold
       all_goals
-        unfold upper.Transports.Insts.Fictionet_stackUpper.arrive
+        unfold hosts.arrive
         simp only [sockets.upper.SocketSet.arrive_udp, Std.bind_tc_eq, Std.bind_ok, uncurry_apply_pair,
           Bool.false_eq_true, routed, different, ↓reduceIte, Std.bind_assoc]
         congr 1

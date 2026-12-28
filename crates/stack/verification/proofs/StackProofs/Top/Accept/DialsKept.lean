@@ -176,7 +176,7 @@ theorem Tells.dialsKept {o : Offsets} {s : Settings} {r more : Records} {g told 
     · exact tt.2.2 ▸ kept
   case tcpConnect h remote from_ answer =>
     rcases answer with ⟨⟨⟩⟩ | e
-    · obtain ⟨-, c, n, source, port, ⟨before, after, calls, -⟩, -, ⟨row, rfl⟩, rfl, -⟩ := tt
+    · obtain ⟨-, c, n, source, port, ⟨before, after, calls, -⟩, -, -, ⟨row, rfl⟩, rfl, -⟩ := tt
       exact kept.dial h n ⟨source, port, remote⟩ step.now
         ⟨row, userCalls_of_more (by rw [calls]; simp) r.tcpEvents⟩
     · exact tt.2.1 ▸ kept

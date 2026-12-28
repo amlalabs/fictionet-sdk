@@ -29,7 +29,7 @@ abbrev socketUpper
 /-- Projection of the typed `SocketSet` to its two native transport layer states. -/
 abbrev socketTransports
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses) :
-    upper.Transports TM UM B Runs Rows Owed Meta Payload UdpRows Addresses :=
+    StackDriven.Transports TM UM B Runs Rows Owed Meta Payload UdpRows Addresses :=
   ⟨ss.tcp.host, ss.udp.udp⟩
 
 /-! ## Unconditional stack field preservation across `deliver_frame` -/

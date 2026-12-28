@@ -217,10 +217,18 @@ theorem GroupsSound.step {before after : p.State} {m : PublicModel p} {call : Pu
     exact ⟨once, live4 ▸ reportable4, live6 ▸ reportable6⟩
   · cases call <;> simp only [shownBy, ne_eq, ProgramCall.group.injEq, reduceCtorEq, not_false_eq_true,
       implies_true, not_true_eq_false] at other
-    case joinGroup4 group answer next ran => exact sound.group reached held (call := .join4 group) ran
-    case joinGroup6 group answer next ran => exact sound.group reached held (call := .join6 group) ran
-    case leaveGroup4 group answer next ran => exact sound.group reached held (call := .leave4 group) ran
-    case leaveGroup6 group answer next ran => exact sound.group reached held (call := .leave6 group) ran
+    case joinGroup4 group answer next ran =>
+      obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
+      exact sound.group reached held (call := .join4 group) took
+    case joinGroup6 group answer next ran =>
+      obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group6_iff.mp ran
+      exact sound.group reached held (call := .join6 group) took
+    case leaveGroup4 group answer next ran =>
+      obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group4_iff.mp ran
+      exact sound.group reached held (call := .leave4 group) took
+    case leaveGroup6 group answer next ran =>
+      obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran
+      exact sound.group reached held (call := .leave6 group) took
 
 /-- When the stack is made the ledger knows no group and IP is in none. -/
 theorem GroupsSound.start {initial : p.State} {start : PublicNetStart p initial} {m : PublicModel p}
@@ -250,10 +258,14 @@ theorem joined {s : Settings} {before after : p.State} {m : PublicModel p} (reac
   cases call <;> simp only [shownBy, ProgramCall.group.injEq, reduceCtorEq] at said <;>
     simp only [PublicCall.LowerShown] at low <;> obtain ⟨rfl, rfl⟩ := said <;> rename_i ran <;>
     refine ⟨.inl (by show groupsIn (PublicObservation.ipSteps seen) = _; rw [low.2]; rfl), ?_⟩
-  · exact group_refused reached mtu held sound (call := .join4 _) ran
-  · exact group_refused reached mtu held sound (call := .join6 _) ran
-  · exact group_refused reached mtu held sound (call := .leave4 _) ran
-  · exact group_refused reached mtu held sound (call := .leave6 _) ran
+  · obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
+    exact group_refused reached mtu held sound (call := .join4 _) took
+  · obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group6_iff.mp ran
+    exact group_refused reached mtu held sound (call := .join6 _) took
+  · obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group4_iff.mp ran
+    exact group_refused reached mtu held sound (call := .leave4 _) took
+  · obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran
+    exact group_refused reached mtu held sound (call := .leave6 _) took
 
 #print axioms joined
 #print axioms GroupsSound.step

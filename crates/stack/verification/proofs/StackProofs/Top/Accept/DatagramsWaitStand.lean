@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Acceptance.PublicNetStart
 import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Accept.WaitsCalls
@@ -25,8 +26,8 @@ variable {p : PublicProfile} {before after : p.State} {m next : PublicModel p}
 theorem _root_.StackGlue.Poll.WaitsStand.start {Waits : Stack p.R p.MB → p.Sockets → Prop} (start : PublicNetStart p before)
     (waits : Waits before.ifaceState.stack before.sockets) : WaitsStand Waits before.ifaceState.stack before.sockets where
   marked := by
-    rw [← Library.ok_inj ((StackEffect.set_receive_limit_eq _ _).symm.trans start.limited)]
-    exact iface_new_config_gen_marked start.ifaceNew
+    rw [start.iface]
+    exact (iface_new_config_gen_marked start.ifaceNew :)
   waits := waits
   inStep := .inr (by rw [(socket_set_new_fields start.socketsNew).configGen]; decide)
 

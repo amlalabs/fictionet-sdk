@@ -96,9 +96,9 @@ theorem bare_ip_loopback_owned_udp_exchange
       ownedUdpBind firstBound b portB = ok (.Ok (), bothBound) ∧
       iface.InterfaceOf.set_ip_addrs vecTcpSocketsMemory udpMemory fresh bareIpLoopbackCidrs bothBound =
         ok (true, configured, told) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
-        UdpSourceFor st (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) → data.length ≤ (udpLimits st).1.val →
-        ownedUdpSend told st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
+      (∀ (RS MS : Std.Usize) (i : iface.InterfaceOf RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
+        UdpSourceFor i.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) → data.length ≤ (udpLimits i.stack).1.val →
+        ownedUdpSend told i a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
       configured.stack.ip.host.v4_len.val ≤ 4 ∧
       UdpSourceFor configured.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) ∧
       iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory configured stamp ⟨[], none⟩ queued =

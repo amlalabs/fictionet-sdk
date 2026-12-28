@@ -17,10 +17,7 @@ import StackProofs.Top.Glue.PollNetTraceStepSetReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceStepSetReassemblyTimeout
 import StackProofs.Top.Glue.PollNetTraceStepSetHardwareAddr
 import StackProofs.Top.Glue.PollNetTraceStepLearnNeighbour4
-import StackProofs.Top.Glue.PollNetTraceStepDrawPort
 import StackProofs.Top.Glue.PollNetTraceStepSourceFor
-import StackProofs.Top.Glue.PollNetTraceStepDirectedBroadcast
-import StackProofs.Top.Glue.PollNetTraceStepDeviceIpMtu
 import StackProofs.Top.Glue.PollNetTraceStepReadNow
 import StackProofs.Top.Glue.PollNetTraceStepReadAddressing
 import StackProofs.Top.Glue.PollNetTraceStepReadIpAddrs
@@ -106,10 +103,7 @@ theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call 
   | setReceiveLimit _ _ ran => exact PublicCall.setReceiveLimit_steps reached ran
   | setReassemblyTimeout _ _ _ ran => exact PublicCall.setReassemblyTimeout_steps reached ran
   | setHardwareAddr _ _ _ ran => exact PublicCall.setHardwareAddr_steps reached ran
-  | drawPort _ _ ran => exact PublicCall.drawPort_steps reached ran
   | sourceFor _ _ ran => exact PublicCall.sourceFor_steps reached ran
-  | directedBroadcast _ _ ran => exact PublicCall.directedBroadcast_steps reached ran
-  | deviceIpMtu _ ran => exact PublicCall.deviceIpMtu_steps reached ran
   | readNow _ ran => exact PublicCall.readNow_steps reached ran
   | readAddressing _ ran => exact PublicCall.readAddressing_steps reached ran
   | readIpAddrs _ ran => exact PublicCall.readIpAddrs_steps reached ran

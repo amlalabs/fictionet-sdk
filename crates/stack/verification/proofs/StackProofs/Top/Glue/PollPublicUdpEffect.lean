@@ -1,4 +1,5 @@
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Effect.InterfaceSettings
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
@@ -53,7 +54,7 @@ theorem PublicReached.udp_effect (reached : PublicReached p before m) (call : Pu
     · exact effect (.beside rfl) nofun
     · exact .steady (public_sync_udp_aged storage syncs).steady fun _ none_ => none_.elim
   | learnNeighbour4 _ _ _ _ ran =>
-    exact .steady (udpSocketUnblocked_aged storage (stack_learn_neighbour4_told ran).2).steady fun _ none_ => none_.elim
+    exact .steady (udpSocketUnblocked_aged storage (interface_learn_neighbour4_told ran)).steady fun _ none_ => none_.elim
   | addTcp _ _ ran => exact effect (.beside (congrArg (·.udp) (tcp_add_only ran))) nofun
   | removeTcp _ _ _ _ ran => exact effect (.beside (congrArg (·.udp) (tcp_remove_only ran))) nofun
   | releaseTcp _ _ _ _ ran => exact effect (.beside (congrArg (·.udp) (tcp_release_only ran))) nofun

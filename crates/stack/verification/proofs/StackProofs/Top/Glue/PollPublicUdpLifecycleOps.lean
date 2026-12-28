@@ -66,8 +66,8 @@ theorem udpSockets_send_slice_preserves_tableInv
     {us us' : UdpSocks} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {res : core.result.Result Unit sockets.udp.UdpSendError}
     (inv : UdpSocketTableInv udp us) (hNz : h.tag ≠ 0#u64)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st h data to_ = ok (res, us')) :
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us i h data to_ = ok (res, us')) :
     UdpSocketTableInv udp us' ∧
     us'.count = us.count ∧ us'.udp.too_big = us.udp.too_big ∧ us'.udp.chosen = us.udp.chosen := by
   cases udpSockets_send_slice_call udpRows entriesLaw hSend with
@@ -93,8 +93,8 @@ theorem udpSockets_send_room_preserves_tableInv
     {res : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
     (inv : UdpSocketTableInv udp us) (hNz : h.tag ≠ 0#u64)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (hRoom : sockets.udp_calls.UdpSockets.send_room udp us st h len to_ = ok (res, back))
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (hRoom : sockets.udp_calls.UdpSockets.send_room udp us i h len to_ = ok (res, back))
     (written : core.result.Result (Slice U8) sockets.udp.UdpSendError) :
     UdpSocketTableInv udp (back written) ∧
     (back written).count = us.count ∧
@@ -128,8 +128,8 @@ theorem udpSockets_send_written_preserves_tableInv
     {us us' : UdpSocks} {h : sockets.UdpHandle}
     {res : core.result.Result Unit sockets.udp.UdpSendError}
     (inv : UdpSocketTableInv udp us) (hNz : h.tag ≠ 0#u64)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (hWr : sockets.udp_calls.UdpSockets.send_written udp us st h = ok (res, us')) :
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (hWr : sockets.udp_calls.UdpSockets.send_written udp us i h = ok (res, us')) :
     UdpSocketTableInv udp us' ∧
     us'.count = us.count ∧ us'.udp.too_big = us.udp.too_big ∧ us'.udp.chosen = us.udp.chosen := by
   cases udpSockets_send_written_frame udpRows entriesLaw hWr with

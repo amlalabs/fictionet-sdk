@@ -1,4 +1,5 @@
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Top.GivenTime.IpClock
 import StackProofs.Top.Glue.PollNetTraceIpClockedPolls
 import StackProofs.Top.Glue.PollNetTraceIpPollsRan
@@ -6,6 +7,7 @@ import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicConfigureReachedFields
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNativePublicConfigure
+import StackProofs.Top.Glue.PollPublicSetsStack
 import StackProofs.Top.Glue.PollPublicWakeReads
 import StackProofs.Effect.Facade.Clock
 
@@ -67,6 +69,7 @@ theorem call_clock {before after : p.State} (call : PublicCall p before after) {
       one.now.val = laterOf before.ifaceState.stack.last_now.val (givenTime call)) ∧
     after.ifaceState.stack.last_now.val = laterOf before.ifaceState.stack.last_now.val (givenTime call) := by
   have ready := reached.lower.ready
+  have sets := call.sets_stack
   cases call with
   | poll timestamp answer next ran =>
     obtain ⟨_, listed, _⟩ := poll_steps ran
@@ -122,7 +125,14 @@ theorem call_clock {before after : p.State} (call : PublicCall p before after) {
     have now := congrArg (·.now) (StackEffect.set_any_ip_ran ran).2.1
     exact ⟨fun steps made => own_step made, congrArg (·.val) (same_clock reached.lower reached'.lower now)⟩
   | setReassemblyTimeout | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 | learnNeighbour4 =>
-    exact ⟨fun steps made => own_step made, congrArg (·.val) (same_clock reached.lower reached'.lower rfl)⟩
+    exact ⟨fun steps made => own_step made,
+      congrArg (·.val) (same_clock reached.lower reached'.lower (congrArg (·.now) sets))⟩
+  | setReceiveLimit | setHardwareAddr =>
+    exact ⟨fun steps made => no_steps made _,
+      congrArg (·.val) (same_clock reached.lower reached'.lower (congrArg (·.now) sets))⟩
+  | connect _ _ _ _ _ _ _ ran =>
+    exact ⟨fun steps made => no_steps made _, congrArg (·.val)
+      (same_clock reached.lower reached'.lower (congrArg (·.now) (StackEffect.tcpSockets_connect_frame ran)))⟩
   | _ => exact ⟨fun steps made => no_steps made _, congrArg (·.val) (same_clock reached.lower reached'.lower rfl)⟩
 
 #print axioms call_clock

@@ -30,9 +30,9 @@ structure LoopbackSent {R MB : Usize} (s : iface.InterfaceOf R MB) (bound told q
     (pay : Slice U8) : Prop where
   idle : OwnedSocketIdle bound
   sync : iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpMemory s bound = ok told
-  send : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
-    UdpSourceFor st (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) → data.length ≤ (udpLimits st).1.val →
-    ownedUdpSend told st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)
+  send : ∀ (RS MS : Std.Usize) (i : iface.InterfaceOf RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
+    UdpSourceFor i.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) → data.length ≤ (udpLimits i.stack).1.val →
+    ownedUdpSend told i a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)
   tcp : queued.tcp = { bound.tcp with
     host := { bound.tcp.host with device_mtu := s.cx.device_ip_mtu }, due_at := 0#u64, input := true, touched := true }
   udp : queued.udp.udp = { bound.udp.udp with

@@ -2,7 +2,6 @@ import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import StorageLaws
 import StackProofs.Top.Glue.PollRelation
-import StackProofs.Top.Glue.TransportReportDrain
 import FictionetStack.Groups.next_config_gen
 import StackProofs.Top.Glue.SocketUdpDrains
 import FictionetStack.Groups.sockets_upper_SocketSet_pull_transports

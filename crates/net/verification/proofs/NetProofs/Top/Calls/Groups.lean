@@ -1,5 +1,4 @@
 import NetProofs.Lemmas.Calls.Base
-import StackProofs.Effect.InterfaceStack
 
 /-! # The multicast groups and the neighbour a user names are the stack's calls -/
 
@@ -18,13 +17,13 @@ def bits6 (octets : Std.Array U8 16#usize) : U128 := core.num.U128.from_be_bytes
 
 variable {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
 
-/-- `Net::learn_neighbour4` is one `learn_neighbour4` of the stack, on the interface's stack and the sockets. -/
+/-- `Net::learn_neighbour4` is one `learn_neighbour4` of the stack, on the interface and the sockets. -/
 theorem learn_neighbour4 {address : fictionet_net.core.net.ip_addr.Ipv4Addr} {link : Std.Array U8 6#usize}
     (ran : fictionet_net.net.Net.learn_neighbour4 p.tcp p.udp n address link = ok n') :
     ∃ next told below, Leaves (before := stateOf n dev)
       (one (.learnNeighbour4 (bits4 address.octets) link next told below)) (stateOf n' dev) := by
   simp only [fictionet_net.net.Net.learn_neighbour4, fictionet_net.iface.InterfaceOf.learn_neighbour4,
-    StackEffect.interface_stack_mut_eq, fictionet_net.core.net.ip_addr.Ipv4Addr.to_bits, Std.bind_ok] at ran
+    fictionet_net.core.net.ip_addr.Ipv4Addr.to_bits, Std.bind_ok] at ran
   obtain ⟨⟨_, _⟩, inner, rest⟩ := Counted.bind_ok_inv ran
   obtain rfl := Library.ok_inj rest
   obtain ⟨⟨next, told⟩, run, rest⟩ := Counted.bind_ok_inv inner
@@ -45,7 +44,7 @@ theorem join_multicast_group (named : into.into addr = ok group)
   obtain ⟨⟨_, _⟩, inner, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
   cases group <;>
-  · simp only [StackEffect.interface_stack_mut_eq, lift, Std.bind_ok] at inner
+  · simp only [lift, Std.bind_ok] at inner
     obtain ⟨⟨_, next⟩, run, rest⟩ := Counted.bind_ok_inv inner
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
     exact ⟨next, run, rfl⟩
@@ -61,7 +60,7 @@ theorem leave_multicast_group (named : into.into addr = ok group)
   obtain ⟨⟨_, _⟩, inner, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
   cases group <;>
-  · simp only [StackEffect.interface_stack_mut_eq, lift, Std.bind_ok] at inner
+  · simp only [lift, Std.bind_ok] at inner
     obtain ⟨⟨_, next⟩, run, rest⟩ := Counted.bind_ok_inv inner
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
     exact ⟨next, run, rfl⟩
@@ -75,7 +74,7 @@ theorem has_multicast_group (named : into.into addr = ok group)
       | .V6 a => ∃ below, Leaves (before := stateOf n dev) (one (.hasGroup6 (bits6 a) answer below)) (stateOf n dev) := by
   simp only [fictionet_net.net.Net.has_multicast_group, fictionet_net.iface.InterfaceOf.has_multicast_group, named, Std.bind_ok] at ran
   cases group <;>
-  · simp only [StackEffect.interface_stack_eq, lift, Std.bind_ok] at ran
+  · simp only [lift, Std.bind_ok] at ran
     exact ⟨ran, rfl⟩
 
 end NetCalls

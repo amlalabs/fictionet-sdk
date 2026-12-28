@@ -37,8 +37,8 @@ theorem udpSockets_send_slice_gives_up {udp : sockets.UdpMemory UM UE U P Rows A
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
     {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after)) :
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp before i handle data to_ = ok (answer, after)) :
     UdpSendSliceGivesUp udp before handle after := by
   cases udpSockets_send_slice_call storage.rows entriesLaw ran with
   | invalidHandle refused => exact .invalidHandle refused rfl
@@ -54,9 +54,9 @@ theorem udpSockets_send_written_after_slice {udp : sockets.UdpMemory UM UE U P R
     {handle : sockets.UdpHandle} {slot : Usize} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (named : sockets.udp.UdpSockets.row_of udp before handle = ok (.Ok slot))
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after))
-    {R' M' : Std.Usize} (later : fictionet_stack.Stack R' M') :
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp before i handle data to_ = ok (answer, after))
+    {R' M' : Std.Usize} (later : iface.InterfaceOf R' M') :
     ∃ final, sockets.udp_calls.UdpSockets.send_written udp after later handle =
       ok (.Err .InvalidCount, final) := by
   cases udpSockets_send_slice_gives_up storage entriesLaw ran with
@@ -75,9 +75,9 @@ theorem udpSockets_send_written_as_slice {udp : sockets.UdpMemory UM UE U P Rows
     {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (view : UdpQueue.View (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
       (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_written udp before st handle = ok (.Ok (), after)) :
-    ∃ sliced, sockets.udp_calls.UdpSockets.send_slice udp before st handle written pending.to =
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_written udp before i handle = ok (.Ok (), after)) :
+    ∃ sliced, sockets.udp_calls.UdpSockets.send_slice udp before i handle written pending.to =
       ok (.Ok (), sliced) ∧ sliced.udp = after.udp ∧ sliced = { after with entries := sliced.entries } := by
   obtain ⟨entry, selected, rfl⟩ := stands.entry
   obtain ⟨pay', readPay, _, inside⟩ := stands.bytes

@@ -30,17 +30,14 @@ theorem stack_set_receive_limit_call {before after : Stack R MB} {limit : Usize}
 
 /-- The public call stores exactly `limit`. -/
 theorem interface_set_receive_limit (i : iface.InterfaceOf R MB) (limit : Usize) :
-    (do let (stack, back) ← iface.InterfaceOf.stack_mut i
-        let stack' ← Stack.set_receive_limit stack limit
-        ok (back stack')) = ok (withReceiveLimit i limit) := by
-  simp only [iface.InterfaceOf.stack_mut, Stack.set_receive_limit, LinkLayerTop.set_receive_limit_eq, bind_ok,
-    Std.uncurry_apply_pair]
+    iface.settings.InterfaceOf.set_receive_limit i limit = ok (withReceiveLimit i limit) := by
+  simp only [iface.settings.InterfaceOf.set_receive_limit, Stack.set_receive_limit, LinkLayerTop.set_receive_limit_eq,
+    bind_ok]
 
 /-- The public observer reads the stored limit. -/
 theorem interface_receive_limit (i : iface.InterfaceOf R MB) :
-    (do let stack ← iface.InterfaceOf.impl.stack i
-        Stack.receive_limit stack) = ok i.stack.link.receive_limit := by
-  simp only [iface.InterfaceOf.impl.stack, Stack.receive_limit, Link.impl.receive_limit, bind_ok]
+    iface.settings.InterfaceOf.receive_limit i = ok i.stack.link.receive_limit := by
+  simp only [iface.settings.InterfaceOf.receive_limit, Stack.receive_limit, Link.impl.receive_limit]
 
 theorem receive_limit_keeps_wake (i : iface.InterfaceOf R MB) (limit : Usize) :
     Stack.lower_wake (withReceiveLimit i limit).stack = Stack.lower_wake i.stack := rfl

@@ -21,11 +21,11 @@ variable {T B G C O X U P D A : Type}
 variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
 variable (udp : fictionet_layer_udp.memory.Memory X U P D A)
 
-private abbrev glueUpper := upper.Transports.Insts.Fictionet_stackUpper tcp udp
+private abbrev glueUpper := hosts tcp udp
 
 /-- When Link consumes the frame, both paths unblock IP and the transports
 and return the same state, including the glue's cached deadline. -/
-theorem deliver_link_done_eq (s : Stack R MB) (u : upper.Transports T X B G C O U P D A)
+theorem deliver_link_done_eq (s : Stack R MB) (u : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8) (link : _)
     (taken : linkTakes.arrive s.link s.last_now { bytes := frame } = ok (.Done, link)) :
@@ -46,14 +46,14 @@ theorem deliver_link_done_eq (s : Stack R MB) (u : upper.Transports T X B G C O 
   rw [network]
   simp only [uncurry_apply_pair, Std.bind_assoc, bind_ok, Stack.link_took]
   have transport := transport_unblocked_eq tcp udp u turn holder
-  change upper.Transports.Insts.Fictionet_stackUpper.unblocked tcp udp u = _ at transport
+  change hosts.unblocked tcp udp u = _ at transport
   simp only [transport, Std.bind_assoc, bind_ok]
 
 /-- When IP consumes a Link packet or refuses it back to Link, the glue and
 the full join both unblock the transports and retain exactly the network
 state returned by that case. The delivery has told them of a route that
 ends before (`told`). -/
-theorem deliver_ip_consumed_eq (s : Stack R MB) (u told : upper.Transports T X B G C O U P D A)
+theorem deliver_ip_consumed_eq (s : Stack R MB) (u told : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8)
     (packet : _) (afterLink afterIp answer : _)
@@ -79,13 +79,13 @@ theorem deliver_ip_consumed_eq (s : Stack R MB) (u told : upper.Transports T X B
       ipLearns, fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson.learned,
       Stack.ip_refused, Std.bind_assoc, glueUpper,
-      upper.Transports.Insts.Fictionet_stackUpper, transport]
+      hosts, transport]
 
 /-! ## Link rejection -/
 
 /-- Refusal at the lowest layer returns the Link state and leaves IP and the
 transports as supplied. Both entrances also read back the link deadline. -/
-theorem deliver_link_refused_eq (s : Stack R MB) (u : upper.Transports T X B G C O U P D A)
+theorem deliver_link_refused_eq (s : Stack R MB) (u : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8)
     (why : _) (link : _)

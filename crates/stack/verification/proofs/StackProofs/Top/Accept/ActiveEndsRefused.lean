@@ -56,23 +56,41 @@ theorem unspecified_of_run {a : addresses.Address} (run : sockets.udp_calls.unsp
     rw [zero]; rfl
 
 /-- The broadcast address of a network, by the network's number and by the address's own. -/
-private theorem broadcast_shares {size network a : Nat} (some_ : 0 < size)
-    (is : a = network / size * size + (size - 1)) : a / size = network / size ∧ a % size = size - 1 := by
+private theorem broadcast_shares {size network a : Nat} (some_ : 0 < size) :
+    a = network / size * size + (size - 1) ↔ a / size = network / size ∧ a % size = size - 1 := by
+  refine ⟨fun is => ?_, fun ⟨shares, last⟩ => by rw [← shares, ← last]; exact (Nat.div_add_mod' a size).symm⟩
   have last : size - 1 < size := by omega
   rw [Nat.mul_comm] at is
   subst is
   exact ⟨by rw [Nat.mul_add_div some_, Nat.div_eq_of_lt last, Nat.add_zero],
     by rw [Nat.mul_add_mod, Nat.mod_eq_of_lt last]⟩
 
-/-- An address `directed_broadcast` answers yes for is the broadcast address of a network the interface is on. -/
-theorem directedBroadcast_of_run {cx : iface.context.Context} {octets : Std.Array U8 4#usize}
-    (run : iface.context.Context.directed_broadcast cx (core.num.U32.from_be_bytes octets) = ok true) :
-    DirectedBroadcast cx.addressing (.V4 octets) := by
-  have yes := Library.ok_inj ((directed_broadcast_eq cx _).symm.trans run)
-  obtain ⟨c, mem, reads⟩ := List.any_eq_true.mp yes
-  obtain ⟨short, value⟩ := (broadcastOf4_reads _ c).mp reads
-  have own := broadcast_shares (Nat.two_pow_pos (32 - c.«prefix».val)) value
-  exact ⟨rfl, _, List.mem_map.mpr ⟨c, mem, rfl⟩, short, own.1, own.2⟩
+/-- `directed_broadcast` answers yes exactly for the broadcast address of a network the interface is on. -/
+theorem directed_broadcast_iff {cx : iface.context.Context} {octets : Std.Array U8 4#usize} :
+    iface.context.Context.directed_broadcast cx (core.num.U32.from_be_bytes octets) = ok true ↔
+      DirectedBroadcast cx.addressing (.V4 octets) := by
+  rw [directed_broadcast_eq, ok.injEq, List.any_eq_true]
+  constructor
+  · rintro ⟨c, mem, reads⟩
+    obtain ⟨short, value⟩ := (broadcastOf4_reads _ c).mp reads
+    exact ⟨rfl, _, List.mem_map.mpr ⟨c, mem, rfl⟩, short, (broadcast_shares (Nat.two_pow_pos _)).mp value⟩
+  · rintro ⟨-, _, listed, short, value⟩
+    obtain ⟨c, mem, rfl⟩ := List.mem_map.mp listed
+    exact ⟨c, mem, (broadcastOf4_reads _ c).mpr ⟨short, (broadcast_shares (Nat.two_pow_pos _)).mpr value⟩⟩
+
+/-- A connect the ends of which `active_ends` chose goes to no broadcast address of the interface's networks. -/
+theorem notBroadcast_of_active_ends {cx : iface.context.Context} {remote : sockets.Endpoint}
+    {from_ : sockets.ListenEndpoint} {chosen : addresses.Address × Bool}
+    (run : sockets.tcp_calls.active_ends cx stack remote from_ = ok (.Ok chosen)) :
+    ¬ DirectedBroadcast cx.addressing remote.address := by
+  intro broadcast
+  unfold sockets.tcp_calls.active_ends at run
+  cases there : remote.address with
+  | V4 octets =>
+    rw [there] at run broadcast
+    simp only [lift, Std.bind_ok, directed_broadcast_iff.mpr broadcast, ↓reduceIte] at run
+    cases Library.ok_inj run
+  | V6 octets => rw [there] at broadcast; cases broadcast.1
 
 section
 
@@ -109,7 +127,7 @@ theorem connectRefused_of_active_ends (mtu : s.mtu = cx.device_ip_mtu)
     next yes =>
       cases Library.ok_inj run
       subst yes
-      exact .remote (.inr (.inl (there ▸ directedBroadcast_of_run broadRun)))
+      exact .remote (.inr (.inl (there ▸ directed_broadcast_iff.mp broadRun)))
     next =>
     cases asked : from_.address with
     | none =>

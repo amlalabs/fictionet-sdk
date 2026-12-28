@@ -4,6 +4,8 @@ import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollPublicWakeReads
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Effect.Iface.ImplNow
+import StackProofs.Effect.Sockets.TcpConnect
+import StackProofs.Top.Glue.PollPublicSetsStack
 import StackProofs.Effect.Iface.ConfigureClock
 
 /-! # The clause `Clocked` of the whole-stack statement
@@ -45,6 +47,7 @@ theorem now_after {p : PublicProfile} {before after : p.State} {m : PublicModel 
   have ready := reached.lower.ready
   have most := reached.lower.maxTime
   have timeRead := reached.lower.timeRead
+  have sets := call.sets_stack
   cases call with
   | poll _ _ _ ran => exact poll_now ready most timeRead ran
   | pollEgress _ _ _ ran => exact poll_egress_now ready most timeRead ran
@@ -61,6 +64,9 @@ theorem now_after {p : PublicProfile} {before after : p.State} {m : PublicModel 
     · rfl
   | setAnyIp _ _ _ ran => exact congrArg (·.now.micros.val) (StackEffect.set_any_ip_ran ran).2.1
   | setRoutes _ _ _ ran => exact congrArg (·.micros.val) (set_routes_frame ran).2.1
+  | connect _ _ _ _ _ _ _ ran => exact congrArg (·.now.micros.val) (StackEffect.tcpSockets_connect_frame ran)
+  | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 | setReceiveLimit | setReassemblyTimeout | setHardwareAddr
+  | learnNeighbour4 => exact congrArg (·.now.micros.val) sets
   | _ => rfl
 
 /-- **`Clocked`** for one public call from a reached state. -/

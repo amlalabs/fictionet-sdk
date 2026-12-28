@@ -104,9 +104,6 @@ theorem draw_port_returns {cx : iface.context.Context} (left : PortsLeft cx) :
   unfold iface.context.Context.draw_port ephemeral_port fictionet_layer_tcp.user.ephemeral_port
   simp only [draws, parts, adds, Std.bind_ok, uncurry_apply_pair, lift]
 
-theorem PublicAsk.drawPort_returns {p : PublicProfile} {before : p.State} (left : PortsLeft before.ifaceState.cx) :
-    (PublicAsk.drawPort : PublicAsk p).Returns before := draw_port_returns left
-
-#print axioms PublicAsk.drawPort_returns
+#print axioms draw_port_returns
 
 end StackGlue.Poll

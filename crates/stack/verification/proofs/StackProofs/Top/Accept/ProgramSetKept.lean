@@ -1,5 +1,7 @@
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Effect.InterfaceSettings
+import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Top.Glue.PollNetTraceReached
@@ -68,23 +70,30 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
   case joinGroup6 => exact absurd rfl (other _ _)
   case leaveGroup4 => exact absurd rfl (other _ _)
   case leaveGroup6 => exact absurd rfl (other _ _)
-  case setReceiveLimit limit next ran =>
+  case setReceiveLimit limit _ ran =>
+    obtain ⟨next, took, rfl⟩ := StackEffect.interface_set_receive_limit_iff.mp ran
     have same : _ = next :=
-      Library.ok_inj ((StackEffect.set_receive_limit_eq before.ifaceState.stack limit).symm.trans ran)
+      Library.ok_inj ((StackEffect.set_receive_limit_eq before.ifaceState.stack limit).symm.trans took)
     exact (congrArg (fun s : Stack p.R p.MB => programSet s.ip.host) same).symm
   case setReassemblyTimeout ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
     change programSet _ = programSet _
-    rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, same⟩ | ⟨-, -, same⟩
+    rcases StackEffect.set_reassembly_timeout_cases took with ⟨-, -, same⟩ | ⟨-, -, same⟩
     · rw [same]; rfl
     · rw [same]
   case setHardwareAddr ran =>
-    rcases stack_set_hardware_addr_moves reached ran with ⟨_, -, -, -, -, same, -⟩ | ⟨-, -, same, -⟩
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_hardware_addr_iff.mp ran
+    rcases stack_set_hardware_addr_moves reached took with ⟨_, -, -, -, -, same, -⟩ | ⟨-, -, same, -⟩
     · have kept := congrArg (fun s : p.State => programSet s.ifaceState.stack.ip.host) same
       exact kept
     · have kept := congrArg (fun s : p.State => programSet s.ifaceState.stack.ip.host) same
       exact kept
   case learnNeighbour4 ran =>
-    have kept := congrArg (fun s : Stack p.R p.MB => programSet s.ip.host) (stack_learn_neighbour4_frame ran)
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
+    have kept := congrArg (fun s : Stack p.R p.MB => programSet s.ip.host) (stack_learn_neighbour4_frame took)
+    exact kept
+  case connect ran =>
+    have kept := congrArg (fun i : p.Iface => programSet i.stack.ip.host) (StackEffect.tcpSockets_connect_frame ran)
     exact kept
   all_goals rfl
 
@@ -122,10 +131,18 @@ theorem PublicCall.any_ip_after {before after : p.State} {m : PublicModel p} (ca
     split at kept <;> (simp only [programSet, Prod.mk.injEq] at kept; simp_all)
   · cases call <;> simp only [shownBy, ne_eq, ProgramCall.group.injEq, reduceCtorEq, not_false_eq_true,
       implies_true, not_true_eq_false] at other
-    case joinGroup4 group answer next ran => exact group_keeps_any_ip reached (call := .join4 group) ran
-    case joinGroup6 group answer next ran => exact group_keeps_any_ip reached (call := .join6 group) ran
-    case leaveGroup4 group answer next ran => exact group_keeps_any_ip reached (call := .leave4 group) ran
-    case leaveGroup6 group answer next ran => exact group_keeps_any_ip reached (call := .leave6 group) ran
+    case joinGroup4 group answer next ran =>
+      obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
+      exact group_keeps_any_ip reached (call := .join4 group) took
+    case joinGroup6 group answer next ran =>
+      obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group6_iff.mp ran
+      exact group_keeps_any_ip reached (call := .join6 group) took
+    case leaveGroup4 group answer next ran =>
+      obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group4_iff.mp ran
+      exact group_keeps_any_ip reached (call := .leave4 group) took
+    case leaveGroup6 group answer next ran =>
+      obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran
+      exact group_keeps_any_ip reached (call := .leave6 group) took
 
 #print axioms PublicCall.keeps_groups
 #print axioms PublicCall.any_ip_after

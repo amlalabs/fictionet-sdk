@@ -1,6 +1,7 @@
 import NetProofs.Acceptance.NetworkCalls
 import IpLayer.Top.NoAddresses
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Effect.InterfaceSettings
 import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Effect.Stack.LearnNeighbour4
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
@@ -112,7 +113,7 @@ theorem squats_refuted : ¬ AddressesMeetTheirUse squats := by
   have off : nativeNetwork.anyIp Lo n = ok false := by
     change fictionet_net.net.Net.any_ip Lo.tcp Lo.udp n = ok false
     simp only [fictionet_net.net.Net.any_ip, fictionet_net.iface.InterfaceOf.any_ip,
-      iface.settings.InterfaceOf.any_ip, Std.bind_ok, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, n]
+      iface.settings.InterfaceOf.any_ip, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, n]
     rw [(ipNativeUnifiedRel_any_ip (before := iface0.stack) first.lower.lower.ip (StackEffect.set_any_ip_ran ran).1).2.ip]
   have unusable := meets.leftOut Lo n _ (Slice.from [] (by scalar_tac))
     ⟨_, _, ⟨start⟩, .cons (.setAnyIp false core sockets ran) (.nil _), by show (1 + 0 : Nat) < 2 ^ 61; decide⟩ rfl off one_
@@ -128,7 +129,8 @@ theorem deafTcp_refuted : ¬ NeighbourMeetsItsUse deafTcp := by
   let link : fictionet_net.wire.EthernetAddress := Array.repeat 6#usize 2#u8
   obtain ⟨stack, told, ran⟩ := PublicAsk.learnNeighbour4_returns first (start.tablesKept first).link
     (number4 address.octets) link
-  obtain ⟨_, _, ip, learned, ipTold, told_, _⟩ := StackEffect.learn_neighbour4_ran ran
+  obtain ⟨_, took, _⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
+  obtain ⟨_, _, ip, learned, ipTold, told_, _⟩ := StackEffect.learn_neighbour4_ran took
   obtain ⟨_, _, _, unblocks, _⟩ := StackEffect.socket_unblocked_ran told_
   -- The same network, with a segment put off.
   let waiting : Lo.Sockets := { ss with tcp := { ss.tcp with host := { ss.tcp.host with deferred_mask := fictionet_layer_tcp.DEFERRED_OWED } } }
@@ -141,7 +143,8 @@ theorem deafTcp_refuted : ¬ NeighbourMeetsItsUse deafTcp := by
     rw [TcpLayerTop.unblocked_owed waiting.tcp.host rfl, Std.bind_ok, show sockets.udp.UdpSockets.unblock _ waiting.udp = _ from unblocks,
       Std.bind_ok]
     exact ⟨_, rfl⟩
-  have again := StackEffect.learn_neighbour4_of (above := ofSockets Lo) (s := n.iface.core.stack) learned ipTold heard
+  have again := StackEffect.interface_learn_neighbour4_iff.mpr
+    ⟨_, StackEffect.learn_neighbour4_of (above := ofSockets Lo) (s := n.iface.core.stack) learned ipTold heard, rfl⟩
   have none_ := (meets.waits Lo n _ address link (by simp only [deafTcp, again, Std.bind_ok, n]; rfl)).tcp
   exact TcpLayerTop.deferred_owed_some none_
 

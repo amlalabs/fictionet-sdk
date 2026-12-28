@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicSetsStack
 import StackProofs.Effect.Iface.Addresses
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollFixedDeviceContext
@@ -69,12 +70,13 @@ theorem public_poll_maintenance_keeps_context {before after : iface.InterfaceOf 
   exact (pull_phase_keeps_context pull).trans (prelude_keeps_context advance routes)
 
 /-- **The context over one public call.** `set_ip_addrs` and `set_routes` aside, a call moves the ports at most, and
-only `connect` and `draw_port` move those. -/
+only `connect` moves those. -/
 theorem PublicCall.context_kept {p : PublicProfile} {before after : p.State} (call : PublicCall p before after) :
     match call with
     | .setIpAddrs .. | .setRoutes .. => True
-    | .connect .. | .drawPort .. => after.ifaceState.cx = { before.ifaceState.cx with ports := after.ifaceState.cx.ports }
+    | .connect .. => after.ifaceState.cx = { before.ifaceState.cx with ports := after.ifaceState.cx.ports }
     | _ => after.ifaceState.cx = before.ifaceState.cx := by
+  have sets := call.sets_stack
   cases call with
   | setIpAddrs | setRoutes => trivial
   | poll _ _ _ ran => exact public_poll_keeps_context ran
@@ -83,9 +85,10 @@ theorem PublicCall.context_kept {p : PublicProfile} {before after : p.State} (ca
   | pollMaintenance _ _ _ ran => exact public_poll_maintenance_keeps_context ran
   | pollAt _ _ _ ran => exact congrArg (·.cx) (StackEffect.poll_at_keeps_iface ran)
   | pollDelay _ _ _ ran => exact congrArg (·.cx) (StackEffect.poll_delay_keeps_iface ran)
-  | connect _ _ _ _ _ _ _ ran => exact tcpSockets_connect_moves_ports ran
+  | connect _ _ _ _ _ _ _ ran => exact congrArg (·.cx) (StackEffect.tcpSockets_connect_frame ran)
   | setAnyIp _ _ _ ran => exact congrArg (·.cx) (StackEffect.set_any_ip_ran ran).2.1
-  | drawPort _ _ ran => exact StackEffect.draw_port_moves_ports ran
+  | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 | setReceiveLimit | setReassemblyTimeout | setHardwareAddr |
+    learnNeighbour4 => exact congrArg (·.cx) sets
   | _ => rfl
 
 #print axioms PublicCall.context_kept

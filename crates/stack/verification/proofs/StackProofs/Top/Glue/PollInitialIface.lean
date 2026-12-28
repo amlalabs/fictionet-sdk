@@ -68,7 +68,7 @@ theorem stack_new_own {R MB : Usize}
     (start : Stack.new R MB medium address mtu sources ipv4Ids initMs = ok (some st0))
     (setLb : Stack.set_loopback st0 loopback = ok st)
     {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
-    (up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD) :
+    (up : StackDriven.Transports M UX Bf Rn Rw Ow UM UP UR UAD) :
     StackDriven.Own ⟨st, up⟩ := by
   obtain ⟨⟨larenas, link0, _, hlinkNew, hlinkEq⟩, hnow, _, hdue, hldue, harp,
       _, hdmtu, hlmtu, hcast, _, _, _, _, _, _, _, _, hcfgEq, hipNow⟩ :=
@@ -300,7 +300,7 @@ structure InitialIfaceFacts {R MB : Usize} {D : Type}
   turnFirst : s.stack.turn = fictionet_core.layer.Turn.First
   isIpMedium : Stack.is_ip_medium s.stack = ok (isIpMediumBool s.stack.link.medium)
   own : ∀ {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
-    (up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD),
+    (up : StackDriven.Transports M UX Bf Rn Rw Ow UM UP UR UAD),
     StackDriven.Own ⟨s.stack, up⟩
   readback : InitialIfaceReadback driver address linkSources ipv4Ids dev s
 
@@ -366,7 +366,7 @@ theorem iface_new_poll_invariants {R MB : Usize} {D : Type}
     s.stack.turn = fictionet_core.layer.Turn.First ∧
     Stack.is_ip_medium s.stack = ok (isIpMediumBool s.stack.link.medium) ∧
     ∀ {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
-      (up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD),
+      (up : StackDriven.Transports M UX Bf Rn Rw Ow UM UP UR UAD),
       StackDriven.Own ⟨s.stack, up⟩ := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
   exact ⟨f.ifaceInvariants, f.changedFalse, f.turnFirst, f.isIpMedium, f.own⟩

@@ -1,3 +1,5 @@
+import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
+import StackProofs.Effect.InterfaceSettings
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Effect.Iface.AddressingSame
 import StackProofs.Effect.SetReassemblyTimeout
@@ -19,14 +21,12 @@ variable {p : PublicProfile} {before : p.State}
 
 /-- The setters and reads of the interface return at any state. -/
 theorem PublicAsk.setReceiveLimit_returns (limit : Usize) :
-    (PublicAsk.setReceiveLimit limit : PublicAsk p).Returns before := by
-  unfold PublicAsk.Returns Stack.set_receive_limit fictionet_layer_link.Link.set_receive_limit
-  simp only [Std.bind_ok]
-  exact ⟨_, rfl⟩
+    (PublicAsk.setReceiveLimit limit : PublicAsk p).Returns before := ⟨_, interface_set_receive_limit _ _⟩
 
 theorem PublicAsk.setReassemblyTimeout_returns (timeout : time.Duration) :
     (PublicAsk.setReassemblyTimeout timeout : PublicAsk p).Returns before :=
-  StackEffect.set_reassembly_timeout_returns _ _
+  let ⟨took, stack, run⟩ := StackEffect.set_reassembly_timeout_returns before.ifaceState.stack timeout
+  ⟨took, _, StackEffect.interface_set_reassembly_timeout_iff.mpr ⟨stack, run, rfl⟩⟩
 
 theorem PublicAsk.readMedium_returns : (PublicAsk.readMedium : PublicAsk p).Returns before := ⟨_, rfl⟩
 
@@ -37,8 +37,6 @@ theorem PublicAsk.readReassemblyTimeout_returns : (PublicAsk.readReassemblyTimeo
   ⟨read, run⟩
 
 theorem PublicAsk.readAnyIp_returns : (PublicAsk.readAnyIp : PublicAsk p).Returns before := ⟨_, rfl⟩
-
-theorem PublicAsk.deviceIpMtu_returns : (PublicAsk.deviceIpMtu : PublicAsk p).Returns before := ⟨_, rfl⟩
 
 theorem PublicAsk.readNow_returns : (PublicAsk.readNow : PublicAsk p).Returns before := ⟨_, rfl⟩
 
@@ -83,14 +81,11 @@ theorem PublicAsk.setRoutes_returns (routes : Slice fictionet_layer_ip.given.Giv
     simp only [split, routed, compares, Std.bind_ok, Std.uncurry_apply_pair]
     cases other <;> exact ⟨_, _, rfl⟩
 
-theorem PublicAsk.directedBroadcast_returns (remote : U32) :
-    (PublicAsk.directedBroadcast remote : PublicAsk p).Returns before :=
-  ⟨_, (public_context_reads before.ifaceState).broadcast remote⟩
-
 /-- Any address, on either medium. -/
 theorem PublicAsk.setHardwareAddr_returns (address : Option (Std.Array U8 6#usize)) :
     (PublicAsk.setHardwareAddr address : PublicAsk p).Returns before :=
-  stack_set_hardware_addr_returns before.ifaceState.stack address
+  let ⟨took, stack, run⟩ := stack_set_hardware_addr_returns before.ifaceState.stack address
+  ⟨took, _, StackEffect.interface_set_hardware_addr_iff.mpr ⟨stack, run, rfl⟩⟩
 
 #print axioms PublicAsk.setReceiveLimit_returns
 #print axioms PublicAsk.setReassemblyTimeout_returns
@@ -98,14 +93,12 @@ theorem PublicAsk.setHardwareAddr_returns (address : Option (Std.Array U8 6#usiz
 #print axioms PublicAsk.readReceiveLimit_returns
 #print axioms PublicAsk.readReassemblyTimeout_returns
 #print axioms PublicAsk.readAnyIp_returns
-#print axioms PublicAsk.deviceIpMtu_returns
 #print axioms PublicAsk.readNow_returns
 #print axioms PublicAsk.readAddressing_returns
 #print axioms PublicAsk.readIpAddrs_returns
 #print axioms PublicAsk.readRoutes_returns
 #print axioms PublicAsk.readHardwareAddr_returns
 #print axioms PublicAsk.setRoutes_returns
-#print axioms PublicAsk.directedBroadcast_returns
 #print axioms PublicAsk.setHardwareAddr_returns
 
 end StackGlue.Poll

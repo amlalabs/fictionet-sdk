@@ -17,8 +17,8 @@ fits every call as well. `PublicCall.Saw call start next seen` is the stricter r
 names what the native code of the call did.
 
 STATED SO FAR: the calls whose native code calls no layer and takes no device (`layerFree`): the reads,
-the peeks, the two wake reads, `addTcp`, `drawPort`, `setRoutes`, `setUdpOptions` and the three
-`take…` calls. They saw nothing, and the model stays. Sixteen of them call no function of a layer at
+the peeks, the two wake reads, `addTcp`, `setRoutes`, `setUdpOptions` and the three
+`take…` calls. They saw nothing, and the model stays. Most of them call no function of a layer at
 all. The others read a layer through a function that returns no state (`tcpStatus`, `tcpReadable`,
 `tcpPeek`, `tcpPeekSlice`, `udpStatus`, `udpPeek`, `udpPeekOptions`, `udpPeekSlice`, `udpMaxSizes`, `readMedium`,
 `readReceiveLimit`, `readHardwareAddr`, `readReassemblyTimeout`, `readAnyIp`, `hasGroup4`, `hasGroup6`),
@@ -74,8 +74,8 @@ variable {p : PublicProfile}
 
 /-- The calls whose native code calls no layer and takes no device. -/
 def PublicCall.layerFree {before after : p.State} : PublicCall p before after → Bool
-  | .pollAt .. | .pollDelay .. | .setRoutes .. | .drawPort ..
-  | .sourceFor .. | .directedBroadcast .. | .deviceIpMtu .. | .readNow .. | .readAddressing ..
+  | .pollAt .. | .pollDelay .. | .setRoutes ..
+  | .sourceFor .. | .readNow .. | .readAddressing ..
   | .readIpAddrs .. | .readRoutes .. | .readHardwareAddr .. | .readMedium .. | .readReceiveLimit ..
   | .readReassemblyTimeout .. | .readAnyIp .. | .hasGroup4 .. | .hasGroup6 .. | .udpMaxSizes ..
   | .addTcp .. | .takeTcpIcmpError .. | .takeAbandoned ..
@@ -102,8 +102,8 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
   | nothing {before after : p.State} (call : PublicCall p before after) (free : call.layerFree = true)
       (model : PublicModel p) : PublicCall.Saw call model model []
   /-- `setReceiveLimit` writes Link's receive limit, which no history holds: it saw nothing. -/
-  | receiveLimit {before : p.State} (limit : Usize) (next : Stack p.R p.MB)
-      (ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next) (model : PublicModel p) :
+  | receiveLimit {before : p.State} (limit : Usize) (next : p.Iface)
+      (ran : iface.settings.InterfaceOf.set_receive_limit before.ifaceState limit = ok next) (model : PublicModel p) :
       PublicCall.Saw (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran) model model []
   /-- A call on the TCP table made the host calls its code made, and no other. -/
   | tcp {before after : p.State} (call : PublicCall p before after)
@@ -151,9 +151,9 @@ theorem PublicCall.StepsSaw.quiet (device : call.DeviceCalls []) (reached : Publ
   ⟨model, [], .nothing call free model, .quiet call device ip, reached⟩
 
 /-- `setReceiveLimit`, to a state the same model is reached at. -/
-theorem PublicCall.StepsSaw.receiveLimit {limit : Usize} {next : Stack p.R p.MB}
-    {ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next}
-    (reached : PublicReached p (before.withStack next) model) :
+theorem PublicCall.StepsSaw.receiveLimit {limit : Usize} {next : p.Iface}
+    {ran : iface.settings.InterfaceOf.set_receive_limit before.ifaceState limit = ok next}
+    (reached : PublicReached p (before.withIface next) model) :
     (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran).StepsSaw model :=
   ⟨model, [], .receiveLimit limit next ran model, .quiet _ rfl rfl, reached⟩
 

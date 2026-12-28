@@ -55,7 +55,7 @@ theorem Tells.kept {o : Offsets} {s : Settings} {r more : Records} {g told : Pro
     · exact congrArg Program.kept tt.2.2
   case tcpConnect h remote from_ answer =>
     rcases answer with ⟨⟨⟩⟩ | e
-    · obtain ⟨-, c, n, source, port, -, -, -, rfl, -⟩ := tt
+    · obtain ⟨-, c, n, source, port, -, -, -, -, rfl, -⟩ := tt
       rfl
     · exact congrArg Program.kept tt.2.1
   case tcpAccept listener answer kept =>

@@ -169,43 +169,20 @@ def tcpConnectCalls (ts : TcpSocks) (h : sockets.TcpHandle) (cx : iface.context.
         | .Err _ => ok (first ++ second)
     else ok []
 
-/-- `connect` leaves the interface's context, or draws one port from it. -/
-theorem tcp_connect_context {ts ts' : TcpSocks} {cx cx' : iface.context.Context}
+theorem tcp_connect_keeps_device_mtu {ts ts' : TcpSocks} {i i' : iface.InterfaceOf R MB}
     {h : sockets.TcpHandle} {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint}
     {result : core.result.Result Unit sockets.tcp.ConnectError}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx stack remote endpoint = ok (result, ts', cx')) :
-    cx' = cx ∨ ∃ port, iface.context.Context.draw_port cx = ok (port, cx') := by
-  cases StackEffect.tcpSockets_connect_ran run with
-  | stale | busy | ends => exact .inl rfl
-  | asked _ _ _ _ port_ =>
-    rcases StackEffect.tcpConnectPort_ran port_ with ⟨-, -, rfl⟩ | ⟨-, drew⟩
-    · exact .inl rfl
-    · exact .inr ⟨_, drew⟩
-
-/-- A drawn port changes nothing else of the context. -/
-theorem tcp_connect_context_frame {ts ts' : TcpSocks} {cx cx' : iface.context.Context}
-    {h : sockets.TcpHandle} {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint}
-    {result : core.result.Result Unit sockets.tcp.ConnectError}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx stack remote endpoint = ok (result, ts', cx')) :
-    cx' = { cx with ports := cx'.ports } := by
-  rcases tcp_connect_context run with rfl | ⟨_, drew⟩
-  · rfl
-  · exact StackEffect.draw_port_moves_ports drew
-
-theorem tcp_connect_keeps_device_mtu {ts ts' : TcpSocks} {cx cx' : iface.context.Context}
-    {h : sockets.TcpHandle} {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint}
-    {result : core.result.Result Unit sockets.tcp.ConnectError}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx stack remote endpoint = ok (result, ts', cx')) :
-    cx'.device_ip_mtu = cx.device_ip_mtu := by
-  rw [tcp_connect_context_frame run]
+    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h i remote endpoint = ok (result, ts', i')) :
+    i'.cx.device_ip_mtu = i.cx.device_ip_mtu := by
+  rw [StackEffect.tcpSockets_connect_frame run]
 
 /-- `connect` makes the host calls `tcpConnectCalls` names. -/
-theorem public_tcp_connect_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {cx cx' : iface.context.Context}
+theorem public_tcp_connect_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {i i' : iface.InterfaceOf R MB}
     {h : sockets.TcpHandle} {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint}
-    {result : core.result.Result Unit sockets.tcp.ConnectError} (device : cx.device_ip_mtu = mtu)
+    {result : core.result.Result Unit sockets.tcp.ConnectError} (device : i.cx.device_ip_mtu = mtu)
     (asked : ∀ at_, sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_) → opens at_)
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx stack remote endpoint = ok (result, ts', cx')) :
-    ∃ calls, tcpConnectCalls tcp ts h cx stack remote endpoint = ok calls ∧
+    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h i remote endpoint = ok (result, ts', i')) :
+    ∃ calls, tcpConnectCalls tcp ts h i.cx i.stack remote endpoint = ok calls ∧
       TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
   have kept := tcp_connect_keeps_device_mtu run
   cases StackEffect.tcpSockets_connect_ran run with

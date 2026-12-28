@@ -80,7 +80,7 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
     (bare_ip_loopback_unaddressed make) bindA bindB
   obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindA
   obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindB
-  obtain ⟨u, send, rfl⟩ := ownedUdpSend_run (sent.send _ _ next.stack (by rw [ready.one]; decide)
+  obtain ⟨u, send, rfl⟩ := ownedUdpSend_run (sent.send _ _ next (by rw [ready.one]; decide)
     (bare_ip_loopback_picks_own ready.one ready.head _) (loopback_send_fits sizes (by decide)))
   exact ⟨_, { iface := { core := next }, sockets := { told with udp := u } }, ⟨[], none⟩, start,
     .cons (.addUdp (.Ok a) s₁ (by exact pair.first)) <| .cons (.addUdp (.Ok b) s₂ (by exact pair.second)) <|

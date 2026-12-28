@@ -242,10 +242,11 @@ theorem inForce_call {o : Offsets} {s : Settings} {before after : p.State} {past
       have kept := (ipNativeUnifiedRel_any_ip (reached_ip was) (StackEffect.set_any_ip_ran ran).1).2.ip
       exact read.anyIp.trans (congrArg (·.host.config.any_ip) kept)
     case setReassemblyTimeout asked answer next ran =>
+      obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
       cases answer
       · trivial
       · change st.timeout4.val = asked.micros.val / 1000
-        rcases StackEffect.set_reassembly_timeout_cases ran with ⟨_, _, rfl⟩ | ⟨no, _⟩
+        rcases StackEffect.set_reassembly_timeout_cases took with ⟨_, _, rfl⟩ | ⟨no, _⟩
         · rw [read.timeout4, ← StackEffect.millis_val]; rfl
         · cases no
     all_goals trivial
@@ -257,9 +258,10 @@ theorem inForce_call {o : Offsets} {s : Settings} {before after : p.State} {past
     rw [shown.said] at quiet ⊢
     cases call
     case setHardwareAddr address answer next ran =>
+      obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_hardware_addr_iff.mp ran
       cases address <;> cases answer <;> try trivial
       case some.true address =>
-        obtain ⟨taken, on⟩ := StackEffect.set_hardware_addr_taken ran
+        obtain ⟨taken, on⟩ := StackEffect.set_hardware_addr_taken took
         have read := station_read reached starts records on runs
         change q.station.hw = _
         rw [read, ← taken]

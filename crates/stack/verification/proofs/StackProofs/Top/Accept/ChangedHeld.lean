@@ -1,6 +1,9 @@
+import StackProofs.Effect.Sockets.TcpConnect
+import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Effect.Iface.Addresses
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.SettingsTold
+import StackProofs.Top.Glue.PollPublicSetsStack
 import StackProofs.Top.Glue.PollAppliesSettings
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNetTraceStart
@@ -32,6 +35,7 @@ theorem PublicCall.changed_after {before after : p.State} {m : PublicModel p} (c
       | .poll .. | .pollEgress .. | .pollOne .. | .maintenance .. | .addresses _ true => false
       | .routes _ true => after.ifaceState.changed
       | _ => before.ifaceState.changed := by
+  have sets := call.sets_stack
   cases call
   case poll ran => exact (public_poll_route_commit_and_keep ran).2.1
   case pollEgress ran => exact public_poll_egress_applies ran
@@ -57,7 +61,8 @@ theorem PublicCall.changed_after {before after : p.State} {m : PublicModel p} (c
     rcases StackEffect.iface_set_routes_made ran with ⟨rfl, -, same⟩ | ⟨rfl, -⟩
     · exact congrArg (·.changed) same
     · rfl
-  all_goals rfl
+  case connect ran => exact congrArg (·.changed) (StackEffect.tcpSockets_connect_frame ran)
+  all_goals first | rfl | exact congrArg (·.changed) sets
 
 structure ChangedHeld (i : p.Iface) (g : Program) : Prop where
   /-- Routes wait only when the program gave them since the last poll. -/

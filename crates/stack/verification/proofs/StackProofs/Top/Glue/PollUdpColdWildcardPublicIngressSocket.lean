@@ -49,7 +49,7 @@ theorem socket_arrive_udp_run
     have projected := (socket_arrive_udp_pair_eq tcp udp entries before turn turn now record routed).symm.trans projected
     rw [← transport_arrive_eq tcp.fictionet_layer_tcpmemoryMemoryInst Memory
         (StackGlue.socketTransports before) turn turn now record] at projected
-    unfold upper.Transports.Insts.Fictionet_stackUpper.arrive at projected
+    unfold hosts.arrive at projected
     have different : fictionet_layer_udp.PROTOCOL ≠ fictionet_layer_tcp.PROTOCOL := by
       simp only [fictionet_layer_udp.PROTOCOL, fictionet_layer_tcp.PROTOCOL]
       decide
@@ -57,20 +57,20 @@ theorem socket_arrive_udp_run
     obtain ⟨⟨answer, reached⟩, native, finish⟩ := Library.bind_ok_inv projected
     have kept : reached = after.udp.udp := by
       cases answer <;>
-        exact congrArg upper.Transports.udp (Library.ok_pair_inj finish).2
+        exact congrArg StackDriven.Transports.udp (Library.ok_pair_inj finish).2
     exact Or.inl ⟨routed, answer, by rwa [← kept]⟩
   · have projected := (socket_arrive_except_udp_eq tcp udp before turn turn now record number routed isUdp).symm.trans projected
     rw [← transport_arrive_eq tcp.fictionet_layer_tcpmemoryMemoryInst Memory
         (StackGlue.socketTransports before) turn turn now record] at projected
-    unfold upper.Transports.Insts.Fictionet_stackUpper.arrive at projected
+    unfold hosts.arrive at projected
     have kept : after.udp.udp = before.udp.udp := by
       by_cases isTcp : number = fictionet_layer_tcp.PROTOCOL
       · simp only [routed, isTcp, ↓reduceIte, Std.bind_ok] at projected
         obtain ⟨⟨answer, reached⟩, native, finish⟩ := Library.bind_ok_inv projected
         cases answer <;>
-          exact (congrArg upper.Transports.udp (Library.ok_pair_inj finish).2).symm
+          exact (congrArg StackDriven.Transports.udp (Library.ok_pair_inj finish).2).symm
       · simp only [routed, isTcp, isUdp, ↓reduceIte, Std.bind_ok] at projected
-        exact (congrArg upper.Transports.udp (Library.ok_pair_inj projected).2).symm
+        exact (congrArg StackDriven.Transports.udp (Library.ok_pair_inj projected).2).symm
     exact Or.inr ⟨number, routed, isUdp, kept⟩
 
 /-- The native typed set's UDP shortcut preserves the same unblock result. -/

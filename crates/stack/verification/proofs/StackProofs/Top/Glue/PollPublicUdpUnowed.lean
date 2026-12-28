@@ -72,7 +72,7 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
     · exact unowed
     · exact synced_unowed unowed syncs
   | learnNeighbour4 _ _ _ _ ran =>
-    obtain ⟨_, _, _, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran (stack_learn_neighbour4_told ran).2
+    obtain ⟨_, _, _, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran (interface_learn_neighbour4_told ran)
     exact kept (udp_unblock_told unblocks)
   | addTcp _ next ran =>
     change next.udp.udp.send_error = none

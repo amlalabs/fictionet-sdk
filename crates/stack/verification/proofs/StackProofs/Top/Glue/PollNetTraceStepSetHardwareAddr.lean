@@ -1,3 +1,4 @@
+import StackProofs.Effect.InterfaceSettings
 import StackProofs.Top.Glue.PollNetTraceStationCallStep
 import StackProofs.Top.Glue.PollNetTraceSaw
 
@@ -14,18 +15,19 @@ one event of Link, the new station address. In every other case it shows nothing
 answers yes only on bare IP given no address. -/
 theorem PublicCall.setHardwareAddr_shows {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {address : Option (Std.Array U8 6#usize)} {answer : Bool}
-    {next : Stack p.R p.MB} (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next)) :
-    let call : PublicCall p before (before.withStack next) := .setHardwareAddr address answer next ran
+    {next : p.Iface} (ran : iface.settings.InterfaceOf.set_hardware_addr before.ifaceState address = ok (answer, next)) :
+    let call : PublicCall p before (before.withIface next) := .setHardwareAddr address answer next ran
     (∃ (station : Std.Array U8 6#usize) (valid : LinkEffect.isInvalidEthAddress .Ethernet station = false),
       address = some station ∧ before.ifaceState.stack.link.medium = .Ethernet ∧ answer = true ∧
       ∃ after, call.Valid p model after [.linkStep (setAddressEv station (station_individual valid))] ∧
-        PublicReached p (before.withStack next) after) ∨
+        PublicReached p (before.withIface next) after) ∨
     ((answer = true ↔ before.ifaceState.stack.link.medium = .Ip ∧ address = none) ∧
       (before.ifaceState.stack.link.medium = .Ethernet →
         ∀ station, address = some station → LinkEffect.isInvalidEthAddress .Ethernet station = true) ∧
-      before.withStack next = before ∧ call.Valid p model model [] ∧
-      PublicReached p (before.withStack next) model) := by
-  rcases stack_set_hardware_addr_moves reached ran with
+      before.withIface next = before ∧ call.Valid p model model [] ∧
+      PublicReached p (before.withIface next) model) := by
+  obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_hardware_addr_iff.mp ran
+  rcases stack_set_hardware_addr_moves reached took with
     ⟨station, valid, given, medium, yes, _, after⟩ | ⟨answered, refused, same, after⟩
   · exact .inl ⟨station, valid, given, medium, yes, _, station_valid (station_individual valid) _ rfl rfl, after⟩
   · exact .inr ⟨answered, refused, same, .quiet _ rfl rfl, after⟩
@@ -34,10 +36,11 @@ theorem PublicCall.setHardwareAddr_shows {p : PublicProfile} {before : p.State} 
 that is neither zero nor a group, and nothing in every other case. -/
 theorem PublicCall.setHardwareAddr_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {address : Option (Std.Array U8 6#usize)} {answer : Bool}
-    {next : Stack p.R p.MB} (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next)) :
+    {next : p.Iface} (ran : iface.settings.InterfaceOf.set_hardware_addr before.ifaceState address = ok (answer, next)) :
     (PublicCall.setHardwareAddr (p := p) (before := before) address answer next ran : PublicCall p before
-      (before.withStack next)).StepsSaw model := by
-  rcases stack_set_hardware_addr_moves reached ran with
+      (before.withIface next)).StepsSaw model := by
+  obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_hardware_addr_iff.mp ran
+  rcases stack_set_hardware_addr_moves reached took with
     ⟨station, valid, given, medium, yes, -, after⟩ | ⟨-, refused, -, after⟩
   · exact .setting (station_valid (station_individual valid) _ rfl rfl) after
       (Or.inl ⟨station, valid, given, medium, yes, rfl, rfl⟩)

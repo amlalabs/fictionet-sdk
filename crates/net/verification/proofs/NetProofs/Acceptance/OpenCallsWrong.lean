@@ -297,7 +297,7 @@ theorem open_calls_real_use : ∃ (n : NetOf Lo) (server client : sockets.TcpHan
         ok (.Ok (), connecting, i) := by
   obtain ⟨i, ss, start, run, _⟩ := tcp_loopback_rearmed_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ 1#u32 zeros 80#u16 1024#u16
     (by decide) (by decide) (by decide) six six (by decide) (by decide)
-  exact ⟨_, _, _, _, _, _, _, _, _, addressed start run, room run.addServer, rfl,
+  exact ⟨_, _, _, _, _, _, _, _, addressed start run, room run.addServer, rfl,
     run.addServer, run.addClient, run.listen, run.connect⟩
 
 #print axioms ownOptions_refuted

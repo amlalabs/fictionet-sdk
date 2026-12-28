@@ -19,18 +19,18 @@ the room does not start at octet 0, the count is refused. Else the datagram is j
 `send_slice` to the same place would be now: a refusal is the answer and no row changes,
 and a datagram that may go is queued with the caller's octets, from the source found now. -/
 def UdpRoomCommits (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks) {RS MS : Std.Usize}
-    (st : fictionet_stack.Stack RS MS) (handle : sockets.UdpHandle) (slot : Usize) (row : Socket U P)
+    (i : iface.InterfaceOf RS MS) (handle : sockets.UdpHandle) (slot : Usize) (row : Socket U P)
     (entry : sockets.UdpEntry) (written : Slice U8) : Prop :=
   if row.tx.len = 0#usize ∧ entry.pending.place ≠ 0#usize then
-    ∃ after, sockets.udp_calls.UdpSockets.send_written udp table st handle = ok (.Err .InvalidCount, after) ∧
+    ∃ after, sockets.udp_calls.UdpSockets.send_written udp table i handle = ok (.Err .InvalidCount, after) ∧
       UdpSplitRowsSame udp table.udp.rows after.udp.rows
   else
-    (∀ why, UdpEndsNow udp table st slot entry.df_mode entry.pending.to entry.pending.len (.Err why) →
-      ∃ after, sockets.udp_calls.UdpSockets.send_written udp table st handle = ok (.Err why, after) ∧
+    (∀ why, UdpEndsNow udp table i.stack slot entry.df_mode entry.pending.to entry.pending.len (.Err why) →
+      ∃ after, sockets.udp_calls.UdpSockets.send_written udp table i handle = ok (.Err why, after) ∧
         UdpSplitRowsSame udp table.udp.rows after.udp.rows) ∧
     ∀ loc check,
-      UdpEndsNow udp table st slot entry.df_mode entry.pending.to entry.pending.len (.Ok (loc, check)) →
-      ∃ after tx octets, sockets.udp_calls.UdpSockets.send_written udp table st handle = ok (.Ok (), after) ∧
+      UdpEndsNow udp table i.stack slot entry.df_mode entry.pending.to entry.pending.len (.Ok (loc, check)) →
+      ∃ after tx octets, sockets.udp_calls.UdpSockets.send_written udp table i handle = ok (.Ok (), after) ∧
         UdpSplitRowWritten udp table.udp.rows after.udp.rows slot row { row with tx := tx } ∧
         UdpQueueAppended (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
           (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx tx (udpSplitMeta row entry loc check) ∧
@@ -41,9 +41,9 @@ theorem UdpRoomLive.commit {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {table : UdpSocks}
     {handle : sockets.UdpHandle} {slot : Usize} {row : Socket U P} {pending : sockets.udp.Pending}
     {written : Slice U8} (live : UdpRoomLive udp table handle slot row pending written) {RS MS : Std.Usize}
-    (st : fictionet_stack.Stack RS MS) :
+    (i : iface.InterfaceOf RS MS) :
     ∃ entry, UdpSplitEntryAt udp table handle slot entry ∧ entry.pending = pending ∧
-      UdpRoomCommits udp table st handle slot row entry written := by
+      UdpRoomCommits udp table i handle slot row entry written := by
   obtain ⟨entry, selected, rfl⟩ := live.stands.entry
   obtain ⟨q, es, met, pay, view, found, aged⟩ := live.home
   obtain ⟨_, es', met', now, _, _⟩ := aged.view view
@@ -54,7 +54,7 @@ theorem UdpRoomLive.commit {udp : sockets.UdpMemory UM UE U P Rows Addr}
   · rename_i emptied
     rw [ite_eq_left emptied.1] at placed
     have elsewhere : some 0#usize ≠ some entry.pending.place := fun h => emptied.2 (Option.some.inj h).symm
-    obtain ⟨after, ran⟩ := udpSockets_send_written_of_moved (st := st) entriesLaw selected live.stands.active
+    obtain ⟨after, ran⟩ := udpSockets_send_written_of_moved (i := i) entriesLaw selected live.stands.active
       live.stands.read placed elsewhere
     refine ⟨after, ran, ?_⟩
     rcases live.stands.written_call storage entriesLaw ran with ⟨h, _⟩ | ⟨rows, _⟩ | ⟨_, rows, _⟩
@@ -91,16 +91,16 @@ count is. No row changes. -/
 theorem UdpRoomOver.written {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {table : UdpSocks}
     {handle : sockets.UdpHandle} (over : UdpRoomOver udp table handle) {RS MS : Std.Usize}
-    (st : fictionet_stack.Stack RS MS) :
+    (i : iface.InterfaceOf RS MS) :
     ∃ after, after.udp = table.udp ∧
       (sockets.udp.UdpSockets.row_of udp table handle = ok (.Err ()) ∧ after = table ∧
-          sockets.udp_calls.UdpSockets.send_written udp table st handle = ok (.Err .InvalidHandle, after) ∨
-        sockets.udp_calls.UdpSockets.send_written udp table st handle = ok (.Err .InvalidCount, after)) := by
+          sockets.udp_calls.UdpSockets.send_written udp table i handle = ok (.Err .InvalidHandle, after) ∨
+        sockets.udp_calls.UdpSockets.send_written udp table i handle = ok (.Err .InvalidCount, after)) := by
   cases over with
   | refused row =>
     exact ⟨table, rfl, .inl ⟨row, rfl, udpSockets_send_written_of_stale row⟩⟩
   | noRoom selected none_ =>
-    obtain ⟨after, ran⟩ := udpSockets_send_written_of_none (st := st) entriesLaw selected none_
+    obtain ⟨after, ran⟩ := udpSockets_send_written_of_none (i := i) entriesLaw selected none_
     refine ⟨after, ?_, .inr ran⟩
     cases udpSockets_send_written_call storage entriesLaw ran with
     | noRoom _ _ _ frame => rw [frame]

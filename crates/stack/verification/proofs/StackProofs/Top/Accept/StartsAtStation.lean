@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetStartInterface
 import LinkLayer.Top.Form.StartTick
 import LinkLayer.Top.Settings
 import StackProofs.Top.Glue.PollNetTraceStationCallWrites
@@ -59,7 +60,7 @@ theorem starts_at_station {state : p.State} {m : PublicModel p} (start : PublicN
   within := le_refl _
   ticks := by rw [List.take_length]; exact made.linkStart.ticks
   same ethernet := by
-    obtain ⟨-, unlimited, -, -⟩ := new_iface_with_receive_policy start.ifaceNew start.limited
+    obtain ⟨-, unlimited, -, -⟩ := new_iface_with_receive_policy start.ifaceNew start.stackLimited
     have address : state.ifaceState.stack.link.address = start.fresh.stack.link.address :=
       congrArg (·.stack.link.address) unlimited
     rw [List.take_length, (reached.station_at (reached.lower.medium.trans ethernet)).1, address]

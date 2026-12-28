@@ -59,7 +59,7 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
     · exact (public_sync_udp_aged storage syncs).rows.names rows
   | pollMaintenance _ _ _ ran => exact (public_poll_maintenance_udp_aged storage entries ran).rows.names rows
   | learnNeighbour4 _ _ _ _ ran =>
-    exact (udpSocketUnblocked_aged storage (stack_learn_neighbour4_told ran).2).rows.names rows
+    exact (udpSocketUnblocked_aged storage (interface_learn_neighbour4_told ran)).rows.names rows
   | addTcp _ _ ran => exact same (congrArg (·.udp.udp) (tcp_add_only ran))
   | removeTcp _ _ _ _ ran => exact same (congrArg (·.udp.udp) (tcp_remove_only ran))
   | releaseTcp _ _ _ _ ran => exact same (congrArg (·.udp.udp) (tcp_release_only ran))

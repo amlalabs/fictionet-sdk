@@ -167,8 +167,8 @@ theorem pair_unblocked_socket_eq
   simp only [h', Std.bind_tc_eq, bind_ok] at hEq
   obtain ⟨pair, hpair, hok⟩ := Library.bind_ok_inv hEq.symm
   have hst := Library.ok_inj hok
-  have h1 : pair.first = ss'.tcp.host := congrArg upper.Transports.tcp hst
-  have h2 : pair.second = ss'.udp.udp := congrArg upper.Transports.udp hst
+  have h1 : pair.first = ss'.tcp.host := congrArg StackDriven.Transports.tcp hst
+  have h2 : pair.second = ss'.udp.udp := congrArg StackDriven.Transports.udp hst
   have hpairEq : (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst.unblocked
       ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ =
       ok ⟨ss'.tcp.host, fictionet_layer_tcp.PROTOCOL, ss'.udp.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ := by

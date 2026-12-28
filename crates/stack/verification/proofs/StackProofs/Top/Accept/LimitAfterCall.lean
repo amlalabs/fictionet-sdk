@@ -47,17 +47,35 @@ theorem PublicCall.limit_after {before after : p.State} {m : PublicModel p}
   case setIpAddrs ran => exact PublicCall.setIpAddrs_limit (StackEffect.set_ip_addrs_ran ran).1
   case setRoutes ran => exact PublicCall.setRoutes_limit ran
   case setAnyIp ran => exact PublicCall.setAnyIp_limit (StackEffect.set_any_ip_ran ran).1
-  case joinGroup4 ran => exact PublicCall.joinGroup4_limit reached ran
-  case joinGroup6 ran => exact PublicCall.joinGroup6_limit reached ran
-  case leaveGroup4 ran => exact PublicCall.leaveGroup4_limit reached ran
-  case leaveGroup6 ran => exact PublicCall.leaveGroup6_limit reached ran
-  case setReceiveLimit limit next ran =>
+  case joinGroup4 ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
+    exact PublicCall.joinGroup4_limit reached took
+  case joinGroup6 ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group6_iff.mp ran
+    exact PublicCall.joinGroup6_limit reached took
+  case leaveGroup4 ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group4_iff.mp ran
+    exact PublicCall.leaveGroup4_limit reached took
+  case leaveGroup6 ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran
+    exact PublicCall.leaveGroup6_limit reached took
+  case setReceiveLimit limit _ ran =>
+    obtain ⟨next, took, rfl⟩ := StackEffect.interface_set_receive_limit_iff.mp ran
     have same : _ = next :=
-      Library.ok_inj ((StackEffect.set_receive_limit_eq before.ifaceState.stack limit).symm.trans ran)
+      Library.ok_inj ((StackEffect.set_receive_limit_eq before.ifaceState.stack limit).symm.trans took)
     exact (congrArg (fun s : Stack p.R p.MB => Stack.receive_limit s) same).symm
-  case setReassemblyTimeout ran => exact PublicCall.setReassemblyTimeout_limit ran
-  case setHardwareAddr ran => exact PublicCall.setHardwareAddr_limit reached ran
-  case learnNeighbour4 ran => exact PublicCall.learnNeighbour4_limit ran
+  case setReassemblyTimeout ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
+    exact PublicCall.setReassemblyTimeout_limit took
+  case setHardwareAddr ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_hardware_addr_iff.mp ran
+    exact PublicCall.setHardwareAddr_limit reached took
+  case learnNeighbour4 ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
+    exact PublicCall.learnNeighbour4_limit took
+  case connect ran =>
+    have kept := congrArg (fun i : p.Iface => Stack.receive_limit i.stack) (StackEffect.tcpSockets_connect_frame ran)
+    exact kept
   all_goals rfl
 
 end StackAccept

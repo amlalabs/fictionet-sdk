@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
 import StackProofs.Effect.SocketSetMut
 import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceLoopbackDevice
@@ -72,7 +73,7 @@ structure OwnedLoopbackExchange (portA portB : U16) (data out : Slice U8) (iface
   bindB : iface.InterfaceOf.bind_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 bound₁ handleB ⟨none, portB⟩ = ok (.Ok (), bound₂)
   setIpAddrs : iface.InterfaceOf.set_ip_addrs OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 bareIpLoopbackCidrs bound₂ =
     ok (true, iface1, told)
-  send : sockets.udp_calls.UdpSockets.send_slice OwnedLoopbackNet.udp told.udp iface1.stack handleA data
+  send : sockets.udp_calls.UdpSockets.send_slice OwnedLoopbackNet.udp told.udp iface1 handleA data
     ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)
   /-- Before a poll neither socket has anything to read. -/
   earlyA : sockets.udp_calls.UdpSockets.recv_slice OwnedLoopbackNet.udp queued handleA out =
@@ -204,13 +205,13 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
     (bare_ip_loopback_unaddressed make) bindA bindB
   obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindA
   obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindB
-  obtain ⟨table, send, rfl⟩ := ownedUdpSend_run (sent.send _ _ s.stack addresses picked short)
+  obtain ⟨table, send, rfl⟩ := ownedUdpSend_run (sent.send _ _ s addresses picked short)
   obtain ⟨taken, recvB, rfl⟩ := recv_run read
   exact ⟨fresh, ss,
     { address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := stamp, fresh
       receiveLimit := fresh.stack.link.receive_limit, id, tcpCfg := _, tcpArenas := _, tcpKey, cookieKey := none
       tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _, udp, udpEntries := _
-      caps := _, ifaceNew := make, limited := StackEffect.set_receive_limit_kept _, iface := rfl, tcpNew := makeTcp, installed := rfl
+      caps := _, ifaceNew := make, limited := interface_set_receive_limit _ _, tcpNew := makeTcp, installed := rfl
       udpNew := makeUdp, socketsNew := made },
     { iface1 := s, iface2 := next, iface3 := next, added₁ := s₁, added₂ := s₂, bound₁ := _, bound₂ := _, told, emitted
       delivered, queued := table, taken, handleA := a, handleB := b, mintedA, mintedB, pkt := frame, filled, count := total

@@ -11,7 +11,7 @@ namespace StackGlue.Poll
 theorem PublicCall.readReassemblyTimeout_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {answer : time.Duration}
-      (ran : Stack.reassembly_timeout before.ifaceState.stack = ok answer) :
+      (ran : iface.settings.InterfaceOf.reassembly_timeout before.ifaceState = ok answer) :
     (PublicCall.readReassemblyTimeout (p := p) (before := before) answer ran : PublicCall p before before).StepsSaw
       model := .quiet rfl reached
 

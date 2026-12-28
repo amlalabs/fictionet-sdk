@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetStartInterface
 import LinkLayer.Top.Form.StartTick
 import StackProofs.Acceptance.PublicNetStart
 import StackProofs.Top.Glue.PollPublicStackStep
@@ -62,6 +63,6 @@ structure PublicProfile.InitialModel (p : PublicProfile) {state : p.State} (star
 /-- Calls lead to the link of a new network. -/
 theorem PublicNetStart.linkCalled {p : PublicProfile} {state : p.State} (start : PublicNetStart p state) :
     IfaceLinkCalled state.ifaceState :=
-  (StackStep.set_receive_limit start.limited).keeps_linkCalled (iface_new_linkCalled start.ifaceNew)
+  (StackStep.set_receive_limit start.stackLimited).keeps_linkCalled (iface_new_linkCalled start.ifaceNew)
 
 end StackGlue.Poll

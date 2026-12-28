@@ -155,8 +155,8 @@ theorem bootstrapUdp_send_slice {udp : sockets.UdpMemory UM UE U P Rows Addr} (s
     (entriesLaw : EntriesLaw udp) {before after : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8}
     {to_ : sockets.udp.UdpTo} {n : Usize} {entries : List BootstrapUdpTracked}
     (table : BootstrapUdpTable (memOf udp) n before.udp entries)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (.Ok (), after)) :
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp before i handle data to_ = ok (.Ok (), after)) :
     ∃ slot row es met pay, sockets.udp.UdpSockets.row_of udp before handle = ok (.Ok slot) ∧
       (rowsOf udp).row before.udp.rows slot = ok (some row) ∧ UdpTxView (memOf udp) row.tx es met pay ∧
       ((¬ (row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero) ∧
@@ -209,8 +209,8 @@ theorem bootstrapUdp_send_written {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
     {handle : sockets.UdpHandle} {n : Usize} {entries : List BootstrapUdpTracked}
     (table : BootstrapUdpTable (memOf udp) n before.udp entries)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_written udp before st handle = ok (.Ok (), after)) :
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_written udp before i handle = ok (.Ok (), after)) :
     ∃ slot entry row es met pay, UdpSplitEntryAt udp before handle slot entry ∧
       (rowsOf udp).row before.udp.rows slot = ok (some row) ∧ UdpTxView (memOf udp) row.tx es met pay ∧
       ((¬ (row.bootstrap = .Acquiring ∧ entry.pending.to.local = some bootstrapUdpZero) ∧

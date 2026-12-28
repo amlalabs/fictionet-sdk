@@ -65,7 +65,7 @@ private theorem Tells.sameUdp {step : Step} (tells : Tells o s r more g told ste
     | Ok _ => obtain ⟨-, _, _, -, -, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.2
   | tcpConnect _ _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, _, _, _, _, -, -, -, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
+    | Ok _ => obtain ⟨-, _, _, _, _, -, -, -, -, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.1
   | tcpAccept listener answer kept => cases answer with
     | Ok handed => cases handed with

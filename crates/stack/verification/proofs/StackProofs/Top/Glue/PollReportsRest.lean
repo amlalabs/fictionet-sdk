@@ -77,21 +77,36 @@ theorem PublicCall.owes_no_report (call : PublicCall p before after) (reached : 
   case setAnyIp ran =>
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv (StackEffect.set_any_ip_ran ran).1
     exact still (copied_preserves_layers ran).1
-  case setReceiveLimit ran => exact (told.set_receive_limit (stack_set_receive_limit_call ran)).none_owed
-  case setHardwareAddr ran => exact (told.set_hardware_addr (stack_set_hardware_addr_call ran)).none_owed
+  case setReceiveLimit ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_receive_limit_iff.mp ran
+    exact (told.set_receive_limit (stack_set_receive_limit_call took)).none_owed
+  case setHardwareAddr ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_hardware_addr_iff.mp ran
+    exact (told.set_hardware_addr (stack_set_hardware_addr_call took)).none_owed
   case learnNeighbour4 ran =>
-    obtain ⟨_, ran⟩ := stack_learn_neighbour4_call ran
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
+    obtain ⟨_, took⟩ := stack_learn_neighbour4_call took
     obtain ⟨_, _, again, learned⟩ := told.called.learned before.ifaceState.stack.last_now _ _
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj (ran.symm.trans again)
-    exact (told.learned (told.called.learn ran) learned).none_owed
-  case joinGroup4 address _ _ ran => exact group (call := .join4 address) ran
-  case joinGroup6 address _ _ ran => exact group (call := .join6 address) ran
-  case leaveGroup4 address _ _ ran => exact group (call := .leave4 address) ran
-  case leaveGroup6 address _ _ ran => exact group (call := .leave6 address) ran
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj (took.symm.trans again)
+    exact (told.learned (told.called.learn took) learned).none_owed
+  case joinGroup4 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
+    exact group (call := .join4 address) took
+  case joinGroup6 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group6_iff.mp ran
+    exact group (call := .join6 address) took
+  case leaveGroup4 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group4_iff.mp ran
+    exact group (call := .leave4 address) took
+  case leaveGroup6 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran
+    exact group (call := .leave6 address) took
   case setReassemblyTimeout ran =>
-    rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, rfl⟩ | ⟨-, -, same⟩
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
+    rcases StackEffect.set_reassembly_timeout_cases took with ⟨-, -, rfl⟩ | ⟨-, -, same⟩
     · exact none_
     · exact still (congrArg (·.link) same)
+  case connect ran => exact still (congrArg (·.stack.link) (StackEffect.tcpSockets_connect_frame ran))
   all_goals exact none_
 
 end StackGlue.Poll

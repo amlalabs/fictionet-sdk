@@ -1,6 +1,7 @@
 import NetProofs.Acceptance.NetworkCalls
 import IpLayer.Top.Given.Lists
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Effect.InterfaceSettings
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
@@ -344,7 +345,7 @@ theorem denies_refuted : ¬ NetworkCallsMeet denies := by
   intro meets
   obtain ⟨iface0, ss, _, _⟩ := some_exchange
   have run := meets.2.2.2.1.anyIp Lo { iface := { core := iface0 }, sockets := ss }
-  simp only [denies, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, Std.bind_ok] at run
+  simp only [denies, iface.settings.InterfaceOf.any_ip, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, Std.bind_ok] at run
   exact absurd (Library.ok_inj run) (by simp)
 
 theorem deaf_refuted : ¬ NetworkCallsMeet deaf := by
@@ -352,10 +353,9 @@ theorem deaf_refuted : ¬ NetworkCallsMeet deaf := by
   obtain ⟨iface0, ss, _, _⟩ := some_exchange
   let n : NetOf Lo := { iface := { core := iface0 }, sockets := ss }
   have kept (limit : Usize) : iface0.stack.link.receive_limit = limit := by
-    obtain ⟨stack, ran, told⟩ := Library.bind_ok_inv (meets.2.2.1.setReceiveLimit Lo n limit).symm
-    have stored := interface_set_receive_limit iface0 limit
-    have same := congrArg (fun n : NetOf Lo => n.iface.core.stack.link.receive_limit) (Library.ok_inj told)
-    exact same.symm.trans (congrArg (fun i : Lo.Iface => i.stack.link.receive_limit) (Library.ok_inj stored))
+    obtain ⟨_, ran, told⟩ := Library.bind_ok_inv (meets.2.2.1.setReceiveLimit Lo n limit).symm
+    cases Library.ok_inj (ran.symm.trans (interface_set_receive_limit iface0 limit))
+    exact (congrArg (fun n : NetOf Lo => n.iface.core.stack.link.receive_limit) (Library.ok_inj told)).symm
   cases (kept 1#usize).symm.trans (kept 2#usize)
 
 theorem anyGroup_refuted : ¬ NetworkCallsMeet anyGroup := by
@@ -366,9 +366,10 @@ theorem anyGroup_refuted : ¬ NetworkCallsMeet anyGroup := by
   let host : addresses.Address := .V4 (Array.repeat 4#usize 1#u8)
   have run := meets.2.2.1.joinGroup Lo ⟨ok⟩ { iface := { core := iface0 }, sockets := ss } host
   simp only [anyGroup, Std.bind_ok, host] at run
-  obtain ⟨⟨joined, stack⟩, ran, told⟩ := Library.bind_ok_inv run.symm
+  obtain ⟨⟨joined, _⟩, ran, told⟩ := Library.bind_ok_inv run.symm
   obtain ⟨rfl, _⟩ := Library.ok_pair_inj told
-  obtain ⟨_, receipt, _⟩ := multicast_call_receipt (call := .join4 _) ready ran
+  obtain ⟨_, took, _⟩ := StackEffect.interface_join_group4_iff.mp ran
+  obtain ⟨_, receipt, _⟩ := multicast_call_receipt (call := .join4 _) ready took
   have group : FictionetSpec.Ip.igmpReportableGroup (number4 (Array.repeat 4#usize 1#u8)).bv := by
     cases receipt with
     | ringFull _ groups => exact groups.1.reportable
@@ -456,7 +457,8 @@ theorem untold_refuted : ¬ NetworkCallsMeet untold := by
   let link : fictionet_net.wire.EthernetAddress := Array.repeat 6#usize 2#u8
   obtain ⟨stack, told, ran⟩ := PublicAsk.learnNeighbour4_returns first (start.tablesKept first).link
     (number4 address.octets) link
-  obtain ⟨_, _, ip, learned, ipTold, heard, _⟩ := StackEffect.learn_neighbour4_ran ran
+  obtain ⟨_, took, _⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
+  obtain ⟨_, _, ip, learned, ipTold, heard, _⟩ := StackEffect.learn_neighbour4_ran took
   obtain ⟨host, us, clears, unblocks, _⟩ := StackEffect.socket_unblocked_ran heard
   -- The same network, its TCP sockets with no mark that they may send.
   let n : NetOf Lo := { iface := { core := iface0 }, sockets := { ss with tcp := { ss.tcp with input := false } } }
@@ -466,7 +468,8 @@ theorem untold_refuted : ¬ NetworkCallsMeet untold := by
     unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input
     rw [Std.bind_ok]
     simp only [n, clears, unblocks, Std.bind_ok]
-  have again := StackEffect.learn_neighbour4_of (above := ofSockets Lo) (s := n.iface.core.stack) learned ipTold heard_
+  have again := StackEffect.interface_learn_neighbour4_iff.mpr
+    ⟨_, StackEffect.learn_neighbour4_of (above := ofSockets Lo) (s := n.iface.core.stack) learned ipTold heard_, rfl⟩
   have run := meets.2.2.1.learnNeighbour4 Lo n address link
   simp only [untold, again, Std.bind_ok] at run
   have marked := congrArg (fun n : NetOf Lo => n.sockets.tcp.input) (Library.ok_inj run)

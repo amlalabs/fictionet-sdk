@@ -1,5 +1,4 @@
 import NetProofs.Lemmas.Calls.Base
-import StackProofs.Effect.InterfaceStack
 import StackProofs.Lemmas.SameVec
 import StackProofs.Top.Glue.PollInterfaceConstructor
 import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
@@ -45,8 +44,7 @@ theorem iface_new_ok {D : Type} {R MB : Usize} {driver : device.Device D} {confi
       iface.InterfaceOf.new R MB driver (macOf config.hardware_addr) config.link_sources config.ports config.ipv4_ids
         device now =
         ok (some fresh, dev) ∧
-      Stack.set_receive_limit fresh.stack config.receive_limit = ok on.core.stack ∧
-      on.core = { fresh with stack := on.core.stack } := by
+      iface.settings.InterfaceOf.set_receive_limit fresh config.receive_limit = ok on.core := by
   unfold fictionet_net.iface.InterfaceOf.new at ran
   obtain ⟨address, hardware, ran⟩ := Counted.bind_ok_inv ran
   have same : address = macOf config.hardware_addr := by
@@ -57,11 +55,10 @@ theorem iface_new_ok {D : Type} {R MB : Usize} {driver : device.Device D} {confi
   cases made with
   | none => simp at ran
   | some fresh =>
-  simp only [StackEffect.interface_stack_mut_eq, Std.bind_ok] at ran
   obtain ⟨limited, limit, ran⟩ := Counted.bind_ok_inv ran
   simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at ran
   obtain ⟨rfl, rfl⟩ := ran
-  exact ⟨fresh, new, limit, rfl⟩
+  exact ⟨fresh, new, limit⟩
 
 /-- `Builder::interface` is Net's constructor of the interface on the builder's settings, and its keys. -/
 private theorem interface_runs {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
@@ -90,13 +87,12 @@ theorem interface_ok {D : Type} {acquire : Bool} {R MB : Usize} {driver : device
     ∃ fresh,
       iface.InterfaceOf.new R MB driver (macOf b.hardware) (configOf b).link_sources (configOf b).ports
         (configOf b).ipv4_ids device now = ok (some fresh, dev) ∧
-      Stack.set_receive_limit fresh.stack b.receive_limit = ok on.core.stack ∧
-      on.core = { fresh with stack := on.core.stack } ∧ keys = keysOf b := by
+      iface.settings.InterfaceOf.set_receive_limit fresh b.receive_limit = ok on.core ∧ keys = keysOf b := by
   rw [interface_runs] at ran
   obtain ⟨⟨made, left⟩, new, ran⟩ := Counted.bind_ok_inv ran
   cases made <;> cases Library.ok_inj ran
-  obtain ⟨fresh, made, limit, same⟩ := iface_new_ok new
-  exact ⟨fresh, made, limit, same, rfl⟩
+  obtain ⟨fresh, made, limit⟩ := iface_new_ok new
+  exact ⟨fresh, made, limit, rfl⟩
 
 /-- Net's constructor of the interface always answers, and leaves the device as it was: an interface exactly when
 the device, the hardware address and the arenas suit each other. -/
@@ -115,10 +111,7 @@ private theorem iface_new_answers {D : Type} {R MB : Usize} {driver : device.Dev
   | none => exact .inr ⟨by simpa using suits, rfl⟩
   | some below =>
     refine .inl ⟨by simpa using suits, ?_⟩
-    have limit := interface_set_receive_limit below config.receive_limit
-    simp only [StackEffect.interface_stack_mut_eq, Std.bind_ok] at limit ⊢
-    obtain ⟨limited, limit, _⟩ := Counted.bind_ok_inv limit
-    exact ⟨_, thenOk limit rfl⟩
+    exact ⟨_, thenOk (interface_set_receive_limit below config.receive_limit) rfl⟩
 
 /-- `Builder::interface` always answers, and leaves the device as it was. -/
 theorem interface_cases {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D} {dev : D}

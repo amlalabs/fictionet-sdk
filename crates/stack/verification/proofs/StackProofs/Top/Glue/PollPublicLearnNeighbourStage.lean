@@ -1,3 +1,4 @@
+import StackProofs.Effect.InterfaceSettings
 import LinkLayer.Top.ArpReads
 import StackProofs.Effect.Stack.LearnNeighbour4
 import IpLayer.Effect.Ip.Unblocked
@@ -67,6 +68,16 @@ theorem stack_learn_neighbour4_told (ran : Stack.learn_neighbour4 above before u
     (StackDriven.Prepare.ipLayer R MB).unblocked before.ip = ok after.ip ∧ above.unblocked u = ok u' := by
   obtain ⟨merged, link, ip, learned, told, heard, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   exact ⟨told, heard⟩
+
+/-- The interface's call tells the sockets the same. -/
+theorem interface_learn_neighbour4_told {TM UM TE UE B G C O U P Rows Addr : Type}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {ss told : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {i next : iface.InterfaceOf R MB} {address : U32}
+    {link : Std.Array U8 6#usize}
+    (ran : iface.settings.InterfaceOf.learn_neighbour4 tcp udp i ss address link = ok (next, told)) :
+    sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked tcp udp ss = ok told :=
+  let ⟨_, took, _⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
+  (stack_learn_neighbour4_told took).2
 
 /-- The teaching and its silent displacement, after time passed to the actual stack clock. -/
 def LearnShownWithForget (medium : Medium) (before after : Stack R MB) (address : U32) (mac : Std.Array U8 6#usize)

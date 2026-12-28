@@ -122,10 +122,18 @@ private theorem groups_step {before after : p.State} {m : PublicModel p} (reache
     constructor <;> simp only [live4, live6, len4, len6] <;> assumption
   · cases call <;> simp only [shownBy, ne_eq, ProgramCall.group.injEq, reduceCtorEq, not_false_eq_true,
       implies_true, not_true_eq_false] at other
-    case joinGroup4 group answer next ran => exact held.group reached (call := .join4 group) ran
-    case joinGroup6 group answer next ran => exact held.group reached (call := .join6 group) ran
-    case leaveGroup4 group answer next ran => exact held.group reached (call := .leave4 group) ran
-    case leaveGroup6 group answer next ran => exact held.group reached (call := .leave6 group) ran
+    case joinGroup4 group answer next ran =>
+      obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
+      exact held.group reached (call := .join4 group) took
+    case joinGroup6 group answer next ran =>
+      obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group6_iff.mp ran
+      exact held.group reached (call := .join6 group) took
+    case leaveGroup4 group answer next ran =>
+      obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group4_iff.mp ran
+      exact held.group reached (call := .leave4 group) took
+    case leaveGroup6 group answer next ran =>
+      obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran
+      exact held.group reached (call := .leave6 group) took
 
 /-- **After every public call** the stack holds what the ledger says. -/
 theorem SettingsHeld.step {before after : p.State} {m : PublicModel p} {call : PublicCall p before after}

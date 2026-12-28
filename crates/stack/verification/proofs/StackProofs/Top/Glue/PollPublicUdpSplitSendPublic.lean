@@ -26,15 +26,15 @@ inductive NativeUdpSplitSend (udp : sockets.UdpMemory UM UE U P Rows Addr) (befo
   | room (handle : sockets.UdpHandle) (len : Usize) (to_ : sockets.udp.UdpTo)
       (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError)
       (back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks) (written : Slice U8)
-      {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-      (ran : sockets.udp_calls.UdpSockets.send_room udp before.sockets.udp st handle len to_ = ok (answer, back))
+      {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+      (ran : sockets.udp_calls.UdpSockets.send_room udp before.sockets.udp i handle len to_ = ok (answer, back))
       (length : ∀ first, answer = .Ok first → written.length = first.length)
       (returned : after.sockets.udp = back (udpRoomReturned answer written))
       (rest : after = { before with sockets := { before.sockets with udp := after.sockets.udp } }) :
       NativeUdpSplitSend udp before after
   | written (handle : sockets.UdpHandle) (answer : core.result.Result Unit sockets.udp.UdpSendError)
-      {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-      (ran : sockets.udp_calls.UdpSockets.send_written udp before.sockets.udp st handle =
+      {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+      (ran : sockets.udp_calls.UdpSockets.send_written udp before.sockets.udp i handle =
         ok (answer, after.sockets.udp))
       (rest : after = { before with sockets := { before.sockets with udp := after.sockets.udp } }) :
       NativeUdpSplitSend udp before after
@@ -43,10 +43,10 @@ inductive NativeUdpSplitSend (udp : sockets.UdpMemory UM UE U P Rows Addr) (befo
 def NativeUdpSplitSend.Observation {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : State}
     (call : NativeUdpSplitSend udp before after) : Prop :=
   match call with
-  | .room (st := st) handle len to_ answer _ octets _ _ _ _ =>
-    UdpSendRoomCall udp before.sockets.udp st handle len to_ octets answer after.sockets.udp
-  | .written (st := st) handle answer _ _ =>
-    UdpSendWrittenCall udp before.sockets.udp st handle answer after.sockets.udp
+  | .room (i := i) handle len to_ answer _ octets _ _ _ _ =>
+    UdpSendRoomCall udp before.sockets.udp i.stack handle len to_ octets answer after.sockets.udp
+  | .written (i := i) handle answer _ _ =>
+    UdpSendWrittenCall udp before.sockets.udp i.stack handle answer after.sockets.udp
 
 /-- What either call keeps, whatever it answers. The interface holds the clock, Link
 and IP. The layer keeps everything but its rows: the sources, the sizes, the turn, the
@@ -175,8 +175,8 @@ theorem NativeUdpSplitSend.observed {udp : sockets.UdpMemory UM UE U P Rows Addr
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {before after : State}
     (call : NativeUdpSplitSend udp before after) : call.Observation := by
   cases call with
-  | @room handle len to_ answer back written _ _ st ran length returned =>
-    show UdpSendRoomCall udp before.sockets.udp st handle len to_ written answer after.sockets.udp
+  | @room handle len to_ answer back written _ _ i ran length returned =>
+    show UdpSendRoomCall udp before.sockets.udp i.stack handle len to_ written answer after.sockets.udp
     rw [returned]
     exact udpSockets_send_room_call storage entriesLaw ran written length
   | written handle answer ran => exact udpSockets_send_written_call storage entriesLaw ran

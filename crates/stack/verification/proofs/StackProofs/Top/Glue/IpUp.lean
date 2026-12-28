@@ -33,14 +33,14 @@ abbrev ifaceArrive (R MB : Usize) :=
     (transportsTakes tcp udp) (transportsTakes tcp udp).LayerInst
     (networkTakes R MB) (networkTold R MB) (transportsLearns tcp udp)
 
-private abbrev glueUpper := upper.Transports.Insts.Fictionet_stackUpper tcp udp
+private abbrev glueUpper := hosts tcp udp
 
 /-- The full join evaluated at the glue boundary, with the same layer
 states and the glue's own deadline and configuration fields. -/
-def joinedDelivery (s : Stack R MB) (u : upper.Transports T X B G C O U P D A)
+def joinedDelivery (s : Stack R MB) (u : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8) :
-    Result (Stack R MB × upper.Transports T X B G C O U P D A) := do
+    Result (Stack R MB × StackDriven.Transports T X B G C O U P D A) := do
   let (_, next) ← ifaceArrive tcp udp R MB
     ⟨⟨s.link, s.ip, inner⟩,
       ⟨u.tcp, fictionet_layer_tcp.PROTOCOL, u.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩,
@@ -53,7 +53,7 @@ def joinedDelivery (s : Stack R MB) (u : upper.Transports T X B G C O U P D A)
 has told them of a route that ends (`told`), and apply any refusal and path
 lesson. The ordinary data path requires empty lesson
 fields, since the glue skips reading them on a non-error record. -/
-theorem deliver_ip_up_eq (s : Stack R MB) (u told : upper.Transports T X B G C O U P D A)
+theorem deliver_ip_up_eq (s : Stack R MB) (u told : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8)
     (packet record : _) (link ip answer pair : _) (isError : Bool)
@@ -83,7 +83,7 @@ theorem deliver_ip_up_eq (s : Stack R MB) (u told : upper.Transports T X B G C O
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
   have upperRun := transport_arrive_eq tcp udp told turn holder s.last_now record
   rw [arrived, bind_ok, uncurry_apply_pair] at upperRun
-  change upper.Transports.Insts.Fictionet_stackUpper.arrive tcp udp told s.last_now record = _ at upperRun
+  change hosts.arrive tcp udp told s.last_now record = _ at upperRun
   dsimp only [transportsTakes,
     layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither] at arrived
   unfold Stack.deliver_frame joinedDelivery ifaceArrive

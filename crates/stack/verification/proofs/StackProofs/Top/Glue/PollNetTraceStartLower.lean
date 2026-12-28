@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetStartInterface
 import LinkLayer.Top.Constants
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
 import StackProofs.Top.Glue.PollAppliedHeldStart
@@ -67,8 +68,8 @@ theorem made_ip_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D
 theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStart p state)
     (udp : PublicUdpStart start) :
     ∃ m, p.InitialModel start m ∧ PublicReached p state m := by
-  obtain ⟨limit, unlimited, ready, facts⟩ := new_iface_with_receive_policy start.ifaceNew start.limited
-  have whole : state.ifaceState = { start.fresh with stack := state.ifaceState.stack } := start.iface
+  obtain ⟨limit, unlimited, ready, facts⟩ := new_iface_with_receive_policy start.ifaceNew start.stackLimited
+  have whole : state.ifaceState = { start.fresh with stack := state.ifaceState.stack } := by rw [start.iface]
   have fresh : unlimitedStack state.ifaceState.stack = start.fresh.stack :=
     congrArg iface.InterfaceOf.stack unlimited
   obtain ⟨linkCfg, link, pack, linkMade, linkMtu, linkEq, _, form, related, events, silent, ticks⟩ :=

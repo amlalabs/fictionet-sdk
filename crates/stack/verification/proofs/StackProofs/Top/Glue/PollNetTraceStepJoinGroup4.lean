@@ -1,3 +1,4 @@
+import StackProofs.Effect.InterfaceSettings
 import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 
@@ -10,13 +11,14 @@ namespace StackGlue.Poll
 /-- `joinGroup4` shows one event of IP: the call, with its answer. -/
 theorem PublicCall.joinGroup4_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {group : U32} {answer : Bool} {next : Stack p.R p.MB}
-      (ran : Stack.join_group4 before.ifaceState.stack group = ok (answer, next)) :
+    {group : U32} {answer : Bool} {next : p.Iface}
+      (ran : iface.settings.InterfaceOf.join_group4 before.ifaceState group = ok (answer, next)) :
     (PublicCall.joinGroup4 (p := p) (before := before) group answer next ran : PublicCall p before
-        (before.withStack next)).StepsSaw model :=
-  let ⟨valid, there⟩ := reached.grouped (call := .join4 group) ran (.join4 ran)
-    (made := .joinGroup4 group answer next ran) rfl rfl rfl
-  .setting valid there (And.intro rfl rfl)
+        (before.withIface next)).StepsSaw model := by
+  obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
+  have ⟨valid, there⟩ := reached.grouped (call := .join4 group) took (.join4 took)
+    (made := .joinGroup4 group answer _ ran) rfl rfl rfl
+  exact .setting valid there (And.intro rfl rfl)
 
 #print axioms PublicCall.joinGroup4_steps
 

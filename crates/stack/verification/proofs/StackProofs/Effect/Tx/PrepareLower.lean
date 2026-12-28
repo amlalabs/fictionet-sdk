@@ -3,7 +3,6 @@ import FictionetStack.Groups.tx_LinkPlan
 import FictionetStack.Groups.tx_Stack_needs_ip_drain
 import FictionetStack.Groups.tx_Stack_needs_link_drain
 import FictionetStack.Groups.Stack_lower_wake
-import FictionetStack.Groups.Stack_poll_delay_ms
 import FictionetStack.Groups.tx_LinkPlan_Insts_CoreCloneClone_clone
 import FictionetStack.Groups.tx_Stack_prepare_lower_ip
 import FictionetStack.Groups.tx_Stack_prepare_lower_link

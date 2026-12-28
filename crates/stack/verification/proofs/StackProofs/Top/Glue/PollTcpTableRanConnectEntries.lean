@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {stack : Stack R MB}
+variable {R MB : Usize}
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 
@@ -138,20 +138,20 @@ by `Set` calls on `nm` from `give_changed`. -/
 theorem public_tcp_connect_ok_entries
     (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    {ts ts' : TcpSocks} {cx cx' : iface.context.Context} {h : sockets.TcpHandle}
+    {ts ts' : TcpSocks} {i i' : iface.InterfaceOf R MB} {h : sockets.TcpHandle}
     {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint}
     {calls : HostCalls} {es : Slice sockets.TcpEntry}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx stack remote endpoint = ok (.Ok (), ts', cx'))
-    (named : tcpConnectCalls tcp ts h cx stack remote endpoint = ok calls)
+    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h i remote endpoint = ok (.Ok (), ts', i'))
+    (named : tcpConnectCalls tcp ts h i.cx i.stack remote endpoint = ok calls)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
-    cx' = { cx with ports := cx'.ports } ∧
+    i'.cx = { i.cx with ports := i'.cx.ports } ∧
     ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
     ∃ slot nm source drawn port es' pre post,
       sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok slot) ∧
       nm.row = slot ∧
-      sockets.tcp_calls.active_ends cx stack remote endpoint = ok (.Ok (source, drawn)) ∧
+      sockets.tcp_calls.active_ends i.cx i.stack remote endpoint = ok (.Ok (source, drawn)) ∧
       (drawn = false → port = endpoint.port) ∧
-      (drawn = true → (∃ cx0, iface.context.Context.draw_port cx = ok (port, cx0)) ∨
+      (drawn = true → (∃ cx0, iface.context.Context.draw_port i.cx = ok (port, cx0)) ∨
         (∃ p0, sockets.tcp.next_ephemeral p0 = ok port)) ∧
       tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
       es'.length = es.length ∧
@@ -171,7 +171,7 @@ theorem public_tcp_connect_ok_entries
       (∀ c ∈ post, ∃ s ans, c = (.inl (.Set nm s, tcpNoOctets), .inl (ans, []))) ∧
       (∀ e, es[slot]? = some e → ∃ tsPre,
         tcpGiveChangedCalls tcp tsPre nm sockets.tcp.Settings.OPENED e.settings = ok post) := by
-  have frame := tcp_connect_context_frame run
+  have frame := congrArg (·.cx) (StackEffect.tcpSockets_connect_frame run)
   cases StackEffect.tcpSockets_connect_ran run with
   | @asked slot state source drawn _ initial mid host opened last _ _ row state_ from_ chosen port_ aborted wide open_
       ended =>

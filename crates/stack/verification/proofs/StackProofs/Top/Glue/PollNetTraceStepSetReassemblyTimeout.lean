@@ -1,3 +1,4 @@
+import StackProofs.Effect.InterfaceSettings
 import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollPublicPollJoinTimeout
@@ -12,12 +13,13 @@ namespace StackGlue.Poll
 IP heard from above; and its refusal when the answer is no. -/
 theorem PublicCall.setReassemblyTimeout_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {timeout : time.Duration} {answer : Bool} {next : Stack p.R p.MB}
-      (ran : Stack.set_reassembly_timeout before.ifaceState.stack timeout = ok (answer, next)) :
+    {timeout : time.Duration} {answer : Bool} {next : p.Iface}
+      (ran : iface.settings.InterfaceOf.set_reassembly_timeout before.ifaceState timeout = ok (answer, next)) :
     (PublicCall.setReassemblyTimeout (p := p) (before := before) timeout answer next ran : PublicCall p before
-        (before.withStack next)).StepsSaw model :=
-  let ⟨valid, there⟩ := reached.timeout_set ran (made := .setReassemblyTimeout timeout answer next ran) rfl rfl
-  .setting valid there (And.intro rfl rfl)
+        (before.withIface next)).StepsSaw model := by
+  obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
+  have ⟨valid, there⟩ := reached.timeout_set took (made := .setReassemblyTimeout timeout answer _ ran) rfl rfl
+  exact .setting valid there (And.intro rfl rfl)
 
 #print axioms PublicCall.setReassemblyTimeout_steps
 

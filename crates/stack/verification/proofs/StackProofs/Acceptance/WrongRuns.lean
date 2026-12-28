@@ -252,7 +252,7 @@ theorem dialled {o : Offsets} {s : Settings} {a b c : Step} {g : Program} {r : R
   have fresh₂ := fresh₁.next (told := told₂) shown₂ stillB (by rw [is₂]; rfl) (by rw [is₂]; rfl) (by rw [is₂]; rfl) (by rw [callB]; rfl)
   have tcp₃ := tells₃.1
   rw [callC] at tcp₃
-  obtain ⟨has, call, nm, source, port, _, ⟨_, address, port', ports, addr, family, some_, fixed⟩, ⟨_, is⟩, is₃, _⟩ := tcp₃
+  obtain ⟨has, call, nm, source, port, _, ⟨_, address, port', ports, addr, family, some_, fixed⟩, _, ⟨_, is⟩, is₃, _⟩ := tcp₃
   rw [ports] at is
   injection is with _ sameA sameP
   subst sameA sameP

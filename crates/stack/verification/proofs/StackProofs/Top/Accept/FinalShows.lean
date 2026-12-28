@@ -16,7 +16,7 @@ import StackProofs.Top.Accept.SettingsOnlyAsked
 import StackProofs.Top.Accept.RoutesRefused
 import StackProofs.Top.Accept.InForceCalls
 import StackProofs.Top.Accept.NoAddresses
-import StackProofs.Top.Accept.ReadsContext
+import StackProofs.Top.Accept.ReadsMedium
 import StackProofs.Top.Accept.ReadsSource
 import StackProofs.Top.Accept.ReadsStored
 import StackProofs.Top.Accept.TcpRulesOfCode
@@ -94,9 +94,6 @@ theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items 
     (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) (what : Reading) (said : step.call = .reads what) :
     ReadsTrue codeOffsets s (r.and (recordsSeen seen items)) g step what := by
   have setting : SettingReadsTrue codeOffsets s g step := c.stood.with_.settings.readsTrue c.ran.shown
-  have context := contextReadsTrue codeOffsets (s := s) c.stood.with_.reached c.stood.with_.holds.medium
-    c.stood.with_.holds.mtu
-    call c.ran.shown
   have stored := storedReadsTrue codeOffsets c.there c.holds.link c.holds.ip c.holds.medium c.starts.toStartsAtStation c.records call
     c.ran.shown
   cases what with
@@ -105,9 +102,7 @@ theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items 
   | receiveLimit limit => exact setting.receiveLimit _ limit said
   | addresses list => exact setting.addresses _ list said
   | routes list => exact setting.routes _ list said
-  | medium x => exact context _ g _ said
-  | mtu x => exact context _ g _ said
-  | broadcast remote answer => exact context _ g _ said
+  | medium => exact mediumReadTrue codeOffsets c.stood.with_.reached c.stood.with_.holds.medium call c.ran.shown said
   | hardware answer => exact stored.hardware answer said hold g
   | reassemblyTimeout wait => exact stored.timeout wait said hold g
   | source remote answer =>

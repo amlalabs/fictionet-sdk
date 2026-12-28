@@ -41,11 +41,11 @@ def borrowedUdpBind (ss : AppBorrowSockets) (h : sockets.UdpHandle) (port : U16)
   ok (answer, put next)
 
 /-- Enqueue a UDP datagram through the borrowed socket set's public mutable UDP accessor. -/
-def borrowedUdpSend (ss : AppBorrowSockets) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) (h : sockets.UdpHandle) (data : Slice U8)
+def borrowedUdpSend (ss : AppBorrowSockets) {RS MS : Std.Usize} (i : iface.InterfaceOf RS MS) (h : sockets.UdpHandle) (data : Slice U8)
     (dest : sockets.udp.UdpTo) :
     Result (core.result.Result Unit sockets.udp.UdpSendError × AppBorrowSockets) := do
   let (udp, put) ← sockets.SocketSet.udp_mut borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off) ss
-  let (answer, next) ← sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory .Off) udp st h data dest
+  let (answer, next) ← sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory .Off) udp i h data dest
   ok (answer, put next)
 
 /-- Read a UDP datagram through the borrowed socket set's public mutable UDP accessor. -/

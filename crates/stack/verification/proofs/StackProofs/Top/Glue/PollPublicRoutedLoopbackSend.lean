@@ -56,9 +56,9 @@ def RoutedOwnedSend (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U32)
   configured.stack.ip.host.config.gateway4 = routedDefault4 ∧
   StandardOwnedSocketStart id tcpKey udpKey initialTcpMtu ss ∧ StandardOwnedUdpPair ss s₁ s₂ a b ∧
   ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧ ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-  (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
-        UdpSourceFor st (.V4 routedPeerOctets) (some (.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address))) → data.length ≤ (udpLimits st).1.val →
-        ownedUdpSend s₄ st a data ⟨⟨.V4 routedPeerOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
+  (∀ (RS MS : Std.Usize) (i : iface.InterfaceOf RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
+        UdpSourceFor i.stack (.V4 routedPeerOctets) (some (.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address))) → data.length ≤ (udpLimits i.stack).1.val →
+        ownedUdpSend s₄ i a data ⟨⟨.V4 routedPeerOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
   configured.stack.ip.host.v4_len.val ≤ 4 ∧
   UdpSourceFor configured.stack (.V4 routedPeerOctets) (some (.V4 (core.num.U32.to_be_bytes bareIpLoopbackCidr.address))) ∧
   iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory staged stamp ⟨[], none⟩ queued =

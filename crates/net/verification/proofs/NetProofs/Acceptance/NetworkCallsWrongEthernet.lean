@@ -106,7 +106,7 @@ theorem untested_refuted : ¬ NetworkCallsMeet untested := by
   have anyIp : nativeNetwork.anyIp Eth n = ok false := by
     change fictionet_net.net.Net.any_ip Eth.tcp Eth.udp n = ok false
     simp only [fictionet_net.net.Net.any_ip, fictionet_net.iface.InterfaceOf.any_ip,
-      iface.settings.InterfaceOf.any_ip, Std.bind_ok, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, off]
+      iface.settings.InterfaceOf.any_ip, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, off]
   have unusable := meets.2.2.2.2.1.tested Eth n _ mine before reached rfl anyIp ⟨ethernet, by rw [probes]; decide⟩ shown
     ⟨.V6 (candidate i), 64#u8⟩ (by simp [mine]) (fun four => four)
     (fun old mem same => new (List.mem_map.mpr ⟨old, mem, same⟩))

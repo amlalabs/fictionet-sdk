@@ -237,8 +237,8 @@ theorem udpSockets_take_error_steady (entriesLaw : EntriesLaw udp) {before after
 theorem udpSockets_send_slice_fields (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after)) :
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp before i handle data to_ = ok (answer, after)) :
     after.set = before.set ∧ after.count = before.count ∧ UdpSizesKept before after ∧
       (rowsOf udp).count after.udp.rows = (rowsOf udp).count before.udp.rows := by
   cases udpSockets_send_slice_call storage.rows entriesLaw ran with

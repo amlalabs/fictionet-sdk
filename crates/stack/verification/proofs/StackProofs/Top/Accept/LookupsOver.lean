@@ -1,3 +1,5 @@
+import StackProofs.Effect.InterfaceSettings
+import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Acceptance.PublicNetStart
 import StackProofs.Effect.Iface.Full
 import StackProofs.Effect.Iface.Quiet
@@ -185,29 +187,37 @@ theorem _root_.StackGlue.Poll.PublicCall.keeps_lookups_over {m : PublicModel p} 
     unfold Stack.set_any_ip at sets
     obtain ⟨_, -, copied⟩ := Library.bind_ok_inv sets
     rw [(copied_preserves_layers copied).2.2.2.2.2.1]; exact over
-  case joinGroup4 address _ _ ran => exact group (call := .join4 address) ran
-  case joinGroup6 address _ _ ran => exact group (call := .join6 address) ran
-  case leaveGroup4 address _ _ ran => exact group (call := .leave4 address) ran
-  case leaveGroup6 address _ _ ran => exact group (call := .leave6 address) ran
-  case setReceiveLimit ran =>
-    unfold Stack.set_receive_limit at ran
-    obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
-    cases Library.ok_inj ran; exact over
+  case joinGroup4 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
+    exact group (call := .join4 address) took
+  case joinGroup6 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group6_iff.mp ran
+    exact group (call := .join6 address) took
+  case leaveGroup4 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group4_iff.mp ran
+    exact group (call := .leave4 address) took
+  case leaveGroup6 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran
+    exact group (call := .leave6 address) took
+  case setReceiveLimit ran => cases Library.ok_inj ((interface_set_receive_limit _ _).symm.trans ran); exact over
   case setReassemblyTimeout ran =>
-    rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;> exact over
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
+    rcases StackEffect.set_reassembly_timeout_cases took with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;> exact over
   case setHardwareAddr ran =>
-    unfold Stack.set_hardware_addr at ran
-    obtain ⟨⟨_, _⟩, -, ran⟩ := Library.bind_ok_inv ran
-    cases Library.ok_inj ran; exact over
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_hardware_addr_iff.mp ran
+    unfold Stack.set_hardware_addr at took
+    obtain ⟨⟨_, _⟩, -, took⟩ := Library.bind_ok_inv took
+    cases Library.ok_inj took; exact over
   case learnNeighbour4 ran =>
-    obtain ⟨_, _, _, -, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
+    obtain ⟨_, _, _, -, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran took
     exact over
   all_goals cases sets
 
 /-- So does a new net. -/
 theorem lookups_over_start (start : PublicNetStart p before) : before.ifaceState.stack.lookups = .Last := by
   obtain ⟨_, _, _, _, _, ran, -, last, stack⟩ := iface_new_configured start.ifaceNew
-  rw [← Library.ok_inj ((StackEffect.set_receive_limit_eq _ _).symm.trans start.limited)]
+  rw [start.iface]
   exact (congrArg Stack.lookups stack).trans ((configured ran).trans last)
 
 #print axioms lookups_over_start

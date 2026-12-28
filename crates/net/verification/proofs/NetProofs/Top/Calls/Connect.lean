@@ -1,7 +1,7 @@
 import NetProofs.Lemmas.Calls.Base
+import NetProofs.Lemmas.Calls.InterfaceCore
 import NetProofs.Lemmas.Calls.SettingsError
 import StackProofs.Effect.AddTcp
-import StackProofs.Effect.InterfaceContext
 import StackProofs.Effect.SocketSetMut
 
 /-! # The stack calls of `net.connect_with(remote, local, options)` -/
@@ -42,13 +42,12 @@ theorem connect_with_eq {p : PublicProfile} {T S : Type} (intoRemote : core.conv
           let left ← sockets.SocketSet.remove_tcp p.tcp p.udp { made.sockets with tcp := set.2 } h
           ok (.Err (tcpSettingsError e), { made with sockets := left.2 })
         | .Ok _ => do
-          let opened ← sockets.tcp_calls.TcpSockets.connect p.tcp set.2 h made.iface.core.cx made.iface.core.stack to_
-            named
+          let opened ← sockets.tcp_calls.TcpSockets.connect p.tcp set.2 h made.iface.core to_ named
           match opened.1 with
           | .Err e => do
             let left ← sockets.SocketSet.remove_tcp p.tcp p.udp { made.sockets with tcp := opened.2.1 } h
-            ok (.Err (connectError e), { iface := { core := { made.iface.core with cx := opened.2.2 } }, sockets := left.2 })
-          | .Ok _ => ok (.Ok { h }, { iface := { core := { made.iface.core with cx := opened.2.2 } }, sockets := { made.sockets with tcp := opened.2.1 } })) := by
+            ok (.Err (connectError e), { iface := { core := opened.2.2 }, sockets := left.2 })
+          | .Ok _ => ok (.Ok { h }, { iface := { core := opened.2.2 }, sockets := { made.sockets with tcp := opened.2.1 } })) := by
   unfold fictionet_net.net.Net.connect_with
   congr 1
   funext to_
@@ -70,9 +69,9 @@ theorem connect_with_eq {p : PublicProfile} {T S : Type} (intoRemote : core.conv
       simp only [tcpSettingsError_eq, Std.bind_ok]
       congr 1
     | Ok u =>
-      simp only [fictionet_net.iface.InterfaceOf.context_and_stack, interface_context_and_stack_eq, Std.uncurry_apply_pair, Std.bind_ok]
+      simp only [interface_core_mut_eq, Std.uncurry_apply_pair, Std.bind_ok]
       congr 1
-      funext ⟨opened, last, context⟩
+      funext ⟨opened, last, nextIface⟩
       cases opened with
       | Err e =>
         simp only [connectError_eq, Std.bind_ok]
@@ -104,21 +103,21 @@ inductive ConnectCalls {p : PublicProfile} (to_ : sockets.Endpoint)
   /-- The connect is refused; `removeTcp` is called. -/
   | refused (h : sockets.TcpHandle) (minted : h.tag ≠ 0#u64) (next : p.Sockets) (added)
       (kept : p.TcpTable) (changed)
-      (e : sockets.tcp.ConnectError) (tried : p.TcpTable) (context : iface.context.Context) (asked)
+      (e : sockets.tcp.ConnectError) (tried : p.TcpTable) (nextIface : p.Iface) (asked)
       (removed : core.result.Result Unit sockets.InvalidHandle) (last : p.Sockets) (remove) :
       ConnectCalls to_ named options before
         (.cons (.addTcp (.Ok h) next added)
           (.cons (.setTcpOptions h minted options (.Ok ()) kept changed)
-            (.cons (.connect h minted to_ named (.Err e) tried context asked)
+            (.cons (.connect h minted to_ named (.Err e) tried nextIface asked)
               (one (.removeTcp h minted removed last remove)))))
         (.Err (connectError e))
   /-- Taken: the user holds the added row, connecting. -/
   | taken (h : sockets.TcpHandle) (minted : h.tag ≠ 0#u64) (next : p.Sockets) (added)
-      (kept : p.TcpTable) (changed) (last : p.TcpTable) (context : iface.context.Context) (asked) :
+      (kept : p.TcpTable) (changed) (last : p.TcpTable) (nextIface : p.Iface) (asked) :
       ConnectCalls to_ named options before
         (.cons (.addTcp (.Ok h) next added)
           (.cons (.setTcpOptions h minted options (.Ok ()) kept changed)
-            (one (.connect h minted to_ named (.Ok ()) last context asked))))
+            (one (.connect h minted to_ named (.Ok ()) last nextIface asked))))
         (.Ok { h })
 
 /-- The endpoints are read by `intoRemote` and `into` first. Then, whatever
@@ -156,8 +155,8 @@ theorem connect_with {p : PublicProfile} {T S : Type} {intoRemote : core.convert
       obtain ⟨rfl, rfl⟩ := ran
       exact ⟨_, .refusedOptions h row.tag next added e kept changed removed last remove⟩
     | Ok u =>
-      simp only [fictionet_net.iface.InterfaceOf.context_and_stack, interface_context_and_stack_eq, Std.uncurry, Std.bind_ok] at ran
-      obtain ⟨⟨r, tried, context⟩, asked, ran⟩ := Counted.bind_ok_inv ran
+      simp only [interface_core_mut_eq, Std.uncurry, Std.bind_ok] at ran
+      obtain ⟨⟨r, tried, nextIface⟩, asked, ran⟩ := Counted.bind_ok_inv ran
       cases r with
       | Err e =>
         simp only [connectError_eq, Std.bind_ok] at ran
@@ -165,13 +164,13 @@ theorem connect_with {p : PublicProfile} {T S : Type} {intoRemote : core.convert
         simp only [Std.uncurry, ok.injEq, Prod.mk.injEq] at ran
         obtain ⟨rfl, rfl⟩ := ran
         have done := ConnectCalls.refused (to_ := to_) (named := named) (before := stateOf n dev) h row.tag
-          next added kept changed e tried context asked removed last remove
+          next added kept changed e tried nextIface asked removed last remove
         exact ⟨_, done⟩
       | Ok u =>
         simp only [Std.uncurry, ok.injEq, Prod.mk.injEq] at ran
         obtain ⟨rfl, rfl⟩ := ran
         have done := ConnectCalls.taken (to_ := to_) (named := named) (before := stateOf n dev) h row.tag
-          next added kept changed tried context asked
+          next added kept changed tried nextIface asked
         exact ⟨_, done⟩
 
 end NetCalls

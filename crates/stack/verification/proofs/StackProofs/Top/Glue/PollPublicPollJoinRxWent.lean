@@ -23,14 +23,14 @@ variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O) (udp : fictionet_la
 
 /-- IP held the packet and has no record of it: the transports, told of a route that ends (`told`), are asked for a
 report and IP lets the packet go, on both sides. -/
-theorem deliver_ip_held_none_eq (s : Stack R MB) (u told : upper.Transports T X B G C O U P D A)
+theorem deliver_ip_held_none_eq (s : Stack R MB) (u told : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8) (packet link ip : _)
     (linkUp : linkTakes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
     (ipHeld : (ipTakes R MB).arrive s.ip s.last_now packet = ok (.Held, ip))
     (held : (ipTakes R MB).held ip = ok none)
-    (first : StackEffect.RouteTold (upper.Transports.Insts.Fictionet_stackUpper tcp udp) s.ip s.last_now u told) :
-    Stack.deliver_frame (upper.Transports.Insts.Fictionet_stackUpper tcp udp) s u frame =
+    (first : StackEffect.RouteTold (hosts tcp udp) s.ip s.last_now u told) :
+    Stack.deliver_frame (hosts tcp udp) s u frame =
       StackGlue.joinedDelivery tcp udp s told turn holder inner outer frame := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     StackEffect.Tx.linkMem s.link s.last_now { bytes := frame } = _ at linkUp
@@ -57,7 +57,7 @@ theorem deliver_ip_held_none_eq (s : Stack R MB) (u told : upper.Transports T X 
   have through : layer.held_through (networkTakes R MB) (networkTold R MB) (transportsTakes tcp udp)
       (transportsLearns tcp udp) ⟨link, ip, inner⟩
       ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ s.last_now =
-      Std.bind (deliver_ip_held (upper.Transports.Insts.Fictionet_stackUpper tcp udp) ip told s.last_now)
+      Std.bind (deliver_ip_held (hosts tcp udp) ip told s.last_now)
         (fun (ip, transports) => ok (⟨link, ip, inner⟩, ⟨transports.tcp, fictionet_layer_tcp.PROTOCOL, transports.udp,
           fictionet_layer_udp.PROTOCOL, turn, holder⟩)) := by
     unfold layer.held_through deliver_ip_held
@@ -74,7 +74,7 @@ variable {p : PublicProfile} {m : PublicModel p} {host : fictionet_layer_tcp.Tcp
 
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
-local notation "Hosts" => upper.Transports.Insts.Fictionet_stackUpper PTcp PUdp
+local notation "Hosts" => hosts PTcp PUdp
 
 /-- Where the joined layers are after a native delivery they made as one arrival. -/
 private theorem delivered_view {s : p.Iface} {next : Stack p.R p.MB} {before mid after : p.Sockets} {control : Control}
@@ -93,8 +93,8 @@ private theorem delivered_view {s : p.Iface} {next : Stack p.R p.MB} {before mid
   rw [stacked] at due
   obtain ⟨hnp, htp, hf, hs, ht⟩ := ifaceArrive_control_eq PTcp PUdp arrived
   obtain ⟨_, hturn, _⟩ := deliver_frame_keeps_fields Hosts ran
-  have hTcp : after.tcp.host = final.upper.first := (congrArg upper.Transports.tcp hosts).symm
-  have hUdp : after.udp.udp = final.upper.second := (congrArg upper.Transports.udp hosts).symm
+  have hTcp : after.tcp.host = final.upper.first := (congrArg StackDriven.Transports.tcp hosts).symm
+  have hUdp : after.udp.udp = final.upper.second := (congrArg StackDriven.Transports.udp hosts).symm
   have stack : next.link = final.lower.lower ∧ next.ip = final.lower.upper := by
     rw [StackEffect.sync_link_due_eq] at due
     split at due <;> (cases Library.ok_inj due; exact ⟨rfl, rfl⟩)
@@ -216,8 +216,8 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
             exact (Library.ok_inj refused).symm
         subst lowEq
         obtain ⟨hf, hs, ht⟩ := pair_arrive_keeps_control PTcp PUdp pairRan
-        have hTcp : after.tcp.host = pair.first := (congrArg upper.Transports.tcp hosts).symm
-        have hUdp : after.udp.udp = pair.second := (congrArg upper.Transports.udp hosts).symm
+        have hTcp : after.tcp.host = pair.first := (congrArg StackDriven.Transports.tcp hosts).symm
+        have hUdp : after.udp.udp = pair.second := (congrArg StackDriven.Transports.udp hosts).symm
         have stack : next.link = link ∧ next.ip = ip' ∧ next.turn = s.stack.turn := by
           rw [StackEffect.sync_link_due_eq] at due
           split at due <;> (cases Library.ok_inj due; exact ⟨rfl, rfl, rfl⟩)

@@ -1,3 +1,6 @@
+import StackProofs.Effect.InterfaceSettings
+import StackProofs.Effect.Sockets.TcpConnect
+import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Acceptance.PublicNetStart
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.CallsLeaveIp
@@ -24,7 +27,7 @@ variable {p : PublicProfile}
 /-- A new interface's IP waits for nothing. -/
 theorem put_off_start {initial : p.State} (start : PublicNetStart p initial) (medium : fictionet_layer_link.Medium) :
     PutOffWaits medium initial.ifaceState.stack.link initial.ifaceState.stack.ip := by
-  rw [← Library.ok_inj ((StackEffect.set_receive_limit_eq _ _).symm.trans start.limited)]
+  rw [start.iface]
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, configured, same, _⟩ :=
     (iface_new_initial_facts _ _ _ _ _ _ _ _ _ start.ifaceNew).readback
   rw [same]
@@ -71,23 +74,37 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
     change PutOffWaits _ (Stack.link _) (Stack.ip _)
     rw [link, ip]
     exact held.ip (.set_any_ip set)
-  case joinGroup4 address _ _ ran => exact group (call := .join4 address) ran
-  case joinGroup6 address _ _ ran => exact group (call := .join6 address) ran
-  case leaveGroup4 address _ _ ran => exact group (call := .leave4 address) ran
-  case leaveGroup6 address _ _ ran => exact group (call := .leave6 address) ran
+  case joinGroup4 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
+    exact group (call := .join4 address) took
+  case joinGroup6 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group6_iff.mp ran
+    exact group (call := .join6 address) took
+  case leaveGroup4 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group4_iff.mp ran
+    exact group (call := .leave4 address) took
+  case leaveGroup6 address _ _ ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran
+    exact group (call := .leave6 address) took
   case setReceiveLimit ran =>
-    obtain ⟨_, limited, ran⟩ := Library.bind_ok_inv ran
-    cases Library.ok_inj ran
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_receive_limit_iff.mp ran
+    obtain ⟨_, limited, took⟩ := Library.bind_ok_inv took
+    cases Library.ok_inj took
     exact held.link (.set_receive_limit limited)
   case setReassemblyTimeout ran =>
-    rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, rfl⟩ | ⟨-, -, same⟩
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
+    rcases StackEffect.set_reassembly_timeout_cases took with ⟨-, -, rfl⟩ | ⟨-, -, same⟩
     · exact held.ip (.host _)
     · exact still same
   case setHardwareAddr ran =>
-    obtain ⟨⟨_, _⟩, set, ran⟩ := Library.bind_ok_inv ran
-    cases Library.ok_inj ran
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_hardware_addr_iff.mp ran
+    obtain ⟨⟨_, _⟩, set, took⟩ := Library.bind_ok_inv took
+    cases Library.ok_inj took
     exact held.link (.set_hardware_addr set)
-  case learnNeighbour4 ran => exact .unblocked (stack_learn_neighbour4_told ran).1
+  case learnNeighbour4 ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
+    exact .unblocked (stack_learn_neighbour4_told took).1
+  case connect ran => exact still (congrArg (·.stack) (StackEffect.tcpSockets_connect_frame ran))
   all_goals exact held
 
 #print axioms put_off_start

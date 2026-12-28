@@ -1,7 +1,6 @@
 import NetProofs.Lemmas.Calls.Base
 import NetProofs.Lemmas.Calls.DataAnswers
 import NetProofs.Lemmas.Calls.InterfaceCore
-import StackProofs.Effect.InterfaceStack
 import StackProofs.Effect.SocketSetMut
 
 /-! # `Net::send_broadcast` is the stack's `send_slice` to the broadcast address
@@ -32,11 +31,11 @@ def limitedBroadcast (port : U16) : sockets.udp.UdpTo :=
 theorem send_broadcast_eq {p : PublicProfile} (n : NetOf p) (socket : fictionet_net.net.handles.BootstrapSocket)
     (port : U16) (data : Slice U8) :
     fictionet_net.net.Net.send_broadcast p.tcp p.udp n socket port data = (do
-      let r ← sockets.udp_calls.UdpSockets.send_slice p.udp n.sockets.udp n.iface.core.stack socket.h data
+      let r ← sockets.udp_calls.UdpSockets.send_slice p.udp n.sockets.udp n.iface.core socket.h data
         (limitedBroadcast port)
       ok (answerOf udpSendError r.1, { n with sockets := { n.sockets with udp := r.2 } })) := by
   simp only [fictionet_net.net.Net.send_broadcast, StackEffect.socket_set_udp_mut_eq, interface_core_eq,
-    StackEffect.interface_stack_eq, fictionet_net.net.broadcast, limitedBroadcast, Std.bind_ok, Std.uncurry]
+    fictionet_net.net.broadcast, limitedBroadcast, Std.bind_ok, Std.uncurry]
   congr 1
   funext ⟨given, _⟩
   cases given <;> simp [answerOf, core.result.Result.Insts.CoreOpsTry.branch,

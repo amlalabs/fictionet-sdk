@@ -61,8 +61,8 @@ structure Opening (serverPort clientPort : U16) (iface0 : Net.Iface) (ss : Net.S
   addClient : sockets.SocketSet.add_tcp Net.tcp Net.udp added₁ = ok (.Ok client, added₂)
   listen : sockets.tcp_calls.TcpSockets.listen Net.tcp added₂.tcp server ⟨none, serverPort⟩ =
     ok (.Ok (), listening)
-  connect : sockets.tcp_calls.TcpSockets.connect Net.tcp listening client iface1.cx iface1.stack (ended serverPort)
-    ⟨some (.V4 home), clientPort⟩ = ok (.Ok (), connecting, iface1.cx)
+  connect : sockets.tcp_calls.TcpSockets.connect Net.tcp listening client iface1 (ended serverPort)
+    ⟨some (.V4 home), clientPort⟩ = ok (.Ok (), connecting, iface1)
   poll₁ : Polled iface1 [] { added₂ with tcp := connecting } iface2 [syn] s₁
   poll₂ : Polled iface2 [syn] s₁ iface3 [synAck] s₂
   poll₃ : Polled iface3 [synAck] s₂ iface4 [ack] s₃
@@ -80,7 +80,7 @@ def calls : PublicTrace Net (rest iface0 ss) (rest o.iface5 o.s₄) :=
   .cons (.addTcp (.Ok o.client) o.added₂ o.addClient) <|
   .cons (.listen o.server o.mintedServer ⟨none, serverPort⟩ (.Ok ()) o.listening o.listen) <|
   .cons (.connect o.client o.mintedClient (ended serverPort) ⟨some (.V4 home), clientPort⟩ (.Ok ())
-    o.connecting o.iface1.cx o.connect) <|
+    o.connecting o.iface1 o.connect) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨o.iface2, ⟨[o.syn], none⟩, o.s₁⟩ o.poll₁) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨o.iface3, ⟨[o.synAck], none⟩, o.s₂⟩ o.poll₂) <|
   .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨o.iface4, ⟨[o.ack], none⟩, o.s₃⟩ o.poll₃) <|

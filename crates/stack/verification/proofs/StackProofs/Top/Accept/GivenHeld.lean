@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Acceptance.Program
 import StackProofs.Effect.GivenReads
 import StackProofs.Effect.Iface.Addresses
@@ -95,7 +96,7 @@ theorem PublicCall.given_after {before after : p.State} (call : PublicCall p bef
     cases answer with
     | false => exact congrArg (·.list) (refused rfl)
     | true => exact (StackEffect.given_routes_of_taken (taken rfl)).1
-  | connect | drawPort =>
+  | connect =>
     exact ⟨congrArg (·.given_addrs.list) kept, congrArg (·.given_routes.list) kept⟩
   | _ => exact ⟨congrArg (·.given_addrs.list) kept, congrArg (·.given_routes.list) kept⟩
 

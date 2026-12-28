@@ -55,14 +55,14 @@ theorem made_is_start {p : PublicProfile} {acquire : Bool}
     (setMade : fictionet_net.iface.build.set_of p.tcp p.udp cfg memory keys = ok (some set)) :
     ∃ start : PublicNetStart p (stateOf { iface := on, sockets := set } dev),
       Asked b cfg memory device now start := by
-  obtain ⟨fresh, ifaceNew, limited, same, rfl⟩ := interface_ok interfaced
+  obtain ⟨fresh, ifaceNew, limited, rfl⟩ := interface_ok interfaced
   obtain ⟨tcpFresh, tcpHost, udp, tcpNew, installed, udpNew, socketsNew⟩ := set_of_ok setMade
   exact ⟨{
       address := _, linkSources := _, ports := _, ipv4Ids := _, device := device, now := now, fresh := fresh
       receiveLimit := _, id := _, tcpCfg := _, tcpArenas := _, tcpKey := _, cookieKey := _
       tcpFresh := tcpFresh, tcpHost := tcpHost, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _
       udp := udp, udpEntries := _, caps := _
-      ifaceNew := ifaceNew, limited := limited, iface := same, tcpNew := tcpNew, installed := installed
+      ifaceNew := ifaceNew, limited := limited, tcpNew := tcpNew, installed := installed
       udpNew := udpNew, socketsNew := socketsNew }, by constructor <;> rfl⟩
 
 /-- On new heap memory both answer, for every device, setting and time that suit each other: the start of

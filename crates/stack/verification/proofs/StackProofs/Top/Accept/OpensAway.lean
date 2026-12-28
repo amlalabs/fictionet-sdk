@@ -102,7 +102,7 @@ private theorem Tells.connects {step : Step} (tells : Tells o s r more g told st
   cases call
   case tcpConnect _ _ _ answer =>
     rcases answer with ⟨⟨⟩⟩ | _
-    · obtain ⟨-, _, _, _, _, once, -, ⟨_, rfl⟩, -⟩ := tcp
+    · obtain ⟨-, _, _, _, _, once, -, -, ⟨_, rfl⟩, -⟩ := tcp
       cases (once.eq_of_mem opened).1
       exact (no ⟨_, _, _, rfl, rfl⟩).elim
     · exact fun c inside => (tcp.1 c inside).no_dial

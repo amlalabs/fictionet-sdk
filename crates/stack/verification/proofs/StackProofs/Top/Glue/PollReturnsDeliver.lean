@@ -20,7 +20,7 @@ section Native
 variable {R MB : Usize} {T B G C O X U P D A : Type}
 variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O) (udp : fictionet_layer_udp.memory.Memory X U P D A)
 
-local notation "Hosts" => upper.Transports.Insts.Fictionet_stackUpper tcp udp
+local notation "Hosts" => hosts tcp udp
 
 /-- What a joined arrival shows of Link, of IP, and of the network made of them. -/
 private theorem network_opens {link link' : StackDriven.LinkState} {ip : StackDriven.IpState R MB} {inner} {now : U64}
@@ -64,7 +64,7 @@ private theorem due_after (s : Stack R MB) : ∃ s', Stack.sync_link_due s = ok 
 
 /-- **The delivery to the two hosts returns**, when the joined layers' arrival does once the hosts are told of a route
 that ends (`told`). -/
-theorem hosts_deliver_returns (s : Stack R MB) (u told : upper.Transports T X B G C O U P D A) (turn holder : layer.Turn)
+theorem hosts_deliver_returns (s : Stack R MB) (u told : StackDriven.Transports T X B G C O U P D A) (turn holder : layer.Turn)
     (inner outer) (frame : Slice U8) {answer final} (first : FrameTold Hosts s frame u told)
     (joined : StackGlue.ifaceArrive tcp udp R MB ⟨⟨s.link, s.ip, inner⟩,
       ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩, outer⟩ s.last_now

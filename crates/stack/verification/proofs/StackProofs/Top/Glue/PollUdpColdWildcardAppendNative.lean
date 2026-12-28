@@ -97,9 +97,9 @@ private theorem send_slice_ok_run
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {us us' : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
-    ∃ slot row entry loc sc tx', UdpReadySendInput udp us st handle data to_ slot row entry loc sc ∧
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us i handle data to_ = ok (.Ok (), us')) :
+    ∃ slot row entry loc sc tx', UdpReadySendInput udp us i.stack handle data to_ slot row entry loc sc ∧
       Queue.push
         (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
@@ -124,9 +124,9 @@ theorem udpSockets_send_slice_ready_writeback
     {slot : Usize} {row : Socket U P} {entry : sockets.UdpEntry}
     {loc : addresses.Address} {sc : SourceCheck}
     (inv : UdpSocketTableInv udp us) (hNz : handle.tag ≠ 0#u64)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (input : UdpReadySendInput udp us st handle data to_ slot row entry loc sc)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (input : UdpReadySendInput udp us i.stack handle data to_ slot row entry loc sc)
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us i handle data to_ = ok (.Ok (), us')) :
     ∃ tx', UdpReadySendWriteback udp us us' data to_ slot row entry loc sc tx' := by
   obtain ⟨table, socketCount, _, _, clear, slot₁, _, _, _, _, _, hRowOf₁, _, _, rowCount, rowOther, _⟩ :=
     udpSockets_send_slice_retained_outcome storage entriesLaw inv hNz hSend

@@ -21,7 +21,7 @@ variable (udp : sockets.UdpMemory UM UE U P D A)
 
 /-- The layer states carried by the typed set, including their storage. -/
 abbrev socketTransports (s : sockets.SocketSet TM UM TE B G C O UE U P D A) :
-    upper.Transports TM UM B G C O U P D A :=
+    StackDriven.Transports TM UM B G C O U P D A :=
   ⟨s.tcp.host, s.udp.udp⟩
 
 /-- Reading a path lesson gives the pair's answer and writes back both layer
@@ -40,7 +40,7 @@ theorem socket_too_big_taken_eq (s : sockets.SocketSet TM UM TE B G C O UE U P D
   rw [← transport_too_big_taken_eq tcp.fictionet_layer_tcpmemoryMemoryInst
     udp.fictionet_layer_udpmemoryMemoryInst (socketTransports s) turn holder]
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken
-    upper.Transports.Insts.Fictionet_stackUpper.too_big_taken
+    hosts.too_big_taken
   simp only [Std.bind_tc_eq, Std.bind_assoc, socketTransports]
   congr 1
   funext result
@@ -85,7 +85,7 @@ theorem socket_unblocked_eq (s : sockets.SocketSet TM UM TE B G C O UE U P D A)
     udp.fictionet_layer_udpmemoryMemoryInst (socketTransports s) turn holder]
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked
     sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input
-    upper.Transports.Insts.Fictionet_stackUpper.unblocked
+    hosts.unblocked
   simp only [Std.bind_tc_eq, Std.bind_ok, Std.bind_assoc, socket_udp_unblock_eq, socketTransports]
 
 /-- A TCP record or a record neither transport handles gives the pair's
@@ -106,7 +106,7 @@ theorem socket_arrive_except_udp_eq (s : sockets.SocketSet TM UM TE B G C O UE U
   rw [← transport_arrive_eq tcp.fictionet_layer_tcpmemoryMemoryInst
     udp.fictionet_layer_udpmemoryMemoryInst (socketTransports s) turn holder now record]
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.arrive
-    upper.Transports.Insts.Fictionet_stackUpper.arrive
+    hosts.arrive
     sockets.tcp.TcpSockets.mark_input
   by_cases isTcp : number = fictionet_layer_tcp.PROTOCOL
   · simp only [routed, isTcp, ↓reduceIte, Std.bind_tc_eq, Std.bind_assoc, Std.bind_ok,

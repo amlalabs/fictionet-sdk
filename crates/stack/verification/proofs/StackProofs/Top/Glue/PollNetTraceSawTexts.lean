@@ -92,7 +92,7 @@ private theorem PublicCall.texts (reached : PublicReached p before m)
     obtain ⟨gives, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
     · exact .same rfl
     · exact sync_texts reached ((set_ip_addrs_keeps_device_mtu gives).trans reached.lower.deviceMtu) syncs
-  | learnNeighbour4 _ _ _ _ ran => exact unblocked_texts reached (stack_learn_neighbour4_told ran).2
+  | learnNeighbour4 _ _ _ _ ran => exact unblocked_texts reached (interface_learn_neighbour4_told ran)
   | _ => first
     | exact .same (PublicCall.host_kept other rfl)
     | exact .same rfl

@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollTcpRoomsEnded
 import StackProofs.Top.Glue.PollClosingSweepRows
 import StackProofs.Top.Glue.PollReach
-import StackProofs.Top.Glue.TransportReportPull
 
 /-! What `sockets.upper.SocketSet.finish_egress_poll` leaves in the bookkeeping fields, and the closing wake. -/
 

@@ -14,4 +14,10 @@ theorem interface_core_eq {R MB : Usize} (interface : fictionet_net.iface.Interf
   unfold fictionet_net.iface.InterfaceOf.impl.core
   rfl
 
+/-- `InterfaceOf::core_mut` lends it too, and what is left there is the interface's afterwards. -/
+theorem interface_core_mut_eq {R MB : Usize} (interface : fictionet_net.iface.InterfaceOf R MB) :
+    fictionet_net.iface.InterfaceOf.core_mut interface = ok (interface.core, fun core => { core }) := by
+  unfold fictionet_net.iface.InterfaceOf.core_mut
+  rfl
+
 end NetCalls

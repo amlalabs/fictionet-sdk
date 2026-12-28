@@ -25,7 +25,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 
 /-- The readings whose clause a theorem gives from what the join carries. -/
 def readJoined : Reading → Bool
-  | .group .. | .anyIp _ | .receiveLimit _ | .addresses _ | .routes _ | .medium _ | .mtu _ | .broadcast ..
+  | .group .. | .anyIp _ | .receiveLimit _ | .addresses _ | .routes _ | .medium _
   | .hardware _ | .reassemblyTimeout _ | .source .. => true
   | _ => false
 

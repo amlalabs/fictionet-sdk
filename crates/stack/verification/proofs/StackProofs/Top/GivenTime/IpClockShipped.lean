@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Top.GivenTime.IpClockCall
 import StackProofs.Top.GivenTime.IpSettingsShipped
 import StackProofs.Top.Glue.PollNetTraceSteps

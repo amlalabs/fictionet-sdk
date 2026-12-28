@@ -171,9 +171,9 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
       BorrowedBoundPair ss s₁ s₂ s₃ s₄ hA hB portA portB ∧
       -- The word of the address.
       iface.InterfaceOf.sync_sockets_slow borrowTcpSocketsMemory borrowUdpSockMem iface1 s₄ = ok told ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.ip.host.v4_len.val ≤ 4 →
-        UdpSourceFor st (.V4 borrowedBareIpLoopbackOctets) (some (.V4 borrowedBareIpLoopbackOctets)) → data.length ≤ (udpLimits st).1.val →
-        borrowedUdpSend told st hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
+      (∀ (RS MS : Std.Usize) (i : iface.InterfaceOf RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
+        UdpSourceFor i.stack (.V4 borrowedBareIpLoopbackOctets) (some (.V4 borrowedBareIpLoopbackOctets)) → data.length ≤ (udpLimits i.stack).1.val →
+        borrowedUdpSend told i hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
       iface1.stack.ip.host.v4_len.val ≤ 4 ∧
       UdpSourceFor iface1.stack (.V4 borrowedBareIpLoopbackOctets) (some (.V4 borrowedBareIpLoopbackOctets)) ∧
       -- Before a poll neither socket has anything to read.

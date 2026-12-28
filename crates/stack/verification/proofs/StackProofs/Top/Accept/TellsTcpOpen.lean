@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.AcceptHandshake
+import StackProofs.Top.Accept.ActiveEndsRefused
 import StackProofs.Top.Accept.TcpConnectEnds
 import StackProofs.Top.Accept.TcpFreshRow
 import StackProofs.Top.Accept.TcpOpened
@@ -41,8 +42,8 @@ theorem tellsCall_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag �
   exact ⟨_, held, call, nm, once, listens, rfl, runs⟩
 
 theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
-    (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint) (next : p.TcpTable) (cx' : iface.context.Context)
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx before.ifaceState.stack
+    (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint) (next : p.TcpTable) (cx' : p.Iface)
+    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
       remote from_ = ok (.Ok (), next, cx')) :
     TellsCall o s (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) := by
   have calls_ mtu device := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := mtu) (opens := fun _ => True)
@@ -60,11 +61,11 @@ theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag �
   have addressing : step.addressing = before.ifaceState.cx.addressing :=
     (Library.ok_inj ((public_context_reads _).addressing.symm.trans shown.addressing)).symm.trans
       (by rw [context])
-  refine ⟨_, held, _, nm, source, port, once, ?_, ⟨slot, rfl⟩, rfl, runs⟩
-  rw [addressing]
-  exact connectsTo_of_active_ends ends
-    (fun picked => holdsNow_of_ipHas stands.reached (ipHas_of_picked stands.reached (source_for_iff.mp picked)))
-    (fun is => (chosen is).elim (fun ⟨_, drew⟩ => draw_port_ne_zero drew) fun ⟨_, next⟩ => next_ephemeral_ne_zero next) fixed
+  refine ⟨_, held, _, nm, source, port, once, ?_, ?_, ⟨slot, rfl⟩, rfl, runs⟩ <;> rw [addressing]
+  · exact connectsTo_of_active_ends ends
+      (fun picked => holdsNow_of_ipHas stands.reached (ipHas_of_picked stands.reached (source_for_iff.mp picked)))
+      (fun is => (chosen is).elim (fun ⟨_, drew⟩ => draw_port_ne_zero drew) fun ⟨_, next⟩ => next_ephemeral_ne_zero next) fixed
+  · exact notBroadcast_of_active_ends ends
 
 /-- The row `accept` took for the listener, or that it has none. -/
 theorem StandsWith.next_row {listener : sockets.listener.Listening} {fresh : Option sockets.TcpHandle} {last : p.Sockets}

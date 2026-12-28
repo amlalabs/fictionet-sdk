@@ -80,7 +80,7 @@ private theorem room_length {m : PublicModel p} (reached : PublicReached p befor
 theorem keepsProgram_udpSendRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (len : Usize)
     (to_ : sockets.udp.UdpTo) (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError)
     (back : core.result.Result (Slice U8) sockets.udp.UdpSendError → p.UdpTable) (written : Slice U8)
-    (ran : sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState.stack handle len to_ =
+    (ran : sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState handle len to_ =
       ok (answer, back))
     (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     KeepsProgram o s
@@ -113,7 +113,7 @@ private theorem none_len : sockets.udp.Pending.NONE.len = core.num.Usize.MAX := 
 
 theorem keepsProgram_udpSendWritten (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.udp.UdpSendError) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState.stack handle =
+    (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle =
       ok (answer, now)) :
     KeepsProgram o s (PublicCall.udpSendWritten (p := p) (before := before) handle minted answer now ran) := by
   intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
@@ -159,7 +159,7 @@ theorem keepsProgram_giveUpUdpRoom (handle : sockets.UdpHandle) (minted : handle
 
 theorem keepsProgram_udpSendSlice (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8)
     (to_ : sockets.udp.UdpTo) (answer : core.result.Result Unit sockets.udp.UdpSendError) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState.stack handle data to_ =
+    (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ =
       ok (answer, now)) :
     KeepsProgram o s
       (PublicCall.udpSendSlice (p := p) (before := before) handle minted data to_ answer now ran) := by

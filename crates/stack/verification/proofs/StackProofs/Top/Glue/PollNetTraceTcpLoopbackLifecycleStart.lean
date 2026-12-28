@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
 import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycle
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleMtu
@@ -20,7 +21,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll.TcpLoopback
 
-variable {R MB : Usize} {stack : Stack R MB}
+variable {R MB : Usize}
 
 theorem listen_run {ss ssListen : AppVecSockets} {server : sockets.TcpHandle} {at_ : sockets.ListenEndpoint}
     (listen : ownedTcpListen ss server at_ = ok (.Ok (), ssListen)) :
@@ -33,10 +34,10 @@ theorem listen_run {ss ssListen : AppVecSockets} {server : sockets.TcpHandle} {a
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj listened
   exact ⟨run, rfl⟩
 
-theorem connect_run {ss ssConnect : AppVecSockets} {client : sockets.TcpHandle} {cx cx' : iface.context.Context}
+theorem connect_run {ss ssConnect : AppVecSockets} {client : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB}
     {remote : sockets.Endpoint} {local_ : sockets.ListenEndpoint}
-    (connect : ownedTcpConnect ss client cx stack remote local_ = ok (.Ok (), ssConnect, cx')) :
-    sockets.tcp_calls.TcpSockets.connect Net.tcp ss.tcp client cx stack remote local_ = ok (.Ok (), ssConnect.tcp, cx') ∧
+    (connect : ownedTcpConnect ss client i remote local_ = ok (.Ok (), ssConnect, i')) :
+    sockets.tcp_calls.TcpSockets.connect Net.tcp ss.tcp client i remote local_ = ok (.Ok (), ssConnect.tcp, i') ∧
       ssConnect = { ss with tcp := ssConnect.tcp } := by
   unfold ownedTcpConnect sockets.SocketSet.tcp_mut at connect
   rw [Std.bind_ok] at connect
@@ -65,8 +66,8 @@ structure Began (rows : Usize) (sources : fictionet_layer_link.Sources) (ports :
   addClient : sockets.SocketSet.add_tcp Net.tcp Net.udp added₁ = ok (.Ok client, added₂)
   listen : sockets.tcp_calls.TcpSockets.listen Net.tcp added₂.tcp server ⟨none, serverPort⟩ =
     ok (.Ok (), listening)
-  connect : sockets.tcp_calls.TcpSockets.connect Net.tcp listening client iface1.cx iface1.stack (ended serverPort)
-    ⟨some (.V4 home), clientPort⟩ = ok (.Ok (), connecting, iface1.cx)
+  connect : sockets.tcp_calls.TcpSockets.connect Net.tcp listening client iface1 (ended serverPort)
+    ⟨some (.V4 home), clientPort⟩ = ok (.Ok (), connecting, iface1)
   first : iface.InterfaceOf.poll Net.driver Net.tcp Net.udp iface1 ⟨0#i64⟩ ⟨[], none⟩ connected =
     iface.InterfaceOf.poll Net.driver Net.tcp Net.udp iface1 ⟨0#i64⟩ ⟨[], none⟩ { added₂ with tcp := connecting }
 
@@ -102,8 +103,8 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     (addServer : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss0 = ok (.Ok server, ss1))
     (addClient : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss1 = ok (.Ok client, ss2))
     (listen : ownedTcpListen ss2 server ⟨none, serverPort⟩ = ok (.Ok (), ssListen))
-    (connect : ownedTcpConnect ssListen client iface1.cx iface1.stack ⟨loopbackIpv4Addr, serverPort⟩
-      ⟨some loopbackIpv4Addr, clientPort⟩ = ok (.Ok (), ssConnect, iface1.cx))
+    (connect : ownedTcpConnect ssListen client iface1 ⟨loopbackIpv4Addr, serverPort⟩
+      ⟨some loopbackIpv4Addr, clientPort⟩ = ok (.Ok (), ssConnect, iface1))
     (quiet : BareIpLoopbackStackQuiet iface1.stack ∧ iface1.now = loopbackZeroInstant ∧ iface1.changed = false)
     (synced : ∃ synced, iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory (vecUdpSocketsMemory .Off) iface1
       ssConnect = ok synced ∧ synced.tcp = ssConnect.tcp)
@@ -137,7 +138,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
       cookieKey := none, tcpFresh := tcp0, tcpHost := tcp0, tcpEntries := entries
       udpCfg := loopbackUdpConfig, udpHost := loopbackUdpHostCfg udpKey, udpArenas := loopbackUdpArenas
       udp := udp0, udpEntries := loopbackUdpEntriesTwo, caps := loopbackSocketCapacities
-      ifaceNew, limited := StackEffect.set_receive_limit_kept iface0.stack, iface := rfl, tcpNew, installed := rfl, udpNew, socketsNew := made }
+      ifaceNew, limited := interface_set_receive_limit _ _, tcpNew, installed := rfl, udpNew, socketsNew := made }
     started := ⟨rfl, rfl, rfl, rfl, rfl, rfl, sized.1, sized.2.1, sized.2.2⟩
     setIpAddrs := set_ip_addrs_first setIpAddrs (whole ▸ fresh :) marked ?_
     addServer := add_tcp_told addServer _ _

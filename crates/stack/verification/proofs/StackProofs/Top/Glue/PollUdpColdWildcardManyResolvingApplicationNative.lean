@@ -64,9 +64,9 @@ theorem udp_send_slice_refused_of_run {udp : sockets.UdpMemory UM UE U P Rows Ad
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {us us' : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {why : sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Err why, us')) :
-    UdpSendSliceCall udp us st handle data to_ (.Err why) us' ∧ UdpRowsExtEq (udpMemOf udp) us.udp us'.udp ∧
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp us i handle data to_ = ok (.Err why, us')) :
+    UdpSendSliceCall udp us i.stack handle data to_ (.Err why) us' ∧ UdpRowsExtEq (udpMemOf udp) us.udp us'.udp ∧
       us' = { us with udp := us'.udp, entries := us'.entries } := by
   have call := udpSockets_send_slice_call storage.rows entriesLaw ran
   refine ⟨call, ?_⟩

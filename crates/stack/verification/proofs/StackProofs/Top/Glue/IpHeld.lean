@@ -15,7 +15,7 @@ variable {R MB : Usize} {T B G C O X U P D A : Type}
 variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
 variable (udp : fictionet_layer_udp.memory.Memory X U P D A)
 
-private abbrev glueUpper := upper.Transports.Insts.Fictionet_stackUpper tcp udp
+private abbrev glueUpper := hosts tcp udp
 
 private theorem pair_release_eq (pair : _) (now : U64) :
     (transportsTakes tcp udp).HoldsInst.release pair now none = ok pair := by
@@ -30,7 +30,7 @@ private theorem pair_release_eq (pair : _) (now : U64) :
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerHoldsTuple.release, bind_ok]
 
 private theorem held_record_join
-    (s : Stack R MB) (u : upper.Transports T X B G C O U P D A)
+    (s : Stack R MB) (u : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (record answer pair : _)
     (held : (ipTakes R MB).held s.ip = ok (some record))
@@ -46,7 +46,7 @@ private theorem held_record_join
         ok (⟨s.link, ip, inner⟩, { pair with first := transports.tcp, second := transports.udp })) := by
   have upperRun := transport_arrive_eq tcp udp u turn holder s.last_now record
   rw [arrived, bind_ok, uncurry_apply_pair] at upperRun
-  change upper.Transports.Insts.Fictionet_stackUpper.arrive tcp udp u s.last_now record = _ at upperRun
+  change hosts.arrive tcp udp u s.last_now record = _ at upperRun
   have lowerHeld : (networkTakes R MB).held ⟨s.link, s.ip, inner⟩ = ok (some record) := held
   have release := pair_release_eq tcp udp pair s.last_now
   dsimp only [transportsTakes, layer.Pair.Insts.Fictionet_coreLayerHoldsEither,
@@ -69,7 +69,7 @@ private theorem held_record_join
 the transports of a route that ends (`told`), release IP's held packet with
 the same refusal, then apply any path lesson. They return
 identical layer states and the same cached Link deadline. -/
-theorem deliver_ip_held_eq (s : Stack R MB) (u told : upper.Transports T X B G C O U P D A)
+theorem deliver_ip_held_eq (s : Stack R MB) (u told : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit))
     (frame : Slice U8) (packet record link ip answer pair : _)

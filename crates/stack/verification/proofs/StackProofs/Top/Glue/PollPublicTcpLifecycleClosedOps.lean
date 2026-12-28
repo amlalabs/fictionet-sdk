@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixOps
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
 import StackProofs.Top.Glue.PollEntryAdmittedClockBundle
@@ -29,7 +30,6 @@ namespace StackGlue.Poll
 section ClosedTcpLifecycleOps
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {stack : Stack R MB}
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ : Type}
@@ -122,77 +122,15 @@ theorem socketSet_release_tcp_keeps_udp
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
     rfl
 
-/-- `TcpSockets.connect` updates only the ephemeral port state of the `Context`. -/
-theorem tcpSockets_connect_moves_ports
-    {ts ts' : TcpSocks} {cx cx' : iface.context.Context}
-    {h : sockets.TcpHandle} {remote : sockets.Endpoint} {ep : sockets.ListenEndpoint}
-    {res : core.result.Result Unit sockets.tcp.ConnectError}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx stack remote ep = ok (res, ts', cx')) :
-    cx' = { cx with ports := cx'.ports } := by
-  unfold sockets.tcp_calls.TcpSockets.connect at run
-  obtain ⟨r, _, run⟩ := Library.bind_ok_inv run
-  cases r with
-  | Err _ =>
-    obtain ⟨_, h2⟩ := Library.ok_pair_inj run
-    obtain ⟨_, rfl⟩ := Prod.mk.inj h2
-    rfl
-  | Ok _ =>
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    split at run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨cf, _, run⟩ := Library.bind_ok_inv run
-      cases cf with
-      | Break _ =>
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, h2⟩ := Library.ok_pair_inj run
-        obtain ⟨_, rfl⟩ := Prod.mk.inj h2
-        rfl
-      | Continue _ =>
-        obtain ⟨⟨cx1, _⟩, hcx, run⟩ := Library.bind_ok_inv run
-        simp only [Std.uncurry_apply_pair] at run
-        have hcxKeep : cx1 = { cx with ports := cx1.ports } := by
-          split at hcx
-          · unfold iface.context.Context.draw_port at hcx
-            obtain ⟨⟨_, _⟩, hdp, hcx⟩ := Library.bind_ok_inv hcx
-            simp only [Std.uncurry_apply_pair] at hcx
-            obtain ⟨⟨_, _⟩, _, hdp⟩ := Library.bind_ok_inv hdp
-            obtain ⟨_, rfl⟩ := Library.ok_pair_inj hdp
-            obtain ⟨rfl, _⟩ := Library.ok_pair_inj hcx
-            rfl
-          · obtain ⟨rfl, _⟩ := Library.ok_pair_inj hcx
-            rfl
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨⟨r2, _⟩, _, run⟩ := Library.bind_ok_inv run
-        simp only [Std.uncurry_apply_pair] at run
-        cases r2 with
-        | Ok _ =>
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, h2⟩ := Library.ok_pair_inj run
-          obtain ⟨_, rfl⟩ := Prod.mk.inj h2
-          exact hcxKeep
-        | Err te =>
-          have hEq : cx' = cx1 := by
-            cases te <;> (obtain ⟨_, h2⟩ := Library.ok_pair_inj run; exact (Prod.mk.inj h2.symm).2)
-          rw [hEq]
-          exact hcxKeep
-    · obtain ⟨_, h2⟩ := Library.ok_pair_inj run
-      obtain ⟨_, rfl⟩ := Prod.mk.inj h2
-      rfl
-
 /-- `TcpSockets.connect` preserves both `device_ip_mtu` and `addressing`. -/
 theorem tcpSockets_connect_keeps_addressing_and_mtu
-    {ts ts' : TcpSocks} {cx cx' : iface.context.Context}
+    {ts ts' : TcpSocks} {i i' : iface.InterfaceOf R MB}
     {h : sockets.TcpHandle} {remote : sockets.Endpoint} {ep : sockets.ListenEndpoint}
     {res : core.result.Result Unit sockets.tcp.ConnectError}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx stack remote ep = ok (res, ts', cx')) :
-    cx'.device_ip_mtu = cx.device_ip_mtu ∧ cx'.addressing = cx.addressing :=
-  have moved := tcpSockets_connect_moves_ports run
-  ⟨congrArg (·.device_ip_mtu) moved, congrArg (·.addressing) moved⟩
+    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h i remote ep = ok (res, ts', i')) :
+    i'.cx.device_ip_mtu = i.cx.device_ip_mtu ∧ i'.cx.addressing = i.cx.addressing :=
+  have moved := StackEffect.tcpSockets_connect_frame run
+  ⟨congrArg (·.cx.device_ip_mtu) moved, congrArg (·.cx.addressing) moved⟩
 
 /-- `EmptySixFitContext` is preserved whenever `device_ip_mtu` and `addressing`
 are unchanged. -/

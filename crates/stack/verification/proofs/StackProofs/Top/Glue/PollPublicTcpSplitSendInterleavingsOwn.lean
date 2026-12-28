@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {stack : Stack R MB}
+variable {R MB : Usize}
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
@@ -79,10 +79,10 @@ theorem TcpRoomStands.listen_refused {laws : TcpStorageLaws TcpMem} {loan : TcpR
     exact ⟨⟨_, rfl⟩, kept⟩
 
 theorem TcpRoomStands.connect_refused {laws : TcpStorageLaws TcpMem} {loan : TcpRoomLoan}
-    {table after : TcpSocks} {cx cx' : iface.context.Context} {remote} {endpoint} {answer}
+    {table after : TcpSocks} {i i' : iface.InterfaceOf R MB} {remote} {endpoint} {answer}
     (stands : TcpRoomStands tcp laws loan table)
-    (ran : sockets.tcp_calls.TcpSockets.connect tcp table loan.handle cx stack remote endpoint =
-      ok (answer, after, cx')) : answer = .Err .InvalidState ∧ after = table := by
+    (ran : sockets.tcp_calls.TcpSockets.connect tcp table loan.handle i remote endpoint =
+      ok (answer, after, i')) : answer = .Err .InvalidState ∧ after = table := by
   obtain ⟨conn, read, _, _, sending, _⟩ := stands.row
   unfold sockets.tcp_calls.TcpSockets.connect sockets.tcp.TcpSockets.state_at at ran
   rw [stands.found, Std.bind_ok] at ran

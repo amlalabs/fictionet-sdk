@@ -151,8 +151,8 @@ theorem PublicCall.Saw.of_free (free : call.layerFree = true) (saw : call.Saw m 
   · exact (PublicCall.layerFree_no_made free made).elim
 
 /-- `setReceiveLimit` saw nothing and left the model. -/
-theorem PublicCall.Saw.of_receiveLimit {limit : Usize} {next : Stack p.R p.MB}
-    {ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next}
+theorem PublicCall.Saw.of_receiveLimit {limit : Usize} {next : p.Iface}
+    {ran : iface.settings.InterfaceOf.set_receive_limit before.ifaceState limit = ok next}
     (saw : (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran).Saw m a seen) :
     seen = [] ∧ a = m := by
   rcases saw.cases rfl with ⟨rfl, rfl, _⟩ | ⟨_, _, named, _⟩ | ⟨_, named, _⟩ | set | made

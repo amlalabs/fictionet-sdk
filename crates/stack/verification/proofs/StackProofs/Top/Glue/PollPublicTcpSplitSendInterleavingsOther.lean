@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {stack : Stack R MB}
+variable {R MB : Usize}
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -272,13 +272,13 @@ theorem tcpSockets_listen_other (laws : TcpStorageLaws TcpMem) (law : SliceLawfu
           exact kept.trans second
 
 theorem tcpSockets_connect_other (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
-    {slot : Usize} {table after : TcpSocks} {handle : sockets.TcpHandle} {cx cx' : iface.context.Context}
+    {slot : Usize} {table after : TcpSocks} {handle : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB}
     {remote} {endpoint} {answer}
     (other : ∀ at_, sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Ok at_) → slot ≠ at_)
-    (ran : sockets.tcp_calls.TcpSockets.connect tcp table handle cx stack remote endpoint = ok (answer, after, cx')) :
+    (ran : sockets.tcp_calls.TcpSockets.connect tcp table handle i remote endpoint = ok (answer, after, i')) :
     TcpSlotFrame tcp slot table after := by
   have leave : ∀ {a b : core.result.Result Unit sockets.tcp.ConnectError} {t t' : TcpSocks}
-      {c c' : iface.context.Context}, ok (a, t, c) = ok (b, t', c') → t = t' := fun same =>
+      {c c' : iface.InterfaceOf R MB}, ok (a, t, c) = ok (b, t', c') → t = t' := fun same =>
     (Prod.mk.inj (Library.ok_pair_inj same).2).1
   unfold sockets.tcp_calls.TcpSockets.connect at ran
   obtain ⟨found, lookup, ran⟩ := Library.bind_ok_inv ran

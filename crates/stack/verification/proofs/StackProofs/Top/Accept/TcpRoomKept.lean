@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Effect.AddUdp
 import StackProofs.Effect.Iface.TellsSockets
+import StackProofs.Effect.InterfaceSettings
 import StackProofs.Top.Glue.PollPublicNetAcceptCases
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsLedger
@@ -97,7 +98,7 @@ theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLa
     · exact .inl stands
     · exact keep (sync_sockets_frame loan.slot syncs)
   | learnNeighbour4 _ _ _ _ ran =>
-    exact keep (socketSet_unblocked_frame laws loan.slot (stack_learn_neighbour4_told ran).2)
+    exact keep (socketSet_unblocked_frame laws loan.slot (interface_learn_neighbour4_told ran))
   | addTcp answer next ran => exact keep (add_frame stands ran fun named is => fresh named next (is ▸ ran))
   | removeTcp _ _ _ _ ran =>
     exact (socketSet_remove_tcp_keeps_or_ends laws entries stands ran).imp stands.of_frame (·.2.2)

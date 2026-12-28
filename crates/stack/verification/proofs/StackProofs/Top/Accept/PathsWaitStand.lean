@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Acceptance.PublicNetStart
 import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Accept.WaitsCalls
@@ -24,8 +25,8 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
 theorem PathsWait.start (start : PublicNetStart p before) :
     WaitsStand (PathsWait p) before.ifaceState.stack before.sockets where
   marked := by
-    rw [← Library.ok_inj ((StackEffect.set_receive_limit_eq _ _).symm.trans start.limited)]
-    exact iface_new_config_gen_marked start.ifaceNew
+    rw [start.iface]
+    exact (iface_new_config_gen_marked start.ifaceNew :)
   waits := by
     intro t _
     unfold SegmentsPutOff

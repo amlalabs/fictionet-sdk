@@ -29,9 +29,10 @@ theorem CallRan.learns (c : CallRan codeOffsets s n call m next seen entries cal
   have shown := c.low
   cases call <;> simp only [shownBy, ProgramCall.learn4.injEq, reduceCtorEq] at said
   case learnNeighbour4 ran =>
+    obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
     obtain ⟨rfl, rfl⟩ := said
     exact StackAcceptJoin.learned_or_refused_of_arp_record reached c.stood.with_.holds c.stood.starts
-      c.stood.with_.records ran shown.2
+      c.stood.with_.records took shown.2
 
 #print axioms CallRan.learns
 

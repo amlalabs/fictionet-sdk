@@ -86,21 +86,21 @@ theorem UdpRoomStands.written_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {handle : sockets.UdpHandle} {slot : Usize} {row : Socket U P} {pending : sockets.udp.Pending}
     {written : Slice U8} {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (stands : UdpRoomStands udp before handle slot row pending written)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_written udp before st handle = ok (answer, after)) :
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_written udp before i handle = ok (answer, after)) :
     (answer = .Ok () ∧ ∃ entry tx octets loc check, UdpSplitEntryAt udp before handle slot entry ∧ entry.pending = pending ∧
       UdpSplitRowWritten udp before.udp.rows after.udp.rows slot row { row with tx := tx } ∧
       UdpQueueAppended (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx tx (udpSplitMeta row entry loc check) ∧
       (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref row.tx.payload = ok octets ∧
       UdpQueue.octetsOf octets.val (udpSplitMeta row entry loc check) = written.val ∧
-      udpSendEnds udp before st entry.df_mode row pending.to pending.len =
+      udpSendEnds udp before i.stack entry.df_mode row pending.to pending.len =
         ok (.Ok (loc, check)) ∧
-      udpSourceRefused st row.bootstrap pending.to.remote.address (loc, check) = ok false) ∨
+      udpSourceRefused i.stack row.bootstrap pending.to.remote.address (loc, check) = ok false) ∨
     (UdpSplitRowsSame udp before.udp.rows after.udp.rows ∧
       udpSplitPlace udp row pending.len = ok (some pending.place) ∧
       ∃ entry why, UdpSplitEntryAt udp before handle slot entry ∧ answer = .Err why ∧
-        UdpEndsNow udp before st slot entry.df_mode pending.to pending.len (.Err why)) ∨
+        UdpEndsNow udp before i.stack slot entry.df_mode pending.to pending.len (.Err why)) ∨
     (answer = .Err .InvalidCount ∧ UdpSplitRowsSame udp before.udp.rows after.udp.rows ∧
       ∃ now, udpSplitPlace udp row pending.len = ok now ∧ now ≠ some pending.place) := by
   obtain ⟨entry, selected, isPending⟩ := stands.entry
@@ -139,11 +139,11 @@ theorem UdpRoomStands.commits {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (view : UdpQueue.View (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
       (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met octets)
     (placed : udpSplitPlace udp row pending.len = ok (some pending.place))
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {entry : sockets.UdpEntry}
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS} {entry : sockets.UdpEntry}
     (selected : UdpSplitEntryAt udp before handle slot entry)
     {ends : addresses.Address × SourceCheck}
-    (now : UdpEndsNow udp before st slot entry.df_mode pending.to pending.len (.Ok ends)) :
-    ∃ after, sockets.udp_calls.UdpSockets.send_written udp before st handle = ok (.Ok (), after) := by
+    (now : UdpEndsNow udp before i.stack slot entry.df_mode pending.to pending.len (.Ok ends)) :
+    ∃ after, sockets.udp_calls.UdpSockets.send_written udp before i handle = ok (.Ok (), after) := by
   obtain ⟨_, held, rfl⟩ := stands.entry
   obtain ⟨-, rfl⟩ := held.unique selected
   obtain ⟨loc, check⟩ := ends
@@ -158,10 +158,10 @@ theorem udpSplit_invalidHandle {udp : sockets.UdpMemory UM UE U P Rows Addr} {ta
     {handle : sockets.UdpHandle} {entries : Slice sockets.UdpEntry}
     (read : (entriesOf udp).as_ref table.entries = ok entries)
     (other : ∀ entry, entries.val[handle.row.val]? = some entry → entry.tag ≠ handle.tag) :
-    (∀ {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) len to_, ∃ back, sockets.udp_calls.UdpSockets.send_room udp table st handle len to_ =
+    (∀ {RS MS : Std.Usize} (i : iface.InterfaceOf RS MS) len to_, ∃ back, sockets.udp_calls.UdpSockets.send_room udp table i handle len to_ =
       ok (.Err .InvalidHandle, back) ∧ ∀ returned, back returned = table) ∧
-    ∀ {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS),
-      sockets.udp_calls.UdpSockets.send_written udp table st handle = ok (.Err .InvalidHandle, table) := by
+    ∀ {RS MS : Std.Usize} (i : iface.InterfaceOf RS MS),
+      sockets.udp_calls.UdpSockets.send_written udp table i handle = ok (.Err .InvalidHandle, table) := by
   have refused : sockets.udp.UdpSockets.row_of udp table handle = ok (.Err ()) := by
     rw [udpRow_of_eq read]
     cases h : entries.val[handle.row.val]? with
@@ -180,12 +180,12 @@ theorem udpSockets_send_room_then_written {udp : sockets.UdpMemory UM UE U P Row
     (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
     (view : UdpQueue.View (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
       (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met octets)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_room udp before st handle len to_ = ok (.Ok first, back))
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_room udp before i handle len to_ = ok (.Ok first, back))
     (length : written.length = first.length) (count : len ≠ core.num.Usize.MAX) :
     ∃ after tx entry loc check place waited met' octets',
-      sockets.udp_calls.UdpSockets.send_written udp (back (.Ok written)) st handle = ok (.Ok (), after) ∧
-      udpSplitEnds udp before st row to_ len = ok (.Ok (loc, check)) ∧
+      sockets.udp_calls.UdpSockets.send_written udp (back (.Ok written)) i handle = ok (.Ok (), after) ∧
+      udpSplitEnds udp before i.stack row to_ len = ok (.Ok (loc, check)) ∧
       UdpSplitEntryAt udp before handle slot entry ∧
       (rowsOf udp).row after.udp.rows slot = ok (some { row with tx := tx }) ∧
       (∀ j, j ≠ slot → (rowsOf udp).row after.udp.rows j = (rowsOf udp).row before.udp.rows j) ∧
@@ -196,7 +196,7 @@ theorem udpSockets_send_room_then_written {udp : sockets.UdpMemory UM UE U P Row
       waited.map (UdpLayerTop.waitingOf octets'.val) = es.map (UdpLayerTop.waitingOf octets.val) ∧
       udpRunAt octets'.val place.val len.val = written.val := by
   have call := udpSockets_send_room_call storage entriesLaw ran written (fun _ h => by cases h; exact length)
-  change UdpSendRoomCall udp before st handle len to_ written (.Ok first) (back (.Ok written)) at call
+  change UdpSendRoomCall udp before i.stack handle len to_ written (.Ok first) (back (.Ok written)) at call
   obtain ⟨_, _, _, _, _, _, stands⟩ := call.stands length count
   generalize back (.Ok written) = mid at call stands ⊢
   cases call with
@@ -215,8 +215,8 @@ theorem udpSockets_send_room_then_written {udp : sockets.UdpMemory UM UE U P Row
       (filled.place len).trans placed
     obtain ⟨tx', reserved⟩ := udpQueue_reserve_of_view storage.metas storage.payload view' placed' loc to_.remote.address
       to_.remote.port (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode)
-    have judged : UdpEndsNow udp mid st slot' entry.df_mode to_ len (.Ok (loc, check)) :=
-      .taken rows.wrote (by rw [frame]; exact (udpSendEnds_tx st _ row tx to_ len).trans found) goes
+    have judged : UdpEndsNow udp mid i.stack slot' entry.df_mode to_ len (.Ok (loc, check)) :=
+      .taken rows.wrote (by rw [frame]; exact (udpSendEnds_tx i.stack _ row tx to_ len).trans found) goes
     obtain ⟨after, ran'⟩ :=
       udpSockets_send_written_of_reserve storage entriesLaw now count rows.wrote placed' judged reserved
     have appended := udpQueue_reserve_appended storage.metas storage.payload reserved

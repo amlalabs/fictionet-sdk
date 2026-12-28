@@ -112,12 +112,12 @@ def ownedTcpListen (ss : AppVecSockets) (h : sockets.TcpHandle)
 
 /-- Public mutable-view wrapper for `TcpSockets.connect`. -/
 def ownedTcpConnect (ss : AppVecSockets) (h : sockets.TcpHandle)
-    (cx : iface.context.Context) (stack : Stack R MB) (remote : sockets.Endpoint) (loc : sockets.ListenEndpoint) :
-    Result (core.result.Result Unit sockets.tcp.ConnectError × AppVecSockets × iface.context.Context) := do
+    (i : iface.InterfaceOf R MB) (remote : sockets.Endpoint) (loc : sockets.ListenEndpoint) :
+    Result (core.result.Result Unit sockets.tcp.ConnectError × AppVecSockets × iface.InterfaceOf R MB) := do
   let (tcp, put) ← sockets.SocketSet.tcp_mut vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss
-  let (answer, next, cx') ←
-    sockets.tcp_calls.TcpSockets.connect vecTcpSocketsMemory tcp h cx stack remote loc
-  ok (answer, put next, cx')
+  let (answer, next, left) ←
+    sockets.tcp_calls.TcpSockets.connect vecTcpSocketsMemory tcp h i remote loc
+  ok (answer, put next, left)
 
 theorem loopback_ipv4_u32 :
     core.num.U32.from_be_bytes loopbackIpv4Octets = bareIpLoopbackCidr.address := by

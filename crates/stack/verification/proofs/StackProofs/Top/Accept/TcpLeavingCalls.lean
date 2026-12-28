@@ -173,7 +173,7 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
       obtain ⟨-, ⟨-, rfl⟩ | ⟨-, syncs⟩⟩ := StackEffect.set_ip_addrs_ran ran
       · exact kept
       · exact moved (sync_sockets_polled syncs)
-    | learnNeighbour4 _ _ _ _ ran => exact moved (unblocked_polled (stack_learn_neighbour4_told ran).2)
+    | learnNeighbour4 _ _ _ _ ran => exact moved (unblocked_polled (interface_learn_neighbour4_told ran))
     | addTcp _ _ ran => exact kept.add_tcp entries ran
     | removeTcp _ _ _ _ ran => exact kept.remove_tcp ran
     | releaseTcp _ _ _ _ ran => exact kept.release_tcp ran

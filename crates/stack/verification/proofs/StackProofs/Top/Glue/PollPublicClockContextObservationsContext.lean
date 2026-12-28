@@ -3,11 +3,9 @@ import CoreProofs.Lemmas.Loop.For
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import IpLayer.Top.HostAddresses
 
-/-! # What a caller reads from an interface and its context
+/-! # What an interface's clock, addresses and test for a broadcast address read
 
-`now`, `addressing`, `context`, `context_ref` and the context's device MTU
-and directed broadcast, at any interface state. Every read answers
-from the requested addressing and writes nothing. -/
+At any interface state. Every read answers from the requested addressing and writes nothing. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip
@@ -116,14 +114,10 @@ theorem directed_broadcast_eq (cx : iface.context.Context) (remote : U32) :
     rw [ite_eq_right less, Std.bind_ok, broadcast_loop _ _ _ (by omega), size,
       List.take_of_length_le (by omega), List.take_of_length_le (by omega)]; rfl
 
-/-- Every read a caller has of an interface and its context, at one state. -/
+/-- The three reads at one state. -/
 structure PublicContextReads {R MB : Usize} (s : iface.InterfaceOf R MB) : Prop where
   now : iface.InterfaceOf.now s = s.now
   addressing : iface.InterfaceOf.addressing s = ok s.cx.addressing
-  contextRef : iface.InterfaceOf.context_ref s = ok s.cx
-  /-- The borrow lends the context; given back as it was, the interface is as it was. -/
-  context : ∃ back, iface.InterfaceOf.context s = ok (s.cx, back) ∧ back s.cx = s
-  deviceMtu : iface.context.Context.device_ip_mtu s.cx = s.cx.device_ip_mtu
   broadcast : ∀ remote, iface.context.Context.directed_broadcast s.cx remote =
     ok ((requested4 s.cx.addressing).any (broadcastOf4 remote))
 
@@ -131,9 +125,6 @@ structure PublicContextReads {R MB : Usize} (s : iface.InterfaceOf R MB) : Prop 
 theorem public_context_reads {R MB : Usize} (s : iface.InterfaceOf R MB) : PublicContextReads s where
   now := rfl
   addressing := rfl
-  contextRef := rfl
-  context := ⟨_, rfl, rfl⟩
-  deviceMtu := rfl
   broadcast := directed_broadcast_eq s.cx
 
 #print axioms directed_broadcast_eq

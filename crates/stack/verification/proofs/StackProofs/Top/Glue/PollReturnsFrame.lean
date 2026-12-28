@@ -156,7 +156,7 @@ variable {p : PublicProfile}
 
 /-- The socket set hears what its two hosts hear, and returns when they do. -/
 private theorem sockets_back (s : p.Iface) (control : Control) :
-    UpperBack (socketUpper p.tcp p.udp) (upper.Transports.Insts.Fictionet_stackUpper
+    UpperBack (socketUpper p.tcp p.udp) (hosts
       p.tcp.fictionet_layer_tcpmemoryMemoryInst p.udp.fictionet_layer_udpmemoryMemoryInst)
       (socketTransports : p.Sockets → _) s.stack.last_now where
   arrive := by

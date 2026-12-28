@@ -38,13 +38,13 @@ private theorem connect_answers {p : PublicProfile} {T S : Type} {toRemote : cor
   obtain ⟨dev, live⟩ := reached.live
   rw [native_runs_meet.connectWith, converted, Std.bind_ok, convertedLocal, Std.bind_ok]
   refine on_new_tcp_returns live fun made h minted same live => ?_
-  obtain ⟨answer, tcp, cx, run⟩ := live.returns
+  obtain ⟨answer, tcp, core, run⟩ := live.returns
     (.connect h minted remote named) rfl
     (fun zero => by change PortsLeft made.iface.core.cx; rw [same]; exact ports zero)
-  have left : Live (stateOf { withTcp made tcp with iface := { core := { made.iface.core with cx } } } dev) :=
-    live.step (.connect h minted _ _ answer tcp cx run)
-  have run : sockets.tcp_calls.TcpSockets.connect p.tcp made.sockets.tcp h made.iface.core.cx made.iface.core.stack remote
-    named = ok (answer, tcp, cx) := run
+  have left : Live (stateOf { withTcp made tcp with iface := { core } } dev) :=
+    live.step (.connect h minted _ _ answer tcp core run)
+  have run : sockets.tcp_calls.TcpSockets.connect p.tcp made.sockets.tcp h made.iface.core remote
+    named = ok (answer, tcp, core) := run
   rw [run, Std.bind_ok]
   exact ⟨_, _, rfl, left⟩
 

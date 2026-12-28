@@ -120,13 +120,14 @@ private theorem active_ends_returns {state : p.State} (reached : PublicReached p
       core.result.Result (addresses.Address × Bool) sockets.tcp.ConnectError) = .Ok chosen →
       chosen.2 = decide (endpoint.port = 0#u16) := nofun
   unfold sockets.tcp_calls.active_ends iface.context.Context.impl.device_ip_mtu
-  obtain ⟨source, sources⟩ := reached.sourceFor_returns remote.address
+  obtain ⟨source, sources⟩ : ∃ source, Stack.source_for state.ifaceState.stack remote.address = ok source :=
+    reached.sourceFor_returns remote.address
   obtain ⟨bad, bads⟩ := bad_remote_returns remote.address
   have tail : ∀ address : addresses.Address, ∃ b, sockets.udp_calls.unspecified address = ok b := unspecified_returns
   cases peer : remote.address with
   | V4 octets =>
-    obtain ⟨broadcast, broadcasts⟩ := PublicAsk.directedBroadcast_returns (p := p) (before := state)
-      (core.num.U32.from_be_bytes octets)
+    obtain ⟨broadcast, broadcasts⟩ : ∃ b, state.ifaceState.cx.directed_broadcast (core.num.U32.from_be_bytes octets) =
+      ok b := ⟨_, (public_context_reads state.ifaceState).broadcast _⟩
     rw [peer] at sources bads
     simp only [lift, broadcasts, sources, bads, Std.bind_ok]
     cases broadcast
@@ -171,7 +172,7 @@ theorem PublicReached.connect_returns (reached : PublicReached p before m) (hand
     (minted : handle.tag ≠ 0#u64) (remote : sockets.Endpoint) (endpoint : sockets.ListenEndpoint)
     (ports : endpoint.port = 0#u16 → PortsLeft before.ifaceState.cx) :
     (PublicAsk.connect handle minted remote endpoint : PublicAsk p).Returns before := by
-  suffices returns : ∃ r, sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx before.ifaceState.stack
+  suffices returns : ∃ r, sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
       remote endpoint = ok r by
     obtain ⟨⟨answer, next, context⟩, run⟩ := returns
     exact ⟨answer, next, context, run⟩

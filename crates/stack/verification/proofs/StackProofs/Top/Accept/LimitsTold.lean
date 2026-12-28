@@ -77,7 +77,7 @@ theorem Tells.timeouts {o : Offsets} {s : Settings} {r more : Records} {g told :
     cases answer with
     | Err => exact tt.2.1 ▸ .inl ⟨dialled, rfl, rfl⟩
     | Ok =>
-      obtain ⟨-, _, _, _, _, ⟨_, _, made, -⟩, -, ⟨row, rfl⟩, rfl, -⟩ := tt
+      obtain ⟨-, _, _, _, _, ⟨_, _, made, -⟩, -, -, ⟨row, rfl⟩, rfl, -⟩ := tt
       rcases List.mem_append.mp dialled with old | new
       · exact .inl (opened_kept named old)
       · obtain rfl := List.mem_singleton.mp new

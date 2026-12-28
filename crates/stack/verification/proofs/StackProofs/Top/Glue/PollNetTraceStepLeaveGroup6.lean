@@ -1,3 +1,4 @@
+import StackProofs.Effect.InterfaceSettings
 import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 
@@ -10,13 +11,14 @@ namespace StackGlue.Poll
 /-- `leaveGroup6` shows one event of IP: the call, with its answer. -/
 theorem PublicCall.leaveGroup6_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {group : U128} {answer : Bool} {next : Stack p.R p.MB}
-      (ran : Stack.leave_group6 before.ifaceState.stack group = ok (answer, next)) :
+    {group : U128} {answer : Bool} {next : p.Iface}
+      (ran : iface.settings.InterfaceOf.leave_group6 before.ifaceState group = ok (answer, next)) :
     (PublicCall.leaveGroup6 (p := p) (before := before) group answer next ran : PublicCall p before
-        (before.withStack next)).StepsSaw model :=
-  let ⟨valid, there⟩ := reached.grouped (call := .leave6 group) ran (.leave6 ran)
-    (made := .leaveGroup6 group answer next ran) rfl rfl rfl
-  .setting valid there (And.intro rfl rfl)
+        (before.withIface next)).StepsSaw model := by
+  obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran
+  have ⟨valid, there⟩ := reached.grouped (call := .leave6 group) took (.leave6 took)
+    (made := .leaveGroup6 group answer _ ran) rfl rfl rfl
+  exact .setting valid there (And.intro rfl rfl)
 
 #print axioms PublicCall.leaveGroup6_steps
 

@@ -158,8 +158,7 @@ theorem storedReadsTrue (o : Offsets) {s : Settings} {before after : p.State} {m
     case readHardwareAddr given ran =>
       subst said
       have native := reached.lower.medium.trans medium.symm
-      rw [StackEffect.hardware_addr_eq] at ran
-      obtain rfl := Library.ok_inj ran
+      obtain rfl := Library.ok_inj ((StackEffect.hardware_addr_eq _).symm.trans ran)
       unfold ReadsTrue
       cases on : s.medium with
       | Ip => simp only [native, on]

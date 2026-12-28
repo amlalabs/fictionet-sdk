@@ -593,8 +593,8 @@ theorem udpSockets_send_slice_retained_outcome
     {us us' : UdpSocks} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {res : core.result.Result Unit sockets.udp.UdpSendError}
     (inv : UdpSocketTableInv udp us) (hNz : h.tag ≠ 0#u64)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st h data to_ = ok (res, us')) :
+    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us i h data to_ = ok (res, us')) :
     UdpSocketTableInv udp us' ∧
     us'.count = us.count ∧ us'.udp.too_big = us.udp.too_big ∧ us'.udp.chosen = us.udp.chosen ∧
     (∀ slot, sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot) →
