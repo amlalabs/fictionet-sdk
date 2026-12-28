@@ -339,7 +339,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
                  HandsLink6 (q.cfg6 cfg) q.paths now p.2 paths) ∧
                sent6Frag' = q.sent6Frag ++
                  [(now, addr6 req.source, addr6 req.destination, ident, f0.bytes)] ∧
-               Ipv6IdentificationUnique cfg.mdl sent6Frag')) ∧
+               Ipv6IdentificationCounted cfg.mdl sent6Frag')) ∧
           let added := frames.map (fun f => (source6 f.bytes, destination6 f.bytes))
           q' = { q with paths := paths, sent6 := q.sent6 ++ added, sent6Frag := sent6Frag' }
   | .send6Unsent _ req _ nextHop bytes tos, q' =>
@@ -440,7 +440,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
         ((∃ n z, Finished r n z ∧
             (¬ FitsReassembly4 cfg q.reassembly_data4 z.header.length n ∨
-             (q.ring ≤ q.owed.length ∧ FitsReassembly4 cfg q.reassembly_data4 z.header.length n ∧
+             (q.ring ≤ q.messages ∧ FitsReassembly4 cfg q.reassembly_data4 z.header.length n ∧
               ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
                 FictionetSpec.Ip.v4Protocol (reassembledEcn4 z.header n code ++ body) = 1))) ∨
          (¬ ∃ code, ReassemblyEcn r.fragments code) ∨
@@ -451,7 +451,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .expireReasm4 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
         r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
-        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.owed.length ∨
+        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.messages ∨
             ∃ z, r.zero = some z ∧
               expireReasm4QuoteSilent cfg q.paths z)) ∨
          (owe ≠ [] ∧ ∃ z full out x, r.zero = some z ∧ r.abandoned = false ∧ ¬ zeroNoErrorAbout4 z ∧
@@ -513,7 +513,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
         ((∃ n z, Finished r n z ∧
             ((ch.jumbograms6 = false ∧ z.header.length - 40 + n > 65535) ∨
-             (q.ring ≤ q.owed.length ∧ ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
+             (q.ring ≤ q.messages ∧ ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
                 let full := rebuildEcn6 z body code
                 (∃ pos, Accepted6 cfg full 58 pos) ∨
                 (∃ e, FictionetSpec.Ip.Ipv6HasError (protocolConfig6 cfg) full e)))) ∨

@@ -227,10 +227,10 @@ def IpEvolvedMove (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
       let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
         r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
-        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
+        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.messages ∨
             ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
               ¬ ∃ fs, Expire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z fs))) ∨
-         (∃ z, r.zero = some z ∧ r.abandoned = false ∧ st.q.owed.length < st.q.ring ∧
+         (∃ z, r.zero = some z ∧ r.abandoned = false ∧ st.q.messages < st.q.ring ∧
             cfg.local4 (destination4 z.header) = true ∧
             Expire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z owe)) ∧
         st' = { st with q := { st.q with

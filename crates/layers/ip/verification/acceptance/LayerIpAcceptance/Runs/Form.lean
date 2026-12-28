@@ -122,11 +122,6 @@ def IpHost.withoutReasm (st : IpHost) : Option Key → IpHost
 def IpHost.HasHop (c₀ : Config) (pick : RoutePick) (st : IpHost) (k : PathKey) : Prop :=
   ∃ hop, st.FirstHopAt c₀ pick st.clock k hop
 
-/-- The longest packet that may leave on the IPv6 path `k` (RFC 8201 5.4). -/
-def IpHost.longest6 (c₀ : Config) (st : IpHost) (k : PathKey) : Nat :=
-  let cfg := st.q.cfg6 (st.hostConfig c₀)
-  min cfg.mtu6 (st.q.paths.sendLimit cfg k)
-
 /-- The routes of the cache after the event: a SEND on another path may take the place of the
 Redirect kept (`routesAfterSend`); nothing else changes it but a Redirect and a configure. -/
 def IpHost.routesAfter (st : IpHost) : Whole.Ev → List RouteEntry
@@ -140,8 +135,7 @@ def PathStep (asked : Clauses) (c₀ : Config) (pick : RoutePick) (st : IpHost) 
   ((EventStep c₀ pick st ev (st.routesAfter ev) st' ∧
       (asked.handedBack = true → ∃ errors4, HandedBack c₀ pick st ev errors4 ∧ st'.errors4 = errors4) ∧
       (asked.silence6 = true → ∀ k, ev.path = some k →
-        Told6 (st.hostFor c₀ pick st.clock ev k) st.q (st.HasHop c₀ pick { k with tos := 0 })
-          (st.longest6 c₀ { k with tos := 0 }) ev)) ∨
+        Told6 (st.hostFor c₀ pick st.clock ev k) st.q (st.HasHop c₀ pick { k with tos := 0 }) ev)) ∨
     (st.OnTime ev ∧ ∃ k q', ev.path = some k ∧ Mended6 (st.hostFor c₀ pick st.clock ev k) st.q ev q' ∧
       st' = { st with q := { q' with paths := { q'.paths with routes := st.q.paths.routes } } }))
 

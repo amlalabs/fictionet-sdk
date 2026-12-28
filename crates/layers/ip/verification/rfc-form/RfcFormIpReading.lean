@@ -238,7 +238,8 @@ def ipHostChoices : Whole.Choices where
   recognizes6 := fun _ => false
   burst := 9
   perSecond := 1
-  fragments6 := false
+  fragments4 := true
+  fragments6 := true
   dropDuplicates6 := true
   dropPartialOverlap4 := true
   jumbograms6 := false

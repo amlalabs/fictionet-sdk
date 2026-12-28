@@ -52,7 +52,7 @@ inductive QuietRefusal4 (c₀ : fictionet_layer_ip.Config) (st : IpEvolvedState)
   | gone (h : (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)).local4 (destination4 p) = false)
   | groupFrame (h : link = .multicast)
   | limit (h : ErrorLimit past at_.val)
-  | ring (h : st.q.ring ≤ st.q.owed.length)
+  | ring (h : st.q.ring ≤ st.q.messages)
   | noHop (h : ¬ ∃ hop, OrderedFirstHopWithStatic
       (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)) st.tried4 st.routes6 st.q.paths at_.val
       ⟨false, destination4 p, source4 p, 0⟩ hop)
@@ -65,7 +65,7 @@ inductive QuietError6 (c₀ : fictionet_layer_ip.Config) (st : IpEvolvedState) (
     (group : Bool) : Prop where
   | forbidden (h : Icmp6ErrorForbidden ⟨p, group, (st.hostConfig c₀).anycast6 (source6 p), false⟩ false)
   | limit (h : ErrorLimit st.q.errors6 now)
-  | ring (h : st.q.ring ≤ st.q.owed.length)
+  | ring (h : st.q.ring ≤ st.q.messages)
   | noHop (h : ¬ ∃ hop, OrderedFirstHopWithStatic (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths now
       ⟨true, destination6 p, source6 p, 0⟩ hop)
   | noAddress (h : ¬ ∃ a, (nodeAddresses (st.hostConfig c₀)).ownUnicast a)
@@ -118,7 +118,7 @@ full. An IPv4 packet asks for one when it is an Echo Request. An IPv6 packet ask
 is an Echo Request, or has an error that ends its processing. -/
 def IpBusy (c₀ : fictionet_layer_ip.Config) (start : IpEvolvedState → Prop) (log : List IpNativeRoutedEv)
     (b : Whole.Below) : Prop :=
-  ∃ st, ControlRun c₀ start log st ∧ st.q.ring ≤ st.q.owed.length ∧ match b with
+  ∃ st, ControlRun c₀ start log st ∧ st.q.ring ≤ st.q.messages ∧ match b with
     | .input (.ipv4 p _) => byteAt (payload4 p) 0 = 8
     | .input (.ipv6 p _) => EchoRequest6 (st.hostConfig c₀) p ∨ ∃ e, Stops6 (st.hostConfig c₀) p e
     | _ => False

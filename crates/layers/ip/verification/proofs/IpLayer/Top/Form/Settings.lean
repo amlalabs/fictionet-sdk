@@ -87,7 +87,7 @@ def IpGroupCall.state (change : IpGroupCall) (st : IpEvolvedState) : IpEvolvedSt
     groups6 := change.groups6
     q := { st.q with
       owed := st.q.owed ++
-        if change.answer = true ∧ st.q.owed.length < st.q.ring
+        if change.answer = true ∧ st.q.messages < st.q.ring
         then [change.call.frameFrom st.addrs4 change.addrs6] else [] } }
 
 /-- The calls that change a setting. -/
@@ -99,7 +99,7 @@ inductive IpSettingEv where
 
 /-- The message a group call leaves owed in the state it finds. -/
 def IpGroupCall.bornIn (change : IpGroupCall) (st : IpEvolvedState) : Option StackBoundary.Frame :=
-  if change.answer = true ∧ st.q.owed.length < st.q.ring
+  if change.answer = true ∧ st.q.messages < st.q.ring
   then some (change.call.frameFrom st.addrs4 change.addrs6) else none
 
 /-- What each of them does. -/

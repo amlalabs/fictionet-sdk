@@ -30,10 +30,10 @@ source is the host itself, the destination is the host's no more, or no error ma
 def ReassemblyEnds4 (c₀ : Config) (pick : RoutePick) (st : IpHost) (now : Nat) (k : Key)
     (owe : List StackBoundary.Frame) (st' : IpHost) : Prop :=
   now = st.clock ∧ ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧ r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
-    ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨ ∃ z, r.zero = some z ∧
+    ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.messages ∨ ∃ z, r.zero = some z ∧
         (st.refusesSource4 c₀ (.recv4 z.invoking .unicast .none) = true ∨
           ¬ st.SendsFrom4 c₀ pick st.clock (destination4 z.header) ∨ ¬ ∃ fs, EndError4 c₀ pick st k z fs))) ∨
-     (∃ z, r.zero = some z ∧ r.abandoned = false ∧ st.q.owed.length < st.q.ring ∧
+     (∃ z, r.zero = some z ∧ r.abandoned = false ∧ st.q.messages < st.q.ring ∧
         st.SendsFrom4 c₀ pick st.clock (destination4 z.header) ∧ EndError4 c₀ pick st k z owe)) ∧
     st' = { st with
       picked := st.picked ++ owe.map fun _ => some st.clock

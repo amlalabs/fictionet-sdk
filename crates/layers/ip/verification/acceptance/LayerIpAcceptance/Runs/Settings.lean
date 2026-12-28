@@ -245,7 +245,7 @@ def IpCallStep (c₀ : Config) (pick : RoutePick) (st : IpHost) : IpCallEv → I
   | .loopback on, st' => st' = { st with q := { st.q with loopback := on } }
   | .group call ok, st' =>
       ∃ groups4 groups6 new, GroupTables c₀.mtu st.groups4 st.groups6 ok groups4 groups6 call ∧
-        (new = [] ↔ ok = false ∨ st.q.ring ≤ st.q.owed.length) ∧ new.length ≤ 1 ∧
+        (new = [] ↔ ok = false ∨ st.q.ring ≤ st.q.messages) ∧ new.length ≤ 1 ∧
         (∀ f ∈ new, GroupMessage c₀ st call f) ∧ Owes c₀ pick st st' new ∧
         st' = { st with groups4, groups6, picked := st'.picked, q := { st.q with owed := st.q.owed ++ new } }
   | .timeout ms ok, st' =>

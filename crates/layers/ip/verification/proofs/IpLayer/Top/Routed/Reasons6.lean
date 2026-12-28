@@ -53,7 +53,7 @@ def QuietError6 (cfg : HostConfig) (r4 : List routes.Route4) (r6 : List routes.R
     (p : List UInt8) (group : Bool) : Prop :=
   Icmp6ErrorForbidden ⟨p, group, cfg.anycast6 (source6 p), false⟩ false ∨
     ¬ Icmp6RateLimited ipChoices.burst ipChoices.perSecond ((q.errors6 ++ [now]).map (· / ipChoices.tickMs)) ∨
-    q.ring ≤ q.owed.length ∨
+    q.ring ≤ q.messages ∨
     (¬ ∃ hop, OrderedFirstHopWithStatic cfg r4 r6 q.paths now ⟨true, destination6 p, source6 p, 0⟩ hop) ∨
     ¬ ∃ a, (nodeAddresses cfg).ownUnicast a
 
@@ -71,8 +71,7 @@ def Reasoned6 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Pro
     let cfg := hostConfigTaking (st.hostConfig c₀) address
     let told := fun p =>
       let answer : PathKey := ⟨true, destination6 p, source6 p, 0⟩
-      Told6 cfg st.q (∃ hop, OrderedFirstHopWithStatic cfg st.tried4 st.tried6 st.q.paths st.q.aged answer hop)
-        (min (st.q.cfg6 cfg).mtu6 (st.q.paths.sendLimit (st.q.cfg6 cfg) answer)) ev
+      Told6 cfg st.q (∃ hop, OrderedFirstHopWithStatic cfg st.tried4 st.tried6 st.q.paths st.q.aged answer hop) ev
     match ev with
     | .recv6 p _ .none => Silent6 cfg st.q p ∨ SmallSlot6 cfg st.q p
     | .completeReasm6 k full _ .none =>

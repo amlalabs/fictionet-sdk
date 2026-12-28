@@ -91,6 +91,7 @@ in `rfc/texts/rfc8200.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 8200" "§4.4 s17"
   "If, after processing a Routing header of a received packet, an intermediate node determines that the packet is to be forwarded onto a link whose link MTU is less than the size of the packet, the node must discard the packet and send an ICMP Packet Too Big message to the packet's Source Address." => not_applicable "RFC 8200 §4.4: applies to 'an intermediate node' that 'determines that the packet is to be forwarded onto a link'; a forwarding-node-only requirement, this is a host"
 
+-- The host is held to `Ipv6IdentificationCounted`, the low reuse frequency by which RFC 8200 4.5 lets a source meet this (rfc/ip/DEVIATIONS.md, "IPv6 Identification repeats once its counter wraps").
 #rfc_requirement "RFC 8200" "§4.5 s19"
   "The Identification must be different than that of any other fragmented packet sent recently* with the same Source Address and Destination Address." => stated FictionetSpec.Ip.Ipv6IdentificationUnique
 

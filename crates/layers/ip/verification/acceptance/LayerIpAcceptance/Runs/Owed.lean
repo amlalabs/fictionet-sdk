@@ -47,7 +47,7 @@ open Classical in
 /-- The error for a datagram handed back is owed exactly when no reason for silence holds; `errors4` has the times of the
 IPv4 errors owed. An event that hands nothing back leaves `errors4`. -/
 def HandedBack (c₀ : Config) (pick : RoutePick) (st : IpHost) (ev : Whole.Ev) (errors4 : List Nat) : Prop :=
-  let noRoom := st.q.ring ≤ st.q.owed.length
+  let noRoom := st.q.ring ≤ st.q.messages
   let noHop := fun k => ¬ ∃ hop, st.FirstHopAt c₀ pick st.clock k hop
   match ev with
   | .handBack4 _ p link _ owe =>
@@ -64,7 +64,7 @@ theorem handedBack4_answers {c₀ : Config} {pick : RoutePick} {st : IpHost} {no
     {link : StackBoundary.LinkCast} {why : HandBack} {owe : List StackBoundary.Frame} {errors4 : List Nat}
     (step : HandedBack c₀ pick st (.handBack4 now p link why owe) errors4)
     (may : ¬ NoErrorAbout4 (st.hostFor c₀ pick st.clock (.handBack4 now p link why owe) (answerPath4 p)) p link)
-    (slow : ¬ OverLimit st.clock st.errors4) (short : ¬ TooLong4 c₀ p) (room : st.q.owed.length < st.q.ring)
+    (slow : ¬ OverLimit st.clock st.errors4) (short : ¬ TooLong4 c₀ p) (room : st.q.messages < st.q.ring)
     (hop : ∃ hop, st.FirstHopAt c₀ pick st.clock ⟨false, destination4 p, source4 p, 0⟩ hop) : owe ≠ [] := by
   intro none
   rcases step.1.mp none with h | h | h | h | h
@@ -79,7 +79,7 @@ ring is full, there is no first hop to its source, or the host holds no address 
 def Quiet6 (c₀ : Config) (pick : RoutePick) (st : IpHost) (p : List UInt8) (group exception : Bool) : Prop :=
   let cfg := st.hostConfig c₀
   Icmp6ErrorForbidden ⟨p, group, cfg.anycast6 (source6 p), false⟩ exception ∨ OverLimit st.clock st.q.errors6 ∨
-    st.q.ring ≤ st.q.owed.length ∨ (¬ ∃ hop, st.FirstHopAt c₀ pick st.clock ⟨true, destination6 p, source6 p, 0⟩ hop) ∨
+    st.q.ring ≤ st.q.messages ∨ (¬ ∃ hop, st.FirstHopAt c₀ pick st.clock ⟨true, destination6 p, source6 p, 0⟩ hop) ∨
     ¬ ∃ a, (nodeAddresses cfg).ownUnicast a
 
 /-- The errors this host sends no message about: those whose report is silent, and an extension header or an option past its end. -/

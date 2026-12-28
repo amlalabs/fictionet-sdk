@@ -360,9 +360,9 @@
 - **Does** When an Echo Request in fragments finds every place for an owed
   message taken, the host drops the messages at the front that are now too long
   for their path. On a link of fewer than 1280 octets there are none: no path
-  is taken to carry less than the link does, and no owed message is longer than
-  the link. So nothing is dropped, and the request gets no reply until a place
-  is free.
+  is taken to carry less than the link does, and a message longer than the link
+  goes in fragments that fit it. So nothing is dropped, and the request gets no
+  reply until a place is free.
 - **RFC 8201 section 4** "A node must not reduce its estimate of the Path MTU
   below the IPv6 minimum link MTU on receipt of a Packet Too Big message."
   **RFC 8200 section 5** Requires an MTU of 1280 octets or more of every link
@@ -506,6 +506,29 @@
   while the earlier may be alive, have at least 65,535 non-atomic draws of the
   same counter between their draws. `tools/lean/requirements` lists the four
   sentences as stated by `rfc/ip`, with a comment naming this entry.
+
+## IPv6 Identification repeats once its counter wraps
+
+- **Does** The host chooses the Identification of each IPv6 packet it sends in
+  fragments from one counter for all destinations, to which it adds an offset
+  that a keyed hash gives each source and destination. An Identification of a
+  pair comes again after 2^32 packets the host sent in fragments, to any
+  destination. If that many leave within one maximum packet lifetime, it
+  repeats while the earlier packet may still be awaiting reassembly.
+- **RFC 8200 section 4.5** "The Identification must be different than that of
+  any other fragmented packet sent recently* with the same Source Address and
+  Destination Address." Its footnote says how a source meets this: "However,
+  it is not required that a source node knows the maximum packet lifetime.
+  Rather, it is assumed that the requirement can be met by implementing an
+  algorithm that results in a low identification reuse frequency."
+- **Kind** Follows the footnote. Differs from Linux, which takes a random
+  Identification for each packet (`__ipv6_select_ident`), so one can repeat
+  after a few packets.
+- **Why** No choice of a 32-bit value is unique past 2^32 packets of one pair.
+  A counter gives the longest time before one repeats.
+- **Goes away** No. `rfc/ip` keeps the first sentence as the RFC states it
+  (`Ipv6IdentificationUnique`). The host rules ask `Ipv6IdentificationCounted`,
+  which counts every packet the host sent in fragments.
 
 ## No rate limit for IPv4 Identification uniqueness
 

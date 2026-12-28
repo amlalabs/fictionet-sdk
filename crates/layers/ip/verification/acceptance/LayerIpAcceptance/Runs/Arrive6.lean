@@ -86,16 +86,15 @@ def EchoRequest6 (cfg : HostConfig) (p : List UInt8) : Prop :=
 
 /-- The only reasons for no Echo Reply to `p`: "Every node MUST implement an ICMPv6 Echo responder function that receives Echo Requests
 and originates corresponding Echo Replies" (RFC 4443 4.2); one to a group "SHOULD be sent" too. `hop`: the path of the reply has a
-first hop. `most`: the longest packet it takes. The reply is as long as the packet from its ICMPv6 header on, and 40 octets. -/
-def EchoDrop6 (cfg : HostConfig) (q : State) (hop : Prop) (most : Nat) (p : List UInt8) : Prop :=
-  q.ring ≤ q.owed.length ∨ source6 p = List.replicate 16 0 ∨ loopback6 (source6 p) = true ∨ ¬ hop ∨
-    (∃ position, walked cfg p = .upper 58 position ∧ most < 40 + (limit6 p - position)) ∨
+first hop. -/
+def EchoDrop6 (cfg : HostConfig) (q : State) (hop : Prop) (p : List UInt8) : Prop :=
+  q.ring ≤ q.messages ∨ source6 p = List.replicate 16 0 ∨ loopback6 (source6 p) = true ∨ ¬ hop ∨
     (multicast6 (destination6 p) = true ∧ ¬ ∃ a, (nodeAddresses cfg).ownUnicast a)
 
 /-- The ring of owed messages is full and `p` asks for one: it is an Echo Request, or has an error that ends its processing. The host
 has no place to write the message, and lets the packet go. -/
 def Unroomed6 (cfg : HostConfig) (q : State) (p : List UInt8) : Prop :=
-  q.ring ≤ q.owed.length ∧ (EchoRequest6 cfg p ∨ ∃ e, Stops6 cfg p e)
+  q.ring ≤ q.messages ∧ (EchoRequest6 cfg p ∨ ∃ e, Stops6 cfg p e)
 
 /-- The only reasons to drop the reassembly `r`: CE with Not-ECT, two ends, more than 65,535 octets, or `Unroomed6` of the packet
 it makes. -/
@@ -109,14 +108,14 @@ def ReasmDrop6 (cfg : HostConfig) (q : State) (r : Reassembly) : Prop :=
 def released (q : State) (k : Key) : State :=
   { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := if q.held = some k then none else q.held }
 
-/-- What the event says of the packet that arrived, or of the reassembly that came to its end, holds of it. Silence is for `Mended6`. `hop`,
-`most`: of the path of an Echo Reply, as in `EchoDrop6`. -/
-def Told6 (cfg : HostConfig) (q : State) (hop : Prop) (most : Nat) : Ev → Prop
+/-- What the event says of the packet that arrived, or of the reassembly that came to its end, holds of it. Silence is for `Mended6`. `hop`:
+as in `EchoDrop6`. -/
+def Told6 (cfg : HostConfig) (q : State) (hop : Prop) : Ev → Prop
   | .recv6 _ _ .none | .completeReasm6 _ _ _ .none => False
   | .recv6 p _ _ | .completeReasm6 _ p _ _ => ¬ Dropped6 cfg q.loopback p
   | .reject6 _ p _ e _ | .completeReasmReject6 _ _ p _ e _ => ¬ Dropped6 cfg q.loopback p ∧ Stops6 cfg p e
   | .icmp6 _ p _ _ _ owe | .completeReasmIcmp6 _ _ p _ _ _ owe =>
-      ¬ Dropped6 cfg q.loopback p ∧ (EchoRequest6 cfg p → (owe = [] ↔ EchoDrop6 cfg q hop most p))
+      ¬ Dropped6 cfg q.loopback p ∧ (EchoRequest6 cfg p → (owe = [] ↔ EchoDrop6 cfg q hop p))
   | .frag6 _ p _ position _ => ¬ Dropped6 cfg q.loopback p ∧ ¬ FragDrop6 cfg q p position
   | .completeReasmFrag6 _ k p _ position _ => ¬ Dropped6 cfg q.loopback p ∧ ¬ FragDrop6 cfg (released q k) p position
   | .dropReasm6 k => ∃ r, (k, r) ∈ q.reasm ∧ ReasmDrop6 cfg q r
@@ -151,17 +150,17 @@ def Mended6 (cfg : HostConfig) (q : State) : Ev → State → Prop
   | _, _ => False
 
 /-- The step of the host for a packet that arrived, over the state of `Whole.Step`. -/
-def ArriveStep6 (cfg : HostConfig) (ch : Choices) (q : State) (hop : Prop) (most : Nat) (ev : Ev) (q' : State) : Prop :=
-  (Step cfg ch q ev q' ∧ Told6 cfg q hop most ev) ∨ Mended6 cfg q ev q'
+def ArriveStep6 (cfg : HostConfig) (ch : Choices) (q : State) (hop : Prop) (ev : Ev) (q' : State) : Prop :=
+  (Step cfg ch q ev q' ∧ Told6 cfg q hop ev) ∨ Mended6 cfg q ev q'
 
 /-- Silence about an arriving packet has a reason. -/
-theorem silence {cfg : HostConfig} {ch : Choices} {q q' : State} {most : Nat} {hop : Prop} {p : List UInt8} {group : Bool}
-    (step : ArriveStep6 cfg ch q hop most (.recv6 p group .none) q') : Silent6 cfg q p :=
+theorem silence {cfg : HostConfig} {ch : Choices} {q q' : State} {hop : Prop} {p : List UInt8} {group : Bool}
+    (step : ArriveStep6 cfg ch q hop (.recv6 p group .none) q') : Silent6 cfg q p :=
   step.elim (fun h => h.2.elim) (·.2)
 
 /-- Silence about a fragment that could be taken has a reason of `FragDrop6`. -/
-theorem fragment_silence {cfg : HostConfig} {ch : Choices} {q q' : State} {most position field : Nat} {hop : Prop} {p : List UInt8}
-    {group : Bool} (step : ArriveStep6 cfg ch q hop most (.recv6 p group .none) q')
+theorem fragment_silence {cfg : HostConfig} {ch : Choices} {q q' : State} {position field : Nat} {hop : Prop} {p : List UInt8}
+    {group : Bool} (step : ArriveStep6 cfg ch q hop (.recv6 p group .none) q')
     (fragment : walked cfg p = .fragment position field) (taken : ¬ Dropped6 cfg q.loopback p)
     (whole : ∀ e, ¬ Stops6 cfg p e) : FragDrop6 cfg q p position := by
   obtain h | ⟨e, stops, _⟩ | ⟨position', field', walk, _, drop⟩ := silence step
@@ -170,14 +169,14 @@ theorem fragment_silence {cfg : HostConfig} {ch : Choices} {q q' : State} {most 
   · rw [fragment] at walk; cases walk; exact drop
 
 /-- Silence about any other packet has a reason of `Dropped6`, or an error that needs no message. -/
-theorem other_silence {cfg : HostConfig} {ch : Choices} {q q' : State} {most : Nat} {hop : Prop} {p : List UInt8} {group : Bool}
-    (step : ArriveStep6 cfg ch q hop most (.recv6 p group .none) q')
+theorem other_silence {cfg : HostConfig} {ch : Choices} {q q' : State} {hop : Prop} {p : List UInt8} {group : Bool}
+    (step : ArriveStep6 cfg ch q hop (.recv6 p group .none) q')
     (other : ∀ position field, walked cfg p ≠ .fragment position field) : Dropped6 cfg q.loopback p ∨ NeedsNoMessage6 cfg p :=
   (silence step).imp_right (·.resolve_right fun ⟨_, _, walk, _⟩ => other _ _ walk)
 
 /-- A completed reassembly goes in silence only when the packet it makes would, had it come whole. -/
-theorem reassembly_silence {cfg : HostConfig} {ch : Choices} {q q' : State} {most : Nat} {hop : Prop} {k : Key} {full : List UInt8}
-    {group : Bool} (step : ArriveStep6 cfg ch q hop most (.completeReasm6 k full group .none) q') :
+theorem reassembly_silence {cfg : HostConfig} {ch : Choices} {q q' : State} {hop : Prop} {k : Key} {full : List UInt8}
+    {group : Bool} (step : ArriveStep6 cfg ch q hop (.completeReasm6 k full group .none) q') :
     Silent6 cfg (released q k) full :=
   step.elim (fun h => h.2.elim) (·.2.2)
 

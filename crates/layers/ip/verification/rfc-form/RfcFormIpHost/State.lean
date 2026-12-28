@@ -1,3 +1,4 @@
+import Ip.Spec.Identification6
 import RfcFormIpHost.Pmtu4
 import Ip.Spec.Routing
 
@@ -218,6 +219,14 @@ def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig :=
   { cfg.withLinkMtu6 q.linkMtu6 with
     pmtuPath6 := if q.pmtu6Slots = 61 then cfg.pmtuPath6 else pmtuPath6For q.pmtu6Slots }
 
+/-- The frame is the last of its datagram, or the whole of it: no more fragments follow (RFC 791 3.1, RFC 8200 4.5). In an IPv6
+fragment of this host the Fragment header comes first. -/
+def endsMessage (f : StackBoundary.Frame) : Bool :=
+  if byteAt f.bytes 0 / 16 = 6 then !(decide (v6NextHeader f.bytes = 44) && fragMore f.bytes 40) else !v4MF f.bytes
+
+/-- How many messages are owed: one that goes in fragments is one message. -/
+def State.messages (q : State) : Nat := (q.owed.filter endsMessage).length
+
 /-- A host starts with its paths' initial state, nothing owed, no error or
 packet sent, no open reassembly, no held reassembled unit, and `any_ip` off, with room to
 reassemble at least one datagram ("The IP layer MUST implement reassembly of IP
@@ -362,6 +371,10 @@ structure Choices where
   recognizes6 : Nat → Bool
   burst : Nat
   perSecond : Nat
+  /-- Whether the node fragments an IPv4 Echo Reply longer than its path. One that does not
+  truncates it (RFC 1122 3.2.2.6: "if sending the Echo Reply requires intentional fragmentation
+  that is not implemented, the datagram MUST be truncated"). -/
+  fragments4 : Bool := true
   /-- Whether the node fragments outgoing ICMPv6 Echo Replies exceeding the
   path limit (RFC 4443 4.2, RFC 8201 1). -/
   fragments6 : Bool := true
@@ -476,8 +489,8 @@ def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (p : 
             | .reply out => key4Datagram out
             | _ => ⟨false, spec.getD [], source4 p, FictionetSpec.Ip.v4Tos p⟩
           let replyLimit := min cfg.mtu4 (st.sendLimit cfg replyKey)
-          ∃ (fragReply : Bool), ∃ rAt tAt rc tc,
-            let emtuS := if fragReply then none else some replyLimit
+          ∃ rAt tAt rc tc,
+            let emtuS := if ch.fragments4 then none else some replyLimit
             Icmp4AllowedAction (hostAddresses cfg)
               (fun g => cfg.onNet4 (natBytes 4 g.toNat) = true)
               (fun dst gw => FirstHop cfg st ⟨false, qSrc, natBytes 4 dst.toNat, qTos⟩ (natBytes 4 gw.toNat))
@@ -485,8 +498,7 @@ def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (p : 
               d x act ∧
             match act with
             | .reply out =>
-                ((Carries4Reply replyLimit out owe ∧
-                  (fragReply = true → replyLimit < out.header.totalLength.toNat)) ∨
+                (Carries4Reply replyLimit out owe ∨
                  (owe = [] ∧ ¬ ∃ hop, FirstHop cfg st (key4Datagram out) hop)) ∧
                 st' = st
             | .updateRoute dst g _ => owe = [] ∧
@@ -589,7 +601,7 @@ this node's addresses, fixed choices, and RFC 6980 5 `hadFragmentHeader`, which 
 `hasFragmentHeader6 p` and is passed as `true` for reassembled packets; a Packet Too Big reporting
 less than 1280 octets is discarded, and a Packet Too Big quoting nothing this node sent in `sent6`
 may be refused, RFC 8201 4), any Echo Reply owed (whole or source-fragmented within
-`min cfg.mtu6 (st.sendLimit cfg (key6 out))`, with RFC 8200 4.5 Identification uniqueness), and any
+`min cfg.mtu6 (st.sendLimit cfg (key6 out))`, with the RFC 8200 4.5 bound on using an Identification again), and any
 Packet Too Big PMTU reduction (`TooBigReceived6`, RFC 8201 4). A message that fails `Icmp6HasError`
 (truncated, bad checksum, or undefined Echo code, RFC 4443 2.3 and 4) is discarded. -/
 def Answer6 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths)
@@ -614,7 +626,7 @@ def Answer6 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths)
               (match ident with
                | none => []
                | some i => [(now, addr6 (source6 out), addr6 (destination6 out), i, out)]) ∧
-            (ident.isSome → Ipv6IdentificationUnique cfg.mdl sent6Frag')) ∨
+            (ident.isSome → Ipv6IdentificationCounted cfg.mdl sent6Frag')) ∨
            (owe = [] ∧ sent6Frag' = sent6Frag ∧
             ((¬ ∃ hop, FirstHop cfg st (key6 out) hop) ∨
              (ch.fragments6 = false ∧ min cfg.mtu6 (st.sendLimit cfg (key6 out)) < out.length)))) ∧

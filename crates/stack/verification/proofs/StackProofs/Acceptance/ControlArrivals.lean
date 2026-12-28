@@ -42,15 +42,11 @@ def answerTo6 (p : List UInt8) : PathKey := ⟨true, destination6 p, source6 p, 
 def Answerable6 (st : IpEvolvedState) (cfg : HostConfig) (p : List UInt8) : Prop :=
   ∃ hop, OrderedFirstHopWithStatic cfg st.routes4 st.routes6 st.q.paths st.q.aged (answerTo6 p) hop
 
-/-- The longest packet that path takes (RFC 8201 5.4). -/
-def longest6 (st : IpEvolvedState) (cfg : HostConfig) (p : List UInt8) : Nat :=
-  min (st.q.cfg6 cfg).mtu6 (st.q.paths.sendLimit (st.q.cfg6 cfg) (answerTo6 p))
-
 /-- What the event says of the packet that arrived, or of the reassembly that came to its end, holds
 of it, and silence has its reason. The clock is that of the last step of the record. -/
 def Arrived (c₀ : fictionet_layer_ip.Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Prop :=
   let cfg := hostConfigTaking (st.hostConfig c₀) (takenIn e)
-  let told := fun p => Told6 cfg st.q (Answerable6 st cfg p) (longest6 st cfg p)
+  let told := fun p => Told6 cfg st.q (Answerable6 st cfg p)
   match wholeEvent e with
   | some (.recv6 p _ .none) => Silent6 cfg st.q p
   | some (.completeReasm6 k full _ .none) => Silent6 cfg (released st.q k) full

@@ -82,9 +82,9 @@ def RoutedOver (evolved : IpEvolvedState → IpEvolvedEv → IpEvolvedState → 
       let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
         r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
-        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
+        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.messages ∨
             ∃ z, r.zero = some z ∧ st.QuietEnd4 c₀ now z)) ∨
-         (∃ z, r.zero = some z ∧ r.abandoned = false ∧ st.q.owed.length < st.q.ring ∧
+         (∃ z, r.zero = some z ∧ r.abandoned = false ∧ st.q.messages < st.q.ring ∧
             cfg.local4 (destination4 z.header) = true ∧
             OrderedExpire4ReplyOk c₀ cfg st.tried4 st.routes6 st.q.paths now z owe)) ∧
         st' = { st with q := { st.q with

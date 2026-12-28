@@ -119,7 +119,7 @@ not a claim that an implementation has proved it.
 | 4302 A2 (send side) | Before computing the ICV, AH removes (or skips over) an atomic Fragment header handed down by IP and puts its Next Header in the previous header | `skipAtomicFragmentExt`, `skipAtomicFragment6`, `ahSendForm`, `Host.IpsecServiceContract.ah_seals_send_form` |
 | 8200 4.3, 4.6 | Options headers have the specified eight-octet length and placement | `extSize`, `walkChain`, `Ipv6Encodes` |
 | 8200 4.4; 5095 3 | Treat Routing Type zero as unknown: ignore at Segments Left zero; otherwise discard and point at Routing Type | `walkChain`, `Ipv6Error.report` |
-| 8200 4.5 | Fragment only at the source; unique recent ID per source/destination | `Ipv6Fragmentation`, `Ipv6IdentificationUnique`, `Ipv6Forward` |
+| 8200 4.5 | Fragment only at the source; unique recent ID per source/destination | `Ipv6Fragmentation`, `Ipv6IdentificationUnique`, `Ipv6IdentificationCounted`, `Ipv6Forward` |
 | 8200 4.5 | Split after per-fragment headers; first fragment includes the whole upper header; sizes fit MTU, offsets and nonlast lengths align, and fragments never overlap | `Ipv6Split`, `Ipv6Fragmentation`, `Ipv6FragmenterContract` |
 | 8200 4.5 | Fragment reserved fields are zero on send and ignored on receive | `Ipv6Encodes`, `walkChain` |
 | 8200 4.5 | Match source/destination/ID; rebuild from fragment zero, remove Fragment header, restore length and next header | `SameIpv6Packet`, `Ipv6Reassembly` |
