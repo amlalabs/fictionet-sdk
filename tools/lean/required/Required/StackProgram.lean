@@ -98,9 +98,9 @@ StackProofs.Acceptance.LinkRules 3433470788799138741
 StackProofs.Acceptance.Messages 1620399059046270412
 StackProofs.Acceptance.NextHop 9512324553109984643
 StackProofs.Acceptance.Program 10570803696919656994
-StackProofs.Acceptance.ProgramCall 16606255899225486337
+StackProofs.Acceptance.ProgramCall 620533758781307124
 StackProofs.Acceptance.ProgramTrace 10531846457450495624
-StackProofs.Acceptance.PublicCall 2376615805456873503
+StackProofs.Acceptance.PublicCall 12493227456519365735
 StackProofs.Acceptance.PublicNetStart 8546789161105121860
 StackProofs.Acceptance.PublicProfile 55406417019020055
 StackProofs.Acceptance.Reads 9131593815249017135
