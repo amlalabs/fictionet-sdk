@@ -653,7 +653,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
 /// Runs for the packets in flight from a send buffer of `bytes` octets.
 ///
 /// A packet takes two runs, 32 octets, and there are places for each packet of
-/// more than [`SMALLEST_MSS`] octets that the buffer can hold, for a partially
+/// more than `SMALLEST_MSS` octets that the buffer can hold, for a partially
 /// acknowledged first packet and for a pending retransmission suffix: about
 /// two octets for each octet of the buffer. More packets than that can be out
 /// only when some are smaller; the round trip of one without a place is not

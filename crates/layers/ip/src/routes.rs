@@ -78,7 +78,7 @@ pub const fn is_unicast6(address: u128) -> bool {
 /// Scans the first `len` entries of `table`, ignoring expired entries
 /// (`expires_at <= now`), invalid prefix lengths (`> 32`), and zero gateways
 /// (RFC 1812 section 5.2.4.3, RFC 4632 section 5.1). Of several default
-/// routes it takes the one in use ([`default4`]).
+/// routes it takes the one in use (`default4`).
 #[must_use]
 pub const fn lookup4(
     table: &[Route4],
@@ -115,7 +115,7 @@ pub const fn lookup4(
 /// Scans the first `len` entries of `table`, ignoring expired entries
 /// (`expires_at <= now`), invalid prefix lengths (`> 128`), and zero gateways
 /// (RFC 4632 section 5.1). Of several default routes it takes the one in use
-/// ([`default6`]).
+/// (`default6`).
 #[must_use]
 pub const fn lookup6(
     table: &[Route6],
