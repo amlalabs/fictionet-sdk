@@ -608,6 +608,10 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         {
             self.pending_packet_end = 0;
         }
+        // What went again now does not go once more for the path.
+        if start <= self.retry_at {
+            self.retry_at = max64(self.retry_at, end);
+        }
         self.replace_groups(
             first,
             after,

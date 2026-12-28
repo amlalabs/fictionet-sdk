@@ -1112,14 +1112,17 @@ impl<M: Memory> Tcp<M> {
         if reported {
             self.reports_owed = true;
         }
+        if matches!(effect, Effect::Advise) {
+            self.advice_owed = true;
+        }
     }
 
     /// Queues a reset for `ends` with per-connection `tos`, `hop_limit`, and
     /// optional RFC 7323 Timestamps option, unless the queue is full. The
     /// `Advise` reply of a passive SYN retry past R1 queues no reset: it
     /// raises the host's negative advice (RFC 9293 section 3.8.3 (b)), full
-    /// queue or not. Only that arrival raises advice, so no other take reads
-    /// the row's flag after its arrival.
+    /// queue or not. No other arriving segment raises advice, so no other take
+    /// reads the row's flag after its arrival.
     #[allow(clippy::too_many_arguments)]
     fn owe_with_ts(
         &mut self,

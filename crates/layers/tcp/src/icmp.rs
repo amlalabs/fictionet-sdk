@@ -69,6 +69,9 @@ const fn reading(message: IcmpMessage, v6: bool) -> Reading {
 pub enum Effect {
     /// Nothing, or a change kept in the row.
     Kept,
+    /// A segment goes again past R1: negative advice is owed before it (RFC
+    /// 9293 section 3.8.3 (b)).
+    Advise,
     /// The connection is aborted.
     Abort,
 }
@@ -182,6 +185,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     retry_fin,
                 );
                 self.owes = true;
+                // A resend now is one more transmission, as at a timeout.
+                if self.flight.has_retry()
+                    & (self.incarnation.retrans.retransmissions >= crate::conn::R1_RETRANSMISSIONS)
+                {
+                    self.incarnation.retrans.negative_advice_owed = true;
+                    return Effect::Advise;
+                }
             }
             return Effect::Kept;
         }

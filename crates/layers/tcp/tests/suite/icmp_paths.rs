@@ -1377,7 +1377,7 @@ fn path_mtu_retry_in_timeout_recovery_stops_at_timer_resent_end() {
 }
 
 #[test]
-fn path_mtu_retry_at_r1_waits_for_next_timeout_advice() {
+fn path_mtu_retry_at_r1_goes_after_fresh_advice() {
     let (mut a, mut b) = pair(false, 16384);
     crate::common::row_send(&mut a, 0, &[0; 1460]).unwrap();
     settle(&mut a, &mut b, false, 2);
@@ -1405,6 +1405,7 @@ fn path_mtu_retry_at_r1_waits_for_next_timeout_advice() {
     }
     assert_eq!(rtos, 3);
     assert!(a.rows[0].incarnation.retrans.retransmissions >= 3);
+    while crate::common::take_advice(&mut a) {}
 
     // PTB(600) arrives after R1 has been reached on SND.UNA. Retransmitting
     // SND.UNA without fresh negative advice to IP would violate RFC 9293 §3.8.3 (b).
@@ -1413,10 +1414,10 @@ fn path_mtu_retry_at_r1_waits_for_next_timeout_advice() {
         Effect::Kept
     );
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 560);
-    assert!(
-        crate::common::pull(&mut a, &mut out, t + 1).is_none(),
-        "path retry must not retransmit once R1 has been reached on SND.UNA"
-    );
+    assert!(a.advice_owed, "to the host");
+    assert!(crate::common::take_advice(&mut a), "and by the row");
+    let (n, _) = crate::common::pull(&mut a, &mut out, t + 1).unwrap();
+    assert_eq!((seq_of(&out[..n]), n), (seq, 20 + 560));
 }
 
 #[test]

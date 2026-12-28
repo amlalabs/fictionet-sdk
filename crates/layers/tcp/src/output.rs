@@ -423,12 +423,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// The next portion of an oversized outstanding packet. Keep the
     /// ordinary send cursor and skip octets the peer has already received.
+    /// After a timeout the cursor is back: what lies above it goes again in
+    /// its turn, at the new size, and only what lies below it is sent here.
     #[cold]
     fn plan_path_retry(&self) -> Option<Plan> {
         let una = self.incarnation.send.una;
-        if self.incarnation.send.next != self.incarnation.send.max
-            || self.incarnation.ecn.timer_hold
-            || self.incarnation.retrans.retransmissions >= crate::conn::R1_RETRANSMISSIONS
+        if self.incarnation.ecn.timer_hold
             || matches!(
                 self.incarnation.congestion.recovery,
                 congestion::Recovery::Fast
@@ -440,7 +440,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.send.window,
             self.incarnation.congestion.cwnd,
         );
-        let edge = min64(una.saturating_add(allowed), self.incarnation.send.max);
+        let edge = min64(una.saturating_add(allowed), self.incarnation.send.next);
         let edge = if matches!(
             self.incarnation.congestion.recovery,
             congestion::Recovery::Timeout
@@ -1693,7 +1693,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let mut repairs_fin = false;
         if plan.seq < prev_max && (plan.text > 0 || (plan.flags & FIN) != 0) {
             if self.flight.has_retry()
-                && self.incarnation.send.next == prev_max
+                && plan.seq < self.incarnation.send.next
                 && self.incarnation.send.window > 0
                 && matches!(self.incarnation.resend, Resend::No)
                 && !matches!(
