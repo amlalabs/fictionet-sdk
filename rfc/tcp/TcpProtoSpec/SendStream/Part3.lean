@@ -20,7 +20,7 @@ theorem hasIss_received {V : Nat → UInt8 → Prop} {p : List Event} {s : UInt3
   have huLe := hi.uLe
   have hstnxt : (sndState a (p ++ [.received r])).nxt = (sndState a p).nxt := by
     rw [ZeroWindow.sndState_append]; unfold sndStep; simp only; split_ifs <;> rfl
-  have hstwnd : ∀ w, (sndState a (p ++ [.received r])).wnd = some w → w.2.2 < 2 ^ 30 := by
+  have hstwnd : ∀ w, (sndState a (p ++ [.received r])).wnd = some w → w.2.2 ≤ 65535 * 2 ^ 14 := by
     intro w hw
     have hor : (sndState a (p ++ [.received r])).wnd = (sndState a p).wnd ∨
         (sndState a (p ++ [.received r])).wnd =
@@ -33,10 +33,10 @@ theorem hasIss_received {V : Nat → UInt8 → Prop} {p : List Event} {s : UInt3
     · rw [h] at hw; exact hi.wnd w hw
     · rw [h] at hw
       rw [← Option.some.inj hw]
-      exact peerWindow_lt r.seg hsh
+      exact peerWindow_le r.seg hsh
     · rw [h] at hw
       rw [← Option.some.inj hw]
-      exact peerWindow_lt r.seg (Nat.zero_le maxShift)
+      exact peerWindow_le r.seg (Nat.zero_le maxShift)
   by_cases hc : (r.d.action == .process && r.seg.header.flags.ack && (sndState a p).iss.isSome) = true
   · have huna' : (sndState a (p ++ [.received r])).una =
         if (lt32 (sndState a p).una r.seg.header.ack && le32 r.seg.header.ack (sndState a p).nxt) = true

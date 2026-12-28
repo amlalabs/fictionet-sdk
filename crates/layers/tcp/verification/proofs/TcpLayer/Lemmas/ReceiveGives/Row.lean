@@ -1,7 +1,7 @@
 import LayerTcpAcceptance.EndedSays
 import LayerTcpAcceptance.NamedReadings
 import TcpLayer.Lemmas.ReceiveGives.LastLog
-import TcpLayer.Lemmas.ReceiveGives.Streams
+import TcpProtoSpec.ReceiveGives
 import TcpLayer.Lemmas.RowAsLog.OpenRow
 
 /-! # The row and the last connection log of its name, for RECEIVE
@@ -12,6 +12,7 @@ of the invariant's reading, the row open (`unread_of_open`) or CLOSED (`unread_o
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin TcpLayerAcceptance TcpLayerRowAsLog
+open TcpProtoSpec.Received (rest)
 
 set_option autoImplicit false
 

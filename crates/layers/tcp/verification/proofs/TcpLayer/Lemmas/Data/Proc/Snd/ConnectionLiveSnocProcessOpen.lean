@@ -310,7 +310,6 @@ theorem sentBefore_false_beyond_half {V : Nat → UInt8 → Prop}
     stream.octets octet present
   have origin : UInt32.ofNat una = s + UInt32.ofNat U := wire.symm.trans stream.una
   have bounds := stream.span
-  change 1 + N ≤ U + 1073741824 + 65536 at bounds
   by_cases forward : U ≤ 1 + m
   · have distance : (UInt32.ofNat y - UInt32.ofNat una).toNat = 1 + m - U := by
       rw [← same, sequence, origin, uint32_add_ofNat_sub_add_ofNat s forward, ofNat32]

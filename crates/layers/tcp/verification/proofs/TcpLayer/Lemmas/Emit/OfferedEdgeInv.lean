@@ -11,7 +11,7 @@ the peer offered (`maxOfferedEdge`):
 
 Every ACK that moves SND.UNA lies in [SND.UNA, SND.NXT] and offers SEG.ACK + SEG.WND, so SND.UNA
 never passes the highest edge; SND.NXT - SND.UNA < 2^30 (`sndFlight_le_window_max_of_eventOk`) and
-SEG.WND < 2^30 (`peerWindow_lt`) keep every offer within 2^31 of SND.UNA, where `lt32` orders
+SEG.WND < 2^30 (`peerWindow_le`) keep every offer within 2^31 of SND.UNA, where `lt32` orders
 edges by their distance from SND.UNA (`lt32_offer_iff`).
 
 * `inv_of_events`: the invariant `Inv` over the log.
@@ -276,9 +276,9 @@ theorem inv_received (a : Agreed) (p : List Event) (r : Rx)
       (laterEdge (maxOfferedEdge a p) (offeredEdge a (p, .received r))) := by
   rw [offeredEdge_received]
   have hw1 : peerWindow r.seg (sndShiftNow a p) < 1073741824 :=
-    TcpProtoSpec.SendStream.peerWindow_lt r.seg hshift
+    Nat.lt_of_le_of_lt (TcpProtoSpec.SendStream.peerWindow_le r.seg hshift) (by decide)
   have hw0 : peerWindow r.seg 0 < 1073741824 :=
-    TcpProtoSpec.SendStream.peerWindow_lt r.seg (Nat.zero_le _)
+    Nat.lt_of_le_of_lt (TcpProtoSpec.SendStream.peerWindow_le r.seg (Nat.zero_le _)) (by decide)
   generalize sndState a p = st at I hflight ⊢
   generalize maxOfferedEdge a p = m at I ⊢
   by_cases hA : (r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome) = true

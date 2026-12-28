@@ -270,6 +270,10 @@ theorem proj_append (l m : List (Entry Message)) : proj (l ++ m) = proj l ++ pro
 theorem sendStream_append (l m : List (Entry Message)) : sendStream (l ++ m) = sendStream l ++ sendStream m := by
   simp [sendStream, List.filterMap_append]
 
+theorem receivedStream_append (l m : List (Entry Message)) :
+    receivedStream (l ++ m) = receivedStream l ++ receivedStream m := by
+  simp [receivedStream, List.filterMap_append]
+
 /-- Two retained octets of the queue at the same position are the same
 octet of the stream. -/
 theorem hasIss_same {V : Nat → UInt8 → Prop} {p : List Event} {s : UInt32} {N U : Nat}
@@ -306,154 +310,11 @@ theorem nxt_sentNew {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : S
     cases hs'
     exact ⟨by rw [hi.nxt, pos_one, pos_add], fun f hf => by rw [hi.fin f hf, pos_one]⟩
 
-/-- **The stream on the wire.** In a correct endpoint log whose new data
-octets are the application's (`SendDataOk`), every data octet of every
-segment of the stream this side sent, retransmissions included, sits at
-sequence number ISS + 1 + m and is octet m of what the application gave
-SEND (RFC 9293 §3.4: "the first data octet immediately following the
-header is the lowest numbered, and the following octets are numbered
-consecutively"; §3.9.1.2). -/
-theorem sent_octets {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
-    {tr : List (Entry Message)} (hshape : ShapeOk tr)
-    (hv : ValidTrace cfgOf secret net tolPpm a (proj tr)) (hsd : SendDataOk a tr) {s : UInt32}
-    (hiss : (sndState a (proj tr)).iss = some s) :
-    ∀ pe ∈ prefixes tr, match pe.2 with
-      | .sent x _ => streamSend a (proj pe.1) x.seg = true → ∀ i < x.seg.data.length,
-          ∃ m, x.seg.firstDataSeq + UInt32.ofNat i = s + 1 + UInt32.ofNat m ∧
-            (sendStream tr)[m]? = some (x.seg.data.getD i 0)
-      | _ => True := by
-  have hevAll := hv.2.2.2.2.2.2.2.2.2.2.2
-  let V : Nat → UInt8 → Prop := fun m v => (sendStream tr)[m]? = some v
-  have hVall : ∀ pe ∈ prefixes tr, match pe.2 with
-      | .sent x _ => streamSend a (proj pe.1) x.seg = true → ∀ i < x.seg.data.length,
-          sentBefore a (proj pe.1) (x.seg.firstDataSeq + UInt32.ofNat i) = false →
-          V (sentNew a pe.1 + newIndex a (proj pe.1) x.seg i) (x.seg.data.getD i 0)
-      | _ => True := by
-    intro pe hpe
-    have hd := hsd pe hpe
-    obtain ⟨rest, hrest⟩ := prefixes_split hpe
-    cases he : pe.2 with
-    | sent x m =>
-      rw [he] at hd
-      simp only at hd ⊢
-      intro hss i hi hsb
-      have := hd hss i hi hsb
-      show (sendStream tr)[_]? = _
-      rw [hrest, he, sendStream_append, List.getElem?_append_left]
-      · exact this
-      · exact (List.getElem?_eq_some_iff.1 this).1
-    | _ => trivial
-  intro pe hpe
-  obtain ⟨rest, hrest⟩ := prefixes_split hpe
-  cases he : pe.2 with
-  | sent x m =>
-    simp only
-    intro hss i hi
-    rw [he] at hrest
-    -- the log up to and with this segment
-    have hq' : tr = (pe.1 ++ [.sent x m]) ++ rest := by rw [hrest]; simp
-    have hshape' : ShapeOk (pe.1 ++ [.sent x m]) := fun e he' => hshape e (by rw [hq']; exact List.mem_append_left _ he')
-    have hev' : ∀ q ∈ withPrefix (proj (pe.1 ++ [.sent x m])), EventOk net (cfgOf secret) a q :=
-      fun q hq => hevAll q (by rw [hq', proj_append]; exact withPrefix_append_mem hq)
-    have hV' := fun q hq => hVall q (by rw [hq']; exact prefixes_append _ _ hq)
-    have hshapeq : ShapeOk pe.1 := fun e he' => hshape' e (List.mem_append_left _ he')
-    have hevq : ∀ q ∈ withPrefix (proj pe.1), EventOk net (cfgOf secret) a q :=
-      fun q hq => hev' q (by rw [proj_append]; exact withPrefix_append_mem hq)
-    have hVq := fun q hq => hV' q (prefixes_append _ _ hq)
-    have hprojq : proj (pe.1 ++ [.sent x m]) = proj pe.1 ++ [.sent x] := by
-      rw [proj_snoc]; rfl
-    rw [hprojq] at hev'
-    have hev1 := (allOk_snoc hev').2
-    have hsend : SendOk net (cfgOf secret) a (proj pe.1) x := hev1.2.2.2.2.2.2
-    -- ISS stays once chosen
-    have hissFinal : ∀ s', (sndState a (proj pe.1 ++ [.sent x])).iss = some s' → s' = s := by
-      intro s' hs'
-      have hle : ∀ more, (sndState a (proj pe.1 ++ [.sent x] ++ more)).iss = some s' := by
-        refine snoc_induct (by simpa using hs') ?_
-        intro more e ih
-        rw [← List.append_assoc]; exact iss_stays _ _ ih
-      have := hle (proj rest)
-      rw [← hprojq, ← proj_append, ← hq', hiss] at this
-      exact (Option.some.inj this).symm
-    have hss' : streamSend a (proj pe.1) x.seg = true := hss
-    have hka : keepAliveForm (sndState a (proj pe.1)) x.seg = false := by
-      simp [streamSend] at hss'; exact hss'.2
-    have hrst : x.seg.header.flags.rst = false := by
-      simp [streamSend] at hss'; exact hss'.1
-    have hrules := hsend.2.1
-    rcases seqState V pe.1 hshapeq hevq hVq with ⟨hiss0, hn, hN⟩ | ⟨s', U, hiss', hi'⟩
-    · -- before the ISS: this is the first SYN, its data the first octets of the stream
-      rcases noIss_send hn hev1 with h | ⟨hsyn, -⟩ | ⟨-, -, -, hdata, -⟩
-      · rw [h] at hrst; cases hrst
-      · have hissx : (sndState a (proj pe.1 ++ [.sent x])).iss = some x.seg.header.seq := by
-          rw [ZeroWindow.sndState_append]; unfold sndStep; simp [hrst, hka, hiss0, Segment.isSyn, hsyn]
-        have hs := hissFinal _ hissx
-        have hsb : ∀ y, sentBefore a (proj pe.1) y = false := by intro y; simp [sentBefore, hn.octets]
-        have hP : ∀ j < x.seg.data.length, (!sentBefore a (proj pe.1) (x.seg.firstDataSeq + UInt32.ofNat j)) =
-            decide (0 ≤ j) := by intro j _; simp [hsb]
-        have hidx : newIndex a (proj pe.1) x.seg i = i := by
-          unfold newIndex; rw [count_new hP i (by omega)]; rfl
-        have hVi := (hV' (pe.1, .sent x m) (EndpointSatisfiable.mem_prefixes_last _ _)) hss i hi (hsb _)
-        rw [hN, hidx, Nat.zero_add] at hVi
-        refine ⟨i, ?_, hVi⟩
-        simp [Segment.firstDataSeq, hsyn, hs]
-      · rw [hdata] at hi; cases hi
-    · -- after it: the octet is in the queue, where `HasIss` places it
-      have hs : s' = s := hissFinal s' (iss_stays _ _ hiss')
-      subst hs
-      rcases seqState V (pe.1 ++ [.sent x m]) hshape' (by rw [hprojq]; exact hev') hV' with
-        ⟨h0, -⟩ | ⟨s2, U2, hiss2, hi2⟩
-      · rw [hprojq, iss_stays _ _ hiss'] at h0; cases h0
-      · rw [hprojq, iss_stays _ _ hiss'] at hiss2
-        cases hiss2
-        rw [hprojq] at hi2
-        have hO' : sentOctets a (proj pe.1 ++ [.sent x]) = (List.range x.seg.data.length).foldl
-            (octetStep x (match peerAckWindow a (proj pe.1) with
-              | none => false
-              | some (ak, w) => (List.range x.seg.data.length).all
-                  (fun i => inRange32 ak w (x.seg.firstDataSeq + UInt32.ofNat i)))) (sentOctets a (proj pe.1)) := by
-          rw [sentOctets_sent, hrst, hka]; rfl
-        obtain ⟨h', hm, hseq, hval⟩ := octetStep_fold_mem x _ (sentOctets a (proj pe.1)) _ i hi
-        rw [← hO'] at hm
-        obtain ⟨m', kU, hsm, -, -, -, -, -, -, hVm⟩ := hi2.octets h' hm
-        refine ⟨m', by rw [← hseq, hsm, pos_one], ?_⟩
-        rcases hval with ⟨j, hj, hyj, hvj⟩ | ⟨h, hO, hhs, hvh⟩
-        · have hji : j = i := by
-            have hlen := data_le hsend
-            have := congrArg UInt32.toNat hyj
-            rw [UInt32.toNat_add, UInt32.toNat_add, UInt32.toNat_ofNat', UInt32.toNat_ofNat'] at this
-            have hb := x.seg.firstDataSeq.toNat_lt
-            omega
-          rw [hji] at hvj
-          rw [← hvj]; exact hVm
-        · -- a retransmitted octet repeats the octet first sent there (`SendSequenceOk`)
-          have hseqok := hrules.1
-          unfold SendSequenceOk at hseqok
-          simp only [hka, Bool.false_eq_true, ↓reduceIte] at hseqok
-          have hd := ((hseqok hrst).2.1 i hi).1
-          cases hf : (sentOctets a (proj pe.1)).find? (fun g => g.seq == x.seg.firstDataSeq + UInt32.ofNat i) with
-          | none => exact absurd (List.find?_eq_none.1 hf h hO) (by simp [hhs])
-          | some h0 =>
-            rw [hf] at hd
-            simp only at hd
-            have hh0 := List.mem_of_find?_eq_some hf
-            have hh0s : h0.seq = x.seg.firstDataSeq + UInt32.ofNat i := by
-              have := List.find?_some hf; simpa using this
-            obtain ⟨m1, -, v1, v2⟩ := hasIss_same hi' hO hh0 (by rw [hhs, hh0s])
-            have : h.value = h0.value := by
-              simp only [V] at v1 v2
-              rw [v1] at v2; exact Option.some.inj v2
-            rw [hd, ← this, ← hvh]
-            exact hVm
-  | _ => trivial
-
-/-- A segment taken (accepted and processed) is not an <RST>: RFC 9293
+/-- A segment that is processed is not an <RST>: RFC 9293
 §3.10.7.3, an RST in SYN-SENT resets or is dropped; §3.10.7.4, second
 check, an RST resets, challenges or is dropped. -/
-theorem taken_not_rst {cfg : LocalConfig} {p : List Event} {x : Rx} (h : RecvOk net cfg a p x)
-    (ht : x.taken = true) : x.seg.header.flags.rst = false := by
-  have hp : x.d.action = .process := by
-    simp only [Rx.taken, Bool.and_eq_true, beq_iff_eq] at ht; exact ht.2
+theorem processed_not_rst {cfg : LocalConfig} {p : List Event} {x : Rx} (h : RecvOk net cfg a p x)
+    (hp : x.d.action = .process) : x.seg.header.flags.rst = false := by
   have hact := h.2.2.2.2.2.2.2.1
   cases hr : x.seg.header.flags.rst
   · rfl

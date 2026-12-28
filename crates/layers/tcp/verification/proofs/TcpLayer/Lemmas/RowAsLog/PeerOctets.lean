@@ -1,5 +1,5 @@
 import RfcFormTcpUniqAccepted
-import TcpProtoSpec.SendStream.Part1
+import TcpProtoSpec.Received
 import TcpLayer.Lemmas.Arrive.AckCheckUna
 
 /-! # The octets received are the same in two readings of one connection
@@ -11,6 +11,7 @@ settles what is kept drops that text in both. So the octets are the same (`peerO
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpProtoSpec.HostCalls.Uniq
+open TcpProtoSpec.Received (recvOctets_snoc)
 
 set_option autoImplicit false
 
@@ -97,12 +98,6 @@ def SameOctets (a₁ a₂ : Agreed) (p₁ p₂ : List Event) : Prop :=
     (recvOctets a₁ p₁).stream = (recvOctets a₂ p₂).stream ∧
     ∃ q₁ q₂, receiveState a₁ p₁ = some q₁ ∧ receiveState a₂ p₂ = some q₂ ∧ q₁.next = q₂.next ∧
       q₁.queued = [] ∧ q₁.fin = none ∧ q₁.finDone = false ∧ q₂.fin = none ∧ q₂.finDone = false)
-
-theorem recvOctets_snoc (a : Agreed) (p : List Event) (e : Event) :
-    recvOctets a (p ++ [e]) = recvOctetStep a (recvOctets a p) (p, e) := by
-  unfold recvOctets
-  rw [withPrefix_snoc, List.foldl_append]
-  rfl
 
 theorem sameOctets (valid₁ : ValidTraceUntimed cfgOf secret net₁ tolPpm a₁ p₁)
     (valid₂ : ValidTraceUntimed cfgOf secret net₂ tolPpm a₂ p₂) (rel : ProtoRel p₁ p₂)

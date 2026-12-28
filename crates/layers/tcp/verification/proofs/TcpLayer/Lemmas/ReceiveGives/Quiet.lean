@@ -3,7 +3,7 @@ import RfcFormTcpHeldRebuilt
 import TcpLayer.Lemmas.Data.Proc.Rfc.ReceiveArrivalOpenNofin
 import TcpLayer.Lemmas.Handshake.SynRecv.ReceiveCursor
 import TcpLayer.Lemmas.ReceiveGives.NoReopen
-import TcpLayer.Lemmas.ReceiveGives.Streams
+import TcpProtoSpec.ReceiveGives
 
 /-! # Events that neither take a segment nor answer a call
 
@@ -14,6 +14,7 @@ RFC 9293 3.10.7.4 takes text from arrivals alone, and a first <SYN> is not yet i
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpProtoSpec.HostCalls.Uniq
+open TcpProtoSpec.Received (next_receive rest)
 
 set_option autoImplicit false
 
@@ -43,7 +44,7 @@ theorem peerOctets_quiet (a : Agreed) (p : List Event) :
     intro none_
     rw [← ih fun r member => none_ r (List.mem_append_left _ member), ← List.append_assoc]
     unfold peerOctets
-    rw [TcpLayerRowAsLog.recvOctets_snoc]
+    rw [Received.recvOctets_snoc]
     unfold recvOctetStep
     cases e with
     | received r => exact (none_ r (by simp)).elim
@@ -146,6 +147,6 @@ theorem no_octets_at_start (reads : RecReads cfgOf secret tolPpm cfg tl zs s h�
 theorem rest_quiet (a : Agreed) {before after : List (Entry M)} (none_ : ∀ r, .received r ∉ proj after)
     (gave : receivedStream after = []) : rest a (before ++ after) = rest a before := by
   unfold rest
-  rw [proj_append, peerOctets_quiet _ _ _ none_, receivedStream_append, gave, List.append_nil]
+  rw [proj_append, peerOctets_quiet _ _ _ none_, SendStream.receivedStream_append, gave, List.append_nil]
 
 end TcpLayerReceiveGives

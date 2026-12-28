@@ -46,10 +46,6 @@ theorem receivedStream_nil {Message : Type} {tr : List (Entry Message)}
     | _ => cases read
   | _ => cases read
 
-theorem receivedStream_append {Message : Type} (l m : List (Entry Message)) :
-    receivedStream (l ++ m) = receivedStream l ++ receivedStream m := by
-  simp [receivedStream, List.filterMap_append]
-
 /-- No octet is received before this side has sent anything: a lone <SYN>
 moves no octet to the application (RFC 9293 §3.10.7.4). -/
 theorem rcvdData_first (a : Agreed) {p : List Event} (first : p = [] ∨ ∃ y, p = [.received y]) :
@@ -246,7 +242,7 @@ theorem calls_past_front {Secret Message : Type}
       rcases first with h | ⟨y, h⟩ <;> rw [h] <;> simp
   rw [split]
   exact ⟨by rw [SendStream.sendStream_append, noSends, List.nil_append],
-    by rw [receivedStream_append, noOctets, List.nil_append],
+    by rw [SendStream.receivedStream_append, noOctets, List.nil_append],
     by rw [List.any_append, noClose, Bool.false_or]⟩
 
 /-- After the end of a log no SEND is taken: the events after its last

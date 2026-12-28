@@ -224,7 +224,7 @@ theorem retrans_index (iss una max seq i N F U m kU len buflen : Nat)
     (hN : N + 1 + F = max - iss) (hF : F ≤ 1)
     (e2 : una % 4294967296 = (iss + U) % 4294967296)
     (e3 : (iss + (1 + m)) % 4294967296 = (seq + i) % 4294967296)
-    (huLe : U ≤ 1 + N + F) (hspanU : 1 + N ≤ U + 2 ^ 30 + 2 ^ 16)
+    (huLe : U ≤ 1 + N + F) (hspanU : 1 + N ≤ U + 65535 * 2 ^ 14)
     (hmN : m < N) (hUk : U < kU) (hkU2 : kU ≤ 1 + m + 65535)
     (hlen : len = una - iss - 1 + buflen) :
     len - buflen + (seq - una + i) = m := by

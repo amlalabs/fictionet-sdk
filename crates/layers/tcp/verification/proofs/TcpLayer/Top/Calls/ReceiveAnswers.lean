@@ -38,7 +38,7 @@ def receivedOn (l : List TcpSettleEv) (nm : TcpName) : Bytes :=
 
 theorem receivedOn_append : receivedOn (l ++ es) nm = receivedOn l nm ++ receivedOn es nm := by
   unfold receivedOn
-  rw [project_append, toHostLog_append, Uniq.subLog_append, List.map_append, entries_append, Uniq.receivedStream_append]
+  rw [project_append, toHostLog_append, Uniq.subLog_append, List.map_append, entries_append, SendStream.receivedStream_append]
 
 theorem received_is_event (before : Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle l h)
     (after : Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle (l ++ es)
@@ -81,7 +81,7 @@ theorem received_adds (before : Kept (tcpForm config key cookieKey deviceMtu) tc
   have last := none_given record (inside (ys := later) (by rw [next]; simp)) fun t' d listed => by
     obtain ⟨y, here, is⟩ := List.mem_map.mp listed
     exact none_ y here t' d is
-  rw [next, List.map_append, List.map_cons, receive, entries_append, Uniq.receivedStream_append, first, List.nil_append]
+  rw [next, List.map_append, List.map_cons, receive, entries_append, SendStream.receivedStream_append, first, List.nil_append]
   change tcpOcts (out.take n.val) ++ receivedStream (entries (later.map Tagged.ev)) = _
   rw [last, List.append_nil]
 

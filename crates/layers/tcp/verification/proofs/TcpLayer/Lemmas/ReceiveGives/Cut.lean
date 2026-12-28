@@ -156,12 +156,12 @@ theorem cut (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
         exact some_ (List.append_eq_nil_iff.mp none_).1
       · exact ⟨m, is⟩
     have all := (receives_past_front two atY cleanY (List.nil_append _).symm rfl).1
-    rw [(receives_past_front two atY cleanY ownQ quiet).1, ownQ, entries_append, receivedStream_append] at all
+    rw [(receives_past_front two atY cleanY ownQ quiet).1, ownQ, entries_append, SendStream.receivedStream_append] at all
     have none_ : receivedStream (entries q) = [] := by
       have := congrArg List.length all
       rw [List.length_append] at this
       exact List.length_eq_zero_iff.mp (by omega)
-    rw [eq', entries_append, receivedStream_append, none_, List.nil_append]
+    rw [eq', entries_append, SendStream.receivedStream_append, none_, List.nil_append]
     exact (receives_past_front one atC cleanC (List.nil_append _).symm rfl).1.symm
 
 end TcpLayerReceiveGives

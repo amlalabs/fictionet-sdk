@@ -1,18 +1,17 @@
-import RfcFormTcpHeldCalls
-import TcpLayer.Lemmas.RowAsLog.PeerOctets
+import TcpProtoSpec.Received
+import TcpProtoSpec.SendStream
 
 /-! # The octets RECEIVE gives, along one connection log
 
 * `received_prefix`: the octets given are the first of the peer's stream (RFC 9293 3.10.3).
-* `peerOctets_append`: the peer's stream only grows at its end.
 * `rest_grows`: what is left to give is, later, a prefix of what was given since and what is left then.
 * `next_receive`: a RECEIVE gives the first octets of what is left. -/
 
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.HostCalls.Uniq
+open TcpProtoSpec.SendStream
 
 set_option autoImplicit false
 
-namespace TcpLayerReceiveGives
+namespace TcpProtoSpec.Received
 
 variable {M : Type} {a : Agreed}
 
@@ -20,24 +19,11 @@ variable {M : Type} {a : Agreed}
 abbrev rest (a : Agreed) (tr : List (Entry M)) : List (Option UInt8) :=
   (peerOctets a (proj tr)).drop (receivedStream tr).length
 
-theorem peerOctets_append (a : Agreed) (p : List Event) :
-    ∀ q, peerOctets a p <+: peerOctets a (p ++ q) := by
-  intro q
-  induction q using List.reverseRecOn with
-  | nil => rw [List.append_nil]
-  | append_singleton q e ih =>
-    refine ih.trans ?_
-    rw [← List.append_assoc]
-    unfold peerOctets
-    rw [TcpLayerRowAsLog.recvOctets_snoc]
-    unfold recvOctetStep
-    cases e <;> dsimp only <;> (try split) <;> first | exact List.prefix_append _ _ | exact List.prefix_rfl
-
 /-- A RECEIVE gives the first octets of what is left. -/
 theorem next_receive {tr before after : List (Entry M)} (ok : ReceiveDataOk a tr) {t : Nat} {d : Bytes}
     (split : tr = before ++ .user t (.receive d) :: after) : d.map some <+: rest a before := by
   obtain ⟨-, octets⟩ := ok (before, .user t (.receive d))
-    (by rw [split]; exact mem_prefixes_split before _ _)
+    (by rw [split, List.append_cons]; exact prefixes_append _ _ (EndpointSatisfiable.mem_prefixes_last _ _))
   refine List.prefix_iff_getElem?.mpr fun i inside => ?_
   rw [List.length_map] at inside
   rw [List.getElem?_drop, (octets i inside).1]
@@ -52,24 +38,21 @@ theorem received_prefix {tr : List (Entry M)} (ok : ReceiveDataOk a tr) :
     intro after split
     rw [List.append_assoc] at split
     have old := ih _ split
-    have grown := peerOctets_append a (proj before) (proj [e])
-    rw [proj_append, receivedStream_append, List.map_append]
+    rw [receivedStream_append, List.map_append]
     by_cases receive : ∃ t d, e = .user t (.receive d)
     · obtain ⟨t, d, rfl⟩ := receive
-      have next := next_receive ok split
-      have one : receivedStream [Entry.user (Message := M) t (.receive d)] = d := by simp [receivedStream]
-      have none_ : proj [Entry.user (Message := M) t (.receive d)] = [] := rfl
-      rw [one, none_, List.append_nil]
       obtain ⟨more, eq⟩ := old
-      unfold rest at next
-      rw [← eq, List.drop_left' (by rw [List.length_map])] at next
-      rw [← eq]
-      exact (List.prefix_append_right_inj _).mpr next
+      have next := next_receive ok split
+      rw [rest, ← eq, List.drop_left' (List.length_map _)] at next
+      rw [show proj (before ++ [Entry.user t (.receive d)]) = proj before by simp [proj, Entry.event?], ← eq]
+      simpa [receivedStream] using next
     · have none_ : receivedStream [e] = [] := by
-        refine receivedStream_nil fun t d member => ?_
-        exact (receive ⟨t, d, (List.mem_singleton.mp member).symm⟩).elim
-      rw [none_, List.map_nil, List.append_nil]
-      exact old.trans grown
+        unfold receivedStream
+        cases e with
+        | user t call => cases call <;> first | rfl | exact (receive ⟨_, _, rfl⟩).elim
+        | _ => rfl
+      rw [none_, List.map_nil, List.append_nil, proj_append]
+      exact old.trans (peerOctets_append ..)
 
 theorem rest_grows {before after : List (Entry M)} (ok : ReceiveDataOk a (before ++ after)) :
     rest a before <+: (receivedStream after).map some ++ rest a (before ++ after) := by
@@ -89,4 +72,4 @@ theorem prefix_of_map_some {α : Type} {d r : List α} (h : d.map some <+: r.map
   rw [List.prefix_iff_eq_take]
   exact List.map_injective_iff.mpr (Option.some_injective α) h
 
-end TcpLayerReceiveGives
+end TcpProtoSpec.Received

@@ -9,6 +9,7 @@ ESTABLISHED state"). -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpProtoSpec.HostCalls.Uniq TcpLayerRowAsLog
+open TcpProtoSpec.Received (next_receive rest)
 
 set_option autoImplicit false
 
@@ -78,7 +79,7 @@ theorem next_waits (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
     have parts : entries z.log = (entries z.carried ++ entries u) ++ .user t (.receive d) :: entries v := by
       unfold Conn.log; rw [own, entries_append, entries_append, List.append_assoc]; rfl
     have gives := next_receive trace.receive_data parts
-    have grown := peerOctets_append z.agreed (proj (entries z.carried ++ entries u))
+    have grown := Received.peerOctets_append z.agreed (proj (entries z.carried ++ entries u))
       (proj (.user t (.receive d) :: entries v))
     rw [← proj_append, ← parts, show proj (entries z.log) = p from eq, quiet_] at grown
     unfold rest at gives

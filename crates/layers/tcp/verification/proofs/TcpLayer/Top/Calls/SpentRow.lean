@@ -12,6 +12,7 @@ open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.HostCalls.Uniq
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin TcpLayerReceiveGives
 open fictionet_interface_streams.tcp (TcpName)
+open TcpProtoSpec.Received (rest)
 
 set_option autoImplicit false
 

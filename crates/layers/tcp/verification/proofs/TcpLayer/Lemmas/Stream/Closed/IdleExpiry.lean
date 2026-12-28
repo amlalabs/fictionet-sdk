@@ -5,6 +5,7 @@ import StorageLaws
 import RttProofs
 import TcpSegment
 import TcpProtoSpec.Cubic
+import TcpProtoSpec.Received
 import TcpProtoSpec.SendStream
 import AddressOctets
 import Pool
@@ -79,28 +80,6 @@ theorem sndState_snoc (a : Agreed) (p : List Event) (e : Event) :
     sndState a (p ++ [e]) = sndStep a (sndState a p) (p, e) := by
   unfold sndState; rw [Uniq.withPrefix_snoc, List.foldl_append]; rfl
 
-theorem receiveState_snoc (a : Agreed) (p : List Event) (e : Event) :
-    receiveState a (p ++ [e]) = receiveStep a (receiveState a p) (p, e) := by
-  unfold receiveState; rw [Uniq.withPrefix_snoc, List.foldl_append]; rfl
-
-theorem peerFinSeq_snoc_of_some (a : Agreed) (p : List Event) (e : Event) {fs : UInt32}
-    (h : peerFinSeq a p = some fs) : peerFinSeq a (p ++ [e]) = some fs := by
-  unfold peerFinSeq at h ⊢
-  rw [receiveState_snoc]
-  cases hq : receiveState a p with
-  | none => rw [hq] at h; cases h
-  | some q =>
-    rw [hq] at h
-    have hfd : q.finDone = true := by
-      cases hd : q.finDone
-      · simp [hd] at h
-      · rfl
-    cases e with
-    | received r =>
-      unfold receiveStep receiveArrival
-      cases ht : r.taken <;> simpa [ht, hfd] using h
-    | _ => simpa [receiveStep] using h
-
 theorem activeClose_snoc_of_true (a : Agreed) (p : List Event) (e : Event)
     (h : activeClose a p = true) : activeClose a (p ++ [e]) = true := by
   unfold activeClose at h ⊢
@@ -161,7 +140,7 @@ theorem twLive_snoc (a : Agreed) (p : List Event) (e : Event)
     rw [ourFinSeq_snoc_of_some p e hfs, hsnd.1]
     rw [hfs] at hofa
     exact hofa
-  · rw [peerFinSeq_snoc_of_some a p e hpf']; rfl
+  · rw [Received.peerFinSeq_snoc_of_some a p e hpf']; rfl
   · rw [hsnd.2]; exact hiss
 
 /-- `twLive_snoc` over appended entries none of which is a processed arrival. -/

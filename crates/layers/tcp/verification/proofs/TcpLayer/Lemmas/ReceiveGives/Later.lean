@@ -10,6 +10,7 @@ to LISTEN in between, and nothing was left (`octets_of_again`). -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpProtoSpec.HostCalls.Uniq TcpLayerRowAsLog
+open TcpProtoSpec.Received (rest rest_grows)
 
 set_option autoImplicit false
 
@@ -49,12 +50,12 @@ theorem rest_later (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
     have noOctets : receivedStream (entries y.carried) = [] := by
       have all := (receives_past_front two atY cleanY (List.nil_append _).symm rfl).1
       unfold Conn.log at all
-      rw [entries_append, receivedStream_append] at all
+      rw [entries_append, SendStream.receivedStream_append] at all
       have := congrArg List.length all
       rw [List.length_append] at this
       exact List.length_eq_zero_iff.mp (by omega)
     have given' : receivedStream (entries y.carried ++ entries mine) = receivedStream (entries c.log) := by
-      rw [receivedStream_append, noOctets, List.nil_append, given]
+      rw [SendStream.receivedStream_append, noOctets, List.nil_append, given]
     rw [← rest_at_cut one two (List.mem_of_getLast? last) insideNow rel eq syns events' given', parts]
     have ok := traceY.receive_data
     rw [parts] at ok
@@ -65,7 +66,7 @@ theorem rest_later (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
     have none_ := octets_of_again two stays atY atNext
       (later_not_fresh two openFirst passiveFirst lastY notFresh atNext)
     have noneC : peerOctets c.agreed c.proto = [] := by
-      have grown := peerOctets_append y.agreed p ext
+      have grown := Received.peerOctets_append y.agreed p ext
       rw [← eq, none_, octets_at_cut one two (List.mem_of_getLast? last) (List.mem_of_getElem? atY) rel eq syns] at grown
       exact List.prefix_nil.mp grown
     unfold rest

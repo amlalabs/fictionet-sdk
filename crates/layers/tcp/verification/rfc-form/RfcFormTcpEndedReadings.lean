@@ -69,7 +69,7 @@ theorem receives_past_front (reads : RecReads cfgOf secret tolPpm cfg tl zs s h�
   obtain ⟨net, -, -, ok⟩ := reads.2.2.2.2.2.2.2.2 z (List.mem_of_getElem? atZ)
   have noOctets : receivedStream (entries z.carried ++ entries front) = [] :=
     receivedStream_nil (first_receives_empty ok split (by rw [firstAll]; exact first))
-  refine ⟨by rw [split, receivedStream_append, noOctets, List.nil_append], fun t d e member isEnd => ?_⟩
+  refine ⟨by rw [split, SendStream.receivedStream_append, noOctets, List.nil_append], fun t d e member isEnd => ?_⟩
   rw [split] at member
   refine (List.mem_append.mp member).resolve_left fun inFront => ?_
   obtain ⟨before, after, cut⟩ := List.append_of_mem inFront
@@ -433,11 +433,11 @@ theorem ended_every_reading (left : HostReads cfgOf secret tolPpm cfg L cs cooki
           rw [cut, proj_append] at pevsW
           exact (List.append_eq_nil_iff.mp pevsW).1
         dsimp only at rule
-        rw [proj_append, quiet, List.append_nil, protoM, receivedStream_append, List.length_append] at rule
+        rw [proj_append, quiet, List.append_nil, protoM, SendStream.receivedStream_append, List.length_append] at rule
         exact List.eq_nil_of_length_eq_zero (by omega)
       unfold allReceived
       change _ = rcvdData c.agreed c.proto
-      rw [logC, receivedStream_append, none_, List.append_nil]
+      rw [logC, SendStream.receivedStream_append, none_, List.append_nil]
       exact given
     · cases e <;> first | exact ends.1.1 | exact ends.1.2 | exact ends.2 | cases isEnd
 

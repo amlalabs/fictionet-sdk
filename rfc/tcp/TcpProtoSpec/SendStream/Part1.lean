@@ -19,10 +19,6 @@ the ones before (`EventOk`):
 * `nxt_sentNew`: once ISS is chosen, SND.NXT of `sndState` is
   ISS + 1 + `sentNew` (the new data octets the log sent), plus one once this
   side's FIN went out, and that FIN sits at ISS + 1 + `sentNew`.
-* `sent_octets`: with `SendDataOk` (each new octet on the wire is the next
-  octet of `sendStream`), every data octet of every segment of the stream
-  this side sent, retransmissions included, sits at ISS + 1 + `m` and is
-  octet `m` of `sendStream`.
 
 The proof keeps, along the log, where SND.UNA, SND.NXT and each retained
 octet of the retransmission queue (`sentOctets`) sit as offsets from the ISS,
@@ -576,17 +572,14 @@ theorem sndShift_le : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net 
   intro p e _ hall
   exact sndShift_of_agreed (allOk_snoc hall).2.1
 
-/-- The window a segment offers is below 2^30 octets: a 16-bit field
-shifted by at most 14 (RFC 7323 §2.3). -/
-theorem peerWindow_lt (g : Segment) {k : Nat} (hk : k ≤ maxShift) : peerWindow g k < 2 ^ 30 := by
+/-- The window a segment offers is no larger than a 16-bit field shifted by 14
+(RFC 7323 §2.3). -/
+theorem peerWindow_le (g : Segment) {k : Nat} (hk : k ≤ maxShift) : peerWindow g k ≤ 65535 * 2 ^ 14 := by
+  have field : g.header.window.toNat ≤ 65535 := Nat.le_of_lt_succ g.header.window.toNat_lt
   unfold peerWindow
-  have hw := g.header.window.toNat_lt
   split
-  · omega
-  · have : 2 ^ k ≤ 2 ^ 14 := Nat.pow_le_pow_right (by decide) hk
-    have : g.header.window.toNat * 2 ^ k ≤ g.header.window.toNat * 2 ^ 14 := Nat.mul_le_mul_left _ this
-    have h16 : g.header.window.toNat < 65536 := hw
-    omega
+  · exact field.trans (by decide)
+  · exact Nat.mul_le_mul field (Nat.pow_le_pow_right (by decide) hk)
 
 /-- A SYN goes out only before this side's SYN is acknowledged: an initial
 <SYN> before the peer's SYN is processed, a <SYN,ACK> in SYN-RECEIVED. -/

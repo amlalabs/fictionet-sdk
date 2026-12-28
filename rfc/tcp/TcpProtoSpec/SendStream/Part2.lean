@@ -394,12 +394,12 @@ structure HasIss (V : Nat → UInt8 → Prop) (a : Agreed) (p : List Event) (s :
   fin : ∀ f, ourFinSeq p = some f → f = s + UInt32.ofNat (1 + N)
   una : (sndState a p).una = s + UInt32.ofNat U
   uLe : U ≤ 1 + N + (ourFinSeq p).isSome.toNat
-  span : 1 + N ≤ U + 2 ^ 30 + 2 ^ 16
+  span : 1 + N ≤ U + 65535 * 2 ^ 14
   uZero : (sndState a p).synAcked = false → U = 0
   octets : ∀ h ∈ sentOctets a p, ∃ m kU, h.seq = s + UInt32.ofNat (1 + m) ∧ m < N ∧
     h.keepUntil = s + UInt32.ofNat kU ∧ 1 + m < kU ∧ kU ≤ 1 + N ∧ U < kU ∧ kU ≤ 1 + m + 65535 ∧
     V m h.value
-  wnd : ∀ w, (sndState a p).wnd = some w → w.2.2 < 2 ^ 30
+  wnd : ∀ w, (sndState a p).wnd = some w → w.2.2 ≤ 65535 * 2 ^ 14
 
 theorem any_false_find {O : List SentOctet} {y : UInt32} (h : O.any (fun h => h.seq == y) = false) :
     O.find? (fun h => h.seq == y) = none := by
@@ -665,7 +665,7 @@ theorem hasIss_stream {V : Nat → UInt8 → Prop} {p : List Event} {s : UInt32}
         rw [hs, hb, pos_add]
         congr 2; omega
     -- the new data lies in the peer's window
-    have hspan' : 1 + (N + (len - (1 + N + F - k0))) ≤ U + 2 ^ 30 + 2 ^ 16 := by
+    have hspan' : 1 + (N + (len - (1 + N + F - k0))) ≤ U + 65535 * 2 ^ 14 := by
       by_cases hz : len - (1 + N + F - k0) = 0
       · rw [hz]; omega
       · have hF0 : F = 0 := by

@@ -153,7 +153,7 @@ theorem fin_unacked_position_of_log {Bf Rn : Type}
       show (ourFinSeq inc.proto).isSome.toNat = 1
       rw [hof]; rfl
     rw [h1] at h0; exact h0
-  have hspan : 1 + N ≤ U + 2 ^ 30 + 2 ^ 16 := hI.span
+  have hspan := hI.span
   -- the same positions as residues
   have hsT : s.toNat = c.send.iss.val % 4294967296 := by rw [hs_eq, ofNat32]
   have eA : at'.val % 4294967296 = (c.send.iss.val % 4294967296 + (1 + N) % 4294967296) % 4294967296 := by

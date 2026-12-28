@@ -11,6 +11,7 @@ import TcpLayer.Lemmas.ReceiveGives.Quiet
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpProtoSpec.HostCalls.Uniq TcpLayerRowAsLog
+open TcpProtoSpec.Received (next_receive rest)
 
 set_option autoImplicit false
 
@@ -93,12 +94,12 @@ theorem next_in_rest (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
       have noOctets : receivedStream (entries y.carried) = [] := by
         have all := (receives_past_front two atY cleanY (List.nil_append _).symm rfl).1
         unfold Conn.log at all
-        rw [entries_append, receivedStream_append] at all
+        rw [entries_append, SendStream.receivedStream_append] at all
         have := congrArg List.length all
         rw [List.length_append] at this
         exact List.length_eq_zero_iff.mp (by omega)
       have given' : receivedStream (entries y.carried ++ entries mine) = receivedStream (entries c.log) := by
-        rw [receivedStream_append, noOctets, List.nil_append, given]
+        rw [SendStream.receivedStream_append, noOctets, List.nil_append, given]
       rw [← rest_at_cut one two (List.mem_of_getLast? last) insideY rel eq syns events' given',
         ← rest_quiet _ noArrival gave]
       exact next_receive traceY.receive_data parts
