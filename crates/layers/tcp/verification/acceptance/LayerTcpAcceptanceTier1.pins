@@ -393,7 +393,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.CloseCause 16796806297892310230
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CongestionVars 18194575671145089737
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036
 spec TcpProtoSpec.Endpoint.Configuration TcpProtoSpec.EndpointConfig 11734629396335587977
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry 4706781903102151628
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry 1304274761339368277
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Event 15509078916685722120
 spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
 spec TcpWireSpec TcpProtoSpec.Header 281805933057889389
@@ -458,9 +458,9 @@ spec TcpProtoSpec.Endpoint.Configuration TcpProtoSpec.EndpointConfig.nagle 95627
 spec TcpProtoSpec.Endpoint.Configuration TcpProtoSpec.EndpointConfig.r2 1020070288334501861
 spec TcpProtoSpec.Endpoint.Configuration TcpProtoSpec.EndpointConfig.reports 17305110145216363976
 spec TcpProtoSpec.Endpoint.Configuration TcpProtoSpec.EndpointConfig.ttl 12837070373035237053
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.casesOn 16764176972282725229
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.casesOn 7885546862497754864
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.congestion 1994817331259246131
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.ctorIdx 13700312067853490540
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.ctorIdx 17556704565696770140
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.ecnHoldReleased 17908953695587328574
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.icmp 10059891815914092439
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.idleRestart 1994817331259246131
@@ -472,7 +472,8 @@ spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.memoryLost 1790895369558732857
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.negativeAdvice 17908953695587328574
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.optionReset 4206171184836378453
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.orphanTimerExpired 17908953695587328574
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.rec 3334927765984393421
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.probeExpired 17908953695587328574
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.rec 2113685831384779147
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.received 7933587478697476683
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.reclaimed 17908953695587328574
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.refused 13103759438114669242
@@ -578,7 +579,7 @@ spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.UserCall.setTimestampOffer 146496740
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.UserCall.setTtl 6734360561955720660
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.UserCall.setUserTimeout 6853451031247762335
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.UserCall.status 6510341693452170415
-spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.lastCall._sparseCasesOn_1 13708370204160534788
+spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.lastCall._sparseCasesOn_1 15711644086881521897
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.lastCall.match_1 611504571147911697
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.Settings.read._sparseCasesOn_1 12984469857336624345
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.Settings.read._sparseCasesOn_10 8085294108989851647
@@ -619,7 +620,7 @@ spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError 6846967849932141165
 spec TcpProtoSpec.Core.Log TcpProtoSpec.CloseCause 16796806297892310230
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CongestionVars 18194575671145089737
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry 4706781903102151628
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry 1304274761339368277
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Event 15509078916685722120
 spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
 spec TcpWireSpec TcpProtoSpec.Header 281805933057889389
@@ -668,7 +669,7 @@ spec TcpWireSpec TcpProtoSpec.DecodeError.illegalOptionLength 115816970796854492
 spec TcpWireSpec TcpProtoSpec.DecodeError.nonZeroPadding 6734027980868373743
 spec TcpWireSpec TcpProtoSpec.DecodeError.tooLong 6734027980868373743
 spec TcpWireSpec TcpProtoSpec.DecodeError.tooShort 6734027980868373743
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.casesOn 16764176972282725229
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.casesOn 7885546862497754864
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.congestion 1994817331259246131
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.ecnHoldReleased 17908953695587328574
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.icmp 10059891815914092439
@@ -681,7 +682,8 @@ spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.memoryLost 1790895369558732857
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.negativeAdvice 17908953695587328574
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.optionReset 4206171184836378453
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.orphanTimerExpired 17908953695587328574
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.rec 3334927765984393421
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.probeExpired 17908953695587328574
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.rec 2113685831384779147
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.received 7933587478697476683
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.reclaimed 17908953695587328574
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.refused 13103759438114669242
@@ -691,7 +693,7 @@ spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.rttCleared 1790895369558732857
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.sent 14475802148950978463
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.sizeRefusal 9617017097899782701
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.sourceSelected 16563051340654710877
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.time 4964037949327649371
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.time 4889513391820101764
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.timerExpired 17908953695587328574
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.user 1709565496689281807
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.wire 8059537873256742927
@@ -773,7 +775,7 @@ spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.UserCall.setTimestampOffer 146496740
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.UserCall.setTtl 6734360561955720660
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.UserCall.setUserTimeout 6853451031247762335
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.UserCall.status 6510341693452170415
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.time.match_1 4011155947540614492
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.time.match_1 10329853314937038054
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Event.time.match_1 3158586902503953180
 
 theorem TcpLayerTier1.may_hand_off_time_wait_rfc
@@ -1017,7 +1019,7 @@ spec TcpWireSpec TcpProtoSpec.Segment.wsValues._sparseCasesOn_1 1630335917870734
 spec TcpWireSpec TcpProtoSpec.Segment.wsValues.match_1 5665866263226067910
 
 theorem TcpLayerTier1.r1_r2_thresholds_rfc
-statement 3954591809
+statement 3473717814
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Threshold 9525176213369282987
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Threshold.both 18140854114739631676
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Threshold.casesOn 12365507103868850619

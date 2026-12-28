@@ -65,7 +65,7 @@ namespace TcpLayerAcceptance
         reports := { zwpRow.reports with close := .Aborted, pending := true } }
       6000#u64 rfl).2.1 ⟨rfl, ⟨rfl, by decide⟩, rfl⟩
     simp [zwpRow, r1r2AbortRow] at h)
-  (pin := 13139908013089447472)
+  (pin := 11395701028149253030)
 
 
 #rfc_acceptance TcpLayerTier1.karn_rtt_rfc
@@ -89,7 +89,7 @@ namespace TcpLayerAcceptance
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 0#u64 5#u64 congestion.NO_RTT none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 15951313177152729605)
+  (pin := 8027770438456184568)
 
 
 #rfc_acceptance TcpLayerTier1.ip_fields_rfc
@@ -107,7 +107,7 @@ namespace TcpLayerAcceptance
       { row with settings := { row.settings with hop_limit := some 0#u8 } } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 1904029269165087936)
+  (pin := 4230521262184419655)
 
 
 #rfc_acceptance TcpLayerTier1.send_urgent_rfc
