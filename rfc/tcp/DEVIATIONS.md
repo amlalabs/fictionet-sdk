@@ -651,6 +651,29 @@ Kinds:
   once so one stale echo cannot inflate the RTO to its 60 s ceiling.
 - **Goes away:** no.
 
+## After a retransmission some small packets give no RTT measurement
+
+- **Does:** after a retransmission the host measures the RTT of data sent once
+  from a table of the packets in flight, which has one place for each group of
+  adjacent packets of one length sent in the same millisecond, and
+  SND.BUF / 17 + 2 places (`flight::flight_runs_for` gives two runs for each).
+  When packets of 16 octets or less need more places than there are, one of
+  them without a place gives no measurement when its ACK comes. A longer packet
+  takes the place of a small one. A row made by `Conn::closed` has no table and
+  measures nothing from its own clock after a retransmission; `Net` always
+  gives one. With Timestamps agreed the echoed time is used where the table
+  gives none.
+- **RFC 6298 3:** "A TCP implementation MUST take at least one RTT measurement
+  per RTT (unless that is not possible per Karn's algorithm)."
+- **Kind:** Adds a limit. `RttPerRttOk` does not ask for these measurements: it
+  owes none for a segment when a retransmission came between it and its ACK
+  (`RttSamplingPossible`). Without a retransmission every measurement is taken
+  as before, whatever the table holds.
+- **Why:** ours. The table is fixed memory, and its size is enough for every
+  packet that a smaller path MTU can make too large. Linux keeps the send time
+  with each packet in its queue (`tcp_clean_rtx_queue`) and has no such limit.
+- **Goes away:** no.
+
 ## A segment that overlaps the receive window is acceptable
 
 - **Does:** a nonempty segment is acceptable when any octet of it falls in the
