@@ -193,3 +193,27 @@ fn an_ecn_echo_starts_the_count_of_a_probe_put_off_again() {
         assert_eq!(wakes, later, "{timeouts} timeouts, {old} old");
     }
 }
+
+/// The layer below never takes the text, and the peer sends an ECN-Echo every
+/// 300 ms. Only the first one moves the retransmission timer, to one RTO
+/// after it, since no text goes between them (RFC 3168 section 6.1.2). So the
+/// timeouts, at 51,120 and then an RTO, doubled, after the one before, count
+/// up to R2, which ends the connection (RFC 9293 section 3.8.3).
+#[test]
+fn ecn_echoes_for_ever_do_not_keep_text_put_off_alive() {
+    let (mut p, una) = one_segment_and_uncut_text();
+    p.tells(50_003, una, 8 * MSS);
+    p.end.set(50_003, TcpSetting::R2Ms(20_000));
+    p.end.send(&[9; 100]);
+    assert!(p.end.has_no_route(50_010));
+    let mut now = 50_010;
+    while p.end.state().is_some() {
+        now += 10;
+        assert!(now < 400_000, "R2 is long over");
+        if now % 300 == 20 {
+            p.echoes(now, una, 8 * MSS);
+        }
+        p.end.has_no_route(now);
+    }
+    assert_eq!(now, 81_120);
+}
