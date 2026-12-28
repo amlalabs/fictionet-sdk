@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Effect.Tcp.QueueOwed
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.FlushRowReset
+import TcpLayer.Effect.Tcp.ResetsFirst
 import TcpLayer.Effect.Tcp.StepClock
 
 /-! # Owing a reset keeps the arena counts
@@ -104,6 +105,10 @@ theorem flush_row_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw 
   | owed slot owedReset owe =>
     exact owe_with_ts_kept laws owe (fun was => by simpa only [owedReset, PlainReset] using ((hq.plain was).slot laws slot).reset)
       (hq.of_frame (.some laws slot ⟨rfl, .same rfl rfl, fun plain => { plain with reset := .none_ }⟩))
+
+theorem flush_resets_first_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {ends : conn.Ends}
+    (h : Tcp.flush_resets_first mem s at_ ends = ok s') (hq : HostKept mem s₁ s) : HostKept mem s₁ s' :=
+  TcpEffect.flush_resets_first_induct (P := HostKept mem s₁) h (flush_row_reset_kept laws) hq
 
 theorem step_clock_kept {s s' : Tcp M Bf Rn Rw Ow} {now t : U64}
     (h : Tcp.step_clock mem s now = ok (t, s')) (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by

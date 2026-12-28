@@ -63,10 +63,11 @@ theorem tcp_connect_refused (device : i.cx.device_ip_mtu = mtu)
     (chosen : sockets.tcp_calls.active_ends i.cx i.stack remote from_ = ok (.Ok (source, drawn)))
     (run : sockets.tcp_calls.TcpSockets.connect p.tcp ts handle i remote from_ = ok (.Err e, next, i')) :
     e = .InvalidState ∧ drawn = decide (from_.port = 0#u16) ∧
-      ((∃ net, fictionet_layer_tcp.network_of source remote.address = ok (some net) ∧
-        ∀ port : U16, (if drawn then Ephemeral port else port = from_.port) →
-          TcpLayerAnswers.TakenElsewhere TcpMem next.host nm.row ⟨net, port, remote.port⟩) ∨
-        given = core.num.U64.MAX ∨ TcpTop.OwesResets TcpMem next.host) := by
+      (given = core.num.U64.MAX ∨ ∃ net, fictionet_layer_tcp.network_of source remote.address = ok (some net) ∧
+        ((∀ port : U16, (if drawn then Ephemeral port else port = from_.port) →
+            TcpTop.EndsInUse p.storage.tcpLayer next.host nm.row ⟨net, port, remote.port⟩) ∨
+          ∃ port : U16, (if drawn then Ephemeral port else port = from_.port) ∧
+            TcpTop.ResetsHeld p.storage.tcpLayer next.host nm ⟨net, port, remote.port⟩)) := by
   generalize said : core.result.Result.Err e = answer at run
   cases StackEffect.tcpSockets_connect_ran run with
   | stale none_ => cases Library.ok_inj (none_.symm.trans row)
@@ -111,20 +112,21 @@ theorem tcp_connect_refused (device : i.cx.device_ip_mtu = mtu)
       obtain ⟨is, rfl⟩ := ended
       cases said.trans is
       have localPort : port ≠ 0#u16 := by
-        intro zero
-        by_cases draw : drawn = true
-        · have ephemeral := drew.2.1 draw
-          rw [zero] at ephemeral
-          exact (by unfold Ephemeral; decide : ¬ Ephemeral 0#u16) ephemeral
-        · have undrawn := Bool.eq_false_iff.mpr draw
-          have asked : from_.port = 0#u16 := (drew.2.2 undrawn).symm.trans zero
-          simp [undrawn, asked] at drew
+        cases drawn with
+        | true => exact port_ne_zero (drew.2.1 rfl)
+        | false => rw [drew.2.2 rfl]; exact of_decide_eq_false drew.1.symm
       have cause := asks.open_active_refused may localPort drew.2.1 open_
-      refine ⟨?_, drew.1, cause.imp (fun ⟨_, taken⟩ => ⟨net, may.addresses, fun other asked => taken other ?_⟩) (·.2)⟩
-      · rcases cause with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
-      · cases drawn with
-        | true => exact asked
-        | false => exact asked.trans (drew.2.2 rfl).symm
+      have asked (other : U16) : (if drawn then Ephemeral other else other = from_.port) ↔
+          if drawn then 49152 ≤ other.val else other = port := by
+        cases drawn with
+        | true => exact .rfl
+        | false => rw [drew.2.2 rfl]; exact .rfl
+      refine ⟨by rcases cause with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl, drew.1, ?_⟩
+      simp only [asked]
+      rcases cause with ⟨-, taken⟩ | ⟨-, last | held⟩
+      · exact .inr ⟨net, may.addresses, .inl taken⟩
+      · exact .inl last
+      · exact .inr ⟨net, may.addresses, .inr held⟩
 
 #print axioms mayConnect_of_active_ends
 #print axioms tcp_connect_refused

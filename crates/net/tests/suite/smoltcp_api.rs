@@ -527,3 +527,28 @@ fn an_ephemeral_port_is_not_one_a_connection_to_the_remote_uses() {
     assert_eq!(w.ca(&a).state, tcp::State::Established);
     assert_eq!(w.ca(&b).state, tcp::State::Established);
 }
+
+/// The port a dial draws has answered a SYN of the very socket dialed with a
+/// cookie, and that SYN,ACK has not left: the pair is in use, and the dial
+/// draws the next port (RFC 6056 section 3.3.1).
+#[test]
+fn a_dial_draws_past_a_port_with_a_cookie_to_that_socket() {
+    let key = || Some([23; 32]);
+    let peer = Endpoint::new(Address::V4([10, 0, 0, 1]), 10002);
+    // The first port this server draws.
+    let mut w = World::with_server_cookie_key(key());
+    let dialed = w.b.connect(peer, 0).unwrap();
+    let port = w.sb_(&dialed).local.unwrap().port;
+
+    let mut w = World::with_server_cookie_key(key());
+    let _listener = w.listener(port);
+    let server = Endpoint::new(SERVER, port);
+    let _taken = w.a.connect(server, 10001).unwrap();
+    w.settle();
+    let _answered = w.a.connect(server, 10002).unwrap();
+    let now = Instant::from_millis(w.now);
+    w.a.poll(now, &mut w.da);
+    w.b.poll_ingress_single(now, &mut w.db);
+    let dialed = w.b.connect(peer, 0).unwrap();
+    assert_ne!(w.sb_(&dialed).local.unwrap().port, port);
+}

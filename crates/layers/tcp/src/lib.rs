@@ -2759,9 +2759,9 @@ impl<M: Memory> Tcp<M> {
         false
     }
 
-    /// Whether `self.owed` currently holds a pending reset for `ends`.
+    /// Whether a SYN,ACK with a cookie for `ends` waits in `self.owed`.
     #[inline]
-    fn owed_matches_ends(&self, ends: &Ends) -> bool {
+    fn cookie_waits(&self, ends: &Ends) -> bool {
         let places = self.owed.as_ref();
         let size = places.len();
         if size == 0 {
@@ -2779,13 +2779,21 @@ impl<M: Memory> Tcp<M> {
             size
         };
         while seen < limit {
-            if same_ends(&places[at].ends, ends) {
+            let owed = &places[at];
+            if has(owed.flags, SYN) && same_ends(&owed.ends, ends) {
                 return true;
             }
             at = after(at, size);
             seen += 1;
         }
         false
+    }
+
+    /// Whether an active OPEN in row `skip` finds `ends` in use: another row
+    /// has a connection between them, or a SYN,ACK with a cookie for them
+    /// waits.
+    fn ends_in_use(&self, skip: usize, ends: &Ends) -> bool {
+        self.connect_conflicts(skip, ends) || self.cookie_waits(ends)
     }
 
     /// Checks whether row `at` can be reused for a new OPEN (a generation
@@ -2837,6 +2845,46 @@ impl<M: Memory> Tcp<M> {
             ts_val,
             ts_ecr,
         );
+    }
+
+    /// Whether row `i` owes a reset that leaves before the SYN of an active
+    /// OPEN of `ends` in row `at`: that row's own, or one for `ends`.
+    #[inline]
+    fn reset_first(rows: &M::Rows, i: usize, at: usize, ends: &Ends) -> bool {
+        let Some(row) = rows.row(i) else {
+            return false;
+        };
+        match &row.reset {
+            Reset::None => false,
+            Reset::Owed { ends: owed, .. } => i == at || same_ends(owed, ends),
+        }
+    }
+
+    /// The number of the resets that leave before the SYN of an active OPEN
+    /// of `ends` in row `at`.
+    fn resets_first(&self, at: usize, ends: &Ends) -> usize {
+        let count = self.rows.count();
+        let mut resets = 0;
+        let mut i = 0;
+        while i < count {
+            if Self::reset_first(&self.rows, i, at, ends) {
+                resets += 1;
+            }
+            i += 1;
+        }
+        resets
+    }
+
+    /// Flushes the resets that `resets_first` counts into `self.owed`.
+    fn flush_resets_first(&mut self, at: usize, ends: &Ends) {
+        let count = self.rows.count();
+        let mut i = 0;
+        while i < count {
+            if Self::reset_first(&self.rows, i, at, ends) {
+                self.flush_row_reset(i);
+            }
+            i += 1;
+        }
     }
 
     /// Text held back for a larger window waits from `now` at the latest: the
@@ -2938,7 +2986,7 @@ impl<M: Memory> Tcp<M> {
         if self.rows.row(row).is_none() {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         }
-        if self.connect_conflicts(row, &ends) {
+        if self.ends_in_use(row, &ends) {
             return TcpHostAnswer::Refused(TcpError::ConnectionAlreadyExists);
         }
         if let Some(c) = self.rows.row(row) {
@@ -2949,7 +2997,7 @@ impl<M: Memory> Tcp<M> {
                 return TcpHostAnswer::Refused(tcp_error_of(e));
             }
         }
-        if !self.row_reusable(row) || self.owed_matches_ends(&ends) {
+        if !self.row_reusable(row) {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         }
         // A device whose IP MTU leaves no room for a segment (MSS 0) sends
@@ -2960,7 +3008,10 @@ impl<M: Memory> Tcp<M> {
         if local_port == 0 {
             return TcpHostAnswer::Refused(TcpError::ConnectionIllegal);
         }
-        self.flush_row_reset(row);
+        if self.resets_first(row, &ends) > self.owed.as_ref().len() - self.owed_len {
+            return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+        }
+        self.flush_resets_first(row, &ends);
         let generation = self.generation + 1;
         let Some(c) = self.rows.row_mut(row) else {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);

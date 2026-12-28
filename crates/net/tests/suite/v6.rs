@@ -2035,3 +2035,67 @@ fn a_source_with_the_label_of_the_destination_is_chosen() {
         }
     }
 }
+
+/// Both ends dial the same pair, the peer first: its SYN found no
+/// connection, and our dial comes before the reset for it left. The dial
+/// opens, and the reset leaves before its SYN.
+#[test]
+fn a_dial_of_the_pair_a_reset_is_owed_for() {
+    let t = Instant::from_millis(0);
+    let mut w = World::new(Medium::Ip);
+    w.a.poll(t, &mut w.da);
+    let _far = w.a.connect(Endpoint::new(v6(B), 9999), 40000).unwrap();
+    w.a.poll(t, &mut w.da);
+    w.b.poll_ingress_single(t, &mut w.db);
+    w.log.borrow_mut().clear();
+    let _dialed = w.b.connect(Endpoint::new(v6(A), 40000), 9999).unwrap();
+    w.b.poll(t, &mut w.db);
+    let flags: Vec<u8> = w.log.borrow().iter().map(|packet| packet[53]).collect();
+    assert_eq!(flags, [0x14, 0x02], "RST,ACK and SYN");
+}
+
+/// Both ends dial the same pair, the peer first: its SYN found no
+/// connection, and the reset for it waits until the peer's link address is
+/// known. Our dial in that time opens, and the reset leaves before its SYN.
+#[test]
+fn a_dial_while_the_reset_for_its_pair_waits_for_the_link_address() {
+    let mut other = World::new(Medium::Ethernet);
+    other.run(2000, 50);
+    let _far = other.a.connect(Endpoint::new(v6(B), 9999), 40000).unwrap();
+    other.settle();
+    let syn = other
+        .log
+        .borrow()
+        .iter()
+        .find(|f| f[12..14] == [0x86, 0xdd] && f[20] == 6 && f[67] == 2)
+        .cloned()
+        .expect("the SYN");
+
+    let mut w = World::new(Medium::Ethernet);
+    for ms in (0..=2000).step_by(50) {
+        w.b.poll(Instant::from_millis(ms), &mut w.db);
+    }
+    w.log.borrow_mut().clear();
+    w.db.rx.borrow_mut().clear();
+    w.db.rx.borrow_mut().push_back(syn);
+    let now = Instant::from_millis(2010);
+    w.b.poll(now, &mut w.db);
+    let sent: Vec<(u8, u8)> = w.log.borrow().iter().map(|f| (f[20], f[54])).collect();
+    assert_eq!(sent, [(58, 135)], "it asks for the link address first");
+    let dialed = w.b.connect(Endpoint::new(v6(A), 40000), 9999);
+    assert_eq!(dialed.err(), None);
+    // The other end has checked its address when the question comes.
+    let asked = w.da.rx.take();
+    for ms in (0..=2000).step_by(50) {
+        w.a.poll(Instant::from_millis(ms), &mut w.da);
+    }
+    w.da.rx.replace(asked);
+    w.a.poll(now, &mut w.da);
+    w.log.borrow_mut().clear();
+    w.b.poll(now, &mut w.db);
+    let segments: Vec<u8> = (w.log.borrow().iter())
+        .filter(|f| f[20] == 6)
+        .map(|f| f[67])
+        .collect();
+    assert_eq!(segments, [0x14, 0x02], "RST,ACK and SYN");
+}

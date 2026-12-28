@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ends
+public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.same_ends
@@ -23,30 +25,37 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::owed_matches_ends]: loop 0:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::cookie_waits]: loop 0:
     Source: 'crates/layers/tcp/src/lib.rs' -/
 @[rust_loop]
-def Tcp.owed_matches_ends_loop
+def Tcp.cookie_waits_loop
   (ends : conn.Ends) (places : Slice Owed) (size : Std.Usize)
   («at» : Std.Usize) (seen : Std.Usize) (limit : Std.Usize) :
   Result Bool
   := do
   if seen < limit
   then
-    let o ← Slice.index_usize places «at»
-    let b ← same_ends o.ends ends
+    let owed ← Slice.index_usize places «at»
+    let b ← arrive.has owed.flags arrive.SYN
     if b
-    then ok true
+    then
+      let b1 ← same_ends owed.ends ends
+      if b1
+      then ok true
+      else
+        let at1 ← after «at» size
+        let seen1 ← seen + 1#usize
+        Tcp.cookie_waits_loop ends places size at1 seen1 limit
     else
       let at1 ← after «at» size
       let seen1 ← seen + 1#usize
-      Tcp.owed_matches_ends_loop ends places size at1 seen1 limit
+      Tcp.cookie_waits_loop ends places size at1 seen1 limit
   else ok false
 partial_fixpoint
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::owed_matches_ends]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::cookie_waits]:
     Source: 'crates/layers/tcp/src/lib.rs' -/
-def Tcp.owed_matches_ends
+def Tcp.cookie_waits
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
@@ -67,6 +76,6 @@ def Tcp.owed_matches_ends
     let limit ← if self.owed_len < size
                   then ok self.owed_len
                   else ok size
-    Tcp.owed_matches_ends_loop ends places size «at» 0#usize limit
+    Tcp.cookie_waits_loop ends places size «at» 0#usize limit
 
 end fictionet_layer_tcp

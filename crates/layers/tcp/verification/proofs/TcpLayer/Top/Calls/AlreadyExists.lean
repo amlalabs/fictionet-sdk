@@ -1,16 +1,17 @@
 import TcpLayer.Lemmas.Calls.ConnectionOfRecord
 import TcpLayer.Lemmas.Calls.PastListen
 import TcpLayer.Lemmas.Handshake.Open.Helpers
+import TcpLayer.Lemmas.Handshake.Open.OwedPair
 import TcpLayer.Top.Answers.OpenCall
 import TcpLayer.Top.Calls.Relation
 
 /-! # When an active OPEN is refused with "connection already exists"
 
-RFC 9293 3.10.1 has the error for an OPEN on a connection past LISTEN. The host gives it for two causes, and
+RFC 9293 3.10.1 has the error for an OPEN on a connection past LISTEN. The host gives it for three causes, and
 looks for them in this order: another place has a connection between the same four ends
-(`Tcp::connect_conflicts`), or the place asked for has a connection itself, whatever its ends
-(`Conn::open_active_refusal`). The second does not ask whether the application still holds the name of that
-connection: after a RELEASE the place is taken until the connection is over. -/
+(`Tcp::connect_conflicts`), a SYN,ACK with a cookie between them waits to leave (`Tcp::cookie_waits`), or the place
+asked for has a connection itself, whatever its ends (`Conn::open_active_refusal`). The last does not ask whether the
+application still holds the name of that connection: after a RELEASE the place is taken until the connection is over. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -54,6 +55,8 @@ inductive ExistsAlready (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw 
   /-- Another place has a connection between the same four ends (`Tcp::connect_conflicts`). -/
   | elsewhere {who : TcpName} (other : who.row ≠ place) (current : CurrentName mem s l who)
       (connected : Connected l cs (tcpNameId who) ends)
+  /-- A SYN,ACK with a cookie between the same four ends has not left yet (`Tcp::cookie_waits`). -/
+  | cookie (waits : ∃ owed, owedState l = some owed ∧ ∃ r ∈ owed.replies, r.syn = true ∧ r.pair = ends)
   /-- The place has a connection, and the application did not give its name up
   (`Conn::open_active_refusal`, on a row not released). -/
   | held {who : TcpName} {has : Lookup.Pair Address} (here : who.row = place)
@@ -67,7 +70,7 @@ inductive ExistsAlready (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw 
       (givenUp : RecordGivenUp (subLog (tcpNameId who) (toHostLog l)))
       (connected : Connected l cs (tcpNameId who) has)
 
-/-- In every reading of the log, "connection already exists" has one of the three causes. -/
+/-- In every reading of the log, "connection already exists" has one of these causes. -/
 theorem open_already_exists (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64}
     {place : Usize} {la ra : fictionet_core.addresses.Address} {lp rp : U16}
     (run : Tcp.host_call mem s now (.OpenActive place la lp ra rp) =
@@ -104,6 +107,10 @@ theorem open_already_exists (rel : TcpRel mem laws config key cookieKey deviceMt
     refine .elsewhere (who := ⟨i, row.generation⟩) other current ?_
     rw [same] at connected
     exact (congrArg₂ Lookup.Pair.mk facts.1 facts.2.1 : endsToPair _ = _) ▸ connected
+  | cookie one queued =>
+    have facts := network_of_facts lp rp one
+    exact .cookie ((congrArg₂ Lookup.Pair.mk facts.1 facts.2.1 : endsToPair _ = _) ▸
+      (cookieFor_iff_queued reads base.host_queue.owed_match _).mp queued)
   | @refused net row e _ one read refusal error =>
     have four : HasFourTuple row.state := by
       cases answered

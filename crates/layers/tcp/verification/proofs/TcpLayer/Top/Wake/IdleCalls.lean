@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Stream.SendRoom
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.HostOpenPassive
+import TcpLayer.Effect.Tcp.ResetsFirst
 import TcpLayer.Effect.Tcp.SetDeviceMtu
 import TcpLayer.Effect.User.Close
 import TcpLayer.Effect.User.ConsumeNonempty
@@ -203,6 +204,10 @@ private theorem IdleUntil.flush_row_reset (laws : TcpStorageLaws mem) (idle : Id
   | quiet select _ => exact idle.write laws select rfl (idle.row_mut laws select)
   | owed select owed _ => cases (idle.row_mut laws select).2.1.symm.trans owed
 
+private theorem IdleUntil.flush_resets_first (laws : TcpStorageLaws mem) (idle : IdleUntil mem s wake) {ends : conn.Ends}
+    (run : Tcp.flush_resets_first mem s at_ ends = ok next) : IdleUntil mem next wake :=
+  TcpEffect.flush_resets_first_induct (P := (IdleUntil mem · wake)) run (fun one idle => idle.flush_row_reset laws one) idle
+
 /-- A passive OPEN that is refused. -/
 theorem IdleUntil.open_passive (laws : TcpStorageLaws mem) (idle : IdleUntil mem s wake) {port : U16} {bound : _}
     {answer : fictionet_interface_streams.tcp.TcpHostAnswer}
@@ -234,8 +239,8 @@ theorem IdleUntil.open_active (laws : TcpStorageLaws mem) (idle : IdleUntil mem 
        first
        | exact idle
        | exact absurd rfl (refused _)
-       | exact (idle.flush_row_reset laws ‹_›).vacant laws ‹_›
-       | (have flushed := idle.flush_row_reset laws ‹_›
+       | exact (idle.flush_resets_first laws ‹_›).vacant laws ‹_›
+       | (have flushed := idle.flush_resets_first laws ‹_›
           cases TcpEffect.open_active_with_mtu_to_run _ _ _ _ ‹_›
           exact flushed.write laws ‹_› rfl (flushed.row_mut laws ‹_›)))
     | (have step := Library.bind_ok_inv run; obtain ⟨_, _, run⟩ := step; split_pairs)

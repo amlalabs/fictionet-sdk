@@ -1,6 +1,9 @@
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.FullSpec
 import TcpLayer.Lemmas.Tier1.HostOpenPassiveNamed
+import TcpLayer.Lemmas.Tier1.EndsInUse
+import TcpLayer.Lemmas.Tier1.RowsAfterFlush
+import TcpLayer.Top.Answers.ResetsOnRecord
 import TcpLayer.Top.Answers.RingAfterFlush
 
 /-! # What an OPEN answers, from the row of its place
@@ -18,11 +21,9 @@ namespace TcpLayerAnswers
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-/-- A CLOSED row can be opened: the host has a name left to give, the reports of the last connection are
-pulled, and the host's ring has room for the reset it still owes. -/
-def CanReopen (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) : Prop :=
-  s.generation ≠ core.num.U64.MAX ∧ row.reports.pending = false ∧
-    (row.reset ≠ .None → s.owed_len.val < ((owedLaw laws).view s.owed).length)
+/-- The host has a name left to give to a CLOSED row, and the reports of its last connection are pulled. -/
+def CanReopen (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) : Prop :=
+  s.generation ≠ core.num.U64.MAX ∧ row.reports.pending = false
 
 /-- The answer of a passive OPEN in the place `at_`, with its cause. -/
 inductive PassiveSays (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) :
@@ -38,13 +39,30 @@ inductive PassiveSays (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ :
       (four : HasFourTuple row.state) : PassiveSays laws s at_ (.Refused .ConnectionAlreadyExists)
   | busy {row : conn.Conn Bf Rn}
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
-      (no : ¬ CanReopen laws s row) : PassiveSays laws s at_ (.Refused .InsufficientResources)
+      (no : ¬ CanReopen s row) : PassiveSays laws s at_ (.Refused .InsufficientResources)
+  | stuck {row : conn.Conn Bf Rn}
+      (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
+      (owes : row.reset ≠ .None) (full : ((owedLaw laws).view s.owed).length ≤ s.owed_len.val) :
+      PassiveSays laws s at_ (.Refused .InsufficientResources)
   | named {row : conn.Conn Bf Rn} {g : U64}
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
-      (closed : row.state = .Closed) (can : CanReopen laws s row) :
+      (closed : row.state = .Closed) (can : CanReopen s row)
+      (fits : row.reset ≠ .None → s.owed_len.val < ((owedLaw laws).view s.owed).length) :
       PassiveSays laws s at_ (.Named { row := at_, generation := g })
 
 variable {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {answer : TcpHostAnswer}
+
+/-- A row that is not reusable cannot be opened, or the ring has no place for the reset it owes. -/
+private theorem busy_or_stuck (laws : TcpStorageLaws mem) {row : conn.Conn Bf Rn}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
+    (kept : Tcp.row_reusable mem s at_ = ok false) :
+    ¬ CanReopen s row ∨ row.reset ≠ .None ∧ ((owedLaw laws).view s.owed).length ≤ s.owed_len.val := by
+  obtain ⟨_, run, can⟩ := row_reusable_spec laws s at_
+  cases Library.ok_inj (kept.symm.trans run)
+  by_contra no
+  rw [not_or, not_not] at no
+  exact nomatch can.mpr
+    ⟨row, read, no.1.1, no.1.2, fun owes => Nat.lt_of_not_le fun full => no.2 ⟨owes, full⟩⟩
 
 /-- What a passive OPEN answers (RFC 9293 3.10.1). A refusal changes nothing. -/
 theorem open_passive_says (laws : TcpStorageLaws mem) {port : U16} {bound : TcpBound}
@@ -67,9 +85,9 @@ theorem open_passive_says (laws : TcpStorageLaws mem) {port : U16} {bound : TcpB
       cases can with
       | false =>
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run.symm.trans ((effect _ _).mpr (.busy read refusal reuse)))
-        exact ⟨.busy read (fun can => nomatch iff_.mpr ⟨row, read, can⟩), fun _ _ => rfl⟩
+        exact ⟨(busy_or_stuck laws read reuse).elim (.busy read) fun ⟨owes, full⟩ => .stuck read owes full, fun _ _ => rfl⟩
       | true =>
-        obtain ⟨row', read', can⟩ := iff_.mp rfl
+        obtain ⟨row', read', more, quiet, fits⟩ := iff_.mp rfl
         obtain rfl := Option.some.inj (ok_inj (read.symm.trans read'))
         obtain ⟨g, _, given, -⟩ := TcpLayerTier1.host_open_passive_named mem laws.buf laws.runs laws.rows
           laws.owed s at_ port bound row read state reuse (fun places view => by
@@ -77,7 +95,7 @@ theorem open_passive_says (laws : TcpStorageLaws mem) {port : U16} {bound : TcpB
             obtain rfl := ok_inj view
             exact ⟨startLt, capOk⟩)
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run.symm.trans given)
-        exact ⟨.named read state can, nofun⟩
+        exact ⟨.named read state ⟨more, quiet⟩ fits, nofun⟩
     | Listen =>
       rw [state] at refusal
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj
@@ -93,10 +111,6 @@ theorem open_passive_says (laws : TcpStorageLaws mem) {port : U16} {bound : TcpB
 def TakenElsewhere (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (ends : conn.Ends) : Prop :=
   ∃ i row, i ≠ at_ ∧ SlotSome mem s i row ∧ HasFourTuple row.state ∧ row.ends = ends
-
-/-- The host's ring holds a reset for `ends`. -/
-def ResetQueued (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) : Prop :=
-  OwedFor ((owedLaw laws).view s.owed).val ends s.owed_start.val s.owed_len.val
 
 /-- The answer of an active OPEN between `la`, `lp` and `ra`, `rp` in the place `at_`, with its cause. -/
 inductive ActiveSays (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
@@ -119,16 +133,18 @@ inductive ActiveSays (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : 
       ActiveSays laws s at_ la ra lp rp (.Refused told)
   | busy {row : conn.Conn Bf Rn}
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
-      (no : ¬ CanReopen laws s row) : ActiveSays laws s at_ la ra lp rp (.Refused .InsufficientResources)
-  | reset {net : fictionet_proto_tcp.segment.Network} (one : network_of la ra = ok (some net))
-      (queued : ResetQueued laws s ⟨net, lp, rp⟩) :
-      ActiveSays laws s at_ la ra lp rp (.Refused .InsufficientResources)
+      (no : ¬ CanReopen s row) : ActiveSays laws s at_ la ra lp rp (.Refused .InsufficientResources)
+  | full {net : fictionet_proto_tcp.segment.Network} (one : network_of la ra = ok (some net))
+      (no : ¬ ResetsFit laws s at_ ⟨net, lp, rp⟩) : ActiveSays laws s at_ la ra lp rp (.Refused .InsufficientResources)
+  | cookie {net : fictionet_proto_tcp.segment.Network} (one : network_of la ra = ok (some net))
+      (queued : CookieQueued laws s ⟨net, lp, rp⟩) :
+      ActiveSays laws s at_ la ra lp rp (.Refused .ConnectionAlreadyExists)
   | named {net : fictionet_proto_tcp.segment.Network} {row : conn.Conn Bf Rn} {g : U64}
       (port : lp ≠ 0#u16) (one : network_of la ra = ok (some net))
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
       (closed : row.state = .Closed) (refusal : TcpEffect.openActiveRefusal row ⟨net, lp, rp⟩ = none)
-      (can : CanReopen laws s row) (free : ¬ TakenElsewhere mem s at_ ⟨net, lp, rp⟩)
-      (quiet : ¬ ResetQueued laws s ⟨net, lp, rp⟩) :
+      (can : CanReopen s row) (free : ¬ TakenElsewhere mem s at_ ⟨net, lp, rp⟩)
+      (quiet : ¬ CookieQueued laws s ⟨net, lp, rp⟩) (fits : ResetsFit laws s at_ ⟨net, lp, rp⟩) :
       ActiveSays laws s at_ la ra lp rp (.Named { row := at_, generation := g })
 
 /-- The refusal of an active OPEN reads only the state of the row. -/
@@ -148,7 +164,7 @@ theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
     (carries : ∀ net, 0 < (TcpEffect.deviceMss net mtu).val)
     (run : Tcp.host_open_active mem s now at_ (la, lp) (ra, rp) mtu = ok (answer, s')) :
     ActiveSays laws s at_ la ra lp rp answer ∧ (∀ e, answer = .Refused e → s' = s) ∧
-      ∀ nm, answer = .Named nm → ∃ net, network_of la ra = ok (some net) ∧ NoSynFor laws s' ⟨net, lp, rp⟩ := by
+      ∀ nm, answer = .Named nm → ∃ net, network_of la ra = ok (some net) ∧ ¬ CookieQueued laws s' ⟨net, lp, rp⟩ := by
   rw [TcpEffect.Tcp.host_open_active_eq] at run
   obtain ⟨o, one⟩ := TcpLayerTopHandshakeOpen.network_of_spec la ra
   rw [one, bind_ok] at run
@@ -167,15 +183,16 @@ theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
     exact ⟨.vacant read, fun _ _ => rfl, nofun⟩
   | some row =>
   simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte] at run
-  obtain ⟨taken, conflicts, takenIff⟩ := connect_conflicts_spec laws.rows s n count at_ ⟨net, lp, rp⟩
-  rw [conflicts, bind_ok] at run
-  cases taken with
+  obtain ⟨used, taken, usedIff⟩ := TcpLayerTier1.ends_in_use_spec laws count capOk startLt lenLe at_ ⟨net, lp, rp⟩
+  rw [taken, bind_ok] at run
+  cases used with
   | true =>
     simp only [↓reduceIte] at run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    exact ⟨.taken one (takenIff.mp rfl), fun _ _ => rfl, nofun⟩
+    exact ⟨(usedIff.mp rfl).elim (.taken one) (.cookie one), fun _ _ => rfl, nofun⟩
   | false =>
-  have free : ¬ TakenElsewhere mem s at_ ⟨net, lp, rp⟩ := fun there => nomatch takenIff.mpr there
+  have free : ¬ TakenElsewhere mem s at_ ⟨net, lp, rp⟩ := fun there => nomatch usedIff.mpr (.inl there)
+  have quiet : ¬ CookieQueued laws s ⟨net, lp, rp⟩ := fun there => nomatch usedIff.mpr (.inr there)
   simp only [Bool.false_eq_true, ↓reduceIte] at run
   revert run
   cases state : row.incarnation.state with
@@ -203,47 +220,53 @@ theorem open_active_says (laws : TcpStorageLaws mem) {now : U64}
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at run
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-      exact ⟨.busy read (fun can => nomatch canIff.mpr ⟨row, read, can⟩), fun _ _ => rfl, nofun⟩
+      exact ⟨(busy_or_stuck laws read reuse).elim (.busy read) fun ⟨owes, full⟩ => .full one fun fits =>
+        Nat.not_le.mpr (fits.own (TcpLayerTopJoin.slotSome_of_read laws ⟨n, count⟩ read) owes) full, fun _ _ => rfl, nofun⟩
     | true =>
-    obtain ⟨row', read', can⟩ := canIff.mp rfl
+    obtain ⟨row', read', more, quiet_, -⟩ := canIff.mp rfl
     obtain rfl := Option.some.inj (ok_inj (read.symm.trans read'))
-    obtain ⟨queued, owes, queuedIff⟩ := owed_matches_ends_spec laws s ⟨net, lp, rp⟩ capOk startLt lenLe
-    simp only [↓reduceIte] at run
-    rw [owes, bind_ok] at run
-    cases queued with
-    | true =>
-      simp only [↓reduceIte] at run
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-      exact ⟨.reset one (queuedIff.mp rfl), fun _ _ => rfl, nofun⟩
-    | false =>
     have segment : TcpEffect.deviceMss net mtu ≠ 0#u64 := fun zero =>
       absurd (carries net) (by rw [zero]; decide)
-    simp only [Bool.false_eq_true, segment, ↓reduceIte] at run
+    simp only [segment, ↓reduceIte] at run
     by_cases port : lp = 0#u16
     · rw [ite_eq_left port] at run
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
       exact ⟨.localPort port, fun _ _ => rfl, nofun⟩
     rw [ite_eq_right port] at run
-    obtain ⟨s1, row1, flush, read1, closed, sameGen⟩ :=
-      TcpLayerTier1.flush_closed_row laws s at_ row read state startLt capOk can.2.2
-    obtain ⟨g, next, -⟩ := TcpLayerTopHandshakeOpen.next_generation_spec (g := s1.generation)
-      (by rw [sameGen]; exact can.1)
-    obtain ⟨o, back, read2, slot⟩ := laws.rows.1 s1.rows at_
-    obtain rfl := ok_inj (read1.symm.trans read2)
+    obtain ⟨resets, counts, run⟩ := Library.bind_ok_inv run
+    rw [(owedLaw laws).as_ref, bind_ok] at run
+    obtain ⟨room, left, run⟩ := Library.bind_ok_inv run
+    have size := Slice.len_val ((owedLaw laws).view s.owed)
+    have left := Library.sub_val left
+    split at run
+    · next more =>
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+      have more : room.val < resets.val := more
+      exact ⟨.full one fun fits => by have := fits resets counts; omega, fun _ _ => rfl, nofun⟩
+    next fits =>
+    have fits : ¬ room.val < resets.val := fits
+    obtain ⟨s1, flush, run⟩ := Library.bind_ok_inv run
+    obtain ⟨g, -, run⟩ := Library.bind_ok_inv run
+    obtain ⟨o, back, read1, slot⟩ := laws.rows.1 s1.rows at_
+    rw [slot, bind_ok] at run
+    obtain ⟨row1, rfl, closed⟩ : ∃ row1, o = some row1 ∧ row1.incarnation.state = .Closed := by
+      rcases (TcpLayerTier1.resetsTaken_of_flush_first laws flush).row at_ with same | ⟨_, before, after⟩
+      · exact ⟨row, Library.ok_inj (read1.symm.trans (same.trans read)), state⟩
+      · cases Library.ok_inj (before.symm.trans read)
+        exact ⟨_, Library.ok_inj (read1.symm.trans after), state⟩
     obtain ⟨_, ⟨opened, -⟩, -⟩ := TcpLayerTopHandshakeOpenMtu.open_active_mtu_full_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws)
       row1 ⟨net, lp, rp⟩ now g mtu (carries net) (by
         rw [TcpEffect.open_active_refusal_eq, refusal_same _ (closed.trans state.symm), refusal])
-    rw [flush, bind_ok, next, bind_ok, slot, bind_ok] at run
     simp only [uncurry_apply_pair] at run
     rw [TcpEffect.open_active_on_device_eq, opened, bind_ok] at run
     simp only [uncurry_apply_pair] at run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    have quiet : ¬ ResetQueued laws s ⟨net, lp, rp⟩ := fun there => nomatch queuedIff.mpr there
-    exact ⟨.named port one read state refusal can free quiet, nofun, fun _ _ => ⟨net, one,
-      NoSynFor.of_flush (s' := s1) startLt capOk
-        (fun _ read' => Option.some.inj (ok_inj (read.symm.trans read')) ▸ can.2.2) quiet flush⟩⟩
+    refine ⟨.named port one read state refusal ⟨more, quiet_⟩ free quiet fun other counts' => ?_, nofun, fun _ _ => ⟨net, one,
+      fun late => quiet (.of_flush startLt capOk flush late)⟩⟩
+    cases Library.ok_inj (counts.symm.trans counts')
+    omega
   | _ =>
     intro run
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
@@ -265,7 +288,8 @@ theorem PassiveSays.of_clock {laws : TcpStorageLaws mem}
   | listens read state => exact .listens read state
   | connected read four => exact .connected read four
   | busy read no => exact .busy read no
-  | named read closed can => exact .named read closed can
+  | stuck read owes full => exact .stuck read owes full
+  | named read closed can fits => exact .named read closed can fits
 
 theorem ActiveSays.of_clock {laws : TcpStorageLaws mem}
     (said : ActiveSays laws { s with clock := clock } at_ la ra lp rp answer) :
@@ -278,7 +302,8 @@ theorem ActiveSays.of_clock {laws : TcpStorageLaws mem}
   | listens read state => exact .listens read state
   | refused one read refusal error => exact .refused one read refusal error
   | busy read no => exact .busy read no
-  | reset one queued => exact .reset one queued
-  | named port one read closed refusal can free quiet => exact .named port one read closed refusal can free quiet
+  | full one no => exact .full one no
+  | cookie one queued => exact .cookie one queued
+  | named port one read closed refusal can free quiet fits => exact .named port one read closed refusal can free quiet fits
 
 end TcpLayerAnswers

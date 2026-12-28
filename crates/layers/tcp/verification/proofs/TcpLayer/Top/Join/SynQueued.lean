@@ -40,17 +40,17 @@ private theorem flags_of_matches {item : Owed} {entry : QueuedReply} (same : Owe
 private theorem pair_of_syn {item : Owed} {entry : QueuedReply} (same : OwedItemMatches item entry)
     (ports : ∀ a seg bs, entry = .reply a seg bs →
       seg.header.srcPort = a.seg.header.dstPort ∧ seg.header.dstPort = a.seg.header.srcPort)
-    {pair : Lookup.Pair Address} (syn : SynBetween pair (queuedSegment entry)) : queuedPair entry = pair := by
+    {pair : Lookup.Pair Address} (syn : SynBetween pair (queuedSegment entry)) : entry.pair = pair := by
   obtain ⟨source, destination, sourcePort, destinationPort, -⟩ := syn
   unfold OwedItemMatches at same
   cases entry with
   | reply a seg bs =>
     obtain ⟨here, there⟩ := ports a seg bs rfl
     simp only [queuedSegment, header_of_encodes same.encodes, here, there] at *
-    simp only [queuedPair, Arriving.pair, source, destination, sourcePort, destinationPort]
+    simp only [QueuedReply.pair, Arriving.pair, source, destination, sourcePort, destinationPort]
   | conn =>
     simp only [queuedSegment, header_of_encodes same.encodes] at *
-    simp only [queuedPair, source, destination, sourcePort, destinationPort]
+    simp only [QueuedReply.pair, source, destination, sourcePort, destinationPort]
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -59,7 +59,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem no_syn_queued {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {cs : Nat → List (Inc Msg)}
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies) (queue : HostOwedMatch mem laws s l)
-    {ends : conn.Ends} (none_ : NoSynFor laws s ends) :
+    {ends : conn.Ends} (none_ : ¬ CookieQueued laws s ends) :
     ∃ owed, owedState l = some owed ∧
       ∀ sent ∈ (allOwed owed).map queuedSegment, ¬ SynBetween (endsToPair ends) sent := by
   obtain ⟨owed, held, length, places, -, rows, -⟩ := queue
@@ -72,9 +72,9 @@ theorem no_syn_queued {Secret : Type} {cfgOf : Secret → LocalConfig} {secret :
     obtain ⟨item, _, read, here, same⟩ := places k below
     cases at_.symm.trans here
     have ports a seg bs (is : entry = .reply a seg bs) := reply_ports reads held (is ▸ reply)
-    have is := (queuedPair_of_matches same ports).symm.trans (pair_of_syn same ports syn)
-    rw [flags_of_matches same, none_ k below item read (endsToPair_inj is)] at flags
-    cases flags
+    have is := (pair_of_matches same ports).symm.trans (pair_of_syn same ports syn)
+    rw [flags_of_matches same] at flags
+    exact none_ ⟨k, below, item, read, flags, endsToPair_inj is⟩
   · obtain ⟨⟨nm, _⟩, waits, rfl⟩ := List.mem_map.mp reset
     obtain ⟨_, _, _, _, _, _, _, _, _, -, -, -, same⟩ := rows nm _ waits
     rw [flags_of_matches same] at flags

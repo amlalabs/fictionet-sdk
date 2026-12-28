@@ -219,12 +219,12 @@ fn run(n: usize) {
     let (c, r, found) = counted(&tally, || t.find_in_flows(n, &TO_B, 40000, 80));
     assert!(found.is_none());
     check("find_in_flows", n, (c, r), 0, FLOW_WAYS, 0);
-    // `Tcp.owed_matches_ends_loop`: rounds below the owed ring's size, no
+    // `Tcp.cookie_waits_loop`: rounds below the owed ring's size, no
     // callback a round (the ring is read once).
     t.owed_len = need.owed;
-    let (c, r, owed) = counted(&tally, || t.owed_matches_ends(&ends()));
+    let (c, r, owed) = counted(&tally, || t.cookie_waits(&ends()));
     assert!(!owed);
-    check("owed_matches_ends", n, (c, r), 0, 0, 0);
+    check("cookie_waits", n, (c, r), 0, 0, 0);
     t.owed_len = 0;
 }
 

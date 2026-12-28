@@ -155,7 +155,8 @@ theorem loopback_closed_row_open_passive_exact (row : LoopbackTcpRow) (port : U1
       rowL.orphaned = false ∧
       rowL.now = 0#u64 ∧
       rowL.recv_buffer.len = 0#usize ∧
-      rowL.incarnation.recv.fin = false := by
+      rowL.incarnation.recv.fin = false ∧
+      rowL.reset = row.reset := by
   rw [TcpEffect.open_passive_eq, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal,
     hClosed]
   dsimp only
@@ -163,7 +164,7 @@ theorem loopback_closed_row_open_passive_exact (row : LoopbackTcpRow) (port : U1
   obtain ⟨m, hm, -⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bRef bMut eRef eMut
     (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
   rw [hm, Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok]
-  refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, hNow, ?_, rfl⟩
+  refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, hNow, ?_, rfl, rfl⟩
   simp
 
 theorem loopback_start_sending_orphaned_eq {row started : LoopbackTcpRow}
@@ -207,7 +208,7 @@ theorem bare_ip_loopback_tcp_open_pair
   have hMem : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory := rfl
   -- Step 1: `listen` on `f.server` (`row = 0`, `generation = 1`).
   obtain ⟨rowL0, hOpenPass, hRowL0State, hRowL0Gen, hRowL0Port, hRowL0Bound,
-    hRowL0Orph, hRowL0Now, hRowL0RxLen, hRowL0Fin⟩ :=
+    hRowL0Orph, hRowL0Now, hRowL0RxLen, hRowL0Fin, hRowL0Reset⟩ :=
     loopback_closed_row_open_passive_exact f.closedRow serverPort f.closedState f.closedNow
   have hHostPass : fictionet_layer_tcp.Tcp.host_call vecTcpMemory f.ss2.tcp.host 0#u64
       (.OpenPassive 0#usize serverPort .Any) =
@@ -435,8 +436,8 @@ theorem bare_ip_loopback_tcp_open_pair
         f.closedReset, Std.bind_ok]
       refine thenOk (vec_read _) ?_
       simp
-    have hOwed0 : fictionet_layer_tcp.Tcp.owed_matches_ends vecTcpMemory hostL ends = ok false := by
-      unfold fictionet_layer_tcp.Tcp.owed_matches_ends
+    have hOwed0 : fictionet_layer_tcp.Tcp.cookie_waits vecTcpMemory hostL ends = ok false := by
+      unfold fictionet_layer_tcp.Tcp.cookie_waits
       rw [hHostLOwed]
       refine thenOk (vec_read _) ?_
       dsimp only
@@ -448,24 +449,24 @@ theorem bare_ip_loopback_tcp_open_pair
           split
           · rfl
           · exfalso; apply hSz; apply UScalar.eq_of_val_eq; scalar_tac
-        split <;> rw [Std.bind_ok, hLim, Std.bind_ok, fictionet_layer_tcp.Tcp.owed_matches_ends_loop] <;> simp
-    have hFlush1 : fictionet_layer_tcp.Tcp.flush_row_reset vecTcpMemory hostL 1#usize = ok hostL := by
-      unfold fictionet_layer_tcp.Tcp.flush_row_reset
-      rw [show hostL.rows = loopbackTwoTcpRows listenRow f.closedRow from rfl, loopback_row_mut,
-        Std.bind_ok, Std.uncurry_apply_pair, loopback_rows_val_1]
-      dsimp only
-      rw [f.closedReset]
-      dsimp only
-      have hBack : alloc.vec.Vec.mk ((loopbackTwoTcpRows listenRow f.closedRow).slice.set_opt
-          1#usize (some f.closedRow)) = loopbackTwoTcpRows listenRow f.closedRow := rfl
-      rw [hBack]
+        split <;> rw [Std.bind_ok, hLim, Std.bind_ok, fictionet_layer_tcp.Tcp.cookie_waits_loop] <;> simp
+    have hUse : fictionet_layer_tcp.Tcp.ends_in_use vecTcpMemory hostL 1#usize ends = ok false := by
+      rw [fictionet_layer_tcp.Tcp.ends_in_use, hConf, Std.bind_ok, ite_eq_right (by decide), hOwed0]
+    have hResets : fictionet_layer_tcp.Tcp.resets_first vecTcpMemory hostL 1#usize ends = ok 0#usize := by
+      refine TcpEffect.resets_first_quiet (loopback_row_count _ _) fun i => ⟨_, loopback_row_at _ _ _, fun row there => ?_⟩
+      have member : row ∈ [listenRow, f.closedRow] := List.mem_of_getElem? there
+      have : listenRow.reset = .None := hRowL0Reset.trans f.closedReset
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl <;> first | assumption | exact f.closedReset
+    obtain ⟨room, hRoom, -⟩ := Library.ok_of_spec
+      (Usize.sub_spec (x := Slice.len hostL.owed.slice) (y := 0#usize) (by scalar_tac))
     have hGen2 : (1#u64 + 1#u64 : Result U64) = ok 2#u64 := by
       obtain ⟨g, hg, hgv⟩ := Library.ok_of_spec (U64.add_spec (x := 1#u64) (y := 1#u64) (by scalar_tac))
       rwa [show g = 2#u64 from UScalar.eq_of_val_eq hgv] at hg
     rw [hNet, Std.bind_ok]; dsimp only
     rw [hRd1, Std.bind_ok]
     simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
-    rw [hConf, Std.bind_ok, ite_eq_right (by decide), f.closedState]
+    rw [hUse, Std.bind_ok, ite_eq_right (by decide), f.closedState]
     dsimp only
     rw [Std.bind_ok]
     change (if false = true then _ else _) = _
@@ -481,10 +482,12 @@ theorem bare_ip_loopback_tcp_open_pair
         subst hSt; rfl
     rw [hSameClosed, hActiveRef, Std.bind_ok]
     dsimp only
-    rw [hReus1, Std.bind_ok, ite_eq_left rfl,
-      hOwed0, Std.bind_ok, ite_eq_right (by decide), hHostLMtu,
+    rw [hReus1, Std.bind_ok, ite_eq_left rfl, hHostLMtu,
       ite_eq_right (by intro h; have : (TcpEffect.deviceMss ends.network 1500#u32).val = 0 := congrArg UScalar.val h; omega),
-      ite_eq_right hC, hFlush1, Std.bind_ok, show hostL.generation = 1#u64 from rfl, hGen2, Std.bind_ok,
+      ite_eq_right hC, hResets, Std.bind_ok]
+    refine thenOk (vec_read _) ?_
+    rw [hHostLOwed, hRoom, Std.bind_ok, ite_eq_right (by scalar_tac), TcpEffect.flush_resets_first_none hResets,
+      Std.bind_ok, show hostL.generation = 1#u64 from rfl, hGen2, Std.bind_ok,
       show hostL.rows = loopbackTwoTcpRows listenRow f.closedRow from rfl, loopback_row_mut,
       Std.bind_ok, Std.uncurry_apply_pair]
     change (do
@@ -501,7 +504,7 @@ theorem bare_ip_loopback_tcp_open_pair
       apply congrArg alloc.vec.Vec.mk
       apply Slice.ext
       rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some]; rfl
-    rw [hSetRow1, hHostLMtu]
+    rw [hSetRow1, hHostLMtu, hHostLOwed]
   let synSentRow : LoopbackTcpRow := { rowC0 with settings.ack_delay_ms := 10#u64 }
   let hostC0 : AppVecTcpHost :=
     { hostL with rows := loopbackTwoTcpRows listenRow rowC0, generation := 2#u64 }

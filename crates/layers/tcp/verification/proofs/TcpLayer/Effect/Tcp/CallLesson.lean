@@ -10,6 +10,7 @@ import TcpLayer.Effect.Tcp.HostReceive
 import TcpLayer.Effect.Tcp.HostSend
 import TcpLayer.Effect.Tcp.HostSet
 import TcpLayer.Effect.Tcp.LessonWalk
+import TcpLayer.Effect.Tcp.ResetsFirst
 import TcpLayer.Effect.Tcp.Settle
 import TcpLayer.Effect.Tcp.TakeGeneralLesson
 
@@ -32,6 +33,11 @@ theorem flush_row_reset_keeps_aside {slot : Usize} (run : Tcp.flush_row_reset me
   | vacant | quiet => rfl
   | owed _ _ owe => rw [owe_with_ts_keeps_aside mem owe]
 
+theorem flush_resets_first_keeps_aside {slot : Usize} {ends : conn.Ends}
+    (run : Tcp.flush_resets_first mem s slot ends = ok t) : aside t = aside s :=
+  flush_resets_first_induct (P := fun t => aside t = aside s) run
+    (fun one kept => (flush_row_reset_keeps_aside mem one).trans kept) rfl
+
 theorem named_mut_keeps_aside {row : Option (conn.Conn B E)} {back : Option (conn.Conn B E) → Tcp M B E R O}
     (run : stream.Tcp.named_mut mem s who = ok (row, back)) (x : Option (conn.Conn B E)) :
     aside (back x) = aside s := by
@@ -53,7 +59,7 @@ private theorem open_active_keeps_aside {slot : Usize} {here there : fictionet_c
   walk_lesson with_reducible (first
     | lesson_return
     | (have bound := Library.bind_ok_inv run; obtain ⟨_, call, run⟩ := bound
-       rw [← flush_row_reset_keeps_aside mem call]))
+       rw [← flush_resets_first_keeps_aside mem call]))
 
 private theorem open_passive_keeps_aside {slot : Usize} {port : U16}
     {bound : fictionet_interface_streams.tcp.TcpBound}

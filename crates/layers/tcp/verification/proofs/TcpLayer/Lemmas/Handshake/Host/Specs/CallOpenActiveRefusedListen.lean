@@ -58,7 +58,6 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 Reusable invariant-independent `*_spec` and `TcpTopRel` stepping lemmas (named projections only):
 * `tcp_error_of_spec`, `bound_of_spec`,
 * `report_unmatched_spec` and `arrive_icmp_unmatched_with` (unmatched ICMP, rows and witness kept),
-* `call_open_active_refused_*` (complete `CallObl` for all 6 refusal branches of `OpenActive`),
 * `call_open_passive_refused_*` (complete `CallObl` for all non-`PortInUse` refusal branches of `OpenPassive`),
 * `step_host_non_conn_event`: general `TcpTopRel` stepper for any non-`.conn`, non-reply `HostEv`
   (`.discarded`, `.ignored`, `.refused`).
@@ -149,107 +148,6 @@ theorem arrive_icmp_unmatched_with {mem : memory.Memory M Bf Rn Rw Ow}
     (by simp [ev, CallsEv.up, ups])
     (by simp [ev, CallsEv.down, downs]) hreads hrows hnb hdue
   exact ⟨.Done, s1, harr, trivial, Or.inl ⟨[ev], ⟨hRel'.with_too_big none, rfl, hr', hrows'.with_too_big none, hnb'.with_too_big none, hdue'.with_too_big none⟩, hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
-
-/-! ## `CallObl` discharges for all refusal branches of `OpenActive` -/
-
-theorem call_open_active_refused_invalid_remote {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
-    (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
-    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hnet : network_of la ra = ok none) :
-    CallObl mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
-      ok ((.Refused .InvalidRemote, []), s1) :=
-    tcpHostApi_call_eq (by
-      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-      rw [hs1]
-      simp only [TcpEffect.Tcp.host_open_active_eq, hnet, bind_ok, uncurry_apply_pair])
-  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data .InvalidRemote
-    .invalidRemote hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
-
-theorem call_open_active_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
-    (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
-    (net : fictionet_proto_tcp.segment.Network)
-    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hnet : network_of la ra = ok (some net))
-    (hnone : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok none) :
-    CallObl mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hrows : s1.rows = s.rows := rfl
-  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
-      ok ((.Refused .InsufficientResources, []), s1) :=
-    tcpHostApi_call_eq (by
-      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-      rw [hs1]
-      simp only [Tcp.host_open_active, hrows, hnet, hnone, bind_ok, uncurry_apply_pair,
-        core.option.Option.is_none, Option.isNone, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data .InsufficientResources
-    .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
-
-theorem call_open_active_refused_conflicts {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
-    (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
-    (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hnet : network_of la ra = ok (some net))
-    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c))
-    (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok true) :
-    CallObl mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hrows : s1.rows = s.rows := rfl
-  have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok true := by
-    simpa [TcpEffect.Tcp.connect_conflicts_eq, s1] using hconf
-  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
-      ok ((.Refused .ConnectionAlreadyExists, []), s1) :=
-    tcpHostApi_call_eq (by
-      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-      rw [hs1]
-      simp only [Tcp.host_open_active, hrows, hnet, hrow, hconf1, bind_ok, uncurry_apply_pair,
-        core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data .ConnectionAlreadyExists
-    .connectionAlreadyExists hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
-
-theorem call_open_active_refused_listen {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
-    (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
-    (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hnet : network_of la ra = ok (some net))
-    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c))
-    (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
-    (hlis : c.state = .Listen) :
-    CallObl mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hrows : s1.rows = s.rows := rfl
-  have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok false := by
-    simpa [TcpEffect.Tcp.connect_conflicts_eq, s1] using hconf
-  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
-      ok ((.Refused .InsufficientResources, []), s1) :=
-    tcpHostApi_call_eq (by
-      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-      rw [hs1]
-      simp only [Tcp.host_open_active, hrows, hnet, hrow, hconf1, hlis, bind_ok, uncurry_apply_pair,
-        core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data .InsufficientResources
-    .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 /-! ## `CallObl` discharges for all non-`PortInUse` refusal branches of `OpenPassive` -/
 

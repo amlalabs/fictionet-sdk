@@ -1,18 +1,17 @@
 import TcpLayer.Effect.Tcp.HostOpenActive
-import TcpLayer.Effect.Tcp.FlushRowReset
 import TcpLayer.Effect.Tcp.TcpErrorOf
-import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.FullSpec
-import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
+import TcpLayer.Lemmas.RowsInvPlus.Host.FlushResets
+import TcpLayer.Lemmas.Tier1.EndsInUse
 
 /-! # An active OPEN returns
 
 `Tcp::host_open_active` returns at every device MTU, on any addresses: each
 step it takes returns. The row's half (`open_active_with_mtu`) returns
 whether it refuses the OPEN or takes it (`open_active_mtu_full_spec`, which
-needs a positive device MSS, as `host_open_active` checks first); flushing
-the row's owed reset returns while the owed ring has room
-(`flush_row_reset_returns`); the next generation does not overflow
+needs a positive device MSS, as `host_open_active` checks first); queueing
+the resets that leave first returns while the owed ring has room
+(`flush_resets_first_returns`); the next generation does not overflow
 (`row_reusable` refuses an OPEN at `u64::MAX`). Only the return is stated
 here, not what the OPEN leaves in the host.
 -/
@@ -46,34 +45,12 @@ theorem open_active_with_mtu_returns {B E : Type}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-/-- Flushing a row's reset returns when, if the row owes a reset, the owed
-ring has room for it. -/
-theorem flush_row_reset_returns (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
-    (hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
-    (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
-    (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
-    (hroom : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) →
-      row.reset ≠ conn.Reset.None → s.owed_len.val < ((owedLaw laws).view s.owed).length) :
-    ∃ s', Tcp.flush_row_reset mem s at_ = ok s' := by
-  obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s.rows at_
-  cases o with
-  | none => exact ⟨_, (TcpLayerFlushRowReset.flush_row_reset_effect mem s at_ _).mpr (.vacant hmut)⟩
-  | some row =>
-    cases hr : row.reset with
-    | None => exact ⟨_, (TcpLayerFlushRowReset.flush_row_reset_effect mem s at_ _).mpr (.quiet hmut hr)⟩
-    | Owed ends sq tos hop tsP tsV tsE =>
-      obtain ⟨s', howe, -⟩ := TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws
-        { s with rows := back (some (TcpLayerFlushRowReset.flushed row)) }
-        hcap_pos hcap_ok hstart (hroom row ho (by rw [hr]; nofun)) ends (.Reset sq) tos hop tsP tsV tsE
-      exact ⟨_, (TcpLayerFlushRowReset.flush_row_reset_effect mem s at_ _).mpr (.owed hmut hr howe)⟩
-
 /-- `Tcp::host_open_active` returns, on any addresses and at any device MTU,
 when the rows have a count and the owed ring is well formed. -/
 theorem host_open_active_returns (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (mtu : U32) {n : Usize}
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
-    (hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (hlen : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length) :
@@ -91,16 +68,16 @@ theorem host_open_active_returns (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw
   | none => exact ⟨_, rfl⟩
   | some c =>
   simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
-  obtain ⟨bconf, hconf, -⟩ := TcpLayerTopHandshakeSpecs.connect_conflicts_spec laws.rows s n hcnt row
+  obtain ⟨used, taken, -⟩ := TcpLayerTier1.ends_in_use_spec laws hcnt hcap_ok hstart hlen row
     { network := net, local_port := lp, remote_port := rp }
-  rw [hconf, bind_ok]
-  cases bconf with
+  rw [taken, bind_ok]
+  cases used with
   | true => exact ⟨_, rfl⟩
   | false =>
   simp only [Bool.false_eq_true, ↓reduceIte]
-  -- Past the state's match: the refusal, then the row reusable, no owed
-  -- reset to the ends, a positive device MSS; it flushes, takes the next
-  -- generation and opens the row.
+  -- Past the state's match: the refusal, then the row reusable, a positive
+  -- device MSS and room for the resets that leave first; it queues them, takes
+  -- the next generation and opens the row.
   cases hst : c.incarnation.state <;>
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] <;>
     try exact ⟨_, rfl⟩
@@ -112,26 +89,26 @@ theorem host_open_active_returns (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw
       cases breus with
       | false => exact ⟨_, rfl⟩
       | true =>
-      obtain ⟨c0, hc0, hgen, -, hroom⟩ := hreus_iff.mp rfl
-      obtain ⟨bowed, howed, -⟩ := TcpLayerTopHandshakeSpecs.owed_matches_ends_spec laws s
-        { network := net, local_port := lp, remote_port := rp } hcap_ok hstart hlen
+      obtain ⟨-, -, hgen, -⟩ := hreus_iff.mp rfl
       simp only [↓reduceIte]
-      rw [howed, bind_ok]
-      cases bowed with
-      | true => exact ⟨_, rfl⟩
-      | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
       by_cases hzero : TcpEffect.deviceMss net mtu = 0#u64
       · simp only [hzero, ↓reduceIte]; exact ⟨_, rfl⟩
       by_cases hport : lp = 0#u16
       · simp only [hzero, hport, ↓reduceIte]; exact ⟨_, rfl⟩
-      simp only [hzero, hport, ↓reduceIte]
-      obtain ⟨s_fl, hfl⟩ := flush_row_reset_returns laws s row hcap_pos hcap_ok hstart
-        (fun r hr hne => by
-          rw [hc0] at hr; obtain rfl := Option.some.inj (ok_inj hr); exact hroom hne)
+      obtain ⟨resets, counts, -⟩ := TcpLayerTopRowsInvPlusHost.resets_first_spec laws s hcnt row
+        { network := net, local_port := lp, remote_port := rp } 0
+      have size := Slice.len_val ((owedLaw laws).view s.owed)
+      obtain ⟨room, left, roomVal⟩ := Library.sub_ok (Slice.len ((owedLaw laws).view s.owed)) s.owed_len (size ▸ hlen)
+      simp only [hzero, hport, ↓reduceIte, counts, (owedLaw laws).as_ref, left, bind_ok]
+      by_cases full : resets > room
+      · rw [ite_eq_left full]; exact ⟨_, rfl⟩
+      rw [ite_eq_right full]
+      obtain ⟨s_fl, hfl⟩ := TcpLayerTopRowsInvPlusHost.flush_resets_first_returns laws hstart hcap_ok hcnt counts (by
+        have : ¬ room.val < resets.val := full
+        omega)
       rw [hfl, bind_ok]
       obtain ⟨g, hg, -⟩ := TcpLayerTopHandshakeOpen.next_generation_spec (g := s_fl.generation)
-        (by rw [TcpLayerGeneration.flush_row_reset_generation hfl]; exact hgen)
+        (by rw [(TcpLayerTier1.resetsTaken_of_flush_first laws hfl).generation]; exact hgen)
       rw [hg, bind_ok]
       obtain ⟨o3, back3, -, hmut3⟩ := laws.rows.1 s_fl.rows row
       rw [hmut3, bind_ok]

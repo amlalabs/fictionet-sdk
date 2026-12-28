@@ -21,15 +21,16 @@ namespace StackGlue.Poll
 
 /-- What SEND reads of a connection: its buffer, its name, its state and the first
 octet not acknowledged. The calls that leave a room alone leave all of it alone, and the
-reset the connection owes. -/
-structure TcpConnSendKept {B G : Type} (before after : conn.Conn B G) : Prop where
+reset the connection owes, but for an active OPEN of another row that is taken (`dialed`):
+before its SYN leave the resets between the same two sockets. -/
+structure TcpConnSendKept {B G : Type} (before after : conn.Conn B G) (dialed : Bool := false) : Prop where
   buffer : after.send_buffer = before.send_buffer
   generation : after.generation = before.generation
   orphaned : after.orphaned = before.orphaned
   state : after.incarnation.state = before.incarnation.state
   fin : after.incarnation.send.fin = before.incarnation.send.fin
   una : after.incarnation.send.una = before.incarnation.send.una
-  reset : after.reset = before.reset
+  reset : dialed = false → after.reset = before.reset
 
 /-- One room given by `send_room`: the handle, the row, the connection, the poll count,
 where the run starts in the buffer's storage, and the octets the caller left in it. The

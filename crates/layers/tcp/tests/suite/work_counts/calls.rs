@@ -12,6 +12,7 @@ use fictionet_core::Address;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName};
 
 use super::counting::{Host, Sizes, Tally, arenas, check, counted, host};
+use super::prepare::row_reset;
 use crate::common::{A, A_TO_B, B, B_TO_A, Opens, made, pull, row_send};
 use crate::{Bound, Ends, Syns, Tcp, layout};
 
@@ -22,7 +23,7 @@ const fn new_bound(n: usize) -> usize {
 
 /// `hostCallBound`.
 const fn host_call_bound(n: usize, o: usize) -> usize {
-    3 * n + 3 * o + 350
+    19 * n + 4 * o + 350
 }
 
 /// `writeSendAtBound`.
@@ -85,8 +86,8 @@ fn open_active() -> TcpHostCall {
     }
 }
 
-/// A host of `sizes` whose owed ring is full (the scan for a reset owed to
-/// the ends walks every place) and whose every row the scan for a
+/// A host of `sizes` whose owed ring is full (the scan for a SYN,ACK owed
+/// to the ends walks every place) and whose every row the scan for a
 /// conflicting connection reads.
 fn scanning_host(sizes: Sizes, tally: &Tally) -> Host {
     let mut h = host(sizes, 1, tally);
@@ -168,6 +169,24 @@ fn an_active_open_scans_the_rows_and_the_owed_ring() {
         run(SMALL, 1500),
         run(LARGE, 1500),
     );
+}
+
+/// Every row owes a reset for the ends, and the owed ring has a place for each.
+#[test]
+fn an_active_open_moves_every_reset_of_its_ends_to_the_owed_ring() {
+    let tally = Tally::default();
+    let run = |sizes: Sizes| {
+        let (n, o) = n_o(sizes);
+        let mut h = host(sizes, 1, &tally);
+        for row in h.rows.0.iter_mut().flatten() {
+            row.reset = row_reset(ends());
+        }
+        let (c, a) = counted(&tally, || h.host_call(1, open_active()));
+        let _ = named(a);
+        assert_eq!(h.owed_len, n);
+        (c, host_call_bound(n, o))
+    };
+    check("host_call (OpenActive, resets)", run(SMALL), run(LARGE));
 }
 
 #[test]

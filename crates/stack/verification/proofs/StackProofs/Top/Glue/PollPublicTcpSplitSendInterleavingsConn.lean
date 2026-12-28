@@ -27,18 +27,18 @@ def tcpSendView (row : conn.Conn B E) : ring.Ring B × U64 × Bool × conn.State
   (row.send_buffer, row.generation, row.orphaned, row.incarnation.state, row.incarnation.send.fin,
     row.incarnation.send.una, row.reset)
 
-theorem TcpConnSendKept.of_view {before after : conn.Conn B E} (same : tcpSendView after = tcpSendView before) :
-    TcpConnSendKept before after := by
+theorem TcpConnSendKept.of_view {before after : conn.Conn B E} {dialed : Bool}
+    (same : tcpSendView after = tcpSendView before) : TcpConnSendKept before after dialed := by
   simp only [tcpSendView, Prod.mk.injEq] at same
-  exact ⟨same.1, same.2.1, same.2.2.1, same.2.2.2.1, same.2.2.2.2.1, same.2.2.2.2.2.1, same.2.2.2.2.2.2⟩
+  exact ⟨same.1, same.2.1, same.2.2.1, same.2.2.2.1, same.2.2.2.2.1, same.2.2.2.2.2.1, fun _ => same.2.2.2.2.2.2⟩
 
-theorem TcpConnSendKept.refl (row : conn.Conn B E) : TcpConnSendKept row row := .of_view rfl
+theorem TcpConnSendKept.refl (row : conn.Conn B E) {dialed : Bool} : TcpConnSendKept row row dialed := .of_view rfl
 
-theorem TcpConnSendKept.trans {a b c : conn.Conn B E} (first : TcpConnSendKept a b)
-    (second : TcpConnSendKept b c) : TcpConnSendKept a c :=
+theorem TcpConnSendKept.trans {a b c : conn.Conn B E} {dialed : Bool} (first : TcpConnSendKept a b dialed)
+    (second : TcpConnSendKept b c dialed) : TcpConnSendKept a c dialed :=
   ⟨second.buffer.trans first.buffer, second.generation.trans first.generation,
     second.orphaned.trans first.orphaned, second.state.trans first.state, second.fin.trans first.fin,
-    second.una.trans first.una, second.reset.trans first.reset⟩
+    second.una.trans first.una, fun none_ => (second.reset none_).trans (first.reset none_)⟩
 
 theorem refresh_cold_mask_keeps_send {row out : conn.Conn B E}
     (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok out) : tcpSendView out = tcpSendView row := by

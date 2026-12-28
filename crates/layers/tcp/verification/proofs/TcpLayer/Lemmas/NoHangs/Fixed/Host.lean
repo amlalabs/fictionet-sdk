@@ -120,7 +120,7 @@ theorem host_open_active_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw
   simp only [TcpEffect.open_active_on_device_eq] at h
   host_walk_with
     (have hb := Library.bind_ok_inv h; obtain ⟨_, hb, h⟩ := hb
-     have hq := flush_row_reset_kept laws hb hq)
+     have hq := flush_resets_first_kept laws hb hq)
 
 theorem host_open_passive_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {row : Usize} {port : U16} {bound : fictionet_interface_streams.tcp.TcpBound}

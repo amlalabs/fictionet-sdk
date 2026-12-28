@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsConn
 import TcpLayer.Top.Calls.FailedV6
+import TcpLayer.Top.Join.OpenOthers
 import TcpLayer.Top.Join.ResolutionHost.Calls
 import TcpLayer.Lemmas.Walk
 import TcpLayer.Effect.Tcp.PullReport
@@ -7,7 +8,6 @@ import TcpLayer.Effect.Tcp.LayerUnblocked
 import CoreProofs.Lemmas.Loop.Admissible
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostOpenPassive
-import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.FlushRowReset
 import TcpLayer.Effect.Tcp.OweWithTs
 
@@ -27,35 +27,52 @@ variable {M B E C O : Type} {mem : memory.Memory M B E C O}
 local notation "Host" => Tcp M B E C O
 local notation "RowsOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-/-- The row at `slot`, if there is one, is the same connection to SEND after the call. -/
-def TcpRowSendKept (mem : memory.Memory M B E C O) (slot : Usize) (before after : Tcp M B E C O) : Prop :=
+/-- The row at `slot`, if there is one, is the same connection to SEND after the call. `dialed`: an active OPEN of
+another row was taken. -/
+def TcpRowSendKept (mem : memory.Memory M B E C O) (slot : Usize) (before after : Tcp M B E C O)
+    (dialed : Bool := false) : Prop :=
   ∀ row, (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst).row before.rows slot = ok (some row) →
     ∃ row', (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst).row after.rows slot = ok (some row') ∧
-      TcpConnSendKept row row'
+      TcpConnSendKept row row' dialed
+
+variable {dialed : Bool}
 
 theorem TcpRowSendKept.of_rows {slot : Usize} {before after : Host} (same : after.rows = before.rows) :
-    TcpRowSendKept mem slot before after :=
+    TcpRowSendKept mem slot before after dialed :=
   fun row read => ⟨row, same ▸ read, .refl row⟩
 
-theorem TcpRowSendKept.refl (slot : Usize) (host : Host) : TcpRowSendKept mem slot host host := .of_rows rfl
+theorem TcpRowSendKept.refl (slot : Usize) (host : Host) : TcpRowSendKept mem slot host host dialed := .of_rows rfl
 
-theorem TcpRowSendKept.trans {slot : Usize} {a b c : Host} (first : TcpRowSendKept mem slot a b)
-    (second : TcpRowSendKept mem slot b c) : TcpRowSendKept mem slot a c := by
+theorem TcpRowSendKept.trans {slot : Usize} {a b c : Host} (first : TcpRowSendKept mem slot a b dialed)
+    (second : TcpRowSendKept mem slot b c dialed) : TcpRowSendKept mem slot a c dialed := by
   intro row read
   obtain ⟨_, read, one⟩ := first row read
   obtain ⟨_, read, two⟩ := second _ read
   exact ⟨_, read, one.trans two⟩
 
+theorem TcpRowSendKept.any {slot : Usize} {a b : Host} (kept : TcpRowSendKept mem slot a b) :
+    TcpRowSendKept mem slot a b dialed := fun row read =>
+  (kept row read).imp fun _ ⟨now, same⟩ => ⟨now, { same with reset := fun _ => same.reset rfl }⟩
+
+/-- Taking resets leaves the rows as they are to SEND. -/
+theorem TcpRowSendKept.of_taken {slot : Usize} {before after : Host}
+    (taken : TcpLayerTier1.ResetsTaken mem before after) : TcpRowSendKept mem slot before after true := by
+  intro row read
+  rcases taken.row slot with same | ⟨_, prior, now⟩
+  · exact ⟨row, same.trans read, .refl row⟩
+  · cases Library.ok_inj (prior.symm.trans read)
+    exact ⟨_, now, rfl, rfl, rfl, rfl, rfl, rfl, nofun⟩
+
 theorem TcpRowSendKept.of_vacant (laws : TcpStorageLaws mem) {slot at_ : Usize} {before after : Host}
     {back : Option (conn.Conn B E) → C} (select : (RowsOps).row_mut before.rows at_ = ok (none, back))
-    (written : after.rows = back none) : TcpRowSendKept mem slot before after :=
+    (written : after.rows = back none) : TcpRowSendKept mem slot before after dialed :=
   .of_rows (written.trans (laws.rows.2.2.2 _ _ _ select))
 
 /-- The write-back of one row. On another row nothing is asked of what was written. -/
 theorem TcpRowSendKept.of_write (laws : TcpStorageLaws mem) {slot at_ : Usize} {before after : Host}
     {old new : conn.Conn B E} {back : Option (conn.Conn B E) → C}
     (select : (RowsOps).row_mut before.rows at_ = ok (some old, back)) (written : after.rows = back (some new))
-    (view : slot = at_ → tcpSendView new = tcpSendView old) : TcpRowSendKept mem slot before after := by
+    (view : slot = at_ → tcpSendView new = tcpSendView old) : TcpRowSendKept mem slot before after dialed := by
   intro row read
   have others := (laws.rows.2.1 before.rows at_ old back select new).2 slot
   by_cases here : slot = at_
@@ -78,6 +95,16 @@ def tcpHostCallRow : fictionet_interface_streams.tcp.TcpHostCall → Usize
   | .Abort named => named.row
   | .Status named => named.row
   | .Set named _ => named.row
+
+/-- Whether a call is an active OPEN. -/
+def tcpHostCallDials : fictionet_interface_streams.tcp.TcpHostCall → Bool
+  | .OpenActive .. => true
+  | _ => false
+
+/-- Whether an OPEN was taken. -/
+def tcpHostNamed : fictionet_interface_streams.tcp.TcpHostAnswer → Bool
+  | .Named _ => true
+  | _ => false
 
 /-- The last write-back of a run. -/
 local macro "wrote " laws:ident view:term : tactic =>
@@ -119,19 +146,11 @@ theorem tcpHostOpenPassive_other (laws : TcpStorageLaws mem) {slot at_ : Usize} 
 theorem tcpHostOpenActive_other (laws : TcpStorageLaws mem) {slot at_ : Usize} {host next : Host} {now : U64}
     {la ra : addresses.Address} {lp rp : U16} {mtu : U32} {answer} (other : slot ≠ at_)
     (run : Tcp.host_open_active mem host now at_ (la, lp) (ra, rp) mtu = ok (answer, next)) :
-    TcpRowSendKept mem slot host next := by
-  rw [TcpEffect.Tcp.host_open_active_eq] at run
-  repeat' (first
-    | (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run; exact .refl _ _)
-    | (read_bind run)
-    | (simp only [uncurry_apply_pair] at run)
-    | (split at run))
-  all_goals
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    first
-    | exact (tcpFlushRowReset_other laws other (by assumption)).trans (.of_vacant laws (by assumption) rfl)
-    | exact (tcpFlushRowReset_other laws other (by assumption)).trans
-        (.of_write laws (by assumption) rfl (fun here => (other here).elim))
+    TcpRowSendKept mem slot host next (tcpHostNamed answer) := by
+  rcases TcpTop.open_active_rows laws run with
+    ⟨⟨_, rfl⟩, same⟩ | ⟨⟨_, rfl⟩, _, _, _, _, _, _, _, -, -, taken, select, -, written⟩
+  · exact .of_rows same
+  · exact (TcpRowSendKept.of_taken taken).trans (.of_write laws select written fun here => (other here).elim)
 
 theorem tcpNamedMut_kept (laws : TcpStorageLaws mem) {slot : Usize} {host : Host}
     {named : fictionet_interface_streams.tcp.TcpName} {held : Option (conn.Conn B E)}
@@ -147,10 +166,11 @@ theorem tcpNamedMut_kept (laws : TcpStorageLaws mem) {slot : Usize} {host : Host
     | none => exact .of_write laws select rfl (fun _ => rfl)
     | some row' => exact .of_write laws select rfl (fun here => view here _ _ rfl rfl)
 
-/-- A call of the application leaves every other row as it was. -/
+/-- A call of the application leaves every other row as it was, but for the resets that an active OPEN takes. -/
 theorem tcpHostCall_other (laws : TcpStorageLaws mem) {slot : Usize} {host next : Host} {now : U64}
     {call : fictionet_interface_streams.tcp.TcpHostCall} {answer} (other : slot ≠ tcpHostCallRow call)
-    (run : Tcp.host_call mem host now call = ok (answer, next)) : TcpRowSendKept mem slot host next := by
+    (run : Tcp.host_call mem host now call = ok (answer, next)) :
+    TcpRowSendKept mem slot host next (tcpHostCallDials call && tcpHostNamed answer) := by
   rw [TcpEffect.Tcp.host_call_eq] at run
   obtain ⟨⟨_, stepped⟩, clock, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run

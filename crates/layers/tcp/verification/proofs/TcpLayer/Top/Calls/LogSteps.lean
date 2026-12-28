@@ -49,7 +49,7 @@ theorem callSteps_onlyAborts (q : HostQ) (t : Nat) (x : HostA) : OnlyAborts (cal
   cases c with
   | OpenActive at_ la lp ra rp =>
     change OnlyAborts (openActiveSteps mem s at_ la lp ra rp data t x)
-    unfold openActiveSteps; only_aborts; exact .reset _
+    unfold openActiveSteps; only_aborts; exact .resetsFirst _ _
   | OpenPassive at_ port bound =>
     change OnlyAborts (openPassiveSteps mem s at_ port bound data t x)
     unfold openPassiveSteps; only_aborts; exact .reset _
@@ -85,7 +85,8 @@ the answer. The log before the call is not read. An answer that is none to the q
 
 A call the host refuses by itself (the name has no connection) is one `hostRefused`. Else:
 - OPEN: `flushAbort` if the row still owes the reset of its last connection, then the first entry of the
-  new connection.
+  new connection. An active OPEN has a `flushAbort` too for each other row that owes a reset between the same two
+  sockets.
 - SEND, RECEIVE, STATUS, SET: the call as one entry of the record, or the call and why the connection
   refused it. A setting of this host alone is a `localSetting`.
 - CLOSE: the call; in LISTEN and SYN-SENT the end of the connection too, and the report of lost octets.

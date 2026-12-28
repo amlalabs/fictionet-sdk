@@ -786,9 +786,13 @@ public import FictionetLayerTcp.Groups.Tcp_earliest_near_max_loop
 public import FictionetLayerTcp.Groups.Tcp_earliest_deferred_loop0
 public import FictionetLayerTcp.Groups.Tcp_earliest_loop
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
-public import FictionetLayerTcp.Groups.Tcp_owed_matches_ends_loop
+public import FictionetLayerTcp.Groups.Tcp_cookie_waits_loop
+public import FictionetLayerTcp.Groups.Tcp_ends_in_use
 public import FictionetLayerTcp.Groups.Tcp_row_reusable
 public import FictionetLayerTcp.Groups.Tcp_flush_row_reset
+public import FictionetLayerTcp.Groups.Tcp_reset_first
+public import FictionetLayerTcp.Groups.Tcp_resets_first_loop
+public import FictionetLayerTcp.Groups.Tcp_flush_resets_first_loop
 public import FictionetLayerTcp.Groups.Tcp_held_text_waits_loop
 public import FictionetLayerTcp.Groups.Tcp_host_set
 public import FictionetLayerTcp.Groups.listening_network

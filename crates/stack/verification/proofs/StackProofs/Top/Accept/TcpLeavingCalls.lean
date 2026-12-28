@@ -49,21 +49,38 @@ theorem _root_.StackGlue.Poll.TcpLeavingKept.of_marks (on : one.touched = true �
     TcpLeavingKept tcp one :=
   ⟨fun off => (nomatch on.1.symm.trans off), fun off => (nomatch on.2.symm.trans off)⟩
 
-/-- A call on the socket of `handle`. -/
+/-- A call on the socket of `handle`. An active OPEN that is taken (`dialed`) may take the reset of a row that leaves, and
+marks the table. -/
 theorem _root_.StackGlue.Poll.TcpLeavingKept.call (kept : TcpLeavingKept tcp one) (seated : TcpSeated tcp one)
     (counted : TcpEntriesCounted tcp one) (minted : handle.tag ≠ 0#u64)
     (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    (same : TcpCallKept tcp handle one two) (marks : MarksKept one two)
+    (same : TcpCallKept tcp handle one two) (marks : MarksKept one two) {dialed : Bool}
     (frame : ∀ slot, (∀ at_, sockets.tcp.TcpSockets.row_of tcp one handle = ok (.Ok at_) → slot ≠ at_) →
-      TcpSlotFrame tcp slot one two) : TcpLeavingKept tcp two :=
+      TcpSlotFrame tcp slot one two dialed)
+    (marked : dialed = true → two.touched = true := by nofun) : TcpLeavingKept tcp two :=
   kept.step (fun _ => leaving_of_meta tcpEntries same.kept.entries) marks.2.2 marks.2.1
-    fun _ i row leaves slot over => by
+    fun off i row leaves slot over => by
+    have quiet : dialed = false := Bool.eq_false_of_not_eq_true fun on => nomatch off.symm.trans (marked on)
     obtain ⟨es, e, read, here, -⟩ := leaving_entry.mp leaves
     obtain ⟨old, held⟩ := seated es read i e here
     obtain ⟨_, now, reads⟩ := (frame i (leaving_apart counted minted leaves)).row old held.choose_spec.2.2
     obtain rfl := Option.some.inj (Library.ok_inj (now.symm.trans slot.choose_spec.2.2))
-    exact ⟨old, held, reads.state.symm.trans over.1, reads.reset.symm.trans over.2⟩
+    exact ⟨old, held, reads.state.symm.trans over.1, (reads.reset quiet).symm.trans over.2⟩
+
+theorem connect_touched {R MB : Usize} {i i' : iface.InterfaceOf R MB} {remote endpoint}
+    (run : sockets.tcp_calls.TcpSockets.connect tcp one handle i remote endpoint = ok (.Ok (), two, i')) :
+    two.touched = true := by
+  generalize said : core.result.Result.Ok () = answer at run
+  cases StackEffect.tcpSockets_connect_ran run with
+  | stale | busy | ends => cases said
+  | @asked _ _ _ _ _ _ _ _ opened _ _ _ _ _ _ _ _ _ _ _ ended =>
+    cases opened with
+    | Err _ => cases said.trans ended.1
+    | Ok _ =>
+      obtain ⟨_, _, _, -, -, given⟩ := StackEffect.tcpSockets_finish_open_ran ended.2
+      exact Bool.eq_true_of_not_eq_false fun off =>
+        nomatch ((give_changed_leaves (.refl _)).of_run given).marks.2.1 off
 
 theorem remove_marks (run : sockets.tcp.TcpSockets.remove tcp one slot = ok two) :
     two.touched = true ∧ two.pending = true := by
@@ -187,8 +204,12 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
           tcpSockets_listen_other laws entries other listen
     | listen _ minted _ _ _ ran =>
       exact on minted (tcp_listen_kept entries ran) fun _ other => tcpSockets_listen_other laws entries other ran
-    | connect _ minted _ _ _ _ _ ran =>
-      exact on minted (tcp_connect_kept entries ran) fun _ other => tcpSockets_connect_other laws entries other ran
+    | connect _ minted _ _ answer _ _ ran =>
+      refine kept.call table.seated table.ready.entries minted entries (tcp_connect_kept entries ran) marks
+        (fun _ other => tcpSockets_connect_other laws entries other ran) fun on => ?_
+      cases answer with
+      | Ok _ => exact connect_touched ran
+      | Err _ => cases on
     | setTcpOptions _ minted _ _ _ ran =>
       exact on minted (tcp_set_options_kept entries ran) fun slot _ =>
         tcpSockets_set_options_frame laws entries slot ran

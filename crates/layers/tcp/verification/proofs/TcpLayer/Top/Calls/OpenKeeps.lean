@@ -26,10 +26,11 @@ structure OpenKeeps (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf
   rows : RowsRel mem (fun _ old row => ∃ reports, row = { old with reports }) before after
   generation : after.generation = before.generation
   owed : after.owed = before.owed
+  owed_start : after.owed_start = before.owed_start
   owed_len : after.owed_len = before.owed_len
 
 theorem OpenKeeps.of_clock (s : Tcp M Bf Rn Rw Ow) (clock : U64) : OpenKeeps mem s { s with clock } :=
-  ⟨.of_rows (fun _ row => ⟨row.reports, rfl⟩) rfl, rfl, rfl, rfl⟩
+  ⟨.of_rows (fun _ row => ⟨row.reports, rfl⟩) rfl, rfl, rfl, rfl, rfl⟩
 
 theorem OpenKeeps.refl (s : Tcp M Bf Rn Rw Ow) : OpenKeeps mem s s := .of_clock s s.clock
 
@@ -38,6 +39,7 @@ theorem OpenKeeps.trans {a b c : Tcp M Bf Rn Rw Ow} (first : OpenKeeps mem a b) 
   rows := first.rows.comp second.rows fun _ _ _ _ ⟨_, one⟩ ⟨reports, two⟩ => ⟨reports, by rw [two, one]⟩
   generation := second.generation.trans first.generation
   owed := second.owed.trans first.owed
+  owed_start := second.owed_start.trans first.owed_start
   owed_len := second.owed_len.trans first.owed_len
 
 /-- A pull with no report owed changes the clock alone; else it steps the clock and walks the rows. -/
@@ -63,7 +65,7 @@ theorem OpenKeeps.of_pull (laws : TcpStorageLaws mem) {now : U64} {up}
     (run : (tcpTakes mem).pull s now = ok (up, next)) : OpenKeeps mem s next := by
   have rows := RowsRel.of_pull laws run
   obtain ⟨_, counted⟩ := counted
-  rcases pull_ran laws counted run with ⟨-, _, rfl⟩ | ⟨_, _, _, rfl, -⟩ <;> exact ⟨rows, rfl, rfl, rfl⟩
+  rcases pull_ran laws counted run with ⟨-, _, rfl⟩ | ⟨_, _, _, rfl, -⟩ <;> exact ⟨rows, rfl, rfl, rfl, rfl⟩
 
 /-- A refused OPEN steps the clock of the host alone. -/
 theorem open_refused_clock (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64}

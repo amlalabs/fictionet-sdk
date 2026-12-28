@@ -41,6 +41,8 @@ import TcpWork.Loops.TcpChooseLenLoop1
 import TcpWork.Loops.TcpChooseRowsColdLoop
 import TcpWork.Loops.TcpClearDeferredLoop
 import TcpWork.Loops.TcpConnectConflictsLoop
+import TcpWork.Loops.TcpFlushResetsFirstLoop
+import TcpWork.Loops.TcpResetsFirstLoop
 import TcpWork.Loops.TcpConnectionLoop
 import TcpWork.Loops.TcpEarliestDeferredLoop
 import TcpWork.Loops.TcpEarliestLoop
@@ -48,7 +50,7 @@ import TcpWork.Loops.TcpEarliestNearMaxLoop
 import TcpWork.Loops.TcpFileLoop
 import TcpWork.Loops.TcpFindForWithLoop
 import TcpWork.Loops.TcpFindInFlowsLoop
-import TcpWork.Loops.TcpOwedMatchesEndsLoop
+import TcpWork.Loops.TcpCookieWaitsLoop
 import TcpWork.Loops.TcpPersistentListenerSlotLoop
 import TcpWork.Loops.TcpPullReportLoop
 import TcpWork.Runs.Add
@@ -112,11 +114,14 @@ import TcpWork.Calls.StreamCopyPrefix
 import TcpWork.Calls.StreamTcpReadRecvAt
 import TcpWork.Calls.StreamTcpWriteSendAt
 import TcpWork.Calls.TcpConnectConflicts
+import TcpWork.Calls.TcpEndsInUse
+import TcpWork.Calls.TcpFlushResetsFirst
+import TcpWork.Calls.TcpResetsFirst
 import TcpWork.Calls.TcpHostCall
 import TcpWork.Calls.TcpHostOpenActive
 import TcpWork.Calls.TcpHostSet
 import TcpWork.Calls.TcpNew
-import TcpWork.Calls.TcpOwedMatchesEnds
+import TcpWork.Calls.TcpCookieWaits
 import TcpWork.Calls.TsOffset
 import TcpWork.Calls.UserConnOpenActive
 import TcpWork.Calls.UserConnOpenActiveOnDevice

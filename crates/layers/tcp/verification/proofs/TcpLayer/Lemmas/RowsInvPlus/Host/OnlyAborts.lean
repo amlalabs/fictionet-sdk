@@ -101,6 +101,9 @@ theorem OnlyAborts.receive (nm : TcpName) (q : HostQ) (x : HostA) : OnlyAborts (
 
 theorem OnlyAborts.reset (at_ : Usize) : OnlyAborts (resetSteps mem s at_ t) := by unfold resetSteps; only_aborts
 
+theorem OnlyAborts.resetsFirst (at_ : Usize) (ends : conn.Ends) : OnlyAborts (resetsFirstSteps mem s at_ ends t) :=
+  fun _ there => by obtain ⟨_, rfl⟩ := flushAbort_of_mem_resetsFirst there; rfl
+
 theorem OnlyAborts.closedAtOnce (nm : TcpName) (row : conn.Conn Bf Rn) : OnlyAborts (closedAtOnce nm row t) := by
   unfold TcpLayerTopRowsInvPlus.closedAtOnce; only_aborts
 

@@ -80,7 +80,7 @@ theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLa
     TcpRoomStands p.tcp p.storage.tcpLayer loan after.sockets.tcp ∨ TcpRoomOver p.tcp loan after.sockets.tcp := by
   have laws := p.storage.tcpLayer
   have entries := p.storage.tcpEntries
-  have keep (frame : TcpSlotFrame p.tcp loan.slot before.sockets.tcp after.sockets.tcp) :
+  have keep {dialed : Bool} (frame : TcpSlotFrame p.tcp loan.slot before.sockets.tcp after.sockets.tcp dialed) :
       TcpRoomStands p.tcp p.storage.tcpLayer loan after.sockets.tcp ∨ TcpRoomOver p.tcp loan after.sockets.tcp :=
     .inl (stands.of_frame frame)
   have still (same : after.sockets.tcp = before.sockets.tcp) :

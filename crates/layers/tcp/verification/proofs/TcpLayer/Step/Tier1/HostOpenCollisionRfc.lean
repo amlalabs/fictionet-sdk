@@ -242,7 +242,8 @@ theorem host_open_collision_rfc
       simp only
       rw [hat, bind_ok]
       simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
-      rw [hcc, bind_ok]
+      rw [show Tcp.ends_in_use mem s atIdx _ = ok true by rw [Tcp.ends_in_use, hcc, bind_ok, ite_eq_left rfl],
+        bind_ok]
       simp
     exact ⟨hcc, hconn, rfl⟩
 

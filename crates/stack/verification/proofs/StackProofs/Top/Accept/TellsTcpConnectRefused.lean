@@ -5,7 +5,7 @@ import StackProofs.Top.Accept.TcpRefusedOpen
 /-! # `Tells` for `connect` whose active OPEN the host refused
 
 It says `InvalidState` (`tcp_connect_refused`), and the reason is on record (RFC 9293 3.10.1): every port `connect` could
-open from is in use to that remote, or no name is left, or a reset has not gone. -/
+open from is in use to that remote, or no name is left, or the resets that leave before its SYN have no place. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -17,20 +17,21 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {s : Settings} {handle : sockets.TcpHandle}
 
-/-- The ends another row is connected between are taken. -/
-theorem endsTaken_of_elsewhere {r : Records} {set : p.TcpTable} {place : Usize} {source : addresses.Address}
+/-- The two sockets of ends in use have a connection between them, or a SYN,ACK with a cookie waits between them. -/
+theorem taken_of_endsInUse {r : Records} {set : p.TcpTable} {place : Usize} {source : addresses.Address}
     {remote : sockets.Endpoint} {port : U16} {net : fictionet_proto_tcp.segment.Network}
     (rel : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey s.cookieKey s.mtu
       (tcpAtMtu set.host s.mtu) r.tcpLog r.tcpEvents)
     (one : fictionet_layer_tcp.network_of source remote.address = ok (some net))
-    (taken : TcpLayerAnswers.TakenElsewhere p.tcp.fictionet_layer_tcpmemoryMemoryInst set.host place
-      ⟨net, port, remote.port⟩) : EndsTaken codeOffsets s r remote port := by
-  obtain ⟨nm, live⟩ := TcpTop.taken_live rel one taken
-  refine ⟨nm, connectionNow_of_log (live.mono fun _ _ ⟨live, unaborted, here, there⟩ => ⟨live, unaborted, ?_⟩)⟩
-  dsimp only
-  rw [here, there]
-  refine ⟨UInt16.toNat_ofNat_of_lt port.hBounds, UInt16.toNat_ofNat_of_lt remote.port.hBounds, ?_⟩
-  cases remote.address <;> exact ⟨rfl, rfl⟩
+    (used : TcpTop.EndsInUse p.storage.tcpLayer set.host place ⟨net, port, remote.port⟩) :
+    EndsTaken codeOffsets s r remote port ∨ CookieWaits r remote port := by
+  rcases used with taken | queued
+  · obtain ⟨nm, live⟩ := TcpTop.taken_live rel one taken
+    exact .inl ⟨nm, connectionNow_of_log (live.mono fun _ _ ⟨live, unaborted, here, there⟩ =>
+      ⟨live, unaborted, pairTo_of_sockets here there⟩)⟩
+  · obtain ⟨st, state, r, inside, syn, pair⟩ :=
+      TcpTop.CookieQueued.on_record (s := tcpAtMtu set.host s.mtu) queued rel
+    exact .inr ⟨st, state, r, inside, syn, pair ▸ pairTo_of_ends one⟩
 
 theorem tellsCall_connect_refused {minted : handle.tag ≠ 0#u64} {remote : sockets.Endpoint}
     {from_ : sockets.ListenEndpoint} {next : p.TcpTable} {cx : p.Iface} {place : Usize}
@@ -58,12 +59,13 @@ theorem tellsCall_connect_refused {minted : handle.tag ≠ 0#u64} {remote : sock
   obtain ⟨rfl, drew, cause⟩ := tcp_connect_refused (nm := ⟨place, held.generation⟩)
     (stands.reached.lower.deviceMtu.trans stands.holds.mtu.symm) rel₀ row ⟨rfl, held, seat, rfl, owned, rfl⟩ read opens
     chosen ran
-  rcases cause with ⟨_, one, taken⟩ | last | owes
-  · exact .ends fun port asked => endsTaken_of_elsewhere rel one (taken port (by simpa [drew] using asked))
+  simp only [drew, decide_eq_true_eq] at cause
+  rcases cause with last | ⟨_, one, used | ⟨port, asked, stuck⟩⟩
   · exact .names ((stands.counted.used stands.reached stands.records last).and _)
-  · exact .reset (TcpTop.OwesResets.on_record (s := tcpAtMtu next.host s.mtu) owes rel)
+  · exact .ends fun port asked => taken_of_endsInUse rel one (used port asked)
+  · exact .resets port asked (noRoomForResets_of_held rel owner one stuck)
 
-#print axioms endsTaken_of_elsewhere
+#print axioms taken_of_endsInUse
 #print axioms tellsCall_connect_refused
 
 end StackAccept

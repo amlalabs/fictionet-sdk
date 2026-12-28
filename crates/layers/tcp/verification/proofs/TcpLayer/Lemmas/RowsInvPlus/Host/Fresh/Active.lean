@@ -37,7 +37,7 @@ import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.RowReusable
 import TcpLayer.Effect.Tcp.ConnectConflicts
-import TcpLayer.Effect.Tcp.OwedMatchesEnds
+import TcpLayer.Effect.Tcp.CookieWaits
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.Records
 
@@ -294,114 +294,6 @@ theorem step_fresh_open_active_plus
   exact ⟨g, row', back, ev, hg, hmut, hoa,
     hev_eq.trans (by simp only [slotRecordId, hrow'_facts.2.2]; rfl), hev_eq ▸ hPlus', hOT⟩
 
-/-- Fresh active OPEN (`reset = None`) over `TcpTopInvPlus`. -/
-theorem call_open_active_fresh_plus
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (row : Usize)
-    (la : fictionet_core.addresses.Address) (lp : U16)
-    (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
-    (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
-    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (hnet : network_of la ra = ok (some net))
-    (hv6 : TcpEffect.V6Device net deviceMtu)
-    (hslot : SlotSome mem s row c)
-    (hcl : c.state = .Closed) (hrst : c.reset = conn.Reset.None)
-    (hgen : s.generation ≠ core.num.U64.MAX) (hrep0 : c.reports.pending = false)
-    (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
-    (href : user.Conn.open_active_refusal c { network := net, local_port := lp, remote_port := rp } = ok none)
-    (howed : Tcp.owed_matches_ends mem s { network := net, local_port := lp, remote_port := rp } = ok false) :
-    CallSteps mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data)
-      (openActiveSteps mem s row la lp ra rp data) := by
-  let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
-  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-  let t := r.clock l now
-  have ho : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c) := slotSome_row hslot
-  obtain ⟨breus, hreus, hreus_iff⟩ := TcpLayerTopHandshakeSpecs.row_reusable_spec laws s row
-  have hbreus : breus = true := hreus_iff.mpr ⟨c, ho, hgen, hrep0, fun imp => absurd hrst imp⟩
-  rw [hbreus] at hreus
-  obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by simpa [TcpEffect.Tcp.connect_conflicts_eq, s1] using hconf
-  have hreus1 : Tcp.row_reusable mem s1 row = ok true := by simpa [TcpEffect.Tcp.row_reusable_eq, s1] using hreus
-  have howed1 : Tcp.owed_matches_ends mem s1 ends = ok false := by simpa [TcpEffect.Tcp.owed_matches_ends_eq, s1] using howed
-  have hc_cl_eq : ({ c with incarnation.state := conn.State.Closed } : conn.Conn Bf Rn) = c := by
-    rw [← show c.incarnation.state = .Closed from hcl]
-  by_cases stopped : TcpEffect.deviceMss net deviceMtu = 0#u64 ∨ lp = 0#u16
-  · let te : fictionet_interface_streams.tcp.TcpError :=
-      if TcpEffect.deviceMss net deviceMtu = 0#u64 then .InsufficientResources else .ConnectionIllegal
-    let err : CallError :=
-      if TcpEffect.deviceMss net deviceMtu = 0#u64 then .insufficientResources else .connectionIllegal
-    have matched : tcpErrorMatches te err := by
-      by_cases zero : TcpEffect.deviceMss net deviceMtu = 0#u64 <;>
-        simp [te, err, zero, tcpErrorMatches]
-    have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
-        ok ((.Refused te, []), s1) :=
-      TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-        simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-        have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
-        have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows row = ok (some c) := ho
-        rw [hs1, H.clock_inv.device_mtu_eq]; simp only [TcpEffect.Tcp.host_open_active_eq]
-        rw [hnet, bind_ok]; dsimp only
-        rw [hends, hrow1, bind_ok]; dsimp only
-        simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
-        rw [hconf1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [show c.incarnation.state = .Closed from hcl]
-        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-        rw [hc_cl_eq, href, bind_ok]; dsimp only
-        rw [hreus1, bind_ok]; simp only [↓reduceIte]
-        rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-        by_cases zero : TcpEffect.deviceMss net deviceMtu = 0#u64
-        · simp only [te, zero, ↓reduceIte]
-        · have localZero := stopped.resolve_left zero
-          simp only [te, zero, localZero, ↓reduceIte])
-    exact callSteps_of_refused now eff (.OpenActive row la lp ra rp) data
-      te err H heff hcall
-      (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) matched
-  have hzero : TcpEffect.deviceMss net deviceMtu ≠ 0#u64 := fun zero => stopped (.inl zero)
-  have hport : lp ≠ 0#u16 := fun zero => stopped (.inr zero)
-  have hpos : 0 < (TcpEffect.deviceMss net deviceMtu).val := by
-    rcases Nat.eq_zero_or_pos (TcpEffect.deviceMss net deviceMtu).val with h0 | h0
-    · exact absurd (UScalar.eq_of_val_eq (by rw [h0]; rfl)) hzero
-    · exact h0
-  obtain ⟨s_fl, hfl, heq_fl, -⟩ := TcpLayerTopHandshakeConnSpecs.flush_row_reset_none_spec laws.rows s1 row
-    (Or.inr ⟨c, ho, hrst⟩)
-  have hkey_fl : s_fl.key = key := heq_fl.2.2.2.1.trans H.clock_inv.key_eq
-  obtain ⟨g, row', back, ev, hg, hmut, hoa, event, hPlus'', hforward⟩ :=
-    step_fresh_open_active_plus now eff row la lp ra rp net data c
-      H heff heq_fl hnet hv6 hslot hcl hrst hgen hrep0 hconf href hpos
-  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'), generation := g }
-  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
-      ok ((.Named { row := row, generation := g }, []), s'') :=
-    TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-      simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-      have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
-      have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows row = ok (some c) := ho
-      rw [hs1, H.clock_inv.device_mtu_eq]; simp only [TcpEffect.Tcp.host_open_active_eq]
-      rw [hnet, bind_ok]; dsimp only
-      rw [hends, hrow1, bind_ok]; dsimp only
-      simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
-      rw [hconf1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [show c.incarnation.state = .Closed from hcl]
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-      rw [hc_cl_eq, href, bind_ok]; dsimp only
-      rw [hreus1, bind_ok]; simp only [↓reduceIte]
-      rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-      simp only [hzero, hport, ↓reduceIte]
-      rw [hfl, bind_ok, hg, bind_ok, hmut, bind_ok]
-      simp only [uncurry_apply_pair]
-      rw [TcpEffect.open_active_on_device_eq, hoa, bind_ok]
-      simp only [bind_ok, uncurry_apply_pair]
-      rfl)
-  have hev_t : ev.time = some t := by rw [event]; rfl
-  have hAt : r.At t [ev] := fun e he' t' ht' => by
-    rw [List.mem_singleton] at he'; subst he'
-    change e.time = some t' at ht'; rw [hev_t] at ht'; exact (Option.some.inj ht').symm
-  exact .intro hcall (by simp only [openActiveSteps, resetSteps, rowAt_of_read ho, hrst, event]; rfl) hPlus'' hAt hforward
-
 end OpenCalls
-
-#print axioms call_open_active_fresh_plus
 
 end TcpLayerTopRowsInvPlusHost

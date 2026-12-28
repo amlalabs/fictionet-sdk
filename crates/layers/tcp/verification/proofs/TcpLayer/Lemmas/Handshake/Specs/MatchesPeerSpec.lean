@@ -14,6 +14,8 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Conn.MatchesName
 import TcpLayer.Effect.Tcp.AddressesOf
@@ -28,8 +30,8 @@ import TcpLayer.Effect.Tcp.TcpStateOf
 import TcpLayer.Effect.Tcp.TcpStatusOf
 import TcpLayer.Effect.Tcp.HostStatus
 import TcpLayer.Effect.Tcp.RowReusable
-import TcpLayer.Effect.Tcp.OwedMatchesEnds
-import TcpLayer.Effect.Tcp.OwedMatchesEndsLoop
+import TcpLayer.Effect.Tcp.CookieWaits
+import TcpLayer.Effect.Tcp.CookieWaitsLoop
 import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
@@ -53,7 +55,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 Thin per-function specifications for the host-level helpers used by
 `MeetsRfc` (`find_for`, `connection`, `connect_conflicts`,
-`owed_matches_ends`, `row_reusable`, `owe_with`,
+`cookie_waits`, `row_reusable`, `owe_with`,
 `host_status`), using named field projections only (`s.field`, `{ s with ... }`),
 plus reusable `TcpTopRel` / `OnTime` preservation for host-level events that
 leave `toHostLog` and `owedQueue` unchanged (`unmatchedPath`, `unmatchedIcmp`,
@@ -265,7 +267,7 @@ theorem matches_row_conn_spec {B E : Type} (row : conn.Conn B E) (ends : conn.En
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-! ## `Tcp.row_reusable`, `Tcp.owed_matches_ends`, `Tcp.owe_with`, `Tcp.host_status` -/
+/-! ## `Tcp.row_reusable`, `Tcp.cookie_waits`, `Tcp.owe_with`, `Tcp.host_status` -/
 
 theorem row_reusable_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) :
@@ -325,16 +327,18 @@ theorem row_reusable_spec {mem : memory.Memory M Bf Rn Rw Ow}
             simp only [true_iff]
             exact ⟨row, rfl, hok_gr.1, hok_gr.2, fun _ => hlt⟩⟩
 
-/-- One of the `count` places of `places` from the place `at_` on, around the end, owes a reset
+/-- One of the `count` places of `places` from the place `at_` on, around the end, owes a SYN,ACK
 to `ends`. -/
-def OwedFor (places : List Owed) (ends : conn.Ends) (at_ count : Nat) : Prop :=
-  ∃ k, k < count ∧ ∃ item, places[(at_ + k) % places.length]? = some item ∧ item.ends = ends
+def CookieFor (places : List Owed) (ends : conn.Ends) (at_ count : Nat) : Prop :=
+  ∃ k, k < count ∧ ∃ item, places[(at_ + k) % places.length]? = some item ∧
+    (Flags.ofNat item.flags.val).syn = true ∧ item.ends = ends
 
 /-- The first place, or one of the places from the next on. -/
-theorem owedFor_succ {places : List Owed} {ends : conn.Ends} {at_ next count : Nat} {first : Owed}
+theorem cookieFor_succ {places : List Owed} {ends : conn.Ends} {at_ next count : Nat} {first : Owed}
     (inside : at_ < places.length) (here : places[at_]? = some first)
     (step : next = (at_ + 1) % places.length) :
-    OwedFor places ends at_ (count + 1) ↔ first.ends = ends ∨ OwedFor places ends next count := by
+    CookieFor places ends at_ (count + 1) ↔
+      (Flags.ofNat first.flags.val).syn = true ∧ first.ends = ends ∨ CookieFor places ends next count := by
   have shift (k : Nat) : (next + k) % places.length = (at_ + (k + 1)) % places.length := by
     rw [step, Nat.mod_add_mod, Nat.add_assoc, Nat.add_comm 1 k]
   constructor
@@ -348,20 +352,20 @@ theorem owedFor_succ {places : List Owed} {ends : conn.Ends} {at_ next count : N
     · exact ⟨0, by omega, first, by rw [Nat.add_zero, Nat.mod_eq_of_lt inside]; exact here, same⟩
     · exact ⟨k + 1, by omega, item, by rw [← shift]; exact held, same⟩
 
-private theorem owed_matches_ends_loop_spec (ends : conn.Ends) (places : Slice Owed)
+private theorem cookie_waits_loop_spec (ends : conn.Ends) (places : Slice Owed)
     (size limit : Usize) (hsize : size.val = places.length) (hsize_ok : size.val ≤ Usize.max / 2)
     (hlim : limit.val ≤ size.val) (fuel : Nat) (at_ seen : Usize)
     (hfuel : limit.val - seen.val ≤ fuel) (hat : at_.val < size.val) :
-    ∃ b, Tcp.owed_matches_ends_loop ends places size at_ seen limit = ok b ∧
-      (b = true ↔ OwedFor places.val ends at_.val (limit.val - seen.val)) := by
+    ∃ b, Tcp.cookie_waits_loop ends places size at_ seen limit = ok b ∧
+      (b = true ↔ CookieFor places.val ends at_.val (limit.val - seen.val)) := by
   induction fuel generalizing at_ seen with
   | zero =>
-    rw [TcpEffect.Tcp.owed_matches_ends_loop_eq]
+    rw [TcpEffect.Tcp.cookie_waits_loop_eq]
     have hge : ¬ (seen < limit) := fun h => by have : seen.val < limit.val := h; omega
     exact ⟨false, by simp [hge], by
-      rw [show limit.val - seen.val = 0 by omega]; simp [OwedFor]⟩
+      rw [show limit.val - seen.val = 0 by omega]; simp [CookieFor]⟩
   | succ fuel ih =>
-    rw [TcpEffect.Tcp.owed_matches_ends_loop_eq]
+    rw [TcpEffect.Tcp.cookie_waits_loop_eq]
     by_cases hlt : seen < limit
     · simp only [hlt, ↓reduceIte]
       have hs_lt : seen.val < limit.val := hlt
@@ -372,8 +376,9 @@ private theorem owed_matches_ends_loop_spec (ends : conn.Ends) (places : Slice O
       have here : places.val[at_.val]? = some o := by
         rw [holds]; exact List.getElem?_eq_getElem inside
       rw [ho, bind_ok]
+      rw [show arrive.has o.flags arrive.SYN = ok (Flags.ofNat o.flags.val).syn from
+        TcpLayerHas.has_bit _ _ 1 (by simp [arrive.SYN_eq]), bind_ok]
       obtain ⟨b, hb, same⟩ := same_ends_spec o.ends ends
-      rw [hb, bind_ok]
       obtain ⟨n1, hn1, hn1v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize)
         (by rw [usize_max_eq]; simp; omega))
       have n1v : n1.val = at_.val + 1 := by simpa using hn1v
@@ -390,30 +395,27 @@ private theorem owed_matches_ends_loop_spec (ends : conn.Ends) (places : Slice O
       obtain ⟨s1, hs1, hs1v⟩ := ok_of_spec (UScalar.add_spec (x := seen) (y := 1#usize)
         (by rw [usize_max_eq]; simp; omega))
       have s1v : s1.val = seen.val + 1 := by simpa using hs1v
-      have split := owedFor_succ (ends := ends) (count := limit.val - s1.val) inside here step
+      have split := cookieFor_succ (ends := ends) (count := limit.val - s1.val) inside here step
       rw [show limit.val - s1.val + 1 = limit.val - seen.val by omega] at split
-      cases b with
-      | true => exact ⟨true, by simp, by simp only [true_iff]; exact split.mpr (.inl (same.mp rfl))⟩
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [ha1, bind_ok, hs1, bind_ok]
-        obtain ⟨b, run, found⟩ := ih a1 s1 (by omega) ha1_lt
-        refine ⟨b, run, found.trans (split.trans (or_iff_right ?_)).symm⟩
-        exact fun one => nomatch same.mpr one
+      obtain ⟨found, run, rest⟩ := ih a1 s1 (by omega) ha1_lt
+      rw [hb, bind_ok, ha1, bind_ok, hs1, bind_ok, run]
+      refine ⟨(Flags.ofNat o.flags.val).syn && b || found, ?_, ?_⟩
+      · cases (Flags.ofNat o.flags.val).syn <;> cases b <;> rfl
+      · rw [Bool.or_eq_true, Bool.and_eq_true, same, rest, split]
     · have hge : ¬ seen.val < limit.val := hlt
       exact ⟨false, by simp [hlt], by
-        rw [show limit.val - seen.val = 0 by omega]; simp [OwedFor]⟩
+        rw [show limit.val - seen.val = 0 by omega]; simp [CookieFor]⟩
 
-/-- `Tcp.owed_matches_ends` says whether a queued reset goes to `ends`. -/
-theorem owed_matches_ends_spec {mem : memory.Memory M Bf Rn Rw Ow}
+/-- `Tcp.cookie_waits` says whether a queued SYN,ACK goes to `ends`. -/
+theorem cookie_waits_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (start : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (count : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length) :
-    ∃ b, Tcp.owed_matches_ends mem s ends = ok b ∧
+    ∃ b, Tcp.cookie_waits mem s ends = ok b ∧
       (b = true ↔
-        OwedFor ((owedLaw laws).view s.owed).val ends s.owed_start.val s.owed_len.val) := by
-  simp only [TcpEffect.Tcp.owed_matches_ends_eq]
+        CookieFor ((owedLaw laws).view s.owed).val ends s.owed_start.val s.owed_len.val) := by
+  simp only [TcpEffect.Tcp.cookie_waits_eq]
   rw [(owedLaw laws).as_ref, bind_ok]
   have size := Slice.len_val ((owedLaw laws).view s.owed)
   have nonempty : Slice.len ((owedLaw laws).view s.owed) ≠ 0#usize := fun zero => by
@@ -431,7 +433,7 @@ theorem owed_matches_ends_spec {mem : memory.Memory M Bf Rn Rw Ow}
         (show (Slice.len ((owedLaw laws).view s.owed)).val = s.owed_len.val by omega)]
   simp only [nonempty, startLt, ↓reduceIte, bind_ok]
   rw [limit, bind_ok]
-  simpa using owed_matches_ends_loop_spec ends ((owedLaw laws).view s.owed) _ s.owed_len size
+  simpa using cookie_waits_loop_spec ends ((owedLaw laws).view s.owed) _ s.owed_len size
     (by rw [size]; exact hcap_ok) (by rw [size]; exact count) s.owed_len.val s.owed_start 0#usize
     (by simp) startLt
 

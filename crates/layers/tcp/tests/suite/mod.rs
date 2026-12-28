@@ -33,6 +33,7 @@ mod data_past_prediction_limit;
 mod deferred_reset_far_clock;
 mod deferred_reset_order;
 mod device_mss_clauses;
+mod dial_after_reset;
 mod due_close_syn_device_mtu;
 mod duplicate_ack_ends_round;
 mod early_recovery_ack;

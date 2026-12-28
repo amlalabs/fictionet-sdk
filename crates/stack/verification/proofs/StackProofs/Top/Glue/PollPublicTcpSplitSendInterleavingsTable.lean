@@ -47,10 +47,12 @@ structure TcpSlotMarks (tcp : sockets.TcpMemory TM TE B G C O) (slot : Usize) (b
   given : before.room_given = true → after.room_given = true
   touched : before.touched = true → after.touched = true
 
-/-- The marks and the row at `slot`. -/
-structure TcpSlotFrame (tcp : sockets.TcpMemory TM TE B G C O) (slot : Usize) (before after : TcpSocks) : Prop
-    extends TcpSlotMarks tcp slot before after where
-  row : TcpRowSendKept tcp.fictionet_layer_tcpmemoryMemoryInst slot before.host after.host
+/-- The marks and the row at `slot`. `dialed`: an active OPEN of another row was taken. -/
+structure TcpSlotFrame (tcp : sockets.TcpMemory TM TE B G C O) (slot : Usize) (before after : TcpSocks)
+    (dialed : Bool := false) : Prop extends TcpSlotMarks tcp slot before after where
+  row : TcpRowSendKept tcp.fictionet_layer_tcpmemoryMemoryInst slot before.host after.host dialed
+
+variable {dialed : Bool}
 
 theorem TcpEntryRoomKept.of_same {slot : Usize} {before after : TcpSocks} (same : after.entries = before.entries) :
     TcpEntryRoomKept tcp slot before after :=
@@ -71,16 +73,19 @@ theorem TcpSlotMarks.trans {slot : Usize} {a b c : TcpSocks} (first : TcpSlotMar
   ⟨first.entry.trans second.entry, second.epoch.trans first.epoch, fun was => second.given (first.given was),
     fun was => second.touched (first.touched was)⟩
 
-theorem TcpSlotFrame.refl (slot : Usize) (table : TcpSocks) : TcpSlotFrame tcp slot table table :=
+theorem TcpSlotFrame.refl (slot : Usize) (table : TcpSocks) : TcpSlotFrame tcp slot table table dialed :=
   ⟨.refl slot table, .refl slot table.host⟩
 
-theorem TcpSlotFrame.trans {slot : Usize} {a b c : TcpSocks} (first : TcpSlotFrame tcp slot a b)
-    (second : TcpSlotFrame tcp slot b c) : TcpSlotFrame tcp slot a c :=
+theorem TcpSlotFrame.trans {slot : Usize} {a b c : TcpSocks} (first : TcpSlotFrame tcp slot a b dialed)
+    (second : TcpSlotFrame tcp slot b c dialed) : TcpSlotFrame tcp slot a c dialed :=
   ⟨first.toTcpSlotMarks.trans second.toTcpSlotMarks, first.row.trans second.row⟩
+
+theorem TcpSlotFrame.any {slot : Usize} {a b : TcpSocks} (frame : TcpSlotFrame tcp slot a b) :
+    TcpSlotFrame tcp slot a b dialed := ⟨frame.toTcpSlotMarks, frame.row.any⟩
 
 /-- A room that stands stands after every call with the frame of its row. -/
 theorem TcpRoomStands.of_frame {laws : TcpStorageLaws TcpMem} {loan : TcpRoomLoan} {before after : TcpSocks}
-    (stands : TcpRoomStands tcp laws loan before) (frame : TcpSlotFrame tcp loan.slot before after) :
+    (stands : TcpRoomStands tcp laws loan before) (frame : TcpSlotFrame tcp loan.slot before after dialed) :
     TcpRoomStands tcp laws loan after := by
   obtain ⟨⟨entry, selected, opened, length, count⟩, epoch, touched, given, conn, read, generation, owned, sending,
     run⟩ := stands
@@ -138,9 +143,9 @@ theorem TcpEntryRoomKept.of_update (law : SliceLawful EntriesRef EntriesMut) {sl
 
 /-- The frame of a step that writes the host alone. -/
 theorem TcpSlotFrame.of_host {slot : Usize} {before after : TcpSocks}
-    (row : TcpRowSendKept TcpMem slot before.host after.host) (entries : after.entries = before.entries)
+    (row : TcpRowSendKept TcpMem slot before.host after.host dialed) (entries : after.entries = before.entries)
     (epoch : after.epoch = before.epoch) (given : before.room_given = true → after.room_given = true)
-    (touched : before.touched = true → after.touched = true) : TcpSlotFrame tcp slot before after :=
+    (touched : before.touched = true → after.touched = true) : TcpSlotFrame tcp slot before after dialed :=
   ⟨⟨.of_same entries, epoch, given, touched⟩, row⟩
 
 /-! ### Reports -/

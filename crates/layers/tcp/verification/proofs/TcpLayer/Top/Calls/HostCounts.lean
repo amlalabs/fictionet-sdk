@@ -59,9 +59,9 @@ theorem host_call_open_active_keeps_count (laws : TcpStorageLaws mem) {s s' : Tc
        first
        | exact congrArg _ hR1
        | exact (congrArg _ (laws.rows.2.2.2 _ _ _ (by assumption))).trans
-           ((rowsKept_flush_row_reset laws (by assumption)).2.2.trans (congrArg _ hR1))
+           ((rowsKept_flush_resets_first laws (by assumption)).2.2.trans (congrArg _ hR1))
        | exact (laws.rows.2.1 _ _ _ _ (by assumption) _).1.trans
-           ((rowsKept_flush_row_reset laws (by assumption)).2.2.trans (congrArg _ hR1)))
+           ((rowsKept_flush_resets_first laws (by assumption)).2.2.trans (congrArg _ hR1)))
     | (have hb := Library.bind_ok_inv run; obtain ⟨_, _, run⟩ := hb); split_pairs
     | (simp only [Aeneas.Std.uncurry_apply_pair] at run)
     | (split at run))

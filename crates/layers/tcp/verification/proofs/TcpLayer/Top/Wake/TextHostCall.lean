@@ -37,7 +37,16 @@ theorem _root_.TcpLayerLate.Resting.called {mark : Bool} {old row : conn.Conn Bf
 private theorem Called.refl {mark : Bool} (row : conn.Conn Bf Rn) : Called mark row row := (Resting.refl row).called
 
 private theorem open_kept {mark : Bool} (same : OpenSame mem s s') : RowsRel mem (fun _ => Called mark) s s' :=
-  same.mono fun _ old _ same => (same.elim .of_not fun same => by rw [same]; exact .refl old : Resting old _).called
+  same.mono fun _ old _ same => Resting.called <| by
+    rcases same with shut | same | same
+    · exact .of_not shut
+    · exact same ▸ .refl old
+    · by_cases opened : TcpEffect.Opened old.incarnation.state
+      · have open_ : TcpLayerTickRowForTake.stateClosed old.incarnation.state = false := by
+          revert opened; cases old.incarnation.state <;> simp [TcpEffect.Opened, TcpLayerTickRowForTake.stateClosed]
+        rw [same, TcpLayerFlushRowReset.flushed, open_]
+        exact SameSend.resting { kept := fun _ waits => waits.of_frame id }
+      · exact .of_not (same ▸ opened)
 
 /-- A setting of such a row, and then its TIMESTAMP offset. -/
 private theorem setting_kept {mark : Bool} {iR iM eR eM} {old row : conn.Conn Bf Rn} {at_ : U64} {setting} (ts_offset : U32)

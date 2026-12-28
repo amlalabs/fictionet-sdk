@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Generation.Keep
+import TcpLayer.Top.Answers.ResetsOnRecord
 import TcpLayer.Top.Calls.AbortShuts
 import TcpLayer.Top.Calls.OpenKeeps
 
@@ -7,13 +8,14 @@ import TcpLayer.Top.Calls.OpenKeeps
 "If there is no room to create a new connection, return "error: insufficient resources"" (RFC 9293 3.10.1). With no
 report waiting for its user, the cause is one of these:
 
-* the host has issued its last name,
+* the host has issued its last name, or
 * the row owes the reset of its last connection and the ring of resets is full (`ResetHeld`), or
-* for an active OPEN also, the ring holds a reset between the same ends.
+* the ring has no room for the resets that leave before the SYN of an active OPEN (`ResetsHeld`).
 
-An active OPEN is refused with "connection already exists" where another row has a connection between its ends.
+An active OPEN is refused with "connection already exists" where its ends are in use (`EndsInUse`): another row has a
+connection between them, or the ring holds a SYN,ACK with a cookie between them.
 
-`ResetHeld.on_record` and `OwesResets.on_record`: the log says so too. -/
+`ResetHeld.on_record`, `ResetsHeld.on_record` and `CookieQueued.on_record`: the log says so too. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -42,10 +44,6 @@ def ResetHeld (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName)
   ∃ row, SlotSome mem s nm.row row ∧ row.generation = nm.generation ∧ row.reset ≠ .None ∧
     ((owedLaw laws).view s.owed).length ≤ s.owed_len.val
 
-/-- The host owes a reset, in its ring or on a row. -/
-def OwesResets (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) : Prop :=
-  0 < s.owed_len.val ∨ ∃ i row, SlotSome mem s i row ∧ row.reset ≠ .None
-
 theorem RowStands.of_keeps (stands : RowStands mem s issued nm state) (keeps : OpenKeeps mem s s') :
     RowStands mem s' issued nm state := by
   obtain ⟨last, row, slot, rest⟩ := stands
@@ -57,11 +55,11 @@ theorem ResetHeld.of_keeps (held : ResetHeld laws s nm) (keeps : OpenKeeps mem s
   obtain ⟨_, late, _, rfl⟩ := keeps.rows.forth _ row slot
   exact ⟨_, late, named, owes, by rw [keeps.owed, keeps.owed_len]; exact full⟩
 
-theorem OwesResets.of_keeps (owes : OwesResets mem s) (keeps : OpenKeeps mem s s') : OwesResets mem s' := by
-  rcases owes with ring | ⟨i, row, slot, owes⟩
-  · exact .inl (keeps.owed_len ▸ ring)
-  · obtain ⟨_, late, _, rfl⟩ := keeps.rows.forth i row slot
-    exact .inr ⟨i, _, late, owes⟩
+theorem CookieQueued.of_keeps {ends : conn.Ends} (queued : CookieQueued laws s ends) (keeps : OpenKeeps mem s s') :
+    CookieQueued laws s' ends := by
+  unfold CookieQueued
+  rw [keeps.owed, keeps.owed_start, keeps.owed_len]
+  exact queued
 
 /-- A connection of another row stays one. -/
 theorem TakenElsewhere.of_keeps {at_ : Usize} {ends : conn.Ends} (taken : TakenElsewhere mem s at_ ends)
@@ -69,6 +67,15 @@ theorem TakenElsewhere.of_keeps {at_ : Usize} {ends : conn.Ends} (taken : TakenE
   obtain ⟨i, row, other, slot, four, same⟩ := taken
   obtain ⟨_, late, _, rfl⟩ := keeps.rows.forth i row slot
   exact ⟨i, _, other, late, four, same⟩
+
+/-- The ends are in use: another row has a connection between them, or the ring holds a SYN,ACK with a cookie between
+them. -/
+def EndsInUse (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (ends : conn.Ends) : Prop :=
+  TakenElsewhere mem s at_ ends ∨ CookieQueued laws s ends
+
+theorem EndsInUse.of_keeps {at_ : Usize} {ends : conn.Ends} (used : EndsInUse laws s at_ ends)
+    (keeps : OpenKeeps mem s s') : EndsInUse laws s' at_ ends :=
+  used.imp (TakenElsewhere.of_keeps · keeps) (CookieQueued.of_keeps · keeps)
 
 /-- An ABORT leaves the names, and the row of its name CLOSED (RFC 9293 3.10.5). -/
 theorem RowStands.of_abort (laws : TcpStorageLaws mem) {now : U64} {answer} (stands : RowStands mem s issued nm state)
@@ -97,30 +104,71 @@ theorem ResetHeld.on_record (held : ResetHeld laws s nm)
     rw [slotRecordId, named] at member
     exact ⟨st, state, ⟨entry, member⟩, count ▸ base.clock_inv.owed_room.trans full⟩
 
-theorem OwesResets.on_record (owes : OwesResets mem s)
+theorem CookieQueued.on_record {ends : conn.Ends} (queued : CookieQueued laws s ends)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) :
-    ∃ st, owedState (project log) = some st ∧ st ≠ .empty := by
+    ∃ st, owedState (project log) = some st ∧ ∃ r ∈ st.replies, r.syn = true ∧ r.pair = endsToPair ends := by
   obtain ⟨-, _, base, -⟩ := rel
-  obtain ⟨st, state, count, -, -, -, back⟩ := base.host_queue.owed_match
-  refine ⟨st, state, ?_⟩
-  rintro rfl
-  rcases owes with ring | ⟨i, row, slot, owes⟩
-  · exact absurd count.symm (Nat.ne_of_gt ring)
-  · cases reset : row.reset with
-    | None => exact owes reset
-    | Owed =>
-      obtain ⟨_, member, -⟩ := back i row _ _ _ _ _ _ _ slot reset
-      cases member
+  obtain ⟨_, reads, -⟩ := base.witness
+  exact (TcpLayerTopHandshakeOpen.cookieFor_iff_queued reads base.host_queue.owed_match ends).mp queued
 
-/-- A CLOSED row with no report waiting cannot be opened: no name is left, or it holds its reset. -/
-private theorem reset_of_busy (closed : RowStands mem s issued nm .Closed) (none_ : NoReports mem s)
+/-- What the resets before a SYN are, the pulls do not change. -/
+theorem ResetsFit.of_keeps (laws : TcpStorageLaws mem) {at_ : Usize} {ends : conn.Ends}
+    (fits : ResetsFit laws s' at_ ends) (keeps : OpenKeeps mem s s') : ResetsFit laws s at_ ends := by
+  intro resets run
+  obtain ⟨n, counted, -⟩ := Library.bind_ok_inv run
+  rw [← keeps.owed, ← keeps.owed_len]
+  refine fits resets ((TcpEffect.resets_first_congr counted (keeps.rows.count.trans counted) fun i inside => ?_).trans run)
+  obtain ⟨o, _, read, -⟩ := laws.rows.1 s.rows i
+  obtain ⟨o', _, read', -⟩ := laws.rows.1 s'.rows i
+  cases o with
+  | some row =>
+    obtain ⟨_, ⟨_, _, _, late⟩, _, rfl⟩ := keeps.rows.forth i row ⟨n, counted, inside, read⟩
+    simp only [Tcp.reset_first, read, late, bind_ok]
+  | none =>
+    cases o' with
+    | none => simp only [Tcp.reset_first, read, read']
+    | some row =>
+      obtain ⟨_, ⟨_, _, _, early⟩, -⟩ := keeps.rows.back i row ⟨n, keeps.rows.count.trans counted, inside, read'⟩
+      cases Library.ok_inj (read.symm.trans early)
+
+/-- The ring of resets has no room for those that leave before the SYN of an active OPEN of `ends` on the row of `nm`. -/
+def ResetsHeld (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) (ends : conn.Ends) : Prop :=
+  (∃ row, SlotSome mem s nm.row row ∧ row.generation = nm.generation) ∧ ¬ ResetsFit laws s nm.row ends
+
+theorem ResetsHeld.of_keeps {ends : conn.Ends} (held : ResetsHeld laws s nm ends) (keeps : OpenKeeps mem s s') :
+    ResetsHeld laws s' nm ends := by
+  obtain ⟨⟨row, slot, named⟩, no⟩ := held
+  obtain ⟨_, late, _, rfl⟩ := keeps.rows.forth _ row slot
+  exact ⟨⟨_, late, named⟩, fun fits => no (ResetsFit.of_keeps laws fits keeps)⟩
+
+theorem ResetsHeld.on_record {ends : conn.Ends} (held : ResetsHeld laws s nm ends)
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) :
+    ∃ st, owedState (project log) = some st ∧ ∃ first : List (Nat × QueuedReply), first.Sublist st.aborts ∧
+      (∀ a ∈ first, (a.1 = tcpNameId nm ∧
+          ∃ row, SlotSome mem s nm.row row ∧ row.generation = nm.generation ∧ row.reset ≠ .None) ∨
+        a.2.pair = endsToPair ends) ∧
+      config.resets.val < st.replies.length + first.length := by
+  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨⟨row, slot, named⟩, no⟩ := held
+  obtain ⟨st, state, is⟩ := resetsFit_iff base.host_queue.owed_match ⟨_, slot.choose_spec.1⟩ nm.row ends
+  obtain ⟨first, sub, all, more⟩ := is.mp no
+  obtain ⟨_, state', -, -, -, forth, -⟩ := base.host_queue.owed_match
+  cases state.symm.trans state'
+  refine ⟨st, state, first, sub, fun a there => (all a there).imp_left fun here => ?_,
+    Nat.lt_of_le_of_lt base.clock_inv.owed_room more⟩
+  obtain ⟨i, late, _, _, _, _, _, _, _, seat, one, owes, -⟩ := forth a.1 a.2 (sub.subset there)
+  obtain rfl : i = nm.row := UScalar.eq_of_val_eq ((slotRecordId_row i late).symm.trans (one ▸ here))
+  cases SlotSome.unique slot seat
+  exact ⟨by rw [← one, slotRecordId, named], row, slot, named, by rw [owes]; nofun⟩
+
+/-- A CLOSED row with no report waiting cannot be opened: no name is left. -/
+private theorem last_of_busy (closed : RowStands mem s issued nm .Closed) (none_ : NoReports mem s)
     {row : conn.Conn Bf Rn} (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
-    (no : ¬ CanReopen laws s row) : issued = core.num.U64.MAX ∨ ResetHeld laws s nm := by
-  obtain ⟨rfl, _, slot, named, -⟩ := closed
+    (no : ¬ CanReopen s row) : issued = core.num.U64.MAX := by
+  obtain ⟨rfl, _, slot, -⟩ := closed
   cases Library.ok_inj (slot.choose_spec.2.2.symm.trans read)
-  refine Classical.or_iff_not_imp_left.mpr fun left => ⟨row, slot, named, ?_⟩
-  by_contra room
-  exact no ⟨left, none_ _ _ slot, fun owes => Nat.lt_of_not_le fun full => room ⟨owes, full⟩⟩
+  by_contra left
+  exact no ⟨left, none_ _ _ slot⟩
 
 theorem open_passive_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64} {port : U16}
     {bound : TcpBound} {e : TcpError} (closed : RowStands mem s issued nm .Closed)
@@ -128,7 +176,7 @@ theorem open_passive_refused (rel : TcpRel mem laws config key cookieKey deviceM
     (run : Tcp.host_call mem s now (.OpenPassive nm.row port bound) = ok (.Refused e, s')) :
     issued = core.num.U64.MAX ∨ ResetHeld laws s nm := by
   obtain ⟨-, _, base, -⟩ := rel
-  obtain ⟨-, row, slot, -, -, state⟩ := id closed
+  obtain ⟨-, row, slot, named, -, state⟩ := id closed
   have read := slot.choose_spec.2.2
   cases (call_open_passive_says base.toRel run).1 with
   | vacant vacant => cases Library.ok_inj (vacant.symm.trans read)
@@ -140,7 +188,10 @@ theorem open_passive_refused (rel : TcpRel mem laws config key cookieKey deviceM
     change HasFourTuple row.incarnation.state at four
     rw [state] at four
     exact four.elim
-  | busy read' no => exact reset_of_busy closed (none_ rfl) read' no
+  | busy read' no => exact .inl (last_of_busy closed (none_ rfl) read' no)
+  | stuck read' owes full =>
+    cases Library.ok_inj (read'.symm.trans read)
+    exact .inr ⟨row, slot, named, owes, full⟩
 
 /-- `valid`: the remote end is one a connection may go to. -/
 theorem open_active_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64}
@@ -149,11 +200,11 @@ theorem open_active_refused (rel : TcpRel mem laws config key cookieKey deviceMt
     (valid : rp ≠ 0#u16 ∧ TcpEffect.unspecifiedRemote net = false ∧ TcpEffect.invalidRemote net = false)
     (closed : RowStands mem s issued nm .Closed) (none_ : e = .InsufficientResources → NoReports mem s)
     (run : Tcp.host_call mem s now (.OpenActive nm.row la lp ra rp) = ok (.Refused e, s')) :
-    e = .ConnectionAlreadyExists ∧ TakenElsewhere mem s nm.row ⟨net, lp, rp⟩ ∨
-      e = .InsufficientResources ∧ (issued = core.num.U64.MAX ∨ OwesResets mem s) ∨
+    e = .ConnectionAlreadyExists ∧ EndsInUse laws s nm.row ⟨net, lp, rp⟩ ∨
+      e = .InsufficientResources ∧ (issued = core.num.U64.MAX ∨ ResetsHeld laws s nm ⟨net, lp, rp⟩) ∨
       e = .ConnectionIllegal ∧ lp = 0#u16 := by
   obtain ⟨-, _, base, -⟩ := rel
-  obtain ⟨-, row, slot, -, -, state⟩ := id closed
+  obtain ⟨-, row, slot, named, -, state⟩ := id closed
   have read := slot.choose_spec.2.2
   cases (call_open_active_says base.toRel run).1 with
   | localPort zero => exact .inr (.inr ⟨rfl, zero⟩)
@@ -161,7 +212,7 @@ theorem open_active_refused (rel : TcpRel mem laws config key cookieKey deviceMt
   | vacant vacant => cases Library.ok_inj (vacant.symm.trans read)
   | taken one' elsewhere =>
     cases Library.ok_inj (one'.symm.trans one)
-    exact .inl ⟨rfl, elsewhere⟩
+    exact .inl ⟨rfl, .inl elsewhere⟩
   | listens read' listens =>
     cases Library.ok_inj (read'.symm.trans read)
     cases listens.symm.trans state
@@ -170,16 +221,18 @@ theorem open_active_refused (rel : TcpRel mem laws config key cookieKey deviceMt
     cases Library.ok_inj (read'.symm.trans read)
     obtain ⟨port, unspecified, invalid⟩ := valid
     simp [TcpEffect.openActiveRefusal, state, port, unspecified, invalid] at refusal
-  | busy read' no =>
-    exact .inr (.inl ⟨rfl, (reset_of_busy closed (none_ rfl) read' no).imp_right fun ⟨_, late, _, owes, _⟩ =>
-      .inr ⟨_, _, late, owes⟩⟩)
-  | reset _ queued =>
-    obtain ⟨_, inside, -⟩ := queued
-    exact .inr (.inl ⟨rfl, .inr (.inl (Nat.zero_lt_of_lt inside))⟩)
+  | busy read' no => exact .inr (.inl ⟨rfl, .inl (last_of_busy closed (none_ rfl) read' no)⟩)
+  | full one' no =>
+    cases Library.ok_inj (one'.symm.trans one)
+    exact .inr (.inl ⟨rfl, .inr ⟨⟨row, slot, named⟩, no⟩⟩)
+  | cookie one' queued =>
+    cases Library.ok_inj (one'.symm.trans one)
+    exact .inl ⟨rfl, .inr queued⟩
 
 #print axioms RowStands.of_abort
 #print axioms ResetHeld.on_record
-#print axioms OwesResets.on_record
+#print axioms ResetsHeld.on_record
+#print axioms CookieQueued.on_record
 #print axioms open_passive_refused
 #print axioms open_active_refused
 

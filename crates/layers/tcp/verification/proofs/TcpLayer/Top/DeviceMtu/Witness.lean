@@ -32,12 +32,12 @@ theorem TcpEventMtuOpenRel.step_open_active_ipv4_1500_to_576
     {la ra : addresses.Address} {lp rp : U16} {now : U64} {data : Slice U8}
     (network : network_of la ra = ok (some (.V4 src dst)))
     (port : lp ≠ 0#u16)
-    (conflicts : Tcp.connect_conflicts mem configured newSlot
+    (free : Tcp.ends_in_use mem configured newSlot
       { network := .V4 src dst, local_port := lp, remote_port := rp } = ok false)
     (refusal : user.Conn.open_active_refusal fresh
       { network := .V4 src dst, local_port := lp, remote_port := rp } = ok none)
-    (owed : Tcp.owed_matches_ends mem configured
-      { network := .V4 src dst, local_port := lp, remote_port := rp } = ok false) :
+    (none_ : Tcp.resets_first mem configured newSlot
+      { network := .V4 src dst, local_port := lp, remote_port := rp } = ok 0#usize) :
     s.device_mtu = 1500#u32 ∧
     ∃ g newRow next ev,
       Tcp.host_call mem configured now (.OpenActive newSlot la lp ra rp) =
@@ -59,7 +59,7 @@ theorem TcpEventMtuOpenRel.step_open_active_ipv4_1500_to_576
   have newSeated := (tcp_set_device_mtu_slotSome_iff write newSlot fresh).2 freshSeated
   obtain ⟨g, newRow, next, ev, native, mtu, seated, syn, _, mss, _, _, _, preserved, recorded, _⟩ :=
     changed.step_open_active now newSlot la lp ra rp data (.V4 src dst) fresh network port trivial positive
-      newSeated closed noReset generation reports conflicts refusal owed
+      newSeated closed noReset generation reports free refusal none_
   have oldKept := (preserved oldSlot oldRow distinct).2 ((tcp_set_device_mtu_slotSome_iff write oldSlot oldRow).2 oldSeated)
   refine ⟨?_, g, newRow, next, ev, native, mtu.trans current, oldKept, oldLive, oldMss,
     seated, syn, mss.trans (by rw [current, mss576]), ?_⟩

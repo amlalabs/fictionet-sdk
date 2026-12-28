@@ -5,8 +5,8 @@ import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.Records
 import TcpLayer.Lemmas.Handshake.Open.Helpers
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
-import TcpLayer.Effect.Tcp.ConnectConflicts
-import TcpLayer.Effect.Tcp.OwedMatchesEnds
+import TcpLayer.Effect.Tcp.ResetsFirst
+import TcpLayer.Lemmas.Tier1.EndsInUse
 import TcpLayer.Effect.Tcp.RowReusable
 import TcpLayer.Top.Join.ResolutionHost.HostOpenActive
 
@@ -56,9 +56,9 @@ theorem TcpEventMtuOpenRel.step_open_active
     (hrst : row.reset = conn.Reset.None)
     (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false)
-    (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
+    (free : Tcp.ends_in_use mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
     (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none)
-    (howed : Tcp.owed_matches_ends mem s { network := net, local_port := lp, remote_port := rp } = ok false) :
+    (none_ : Tcp.resets_first mem s at_ { network := net, local_port := lp, remote_port := rp } = ok 0#usize) :
     let curMtu := effectiveMtu initMtu dynLog
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
     ∃ (g : U64) (row' : conn.Conn Bf Rn) (s' : Tcp M Bf Rn Rw Ow) (ev : CallsEv Msg),
@@ -115,18 +115,20 @@ theorem TcpEventMtuOpenRel.step_open_active
   rw [hbreus] at hreus
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hconf1 : Tcp.connect_conflicts mem s1 at_ ends = ok false := by
-    simpa [TcpEffect.Tcp.connect_conflicts_eq, s1] using hconf
+  have free1 : Tcp.ends_in_use mem s1 at_ ends = ok false := free
+  have none1 : Tcp.resets_first mem s1 at_ ends = ok 0#usize := none_
   have hreus1 : Tcp.row_reusable mem s1 at_ = ok true := by
     simpa [TcpEffect.Tcp.row_reusable_eq, s1] using hreus
-  have howed1 : Tcp.owed_matches_ends mem s1 ends = ok false := by
-    simpa [TcpEffect.Tcp.owed_matches_ends_eq, s1] using howed
   have hzero : TcpEffect.deviceMss net curMtu ≠ 0#u64 := fun hz => by
     have hp : 0 < (TcpEffect.deviceMss net curMtu).val := hpos
     have : (TcpEffect.deviceMss net curMtu).val = 0 := by rw [hz]; rfl
     omega
-  obtain ⟨s_fl, hfl, heq_fl, -⟩ :=
-    TcpLayerTopHandshakeConnSpecs.flush_row_reset_none_spec laws.rows s1 at_ (Or.inr ⟨row, hrow_s, hrst⟩)
+  have size := Slice.len_val ((owedLaw laws).view s1.owed)
+  obtain ⟨room, left, -⟩ := Library.sub_ok (Slice.len ((owedLaw laws).view s1.owed)) s1.owed_len
+    (size ▸ rel.clock_inv.owed_len_le)
+  obtain ⟨s_fl, hfl, heq_fl⟩ : ∃ s_fl, Tcp.flush_resets_first mem s1 at_ ends = ok s_fl ∧
+      TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s_fl s1 :=
+    ⟨s1, TcpEffect.flush_resets_first_none none1, TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1⟩
   have ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt,
       hi_row, hi_gen, hi_ck, _, hi_am, hi_dev, _⟩ := heq_fl
   have hgen_fl : s_fl.generation = s.generation := hi_gen
@@ -194,13 +196,13 @@ theorem TcpEventMtuOpenRel.step_open_active
     rw [hnet, bind_ok]; dsimp only
     rw [show ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends from rfl, hs1_row, bind_ok]
     dsimp only; simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
-    rw [hconf1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [free1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
     rw [show row.incarnation.state = .Closed from hcl]
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     rw [hc_cl_eq, href, bind_ok]; dsimp only
     rw [hreus1, bind_ok]; simp only [↓reduceIte]
-    rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-    simp only [hzero, hport, ↓reduceIte]
+    simp only [hzero, hport, ↓reduceIte, none1, (owedLaw laws).as_ref, left, bind_ok]
+    rw [ite_eq_right (show ¬ 0#usize > room from Nat.not_lt_zero _)]
     rw [hfl, bind_ok, hg, bind_ok, hmut, bind_ok]; simp only [uncurry_apply_pair]
     rw [TcpEffect.open_active_on_device_eq, hoa, bind_ok]; rfl
   have hcall : Tcp.host_call mem s now (.OpenActive at_ la lp ra rp) =
@@ -288,7 +290,7 @@ theorem TcpEventMtuOpenRel.step_open_active
     exact Nat.le_trans (rel.clock_inv.host_time_le a ha ta hta)
       (by rw [rel.clock_inv.clock_eq]; exact Nat.le_max_right _ _)
   obtain ⟨bc_c, hbc_c, hbc_c_iff⟩ := TcpLayerTopHandshakeSpecs.connect_conflicts_spec laws.rows s n_cnt hcnt_s at_ ends
-  rw [hconf] at hbc_c; obtain rfl := ok_inj hbc_c
+  rw [(TcpLayerTier1.no_conflict_of_free free)] at hbc_c; obtain rfl := ok_inj hbc_c
   have hstepWitness : ∀ cs0 incMtu0,
       MtuHostReads config.receive_bytes key cookieKey incMtu0 (eventMtuAt initMtu dynLog) (toHostLog l) cs0 →
       MtuRowsInv mem laws config key incMtu0 s cs0 l →

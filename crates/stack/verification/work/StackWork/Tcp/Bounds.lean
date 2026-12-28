@@ -111,9 +111,10 @@ def newBound (n : Nat) : Nat := 57 * n + 20
 
 /-- `host_call`: the clock stepped, then one request;
 the largest is an active open, which scans the `n` rows for a connection
-with the same ends and the owed ring's `O` places for a reset owed to them,
+with the same ends and the owed ring's `O` places for a SYN,ACK owed to them,
+and the rows twice more for the resets that leave first,
 or a setting that hashes the ends again. -/
-def hostCallBound (n O : Nat) : Nat := 3 * n + 3 * O + 350
+def hostCallBound (n O : Nat) : Nat := 19 * n + 4 * O + 350
 
 /-- `set_cookie_key`: the cookie codecs set. -/
 def setCookieKeyBound : Nat := 3

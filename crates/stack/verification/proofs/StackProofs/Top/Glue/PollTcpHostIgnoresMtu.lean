@@ -2,6 +2,7 @@ import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportAt
+import TcpLayer.Effect.Tcp.ResetsFirst
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakesPull
 import FictionetLayerTcp.Groups.Tcp_settle
@@ -137,6 +138,11 @@ private theorem flush_row_reset_at (host : Tcp TM B G C O) (mtu : U32) (at_ : Us
     | simp only [Std.bind_ok, Std.uncurry_apply_pair]
     | split
 
+private theorem flush_resets_first_at (host : Tcp TM B G C O) (mtu : U32) (at_ : Usize) (ends : conn.Ends) :
+    Tcp.flush_resets_first mem { host with device_mtu := mtu } at_ ends =
+      (do let next ← Tcp.flush_resets_first mem host at_ ends; ok { next with device_mtu := mtu }) :=
+  TcpEffect.flush_resets_first_map (f := ({ · with device_mtu := mtu })) (fun _ => rfl) (flush_row_reset_at · mtu)
+
 private theorem row_reusable_at (host : Tcp TM B G C O) (mtu : U32) (at_ : Usize) :
     Tcp.row_reusable mem { host with device_mtu := mtu } at_ = Tcp.row_reusable mem host at_ := rfl
 
@@ -202,10 +208,10 @@ theorem tcp_host_call_ignores_mtu (now : U64) (call : fictionet_interface_stream
     same_text
   | Set nm setting => exact (step_clock_ignores now).andThen (fun now => host_set_ignores now nm setting) host mtu
 
-private theorem flush_keeps_mtu {host next : Tcp TM B G C O} {at_ : Usize}
-    (run : Tcp.flush_row_reset mem host at_ = ok next) : next.device_mtu = host.device_mtu := by
-  have kept := flush_row_reset_at (mem := mem) host host.device_mtu at_
-  change Tcp.flush_row_reset mem host at_ = _ at kept
+private theorem flush_keeps_mtu {host next : Tcp TM B G C O} {at_ : Usize} {ends : conn.Ends}
+    (run : Tcp.flush_resets_first mem host at_ ends = ok next) : next.device_mtu = host.device_mtu := by
+  have kept := flush_resets_first_at (mem := mem) host host.device_mtu at_ ends
+  change Tcp.flush_resets_first mem host at_ ends = _ at kept
   rw [run, Std.bind_ok] at kept
   have same : next = { next with device_mtu := host.device_mtu } := Library.ok_inj kept
   have field := congrArg (fun row : Tcp TM B G C O => row.device_mtu) same

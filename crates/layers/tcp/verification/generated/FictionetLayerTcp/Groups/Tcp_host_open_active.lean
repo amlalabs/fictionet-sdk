@@ -9,10 +9,10 @@ public import FictionetLayerTcp.Groups.conn_MSS_V6
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.network_of
-public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
-public import FictionetLayerTcp.Groups.Tcp_owed_matches_ends_loop
+public import FictionetLayerTcp.Groups.Tcp_ends_in_use
 public import FictionetLayerTcp.Groups.Tcp_row_reusable
-public import FictionetLayerTcp.Groups.Tcp_flush_row_reset
+public import FictionetLayerTcp.Groups.Tcp_resets_first_loop
+public import FictionetLayerTcp.Groups.Tcp_flush_resets_first_loop
 public import FictionetLayerTcp.Groups.tcp_error_of
 public import FictionetLayerTcp.Groups.user_Conn_open_active_refusal
 public import FictionetLayerTcp.Groups.user_Conn_open_active_on_device
@@ -64,7 +64,7 @@ def Tcp.host_open_active
         fictionet_interface_streams.tcp.TcpError.InsufficientResources, self)
     else
       let b1 ←
-        Tcp.connect_conflicts memoryMemoryInst self row
+        Tcp.ends_in_use memoryMemoryInst self row
           { network, local_port, remote_port }
       if b1
       then
@@ -77,29 +77,36 @@ def Tcp.host_open_active
           let b2 ← Tcp.row_reusable memoryMemoryInst self row
           if b2
           then
-            let b3 ←
-              Tcp.owed_matches_ends memoryMemoryInst self
-                { network, local_port, remote_port }
-            if b3
+            let i ← conn.device_mss network mtu
+            if i = 0#u64
             then
               ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
                 fictionet_interface_streams.tcp.TcpError.InsufficientResources,
                 self)
             else
-              let i ← conn.device_mss network mtu
-              if i = 0#u64
+              if local_port = 0#u16
               then
                 ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-                  fictionet_interface_streams.tcp.TcpError.InsufficientResources,
+                  fictionet_interface_streams.tcp.TcpError.ConnectionIllegal,
                   self)
               else
-                if local_port = 0#u16
+                let i1 ←
+                  Tcp.resets_first memoryMemoryInst self row
+                    { network, local_port, remote_port }
+                let s ←
+                  memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+                    self.owed
+                let i2 := Slice.len s
+                let i3 ← i2 - self.owed_len
+                if i1 > i3
                 then
                   ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-                    fictionet_interface_streams.tcp.TcpError.ConnectionIllegal,
+                    fictionet_interface_streams.tcp.TcpError.InsufficientResources,
                     self)
                 else
-                  let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
+                  let self1 ←
+                    Tcp.flush_resets_first memoryMemoryInst self row
+                      { network, local_port, remote_port }
                   let generation ← self1.generation + 1#u64
                   let (o2, row_mut_back) ←
                     memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
@@ -163,30 +170,36 @@ def Tcp.host_open_active
               let b3 ← Tcp.row_reusable memoryMemoryInst self row
               if b3
               then
-                let b4 ←
-                  Tcp.owed_matches_ends memoryMemoryInst self
-                    { network, local_port, remote_port }
-                if b4
+                let i ← conn.device_mss network mtu
+                if i = 0#u64
                 then
                   ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
                     fictionet_interface_streams.tcp.TcpError.InsufficientResources,
                     self)
                 else
-                  let i ← conn.device_mss network mtu
-                  if i = 0#u64
+                  if local_port = 0#u16
                   then
                     ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-                      fictionet_interface_streams.tcp.TcpError.InsufficientResources,
+                      fictionet_interface_streams.tcp.TcpError.ConnectionIllegal,
                       self)
                   else
-                    if local_port = 0#u16
+                    let i1 ←
+                      Tcp.resets_first memoryMemoryInst self row
+                        { network, local_port, remote_port }
+                    let s1 ←
+                      memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+                        self.owed
+                    let i2 := Slice.len s1
+                    let i3 ← i2 - self.owed_len
+                    if i1 > i3
                     then
                       ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-                        fictionet_interface_streams.tcp.TcpError.ConnectionIllegal,
+                        fictionet_interface_streams.tcp.TcpError.InsufficientResources,
                         self)
                     else
                       let self1 ←
-                        Tcp.flush_row_reset memoryMemoryInst self row
+                        Tcp.flush_resets_first memoryMemoryInst self row
+                          { network, local_port, remote_port }
                       let generation ← self1.generation + 1#u64
                       let (o3, row_mut_back) ←
                         memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut

@@ -7,7 +7,8 @@ import TcpLayer.Top.Join.SynOnRecord
 /-! # A SYN between the sockets of an active OPEN is on its record
 
 `OpenQuiet log nm pair`: the log has the active OPEN of `nm` between the two sockets, no SYN between them waits to
-go, and the remote address is no group. It is so right after the OPEN (`OpenQuiet.of_open`), which TCP refuses while its ring owes the pair a segment.
+go, and the remote address is no group. It is so right after the OPEN (`OpenQuiet.of_open`),
+which TCP refuses while its ring owes the pair a SYN,ACK.
 
 `dial_syn`: each SYN between the two sockets that goes down after it is a segment of `nm`, or the connection of `nm` is
 over. After an ABORT the program may open the pair again under another name. -/

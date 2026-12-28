@@ -1,6 +1,6 @@
-import FictionetLayerTcp.Groups.Tcp_owed_matches_ends_loop
+import FictionetLayerTcp.Groups.Tcp_cookie_waits_loop
 
-/-! Read the result of `Tcp.owed_matches_ends` through its translation. -/
+/-! Read the result of `Tcp.cookie_waits` through its translation. -/
 
 open Aeneas Aeneas.Std Result ControlFlow Error
 open fictionet_layer_tcp
@@ -9,9 +9,9 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-theorem Tcp.owed_matches_ends_eq
+theorem Tcp.cookie_waits_eq
     {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (ends : conn.Ends) :
-    fictionet_layer_tcp.Tcp.owed_matches_ends memoryMemoryInst self ends =
+    fictionet_layer_tcp.Tcp.cookie_waits memoryMemoryInst self ends =
       ((do
       let places ←
         memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
@@ -26,7 +26,7 @@ theorem Tcp.owed_matches_ends_eq
         let limit ← if self.owed_len < size
                       then ok self.owed_len
                       else ok size
-        Tcp.owed_matches_ends_loop ends places size «at» 0#usize limit
+        Tcp.cookie_waits_loop ends places size «at» 0#usize limit
       ) : Result Bool) := rfl
 
 end TcpEffect

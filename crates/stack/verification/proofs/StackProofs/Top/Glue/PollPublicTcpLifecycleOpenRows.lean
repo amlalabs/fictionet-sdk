@@ -4,6 +4,7 @@ import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.FlushRowReset
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.HostOpenActive
+import TcpLayer.Effect.Tcp.ResetsFirst
 
 /-! # Row-agreement replay for TCP clock, named-row lookup, and OPEN host calls
 
@@ -287,157 +288,32 @@ theorem tcp_host_open_passive_rows (law : RowsLawful rowOps)
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
         exact ⟨other, rfl, same, rfl⟩
 
-private theorem tcp_host_open_active_body_rows (law : RowsLawful rowOps)
-    {host next : Host} {other : C} {now : U64} {row : Usize}
-    {net : fictionet_proto_tcp.segment.Network} {lport rport : U16} {mtu : U32}
-    {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
-    (same : RowsAgree rowOps host.rows other)
-    (hrun : ((do
-      let b2 ← Tcp.row_reusable tcpMem host row
-      if b2 then
-        let b3 ← Tcp.owed_matches_ends tcpMem host { network := net, local_port := lport, remote_port := rport }
-        if b3 then
-          ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-            fictionet_interface_streams.tcp.TcpError.InsufficientResources, host)
-        else
-          if TcpEffect.deviceMss net mtu = 0#u64 then
-            ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-              fictionet_interface_streams.tcp.TcpError.InsufficientResources, host)
-          else
-            if lport = 0#u16 then
-              ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-                fictionet_interface_streams.tcp.TcpError.ConnectionIllegal, host)
-            else
-              let self1 ← Tcp.flush_row_reset tcpMem host row
-              let generation ← self1.generation + 1#u64
-              let (o2, row_mut_back) ← (rowOps).row_mut self1.rows row
-              match o2 with
-              | none =>
-                let t := row_mut_back none
-                ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-                  fictionet_interface_streams.tcp.TcpError.InsufficientResources, { self1 with rows := t })
-              | some c =>
-                let (r, c1) ← user.Conn.open_active_on_device
-                  tcpMem.coreconvertAsRefSelf_BufferSliceU8Inst tcpMem.coreconvertAsMutSelf_BufferSliceU8Inst
-                  tcpMem.coreconvertAsRefSelf_RunsSliceRunInst tcpMem.coreconvertAsMutSelf_RunsSliceRunInst
-                  c { network := net, local_port := lport, remote_port := rport } now generation mtu
-                match r with
-                | core.result.Result.Ok _ =>
-                  let t := row_mut_back (some c1)
-                  ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named { row, generation },
-                    { self1 with rows := t, generation })
-                | core.result.Result.Err e =>
-                  let te ← tcp_error_of e
-                  let t := row_mut_back (some c1)
-                  ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te, { self1 with rows := t })
-      else ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-        fictionet_interface_streams.tcp.TcpError.InsufficientResources, host)) :
-      Result (fictionet_interface_streams.tcp.TcpHostAnswer × Host)) = ok (ans, next)) :
-    ∃ out, ((do
-      let b2 ← Tcp.row_reusable tcpMem { host with rows := other } row
-      if b2 then
-        let b3 ← Tcp.owed_matches_ends tcpMem { host with rows := other }
-          { network := net, local_port := lport, remote_port := rport }
-        if b3 then
-          ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-            fictionet_interface_streams.tcp.TcpError.InsufficientResources, { host with rows := other })
-        else
-          if TcpEffect.deviceMss net mtu = 0#u64 then
-            ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-              fictionet_interface_streams.tcp.TcpError.InsufficientResources, { host with rows := other })
-          else
-            if lport = 0#u16 then
-              ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-                fictionet_interface_streams.tcp.TcpError.ConnectionIllegal, { host with rows := other })
-            else
-              let self1 ← Tcp.flush_row_reset tcpMem { host with rows := other } row
-              let generation ← self1.generation + 1#u64
-              let (o2, row_mut_back) ← (rowOps).row_mut self1.rows row
-              match o2 with
-              | none =>
-                let t := row_mut_back none
-                ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-                  fictionet_interface_streams.tcp.TcpError.InsufficientResources, { self1 with rows := t })
-              | some c =>
-                let (r, c1) ← user.Conn.open_active_on_device
-                  tcpMem.coreconvertAsRefSelf_BufferSliceU8Inst tcpMem.coreconvertAsMutSelf_BufferSliceU8Inst
-                  tcpMem.coreconvertAsRefSelf_RunsSliceRunInst tcpMem.coreconvertAsMutSelf_RunsSliceRunInst
-                  c { network := net, local_port := lport, remote_port := rport } now generation mtu
-                match r with
-                | core.result.Result.Ok _ =>
-                  let t := row_mut_back (some c1)
-                  ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named { row, generation },
-                    { self1 with rows := t, generation })
-                | core.result.Result.Err e =>
-                  let te ← tcp_error_of e
-                  let t := row_mut_back (some c1)
-                  ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te, { self1 with rows := t })
-      else ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-        fictionet_interface_streams.tcp.TcpError.InsufficientResources, { host with rows := other })) :
-      Result (fictionet_interface_streams.tcp.TcpHostAnswer × Host)) = ok (ans, { next with rows := out }) ∧
-    RowsAgree rowOps next.rows out ∧ next.too_big = host.too_big := by
-  rw [tcp_row_reusable_rows same]
-  obtain ⟨b2, hb2, hrun⟩ := Library.bind_ok_inv hrun
-  rw [hb2, Std.bind_ok]
-  by_cases hre : b2 = true
-  · rw [ite_eq_left hre] at hrun ⊢
-    have howed : Tcp.owed_matches_ends tcpMem { host with rows := other }
-        { network := net, local_port := lport, remote_port := rport } =
-        Tcp.owed_matches_ends tcpMem host
-        { network := net, local_port := lport, remote_port := rport } := rfl
-    rw [howed]
-    obtain ⟨b3, hb3, hrun⟩ := Library.bind_ok_inv hrun
-    rw [hb3, Std.bind_ok]
-    by_cases hom : b3 = true
-    · rw [ite_eq_left hom] at hrun ⊢
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hrun
-      exact ⟨other, rfl, same, rfl⟩
-    · rw [ite_eq_right hom] at hrun ⊢
-      by_cases hzero : TcpEffect.deviceMss net mtu = 0#u64
-      · rw [ite_eq_left hzero] at hrun ⊢
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hrun
-        exact ⟨other, rfl, same, rfl⟩
-      · rw [ite_eq_right hzero] at hrun ⊢
-        by_cases reserved : lport = 0#u16
-        · rw [ite_eq_left reserved] at hrun ⊢
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hrun
-          exact ⟨other, rfl, same, rfl⟩
-        rw [ite_eq_right reserved] at hrun ⊢
-        obtain ⟨s1, hfl, hrun⟩ := Library.bind_ok_inv hrun
-        obtain ⟨r1, hfl', hag1, _⟩ := tcp_flush_row_reset_rows law same hfl
-        have htb1 := tcp_flush_row_reset_too_big hfl
-        rw [hfl', Std.bind_ok]
-        obtain ⟨gen, hgen, hrun⟩ := Library.bind_ok_inv hrun
-        dsimp only
-        rw [hgen, Std.bind_ok]
-        obtain ⟨val, putL, putR, brL, brR, hbk⟩ := hag1.borrow law row
-        rw [brL, Std.bind_ok] at hrun
-        rw [brR, Std.bind_ok]
-        simp only [Std.uncurry_apply_pair] at hrun ⊢
-        cases val with
-        | none =>
-          dsimp only at hrun ⊢
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hrun
-          exact ⟨putR none, rfl, hbk, htb1⟩
-        | some c =>
-          dsimp only at hrun ⊢
-          obtain ⟨⟨r, c1⟩, hop, hrun⟩ := Library.bind_ok_inv hrun
-          rw [hop, Std.bind_ok]
-          simp only [Std.uncurry_apply_pair] at hrun ⊢
-          cases r with
-          | Ok _ =>
-            dsimp only at hrun ⊢
-            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hrun
-            exact ⟨putR (some c1), rfl, hbk c1, htb1⟩
-          | Err e =>
-            dsimp only at hrun ⊢
-            obtain ⟨te, hte, hrun⟩ := Library.bind_ok_inv hrun
-            rw [hte, Std.bind_ok]
-            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hrun
-            exact ⟨putR (some c1), rfl, hbk c1, htb1⟩
-  · rw [ite_eq_right hre] at hrun ⊢
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hrun
-    exact ⟨other, rfl, same, rfl⟩
+private theorem tcp_reset_first_rows {left right : C} {i at_ : Usize} {ends : conn.Ends}
+    (same : RowsAgree rowOps left right) :
+    Tcp.reset_first tcpMem left i at_ ends = Tcp.reset_first tcpMem right i at_ ends := by
+  unfold Tcp.reset_first
+  rw [same.row i]
+
+private theorem tcp_flush_resets_first_rows (law : RowsLawful rowOps) {host next : Host} {other : C} {at_ : Usize}
+    {ends : conn.Ends} (same : RowsAgree rowOps host.rows other)
+    (run : Tcp.flush_resets_first tcpMem host at_ ends = ok next) :
+    ∃ out, Tcp.flush_resets_first tcpMem { host with rows := other } at_ ends = ok { next with rows := out } ∧
+      RowsAgree rowOps next.rows out ∧ next.too_big = host.too_big := by
+  obtain ⟨_, ran, out, rfl, kept⟩ := TcpEffect.flush_resets_first_sim
+    (R := fun a b => ∃ out, b = { a with rows := out } ∧ RowsAgree rowOps a.rows out ∧ a.too_big = host.too_big)
+    (fun ⟨_, is, agree, _⟩ => is ▸ tcp_reset_first_rows agree)
+    (fun moved ⟨_, is, agree, big⟩ => by
+      obtain ⟨out, moved', agree', -⟩ := tcp_flush_row_reset_rows law agree moved
+      exact ⟨_, is ▸ moved', out, rfl, agree', (tcp_flush_row_reset_too_big moved).trans big⟩)
+    run ⟨other, rfl, same, rfl⟩ same.count
+  exact ⟨out, ran, kept⟩
+
+private theorem tcp_ends_in_use_rows {host : Host} {other : C} {skip : Usize} {ends : conn.Ends} {b : Bool}
+    (same : RowsAgree rowOps host.rows other) (run : Tcp.ends_in_use tcpMem host skip ends = ok b) :
+    Tcp.ends_in_use tcpMem { host with rows := other } skip ends = ok b := by
+  obtain ⟨_, conflicts, run⟩ := Library.bind_ok_inv run
+  rw [Tcp.ends_in_use, tcp_connect_conflicts_rows same conflicts, Std.bind_ok]
+  exact run
 
 theorem tcp_host_open_active_rows (law : RowsLawful rowOps)
     {host next : Host} {other : C} {now : U64} {row : Usize}
@@ -452,58 +328,100 @@ theorem tcp_host_open_active_rows (law : RowsLawful rowOps)
       next.too_big = host.too_big := by
   rcases lp with ⟨la, lport⟩
   rcases rp with ⟨ra, rport⟩
+  have still {a : fictionet_interface_streams.tcp.TcpHostAnswer} (is : ok (a, host) = ok (ans, next)) :
+      ∃ out, (ok (a, { host with rows := other }) : Result (_ × Host)) = ok (ans, { next with rows := out }) ∧
+        RowsAgree rowOps next.rows out ∧ next.too_big = host.too_big := by
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj is
+    exact ⟨other, rfl, same, rfl⟩
   rw [TcpEffect.Tcp.host_open_active_eq] at run ⊢
   dsimp only at run ⊢
   obtain ⟨o, hnet, run⟩ := Library.bind_ok_inv run
   rw [hnet, Std.bind_ok]
   cases o with
-  | none =>
-    dsimp only at run ⊢
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    exact ⟨other, rfl, same, rfl⟩
+  | none => exact still run
   | some net =>
     dsimp only at run ⊢
     obtain ⟨o1, hrow, run⟩ := Library.bind_ok_inv run
-    have hrow' : (rowOps).row other row = ok o1 := (same.row row).symm.trans hrow
-    rw [hrow', Std.bind_ok]
-    by_cases hnone : core.option.Option.is_none o1 = true
-    · rw [ite_eq_left hnone] at run ⊢
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-      exact ⟨other, rfl, same, rfl⟩
-    · rw [ite_eq_right hnone] at run ⊢
-      obtain ⟨b1, hcf, run⟩ := Library.bind_ok_inv run
-      rw [tcp_connect_conflicts_rows same hcf, Std.bind_ok]
-      by_cases hconf : b1 = true
-      · rw [ite_eq_left hconf] at run ⊢
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-        exact ⟨other, rfl, same, rfl⟩
-      · rw [ite_eq_right hconf] at run ⊢
-        cases o1 with
-        | none =>
-          dsimp only at run ⊢
-          exact tcp_host_open_active_body_rows law same run
-        | some c =>
-          dsimp only at run ⊢
-          obtain ⟨⟨s, b2⟩, hst, run⟩ := Library.bind_ok_inv run
-          rw [hst, Std.bind_ok]
-          simp only [Std.uncurry_apply_pair] at run ⊢
-          by_cases hlis : b2 = true
-          · rw [ite_eq_left hlis] at run ⊢
-            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-            exact ⟨other, rfl, same, rfl⟩
-          · rw [ite_eq_right hlis] at run ⊢
-            obtain ⟨o2, href, run⟩ := Library.bind_ok_inv run
-            rw [href, Std.bind_ok]
-            cases o2 with
-            | none =>
-              dsimp only at run ⊢
-              exact tcp_host_open_active_body_rows law same run
-            | some e =>
-              dsimp only at run ⊢
-              obtain ⟨te, hte, run⟩ := Library.bind_ok_inv run
-              rw [hte, Std.bind_ok]
-              obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-              exact ⟨other, rfl, same, rfl⟩
+    rw [← same.row row, hrow, Std.bind_ok]
+    cases o1 with
+    | none => exact still run
+    | some c =>
+      simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte] at run ⊢
+      obtain ⟨used, hused, run⟩ := Library.bind_ok_inv run
+      rw [tcp_ends_in_use_rows same hused, Std.bind_ok]
+      cases used with
+      | true => exact still run
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at run ⊢
+        obtain ⟨⟨s, listens⟩, hst, run⟩ := Library.bind_ok_inv run
+        rw [hst, Std.bind_ok]
+        simp only [Std.uncurry_apply_pair] at run ⊢
+        cases listens with
+        | true => exact still run
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at run ⊢
+          obtain ⟨o2, href, run⟩ := Library.bind_ok_inv run
+          rw [href, Std.bind_ok]
+          cases o2 with
+          | some e =>
+            dsimp only at run ⊢
+            obtain ⟨te, hte, run⟩ := Library.bind_ok_inv run
+            rw [hte, Std.bind_ok]
+            exact still run
+          | none =>
+            dsimp only at run ⊢
+            obtain ⟨reusable, hre, run⟩ := Library.bind_ok_inv run
+            rw [tcp_row_reusable_rows same, hre, Std.bind_ok]
+            cases reusable with
+            | false => exact still run
+            | true =>
+              simp only [↓reduceIte] at run ⊢
+              by_cases hzero : TcpEffect.deviceMss net mtu = 0#u64
+              · rw [ite_eq_left hzero] at run ⊢; exact still run
+              rw [ite_eq_right hzero] at run ⊢
+              by_cases reserved : lport = 0#u16
+              · rw [ite_eq_left reserved] at run ⊢; exact still run
+              rw [ite_eq_right reserved] at run ⊢
+              obtain ⟨resets, hresets, run⟩ := Library.bind_ok_inv run
+              obtain ⟨_, counted, -⟩ := Library.bind_ok_inv hresets
+              rw [TcpEffect.resets_first_congr counted (same.count.symm.trans counted) fun _ _ =>
+                (tcp_reset_first_rows same).symm, hresets, Std.bind_ok]
+              obtain ⟨places, howed, run⟩ := Library.bind_ok_inv run
+              rw [howed, Std.bind_ok]
+              obtain ⟨room, hroom, run⟩ := Library.bind_ok_inv run
+              rw [hroom, Std.bind_ok]
+              by_cases hfull : resets > room
+              · rw [ite_eq_left hfull] at run ⊢; exact still run
+              rw [ite_eq_right hfull] at run ⊢
+              obtain ⟨mid, hfl, run⟩ := Library.bind_ok_inv run
+              obtain ⟨midRows, hfl', agree, big⟩ := tcp_flush_resets_first_rows law same hfl
+              rw [hfl', Std.bind_ok]
+              obtain ⟨gen, hgen, run⟩ := Library.bind_ok_inv run
+              dsimp only
+              rw [hgen, Std.bind_ok]
+              obtain ⟨val, putL, putR, brL, brR, hbk⟩ := agree.borrow law row
+              rw [brL, Std.bind_ok] at run
+              rw [brR, Std.bind_ok]
+              simp only [Std.uncurry_apply_pair] at run ⊢
+              cases val with
+              | none =>
+                obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+                exact ⟨putR none, rfl, hbk, big⟩
+              | some c =>
+                dsimp only at run ⊢
+                obtain ⟨⟨r, c1⟩, hop, run⟩ := Library.bind_ok_inv run
+                rw [hop, Std.bind_ok]
+                simp only [Std.uncurry_apply_pair] at run ⊢
+                cases r with
+                | Ok _ =>
+                  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+                  exact ⟨putR (some c1), rfl, hbk c1, big⟩
+                | Err e =>
+                  dsimp only at run ⊢
+                  obtain ⟨te, hte, run⟩ := Library.bind_ok_inv run
+                  rw [hte, Std.bind_ok]
+                  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+                  exact ⟨putR (some c1), rfl, hbk c1, big⟩
 
 end TcpOpenRows
 

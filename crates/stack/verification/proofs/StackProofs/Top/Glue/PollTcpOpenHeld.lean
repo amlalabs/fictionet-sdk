@@ -39,7 +39,7 @@ def OpenRuns (laws : TcpLayerTopInv.TcpStorageLaws TcpMem) (mtu : U32) (call : T
 
 private theorem keeps_mtu (host : fictionet_layer_tcp.Tcp TM B G C O) (mtu : U32) :
     TcpTop.OpenKeeps TcpMem host (tcpAtMtu host mtu) :=
-  ⟨.of_rows (fun _ row => ⟨row.reports, rfl⟩) rfl, rfl, rfl, rfl⟩
+  ⟨.of_rows (fun _ row => ⟨row.reports, rfl⟩) rfl, rfl, rfl, rfl, rfl⟩
 
 /-- A host that differs from `host` in the clock alone, but for the device MTU, keeps what an open keeps. -/
 private theorem keeps_clock {host after : fictionet_layer_tcp.Tcp TM B G C O} {clock : U64}

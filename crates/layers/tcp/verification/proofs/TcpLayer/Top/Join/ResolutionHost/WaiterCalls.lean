@@ -91,7 +91,7 @@ theorem waiter_host_open_active (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn 
     | (split at run))
   all_goals
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    refine (waiter_flush_row_reset laws (by assumption)).trans ?_
+    refine (WaiterKept.of_rowsKept (rowsKept_flush_resets_first laws (by assumption)).1).trans ?_
     first
     | exact .of_vacant laws (by assumption) rfl
     | exact .of_token laws (by assumption) rfl (.inr (congrArg (·.2.1)

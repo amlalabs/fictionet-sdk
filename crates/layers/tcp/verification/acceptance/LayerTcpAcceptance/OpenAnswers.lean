@@ -111,32 +111,28 @@ theorem held_iff (ends : conn.Ends) :
 omit reads
 
 /-- A place with a row has no room exactly when its row cannot be opened. -/
-theorem noRoom_iff {ring : Slice Owed}
-    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
-    (taken : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok ring) :
-    NoRoom true ring.val.length l at_.val ↔ ¬ CanReopen laws s row := by
+theorem noRoom_iff
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row)) :
+    NoRoom true l at_.val ↔ ¬ CanReopen s row := by
   obtain ⟨own, -, rows, -, -⟩ := rel.witness
-  have size : ((owedLaw laws).view s.owed).length = ring.val.length := by
-    obtain rfl := Library.ok_inj (((owedLaw laws).as_ref s.owed).symm.trans taken)
-    rfl
   unfold NoRoom CanReopen
-  rw [reportWaits_iff rel read, resetStuck_iff rel read, lastName_iff rows, size]
-  constructor
-  · rintro (none_ | told | ⟨owes, full⟩ | last) ⟨more, quiet, room⟩
-    · cases none_
-    · rw [quiet] at told; cases told
-    · exact Nat.not_lt.mpr full (room owes)
-    · exact more last
-  · intro no
-    by_contra room
-    rw [not_or, not_or, not_or] at room
-    exact no ⟨room.2.2.2, Bool.eq_false_iff.mpr room.2.1,
-      fun owes => Nat.not_le.mp fun full => room.2.2.1 ⟨owes, full⟩⟩
+  rw [reportWaits_iff rel read, lastName_iff rows]
+  simp only [reduceCtorEq, false_or, ne_eq, not_and_or, not_not, Bool.not_eq_false, or_comm]
 
-/-- The ring holds a reset of `ends` exactly when a reply waits for the pair. -/
-theorem replyWaits_iff (ends : conn.Ends) : ReplyWaits l (endsToPair ends) ↔ ResetQueued laws s ends := by
+/-- The ring holds a SYN,ACK of `ends` exactly when one waits for the pair. -/
+theorem cookieWaits_iff (ends : conn.Ends) : CookieWaits l (endsToPair ends) ↔ CookieQueued laws s ends := by
   obtain ⟨own, ownReads, -⟩ := rel.witness
-  exact (owedFor_iff_queued ownReads rel.host_queue.owed_match ends).symm
+  exact (cookieFor_iff_queued ownReads rel.host_queue.owed_match ends).symm
+
+/-- The resets that leave before a SYN of `ends` do not fit exactly when those of the pair and the place do not. -/
+theorem resetsStuck_iff {ring : Slice Owed} (taken : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok ring)
+    (ends : conn.Ends) :
+    ResetsStuck ring.val.length l at_.val (endsToPair ends) ↔ ¬ ResetsFit laws s at_ ends := by
+  obtain ⟨_, -, rows, -⟩ := rel.witness
+  obtain ⟨st, state, is⟩ := resetsFit_iff rel.host_queue.owed_match (rows.count_ok.imp fun _ found => found.1) at_ ends
+  obtain rfl := Library.ok_inj (((owedLaw laws).as_ref s.owed).symm.trans taken)
+  exact ⟨fun ⟨_, state', stuck⟩ => is.mpr (Option.some.inj (state'.symm.trans state) ▸ stuck),
+    fun no => ⟨st, state, is.mp no⟩⟩
 
 end Place
 
@@ -198,17 +194,22 @@ theorem passive_answer (said : PassiveSays laws s at_ answer) :
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row)) :
       filled at_ = true := by
     rw [full, Library.ok_inj (holds.symm.trans read)]; rfl
+  obtain rfl := Library.ok_inj (((owedLaw laws).as_ref s.owed).symm.trans taken)
   cases said with
   | vacant none_ => exact .room (.inl (by rw [full, Library.ok_inj (holds.symm.trans none_)]; rfl))
   | listens read state => exact .listens ((place_iff rel reads read).1.mpr state)
   | connected read four => exact .connected ((place_iff rel reads read).2.mpr four)
-  | busy read no => exact .room (by rw [seen read]; exact (noRoom_iff rel read taken).mpr no)
-  | named read closed can =>
+  | busy read no => exact .room (by rw [seen read]; exact (noRoom_iff rel read).mpr no)
+  | stuck read owes full => exact .reset ((resetStuck_iff rel read).mpr ⟨owes, full⟩)
+  | named read closed can fits =>
     refine ⟨rfl, fun why cause => ?_⟩
     cases cause with
     | listens here => have state := (place_iff rel reads read).1.mp here; rw [closed] at state; cases state
     | connected here => have four := (place_iff rel reads read).2.mp here; rw [closed] at four; exact four
-    | room no => rw [seen read] at no; exact (noRoom_iff rel read taken).mp no can
+    | room no => rw [seen read] at no; exact (noRoom_iff rel read).mp no can
+    | reset stuck =>
+      obtain ⟨owes, full⟩ := (resetStuck_iff rel read).mp stuck
+      exact Nat.not_lt.mpr full (fits owes)
 
 /-- An active OPEN gives a name of its place when nothing refuses it, and else an error with its cause. -/
 theorem active_answer {la ra : fictionet_core.addresses.Address} {lp rp : U16}
@@ -246,9 +247,10 @@ theorem active_answer {la ra : fictionet_core.addresses.Address} {lp rp : U16}
     · exact .address ⟨_, net_ one, address⟩
     · exact .group ⟨_, net_ one, group⟩
     · exact .connected ((place_iff rel reads read).2.mpr four)
-  | busy read no => exact .room (by rw [seen read]; exact (noRoom_iff rel read taken).mpr no)
-  | reset one queued => exact .reply (pair one ▸ (replyWaits_iff rel _).mpr queued)
-  | @named net row g localPort one read closed refusal can free quiet =>
+  | busy read no => exact .room (by rw [seen read]; exact (noRoom_iff rel read).mpr no)
+  | full one no => exact .resets (pair one ▸ (resetsStuck_iff rel taken _).mpr no)
+  | cookie one queued => exact .cookie (pair one ▸ (cookieWaits_iff rel _).mpr queued)
+  | @named net row g localPort one read closed refusal can free quiet fits =>
     refine ⟨rfl, fun why cause => ?_⟩
     obtain ⟨-, port, valid⟩ := TcpLayerTopHandshakeTrace.open_active_refusal_none_facts row ⟨net, lp, rp⟩
       (by rw [TcpEffect.open_active_refusal_eq, refusal])
@@ -274,9 +276,10 @@ theorem active_answer {la ra : fictionet_core.addresses.Address} {lp rp : U16}
       rw [here] at found
       rw [Option.some.inj (Library.ok_inj (found.symm.trans read)), closed] at four
       exact four
-    | room no => rw [seen read] at no; exact (noRoom_iff rel read taken).mp no can
+    | room no => rw [seen read] at no; exact (noRoom_iff rel read).mp no can
+    | resets stuck => exact (resetsStuck_iff rel taken _).mp (pair one ▸ stuck) fits
     | listens here => have state := (place_iff rel reads read).1.mp here; rw [closed] at state; cases state
-    | reply waits => exact quiet ((replyWaits_iff rel _).mp (pair one ▸ waits))
+    | cookie waits => exact quiet ((cookieWaits_iff rel _).mp (pair one ▸ waits))
 
 end Answers
 

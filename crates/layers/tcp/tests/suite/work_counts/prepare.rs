@@ -118,12 +118,11 @@ fn owed_reset(at: usize) -> Owed {
     o
 }
 
-/// A reset owed on the row at `at` (an ABORT's), not yet moved to the ring.
-fn row_reset(at: usize) -> Reset {
-    let o = owed_reset(at);
+/// A reset a row owes for `ends` (an ABORT's), not yet moved to the ring.
+pub const fn row_reset(ends: Ends) -> Reset {
     Reset::Owed {
-        ends: o.ends,
-        seq: o.seq,
+        ends,
+        seq: 7,
         tos: 0,
         hop_limit: None,
         ts_present: false,
@@ -138,7 +137,7 @@ fn deferred_resets(h: &mut Host) {
     listening_owing_due(h);
     let n = h.rows.0.len();
     for at in 0..n {
-        h.rows.0[at].as_mut().expect("a row").reset = row_reset(at);
+        h.rows.0[at].as_mut().expect("a row").reset = row_reset(owed_reset(at).ends);
     }
     h.owed.0[0] = owed_reset(n);
     h.owed_start = 0;

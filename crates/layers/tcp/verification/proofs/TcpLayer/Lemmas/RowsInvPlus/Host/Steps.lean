@@ -213,12 +213,41 @@ def openPassiveSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
   | .Refused te => refusedSteps t (.OpenPassive at_ port bound, data) te
   | _ => []
 
+/-- The reset of the place `i`, if it leaves before the SYN of an active OPEN of `ends` in the place `at_`. -/
+def resetFirstSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (ends : conn.Ends)
+    (t : Nat) (i : Usize) : List (CallsEv Msg) :=
+  match (Tcp.reset_first mem s.rows i at_ ends).match with
+  | .ok true => resetSteps mem s i t
+  | _ => []
+
+/-- An active OPEN queues the resets that leave before its SYN: that of its own row, and those of other closed rows
+between the same two sockets. -/
+def resetsFirstSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (ends : conn.Ends)
+    (t : Nat) : List (CallsEv Msg) :=
+  match (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows).match with
+  | .ok count => (List.range count.val).flatMap fun i => resetFirstSteps mem s at_ ends t ⟨BitVec.ofNat _ i⟩
+  | _ => []
+
+/-- Each of them is the reset of an ABORT, put into the queue at the time of the call. -/
+theorem flushAbort_of_mem_resetsFirst {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow} {at_ : Usize}
+    {ends : conn.Ends} {t : Nat} {e : CallsEv Msg} (there : e ∈ resetsFirstSteps mem s at_ ends t) :
+    ∃ n, e = .flushAbort t n := by
+  unfold resetsFirstSteps at there
+  split at there
+  · obtain ⟨_, -, there⟩ := List.mem_flatMap.mp there
+    unfold resetFirstSteps resetSteps at there
+    grind
+  · cases there
+
 /-- An active OPEN: the answer carries the name of the new connection, or the refusal. -/
 def openActiveSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16) (ra : fictionet_core.addresses.Address)
     (rp : U16) (data : Slice U8) (t : Nat) (x : HostA) : List (CallsEv Msg) :=
   match x.1 with
-  | .Named nm => resetSteps mem s at_ t ++ [openedActive nm la lp ra rp t]
+  | .Named nm =>
+    (match (network_of la ra).match with
+      | .ok (some net) => resetsFirstSteps mem s at_ ⟨net, lp, rp⟩ t
+      | _ => []) ++ [openedActive nm la lp ra rp t]
   | .Refused te => refusedSteps t (.OpenActive at_ la lp ra rp, data) te
   | _ => []
 

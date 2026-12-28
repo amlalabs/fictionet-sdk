@@ -1,15 +1,17 @@
 import FictionetLayerTcpCounted.user_invalid_remote
-import TcpWork.Calls.TcpConnectConflicts
-import TcpWork.Calls.TcpOwedMatchesEnds
+import TcpWork.Calls.TcpEndsInUse
+import TcpWork.Calls.TcpFlushResetsFirst
+import TcpWork.Calls.TcpResetsFirst
 import TcpWork.Calls.UserConnOpenActiveOnDevice
 import FictionetLayerTcpCounted.Tcp_host_open_active
 import FictionetLayerTcpCounted.user_Conn_open_active_on_device
 
 /-! # The work of `Tcp.host_open_active`
 
-The row read, one scan of the `n` rows for a connection with the same ends
-(`Tcp.connect_conflicts`), one scan of the owed ring's `O` places for a
-reset owed to them (`Tcp.owed_matches_ends`), and the open
+The row read, one scan of the `n` rows for a connection with the same ends,
+one scan of the owed ring's `O` places for a
+SYN,ACK owed to them (`Tcp.ends_in_use`), two scans of the rows for the resets
+that leave first (`Tcp.resets_first`, `Tcp.flush_resets_first`), and the open
 (`user.Conn.open_active_on_device`). -/
 
 open Aeneas Aeneas.Std Result Counted
@@ -31,7 +33,7 @@ theorem Tcp.host_open_active.work {M : Type _} {Clause0_Buffer : Type _} {Clause
     (hO : ∀ p, memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed = ok p →
       p.length ≤ O) :
     Bounded (Tcp.host_open_active memoryMemoryInst self now row p p1 mtu)
-      (104 + 3 * n.val + 3 * O) := by
+      (110 + 19 * n.val + 4 * O) := by
   have h0 : (0#usize : Std.Usize).val = 0 := by simp
   obtain ⟨la, lp⟩ := p
   obtain ⟨ra, rp⟩ := p1
