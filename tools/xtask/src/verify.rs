@@ -57,7 +57,8 @@ pub const USAGE: &str = "cargo xtask verify\n\
         cargo test --workspace; the same two with every feature of every crate on (but\n\
         fictionet-net-bench/bench-lwip and fictionet-difftest/lwip, lwip-noassert, freertos, rattle and formal-tcpip, which\n\
         build peers from sources outside the repository); cargo clippy --no-default-features\n\
-        --lib of each crate with default features; cargo doc --workspace --no-deps; cargo xtask aeneas --check;\n\
+        --lib of each crate with default features; cargo build -p fictionet\n\
+        --no-default-features --target thumbv7em-none-eabihf; cargo doc --workspace --no-deps; cargo xtask aeneas --check;\n\
         cargo xtask counted --check; cargo xtask rfc-quotes;\n\
         speed: the against, workloads and goodput benches of fictionet-net-bench, on this commit\n\
         and on the commit of main it goes on top of (its parent, if it is on it),\n\
@@ -384,6 +385,16 @@ fn cargo_arguments(root: &Path) -> io::Result<[Vec<String>; 5]> {
     ])
 }
 
+/// The build of `fictionet` for a target without a standard library.
+const BARE: [&str; 6] = [
+    "build",
+    "-p",
+    "fictionet",
+    "--no-default-features",
+    "--target",
+    "thumbv7em-none-eabihf",
+];
+
 /// The checks that are one command each, by name. Each Cargo build that
 /// runs beside another gets its own target folder: Cargo locks a target
 /// folder for one build at a time.
@@ -400,7 +411,7 @@ fn commands(root: &Path, target: &Path) -> io::Result<Vec<(&'static str, Command
     ]
     .map(|arguments| arguments.iter().map(String::as_str).collect::<Vec<_>>());
     // Name, program, arguments, own target folder.
-    let table: [(&'static str, &OsString, &[&str], Option<&str>); 11] = [
+    let table: [(&'static str, &OsString, &[&str], Option<&str>); 12] = [
         ("fmt", &cargo, &["fmt", "--all", "--check"], None),
         ("clippy", &cargo, &clippy, Some("clippy")),
         ("test", &cargo, &test, None),
@@ -426,6 +437,7 @@ fn commands(root: &Path, target: &Path) -> io::Result<Vec<(&'static str, Command
             &no_default,
             Some("clippy-no-default"),
         ),
+        ("build-bare", &cargo, &BARE, Some("build-bare")),
         (
             "doc",
             &cargo,

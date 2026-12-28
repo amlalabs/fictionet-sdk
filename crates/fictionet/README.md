@@ -52,5 +52,7 @@ fn main() -> Result<(), Error> {
 `cargo run -p fictionet --example fork` copies a network with an open
 connection and lets each copy go its own way.
 
-The feature `rustls` adds `fictionet::tls_rustls`. For a target without a heap,
-use `fictionet-net` with `default-features = false`.
+The feature `rustls` adds `fictionet::tls_rustls`. With
+`default-features = false` the crate needs no standard library and no heap;
+`crypto`, the HTTP and SSH engines, and the HTTP/1, HPACK, QPACK and JOSE
+messages are left out then.

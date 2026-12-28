@@ -13,12 +13,38 @@ publish.workspace = true
 workspace = true
 
 [features]
-rustls = ["dep:fictionet-tls-rustls"]
+default = ["std", "socket-tcp-cubic"]
+std = ["alloc", "fictionet-net/std"]
+# The heap: `Builder::build`, `OwnedRouter`, and the modules whose crates
+# allocate.
+alloc = [
+    "fictionet-net/alloc",
+    "fictionet-router/alloc",
+    "dep:fictionet-crypto",
+    "dep:fictionet-proto-hpack",
+    "dep:fictionet-proto-http1",
+    "dep:fictionet-proto-jose",
+    "dep:fictionet-proto-qpack",
+    "dep:fictionet-engine-http1",
+    "dep:fictionet-engine-http2",
+    "dep:fictionet-engine-http3",
+    "dep:fictionet-engine-ssh",
+]
+socket-tcp-cubic = ["fictionet-net/socket-tcp-cubic"]
+rustls = ["std", "dep:fictionet-tls-rustls"]
+
+[[example]]
+name = "fork"
+required-features = ["alloc"]
+
+[[test]]
+name = "router_hosts"
+required-features = ["alloc"]
 
 [dependencies]
 fictionet-core = { path = "../base/core" }
 fictionet-codec = { path = "../base/codec" }
-fictionet-crypto = { path = "../base/crypto" }
+fictionet-crypto = { path = "../base/crypto", optional = true }
 fictionet-kdf = { path = "../base/crypto/kdf" }
 fictionet-pz = { path = "../base/pz" }
 fictionet-simd = { path = "../base/simd" }
@@ -27,21 +53,21 @@ fictionet-proto-charsets = { path = "../protocols/charsets" }
 fictionet-proto-dhcp = { path = "../protocols/dhcp" }
 fictionet-proto-dns = { path = "../protocols/dns" }
 fictionet-proto-domain-names = { path = "../protocols/domain-names" }
-fictionet-proto-hpack = { path = "../protocols/hpack" }
-fictionet-proto-http1 = { path = "../protocols/http1" }
+fictionet-proto-hpack = { path = "../protocols/hpack", optional = true }
+fictionet-proto-http1 = { path = "../protocols/http1", optional = true }
 fictionet-proto-http2 = { path = "../protocols/http2" }
 fictionet-proto-http3 = { path = "../protocols/http3" }
 fictionet-proto-httpsig = { path = "../protocols/httpsig" }
 fictionet-proto-huffman = { path = "../protocols/huffman" }
 fictionet-proto-ip = { path = "../protocols/ip" }
-fictionet-proto-jose = { path = "../protocols/jose" }
+fictionet-proto-jose = { path = "../protocols/jose", optional = true }
 fictionet-proto-json = { path = "../protocols/json" }
 fictionet-proto-keys = { path = "../protocols/keys" }
 fictionet-proto-link = { path = "../protocols/link" }
 fictionet-proto-modbus = { path = "../protocols/modbus" }
 fictionet-proto-mptcp = { path = "../protocols/mptcp" }
 fictionet-proto-prefix-int = { path = "../protocols/prefix-int" }
-fictionet-proto-qpack = { path = "../protocols/qpack" }
+fictionet-proto-qpack = { path = "../protocols/qpack", optional = true }
 fictionet-proto-quic = { path = "../protocols/quic" }
 fictionet-proto-ssh = { path = "../protocols/ssh" }
 fictionet-proto-tcp = { path = "../protocols/tcp" }
@@ -57,13 +83,13 @@ fictionet-interface-sockets = { path = "../interfaces/sockets" }
 fictionet-interface-streams = { path = "../interfaces/streams" }
 fictionet-engine-dhcp = { path = "../engines/dhcp" }
 fictionet-engine-dns = { path = "../engines/dns" }
-fictionet-engine-http1 = { path = "../engines/http1" }
-fictionet-engine-http2 = { path = "../engines/http2" }
-fictionet-engine-http3 = { path = "../engines/http3" }
+fictionet-engine-http1 = { path = "../engines/http1", optional = true }
+fictionet-engine-http2 = { path = "../engines/http2", optional = true }
+fictionet-engine-http3 = { path = "../engines/http3", optional = true }
 fictionet-engine-modbus = { path = "../engines/modbus" }
 fictionet-engine-mptcp = { path = "../engines/mptcp" }
-fictionet-engine-ssh = { path = "../engines/ssh" }
-fictionet-net = { path = "../net" }
+fictionet-engine-ssh = { path = "../engines/ssh", optional = true }
+fictionet-net = { path = "../net", default-features = false }
 fictionet-wire = { path = "../wire" }
-fictionet-router = { path = "../router" }
+fictionet-router = { path = "../router", default-features = false }
 fictionet-tls-rustls = { path = "../tls-rustls", optional = true }
