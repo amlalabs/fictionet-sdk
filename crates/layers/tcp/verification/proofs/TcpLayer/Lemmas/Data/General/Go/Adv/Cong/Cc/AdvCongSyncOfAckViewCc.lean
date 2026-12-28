@@ -198,11 +198,11 @@ theorem adv_open_epoch (lwE : PoolProofs.Lawful eR eM)
     ∃ acked, c.settings.algorithm = .Cubic ∧ acked.val ≤ ack.val - c.send.una.val ∧
       CubicCall (TcpEffect.ackCongestion c ack) c.cc.cubic acked c2.congestion c2.cc.cubic := by
   by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
-  · obtain ⟨pass, r, kept, epoch⟩ := adv_ece_no_eceCut_congestion lwE hsacked hlim hwfc
+  · obtain ⟨pass, r, kept, began, epoch⟩ := adv_ece_no_eceCut_congestion lwE hsacked hlim hwfc
       notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle nonFast echo.1 echo.2 noCut quiet
     have window : c2.congestion.cwnd = c.congestion.cwnd := by
       rw [kept]; exact hyAcked_cwnd (TcpEffect.ackCongestion c ack) ack c.send.max pass r
-    exact Or.inl ⟨.of_eq epoch, window⟩
+    exact Or.inl ⟨.of_pause epoch, window⟩
   · have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = false := by
       cases enabled : c.agreed.ecn
       · exact Or.inl rfl
@@ -283,7 +283,8 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) ∧
       ((c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic) →
-        c2.cc.cubic.epoch_active = true → c2.cc.cubic = c.cc.cubic ∧
+        c2.cc.cubic.epoch_active = true →
+          (∃ began, c2.cc.cubic = { c.cc.cubic with limited_since := began }) ∧
           c2.congestion.cwnd = c.congestion.cwnd ∧ c2.congestion.recovery ≠ .Fast) ∧
       beforeEntry.send.fin = c.send.fin ∧
       (¬ (c.send.una.val < c.ecn.reduced_until.val ∨
@@ -376,7 +377,8 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
   simp only [hadv3, ↓reduceIte, Bool.and_self] at h3
   obtain ⟨advanced, h3, step⟩ := bind_ok_inv h3
   have stepped := (ok_inj step).symm
-  obtain ⟨pass, r, hc3, hk3, epoch3⟩ := advance_una_inner_ece_with_epoch (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
+  obtain ⟨pass, r, hc3, hk3, began, epoch3⟩ :=
+    advance_una_inner_ece_with_epoch (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
     (by rw [frame2.recovery_kept]; exact (show self1.congestion.recovery ≠ .Fast by rw [s1Cong]; exact hnf))
   replace hc3 := (congrArg (fun row : conn.Conn _ _ => row.congestion) stepped).trans hc3
   replace epoch3 := (congrArg (fun row : conn.Conn _ _ => row.cc.cubic) stepped).trans epoch3
@@ -545,10 +547,11 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       rw [s1Cong] at window
       have hcw : ceHy.cwnd = self2.congestion.cwnd := by dsimp only [ceHy]; rw [hhy]
       rw [hrest.2.2, hrest.1.1, same]
-      change self3.cc.cubic = c.cc.cubic ∧ self3.congestion.cwnd = c.congestion.cwnd ∧
+      change (∃ start, self3.cc.cubic = { c.cc.cubic with limited_since := start }) ∧
+        self3.congestion.cwnd = c.congestion.cwnd ∧
         self3.congestion.recovery ≠ .Fast
       rw [epoch3, epoch2, s1Cc, hc3]
-      exact ⟨rfl, hcw.trans window, nofun⟩
+      exact ⟨⟨began, rfl⟩, hcw.trans window, nofun⟩
   · -- past the guard `handle_ece` cuts (RFC 3168 section 6.1.2)
     intro hng hne
     obtain ⟨cm, cw, css⟩ := TcpLayerTopStreamClosedRxCutBase.handle_ece_cut_cong
@@ -628,7 +631,8 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) ∧
       ((c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic) →
-        c2.cc.cubic.epoch_active = true → c2.cc.cubic = c.cc.cubic ∧
+        c2.cc.cubic.epoch_active = true →
+          (∃ began, c2.cc.cubic = { c.cc.cubic with limited_since := began }) ∧
           c2.congestion.cwnd = c.congestion.cwnd ∧ c2.congestion.recovery ≠ .Fast) ∧
       beforeEntry.send.fin = c.send.fin ∧
       (¬ (c.send.una.val < c.ecn.reduced_until.val ∨

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AdvanceUnaCold
 import FictionetLayerTcp
 import TcpSerialEquivalence
 import TcpSegment
@@ -428,6 +429,7 @@ theorem advance_una_cold_rxw (x d : conn.Conn B E) (una ack acked : U64)
             exact recovery_acked_rxw iR iM eR eM _ _ a b hx2
         · rename_i hf
           simp only [hf, Bool.false_eq_true, ↓reduceIte]
+          rw [TcpEffect.note_cubic_limited_ack_eq] at hx2 ⊢
           obtain rfl := ok_inj hx2
           rfl
       · rename_i hece

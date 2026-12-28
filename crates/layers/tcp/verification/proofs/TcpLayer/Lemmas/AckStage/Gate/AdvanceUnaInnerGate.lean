@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AdvanceUnaCold
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -179,7 +180,8 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
         exact ⟨ackFacts.send.trans k5.1, CB.of_keep (by rw [ackFacts.credit, k5.2.2.1]) (by unfold limBit; rw [ackFacts.mask, k5.2.2.2]),
           fun _ _ fast => ⟨x5', k5.2.2.1, k5.2.1, ackFacts.recovery.symm.trans fast, hx4⟩, ackFacts.mask.trans k5.2.2.2⟩
     · cases wf <;> simp only [Bool.false_eq_true, ↓reduceIte] at hx4
-      · rw [← ok_inj hx4]
+      · rw [TcpEffect.note_cubic_limited_ack_eq] at hx4
+        rw [← ok_inj hx4]
         exact ⟨rfl, CB.of_keep rfl rfl, (fun e => by cases e), rfl⟩
       · by_cases over : ack > x1.incarnation.congestion.recover
         · simp only [over, ↓reduceIte] at hx4

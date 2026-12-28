@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AdvanceUnaCold
 import TcpLayer.Effect.Arrive.TakeWindow
 import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
@@ -198,7 +199,8 @@ theorem advance_una_cold_kc (x d : conn.Conn B E) (una ack acked : U64)
         · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
           obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
           exact (recovery_acked_kc iR iM eR eM _ _ hx2).trans a1
-      · rw [← ok_inj hx2]; exact a1
+      · rw [TcpEffect.note_cubic_limited_ack_eq] at hx2
+        rw [← ok_inj hx2]; exact a1
     · obtain ⟨x3, hx3, hx2⟩ := bind_ok_inv hx2
       have h3 : Kc x3 = Kc x := by
         cases hca : ep.settings.algorithm <;> simp only [hca] at hx3

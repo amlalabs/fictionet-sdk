@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.DuplicateCases
 import FictionetLayerTcp
+import TcpLayer.Effect.Arrive.AdvanceUnaCold
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -248,7 +249,8 @@ theorem advance_una_cold_first (y d : conn.Conn B E) (una ack acked : U64)
         obtain ⟨f1, e⟩ := f hf
         exact ⟨f1, e.imp (fun e' => by rw [← k5.1]; exact e') id⟩
     · cases wf <;> simp only [Bool.false_eq_true, ↓reduceIte] at hx4
-      · rw [← ok_inj hx4]
+      · rw [TcpEffect.note_cubic_limited_ack_eq] at hx4
+        rw [← ok_inj hx4]
         exact ⟨rfl, rfl, fun e => (by cases e), fun _ => rfl⟩
       · by_cases over : ack > x1.incarnation.congestion.recover
         · simp only [over, ↓reduceIte] at hx4

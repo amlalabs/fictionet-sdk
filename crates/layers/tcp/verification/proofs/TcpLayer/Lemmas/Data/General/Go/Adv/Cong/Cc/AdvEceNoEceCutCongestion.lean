@@ -195,7 +195,8 @@ private theorem advance_una_cold_sack_dups_zero {x d : conn.Conn B E}
           rw [← ok_inj hx4]; exact hsd3
         · iterate 2 (obtain ⟨_, _, hx4⟩ := bind_ok_inv hx4)
           exact (recovery_acked_sack_dups hx4).trans hsd3
-      · rw [← ok_inj hx4]; exact hsd3
+      · rw [TcpEffect.note_cubic_limited_ack_eq] at hx4
+        rw [← ok_inj hx4]; exact hsd3
     · obtain ⟨x5, hx5, hx4⟩ := bind_ok_inv hx4
       have hsd5 : x5.send_cold.sack_dups = 0#u8 := by
         cases halg : x3.settings.algorithm
@@ -574,7 +575,7 @@ theorem accept_ack_ece_no_eceCut_congestion {B E : Type}
     (hnc : ¬ eceCut c seg)
     (quiet : c2.congestion.recovery ≠ .Fast) :
     ∃ pass r, c2.congestion = { TcpEffect.hyAcked c.congestion ack c.send.max pass r with duplicate_acks := 0#u64, recovery := .None } ∧
-      c2.cc.cubic = c.cc.cubic := by
+      ∃ began, c2.cc.cubic = { c.cc.cubic with limited_since := began } := by
   have hmss : c.congestion.mss.val ≤ 65535 := hwfc.1
   unfold arrive.Conn.accept_ack at hgo
   simp only [TcpEffect.start_ece_hold_eq] at hgo
@@ -662,7 +663,8 @@ theorem accept_ack_ece_no_eceCut_congestion {B E : Type}
   simp only [hadv3, ↓reduceIte, Bool.and_self] at h3
   obtain ⟨advanced, h3, step⟩ := bind_ok_inv h3
   have stepped := (ok_inj step).symm
-  obtain ⟨pass, r, hc3, -, cubic3⟩ := advance_una_inner_ece_with_epoch (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
+  obtain ⟨pass, r, hc3, -, began, cubic3⟩ :=
+    advance_una_inner_ece_with_epoch (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
     (by rw [s1Cong]; exact hnf)
   replace hc3 := (congrArg (fun row : conn.Conn _ _ => row.congestion) stepped).trans hc3
   replace cubic3 := (congrArg (fun row : conn.Conn _ _ => row.cc.cubic) stepped).trans cubic3
@@ -694,7 +696,8 @@ theorem accept_ack_ece_no_eceCut_congestion {B E : Type}
     exact ⟨(after_ack_cc hgo).1.1.trans (congrArg (·.congestion) tail.1),
       (congrArg (·.cubic) (after_ack_cubic hgo)).trans (congrArg (·.cc.cubic) tail.1)⟩
   rcases entry with ⟨hc, hcb⟩ | ⟨_, hsec⟩
-  · exact ⟨pass, r, (hrest.1.trans hc).trans hc3, (hrest.2.trans hcb).trans (cubic3.trans s1Cubic)⟩
+  · rw [s1Cubic] at cubic3
+    exact ⟨pass, r, (hrest.1.trans hc).trans hc3, began, (hrest.2.trans hcb).trans cubic3⟩
   · exact (quiet ((congrArg congestion.Congestion.recovery hrest.1).trans hsec.2.2.2.2.1)).elim
 
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut) in
@@ -723,7 +726,7 @@ theorem adv_ece_no_eceCut_congestion {B E : Type}
     (hnc : ¬ eceCut c seg)
     (quiet : c2.congestion.recovery ≠ .Fast) :
     ∃ pass r, c2.congestion = { TcpEffect.hyAcked (TcpEffect.ackCongestion c ack) ack c.send.max pass r with duplicate_acks := 0#u64, recovery := .None } ∧
-      c2.cc.cubic = c.cc.cubic := by
+      ∃ began, c2.cc.cubic = { c.cc.cubic with limited_since := began } := by
   by_cases initial : c.send.una = c.send.iss
   · obtain ⟨wnd, pos, mask, -, accept⟩ :=
       initial_adv_ack_accept (iR := iR) (iM := iM) (eR := eR)

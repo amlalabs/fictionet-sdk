@@ -232,7 +232,8 @@ theorem est_adv_cut_congestion
         c2.congestion.round_end = c.send.max) ∧
       c2.congestion.recovery ≠ .Fast ∧
       ((c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic) →
-        c2.cc.cubic.epoch_active = true → c2.cc.cubic = c.cc.cubic ∧
+        c2.cc.cubic.epoch_active = true →
+          (∃ began, c2.cc.cubic = { c.cc.cubic with limited_since := began }) ∧
           c2.congestion.cwnd = c.congestion.cwnd) := by
   obtain ⟨ack', hlift', _, hle⟩ := open_go_ack_lift env hgo
   rw [hlift] at hlift'
@@ -499,7 +500,7 @@ theorem est_adv_cut_reaction_ok
 /-- **`rowCubicSync` after an ESTABLISHED advancing ACK with an ECN-Echo cut**, outside fast
 recovery and with no SACK entry, whose burst carries the cut's congestion record and
 `cwndReduced`: the cut either ends the CUBIC epoch (`cubic_on_ece`) or, at one SMSS, keeps the
-row's CUBIC state and cwnd (`est_adv_cut_congestion`); the log's `W_est` bound does not drop
+row's CUBIC epoch and cwnd (`est_adv_cut_congestion`); the log's `W_est` bound does not drop
 (the record keeps cwnd, `cubicCaBounds_snoc_congestion_ge`; `cwndReduced` is no receive,
 record or timeout). -/
 theorem est_adv_cut_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -536,7 +537,7 @@ theorem est_adv_cut_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv 
   | false => exact TcpLayerTopCubicSync.rowCubicSync_of_epoch_false active
   | true =>
   have active2 : c2.cc.cubic.epoch_active = true := by rw [← cc]; exact active
-  obtain ⟨sameCubic, sameWindow⟩ :=
+  obtain ⟨⟨began, sameCubic⟩, sameWindow⟩ :=
     kept (fun a => (matched.cubic_sync four live a).2.1) active2
   obtain ⟨⟨old, oldRecord, oldWindow, -, -⟩, -⟩ := matched.cong_sync four establishedOld
   let head : List (Entry Msg) := headEs x.t optRtt optUrg
@@ -612,7 +613,7 @@ theorem est_adv_cut_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv 
     exact TcpLayerTopCubicSync.cubicCaBounds_snoc_received_mono _ _ _ _
   change rowCubicSync c' inc'
   exact TcpLayerTopCubicSync.rowCubicSync_keep (row := c) (inc' := inc') matched.cubic_sync
-    (.of_eq (by rw [cc, sameCubic])) (fun _ => four) (fun _ => live)
+    (.of_pause (began := began) (by rw [cc, sameCubic])) (fun _ => four) (fun _ => live)
     (fun _ _ => ⟨establishedNew, algorithm, by rw [congestion]; exact quiet2, iss,
       by rw [una]; exact advances.le, keepCwnd, bounds⟩)
 

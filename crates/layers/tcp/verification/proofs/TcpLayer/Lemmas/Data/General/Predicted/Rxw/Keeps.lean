@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AdvanceUnaCold
 import FictionetLayerTcp
 import TcpSerialEquivalence
 import TcpSegment
@@ -143,7 +144,8 @@ theorem advance_una_cold_keeps (x d : conn.Conn B E) (una ack acked : U64)
         · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
           obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
           exact (recovery_acked_keeps iR iM eR eM _ _ hx2).trans a
-      · rw [← ok_inj hx2]; exact a
+      · rw [TcpEffect.note_cubic_limited_ack_eq] at hx2
+        rw [← ok_inj hx2]; exact a
     · obtain ⟨x3, hx3, hx2⟩ := bind_ok_inv hx2
       have h3 : Keeps x3 x := by
         cases hca : ep.settings.algorithm <;> simp only [hca] at hx3

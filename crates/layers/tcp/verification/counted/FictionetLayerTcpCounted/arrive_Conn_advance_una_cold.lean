@@ -5,6 +5,7 @@ import all FictionetLayerTcp.Groups.arrive_Conn_advance_una_cold
 public import FictionetLayerTcpCounted.arrive_Conn_advance_una_cubic
 public import FictionetLayerTcpCounted.arrive_Conn_ep_round_ack
 public import FictionetLayerTcpCounted.arrive_Conn_finish_fast_recovery
+public import FictionetLayerTcpCounted.arrive_Conn_note_cubic_limited_ack
 public import FictionetLayerTcpCounted.arrive_Conn_recovery_acked
 public import FictionetLayerTcpCounted.arrive_Conn_sample_from_ack
 public import FictionetLayerTcpCounted.assemble_Runs_prune_below
@@ -178,7 +179,9 @@ def arrive.Conn.advance_una_cold
                   }
             }
       else
-        _root_.Counted.C.pure
+        arrive.Conn.note_cubic_limited_ack coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self3
               with
@@ -194,7 +197,7 @@ def arrive.Conn.advance_una_cold
                           recovery := congestion.Recovery.None
                       }
                 }
-          }
+          } acked
     else
       counted_do
       let self5 ←
@@ -267,6 +270,7 @@ theorem arrive.Conn.advance_una_cold.up
   have := @fictionet_layer_tcp.Counted.seq.min64.up
   have := @fictionet_layer_tcp.Counted.congestion.recovery_ack.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.recovery_acked.up
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.note_cubic_limited_ack.up
   have := @fictionet_layer_tcp.Counted.congestion.new_ack.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.advance_una_cubic.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.finish_fast_recovery.up
@@ -290,6 +294,7 @@ theorem arrive.Conn.advance_una_cold.down
   have := @fictionet_layer_tcp.Counted.seq.min64.down
   have := @fictionet_layer_tcp.Counted.congestion.recovery_ack.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.recovery_acked.down
+  have := @fictionet_layer_tcp.Counted.arrive.Conn.note_cubic_limited_ack.down
   have := @fictionet_layer_tcp.Counted.congestion.new_ack.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.advance_una_cubic.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.finish_fast_recovery.down

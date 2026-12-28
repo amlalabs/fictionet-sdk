@@ -279,14 +279,16 @@ open TcpLayerTopCloseArriveAckSpec (EceAckFrame)
 
 /-- `advance_una_cold` with ECN-Echo taken, outside fast recovery: the
 duplicate count cleared and fast recovery off, cwnd held (RFC 3168 section
-6.1.2), and the cold send state's loss fields as `LossKeep` has them. -/
+6.1.2), and the cold send state's loss fields as `LossKeep` has them.
+Only the start of the application-limited interval can change in CUBIC. -/
 theorem advance_una_cold_ece_with_epoch {x d : conn.Conn B E} {una ack acked : U64}
     {stamps : Option (U32 × U32)}
     (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps true = ok d)
     (hnf : x.congestion.recovery ≠ .Fast) :
     ∃ pass r, d.congestion = { TcpEffect.hyAcked x.congestion ack x.send.max pass r with
         duplicate_acks := 0#u64, recovery := .None } ∧
-      LossKeep x d ack x.send.max ∧ d.cc.cubic = x.cc.cubic := by
+      LossKeep x d ack x.send.max ∧
+      ∃ began, d.cc.cubic = { x.cc.cubic with limited_since := began } := by
   unfold arrive.Conn.advance_una_cold at h
   obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
   have clearFrame : cleared.congestion = x.congestion ∧ cleared.send = x.send ∧
@@ -322,12 +324,14 @@ theorem advance_una_cold_ece_with_epoch {x d : conn.Conn B E} {una ack acked : U
   simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, eq_self_iff_true, ite_true,
     ↓reduceIte, bind_ok] at h
   have hpl : x1.send_cold.prev_loss_end = x.send_cold.prev_loss_end := cold.2.2.2.2.2
-  simp only [hpl, hmx1] at h
+  simp only [TcpEffect.note_cubic_limited_ack_eq, bind_ok, hpl, hmx1] at h
+  let began := TcpEffect.cubicLimitedAckStart x1 acked
   obtain ⟨v, row, h, hv, rcong, rcold, epoch⟩ : ∃ (v : U64) (row : conn.Conn B E),
       conn.Conn.refresh_cold_mask iR iM eR eM row = ok d ∧
       v = prevAfter x.send_cold.prev_loss_end ack x.send.max ∧
       row.congestion = { x1.congestion with duplicate_acks := 0#u64, recovery := .None } ∧
-      row.send_cold = { x1.send_cold with prev_loss_end := v } ∧ row.cc.cubic = x1.cc.cubic := by
+      row.send_cold = { x1.send_cold with prev_loss_end := v } ∧
+      row.cc.cubic = { x1.cc.cubic with limited_since := began } := by
     split at h
     · rename_i hc
       simp only [bind_ok] at h
@@ -347,8 +351,9 @@ theorem advance_una_cold_ece_with_epoch {x d : conn.Conn B E} {una ack acked : U
     obtain ⟨flight, budget, last, -, start, _⟩ := cold
     exact ⟨flight, budget, last, start, hv⟩
   · obtain ⟨_, updated⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM row d h
+    refine ⟨began, ?_⟩
     rw [updated]
-    exact epoch.trans (sampleEpoch.trans clearEpoch)
+    rw [epoch, sampleEpoch, clearEpoch]
 
 #print axioms advance_una_cold_ece_with_epoch
 
@@ -361,7 +366,8 @@ theorem advance_una_inner_ece_with_epoch {x d : conn.Conn B E} {ack : U64}
     (hnf : x.congestion.recovery ≠ .Fast) :
     ∃ pass r, d.congestion = { TcpEffect.hyAcked x.congestion ack x.send.max pass r with
         duplicate_acks := 0#u64, recovery := .None } ∧
-      LossKeep x d ack x.send.max ∧ d.cc.cubic = x.cc.cubic := by
+      LossKeep x d ack x.send.max ∧
+      ∃ began, d.cc.cubic = { x.cc.cubic with limited_since := began } := by
   unfold arrive.Conn.advance_una_inner at h
   obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -387,16 +393,18 @@ theorem advance_una_inner_ece_with_epoch {x d : conn.Conn B E} {ack : U64}
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have h1 : ∃ pass r, x1.congestion = { TcpEffect.hyAcked x.congestion ack x.send.max pass r with
         duplicate_acks := 0#u64, recovery := .None } ∧
-      LossKeep x x1 ack x.send.max ∧ x1.cc.cubic = x.cc.cubic := by
+      LossKeep x x1 ack x.send.max ∧
+      ∃ began, x1.cc.cubic = { x.cc.cubic with limited_since := began } := by
     split at hx1
-    · obtain ⟨pass, r, hc, hk, epoch⟩ :=
+    · obtain ⟨pass, r, hc, hk, began, epoch⟩ :=
         advance_una_cold_ece_with_epoch hx1 (by rw [hy1.1.1]; exact hnf)
       rw [hy1.1.1, hy1.2.2] at hc
       rw [hy1.2.2] at hk
-      exact ⟨pass, r, hc, LossKeep.cold_left (ColdKeep.of_eq hy1.1.2.1) hk, epoch.trans leftEpoch⟩
+      rw [leftEpoch] at epoch
+      exact ⟨pass, r, hc, LossKeep.cold_left (ColdKeep.of_eq hy1.1.2.1) hk, began, epoch⟩
     · rename_i hcond
       simp at hcond
-  obtain ⟨pass, r, hc1, hk1, epoch⟩ := h1
+  obtain ⟨pass, r, hc1, hk1, began, epoch⟩ := h1
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   let frame := fun row : conn.Conn B E =>
@@ -420,7 +428,7 @@ theorem advance_una_inner_ece_with_epoch {x d : conn.Conn B E} {ack : U64}
       obtain ⟨after, timer, done⟩ := bind_ok_inv h
       rw [← ok_inj done]
       exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-  exact ⟨pass, r, hfin.1.trans hc1, LossKeep.cold_right hk1 hfin.2.1, hfin.2.2.2.trans epoch⟩
+  exact ⟨pass, r, hfin.1.trans hc1, LossKeep.cold_right hk1 hfin.2.1, began, hfin.2.2.2.trans epoch⟩
 
 theorem advance_una_inner_ece {x d : conn.Conn B E} {ack : U64}
     {stamps : Option (U32 × U32)}

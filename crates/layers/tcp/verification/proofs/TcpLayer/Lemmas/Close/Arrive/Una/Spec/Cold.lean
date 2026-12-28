@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.AdvanceUnaCold
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -244,9 +245,10 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
                 incarnation.congestion := { self1.incarnation.congestion with cwnd := window, duplicate_acks := 0#u64 },
                 incarnation.send_cold := { self1.incarnation.send_cold with ep_seg_sent := ep_s } }
         else
-          ok { self1 with
-            incarnation.congestion := { self1.incarnation.congestion with duplicate_acks := 0#u64, recovery := congestion.Recovery.None },
-            incarnation.send_cold := { self1.incarnation.send_cold with ep_seg_sent := ep_s } }
+          arrive.Conn.note_cubic_limited_ack iR iM eR eM
+            { self1 with
+              incarnation.congestion := { self1.incarnation.congestion with duplicate_acks := 0#u64, recovery := congestion.Recovery.None },
+              incarnation.send_cold := { self1.incarnation.send_cold with ep_seg_sent := ep_s } } acked
        else do
         let self3 ← match self1.settings.algorithm with
           | congestion.Algorithm.Reno => do
@@ -275,9 +277,15 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       simp only [↓reduceIte]
       cases hwf_b : was_fast with
       | false =>
-        exact ⟨self1.incarnation.resend, { self1.incarnation.congestion with duplicate_acks := 0#u64, recovery := .None },
-          ka1, { self1.incarnation.send_cold with ep_seg_sent := ep_s }, c.incarnation.cc.cubic,
-          by simp only [Bool.false_eq_true, ↓reduceIte]; rfl, hwfS, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrepS, hrecoverS, hmssS⟩
+        let row := { self1 with
+          incarnation.congestion := { self1.incarnation.congestion with duplicate_acks := 0#u64, recovery := .None },
+          incarnation.send_cold := { self1.incarnation.send_cold with ep_seg_sent := ep_s } }
+        refine ⟨row.incarnation.resend, row.incarnation.congestion, ka1, row.incarnation.send_cold,
+          { row.incarnation.cc.cubic with limited_since := TcpEffect.cubicLimitedAckStart row acked },
+          ?_, hwfS, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrepS, hrecoverS, hmssS⟩
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        change arrive.Conn.note_cubic_limited_ack iR iM eR eM row acked = _
+        rw [TcpEffect.note_cubic_limited_ack_eq]
       | true =>
         simp only [↓reduceIte]
         by_cases hgt : ack > self1.incarnation.congestion.recover

@@ -1914,6 +1914,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 }
             } else {
                 congestion.recovery = Recovery::None;
+                #[cfg(feature = "cubic")]
+                self.note_cubic_limited_ack(acked);
             }
         } else {
             let next = self.incarnation.send.max;
@@ -1940,6 +1942,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.send_cold.prev_loss_end = 0;
         }
         self.refresh_cold_mask();
+    }
+
+    /// An echo suppresses growth, but the application-limited part of
+    /// the CUBIC stage still begins at this ACK.
+    #[cfg(feature = "cubic")]
+    const fn note_cubic_limited_ack(&mut self, acked: u64) {
+        if matches!(self.settings.algorithm, Algorithm::Cubic) && acked > 0 && self.unsent() == 0 {
+            let send = &self.incarnation.send;
+            let flight = congestion::flight(send.una, send.max);
+            if flight < self.incarnation.congestion.cwnd {
+                let cubic = &mut self.incarnation.cc.cubic;
+                cubic.limited_since = min64(cubic.limited_since, self.now);
+            }
+        }
     }
 
     /// RFC 9438 CUBIC new-ACK congestion window growth, outlined off the
