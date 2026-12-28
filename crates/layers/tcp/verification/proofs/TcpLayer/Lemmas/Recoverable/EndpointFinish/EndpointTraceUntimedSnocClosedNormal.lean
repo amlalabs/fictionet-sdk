@@ -71,7 +71,7 @@ theorem endpointTraceUntimed_snoc_closed_normal
     intro t0 h0; simp [e] at h0
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
-     hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
+     hRttClear, ⟨hRetxTim, hExpiry⟩, hTimResend, hRttSamp, hRttPerRtt,
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
@@ -104,8 +104,9 @@ theorem endpointTraceUntimed_snoc_closed_normal
       exact hTimes i j hij x y hx hy
   · intro pe hpe; rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
     rcases hpe with h | rfl; exact hRttClear pe h; trivial
-  · intro pe hpe; rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
-    rcases hpe with h | rfl; exact hRetxTim pe h; trivial
+  · constructor <;> intro pe hpe <;> rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
+    · rcases hpe with h | rfl; exact hRetxTim pe h; trivial
+    · rcases hpe with h | rfl; exact hExpiry pe h; trivial
   · intro i j t0 hij hi hne; dsimp only; intro x m hj hsack hmid hlt hdata hretx z hz
     have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
     rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj

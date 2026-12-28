@@ -165,7 +165,8 @@ theorem ecn_release_cond {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf
       row.timers.retransmit.val < seq.FAR.val) :
     TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
   refine ⟨TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_none_waiting _ _ _ noRetryPosition probes,
-    fun y hy => ?_, ?_, fun put => nomatch (probePutOff_of_no_position noRetryPosition).symm.trans put⟩
+    fun y hy => ?_, ?_, fun put => (nomatch (probePutOff_of_no_position noRetryPosition).symm.trans put),
+    .of_no_position noRetryPosition⟩
   · rw [noRetryPosition] at hy
     cases hy
   · intro i x m _ received processed echo marked fresh c congestion slow quiet
@@ -256,7 +257,7 @@ theorem ecn_hold_released_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {s
   · rw [entries_extendLast]
     refine TcpProtoSpec.EndpointTraceUntimed.cookie_eq
       (TcpLayerTopDataRfcTick.endpointTraceUntimed_snoc_timerOrAdvice
-        (Or.inr (Or.inr (Or.inl ⟨now.val, rfl⟩))) trace pending (entries_time_le timeOrder) ?_)
+        (Or.inr (Or.inr (Or.inl ⟨now.val, rfl⟩))) trace pending (entries_time_le timeOrder) ?_ nofun)
       (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
     intro t same i x m _ received processed ece mayMark reduced c recorded oneSmss noExpiry
     simp only [Entry.ecnHoldExpiry?, Option.some.injEq] at same

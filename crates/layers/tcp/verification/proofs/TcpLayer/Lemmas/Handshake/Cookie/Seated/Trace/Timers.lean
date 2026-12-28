@@ -25,6 +25,11 @@ theorem rttClear_seat (p : RtoProfile) (a : Agreed) (old : RttClearOk p a tr) :
   unfold RttClearOk at *
   refine prefixRule2 old ?_ ?_ <;> trivial
 
+theorem timerExpiry_seat (p : RtoProfile) (a : Agreed) (old : TimerExpiryOk p a tr) :
+    TimerExpiryOk p a (tr ++ [Entry.received r rm, .sent s sm]) := by
+  unfold TimerExpiryOk at *
+  refine prefixRule2 old ?_ ?_ <;> trivial
+
 theorem retransmitTiming_seat (p : RtoProfile) (a : Agreed) (d : Bool) (clean : ∀ e ∈ tr, ListenEntry e)
     (old : RetransmitTimingOkFor p a tr d) :
     RetransmitTimingOkFor p a (tr ++ [Entry.received r rm, .sent s sm]) d := by

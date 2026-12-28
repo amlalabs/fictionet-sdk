@@ -653,8 +653,13 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             unfold earliestRtoPosition
             rw [show earliestOutstanding inc.agreed (proj (entries inc.log)) = _ from hout_eo]
             rfl) (matched.rto_sync four).2.2 backoffRun.effects.rto_doubled hdeadline
-            (fun deferred => nomatch ((hrec0.deferred_origin four).flight_no_handoff branch.outstanding).symm.trans
-              (hrow_fh.symm.trans deferred)))
+            (TcpLayerTopTimersRtoRfc.ordinary_rto_time_le
+              (TcpLayerTopRecoverable.entries_time_le_of_hostReads reads rel.clock_inv.host_time_le named inc member)
+              (hrec0.retrans_origin_sync four branch.outstanding).2.1)
+            unaSince.2 hisUna ((rows.1.slot_wf i r present).connected four).rto_min branch.retransmit_due
+            (hrec0.timer_start.whole
+              ⟨four, fun tw => branch.outstanding.ne (congrArg UScalar.val (matched.tw_una_max tw))⟩
+              (.inl branch.outstanding)))
           (fun old => old.of_timeout hafter_ag hafter_log
             (fun f => ⟨four, fun t => f.2 (state.trans t)⟩) hdeadline ecn.2.1)
           (fun fc => TcpLayerTopRowRecovery.flightCover_of fc (fun _ => four)

@@ -179,7 +179,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
   have hreact : e.isReaction = true := isNonWireReact_isReaction he
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsNew, hValid,
-     hRttClear, hRetrans, hTimeoutResend, hRttSamples, hRttPerRtt,
+     hRttClear, ⟨hRetrans, hExpiry⟩, hTimeoutResend, hRttSamples, hRttPerRtt,
      hR1, hR2, hTimeoutClose, hKeepAlive,
      hCongRec, hCaPerRtt, hCwndBound, hEceTimer, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWndUpd,
@@ -219,7 +219,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
   · unfold RttClearOk; rw [forall_snoc]; refine ⟨hRttClear, ?_⟩
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   -- 7. RetransmitTimingOk
-  · unfold RetransmitTimingOkFor; rw [forall_snoc]; refine ⟨hRetrans, ?_⟩
+  · unfold RetransmitTimingOkFor TimerExpiryOk; rw [forall_snoc, forall_snoc]; refine ⟨⟨hRetrans, ?_⟩, hExpiry, ?_⟩ <;>
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   -- 8. TimeoutResendOk
   · intro i j t hij hi hout

@@ -94,7 +94,7 @@ theorem emit_timer_start (C : EmitRecCtx mem laws config key cookieKey deviceMtu
   have farthest : row'.timers.retransmit.val ≤ seq.FAR.val := TcpLayerTopTimersTickRow.u64_val_le_far _
   -- after the first probe of a closed window no segment is in flight
   have flat (stops : SentStopsTimer row s'.built.plan row') : row'.send.una = row'.send.max := una.trans stops.max_eq.symm
-  refine ⟨fun f waits => ?_, fun f deferred => ?_⟩
+  refine ⟨fun f waits => ?_, fun f deferred => ?_, fun f _ counted => ?_⟩
   · by_cases waited : row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred
     · have old := h.timer_start.waits (emit_timed C f) waited
       by_cases less : row'.timers.retransmit.val ≤ row.timers.retransmit.val
@@ -168,5 +168,40 @@ theorem emit_timer_start (C : EmitRecCtx mem laws config key cookieKey deviceMtu
     unfold TimerFrom TcpLayerTopRowRecovery.startsUna
     rw [log, since, rtt, una]
     exact old
+  · have before : 0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) := by
+      rw [log, una] at counted
+      exact counted.trans_le (TcpLayerTopRowRecovery.retransmissionTimeouts_append_le _ _ _ _ (by simp))
+    have waited : row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred := by
+      by_contra quiet
+      obtain ⟨landed, waiting⟩ := not_or.mp quiet
+      have idle : row.send.una = row.send.max :=
+        UScalar.eq_of_val_eq (Nat.le_antisymm C.ready.una_max (Nat.not_lt.mp landed))
+      have none_ : row.retrans.first_handoff = .None := by
+        cases marker : row.retrans.first_handoff with
+        | None => rfl
+        | Deferred => exact absurd marker waiting
+      have flight := TcpLayerTopTimersTickRow.earliestOutstanding_of_row C.hrm0 C.hfour C.ready.iss_una
+        C.ready.una_max (span_of_room connected.send_room)
+      rw [ite_eq_right landed] at flight
+      refine before.ne' (retransmissionTimeouts_of_no_position _ _ _ ?_)
+      rw [earliestRtoPosition, show earliestOutstanding inc.agreed (proj (entries inc.log)) = none from flight,
+        (h.handoff_sync C.hfour idle).2 none_]
+      nofun
+    refine (h.timer_start.whole (emit_timed C f) waited).append rfl log (by simp) una (congrArg (·.rto) rtt)
+      (fun _ => ((sent_stall_cases _ _ _ _ s'.clock row row' s'.built C.hsent
+        (h.probe_apart C.hrm0 C.hfour)).2
+        (waited.imp_left fun lt same => lt.ne' (congrArg UScalar.val same))).1)
+        (fun running t member whole => ?_) counted
+    rcases value with same | armed | stops
+    · rw [show row'.timers.retransmit = row.timers.retransmit from same] at running ⊢
+      exact whole running
+    · obtain ⟨_, rel⟩ := C.hrel
+      refine TcpLayerTopRowRecovery.runs_after (now := s'.clock.val)
+        (TcpLayerTopRecoverable.entries_time_le_of_hostReads C.hR rel.clock_inv.host_time_le
+          C.hrm0.in_names inc (by rw [C.hcs_nm]; simp) _ member) running ?_
+      change row'.incarnation.timers.retransmit.val = min (s'.clock.val + row.incarnation.rtt.rto.val) _
+      have := seq.FAR_val_max
+      omega
+    · exact absurd stops.stopped running
 
 end TcpLayerTopRowEmitRecords

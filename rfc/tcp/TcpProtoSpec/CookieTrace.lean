@@ -246,6 +246,10 @@ theorem cookieWit_retransmitTiming : RetransmitTimingOk ecfg.rto peerAgreed cook
     rw [retransmits_none _ _ _ (by decide +kernel) y] at hy
     cases hy
 
+theorem cookieWit_timerExpiry : TimerExpiryOk ecfg.rto peerAgreed cookieWit := by
+  unfold TimerExpiryOk
+  cookie_rule
+
 theorem cookieWit_timeoutResend : TimeoutResendOk peerAgreed cookieWit := by
   intro i j t _ h
   cookie_at i h
@@ -530,7 +534,8 @@ every MUST rule of the endpoint with `cookie := true`. -/
 theorem cookieWit_valid :
     EndpointTrace peerCfgOf 0 peerNet 0 ecfg peerAgreed cookieWit false (fun _ => []) false true :=
   ⟨cookieWit_shape, cookieWit_times, ecfg_valid, rfl, cookieWit_proto_valid, cookieWit_rttClear,
-   cookieWit_retransmitTiming, cookieWit_timeoutResend, cookieWit_rttSamples, cookieWit_rttPerRtt,
+   ⟨cookieWit_retransmitTiming, cookieWit_timerExpiry⟩,
+   cookieWit_timeoutResend, cookieWit_rttSamples, cookieWit_rttPerRtt,
    cookieWit_r1, cookieWit_r2, cookieWit_timeoutClose, cookieWit_keepAlive, cookieWit_congestion,
    cookieWit_caPerRtt, cookieWit_cwndBound, cookieWit_eceTimer, cookieWit_ecnResponse,
    cookieWit_cwndReduced, cookieWit_closeReport, cookieWit_urgentReport, cookieWit_sendUrgent,

@@ -83,7 +83,7 @@ theorem endpointTraceUntimed_agreed_same {Secret : Type} (cfgOf : Secret → Loc
   refine ⟨h1, h2, h3, h4,
     validTraceUntimed_agreed cfgOf secret net tolPpm a a' h hag h5 hclk,
     rttClearOk_agreed_same a a' cfg.rto h h6,
-    retransmitTimingOk_agreed_same a a' cfg.rto h h7,
+    ⟨retransmitTimingOk_agreed_same a a' cfg.rto h h7.1, timerExpiryOk_agreed_same a a' cfg.rto h h7.2⟩,
     timeoutResendOk_agreed_same a a' h h8,
     rttSamplesOk_agreed_same a a' h h9,
     rttPerRttOk_agreed_same a a' h h10,

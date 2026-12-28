@@ -11,7 +11,7 @@ its protocol log is `TcpProtoSpec.ValidTrace`, and the timers, the
 congestion window, the application interface and the IP fields meet theirs. -/
 theorem wit_valid :
     EndpointTrace exWireCfgOf 0 exNet 0 ecfg agreed wit :=
-  ⟨wit_shape, wit_times, ecfg_valid, rfl, wit_proto_valid, wit_rttClear, wit_retransmitTiming,
+  ⟨wit_shape, wit_times, ecfg_valid, rfl, wit_proto_valid, wit_rttClear, ⟨wit_retransmitTiming, wit_timerExpiry⟩,
    wit_timeoutResend, wit_rttSamples, wit_rttPerRtt.withCookie false, wit_r1, wit_r2, wit_timeoutClose, wit_keepAlive,
    wit_congestion, wit_caPerRtt, wit_cwndBound, wit_eceTimer, wit_ecnResponse, wit_cwndReduced,
    wit_closeReport, wit_urgentReport, wit_sendUrgent, wit_windowUpdateBacked, wit_userCallsState,

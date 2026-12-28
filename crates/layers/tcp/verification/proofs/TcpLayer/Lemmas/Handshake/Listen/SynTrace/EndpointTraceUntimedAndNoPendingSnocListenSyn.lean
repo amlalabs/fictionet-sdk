@@ -226,9 +226,10 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix     {OldSecret Secre
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
       cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
-    · rintro ⟨p, e⟩ member
-      have allowed := allowedPrefix (p, e) member
-      cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
+    · constructor <;>
+      · rintro ⟨p, e⟩ member
+        have allowed := allowedPrefix (p, e) member
+        cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
     · intro i j t _ present; exact absurd present (noTimer i t)
     · intro i t r present; exact absurd present (noRtt i t r)
     · intro i j s n x m _ _ present; exact absurd present (noSent i s n)
@@ -534,10 +535,11 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn     (receiveBytes : U
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
       · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
       · cases h; trivial
-    -- 2. RetransmitTimingOk
-    · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
-      · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
-      · cases h; trivial
+    -- 2. RetransmitTimingOk and TimerExpiryOk
+    · constructor <;>
+      · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
+        · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
+        · cases h; trivial
     -- 3. TimeoutResendOk
     · intro i j t0 _ hi; exact absurd hi (hno_tmr i t0)
     -- 4. RttSamplesOk

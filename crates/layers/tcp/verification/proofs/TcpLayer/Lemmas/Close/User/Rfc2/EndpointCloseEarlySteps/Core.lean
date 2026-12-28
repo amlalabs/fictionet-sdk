@@ -155,7 +155,7 @@ theorem endpoint_snoc_close_early_core
   have hne_cl_fin : ∀ t0 c, (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → e ≠ .wire (.closed t0 c) := by
     intro t0 c hc; rcases he_kind with rfl | rfl | rfl <;> rcases hc with rfl | rfl | rfl <;> intro h <;> cases h
   obtain ⟨hShape, hTimes, hCfgV, hTsNew, _,
-    hRttClr, hRetTim, hTimRes, hRttSamp, hRttPer,
+    hRttClr, ⟨hRetTim, hExpiry⟩, hTimRes, hRttSamp, hRttPer,
     hR1, hR2, hTimCl, hKeepA,
     hCongRec, hCaPer, hCwndB, hEceTim, hEcnResp, hCwndRed,
     hClRep, hUrgRep, hSndUrg, hWinUpd, hUserState,
@@ -194,7 +194,8 @@ theorem endpoint_snoc_close_early_core
       exact htime x (List.mem_of_getElem? hi)
   -- RttClearOk, RetransmitTimingOk
   · exact forall_prefixes_snoc hRttClr (by rcases he_kind with rfl | rfl | rfl <;> trivial)
-  · exact forall_prefixes_snoc hRetTim (by rcases he_kind with rfl | rfl | rfl <;> trivial)
+  · exact ⟨forall_prefixes_snoc hRetTim (by rcases he_kind with rfl | rfl | rfl <;> trivial),
+        forall_prefixes_snoc hExpiry (by rcases he_kind with rfl | rfl | rfl <;> trivial)⟩
   -- TimeoutResendOk
   · intro i j ti hij hi hout
     dsimp only

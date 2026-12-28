@@ -66,7 +66,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
   have hproj' : proj tr' = proj tr := proj_snoc_user tr t c hnot_close
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, hValidU,
-     hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
+     hRttClear, ⟨hRetxTim, hExpiry⟩, hTimResend, hRttSamp, hRttPerRtt,
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
@@ -104,7 +104,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
     -- RttClearOk
     · exact forall_prefixes_snoc hRttClear trivial
     -- RetransmitTimingOk
-    · exact forall_prefixes_snoc hRetxTim trivial
+    · exact ⟨forall_prefixes_snoc hRetxTim trivial, forall_prefixes_snoc hExpiry trivial⟩
     -- TimeoutResendOk
     · intro i j t0 hij hi hne
       dsimp only

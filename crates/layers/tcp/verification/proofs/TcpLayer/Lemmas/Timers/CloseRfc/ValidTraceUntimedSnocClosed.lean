@@ -9,6 +9,7 @@ import Pool
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Timers.ExpiryInTime
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 
 open TcpProtoSpec
@@ -18,6 +19,8 @@ open TcpLayerTopHandshakeReclaim (withPrefix_snoc rxs_snoc_closed txs_snoc_close
   agreedOk_of_validTraceUntimed)
 open TcpLayerTopTimersUserTimeout (inResponse_append_of_lt inResponse_append_next
   IsNonWireTxRx windowWaits_snoc_nonTxRx userTimeoutExpiredAt_snoc_nonTxRx)
+
+open TcpLayerExpiryInTime (ExpiryInTime)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -305,7 +308,8 @@ abbrev TimerR2CloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (t : Nat) : Prop :=
   userTimeoutExpiredAt a tr t = false ∧
   Nonempty (TimerR2Reached cfg a tr t) ∧
-  EchoesWaited cfg a tr t
+  EchoesWaited cfg a tr t ∧
+  ExpiryInTime cfg.rto a tr t
 
 /-- Specific justification side conditions for each `TimerCloseKind` at `(tr, t)`. -/
 def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
@@ -321,7 +325,7 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
         (tk : Rat) + (rtoAfter cfg.rto a tr).rto ≤ (t : Rat)
   | .r2Timeout => TimerR2CloseCond cfg a tr t ∧ relistens a (proj tr) = false
   | .windowR2 => userTimeoutExpiredAt a tr t = false ∧ relistens a (proj tr) = false ∧ EchoesWaited cfg a tr t ∧
-      probePutOff a tr = true ∧ WindowR2Reached cfg a tr t (.timerExpired t)
+      ExpiryInTime cfg.rto a tr t ∧ probePutOff a tr = true ∧ WindowR2Reached cfg a tr t (.timerExpired t)
   | .r2ToListen => TimerR2CloseCond cfg a tr t ∧ relistens a (proj tr) = true
   | .probeR2 => userTimeoutExpiredAt a tr t = false ∧ probePutOff a tr = false ∧
       WindowR2Reached cfg a tr t (.probeExpired t)

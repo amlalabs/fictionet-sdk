@@ -437,6 +437,10 @@ theorem wit_retransmitTiming : RetransmitTimingOk ecfg.rto agreed wit := by
     rw [retransmits_none _ _ _ (by decide +kernel) y] at hy
     cases hy
 
+theorem wit_timerExpiry : TimerExpiryOk ecfg.rto agreed wit := by
+  unfold TimerExpiryOk
+  wit_prefix_rule
+
 theorem wit_timeoutResend : TimeoutResendOk agreed wit := by
   intro i j t _ h
   wit_at i h

@@ -104,7 +104,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort
     rcases he_kind with rfl | rfl <;> (intro _ _ hc; rcases hc with rfl | rfl | rfl <;> simp)
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
-     hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
+     hRttClear, ⟨hRetxTim, hExpiry⟩, hTimResend, hRttSamp, hRttPerRtt,
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
@@ -140,7 +140,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort
         exact hTimes i j hij x y hx hy
     -- RttClearOk, RetransmitTimingOk
     · exact forall_prefixes_snoc hRttClear (by rcases he_kind with rfl | rfl <;> trivial)
-    · exact forall_prefixes_snoc hRetxTim (by rcases he_kind with rfl | rfl <;> trivial)
+    · exact ⟨forall_prefixes_snoc hRetxTim (by rcases he_kind with rfl | rfl <;> trivial),
+        forall_prefixes_snoc hExpiry (by rcases he_kind with rfl | rfl <;> trivial)⟩
     -- TimeoutResendOk
     · intro i j t0 hij hi hne
       dsimp only

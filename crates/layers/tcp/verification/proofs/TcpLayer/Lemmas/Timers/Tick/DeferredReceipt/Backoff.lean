@@ -447,7 +447,8 @@ theorem deferred_backoff_branch
     have retryLe : row.retrans.retry_since.val ≤ now.val :=
       clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le entryTimes o origin
     have waits := hrec.waits hm hft (hF hft) hfinPast htr0
-    have unexpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit hS hm hft hntw waits (hRel.no_wire_close_entries hR hm hmem)
+    have unexpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit hS hm hft hntw waits
+      (hRel.no_wire_close_entries hR hm hmem)
       hidle.1 hidle.2.1 ⟨hret, hretFar⟩
     obtain ⟨hok', hno', hproto'⟩ := deferred_backoff_ok hm hft hntw hiss huna hdef
       hS.retrans_limits_wf hrec waits horig retryLe (hps.imp id (fun h0 => h0.trans hle))
@@ -917,6 +918,7 @@ theorem deferred_backoff_branch
           hdef horig htr0 hS.slot_wf.sack_board hwf hle hretr.1 hretr.2.1
           hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2 hest hls
           (by rw [hwf.rtt, hrtoVal, hmarkedRtt]) (by rw [hwf.timers_retransmit, hdeadVal, hwf.rtt]) retryLe
+          (hS.slot_wf.connected hft).rto_min ⟨hret, hretFar⟩
           hisn1 harmed hadv1 hna1 hrep1)
         (by
           exact orphanDeadlineStep_backoff logEq rfl hwf.state hwf.orphaned

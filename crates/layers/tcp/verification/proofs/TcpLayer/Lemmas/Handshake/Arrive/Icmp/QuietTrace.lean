@@ -54,7 +54,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet     {Secret M : Type}
   have hproj' : proj tr' = proj tr := proj_snoc_icmp tr t err
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, hValidU,
-     hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
+     hRttClear, ⟨hRetxTim, hExpiry⟩, hTimResend, hRttSamp, hRttPerRtt,
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
@@ -92,7 +92,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet     {Secret M : Type}
     -- RttClearOk
     · exact icmpForallPrefixesSnoc hRttClear trivial
     -- RetransmitTimingOk
-    · exact icmpForallPrefixesSnoc hRetxTim trivial
+    · exact ⟨icmpForallPrefixesSnoc hRetxTim trivial, icmpForallPrefixesSnoc hExpiry trivial⟩
     -- TimeoutResendOk
     · intro i j t0 hij hi hne
       dsimp only

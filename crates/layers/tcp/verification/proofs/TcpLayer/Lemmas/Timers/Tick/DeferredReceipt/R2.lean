@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.CloseRfc.EndpointTraceUntimedAndNoPendingAppendTim
 import TcpLayer.Lemmas.Timers.CloseRfc.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Timers.Retransmit.RetransmitTimeoutBackoffEstimate
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
+import TcpLayer.Lemmas.Timers.Tick.Close.R2.ExpirySnoc
 import TcpLayer.Lemmas.Timers.Tick.Close.R2.Rfc
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Facts
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Stall
@@ -243,7 +244,8 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
     (hreact : ∀ i x m, tr[i]? = some (.received x m) →
       rtoAtReaction cfg.rto a (tr ++ [e]) i = rtoAtReaction cfg.rto a tr i)
     (hns : ∀ t' d u p, e ≠ .user t' (.send d u p) := by intro _ _ _ _ h; cases h)
-    (hnc : ∀ t', e ≠ .user t' .close := by intro _ h; cases h) :
+    (hnc : ∀ t', e ≠ .user t' .close := by intro _ h; cases h)
+    (noSample : ∀ t' r, e ≠ .rtt t' r := by nofun) :
     earliestOutstanding a (proj (tr ++ [e])) = none ∧
     deferredRtoOrigin a (tr ++ [e]) = some o ∧
     earliestRtoPosition a (tr ++ [e]) = some o.seq ∧
@@ -317,7 +319,7 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
   refine ⟨heo', horig, hpos, hut, hth, hclock, htime, hr1Eq, hr2Eq', fun kind hkind hr2Shape hcond => ?_⟩
   have hcore :
       TimerR2CloseCond cfg a tr t → TimerR2CloseCond cfg a (tr ++ [e]) t := by
-    rintro ⟨hut0, ⟨episode⟩, hece0⟩
+    rintro ⟨hut0, ⟨episode⟩, hece0, inTime⟩
     have posEq : episode.sequence = o.seq :=
       Option.some.inj (episode.selected_position.symm.trans hpos0)
     obtain ⟨n, ms, thresholdEq⟩ := hr2Shape episode.threshold
@@ -331,7 +333,7 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
       threshold_reached := (hr2Eq' n ms).trans
         (by simpa only [posEq, thresholdEq] using episode.threshold_reached)
       syn_floor := ?_
-    }⟩, echoes hece0⟩
+    }⟩, echoes hece0, inTime.snoc hnt hproj (horig.trans ho.symm) hnexp noSample⟩
     intro hawait first hfirst
     rw [hproj] at hawait
     rw [hordVal _ (by rw [deferredRtoOrigin_snoc_timer, horig])] at hfirst
@@ -497,6 +499,7 @@ private theorem deferred_r2_core_cond {Secret : Type} {cfgOf : Secret → LocalC
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
     (unexpired : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
+    (inTime : TcpLayerExpiryInTime.ExpiryInTime tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val)
     (open_ : ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64))
     (hr2 : RtoR2Hit row now)
     (armed : row.timers.retransmit ≠ seq.FAR) :
@@ -521,7 +524,7 @@ private theorem deferred_r2_core_cond {Secret : Type} {cfgOf : Secret → LocalC
   refine ⟨unexpired, ⟨{
     sequence := _, threshold := r2, probes_unanswered := probesAnswered_false_of_open hrm hft hntw open_, selected_position := hpos
     selected_threshold := hr2Th, threshold_reached := hr2Reach', syn_floor := ?_
-  }⟩, ?_⟩
+  }⟩, ?_, inTime⟩
   · intro hawait _ _
     have hsynIff := synAcked_false_iff_una_eq_iss hrm hft hiss huna htr
     have hsyn : row.send.una = row.send.iss := by
@@ -561,13 +564,14 @@ theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
     (unexpired : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
+    (inTime : TcpLayerExpiryInTime.ExpiryInTime tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val)
     (open_ : ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64))
     (hr2 : RtoR2Hit row now)
     (armed : row.timers.retransmit ≠ seq.FAR)
     (hnot_rel : relistens inc.agreed inc.proto = false) :
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2Timeout :=
   ⟨deferred_r2_core_cond hrm hft hntw hiss huna hdef hr2s hrec horig htr hretry_le hprobe_le
-    hret unexpired open_ hr2 armed, hnot_rel⟩
+    hret unexpired inTime open_ hr2 armed, hnot_rel⟩
 
 /-- `TimerCloseCond .r2ToListen` on a `SYN-RECEIVED` waiting deferred handoff reaching
 `RtoR2Hit` whose log returns to LISTEN (`relistens`). -/
@@ -587,13 +591,14 @@ theorem deferred_r2ToListen_cond {Secret : Type} {cfgOf : Secret → LocalConfig
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
     (unexpired : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
+    (inTime : TcpLayerExpiryInTime.ExpiryInTime tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val)
     (hr2 : RtoR2Hit row now)
     (armed : row.timers.retransmit ≠ seq.FAR) :
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2ToListen := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hntw : row.state ≠ .TimeWait := by rw [hst]; intro h; cases h
   exact ⟨deferred_r2_core_cond hrm hft hntw hiss huna hdef hr2s hrec horig htr hretry_le hprobe_le
-      hret unexpired (open_of_relistens hrm hft hiss huna htr hrel) hr2 armed, hrel⟩
+      hret unexpired inTime (open_of_relistens hrm hft hiss huna htr hrel) hr2 armed, hrel⟩
 
 /-- When `RtoR2Hit` holds on a waiting deferred handoff, the R1 report threshold is
 also reached on the pre-expiry trace (since `retransmissions + 1 > 3 → retransmissions ≥ 3`). -/

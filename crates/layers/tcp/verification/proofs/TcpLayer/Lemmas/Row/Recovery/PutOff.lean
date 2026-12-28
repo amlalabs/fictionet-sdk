@@ -183,7 +183,7 @@ theorem TimerStart.put_off (old : RowRecovery row inc) (why : ArmsDeferred row p
     have fresh := (old.handoff_sync reads.four idle).2 handoff
     refine .starts (row := row) agreed log ⟨rfl, ?_⟩ rfl rto (fun held => ?_) (fun free => ?_)
       (congrArg UScalar.val (TcpEffect.armDeferredRetrans_since_first now handoff)).le
-      (fun _ _ e => by cases e)
+      (fun _ _ e => by cases e) (count_put_off (row := row) old why reads agreed log)
     · rw [earliestRtoPosition, show earliestOutstanding inc.agreed (proj (entries inc.log)) = none from reads.flight,
         fresh]
       rfl

@@ -78,7 +78,7 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
   refine ⟨h1, h2, h3, h4,
     validTraceUntimed_agreed cfgOf secret net tolPpm a a' h h5 hclk,
     rttClearOk_agreed_noProc a a' cfg.rto h h6,
-    retransmitTimingOk_agreed_noProc a a' cfg.rto h h7,
+    ⟨retransmitTimingOk_agreed_noProc a a' cfg.rto h h7.1, timerExpiryOk_agreed_noProc a a' cfg.rto h h7.2⟩,
     timeoutResendOk_agreed_noProc a a' h h8,
     rttSamplesOk_agreed_noProc a a' h h9,
     rttPerRttOk_agreed_noProc a a' h h10,

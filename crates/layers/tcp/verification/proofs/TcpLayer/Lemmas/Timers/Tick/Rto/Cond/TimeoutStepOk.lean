@@ -176,14 +176,16 @@ theorem rto_te_cond {net : Network} {now : U64}
     (hret : r.timers.retransmit.val ≤ now.val)
     (finite : r.timers.retransmit ≠ seq.FAR)
     (hut : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
-    (hnr2 : ¬ R2Hit r now) :
+    (hnr2 : ¬ R2Hit r now)
+    (inTime : TcpLayerExpiryInTime.ExpiryInTime tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val) :
     TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
   have hsa := synAcked_false_iff hrm hft hiss hlt
   have flight : r.incarnation.send.una.val < r.incarnation.send.max.val := hlt
   have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm hft hiss
     (Nat.le_of_lt flight) hdiff
   simp only [flight, ↓reduceIte] at heo
-  refine ⟨hut, ?_, ?_, fun put => nomatch (probePutOff_of_outstanding (Option.isSome_iff_exists.mpr ⟨_, heo⟩)).symm.trans put⟩
+  refine ⟨hut, ?_, ?_, fun put => (nomatch (probePutOff_of_outstanding
+    (Option.isSome_iff_exists.mpr ⟨_, heo⟩)).symm.trans put), inTime⟩
   · intro y hy r2 hth hreach
     have hproj : proj (entries inc.log) = inc.proto := rfl
     have position : earliestRtoPosition inc.agreed (entries inc.log) =

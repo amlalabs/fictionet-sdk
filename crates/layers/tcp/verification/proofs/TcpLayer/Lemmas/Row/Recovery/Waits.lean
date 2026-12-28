@@ -1,4 +1,7 @@
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Stall
+import TcpLayer.Lemmas.Row.Recovery.Base.RetryDeferred
+import TcpLayer.Lemmas.Row.Recovery.Base.TimeoutCount
+import TcpLayer.Lemmas.Timers.Tick.Row.ExpiryAfterSend
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.WaitsAgree
 import TcpLayer.Lemmas.Timers.Tick.Row.WindowWaitsOfProbing
@@ -53,13 +56,26 @@ theorem RowRecovery.waits {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {
   have unaMax := wf.una_le_next.trans wf.next_le_max
   have empty := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four issUna unaMax (span_of_room wf.send_room)
   have handoff := (recovery.deferred_origin four).non_live_no_handoff
+  have still : ¬ TcpLayerTopTimersTickRow.SegmentWaits row →
+      earliestRtoPosition inc.agreed (entries inc.log) = none := by
+    intro idle
+    obtain ⟨sent, held⟩ := not_or.mp idle
+    have quiet : row.retrans.first_handoff = .None := by
+      cases handoff : row.retrans.first_handoff with
+      | None => rfl
+      | Deferred => exact absurd handoff held
+    rw [ite_eq_right sent] at empty
+    unfold earliestRtoPosition
+    rw [(recovery.handoff_sync four (UScalar.eq_of_val_eq (by omega))).2 quiet,
+      show earliestOutstanding inc.agreed (proj (entries inc.log)) = none from empty]
+    rfl
+  have outside : TcpLayerTopTimersTickRow.SegmentWaits row → row.state ≠ .TimeWait := fun waiting closing => by
+    rcases waiting with sent | put
+    · exact sent.ne (congrArg UScalar.val (matched.tw_una_max closing))
+    · exact nomatch (handoff (.inr (.inr closing))).symm.trans put
   constructor
   · intro waiting
-    have open_ : row.state ≠ .TimeWait := fun closing => by
-      rcases waiting with sent | put
-      · exact sent.ne (congrArg UScalar.val (matched.tw_una_max closing))
-      · exact nomatch (handoff (.inr (.inr closing))).symm.trans put
-    have shut := zeroWindowRegime_iff matched four open_ issUna unaMax trace
+    have shut := zeroWindowRegime_iff matched four (outside waiting) issUna unaMax trace
     by_cases sent : row.send.una.val < row.send.max.val
     · obtain ⟨position, since, count⟩ := recovery.retrans_origin_sync four sent
       have probe := (matched.retrans_sync four sent).2.1
@@ -85,17 +101,7 @@ theorem RowRecovery.waits {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {
       · left
         rw [rtoStallSince, ite_eq_right (closed ∘ shut.mp), ite_eq_right closed]
         simp [ordinaryRtoStallSince, origin, seq, time]
-  · intro idle
-    obtain ⟨sent, held⟩ := not_or.mp idle
-    have quiet : row.retrans.first_handoff = .None := by
-      cases handoff : row.retrans.first_handoff with
-      | None => rfl
-      | Deferred => exact absurd handoff held
-    rw [ite_eq_right sent] at empty
-    unfold earliestRtoPosition
-    rw [(recovery.handoff_sync four (UScalar.eq_of_val_eq (by omega))).2 quiet,
-      show earliestOutstanding inc.agreed (proj (entries inc.log)) = none from empty]
-    rfl
+  · exact still
   · intro open_
     by_cases sent : row.send.una.val < row.send.max.val
     · rw [ite_eq_left sent] at empty
@@ -112,5 +118,19 @@ theorem RowRecovery.waits {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {
       have flat : row.incarnation.send.max.val ≤ row.incarnation.send.una.val := Nat.le_of_not_lt sent
       exact TcpLayerTopTimersTickRow.windowWaits_false_of_not_probing matched four open_ issUna
         (UScalar.eq_of_val_eq (by omega)) (UScalar.eq_of_val_eq (by omega)) probing
+  · intro armed now times due
+    refine ⟨TcpLayerTopTimersTickRow.expiryAfterSend_of_row matched four issUna unaMax (span_of_room wf.send_room)
+      armed due, fun y since _ open_ first began => ?_⟩
+    have waited : TcpLayerTopTimersTickRow.SegmentWaits row := by
+      by_contra quiet
+      exact nomatch first.symm.trans (still quiet)
+    obtain ⟨position, start, -⟩ := if sent : row.send.una.val < row.send.max.val
+      then recovery.retrans_origin_sync four sent
+      else recovery.retryDeferred four (UScalar.eq_of_val_eq (by omega)) (waited.resolve_left sent)
+    obtain rfl := Option.some.inj (first.symm.trans position)
+    rw [rtoStallSince, ite_eq_right (by simp [open_]), start] at began
+    obtain rfl := Option.some.inj began
+    exact (recovery.timer_start.whole ⟨four, outside waited⟩ waited).takesTime armed due
+      (TcpLayerTopTimersRtoRfc.ordinary_rto_time_le times start)
 
 end TcpLayerTopRowRecovery

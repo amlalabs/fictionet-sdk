@@ -141,6 +141,7 @@ theorem r2ToListen_cond (now : U64)
       (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
         (e'.ecnHoldExpiry? = none)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
+    (inTime : TcpLayerExpiryInTime.ExpiryInTime tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val)
     (logicalClock : ordinaryRtoStallSince inc.agreed (entries inc.log)
       (UInt32.ofNat row.send.una.val) = some row.retrans.retry_since.val)
     (hcount : 4 ≤ retransmissionTimeouts inc.agreed
@@ -183,7 +184,7 @@ theorem r2ToListen_cond (now : U64)
     sequence := y, threshold := .timeoutsAndElapsed 4 conn.r2SynMs.val
     probes_unanswered := hsyn_no_pa huna_iss, selected_position := oldest
     selected_threshold := threshold, threshold_reached := ?_, syn_floor := ?_
-  }⟩, ?_⟩, hrel⟩
+  }⟩, ?_, inTime⟩, hrel⟩
   · rw [reached_timeoutsAndElapsed, reached_elapsed_of_syn_unacked _ _ _ _ _ unacked', clock']
     change (decide (4 ≤ retransmissionTimeouts inc.agreed (tr ++ [.timerExpired now.val]) y) &&
       decide (row.retrans.retry_since.val + conn.r2SynMs.val ≤ now.val)) = true
@@ -219,6 +220,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
       (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
         (e'.ecnHoldExpiry? = none)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
+    (inTime : TcpLayerExpiryInTime.ExpiryInTime tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val)
     (logicalClock : ordinaryRtoStallSince inc.agreed (entries inc.log)
       (UInt32.ofNat row.send.una.val) = some row.retrans.retry_since.val)
     (hcount : 4 ≤ retransmissionTimeouts inc.agreed
@@ -238,7 +240,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
   have hiss : row.send.iss.val ≤ row.send.una.val := Nat.le_of_eq (congrArg UScalar.val huna_iss.symm)
   have hsa := synAcked_iff hrm hst huna_iss hmax
   have hcond := r2ToListen_cond now hrm hst hrel huna_iss hmax hdiff
-    hr2s hsyn_no_pa hut_false hece_ok logicalClock hcount hr2_hit
+    hr2s hsyn_no_pa hut_false hece_ok inTime logicalClock hcount hr2_hit
   have htw : timeWait inc.agreed inc.proto = false := by
     have h := (hrm.state_sync hft).1; rw [hst] at h; exact h
   have hla : lastAck inc.agreed inc.proto = false := by

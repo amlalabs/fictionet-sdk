@@ -71,16 +71,24 @@ theorem TimerStart.agreed (h : TimerStart row inc)
     (reads : ∀ k x more, (entries inc.log)[k]? = some (.received x more) →
       TimerReads inc.agreed a' ((entries inc.log).take k) x)
     (waits : ∀ k, earliestRtoPosition a' ((entries inc.log).take k) =
-      earliestRtoPosition inc.agreed ((entries inc.log).take k)) : TimerStart row { inc with agreed := a' } where
+      earliestRtoPosition inc.agreed ((entries inc.log).take k))
+    (count : ∀ y, retransmissionTimeouts a' (entries inc.log) y =
+      retransmissionTimeouts inc.agreed (entries inc.log) y) :
+    TimerStart row { inc with agreed := a' } where
   waits f some_ := StartedBy.agreed (h.waits f some_) rto (fun k x more at_ => (reads k x more at_).new) fun k _ at_ =>
     startsTimer_agreed (fun x more is_ => reads k x more (is_ ▸ at_)) (waits k)
   stall f deferred := StartedBy.agreed (h.stall f deferred) rto (fun k x more at_ => (reads k x more at_).new) fun k _ at_ =>
     startsTimer_agreed (fun x more is_ => reads k x more (is_ ▸ at_)) (waits k)
+  whole f some_ := by
+    have kept := h.whole f some_
+    simp only [RunsWhole, ← count] at kept
+    exact kept
 
 theorem TimerStart.agreed_same (h : TimerStart row inc) (same : Same inc.agreed a' (proj (entries inc.log))) :
     TimerStart row { inc with agreed := a' } :=
   h.agreed (waits := fun k => (TcpLayerTopAgreedSameUserTimers.earliestRtoPosition_same _ _
       (TcpLayerTopAgreedSameUserCommon.same_take same k)).symm)
+    (count := fun y => (TcpLayerTopAgreedSameUserTimers.retransmissionTimeouts_same _ _ same y).symm)
     (fun _ head => TcpLayerTopAgreedSameRttFns.rtoAfter_same _ _ _
       (TcpLayerTopAgreedSameRttFns.same_proj_prefix head same))
     fun k x more at_ => by
@@ -102,6 +110,7 @@ theorem TimerStart.agreed_noProc (h : TimerStart row inc)
     TimerStart row { inc with agreed := a' } :=
   h.agreed (waits := fun k => (TcpLayerTopHandshakeSynSentAgreedUserTimers.earliestRtoPosition_noProc _ _
       (TcpLayerTopHandshakeSynSentAgreedCongFns.np_take none_ k)).symm)
+    (count := fun y => (TcpLayerTopHandshakeSynSentAgreedUserTimers.retransmissionTimeouts_noProc _ _ none_ y).symm)
     (fun _ head => TcpLayerTopHandshakeSynSentAgreedRttFns.rtoAfter_noProc _ _ _
       (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_proj_prefix head none_))
     fun k x more at_ => by

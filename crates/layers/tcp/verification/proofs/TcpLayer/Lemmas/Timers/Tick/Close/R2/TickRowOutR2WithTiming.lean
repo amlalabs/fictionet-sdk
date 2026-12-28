@@ -420,7 +420,7 @@ theorem tick_row_r2_rel_with_timing_cs
           unfold relistens; rw [hph]; unfold rowPhase; rw [hst]; split_ifs <;> rfl
       have hcond := TcpLayerTopTimersRtoRfc.r2_timeout_close_of_logical_clock now hrmi hft
         hnot_tw hiss hmax p3 hr2sv hsyn_acked hsyn_no_pa hut_false hnot_rel hece_ok
-        htimes logicalClock countAfter
+        (waits.expiry (fun far => hret.2.ne (congrArg UScalar.val far)) _ htimes hret.1) htimes logicalClock countAfter
         ⟨hr2.1, hr2.2.2⟩
       have flight : earliestOutstanding inc.agreed (proj (entries inc.log)) =
           some (UInt32.ofNat row.send.una.val) := by

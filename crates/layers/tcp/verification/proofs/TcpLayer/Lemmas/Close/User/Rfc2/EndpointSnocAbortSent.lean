@@ -82,7 +82,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     unfold Segment.isInitialSyn; simp [hsyn]
   -- Destructure `EndpointTraceUntimed` and `NoPendingEndpointObligations`
   obtain ⟨hShape, hTimes, hCfgV, hTsNew, hValid,
-    hRttClr, hRetTim, hTimRes, hRttSamp, hRttPer,
+    hRttClr, ⟨hRetTim, hExpiry⟩, hTimRes, hRttSamp, hRttPer,
     hR1, hR2, hTimCl, hKeepA,
     hCongRec, hCaPer, hCwndB, hEceTim, hEcnResp, hCwndRed,
     hClRep, hUrgRep, hSndUrg, hWinUpd, hUserState,
@@ -169,7 +169,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
   -- RttClearOk
   · exact forall_prefixes_snoc hRttClr trivial
   -- RetransmitTimingOk
-  · refine forall_prefixes_snoc hRetTim ?_
+  · refine ⟨forall_prefixes_snoc hRetTim ?_, forall_prefixes_snoc hExpiry trivial⟩
     intro _ y hy; rw [hret_false y] at hy; cases hy
   -- TimeoutResendOk
   · intro i j ti hij hi hout

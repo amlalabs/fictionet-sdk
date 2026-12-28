@@ -146,6 +146,8 @@ theorem deferred_backoff_rowRecords
     (doubled : row1.rtt.rto.val = min 60000 (2 * row.rtt.rto.val))
     (set_ : row1.timers.retransmit.val = min (now.val + row1.rtt.rto.val) seq.FAR.val)
     (retryLe : row.retrans.retry_since.val ≤ now.val)
+    (floor : 1000 ≤ row.rtt.rto.val)
+    (due : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val)
     (_isn : row1.isn = row.isn) (armed : row.timers.retransmit ≠ seq.FAR)
     (advised : row1.retrans.r1_advised = true ↔
       row.retrans.r1_advised = true ∨ TcpLayerTopTimersTickRtoShape.RtoR1Due row now)
@@ -306,7 +308,7 @@ theorem deferred_backoff_rowRecords
             idle_probe_far := (hrec0.deferred_origin hft).idle_probe_far.of_send (fun _ => hft)
               hwf.send probeSince }
         timer_start := .of_timeout hag hent0 (by rw [hpos0]; rfl) (hm.rto_sync hft).2.2 doubled set_
-          (fun _ => by rw [since]; exact retryLe)
+          retryLe since (congrArg (·.una) hwf.send) floor due (hrec0.timer_start.whole ⟨hft, hntw⟩ (.inr hdef))
         hold_start := hrec0.hold_start.of_timeout hag hent0
           (fun f => ⟨hft, fun t => f.2 (hwf.state.trans t)⟩) set_ g_hold
         una_since_far := hrec0.una_since_far.of_armed hft (Or.inr hdef) armed since

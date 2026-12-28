@@ -88,7 +88,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
   have hnr : e.isReaction = false := rfl
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsNew, _,
-     hRttClear, hRetrans, hTimeoutResend, hRttSamples, hRttPerRtt,
+     hRttClear, ⟨hRetrans, hExpiry⟩, hTimeoutResend, hRttSamples, hRttPerRtt,
      hR1, hR2, hTimeoutClose, hKeepAlive,
      hCongRec, hCaPerRtt, hCwndBound, hEceTimer, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWndUpd,
@@ -128,7 +128,8 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
   -- 6. RttClearOk
   · unfold RttClearOk; rw [forall_snoc]; exact ⟨hRttClear, trivial⟩
   -- 7. RetransmitTimingOk
-  · unfold RetransmitTimingOkFor; rw [forall_snoc]; exact ⟨hRetrans, trivial⟩
+  · unfold RetransmitTimingOkFor TimerExpiryOk; rw [forall_snoc, forall_snoc]
+    exact ⟨⟨hRetrans, trivial⟩, hExpiry, trivial⟩
   -- 8. TimeoutResendOk
   · intro i j t hij hi hout
     dsimp only

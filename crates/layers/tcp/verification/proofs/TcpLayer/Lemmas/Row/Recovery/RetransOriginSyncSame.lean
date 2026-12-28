@@ -555,7 +555,7 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
         (by rw [retrans]) e (by rw [rtt])
       exact (live (fun c => by have g := f.1; rw [c] at g; exact g) (fun c => by have g := f.1; rw [c] at g; exact g)
         f.2).2.2
-    · exact ⟨fun f => absurd tw f.2, fun f => absurd tw f.2⟩
+    · exact ⟨fun f => absurd tw f.2, fun f => absurd tw f.2, fun f => absurd tw f.2⟩
   · rcases timer with e | ⟨tw, -⟩
     · refine h.hold_start.of_same (fun f => ⟨four f.1, ?_⟩) (by rw [send]) (by rw [send]) (by rw [retrans])
         e ⟨hold, holdEnd⟩ (by rw [rtt])

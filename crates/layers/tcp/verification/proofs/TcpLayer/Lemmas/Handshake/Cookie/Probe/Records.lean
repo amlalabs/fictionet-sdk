@@ -432,7 +432,14 @@ theorem probe_records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws
           have log : entries incB.log = (entries inc.log ++ [.received r rm]) ++ .sent s sm :: [] := by
             rw [hlogB]; simp
           refine ⟨fun _ _ => ?_,
-            fun _ deferred => (nomatch hnone0.symm.trans deferred)⟩
+            fun _ deferred => (nomatch hnone0.symm.trans deferred), fun _ _ counted => ?_⟩
+          rotate_left
+          · refine absurd (Nat.le_zero.mp (retransmissionTimeouts_append_le _ [] _ _ fun e member t => ?_)) counted.ne'
+            rintro rfl
+            rw [hlogB] at member
+            rcases List.mem_append.mp member with old | new
+            · exact nomatch clean _ old
+            · simp at new
           refine TimerFrom.set (row := c0) (now := eff.val) log ?_
             (Nat.le_of_eq (ctx.op.synAckAt.trans ctx.op.ackAt).symm) rfl (fun _ member => nomatch member)
             (.inr fun _ _ member => nomatch member) (by rw [rtt]; exact whole) ?_

@@ -65,7 +65,8 @@ theorem rowRecords_probed {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B
   have noArrival : ∀ y m, .received y m ∉ rowProbeEntries row now := fun y m member => by
     obtain ⟨t, no | no | no⟩ := entry _ member <;> cases no
   refine rowRecords_of_append_finAckOwed (es := rowProbeEntries row now)
-    (timerStart := fun start => start.of_append rfl log unsampled id rfl rfl rfl rfl rfl rfl (.of_quiet noArrival))
+    (timerStart := fun start => start.of_append rfl log unsampled id rfl rfl rfl rfl rfl rfl (.of_quiet noArrival)
+      fun e member _ => by obtain ⟨_, rfl | rfl | rfl⟩ := entry e member <;> nofun)
     (holdStart := fun start => start.of_append rfl log (·.quiet noArrival)
       (fun e member => by obtain ⟨t, rfl | rfl | rfl⟩ := entry e member <;> rfl) unsampled id ⟨rfl, rfl⟩
       (fun idle => ⟨idle, fun _ => rfl⟩) fun _ put => ⟨put, rfl⟩)

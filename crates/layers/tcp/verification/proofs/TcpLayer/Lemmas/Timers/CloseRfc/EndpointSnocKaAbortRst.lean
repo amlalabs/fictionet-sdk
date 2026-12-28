@@ -280,7 +280,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst     {Secret M : T
     hprobes hrto_elapsed hports hlocal hts_val hts_clk hpl_ts
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
-     hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
+     hRttClear, ⟨hRetxTim, hExpiry⟩, hTimResend, hRttSamp, hRttPerRtt,
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
@@ -325,13 +325,16 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst     {Secret M : T
         simp only [List.mem_cons, List.not_mem_nil, or_false] at he
         rcases he with rfl | rfl | rfl | rfl <;> trivial)
     -- RetransmitTimingOk
-    · exact forall_prefixes_append hRetxTim (fun pre e he => by
+    · refine ⟨forall_prefixes_append hRetxTim (fun pre e he => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at he
         rcases he with rfl | rfl | rfl | rfl
         · trivial
         · intro _ y hy; simp [hret_false _ y] at hy
         · trivial
-        · trivial)
+        · trivial),
+        forall_prefixes_append hExpiry (fun pre e he => by
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+          rcases he with rfl | rfl | rfl | rfl <;> trivial)⟩
     -- TimeoutResendOk
     · intro i j t0 hij hi hout
       dsimp only

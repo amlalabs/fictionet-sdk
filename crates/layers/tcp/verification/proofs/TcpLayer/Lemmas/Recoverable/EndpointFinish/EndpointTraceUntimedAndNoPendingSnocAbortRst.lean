@@ -68,7 +68,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
   have hrxs_eq : rxs (proj tr') = rxs (proj tr) := by rw [hproj']; exact abortTx_rxs _ _ _ _ _
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
-     hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
+     hRttClear, ⟨hRetxTim, hExpiry⟩, hTimResend, hRttSamp, hRttPerRtt,
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
@@ -100,13 +100,17 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
         exact hTimes i j hij x y hx hy
     · intro pe hpe; rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
       rcases hpe with h | rfl; exact hRttClear pe h; trivial
-    · intro pe hpe; rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
-      rcases hpe with h | rfl
-      · exact hRetxTim pe h
-      · intro _ y hret
-        unfold retransmits at hret
-        change (streamSend a (proj tr) tx.seg && occupies tx.seg y && outstanding (sndState a (proj tr)) y) = true at hret
-        rw [hss_false] at hret; cases hret
+    · constructor
+      · intro pe hpe; rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
+        rcases hpe with h | rfl
+        · exact hRetxTim pe h
+        · intro _ y hret
+          unfold retransmits at hret
+          change (streamSend a (proj tr) tx.seg && occupies tx.seg y && outstanding (sndState a (proj tr)) y) = true
+            at hret
+          rw [hss_false] at hret; cases hret
+      · intro pe hpe; rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
+        rcases hpe with h | rfl; exact hExpiry pe h; trivial
     · intro i j t0 hij hi hne; dsimp only; intro x n hj hsack hmid hlt hdata hretx z hz
       by_cases hjlt : j < tr.length
       · rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj

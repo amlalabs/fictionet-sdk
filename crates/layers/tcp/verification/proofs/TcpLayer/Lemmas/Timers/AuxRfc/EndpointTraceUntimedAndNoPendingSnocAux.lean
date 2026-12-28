@@ -100,7 +100,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
     | true => exact notInRxOrLossReaction_snoc_preserve e (hbar hrx) hne_recv hne_loss
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
-     hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
+     hRttClear, ⟨hRetxTim, hExpiry⟩, hTimResend, hRttSamp, hRttPerRtt,
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
@@ -136,7 +136,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
         exact hTimes i j hij u v hu hv
     -- RttClearOk, RetransmitTimingOk
     · exact forall_prefixes_snoc hRttClear (by cases kind <;> trivial)
-    · exact forall_prefixes_snoc hRetxTim (by cases kind <;> trivial)
+    · exact ⟨forall_prefixes_snoc hRetxTim (by cases kind <;> trivial),
+        forall_prefixes_snoc hExpiry (by cases kind <;> first | trivial | exact hcond.2.2.2.2)⟩
     -- TimeoutResendOk
     · intro i j t0 hij hi hne_o
       dsimp only
@@ -735,7 +736,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
         rw [List.take_of_length_le (by simp)] at hreach
         cases kind <;> simp [TimerAuxEntry.toEntry] at hi
         subst hi
-        exact absurd (hcond.2.2.2 waited r2 hr2 hreach) (by rw [hpa]; exact Bool.false_ne_true)
+        exact absurd (hcond.2.2.2.1 waited r2 hr2 hreach) (by rw [hpa]; exact Bool.false_ne_true)
     · intro i ti y hi hep
       have hilt := lt_of_getElem?_snoc_ne hi (hne_loss ti y)
       rw [List.getElem?_append_left hilt] at hi

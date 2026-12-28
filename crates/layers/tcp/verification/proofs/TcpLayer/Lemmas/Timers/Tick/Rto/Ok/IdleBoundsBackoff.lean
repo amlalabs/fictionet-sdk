@@ -254,6 +254,7 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hsyn_no_pa : SynNoProbeAnswered r inc)
     (hresent : ResentByTimerSync r inc)
     (hnr2 : ¬ RtoR2Hit r now)
+    (inTime : TcpLayerExpiryInTime.ExpiryInTime tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val)
     (hcong : established inc.agreed inc.proto = true →
       c'.cwnd = r.congestion.mss ∧ c'.mss = r.congestion.mss ∧
       c'.ssthresh.val = (if TcpLayerRetransmitTimeout.unaResent r then r.congestion.ssthresh.val
@@ -274,7 +275,7 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (fun _ => rto_cwnd_valid hrm hft hntw htr.2.2.2.2.1
       (TcpLayerTopTimersTickShared.proto_time_le_of_ev_time_le ht))
     (rto_te_cond hrm hft hntw hiss hlt hdiff hr2s hcount logicalClock hret finite hut
-      hnr2)
+      hnr2 inTime)
     (fun c hc => by
       unfold rtoCong at hc
       split at hc

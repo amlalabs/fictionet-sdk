@@ -42,7 +42,7 @@ theorem probe_expired_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
   · rw [entries_extendLast]
     refine TcpProtoSpec.EndpointTraceUntimed.cookie_eq
       (TcpLayerTopDataRfcTick.endpointTraceUntimed_snoc_timerOrAdvice
-        (Or.inr (Or.inr (Or.inr ⟨now, rfl⟩))) trace pending (entries_time_le timeOrder) ?_)
+        (Or.inr (Or.inr (Or.inr ⟨now, rfl⟩))) trace pending (entries_time_le timeOrder) ?_ nofun)
       (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
     intro t same
     simp [Entry.ecnHoldExpiry?] at same

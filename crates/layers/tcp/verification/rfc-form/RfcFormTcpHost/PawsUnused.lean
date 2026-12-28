@@ -232,6 +232,10 @@ theorem log_retransmitTiming : RetransmitTimingOk ecfg.rto (agreedStamps used) (
     rw [retransmits_none _ _ _ (by cases used <;> decide +kernel) y] at hy
     cases hy
 
+theorem log_timerExpiry : TimerExpiryOk ecfg.rto (agreedStamps used) (log used) := by
+  unfold TimerExpiryOk
+  log_prefix_rule
+
 theorem log_timeoutResend : TimeoutResendOk (agreedStamps used) (log used) := by
   intro i j t _ h
   log_at i h
@@ -550,7 +554,7 @@ theorem log_orphanClose : OrphanCloseOk ecfg (agreedStamps used) (log used) := b
 theorem log_endpointTrace :
     EndpointTrace exWireCfgOf 0 exNet 0 ecfg (agreedStamps used) (log used) :=
   ⟨log_shape used, log_times used, ecfg_valid, rfl, segments_valid used, log_rttClear used,
-   log_retransmitTiming used, log_timeoutResend used, log_rttSamples used,
+   ⟨log_retransmitTiming used, log_timerExpiry used⟩, log_timeoutResend used, log_rttSamples used,
    (log_rttPerRtt used).withCookie false, log_r1 used, log_r2 used, log_timeoutClose used,
    log_keepAlive used, log_congestion used, log_caPerRtt used, log_cwndBound used, log_eceTimer used,
    log_ecnResponse used, log_cwndReduced used, log_closeReport used, log_urgentReport used,

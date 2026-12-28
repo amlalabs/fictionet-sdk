@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Timers.AuxRfc.EndpointTraceUntimedAndNoPendingSnocAux
 import TcpLayer.Lemmas.Timers.CloseRfc.EndpointTraceUntimedAndNoPendingAppendTimerClose
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
+import TcpLayer.Lemmas.Timers.Tick.Close.R2.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Probe.ExpiredReads
 
 /-! # The log of a closed window's probes that reach R2
@@ -18,6 +19,7 @@ open TcpLayerTopInv
 open TcpLayerTopTimersAuxRfc
 open TcpLayerTopTimersCloseRfc
 open TcpLayerTopTimersTickCloseLog (CloseEntry)
+open TcpLayerTopTimersTickCloseR2Rfc (deferredRtoOrigin_snoc_metadata)
 open TcpLayerRetransmitTimeout (since r2Due r2Limit zeroWindow)
 
 set_option autoImplicit false
@@ -53,6 +55,20 @@ theorem probeCloseEntries_close (t : Nat) (fresh : Bool) :
 theorem proj_probeCloseEntries (t : Nat) (fresh : Bool) :
     proj (probeCloseEntries (M := M) t fresh) = [.closed t .timeout] := by
   cases fresh <;> rfl
+
+theorem r1Entries_inTime {p : RtoProfile} {a : Agreed} {tr : List (Entry M)} {t : Nat} (fresh : Bool)
+    (old : TcpLayerExpiryInTime.ExpiryInTime p a tr t) :
+    TcpLayerExpiryInTime.ExpiryInTime p a (tr ++ r1Entries t fresh) t := by
+  have step {q : List (Entry M)} {e : Entry M} (timer : TimerOnly e) (other : ∀ t, e ≠ .timerExpired t)
+      (inTime : TcpLayerExpiryInTime.ExpiryInTime p a q t) :
+      TcpLayerExpiryInTime.ExpiryInTime p a (q ++ [e]) t :=
+    inTime.snoc (TimerOnly.nonWire timer) (proj_append_timerOnly q _ fun _ one => List.mem_singleton.mp one ▸ timer)
+      (deferredRtoOrigin_snoc_metadata a q e (TimerOnly.nonWire timer) (by rintro _ _ _ rfl; exact timer)
+        (by rintro _ _ rfl; exact timer)) other (by rintro _ _ rfl; exact timer)
+  have advised := step (e := .negativeAdvice t) trivial nofun old
+  cases fresh with
+  | false => exact advised
+  | true => simpa [r1Entries] using step (e := .report t .excessiveRetransmission) trivial nofun advised
 
 /-- The row's R2 at an expiry is the log's R2 at that expiry. -/
 theorem probeR2_of_row {row : conn.Conn Bf Rn} {a : Agreed} {tr : List (Entry M)} {now el : U64}
@@ -98,7 +114,8 @@ theorem window_close_entries_ok {Secret : Type}
     (net : Network) (tolPpm : Nat) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (fresh : Bool) {kind : TimerCloseKind}
     (why : kind = .probeR2 ∧ probePutOff a tr = false ∨ kind = .windowR2 ∧ probePutOff a tr = true ∧
-      relistens a (proj tr) = false ∧ EchoesWaited tcpEndpointConfig a tr t)
+      relistens a (proj tr) = false ∧ EchoesWaited tcpEndpointConfig a tr t ∧
+      TcpLayerExpiryInTime.ExpiryInTime tcpEndpointConfig.rto a tr t)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig a tr reopened
       staleOffer handedOff cookie)
@@ -193,10 +210,10 @@ theorem window_close_entries_ok {Secret : Type}
       simp only [windowProbesReached, reads, Option.any_some, Bool.and_eq_true, decide_eq_true_eq]
       exact ⟨by omega, late⟩
   have cond : TimerCloseCond tcpEndpointConfig a (tr ++ r1Entries t fresh) t kind := by
-    rcases why with ⟨rfl, counts⟩ | ⟨rfl, counts, stays, echoes⟩
+    rcases why with ⟨rfl, counts⟩ | ⟨rfl, counts, stays, echoes, inTime⟩
     · exact ⟨kept, putOff.trans counts, reached (.inl ⟨rfl, counts⟩)⟩
     · refine ⟨kept, by rw [sameProj]; exact stays, echoes.append (fun x m member => ?_) (fun i x m seen => ?_),
-        putOff.trans counts, reached (.inr ⟨rfl, counts⟩)⟩
+        r1Entries_inTime fresh inTime, putOff.trans counts, reached (.inr ⟨rfl, counts⟩)⟩
       · rcases r1Entries_plain member with same | same <;> cases same
       · exact TcpLayerTopHandshakeTickTrace.rtoAtReaction_append_nonReaction _ a tr (.negativeAdvice t) _ rfl
           (List.getElem?_eq_some_iff.mp seen).1

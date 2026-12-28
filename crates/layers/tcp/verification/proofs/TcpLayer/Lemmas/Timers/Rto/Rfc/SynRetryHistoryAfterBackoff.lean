@@ -142,6 +142,7 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
       (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
         (e'.ecnHoldExpiry? = none)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
+    (inTime : TcpLayerExpiryInTime.ExpiryInTime tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val)
     (times : ∀ e ∈ entries inc.log, e.time ≤ now.val)
     (clock : rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64
@@ -166,7 +167,7 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
       rw [hs] at hst; exact hst
   refine ⟨htw_f, ⟨hut_false, ?_, fun i x m hi ha hece hecn hred c hc hcwnd hno_te =>
     hece_ok i x m hi ha hece hecn hred c hc hcwnd (fun j h1 h2 e' hj => by
-      have h := hno_te j h1 h2 e' hj; cases e' <;> exact h)⟩, hnot_rel⟩
+      have h := hno_te j h1 h2 e' hj; cases e' <;> exact h), inTime⟩, hnot_rel⟩
   set syn : Bool := decide (row.send.una = row.send.iss)
   set r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
   have hr2_ne : r2 ≠ seq.FAR := fun h => by rw [h] at hr2_hit; omega

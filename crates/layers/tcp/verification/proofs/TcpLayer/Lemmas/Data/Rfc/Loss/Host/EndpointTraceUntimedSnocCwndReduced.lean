@@ -73,7 +73,7 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
   have hproj : proj (tr ++ [e]) = proj tr ++ [.cwndReduced t] := proj_snoc_cwndReduced tr t
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsNew, hValid,
-     hRttClear, hRetrans, hTimeoutResend, hRttSamples, hRttPerRtt,
+     hRttClear, ⟨hRetrans, hExpiry⟩, hTimeoutResend, hRttSamples, hRttPerRtt,
      hR1, hR2, hTimeoutClose, hKeepAlive,
      hCongRec, hCaPerRtt, hCwndBound, hEceTimer, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWndUpd,
@@ -110,7 +110,8 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
   -- 6. RttClearOk
   · unfold RttClearOk; rw [forall_snoc]; exact ⟨hRttClear, trivial⟩
   -- 7. RetransmitTimingOk
-  · unfold RetransmitTimingOkFor; rw [forall_snoc]; exact ⟨hRetrans, trivial⟩
+  · unfold RetransmitTimingOkFor TimerExpiryOk; rw [forall_snoc, forall_snoc]
+    exact ⟨⟨hRetrans, trivial⟩, hExpiry, trivial⟩
   -- 8. TimeoutResendOk
   · intro i j t0 hij hi hout
     dsimp only

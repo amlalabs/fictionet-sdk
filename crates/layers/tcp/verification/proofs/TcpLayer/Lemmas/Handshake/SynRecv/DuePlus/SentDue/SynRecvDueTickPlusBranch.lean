@@ -418,7 +418,7 @@ theorem synRecv_due_tick_plus_branch
           exact ⟨openCall, time⟩
         have hnewRec :=
           rowRecords_synRecv_rto_backoff hinv matched holdRec hsr hsent hbranch hrun0
-            hretry containsAfter
+            hretry (TcpLayerTopRecoverable.entries_time_le_of_hostReads hR holdTimes hnamed inc hmember) containsAfter
         have hrec_nm : records (slotRecordId slot row) = init ++ [afterInc] := step.cs'_nm
         have hlastRec1 : LastRecords deviceMtu (runsLaw laws) row1 (records (slotRecordId slot row1)) := by
           rw [recordId_of_generation fields.generation_eq, hrec_nm]

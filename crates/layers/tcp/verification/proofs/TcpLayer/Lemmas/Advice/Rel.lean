@@ -115,7 +115,7 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         rw [hnet] at hnet0
         cases hnet0
         exact TcpLayerTopDataRfcTick.endpointTraceUntimed_snoc_timerOrAdvice (isTimerOrAdvice t)
-          htr matched.no_pending_obl entryTimes (fun _ h0 => by simp [Entry.ecnHoldExpiry?] at h0))
+          htr matched.no_pending_obl entryTimes (fun _ h0 => by simp [Entry.ecnHoldExpiry?] at h0) nofun)
     exact reads
   have slotAfter : SlotInv laws config key cookieKey deviceMtu cs' (l ++ [ev]) s'.clock s'.reports_owed
       s'.advice_owed at_ (advised row) := by

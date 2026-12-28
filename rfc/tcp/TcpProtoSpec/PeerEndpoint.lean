@@ -131,6 +131,10 @@ theorem peerWit_retransmitTiming : RetransmitTimingOk ecfg.rto peerAgreed peerWi
     rw [retransmits_none _ _ _ (by decide +kernel) y] at hy
     cases hy
 
+theorem peerWit_timerExpiry : TimerExpiryOk ecfg.rto peerAgreed peerWit := by
+  unfold TimerExpiryOk
+  peer_rule
+
 theorem peerWit_timeoutResend : TimeoutResendOk peerAgreed peerWit := by
   intro i j t _ h
   peer_at i h
@@ -457,7 +461,8 @@ every MUST rule of the endpoint. -/
 theorem peerWit_valid :
     EndpointTrace peerCfgOf 0 peerNet 0 ecfg peerAgreed peerWit :=
   ⟨peerWit_shape, peerWit_times, ecfg_valid, rfl, peerWit_proto_valid, peerWit_rttClear,
-   peerWit_retransmitTiming, peerWit_timeoutResend, peerWit_rttSamples, peerWit_rttPerRtt.withCookie false, peerWit_r1,
+   ⟨peerWit_retransmitTiming, peerWit_timerExpiry⟩,
+   peerWit_timeoutResend, peerWit_rttSamples, peerWit_rttPerRtt.withCookie false, peerWit_r1,
    peerWit_r2, peerWit_timeoutClose, peerWit_keepAlive, peerWit_congestion, peerWit_caPerRtt,
    peerWit_cwndBound, peerWit_eceTimer, peerWit_ecnResponse, peerWit_cwndReduced,
    peerWit_closeReport, peerWit_urgentReport, peerWit_sendUrgent, peerWit_windowUpdateBacked,

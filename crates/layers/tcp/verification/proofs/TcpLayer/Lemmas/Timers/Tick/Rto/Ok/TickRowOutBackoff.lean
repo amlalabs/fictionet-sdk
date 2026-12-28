@@ -262,7 +262,9 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     exact (Nat.lt_irrefl _ due.2)
   obtain ⟨validAfter, obligations⟩ := rto_backoff_ok row.congestion hrm four noTimeWait issUna
     outstanding (span_of_room flight) r2Syn retry.1 retry.2.1 retry.2.2.2.2.1 due.1 timerFinite
-    timeoutNotExpired noSynProbe resent noR2 values valid loggedByNow
+    timeoutNotExpired noSynProbe resent noR2
+    (retry.2.2.2.2.2.expiry timerFinite _ (TcpLayerTopTimersTickEcnRfc.entries_time_le loggedByNow) due.1)
+    values valid loggedByNow
   have kept : ∀ o ∈ backoffKept, o.Kept deviceMtu nm l inc
       (l ++ es.map (closeEv nm inc.pair)) (es.map Ev.entry) :=
     backoff_log_kept nm l inc clk.val (rtoCong inc row.congestion)

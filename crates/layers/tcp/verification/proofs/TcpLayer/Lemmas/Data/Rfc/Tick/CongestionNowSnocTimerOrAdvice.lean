@@ -26,9 +26,6 @@ variable {Message : Type}
 Pure `TcpProtoSpec` / `HostForm` snoc preservation and observer lemmas for
 retransmission/idle timer expiry (`.timerExpired t`) and R1 negative advice
 (`.negativeAdvice t`):
-* `endpointTraceUntimed_snoc_timerExpired` (all 44 conjuncts, parameterized by
-  `NoPendingEndpointObligations`, timestamp monotonicity, and the single new
-  `EceTimerOk` lower bound at `k = tr.length`)
 * `endpointTraceUntimed_snoc_negativeAdvice` (all 44 conjuncts, zero extra
   side conditions beyond `NoPendingEndpointObligations` and monotonicity)
 * `recReads_snoc_last_timerExpired`, `hostReads_snoc_conn_timerExpired`

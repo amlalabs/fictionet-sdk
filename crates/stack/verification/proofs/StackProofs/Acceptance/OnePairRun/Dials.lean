@@ -74,6 +74,23 @@ theorem dials_retransmitTiming : RetransmitTimingOk ecfg.rto agreed dials := by
   interval_cases j
   cases is
 
+/-- The one timeout comes one RTO after "a" went. -/
+theorem dials_timerExpiry : TimerExpiryOk ecfg.rto agreed dials := by
+  unfold TimerExpiryOk
+  simp only [dials, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, List.nil_append,
+    List.cons_append]
+  and_intros
+  all_goals (try trivial)
+  · intro y t0 r0 first last
+    obtain rfl : 669149200 = y := Option.some.inj ((show _ = some (669149200 : UInt32) by decide +kernel).symm.trans first)
+    obtain ⟨rfl, rfl⟩ : 0 = t0 ∧ 1000 = r0 :=
+      Prod.mk.inj (Option.some.inj ((show _ = some ((0 : Nat), (1000 : Rat)) by decide +kernel).symm.trans last))
+    decide +kernel
+  · intro y since _ _ first stalled
+    obtain rfl : 669149200 = y := Option.some.inj ((show _ = some (669149200 : UInt32) by decide +kernel).symm.trans first)
+    obtain rfl : 0 = since := Option.some.inj ((show _ = some (0 : Nat) by decide +kernel).symm.trans stalled)
+    decide +kernel
+
 /-- The SYN gives the one sample of the round trip. -/
 theorem dials_rttSamples : RttSamplesOk agreed dials := by
   intro k t r h
@@ -203,7 +220,7 @@ theorem dials_ok : EndpointTrace (config 669149199) 0 exNet 0 ecfg agreed dials 
     entry_at dials i h
     exact absurd sack (by decide +kernel)
   case rttPerRtt => exact dials_rttPerRtt.withCookie false
-  case retransmitTiming => exact dials_retransmitTiming
+  case retransmitTiming => exact ⟨dials_retransmitTiming, dials_timerExpiry⟩
   case rttSamples => exact dials_rttSamples
   case r1 => exact dials_r1
   case r2 => exact dials_r2

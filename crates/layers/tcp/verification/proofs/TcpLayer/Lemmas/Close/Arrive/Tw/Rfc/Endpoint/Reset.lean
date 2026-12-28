@@ -151,7 +151,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
   -- Extract `het1` components and `hno` components
   rcases het1 with
     ⟨hShape1, hTimes1, hCfgV1, hTsEq1, hVu1,
-     hRttClear1, hRetxTim1, hTimResend1, hRttSamp1, hRttP1,
+     hRttClear1, ⟨hRetxTim1, hExpiry1⟩, hTimResend1, hRttSamp1, hRttP1,
      hR1_1, hR2_1, hTimCl1, hKeepAlive1, hCongRec1,
      hCaPerRtt1, hCwndBnd1, hEceTim1, hEcnResp1, hCwndRed1,
      hCloseRep1, hUrgRep1, hSendUrg1, hWinUpd1, hUserState1,
@@ -235,7 +235,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
         exact hTimes1 i j hij u v hu hv
     · rw [← htr2_eq, hproj2]; exact hVu1
     · exact forall_prefixes_snoc_tw hRttClear1 trivial
-    · exact forall_prefixes_snoc_tw hRetxTim1 trivial
+    · exact ⟨forall_prefixes_snoc_tw hRetxTim1 trivial, forall_prefixes_snoc_tw hExpiry1 trivial⟩
     · -- TimeoutResendOk
       intro i j t0 hij hi hne0
       dsimp only

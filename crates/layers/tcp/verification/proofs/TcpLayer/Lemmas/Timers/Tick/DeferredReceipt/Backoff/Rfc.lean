@@ -136,7 +136,7 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
   have stall (shut : Shut inc.agreed (entries inc.log)) := hrm.window_probe_sync.stall hft hntw shut
   have hcond (net : Network) :
       TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
-    refine ⟨unexpired, ?_, ?_, fun put => ?_⟩
+    refine ⟨unexpired, ?_, ?_, fun put => ?_, waits.expiry armed _ times hret⟩
     · intro y hy r2 hr2Th hr2Reach
       obtain rfl := Option.some.inj (hy.symm.trans hpos)
       exact (hnoR2 ((deferred_r2_iff hrm hft hntw hiss huna hdef hr2s hrec horig htr

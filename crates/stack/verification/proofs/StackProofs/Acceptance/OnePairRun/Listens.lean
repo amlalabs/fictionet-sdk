@@ -48,6 +48,8 @@ theorem listens_proto : ValidTrace (config 1048348382) 0 peerNet 0 agreed (proj 
       show owedReplies agreed ((proj listens).take 3) = [] by decide +kernel]
   · event_rules []
 
+theorem listens_timerExpiry : TimerExpiryOk ecfg.rto agreed listens := by unfold TimerExpiryOk; prefix_rule listens
+
 theorem listens_retransmitTiming : RetransmitTimingOk ecfg.rto agreed listens := by
   unfold RetransmitTimingOk
   simp only [listens, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, List.nil_append,
@@ -146,7 +148,7 @@ theorem listens_ok : EndpointTrace (config 1048348382) 0 peerNet 0 ecfg agreed l
   case proto => exact listens_proto
   case timeoutResend => intro i j t _ h; entry_at listens i h
   case rttPerRtt => exact listens_rttPerRtt.withCookie false
-  case retransmitTiming => exact listens_retransmitTiming
+  case retransmitTiming => exact ⟨listens_retransmitTiming, listens_timerExpiry⟩
   case rttSamples => exact listens_rttSamples
   case r1 => exact listens_r1
   case r2 => exact listens_r2

@@ -485,6 +485,7 @@ theorem rowRecords_of_held_future
     (hheld : row.ecn.timer_hold = true)
     (hdeadline : deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val)
     (hretry : row.retrans.retry_since.val ≤ now.val)
+    (later : row.timers.retransmit.val ≤ row.retrans.retry_since.val + row.rtt.rto.val)
     (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hmaskIw : (mask.val &&& conn.COLD_IW.val) = (rowI.cold_mask.val &&& conn.COLD_IW.val)) :
     RowRecords deviceMtu lwE row1 (Inc.appendOwn inc [.entry (.ecnHoldReleased now.val)]) := by
@@ -688,7 +689,10 @@ theorem rowRecords_of_held_future
         (TcpLayerTopRowIwCount.LtLogKept.rfl _) (by rw [hstate]; exact id))
       (es := [release]) (timerStart := fun old => old.released logEq rfl
         (by simp [release, List.takeWhile, Entry.isReaction]) (.of_quiet (by simp [release])) timed
-        (by rw [hsend]) (by rw [hretrans]) (by rw [hrtt]) hdef until_)
+        (by rw [hsend]) (by rw [hretrans]) (by rw [hrtt]) hdef until_
+        (by simp [release]) hret (by
+          rw [hrow1, hready]
+          exact (Nat.le_min.mpr ⟨later, TcpLayerTopTimersTickRow.u64_val_le_far _⟩).trans_eq hdeadline.symm))
       (holdStart := fun old => old.release rfl logEq (by simp [release]) timed hhold_false fun _ =>
         ⟨release, by rw [logEq]; exact List.mem_append_right _ List.mem_cons_self, by
           rw [hrtt]; exact until_.trans (Nat.add_le_add_right hretry _)⟩) (rxtEq := by rw [hsendCold])

@@ -16,6 +16,7 @@ endpoint log read the same for any two `Agreed` values (`R a tr → R a' tr`):
 * `rttClearOk_agreed_noProc` (RFC 6298 §5, clearing SRTT and RTTVAR),
 * `retransmitTimingOk_agreed_noProc` (RFC 6298 §5, RFC 5681 §§3.2, 4.3,
   RFC 6675 §4),
+* `timerExpiryOk_agreed_noProc` (RFC 6298 §5, RFC 9293 §3.8.3 (a)),
 * `timeoutResendOk_agreed_noProc` (RFC 2018 §5.1, RFC 6298 §5.4),
 * `rttSamplesOk_agreed_noProc` (RFC 6298 §3, Karn's algorithm; RFC 7323 §4.1),
 * `rttPerRttOk_agreed_noProc` (RFC 6298 §3, one measurement per RTT),
@@ -272,6 +273,21 @@ theorem retransmitTimingOk_agreed_noProc (p : RtoProfile) {tr : List (Entry Mess
         take_streamSend a a' h1, take_earliestOutstanding a a' h1, lastTxOf_noProc a a' h1,
         take_sackIsLost a a' h1, take_retransmits a a' h1,
         TcpLayerTopHandshakeSynSentAgreedEventCommon.owedReplies_agreed a a' h1] using H'
+
+/-- No timeout comes too early (RFC 6298 §5, RFC 9293 §3.8.3 (a)), for any `Agreed` before a
+segment is processed. -/
+theorem timerExpiryOk_agreed_noProc (p : RtoProfile) {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) (H : TimerExpiryOk p a tr) : TimerExpiryOk p a' tr := by
+  rintro ⟨r, e⟩ hpe
+  have H' := H _ hpe
+  have h1 : NoProc (proj r) := noProc_pe1 h hpe
+  cases e <;> first
+    | trivial
+    | simpa only [ExpiryAfterSend, TimeoutCountTakesTime, sndState_agreed_noProc a a' (proj r) h1,
+        zeroWindowRegime_agreed_noProc a a' h1, earliestOutstanding_noProc a a' h1, lastSend_noProc a a' p h1,
+        TcpLayerTopHandshakeSynSentAgreedUserTimers.earliestRtoPosition_noProc a a' h1,
+        TcpLayerTopHandshakeSynSentAgreedUserTimers.rtoStallSince_noProc a a' h1,
+        TcpLayerTopHandshakeSynSentAgreedUserTimers.retransmissionTimeouts_noProc a a' h1] using H'
 
 /-- RFC 2018 §5.1: after a timeout "the data sender MUST ignore prior SACK
 information in determining which data to retransmit", for any `Agreed`

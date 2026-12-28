@@ -515,13 +515,15 @@ theorem deferred_r2_abort_branch
             (hrmi.window_probe_sync.stall hft hntw shutLog) closed huna.symm hrmi.settings_sync.2.2.1 elapsed
             (since ▸ hprobeLe.resolve_left begun) (due.mpr hr2)
           exact TcpLayerTopTimersTickProbe.window_close_entries_ok _ _ _ _ inc.agreed _ _ now.val fresh
-            (.inr ⟨rfl, put, hnot_rel, fun i x m seen taken echo may fresh_ c record small quiet =>
+            (.inr ⟨rfl, put, hnot_rel, (fun i x m seen taken echo may fresh_ c record small quiet =>
               TcpLayerTopTimersTickEcnRfc.ecn_pacing_deadline hrmi hft hntw ⟨hret, hretFar⟩ i x m seen taken echo may
-                fresh_ c record small quiet⟩)
+                fresh_ c record small quiet),
+              waits.expiry armed _ htimes hret⟩)
             htr0 hrmi.no_pending_obl htimes hrmi.no_abort_call hvalid unexpired ((waits.window hntw).trans probing)
             unanswered three first late threshold
         · have hcond := deferred_r2_close_cond hrmi hft hntw hiss huna hdef hold.retrans_limits_wf hrec horig htr0
-            (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho) hprobeLe hret unexpired shut hr2 armed
+            (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho) hprobeLe hret unexpired
+            (waits.expiry armed _ htimes hret) shut hr2 armed
             hnot_rel
           rw [← List.append_assoc]
           refine deferred_r2_prefix_and_close_rfc _ _ _ _ _ _ (entries inc.log)

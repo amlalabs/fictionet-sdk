@@ -9,6 +9,7 @@ import Pool
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.AckStay
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Timers.AuxRfc.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Timers.CloseRfc.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.Timers.CloseRfc.EndpointTraceUntimedAndNoPendingAppendTimerClose.Tail
@@ -123,11 +124,11 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
     cfgOf secret net tolPpm cfg a tr reopened t kind htr hno ht hno_abort hvalid' hcond
   have atR2 : kind = .r2Timeout ∨ kind = .windowR2 → EchoesWaited cfg a tr t := by
     rintro (rfl | rfl)
-    · exact hcond.1.2.2
+    · exact hcond.1.2.2.1
     · exact hcond.2.2.1
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
-     hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
+     hRttClear, ⟨hRetxTim, hExpiry⟩, hTimResend, hRttSamp, hRttPerRtt,
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
@@ -170,8 +171,18 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
     -- RttClearOk, RetransmitTimingOk
     · exact forall_prefixes_append hRttClear (fun pre e he => by
         cases kind <;> (simp only [es, timerCloseEntries, orphanCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl | rfl <;> trivial))
-    · exact forall_prefixes_append hRetxTim (fun pre e he => by
-        cases kind <;> (simp only [es, timerCloseEntries, orphanCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl | rfl <;> trivial))
+    · constructor
+      · exact forall_prefixes_append hRetxTim (fun pre e he => by
+          cases kind <;> (simp only [es, timerCloseEntries, orphanCloseEntries, List.mem_cons, List.not_mem_nil,
+            or_false] at he; rcases he with rfl | rfl | rfl <;> trivial))
+      · -- a timeout comes first, so it follows `tr` itself
+        cases kind <;> simp only [es, timerCloseEntries, orphanCloseEntries] <;> rw [List.append_cons] <;>
+          refine forall_prefixes_append (TcpLayerTopTimersAuxRfc.forall_prefixes_snoc hExpiry ?_) fun pre e he => ?_
+        all_goals first
+          | trivial
+          | exact hcond.1.2.2.2
+          | exact hcond.2.2.2.1
+          | (simp only [List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> trivial)
     -- TimeoutResendOk
     · intro i j t0 hij hi hne
       dsimp only
@@ -376,7 +387,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           simp only [es, timerCloseEntries, List.getElem?_cons_succ, List.getElem?_cons_zero,
             Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
           obtain ⟨rfl, rfl⟩ := hi
-          obtain ⟨_, _, _, counts, r2, waits, unanswered, threshold, hit⟩ := hcond
+          obtain ⟨_, _, _, _, counts, r2, waits, unanswered, threshold, hit⟩ := hcond
           refine Or.inr (Or.inl ⟨rfl, tr.length, t, r2, inResponse_append_next tr _ _ _,
             .inr ⟨by rw [List.getElem?_append_right (Nat.le_refl _)]; simp [es, timerCloseEntries],
               by rwa [List.take_left' rfl]⟩, ?_⟩)
@@ -540,7 +551,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
             simp only [es, timerCloseEntries, Nat.sub_self, List.getElem?_cons_zero,
               Option.bind, Entry.ecnHoldExpiry?, Option.some.injEq] at hk
             subst hk
-            exact hcond.1.2.2 i x m hi hact hece hmay hred cv hcv hcwnd
+            exact hcond.1.2.2.1 i x m hi hact hece hmay hred cv hcv hcwnd
               (fun j hij hjlt e' hj => hmid j hij hjlt e' (by rwa [List.getElem?_append_left hjlt]))
     -- EcnResponseOk
     · intro i x m pc hi hact hece hest hmay hcv hred j s n hij hj hss hdata

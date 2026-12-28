@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Data.Rfc.TimeoutSnoc
 import TcpLayer.Lemmas.Data.Rfc.Tick.CongestionNowSnocTimerOrAdvice
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Recoverable.ReportSound
+import TcpLayer.Lemmas.Timers.ExpiryInTime
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerUser (prefixes_snoc forall_snoc)
@@ -47,13 +48,14 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
           e'.ecnHoldExpiry? = none) →
-        (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)) :
+        (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))
+    (inTime : ∀ t, e = .timerExpired t → TcpLayerExpiryInTime.ExpiryInTime cfg.rto a tr t) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed cookie := by
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e (isTimerOrAdvice_event?_none he)
   have hnr : e.isReaction = false := isTimerOrAdvice_isReaction_false he
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsNew, hValid,
-     hRttClear, hRetrans, hTimeoutResend, hRttSamples, hRttPerRtt,
+     hRttClear, ⟨hRetrans, hExpiry⟩, hTimeoutResend, hRttSamples, hRttPerRtt,
      hR1, hR2, hTimeoutClose, hKeepAlive,
      hCongRec, hCaPerRtt, hCwndBound, hEceTimer, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWndUpd,
@@ -94,8 +96,10 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
   · unfold RttClearOk; rw [forall_snoc]
     exact ⟨hRttClear, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 7. RetransmitTimingOk
-  · unfold RetransmitTimingOkFor; rw [forall_snoc]
-    exact ⟨hRetrans, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
+  · unfold RetransmitTimingOkFor TimerExpiryOk; rw [forall_snoc, forall_snoc]
+    refine ⟨⟨hRetrans, ?_⟩, hExpiry, ?_⟩
+    · rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
+    · rcases he with ⟨t, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> first | exact inTime t rfl | trivial
   -- 8. TimeoutResendOk
   · intro i j t0 hij hi hout
     dsimp only

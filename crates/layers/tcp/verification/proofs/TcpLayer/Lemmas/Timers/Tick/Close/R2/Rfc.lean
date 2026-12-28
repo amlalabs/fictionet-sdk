@@ -11,6 +11,7 @@ import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Timers.AuxRfc.EndpointTraceUntimedAndNoPendingSnocAux
 import TcpLayer.Lemmas.Timers.AuxRfc.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Timers.CloseRfc.ValidTraceUntimedSnocClosed
+import TcpLayer.Lemmas.Timers.Tick.Close.R2.ExpirySnoc
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 
@@ -235,7 +236,8 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
     (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
       earliestOutstanding a (proj tr) = some y)
     (hns : ∀ t' d u p, e ≠ .user t' (.send d u p) := by intro _ _ _ _ h; cases h)
-    (hnc : ∀ t', e ≠ .user t' .close := by intro _ h; cases h) :
+    (hnc : ∀ t', e ≠ .user t' .close := by intro _ h; cases h)
+    (noSample : ∀ t' r, e ≠ .rtt t' r := by nofun) :
     (userTimeoutExpiredAt a tr t = false → userTimeoutExpiredAt a (tr ++ [e]) t = false) ∧
     (∀ kind, (kind = .r2Timeout ∨ kind = .r2ToListen) →
       TimerCloseCond cfg a tr t kind →
@@ -244,7 +246,7 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
   obtain ⟨hinv, hut⟩ := r2_measures_snoc cfg a t tr e hnt (by rw [hproj]) hnDef hnClose hnExp hnR2 hnUt hns hnc
   have hr2_trans : TimerR2CloseCond cfg a tr t →
       TimerR2CloseCond cfg a (tr ++ [e]) t := by
-    intro ⟨hutf, ⟨episode⟩, hece⟩
+    intro ⟨hutf, ⟨episode⟩, hece, inTime⟩
     let y := episode.sequence
     let r2 := episode.threshold
     have heo := episode.selected_position
@@ -275,7 +277,8 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
       syn_floor := fun haw f hf =>
         episode.syn_floor (by rwa [hproj] at haw) f (by rwa [sameClock] at hf)
     }⟩, EchoesWaited.append hece
-      (fun x m member => hnt.2.1 x m (List.mem_singleton.mp member).symm) reaction⟩
+      (fun x m member => hnt.2.1 x m (List.mem_singleton.mp member).symm) reaction,
+      inTime.snoc hnt hproj origin hnExp noSample⟩
   refine ⟨hut, fun kind hk hcond => ?_⟩
   rcases hk with rfl | rfl
   · exact ⟨hr2_trans hcond.1, by rw [hproj]; exact hcond.2⟩

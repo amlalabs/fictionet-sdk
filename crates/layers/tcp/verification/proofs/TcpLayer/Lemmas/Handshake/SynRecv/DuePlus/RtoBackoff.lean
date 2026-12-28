@@ -224,6 +224,7 @@ theorem rowRecords_synRecv_rto_backoff
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1)
     (retry : BackoffRetry (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc row clk)
+    (past : ∀ e ∈ entries inc.log, e.time ≤ clk.val)
     (containsAfter :
       let es := rtoEntries inc row row1.congestion clk
       let after := Inc.appendOwn inc (es.map Ev.entry)
@@ -343,8 +344,9 @@ theorem rowRecords_synRecv_rto_backoff
         unfold earliestRtoPosition
         rw [show earliestOutstanding inc.agreed (proj (entries inc.log)) = _ from heo]
         rfl) (matched.rto_sync hft).2.2 backoffRun.effects.rto_doubled hdeadline
-        (fun deferred => nomatch ((old.1.deferred_origin hft).flight_no_handoff houtstanding).symm.trans
-          (hfirst_handoff.symm.trans deferred)))
+        (TcpLayerTopTimersRtoRfc.ordinary_rto_time_le past (old.1.retrans_origin_sync hft houtstanding).2.1)
+        huna_since.2 huna (hinv.slot_wf.connected hft).rto_min hbr.retransmit_due
+        (old.1.timer_start.whole ⟨hft, fun tw => nomatch hsr.symm.trans tw⟩ (.inl houtstanding)))
       (fun old => old.of_timeout hagreed hentries
         (fun f => ⟨hft, fun t => f.2 (hstate.trans t)⟩) hdeadline hecn.2.1)
       (fun _ => TcpLayerTopRowRecovery.flightCover_of_syn_only

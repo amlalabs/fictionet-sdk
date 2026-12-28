@@ -3,13 +3,15 @@ import TcpLayer.Effect.Alive.Undelivered
 import TcpLayer.Effect.Alive.UndeliveredSince
 import TcpLayer.Effect.Output.Probing
 import TcpLayer.Lemmas.Scoreboard.LostEdge
+import TcpLayer.Lemmas.Timers.ExpiryInTime
 
 /-! # The row waits for the peer when its log does
 
 A row waits for its first segment when the peer has not acknowledged it, or when the layer below has
 put it off (`SegmentWaits`), and it waits for the window while it probes one. The user timeout reads the start of
 the first wait from the row's `TcpEffect.undeliveredSince` and from the log's `rtoStallSince`; here they are the
-same. At `FAR` the row has none: no probe went since the peer's last answer. -/
+same. At `FAR` the row has none: no probe went since the peer's last answer. When the row's timer runs out, the log
+may take the timeout: it is not too early. -/
 
 open Aeneas Aeneas.Std
 open fictionet_layer_tcp
@@ -27,8 +29,8 @@ theorem undelivered_iff_waits {Bf Rn : Type} {row : conn.Conn Bf Rn} :
     TcpEffect.undelivered row = true ↔ SegmentWaits row ∨ row.retrans.probe_ms ≠ 0#u64 :=
   TcpEffect.undelivered_iff.trans or_assoc.symm
 
-/-- The row and its log agree on the first segment waiting, on since when, on how often its timer ran out, and on
-whether something waits for a closed window. -/
+/-- The row and its log agree on the first segment waiting, on since when, on how often its timer ran out, on
+whether something waits for a closed window, and on when the timer may run out again. -/
 structure WaitsAgree {Bf Rn Msg : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   waiting : SegmentWaits row →
     earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val) ∧
@@ -40,6 +42,9 @@ structure WaitsAgree {Bf Rn Msg : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) 
       min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)) U8.max
   idle : ¬ SegmentWaits row → earliestRtoPosition inc.agreed (entries inc.log) = none
   window : row.state ≠ .TimeWait → windowWaits inc.agreed (entries inc.log) = TcpEffect.probing row
+  expiry : row.timers.retransmit ≠ seq.FAR → ∀ now, (∀ e ∈ entries inc.log, e.time ≤ now) →
+    row.timers.retransmit.val ≤ now →
+      TcpLayerExpiryInTime.ExpiryInTime tcpEndpointConfig.rto inc.agreed (entries inc.log) now
 
 namespace WaitsAgree
 

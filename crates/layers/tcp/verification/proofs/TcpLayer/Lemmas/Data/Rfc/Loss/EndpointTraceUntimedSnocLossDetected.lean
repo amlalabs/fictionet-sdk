@@ -49,7 +49,7 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
   have hnr : e.isReaction = false := rfl
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsNew, hValid,
-     hRttClear, hRetrans, hTimeoutResend, hRttSamples, hRttPerRtt,
+     hRttClear, ⟨hRetrans, hExpiry⟩, hTimeoutResend, hRttSamples, hRttPerRtt,
      hR1, hR2, hTimeoutClose, hKeepAlive,
      hCongRec, hCaPerRtt, hCwndBound, hEceTimer, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWndUpd,
@@ -83,7 +83,8 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
         rw [List.getElem?_eq_none this] at hj; cases hj
   · rw [hproj]; exact hValid
   · unfold RttClearOk; rw [forall_snoc]; exact ⟨hRttClear, trivial⟩
-  · unfold RetransmitTimingOkFor; rw [forall_snoc]; exact ⟨hRetrans, trivial⟩
+  · unfold RetransmitTimingOkFor TimerExpiryOk; rw [forall_snoc, forall_snoc]
+    exact ⟨⟨hRetrans, trivial⟩, hExpiry, trivial⟩
   · intro i j t0 hij hi hout
     dsimp only
     intro x m hj hsack hmid hltuna hdata hret z hz

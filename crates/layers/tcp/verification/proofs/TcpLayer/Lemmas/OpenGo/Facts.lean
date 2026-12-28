@@ -123,6 +123,18 @@ theorem go_inc_ok
   rw [Function.update_self] at records
   exact records.2.2.2.2.2.2.2.2 inc' (by simp)
 
+/-- What the log held before the arrival is no later than the arrival. -/
+theorem go_log_before {es : List (Entry Msg)}
+    (hout : ProcOut mem laws config key cookieKey deviceMtu s' cs l t at_ c c' init inc x m rest inc' urg)
+    (log : entries inc'.log = entries inc.log ++ .received x m :: es) :
+    ∀ e ∈ entries inc.log, e.time ≤ x.t := fun e member => by
+  obtain ⟨_, -, -, trace⟩ := go_inc_ok hout
+  obtain ⟨-, times, -⟩ := id trace
+  rw [log] at times
+  obtain ⟨i, inside, at_⟩ := List.getElem_of_mem member
+  exact times i _ inside e (.received x m)
+    (by rw [List.getElem?_append_left inside, List.getElem?_eq_getElem inside, at_]) (by simp)
+
 /-- Loss detection in the updated incarnation is backed by its endpoint trace. -/
 theorem go_loss_ok
     (hout : ProcOut mem laws config key cookieKey deviceMtu s' cs l t at_ c c' init inc x m rest inc' urg) :

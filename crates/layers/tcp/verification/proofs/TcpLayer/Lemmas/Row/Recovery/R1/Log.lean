@@ -49,36 +49,6 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowRecovery
 
-/-! ## The timeout count -/
-
-/-- An entry that is no timer expiry adds no counted timeout. -/
-theorem retransmissionTimeouts_snoc_le (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
-    (y : UInt32) (nt : ∀ t, e ≠ .timerExpired t) :
-    retransmissionTimeouts a (tr ++ [e]) y ≤ retransmissionTimeouts a tr y := by
-  by_cases hr : ∃ r m, e = .received r m
-  · obtain ⟨r, m, rfl⟩ := hr
-    rw [retransmissionTimeouts_snoc_received]
-    split
-    · exact Nat.zero_le _
-    · split
-      · exact Nat.zero_le _
-      · exact Nat.le_refl _
-  · rw [retransmissionTimeouts_snoc_other a tr y e nt (fun r m h => hr ⟨r, m, h⟩)]
-    split
-    · exact Nat.zero_le _
-    · exact Nat.le_refl _
-
-/-- Entries that are no timer expiries add no counted timeout. -/
-theorem retransmissionTimeouts_append_le (a : Agreed) (tr es : List (Entry Msg)) (y : UInt32)
-    (nt : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t) :
-    retransmissionTimeouts a (tr ++ es) y ≤ retransmissionTimeouts a tr y := by
-  induction es generalizing tr with
-  | nil => simp
-  | cons e es ih =>
-    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp]
-    exact Nat.le_trans (ih (tr ++ [e]) (fun x hx => nt x (List.mem_cons_of_mem e hx)))
-      (retransmissionTimeouts_snoc_le a tr e y (nt e List.mem_cons_self))
-
 /-! ## Negative advice since the last send of a position -/
 
 private theorem adviceSince_old {a : Agreed} {tr es : List (Entry Msg)} {y : UInt32}

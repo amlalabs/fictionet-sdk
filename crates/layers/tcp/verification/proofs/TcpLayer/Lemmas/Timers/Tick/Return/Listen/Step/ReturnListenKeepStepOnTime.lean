@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Row.ExpiryAfterSend
 import TcpLayer.Lemmas.Timers.Tick.Row.Unexpired
 import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Inv.TopInv.OfFrame
@@ -339,14 +340,18 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
       simp [rtoStallSince, zeroWindowRegime, unacked]), preCount⟩,
       fun idle => absurd (.inl hmax) idle, fun _ => by
         rw [TcpLayerTopTimersUserTimeout.windowWaits_false_of_outstanding owns,
-          TcpEffect.probing_of_una_le_iss (Nat.le_of_eq (congrArg UScalar.val huna_iss))]⟩
+          TcpEffect.probing_of_una_le_iss (Nat.le_of_eq (congrArg UScalar.val huna_iss))],
+      fun armed _ _ due => ⟨TcpLayerTopTimersTickRow.expiryAfterSend_of_row hm hft (Nat.le_of_eq
+        (congrArg UScalar.val huna_iss.symm)) hmax.le (span_of_room b6) armed due,
+        fun _ _ acked => (nomatch unacked.symm.trans acked)⟩⟩
   have hut_false := TcpLayerTopTimersTickRow.unexpired_at_retransmit hold hm hft hntw waits
     (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR onlyLogged hnm hmem) hno.1 hno.2.1 hrt
   refine ⟨pre, inc, net, hcs, hm, hnet, htr0, hnreop, hlistens, hprojlc, haw_l, hph,
     fun fresh => ?_⟩
   obtain ⟨htr', hno', _, _⟩ := TcpLayerTopTimersTickReturnRfc.return_entries_rfc now fresh
     hm hst relisten huna_iss hmax (span_of_room b6)
-    hlimit o1 hut_false o4 logicalClock count hr2 htr0 htimes
+    hlimit o1 hut_false o4 (waits.expiry (fun far => hrt.2.ne (congrArg UScalar.val far)) _ htimes hrt.1)
+    logicalClock count hr2 htr0 htimes
   have htrAb := return_listen_trace_with_abandoned hm hst sendMax htimes htr' hno'
   exact TcpLayerTopTimersTickReturnEnded.ended_record_listen (config := config)
     (p := endsToPair row.ends) hR hnm hcs (hRows.reopen_no_syn_data _ hnm)

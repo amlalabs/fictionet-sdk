@@ -112,7 +112,7 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
     simp [proj, List.filterMap_append, Entry.event?, List.filterMap]
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
-     hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
+     hRttClear, ⟨hRetxTim, hExpiry⟩, hTimResend, hRttSamp, hRttPerRtt,
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
@@ -171,7 +171,8 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
     -- RttClearOk
     · exact htriv_suf hRttClear (fun _ => trivial) (fun _ => trivial)
     -- RetransmitTimingOk
-    · exact htriv_suf hRetxTim (fun _ => trivial) (fun _ => trivial)
+    · exact ⟨htriv_suf hRetxTim (fun _ => trivial) (fun _ => trivial),
+        htriv_suf hExpiry (fun _ => trivial) (fun _ => trivial)⟩
     -- TimeoutResendOk
     · intro i j t0 hij hi hne
       dsimp only

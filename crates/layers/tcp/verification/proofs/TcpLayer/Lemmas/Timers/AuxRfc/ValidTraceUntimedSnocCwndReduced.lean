@@ -9,6 +9,7 @@ import Pool
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Timers.ExpiryInTime
 
 open TcpProtoSpec
 open TcpLayerTopHandshakeReclaim (withPrefix_snoc timesOk_snoc agreedOk_of_validTraceUntimed)
@@ -289,7 +290,8 @@ def TimerAuxCond {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
           (e'.ecnHoldExpiry? = none)) →
         (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)) ∧
       (probePutOff a tr = true → ∀ r2, (windowThresholds cfg tr).2 = some r2 →
-        windowProbesReached a (tr ++ [.timerExpired t]) t r2 = true → windowProbesAnswered a tr = true)
+        windowProbesReached a (tr ++ [.timerExpired t]) t r2 = true → windowProbesAnswered a tr = true) ∧
+      TcpLayerExpiryInTime.ExpiryInTime cfg.rto a tr t
   | .negativeAdvice => True
   | .reportR1 =>
       (∃ y, (outstanding (sndState a (proj tr)) y = true ∨ earliestRtoPosition a tr = some y) ∧

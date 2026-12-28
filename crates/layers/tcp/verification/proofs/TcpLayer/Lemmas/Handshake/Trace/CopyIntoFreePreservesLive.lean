@@ -189,7 +189,8 @@ theorem endpointFinished_openPassive_singleton {M : Type}
       omega
     -- RttClearOk .. CwndReducedOk (15 conjuncts)
     · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
-    · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
+    · constructor <;> intro pe hpe <;> simp only [prefixes, prefixesAux, List.mem_singleton] at hpe <;> subst hpe <;>
+        trivial
     · intro i j t' _ hi; cases i <;> simp at hi
     · intro k t' r hk; cases k <;> simp at hk
     · intro i j s n x m _ _ hi; cases i <;> simp at hi
@@ -318,7 +319,8 @@ theorem endpointTraceUntimed_openActive_singleton {M : Type}
     have hj : j < 1 := (List.getElem?_eq_some_iff.mp hy).1
     omega
   · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
-  · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
+  · constructor <;> intro pe hpe <;> simp only [prefixes, prefixesAux, List.mem_singleton] at hpe <;> subst hpe <;>
+      trivial
   · intro i j t' _ hi; cases i <;> simp at hi
   · intro k t' r hk; cases k <;> simp at hk
   · intro i j s n x m _ _ hi; cases i <;> simp at hi

@@ -87,7 +87,7 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
     unfold congestionNow; rw [List.reverse_append, List.filterMap_append]; rfl
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
-     hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
+     hRttClear, ⟨hRetxTim, hExpiry⟩, hTimResend, hRttSamp, hRttPerRtt,
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
@@ -133,7 +133,10 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
     -- RttClearOk
     · exact forall_prefixes_append2 hRttClear trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial)
     -- RetransmitTimingOk
-    · exact forall_prefixes_append2 hRetxTim trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial)
+    · exact ⟨forall_prefixes_append2 hRetxTim trivial
+          (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial),
+        forall_prefixes_append2 hExpiry trivial
+          (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial)⟩
     -- TimeoutResendOk
     · intro i j t0 hij hi hne
       dsimp only

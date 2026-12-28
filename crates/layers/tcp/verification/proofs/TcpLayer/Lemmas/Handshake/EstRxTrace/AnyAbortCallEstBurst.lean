@@ -141,7 +141,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
     hrtt_some hrtt_none hurg_some hurg_none
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
-     hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
+     hRttClear, ⟨hRetxTim, hExpiry⟩, hTimResend, hRttSamp, hRttPerRtt,
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
@@ -299,7 +299,8 @@ theorem endpointTraceUntimed_and_noPending_est_rx
     -- RttClearOk
     · exact htriv_suf hRttClear (fun _ => trivial) (fun _ _ _ => trivial) (fun _ => trivial) (fun _ _ _ => trivial)
     -- RetransmitTimingOk
-    · exact htriv_suf hRetxTim (fun _ => trivial) (fun _ _ _ => trivial) (fun _ => trivial) (fun _ _ _ => trivial)
+    · exact ⟨htriv_suf hRetxTim (fun _ => trivial) (fun _ _ _ => trivial) (fun _ => trivial) (fun _ _ _ => trivial),
+        htriv_suf hExpiry (fun _ => trivial) (fun _ _ _ => trivial) (fun _ => trivial) (fun _ _ _ => trivial)⟩
     -- TimeoutResendOk
     · intro i j t0 hij hi hne
       dsimp only

@@ -64,7 +64,8 @@ theorem cookie_seat_trace {Secret Message : Type} (cfgOf : Secret → LocalConfi
   obtain ⟨hShape, hTimes, hCfgV, hTsEq, -, hRttClear, hRetx, -, -, -, -, hR2, -, hKeep, hCong, -, hCwnd, -, -, -, -, -, hSendUrg, -, hUser, hOpen, hPush, -, hIp, -, -, -, hSendData, hSendAfter, hFinAfter, hAbortCall, hRecvData, -, hRefused, -, hLossDet, hSynReq, -, -, -, -, -, -⟩ := listen
   exact ⟨shape_seat hShape, times_seat hTimes before synAt synAckAt, hCfgV, hTsEq,
     by rw [proj_rs clean r rm s sm]; exact valid2, rttClear_seat _ _ hRttClear,
-    retransmitTiming_seat _ _ _ clean hRetx, timeoutResend_seat _ clean, rttSamples_seat _ clean,
+    ⟨retransmitTiming_seat _ _ _ clean hRetx.1, timerExpiry_seat _ _ hRetx.2⟩,
+    timeoutResend_seat _ clean, rttSamples_seat _ clean,
     rttPerRtt_seat _ clean sh, r1_seat _ _ clean, r2_seat _ _ clean sh hR2,
     timeoutClose_seat _ _ clean, keepAlive_seat _ _ clean hKeep, congestion_seat _ _ _ _ clean hCong,
     caPerRtt_seat _ clean, cwndBound_seat _ sh hCwnd, eceTimer_seat _ _ clean sh,

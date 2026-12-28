@@ -24,6 +24,7 @@ endpoint log hold for `a'` once they hold for `a`:
 * `rttClearOk_agreed_same` (RFC 6298 section 5, clearing SRTT and RTTVAR),
 * `retransmitTimingOk_agreed_same` (RFC 6298 section 5, RFC 5681 sections
   3.2, 4.3, RFC 6675 section 4),
+* `timerExpiryOk_agreed_same` (RFC 6298 section 5, RFC 9293 section 3.8.3 (a)),
 * `timeoutResendOk_agreed_same` (RFC 2018 section 5.1, RFC 6298 section 5.4),
 * `rttSamplesOk_agreed_same` (RFC 6298 section 3, Karn's algorithm; RFC 7323
   section 4.1),
@@ -275,6 +276,21 @@ theorem retransmitTimingOk_agreed_same (p : RtoProfile) {tr : List (Entry Messag
         take_streamSend a a' h1, take_earliestOutstanding a a' h1, lastTxOf_same a a' h1,
         take_sackIsLost a a' h1, take_retransmits a a' h1,
         TcpLayerTopAgreedSameUserCommon.owedReplies_same a a' h1] using H'
+
+/-- No timeout comes too early (RFC 6298 §5, RFC 9293 §3.8.3 (a)), under `a'` on a log `a` and `a'`
+read the same. -/
+theorem timerExpiryOk_agreed_same (p : RtoProfile) {tr : List (Entry Message)}
+    (h : Same a a' (proj tr)) (H : TimerExpiryOk p a tr) : TimerExpiryOk p a' tr := by
+  rintro ⟨r, e⟩ hpe
+  have H' := H _ hpe
+  have h1 : Same a a' (proj r) := same_pe1 h hpe
+  cases e <;> first
+    | trivial
+    | simpa only [ExpiryAfterSend, TimeoutCountTakesTime, sndState_agreed_same a a' (proj r) h1,
+        zeroWindowRegime_agreed_same a a' h1, earliestOutstanding_same a a' h1, lastSend_same a a' p h1,
+        TcpLayerTopAgreedSameUserTimers.earliestRtoPosition_same a a' h1,
+        TcpLayerTopAgreedSameUserTimers.rtoStallSince_same a a' h1,
+        TcpLayerTopAgreedSameUserTimers.retransmissionTimeouts_same a a' h1] using H'
 
 /-- RFC 2018 §5.1: after a timeout "the data sender MUST ignore prior SACK
 information in determining which data to retransmit", under `a'` on a log `a` and `a'`

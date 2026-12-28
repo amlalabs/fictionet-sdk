@@ -91,14 +91,9 @@ theorem ack_hold_start (k : TailKeep c2 c') (reduced : c'.ecn.reduced_until = c2
     rcases hes _ member with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
   have noExpiry : ∀ e ∈ es, e.ecnHoldExpiry? = none := fun e member => by
     rcases hes _ member with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
-  obtain ⟨_, -, -, trace⟩ := go_inc_ok hout
-  obtain ⟨-, times, -⟩ := id trace
-  rw [hlog] at times
-  have before : ∀ e ∈ entries inc.log, e.time ≤ c.now.val := fun e member => by
-    obtain ⟨i, inside, at_⟩ := List.getElem_of_mem member
-    rw [← time]
-    exact times i _ inside e (.received x m)
-      (by rw [List.getElem?_append_left inside, List.getElem?_eq_getElem inside, at_]) (by simp)
+  have before : ∀ e ∈ entries inc.log, e.time ≤ c.now.val := by
+    subst hx
+    exact go_log_before hout hlog
   obtain ⟨_, _, _, _, smax, _, ack, lifted, una, -, high, -⟩ :=
     TcpLayerTopDataGeneralGoAckSndRow.go_ack_sender_log (x := x) (bufLaw laws) (runsLaw laws)
       henv hm sent decoded processed (by rw [hx]; exact ackFlag) hack

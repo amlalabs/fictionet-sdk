@@ -90,7 +90,7 @@ theorem endpoint_snoc_tw_core {cookie : Bool} {Secret M : Type}
     | _ => simp [Entry.event?] at hpr
   rcases het with
     ⟨hShape, hTimes, hCfgV, hTsEq, hValid,
-     hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
+     hRttClear, ⟨hRetxTim, hExpiry⟩, hTimResend, hRttSamp, hRttPerRtt,
      hR1, hR2, hTimCl, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
@@ -147,7 +147,7 @@ theorem endpoint_snoc_tw_core {cookie : Bool} {Secret M : Type}
   · -- RttClearOk
     exact forall_prefixes_snoc_tw hRttClear trivial
   · -- RetransmitTimingOk
-    exact forall_prefixes_snoc_tw hRetxTim trivial
+    exact ⟨forall_prefixes_snoc_tw hRetxTim trivial, forall_prefixes_snoc_tw hExpiry trivial⟩
   · -- TimeoutResendOk
     intro i j t0 hij hi hne0
     dsimp only

@@ -464,7 +464,11 @@ theorem held_future_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         held.2 (fun hfar => by
           have hlt := held.1.retransmit_due.2
           rw [hfar] at hlt
-          exact Nat.lt_irrefl _ hlt) hdeadline (retryLe old) hmaskLim hmaskIw)
+          exact Nat.lt_irrefl _ hlt) hdeadline (retryLe old)
+        (by
+          obtain ⟨due, finite⟩ := held.1.retransmit_due
+          unfold DeferredDeadlineDue at notDue
+          omega) hmaskLim hmaskIw)
       (by
         intro old released waiting
         obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk_row

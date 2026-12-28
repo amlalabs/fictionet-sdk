@@ -66,7 +66,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
   have hne_cl : ∀ t0 c, e ≠ .wire (.closed t0 c) := fun _ _ h => by simp [e] at h
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
-     hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
+     hRttClear, ⟨hRetxTim, hExpiry⟩, hTimResend, hRttSamp, hRttPerRtt,
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
@@ -92,7 +92,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     -- RttClearOk
     · exact forall_prefixes_snoc hRttClear trivial
     -- RetransmitTimingOk
-    · exact forall_prefixes_snoc hRetxTim hobl.retxTim_new
+    · exact ⟨forall_prefixes_snoc hRetxTim hobl.retxTim_new, forall_prefixes_snoc hExpiry trivial⟩
     -- TimeoutResendOk
     · intro i j t0 hij hi hne_o
       dsimp only

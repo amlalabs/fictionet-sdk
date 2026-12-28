@@ -167,7 +167,7 @@ theorem ack_timer_start (k : TailKeep c2 c')
     (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
     (ackFlag : arv.segment.header.flags.ack = true) : TimerStart c2 inc' := by
   by_cases timeWait : c2.state = .TimeWait
-  · exact ⟨fun f => absurd timeWait f.2, fun f => absurd timeWait f.2⟩
+  · exact ⟨fun f => absurd timeWait f.2, fun f => absurd timeWait f.2, fun f => absurd timeWait f.2⟩
   have four := hst.four
   have hagreed := go_agreed henv hout
   have decoded : SegRel sg x.seg := by rw [hx]; exact segment
@@ -199,6 +199,9 @@ theorem ack_timer_start (k : TailKeep c2 c')
       (rtoAfter_arrival samples hes) (no_sample_after_loss samples hes) (.inl ⟨x, m, rfl⟩) rto bound
   have noSample : ∀ e ∈ (.received x m :: es).takeWhile Entry.isReaction, e.isRtt = false := by
     simp [List.takeWhile, Entry.isReaction]
+  have noExpiry : ∀ e ∈ Entry.received x m :: es, ∀ t, e ≠ .timerExpired t :=
+    List.forall_mem_cons.mpr ⟨fun _ => nofun, fun e there _ => by
+      rcases hes e there with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> nofun⟩
   by_cases adv : c.send.una.val < ack.val
   · -- an ACK of new data: what is in flight after it was in flight before, so nothing was put off
     have une2 : c2.send.una = ack := by rw [una]; simp [adv]
@@ -207,7 +210,7 @@ theorem ack_timer_start (k : TailKeep c2 c')
       exact origin.flight_no_handoff (Nat.lt_of_lt_of_le adv high)
     have new : acksNew inc.agreed (proj (entries inc.log)) x = true :=
       newLog.trans (decide_eq_true adv)
-    refine ⟨fun _ waits => ?_, fun _ d => nomatch none0.symm.trans d⟩
+    refine ⟨fun _ waits => ?_, fun _ d => (nomatch none0.symm.trans d), fun _ _ counted => ?_⟩
     have part : ack.val < c.send.max.val := by
       rcases waits with lt | d
       · rw [une2, smax] at lt; exact lt
@@ -228,6 +231,13 @@ theorem ack_timer_start (k : TailKeep c2 c')
       unfold TimerFrom startsUna
       rw [hagreed, hlog, timer, older]
       exact goesOn.starts _
+    -- no timeout of the new first segment is counted
+    rw [hagreed, hlog, une2] at counted
+    have position := (hrec.1.retrans_origin_sync four (adv.trans_le high)).1
+    exact absurd (retransmissionTimeouts_of_no_position _ _ _ fun same =>
+        TcpLayerTopRowRecoveryAck.ofNat_ne_of_lt adv (by have := henv.flight_le; omega)
+          (Option.some.inj (position.symm.trans same)))
+      (counted.trans_le (retransmissionTimeouts_append_le _ _ _ _ noExpiry)).ne'
   · -- an ACK of nothing new: a deadline of the old row stands
     have old_ : acksNew inc.agreed (proj (entries inc.log)) x = false := newLog.trans (decide_eq_false adv)
     have keeps {P : List (Entry Msg) → Entry Msg → Prop} {deadline deadline' : Nat}
@@ -256,7 +266,7 @@ theorem ack_timer_start (k : TailKeep c2 c')
     have sameUna : startsUna c2 inc' = startsUna c inc := by
       unfold startsUna
       rw [hagreed, une2]
-    refine ⟨fun _ waits => ?_, fun _ deferred => ?_⟩
+    refine ⟨fun _ waits => ?_, fun _ deferred => ?_, fun _ waits => ?_⟩
     · rw [sameUna]
       have kept (same : c2.timers.retransmit = c.timers.retransmit) :
           TimerFrom inc' (startsUna c inc) c2.timers.retransmit.val :=
@@ -289,6 +299,26 @@ theorem ack_timer_start (k : TailKeep c2 c')
         simp only [Bool.and_eq_true, Bool.or_eq_true] at closes
         exact sets (Or.inr (Or.inr ⟨isAck, processed, closes.2, nothing⟩)) (by rw [since, time])
       · exact keeps (old.stall timed deferred0) (by rw [since, rtt2])
+    · refine (old.whole timed (by rw [une2, smax, handoff] at waits; exact waits)).append hagreed hlog noExpiry une2
+        (congrArg (·.rto) rtt) (fun counted => hz.resolve_left fun ⟨closes, _⟩ => ?_) fun running t member whole => ?_
+      · -- with the window closed the ACK starts the count again
+        rw [hagreed, hlog, List.append_cons] at counted
+        have fewer := counted.trans_le (retransmissionTimeouts_append_le _ _ _ _ fun e there =>
+          noExpiry e (List.mem_cons_of_mem _ there))
+        rw [retransmissionTimeouts_snoc_received, show proj (entries inc.log ++ [.received x m]) =
+          proj (entries inc.log) ++ [.received x] by simp [proj, Entry.event?], ite_eq_left closes,
+          ite_self] at fewer
+        exact Nat.lt_irrefl _ fewer
+      · have kept (same : c2.timers.retransmit = c.timers.retransmit) :
+            t + c.rtt.rto.val ≤ c2.timers.retransmit.val := by
+          rw [same] at running ⊢
+          exact whole running
+        by_cases echo : eceCut c sg ∧ c.congestion.cwnd.val ≤ c.congestion.mss.val
+        · obtain ⟨-, -, -, -, set | ⟨same, -⟩⟩ := reacts echo.1 echo.2
+          · subst hx
+            exact runs_after (go_log_before hout hlog _ member) running (by rw [set]; exact deadline_eq c.now c)
+          · exact kept same
+        · exact kept (quiet echo).1
 
 end Go
 end TcpLayerTopOpenGoRowRecords

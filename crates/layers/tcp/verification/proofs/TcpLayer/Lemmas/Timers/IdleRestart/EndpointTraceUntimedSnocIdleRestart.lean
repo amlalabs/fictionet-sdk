@@ -68,7 +68,7 @@ theorem endpointTraceUntimed_snoc_idleRestart     {Secret M : Type} (cfgOf : Sec
   have hre_react : e.isReaction = true := rfl
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
-     hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
+     hRttClear, ⟨hRetxTim, hExpiry⟩, hTimResend, hRttSamp, hRttPerRtt,
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
@@ -104,7 +104,7 @@ theorem endpointTraceUntimed_snoc_idleRestart     {Secret M : Type} (cfgOf : Sec
         exact hTimes i j hij u v hu hv
     -- RttClearOk, RetransmitTimingOk
     · exact forall_prefixes_snoc_local hRttClear trivial
-    · exact forall_prefixes_snoc_local hRetxTim trivial
+    · exact ⟨forall_prefixes_snoc_local hRetxTim trivial, forall_prefixes_snoc_local hExpiry trivial⟩
     -- TimeoutResendOk
     · intro i j t0 hij hi hne_o
       dsimp only

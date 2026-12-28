@@ -313,12 +313,14 @@ theorem deferred_return_listen_branch
     deferred_r2_meta_helpers hm hft hntw hiss huna hdef horig htr0 ho hr2 armed
   have relisten : relistens inc.agreed inc.proto = true :=
     (relistens_of_row hm hst (hRel.no_wire_close_entries hR hm hmem)).trans hback
-  have unexpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit hS hm hft hntw
-    (hrec.waits hm hft (hF hft) finPast htr0) (hRel.no_wire_close_entries hR hm hmem)
+  have waits := hrec.waits hm hft (hF hft) finPast htr0
+  have unexpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit hS hm hft hntw waits
+    (hRel.no_wire_close_entries hR hm hmem)
     idle.1 idle.2.1 ⟨hret, hretFar⟩
   have hcond := deferred_r2ToListen_cond hm hst relisten
     hiss huna hdef hS.retrans_limits_wf hrec horig htr0 (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho)
-    (hps.imp id (fun h0 => h0.trans hle)) hret unexpired hr2 armed
+    (hps.imp id (fun h0 => h0.trans hle)) hret unexpired
+    (waits.expiry armed _ htimes hret) hr2 armed
   have hsplit : entries inc.log ++ retAll t fresh =
       entries inc.log ++ (Entry.negativeAdvice t ::
         (if fresh then [Entry.report t .excessiveRetransmission] else [])) ++
