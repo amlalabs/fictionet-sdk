@@ -151,7 +151,5 @@ theorem no_octets (above : es.flatMap (settleForm).above = tookAbove tcpReadingW
     · cases call <;> simp_all [Asks, Works, UserCall.toAsk]
   constructor <;> refine List.filterMap_eq_nil_iff.mpr fun x here => ?_ <;> split <;> first | rfl | (rename_i is; exact (silent here is trivial).elim)
 
-#print axioms still_in_call
-#print axioms no_octets
 
 end TcpTop

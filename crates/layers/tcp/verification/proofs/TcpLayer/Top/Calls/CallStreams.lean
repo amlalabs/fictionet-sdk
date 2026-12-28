@@ -50,7 +50,7 @@ include reads named at_
 
 omit named at_ in
 /-- The octets of the events that a call added to a name. -/
-private theorem streams_added :
+theorem streams_added :
     sendStream (entries ((subLog nm (toHostLog (project es))).map Tagged.ev)) = (sendsOf (subLog nm (toHostLog (project es)))).flatten ∧
       receivedStream (entries ((subLog nm (toHostLog (project es))).map Tagged.ev)) =
         (takesOf (subLog nm (toHostLog (project es)))).flatten := by
@@ -104,7 +104,7 @@ theorem streams_of_call (now : HostReads cfgOf secret tolPpm cfg (before ++ toHo
             else []) ∧
       receivedStream (logTo (cs nm) k z (subLog nm (before ++ toHostLog (project es))).length) =
         receivedStream (logTo (cs nm) k z (subLog nm before).length) ++
-          (if InPlace (cs nm) k z (subLog nm before).length then ((callsIn xs).flatMap (takenBy nm)).flatten else []) := by
+          (if InPlace (cs nm) k z (subLog nm before).length then ((callsIn xs).flatMap (octetsTaken nm)).flatten else []) := by
   have still := still_in_call now below above noOpen nm
   obtain ⟨sent, taken⟩ := octets_in_order answered above up nm
   rw [← sent, ← taken, ← (streams_added reads).1, ← (streams_added reads).2]
@@ -115,9 +115,5 @@ theorem streams_of_call (now : HostReads cfgOf secret tolPpm cfg (before ++ toHo
   · next other =>
     simpa only [count_split, List.length_map, List.append_nil] using log_of_other reads named at_ events_split still
       (by simpa only [List.length_map] using other)
-
-#print axioms streams_of_call
-#print axioms sent_without
-#print axioms received_without
 
 end TcpTop

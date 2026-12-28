@@ -27,7 +27,7 @@ theorem takesOf_append {Message : Type} (a b : List (Tagged Message)) : takesOf 
   List.filterMap_append
 
 /-- The octets that a call took from the connection `nm`, by its answer. -/
-def takenBy (nm : Nat) : (TcpHostCall × Slice U8) × (TcpHostAnswer × List U8) → List Bytes
+def octetsTaken (nm : Nat) : (TcpHostCall × Slice U8) × (TcpHostAnswer × List U8) → List Bytes
   | ((.ReceiveRead who _, _), (.Received count, out)) => if tcpNameId who = nm then [tcpOcts (out.take count.val)] else []
   | _ => []
 
@@ -45,7 +45,7 @@ private def Plain (p : Above × Up) : Prop :=
 
 private theorem read_call {nm : Nat} {c : (TcpHostCall × Slice U8) × (TcpHostAnswer × List U8)} {p : Above × Up}
     (reads : tcpReading.above [] (.call c.1) = p.1 ∧ tcpReading.up (.answer c.2) p.2) :
-    Plain p ∧ sentBy nm (.inl c.1, .inl c.2) = sentAt nm p ∧ takenBy nm c = takenAt nm p := by
+    Plain p ∧ sentBy nm (.inl c.1, .inl c.2) = sentAt nm p ∧ octetsTaken nm c = takenAt nm p := by
   obtain ⟨⟨call, data⟩, answer, out⟩ := c
   obtain ⟨ask, told⟩ := p
   obtain ⟨rfl, tells⟩ := reads
@@ -60,8 +60,8 @@ private theorem read_call {nm : Nat} {c : (TcpHostCall × Slice U8) × (TcpHostA
   all_goals
     refine ⟨?_, ?_, ?_⟩ <;> cases call <;>
       first
-      | simp [Plain, tcpReading, sentBy, sentAt, takenBy, takenAt]; done
-      | (rename_i set; have := setting set; simp only [tcpReading, sentBy, sentAt, takenBy, takenAt]; grind)
+      | simp [Plain, tcpReading, sentBy, sentAt, octetsTaken, takenAt]; done
+      | (rename_i set; have := setting set; simp only [tcpReading, sentBy, sentAt, octetsTaken, takenAt]; grind)
 
 private theorem one_event {nm : Nat} (e : CallsEv Msg) (plain : ∀ p ∈ callOf e, Plain p) :
     sendsOf (subLog nm (toHostLog [e])) = (callOf e).flatMap (sentAt nm) ∧
@@ -117,11 +117,11 @@ theorem octets_in_order (answered : CallsAnswered xs)
     (above : es.flatMap (settleForm).above = tookAbove tcpReadingWithSettle done xs)
     (up : List.Forall₂ tcpReadingWithSettle.up (ups xs) (es.flatMap (settleForm).up)) (nm : Nat) :
     sendsOf (subLog nm (toHostLog (project es))) = (callsIn xs).flatMap (fun c => sentBy nm (.inl c.1, .inl c.2)) ∧
-      takesOf (subLog nm (toHostLog (project es))) = (callsIn xs).flatMap (takenBy nm) := by
+      takesOf (subLog nm (toHostLog (project es))) = (callsIn xs).flatMap (octetsTaken nm) := by
   obtain ⟨calls, -⟩ := calls_in_order answered above up
   suffices (∀ p ∈ (project es).flatMap callOf, Plain p) ∧
       (callsIn xs).flatMap (fun c => sentBy nm (.inl c.1, .inl c.2)) = ((project es).flatMap callOf).flatMap (sentAt nm) ∧
-      (callsIn xs).flatMap (takenBy nm) = ((project es).flatMap callOf).flatMap (takenAt nm) by
+      (callsIn xs).flatMap (octetsTaken nm) = ((project es).flatMap callOf).flatMap (takenAt nm) by
     obtain ⟨plain, sent, taken⟩ := this
     rw [sent, taken]
     exact on_log _ plain
@@ -133,6 +133,5 @@ theorem octets_in_order (answered : CallsAnswered xs)
     exact ⟨List.forall_mem_cons.mpr ⟨plain, ih.1⟩, by rw [List.flatMap_cons, List.flatMap_cons, sent, ih.2.1],
       by rw [List.flatMap_cons, List.flatMap_cons, taken, ih.2.2]⟩
 
-#print axioms octets_in_order
 
 end TcpTop

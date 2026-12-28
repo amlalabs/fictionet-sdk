@@ -54,7 +54,8 @@ private theorem actively_stays {before more : List (Entry M)} (none_ : ∀ e ∈
   | _ => rfl
 
 private theorem start_snoc {p : List Event} {w : Event} (start : isStartPhase p = true)
-    (unprocessed : ∀ x, w = .received x → x.d.action ≠ .process) (noSyn : ∀ x, w = .sent x → x.seg.isSyn = false) : isStartPhase (p ++ [w]) = true := by
+    (unprocessed : ∀ x, w = .received x → x.d.action ≠ .process) (noSyn : ∀ x, w = .sent x → x.seg.isSyn = false) :
+    isStartPhase (p ++ [w]) = true := by
   have peer : peerSyn (p ++ [w]) = peerSyn p := by
     unfold peerSyn
     rw [show rxs (p ++ [w]) = rxs p ++ rxs [w] from List.filterMap_append, List.find?_append,
@@ -72,7 +73,7 @@ private theorem start_snoc {p : List Event} {w : Event} (start : isStartPhase p 
 
 /-- While no segment is processed and no OPEN passes, a connection that no active OPEN opened sends no SYN: an initial one is sent "for an
 active OPEN" alone, and a <SYN,ACK> answers a SYN (RFC 9293 3.10.1, 3.10.7.2). -/
-private theorem start_stays {net : Network} {a : Agreed} {tr before after : List (Entry M)} {reopened handedOff cookie : Bool}
+theorem start_stays {net : Network} {a : Agreed} {tr before after : List (Entry M)} {reopened handedOff cookie : Bool}
     {staleOffer : Nat → List (Option Bool)}
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (start : isStartPhase (proj before) = true) (passive : openedActively before = false) {more : List (Entry M)}
@@ -152,7 +153,7 @@ variable {cookies : Option Cookie.Tag} {log : List (HostEv M)} {cs : Nat → Lis
 include reads named
 
 /-- A log that begins afresh or in LISTEN took over no segment and no active OPEN. -/
-private theorem carried_start {k : Nat} (at_ : (cs nm)[k]? = some z) (fromStart : z.start.isReopened = false) :
+theorem carried_start {k : Nat} (at_ : (cs nm)[k]? = some z) (fromStart : z.start.isReopened = false) :
     isStartPhase (proj (entries z.carried)) = true ∧ openedActively (entries z.carried) = false := by
   have record := reads.1 nm named
   cases k with
