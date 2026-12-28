@@ -541,14 +541,23 @@ check): MAX.SND.WND, or the configured cap in its place; with
 `boundAckByAcknowledged`, at most the octets acknowledged after the SYN, so
 the check never accepts an ACK of an octet before the first one sent. This
 holds once our SYN is acknowledged, and also before that if a CLOSE in
-SYN-RECEIVED has sent the FIN (§3.10.4): the later states ignore an old ACK
-and take the text, where SYN-RECEIVED answers it with a reset. -/
+SYN-RECEIVED has sent the FIN (§3.10.4), where the check starts at
+`ackCheckUna`. -/
 def ackReach (cfg : LocalConfig) (a : Agreed) (p : List Event) : Nat :=
   let st := sndState a p
   let maxWnd := cfg.maxSndWndCap.getD st.maxWnd
   if cfg.boundAckByAcknowledged && (st.synAcked || phase a p == .synchronized) then
     min maxWnd (ackedStreamOffset a p)
   else maxWnd
+
+/-- SND.UNA as the ACK check reads it. A CLOSE in SYN-RECEIVED sends the FIN
+before our SYN is acknowledged (§3.10.4). The peer's end of this connection
+has had our SYN, so none of its ACKs is for less than the SYN: with
+`boundAckByAcknowledged` the check then starts at the number after our SYN.
+SYN-RECEIVED asks SND.UNA < SEG.ACK itself, and answers with a reset. -/
+def ackCheckUna (cfg : LocalConfig) (a : Agreed) (p : List Event) : UInt32 :=
+  let st := sndState a p
+  if cfg.boundAckByAcknowledged && !st.synAcked && phase a p == .synchronized then st.una + 1 else st.una
 
 /-- Whether a SYN-RECEIVED connection that a reset, a SYN or the R2 timeout
 ends goes back (§3.10.7.4: "If this connection was initiated with a passive

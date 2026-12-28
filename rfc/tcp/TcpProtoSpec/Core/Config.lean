@@ -254,8 +254,8 @@ structure LocalConfig where
   of the largest window received (§3.10.7.4 fifth check). -/
   maxSndWndCap : Option Nat
   /-- Outside SYN-RECEIVED, the RFC 5961 ACK check reaches back at most to
-  the first octet after our SYN, or to the SYN itself while it is not
-  acknowledged: MAX.SND.WND is capped at the octets acknowledged after it
+  the first octet after our SYN, also while the SYN is not acknowledged
+  (`ackCheckUna`): MAX.SND.WND is capped at the octets acknowledged after it
   (`ackedStreamOffset`), as Linux `tcp_ack`
   (`min(max_window, bytes_acked)`). -/
   boundAckByAcknowledged : Bool := false

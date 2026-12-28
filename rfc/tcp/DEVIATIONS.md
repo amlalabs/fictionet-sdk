@@ -501,14 +501,31 @@ Kinds:
   answered with an ACK and the segment dropped. Duplicate ACKs for data that
   was sent and acknowledged are still accepted. In SYN-RECEIVED the bound is
   SND.UNA - MAX.SND.WND, so an unacceptable ACK is still answered with a
-  reset. If the application closes there, the FIN goes out before the SYN is
-  acknowledged, and in the states after that the bound is SND.UNA: an old ACK
-  would only be ignored, and old text read.
+  reset. The states after a CLOSE in SYN-RECEIVED have the next entry.
 - **RFC 5961 5.2:** uses `SND.UNA - MAX.SND.WND` as the lower bound.
 - **Kind:** Adds a limit.
 - **Why:** Linux `tcp_ack` caps the backward ACK window by the octets already
   acknowledged ("do not accept ACK for bytes we never sent"), so the initial
   window cannot admit an ACK of octets this end never sent.
+- **Goes away:** no.
+
+## After a CLOSE in SYN-RECEIVED, an ACK that does not cover our SYN is refused
+
+- **Does:** a CLOSE in SYN-RECEIVED sends the FIN before our SYN is
+  acknowledged (RFC 9293 3.10.4). In the states after it, until the SYN is
+  acknowledged, the lower bound for an incoming ACK is ISS + 1. An ACK below
+  it, SEG.ACK = ISS included, is answered with an ACK and the segment dropped.
+- **RFC 9293 3.10.7.4 and RFC 5961 5.2:** SEG.ACK = SND.UNA = ISS is inside
+  the acceptable range, and FIN-WAIT-1 takes the text of the segment.
+- **Linux:** `tcp_ack` accepts SEG.ACK = SND.UNA there too.
+- **Kind:** Adds a limit. It is our own, stricter than the RFC and than Linux.
+- **Why:** otherwise a program can read two connections as one stream. The
+  peer's end of this connection has had our SYN and acknowledges at least
+  ISS + 1, so a segment with SEG.ACK = ISS is of another connection. In a run
+  300 octets of an earlier connection were read that way. Our SYN,ACK then
+  went again with the new RCV.NXT, a later connection of the peer took it as
+  the answer to its own SYN, and 5 octets of that connection were read as the
+  next ones of the same stream.
 - **Goes away:** no.
 
 ## A listener discards a SYN that also carries FIN

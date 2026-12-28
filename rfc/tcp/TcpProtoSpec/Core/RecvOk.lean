@@ -328,7 +328,7 @@ def invalidAckPaceEligible (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
   else
     let st := sndState a p
     !(ourSyns p).isEmpty &&
-      ackAction cfg.rfc5961Ack (ph == .synReceived) st.una st.nxt
+      ackAction cfg.rfc5961Ack (ph == .synReceived) (ackCheckUna cfg a p) st.nxt
         (ackReach cfg a p) s.header.ack == .replyAck &&
       s.data.isEmpty && !f.fin
 
@@ -419,7 +419,9 @@ and the synchronized states.
   segment, and return"; otherwise the segment goes on (a duplicate ACK "can
   be ignored"). With `boundAckByAcknowledged`, once our SYN is acknowledged the
   backward reach SND.UNA - MAX.SND.WND stops at the first octet after the SYN:
-  MAX.SND.WND is taken as at most the octets acknowledged after it. Under
+  MAX.SND.WND is taken as at most the octets acknowledged after it. After a
+  CLOSE in SYN-RECEIVED an ACK that does not cover our SYN is not acceptable
+  either (`ackCheckUna`). Under
   `LocalConfig.invalidAckPaceMs`, a zero-length bad-ACK answer after our SYN is
   sent is silently dropped while paced. -/
 def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
@@ -441,7 +443,7 @@ def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
     act = (if passiveRcvd then RxAction.toListen else RxAction.rstClose)
   else if f.ack = false then act = .dropSilent
   else
-    let base := ackAction cfg.rfc5961Ack (phase a p == .synReceived) st.una st.nxt
+    let base := ackAction cfg.rfc5961Ack (phase a p == .synReceived) (ackCheckUna cfg a p) st.nxt
       (ackReach cfg a p) s.header.ack
     if base == .replyAck && !(ourSyns p).isEmpty && s.data.isEmpty && !f.fin &&
         invalidAckPaced cfg a p x.t then

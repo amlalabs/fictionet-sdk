@@ -24,13 +24,13 @@ section WndSet
 /-- A segment the synchronized checks process (`SyncedActionOk`) carries an
 ACK ("if the ACK bit is off, drop the segment and return", RFC 9293 §3.10.7.4);
 with the RFC 5961 §5.2 ACK check, MAX.SND.WND uncapped and 0, its ACK
-lies in [SND.UNA, SND.NXT] ("All incoming segments whose ACK value doesn't
+lies in [SND.UNA, SND.NXT], with SND.UNA as the check reads it ("All incoming segments whose ACK value doesn't
 satisfy the above condition MUST be discarded and an ACK sent back"). -/
 theorem synced_process_ack_range {cfg : LocalConfig} {a : Agreed} {p : List Event} {r : Rx}
     (hmit : cfg.rfc5961Ack = true) (hcap : cfg.maxSndWndCap = none)
     (hmw : (sndState a p).maxWnd = 0) (h : SyncedActionOk cfg a p r .process) :
     r.seg.header.flags.ack = true ∧
-      le32 (sndState a p).una r.seg.header.ack = true ∧
+      le32 (ackCheckUna cfg a p) r.seg.header.ack = true ∧
       le32 r.seg.header.ack (sndState a p).nxt = true := by
   unfold SyncedActionOk at h
   dsimp only at h
@@ -62,13 +62,13 @@ theorem synced_process_ack_range {cfg : LocalConfig} {a : Agreed} {p : List Even
               simp only [hcap, Option.getD_none, hmw]
               split <;> simp
             rw [hmit, hg] at h
-            have h0 : (sndState a p).una - UInt32.ofNat 0 = (sndState a p).una :=
+            have h0 : ackCheckUna cfg a p - UInt32.ofNat 0 = ackCheckUna cfg a p :=
               UInt32.sub_zero _
-            by_cases hr : le32 (sndState a p).una r.seg.header.ack = true ∧
+            by_cases hr : le32 (ackCheckUna cfg a p) r.seg.header.ack = true ∧
                 le32 r.seg.header.ack (sndState a p).nxt = true
             · exact hr
             · exfalso
-              have hrep : ackAction true (phase a p == .synReceived) (sndState a p).una
+              have hrep : ackAction true (phase a p == .synReceived) (ackCheckUna cfg a p)
                   (sndState a p).nxt 0 r.seg.header.ack = .replyAck := by
                 unfold ackAction
                 rw [h0]
