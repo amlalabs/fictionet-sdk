@@ -13,7 +13,7 @@ namespace StackGlue.Poll
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- The actual advancing client ACK and the public poll emitting the reply. -/
 private theorem loopback_echo_third_poll_from_reached_application_with_reply_fields_core

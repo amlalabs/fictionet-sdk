@@ -104,7 +104,7 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
   obtain ⟨src, dest⟩ := addresses_wire plain.2.2.2.1
   rcases refusal_owed plain step.1
     (fun key four => (nativeConfigOk_mtu4_ge_68 ok_).1.trans_eq
-        (room4 (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) none q.paths four).symm)
+        (room4 (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) none q.paths four).symm) message.one
     (fun f member => by
       obtain ⟨-, tos, header⟩ := refused.inv.owedWire f (List.mem_append_right _ member)
       exact ⟨tos, header (hops f member).1⟩) message.from_ with rfl | ⟨f, rfl, answers⟩
@@ -116,8 +116,7 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
       cases away
     · cases group
     · exact often ((counted.kept later).allows within few)
-    · have := ready.inv.ringFrozen
-      have := ready.inv.owed.frames_len
+    · rw [ready.inv.ringFrozen, State.messages, ready.inv.owed.messages] at full
       omega
     · have found := ((firstHop_back refused.inv stale plain 0#u8).2 _).mpr ⟨hop, is, rfl⟩
       rw [show ({ s with host := host' } : StackDriven.IpState R MB).host.now = at_ from clock, ← dest, ← src] at found

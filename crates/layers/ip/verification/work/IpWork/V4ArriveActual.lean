@@ -20,8 +20,7 @@ noncomputable def v4.arriveBound (n bytes count size len v4 r4 g4 v6 r6 _g6 : Na
       expiryBound n count size v4 r4 g4 v6 r6 +
       fictionet_layer_ip.Counted.v4.reassembledBound n count size (len + (count + 1)) v4 r4 g4) +
     (100100 + 5000 * (size + bytes) + 1000 * (v4 + r4) +
-      len * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
-        icmp.Icmp.front.cost + icmp.Icmp.pop.cost) +
+      len * icmp.Icmp.dropRound +
       2 * len * (3 + icmp.Icmp.place.cost + icmp.Icmp.on_path4.cost))
 
 theorem v4.arrive_actual_work

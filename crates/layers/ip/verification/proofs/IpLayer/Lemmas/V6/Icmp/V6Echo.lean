@@ -13,19 +13,19 @@ namespace IpLayerV6
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- The answer `act` to an Echo Request and the frames `owe` it leaves owed, with the state it
-leaves, by name. -/
+/-- The answer `act` to an Echo Request, the frames `owe` it leaves owed and the packets `fragmented` sent in fragments
+with it, with the state it leaves, by name. -/
 structure V6EchoAnswered
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (p : Slice U8) (at_ : Usize)
     (hadFrag : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (act : Icmp6Action)
-    (owe : List StackBoundary.Frame) : Prop where
-  answer : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-            (wire p.val) at_.val act owe q.sent6Frag q.paths hadFrag q.pmtu6Slots
-  silent : owe = [] → ∀ out, act = .reply out → IpLayerFrontFitting.NoReplyFits (hostOf c e4 e6 g4 g6) q (wire p.val) out at_.val
-  owe_shape : ((owe = [] ∧ ∀ pr msg, act ≠ .toUpperLayer pr msg) ∨ ∃ f, owe = [f] ∧ act = .reply f.bytes)
-  inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
+    (owe : List StackBoundary.Frame)
+    (fragmented : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × Bytes)) : Prop where
+  answer : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag (room6 (hostOf c e4 e6 g4 g6) q)
+            (wire p.val) at_.val act owe fragmented q.paths hadFrag q.pmtu6Slots
+  alone : ∀ protocol message, act ≠ .toUpperLayer protocol message
+  inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe, sent6Frag := fragmented }
 
 /-- What `v6.echo` gives for an Echo Request: the host `h'`, and either the
 reply owed with the state it leaves, or nothing sent because the queue is full. -/
@@ -36,9 +36,9 @@ structure V6EchoPost
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (hadFrag : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   echo_ok : v6.echo mem s.host h at_ req p = ok h'
-  core : HostSameCore s.host h'
+  core : HostSameCore { s.host with ident6 := h'.ident6 } h'
   limit : h'.limit = s.host.limit
-  outcome : ((∃ act owe, V6EchoAnswered mem c e4 e6 g4 g6 s q now p at_ hadFrag h' act owe) ∨
+  outcome : ((∃ act owe fragmented, V6EchoAnswered mem c e4 e6 g4 g6 s q now p at_ hadFrag h' act owe fragmented) ∨
        (IpInv mem c e4 e6 g4 g6 { s with host := h' } q ∧ s.host.icmp.len.val = s.host.icmp.count.val))
 
 theorem v6_echo_spec
@@ -46,7 +46,7 @@ theorem v6_echo_spec
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (aged : q.aged = s.host.now.val)
+    (aged : q.aged = s.host.now.val) (clock : now.val = s.host.now.val)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (h40 : 40 ≤ p.length) (h40_at : 40 ≤ at_.val)
     (hle : at_.val ≤ h.end.val) (hend_le : h.end.val ≤ p.length) (hend32 : h.end.val ≤ U32.max)
@@ -62,26 +62,27 @@ theorem v6_echo_spec
     (hadFrag : Bool) :
     ∃ h', V6EchoPost mem c e4 e6 g4 g6 s q now h at_ req p hadFrag h' := by
   have plain : echoHost c e4 e6 [] g4 g6 {} h.source s.host.now = hostOf c e4 e6 g4 g6 := hostConfigTaking_none _
-  obtain ⟨h', act, owe, told⟩ := v6_echo_told (taken := {}) (RoutedInv.of_ipInv hinv) aged
+  obtain ⟨h', act, owe, fragmented, told⟩ := v6_echo_told (taken := {}) (RoutedInv.of_ipInv hinv) aged (by simp)
     ⟨h40, h40_at, hle, hend_le, hend32, hlim, hsrc, hdst⟩ (by rwa [hostConfigTaking_none]) hno_err hmean hadFrag
   have redirect := hostSameCore_redirOf told.core
-  have kept : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } :=
-    ipInv_of_hostSameCore hinv h' told.core rfl rfl rfl told.owes told.size
+  have drawn : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with ident6 := h'.ident6 } }
+      { q with sent6Frag := fragmented } :=
+    IpInvFrame.inv_frame hinv [.ident6] [.sent6Frag] (by ip_frame_same) (by ip_frame_same)
+      (by ip_frame_rest; exact told.counts)
+  have kept : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe, sent6Frag := fragmented } :=
+    ipInv_of_hostSameCore drawn h' told.core rfl rfl rfl told.owes told.size
       (fun f member => by
         rw [redirect]
         rcases List.mem_append.mp member with old | new
         · exact hinv.owedOk f old
-        · obtain ⟨-, -, fits, goes, -⟩ := told.sent f new
+        · obtain ⟨fits, goes⟩ := told.sent f new
           exact goes.owed_ok e4 g4 g6 _ fits)
       (by rw [told.limit]; exact hinv.limit) (by rw [told.limit, told.core.now_eq]; exact hinv.limitLeNow)
   refine ⟨h', told.run, told.core, told.limit, ?_⟩
-  by_cases room : q.owed.length < q.ring
-  · refine .inl ⟨act, owe, by simpa only [plain] using told.answer now.val room, fun none_ out reply => by
-      simpa only [plain] using told.refused out reply none_, ?_, kept⟩
-    cases owe with
-    | nil => exact .inl ⟨rfl, told.alone⟩
-    | cons f rest => obtain ⟨reply, one, -⟩ := told.sent f List.mem_cons_self; exact .inr ⟨f, one, reply⟩
+  by_cases room : q.messages < q.ring
+  · exact .inl ⟨act, owe, fragmented, by simpa only [plain, clock] using told.answer room, told.alone, kept⟩
   · obtain ⟨rfl, full⟩ := told.full (RoutedInv.of_ipInv hinv) room
+    obtain rfl := told.silence rfl
     exact .inr ⟨by simpa using kept, full⟩
 
 end IpLayerV6

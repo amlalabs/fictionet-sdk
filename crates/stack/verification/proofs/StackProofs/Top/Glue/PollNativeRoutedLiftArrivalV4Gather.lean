@@ -477,7 +477,7 @@ theorem v4_fragment_routed
             have hin : (k, r_new) ∈ q1x.reasm := by rw [hreasm]; exact hmem_qr1
             exact fin .Done { s with host := host_eff, reasm := r3 } hrun3 trivial rfl
               (Or.inr (Or.inl ⟨rfl, heff_val, q1x, hstep1x,
-                Or.inr ⟨[], q1x.owed, .evolved (.normal (.dropReasm4 k)), { q with reasm := qrRest },
+                Or.inr ⟨q1x, [], q1x.owed, .evolved (.normal (.dropReasm4 k)), { q with reasm := qrRest }, .inl rfl,
                   .nil (droppable.not_ringRefuses hin), {
                   step := fun st host _ _ _ _ start => by
                     refine ⟨(IpEvolvedStep.normal id _ (by intro hr; cases hr) ?_), IpEvolvedEv.noEnd4 rfl⟩

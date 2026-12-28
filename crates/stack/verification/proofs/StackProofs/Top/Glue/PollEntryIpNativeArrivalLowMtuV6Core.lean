@@ -9,15 +9,15 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuRefuse
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
 import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import IpLayer.Top.LaterClock
 
 /-! Core low-MTU (`68..575`) IPv6 arrival primitives directly on
 `IpNativeEvolvedInv` and `IpNativeEvolvedAt`:
 - `v6_timed_out_eq_host_of_v6_len_zero` establishes that `v6.timed_out` is a silent
   no-op when `v6_len = 0#usize`;
-- `IpNativeEvolvedInv.with_reasm_eq`, `ipNativeEvolved_close_le`,
-  `controlOnly_of_nativeEvolvedAt`, and `native_leftOwed_of_set_now` provide
-  clock-closing and reassembly-update utilities on `IpNativeEvolvedAt`. -/
+- `IpNativeEvolvedInv.with_reasm_eq` and `native_leftOwed_of_set_now` follow a changed
+  reassembly and a moved clock. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -159,97 +159,12 @@ theorem IpNativeEvolvedInv.with_reasm_eq
     (hsound : ∀ k r, (k, r) ∈ qr1 → IpLayerRuns.Sound r)
     (hv4 : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ qr1 → r.abandoned = false) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qr1 } :=
-  { hinv with
-    pmax := hinv.pmax.frame rfl rfl rfl, routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-    reasm := ⟨rCfg, hrinv⟩, slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
-    dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20 ∧ (1280 ≤ c.mtu.val → 1460 ≤ r1.data_max.val); rw [hdm]; exact hinv.dataRoom
-    reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4
-    sound := hsound, v4Live := hv4, holdNone := by show r1.holding = r1.count; rw [hhold, hcnt]; exact hinv.holdNone }
-
-/-- Close a native evolved arrival trace at clock `t`, optionally appending one
-silent `.normal (.age t k4 k6)` event to synchronize `q.aged` and `r.latest`. -/
-theorem ipNativeEvolved_close_le
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s' : StackDriven.IpState R MB} {l es : List IpEvolvedEv} {h xs : List IpEv}
-    {st0 st' : IpEvolvedState} {t : Nat}
-    (hrun0 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l st0)
-    (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
-    (hcfgBase : c = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := c.gateway6 })
-    (haddrs4 : st'.addrs4 = e4) (hroutes4 : st'.tried4 = r4) (hroutes6 : st'.tried6 = r6)
-    (hruns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ es) st')
-    (hinv' : IpNativeEvolvedInv c e4 e6 r4 r6 st'.groups4 st'.groups6 s' st'.q)
-    (hinv6' : ReasmV6Inv (hostOf c e4 e6 st'.groups4 st'.groups6) st'.q.reasm)
-    (hkept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
-    (hnow_le : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es) ≤ s'.host.now.val)
-    (hAt : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es)
-    (hsync : (st'.q.aged = s'.host.now.val ∧ s'.host.now.val = (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) ∨
-      s'.host.now.val = t)
-    (places : IpPlaces six₀ s' := by ip_places) :
-    ∃ es' st'',
-      IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es') (h ++ xs) st'' ∧
-      (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es' ∧
-      Machines.Calls.OnTime (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) l es' t t ∧
-      st''.groups4 = st'.groups4 ∧ st''.groups6 = st'.groups6 := by
-  have hMtu : c.mtu = c₀.mtu := by rw [hcfgBase]
-  have hrunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st' :=
-    runs_any_start hruns'
-  rcases hsync with ⟨haged, hnow_eq⟩ | hnow_t
-  · exact ⟨es, st', {
-      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6, places := places
-      runs := hruns', inv := hinv', v6_entries := hinv6', kept := hkept'
-      now_eq := hnow_eq, aged := haged },
-      hAt, ipNativeEvolved_onTime_of_runs hrun0 hsound0 hrunInit' hinv'.heldNone
-        (hinv'.owedFits hMtu) hAt, rfl, rfl⟩
-  · obtain ⟨k4, k6, qa, hStep, hInvQa, hShape⟩ := hinv'.age_step s'.host.now.val hinv'.agedLe (le_refl _)
-    have hhc : st'.hostConfig c₀ = hostOf c e4 e6 st'.groups4 st'.groups6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase hinv'.six (hinv'.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 hcfgBase))) hinv'.loopback hinv'.timeout4
-    let evA : IpEvolvedEv := .normal (.age s'.host.now.val k4 k6)
-    have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
-        (l ++ (es ++ [evA])) { st' with q := qa } := by
-      rw [← List.append_assoc]
-      exact .snoc hruns' (IpEvolvedStep.normal id qa (by intro hr; cases hr) (by
-        change Whole.Step (st'.hostConfig c₀) ipChoices st'.q (.age s'.host.now.val k4 k6) qa
-        rw [hhc]; exact hStep))
-    have hrunInitA : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (es ++ [evA])) { st' with q := qa } :=
-      runs_any_start hrunsA
-    have hAtA : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t (es ++ [evA]) := by
-      intro x hx tx htx; simp only [List.mem_append, List.mem_singleton] at hx
-      rcases hx with hx | rfl
-      · exact hAt x hx tx htx
-      · change some s'.host.now.val = some tx at htx; injection htx with htx; omega
-    have hkeptA : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ (es ++ [evA])) (h ++ xs) := by
-      rw [← List.append_assoc] at hrunInitA ⊢
-      exact ⟨⟨_, hrunInitA⟩,
-        by simpa [ipNativeEvolvedRfc, Machines.Rfc.ofSteps, List.flatMap_append, ipEvolvedBelow, evA, Whole.whole] using hkept'.below,
-        by simpa [ipNativeEvolvedRfc, Machines.Rfc.ofSteps, List.flatMap_append, ipEvolvedAbove, evA, Whole.whole] using hkept'.above,
-        by simpa [Machines.Rfc.madeUp, ipNativeEvolvedRfc, Machines.Rfc.ofSteps, List.flatMap_append, ipEvolvedUp, evA, Whole.whole] using hkept'.up,
-        by simpa [Machines.Rfc.madeDown, ipNativeEvolvedRfc, Machines.Rfc.ofSteps, List.flatMap_append, ipEvolvedDown, evA, Whole.whole] using hkept'.down⟩
-    have hnowA : s'.host.now.val = (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ (es ++ [evA])) := by
-      rw [← List.append_assoc, IpLayerTop.latest_append, latest_singleton_some _ _ s'.host.now.val rfl]; omega
-    exact ⟨es ++ [evA], { st' with q := qa }, {
-      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6, places := places
-      runs := hrunsA, inv := hInvQa, v6_entries := by rw [hShape]; exact hinv6'
-      kept := hkeptA, now_eq := hnowA, aged := by rw [hShape] },
-      hAtA, ipNativeEvolved_onTime_of_runs hrun0 hsound0 hrunInitA hInvQa.heldNone
-        (hInvQa.owedFits hMtu) hAtA, rfl, rfl⟩
-
-/-- Control-only witness on `ipNativeEvolvedRfc`: since `IpNativeEvolvedRuns`
-is deterministic, `Whole.controlOnly (hostOf c e4 e6 g4 g6) [] b` at the
-current state lifts directly to `(ipNativeEvolvedRfc ...).controlOnly l b`. -/
-theorem controlOnly_of_nativeEvolvedAt
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
-    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    {b : Whole.Below} (hCtrl : Whole.controlOnly (hostOf c e4 e6 st.groups4 st.groups6) [] b) :
-    (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).controlOnly l b := by
-  intro st' hRun'
-  rw [ipNativeEvolvedRuns_hostConfig_det hRun' atSt.runsInit, atSt.hostConfig_eq]; exact hCtrl
+  .of_routed (routedInv_frame hinv.routed [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
+    (by ip_frame_same [hcnt, hdm, hhold]) (by ip_frame_same) (by
+      routed_frame_rest
+      case reasm => exact ⟨rCfg, hrinv⟩
+      case sound => exact hsound
+      case v4Live => exact hv4)) hinv.six.held_assigned
 
 /-- Preserve `LeftOwed` backward across a monotone `Host.set_now`. -/
 theorem native_leftOwed_of_set_now
@@ -283,8 +198,6 @@ end NativeArrivalLowMtuV6Core
 
 #print axioms v6_timed_out_eq_host_of_v6_len_zero
 #print axioms IpNativeEvolvedInv.with_reasm_eq
-#print axioms ipNativeEvolved_close_le
-#print axioms controlOnly_of_nativeEvolvedAt
 #print axioms native_leftOwed_of_set_now
 
 end StackGlue.Poll

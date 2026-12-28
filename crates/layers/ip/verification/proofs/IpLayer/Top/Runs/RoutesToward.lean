@@ -68,14 +68,15 @@ private theorem HandsLink6.routes {now : Nat} (hands : HandsLink6 cfg paths now 
   routes.after hands.2.1.2.2.2.1 (firstHop_toward hands.1 gateways routes)
 
 theorem answer4_toward {ch : Choices} {now : Nat} {p : List UInt8} {link : StackBoundary.LinkCast}
-    {act : Icmp4Action} {owe : List StackBoundary.Frame} (answer : Answer4 cfg ch now paths p link act owe paths')
+    {act : Icmp4Action} {owe : List StackBoundary.Frame} {cache : Pmtu4Cache} {longest : Nat}
+    (answer : Answer4 cfg ch now paths cache longest p link act owe paths')
     (named : six = false → ∀ g : BitVec 32, R (natBytes 4 g.toNat)) (routes : Routes six R paths) :
     Routes six R paths' := by
   by_cases takes : IcmpAccepted4 cfg p link ch.timestampOption
   · obtain ⟨d, -, right, wrong⟩ := answer.1 takes
     by_cases error : ∃ e, Icmp4HasError d.payload e
     · rw [(wrong error).2.2]; exact routes
-    · obtain ⟨_, _, -, -, _, _, _, _, _, -, is⟩ := right (not_exists.mp error)
+    · obtain ⟨_, _, -, -, _, _, _, _, -, is⟩ := right (not_exists.mp error)
       split at is
       · rw [is.2]; exact routes
       · obtain ⟨-, ⟨taken, refused⟩, -⟩ := is

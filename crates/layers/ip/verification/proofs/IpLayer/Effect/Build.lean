@@ -163,8 +163,6 @@ structure BuildChecksOk (config : Config) (limits : memory.Limits)
   halfUsizeCall : core.num.Usize.MAX / 2#usize = ok w.halfUsize
   messagesPos : limits.messages ≠ 0#usize
   messagesBound : limits.messages ≤ w.halfUsize
-  msgBytesLo : config.mtu ≤ limits.message_bytes
-  msgBytesHi : limits.message_bytes ≤ LENGTH_MAX
   layoutCall : memory.layout limits = ok layout
   dataPlusHdrCall : layout.data_max + v4.HEADER = ok w.dataPlusHdr
   slotsPos : limits.slots ≠ 0#usize
@@ -510,8 +508,6 @@ theorem limits_valid_of_fields {limits : memory.Limits} {mtu : Usize}
     (halfUsizeCall : core.num.Usize.MAX / 2#usize = ok halfUsize)
     (messagesPos : limits.messages ≠ 0#usize)
     (messagesBound : limits.messages ≤ halfUsize)
-    (msgBytesLo : mtu ≤ limits.message_bytes)
-    (msgBytesHi : limits.message_bytes ≤ LENGTH_MAX)
     (layoutCall : memory.layout limits = ok layout)
     (dataPlusHdrCall : layout.data_max + v4.HEADER = ok dataPlusHdr)
     (slotsPos : limits.slots ≠ 0#usize)
@@ -522,7 +518,7 @@ theorem limits_valid_of_fields {limits : memory.Limits} {mtu : Usize}
   have hfits : (buildEmtuR mtu).val ≤ dataPlusHdr.val := dataFits
   rw [buildEmtuR_val] at hfits
   exact IpLayerLimitsValid.limits_valid_true.mpr ⟨halfUsize, layout, dataPlusHdr,
-    { mtuHi, halfUsizeCall, messagesPos, messagesBound, msgBytesLo, msgBytesHi
+    { mtuHi, halfUsizeCall, messagesPos, messagesBound
       reassemblesCall := by
         obtain ⟨d6, hd6, hd6v⟩ := IpLayerReassembles.data6_val mtu
         rw [IpLayerReassembles.reassembles_of_layout layoutCall dataPlusHdrCall (emtu_r_eq _) hd6]
@@ -539,11 +535,11 @@ theorem BuildChecksOk.limits_valid {config : Config} {limits : memory.Limits}
     (hc : BuildChecksOk config limits addrs6 layout w) :
     memory.limits_valid limits config.mtu = ok true :=
   limits_valid_of_fields hc.mtuHi hc.halfUsizeCall hc.messagesPos hc.messagesBound
-    hc.msgBytesLo hc.msgBytesHi hc.layoutCall hc.dataPlusHdrCall hc.slotsPos hc.dataFits hc.data6Fits
+    hc.layoutCall hc.dataPlusHdrCall hc.slotsPos hc.dataFits hc.data6Fits
 
 /-- The checks `Ip.build` makes, from `limits_valid` (the check `Ip.new` made)
-and the configuration's own facts: every limit field of `BuildChecksOk`,
-`msgBytesHi` among them, is produced by the shared check. -/
+and the configuration's own facts: every limit field of `BuildChecksOk`
+is produced by the shared check. -/
 theorem buildChecks_of_limits_valid {config : Config} {limits : memory.Limits}
     {addrs6 : Slice Cidr6} {halfU64 : U64}
     (valid : memory.limits_valid limits config.mtu = ok true)
@@ -564,8 +560,6 @@ theorem buildChecks_of_limits_valid {config : Config} {limits : memory.Limits}
       halfUsizeCall := lok.halfUsizeCall
       messagesPos := lok.messagesPos
       messagesBound := lok.messagesBound
-      msgBytesLo := lok.msgBytesLo
-      msgBytesHi := lok.msgBytesHi
       layoutCall := lok.layoutCall
       dataPlusHdrCall := lok.dataPlusHdrCall
       slotsPos := lok.slotsPos

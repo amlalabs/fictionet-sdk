@@ -16,9 +16,9 @@ theorem ipNativeEvolvedBoundaryWitness
     {R MB : Usize} {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six : IpLayerTop.StartSix} {ctor : Whole.State → Prop} :
     IpBoundaryWitness R MB (IpNativeEvolvedRel c e4 g4 g6 six ctor) := by
-  apply IpBoundaryWitness.of_ringWf_and_fields
+  apply IpBoundaryWitness.of_owes_and_fields
   · rintro _ _ _ ⟨_, _, _, _, _, _, atIp⟩
-    exact ipIcmpRingWf_of_owes atIp.inv.owed
+    exact ⟨_, atIp.inv.owed⟩
   · intro _ _ _ deferAt retry rel
     exact rel.with_retry deferAt retry
   · rintro s l h ⟨cfg, addrs4, addrs6, routes4, routes6, state, atIp⟩

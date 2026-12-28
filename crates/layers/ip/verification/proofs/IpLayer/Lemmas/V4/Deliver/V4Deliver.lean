@@ -26,7 +26,8 @@ open scoped Classical
 datagrams and ICMP errors ALWAYS refine `Whole.Step.recv4`/`Whole.Step.icmp4`
 (never bailing out on `icmp.len > 0`), and so does a Redirect. An Echo Request first settles the
 owed queue when the reply ring is full (`Host.settle_owed`: the outgrown head
-messages are dropped, `ds`, each an `outTooBig` at `t`); only it can then
+messages are dropped, each an `outTooBig` at `t`), and its reply is sized by the
+estimates aged to `t`; only it can
 hit the bail-out disjunct, when a message that fits is still owed (Form 2
 `controlOnly`). -/
 theorem v4_deliver_spec
@@ -34,7 +35,8 @@ theorem v4_deliver_spec
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (now : U64) (t : Nat) (ht : t = max (min now.val (U64.max - 1)) s.host.now.val)
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
     (hot : v4.taken_ingress p = ok (some h))
     (hwf : WellFormed4 (wire p.val)) (hclean : Clean4 (wire p.val))
@@ -95,10 +97,8 @@ theorem v4_deliver_spec
         run
         not_refused := by rcases told with ⟨rfl, -⟩ | ⟨_, rfl, -⟩ <;> trivial
         settle := ⟨[], q, s.host, {
-          runs := .nil rfl
-          q0_eq := rfl
+          before := IpLayerFrontFitting.settlePre_nil hinv
           now_ticked := absurd rfl
-          host := { inv := hinv, limit_last := rfl, ident4_eq := rfl, none_dropped := fun _ => rfl, now_eq := absurd rfl }
           outcome := .inl ⟨.icmp4 t (wire p.val) (castOf link) out act [], q, {
             step
             ids := .silent rfl (IpLayerId4.hostIds_idle (by rw [hhost1_eq]) (by rw [hhost1_eq]; exact heff_ge))
@@ -174,13 +174,8 @@ theorem v4_deliver_spec
         run := hdeliv_ok,
         not_refused := trivial,
         settle := ⟨[], q, s.host, {
-          runs := .nil rfl,
-          q0_eq := rfl,
-          now_ticked := (fun h => absurd rfl h),
-          host := {
-              inv := hinv, limit_last := rfl, ident4_eq := rfl,
-              none_dropped := (fun _ => rfl),
-              now_eq := (fun h => absurd rfl h) },
+          before := IpLayerFrontFitting.settlePre_nil hinv,
+          now_ticked := absurd rfl,
           outcome := Or.inl ?_ }⟩ }⟩
       refine ⟨.icmp4 t (wire p.val) (castOf link) .none hR.act [], { q with paths := hR.paths, owed := hR.owed }, {
           step := StepIcmp4Facts.step (paths := hR.paths) (owed' := hR.owed) {
@@ -213,149 +208,81 @@ theorem v4_deliver_spec
           sequence := core.num.U16.from_be_bytes (Array.make 2#usize [i5, i6]) } :=
       ⟨hwf, hwh, hclean, haddr, allowed, hp1v, hhl, htl, hsrc, hdst, ⟨d_m, hdm, hdm_pay⟩, h8, hcv, ht8, ⟨_, hmean_echo⟩,
         hloc_n, .of_local hinv.cfgOk hloc_d⟩
-    -- From a host whose reply ring has room (`s.host` itself, or the settled one).
-    have hecho_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qx : Whole.State),
-        IpInv mem c e4 e6 g4 g6 { s with host := hx } qx → hx.icmp.len.val < hx.icmp.count.val →
-        hx.icmp.count = s.host.icmp.count →
-        s.host.now.val ≤ hx.now.val → hx.now.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
-        ∃ h' act owe, EchoAnswered mem c e4 e6 g4 g6 s now t link p qx hx h' act owe
-          (IpEffect.echoAnswered mem now h msg p hx = ok (.Done, h')) := by
-      intro hx qx hinvx hlenx hcntx hge hle
-      obtain ⟨effx, hx1, htickPost⟩ := host_tick_val mem hx now
-      have htickx := htickPost.run; have heffx := htickPost.eff_val
-      have hhx1 := htickPost.host_eq
-      subst hhx1
-      have heffx' : effx.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [heffx]; omega
-      have hinvx1 : IpInv mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx :=
-        ipInv_with_now hinvx effx (by rw [heffx]; exact Nat.le_max_left _ _)
-          (by have : hx.now.val < U64.max := hinvx.nowBelowMax; omega)
-      obtain ⟨h', hecho_post⟩ :=
-        v4_echo_spec hinvx1 asked t
-      have hecho := hecho_post.run
-      have hlim' := hecho_post.limit_last
-      have hnow' := hecho_post.now_kept
-      have hres := hecho_post.outcome
-      rcases hres with ⟨hpos, _⟩ | ⟨act, owe, hans, hids, hinv'⟩
-      · exfalso
-        have h1 : hx.icmp.len.val = hx.icmp.count.val := hpos
-        omega
-      · refine ⟨h', act, owe, {
-          run := ?_, answer := hans, inv := hinv',
-          ids := hids.after (IpLayerId4.hostIds_idle rfl (by rw [heffx]; exact Nat.le_max_left _ _)),
-          now_eq := by rw [hnow']; exact heffx', limit_last := hlim' }⟩
-        refine (htick_bindx hx effx _ htickx hinvx.routes4Empty).trans ?_
-        simp only [bind_ok, hi2, hi3, hi5, hi6, lift, hecho]
+    -- From a host with room for the reply (`s.host` itself, or the settled one), once the messages `gone` left.
+    have answered : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qx : Whole.State) (gone : List StackBoundary.Frame),
+        Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (gone.map (Whole.Ev.outTooBig t)) qx →
+        qx = { q with owed := qx.owed } → IpInv mem c e4 e6 g4 g6 { s with host := hx } qx →
+        hx.icmp.len.val < hx.icmp.count.val → s.host.now.val ≤ hx.now.val → hx.now.val ≤ t →
+        hx.limit.last = s.host.limit.last → hx.ident4 = s.host.ident4 →
+        ∃ h' pre q0 h1, IpEffect.echoAnswered mem now h msg p hx = ok (.Done, h') ∧
+          V4DeliverSettled mem c e4 e6 g4 g6 s q now t link p .Done h' pre q0 h1 := by
+      intro hx qx gone runs from_ inv room lower upper limit counters
+      obtain ⟨eff, _, tick⟩ := host_tick_val mem hx now
+      have ticked := tick.run
+      have value := tick.eff_val
+      obtain rfl := tick.host_eq
+      have clock : eff.val = t := by omega
+      have below : hx.now.val < U64.max := inv.nowBelowMax
+      have upto : hx.now.val ≤ eff.val := by omega
+      -- The reply is sized at the ticked clock: the learned estimates are aged to it first.
+      obtain ⟨_, qa, aged⟩ := IpLayerAge.ip_age (ipInv_with_now inv eff upto (by omega)) eff.val
+        (inv.agedLe.trans upto) le_rfl
+      obtain ⟨h', echoed⟩ := v4_echo_spec aged.inv aged.aged_eq asked t
+      have late : h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val := by
+        rw [echoed.now_kept, ← ht]; exact clock
+      have same := aged.state_eq
+      rcases echoed.outcome with ⟨full, _⟩ | ⟨act, owe, answer, ids, left⟩
+      · exact absurd full (Nat.ne_of_lt room)
+      refine ⟨h', _, qa, { hx with now := eff }, ?_, {
+        before := IpLayerFrontFitting.settlePre_aged runs from_ aged.step
+          ⟨aged.below_nil, aged.above_nil, aged.up_nil, aged.down_nil, clock ▸ aged.time_eq⟩ (clock ▸ same) aged.inv
+          aged.silent4 limit counters clock
+        now_ticked := fun _ => late
+        outcome := .inl ⟨.icmp4 t (wire p.val) (castOf link) .none act owe, { qa with owed := qa.owed ++ owe }, {
+          step := StepIcmp4Facts.step (paths := qa.paths) (owed' := qa.owed) {
+            icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none (.inr ht8)
+            answer, rerouted := rerouted_refl _ _ _
+            state_eq := by simp [RfcFormIpReading.ipHostChoices] }
+          ids, below := rfl, above := rfl, up := rfl, down := rfl
+          time := .inr ⟨rfl, late⟩
+          inv := left
+          limit_last := echoed.limit_last.trans limit
+          sent4 := (congrArg Whole.State.sent4 same :).trans (congrArg Whole.State.sent4 from_ :)
+          errors6 := (congrArg Whole.State.errors6 same :).trans (congrArg Whole.State.errors6 from_ :) }⟩ }⟩
+      refine (htick_bindx hx eff _ ticked inv.routes4Empty).trans ?_
+      simp only [bind_ok, hi2, hi3, hi5, hi6, lift, echoed.run]
     by_cases hicmp_pos : s.host.icmp.len >= s.host.icmp.count
     · obtain ⟨settled⟩ :=
-        IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
-      have hsettle := settled.run; have hft := settled.settled
-      have hnnil := settled.none_dropped; have hncons := settled.now_eq
-      have hinv0 := settled.inv
+        IpLayerFrontFitting.settle_owed_drops_spec mem hinv.memLaws c e4 e6 g4 g6 s q now t hinv
       have hdeliv_settle : v4.deliver mem s.host now h { cast := .Ours, link } p =
           (if settled.ring.len >= settled.ring.count then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := settled.ring, now := settled.clock })
            else IpEffect.echoAnswered mem now h msg p { s.host with icmp := settled.ring, now := settled.clock }) := by
         rw [hdeliv]
-        simp only [IpEffect.castOurs, ↓reduceIte, bind_ok, hicmp_pos, hsettle]
-      have hn_ge : s.host.now.val ≤ settled.clock.val := by
-        by_cases hd : settled.drops = []
-        · rw [hnnil hd]
-        · rw [hncons hd]; exact Nat.le_max_right _ _
-      have hn_le : settled.clock.val ≤ max (min now.val (U64.max - 1)) s.host.now.val := by
-        by_cases hd : settled.drops = []
-        · rw [hnnil hd]; exact Nat.le_max_right _ _
-        · rw [hncons hd]
-      have hq0 := hft.stateEq
-      by_cases hpos1 : settled.ring.len >= settled.ring.count
-      · refine ⟨.Done, { s.host with icmp := settled.ring, now := settled.clock }, {
-          run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte],
-          not_refused := trivial,
-          settle := ⟨settled.drops, settled.state, { s.host with icmp := settled.ring, now := settled.clock }, {
-            runs := hft.runs,
-            q0_eq := hq0,
-            now_ticked := hncons,
-            host := {
-                inv := hinv0, limit_last := rfl, ident4_eq := rfl,
-                none_dropped := (fun hd => by rw [hft.same hd, hnnil hd]),
-                now_eq := hncons },
-            outcome := Or.inr {
-                arrival_done := rfl, limit_last := rfl, ident4_eq := rfl, control := fun _ => ⟨hwh, hp1v, h8, hcv, ht8, hloc_w⟩, owed_left := ?_,
-                inv := hinv0, none_dropped := fun hd => by rw [hft.same hd, hnnil hd] } }⟩ }⟩
-        have hcnt : settled.ring.count.val = s.host.icmp.count.val := by rw [hft.count]
-        have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.count_pos
-        have hge : settled.ring.count.val ≤ settled.ring.len.val := hpos1
-        exact settled.leftOwed (show 0 < settled.ring.len.val by omega)
-      · have hlen0 : settled.ring.len.val < settled.ring.count.val := by
-          have : ¬ (settled.ring.count.val ≤ settled.ring.len.val) := hpos1
-          omega
-        obtain ⟨h', act, owe, hE⟩ :=
-          hecho_from { s.host with icmp := settled.ring, now := settled.clock } settled.state hinv0 hlen0 hft.count hn_ge hn_le
-        have hk := hE.run; have hans := hE.answer; have hinv' := hE.inv
-        have hnow' := hE.now_eq; have hlim' := hE.limit_last
-        refine ⟨.Done, h', {
-          run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte]; exact hk,
-          not_refused := trivial,
-          settle := ⟨settled.drops, settled.state, { s.host with icmp := settled.ring, now := settled.clock }, {
-            runs := hft.runs,
-            q0_eq := hq0,
-            now_ticked := fun _ => hnow',
-            host := {
-                inv := hinv0, limit_last := rfl, ident4_eq := rfl,
-                none_dropped := (fun hd => by rw [hft.same hd, hnnil hd]),
-                now_eq := hncons },
-            outcome := Or.inl ?_ }⟩ }⟩
-        refine ⟨.icmp4 t (wire p.val) (castOf link) .none act owe, { settled.state with owed := settled.state.owed ++ owe }, {
-            step := StepIcmp4Facts.step (paths := settled.state.paths) (owed' := settled.state.owed) {
-              icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none (.inr ht8),
-              answer := hans, rerouted := rerouted_refl _ _ _,
-              state_eq := by simp [RfcFormIpReading.ipHostChoices] },
-            ids := hE.ids,
-            below := rfl,
-            above := rfl,
-            up := rfl,
-            down := rfl,
-            time := Or.inr ⟨rfl, hnow'⟩,
-            inv := hinv',
-            limit_last := hlim',
-            sent4 := by rw [hq0],
-            errors6 := by rw [hq0] }⟩
-    · have hicmp0 : s.host.icmp.len.val < s.host.icmp.count.val := by
-        have : ¬ (s.host.icmp.count.val ≤ s.host.icmp.len.val) := hicmp_pos
-        omega
-      obtain ⟨h', act, owe, hE⟩ :=
-        hecho_from s.host q hinv hicmp0 rfl (le_refl _) (Nat.le_max_right _ _)
-      have hk := hE.run; have hans := hE.answer; have hinv' := hE.inv
-      have hnow' := hE.now_eq; have hlim' := hE.limit_last
-      have hdeliv_ok : v4.deliver mem s.host now h { cast := .Ours, link } p = ok (.Done, h') := by
-        rw [hdeliv]
-        simp only [IpEffect.castOurs, ↓reduceIte, bind_ok, hicmp_pos]
-        exact hk
-      refine ⟨.Done, h', {
-        run := hdeliv_ok,
-        not_refused := trivial,
-        settle := ⟨[], q, s.host, {
-          runs := .nil rfl,
-          q0_eq := rfl,
-          now_ticked := (fun h => absurd rfl h),
-          host := {
-              inv := hinv, limit_last := rfl, ident4_eq := rfl,
-              none_dropped := (fun _ => rfl),
-              now_eq := (fun h => absurd rfl h) },
-          outcome := Or.inl ?_ }⟩ }⟩
-      refine ⟨.icmp4 t (wire p.val) (castOf link) .none act owe, { q with owed := q.owed ++ owe }, {
-          step := StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
-            icmp_protocol := hp1v, accepted := ⟨hacc, allowed⟩, recv_icmp := hri_none (.inr ht8),
-            answer := hans, rerouted := rerouted_refl _ _ _,
-            state_eq := by simp [RfcFormIpReading.ipHostChoices] },
-          ids := hE.ids,
-          below := rfl,
-          above := rfl,
-          up := rfl,
-          down := rfl,
-          time := Or.inr ⟨rfl, hnow'⟩,
-          inv := hinv',
-          limit_last := hlim',
-          sent4 := rfl,
-          errors6 := rfl }⟩
+        simp only [IpEffect.castOurs, ↓reduceIte, bind_ok, hicmp_pos, settled.run]
+      by_cases still : settled.ring.len >= settled.ring.count
+      · refine ⟨.Done, _, {
+          run := by rw [hdeliv_settle, ite_eq_left still]
+          not_refused := trivial
+          settle := ⟨_, settled.state, _, {
+            before := settled.settlePre ht
+            now_ticked := fun some_ => settled.now_eq fun none_ => some_ (by rw [none_]; rfl)
+            outcome := .inr {
+              arrival_done := rfl, host_eq := rfl, control := fun _ => ⟨hwh, hp1v, h8, hcv, ht8, hloc_w⟩
+              owed_left := settled.leftOwed ?_ } }⟩ }⟩
+        exact (settled.settled.count ▸ hinv.owed.count_pos).trans_le still
+      · have between : s.host.now.val ≤ settled.clock.val ∧ settled.clock.val ≤ t := by
+          by_cases none_ : settled.drops = []
+          · rw [settled.none_dropped none_]; omega
+          · rw [settled.now_eq none_]; omega
+        obtain ⟨h', pre, q0, h1, run, left⟩ := answered _ settled.state settled.drops settled.settled.runs
+          settled.settled.stateEq settled.inv (Nat.lt_of_not_le still) between.1 between.2 rfl rfl
+        exact ⟨.Done, h', by rw [hdeliv_settle, ite_eq_right still, run], trivial, pre, q0, h1, left⟩
+    · obtain ⟨h', pre, q0, h1, run, left⟩ := answered s.host q [] (.nil rfl) rfl hinv (Nat.lt_of_not_le hicmp_pos) le_rfl
+        (by omega) rfl rfl
+      refine ⟨.Done, h', ?_, trivial, pre, q0, h1, left⟩
+      rw [hdeliv]
+      simp only [IpEffect.castOurs, ↓reduceIte, bind_ok, hicmp_pos]
+      exact run
   · -- Non-ICMPv4 transport delivery (`v4.datagram`): NEVER bails out on `icmp.len > 0`!
     have hp1v : v4Protocol (wire p.val) ≠ 1 := fun e => hp1 (UScalar.eq_of_val_eq (by rw [hpr, e]; rfl))
     obtain ⟨pkt, hpkt_op, hpkt_eq, _⟩ := ok_of_spec (show
@@ -382,13 +309,8 @@ theorem v4_deliver_spec
       run := hdeliv_ok,
       not_refused := trivial,
       settle := ⟨[], q, s.host, {
-        runs := .nil rfl,
-        q0_eq := rfl,
-        now_ticked := (fun h => absurd rfl h),
-        host := {
-            inv := hinv, limit_last := rfl, ident4_eq := rfl,
-            none_dropped := (fun _ => rfl),
-            now_eq := (fun h => absurd rfl h) },
+        before := IpLayerFrontFitting.settlePre_nil hinv,
+        now_ticked := absurd rfl,
         outcome := Or.inl ?_ }⟩ }⟩
     refine ⟨.recv4 (wire p.val) (castOf link) (.transport (v4Protocol (wire p.val))
         (received4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) spec_d ifaces)), q, {

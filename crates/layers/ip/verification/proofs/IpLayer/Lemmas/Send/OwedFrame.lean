@@ -1,30 +1,15 @@
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 import IpLayer.Lemmas.SpecFields.Meaning4
 
-/-! # The IPv4 datagram an owed frame carries, by name
+/-! # The header of an owed frame
 
-`OwedFrameOk` says an owed frame that is not IPv6 carries an atomic IPv4
-datagram; `OwedIpv4` names those facts, in the definition's order and with its
-text. -/
+An IPv4 datagram with no options starts with the octet 0x45, which `OwedFrameOk` asks of an owed ICMPv4 message, and
+an IPv6 packet is none. -/
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 set_option autoImplicit false
 
 namespace IpLayerSend
-
-/-- The facts of the IPv4 datagram `d` an owed frame `f` carries, by name. -/
-structure OwedIpv4 (f : StackBoundary.Frame) (d : Ipv4Datagram) : Prop where
-  meaning : ipv4Meaning f.bytes false true = some d
-  mf : d.header.mf = false
-  offset_zero : d.header.fragmentOffset.toNat = 0
-
-/-- The datagram of an owed IPv4 frame, read by name. -/
-theorem owed_ipv4 {f : StackBoundary.Frame}
-    (h : ∃ d, ipv4Meaning f.bytes false true = some d ∧
-      d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0) :
-    ∃ d, OwedIpv4 f d := by
-  obtain ⟨d, meaning, mf, offset_zero⟩ := h
-  exact ⟨d, { meaning := meaning, mf := mf, offset_zero := offset_zero }⟩
 
 /-- A read IPv4 datagram with no options starts with the octet 0x45. -/
 theorem first_octet {b : List UInt8} {sending ts : Bool} {d : Ipv4Datagram}
@@ -42,10 +27,9 @@ theorem first_octet {b : List UInt8} {sending ts : Bool} {d : Ipv4Datagram}
 
 theorem owedHeader4_of {b : List UInt8} {sending ts : Bool} {d : Ipv4Datagram}
     (meaning : ipv4Meaning b sending ts = some d) (version : byteAt b 0 / 16 = 4)
-    (ihl : d.header.ihl.toNat = 5) (mf : d.header.mf = false) (offset : d.header.fragmentOffset.toNat = 0) :
-    OwedHeader4 b := by
-  obtain ⟨-, -, -, mf', offset', -⟩ := IpLayerTop.meaning4_reads meaning
-  exact fun _ => ⟨first_octet meaning version ihl, mf' ▸ mf, offset' ▸ offset⟩
+    (ihl : d.header.ihl.toNat = 5) (last : d.header.mf = false) : OwedHeader4 b :=
+  fun _ => ⟨first_octet meaning version ihl, fun more => by
+    rw [← (IpLayerTop.meaning4_reads meaning).2.2.2.1, last] at more; cases more⟩
 
 theorem encoded6_shape {cfg : Ipv6Config} {packet : Ipv6Packet} {b : List UInt8} (encodes : Ipv6Encodes cfg packet b) :
     b.length ≥ 40 ∧ v6Version b = 6 := by
@@ -54,18 +38,5 @@ theorem encoded6_shape {cfg : Ipv6Config} {packet : Ipv6Packet} {b : List UInt8}
   by_cases whole : b.length ≥ 40 ∧ b.length ≥ 40 + v6PacketPayloadLength b ∧ v6Version b = 6
   · exact ⟨whole.1, whole.2.2⟩
   · simp [whole] at meaning
-
-/-- A datagram with no options has none that is wrong. -/
-theorem clean4_of_first {b : List UInt8} (first : byteAt b 0 = 69) : FictionetSpec.Ip.Host.Clean4 b := by
-  have none_ : (header4 b).drop 20 = [] := by
-    apply List.drop_eq_nil_of_le
-    unfold header4 v4Ihl
-    rw [first]
-    simp
-  unfold Clean4 optionsFault4 routeOpen4
-  rw [none_]
-  constructor
-  · simp [optionFault, FictionetSpec.Ip.frameIpv4Options, FictionetSpec.Ip.interpretAll]
-  · simp [FictionetSpec.Ip.frameIpv4Options, FictionetSpec.Ip.interpretAll]
 
 end IpLayerSend

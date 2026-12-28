@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Top.NotOwnSource6
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV4
 import StackProofs.Top.Glue.PollAnyIpSender6

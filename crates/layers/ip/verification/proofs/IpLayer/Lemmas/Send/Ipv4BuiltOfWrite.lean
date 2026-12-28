@@ -108,6 +108,29 @@ theorem payloadWithinLinkCap {p cap link path : Nat}
     (hcap : cap = min (link - 40) 65535) (payload : p + 40 = min 65575 (min link path)) :
     p ≤ cap := by omega
 
+/-- On a link that carries IPv6, every IPv6 path takes the payload of the least IPv6 MTU (RFC 8200 5). -/
+theorem path6_least {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (pmtu : Pmtu6Related mem s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths) (pmax : PayloadMax c e4 e6 g4 g6 s q)
+    (least : 1280 ≤ c.mtu.val) (d : U128) :
+    ∃ path : U32, Host.payload_max6 mem s.host d = ok path ∧ 1240 ≤ path.val := by
+  obtain ⟨entries, view, sameCount, _, bounds⟩ := pmtu
+  obtain ⟨path, run, value⟩ := IpLayerPmtu.payload_max6_native mem s.host entries view d
+  refine ⟨path, run, ?_⟩
+  have link := pmax.payload6
+  have floor := pmax.mtu6_floor
+  split at value
+  next holds =>
+    have inside : d.val % s.host.path_mtu_entries.2.val < (entries.val.take s.host.path_mtu_entries.2.val).length := by
+      by_contra outside
+      rw [IpLayerPmtu.slot, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at holds
+      exact holds.1 rfl
+    rw [sameCount] at bounds
+    have := bounds _ (IpLayerPmtu.slot_mem inside) holds.1
+    omega
+  next => omega
+
 /-- `Host.payload_max6` read at the clock `T` the estimates were last aged to: the least of the
 link MTU and the estimate of any IPv6 path to `d`, less the 40-octet header
 (RFC 8201 5.4). With nothing learned the estimates read the same at every clock. -/
@@ -276,14 +299,11 @@ private theorem drain_owed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 
       · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
           Bool.eq_false_iff.mpr his6
         have hflen4 : f.bytes.length ≤ c.mtu.val := hflen
-        obtain ⟨dg, hdg, -, hfo⟩ := (hfv4 his6_f).1
-        have huniq1 : Ipv4IdentificationUniqueEach
-            ([] ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)]) :=
-          (Whole.uniqueEach_single _ _ _).2 (hostOf_mdl_pos c e4 e6 g4 g6)
-        let q1 : Whole.State :=
-          { q with owed := rest, paths := paths', sent4 := q.sent4 ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] }
+        obtain ⟨⟨dg, hdg⟩, _⟩ := hfv4 his6_f
+        let added := if dg.header.fragmentOffset.toNat = 0 then [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] else []
+        let q1 : Whole.State := { q with owed := rest, paths := paths', sent4 := q.sent4 ++ added }
         refine ⟨.out t f, q1,
-            { step := Whole.StepAnyIds4.of_empty (q₁ := { q1 with sent4 := [] ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] })
+            { step := Whole.StepAnyIds4.of_empty (q₁ := { q1 with sent4 := added })
                 <| Whole.StepOutFacts.step (rest := rest) (paths := paths')
                 { owed_head := hcons, fits_link := ?_, fits_path := ?_, first_hop := hfh, cache := hcache,
                   next_state := ?_ },
@@ -293,7 +313,7 @@ private theorem drain_owed (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 
         · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
           rw [sendLimit_cfg6_v4]; exact hflen4
         · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨dg, hdg, by simpa [hfo] using huniq1, by simp [q1, hfo]⟩
+          exact ⟨dg, hdg, Whole.uniqueEach_if (hostOf_mdl_pos c e4 e6 g4 g6), rfl⟩
     obtain ⟨ev, q1, hos⟩ := hstep_ex
     have hstep := hos.step
     have hev := hos.event_eq

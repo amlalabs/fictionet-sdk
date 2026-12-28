@@ -868,7 +868,7 @@ theorem v4_fragment_spec
               else ok (fictionet_core.layer.Arrival.Done, ({ s with host := host_eff, reasm := r_fin } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) hfin_op
           refine fin ⟨a', s', { run := hrun_full, limit_last := hlim', body := ?_ }⟩
           rcases hres' with ⟨rfl, hnow', hrest⟩ | ⟨rfl, hfh⟩
-          · rcases hrest with ⟨hinv', hunf', hs4', he6', hidle⟩ | ⟨hfin, drops, left, ev2, q2, stale, hquiet⟩
+          · rcases hrest with ⟨hinv', hunf', hs4', he6', hidle⟩ | ⟨hfin, ag, qa, ev2, q2, aged, hquiet⟩
             · exact Or.inr (Or.inl ⟨rfl, hnow', q1, _, {
                 step := hstep1 hno_overlap hunf'
                 idle := hidle
@@ -876,7 +876,7 @@ theorem v4_fragment_spec
             · exact Or.inr (Or.inl ⟨rfl, hnow', { q1 with held := some k }, _, {
                 step := hstep1_held hno_overlap hfin
                 idle := IpLayerId4.hostIds_idle (host' := host_eff) rfl heff_ge
-                after := Or.inr ⟨drops, left, ev2, q2, stale, hquiet⟩ }⟩)
+                after := Or.inr ⟨ag, qa, ev2, q2, aged, hquiet⟩ }⟩)
           · obtain ⟨hhd⟩ := hfh.data
             have hk_eq : hhd.k = k := (Option.some.inj hhd.heldEq).symm
             have hmem_hhd : (k, hhd.r) ∈ q1.reasm := by
@@ -938,7 +938,7 @@ theorem v4_fragment_spec
             · simp only [hs0, ↓reduceIte]; exact hfin_op
           refine fin ⟨a', s', { run := hrun_full, limit_last := hlim', body := ?_ }⟩
           rcases hres' with ⟨rfl, hnow', hrest⟩ | ⟨rfl, hfh⟩
-          · rcases hrest with ⟨hinv', hunf', hs4', he6', hidle⟩ | ⟨hfin, drops, left, ev2, q2, stale, hquiet⟩
+          · rcases hrest with ⟨hinv', hunf', hs4', he6', hidle⟩ | ⟨hfin, ag, qa, ev2, q2, aged, hquiet⟩
             · exact Or.inr (Or.inl ⟨rfl, hnow', q1, _, {
                 step := hstep1 hno_overlap hunf'
                 idle := hidle
@@ -946,7 +946,7 @@ theorem v4_fragment_spec
             · exact Or.inr (Or.inl ⟨rfl, hnow', { q1 with held := some k }, _, {
                 step := hstep1_held hno_overlap hfin
                 idle := IpLayerId4.hostIds_idle (host' := host_eff) rfl heff_ge
-                after := Or.inr ⟨drops, left, ev2, q2, stale, hquiet⟩ }⟩)
+                after := Or.inr ⟨ag, qa, ev2, q2, aged, hquiet⟩ }⟩)
           · obtain ⟨hhd⟩ := hfh.data
             have hk_eq : hhd.k = k := (Option.some.inj hhd.heldEq).symm
             have hmem_hhd : (k, hhd.r) ∈ q1.reasm := by

@@ -107,7 +107,6 @@ theorem ipInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         limit := hinv.sixFit.limit
         arena := hinv.sixFit.arena
         mtu := hinv.sixFit.mtu }
-  case base.icmpSizeMtu => dsimp only; rw [size]; exact hinv.icmpSizeMtu
   case base.addr6 => exact hinv.addr6
   case base.last6 => exact hinv.last6
   case base.anyIp => exact hinv.anyIp

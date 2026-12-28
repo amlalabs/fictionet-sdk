@@ -1,7 +1,8 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
-import StackProofs.Top.Glue.PollNativeRoutedArrivalV4Redirect
-import StackProofs.Top.Glue.PollNativeRoutedLiftPrepareStages
+import StackProofs.Top.Glue.PollNativeRoutedStepSettings
+import StackProofs.Top.Glue.PollNativeRoutedLiftExpire
+import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 import StackProofs.Top.Glue.PollNetTraceStepQuietMeets
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
@@ -77,18 +78,6 @@ theorem IpNativeUnifiedArrivesOn.imp
   · exact Or.inl ⟨es, fun h' => himp (hne h'), hat, hon, fun h' => (hheld h').imp himp,
       fun u hu why hb => let ⟨s'', es', h1, h2, h3, h4⟩ := href u hu why hb; ⟨s'', es', h1, himp h2, h3, h4⟩⟩
   · exact Or.inr ⟨ha', howes, es, hctrl, himp hrel, hat, hon⟩
-
-/-- The clause on a packet left waiting, read off the state that the arrival reached: a control message
-for the host that accepts it at IP's own clock there, whether or not the arrival logged an event. -/
-theorem IpNativeUnifiedRel.waiting_at_clock {c₀ e4₀ g4 g6 six₀ ctor s l h} {b : Whole.Below}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (control : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).controlOnly l b) :
-    ∃ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st ∧ st.ControlOnlyAt c₀ s.host.now.val b := by
-  obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
-  exact ⟨st, atSt.runsInit, by
-    rw [atSt.now_eq]; exact atSt.runs.waits control⟩
-
-#print axioms IpNativeUnifiedRel.waiting_at_clock
 
 /-- Append a local routed run to the unified history. The post-step route readbacks carry freshness. -/
 theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
@@ -181,8 +170,8 @@ theorem IpNativeUnifiedAt.leave6 {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l
   { atSt with
     kept := atSt.kept.offered _
     left := atSt.left.leave atSt.kept control fun covered => ⟨st, (atSt.control covered).control, by
-      have ring : st.q.ring ≤ st.q.owed.length := by
-        rw [atSt.inv.ringFrozen, atSt.inv.owed.frames_len]; exact full
+      have ring : st.q.ring ≤ st.q.messages := by
+        rw [atSt.inv.ringFrozen, atSt.inv.routed.messages]; exact full
       rw [← atSt.hostConfig_eq] at asks
       exact ⟨ring, asks⟩⟩ }
 

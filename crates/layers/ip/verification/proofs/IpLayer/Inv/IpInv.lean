@@ -12,6 +12,7 @@ import IpLayer.Lemmas.Host.IsDirect4
 import IpLayer.Lemmas.Host.NoRoutes
 import IpLayer.Lemmas.Host.RedirStands
 import IpLayer.Inv.Six
+import IpLayer.Inv.Counts6
 
 /-! # `IpInv0` and `IpInv`: what holds of IP's state after every call
 
@@ -32,14 +33,15 @@ namespace IpLayerSend
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- An ICMPv4 message that the host owes has no options, so its first octet is 0x45, and is no fragment. -/
+/-- The header of an ICMPv4 message that the host owes has no options: its first octet is 0x45. A fragment that is not the
+last holds no fewer than the 48 octets of data that every path takes (RFC 791 3.2). -/
 def OwedHeader4 (b : List UInt8) : Prop :=
-  v4Protocol b = 1 → byteAt b 0 = 69 ∧ v4MF b = false ∧ v4FragmentOffset b = 0
+  v4Protocol b = 1 → byteAt b 0 = 69 ∧ (v4MF b = true → 48 ≤ (payload4 b).length)
 
 /-- An owed ICMP frame `f` is ready for `Whole.Step.out`: within the host's
 link MTU `c.mtu` (an IPv6 one must also fit its path when it goes, `out`, or is
 dropped, `outTooBig`), with TOS 0,
-carrying a whole IPv4 datagram (`MF=0, FO=0`) with no wrong option
+carrying an IPv4 datagram, whole or a fragment of one, with no wrong option
 (`Clean4`) and an `OwedHeader4` when IPv4,
 and its next hop is a valid `FirstHop` with `CacheAfterSend` preserving
 `PathsInv c redir` from any `PathsInv c redir` state. -/
@@ -49,8 +51,7 @@ def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
   let is6 := decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6)
   let k := if is6 then Whole.key6 f.bytes else Whole.key4 f.bytes
   f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
-  (is6 = false → (∃ d, ipv4Meaning f.bytes false true = some d ∧
-    d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0) ∧
+  (is6 = false → (∃ d, ipv4Meaning f.bytes false true = some d) ∧
     byteAt f.bytes 0 / 16 = 4 ∧ Clean4 f.bytes ∧ OwedHeader4 f.bytes) ∧
   ∀ st, PathsInv c redir st → FirstHop (hostOf c e4 e6 g4 g6) st k f.nextHop ∧
     ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st k f.nextHop st' ∧ PathsInv c redir st'
@@ -164,8 +165,8 @@ structure IpInv0
       V4ExpirableWith (hostOf c e4 e6 g4 g6) st (RestFrameOk c e4 e6 g4 g6 redir) r
   owed : Owes mem s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
-  /-- A ring slot holds a frame of the link MTU. -/
-  icmpSizeMtu : c.mtu.val ≤ s.host.icmp.size.val
+  /-- A ring slot holds the reply to every request that reassembly puts together. -/
+  icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
   /-- A ring slot is at most 65,535 octets. -/
   icmpSizeMax : s.host.icmp.size.val ≤ 65535
   owedOk : ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f
@@ -179,6 +180,8 @@ structure IpInv0
   paths : PathsInv c (redirOf s.host) q.paths
   /-- The counters' key is the configured one, folded as `Host::new` folds it. -/
   ident4Key : s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
+  /-- The IPv6 counter gave the packets sent in fragments their Identifications. -/
+  counts6 : IpLayerId6.Counts6 s.host.ident6 q.sent6Frag
   heldNone : q.held = none
   /-- The RFC state's `any_ip` setting is the configuration's. -/
   anyIp : q.anyIp = c.any_ip
@@ -233,6 +236,13 @@ structure IpInv0
   /-- The configured IPv6 addresses fit IP's address table. -/
   sixFit : SixFit mem s.host
 
+/-- The queue has one place for each message owed, in however many frames it leaves. -/
+theorem IpInv0.messages
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (h : IpInv0 mem c e4 e6 g4 g6 s q) : q.messages = s.host.icmp.len.val := h.owed.messages
+
 /-- With no static route `any_ip` takes no IPv4 address, on or off. -/
 theorem IpInv0.none_taken4
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -240,6 +250,22 @@ theorem IpInv0.none_taken4
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (h : IpInv0 mem c e4 e6 g4 g6 s q) (a : U32) : v4.Host.any_ip_ours4 mem s.host a = ok false :=
   IpLayerNoRoutes.any_ip_ours4_noRoutes h.memLaws h.routes4Empty a
+
+/-- The reply to a request of the link MTU fits what `Ip::build` asks a place to hold. -/
+theorem mtu_le_place {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    {data place : Nat}
+    (whole : c.mtu.val ≤ 65535) (room : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ data + 20)
+    (size : place = data + 40) : c.mtu.val ≤ place := by
+  have : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) = min (max 576 c.mtu.val) 65535 := rfl
+  omega
+
+/-- A ring slot holds a frame of the link MTU. -/
+theorem IpInv0.icmpSizeMtu
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (h : IpInv0 mem c e4 e6 g4 g6 s q) : c.mtu.val ≤ s.host.icmp.size.val :=
+  mtu_le_place h.cfgOk.mtu_le h.dataRoom.1 h.icmpSizeData
 
 /-- With no static route `any_ip` takes no IPv6 address, on or off. -/
 theorem IpInv0.none_taken6

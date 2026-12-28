@@ -48,8 +48,8 @@ theorem settings_kept : SettingsKept native where
     rfl
   builder _ _ _ := by
     unfold native
-      fictionet_net.net.NetBorrowTcpBorrowUdp0FalseMutSliceTcpEntryMutSliceU8MutSliceRunMutSliceConnMutSliceU8MutSliceRunMutSliceOwedMutSliceUdpEntryMutSliceMetaMutSliceU8MutSliceSocketMutSliceMetaMutSliceU8AddressesArrayU324ArrayU128471726000.builder
-      fictionet_net.net.builder.BuilderFalse71726000.new
+      fictionet_net.net.NetBorrowTcpBorrowUdp0FalseMutSliceTcpEntryMutSliceU8MutSliceRunMutSliceConnMutSliceU8MutSliceRunMutSliceOwedMutSliceUdpEntryMutSliceMetaMutSliceU8MutSliceSocketMutSliceMetaMutSliceU8AddressesArrayU324ArrayU128471726080.builder
+      fictionet_net.net.builder.BuilderFalse71726080.new
     rfl
   synCookies _ _ := by
     unfold native fictionet_net.net.builder.Builder.syn_cookies entropy.CookieKey.new

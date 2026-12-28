@@ -5,6 +5,7 @@ import IpLayer.Top.Fragment.Release6
 import IpLayer.Top.Fragment.Steps6
 import IpLayer.Top.Routed.Event6
 import IpLayer.Top.Routed.Frame
+import IpLayer.Top.Routed.TakenFor6
 import IpLayer.Top.Routed.Upper6
 
 /-! # IP holds a packet put together from fragments -/
@@ -19,37 +20,6 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c₀ : Config} {h : Hosted} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState} {now : U64}
-
-/-- What the host takes in is an address the routes give it. -/
-theorem takenFor6_takes {p : List UInt8} : ∀ d, (st.takenFor6 c₀ now p).v6 = some d → st.takes6 now d = true := by
-  intro d named
-  unfold IpEvolvedState.takenFor6 at named
-  dsimp only at named
-  split at named
-  · rename_i takes
-    cases named
-    simp only [Bool.and_eq_true] at takes
-    exact takes.1.2
-  · cases named
-
-/-- It is an address for one interface. -/
-theorem takenFor6_unicast {p : List UInt8} (d : U128) (named : (st.takenFor6 c₀ now p).v6 = some d) :
-    unicastSource6 d = true := by
-  have takes := takenFor6_takes d named
-  simp only [IpEvolvedState.takes6, Bool.and_eq_true] at takes
-  exact takes.1.2
-
-/-- It is the packet's destination. -/
-theorem takenFor6_destination {p : List UInt8} {destination : U128}
-    (to_ : destination6 p = natBytes 16 destination.val) :
-    ∀ d, (st.takenFor6 c₀ now p).v6 = some d → d = destination := by
-  intro d named
-  unfold IpEvolvedState.takenFor6 at named
-  dsimp only at named
-  split at named
-  · cases named
-    rw [to_, addr6_natBytes]
-  · cases named
 
 /-- Without the held reassembly of `k`, the table is as before that came. -/
 theorem released_of_filter {q : Whole.State} {k : Key} {entries : List (Key × Reassembly)} (free : q.held = none)

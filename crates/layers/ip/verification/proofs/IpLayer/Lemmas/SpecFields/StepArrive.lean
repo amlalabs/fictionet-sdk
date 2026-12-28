@@ -19,7 +19,7 @@ namespace FictionetSpec.Ip.Host.Whole
 open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ipv4Arrival
   Ipv6Arrival Icmp4ErrorResponse Icmp6ReportFor Icmp6RejectionReport Icmp4AllowedAction
   Icmp6AllowedAction Icmp4Cause Icmp6Cause Ipv4Encodes Ipv6Encodes Ipv6Error ipv4Meaning
-  icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationUnique Ipv6Split
+  icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationCounted Ipv6Split
   Ipv6Fragmentation Ipv6Parts natBytes)
 
 /-- The facts of a `recv4` step (RFC 791 3.3, RFC 1122 3.4), by name. -/
@@ -105,7 +105,7 @@ structure StepIcmp4Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
   icmp_protocol : FictionetSpec.Ip.v4Protocol p = 1
   accepted : Accepted4 cfg p link ch.timestampOption ∧ SourceRouteAllowed4 ch p
   recv_icmp : RecvIcmp4 cfg p link out ch.timestampOption
-  answer : Answer4 cfg ch now q.paths p link act owe paths
+  answer : Answer4 cfg ch now q.paths q.pmtu4 (emtu4Of cfg q.reassembly_data4 - 20) p link act owe paths
   rerouted : Rerouted cfg paths q.owed owed'
   state_eq : q' = { q with paths := paths, owed := owed' ++ owe,
                            pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg now p link }
@@ -141,7 +141,7 @@ structure StepIcmp6Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
             | .toUpperLayer _ _ => RecvIcmp6 cfg p out
             | _ => out = .none)
   accepted : Accepted6 cfg p 58 position
-  answer : Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag p position act owe sent6Frag' paths (cacheSlots := q.pmtu6Slots)
+  answer : Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag (room6 cfg q) p position act owe sent6Frag' paths (cacheSlots := q.pmtu6Slots)
   state_eq : q' = { q with paths := paths, owed := q.owed ++ owe, sent6Frag := sent6Frag' }
 
 /-- `Step` on `.icmp6`, read by name. -/

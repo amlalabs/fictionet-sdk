@@ -92,7 +92,7 @@ theorem revalidate_frame6_kept (c : Config) (e4 : List Cidr4) (e6 : Addresses6) 
       have no6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false := by
         simpa using ipv6
       simp only [no6, Bool.false_eq_true, ↓reduceIte] at first
-      obtain ⟨⟨d, meaning, _⟩, _⟩ := v4
+      obtain ⟨⟨d, meaning⟩, _⟩ := v4
       obtain ⟨s, t, tos, key⟩ :=
         IpLayerRedirect.key4_form f.bytes (IpLayerRedirect.ipv4Meaning_len meaning)
       rw [key] at first
@@ -110,7 +110,7 @@ theorem owed4_hop (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U3
   have first := (ok.2.2.2 st hp).1
   have no6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false := by simpa using ipv4
   simp only [no6, Bool.false_eq_true, ↓reduceIte] at first
-  obtain ⟨⟨_, meaning, _⟩, _⟩ := ok.2.2.1 no6
+  obtain ⟨⟨_, meaning⟩, _⟩ := ok.2.2.1 no6
   obtain ⟨s, d, t, key⟩ :=
     IpLayerRedirect.key4_form f.bytes (IpLayerRedirect.ipv4Meaning_len meaning)
   rw [key] at first

@@ -158,23 +158,31 @@ theorem routed_v4_fragment_arrival
       (obsE.after (.one (belowN.trans rfl) (aboveN.trans rfl) (upN.trans rfl) (downN.trans rfl)))
       inv1 v61 noStale1 clean1 sync0
   · obtain ⟨_, suffix1, obs1⟩ := input step
-    rcases rest with ⟨inv', v6, _, _, paths1, redirect', sameIds⟩ | ⟨drops, left, ev2, q2, room, silent, v6, _, _, paths1⟩
+    rcases rest with ⟨inv', v6, _, _, paths1, redirect', sameIds⟩ | ⟨qa, drops, left, ev2, q2, aged, room, silent, v6,
+        _, _, paths1⟩
     · exact finish (by rw [hostIds_at sameIds clock]; exact suffix1) obs1 inv' v6 (by rw [redirect', paths1]; exact noStale1)
         (by rw [paths1]; exact clean1) (Or.inr clock)
     · have six1 : ConfiguredSix s1.host.six e6 c.gateway6 (min 4 s1.host.address_limits.2.val) q1.six := by
         rw [Whole.step_six step]; exact inv1.six
-      have host1 := base.config (q := q1) six1 (lbto step).2.2 (lbto step).1 (lbto step).2.1
-      obtain ⟨_, dropped, dropsObs⟩ := RoutedV4Suffix.drops (st := { st with q := q1 })
-        (i0 := { hostIds s1.host with now := t }) host1 rfl room
-      have step2 := silent.step { st with q := { q1 with owed := left } } host1 anyIp base.addrs4Eq base.routes4Eq base.routes6Eq rfl
-      refine finish ((suffix1.append dropped).append
-          (.one (st := { st with q := { q1 with owed := left } }) step2 (silent.ids base.idKey _ rfl) rfl clock
+      have same := aged.same (hostOf c e4 e6 st.groups4 st.groups6)
+      have routes : qa.paths.routes = q0.paths.routes := by rw [same, paths1]
+      have hostA := base.config (e6 := e6) (q := qa) (by rw [same]; exact six1) (by rw [same]; exact (lbto step).2.2)
+        (by rw [same]; exact (lbto step).1) (by rw [same]; exact (lbto step).2.1)
+      obtain ⟨esA, suffixA, obsA⟩ : ∃ esA, RoutedV4Suffix c₀ { st with q := q1 } { hostIds s1.host with now := t } t esA
+          { hostIds s1.host with now := t } qa ∧ RoutedV4Obs c₀ esA [] [] [] := by
+        rcases aged with rfl | ⟨_, _, ages⟩
+        · exact ⟨[], .nil (st := { st with q := qa }), .nil⟩
+        · exact ⟨_, .aged (st := { st with q := q1 }) rfl ages, .one rfl rfl rfl rfl⟩
+      obtain ⟨_, dropped, dropsObs⟩ := RoutedV4Suffix.drops (st := { st with q := qa }) (t := t)
+        (i0 := { hostIds s1.host with now := t }) hostA room.owed room.long (.refl _) (fun _ => rfl) fun _ => rfl
+      have step2 := silent.step { st with q := { qa with owed := left } } hostA anyIp base.addrs4Eq base.routes4Eq base.routes6Eq rfl
+      refine finish (((suffix1.append suffixA).append dropped).append
+          (.one (st := { st with q := { qa with owed := left } }) step2 (silent.ids base.idKey _ rfl) rfl clock
             silent.keepsSix silent.time_ok
-            (silent.rule { st with q := { q1 with owed := left } } host1 base.routes4Eq base.routes6Eq rfl)))
-        ((obs1.quiet dropsObs).quiet (.one silent.below_nil silent.above_nil silent.up_nil silent.down_nil))
-        silent.inv v6 (silent.no_stale (by rw [paths1]; exact noStale1)) ?_ (Or.inr clock)
-      rw [← paths1] at clean1
-      exact clean1.of_subset_routes fun e member => by
+            (silent.rule { st with q := { qa with owed := left } } hostA base.routes4Eq base.routes6Eq rfl)))
+        (((obs1.quiet obsA).quiet dropsObs).quiet (.one silent.below_nil silent.above_nil silent.up_nil silent.down_nil))
+        silent.inv v6 (silent.no_stale (by unfold NoStaleRoute4 at *; rw [routes]; exact noStale1)) ?_ (Or.inr clock)
+      exact (clean1.of_same_routes routes).of_subset_routes fun e member => by
         cases family : e.key.ipv6 with
         | false => exact Or.inr rfl
         | true => exact Or.inl (silent.routes6 e member family)

@@ -48,27 +48,30 @@ def ring (room : 40 ≤ MB.val) :
     icmp.Icmp (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize) (Array routes.Route4 8#usize)
       (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize)
       (Array U8 MB) (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) where
-  queue := Array.repeat 4#usize ⟨40#usize, .V6 router⟩
+  queue := Array.repeat 4#usize ⟨40#usize, .V6 router, 0#usize, 0#usize, 0#u32⟩
   bytes := .from (octets ++ List.replicate (MB.val - 40) 0#u8) (by simp [octets]; omega)
   count := 1#usize
   size := 40#usize
   start := 0#usize
   len := 1#usize
 
-theorem ring_owes (room : 40 ≤ MB.val) : Owes (ipMem R MB) (ring room) [owed] where
-  count_pos := (by decide : 0 < 1)
-  start_lt := (by decide : 0 < 1)
-  len_le := (by decide : 1 ≤ 1)
-  arena_bound := by simp only [ring]; scalar_tac
-  size_le := by simp only [ring]; scalar_tac
-  frames_len := rfl
-  slices := by
-    refine ⟨(ring (R := R) room).queue.to_slice, (ring (R := R) room).bytes.to_slice, rfl, rfl, by simp [ring],
-      by simp only [ring, Array.length_to_slice]; scalar_tac, fun i inside => ?_⟩
-    obtain rfl : i = 0 := by simpa using inside
-    refine ⟨⟨40#usize, .V6 router⟩, rfl, le_refl _, ?_⟩
-    simp only [frameAt, ring, owed, Array.val_to_slice, Array.from_val, List.getElem_cons_zero]
-    rfl
+theorem ring_owes (room : 40 ≤ MB.val) : Owes (ipMem R MB) (ring room) [owed] := by
+  refine ⟨[{ owed with piece := 0, gone := 0, identification := 0 }], ?_, by simp [OwedMessage.frames_whole]⟩
+  exact {
+    count_pos := (by decide : 0 < 1)
+    start_lt := (by decide : 0 < 1)
+    len_le := (by decide : 1 ≤ 1)
+    arena_bound := by simp only [ring]; scalar_tac
+    size_le := (by decide : 40 ≤ 65535)
+    held_len := rfl
+    sound := by simpa [OwedMessage.Sound] using (by decide : FictionetSpec.Ip.Host.Whole.endsMessage owed = true)
+    slices := by
+      refine ⟨(ring (R := R) room).queue.to_slice, (ring (R := R) room).bytes.to_slice, rfl, rfl, by simp [ring],
+        by simp only [ring, Array.length_to_slice]; scalar_tac, fun i inside => ?_⟩
+      obtain rfl : i = 0 := by simpa using inside
+      refine ⟨⟨40#usize, .V6 router, 0#usize, 0#usize, 0#u32⟩, rfl, le_refl _, ?_⟩
+      simp only [messageAt, frameAt, ring, owed, Array.val_to_slice, Array.from_val, List.getElem_cons_zero]
+      rfl }
 
 /-- `host`, holding `own`, which the link found unique, with the route alone, and owing the message. -/
 def owing (room : 40 ≤ MB.val) (host : IpHost R MB) : IpHost R MB :=
@@ -131,7 +134,7 @@ theorem six_looks (host : IpHost R MB) (now : U64) (holds : host.v6.val.take hos
     now host.v6.to_slice host.routes6.to_slice rfl (by simpa [Array.to_slice, Slice.length] using fits) rfl off
     [owed] owes half
   refine ⟨after, run, ?_⟩
-  rw [← left.frames_len, Array.val_to_slice, Array.val_to_slice, holds, given, routed, triedOrder_no_default (by decide),
+  rw [← left.messages, Array.val_to_slice, Array.val_to_slice, holds, given, routed, triedOrder_no_default (by decide),
     direct, begun, List.filterMap_cons, stays_until, List.filterMap_nil]
   have clock : (core.cmp.impls.OrdU64.max now 0#u64).val = now.val := by
     unfold core.cmp.impls.OrdU64.max

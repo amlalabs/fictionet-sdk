@@ -34,7 +34,8 @@ private theorem header_and_type : v4.HEADER + 8#usize = ok 28#usize := by
 theorem cut_to_fit_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {target : U32} (path : PathRoom4 mem host target) (datagram : Slice U8) :
     ∃ data most, v4.cut_to_fit mem host target datagram = ok data ∧ data.val = datagram.val.take (most - 28) ∧
-      min 552 host.config.mtu.val ≤ most ∧ most ≤ min 576 host.config.mtu.val := by
+      min 552 host.config.mtu.val ≤ most ∧ most ≤ 576 ∧ ∃ payload, Host.payload_max4 mem host target = ok payload ∧
+        most ≤ payload.val + 20 ∧ 20 + payload.val ≤ host.config.mtu.val := by
   obtain ⟨payload, read, least, greatest⟩ := path
   have named : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
   have cast : (UScalar.cast .Usize payload).val = payload.val := by scalar_tac
@@ -48,7 +49,7 @@ theorem cut_to_fit_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     Library.usize_saturating_sub_val most 28#usize
   suffices cut : ∃ data, v4.cut_to_fit mem host target datagram = ok data ∧ data.val = datagram.val.take (most.val - 28) by
     obtain ⟨data, run, value⟩ := cut
-    exact ⟨data, most.val, run, value, by omega, by omega⟩
+    exact ⟨data, most.val, run, value, by omega, by omega, payload, read, by omega, by omega⟩
   unfold v4.cut_to_fit
   rw [read, bind_ok, lift, bind_ok, named, added, bind_ok, chosen, bind_ok, ← named, header_and_type, bind_ok, lift,
     bind_ok]
@@ -65,34 +66,6 @@ theorem cut_to_fit_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     rw [← room]
     exact Nat.le_of_not_lt long
 
-/-- What `v4.cut_to_fit` keeps, with the headers of the message, is at most 576 octets. -/
-theorem cut_to_fit_short {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {target : U32} {datagram data : Slice U8}
-    (run : v4.cut_to_fit mem host target datagram = ok data) : data.length ≤ 548 := by
-  unfold v4.cut_to_fit at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨most, chosen, run⟩ := Library.bind_ok_inv run
-  rw [header_and_type, bind_ok, lift, bind_ok] at run
-  have few : most.val ≤ 576 := by split at chosen <;> cases Library.ok_inj chosen <;> scalar_tac
-  have room : (core.num.Usize.saturating_sub most 28#usize).val = most.val - 28 :=
-    Library.usize_saturating_sub_val most 28#usize
-  dsimp only at run
-  split at run
-  · rename_i long
-    obtain ⟨cut, ran, _, length⟩ := Library.ok_of_spec
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
-        { «end» := core.num.Usize.saturating_sub most 28#usize } datagram (Nat.le_of_lt long))
-    cases Library.ok_inj (run.symm.trans ran)
-    dsimp only at length
-    omega
-  · rename_i fits
-    cases Library.ok_inj run
-    have := Nat.le_of_not_lt fits
-    change datagram.length ≤ _ at this
-    omega
-
 /-- `data` is the quote `whole`, or the part of it an MTU of `mtu` has room for when all of it does not fit. -/
 def QuoteSent (mtu : Nat) (whole data : Slice U8) : Prop :=
   data = whole ∨ (mtu < 28 + whole.length ∧ 28 + whole.length ≤ 65535 ∧
@@ -105,13 +78,14 @@ structure Quotes (mtu : Nat) (orig : List UInt8) (whole : Slice U8) : Prop where
   tight : whole.length ≤ v4HeaderLen orig + 8 ∨ 28 + whole.length ≤ mtu
   short : whole.length ≤ 548
 
-/-- `v4.cut_to_fit` gives the part of a quote that is sent, and it fits the MTU. -/
+/-- `v4.cut_to_fit` gives the part of a quote that is sent, and its message fits the path. -/
 theorem cut_to_fit_quotes {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {target : U32} (path : PathRoom4 mem host target)
     (room : 28 ≤ host.config.mtu.val) (datagram : Slice U8) :
     ∃ whole data, v4.cut_to_fit mem host target datagram = ok data ∧ QuoteSent host.config.mtu.val whole data ∧
-      Quotes host.config.mtu.val (wire datagram.val) whole ∧ 28 + data.length ≤ host.config.mtu.val := by
-  obtain ⟨data, most, run, value, low, high⟩ := cut_to_fit_runs path datagram
+      Quotes host.config.mtu.val (wire datagram.val) whole ∧ ∃ payload, Host.payload_max4 mem host target = ok payload ∧
+        8 + data.length ≤ payload.val ∧ 20 + payload.val ≤ host.config.mtu.val := by
+  obtain ⟨data, most, run, value, low, high, payload, read, fits, link⟩ := cut_to_fit_runs path datagram
   have length : data.length = min (most - 28) datagram.length := by
     show data.val.length = _
     rw [value, List.length_take]
@@ -119,16 +93,17 @@ theorem cut_to_fit_quotes {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   set least := v4HeaderLen (wire datagram.val) + 8 with leastIs
   have few : least ≤ 68 := by unfold v4HeaderLen v4Ihl at leastIs; omega
   by_cases enough : min datagram.length least ≤ most - 28
-  · refine ⟨data, data, run, .inl rfl, ⟨⟨?_, ?_⟩, .inr (by omega), by omega⟩, by omega⟩
+  · refine ⟨data, data, run, .inl rfl, ⟨⟨?_, ?_⟩, .inr (by omega), by omega⟩, payload, read, by omega, link⟩
     · rw [value, wire_take]; exact List.take_prefix _ _
     · rw [wire_length, size, ← leastIs]; show _ ≤ data.length; omega
-  · have fits : (datagram.val.take least).length ≤ Usize.max := by rw [List.length_take]; scalar_tac
-    let whole := Slice.from (datagram.val.take least) fits
+  · have short : (datagram.val.take least).length ≤ Usize.max := by rw [List.length_take]; scalar_tac
+    let whole := Slice.from (datagram.val.take least) short
     have wholeIs : whole.val = datagram.val.take least := Slice.from_val ..
     have wholeLength : whole.length = min least datagram.length := by
       show whole.val.length = _
       rw [wholeIs, List.length_take]
-    refine ⟨whole, data, run, .inr ⟨by omega, by omega, ?_⟩, ⟨⟨?_, ?_⟩, .inl (by omega), by omega⟩, by omega⟩
+    refine ⟨whole, data, run,
+        .inr ⟨by omega, by omega, ?_⟩, ⟨⟨?_, ?_⟩, .inl (by omega), by omega⟩, payload, read, by omega, link⟩
     · rw [wholeIs, List.take_take, value]
       congr 1
       omega

@@ -1,0 +1,102 @@
+import IpLayer.Lemmas.Wire
+import RfcFormIpHost.State
+import FictionetLayerIp.Groups.icmp_Message
+
+/-! # An ICMP message owed, and the frames it leaves in
+
+The queue `icmp::Icmp` has one place for each message. A message that fits its
+path is one frame. A longer one leaves in fragments, one frame each (RFC 791
+section 3.2, RFC 8200 section 4.5), and keeps its place until the last of them
+has left. -/
+
+open Aeneas Aeneas.Std
+open fictionet_layer_ip IpLayerWire
+open FictionetSpec.Ip
+open Host.Whole (endsMessage)
+
+set_option autoImplicit false
+
+namespace IpLayerQueue
+
+/-- The header of the fragment of the IPv4 datagram `b` with `length` octets of its data from `offset` on. -/
+def fragmentHeader4 (b : List UInt8) (offset length checksum : Nat) : List UInt8 :=
+  natBytes 1 69 ++ natBytes 1 (v4Tos b) ++ natBytes 2 (20 + length) ++ natBytes 2 (v4Identification b) ++
+    natBytes 2 ((if 20 + offset + length < b.length then 8192 else 0) + offset / 8) ++
+    natBytes 1 (v4Ttl b) ++ natBytes 1 (v4Protocol b) ++ natBytes 2 checksum ++
+    natBytes 4 (v4Src b) ++ natBytes 4 (v4Dst b)
+
+/-- That fragment, for a datagram whose header is 20 octets long. -/
+def fragment4 (b : List UInt8) (offset length : Nat) : List UInt8 :=
+  fragmentHeader4 b offset length (Wire.internetChecksum (toWire (fragmentHeader4 b offset length 0))) ++
+    slice b (20 + offset) length
+
+/-- The fragment of the IPv6 packet `b`, which has no extension header, with `length` octets of its data from
+`offset` on. -/
+def fragment6 (b : List UInt8) (identification offset length : Nat) : List UInt8 :=
+  natBytes 4 (6 * 2 ^ 28) ++ natBytes 2 (8 + length) ++ natBytes 1 44 ++ natBytes 1 (v6HopLimit b) ++
+    natBytes 16 (v6Src b) ++ natBytes 16 (v6Dst b) ++
+    natBytes 1 (v6NextHeader b) ++ natBytes 1 0 ++
+    natBytes 2 (offset / 8 * 8 + if 40 + offset + length < b.length then 1 else 0) ++
+    natBytes 4 identification ++ slice b (40 + offset) length
+
+/-- A message in a place of the queue: the message itself as a frame, and how it leaves. -/
+structure OwedMessage extends StackBoundary.Frame where
+  /-- The data octets of each fragment but the last, or zero when it goes whole. -/
+  piece : Nat
+  /-- The data octets that left in fragments. -/
+  gone : Nat
+  /-- The Identification of its fragments, if it is an IPv6 packet. -/
+  identification : Nat
+
+namespace OwedMessage
+
+/-- The octets of its IP header. -/
+def header (m : OwedMessage) : Nat := if m.nextHop.length = 4 then 20 else 40
+
+/-- The data octets that have not left. -/
+def left (m : OwedMessage) : Nat := m.bytes.length - m.header - m.gone
+
+/-- The frame with its next fragment. -/
+def fragment (m : OwedMessage) : StackBoundary.Frame :=
+  { nextHop := m.nextHop
+    bytes := if m.nextHop.length = 4 then fragment4 m.bytes m.gone (min m.left m.piece)
+      else fragment6 m.bytes m.identification m.gone (min m.left m.piece)
+    tos := 0 }
+
+/-- The message once its next fragment left. -/
+def rest (m : OwedMessage) : OwedMessage := { m with gone := m.gone + m.piece }
+
+theorem rest_left (m : OwedMessage) : m.rest.left = m.left - m.piece := by
+  show m.bytes.length - m.header - (m.gone + m.piece) = m.bytes.length - m.header - m.gone - m.piece
+  omega
+
+/-- The frames it still leaves in, in order. -/
+def frames (m : OwedMessage) : List StackBoundary.Frame :=
+  if m.piece = 0 then [m.toFrame]
+  else m.fragment :: if m.left ≤ m.piece then [] else m.rest.frames
+termination_by m.left
+decreasing_by rw [rest_left]; omega
+
+/-- The frame that goes next. -/
+def first (m : OwedMessage) : StackBoundary.Frame := if m.piece = 0 then m.toFrame else m.fragment
+
+/-- What is left of the message once that frame went: nothing, or the message with its next fragment gone. -/
+def after (m : OwedMessage) : List OwedMessage := if m.piece = 0 ∨ m.left ≤ m.piece then [] else [m.rest]
+
+/-- What holds of a message on its way out in fragments: one of them is left, all but the last carry whole blocks of
+eight octets, and its octets are a datagram whose version is that of the next hop. -/
+structure Fragmented (m : OwedMessage) : Prop where
+  piece8 : m.piece % 8 = 0
+  gone8 : m.gone % 8 = 0
+  waiting : m.header + m.gone < m.bytes.length
+  most : m.bytes.length ≤ 65535
+  datagram : m.nextHop.length = 4 ∧ Host.WellFormed4 m.bytes ∧ Host.Clean4 m.bytes ∧ v4HeaderLen m.bytes = 20 ∨
+    m.nextHop.length = 16 ∧ v6Version m.bytes = 6 ∧ v6TrafficClass m.bytes = 0
+
+/-- What holds of every message in the queue: one that goes whole is no fragment. -/
+def Sound (m : OwedMessage) : Prop :=
+  if m.piece = 0 then endsMessage m.toFrame = true else m.Fragmented
+
+end OwedMessage
+
+end IpLayerQueue

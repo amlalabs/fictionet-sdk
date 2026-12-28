@@ -17,8 +17,8 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-theorem limits_slots {message data : Usize} {limits : memory.Limits}
-    (run : memory.Limits.new message data = ok limits) : limits.slots = 4#usize := by
+theorem limits_slots {data : Usize} {limits : memory.Limits}
+    (run : memory.Limits.new data = ok limits) : limits.slots = 4#usize := by
   unfold memory.Limits.new at run
   rw [← Result.ok_injective run]
   unfold reasm.SLOTS

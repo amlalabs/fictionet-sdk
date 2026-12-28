@@ -34,6 +34,14 @@ theorem StepAnyIds4.of_empty_same {cfg : HostConfig} {ch : Choices} {q : State} 
     (h : Step cfg ch { q with sent4 := [] } e { q with sent4 := [] }) : StepAnyIds4 cfg ch q e q :=
   ⟨[], h, by simp⟩
 
+/-- One datagram sent, or none, uses no Identification twice. -/
+theorem uniqueEach_if {P : Prop} [Decidable P] {t l : Nat} {d : Ipv4Datagram} (alive : 0 < l) :
+    Ipv4IdentificationUniqueEach ([] ++ if P then [(t, l, d)] else []) := by
+  rw [List.nil_append]
+  split
+  · exact (uniqueEach_single t l d).2 alive
+  · exact uniqueEach_nil
+
 /-- Under the configuration the host has now, a step of an event that does not
 reconfigure the host is a step of `HostStepAnyIds4`. -/
 theorem StepAnyIds4.host {H : Hosts} {ch : Choices} {q q' : State} {e : Ev}

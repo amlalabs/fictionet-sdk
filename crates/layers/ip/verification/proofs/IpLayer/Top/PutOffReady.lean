@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Top.PutOff
 import IpLayer.Top.WakeAfterCalls
 
@@ -18,8 +19,8 @@ theorem WaitsAfter.put_off (waits : WaitsAfter mem s q now) {f : StackBoundary.F
     (named : ¬ PutOffUnnamed s) (early : max (callNow now).val s.host.now.val < U64.max)
     (before : t.val ≤ max (callNow now).val s.host.now.val) : PutOff s t f.nextHop := by
   obtain ⟨_, read, -, first⟩ := IpLayerQueue.front_spec mem s.host.icmp _ owes
-  obtain ⟨unit, rfl, -, -, hop, -⟩ := first f more rfl
-  have some_ : s.host.icmp.len.val ≠ 0 := owes.frames_len ▸ nofun
+  obtain ⟨unit, rfl, -, hop, -⟩ := first f more rfl
+  have some_ : s.host.icmp.len.val ≠ 0 := mt owes.nil_iff.mpr nofun
   cases kept : s.retry with
   | none =>
     refine (named ⟨kept, fun cleared => ?_⟩).elim

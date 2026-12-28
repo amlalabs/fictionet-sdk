@@ -16,7 +16,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- The unused UDP storage of the standard owned socket set: two free handle
 entries and two equal unbound rows with empty queues. -/

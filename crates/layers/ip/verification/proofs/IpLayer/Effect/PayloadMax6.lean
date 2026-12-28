@@ -14,6 +14,13 @@ namespace IpLayerPmtu
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
+/-- What fits the path does not depend on the messages owed. -/
+theorem payload_max6_with_icmp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (icmp : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (dst : U128) :
+    Host.payload_max6 mem { host with icmp } dst = Host.payload_max6 mem host dst := by
+  unfold Host.payload_max6 Host.pmtu6_entries
+  rfl
+
 /-- IPv6 output uses the selected unexpired bucket, subject to the current link ceiling. -/
 theorem payload_max6_native (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (entries : Slice Pmtu6)

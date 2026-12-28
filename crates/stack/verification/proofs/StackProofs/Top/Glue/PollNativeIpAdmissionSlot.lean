@@ -177,48 +177,28 @@ theorem _root_.IpLayerTop.IpAdmissionReads.packet6 {mem : Mem} {host : HostState
 theorem _root_.IpLayerTop.IpAdmissionReads6.checks {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads6 mem host view) (clock : U64) :
     NativeOwedCheckReads mem .V6 clock (view.recheck .V6 clock) host := by
-  intro other same ms bs slot message hms hbs room bytes arena active stored fits
-  obtain ⟨packet, octets, run⟩ := native_revalidated_owed_slot_read mem other .V6 clock ms bs
-    hms hbs room bytes arena slot active message stored fits
-  have here : IpAdmissionReads6 mem other view := by
-    rw [same]; exact ⟨reads.config, reads.stored, reads.addresses6, reads.routes6⟩
-  rw [run]
-  have frameHop : (frameAt message bs other.icmp.size.val slot.val).nextHop = addrOf message.hop := rfl
-  cases old : message.hop with
-  | V4 hop =>
-    have short : (frameAt message bs other.icmp.size.val slot.val).nextHop.length = 4 := by
-      rw [frameHop, old]; simp [addrOf, wire_length]
-    exact ⟨_, rfl, by rw [← old]; exact (ite_eq_left short).symm⟩
-  | V6 hop =>
-    have long : (frameAt message bs other.icmp.size.val slot.val).nextHop.length ≠ 4 := by
-      rw [frameHop, old]; simp [addrOf, wire_length]
-    obtain ⟨chosen, ran, same⟩ := here.packet6 packet clock _ octets
-    exact ⟨chosen, ran, same.trans (ite_eq_right long).symm⟩
+  intro hop packet
+  rw [nativeOwedFrameDecision_frame]
+  cases hop with
+  | V4 octets => exact ⟨_, rfl, (ite_eq_left (by simp [addrOf])).symm⟩
+  | V6 octets =>
+    obtain ⟨chosen, run, same⟩ := reads.packet6 packet clock ⟨addrOf (.V6 octets), wire packet.val, 0⟩ rfl
+    exact ⟨chosen, congrArg some run, same.trans (ite_eq_right (by simp [addrOf])).symm⟩
 
-/-- At every occupied slot, for each family and at any clock, the literal
-`revalidated_owed_hop` is `IpAdmissionView.recheck` of the frame in that slot. -/
+/-- For each family and at any clock, the native recheck of a frame is `IpAdmissionView.recheck` of it. -/
 theorem _root_.IpLayerTop.IpAdmissionReads.checks {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (family : reasm.Version) (clock : U64) :
     NativeOwedCheckReads mem family clock (view.recheck family clock) host := by
   cases family with
   | V6 => exact reads.six.checks clock
   | V4 =>
-    intro other same ms bs slot message hms hbs room bytes arena active stored fits
-    obtain ⟨packet, octets, run⟩ := native_revalidated_owed_slot_read mem other .V4 clock ms bs
-      hms hbs room bytes arena slot active message stored fits
-    have here : IpAdmissionReads mem other view := by rw [same]; exact reads.ring other.icmp
-    rw [run]
-    have frameHop : (frameAt message bs other.icmp.size.val slot.val).nextHop = addrOf message.hop := rfl
-    cases old : message.hop with
-    | V4 hop =>
-      have short : (frameAt message bs other.icmp.size.val slot.val).nextHop.length = 4 := by
-        rw [frameHop, old]; simp [addrOf, wire_length]
-      obtain ⟨chosen, ran, same⟩ := here.packet4 packet clock _ octets
-      exact ⟨chosen, ran, same.trans (ite_eq_left short).symm⟩
-    | V6 hop =>
-      have long : (frameAt message bs other.icmp.size.val slot.val).nextHop.length ≠ 4 := by
-        rw [frameHop, old]; simp [addrOf, wire_length]
-      exact ⟨_, rfl, by rw [← old]; exact (ite_eq_right long).symm⟩
+    intro hop packet
+    rw [nativeOwedFrameDecision_frame]
+    cases hop with
+    | V6 octets => exact ⟨_, rfl, (ite_eq_right (by simp [addrOf])).symm⟩
+    | V4 octets =>
+      obtain ⟨chosen, run, same⟩ := reads.packet4 packet clock ⟨addrOf (.V4 octets), wire packet.val, 0⟩ rfl
+      exact ⟨chosen, congrArg some run, same.trans (ite_eq_left (by simp [addrOf])).symm⟩
 
 #print axioms IpAdmissionReads.packet4
 #print axioms IpAdmissionReads.packet6

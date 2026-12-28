@@ -76,30 +76,6 @@ def _root_.IpLayerTop.MulticastCall.Groups (ip ip' : StackDriven.IpState R MB) (
     GroupLeave (mldReportableGroup group.bv) group (liveGroups6 ip) joined (liveGroups6 ip') ∧
       ip'.host.groups4 = ip.host.groups4 ∧ ip'.host.groups4_len = ip.host.groups4_len
 
-/-- The ring slot after the last message owed. -/
-def nextControlSlot (ip : StackDriven.IpState R MB) : Nat :=
-  (ip.host.icmp.start.val + ip.host.icmp.len.val) % ip.host.icmp.count.val
-
-/-- One message was counted in: it is in the next slot with its length, hop and octets, and every
-other slot and octet of the ring is the one before. -/
-structure ControlAppended (ip ip' : StackDriven.IpState R MB) (hop : addresses.Address)
-    (octets : List UInt8) : Prop where
-  room : ip.host.icmp.len.val < ip.host.icmp.count.val
-  fits : octets.length ≤ ip.host.icmp.size.val
-  start_eq : ip'.host.icmp.start = ip.host.icmp.start
-  count_eq : ip'.host.icmp.count = ip.host.icmp.count
-  size_eq : ip'.host.icmp.size = ip.host.icmp.size
-  len_eq : ip'.host.icmp.len.val = ip.host.icmp.len.val + 1
-  message : ∃ length : Usize, length.val = octets.length ∧
-    ip'.host.icmp.queue.val[nextControlSlot ip]? = some ⟨length, hop⟩
-  octets_eq : ((ip'.host.icmp.bytes.val.drop (nextControlSlot ip * ip.host.icmp.size.val)).take
-    octets.length).map (fun x : U8 => UInt8.ofBitVec x.bv) = octets
-  other_messages : ∀ slot, slot ≠ nextControlSlot ip →
-    ip'.host.icmp.queue.val[slot]? = ip.host.icmp.queue.val[slot]?
-  other_octets : ∀ k, k < nextControlSlot ip * ip.host.icmp.size.val ∨
-      nextControlSlot ip * ip.host.icmp.size.val + octets.length ≤ k →
-    ip'.host.icmp.bytes.val[k]? = ip.host.icmp.bytes.val[k]?
-
 /-- The stack `out` is `s` but for IP's two group tables and its control ring. -/
 def MulticastKept (s out : Stack R MB) : Prop :=
   out = { s with ip := { s.ip with host := { s.ip.host with
@@ -120,8 +96,9 @@ inductive MulticastReceipt (call : MulticastCall) (s : Stack R MB)
       (kept : MulticastKept s out) (full : s.ip.host.icmp.len = s.ip.host.icmp.count)
       (ring : out.ip.host.icmp = s.ip.host.icmp) : MulticastReceipt call s owed true out owed
   | queued (out : Stack R MB) (groups : call.Groups s.ip out.ip true)
-      (kept : MulticastKept s out)
-      (appended : ControlAppended s.ip out.ip call.hop (call.octets s.ip)) :
+      (kept : MulticastKept s out) (room : s.ip.host.icmp.len.val < s.ip.host.icmp.count.val)
+      (count_eq : out.ip.host.icmp.count = s.ip.host.icmp.count)
+      (size_eq : out.ip.host.icmp.size = s.ip.host.icmp.size) :
       MulticastReceipt call s owed true out (owed ++ [call.frame s.ip])
 
 /-- What the call reads of IP: the two tables fit, the ring owes `owed`, and a ring slot holds the

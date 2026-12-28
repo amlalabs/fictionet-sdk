@@ -133,7 +133,6 @@ theorem native_configure6_recheck {before after : StackEffect.StackIp R MB} {now
   obtain ⟨stages, facts, _⟩ := native_configure6_recheck_stages run
   exact ⟨stages.routed, facts⟩
 
-
 /-- The host at which the IPv4 recheck of `configure` ran reads for IPv4 as the
 returned host does: the two differ only in the IPv6 addresses and router. -/
 theorem NativeStackConfigureStages.reading4 {before out : Stack R MB}
@@ -264,9 +263,7 @@ theorem stack_configure_admission {Id : Type} {before out : Stack R MB}
     rcases there.ran with ⟨empty, ring⟩ | ⟨_, rechecked, recheck, ring⟩
     · have nothing : IpAdmissionView.survivors ((ipAdmissionView out.ip.host).recheck .V4 clock)
           pending = [] := by
-        have length := owes4.frames_len
-        rw [show stages.gatewaySet.host.icmp.len = 0#usize from empty] at length
-        exact List.map_eq_nil_iff.mp (List.eq_nil_of_length_eq_zero length)
+        exact List.map_eq_nil_iff.mp (owes4.nil_iff.mpr (congrArg UScalar.val empty))
       rw [stages.returned_layers.2.1] at nothing owes4
       rw [nothing] at owes4 ⊢
       rw [ring, there.ring]

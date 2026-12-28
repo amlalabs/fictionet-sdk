@@ -44,17 +44,13 @@ def keyedIpConfig (mtu : Usize) (ipv4Key : Std.Array U8 32#usize) : Result ficti
 /-- A successful IP constructor uses the limits computed from its configured arenas. -/
 theorem ip_layer_some_limits {R MB mtu : Usize} {ipv4Key : Std.Array U8 32#usize} {ip : StackIp R MB}
     (run : ip_layer R MB mtu ipv4Key = ok (some ip)) :
-    ∃ message data limits config,
-      MB / fictionet_layer_ip.icmp.QUEUE = ok message ∧
-      fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data ∧
-      fictionet_layer_ip.memory.Limits.new message data = ok limits ∧
+    ∃ data limits config,
+      arena_data R MB = ok data ∧
+      fictionet_layer_ip.memory.Limits.new data = ok limits ∧
       fictionet_layer_ip.memory.reassembles limits mtu = ok true ∧
-      ¬ limits.message_bytes < mtu ∧
       keyedIpConfig mtu ipv4Key = ok config ∧
       fictionet_layer_ip.Ip.new (stackMem R MB) config limits (stackIpArenas R MB) = ok (some ip) := by
   unfold ip_layer at run
-  rw [StackDifftest.do_eq_ok_iff] at run
-  obtain ⟨message, hmessage, run⟩ := run
   rw [StackDifftest.do_eq_ok_iff] at run
   obtain ⟨data, hdata, run⟩ := run
   rw [StackDifftest.do_eq_ok_iff] at run
@@ -76,9 +72,7 @@ theorem ip_layer_some_limits {R MB mtu : Usize} {ipv4Key : Std.Array U8 32#usize
   | created valid =>
     rw [hmtu] at valid
     obtain ⟨_, _, _, lok⟩ := IpLayerLimitsValid.limits_valid_true.mp valid
-    have hlo := lok.msgBytesLo
-    exact ⟨message, data, limits, config, hmessage, hdata, hlimits, lok.reassemblesCall,
-      by scalar_tac, hconfig, hnew⟩
+    exact ⟨data, limits, config, hdata, hlimits, lok.reassemblesCall, hconfig, hnew⟩
 
 theorem new_eq
   (R MB : Usize)

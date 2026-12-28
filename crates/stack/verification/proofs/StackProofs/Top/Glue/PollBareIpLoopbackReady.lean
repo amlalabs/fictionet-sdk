@@ -31,7 +31,8 @@ structure LoopbackReady (s : iface.InterfaceOf 7172#usize standardMessages) (sta
 theorem bare_ip_loopback_ready (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
     (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) :
     ∃ fresh s : iface.InterfaceOf 7172#usize standardMessages,
-      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
+      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids ⟨[],
+          none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       iface.InterfaceOf.give_ip_addrs fresh bareIpLoopbackCidrs = ok (true, s) ∧
       s.stack.sources = (bareIpLoopbackCidr.address, 0#u128) ∧ s.stack.sizes = (1480#usize, 1460#usize) ∧

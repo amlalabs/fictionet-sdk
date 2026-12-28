@@ -4,7 +4,8 @@ import StackProofs.Top.Glue.PollNativeV4Slot
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import IpLayer.Effect.PathMtuClock
-import IpLayer.Top.Join.RefusedOwedOnly
+import IpLayer.Lemmas.V4.Timeout
+import IpLayer.Lemmas.V6.Reasm.V6TimedOut
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_prepare
@@ -67,242 +68,15 @@ private theorem ip_host_set_now_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type
   pop2 hs
   split at hs <;> (cases Library.ok_inj hs; dsimp only; omega)
 
-private theorem ip_v4_send_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+/-- The report about a reassembly that ran out of time leaves the clock and the last IPv4 route. -/
+private theorem timed_out_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {ends : U32 × U32} {msg : fictionet_proto_ip.icmp.Message} {data : Slice U8}
-    (hs : fictionet_layer_ip.v4.send mem h ends msg data = ok h') : h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
-  have frame := IpLayerTop.v4_send_owed mem h ends msg data
-  rw [hs, Std.bind_ok, ok.injEq] at frame
-  rw [frame]
+    {run : Result (fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)} (ran : run = ok h')
+    (owed : run = Std.bind run fun r => ok (IpLayerTop.withOwedSameLimit4 h r)) :
+    h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
+  rw [ran, Std.bind_ok, ok.injEq] at owed
+  rw [owed]
   exact ⟨rfl, rfl⟩
-
-private theorem ip_v4_timed_out_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {g : fictionet_layer_ip.reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {at_ : Usize} {now : U64}
-    (ht : fictionet_layer_ip.v4.timed_out mem h g at_ now = ok h') : h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
-  unfold fictionet_layer_ip.v4.timed_out at ht
-  repeat' first
-    | (cases Library.ok_inj ht; exact ⟨rfl, rfl⟩)
-    | exact ip_v4_send_keeps ht
-    | split at ht
-    | pop2 ht
-    | pop ht
-
-private theorem ip_v6_send_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {ends : U128 × U128} {msg : fictionet_proto_ip.icmp.Message}
-    {data : Std.Array (Slice U8) 3#usize} {room : Usize}
-    (hs : fictionet_layer_ip.v6.send mem h ends msg data room = ok h') : h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
-  unfold fictionet_layer_ip.v6.send at hs
-  pop hs; dsimp +zetaHave only at hs; split at hs
-  · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-  · pop hs; pop hs; split at hs
-    · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-    · pop hs; pop hs; pop hs; split at hs
-      · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-      · pop hs; pop hs; pop hs; pop hs
-        obtain ⟨o, _, hs⟩ := Library.bind_ok_inv hs
-        cases o with
-        | none => cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-        | some _ =>
-          obtain ⟨⟨o1, _⟩, _, hs⟩ := Library.bind_ok_inv hs
-          simp only [Std.uncurry_apply_pair] at hs
-          cases o1 with
-          | none => cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-          | some _ =>
-            dsimp only at hs
-            split at hs
-            · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-            · pop2 hs; pop hs; pop2 hs; pop hs; pop hs; pop hs; pop2 hs; pop hs; pop hs
-              pop2 hs; pop hs; pop2 hs
-              obtain ⟨⟨r, _⟩, _, hs⟩ := Library.bind_ok_inv hs
-              simp only [Std.uncurry_apply_pair] at hs
-              cases r with
-              | Err _ => cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-              | Ok i22 =>
-                dsimp only at hs
-                split at hs
-                · pop2 hs; pop2 hs; pop2 hs
-                  split at hs
-                  · pop hs; cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-                  · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-                · cases Library.ok_inj hs; exact ⟨rfl, rfl⟩
-
-private theorem ip_v6_report_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
-    {cast : fictionet_interface_packets.LinkCast}
-    {invoking : Std.Array (Slice U8) 3#usize} {rep : fictionet_layer_ip.v6.Report6}
-    (hr : fictionet_layer_ip.v6.report mem h now cast invoking rep = ok h') : h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
-  have finish : ∀ {src dst : U128} {s : Slice U8},
-      (do
-        let o1 ← fictionet_layer_ip.Host.next_hop6 mem h src
-        let b3 := core.option.Option.is_none o1
-        if b3 then ok h
-        else if h.icmp.len >= h.icmp.count then ok h
-        else do
-          let (b4, l) ← fictionet_layer_ip.icmp.Limit.take h.limit now
-          if b4 then do
-            let i ← fictionet_layer_ip.v6.MTU_MIN - fictionet_layer_ip.v6.HEADER
-            let room ← i - 8#usize
-            let first ← fictionet_layer_ip.v6.cut s room
-            let s1 ← Array.index_usize invoking 1#usize
-            let i1 := Slice.len first
-            let i2 ← room - i1
-            let second ← fictionet_layer_ip.v6.cut s1 i2
-            let s2 ← Array.index_usize invoking 2#usize
-            let i3 := Slice.len first
-            let i4 ← room - i3
-            let i5 := Slice.len second
-            let i6 ← i4 - i5
-            let third ← fictionet_layer_ip.v6.cut s2 i6
-            fictionet_layer_ip.v6.send mem { h with limit := l } (src, dst) rep.error
-              (Array.make 3#usize [ first, second, third ]) room
-          else ok { h with limit := l }) = ok h' → h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
-    intro src dst s hfin
-    pop hfin; dsimp +zetaHave only at hfin; split at hfin
-    · cases Library.ok_inj hfin; exact ⟨rfl, rfl⟩
-    · split at hfin
-      · cases Library.ok_inj hfin; exact ⟨rfl, rfl⟩
-      · pop2 hfin; split at hfin
-        · pop hfin; pop hfin; pop hfin; pop hfin; pop hfin; pop hfin; pop hfin; pop hfin; pop hfin; pop hfin
-          have hEq := ip_v6_send_keeps hfin
-          exact hEq
-        · cases Library.ok_inj hfin; exact ⟨rfl, rfl⟩
-  unfold fictionet_layer_ip.v6.report at hr
-  obtain ⟨s0, _, hr⟩ := Library.bind_ok_inv hr
-  obtain ⟨o, _, hr⟩ := Library.bind_ok_inv hr
-  cases o with
-  | none => cases Library.ok_inj hr; exact ⟨rfl, rfl⟩
-  | some fixed =>
-    obtain ⟨b, _, hr⟩ := Library.bind_ok_inv hr
-    by_cases hsrc : (((fixed.source = 0#u128) || (fixed.source = 1#u128)) || b) = true
-    · rw [ite_eq_left hsrc] at hr; cases Library.ok_inj hr; exact ⟨rfl, rfl⟩
-    · rw [ite_eq_right hsrc] at hr
-      obtain ⟨b1, _, hr⟩ := Library.bind_ok_inv hr
-      have hcast : ∀ (isUni : Bool),
-          (if ((b1 || (¬ isUni)) && (¬ rep.group)) then ok h
-           else do
-             let b2 ← fictionet_layer_ip.v6.Host.own6 mem h fixed.destination
-             if b2 then do
-               let o1 ← fictionet_layer_ip.Host.next_hop6 mem h fixed.source
-               let b3 := core.option.Option.is_none o1
-               if b3 then ok h
-               else if h.icmp.len >= h.icmp.count then ok h
-               else do
-                 let (b4, l) ← fictionet_layer_ip.icmp.Limit.take h.limit now
-                 if b4 then do
-                   let i ← fictionet_layer_ip.v6.MTU_MIN - fictionet_layer_ip.v6.HEADER
-                   let room ← i - 8#usize
-                   let first ← fictionet_layer_ip.v6.cut s0 room
-                   let s1 ← Array.index_usize invoking 1#usize
-                   let i1 := Slice.len first
-                   let i2 ← room - i1
-                   let second ← fictionet_layer_ip.v6.cut s1 i2
-                   let s2 ← Array.index_usize invoking 2#usize
-                   let i3 := Slice.len first
-                   let i4 ← room - i3
-                   let i5 := Slice.len second
-                   let i6 ← i4 - i5
-                   let third ← fictionet_layer_ip.v6.cut s2 i6
-                   fictionet_layer_ip.v6.send mem { h with limit := l } (fixed.source, fixed.destination)
-                     rep.error (Array.make 3#usize [ first, second, third ]) room
-                 else ok { h with limit := l }
-             else if h.v6_len > 0#usize then do
-               let s1 ← mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6
-               let c ← Slice.index_usize s1 0#usize
-               let o1 ← fictionet_layer_ip.Host.next_hop6 mem h fixed.source
-               let b3 := core.option.Option.is_none o1
-               if b3 then ok h
-               else if h.icmp.len >= h.icmp.count then ok h
-               else do
-                 let (b4, l) ← fictionet_layer_ip.icmp.Limit.take h.limit now
-                 if b4 then do
-                   let i ← fictionet_layer_ip.v6.MTU_MIN - fictionet_layer_ip.v6.HEADER
-                   let room ← i - 8#usize
-                   let first ← fictionet_layer_ip.v6.cut s0 room
-                   let s1 ← Array.index_usize invoking 1#usize
-                   let i1 := Slice.len first
-                   let i2 ← room - i1
-                   let second ← fictionet_layer_ip.v6.cut s1 i2
-                   let s2 ← Array.index_usize invoking 2#usize
-                   let i3 := Slice.len first
-                   let i4 ← room - i3
-                   let i5 := Slice.len second
-                   let i6 ← i4 - i5
-                   let third ← fictionet_layer_ip.v6.cut s2 i6
-                   fictionet_layer_ip.v6.send mem { h with limit := l } (fixed.source, c.address)
-                     rep.error (Array.make 3#usize [ first, second, third ]) room
-                 else ok { h with limit := l }
-             else ok h) = ok h' → h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
-        intro isUni hbr
-        by_cases hgrp : ((b1 || (¬ isUni)) && (¬ rep.group)) = true
-        · rw [ite_eq_left hgrp] at hbr; cases Library.ok_inj hbr; exact ⟨rfl, rfl⟩
-        · rw [ite_eq_right hgrp] at hbr
-          obtain ⟨b2, _, hbr⟩ := Library.bind_ok_inv hbr
-          by_cases hown : b2 = true
-          · rw [ite_eq_left hown] at hbr; exact finish hbr
-          · rw [ite_eq_right hown] at hbr
-            by_cases hv6 : h.v6_len > 0#usize
-            · rw [ite_eq_left hv6] at hbr; pop hbr; pop hbr; exact finish hbr
-            · rw [ite_eq_right hv6] at hbr; cases Library.ok_inj hbr; exact ⟨rfl, rfl⟩
-      cases cast with
-      | Unicast => exact hcast true hr
-      | Broadcast => exact hcast false hr
-      | Multicast => exact hcast false hr
-
-private theorem ip_v6_timed_out_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {g : fictionet_layer_ip.reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {at_ : Usize} {now : U64}
-    (ht : fictionet_layer_ip.v6.timed_out mem h g at_ now = ok h') : h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := by
-  unfold fictionet_layer_ip.v6.timed_out at ht
-  obtain ⟨slot, _, ht⟩ := Library.bind_ok_inv ht
-  pop ht
-  obtain ⟨inv, _, ht⟩ := Library.bind_ok_inv ht
-  pop ht
-  obtain ⟨tail, _, ht⟩ := Library.bind_ok_inv ht
-  obtain ⟨o, _, ht⟩ := Library.bind_ok_inv ht
-  cases o with
-  | none => pop ht; exact ip_v6_report_keeps ht
-  | some p =>
-    rcases p with ⟨proto, upper⟩
-    dsimp +zetaHave only at ht
-    let repAct : Result (fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) := do
-      let s ← lift (Array.to_slice slot.zero_quote)
-      fictionet_layer_ip.v6.report mem h now slot.cast
-        (Array.make 3#usize [inv, s, tail])
-        { error := fictionet_proto_ip.icmp.Message.V6TimeExceeded 1#u8, group := false }
-    have hrep : repAct = ok h' → h'.now = h.now ∧ v4SlotOf h' = v4SlotOf h := fun hr => by
-      dsimp only [repAct] at hr; pop hr; exact ip_v6_report_keeps hr
-    by_cases h58 : proto = 58#u8
-    · subst h58
-      have hif : (if upper < tail.len then do
-          let i3 ← tail.index_usize upper
-          if (decide (i3 < 128#u8) || decide (i3 = 137#u8)) = true then ok h
-          else repAct
-        else repAct) = ok h' := ht
-      split at hif
-      · pop hif; split at hif
-        · cases Library.ok_inj hif; exact ⟨rfl, rfl⟩
-        · exact hrep hif
-      · exact hrep hif
-    · have hm : (match (generalizing := false) proto with
-          | UScalar.mk (58#8) =>
-            if upper < tail.len then do
-              let i3 ← tail.index_usize upper
-              if (decide (i3 < 128#u8) || decide (i3 = 137#u8)) = true then ok h
-              else repAct
-            else repAct
-          | _ => repAct) = ok h' := ht
-      split at hm
-      · exact absurd rfl h58
-      · exact hrep hm
 
 /-- `Ip.expire` leaves the clock at most at the later of itself and the time of the call, and the
 IPv4 Redirect and the last IPv4 route as they were. -/
@@ -341,8 +115,14 @@ theorem ip_expire_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
             pop hend; cases Library.ok_inj hend
             split at hh1
             · cases hv : slot.key.version with
-              | V4 => rw [hv] at hh1; obtain ⟨now_, slot4⟩ := ip_v4_timed_out_keeps hh1; exact ⟨by rw [now_]; dsimp only; omega, slot4⟩
-              | V6 => rw [hv] at hh1; obtain ⟨now_, slot4⟩ := ip_v6_timed_out_keeps hh1; exact ⟨by rw [now_]; dsimp only; omega, slot4⟩
+              | V4 =>
+                rw [hv] at hh1
+                obtain ⟨now_, slot4⟩ := timed_out_keeps hh1 (IpLayerMoves.v4_timed_out_owed ..)
+                exact ⟨by rw [now_]; dsimp only; omega, slot4⟩
+              | V6 =>
+                rw [hv] at hh1
+                obtain ⟨now_, slot4⟩ := timed_out_keeps hh1 (IpLayerMoves.v6_timed_out_owed ..)
+                exact ⟨by rw [now_]; dsimp only; omega, slot4⟩
             · cases Library.ok_inj hh1; exact ⟨by dsimp only; omega, rfl⟩
           · cases Library.ok_inj hend; exact ⟨hip, rfl⟩
         obtain ⟨now_, slot4⟩ := ih ip1 _ res hrun hip1.1

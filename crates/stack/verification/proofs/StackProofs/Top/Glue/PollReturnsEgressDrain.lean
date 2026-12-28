@@ -35,9 +35,11 @@ def AtTurn (b : PublicBase p) (Holds : p.D → Prop) (tick : U64) (s : p.State) 
 theorem AtTurn.between {s : p.State} (at_ : AtTurn b Holds tick s) : InEgress b Holds tick s :=
   let ⟨m, stands, _⟩ := at_; ⟨m, stands⟩
 
-theorem InEgress.called {s : p.State} (live : InEgress b Holds tick s) :
-    LinkLayerTop.LinkCalled .DEFAULT False s.ifaceState.stack.link :=
-  let ⟨_, stands⟩ := live; stands.reached.lower.called
+/-- What every call of Link and IP needs. -/
+theorem InEgress.ready {s : p.State} (live : InEgress b Holds tick s) :
+    LinkLayerTop.LinkCalled .DEFAULT False s.ifaceState.stack.link ∧
+      IpReached s.ifaceState.stack.ip s.ifaceState.stack.last_now :=
+  let ⟨_, stands⟩ := live; ⟨stands.reached.lower.called, stands.reached.ip_reached⟩
 
 /-- One step of Link and IP. -/
 theorem InEgress.lower_step (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant) {s : p.State}
@@ -72,7 +74,7 @@ theorem InEgress.drain (sends : DeviceSends p.driver Holds b.frameMost) (now : t
         PublicTurnReady p ⟨{ s.ifaceState with stack }, dev, set⟩ m) := by
   obtain ⟨stack, dev, continues, changed, run, kept⟩ := lower_drain_of_step_progress p.driver now
     (live := fun stack dev => InEgress b Holds tick ⟨{ s.ifaceState with stack }, dev, s.sockets⟩)
-    (fun _ _ live => live.called)
+    (fun _ _ live => live.ready)
     (fun _ _ live => live.lower_step sends now) before (s := s.ifaceState.stack) (dev := s.dev) live
   refine ⟨stack, dev, continues, changed, run, kept, ?_⟩
   rintro rfl set m reached

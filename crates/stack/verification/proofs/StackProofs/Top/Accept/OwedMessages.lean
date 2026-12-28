@@ -1,6 +1,6 @@
 import IpLayer.Top.ReasmKept
 import StackProofs.Top.Accept.OwedDrained
-import StackProofs.Top.Glue.PollNativeIpRingUnique
+import IpLayer.Lemmas.Queue.FramesOwed
 import StackProofs.Top.Glue.PollNetTraceLinkStage
 
 /-! # The messages IP owes when a poll starts to write are the ICMPv4 packets it writes
@@ -41,10 +41,7 @@ theorem owed_messages_written {now : time.Instant} {udpEmpty before changed : Bo
     { link := link.quiet, silent
       ip :=
         { owes := .same owes
-          gathers := fun j here _ phase => by
-            cases version : mid.ifaceState.stack.ip.reasm.slots.val[j].key.version with
-            | V4 => exact (slots j ⟨_, ⟨_, rfl, by simp⟩, by rw [phase]; nofun, version⟩).elim
-            | V6 => rfl
+          gathers := slots
           waits
           clock := inv.nowBelowMax
           payload := by
@@ -56,7 +53,7 @@ theorem owed_messages_written {now : time.Instant} {udpEmpty before changed : Bo
             omega }
       fits := fun f here =>
         have ⟨version, protocol, hop⟩ := icmp f here
-        ⟨version, protocol, hop, mtu ▸ (inv.owedWire f (Owes.unique owes inv.owed ▸ here)).1⟩ }
+        ⟨version, protocol, hop, mtu ▸ (inv.owedWire f (owes.unique inv.owed ▸ here)).1⟩ }
   obtain ⟨entries, calls, order, again, left, ⟨sent, rfl, wrote⟩, refused⟩ := owed_loop run start
   refine ⟨entries, calls, order, again, sent.length, by simp, by simpa using wrote, ?_⟩
   rcases refused with rfl | ⟨f, first, here⟩

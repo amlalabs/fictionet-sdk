@@ -69,7 +69,6 @@ theorem ipInv_setHost (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   case base.last4 => exact hinv.last4
   case base.redirGateway => exact hinv.redirGateway
   case base.last6 => exact hinv.last6
-  case base.icmpSizeMtu => exact hinv.icmpSizeMtu
   case base.paths => exact hinv.paths
   case base.anyIp => exact hinv.anyIp
   case base.expiry6Min => exact hinv.expiry6Min

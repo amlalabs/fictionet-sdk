@@ -18,7 +18,7 @@ namespace FictionetSpec.Ip.Host.Whole
 open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ipv4Arrival
   Ipv6Arrival Icmp4ErrorResponse Icmp6ReportFor Icmp6RejectionReport Icmp4AllowedAction
   Icmp6AllowedAction Icmp4Cause Icmp6Cause Ipv4Encodes Ipv6Encodes Ipv6Error ipv4Meaning
-  icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationUnique Ipv6Split
+  icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationCounted Ipv6Split
   Ipv6Fragmentation Ipv6Parts natBytes)
 
 /-- The facts of a `frag4` step (RFC 791 3.2, RFC 1122 3.3.2), by name. -/
@@ -178,7 +178,7 @@ structure StepCompleteReasmIcmp4Facts (cfg : HostConfig) (ch : Choices) (q : Sta
   recv_icmp : RecvIcmp4 cfg full link out ch.timestampOption
   paths : HostPaths
   owed' : List StackBoundary.Frame
-  answer : Answer4 cfg ch now q.paths full link act owe paths
+  answer : Answer4 cfg ch now q.paths q.pmtu4 (emtu4Of cfg q.reassembly_data4 - 20) full link act owe paths
   rerouted : Rerouted cfg paths q.owed owed'
   state_eq : q' = { q with paths := paths, owed := owed' ++ owe,
                            pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg now full link,
@@ -234,7 +234,7 @@ theorem StepCompleteReasmIcmp4Facts.step {cfg : HostConfig} {ch : Choices} {q : 
 structure Reasm4IcmpQueueFull (cfg : HostConfig) (q : State) (r : Reassembly) (length : Nat) (zero : Zero) where
   body : List UInt8
   code : Nat
-  queue_full : q.ring ≤ q.owed.length
+  queue_full : q.ring ≤ q.messages
   fits : FitsReassembly4 cfg q.reassembly_data4 zero.header.length length
   reassembles : Reassembles r.fragments length body
   ecn : ReassemblyEcn r.fragments code
@@ -323,7 +323,7 @@ structure StepExpireReasm4Facts (cfg : HostConfig) (q : State) (now : Nat) (k : 
   key_v4 : (∃ s d p i, k = .v4 s d p i)
   timed_out : r.deadline ≤ now
   unfinished : (¬ ∃ n z, Finished r n z)
-  reply : ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.owed.length ∨
+  reply : ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.messages ∨
               ∃ z, r.zero = some z ∧
                 expireReasm4QuoteSilent cfg q.paths z)) ∨
            (owe ≠ [] ∧ ∃ z full out x, r.zero = some z ∧ r.abandoned = false ∧ ¬ zeroNoErrorAbout4 z ∧

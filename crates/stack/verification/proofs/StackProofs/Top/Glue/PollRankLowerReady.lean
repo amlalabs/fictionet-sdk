@@ -20,7 +20,8 @@ variable {R MB : Usize} {D : Type}
 
 /-- IP's part, when neither layer offers a frame. -/
 private theorem prepare_lower_ip_quiet {s mid : Stack R MB} (run : tx.Stack.prepare_lower_ip s = ok (none, mid))
-    (owes : IpEffect.ipReady mid.ip mid.last_now = true) : ipLeft mid < ipLeft s := by
+    (reached : IpReached s.ip s.last_now)
+        (owes : IpEffect.ipReady mid.ip mid.last_now = true) : ipLeft mid < ipLeft s := by
   unfold tx.Stack.prepare_lower_ip at run
   obtain ⟨⟨o, s1⟩, prepares, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
@@ -80,7 +81,8 @@ private theorem prepare_lower_ip_quiet {s mid : Stack R MB} (run : tx.Stack.prep
         cases Library.ok_inj run
         unfold ipLeft
         rw [ip2, ipIs]
-        exact ip_unsent_after_prepare_burst_lt asked dropped
+        obtain ⟨⟨_, _, _, at_⟩, clock⟩ := reached
+        exact at_.unsent_burst clock asked dropped
 
 /-- IP is not asked only when it owes no message. -/
 private theorem not_asked_owes_nothing {s mid : Stack R MB} (no : tx.Stack.needs_ip_drain s = ok false)
@@ -96,7 +98,8 @@ private theorem not_asked_owes_nothing {s mid : Stack R MB} (no : tx.Stack.needs
   exact (Nat.or_eq_zero_iff.mp (Nat.or_eq_zero_iff.mp bits).1).1
 
 private theorem prepare_lower_quiet {s mid : Stack R MB} (run : tx.Stack.prepare_lower s = ok (none, mid))
-    (owes : IpEffect.ipReady mid.ip mid.last_now = true) : ipLeft mid < ipLeft s := by
+    (reached : IpReached s.ip s.last_now)
+        (owes : IpEffect.ipReady mid.ip mid.last_now = true) : ipLeft mid < ipLeft s := by
   unfold tx.Stack.prepare_lower at run
   obtain ⟨links, _, run⟩ := Library.bind_ok_inv run
   cases links with
@@ -105,7 +108,7 @@ private theorem prepare_lower_quiet {s mid : Stack R MB} (run : tx.Stack.prepare
     unfold tx.Stack.prepare_lower_link at run
     obtain ⟨⟨o, s1⟩, drains, run⟩ := Library.bind_ok_inv run
     simp only [Std.uncurry_apply_pair] at run
-    obtain ⟨_, ip1, _⟩ := prepare_link_spec drains
+    obtain ⟨clock1, ip1, _⟩ := prepare_link_spec drains
     cases o with
     | some _ => cases Library.ok_inj run
     | none =>
@@ -113,7 +116,7 @@ private theorem prepare_lower_quiet {s mid : Stack R MB} (run : tx.Stack.prepare
       cases asks with
       | true =>
         rw [ite_eq_left rfl] at run
-        have less := prepare_lower_ip_quiet run owes
+        have less := prepare_lower_ip_quiet run (by rw [ip1, clock1]; exact reached) owes
         unfold ipLeft at less ⊢
         rwa [ip1] at less
       | false =>
@@ -128,17 +131,21 @@ private theorem prepare_lower_quiet {s mid : Stack R MB} (run : tx.Stack.prepare
     cases asks with
     | true =>
       rw [ite_eq_left rfl] at run
-      have less := prepare_lower_ip_quiet run owes
-      exact less
+      exact prepare_lower_ip_quiet (s := { s with link }) run reached owes
     | false =>
       rw [ite_eq_right Bool.false_ne_true] at run
       obtain ⟨host, clock, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       exact absurd owes (by rw [not_asked_owes_nothing asked (IpEffect.path_mtu_clock_keeps_icmp clock)]; exact Bool.false_ne_true)
 
-/-- **A drain that ends with a message IP can send now has dropped another.** -/
-theorem lower_drain_owes_burst_lt {driver : device.Device D} {now : time.Instant} {s out : Stack R MB} {dev outDev : D}
-    {before changed : Bool} (called : LinkCalled .DEFAULT False s.link)
+/-- **A drain that ends with a message IP can send now has dropped another.** `live` holds of every state between two
+steps. -/
+theorem lower_drain_owes_burst_lt {live : Stack R MB → D → Prop} {driver : device.Device D} {now : time.Instant}
+    {s out : Stack R MB} {dev outDev : D}
+    {before changed : Bool} (ready : ∀ s dev, live s dev → LinkCalled .DEFAULT False s.link ∧ IpReached s.ip s.last_now)
+    (keeps : ∀ {s dev went next nextDev},
+        iface.egress.InterfaceOf.lower_step driver s now dev = ok (went, next, nextDev) →
+      live s dev → live next nextDev) (start : live s dev)
     (drain : LowerDrain driver now s dev before out outDev true changed) (owes : IpEffect.ipReady out.ip out.last_now = true) :
     ipLeft out < ipLeft s := by
   generalize ends : true = continues at drain
@@ -148,7 +155,7 @@ theorem lower_drain_owes_burst_lt {driver : device.Device D} {now : time.Instant
     obtain ⟨⟨plan, mid⟩, prepares, step⟩ := Library.bind_ok_inv step
     simp only [Std.uncurry_apply_pair] at step
     cases plan with
-    | none => cases Library.ok_inj step; exact prepare_lower_quiet prepares owes
+    | none => cases Library.ok_inj step; exact prepare_lower_quiet prepares (ready _ _ start).2 owes
     | some plan =>
       change iface.egress.InterfaceOf.lower_send driver mid now _ plan = _ at step
       unfold iface.egress.InterfaceOf.lower_send at step
@@ -164,7 +171,7 @@ theorem lower_drain_owes_burst_lt {driver : device.Device D} {now : time.Instant
   | retry step => exact (lower_step_not_retry driver now _ _ _ _ step).elim
   | blocked _ => cases ends
   | sent step _ ih =>
-    exact (ih (lower_step_keeps_link linkCalled_keeps.toLinkDrains step called) owes ends).trans_le
-      (lower_step_sent_rank_lt driver now called step).2
+    obtain ⟨called, reached⟩ := ready _ _ start
+    exact (ih (keeps step start) owes ends).trans_le (lower_step_sent_rank_lt driver now called reached step).2
 
 end StackGlue.Poll

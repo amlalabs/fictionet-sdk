@@ -47,7 +47,7 @@ structure ErrorLeaves (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   room : host.icmp.len.val < host.icmp.count.val
 
 /-- What `v4.report` of `error` does: nothing to the host unless the error can leave; then it
-holds the error back when one more is over the rate, and else counts it and sends it, its quote cut to the MTU. -/
+holds the error back when one more is over the rate, and else counts it and sends it, its quote cut to the path. -/
 inductive ReportAnswer (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (h : fictionet_proto_ip.ipv4.Header)
@@ -59,11 +59,12 @@ inductive ReportAnswer (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (counted : ∀ past, ErrorsCounted host.limit4 now.val past → ErrorsCounted limit now.val past ∧
         ¬ Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))) :
       ReportAnswer mem host now cast h d error (ok { host with limit4 := limit })
-  | sent {limit : icmp.Limit} {whole cut : Slice U8} (leaves : ErrorLeaves mem host cast h d)
+  | sent {limit : icmp.Limit} {whole cut : Slice U8} {most : U32} (leaves : ErrorLeaves mem host cast h d)
       (bounded : limit.tokens.val ≤ 10)
       (counted : ∀ past, ErrorsCounted host.limit4 now.val past → ErrorsCounted limit now.val (past ++ [now.val]))
       (cutSent : QuoteSent host.config.mtu.val whole cut) (quoted : Quotes host.config.mtu.val (wire d.val) whole)
-      (fits : 28 + cut.length ≤ host.config.mtu.val) :
+      (path : Host.payload_max4 mem { host with limit4 := limit } h.source = ok most)
+      (fits : 8 + cut.length ≤ most.val) (within : 20 + most.val ≤ host.config.mtu.val) :
       ReportAnswer mem host now cast h d error
         (v4.send mem { host with limit4 := limit } (h.destination, h.source) error cut)
 
@@ -176,12 +177,12 @@ theorem v4_report_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
         let after := counted_take limited before
         ⟨⟨(after.allowed_false rfl).1, after.last_tick.le⟩, (after.allowed_false rfl).2⟩
     | true =>
-      obtain ⟨whole, cut, run, cutSent, quoted, fits⟩ :=
+      obtain ⟨whole, cut, run, cutSent, quoted, _, path, fits, within⟩ :=
         cut_to_fit_quotes (host := { host with limit4 := limit }) path room d
       rw [ite_eq_left rfl, run, bind_ok]
       exact .sent leaves left (fun _ before =>
         let after := counted_take limited before
-        ⟨(after.allowed_true rfl).1, after.last_tick.le⟩) cutSent quoted fits
+        ⟨(after.allowed_true rfl).1, after.last_tick.le⟩) cutSent quoted path fits within
 
 /-- The code of the Destination Unreachable about a refusal (RFC 792). -/
 abbrev unreachableCode : Refused → U8

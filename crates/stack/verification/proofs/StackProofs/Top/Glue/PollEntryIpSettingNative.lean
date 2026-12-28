@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpSettingEvents
 import StackProofs.Top.Glue.PollEntryIpCommitNative
 import StackProofs.Top.Glue.PollNativeIpAdmissionSetAnyIp
-import StackProofs.Top.Glue.PollNativeMulticastOwedReadback
 import StackProofs.Top.Glue.PollPublicMulticastApplicationCall
 
 /-! `Stack::set_any_ip` and the four group calls do what their RFC events say, with `any_ip`
@@ -153,7 +152,7 @@ theorem groupCallOf_born {call : MulticastCall} {before out : Stack R MB} {answe
     (addrs4 : liveAddrs4 before.ip = st.addrs4)
     (ring : st.q.ring = before.ip.host.icmp.count.val) :
     (groupCallOf call before out answer).born = (groupCallOf call before out answer).bornIn st := by
-  have length : st.q.owed.length = before.ip.host.icmp.len.val := ready.owes.frames_len
+  have length : st.q.messages = before.ip.host.icmp.len.val := ready.owes.messages
   simp only [groupCallOf, IpGroupCall.bornIn, length, ring, ← addrs4, MulticastCall.frameFrom_live]
 
 /-- A native group call is its event: the answer and tables are those it allows, and the
@@ -172,7 +171,7 @@ theorem stack_group_call_native {call : MulticastCall} {before out : Stack R MB}
     MulticastReady out.ip ((groupCallOf call before out answer).state st).q.owed := by
   obtain ⟨answer', out', after, ran, receipt, next⟩ := multicast_call_spec ready call
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective (run.symm.trans ran))
-  have length : st.q.owed.length = before.ip.host.icmp.len.val := ready.owes.frames_len
+  have length : st.q.messages = before.ip.host.icmp.len.val := ready.owes.messages
   have inRing : before.ip.host.icmp.len.val ≤ before.ip.host.icmp.count.val := ready.owes.len_le
   have tables : ∀ {yes : Bool}, call.Groups before.ip out.ip yes →
       call.Tables before.ip.host.config.mtu st.groups4 st.groups6 yes (liveGroups4 out.ip) (liveGroups6 out.ip) := by
@@ -181,7 +180,7 @@ theorem stack_group_call_native {call : MulticastCall} {before out : Stack R MB}
     cases call <;> obtain ⟨table, same, len⟩ := changed <;>
       refine ⟨table, ?_⟩ <;> simp only [liveGroups4, liveGroups6, same, len]
   have state : ∀ {frames}, after = frames → frames = st.q.owed ++
-      (if answer = true ∧ st.q.owed.length < st.q.ring
+      (if answer = true ∧ st.q.messages < st.q.ring
         then [call.frameFrom st.addrs4 (liveAddrs6 before.ip)] else []) →
       MulticastReady out.ip ((groupCallOf call before out answer).state st).q.owed := by
     intro frames same eq
@@ -192,11 +191,11 @@ theorem stack_group_call_native {call : MulticastCall} {before out : Stack R MB}
   | refused groups => exact ⟨tables groups, rfl, rfl, rfl, state rfl (by simp)⟩
   | ringFull _ groups kept full same =>
     refine ⟨tables groups, kept, by rw [same], by rw [same], state rfl ?_⟩
-    have : ¬ st.q.owed.length < st.q.ring := by rw [length, ring, full]; omega
+    have : ¬ st.q.messages < st.q.ring := by rw [length, ring, full]; omega
     simp [this]
-  | queued _ groups kept appended =>
-    refine ⟨tables groups, kept, appended.count_eq, appended.size_eq, state rfl ?_⟩
-    have : st.q.owed.length < st.q.ring := by rw [length, ring]; exact appended.room
+  | queued _ groups kept room count_eq size_eq =>
+    refine ⟨tables groups, kept, count_eq, size_eq, state rfl ?_⟩
+    have : st.q.messages < st.q.ring := by rwa [length, ring]
     rw [← addrs4, MulticastCall.frameFrom_live]
     simp [this]
 

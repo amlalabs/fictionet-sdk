@@ -1,5 +1,6 @@
 import IpLayer.Top.Join.RoomMade
 import IpLayer.Lemmas.Age
+import IpLayer.Lemmas.Queue.FramesOwed
 
 /-! # Room for the Echo Reply to a reassembled request
 
@@ -25,7 +26,8 @@ structure EchoRoom
     (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (drops rest : List StackBoundary.Frame) : Prop where
   run : (if s.host.icmp.len >= s.host.icmp.count then Host.settle_owed mem s.host now else ok s.host) =
     ok { s.host with icmp := ring }
-  stale : RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops rest (q.ring ≤ rest.length)
+  stale : RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops rest
+    (q.ring ≤ ({ q with owed := rest } : Whole.State).messages)
   count : ring.count = s.host.icmp.count
   inv : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with icmp := ring } } { q with owed := rest }
 
@@ -37,7 +39,7 @@ theorem echo_room_spec
     (inv : IpInv mem c e4 e6 g4 g6 s q) (clock : now.val = s.host.now.val) :
     ∃ ring drops rest, EchoRoom mem c e4 e6 g4 g6 s q now ring drops rest := by
   by_cases full : s.host.icmp.len >= s.host.icmp.count
-  · obtain ⟨settled⟩ := settle_owed_drops_spec mem c e4 e6 g4 g6 s q now now.val inv
+  · obtain ⟨settled⟩ := settle_owed_drops_spec mem inv.memLaws c e4 e6 g4 g6 s q now now.val inv
     have kept : settled.clock = s.host.now := by
       by_cases none_ : settled.drops = []
       · exact settled.none_dropped none_
@@ -45,7 +47,7 @@ theorem echo_room_spec
         have below := inv.nowBelowMax
         rw [settled.now_eq none_, clock]
         omega
-    have held := inv.owed.frames_len
+    have held := inv.messages
     have size := inv.ringFrozen
     -- The same call read from the state whose estimates are aged to `now` says where the drops stop.
     obtain ⟨_, qa, aged⟩ := IpLayerAge.ip_age inv now.val (clock ▸ inv.agedLe) (Nat.le_of_eq clock)
@@ -53,18 +55,12 @@ theorem echo_room_spec
     obtain ⟨p4, pp, hp4, hpp⟩ : ∃ p4 pp, qa.pmtu4 = p4 ∧ qa.paths.paths = pp := ⟨_, _, rfl, rfl⟩
     rw [hp4, hpp] at shape
     subst shape
-    obtain ⟨at_now⟩ := settle_owed_spec mem c e4 e6 g4 g6 s _ now now.val aged.inv
+    obtain ⟨at_now⟩ := settle_owed_spec mem inv.memLaws c e4 e6 g4 g6 s _ now now.val aged.inv
       (fun _ => by show now.val = max now.val s.host.now.val; omega)
     have ring_eq : at_now.ring = settled.ring :=
       congrArg Host.icmp (Library.ok_inj (at_now.run.symm.trans settled.run))
-    have left_eq : at_now.state.owed = settled.state.owed := by
-      have both : at_now.drops ++ at_now.state.owed = settled.drops ++ settled.state.owed :=
-        at_now.settled.owedEq.symm.trans settled.settled.owedEq
-      refine (List.append_inj' both ?_).2
-      have one := at_now.inv.owed.frames_len
-      have two := settled.inv.owed.frames_len
-      dsimp only at one two
-      rw [one, two, ring_eq]
+    have left_eq : at_now.state.owed = settled.state.owed :=
+      Owes.unique (ring_eq ▸ at_now.inv.owed) settled.inv.owed
     have counts := IpLayerAge.related_later inv.pmtu aged.inv.pmtu (clock ▸ inv.agedLe)
     rw [inv.cfgEq] at counts
     have paths_eq : ({ q.paths with paths := pp } : HostPaths) =
@@ -85,11 +81,7 @@ theorem echo_room_spec
     exact after
   · exact ⟨s.host.icmp, [], q.owed,
       { run := by rw [ite_eq_right full]
-        stale := .nil fun still => full (by
-          have held := inv.owed.frames_len
-          have size := inv.ringFrozen
-          show s.host.icmp.count.val ≤ s.host.icmp.len.val
-          omega)
+        stale := .nil fun still => full (inv.ringFrozen.symm.trans_le (still.trans inv.messages.le))
         count := rfl
         inv := inv }⟩
 

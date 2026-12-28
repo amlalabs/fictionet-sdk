@@ -107,14 +107,4 @@ theorem ip_age
     rw [IpLayerPmtu.estimates4_keep, cache4]
     exact (IpLayerPmtu.ipv4CacheAtN_age after _ _ _).symm
 
-/-- An `age` event reads and changes only the learned estimates: it steps the same way whatever
-reassembly is held. -/
-theorem age_step_held {hc : HostConfig} {ch : Choices} {q q' : Whole.State} {ev : Whole.Ev} {t : Nat}
-    (isAge : ∃ keep4 keep6, ev = .age t keep4 keep6) (held : Option Key)
-    (step : Whole.Step hc ch q ev q') :
-    Whole.Step hc ch { q with held := held } ev { q' with held := held } := by
-  obtain ⟨keep4, keep6, rfl⟩ := isAge
-  obtain ⟨dropped4, dropped, after⟩ := step
-  exact ⟨dropped4, dropped, by rw [after]⟩
-
 end IpLayerAge

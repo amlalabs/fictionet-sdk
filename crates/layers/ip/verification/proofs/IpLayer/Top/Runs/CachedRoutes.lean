@@ -46,7 +46,7 @@ theorem SameRouting.refl (st : HostPaths) : SameRouting st st := ⟨rfl, rfl⟩
 
 /-- An answer that follows a Redirect does as `RedirectKept4` says of the path that the Redirect quotes. -/
 theorem answer4_redirect {p : List UInt8} {link : StackBoundary.LinkCast} {destination gateway : BitVec 32} {network : Bool}
-    {owe : List StackBoundary.Frame} (answer : Answer4 cfg ch now st p link (.updateRoute destination gateway network) owe st') :
+    {owe : List StackBoundary.Frame} {cache : Pmtu4Cache} {longest : Nat} (answer : Answer4 cfg ch now st cache longest p link (.updateRoute destination gateway network) owe st') :
     ∃ d code named quoted, ipv4Meaning p false ch.timestampOption = some d ∧
       icmp4Meaning d.payload = some (.redirect code named quoted) ∧
       RedirectKept4 cfg ch st (source4 p) ⟨false, source4 quoted, natBytes 4 destination.toNat, v4Tos quoted⟩
@@ -55,7 +55,7 @@ theorem answer4_redirect {p : List UInt8} {link : StackBoundary.LinkCast} {desti
   · obtain ⟨d, datagram, right, wrong⟩ := answer.1 takes
     by_cases error : ∃ e, Icmp4HasError d.payload e
     · cases (wrong error).1
-    · obtain ⟨x, _, meaning, -, _, _, _, _, _, allowed, -, kept⟩ := right (not_exists.mp error)
+    · obtain ⟨x, _, meaning, -, _, _, _, _, allowed, -, kept⟩ := right (not_exists.mp error)
       have action := allowed.2.2.2
       cases x with
       | redirect => exact ⟨d, _, _, _, datagram, meaning, kept⟩
@@ -64,12 +64,12 @@ theorem answer4_redirect {p : List UInt8} {link : StackBoundary.LinkCast} {desti
 
 /-- Every other answer leaves the routes. -/
 theorem answer4_routing {p : List UInt8} {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe : List StackBoundary.Frame}
-    (answer : Answer4 cfg ch now st p link act owe st') (stays : ∀ d g n, act ≠ .updateRoute d g n) : SameRouting st st' := by
+    {cache : Pmtu4Cache} {longest : Nat} (answer : Answer4 cfg ch now st cache longest p link act owe st') (stays : ∀ d g n, act ≠ .updateRoute d g n) : SameRouting st st' := by
   by_cases takes : IcmpAccepted4 cfg p link ch.timestampOption
   · obtain ⟨d, -, right, wrong⟩ := answer.1 takes
     by_cases error : ∃ e, Icmp4HasError d.payload e
     · exact (wrong error).2.2 ▸ .refl st
-    · obtain ⟨_, _, -, -, _, _, _, _, _, -, is⟩ := right (not_exists.mp error)
+    · obtain ⟨_, _, -, -, _, _, _, _, -, is⟩ := right (not_exists.mp error)
       split at is
       · exact is.2 ▸ .refl st
       · exact absurd rfl (stays _ _ _)
@@ -82,7 +82,8 @@ theorem answer4_routing {p : List UInt8} {link : StackBoundary.LinkCast} {act : 
 /-- An answer that changes the cached routes answers a Redirect. -/
 theorem answer4_routes {p : List UInt8} {link : StackBoundary.LinkCast} {act : Icmp4Action}
     {owe : List StackBoundary.Frame} (control : v4Protocol p = 1)
-    (answer : Answer4 cfg ch now st p link act owe st') : IsRedirect4 p ∨ st'.routes = st.routes := by
+    {cache : Pmtu4Cache} {longest : Nat} (answer : Answer4 cfg ch now st cache longest p link act owe st') :
+        IsRedirect4 p ∨ st'.routes = st.routes := by
   by_cases follows : ∃ d g n, act = .updateRoute d g n
   · obtain ⟨_, _, _, rfl⟩ := follows
     obtain ⟨d, _, _, _, datagram, meaning, -⟩ := answer4_redirect answer
@@ -106,7 +107,7 @@ theorem cachedTooBig6_routes {slots : Nat} {k : PathKey} {reported : Nat} {sent 
 private theorem answer6_routing {sent6 : List (List UInt8 × List UInt8)}
     {frag frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)}
     {p : List UInt8} {position : Nat} {act : Icmp6Action} {owe : List StackBoundary.Frame} {had : Bool}
-    {slots : Nat} (is : Answer6 cfg ch now st sent6 frag p position act owe frag' st' had slots) : SameRouting st st' := by
+    {slots : Nat} {room : Nat} (is : Answer6 cfg ch now st sent6 frag room p position act owe frag' st' had slots) : SameRouting st st' := by
   by_cases wrong : ∃ e, Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p))
       (slice p position (limit6 p - position)) e
   · exact (is.2 wrong).2.2.2 ▸ .refl st
@@ -117,7 +118,7 @@ private theorem answer6_routing {sent6 : List (List UInt8 × List UInt8)}
 theorem answer6_routes {sent6 : List (List UInt8 × List UInt8)}
     {frag frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)}
     {p : List UInt8} {position : Nat} {act : Icmp6Action} {owe : List StackBoundary.Frame} {had : Bool}
-    {slots : Nat} (is : Answer6 cfg ch now st sent6 frag p position act owe frag' st' had slots) :
+    {slots : Nat} {room : Nat} (is : Answer6 cfg ch now st sent6 frag room p position act owe frag' st' had slots) :
     st'.routes = st.routes := (answer6_routing is).routes
 
 /-- The host event may change the cached routes, or the routers that count as failed. -/

@@ -122,10 +122,6 @@ theorem ip_build_spec
   have hmsg_half : limits.messages.val + limits.messages.val ≤ Usize.max := by
     have : limits.messages.val ≤ w.halfUsize.val := checks.messagesBound
     rw [hhalfU, hhalfUv, hmaxU, h2usize] at this; omega
-  have hmb_lo : config.mtu.val ≤ limits.message_bytes.val := checks.msgBytesLo
-  have hmb_hi : limits.message_bytes.val ≤ 65535 := by
-    have : limits.message_bytes.val ≤ LENGTH_MAX.val := checks.msgBytesHi
-    rw [IpEffect.LENGTH_MAX_eq] at this; exact this
   have hslots_pos : 0 < limits.slots.val := by
     have : limits.slots.val ≠ 0 :=
       fun e => checks.slotsPos (UScalar.eq_of_val_eq (by rw [e]; rfl))
@@ -141,7 +137,7 @@ theorem ip_build_spec
   obtain ⟨lw, lay⟩ := (IpEffect.layout_effect limits layout).mp checks.layoutCall
   have hneed_sl : layout.slots = limits.slots := lay.slotsEq
   have hneed_msg : layout.messages = limits.messages := lay.messagesEq
-  have hneed_mbytes : layout.message_bytes = limits.message_bytes := lay.messageBytesEq
+  have hneed_mbytes := lay.message_bytes_val
   have hneed_dm_le : layout.data_max.val ≤ 65472 := lay.data_max_le
   have hneed_dm_mod : layout.data_max.val % 8 = 0 := lay.data_max_aligned
   -- The addresses are valid
@@ -181,23 +177,24 @@ theorem ip_build_spec
   have hqfill := rI.queueFill
   rw [hqs, hfillMs, Result.ok.injEq] at hqfill
   have howes0 : Owes mem owed [] :=
-    { count_pos := by rw [rI.countEq, hneed_msg]; exact hmsg_pos
+    ⟨[], {
+      count_pos := by rw [rI.countEq, hneed_msg]; exact hmsg_pos
       start_lt := by rw [rI.startEq, rI.countEq, hneed_msg]; exact hmsg_pos
       len_le := by rw [rI.lenEq]; simp
       arena_bound := by
-        rw [rI.countEq, rI.sizeEq, hneed_msg, hneed_mbytes]; scalar_tac
+        rw [rI.countEq, rI.sizeEq, hneed_msg]; scalar_tac
       size_le := by
         rw [rI.sizeEq, hneed_mbytes]
-        have h32 : 65535 ≤ U32.max := by simp [U32.max, U32.numBits]
-        exact Nat.le_trans hmb_hi h32
-      frames_len := by rw [rI.lenEq]; rfl
+        scalar_tac
+      held_len := by rw [rI.lenEq]; rfl
+      sound := by simp
       slices := ⟨sms1, mb,
         { queue_ref := by rw [rI.queueEq, hqb, ← hqfill]; exact hbackMs sms1 hsms1_len
           bytes_ref := by rw [rI.bytesEq]; exact refMb
           message_room := by rw [rI.countEq, hsms1_len]; exact hsms_len
           byte_room := by
-            rw [rI.countEq, rI.sizeEq, hneed_msg, hneed_mbytes]; exact hsmb_len
-          slots := fun _ hi => by simp at hi }⟩ }
+            rw [rI.countEq, rI.sizeEq, hneed_msg]; exact hsmb_len
+          slots := fun _ hi => by simp at hi }⟩ }, rfl⟩
   -- The host starts with no address, route or group
   obtain ⟨wH, rH⟩ := (IpEffect.host_new_effect mem config arenas.addresses4 arenas.addresses6
     arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6) hostState).mp hostNew
@@ -417,6 +414,9 @@ theorem ip_build_spec
       Std.Array.repeat 64#usize 0#u64, 0#u64⟩ := by
     rw [post3.ident4_eq, post2.ident4_eq, post1.ident4_eq, post0.ident4_eq, hostEq, rH.outEq]
     rfl
+  have ids6 : ip4.host.ident6 = ⟨EndpointsProofs.foldKey config.ipv4_id_key, 0#u32⟩ := by
+    rw [post3.ident6_eq, post2.ident6_eq, post1.ident6_eq, post0.ident6_eq, hostEq, rH.outEq]
+    rfl
   refine ⟨g4', g6',
     { host_eq := hcfg_eq_host, inv := ?_, v6_inv := (fun _ _ h => by cases h), now_zero := hnow_eq,
       want_max := hww_eq,
@@ -466,12 +466,12 @@ theorem ip_build_spec
       icmpCountHalf := by
         show ip4.host.icmp.count.val + ip4.host.icmp.count.val ≤ Usize.max
         rw [hicmp_eq, rI.countEq, hneed_msg]; exact hmsg_half
-      icmpSizeMtu := by
-        show config.mtu.val ≤ ip4.host.icmp.size.val
-        rw [hicmp_eq, rI.sizeEq, hneed_mbytes]; exact hmb_lo
+      icmpSizeData := by
+        show ip4.host.icmp.size.val = ip4.reasm.data_max.val + 40
+        rw [hicmp_eq, rI.sizeEq, hneed_mbytes, hr4_eq, hnew0.data_max_eq]
       icmpSizeMax := by
         show ip4.host.icmp.size.val ≤ 65535
-        rw [hicmp_eq, rI.sizeEq, hneed_mbytes]; exact hmb_hi
+        rw [hicmp_eq, rI.sizeEq, hneed_mbytes]; omega
       owedOk := fun _ h => nomatch h
       limit := by show LimitInv ip4.host.limit []; rw [hlim_eq]; exact hlimInv0
       limit4 := by show ip4.host.limit4.tokens.val ≤ 10; rw [hlim4_eq]; decide
@@ -482,6 +482,7 @@ theorem ip_build_spec
           (by rw [hr4_eq, hnew0.count_eq, hneed_sl]; exact hslots_pos)
           (by rw [hicmp_eq, rI.countEq, hneed_msg]; exact hmsg_pos)).1
       ident4Key := by rw [ids]
+      counts6 := ids6 ▸ .none _
       heldNone := rfl
       holdNone := by
         show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hnew0.holding_eq, hnew0.count_eq]

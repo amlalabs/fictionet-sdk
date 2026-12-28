@@ -29,7 +29,7 @@ open scoped Classical
 and `quotedProtocol = some pr` including `pr = 1`). -/
 theorem answer4_of_error_kind
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
-    (t : Nat) (st : HostPaths) (w : List UInt8) (link : StackBoundary.LinkCast)
+    (t : Nat) (st : HostPaths) {cache : Pmtu4Cache} {longest : Nat} (w : List UInt8) (link : StackBoundary.LinkCast)
     (d_m : Ipv4Datagram) (hdm : ipv4Meaning w = some d_m) (hdm_pay : d_m.payload = payload4 w)
     (spec_c : Option (List UInt8)) (hspec_c : SpecDest (hostOf c e4 e6 g4 g6) false (destination4 w) spec_c)
     (hown_c : (∃ a, (hostAddresses (hostOf c e4 e6 g4 g6)).ownAddress a) →
@@ -40,7 +40,7 @@ theorem answer4_of_error_kind
       addr4 (spec_c.getD []) = d_m.header.dst)
     (h8 : 8 ≤ (payload4 w).length)
     (htk : byteAt (payload4 w) 0 = 3 ∨ byteAt (payload4 w) 0 = 11 ∨ byteAt (payload4 w) 0 = 12) :
-    ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t st w link act [] st := by
+    ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t st cache longest w link act [] st := by
   by_cases hia : IcmpAccepted4 (hostOf c e4 e6 g4 g6) w link
   · by_cases herr : ∃ e, Icmp4HasError d_m.payload e
     · exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun hne => False.elim (let ⟨e, he⟩ := herr; hne e he),
@@ -55,36 +55,24 @@ theorem answer4_of_error_kind
             rw [hdm_pay]; unfold icmp4Meaning icmp4MinLength icmpType
             simp [q0, h3, show ¬ (payload4 w).length < 8 by omega]
           refine ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-            Answer4ResponseFields.spec (now := t) {
-                x := _, dest_spec := spec_c, meaning := hmn,
-                spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-                received_clock := 0, transmitted_clock := 0,
-                allowed := ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩,
-                outcome := ⟨rfl, rfl⟩ },
+            ⟨_, spec_c, hmn, hspec_c, none, none, 0, 0,
+              ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩, rfl, rfl⟩,
             fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
         · have hmn : icmp4Meaning d_m.payload = some (.timeExceeded
               (BitVec.ofNat 8 (icmpCode (payload4 w))) q0) := by
             rw [hdm_pay]; unfold icmp4Meaning icmp4MinLength icmpType
             simp [q0, h11, show ¬ (payload4 w).length < 8 by omega]
           refine ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-            Answer4ResponseFields.spec (now := t) {
-                x := _, dest_spec := spec_c, meaning := hmn,
-                spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-                received_clock := 0, transmitted_clock := 0,
-                allowed := ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩,
-                outcome := ⟨rfl, rfl⟩ },
+            ⟨_, spec_c, hmn, hspec_c, none, none, 0, 0,
+              ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩, rfl, rfl⟩,
             fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
         · have hmn : icmp4Meaning d_m.payload = some (.parameterProblem
               (BitVec.ofNat 8 (icmpCode (payload4 w))) (BitVec.ofNat 8 (byteAt (payload4 w) 4)) q0) := by
             rw [hdm_pay]; unfold icmp4Meaning icmp4MinLength icmpType
             simp [q0, h12, show ¬ (payload4 w).length < 8 by omega]
           refine ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-            Answer4ResponseFields.spec (now := t) {
-                x := _, dest_spec := spec_c, meaning := hmn,
-                spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-                received_clock := 0, transmitted_clock := 0,
-                allowed := ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩,
-                outcome := ⟨rfl, rfl⟩ },
+            ⟨_, spec_c, hmn, hspec_c, none, none, 0, 0,
+              ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩, rfl, rfl⟩,
             fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
       | some pr =>
         rcases htk with h3 | h11 | h12
@@ -96,12 +84,8 @@ theorem answer4_of_error_kind
           refine ⟨.toTransport pr (.destinationUnreachable (BitVec.ofNat 8 (icmpCode (payload4 w)))
               (if icmpCode (payload4 w) = 4 then some (BitVec.ofNat 16 (be16 (payload4 w) 6)) else none) q0),
             ⟨fun _ => ⟨d_m, hdm, fun _ =>
-              Answer4ResponseFields.spec (now := t) {
-                  x := _, dest_spec := spec_c, meaning := hmn,
-                  spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-                  received_clock := 0, transmitted_clock := 0,
-                  allowed := ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩,
-                  outcome := ⟨rfl, ?_⟩ },
+              ⟨_, spec_c, hmn, hspec_c, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩, rfl, ?_⟩,
               fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
           split_ifs <;> simp [TooBigReceived4, hostOf, RfcFormIpReading.ipHostOf]
         · have hmn : icmp4Meaning d_m.payload = some (.timeExceeded
@@ -110,12 +94,8 @@ theorem answer4_of_error_kind
             simp [q0, h11, show ¬ (payload4 w).length < 8 by omega]
           refine ⟨.toTransport pr (.timeExceeded (BitVec.ofNat 8 (icmpCode (payload4 w))) q0),
             ⟨fun _ => ⟨d_m, hdm, fun _ =>
-              Answer4ResponseFields.spec (now := t) {
-                  x := _, dest_spec := spec_c, meaning := hmn,
-                  spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-                  received_clock := 0, transmitted_clock := 0,
-                  allowed := ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩,
-                  outcome := ⟨rfl, rfl⟩ },
+              ⟨_, spec_c, hmn, hspec_c, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩, rfl, rfl⟩,
               fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
         · have hmn : icmp4Meaning d_m.payload = some (.parameterProblem
               (BitVec.ofNat 8 (icmpCode (payload4 w))) (BitVec.ofNat 8 (byteAt (payload4 w) 4)) q0) := by
@@ -124,12 +104,8 @@ theorem answer4_of_error_kind
           refine ⟨.toTransport pr (.parameterProblem (BitVec.ofNat 8 (icmpCode (payload4 w)))
               (BitVec.ofNat 8 (byteAt (payload4 w) 4)) q0),
             ⟨fun _ => ⟨d_m, hdm, fun _ =>
-              Answer4ResponseFields.spec (now := t) {
-                  x := _, dest_spec := spec_c, meaning := hmn,
-                  spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-                  received_clock := 0, transmitted_clock := 0,
-                  allowed := ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩,
-                  outcome := ⟨rfl, rfl⟩ },
+              ⟨_, spec_c, hmn, hspec_c, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hmn, by simp [hqp]⟩, rfl, rfl⟩,
               fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
   · exact ⟨.discard, ⟨fun h => absurd h hia, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩
 

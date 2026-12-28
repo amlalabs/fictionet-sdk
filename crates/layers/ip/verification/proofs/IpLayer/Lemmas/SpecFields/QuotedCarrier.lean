@@ -1,6 +1,6 @@
 import DatagramsInterface.Effect.ErroredCoherence
 import IpLayer.Lemmas.DropTo
-import IpLayer.Lemmas.FrontFitting
+import IpLayer.Lemmas.Reroute
 
 /-! # Endpoint fields supplied with an IP error's quote -/
 

@@ -67,7 +67,6 @@ theorem InitialIfaceFacts.ip_slots {D : Type} {driver : device.Device D} {addres
     (made : InitialIfaceFacts driver address sources ipv4Ids dev now s dev') : s.stack.ip.reasm.count = 4#usize := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, limits, _, new, configured, same, _⟩ := made.readback
   obtain ⟨_, _, limits⟩ := Library.bind_ok_inv limits
-  obtain ⟨_, _, limits⟩ := Library.bind_ok_inv limits
   rw [same]
   exact (IpLayerTop.slots_of_new new configured).trans (IpLayerTop.limits_slots limits)
 
@@ -77,7 +76,6 @@ theorem InitialIfaceFacts.ip_ring {D : Type} {driver : device.Device D} {address
     {now : time.Instant} {s : iface.InterfaceOf R MB}
     (made : InitialIfaceFacts driver address sources ipv4Ids dev now s dev') : s.stack.ip.host.icmp.count = 4#usize := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, limits, _, new, configured, same, _⟩ := made.readback
-  obtain ⟨_, _, limits⟩ := Library.bind_ok_inv limits
   obtain ⟨_, _, limits⟩ := Library.bind_ok_inv limits
   rw [same]
   exact (IpLayerTop.ring_of_new new configured).trans (IpLayerTop.limits_messages limits)

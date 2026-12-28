@@ -123,10 +123,9 @@ theorem owedFrameOk_reconfig4 (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6'
     (f : StackBoundary.Frame) (hv4 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false)
     (valid : OwedFrameOk c e4 e6 g4 g6 redir f) :
     OwedFrameOk { c with gateway6 := gw } e4 e6' g4 g6 redir f := by
-  obtain ⟨carried, _⟩ := valid.2.2.1 hv4
-  obtain ⟨data, datagram⟩ := IpLayerSend.owed_ipv4 carried
+  obtain ⟨⟨_, meaning⟩, _⟩ := valid.2.2.1 hv4
   obtain ⟨source, destination, tos, key⟩ :=
-    IpLayerRedirect.key4_form f.bytes (IpLayerRedirect.ipv4Meaning_len datagram.meaning)
+    IpLayerRedirect.key4_form f.bytes (IpLayerRedirect.ipv4Meaning_len meaning)
   refine ⟨valid.1, valid.2.1, valid.2.2.1, fun current currentPaths => ?_⟩
   have stripped := pathsInv_strip6 (c := { c with gateway6 := gw }) (c' := c) rfl rfl currentPaths
   have old := (valid.2.2.2 _ stripped).1

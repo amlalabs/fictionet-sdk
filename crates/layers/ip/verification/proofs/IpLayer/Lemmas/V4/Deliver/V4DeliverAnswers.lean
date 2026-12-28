@@ -12,7 +12,7 @@ import IpLayer.Lemmas.SpecFields.Pmtu4
 
 /-! # What `v4.deliver` answers to an ICMPv4 message
 
-This file: `EchoAnswered`, `RedirectAnswered`, `answer4_echo_discard` (an Echo Request the
+This file: `RedirectAnswered`, `answer4_echo_discard` (an Echo Request the
 host does not answer), `answer4_of_other_kind` (a message of a type the host takes quietly). -/
 
 open Aeneas Aeneas.Std Result
@@ -24,23 +24,6 @@ namespace IpLayerV4
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
-
-/-- What answering an Echo Request from a host `hx` owing nothing gives, by name: the rest of
-`v4.deliver` runs (`ran`), the answer `act` with the frames `owe` it owes, and the host `h'`
-after it. -/
-structure EchoAnswered
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (t : Nat)
-    (link : fictionet_interface_packets.LinkCast) (p : Slice U8) (qx : Whole.State)
-    (hx h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (act : Icmp4Action) (owe : List StackBoundary.Frame)
-    (ran : Prop) : Prop where
-  run : ran
-  answer : Answer4 (hostOf c e4 e6 g4 g6) ipChoices t qx.paths (wire p.val) (castOf link) act owe qx.paths
-  inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { qx with owed := qx.owed ++ owe }
-  ids : IpLayerId4.IdsOwe c qx.owed (IpLayerId4.hostIds hx) owe (IpLayerId4.hostIds h')
-  now_eq : h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val
-  limit_last : h'.limit.last = hx.limit.last
 
 /-- What answering a Redirect from a host `hx` owing nothing gives, with its witnesses, by
 name: the rest of `v4.deliver` runs (`ran`), the answer `act`, the paths and owed frames after
@@ -55,7 +38,7 @@ structure RedirectAnswered
   paths : HostPaths
   owed : List StackBoundary.Frame
   run : ran
-  answer : Answer4 (hostOf c e4 e6 g4 g6) ipChoices t qx.paths (wire p.val) (castOf link) act [] paths
+  answer : Answer4 (hostOf c e4 e6 g4 g6) ipChoices t qx.paths qx.pmtu4 (emtu4Of (hostOf c e4 e6 g4 g6) qx.reassembly_data4 - 20) (wire p.val) (castOf link) act [] paths
   rerouted : Rerouted (hostOf c e4 e6 g4 g6) paths qx.owed owed
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { qx with paths := paths, owed := owed }
   ident4_eq : h'.ident4 = hx.ident4
@@ -84,7 +67,8 @@ theorem answer4_echo_discard
       v4IsMulticast d_m.header.dst) ∧ ¬ v4IsThisNetwork d_m.header.dst →
       addr4 (spec_c.getD []) = d_m.header.dst)
     (ht8 : byteAt (payload4 (wire p.val)) 0 = 8) (hcast_no : cast ≠ .Ours) :
-    Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths (wire p.val) (castOf link) .discard [] q.paths := by
+    Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths q.pmtu4 (emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 - 20)
+        (wire p.val) (castOf link) .discard [] q.paths := by
   refine ⟨fun hia => ⟨d_m, hdm, fun hnoerr => ?_, fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
   have hme : icmp4Meaning d_m.payload = some (.echo (BitVec.ofNat 8 (byteAt (payload4 (wire p.val)) 1))
       (BitVec.ofNat 16 (be16 (payload4 (wire p.val)) 4))
@@ -99,12 +83,8 @@ theorem answer4_echo_discard
       · cases hdm; exact BitVec.eq_of_toNat_eq (by simp [← hdst])
       · cases hdm
     · cases hdm
-  refine Answer4ResponseFields.spec (now := t) {
-      x := _, dest_spec := spec_c, meaning := hme,
-      spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-      received_clock := 0, transmitted_clock := 0,
-      allowed := ⟨hown_c, hdst_c, hme, Or.inr ⟨rfl, Or.inl ?_⟩⟩,
-      outcome := ⟨rfl, rfl⟩ }
+  refine ⟨_, spec_c, hme, hspec_c, none, none, 0, 0,
+    ⟨hown_c, hdst_c, hme, Or.inr ⟨rfl, Or.inl ?_⟩⟩, rfl, rfl⟩
   rw [hdm_dst]
   cases hcc : cast with
   | Not => exact absurd hcc hcast_ne
@@ -142,7 +122,7 @@ theorem answer4_of_other_kind
     (hne3v : byteAt (payload4 (wire p.val)) 0 ≠ 3) (hne5v : byteAt (payload4 (wire p.val)) 0 ≠ 5)
     (hne8v : byteAt (payload4 (wire p.val)) 0 ≠ 8) (hne11v : byteAt (payload4 (wire p.val)) 0 ≠ 11)
     (hne12v : byteAt (payload4 (wire p.val)) 0 ≠ 12) :
-    ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths (wire p.val) (castOf link) act [] q.paths := by
+    ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths q.pmtu4 (emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 - 20) (wire p.val) (castOf link) act [] q.paths := by
   by_cases hia : IcmpAccepted4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)
   · by_cases herr : ∃ e, Icmp4HasError d_m.payload e
     · exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun hne => False.elim (let ⟨e, he⟩ := herr; hne e he),
@@ -169,66 +149,38 @@ theorem answer4_of_other_kind
       | echoReply c0 id0 sq0 data0 =>
         rw [hx_case] at hx
         exact ⟨.toIcmpUser (.echoReply c0 id0 sq0 data0), ⟨fun _ => ⟨d_m, hdm, fun _ =>
-          Answer4ResponseFields.spec (now := t) {
-              x := _, dest_spec := spec_c, meaning := hx,
-              spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-              received_clock := 0, transmitted_clock := 0,
-              allowed := ⟨hown_c, hdst_c, hx, Or.inl rfl⟩,
-              outcome := ⟨rfl, rfl⟩ }, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+          ⟨_, spec_c, hx, hspec_c, none, none, 0, 0,
+            ⟨hown_c, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
       | sourceQuench c0 q0 =>
         rw [hx_case] at hx
         exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-          Answer4ResponseFields.spec (now := t) {
-              x := _, dest_spec := spec_c, meaning := hx,
-              spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-              received_clock := 0, transmitted_clock := 0,
-              allowed := ⟨hown_c, hdst_c, hx, Or.inl rfl⟩,
-              outcome := ⟨rfl, rfl⟩ }, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+          ⟨_, spec_c, hx, hspec_c, none, none, 0, 0,
+            ⟨hown_c, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
       | timestamp c0 id0 sq0 o0 r0 t0 =>
         rw [hx_case] at hx
         exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-          Answer4ResponseFields.spec (now := t) {
-              x := _, dest_spec := spec_c, meaning := hx,
-              spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-              received_clock := 0, transmitted_clock := 0,
-              allowed := ⟨hown_c, hdst_c, hx, Or.inr ⟨rfl, Or.inl rfl⟩⟩,
-              outcome := ⟨rfl, rfl⟩ }, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+          ⟨_, spec_c, hx, hspec_c, none, none, 0, 0,
+            ⟨hown_c, hdst_c, hx, Or.inr ⟨rfl, Or.inl rfl⟩⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
       | timestampReply c0 id0 sq0 o0 r0 t0 =>
         rw [hx_case] at hx
         exact ⟨.toIcmpUser (.timestampReply c0 id0 sq0 o0 r0 t0), ⟨fun _ => ⟨d_m, hdm, fun _ =>
-          Answer4ResponseFields.spec (now := t) {
-              x := _, dest_spec := spec_c, meaning := hx,
-              spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-              received_clock := 0, transmitted_clock := 0,
-              allowed := ⟨hown_c, hdst_c, hx, rfl⟩,
-              outcome := ⟨rfl, rfl⟩ }, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+          ⟨_, spec_c, hx, hspec_c, none, none, 0, 0,
+            ⟨hown_c, hdst_c, hx, rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
       | informationRequest c0 id0 sq0 =>
         rw [hx_case] at hx
         exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-          Answer4ResponseFields.spec (now := t) {
-              x := _, dest_spec := spec_c, meaning := hx,
-              spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-              received_clock := 0, transmitted_clock := 0,
-              allowed := ⟨hown_c, hdst_c, hx, Or.inl rfl⟩,
-              outcome := ⟨rfl, rfl⟩ }, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+          ⟨_, spec_c, hx, hspec_c, none, none, 0, 0,
+            ⟨hown_c, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
       | informationReply c0 id0 sq0 =>
         rw [hx_case] at hx
         exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-          Answer4ResponseFields.spec (now := t) {
-              x := _, dest_spec := spec_c, meaning := hx,
-              spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-              received_clock := 0, transmitted_clock := 0,
-              allowed := ⟨hown_c, hdst_c, hx, Or.inl rfl⟩,
-              outcome := ⟨rfl, rfl⟩ }, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+          ⟨_, spec_c, hx, hspec_c, none, none, 0, 0,
+            ⟨hown_c, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
       | unknown t0 c0 rest0 =>
         rw [hx_case] at hx
         exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-          Answer4ResponseFields.spec (now := t) {
-              x := _, dest_spec := spec_c, meaning := hx,
-              spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-              received_clock := 0, transmitted_clock := 0,
-              allowed := ⟨hown_c, hdst_c, hx, rfl⟩,
-              outcome := ⟨rfl, rfl⟩ }, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+          ⟨_, spec_c, hx, hspec_c, none, none, 0, 0,
+            ⟨hown_c, hdst_c, hx, rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
   · exact ⟨.discard, ⟨fun h => absurd h hia, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩
 
 end IpLayerV4

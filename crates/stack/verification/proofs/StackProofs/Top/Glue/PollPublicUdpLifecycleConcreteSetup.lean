@@ -38,7 +38,7 @@ namespace StackGlue.Poll
 section ConcreteSocketWitness
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 theorem usize_max_ge_6000 : 6000 ≤ Usize.max := by
   cases System.Platform.numBits_eq with

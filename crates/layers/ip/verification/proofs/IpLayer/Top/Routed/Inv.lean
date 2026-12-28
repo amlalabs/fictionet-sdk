@@ -120,7 +120,7 @@ structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   reasm : ∃ cfg : HostConfig, ReasmInv mem cfg s.reasm q.reasm
   owed : Owes mem s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
-  icmpSizeMtu : c.mtu.val ≤ s.host.icmp.size.val
+  icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
   icmpSizeMax : s.host.icmp.size.val ≤ 65535
   owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes)
   limit : LimitInv s.host.limit q.errors6
@@ -129,6 +129,7 @@ structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   nowBelowMax : s.host.now.val < U64.max
   paths : RoutedPaths c (redirOf s.host) s.host.redirect4_router q.paths
   ident4Key : s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
+  counts6 : IpLayerId6.Counts6 s.host.ident6 q.sent6Frag
   heldNone : q.held = none
   routes4Take : ∃ rows, mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref s.host.routes4 = ok rows ∧
     s.host.routes4_len.val ≤ rows.length ∧
@@ -154,6 +155,20 @@ structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   sixValid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
     e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
   holdNone : s.reasm.holding = s.reasm.count
+
+/-- A ring slot holds a frame of the link MTU. -/
+theorem RoutedInv.icmpSizeMtu {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
+    {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
+    c.mtu.val ≤ s.host.icmp.size.val :=
+  mtu_le_place inv.cfgOk.mtu_le inv.dataRoom.1 inv.icmpSizeData
+
+/-- The ring counts messages. -/
+theorem RoutedInv.messages {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
+    {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
+    q.messages = s.host.icmp.len.val :=
+  inv.owed.messages
 
 /-- `IpInv` gives every field, for a host without routes. -/
 theorem RoutedInv.of_ipInv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

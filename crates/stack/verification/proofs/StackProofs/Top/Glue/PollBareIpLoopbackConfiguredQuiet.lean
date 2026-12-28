@@ -24,7 +24,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
     (first : run = ok a) (rest : f a = target) :
@@ -284,7 +284,6 @@ theorem bare_ip_loopback_configured_interface_quiet
       before.stack.ip.reasm.earliest = core.num.U64.MAX ∧
       before.stack.ip.host.config = initStackIpConfig 1500#usize true ipv4Ids.seed := by
     obtain ⟨_, _, hLim⟩ := Library.bind_ok_inv limitsRead
-    obtain ⟨_, _, hLim⟩ := Library.bind_ok_inv hLim
     have hLim4 : limits.addresses4 = 4#usize := by
       unfold memory.Limits.new at hLim; rw [← Result.ok_injective hLim]; unfold ADDRESSES; rfl
     cases (IpEffect.ip_new_effect (ipMem R0 MB0) _ _ _ _).mp ipNew with

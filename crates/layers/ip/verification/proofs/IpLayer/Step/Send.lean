@@ -1,3 +1,5 @@
+import IpLayer.Lemmas.Queue.Pop
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.Send.HeaderSpecV6
 import IpLayer.Lemmas.Send.OwedFrame
@@ -156,14 +158,12 @@ theorem wake_spec
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∃ w : U64, WakePost mem s q w := by
-  have hlen : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
   obtain ⟨_, hiff, _⟩ := reasm_wake_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm hinv.reasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect mem s (Or.inl ⟨hinv.routes4Empty, hinv.routes6Empty⟩)
     (let ⟨o, read, _⟩ := front_spec mem s.host.icmp q.owed hinv.owed; ⟨o, read⟩)
-  have hnil_iff : q.owed = [] ↔ s.host.icmp.len.val = 0 := by
-    rw [← hlen]; exact List.length_eq_zero_iff.symm
+  have hnil_iff : q.owed = [] ↔ s.host.icmp.len.val = 0 := hinv.owed.nil_iff
   refine ⟨w,
     { wake_eq := hw_ok, effect := hrun,
       owed_zero := fun h none hl => hrun.owed (fun hz => h (hnil_iff.mpr hz)) none hl,
@@ -227,7 +227,7 @@ theorem emit_spec
   obtain rfl : t = eff.val := time.trans heff_val.symm
   have heff_ge : s.host.now.val ≤ eff.val := by omega
   obtain ⟨q_icmp, out', hpopPost⟩ :=
-    pop_into_spec mem s.host.icmp f rest out (howed ▸ hinv.owed) hlen
+    pop_into_spec mem hinv.memLaws s.host.icmp f rest out (howed ▸ hinv.owed) hlen
   have hpop := hpopPost.run; have hout_len := hpopPost.out_length
   have hout_wire := hpopPost.out_wire; have howes' := hpopPost.owes; have hcnt := hpopPost.count_eq
   have hsz := hpopPost.size_eq
@@ -279,13 +279,11 @@ theorem emit_spec
   · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
       Bool.eq_false_iff.mpr his6
     have hflen4 : f.bytes.length ≤ c.mtu.val := hflen
-    obtain ⟨dg, hdgOwed⟩ := owed_ipv4 (hfv4 his6_f).1
-    have hdg := hdgOwed.meaning; have hfo := hdgOwed.offset_zero
-    have alive : 0 < (hostOf c e4 e6 g4 g6).mdl := by simp [hostOf, RfcFormIpReading.ipHostOf]
-    let q' : Whole.State :=
-      { q with owed := rest, paths := paths', sent4 := q.sent4 ++ [(eff.val, (hostOf c e4 e6 g4 g6).mdl, dg)] }
+    obtain ⟨⟨dg, hdg⟩, _⟩ := hfv4 his6_f
+    let added := if dg.header.fragmentOffset.toNat = 0 then [(eff.val, (hostOf c e4 e6 g4 g6).mdl, dg)] else []
+    let q' : Whole.State := { q with owed := rest, paths := paths', sent4 := q.sent4 ++ added }
     have hstep : Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q (.out eff.val f) q' := by
-      refine .of_empty (q₁ := { q' with sent4 := [(eff.val, (hostOf c e4 e6 g4 g6).mdl, dg)] })
+      refine .of_empty (q₁ := { q' with sent4 := added })
         <| Whole.StepOutFacts.step (rest := rest) (paths := paths')
         { owed_head := howed, fits_link := ?_, fits_path := ?_, first_hop := hfh, cache := hcache,
           next_state := ?_ }
@@ -293,7 +291,7 @@ theorem emit_spec
       · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
         rw [sendLimit_cfg6_v4]; exact hflen4
       · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨dg, hdg, by simpa [hfo] using (Whole.uniqueEach_single _ _ dg).2 alive, by simp [q', hfo]⟩
+        exact ⟨dg, hdg, Whole.uniqueEach_if (hostOf_mdl_pos c e4 e6 g4 g6), rfl⟩
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
       IpInvFrame.inv_frame hinv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .now, .ident4] [.paths, .owed, .sent4]
           (by ip_frame_same [hpopPost.count_eq, hpopPost.size_eq])
@@ -344,7 +342,7 @@ theorem unsent_spec
     (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (howed : q.owed = f :: rest) :
     ∃ s' q', UnsentPost mem c e4 e6 g4 g6 s q now why f rest s' q' := by
-  obtain ⟨q_icmp, hpopPost⟩ := pop_spec mem s.host.icmp f rest (howed ▸ hinv.owed)
+  obtain ⟨q_icmp, hpopPost⟩ := pop_spec mem hinv.memLaws s.host.icmp f rest (howed ▸ hinv.owed)
   have hpop := hpopPost.run; have howes' := hpopPost.owes; have hcnt := hpopPost.count_eq
   have hsz := hpopPost.size_eq
   let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s with host := { s.host with icmp := q_icmp } }

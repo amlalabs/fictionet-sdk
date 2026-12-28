@@ -19,7 +19,7 @@ theorem lower_step_sent_rank_lt
     {R MB : Usize} {D : Type}
     (driver : device.Device D) (now : time.Instant)
     {s next : Stack R MB} {dev nextDev : D}
-    (called : LinkCalled .DEFAULT False s.link)
+    (called : LinkCalled .DEFAULT False s.link) (reached : IpReached s.ip s.last_now)
     (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Sent, next, nextDev)) :
     lowerDrainRank next < lowerDrainRank s ∧
       ipLeft next ≤ ipLeft s := by
@@ -84,7 +84,7 @@ theorem lower_step_sent_rank_lt
         have hIpFinal : ipLeft s1 ≤ ipLeft s := by
           unfold ipLeft at hIpLe ⊢
           rw [hI, ip_lower_progress_burst_eq hprog]
-          exact hIpLe
+          exact hIpLe reached
         unfold lowerDrainRank
         rw [hN, hMidN, hL]
         exact ⟨Nat.add_lt_add_of_le_of_lt hIpFinal hLinkLt, hIpFinal⟩
@@ -99,22 +99,8 @@ theorem lower_step_sent_rank_lt
           exact ⟨hPlanBnd, hbufGe⟩
         dsimp only at hemit
         rw [ite_eq_left hcond] at hemit
-        obtain ⟨⟨body, _⟩, hslice, hemit⟩ := Library.bind_ok_inv hemit
+        obtain ⟨⟨_, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit
         simp only [Std.uncurry_apply_pair] at hemit
-        have hbodyLen : body.length = hd.len.val := by
-          have hle : iplan.total.val ≤ buf.length := by
-            have h1 : iplan.total.val ≤ iplan.frame_len.val := hPlanBnd.2
-            have h2 : iplan.frame_len.val ≤ buf.len.val := hbufGe
-            have h3 : buf.len.val = buf.length := by simp [Slice.len, Slice.length]
-            omega
-          obtain ⟨range, _, rangeRun, rangeVal, _⟩ :=
-            Machines.Calls.index_range_mut buf iplan.link_len iplan.total ⟨hPlanBnd.1, hle⟩
-          have hbodyEq : body = range :=
-            (Prod.mk.inj (Library.ok_inj (hslice.symm.trans rangeRun))).1
-          subst hbodyEq
-          simp only [Slice.length, rangeVal, List.slice, List.length_take, List.length_drop]
-          have hlenEq : buf.val.length = buf.length := rfl
-          omega
         obtain ⟨⟨ip2, _⟩, hipEmit, hemit⟩ := Library.bind_ok_inv hemit
         simp only [Std.uncurry_apply_pair] at hemit
         obtain ⟨⟨_, _⟩, -, hemit⟩ := Library.bind_ok_inv hemit
@@ -127,7 +113,8 @@ theorem lower_step_sent_rank_lt
         subst heq
         obtain ⟨hL, hI, hN⟩ := StackEffect.sync_link_due_frame hsync
         rw [hMidN] at hipEmit hwrap
-        have hIpLt := ip_emit_after_prepare_burst_lt hIpPrep hipEmit
+        obtain ⟨⟨_, _, _, at_⟩, clock⟩ := reached
+        have hIpLt := at_.emit_burst clock hIpPrep hipEmit
         rw [hMidN] at mostMid
         have hLinkLe := (wrap_no_more mostMid.1 hwrap).trans mostMid.2
         unfold lowerDrainRank ipLeft
@@ -140,7 +127,7 @@ theorem lower_drain_of_step_progress
     {R MB : Usize} {D : Type}
     (driver : device.Device D) (now : time.Instant)
     {live : Stack R MB → D → Prop}
-    (called : ∀ s dev, live s dev → LinkCalled .DEFAULT False s.link)
+    (ready : ∀ s dev, live s dev → LinkCalled .DEFAULT False s.link ∧ IpReached s.ip s.last_now)
     (stepOk : ∀ s dev, live s dev →
       ∃ answer next nextDev,
         iface.egress.InterfaceOf.lower_step driver s now dev = ok (answer, next, nextDev) ∧
@@ -164,7 +151,8 @@ theorem lower_drain_of_step_progress
     | Sent =>
       have hlt : lowerDrainRank next < k := by
         rw [← hrank]
-        exact (lower_step_sent_rank_lt driver now (called s dev hlive) hstep).1
+        obtain ⟨called, reached⟩ := ready s dev hlive
+        exact (lower_step_sent_rank_lt driver now called reached hstep).1
       obtain ⟨stack, dev', continues, changed, hrest, hfinal⟩ :=
         ih (lowerDrainRank next) hlt next nextDev true rfl hnext
       exact ⟨stack, dev', continues, changed, .sent hstep hrest, hfinal⟩

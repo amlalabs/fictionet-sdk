@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.MessagesHop
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4WholeLocal
-import StackProofs.Top.Glue.PollNativeIpRingUnique
+import IpLayer.Lemmas.Queue.FramesOwed
 
 /-! # The call that brings IP a plain packet
 
@@ -48,7 +48,7 @@ theorem enter_plain (base : RoutedV4Base c₀ c e4 r4 r6 st)
       refine ⟨?_, ?_, by omega⟩ <;> rw [set_now_clock_and_caches entered]
     · cases Library.ok_inj entered; exact ⟨rfl, rfl, le_rfl⟩
   exact ⟨host, q, entered, ready1, icmp, limit4,
-    Owes.unique (mem := ipMem R MB) ready1.inv.owed (by rw [icmp]; exact ready.inv.owed), later, clock⟩
+    ready1.inv.owed.unique (by rw [icmp]; exact ready.inv.owed), later, clock⟩
 
 /-- The parser takes the packet. -/
 theorem taken_plain (accepted : Accepted4 (hostOf c e4 e6 g4 g6) (wire p.val) .unicast)

@@ -1,3 +1,5 @@
+import IpLayer.Lemmas.Queue.Pop
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Effect.Host.IdentificationLifetime
 import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 import StackProofs.Top.Glue.PollNativeReasmSweep
@@ -12,8 +14,7 @@ import IpLayer.Lemmas.V4.EndSlot
 import IpLayer.Top.LaterClock
 import IpLayer.Top.Error4.TimeExceeded
 
-/-! Native prepared-frame emission, an unsent prepared frame, and ordered IPv4
-first-hop lookup on the routed IP invariant. -/
+/-! Native prepared-frame emission and an unsent prepared frame on the routed IP invariant. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -31,11 +32,6 @@ namespace StackGlue.Poll
 section RoutedLiftPreparedOps
 
 variable {R MB : Usize}
-
-private theorem step_bind_prep {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
-    (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by rw [hx, bind_ok, hf]
-
-/-! ## Section 1: Prepared-frame `emit` & `unsent` on `IpNativeRoutedInv` -/
 
 /-- Emitting a queued frame leaves the Redirect in force. -/
 theorem ip_emit_keeps_redirect {s s' : StackDriven.IpState R MB} {now : U64} {out out' : Slice U8}
@@ -87,9 +83,9 @@ theorem ipNativeRoutedInv_prepared_emit
   cases queue : st.q.owed with
   | nil => rw [empty queue] at candidateEq; cases candidateEq
   | cons frame rest =>
-    obtain ⟨actual, actualEq, size, _, hop, _, tos, _⟩ := nonempty frame rest queue
+    obtain ⟨actual, actualEq, size, hop, _, tos, -⟩ := nonempty frame rest queue
     cases Option.some.inj (actualEq.symm.trans candidateEq)
-    obtain ⟨icmp', out', pop⟩ := pop_into_spec (ipMem R MB) s.host.icmp frame rest out (queue ▸ hinv.owed) (length.trans size)
+    obtain ⟨icmp', out', pop⟩ := pop_into_spec (ipMem R MB) StackDriven.ipMem_laws s.host.icmp frame rest out (queue ▸ hinv.owed) (length.trans size)
     obtain ⟨eff, _, tick⟩ := host_tick_val (ipMem R MB) s.host now
     have heff : eff.val = effVal := by rw [tick.eff_val]; simp only [effVal, Machines.callTime]; exact Nat.max_comm _ _
     have effGe : s.host.now.val ≤ eff.val := by omega
@@ -113,15 +109,7 @@ theorem ipNativeRoutedInv_prepared_emit
       ⟨⟨rest, queue, by simpa only [hmtu] using hwire.1, hwire.2.1, hfit6 frame rest queue, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
     have timed := hinv.with_now effGe effLt
     have inv1 : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q1 :=
-      { timed with
-        ident4Key := key.trans timed.ident4Key
-        pmax := timed.pmax.frame rfl rfl rfl, owed := pop.owes
-        routeCache := ⟨timed.routeCache.last4_empty, timed.routeCache.last6_valid⟩
-        icmpCountHalf := by show icmp'.count.val + icmp'.count.val ≤ _; rw [pop.count_eq]; exact timed.icmpCountHalf
-        icmpSizeMtu := by show c.mtu.val ≤ icmp'.size.val; rw [pop.size_eq]; exact timed.icmpSizeMtu
-        icmpSizeMax := by show icmp'.size.val ≤ 65535; rw [pop.size_eq]; exact timed.icmpSizeMax
-        owedWire := fun f hm => timed.owedWire f (by rw [queue]; exact List.mem_cons_of_mem _ hm)
-        ringFrozen := by show st.q.ring = icmp'.count.val; rw [pop.count_eq]; exact timed.ringFrozen }
+      timed.popped queue pop.owes pop.count_eq pop.size_eq key sent6
     obtain ⟨keep4, keep6, agedQ, ageStep, agedInv, ageEq⟩ := inv1.age_step eff.val timed.agedLe le_rfl
     have sameCfg : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase inv1.six (inv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 hcfgBase))) inv1.loopback inv1.timeout4
@@ -170,9 +158,9 @@ theorem ipNativeRoutedInv_prepared_unsent
   cases queue : st.q.owed with
   | nil => rw [empty queue] at candidateEq; cases candidateEq
   | cons frame rest =>
-    obtain ⟨actual, actualEq, _, _, hop, bytes, tos, _⟩ := nonempty frame rest queue
+    obtain ⟨actual, actualEq, _, hop, bytes, tos, -⟩ := nonempty frame rest queue
     cases Option.some.inj (actualEq.symm.trans candidateEq)
-    obtain ⟨icmp', pop⟩ := pop_spec (ipMem R MB) s.host.icmp frame rest (queue ▸ hinv.owed)
+    obtain ⟨icmp', pop⟩ := pop_spec (ipMem R MB) StackDriven.ipMem_laws s.host.icmp frame rest (queue ▸ hinv.owed)
     let s' : StackDriven.IpState R MB := { s with host := { s.host with icmp := icmp' } }
     let q' : Whole.State := { st.q with owed := rest }
     have ran : (ipTakes R MB).LayerInst.unsent s now why = ok s' := by
@@ -184,19 +172,10 @@ theorem ipNativeRoutedInv_prepared_unsent
         { st with q := q' } :=
       ⟨⟨rest, queue, by simpa only [hmtu] using hwire.1, hwire.2.1, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
     have inv' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
-      { hinv with
-        pmax := hinv.pmax.frame rfl rfl rfl, owed := pop.owes
-        routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-        icmpCountHalf := by show icmp'.count.val + icmp'.count.val ≤ _; rw [pop.count_eq]; exact hinv.icmpCountHalf
-        icmpSizeMtu := by show c.mtu.val ≤ icmp'.size.val; rw [pop.size_eq]; exact hinv.icmpSizeMtu
-        icmpSizeMax := by show icmp'.size.val ≤ 65535; rw [pop.size_eq]; exact hinv.icmpSizeMax
-        owedWire := fun f hm => hinv.owedWire f (by rw [queue]; exact List.mem_cons_of_mem _ hm)
-        ringFrozen := by show st.q.ring = icmp'.count.val; rw [pop.count_eq]; exact hinv.ringFrozen }
+      hinv.popped queue pop.owes pop.count_eq pop.size_eq rfl _
     have hreq : RfcFormIpReading.ipReading.down (.request hd.requested) (.request frame.nextHop frame.bytes.length frame.tos) := by
       simp [RfcFormIpReading.ipReading, ipAddrOf_eq, hop, bytes, tos]
     exact ⟨s', frame, q', ran, hreq, CountedRun.one step (IpLayerId4.hostIds_idle rfl le_rfl), inv', rfl, rfl, rfl, rfl⟩
-
-/-! ## Section 2: Native ordered IPv4 route lookup -/
 
 end RoutedLiftPreparedOps
 

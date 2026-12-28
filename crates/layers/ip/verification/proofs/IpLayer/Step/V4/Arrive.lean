@@ -4,6 +4,7 @@ import IpLayer.Lemmas.V4.Arrive.V4FragmentMoves
 import IpLayer.Lemmas.V4.Deliver.V4Deliver
 import IpLayer.Lemmas.SpecFields.HostStep
 import IpLayer.Lemmas.Arrive.IpMoves
+import IpLayer.Top.Join.AgedRun6
 
 /-! # IP layer proofs: V4 Arrive
 
@@ -57,12 +58,9 @@ structure V4ArriveAfterPre
     ((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
    ((a = .Done ∧ (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
      ((IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q0.errors6 ∧ i = hostIds s'.host) ∨
-      (∃ drops left ev2 q2,
-        s'.host.now.val = t ∧
-        IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) t c.path_mtu_expiry_ms.2 q' drops left
-          (IpLayerFrontFitting.RingRefuses (hostOf c e4 e6 g4 g6) { q' with owed := left } ev2) ∧
-        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q' with owed := left } ev2 q2 ∧
-        IdsStep c { q' with owed := left } i ev2 q2 (hostIds s'.host) ∧
+      (∃ ag qa ev2 q2,
+        s'.host.now.val = t ∧ IpLayerV6.AgedRun6 c e4 e6 g4 g6 t q' ag qa ev2 ∧
+        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qa ev2 q2 ∧ IdsStep c qa i ev2 q2 (hostIds s'.host) ∧
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev2 = [] ∧
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev2 = [] ∧
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev2 = [] ∧
@@ -70,7 +68,6 @@ structure V4ArriveAfterPre
         ((Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = none ∨
          (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = some t) ∧
         IpInv mem c e4 e6 g4 g6 s' q2 ∧ q2.sent4 = q.sent4 ∧ q2.errors6 = q0.errors6 ∧
-        IpLayerFrontFitting.SilentForPath (hostOf c e4 e6 g4 g6) { q' with owed := left } ev2 ∧
         ∀ at_ k full group position field, ev2 ≠ .completeReasmFrag6 at_ k full group position field))) ∨
     (∃ u u', a = .Up u ∧ (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧
       ReadUp4 u u' ∧
@@ -208,10 +205,10 @@ theorem v4_arrive_spec
               limit_last := hlim',
               outcome := Or.inr ⟨_, q1, i, htaken.step, .silent rfl htaken.idle,
                 rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl, ?_⟩⟩ }⟩ }⟩
-          rcases htaken.after with ⟨hi, a1, b1, same⟩ | ⟨drops, left, ev2, q2, room, hq⟩
+          rcases htaken.after with ⟨hi, a1, b1, same⟩ | ⟨ag, qa, ev2, q2, aged, hq⟩
           · exact Or.inl ⟨hi, a1.trans hs4x, b1, same⟩
-          · exact Or.inr ⟨drops, left, ev2, q2, hnow', room, hq.step, hq.ids, hq.below_nil, hq.above_nil, hq.up_nil,
-              hq.down_nil, hq.time_ok, hq.inv, hq.sent4_eq.trans hs4x, hq.errors6_eq, hq.silent, hq.not_kept⟩
+          · exact Or.inr ⟨ag, qa, ev2, q2, hnow', aged, hq.step, hq.ids, hq.below_nil, hq.above_nil, hq.up_nil,
+              hq.down_nil, hq.time_ok, hq.inv, hq.sent4_eq.trans hs4x, hq.errors6_eq, hq.not_kept⟩
         · exact ⟨.Held, s', {
             run := harr_op,
             not_refused := trivial,
@@ -249,7 +246,7 @@ theorem v4_arrive_spec
             · exact (hinv.cfgOk.groups4_ok h.destination hmem).1
           exact ⟨h1, hclsD, h2, h3, h4⟩
         obtain ⟨a, h', hdel⟩ :=
-          v4_deliver_spec mem c e4 e6 g4 g6 s q hinv now t link p h ac hot hwf hclean hwh hmean_ex
+          v4_deliver_spec mem c e4 e6 g4 g6 s q hinv now t htc link p h ac hot hwf hclean hwh hmean_ex
             hhl htl hpr hsrc hdst hac_not hac_acq haddr hours hbc hmc'
         have hdel_op := hdel.run
         have ha_ok := hdel.not_refused
@@ -257,54 +254,40 @@ theorem v4_arrive_spec
         have harr_op : v4.arrive mem s now link p = ok (a, { s with host := h' }) := by
           unfold v4.arrive; refine step_bind hot ?_; refine step_bind hac ?_; refine step_bind hmatch_f ?_
           simp only [Bool.false_eq_true, ↓reduceIte, v4.is_fragment, bind_ok, hfrag_f, hdel_op]; rfl
-        obtain ⟨ds, q0, h1, hset⟩ := hres
-        have hruns0 := hset.runs
-        have hq0 := hset.q0_eq
-        have hnow0 := hset.now_ticked
-        obtain ⟨hinv1, hlim1, hids1, hnil1, hcons1⟩ := hset.host
-        have hres := hset.outcome
-        rcases hres with ⟨ev, q', hst, hids, hbel, habv, hup, hdwn, htm, hinv', hlim', hs4', he6'⟩ |
-            ⟨rfl, hlim0, hids0, hctl, hrest, hinv0, hnil0⟩
+        obtain ⟨pre, q0, h1, hset⟩ := hres
+        obtain ⟨_, _, before⟩ := id hset.before
+        have sent4 : q0.sent4 = q.sent4 := by rw [before.state_eq]
+        have errors6 : q0.errors6 = q.errors6 := by rw [before.state_eq]
+        rcases hset.outcome with ⟨ev, q', hst, hids, hbel, habv, hup, hdwn, htm, hinv', hlim', hs4', he6'⟩ |
+            ⟨rfl, rfl, hctl, hrest⟩
         · refine ⟨a, { s with host := h' }, {
             run := harr_op,
             not_refused := by cases a <;> simp at ha_ok ⊢,
-            after_pre := ⟨{ s with host := h1 }, q0, ds.map (Whole.Ev.outTooBig t), {
-              arrival_pre := Or.inr ⟨ds, [],
-                { pre_eq := (List.append_nil _).symm, ag_io := fun _ h => (by cases h), ag_silent := fun _ h => (by cases h),
-                  runs := hruns0,
-                  state_eq := IpLayerFrontFitting.owedAged_of_owed hq0, inv := hinv1,
-                  host_only := ⟨h1, rfl⟩, limit_last := hlim1, ident4_eq := hids1,
-                  none_dropped := fun hd => by rw [hnil1 (by simpa using hd)],
-                  now_eq := fun hd => (hcons1 (by simpa using hd)).trans htc.symm }⟩,
-              inv := hinv1,
-              sent4 := by rw [hq0],
-              limit_last := hlim'.trans hlim1.symm,
+            after_pre := ⟨{ s with host := h1 }, q0, pre, {
+              arrival_pre := Or.inr hset.before,
+              inv := before.inv,
+              sent4,
+              limit_last := hlim'.trans before.limit_last.symm,
               outcome := Or.inr ⟨ev, q', _, hst, hids, hbel, habv, hdwn, ?_, ?_⟩ }⟩ }⟩
           · rcases htm with ⟨htn, hnw⟩ | ⟨hts, hnw⟩
             · refine Or.inl ⟨htn, ?_⟩
-              by_cases hd : ds = []
-              · rw [hnw]; show s.host.now = h1.now; rw [hnil1 hd]
-              · exact UScalar.eq_of_val_eq ((hnow0 hd).trans (hcons1 hd).symm)
+              by_cases hd : pre = []
+              · rw [hnw, before.none_dropped hd]
+              · exact UScalar.eq_of_val_eq (((hset.now_ticked hd).trans htc.symm).trans (before.now_eq hd).symm)
             · exact Or.inr ⟨hts, hnw.trans htc.symm⟩
           · cases a with
-            | Done => exact Or.inl ⟨rfl, hup, Or.inl ⟨hinv', hs4', he6'.trans (by rw [hq0]), rfl⟩⟩
+            | Done => exact Or.inl ⟨rfl, hup, Or.inl ⟨hinv', hs4', he6'.trans errors6.symm, rfl⟩⟩
             | Up u =>
               obtain ⟨u', hup_eq, hru, htr⟩ := hup
-              exact Or.inr (Or.inl ⟨u, u', rfl, hup_eq, hru, htr, hinv', hs4', he6'.trans (by rw [hq0]), rfl⟩)
+              exact Or.inr (Or.inl ⟨u, u', rfl, hup_eq, hru, htr, hinv', hs4', he6'.trans errors6.symm, rfl⟩)
             | Held | Refused _ => exact False.elim ha_ok
-        · exact ⟨.Done, { s with host := h' }, {
+        · exact ⟨.Done, _, {
             run := harr_op,
             not_refused := trivial,
-            after_pre := ⟨{ s with host := h' }, q0, ds.map (Whole.Ev.outTooBig t), {
-              arrival_pre := Or.inr ⟨ds, [],
-                { pre_eq := (List.append_nil _).symm, ag_io := fun _ h => (by cases h), ag_silent := fun _ h => (by cases h),
-                  runs := hruns0,
-                  state_eq := IpLayerFrontFitting.owedAged_of_owed hq0, inv := hinv0,
-                  host_only := ⟨h', rfl⟩, limit_last := hlim0, ident4_eq := hids0,
-                  none_dropped := fun hd => by rw [hnil0 (by simpa using hd)],
-                  now_eq := fun hd => (hnow0 (by simpa using hd)).trans htc.symm }⟩,
-              inv := hinv0,
-              sent4 := by rw [hq0],
+            after_pre := ⟨_, q0, pre, {
+              arrival_pre := Or.inr hset.before,
+              inv := before.inv,
+              sent4,
               limit_last := rfl,
               outcome := Or.inl ⟨rfl, rfl, hctl, hrest⟩ }⟩ }⟩
 

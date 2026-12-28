@@ -9,7 +9,7 @@ import IpLayer.Top.Rfc.ExceptIds4
 state is related by, the meeting of `rfc/ip` word for word as
 `ip_meets_rfc` states it, and on the states it relates
 `Machines.Calls.NoHangs` with `ipTicks` silent moves at one time: the
-reassembly slots and the ICMP places `Ip.build` set, and one
+reassembly slots `Ip.build` set, 8192 for each ICMP place, and one
 (`Top/NoHangs/Rel.lean`). The relation is `IpRelCore` with its runs from
 a start with those counts: every spec step keeps them
 (`IpLayerRuns.runs_counts`), so every related state has them. -/
@@ -26,9 +26,10 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- IP's bound on silent moves at one time: from the reassembly slots and the
-ICMP places of the IP `Ip.build` made. -/
+ICMP places of the IP `Ip.build` made. The message in a place leaves in at most
+8192 frames, and the layer below refuses each by itself. -/
 def ipTicks (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Nat :=
-  s₀.reasm.count.val + s₀.host.icmp.count.val + 1
+  s₀.reasm.count.val + 8192 * s₀.host.icmp.count.val + 1
 
 /-- **IP does not hang.** For every lawful storage instance and every
 configuration `Ip.build` accepts: a relation `Ip.build`'s state is related

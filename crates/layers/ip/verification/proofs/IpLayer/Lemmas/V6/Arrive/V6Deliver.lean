@@ -71,7 +71,8 @@ theorem v6_gather_spec
 /-! ## `v6.deliver` -/
 
 /-- What `v6.deliver` gives for a datagram that needs no reassembly: the arrival
-`a`, the host `h'`, and either a quiet discard or the steps it takes. -/
+`a`, the host `h'`, and what it does once the events `pre` have settled the owed queue: it leaves the packet
+unanswered, for want of room, or takes a step. -/
 structure V6DeliverPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
@@ -88,11 +89,11 @@ structure V6DeliverPost
   /-- Nothing is held or refused. The matches on `a` here and in `outcome` do not
   generalize over the fields before them. -/
   not_held : (match (generalizing := false) a with | .Held | .Refused _ => False | _ => True)
-  outcome : ((a = .Done ∧ h' = s.host ∧ IpLayerFrontFitting.LeftOwed mem s.host now ∧
+  outcome : ∃ (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (pre : List Whole.Ev),
+       IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre ∧
+       ((a = .Done ∧ { s with host := h' } = s1 ∧ IpLayerFrontFitting.LeftOwed mem s.host now ∧
          ∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨
-       (∃ (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (pre : List Whole.Ev),
-         IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre ∧
-         (pre ≠ [] → h'.now.val = t) ∧
+        ((pre ≠ [] → h'.now.val = t) ∧
          ∃ ev q',
          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
          (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
@@ -121,7 +122,6 @@ theorem v6_deliver_spec
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hcnt_pos : 0 < s.host.icmp.count.val)
     (now : U64) (t : Nat) (ht : t = max (min now.val (U64.max - 1)) s.host.now.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet)
@@ -161,7 +161,7 @@ theorem v6_deliver_spec
     exact ⟨.Done, s.host,
       { deliver_ok := by unfold v6.deliver; rw [htl]
         not_held := trivial
-        outcome := Or.inr ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, (fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl, rfl⟩ }⟩
+        outcome := ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, Or.inr ⟨(fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl, rfl⟩⟩ }⟩
   | NoNext a =>
     rw [htl] at hcw_ok
     have hwf_nn := hto_wf.no_next a.val hcw_ok
@@ -174,7 +174,7 @@ theorem v6_deliver_spec
     exact ⟨.Done, s.host,
       { deliver_ok := by unfold v6.deliver; rw [htl]
         not_held := trivial
-        outcome := Or.inr ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, (fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl, rfl⟩ }⟩
+        outcome := ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, Or.inr ⟨(fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl, rfl⟩⟩ }⟩
   | Fragment a => exact (whole a htl).elim
   | Upper pr at_ =>
     rw [htl] at hcw_ok
@@ -192,7 +192,7 @@ theorem v6_deliver_spec
       exact ⟨.Done, s.host,
         { deliver_ok := by unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte]
           not_held := trivial
-          outcome := Or.inr ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, (fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl, rfl⟩ }⟩
+          outcome := ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, Or.inr ⟨(fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl, rfl⟩⟩ }⟩
     · have hend32 : h.end.val ≤ U32.max := by
         have : ¬ (UScalar.cast .Usize core.num.U32.MAX : Usize).val < h.end.val := fun hc => hgt32 hc
         rw [hmax32] at this; omega
@@ -264,7 +264,7 @@ theorem v6_deliver_spec
           have hqa_sent4 : qa.sent4 = qx.sent4 := by rw [hqa]
           obtain ⟨o⟩ :=
             v6_icmp_spec mem c e4 e6 g4 g6 { s with host := { hx with now := eff } } qa eff link p h at_
-              hage.inv hage.aged_eq hroomx hdec htl haddr hacc h40 hv6 h40_at hle_at hend_le hend32 hlim_eq hsrc hdst
+              hage.inv hage.aged_eq rfl hroomx hdec htl haddr hacc h40 hv6 h40_at hle_at hend_le hend32 hlim_eq hsrc hdst
           have hq_fields : o.q'.reasm = qx.reasm ∧ o.q'.sent4 = qx.sent4 := by
             obtain ⟨_, _, _, _, _, _, hq'⟩ := o.step; rw [hq']; exact ⟨hqa_reasm, hqa_sent4⟩
           have hnow' : o.h'.now.val = t := by rw [o.core.now_eq]; exact heff_val
@@ -305,7 +305,7 @@ theorem v6_deliver_spec
         by_cases hfull_asks : asks = true ∧ s.host.icmp.len >= s.host.icmp.count
         · obtain ⟨hasks_t, hfull⟩ := hfull_asks
           obtain ⟨settled⟩ :=
-            IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
+            IpLayerFrontFitting.settle_owed_drops_spec mem hinv.memLaws c e4 e6 g4 g6 s q now t hinv
           have hsettle := settled.run; have hft := settled.settled
           have hnnil := settled.none_dropped; have hncons := settled.now_eq
           have hinv0 := settled.inv
@@ -317,26 +317,11 @@ theorem v6_deliver_spec
             unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58, hfull, hasks, hasks_t, hsettle]
           have hcnt_eq : settled.ring.count = s.host.icmp.count := hft.count
           by_cases hfull1 : settled.ring.len >= settled.ring.count
-          · -- Nothing was dropped: the queue is still full, and its head fits.
-            have hle_cnt : s.host.icmp.len.val ≤ s.host.icmp.count.val := hinv.owed.len_le
-            have hds : settled.drops = [] := by
-              have h1 := hft.len
-              have h2 : settled.ring.count.val ≤ settled.ring.len.val := hfull1
-              rw [hcnt_eq] at h2
-              cases dropped : settled.drops with
-              | nil => rfl
-              | cons _ _ => simp only [dropped, List.length_cons] at h1; omega
-            have hi' : settled.ring = s.host.icmp := hft.same hds
-            have hn' : settled.clock = s.host.now := hnnil hds
-            refine ⟨.Done, s.host,
-              { deliver_ok := by rw [hdel_settle, ite_eq_left hfull1, hi', hn']
+          · exact ⟨.Done, _,
+              { deliver_ok := by rw [hdel_settle, ite_eq_left hfull1]
                 not_held := trivial
-                outcome := Or.inl ⟨rfl, rfl, ?_, at_.val, hacc⟩ }⟩
-            refine settled.leftOwed ?_
-            have h2 : s.host.icmp.count.val ≤ s.host.icmp.len.val := hfull
-            have := hinv.owed.count_pos
-            rw [hi']
-            omega
+                outcome := ⟨_, _, _, settled.settlePre ht, Or.inl ⟨rfl, rfl,
+                  settled.leftOwed ((hcnt_eq ▸ hinv.owed.count_pos).trans_le hfull1), at_.val, hacc⟩⟩ }⟩
           · have hroom1 : settled.ring.len.val < settled.ring.count.val := by
               have : ¬ (settled.ring.count.val ≤ settled.ring.len.val) := fun hc => hfull1 hc; omega
             have hn_ge : s.host.now.val ≤ settled.clock.val := by
@@ -357,10 +342,11 @@ theorem v6_deliver_spec
             refine ⟨a, h',
               { deliver_ok := by rw [hdel_settle]; simp only [hfull1, ↓reduceIte]; exact hk
                 not_held := ha_ok
-                outcome := Or.inr ⟨_, qa, _,
-                  IpLayerFrontFitting.settlePre_aged hft.runs hq0 hst0 hio0 hqa hinva hsil0 rfl rfl heff, fun _ => hnow',
+                outcome := ⟨_, qa, _,
+                  IpLayerFrontFitting.settlePre_aged hft.runs hq0 hst0 hio0 hqa hinva hsil0 rfl rfl heff,
+                    Or.inr ⟨fun _ => hnow',
                   ev, q', hstep, hbel, habv, hdwn,
-                  Or.inr ⟨htm, hnow'⟩, hup, hinv', by rw [hqr', hq0], by rw [hqs', hq0], hlim', hids'⟩ }⟩
+                  Or.inr ⟨htm, hnow'⟩, hup, hinv', by rw [hqr', hq0], by rw [hqs', hq0], hlim', hids'⟩⟩ }⟩
         · -- Not an Echo Request, or room in the reply ring: the message goes on to `v6.icmp`.
           have hroom : v6.asks_echo h at_ p = ok true →
               s.host.icmp.len.val < s.host.icmp.count.val := by
@@ -378,10 +364,10 @@ theorem v6_deliver_spec
           refine ⟨a, h',
             { deliver_ok := hdel_ok
               not_held := ha_ok
-              outcome := Or.inr ⟨_, qa, _,
+              outcome := ⟨_, qa, _,
                 IpLayerFrontFitting.settlePre_aged (ds := []) (.nil rfl) rfl hst0 hio0 hqa hinva hsil0 rfl rfl heff,
-                fun _ => hnow', ev, q', hstep, hbel, habv, hdwn,
-                Or.inr ⟨htm, hnow'⟩, hup, hinv', hqr', hqs', hlim', hids'⟩ }⟩
+                Or.inr ⟨fun _ => hnow', ev, q', hstep, hbel, habv, hdwn,
+                Or.inr ⟨htm, hnow'⟩, hup, hinv', hqr', hqs', hlim', hids'⟩⟩ }⟩
       · have hne58 : pr.val ≠ 58 := fun e => h58 (UScalar.eq_of_val_eq (by unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; exact e))
         obtain ⟨u, rec6, htr⟩ :=
           v6_transport_spec c e4 e6 g4 g6 hinv.cfgOk h pr at_ link p h40 hv6 h40_at hle_at hend_le hend32
@@ -398,13 +384,13 @@ theorem v6_deliver_spec
           { deliver_ok := by
               unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58, htr_ok]
             not_held := trivial
-            outcome := Or.inr ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, (fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) (.transport pr.val rec6), q, hstep,
+            outcome := ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, Or.inr ⟨(fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) (.transport pr.val rec6), q, hstep,
               rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
               ⟨.upward (.transport pr.val rec6), rfl, hru6, fun pr' d heq => by
                 have hdl := htr_info pr' d heq
                 have h40d := hdl.len_ge_40; have hv6d := hdl.version_6; have haccd := hdl.accepted
                 have hlimd := hdl.limit_le
-                exact ⟨h40d, hv6d, ⟨at_.val, haccd⟩, hlimd⟩⟩, hinv, rfl, rfl, rfl, rfl⟩ }⟩
+                exact ⟨h40d, hv6d, ⟨at_.val, haccd⟩, hlimd⟩⟩, hinv, rfl, rfl, rfl, rfl⟩⟩ }⟩
 
 /-! ## `v6.arrive` -/
 
@@ -425,11 +411,12 @@ abbrev ArriveBody6
     (heldOk : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Whole.State → Prop :=
       fun state log => Nonempty (V6HeldData mem c e4 e6 g4 g6 state log)) : Prop :=
   (match a with | .Refused _ => False | _ => True) ∧
-  ((a = .Done ∧ s' = s ∧ IpLayerFrontFitting.LeftOwed mem s.host now ∧
-    ((∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨
-     (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) e))) ∨
-   (∃ s1 q0 pre, (IpLayerExpire.ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨ IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) ∧
-     IpInv mem c e4 e6 g4 g6 s1 q0 ∧ tableOk q0.reasm ∧ q0.sent4 = q.sent4 ∧
+  ∃ s1 q0 pre, (IpLayerExpire.ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
+      IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) ∧
+    IpInv mem c e4 e6 g4 g6 s1 q0 ∧ tableOk q0.reasm ∧ q0.sent4 = q.sent4 ∧
+    ((a = .Done ∧ s' = s1 ∧ IpLayerFrontFitting.LeftOwed mem s.host now ∧
+      ((∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨
+       (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) e))) ∨
      ∃ ev q',
      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
      (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
@@ -448,7 +435,7 @@ abbrev ArriveBody6
           40 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 6 ∧
           (∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr.val pos) ∧
           limit6 (wire d.packet.val) ≤ U32.max) ∧
-        IpInv mem c e4 e6 g4 g6 s' q' ∧ tableOk q'.reasm ∧ q'.sent4 = q.sent4 ∧ s'.host.ident4 = s1.host.ident4))))
+        IpInv mem c e4 e6 g4 g6 s' q' ∧ tableOk q'.reasm ∧ q'.sent4 = q.sent4 ∧ s'.host.ident4 = s1.host.ident4)))
 
 end IpLayerV6
 

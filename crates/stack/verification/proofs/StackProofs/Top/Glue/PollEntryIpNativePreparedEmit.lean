@@ -1,6 +1,11 @@
+import IpLayer.Lemmas.Queue.Pop
+import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollEntryIpConfiguredPathsFit
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuCompat
-import StackProofs.Top.Glue.PollIpHeadFits
+import StackProofs.Top.Glue.PollEntryIpConfiguredSendInv
+import UdpLayer.Lemmas.Sim.Bind
+import IpLayer.Step.Prepare
+import IpLayer.Top.LaterClock
 
 /-! Replay the prepared ICMP wire output at the clock written by native emit. -/
 

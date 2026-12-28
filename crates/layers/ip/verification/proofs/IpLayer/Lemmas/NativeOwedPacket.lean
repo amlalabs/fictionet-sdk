@@ -1,7 +1,14 @@
 import IpLayer.Lemmas.Host.SendsFrom4
 import IpLayer.Lemmas.Host.SendsFrom6
 import IpLayer.Lemmas.Host.StaticRouteSelection
+import IpLayer.Lemmas.Host.NextHop6Family
+import IpLayer.Lemmas.Queue.FragmentOctets
 import IpLayer.Lemmas.Queue.PhysicalMessage
+import IpLayer.Lemmas.Queue.Rehop
+import IpLayer.Lemmas.V4.Base.Taken
+import Ipv6Walk.Octets
+import Ipv6Write
+import Library
 import FictionetLayerIp.Groups.Host_holds4_loop
 
 /-! Read the exact native route decision for the packet occupying an ICMP slot. -/
@@ -9,6 +16,7 @@ import FictionetLayerIp.Groups.Host_holds4_loop
 open Aeneas Aeneas.Std Result
 open fictionet_core.addresses (Address)
 open fictionet_layer_ip IpLayerWire IpLayerQueue
+open FictionetSpec.Ip
 
 set_option autoImplicit false
 
@@ -148,6 +156,12 @@ private theorem nativeWireSlice_wire (packet : Slice U8) :
     nativeWireSlice (wire packet.val) = some packet := by
   simp [nativeWireSlice, nativeOctets_wire]
 
+private theorem nativeWireSlice_of (bytes : List UInt8) (fits : bytes.length ≤ Usize.max) :
+    ∃ packet, nativeWireSlice bytes = some packet ∧ wire packet.val = bytes := by
+  have long : (nativeOctets bytes).length ≤ Usize.max := by simpa [nativeOctets] using fits
+  refine ⟨Slice.from _ long, by rw [nativeWireSlice, dite_eq_left long], ?_⟩
+  simp [Slice.from_val, nativeOctets, wire, Function.comp_def]
+
 private def nativeWireAddress (wireBytes : List UInt8) : Option Address :=
   let bytes := nativeOctets wireBytes
   if v4 : bytes.length = (4#usize : Usize).val then some (.V4 (Array.from bytes v4))
@@ -173,6 +187,17 @@ def nativeOwedFrameDecision (mem : Mem) (host : HostState)
   | .V6, .V6 _ => some (nativeOwedPacketHop6 mem host packet now)
   | _, old => some (ok (some old))
 
+/-- What the recheck decides of a hop and a packet. -/
+theorem nativeOwedFrameDecision_frame (mem : Mem) (host : HostState) (family : reasm.Version) (now : U64)
+    (hop : Address) (packet : Slice U8) :
+    nativeOwedFrameDecision mem host family now ⟨addrOf hop, wire packet.val, 0⟩ = some (match family, hop with
+      | .V4, .V4 _ => nativeOwedPacketHop4 mem host packet now
+      | .V6, .V6 _ => nativeOwedPacketHop6 mem host packet now
+      | _, old => ok (some old)) := by
+  simp only [nativeOwedFrameDecision, nativeWireAddress_addrOf, nativeWireSlice_wire, Option.bind_eq_bind,
+      Option.bind_some]
+  cases family <;> cases hop <;> rfl
+
 /-- The IPv6 recheck's decision on a frame reads only what the choice of a route reads. -/
 theorem nativeOwedFrameDecision6_reads (mem : Mem) {a b : HostState} (same : IpLayerHost.SameRouting a b)
     (now : U64) (frame : StackBoundary.Frame) :
@@ -194,16 +219,29 @@ theorem owed_frame_form {mem : Mem} {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb 
     {frames : List StackBoundary.Frame} (owed : Owes mem ring frames)
     {frame : StackBoundary.Frame} (member : frame ∈ frames) :
     ∃ (hop : Address) (packet : Slice U8), frame = ⟨addrOf hop, wire packet.val, 0⟩ := by
-  obtain ⟨at_, inBounds, rfl⟩ := List.getElem_of_mem member
-  obtain ⟨ms, bs, arenas⟩ := owed.slices
-  obtain ⟨message, _, _, stored⟩ := arenas.slots at_ inBounds
-  rw [stored]
-  have fits : ((bs.val.drop ((ring.start.val + at_) % ring.count.val * ring.size.val)).take
-      message.len.val).length ≤ Usize.max := by
+  obtain ⟨held, holds, rfl⟩ := owed
+  obtain ⟨m, inside, there⟩ := List.mem_flatMap.mp member
+  obtain ⟨now, sound, same, -, rfl⟩ := (holds.sound m inside).frame frame there
+  obtain ⟨at_, bound, rfl⟩ := List.getElem_of_mem inside
+  obtain ⟨ms, bs, arenas⟩ := holds.slices
+  obtain ⟨r, -, -, stored⟩ := arenas.slots at_ bound
+  rw [stored] at same
+  have short : now.bytes.length ≤ Usize.max := by
+    rw [congrArg StackBoundary.Frame.bytes same]
     have := bs.property
-    simp only [List.length_take, List.length_drop]
+    simp only [messageAt, frameAt, wire_length, List.length_take, List.length_drop]
     omega
-  exact ⟨message.hop, Slice.from _ fits, by unfold frameAt; rw [Slice.from_val]⟩
+  obtain ⟨packet, -, octets⟩ := nativeWireSlice_of now.first.bytes (by
+    have := sound.first_length
+    scalar_tac)
+  refine ⟨r.hop, packet, ?_⟩
+  rw [octets, show addrOf r.hop = now.first.nextHop by rw [now.first_nextHop]; exact (congrArg StackBoundary.Frame.nextHop same).symm]
+  have tos : now.first.tos = 0 := by
+    unfold OwedMessage.first
+    split
+    · exact congrArg StackBoundary.Frame.tos same
+    · rfl
+  rw [← tos]
 
 /-- What the native recheck decides of a frame: the route its octets give, when the pass is of
 the hop's family, and the hop it has otherwise. -/
@@ -218,6 +256,212 @@ theorem nativeOwedFrameDecision_form (mem : Mem) (host : HostState) (family : re
   dsimp only
   rw [nativeWireAddress_addrOf, nativeWireSlice_wire]
   cases family <;> cases hop <;> rfl
+
+/-- What the recheck reads in the header of a datagram decides its hop. -/
+private theorem nativeOwedPacketHop4_same (mem : Mem) (host : HostState) (now : U64) {a b : Slice U8}
+    (formedA : Host.WellFormed4 (wire a.val) ∧ Host.Clean4 (wire a.val))
+    (formedB : Host.WellFormed4 (wire b.val) ∧ Host.Clean4 (wire b.val))
+    (tos : v4Tos (wire a.val) = v4Tos (wire b.val)) (protocol : v4Protocol (wire a.val) = v4Protocol (wire b.val))
+    (source : v4Src (wire a.val) = v4Src (wire b.val)) (destination : v4Dst (wire a.val) = v4Dst (wire b.val)) :
+    nativeOwedPacketHop4 mem host a now = nativeOwedPacketHop4 mem host b now := by
+  obtain ⟨readA, runA, headerA⟩ := ok_of_spec (IpLayerV4.taken_spec a)
+  obtain ⟨readB, runB, headerB⟩ := ok_of_spec (IpLayerV4.taken_spec b)
+  cases readA with
+  | none => exact absurd formedA headerA
+  | some x =>
+    cases readB with
+    | none => exact absurd formedB headerB
+    | some y =>
+      have tos : x.tos = y.tos := UScalar.eq_of_val_eq (by rw [headerA.tos_eq, headerB.tos_eq, tos])
+      have protocol : x.protocol = y.protocol :=
+          UScalar.eq_of_val_eq (by rw [headerA.protocol_eq, headerB.protocol_eq, protocol])
+      have source : x.source = y.source := UScalar.eq_of_val_eq (by rw [headerA.source_eq, headerB.source_eq, source])
+      have destination : x.destination = y.destination :=
+        UScalar.eq_of_val_eq (by rw [headerA.destination_eq, headerB.destination_eq, destination])
+      simp only [nativeOwedPacketHop4, runA, runB, bind_ok, tos, protocol, source, destination]
+
+private theorem nativeOwedPacketHop6_same (mem : Mem) (host : HostState) (now : U64) {a b : Slice U8}
+    (longA : 40 ≤ (wire a.val).length) (longB : 40 ≤ (wire b.val).length) (versionA : v6Version (wire a.val) = 6)
+    (versionB : v6Version (wire b.val) = 6) (source : v6Src (wire a.val) = v6Src (wire b.val))
+    (destination : v6Dst (wire a.val) = v6Dst (wire b.val)) :
+    nativeOwedPacketHop6 mem host a now = nativeOwedPacketHop6 mem host b now := by
+  obtain ⟨readA, runA, headerA⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C a)
+  obtain ⟨readB, runB, headerB⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C b)
+  rw [← wire_eq] at headerA headerB
+  cases readA with
+  | none => exact headerA.elim (fun short => absurd short.1 (by omega)) fun bad => absurd versionA bad.2.2
+  | some x =>
+    cases readB with
+    | none => exact headerB.elim (fun short => absurd short.1 (by omega)) fun bad => absurd versionB bad.2.2
+    | some y =>
+      obtain ⟨-, -, -, -, -, sourceA, destinationA⟩ := headerA
+      obtain ⟨-, -, -, -, -, sourceB, destinationB⟩ := headerB
+      have source : x.source = y.source := UScalar.eq_of_val_eq (by rw [sourceA, sourceB, source])
+      have destination : x.destination = y.destination :=
+          UScalar.eq_of_val_eq (by rw [destinationA, destinationB, destination])
+      simp only [nativeOwedPacketHop6, runA, runB, bind_ok, source, destination]
+
+private theorem nativeWireAddress_length {bytes : List UInt8} {hop : Address}
+    (read : nativeWireAddress bytes = some hop) :
+    bytes.length = (addrOf hop).length := by
+  unfold nativeWireAddress at read
+  dsimp only at read
+  split at read
+  · obtain rfl := Option.some.inj read
+    simp [nativeOctets, addrOf]
+  · split at read
+    · obtain rfl := Option.some.inj read
+      simp [nativeOctets, addrOf]
+    · cases read
+
+private theorem nativeOwedFrameDecision_read (mem : Mem) (host : HostState) (family : reasm.Version) (now : U64)
+    {frame : StackBoundary.Frame} {packet : Slice U8} (octets : nativeWireSlice frame.bytes = some packet) :
+    nativeOwedFrameDecision mem host family now frame = (nativeWireAddress frame.nextHop).bind fun old =>
+      match family, old with
+      | .V4, .V4 _ => some (nativeOwedPacketHop4 mem host packet now)
+      | .V6, .V6 _ => some (nativeOwedPacketHop6 mem host packet now)
+      | _, old => some (ok (some old)) := by
+  simp only [nativeOwedFrameDecision, octets, Option.bind_eq_bind, Option.bind_some]
+
+/-- The recheck decides a message and its next fragment alike. -/
+theorem nativeOwedFrameDecision_fragment (mem : Mem) (host : HostState) (family : reasm.Version) (now : U64)
+    {m : OwedMessage} (cut : m.Fragmented) :
+    nativeOwedFrameDecision mem host family now m.fragment = nativeOwedFrameDecision mem host family now m.toFrame := by
+  have waiting := cut.waiting
+  have most := cut.most
+  have wide : 65543 ≤ Usize.max := by scalar_tac
+  have short : m.fragment.bytes.length ≤ Usize.max := by
+    have := cut.fragment_length
+    simp only [OwedMessage.header, OwedMessage.left] at waiting this
+    split at waiting <;> split at this <;> omega
+  obtain ⟨part, readPart, octetsPart⟩ := nativeWireSlice_of _ short
+  obtain ⟨whole, readWhole, octetsWhole⟩ := nativeWireSlice_of m.bytes (by omega)
+  rw [nativeOwedFrameDecision_read mem host family now readPart,
+      nativeOwedFrameDecision_read mem host family now readWhole]
+  refine Option.bind_congr fun old address => ?_
+  have long : m.nextHop.length = (addrOf old).length := nativeWireAddress_length address
+  rcases cut.datagram with ⟨four, formed, clean, -⟩ | ⟨sixteen, version, -⟩
+  · cases old with
+    | V6 _ => simp [four, addrOf] at long
+    | V4 _ =>
+      cases family with
+      | V6 => rfl
+      | V4 =>
+        simp only [OwedMessage.header, OwedMessage.fragment, OwedMessage.left, four, ↓reduceIte] at waiting octetsPart
+        generalize size : min (m.bytes.length - 20 - m.gone) m.piece = data at octetsPart
+        have fields := OwedMessage.fragment4_fields m.bytes m.gone data (by omega)
+        have cutFormed := OwedMessage.fragment4_formed m.bytes m.gone data (by omega) (by omega)
+        rw [← octetsPart] at cutFormed
+        rw [← octetsPart, ← octetsWhole] at fields
+        rw [← octetsWhole] at formed clean
+        exact congrArg some (nativeOwedPacketHop4_same mem host now cutFormed ⟨formed, clean⟩ fields.tos fields.protocol
+          fields.source fields.destination)
+  · cases old with
+    | V4 _ => simp [sixteen, addrOf] at long
+    | V6 _ =>
+      cases family with
+      | V4 => rfl
+      | V6 =>
+        simp only [OwedMessage.header, OwedMessage.fragment, sixteen, Nat.reduceEqDiff,
+            ↓reduceIte] at waiting octetsPart
+        have fields := OwedMessage.fragment6_fields m.bytes m.identification m.gone (min m.left m.piece)
+        have room : 40 ≤ m.bytes.length := by omega
+        rw [← octetsPart, ← octetsWhole] at fields
+        rw [← octetsWhole] at version room
+        exact congrArg some (nativeOwedPacketHop6_same mem host now fields.long room fields.version version fields.source
+          fields.destination)
+
+private def returnedHop (answer : Result (Option Address)) : Option Address :=
+  match answer.match with
+  | .ok hop => hop
+  | _ => none
+
+private theorem returnedHop_ok (hop : Option Address) : returnedHop (ok hop) = hop := by
+  simp [returnedHop]
+
+private theorem returnedHop_some {answer : Result (Option Address)} {hop : Address}
+    (returned : returnedHop answer = some hop) :
+    answer = ok (some hop) := by
+  cases answer with
+  | ret chosen => exact congrArg ok ((returnedHop_ok chosen).symm.trans returned)
+  | vis _ _ => simp [returnedHop] at returned
+  | div => simp [returnedHop] at returned
+
+/-- The hop projected from a successful packet decision. The compaction proof
+establishes that each visited frame has a successfully decoded native result. -/
+def nativeObservedHop (mem : Mem) (host : HostState) (family : reasm.Version)
+    (now : U64) (frame : StackBoundary.Frame) : Option Address :=
+  match nativeOwedFrameDecision mem host family now frame with
+  | some answer => returnedHop answer
+  | none => none
+
+/-- The hop the IPv6 recheck gives a frame reads only what the choice of a route reads. -/
+theorem nativeObservedHop6_reads (mem : Mem) {a b : HostState} (same : IpLayerHost.SameRouting a b)
+    (now : U64) : nativeObservedHop mem a .V6 now = nativeObservedHop mem b .V6 now := by
+  funext frame
+  rw [nativeObservedHop, nativeOwedFrameDecision6_reads mem same, nativeObservedHop]
+
+/-- A decision that is made is the hop observed. -/
+theorem nativeObservedHop_eq {mem : Mem} {host : HostState} {family : reasm.Version} {now : U64}
+    {frame : StackBoundary.Frame} {hop : Option Address}
+    (decided : nativeOwedFrameDecision mem host family now frame = some (ok hop)) :
+    nativeObservedHop mem host family now frame = hop := by
+  unfold nativeObservedHop
+  rw [decided]
+  rfl
+
+/-- The hop the recheck gives is of the family of the one before. -/
+theorem nativeObservedHop_family {mem : Mem} {host : HostState} {family : reasm.Version} {now : U64}
+    {frame : StackBoundary.Frame} {hop : Address} (chosen : nativeObservedHop mem host family now frame = some hop) :
+    (addrOf hop).length = frame.nextHop.length := by
+  unfold nativeObservedHop nativeOwedFrameDecision at chosen
+  cases address : nativeWireAddress frame.nextHop with
+  | none => simp [address] at chosen
+  | some old =>
+    rw [nativeWireAddress_length address]
+    cases octets : nativeWireSlice frame.bytes with
+    | none => simp [address, octets] at chosen
+    | some packet =>
+      simp only [address, octets, Option.bind_eq_bind, Option.bind_some] at chosen
+      cases family <;> cases old <;> simp only at chosen
+      · have ran := returnedHop_some chosen
+        unfold nativeOwedPacketHop4 at ran
+        obtain ⟨read, -, ran⟩ := Library.bind_ok_inv ran
+        cases read with
+        | none => cases Library.ok_inj ran
+        | some header =>
+          obtain ⟨admitted, -, ran⟩ := Library.bind_ok_inv ran
+          split at ran
+          · obtain ⟨routed, -, ran⟩ := Library.bind_ok_inv ran
+            cases routed with
+            | none => cases Library.ok_inj ran
+            | some gateway =>
+              simp only [(addrOf_v4 gateway).1, bind_ok, ok.injEq, Option.some.injEq] at ran
+              simp [← ran, addrOf]
+          · cases Library.ok_inj ran
+      · obtain rfl := Option.some.inj chosen
+        rfl
+      · obtain rfl := Option.some.inj chosen
+        rfl
+      · have ran := returnedHop_some chosen
+        unfold nativeOwedPacketHop6 at ran
+        obtain ⟨read, -, ran⟩ := Library.bind_ok_inv ran
+        cases read with
+        | none => cases Library.ok_inj ran
+        | some header =>
+          obtain ⟨admitted, -, ran⟩ := Library.bind_ok_inv ran
+          split at ran
+          · obtain ⟨octets, rfl⟩ := IpLayerHost.next_hop6_at_family mem host _ _ _ ran
+            simp [addrOf]
+          · cases Library.ok_inj ran
+
+/-- The recheck sends a message and its fragments the same way. -/
+theorem nativeObservedHop_oneWay (mem : Mem) (host : HostState) (family : reasm.Version) (now : U64) :
+    OwedMessage.OneWay fun f => (nativeObservedHop mem host family now f).map addrOf where
+  fragment m cut := by unfold nativeObservedHop; simp only [nativeOwedFrameDecision_fragment mem host family now cut]
+  family m _ hop chosen := by
+    obtain ⟨address, observed, rfl⟩ := Option.map_eq_some_iff.mp chosen
+    exact nativeObservedHop_family observed
 
 /-- Compaction may change the ring while scanning. Its decision for each actual
 physical slot is still a function of the slot's prior frame and the original host. -/
@@ -237,19 +481,8 @@ theorem native_revalidated_owed_slot_decision (mem : Mem) (base host : HostState
     native_revalidated_owed_slot_read mem host family now ms bs hms hbs messageRoom byteRoom
       arenaBound slot active message metadata fits
   rw [decision]
-  have addr := nativeWireAddress_addrOf message.hop
-  have payload := nativeWireSlice_wire packet
-  rw [bytes] at payload
-  unfold nativeOwedFrameDecision
-  change (do
-    let old ← nativeWireAddress (addrOf message.hop)
-    let packet ← nativeWireSlice (frameAt message bs host.icmp.size.val slot.val).bytes
-    match family, old with
-    | .V4, .V4 _ => some (nativeOwedPacketHop4 mem base packet now)
-    | .V6, .V6 _ => some (nativeOwedPacketHop6 mem base packet now)
-    | _, old => some (ok (some old))) = _
-  rw [addr]
-  simp only [payload]
+  rw [show frameAt message bs host.icmp.size.val slot.val = ⟨addrOf message.hop, wire packet.val, 0⟩ by rw [bytes]; rfl,
+    nativeOwedFrameDecision_frame]
   cases family <;> cases message.hop
   · exact congrArg some ((congrArg (fun h => nativeOwedPacketHop4 mem h packet now) sameHost).trans
       (nativeOwedPacketHop4_ring mem base host.icmp packet now)).symm

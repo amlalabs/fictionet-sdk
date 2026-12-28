@@ -106,7 +106,7 @@ private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicMo
       rw [Slice.length, used, List.length_drop, List.length_take, Nat.min_eq_left fits]
     have owes : IpLayerQueue.Owes (ipMem p.R p.MB) ready.ip.host.icmp last.q.owed := atEnd.inv.owed
     obtain ⟨f, plain, -, bytes⟩ :=
-      owes.next (IpLayerTop.ipNativeRoutedRuns_notTcp atEnd.runsInit) front (asked.trans size) ran
+      owes.next StackDriven.ipMem_laws (IpLayerTop.ipNativeRoutedRuns_notTcp atEnd.runsInit) front (asked.trans size) ran
     have room_ : linkHeader turn.iface.stack.link.medium = plan.link_len.val := by
       rw [header, prepare_lower_keeps_medium prepared]
       cases turn.iface.stack.link.medium <;> simp [linkHeader, linkRoom, isIpMediumBool, fictionet_layer_link.HEADER]

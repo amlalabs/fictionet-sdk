@@ -147,7 +147,7 @@ abbrev hold6Fields (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     h.payload_max, h.routes4_len, h.routes6_len, h.default4, h.default6, h.now, h.last4_until, h.last6_until, h.routes4,
     h.routes6, h.want_wake, h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_set,
     h.redirect4_gw, h.redirect4_router, h.groups4_len, h.groups6_len, h.groups4, h.groups6, h.pmtu6, h.path_mtu_entries,
-    h.has_pmtu4, h.has_pmtu6, h.ident4, h.link_mtu6, h.six.addresses, h.six.len,
+    h.has_pmtu4, h.has_pmtu6, h.ident4, h.ident6, h.link_mtu6, h.six.addresses, h.six.len,
     h.six.assigned, h.six.deprecated, h.six.refused, h.six.gateway, h.six.router, h.six.changes, h.acquiring4,
     h.pmtu4, h.address_limits, h.route_limits)
 

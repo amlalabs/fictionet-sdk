@@ -25,7 +25,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- The peer `198.51.100.7`, inside every example prefix. -/
 def routedPeer4 : U32 := 3325256711#u32

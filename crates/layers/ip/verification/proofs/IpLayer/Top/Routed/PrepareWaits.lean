@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Top.Routed.Expire
 import IpLayer.Top.Routed.SettleOwed
 import IpLayer.Top.WakeAfterCalls

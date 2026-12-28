@@ -270,7 +270,7 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
         egressLeft b tick out ≤ egressLeft b tick s ∧
         (egressLeft b tick out < egressLeft b tick s ∨ ipLeft out.ifaceState.stack < ipLeft s.ifaceState.stack ∨
           out.ifaceState.stack.link.owed_up_len > 0#usize ∨ UdpWants tick s)) := by
-  have called := live.called
+  have start := live
   obtain ⟨stack, dev, continues, changed, drained, live, ready⟩ := live.drain sends now before
   cases continues with
   | false =>
@@ -299,7 +299,12 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
         · dsimp only at same
           rw [same] at owes ⊢
           simp only [StackEffect.owesNow, Bool.or_eq_true, decide_eq_true_eq] at owes
-          exact owes.imp (lower_drain_owes_burst_lt called drained) .inl
+          refine owes.imp (lower_drain_owes_burst_lt
+            (live := fun stack dev => InEgress b Holds tick ⟨{ s.ifaceState with stack }, dev, s.sockets⟩)
+            (fun _ _ live => live.ready) (fun step live => ?_) start drained) .inl
+          obtain ⟨_, _, _, again, after⟩ := live.lower_step sends now
+          cases Library.ok_inj (again.symm.trans step)
+          exact after
         · exact .inr (.inr wants)
       · obtain ⟨_, _, _, rfl⟩ := StackEffect.link_took_ran took
         exact .inl ⟨fun has => (nomatch off.symm.trans (turn has)), rfl⟩

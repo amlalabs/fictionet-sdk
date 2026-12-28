@@ -84,6 +84,7 @@ noncomputable def hostNewState {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _} (confi
     has_pmtu6 := false
     ident4 := ⟨EndpointsProofs.foldKey config.ipv4_id_key, Std.Array.repeat 64#usize 0#u16,
       Std.Array.repeat 64#usize 0#u64, 0#u64⟩
+    ident6 := ⟨EndpointsProofs.foldKey config.ipv4_id_key, 0#u32⟩
     link_mtu6 := 0#u32
     acquiring4 := Acquiring.No
     pmtu4 := w.pmtu4Back w.pmtu4Filled
@@ -121,7 +122,7 @@ theorem host_new_eq
         pmtu6Slice, pmtu6Filled, pmtu6Back })) := by
   cases pathMtus
   unfold Host.new hostNewState configured6_of
-  simp only [EndpointsProofs.fold_key_eq, IpLayerId4.new_spec, bind_ok]
+  simp only [EndpointsProofs.fold_key_eq, IpLayerId4.new_spec, id6.Identifications.new, bind_ok]
   rfl
 
 /-- Pure effect relation of `Host::new`. -/

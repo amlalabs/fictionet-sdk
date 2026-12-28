@@ -108,7 +108,7 @@ theorem HandedUp4.of_arrival (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) {
 
 /-- What the rules' host owes about the refused datagram `p` at the clock `at_`, `past` being when
 the errors before were owed: with none there is a reason, and one that is owed comes from the address `p` was sent to,
-has at most 576 octets and goes to a first hop of its own path. -/
+is one frame of at most 576 octets and goes to a first hop of its own path. -/
 structure RefusalAnswer4 (c₀ : Config) (st : IpEvolvedState) (past : List Nat) (at_ : U64) (p : List UInt8)
     (link : StackBoundary.LinkCast) (owe : List StackBoundary.Frame) : Prop where
   version : byteAt p 0 / 16 = 4
@@ -119,12 +119,13 @@ structure RefusalAnswer4 (c₀ : Config) (st : IpEvolvedState) (past : List Nat)
     cfg.local4 (destination4 p) = false ∨
     link = .multicast ∨
     ¬ Icmp6RateLimited ipChoices.burst ipChoices.perSecond ((past ++ [at_.val]).map (· / ipChoices.tickMs)) ∨
-    st.q.ring ≤ st.q.owed.length ∨
+    st.q.ring ≤ st.q.messages ∨
     ¬ ∃ hop, OrderedFirstHopWithStatic cfg st.tried4 st.tried6 st.q.paths at_.val
       ⟨false, destination4 p, source4 p, 0⟩ hop
   routed : RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)) st.tried4 st.tried6 st.q.paths
     at_.val owe
   from_ : ∀ f ∈ owe, source4 f.bytes = destination4 p ∧ f.bytes.length ≤ 576
+  one : owe.length ≤ 1
 
 /-- The native answer, read on the state of the rules. -/
 theorem RefusedMessage4.answer {host : StackDifftest.StackHost R MB} {past : List Nat} {at_ : U64} {p : List UInt8}
@@ -139,7 +140,7 @@ theorem RefusedMessage4.answer {host : StackDifftest.StackHost R MB} {past : Lis
   have same : hostTaking4 c e4 e6 g4 g6 host p = hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p) := by
     unfold hostTaking4; rw [config, taken]
   rw [same] at message handed
-  refine ⟨version, fun none_ => ?_, message.routed, message.from_⟩
+  refine ⟨version, fun none_ => ?_, message.routed, message.from_, message.one⟩
   cases own : (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)).local4 (destination4 p) with
   | false => exact .inr (.inl own)
   | true => exact message.silent none_ (handed own) past counted

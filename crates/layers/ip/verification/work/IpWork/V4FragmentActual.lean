@@ -23,6 +23,7 @@ namespace fictionet_layer_ip.Counted
 private theorem reassembledBound_len_mono {n c size l l' v r g : Nat}
     (h : l ≤ l') : v4.reassembledBound n c size l v r g ≤
       v4.reassembledBound n c size l' v r g := by
+  have rounds := Nat.mul_le_mul_right icmp.Icmp.dropRound h
   unfold v4.reassembledBound
   cost_norm
   omega

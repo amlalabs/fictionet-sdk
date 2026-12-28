@@ -3,8 +3,11 @@ import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Top.LaterClock
 
-/-! The IPv6 first hop with static routes, reassembly under two configurations, and `IpConfiguredInv` across changes of
-single fields. -/
+/-! Shared configured-IP route semantics, reassembly-coexistence lemmas, and
+`IpConfiguredInv` frame helpers factored independently of any full bundle
+(`FirstHop4Static`, `NoHop4Static`, `FirstHop6Static`, `NoHop6Static`,
+`mergeReasmCfg`, `reasmInv_weaken_cfg`, `IpConfiguredInv.reasm_merged`,
+`with_now`, `with_limit4`, `with_retry`, and `lower_progress`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -226,54 +229,6 @@ theorem with_now (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
     nowBelowMax := hlt
     agedLe := Nat.le_trans hinv.agedLe hge }
 
-/-- Native `Host.set_now` at a monotonic clock `callNow now ≥ s.host.now` preserves
-`IpConfiguredInv` (invalidating `last4`/`last6` only when expired). -/
-theorem with_set_now (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
-    (now : U64) (hge : s.host.now.val ≤ (callNow now).val) :
-    ∃ h', Host.set_now (StackEffect.Tx.ipMem R MB) s.host now = ok h' ∧
-      h'.now = callNow now ∧
-      h'.limit = s.host.limit ∧
-      IpConfiguredInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
-  have hct : fictionet_core.layer.call_time now = ok (callNow now) := call_time_eq now
-  have hlt : (callNow now).val < U64.max := by rw [callNow_val]; have := hinv.nowBelowMax; omega
-  let p4 := if now >= s.host.last4_until then (0#u32, none) else s.host.last4
-  let u4 := if now >= s.host.last4_until then core.num.U64.MAX else s.host.last4_until
-  let p6 := if now >= s.host.last6_until then (0#u128, 0#u128, none) else s.host.last6
-  let u6 := if now >= s.host.last6_until then core.num.U64.MAX else s.host.last6_until
-  let h' : Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
-      (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
-      (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) :=
-    { s.host with
-      last4 := p4
-      last6 := p6
-      now := callNow now
-      last4_until := u4
-      last6_until := u6 }
-  have hrun : Host.set_now (StackEffect.Tx.ipMem R MB) s.host now = ok h' := by
-    unfold Host.set_now; rw [hct, bind_ok, IpLayerHost.later_clock_of_le hge, bind_ok]
-    by_cases h4 : now >= s.host.last4_until <;> by_cases h6 : now >= s.host.last6_until <;>
-      simp [h4, h6, h', p4, u4, p6, u6]
-  have hinvNow := hinv.with_now (callNow now) hge hlt
-  refine ⟨h', hrun, rfl, rfl, { hinvNow with
-    pmax := ⟨hinv.pmax.payload4, hinv.pmax.payload6, hinv.pmax.mtu6_eq,
-      hinv.pmax.mtu6_floor, hinv.pmax.mtu6_le⟩
-    last4 := fun d nh h => by
-      dsimp only [h', p4] at h
-      split_ifs at h with h4
-      · cases h
-      · exact hinv.last4 d nh h
-    last4Redir := fun hr => by
-      dsimp only [h', p4]
-      split_ifs
-      · rfl
-      · exact hinv.last4Redir hr
-    last6 := fun src dst nh h => by
-      dsimp only [h', p6] at h
-      split_ifs at h with h6
-      · cases h
-      · exact hinv.last6 src dst nh h }⟩
-
 /-- Update `deferred_at` and `retry` (unchanged host/reasm). -/
 theorem with_retry (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
     (defAt : U64) (ret : Option (fictionet_core.addresses.Address × layer.Retry)) :
@@ -292,29 +247,6 @@ theorem lower_progress (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q) :
   · exact ⟨s, h, rfl, hinv⟩
   · exact ⟨_, h, rfl, hinv.with_retry core.num.U64.MAX none⟩
 
-/-- Update `s.host.icmp` and `q.owed` when every surviving frame came from `q.owed`. -/
-theorem with_owed_sub (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
-    {icmp' : icmp.Icmp (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
-      (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
-      (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)}
-    {owed' : List StackBoundary.Frame}
-    (howes : Owes (StackEffect.Tx.ipMem R MB) icmp' owed')
-    (hcnt : icmp'.count = s.host.icmp.count) (hsz : icmp'.size = s.host.icmp.size)
-    (hsub : ∀ f ∈ owed', f ∈ q.owed) :
-    IpConfiguredInv c e4 e6 r4 r6 g4 g6
-      { s with host := { s.host with icmp := icmp' } } { q with owed := owed' } :=
-  { hinv with
-    pmax := ⟨hinv.pmax.payload4, hinv.pmax.payload6, hinv.pmax.mtu6_eq,
-      hinv.pmax.mtu6_floor, hinv.pmax.mtu6_le⟩
-    owed := howes
-    icmpCountHalf := by show icmp'.count.val + icmp'.count.val ≤ Usize.max; rw [hcnt]; exact hinv.icmpCountHalf
-    icmpSizeMtu := by show c.mtu.val ≤ icmp'.size.val; rw [hsz]; exact hinv.icmpSizeMtu
-    icmpSizeMax := by show icmp'.size.val ≤ 65535; rw [hsz]; exact hinv.icmpSizeMax
-    owedWire := fun f hf => hinv.owedWire f (hsub f hf)
-    owedOk6 := fun routes f hf hne => hinv.owedOk6 routes f (hsub f hf) hne
-    ringFrozen := by show q.ring = icmp'.count.val; rw [hcnt]; exact hinv.ringFrozen }
-
 end IpConfiguredInv
 
 end FrameHelpers
@@ -328,9 +260,7 @@ end FrameHelpers
 #print axioms slotMatches_weaken_cfg
 #print axioms reasmInv_weaken_cfg
 #print axioms IpConfiguredInv.with_now
-#print axioms IpConfiguredInv.with_set_now
 #print axioms IpConfiguredInv.with_retry
 #print axioms IpConfiguredInv.lower_progress
-#print axioms IpConfiguredInv.with_owed_sub
 
 end StackGlue.Poll

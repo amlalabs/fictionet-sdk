@@ -39,13 +39,14 @@ structure RefusedMessage4 (cfg : HostConfig) (r4 : List routes.Route4) (r6 : Lis
     cfg.local4 (destination4 p) = false ∨
     link = .multicast ∨
     ¬ Icmp6RateLimited ipChoices.burst ipChoices.perSecond ((past ++ [now]).map (· / ipChoices.tickMs)) ∨
-    q.ring ≤ q.owed.length ∨
+    q.ring ≤ q.messages ∨
     ¬ ∃ hop, OrderedFirstHopWithStatic cfg r4 r6 q.paths now ⟨false, destination4 p, source4 p, 0⟩ hop
   counted : ∀ past, ErrorsCounted before now past →
     ErrorsCounted after now (match owe with | [] => past | _ :: _ => past ++ [now])
   routed : ∀ f ∈ owe, byteAt f.bytes 0 / 16 = 4 ∧
     OrderedFirstHopWithStatic cfg r4 r6 q.paths now (Whole.key4 f.bytes) f.nextHop
   from_ : ∀ f ∈ owe, source4 f.bytes = destination4 p ∧ f.bytes.length ≤ 576
+  one : owe.length ≤ 1
 
 /-- The call that answers a refused datagram counts the error it owes, among events that owe none. -/
 theorem RefusedMessage4.counts {cfg : HostConfig} {r4 : List routes.Route4} {r6 : List routes.Route6}

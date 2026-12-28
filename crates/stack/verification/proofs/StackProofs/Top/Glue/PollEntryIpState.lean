@@ -116,7 +116,7 @@ theorem ipv6 (live : AtIp ip log calls q) (tick : U64) (mc : Bool) (p : Slice U8
   intro link
   obtain ⟨same, bound⟩ := live.time tick
   obtain ⟨a, next, read, post⟩ := v6_arrive_spec ipMem cfg v4 v6 g4 g6 ip q live.inv
-    live.entries (live.inv.unfinished live.runs_init) live.inv.owed.count_pos _ _ same bound link p
+    live.entries (live.inv.unfinished live.runs_init) _ _ same bound link p
   refine ⟨a, next, ?_, post⟩
   have cast : cast6 mc = ok link := by unfold cast6; cases mc <;> rfl
   have empty : (ip.host.routes6_len != 0#usize) = false := by rw [live.inv.routes6Empty]; decide

@@ -79,7 +79,7 @@ theorem apply6_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hlaws
       last6 := (0#u128, 0#u128, none)
       last6_until := core.num.U64.MAX }
   by_cases hz : s.host.icmp.len = 0#usize
-  · have hfs : fs = [] := List.eq_nil_of_length_eq_zero (by rw [owed.frames_len, hz]; rfl)
+  · have hfs : fs = [] := owed.nil_iff.mpr (by rw [hz]; rfl)
     subst hfs
     refine ⟨{ s with host := { hA with six := { hA.six with
       changes := core.num.U64.wrapping_add s.host.six.changes 1#u64 } } },

@@ -27,8 +27,8 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 inductive Fld where
   | memLaws | cfgEq | cfgOk | pmax | addr4 | addr6 | groups4Len | groups4Take | groups6Len
   | groups6Take | last4 | last4Redir | redirGateway | redirStands | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
-  | icmpSizeMtu | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
-  | ident4Key | heldNone | anyIp | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
+  | icmpSizeData | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
+  | ident4Key | counts6 | heldNone | anyIp | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
   | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4 | loopback | gateway4 | timeout4 | timeoutHalf | sixLen | six | sixFit
   deriving DecidableEq, Repr
 
@@ -53,7 +53,7 @@ def Fld.reads : Fld → List Part
   | .reasmV4Ok => []
   | .owed => [.icmpQueue, .icmpBytes, .icmpCount, .icmpSize, .icmpStart, .icmpLen]
   | .icmpCountHalf => [.icmpCount]
-  | .icmpSizeMtu => [.icmpSize]
+  | .icmpSizeData => [.icmpSize, .reasmDataMax]
   | .icmpSizeMax => [.icmpSize]
   | .owedOk => [.redirect4Src, .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw]
   | .limit => [.limit]
@@ -62,6 +62,7 @@ def Fld.reads : Fld → List Part
   | .nowBelowMax => [.now]
   | .paths => [.redirect4Src, .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw]
   | .ident4Key => [.ident4]
+  | .counts6 => [.ident6]
   | .heldNone => []
   | .anyIp => []
   | .routes4Empty => [.routes4Len]
@@ -107,7 +108,7 @@ def Fld.specReads : Fld → List SpecPart
   | .reasmV4Ok => [.reasm]
   | .owed => [.owed]
   | .icmpCountHalf => []
-  | .icmpSizeMtu => []
+  | .icmpSizeData => []
   | .icmpSizeMax => []
   | .owedOk => [.owed]
   | .limit => [.errors6]
@@ -116,6 +117,7 @@ def Fld.specReads : Fld → List SpecPart
   | .nowBelowMax => []
   | .paths => [.paths]
   | .ident4Key => []
+  | .counts6 => [.sent6Frag]
   | .heldNone => [.held]
   | .anyIp => [.anyIp]
   | .routes4Empty => []
@@ -180,7 +182,7 @@ def Fld.holds (f : Fld)
         V4ExpirableWith (hostOf c e4 e6 g4 g6) st (RestFrameOk c e4 e6 g4 g6 redir) r
   | .owed => Owes mem s.host.icmp q.owed
   | .icmpCountHalf => s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
-  | .icmpSizeMtu => c.mtu.val ≤ s.host.icmp.size.val
+  | .icmpSizeData => s.host.icmp.size.val = s.reasm.data_max.val + 40
   | .icmpSizeMax => s.host.icmp.size.val ≤ 65535
   | .owedOk => ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f
   | .limit => LimitInv s.host.limit q.errors6
@@ -189,6 +191,7 @@ def Fld.holds (f : Fld)
   | .nowBelowMax => s.host.now.val < U64.max
   | .paths => PathsInv c (redirOf s.host) q.paths
   | .ident4Key => s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
+  | .counts6 => IpLayerId6.Counts6 s.host.ident6 q.sent6Frag
   | .heldNone => q.held = none
   | .anyIp => q.anyIp = c.any_ip
   | .routes4Empty => s.host.routes4_len = 0#usize
@@ -241,7 +244,7 @@ theorem Fld.ofInv
   | reasmV4Ok => exact h.reasmV4Ok
   | owed => exact h.owed
   | icmpCountHalf => exact h.icmpCountHalf
-  | icmpSizeMtu => exact h.icmpSizeMtu
+  | icmpSizeData => exact h.icmpSizeData
   | icmpSizeMax => exact h.icmpSizeMax
   | owedOk => exact h.owedOk
   | limit => exact h.limit
@@ -250,6 +253,7 @@ theorem Fld.ofInv
   | nowBelowMax => exact h.nowBelowMax
   | paths => exact h.paths
   | ident4Key => exact h.ident4Key
+  | counts6 => exact h.counts6
   | heldNone => exact h.heldNone
   | anyIp => exact h.anyIp
   | routes4Empty => exact h.routes4Empty
@@ -399,10 +403,11 @@ theorem Fld.frame (f : Fld)
     simp only [Fld.holds] at h ⊢
     simp only [e0]
     exact h
-  | icmpSizeMtu =>
+  | icmpSizeData =>
     have e0 : s'.host.icmp.size = s.host.icmp.size := ha .icmpSize (by decide)
+    have e1 : s'.reasm.data_max = s.reasm.data_max := ha .reasmDataMax (by decide)
     simp only [Fld.holds] at h ⊢
-    simp only [e0]
+    simp only [e0, e1]
     exact h
   | icmpSizeMax =>
     have e0 : s'.host.icmp.size = s.host.icmp.size := ha .icmpSize (by decide)
@@ -456,6 +461,12 @@ theorem Fld.frame (f : Fld)
   | ident4Key =>
     have ids : s'.host.ident4 = s.host.ident4 := ha .ident4 (by decide)
     simp only [Fld.holds, ids] at h ⊢
+    exact h
+  | counts6 =>
+    have e0 : s'.host.ident6 = s.host.ident6 := ha .ident6 (by decide)
+    have g0 : q'.sent6Frag = q.sent6Frag := hq .sent6Frag (by decide)
+    simp only [Fld.holds] at h ⊢
+    simp only [e0, g0]
     exact h
   | heldNone =>
     have g0 : q'.held = q.held := hq .held (by decide)

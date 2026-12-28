@@ -26,7 +26,7 @@ theorem reply_limit4 {cfg : HostConfig} {paths : HostPaths} (floor : 34 ≤ cfg.
 /-- The answer to a message put together answers the fragment that brought its first 8 octets. -/
 theorem answer4_answers_fragment {cfg : HostConfig} {now : Nat} {paths paths' : HostPaths} {full p : List UInt8}
     {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe : List StackBoundary.Frame} {f : StackBoundary.Frame}
-    (answer : Answer4 cfg IpLayerHost.ipChoices now paths full link act owe paths') (clean : Clean4 full)
+    {cache : Pmtu4Cache} {longest : Nat} (answer : Answer4 cfg IpLayerHost.ipChoices now paths cache longest full link act owe paths') (clean : Clean4 full)
     (allowed : SourceRouteAllowed4 IpLayerHost.ipChoices full) (source : source4 full = source4 p)
     (number : v4Identification full = v4Identification p)
     (plain : byteAt (payload4 full) 0 ≠ 15) (block : (payload4 full).take 8 = (payload4 p).take 8)

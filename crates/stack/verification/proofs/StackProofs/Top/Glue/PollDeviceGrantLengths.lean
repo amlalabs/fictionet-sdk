@@ -214,7 +214,6 @@ theorem udp_emit_length {M U P Rows Addr : Type}
             ((Counted.len_index_mut_range_from h0).2 s2)
 
 #print axioms slice_fill_zero_length
-#print axioms ip_emit_length
 #print axioms ip_wrap_length
 #print axioms udp_emit_length
 

@@ -1,7 +1,10 @@
 import IpLayer.Effect.Host.IdentificationLifetime
 import IpLayer.Effect.Identification4
 import StackProofs.Effect.Tx.Memory
+import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Lemmas.StackMemory
+import IpLayer.Lemmas.Queue.Front
+import IpLayer.Lemmas.Queue.Pop
 import IpLayer.Lemmas.Queue.SlotPush
 import IpLayer.Lemmas.Host.IsDirect4Loop
 
@@ -46,7 +49,7 @@ theorem native_owed_front_id {Id : Type} [BEq Id] [LawfulBEq Id]
   | nil => cases empty rfl
   | cons entry rest =>
     obtain ⟨id, packet⟩ := entry
-    obtain ⟨actual, headerEq, length, _, hop, bytes, tos, least⟩ := selected packet (rest.map Prod.snd) rfl
+    obtain ⟨actual, headerEq, length, hop, bytes, tos, least⟩ := selected packet (rest.map Prod.snd) rfl
     obtain rfl := Option.some.inj headerEq
     have fresh : id ∉ rest.map Prod.fst := (List.nodup_cons.mp unique).1
     refine ⟨id, packet, rest, rfl, length, bytes, hop, tos, least, ?_, ?_⟩
@@ -82,7 +85,7 @@ theorem native_owed_emit_id {Id : Type} [BEq Id] [LawfulBEq Id]
     rw [head.selected] at owed
     exact owed
   obtain ⟨ring, out, popped⟩ :=
-    pop_into_spec (ipMem R MB) s.host.icmp packet (rest.map Prod.snd) before aligned (fits.trans head.bytes)
+    pop_into_spec (ipMem R MB) StackDriven.ipMem_laws s.host.icmp packet (rest.map Prod.snd) before aligned (fits.trans head.bytes)
   obtain ⟨clock, ticked, tick⟩ := host_tick_val (ipMem R MB) s.host now
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at emit
   rw [tick.run, bind_ok, tick.host_eq] at emit
@@ -111,7 +114,7 @@ theorem native_owed_unsent_id {Id : Type} [BEq Id] [LawfulBEq Id]
   have aligned : Owes (ipMem R MB) s.host.icmp (packet :: rest.map Prod.snd) := by
     rw [head.selected] at owed
     exact owed
-  obtain ⟨ring, popped⟩ := pop_spec (ipMem R MB) s.host.icmp packet (rest.map Prod.snd) aligned
+  obtain ⟨ring, popped⟩ := pop_spec (ipMem R MB) StackDriven.ipMem_laws s.host.icmp packet (rest.map Prod.snd) aligned
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at unsent
   change (icmp.Icmp.pop (ipMem R MB) s.host.icmp >>= fun ring' =>
     ok { s with host := { s.host with icmp := ring' } }) = ok after at unsent

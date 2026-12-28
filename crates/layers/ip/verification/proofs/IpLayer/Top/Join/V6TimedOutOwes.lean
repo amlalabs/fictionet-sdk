@@ -1,7 +1,10 @@
 import FictionetLayerIp.Groups.v6_timed_out
 import IpLayer.Lemmas.Build
+import IpLayer.Lemmas.Host.NextHop6Family
+import IpLayer.Lemmas.Queue.Rehop
 import IpLayer.Lemmas.Queue.SlotPush
 import IpLayer.Lemmas.WireMut
+import IpLayer.Top.HeaderSizes
 import Ipv6Write
 
 /-! # An ended IPv6 reassembly leaves only IPv6 messages owed
@@ -31,19 +34,21 @@ theorem OwesThenSix.same {q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (owes :
     OwesThenSix mem q frames :=
   ⟨[], by rwa [List.append_nil], fun _ no => nomatch no⟩
 
-/-- A header written starts with version 6. -/
+/-- A header written for an ICMPv6 message without a traffic class. -/
 private theorem written_six {out after : Slice U8} {header : fictionet_proto_ip.ipv6.Outgoing}
+    (plain : header.traffic_class.val = 0) (kind : header.next_header.val = 58)
     (ran : fictionet_proto_ip.ipv6.write out header = ok (true, after)) :
-    40 ≤ after.length ∧ byteAt (wire after.val) 0 / 16 = 6 := by
+    40 ≤ after.length ∧ v6Version (wire after.val) = 6 ∧ v6TrafficClass (wire after.val) = 0 ∧
+      v6NextHeader (wire after.val) = 58 := by
   by_cases fits : 40 ≤ out.length ∧ out.length - 40 ≤ 65535 ∧ header.flow_label.val < 2 ^ 20
   · obtain ⟨_, run, _, length, whole⟩ := ok_of_spec (Ipv6Write.ipv6_write_ok out header fits.1 fits.2.1 fits.2.2)
     cases Result.ok_injective (ran.symm.trans run)
     dsimp only at length whole
-    refine ⟨length ▸ fits.1, ?_⟩
-    have class_ : header.traffic_class.val < 256 := by scalar_tac
     have flow := fits.2.2
-    simp [whole, Wire.beBytes, Wire.byte_val, byteAt, wire]
-    omega
+    refine ⟨length ▸ fits.1, ?_, ?_, ?_⟩ <;>
+      simp [whole, Wire.beBytes, Wire.byte_val, v6Version, v6TrafficClass, v6NextHeader, be16, beNat, List.range_succ,
+        byteAt, wire, plain, kind] <;>
+      omega
   · obtain ⟨_, run, no⟩ := ok_of_spec (Ipv6Write.ipv6_write_false out header fits)
     cases Result.ok_injective (ran.symm.trans run)
     cases no
@@ -61,55 +66,86 @@ private theorem slot_lent (laws : MemLaws mem) {q : icmp.Icmp M A4 A6 R4 R6 Sl R
     cases Result.ok_injective (ran.symm.trans run)
     exact .inl ⟨rfl, same none⟩
 
-/-- The message pushed after its header was written is an IPv6 packet. -/
+/-- A message and its next fragment are of one IP version. -/
+private theorem fragment_version (m : OwedMessage) (cut : m.Fragmented) :
+    v6Version m.fragment.bytes = v6Version m.toFrame.bytes := by
+  rcases cut.datagram with ⟨four, whole, -⟩ | ⟨six, version, -⟩
+  · simp only [OwedMessage.fragment, four, ↓reduceIte, v6Version, (OwedMessage.fragment4_octets ..).1]
+    exact whole.2.1.symm
+  · simp only [OwedMessage.fragment, six, Nat.reduceEqDiff, ↓reduceIte, v6Version, (OwedMessage.fragment6_octets ..).1]
+    exact version.symm
+
+/-- The message pushed after its header was written leaves in IPv6 packets. -/
 private theorem push_six {q after : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {lent part out written : Slice U8} {back rest}
-    {length : Usize} {header : fictionet_proto_ip.ipv6.Outgoing} {hop : fictionet_core.addresses.Address}
-    (post : SlotPushPost mem q frames lent back) (some_ : 0 < length.val) (short : ¬ length > lent.len)
-    (cut : SliceToMut lent length.val part rest) (write : fictionet_proto_ip.ipv6.write out header = ok (true, written))
-    (push : icmp.Icmp.push mem (back (some (rest written))) length hop = ok after) : OwesThenSix mem after frames := by
+    {length piece : Usize} {identification : U32} {header : fictionet_proto_ip.ipv6.Outgoing}
+    {octets : Array U8 16#usize}
+    (post : SlotPushPost mem q frames lent back) (long : 40 < length.val)
+    (short : ¬ length > lent.len) (cut : SliceToMut lent length.val part rest) (plain : header.traffic_class.val = 0)
+    (kind : header.next_header.val = 58) (write : fictionet_proto_ip.ipv6.write out header = ok (true, written))
+    (blocks : piece.val % 8 = 0)
+    (push : icmp.Icmp.push_fragmented mem (back (some (rest written))) length (.V6 octets) piece identification = ok after) :
+    OwesThenSix mem after frames := by
   have whole : (rest written).length = q.size.val := by
     rw [← post.slot_length, Slice.length, cut.back_eq, List.length_setSlice!]
-  obtain ⟨_, pushed⟩ := (post.write_back _ whole).push length hop (by rw [← post.slot_length]; scalar_tac)
-  cases Result.ok_injective (push.symm.trans pushed.run)
-  refine ⟨_, pushed.owes, fun f here => ?_⟩
-  rw [List.mem_singleton.mp here]
-  obtain ⟨long, six⟩ := written_six write
-  have fits : 0 < lent.val.length := by scalar_tac
-  have front : ((lent.val.setSlice! 0 written.val).take length.val)[0]? = written.val[0]? := by
-    simp only [List.setSlice!, Slice.length] at long ⊢
+  have wrote := post.write_back _ whole
+  have most : q.size.val ≤ 65535 := wrote.size_eq ▸ wrote.owes.size_le
+  have room : length.val ≤ q.size.val := by rw [← post.slot_length]; scalar_tac
+  obtain ⟨start, version, class_, next⟩ := written_six plain kind write
+  let m := IpLayerQueue.written (rest written) length (.V6 octets) piece identification
+  have front (i : Nat) (inside : i < 40) : byteAt m.bytes i = byteAt (wire written.val) i := by
+    have fits : 40 < lent.val.length := by scalar_tac
+    simp only [m, IpLayerQueue.written, byteAt, wire, List.getElem?_map, cut.back_eq, List.setSlice!,
+        Slice.length] at start ⊢
     grind
-  simpa only [byteAt, wire, List.getElem?_map, cut.back_eq, front] using six
+  have octets_ : m.bytes.length = length.val := by
+    simp only [m, IpLayerQueue.written, wire, List.length_map, List.length_take]
+    exact min_eq_left (room.trans whole.ge)
+  have sixteen : m.nextHop.length = 16 := by simp [m, IpLayerQueue.written, addrOf, wire]
+  have six : v6Version m.bytes = 6 := by rw [v6Version, front 0 (by omega)]; exact version
+  have sound : m.Sound := by
+    unfold OwedMessage.Sound
+    split
+    · have icmp : v6NextHeader m.toFrame.bytes = 58 := (front 6 (by omega)).trans next
+      have six : byteAt m.toFrame.bytes 0 / 16 = 6 := six
+      simp [Host.Whole.endsMessage, six, icmp]
+    · exact {
+        piece8 := blocks
+        gone8 := rfl
+        waiting := by simp only [OwedMessage.header, sixteen]; exact octets_ ▸ long
+        most := octets_ ▸ room.trans most
+        datagram := .inr ⟨sixteen, six, by
+          rw [v6TrafficClass, Witness.be16_eq, front 0 (by omega), front 1 (by omega), ← Witness.be16_eq]
+          exact class_⟩ }
+  obtain ⟨_, pushed⟩ := wrote.push_fragmented length _ piece identification room sound
+  cases Result.ok_injective (push.symm.trans pushed.run)
+  exact ⟨_, pushed.owes,
+      fun f here => (OwedMessage.frames_same (read := (v6Version ·.bytes)) fragment_version sound f here).trans six⟩
 
 local macro "pop" h:ident : tactic =>
   `(tactic| (obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h; try simp only [Std.uncurry_apply_pair] at $h:ident))
 
 theorem v6_send_owes (laws : MemLaws mem) {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {ends : U128 × U128} {message : fictionet_proto_ip.icmp.Message} {data : Array (Slice U8) 3#usize} {room : Usize}
+    {ends : U128 × U128} {message : fictionet_proto_ip.icmp.Message} {data : Array (Slice U8) 3#usize}
     (owes : Owes mem host.icmp frames) (small : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
-    (ran : v6.send mem host ends message data room = ok after) : OwesThenSix mem after.icmp frames := by
+    (ran : v6.send mem host ends message data = ok after) :
+    OwesThenSix mem after.icmp frames := by
   unfold v6.send at ran
   dsimp only at ran
-  pop ran
-  split at ran
-  · cases Result.ok_injective ran; exact .same owes
-  pop ran; pop ran
-  split at ran
-  · cases Result.ok_injective ran; exact .same owes
-  pop ran; pop ran; pop ran
-  split at ran
-  · cases Result.ok_injective ran; exact .same owes
   obtain ⟨_, sum₀, ran⟩ := Library.bind_ok_inv ran
+  pop ran
   obtain ⟨_, sum₁, ran⟩ := Library.bind_ok_inv ran
+  pop ran
   obtain ⟨_, sum₂, ran⟩ := Library.bind_ok_inv ran
+  pop ran
   obtain ⟨length, sum₃, ran⟩ := Library.bind_ok_inv ran
-  have some_ : 0 < length.val := by
+  have long : 40 < length.val := by
+    rw [v6_header_eq] at sum₀
     have a := IpLayerBuild.usize_add_ok_val sum₀
     have b := IpLayerBuild.usize_add_ok_val sum₁
     have c := IpLayerBuild.usize_add_ok_val sum₂
     have d := IpLayerBuild.usize_add_ok_val sum₃
-    have eight : (8#usize : Usize).val = 8 := rfl
-    omega
-  pop ran
+    scalar_tac
+  obtain ⟨_, route, ran⟩ := Library.bind_ok_inv ran
   split at ran
   · cases Result.ok_injective ran; exact .same owes
   obtain ⟨⟨place, back⟩, slot, ran⟩ := Library.bind_ok_inv ran
@@ -137,9 +173,19 @@ theorem v6_send_owes (laws : MemLaws mem) {host after : Host M A4 A6 R4 R6 Sl Re
       split at ran
       · rename_i yes
         subst yes
-        obtain ⟨_, push, ran⟩ := Library.bind_ok_inv ran
-        cases Result.ok_injective ran
-        exact push_six post some_ short cut write push
+        obtain ⟨_, rfl⟩ := IpLayerHost.next_hop6_at_family _ _ _ _ _ route
+        have kind := congrArg UScalar.val IpEffect.v6_ICMP6_eq
+        pop ran; pop ran; pop ran
+        split at ran
+        · pop ran; pop ran
+          obtain ⟨_, piece, ran⟩ := Library.bind_ok_inv ran
+          pop ran
+          obtain ⟨_, push, ran⟩ := Library.bind_ok_inv ran
+          cases Result.ok_injective ran
+          exact push_six post long short cut rfl kind write (by rw [Library.mul_val piece]; exact Nat.mul_mod_left _ _) push
+        · obtain ⟨_, push, ran⟩ := Library.bind_ok_inv ran
+          cases Result.ok_injective ran
+          exact push_six (piece := 0#usize) (identification := 0#u32) post long short cut rfl kind write rfl push
       · cases Result.ok_injective ran; exact kept _
     · cases Result.ok_injective ran; exact kept _
   · cases Result.ok_injective ran; exact kept _

@@ -1,5 +1,9 @@
 import IpLayer.Lemmas.Queue.Index
-import IpLayer.Lemmas.Queue.SlotPush
+import IpLayer.Lemmas.Queue.FragmentOctets
+import IpLayer.Lemmas.Queue.Rehop
+import IpLayer.Lemmas.Queue.SetMessage
+import IpLayer.Lemmas.SpecFields.WireFacts
+import FictionetLayerIp.Groups.icmp_Icmp_reroute4_loop
 
 /-! # `Icmp::reroute4`: the owed IPv4 messages on one path move to a new gateway
 
@@ -185,177 +189,133 @@ theorem on_path4_spec
       · rintro ⟨⟨h1, h2⟩, h3⟩; exact ⟨by omega, h1, h2, h3⟩
       · rintro ⟨_, h1, h2, h3⟩; exact ⟨⟨h1, h2⟩, h3⟩
 
+/-- The next hop of an owed frame after a Redirect gave path `k` the first hop `gateway`. -/
+noncomputable def reroutedHop (k : PathKey) (gateway : List UInt8) (f : StackBoundary.Frame) : List UInt8 :=
+  if OnPath4 f k then gateway else f.nextHop
+
+theorem rerouteFrame_eq (k : PathKey) (gateway : List UInt8) (f : StackBoundary.Frame) :
+    rerouteFrame k gateway f = { f with nextHop := reroutedHop k gateway f } := by
+  unfold rerouteFrame reroutedHop
+  split <;> rfl
+
+theorem key4_eq {b : List UInt8} (long : 20 ≤ b.length) :
+    Whole.key4 b = ⟨false, natBytes 4 (v4Src b), natBytes 4 (v4Dst b), v4Tos b⟩ := by
+  unfold Whole.key4 source4 destination4
+  rw [IpLayerWireFacts.slice_natBytes b 12 4 (by omega), IpLayerWireFacts.slice_natBytes b 16 4 (by omega)]
+  rfl
+
+/-- A fragment is on the path of its message. -/
+theorem onPath4_fragment {m : OwedMessage} (cut : m.Fragmented) (k : PathKey) :
+    OnPath4 m.fragment k ↔ OnPath4 m.toFrame k := by
+  have waiting := cut.waiting
+  have most := cut.most
+  unfold OnPath4
+  rcases cut.datagram with ⟨four, formed, -, -⟩ | ⟨six, version, -⟩
+  · simp only [OwedMessage.header, OwedMessage.fragment, OwedMessage.left, four, ↓reduceIte] at waiting ⊢
+    generalize size : min (m.bytes.length - 20 - m.gone) m.piece = data
+    have fields := OwedMessage.fragment4_fields m.bytes m.gone data (by omega)
+    have wide := (OwedMessage.fragment4_formed m.bytes m.gone data (by omega) (by omega)).1.fields.len_ge_20
+    have long := formed.fields.len_ge_20
+    rw [key4_eq wide, key4_eq long, fields.source, fields.destination, fields.tos, fields.first]
+    simp only [wide, long, formed.fields.version_4, true_and]
+  · have not4 : m.nextHop.length ≠ 4 := by omega
+    simp only [OwedMessage.fragment, not4, ↓reduceIte, (OwedMessage.fragment6_octets _ _ _ _).1]
+    unfold v6Version at version
+    omega
+
+/-- A Redirect sends a message and its fragments the same way. -/
+theorem reroute_oneWay (k : PathKey) {gateway : List UInt8} (four : gateway.length = 4) :
+    OwedMessage.OneWay fun f => some (reroutedHop k gateway f) where
+  fragment m cut := by
+    unfold reroutedHop
+    simp only [onPath4_fragment cut]
+    rfl
+  family m cut hop chosen := by
+    obtain rfl := Option.some.inj chosen
+    unfold reroutedHop
+    split
+    next on =>
+      rcases cut.datagram with ⟨same, -⟩ | ⟨-, version, -⟩
+      · rw [four, same]
+      · have := on.2.1
+        unfold v6Version at version
+        omega
+    next => rfl
+
 /-- The elements the loop has handled, and those still to handle. -/
-theorem list_after_step (fs : List StackBoundary.Frame) (r : StackBoundary.Frame → StackBoundary.Frame)
-    (j : Nat) (hj : j < fs.length) :
-    (fs.set j (r (fs[j]'hj))).take (j + 1) ++ ((fs.set j (r (fs[j]'hj))).drop (j + 1)).map r =
-      fs.take j ++ (fs.drop j).map r := by
-  have hset : fs.set j (r (fs[j]'hj)) = fs.take j ++ r (fs[j]'hj) :: fs.drop (j + 1) := by
+theorem list_after_step {α : Type} (l : List α) (r : α → α) (j : Nat) (hj : j < l.length) :
+    (l.set j (r l[j])).take (j + 1) ++ ((l.set j (r l[j])).drop (j + 1)).map r = l.take j ++ (l.drop j).map r := by
+  have hset : l.set j (r l[j]) = l.take j ++ r l[j] :: l.drop (j + 1) := by
     simp [List.set_eq_take_append_cons_drop, hj]
-  have hlt : (fs.take j).length = j := by simp; omega
+  have hlt : (l.take j).length = j := by simp; omega
   rw [hset, List.take_append, List.drop_append, hlt]
   simp [List.take_take, -List.map_drop]
   rw [List.drop_eq_getElem_cons hj, List.map_cons]
 
-/-- What `Icmp.reroute4_loop` from message `j` on leaves: the ring `q'`, its metadata only changed,
-owing the frames from `j` on rerouted. -/
-structure Reroute4LoopPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (src dst : U32) (tos : U8) (gw : U32)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame) (j : Usize)
-    (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
-  run : icmp.Icmp.reroute4_loop mem q src dst tos gw j =
-    ok (q'.queue, q'.bytes, q'.count, q'.size, q'.start, q'.len)
-  bytes_eq : q'.bytes = q.bytes
-  count_eq : q'.count = q.count
-  size_eq : q'.size = q.size
-  start_eq : q'.start = q.start
-  len_eq : q'.len = q.len
-  owes : Owes mem q' (fs.take j.val ++ (fs.drop j.val).map
-    (rerouteFrame ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 gw.val)))
-
 /-- The loop of `Icmp::reroute4`: from message `j` on. -/
-theorem reroute4_loop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ml : MemLaws mem)
-    (src dst : U32) (tos : U8) (gw : U32) :
-    ∀ (n : Nat) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame) (j : Usize),
-      q.len.val - j.val ≤ n → j.val ≤ q.len.val → Owes mem q fs →
-      q.count.val + q.count.val ≤ Usize.max →
-      ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, Reroute4LoopPost mem src dst tos gw q fs j q' := by
-  have hdone : ∀ (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame) (j : Usize),
-      j.val ≤ q.len.val → ¬ j < q.len → Owes mem q fs →
-      ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, Reroute4LoopPost mem src dst tos gw q fs j q' := by
-    intro q fs j hj hjlt hO
-    have hjl : j.val = q.len.val := by
-      have : ¬ j.val < q.len.val := fun h => hjlt ((UScalar.lt_equiv _ _).mpr h)
-      omega
-    refine ⟨q,
-        { run := ?_, bytes_eq := rfl, count_eq := rfl, size_eq := rfl, start_eq := rfl,
-          len_eq := rfl, owes := ?_ }⟩
-    · rw [icmp.Icmp.reroute4_loop]
-      simp [hjlt]
-    · have hlen := hO.frames_len
-      rw [hjl, ← hlen, List.take_length, List.drop_length]
-      simpa using hO
-  intro n
-  induction n with
+theorem reroute4_loop_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (laws : MemLaws mem)
+    (src dst : U32) (tos : U8) (gw : U32) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (held : List OwedMessage)
+    (j : Usize) (before : j.val ≤ q.len.val) (holds : Holds mem q held)
+    (twice : q.count.val + q.count.val ≤ Usize.max) :
+    let way := reroutedHop ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 gw.val)
+    ∃ queue, icmp.Icmp.reroute4_loop mem q src dst tos gw j = ok (queue, q.bytes, q.count, q.size, q.start, q.len) ∧
+      Holds mem { q with queue := queue }
+        (held.take j.val ++ (held.drop j.val).map fun m => { m with nextHop := way m.toFrame }) := by
+  intro way
+  have length := holds.held_len
+  have most := holds.len_le
+  induction left : q.len.val - j.val generalizing q held j with
   | zero =>
-    intro q fs j hn hj hO hadd
-    exact hdone q fs j hj (fun h => by have := (UScalar.lt_equiv _ _).mp h; omega) hO
+    have over : ¬ j < q.len := by scalar_tac
+    refine ⟨q.queue, ?_, ?_⟩
+    · rw [icmp.Icmp.reroute4_loop]
+      simp only [over, ↓reduceIte]
+    · rw [show j.val = held.length by omega, List.take_length, List.drop_length, List.map_nil, List.append_nil]
+      exact holds
   | succ n ih =>
-    intro q fs j hn hj hO hadd
-    by_cases hjlt : j < q.len
-    · have hjl : j.val < q.len.val := (UScalar.lt_equiv _ _).mp hjlt
-      obtain ⟨hc, hs, hl, hcs, hsz32, hlen, ms, bs, hms, hbs, hmsl, hbsl, hslot⟩ := hO
-      have hjfs : j.val < fs.length := by omega
-      obtain ⟨at', hat', hatv⟩ := place_spec mem q j hs (by omega) hadd
-      obtain ⟨m, hm, hml, hfj⟩ := hslot j.val hjfs
-      have hat_lt : at'.val < q.count.val := by rw [hatv]; exact Nat.mod_lt _ hc
-      have hm' : ms.val[at'.val]? = some m := by rw [hatv]; exact hm
-      obtain ⟨b, hb, hbiff⟩ := on_path4_spec mem q ms bs hms hbs hcs hbsl at' hat_lt m hm' hml src dst tos
-      have hfj' : fs[j.val] = frameAt m bs q.size.val at'.val := by rw [hfj, hatv]
-      obtain ⟨j1, hj1, hj1v⟩ := ok_of_spec (UScalar.add_spec (x := j) (y := 1#usize)
-        (by rw [UScalar.max_USize_eq]; show j.val + 1 ≤ Usize.max; omega))
-      have hj1v' : j1.val = j.val + 1 := hj1v
-      have hO0 : Owes mem q fs := ⟨hc, hs, hl, hcs, hsz32, hlen, ms, bs, hms, hbs, hmsl, hbsl, hslot⟩
-      let rr := rerouteFrame ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 gw.val)
-      cases hbv : b with
-      | false =>
-        have hnot : ¬ OnPath4 fs[j.val] ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ := by
-          rw [hfj']; intro h; have := hbiff.mpr h; rw [hbv] at this; exact absurd this (by simp)
-        have hrr : rr fs[j.val] = fs[j.val] := rerouteFrame_of_not _ _ _ hnot
-        obtain ⟨q', hloopPost⟩ :=
-          ih q fs j1 (by omega) (by omega) hO0 hadd
-        have hq' := hloopPost.run; have hb' := hloopPost.bytes_eq; have hc' := hloopPost.count_eq
-        have hsz' := hloopPost.size_eq; have hst' := hloopPost.start_eq
-        have hln' := hloopPost.len_eq; have hO' := hloopPost.owes
-        refine ⟨q',
-            { run := ?_, bytes_eq := hb', count_eq := hc', size_eq := hsz', start_eq := hst',
-              len_eq := hln', owes := ?_ }⟩
-        · rw [icmp.Icmp.reroute4_loop]
-          simp only [hjlt, ↓reduceIte, hat', bind_ok, hb, hbv, Bool.false_eq_true, hj1]
-          exact hq'
-        · have := list_after_step fs rr j.val hjfs
-          rw [hrr, List.set_getElem_self] at this
-          rw [← this]
-          rw [hj1v'] at hO'
-          exact hO'
-      | true =>
-        have hon : OnPath4 fs[j.val] ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ := by
-          rw [hfj']; exact hbiff.mp hbv
-        obtain ⟨backM, hmutM, hrefM⟩ := ml.mutM q.queue ms hms
-        have hatl : at'.val < ms.length := by
-          have := (List.getElem?_eq_some_iff.mp hm').1; simpa [Slice.length] using this
-        obtain ⟨m1, hm1, hm1v⟩ := ok_of_spec (Slice.index_usize_spec ms at' (by simpa [Slice.length] using hatl))
-        have hm1m : m1 = m := by
-          have := List.getElem?_eq_getElem (show at'.val < ms.val.length by simpa [Slice.length] using hatl)
-          rw [this] at hm'; rw [hm1v]; exact Option.some.inj hm'
-        subst hm1m
-        obtain ⟨hv4, hv4a⟩ := addrOf_v4 gw
-        let mnew : icmp.Message := { m1 with hop := fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes gw) }
-        obtain ⟨ms', hupd, hms'eq⟩ := ok_of_spec (Slice.update_spec ms at' mnew hatl)
-        have hms'v : ms'.val = ms.val.set at'.val mnew := by
-          rw [hms'eq]; simp [Slice.set, Slice.setAtNat]
-        have hms'_len : ms'.length = ms.length := by
-          simp only [Slice.length]; rw [hms'v, List.length_set]
-        have hms'_ref : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref (backM ms') = ok ms' :=
-          hrefM ms' hms'_len
-        let q1 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { q with queue := backM ms' }
-        let fs1 := fs.set j.val (rr fs[j.val])
-        have hfs1len : fs1.length = fs.length := by simp [fs1]
-        have hO1 : Owes mem q1 fs1 := by
-          refine ⟨hc, hs, hl, hcs, hsz32, by simp only [fs1, List.length_set]; exact hlen, ms', bs,
-            hms'_ref, hbs, by rw [hms'_len]; exact hmsl, hbsl, ?_⟩
-          intro i hi
-          have hi' : i < fs.length := by simpa [fs1] using hi
-          obtain ⟨mi, hmi, hmil, hfi⟩ := hslot i hi'
-          by_cases hij : i = j.val
-          · subst hij
-            have hmeq : mi = m1 := by
-              rw [hm] at hmi; exact (Option.some.inj hmi).symm
-            subst hmeq
-            refine ⟨mnew, ?_, hml, ?_⟩
-            · show ms'.val[(q.start.val + j.val) % q.count.val]? = some mnew
-              rw [hms'v, ← hatv, List.getElem?_set_self hatl]
-            · simp only [fs1, List.getElem_set_self]
-              show rr fs[j.val] = _
-              simp only [rr]
-              rw [rerouteFrame_of _ _ _ hon, hfj']
-              simp only [frameAt, mnew, hv4a]
-              rw [show (q1.start.val + j.val) % q1.count.val = at'.val from hatv.symm]
-          · have hne : (q.start.val + i) % q.count.val ≠ at'.val := by
-              rw [hatv]
-              intro heq
-              exact hij (ring_index_inj q.start.val q.count.val i j.val (by omega) (by omega) heq)
-            refine ⟨mi, ?_, hmil, ?_⟩
-            · show ms'.val[(q.start.val + i) % q.count.val]? = some mi
-              rw [hms'v, List.getElem?_set_ne (Ne.symm hne)]
-              exact hmi
-            · simp only [fs1, List.getElem_set_ne (Ne.symm hij)]
-              exact hfi
-        obtain ⟨q', hloopPost⟩ :=
-          ih q1 fs1 j1 (by simp only [q1]; omega) (by simp only [q1]; omega) hO1 (by simpa [q1] using hadd)
-        have hq' := hloopPost.run; have hb' := hloopPost.bytes_eq; have hc' := hloopPost.count_eq
-        have hsz' := hloopPost.size_eq; have hst' := hloopPost.start_eq
-        have hln' := hloopPost.len_eq; have hO' := hloopPost.owes
-        refine ⟨q',
-            { run := ?_, bytes_eq := by rw [hb'], count_eq := by rw [hc'], size_eq := by rw [hsz'],
-              start_eq := by rw [hst'], len_eq := by rw [hln'], owes := ?_ }⟩
-        · have hupd' : Slice.update ms at' { len := m1.len, hop :=
-              (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes gw)) } = ok ms' := hupd
-          rw [icmp.Icmp.reroute4_loop]
-          simp only [hjlt, ↓reduceIte, hat', bind_ok, hb, hbv, ↓reduceIte, hms, hm1, hmutM, lift,
-            hj1]
-          change Std.bind (Std.bind (Slice.update ms at' { len := m1.len, hop :=
-              (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes gw)) })
-              (fun s2 => ok (backM s2)))
-            (fun t => icmp.Icmp.reroute4_loop mem { q with queue := t } src dst tos gw j1) = _
-          rw [hupd', bind_ok, bind_ok]
-          exact hq'
-        · have := list_after_step fs rr j.val hjfs
-          rw [← this]
-          rw [hj1v'] at hO'
-          exact hO'
-    · exact hdone q fs j hj hjlt hO
+    have inside : j < q.len := by scalar_tac
+    have there : j.val < held.length := by omega
+    obtain ⟨ms, bs, slices⟩ := holds.slices
+    obtain ⟨place, run, at_⟩ := place_spec mem q j holds.start_lt (by omega) twice
+    have room : place.val < q.count.val := at_ ▸ Nat.mod_lt _ holds.count_pos
+    obtain ⟨r, stored, fits, message⟩ := slices.slots j.val there
+    rw [← at_] at stored message
+    obtain ⟨on, path, decides⟩ := on_path4_spec mem q ms bs slices.queue_ref slices.bytes_ref holds.arena_bound
+      slices.byte_room place room r stored fits src dst tos
+    obtain ⟨j', step, value⟩ := ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (by scalar_tac))
+    have value : j'.val = j.val + 1 := value
+    have same := list_after_step held (fun m => { m with nextHop := way m.toFrame }) j.val there
+    rw [icmp.Icmp.reroute4_loop]
+    simp only [inside, ↓reduceIte, run, bind_ok, path]
+    cases on with
+    | false =>
+      have stays : way held[j.val].toFrame = held[j.val].nextHop :=
+        ite_eq_right (by rw [message]; exact fun yes => Bool.false_ne_true (decides.mpr yes))
+      rw [stays, List.set_getElem_self, ← value] at same
+      simp only [Bool.false_eq_true, ↓reduceIte, step, bind_ok]
+      rw [← same]
+      exact ih q held j' (by omega) holds twice length most (by omega)
+    | true =>
+      have moves : way held[j.val].toFrame = natBytes 4 gw.val := ite_eq_left (by rw [message]; exact decides.mp rfl)
+      obtain ⟨-, octets⟩ := addrOf_v4 gw
+      have next : ({ held[j.val] with nextHop := way held[j.val].toFrame } : OwedMessage) =
+          messageAt { r with hop := .V4 (core.num.U32.to_be_bytes gw) } bs q.size.val place.val := by
+        rw [moves, message, messageAt, messageAt, frameAt, frameAt, octets]
+      have sound := (reroute_oneWay ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (length_natBytes 4 gw.val)).sound
+        (holds.sound _ (List.getElem_mem there)) (Option.map_some ..)
+      obtain ⟨queue, write, holds⟩ := holds.set laws slices there at_
+        (r' := { r with hop := .V4 (core.num.U32.to_be_bytes gw) }) fits (next ▸ sound)
+      obtain ⟨r', read, value'⟩ := ok_of_spec (Slice.index_usize_spec ms place (room.trans_le slices.message_room))
+      rw [List.getElem?_eq_getElem (room.trans_le slices.message_room), Option.some.injEq, ← value'] at stored
+      subst stored
+      rw [← next] at holds
+      obtain ⟨queue', loop, holds'⟩ := ih { q with queue := queue } _ j' (by simp only; omega) holds twice
+        (by rw [List.length_set]; exact length) most (by simp only; omega)
+      rw [value, same] at holds'
+      refine ⟨queue', ?_, holds'⟩
+      simp only [↓reduceIte, slices.queue_ref, bind_ok, read, lift, step] at write ⊢
+      rw [write, bind_ok]
+      exact loop
 
 /-- What `Icmp.reroute4` leaves: the ring `q'`, owing every frame on the path rerouted. -/
 structure Reroute4Post
@@ -376,15 +336,16 @@ theorem reroute4_spec
     (src dst : U32) (tos : U8) (gw : U32) (hO : Owes mem q fs)
     (hadd : q.count.val + q.count.val ≤ Usize.max) :
     ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, Reroute4Post mem q fs src dst tos gw q' := by
-  obtain ⟨q', hloopPost⟩ :=
-    reroute4_loop_spec mem ml src dst tos gw q.len.val q fs 0#usize (by omega) (by simp) hO hadd
-  have hq' := hloopPost.run; have hc := hloopPost.count_eq; have hsz := hloopPost.size_eq
-  have hO' := hloopPost.owes
-  refine ⟨q', { run := ?_, count_eq := hc, size_eq := hsz, owes := ?_ }⟩
+  obtain ⟨held, holds, rfl⟩ := hO
+  obtain ⟨queue, loop, moved⟩ := reroute4_loop_spec ml src dst tos gw q held 0#usize (Nat.zero_le _) holds hadd
+  refine ⟨{ q with queue := queue }, { run := ?_, count_eq := rfl, size_eq := rfl, owes := ⟨_, moved, ?_⟩ }⟩
   · unfold icmp.Icmp.reroute4
-    rw [hq']
-    simp only [bind_ok]
-    rfl
-  · simpa using hO'
+    simp only [loop, bind_ok, uncurry_apply_pair]
+  · have frames := (reroute_oneWay ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
+      (length_natBytes 4 gw.val)).owed holds.sound
+    simp only [Option.map_some, List.filterMap_eq_map', ← rerouteFrame_eq] at frames
+    refine frames.trans (congrArg _ ?_)
+    unfold OwedMessage.rehop
+    simp
 
 end IpLayerReroute

@@ -13,8 +13,7 @@ namespace IpEffect
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- Check the directly addressed reply target and the reply's source, cap the data,
-and send the answer. -/
+/-- Check the directly addressed reply target and the reply's source, and send all the data back. -/
 def directEchoReply (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (header : fictionet_proto_ip.ipv4.Header)
     (request : fictionet_proto_ip.icmp.Echo) (data : Slice U8) :
@@ -23,15 +22,7 @@ def directEchoReply (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   if forbidden then ok host else
   let admitted ← Host.sends_from4 mem host header.destination
   if admitted then
-    let slot ← lift (core.num.Usize.saturating_sub host.icmp.size v4.HEADER)
-    let path ← lift (UScalar.cast .Usize host.payload_max.fst)
-    let limit ← if path < slot then ok path else ok slot
-    let room ← lift (core.num.Usize.saturating_sub limit 8#usize)
-    let replyData ← (if data.len > room then
-        core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8)
-          data { «end» := room }
-      else ok data)
-    v4.send mem host (header.destination, header.source) (.V4EchoReply request) replyData
+    v4.send mem host (header.destination, header.source) (.V4EchoReply request) data
   else ok host
 
 /-- An Echo request is silent for a this-network source, or uses `directEchoReply`

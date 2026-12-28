@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.V4.QuietStep
 import IpLayer.Lemmas.V4.Reasm.Answer4OfReassembled
+import IpLayer.Top.Join.AgedRun6
 
 /-! # What the arrival of an IPv4 fragment does
 
@@ -16,8 +17,8 @@ namespace IpLayerV4
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The fragment `p` is taken (`frag4` from `q` to `q1`): either `s'` keeps `IpInv` with `q1`, or a silent step ends the datagram it
-completed, after the drops that make room for its reply (`RoomMade`). `i` are the counters of IPv4 Identifications in
-between. -/
+completed, once the estimates have aged and messages have gone to make room for its reply (`AgedRun6`). `i` are the
+counters of IPv4 Identifications in between. -/
 structure FragTaken4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
@@ -27,9 +28,7 @@ structure FragTaken4
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1
   idle : (hostIds s.host).Idle i
   after : ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ i = hostIds s'.host) ∨
-       (∃ drops left ev2 q2, IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) t c.path_mtu_expiry_ms.2 q1 drops left
-           (IpLayerFrontFitting.RingRefuses (hostOf c e4 e6 g4 g6) { q1 with owed := left } ev2) ∧
-         QuietStep mem c e4 e6 g4 g6 t q s' i { q1 with owed := left } ev2 q2))
+       (∃ ag qa ev2 q2, IpLayerV6.AgedRun6 c e4 e6 g4 g6 t q1 ag qa ev2 ∧ QuietStep mem c e4 e6 g4 g6 t q s' i qa ev2 q2))
 
 /-- The fragment `p` is taken (`frag4` from `q` to `q1`) and `s'` holds the datagram it completed. -/
 structure FragHeld4

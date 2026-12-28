@@ -46,9 +46,9 @@ theorem v4_refused_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 theorem v6_send_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e : U128 × U128)
-    (m : fictionet_proto_ip.icmp.Message) (d : Array (Slice U8) 3#usize) (room : Usize) :
-    v6.send mem h e m d room =
-      Std.bind (v6.send mem h e m d room) (fun r => ok (withOwed h (hostOwed r))) := by
+    (m : fictionet_proto_ip.icmp.Message) (d : Array (Slice U8) 3#usize) :
+    v6.send mem h e m d =
+      Std.bind (v6.send mem h e m d) (fun r => ok (withOwed h (hostOwed r))) := by
   unfold v6.send
   frame_steps
 
@@ -59,7 +59,7 @@ theorem v6_report_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     v6.report mem h now cast invoking report =
       Std.bind (v6.report mem h now cast invoking report) (fun r => ok (withOwed h (hostOwed r))) := by
   unfold v6.report
-  frame_steps closing (v6_send_owed _ _ _ _ _ _)
+  frame_steps closing (v6_send_owed _ _ _ _ _)
 
 theorem v6_refused_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)

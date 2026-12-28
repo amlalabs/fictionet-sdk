@@ -13,7 +13,6 @@ import IpLayer.Lemmas.SpecFields.HostPaths
 import IpLayer.Lemmas.SpecFields.HostRules
 import StackProofs.Top.Glue.RedirectLowGateway
 import IpLayer.Top.Routed.StaticHop4
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedOwed
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
 import IpLayer.Lemmas.Reassemble.ReasmUnitMut

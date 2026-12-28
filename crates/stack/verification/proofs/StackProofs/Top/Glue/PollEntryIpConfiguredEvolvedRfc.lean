@@ -10,8 +10,7 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsAddressLimitConfigure
 Importing this module exposes the complete shared evolved IP interface for ingress,
 egress, ordinary calls, bundle construction, and boundary lesson proofs:
 - `IpEvolvedState`, `IpEvolvedEv`, `IpEvolvedStep`, `ipEvolvedRfc`, `FirstHopWithStatic`;
-- `ipEvolvedRuns_det`, `ipEvolved_overdue_mono`, `ipEvolved_not_overdue_of_recoverable`,
-  `ipEvolved_recoverable_of_not_overdue`, `ipEvolved_onTime_of_runs`, `ipEvolved_finished_of_nil`;
+- `ipEvolved_overdue_mono`;
 - `IpConfiguredRouteCache`, `IpEvolvedInv` (+ `.commit`, `.age_step`);
 - `IpEvolvedAt`, `IpEvolvedRel` (+ `.kept`, `.clock`, `.with_deferred`,
   `.with_retry`, `.snoc_normal`, `.commit_step`, `.set_acquiring4_step`,

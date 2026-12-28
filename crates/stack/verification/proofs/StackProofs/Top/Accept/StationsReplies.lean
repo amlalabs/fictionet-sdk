@@ -49,12 +49,12 @@ private theorem be32_slice (b : List UInt8) (i : Nat) : be32 b i = beNat (slice 
   rw [byteAt, byteAt, slice, List.getElem?_take_of_lt (by have := List.mem_range.mp small; omega),
     List.getElem?_drop, Nat.zero_add]
 
-/-- **The frame of an ICMP message answers the frame of the packet that the message answers.** `uncut`: no
-fragment, which may be too short for what the text reads. -/
+/-- **The frame of an ICMP message answers the frame of the packet that the message answers.** `long`: a
+fragment that others follow holds what the text reads. -/
 theorem repliesTo_of_answers {came frame : List U8} {p f pad : List UInt8}
     (came_ : _root_.Link.Eth.carried (came.map _root_.Link.ofWire) = some (_root_.Link.Eth.etherTypeIPv4, p))
     (carries : ipWire (frame.drop 14) = f ++ pad) (header : 20 ≤ f.length)
-    (uncut : v4MF f = false ∧ v4FragmentOffset f = 0)
+    (long : v4MF f = true → 48 ≤ (payload4 f).length)
     (answers : IpLayerTop.Answers4 p f) : RepliesTo came frame := by
   have octets {i : Nat} (inside : i < f.length) := octet_carried carries inside
   have words {i : Nat} (inside : i + 2 ≤ f.length) : word frame (14 + i) = be16 f i :=
@@ -66,7 +66,10 @@ theorem repliesTo_of_answers {came frame : List U8} {p f pad : List UInt8}
   · rw [link_be32At, longs (i := 16) (by omega), be32_slice, be32_slice]
     exact congrArg (beNat · 0 4) sender.symm
   · rw [words (i := 6) (by omega)] at zero
-    have fits := whole uncut.1 uncut.2
+    have fits : (if byteAt f (v4HeaderLen f) = 0 then 8 else 14) ≤ (payload4 f).length := by
+      cases more : v4MF f with
+      | false => exact whole more zero
+      | true => exact le_trans (by split_ifs <;> decide) (long more)
     have said := first zero
     have inside : (payload4 f).length ≤ f.length - v4HeaderLen f := by simp [payload4, slice, v4HeaderLen]
     rw [length, octets (by split_ifs at fits <;> omega)]

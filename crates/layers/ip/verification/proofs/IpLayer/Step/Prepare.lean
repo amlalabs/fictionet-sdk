@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Effect.PathMtuClock
 import IpLayer.Lemmas.Prepare
@@ -75,7 +76,7 @@ structure PreparePost
   /-- Each expiry event frees one reassembly slot. -/
   active_eq : activeSlots mem s' + es.length = activeSlots mem s
   /-- Each drop takes one frame off the owed queue; each expiry may add one. -/
-  owed_len_le : s'.host.icmp.len.val + ds.length ≤ s.host.icmp.len.val + es.length
+  owed_len_le : q'.owed.length + ds.length ≤ q.owed.length + es.length
   /-- Clock work alone does not change the owed frames. -/
   owed_kept : ds = [] → es = [] → q'.owed = q.owed
   reasm_sub : ∀ kr ∈ q'.reasm, kr ∈ q.reasm
@@ -231,6 +232,9 @@ theorem ip_prepare_out
       exact absurd (by simp [h6]) learned
   have hc_icmp : h0c.icmp = s.host.icmp := by rw [hc_eq]
   have hc_ww : h0c.want_wake = ww1 := by rw [hc_eq]
+  have hleft_c (left : IpLayerFrontFitting.LeftOwed mem s.host (callNow now)) :
+      IpLayerFrontFitting.LeftOwed mem h0c (callNow now) :=
+    (IpLayerFrontFitting.LeftOwed.same (by rw [hc_eq]) hc_max).mpr left
   have hc_reasm : qa.reasm = q.reasm := by rw [hqa_shape]
   have hprep_body :
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
@@ -285,7 +289,7 @@ theorem ip_prepare_out
   have hset := hsettlePost.run; have hinv1 := hsettlePost.inv; have hruns1 := hsettlePost.runs
   have hq1eq := hsettlePost.state_eq; have hq1rest := hsettlePost.rest
   have hww_h1 := hsettlePost.want_wake_eq; have hcnt_h1 := hsettlePost.icmp_count_eq
-  have hlen_h1 := hsettlePost.icmp_len; have hnow_nil1 := hsettlePost.now_kept
+  have hlen_h1 := hsettlePost.owed_len; have hnow_nil1 := hsettlePost.now_kept
   have hnow_cons1 := hsettlePost.now_eq; have hfits1 := hsettlePost.fits
   rw [hmin, hc_max] at hruns1 hnow_cons1
   have hq1reasm : q1.reasm = q.reasm := by rw [hq1eq]; exact hc_reasm
@@ -301,7 +305,7 @@ theorem ip_prepare_out
   have hexp := hexpPost.run; have hinv2 := hexpPost.inv; have hinv6_2 := hexpPost.inv6
   have hww2 := hexpPost.want_wake_eq; have hcnt2 := hexpPost.icmp_count_eq
   have hnow_nil2 := hexpPost.now_kept; have hnow_cons2 := hexpPost.now_eq
-  have hact2 := hexpPost.active_slots; have hlen2 := hexpPost.icmp_len_le
+  have hact2 := hexpPost.active_slots; have hlen2 := hexpPost.owed_len_le
   have hsub2 := hexpPost.reasm_sub; have hearl2 := hexpPost.earliest_after
   have hprog2 := hexpPost.progress; have hruns2 := hexpPost.ids.runs; have hio2 := hexpPost.io
   have hndue2 := hexpPost.not_due; have hgrow2 := hexpPost.grows
@@ -435,23 +439,14 @@ theorem ip_prepare_out
   have hleft_deferred : DeferredNow s3 now → IpLayerFrontFitting.LeftOwed mem s.host (callNow now) →
       o = none ∧ q2.owed ≠ [] ∧ s3.host.icmp.len ≠ 0#usize := by
     intro hdn hleft
-    have hleft_c : IpLayerFrontFitting.LeftOwed mem h0c (callNow now) := by
-      rw [hc_eq]
-      exact IpLayerFrontFitting.leftOwed_clock mem s.host ww1 h0c.now (callNow now) hc_max hleft
-    have hpos := hsettlePost.left hleft_c
-    have hlen1 := hinv1.owed.frames_len
-    have hlen2 := hinv2.owed.frames_len
+    have hpos := hsettlePost.left (hleft_c hleft)
     have hq2ne : q2.owed ≠ [] := by
       intro hq2
       rw [hx] at hq2
-      have hq1nil : q1.owed = [] := (List.append_eq_nil_iff.mp hq2).1
-      rw [hq1nil] at hlen1
-      change 0 = h1.icmp.len.val at hlen1
-      omega
-    refine ⟨ho_dead hdn, hq2ne, fun hz => hq2ne ?_⟩
-    rw [hhost] at hz
-    rw [hz] at hlen2
-    exact List.eq_nil_of_length_eq_zero (by simpa using hlen2)
+      exact hpos.ne' (hinv1.owed.nil_iff.mp (List.append_eq_nil_iff.mp hq2).1)
+    refine ⟨ho_dead hdn, hq2ne, fun hz => hq2ne (hinv2.owed.nil_iff.mpr ?_)⟩
+    rw [← hhost, hz]
+    rfl
   have hcnt_s2 : s2.host.icmp.count = s.host.icmp.count := by
     rw [hcnt2, hcnt_h1, hc_icmp]
   refine ⟨{
@@ -488,16 +483,14 @@ theorem ip_prepare_out
       · rw [hnow_cons1 hd]
     · rw [hnow_cons2 he]; exact ht1
   · rw [hactive]; exact hact2
-  · have : h1.icmp.len.val + ds.length = h0c.icmp.len.val := hlen_h1
-    have h2 : s2.host.icmp.len.val ≤ h1.icmp.len.val + es.length := hlen2
-    rw [hc_icmp] at this
+  · have same : qa.owed = q.owed := by rw [hqa_shape]
+    rw [same] at hlen_h1
     omega
   · intro drops expiries
     have q1_eq : q1 = qa := runs_nil_eq hruns1 (by simp [drops])
     have q2_eq : q2 = q1 := runs_nil_eq hruns2 expiries
     rw [q2_eq, q1_eq]
-    have projected := congrArg Whole.State.owed hqa_shape
-    exact projected
+    rw [hqa_shape]
   · intro kr hkr; rw [← hq1reasm]; exact hsub2 kr hkr
   · intro hlt
     rw [← ht1] at hlt ⊢
@@ -541,17 +534,11 @@ theorem ip_prepare_out
     have hq2 := hnone_nil ho hdn
     rw [hx] at hq2
     have hq1nil : q1.owed = [] := (List.append_eq_nil_iff.mp hq2).1
-    have hleft_c : IpLayerFrontFitting.LeftOwed mem h0c (callNow now) := by
-      rw [hc_eq]
-      exact IpLayerFrontFitting.leftOwed_clock mem s.host ww1 h0c.now (callNow now) hc_max hleft
-    have hpos := hsettlePost.left hleft_c
-    have hlen := hinv1.owed.frames_len
-    rw [hq1nil] at hlen
-    change 0 = h1.icmp.len.val at hlen
-    omega
+    have hpos := hsettlePost.left (hleft_c hleft)
+    exact hpos.ne (by simpa only [Whole.State.messages, hq1nil, List.filter_nil, List.length_nil] using hinv1.messages)
   · intro hq2; exact ho_empty (hnil_o hq2)
   · intro f rest hq2 hdn
-    obtain ⟨hd, hsome, hl, _, hnh, hby, htos, hleast⟩ := hcons_o f rest hq2
+    obtain ⟨hd, hsome, hl, hnh, hby, htos, hleast⟩ := hcons_o f rest hq2
     rw [← ho_live hdn] at hsome
     have hfmem : f ∈ q2.owed := by rw [hq2]; exact List.mem_cons_self
     have hflen : f.bytes.length ≤ c.mtu.val := (hinv2.owedOk f hfmem).1

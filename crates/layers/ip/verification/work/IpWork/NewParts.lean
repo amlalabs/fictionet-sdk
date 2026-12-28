@@ -58,7 +58,7 @@ theorem Host.new.work
     (h5 : ∀ s back, memoryMemoryInst.coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst.as_mut (path_mtus.2) =
       ok (s, back) → (Slice.len s).val ≤ n) :
     Bounded (Host.new memoryMemoryInst config v4 v6 rt4 rt6 owed path_mtus)
-      (17 + 6 * n + icmp.Limit.new.cost + payload_limits.cost +
+      (20 + 6 * n + icmp.Limit.new.cost + payload_limits.cost +
         fictionet_core.Counted.siphash.fold_key.cost) := by
   unfold Host.new
   bound_done

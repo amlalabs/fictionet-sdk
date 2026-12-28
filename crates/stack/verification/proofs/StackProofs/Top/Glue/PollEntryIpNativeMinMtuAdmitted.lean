@@ -1,6 +1,10 @@
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuCompat
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Top.Form.Stays
 import StackProofs.Top.Glue.PollIpExpireStep
+import IpLayer.Lemmas.Queue.Pop
+import StackProofs.Top.Glue.PollEntryIpNativeMinMtuCompat
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
@@ -183,31 +187,8 @@ theorem ipNativeEvolvedInv_earliest_le_first_timeout
     ∀ kr ∈ q.reasm,
       s.reasm.earliest.val ≤ kr.2.deadline ∧
       s.reasm.earliest.val < U64.max := by
-  intro kr hkr
-  obtain ⟨rCfg, hReasm⟩ := hinv.reasm
-  obtain ⟨ss, bs, hsl⟩ := hReasm.wf.memSlices
-  obtain ⟨hearl, _, hqr_act⟩ := hReasm.matchSlices ss bs hsl.slots_ref hsl.memory_ref
-  obtain ⟨i, hs⟩ := hqr_act kr.1 kr.2 hkr
-  have hmem_take : (ss.val[i]'hs.lt_len) ∈ ss.val.take s.reasm.count.val := by
-    have htl : i < (ss.val.take s.reasm.count.val).length := by
-      have hcnt := hsl.count_le; simp only [Slice.length] at hcnt
-      have hlt := hs.lt_count; rw [List.length_take]; omega
-    have heq : (ss.val.take s.reasm.count.val)[i]'htl = ss.val[i]'hs.lt_len := List.getElem_take
-    rw [← heq]; exact List.getElem_mem htl
-  have hle := minWake_le_mem _ _ hmem_take hs.active
-  have hdl := hs.slot_matches.deadlineEq
-  have hwake : slotWake (ss.val[i]'hs.lt_len).deadline ≤ (ss.val[i]'hs.lt_len).deadline.val := by
-    unfold slotWake; split_ifs <;> omega
-  have hwake_lt : slotWake (ss.val[i]'hs.lt_len).deadline < U64.max := by
-    unfold slotWake; split_ifs
-    · have : 2 ≤ U64.max := by simp [U64.max, U64.numBits]
-      omega
-    · have : (ss.val[i]'hs.lt_len).deadline.val ≤ U64.max := by scalar_tac
-      omega
-  rw [hearl]
-  have hfirst : (ss.val[i]'hs.lt_len).deadline.val ≤ kr.2.deadline := by
-    rw [hdl]; exact Nat.min_le_right _ _
-  exact ⟨by omega, by omega⟩
+  obtain ⟨_, table⟩ := hinv.reasm
+  exact table.earliest_le
 
 end NativeOrdinaryAndAdmitted
 

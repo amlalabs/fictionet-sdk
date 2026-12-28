@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollNativeRoutedLiftPrepareStages
+import IpLayer.Top.Routed.Prepares
+import StackProofs.Top.Glue.PollNativeUnifiedIpRouted
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 
 /-! # A message that waits in the ring can go -/
@@ -33,21 +34,11 @@ theorem IpNativeUnifiedAt.waiting_of_leftOwed
       (hostEq : state.host = s.host)
       (deadline : state.deferred_at = core.num.U64.MAX) (retry : state.retry = none) :
       OwesPrepare (ipTakes R MB) state now := by
-    obtain ⟨out, s3, st1, st2, trace, stages⟩ :=
-      ipNativeRouted_prepare_stages_from now related.inv related.v6_entries related.hostConfig_eq
-          related.cfgBase related.addrs4Eq
-      related.routes4Eq related.routes6Eq (ipNativeRoutedRuns_specInv related.runsInit) related.noStale4
-          related.clean6 (by rw [hostEq]; exact clock)
-    have owedAtStart := stages.owed_of_left (by rw [hostEq]; exact left)
-    obtain ⟨extra, append, _⟩ := stages.owed_extra
-    have owedAtEnd : st2.q.owed ≠ [] := by
-      intro empty
-      rw [append] at empty
-      exact owedAtStart (List.append_eq_nil_iff.mp empty).1
-    have hasOut := stages.some_of_owed deadline retry owedAtEnd
+    obtain ⟨out, s3, _, _, ran, prepared⟩ := related.routedAt.prepares (now := now)
+        (by rw [hostEq, callNow_val]; exact clock)
     cases out with
-    | none => cases hasOut
-    | some hdr => exact ⟨hdr, s3, stages.prep_ok⟩
+    | none => exact (prepared.goes deadline retry (prepared.left (by rw [hostEq]; exact left)) rfl).elim
+    | some hdr => exact ⟨hdr, s3, ran⟩
   by_cases openLink : s.deferred_at = core.num.U64.MAX ∧ s.retry = none
   · exact Or.inl (openOwes atSt rfl openLink.1 openLink.2)
   · let cleared := { s with deferred_at := core.num.U64.MAX, retry := none }

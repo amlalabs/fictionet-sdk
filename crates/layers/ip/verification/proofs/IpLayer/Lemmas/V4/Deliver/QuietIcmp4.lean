@@ -82,7 +82,7 @@ theorem deliver_quiet4 (q : Whole.State) (t : Nat) (taken : v4.taken_ingress p =
     ⟨info.well_formed, whole, addressed, info.clean⟩
   have receives {out : Host.Upward} {act : Icmp4Action}
       (recv : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) out)
-      (answer : Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths (wire p.val) (castOf link) act [] q.paths) :
+      (answer : Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths q.pmtu4 (emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 - 20) (wire p.val) (castOf link) act [] q.paths) :
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.icmp4 t (wire p.val) (castOf link) out act []) q :=
     StepIcmp4Facts.step (paths := q.paths) (owed' := q.owed) {
       icmp_protocol := protocol, accepted := ⟨accepted, allowed⟩, recv_icmp := recv

@@ -314,7 +314,7 @@ theorem owedOk_after_redirect (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     exact ok6_keep c e4 e6 g4 g6 R1 _ st hp f hf his6
   · have hnot6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false := by simpa using his6
     obtain ⟨hmean, hnib, _⟩ := hf.2.2.1 hnot6
-    obtain ⟨dg, hdg, _⟩ := hmean
+    obtain ⟨dg, hdg⟩ := hmean
     have hlen20 : 20 ≤ f.bytes.length := ipv4Meaning_len hdg
     obtain ⟨s, d, t, hk⟩ := key4_form f.bytes hlen20
     have honp : ∀ K, OnPath4 f K ↔ Whole.key4 f.bytes = K :=

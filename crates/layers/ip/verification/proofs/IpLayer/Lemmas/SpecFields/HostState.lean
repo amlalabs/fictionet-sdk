@@ -16,7 +16,7 @@ namespace FictionetSpec.Ip.Host.Whole
 open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ipv4Arrival
   Ipv6Arrival Icmp4ErrorResponse Icmp6ReportFor Icmp6RejectionReport Icmp4AllowedAction
   Icmp6AllowedAction Icmp4Cause Icmp6Cause Ipv4Encodes Ipv6Encodes Ipv6Error ipv4Meaning
-  icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationUnique Ipv6Split
+  icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationCounted Ipv6Split
   Ipv6Fragmentation Ipv6Parts natBytes)
 
 theorem firstHop_cfg6 (q : State) (cfg : HostConfig) (st : HostPaths)

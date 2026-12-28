@@ -4,7 +4,7 @@ import IpLayer.Effect.Ip.Deferred
 
 /-! # The silent moves of IP at one time lower `silentMeasure`
 
-The measure counts the active reassembly slots, queued messages and one
+The measure counts the active reassembly slots, frames owed and one
 remaining same-clock deferral. A pending typed retry can become due before
 preparation. The same-clock deferral itself is exhausted only when the mark
 covers this call and no typed retry supersedes it. -/
@@ -46,7 +46,7 @@ open scoped Classical in
 /-- The measure every silent move of IP at `now` lowers. -/
 noncomputable def silentMeasure (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Nat :=
-  activeSlots mem s + s.host.icmp.len.val + (if DeferralUsed s now then 0 else 1)
+  activeSlots mem s + framesOwed mem s.host.icmp + (if DeferralUsed s now then 0 else 1)
 
 /-- Dropping an offered frame lowers the queue and reassembly measure.
 The old state had a same-clock deferral available. -/
@@ -62,7 +62,7 @@ theorem unsent_silent_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {
       ok (some hd, s'))
     (hunsent : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s' now why =
       ok s'') :
-    activeSlots mem s'' + s''.host.icmp.len.val < activeSlots mem s + s.host.icmp.len.val ∧
+    activeSlots mem s'' + framesOwed mem s''.host.icmp < activeSlots mem s + framesOwed mem s.host.icmp ∧
       ¬ DeferralUsed s now := by
   have hrun := hrq.runsInit
   have hinv := hrq.inv
@@ -83,11 +83,10 @@ theorem unsent_silent_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {
     have hinv2 := hun.inv
     rw [hunsent, Result.ok.injEq] at hunsent0; subst hunsent0
     have hact2 : activeSlots mem s'' = activeSlots mem s' := by unfold activeSlots; rw [hreasm2]
-    have hlen_s' : s'.host.icmp.len.val = rest.length + 1 := by
-      have := hinv1.owed.frames_len; rw [hq1] at this; simpa using this.symm
-    have hlen_s'' : s''.host.icmp.len.val = rest.length := by
-      have := hinv2.owed.frames_len; rw [howed2] at this; simpa using this.symm
-    exact ⟨by omega, hp.deferral_unused_of_offer⟩
+    refine ⟨?_, hp.deferral_unused_of_offer⟩
+    rw [hinv2.owed.framesOwed, howed2, hinv.owed.framesOwed]
+    rw [hq1, List.length_cons] at hlen1
+    omega
 
 /-- **`unsent` after `prepare` lowers `silentMeasure`.** -/
 theorem unsent_silentMeasure_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {H : Whole.Hosts}
@@ -109,7 +108,7 @@ theorem unsent_silentMeasure_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
   split_ifs <;> omega
 
 /-- **`deferred` after `prepare` lowers `silentMeasure`**: the slots and
-messages owed do not rise, and the deferral, not set before, is set. -/
+frames owed do not rise, and the deferral, not set before, is set. -/
 theorem deferred_silentMeasure_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {H : Whole.Hosts}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop}
@@ -140,9 +139,8 @@ theorem deferred_silentMeasure_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
   unfold silentMeasure
   simp only [hdn', hnd, ↓reduceIte]
   rw [hact']
-  have : s'.host.icmp.len.val + activeSlots mem s' ≤ s.host.icmp.len.val + activeSlots mem s := by
-    omega
-  show activeSlots mem s' + s'.host.icmp.len.val + 0 < activeSlots mem s + s.host.icmp.len.val + 1
+  show activeSlots mem s' + framesOwed mem s'.host.icmp + 0 < activeSlots mem s + framesOwed mem s.host.icmp + 1
+  rw [hp.inv.owed.framesOwed, hinv.owed.framesOwed]
   omega
 
 #print axioms unsent_silentMeasure_lt

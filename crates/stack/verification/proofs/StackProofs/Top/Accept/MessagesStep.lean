@@ -76,7 +76,7 @@ theorem Answering.frame {state : p.State} {m : PublicModel p} (reached : PublicR
   obtain rfl : netsOf e4 = held := atSt.inv.reading.2.2.1 ▸ at_.nets
   obtain ⟨-, -, time⟩ := callTime_eq_val_of_le_max_instant reached.lower.maxTime
   obtain ⟨owed', left⟩ := frame_left (s := state.ifaceState.stack) atSt ⟨_, _, _, _, PublicPollAt.udpSince reached⟩ bare (packet.2.2.2.2.1.trans at_.limit) at_.owes
-    (by rw [owed_places reached ring, ← at_.owes.frames_len]; exact few)
+    (by rw [owed_places reached ring, ← at_.owes.messages]; exact (List.length_filter_le ..).trans_lt few)
     (plain.imp_right fun none_ => by
       have echo : octet frame.val 9 ≠ 1 := by
         rcases none_ with udp | other

@@ -92,7 +92,7 @@ theorem apply6_answers (mem : Mem) (laws : MemLaws mem) (before : IpState) (now 
       config := { before.host.config with gateway6 := gatewayOf before.host.six },
       last6 := (0#u128, 0#u128, none), last6_until := core.num.U64.MAX }
   by_cases empty : before.host.icmp.len = 0#usize
-  · have none : frames = [] := List.eq_nil_of_length_eq_zero (by rw [owed.frames_len, empty]; rfl)
+  · have none : frames = [] := owed.nil_iff.mpr (by rw [empty]; rfl)
     subst none
     refine ⟨{ before with host := { routed with six := { before.host.six with
       changes := core.num.U64.wrapping_add before.host.six.changes 1#u64 } } },
@@ -208,7 +208,7 @@ theorem Configure6Answers.owed_as_rechecked {mem : Mem} (laws : MemLaws mem) {be
   obtain rfl := Library.ok_inj (run.symm.trans again)
   have clock := congrArg (fun state : IpState => state.host.now) post.frame
   refine UScalar.eq_of_val_eq ?_
-  rw [← owes.frames_len, ← post.owes.frames_len]
+  rw [← owes.messages, ← post.owes.messages]
   simp only [clock]
 
 /-- After `Ip::configure6` with addresses that a host `cfg`, whose own they are, may use (`Assignable`:

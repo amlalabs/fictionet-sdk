@@ -21,13 +21,14 @@ structure Ids4 where
   left : Nat
   now : Nat
 
-/-- The messages `owe` became owed: none of them draws from a counter, or there is one and it draws. `waits` is that
-others waited then. -/
+/-- The frames `owe` became owed: none of them draws from a counter, or the first alone does: the others are the rest of
+its fragments. `waits` is that others waited then. -/
 def Ids4.Owes (cap : Nat) (counter : BitVec 32 → BitVec 32 → Nat → Nat) (ch : Choices) (waits : Prop) (i i' : Ids4)
     (owe : List StackBoundary.Frame) : Prop :=
   (i'.counters = i.counters ∧ ∀ f ∈ owe, ∀ d, owedDatagram4 ch f = some d → Ipv4Atomic d) ∨
-    i'.now < cap ∧ ∃ f d, owe = [f] ∧ owedDatagram4 ch f = some d ∧
-      Ipv4IdDrawn counter i'.now i.left waits i.counters i'.counters d
+    i'.now < cap ∧ ∃ f more d, owe = f :: more ∧ owedDatagram4 ch f = some d ∧
+      (∀ g ∈ more, ∀ e, owedDatagram4 ch g = some e → Ipv4Atomic e) ∧
+          Ipv4IdDrawn counter i'.now i.left waits i.counters i'.counters d
 
 /-- What the event `e`, which put `added` on the list of IPv4 datagrams sent, does to the counters. `waits` is that
 messages were owed before it. -/
@@ -118,11 +119,12 @@ theorem Ids4.Owes.counted {waits : Prop} {owe : List StackBoundary.Frame} (o : i
     (h : i.Counted cap counter a) : i'.Counted cap counter (a.owe ch owe) := by
   have h := h.advance later
   rw [← left] at h
-  rcases o with ⟨same, atomic⟩ | ⟨early, f, d, rfl, is, draw⟩
+  rcases o with ⟨same, atomic⟩ | ⟨early, f, more, d, rfl, is, atomic, draw⟩
   · rw [← same] at h
     exact counted_owe_atomic owe atomic h
   · have h := h.owe queued (fun _ => early) (left ▸ draw)
-    simpa only [Ids4.Counted, Draws4.owe, List.foldl_cons, List.foldl_nil, Draws4.oweOne, is] using h
+    refine counted_owe_atomic more atomic (a := a.oweOne ch f) ?_
+    simpa only [Ids4.Counted, Draws4.oweOne, is] using h
 
 /-- The places kept of the messages that wait are some of them, in order. -/
 theorem kept_sublist (P : StackBoundary.Frame × Option Nat → Bool) :

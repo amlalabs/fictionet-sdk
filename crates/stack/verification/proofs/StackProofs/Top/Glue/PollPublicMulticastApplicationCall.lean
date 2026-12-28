@@ -49,7 +49,6 @@ theorem receipt_joined {s : Stack R MB} {ip : StackDriven.IpState R MB}
       MulticastReceipt call s owed joined out after ∧ MulticastReady out.ip after := by
   have icmp : ip.host.icmp = s.ip.host.icmp := by rw [table]
   have frame : call.frame ip = call.frame s.ip := by rw [table]; cases call <;> rfl
-  have octets : call.octets ip = call.octets s.ip := by rw [table]; cases call <;> rfl
   cases queued with
   | full isFull emitEq =>
     refine ⟨true, { s with ip := { s.ip with host := ip.host } }, owed, runEq _ _ emitEq,
@@ -60,26 +59,18 @@ theorem receipt_joined {s : Stack R MB} {ip : StackDriven.IpState R MB}
       rw [icmp]
     · rw [← icmp]; exact isFull
     · exact { ready with }
-  | queued ring emitEq owes appended =>
-    have added := appended { s.ip with host := { ip.host with icmp := ring } } rfl
-    have slots : nextControlSlot ip = nextControlSlot s.ip := by unfold nextControlSlot; rw [icmp]
-    rw [octets] at added
+  | queued ring emitEq owes room count_eq size_eq =>
+    rw [icmp] at room count_eq size_eq
     rw [frame] at owes
-    have added' : ControlAppended s.ip { s.ip with host := { ip.host with icmp := ring } } call.hop
-        (call.octets s.ip) := by
-      obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := added
-      rw [slots] at a7 a8 a9 a10
-      rw [icmp] at a1 a2 a3 a4 a5 a6 a8 a9 a10
-      exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩
     refine ⟨true, { s with ip := { s.ip with host := { ip.host with icmp := ring } } }, _, runEq _ _ emitEq,
-      .queued _ ?_ ?_ added', ?_⟩
+      .queued _ ?_ ?_ room count_eq size_eq, ?_⟩
     · cases call <;> exact groups
     · unfold MulticastKept
       conv_lhs => rw [table]
     · exact { ready with
-        countHalf := by rw [added'.count_eq, ← icmp]; exact ready.countHalf
-        slot := by rw [added'.size_eq, ← icmp]; exact ready.slot
-        slot6 := by rw [added'.size_eq, ← icmp]; exact ready.slot6
+        countHalf := by rw [count_eq, ← icmp]; exact ready.countHalf
+        slot := by rw [size_eq, ← icmp]; exact ready.slot
+        slot6 := by rw [size_eq, ← icmp]; exact ready.slot6
         owes := owes }
 
 /-- Every group call returns, in one of the three cases. -/

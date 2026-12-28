@@ -64,8 +64,8 @@ private theorem no_quiet (q : Whole.State) (errors : q.errors6 = []) (owed : q.o
     refine (List.length_filter_le _ _).trans ?_
     show 1 ≤ 9 + 1 * w
     omega
-  · have : q.ring ≤ q.owed.length := ring_
-    rw [ring, owed] at this
+  · have : q.ring ≤ q.messages := ring_
+    rw [State.messages, ring, owed] at this
     exact absurd this (by decide)
   · refine hop ⟨_, .onLink ?_⟩
     show direct ((hostWith idle).hostConfig settings) true (destination6 came) (source6 came) = true
@@ -80,10 +80,11 @@ theorem silent_refusal6_refused (past : List Nat) (now : Nat) (why : HandBack) :
   fun explained => no_quiet idle rfl rfl rfl now (explained.2 rfl)
 
 /-- With four messages owed and four places for them, it may. -/
-theorem silent_refusal6_full_ring (past : List Nat) (now : Nat) (why : HandBack) (f : StackBoundary.Frame) :
+theorem silent_refusal6_full_ring (past : List Nat) (now : Nat) (why : HandBack) {f : StackBoundary.Frame}
+    (whole : endsMessage f = true) :
     Explained settings past (hostWith { idle with owed := [f, f, f, f] })
       (.evolved (.normal (.handBack6 now came .unicast why none))) :=
-  ⟨by decide, fun _ => .ring (Nat.le_refl 4)⟩
+  ⟨by decide, fun _ => .ring (by simp [State.messages, whole, hostWith, idle, initialWholeState])⟩
 
 /-- The datagram of the error goes back to the node on the link: `hop` is another one. -/
 private def answer (hop : List UInt8) : StackBoundary.Frame :=

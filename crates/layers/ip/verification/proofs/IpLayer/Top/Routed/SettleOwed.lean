@@ -1,6 +1,6 @@
-import IpLayer.Lemmas.FrontFitting
 import IpLayer.Top.Routed.At
 import IpLayer.Top.Routed.Frame
+import IpLayer.Top.Routed.OwedSettled
 import IpLayer.Top.Routed.ReasonedRun
 import IpLayer.Top.Runs.EndOwes4
 import IpLayer.Top.SetNow
@@ -94,82 +94,46 @@ theorem RoutedAt.settles (at_ : RoutedAt mem c₀ h s st) (now : U64) (t : Nat) 
       (∀ e ∈ before, Between t e) ∧
       left <:+ st.q.owed ∧ RoutedAt mem c₀ h { s with host } { st with q := { st.q with owed := left } } ∧
       redirOf host = redirOf s.host ∧ (hostIds s.host).Idle (hostIds host) ∧ host.icmp.count = s.host.icmp.count ∧
-      (0 < host.icmp.len.val → LeftOwed mem s.host now) ∧
-      host.want_wake = s.host.want_wake ∧
-      (host.now = s.host.now ∨ host.now.val = max (callNow now).val s.host.now.val) := by
-  obtain ⟨entries, view, _⟩ := at_.inv.pmtu
-  obtain ⟨active, cut, _⟩ := IpLayerPmtu.owed_cache6_spec mem s.host entries view
-  let latest := core.cmp.impls.OrdU64.max now s.host.now
-  obtain ⟨head, next, gone, left, fitted⟩ := front_fitting_loop_drops (mem := mem) (paths := active) (now := latest)
-    (expiry := s.host.config.path_mtu_expiry_ms.2) (link := s.host.payload_max.2)
-    (by have := at_.inv.pmax.payload6; omega) st.q.owed at_.inv.owed
-  have front : icmp.Icmp.front_fitting mem s.host.icmp active s.host.payload_max.2
-      (latest, s.host.config.path_mtu_expiry_ms.2) = ok (head, next) := by
-    unfold icmp.Icmp.front_fitting
-    simp only [Std.uncurry_apply_pair]
-    rw [fitted.run, bind_ok]
-    rfl
-  have least : 68 ≤ h.config.mtu.val := by have := at_.inv.cfgOk.mtu_ge; split_ifs at this <;> omega
-  have suffix : left <:+ st.q.owed := ⟨gone, fitted.parts.symm⟩
-  have dropped : RoutedAt mem c₀ h { s with host := { s.host with icmp := next } }
-      { st with q := { st.q with owed := left } } :=
-    at_.with_host (routedInv_frame at_.inv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
-      (by ip_frame_same [fitted.count, fitted.size]) (by ip_frame_same) (by
-        routed_frame_rest
-        case owed => exact fitted.owes
-        case owedWire => exact fun f member => at_.inv.owedWire f (suffix.subset member))) rfl
+      (0 < host.icmp.len.val ↔ LeftOwed mem s.host now) ∧
+      host = { s.host with icmp := host.icmp, now := host.now } ∧
+      (before = [] ∧ host.now = s.host.now ∨ host.now.val = max (callNow now).val s.host.now.val) ∧
+      ((s.host.has_pmtu6 = true → now.val ≤ s.host.now.val) → ∀ f rest, left = f :: rest → FitsPath6 mem host f) := by
+  obtain ⟨host, gone, left, settled⟩ := at_.inv.settles now
   have run : Rfc.Runs (· = st) (ReasonedStep c₀) (gone.map fun f => .evolved (.normal (.outTooBig t f)))
       { st with q := { st.q with owed := left } } := by
     have run := drops_run (S := ReasonedStep c₀) (fun owed => { st with q := { st.q with owed } })
       (fun f => .evolved (.normal (.outTooBig t f))) left gone fun f member rest => by
-        obtain ⟨whole, version, limit, ⟨destination, to_, limited⟩, over⟩ := fitted.long f member
-        obtain ⟨_, again, most⟩ := owed_limit_after mem _ _ _ _ _ _ _ at_.inv.pmtu at_.inv.pmax least at_.inv.agedLe _
-          view _ cut latest (by rw [core.cmp.impls.OrdU64.max_val]; exact Nat.le_max_right _ _) destination
-          (source6 f.bytes) (trafficClass6 f.bytes)
-        cases Library.ok_inj (again.symm.trans limited)
-        rw [← to_] at most
-        have small := (at_.inv.owedWire f (by rw [fitted.parts]; exact List.mem_append_left _ member)).1.trans
-          at_.inv.cfgOk.mtu_le
         have step : Whole.Step (st.hostConfig c₀) ipChoices { st.q with owed := f :: rest } (.outTooBig t f)
-            { st.q with owed := rest } :=
-          Whole.StepOutTooBigFacts.step (rest := rest)
-            { owed_head := rfl, is_ipv6 := decide_eq_true ⟨whole, version⟩
-              too_big := by rw [at_.host]; exact (min_lt_iff.mp (most.trans_lt over)).resolve_left (by omega)
-              state_eq := rfl }
+            { st.q with owed := rest } := outTooBig_step (q := { st.q with owed := f :: rest }) rfl
+              (by rw [at_.host]; exact settled.long f member) t
         refine ⟨⟨IpEvolvedStep.normal (st := { st with q := { st.q with owed := f :: rest } }) (by not_sets_host) _ id
           step, IpEvolvedEv.noEnd4 rfl⟩, trivial, fun _ _ _ more same => ?_⟩
         have := congrArg List.length same
         simp at this
         omega
-    rwa [← fitted.parts] at run
-  have between : ∀ e ∈ gone.map fun f => IpNativeRoutedEv.evolved (.normal (.outTooBig t f)), Between t e := by
-    intro e member
-    obtain ⟨f, _, rfl⟩ := List.mem_map.mp member
-    exact rfl
-  have run : ReasonedRun c₀ st (hostIds s.host) _ _ (hostIds s.host) := .still run fun e member _ _ => by
+    rwa [← settled.owed] at run
+  have still : ReasonedRun c₀ st (hostIds s.host) _ _ (hostIds s.host) := .still run fun e member _ _ => by
     obtain ⟨f, _, rfl⟩ := List.mem_map.mp member
     exact IdsStep.still rfl
-  have still : 0 < next.len.val → LeftOwed mem s.host now := fun some_ => ⟨_, _, _, next, view.read, cut, front, some_⟩
-  rw [settle_owed_reads view.read cut front]
-  split
-  · obtain ⟨eff, host, post⟩ := host_tick_val mem { s.host with icmp := next } now
-    obtain ⟨at_, same, value⟩ := dropped.ticked post.run
-    dsimp only at same value
-    subst same
-    have idle : (hostIds s.host).Idle (hostIds { s.host with icmp := next, now := eff }) :=
-      hostIds_idle rfl ((le_max_right _ _).trans_eq value.symm)
-    exact ⟨_, left, _, by rw [post.run, bind_ok]; rfl, run.idle idle, between, suffix, at_, rfl, idle, fitted.count, still,
-      rfl, .inr value⟩
-  · exact ⟨_, left, _, rfl, run, between, suffix, dropped, rfl, .refl _, fitted.count, still, rfl, .inl rfl⟩
+  have clock : gone = [] ∧ host.now = s.host.now ∨ gone ≠ [] ∧ host.now.val = max (callNow now).val s.host.now.val :=
+    settled.clock.imp_left (.imp_right fun same => by rw [same])
+  have idle : (hostIds s.host).Idle (hostIds host) :=
+    hostIds_idle (by rw [settled.rest]) (by rcases clock with ⟨_, same⟩ | ⟨_, late⟩ <;> [rw [same]; omega])
+  have redirect : redirOf host = redirOf s.host := by rw [settled.rest]; rfl
+  exact ⟨host, left, _, settled.run, still.idle idle,
+    fun e member => by obtain ⟨f, _, rfl⟩ := List.mem_map.mp member; exact rfl,
+    ⟨gone, settled.owed.symm⟩, at_.with_host settled.inv redirect, redirect, idle, settled.count, settled.owes,
+      settled.rest,
+    clock.imp (fun ⟨none_, same⟩ => ⟨by rw [none_]; rfl, same⟩) And.right, settled.fits⟩
 
 /-- The state that leaves. -/
 theorem RoutedAt.settle_owed (at_ : RoutedAt mem c₀ h s st) (run : Host.settle_owed mem s.host now = ok host) :
     ∃ left, RoutedAt mem c₀ h { s with host } { st with q := { st.q with owed := left } } ∧
       host.want_wake = s.host.want_wake ∧
       s.host.now.val ≤ host.now.val ∧ host.now.val ≤ max (callNow now).val s.host.now.val := by
-  obtain ⟨_, left, _, ran, _, _, _, left_, _, _, _, _, wake, clock⟩ := at_.settles now 0
+  obtain ⟨_, left, _, ran, _, _, _, left_, _, _, _, _, same, clock, _⟩ := at_.settles now 0
   cases Library.ok_inj (ran.symm.trans run)
-  replace clock := clock.imp_left (congrArg UScalar.val)
-  exact ⟨left, left_, wake, by omega, by omega⟩
+  replace clock := clock.imp_left fun same => congrArg UScalar.val same.2
+  exact ⟨left, left_, congrArg (·.want_wake) same, by omega, by omega⟩
 
 end IpLayerTop

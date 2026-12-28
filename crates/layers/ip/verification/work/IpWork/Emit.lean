@@ -1,6 +1,9 @@
 import FictionetLayerIpCounted.icmp_Icmp_pop
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
 import FictionetLayerIpCounted.icmp_Icmp_pop_into
+import IpWork.FixedWrites
+import IpWork.ReadV4
+import IpWork.ReadV6Helpers
 
 /-! # Work of copying from the queue to a caller buffer -/
 
@@ -10,22 +13,38 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
-theorem icmp.Icmp.pop_into.work
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (self : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (out : Slice Std.U8) :
-    Bounded (icmp.Icmp.pop_into memoryMemoryInst self out) (8 + out.length) := by
+/-- A fragment is written with its headers, which are read in the message `whole`, and its share of the data. -/
+theorem icmp.write_fragment.work (m : icmp.Message) (whole out : Slice U8) :
+    Bounded (icmp.write_fragment m whole out) (2500 + 20 * whole.length + out.length) := by
+  unfold icmp.write_fragment
+  bound_done
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+
+/-- The first message is no longer than the octets of all the places. -/
+theorem icmp.Icmp.first_bytes_length (self : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {N : Nat}
+    (hBytes : ∀ a view, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a = ok view → view.length ≤ N)
+    (out : Slice U8) (c : Nat) (h : (icmp.Icmp.first_bytes mem self).run = ok (out, c)) : out.length ≤ N := by
+  unfold icmp.Icmp.first_bytes icmp.Icmp.message_bytes at h
+  run_walk h
+  have := hBytes _ _ (by assumption)
+  have := Counted.len_index_range (Counted.run_lift_ok h)
+  omega
+
+theorem icmp.Icmp.pop_into.work (self : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (out : Slice U8) {N : Nat}
+    (hBytes : ∀ a view, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a = ok view → view.length ≤ N) :
+    Bounded (icmp.Icmp.pop_into mem self out) (2600 + 20 * N + out.length) := by
+  have hFirst := icmp.Icmp.first_bytes_length mem self hBytes
   unfold icmp.Icmp.pop_into
+  bound_done_split
+
+theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit.work
+    (self : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (out : Slice U8) {N : Nat}
+    (hBytes : ∀ a view, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a = ok view → view.length ≤ N) :
+    Bounded (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem self now out)
+      (3000 + 20 * N + out.length) := by
+  have hPop := fun q => icmp.Icmp.pop_into.work mem q out hBytes
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
   bound_done
 
 end fictionet_layer_ip.Counted
-
-counted_work fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit

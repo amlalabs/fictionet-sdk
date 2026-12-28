@@ -158,7 +158,8 @@ theorem RoutedInv.reply4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
       ((hostView c e4 e6 r4 r6 s.host).arrivesFor4 source destination).v4 = some destination)
     (which : from_ = destination ∨ (hostView c e4 e6 r4 r6 s.host).holds4 from_ = true)
     (found : (hostView c e4 e6 r4 r6 s.host).nextHop4 s.host.now from_ source 0#u8 = some next)
-    (sent : SentFrame4 c from_ source (.timeExceeded 1 (wire quote.val)) quote cut next f out) :
+    (sent : SentFrame4 c from_ source (.timeExceeded 1 (wire quote.val)) quote cut next f out)
+    (fits : f.bytes.length ≤ c.mtu.val) :
     TakenExpire4ReplyOk c (hostOf c e4 e6 g4 g6) q.paths
       ((hostView c e4 e6 r4 r6 s.host).arrivesFor4 source destination) (selectRoute4 r4 source s.host.now) z [f] := by
   set view := hostView c e4 e6 r4 r6 s.host with viewIs
@@ -180,11 +181,14 @@ theorem RoutedInv.reply4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     notClassE noError quoted.quote sent.carries.1.choose_spec sent.unfragmented
     (by rw [sent.ttl_eq]; have := inv.cfgOk.hop_limit_pos; omega) sent.protocol_icmp sent.src_eq sent.dst_eq
     sent.payload_encodes
-  obtain ⟨part, cut, fits⟩ := carries4Reply_of_carriesCut (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6)
-    q.paths sent.carries quoted sent.fits
-  refine ⟨by simp, noError, out, part, _, response, cut, fits, fun f' inside => ?_⟩
+  obtain ⟨part, cut, carried⟩ := carries4Reply_of_carriesCut (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6)
+    q.paths sent.carries quoted fits
+  obtain ⟨_, written, _, key, _⟩ := sent.written
+  have goes : Whole.key4 f.bytes = wayBack4 from_ source :=
+    (key4_of_carries4 ⟨written.encodes, by rw [sent.tos, written.tos]; rfl⟩).trans key
+  refine ⟨by simp, noError, out, part, _, response, cut, carried, fun f' inside => ?_⟩
   obtain rfl := List.mem_singleton.mp inside
-  exact ⟨sent.fits, sent.tos, by rw [sent.key4, sent.next_hop]; exact (inv.first_hop4 fresh own).mpr ⟨next, found, rfl⟩⟩
+  exact ⟨fits, sent.tos, by rw [goes, sent.next_hop]; exact (inv.first_hop4 fresh own).mpr ⟨next, found, rfl⟩⟩
 
 /-- The rule for a destination the host holds asks the same of an error, at the host with the address it takes in. -/
 theorem ordered_reply4_iff {cfg : HostConfig} {paths : HostPaths} (live : paths.failed = []) (address : TakenAddress)

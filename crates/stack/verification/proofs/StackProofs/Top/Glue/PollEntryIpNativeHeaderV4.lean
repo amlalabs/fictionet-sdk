@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV4Aux
 import IpLayer.Top.Routed.PathsHop
 

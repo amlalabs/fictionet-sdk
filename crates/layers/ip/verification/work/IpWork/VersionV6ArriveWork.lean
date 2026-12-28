@@ -34,8 +34,7 @@ theorem v6.arrive_work_from_branches
       Bounded (v6.parameter memoryMemoryInst host t cast bytes problem) G) :
     Bounded (v6.arrive memoryMemoryInst ip now link p)
       (20000 + 2000 * p.length + fictionet_proto_ip.Counted.decodeInputBound p.length +
-       ip.host.icmp.len.val * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
-        icmp.Icmp.front.cost + icmp.Icmp.pop.cost) +
+       ip.host.icmp.len.val * icmp.Icmp.dropRound +
        ip.host.v6_len.val * (40 + 2 * ip.host.groups6_len.val + 4 * ip.host.routes6_len.val + 2 * ip.host.v6_len.val) +
        (40 + 2 * ip.host.groups6_len.val + 4 * ip.host.routes6_len.val + 2 * ip.host.v6_len.val) + D + F + G) := by
   have hDecode := fictionet_proto_ip.Counted.ipv6.decode.work p

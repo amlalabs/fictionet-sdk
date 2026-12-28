@@ -5,6 +5,7 @@ import IpLayer.Effect.Host.HeaderAnyIp4
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.Host.Hop6For
 import IpLayer.Effect.Host.Route6For
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Lemmas.Queue.SlotPush
 import IpLayer.Effect.Constants
 import IpLayer.Top.NotOwnAnswer6

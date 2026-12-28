@@ -283,7 +283,8 @@ structure V4HeldData
       IcmpAccepted4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) ∧
       ∃ out, RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) out ∧
         (∃ pr e, out = .error pr e ∧ ReadUp4 u (.upward (.error pr e))) ∧
-        ∀ t st, ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t st (wire unit.val) (castOf cast) act [] st)
+        ∀ t st cache longest, ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t st cache longest (wire unit.val)
+            (castOf cast) act [] st)
   transportEq : ∀ pr dg, u = .Upward (.Transport pr dg) →
     wire dg.packet.val = wire unit.val ∧ dg.link = cast
   hostInv : IpInv0 mem c e4 e6 g4 g6 s { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }

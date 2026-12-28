@@ -14,7 +14,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- The accepted entry read at the real fifth echo output also belongs to the
 receiving CloseWait row after the second close. -/

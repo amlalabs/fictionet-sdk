@@ -59,8 +59,7 @@ theorem v6.echo_whole_capacity_work
   (now : Std.U64) (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize) (d : Slice Std.U8) :
     Bounded (v6.echo_whole memoryMemoryInst host now h «at» d)
       (30000 + 1000 * d.length + v6.reportBound host.icmp.size.val host.v6_len.val host.routes6_len.val +
-        host.icmp.len.val * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
-          icmp.Icmp.front.cost + icmp.Icmp.pop.cost)) := by
+        host.icmp.len.val * icmp.Icmp.dropRound) := by
   have hEcho := v6.echo_capacity_work memoryMemoryInst
   have hSettle := Host.settle_owed_capacity_sizes memoryMemoryInst
   unfold v6.echo_whole

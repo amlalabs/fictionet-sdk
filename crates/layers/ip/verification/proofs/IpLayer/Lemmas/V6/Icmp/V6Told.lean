@@ -139,7 +139,8 @@ theorem v6_icmp_told (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {cfg 
     message.destination message.limit
   have run := v6_icmp_reads mem host now false message reads
   have step : ∀ {out act}, (match act with | .toUpperLayer _ _ => RecvIcmp6 cfg (wire p.val) out | _ => out = .none) →
-      Answer6 (q.cfg6 cfg) ipChoices now.val q.paths q.sent6 q.sent6Frag (wire p.val) at_.val act [] q.sent6Frag q.paths
+      Answer6 (q.cfg6 cfg) ipChoices now.val q.paths q.sent6 q.sent6Frag (room6 cfg q)
+          (wire p.val) at_.val act [] q.sent6Frag q.paths
         (cacheSlots := q.pmtu6Slots) →
       Whole.Step cfg ipChoices q (.icmp6 now.val (wire p.val) group out act []) q := fun up answer =>
     StepIcmp6Facts.step { upward := up, accepted, answer, state_eq := by simp }

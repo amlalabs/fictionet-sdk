@@ -1,7 +1,5 @@
 import IpLayer.Top.Form.Stays
 import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
-import StackProofs.Top.Glue.PollNativeRoutedArrivalV4Redirect
-import StackProofs.Top.Glue.PollNativeRoutedLiftPrepareStages
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import IpLayer.Top.Join.RoomMade
 import StackProofs.Top.Glue.PollNativeArrivalKinds4
@@ -14,7 +12,7 @@ unified relations both read a call through this suffix. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
-open IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerV6 IpLayerSix IpLayerSend
+open IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerV6 IpLayerSix IpLayerSend IpLayerFrontFitting IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 
@@ -169,37 +167,44 @@ theorem RoutedV4Suffix.one (step : IpNativeRoutedStep c₀ st ev { st with q := 
     (rule : AnswerRule4 c₀ st ev { st with q := q1 }) : RoutedV4Suffix c₀ st i0 t [ev] i1 q1 :=
   time.elim (.untimed step ids (now.trans before.symm) six · rule) (.at_clock step ids now six · rule)
 
-/-- The messages that make room in a full ring go at the call clock, with no boundary observation. -/
+/-- The messages `drops` at the head of the queue go at the call clock, with no boundary observation. -/
 theorem RoutedV4Suffix.drops {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {drops left : List StackBoundary.Frame}
-    {at_ : Nat} {expiry : U64} {unanswered : Prop}
-    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (now : i0.now = t)
-    (room : IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) at_ expiry st.q drops left unanswered) :
-    ∃ es, RoutedV4Suffix c₀ st i0 t es i0 { st.q with owed := left } ∧ RoutedV4Obs c₀ es [] [] [] := by
-  have shape : ∀ e ∈ (drops.map (Whole.Ev.outTooBig t)).map (fun e => IpNativeRoutedEv.evolved (.normal e)),
-      ∃ f, e = .evolved (.normal (.outTooBig t f)) := by
-    intro e inside
-    obtain ⟨_, dropped, rfl⟩ := List.mem_map.mp inside
-    obtain ⟨f, _, rfl⟩ := List.mem_map.mp dropped
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (owed : st.q.owed = drops ++ left)
+    (long : ∀ f ∈ drops, outgrown (st.q.cfg6 (hostOf c e4 e6 g4 g6)) st.q.paths f = true)
+    (idle : i0.Idle i1) (still : drops = [] → i1.now = i0.now) (moved : drops ≠ [] → i1.now = t) :
+    ∃ es, RoutedV4Suffix c₀ st i0 t es i1 { st.q with owed := left } ∧ RoutedV4Obs c₀ es [] [] [] := by
+  have shape : ∀ e ∈ drops.map (fun f => IpNativeRoutedEv.evolved (.normal (.outTooBig t f))),
+      ∃ f, e = .evolved (.normal (.outTooBig t f)) := fun e inside => by
+    obtain ⟨f, _, rfl⟩ := List.mem_map.mp inside
     exact ⟨f, rfl⟩
-  have made : ∀ e ∈ drops.map (Whole.Ev.outTooBig t), ¬ e.Reconfig ∧ ¬ e.SetsHost ∧ endsReasm4 e = false ∧
-      ∀ st q, IpEvolvedState.after st e q = { st with q := q } :=
-    List.forall_mem_map.mpr fun _ _ => ⟨id, id, rfl, fun _ _ => rfl⟩
-  have run := runs_native_normal_to_routed host (room.run t) (fun e inside => (made e inside).1)
-    (fun e inside => (made e inside).2.1) (fun e inside => (made e inside).2.2.1) fun e inside => (made e inside).2.2.2
+  have run := drops_run (S := AnsweredStep4 c₀) (fun owed => { st with q := { st.q with owed } })
+    (fun f => .evolved (.normal (.outTooBig t f))) left drops fun f member rest => by
+      have step : Whole.Step (st.hostConfig c₀) ipChoices { st.q with owed := f :: rest } (.outTooBig t f)
+          { st.q with owed := rest } := outTooBig_step rfl (by rw [host]; exact long f member) t
+      exact ⟨⟨IpEvolvedStep.normal (st := { st with q := { st.q with owed := f :: rest } }) (by not_sets_host) _ id step,
+        IpEvolvedEv.noEnd4 rfl⟩, .inr (answerRule4_normal trivial rfl)⟩
+  rw [← owed] at run
   refine ⟨_, {
-    answered := runs_step_mem run fun e inside _ _ one =>
-      ⟨one, .inr <| by obtain ⟨f, rfl⟩ := shape e inside; exact answerRule4_normal trivial rfl⟩
-    ids := .still run fun e inside a b => by obtain ⟨f, rfl⟩ := shape e inside; exact .still rfl
+    answered := run
+    ids := (CountedRun.still (runs_step_imp And.left run) fun e inside _ _ => by
+      obtain ⟨f, rfl⟩ := shape e inside; exact .still rfl).idle idle
     keepsSix := fun e inside => by obtain ⟨f, rfl⟩ := shape e inside; intro no; cases no
     timed := fun e inside => by obtain ⟨f, rfl⟩ := shape e inside; exact Or.inr rfl
     clock := ?_ }, ?_⟩
   · cases drops with
-    | nil => exact Or.inl ⟨rfl, fun _ no => absurd no List.not_mem_nil⟩
-    | cons f _ => exact Or.inr ⟨now, _, List.mem_cons_self, rfl⟩
+    | nil => exact Or.inl ⟨still rfl, fun _ no => absurd no List.not_mem_nil⟩
+    | cons f _ => exact Or.inr ⟨moved (List.cons_ne_nil _ _), _, List.mem_cons_self, rfl⟩
   · constructor <;> refine List.flatMap_eq_nil_iff.mpr fun e inside => ?_
     all_goals
       obtain ⟨f, rfl⟩ := shape e inside
       rfl
+
+/-- An event that ages the path estimates, once the host clock is at the call. -/
+theorem RoutedV4Suffix.aged {q : Whole.State} {keep4 : Nat → Bool} {keep6 : PathEntry → Bool} (now : i0.now = t)
+    (step : ∀ cfg ch, Whole.Step cfg ch st.q (.age t keep4 keep6) q) :
+    RoutedV4Suffix c₀ st i0 t [.evolved (.normal (.age t keep4 keep6))] i0 q :=
+  .at_clock ⟨IpEvolvedStep.normal (by not_sets_host) _ (by simp [Whole.Ev.Reconfig]) (step _ _), IpEvolvedEv.noEnd4 rfl⟩
+    (.still rfl) now nofun rfl
 
 theorem RoutedV4Suffix.after_le (suffix : RoutedV4Suffix c₀ st i0 t es i1 q1) (le : i0.now ≤ t) : i1.now ≤ t := by
   rcases suffix.clock with ⟨same, _⟩ | ⟨same, _⟩ <;> omega

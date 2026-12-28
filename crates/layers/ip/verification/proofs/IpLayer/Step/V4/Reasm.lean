@@ -84,7 +84,7 @@ theorem V4HeldData.completed_step
           ecn := hd.reasmEcn, full_eq := hd.fullEq, link_group := hd.linkEq, recv := received,
           not_accepted_icmp := (fun h => notIcmp h.1),
           state_eq := (by simp [releasedState, hd.heldEq]) }
-  · obtain ⟨act, response⟩ := answer now q.paths
+  · obtain ⟨act, response⟩ := answer now q.paths _ _
     refine ⟨.completeReasmIcmp4 now hd.k (wire hd.unit.val) (castOf hd.cast) (.error pr e) act [], .upward (.error pr e), {
       step := ?_,
       below := rfl,

@@ -290,17 +290,18 @@ theorem fragment6_source {c : Ipv6Config} {upper mtu : Nat} {out : List UInt8} {
 /-- What `rfc/ip` answers an ICMPv4 message with goes from an address of the host. -/
 theorem answer4_held {ch : Choices} {now : Nat} {st st' : HostPaths} {p : List UInt8}
     {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe : List StackBoundary.Frame}
-    (answer : Answer4 cfg ch now st p link act owe st') : ∀ f ∈ owe, OwedSourceHeld cfg f := by
+    {cache : Pmtu4Cache} {longest : Nat} (answer : Answer4 cfg ch now st cache longest p link act owe st') :
+    ∀ f ∈ owe, OwedSourceHeld cfg f := by
   have none_owed : owe = [] → ∀ f ∈ owe, OwedSourceHeld cfg f := by
     rintro rfl f member; cases member
   by_cases accepted : IcmpAccepted4 cfg p link ch.timestampOption
   · obtain ⟨d, _, sound, bad⟩ := answer.1 accepted
     by_cases wrong : ∃ e, Icmp4HasError d.payload e
     · exact none_owed (bad wrong).2.1
-    · obtain ⟨x, spec, _, _, _, _, _, _, _, allowed, owes⟩ := sound (not_exists.mp wrong)
+    · obtain ⟨x, spec, _, _, _, _, _, _, allowed, owes⟩ := sound (not_exists.mp wrong)
       cases act with
       | reply out =>
-        rcases owes.1 with ⟨carries, _⟩ | ⟨silent, _⟩
+        rcases owes.1 with carries | ⟨silent, _⟩
         · refine carries4Reply_held carries ?_
           obtain ⟨_, _, _, action⟩ := allowed
           have sends : ∀ out', Icmp4Action.reply out = .reply out' →
@@ -351,7 +352,7 @@ theorem answer6_held {c : HostConfig} {ch : Choices} {now : Nat} {st st' : HostP
     {p : List UInt8} {position : Nat} {act : Icmp6Action} {owe : List StackBoundary.Frame}
     {had : Bool} {slots : Nat} (formed : WellFormed6 p) (addressed : Addressed6 cfg p)
     (same : nodeAddresses c = nodeAddresses cfg)
-    (answer : Answer6 c ch now st sent6 frag p position act owe frag' st' had slots) :
+    {room : Nat} (answer : Answer6 c ch now st sent6 frag room p position act owe frag' st' had slots) :
     ∀ f ∈ owe, Sent6 cfg f := by
   have none_owed : owe = [] → ∀ f ∈ owe, Sent6 cfg f := by
     rintro rfl f member; cases member

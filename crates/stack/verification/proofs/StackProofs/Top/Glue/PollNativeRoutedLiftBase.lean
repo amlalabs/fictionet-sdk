@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedSpec
 import IpLayer.Lemmas.SpecFields.StepSend
 import StackProofs.Top.Glue.PollAnyIpRedirectEvent
-import StackProofs.Top.Glue.PollNativeRoutedArrivalV4Redirect
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 import StackProofs.Top.Glue.PollNativeStaticRoutes6Clean
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps

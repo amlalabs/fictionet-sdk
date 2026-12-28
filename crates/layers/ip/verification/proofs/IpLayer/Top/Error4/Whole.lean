@@ -211,7 +211,8 @@ private theorem ipv4_write_same_header {a a' b b' : Slice U8} {og : fictionet_pr
 
 /-- For every datagram `out` the writers made of `msg` over the sent quote `data`, the error `full`
 over the whole quote: it has the header `out` has but for the length and checksum, it means what
-`msg` says about the whole quote, and a frame that carries `out` carries it whole or cut. -/
+`msg` says about the whole quote, and a frame that carries `out` carries it whole or cut, and whole when all of the quote is
+sent. -/
 theorem sent_error_whole {mtu : Nat} (mtu_ge : 28 ≤ mtu) {msg : fictionet_proto_ip.icmp.Message}
     {whole data : Slice U8} (sent : QuoteSent mtu whole data) {meaning : Icmp4Message}
     (message : match msg with
@@ -238,7 +239,7 @@ theorem sent_error_whole {mtu : Nat} (mtu_ge : 28 ≤ mtu) {msg : fictionet_prot
       full.header = { out.header with
         totalLength := full.header.totalLength, checksum := full.header.checksum } ∧
       full.header.totalLength.toNat = 28 + whole.length ∧
-      ∀ f, Carries4 out f → CarriesCut mtu whole full f := by
+      ∀ f, Carries4 out f → CarriesCut mtu whole full f ∧ (data = whole → Carries4 full f) := by
   obtain ⟨payload, total, _⟩ := ipv4_write_answers wrote4 encodes
   rw [body] at payload
   obtain ⟨sealedLength, sealedOctets⟩ := seal4_answers seals
@@ -252,7 +253,7 @@ theorem sent_error_whole {mtu : Nat} (mtu_ge : 28 ≤ mtu) {msg : fictionet_prot
   rcases sent with rfl | ⟨small, short, cut⟩
   · exact ⟨out, payload ▸ icmp4_message_encodes message quotable rest wrote seals, rfl,
       total.trans packetLength,
-      fun f carries => ⟨⟨_, encodes⟩, out, carries, .inl rfl⟩⟩
+      fun f carries => ⟨⟨⟨_, encodes⟩, out, carries, .inl rfl⟩, fun _ => carries⟩⟩
   have usize : (65535 : Nat) ≤ Usize.max := by scalar_tac
   have wholeLength : whole.val.length = whole.length := rfl
   have dataLength : data.length = mtu - 28 := by
@@ -331,7 +332,7 @@ theorem sent_error_whole {mtu : Nat} (mtu_ge : 28 ≤ mtu) {msg : fictionet_prot
         unfold byteAt; rw [left, right]
   refine ⟨full, payload' ▸ icmp4_message_encodes message quotable rest' wrote' seals', sameHeader,
     total'.trans packetWholeLength, fun f carries =>
-    ⟨⟨_, encodes'⟩, out, carries, .inr ⟨small, options', ?_, ?_⟩⟩⟩
+    ⟨⟨⟨_, encodes'⟩, out, carries, .inr ⟨small, options', ?_, ?_⟩⟩, fun same => by subst same; omega⟩⟩
   · rw [payload, payload', sealedCut]
   · rw [sameHeader, ← outLength]
 

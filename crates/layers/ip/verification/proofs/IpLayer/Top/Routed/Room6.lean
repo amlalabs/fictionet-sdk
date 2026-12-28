@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Expire
 import IpLayer.Top.Routed.Aged
+import IpLayer.Top.Routed.Answers6
 import IpLayer.Top.Routed.SettleOwed
 import IpLayer.Top.Routed.Takes6
 
@@ -26,13 +27,13 @@ structure Quiet6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : C
     (q : Whole.State) : Prop where
   left : RoutedAt mem c₀ h { s with host } { st with q }
   first : ∃ before, ReasonedRun c₀ st (hostIds s.host) before { st with q } (hostIds host) ∧
-    ∀ e ∈ before, Between now.val e
+    (∀ e ∈ before, Between now.val e) ∧ (before = [] ∨ host.now = now)
   redirect : redirOf host = redirOf s.host
   idle : (hostIds s.host).Idle (hostIds host)
   same : q.paths.routes = st.q.paths.routes ∧ q.six = st.q.six ∧ q.reasm = st.q.reasm
 
-/-- **The call goes on with room for its message**, or the ring is full, nothing is left to drop from it, and the
-call ends. `next` is the rest of the call, `full` its end. -/
+/-- **The call goes on with room for its message**, or the ring is full, though every frame at its head that is too long
+for its path has gone, and the call ends. `next` is the rest of the call, `full` its end. -/
 theorem RoutedAt.makes_room {β : Type} (at_ : RoutedAt mem c₀ h s st) (again : callNow now = now)
     (reached : s.host.now.val ≤ now.val) (asks : Prop) [Decidable asks]
     (full : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Result β) (next : U64 → Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Result β) :
@@ -45,9 +46,9 @@ theorem RoutedAt.makes_room {β : Type} (at_ : RoutedAt mem c₀ h s st) (again 
       else (do
         let (now1, host1) ← Host.tick mem s.host now
         next now1 host1)
-    (∃ host q, Quiet6 mem c₀ h now s st host q ∧ host.now = now ∧ q.aged = now.val ∧ (asks → q.owed.length < q.ring) ∧
+    (∃ host q, Quiet6 mem c₀ h now s st host q ∧ host.now = now ∧ q.aged = now.val ∧ (asks → q.messages < q.ring) ∧
         run = next now host) ∨
-      ∃ host, Quiet6 mem c₀ h now s st host st.q ∧ asks ∧ st.q.ring ≤ st.q.owed.length ∧ LeftOwed mem s.host now ∧
+      ∃ host q, Quiet6 mem c₀ h now s st host q ∧ asks ∧ q.ring ≤ q.messages ∧ LeftOwed mem s.host now ∧
         (host.now = s.host.now ∨ host.now = now) ∧ run = full host := by
   dsimp only
   -- From a ring with room the clock goes on, and the estimates age.
@@ -56,7 +57,7 @@ theorem RoutedAt.makes_room {β : Type} (at_ : RoutedAt mem c₀ h s st) (again 
       (∀ e ∈ before, Between now.val e) →
       (asks → host1.icmp.len.val < host1.icmp.count.val) →
       redirOf host1 = redirOf s.host → (hostIds s.host).Idle (hostIds host1) → host1.now.val ≤ now.val →
-      ∃ host q, Quiet6 mem c₀ h now s st host q ∧ host.now = now ∧ q.aged = now.val ∧ (asks → q.owed.length < q.ring) ∧
+      ∃ host q, Quiet6 mem c₀ h now s st host q ∧ host.now = now ∧ q.aged = now.val ∧ (asks → q.messages < q.ring) ∧
         (do let (now1, host2) ← Host.tick mem host1 now
             next now1 host2) = next now host := by
     intro host1 left before here run between room redirect idle reached
@@ -67,43 +68,52 @@ theorem RoutedAt.makes_room {β : Type} (at_ : RoutedAt mem c₀ h s st) (again 
     subst moved
     obtain ⟨e, q, ages, still, at_now, aged, same⟩ := ticked.ages
     have moved : (hostIds host1).Idle (hostIds { host1 with now := eff }) := hostIds_idle rfl reached
-    refine ⟨_, q, ⟨aged, ⟨before ++ [e], (run.idle moved).snoc ages (still _), fun e member => ?_⟩, redirect,
+    refine ⟨_, q, ⟨aged, ⟨before ++ [e], (run.idle moved).snoc ages (still _), fun e member => ?_, .inr rfl⟩, redirect,
       idle.trans moved, by rw [same]; exact ⟨rfl, rfl, rfl⟩⟩, rfl, by rw [same], fun wanted => ?_,
       by rw [tick.run, bind_ok]; rfl⟩
     · rcases List.mem_append.mp member with member | member
       · exact between e member
       · cases List.mem_singleton.mp member; exact at_now
-    · have length := here.inv.owed.frames_len
+    · have length := here.inv.messages
       have ring := here.inv.ringFrozen
-      have := room wanted
       rw [same]
-      dsimp only at length ring ⊢
-      omega
+      exact length.trans_lt ((room wanted).trans_eq ring.symm)
   split
   · rename_i full
-    obtain ⟨host, left, before, run, drops, between, suffix, settled, redirect, idle, count, still, -, clock⟩ :=
+    obtain ⟨host, left, before, run, drops, between, -, settled, redirect, idle, count, still, -, clock, -⟩ :=
       at_.settles now now.val
-    replace clock : host.now = s.host.now ∨ host.now = now := clock.imp_right fun late =>
+    replace clock := clock.imp_right fun late => show host.now = now from
       UScalar.eq_of_val_eq (by rw [late, again]; exact max_eq_left reached)
     rw [run, bind_ok]
     split
     · rename_i stays
-      have length := settled.inv.owed.frames_len
-      have old := at_.inv.owed.frames_len
-      have most := at_.inv.owed.len_le
-      have ring := at_.inv.ringFrozen
-      have positive := at_.inv.owed.count_pos
-      dsimp only at length
-      rw [count] at stays
-      obtain rfl : left = st.q.owed := suffix.eq_of_length_le (by omega)
-      exact .inr ⟨host, ⟨settled, ⟨before, drops, between⟩, redirect, idle, rfl, rfl, rfl⟩, full.1, by omega,
-        still (by omega), clock, rfl⟩
+      have positive := settled.inv.owed.count_pos
+      exact .inr ⟨host, _, ⟨settled, ⟨before, drops, between, clock.imp_left And.left⟩, redirect, idle, rfl, rfl, rfl⟩,
+        full.1, by rw [settled.inv.ringFrozen, settled.inv.messages]; exact stays, still.mp (positive.trans_le stays),
+        clock.imp_left And.right, rfl⟩
     · rename_i room
       exact .inl (goes settled drops between (fun _ => by omega) redirect idle
-        (clock.elim (fun same => same ▸ reached) fun late => late ▸ le_rfl))
+        (clock.elim (fun same => same.2 ▸ reached) fun late => late ▸ le_rfl))
   · rename_i room
     exact .inl (goes (left := st.q.owed) (before := []) at_ .nil (by simp)
       (fun wanted => by by_contra no; exact room ⟨wanted, by omega⟩) rfl (.refl _) reached)
+
+/-- When the ring is full still, the packet stays unanswered. -/
+theorem Quiet6.waits {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    {s0 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (quiet : Quiet6 mem c₀ h now s st host q)
+    (redirect : redirOf s.host = redirOf s0.host) (idle : (hostIds s0.host).Idle (hostIds s.host))
+    (clock : h.routes6 = [] ∧ host.now = s0.host.now ∨ host.now = now) (full : q.ring ≤ q.messages)
+    (waits : LeftOwed mem s0.host now) {asks : Prop} (asked : asks) :
+    Unanswered6 mem c₀ h now s0 st { s with host } { st with q } asks := by
+  obtain ⟨before, run, between, still⟩ := quiet.first
+  exact {
+    first := ⟨before, run.after idle, between, still⟩
+    left := quiet.left
+    same := ⟨rfl, quiet.same⟩
+    redirect := quiet.redirect.trans redirect
+    idle := idle.trans quiet.idle
+    clock, full, waits
+    asks := asked }
 
 /-- Such events do not change what the host takes in. -/
 theorem Quiet6.taken {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}

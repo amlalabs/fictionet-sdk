@@ -13,6 +13,7 @@ import all FictionetLayerIp.Groups.given_GivenRoutes
 import all FictionetLayerIp.Groups.icmp_Icmp
 import all FictionetLayerIp.Groups.icmp_Message
 import all FictionetLayerIp.Groups.id4_Identifications
+import all FictionetLayerIp.Groups.id6_Identifications
 import all FictionetLayerIp.Groups.reasm_Reassembly
 import all FictionetLayerIp.Groups.reasm_Reassembly_Insts_CoreCloneClone_clone
 import all FictionetLayerIp.Groups.reasm_Slot_Insts_CoreCloneClone_clone
@@ -80,7 +81,10 @@ theorem host_copies
   have hp6 := hp6 x.pmtu6
   have hi : id4.Identifications.Insts.CoreCloneClone.clone x.ident4 = ok x.ident4 :=
     identifications_copies x.ident4
-  simp [Host.Insts.CoreCloneClone.clone, hicmp, ha4, ha6, hr4, hr6, hp4, hp6, hi]
+  have hi6 : id6.Identifications.Insts.CoreCloneClone.clone x.ident6 = ok x.ident6 := by
+    have key : (BuiltinClone (U64 × U64)).clone x.ident6.key = ok x.ident6.key := rfl
+    simp [id6.Identifications.Insts.CoreCloneClone.clone, key, lift]
+  simp [Host.Insts.CoreCloneClone.clone, hicmp, ha4, ha6, hr4, hr6, hp4, hp6, hi, hi6]
 
 /-- A clone of the IP layer is the layer, on any memory whose own `Clone`
 copies. -/

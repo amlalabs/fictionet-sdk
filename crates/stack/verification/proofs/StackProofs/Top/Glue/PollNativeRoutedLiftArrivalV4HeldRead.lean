@@ -124,7 +124,7 @@ theorem routed_v4_held_read
           by simp [qRel, held.heldEq]⟩,
         by simp [Whole.Ev.Reconfig], rfl, ⟨trivial, rfl, rfl, False.elim⟩, rfl, rfl, rfl, rfl, Or.inl rfl, reads,
         fun _ _ _ => rfl⟩
-    · obtain ⟨act, answer⟩ := answers t q.paths
+    · obtain ⟨act, answer⟩ := answers t q.paths _ _
       rw [hostM] at fits recv accepted answer
       exact ⟨.completeReasmIcmp4 t held.k (wire held.unit.val) (castOf held.cast) (.error pr e) act [],
         .upward (.error pr e),

@@ -107,7 +107,8 @@ theorem v6_parameter_routed
   have source_val : source.val = v6Src (wire p.val) := Nat.mod_eq_of_lt (IpLayerWire.beNat_lt _ 8 16)
   obtain ⟨h', owe, hrep_ok, hcore', hlast, howes', -, hsz', hlim', hpost⟩ :=
     v6_report_spec_3 mem c e4 e6 g4 g6 (router6 c r6 source now) s.host q now cast hinv.memLaws hinv.cfgEq hinv.cfgOk
-      hinv.addr6 hinv.owed hinv.icmpSizeMtu hinv.icmpCountHalf hinv.limit hmono inv _ _ hinv_40 (hinv_v6.trans hv6)
+      hinv.addr6 hinv.owed hinv.icmpSizeMtu hinv.icmpSizeMax (fun held => path6_least hinv.pmtu hinv.pmax (hinv.cfgOk.mtu6 held))
+        hinv.icmpCountHalf hinv.limit hmono inv _ _ hinv_40 (hinv_v6.trans hv6)
       (by rw [hinv_dst]; exact hdst_nl) (fun src from_ => by
         obtain rfl : src = source := UScalar.eq_of_val_eq (by rw [from_, hinv_src, source_val])
         obtain rfl : now = s.host.now := UScalar.eq_of_val_eq hnow_eq

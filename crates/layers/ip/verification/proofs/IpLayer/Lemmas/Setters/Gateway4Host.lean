@@ -67,10 +67,9 @@ theorem owed_ipv6_of_hop (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : 
   cases is6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) with
   | true => rfl
   | false =>
-    obtain ⟨carried, _⟩ := valid.2.2.1 is6
-    obtain ⟨_, datagram⟩ := IpLayerSend.owed_ipv4 carried
+    obtain ⟨⟨_, meaning⟩, _⟩ := valid.2.2.1 is6
     obtain ⟨source, destination, tos, key⟩ :=
-      IpLayerRedirect.key4_form f.bytes (IpLayerRedirect.ipv4Meaning_len datagram.meaning)
+      IpLayerRedirect.key4_form f.bytes (IpLayerRedirect.ipv4Meaning_len meaning)
     have old := (valid.2.2.2 st hp).1
     simp only [is6, Bool.false_eq_true, ↓reduceIte, key] at old
     obtain ⟨hop, _, same⟩ := IpLayerRedirect.owedHop4 c e4 e6 g4 g6 redir st hp

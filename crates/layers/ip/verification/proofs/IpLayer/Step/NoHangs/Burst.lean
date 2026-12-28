@@ -57,11 +57,10 @@ theorem emit_burst_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {H :
     rw [hemit, Result.ok.injEq, Prod.mk.injEq] at hemit0
     obtain ⟨rfl, _⟩ := hemit0
     have hact2 : activeSlots mem s'' = activeSlots mem s' := by unfold activeSlots; rw [hreasm2]
-    have hlen_s' : s'.host.icmp.len.val = rest.length + 1 := by
-      have := hinv1.owed.frames_len; rw [hq1] at this; simpa using this.symm
-    have hlen_s'' : s''.host.icmp.len.val = rest.length := by
-      have := hinv2.owed.frames_len; rw [howed2] at this; simpa using this.symm
-    unfold ipBurst; omega
+    unfold ipBurst
+    rw [hinv2.owed.framesOwed, howed2, hinv.owed.framesOwed]
+    rw [hq1, List.length_cons] at hlen1
+    omega
 
 /-- **`unsent` after `prepare` lowers `ipBurst`.** -/
 theorem unsent_burst_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {H : Whole.Hosts}
@@ -96,11 +95,10 @@ theorem unsent_burst_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {H
     have hinv2 := hun.inv
     rw [hunsent, Result.ok.injEq] at hunsent0; subst hunsent0
     have hact2 : activeSlots mem s'' = activeSlots mem s' := by unfold activeSlots; rw [hreasm2]
-    have hlen_s' : s'.host.icmp.len.val = rest.length + 1 := by
-      have := hinv1.owed.frames_len; rw [hq1] at this; simpa using this.symm
-    have hlen_s'' : s''.host.icmp.len.val = rest.length := by
-      have := hinv2.owed.frames_len; rw [howed2] at this; simpa using this.symm
-    unfold ipBurst; omega
+    unfold ipBurst
+    rw [hinv2.owed.framesOwed, howed2, hinv.owed.framesOwed]
+    rw [hq1, List.length_cons] at hlen1
+    omega
 
 /-- `unsent` keeps the retry deadline. -/
 theorem unsent_want_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

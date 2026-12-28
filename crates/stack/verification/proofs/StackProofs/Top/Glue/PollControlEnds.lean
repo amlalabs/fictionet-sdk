@@ -106,14 +106,14 @@ theorem answered4_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
     rw [rule_of_wholeEvent is_] at reason
     cases ev <;> first | exact asks | exact reason | exact ends ⟨_, _, _, is_⟩
 
-/-- The end of a reassembly of either version, with the reason IP gives, is accounted for. -/
-theorem accountedStep_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {x : Nat × Key}
-    (one : ReasonedStep c₀ st e st') (ends : e.reasmEnd = some x) : AccountedStep c₀ st e st' := by
+/-- An event without a packet, with the reason IP gives, is accounted for. -/
+theorem accountedStep_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {t : Nat}
+    (one : ReasonedStep c₀ st e st') (between : Between t e) : AccountedStep c₀ st e st' := by
   have rest : ipNativeRoutedAbove c₀ e = [] ∧ Arrived c₀ st e ∧ e.leavesRoute = false := by
     cases e with
-    | evolved e => cases e <;> (try cases ‹Whole.Ev›) <;> cases ends <;> exact ⟨rfl, trivial, rfl⟩
+    | evolved e => cases e <;> (try cases ‹Whole.Ev›) <;> first | exact False.elim between | exact ⟨rfl, trivial, rfl⟩
     | orderedExpire4 => exact ⟨rfl, trivial, rfl⟩
-    | routedRedirect4 => cases ends
+    | routedRedirect4 => exact False.elim between
   exact ⟨one.1, fun log =>
     have told := explained_of_reasoned (errors4 log) one rest.1
     ⟨told.1, told.2, rest.2.1, answered4_of_reasoned one, .none one.1 (by simp [rest.1]), rest.2.2⟩⟩

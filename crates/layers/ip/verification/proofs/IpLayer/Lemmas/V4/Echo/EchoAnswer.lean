@@ -50,7 +50,8 @@ structure EchoAsked (cfg : HostConfig) (e4 : List Cidr4) (w : List UInt8) (link 
 
 variable {w : List UInt8} {link : StackBoundary.LinkCast} {h : fictionet_proto_ip.ipv4.Header}
   {request : fictionet_proto_ip.icmp.Echo} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
-  {g6 : List U128} {sel : Option U32} {address : TakenAddress} {paths : HostPaths} {t : Nat}
+  {g6 : List U128} {sel : Option U32} {address : TakenAddress} {paths : HostPaths} {cache : Pmtu4Cache}
+  {longest t : Nat}
 
 /-- What the rules read of the request. -/
 private theorem EchoAsked.reads {cfg : HostConfig} (asked : EchoAsked cfg e4 w link h request) :
@@ -98,15 +99,18 @@ private theorem EchoAsked.answer
       (∃ code, icmp4Meaning d.payload =
         some (.echo code request.identifier.bv request.sequence.bv ((payload4 w).drop 8))) →
       let routed := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sel none) address
+      let limit (key : PathKey) := min routed.mtu4 (if routed.discover4 then paths.sendLimit routed key
+        else cache.limit (paths.sendLimit routed key) (addr4 key.destination))
       (act = .discard ∧ owe = [] ∧ (v4IsThisNetwork d.header.src ∨
         v4ReplyTargetForbidden (hostAddresses routed) (v4ReplyTarget d))) ∨
       ∃ out, act = .reply out ∧ Ipv4HostMaySend (hostAddresses routed) false true false out ∧
         ¬ (hostAddresses routed).directedBroadcast out.header.dst ∧
-        EchoReplyFor h.destination.bv (some (min routed.mtu4 (paths.sendLimit routed (key4Datagram out)))) d out ∧
-        (Carries4Reply (min routed.mtu4 (paths.sendLimit routed (key4Datagram out))) out owe ∨
-          (owe = [] ∧ ¬ ∃ hop, FirstHop routed paths (key4Datagram out) hop))) :
-    Answer4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sel none) address) ipChoices t paths w link
-      act owe paths := by
+        EchoReplyFor h.destination.bv none d out ∧
+        (Carries4Reply (limit (key4Datagram out)) out owe ∨
+          (owe = [] ∧ ((¬ ∃ hop, FirstHop routed paths (key4Datagram out) hop) ∨
+            (routed.mtu4 < v4TotalLength w ∧ longest < (payload4 w).length))))) :
+    Answer4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sel none) address) ipChoices t paths cache
+      longest w link act owe paths := by
   obtain ⟨d, code, meaning, source, destination, message, clean, plain⟩ := asked.reads
   have octets := asked.octets
   have named : addr4 ((some (destination4 w)).getD []) = h.destination.bv := by
@@ -131,52 +135,42 @@ private theorem EchoAsked.answer
       addr4 ((some (destination4 w)).getD []) = d.header.dst :=
     ⟨fun _ => by rw [named]; exact asked.own, by rw [named, destination]⟩
   rcases response d source plain ⟨code, message⟩ with ⟨rfl, rfl, why⟩ | ⟨out, rfl, may, single, reply, outcome⟩
-  · exact Answer4ResponseFields.spec (now := t) {
-      x := .echo code request.identifier.bv request.sequence.bv ((payload4 w).drop 8)
-      dest_spec := some (destination4 w), meaning := message, spec_dest := specific, frag_reply := false
-      received_at := none, transmitted_at := none, received_clock := 0, transmitted_clock := 0
-      allowed := ⟨both.1, fun _ => both.2, message, .inr ⟨rfl, .inr why⟩⟩, outcome := ⟨rfl, rfl⟩ }
-  · exact Answer4ResponseFields.spec (now := t) {
-      x := .echo code request.identifier.bv request.sequence.bv ((payload4 w).drop 8)
-      dest_spec := some (destination4 w), meaning := message, spec_dest := specific, frag_reply := false
-      received_at := none, transmitted_at := none, received_clock := 0, transmitted_clock := 0
-      allowed := ⟨both.1, fun _ => both.2, message, .inl ⟨out, rfl, may, single, by rw [named]; exact reply⟩⟩
-      outcome := ⟨outcome.imp_left fun carries => ⟨carries, nofun⟩, rfl⟩ }
+  · exact ⟨_, some (destination4 w), message, specific, none, none, 0, 0,
+      ⟨both.1, fun _ => both.2, message, .inr ⟨rfl, .inr why⟩⟩, rfl, rfl⟩
+  · exact ⟨_, some (destination4 w), message, specific, none, none, 0, 0,
+      ⟨both.1, fun _ => both.2, message, .inl ⟨out, rfl, may, single, by rw [named]; exact reply⟩⟩, outcome, rfl⟩
 
 /-- The rules let the host drop a request from this network, or one whose reply must not be sent. -/
 private theorem EchoAsked.discarded
     (asked : EchoAsked (hostConfigTaking (hostOf c e4 e6 g4 g6) address) e4 w link h request)
     (why : v4IsThisNetwork h.source.bv ∨ v4ReplyTargetForbidden (hostAddresses (hostOf c e4 e6 g4 g6)) h.source.bv) :
-    Answer4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sel none) address) ipChoices t paths w link
-      .discard [] paths :=
+    Answer4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sel none) address) ipChoices t paths cache
+      longest w link .discard [] paths :=
   asked.answer fun d source plain _ => .inl ⟨rfl, rfl, by unfold v4ReplyTarget; rw [plain, source]; exact why⟩
 
-/-- `sent` is the data of an echo as the rules want it back: whole, or cut to fill the MTU. -/
-def EchoData (mtu : Nat) (data sent : List UInt8) : Prop :=
-  if 28 + data.length ≤ mtu then sent = data else sent <+: data ∧ 28 + sent.length = mtu
-
-/-- The reply `out` answers the request, sent in one frame or with no first hop to go to. -/
+/-- The reply `out` answers the request: its path carries it, whole or in fragments, or it is not sent, for want of a
+first hop or of a place that holds it. -/
 private theorem EchoAsked.replied
     (asked : EchoAsked (hostConfigTaking (hostOf c e4 e6 g4 g6) address) e4 w link h request)
     (hops : 0 < c.hop_limit.val) (known : ¬ v4IsThisNetwork h.source.bv)
-    (open_ : ¬ v4ReplyTargetForbidden (hostAddresses (hostOf c e4 e6 g4 g6)) h.source.bv) {sent : List UInt8}
-    (data : EchoData c.mtu.val ((payload4 w).drop 8) sent) {out : Ipv4Datagram} {bytes : Bytes}
-    (reply : EchoReply4Out h.destination h.source c.hop_limit request.identifier.bv request.sequence.bv sent out bytes)
+    (open_ : ¬ v4ReplyTargetForbidden (hostAddresses (hostOf c e4 e6 g4 g6)) h.source.bv) {most : Nat}
+    (limited : 20 + most = min c.mtu.val (cache.limit c.mtu.val h.source.bv)) {out : Ipv4Datagram} {bytes : Bytes}
+    (reply : EchoReply4Out h.destination h.source c.hop_limit request.identifier.bv request.sequence.bv
+      ((payload4 w).drop 8) out bytes)
     {owe : List StackBoundary.Frame}
-    (outcome : (∃ f, owe = [f] ∧ Carries4 out f ∧ f.bytes.length ≤ c.mtu.val) ∨
-      (owe = [] ∧ ¬ ∃ hop, FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sel none) address)
-        paths ⟨false, natBytes 4 h.destination.val, natBytes 4 h.source.val, 0⟩ hop)) :
-    Answer4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sel none) address) ipChoices t paths w link
-      (.reply out) owe paths := by
+    (outcome : Carries4Reply (20 + most) out owe ∨
+      (owe = [] ∧ ((¬ ∃ hop, FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sel none) address)
+        paths (wayBack4 h.destination h.source) hop) ∨ (c.mtu.val < v4TotalLength w ∧
+            longest < (payload4 w).length)))) :
+    Answer4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sel none) address) ipChoices t paths cache
+      longest w link (.reply out) owe paths := by
   obtain ⟨narrow, low, notZero, notLoop⟩ := asked.single
-  have limit : min (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sel none) address).mtu4
-      (paths.sendLimit (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sel none) address)
-        (key4Datagram out)) = c.mtu.val := by
-    show min (hostOf c e4 e6 g4 g6).mtu4 (paths.sendLimit (hostOf c e4 e6 g4 g6) (key4Datagram out)) = _
-    rw [sendLimit_hostOf c e4 e6 g4 g6 paths]
-    simp only [show (key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte, hostOf,
-      RfcFormIpReading.ipHostOf, min_self]
-  have key : key4Datagram out = ⟨false, natBytes 4 h.destination.val, natBytes 4 h.source.val, 0⟩ := by
+  have limit : min (hostOf c e4 e6 g4 g6).mtu4 (cache.limit
+      (paths.sendLimit (hostOf c e4 e6 g4 g6) (wayBack4 h.destination h.source)) (addr4 (natBytes 4 h.source.val))) =
+      20 + most := by
+    rw [sendLimit_hostOf c e4 e6 g4 g6 paths, addr4_natBytes, limited]
+    rfl
+  have key : key4Datagram out = wayBack4 h.destination h.source := by
     unfold key4Datagram; rw [reply.header_src, reply.header_dst, reply.header_tos]; rfl
   unfold v4ReplyTargetForbidden at open_
   simp only [not_or] at open_
@@ -202,21 +196,28 @@ private theorem EchoAsked.replied
         unfold v4IsLoopback; rw [reply.header_src]; change ¬ h.destination.val / 2 ^ 24 = 127; omega,
         by rw [reply.header_dst]; exact back⟩
       link_broadcast_ok := nofun }, by rw [reply.header_dst]; exact directed, ?_, ?_⟩
-  · rw [limit]
-    exact EchoReplyForFields.spec {
+  · exact EchoReplyForFields.spec {
       encodes := ⟨_, reply.encodes⟩, whole := reply.whole, ttl_pos := by rw [reply.header_ttl]; exact hops
       req_src_not_this_network := by rw [source]; exact known
       dst_not_this_network := by rw [reply.header_dst]; exact known
       dst_not_loopback := by rw [reply.header_dst]; exact back
       dst_not_limited_broadcast := by rw [reply.header_dst]; exact limited
       dst_not_multicast := by rw [reply.header_dst]; exact group
-      c := code, id := request.identifier.bv, sq := request.sequence.bv, data := (payload4 w).drop 8, data' := sent
+      c := code, id := request.identifier.bv, sq := request.sequence.bv
+      data := (payload4 w).drop 8, data' := (payload4 w).drop 8
       request := message, src_specific := reply.header_src, protocol_icmp := reply.header_protocol
       payload_encodes := reply.icmp
-      data_fits := by rw [reply.header_ihl, reply.header_total_length]; exact data
+      data_fits := rfl
       return_route := by unfold ReturnRouteRule; rw [plain, source]; exact reply.header_dst }
-  · rw [limit, key]
-    exact outcome.imp_left fun ⟨f, one, carries, fits⟩ => .inl ⟨f, one, carries, fits⟩
+  · rw [key]
+    exact outcome.imp_left fun carries => by rw [← limit] at carries; exact carries
+
+/-- The payload of a well-formed datagram is what follows its header. -/
+private theorem payload4_length (well : WellFormed4 w) : (payload4 w).length = v4TotalLength w - v4HeaderLen w := by
+  have inside := well.fields.total_le_len
+  unfold payload4 slice v4HeaderLen
+  rw [List.length_take, List.length_drop]
+  omega
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -232,8 +233,7 @@ private theorem echo_reads (request : fictionet_proto_ip.icmp.Echo) {p : Slice U
     step as ⟨r, is, _⟩; rw [is, Nat.shiftRight_eq_div_pow])
   have head := well.fields.header_le_total
   have inside := well.fields.total_le_len
-  have length : (payload4 (wire p.val)).length = v4TotalLength (wire p.val) - v4HeaderLen (wire p.val) := by
-    unfold payload4 slice v4HeaderLen at *; simp only [List.length_take, List.length_drop]; omega
+  have length := payload4_length well
   rw [wire_length] at inside
   obtain ⟨start, add, startIs⟩ := ok_of_spec (Usize.add_spec (x := h.header_len) (y := 8#usize) (by scalar_tac))
   change start.val = h.header_len.val + 8 at startIs
@@ -254,76 +254,30 @@ private theorem echo_reads (request : fictionet_proto_ip.icmp.Echo) {p : Slice U
     change h.source.val / 2 ^ 24 = 0
     rw [← value, zero]; rfl
 
-/-- The reply to a target that is not forbidden is sent with the data cut to the MTU. -/
-private theorem reply_cut (low : 28 ≤ c.mtu.val) (high : c.mtu.val ≤ 65535) (size : c.mtu.val ≤ host.icmp.size.val)
-    (most : host.payload_max.1.val = c.mtu.val - 20)
-    (open_ : v4.reply_target_forbidden mem host h.source = ok false)
-    (sends : Host.sends_from4 mem host h.destination = ok true) (data : Slice U8) :
-    ∃ cut, IpEffect.directEchoReply mem host h request data =
-        v4.send mem host (h.destination, h.source) (.V4EchoReply request) cut ∧
-      28 + cut.length ≤ c.mtu.val ∧ EchoData c.mtu.val (wire data.val) (wire cut.val) := by
-  have choose (a b : Usize) : (if a < b then ok a else ok b) = ok (if a < b then a else b) := by split <;> rfl
-  unfold IpEffect.directEchoReply
-  rw [open_, bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte, sends, lift, bind_ok, choose]
-  generalize room_ : core.num.Usize.saturating_sub (if (UScalar.cast .Usize host.payload_max.1 : Usize) <
-    core.num.Usize.saturating_sub host.icmp.size v4.HEADER then UScalar.cast .Usize host.payload_max.1 else
-    core.num.Usize.saturating_sub host.icmp.size v4.HEADER) 8#usize = room
-  have space : room.val = c.mtu.val - 28 := by
-    have path : (UScalar.cast .Usize host.payload_max.1 : Usize).val = c.mtu.val - 20 := by
-      rw [UScalar.cast_val_eq, most, Nat.mod_eq_of_lt]
-      have : 65536 ≤ 2 ^ UScalarTy.Usize.numBits := by
-        cases System.Platform.numBits_eq with
-        | inl bits => simp [UScalarTy.numBits, bits]
-        | inr bits => simp [UScalarTy.numBits, bits]
-      omega
-    have slot : (core.num.Usize.saturating_sub host.icmp.size v4.HEADER).val = host.icmp.size.val - 20 := by
-      rw [CodecMeaning.usize_sat_sub_val, IpEffect.v4_HEADER_eq]; rfl
-    rw [← room_, CodecMeaning.usize_sat_sub_val]
-    change _ - 8 = _
-    split
-    · rw [path]; omega
-    · rename_i more
-      have : ¬ (UScalar.cast .Usize host.payload_max.1 : Usize).val <
-        (core.num.Usize.saturating_sub host.icmp.size v4.HEADER).val := more
-      omega
-  unfold EchoData
-  simp only [wire_length]
-  by_cases long : data.len > room
-  · have long' : c.mtu.val - 28 < data.length := by rw [← space]; exact long
-    obtain ⟨cut, run, value, length⟩ := ok_of_spec (show
-        core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) data { «end» := room } ⦃ sl =>
-          sl.val = data.val.slice 0 room.val ∧ sl.length = room.val ⦄ by
-      step as ⟨sl, value, length⟩; exact ⟨value, length⟩)
-    simp only [Slice.length] at length long' ⊢
-    refine ⟨cut, by rw [ite_eq_left long, run, bind_ok], by omega, ?_⟩
-    rw [ite_eq_right (by omega), value, List.slice, List.drop_zero, wire_take]
-    exact ⟨List.take_prefix _ _, by rw [List.length_take]; omega⟩
-  · have short : ¬ room.val < data.length := long
-    simp only [Slice.length] at short ⊢
-    exact ⟨data, by rw [ite_eq_right long, bind_ok], by omega, by rw [ite_eq_left (by omega)]⟩
-
 /-- **`v4.echo` answers an Echo Request as the rules allow.** It drops the request, or it sends the reply with `v4.send`,
-which is no answer only where the queue is full. -/
-theorem v4_echo_answer (laws : MemLaws mem) (config : host.config = c) (low : 28 ≤ c.mtu.val)
-    (high : c.mtu.val ≤ 65535) (hops : 0 < c.hop_limit.val) {owed : List StackBoundary.Frame}
-    (owes : Owes mem host.icmp owed) (size : c.mtu.val ≤ host.icmp.size.val)
-    (half : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) (most : host.payload_max.1.val = c.mtu.val - 20)
+whole or in fragments that fit the path; the reply is not sent only where the queue is full. The path holds `most` octets
+of data, and the places of the queue hold each datagram that the host receives. -/
+theorem v4_echo_answer (laws : MemLaws mem) (config : host.config = c) (hops : 0 < c.hop_limit.val)
+    {owed : List StackBoundary.Frame} (owes : Owes mem host.icmp owed) (size : c.mtu.val ≤ host.icmp.size.val)
+    (receives : longest + 20 ≤ host.icmp.size.val) (small : host.icmp.size.val ≤ 65535)
+    (half : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
     (table : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4 ∧
       host.v4_len.val ≤ s4.length ∧ s4.val.take host.v4_len.val = e4) {p : Slice U8}
     (asked : EchoAsked (hostConfigTaking (hostOf c e4 e6 g4 g6) address) e4 (wire p.val) link h request)
-    (sends : Host.sends_from4 mem host h.destination = ok true) {hop : Option U32}
+    (sends : Host.sends_from4 mem host h.destination = ok true) {most : U32}
+    (path : Host.payload_max4 mem host h.source = ok most) (least : 48 ≤ most.val)
+    (limited : 20 + most.val = min c.mtu.val (cache.limit c.mtu.val h.source.bv)) {hop : Option U32}
     (next : Host.next_hop4_for mem host h.destination h.source 0#u8 =
       ok (hop.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)))
     (lost : hop = none → ¬ ∃ hop,
       FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sel none) address) paths
-        ⟨false, natBytes 4 h.destination.val, natBytes 4 h.source.val, 0⟩ hop) (t : Nat) :
+        (wayBack4 h.destination h.source) hop) (t : Nat) :
     let answers := Answer4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sel none) address) ipChoices t
-      paths (wire p.val) link
+      paths cache longest (wire p.val) link
     ∃ h', v4.echo mem host h request p = ok h' ∧
       ((h' = host ∧ answers .discard [] paths) ∨
         ∃ data owe, Sent4 mem c host owed h.destination h.source (.V4EchoReply request)
-            (.echoReply 0 request.identifier.bv request.sequence.bv (wire data.val)) data data hop h' owe ∧
+            (.echoReply 0 request.identifier.bv request.sequence.bv (wire data.val)) data data most.val hop h' owe ∧
           ((owe = [] ∧ host.icmp.len.val = host.icmp.count.val) ∨ ∃ act, answers act owe paths)) := by
   intro answers
   obtain ⟨data, octets, ran⟩ := echo_reads (mem := mem) (host := host) request asked.well asked.header_len asked.total_len
@@ -340,22 +294,35 @@ theorem v4_echo_answer (laws : MemLaws mem) (config : host.config = c) (low : 28
   | false =>
     have open_ : ¬ v4ReplyTargetForbidden (hostAddresses (hostOf c e4 e6 g4 g6)) h.source.bv :=
       fun yes => nomatch told.mpr yes
-    obtain ⟨cut, run, small, sent⟩ := reply_cut (request := request) low high size most asks sends data
-    rw [octets] at sent
-    obtain ⟨h', owe, post⟩ := v4_send_hop laws config low high owes size half h.destination h.source
-      (.V4EchoReply request) (.inl (Eq.refl cut)) (.echoReply 0 request.identifier.bv request.sequence.bv (wire cut.val))
-      rfl trivial (small.trans (by scalar_tac)) next
-    refine ⟨h', run.trans post.run, .inr ⟨cut, owe, post, ?_⟩⟩
-    rcases post.outcome with ⟨none_, _, big | noHop | full⟩ | ⟨_, f, out, one, _, frame, _⟩
-    · omega
-    · obtain ⟨out, bytes, reply⟩ := direct_echo_reply_witness h.destination h.source c.hop_limit request.identifier.bv
-        request.sequence.bv (wire cut.val) (by rw [wire_length]; exact small.trans high)
-      exact .inr ⟨_, asked.replied hops here open_ sent reply (.inr ⟨none_, lost noHop⟩)⟩
+    have run : IpEffect.directEchoReply mem host h request data =
+        v4.send mem host (h.destination, h.source) (.V4EchoReply request) data := by
+      simp [IpEffect.directEchoReply, asks, sends]
+    -- The reply is no longer than the request.
+    have same : (wire data.val).length = data.length := wire_length _
+    have length := congrArg List.length octets
+    rw [same, List.length_drop, payload4_length asked.well] at length
+    have long := asked.long
+    rw [payload4_length asked.well] at long
+    have header : 20 ≤ v4HeaderLen (wire p.val) := Nat.mul_le_mul_right 4 asked.well.fields.ihl_ge_5
+    have total : v4TotalLength (wire p.val) ≤ 65535 := Nat.le_of_lt_succ (Witness.be16_lt (wire p.val) 2)
+    obtain ⟨h', owe, post⟩ := v4_send_hop laws config (by omega) owes small half h.destination h.source
+      (.V4EchoReply request) (.inl (Eq.refl data))
+      (.echoReply 0 request.identifier.bv request.sequence.bv (wire data.val)) rfl trivial (by scalar_tac) path (by omega)
+      (by omega) next
+    refine ⟨h', run.trans post.run, .inr ⟨data, owe, post, ?_⟩⟩
+    obtain ⟨out, bytes, reply⟩ := direct_echo_reply_witness h.destination h.source c.hop_limit request.identifier.bv
+      request.sequence.bv (wire data.val) (by omega)
+    rcases post.outcome with ⟨none_, _, noHop | full | big⟩ | ⟨_, m, out, frames, _, message, _⟩
+    · exact .inr ⟨_, asked.replied hops here open_ limited (octets ▸ reply) (.inr ⟨none_, .inl (lost noHop)⟩)⟩
     · exact .inl ⟨none_, full⟩
-    · have carries := frame.carries.carries small
-      exact .inr ⟨_, asked.replied hops here open_ sent ⟨carries.1, frame.unfragmented, frame.ihl_eq,
-        by rw [frame.total_length_eq, wire_length], frame.tos_zero, frame.ttl_eq, frame.protocol_icmp, frame.src_eq,
-        frame.dst_eq, frame.payload_encodes⟩ (.inl ⟨f, one, carries, frame.fits⟩)⟩
+    · exact .inr ⟨_, asked.replied hops here open_ limited (octets ▸ reply) (.inr ⟨none_, .inr
+        (by rw [payload4_length asked.well]; omega)⟩)⟩
+    · have frame := message.frame
+      have reply : EchoReply4Out h.destination h.source c.hop_limit request.identifier.bv request.sequence.bv
+          (wire data.val) out m.bytes :=
+        ⟨(frame.uncut rfl).1, frame.unfragmented, frame.ihl_eq, by rw [frame.total_length_eq, same], frame.tos_zero,
+          frame.ttl_eq, frame.protocol_icmp, frame.src_eq, frame.dst_eq, frame.payload_encodes⟩
+      exact .inr ⟨_, asked.replied hops here open_ limited (octets ▸ reply) (.inl (frames ▸ message.carries least))⟩
 
 /-- A host that no longer sends from the address asked gives no answer, and nothing changes. -/
 theorem v4_echo_silent (table : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4 ∧

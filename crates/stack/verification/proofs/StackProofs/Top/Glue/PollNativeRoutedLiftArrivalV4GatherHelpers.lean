@@ -166,9 +166,9 @@ def V4FragBodyRouted
       ((IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧
           q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths ∧ redirOf s'.host = redirOf s.host ∧
           s'.host.ident4 = s.host.ident4) ∨
-       (∃ drops left ev2 q2, RoomMade (hostOf c e4 e6 g4 g6) t c.path_mtu_expiry_ms.2 q1 drops left
-            (RingRefusesRouted (hostOf c e4 e6 g4 g6) { q1 with owed := left } ev2) ∧
-          V4SilentRouted c₀ c e4 e6 r4 r6 g4 g6 s s' { q1 with owed := left } q2 t ev2 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧
+       (∃ qa drops left ev2 q2, AgedTo t q1 qa ∧ RoomMade (hostOf c e4 e6 g4 g6) t c.path_mtu_expiry_ms.2 qa drops left
+            (RingRefusesRouted (hostOf c e4 e6 g4 g6) { qa with owed := left } ev2) ∧
+          V4SilentRouted c₀ c e4 e6 r4 r6 g4 g6 s s' { qa with owed := left } q2 t ev2 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧
           q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths))) ∨
   (a = .Held ∧ s'.host.now.val = t ∧
     ∃ q1, Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1 ∧
@@ -274,13 +274,13 @@ theorem v4_frag_finish_routed
       have hcomp' : reasm.Reassembly.complete mem r_cur atIdx = ok true := hcomp
       rw [hcomp', bind_ok]; simp only [↓reduceIte]; exact hreas.run
     refine ⟨a', s', hrun', hreas.limit_last, ?_⟩
-    rcases hreas.outcome with ⟨rfl, hhd, hred, hids⟩ | ⟨rfl, drops, left, ev2, q2, hmade, hsil, hsub⟩
+    rcases hreas.outcome with ⟨rfl, hhd, hred, hids⟩ | ⟨rfl, qa, drops, left, ev2, q2, aged, hmade, hsil, hsub⟩
     · exact Or.inr (Or.inr (Or.inl ⟨rfl, by rw [hreas.now_kept]; exact heff_val,
         { q with reasm := qr1, held := some k }, hstep_h, hhd, hinv6_q1,
         rfl, rfl, rfl, hred, hids⟩))
     · refine Or.inr (Or.inl ⟨rfl, by rw [hreas.now_kept]; exact heff_val,
         { q with reasm := qr1, held := some k }, hstep_h,
-        Or.inr ⟨drops, left, ev2, q2, by rw [← heff_val]; exact hmade.frame id,
+        Or.inr ⟨{ qa with held := some k }, drops, left, ev2, q2, aged.held _, by rw [← heff_val]; exact hmade.frame id,
           { hsil with no_stale := fun hns' => hsil.no_stale (by simpa [host_eff, redirOf] using hns') },
           fun k0 r0 hm hk0 => hinv6_q1 k0 r0 (hsub _ hm) hk0, rfl, rfl, rfl⟩⟩)
 
@@ -416,7 +416,7 @@ theorem v4_frag_past_last_routed
   · obtain ⟨q1x, hstep1x, hs4x, he6x, hpx, hreasm, hdrop_lift⟩ := hstep1_drop overlap
     have hin : (k, r_new) ∈ q1x.reasm := by rw [hreasm]; exact hmem_qr1
     exact Or.inr (Or.inl ⟨rfl, heff_val, q1x, hstep1x,
-      Or.inr ⟨[], q1x.owed, .evolved (.normal (.dropReasm4 k)), { q with reasm := qrRest },
+      Or.inr ⟨q1x, [], q1x.owed, .evolved (.normal (.dropReasm4 k)), { q with reasm := qrRest }, .inl rfl,
         .nil (droppable.not_ringRefuses hin), {
         step := fun st host _ _ _ _ start => by
           refine ⟨(IpEvolvedStep.normal id _ (by intro hr; cases hr) ?_), IpEvolvedEv.noEnd4 rfl⟩

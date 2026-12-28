@@ -12,7 +12,7 @@ namespace StackGlue.Poll
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- Six received octets advance the server's ACK while retaining the right edge. -/
 theorem loopback_echo_reached_server_ack_fields

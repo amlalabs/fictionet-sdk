@@ -7,6 +7,7 @@ import IpLayer.Top.Routed.ReasonedRun
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerReassemble IpLayerV4 IpLayerV6 IpLayerAcceptance.Runs IpLayerId4
+open IpLayerExpire (activeSlots activeSlots_freed)
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines (callNow callNow_val)
 
@@ -30,6 +31,8 @@ structure Ended (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Co
   left : st'.q.reasm = st.q.reasm.filter fun p => decide (∀ e ∈ es, e.reasmEnd ≠ some (clock.val, p.1))
   /-- New messages come after those owed before. -/
   owed : ∃ more, st'.q.owed = st.q.owed ++ more ∧ ∀ f ∈ more, f.bytes.length ≤ 1280
+  /-- Each end frees its slot, for one new message at most. -/
+  work : 2 * activeSlots mem s' + st'.q.owed.length ≤ 2 * activeSlots mem s + st.q.owed.length
   /-- Nothing else changes in the rules, and in IP only the clock and what the host owes. -/
   rest : st' = { st with q := { st.q with reasm := st'.q.reasm, owed := st'.q.owed, errors6 := st'.q.errors6 } }
   host : s'.host = withOwed { s.host with now := s'.host.now } (hostOwed s'.host)
@@ -64,6 +67,7 @@ theorem Ended.refl (at_ : RoutedAt mem c₀ h s st) : Ended mem c₀ h clock s s
   ends := fun _ none_ => by cases none_
   left := by simp
   owed := ⟨[], (List.append_nil _).symm, fun _ none_ => by cases none_⟩
+  work := le_rfl
   rest := rfl
   host := rfl
   count := rfl
@@ -127,6 +131,7 @@ theorem Ended.trans (first : Ended mem c₀ h clock s st es s1 st1) (second : En
     obtain ⟨more1, two, small1⟩ := second.owed
     exact ⟨more ++ more1, by rw [two, one, List.append_assoc], fun f member =>
       (List.mem_append.mp member).elim (small f) (small1 f)⟩
+  work := second.work.trans first.work
   rest := by have two := second.rest; rw [first.rest] at two; exact two
   host := by have two := second.host; rw [first.host] at two; exact two
   count := second.count.trans first.count
@@ -143,7 +148,9 @@ theorem Ended.trans (first : Ended mem c₀ h clock s st es s1 st1) (second : En
 /-- One step that ends the reassembly of the slot `i`, when only what is owed changes in the host. -/
 theorem Ended.one (at_ : RoutedAt mem c₀ h s st) {i : Usize} {slots : Slice reasm.Slot} {inside : i.val < slots.val.length}
     {cfg : HostConfig} {table : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (freed : FreedSlot mem cfg s.reasm st.q.reasm i slots inside table)
+    (freed : FreedSlot mem cfg s.reasm st.q.reasm i slots inside table) (below : i.val < s.reasm.count.val)
+    (read : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok slots)
+    (active : (slots.val[i.val]'inside).phase.isActive = true)
     {r : Reassembly} (entry : (keyOf (slots.val[i.val]'inside).key, r) ∈ st.q.reasm) (due : r.deadline ≤ clock.val)
     {e : IpNativeRoutedEv} {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     {more : List StackBoundary.Frame} {errors6 : List Nat}
@@ -155,13 +162,16 @@ theorem Ended.one (at_ : RoutedAt mem c₀ h s st) {i : Usize} {slots : Slice re
     (named : e.reasmEnd = some (clock.val, keyOf (slots.val[i.val]'inside).key))
     (inv : RoutedInv mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6
       { s with host, reasm := table } q)
-    (small : ∀ f ∈ more, f.bytes.length ≤ 1280)
+    (small : ∀ f ∈ more, f.bytes.length ≤ 1280) (one : more.length ≤ 1)
     (kept : host = withOwed { s.host with now := clock } (hostOwed host))
     (limit : (∀ source destination id, keyOf (slots.val[i.val]'inside).key ≠ .v6 source destination id) →
       host.limit = s.host.limit) :
     Ended mem c₀ h clock s st [e] { s with host, reasm := table } { st with q } := by
   subst after
   have redirect : redirOf host = redirOf s.host := by rw [kept]; rfl
+  obtain ⟨_, before⟩ := at_.inv.reasm
+  have fewer := activeSlots_freed (s1 := { s with host, reasm := table }) read before.wf below active freed.count
+    freed.table.wf freed.slots_freed
   exact {
     run := .one step ids
     at_ := { at_ with
@@ -172,6 +182,7 @@ theorem Ended.one (at_ : RoutedAt mem c₀ h s st) {i : Usize} {slots : Slice re
     ends := fun _ member => by rw [List.mem_singleton.mp member]; exact ⟨_, r, named, entry, due⟩
     left := List.filter_congr fun p _ => by simp [named, eq_comm]
     owed := ⟨more, rfl, small⟩
+    work := by simp only [List.length_append]; omega
     rest := rfl
     host := by show host = _; rw [kept]
     count := freed.count
@@ -202,17 +213,21 @@ theorem RoutedAt.end_slot (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.v
       found.memory_ref inside active version entry.slot_matches
     obtain ⟨e, step, named, ids⟩ := ended.routed_step at_.inv later small fresh version entry.mem unfinished
       entry.past_timeout rfl at_.host at_.anyIp at_.addresses4 at_.routes4 at_.idKey
-    exact ⟨_, e, _, ended.run, .one at_ ended.toFreedSlot entry.mem entry.past_timeout rfl step (ids _) named
+    exact ⟨_, e, _, ended.run, .one at_ ended.toFreedSlot below found.slots_ref active entry.mem
+      entry.past_timeout rfl step (ids _) named
       (ended.routed_inv at_.inv later small) (fun f member => Nat.le_trans (ended.frame member).1 (by decide))
+      (by rcases ended.outcome with ⟨rfl, _⟩ | ⟨_, _, rfl, _⟩ <;> simp)
       (by rw [ended.kept]) (fun _ => by rw [ended.kept]), named, ended.slots_freed⟩
   | V6 =>
     obtain ⟨host, r1, owe, ended⟩ := end_slot6_routed mem _ _ _ _ _ _ _ s st.q at_.inv at_.entries6 table
       (reasmV6Inv_stored at_.stored) i clock later small below slots octets found.slots_ref found.memory_ref inside
       active version r entry.mem entry.slot_matches unfinished entry.past_timeout
-    exact ⟨_, _, _, ended.run, .one at_ ended.toFreedSlot entry.mem entry.past_timeout rfl
+    exact ⟨_, _, _, ended.run, .one at_ ended.toFreedSlot below found.slots_ref active entry.mem
+      entry.past_timeout rfl
       (ended.routed_step at_.inv at_.entries6 entry.mem at_.host at_.routes4 at_.routes6)
       (IdsStep.six ended.step trivial (hostIds_idle ended.core.ident4 (later.trans_eq (congrArg _ ended.core.now.symm)))) rfl
-      (ended.routed_inv at_.inv later small) (fun f member => (ended.sent f (by simpa using member)).1) ended.kept
+      (ended.routed_inv at_.inv later small) (fun f member => (ended.sent f (by simpa using member)).1)
+      (by cases owe <;> simp) ended.kept
       (fun four => absurd (by unfold keyOf; rw [version]) (four _ _ _)), rfl, ended.slots_freed⟩
 
 /-- One slot of `Ip::expire`: its reassembly ends when it is due. -/

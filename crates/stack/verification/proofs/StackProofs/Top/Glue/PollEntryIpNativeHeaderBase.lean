@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollAnyIpSource4
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
-import StackProofs.Top.Glue.PollIpPrepareIdleLeaves
+import IpLayer.Lemmas.PrepareMoves
 import IpLayer.Top.SetNow
 
 /-! Shared native `68..65535` header and send helpers on `IpNativeEvolvedInv`:
@@ -8,8 +8,7 @@ import IpLayer.Top.SetNow
    across the full `68..65535` link MTU range;
 2. Live route-table lookup, `payload_max6` readback, `Last6Fresh` cache coherence,
    and monotonic `Host.set_now` preservation on `IpNativeEvolvedInv`;
-3. Unconditional post-`prepare` finite-wake theorem (`ipNative_prepare_none_wake_finite_of_armed`)
-   and exact `Sending.Later` clause over the full `68..65535` range and arbitrary
+3. Exact `Sending.Later` clause over the full `68..65535` range and arbitrary
    live static routes `r4`/`r6`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -261,118 +260,6 @@ theorem IpNativeEvolvedInv.set_now_monotone
     nowBelowMax := hcall_lt
     agedLe := h.agedLe.trans hle }⟩
 
-/-- Unconditional post-`prepare` finite-wake theorem: whenever `s.host` has a
-retry armed past `max (callTime now) s.host.now.val` (from `header_spec_later`),
-any `Ip.prepare s now = ok (none, s3)` preserves finite wake `w ≠ U64.max`
-across the entire `68..65535` range and arbitrary live static routes `r4`/`r6`. -/
-theorem ipNative_prepare_none_wake_finite_of_armed
-    {s s3 : StackDriven.IpState R MB} {now : U64}
-    (hNowLt : s.host.now.val < U64.max)
-    (hArmed : IpEffect.RetryArmed s.host (max (Machines.callTime now) s.host.now.val))
-    (hPrep : (ipLayer R MB).prepare s now = ok (none, s3)) :
-    ∃ w, (ipLayer R MB).wake s3 = ok w ∧ w.val ≠ U64.max := by
-  have hCallVal : (Machines.callNow now).val = Machines.callTime now := Machines.callNow_val now
-  have hCallLt : (Machines.callNow now).val < U64.max := by
-    rw [hCallVal]; unfold Machines.callTime; omega
-  have hCallIdemp : Machines.callNow (Machines.callNow now) = Machines.callNow now := by
-    apply UScalar.eq_of_val_eq; simp only [Machines.callNow_val, min_assoc, min_self]
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare (ipMem R MB) s now =
-    ok (none, s3) at hPrep
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at hPrep
-  rw [Machines.call_time_eq, bind_ok] at hPrep
-  obtain ⟨ww1, hStage1, hPrep⟩ := Library.bind_ok_inv hPrep
-  obtain ⟨ww1', hWWPost⟩ :=
-    IpLayerExpire.prepare_want_wake_spec s.host.want_wake (Machines.callNow now) s.host.now
-  cases Library.ok_inj (hWWPost.run.symm.trans hStage1)
-  simp only [lift, bind_ok] at hPrep
-  obtain ⟨h0, hStage2, hPrep⟩ := Library.bind_ok_inv hPrep
-  have h0Fields : h0.want_wake = ww1 ∧ h0.now.val < U64.max := by
-    by_cases hRoutes : ((s.host.routes4_len ||| s.host.routes6_len) != 0#usize) = true
-    · simp only [hRoutes, ↓reduceIte] at hStage2
-      obtain ⟨hNow0, -, -, hWW0, -⟩ := host_set_now_fixed hStage2
-      exact ⟨hWW0, by rw [hNow0]; exact max_lt hNowLt hCallLt⟩
-    · simp only [hRoutes, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hStage2
-      subst hStage2
-      exact ⟨rfl, hNowLt⟩
-  obtain ⟨h0WW, h0NowLt⟩ := h0Fields
-  obtain ⟨h1, hStage4, hPrep⟩ := Library.bind_ok_inv hPrep
-  have h1Post := path_mtu_clock_fixed (h := h0) hStage4
-  have h1WW : h1.want_wake = ww1 := by rw [h1Post.1]; exact h0WW
-  have h1NowLt : h1.now.val < U64.max := by
-    have := h1Post.2.2.1; omega
-  obtain ⟨h2, hStage5, hPrep⟩ := Library.bind_ok_inv hPrep
-  have h2Fields : h2.want_wake = ww1 ∧ h2.now.val < U64.max := by
-    by_cases hIcmp : (h1.icmp.len != 0#usize) = true
-    · simp only [hIcmp, ↓reduceIte] at hStage5
-      obtain ⟨h2Eq, -, -, h2Lt, -⟩ := host_settle_owed_post h1NowLt hStage5
-      exact ⟨by rw [h2Eq]; exact h1WW, h2Lt⟩
-    · simp only [hIcmp, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hStage5
-      subst hStage5
-      exact ⟨h1WW, h1NowLt⟩
-  obtain ⟨h2WW, h2NowLt⟩ := h2Fields
-  obtain ⟨self1, hStage6, hPrep⟩ := Library.bind_ok_inv hPrep
-  have hSelf1Fields : self1.host.want_wake = ww1 := by
-    by_cases hEar : (s.reasm.earliest != core.num.U64.MAX) = true
-    · simp only [hEar, ↓reduceIte] at hStage6
-      obtain ⟨eff, hEff, hStage6⟩ := Library.bind_ok_inv hStage6
-      have hEffLt : eff.val < U64.max := by
-        by_cases hGt : Machines.callNow now > h2.now
-        · simp only [hGt, ↓reduceIte, ok.injEq] at hEff; subst hEff; exact hCallLt
-        · simp only [hGt, ↓reduceIte, ok.injEq] at hEff; subst hEff; exact h2NowLt
-      obtain ⟨i20, _, hStage6⟩ := Library.bind_ok_inv hStage6
-      by_cases hDue : i20 ≤ eff
-      · simp only [hDue, ↓reduceIte] at hStage6
-        have hExpFrame := (ip_expire_post (entries := s.host.pmtu6.to_slice) hEffLt hStage6).1
-        exact hExpFrame.want_wake.trans h2WW
-      · simp only [hDue, ↓reduceIte, ok.injEq] at hStage6
-        subst hStage6; exact h2WW
-    · simp only [hEar, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hStage6
-      subst hStage6; exact h2WW
-  have hTail : s3 = self1 ∧ ∃ front, icmp.Icmp.front (ipMem R MB) s3.host.icmp = ok front := by
-    obtain ⟨o, hFront, hPrep⟩ := Library.bind_ok_inv hPrep
-    cases o with
-    | none =>
-      cases (Prod.mk.inj (Library.ok_inj hPrep)).2
-      exact ⟨rfl, none, hFront⟩
-    | some unit =>
-      cases hRetry : self1.retry with
-      | none =>
-        rw [hRetry] at hPrep
-        by_cases hDef : self1.deferred_at = core.cmp.impls.OrdU64.max (Machines.callNow now) self1.host.now
-        · simp only [hDef, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hPrep
-          cases hPrep.2; exact ⟨rfl, some unit, hFront⟩
-        · simp only [hDef, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hPrep; cases hPrep.1
-      | some p5 =>
-        rcases p5 with ⟨hop, retryKind⟩
-        rw [hRetry] at hPrep
-        obtain ⟨b3, _, hPrep⟩ := Library.bind_ok_inv hPrep
-        cases b3 with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hPrep
-          obtain ⟨_, _, hPrep⟩ := Library.bind_ok_inv hPrep
-          cases (Prod.mk.inj (Library.ok_inj hPrep)).1
-        | true =>
-          simp only [↓reduceIte] at hPrep
-          cases retryKind with
-          | OnLowerProgress =>
-            cases (Prod.mk.inj (Library.ok_inj hPrep)).2; exact ⟨rfl, some unit, hFront⟩
-          | At due =>
-            by_cases hGe : core.cmp.impls.OrdU64.max (Machines.callNow now) self1.host.now ≥ due
-            · simp only [hGe, ↓reduceIte] at hPrep
-              obtain ⟨_, _, hPrep⟩ := Library.bind_ok_inv hPrep
-              cases (Prod.mk.inj (Library.ok_inj hPrep)).1
-            · simp only [hGe, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hPrep
-              cases hPrep.2; exact ⟨rfl, some unit, hFront⟩
-  obtain ⟨rfl, hFront⟩ := hTail
-  refine IpEffect.ip_wake_finite_when_armed (ipMem R MB) s3 (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) hFront (eff := 0) ?_
-  have hNeMax : ww1 ≠ core.num.U64.MAX := by
-    apply hWWPost.ne_max
-    rw [hCallVal]; exact hArmed
-  exact Or.inr ⟨by rw [hSelf1Fields]; exact hNeMax, by
-    rw [hSelf1Fields]
-    by_contra hLe
-    exact hWWPost.ne_zero (UScalar.eq_of_val_eq (by change ww1.val = 0; omega))⟩
-
 /-- What `header` owes where it answers `Sending.Later`, on
 `IpNativeEvolvedInv`, unconditional across the entire `68..65535` range and
 arbitrary live static routes `r4`/`r6`. -/
@@ -396,8 +283,8 @@ theorem ipNativeEvolvedInv_header_later_clause
     obtain ⟨_, rfl⟩ := IpEffect.want_only_updates_wake (ipMem R MB) hWantLayer
     rfl
   refine ⟨Or.inl ⟨w0, hWake0, hw0Ne⟩, fun s3 hPrep => ?_⟩
-  exact ipNative_prepare_none_wake_finite_of_armed (by rw [hNowEq]; exact hinv.nowBelowMax)
-    (by rw [hNowEq]; simpa [Machines.callTime] using hArmed) hPrep
+  exact IpLayerMoves.prepare_wake_of_armed StackDriven.ipMem_laws (.inr ⟨⟨_, rfl⟩, _, rfl⟩)
+    (by rwa [hNowEq, callNow_val]) hPrep
 
 end NativeHeaderBase
 
@@ -409,7 +296,6 @@ end NativeHeaderBase
 #print axioms IpNativeEvolvedInv.payload_max6_at
 #print axioms IpConfiguredRouteCache.last6_hop_at_now
 #print axioms IpNativeEvolvedInv.set_now_monotone
-#print axioms ipNative_prepare_none_wake_finite_of_armed
 #print axioms ipNativeEvolvedInv_header_later_clause
 
 end StackGlue.Poll

@@ -14,7 +14,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- The peer's actual second poll ACK moved the original client to
 FinWait2 on the released table. The host readback is the actual ingress. -/

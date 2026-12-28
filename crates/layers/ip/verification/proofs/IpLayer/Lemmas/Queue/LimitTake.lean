@@ -241,7 +241,7 @@ theorem icmp_new_spec
     (hlaws : MemLaws mem)
     (queue : Ms) (bytes : Mb) (layout : memory.Layout)
     (hcnt_pos : 0 < layout.messages.val)
-    (hsize_u32 : layout.message_bytes.val ≤ U32.max)
+    (hsize : layout.message_bytes.val ≤ 65535)
     (hmul : layout.messages.val * layout.message_bytes.val ≤ Usize.max)
     (hms_fit : ∀ ms, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref queue = ok ms →
       layout.messages.val ≤ ms.length)
@@ -263,10 +263,10 @@ theorem icmp_new_spec
     rw [hmut, bind_ok]
     show (Std.bind (core.slice.Slice.fill icmp.Message.Insts.CoreCloneClone ms0 icmp.NO_MESSAGE) _) = _
     rw [hfill, bind_ok]
-  · exact { count_pos := hcnt_pos, start_lt := by simpa using hcnt_pos,
-                            len_le := by scalar_tac, arena_bound := hmul, size_le := hsize_u32, frames_len := rfl,
+  · exact ⟨[], { count_pos := hcnt_pos, start_lt := by simpa using hcnt_pos,
+                            len_le := by scalar_tac, arena_bound := hmul, size_le := hsize, held_len := rfl, sound := by simp,
                             slices := ⟨ms1, bs0, { queue_ref := href1, bytes_ref := hbs0,
                                                    message_room := by rw [hms1_len]; exact hms_fit ms0 hms0, byte_room := hbs_fit bs0 hbs0,
-                                                   slots := fun i hi => by simp at hi }⟩ }
+                                                   slots := fun i hi => by simp at hi }⟩ }, rfl⟩
 
 end IpLayerQueue

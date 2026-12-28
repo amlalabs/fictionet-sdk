@@ -8,7 +8,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuRefuse
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
 import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
-import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Settle
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
 import IpLayer.Top.LaterClock
 
 /-! A step of the end of a call that shows nothing keeps the log one that can end in time. -/

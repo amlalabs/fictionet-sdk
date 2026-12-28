@@ -329,7 +329,7 @@ theorem emit_ip_prefix_local {s s' : Stack R MB} {plan : tx.IpOnlyPlan} {buf byt
     rw [hBufEq, hCur, Std.bind_ok, uncurry_apply_pair] at returned
     obtain ⟨⟨_, s1⟩, hEmit, returned⟩ := Library.bind_ok_inv returned
     simp only [uncurry_apply_pair] at returned
-    obtain ⟨hPre1Len, hCur1Eq⟩ := hBack s1 (ip_emit_length hEmit)
+    obtain ⟨hPre1Len, hCur1Eq⟩ := hBack s1 (IpLayerTop.emit_length hEmit)
     obtain ⟨_, _, backPre2, hCur2, hPre2, _, hBack2⟩ :=
       index_mut_range_to_grantWriteback hPre1Len enough hTot
     rw [hCur1Eq, hCur2, Std.bind_ok, uncurry_apply_pair] at returned

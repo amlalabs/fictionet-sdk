@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Top.Runs.OwnMessage
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepare

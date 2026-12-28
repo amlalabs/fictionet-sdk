@@ -22,12 +22,12 @@ theorem call_time_le {now t : U64} (ran : fictionet_core.layer.call_time now = o
   · exact Nat.le_refl _
   · scalar_tac
 
-/-- What the program sets of a host or configures it with, and what the link reported of its IPv6
-addresses and router and of its default routes. -/
+/-- What the program sets of a host or configures it with, what the link reported of its IPv6
+addresses, its router and its default routes, and the wake a sender asked for. -/
 abbrev hostSettings (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
   (h.config, (h.v4, h.v4_len),
     (h.routes4, h.routes4_len, h.default4), (h.routes6, h.routes6_len, h.default6), (h.route_limits, h.address_limits),
-    (h.groups4, h.groups4_len), (h.groups6, h.groups6_len), h.six, (h.v6, h.v6_len))
+    (h.groups4, h.groups4_len), (h.groups6, h.groups6_len), h.six, (h.v6, h.v6_len), h.want_wake)
 
 /-- What a call at `now` that is no setting and no report of the link may do to a host: its settings stay, its clock goes on
 to `now` at most, the last IPv6 route stays or is cleared, and no error counts in the limit on the rate of

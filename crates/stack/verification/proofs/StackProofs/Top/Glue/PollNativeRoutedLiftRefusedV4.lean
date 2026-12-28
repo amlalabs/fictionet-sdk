@@ -30,7 +30,7 @@ structure NativeV4RefusedRoutedPost
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
-    (h' : IpHostEV4 R MB) (owe : List StackBoundary.Frame) : Prop where
+    (h' : StackHost R MB) (owe : List StackBoundary.Frame) : Prop where
   run : v4.refused (StackEffect.Tx.ipMem R MB) s.host now cast p why = ok h'
   step : Whole.Step (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)) ipChoices q
     (.handBack4 now.val (wire p.val) (castOf cast)
@@ -50,7 +50,7 @@ theorem NativeV4RefusedRoutedPost.plain
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {now : U64} {cast : fictionet_interface_packets.LinkCast} {p : Slice U8} {why : Refused}
-    {h' : IpHostEV4 R MB} {owe : List StackBoundary.Frame}
+    {h' : StackHost R MB} {owe : List StackBoundary.Frame}
     (post : NativeV4RefusedRoutedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe)
     (none_ : takenFor4 s.host (wire p.val) = {}) :
     Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
@@ -81,7 +81,7 @@ theorem native_v4_refused_routed
   have hV (x : U32) : validSource4 cfg (natBytes 4 x.val) = true ↔
       ¬ ((x.val / 268435456 = 14 ∨ x.val = 4294967295) ∨ x.val / 16777216 = 127 ∨
         ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = x.val) := validSource4_hostOf_iff c e4 e6 g4 g6 x
-  have hnone : ∀ (h' : IpHostEV4 R MB),
+  have hnone : ∀ (h' : StackHost R MB),
       v4.refused (StackEffect.Tx.ipMem R MB) s.host now cast p why = ok h' →
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q →
       h'.limit.last = s.host.limit.last → h'.now = s.host.now → h'.ident4 = s.host.ident4 →
@@ -94,7 +94,7 @@ theorem native_v4_refused_routed
   have hnothing {after : icmp.Limit} (reason : Handed4 cfg (wire p.val) → ∀ past, ErrorsCounted s.host.limit4 now.val past → _)
       (counted : ∀ past, ErrorsCounted s.host.limit4 now.val past → ErrorsCounted after now.val past) :
       RefusedMessage4 cfg r4 r6 q now.val (wire p.val) (castOf cast) s.host.limit4 after [] :=
-    { silent := fun _ => reason, counted := counted, routed := fun _ no => (by cases no), from_ := fun _ no => (by cases no) }
+    { silent := fun _ => reason, counted := counted, routed := fun _ no => (by cases no), from_ := fun _ no => (by cases no), one := Nat.zero_le _ }
   have hquiet (reason : Handed4 cfg (wire p.val) → ∀ past, ErrorsCounted s.host.limit4 now.val past → _) :
       RefusedMessage4 cfg r4 r6 q now.val (wire p.val) (castOf cast) s.host.limit4 s.host.limit4 [] :=
     hnothing reason fun _ counted => counted
@@ -127,8 +127,8 @@ theorem native_v4_refused_routed
         ∃ next, hop = some next ∧ y = natBytes 4 next.val := by
       rw [← hopIs]
       exact hostTaking4_orderedFirstHop (tos := 0#u8) hinv noStale (word4_of hsrc).symm (by rw [← hdst_nb]; exact hown)
-    have howedLen : s.host.icmp.len.val = q.owed.length := hinv.owed.frames_len.symm
-    have answer := v4_report_runs (now := now) (d := dslice) (.V4DestinationUnreachable (unreachableCode why) .Unused) hac
+    have answer := v4_report_runs (now := now) (d := dslice)
+        (.V4DestinationUnreachable (unreachableCode why) .Unused) hac
       (hinv.routed.path_room4 h.source) (by rw [hinv.cfgEq]; have := (nativeConfigOk_mtu4_ge_68 hinv.cfgOk).1; omega)
       (fun icmp => absurd icmp hp1) hhop hinv.limit4
     rw [← refusedIs] at answer
@@ -147,7 +147,7 @@ theorem native_v4_refused_routed
         exact fun zero => first (UScalar.eq_of_val_eq zero)
       by_cases room : s.host.icmp.len.val < s.host.icmp.count.val
       swap
-      · exact .inr (.inr (.inr (.inr (.inl (by rw [hinv.ringFrozen, ← howedLen]; exact Nat.le_of_not_lt room)))))
+      · exact .inr (.inr (.inr (.inr (.inl (by rw [hinv.ringFrozen, State.messages, hinv.owed.messages]; exact Nat.le_of_not_lt room)))))
       refine .inr (.inr (.inr (.inr (.inr ?_))))
       rintro ⟨y, leads⟩
       rw [hdst_nb, hsrc_nb, clock] at leads
@@ -158,8 +158,8 @@ theorem native_v4_refused_routed
       exact hnone _ hran (rated bounded) rfl rfl rfl fun _ _ =>
         hnothing (fun _ past before => .inr (.inr (.inr (.inl (counted past before).2)))) fun past before =>
           (counted past before).1
-    | @sent limit s1 cut leaves bounded counted hsent quoted fits =>
-      rw [hinv.cfgEq] at hsent quoted fits
+    | @sent limit s1 cut _ leaves bounded counted hsent quoted path fits within =>
+      rw [hinv.cfgEq] at hsent quoted within
       let host1 := { s.host with limit4 := limit }
       have hinv1 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } q := rated bounded
       obtain ⟨haddr, hown, hcast_nb⟩ := hours.mp (Library.ok_inj (hac.symm.trans leaves.ours))
@@ -186,26 +186,35 @@ theorem native_v4_refused_routed
       have hquote : Icmp4Quote (datagram4 (wire p.val)) (wire s1.val) := hdslice_w ▸ quoted.quote
       have routed : Host.next_hop4_for_at (ipMem R MB) host1 h.destination h.source 0#u8 host1.now = ok hop := by
         rw [← hopIs]; exact hinv1.reading.1.next_hop4_run h.destination h.source 0#u8 s.host.now
-      obtain ⟨h', owe, hsend⟩ := native_v4_icmp_send_hop hinv1 h.destination h.source
-        (.V4DestinationUnreachable (unreachableCode why) .Unused) s1 cut hsent
+      have mtu := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
+      obtain ⟨h', owe, hsend⟩ := v4_send_hop hinv1.memLaws hinv1.cfgEq (by omega) hinv1.owed hinv1.icmpSizeMax
+        hinv1.icmpCountHalf h.destination h.source (.V4DestinationUnreachable (unreachableCode why) .Unused) hsent
         (.destinationUnreachable (unreachableCode why).bv none (wire s1.val))
         ⟨by cases why <;> [exact Or.inl rfl; exact Or.inr rfl], rfl⟩ (quote_header hquote htrust_d)
-        (by have := (nativeConfigOk_mtu4_ge_68 hinv.cfgOk).2; have : 65535 ≤ Usize.max := (by clear * -; scalar_tac); omega)
-        routed
-      have hlim_last : h'.limit.last = s.host.limit.last := by rw [hsend.limit_eq]
-      have hnow_kept : h'.now = s.host.now := by rw [hsend.now_eq]
-      have hsendInv := hsend.inv
-      rcases hsend.outcome with ⟨_, short | nowhere | full⟩ |
-        ⟨nh, f, out, rfl, hopSome, hnext, _, _, hcar, hwhole_o, htos_o, httl_o, hpr_o, hsrc_bv, hdst_bv, hx_o, _, _⟩
-      · omega
-      · exact (hhas (Library.ok_inj (routed.symm.trans nowhere))).elim
+        (by have : 65535 ≤ Usize.max := (by clear * -; scalar_tac); omega) path (by omega) within (next_hop4_for_of_at routed)
+      have hlim_last : h'.limit.last = s.host.limit.last := by rw [hsend.kept]
+      have hnow_kept : h'.now = s.host.now := by rw [hsend.kept]
+      have hsendInv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } :=
+        .of_routed (hsend.routed_inv hinv1.routed) (by rw [hsend.kept]; exact hinv1.six.held_assigned)
+      have ids := hsend.ids hinv1.owed hinv1.routed.ident4Key hinv1.nowBelowMax
+      rcases hsend.one fits (by have := hinv1.icmpSizeMtu; omega) with ⟨_, nowhere | full⟩ | ⟨nh, f, out, rfl, hopSome, sent⟩
+      · exact (hhas nowhere).elim
       · exact absurd full (Nat.ne_of_lt leaves.room)
-      · have h20w : 20 ≤ (wire p.val).length := hwf.1
+      · have hnext := sent.next_hop
+        have hcar := sent.carries
+        have hwhole_o := sent.unfragmented
+        have htos_o := sent.tos_zero
+        have httl_o := sent.ttl_eq
+        have hpr_o := sent.protocol_icmp
+        have hsrc_bv := sent.src_eq
+        have hdst_bv := sent.dst_eq
+        have hx_o := sent.payload_encodes
+        have h20w : 20 ≤ (wire p.val).length := hwf.1
         have hmessage (clock : now = s.host.now) (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) :
             RefusedMessage4 cfg r4 r6 q now.val (wire p.val) (castOf cast) s.host.limit4 h'.limit4 [f] := by
-          have hlimit4 : h'.limit4 = limit := hsend.limit4_eq
+          have hlimit4 : h'.limit4 = limit := by rw [hsend.kept]
           refine { silent := (fun no => by cases no), counted := fun past before => ?_, routed := fun g inside => ?_
-                   from_ := fun g inside => ?_ }
+                   from_ := fun g inside => ?_, one := le_rfl }
           · rw [hlimit4]
             exact counted past before
           · obtain rfl := List.mem_singleton.mp inside
@@ -223,7 +232,7 @@ theorem native_v4_refused_routed
             have key := key4_of_carriesCut hcar
             unfold Whole.key4Datagram at key
             rw [hsrc_bv] at key
-            have size := hsend.owe_size g inside
+            have size := sent.length_eq
             have cut_ := hsent.length_le.trans quoted.short
             exact ⟨(congrArg PathKey.source key).trans hdst_nb.symm, by omega⟩
         have haddr_d : Addressed4 cfg (datagram4 (wire p.val)) (castOf cast) := by
@@ -306,7 +315,7 @@ theorem native_v4_refused_routed
             run := hran.trans hsend.run
             step := ⟨Or.inr ⟨out, part, _, hcut_reply, hcar_reply, ⟨Or.inl htrust_d, (fun h _ => by cases h), hnsupp, hndir_dst, hown_src,
               hmay_send, hwhole_o, hcar.1, hpr_o, hdst_out, hx_o, herr_for, hquote⟩⟩, rfl⟩
-            inv := hsendInv, limit_last := hlim_last, now_kept := hnow_kept, ids := hsend.ids, message := hmessage }⟩
+            inv := hsendInv, limit_last := hlim_last, now_kept := hnow_kept, ids, message := hmessage }⟩
         | Port =>
           have herr_for : Icmp4ErrorFor
               (errorContext4 cfg (fun n => decide (n ≠ v4Protocol (wire p.val) ∨ HandBack.noPort ≠ .noTransport)))
@@ -316,6 +325,6 @@ theorem native_v4_refused_routed
             run := hran.trans hsend.run
             step := ⟨Or.inr ⟨out, part, _, hcut_reply, hcar_reply, ⟨Or.inl htrust_d, (fun h _ => by cases h), hnsupp, hndir_dst, hown_src,
               hmay_send, hwhole_o, hcar.1, hpr_o, hdst_out, hx_o, herr_for, hquote⟩⟩, rfl⟩
-            inv := hsendInv, limit_last := hlim_last, now_kept := hnow_kept, ids := hsend.ids, message := hmessage }⟩
+            inv := hsendInv, limit_last := hlim_last, now_kept := hnow_kept, ids, message := hmessage }⟩
 
 end StackGlue.Poll

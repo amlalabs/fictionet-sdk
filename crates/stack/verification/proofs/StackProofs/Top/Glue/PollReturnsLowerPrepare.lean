@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import LinkLayer.Top.HeaderLength
 import LinkLayer.Top.WantRetry
 import LinkLayer.Top.Called.TakesKnown

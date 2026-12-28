@@ -6,7 +6,7 @@ import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # Transport-validated IPv6 Path MTU updates (`Host::too_big6`, RFC 8201 4)
 
-* `hostSameCore_pmtu`, `pathsInv_with_pmtu`: frame helpers for IPv6 Path MTU fields.
+* `pathsInv_with_pmtu`: a frame helper for the IPv6 Path MTU fields.
 * `host_too_big6_spec`: for a transport-validated Packet Too Big reporting `mtu`
   for `dst` at `h.now` with `1280 ≤ mtu`, `Host.too_big6` preserves `Pmtu6View`
   and `TableOk`, updates the bucket with `⟨mtu, h.now⟩` only when `mtu` is
@@ -21,12 +21,6 @@ set_option autoImplicit false
 namespace IpLayerV6
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-
-/-- `HostSameCore` holds with the Path MTU entries put back. -/
-theorem hostSameCore_pmtu
-    {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (hs : HostSameCore h1 h2) :
-    HostSameCore h1 { h2 with pmtu6 := h1.pmtu6, has_pmtu6 := h1.has_pmtu6 } :=
-  { hs with pmtu6 := rfl, has_pmtu6 := rfl }
 
 /-- `PathsInv` holds of the records the entries stand for, whatever they are,
 while they are within their bounds. -/

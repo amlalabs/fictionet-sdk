@@ -104,7 +104,7 @@ theorem v4_refused_spec
     cases answer with
     | silent => exact hnone s.host hran hinv rfl rfl still
     | held _ bounded => exact hnone _ hran (counted bounded) rfl rfl still
-    | @sent limit _ s1 leaves bounded _ cutSent quoted _ =>
+    | @sent limit _ s1 _ leaves bounded _ cutSent quoted path fits within =>
       let host1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with limit4 := limit }
       have hinv1 : IpInv mem c e4 e6 g4 g6 { s with host := host1 } q := counted bounded
       have hac_ours : ac = .Ours := Library.ok_inj (hac.symm.trans leaves.ours)
@@ -113,7 +113,7 @@ theorem v4_refused_spec
       have hsnz : h.source.val / 2 ^ 24 ≠ 0 := leaves.source_not_zero
       have hs28_n15 : h.source.val / 2 ^ 28 ≠ 15 := leaves.source_not_class_e
       have hfo_w : v4FragmentOffset (wire p.val) = 0 := by rw [← hfo, leaves.first_fragment]; rfl
-      rw [hinv.cfgEq] at cutSent quoted
+      rw [hinv.cfgEq] at cutSent quoted within
       have hs1_short := quoted.short
       obtain rfl := cutSent.resolve_right fun part => absurd part.1 (by omega)
       have hdg := datagram4_header_eq (wire p.val) hwf
@@ -142,7 +142,7 @@ theorem v4_refused_spec
           (.V4DestinationUnreachable (unreachableCode why) .Unused) s1
           (.destinationUnreachable (unreachableCode why).bv none (wire s1.val))
           ⟨by cases why <;> [exact Or.inl rfl; exact Or.inr rfl], rfl⟩ (IpLayerTop.quote_header hquote htrust_d)
-          (by have large : 65535 ≤ Usize.max := (by clear * -; scalar_tac); omega)
+          path fits within
       have hv4s := hsend.run
       have hlim' : h'.limit = host1.limit := by rw [hsend.kept]
       have hnow' : h'.now = host1.now := by rw [hsend.kept]

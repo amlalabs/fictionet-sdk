@@ -2,7 +2,7 @@ import StackProofs.Top.Accept.ClockedOfStands
 import StackProofs.Top.Accept.FinalClock
 import StackProofs.Top.Accept.StationsCall
 import StackProofs.Top.Control.OwnHops
-import StackProofs.Top.Glue.PollNativeIpRingUnique
+import IpLayer.Lemmas.Queue.FramesOwed
 
 /-! # An IPv4 message in IP's ring has the hop the routes gave
 
@@ -49,10 +49,10 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
   obtain ⟨_, _, ran, -⟩ := planned.headers
   rw [ip, same] at ran
   obtain ⟨⟨_, _, _, _, _, _, atSt⟩, hostClock⟩ := reached.ipRel
-  obtain ⟨_, _, es, st, ran', atEnd, quiet, -, -, accounted, times, -⟩ :=
+  obtain ⟨_, _, es, st, ran', atEnd, quiet, accounted, times, -⟩ :=
     ipNativeUnifiedAt_prepare_spec_quiet _ atSt hostClock
   cases Library.ok_inj (ran'.symm.trans ran)
-  refine IpLayerQueue.Owes.next (ip := ready.ip) atEnd.inv.owed fun f owed => ?_
+  refine IpLayerQueue.Owes.next StackDriven.ipMem_laws (ip := ready.ip) atEnd.inv.owed fun f owed => ?_
   intro hop
   have run := accounted.extends (atSt.control reached.covered)
   have four := (run.own_hops (c₀ := at_.base.ipCfg) fun start => .start start fun _ no => by cases no).owed4 owed hop

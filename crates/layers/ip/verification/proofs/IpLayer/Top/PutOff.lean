@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Effect.New
 import IpLayer.Lemmas.DeferralKept
 import IpLayer.Lemmas.Expire
@@ -47,11 +48,9 @@ theorem wake_put_off {f : StackBoundary.Frame} {more : List StackBoundary.Frame}
     (later : t < wake) : PutOff ip t f.nextHop ∨ PutOffUnnamed ip := by
   obtain ⟨timers, run, upTo, -⟩ := IpEffect.ip_wake_timers run
   obtain ⟨_, read, -, first⟩ := IpLayerQueue.front_spec mem ip.host.icmp _ owes
-  obtain ⟨unit, rfl, -, -, named, -⟩ := first f more rfl
-  have some_ : ip.host.icmp.len ≠ 0#usize := by
-    intro none_
-    have size := owes.frames_len
-    simp [none_] at size
+  obtain ⟨unit, rfl, -, named, -⟩ := first f more rfl
+  have some_ : ip.host.icmp.len ≠ 0#usize := fun none_ =>
+    List.cons_ne_nil _ _ (owes.nil_iff.mpr (by rw [none_]; rfl))
   have never (zero : (ok 0#u64 : Result U64) = ok timers) : False := by
     cases Library.ok_inj zero
     scalar_tac

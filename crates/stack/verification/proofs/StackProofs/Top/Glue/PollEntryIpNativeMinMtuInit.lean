@@ -65,10 +65,6 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
   have hmsg_half : limits.messages.val + limits.messages.val ≤ Usize.max := by
     have : limits.messages.val ≤ halfU.val := limOk.messagesBound
     rw [hhalfU', hhalfUv, hmaxU, h2usize] at this; omega
-  have hmb_lo : cfg.mtu.val ≤ limits.message_bytes.val := limOk.msgBytesLo
-  have hmb_hi : limits.message_bytes.val ≤ 65535 := by
-    have : limits.message_bytes.val ≤ LENGTH_MAX.val := limOk.msgBytesHi
-    rw [IpEffect.LENGTH_MAX_eq] at this; exact this
   have hslots_pos : 0 < limits.slots.val := by
     have : limits.slots.val ≠ 0 := fun e => limOk.slotsPos (UScalar.eq_of_val_eq (by rw [e]; rfl))
     omega
@@ -80,7 +76,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
   obtain ⟨lw, lay⟩ := (IpEffect.layout_effect limits layout).mp limOk.layoutCall
   have hneed_sl : layout.slots = limits.slots := lay.slotsEq
   have hneed_msg : layout.messages = limits.messages := lay.messagesEq
-  have hneed_mbytes : layout.message_bytes = limits.message_bytes := lay.messageBytesEq
+  have hneed_mbytes := lay.message_bytes_val
   have hneed_dm_le : layout.data_max.val ≤ 65472 := lay.data_max_le
   have hneed_dm_mod : layout.data_max.val % 8 = 0 := lay.data_max_aligned
   let arenas := StackEffect.stackIpArenas R MB
@@ -115,22 +111,24 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
   have hqfill := rI.queueFill
   rw [hqs, hfillMs, Result.ok.injEq] at hqfill
   have howes0 : Owes (ipMem R MB) owed [] :=
-    { count_pos := by rw [rI.countEq, hneed_msg]; exact hmsg_pos
+    ⟨[], {
+      count_pos := by rw [rI.countEq, hneed_msg]; exact hmsg_pos
       start_lt := by rw [rI.startEq, rI.countEq, hneed_msg]; exact hmsg_pos
       len_le := by rw [rI.lenEq]; simp
       arena_bound := by
-        rw [rI.countEq, rI.sizeEq, hneed_msg, hneed_mbytes]; scalar_tac
+        rw [rI.countEq, rI.sizeEq, hneed_msg]; scalar_tac
       size_le := by
         rw [rI.sizeEq, hneed_mbytes]
-        exact Nat.le_trans hmb_hi (by simp [U32.max, U32.numBits])
-      frames_len := by rw [rI.lenEq]; rfl
+        scalar_tac
+      held_len := by rw [rI.lenEq]; rfl
+      sound := by simp
       slices := ⟨sms1, mb,
         { queue_ref := by rw [rI.queueEq, hqb, ← hqfill]; exact hbackMs sms1 hsms1_len
           bytes_ref := by rw [rI.bytesEq]; exact refMb
           message_room := by rw [rI.countEq, hsms1_len]; exact hsms_len
           byte_room := by
-            rw [rI.countEq, rI.sizeEq, hneed_msg, hneed_mbytes]; exact hsmb_len
-          slots := fun _ hi => by simp at hi }⟩ }
+            rw [rI.countEq, rI.sizeEq, hneed_msg]; exact hsmb_len
+          slots := fun _ hi => by simp at hi }⟩ }, rfl⟩
   obtain ⟨wH, rH⟩ := (IpEffect.host_new_effect (ipMem R MB) cfg arenas.addresses4 arenas.addresses6
     arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6) hostState).mp hostNew
   obtain ⟨hlim_new, hlimInv0⟩ := limitInv_new
@@ -255,8 +253,8 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
         rw [hsEq]; show ReasmInv (ipMem R MB) _ ip0.reasm []; rw [hr0]; exact hnew0.inv⟩
       owed := by rw [hsEq]; exact howes0
       icmpCountHalf := by rw [hsEq]; show owed.count.val + owed.count.val ≤ Usize.max; rw [rI.countEq, hneed_msg]; exact hmsg_half
-      icmpSizeMtu := by rw [hsEq]; show cfg.mtu.val ≤ owed.size.val; rw [rI.sizeEq, hneed_mbytes]; exact hmb_lo
-      icmpSizeMax := by rw [hsEq]; show owed.size.val ≤ 65535; rw [rI.sizeEq, hneed_mbytes]; exact hmb_hi
+      icmpSizeData := by rw [hsEq]; show owed.size.val = ip0.reasm.data_max.val + 40; rw [rI.sizeEq, hneed_mbytes, hr0, hnew0.data_max_eq]
+      icmpSizeMax := by rw [hsEq]; show owed.size.val ≤ 65535; rw [rI.sizeEq, hneed_mbytes]; omega
       owedWire := fun _ h => nomatch h
       limit := by rw [hsEq]; show LimitInv wH.limit []; rw [hlimit]; exact hlimInv0
       limit4 := by rw [hsEq]; show wH.limit.tokens.val ≤ 10; rw [hlimit]; decide
@@ -272,6 +270,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
             (by rw [hsEq]; show 0 < ip0.reasm.count.val; rw [hr0, hnew0.count_eq, hneed_sl]; exact hslots_pos)
             (by rw [hsEq]; show 0 < owed.count.val; rw [rI.countEq, hneed_msg]; exact hmsg_pos)).1
       ident4Key := by rw [hsEq]; rfl
+      counts6 := by rw [hsEq]; exact .none _
       heldNone := rfl
       routes4Len := by rw [hsEq]; show (0#usize : Usize).val ≤ 8; decide
       routes4Take := by rw [hsEq]; show (wH.rt4Back wH.rt4Filled).val.take (0#usize : Usize).val = []; rfl

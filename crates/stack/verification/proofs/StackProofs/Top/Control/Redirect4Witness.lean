@@ -67,7 +67,7 @@ private theorem own_specific : SpecDest cfg false (destination4 redirect) (some 
   simp only [Bool.false_eq_true, ↓reduceIte, plain]
 
 /-- The host's answer: the route changes, and no message goes out. -/
-private theorem answer : Answer4 cfg ipChoices 10 host.q.paths redirect .unicast action [] after.q.paths := by
+private theorem answer : Answer4 cfg ipChoices 10 host.q.paths host.q.pmtu4 (emtu4Of cfg host.q.reassembly_data4 - 20) redirect .unicast action [] after.q.paths := by
   refine ⟨fun _ => ?_, fun no => absurd icmp_accepted no⟩
   cases reads : ipv4Meaning redirect false ipChoices.timestampOption with
   | none => exfalso; revert reads; decide +kernel
@@ -83,7 +83,7 @@ private theorem answer : Answer4 cfg ipChoices 10 host.q.paths redirect .unicast
   have meaning : icmp4Meaning d.payload = some (.redirect 1#8 0xc0000209#32 quote) := by
     rw [fields.2]; decide +kernel
   refine ⟨d, rfl, fun _ => ⟨.redirect 1#8 0xc0000209#32 quote, some [192, 0, 2, 2], meaning, own_specific,
-    false, none, none, 0, 0, ⟨?_, ?_, meaning, .inl ⟨by decide, by decide +kernel, ?_⟩⟩, rfl, ?_⟩,
+    none, none, 0, 0, ⟨?_, ?_, meaning, .inl ⟨by decide, by decide +kernel, ?_⟩⟩, rfl, ?_⟩,
     fun ⟨e, wrong⟩ => absurd wrong (sound e)⟩
   · intro _; unfold hostAddresses; decide +kernel
   · intro _; rw [fields.1]; decide +kernel
@@ -124,7 +124,7 @@ private theorem step : IpNativeRoutedStep built host event after := by
       unfold redirectHost
       simp only [hostConfigTaking_none]
       rfl
-    show Answer4 (redirectHost (hostConfigWithStatic cfg none none) {}) _ _ _ _ _ _ _ _
+    show Answer4 (redirectHost (hostConfigWithStatic cfg none none) {}) _ _ _ _ _ _ _ _ _ _
     rw [same]
     exact answer
   · intro e inside six

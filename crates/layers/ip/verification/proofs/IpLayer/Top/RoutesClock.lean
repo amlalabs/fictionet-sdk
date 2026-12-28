@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.FrontFitting
+import IpLayer.Lemmas.PrepareMoves
 import IpLayer.Top.RecordHop6
 import IpLayer.Top.SetNow
 
@@ -35,16 +35,6 @@ theorem RoutesAt.next_hop6 (at_ : RoutesAt mem ip t) {view : IpHostView} (reads 
   · simp [IpAdmissionView.nextHop6, IpAdmissionView.tried6, triedOrder_nil, none_.2, selectRoute6]
   · rw [← clock, reads.stored]
 
-private theorem path_mtu_clock_moves {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (ran : Host.path_mtu_clock mem host now = ok after) : HostMoves now host after := by
-  rw [IpLayerPmtu.path_mtu_clock_eq] at ran
-  split at ran
-  · obtain ⟨⟨_, _⟩, tick, ran⟩ := Library.bind_ok_inv ran
-    cases Library.ok_inj ran
-    exact (host_tick_moves tick).1
-  · cases Library.ok_inj ran
-    exact .refl _
-
 /-- Asked for a packet it owes at `now`, IP reads its routes at `now`. -/
 theorem RoutesAt.prepare (laws : MemLaws mem) (behind : ip.host.now ≤ now) (small : now.val < U64.max)
     {owed : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
@@ -52,56 +42,23 @@ theorem RoutesAt.prepare (laws : MemLaws mem) (behind : ip.host.now ≤ now) (sm
     RoutesAt mem next now := by
   intro view reads
   refine or_iff_not_imp_left.mpr fun some_ => ?_
-  have routed : ¬ (ip.host.routes4_len = 0#usize ∧ ip.host.routes6_len = 0#usize) := by
-    have kept := prepare_keeps_routing run
-    rw [← kept.routes4_len, ← kept.routes6_len]
-    rintro ⟨none4, none6⟩
+  have routed : ((next.host.routes4_len ||| next.host.routes6_len) != 0#usize) = true := by
+    by_contra none_
+    obtain ⟨none4, none6⟩ := (IpEffect.no_routes_iff _).mp (by simpa only [bne_iff_ne, ne_eq, not_not] using none_)
     obtain ⟨_, _, is4⟩ := reads.routes4
     obtain ⟨_, _, is6⟩ := reads.routes6
     exact some_ (by simp [is4, is6, none4, none6])
-  suffices HostMoves now { ip.host with now := now } next.host from by
-    rw [reads.stored]
-    exact UScalar.eq_of_val_eq (Nat.le_antisymm (this.late.trans (by simp)) this.clock)
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
-  rw [Machines.call_time_eq, Machines.callNow_of_lt small, Std.bind_ok] at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, either, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj either
-  obtain ⟨moved, move, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
-  obtain ⟨settled, settle, run⟩ := Library.bind_ok_inv run
-  obtain ⟨ended, expire, run⟩ := Library.bind_ok_inv run
-  have moves : HostMoves now { ip.host with now := now } moved := by
-    split at move
-    · have set := host_set_now_moves move
-      have clock : moved.now.val = now.val :=
-        (set_now_now_val _ _ _ _ move).trans (by rw [Machines.callNow_of_lt small]; exact max_eq_right behind)
-      exact { set with clock := clock.ge, late := clock.le.trans (le_max_left _ _) }
-    · rename_i none_
-      exact absurd ((by simpa using none_ : _ ∧ ip.host.routes6_len.val = 0).imp UScalar.eq_of_val_eq UScalar.eq_of_val_eq) routed
-  have settles : HostMoves now { ip.host with now := now } settled := by
-    refine (moves.trans (path_mtu_clock_moves clock)).trans ?_
-    split at settle
-    · exact host_settle_owed_moves settle
-    · cases Library.ok_inj settle; exact .refl _
-  have ends : HostMoves now { ip.host with now := now } ended.host := by
-    refine settles.trans ?_
-    split at expire
-    · obtain ⟨_, later, expire⟩ := Library.bind_ok_inv expire
-      obtain ⟨_, _, expire⟩ := Library.bind_ok_inv expire
-      split at expire
-      · have moves := (ip_expire_moves laws expire).host
-        exact { moves with late := moves.late.trans (by rw [later_clock_val later]; exact (max_le_iff.mpr ⟨le_max_left _ _, le_rfl⟩)) }
-      · cases Library.ok_inj expire; exact .refl _
-    · cases Library.ok_inj expire; exact .refl _
-  refine ends.trans ((?_ : ∀ r, _ = ok r → HostMoves now ended.host r.2.host) _ run)
-  answer_steps
-  all_goals first
-    | exact .refl _
-    | (rename_i cleared
-       rw [IpEffect.ip_unblocked_effect] at cleared
-       cases Library.ok_inj cleared
-       exact .refl _)
+  obtain ⟨_, start, -, set, moves, -⟩ := prepare_moves laws run
+  have kept := prepare_keeps_routing run
+  rw [kept.routes4_len, kept.routes6_len] at routed
+  rw [ite_eq_left routed] at set
+  have clock := set_now_now_val _ _ _ _ set
+  have := moves.clock
+  have := moves.late
+  have : ip.host.now.val ≤ now.val := behind
+  simp only [Machines.callNow_of_lt small] at *
+  rw [reads.stored]
+  exact UScalar.eq_of_val_eq (by omega)
 
 /-- A call that keeps the routing and the clock. -/
 private theorem RoutesAt.kept (laws : MemLaws mem) (at_ : RoutesAt mem ip t) (same : routing next.host = routing ip.host)

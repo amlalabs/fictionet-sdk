@@ -20,7 +20,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- The routed loopback interface after its first poll: the IP clock is at
 `callNow last_now` and nothing else has moved. -/

@@ -47,7 +47,8 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List
           RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧
           ReadUp6 u (.upward out) ∧
           (∀ (q : Whole.State) now st sent6 sent6Frag,
-            Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit.val) pos
+            Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (room6 (hostOf c e4 e6 g4 g6) q)
+                (wire unit.val) pos
               (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots) ∧
           Icmp6Reads (wire unit.val) pos x) := by
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode unit)
@@ -201,7 +202,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List
                     (∃ pos out pr x, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos ∧
                       RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧ ReadUp6 u (.upward out) ∧
                       (∀ (q : Whole.State) now st sent6 sent6Frag,
-                        Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit.val) pos
+                        Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (room6 (hostOf c e4 e6 g4 g6) q) (wire unit.val) pos
                           (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots) ∧
                       Icmp6Reads (wire unit.val) pos x) := by
               intro x hx hxq hact hheq

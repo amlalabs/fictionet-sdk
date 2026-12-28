@@ -102,7 +102,7 @@ private theorem drain_routed_reasm (floor : 68 ≤ c₀.mtu.val) :
             .still (by rfl),
             ⟨⟨rfl, rfl⟩, rfl⟩, rfl, by simp [hk], by simp [hheld], howed⟩
         | v4 s dst pr id =>
-          have silent (quiet : r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
+          have silent (quiet : r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.messages ∨
               ∃ z, r.zero = some z ∧ st.QuietEnd4 c₀ d z) : ∃ ev st1,
               IpNativeRoutedStep c₀ st ev st1 ∧ RoutedIds c₀ st i ev st1 i ∧
               ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own ev ∧ ev.finishes = true) ∧
@@ -119,7 +119,7 @@ private theorem drain_routed_reasm (floor : 68 ≤ c₀.mtu.val) :
           cases hab : r.abandoned with
           | true => exact silent (Or.inr (Or.inl hab))
           | false =>
-          by_cases hring : st.q.ring ≤ st.q.owed.length
+          by_cases hring : st.q.ring ≤ st.q.messages
           · exact silent (Or.inr (Or.inr (Or.inl hring)))
           by_cases taken : ∃ at_ : U64, at_.val = d ∧ (st.takenFor4 at_ z.invoking).v4.isSome = true
           · obtain ⟨at_, isD, taken⟩ := taken

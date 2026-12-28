@@ -41,6 +41,7 @@ structure HostSameCore
   redirect4_gw : h2.redirect4_gw = h1.redirect4_gw
   redirect4_router : h2.redirect4_router = h1.redirect4_router
   ident4 : h2.ident4 = h1.ident4
+  ident6 : h2.ident6 = h1.ident6 := by rfl
   pmtu4 : h2.pmtu4 = h1.pmtu4
   path_mtu_entries : h2.path_mtu_entries = h1.path_mtu_entries
   has_pmtu4 : h2.has_pmtu4 = h1.has_pmtu4
@@ -140,24 +141,25 @@ theorem ipInv_of_hostSameCore
     (hq_loopback : q'.loopback = q.loopback := by rfl)
     (hq_gateway4 : q'.gateway4 = q.gateway4 := by rfl)
     (hq_timeout4 : q'.timeout4 = q.timeout4 := by rfl)
-    (hq_anyIp : q'.anyIp = q.anyIp := by rfl) :
+    (hq_anyIp : q'.anyIp = q.anyIp := by rfl) (hq_sent6Frag : q'.sent6Frag = q.sent6Frag := by rfl) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } q' := by
   have hredir := hostSameCore_redirOf hcore
   have hnow := hcore.now_eq
   obtain ⟨hlinkMtu, hacquiring4⟩ := hcore.link_mtu6_acquiring4
   exact
     IpInvFrame.inv_frame hinv [.limit, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .last4Until, .last6Until,
-          .routes4, .routes6] [.owed, .errors6, .sent6, .sent6Frag]
+          .routes4, .routes6] [.owed, .errors6, .sent6]
         (by ip_frame_same [hcore.config, hcore.v4, hcore.v4_len, hcore.v6, hcore.v6_len,
               hcore.last4, hcore.last6, hcore.limit4, hcore.icmp_count, hsz, hcore.payload_max,
               hcore.routes4_len, hcore.routes6_len, hcore.default4, hcore.default6, hcore.now,
               hcore.want_wake, hcore.redirect4_src,
               hcore.redirect4_dst, hcore.redirect4_tos, hcore.redirect4_set, hcore.redirect4_gw, hcore.redirect4_router,
               hcore.groups4_len, hcore.groups6_len, hcore.groups4, hcore.groups6, hcore.pmtu6,
-              hlinkMtu, hacquiring4, hcore.ident4, hcore.pmtu4, hcore.path_mtu_entries, hcore.has_pmtu4, hcore.has_pmtu6, hcore.six, hcore.address_limits])
+              hlinkMtu, hacquiring4, hcore.ident4, hcore.ident6, hcore.pmtu4, hcore.path_mtu_entries, hcore.has_pmtu4,
+              hcore.has_pmtu6, hcore.six, hcore.address_limits])
         (by ip_frame_same [hq_paths, hq_sent4, hq_reasm, hq_slots, hq_ring, hq_held, hq_acquiring4,
               hq_pmtu4, hq_linkMtu6, hq_pmtu6Slots, hq_data4, hq_aged, hq_six, hq_loopback, hq_gateway4,
-              hq_timeout4, hq_anyIp])
+              hq_timeout4, hq_anyIp, hq_sent6Frag])
         (by
           ip_frame_rest
           case owed => exact howes

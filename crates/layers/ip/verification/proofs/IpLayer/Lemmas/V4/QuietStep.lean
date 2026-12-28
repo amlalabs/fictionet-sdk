@@ -28,7 +28,6 @@ structure QuietStep
     (i : Whole.Ids4) (q0 : Whole.State) (ev : Whole.Ev) (q' : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q'
   ids : IpLayerId4.IdsStep c q0 i ev q' (IpLayerId4.hostIds s'.host)
-  silent : IpLayerFrontFitting.SilentForPath (hostOf c e4 e6 g4 g6) q0 ev := by exact trivial
   /-- It keeps no IPv6 packet put together from fragments. -/
   not_kept : ∀ now k p group position field, ev ≠ .completeReasmFrag6 now k p group position field := by nofun
   below_nil : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []

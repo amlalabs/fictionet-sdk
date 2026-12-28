@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
 import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuCompat
@@ -5,6 +6,8 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
 import IpLayer.Step.PathReport4
 import IpLayer.Step.PathReport6
 import StackProofs.Lemmas.IpLessons
+import IpLayer.Lemmas.Queue.Pop
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
 import IpLayer.Top.SetNow
 
@@ -50,23 +53,6 @@ theorem IpNativeRoutedInv.toEvolvedCleared {c : Config} {e4 : List Cidr4} {e6 : 
     paths := ⟨hinv.paths.failed, hinv.paths.learned, (fun _ h => nomatch h), (fun _ h => nomatch h),
       (fun _ _ _ _ h => by simp [redirOf] at h)⟩ }
 
-/-- `Ip.set_acquiring4` preserves `IpNativeRoutedInv` verbatim (leaving routes,
-Redirect state, and `q.paths` unchanged). -/
-theorem ipNativeRoutedInv_set_acquiring4
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (enabled : Bool) :
-    ∃ s', Ip.set_acquiring4 (ipMem R MB) s enabled = ok s' ∧
-      s' = { s with host := { s.host with acquiring4 := if enabled then .OnLink else .No } } ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' { q with acquiring4 := enabled } := by
-  refine ⟨{ s with host := { s.host with acquiring4 := if enabled then .OnLink else .No } },
-    by unfold Ip.set_acquiring4; cases enabled <;> rfl, rfl,
-    { hinv with
-      pmax := hinv.pmax.frame rfl rfl rfl
-      routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-      acquiring4 := by cases enabled <;> rfl }⟩
-
 /-- `Ip.max_sizes4` on `IpNativeRoutedInv` (identical behavior, Redirect-blind). -/
 theorem ipNativeRoutedInv_max_sizes4
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
@@ -89,13 +75,12 @@ theorem ipNativeRoutedInv_wake_native
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
     ∃ w : U64, WakePost (ipMem R MB) s q w := by
-  have hlen : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
   obtain ⟨rcfg, hreasm⟩ := hinv.reasm
   obtain ⟨_, hiff, _⟩ := reasm_wake_spec (ipMem R MB) rcfg s.reasm q.reasm hreasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (ipMem R MB) s (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩)
     (let ⟨o, read, _⟩ := front_spec (ipMem R MB) s.host.icmp q.owed hinv.owed; ⟨o, read⟩)
-  have hnil_iff : q.owed = [] ↔ s.host.icmp.len.val = 0 := by rw [← hlen]; exact List.length_eq_zero_iff.symm
+  have hnil_iff := hinv.owed.nil_iff
   refine ⟨w, {
     wake_eq := hw_ok, effect := hrun
     owed_zero := fun h none hl => hrun.owed (fun hz => h (hnil_iff.mpr hz)) none hl
@@ -469,30 +454,6 @@ theorem IpNativeRoutedInv.set_now_monotone
     limitLeNow := h.limitLeNow.trans hle, nowBelowMax := hcall_lt
     agedLe := h.agedLe.trans hle }⟩
 
-/-- Unconditional `Sending.Later` clause on `IpNativeRoutedInv`. -/
-theorem ipNativeRoutedInv_header_later_clause
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} {rq : fictionet_interface_datagrams.IpSend U32 Unit}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
-    (hLater : Host.header_for (ipMem R MB) s.host rq = ok .Later) :
-    let m := ipTakes R MB
-    ∀ (now : U64) s'', m.LayerInst.want s now rq = ok s'' →
-      ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨
-        ∃ waiting, m.LayerInst.header s'' rq = ok (.Later, waiting)) →
-      Busy m s'' now ∧ ∀ s3, m.LayerInst.prepare s'' now = ok (none, s3) →
-        ∃ w, m.LayerInst.wake s3 = ok w ∧ w.val ≠ U64.max := by
-  intro m now s'' hWant _
-  have hWantLayer : (ipLayer R MB).want s now rq = ok s'' := hWant
-  obtain ⟨hArmed, w0, hWake0, hw0Ne⟩ :=
-    header_spec_later (ipMem R MB) s rq (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) hLater hinv.owed now s'' hWantLayer
-  have hNowEq : s''.host.now = s.host.now := by
-    obtain ⟨_, rfl⟩ := IpEffect.want_only_updates_wake (ipMem R MB) hWantLayer
-    rfl
-  refine ⟨Or.inl ⟨w0, hWake0, hw0Ne⟩, fun s3 hPrep => ?_⟩
-  exact ipNative_prepare_none_wake_finite_of_armed (by rw [hNowEq]; exact hinv.nowBelowMax)
-    (by rw [hNowEq]; simpa [Machines.callTime] using hArmed) hPrep
-
 end RoutedLiftOps
 
 #print axioms IpNativeRoutedInv.routes4_empty_iff
@@ -501,10 +462,7 @@ end RoutedLiftOps
 #print axioms IpNativeRoutedInv.next_hop6_lookup
 #print axioms IpNativeRoutedInv.payload_max6_at
 #print axioms IpNativeRoutedInv.set_now_monotone
-#print axioms ipNativeRoutedInv_header_later_clause
-
 #print axioms IpNativeRoutedInv.toEvolvedCleared
-#print axioms ipNativeRoutedInv_set_acquiring4
 #print axioms ipNativeRoutedInv_max_sizes4
 #print axioms ipNativeRoutedInv_wake_native
 #print axioms ipNativeRoutedInv_path_report_v4

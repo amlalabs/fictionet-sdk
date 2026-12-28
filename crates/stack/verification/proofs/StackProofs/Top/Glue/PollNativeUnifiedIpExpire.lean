@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
-import StackProofs.Top.Glue.PollNativeRoutedLiftPrepareStages
+import StackProofs.Top.Glue.PollNativeUnifiedIpRouted
 import StackProofs.Top.Glue.PollNativeUnifiedIpTimed
 
 /-! # The end of the reassemblies past their deadline, on the unified relation
@@ -33,28 +33,9 @@ theorem ipNativeUnifiedAt_expire
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) h st' ∧
       (∀ e ∈ es, IpEvQuiet e) ∧
       (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es := by
-  have open_ : ∀ kr ∈ st.q.reasm, ¬ ∃ n z, Finished kr.2 n z := fun kr member ⟨n, z, finished⟩ => by
-    have held := (ipNativeRoutedRuns_specInv atSt.runsInit).2 kr.1 kr.2 n z member finished
-    rw [atSt.inv.heldNone] at held; simp at held
-  obtain ⟨post, events, last, ran, ended⟩ := expire_routed
-    (atSt.inv.at_ atSt.v6_entries open_ atSt.hostConfig_eq (by rw [atSt.cfgBase]) atSt.addrs4Eq
-      atSt.routes4Eq atSt.routes6Eq atSt.noStale4 atSt.clean6 (by rw [atSt.cfgBase])) now (by rw [callNow_val]; exact hClk)
-  have rest {α : Type} (read : IpEvolvedState → α) := congrArg read ended.rest
-  obtain ⟨es, final, reached, quiet, -, -, timed, -⟩ := atSt.timed_tail hClk (s3 := post) (st2 := last) (E := events) {
-    fitted := SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)
-    runs_E := atSt.runs.append ended.ids
-    between := ended.between
-    meta_eq := ⟨rest (·.gateway4), rest (·.addrs4), rest (·.tried4), rest (·.tried6), rest (·.q.six),
-      rest (·.q.paths.routes)⟩
-    same := ipNativeRoutedRuns_same ended.runs fun ev member => ⟨_, (ended.between ev member).timed⟩
-    aged_nil := fun _ => rest (·.q.aged)
-    hostConfig2 := ended.at_.host
-    inv3 := ended.native atSt.inv
-    inv6_2 := ended.at_.stored
-    redir_eq := ended.redirect
-    now_or := ended.idle.imp (fun same => congrArg (·.host.now) same.2) (·.2)
-    moves_now := ended.now_eq
-    explained := ended.accounted }
+  obtain ⟨post, _, _, ran, ended⟩ := expire_routed atSt.routedAt now (by rw [callNow_val]; exact hClk)
+  obtain ⟨es, final, reached, quiet, -, -, timed, -⟩ :=
+    atSt.timed_tail hClk (.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)) ended.readied
   exact ⟨post, es, final, ran, reached, quiet, timed⟩
 
 /-- `Ip.expire` keeps the relation, and every event it logs is quiet. -/

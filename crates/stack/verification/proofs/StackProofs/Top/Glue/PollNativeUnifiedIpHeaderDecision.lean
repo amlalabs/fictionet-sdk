@@ -94,8 +94,8 @@ theorem ipNativeUnifiedRel_header_later
     header_spec_later (ipMem R MB) s rq (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) later inv.owed now s' wanted
   have sameClock := ip_want_keeps_now wanted
   refine ⟨Or.inl ⟨wake, wakeRun, finite⟩, fun s'' quiet => ?_⟩
-  exact ipNative_prepare_none_wake_finite_of_armed (by rw [sameClock]; exact inv.nowBelowMax)
-    (by rw [sameClock]; simpa [Machines.callTime] using armed) quiet
+  exact IpLayerMoves.prepare_wake_of_armed StackDriven.ipMem_laws (.inr ⟨⟨_, rfl⟩, _, rfl⟩)
+    (by rwa [sameClock, Machines.callNow_val]) quiet
 
 #print axioms ipNativeUnifiedRel_header_decision
 #print axioms ipNativeUnifiedRel_want

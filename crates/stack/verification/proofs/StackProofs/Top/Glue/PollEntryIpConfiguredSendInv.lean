@@ -164,7 +164,7 @@ structure IpConfiguredSendInv
   reasm : ∃ cfg : HostConfig, ReasmInv (ipMem R MB) cfg s.reasm q.reasm
   owed : Owes (ipMem R MB) s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
-  icmpSizeMtu : c.mtu.val ≤ s.host.icmp.size.val
+  icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
   icmpSizeMax : s.host.icmp.size.val ≤ 65535
   owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes)
   owedOk6 : r6 = [] → ∀ f ∈ q.owed, f.nextHop.length ≠ 4 →

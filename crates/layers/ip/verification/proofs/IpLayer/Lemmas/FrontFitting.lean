@@ -21,7 +21,7 @@ that is left untaken because of the queue settles it first.
   outgrown prefix of the owed queue (`Fitted.rest`);
 * `Fitted`: what the drops leave (records, invariant, ring length, the head
   that fits);
-* `front_fitting_loop_spec`, `settle_owed_spec`;
+* `drop_unfitting_loop_spec`, `settle_owed_spec`;
 * `settled_append_ne_nil`: a queue whose settled rest is non-empty keeps a
   non-empty settled rest when more messages are owed behind it (so `prepare`
   answers after an arrival left a message owed). -/
@@ -205,7 +205,7 @@ theorem settlePre_aged
       host_only := ⟨h1, rfl⟩, limit_last := limit, ident4_eq := counters, none_dropped := fun h => absurd h (by simp),
       now_eq := fun _ => clock }⟩
 
-/-- What `Icmp.front_fitting_loop` leaves from `s` and the records `q` at time `t`: the head frames
+/-- What `Icmp.drop_unfitting_loop` leaves from `s` and the records `q` at time `t`: the head frames
 `drops`, each outgrown, are dropped, each an `outTooBig` event, leaving the records `q'` (only
 `owed` changes) and the ring `i'`. -/
 structure Settled
@@ -221,7 +221,6 @@ structure Settled
     (drops.map (Whole.Ev.outTooBig t)) q'
   inv : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with icmp := i' } } q'
   count : i'.count = s.host.icmp.count
-  len : i'.len.val + drops.length = s.host.icmp.len.val
   same : drops = [] → i' = s.host.icmp
 
 /-- When the limits are read at the clock the estimates of `q` were aged to: exactly the longest
@@ -232,28 +231,27 @@ structure FitRest (hc : HostConfig) (q q' : Whole.State) : Prop where
     decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true →
       f.bytes.length ≤ min (q'.cfg6 hc).mtu6 (q'.paths.sendLimit (q'.cfg6 hc) (Whole.key6 f.bytes))
 
-/-- What `Icmp.front_fitting_loop` answers: the head `o` and the ring `i'` left after the
+/-- What `Icmp.drop_unfitting_loop` answers: whether it dropped anything and the ring left after the
 drops `drops`, `Settled`, and `FitRest` when the limits are read exactly (`exact`). -/
 structure FrontFittingLoopPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (active : Slice Pmtu6)
     (nowArg expiryArg : U64) (exact : Prop) where
-  head : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
   ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
   state : Whole.State
   drops : List StackBoundary.Frame
-  run : icmp.Icmp.front_fitting_loop mem s.host.icmp active s.host.payload_max.2 nowArg expiryArg =
-    ok (head, ring.queue, ring.bytes, ring.count, ring.size, ring.start, ring.len)
+  run : icmp.Icmp.drop_unfitting_loop mem s.host.icmp active s.host.payload_max.2 nowArg expiryArg false =
+    ok (!drops.isEmpty, ring.queue, ring.bytes, ring.count, ring.size, ring.start, ring.len)
   settled : Settled mem c e4 e6 g4 g6 s q t ring state drops
   fitted : exact → FitRest (hostOf c e4 e6 g4 g6) q state
 
-/-- `Icmp.front_fitting_loop` from `s` and the records `q`, reading each IPv6 path's limit
+/-- `Icmp.drop_unfitting_loop` from `s` and the records `q`, reading each IPv6 path's limit
 (`path_payload6`) at least as large as the path's RFC limit in `q` (`reads`): every frame it drops
 is outgrown (`outTooBig` at `t`). When the limits read are exactly the RFC ones (`exactly`), it
 drops exactly the longest outgrown prefix, and the head left fits. -/
-theorem front_fitting_loop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+theorem drop_unfitting_loop_spec
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (active : Slice Pmtu6) (nowArg expiryArg : U64) (exact : Prop)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
@@ -266,8 +264,8 @@ theorem front_fitting_loop_spec
         r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
           (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩))) :
     Nonempty (FrontFittingLoopPost mem c e4 e6 g4 g6 t s q active nowArg expiryArg exact) := by
-  obtain ⟨head, ring, gone, left, fitted⟩ := front_fitting_loop_drops (mem := mem) (paths := active) (now := nowArg)
-    (expiry := expiryArg) (link := s.host.payload_max.2) (by have := hinv.pmax.payload6; omega) q.owed hinv.owed
+  obtain ⟨ring, gone, left, fitted⟩ := drop_unfitting_loop_drops (mem := mem) (paths := active) (now := nowArg)
+    (expiry := expiryArg) (link := s.host.payload_max.2) laws (by have := hinv.pmax.payload6; omega) false hinv.owed
   have parts := fitted.parts
   have within : ∀ f ∈ q.owed, f.bytes.length ≤ 65535 :=
     fun f member => (hinv.owedOk f member).1.trans hinv.cfgOk.mtu_le
@@ -282,7 +280,7 @@ theorem front_fitting_loop_spec
     exact ⟨⟨whole, version⟩, (min_lt_iff.mp (most.trans_lt over)).resolve_left (by omega)⟩
   let state : Whole.State := { q with owed := left }
   exact ⟨{
-    head, ring, state, drops := gone, run := fitted.run
+    ring, state, drops := gone, run := fitted.run
     settled :=
       { owedEq := parts, dropsOutgrown := long, stateEq := rfl
         runs := by
@@ -299,11 +297,6 @@ theorem front_fitting_loop_spec
             case owed => exact fitted.owes
             case owedOk => exact fun f member => hinv.owedOk f (by rw [parts]; exact List.mem_append_right _ member))
         count := fitted.count
-        len := by
-          have before := hinv.owed.frames_len
-          have after := fitted.owes.frames_len
-          rw [parts, List.length_append] at before
-          omega
         same := fitted.same }
     fitted := fun here => by
       have stays : ∀ f rest, left = f :: rest → outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths f = false := by
@@ -324,36 +317,33 @@ theorem front_fitting_loop_spec
       | cons f rest => rw [List.dropWhile_cons_of_neg (by simp [stays f rest rfl])] }⟩
 
 /-- The owed queue, settled against the path limits read at `max now h.now` (`Host.settle_owed`),
-still holds a message: `Icmp.front_fitting` leaves a non-empty ring. -/
+still holds a message: `Icmp.drop_unfitting` leaves a non-empty ring. -/
 def LeftOwed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) : Prop :=
-  ∃ (entries active : Slice Pmtu6) (o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)))
+  ∃ (entries active : Slice Pmtu6) (dropped : Bool)
     (i : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
     mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref h.pmtu6 = ok entries ∧
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Pmtu6) entries
       { «end» := IpLayerPmtu.owedCount h } = ok active ∧
-    icmp.Icmp.front_fitting mem h.icmp active h.payload_max.2
-      (core.cmp.impls.OrdU64.max now h.now, h.config.path_mtu_expiry_ms.2) = ok (o, i) ∧
+    icmp.Icmp.drop_unfitting mem h.icmp active h.payload_max.2
+      (core.cmp.impls.OrdU64.max now h.now, h.config.path_mtu_expiry_ms.2) = ok (dropped, i) ∧
     0 < i.len.val
 
-/-- `LeftOwed` reads the clock only through `max now h.now`: a host with another wake time and a
-clock that gives the same maximum leaves the same. -/
-theorem leftOwed_clock (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (w T now : U64)
-    (same : max now.val T.val = max now.val h.now.val)
-    (left : LeftOwed mem h now) : LeftOwed mem { h with want_wake := w, now := T } now := by
-  obtain ⟨entries, active, o, i, h1, h2, h3, h4⟩ := left
-  have hmax : core.cmp.impls.OrdU64.max now T = core.cmp.impls.OrdU64.max now h.now := by
-    apply UScalar.eq_of_val_eq
-    simp only [core.cmp.impls.OrdU64.max_val]
-    exact same
-  refine ⟨entries, active, o, i, h1, h2, ?_, h4⟩
-  show icmp.Icmp.front_fitting mem h.icmp active h.payload_max.2
-    (core.cmp.impls.OrdU64.max now T, h.config.path_mtu_expiry_ms.2) = ok (o, i)
-  rw [hmax]; exact h3
+/-- `LeftOwed` reads the clock only through `max now h.now`, and neither the wake nor the next hops the host remembers. -/
+theorem LeftOwed.same {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+    (same : h' = { h with
+      want_wake := h'.want_wake, now := h'.now, last4 := h'.last4, last4_until := h'.last4_until
+      last6 := h'.last6, last6_until := h'.last6_until })
+    (clock : max now.val h'.now.val = max now.val h.now.val) : LeftOwed mem h' now ↔ LeftOwed mem h now := by
+  have clock : core.cmp.impls.OrdU64.max now h'.now = core.cmp.impls.OrdU64.max now h.now :=
+    UScalar.eq_of_val_eq (by simpa only [core.cmp.impls.OrdU64.max_val] using clock)
+  unfold LeftOwed
+  rw [clock, same]
+  rfl
 
 /-- What `Host.settle_owed` leaves: the host with the ring `ring` and the clock `clock`, the ring
-being what `Icmp.front_fitting` leaves of the host's (`ring_eq`), `Settled` for the drops `drops`
+being what `Icmp.drop_unfitting` leaves of the host's (`ring_eq`), `Settled` for the drops `drops`
 at `t`, `FitRest` when the limits are read at the clock the estimates were aged to (`exact`), the
 clock ticked exactly when something was dropped, and the invariant kept. -/
 structure SettleOwedPost
@@ -366,12 +356,12 @@ structure SettleOwedPost
   drops : List StackBoundary.Frame
   run : Host.settle_owed mem s.host now = ok { s.host with icmp := ring, now := clock }
   ring_eq : ∃ (entries active : Slice Pmtu6)
-      (o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))),
+      (dropped : Bool),
     mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref s.host.pmtu6 = ok entries ∧
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Pmtu6) entries
       { «end» := IpLayerPmtu.owedCount s.host } = ok active ∧
-    icmp.Icmp.front_fitting mem s.host.icmp active s.host.payload_max.2
-      (core.cmp.impls.OrdU64.max now s.host.now, s.host.config.path_mtu_expiry_ms.2) = ok (o, ring)
+    icmp.Icmp.drop_unfitting mem s.host.icmp active s.host.payload_max.2
+      (core.cmp.impls.OrdU64.max now s.host.now, s.host.config.path_mtu_expiry_ms.2) = ok (dropped, ring)
   settled : Settled mem c e4 e6 g4 g6 s q t ring state drops
   fitted : exact → FitRest (hostOf c e4 e6 g4 g6) q state
   none_dropped : drops = [] → clock = s.host.now
@@ -388,6 +378,24 @@ theorem SettleOwedPost.leftOwed
   obtain ⟨entries, active, o, h1, h2, h3⟩ := P.ring_eq
   exact ⟨entries, active, o, P.ring, h1, h2, h3, pos⟩
 
+/-- The drops are what an arrival at `t` logs ahead of its own event. -/
+theorem SettleOwedPost.settlePre
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {now : U64} {t : Nat} {exact : Prop}
+    (P : SettleOwedPost mem c e4 e6 g4 g6 s q now t exact) (at_ : t = max (min now.val (U64.max - 1)) s.host.now.val) :
+    SettlePre mem c e4 e6 g4 g6 t s { s with host := { s.host with icmp := P.ring, now := P.clock } } q P.state
+      (P.drops.map (Whole.Ev.outTooBig t)) :=
+  ⟨P.drops, [],
+    { pre_eq := (List.append_nil _).symm, ag_io := fun _ h => (by cases h), ag_silent := fun _ h => (by cases h)
+      runs := P.settled.runs
+      state_eq := owedAged_of_owed P.settled.stateEq, inv := P.inv, host_only := ⟨_, rfl⟩, limit_last := rfl
+      ident4_eq := rfl
+      none_dropped := fun none_ => by
+        have none_ := List.map_eq_nil_iff.mp none_
+        rw [P.settled.same none_, P.none_dropped none_]
+      now_eq := fun some_ => (P.now_eq fun none_ => some_ (by rw [none_]; rfl)).trans at_.symm }⟩
+
 /-- When the owed queue settles to a message (`LeftOwed`), `Host.settle_owed` leaves it. -/
 theorem SettleOwedPost.ring_pos
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -395,7 +403,7 @@ theorem SettleOwedPost.ring_pos
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {now : U64} {t : Nat} {exact : Prop}
     (P : SettleOwedPost mem c e4 e6 g4 g6 s q now t exact) (left : LeftOwed mem s.host now) :
     0 < P.ring.len.val := by
-  obtain ⟨entries, active, o, i, h1, h2, h3, h4⟩ := left
+  obtain ⟨entries, active, dropped, i, h1, h2, h3, h4⟩ := left
   obtain ⟨entries', active', o', g1, g2, g3⟩ := P.ring_eq
   rw [h1, Result.ok.injEq] at g1; subst g1
   rw [h2, Result.ok.injEq] at g2; subst g2
@@ -405,15 +413,15 @@ theorem SettleOwedPost.ring_pos
 /-- `Host.settle_owed` with its table and its ring read: the clock goes on when a message went. -/
 theorem settle_owed_reads {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {entries active : Slice Pmtu6}
-    {head : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
+    {dropped : Bool}
     {next : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (table : mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref host.pmtu6 = ok entries)
     (cut : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Pmtu6) entries
       { «end» := IpLayerPmtu.owedCount host } = ok active)
-    (front : icmp.Icmp.front_fitting mem host.icmp active host.payload_max.2
-      (core.cmp.impls.OrdU64.max now host.now, host.config.path_mtu_expiry_ms.2) = ok (head, next)) :
+    (front : icmp.Icmp.drop_unfitting mem host.icmp active host.payload_max.2
+      (core.cmp.impls.OrdU64.max now host.now, host.config.path_mtu_expiry_ms.2) = ok (dropped, next)) :
     Host.settle_owed mem host now =
-      if next.len != host.icmp.len then (do
+      if dropped then (do
         let (_, host) ← Host.tick mem { host with icmp := next } now
         ok host)
       else ok { host with icmp := next } := by
@@ -432,7 +440,7 @@ theorem settle_owed_reads {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 /-- `Host.settle_owed` at `now` from `s` and the records `q`, given the limits it reads are at
 least the RFC ones (`reads`), and exactly them when `exact` holds. -/
 private theorem settle_owed_core
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (exact : Prop)
@@ -456,49 +464,35 @@ private theorem settle_owed_core
   let nowArg := core.cmp.impls.OrdU64.max now s.host.now
   let expiryArg := s.host.config.path_mtu_expiry_ms.2
   obtain ⟨reads, exactly⟩ := limits entries view active read
-  obtain ⟨hloopPost⟩ := front_fitting_loop_spec mem c e4 e6 g4 g6 t active nowArg expiryArg exact
+  obtain ⟨hloopPost⟩ := drop_unfitting_loop_spec mem laws c e4 e6 g4 g6 t active nowArg expiryArg exact
     s q hinv reads exactly
-  let o := hloopPost.head
   let i' := hloopPost.ring
   let q' := hloopPost.state
   let drops := hloopPost.drops
   have hloop := hloopPost.run
   have hft := hloopPost.settled
-  have hff : icmp.Icmp.front_fitting mem s.host.icmp active s.host.payload_max.2 (nowArg, expiryArg) = ok (o, i') := by
-    unfold icmp.Icmp.front_fitting
+  have hff : icmp.Icmp.drop_unfitting mem s.host.icmp active s.host.payload_max.2 (nowArg, expiryArg) =
+      ok (!drops.isEmpty, i') := by
+    unfold icmp.Icmp.drop_unfitting
     simp only [Std.uncurry_apply_pair]
     rw [hloop, bind_ok]; rfl
-  have hring : ∃ (entries active : Slice Pmtu6)
-      (o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))),
-      mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref s.host.pmtu6 = ok entries ∧
-      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Pmtu6) entries
-        { «end» := IpLayerPmtu.owedCount s.host } = ok active ∧
-      icmp.Icmp.front_fitting mem s.host.icmp active s.host.payload_max.2
-        (core.cmp.impls.OrdU64.max now s.host.now, s.host.config.path_mtu_expiry_ms.2) = ok (o, i') :=
-    ⟨entries, active, o, view.read, read, hff⟩
   have hbody := settle_owed_reads view.read read hff
   by_cases hd : drops = []
-  · have hsame : i'.len = s.host.icmp.len := congrArg icmp.Icmp.len (hft.same hd)
-    refine ⟨{
+  · refine ⟨{
       ring := i', clock := s.host.now, state := q', drops := drops
-      run := ?_, ring_eq := hring, settled := hft, fitted := hloopPost.fitted,
+      run := ?_, ring_eq := ⟨entries, active, _, view.read, read, hff⟩, settled := hft, fitted := hloopPost.fitted,
       none_dropped := fun _ => rfl, now_eq := fun h => absurd hd h
       inv := ?_ }⟩
-    · rw [hbody, hsame]; simp
+    · rw [hbody, hd]; rfl
     · exact hft.inv
-  · have hne : (i'.len != s.host.icmp.len) = true := by
-      have len := hft.len
-      change i'.len.val + drops.length = s.host.icmp.len.val at len
-      have hl : drops.length ≠ 0 := fun h => hd (List.eq_nil_of_length_eq_zero h)
-      simp only [bne_iff_ne, ne_eq]
-      intro he; rw [he] at len; omega
+  · have hne : (!drops.isEmpty) = true := by simpa using hd
     obtain ⟨eff, h1, htickPost⟩ := host_tick_val mem { s.host with icmp := i' } now
     have htick := htickPost.run; have heff := htickPost.eff_val; have hh1 := htickPost.host_eq
     subst hh1
     have heff' : eff.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [heff]; exact Nat.max_comm _ _
     refine ⟨{
       ring := i', clock := eff, state := q', drops := drops
-      run := ?_, ring_eq := hring, settled := hft, fitted := hloopPost.fitted,
+      run := ?_, ring_eq := ⟨entries, active, _, view.read, read, hff⟩, settled := hft, fitted := hloopPost.fitted,
       none_dropped := fun h => absurd h hd, now_eq := fun _ => heff'
       inv := ?_ }⟩
     · rw [hbody, hne]
@@ -514,13 +508,13 @@ outgrown prefix of the queue is dropped (`outTooBig` at `t`), the head left fits
 host is left with the ring and its clock ticked to `max (callNow now) s.host.now` exactly when
 something was dropped, and the invariant is kept. -/
 theorem settle_owed_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (aged : s.host.has_pmtu6 = true → q.aged = max now.val s.host.now.val) :
     Nonempty (SettleOwedPost mem c e4 e6 g4 g6 s q now t True) := by
-  refine settle_owed_core mem c e4 e6 g4 g6 s q now t hinv True ?_
+  refine settle_owed_core mem laws c e4 e6 g4 g6 s q now t hinv True ?_
   intro entries view active read
   have least : 68 ≤ c.mtu.val := (by decide : 68 ≤ 576).trans (hostOf_mtu4_ge_576 hinv.cfgOk).1
   have aged' : s.host.has_pmtu6 = true → q.aged = (core.cmp.impls.OrdU64.max now s.host.now).val := by
@@ -536,12 +530,12 @@ theorem settle_owed_spec
 is outgrown in `q` (`outTooBig` at `t`); the host is left with the ring and its clock ticked to
 `max (callNow now) s.host.now` exactly when something was dropped, and the invariant is kept. -/
 theorem settle_owed_drops_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     Nonempty (SettleOwedPost mem c e4 e6 g4 g6 s q now t False) := by
-  refine settle_owed_core mem c e4 e6 g4 g6 s q now t hinv False ?_
+  refine settle_owed_core mem laws c e4 e6 g4 g6 s q now t hinv False ?_
   intro entries view active read
   refine ⟨fun d src tos => ?_, fun h => h.elim⟩
   exact owed_limit_after mem c e4 e6 g4 g6 s q hinv.pmtu hinv.pmax

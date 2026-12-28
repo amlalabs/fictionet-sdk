@@ -222,7 +222,7 @@ private theorem delivered_beside {d : U32} {cast : fictionet_interface_packets.L
         protocol_icmp := protocol
         accepted := icmpAccepted
         error := ⟨.error pr (error4 (wire unit.val) spec quote), ⟨icmpAccepted, up, quote, quoteIs, quoted, spec, specific specificOne, rfl⟩, ⟨pr, _, rfl, reads⟩,
-          fun t st => answer4_of_error_kind (ownSources c) (withTaken4 e4 d) e6 g4 g6 t st (wire unit.val) (castOf cast)
+          fun t st _ _ => answer4_of_error_kind (ownSources c) (withTaken4 e4 d) e6 g4 g6 t st (wire unit.val) (castOf cast)
             meant meaning meantPayload chosen chosenIs chosenOwn chosenTo eight kind⟩ }
 
 /-- Native `held` on a completed datagram, for the host that judges it now. -/

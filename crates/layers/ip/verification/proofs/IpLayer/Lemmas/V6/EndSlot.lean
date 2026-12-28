@@ -48,8 +48,6 @@ structure EndSlot6Post
   data_max : r1.data_max = s.reasm.data_max
   holding : r1.holding = s.reasm.holding
   core : HostSameCore { s.host with now := eff } h1
-  /-- At most one more ICMP message is queued. -/
-  icmp_len_le : h1.icmp.len.val ≤ s.host.icmp.len.val + 1
   owe_size : (∀ f, owe = some f → f.bytes.length ≤ 1280)
   /-- The slot is freed and every other slot kept. -/
   slots_freed : (∀ ss1, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ss1 →
@@ -154,7 +152,8 @@ theorem EndedSlot6.routed_inv {tableCfg : HostConfig}
         reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)),
         errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } := by
   have at_ := (hinv.withNow heff_ge heff_lt).owing (o := hostOwed h1) ended.last ended.owes ended.core.icmp_count
-    ended.size (congrArg _ ended.core.ident4) ended.limit (by show h1.limit4.tokens.val ≤ 10; rw [ended.core.limit4]; exact hinv.limit4) (fun f same => by
+    ended.size (congrArg _ ended.core.ident4) ended.limit (by show h1.limit4.tokens.val ≤ 10; rw [ended.core.limit4]; exact hinv.limit4)
+    (by rw [show (hostOwed h1).2.2.2.2 = s.host.ident6 from ended.core.ident6]; exact hinv.counts6) (fun f same => by
       obtain ⟨_, fits, _, goes⟩ := ended.sent f (by simpa using same)
       exact ⟨fits, goes.tos, goes.header4⟩)
   rw [← ended.kept] at at_
@@ -244,12 +243,6 @@ theorem end_slot6_spec
       data_max := ended.data_max
       holding := ended.holding
       core := ended.core
-      icmp_len_le := by
-        have queued := ended.owes.frames_len
-        have before := hinv.owed.frames_len
-        have one : owe.toList.length ≤ 1 := by cases owe <;> simp
-        rw [List.length_append] at queued
-        omega
       owe_size := fun f same => (ended.sent f same).1
       slots_freed := ended.slots_freed }⟩
 

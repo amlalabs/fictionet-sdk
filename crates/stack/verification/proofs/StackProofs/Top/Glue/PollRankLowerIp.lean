@@ -1,5 +1,6 @@
 import IpLayer.Top.Join.Retries
 import IpLayer.Top.Rfc.NoticeDone
+import IpLayer.Top.Routed.Work
 import LinkLayer.Top.FramesLeft
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Effect.Tx.PrepareIp
@@ -7,7 +8,6 @@ import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Top.Glue.PollLowerRun
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkSend
 import StackProofs.Top.Glue.PollPublicRun
-import StackProofs.Top.Glue.PollRankIpBurst
 
 /-! # What Link and IP have left to send, and what a lower step prepares
 
@@ -28,6 +28,11 @@ noncomputable abbrev ipLeft {R MB : Usize} (s : Stack R MB) : Nat := IpLayerExpi
 
 /-- What Link and IP have left to send at the clock of the stack. -/
 noncomputable def lowerDrainRank {R MB : Usize} (s : Stack R MB) : Nat := ipLeft s + framesLeft s.last_now s.link
+
+/-- IP and the rules agree, and IP's clock is not ahead of a call at `now`. -/
+def IpReached {R MB : Usize} (ip : StackDriven.IpState R MB) (now : U64) : Prop :=
+  (∃ c₀ hosted st, IpLayerTop.RoutedAt (StackEffect.Tx.ipMem R MB) c₀ hosted ip st) ∧
+    ip.host.now.val ≤ (Machines.callNow now).val
 
 /-- No call of a lower step gives Link more frames to send. -/
 theorem link_frames (n : Nat) : LinkDrains fun now link => LinkCalled .DEFAULT False link ∧ framesLeft now link ≤ n where
@@ -66,7 +71,7 @@ inductive LowerPrepared {R MB : Usize} (s mid : Stack R MB) : tx.LowerStep → P
   | link {plan : tx.LinkPlan} {asked : ArrayLink} {header : layer.Header fictionet_interface_frames.Device}
       (clock : mid.last_now = s.last_now)
       (kept : ∀ {Kept : U64 → ArrayLink → Prop}, LinkDrains Kept → Kept s.last_now s.link → Kept s.last_now asked)
-      (ip : ipLeft mid ≤ ipLeft s)
+      (ip : IpReached s.ip s.last_now → ipLeft mid ≤ ipLeft s)
       (prepared : linkLayer.prepare asked s.last_now = ok (some header, mid.link))
       (len : plan.len = header.len) (fits : plan.len ≤ plan.frame_len) :
       LowerPrepared s mid (.Link plan)
@@ -179,9 +184,9 @@ theorem prepare_lower_ip_spec {R MB : Usize}
               exact ⟨rfl, rfl, ip_deferred_for_burst_eq hdef⟩
           cases Library.ok_inj h
           obtain ⟨_, rfl, hplen, hpbounds⟩ := hs2Some plan rfl
-          have hipLe1 := ip_prepare_burst_le hipPrep
           refine .link (hs3Frame.1.trans (hs2N.trans (hs1N.trans hAskNow))) (fun K ready => hs1L ▸ hAskKept K ready)
-            (by unfold ipLeft; rw [hs3Frame.2.2, hs2I, hs1I, hAskIp]; exact hipLe1)
+            (fun ⟨⟨_, _, _, at_⟩, clock⟩ => by
+              unfold ipLeft; rw [hs3Frame.2.2, hs2I, hs1I, hAskIp]; exact at_.prepare_burst clock hipPrep)
             (by rw [hs3Frame.2.1]; simpa only [hs1N, hAskNow] using hlinkPrep)
             hplen hpbounds
       | Never why =>
@@ -197,9 +202,9 @@ theorem prepare_lower_ip_spec {R MB : Usize}
         | some plan =>
           cases Library.ok_inj h
           obtain ⟨_, rfl, hplen, hpbounds⟩ := hs2Some plan rfl
-          have hipLt := ip_unsent_after_prepare_burst_lt hipPrep hunsent
           refine .link (asked := s1.link) (hs2N.trans hs1N) (fun K ready => by rw [hs1L]; exact K.header ready hhdr)
-            (by unfold ipLeft; rw [hs2I, hs1I]; exact le_of_lt hipLt)
+            (fun ⟨⟨_, _, _, at_⟩, clock⟩ => by
+              unfold ipLeft; rw [hs2I, hs1I]; exact (at_.unsent_burst clock hipPrep hunsent).le)
             (by simpa only [hs1N] using hlinkPrep)
             hplen hpbounds
 
@@ -227,7 +232,7 @@ theorem prepare_lower_spec {R MB : Usize}
         | link hN kept hIp hPrep hLen hBnd =>
           rw [hs1N] at kept hPrep
           exact .link (hN.trans hs1N) (fun K ready => kept K (K.prepare ready hs1Prep))
-            (by unfold ipLeft at hIp ⊢; rwa [hs1I] at hIp) hPrep hLen hBnd
+            (by unfold ipLeft at hIp ⊢; rwa [hs1I, hs1N] at hIp) hPrep hLen hBnd
         | ip hN hPrep hTot hBnd =>
           exact .ip (hN.trans hs1N) (by rw [hs1I, hs1N] at hPrep; exact hPrep) hTot hBnd
       | false =>
@@ -237,7 +242,7 @@ theorem prepare_lower_spec {R MB : Usize}
     | some plan =>
       cases Library.ok_inj h
       obtain ⟨_, rfl, hplen, hpbounds⟩ := hs1Some plan rfl
-      exact .link hs1N (fun _ ready => ready) (by unfold ipLeft; rw [hs1I]) hs1Prep hplen hpbounds
+      exact .link hs1N (fun _ ready => ready) (fun _ => by unfold ipLeft; rw [hs1I]) hs1Prep hplen hpbounds
   | false =>
     rw [ite_eq_right Bool.false_ne_true] at h
     obtain ⟨link', hAdv, h⟩ := Library.bind_ok_inv h

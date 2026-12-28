@@ -20,7 +20,7 @@ namespace FictionetSpec.Ip.Host.Whole
 open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ipv4Arrival
   Ipv6Arrival Icmp4ErrorResponse Icmp6ReportFor Icmp6RejectionReport Icmp4AllowedAction
   Icmp6AllowedAction Icmp4Cause Icmp6Cause Ipv4Encodes Ipv6Encodes Ipv6Error ipv4Meaning
-  icmp4Meaning Ipv4IdentificationUniqueEach Ipv6IdentificationUnique Ipv6Split
+  icmp4Meaning Ipv4IdentificationUniqueEach Ipv6IdentificationCounted Ipv6Split
   Ipv6Fragmentation Ipv6Parts natBytes)
 
 /-- The facts of a `send4` step (RFC 791 3.2, RFC 1122 3.3, RFC 6864), by name. -/
@@ -145,7 +145,7 @@ structure StepSend6Facts (cfg : HostConfig) (q : State) (now : Nat) (req : Send)
                        HandsLink6 (q.cfg6 cfg) q.paths now p.2 paths) ∧
                      sent6Frag' = q.sent6Frag ++
                        [(now, addr6 req.source, addr6 req.destination, ident, f0.bytes)] ∧
-                     Ipv6IdentificationUnique cfg.mdl sent6Frag'))
+                     Ipv6IdentificationCounted cfg.mdl sent6Frag'))
   state_eq :
     let added := frames.map (fun f => (source6 f.bytes, destination6 f.bytes))
     q' = { q with paths := paths, sent6 := q.sent6 ++ added, sent6Frag := sent6Frag' }

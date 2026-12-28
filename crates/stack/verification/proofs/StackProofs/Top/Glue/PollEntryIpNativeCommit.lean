@@ -150,7 +150,7 @@ theorem IpNativeEvolvedInv.commit
     reasm := by rw [aux.stable.reasm]; exact inv.reasm
     owed := owed
     icmpCountHalf := post.bounds.icmpCountHalf
-    icmpSizeMtu := by rw [aux.icmpSizeEq]; exact inv.icmpSizeMtu
+    icmpSizeData := by rw [aux.icmpSizeEq, aux.stable.reasm]; exact inv.icmpSizeData
     icmpSizeMax := by rw [aux.icmpSizeEq]; exact inv.icmpSizeMax
     owedWire := fun f inside => by
       obtain ⟨old, was, kept⟩ := List.mem_filterMap.mp inside
@@ -163,6 +163,7 @@ theorem IpNativeEvolvedInv.commit
     nowBelowMax := by rw [now]; exact inv.nowBelowMax
     paths := by rw [redirect, post.redirectRouter]; exact inv.paths.configured rfl
     ident4Key := by rw [aux.ident4Eq]; exact inv.ident4Key
+    counts6 := by rw [aux.ident6Eq]; exact inv.counts6
     routes4Len := post.bounds.routes4Len
     routes4Take := rfl
     routes6Len := post.bounds.routes6Len

@@ -484,5 +484,4 @@ theorem stack_configure_post_commit_native
 end PostCommitFields
 
 #print axioms stack_configure_post_commit_native
-
 end StackGlue.Poll

@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollEgressIpOwesFirst
 import StackProofs.Top.Glue.PollIpWantReadback
 import StackProofs.Top.Glue.PollNativeOwedHeadCallbacks
@@ -54,11 +55,9 @@ theorem IpOwesFirst.front {head : layer.Header (fictionet_interface_packets.Fram
   exact ⟨f, left', f_, at_.bytes, at_.requestBytes, at_.nextHop⟩
 
 /-- IP with an empty ring owes nothing. -/
-theorem IpOwesFirst.empty (first : IpOwesFirst rest before) (none_ : before.host.icmp.len.val = 0) : rest = [] := by
-  obtain ⟨_, owes, -⟩ := first.owes
-  have := owes.frames_len
-  rw [none_, List.length_append] at this
-  exact List.length_eq_zero_iff.mp (by omega)
+theorem IpOwesFirst.empty (first : IpOwesFirst rest before) (none_ : before.host.icmp.len.val = 0) : rest = [] :=
+  have ⟨_, owes, _⟩ := first.owes
+  (List.append_eq_nil_iff.mp (owes.nil_iff.mpr none_)).1
 
 /-- IP that offers nothing owes nothing. -/
 theorem IpOwesFirst.nothing (first : IpOwesFirst rest before)

@@ -1,6 +1,9 @@
+import IpLayer.Lemmas.Queue.Pop
+import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollEntryIpConfiguredInv
 
-/-! The first calls after a configuration, on `IpConfiguredInv`: the next hops with static routes, `pull`, `wake` and `emit`. -/
+/-! The ordinary IP operations on `IpConfiguredControlAt`: next-hop lookups with static routes, `pull` and
+`wake`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -11,8 +14,6 @@ open Machines Machines.Calls
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-variable {R MB : Usize}
 
 section OrdinaryOperations
 
@@ -83,15 +84,13 @@ IPv4/IPv6 reassemblies. -/
 theorem wake_step
     (live : IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 ip g₂ h₂ q) :
     ∃ w : U64, WakePost (StackEffect.Tx.ipMem R MB) ip q w := by
-  have hlen : q.owed.length = ip.host.icmp.len.val := live.inv.owed.frames_len
   obtain ⟨rCfg, hReasm⟩ := live.inv.reasm
   obtain ⟨_, hiff, _⟩ := reasm_wake_spec (StackEffect.Tx.ipMem R MB) rCfg ip.reasm q.reasm hReasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (StackEffect.Tx.ipMem R MB) ip (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩)
     (let ⟨o, read, _⟩ := front_spec (StackEffect.Tx.ipMem R MB) ip.host.icmp q.owed live.inv.owed; ⟨o, read⟩)
-  have hnil_iff : q.owed = [] ↔ ip.host.icmp.len.val = 0 := by
-    rw [← hlen]; exact List.length_eq_zero_iff.symm
+  have hnil_iff := live.inv.owed.nil_iff
   refine ⟨w, {
     wake_eq := hw_ok, effect := hrun
     owed_zero := fun h none hl => hrun.owed (fun hz => h (hnil_iff.mpr hz)) none hl

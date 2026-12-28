@@ -54,8 +54,8 @@ theorem quietError6_refuses_silence (now : Nat) :
   · exact address ⟨here.bv, (by decide : host.own6 (natBytes 16 here.val) = true)⟩
 
 /-- With four messages owed and four places for them, the host may be silent. -/
-theorem quietError6_full_ring (now : Nat) (f : StackBoundary.Frame) :
+theorem quietError6_full_ring (now : Nat) {f : StackBoundary.Frame} (whole : endsMessage f = true) :
     QuietError6 host [] [] { idle with owed := [f, f, f, f] } now datagram false :=
-  .inr (.inr (.inl (Nat.le_refl 4)))
+  .inr (.inr (.inl (by simp [State.messages, whole, idle, initialWholeState])))
 
 end StackGlue.Poll

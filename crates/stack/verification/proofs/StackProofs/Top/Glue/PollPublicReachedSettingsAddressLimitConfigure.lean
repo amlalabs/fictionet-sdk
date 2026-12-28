@@ -221,7 +221,7 @@ theorem iface_new_table_limits {D : Type} {driver : device.Device D} {address so
         change tableLimits ip.host = _
         obtain ⟨limits, _, layout, asked, _, laid, _, addressesEq, routesEq, _⟩ := StackDifftest.configuredIpLayout_of_ip_layer made
         unfold StackDifftest.configuredIpLimits at asked
-        pop asked; pop asked
+        pop asked
         unfold memory.Limits.new at asked
         cases Library.ok_inj asked
         have sized := IpLayerTop.layout_of laid

@@ -20,20 +20,18 @@ def echoReplySource6 (request : fictionet_proto_ip.ipv6.Packet) (selected : Opti
   if request.source = 0#u128 ∨ request.source = 1#u128 then none
   else if multicast6 (natBytes 16 request.destination.val) then selected else some request.destination
 
-/-- The reply carries the request's data, and may take what the path to the requester takes (`limit`), less the
-eight octets of the ICMPv6 header. -/
+/-- The reply carries the request's data. -/
 theorem echo_reply6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
     (request : fictionet_proto_ip.icmp.Echo) (p : Slice U8) {selected : Option U128}
     (select : Host.source_for6 mem host header.source = ok selected) :
     (echoReplySource6 header selected = none → v6.echo mem host header offset request p = ok host) ∧
-    ∀ {own : U128} {limit : U32}, echoReplySource6 header selected = some own →
-      Host.payload_max6 mem host header.source = ok limit →
+    ∀ {own : U128}, echoReplySource6 header selected = some own →
       offset.val + 8 ≤ header.end.val → header.end.val ≤ p.length →
-      ∃ (data : Slice U8) (room : Usize), data.val = p.val.slice (offset.val + 8) header.end.val ∧
-        data.length + 8 + offset.val = header.end.val ∧ room.val = limit.val - 8 ∧
+      ∃ data : Slice U8, data.val = p.val.slice (offset.val + 8) header.end.val ∧
+        data.length + 8 + offset.val = header.end.val ∧
         ∀ after, v6.send mem host (header.source, own) (.V6EchoReply request)
-            (Array.make 3#usize [data, Array.to_slice (Std.Array.empty U8), Array.to_slice (Std.Array.empty U8)]) room =
+            (Array.make 3#usize [data, Array.to_slice (Std.Array.empty U8), Array.to_slice (Std.Array.empty U8)]) =
               ok after →
           v6.echo mem host header offset request p = ok after := by
   unfold echoReplySource6
@@ -47,12 +45,12 @@ theorem echo_reply6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   | true =>
     rw [ite_eq_left rfl]
     exact ⟨fun none_ => IpLayerV6.v6_echo_silent mem host header offset request p (.inr ⟨group, none_ ▸ select⟩),
-      fun from_ limited inside fits =>
-        IpLayerV6.v6_echo_sends mem host header offset request p inside fits source (.inl ⟨group, from_ ▸ select⟩) limited⟩
+      fun from_ inside fits =>
+        IpLayerV6.v6_echo_sends mem host header offset request p inside fits source (.inl ⟨group, from_ ▸ select⟩)⟩
   | false =>
     rw [ite_eq_right Bool.false_ne_true]
-    exact ⟨fun none_ => (nomatch none_), fun from_ limited inside fits =>
+    exact ⟨fun none_ => (nomatch none_), fun from_ inside fits =>
       IpLayerV6.v6_echo_sends mem host header offset request p inside fits source
-        (.inr ⟨group, (Option.some.inj from_).symm⟩) limited⟩
+        (.inr ⟨group, (Option.some.inj from_).symm⟩)⟩
 
 end IpLayerTop

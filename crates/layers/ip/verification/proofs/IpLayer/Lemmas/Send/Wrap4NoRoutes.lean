@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.Send.Ipv6BuiltOfWrite
@@ -174,6 +175,7 @@ structure Wrapped4
   link_mtu6 : host_new.link_mtu6 = s.host.link_mtu6
   pmtu4 : host_new.pmtu4 = s.host.pmtu4
   six : host_new.six = s.host.six := by rfl
+  ident6 : host_new.ident6 = s.host.ident6 := by rfl
   address_limits : host_new.address_limits = s.host.address_limits := by rfl
   identification :
     ((sendOf rq []).df4 floorHeld = true ∧ host_new.ident4 = s.host.ident4) ∨

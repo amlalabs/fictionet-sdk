@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollRoutes
 import StackProofs.Top.Glue.PollPublicStackStep
+import StackProofs.Top.Glue.PollRankLowerIp
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressExpire
 
 /-! # The end of the overdue reassemblies in a public poll
@@ -20,6 +21,17 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {p : PublicProfile}
+
+/-- At every reached state IP and the rules agree. -/
+theorem PublicReached.ip_reached {s : p.State} {m : PublicModel p} (reached : PublicReached p s m) :
+    IpReached s.ifaceState.stack.ip s.ifaceState.stack.last_now := by
+  have of {ip : StackDriven.IpState p.R p.MB} {now : U64} {c₀ e4₀ g4 g6 six₀ ctor l h}
+      (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h)
+          (clock : ip.host.now.val ≤ callTime now) : IpReached ip now :=
+    let ⟨_, _, _, _, _, _, at_⟩ := rel
+    ⟨⟨_, _, _, at_.routedAt⟩, clock.trans_eq (callNow_val now).symm⟩
+  rcases reached.lower.lower with staged | aligned
+  exacts [of staged.ip staged.clock, of aligned.ip aligned.clock]
 
 /-- It returns at every reached state. -/
 theorem PublicReached.expire_returns {s : p.State} {m : PublicModel p} (reached : PublicReached p s m) :

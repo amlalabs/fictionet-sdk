@@ -68,7 +68,7 @@ theorem PublicLoopState.lower_nothing_ip {s : p.Iface} {dev dev' : p.D} {set : p
   | @refused _ _ _ _ why _ _ ran _ dropped _ =>
     obtain ⟨_, waits, offered⟩ := here.ip_prepared ran
     obtain ⟨free, some_⟩ := offered nofun
-    exact ⟨_, waits.unsent free some_ (why := why) dropped⟩
+    exact ⟨_, waits.unsent StackDriven.ipMem_laws free some_ (why := why) dropped⟩
   | deferred _ ran _ _ _ kept after _ =>
     obtain ⟨_, waits, _⟩ := here.ip_prepared ran
     refine ⟨_, waits.deferred_for (fun target timed => ?_) kept⟩

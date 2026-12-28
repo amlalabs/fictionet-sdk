@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- The native client ACK and released table determine the entire third
 public poll and its reverse FIN sent row. -/

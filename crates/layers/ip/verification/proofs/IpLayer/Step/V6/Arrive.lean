@@ -21,20 +21,19 @@ theorem v6_arrive_spec
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (hcnt_pos : 0 < s.host.icmp.count.val)
     (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) :
     ∃ a s', v6.arrive mem s now link p = ok (a, s') ∧
       ArriveBody6 mem c e4 e6 g4 g6 s q now t link p a s' := by
   obtain ⟨a, s', run, allowed, result⟩ :=
     v6_arrive_carried_spec mem c e4 e6 g4 g6 s q hinv True
-      ⟨reasmV6Inv_stored hinv6, fun _ => hinv6⟩ hunf hcnt_pos now t ht ht_lt link p
+      ⟨reasmV6Inv_stored hinv6, fun _ => hinv6⟩ hunf now t ht ht_lt link p
   refine ⟨a, s', run, allowed, ?_⟩
-  rcases result with control |
-    ⟨s1, q0, pre, before, inv0, carried0, sent0, ev, q', step, below, above, down, time, disposition⟩
+  obtain ⟨s1, q0, pre, before, inv0, carried0, sent0, result⟩ := result
+  refine ⟨s1, q0, pre, before, inv0, carried0.2 True.intro, sent0, ?_⟩
+  rcases result with control | ⟨ev, q', step, below, above, down, time, disposition⟩
   · exact Or.inl control
-  · have live0 := carried0.2 True.intro
-    refine Or.inr ⟨s1, q0, pre, before, inv0, live0, sent0, ev, q', step, below, above, down, time, ?_⟩
+  · refine Or.inr ⟨ev, q', step, below, above, down, time, ?_⟩
     rcases disposition with ⟨up, ⟨done, inv', carried, sent⟩ | ⟨clock, i, idle, settled⟩⟩ |
       ⟨u, u', raised, up, read, transport, inv', carried, sent⟩
     · exact Or.inl ⟨up, Or.inl ⟨done, inv', carried.2 True.intro, sent⟩⟩

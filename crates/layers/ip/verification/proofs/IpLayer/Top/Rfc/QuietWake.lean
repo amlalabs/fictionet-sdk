@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Step.Expire
 import IpLayer.Effect.Ip.Wake
 import IpLayer.Effect.Ip.Unblocked
@@ -42,13 +43,7 @@ theorem unblocked_wake_for_owed
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem released =
         ok 0#u64 := by
   refine ⟨_, IpEffect.ip_unblocked_effect mem s, ?_⟩
-  have nonempty : s.host.icmp.len ≠ 0#usize := by
-    intro empty
-    apply pending
-    apply List.eq_nil_of_length_eq_zero
-    have size := owed.frames_len
-    rw [empty] at size
-    exact size.trans rfl
+  have nonempty : s.host.icmp.len ≠ 0#usize := fun empty => pending (owed.nil_iff.mpr (by rw [empty]; rfl))
   rw [IpEffect.ip_wake_exact mem { s with deferred_at := core.num.U64.MAX, retry := none } noRoutes]
   change IpEffect.ipWake mem { s with deferred_at := core.num.U64.MAX, retry := none } = _
   unfold IpEffect.ipWake

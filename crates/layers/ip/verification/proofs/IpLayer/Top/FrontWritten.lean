@@ -1,4 +1,6 @@
 import IpLayer.Lemmas.Host.IsDirect4Loop
+import IpLayer.Lemmas.Queue.Front
+import IpLayer.Lemmas.Queue.Pop
 import IpLayer.Lemmas.Queue.SlotPush
 
 /-! # The first message owed is the one `emit` writes
@@ -25,7 +27,8 @@ def NextOwed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ip : Ip M A4
     ∃ f, P f ∧ addrOf head.requested.next_hop = f.nextHop ∧ wire out'.val = f.bytes
 
 /-- What holds of every message owed holds of the next. -/
-theorem _root_.IpLayerQueue.Owes.next {owed : List StackBoundary.Frame} (owes : Owes mem ip.host.icmp owed)
+theorem _root_.IpLayerQueue.Owes.next (laws : MemLaws mem) {owed : List StackBoundary.Frame}
+    (owes : Owes mem ip.host.icmp owed)
     {P : StackBoundary.Frame → Prop} (all : ∀ f ∈ owed, P f) : NextOwed mem ip P := by
   intro head now out out' ip' front size ran
   obtain ⟨_, read, none_, some_⟩ := front_spec mem _ owed owes
@@ -33,14 +36,14 @@ theorem _root_.IpLayerQueue.Owes.next {owed : List StackBoundary.Frame} (owes : 
   cases owed with
   | nil => cases none_ rfl
   | cons f rest =>
-    obtain ⟨_, same, length, -, hop, -⟩ := some_ f rest rfl
+    obtain ⟨_, same, length, hop, -⟩ := some_ f rest rfl
     cases same
     obtain ⟨⟨_, _⟩, tick, ran⟩ := Library.bind_ok_inv ran
     iterate 2 obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨⟨_, _⟩, pop, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
     cases Library.ok_inj ((host_tick_spec mem ip.host now).symm.trans tick)
-    obtain ⟨_, _, post⟩ := pop_into_spec mem _ f rest out owes (size.trans length)
+    obtain ⟨_, _, post⟩ := pop_into_spec mem laws _ f rest out owes (size.trans length)
     cases Library.ok_inj (pop.symm.trans post.run)
     exact ⟨f, all f (.head _), hop, post.out_wire⟩
 

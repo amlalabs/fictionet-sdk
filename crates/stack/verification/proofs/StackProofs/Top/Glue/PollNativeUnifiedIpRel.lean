@@ -386,9 +386,9 @@ theorem ipNativeUnifiedBoundaryWitness
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop} :
     IpBoundaryWitness R MB (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) := by
-  apply IpBoundaryWitness.of_ringWf_and_fields
+  apply IpBoundaryWitness.of_owes_and_fields
   · rintro _ _ _ ⟨_, _, _, _, _, _, atIp⟩
-    exact ipIcmpRingWf_of_owes atIp.inv.owed
+    exact ⟨_, atIp.inv.owed⟩
   · rintro _ _ _ deferAt retry ⟨c, e4, e6, r4, r6, st, atIp⟩
     exact ⟨c, e4, e6, r4, r6, st,
       { atIp with inv := atIp.inv.with_retry deferAt retry }⟩

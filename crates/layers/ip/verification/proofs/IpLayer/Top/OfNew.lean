@@ -16,7 +16,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {config : Config} {limits : memory.Limits} {arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {s out : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-theorem limits_messages {message data : Usize} (run : memory.Limits.new message data = ok limits) :
+theorem limits_messages {data : Usize} (run : memory.Limits.new data = ok limits) :
     limits.messages = 4#usize := by
   unfold memory.Limits.new at run
   rw [← Result.ok_injective run]

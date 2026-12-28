@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollNativeRoutedLiftWrap6
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
 import StackProofs.Top.Glue.PollNativeLowerQuietCache

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
 import IpLayer.Step.PathReport4
 import IpLayer.Step.PathReport6
 import StackProofs.Lemmas.IpLessons
+import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
 import IpLayer.Top.Pads
 import IpLayer.Lemmas.Expire

@@ -11,11 +11,12 @@ import CoreProofs.Lemmas.NoHangs
 `ip_rel_no_hangs`: on the states `IpRelCore` relates with runs from a start
 whose reassembly slots are `K` and whose ICMP places are `N`
 (`Whole.Step` keeps both, `IpInv` ties them to the native counts), IP
-meets `Machines.Calls.NoHangs` with `K + N + 1` silent moves.
+meets `Machines.Calls.NoHangs` with `K + 8192 * N + 1` silent moves: a
+message leaves in at most 8192 frames, and each is refused by itself.
 
 * silent moves: `silentMeasure now s`, the reassemblies in use, the
-  messages owed and `[not deferred at the call's clock]`, is at most
-  `K + N + 1`, and `unsent` and `deferred` lower it
+  frames owed and `[not deferred at the call's clock]`, is at most
+  `K + 8192 * N + 1`, and `unsent` and `deferred` lower it
   (`Step/NoHangs/Silent.lean`);
 * `work now s = 2 * ipBurst s + [not deferred at the call's clock]`: `emit`
   and `unsent` lower `ipBurst` (`Step/NoHangs/Burst.lean`); a deferral
@@ -59,7 +60,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem)
       (fun s => ∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h)
-      (K + N + 1) := by
+      (K + 8192 * N + 1) := by
   classical
   have hm := ip_meets_rfc_aux mem H c₀ e4 g4 g6 (ct := fun q => q.slots = K ∧ q.ring = N) hH
   -- The prepare post of a related state.
@@ -94,7 +95,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
           mem)
       (fun s => ∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h)
-      (2 * (2 * K + N) + 1) := by
+      (2 * (2 * K + 8192 * N) + 1) := by
     refine NoHangs.of_meetsRfc hm
       (fun now s => 2 * ipBurst mem s + (if DeferralUsed s now then 0 else 1)) ?_ ?_ ?_ (ipRank mem) ?_ ?_ ?_
     · -- bounded
@@ -104,7 +105,9 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
       have h2 := hrq.inv.ringFrozen
       have h3 := activeSlots_le mem s
       have h4 := hrq.inv.owed.len_le
+      have h5 := hrq.inv.owed.frames_le
       unfold ipBurst
+      rw [hrq.inv.owed.framesOwed]
       split_ifs <;> omega
     · -- every step lowers `work`
       intro now s s' sent early ⟨l, h, rel⟩ st
@@ -198,6 +201,8 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
   have h2 := hrq.inv.ringFrozen
   have h3 := activeSlots_le mem s
   have h4 := hrq.inv.owed.len_le
+  have h5 := hrq.inv.owed.frames_le
+  rw [← hrq.inv.owed.framesOwed] at h5
   unfold silentMeasure at hk
   split_ifs at hk <;> omega
 

@@ -30,8 +30,7 @@ theorem v6.deliver_capacity_work
     Bounded (v6.deliver memoryMemoryInst host now h link fragments d)
       (50000 + 3000 * d.length + fictionet_proto_ip.Counted.decodeInputBound d.length +
         v6.reportBound host.icmp.size.val host.v6_len.val host.routes6_len.val +
-        host.icmp.len.val * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
-          icmp.Icmp.front.cost + icmp.Icmp.pop.cost)) := by
+        host.icmp.len.val * icmp.Icmp.dropRound) := by
   have hIcmp := v6.icmp_capacity_work memoryMemoryInst
   have hTick := Host.tick_capacity_sizes memoryMemoryInst
   have hSettle := Host.settle_owed_capacity_sizes memoryMemoryInst

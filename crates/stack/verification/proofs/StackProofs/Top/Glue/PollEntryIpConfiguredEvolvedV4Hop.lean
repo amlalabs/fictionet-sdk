@@ -5,7 +5,8 @@ import IpLayer.Lemmas.V4.Refused
 import IpLayer.Top.Routes.HeldAddress4
 import IpLayer.Top.Admission.Class4
 import IpLayer.Top.Routes.Select4
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Wire
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
+import StackProofs.Top.Glue.PollEntryIpConfiguredReasmWire
 import IpLayer.Top.Report4
 import IpLayer.Top.Error4.Cut
 import IpLayer.Lemmas.Host.BroadcastHop4

@@ -38,16 +38,20 @@ structure Answered6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ 
   redirect : redirOf s'.host = redirOf s.host
 
 /-- The packet stays unanswered because the ring of owed messages is full, though every message at its head that is too
-long for its path has gone. It asks for a message (`asks`), so no other reason fits this case. The state of the rules
-stays as it was. -/
+long for its path has gone: the ring still holds the message whose last fragments fit. It asks for a message (`asks`),
+so no other reason fits this case. Only steps that show nothing lead to the state `st'` of the rules. -/
 structure Unanswered6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config) (h : Hosted) (now : U64)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (st : IpEvolvedState) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (asks : Prop) : Prop where
-  left : RoutedAt mem c₀ h s' st
+    (st' : IpEvolvedState) (asks : Prop) : Prop where
+  first : ∃ before, ReasonedRun c₀ st (hostIds s.host) before st' (hostIds s'.host) ∧
+    (∀ e ∈ before, Between now.val e) ∧ (before = [] ∨ s'.host.now = now)
+  left : RoutedAt mem c₀ h s' st'
+  same : st' = { st with q := st'.q } ∧ st'.q.paths.routes = st.q.paths.routes ∧ st'.q.six = st.q.six ∧
+    st'.q.reasm = st.q.reasm
   redirect : redirOf s'.host = redirOf s.host
   idle : (hostIds s.host).Idle (hostIds s'.host)
   clock : h.routes6 = [] ∧ s'.host.now = s.host.now ∨ s'.host.now = now
-  full : st.q.ring ≤ st.q.owed.length
+  full : st'.q.ring ≤ st'.q.messages
   waits : IpLayerFrontFitting.LeftOwed mem s.host now
   asks : asks
 

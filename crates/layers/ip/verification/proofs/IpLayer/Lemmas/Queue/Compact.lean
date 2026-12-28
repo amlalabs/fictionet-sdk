@@ -131,7 +131,7 @@ theorem place_fits (a size count len : Nat) (ha : a < count) (hl : count * size 
 `pre.length` places from `start` hold `pre`, the places from `i` on hold `post`. -/
 structure PartArenas
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (i : Nat) (pre post : List StackBoundary.Frame)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (i : Nat) (pre post : List OwedMessage)
     (ms : Slice icmp.Message) (bs : Slice U8) : Prop where
   messages_ref : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q.queue = ok ms
   bytes_ref : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref q.bytes = ok bs
@@ -139,35 +139,119 @@ structure PartArenas
   byte_room : q.count.val * q.size.val ≤ bs.length
   slots_pre : ∀ (k : Nat) (hk : k < pre.length),
       ∃ m, ms.val[(q.start.val + k) % q.count.val]? = some m ∧
-        m.len.val ≤ q.size.val ∧ pre[k] = frameAt m bs q.size.val ((q.start.val + k) % q.count.val)
+        m.len.val ≤ q.size.val ∧ pre[k] = messageAt m bs q.size.val ((q.start.val + k) % q.count.val)
   slots_post : ∀ (k : Nat) (hk : k < post.length),
       ∃ m, ms.val[(q.start.val + (i + k)) % q.count.val]? = some m ∧
         m.len.val ≤ q.size.val ∧
-        post[k] = frameAt m bs q.size.val ((q.start.val + (i + k)) % q.count.val)
+        post[k] = messageAt m bs q.size.val ((q.start.val + (i + k)) % q.count.val)
 
 /-- The loop's state: the first `pre.length` places from `start` hold `pre`, the places from `i`
 on hold `post`. -/
 structure Part
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (i : Nat) (pre post : List StackBoundary.Frame) : Prop where
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (i : Nat) (pre post : List OwedMessage) : Prop where
   count_pos : 0 < q.count.val
   start_lt : q.start.val < q.count.val
   len_le : q.len.val ≤ q.count.val
   arena_bound : q.count.val * q.size.val ≤ Usize.max
-  size_le_u32 : q.size.val ≤ U32.max
+  size_le : q.size.val ≤ 65535
   pre_le : pre.length ≤ i
   cursor_end : i + post.length = q.len.val
+  sound : ∀ m ∈ pre ++ post, m.Sound
   arenas : ∃ (ms : Slice icmp.Message) (bs : Slice U8), PartArenas mem q i pre post ms bs
+
+section
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+
+/-- Before the first message is looked at, all are to come. -/
+theorem _root_.IpLayerQueue.Holds.part {held : List OwedMessage} (holds : Holds mem q held) : Part mem q 0 [] held := by
+  obtain ⟨ms, bs, slices⟩ := holds.slices
+  exact {
+    count_pos := holds.count_pos, start_lt := holds.start_lt, len_le := holds.len_le, arena_bound := holds.arena_bound
+    size_le := holds.size_le, pre_le := le_rfl, sound := holds.sound
+    cursor_end := (Nat.zero_add _).trans holds.held_len
+    arenas := ⟨ms, bs, {
+      messages_ref := slices.queue_ref, bytes_ref := slices.bytes_ref, message_room := slices.message_room
+      byte_room := slices.byte_room
+      slots_pre := fun k hk => absurd hk (Nat.not_lt_zero k)
+      slots_post := fun k hk => by simpa using slices.slots k hk }⟩ }
+
+/-- After the last one, the ring holds those kept. -/
+theorem Part.done {i : Nat} {pre : List OwedMessage} (part : Part mem q i pre []) {kept : Usize}
+    (length : kept.val = pre.length) : Holds mem { q with len := kept } pre := by
+  obtain ⟨ms, bs, slices⟩ := part.arenas
+  have before := part.pre_le
+  have last := part.cursor_end
+  have room := part.len_le
+  exact {
+    count_pos := part.count_pos, start_lt := part.start_lt, arena_bound := part.arena_bound, size_le := part.size_le
+    len_le := by simp only [List.length_nil] at last ⊢; omega
+    held_len := length.symm
+    sound := by simpa using part.sound
+    slices := ⟨ms, bs, {
+      queue_ref := slices.messages_ref, bytes_ref := slices.bytes_ref, message_room := slices.message_room
+      byte_room := slices.byte_room, slots := slices.slots_pre }⟩ }
+
+/-- The next message is left out. -/
+theorem Part.skip {i : Nat} {pre post : List OwedMessage} {m : OwedMessage} (part : Part mem q i pre (m :: post)) :
+    Part mem q (i + 1) pre post := by
+  obtain ⟨ms, bs, slices⟩ := part.arenas
+  have last := part.cursor_end
+  simp only [List.length_cons] at last
+  exact { part with
+    pre_le := part.pre_le.trans (Nat.le_succ i)
+    cursor_end := by omega
+    sound := fun m there => part.sound m (by simp only [List.mem_append, List.mem_cons] at there ⊢; tauto)
+    arenas := ⟨ms, bs, { slices with
+      slots_post := fun k hk => by
+        have slot := slices.slots_post (k + 1) (Nat.succ_lt_succ hk)
+        rwa [show i + (k + 1) = i + 1 + k by omega] at slot }⟩ }
+
+/-- The place of the next message and what the loop reads there. -/
+structure Next (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (i : Usize) (m : OwedMessage) (ms : Slice icmp.Message) (bs : Slice U8) (place : Usize)
+    (r : icmp.Message) : Prop where
+  run : icmp.Icmp.place mem q i = ok place
+  at_ : place.val = (q.start.val + i.val) % q.count.val
+  inside : place.val < q.count.val
+  queue : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q.queue = ok ms
+  bytes : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref q.bytes = ok bs
+  message_room : q.count.val ≤ ms.length
+  byte_room : q.count.val * q.size.val ≤ bs.length
+  read : Slice.index_usize ms place = ok r
+  stored : ms.val[place.val]? = some r
+  fits : r.len.val ≤ q.size.val
+  message : m = messageAt r bs q.size.val place.val
+
+theorem Part.next {i : Usize} {pre post : List OwedMessage} {m : OwedMessage} (part : Part mem q i.val pre (m :: post))
+    (twice : q.count.val + q.count.val ≤ Usize.max) : ∃ ms bs place r, Next mem q i m ms bs place r := by
+  obtain ⟨ms, bs, slices⟩ := part.arenas
+  have last := part.cursor_end
+  have room := part.len_le
+  simp only [List.length_cons] at last
+  obtain ⟨place, run, at_⟩ := place_spec mem q i part.start_lt (by omega) twice
+  have inside : place.val < q.count.val := at_ ▸ Nat.mod_lt _ part.count_pos
+  obtain ⟨r, stored, fits, message⟩ := slices.slots_post 0 (by simp)
+  rw [Nat.add_zero, ← at_] at stored
+  rw [List.getElem_cons_zero, Nat.add_zero, ← at_] at message
+  obtain ⟨r', read, same⟩ := ok_of_spec (Slice.index_usize_spec ms place (inside.trans_le slices.message_room))
+  rw [List.getElem?_eq_getElem (inside.trans_le slices.message_room), Option.some.injEq, ← same] at stored
+  exact ⟨ms, bs, place, r, run, at_, inside, slices.messages_ref, slices.bytes_ref,
+    slices.message_room, slices.byte_room, stored ▸ read,
+    by rw [List.getElem?_eq_getElem (inside.trans_le slices.message_room), ← same, stored], fits, message⟩
+
+end
 
 /-- The compacted prefix already contains the chosen packet at its end.
 Changing that packet's hop retains all packet octets and other ring places. -/
 theorem part_write_last_hop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cursor : Nat)
-    (pre : List StackBoundary.Frame) (packet : StackBoundary.Frame)
-    (post : List StackBoundary.Frame) (part : Part mem q cursor (pre ++ [packet]) post)
+    (pre : List OwedMessage) (packet : OwedMessage)
+    (post : List OwedMessage) (part : Part mem q cursor (pre ++ [packet]) post)
     (place : Usize) (physical : place.val = (q.start.val + pre.length) % q.count.val)
-    (hop : fictionet_core.addresses.Address) :
+    (hop : fictionet_core.addresses.Address)
+    (sound : ({ packet with nextHop := addrOf hop } : OwedMessage).Sound) :
     ∃ queue',
       (do
         let (writable, writeArena) ← mem.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut q.queue
@@ -176,7 +260,7 @@ theorem part_write_last_hop_spec
       Part mem { q with queue := queue' } cursor
         (pre ++ [{ packet with nextHop := addrOf hop }]) post := by
   have positive := part.count_pos; have start := part.start_lt; have len := part.len_le
-  have arenaBound := part.arena_bound; have size := part.size_le_u32; have kept := part.pre_le
+  have arenaBound := part.arena_bound; have size := part.size_le; have kept := part.pre_le
   have cursorEnd := part.cursor_end
   obtain ⟨ms, bs, harenas⟩ := part.arenas
   have hms := harenas.messages_ref; have hbs := harenas.bytes_ref
@@ -197,7 +281,13 @@ theorem part_write_last_hop_spec
   have sameLength := hwritePost.same_length; have metadata := hwritePost.slots_eq
   refine ⟨queue', write,
       { count_pos := positive, start_lt := start, len_le := len, arena_bound := arenaBound,
-        size_le_u32 := size, pre_le := by simpa using kept, cursor_end := cursorEnd,
+        size_le := size, pre_le := by simpa using kept, cursor_end := cursorEnd,
+        sound := fun m there => by
+          simp only [List.mem_append, List.mem_singleton] at there
+          rcases there with (early | rfl) | late
+          · exact part.sound m (by simp [early])
+          · exact sound
+          · exact part.sound m (by simp [late]),
         arenas := ⟨ms', bs,
           { messages_ref := readBack, bytes_ref := hbs,
             message_room := by rw [sameLength]; exact messageRoom, byte_room := byteRoom,
@@ -238,6 +328,11 @@ theorem part_write_last_hop_spec
     exact read
 
 
+private theorem messageAt_congr {m : icmp.Message} {bs bs' : Slice U8} {size k k' : Nat}
+    (octets : (bs.val.drop (k * size)).take m.len.val = (bs'.val.drop (k' * size)).take m.len.val) :
+    messageAt m bs size k = messageAt m bs' size k' := by
+  simp only [messageAt, frameAt, octets]
+
 /-- The arenas after `Icmp::move_message from to` (`ms'`, `bs'`): place `to` holds the message
 `m` of place `from`, its octets with it; every other place is as it was. -/
 structure MovedArenas
@@ -250,9 +345,9 @@ structure MovedArenas
   message_length : ms'.length = ms.length
   byte_length : bs'.length = bs.length
   messages_eq : ms'.val = ms.val.set tgt.val m
-  frame_moved : frameAt m bs' q.size.val tgt.val = frameAt m bs q.size.val fr.val
-  frames_kept : ∀ (p : Nat) (m' : icmp.Message), p < q.count.val → p ≠ tgt.val → m'.len.val ≤ q.size.val →
-          frameAt m' bs' q.size.val p = frameAt m' bs q.size.val p
+  message_moved : messageAt m bs' q.size.val tgt.val = messageAt m bs q.size.val fr.val
+  messages_kept : ∀ (p : Nat) (m' : icmp.Message), p < q.count.val → p ≠ tgt.val → m'.len.val ≤ q.size.val →
+          messageAt m' bs' q.size.val p = messageAt m' bs q.size.val p
 
 /-- What `Icmp::move_message from to` leaves: the ring with metadata `Q` and octets `B`. -/
 structure MoveMessagePost
@@ -305,12 +400,10 @@ theorem move_message_spec
       { run := ?_,
         arenas := ⟨ms', s',
           { messages_ref := hrefM ms' hms'l, bytes_ref := hs', message_length := hms'l,
-            byte_length := hs'l, messages_eq := hms'v, frame_moved := ?_, frames_kept := ?_ }⟩ }⟩
+            byte_length := hs'l, messages_eq := hms'v, message_moved := ?_, messages_kept := ?_ }⟩ }⟩
   · unfold icmp.Icmp.move_message
     simp only [hms, bind_ok, hm1, hmutM, uncurry_apply_pair, hupd, hsource, htarget, hloop]
-  · unfold frameAt
-    congr 2
-    apply List.ext_getElem?
+  · refine messageAt_congr (List.ext_getElem? ?_)
     intro k
     simp only [List.getElem?_take, List.getElem?_drop]
     split_ifs with hk
@@ -320,9 +413,7 @@ theorem move_message_spec
     · rfl
   · intro p m' hp hpt hm'l
     have hpa := places_apart p tgt.val q.size.val hpt
-    unfold frameAt
-    congr 2
-    apply List.ext_getElem?
+    refine messageAt_congr (List.ext_getElem? ?_)
     intro k
     simp only [List.getElem?_take, List.getElem?_drop]
     split_ifs with hk
@@ -334,7 +425,7 @@ ring's new metadata and octets and what they read back. -/
 private structure CompactMoved
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (kept index sourceSlot targetSlot : Usize) (ms : Slice icmp.Message) (bs : Slice U8)
-    (message : icmp.Message) (packet : StackBoundary.Frame) : Type where
+    (message : icmp.Message) (packet : OwedMessage) : Type where
   metadata : Ms
   bytes : Mb
   run : (if kept != index then icmp.Icmp.move_message mem q sourceSlot targetSlot else ok q) =
@@ -346,17 +437,17 @@ private structure CompactMoved
   message_length : ms'.length = ms.length
   byte_length : bs'.length = bs.length
   target_message : ms'.val[targetSlot.val]? = some message
-  target_frame : frameAt message bs' q.size.val targetSlot.val = packet
+  target_packet : messageAt message bs' q.size.val targetSlot.val = packet
   messages_kept : (∀ j, j ≠ targetSlot.val → ms'.val[j]? = ms.val[j]?)
-  frames_kept : (∀ j m, j < q.count.val → j ≠ targetSlot.val → m.len.val ≤ q.size.val →
-            frameAt m bs' q.size.val j = frameAt m bs q.size.val j)
+  packets_kept : (∀ j m, j < q.count.val → j ≠ targetSlot.val → m.len.val ≤ q.size.val →
+            messageAt m bs' q.size.val j = messageAt m bs q.size.val j)
 
 /-- Keep the next unread packet by placing it immediately after the kept
 prefix, with the remaining unread suffix still in place. -/
 theorem compact_front_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (pre : List StackBoundary.Frame) (packet : StackBoundary.Frame) (post : List StackBoundary.Frame)
+    (pre : List OwedMessage) (packet : OwedMessage) (post : List OwedMessage)
     (kept index sourceSlot targetSlot : Usize) (keptLength : kept.val = pre.length)
     (part : Part mem q index.val pre (packet :: post))
     (source : sourceSlot.val = (q.start.val + index.val) % q.count.val)
@@ -367,7 +458,7 @@ theorem compact_front_spec
       Part mem { q with queue := metadata, bytes := bytes } (index.val + 1)
         (pre ++ [packet]) post := by
   have positive := part.count_pos; have start := part.start_lt; have len := part.len_le
-  have arenaBound := part.arena_bound; have size := part.size_le_u32; have keptLe := part.pre_le
+  have arenaBound := part.arena_bound; have size := part.size_le; have keptLe := part.pre_le
   have cursorEnd := part.cursor_end
   obtain ⟨ms, bs, harenas⟩ := part.arenas
   have hms := harenas.messages_ref; have hbs := harenas.bytes_ref
@@ -382,7 +473,7 @@ theorem compact_front_spec
   have unread (j : Nat) (inside : j < post.length) : ∃ m,
       ms.val[(q.start.val + (index.val + 1 + j)) % q.count.val]? = some m ∧
       m.len.val ≤ q.size.val ∧
-      post[j] = frameAt m bs q.size.val ((q.start.val + (index.val + 1 + j)) % q.count.val) := by
+      post[j] = messageAt m bs q.size.val ((q.start.val + (index.val + 1 + j)) % q.count.val) := by
     obtain ⟨m, read, fits, frame⟩ := slotsPost (j + 1) (by simp; omega)
     rw [show index.val + 1 + j = index.val + (j + 1) by omega]
     exact ⟨m, read, fits, by simpa using frame⟩
@@ -399,8 +490,8 @@ theorem compact_front_spec
       exact ⟨{ metadata := q.queue, bytes := q.bytes, run := by simp [same], ms' := ms, bs' := bs,
                messages_ref := hms, bytes_ref := hbs, message_length := rfl, byte_length := rfl,
                target_message := by rw [places]; exact readMessage,
-               target_frame := by rw [places]; exact packetEq.symm,
-               messages_kept := fun _ _ => rfl, frames_kept := fun _ _ _ _ _ => rfl }⟩
+               target_packet := by rw [places]; exact packetEq.symm,
+               messages_kept := fun _ _ => rfl, packets_kept := fun _ _ _ _ _ => rfl }⟩
     · have apart : sourceSlot.val ≠ targetSlot.val := by
         rw [source]
         apply otherPlace indexLt
@@ -411,24 +502,25 @@ theorem compact_front_spec
       have run := hmovePost.run
       obtain ⟨ms', bs', hmoved⟩ := hmovePost.arenas
       have hm := hmoved.messages_ref; have hb := hmoved.bytes_ref; have ml := hmoved.message_length
-      have bl := hmoved.byte_length; have set := hmoved.messages_eq; have copy := hmoved.frame_moved
-      have rest := hmoved.frames_kept
+      have bl := hmoved.byte_length; have set := hmoved.messages_eq; have copy := hmoved.message_moved
+      have rest := hmoved.messages_kept
       exact ⟨{ metadata := metadata, bytes := bytes, run := by simpa [same] using run, ms' := ms',
                bs' := bs', messages_ref := hm, bytes_ref := hb, message_length := ml, byte_length := bl,
                target_message := by
                  rw [set, List.getElem?_set_self]
                  have : targetSlot.val < ms.length := by omega
                  simpa only [Slice.length] using this,
-               target_frame := copy.trans packetEq.symm,
+               target_packet := copy.trans packetEq.symm,
                messages_kept := fun j distinct => by rw [set, List.getElem?_set_ne (Ne.symm distinct)],
-               frames_kept := rest }⟩
+               packets_kept := rest }⟩
   have msLength := moved.message_length; have bsLength := moved.byte_length
-  have written := moved.target_message; have copied := moved.target_frame
-  have otherMetadata := moved.messages_kept; have otherBytes := moved.frames_kept
+  have written := moved.target_message; have copied := moved.target_packet
+  have otherMetadata := moved.messages_kept; have otherBytes := moved.packets_kept
   refine ⟨moved.metadata, moved.bytes, moved.run,
       { count_pos := positive, start_lt := start, len_le := len, arena_bound := arenaBound,
-        size_le_u32 := size, pre_le := by simp; omega,
+        size_le := size, pre_le := by simp; omega,
         cursor_end := by change index.val + 1 + post.length = q.len.val; omega,
+        sound := by simpa using part.sound,
         arenas := ⟨moved.ms', moved.bs',
           { messages_ref := moved.messages_ref, bytes_ref := moved.bytes_ref,
             message_room := by rw [msLength]; exact messageRoom,

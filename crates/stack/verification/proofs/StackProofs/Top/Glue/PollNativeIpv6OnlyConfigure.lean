@@ -90,58 +90,5 @@ theorem native_addrs_valid_ipv6_only {R MB : Usize} (addrs : Slice Cidr6)
   rw [Ip.addrs_valid, noV4, Std.bind_ok]
   exact native_validate_ipv6_loop addrs valid _ _ rfl
 
-/-- All of the native Stack.configure install requests finish at the same
-disabled link. The stack still proceeds to its separate IP table update. -/
-theorem native_configure_loop3_ipv6_disabled
-    (addrs : Array Cidr6 8#usize) (now : U64) (len : Usize)
-    (link : StackDriven.LinkState) (disabled : Link.ipv6_disabled linkMem link = ok true)
-    (held : link.nd.own_len.val ≤ 4) (bound : len.val ≤ 8) :
-    Stack.configure_loop3 addrs now len link 0#usize = ok link := by
-  have indexed : ∀ (fuel : Nat) (index : Usize), len.val - index.val = fuel →
-      Stack.configure_loop3 addrs now len link index = ok link := by
-    intro fuel
-    induction fuel with
-    | zero =>
-      intro index left
-      have done : ¬ index < len := by
-        change ¬ index.val < len.val
-        omega
-      rw [StackEffect.configure_loop3_eq]
-      simp [done]
-    | succ fuel ih =>
-      intro index left
-      have more : index < len := by
-        change index.val < len.val
-        omega
-      obtain ⟨cidr, read, _⟩ := ok_of_spec (Array.index_usize_spec addrs index (by scalar_tac))
-      obtain ⟨next, advance, nextValue⟩ :=
-        ok_of_spec (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
-      have nextIndex : next.val = index.val + 1 := by simpa using nextValue
-      obtain ⟨place, placed⟩ := LinkLayerNdCore.own_place_spec link.nd cidr.address held
-      rw [StackEffect.configure_loop3_eq]
-      simp only [more, ↓reduceIte, read, Std.bind_ok, placed.run,
-        LinkLayerTop.install_disabled disabled, ite_self, advance]
-      exact ih next (by omega)
-  exact indexed _ _ rfl
-
-/-- With no IPv6 address held there is none to withdraw. -/
-theorem empty_link6_configure_withdraw (link : StackDriven.LinkState)
-    (empty : link.nd.own_len = 0#usize) (addrs : Array Cidr6 8#usize) (now : U64) (len : Usize) :
-    ∃ packed, Stack.configure_loop2 addrs now len link 0#usize = ok packed ∧ unpackLoop3 packed = link := by
-  let packed :=
-    (link.medium, link.receive_limit, link.device_mtu, link.address, link.addresses,
-      link.addresses_len, link.ipv4_broadcasts, link.broadcasts_capacity, link.broadcasts_len,
-      link.neighbours, link.neighbours_used, link.neighbour_hint, link.keep_ms, link.unreachable_ms,
-      link.nd.own, link.nd.own_len, link.nd.cache, link.nd.routers,
-      link.nd.base_reachable_ms, link.nd.reachable_ms, link.nd.retrans_ms, link.nd.cur_hop_limit,
-      link.nd.link_mtu, link.nd.dad_transmits, link.nd.solicitations, link.nd.solicit_at,
-      link.nd.random, link.nd.nonces, link.nd.generation, link.nd.router_told, link.nd.router_next,
-      link.nd.dests, link.nd.enabled, link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs,
-      link.nd.ns_unheld, link.nd.dest_next, link.owed, link.owed_start, link.owed_len,
-      link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices, link.now, link.due,
-      link.arp_due, link.deferred, link.last_deferral, link.prior_deferral)
-  exact ⟨packed, by rw [StackEffect.configure_loop2_eq]; simp [packed, empty], rfl⟩
-
 #print axioms native_addrs_valid_ipv6_only
-#print axioms native_configure_loop3_ipv6_disabled
 end StackGlue.Poll

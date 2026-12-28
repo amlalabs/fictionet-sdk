@@ -28,30 +28,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- A call took IP from `s` to `s3` by the silent events `E` alone, each at the clock of the call. -/
-structure UnifiedTimedSteps
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
-    (r4 : List routes.Route4) (r6 : List routes.Route6)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (st : IpEvolvedState) (now : U64)
-    (s3 : StackDriven.IpState R MB) (st2 : IpEvolvedState) (E : List IpNativeRoutedEv) : Prop where
-  fitted : SameFitted s s3
-  runs_E : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor (IpLayerId4.hostIds s3.host) (l ++ E) st2
-  between : ∀ e ∈ E, Between (callNow now).val e
-  meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.tried4 = st.tried4 ∧
-    st2.tried6 = st.tried6 ∧ st2.q.six = st.q.six ∧ st2.q.paths.routes = st.q.paths.routes
-  same : st2.SameSettings st
-  aged_nil : E = [] → st2.q.aged = st.q.aged
-  hostConfig2 : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6
-  inv3 : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s3 st2.q
-  inv6_2 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st2.q.reasm
-  redir_eq : redirOf s3.host = redirOf s.host
-  now_or : s3.host.now = s.host.now ∨ s3.host.now = callNow now
-  moves_now : E ≠ [] → s3.host.now = callNow now
-  /-- Each end of a reassembly has its reason, or its route. -/
-  explained : AccountedRun c₀ st E st2
-
 theorem latest_all_some_routed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     (es : List IpNativeRoutedEv) (t : Nat)
@@ -80,7 +56,8 @@ theorem IpNativeUnifiedAt.timed_tail
     {now : U64} {s3 : StackDriven.IpState R MB} {st2 : IpEvolvedState} {E : List IpNativeRoutedEv}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hClk : s.host.now.val ≤ callTime now)
-    (sp : UnifiedTimedSteps c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l st now s3 st2 E) :
+    (fitted : SameFitted s s3)
+    (ready : Readied (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) s st E s3 st2) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ es st_fin,
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s3 (l ++ es) h st_fin ∧
@@ -90,61 +67,67 @@ theorem IpNativeUnifiedAt.timed_tail
       st_fin.q.owed = st2.q.owed ∧ st_fin.q.reasm = st2.q.reasm := by
   intro r
   have hns := atSt.noStale4
+  have accounted := ready.accounted
+  have run := atSt.runs.append (ready.run.mono And.left)
+  have same := ipNativeRoutedRuns_same accounted.steps fun e member => ⟨_, (ready.between e member).timed⟩
+  have rest {α : Type} (read : IpEvolvedState → α) := congrArg read ready.rest
+  have inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s3 st2.q := .of_routed ready.at_.inv (by
+    rw [rest (·.q.six), address_limits_eq fitted.settled.limits]; exact atSt.inv.six.held_assigned)
   have hcall_eq : (callNow now).val = callTime now := callNow_val now
   have hclk : r.clock l now = (callNow now).val := by
     simp only [Machines.Rfc.clock, r, ← atSt.now_eq, ← hcall_eq]; omega
   by_cases hstill : s3.host.now = s.host.now ∧ E = []
   · have hE_nil : E = [] := hstill.2
     have hnow_same : s3.host.now = s.host.now := hstill.1
-    have haged_same : st2.q.aged = s3.host.now.val := by rw [sp.aged_nil hE_nil, hnow_same]; exact atSt.aged
+    have haged_same : st2.q.aged = s3.host.now.val := by rw [show st2 = st from runs_nil_eq (init := (· = st)) (hE_nil ▸ ready.run.runs), hnow_same]; exact atSt.aged
     have hrun_nil : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor (IpLayerId4.hostIds s3.host) (l ++ []) st2 := by
-      simpa [hE_nil] using sp.runs_E
+      simpa [hE_nil] using run
     exact ⟨[], st2, {
-      cfgBase := by rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
-      addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
-      routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
-      routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq
-      tables := (sp.fitted.settled.liveTables_eq.trans atSt.tables).trans sp.same.tables.symm
-      places := atSt.places.kept sp.fitted.settled.limits
+      cfgBase := by rw [same.settings c₀, rest (·.gateway4)]; exact atSt.cfgBase
+      addrs4Eq := (rest (·.addrs4)).trans atSt.addrs4Eq
+      routes4Eq := (rest (·.tried4)).trans atSt.routes4Eq
+      routes6Eq := (rest (·.tried6)).trans atSt.routes6Eq
+      tables := (fitted.settled.liveTables_eq.trans atSt.tables).trans same.tables.symm
+      places := atSt.places.kept fitted.settled.limits
       runs := hrun_nil
-      inv := by rw [sp.same.groups4, sp.same.groups6]; exact sp.inv3
-      v6_entries := by rw [sp.same.groups4, sp.same.groups6]; exact sp.inv6_2
+      inv := by rw [same.groups4, same.groups6]; exact inv
+      v6_entries := by rw [same.groups4, same.groups6]; exact ready.at_.stored
       noStale4 := by
-        rw [sp.redir_eq]
-        exact hns.imp id (fun clean entry member => clean entry (by rw [← sp.meta_eq.2.2.2.2.2]; exact member))
+        rw [ready.redirect]
+        exact hns.imp id (fun clean entry member => clean entry (by rw [← rest (·.q.paths.routes)]; exact member))
       clean6 := atSt.clean6.of_subset_routes (fun entry member =>
-        Or.inl (by rw [← sp.meta_eq.2.2.2.2.2]; exact member))
+        Or.inl (by rw [← rest (·.q.paths.routes)]; exact member))
       kept := kept_native_routed_silent hrun_nil atSt.kept (fun _ hm => nomatch hm)
       control := atSt.control.longer fun run => by
-        have ends := sp.explained.extends run
+        have ends := accounted.extends run
         rwa [hE_nil] at ends
       left := atSt.left.append_log
-      noRedirect := atSt.noRedirect_after sp.redir_eq.trans
-      hops := atSt.hops_after (hE_nil ▸ sp.explained.steps)
-      errors := atSt.errors_after sp.fitted.limit4_eq
+      noRedirect := atSt.noRedirect_after ready.redirect.trans
+      hops := atSt.hops_after (hE_nil ▸ accounted.steps)
+      errors := atSt.errors_after fitted.limit4_eq
       now_eq := by rw [List.append_nil, hnow_same]; exact atSt.now_eq
-      aged := haged_same }, (fun _ hm => nomatch hm), hE_nil ▸ sp.explained, sp.meta_eq.2.2.2.2.2, (fun _ hm => nomatch hm), rfl, rfl⟩
+      aged := haged_same }, (fun _ hm => nomatch hm), hE_nil ▸ accounted, rest (·.q.paths.routes), (fun _ hm => nomatch hm), rfl, rfl⟩
   · have hs3_call : s3.host.now = callNow now := by
       by_cases hEne : E = []
-      · rcases sp.now_or with hs | hc
+      · rcases ready.clock with hs | hc
         · exact absurd ⟨hs, hEne⟩ hstill
         · exact hc
-      · exact sp.moves_now hEne
+      · exact ready.moved hEne
     obtain ⟨k4, k6, q_fin, hStepAge, hInvFin, hqFinEq⟩ :=
-      sp.inv3.age_step (callNow now).val
-        (by rw [← hs3_call]; exact sp.inv3.agedLe)
+      inv.age_step (callNow now).val
+        (by rw [← hs3_call]; exact inv.agedLe)
         (by rw [hs3_call])
     let ageEv : IpNativeRoutedEv := .evolved (.normal (.age (callNow now).val k4 k6))
     let es := E ++ [ageEv]
     let st_fin : IpEvolvedState := { st2 with q := q_fin }
     have hStepNat : IpNativeRoutedStep c₀ st2 ageEv st_fin :=
       ⟨(IpEvolvedStep.normal id q_fin (by simp [Whole.Ev.Reconfig]) (by
-        change Whole.Step (st2.hostConfig c₀) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge)), IpEvolvedEv.noEnd4 rfl⟩
+        change Whole.Step (st2.hostConfig c₀) ipChoices st2.q _ q_fin; rw [ready.at_.host]; exact hStepAge)), IpEvolvedEv.noEnd4 rfl⟩
     have hrun_fin : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor (IpLayerId4.hostIds s3.host) (l ++ es) st_fin := by
       rw [show l ++ es = (l ++ E) ++ [ageEv] by simp [es, List.append_assoc]]
-      exact sp.runs_E.snoc hStepNat (.still rfl)
+      exact run.snoc hStepNat (.still rfl)
     have between : ∀ e ∈ es, Between (callNow now).val e :=
-      List.forall_mem_append.mpr ⟨sp.between, List.forall_mem_singleton.mpr rfl⟩
+      List.forall_mem_append.mpr ⟨ready.between, List.forall_mem_singleton.mpr rfl⟩
     have hsil_es : ∀ e ∈ es, e.SilentAt c₀ (callNow now).val := fun e he => (between e he).silent
     have hAt_fin : r.At (r.clock l now) es := fun e he t' ht' => by
       have := (hsil_es e he).2.2.2.2; change ipNativeRoutedTime c₀ e = some t' at ht'
@@ -156,39 +139,39 @@ theorem IpNativeUnifiedAt.timed_tail
     have routesFin : st_fin.q.paths.routes = st.q.paths.routes := by
       dsimp only [st_fin]
       rw [hqFinEq]
-      exact sp.meta_eq.2.2.2.2.2
-    have explained : AccountedRun c₀ st es st_fin := sp.explained.snoc ⟨hStepNat, fun _ => controlled_age hStepNat⟩
+      exact rest (·.q.paths.routes)
+    have explained : AccountedRun c₀ st es st_fin := accounted.snoc ⟨hStepNat, fun _ => controlled_age hStepNat⟩
     exact ⟨es, st_fin, {
       cfgBase := by
         show c = { st2.settings c₀ with gateway4 := st2.gateway4, gateway6 := c.gateway6 }
-        rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
-      addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
-      routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
-      routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq
-      tables := (sp.fitted.settled.liveTables_eq.trans atSt.tables).trans sp.same.tables.symm
-      places := atSt.places.kept sp.fitted.settled.limits
+        rw [same.settings c₀, rest (·.gateway4)]; exact atSt.cfgBase
+      addrs4Eq := (rest (·.addrs4)).trans atSt.addrs4Eq
+      routes4Eq := (rest (·.tried4)).trans atSt.routes4Eq
+      routes6Eq := (rest (·.tried6)).trans atSt.routes6Eq
+      tables := (fitted.settled.liveTables_eq.trans atSt.tables).trans same.tables.symm
+      places := atSt.places.kept fitted.settled.limits
       runs := hrun_fin
       inv := by
         show IpNativeRoutedInv c e4 e6 r4 r6 st2.groups4 st2.groups6 s3 q_fin
-        rw [sp.same.groups4, sp.same.groups6]; exact hInvFin
+        rw [same.groups4, same.groups6]; exact hInvFin
       noStale4 := by
-        rw [sp.redir_eq]
+        rw [ready.redirect]
         exact hns.imp id (fun clean entry member => clean entry (by rw [← routesFin]; exact member))
       clean6 := atSt.clean6.of_subset_routes (fun entry member =>
         Or.inl (by rw [← routesFin]; exact member))
       v6_entries := by
         show ReasmV6Inv (hostOf c e4 e6 st2.groups4 st2.groups6) q_fin.reasm
-        rw [sp.same.groups4, sp.same.groups6, hqFinEq]; exact sp.inv6_2
+        rw [same.groups4, same.groups6, hqFinEq]; exact ready.at_.stored
       kept := kept_native_routed_silent hrun_fin atSt.kept
         (fun e he => ⟨(hsil_es e he).1, (hsil_es e he).2.1, (hsil_es e he).2.2.1, (hsil_es e he).2.2.2.1⟩)
       control := atSt.control.longer explained.extends
       left := atSt.left.append_log
-      noRedirect := atSt.noRedirect_after sp.redir_eq.trans
+      noRedirect := atSt.noRedirect_after ready.redirect.trans
       hops := fun plain =>
         have ⟨old, new⟩ := List.forall_mem_append.mp plain
         (AccountedRun.hops4 explained (fun e he => .of_between (between e he)) new
           (fitsClock_of_latest hnow_fin) (atSt.defaultHops old)).hops
-      errors := atSt.errors_after sp.fitted.limit4_eq (errorTimes4_silent hrun_fin.runs (List.subset_append_right _ _)
+      errors := atSt.errors_after fitted.limit4_eq (errorTimes4_silent hrun_fin.runs (List.subset_append_right _ _)
         (List.flatMap_eq_nil_iff.mpr fun e he => (hsil_es e he).2.1))
       now_eq := hnow_fin, aged := by dsimp only [st_fin]; rw [hqFinEq, hs3_call] },
       (fun e he => ipEvQuiet_of_preservesSix (IpNativeRoutedEv.preservesSix_of_time_some (hsil_es e he).2.2.2.2)),

@@ -56,8 +56,7 @@ theorem v4.icmp.work
     Bounded (v4.icmp memoryMemoryInst host now arrived d)
       (100000 + 5000 * (host.icmp.size.val + d.length) +
         1000 * (host.v4_len.val + host.routes4_len.val) +
-        host.icmp.len.val * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
-          icmp.Icmp.front.cost + icmp.Icmp.pop.cost) +
+        host.icmp.len.val * icmp.Icmp.dropRound +
         2 * host.icmp.len.val * (3 + icmp.Icmp.place.cost + icmp.Icmp.on_path4.cost)) := by
   have htSize : ∀ st t result c, (Host.tick memoryMemoryInst st t).run = ok (result, c) →
     result.2.icmp.size = st.icmp.size :=
@@ -115,8 +114,7 @@ theorem v4.deliver.work
     Bounded (v4.deliver memoryMemoryInst host now h arrived d)
       (100100 + 5000 * (host.icmp.size.val + d.length) +
         1000 * (host.v4_len.val + host.routes4_len.val) +
-        host.icmp.len.val * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
-          icmp.Icmp.front.cost + icmp.Icmp.pop.cost) +
+        host.icmp.len.val * icmp.Icmp.dropRound +
         2 * host.icmp.len.val * (3 + icmp.Icmp.place.cost + icmp.Icmp.on_path4.cost)) := by
   unfold v4.deliver
   bound_done_split

@@ -1,4 +1,3 @@
-import IpLayer.Top.DataIn
 import NetProofs.Acceptance.NewNetwork
 import NetProofs.Lemmas.Calls.HeapMemory
 import NetProofs.Lemmas.Calls.Interface
@@ -29,27 +28,23 @@ theorem station_iff (a : Std.Array U8 6#usize) : LinkEffect.StationAddress a ↔
 
 theorem serves_iff (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fictionet_net.wire.HardwareAddress) :
     StackGlue.Poll.DeviceSuits R MB caps (NetCalls.macOf hardware) ↔ Serves R MB caps hardware := by
-  obtain ⟨data, run, val⟩ := IpEffect.data_in_val R
-  have most : StackGlue.Poll.usedMtu R MB caps ≤ MB.val / 4 := by
-    unfold StackGlue.Poll.usedMtu StackDifftest.arenaMtu
-    omega
+  obtain ⟨most, run, val⟩ := StackDifftest.arena_mtu_val R MB
+  unfold StackDifftest.arenaMtu at val
   constructor
-  · rintro ⟨addressed, mtu, station, holds, message, whole, whole6⟩
-    rw [← val] at whole whole6
-    refine ⟨_, data, (uses_mtu_iff R MB caps _).mpr rfl, run, mtu, whole, fun six => ?_, message, ?_, ?_⟩
+  · rintro ⟨addressed, mtu, station, whole, whole6⟩
+    refine ⟨_, most, (uses_mtu_iff R MB caps _).mpr rfl, run, mtu, val ▸ whole, fun six => ?_, ?_, fun ether => ?_⟩
     · have := whole6 six
       omega
     · rintro a ether rfl
       exact (station_iff a).mp (station ether a rfl)
-    · intro ether
-      cases hardware
+    · cases hardware
       · cases addressed ether
       · exact ⟨_, rfl⟩
-  · rintro ⟨mtu, other, uses, otherRun, least, whole, whole6, message, station, addressed⟩
+  · rintro ⟨mtu, other, uses, otherRun, least, whole, whole6, station, addressed⟩
     obtain rfl := Library.ok_inj (otherRun.symm.trans run)
     obtain rfl := (uses_mtu_iff R MB caps mtu).mp uses
-    refine ⟨fun ether => ?_, least, fun ether a is => (station_iff a).mpr (station a ether ?_), most, message,
-      val ▸ whole, fun six => ?_⟩
+    refine ⟨fun ether => ?_, least, fun ether a is => (station_iff a).mpr (station a ether ?_), val ▸ whole,
+      fun six => ?_⟩
     · obtain ⟨_, rfl⟩ := addressed ether
       rfl
     · cases hardware <;> cases is

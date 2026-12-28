@@ -30,7 +30,7 @@ def Ended6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config)
 
 /-- No event at all shows nothing. -/
 theorem Quiet6.start (at_ : RoutedAt mem c₀ h s sty) : Quiet6 mem c₀ h now s sty s.host sty.q :=
-  ⟨at_, ⟨[], .nil, by simp⟩, rfl, .refl _, rfl, rfl, rfl⟩
+  ⟨at_, ⟨[], .nil, by simp, .inl rfl⟩, rfl, .refl _, rfl, rfl, rfl⟩
 
 /-- Nothing more is owed. -/
 theorem none_owed {owed more : List StackBoundary.Frame} (same : owed = owed ++ more)
@@ -60,7 +60,7 @@ theorem HeldAt.ends (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h s
     (clock : host'.now = now) (ids : hostIds host' = hostIds host) (routes : q'.paths.routes = q.paths.routes)
     (six : q'.six = q.six) :
     Ended6 mem c₀ h now (sty.takenFor6 c₀ now p) stx sty s { s with host := host' } := by
-  obtain ⟨before, run, between⟩ := quiet.first
+  obtain ⟨before, run, between, -⟩ := quiet.first
   obtain ⟨stx0, ran, held0⟩ := held.run run between
   obtain ⟨qx, rfl⟩ : ∃ qx, stx0 = { sty with q := qx } := ⟨_, held0.same⟩
   have with_ := held0.held

@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.IpRelClose
 import IpLayer.Top.Rfc.IpReadingBridge
@@ -73,11 +74,7 @@ theorem wake_after_prepare
       omega
   · unfold IpEffect.ipWake at run
     simp only [empty, ↓reduceIte, frontDeadline] at run ⊢
-    have nonempty : q.owed ≠ [] := by
-      intro nil
-      have size := owed.frames_len
-      rw [nil] at size
-      exact empty (UScalar.eq_of_val_eq size.symm)
+    have nonempty : q.owed ≠ [] := fun nil => empty (UScalar.eq_of_val_eq (owed.nil_iff.mp nil))
     cases retryNow : s.retry with
     | none =>
       have blocked : s.deferred_at.val = max (Machines.callNow now).val s.host.now.val := by
@@ -136,11 +133,7 @@ theorem front_deadline_leaves_empty
   by_cases empty : s.host.icmp.len = 0#usize
   · simp only [frontDeadline, empty, ↓reduceIte, maxVal] at chosen
     omega
-  · have nonempty : q.owed ≠ [] := by
-      intro nil
-      have size := before.frames_len
-      rw [nil] at size
-      exact empty (UScalar.eq_of_val_eq size.symm)
+  · have nonempty : q.owed ≠ [] := fun nil => empty (UScalar.eq_of_val_eq (before.nil_iff.mp nil))
     have wakeTime : (Machines.callNow w).val = w.val := by
       rw [Machines.callNow_val, Nat.min_eq_left]
       omega
@@ -287,8 +280,7 @@ theorem ip_progress_aux
       rw [hclk]; exact hww1_gt hclk_lt_m1
     have hearl1_lt : r.clock l now < s'.reasm.earliest.val := by
       rw [hclk]; exact hearl1 hclk_lt_m1
-    have hlen1_iff : q1.owed = [] ↔ s'.host.icmp.len.val = 0 := by
-      have := hinv1.owed.frames_len; rw [← this]; exact List.length_eq_zero_iff.symm
+    have hlen1_iff : q1.owed = [] ↔ s'.host.icmp.len.val = 0 := hinv1.owed.nil_iff
     have nudgeClock : max (Machines.callNow now).val s'.host.now.val = r.clock l now := by
       rw [hclk, Machines.callNow_val]
       omega
@@ -346,6 +338,7 @@ theorem ip_progress_aux
         hprog3 (by rw [hmax_w]; exact hearl_le) (by rw [hmax_w]; exact hw_lt_max)
           (Or.inr hdl_lt)
       unfold ipRank
+      rw [P.post.inv.owed.framesOwed, hinv1.owed.framesOwed]
       omega
     by_cases hWant : s'.host.want_wake.val ≤ w.val
     · have hww_eq_w : s'.host.want_wake.val = w.val := by omega
@@ -361,22 +354,21 @@ theorem ip_progress_aux
         have hmax_ne0 : core.num.U64.MAX ≠ 0#u64 := by decide
         simp [hs3_max, hmax_ne0, hww1_ne0, hww_ne_max]
       unfold ipRank
+      rw [P.post.inv.owed.framesOwed, hinv1.owed.framesOwed]
       omega
     · have frontDue : (frontDeadline s').val = w.val := by omega
       have unchanged := P.post.deferral.resolve_right (fun cleared => cleared.2.2.2 ho)
       have hq3 : P.q'.owed = [] := front_deadline_leaves_empty mem s' P.s' q1 P.q' now w
         hinv1.owed P.post.inv.owed hdef_clock (by rw [nudgeClock, hclk]; exact hclk_lt_m1)
         frontDue hw_lt_max unchanged.1 unchanged.2 P.post.retry_wait (P.post.none_owed_nil ho)
-      have hlen3z : P.s'.host.icmp.len.val = 0 := by
-        have size := P.post.inv.owed.frames_len
-        rw [hq3] at size
-        simpa using size.symm
       have hlen0 : s'.host.icmp.len.val ≠ 0 := by
         intro zero
         have empty : s'.host.icmp.len = 0#usize := UScalar.eq_of_val_eq zero
         simp only [frontDeadline, empty, ↓reduceIte, hmax64] at frontDue
         omega
+      have waiting := List.length_pos_of_ne_nil (mt hlen1_iff.mp hlen0)
       unfold ipRank
+      rw [P.post.inv.owed.framesOwed, hq3, hinv1.owed.framesOwed, List.length_nil]
       omega
   · -- (4a) `emit` strictly decreases `ipBurst` (`IpLayerNoHangs.emit_burst_lt`)
     intro s l h now hd s' out s'' out' hrel hprep hout_len hemit

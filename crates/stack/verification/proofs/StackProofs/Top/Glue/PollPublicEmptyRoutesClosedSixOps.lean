@@ -102,7 +102,7 @@ theorem sixFit_initial_of_iface_new {R MB : Usize} {D : Type} {driver : device.D
     f.readback
   have hLim6 : limits.addresses6 = 4#usize := by
     unfold StackDifftest.configuredIpLimits at hLimCfg
-    pop hLimCfg; pop hLimCfg
+    pop hLimCfg
     unfold fictionet_layer_ip.memory.Limits.new at hLimCfg
     cases Library.ok_inj hLimCfg
     unfold fictionet_layer_ip.ADDRESSES

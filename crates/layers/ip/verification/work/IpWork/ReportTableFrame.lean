@@ -76,7 +76,7 @@ theorem v6.report_table_sizes
   all_goals run_walk hRun
   all_goals
     first
-    | have hf := v6.send_table_sizes _ _ _ _ _ _ _ _ hRun
+    | have hf := v6.send_table_sizes _ _ _ _ _ _ _ hRun
       exact hf
     | rw [(Counted.run_pure_value_ok hRun).1]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩

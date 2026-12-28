@@ -112,8 +112,9 @@ private theorem SameRoute4.redirect (same : SameRoute4 a b) {sender g : List UIn
     exact ⟨route, keepsA, keepsB⟩
 
 private theorem SameRoute4.answer (same : SameRoute4 a b) {now now' : Nat} {p : List UInt8}
-    {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe owe' : List StackBoundary.Frame} (one : Answer4 cfg ipChoices now a p link act owe a')
-    (two : Answer4 cfg ipChoices now' b p link act owe' b') : SameRoute4 a' b' := by
+    {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe owe' : List StackBoundary.Frame} {cache cache' : Pmtu4Cache} {longest longest' : Nat}
+    (one : Answer4 cfg ipChoices now a cache longest p link act owe a')
+    (two : Answer4 cfg ipChoices now' b cache' longest' p link act owe' b') : SameRoute4 a' b' := by
   by_cases follows : ∃ dst g n, act = .updateRoute dst g n
   · obtain ⟨_, _, _, rfl⟩ := follows
     obtain ⟨_, _, _, _, datagram, meaning, one⟩ := answer4_redirect one

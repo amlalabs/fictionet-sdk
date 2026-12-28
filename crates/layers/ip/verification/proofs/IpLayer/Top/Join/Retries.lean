@@ -1,5 +1,6 @@
 import IpLayer.Top.Rfc.IpRelDeferred
 import IpLayer.Effect.Ip.Deferred
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Lemmas.Queue.SlotPush
 import LayerJoin.ChainOutput
 

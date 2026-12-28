@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepare
 import StackProofs.Top.Glue.PollNativeUnifiedIpControl
 
@@ -71,14 +72,14 @@ theorem ipNativeUnifiedRel_prepareAt_quiet
   cases queue : state.q.owed with
   | nil => rw [empty queue] at candidateEq; cases candidateEq
   | cons frame rest =>
-    obtain ⟨actual, actualEq, size, bounded, _, bytes, _, _⟩ := nonempty frame rest queue
+    obtain ⟨actual, actualEq, size, _, bytes, _, _⟩ := nonempty frame rest queue
     have same := Option.some.inj (actualEq.symm.trans candidateEq)
-    refine ⟨same ▸ bounded.trans post.inv.icmpSizeMax, same ▸ size.trans bytes.symm,
-      timely, ?_, ?_, ?_⟩
+    refine ⟨same ▸ (size.trans_le (post.inv.owedWire frame (queue ▸ List.mem_cons_self)).1).trans
+      post.inv.routed.cfgOk.mtu_le, same ▸ size.trans bytes.symm, timely, ?_, ?_, ?_⟩
     · intro input length
       obtain ⟨next, output, more, run, nextRel, moreAt, moreTime⟩ :=
         ipNativeUnifiedRel_prepared_emit_quiet now input live front fits length
-      exact ⟨next, output, more, run, (ip_emit_length run).trans length, nextRel, moreAt, moreTime⟩
+      exact ⟨next, output, more, run, (IpLayerTop.emit_length run).trans length, nextRel, moreAt, moreTime⟩
     · intro why
       obtain ⟨next, more, run, nextRel, moreAt, moreTime⟩ :=
         ipNativeUnifiedRel_prepared_unsent_quiet now why live front

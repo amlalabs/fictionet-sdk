@@ -4,9 +4,7 @@ import StackProofs.Top.Glue.PollConfiguredBoundaryLessons
 
 /-! # Admitted-clock boundary pack, four-layer bundle, and ceiling `LayerJoin` laws
 
-Builds the unconditional boundary laws (`JoinLessons`, `JoinResolution`,
-`ConfiguredBoundaryLaws`) directly from `IpAdmittedClockSpec` (touching only
-`kept`, `call`, and the clock-free `header` decision), defines
+Tells IP a `TooBig` by `IpAdmittedClockSpec.call` alone, defines
 `AdmittedClockJoinedBundle`, `AdmittedOuterChainInv`, `AdmittedLayerStatesLive`,
 and the fixed-tick `OuterChainInvAtIpCeiling T`, and instantiates the existing
 `LayerJoin.chain_lawful` and `LayerJoin.chain_answers` at `okT := fun now => now = T`
@@ -39,138 +37,6 @@ variable {al₂ : Bool} {ev₂ : Option (fictionet_interface_packets.ToIp (Slice
 variable {Rel₃ : fictionet_layer_tcp.Tcp TM B G C O → List E₃ → List (PollTcpEv Q₃ A₃) → Prop}
 variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List (PollUdpEv Q₄ A₄) → Prop}
 variable {okT : U64 → Prop}
-
-/-- Telling IP a `TooBig` uses ONLY `IpAdmittedClockSpec.call` (unconditional for
-arbitrary `now`, never touching `arrive`/`prepare`/`wrap`). -/
-theorem ip_told_rec_of_admitted
-    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂)
-    {valid : fictionet_interface_datagrams.TooBig → Prop} :
-    ∀ {s h now x}, okT now → (∃ l, Rel₂ s l h) → valid x →
-      ∃ s' q a, (ipTold (ipMem R MB)).told s now x = ok s' ∧
-        (∃ l, Rel₂ s' l (h ++ [.above (.call q), .up (.answer a)])) ∧
-        ipLessonCall q = true ∧ ipLessonAnswer a = true := by
-  rintro s h now x - ⟨l, rel⟩ -
-  obtain ⟨ans, s', es, hcall, rel', -⟩ := spec.call now (.pathTooBig x) trivial rel
-  change (do let written ← Ip.path_too_big (ipMem R MB) s now x; ok (.taken, written)) =
-    ok (ans, s') at hcall
-  obtain ⟨w, hptb, hret⟩ := Library.bind_ok_inv hcall
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hret
-  exact ⟨w, .pathTooBig x, .taken, hptb, ⟨_, rel'⟩, rfl, rfl⟩
-
-/-- Outer Network-Transports `JoinLessons` from `IpAdmittedClockSpec` (uses ONLY
-`spec.call`). -/
-theorem admitted_configured_join
-    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂)
-    (tcpW : TcpBoundaryWitness tcp.fictionet_layer_tcpmemoryMemoryInst Rel₃)
-    (udpW : UdpBoundaryWitness udp.fictionet_layer_udpmemoryMemoryInst Rel₄) :
-    JoinLessons (networkTakes R MB)
-      (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst)
-      (networkTold R MB)
-      (transportsLearns tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst)
-      (Unlessoned ipLessonCall ipLessonAnswer
-        (ChainInv linkTakes (ipTakes R MB)
-          (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h)))
-      (PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
-      (pairBack bk₂) (pairBackUp (fun _ _ => True) (fun _ _ => True))
-      okT (fun _ => True) :=
-  link_ip_lessons_below (ipMem R MB) (okT := okT) (valid := fun _ => True)
-    (I₁ := fun s h => ∃ l, Rel₁ s l h) (I := fun s h => ∃ l, Rel₂ s l h)
-    (configured_transports_learns_quiet
-      tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst
-      tcpW.keepsTooBig udpW.keepsTooBig)
-    (ip_told_rec_of_admitted (okT := okT) (valid := fun _ => True) spec)
-
-/-- Outer `Chain.resolving_v6` from `IpAdmittedClockSpec` (uses ONLY clock-free
-`spec.header_decision`). -/
-theorem admitted_configured_network_resolving
-    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂)
-    (linkW : LinkBoundaryWitness Rel₁)
-    {s : Network R MB} {H} (rq : IpSend U32 Unit)
-    (related : ChainInv linkTakes (ipTakes R MB)
-      (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h) s H) :
-    ∃ token next, (networkTakes R MB).LayerInst.resolving_v6 s rq = ok (token, next) ∧
-      ChainInv linkTakes (ipTakes R MB)
-        (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h) next
-        (H ++ token.toList.map fun t => Ev.resolving t.val) := by
-  obtain ⟨h₁, h₂, ⟨l₁, r₁⟩, ⟨l₂, r₂'⟩, lk, eb, ev, ed, eu, ea, eh, dk⟩ := related
-  obtain ⟨so, prepared, ehd, relP, -, -⟩ := spec.header_decision rq r₂'
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    (ipMem R MB) s.upper rq = ok (so, prepared) at ehd
-  cases so with
-  | Now inner =>
-    obtain ⟨o, er, after⟩ := linkW.resolving inner.requested r₁
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
-      StackEffect.Tx.linkMem s.lower inner.requested = ok (o, s.lower) at er
-    refine ⟨o, { s with lower := s.lower, upper := prepared }, ?_, _, h₂, ⟨l₁, after⟩, ⟨l₂, relP⟩, ?_⟩
-    · simp only [layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6, ehd, er,
-        bind_ok, uncurry_apply_pair]
-    cases o with
-    | none => simpa using (⟨lk, eb, ev, ed, eu, ea, eh, dk⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _)
-    | some t =>
-      refine ⟨⟨?_, ?_, ?_, ?w⟩, ?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_, ?r, ?_⟩⟩
-      case w => intro x hx; simp [lk.waiting hx]
-      case r =>
-        intro x hx; simp at hx
-        rcases hx with hx | rfl
-        · have hx' := dk.resolving hx; simp at hx'; rcases hx' with hx' | hx' <;> simp [hx']
-        · simp
-      all_goals simp [lk.up, lk.down, lk.failed, eb, ev, ed, eu, ea, eh, dk.lower, dk.upper, dk.failed]
-  | Later =>
-    refine ⟨none, { s with upper := prepared }, ?_, h₁, h₂, ⟨l₁, r₁⟩, ⟨l₂, relP⟩, ?_⟩
-    · simp only [layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6, ehd,
-        layer.Layer.resolving_v6.default, bind_ok, uncurry_apply_pair]
-    · simpa using (⟨lk, eb, ev, ed, eu, ea, eh, dk⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _)
-  | Never _ =>
-    refine ⟨none, { s with upper := prepared }, ?_, h₁, h₂, ⟨l₁, r₁⟩, ⟨l₂, relP⟩, ?_⟩
-    · simp only [layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6, ehd,
-        bind_ok, uncurry_apply_pair]
-    · simpa using (⟨lk, eb, ev, ed, eu, ea, eh, dk⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _)
-
-/-- Outer Network-Transports `JoinResolution` from `IpAdmittedClockSpec`. -/
-theorem admitted_configured_res
-    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂)
-    (linkW : LinkBoundaryWitness Rel₁) (ipW : IpBoundaryWitness R MB Rel₂)
-    (tcpW : TcpBoundaryWitness tcp.fictionet_layer_tcpmemoryMemoryInst Rel₃)
-    (udpW : UdpBoundaryWitness udp.fictionet_layer_udpmemoryMemoryInst Rel₄) :
-    JoinResolution (networkTakes R MB)
-      (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst)
-      (ChainInv linkTakes (ipTakes R MB)
-        (fun s h => ∃ l, Rel₁ s l h) (fun s h => ∃ l, Rel₂ s l h))
-      (PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) okT := by
-  apply JoinResolution.pairUpperResolving
-  · intro _ _ related; exact configured_network_take_failed ipW related
-  · intro _ _ rq related; exact admitted_configured_network_resolving spec linkW rq related
-  · intro _ _ _ _ _ now token _ took _ related
-    exact tcpW.failedV6 now token
-      (StackHeadlineJoin.link_ip_failed_token (ipMem R MB) StackHeadlineJoin.linkTold
-        (StackHeadlineJoin.ipLearns (ipMem R MB)) took).2 related
-  · intro _ _ _ _ _ now token _ took _ related
-    exact udpW.failedV6 now token
-      (StackHeadlineJoin.link_ip_failed_token (ipMem R MB) StackHeadlineJoin.linkTold
-        (StackHeadlineJoin.ipLearns (ipMem R MB)) took).2 related
-  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepared ready _
-    exact tcpW.waitingV6 token
-      (StackHeadlineJoin.link_ip_resolution_token (ipMem R MB) StackHeadlineJoin.linkTold
-        (StackHeadlineJoin.ipLearns (ipMem R MB)) hd.requested receipt).1 before prepared ready
-  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepared ready _
-    have ⟨nonzero, ipv6⟩ := StackHeadlineJoin.link_ip_resolution_token (ipMem R MB)
-      StackHeadlineJoin.linkTold (StackHeadlineJoin.ipLearns (ipMem R MB)) hd.requested receipt
-    exact udpW.waitingV6 token nonzero before prepared ipv6 ready
-
-/-- Complete `ConfiguredBoundaryLaws` from `IpAdmittedClockSpec` (zero `arrive`,
-`prepare`, or `wrap` requirement). -/
-theorem admitted_configured_boundary_laws
-    (spec : IpAdmittedClockSpec R MB r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ ev₂)
-    (linkW : LinkBoundaryWitness Rel₁) (ipW : IpBoundaryWitness R MB Rel₂)
-    (tcpW : TcpBoundaryWitness tcp.fictionet_layer_tcpmemoryMemoryInst Rel₃)
-    (udpW : UdpBoundaryWitness udp.fictionet_layer_udpmemoryMemoryInst Rel₄) :
-    ConfiguredBoundaryLaws R MB tcp udp bk₁ bk₂ Rel₁ Rel₂ Rel₃ Rel₄ okT where
-  joini := configured_joini
-  insideRetry := configured_insideRetry ipW
-  join := admitted_configured_join spec tcpW udpW
-  retries := configured_retries
-  resi := configured_resi linkW ipW
-  res := admitted_configured_res spec linkW ipW tcpW udpW
 
 end AdmittedBoundaryPack
 
@@ -690,11 +556,6 @@ theorem AdmittedClockJoinedBundle.outerPullAtCeiling
 
 end AdmittedBundleLaws
 
-#print axioms ip_told_rec_of_admitted
-#print axioms admitted_configured_join
-#print axioms admitted_configured_network_resolving
-#print axioms admitted_configured_res
-#print axioms admitted_configured_boundary_laws
 #print axioms admittedLayerStatesLive_of_outerChainInv
 #print axioms admittedLayerStatesLive_start
 #print axioms OuterChainInvAtIpCeiling.of_outer_of_callTime

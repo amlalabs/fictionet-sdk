@@ -1,4 +1,5 @@
 import IpLayer.Effect.Ip.Wake
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Lemmas.Queue.SlotPush
 import IpLayer.Top.Routed.Inv
 

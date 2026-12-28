@@ -224,7 +224,8 @@ theorem v6_timed_out_routed
     have source_val : source.val = v6Src z.invoking := Nat.mod_eq_of_lt (IpLayerWire.beNat_lt _ 8 16)
     obtain ⟨h', owe, hrep_ok, hcore', hlast, howes', hcnt', hsz', hlim', hpost⟩ :=
       v6_report_spec_3 mem c e4 e6 g4 g6 (router6 c r6 source now) s.host q now sl.cast hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6
-        hinv.owed hinv.icmpSizeMtu hinv.icmpCountHalf hinv.limit hmono inv (Array.to_slice sl.zero_quote) tail
+        hinv.owed hinv.icmpSizeMtu hinv.icmpSizeMax (fun held => path6_least hinv.pmtu hinv.pmax (hinv.cfgOk.mtu6 held))
+        hinv.icmpCountHalf hinv.limit hmono inv (Array.to_slice sl.zero_quote) tail
         hinv_40 hinv_v6_src_dst.1 (by rw [hinv_v6_src_dst.2.2]; exact hdst_nl) (fun src from_ => by
           have : src = source := UScalar.eq_of_val_eq (by rw [from_, hinv_v6_src_dst.2.1, source_val])
           rw [this, clock_eq]
@@ -252,7 +253,7 @@ theorem v6_timed_out_routed
         rw [noHop, source_val, ← source6_eq z.invoking hzok.inv40] at never
         exact never
       · refine .inr (.inr (.inl ?_))
-        rw [hinv.ringFrozen, hinv.owed.frames_len, full]
+        rw [hinv.ringFrozen, hinv.messages, full]
       · exact .inr (.inl limit)
     | some f =>
       obtain ⟨hs_nz, hs_nl, hs_nm, hallow, hrl', hflen, hfits, ⟨src_, hsrc_v, goes⟩, hsrc_a,

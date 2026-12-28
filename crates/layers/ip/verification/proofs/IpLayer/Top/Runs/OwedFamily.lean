@@ -154,18 +154,21 @@ theorem carries4Reply_packet {limit : Nat} {out : Ipv4Datagram} {owe : List Stac
     exact encodes4_packet (each (dgs[i], owe[i]) (List.mem_iff_getElem.mpr ⟨i, by simp; omega, by simp⟩)).1.1
 
 private theorem answer4_packet {ch : Choices} {now : Nat} {p : List UInt8} {link : StackBoundary.LinkCast}
-    {act : Icmp4Action} {owe : List StackBoundary.Frame} (answer : Answer4 cfg ch now paths p link act owe paths') :
+    {act : Icmp4Action} {owe : List StackBoundary.Frame} {cache : Pmtu4Cache} {longest : Nat}
+    (answer : Answer4 cfg ch now paths cache longest p link act owe paths') :
     ∀ f ∈ owe, 20 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 4 := by
   by_cases takes : IcmpAccepted4 cfg p link ch.timestampOption
   · obtain ⟨d, -, right, wrong⟩ := answer.1 takes
     by_cases error : ∃ e, Icmp4HasError d.payload e
     · rw [(wrong error).2.1]; nofun
-    · obtain ⟨_, _, -, -, _, _, _, _, _, -, is⟩ := right (not_exists.mp error)
-      split at is
-      · obtain ⟨⟨carries, -⟩ | ⟨rfl, -⟩, -⟩ := is
+    · obtain ⟨_, _, -, -, _, _, _, _, -, is⟩ := right (not_exists.mp error)
+      cases act with
+      | reply =>
+        obtain ⟨carries | ⟨rfl, -⟩, -⟩ := is
         · exact carries4Reply_packet carries
         · nofun
-      all_goals rw [is.1]; nofun
+      | toTransport _ message => cases message <;> (rw [is.1]; nofun)
+      | _ => rw [is.1]; nofun
   · rw [(answer.2 takes).2.1]; nofun
 
 /-- What an event about an IPv4 datagram makes is an IPv4 datagram. -/

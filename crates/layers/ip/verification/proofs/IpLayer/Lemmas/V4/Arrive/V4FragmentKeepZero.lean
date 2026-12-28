@@ -89,10 +89,9 @@ structure FragmentFinish4Post
   outcome : (a = .Done ∧ s'.host.now.val = t ∧
     ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ (¬ ∃ n z, Finished r_new n z) ∧ q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧
         (IpLayerId4.hostIds s.host).Idle (IpLayerId4.hostIds s'.host)) ∨
-     ((∃ n z, Finished r_new n z) ∧ ∃ drops left ev2 q2,
-       IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) t c.path_mtu_expiry_ms.2 { q1 with held := some k } drops left
-         (IpLayerFrontFitting.RingRefuses (hostOf c e4 e6 g4 g6) { q1 with held := some k, owed := left } ev2) ∧
-       QuietStep mem c e4 e6 g4 g6 t q s' (IpLayerId4.hostIds host_eff) { q1 with held := some k, owed := left } ev2 q2))) ∨
+     ((∃ n z, Finished r_new n z) ∧ ∃ ag qa ev2 q2,
+       IpLayerV6.AgedRun6 c e4 e6 g4 g6 t { q1 with held := some k } ag qa ev2 ∧
+       QuietStep mem c e4 e6 g4 g6 t q s' (IpLayerId4.hostIds host_eff) qa ev2 q2))) ∨
    (a = .Held ∧ FinishHeld4 mem c e4 e6 g4 g6 s q t k q1 s')
 
 /-- Shared tail of `v4.fragment`: once the slot matches `q1.reasm`, run `complete` and
@@ -233,7 +232,7 @@ theorem v4_fragment_finish_spec
       run := by refine step_bind hcomp ?_; simp only [↓reduceIte]; exact hreasm_op,
       limit_last := hlim',
       outcome := ?_ }⟩
-    rcases hres' with ⟨rfl, hids, hhd_d⟩ | ⟨rfl, drops, left, ev2, q2, room, hquiet⟩
+    rcases hres' with ⟨rfl, hids, hhd_d⟩ | ⟨rfl, ag, qa, ev2, q2, aged, hquiet⟩
     · exact Or.inr ⟨rfl, {
         now_eq := by rw [hnow']; exact heff_val
         data := hhd_d
@@ -241,7 +240,7 @@ theorem v4_fragment_finish_spec
         errors6_eq := by rw [hq1_eq]
         idle := IpLayerId4.hostIds_idle hids (by rw [hnow']; exact heff_ge) }⟩
     · exact Or.inl ⟨rfl, by rw [hnow']; exact heff_val,
-        Or.inr ⟨⟨_, z_fin, hfin_c⟩, drops, left, ev2, q2, heff_val ▸ room,
+        Or.inr ⟨⟨_, z_fin, hfin_c⟩, ag, qa, ev2, q2, heff_val ▸ aged,
           { hquiet with
             sent4_eq := hquiet.sent4_eq.trans (by rw [hq1_eq])
             errors6_eq := hquiet.errors6_eq.trans (by rw [hq1_eq]) }⟩⟩

@@ -1,10 +1,6 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedOwed
-import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
-import IpLayer.Top.Join.RefusedOwedOnly
-import IpLayer.Top.Routed.FirstHop6
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 
-/-! Static-route black-box wrapper for `v6.report` directly
-on `IpEvolvedInv` with arbitrary live static routes `r4`/`r6`. -/
+/-! What the native host picks as the next hop of an IPv6 destination, with any static routes. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -16,8 +12,6 @@ open Machines Machines.Calls
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-section V6SendReportEvolved
 
 variable {R MB : Usize}
 
@@ -33,7 +27,5 @@ theorem IpEvolvedInv.next_hop6 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     simpa only [Array.val_to_slice, triedRoutes6, liveRoutes6] using inv.routes6Take
   rw [Host.next_hop6, next_hop6_at_static_exact _ s.host addresses s.host.routes6.to_slice read bound rfl, same,
     ← inv.six.networks, rows, inv.cfgEq]
-
-end V6SendReportEvolved
 
 end StackGlue.Poll

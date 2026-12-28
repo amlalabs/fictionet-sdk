@@ -307,7 +307,8 @@ theorem echo4_answers {specific : BitVec 32} {room : Option Nat} {request out : 
 /-- Only an ICMPv4 message that the host accepts is answered. -/
 theorem _root_.FictionetSpec.Ip.Host.Whole.Answer4.accepted {cfg : HostConfig} {ch : Choices} {now : Nat}
     {paths paths' : HostPaths} {p : List UInt8} {link : StackBoundary.LinkCast} {act : Icmp4Action}
-    {owe : List StackBoundary.Frame} (answer : Answer4 cfg ch now paths p link act owe paths') (some : owe ≠ []) :
+    {owe : List StackBoundary.Frame} {cache : Pmtu4Cache} {longest : Nat}
+    (answer : Answer4 cfg ch now paths cache longest p link act owe paths') (some : owe ≠ []) :
     IcmpAccepted4 cfg p link ch.timestampOption :=
   by_contra fun no => some (answer.2 no).2.1
 
@@ -315,17 +316,18 @@ theorem _root_.FictionetSpec.Ip.Host.Whole.Answer4.accepted {cfg : HostConfig} {
 whose reply RFC 1122 3.2.2.7 leaves to the host. -/
 theorem answer4_answers {cfg : HostConfig} {ch : Choices} {now : Nat} {paths paths' : HostPaths} {p : List UInt8}
     {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe : List StackBoundary.Frame} {f : StackBoundary.Frame}
-    (answer : Answer4 cfg ch now paths p link act owe paths') (clean : Clean4 p)
+    {cache : Pmtu4Cache} {longest : Nat} (answer : Answer4 cfg ch now paths cache longest p link act owe paths')
+    (clean : Clean4 p)
     (straight : (options4 p).any sourceRoute = false) (stamped : ch.timestampOption = true)
     (stamps : ch.timestamps = false) (plain : byteAt (payload4 p) 0 ≠ 15) (member : f ∈ owe) : Answers4 p f.bytes := by
   have nothing : owe ≠ [] := by rintro rfl; cases member
   obtain ⟨d, meaning, sound, bad⟩ := answer.1 (answer.accepted nothing)
   by_cases wrong : ∃ e, Icmp4HasError d.payload e
   · exact absurd (bad wrong).2.1 nothing
-  · obtain ⟨x, spec, asked, _, _, _, _, _, _, allowed, owes⟩ := sound (not_exists.mp wrong)
+  · obtain ⟨x, spec, asked, _, _, _, _, _, allowed, owes⟩ := sound (not_exists.mp wrong)
     cases act with
     | reply out =>
-      rcases owes.1 with ⟨carries, _⟩ | ⟨silent, _⟩
+      rcases owes.1 with carries | ⟨silent, _⟩
       · obtain ⟨_, _, _, action⟩ := allowed
         cases x with
         | echo =>

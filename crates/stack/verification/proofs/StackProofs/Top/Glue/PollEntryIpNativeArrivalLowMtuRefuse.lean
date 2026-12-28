@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps
 
 /-! Low-MTU (`68..575`) native structural invariants on `IpNativeEvolvedInv`:
 - `RoutedConfigOk.e6_nil_of_lt_1280`, `IpNativeEvolvedInv.e6_nil_and_v6_len_zero_of_lt_1280`,
-  `IpNativeEvolvedInv.data_max_ge_556`, and `RoutedConfigOk.liftConfigOk_576`
+  and `IpNativeEvolvedInv.data_max_ge_556`
   capture the exact low-MTU structural facts without weakening `ConfigOk`;
 - `v6_own6_false_of_v6_len_zero` and `v6_report_eq_host_of_v6_len_zero`: without an IPv6 address
   no ICMPv6 error goes. -/
@@ -69,25 +69,6 @@ theorem IpNativeEvolvedInv.data_max_ge_556
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
     556 ≤ s.reasm.data_max.val := by
   have := h.data_room_576; omega
-
-/-- Lifting only `c.mtu` to `576#usize` when `c.mtu.val < 576` (so `e6.held = []`)
-produces a `ConfigOk` witness with identical addresses, groups, hop limit,
-timeout, and `any_ip` flags, enabling reuse of MTU-independent `IpLayer`
-addressing lemmas without modifying `ConfigOk`. -/
-theorem _root_.IpLayerTop.RoutedConfigOk.liftConfigOk_576
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
-    (h : RoutedConfigOk c e4 e6 g4 g6) (hlt : c.mtu.val < 576) :
-    ConfigOk { c with mtu := 576#usize } e4 e6 g4 g6 where
-  mtu_ge := by
-    have he6 := h.e6_nil_of_lt_1280 (by omega)
-    simp [he6]
-  mtu_le := by show (576#usize : Usize).val ≤ 65535; decide
-  hop_limit_pos := h.hop_limit_pos
-  reassembly_timeout_pos := h.reassembly_timeout_pos
-  addrs4_ok := h.addrs4_ok
-  addrs6_ok := h.addrs6_ok
-  groups4_ok := h.groups4_ok
-  groups6_ok := fun g inside => by have := (h.groups6_ok g inside).2.2.2; omega
 
 theorem hostOf_with_mtu_addressed4 (c : Config) (m : Usize) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (p : List UInt8) (lc : StackBoundary.LinkCast) :

@@ -405,28 +405,17 @@ theorem settle_owed_transfer {ip ip' : StackDriven.IpState R MB} {tick : U64}
   obtain ⟨entries, hent, hset⟩ := Library.bind_ok_inv hset; rw [hent, bind_ok]
   simp only [lift, bind_ok] at hset ⊢
   rw [heff]
-  obtain ⟨⟨_, i3⟩, hff, hset⟩ := Library.bind_ok_inv hset
+  obtain ⟨⟨dropped, next⟩, hff, hset⟩ := Library.bind_ok_inv hset
   refine bind_eq_of_eq hff ?_
-  simp only [uncurry_apply_pair] at hset ⊢
-  by_cases hne : i3.len ≠ ip.host.icmp.len
-  · exfalso
-    have hb : (i3.len != ip.host.icmp.len) = true := by simp [hne]
-    simp only [hb, ↓reduceIte] at hset
-    obtain ⟨⟨_, h1⟩, htick, hset⟩ := Library.bind_ok_inv hset
-    simp only [uncurry_apply_pair, ok.injEq] at hset
-    subst hset
-    unfold Host.tick at htick
-    obtain ⟨_, _, htick⟩ := Library.bind_ok_inv htick
-    split at htick <;>
-      (have hlen := congrArg (fun x => x.icmp.len) (Library.ok_pair_inj htick).2
-       exact hne hlen)
-  · have heqLen : i3.len = ip.host.icmp.len := Classical.not_not.mp hne
-    have hb : (i3.len != ip.host.icmp.len) = false := by simp [heqLen]
-    simp only [hb, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hset ⊢
-    have hi3 : i3 = ip.host.icmp := congrArg Host.icmp hset
-    have hpEq : p = ip.host.path_mtu_entries := congrArg Host.path_mtu_entries hset
-    rw [hi3, hpEq, ← f.icmp, ← f.path_mtu_entries, ← f.payload_max, ← f.config,
-      ← f.has_pmtu6, ← f.pmtu6]
+  simp only [uncurry_apply_pair, IpLayerHost.host_tick_spec, bind_ok] at hset ⊢
+  have same : next = ip.host.icmp ∧ p = ip.host.path_mtu_entries := by
+    split at hset <;>
+      exact ⟨congrArg Host.icmp (Library.ok_inj hset), congrArg Host.path_mtu_entries (Library.ok_inj hset)⟩
+  have late : ¬ Machines.callNow (Machines.callNow tick) > ip'.host.now := by
+    rw [callNow_callNow_eq, f.now_eq]
+    exact Nat.not_lt.mpr (by rw [core.cmp.impls.OrdU64.max_val]; exact Nat.le_max_left _ _)
+  rw [same.1, same.2, ← f.icmp, ← f.path_mtu_entries, ← f.payload_max, ← f.config, ← f.has_pmtu6, ← f.pmtu6]
+  simp only [late, ↓reduceIte, ite_self]
 
 theorem or_ne_zero_of_right {a b : Usize} (hb : b ≠ 0#usize) : (a ||| b) ≠ 0#usize := by
   intro h0

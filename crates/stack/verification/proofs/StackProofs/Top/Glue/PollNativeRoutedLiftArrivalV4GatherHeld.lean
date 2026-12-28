@@ -79,7 +79,8 @@ structure V4HeldRouted
       IcmpAccepted4 (hostOf cM e4M e6 g4 g6) (wire unit.val) (castOf cast) ∧
       ∃ out, RecvIcmp4 (hostOf cM e4M e6 g4 g6) (wire unit.val) (castOf cast) out ∧
         (∃ pr e, out = .error pr e ∧ ReadUp4 u (.upward (.error pr e))) ∧
-        ∀ t st, ∃ act, Answer4 (hostOf cM e4M e6 g4 g6) ipChoices t st (wire unit.val) (castOf cast) act [] st)
+        ∀ t st cache longest, ∃ act, Answer4 (hostOf cM e4M e6 g4 g6) ipChoices t st cache longest (wire unit.val)
+            (castOf cast) act [] st)
   transportEq : ∀ pr dg, u = .Upward (.Transport pr dg) →
     wire dg.packet.val = wire unit.val ∧ dg.link = cast
   invAfterRelease : ∀ r',

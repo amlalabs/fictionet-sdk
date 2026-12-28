@@ -70,7 +70,8 @@ structure V6HeldStoredData
       RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧
       ReadUp6 u (.upward out) ∧
       (∀ (q : Whole.State) now st sent6 sent6Frag,
-        Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit.val) pos
+        Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (room6 (hostOf c e4 e6 g4 g6) q)
+            (wire unit.val) pos
           (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots) ∧
       Icmp6Reads (wire unit.val) pos x)
   hostInv : IpInv0 mem c e4 e6 g4 g6 s { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
@@ -115,7 +116,6 @@ structure SilentStep6
     (tableOk : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly) → Prop)
     (q1 : Whole.State) (ev : Whole.Ev) (q2 : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 ev q2
-  silent : IpLayerFrontFitting.SilentForPath (hostOf c e4 e6 g4 g6) q1 ev := by exact trivial
   /-- What it owes, if anything, are IPv6 packets. -/
   undrawn : ev.Silent4 ∨ ev.Answers6 := by first | exact .inl rfl | exact .inr trivial
   not_kept : ∀ t k p group position field, ev ≠ .completeReasmFrag6 t k p group position field := by nofun

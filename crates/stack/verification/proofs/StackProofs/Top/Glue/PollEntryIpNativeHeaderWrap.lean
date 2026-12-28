@@ -21,9 +21,9 @@ section NativeHeaderWraps
 
 variable {R MB : Usize}
 
-/-- Exact native IPv4 `Ip.wrap` writeback on `IpNativeEvolvedInv` across the
-full `68..65535` link MTU range with arbitrary live static routes `r4`/`r6`
-and arbitrary call time `now : U64`. -/
+/-- `Ip.wrap` of an IPv4 packet writes the clock, the last IPv4 next hop and the counters of
+Identifications, and nothing else. The MTU of the link is any of `68..65535`, the static routes
+and the time of the call are arbitrary. -/
 theorem ipNativeEvolvedInv_wrap4_exact
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -52,47 +52,30 @@ theorem ipNativeEvolvedInv_wrap4_exact
           dont_fragment := (sendOf rq []).df4 floorHeld, ttl := rq.hop_limit.getD c.hop_limit,
           protocol := rq.protocol, source := core.num.U32.from_be_bytes sa,
           destination := core.num.U32.from_be_bytes da } = ok (true, out')) :
-    ∃ host_new,
-      (ipLayer R MB).wrap s now rq out = ok ({ s with host := host_new }, out') ∧
-      host_new.now.val = max (Machines.callTime now) s.host.now.val ∧
-      host_new.config = s.host.config ∧ host_new.v4 = s.host.v4 ∧ host_new.v4_len = s.host.v4_len ∧
-      host_new.v6 = s.host.v6 ∧ host_new.v6_len = s.host.v6_len ∧
-      host_new.routes4 = s.host.routes4 ∧ host_new.routes4_len = s.host.routes4_len ∧
-      host_new.routes6 = s.host.routes6 ∧ host_new.routes6_len = s.host.routes6_len ∧
-      host_new.default4 = s.host.default4 ∧ host_new.default6 = s.host.default6 ∧
-      host_new.groups4 = s.host.groups4 ∧ host_new.groups4_len = s.host.groups4_len ∧
-      host_new.groups6 = s.host.groups6 ∧ host_new.groups6_len = s.host.groups6_len ∧
-      host_new.last6 = s.host.last6 ∧ host_new.last6_until = s.host.last6_until ∧
-      host_new.icmp = s.host.icmp ∧ host_new.payload_max = s.host.payload_max ∧
-      host_new.limit = s.host.limit ∧ host_new.limit4 = s.host.limit4 ∧
-      host_new.pmtu6 = s.host.pmtu6 ∧ host_new.path_mtu_entries = s.host.path_mtu_entries ∧
-      host_new.has_pmtu4 = s.host.has_pmtu4 ∧ host_new.has_pmtu6 = s.host.has_pmtu6 ∧
-      host_new.link_mtu6 = s.host.link_mtu6 ∧ host_new.pmtu4 = s.host.pmtu4 ∧
-      host_new.six = s.host.six ∧
-      host_new.acquiring4 = s.host.acquiring4 ∧ host_new.address_limits = s.host.address_limits ∧
-      ((sendOf rq []).df4 floorHeld = true ∧ host_new.ident4 = s.host.ident4 ∨
+    let eff := if callNow now > s.host.now then callNow now else s.host.now
+    ∃ last until_,
+      let host := { s.host with now := eff, last4 := last, last4_until := until_, ident4 := after }
+      (ipLayer R MB).wrap s now rq out = ok ({ s with host }, out') ∧
+      ((sendOf rq []).df4 floorHeld = true ∧ after = s.host.ident4 ∨
         (sendOf rq []).df4 floorHeld = false ∧ ∃ lifetime : U64,
           lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
-          IpLayerId4.Issue s.host.ident4 host_new.ident4
+          IpLayerId4.Issue s.host.ident4 after
             ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
-            host_new.now lifetime (s.host.icmp.len > 0#usize) id) ∧
-      (∀ d nh, host_new.last4 = (d, some nh) →
-        host_new.redirect4_set = false ∧
+            eff lifetime (s.host.icmp.len > 0#usize) id) ∧
+      (∀ d nh, last = (d, some nh) →
+        s.host.redirect4_set = false ∧
         ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
           hop4For c e4 none src d tos = some nh) ∧
-      IpConfiguredRouteCache c e6 r4 r6 { s with host := host_new } ∧
-      (host_new.redirect4_set = true → host_new.last4 = (0#u32, none)) ∧
-      redirOf host_new = redirOf s.host ∧ host_new.redirect4_router = s.host.redirect4_router := by
+      IpConfiguredRouteCache c e6 r4 r6 { s with host } ∧
+      (s.host.redirect4_set = true → last = (0#u32, none)) := by
   obtain rfl := hinv.cfgEq
   obtain ⟨last, until_, run, hops, identification⟩ := wrap4_writes hinv.memLaws hinv.addr4 cache hfloor hsrc_eq hdst_eq
     (fun one => by
       obtain rfl := hinv.routes4_empty_iff.mp one.noRoute
       simpa [takenSender4_nil] using (hsrc_ok.resolve_left fun zero => one.assigned zero.1).2) hAllocation hw
   have clock := ipEff_val now s.host.now
-  refine ⟨_, run, clock,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    identification, fun d nh same => ?_, ⟨fun routed => ?_, fun src dst nh same => ?_⟩, fun redirect => ?_, rfl, rfl⟩
+  refine ⟨last, until_, run, identification, fun d nh same => ?_,
+    ⟨fun routed => ?_, fun src dst nh same => ?_⟩, fun redirect => ?_⟩
   · rcases hops with rfl | rfl | ⟨_, _, rfl, noRedirect, _, hop⟩
     · exact hinv.last4 d nh same
     · cases same

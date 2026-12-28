@@ -26,7 +26,8 @@ theorem bare_ip_loopback_owned_exchange
       (ss s₁ s₂ s₃ s₄ told queued emitted delivered : AppVecSockets) (a b : sockets.UdpHandle)
       (rowA rowB sender receiver : Row) (m m' : Meta) (met met' : Slice Meta) (pay pay' frame : Slice U8)
       (packet : Ipv4Datagram),
-      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
+      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids ⟨[],
+          none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       iface.InterfaceOf.give_ip_addrs fresh bareIpLoopbackCidrs = ok (true, s) ∧
       s.stack.ip.host.v4_len.val ≤ 4 ∧
@@ -86,7 +87,8 @@ theorem bare_ip_loopback_owned_udp_exchange
     ∃ (fresh configured polled : iface.InterfaceOf 7172#usize standardMessages)
       (ss one two firstBound bothBound told queued sent received : AppVecSockets)
       (a b : sockets.UdpHandle) (frame : Slice U8),
-      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
+      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids ⟨[],
+          none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       StandardOwnedSocketStart id tcpKey udpKey initialTcpMtu ss ∧
       (initialTcpMtu = 0#u32 → StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss) ∧

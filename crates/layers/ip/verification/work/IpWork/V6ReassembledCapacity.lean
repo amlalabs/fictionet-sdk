@@ -18,8 +18,7 @@ namespace fictionet_layer_ip.Counted
 noncomputable def v6.reassembledBound (n count size len v4 r4 g4 v r : Nat) : Nat :=
   200000 + 5000 * n + 10 * count + v6.nestedBound n count size v4 r4 g4 v r + 10 * fictionet_proto_ip.Counted.decodeInputBound n +
     10 * v6.reportBound size v r +
-    len * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
-      icmp.Icmp.front.cost + icmp.Icmp.pop.cost)
+    len * icmp.Icmp.dropRound
 
 theorem v6.reassembledBound_len_mono {n c size l l' v4 r4 g4 v r : Nat} (h : l ≤ l') :
     v6.reassembledBound n c size l v4 r4 g4 v r ≤ v6.reassembledBound n c size l' v4 r4 g4 v r := by
@@ -65,7 +64,6 @@ theorem v6.reassembled_capacity_work
       have hf := reasm.Reassembly.unit_mut_back_count memoryMemoryInst ip.reasm «at» _ _ _ (by assumption)
       simp only [hf]
     simp only [v6.reassembledBound, v6.reportBound, Nat.mul_add]
-    try cost_norm
     try simp only [Nat.max_zero] at *
     scalar_tac
 

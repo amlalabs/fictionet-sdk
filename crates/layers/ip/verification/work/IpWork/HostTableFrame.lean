@@ -45,8 +45,8 @@ theorem v6.send_table_sizes
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (ends : U128 × U128) (message : fictionet_proto_ip.icmp.Message)
-  (data : Array (Slice U8) 3#usize) (room : Usize) (out : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cost : Nat)
-    (h : (v6.send memoryMemoryInst host ends message data room).run = ok (out, cost)) :
+  (data : Array (Slice U8) 3#usize) (out : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cost : Nat)
+    (h : (v6.send memoryMemoryInst host ends message data).run = ok (out, cost)) :
     out.v4_len = host.v4_len ∧ out.v6_len = host.v6_len ∧
       out.routes4_len = host.routes4_len ∧ out.routes6_len = host.routes6_len ∧
       out.groups4_len = host.groups4_len ∧ out.groups6_len = host.groups6_len := by

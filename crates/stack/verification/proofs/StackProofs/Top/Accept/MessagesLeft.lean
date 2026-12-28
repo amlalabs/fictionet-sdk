@@ -66,7 +66,7 @@ private theorem at_ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s s
   ⟨atSt.inv, atSt.v6_entries, atSt.noStale4, atSt.clean6, atSt.aged⟩
 
 private theorem at_owed (owes : Owes (ipMem R MB) s.host.icmp owed) : st.q.owed = owed :=
-  Owes.unique (mem := ipMem R MB) atSt.inv.owed owes
+  atSt.inv.owed.unique owes
 
 /-- An Echo Request ends in IP. -/
 theorem echo_left (owes : Owes (ipMem R MB) s.host.icmp owed) (room : s.host.icmp.len.val < s.host.icmp.count.val)

@@ -2,7 +2,6 @@ import LinkLayer.Effect.Decide
 import StackProofs.Top.Glue.PollReturnsRoom
 import StackProofs.Top.Glue.PollReturnsUnitSends
 import StackProofs.Top.Glue.PollReturnsUnitCarried
-import StackProofs.Top.Glue.PollLowerRefusalBranchLeaves
 import StackProofs.Effect.Stack.SyncLinkDue
 
 /-! # The parts that both transport steps share

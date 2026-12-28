@@ -18,7 +18,7 @@ namespace FictionetSpec.Ip.Host.Whole
 open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ipv4Arrival
   Ipv6Arrival Icmp4ErrorResponse Icmp6ReportFor Icmp6RejectionReport Icmp4AllowedAction
   Icmp6AllowedAction Icmp4Cause Icmp6Cause Ipv4Encodes Ipv6Encodes Ipv6Error ipv4Meaning
-  icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationUnique Ipv6Split
+  icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationCounted Ipv6Split
   Ipv6Fragmentation Ipv6Parts natBytes)
 
 /-- The facts of a `frag6` step (RFC 8200 4.5, RFC 5722 4), by name. -/
@@ -209,7 +209,7 @@ structure StepCompleteReasmIcmp6Facts (cfg : HostConfig) (ch : Choices) (q : Sta
   paths : HostPaths
   sent6Frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)
   accepted : Accepted6 cfg full 58 position
-  answer : Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag full position act owe sent6Frag' paths true q.pmtu6Slots
+  answer : Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag (room6 cfg q) full position act owe sent6Frag' paths true q.pmtu6Slots
   state_eq : q' = { q with paths := paths, owed := q.owed ++ owe, sent6Frag := sent6Frag',
                            reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                            held := if q.held = some k then none else q.held }
@@ -328,7 +328,7 @@ theorem StepCompleteReasmReject6Facts.step {cfg : HostConfig} {ch : Choices} {q 
 structure Reasm6IcmpQueueFull (cfg : HostConfig) (q : State) (r : Reassembly) (length : Nat) (zero : Zero) where
   body : List UInt8
   code : Nat
-  queue_full : q.ring ≤ q.owed.length
+  queue_full : q.ring ≤ q.messages
   reassembles : Reassembles r.fragments length body
   ecn : ReassemblyEcn r.fragments code
   needs_reply : let full := rebuildEcn6 zero body code

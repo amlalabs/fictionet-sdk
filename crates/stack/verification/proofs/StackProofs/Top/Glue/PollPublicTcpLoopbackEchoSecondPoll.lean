@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- The exact native receive row has an owed ACK and retains the old right edge.
 Its smaller receive window follows from advancing RCV.NXT by six. -/

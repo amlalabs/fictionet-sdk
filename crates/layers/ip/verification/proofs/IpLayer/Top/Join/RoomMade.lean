@@ -68,7 +68,7 @@ at `now` went, so the head of `rest` fits, if there is one. -/
 structure RoomMade (hc : HostConfig) (now : Nat) (expiry : U64) (q : Whole.State)
     (drops rest : List StackBoundary.Frame) (unanswered : Prop) : Prop where
   owed : q.owed = drops ++ rest
-  full : drops ≠ [] → q.ring ≤ q.owed.length
+  full : drops ≠ [] → q.ring ≤ q.messages
   long : ∀ f ∈ drops, outgrown (q.cfg6 hc) q.paths f = true
   stops : drops ≠ [] ∨ unanswered →
     FitRest hc (countingAt now expiry q) { countingAt now expiry q with owed := rest }
@@ -92,29 +92,26 @@ theorem RoomMade.frame {other : Whole.State}
     (paths : other.paths = q.paths := by rfl) (cfg : other.cfg6 hc = q.cfg6 hc := by rfl) :
     RoomMade hc now expiry other drops rest wanting where
   owed := owed.trans room.owed
-  full := fun some_ => by rw [ring, owed]; exact room.full some_
+  full := fun some_ => by rw [ring, Whole.State.messages, owed]; exact room.full some_
   long := by rw [cfg, paths]; exact room.long
   stops := fun due => (room.stops (due.imp_right same)).counting rfl rfl owed.symm
     (by unfold countingAt; rw [paths]) cfg.symm
 
+/-- The rules let the first message owed go when it is longer than its path allows. -/
+theorem outTooBig_step {ch : Choices} {f : StackBoundary.Frame} (owed : q.owed = f :: rest)
+    (long : outgrown (q.cfg6 hc) q.paths f = true) (t : Nat) :
+    Whole.Step hc ch q (.outTooBig t f) { q with owed := rest } := by
+  unfold outgrown at long
+  rw [Bool.and_eq_true, decide_eq_true_eq (p := _ < _)] at long
+  exact StepOutTooBigFacts.step (rest := rest)
+      { owed_head := owed, is_ipv6 := long.1, too_big := long.2, state_eq := rfl }
+
 /-- The rules let the drops go one after the other (`Whole.Ev.outTooBig`), and nothing else changes. -/
 theorem RoomMade.run (room : RoomMade hc now expiry q drops rest unanswered) (t : Nat) :
     Machines.Rfc.Runs (· = q) (Whole.Step hc ipChoices) (drops.map (Whole.Ev.outTooBig t)) { q with owed := rest } := by
-  have walk : ∀ gone left : List StackBoundary.Frame, q.owed = gone ++ left → (∀ f ∈ gone, f ∈ drops) →
-      Machines.Rfc.Runs (· = q) (Whole.Step hc ipChoices) (gone.map (Whole.Ev.outTooBig t)) { q with owed := left } := by
-    intro gone
-    induction gone using List.reverseRecOn with
-    | nil => exact fun left owed _ => .nil (by rw [show left = q.owed from owed.symm])
-    | append_singleton gone f before =>
-      intro left owed within
-      have big := room.long f (within f (by simp))
-      unfold outgrown at big
-      rw [Bool.and_eq_true, decide_eq_true_eq (p := _ < _)] at big
-      rw [List.map_append]
-      exact (before (f :: left) (by rw [owed]; simp) fun g inside => within g (List.mem_append_left _ inside)).snoc
-        (StepOutTooBigFacts.step (rest := left)
-          { owed_head := rfl, is_ipv6 := big.1, too_big := big.2, state_eq := rfl })
-  exact walk drops rest room.owed fun _ inside => inside
+  have run := drops_run (S := Whole.Step hc ipChoices) (fun owed => { q with owed }) (Whole.Ev.outTooBig t) rest drops
+    fun f member more => outTooBig_step (q := { q with owed := f :: more }) rfl (room.long f member) t
+  rwa [← room.owed] at run
 
 /-- The rule by which the reassembly `k` ends with an ICMPv6 error to report: the packet it completes
 has an error. No room is made for that report, though a packet that comes whole with the same error gets it: **ours**,
@@ -133,17 +130,6 @@ def RingRefuses (hc : HostConfig) (q : Whole.State) : Whole.Ev → Prop
     (¬ ∃ q', Whole.Step hc ipChoices { q with owed := [] } (.dropReasm6 k) q') ∧ ¬ EndsInError6 hc q k
   | _ => False
 
-/-- A reply `out` that the host in `q` may leave out for its path: it has no first hop, or the reply to the ICMPv6 message
-at `position` of `full` is longer than the path takes, though nothing stands between its IPv6 header and that message. -/
-def NoReplyFits (hc : HostConfig) (q : Whole.State) (full out : List UInt8) (position : Nat) : Prop :=
-  (¬ ∃ hop, FirstHop hc q.paths (key6 out) hop) ∨
-    min (q.cfg6 hc).mtu6 (q.paths.sendLimit (q.cfg6 hc) (key6 out)) < 40 + (limit6 full - position)
-
-/-- If `ev` ends in `q` a reassembled ICMPv6 Echo Request with nothing owed, the plain reply finds no way (`NoReplyFits`). -/
-def SilentForPath (hc : HostConfig) (q : Whole.State) : Whole.Ev → Prop
-  | .completeReasmIcmp6 _ _ full _ _ (.reply out) [] => ∃ position, Accepted6 hc full 58 position ∧ NoReplyFits hc q full out position
-  | _ => True
-
 /-- An IPv4 reassembly dropped for a reason other than the ring. -/
 theorem not_ringRefuses_drop4 {hc : HostConfig} {q : Whole.State} {k : Key} {r : Reassembly}
     (mem : (k, r) ∈ q.reasm) (key : ∃ s d p i, k = .v4 s d p i)
@@ -155,37 +141,5 @@ theorem not_ringRefuses_drop6 {hc : HostConfig} {q : Whole.State} {k : Key} {r :
     (mem : (k, r) ∈ q.reasm) (key : ∃ s d i, k = .v6 s d i)
     (reason : ∀ q, Nonempty (Reasm6DropReason hc ipChoices q r)) : ¬ RingRefuses hc q (.dropReasm6 k) :=
   fun refused => refused.1 ⟨_, StepDropReasm6Facts.step_of (r := r) mem key (reason _) rfl⟩
-
-/-- A run of such drops takes them off the head of the owed messages, each longer than its path
-allows, and changes nothing else. -/
-theorem outTooBig_runs {hc : HostConfig} {t : Nat} {q q' : Whole.State} {log : List Whole.Ev}
-    (runs : Machines.Rfc.Runs (· = q) (Whole.Step hc ipChoices) log q') :
-    ∀ drops : List StackBoundary.Frame, log = drops.map (Whole.Ev.outTooBig t) →
-      q.owed = drops ++ q'.owed ∧ (∀ f ∈ drops, outgrown (q.cfg6 hc) q.paths f = true) ∧
-        q' = { q with owed := q'.owed } := by
-  induction runs with
-  | nil same =>
-    subst same
-    intro drops none_
-    obtain rfl := List.map_eq_nil_iff.mp none_.symm
-    exact ⟨rfl, (fun _ inside => by cases inside), rfl⟩
-  | @snoc es mid last e _ step ih =>
-    intro drops shape
-    obtain ⟨before, one, rfl, first, final⟩ := List.append_eq_map_iff.mp shape
-    obtain ⟨f, rfl, rfl⟩ := List.map_eq_singleton_iff.mp final
-    obtain ⟨owed, long, same⟩ := ih before first.symm
-    obtain ⟨rest, facts⟩ := step_out_too_big_facts step
-    have lastOwed : last.owed = rest := by rw [facts.state_eq]
-    have big : outgrown (mid.cfg6 hc) mid.paths f = true := by
-      unfold outgrown
-      rw [Bool.and_eq_true, decide_eq_true_eq (p := _ < _)]
-      exact ⟨facts.is_ipv6, facts.too_big⟩
-    rw [same] at big
-    refine ⟨by rw [owed, facts.owed_head, lastOwed]; simp, fun g inside => ?_, ?_⟩
-    · rcases List.mem_append.mp inside with old | new
-      · exact long g old
-      · obtain rfl := List.mem_singleton.mp new
-        exact big
-    · rw [facts.state_eq, same]
 
 end IpLayerFrontFitting

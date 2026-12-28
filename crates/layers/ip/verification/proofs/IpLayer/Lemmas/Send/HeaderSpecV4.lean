@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Front
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.PmtuHeld
@@ -513,7 +514,7 @@ theorem header_spec_v4
                             hw4.routes4_len, hw4.routes6_len, hw4.groups4_len, hw4.groups6_len,
                             hw4.groups4, hw4.groups6, hw4.pmtu6, hw4.path_mtu_entries,
                             hw4.has_pmtu4, hw4.has_pmtu6, hw4.link_mtu6, hw4.acquiring4,
-                            hw4.pmtu4, hw4.six, hw4.address_limits])
+                            hw4.pmtu4, hw4.six, hw4.ident6, hw4.address_limits])
                       (by ip_frame_same)
                       (by
                         ip_frame_rest

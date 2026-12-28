@@ -38,13 +38,13 @@ private theorem list_set_opt_some_srv {α : Type} (l : List α) (i : Nat) (x : �
 
 section StandardArenaConstructors
 
-/-- Standard arenas (`7172` reassembly bytes, `6000` ICMP message bytes) yield
+/-- Standard arenas (`7172` reassembly bytes, `standardMessages` ICMP message bytes) yield
 `arena_mtu = 1500`. -/
 theorem standard_arena_mtu_eq :
     arena_mtu 7172#usize standardMessages = ok 1500#usize :=
   compile_time_applications_standard_arenas.1
 
-/-- At standard arenas (`7172 / 6000`) and MTU `1500`, `ip_layer` succeeds and
+/-- At standard arenas (`7172 / standardMessages`) and MTU `1500`, `ip_layer` succeeds and
 matches `payload_limits 1500`. -/
 theorem standard_arena_ip_layer_some (ipv4Key : Std.Array U8 32#usize) :
     ∃ (ip : StackEffect.StackIp 7172#usize standardMessages) (p : U32 × U32),
@@ -53,7 +53,7 @@ theorem standard_arena_ip_layer_some (ipv4Key : Std.Array U8 32#usize) :
       ip.host.payload_max = p := by
   obtain ⟨limits, hLim, hValid⟩ := StackDifftest.standard_limits_valid
   exact StackDifftest.ip_layer_some_of_limits_valid 7172#usize standardMessages 1500#usize
-    1500#usize 1480#usize limits StackDifftest.standard_message StackDifftest.standard_data
+    1480#usize limits StackDifftest.standard_data
     hLim hValid (by decide) ipv4Key
 
 /-- Any `InterfaceOf.new 7172#usize standardMessages` caps `device_ip_mtu` at `1500`. -/

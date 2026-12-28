@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- The two public close polls share the socket set, interface and first FIN
 frame produced by the actual fifth echo. -/

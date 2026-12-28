@@ -42,15 +42,16 @@ private theorem error4_icmp {ctx : Icmp4ErrorContext} {a : Ipv4Arrival} {cause :
 
 private theorem answer4_icmp {ch : Choices} {now : Nat} {paths paths' : HostPaths} {p : List UInt8}
     {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe : List StackBoundary.Frame}
-    (answer : Answer4 cfg ch now paths p link act owe paths') (member : f ∈ owe) : v4Protocol f.bytes = 1 := by
+    {cache : Pmtu4Cache} {longest : Nat} (answer : Answer4 cfg ch now paths cache longest p link act owe paths')
+        (member : f ∈ owe) : v4Protocol f.bytes = 1 := by
   have some_ : owe ≠ [] := List.ne_nil_of_mem member
   obtain ⟨d, _, sound, bad⟩ := answer.1 (answer.accepted some_)
   by_cases wrong : ∃ e, Icmp4HasError d.payload e
   · exact absurd (bad wrong).2.1 some_
-  obtain ⟨x, _, _, _, _, _, _, _, _, ⟨_, _, _, action⟩, owes⟩ := sound (not_exists.mp wrong)
+  obtain ⟨x, _, _, _, _, _, _, _, ⟨_, _, _, action⟩, owes⟩ := sound (not_exists.mp wrong)
   cases act with
   | reply out =>
-    obtain ⟨carries, _⟩ := owes.1.resolve_right fun silent => some_ silent.1
+    have carries := owes.1.resolve_right fun silent => some_ silent.1
     rw [carries4Reply_protocol carries member]
     cases x <;> dsimp only at action
     case echo =>

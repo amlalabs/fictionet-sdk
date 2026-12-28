@@ -19,8 +19,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 theorem waiting_told {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {icmp : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {owed : List StackBoundary.Frame} (owes : Owes mem icmp owed)
     (some_ : owed ≠ []) : decide (icmp.len > 0#usize) = true := by
-  have := owes.frames_len
-  have := List.length_pos_iff.mpr some_
+  have := mt owes.nil_iff.mpr some_
   exact decide_eq_true (by scalar_tac)
 
 /-- The datagram `d` is sent: it has DF set and draws nothing, or its Identification is the one `take` gave. -/

@@ -17,8 +17,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-open IpLayerLimitsValid (RoomsSuit)
-open StackDifftest (arenaMtu)
+open IpLayerLimitsValid (RoomSuits)
+open StackDifftest (arenaData arenaMtu)
 
 private theorem ports_into_stream (ports : fictionet_core.entropy.PortSource) :
     ∃ stream, ports.into_stream = ok stream := by
@@ -44,7 +44,7 @@ structure DeviceSuits (R MB : Usize) (caps : device.DeviceCapabilities) (address
   /-- RFC 791 section 3.2: every link carries 68 octets. -/
   mtu : 68 ≤ usedMtu R MB caps
   station : caps.medium = .Ethernet → ∀ a, address = some a → LinkEffect.StationAddress a
-  rooms : RoomsSuit (MB.val / 4) (IpEffect.dataIn R.val) (usedMtu R MB caps)
+  room : RoomSuits (arenaData R MB) (usedMtu R MB caps)
 
 /-- `link_of` picks a link unless an Ethernet device comes with no address. -/
 theorem link_of_answers (caps : device.DeviceCapabilities) (address : Option (Array U8 6#usize)) :
@@ -132,7 +132,7 @@ theorem interface_new_answers {D : Type} {driver : device.Device D} {dev : D} {c
     rintro _ ⟨⟩
     have few : used.val ≤ 65492 := by
       rw [usedVal]
-      have := IpEffect.dataIn_le R.val
+      have := StackDifftest.arenaData_le R MB
       unfold usedMtu arenaMtu
       omega
     refine ⟨rfl, ?_⟩
@@ -158,7 +158,7 @@ theorem interface_new_some {D : Type} {R MB : Usize} {driver : device.Device D} 
   exact ⟨caps, capable, suits.mp rfl, rfl, starts, mtu⟩
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- Successful device capability readback and a valid 1500-byte link
 configuration give an actual public interface at the standard arenas. -/

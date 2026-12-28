@@ -47,7 +47,7 @@ theorem IpEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : Addresses6
     routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩
     owed := owes
     icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
-    icmpSizeMtu := by rw [size]; exact inv.icmpSizeMtu
+    icmpSizeData := by rw [size]; exact inv.icmpSizeData
     icmpSizeMax := by rw [size]; exact inv.icmpSizeMax
     owedWire := wire
     ringFrozen := by rw [count]; exact inv.ringFrozen }
@@ -245,7 +245,7 @@ theorem IpEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addresses6
     routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩
     owed := owes
     icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
-    icmpSizeMtu := by rw [size]; exact inv.icmpSizeMtu
+    icmpSizeData := by rw [size]; exact inv.icmpSizeData
     icmpSizeMax := by rw [size]; exact inv.icmpSizeMax
     owedWire := wire
     redirGateway := fun set => { inv.redirGateway set with }

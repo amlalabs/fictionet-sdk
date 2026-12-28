@@ -20,7 +20,8 @@ namespace IpLayerTop
 
 /-- The layout of `limits`. The data of a slot is a whole number of eight-octet blocks
 (RFC 791 section 3.2), and at most 65,472 octets. A slot takes 128 octets for a header, its
-data, and one octet for each block. -/
+data, and one octet for each block. A message has the data of a slot and an IPv6 header: the
+longest Echo Reply has all the data of the longest datagram put back together (RFC 4443 section 4.2). -/
 structure LayoutOf (limits : memory.Limits) (layout : memory.Layout) : Prop where
   addresses4 : layout.addresses4 = limits.addresses4
   addresses6 : layout.addresses6 = limits.addresses6
@@ -32,9 +33,9 @@ structure LayoutOf (limits : memory.Limits) (layout : memory.Layout) : Prop wher
   reassembly_bytes : layout.reassembly_bytes.val =
     min (limits.slots.val * (128 + layout.data_max.val + (layout.data_max.val + 7) / 8)) Usize.max
   messages : layout.messages = limits.messages
-  message_bytes : layout.message_bytes = limits.message_bytes
+  message_bytes : layout.message_bytes.val = layout.data_max.val + 40
   messages_bytes : layout.messages_bytes.val =
-    min (limits.messages.val * limits.message_bytes.val) Usize.max
+    min (limits.messages.val * layout.message_bytes.val) Usize.max
 
 theorem layout_of {limits : memory.Limits} {layout : memory.Layout}
     (laid : memory.layout limits = ok layout) : LayoutOf limits layout := by
@@ -57,7 +58,7 @@ theorem layout_of {limits : memory.Limits} {layout : memory.Layout}
         rw [run.reassemblyBytesEq, CoreEffect.satMul_val, slotBytesCall, slotBytesVal]
         rfl
       messages := run.messagesEq
-      message_bytes := run.messageBytesEq
+      message_bytes := run.message_bytes_val
       messages_bytes := by rw [run.messagesBytesEq, CoreEffect.satMul_val] }
 
 /-- `memory::layout` answers for every `limits`: no size in it overflows. -/
@@ -71,20 +72,22 @@ theorem layout_answers (limits : memory.Limits) :
   obtain ⟨dataMax, dataMaxCall, dataMaxVal⟩ := usize_mul_ok eighths 8#usize (by scalar_tac)
   obtain ⟨slotBytes, slotBytesCall, -⟩ := slot_bytes_spec dataMax
     (by rw [dataMaxVal, eight, eighthsVal]; omega)
+  obtain ⟨place, placeCall, -⟩ := IpEffect.reply_bytes_val dataMax
+    (by rw [dataMaxVal, eight, eighthsVal]; scalar_tac)
   let layout : memory.Layout :=
     { addresses4 := limits.addresses4, addresses6 := limits.addresses6
       routes4 := limits.routes4, routes6 := limits.routes6
       path_mtu_entries := limits.path_mtu_entries
       slots := limits.slots, data_max := dataMax
       reassembly_bytes := CoreEffect.satMul limits.slots slotBytes
-      messages := limits.messages, message_bytes := limits.message_bytes
-      messages_bytes := CoreEffect.satMul limits.messages limits.message_bytes }
+      messages := limits.messages, message_bytes := place
+      messages_bytes := CoreEffect.satMul limits.messages place }
   have laid : memory.layout limits = ok layout :=
     IpEffect.layout_of_run limits layout (w := { eighths, slotBytes })
       { eighthsCall, dataMaxCall, slotBytesCall
         reassemblyBytesEq := rfl, messagesBytesEq := rfl
         addresses4Eq := rfl, addresses6Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
-        slotsEq := rfl, messagesEq := rfl, messageBytesEq := rfl, pathMtuEntriesEq := rfl }
+        slotsEq := rfl, messagesEq := rfl, messageBytesCall := placeCall, pathMtuEntriesEq := rfl }
   exact ⟨layout, laid, layout_of laid⟩
 
 /-- The arenas of a layer `Ip::new` makes hold all the octets its limits need. -/
@@ -98,7 +101,7 @@ theorem ip_new_arenas_hold {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (messageBytes :
       mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref arenas.message_bytes = ok mb) :
     limits.slots.val * (128 + layout.data_max.val + (layout.data_max.val + 7) / 8) ≤ re.length ∧
-      limits.messages.val * limits.message_bytes.val ≤ mb.length := by
+      limits.messages.val * layout.message_bytes.val ≤ mb.length := by
   cases IpEffect.ip_new_to_run mem config limits arenas (some ip) made with
   | created _ layoutCall fit _ _ _ _ _ _ _ _ _ =>
     obtain rfl := Result.ok_injective (layoutCall.symm.trans laid)

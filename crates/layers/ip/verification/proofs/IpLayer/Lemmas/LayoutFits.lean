@@ -26,7 +26,7 @@ theorem layout_fits {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (messageBytes :
       mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref arenas.message_bytes = ok mb) :
     limits.slots.val * slotBytesNat layout.data_max.val ≤ re.length ∧
-      limits.messages.val * limits.message_bytes.val ≤ mb.length := by
+      limits.messages.val * layout.message_bytes.val ≤ mb.length := by
   obtain ⟨w, lay⟩ := IpEffect.layout_to_run limits layout laid
   cases IpEffect.arenas_fit_to_run mem arenas layout true fit with
   | @fits _ _ _ _ _ re' _ mb' _ _ _ _ _ _ _ _ _ _ _ _ refRe roomRe _ _ refMb roomMb _ _ _ _ =>

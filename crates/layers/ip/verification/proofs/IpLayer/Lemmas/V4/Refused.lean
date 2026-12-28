@@ -112,7 +112,8 @@ structure V4HeldIcmpError
   accepted : IcmpAccepted4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast)
   error : ∃ out, RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) out ∧
               (∃ pr e, out = .error pr e ∧ ReadUp4 u (.upward (.error pr e))) ∧
-              ∀ t st, ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t st (wire unit.val) (castOf cast) act [] st
+              ∀ t st cache longest, ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t st cache longest (wire unit.val)
+                  (castOf cast) act [] st
 
 /-- What `v4.held` hands up as `u` for a whole IPv4 datagram `unit` it delivers. -/
 structure V4HeldDelivered
@@ -285,7 +286,7 @@ theorem v4_held_spec
             handed_up := Or.inr {
               protocol_icmp := hp1v
               accepted := hia
-              error := ⟨_, hri_err, ⟨pr, _, rfl, hrup⟩, fun t st =>
+              error := ⟨_, hri_err, ⟨pr, _, rfl, hrup⟩, fun t st _ _ =>
                 answer4_of_error_kind c e4 e6 g4 g6 t st (wire unit.val) (castOf cast)
                   d_m hdm hdm_pay spec_c hspec_c hown_c hdst_c h8 htk⟩ } }⟩
       · have hcond_t : (((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)) = true := by
@@ -603,8 +604,8 @@ theorem v4_expirable_of_zero
             simp only [owedDatagram4, f, hnot6, same, hfo_o, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at is
             exact is ▸ ⟨hdf_o, hmf_o, hfo_o⟩
           unfold OwedFrameOk; simp only [f, hnot6, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨by omega, trivial, fun _ => ⟨⟨out, hmean_o, hmf_o, hfo_o⟩, hv4_b, clean4_of_first (first_octet hmean_o hv4_b hihl_o),
-            owedHeader4_of hmean_o hv4_b hihl_o hmf_o hfo_o⟩, hfh_all⟩
+          exact ⟨by omega, trivial, fun _ => ⟨⟨out, hmean_o⟩, hv4_b, clean4_of_first (first_octet hmean_o hv4_b hihl_o),
+            owedHeader4_of hmean_o hv4_b hihl_o hmf_o⟩, hfh_all⟩
         obtain ⟨hnb_s, hlt14_s, hne0_s, hne127_s⟩ := local4_facts c e4 e6 g4 g6 hok e_src.address hloc_s
         have hsrc_ok : ¬ v4IsThisNetwork src.bv ∧ ¬ v4IsLoopback src.bv := by
           constructor

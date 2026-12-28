@@ -1,6 +1,7 @@
 import FictionetLayerIp
 import CodecMeaning
 import CoreProofs.Effect.Sizes.SatMulUsize
+import IpLayer.Effect.ReplyBytes
 
 /-! # `memory::layout`, the one place proofs read it
 
@@ -8,7 +9,7 @@ import CoreProofs.Effect.Sizes.SatMulUsize
 is the configured one, at most `reasm::DATA_MAX` (`cappedDataMax`), rounded
 down to a multiple of 8; the reassembly arena holds that many slots of
 `reasm::slot_bytes` octets each, and the ICMP byte arena that many messages
-of the configured size. The address, route, slot and message counts pass
+of `reply_bytes` octets, the longest datagram a slot puts back together. The address, route, slot and message counts pass
 through. A product that does not fit is `usize::MAX`.
 
 `layout_effect` states a run as `LayoutRun`, with the values it computes on
@@ -51,14 +52,14 @@ structure LayoutRun (limits : memory.Limits) (out : memory.Layout) (w : LayoutWi
   dataMaxCall : w.eighths * 8#usize = ok out.data_max
   slotBytesCall : reasm.slot_bytes out.data_max = ok w.slotBytes
   reassemblyBytesEq : out.reassembly_bytes = CoreEffect.satMul limits.slots w.slotBytes
-  messagesBytesEq : out.messages_bytes = CoreEffect.satMul limits.messages limits.message_bytes
+  messagesBytesEq : out.messages_bytes = CoreEffect.satMul limits.messages out.message_bytes
   addresses4Eq : out.addresses4 = limits.addresses4
   addresses6Eq : out.addresses6 = limits.addresses6
   routes4Eq : out.routes4 = limits.routes4
   routes6Eq : out.routes6 = limits.routes6
   slotsEq : out.slots = limits.slots
   messagesEq : out.messages = limits.messages
-  messageBytesEq : out.message_bytes = limits.message_bytes
+  messageBytesCall : memory.reply_bytes out.data_max = ok out.message_bytes
   pathMtuEntriesEq : out.path_mtu_entries = limits.path_mtu_entries
 
 private theorem capped_ok (limits : memory.Limits) :
@@ -74,7 +75,9 @@ theorem layout_to_run (limits : memory.Limits) (out : memory.Layout)
   obtain ⟨eighths, heighths, h⟩ := CodecMeaning.bind_eq_ok h
   obtain ⟨dataMax, hdataMax, h⟩ := CodecMeaning.bind_eq_ok h
   obtain ⟨slotBytes, hslotBytes, h⟩ := CodecMeaning.bind_eq_ok h
-  simp only [CoreEffect.sat_mul_usize_eq, Std.bind_ok] at h
+  rw [CoreEffect.sat_mul_usize_eq, Std.bind_ok] at h
+  obtain ⟨place, hplace, h⟩ := CodecMeaning.bind_eq_ok h
+  rw [CoreEffect.sat_mul_usize_eq, Std.bind_ok] at h
   obtain rfl := Result.ok_injective h
   exact ⟨{ eighths, slotBytes },
     { eighthsCall := heighths
@@ -88,22 +91,22 @@ theorem layout_to_run (limits : memory.Limits) (out : memory.Layout)
       routes6Eq := rfl
       slotsEq := rfl
       messagesEq := rfl
-      messageBytesEq := rfl
+      messageBytesCall := hplace
       pathMtuEntriesEq := rfl }⟩
 
 theorem layout_of_run (limits : memory.Limits) (out : memory.Layout) {w : LayoutWitness}
     (r : LayoutRun limits out w) : memory.layout limits = ok out := by
   unfold memory.layout
   rw [capped_ok, Std.bind_ok, r.eighthsCall, Std.bind_ok, r.dataMaxCall, Std.bind_ok,
-    r.slotBytesCall, Std.bind_ok, CoreEffect.sat_mul_usize_eq, Std.bind_ok,
+    r.slotBytesCall, Std.bind_ok, CoreEffect.sat_mul_usize_eq, Std.bind_ok, r.messageBytesCall, Std.bind_ok,
     CoreEffect.sat_mul_usize_eq, Std.bind_ok]
   cases out
   have h1 := r.addresses4Eq; have h2 := r.addresses6Eq; have h3 := r.routes4Eq
   have h4 := r.routes6Eq; have h5 := r.slotsEq; have h6 := r.messagesEq
-  have h7 := r.messageBytesEq; have h8 := r.reassemblyBytesEq; have h9 := r.messagesBytesEq
+  have h7 := r.reassemblyBytesEq; have h8 := r.messagesBytesEq
   have pathMtuEntries := r.pathMtuEntriesEq
-  dsimp only at h1 h2 h3 h4 h5 h6 h7 h8 h9 pathMtuEntries
-  subst h1 h2 h3 h4 h5 h6 h7 h8 h9 pathMtuEntries
+  dsimp only at h1 h2 h3 h4 h5 h6 h7 h8 pathMtuEntries
+  subst h1 h2 h3 h4 h5 h6 h7 h8 pathMtuEntries
   rfl
 
 /-- Characterization of `memory::layout` in terms of `LayoutRun`. -/
@@ -128,6 +131,13 @@ theorem LayoutRun.data_max_le {limits : memory.Limits} {out : memory.Layout} {w 
     (r : LayoutRun limits out w) : out.data_max.val ≤ 65472 := by
   have hcap := cappedDataMax_le limits
   rw [r.data_max_val]; omega
+
+/-- The place of a message has the data room and an IPv6 header. -/
+theorem LayoutRun.message_bytes_val {limits : memory.Limits} {out : memory.Layout} {w : LayoutWitness}
+    (r : LayoutRun limits out w) : out.message_bytes.val = out.data_max.val + 40 := by
+  have small := r.data_max_le
+  obtain ⟨place, run, value⟩ := reply_bytes_val out.data_max (by scalar_tac)
+  rw [Result.ok_injective (r.messageBytesCall.symm.trans run), value]
 
 /-- The data room of a layout is a multiple of 8. -/
 theorem LayoutRun.data_max_aligned {limits : memory.Limits} {out : memory.Layout}

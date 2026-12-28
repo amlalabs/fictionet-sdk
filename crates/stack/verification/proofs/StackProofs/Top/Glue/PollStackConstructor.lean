@@ -18,7 +18,7 @@ that the arenas suit, with a hardware address a station may have. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open TableProofs (ok_of_spec)
-open IpLayerLimitsValid (RoomsSuit)
+open IpLayerLimitsValid (RoomSuits)
 open StackEffect.Tx (ipMem linkMem)
 
 set_option autoImplicit false
@@ -70,21 +70,22 @@ theorem fresh_ip_configured {mtu : Usize} (ip : StackEffect.StackIp R0 MB0) (sho
   refine ⟨witness, _, by rw [mtuHeld]; exact bounds, ?_, bounds, rfl⟩
   simp [fictionet_layer_ip.Host.mtu6, IpEffect.clearedHost, witness, mtuHeld, mtu6]
 
-/-- `Stack::new` always answers. It makes a stack exactly at an MTU of 68 octets or more that the message
-and the data room of its arenas suit, with a hardware address a station may have; the starting time does not
+/-- `Stack::new` always answers. It makes a stack exactly at an MTU of 68 octets or more that the data
+room of its arenas suits, with a hardware address a station may have; the starting time does not
 matter. -/
 theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium) (address : Array U8 6#usize)
     (mtu : Usize) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : U64) :
     ∃ made, Stack.new R0 MB0 medium address mtu sources ipv4Ids now = ok made ∧
       (made.isSome ↔ 68 ≤ mtu.val ∧ LinkEffect.isInvalidEthAddress medium address = false ∧
-        RoomsSuit (MB0.val / 4) (IpEffect.dataIn R0.val) mtu.val) := by
+        RoomSuits (StackDifftest.arenaData R0 MB0) mtu.val) := by
   rw [StackEffect.new_eq, LinkEffect.max_device_mtu_eq, Std.bind_ok]
   have most : (UScalar.cast .Usize 65535#u32 : Usize).val = 65535 := by rw [U32.cast_Usize_val_eq]; rfl
   by_cases long : mtu > (UScalar.cast .Usize 65535#u32 : Usize)
   · have long' : 65535 < mtu.val := by rw [← most]; exact long
     refine ⟨none, by simp only [lift, Std.bind_ok, long, ↓reduceIte], ?_⟩
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
-    exact fun ⟨_, _, rooms⟩ => by have := rooms.holds; have := rooms.message; omega
+    exact fun ⟨_, _, room⟩ => by
+      have := room.reassembled; have := StackDifftest.arenaData_le R0 MB0; omega
   have short : mtu.val ≤ 65535 := by
     have : ¬ (UScalar.cast .Usize 65535#u32 : Usize).val < mtu.val := long
     omega
@@ -114,7 +115,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
   obtain ⟨arenas, _, linkNew⟩ := StackEffect.link_layer_new linkRun
   obtain ⟨_, _, _, noAddrs, noBroadcasts, noNeighbours, noUsed, noOwn, _, _, noArp⟩ :=
     link_new_initial_fields arenas medium address sources _ link linkNew
-  obtain ⟨_, config, _, _, _, readConfig, ipNew⟩ := StackDifftest.configuredIpLimits_of_ip_layer ipRun
+  obtain ⟨_, config, _, _, readConfig, ipNew⟩ := StackDifftest.configuredIpLimits_of_ip_layer ipRun
   have configEq : config = initStackIpConfig mtu false ipv4Ids.seed :=
     Result.ok_injective (readConfig.symm.trans (keyed_ip_config_initial mtu ipv4Ids.seed))
   subst config
@@ -228,18 +229,17 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
   simp
 
 
-/-- On the default arenas (7172 octets of reassembly, 6000 of messages) `Stack::new` makes a stack at every MTU
+/-- On the default arenas (7172 octets of reassembly, `standardMessages` of messages) `Stack::new` makes a stack at every MTU
 of 68 to 1500 octets, with a hardware address a station may have. -/
 theorem standard_stack_constructor (medium : fictionet_layer_link.Medium) (address : Array U8 6#usize)
     {mtu : Usize} (low : 68 ≤ mtu.val) (high : mtu.val ≤ 1500) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : U64)
     (valid : LinkEffect.isInvalidEthAddress medium address = false) :
     ∃ stack, Stack.new 7172#usize standardMessages medium address mtu sources ipv4Ids now = ok (some stack) := by
-  have message : (standardMessages : Usize).val / 4 = 1500 := by decide
-  have data : IpEffect.dataIn (7172#usize : Usize).val = 1480 := by decide
+  have data : StackDifftest.arenaData 7172#usize standardMessages = 1480 := by decide
   obtain ⟨made, run, suits⟩ := stack_new_answers 7172#usize standardMessages medium address mtu sources ipv4Ids now
-  rw [message, data] at suits
+  rw [data] at suits
   obtain ⟨stack, rfl⟩ := Option.isSome_iff_exists.mp
-    (suits.mpr ⟨low, valid, high, by decide, by omega, fun _ => by decide⟩)
+    (suits.mpr ⟨low, valid, by omega, fun _ => by decide⟩)
   exact ⟨stack, run⟩
 
 end StackGlue.Poll

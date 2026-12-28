@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNativeOwedPrepareExpire
-import StackProofs.Top.Glue.PollNativeOwedSettle
+import IpLayer.Lemmas.SettleDrops
 import StackProofs.Lemmas.Driven.IpMemory
 
 /-! The exact native owed queue before and after the preparation stages. -/
@@ -9,30 +9,13 @@ open StackEffect (StackIp)
 open StackDifftest (StackHost)
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
-open IpLayerQueue
+open IpLayerQueue FictionetSpec.Ip
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
-
-/-- Settlement either skips the empty ring or removes its exact too-large
-prefix. The limit comes from the literal active PMTU6 slice. -/
-inductive NativePrepareQueueSettle (clock : U64) (aged : StackHost R MB)
-    (frames : List StackBoundary.Frame) : StackHost R MB → Nat → Prop
-  | empty (zero : aged.icmp.len = 0#usize) : NativePrepareQueueSettle clock aged frames aged 0
-  | checked {settled : StackHost R MB} {n : Nat} {raw active : Slice Pmtu6} {count : Usize}
-      (call : Host.settle_owed (ipMem R MB) aged clock = ok settled)
-      (bound : n ≤ frames.length)
-      (countOf : count = if aged.has_pmtu6 then aged.path_mtu_entries.2 else 0#usize)
-      (read : (ipMem R MB).coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref aged.pmtu6 = ok raw)
-      (sliced : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Pmtu6)
-        raw { «end» := count } = ok active)
-      (removed : ∀ packet ∈ frames.take n,
-        NativeOwedTooBig active aged.payload_max.2 (core.cmp.impls.OrdU64.max clock aged.now)
-          aged.config.path_mtu_expiry_ms.2 packet) :
-      NativePrepareQueueSettle clock aged frames settled n
 
 /-- Settlement writes the ring and the clock, and nothing else. -/
 private theorem settle_preserves_frame {aged settled : StackHost R MB} {clock : U64}
@@ -52,27 +35,25 @@ private theorem settle_preserves_frame {aged settled : StackHost R MB} {clock : 
   · cases Library.ok_inj ran
     exact ⟨rfl, rfl, rfl, rfl, rfl, id⟩
 
+/-- Settling drops only IPv6 packets at the head of the queue. -/
 theorem native_prepare_settle_queue {aged settled : StackHost R MB} {clock : U64}
-    {frames : List StackBoundary.Frame} (owed : Owes (ipMem R MB) aged.icmp frames)
-    (ran : (if aged.icmp.len != 0#usize then Host.settle_owed (ipMem R MB) aged clock else ok aged) =
-      ok settled) :
-    ∃ removed, NativePrepareQueueSettle clock aged frames settled removed ∧
-      Owes (ipMem R MB) settled.icmp (frames.drop removed) ∧
-      NativePrepareHostFrame { aged with icmp := settled.icmp } settled := by
-  by_cases active : (aged.icmp.len != 0#usize) = true
-  · rw [ite_eq_left active] at ran
-    obtain ⟨n, _, _, _, bound, count, read, sliced, suffix, removed⟩ :=
-      native_owed_settle_suffix owed ran
-    exact ⟨n, .checked ran bound count read sliced removed, suffix, settle_preserves_frame ran⟩
-  · rw [ite_eq_right active] at ran
-    cases Library.ok_inj ran
-    have zero : aged.icmp.len = 0#usize := UScalar.eq_of_val_eq (by simpa using active)
-    exact ⟨0, .empty zero, owed, .refl _⟩
+    {frames : List StackBoundary.Frame} (small : aged.payload_max.2.val ≤ 65535)
+    (owed : Owes (ipMem R MB) aged.icmp frames)
+    (ran : (if aged.icmp.len != 0#usize then Host.settle_owed (ipMem R MB) aged clock else ok aged) = ok settled) :
+    ∃ gone left, frames = gone ++ left ∧ (∀ f ∈ gone, byteAt f.bytes 0 / 16 = 6) ∧
+      Owes (ipMem R MB) settled.icmp left ∧ NativePrepareHostFrame { aged with icmp := settled.icmp } settled := by
+  split at ran
+  · obtain ⟨gone, left, parts, six, owes⟩ :=
+      IpLayerFrontFitting.settle_owed_drops_six StackDriven.ipMem_laws small owed ran
+    exact ⟨gone, left, parts, six, owes, settle_preserves_frame ran⟩
+  · cases Library.ok_inj ran
+    exact ⟨[], frames, rfl, nofun, owed, .refl _⟩
 
 theorem ring_count_fits {entry : StackIp R MB} {frames : List StackBoundary.Frame}
     (owed : Owes (ipMem R MB) entry.host.icmp frames) :
     entry.host.icmp.count.val + entry.host.icmp.count.val ≤ Usize.max := by
-  obtain ⟨messages, _, arena⟩ := owed.slices
+  obtain ⟨_, holds, _⟩ := owed
+  obtain ⟨messages, _, arena⟩ := holds.slices
   have read := arena.queue_ref
   change ok entry.host.icmp.queue.to_slice = ok messages at read
   cases Library.ok_inj read

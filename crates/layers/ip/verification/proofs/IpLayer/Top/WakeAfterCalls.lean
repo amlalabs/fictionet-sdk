@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Pop
 import IpLayer.Effect.Ip.Wrap
 import IpLayer.Top.Ready
 import IpLayer.Top.Rfc.IpProgressAux
@@ -39,7 +40,7 @@ theorem WaitsAfter.wake_later (waits : WaitsAfter mem s q now) (quiet : IpEffect
     max (callNow now).val s.host.now.val < w.val := by
   have put : q.owed ≠ [] → DeferredNow s now := fun some_ => by
     rcases IpEffect.of_ipReady_false quiet with none_ | held | off
-    · exact absurd (List.eq_nil_of_length_eq_zero (waits.owes.frames_len.trans none_)) some_
+    · exact absurd (waits.owes.nil_iff.mpr none_) some_
     · exact .inl (Option.isSome_iff_ne_none.mp held)
     · exact .inr off
   obtain ⟨timers, run, -, least⟩ := IpEffect.ip_wake_timers run
@@ -65,12 +66,13 @@ theorem WaitsAfter.deferred_for (waits : WaitsAfter mem s q now) {retry : fictio
   | OnLowerProgress => trivial
 
 /-- The first message is dropped, with no retry held. -/
-theorem WaitsAfter.unsent (waits : WaitsAfter mem s q now) (free : s.retry = none) (some_ : q.owed ≠ [])
+theorem WaitsAfter.unsent (laws : MemLaws mem) (waits : WaitsAfter mem s q now) (free : s.retry = none)
+    (some_ : q.owed ≠ [])
     {why : fictionet_interface_datagrams.SendRefusal}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s now why = ok s') :
     WaitsAfter mem s' { q with owed := q.owed.tail } now := by
   obtain ⟨f, rest, owed⟩ := List.exists_cons_of_ne_nil some_
-  obtain ⟨_, popped⟩ := pop_spec mem s.host.icmp f rest (owed ▸ waits.owes)
+  obtain ⟨_, popped⟩ := pop_spec mem laws s.host.icmp f rest (owed ▸ waits.owes)
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at run
   rw [popped.run, bind_ok] at run
   cases Library.ok_inj run

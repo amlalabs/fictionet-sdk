@@ -23,7 +23,6 @@ import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Top.Error4.Cut
 import IpLayer.Top.Error4.Whole
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedOwed
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Effect.PathMtuClock
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRefuse
@@ -33,13 +32,12 @@ import IpLayer.Top.Join.RoomMade
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4GatherHeld
 import IpLayer.Lemmas.V4.Echo.EchoRequest
 import IpLayer.Top.Routed.Echo4
+import IpLayer.Top.Routed.OwedSettled
 import StackProofs.Top.Glue.PollNativeArrivalKinds4
 import StackProofs.Top.Glue.PollAnyIpRedirect4Deliver
 import StackProofs.Top.Glue.PollNativeRoutedV4Redirect
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
-import StackProofs.Top.Glue.PollNativeRoutedLiftSettleOwed
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
-import StackProofs.Top.Glue.PollNativeRoutedReassembledV4Redirect
 import IpLayer.Top.Fragment.FullTable
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragHelpers
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragNonFirst
@@ -50,7 +48,6 @@ import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import IpLayer.Lemmas.V4.EndSlot
 import IpLayer.Top.LaterClock
 import IpLayer.Top.Error4.TimeExceeded
-import StackProofs.Top.Glue.PollEntryIpNativePrepareOwed
 import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
 import IpLayer.Top.Join.RefusedOwedOnly
 import IpLayer.Top.Join.HostParts
@@ -59,14 +56,15 @@ import IpLayer.Lemmas.Expire
 import IpLayer.Lemmas.V4.Arrive.V4Fragment
 import StackProofs.Top.Glue.PollReassemblyDrop
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedOwed
+import IpLayer.Lemmas.Queue.Pop
+import IpLayer.Lemmas.Queue.Front
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Effect.PathMtuClock
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRefuse
 import IpLayer.Lemmas.Redirect
 import IpLayer.Top.Form.Stays
 import IpLayer.Lemmas.SpecFields.StepArrive
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import IpLayer.Top.Join.RoomMade
 import IpLayer.Lemmas.V4.Reasm.V4Reassembled
 import IpLayer.Top.Runs.Began4
@@ -228,8 +226,27 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
       (IpEvolvedState.after_of_below c₀ post.below_nil)
     rw [here] at native; exact native
 
+/-- `qa` is `q`, or `q` with its learned path estimates aged to `t`. -/
+def AgedTo (t : Nat) (q qa : Whole.State) : Prop :=
+  qa = q ∨ ∃ keep4 keep6, ∀ cfg ch, Whole.Step cfg ch q (.age t keep4 keep6) qa
+
+/-- Aging changes the estimates and their time only. -/
+theorem AgedTo.same {t : Nat} {q qa : Whole.State} (aged : AgedTo t q qa) (hc : HostConfig) :
+    qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths }, aged := qa.aged } := by
+  rcases aged with rfl | ⟨_, _, step⟩
+  · rfl
+  · obtain ⟨-, -, rfl⟩ := step hc ipChoices
+    rfl
+
+/-- Aging does not depend on the datagram held. -/
+theorem AgedTo.held {t : Nat} {q qa : Whole.State} (aged : AgedTo t q qa) (held : Option Key) :
+    AgedTo t { q with held } { qa with held } := by
+  refine aged.imp (fun same => by rw [same]) fun ⟨keep4, keep6, step⟩ => ⟨keep4, keep6, fun cfg ch => ?_⟩
+  obtain ⟨dropped4, dropped6, rfl⟩ := step cfg ch
+  exact ⟨dropped4, dropped6, rfl⟩
+
 /-- Postcondition of `v4.reassembled`: the datagram is held, or the messages `drops` at the head of
-a full ring go and one silent step ends the reassembly. Stated directly on `IpNativeRoutedInv`. -/
+a full ring go and one silent step ends the reassembly. Before a reply is sized, the path estimates are aged. Stated directly on `IpNativeRoutedInv`. -/
 structure V4ReassembledRoutedPost
     (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
@@ -246,9 +263,10 @@ structure V4ReassembledRoutedPost
   outcome :
     (a = .Held ∧ Nonempty (V4HeldRouted c e4 e6 r4 r6 g4 g6 s' { q with held := some k }) ∧
       redirOf s'.host = redirOf s.host ∧ s'.host.ident4 = s.host.ident4) ∨
-    (a = .Done ∧ ∃ drops left ev q', RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops left
-        (RingRefusesRouted (hostOf c e4 e6 g4 g6) { q with held := some k, owed := left } ev) ∧
-      V4SilentRouted c₀ c e4 e6 r4 r6 g4 g6 s s' { q with held := some k, owed := left } q' t ev ∧
+    (a = .Done ∧ ∃ qa drops left ev q', AgedTo t q qa ∧
+      RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 qa drops left
+        (RingRefusesRouted (hostOf c e4 e6 g4 g6) { qa with held := some k, owed := left } ev) ∧
+      V4SilentRouted c₀ c e4 e6 r4 r6 g4 g6 s s' { qa with held := some k, owed := left } q' t ev ∧
       ∀ e ∈ q'.reasm, e ∈ q.reasm)
 
 private theorem answer4_reassembled_other_routed
@@ -274,7 +292,7 @@ private theorem answer4_reassembled_other_routed
       (hostAddresses (hostOf c e4 e6 g4 g6)).directedBroadcast d_m.header.dst ∨
       v4IsMulticast d_m.header.dst) ∧ ¬ v4IsThisNetwork d_m.header.dst →
       addr4 (spec_c.getD []) = d_m.header.dst) :
-    ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths (wire unit1.val) (castOf sl.cast) act [] q.paths := by
+    ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths q.pmtu4 (emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 - 20) (wire unit1.val) (castOf sl.cast) act [] q.paths := by
   by_cases hk8 : kind = 8#u8
   · have ht8 : byteAt (payload4 (wire unit1.val)) 0 = 8 := by rw [hbt0, hk8]; rfl
     have hmc_v4 : ac = .Multicast ↔ V4MulticastArrival c e4 e6 g4 g6 sl.cast unit1 h1 := by
@@ -330,22 +348,29 @@ theorem v4_reassembled_routed
     ∃ a s', V4ReassembledRoutedPost c₀ c e4 e6 r4 r6 g4 g6 s q now t atIdx k a s' := by
   let mem := ipMem R MB
   have hreasm_body := inOrder.reassembles
-  have doneOf : ∀ {s' : StackDriven.IpState R MB} {ev : Whole.Ev} {address : TakenAddress} {sg4 : Option U32}
-      {q' : Whole.State} {drops left : List StackBoundary.Frame},
-      V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s s' { q with owed := left } t k ev address sg4 q' →
-      RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops left
-        (RingRefuses (hostOf c e4 e6 g4 g6) { q with held := some k, owed := left } ev) →
-      ((.Done : fictionet_core.layer.Arrival
+  have agedOf {qa : Whole.State} (aged : AgedTo t q qa) (before : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s qa)
+      {s' : StackDriven.IpState R MB} {ev : Whole.Ev} {address : TakenAddress} {sg4 : Option U32}
+      {q' : Whole.State} {drops left : List StackBoundary.Frame}
+      (post : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s s' { qa with owed := left } t k ev address sg4 q')
+      (room : RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 qa drops left
+        (RingRefuses (hostOf c e4 e6 g4 g6) { qa with held := some k, owed := left } ev)) :
+      (.Done : fictionet_core.layer.Arrival
         (fictionet_interface_datagrams.Up
           (fictionet_interface_datagrams.Datagram (Slice U8))
           (fictionet_interface_datagrams.Errored (Slice U8)))
         fictionet_interface_packets.Taken) = .Done ∧
-        ∃ drops left ev q', RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops left
-            (RingRefusesRouted (hostOf c e4 e6 g4 g6) { q with held := some k, owed := left } ev) ∧
-          V4SilentRouted c₀ c e4 e6 r4 r6 g4 g6 s s' { q with held := some k, owed := left } q' t ev ∧
-          ∀ e ∈ q'.reasm, e ∈ q.reasm) := fun post room => by
-    exact ⟨rfl, _, _, _, _, room.frame (ringRefusesRouted_arrivalEv4 ..).mp, post.silent atTime hinv, fun _ member => by
-      rw [post.reasm_eq] at member; exact (List.mem_filter.mp member).1⟩
+        ∃ qa drops left ev q',
+          AgedTo t q qa ∧ RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 qa drops left
+            (RingRefusesRouted (hostOf c e4 e6 g4 g6) { qa with held := some k, owed := left } ev) ∧
+          V4SilentRouted c₀ c e4 e6 r4 r6 g4 g6 s s' { qa with held := some k, owed := left } q' t ev ∧
+          ∀ e ∈ q'.reasm, e ∈ q.reasm :=
+    ⟨rfl, _, _, _, _, _, aged, room.frame (ringRefusesRouted_arrivalEv4 ..).mp, post.silent atTime before,
+      fun _ member => by
+      rw [post.reasm_eq, show ({ qa with owed := left } : Whole.State).reasm = q.reasm by rw [aged.same (hostOf c e4 e6 g4 g6)]] at member
+      exact (List.mem_filter.mp member).1⟩
+  have doneOf {s' : StackDriven.IpState R MB} {ev : Whole.Ev} {address : TakenAddress} {sg4 : Option U32}
+      {q' : Whole.State} {drops left : List StackBoundary.Frame} :=
+    @agedOf q (.inl rfl) hinv s' ev address sg4 q' drops left
   let sl := ss.val[atIdx.val]'hvl
   let qrRest := q.reasm.filter (fun e => decide (e.1 ≠ k))
   let c1280 : Config := { c with mtu := 1280#usize }
@@ -554,11 +579,13 @@ theorem v4_reassembled_routed
     have hc1 : r1.count = s.reasm.count := hfree_post.count_eq.trans hcnt_m
     have hd1 : r1.data_max = s.reasm.data_max := hfree_post.data_max_eq.trans hdm_m
     have hh1 : r1.holding = r1.count := by rw [hfree_post.holding_eq, hhold_m, hc1]; exact hinv.holdNone
-    have hinv_drop : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } :=
-      hinv.with_reasm_eq r1 qrRest hfree_post.inv hc1 hd1
+    have dropped {q0 : Whole.State} (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q0) (same : q0.reasm = q.reasm) :
+        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q0 with reasm := qrRest } :=
+      inv.with_reasm_eq r1 qrRest hfree_post.inv hc1 hd1
         (by rw [hh1, hc1, ← hinv.holdNone])
         (fun k0 r0 hm => hinv.sound k0 r0 (List.mem_filter.mp hm).1)
         (fun a b c d r0 hm => hinv.v4Live a b c d r0 (List.mem_filter.mp hm).1)
+    have hinv_drop := dropped hinv rfl
     have hfree := hfree_post.ok_eq
     have hcomp4_none : ¬ Accepted4 (hostOf cM e4M e6 g4 g6) (wire unit1.val) (castOf sl.cast) →
         v4.reassembled mem s now atIdx = ok (.Done, { s with host := s.host, reasm := r1 }) →
@@ -585,7 +612,7 @@ theorem v4_reassembled_routed
     have hcomp4_icmp : ∀ act, v4Protocol (wire unit1.val) = 1 →
         Accepted4 (hostOf cM e4M e6 g4 g6) (wire unit1.val) (castOf sl.cast) →
         RecvIcmp4 (hostOf cM e4M e6 g4 g6) (wire unit1.val) (castOf sl.cast) .none →
-        Answer4 (hostOf cM e4M e6 g4 g6) ipChoices t q.paths (wire unit1.val) (castOf sl.cast) act [] q.paths →
+        Answer4 (hostOf cM e4M e6 g4 g6) ipChoices t q.paths q.pmtu4 (emtu4Of (hostOf cM e4M e6 g4 g6) q.reassembly_data4 - 20) (wire unit1.val) (castOf sl.cast) act [] q.paths →
         v4.reassembled mem s now atIdx = ok (.Done, { s with host := s.host, reasm := r1 }) →
         ∃ a s', V4ReassembledRoutedPost c₀ c e4 e6 r4 r6 g4 g6 s q now t atIdx k a s' := fun act hp1v hacc1 hri_none hans hrun => by
       rw [hostM] at hacc1 hri_none hans hfitM
@@ -677,7 +704,17 @@ theorem v4_reassembled_routed
                 change (options4 (wire unit1.val)).any sourceRoute = false
                 rw [hrejoin.options_eq, hunit_app, options4_header_append _ _ (by omega) headerLen]
                 exact headerAllowed
-              obtain ⟨ring, drops, left, room⟩ := echo_room_routed hinv_drop now clock
+              -- The reply is sized by the path estimates that hold now.
+              obtain ⟨keep4, keep6, aged, ages, agedInv, shape⟩ := hinv.routed.age hinv.agedLe le_rfl
+              obtain ⟨p4, pp, shape⟩ : ∃ p4 pp, aged = { q with
+                  pmtu4 := p4, paths := { q.paths with paths := pp }, aged := s.host.now.val } := ⟨_, _, shape⟩
+              let qa : Whole.State := { q with
+                pmtu4 := p4, paths := { q.paths with paths := pp }, aged := s.host.now.val }
+              obtain rfl : aged = qa := shape
+              have hinvA : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s qa := .of_routed agedInv hinv.six.held_assigned
+              have agedTo : AgedTo t q qa := .inr ⟨keep4, keep6, atTime ▸ ages⟩
+              obtain ⟨ring, drops, left, roomRun, kept, room⟩ :=
+                (dropped hinvA rfl).routed.echo_room (UScalar.eq_of_val_eq clock)
               have asked : EchoAsked (hostConfigTaking (hostOf c e4 e6 g4 g6) (takenFor4 s.host (wire unit1.val))) e4
                   (wire unit1.val) (castOf sl.cast) h1 { identifier := idU, sequence := sqU } := by
                 rw [hostM] at haddr1
@@ -695,7 +732,7 @@ theorem v4_reassembled_routed
                   h8, hcv, ht8, ⟨_, hmean_echo⟩, ?_, hinv.routed.single4 own⟩
                 rw [hinv.takenFor4_eq hsrc1 hdst1]
                 exact (IpAdmissionView.taking_local4 (hostView c e4 e6 r4 r6 s.host) e6 g4 g6 _ _ _).mpr own
-              obtain ⟨h', hecho_run, hecho_kept, hecho_outcome⟩ := room.kept.routed.echo4 hns
+              obtain ⟨h', hecho_run, hecho_kept, hecho_outcome⟩ := kept.echo4 hns rfl
                 (hinv.takenFor4_eq hsrc1 hdst1) asked t
               have hecho_limit : h'.limit.last = s.host.limit.last := by rw [hecho_kept]
               have hecho_now : h'.now = s.host.now := by rw [hecho_kept]
@@ -711,24 +748,21 @@ theorem v4_reassembled_routed
                              let h2 ← _
                              v4.echo mem h2 h1 { identifier := idU, sequence := sqU } unit1)
                            ok (fictionet_core.layer.Arrival.Done, { s with host := h, reasm := r1 })) = _
-                rw [room.run, bind_tc_ok, hec, bind_tc_ok]
+                rw [roomRun, bind_tc_ok, hec, bind_tc_ok]
               rcases hecho_outcome with ⟨hpos, hids, hinv'⟩ | ⟨act, owe, hans, hids, hinv', hops⟩
-              · have hq_ne : q.ring ≤ left.length := by
-                  change ring.len.val = ring.count.val at hpos
-                  have hl : left.length = ring.len.val := room.kept.owed.frames_len
-                  have hr : q.ring = ring.count.val := room.kept.ringFrozen
-                  omega
-                have hqueue : Reasm4IcmpQueueFull (hostOf c e4 e6 g4 g6) { q with owed := left } r sl.total.val z :=
+              · have hq_ne : qa.ring ≤ ({ qa with owed := left } : Whole.State).messages :=
+                  (kept.ringFrozen.trans hpos.symm).trans_le kept.messages.ge
+                have hqueue : Reasm4IcmpQueueFull (hostOf c e4 e6 g4 g6) { qa with owed := left } r sl.total.val z :=
                   { body := body, code := ecn.val, queue_full := hq_ne, fits := hfit_lim,
                     reassembles := hreasm_body, ecn := hecn_rfc, icmp_protocol := by rw [← hfull_eq]; exact hp1v }
-                have hstep_b : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with owed := left } (.dropReasm4 k)
-                    { q with reasm := qrRest, owed := left } :=
+                have hstep_b : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { qa with owed := left } (.dropReasm4 k)
+                    { qa with reasm := qrRest, owed := left } :=
                   StepDropReasm4Facts.step_of (r := r) (mem := hmem) (key_v4 := hk_v4)
                     (reason := ⟨.finished { length := sl.total.val, zero := z, finished := hfin, reason := Or.inr ⟨hqueue⟩ }⟩)
-                    (state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn])
+                    (state_eq := by simp [qrRest, qa, hinv.heldNone])
                 exact ⟨.Done, { s with host := h', reasm := r1 }, {
                   run := hrun_echo, limit_last := hecho_limit, now_kept := hecho_now
-                  outcome := Or.inr (doneOf ({
+                  outcome := Or.inr (agedOf agedTo hinvA ({
                     not_reconfig := by simp [Whole.Ev.Reconfig], route_ok := fun _ h => by cases h
                     address_ok := .inl rfl, quiet := rfl, other := rfl
                     step := by rw [hostConfigTaking_none, takenStep_self]; exact IpLayerRuns.step_dropReasm4_held hinv.heldNone hstep_b
@@ -736,8 +770,8 @@ theorem v4_reassembled_routed
                     ids := hids
                     inv := .of_routed hinv' (by rw [hlimits]; exact hinv.six.held_assigned), no_stale := fun h => by rw [hred_h']; exact h
                     sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s { s with host := h', reasm := r1 }
-                  { q with owed := left } t k
-                  (.dropReasm4 k) {} none { q with reasm := qrRest, owed := left }) (room.room.frame fun _ => hq_ne)) }⟩
+                  { qa with owed := left } t k
+                  (.dropReasm4 k) {} none { qa with reasm := qrRest, owed := left }) (room.frame fun _ => hq_ne)) }⟩
               · let sg4 := selectRoute4 r4 h1.source s.host.now
                 let wide := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none)
                   (takenFor4 s.host (wire unit1.val))
@@ -751,20 +785,20 @@ theorem v4_reassembled_routed
                 have hri_none : RecvIcmp4 wide (wire unit1.val) (castOf sl.cast) .none := by
                   refine RecvIcmp4QuotedFields.none_of fun hquoted => ?_
                   have heq4 := hquoted.error_quote; rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at heq4; cases heq4
-                have hfitM_ : FitsReassembly4 wide q.reassembly_data4 z.header.length sl.total.val := by
+                have hfitM_ : FitsReassembly4 wide qa.reassembly_data4 z.header.length sl.total.val := by
                   unfold FitsReassembly4; rw [hinv.reassemblyData4]; exact ⟨htot_le, hwire_len⟩
-                have hstep_ic : Whole.Step wide ipChoices { q with owed := left }
+                have hstep_ic : Whole.Step wide ipChoices { qa with owed := left }
                     (.completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act owe)
-                    { q with owed := left ++ owe, reasm := qrRest } :=
+                    { qa with owed := left ++ owe, reasm := qrRest } :=
                   StepCompleteReasmIcmp4Facts.step {
                     r := r, n := sl.total.val, z := z, body := body, code := ecn.val, mem := hmem, key_v4 := hk_v4
                     finished := hfin, fits := hfitM_, reassembles := hreasm_body, ecn := hecn_rfc, full_eq := hfull_eq
                     link_group := hlg_eq.symm, icmp_protocol := hp1v, accepted := haccW, recv_icmp := hri_none
-                    paths := q.paths, owed' := left, answer := hans, rerouted := IpLayerRedirect.rerouted_refl _ _ _
-                    state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn, RfcFormIpReading.ipHostChoices] }
+                    paths := qa.paths, owed' := left, answer := hans, rerouted := IpLayerRedirect.rerouted_refl _ _ _
+                    state_eq := by simp [qrRest, qa, hinv.heldNone, RfcFormIpReading.ipHostChoices] }
                 exact ⟨.Done, { s with host := h', reasm := r1 }, {
                   run := hrun_echo, limit_last := hecho_limit, now_kept := hecho_now
-                  outcome := Or.inr (doneOf ({
+                  outcome := Or.inr (agedOf agedTo hinvA ({
                       not_reconfig := by simp [Whole.Ev.Reconfig], route_ok := hrok
                       address_ok := .inr ⟨wire unit1.val, .inr rfl⟩, quiet := rfl, other := rfl, routed := hops
                       first := match owe with
@@ -779,9 +813,9 @@ theorem v4_reassembled_routed
                       ids := hids
                       inv := .of_routed hinv' (by rw [hlimits]; exact hinv.six.held_assigned), no_stale := fun h => by rw [hred_h']; exact h
                       sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s { s with host := h', reasm := r1 }
-                  { q with owed := left } t k
-                  (.completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act owe) (takenFor4 s.host (wire unit1.val)) sg4 { q with owed := left ++ owe, reasm := qrRest })
-                    (room.room.frame fun no => no.elim)) }⟩
+                  { qa with owed := left } t k
+                  (.completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act owe) (takenFor4 s.host (wire unit1.val)) sg4 { qa with owed := left ++ owe, reasm := qrRest })
+                    (room.frame fun no => no.elim)) }⟩
             · have hb3_eval : IpEffect.castOurs ac = ok (decide (ac = .Ours)) := by cases ac <;> simp [IpEffect.castOurs]
               have hcond8_f : ((kind = 8#u8) && decide (ac = .Ours)) = false :=
                 Bool.eq_false_iff.mpr (by simpa using hcond8)
@@ -809,8 +843,8 @@ theorem v4_reassembled_routed
                   rw [hostM] at hacc1; exact hacc1
                 exact ⟨.Done, { s with host := h', reasm := r1 }, {
                   run := hrun_red, limit_last := limitKept, now_kept := nowKept
-                  outcome := Or.inr ⟨rfl, [], q.owed, .routedRedirect4 t (some k) (wire unit1.val) (castOf sl.cast) act sg4 taken,
-                    { q with paths := st', owed := owed', reasm := qrRest }, .nil, {
+                  outcome := Or.inr ⟨rfl, q, [], q.owed, .routedRedirect4 t (some k) (wire unit1.val) (castOf sl.cast) act sg4 taken,
+                    { q with paths := st', owed := owed', reasm := qrRest }, .inl rfl, .nil, {
                       step := fun st host anyIp addresses routes4 routes6 start => by
                         have hostQ : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
                           rw [← host]; exact IpEvolvedState.hostConfig_of_now (q := st.q) (by rw [start]) (by rw [start]) (by rw [start]) (by rw [start])
@@ -819,7 +853,8 @@ theorem v4_reassembled_routed
                         have taking : st.Taking c₀ s.host.now (asTaken4 s.host (wire unit1.val)) (some (wire unit1.val)) :=
                           ⟨fun a is => by rw [host, ← hostQ]; exact all.v4 a is, fun _ no => (nomatch no),
                             by rw [host, ← hostQ]; exact all.source⟩
-                        obtain ⟨answer, moved⟩ := told host anyIp addresses routes4 (by rw [start])
+                        obtain ⟨answer, moved⟩ := told host anyIp addresses routes4 (by rw [start]) (by rw [start])
+                          (by rw [start])
                           (.inr ⟨.inr (.inl rfl), taking⟩)
                         rw [atTime] at answer moved selected
                         unfold IpNativeRoutedStep RoutedOver

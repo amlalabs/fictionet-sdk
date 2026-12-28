@@ -48,7 +48,7 @@ theorem answer4_of_reassembled_icmp
       (hostAddresses (hostOf c e4 e6 g4 g6)).directedBroadcast d_m.header.dst ∨
       v4IsMulticast d_m.header.dst) ∧ ¬ v4IsThisNetwork d_m.header.dst →
       addr4 (spec_c.getD []) = d_m.header.dst) :
-    ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths
+    ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths q.pmtu4 (emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 - 20)
       (wire unit1.val) (castOf sl.cast) act [] q.paths := by
   by_cases hk8 : kind = 8#u8
   · have ht8 : byteAt (payload4 (wire unit1.val)) 0 = 8 := by rw [hbt0, hk8]; rfl
@@ -67,18 +67,8 @@ theorem answer4_of_reassembled_icmp
         · cases hdm; exact BitVec.eq_of_toNat_eq (by simp [← hdst1])
         · cases hdm
       · cases hdm
-    refine Answer4ResponseFields.spec (ch := ipChoices) (now := t) {
-      x := _
-      dest_spec := spec_c
-      meaning := hme
-      spec_dest := hspec_c
-      frag_reply := false
-      received_at := none
-      transmitted_at := none
-      received_clock := 0
-      transmitted_clock := 0
-      allowed := ⟨hown_c, hdst_c, hme, Or.inr ⟨rfl, Or.inl ?_⟩⟩
-      outcome := ⟨rfl, rfl⟩ }
+    refine ⟨_, spec_c, hme, hspec_c, none, none, 0, 0,
+      ⟨hown_c, hdst_c, hme, Or.inr ⟨rfl, Or.inl ?_⟩⟩, rfl, rfl⟩
     rw [hdm_dst]
     cases hcc : ac with
     | Not => exact absurd hcc hac_not
@@ -127,108 +117,39 @@ theorem answer4_of_reassembled_icmp
           | echoReply c0 id0 sq0 data0 =>
             rw [hx_case] at hx
             exact ⟨.toIcmpUser (.echoReply c0 id0 sq0 data0), ⟨fun _ => ⟨d_m, hdm, fun _ =>
-              Answer4ResponseFields.spec (ch := ipChoices) (now := t) {
-                x := _
-                dest_spec := spec_c
-                meaning := hx
-                spec_dest := hspec_c
-                frag_reply := false
-                received_at := none
-                transmitted_at := none
-                received_clock := 0
-                transmitted_clock := 0
-                allowed := ⟨hown_c, hdst_c, hx, Or.inl rfl⟩
-                outcome := ⟨rfl, rfl⟩ }, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+              ⟨_, spec_c, hx, hspec_c, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
           | sourceQuench c0 q0 =>
             rw [hx_case] at hx
             exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-              Answer4ResponseFields.spec (ch := ipChoices) (now := t) {
-                x := _
-                dest_spec := spec_c
-                meaning := hx
-                spec_dest := hspec_c
-                frag_reply := false
-                received_at := none
-                transmitted_at := none
-                received_clock := 0
-                transmitted_clock := 0
-                allowed := ⟨hown_c, hdst_c, hx, Or.inl rfl⟩
-                outcome := ⟨rfl, rfl⟩ }, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+              ⟨_, spec_c, hx, hspec_c, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
           | timestamp c0 id0 sq0 o0 r0 t0 =>
             rw [hx_case] at hx
             exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-              Answer4ResponseFields.spec (ch := ipChoices) (now := t) {
-                x := _
-                dest_spec := spec_c
-                meaning := hx
-                spec_dest := hspec_c
-                frag_reply := false
-                received_at := none
-                transmitted_at := none
-                received_clock := 0
-                transmitted_clock := 0
-                allowed := ⟨hown_c, hdst_c, hx, Or.inr ⟨rfl, Or.inl rfl⟩⟩
-                outcome := ⟨rfl, rfl⟩ }, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+              ⟨_, spec_c, hx, hspec_c, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hx, Or.inr ⟨rfl, Or.inl rfl⟩⟩, rfl, rfl⟩, fun h => absurd h herr⟩,
+                  fun h => absurd hia h⟩⟩
           | timestampReply c0 id0 sq0 o0 r0 t0 =>
             rw [hx_case] at hx
             exact ⟨.toIcmpUser (.timestampReply c0 id0 sq0 o0 r0 t0), ⟨fun _ => ⟨d_m, hdm, fun _ =>
-              Answer4ResponseFields.spec (ch := ipChoices) (now := t) {
-                x := _
-                dest_spec := spec_c
-                meaning := hx
-                spec_dest := hspec_c
-                frag_reply := false
-                received_at := none
-                transmitted_at := none
-                received_clock := 0
-                transmitted_clock := 0
-                allowed := ⟨hown_c, hdst_c, hx, rfl⟩
-                outcome := ⟨rfl, rfl⟩ }, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+              ⟨_, spec_c, hx, hspec_c, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hx, rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
           | informationRequest c0 id0 sq0 =>
             rw [hx_case] at hx
             exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-              Answer4ResponseFields.spec (ch := ipChoices) (now := t) {
-                x := _
-                dest_spec := spec_c
-                meaning := hx
-                spec_dest := hspec_c
-                frag_reply := false
-                received_at := none
-                transmitted_at := none
-                received_clock := 0
-                transmitted_clock := 0
-                allowed := ⟨hown_c, hdst_c, hx, Or.inl rfl⟩
-                outcome := ⟨rfl, rfl⟩ }, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+              ⟨_, spec_c, hx, hspec_c, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
           | informationReply c0 id0 sq0 =>
             rw [hx_case] at hx
             exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-              Answer4ResponseFields.spec (ch := ipChoices) (now := t) {
-                x := _
-                dest_spec := spec_c
-                meaning := hx
-                spec_dest := hspec_c
-                frag_reply := false
-                received_at := none
-                transmitted_at := none
-                received_clock := 0
-                transmitted_clock := 0
-                allowed := ⟨hown_c, hdst_c, hx, Or.inl rfl⟩
-                outcome := ⟨rfl, rfl⟩ }, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+              ⟨_, spec_c, hx, hspec_c, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hx, Or.inl rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
           | unknown t0 c0 rest0 =>
             rw [hx_case] at hx
             exact ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
-              Answer4ResponseFields.spec (ch := ipChoices) (now := t) {
-                x := _
-                dest_spec := spec_c
-                meaning := hx
-                spec_dest := hspec_c
-                frag_reply := false
-                received_at := none
-                transmitted_at := none
-                received_clock := 0
-                transmitted_clock := 0
-                allowed := ⟨hown_c, hdst_c, hx, rfl⟩
-                outcome := ⟨rfl, rfl⟩ }, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
+              ⟨_, spec_c, hx, hspec_c, none, none, 0, 0,
+                ⟨hown_c, hdst_c, hx, rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
       · exact ⟨.discard, ⟨fun h => absurd h hia, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩
 
 end IpLayerV4

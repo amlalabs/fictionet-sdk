@@ -11,7 +11,6 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import IpLayer.Lemmas.V4.Echo.V4Echo
 import IpLayer.Top.Routed.PathsHop
-import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Settle
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.V4.Base.SpecDestChoice
@@ -40,12 +39,13 @@ import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Top.Error4.Cut
 import IpLayer.Top.Error4.Whole
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedOwed
+import IpLayer.Lemmas.Queue.Pop
+import IpLayer.Lemmas.Queue.Front
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Effect.PathMtuClock
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRefuse
 import IpLayer.Lemmas.SpecFields.StepArrive
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import IpLayer.Top.Join.RoomMade
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuRefuse
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
@@ -53,11 +53,9 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
 import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import IpLayer.Lemmas.SpecFields.Read4
 import IpLayer.Effect.V4.DeliverIcmp
-import StackProofs.Top.Glue.PollEntryIpNativeArrivalSettle
 import IpLayer.Top.Report4
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
-import StackProofs.Top.Glue.PollEntryIpNativePrepareOwed
 import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
 import IpLayer.Top.Join.RefusedOwedOnly
 import IpLayer.Top.Join.HostParts

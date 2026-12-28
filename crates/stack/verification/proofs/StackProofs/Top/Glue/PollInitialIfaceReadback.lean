@@ -284,7 +284,7 @@ theorem stack_new_initial_parts {R MB : Usize}
         obtain ⟨hlMed, hlDmtu, hlLmtu, hlAlen, hlBlen, hlNb, hlNbu, hlOwn, hlNow, hlDue, hlArp⟩ :=
           link_new_initial_fields larenas medium address sources (UScalar.cast .U32 mtu) link0 hlinkNew
         obtain ⟨limitsV, hlimV, hvalid⟩ := StackDifftest.configuredIpLimits_valid_of_ip_layer hipl
-        obtain ⟨limits, config, hlimC, _, _, hcfgRead, hipNew⟩ :=
+        obtain ⟨limits, config, hlimC, _, hcfgRead, hipNew⟩ :=
           StackDifftest.configuredIpLimits_of_ip_layer hipl
         have hlimEq : limitsV = limits := Library.ok_inj (hlimV.symm.trans hlimC)
         subst limitsV

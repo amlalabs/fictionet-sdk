@@ -1,3 +1,4 @@
+import IpLayer.Top.Multicast.OneMessage
 import IpLayer.Top.Multicast.WriteMldPacket
 import StackProofs.Top.Glue.PollPublicMulticastApplicationRing
 import StackProofs.Top.Glue.PollPublicMulticastApplicationSource
@@ -25,8 +26,9 @@ inductive ControlQueued (call : MulticastCall) (ip : StackDriven.IpState R MB)
       ControlQueued call ip owed run
   | queued (ring : _) (run_eq : run = ok (true, { ip.host with icmp := ring }))
       (owes : Owes (ipMem R MB) ring (owed ++ [call.frame ip]))
-      (appended : ∀ ip' : StackDriven.IpState R MB, ip'.host.icmp = ring →
-        ControlAppended ip ip' call.hop (call.octets ip)) : ControlQueued call ip owed run
+      (room : ip.host.icmp.len.val < ip.host.icmp.count.val)
+      (count_eq : ring.count = ip.host.icmp.count) (size_eq : ring.size = ip.host.icmp.size) :
+      ControlQueued call ip owed run
 
 /-- `write_igmp_packet` into a place that holds the message. -/
 private theorem igmp_written (src : U32) (kind : igmp.Kind) (notQuery : kind ≠ .Query) {group : U32}
@@ -64,16 +66,17 @@ theorem emit_join4 {ip : StackDriven.IpState R MB} {owed : List StackBoundary.Fr
     refine .full (UScalar.eq_of_val_eq isFull) ?_
     rw [run, bind_ok]
     simp only [uncurry_apply_pair, same]
-  · have le := ready.owes.len_le
-    obtain ⟨place, back, run, placeLen, put⟩ := control_append ready.owes ready.countHalf (by omega)
+  · have room : ip.host.icmp.len.val < ip.host.icmp.count.val := lt_of_le_of_ne ready.owes.len_le isFull
+    obtain ⟨place, back, run, placeLen, put⟩ := control_append ready.owes ready.countHalf room
     obtain ⟨n, written, wrote, nv, packet⟩ := igmp_written (multicastSource4 ip) .V2Report (by simp)
       reportable (place := place) (by have := ready.slot; omega)
     have len := IpLayerMulticast.igmpPacket_length .v2Report (multicastSource4 ip) group group
     change IpLayerMulticast.PacketWritten (igmpPacket .v2Report (multicastSource4 ip) group group) _ _
       at packet
-    obtain ⟨ring, push, owes, appended⟩ := put _ written n
+    obtain ⟨ring, push, owes, count_eq, size_eq⟩ := put _ written n
       (.V4 (core.num.U32.to_be_bytes group)) (by omega) (by have := ready.slot; omega) packet
-    refine .queued ring ?_ owes appended
+      (IpLayerMulticast.igmpPacket_ends _ _ _ _ _)
+    refine .queued ring ?_ owes room count_eq size_eq
     rw [run, bind_ok]
     simp only [uncurry_apply_pair, wrote, bind_ok, (addrOf_v4 group).1, push]
 
@@ -88,17 +91,17 @@ theorem emit_leave4 {ip : StackDriven.IpState R MB} {owed : List StackBoundary.F
     refine .full (UScalar.eq_of_val_eq isFull) ?_
     rw [run, bind_ok]
     simp only [uncurry_apply_pair, same]
-  · have le := ready.owes.len_le
-    obtain ⟨place, back, run, placeLen, put⟩ := control_append ready.owes ready.countHalf (by omega)
+  · have room : ip.host.icmp.len.val < ip.host.icmp.count.val := lt_of_le_of_ne ready.owes.len_le isFull
+    obtain ⟨place, back, run, placeLen, put⟩ := control_append ready.owes ready.countHalf room
     obtain ⟨n, written, wrote, nv, packet⟩ := igmp_written (multicastSource4 ip) .Leave (by simp)
       reportable (place := place) (by have := ready.slot; omega)
     have len := IpLayerMulticast.igmpPacket_length .leave (multicastSource4 ip) igmp.ALL_ROUTERS group
     change IpLayerMulticast.PacketWritten
       (igmpPacket .leave (multicastSource4 ip) igmp.ALL_ROUTERS group) _ _ at packet
-    obtain ⟨ring, push, owes, appended⟩ := put _ written n
+    obtain ⟨ring, push, owes, count_eq, size_eq⟩ := put _ written n
       (.V4 (core.num.U32.to_be_bytes igmp.ALL_ROUTERS)) (by omega)
-      (by have := ready.slot; omega) packet
-    refine .queued ring ?_ owes appended
+      (by have := ready.slot; omega) packet (IpLayerMulticast.igmpPacket_ends _ _ _ _ _)
+    refine .queued ring ?_ owes room count_eq size_eq
     rw [run, bind_ok]
     simp only [uncurry_apply_pair, wrote, bind_ok, (addrOf_v4 igmp.ALL_ROUTERS).1, push]
 
@@ -124,8 +127,8 @@ theorem emit_mld {ip : StackDriven.IpState R MB} {owed : List StackBoundary.Fram
     refine .full (UScalar.eq_of_val_eq isFull) ?_
     rw [run, bind_ok]
     simp only [uncurry_apply_pair, same]
-  · have le := ready.owes.len_le
-    obtain ⟨place, back, run, placeLen, put⟩ := control_append ready.owes ready.countHalf (by omega)
+  · have room : ip.host.icmp.len.val < ip.host.icmp.count.val := lt_of_le_of_ne ready.owes.len_le isFull
+    obtain ⟨place, back, run, placeLen, put⟩ := control_append ready.owes ready.countHalf room
     obtain ⟨n, written, wrote, nv, packet⟩ := mld_written
       (if join then .ChangeToExclude else .ChangeToInclude) reportable (multicastSource6_valid ip)
       (place := place) (by omega)
@@ -137,9 +140,9 @@ theorem emit_mld {ip : StackDriven.IpState R MB} {owed : List StackBoundary.Fram
     have len := IpLayerMulticast.mldPacket_length (IpLayerMulticast.mldRecordTypeOf
       (if join then .ChangeToExclude else .ChangeToInclude)) (multicastSource6 ip) group
     rw [octets] at packet len
-    obtain ⟨ring, push, owes, appended⟩ := put _ written n (mldCall group join).hop (by omega)
-      (by omega) packet
-    refine .queued ring ?_ owes appended
+    obtain ⟨ring, push, owes, count_eq, size_eq⟩ := put _ written n (mldCall group join).hop (by omega)
+      (by omega) packet (octets ▸ IpLayerMulticast.mldPacket_ends _ _ _ _)
+    refine .queued ring ?_ owes room count_eq size_eq
     rw [hop] at push
     rw [run, bind_ok]
     simp only [uncurry_apply_pair, wrote, bind_ok, (addrOf_v6 mld.ALL_MLDV2_ROUTERS).1, push]

@@ -28,8 +28,8 @@ theorem compile_time_applications_small_arenas_rejected
     iface.InterfaceOf.new 1024#usize 1024#usize driver address sources ports ipv4Ids dev now ≠ ok (some s, dev') := by
   intro made
   obtain ⟨_, _, suits, _⟩ := interface_new_some made
-  have least := suits.rooms.reassembled
-  have data : IpEffect.dataIn (1024#usize : Usize).val = 112 := by decide
+  have least := suits.room.reassembled
+  have data : StackDifftest.arenaData 1024#usize 1024#usize = 112 := by decide
   omega
 
 end ConcreteCompileTimeApplications

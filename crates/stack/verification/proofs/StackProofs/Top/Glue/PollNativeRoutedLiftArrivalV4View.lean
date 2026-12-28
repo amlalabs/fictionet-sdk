@@ -353,7 +353,7 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
           ((ipNativeRoutedRuns_settings runs).1.trans (ipNativeRoutedRuns_settings settled.runsInit).1.symm) addresses
           (ipNativeRoutedRuns_tried_det runs settled.runsInit).1 asks
     have next := settled.leave allowed fun run =>
-      ⟨_, run, by rwa [ready.inv.ringFrozen, ready.inv.owed.frames_len], asks.isEcho4⟩
+      ⟨_, run, by rwa [ready.inv.ringFrozen, ready.inv.routed.messages], asks.isEcho4⟩
     exact ⟨.Done, s', run, trivial, Or.inr ⟨rfl, waits left, _, allowed,
       view.close reads' ready next.runs next.kept next.latest next.errors next.control next.left next.plain next.tail,
       suffix.at_call, log.onTime next floor ready.inv.heldNone (owedWire ready) suffix.at_call⟩⟩

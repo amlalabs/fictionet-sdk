@@ -3,7 +3,8 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
 import IpLayer.Lemmas.V6.Reasm.V6Held
 import IpLayer.Lemmas.V6.EndSlot
 import IpLayer.Top.LaterClock
-import StackProofs.Top.Glue.PollIpPrepareIdleLeaves
+import IpLayer.Top.Error4.Cut
+import IpLayer.Top.NoneDue
 import StackProofs.Top.Glue.PollNativeOwedHop6
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
 
@@ -52,6 +53,7 @@ theorem IpEvolvedInv.with_reasm_eq
     pmax := hinv.pmax.frame rfl rfl rfl, routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
     reasm := ⟨rCfg, hrinv⟩, slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
     dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20 ∧ (1280 ≤ c.mtu.val → 1460 ≤ r1.data_max.val); rw [hdm]; exact hinv.dataRoom
+    icmpSizeData := by show s.host.icmp.size.val = r1.data_max.val + 40; rw [hdm]; exact hinv.icmpSizeData
     reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4
     sound := hsound, v4Live := hv4, holdNone := by show r1.holding = r1.count; rw [hhold, hcnt]; exact hinv.holdNone }
 

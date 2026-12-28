@@ -107,7 +107,7 @@ theorem IpMoves.reported (moves : IpMoves mem now ip ip' learns opens4) (six : C
   have same := moves.host.settings
   simp only [hostSettings, Prod.mk.injEq] at same ⊢
   exact ⟨by rw [same.1], same.2.1, ⟨same.2.2.1.1, same.2.2.1.2.1, trivial⟩, ⟨same.2.2.2.1.1, same.2.2.2.1.2.1, trivial⟩, same.2.2.2.2.1, same.2.2.2.2.2.1,
-    same.2.2.2.2.2.2.1, trivial⟩
+    same.2.2.2.2.2.2.1, trivial, trivial, same.2.2.2.2.2.2.2.2.2⟩
 
 /-- What a report of the link at `now` may do to IP: it sets the marks of the IPv6 table, the router,
 the gateway, the held IPv6 addresses, and where the default routes are tried from, not the addresses configured, and the rest is as in `IpMoves`. -/
@@ -127,7 +127,7 @@ theorem IpMoves.kept_v6 (moves : IpMoves mem now ip ip' learns opens4) :
     ip'.host.v6 = ip.host.v6 ∧ ip'.host.v6_len = ip.host.v6_len := by
   have same := moves.host.settings
   simp only [hostSettings, Prod.mk.injEq] at same
-  exact same.2.2.2.2.2.2.2.2
+  exact same.2.2.2.2.2.2.2.2.1
 
 theorem IpMoves.kept_defaults (moves : IpMoves mem now ip ip' learns opens4) :
     ip'.host.default4 = ip.host.default4 ∧ ip'.host.default6 = ip.host.default6 := by

@@ -1,4 +1,5 @@
 import IpLayer.Effect.Ip.Unblocked
+import IpLayer.Lemmas.DropTo
 import IpLayer.Lemmas.Revalidate
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.UnresolvedHop
@@ -42,10 +43,9 @@ theorem revalidate_frame6_owed_ok (c : Config) (e4 : List Cidr4)
       omega
     · have ipv4 : decide (packet.bytes.length ≥ 40 ∧ byteAt packet.bytes 0 / 16 = 6) = false := by
         simpa using ipv6
-      obtain ⟨carried, _⟩ := valid.2.2.1 ipv4
-      obtain ⟨data, datagram⟩ := owed_ipv4 carried
+      obtain ⟨⟨_, meaning⟩, _⟩ := valid.2.2.1 ipv4
       obtain ⟨source, destination, tos, key⟩ :=
-        key4_form packet.bytes (ipv4Meaning_len datagram.meaning)
+        key4_form packet.bytes (ipv4Meaning_len meaning)
       have old := (valid.2.2.2 st paths).1
       simp only [ipv4, Bool.false_eq_true, ↓reduceIte, key] at old
       obtain ⟨hop, chosen, same⟩ := owedHop4 c e4 before g4 g6 redir st paths
@@ -120,29 +120,9 @@ theorem revalidate_owed6_spec
     (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs)
     (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
     ∃ (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6), RevalidatedOwed6 mem host now addresses fs updated := by
-  obtain ⟨ms, bs, arenas⟩ := owed.slices
-  have initial : Part mem host.icmp (0#usize).val [] fs :=
-    { count_pos := owed.count_pos, start_lt := owed.start_lt, len_le := owed.len_le,
-      arena_bound := owed.arena_bound, size_le_u32 := owed.size_le, pre_le := by simp,
-      cursor_end := by simpa using owed.frames_len,
-      arenas := ⟨ms, bs,
-        { messages_ref := arenas.queue_ref, bytes_ref := arenas.bytes_ref,
-          message_room := arenas.message_room, byte_room := arenas.byte_room,
-          slots_pre := fun _ inside => by simp at inside,
-          slots_post := fun j inside => by simpa using arenas.slots j inside }⟩ }
-  let effectiveNow := core.cmp.impls.OrdU64.max now host.now
-  obtain ⟨metadata, bytes, kept, hloopPost⟩ := revalidate_loop_spec mem laws
-    addresses effectiveNow host.icmp.len.val host [] fs 0#usize 0#usize
-    (by simp) (by simp) initial countBound addressRead addressFits noStatic
-  have loop := hloopPost.run; have stillOwed := hloopPost.owes
-  refine ⟨{ host with icmp := { host.icmp with queue := metadata, bytes := bytes, len := kept } },
-    { revalidate_eq := ?_, icmp_only := rfl, count_eq := rfl, size_eq := rfl, start_eq := rfl, owes := ?_ }⟩
-  · unfold Host.revalidate_owed
-    simp only [lift, bind_ok]
-    unfold revalidateLoop at loop
-    rw [loop]
-    simp only [bind_ok, uncurry_apply_pair]
-  · simpa only [List.nil_append] using stillOwed
+  obtain ⟨updated, run, frame, count, size, start, owes⟩ := native_revalidate_owed_checked mem laws host now .V6 _
+    (revalidate_frame6_reads mem laws host addresses addressRead addressFits noStatic _) fs owed countBound
+  exact ⟨updated, run, frame, count, size, start, owes⟩
 
 /-- IP once the link could not resolve `hop`, but for the messages it owes: it has no Redirect through the hop and no
 wait for it, and keeps the notice of an IPv6 one. -/

@@ -18,7 +18,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
     (first : run = ok a) (rest : f a = target) :
@@ -173,7 +173,6 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
       s0.stack.ip.host.groups4_len = 0#usize ∧
       s0.stack.ip.host.acquiring4 = .No ∧ s0.stack.ip.reasm.earliest = core.num.U64.MAX := by
     obtain ⟨_, _, limitsCall⟩ := Library.bind_ok_inv limitsRead
-    obtain ⟨_, _, limitsCall⟩ := Library.bind_ok_inv limitsCall
     have limit4 : limits.addresses4 = 4#usize := by
       unfold memory.Limits.new at limitsCall
       rw [← Result.ok_injective limitsCall]; unfold ADDRESSES; rfl

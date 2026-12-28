@@ -139,7 +139,9 @@ private theorem echo_step (hop : List UInt8) : ∃ out, Whole.Step cfg ipChoices
       by decide +kernel,
       by decide +kernel, trivial, trivial⟩
     cases e <;> (unfold Icmp4HasError ChecksumVerifies; decide +kernel)
-  have hlim2 : min cfg.mtu4 (host.q.paths.sendLimit cfg (key4Datagram dRep)) = 1500 := by
+  have hlim2 : min cfg.mtu4 (if cfg.discover4 then host.q.paths.sendLimit cfg (key4Datagram dRep)
+      else host.q.pmtu4.limit (host.q.paths.sendLimit cfg (key4Datagram dRep))
+        (addr4 (key4Datagram dRep).destination)) = 1500 := by
     have hk : key4Datagram dRep = ⟨false, own, peer, 0⟩ := by
       unfold key4Datagram; rw [hRepProps.1, hRepProps.2.1, hRepProps.2.2.2.2.1]
       decide +kernel
@@ -149,13 +151,13 @@ private theorem echo_step (hop : List UInt8) : ∃ out, Whole.Step cfg ipChoices
   have hnoErr4 : ∀ e, ¬ Icmp4HasError dReq.payload e := by
     rw [hReqProps.2.2.2]
     intro e; cases e <;> (unfold Icmp4HasError ChecksumVerifies; decide +kernel)
-  have hAns : Answer4 cfg ipChoices 10 host.q.paths asked .unicast
+  have hAns : Answer4 cfg ipChoices 10 host.q.paths host.q.pmtu4 (emtu4Of cfg host.q.reassembly_data4 - 20) asked .unicast
       (.reply dRep) [answer hop] host.q.paths := by
     refine ⟨fun _ => ?_, fun h => absurd hiacc h⟩
     refine ⟨dReq, hmReq, ⟨fun _ => ?_, fun ⟨e, he⟩ => absurd he (hnoErr4 e)⟩⟩
     refine ⟨.echo 0#8 1#16 1#16 [1, 2, 3, 4, 5, 6, 7, 8], some own,
       hReqIcmp, by rw [hdst]; exact own_specific,
-      false, none, none, 0, 0, ?_, Or.inl ⟨?_, (fun h => nomatch h)⟩, rfl⟩
+      none, none, 0, 0, ?_, Or.inl ?_, rfl⟩
     · refine ⟨?_, ?_, hReqIcmp, Or.inl ⟨dRep, rfl, ?_, ?_, ?_⟩⟩
       · intro _; unfold hostAddresses; decide +kernel
       · intro _; exact hReqProps.2.1.symm
@@ -178,9 +180,7 @@ private theorem echo_step (hop : List UInt8) : ∃ out, Whole.Step cfg ipChoices
         · rw [hRepProps.2.1]; unfold v4IsLoopback; decide +kernel
         · rw [hRepProps.2.1]; unfold v4IsLimitedBroadcast; decide +kernel
         · rw [hRepProps.2.1]; unfold v4IsMulticast; decide +kernel
-        · dsimp only
-          rw [hlim2, hRepProps.2.2.2.2.2.1]
-          simp
+        · trivial
         · unfold ReturnRouteRule
           rw [hReqProps.2.2.1, hRepProps.2.1, hReqProps.1]
           rfl

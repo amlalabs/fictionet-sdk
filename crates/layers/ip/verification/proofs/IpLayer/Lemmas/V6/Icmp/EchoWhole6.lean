@@ -38,7 +38,7 @@ theorem unanswered6 {cfg : HostConfig} (q : Whole.State) (now : Nat) {p : List U
     (other : ∀ code ident sequence data, x ≠ .echoRequest code ident sequence data)
     (quiet : RecvIcmp6 cfg p .none true ∨ ∃ mtu quote,
       icmp6Meaning (slice p at_ (limit6 p - at_)) = some (.packetTooBig mtu quote) ∧ mtu.toNat < ipv6MinMtu) :
-    ∃ act, Answer6 (q.cfg6 cfg) ipChoices now q.paths q.sent6 q.sent6Frag p at_ act [] q.sent6Frag q.paths true
+    ∃ act, Answer6 (q.cfg6 cfg) ipChoices now q.paths q.sent6 q.sent6Frag (room6 cfg q) p at_ act [] q.sent6Frag q.paths true
         q.pmtu6Slots ∧
       ∀ protocol y, act = .toUpperLayer protocol y → RecvIcmp6 cfg p .none true := by
   have goes : ∀ {act} (refused : Bool), (refused = true → ∃ mtu quote, x = .packetTooBig mtu quote ∧
@@ -49,7 +49,7 @@ theorem unanswered6 {cfg : HostConfig} (q : Whole.State) (now : Nat) {p : List U
         | .reply _ => False
         | .toUpperLayer _ _ => RecvIcmp6 cfg p .none true
         | _ => True) →
-      ∃ act, Answer6 (q.cfg6 cfg) ipChoices now q.paths q.sent6 q.sent6Frag p at_ act [] q.sent6Frag q.paths true
+      ∃ act, Answer6 (q.cfg6 cfg) ipChoices now q.paths q.sent6 q.sent6Frag (room6 cfg q) p at_ act [] q.sent6Frag q.paths true
           q.pmtu6Slots ∧
         ∀ protocol y, act = .toUpperLayer protocol y → RecvIcmp6 cfg p .none true := by
     intro act refused small allowed up

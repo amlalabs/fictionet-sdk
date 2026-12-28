@@ -5,7 +5,9 @@ import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.V6.Send.HostSameCore
 import IpLayer.Top.LaterClock
 
-/-! `IpEvolvedInv` across a later clock and fewer owed frames, and a configuration's IPv4 part with a static router. -/
+/-! What an arrival owes over the evolved relation (`IpEvolvedArrives`), and `IpEvolvedInv` after a
+step that moves the clock, refills the limit of IPv4 errors or changes the owed messages, with any
+static routes. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -113,50 +115,8 @@ theorem IpEvolvedInv.with_set_now_later
       · exact hinv.last4Redir hr
     routeCache := hrc' }⟩
 
-/-- `Host.set_now` at a call time not behind the clock: the clock becomes the call's time. -/
-theorem IpEvolvedInv.with_set_now
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
-    (hle : s.host.now.val ≤ (callNow now).val) :
-    ∃ h',
-      Host.set_now (StackEffect.Tx.ipMem R MB) s.host now = ok h' ∧
-      h'.now = callNow now ∧ h'.limit = s.host.limit ∧
-      Last6Fresh r6 { s with host := h' } ∧
-      IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
-  obtain ⟨h', hrun, hnow, hlim, hfresh, hinv'⟩ := hinv.with_set_now_later now
-  exact ⟨h', hrun, UScalar.eq_of_val_eq (by rw [hnow]; omega), hlim, hfresh (Or.inl hle), hinv'⟩
-
-theorem IpEvolvedInv.with_owed_sub
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    {ic' : icmp.Icmp (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
-      (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
-      (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)}
-    {fs' : List StackBoundary.Frame}
-    (howes : Owes (StackEffect.Tx.ipMem R MB) ic' fs')
-    (hcnt : ic'.count = s.host.icmp.count) (hsz : ic'.size = s.host.icmp.size)
-    (hsub : ∀ f ∈ fs', f ∈ q.owed) :
-    IpEvolvedInv c e4 e6 r4 r6 g4 g6
-      { s with host := { s.host with icmp := ic' } } { q with owed := fs' } :=
-  { hinv with
-    pmax := hinv.pmax.frame rfl rfl rfl
-    routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-    owed := howes
-    icmpCountHalf := by rw [hcnt]; exact hinv.icmpCountHalf
-    icmpSizeMtu := by rw [hsz]; exact hinv.icmpSizeMtu
-    icmpSizeMax := by rw [hsz]; exact hinv.icmpSizeMax
-    owedWire := fun f hf => hinv.owedWire f (hsub f hf)
-    ringFrozen := by show q.ring = ic'.count.val; rw [hcnt]; exact hinv.ringFrozen }
-
 end EvolvedInvHelpers
 
 #print axioms hostConfigWithStatic_v4_eq
 #print axioms IpEvolvedInv.with_set_now_later
-#print axioms IpEvolvedInv.with_set_now
-#print axioms IpEvolvedInv.with_owed_sub
 end StackGlue.Poll

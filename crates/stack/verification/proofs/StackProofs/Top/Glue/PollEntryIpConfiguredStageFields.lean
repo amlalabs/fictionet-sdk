@@ -35,6 +35,7 @@ structure IpConfigAuxPreserved (a b : StackDriven.IpState R MB) : Prop where
   limitEq : b.host.limit = a.host.limit
   limit4Eq : b.host.limit4 = a.host.limit4
   ident4Eq : b.host.ident4 = a.host.ident4
+  ident6Eq : b.host.ident6 = a.host.ident6
   pmtu6Eq : b.host.pmtu6 = a.host.pmtu6
   pathMtuEntriesEq : b.host.path_mtu_entries = a.host.path_mtu_entries
   hasPmtu6Eq : b.host.has_pmtu6 = a.host.has_pmtu6
@@ -48,7 +49,7 @@ structure IpConfigAuxPreserved (a b : StackDriven.IpState R MB) : Prop where
 
 theorem IpConfigAuxPreserved.refl (a : StackDriven.IpState R MB) :
     IpConfigAuxPreserved a a :=
-  ⟨.refl a, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  ⟨.refl a, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem IpConfigAuxPreserved.trans {a b c : StackDriven.IpState R MB}
@@ -62,7 +63,7 @@ theorem IpConfigAuxPreserved.trans {a b c : StackDriven.IpState R MB}
     h2.groups4Eq.trans h1.groups4Eq, h2.groups4LenEq.trans h1.groups4LenEq,
     h2.groups6Eq.trans h1.groups6Eq, h2.groups6LenEq.trans h1.groups6LenEq,
     h2.limitEq.trans h1.limitEq, h2.limit4Eq.trans h1.limit4Eq,
-    h2.ident4Eq.trans h1.ident4Eq,
+    h2.ident4Eq.trans h1.ident4Eq, h2.ident6Eq.trans h1.ident6Eq,
     h2.pmtu6Eq.trans h1.pmtu6Eq, h2.pathMtuEntriesEq.trans h1.pathMtuEntriesEq,
     h2.hasPmtu6Eq.trans h1.hasPmtu6Eq, h2.linkMtu6Eq.trans h1.linkMtu6Eq,
     h2.addressLimitsEq.trans h1.addressLimitsEq, h2.routeLimitsEq.trans h1.routeLimitsEq,
@@ -94,18 +95,18 @@ theorem add4_preserves_aux {ip : StackDriven.IpState R MB} {host' : StackHost R 
   change ite _ _ _ = _ at hrun
   split at hrun
   · obtain ⟨-, hEq⟩ := Prod.mk.inj (Result.ok_injective hrun)
-    rw [← hEq]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rw [← hEq]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun; obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun
     obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun; obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun
     obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun
     split at hrun
     · obtain ⟨-, hEq⟩ := Prod.mk.inj (Result.ok_injective hrun)
-      rw [← hEq]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rw [← hEq]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun
       obtain ⟨-, hEq⟩ := Prod.mk.inj (Result.ok_injective hrun)
-      rw [← hEq]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rw [← hEq]; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Exact auxiliary-field and cleared-cache preservation across `Ip.configure6`
@@ -129,7 +130,7 @@ theorem configure6_preserves_aux_and_caches {floor : Nat} {ip ip' : StackDriven.
   have kept := And.intro post.count (And.intro post.size (And.intro post.start post.router))
   generalize after.host.v6 = v6, after.host.v6_len = v6Len, after.host.icmp = ring, after.host.six = six at frame kept
   subst frame
-  exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  exact ⟨⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, kept.1, kept.2.1, kept.2.2.1, kept.2.2.2⟩,
     rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -149,7 +150,7 @@ theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpSt
     · obtain ⟨_, _, took⟩ := Library.bind_ok_inv took
       split at took <;> cases Result.ok_injective took <;>
         exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · cases Result.ok_injective took
       exact .refl ip
   | keepRedirect4 now learned =>
@@ -158,7 +159,7 @@ theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpSt
     cases Result.ok_injective hrun
     rcases same with rfl | ⟨_, rfl⟩
     · exact .refl ip
-    · exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    · exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | recheckOwedV4 now =>
     unfold applyIpRoutesCall at hrun
@@ -168,11 +169,11 @@ theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpSt
       (StackEffect.Tx.ipMem R MB) hb.memLaws now .V4 fs howed hb.icmpCountHalf recheck
     generalize after.icmp = ring at frame count size start
     subst frame
-    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, count, size, start, rfl⟩
   | clearAddrs4 =>
     cases Result.ok_injective hrun
-    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | add4 cidr =>
     unfold applyIpRoutesCall at hrun
@@ -181,7 +182,7 @@ theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpSt
     exact add4_preserves_aux hadd
   | setRouter4 gw4 =>
     cases Result.ok_injective hrun
-    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | installRoutes routing =>
     unfold applyIpRoutesCall at hrun
@@ -191,12 +192,12 @@ theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpSt
     have hEq : host' = StackEffect.withRoutes6 (StackEffect.withRoutes4 ip.host t4 c4) t6 c6 :=
       Result.ok_injective (hinst.symm.trans hread)
     rw [hEq]
-    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | configured =>
     obtain ⟨_, rC⟩ := IpEffect.configured_to_run (StackEffect.Tx.ipMem R MB) ip ip' hrun
     rw [rC.outEq]
-    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | configure6 now addrs6 router6 =>
     exact (configure6_preserves_aux_and_caches hb howed hrun).1

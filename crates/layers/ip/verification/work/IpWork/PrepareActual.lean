@@ -29,15 +29,13 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
     (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
       ok (bytes, back) → bytes.length ≤ N) :
     Bounded (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare memoryMemoryInst self now)
-      (1000 + self.host.icmp.len.val * (1 + icmp.Icmp.first_bytes.cost + 100 +
-        path_payload6.cost + icmp.Icmp.front.cost + icmp.Icmp.pop.cost) +
+      (1000 + self.host.icmp.len.val * icmp.Icmp.dropRound +
         (1 + fictionet_core.Counted.layer.call_time.cost +
           self.reasm.count.val * (1 + reasm.Reassembly.expired.cost +
             (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val
               self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val
               self.host.v6_len.val self.host.routes6_len.val)))) := by
-  let Q := self.host.icmp.len.val * (1 + icmp.Icmp.first_bytes.cost + 100 +
-    path_payload6.cost + icmp.Icmp.front.cost + icmp.Icmp.pop.cost)
+  let Q := self.host.icmp.len.val * icmp.Icmp.dropRound
   let E := 1 + fictionet_core.Counted.layer.call_time.cost +
     self.reasm.count.val * (1 + reasm.Reassembly.expired.cost +
       (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val

@@ -11,7 +11,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- The received CloseWait row supplies the reverse FIN plan. The actual
 accepted release table still contains the original client and optional listener. -/

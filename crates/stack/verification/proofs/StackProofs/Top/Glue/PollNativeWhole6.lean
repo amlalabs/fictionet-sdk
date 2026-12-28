@@ -130,15 +130,15 @@ theorem _root_.IpLayerTop.RoutedAt.arrive_whole6 (at_ : RoutedAt (ipMem R MB) c�
       ok decoded) (whole : ∀ header offset, decoded = .Ok header → header.tail ≠ .Fragment offset) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv6 p group)) = ok (a, s') ∧
       ((∃ es st', Took6 c₀ hosted (callNow now) s st h p group a s' es st') ∨
-        a = .Done ∧ Unanswered6 (ipMem R MB) c₀ hosted (callNow now) s st s'
+        a = .Done ∧ ∃ st', Unanswered6 (ipMem R MB) c₀ hosted (callNow now) s st s' st'
           (Asks6 (hostConfigTaking hosted.host (st.takenFor6 c₀ (callNow now) (wire p.val))) (wire p.val))) := by
   replace forward : s.host.now.val ≤ (callNow now).val := (callNow_val now).symm ▸ forward
   by_cases ipsec : ∀ header, decoded = .Ok header → ∃ protocol at_, header.tail = .Ipsec protocol at_
-  · obtain ⟨s', actual, ⟨_, _, _, answered, kind⟩ | waits⟩ := arrive_wrong6 at_ now forward p group decode ipsec
+  · obtain ⟨s', actual, ⟨_, _, _, answered, kind⟩ | ⟨_, waits⟩⟩ := arrive_wrong6 at_ now forward p group decode ipsec
     · refine ⟨.Done, s', actual, .inl ((answered.took h ?_ (.inl ⟨rfl, ?_⟩)).imp fun _ took => ⟨_, took⟩)⟩ <;>
         rcases kind with rfl | ⟨_, _, _, rfl⟩
       exacts [.inl ⟨_, rfl⟩, .inr (.inr ⟨_, _, rfl⟩), rfl, rfl]
-    · exact ⟨.Done, s', actual, .inr ⟨rfl, { waits with asks := .inr (by rw [← at_.host]; exact waits.asks) }⟩⟩
+    · exact ⟨.Done, s', actual, .inr ⟨rfl, _, { waits with asks := .inr (by rw [← at_.host]; exact waits.asks) }⟩⟩
   obtain ⟨header, rfl, plain⟩ : ∃ header, decoded = .Ok header ∧ ∀ protocol at_, header.tail ≠ .Ipsec protocol at_ := by
     simpa using ipsec
   by_cases control : ∃ offset, header.tail = .Upper 58#u8 offset
@@ -158,12 +158,12 @@ theorem _root_.IpLayerTop.RoutedAt.arrive_whole6 (at_ : RoutedAt (ipMem R MB) c�
         exact ⟨_, _, accepted, fun is_ => other (UScalar.eq_of_val_eq is_)⟩⟩⟩
   obtain ⟨offset, tail⟩ := control
   by_cases request : byteAt (wire p.val) offset.val = 128
-  · obtain ⟨s', actual, ⟨_, _, _, _, answered, kind⟩ | waits⟩ :=
+  · obtain ⟨s', actual, ⟨_, _, _, _, answered, kind⟩ | ⟨_, waits⟩⟩ :=
       arrive_echo6 at_ now forward p group decode tail request
     · refine ⟨.Done, s', actual, .inl ((answered.took h ?_ (.inl ⟨rfl, ?_⟩)).imp fun _ took => ⟨_, took⟩)⟩ <;>
         rcases kind with rfl | ⟨_, _, rfl⟩
       exacts [.inl ⟨_, rfl⟩, .inr (.inl ⟨_, _, _, rfl⟩), rfl, rfl]
-    · exact ⟨.Done, s', actual, .inr ⟨rfl, { waits with asks := .inl (by rw [← at_.host]; exact waits.asks) }⟩⟩
+    · exact ⟨.Done, s', actual, .inr ⟨rfl, _, { waits with asks := .inl (by rw [← at_.host]; exact waits.asks) }⟩⟩
   obtain ⟨a, s', _, _, _, _, actual, answered, -, told⟩ := arrive_icmp6 at_ now forward p group decode tail request
   refine ⟨a, s', actual, .inl ((answered.took h ?_ ?_).imp fun _ took => ⟨_, took⟩)⟩ <;>
     rcases told with ⟨rfl, rfl | ⟨_, rfl⟩⟩ | ⟨protocol, e, out, act, rfl, reads, rfl⟩

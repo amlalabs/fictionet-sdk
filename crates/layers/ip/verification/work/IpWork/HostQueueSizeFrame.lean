@@ -32,7 +32,7 @@ theorem v4.send_queue_size
     have hs := icmp.Icmp.slot_back_size memoryMemoryInst host.icmp _ _ _ (by assumption)
     first
     | exact hs _
-    | have hp := icmp.Icmp.push_size memoryMemoryInst _ _ _ _ _ (by assumption)
+    | have hp := icmp.Icmp.push_fragmented_size memoryMemoryInst _ _ _ _ _ _ _ (by assumption)
       rw [hp, hs]
 
 theorem v6.send_queue_size
@@ -48,8 +48,8 @@ theorem v6.send_queue_size
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (ends : U128 × U128) (message : fictionet_proto_ip.icmp.Message)
-  (data : Array (Slice U8) 3#usize) (room : Usize) (out : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cost : Nat)
-    (h : (v6.send memoryMemoryInst host ends message data room).run = ok (out, cost)) :
+  (data : Array (Slice U8) 3#usize) (out : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cost : Nat)
+    (h : (v6.send memoryMemoryInst host ends message data).run = ok (out, cost)) :
     out.icmp.size = host.icmp.size := by
   unfold v6.send at h
   run_walk h
@@ -58,7 +58,7 @@ theorem v6.send_queue_size
     have hs := icmp.Icmp.slot_back_size memoryMemoryInst host.icmp _ _ _ (by assumption)
     first
     | exact hs _
-    | have hp := icmp.Icmp.push_size memoryMemoryInst _ _ _ _ _ (by assumption)
-      rw [hp, hs]
+    | exact (icmp.Icmp.push_size memoryMemoryInst _ _ _ _ _ (by assumption)).trans (hs _)
+    | exact (icmp.Icmp.push_fragmented_size memoryMemoryInst _ _ _ _ _ _ _ (by assumption)).trans (hs _)
 
 end fictionet_layer_ip.Counted

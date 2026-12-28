@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderWrap
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import IpLayer.Lemmas.Send.HeaderSpecV4
 import IpLayer.Lemmas.Id4.Sends
 
@@ -79,84 +80,34 @@ theorem ipNativeEvolvedInv_wrap4_core
   rw [show s.host.config.reassembly_timeout_ms = c.reassembly_timeout_ms by rw [hcfg]] at allocation
   obtain ⟨out', dg, hwb⟩ := sender4_built_of_write (r4 := r4) (r6 := r6) (clock := s.host.now) hinv.cfgOk rq sa da out 0
     hsrc_eq hdst_eq (by omega) (by omega) httl_nz hsrc_ok hdst0 hdst_nlb floorHeld identification
-  obtain ⟨host_new, hwrap, hnow_new, hcfg_n, hv4_n, hv4l_n, hv6_n, hv6l_n,
-      hr4_n, hr4l_n, hr6_n, hr6l_n, hd4_n, hd6_n, hg4_n, hg4l_n, hg6_n, hg6l_n, _, _,
-      hicmp_n, hpmax_n, hlim_n, hlim4_n, hpm6_n, hpme_n, hhp4_n, hhp6_n, hlm6_n, hpm4_n,
-      hsix_n, hacq_n, hlims_n, hid_sel, hl4_n, hcache_n, hl4r_n, hredir_n, hrouter_n⟩ :=
+  obtain ⟨last, until_, hwrap, hid_sel, hops, hcache, hredirect⟩ :=
     ipNativeEvolvedInv_wrap4_exact hinv entries pmtuView floorHeld rfl hsrc_eq hdst_eq
       hsrc_ok identification after allocation hwb.write_eq
-  have hnow_eff : host_new.now.val = eff.val := by rw [hnow_new, heff_val]
   have hids (req : Send) (hop : List UInt8) (fr : StackBoundary.Frame) := IpLayerId4.idsStep_send4 (c := c) (q := q)
-    (q' := { q with sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] }) (clockMs := 0) (req := req)
+    (host' := { s.host with now := eff, last4 := last, last4_until := until_, ident4 := after })
+    (q' := { q with sent4 := q.sent4 ++ [(eff.val, (hostOf c e4 e6 g4 g6).mdl, dg)] }) (clockMs := 0) (req := req)
     (r := .sent hop [dg]) (frames := [fr]) (u := .sent) (tuple := ⟨src32, dst32, rq.protocol⟩)
-    (by rw [hnow_eff]; exact hlater) (by rw [hnow_eff]; exact hsafe) hinv.ident4Key rfl (hostOf_mdl_pos c e4 e6 g4 g6)
+    hlater hsafe hinv.ident4Key rfl (hostOf_mdl_pos c e4 e6 g4 g6)
     (IpLayerId4.waiting_told hinv.owed) hwb.df_eq hwb.atomic hwb.key_eq hwb.identification_eq hid_sel
-  have hkey' : host_new.ident4.key = s.host.ident4.key := by
+  have hkey : after.key = s.host.ident4.key := by
     rcases hid_sel with ⟨_, same⟩ | ⟨_, _, _, issue⟩
     · rw [same]
     · exact issue.key
-  refine ⟨host_new, out', dg, hwrap, hwb.length_eq, hwb.drop_eq, hnow_new, hnow_eff,
-    hicmp_n, hwb.built, hwb.encodes, by rw [hwb.total_length, hwb.length_eq],
-    hwb.tos_eq, fun req hop fr => (hids req hop fr).2, hredir_n, fun paths_fin hpaths_fin hpmtu_paths_eq => ?_⟩
-  exact { hinv with
-    cfgEq := hcfg_n.trans hcfg
-    pmax := {
-    payload4 := by show host_new.payload_max.1.val = _; rw [hpmax_n]; exact hinv.pmax.payload4
-    payload6 := by show host_new.payload_max.2.val = _; rw [hpmax_n]; exact hinv.pmax.payload6
-    mtu6_eq := by
-        show (({ q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] } : Whole.State).cfg6
-          (hostOf c e4 e6 g4 g6)).mtu6 = IpLayerPmtu.hostMtu6 host_new
-        simp only [IpLayerPmtu.hostMtu6, hlm6_n, hcfg_n]; exact hinv.pmax.mtu6_eq
-    mtu6_floor := hinv.pmax.mtu6_floor, mtu6_le := hinv.pmax.mtu6_le }
-    addr4 := by rw [hv4_n, hv4l_n]; exact hinv.addr4
-    addr6 := by rw [hv6_n, hv6l_n]; exact hinv.addr6
-    groups4Len := by show host_new.groups4_len.val ≤ 8; rw [hg4l_n]; exact hinv.groups4Len
-    groups4Take := by show host_new.groups4.val.take host_new.groups4_len.val = g4; rw [hg4_n, hg4l_n]; exact hinv.groups4Take
-    groups6Len := by show host_new.groups6_len.val ≤ 8; rw [hg6l_n]; exact hinv.groups6Len
-    groups6Take := by show host_new.groups6.val.take host_new.groups6_len.val = g6; rw [hg6_n, hg6l_n]; exact hinv.groups6Take
-    last4 := hl4_n
-    last4Redir := hl4r_n
-    redirGateway := fun hset => by
-      have hR : redirOf s.host = some (host_new.redirect4_src, host_new.redirect4_dst, host_new.redirect4_tos,
-          host_new.redirect4_gw) := hredir_n.symm.trans (by simp [redirOf, show host_new.redirect4_set = true from hset])
-      unfold redirOf at hR
-      split_ifs at hR with hset0
-      simp only [Option.some.injEq, Prod.mk.injEq] at hR
-      obtain ⟨hsrc, hdst, -, hgw⟩ := hR
-      show RoutedRedirect c e4 r4 host_new.redirect4_src host_new.redirect4_dst host_new.redirect4_gw
-        host_new.redirect4_router
-      rw [← hsrc, ← hdst, ← hgw, hrouter_n]
-      exact hinv.redirGateway hset0
-    routeCache := hcache_n
-    owed := by show Owes (ipMem R MB) host_new.icmp q.owed; rw [hicmp_n]; exact hinv.owed
-    icmpCountHalf := by show host_new.icmp.count.val + host_new.icmp.count.val ≤ Usize.max; rw [hicmp_n]; exact hinv.icmpCountHalf
-    icmpSizeMtu := by show c.mtu.val ≤ host_new.icmp.size.val; rw [hicmp_n]; exact hinv.icmpSizeMtu
-    icmpSizeMax := by show host_new.icmp.size.val ≤ 65535; rw [hicmp_n]; exact hinv.icmpSizeMax
-    limit := by show LimitInv host_new.limit q.errors6; rw [hlim_n]; exact hinv.limit
-    limit4 := by show host_new.limit4.tokens.val ≤ 10; rw [hlim4_n]; exact hinv.limit4
-    limitLeNow := by show host_new.limit.last.val ≤ host_new.now.val; rw [hlim_n, hnow_eff]; exact hinv.limitLeNow.trans hlater
-    nowBelowMax := by show host_new.now.val < U64.max; rw [hnow_eff]; exact hsafe
-    paths := by show RoutedPaths c (redirOf host_new) host_new.redirect4_router _; rw [hredir_n, hrouter_n]; exact hpaths_fin
-    ident4Key := hkey'.trans hinv.ident4Key
-    routes4Len := by show host_new.routes4_len.val ≤ 8; rw [hr4l_n]; exact hinv.routes4Len
-    routes4Take := by rw [← hinv.routes4Take, triedRoutes4, triedRoutes4, liveRoutes4, liveRoutes4, hr4_n, hr4l_n, hd4_n]
-    routes6Len := by show host_new.routes6_len.val ≤ 8; rw [hr6l_n]; exact hinv.routes6Len
-    routes6Take := by rw [← hinv.routes6Take, triedRoutes6, triedRoutes6, liveRoutes6, liveRoutes6, hr6_n, hr6l_n, hd6_n]
-    agedLe := by show q.aged ≤ host_new.now.val; rw [hnow_eff]; exact hinv.agedLe.trans hlater
-    ringFrozen := by show q.ring = host_new.icmp.count.val; rw [hicmp_n]; exact hinv.ringFrozen
-    pmtu := by
-      show Pmtu6Related (ipMem R MB) host_new q.pmtu6Slots c.mtu.val q.aged paths_fin.paths
-      rw [hpmtu_paths_eq]
-      simpa only [Pmtu6Related, IpLayerPmtu.Pmtu6View, hpm6_n, hpme_n, hhp6_n, hcfg_n] using hinv.pmtu
-    pmtu4 := by
-      show Pmtu4Related (ipMem R MB) host_new q.aged q.pmtu4
-      simpa only [Pmtu4Related, IpLayerPmtu.Pmtu4View, hpm4_n, hpme_n, hhp4_n, hcfg_n] using hinv.pmtu4
-    acquiring4 := by show q.acquiring4 = _; rw [hacq_n]; exact hinv.acquiring4
-    sixLen := by show host_new.six.len.val ≤ 8; rw [hsix_n]; exact hinv.sixLen
-    six := by
-      show ConfiguredSix host_new.six e6 c.gateway6 (min 4 host_new.address_limits.2.val) q.six
-      rw [hsix_n, hlims_n]; exact hinv.six
-    sixValid := by rw [hsix_n]; exact hinv.sixValid }
+  refine ⟨_, out', dg, hwrap, hwb.length_eq, hwb.drop_eq, heff_val, rfl, rfl, hwb.built, hwb.encodes,
+    by rw [hwb.total_length, hwb.length_eq], hwb.tos_eq, fun req hop fr => (hids req hop fr).2, rfl,
+    fun paths_fin hpaths_fin same => ?_⟩
+  exact .of_routed (routedInv_frame hinv.routed [.now, .last4, .last4Until, .ident4] [.paths, .sent4]
+    (by ip_frame_same) (by ip_frame_same) (by
+      routed_frame_rest
+      case last4 => exact hops
+      case last4Redir => exact hredirect
+      case routeCache => exact { hcache with }
+      case limitLeNow => exact hinv.limitLeNow.trans hlater
+      case nowBelowMax => exact hsafe
+      case agedLe => exact hinv.agedLe.trans hlater
+      case paths => exact hpaths_fin
+      case pmtu => dsimp only; rw [same]; exact hinv.pmtu
+      case ident4Key => exact hkey.trans hinv.ident4Key)) hinv.six.held_assigned
 
 end NativeHeaderV4Aux
 

@@ -43,7 +43,7 @@ theorem HeldAt.wrong (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h 
   · obtain ⟨-, -, -, -, key, -⟩ := id done
     refine ⟨_, run, held.dropped at_ (.start at_) clock aged to_ key
       (.inr ⟨_, _, done, addressed, ?_, .inr ⟨err, stops⟩⟩)⟩
-    rw [at_.inv.ringFrozen, at_.inv.owed.frames_len]
+    rw [at_.inv.ringFrozen, at_.inv.messages]
     exact full.ge
   have redirect := hostSameCore_redirOf told.core
   have ids : hostIds host = hostIds s.host := hostIds_same told.core.ident4 told.core.now_eq

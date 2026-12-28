@@ -52,7 +52,7 @@ theorem native_owed_hop6_answers (mem : Mem) (host : HostState)
       · exact ⟨none, by simp [unspecified, sendsRun]⟩
       · exact ⟨hop, by simp [unspecified, sendsRun, hopRun]⟩
 
-/-- The decisions of the IPv6 recheck are made at every slot, and are `nativeObservedHop`'s. -/
+/-- The decisions of the IPv6 recheck are made, and are `nativeObservedHop`'s. -/
 theorem native_observed_hop6_reads (mem : Mem) (host : HostState)
     (addresses : Slice Cidr6) (table : Slice routes.Route6)
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
@@ -61,26 +61,18 @@ theorem native_observed_hop6_reads (mem : Mem) (host : HostState)
     (clock : U64) :
     NativeOwedCheckReads mem .V6 clock (fun packet => (nativeObservedHop mem host .V6 clock packet).map
       fun hop => { packet with nextHop := addrOf hop }) host := by
-  intro other same ms bs slot message hms hbs room bytes arena active stored fits
-  obtain ⟨packet, _, decides⟩ := native_revalidated_owed_slot_read mem other .V6
-    clock ms bs hms hbs room bytes arena slot active message stored fits
-  obtain ⟨chosen, run⟩ : ∃ chosen, Host.revalidated_owed_hop mem other .V6 slot message.hop
-      clock = ok chosen := by
-    rw [decides]
-    cases message.hop with
-    | V4 octets => exact ⟨_, rfl⟩
-    | V6 octets =>
-      rw [same]
-      exact native_owed_hop6_answers mem _ addresses table addressRead addressFits tableRead packet _
-  refine ⟨chosen, run, ?_⟩
-  have decided := native_revalidated_owed_slot_decision mem host other same .V6
-    clock ms bs hms hbs room bytes arena slot active message stored fits
-  have observed : nativeObservedHop mem host .V6 clock
-      (frameAt message bs other.icmp.size.val slot.val) = chosen := by
-    unfold nativeObservedHop
-    rw [decided, run]
-    rfl
-  simp only [observed]
+  intro hop packet
+  have made : ∃ chosen,
+    nativeOwedFrameDecision mem host .V6 clock ⟨addrOf hop, wire packet.val, 0⟩ = some (ok chosen) := by
+    rw [nativeOwedFrameDecision_frame]
+    cases hop with
+    | V4 _ => exact ⟨_, rfl⟩
+    | V6 _ =>
+      obtain ⟨chosen, run⟩ :=
+          native_owed_hop6_answers mem host addresses table addressRead addressFits tableRead packet clock
+      exact ⟨chosen, congrArg some run⟩
+  obtain ⟨chosen, decided⟩ := made
+  exact ⟨chosen, decided, by simp only [nativeObservedHop_eq decided]⟩
 
 /-- The IPv6 recheck answers, changes only the ring, keeps the ring's shape, and
 leaves the frames its own decisions keep, in their order. -/
@@ -160,26 +152,18 @@ theorem native_revalidate4_answers (mem : Mem) (laws : MemLaws mem) (host : Host
       after.icmp.start = host.icmp.start ∧
       Owes mem after.icmp (nativeRechecked mem host .V4 (core.cmp.impls.OrdU64.max now host.now) frames) := by
   refine native_revalidate_owed_checked mem laws host now .V4 _ ?_ frames owed countBound
-  intro other same ms bs slot message hms hbs room bytes arena active stored fits
-  obtain ⟨packet, _, decides⟩ := native_revalidated_owed_slot_read mem other .V4
-    (core.cmp.impls.OrdU64.max now host.now) ms bs hms hbs room bytes arena slot active message stored fits
-  obtain ⟨chosen, run⟩ : ∃ chosen, Host.revalidated_owed_hop mem other .V4 slot message.hop
-      (core.cmp.impls.OrdU64.max now host.now) = ok chosen := by
-    rw [decides]
-    cases message.hop with
-    | V6 octets => exact ⟨_, rfl⟩
-    | V4 octets =>
-      rw [same]
-      exact native_owed_hop4_answers mem _ addresses table addressRead addressFits tableRead packet _
-  refine ⟨chosen, run, ?_⟩
-  have decided := native_revalidated_owed_slot_decision mem host other same .V4
-    (core.cmp.impls.OrdU64.max now host.now) ms bs hms hbs room bytes arena slot active message stored fits
-  have observed : nativeObservedHop mem host .V4 (core.cmp.impls.OrdU64.max now host.now)
-      (frameAt message bs other.icmp.size.val slot.val) = chosen := by
-    unfold nativeObservedHop
-    rw [decided, run]
-    rfl
-  simp only [observed]
+  intro hop packet
+  have made : ∃ chosen, nativeOwedFrameDecision mem host .V4 (core.cmp.impls.OrdU64.max now host.now)
+      ⟨addrOf hop, wire packet.val, 0⟩ = some (ok chosen) := by
+    rw [nativeOwedFrameDecision_frame]
+    cases hop with
+    | V6 _ => exact ⟨_, rfl⟩
+    | V4 _ =>
+      obtain ⟨chosen, run⟩ :=
+          native_owed_hop4_answers mem host addresses table addressRead addressFits tableRead packet _
+      exact ⟨chosen, congrArg some run⟩
+  obtain ⟨chosen, decided⟩ := made
+  exact ⟨chosen, decided, by simp only [nativeObservedHop_eq decided]⟩
 
 #print axioms native_revalidate4_answers
 #print axioms native_revalidate6_answers

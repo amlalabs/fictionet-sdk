@@ -86,7 +86,7 @@ private theorem Quiet6.then_answered {s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (answered : Answered6 mem c₀ h now { s1 with host } { st with q } ev address router st0 s' st')
     (late : s'.host.now = now) (redirect : redirOf s1.host = redirOf s.host) (idle : (hostIds s.host).Idle (hostIds s1.host)) :
     Answered6 mem c₀ h now s st ev address router st0 s' st' := by
-  obtain ⟨before, run, between⟩ := quiet.first
+  obtain ⟨before, run, between, -⟩ := quiet.first
   obtain ⟨after, run', between', -⟩ := answered.first
   exact { answered with
     first := ⟨before ++ after, (run.after idle).append run', fun e member =>
@@ -151,7 +151,7 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
           (ev = .recv6 (wire p.val) group .none ∨
             ∃ err owe, Ipv6HasError (protocolConfig6 (st.hostConfig c₀)) (wire p.val) err ∧
               ev = .reject6 (callNow now).val (wire p.val) group err owe)) ∨
-        Unanswered6 mem c₀ h (callNow now) s st s'
+        ∃ st', Unanswered6 mem c₀ h (callNow now) s st s' st'
           (∃ err, Stops6 (hostConfigTaking (st.hostConfig c₀) taken) (wire p.val) err)) := by
   have again : callNow (callNow now) = callNow now := UScalar.eq_of_val_eq (by rw [callNow_val, callNow_val]; omega)
   have cast : ((if group then .Multicast else .Unicast : fictionet_interface_packets.LinkCast) != .Unicast) = group := by
@@ -208,13 +208,11 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
   rcases at1.makes_room again reached True (fun host => ok (fictionet_core.layer.Arrival.Done, { s1 with host })) (fun time host => do
       let host' ← v6.parameter mem host time (if group then .Multicast else .Unicast) p problem
       ok (fictionet_core.layer.Arrival.Done, { s1 with host := host' })) with
-    ⟨host, q, quiet, time, -, room, run⟩ | ⟨host, quiet, -, full, still, late, run⟩
+    ⟨host, q, quiet, time, -, room, run⟩ | ⟨host, q, quiet, -, full, still, late, run⟩
   case inr =>
-    exact ⟨_, run, .inr { left := quiet.left, redirect := quiet.redirect.trans redirect, idle := idle.trans quiet.idle, full
-                          clock := late.elim
-                            (fun same => clock.imp (fun stays => ⟨stays.1, same.trans stays.2⟩) same.trans) .inr
-                          waits := waits still
-                          asks := ⟨err, by rw [at_.host]; exact stops⟩ }⟩
+    exact ⟨_, run, .inr ⟨_, quiet.waits redirect idle
+      (late.elim (fun same => clock.imp (fun stays => ⟨stays.1, same.trans stays.2⟩) same.trans) .inr) full (waits still)
+      ⟨err, by rw [at_.host]; exact stops⟩⟩⟩
   have at2 := quiet.left
   have taken : ({ st with q } : IpEvolvedState).takenFor6 c₀ (callNow now) (wire p.val) =
       st.takenFor6 c₀ (callNow now) (wire p.val) :=
@@ -225,7 +223,7 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
       groups with ⟨host', owe, made⟩ | ⟨-, full⟩
   swap
   · have room := room trivial
-    have := at2.inv.owed.frames_len
+    have := at2.inv.messages
     have := at2.inv.ringFrozen
     dsimp only at *
     omega

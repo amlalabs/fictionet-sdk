@@ -2,6 +2,8 @@ import IpWork.FixedMessageWork
 import IpWork.RouteCalls
 import IpWork.QueueSlotLength
 import FictionetLayerIpCounted.v4_ICMP
+import IpWork.SendCalls
+import IpWork.TableViews
 
 /-! # Work of storage-backed fixed writes
 
@@ -38,8 +40,14 @@ theorem v4.send.work
     intro header hheader
     apply Bounded.bind_lift
     intro length hlength
-    split
-    · exact Bounded.pure_le _ _
+    refine Bounded.bind_sub (Host.payload_max4.work memoryMemoryInst host destination) (fun most _ _ => ?_)
+      (by cost_norm; omega)
+    apply Bounded.bind_lift
+    intro path _
+    dsimp only
+    apply Bounded.bind_lift
+    intro whole _
+    refine Bounded.bind_sub (K₁ := 0) (by bound_done) (fun piece _ _ => ?_) (Nat.zero_le _)
     · apply Bounded.bind_sub (Host.next_hop4_for.work memoryMemoryInst host source destination 0#u8)
       · intro hop _ _
         cases hop with
@@ -102,7 +110,6 @@ theorem v4.send.work
                         apply Bounded.bind_sub (fictionet_proto_ip.Counted.icmp.seal4.work sealView)
                         · intro sealed _ _
                           rcases sealed with ⟨_, sealedBytes⟩
-                          dsimp only
                           refine Bounded.bind_sub (id4.Identifications.take.bounded _ _ _ _ _)
                             (fun ⟨_, _⟩ _ _ => ?_) (by cost_norm; omega)
                           dsimp only
@@ -111,7 +118,7 @@ theorem v4.send.work
                             rcases written with ⟨okFlag, writtenBytes⟩
                             dsimp only
                             split
-                            · apply Bounded.bind_sub (icmp.Icmp.push.bounded _ _ _ _)
+                            · apply Bounded.bind_sub (icmp.Icmp.push_fragmented.bounded _ _ _ _ _ _)
                               · intro final _ _
                                 exact Bounded.pure_le _ _
                               · try cost_norm

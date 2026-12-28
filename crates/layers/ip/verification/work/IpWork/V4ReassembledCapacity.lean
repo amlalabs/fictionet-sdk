@@ -23,8 +23,7 @@ noncomputable def v4.reassembledBound (n count size len v r g : Nat) : Nat :=
     3 * (v * (40 + 4 * r + 2 * g + 2 * v) +
       (40 + 4 * r + 2 * g + 2 * v)) +
     2 * len * (3 + icmp.Icmp.place.cost + icmp.Icmp.on_path4.cost) +
-    len * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
-      icmp.Icmp.front.cost + icmp.Icmp.pop.cost)
+    len * icmp.Icmp.dropRound
 
 /-- Making room for an Echo Reply when the ring is full. -/
 theorem v4.echo_room_work
@@ -40,8 +39,7 @@ theorem v4.echo_room_work
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64) :
     Bounded (if self.icmp.len >= self.icmp.count then Host.settle_owed memoryMemoryInst self now else C.pure self)
-      (100 + self.icmp.len.val * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
-        icmp.Icmp.front.cost + icmp.Icmp.pop.cost)) := by
+      (100 + self.icmp.len.val * icmp.Icmp.dropRound) := by
   bound_done_split
 
 /-- It keeps the sizes the reply's work reads. -/
@@ -100,8 +98,7 @@ theorem v4.reassembled_capacity_work
   generalize (if ip.host.icmp.len >= ip.host.icmp.count then Host.settle_owed memoryMemoryInst ip.host now
     else C.pure ip.host) = room at hRoom hSizes ⊢
   unfold v4.reassembledBound
-  generalize ip.host.icmp.len.val * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
-    icmp.Icmp.front.cost + icmp.Icmp.pop.cost) = roomWork at hRoom ⊢
+  generalize ip.host.icmp.len.val * icmp.Icmp.dropRound = roomWork at hRoom ⊢
   bound_walk_split
   bound_prep
   all_goals

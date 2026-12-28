@@ -22,7 +22,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- A bare-IP interface with an MTU of 1500 is made. Any IPv4 packet that comes to it from some time on, and is
 not held, leaves a record of IP that reads the packet and in which every event is explained. -/

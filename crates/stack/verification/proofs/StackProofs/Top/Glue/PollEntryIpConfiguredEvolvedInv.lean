@@ -107,7 +107,7 @@ structure IpEvolvedInv
   reasm : ∃ cfg : HostConfig, ReasmInv (StackEffect.Tx.ipMem R MB) cfg s.reasm q.reasm
   owed : Owes (StackEffect.Tx.ipMem R MB) s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
-  icmpSizeMtu : c.mtu.val ≤ s.host.icmp.size.val
+  icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
   icmpSizeMax : s.host.icmp.size.val ≤ 65535
   owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)
   limit : LimitInv s.host.limit q.errors6
@@ -116,6 +116,7 @@ structure IpEvolvedInv
   nowBelowMax : s.host.now.val < U64.max
   paths : RoutedPaths c (redirOf s.host) s.host.redirect4_router q.paths
   ident4Key : s.host.ident4.key = EndpointsProofs.foldKey c.ipv4_id_key
+  counts6 : IpLayerId6.Counts6 s.host.ident6 q.sent6Frag
   heldNone : q.held = none
   routes4Len : s.host.routes4_len.val ≤ 8
   routes4Take : triedRoutes4 s = r4
@@ -143,6 +144,11 @@ structure IpEvolvedInv
 theorem IpEvolvedInv.mtuEq {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
     s.host.config.mtu = c.mtu := by rw [h.cfgEq]
+
+/-- A ring slot holds a frame of the link MTU. -/
+theorem IpEvolvedInv.icmpSizeMtu {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) : c.mtu.val ≤ s.host.icmp.size.val :=
+  IpLayerSend.mtu_le_place h.cfgOk.mtu_le h.dataRoom.1 h.icmpSizeData
 
 /-- The owed messages fit the MTU, and ask no type of service. -/
 theorem IpEvolvedInv.owedFits {c c₀ : Config} {e4 e6 r4 r6 g4 g6 s q}

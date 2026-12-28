@@ -25,7 +25,7 @@ theorem redirectHost_none (cfg : HostConfig) : redirectHost cfg {} = cfg := by
 theorem _root_.IpLayerTop.RedirectAnswer4.held {c₀ : Config} {st : IpEvolvedState} {now : Nat} {p : List UInt8}
     {link : StackBoundary.LinkCast} {act : Icmp4Action} {sg : Option U32} {paths' : HostPaths}
     (answer : RedirectAnswer4 c₀ st now p link act sg {} paths') :
-    Answer4 (hostConfigWithStatic (st.hostConfig c₀) sg none) ipChoices now st.q.paths p link act [] paths' := by
+    Answer4 (hostConfigWithStatic (st.hostConfig c₀) sg none) ipChoices now st.q.paths st.q.pmtu4 (emtu4Of (hostConfigWithStatic (st.hostConfig c₀) sg none) st.q.reassembly_data4 - 20) p link act [] paths' := by
   have same := answer.2
   rw [redirectHost_none] at same; exact same
 

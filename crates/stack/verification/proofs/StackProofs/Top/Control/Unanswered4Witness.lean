@@ -142,7 +142,7 @@ private theorem redirected_step : IpNativeRoutedStep settings (hostWith start.q)
       unfold redirectHost
       simp only [hostConfigTaking_none]
       rfl
-    show Answer4 (redirectHost (hostConfigWithStatic cfg none none) {}) _ _ _ _ _ _ _ _
+    show Answer4 (redirectHost (hostConfigWithStatic cfg none none) {}) _ _ _ _ _ _ _ _ _ _
     rw [same]
     exact ⟨fun yes => absurd yes no, fun _ => ⟨rfl, rfl, rfl⟩⟩
 

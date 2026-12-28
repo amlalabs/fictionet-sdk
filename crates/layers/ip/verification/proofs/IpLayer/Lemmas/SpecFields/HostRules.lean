@@ -40,6 +40,19 @@ theorem WellFormed4Fields.spec {p : List UInt8}
       x_checksum_ok⟩ := hview
   exact ⟨x_len_ge_20, x_version_4, x_ihl_ge_5, x_header_le_total, x_total_le_len, x_checksum_ok⟩
 
+/-- A datagram with no options has none that is wrong. -/
+theorem clean4_of_first {b : List UInt8} (first : byteAt b 0 = 69) : Clean4 b := by
+  have none_ : (header4 b).drop 20 = [] := by
+    apply List.drop_eq_nil_of_le
+    unfold header4 v4Ihl
+    rw [first]
+    simp
+  unfold Clean4 optionsFault4 routeOpen4
+  rw [none_]
+  constructor
+  · simp [optionFault, FictionetSpec.Ip.frameIpv4Options, FictionetSpec.Ip.interpretAll]
+  · simp [FictionetSpec.Ip.frameIpv4Options, FictionetSpec.Ip.interpretAll]
+
 /-- The facts of `Addressed6 cfg p` (RFC 8200 4, RFC 4291 2.5.3, 2.7), by name. -/
 structure Addressed6Fields (cfg : HostConfig) (p : List UInt8) : Prop where
   dst_not_loopback : loopback6 (destination6 p) = false

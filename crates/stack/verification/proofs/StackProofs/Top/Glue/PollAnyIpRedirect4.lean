@@ -58,7 +58,9 @@ def RoutedRedirectTaken (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     h'.limit.last = s.host.limit.last ∧ h'.ident4 = s.host.ident4 ∧
     Answer4 (redirectHost (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
         (selectRoute4 r4 (wireDestination4 ((payload4 w).drop 8)) s.host.now) none)
-      ((ipAdmissionView s.host).redirectTaking arrived asked w)) ipChoices t q.paths w link act [] paths ∧
+      ((ipAdmissionView s.host).redirectTaking arrived asked w)) ipChoices t q.paths q.pmtu4 (emtu4Of (redirectHost (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
+        (selectRoute4 r4 (wireDestination4 ((payload4 w).drop 8)) s.host.now) none)
+      ((ipAdmissionView s.host).redirectTaking arrived asked w)) q.reassembly_data4 - 20) w link act [] paths ∧
     IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with paths := paths, owed := owed } ∧
     ReroutedTaking (hostOf c e4 e6 g4 g6) r4 (ipAdmissionView s.host) s.host.now paths q.owed owed ∧
     (r4 = [] ∨ NoStaleRoute4 (redirOf h') paths) ∧
@@ -203,10 +205,11 @@ theorem native_v4_redirect_taking
         · exact holder some_
   -- Nothing happens.
   have hkept (act : Icmp4Action) (run : v4.handle_redirect mem s.host sender msg = ok s.host)
-      (answer : Answer4 wide ipChoices t q.paths w link act [] q.paths) :
+      (answer : Answer4 wide ipChoices t q.paths q.pmtu4 (emtu4Of wide q.reassembly_data4 - 20) w link act [] q.paths) :
       RoutedRedirectTaken c e4 e6 r4 r6 g4 g6 s q t w link sender msg arrived asked :=
     ⟨s.host, act, q.paths, q.owed, run, rfl, rfl, rfl, answer, hinv, reroutedTaking_refl _ _ _ _ _ _, hns, fun _ there _ => there⟩
-  have hdiscard : (∃ e, Icmp4HasError d_m.payload e) → Answer4 wide ipChoices t q.paths w link .discard [] q.paths :=
+  have hdiscard : (∃ e, Icmp4HasError d_m.payload e) →
+      Answer4 wide ipChoices t q.paths q.pmtu4 (emtu4Of wide q.reassembly_data4 - 20) w link .discard [] q.paths :=
     fun ⟨e, he⟩ => ⟨fun _ => ⟨d_m, hdm, fun no => (no e he).elim, fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
   -- An answer to a Redirect without an error of its own: none, for a quote that cannot be read,
   -- or the update of the routes.
@@ -218,11 +221,10 @@ theorem native_v4_redirect_taking
           RedirectKept4 wide ipChoices q.paths (source4 w)
             ⟨false, source4 ((payload4 w).drop 8), natBytes 4 (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))).toNat,
               v4Tos ((payload4 w).drop 8)⟩ (natBytes 4 gw.bv.toNat) paths)
-      (clean : ∀ e, ¬ Icmp4HasError d_m.payload e) : Answer4 wide ipChoices t q.paths w link act [] paths := by
-    refine ⟨fun _ => ⟨d_m, hdm, fun _ => Answer4ResponseFields.spec (now := t) {
-      x := _, dest_spec := spec_c, meaning := meaning, spec_dest := specOk, frag_reply := false
-      received_at := none, transmitted_at := none, received_clock := 0, transmitted_clock := 0
-      allowed := ⟨ownOk, hdst_c, meaning, ?_⟩, outcome := ?_ }, fun ⟨e, he⟩ => (clean e he).elim⟩,
+      (clean : ∀ e, ¬ Icmp4HasError d_m.payload e) :
+          Answer4 wide ipChoices t q.paths q.pmtu4 (emtu4Of wide q.reassembly_data4 - 20) w link act [] paths := by
+    refine ⟨fun _ => ⟨d_m, hdm, fun _ => ⟨_, spec_c, meaning, specOk, none, none, 0, 0,
+      ⟨ownOk, hdst_c, meaning, ?_⟩, ?_⟩, fun ⟨e, he⟩ => (clean e he).elim⟩,
       fun no => (no hia_ok).elim⟩
     · rcases why with ⟨rfl, _, quote⟩ | ⟨rfl, small, quote, _⟩
       · exact .inr (.inr ⟨quote.imp id fun h => by simpa using h, rfl⟩)
@@ -416,7 +418,7 @@ theorem native_v4_redirect_taking
   rw [← hsrc_nb] at acceptable
   have update (paths : HostPaths) (received : RedirectKept4 wide ipChoices q.paths (source4 w)
       ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val) paths) :
-      Answer4 wide ipChoices t q.paths w link
+      Answer4 wide ipChoices t q.paths q.pmtu4 (emtu4Of wide q.reassembly_data4 - 20) w link
         (.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv (code.bv.toNat = 1 ∨ code.bv.toNat = 3)) []
         paths :=
     hanswer _ paths code gw hmean5 (.inr ⟨rfl, hcode_le3, hqp_some, by rw [keyIs, UScalar.bv_toNat]; exact received⟩) hno_err
@@ -612,7 +614,7 @@ theorem native_v4_redirect_taking
       last4Redir := fun _ => rfl, redirGateway := fun _ => held
       routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩, owed := hr2.owes, paths := hp'
       icmpCountHalf := by show i22.count.val + i22.count.val ≤ _; rw [hr2.count_eq, hc21]; exact hinv.icmpCountHalf
-      icmpSizeMtu := by show c.mtu.val ≤ i22.size.val; rw [hr2.size_eq, hsz21]; exact hinv.icmpSizeMtu
+      icmpSizeData := by show i22.size.val = _; rw [hr2.size_eq, hsz21]; exact hinv.icmpSizeData
       icmpSizeMax := by show i22.size.val ≤ 65535; rw [hr2.size_eq, hsz21]; exact hinv.icmpSizeMax
       owedWire := fun f' hf' => by obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'; exact ⟨by rw [rerouteFrame_bytes]; exact (hwire21 f hf).1,
         by rw [rerouteFrame_tos]; exact (hwire21 f hf).2.1, by rw [rerouteFrame_bytes]; exact (hwire21 f hf).2.2⟩

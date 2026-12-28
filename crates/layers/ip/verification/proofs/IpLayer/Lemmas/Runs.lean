@@ -263,7 +263,7 @@ theorem step_dropReasm4_held {q q' : Whole.State} {k : Key}
     (hq : q.held = none) (hs : Whole.Step cfg ch q (.dropReasm4 k) q') :
     Whole.Step cfg ch { q with held := some k } (.dropReasm4 k) q' := by
   cases q; dsimp only at hq; subst hq
-  simp only [Whole.Step] at hs ⊢
+  simp only [Whole.State.messages, Whole.Step] at hs ⊢
   simpa using hs
 
 theorem step_completeReasm6_held {q q' : Whole.State} {k : Key} {full group out}
@@ -278,7 +278,7 @@ theorem step_completeReasmIcmp6_held {q q' : Whole.State} {k : Key} {now full gr
     Whole.Step cfg ch { q with held := some k } (.completeReasmIcmp6 now k full group out act owe) q' := by
   cases q; dsimp only at hq; subst hq
   simp only [Whole.Step] at hs ⊢
-  simpa [Whole.State.cfg6, HostConfig.withLinkMtu6] using hs
+  simpa [Whole.State.cfg6, Whole.room6, HostConfig.withLinkMtu6] using hs
 
 theorem step_completeReasmReject6_held {q q' : Whole.State} {k : Key} {now full group e owe}
     (hq : q.held = none) (hs : Whole.Step cfg ch q (.completeReasmReject6 now k full group e owe) q') :
@@ -291,7 +291,7 @@ theorem step_dropReasm6_held {q q' : Whole.State} {k : Key}
     (hq : q.held = none) (hs : Whole.Step cfg ch q (.dropReasm6 k) q') :
     Whole.Step cfg ch { q with held := some k } (.dropReasm6 k) q' := by
   cases q; dsimp only at hq; subst hq
-  simp only [Whole.Step] at hs ⊢
+  simp only [Whole.State.messages, Whole.Step] at hs ⊢
   simpa using hs
 
 theorem touches_cases (e : Whole.Ev) (ht : TouchesReasm e) :

@@ -29,7 +29,8 @@ def refusalCode : HandBack → Nat
 /-- The error about a refused plain packet is one frame, from the address the packet went to. -/
 theorem refusal_owed {st : HostPaths} {why : HandBack} {owe : List StackBoundary.Frame}
     (plain : PlainPacket held most p) (answer : HandBack4 cfg st (ipWire p) link why owe)
-    (room : ∀ key, key.ipv6 = false → 68 ≤ min cfg.mtu4 (st.sendLimit cfg key)) (heads : ∀ f ∈ owe, OwedHead f)
+    (room : ∀ key, key.ipv6 = false → 68 ≤ min cfg.mtu4 (st.sendLimit cfg key)) (one : owe.length ≤ 1)
+    (heads : ∀ f ∈ owe, OwedHead f)
     (from_ : ∀ f ∈ owe, source4 f.bytes = destination4 (ipWire p) ∧ f.bytes.length ≤ 576) :
     owe = [] ∨ ∃ f, owe = [f] ∧ ∀ b, f.bytes = ipWire b → Unreachable4 (refusalCode why) p b := by
   rcases answer with none_ | ⟨full, out, x, cut, carried, error⟩
@@ -41,7 +42,7 @@ theorem refusal_owed {st : HostPaths} {why : HandBack} {owe : List StackBoundary
     have := room (key4Datagram full) rfl
     have := shorter.1
     omega
-  obtain ⟨-, -, -, -, -, may, -, -, protocol, dst, message, cause, quoted⟩ := error
+  obtain ⟨-, -, -, -, -, may, uncut, -, protocol, dst, message, cause, quoted⟩ := error
   dsimp only at dst cause quoted
   have code : ∃ code : BitVec 8, code.toNat = refusalCode why ∧ ∃ q, x = .destinationUnreachable code none q := by
     cases why with
@@ -52,7 +53,8 @@ theorem refusal_owed {st : HostPaths} {why : HandBack} {owe : List StackBoundary
   have quoteIs : q = ipWire (p.take q.length) := by rw [ipWire_take]; exact List.prefix_iff_eq_take.mp part
   rw [quoteIs] at message
   rw [header, ipWire_length] at least
-  obtain ⟨f, d, rfl, encodes, whole, ihl, tos, same, ttl', protocol', src', dst', -⟩ := one_frame carried protocol heads
+  obtain ⟨f, d, rfl, encodes, whole, ihl, tos, same, ttl', protocol', src', dst', -⟩ :=
+      one_frame carried one uncut protocol heads
   rw [← same] at message
   refine .inr ⟨f, rfl, fun b bytes => ?_⟩
   obtain ⟨source, short⟩ := from_ f (List.mem_singleton_self f)

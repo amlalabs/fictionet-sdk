@@ -4,7 +4,7 @@ import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Effect.Stack.SyncLinkDue
 import FictionetStack.Groups.tx_Stack_emit_ip
 import FictionetStack.Groups.tx_Stack_emit_link
-import CoreProofs.Lemmas.CountedLength
+import IpLayer.Top.EmitLength
 import LayerJoin.ChainIngress
 
 /-! # The octets native `emit_link` and `emit_ip` write -/
@@ -18,37 +18,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
-
-/-- `Ip.emit` preserves slice length unconditionally. -/
-theorem ip_emit_length {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {ip ip' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {now : U64} {out out' : Slice U8}
-    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-      mem ip now out = ok (ip', out')) :
-    out'.length = out.length := by
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at h
-  obtain ⟨⟨_, host⟩, _, h⟩ := Library.bind_ok_inv h
-  iterate 2 obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, _⟩, hPop, h⟩ := Library.bind_ok_inv h
-  cases (Library.ok_pair_inj h).2
-  unfold fictionet_layer_ip.icmp.Icmp.pop_into at hPop
-  by_cases hZero : host.icmp.len = 0#usize
-  · simp only [hZero, ↓reduceIte] at hPop
-    exact congrArg Slice.length (Library.ok_pair_inj hPop).2.symm
-  · simp only [hZero, ↓reduceIte] at hPop
-    obtain ⟨_, _, hPop⟩ := Library.bind_ok_inv hPop
-    obtain ⟨m, _, hPop⟩ := Library.bind_ok_inv hPop
-    obtain ⟨_, _, hPop⟩ := Library.bind_ok_inv hPop
-    obtain ⟨_, hCopy, hPop⟩ := Library.bind_ok_inv hPop
-    obtain ⟨_, _, hPop⟩ := Library.bind_ok_inv hPop
-    cases (Library.ok_pair_inj hPop).2
-    by_cases hEq : out.len = m.len
-    · simp only [hEq, ↓reduceIte] at hCopy
-      iterate 3 obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-      exact (Counted.len_copy_from_slice hCopy).1
-    · simp only [hEq, ↓reduceIte] at hCopy
-      exact congrArg Slice.length (Library.ok_inj hCopy).symm
 
 /-- Opening `start..stop` of a buffer and writing as many octets back. -/
 private theorem open_range (out : Slice U8) {start stop : Usize}
@@ -134,7 +103,7 @@ theorem emit_ip_written {s out : Stack R MB} {plan : tx.IpOnlyPlan} {buf bytes :
   obtain ⟨⟨ip, packet⟩, emitted, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   have packetLen : packet.length = plan.total.val - plan.link_len.val := by
-    rw [ip_emit_length emitted, Slice.length, bodyVal, List.length_drop, List.length_take]
+    rw [IpLayerTop.emit_length emitted, Slice.length, bodyVal, List.length_drop, List.length_take]
     omega
   have wrote₁ := back₁ packet packetLen
   have len₁ : (put₁ packet).length = buf.length := by

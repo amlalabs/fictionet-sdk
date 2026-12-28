@@ -1,26 +1,24 @@
 import FictionetStack
 import IpLayer.Effect.ArenasFit
-import IpLayer.Top.DataIn
 import IpLayer.Effect.HostNew
 import IpLayer.Effect.New
 import IpLayer.Lemmas.LimitsValid
-import IpLayer.Lemmas.Reassemble.AllMarkedLoop
 import IpLayer.Lemmas.Host.IsDirect4Loop
+import IpLayer.Top.ArenaParts
 import IpLayer.Top.Layout
 import IpLayer.Top.New
 import StackProofs.Lemmas.EffectSupport
 import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Effect.Stack.New
+import StackProofs.Lemmas.ArenaData
 
 /-! # `ip_layer` on a configuration its limits suit
 
 `ip_layer R MB mtu` computes its limits from the two arena sizes of the
-stack's configuration (`MB / QUEUE` octets for each ICMP message, `data_in R
-SLOTS` data octets for each reassembly slot) and calls `Ip::new`, which checks
+stack's configuration (`arena_data R MB` data octets for each datagram) and calls `Ip::new`, which checks
 the settings with `config_valid` and the limits with `limits_valid`. When `mtu`
 is at least 68 and `limits_valid` accepts them at `mtu`, the
-arenas fit the layout they ask for (`data_in` is the inverse of `slot_bytes`,
-and `QUEUE` messages of `MB / QUEUE` octets fit in `MB`), so `Ip::new` makes
+arenas fit the layout they ask for (`arenaData_fits`), so `Ip::new` makes
 the layer, and the host's payload limits are `payload_limits mtu`
 (`ip_layer_some_of_limits_valid`). When `limits_valid` refuses them, `ip_layer` answers
 `none` (`ip_layer_none_of_limits_invalid`). -/
@@ -111,21 +109,6 @@ theorem payload_limits_bounds (mtu : Usize) (hmax : mtu.val ≤ 65535) :
   · rw [UScalar.cast_val_eq, hsub6]
     exact Nat.mod_eq_of_lt (by omega)
 
-/-- What `data_in R SLOTS` answers: a multiple of eight, at most `DATA_MAX`,
-and, when not zero, `SLOTS` slots of that many data octets fit in `R`
-octets. -/
-theorem data_in_slots_val (R data : Usize)
-    (h : fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data) :
-    data.val % 8 = 0 ∧ data.val ≤ 65472 ∧
-      (data.val ≠ 0 → 4 * IpLayerReassemble.slotBytesNat data.val ≤ R.val) := by
-  obtain ⟨room, run, value⟩ := IpEffect.data_in_val R
-  obtain rfl := Result.ok_injective (h.symm.trans run)
-  rw [value]
-  refine ⟨IpEffect.dataIn_whole _, IpEffect.dataIn_le _, fun some => ?_⟩
-  unfold IpEffect.dataIn at some
-  unfold IpLayerReassemble.slotBytesNat IpLayerReassemble.ceilDiv8 IpEffect.dataIn
-  omega
-
 private theorem len_repeat {α : Type} (n : Usize) (x : α) :
     Slice.len (Std.Array.repeat n x).to_slice = n := by
   apply UScalar.eq_of_val_eq
@@ -154,15 +137,14 @@ private theorem configValid_eq (mtu : Usize) (ipv4Key : Std.Array U8 32#usize) :
 
 /-- `ip_layer R MB mtu` answers `none` when `limits_valid` refuses the limits
 it computes from the configuration's arenas at `mtu`. -/
-theorem ip_layer_none_of_limits_invalid (R MB mtu message data : Usize)
+theorem ip_layer_none_of_limits_invalid (R MB mtu data : Usize)
     (limits : fictionet_layer_ip.memory.Limits)
-    (hmessage : MB / fictionet_layer_ip.icmp.QUEUE = ok message)
-    (hdata : fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data)
-    (hlimits : fictionet_layer_ip.memory.Limits.new message data = ok limits)
+    (hdata : arena_data R MB = ok data)
+    (hlimits : fictionet_layer_ip.memory.Limits.new data = ok limits)
     (hinvalid : fictionet_layer_ip.memory.limits_valid limits mtu = ok false)
     (ipv4Key : Std.Array U8 32#usize) : ip_layer R MB mtu ipv4Key = ok none := by
   unfold ip_layer
-  rw [hmessage, Std.bind_ok, hdata, Std.bind_ok, hlimits, Std.bind_ok]
+  rw [hdata, Std.bind_ok, hlimits, Std.bind_ok]
   unfold fictionet_layer_ip.Config.new
   simp only [Std.bind_ok]
   unfold fictionet_layer_ip.Ip.new
@@ -170,24 +152,22 @@ theorem ip_layer_none_of_limits_invalid (R MB mtu message data : Usize)
   simp [hinvalid]
 
 /-- `ip_layer R MB mtu` answers `none` below 68 octets, the least MTU of a link (RFC 791 3.2). -/
-theorem ip_layer_none_below (R MB mtu message data : Usize) (limits : fictionet_layer_ip.memory.Limits)
-    (hmessage : MB / fictionet_layer_ip.icmp.QUEUE = ok message)
-    (hdata : fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data)
-    (hlimits : fictionet_layer_ip.memory.Limits.new message data = ok limits) (low : mtu.val < 68)
+theorem ip_layer_none_below (R MB mtu data : Usize) (limits : fictionet_layer_ip.memory.Limits)
+    (hdata : arena_data R MB = ok data)
+    (hlimits : fictionet_layer_ip.memory.Limits.new data = ok limits) (low : mtu.val < 68)
     (ipv4Key : Std.Array U8 32#usize) : ip_layer R MB mtu ipv4Key = ok none := by
   obtain ⟨config, configured, given⟩ := IpLayerTop.config_new_mtu mtu
   unfold ip_layer
-  rw [hmessage, Std.bind_ok, hdata, Std.bind_ok, hlimits, Std.bind_ok, configured, Std.bind_ok]
+  rw [hdata, Std.bind_ok, hlimits, Std.bind_ok, configured, Std.bind_ok]
   exact IpLayerTop.new_none_below _ (by show config.mtu.val < 68; rw [given]; exact low) _ _
 
 /-- `ip_layer R MB mtu` makes the layer when `mtu` is at least 68 and
 `limits_valid` accepts the limits it computes from the configuration's arenas
 at `mtu`; the host's payload limits are `payload_limits mtu`. -/
-theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
+theorem ip_layer_some_of_limits_valid (R MB mtu data : Usize)
     (limits : fictionet_layer_ip.memory.Limits)
-    (hmessage : MB / fictionet_layer_ip.icmp.QUEUE = ok message)
-    (hdata : fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data)
-    (hlimits : fictionet_layer_ip.memory.Limits.new message data = ok limits)
+    (hdata : arena_data R MB = ok data)
+    (hlimits : fictionet_layer_ip.memory.Limits.new data = ok limits)
     (hvalid : fictionet_layer_ip.memory.limits_valid limits mtu = ok true)
     (hmtu : 68 ≤ mtu.val) (ipv4Key : Std.Array U8 32#usize) :
     ∃ (ip : StackEffect.StackIp R MB) (p : U32 × U32),
@@ -198,21 +178,15 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
   have hlimits' := hlimits
   unfold fictionet_layer_ip.memory.Limits.new at hlimits'
   have hlimEq := (Result.ok_injective hlimits').symm
-  obtain ⟨d8, dle, dfit⟩ := data_in_slots_val R data hdata
-  -- the values the limits and the layout hold
-  have hQ : fictionet_layer_ip.icmp.QUEUE = 4#usize := by
-    unfold fictionet_layer_ip.icmp.QUEUE fictionet_layer_ip.reasm.SLOTS; rfl
-  have hmsgv : message.val = MB.val / 4 := by
-    rw [hQ] at hmessage
-    obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.div_spec (x := MB) (y := 4#usize) (by decide))
-    rw [hq, Result.ok.injEq] at hmessage
-    subst hmessage
-    exact hqv
+  obtain ⟨_, dataRun, dataVal⟩ := arena_data_val R MB
+  obtain rfl := Result.ok_injective (hdata.symm.trans dataRun)
+  have d8 := arenaData_whole R MB
+  have dle := arenaData_le R MB
+  rw [← dataVal] at d8 dle
   have hlimDm : limits.data_max = data := by rw [hlimEq]
   have hlimSl : limits.slots = 4#usize := by
     rw [hlimEq]; unfold fictionet_layer_ip.reasm.SLOTS; rfl
-  have hlimMs : limits.messages = 4#usize := by rw [hlimEq]; exact hQ
-  have hlimMb : limits.message_bytes = message := by rw [hlimEq]
+  have hlimMs : limits.messages = 4#usize := by rw [hlimEq]; exact IpLayerTop.icmp_queue_eq
   have hdmv : need.data_max.val = data.val := by
     rw [laid.data_max, hlimDm]; omega
   have hhdr : fictionet_layer_ip.v4.HEADER = 20#usize := by
@@ -222,23 +196,19 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
     rw [hhdr] at this; exact this
   have hdata_pos : data.val ≠ 0 := by
     have := lok.dataFits; omega
-  have hfitR := dfit hdata_pos
+  obtain ⟨hfitR, hfitMB⟩ := arenaData_fits (dataVal ▸ hdata_pos)
+  rw [← dataVal] at hfitR hfitMB
   have hrbv : need.reassembly_bytes.val = 4 * IpLayerReassemble.slotBytesNat data.val := by
     rw [laid.reassembly_bytes, hlimSl, hdmv]
     exact Nat.min_eq_left (hfitR.trans (by scalar_tac))
-  have hmbv : need.messages_bytes.val = 4 * message.val := by
-    rw [laid.messages_bytes, hlimMs, hlimMb]
-    exact Nat.min_eq_left (by scalar_tac)
+  have hmbv : need.messages_bytes.val = 4 * (data.val + 40) := by
+    rw [laid.messages_bytes, hlimMs, laid.message_bytes, hdmv]
+    exact Nat.min_eq_left (hfitMB.trans (by scalar_tac))
   have hmtu_hi : mtu.val ≤ 65535 := by
     have := lok.mtuHi
     have hL : fictionet_layer_ip.LENGTH_MAX = 65535#usize := by
       unfold fictionet_layer_ip.LENGTH_MAX; rfl
     rw [hL] at this; scalar_tac
-  have hmb_hi : message.val ≤ 65535 := by
-    have := lok.msgBytesHi
-    have hL : fictionet_layer_ip.LENGTH_MAX = 65535#usize := by
-      unfold fictionet_layer_ip.LENGTH_MAX; rfl
-    rw [hL, hlimMb] at this; scalar_tac
   obtain ⟨p4, p6, hp, _, _⟩ := payload_limits_bounds mtu hmtu_hi
   -- the arenas fit the layout
   let mem := StackEffect.stackMem R MB
@@ -405,7 +375,7 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
       failed_v6 := 0#u128 }
   refine ⟨ip0, (p4, p6), ?_, hp, rfl⟩
   unfold ip_layer
-  rw [hmessage, Std.bind_ok, hdata, Std.bind_ok, hlimits, Std.bind_ok]
+  rw [hdata, Std.bind_ok, hlimits, Std.bind_ok]
   unfold fictionet_layer_ip.Config.new
   simp only [Std.bind_ok]
   change fictionet_layer_ip.Ip.new mem cfg limits arenas = ok (some ip0)

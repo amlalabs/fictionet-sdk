@@ -79,6 +79,22 @@ theorem NoneDue.freed (none_ : NoneDue mem r clock n)
 
 variable {cfg : HostConfig} {entries : List (Host.Key × Host.Reassembly)}
 
+/-- Every reassembly of the table is due no earlier than `r.earliest`, which is a time. -/
+theorem ReasmInv.earliest_le (table : ReasmInv mem cfg r entries) :
+    ∀ e ∈ entries, r.earliest.val ≤ e.2.deadline ∧ r.earliest.val < U64.max := by
+  intro e member
+  obtain ⟨slots, octets, slices⟩ := table.wf.memSlices
+  obtain ⟨earliest, _, find⟩ := table.matchSlices slots octets slices.slots_ref slices.memory_ref
+  obtain ⟨i, slot⟩ := find e.1 e.2 member
+  have least := minWake_le_mem _ _
+    (List.mem_take_iff_getElem.mpr ⟨i, lt_min slot.lt_count slot.lt_len, rfl⟩) slot.active
+  have deadline := slot.slot_matches.deadlineEq
+  have most : (slots.val[i]'slot.lt_len).deadline.val ≤ U64.max := by scalar_tac
+  have : 2 ≤ U64.max := by simp [U64.max, U64.numBits]
+  rw [earliest]
+  unfold slotWake at least
+  split at least <;> omega
+
 theorem entries_not_due (table : ReasmInv mem cfg r entries) (none_ : NoneDue mem r clock r.count.val) :
     ∀ e ∈ entries, clock < e.2.deadline := by
   intro e member

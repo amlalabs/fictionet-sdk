@@ -10,7 +10,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- The ACK planner, timer, and native checksum facts at the established
 server before the client's first close frame arrives. -/

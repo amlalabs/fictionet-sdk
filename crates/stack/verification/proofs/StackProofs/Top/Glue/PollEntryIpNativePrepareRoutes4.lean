@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryIpNativePrepareOwed
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Top.Error4.Key
@@ -48,19 +48,8 @@ theorem IpNativeStaticRoutes4Clean.of_empty
   noStaleDefault h := absurd rfl h
   noBroadcastTie _ hr := by cases hr
 
-theorem IpNativeStaticRoutes4Clean.of_same_redir_routes
-    {e4 : List Cidr4} {r4 : List routes.Route4}
-    {s s' : StackDriven.IpState R MB} {paths paths' : HostPaths}
-    (h : IpNativeStaticRoutes4Clean e4 r4 s paths)
-    (hRedir : redirOf s'.host = redirOf s.host) (hRoutes : paths'.routes = paths.routes) :
-    IpNativeStaticRoutes4Clean e4 r4 s' paths' where
-  noStaleDefault hr4 e he hv4 := by
-    rw [hRedir]; exact h.noStaleDefault hr4 e (hRoutes ▸ he) hv4
-  noBroadcastTie := h.noBroadcastTie
-
 end NativePrepareRoutes4
 
 #print axioms IpNativeStaticRoutes4Clean.of_empty
-#print axioms IpNativeStaticRoutes4Clean.of_same_redir_routes
 #print axioms key4_of_carries4
 end StackGlue.Poll

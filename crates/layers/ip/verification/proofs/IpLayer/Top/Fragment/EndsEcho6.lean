@@ -26,10 +26,11 @@ private theorem RoutedAt.echo_room (at_ : RoutedAt mem c₀ h s st) (again : cal
     ∃ host q, Quiet6 mem c₀ h now s st host q ∧ host.now = now ∧ q.aged = st.q.aged ∧
       (if s.host.icmp.len >= s.host.icmp.count then Host.settle_owed mem s.host now else ok s.host) = ok host := by
   split
-  · obtain ⟨host, left, before, run, drops, between, -, settled, redirect, idle, -, -, -, late⟩ :=
+  · obtain ⟨host, left, before, run, drops, between, -, settled, redirect, idle, -, -, -, late, -⟩ :=
       at_.settles now now.val
-    exact ⟨host, _, ⟨settled, ⟨before, drops, between⟩, redirect, idle, rfl, rfl, rfl⟩,
-      late.elim (·.trans clock) fun late => UScalar.eq_of_val_eq (by rw [late, again, clock, max_self]), rfl, run⟩
+    have late : host.now = now :=
+      late.elim (·.2.trans clock) fun late => UScalar.eq_of_val_eq (by rw [late, again, clock, max_self])
+    exact ⟨host, _, ⟨settled, ⟨before, drops, between, .inr late⟩, redirect, idle, rfl, rfl, rfl⟩, late, rfl, run⟩
   · exact ⟨s.host, st.q, .start at_, clock, rfl, rfl⟩
 
 open scoped Classical in
@@ -40,7 +41,7 @@ private theorem HeldAt.unanswered (held : HeldAt k entry stx sty) (at_ : RoutedA
     (accepted : Accepted6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) p 58 position)
     (kept : ¬ Dropped6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) sty.q.loopback p) {act : Icmp6Action}
     (answer : Answer6 (sty.q.cfg6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p))) ipChoices now.val sty.q.paths
-      sty.q.sent6 sty.q.sent6Frag p position act [] sty.q.sent6Frag sty.q.paths true sty.q.pmtu6Slots)
+      sty.q.sent6 sty.q.sent6Frag (room6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) sty.q) p position act [] sty.q.sent6Frag sty.q.paths true sty.q.pmtu6Slots)
     (up : ∀ protocol y, act = .toUpperLayer protocol y →
       RecvIcmp6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) p .none true)
     (other : ¬ EchoRequest6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) p) :
@@ -127,17 +128,19 @@ theorem HeldAt.message (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ 
   have aged' := aged'.trans aged
   have at2 := quieted.left
   rw [room, bind_ok] at run
-  obtain ⟨host', act, owe, told⟩ := v6_echo_told at2.inv (aged'.trans (congrArg _ time.symm)) message.toPlaced6
-    accepted.2.1 clean means true
+  obtain ⟨host', act, owe, fragmented, told⟩ := v6_echo_told at2.inv (aged'.trans (congrArg _ time.symm))
+    at_.takenFor6_held message.toPlaced6 accepted.2.1 clean means true
   have left := told.left at2
   have redirect := hostSameCore_redirOf told.core
   have time' : host'.now = now := told.core.now_eq.trans time
   have ids : hostIds host' = hostIds host := hostIds_same told.core.ident4 told.core.now_eq
   refine ⟨host', run.trans told.run, ?_⟩
-  by_cases fits_ : q.owed.length < q.ring
+  by_cases fits_ : q.messages < q.ring
   swap
   · obtain ⟨rfl, -⟩ := told.full at2.inv fits_
-    refine held.dropped at_ ⟨by simpa using left, by rw [ids]; exact quieted.first, redirect.trans quieted.redirect,
+    cases told.silence rfl
+    refine held.dropped at_ ⟨by simpa using left,
+      by rw [ids]; exact quieted.first.imp fun _ run => ⟨run.1, run.2.1, .inr time'⟩, redirect.trans quieted.redirect,
       by rw [ids]; exact quieted.idle, quieted.same⟩ time'
       aged' to_
       key (.inr ⟨_, _, done, accepted.2.1, by omega,
@@ -146,21 +149,20 @@ theorem HeldAt.message (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ 
     (router := selectRoute6 h.routes6 header.source now) (fun gw picked => ⟨header.source.bv, ?_⟩) (by not_sets_host)
     id rfl rfl rfl (fun qx with_ => takenStep_of_plain rfl
       ⟨entry, n, z, body, code, with_.mem, key, live, fits, finished, bytes, ecn, same, link, ?_, offset.val, q.paths,
-        q.sent6Frag, (accepted6_hostConfigWithStatic_iff _ none _ _ _ _).mpr accepted, ?_, ?_⟩)
+        fragmented, (accepted6_hostConfigWithStatic_iff _ none _ _ _ _).mpr accepted, ?_, ?_⟩)
     (fun qx with_ host_ => ?_) (fun more owed => ?_) left redirect time' ids rfl rfl
   · have := selectRoute6_longest h.routes6 header.source now
     rwa [picked] at this
   · cases act <;> first | rfl | exact absurd rfl (told.alone _ _)
-  · have answer := told.answer now.val fits_
+  · have answer := told.answer fits_
     dsimp only at answer
     rw [time] at answer
     rw [with_.state_eq]
     exact answer
-  · have after := congrArg (fun q : Whole.State => { q with owed := q.owed ++ owe }) with_.released.symm
+  · have after := congrArg (fun q : Whole.State => { q with owed := q.owed ++ owe, sent6Frag := fragmented }) with_.released.symm
     rw [with_.state_eq] at after ⊢
     exact after
-  · have silent := told.silent ⟨accepted.2.2, at2.entries6, fun d named =>
-      ⟨takenFor6_destination to_ d named, takenFor6_unicast d named⟩⟩
+  · have silent := told.silent ⟨accepted.2.2, at2.entries6⟩
     dsimp only at silent
     rw [time] at silent
     unfold Reasoned6

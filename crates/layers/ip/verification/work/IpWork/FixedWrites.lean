@@ -2,6 +2,8 @@ import FictionetProtoIpCounted.ipv4_put32
 import FictionetProtoIpCounted.ipv4_put64
 import CoreProofs.Lemmas.CountedBound
 import FictionetProtoIpCounted.ipv4_write
+import FictionetProtoIpCounted.ipv4_write_fragment
+import FictionetProtoIpCounted.ipv6_fragment_octets
 import FictionetProtoIpCounted.ipv6_put_fixed
 import FictionetProtoIpCounted.ipv6_write
 
@@ -57,6 +59,15 @@ theorem ipv4.write.work
   (out : Slice Std.U8) (header : ipv4.Outgoing) :
     Bounded (ipv4.write out header) 100 := by
   unfold ipv4.write
+  bound_done
+
+theorem ipv4.write_fragment.work (out : Slice U8) (header : ipv4.Outgoing) (more : Bool) (offset : U16) :
+    Bounded (ipv4.write_fragment out header more offset) 100 := by
+  unfold ipv4.write_fragment
+  bound_done
+
+theorem ipv6.fragment_octets.work (fragment : ipv6.Fragment) : Bounded (ipv6.fragment_octets fragment) 1 := by
+  unfold ipv6.fragment_octets
   bound_done
 
 theorem ipv6.write.work

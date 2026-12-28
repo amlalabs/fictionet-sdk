@@ -67,15 +67,20 @@ theorem IpNativeUnifiedAt.arrives_unanswered
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (quiet : EventTailFrom IpEvQuiet l₀ l)
     (admitted : s.host.now.val ≤ callTime now)
     (actual : (ipTakes R MB).arrive s now (.Packet (.Ipv6 p group)) = ok (.Done, s'))
-    (waits : Unanswered6 (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) s st s'
+    (waits : Unanswered6 (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) s st s' st'
       (Asks6 (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) (st.takenFor6 c₀ (callNow now) (wire p.val)))
         (wire p.val))) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv6 p group)) := by
+  obtain ⟨q', rfl⟩ : ∃ q', st' = { st with q := q' } := ⟨_, waits.same.1⟩
   have fit := (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual))
-  obtain ⟨extra, q, here, table, tail, at_, onTime⟩ := atSt.close_v6_fragment (xs := []) (es := []) (q' := st.q) quiet
-    (.nil rfl) (.idle .nil waits.idle) ⟨⟨rfl, rfl, .nil, .nil⟩, List.forall_mem_nil _, rfl, nofun⟩ waits.left rfl
-    fit.settled fit.limit4_eq waits.redirect rfl admitted
-    (List.forall_mem_nil _) (atSt.in_time (waits.clock.imp_left fun ⟨_, same⟩ => ⟨same, rfl, List.forall_mem_nil _⟩))
+  obtain ⟨before, first, between, still⟩ := waits.first
+  have shown : Shows6 c₀ (callNow now).val before [] := shows_all fun e member => (between e member).shows
+  have run := runs_step_mem first.runs fun e inside _ _ one => JudgedStep.of_reasoned one (shown.above e inside)
+  obtain ⟨extra, q, here, table, tail, at_, onTime⟩ := atSt.close_v6_fragment (xs := []) quiet run (first.mono And.left)
+    (.of_shows (steps_of_judged run) shown (fun e member => ⟨_, .inl (between e member)⟩) rfl rfl rfl rfl) waits.left
+    waits.same.2.2.1 fit.settled fit.limit4_eq waits.redirect waits.same.2.1 admitted (at_callTime shown.timed)
+    (atSt.in_time (still.elim (fun none_ => waits.clock.imp_left fun ⟨_, same⟩ =>
+      ⟨same, by subst none_; exact congrArg IpEvolvedState.q (runs_nil_eq (init := (· = st)) first.runs), none_ ▸ List.forall_mem_nil _⟩) .inr))
   rw [← show (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = callTime now from
     Nat.max_eq_left (atSt.now_eq ▸ admitted)] at at_ onTime
   rw [List.append_nil] at here
@@ -85,7 +90,7 @@ theorem IpNativeUnifiedAt.arrives_unanswered
     (by rw [same]; exact waits.clock.imp_left fun ⟨none_, _⟩ => by rw [takenFor6_free (atSt.routes6Eq.trans none_)])
     (by rw [same]; exact waits.asks.control group)
   have full := waits.full
-  rw [waits.left.inv.ringFrozen, waits.left.inv.owed.frames_len] at full
+  rw [waits.left.inv.ringFrozen, waits.left.inv.messages] at full
   exact ⟨.Done, s', actual, trivial, .inr ⟨rfl, atSt.waiting_of_leftOwed now admitted waits.waits, _, waiting,
     ⟨⟨_, _, _, _, _, _, here.leave6 waiting full waits.asks.bare⟩, tail⟩, at_, onTime⟩⟩
 
@@ -102,7 +107,7 @@ theorem IpNativeUnifiedAt.arrive_v6_of_fragment_quiet
   by_cases piece : ∃ header offset, decoded = .Ok header ∧ header.tail = .Fragment offset
   · obtain ⟨header, offset, rfl, tail⟩ := piece
     exact fragment header offset decode tail
-  obtain ⟨a, s', actual, ⟨es, st', took⟩ | ⟨rfl, waits⟩⟩ := atSt.routedAt.arrive_whole6 admitted p group h decode
+  obtain ⟨a, s', actual, ⟨es, st', took⟩ | ⟨rfl, _, waits⟩⟩ := atSt.routedAt.arrive_whole6 admitted p group h decode
     fun header offset is_ tail => piece ⟨header, offset, is_, tail⟩
   · exact atSt.arrives_took quiet admitted actual took
   · exact atSt.arrives_unanswered quiet admitted actual waits

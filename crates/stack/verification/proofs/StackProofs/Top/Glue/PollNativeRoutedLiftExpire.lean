@@ -1,5 +1,5 @@
 import IpLayer.Top.Fragment.Arrive6Shows
-import IpLayer.Top.Routed.Expire
+import IpLayer.Top.Routed.Readied
 import StackProofs.Top.Glue.PollControlEnds
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollNativeReasmSweep
@@ -46,6 +46,11 @@ theorem IpNativeRoutedInv.at_ (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.
   { inv := inv.routed, stored, unfinished, host, anyIp, addresses4, routes4, routes6, idKey
     entries4 := noStale.resolve_left, entries6 := clean6 }
 
+/-- The text asks of each event what IP gives. -/
+theorem _root_.IpLayerTop.Readied.accounted (ready : Readied (ipMem R MB) c₀ h clock s st es s1 st1) :
+    AccountedRun c₀ st es st1 :=
+  runs_step_mem ready.run.runs fun e inside _ _ one => accountedStep_of_reasoned one (ready.between e inside)
+
 section Ended
 
 variable (ended : Ended (ipMem R MB) c₀ h clock s st es s1 st1)
@@ -57,10 +62,7 @@ theorem _root_.IpLayerTop.Ended.native
   .of_routed ended.at_.inv (by rw [ended.rest, ended.host]; exact inv.six.held_assigned)
 
 /-- The text asks of each end what IP gives. -/
-theorem _root_.IpLayerTop.Ended.accounted : AccountedRun c₀ st es st1 :=
-  runs_step_mem ended.run.runs fun e inside _ _ one =>
-    let ⟨_, _, named, _⟩ := ended.ends e inside
-    accountedStep_of_reasoned one named
+theorem _root_.IpLayerTop.Ended.accounted : AccountedRun c₀ st es st1 := ended.readied.accounted
 
 theorem _root_.IpLayerTop.Ended.runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st1 :=
   ended.accounted.steps

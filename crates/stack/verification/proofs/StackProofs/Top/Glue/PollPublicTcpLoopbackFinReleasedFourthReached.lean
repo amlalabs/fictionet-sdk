@@ -15,7 +15,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 /-- The actual FIN from the third public poll enters the client row left by
 the earlier ACK. Its ACK covers exactly the client's one-byte FIN. -/

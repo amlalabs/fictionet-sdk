@@ -32,8 +32,8 @@ theorem small_arena_1024_interface_new_impossible {D : Type} (driver : device.De
       ok (some s, dev') := by
   intro ifaceNew
   obtain ⟨_, _, suits, _⟩ := interface_new_some ifaceNew
-  have least := suits.rooms.reassembled
-  have data : IpEffect.dataIn (1024#usize : Usize).val = 112 := by decide
+  have least := suits.room.reassembled
+  have data : StackDifftest.arenaData 1024#usize 1024#usize = 112 := by decide
   omega
 
 end SmallArenaRejection

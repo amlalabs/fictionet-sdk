@@ -141,7 +141,7 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         v4Expirable_reconfig c _ e4 e6 _ g4 g6 redir r (hinv.reasmV4Ok k r hk hv4 redir) st hp hru
     case owed => exact howes
     case icmpCountHalf => show I.count.val + I.count.val ≤ _; rw [hcount]; exact hinv.icmpCountHalf
-    case icmpSizeMtu => show _ ≤ I.size.val; rw [hsize]; exact hinv.icmpSizeMtu
+    case icmpSizeData => show I.size.val = _; rw [hsize]; exact hinv.icmpSizeData
     case icmpSizeMax => show I.size.val ≤ _; rw [hsize]; exact hinv.icmpSizeMax
     case owedOk =>
       intro f hf
@@ -153,6 +153,7 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     case nowBelowMax => exact hinv.nowBelowMax
     case paths => exact pathsInv_strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
     case ident4Key => exact hinv.ident4Key
+    case counts6 => exact hinv.counts6
     case heldNone => exact hinv.heldNone
     case anyIp => exact hinv.anyIp
     case routes4Empty => exact hinv.routes4Empty

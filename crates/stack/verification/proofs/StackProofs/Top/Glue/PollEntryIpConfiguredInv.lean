@@ -1,7 +1,8 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredOwedKept
 import IpLayer.Lemmas.Reconfig.Inv
 
-/-! The invariant after a configuration (`IpConfiguredInv`) and its control relation (`IpConfiguredControlAt`). -/
+/-! Evolved post-commit IP state invariant (`IpConfiguredInv`) and control relation
+(`IpConfiguredControlAt`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -108,7 +109,7 @@ structure IpConfiguredInv
   reasm : ∃ cfg : HostConfig, ReasmInv (StackEffect.Tx.ipMem R MB) cfg s.reasm q.reasm
   owed : Owes (StackEffect.Tx.ipMem R MB) s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
-  icmpSizeMtu : c.mtu.val ≤ s.host.icmp.size.val
+  icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
   icmpSizeMax : s.host.icmp.size.val ≤ 65535
   owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)
   owedOk6 : r6 = [] → ∀ f ∈ q.owed, f.nextHop.length ≠ 4 →

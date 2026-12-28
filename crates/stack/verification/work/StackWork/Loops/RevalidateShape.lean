@@ -34,12 +34,12 @@ theorem revalidate_owed_loop_kept
     (l l1 : icmp.Limit) (i2 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (p1 : (U32 × U32))
     (i3 i4 default4 default6 : Usize) (i5 i6 i7 : U64) (t3 : R4) (t4 : R6) (i8 : U64) (i9 i10 : U32) (i11 : U8)
     (b : Bool) (i12 router : U32) (i13 i14 : Usize) (a : Array U32 8#usize) (a1 : Array U128 8#usize)
-    (t5 : P6) (p2 : (Usize × Usize)) (b1 b2 : Bool) (i15 : id4.Identifications)
+    (t5 : P6) (p2 : (Usize × Usize)) (b1 b2 : Bool) (i15 : id4.Identifications) (i16 : id6.Identifications)
     (i17 : U32) (c1 : Configured6) (a2 : Acquiring) (t6 : P4) (p3 p4 : (Usize × Usize))
     (family : reasm.Version) (now : U64) (kept index : Usize)
     (r : Ms × Mb × Usize × Usize × Usize × Usize)
     (run : Host.revalidate_owed_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 default4 default6 i5 i6 i7 t3 t4 i8 i9
-      i10 i11 b i12 router i13 i14 a a1 t5 p2 b1 b2 i15 i17 c1 a2 t6 p3 p4 family now kept index = ok r) :
+      i10 i11 b i12 router i13 i14 a a1 t5 p2 b1 b2 i15 i16 i17 c1 a2 t6 p3 p4 family now kept index = ok r) :
     r.2.2.2.2.2.val ≤ kept.val + (i2.len.val - index.val) := by
   generalize hk : i2.len.val - index.val = k
   induction k using Nat.strong_induction_on generalizing i2 kept index with

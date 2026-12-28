@@ -15,8 +15,7 @@ private abbrev configuredIpMem (R MB : Usize) :=
 
 /-- The existing IP preparation bound with the stack's configured byte arena. -/
 noncomputable def configured_ip_prepare_bound {R MB : Usize} (self : StackEffect.StackIp R MB) : Nat :=
-  1000 + self.host.icmp.len.val * (1 + icmp.Icmp.first_bytes.cost + 100 +
-    path_payload6.cost + icmp.Icmp.front.cost + icmp.Icmp.pop.cost) +
+  1000 + self.host.icmp.len.val * icmp.Icmp.dropRound +
     (1 + fictionet_core.Counted.layer.call_time.cost +
       self.reasm.count.val * (1 + reasm.Reassembly.expired.cost +
         (40 + R.val + self.reasm.count.val + maintenanceHostBound R.val self.host.icmp.size.val

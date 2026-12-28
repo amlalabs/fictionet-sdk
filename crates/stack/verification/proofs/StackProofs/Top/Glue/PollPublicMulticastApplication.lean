@@ -101,9 +101,8 @@ theorem MulticastReceipt.owed_after {s out : Stack R MB} {owed after : List Stac
   cases receipt with
   | refused => simp
   | ringFull _ _ _ full => simp [full]
-  | queued _ _ _ appended =>
-    have ne : s.ip.host.icmp.len ≠ s.ip.host.icmp.count := fun e => by
-      have := appended.room; rw [e] at this; omega
+  | queued _ _ _ room =>
+    have ne : s.ip.host.icmp.len ≠ s.ip.host.icmp.count := fun e => by rw [e] at room; omega
     simp [ne]
 
 /-- The groups after the call are the ones RFC 2236 and RFC 3810 give. -/

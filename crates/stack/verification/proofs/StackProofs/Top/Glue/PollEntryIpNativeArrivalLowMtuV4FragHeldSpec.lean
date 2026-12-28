@@ -4,6 +4,7 @@ import IpLayer.Lemmas.V4.Refused
 import IpLayer.Top.Routes.HeldAddress4
 import IpLayer.Top.Admission.Class4
 import IpLayer.Top.Routes.Select4
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuRefuse
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
@@ -211,7 +212,7 @@ theorem v4_held_class_spec
             handed_up := Or.inr {
               protocol_icmp := hp1v
               accepted := hia
-              error := ⟨_, hri_err, ⟨pr, _, rfl, hrup⟩, fun t st =>
+              error := ⟨_, hri_err, ⟨pr, _, rfl, hrup⟩, fun t st _ _ =>
                 answer4_of_error_kind c e4 e6 g4 g6 t st (wire unit.val) (castOf cast)
                   d_m hdm hdm_pay spec_c hspec_c hown_c hdst_c h8 htk⟩ } }⟩
       · have hcond_t : (((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)) = true := by

@@ -14,7 +14,6 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import IpLayer.Lemmas.V4.Echo.V4Echo
 import IpLayer.Top.Routed.PathsHop
-import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Settle
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.V4.Base.SpecDestChoice
@@ -43,12 +42,13 @@ import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Top.Error4.Cut
 import IpLayer.Top.Error4.Whole
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedOwed
+import IpLayer.Lemmas.Queue.Pop
+import IpLayer.Lemmas.Queue.Front
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Effect.PathMtuClock
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRefuse
 import IpLayer.Lemmas.SpecFields.StepArrive
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import IpLayer.Top.Join.RoomMade
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuRefuse
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
@@ -56,7 +56,6 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
 import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import IpLayer.Lemmas.SpecFields.Read4
 import IpLayer.Effect.V4.DeliverIcmp
-import StackProofs.Top.Glue.PollEntryIpNativeArrivalSettle
 import IpLayer.Top.Report4
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
@@ -64,7 +63,6 @@ import StackProofs.Top.Glue.PollNativeStaticRoute4Replay
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsV6
 import StackProofs.Top.Glue.PollAnyIpSender4Refused
 import StackProofs.Top.Glue.PollAnyIpSendEvent
-import StackProofs.Top.Glue.PollEntryIpNativePrepareOwed
 import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
 import IpLayer.Top.Join.RefusedOwedOnly
 import IpLayer.Top.Join.HostParts
@@ -232,14 +230,14 @@ private theorem redirectReceived4_routes_subset {cfg : HostConfig} {st st' : Hos
 private theorem answer4_routes_subset {cfg : HostConfig} {ch : Whole.Choices} {now : Nat}
     {st st' : HostPaths} {p : List UInt8} {link : StackBoundary.LinkCast}
     {act : Icmp4Action} {owe : List StackBoundary.Frame}
-    (h : Whole.Answer4 cfg ch now st p link act owe st') :
+    {cache : Whole.Pmtu4Cache} {longest : Nat} (h : Whole.Answer4 cfg ch now st cache longest p link act owe st') :
     ∀ entry ∈ st'.routes, entry ∈ st.routes ∨ entry.key.ipv6 = false := by
   by_cases hacc : IcmpAccepted4 cfg p link ch.timestampOption
   · obtain ⟨d, _, hgood, hbad⟩ := h.1 hacc
     by_cases herr : ∃ e, FictionetSpec.Ip.Icmp4HasError d.payload e
     · rw [(hbad herr).2.2]; exact fun _ hm => Or.inl hm
     · have hno : ∀ e, ¬ FictionetSpec.Ip.Icmp4HasError d.payload e := fun e he => herr ⟨e, he⟩
-      obtain ⟨x, spec, _, _, _, _, _, _, _, _, hact⟩ := hgood hno
+      obtain ⟨x, spec, _, _, _, _, _, _, _, hact⟩ := hgood hno
       cases act with
       | reply out => rw [hact.2]; exact fun _ hm => Or.inl hm
       | updateRoute dst g _ =>
@@ -260,7 +258,7 @@ private theorem answer6_routes_eq {cfg : HostConfig} {ch : Whole.Choices} {now :
     {sent6Frag sent6Frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)}
     {p : List UInt8} {pos : Nat} {act : Icmp6Action} {owe : List StackBoundary.Frame}
     {hadFrag : Bool} {slots : Nat}
-    (h : Whole.Answer6 cfg ch now st sent6 sent6Frag p pos act owe sent6Frag' st' hadFrag slots) :
+    {room : Nat} (h : Whole.Answer6 cfg ch now st sent6 sent6Frag room p pos act owe sent6Frag' st' hadFrag slots) :
     st'.routes = st.routes := by
   by_cases herr : ∃ e, FictionetSpec.Ip.Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p))
       (slice p pos (limit6 p - pos)) e
@@ -569,13 +567,14 @@ theorem ipNative_wrap4_breaks_last6Fresh_on_clock_advance
     Last6Fresh r6 s ∧
       ∃ s', (ipLayer R MB).wrap s now rq out = ok (s', out') ∧ ¬ Last6Fresh r6 s' := by
   have hBefore : Last6Fresh r6 s := fun _ _ => freshBefore
-  obtain ⟨host_new, hwrap, hnow, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hlast6, huntil6, _⟩ :=
+  obtain ⟨_, _, hwrap, _⟩ :=
     ipNativeEvolvedInv_wrap4_exact hinv entries cache floorHeld hfloor hsrc_eq hdst_eq hsrc_ok
       id after hAllocation hw
-  refine ⟨hBefore, { s with host := host_new }, hwrap, fun hFreshAfter => ?_⟩
-  have hlt := hFreshAfter nonempty6 (by simp [hlast6, cached6])
-  change host_new.now.val < host_new.last6_until.val at hlt
-  rw [hnow, huntil6] at hlt
+  refine ⟨hBefore, _, hwrap, fun hFreshAfter => ?_⟩
+  have clock := ipEff_val now s.host.now
+  have hlt := hFreshAfter nonempty6 (by simp [cached6])
+  dsimp only at hlt
+  unfold callTime at pastDeadline
   omega
 
 end NativeStaticRoutes6Clean

@@ -29,6 +29,8 @@ theorem v6_report_inner_spec_3
       host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6.held)
     (howes : Owes mem host.icmp q.owed)
     (hsz_ge : c.mtu.val ≤ host.icmp.size.val)
+    (hsz_hi : host.icmp.size.val ≤ 65535)
+    (hpath : e6.held ≠ [] → ∀ to_, ∃ path, Host.payload_max6 mem host to_ = ok path ∧ 1240 ≤ path.val)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
     (hlim : LimitInv host.limit q.errors6)
     (hmono : host.limit.last.val / 100 ≤ now.val / 100)
@@ -69,7 +71,7 @@ theorem v6_report_inner_spec_3
               let i6 ← i4 - i5
               let third ← v6.cut s2 i6
               v6.send mem { host with limit := l } (fixed.source, fixed.destination) rep.error
-                (Array.make 3#usize [first, second, third]) room
+                (Array.make 3#usize [first, second, third])
             else ok { host with limit := l }
         else if host.v6_len > 0#usize then
           let s1 ← mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6
@@ -95,7 +97,7 @@ theorem v6_report_inner_spec_3
               let i6 ← i4 - i5
               let third ← v6.cut s3 i6
               v6.send mem { host with limit := l } (fixed.source, c0.address) rep.error
-                (Array.make 3#usize [first, second, third]) room
+                (Array.make 3#usize [first, second, third])
             else ok { host with limit := l }
         else ok host) = ok h' ∧
       HostSameCore host h' ∧
@@ -156,7 +158,7 @@ theorem v6_report_inner_spec_3
               let i6 ← i4 - i5
               let third ← v6.cut s2 i6
               v6.send mem { host with limit := l } (fixed.source, from_) rep.error
-                (Array.make 3#usize [first, second, third]) room
+                (Array.make 3#usize [first, second, third])
             else ok { host with limit := l }) = ok h' ∧
         HostSameCore host h' ∧
         h'.limit.last.val ≤ max host.limit.last.val now.val ∧
@@ -263,14 +265,17 @@ theorem v6_report_inner_spec_3
             | .V6ParameterProblem code ptr => code.val ≤ 3 ∧ x = .parameterProblem code.bv ptr.bv (wire (first.val ++ second.val ++ third.val))
             | _ => False := by
             rcases hrep_msg with ⟨code, hc, hre⟩ | ⟨code, hc, hre⟩ | ⟨code, ptr, hc, hre⟩ <;> simp [hre, x, hc]
-          obtain ⟨h', owe, hsend⟩ :=
-            v6_send_spec_3 mem c e6 gw { host with limit := lim' } q hml hcfg hok.mtu_le
-              howes hsz_ge hadd_cap fixed.source from_ hsend6 rep.error x first second third
-              1232#usize (by have := hok.mtu6 he6_ne; scalar_tac) hmsg_ok
+          have hmtu6 := hok.mtu6 he6_ne
+          obtain ⟨path, hpath_ok, hpath_lo⟩ := hpath he6_ne fixed.source
+          obtain ⟨h', sent, hsend⟩ :=
+            v6_send_spec_3 mem c e6 gw { host with limit := lim' } q hml hcfg howes hsz_hi hadd_cap fixed.source from_
+              hsend6 rep.error x first second third (by scalar_tac) hpath_ok (by omega) hmsg_ok
+          obtain ⟨hident, hframes⟩ := hsend.whole (by omega)
           have hsend_ok := hsend.send_ok
           have hcore' := hsend.core
           have hlim_eq' := hsend.limit
           have howes' := hsend.owes
+          rw [hframes] at howes'
           have hcnt' := hsend.icmp_count
           have hsz' := hsend.icmp_size
           have hpost := hsend.outcome
@@ -296,7 +301,7 @@ theorem v6_report_inner_spec_3
                 let i6 ← i4 - i5
                 let third' ← v6.cut s2 i6
                 v6.send mem { host with limit := l } (fixed.source, from_) rep.error
-                  (Array.make 3#usize [first', second', third']) room
+                  (Array.make 3#usize [first', second', third'])
               else ok { host with limit := l }) = ok h' := by
             refine v6_step_bind hnh6 ?_
             rw [show core.option.Option.is_none (some (fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes nh))) = false from rfl]
@@ -307,17 +312,18 @@ theorem v6_report_inner_spec_3
             exact v6_step_bind hm1240 (v6_step_bind hr1232 (v6_step_bind hfirst_ok (v6_step_bind hi1
               (v6_step_bind hrem1 (v6_step_bind hsec_ok (v6_step_bind hi2 (v6_step_bind hrem1
                 (v6_step_bind hrem2 (v6_step_bind hth_ok hsend_ok)))))))))
-          cases owe with
+          cases sent with
           | none =>
             exfalso
-            rcases hpost with hgt | hnh_n | hf_eq
-            · have h1232 : (1232#usize : Usize).val = 1232 := rfl
-              omega
+            rcases hpost.2 with hgt | hnh_n | hf_eq
+            · dsimp only at hgt; omega
             · rw [hcase] at hnh_n; cases hnh_n
             · dsimp only at hf_eq; omega
-          | some f =>
-            have hsent := hpost
-            have hflen1280 := hsent.length_le; have hfsrc := hsent.src_eq
+          | some m =>
+            let f := m.toFrame
+            have hsent := hpost.frame
+            have hflen1280 : f.bytes.length ≤ 1280 := by rw [hsent.length_eq]; omega
+            have hfsrc := hsent.src_eq
             have goes := hsent.goes; have hfdst := goes.destination
             obtain ⟨pk, hsentp⟩ := hsent.packet
             have henc_all := hsentp.encodes; have hpsrc := hsentp.src_eq; have hpdst := hsentp.dst_eq
@@ -354,9 +360,9 @@ theorem v6_report_inner_spec_3
                 | .V6ParameterProblem code ptr => x = .parameterProblem code.bv ptr.bv (fullInv.take 1232)
                 | _ => False := by
               rcases hrep_msg with ⟨code, _, hre⟩ | ⟨code, _, hre⟩ | ⟨code, ptr, _, hre⟩ <;> simp only [hre, x, hcat_eq]
-            refine ⟨h', some f, hbody_eq, { hcore' with }, by rw [hlim_eq']; exact hlast_le,
+            refine ⟨h', some f, hbody_eq, { hcore' with ident6 := hident }, by rw [hlim_eq']; exact hlast_le,
               by simpa using howes', hcnt', hsz', by rw [hlim_eq']; simpa using hlim_app,
-              hrl_app, hflen1280, le_trans hflen1280 (hok.mtu6 he6_ne), goes, hsrc_addr,
+              hrl_app, hflen1280, le_trans hflen1280 hmtu6, goes, hsrc_addr,
               pk, x, hx_take, fun cfg6 _ => henc_all cfg6, hmay_send, hpexts, hptail, by rw [hsrc_bv, hdst_bv]; exact henc_i⟩
   -- Dispatch on `b_own`:
   by_cases hown : b_own = true
@@ -412,6 +418,8 @@ theorem v6_report_spec_3
       host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6.held)
     (howes : Owes mem host.icmp q.owed)
     (hsz_ge : c.mtu.val ≤ host.icmp.size.val)
+    (hsz_hi : host.icmp.size.val ≤ 65535)
+    (hpath : e6.held ≠ [] → ∀ to_, ∃ path, Host.payload_max6 mem host to_ = ok path ∧ 1240 ≤ path.val)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
     (hlim : LimitInv host.limit q.errors6)
     (hmono : host.limit.last.val / 100 ≤ now.val / 100)
@@ -545,7 +553,7 @@ theorem v6_report_spec_3
                   let i6 ← i4 - i5
                   let third ← v6.cut s2 i6
                   v6.send mem { host with limit := l } (fixed.source, fixed.destination) rep.error
-                    (Array.make 3#usize [first, second, third]) room
+                    (Array.make 3#usize [first, second, third])
                 else ok { host with limit := l }
             else if host.v6_len > 0#usize then
               let s1 ← mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6
@@ -571,7 +579,7 @@ theorem v6_report_spec_3
                   let i6 ← i4 - i5
                   let third ← v6.cut s3 i6
                   v6.send mem { host with limit := l } (fixed.source, c0.address) rep.error
-                    (Array.make 3#usize [first, second, third]) room
+                    (Array.make 3#usize [first, second, third])
                 else ok { host with limit := l }
             else ok host) = v6.report mem host now cast invoking rep →
           ∃ (h' : _) (owe : Option StackBoundary.Frame),
@@ -632,7 +640,7 @@ theorem v6_report_spec_3
               · exfalso; exact hnf ⟨Or.inl hmd, hrgf⟩
           obtain ⟨h', owe, hinner, hcore', hlast', howes', hcnt', hsz', hlim', hpost⟩ :=
             v6_report_inner_spec_3 mem c e4 e6 g4 g6 gw host q now hml hcfg hok haddr6
-              howes hsz_ge hadd_cap hlim hmono inv0 inv1 inv2 fixed (hnh6 _ hsrc) hs_nz hs_nl hs_nm hdst_nl_u rep hrep_msg
+              howes hsz_ge hsz_hi hpath hadd_cap hlim hmono inv0 inv1 inv2 fixed (hnh6 _ hsrc) hs_nz hs_nl hs_nm hdst_nl_u rep hrep_msg
           refine ⟨h', owe, hrep_eq.symm.trans hinner, hcore', hlast', howes', hcnt', hsz', hlim', ?_⟩
           cases owe with
           | none =>
@@ -672,6 +680,8 @@ theorem v6_report_spec
       host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val = e6.held)
     (howes : Owes mem host.icmp q.owed)
     (hsz_ge : c.mtu.val ≤ host.icmp.size.val)
+    (hsz_hi : host.icmp.size.val ≤ 65535)
+    (hpath : e6.held ≠ [] → ∀ to_, ∃ path, Host.payload_max6 mem host to_ = ok path ∧ 1240 ≤ path.val)
     (hadd_cap : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
     (hlim : LimitInv host.limit q.errors6)
     (hmono : host.limit.last.val / 100 ≤ now.val / 100)
@@ -724,7 +734,7 @@ theorem v6_report_spec
   intro emp
   have hemp_v : emp.val = [] := rfl
   simpa only [hemp_v, List.append_nil] using
-    v6_report_spec_3 mem c e4 e6 g4 g6 gw host q now cast hml hcfg hok haddr6 howes hsz_ge hadd_cap
+    v6_report_spec_3 mem c e4 e6 g4 g6 gw host q now cast hml hcfg hok haddr6 howes hsz_ge hsz_hi hpath hadd_cap
       hlim hmono inv0 emp emp h40 hv6 hdst_nl hnh6 rep hrep_msg
 
 /-! ## `v6.parameter` (100% unconditional Parameter Problem refinement) -/

@@ -1,6 +1,7 @@
 import LinkLayer.Top.WantRetry
 import StackProofs.Top.Glue.PollTcpEgressSpecCore
 import IpLayer.Effect.Host.HeaderFor
+import IpLayer.Lemmas.Host.NextHop6Family
 import IpLayer.Top.SameHeader
 import LinkLayer.Effect.Header
 import IpLayer.Top.NotOwnAnswer6
@@ -24,96 +25,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-private theorem address_v6_is_v6 {x : U128} {a : addresses.Address}
-    (h : addresses.Address.v6 x = ok a) : ∃ bytes, a = .V6 bytes := by
-  unfold addresses.Address.v6 at h
-  simp only [lift, bind_ok, ok.injEq] at h
-  exact ⟨_, h.symm⟩
-
-private theorem next_hop6_at_loop_is_v6
-    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : fictionet_layer_ip.Config) (i i1 first : Usize) (t : R6)
-    (destination : U128) (tick : U64) (addrs : Slice fictionet_layer_ip.Cidr6)
-    (idx : Usize) (hop : addresses.Address)
-    (h : fictionet_layer_ip.Host.next_hop6_at_loop mem c i i1 first t destination tick addrs idx =
-      ok (some hop)) :
-    ∃ bytes, hop = .V6 bytes := by
-  have hGwV6 : ∀ (hRun :
-      (if c.gateway6 = 0#u128 then ok none
-       else do let a ← addresses.Address.v6 c.gateway6; ok (some a)) = ok (some hop)),
-      ∃ bytes, hop = .V6 bytes := by
-    intro hRun
-    by_cases hGw : c.gateway6 = 0#u128
-    · simp only [hGw, ↓reduceIte, ok.injEq] at hRun; cases hRun
-    · simp only [hGw, ↓reduceIte] at hRun
-      obtain ⟨a, hV6, hEq⟩ := Library.bind_ok_inv hRun
-      cases Option.some.inj (Library.ok_inj hEq); exact address_v6_is_v6 hV6
-  have hBase : ∀ (hRun :
-      (if i1 > 0#usize then do
-        let s ← mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref t
-        let o ← fictionet_layer_ip.routes.lookup6 s i1 first destination tick
-        match o with
-        | none =>
-          if c.gateway6 = 0#u128 then ok none
-          else do let a ← addresses.Address.v6 c.gateway6; ok (some a)
-        | some gw => do let a ← addresses.Address.v6 gw; ok (some a)
-      else
-        if c.gateway6 = 0#u128 then ok none
-        else do let a ← addresses.Address.v6 c.gateway6; ok (some a)) = ok (some hop)),
-      ∃ bytes, hop = .V6 bytes := by
-    intro hRun
-    by_cases hR6 : i1 > 0#usize
-    · simp only [hR6, ↓reduceIte] at hRun
-      obtain ⟨_, _, hRun⟩ := Library.bind_ok_inv hRun
-      obtain ⟨o, _, hRun⟩ := Library.bind_ok_inv hRun
-      cases o with
-      | none => exact hGwV6 hRun
-      | some gw =>
-        obtain ⟨a, hV6, hEq⟩ := Library.bind_ok_inv hRun
-        cases Option.some.inj (Library.ok_inj hEq); exact address_v6_is_v6 hV6
-    · simp only [hR6, ↓reduceIte] at hRun; exact hGwV6 hRun
-  have hFuel : ∀ fuel idx, i.val - idx.val ≤ fuel →
-      fictionet_layer_ip.Host.next_hop6_at_loop mem c i i1 first t destination tick addrs idx =
-        ok (some hop) → ∃ bytes, hop = .V6 bytes := by
-    intro fuel
-    induction fuel with
-    | zero =>
-      intro idx hLe hRun
-      unfold fictionet_layer_ip.Host.next_hop6_at_loop at hRun
-      have hNotLt : ¬ idx < i := by change ¬ idx.val < i.val; omega
-      simp only [hNotLt, ↓reduceIte] at hRun
-      exact hBase hRun
-    | succ fuel ih =>
-      intro idx hLe hRun
-      unfold fictionet_layer_ip.Host.next_hop6_at_loop at hRun
-      by_cases hLt : idx < i
-      · simp only [hLt, ↓reduceIte] at hRun
-        obtain ⟨_, _, hRun⟩ := Library.bind_ok_inv hRun
-        obtain ⟨_, _, hRun⟩ := Library.bind_ok_inv hRun
-        obtain ⟨i2, _, hRun⟩ := Library.bind_ok_inv hRun
-        obtain ⟨i3, _, hRun⟩ := Library.bind_ok_inv hRun
-        by_cases hEq23 : i2 = i3
-        · simp only [hEq23, ↓reduceIte] at hRun
-          obtain ⟨a, hV6, hEq⟩ := Library.bind_ok_inv hRun
-          cases Option.some.inj (Library.ok_inj hEq)
-          exact address_v6_is_v6 hV6
-        · simp only [hEq23, ↓reduceIte] at hRun
-          obtain ⟨idx1, hAdd, hRec⟩ := Library.bind_ok_inv hRun
-          have hStep : idx1.val = idx.val + 1 := by
-            have hVal : idx.val < i.val := hLt
-            have hLeMax : idx.val + 1 ≤ Usize.max := by
-              have hi : i.val ≤ Usize.max := by scalar_tac
-              omega
-            obtain ⟨sum, hSum, hSumVal⟩ :=
-              Library.ok_of_spec (Usize.add_spec (x := idx) (y := 1#usize) hLeMax)
-            cases Library.ok_inj (hSum.symm.trans hAdd)
-            exact hSumVal
-          exact ih idx1 (by have hVal : idx.val < i.val := hLt; omega) hRec
-      · simp only [hLt, ↓reduceIte] at hRun
-        exact hBase hRun
-  exact hFuel (i.val - idx.val) idx (Nat.le_refl _) h
-
 private theorem next_hop6_is_v6
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -121,31 +32,8 @@ private theorem next_hop6_is_v6
     (destination : U128) (hop : addresses.Address)
     (h : fictionet_layer_ip.Host.next_hop6 mem host destination = ok (some hop)) :
     ∃ bytes, hop = .V6 bytes := by
-  unfold fictionet_layer_ip.Host.next_hop6 fictionet_layer_ip.Host.next_hop6_at at h
-  obtain ⟨i, _, h⟩ := Library.bind_ok_inv h
-  by_cases hMc : i = 255#u128
-  · simp only [hMc, ↓reduceIte] at h
-    obtain ⟨a, hV6, hEq⟩ := Library.bind_ok_inv h
-    cases Option.some.inj (Library.ok_inj hEq)
-    exact address_v6_is_v6 hV6
-  · simp only [hMc, ↓reduceIte] at h
-    obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
-    by_cases hLl : i1 = 1018#u128
-    · simp only [hLl, ↓reduceIte] at h
-      obtain ⟨a, hV6, hEq⟩ := Library.bind_ok_inv h
-      cases Option.some.inj (Library.ok_inj hEq)
-      exact address_v6_is_v6 hV6
-    · simp only [hLl, ↓reduceIte] at h
-      obtain ⟨near, _, h⟩ := Library.bind_ok_inv h
-      cases near with
-      | true =>
-        obtain ⟨a, hV6, hEq⟩ := Library.bind_ok_inv h
-        cases Option.some.inj (Library.ok_inj hEq)
-        exact address_v6_is_v6 hV6
-      | false =>
-        obtain ⟨addrs, _, hLoop⟩ := Library.bind_ok_inv h
-        exact next_hop6_at_loop_is_v6 mem host.config host.v6_len host.routes6_len host.default6 host.routes6
-          destination host.now addrs 0#usize hop hLoop
+  unfold fictionet_layer_ip.Host.next_hop6 at h
+  exact IpLayerHost.next_hop6_at_family mem host destination host.now hop h
 
 /-- When `Link.supports_family` refuses an offer destination and IP produces a
 ready header, both the destination and IP's chosen next hop are IPv6 addresses
@@ -184,7 +72,7 @@ theorem ip_ready_v6_next_hop_disabled
         | unspecified _ _ hop6 =>
           exact ⟨next_hop6_is_v6 (ipMem R MB) _ _ _ hop6, hMtu⟩
         | cached _ _ made =>
-          exact ⟨address_v6_is_v6 made, hMtu⟩
+          exact ⟨⟨_, (Library.ok_inj ((IpLayerWire.addrOf_v6 _).1.symm.trans made)).symm⟩, hMtu⟩
         | lookup _ _ lk =>
           cases lk with
           | held _ hop6 | anyIp _ _ hop6 =>

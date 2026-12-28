@@ -44,16 +44,4 @@ theorem _root_.IpLayerTop.IpEvolvedState.SameSettings.hostConfig (same : second.
   simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now, same.groups4,
     same.groups6, addrs, six, same.qGateway4, same.loopback, same.qTimeout4]
 
-/-- Two runs of one log read the same host. -/
-theorem ipNativeEvolvedRuns_hostConfig_det
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
-    (h1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l s1) (h2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l s2) :
-    s1.hostConfig c₀ = s2.hostConfig c₀ := by
-  obtain ⟨g, a4, -, -, -, -, six, lb, t4, qg⟩ := ipNativeEvolvedRuns_det h1 h2
-  obtain ⟨pa, p4, p6, pt⟩ := ipNativeEvolvedRuns_settings h1
-  obtain ⟨ra, r4, r6, rt⟩ := ipNativeEvolvedRuns_settings h2
-  unfold IpEvolvedState.hostConfig IpEvolvedState.hosts hostsOfConfig IpEvolvedState.settings Whole.Hosts.now
-  rw [g, a4, six, lb, t4, qg, pa, ra, p4, r4, p6, r6, pt, rt]
-
 end StackGlue.Poll

@@ -29,7 +29,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
-local notation "MB0" => (standardMessages)
+local notation "MB0" => standardMessages
 
 private abbrev mem := vecUdpMemory .Off
 private abbrev udpMemory := vecUdpSocketsMemory .Off
