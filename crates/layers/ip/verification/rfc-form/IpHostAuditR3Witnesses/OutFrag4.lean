@@ -331,7 +331,7 @@ AND fails `Step.out`. -/
 theorem r3_c6_negative_unfrag600_rejected :
     (∀ d600, ¬ Carries4Reply 576 d600 [echoRepFrame600]) ∧
     (∀ d600, key4Datagram d600 = kOutHP →
-      ¬ Answer4 testCfg testCh 10 pmtu576Paths initState.pmtu4 echoReq600 .unicast
+      ¬ Answer4 testCfg testCh 10 pmtu576Paths initState.pmtu4 (emtu4Of testCfg initState.reassembly_data4 - 20) echoReq600 .unicast
           (.reply d600) [echoRepFrame600] pmtu576Paths) ∧
     (¬ ∃ q', Step testCfg testCh { pmtu576State with owed := [echoRepFrame600] }
       (.out 11 echoRepFrame600) q') := by

@@ -270,7 +270,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
       have hnoErr4 : ∀ e, ¬ Icmp4HasError dReq.payload e := by
         rw [hReqProps.2.2.2]
         intro e; cases e <;> (unfold Icmp4HasError ChecksumVerifies icmp4EchoReqMsg; decide +kernel)
-      have hAns : Answer4 testCfg testCh 10 initPaths initState.pmtu4 fullIcmp4Echo .unicast
+      have hAns : Answer4 testCfg testCh 10 initPaths initState.pmtu4 (emtu4Of testCfg initState.reassembly_data4 - 20) fullIcmp4Echo .unicast
           (.reply dRep) [icmp4ReplyFrame] initPaths := by
         refine ⟨fun _ => ?_, fun h => absurd hiacc h⟩
         refine ⟨dReq, hmReq, ⟨fun _ => ?_, fun ⟨e, he⟩ => absurd he (hnoErr4 e)⟩⟩
@@ -499,7 +499,7 @@ theorem r3_c4_positive_frag_icmp6_echo_reply :
       unfold Icmp6HasError Icmp6ChecksumVerifies ChecksumVerifies fullIcmp6Echo rebuildEcn6 rebuild
         zero6of icmp6Frag0 icmp6EchoReqMsg withIcmp6Checksum peerIp6 hostIp6
       decide +kernel)
-  have hAns6 : Answer6 testCfg testCh 10 initPaths [] [] fullIcmp6Echo 40
+  have hAns6 : Answer6 testCfg testCh 10 initPaths [] [] (room6 testCfg initState) fullIcmp6Echo 40
       (.reply icmp6ReplyBytes) [icmp6ReplyFrame] [] initPaths true := by
     refine ⟨fun _ => ?_, fun ⟨e, he⟩ => absurd he (hnoerr e)⟩
     have hm6 : icmp6Meaning (slice fullIcmp6Echo 40 (limit6 fullIcmp6Echo - 40)) =

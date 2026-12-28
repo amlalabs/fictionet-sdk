@@ -474,9 +474,12 @@ Redirect's route change (`RedirectKept4`, keyed by the quoted datagram's source,
 
 `cache` holds the path MTUs that the host learned. They bound a reply as they bound a send (`sendLimit4`): "it MUST reduce
 its estimate of the PMTU for the relevant path" (RFC 1191 3). An estimate whose time has passed bounds it until the host
-forgets it (`Aged`). -/
+forgets it (`Aged`).
+
+`longest` is the most octets of data in a datagram that the host receives (MMS_R, RFC 1122 3.3.2). A request with more data gets a
+reply or none, if it is longer than the link's MTU too: no RFC has a host take such a datagram (rfc/ip/DEVIATIONS.md). -/
 def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (cache : Pmtu4Cache)
-    (p : List UInt8) (link : StackBoundary.LinkCast) (act : Icmp4Action) (owe : List StackBoundary.Frame)
+    (longest : Nat) (p : List UInt8) (link : StackBoundary.LinkCast) (act : Icmp4Action) (owe : List StackBoundary.Frame)
     (st' : HostPaths) : Prop :=
   (IcmpAccepted4 cfg p link ch.timestampOption →
     ∃ d, ipv4Meaning p false ch.timestampOption = some d ∧
@@ -504,7 +507,8 @@ def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (cach
             match act with
             | .reply out =>
                 (Carries4Reply replyLimit out owe ∨
-                 (owe = [] ∧ ¬ ∃ hop, FirstHop cfg st (key4Datagram out) hop)) ∧
+                 (owe = [] ∧ ((¬ ∃ hop, FirstHop cfg st (key4Datagram out) hop) ∨
+                   (cfg.mtu4 < FictionetSpec.Ip.v4TotalLength p ∧ longest < (payload4 p).length)))) ∧
                 st' = st
             | .updateRoute dst g _ => owe = [] ∧
                 let k : PathKey := ⟨false, qSrc, natBytes 4 dst.toNat, qTos⟩
@@ -601,6 +605,9 @@ def discardPaths6 (cfg : HostConfig) (st : HostPaths) (now : Nat)
       else next = st
   | _ => next = st
 
+/-- The octets of data a reassembly has room for: the slot's, or what the host says it can receive. -/
+def room6 (cfg : HostConfig) (q : State) : Nat := q.reassembly_data4.getD (cfg.emtu6 - 40)
+
 /-- How an accepted ICMPv6 message is answered at millisecond time `now` (`Icmp6AllowedAction` with
 this node's addresses, fixed choices, and RFC 6980 5 `hadFragmentHeader`, which defaults to
 `hasFragmentHeader6 p` and is passed as `true` for reassembled packets; a Packet Too Big reporting
@@ -608,11 +615,15 @@ less than 1280 octets is discarded, and a Packet Too Big quoting nothing this no
 may be refused, RFC 8201 4), any Echo Reply owed (whole or source-fragmented within
 `min cfg.mtu6 (st.sendLimit cfg (key6 out))`, with the RFC 8200 4.5 bound on using an Identification again), and any
 Packet Too Big PMTU reduction (`TooBigReceived6`, RFC 8201 4). A message that fails `Icmp6HasError`
-(truncated, bad checksum, or undefined Echo code, RFC 4443 2.3 and 4) is discarded. -/
+(truncated, bad checksum, or undefined Echo code, RFC 4443 2.3 and 4) is discarded.
+
+`room` is the most octets of data in a packet that the host receives (`room6`). A request with more gets a reply or none, if the
+packet is longer than the link's MTU too: "the node must be able to accept packets as large as that link's MTU" (RFC 8200 5), and
+no longer ones. -/
 def Answer6 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths)
     (sent6 : List (List UInt8 × List UInt8))
     (sent6Frag : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes))
-    (p : List UInt8) (position : Nat)
+    (room : Nat) (p : List UInt8) (position : Nat)
     (act : Icmp6Action) (owe : List StackBoundary.Frame)
     (sent6Frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes))
     (st' : HostPaths) (hadFragmentHeader : Bool := hasFragmentHeader6 p)
@@ -634,7 +645,8 @@ def Answer6 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths)
             (ident.isSome → Ipv6IdentificationCounted cfg.mdl sent6Frag')) ∨
            (owe = [] ∧ sent6Frag' = sent6Frag ∧
             ((¬ ∃ hop, FirstHop cfg st (key6 out) hop) ∨
-             (ch.fragments6 = false ∧ min cfg.mtu6 (st.sendLimit cfg (key6 out)) < out.length)))) ∧
+             (ch.fragments6 = false ∧ min cfg.mtu6 (st.sendLimit cfg (key6 out)) < out.length) ∨
+             (cfg.mtu6 < limit6 p ∧ room < m.length)))) ∧
             st' = st
       | .toUpperLayer _ (.packetTooBig mtu q) =>
           owe = [] ∧ sent6Frag' = sent6Frag ∧

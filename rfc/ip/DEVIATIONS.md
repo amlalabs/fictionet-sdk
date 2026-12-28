@@ -372,6 +372,28 @@
   link; IPv6 cannot.
 - **Goes away** No.
 
+## An Echo Request longer than the link's MTU and than the host receives gets no reply
+
+- **Does** An Echo Request that comes in one frame gets no reply when its
+  datagram is longer than the link's MTU and has more data than the host
+  receives: EMTU_R less the header for IPv4, what a reassembly holds for IPv6.
+  With the memory for a link of 1500 octets, requests of 1500 and 1520 octets
+  are answered with all their data, and one of 1521 octets is not answered. Its
+  datagram is taken: one of that length for another protocol goes up to it.
+- **RFC 1122 section 3.2.2.6** "Data received in an ICMP Echo Request MUST be
+  entirely included in the resulting Echo Reply." **RFC 4443 section 4.2** "The
+  data received in the ICMPv6 Echo Request message MUST be returned entirely
+  and unmodified in the ICMPv6 Echo Reply message."
+- **RFC 8200 section 5** "From each link to which a node is directly attached,
+  the node must be able to accept packets as large as that link's MTU." **RFC
+  1122 section 3.3.2** EMTU_R "SHOULD be greater than or equal to the MTU of the
+  connected network(s)." Neither asks a host to take a longer one in one frame.
+- **Kind** Adds a limit.
+- **Why** Ours: the memory for owed messages is fixed. A place holds the reply
+  to every request that the link's MTU allows and to every one that the host
+  puts together from fragments.
+- **Goes away** No.
+
 ## Setting an IPv6 address on a link under 1280 octets refuses the whole list
 
 - **Does** `set_ip_addrs` refuses any address list containing an IPv6 address

@@ -54,9 +54,6 @@ def Dropped6 (cfg : HostConfig) (loopback : Bool) (p : List UInt8) : Prop :=
   Ipv6HasError (protocolConfig6 cfg) p .truncated ∨ Ipv6HasError (protocolConfig6 cfg) p .badVersion ∨
     Elsewhere6 cfg loopback p ∨ OverPadded6 cfg p ∨ walked cfg p = .noNext ∨ (2 ^ 32 ≤ limit6 p ∧ ∀ e, ¬ Stops6 cfg p e)
 
-/-- The octets of data a reassembly has room for: the slot's, or what the host says it can receive. -/
-def room6 (cfg : HostConfig) (q : State) : Nat := q.reassembly_data4.getD (cfg.emtu6 - 40)
-
 /-- The only reasons to drop a fragment that `.frag6` could take; its Fragment header is at `position`. -/
 def FragDrop6 (cfg : HostConfig) (q : State) (p : List UInt8) (position : Nat) : Prop :=
   let g := piece6 p (limit6 p) position
@@ -86,10 +83,12 @@ def EchoRequest6 (cfg : HostConfig) (p : List UInt8) : Prop :=
 
 /-- The only reasons for no Echo Reply to `p`: "Every node MUST implement an ICMPv6 Echo responder function that receives Echo Requests
 and originates corresponding Echo Replies" (RFC 4443 4.2); one to a group "SHOULD be sent" too. `hop`: the path of the reply has a
-first hop. -/
+first hop. The last: a packet longer than the link's MTU, with more data than the host receives. "The node must be able to accept packets
+as large as that link's MTU" (RFC 8200 5), and no longer ones. -/
 def EchoDrop6 (cfg : HostConfig) (q : State) (hop : Prop) (p : List UInt8) : Prop :=
   q.ring ≤ q.messages ∨ source6 p = List.replicate 16 0 ∨ loopback6 (source6 p) = true ∨ ¬ hop ∨
-    (multicast6 (destination6 p) = true ∧ ¬ ∃ a, (nodeAddresses cfg).ownUnicast a)
+    (multicast6 (destination6 p) = true ∧ ¬ ∃ a, (nodeAddresses cfg).ownUnicast a) ∨
+    (cfg.mtu6 < limit6 p ∧ ∃ position, walked cfg p = .upper 58 position ∧ room6 cfg q < limit6 p - position)
 
 /-- The ring of owed messages is full and `p` asks for one: it is an Echo Request, or has an error that ends its processing. The host
 has no place to write the message, and lets the packet go. -/

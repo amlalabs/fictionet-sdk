@@ -273,7 +273,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       FictionetSpec.Ip.v4Protocol p = 1 ∧
         (Accepted4 cfg p link ch.timestampOption ∧ SourceRouteAllowed4 ch p) ∧
         RecvIcmp4 cfg p link out ch.timestampOption ∧
-        ∃ paths owed', Answer4 cfg ch now q.paths q.pmtu4 p link act owe paths ∧
+        ∃ paths owed', Answer4 cfg ch now q.paths q.pmtu4 (emtu4Of cfg q.reassembly_data4 - 20) p link act owe paths ∧
           Rerouted cfg paths q.owed owed' ∧
           q' = { q with paths := paths, owed := owed' ++ owe,
                         pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg now p link }
@@ -282,7 +282,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
        | .toUpperLayer _ _ => RecvIcmp6 cfg p out
        | _ => out = .none) ∧
       ∃ position paths sent6Frag', Accepted6 cfg p 58 position ∧
-        Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag p position act owe sent6Frag' paths (cacheSlots := q.pmtu6Slots) ∧
+        Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag (room6 cfg q) p position act owe sent6Frag' paths (cacheSlots := q.pmtu6Slots) ∧
         q' = { q with paths := paths, owed := q.owed ++ owe, sent6Frag := sent6Frag' }
   | .handBack4 _ p link why owe, q' =>
       HandBack4 cfg q.paths p link why owe ∧ q' = { q with owed := q.owed ++ owe }
@@ -430,7 +430,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         (link != .unicast) = z.linkGroup ∧
         FictionetSpec.Ip.v4Protocol full = 1 ∧ Accepted4 cfg full link ch.timestampOption ∧
         RecvIcmp4 cfg full link out ch.timestampOption ∧
-        ∃ paths owed', Answer4 cfg ch now q.paths q.pmtu4 full link act owe paths ∧
+        ∃ paths owed', Answer4 cfg ch now q.paths q.pmtu4 (emtu4Of cfg q.reassembly_data4 - 20) full link act owe paths ∧
           Rerouted cfg paths q.owed owed' ∧
           q' = { q with paths := paths, owed := owed' ++ owe,
                         pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg now full link,
@@ -483,7 +483,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
          | .toUpperLayer _ _ => RecvIcmp6 cfg full out true
          | _ => out = .none) ∧
         ∃ position paths sent6Frag', Accepted6 cfg full 58 position ∧
-          Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag full position act owe sent6Frag' paths true q.pmtu6Slots ∧
+          Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag (room6 cfg q) full position act owe sent6Frag' paths true q.pmtu6Slots ∧
           q' = { q with paths := paths, owed := q.owed ++ owe, sent6Frag := sent6Frag',
                         reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                         held := if q.held = some k then none else q.held }
