@@ -291,7 +291,7 @@ fn tcp_syn_to_a_failed_neighbour_is_refused() {
             if never {
                 never_seen += 1;
             }
-            if never && matches!(step, TcpEthStep::Retry) && stack.has_link_owed() {
+            if never && matches!(step, TcpEthStep::Retry) && stack.link.owed_len > 0 {
                 never_drain += 1;
             }
             if !matches!(step, TcpEthStep::Retry) {

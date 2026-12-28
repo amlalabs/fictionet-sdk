@@ -22,15 +22,6 @@ pub struct Context {
     pub(crate) given_routes: GivenRoutes,
 }
 
-impl core::fmt::Debug for Context {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Context")
-            .field("addressing", &self.addressing)
-            .field("device_ip_mtu", &self.device_ip_mtu)
-            .finish_non_exhaustive()
-    }
-}
-
 /// The IPv4 network mask of a prefix of `prefix` bits.
 const fn mask4(prefix: u8) -> u32 {
     if prefix >= 32 {

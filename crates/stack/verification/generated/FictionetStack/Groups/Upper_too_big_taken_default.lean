@@ -21,8 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::Upper::too_big_taken]:
-    Source: 'crates/stack/src/lib.rs'
-    Visibility: public -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[expose, trait_default]
 def Upper.too_big_taken.default
   {Self : Type _} (self : Self) :

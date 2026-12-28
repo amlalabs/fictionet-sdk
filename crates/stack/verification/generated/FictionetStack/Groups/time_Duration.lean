@@ -24,10 +24,4 @@ namespace fictionet_stack
 structure time.Duration where
   micros : Std.U64
 
-/-- [fictionet_stack::time::{fictionet_stack::time::Duration}::from_micros]:
-    Source: 'crates/stack/src/time.rs'
-    Visibility: public -/
-def time.Duration.from_micros (micros : Std.U64) : Result time.Duration := do
-  ok { micros }
-
 end fictionet_stack

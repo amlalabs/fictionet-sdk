@@ -3,13 +3,12 @@ module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetLayerTcp.Groups.Tcp_set_device_mtu
-public import FictionetStack.Groups.iface_Addressing
 public import FictionetStack.Groups.iface_context_Context_draw_port
 public import FictionetStack.Groups.iface_context_Context_impl_device_ip_mtu
-public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_finish_open
@@ -48,12 +47,12 @@ def sockets.tcp_calls.TcpSockets.connect
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
   (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (h : sockets.TcpHandle) (cx : iface.context.Context) (stack : Stack R MB)
+  (h : sockets.TcpHandle) (interface : iface.InterfaceOf R MB)
   (remote : sockets.Endpoint) («local» : sockets.ListenEndpoint) :
   Result ((core.result.Result Unit sockets.tcp.ConnectError) ×
     (sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
     Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed) ×
-    iface.context.Context)
+    (iface.InterfaceOf R MB))
   := do
   let r ← sockets.tcp.TcpSockets.row_of TcpMemoryInst self h
   match r with
@@ -74,18 +73,20 @@ def sockets.tcp_calls.TcpSockets.connect
       | sockets.tcp.State.TimeWait => ok true
     if b
     then
-      let r1 ← sockets.tcp_calls.active_ends cx stack remote «local»
+      let r1 ←
+        sockets.tcp_calls.active_ends interface.cx interface.stack remote
+          «local»
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf with
       | core.ops.control_flow.ControlFlow.Continue val =>
         let (source, drawn) := val
-        let (cx1, i) ←
+        let (c, i) ←
           if drawn
           then
             do
-            let (i1, cx2) ← iface.context.Context.draw_port cx
-            ok (cx2, i1)
-          else ok (cx, «local».port)
+            let (i1, c1) ← iface.context.Context.draw_port interface.cx
+            ok (c1, i1)
+          else ok (interface.cx, «local».port)
         let b1 ←
           match state with
           | sockets.tcp.State.Closed => ok false
@@ -105,7 +106,7 @@ def sockets.tcp_calls.TcpSockets.connect
             sockets.tcp_calls.TcpSockets.abort_before_open TcpMemoryInst self
               «at»
           else ok self
-        let i1 ← iface.context.Context.impl.device_ip_mtu cx1
+        let i1 ← iface.context.Context.impl.device_ip_mtu c
         let t ←
           fictionet_layer_tcp.Tcp.set_device_mtu
             TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self1.host i1
@@ -119,52 +120,52 @@ def sockets.tcp_calls.TcpSockets.connect
           let self3 ←
             sockets.tcp.TcpSockets.finish_open TcpMemoryInst self2 «at»
               «name» le
-          ok (core.result.Result.Ok (), self3, cx1)
+          ok (core.result.Result.Ok (), self3, { interface with cx := c })
         | core.result.Result.Err te =>
           match te with
           | fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist =>
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,
-              self2, cx1)
+              self2, { interface with cx := c })
           | fictionet_interface_streams.tcp.TcpError.ConnectionClosing =>
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,
-              self2, cx1)
+              self2, { interface with cx := c })
           | fictionet_interface_streams.tcp.TcpError.ConnectionAlreadyExists =>
             ok (core.result.Result.Err sockets.tcp.ConnectError.InvalidState,
-              self2, cx1)
+              self2, { interface with cx := c })
           | fictionet_interface_streams.tcp.TcpError.RemoteSocketUnspecified =>
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,
-              self2, cx1)
+              self2, { interface with cx := c })
           | fictionet_interface_streams.tcp.TcpError.InvalidRemote =>
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,
-              self2, cx1)
+              self2, { interface with cx := c })
           | fictionet_interface_streams.tcp.TcpError.InsufficientResources =>
             ok (core.result.Result.Err sockets.tcp.ConnectError.InvalidState,
-              self2, cx1)
+              self2, { interface with cx := c })
           | fictionet_interface_streams.tcp.TcpError.ConnectionReset =>
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,
-              self2, cx1)
+              self2, { interface with cx := c })
           | fictionet_interface_streams.tcp.TcpError.ConnectionRefused =>
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,
-              self2, cx1)
+              self2, { interface with cx := c })
           | fictionet_interface_streams.tcp.TcpError.ConnectionTimedOut =>
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,
-              self2, cx1)
+              self2, { interface with cx := c })
           | fictionet_interface_streams.tcp.TcpError.PortInUse =>
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,
-              self2, cx1)
+              self2, { interface with cx := c })
           | fictionet_interface_streams.tcp.TcpError.ConnectionIllegal =>
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,
-              self2, cx1)
+              self2, { interface with cx := c })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             Unit (core.convert.FromSame sockets.tcp.ConnectError) residual
-        ok (r2, self, cx)
+        ok (r2, self, interface)
     else
       ok (core.result.Result.Err sockets.tcp.ConnectError.InvalidState, self,
-        cx)
+        interface)
   | core.result.Result.Err _ =>
     ok (core.result.Result.Err sockets.tcp.ConnectError.InvalidHandle, self,
-      cx)
+      interface)
 
 end fictionet_stack

@@ -26,9 +26,10 @@
 
 extern crate std;
 
+use crate::tests::egress;
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Pulled, Takes, call_time};
-use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};
+use fictionet_interface_datagrams_with_ports::{SendRequest, ToUdp};
 use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6};
 use fictionet_layer_link::Medium as LinkMedium;
 use fictionet_layer_tcp::{
@@ -41,9 +42,20 @@ use fictionet_layer_udp::{
 };
 use std::{vec, vec::Vec};
 
-use crate::{IFACE_MAX_ADDR_COUNT, IpStep, Routing, Stack, Transports, UdpEthStep, Upper};
+use crate::sockets::{SocketSet, TcpEntry, UdpEntry};
+use crate::tx::IpStep;
+use crate::{IFACE_MAX_ADDR_COUNT, Routing, Stack, UdpEthStep, Upper};
 
 struct Streams;
+impl crate::sockets::TcpMemory for Streams {
+    type Entries = Vec<TcpEntry>;
+}
+impl crate::sockets::UdpMemory for Datagrams {
+    type Entries = Vec<UdpEntry>;
+    fn set_addresses(held: &mut Addresses, addresses: Addresses) {
+        *held = addresses;
+    }
+}
 impl TcpMemory for Streams {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
@@ -124,7 +136,7 @@ fn udp() -> Udp<Datagrams> {
         size6_max: MTU - fictionet_layer_ip::HEADER6,
         ephemeral_key: [1; 32],
     };
-    let mut udp: Udp<Datagrams> = Udp::new(
+    Udp::new(
         &config,
         &host,
         UdpArenas {
@@ -132,21 +144,12 @@ fn udp() -> Udp<Datagrams> {
             addresses: Addresses::NONE,
         },
     )
-    .unwrap();
-    assert!(matches!(
-        udp.rows[0].bind(&BindRequest {
-            address: None,
-            port: 5000,
-            remote: None,
-        }),
-        BindOutcome::Bound(_)
-    ));
-    udp
+    .unwrap()
 }
 
 /// A stack on `medium` at `10.0.0.1/24` and `fd00::1/64`, alone on its
 /// wire, with its transports.
-fn node(medium: LinkMedium) -> (Stack, Transports<Streams, Datagrams>) {
+fn node(medium: LinkMedium) -> (Stack, SocketSet<Streams, Datagrams>) {
     let mut stack = <Stack>::new(
         medium,
         [2, 0, 0, 0, 0, 1],
@@ -170,13 +173,13 @@ fn node(medium: LinkMedium) -> (Stack, Transports<Streams, Datagrams>) {
         prefix: 64,
     };
     assert!(stack.configure(&addrs4, 1, &addrs6, 1, &Routing::NONE));
-    (stack, Transports::new(tcp(), udp(), MTU as u32))
+    (stack, egress::upper(tcp(), udp(), MTU as u32, 5000))
 }
 
-fn udp_send(up: &mut Transports<Streams, Datagrams>, now: u64, destination: Address) {
+fn udp_send(up: &mut SocketSet<Streams, Datagrams>, now: u64, destination: Address) {
     let data = [7u8; 64];
     let mut scratch = [0u8; 16];
-    let _ = up.udp.call(
+    let _ = up.udp.udp.call(
         now,
         ToUdp::Send(SendRequest {
             src_port: 5000,
@@ -363,10 +366,10 @@ fn the_link_frame_survives_the_pulls_before_its_emit() {
                 }
             }
             for _ in 0..8 {
-                match s.prepare_udp_eth(&mut up.udp) {
+                match s.prepare_udp_eth(&mut up.udp.udp) {
                     UdpEthStep::Emit(plan) => {
                         let mut frame = vec![0; plan.frame_len];
-                        s.emit_udp_eth(&mut up.udp, &plan, &mut frame);
+                        s.emit_udp_eth(&mut up.udp.udp, &plan, &mut frame);
                     }
                     _ => break,
                 }
@@ -400,10 +403,10 @@ fn a_failed_neighbour_is_pulled_between_a_plan_and_its_emit() {
                     udp_send(up, now, Address::v4(v4(3)));
                 }
                 for _ in 0..4 {
-                    match s.prepare_udp_eth(&mut up.udp) {
+                    match s.prepare_udp_eth(&mut up.udp.udp) {
                         UdpEthStep::Emit(plan) => {
                             let mut frame = vec![0; plan.frame_len];
-                            s.emit_udp_eth(&mut up.udp, &plan, &mut frame);
+                            s.emit_udp_eth(&mut up.udp.udp, &plan, &mut frame);
                         }
                         _ => break,
                     }

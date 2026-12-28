@@ -48,8 +48,7 @@ namespace fictionet_stack
 def IpArena (R : Std.Usize) (MB : Std.Usize) := Unit
 
 /-- [fictionet_stack::Stack]
-    Source: 'crates/stack/src/lib.rs'
-    Visibility: public -/
+    Source: 'crates/stack/src/lib.rs' -/
 structure Stack (R : Std.Usize) (MB : Std.Usize) where
   last_now : Std.U64
   link_due : Std.U64

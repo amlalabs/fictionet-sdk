@@ -13,6 +13,7 @@ use super::udp::{
 };
 use super::{Endpoint, InvalidHandle, ListenEndpoint, UdpHandle, UdpMemory, UdpSockets};
 use crate::Stack;
+use crate::iface::InterfaceOf;
 
 /// The addresses a datagram read from a queue gives its reader.
 const fn to_of(m: &Meta) -> UdpTo {
@@ -235,7 +236,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         Ok((local, source))
     }
 
-    /// Queues `data` as one datagram to `to`, which `stack` is to send.
+    /// Queues `data` as one datagram to `to`, which `interface` is to send.
     ///
     /// # Errors
     ///
@@ -251,7 +252,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn send_slice<const R: usize, const MB: usize>(
         &mut self,
-        stack: &Stack<R, MB>,
+        interface: &InterfaceOf<R, MB>,
         h: UdpHandle,
         data: &[u8],
         to: &UdpTo,
@@ -267,7 +268,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             }
             None => return Err(UdpSendError::InvalidHandle),
         };
-        let (local, source) = self.ends_now(stack, at, df_mode, to, data.len())?;
+        let (local, source) = self.ends_now(&interface.stack, at, df_mode, to, data.len())?;
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
@@ -300,7 +301,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     /// with what was written there.
     pub fn send_room<const R: usize, const MB: usize>(
         &mut self,
-        stack: &Stack<R, MB>,
+        interface: &InterfaceOf<R, MB>,
         h: UdpHandle,
         len: usize,
         to: &UdpTo,
@@ -313,7 +314,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             None => return Err(UdpSendError::InvalidHandle),
         };
         // `?` has no translation in a function that lends a place.
-        if let Err(e) = self.ends_now(stack, at, df_mode, to, len) {
+        if let Err(e) = self.ends_now(&interface.stack, at, df_mode, to, len) {
             return Err(e);
         }
         let Some(row) = self.udp.rows.row_mut(at) else {
@@ -345,7 +346,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     /// [`Self::send_slice`]. The place is given up on any error.
     pub fn send_written<const R: usize, const MB: usize>(
         &mut self,
-        stack: &Stack<R, MB>,
+        interface: &InterfaceOf<R, MB>,
         h: UdpHandle,
     ) -> Result<(), UdpSendError> {
         let Ok(at) = self.row_of(h) else {
@@ -373,7 +374,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         if !matches!(place, Some(p) if p == pending.place) {
             return Err(UdpSendError::InvalidCount);
         }
-        let (local, source) = self.ends_now(stack, at, df_mode, &pending.to, pending.len)?;
+        let (local, source) =
+            self.ends_now(&interface.stack, at, df_mode, &pending.to, pending.len)?;
         let entry = self.outbound(at, source);
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);

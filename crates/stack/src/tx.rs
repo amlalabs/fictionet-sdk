@@ -173,14 +173,6 @@ pub enum UdpEthStep {
 }
 
 impl<const R: usize, const MB: usize> Stack<R, MB> {
-    /// Whether the link layer currently owes one or more frames.
-    #[must_use]
-    #[cold]
-    #[inline(never)]
-    pub const fn has_link_owed(&self) -> bool {
-        self.link.owed_len > 0
-    }
-
     /// Whether the link's `prepare` at `self.last_now` has anything to do:
     /// frames it owes or a timer due. Otherwise it offers nothing and
     /// changes nothing but its clock.

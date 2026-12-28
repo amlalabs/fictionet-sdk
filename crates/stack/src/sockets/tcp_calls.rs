@@ -12,7 +12,7 @@ use super::tcp::{
     next_ephemeral,
 };
 use crate::Stack;
-use crate::iface::Context;
+use crate::iface::{Context, InterfaceOf};
 use fictionet_core::Address;
 use fictionet_layer_link::nd::MIN_LINK_MTU;
 
@@ -176,8 +176,8 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     /// Connects to `remote` from `local` (an active OPEN); the SYN goes at
     /// the next poll. A local port of zero takes an ephemeral port, the
     /// next one when a connection of the set holds the same four ends; a
-    /// local address of none, the source `stack` chooses for the remote
-    /// ([`Stack::source_for`]).
+    /// local address of none, the source `interface` chooses for the remote
+    /// ([`InterfaceOf::source_for`]).
     ///
     /// # Errors
     ///
@@ -189,8 +189,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     pub fn connect<const R: usize, const MB: usize>(
         &mut self,
         h: TcpHandle,
-        cx: &mut Context,
-        stack: &Stack<R, MB>,
+        interface: &mut InterfaceOf<R, MB>,
         remote: Endpoint,
         local: ListenEndpoint,
     ) -> Result<(), ConnectError> {
@@ -201,18 +200,22 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         if !matches!(state, State::Closed | State::Listen | State::TimeWait) {
             return Err(ConnectError::InvalidState);
         }
-        let (source, drawn) = active_ends(cx, stack, remote, local)?;
+        let (source, drawn) = active_ends(&interface.cx, &interface.stack, remote, local)?;
         let ends = Active {
             local: Endpoint {
                 address: source,
-                port: if drawn { cx.draw_port() } else { local.port },
+                port: if drawn {
+                    interface.cx.draw_port()
+                } else {
+                    local.port
+                },
             },
             remote,
         };
         if matches!(state, State::TimeWait | State::Listen) {
             self.abort_before_open(at);
         }
-        self.host.set_device_mtu(cx.device_ip_mtu());
+        self.host.set_device_mtu(interface.cx.device_ip_mtu());
         match self.open_active(at, ends, drawn) {
             Ok(name) => {
                 self.finish_open(at, name, ListenEndpoint::default());

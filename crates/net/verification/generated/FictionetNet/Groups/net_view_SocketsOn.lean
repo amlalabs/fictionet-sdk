@@ -23,7 +23,7 @@ namespace fictionet_net
     Visibility: public -/
 structure net.view.SocketsOn (S : Type _) (K : Type _) where
   sockets : S
-  stack : K
+  iface : K
 
 /-- [fictionet_net::net::view::{impl core::ops::deref::Deref<Clause0_Target> for fictionet_net::net::view::SocketsOn<S, K>}::deref]:
     Source: 'crates/net/src/net/view.rs'

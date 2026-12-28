@@ -135,18 +135,18 @@ fn a_stale_handle_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: Worl
         local: None,
     };
     let (iface, set) = w.net.split();
-    let (stack, udp) = (iface.core().stack(), set.udp_mut());
-    udp.send_room(stack, h, 4, &good)
+    let (iface, udp) = (iface.core(), set.udp_mut());
+    udp.send_room(iface, h, 4, &good)
         .unwrap()
         .copy_from_slice(b"kept");
     for _ in 0..2 {
         assert_eq!(
-            udp.send_room(stack, stale, 4, &good).map(|_| ()),
+            udp.send_room(iface, stale, 4, &good).map(|_| ()),
             Err(UdpSendError::InvalidHandle)
         );
     }
-    assert_eq!(udp.send_written(stack, h), Ok(()));
-    assert_eq!(udp.send_written(stack, h), Err(UdpSendError::InvalidCount));
+    assert_eq!(udp.send_written(iface, h), Ok(()));
+    assert_eq!(udp.send_written(iface, h), Err(UdpSendError::InvalidCount));
     w.run(20);
     assert_eq!(w.sent, [(PORT, b"kept".to_vec())]);
 }
@@ -221,20 +221,20 @@ fn an_unbound_socket_has_no_room<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, 
         local: None,
     };
     let (iface, set) = w.net.split();
-    let stack = iface.core().stack();
+    let iface = iface.core();
     let h = set.add_udp().unwrap();
     let udp = set.udp_mut();
     assert_eq!(
-        udp.send_room(stack, h, 4, &to).map(|_| ()),
+        udp.send_room(iface, h, 4, &to).map(|_| ()),
         Err(UdpSendError::Unaddressable)
     );
-    assert_eq!(udp.send_written(stack, h), Err(UdpSendError::InvalidCount));
-    iface.core().bind_udp(set, h, PORT.into()).unwrap();
+    assert_eq!(udp.send_written(iface, h), Err(UdpSendError::InvalidCount));
+    iface.bind_udp(set, h, PORT.into()).unwrap();
     let udp = set.udp_mut();
-    udp.send_room(stack, h, 4, &to)
+    udp.send_room(iface, h, 4, &to)
         .unwrap()
         .copy_from_slice(b"kept");
-    assert_eq!(udp.send_written(stack, h), Ok(()));
+    assert_eq!(udp.send_written(iface, h), Ok(()));
     w.run(20);
     assert_eq!(w.sent, [(PORT, b"kept".to_vec())]);
     assert_ne!(w.net.split().1.remove_udp(h), Err(InvalidHandle));

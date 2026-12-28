@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetStack.Groups.Stack_has_group4
-public import FictionetStack.Groups.Stack_has_group6
-public import FictionetStack.Groups.iface_InterfaceOf_impl_stack
+public import FictionetStack.Groups.iface_settings_InterfaceOf_has_group4
+public import FictionetStack.Groups.iface_settings_InterfaceOf_has_group6
 public import FictionetNet.Groups.iface_InterfaceOf
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,12 +34,10 @@ def iface.InterfaceOf.has_multicast_group
   let a ← coreconvertIntoT2AddressInst.into addr
   match a with
   | fictionet_core.addresses.Address.V4 a1 =>
-    let s ← fictionet_stack.iface.InterfaceOf.impl.stack self.core
     let i ← lift (core.num.U32.from_be_bytes a1)
-    fictionet_stack.Stack.has_group4 s i
+    fictionet_stack.iface.settings.InterfaceOf.has_group4 self.core i
   | fictionet_core.addresses.Address.V6 a1 =>
-    let s ← fictionet_stack.iface.InterfaceOf.impl.stack self.core
     let i ← lift (core.num.U128.from_be_bytes a1)
-    fictionet_stack.Stack.has_group6 s i
+    fictionet_stack.iface.settings.InterfaceOf.has_group6 self.core i
 
 end fictionet_net

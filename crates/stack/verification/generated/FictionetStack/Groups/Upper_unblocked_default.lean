@@ -20,8 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::Upper::unblocked]:
-    Source: 'crates/stack/src/lib.rs'
-    Visibility: public -/
+    Source: 'crates/stack/src/lib.rs' -/
 @[expose, trait_default]
 def Upper.unblocked.default {Self : Type _} (self : Self) : Result Self := do
   ok self

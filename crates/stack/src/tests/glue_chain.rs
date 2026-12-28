@@ -2,7 +2,7 @@
 //! same layers.
 //!
 //! Each node `a` is two copies of the same interface given the same
-//! inputs: `glue`, a [`Stack`] with its [`Transports`], driven through
+//! inputs: `glue`, a [`Stack`] under a [`SocketSet`], driven through
 //! the entrances `fictionet-net` calls, in the order it calls them; and
 //! `join`, the same link, IP, TCP and UDP held in core's
 //! `Chain<Chain<Link, Ip>, Pair<Tcp, Udp>>` (the nesting of the
@@ -24,7 +24,7 @@
 //!   the join's `wake`.
 //!
 //! Records the join's `pull` hands up past the transports go to the user,
-//! who keeps none; the glue's `Upper::pull` pulls the same records.
+//! who keeps none; the set's pull takes the same records for its sockets.
 //!
 //! The glue's clock call (`advance_clock`) moves only the stack's own
 //! clock and has no join call: the layers' clocks move when they are
@@ -37,9 +37,10 @@
 
 extern crate std;
 
+use crate::tests::egress;
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Chain, Holds, Layer, Pair, Pulled, Takes};
-use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};
+use fictionet_interface_datagrams_with_ports::{SendRequest, ToUdp};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Address4Request, AddressRequest};
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
@@ -59,10 +60,11 @@ use fictionet_layer_udp::{
     Addresses, Arenas as UdpArenas, Bootstrap, Config as UdpConfig, HostConfig, MIN_RECEIVE_BUFFER,
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout,
 };
+use fictionet_stack::sockets::{SocketSet, TcpEntry, UdpEntry};
 use fictionet_stack::time::Duration;
 use fictionet_stack::{
     IFACE_MAX_ADDR_COUNT, IpArena, Routing, STANDARD_MESSAGES, STANDARD_REASSEMBLY, Stack,
-    TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep,
+    TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
 };
 use std::boxed::Box;
 use std::format;
@@ -74,6 +76,15 @@ use std::{vec, vec::Vec};
 // Memory of the transports.
 
 struct Streams;
+impl crate::sockets::TcpMemory for Streams {
+    type Entries = Vec<TcpEntry>;
+}
+impl crate::sockets::UdpMemory for Datagrams {
+    type Entries = Vec<UdpEntry>;
+    fn set_addresses(held: &mut Addresses, addresses: Addresses) {
+        *held = addresses;
+    }
+}
 impl TcpMemory for Streams {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
@@ -91,7 +102,7 @@ impl UdpMemory for Datagrams {
     const BOOTSTRAP: Bootstrap = Bootstrap::Off;
 }
 
-type Up = Transports<Streams, Datagrams>;
+type Up = SocketSet<Streams, Datagrams>;
 
 const BUF: usize = 8192;
 const ROWS: usize = 2;
@@ -172,7 +183,7 @@ fn udp(last: u8, mtu: usize) -> Udp<Datagrams> {
         size6_max: mtu.saturating_sub(fictionet_layer_ip::HEADER6),
         ephemeral_key: [last; 32],
     };
-    let mut udp: Udp<Datagrams> = Udp::new(
+    Udp::new(
         &config,
         &host,
         UdpArenas {
@@ -180,16 +191,7 @@ fn udp(last: u8, mtu: usize) -> Udp<Datagrams> {
             addresses: Addresses::NONE,
         },
     )
-    .unwrap();
-    assert!(matches!(
-        udp.rows[0].bind(&BindRequest {
-            address: None,
-            port: UDP_PORT,
-            remote: None,
-        }),
-        BindOutcome::Bound(_)
-    ));
-    udp
+    .unwrap()
 }
 
 /// The addresses a node is configured with: `10.0.0.<last>/24` and, when
@@ -419,13 +421,13 @@ fn glue_egress(s: &mut Stack, up: &mut Up, ethernet: bool, fill: u8) -> Vec<Vec<
             continue;
         }
         let went = if s.tcp_first() {
-            match tcp_step(s, &mut up.tcp, ethernet, fill) {
-                Went::Nothing => udp_step(s, &mut up.udp, ethernet, fill),
+            match tcp_step(s, &mut up.tcp.host, ethernet, fill) {
+                Went::Nothing => udp_step(s, &mut up.udp.udp, ethernet, fill),
                 went => went,
             }
         } else {
-            match udp_step(s, &mut up.udp, ethernet, fill) {
-                Went::Nothing => tcp_step(s, &mut up.tcp, ethernet, fill),
+            match udp_step(s, &mut up.udp.udp, ethernet, fill) {
+                Went::Nothing => tcp_step(s, &mut up.tcp.host, ethernet, fill),
                 went => went,
             }
         };
@@ -495,17 +497,16 @@ struct Reads {
     sources: (u32, u128),
     addresses: Addresses,
     sizes: (usize, usize),
-    link_mtu: (u32, u32),
+    payload_max: (u32, u32),
     path_mtu: Vec<u32>,
     reassembly_timeout: Duration,
     any_ip: bool,
     receive_limit: usize,
-    has_link_owed: bool,
+    link_owed: bool,
     needs_link_drain: bool,
     needs_ip_drain: bool,
     lower_wake: u64,
     next_poll_ms: Option<u64>,
-    poll_delay_ms: Option<u64>,
     has_group4: bool,
     udp_max_sizes: Vec<(usize, usize)>,
     tcp_wake: u64,
@@ -558,7 +559,6 @@ fn layer_only(mut r: Reads) -> Reads {
     r.addresses = Addresses::NONE;
     r.sizes = (0, 0);
     r.next_poll_ms = None;
-    r.poll_delay_ms = None;
     r
 }
 
@@ -569,17 +569,16 @@ fn glue_reads(s: &Stack, up: &Up, raw: u64) -> Reads {
         sources: (0, 0),
         addresses: Addresses::NONE,
         sizes: (0, 0),
-        link_mtu: s.link_mtu(),
+        payload_max: s.ip.host.payload_max,
         path_mtu: destinations().iter().map(|d| s.path_mtu(d)).collect(),
         reassembly_timeout: s.reassembly_timeout(),
         any_ip: s.any_ip(),
         receive_limit: s.receive_limit(),
-        has_link_owed: s.has_link_owed(),
+        link_owed: s.link.owed_len > 0,
         needs_link_drain: s.needs_link_drain(),
         needs_ip_drain: s.needs_ip_drain(),
         lower_wake: s.lower_wake(),
         next_poll_ms: None,
-        poll_delay_ms: None,
         has_group4: s.has_group4(0xe000_0001),
         udp_max_sizes: destinations()
             .iter()
@@ -596,7 +595,7 @@ fn glue_reads(s: &Stack, up: &Up, raw: u64) -> Reads {
         udp_deferred_at: 0,
     };
     let _ = raw;
-    transport_reads(&up.tcp, &up.udp, &mut r);
+    transport_reads(&up.tcp.host, &up.udp.udp, &mut r);
     r
 }
 
@@ -627,10 +626,7 @@ fn join_reads(j: &Join, now: u64) -> Reads {
         sources: (0, 0),
         addresses: Addresses::NONE,
         sizes: (0, 0),
-        link_mtu: (
-            host.payload_max.0 + fictionet_layer_ip::HEADER4 as u32,
-            host.payload_max.1 + fictionet_layer_ip::HEADER6 as u32,
-        ),
+        payload_max: host.payload_max,
         path_mtu: destinations()
             .iter()
             .map(|d| join_path_mtu(ip, now, d))
@@ -638,7 +634,7 @@ fn join_reads(j: &Join, now: u64) -> Reads {
         reassembly_timeout: Duration::from_millis(ip.reassembly_timeout_ms()),
         any_ip: ip.any_ip(),
         receive_limit: link.receive_limit(),
-        has_link_owed: link.owed_len > 0,
+        link_owed: link.owed_len > 0,
         needs_link_drain: (link.owed_len > 0) | (now >= link_due),
         needs_ip_drain: (host.icmp.len > 0)
             | (ip.reasm.wake() <= now)
@@ -646,7 +642,6 @@ fn join_reads(j: &Join, now: u64) -> Reads {
             | ((host.routes4_len | host.routes6_len) != 0),
         lower_wake: join_lower_wake(link, ip),
         next_poll_ms: None,
-        poll_delay_ms: None,
         has_group4: host.has_group4(0xe000_0001),
         udp_max_sizes: destinations()
             .iter()
@@ -740,18 +735,20 @@ impl Twin {
         let jnow = start;
         let mut join_tcp = tcp(last);
         join_tcp.set_device_mtu(mtu as u32);
+        let mut join_udp = udp(last, mtu);
+        egress::bind(&mut join_udp, UDP_PORT);
         let join = Chain::new(
             Chain::new(link, ip),
             Pair::new(
                 join_tcp,
                 fictionet_layer_tcp::PROTOCOL,
-                udp(last, mtu),
+                join_udp,
                 fictionet_layer_udp::PROTOCOL,
             ),
         );
         let twin = Self {
             glue,
-            glue_up: Transports::new(tcp(last), udp(last, mtu), mtu as u32),
+            glue_up: egress::upper(tcp(last), udp(last, mtu), mtu as u32, UDP_PORT),
             join,
             jnow,
             ethernet: matches!(medium, LinkMedium::Ethernet),
@@ -782,8 +779,8 @@ impl Twin {
         let g = self
             .glue
             .lower_wake()
-            .min(Layer::wake(&self.glue_up.tcp))
-            .min(Layer::wake(&self.glue_up.udp));
+            .min(Layer::wake(&self.glue_up.tcp.host))
+            .min(Layer::wake(&self.glue_up.udp.udp));
         let j = Layer::wake(&self.join);
         if g != j {
             panic!(
@@ -949,7 +946,7 @@ impl Twin {
     ) -> T {
         let now = self.glue.last_now();
         assert_eq!(now, self.jnow);
-        let a = call(&mut self.glue_up.tcp, &mut self.glue_up.udp, now);
+        let a = call(&mut self.glue_up.tcp.host, &mut self.glue_up.udp.udp, now);
         let pair = &mut self.join.upper;
         let b = call(&mut pair.first, &mut pair.second, now);
         if a != b {
@@ -1015,7 +1012,7 @@ impl Peer {
         assert!(stack.configure(&a4, 1, &a6, n6, &routing()));
         Self {
             stack,
-            up: Transports::new(tcp(last), udp(last, mtu), mtu as u32),
+            up: egress::upper(tcp(last), udp(last, mtu), mtu as u32, UDP_PORT),
             ethernet: matches!(medium, LinkMedium::Ethernet),
         }
     }
@@ -1203,7 +1200,7 @@ impl World {
         self.names_a
             .iter()
             .copied()
-            .filter(|n| self.a.glue_up.tcp.status(*n).is_some())
+            .filter(|n| self.a.glue_up.tcp.host.status(*n).is_some())
             .collect()
     }
 
@@ -1382,7 +1379,7 @@ impl World {
                 } else {
                     Address::v4(v4(1))
                 };
-                let _ = self.b.up.udp.call(
+                let _ = self.b.up.udp.udp.call(
                     self.now,
                     ToUdp::Send(SendRequest {
                         src_port: UDP_PORT,
@@ -1404,11 +1401,11 @@ impl World {
             14 => {
                 // b sends on its connections.
                 for name in self.names_b.into_iter().flatten() {
-                    if let Some((first, _)) = self.b.up.tcp.send_room(name) {
+                    if let Some((first, _)) = self.b.up.tcp.host.send_room(name) {
                         let n = first.len().min(1 + self.rng.below(2000) as usize);
                         if n > 0 {
                             first[..n].fill(0x55);
-                            let _ = self.b.up.tcp.host_call(
+                            let _ = self.b.up.tcp.host.host_call(
                                 self.now,
                                 TcpHostCall::SendWritten {
                                     name,
@@ -1423,13 +1420,14 @@ impl World {
             _ => {
                 // b reads what came.
                 for name in self.names_b.into_iter().flatten() {
-                    let (x, y) = self.b.up.tcp.readable(name);
+                    let (x, y) = self.b.up.tcp.host.readable(name);
                     let n = x.len() + y.len();
                     if n > 0 {
                         let _ = self
                             .b
                             .up
                             .tcp
+                            .host
                             .host_call(self.now, TcpHostCall::ReceiveRead { name, count: n });
                     }
                 }
@@ -1516,10 +1514,10 @@ impl World {
     /// b listens again on every row whose connection is gone.
     fn listen_b(&mut self) {
         for row in 0..ROWS {
-            if self.names_b[row].is_some_and(|n| self.b.up.tcp.status(n).is_some()) {
+            if self.names_b[row].is_some_and(|n| self.b.up.tcp.host.status(n).is_some()) {
                 continue;
             }
-            if let TcpHostAnswer::Named(name) = self.b.up.tcp.host_call(
+            if let TcpHostAnswer::Named(name) = self.b.up.tcp.host.host_call(
                 self.now,
                 TcpHostCall::OpenPassive {
                     row,
@@ -1543,7 +1541,7 @@ impl World {
             if self.shape.unplug && step % 120 == 100 {
                 self.unplugged = false;
             }
-            while let Pulled::Up(_) = Takes::pull(&mut self.b.up.tcp, self.now) {}
+            while let Pulled::Up(_) = Takes::pull(&mut self.b.up.tcp.host, self.now) {}
             self.listen_b();
             for _ in 0..1 + self.rng.below(3) {
                 self.random_action();
@@ -1811,7 +1809,7 @@ fn case_tcp_arrival_mtu() {
             },
         )
     });
-    let _ = w.b.up.tcp.host_call(
+    let _ = w.b.up.tcp.host.host_call(
         w.now,
         TcpHostCall::OpenActive {
             row: 1,
@@ -1851,12 +1849,12 @@ fn case_udp_resolution_failure() {
     w.settle(5);
     udp_send(&mut w, Address::v6(v6(9)), 100);
     w.settle(5);
-    assert_eq!(w.a.glue_up.udp.rows[0].tx.len, 1);
+    assert_eq!(w.a.glue_up.udp.udp.rows[0].tx.len, 1);
     for _ in 0..4 {
         w.now += 1000;
         w.settle(5);
     }
-    assert_eq!(w.a.glue_up.udp.rows[0].tx.len, 0);
+    assert_eq!(w.a.glue_up.udp.udp.rows[0].tx.len, 0);
 }
 
 /// Each case alone; each must find the glue and the join the same.

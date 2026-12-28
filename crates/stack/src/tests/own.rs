@@ -18,7 +18,7 @@ extern crate std;
 
 use fictionet_core::Address;
 use fictionet_core::layer::call_time;
-use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};
+use fictionet_interface_datagrams_with_ports::{SendRequest, ToUdp};
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6};
 use fictionet_layer_link::Medium as LinkMedium;
@@ -32,12 +32,23 @@ use fictionet_layer_udp::{
 };
 use std::{vec, vec::Vec};
 
+use crate::sockets::{SocketSet, TcpEntry, UdpEntry};
+use crate::tests::egress;
 use crate::{
-    IFACE_MAX_ADDR_COUNT, Routing, Stack, TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep,
+    IFACE_MAX_ADDR_COUNT, Routing, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
     time::Duration,
 };
 
 struct Streams;
+impl crate::sockets::TcpMemory for Streams {
+    type Entries = Vec<TcpEntry>;
+}
+impl crate::sockets::UdpMemory for Datagrams {
+    type Entries = Vec<UdpEntry>;
+    fn set_addresses(held: &mut Addresses, addresses: Addresses) {
+        *held = addresses;
+    }
+}
 impl TcpMemory for Streams {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
@@ -66,7 +77,7 @@ const fn v6(last: u8) -> u128 {
 }
 
 /// Every clause of `StackDriven.Own` on `stack` and `up`.
-fn own(stack: &Stack, up: &Transports<Streams, Datagrams>) {
+fn own(stack: &Stack, up: &SocketSet<Streams, Datagrams>) {
     assert_eq!(
         stack.link_due,
         stack.link.due.min(stack.link.arp_due),
@@ -149,7 +160,7 @@ fn udp(last: u8, mtu: usize) -> Udp<Datagrams> {
         size6_max: mtu.saturating_sub(fictionet_layer_ip::HEADER6),
         ephemeral_key: [last; 32],
     };
-    let mut udp: Udp<Datagrams> = Udp::new(
+    Udp::new(
         &config,
         &host,
         UdpArenas {
@@ -157,22 +168,13 @@ fn udp(last: u8, mtu: usize) -> Udp<Datagrams> {
             addresses: Addresses::NONE,
         },
     )
-    .unwrap();
-    assert!(matches!(
-        udp.rows[0].bind(&BindRequest {
-            address: None,
-            port: 5000,
-            remote: None,
-        }),
-        BindOutcome::Bound(_)
-    ));
-    udp
+    .unwrap()
 }
 
 /// A stack and its transports, at `10.0.0.<last>/24` and `fd00::<last>/64`.
 struct Node {
     stack: Stack,
-    up: Transports<Streams, Datagrams>,
+    up: SocketSet<Streams, Datagrams>,
 }
 
 impl Node {
@@ -202,7 +204,7 @@ impl Node {
         assert!(stack.configure(&addrs4, 1, &addrs6, 1, &Routing::NONE));
         let node = Self {
             stack,
-            up: Transports::new(tcp(last), udp(last, mtu), mtu as u32),
+            up: egress::upper(tcp(last), udp(last, mtu), mtu as u32, 5000),
         };
         node.own();
         node
@@ -273,11 +275,12 @@ impl Node {
 
     fn tcp_step(&mut self, ethernet: bool, out: &mut Vec<Vec<u8>>) -> Went {
         if ethernet {
-            match self.stack.prepare_tcp_eth(&mut self.up.tcp) {
+            match self.stack.prepare_tcp_eth(&mut self.up.tcp.host) {
                 TcpEthStep::Emit(plan) => {
                     self.own();
                     let mut frame = vec![0; plan.frame_len];
-                    self.stack.emit_tcp_eth(&mut self.up.tcp, &plan, &mut frame);
+                    self.stack
+                        .emit_tcp_eth(&mut self.up.tcp.host, &plan, &mut frame);
                     out.push(frame);
                     Went::Sent
                 }
@@ -285,11 +288,12 @@ impl Node {
                 TcpEthStep::None => Went::Nothing,
             }
         } else {
-            match self.stack.prepare_tcp_ip(&mut self.up.tcp) {
+            match self.stack.prepare_tcp_ip(&mut self.up.tcp.host) {
                 TcpIpStep::Emit(plan) => {
                     self.own();
                     let mut frame = vec![0; plan.total];
-                    self.stack.emit_tcp_ip(&mut self.up.tcp, &plan, &mut frame);
+                    self.stack
+                        .emit_tcp_ip(&mut self.up.tcp.host, &plan, &mut frame);
                     out.push(frame);
                     Went::Sent
                 }
@@ -301,11 +305,12 @@ impl Node {
 
     fn udp_step(&mut self, ethernet: bool, out: &mut Vec<Vec<u8>>) -> Went {
         if ethernet {
-            match self.stack.prepare_udp_eth(&mut self.up.udp) {
+            match self.stack.prepare_udp_eth(&mut self.up.udp.udp) {
                 UdpEthStep::Emit(plan) => {
                     self.own();
                     let mut frame = vec![0; plan.frame_len];
-                    self.stack.emit_udp_eth(&mut self.up.udp, &plan, &mut frame);
+                    self.stack
+                        .emit_udp_eth(&mut self.up.udp.udp, &plan, &mut frame);
                     out.push(frame);
                     Went::Sent
                 }
@@ -313,11 +318,12 @@ impl Node {
                 UdpEthStep::None => Went::Nothing,
             }
         } else {
-            match self.stack.prepare_udp_ip(&mut self.up.udp) {
+            match self.stack.prepare_udp_ip(&mut self.up.udp.udp) {
                 UdpIpStep::Emit(plan) => {
                     self.own();
                     let mut frame = vec![0; plan.total];
-                    self.stack.emit_udp_ip(&mut self.up.udp, &plan, &mut frame);
+                    self.stack
+                        .emit_udp_ip(&mut self.up.udp.udp, &plan, &mut frame);
                     out.push(frame);
                     Went::Sent
                 }
@@ -410,7 +416,7 @@ fn read(tcp: &mut Tcp<Streams>, now: u64, name: TcpName) {
 fn udp_send(node: &mut Node, now: u64, destination: Address, len: usize) {
     let data = vec![7; len];
     let mut scratch = [0u8; 16];
-    let _ = node.up.udp.call(
+    let _ = node.up.udp.udp.call(
         now,
         ToUdp::Send(SendRequest {
             src_port: 5000,
@@ -478,7 +484,7 @@ fn exercise(medium: LinkMedium, mtu: usize) {
     w.now = 3000;
     w.settle();
     let server = named(host(
-        &mut w.b.up.tcp,
+        &mut w.b.up.tcp.host,
         w.now,
         TcpHostCall::OpenPassive {
             row: 0,
@@ -487,7 +493,7 @@ fn exercise(medium: LinkMedium, mtu: usize) {
         },
     ));
     let client = named(host(
-        &mut w.a.up.tcp,
+        &mut w.a.up.tcp.host,
         w.now,
         TcpHostCall::OpenActive {
             row: 0,
@@ -502,13 +508,13 @@ fn exercise(medium: LinkMedium, mtu: usize) {
     w.settle();
     for round in 0..20u64 {
         w.now += 7;
-        send(&mut w.a.up.tcp, w.now, client, &[round as u8; 900]);
-        send(&mut w.b.up.tcp, w.now, server, &[round as u8; 300]);
+        send(&mut w.a.up.tcp.host, w.now, client, &[round as u8; 900]);
+        send(&mut w.b.up.tcp.host, w.now, server, &[round as u8; 300]);
         w.a.own();
         w.b.own();
         w.settle();
-        read(&mut w.b.up.tcp, w.now, server);
-        read(&mut w.a.up.tcp, w.now, client);
+        read(&mut w.b.up.tcp.host, w.now, server);
+        read(&mut w.a.up.tcp.host, w.now, client);
         udp_send(&mut w.a, w.now, Address::v4(v4(2)), 64);
         udp_send(&mut w.a, w.now, Address::v6(v6(2)), 64);
         w.settle();
@@ -525,7 +531,11 @@ fn exercise(medium: LinkMedium, mtu: usize) {
     w.settle();
     udp_send(&mut w.b, w.now, Address::v6(v6(1)), 1200);
     w.settle();
-    let _ = host(&mut w.a.up.tcp, w.now, TcpHostCall::Close { name: client });
+    let _ = host(
+        &mut w.a.up.tcp.host,
+        w.now,
+        TcpHostCall::Close { name: client },
+    );
     w.settle();
     for step in 0..40u64 {
         w.now += 500 + step * 97;
@@ -560,7 +570,7 @@ fn udp_before_pull_after_mtu_notice() -> Node {
     udp_send(&mut node, 5001, Address::v6(v6(2)), 1320);
     node.deliver(&[router_advertisement(1280, true)]);
     assert_eq!(node.stack.link.mtu_for(&Address::v6(v6(2))), 1280);
-    assert_eq!(node.stack.link_mtu().1, 1500);
+    assert_eq!(node.stack.ip.host.mtu6(), 1500);
     node
 }
 
@@ -569,9 +579,9 @@ fn joined_udp_size_refusal(node: Node) -> Option<fictionet_interface_datagrams::
 
     let now = node.stack.last_now;
     let pair = Pair::new(
-        node.up.tcp,
+        node.up.tcp.host,
         fictionet_layer_tcp::PROTOCOL,
-        node.up.udp,
+        node.up.udp.udp,
         fictionet_layer_udp::PROTOCOL,
     );
     let mut joined = Chain::new(Chain::new(node.stack.link, node.stack.ip), pair);
@@ -585,11 +595,11 @@ fn ethernet_udp_size_refusal_matches_after_router_mtu_notice() {
     let mut fast = udp_before_pull_after_mtu_notice();
     assert!(fast.stack.prepare_lower().is_none());
     assert!(matches!(
-        fast.stack.prepare_udp_eth(&mut fast.up.udp),
+        fast.stack.prepare_udp_eth(&mut fast.up.udp.udp),
         UdpEthStep::Retry
     ));
     assert_eq!(
-        fast.up.udp.send_error,
+        fast.up.udp.udp.send_error,
         joined_udp_size_refusal(udp_before_pull_after_mtu_notice()),
     );
 }

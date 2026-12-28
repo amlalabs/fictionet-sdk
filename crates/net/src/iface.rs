@@ -147,7 +147,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         ) else {
             return Err(DeviceRefused);
         };
-        below.stack_mut().set_receive_limit(config.receive_limit);
+        below.set_receive_limit(config.receive_limit);
         Ok(Self { core: below })
     }
 
@@ -214,27 +214,21 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         self.core.poll_delay(timestamp, sockets)
     }
 
-    /// What a TCP `connect` takes: what the sockets read of the interface,
-    /// and the stack, which chooses the source.
-    pub const fn context_and_stack(
-        &mut self,
-    ) -> (
-        &mut fictionet_stack::iface::Context,
-        &fictionet_stack::Stack<R, MB>,
-    ) {
-        self.core.context_and_stack()
-    }
-
     /// The stack's interface.
     #[must_use]
     pub const fn core(&self) -> &fictionet_stack::iface::InterfaceOf<R, MB> {
         &self.core
     }
 
+    /// The stack's interface, to change.
+    pub const fn core_mut(&mut self) -> &mut fictionet_stack::iface::InterfaceOf<R, MB> {
+        &mut self.core
+    }
+
     /// The hardware address.
     #[must_use]
     pub const fn hardware_addr(&self) -> HardwareAddress {
-        match self.core.stack().hardware_addr() {
+        match self.core.hardware_addr() {
             Some(address) => HardwareAddress::Ethernet(EthernetAddress(address)),
             None => HardwareAddress::Ip,
         }
@@ -255,7 +249,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             HardwareAddress::Ethernet(eth) => Some(eth.0),
             HardwareAddress::Ip => None,
         };
-        if self.core.stack_mut().set_hardware_addr(address) {
+        if self.core.set_hardware_addr(address) {
             Ok(())
         } else {
             Err(HardwareAddrRefused)
@@ -274,7 +268,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         sockets: &mut SocketSet<TM, UM>,
     ) {
         self.core
-            .stack_mut()
             .learn_neighbour4(sockets, address.to_bits(), link.0);
     }
 
@@ -288,7 +281,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// one on its network, else the best of its family (RFC 6724 for IPv6).
     #[must_use]
     pub fn get_source_address(&self, destination: &Address) -> Option<Address> {
-        self.core.stack().source_for(*destination)
+        self.core.source_for(*destination)
     }
 
     /// Replaces the addresses with `cidrs`, and tells the sockets.
@@ -359,24 +352,24 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// Ethernet FCS left out.
     #[must_use]
     pub const fn receive_limit(&self) -> usize {
-        self.core.stack().receive_limit()
+        self.core.receive_limit()
     }
 
     /// Sets the longest frame the interface takes.
     pub const fn set_receive_limit(&mut self, limit: usize) {
-        self.core.stack_mut().set_receive_limit(limit);
+        self.core.set_receive_limit(limit);
     }
 
     /// The packet reassembly timeout.
     #[must_use]
     pub const fn reassembly_timeout(&self) -> Duration {
-        self.core.stack().reassembly_timeout()
+        self.core.reassembly_timeout()
     }
 
     /// Sets the packet reassembly timeout. IP refuses zero and timeouts
     /// above `u64::MAX / 2` milliseconds; then the timeout stays as it was.
     pub const fn set_reassembly_timeout(&mut self, timeout: Duration) {
-        let _ = self.core.stack_mut().set_reassembly_timeout(timeout);
+        let _ = self.core.set_reassembly_timeout(timeout);
     }
 
     /// Turns `any_ip` on or off: with it on, the interface takes a unicast
@@ -395,7 +388,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// Whether `any_ip` is on.
     #[must_use]
     pub const fn any_ip(&self) -> bool {
-        self.core.stack().any_ip()
+        self.core.any_ip()
     }
 
     /// Joins an IPv4 or IPv6 multicast group (`IGMPv2` RFC 2236 / `MLDv2` RFC
@@ -403,16 +396,16 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// group is not on a link whose MTU is under 1280 (RFC 8200 section 5).
     pub fn join_multicast_group(&mut self, addr: impl Into<Address>) -> bool {
         match addr.into() {
-            Address::V4(a) => self.core.stack_mut().join_group4(u32::from_be_bytes(a)),
-            Address::V6(a) => self.core.stack_mut().join_group6(u128::from_be_bytes(a)),
+            Address::V4(a) => self.core.join_group4(u32::from_be_bytes(a)),
+            Address::V6(a) => self.core.join_group6(u128::from_be_bytes(a)),
         }
     }
 
     /// Leaves a multicast group the interface joined.
     pub fn leave_multicast_group(&mut self, addr: impl Into<Address>) -> bool {
         match addr.into() {
-            Address::V4(a) => self.core.stack_mut().leave_group4(u32::from_be_bytes(a)),
-            Address::V6(a) => self.core.stack_mut().leave_group6(u128::from_be_bytes(a)),
+            Address::V4(a) => self.core.leave_group4(u32::from_be_bytes(a)),
+            Address::V6(a) => self.core.leave_group6(u128::from_be_bytes(a)),
         }
     }
 
@@ -420,8 +413,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     #[must_use]
     pub fn has_multicast_group(&self, addr: impl Into<Address>) -> bool {
         match addr.into() {
-            Address::V4(a) => self.core.stack().has_group4(u32::from_be_bytes(a)),
-            Address::V6(a) => self.core.stack().has_group6(u128::from_be_bytes(a)),
+            Address::V4(a) => self.core.has_group4(u32::from_be_bytes(a)),
+            Address::V6(a) => self.core.has_group6(u128::from_be_bytes(a)),
         }
     }
 
@@ -429,6 +422,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// between `local` and `remote`, UDP header included.
     #[must_use]
     pub fn udp_max_sizes(&self, local: Address, remote: Address, tos: u8) -> (usize, usize) {
-        self.core.stack().udp_max_sizes(local, remote, tos)
+        self.core.udp_max_sizes(local, remote, tos)
     }
 }

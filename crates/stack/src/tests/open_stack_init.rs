@@ -141,7 +141,7 @@ fn node(last: u8, seed: u64) -> Node {
     ));
     assert_eq!(stack.sources().0, ip);
     // mtu_lo, mtu_hi, on the MTU the stack's IP layer took.
-    let mtu = stack.link_mtu().0 as usize;
+    let mtu = stack.ip.mtu();
     assert_eq!(mtu, MTU);
     assert!(IPV4_MIN_REASSEMBLY <= mtu);
     assert!(mtu <= MESSAGE_MAX);

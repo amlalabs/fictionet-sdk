@@ -433,7 +433,7 @@ fn the_old_handle_is_refused<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>)
         assert_eq!(udp.status(h).err(), Some(InvalidHandle));
         assert_eq!(udp.close(h), Err(InvalidHandle));
         assert_eq!(
-            udp.send_slice(iface.core().stack(), h, b"late", &to),
+            udp.send_slice(iface.core(), h, b"late", &to),
             Err(UdpSendError::InvalidHandle)
         );
         assert_eq!(udp.recv(h), Err(UdpRecvError::InvalidHandle));

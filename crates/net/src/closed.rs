@@ -131,10 +131,10 @@
 //! # let limits = Limits::new().tcp_sockets(2).udp_sockets(2);
 //! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1), limits).build(&mut device, Instant::ZERO).unwrap();
 //! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2), limits).build(&mut device, Instant::ZERO).unwrap();
-//! let _ = net.iface().core().stack();
+//! let _ = net.iface().core();
 //! ```
 //!
-//! What the sockets read of the interface, with the ephemeral port stream:
+//! The stack's interface under the interface, to change:
 //!
 //! ```compile_fail,E0599
 //! # use fictionet_net::{Limits, Net, Secrets};
@@ -153,7 +153,7 @@
 //! # let limits = Limits::new().tcp_sockets(2).udp_sockets(2);
 //! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1), limits).build(&mut device, Instant::ZERO).unwrap();
 //! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2), limits).build(&mut device, Instant::ZERO).unwrap();
-//! let _ = net.iface_mut().context_and_stack();
+//! let _ = net.iface_mut().core_mut();
 //! ```
 //!
 //! A poll of this network's interface over another's sockets:

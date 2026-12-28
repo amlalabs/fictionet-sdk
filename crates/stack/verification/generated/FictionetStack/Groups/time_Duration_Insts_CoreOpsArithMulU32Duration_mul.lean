@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.core_ops_arith_Mul
 public import FictionetStack.Groups.time_Duration
 public import FictionetStack.Groups.time_mul_u64
+public import FictionetStack.Groups.time_Duration_from_micros
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -8,7 +8,7 @@ use core::ops::{Deref, DerefMut};
 use fictionet_core::Address;
 use fictionet_interface_byte_stream::socket::{RecvOutcome, SendOutcome, TcpSocketFacade};
 use fictionet_interface_datagrams::IcmpMessage;
-use fictionet_stack::Stack;
+use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
     Endpoint, TcpHandle, TcpMemory, TcpSockets, UdpHandle, UdpMemory, UdpSockets, UdpTo,
 };
@@ -366,17 +366,17 @@ pub struct Udp<T> {
     pub(super) h: UdpHandle,
 }
 
-/// The table of a net's UDP sockets with the stack that sends for them: what
+/// The table of a net's UDP sockets with the interface that sends for them: what
 /// [`Net::udp_mut`](super::Net::udp_mut) gives [`Udp`].
 pub type UdpTable<'a, UM, const R: usize, const MB: usize> =
-    SocketsOn<&'a mut UdpSockets<UM>, &'a Stack<R, MB>>;
+    SocketsOn<&'a mut UdpSockets<UM>, &'a InterfaceOf<R, MB>>;
 
-/// The sockets a call works on, and the stack it sends through. Its parts
+/// The sockets a call works on, and the interface it sends through. Its parts
 /// are type parameters because Aeneas returns no borrow through a field
 /// that is itself a `&mut`.
 pub struct SocketsOn<S, K> {
     pub(super) sockets: S,
-    pub(super) stack: K,
+    pub(super) iface: K,
 }
 
 impl<S: Deref, K> Deref for SocketsOn<S, K> {
@@ -537,23 +537,23 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
 /// when `fill` answers `Some`, else given up.
 pub(super) fn udp_send_with<UM: UdpMemory, const R: usize, const MB: usize, T>(
     sockets: &mut UdpSockets<UM>,
-    stack: &Stack<R, MB>,
+    iface: &InterfaceOf<R, MB>,
     h: UdpHandle,
     len: usize,
     to: &UdpTo,
     fill: impl FnOnce(&mut [u8]) -> Option<T>,
 ) -> Result<Option<T>, Error> {
-    let room = sockets.send_room(stack, h, len, to)?;
+    let room = sockets.send_room(iface, h, len, to)?;
     let filled = fill(room);
     if filled.is_some() {
-        sockets.send_written(stack, h)?;
+        sockets.send_written(iface, h)?;
     } else {
         sockets.give_up_room(h)?;
     }
     Ok(filled)
 }
 
-impl<UM, S, const R: usize, const MB: usize> Udp<SocketsOn<S, &Stack<R, MB>>>
+impl<UM, S, const R: usize, const MB: usize> Udp<SocketsOn<S, &InterfaceOf<R, MB>>>
 where
     UM: UdpMemory,
     S: DerefMut<Target = UdpSockets<UM>>,
@@ -577,7 +577,7 @@ where
         let to = to.into();
         self.table
             .sockets
-            .send_slice(self.table.stack, self.h, data, &to.0)
+            .send_slice(self.table.iface, self.h, data, &to.0)
             .map_err(Error::from)
     }
 
@@ -599,7 +599,7 @@ where
         let to = to.into();
         udp_send_with(
             &mut *self.table.sockets,
-            self.table.stack,
+            self.table.iface,
             self.h,
             len,
             &to.0,
@@ -628,7 +628,7 @@ where
         match self
             .table
             .sockets
-            .send_room(self.table.stack, self.h, len, &to.0)
+            .send_room(self.table.iface, self.h, len, &to.0)
         {
             Ok(room) => Ok(room),
             Err(e) => Err(e.into()),
@@ -642,10 +642,10 @@ where
     /// `InvalidCount` when none was placed since the last send.
     #[inline]
     pub fn commit(&mut self) -> Result<(), Error> {
-        let stack = self.table.stack;
+        let iface = self.table.iface;
         self.table
             .sockets
-            .send_written(stack, self.h)
+            .send_written(iface, self.h)
             .map_err(Error::from)
     }
 }

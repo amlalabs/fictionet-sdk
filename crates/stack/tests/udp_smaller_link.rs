@@ -185,21 +185,18 @@ fn on_link(mtu: usize) -> (Interface, Wire) {
     (iface, wire)
 }
 
-/// An interface on a link of `mtu` that holds `addresses`, with settings the
-/// set has not taken from any of `before`: it takes an interface's settings
-/// when their generation is not the one it last took.
-fn on_link_with(mtu: usize, addresses: &[[u8; 4]], before: &[&Interface]) -> (Interface, Wire) {
+/// An interface on a link of `mtu` that holds `addresses`, given `changes`
+/// times over: a set takes the settings of an interface that changed as often
+/// as the one it was last polled on for the same, so each interface a set
+/// meets has changed more often than the last.
+fn on_link_with(mtu: usize, addresses: &[[u8; 4]], changes: usize) -> (Interface, Wire) {
     let addresses: Vec<_> = addresses
         .iter()
         .map(|a| held(Address::V4(*a), 24))
         .collect();
     let (mut iface, wire) = on_link(mtu);
     let mut other = sockets();
-    while iface.ip_addrs().is_empty()
-        || before
-            .iter()
-            .any(|b| b.stack().config_gen() == iface.stack().config_gen())
-    {
+    for _ in 0..changes {
         // The addresses it has already would be no change.
         assert!(iface.set_ip_addrs(&[], &mut other));
         assert!(iface.set_ip_addrs(&addresses, &mut other));
@@ -258,7 +255,7 @@ fn datagrams_too_long_for_the_new_link_tell_their_sockets_and_those_behind_them_
     let mut queue = |i: usize, data: &[u8], address| {
         let queued = set
             .udp_mut()
-            .send_slice(wide.stack(), handles[i], data, &to(address));
+            .send_slice(&wide, handles[i], data, &to(address));
         assert_eq!(queued, Ok(()), "socket {i} queues {} octets", data.len());
     };
     for i in [0, 1] {
@@ -270,7 +267,7 @@ fn datagrams_too_long_for_the_new_link_tell_their_sockets_and_those_behind_them_
         queue(i, &[i as u8; 5], PEER);
     }
 
-    let (mut narrow, mut link) = on_link_with(1279, &[LOCAL], &[&wide]);
+    let (mut narrow, mut link) = on_link_with(1279, &[LOCAL], 2);
     settle(&mut narrow, &mut link, &mut set, Instant::ZERO);
     let mut went: Vec<Vec<u8>> = link.sent.iter().map(|p| p[28..].to_vec()).collect();
     went.sort();
@@ -299,7 +296,7 @@ fn datagrams_too_long_for_the_new_link_tell_their_sockets_and_those_behind_them_
 fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source() {
     const OTHER: [u8; 4] = [10, 0, 0, 9];
     let mut set = sockets();
-    let (mut wide, mut wide_wire) = on_link_with(1500, &[LOCAL, OTHER], &[]);
+    let (mut wide, mut wide_wire) = on_link_with(1500, &[LOCAL, OTHER], 1);
     wide.poll(Instant::ZERO, &mut wide_wire, &mut set);
     let [first, second] = [1000, 1001].map(|port| {
         let h = set.add_udp().expect("a free row");
@@ -318,12 +315,12 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
         local: Some(Address::V4(source)),
     };
     let udp = set.udp_mut();
-    let answer = udp.send_slice(wide.stack(), first, b"small", &from(OTHER));
+    let answer = udp.send_slice(&wide, first, b"small", &from(OTHER));
     assert_eq!(answer, Ok(()));
-    let answer = udp.send_slice(wide.stack(), second, &[7; 1400], &from(LOCAL));
+    let answer = udp.send_slice(&wide, second, &[7; 1400], &from(LOCAL));
     assert_eq!(answer, Ok(()));
 
-    let (mut narrow, mut full) = on_link_with(1279, &[OTHER], &[&wide]);
+    let (mut narrow, mut full) = on_link_with(1279, &[OTHER], 2);
     full.room = false;
     narrow.poll(Instant::ZERO, &mut full, &mut set);
     assert_eq!(full.sent.len(), 0, "the link has no room");
@@ -332,7 +329,7 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
         assert_eq!(set.udp_mut().take_error(h), Ok(None), "nothing to tell yet");
     }
 
-    let (mut again, mut link) = on_link_with(1500, &[OTHER], &[&wide, &narrow]);
+    let (mut again, mut link) = on_link_with(1500, &[OTHER], 3);
     settle(&mut again, &mut link, &mut set, Instant::ZERO);
     assert_eq!(set.udp_mut().take_error(first), Ok(None));
     assert_eq!(
@@ -341,7 +338,7 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
     );
     assert_eq!(set.udp().status(second).expect("live").send_queue, 0);
     let udp = set.udp_mut();
-    let answer = udp.send_slice(again.stack(), second, b"after", &from(OTHER));
+    let answer = udp.send_slice(&again, second, b"after", &from(OTHER));
     assert_eq!(answer, Ok(()));
     settle(&mut again, &mut link, &mut set, Instant::ZERO);
     let went: Vec<_> = link.sent.iter().map(|p| (&p[12..16], &p[28..])).collect();
@@ -379,9 +376,9 @@ fn a_set_never_polled_queues_no_datagram_past_the_link() {
         let data = vec![7; most + 1];
         let udp = set.udp_mut();
         assert_eq!(
-            udp.send_slice(iface.stack(), h, &data, &to),
+            udp.send_slice(&iface, h, &data, &to),
             Err(UdpSendError::TooLarge)
         );
-        assert_eq!(udp.send_slice(iface.stack(), h, &data[1..], &to), Ok(()));
+        assert_eq!(udp.send_slice(&iface, h, &data[1..], &to), Ok(()));
     }
 }

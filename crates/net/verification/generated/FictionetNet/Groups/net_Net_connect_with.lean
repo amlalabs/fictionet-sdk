@@ -10,7 +10,7 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_tcp_OptionsError
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_connect
-public import FictionetNet.Groups.iface_InterfaceOf_context_and_stack
+public import FictionetNet.Groups.iface_InterfaceOf_core_mut
 public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromConnectError_from
@@ -82,17 +82,16 @@ def net.Net.connect_with
         fictionet_stacksocketsTcpMemoryInst tcp val options
     match r1 with
     | core.result.Result.Ok _ =>
-      let ((cx, stack), context_and_stack_back) ←
-        iface.InterfaceOf.context_and_stack self.iface
-      let (r2, tcp2, cx1) ←
+      let (io, core_mut_back) ← iface.InterfaceOf.core_mut self.iface
+      let (r2, tcp2, io1) ←
         fictionet_stack.sockets.tcp_calls.TcpSockets.connect
-          fictionet_stacksocketsTcpMemoryInst tcp1 val cx stack remote1 local1
+          fictionet_stacksocketsTcpMemoryInst tcp1 val io remote1 local1
       match r2 with
       | core.result.Result.Ok _ =>
-        let io := context_and_stack_back cx1
+        let io2 := core_mut_back io1
         let ss1 := tcp_mut_back tcp2
         ok (core.result.Result.Ok { h := val },
-          { iface := io, sockets := ss1 })
+          { iface := io2, sockets := ss1 })
       | core.result.Result.Err e =>
         let refused ←
           core.convert.IntoFrom.into
@@ -102,8 +101,8 @@ def net.Net.connect_with
           fictionet_stack.sockets.SocketSet.remove_tcp
             fictionet_stacksocketsTcpMemoryInst
             fictionet_stacksocketsUdpMemoryInst ss1 val
-        let io := context_and_stack_back cx1
-        ok (core.result.Result.Err refused, { iface := io, sockets := ss2 })
+        let io2 := core_mut_back io1
+        ok (core.result.Result.Err refused, { iface := io2, sockets := ss2 })
     | core.result.Result.Err e =>
       let refused ←
         core.convert.IntoFrom.into

@@ -408,13 +408,10 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         let h = self.sockets.add_tcp()?;
         let tcp = self.sockets.tcp_mut();
         let refused = match tcp.set_options(h, &options) {
-            Ok(()) => {
-                let (cx, stack) = self.iface.context_and_stack();
-                match tcp.connect(h, cx, stack, remote, local) {
-                    Ok(()) => return Ok(TcpStream { h }),
-                    Err(e) => e.into(),
-                }
-            }
+            Ok(()) => match tcp.connect(h, self.iface.core_mut(), remote, local) {
+                Ok(()) => return Ok(TcpStream { h }),
+                Err(e) => e.into(),
+            },
             Err(e) => e.into(),
         };
         let _ = self.sockets.remove_tcp(h);
@@ -525,7 +522,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     pub fn udp_mut(&mut self, socket: &impl BoundUdp) -> Udp<UdpTable<'_, UM, R, MB>> {
         let table = UdpTable {
             sockets: self.sockets.udp_mut(),
-            stack: self.iface.core().stack(),
+            iface: self.iface.core(),
         };
         Udp {
             table,
@@ -654,7 +651,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         data: &[u8],
     ) -> Result<(), Error> {
         Ok(self.sockets.udp_mut().send_slice(
-            self.iface.core().stack(),
+            self.iface.core(),
             socket.h,
             data,
             &broadcast(port),
@@ -675,7 +672,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         len: usize,
         fill: impl FnOnce(&mut [u8]) -> Option<R2>,
     ) -> Result<Option<R2>, Error> {
-        let (udp, stack) = (self.sockets.udp_mut(), self.iface.core().stack());
-        view::udp_send_with(udp, stack, socket.h, len, &broadcast(port), fill)
+        let (udp, iface) = (self.sockets.udp_mut(), self.iface.core());
+        view::udp_send_with(udp, iface, socket.h, len, &broadcast(port), fill)
     }
 }

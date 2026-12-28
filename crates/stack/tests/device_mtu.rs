@@ -218,11 +218,10 @@ fn an_open_connection_goes_on_over_a_device_of_eighty_octets() {
         address: address(2),
         port: 80,
     };
-    let (context, stack) = a.interface.context_and_stack();
     let connecting = a
         .sockets
         .tcp_mut()
-        .connect(a.socket, context, stack, remote, 0.into());
+        .connect(a.socket, &mut a.interface, remote, 0.into());
     assert_eq!(connecting, Ok(()));
     for now in 1..10 {
         a.poll(now, &mut b);

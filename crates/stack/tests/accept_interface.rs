@@ -72,24 +72,39 @@ fn iface(medium: Medium, address: Option<[u8; 6]>) -> Iface {
 /// What the ledger holds of the interface: the receive limit, `any_ip` and the clock.
 const fn held(iface: &Iface) -> (usize, bool, i64) {
     (
-        iface.stack().receive_limit(),
-        iface.stack().any_ip(),
+        iface.receive_limit(),
+        iface.any_ip(),
         iface.now().total_micros(),
     )
+}
+
+/// An active OPEN that draws its local port.
+fn connect(iface: &mut Iface, sockets: &mut SocketSet<FixedMem, FixedMem>) {
+    let h = sockets.add_tcp().expect("a free row");
+    let to = Endpoint {
+        address: Address::V4([10, 0, 0, 2]),
+        port: 80,
+    };
+    assert_eq!(
+        sockets
+            .tcp_mut()
+            .connect(h, iface, to, ListenEndpoint::default()),
+        Ok(())
+    );
 }
 
 /// The group calls, whatever they answer.
 fn each_group(iface: &mut Iface, start: (usize, bool, i64)) {
     for group in [0xE000_0001_u32, 0xE000_00FB, 0x0A00_0001] {
-        let joined = iface.stack_mut().join_group4(group);
+        let joined = iface.join_group4(group);
         assert_eq!(held(iface), start, "join_group4 answered {joined}");
-        let left = iface.stack_mut().leave_group4(group);
+        let left = iface.leave_group4(group);
         assert_eq!(held(iface), start, "leave_group4 answered {left}");
     }
     for group in [0xFF02_0000_0000_0000_0000_0000_0000_00FB_u128, 1] {
-        let joined = iface.stack_mut().join_group6(group);
+        let joined = iface.join_group6(group);
         assert_eq!(held(iface), start, "join_group6 answered {joined}");
-        let left = iface.stack_mut().leave_group6(group);
+        let left = iface.leave_group6(group);
         assert_eq!(held(iface), start, "leave_group6 answered {left}");
     }
 }
@@ -121,7 +136,7 @@ fn each(medium: Medium, address: Option<[u8; 6]>) {
     }
     each_group(&mut iface, start);
     for timeout in [Duration::from_secs(30), Duration::from_micros(0)] {
-        let taken = iface.stack_mut().set_reassembly_timeout(timeout);
+        let taken = iface.set_reassembly_timeout(timeout);
         assert_eq!(
             held(&iface),
             start,
@@ -134,18 +149,16 @@ fn each(medium: Medium, address: Option<[u8; 6]>) {
         Some([1, 0, 0, 0, 0, 0]),
         None,
     ] {
-        let taken = iface.stack_mut().set_hardware_addr(asked);
+        let taken = iface.set_hardware_addr(asked);
         assert_eq!(held(&iface), start, "set_hardware_addr answered {taken}");
     }
-    let _ = iface.context().draw_port();
-    assert_eq!(held(&iface), start, "draw_port");
-    let _ = iface
-        .stack()
-        .udp_max_sizes(Address::V4([10, 0, 0, 1]), Address::V4([10, 0, 0, 2]), 0);
+    connect(&mut iface, &mut sockets);
+    assert_eq!(held(&iface), start, "connect");
+    let _ = iface.udp_max_sizes(Address::V4([10, 0, 0, 1]), Address::V4([10, 0, 0, 2]), 0);
     assert_eq!(held(&iface), start, "udp_max_sizes");
 
     for limit in [0, 60, usize::MAX] {
-        iface.stack_mut().set_receive_limit(limit);
+        iface.set_receive_limit(limit);
         assert_eq!(held(&iface), (limit, start.1, start.2), "set_receive_limit");
     }
     for on in [true, false, true] {
@@ -166,13 +179,14 @@ fn the_interface_calls_keep_the_limit_any_ip_and_the_clock_on_bare_ip() {
 
 /// What the ledger holds of what the program gave: the addresses, the routes, and whether a group
 /// is joined. `set_routes` that answers true sets the routes read back and nothing else of these;
-/// one that answers false, `draw_port` and `set_receive_limit` leave all of them.
+/// one that answers false, `connect` and `set_receive_limit` leave all of them.
 #[test]
-fn set_routes_draw_port_and_the_receive_limit_keep_what_was_given() {
+fn set_routes_connect_and_the_receive_limit_keep_what_was_given() {
     let mut iface = iface(Medium::Ethernet, Some([2, 0, 0, 0, 0, 1]));
     let cidr = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
-    assert!(iface.set_ip_addrs(&[cidr], &mut fresh_sockets()));
-    assert!(iface.stack_mut().join_group4(0xE000_00FB));
+    let mut sockets = fresh_sockets();
+    assert!(iface.set_ip_addrs(&[cidr], &mut sockets));
+    assert!(iface.join_group4(0xE000_00FB));
     let route = GivenRoute {
         cidr: Cidr::ANY_V4,
         via_router: Address::V4([10, 0, 0, 254]),
@@ -183,16 +197,16 @@ fn set_routes_draw_port_and_the_receive_limit_keep_what_was_given() {
     assert!(iface.set_routes(&[route]));
     assert!(one_route(iface.routes(), &route));
     assert_eq!(iface.ip_addrs(), [cidr]);
-    assert!(iface.stack().has_group4(0xE000_00FB));
+    assert!(iface.has_group4(0xE000_00FB));
     assert!(!iface.set_routes(&[route; 9]));
     assert!(one_route(iface.routes(), &route));
     assert_eq!(iface.ip_addrs(), [cidr]);
-    let _ = iface.context().draw_port();
-    iface.stack_mut().set_receive_limit(60);
+    connect(&mut iface, &mut sockets);
+    iface.set_receive_limit(60);
     assert!(one_route(iface.routes(), &route));
     assert_eq!(iface.ip_addrs(), [cidr]);
-    assert!(iface.stack().has_group4(0xE000_00FB));
-    assert!(!iface.stack().has_group4(0xE000_0001));
+    assert!(iface.has_group4(0xE000_00FB));
+    assert!(!iface.has_group4(0xE000_0001));
 }
 
 /// Whether `held` is the one route `route`.
@@ -213,16 +227,16 @@ fn fresh_interface_holds_initial_ledger_state() {
         (Medium::Ip, None),
     ] {
         let mut iface = iface(medium, address);
-        iface.stack_mut().set_receive_limit(512);
-        assert_eq!(iface.stack().receive_limit(), 512);
-        assert!(!iface.stack().any_ip());
+        iface.set_receive_limit(512);
+        assert_eq!(iface.receive_limit(), 512);
+        assert!(!iface.any_ip());
         assert_eq!(iface.now().total_micros(), 7000);
         assert_eq!(iface.addressing().n4, 0);
         assert_eq!(iface.addressing().n6, 0);
         assert_eq!(iface.ip_addrs(), []);
         assert!(iface.routes().is_empty());
         for g4 in [0_u32, 0x0A00_0001, 0xE000_0001, 0xE000_00FB, 0xEF01_0203] {
-            assert!(!iface.stack().has_group4(g4));
+            assert!(!iface.has_group4(g4));
         }
         for g6 in [
             0_u128,
@@ -230,7 +244,7 @@ fn fresh_interface_holds_initial_ledger_state() {
             0xFF02_0000_0000_0000_0000_0000_0000_0001,
             0xFF02_0000_0000_0000_0000_0000_0000_00FB,
         ] {
-            assert!(!iface.stack().has_group6(g6));
+            assert!(!iface.has_group6(g6));
         }
     }
 }
@@ -247,44 +261,44 @@ fn multicast_groups_are_held_until_they_are_left() {
         let g4a = 0xE000_00FB_u32;
         let g4b = 0xEF01_0203_u32;
         let g4_bad = 0xE000_0001_u32;
-        assert!(iface.stack_mut().join_group4(g4a));
-        assert!(iface.stack().has_group4(g4a));
-        assert!(!iface.stack().has_group4(g4b));
-        assert!(iface.stack_mut().join_group4(g4a));
-        assert!(iface.stack().has_group4(g4a));
-        assert!(!iface.stack_mut().join_group4(g4_bad));
-        assert!(!iface.stack().has_group4(g4_bad));
-        assert!(iface.stack().has_group4(g4a));
-        assert!(iface.stack_mut().join_group4(g4b));
-        assert!(iface.stack().has_group4(g4a));
-        assert!(iface.stack().has_group4(g4b));
-        assert!(!iface.stack_mut().leave_group4(g4_bad));
-        assert!(iface.stack().has_group4(g4a));
-        assert!(iface.stack().has_group4(g4b));
-        assert!(iface.stack_mut().leave_group4(g4a));
-        assert!(!iface.stack().has_group4(g4a));
-        assert!(iface.stack().has_group4(g4b));
-        assert!(!iface.stack_mut().leave_group4(g4a));
-        assert!(!iface.stack().has_group4(g4a));
-        assert!(iface.stack().has_group4(g4b));
+        assert!(iface.join_group4(g4a));
+        assert!(iface.has_group4(g4a));
+        assert!(!iface.has_group4(g4b));
+        assert!(iface.join_group4(g4a));
+        assert!(iface.has_group4(g4a));
+        assert!(!iface.join_group4(g4_bad));
+        assert!(!iface.has_group4(g4_bad));
+        assert!(iface.has_group4(g4a));
+        assert!(iface.join_group4(g4b));
+        assert!(iface.has_group4(g4a));
+        assert!(iface.has_group4(g4b));
+        assert!(!iface.leave_group4(g4_bad));
+        assert!(iface.has_group4(g4a));
+        assert!(iface.has_group4(g4b));
+        assert!(iface.leave_group4(g4a));
+        assert!(!iface.has_group4(g4a));
+        assert!(iface.has_group4(g4b));
+        assert!(!iface.leave_group4(g4a));
+        assert!(!iface.has_group4(g4a));
+        assert!(iface.has_group4(g4b));
 
         // Join and leave IPv6 multicast groups.
         let g6a = 0xFF02_0000_0000_0000_0000_0000_0000_00FB_u128;
         let g6b = 0xFF02_0000_0000_0000_0000_0000_0000_00FC_u128;
         let g6_bad = 0xFF02_0000_0000_0000_0000_0000_0000_0001_u128;
-        assert!(iface.stack_mut().join_group6(g6a));
-        assert!(iface.stack().has_group6(g6a));
-        assert!(!iface.stack().has_group6(g6b));
-        assert!(!iface.stack_mut().join_group6(g6_bad));
-        assert!(!iface.stack().has_group6(g6_bad));
-        assert!(iface.stack_mut().join_group6(g6b));
-        assert!(iface.stack().has_group6(g6a));
-        assert!(iface.stack().has_group6(g6b));
-        assert!(iface.stack_mut().leave_group6(g6a));
-        assert!(!iface.stack().has_group6(g6a));
-        assert!(iface.stack().has_group6(g6b));
-        assert!(!iface.stack_mut().leave_group6(g6a));
-        assert!(iface.stack().has_group6(g6b));
+        assert!(iface.join_group6(g6a));
+        assert!(iface.has_group6(g6a));
+        assert!(!iface.has_group6(g6b));
+        assert!(!iface.join_group6(g6_bad));
+        assert!(!iface.has_group6(g6_bad));
+        assert!(iface.join_group6(g6b));
+        assert!(iface.has_group6(g6a));
+        assert!(iface.has_group6(g6b));
+        assert!(iface.leave_group6(g6a));
+        assert!(!iface.has_group6(g6a));
+        assert!(iface.has_group6(g6b));
+        assert!(!iface.leave_group6(g6a));
+        assert!(iface.has_group6(g6b));
     }
 }
 
@@ -315,13 +329,13 @@ fn remaining_interface_setters_keep_and_update_given_state() {
 
         let g4 = 0xEF01_0203_u32;
         let g6 = 0xFF02_0000_0000_0000_0000_0000_0000_00FC_u128;
-        assert!(iface.stack_mut().join_group4(g4));
-        assert!(iface.stack_mut().join_group6(g6));
+        assert!(iface.join_group4(g4));
+        assert!(iface.join_group6(g6));
         let keeps = |iface: &Iface, cidr: Cidr| {
             assert_eq!(iface.ip_addrs(), [cidr]);
             assert!(one_route(iface.routes(), &route));
-            assert!(iface.stack().has_group4(g4));
-            assert!(iface.stack().has_group6(g6));
+            assert!(iface.has_group4(g4));
+            assert!(iface.has_group6(g6));
         };
 
         // set_ip_addrs keeps routes and joined groups, updates ip_addrs only when accepted.
@@ -336,25 +350,15 @@ fn remaining_interface_setters_keep_and_update_given_state() {
 
         // set_any_ip, set_reassembly_timeout, set_hardware_addr keep given lists and groups.
         iface.set_any_ip(true, &mut sockets);
-        assert!(iface.stack().any_ip());
+        assert!(iface.any_ip());
         keeps(&iface, cidr2);
 
-        assert!(
-            iface
-                .stack_mut()
-                .set_reassembly_timeout(Duration::from_secs(20))
-        );
-        assert!(
-            !iface
-                .stack_mut()
-                .set_reassembly_timeout(Duration::from_micros(0))
-        );
+        assert!(iface.set_reassembly_timeout(Duration::from_secs(20)));
+        assert!(!iface.set_reassembly_timeout(Duration::from_micros(0)));
         keeps(&iface, cidr2);
 
-        let _ = iface
-            .stack_mut()
-            .set_hardware_addr(Some([2, 0, 0, 0, 0, 9]));
-        let _ = iface.stack_mut().set_hardware_addr(None);
+        let _ = iface.set_hardware_addr(Some([2, 0, 0, 0, 0, 9]));
+        let _ = iface.set_hardware_addr(None);
         keeps(&iface, cidr2);
     }
 }
@@ -481,7 +485,7 @@ fn learn_neighbour4_and_sync_sockets_keep_interface_and_sockets() {
         let mut sockets = fresh_sockets();
         let cidr = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
         assert!(iface.set_ip_addrs(&[cidr], &mut sockets));
-        assert!(iface.stack_mut().join_group4(0xE000_00FB));
+        assert!(iface.join_group4(0xE000_00FB));
         let h_tcp = sockets.add_tcp().expect("tcp slot free");
         let h_udp = sockets.add_udp().expect("udp slot free");
         iface
@@ -496,14 +500,14 @@ fn learn_neighbour4_and_sync_sockets_keep_interface_and_sockets() {
             .expect("udp bind");
 
         let before = held(&iface);
-        iface.stack_mut().learn_neighbour4(
+        iface.learn_neighbour4(
             &mut sockets,
             u32::from_be_bytes([10, 0, 0, 2]),
             [2, 0, 0, 0, 0, 2],
         );
         assert_eq!(held(&iface), before);
         assert_eq!(iface.ip_addrs(), [cidr]);
-        assert!(iface.stack().has_group4(0xE000_00FB));
+        assert!(iface.has_group4(0xE000_00FB));
         assert!(sockets.tcp().options(h_tcp).is_ok());
         assert!(sockets.udp().options(h_udp).is_ok());
         assert_eq!(sockets.udp_mut().take_error(h_udp), Ok(None));
@@ -511,7 +515,7 @@ fn learn_neighbour4_and_sync_sockets_keep_interface_and_sockets() {
         iface.sync_sockets(&mut sockets);
         assert_eq!(held(&iface), before);
         assert_eq!(iface.ip_addrs(), [cidr]);
-        assert!(iface.stack().has_group4(0xE000_00FB));
+        assert!(iface.has_group4(0xE000_00FB));
         assert!(sockets.tcp().options(h_tcp).is_ok());
         assert!(sockets.udp().options(h_udp).is_ok());
         assert_eq!(sockets.udp_mut().take_error(h_udp), Ok(None));
@@ -524,14 +528,9 @@ fn learn_neighbour4_and_sync_sockets_keep_interface_and_sockets() {
             },
             local: None,
         };
-        assert!(
-            sockets
-                .udp_mut()
-                .send_room(iface.stack(), h_udp, 4, &to)
-                .is_ok()
-        );
+        assert!(sockets.udp_mut().send_room(&iface, h_udp, 4, &to).is_ok());
         iface.sync_sockets(&mut sockets);
-        assert!(sockets.udp_mut().send_written(iface.stack(), h_udp).is_ok());
+        assert!(sockets.udp_mut().send_written(&iface, h_udp).is_ok());
     }
 }
 
@@ -556,9 +555,7 @@ fn poll_at_says_now_after_new_addresses() {
     }]));
     let now = Instant::from_millis(7);
     iface.poll_maintenance(now, &mut sockets);
-    iface
-        .stack_mut()
-        .learn_neighbour4(&mut sockets, 0x0A00_0003, [2, 0, 0, 0, 0, 3]);
+    iface.learn_neighbour4(&mut sockets, 0x0A00_0003, [2, 0, 0, 0, 0, 3]);
     let stream = sockets.add_tcp().expect("a free row");
     let to = Endpoint {
         address: four(200),
@@ -568,10 +565,9 @@ fn poll_at_says_now_after_new_addresses() {
         address: None,
         port: 49152,
     };
-    let (cx, stack) = iface.context_and_stack();
     sockets
         .tcp_mut()
-        .connect(stream, cx, stack, to, from)
+        .connect(stream, &mut iface, to, from)
         .expect("connects");
     iface.poll(now, &mut wire, &mut sockets);
     assert_eq!(wire.frame[12..14], [8, 6], "the SYN waits for ARP");

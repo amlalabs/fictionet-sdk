@@ -33,8 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- Trait declaration: [fictionet_stack::Upper]
-    Source: 'crates/stack/src/lib.rs'
-    Visibility: public -/
+    Source: 'crates/stack/src/lib.rs' -/
 structure Upper (Self : Type _) where
   arrive : Self → Std.U64 → fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))

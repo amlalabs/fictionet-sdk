@@ -1,12 +1,20 @@
 #![no_std]
-//! The link, IP, UDP and TCP layers combined into one stack.
+//! The link, IP, UDP and TCP layers joined into one stack.
 //!
-//! Owns the lower chain (`Link<LinkArrays>` + `Ip<IpArena<R, MB>>`), configuration,
-//! source address selection, secret-key and ephemeral-port helpers, the single
-//! monotonic millisecond clock watermark (`last_now`), combined frame delivery,
-//! and right-associated transmit planning and emission in pure safe Rust
-//! without closures or heap allocation.
+//! A program has an [`InterfaceOf`](iface::InterfaceOf), the link and IP of
+//! one device, and a [`SocketSet`](sockets::SocketSet), the TCP and UDP
+//! sockets on it. Their calls are the only way to the stack, and the ones the
+//! proofs speak of.
+//!
+//! The layers are crates of their own, each with its own proof. For another
+//! stack, join them with core's [`Chain`](fictionet_core::layer::Chain) and
+//! [`Pair`](fictionet_core::layer::Pair): this one is
+//! `Chain<Chain<Link, Ip>, Pair<Tcp, Udp>>`, and `tests/swap.rs` joins four,
+//! each with a layer swapped.
 
+/// Every way past the interface and its sockets, refused by the compiler.
+#[cfg(doctest)]
+mod closed;
 /// Separability: layers joined in the wrong order do not compile.
 #[cfg(doctest)]
 mod compose;
@@ -17,7 +25,6 @@ pub mod iface;
 pub mod sockets;
 pub mod time;
 mod tx;
-mod upper;
 
 use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Takes, Turn};
 use fictionet_core::sat_mul_usize;
@@ -36,11 +43,7 @@ use fictionet_layer_link::{
 use fictionet_layer_udp::{ADDRESSES as UDP_ADDRESSES, Addresses as UdpAddresses};
 use time::Duration;
 
-pub use tx::{
-    EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, LowerStep, TcpEthStep, TcpIpStep, UdpEthStep,
-    UdpIpStep,
-};
-pub use upper::Transports;
+pub(crate) use tx::{EthPlan, IpPlan, LowerStep, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep};
 
 /// High bit reserved on generation stamps so a facade can flag auxiliary
 /// (DNS / `DHCPv4`) sockets and detect both config changes and auxiliary
@@ -50,7 +53,8 @@ pub const AUX_GEN_BIT: u64 = 1 << 63;
 /// The octets of the reassembly arena a stack on a link of `mtu` needs.
 ///
 /// [`SLOTS`] datagrams of `EMTU_R` octets, `EMTU_R` at least 576 and the
-/// link MTU (RFC 1122 section 3.3.2): what `R` of [`Stack`] is for that
+/// link MTU (RFC 1122 section 3.3.2): what `R` of an
+/// [`InterfaceOf`](iface::InterfaceOf) is for that
 /// link. RFC 9293 section 3.7.1 bounds the MSS TCP offers by what IP
 /// receives and reassembles (`MMS_R`). `usize::MAX` when they do not fit a
 /// `usize`. No stack is made on a link below 68 octets.
@@ -62,18 +66,16 @@ pub const fn reassembly_arena(mtu: usize) -> usize {
 /// The octets of the ICMP message arena a stack on a link of `mtu` needs:
 /// [`QUEUE`] messages of up to the link MTU.
 ///
-/// It is what `MB` of [`Stack`] is for that link; `usize::MAX` when they do
+/// It is what `MB` of an [`InterfaceOf`](iface::InterfaceOf) is for that link; `usize::MAX` when they do
 /// not fit a `usize`. No stack is made on a link below 68 octets.
 #[must_use]
 pub const fn message_arena(mtu: usize) -> usize {
     sat_mul_usize(QUEUE, mtu)
 }
 
-/// The largest link MTU a stack with `reassembly` and `messages` octets of
-/// arena takes: what its IP reassembles and the longest ICMP message it
+/// The largest link MTU an interface with `reassembly` and `messages` octets
+/// of arena uses: what its IP reassembles and the longest ICMP message it
 /// keeps.
-///
-/// [`Stack::new`] refuses a larger device MTU, and one below 68.
 #[must_use]
 pub const fn arena_mtu(reassembly: usize, messages: usize) -> usize {
     let reassembled = data_in(reassembly, SLOTS) + HEADER4;
@@ -127,9 +129,9 @@ fn install_routes<const R: usize, const MB: usize>(
     }
 }
 
-/// The IP layer's memory in a [`Stack`]: fixed-size arrays for every table
+/// The IP layer's memory in an interface: fixed-size arrays for every table
 /// and byte arena, requiring no heap allocation; `R` octets of reassembly
-/// arena and `MB` of ICMP messages, from the stack's configuration.
+/// arena and `MB` of ICMP messages.
 #[derive(Clone)]
 pub struct IpArena<const R: usize, const MB: usize>;
 
@@ -271,7 +273,7 @@ const fn contains_addr6(addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT], len: usize, addr
 /// address/route configuration, fused RX/TX operations, and the single
 /// monotonic millisecond clock watermark.
 #[derive(Clone)]
-pub struct Stack<const R: usize = STANDARD_REASSEMBLY, const MB: usize = STANDARD_MESSAGES> {
+pub(crate) struct Stack<const R: usize = STANDARD_REASSEMBLY, const MB: usize = STANDARD_MESSAGES> {
     /// Single monotonic millisecond clock watermark: every time entry clamps
     /// incoming timestamps to `max(raw_now_ms, last_now)`.
     last_now: u64,
@@ -506,14 +508,6 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[inline]
     pub const fn sizes(&self) -> (usize, usize) {
         self.sizes
-    }
-
-    /// IP's link MTU for each family, IPv4 then IPv6: the most IP sends to
-    /// a destination on the link, its header included.
-    #[must_use]
-    pub const fn link_mtu(&self) -> (u32, u32) {
-        let (v4, v6) = self.ip.host.payload_max;
-        (v4 + HEADER4 as u32, v6 + fictionet_layer_ip::HEADER6 as u32)
     }
 
     /// IP's path MTU to `destination`: the most IP sends there, its header
@@ -1009,24 +1003,12 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             Some(at)
         }
     }
-
-    /// Milliseconds until the next poll relative to the clamped clock
-    /// `max(raw_now_ms, self.last_now)`, or `None` for never.
-    #[must_use]
-    pub fn poll_delay_ms(&self, raw_now_ms: u64, transport_wake: u64) -> Option<u64> {
-        let now = self.clamped_now(raw_now_ms);
-        match self.next_poll_ms(raw_now_ms, transport_wake) {
-            Some(at) => Some(at.saturating_sub(now)),
-            None => None,
-        }
-    }
 }
 
 /// Upper transport consumer above [`Stack`]'s link and IP layers.
 ///
-/// Implemented by transport dispatchers (such as `fictionet-net`'s
-/// `SocketSet` and `DirectSockets`, or a concrete TCP+UDP pair).
-pub trait Upper {
+/// [`sockets::SocketSet`] is the one a program has.
+pub(crate) trait Upper {
     /// Takes one IP-delivered datagram or ICMP error at `now`; returns
     /// `Some(refusal)` if no transport or port accepts it.
     fn arrive<'a>(&mut self, now: u64, above: IpAbove<'a>) -> Option<IpRefusal<'a>>;

@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Queue_place
 public import FictionetLayerUdp.Groups.Queue_reserve
-public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_udp_Pending_NONE
 public import FictionetStack.Groups.sockets_udp_UdpSendError
@@ -39,7 +39,7 @@ def sockets.udp_calls.UdpSockets.send_written
   Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
   (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
   Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (stack : Stack R MB) (h : sockets.UdpHandle) :
+  (interface : iface.InterfaceOf R MB) (h : sockets.UdpHandle) :
   Result ((core.result.Result Unit sockets.udp.UdpSendError) ×
     (sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
     Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses))
@@ -103,8 +103,8 @@ def sockets.udp_calls.UdpSockets.send_written
           then
             let r1 ←
               sockets.udp_calls.UdpSockets.ends_now UdpMemoryInst
-                { self with entries := t } stack «at» e.df_mode pending.to
-                pending.len
+                { self with entries := t } interface.stack «at» e.df_mode
+                pending.to pending.len
             let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf with
             | core.ops.control_flow.ControlFlow.Continue val =>

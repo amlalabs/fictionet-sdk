@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Queue_place
-public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_udp_UdpSendError
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_ends_now
@@ -37,8 +37,8 @@ def sockets.udp_calls.UdpSockets.send_room
   Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
   (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
   Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (stack : Stack R MB) (h : sockets.UdpHandle) (len : Std.Usize)
-  («to» : sockets.udp.UdpTo) :
+  (interface : iface.InterfaceOf R MB) (h : sockets.UdpHandle)
+  (len : Std.Usize) («to» : sockets.udp.UdpTo) :
   Result ((core.result.Result (Slice Std.U8) sockets.udp.UdpSendError) ×
     (core.result.Result (Slice Std.U8) sockets.udp.UdpSendError →
     sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
@@ -59,8 +59,8 @@ def sockets.udp_calls.UdpSockets.send_room
       ok (core.result.Result.Err sockets.udp.UdpSendError.InvalidHandle, back)
     | some e =>
       let r1 ←
-        sockets.udp_calls.UdpSockets.ends_now UdpMemoryInst self stack «at»
-          e.df_mode «to» len
+        sockets.udp_calls.UdpSockets.ends_now UdpMemoryInst self
+          interface.stack «at» e.df_mode «to» len
       match r1 with
       | core.result.Result.Ok _ =>
         let (o1, row_mut_back) ←

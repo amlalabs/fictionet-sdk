@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetStack.Groups.Stack_source_for
-public import FictionetStack.Groups.iface_InterfaceOf_impl_stack
+public import FictionetStack.Groups.iface_settings_InterfaceOf_source_for
 public import FictionetNet.Groups.iface_InterfaceOf
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,7 +29,6 @@ def iface.InterfaceOf.get_source_address
   (destination : fictionet_core.addresses.Address) :
   Result (Option fictionet_core.addresses.Address)
   := do
-  let s ← fictionet_stack.iface.InterfaceOf.impl.stack self.core
-  fictionet_stack.Stack.source_for s destination
+  fictionet_stack.iface.settings.InterfaceOf.source_for self.core destination
 
 end fictionet_net

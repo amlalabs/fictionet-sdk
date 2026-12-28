@@ -10,8 +10,9 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Stack_impl_last_now
 public import FictionetStack.Groups.time_Instant_total_micros
-public import FictionetStack.Groups.iface_InterfaceOf_poll_at
 public import FictionetStack.Groups.time_Duration
+public import FictionetStack.Groups.iface_InterfaceOf_poll_at
+public import FictionetStack.Groups.time_Duration_from_micros
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

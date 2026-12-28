@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetStack.Groups.Stack_join_group4
-public import FictionetStack.Groups.Stack_join_group6
-public import FictionetStack.Groups.iface_InterfaceOf_stack_mut
+public import FictionetStack.Groups.iface_settings_InterfaceOf_join_group4
+public import FictionetStack.Groups.iface_settings_InterfaceOf_join_group6
 public import FictionetNet.Groups.iface_InterfaceOf
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,18 +34,14 @@ def iface.InterfaceOf.join_multicast_group
   let a ← coreconvertIntoT2AddressInst.into addr
   match a with
   | fictionet_core.addresses.Address.V4 a1 =>
-    let (s, stack_mut_back) ←
-      fictionet_stack.iface.InterfaceOf.stack_mut self.core
     let i ← lift (core.num.U32.from_be_bytes a1)
-    let (b, s1) ← fictionet_stack.Stack.join_group4 s i
-    let io := stack_mut_back s1
+    let (b, io) ←
+      fictionet_stack.iface.settings.InterfaceOf.join_group4 self.core i
     ok (b, { core := io })
   | fictionet_core.addresses.Address.V6 a1 =>
-    let (s, stack_mut_back) ←
-      fictionet_stack.iface.InterfaceOf.stack_mut self.core
     let i ← lift (core.num.U128.from_be_bytes a1)
-    let (b, s1) ← fictionet_stack.Stack.join_group6 s i
-    let io := stack_mut_back s1
+    let (b, io) ←
+      fictionet_stack.iface.settings.InterfaceOf.join_group6 self.core i
     ok (b, { core := io })
 
 end fictionet_net

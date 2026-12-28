@@ -16,4 +16,3 @@ fictionet_stack.install_routes_loop0
 fictionet_stack.install_routes_loop1
 fictionet_stack.kept_addrs4_loop
 fictionet_stack.tx.Stack.prepare_ip
-fictionet_stack.upper.Transports.Insts.Fictionet_stackUpper.pull_loop1

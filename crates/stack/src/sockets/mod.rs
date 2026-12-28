@@ -1,7 +1,7 @@
 //! The socket set: a TCP table and a UDP table, each holding its layer and
 //! one entry per row, with typed handles.
 //!
-//! The set is the stack's [`Upper`](crate::Upper) itself: IP hands each
+//! The set is what the interface polls over: IP hands each
 //! record straight to the TCP or UDP layer the set holds, with no borrowed
 //! view, no second copy of a layer and no copied queue. The rows live in
 //! the caller's memory (`TcpMemory`, `UdpMemory`) for the set's whole life

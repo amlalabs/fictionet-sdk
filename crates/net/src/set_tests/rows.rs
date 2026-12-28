@@ -214,17 +214,12 @@ fn a_set_is_walked_by_its_rows() {
 }
 
 /// The ISN key is secret, so the interface's debug output must not show
-/// it: neither the interface's nor that of the context its sockets read.
+/// it.
 #[test]
 fn debug_output_does_not_show_the_isn_key() {
     let mut n = net(&mut Port::default(), 1, [0xef; 32], 1, 0);
     let (iface, _) = n.split();
-    let shown = [
-        format!("{iface:?}"),
-        format!("{iface:#?}"),
-        format!("{:?}", iface.context_and_stack().0),
-        format!("{:#?}", iface.context_and_stack().0),
-    ];
+    let shown = [format!("{iface:?}"), format!("{iface:#?}")];
     for text in shown {
         assert!(!text.contains("239"), "the key's octets in {text}");
     }

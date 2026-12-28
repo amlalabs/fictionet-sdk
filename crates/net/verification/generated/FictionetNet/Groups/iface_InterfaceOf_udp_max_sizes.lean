@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetStack.Groups.Stack_udp_max_sizes
-public import FictionetStack.Groups.iface_InterfaceOf_impl_stack
+public import FictionetStack.Groups.iface_settings_InterfaceOf_udp_max_sizes
 public import FictionetNet.Groups.iface_InterfaceOf
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,7 +30,7 @@ def iface.InterfaceOf.udp_max_sizes
   (remote : fictionet_core.addresses.Address) (tos : Std.U8) :
   Result (Std.Usize × Std.Usize)
   := do
-  let s ← fictionet_stack.iface.InterfaceOf.impl.stack self.core
-  fictionet_stack.Stack.udp_max_sizes s «local» remote tos
+  fictionet_stack.iface.settings.InterfaceOf.udp_max_sizes self.core «local»
+    remote tos
 
 end fictionet_net

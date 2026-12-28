@@ -1,5 +1,4 @@
-//! `Transports`, the stack's translated upper: two stacks, each with a TCP
-//! host and a UDP layer above it, exchange the traffic of
+//! Two stacks, each under a socket set, exchange the traffic of
 //! `fictionet-net`'s `tests/suite/pair.rs` over an in-memory wire through
 //! the fused entrances `fictionet-net` calls.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
@@ -13,7 +12,7 @@ mod flow;
 use crate::tests::egress;
 
 use fictionet_core::Address;
-use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};
+use fictionet_interface_datagrams_with_ports::{SendRequest, ToUdp};
 use fictionet_interface_streams::tcp::{TcpName, TcpState};
 use fictionet_layer_ip::{Cidr4, NO_CIDR4, NO_CIDR6};
 use fictionet_layer_link::Medium as LinkMedium;
@@ -25,10 +24,20 @@ use fictionet_layer_udp::{
     Addresses, Arenas as UdpArenas, Bootstrap, Config as UdpConfig, HostConfig, MIN_RECEIVE_BUFFER,
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout,
 };
-use fictionet_stack::{IFACE_MAX_ADDR_COUNT, Routing, Stack, Transports};
+use fictionet_stack::sockets::{SocketSet, TcpEntry, UdpEntry};
+use fictionet_stack::{IFACE_MAX_ADDR_COUNT, Routing, Stack};
 use flow::{Flow, open_active, open_passive, state};
 
 struct Streams;
+impl crate::sockets::TcpMemory for Streams {
+    type Entries = Vec<TcpEntry>;
+}
+impl crate::sockets::UdpMemory for Datagrams {
+    type Entries = Vec<UdpEntry>;
+    fn set_addresses(held: &mut Addresses, addresses: Addresses) {
+        *held = addresses;
+    }
+}
 impl TcpMemory for Streams {
     type Buffer = Vec<u8>;
     type Runs = Vec<Run>;
@@ -56,7 +65,7 @@ const fn v4(last: u8) -> u32 {
 /// A stack with its transports, at `10.0.0.<last>/24`.
 struct Node {
     stack: Stack,
-    up: Transports<Streams, Datagrams>,
+    up: SocketSet<Streams, Datagrams>,
 }
 
 fn tcp(last: u8) -> Tcp<Streams> {
@@ -85,8 +94,8 @@ fn tcp(last: u8) -> Tcp<Streams> {
     .unwrap()
 }
 
-/// A UDP layer with one socket bound to `port`.
-fn udp(last: u8, port: u16) -> Udp<Datagrams> {
+/// A UDP layer with one socket.
+fn udp(last: u8) -> Udp<Datagrams> {
     let config = UdpConfig {
         sockets: 1,
         entries: 4,
@@ -112,7 +121,7 @@ fn udp(last: u8, port: u16) -> Udp<Datagrams> {
         size6_max: MTU as usize - fictionet_layer_ip::HEADER6,
         ephemeral_key: [last; 32],
     };
-    let mut udp: Udp<Datagrams> = Udp::new(
+    Udp::new(
         &config,
         &host,
         UdpArenas {
@@ -120,16 +129,7 @@ fn udp(last: u8, port: u16) -> Udp<Datagrams> {
             addresses: Addresses::NONE,
         },
     )
-    .unwrap();
-    assert!(matches!(
-        udp.rows[0].bind(&BindRequest {
-            address: None,
-            port,
-            remote: None,
-        }),
-        BindOutcome::Bound(_)
-    ));
-    udp
+    .unwrap()
 }
 
 impl Node {
@@ -160,7 +160,7 @@ impl Node {
         ));
         Self {
             stack,
-            up: Transports::new(tcp(last), udp(last, udp_port), MTU),
+            up: egress::upper(tcp(last), udp(last), MTU, udp_port),
         }
     }
 
@@ -214,9 +214,9 @@ impl World {
 
     /// A connection from `a`, port 40000, to `b`, port 80.
     fn connect(&mut self) -> (TcpName, TcpName) {
-        let server = open_passive(&mut self.b.up.tcp, self.now, 0, 80);
+        let server = open_passive(&mut self.b.up.tcp.host, self.now, 0, 80);
         let client = open_active(
-            &mut self.a.up.tcp,
+            &mut self.a.up.tcp.host,
             self.now,
             0,
             (Address::v4(v4(1)), 40000),
@@ -230,18 +230,18 @@ impl World {
 fn exchange(medium: LinkMedium) {
     let mut w = World::new(medium);
     let (client, server) = w.connect();
-    assert_eq!(state(&w.a.up.tcp, client), Some(TcpState::Established));
-    assert_eq!(state(&w.b.up.tcp, server), Some(TcpState::Established));
+    assert_eq!(state(&w.a.up.tcp.host, client), Some(TcpState::Established));
+    assert_eq!(state(&w.b.up.tcp.host, server), Some(TcpState::Established));
     let mut sink = vec![0; 65535];
     for round in 0..50u32 {
         w.now += 1;
         let data: Vec<u8> = (0..1000u32).map(|i| (i + round) as u8).collect();
         assert_eq!(
-            Flow::new(&mut w.a.up.tcp, client, w.now).send(&data),
+            Flow::new(&mut w.a.up.tcp.host, client, w.now).send(&data),
             Ok(1000)
         );
         w.settle();
-        let n = Flow::new(&mut w.b.up.tcp, server, w.now).read(&mut sink);
+        let n = Flow::new(&mut w.b.up.tcp.host, server, w.now).read(&mut sink);
         assert_eq!(&sink[..n], &data[..]);
         w.settle();
     }
@@ -249,6 +249,7 @@ fn exchange(medium: LinkMedium) {
     let mut scratch = [0u8; 16];
     assert!(
         w.a.up
+            .udp
             .udp
             .call(
                 w.now,
@@ -270,7 +271,7 @@ fn exchange(medium: LinkMedium) {
     );
     w.settle();
     assert_eq!(
-        w.b.up.udp.rows[0].rx.len, 1,
+        w.b.up.udp.udp.rows[0].rx.len, 1,
         "the datagram reached b's socket"
     );
 }

@@ -8,9 +8,49 @@ extern crate std;
 
 use std::{vec, vec::Vec};
 
-use fictionet_layer_tcp::{Memory as TcpMemory, Tcp};
-use fictionet_layer_udp::{Memory as UdpMemory, Udp};
-use fictionet_stack::{Stack, TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep};
+use fictionet_core::layer::Rows;
+use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
+use fictionet_layer_tcp::{Memory as TcpRows, Tcp};
+use fictionet_layer_udp::{Memory as UdpRows, Udp};
+use fictionet_stack::sockets::{Capacities, SocketSet, TcpEntry, TcpMemory, UdpEntry, UdpMemory};
+use fictionet_stack::{Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep};
+
+/// Binds `udp`'s first row to `port` of every address.
+pub fn bind<M: UdpRows>(udp: &mut Udp<M>, port: u16) {
+    let request = BindRequest {
+        address: None,
+        port,
+        remote: None,
+    };
+    let bound = udp.rows.row_mut(0).unwrap().bind(&request);
+    assert!(matches!(bound, BindOutcome::Bound(_)));
+}
+
+/// The socket set on `tcp` and `udp`, for a device of `mtu`, with a socket in
+/// each row, the first of UDP's bound to `port`: a test then calls the layers'
+/// rows directly.
+pub fn upper<TM, UM>(mut tcp: Tcp<TM>, udp: Udp<UM>, mtu: u32, port: u16) -> SocketSet<TM, UM>
+where
+    TM: TcpMemory<Entries = Vec<TcpEntry>>,
+    UM: UdpMemory<Entries = Vec<UdpEntry>>,
+{
+    tcp.set_device_mtu(mtu);
+    let (streams, datagrams) = (tcp.buffer_sizes(), udp.config());
+    let capacities = Capacities {
+        tcp_receive: streams.receive_bytes,
+        tcp_send: streams.send_bytes,
+        udp_entries: datagrams.entries,
+        udp_payload: datagrams.payload_bytes,
+    };
+    let entries = vec![TcpEntry::EMPTY; tcp.memory().count()];
+    let tcp = (tcp, entries);
+    let udp = (udp, vec![UdpEntry::EMPTY; datagrams.sockets]);
+    let mut set = SocketSet::new(1, tcp, udp, capacities).unwrap();
+    while set.add_tcp().is_ok() {}
+    while set.add_udp().is_ok() {}
+    bind(&mut set.udp.udp, port);
+    set
+}
 
 /// What one egress step did.
 pub enum Went {
@@ -36,7 +76,7 @@ pub fn lower(s: &mut Stack, fill: u8) -> Option<Vec<u8>> {
 }
 
 /// TCP's next segment.
-pub fn tcp_step<M: TcpMemory>(s: &mut Stack, tcp: &mut Tcp<M>, fill: u8) -> Went {
+pub fn tcp_step<M: TcpRows>(s: &mut Stack, tcp: &mut Tcp<M>, fill: u8) -> Went {
     if s.is_ip_medium() {
         match s.prepare_tcp_ip(tcp) {
             TcpIpStep::Emit(plan) => {
@@ -57,7 +97,7 @@ pub fn tcp_step<M: TcpMemory>(s: &mut Stack, tcp: &mut Tcp<M>, fill: u8) -> Went
 }
 
 /// UDP's next datagram.
-pub fn udp_step<M: UdpMemory>(s: &mut Stack, udp: &mut Udp<M>, fill: u8) -> Went {
+pub fn udp_step<M: UdpRows>(s: &mut Stack, udp: &mut Udp<M>, fill: u8) -> Went {
     if s.is_ip_medium() {
         match s.prepare_udp_ip(udp) {
             UdpIpStep::Emit(plan) => {
@@ -80,7 +120,7 @@ pub fn udp_step<M: UdpMemory>(s: &mut Stack, udp: &mut Udp<M>, fill: u8) -> Went
 /// The egress of one poll.
 pub fn egress<TM: TcpMemory, UM: UdpMemory>(
     s: &mut Stack,
-    up: &mut Transports<TM, UM>,
+    up: &mut SocketSet<TM, UM>,
     fill: u8,
 ) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
@@ -90,13 +130,13 @@ pub fn egress<TM: TcpMemory, UM: UdpMemory>(
             continue;
         }
         let went = if s.tcp_first() {
-            match tcp_step(s, &mut up.tcp, fill) {
-                Went::Nothing => udp_step(s, &mut up.udp, fill),
+            match tcp_step(s, &mut up.tcp.host, fill) {
+                Went::Nothing => udp_step(s, &mut up.udp.udp, fill),
                 went => went,
             }
         } else {
-            match udp_step(s, &mut up.udp, fill) {
-                Went::Nothing => tcp_step(s, &mut up.tcp, fill),
+            match udp_step(s, &mut up.udp.udp, fill) {
+                Went::Nothing => tcp_step(s, &mut up.tcp.host, fill),
                 went => went,
             }
         };
@@ -115,7 +155,7 @@ pub fn egress<TM: TcpMemory, UM: UdpMemory>(
 /// One poll at `now`: the clock, the pull, the egress.
 pub fn poll<TM: TcpMemory, UM: UdpMemory>(
     s: &mut Stack,
-    up: &mut Transports<TM, UM>,
+    up: &mut SocketSet<TM, UM>,
     now: u64,
     fill: u8,
 ) -> Vec<Vec<u8>> {

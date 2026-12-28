@@ -26,8 +26,9 @@ use crate::{GivenAddrs, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, Routing, 
 mod context;
 mod egress;
 mod ingress;
+mod settings;
 
-pub use context::Context;
+pub(crate) use context::Context;
 
 /// What a poll changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,8 +77,11 @@ impl Addressing {
     };
 }
 
-/// A network interface on a [`Stack`] whose reassembly arena holds `R`
-/// octets and whose ICMP message arena `MB`.
+/// A network interface: the link and IP of one device, whose reassembly arena
+/// holds `R` octets and whose ICMP message arena `MB`.
+///
+/// Give an interface one [`SocketSet`] for all its calls, and give that set to
+/// no other interface: the proofs speak of one interface with one set.
 #[derive(Clone)]
 pub struct InterfaceOf<const R: usize, const MB: usize> {
     /// The moment of the last poll.
@@ -184,38 +188,10 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         })
     }
 
-    /// The stack, to read.
-    #[must_use]
-    pub const fn stack(&self) -> &Stack<R, MB> {
-        &self.stack
-    }
-
-    /// The stack, to configure.
-    pub const fn stack_mut(&mut self) -> &mut Stack<R, MB> {
-        &mut self.stack
-    }
-
     /// The moment of the last poll, as the interface clamped it.
     #[must_use]
     pub const fn now(&self) -> Instant {
         self.now
-    }
-
-    /// What the sockets read of the interface.
-    pub const fn context(&mut self) -> &mut Context {
-        &mut self.cx
-    }
-
-    /// What a TCP `connect` takes: what the sockets read of the interface,
-    /// and the stack, which chooses the source.
-    pub const fn context_and_stack(&mut self) -> (&mut Context, &Stack<R, MB>) {
-        (&mut self.cx, &self.stack)
-    }
-
-    /// What the sockets read of the interface, to read.
-    #[must_use]
-    pub const fn context_ref(&self) -> &Context {
-        &self.cx
     }
 
     /// The addresses and routes the interface holds or takes at its next

@@ -638,12 +638,10 @@ fn first_connection<M: Made>(mut set: SocketSet<M, M>) {
         set.tcp_mut().recv_slice(h, &mut [0; 4]),
         Err(RecvError::InvalidState)
     );
-    let (cx, stack) = iface.context_and_stack();
     set.tcp_mut()
         .connect(
             h,
-            cx,
-            stack,
+            &mut iface,
             Endpoint {
                 address: Address::V4(PEER),
                 port: 80,
@@ -770,8 +768,7 @@ fn refused_by_tcp<M: Made>() {
             address: Some(Address::V4(HERE)),
             port: 5000,
         };
-        let (cx, stack) = iface.context_and_stack();
-        set.tcp_mut().connect(h, cx, stack, remote, local)
+        set.tcp_mut().connect(h, &mut iface, remote, local)
     };
     assert_eq!(connect(&mut set, all[0]), Ok(()));
     assert_eq!(connect(&mut set, all[1]), Err(ConnectError::InvalidState));
@@ -873,10 +870,9 @@ fn a_refused_connect_leaves_its_row_free() {
             address: Address::V4(PEER),
             port: 0,
         };
-        let (cx, stack) = iface.context_and_stack();
         assert_eq!(
             set.tcp_mut()
-                .connect(h, cx, stack, no_port, ListenEndpoint::default()),
+                .connect(h, iface, no_port, ListenEndpoint::default()),
             Err(ConnectError::Unaddressable)
         );
     }
