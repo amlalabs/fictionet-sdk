@@ -3,10 +3,9 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_listener_AcceptError
 public import FictionetStack.Groups.sockets_listener_SocketSet_accept
-public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_Net
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromAcceptError_from
 public import FictionetNet.Groups.net_handles_TcpListener
 public import FictionetNet.Groups.net_handles_TcpStream
 public import FictionetNet.Groups.net_Net_accept_closure
@@ -48,12 +47,12 @@ def net.Net.accept
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB)
   (listener : net.handles.TcpListener) :
-  Result ((core.result.Result (Option net.handles.TcpStream) net.error.Error)
-    × (net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer
-    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
-    Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-    Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB) ×
-    net.handles.TcpListener)
+  Result ((core.result.Result (Option net.handles.TcpStream)
+    fictionet_stack.sockets.listener.AcceptError) × (net.Net TM UM
+    Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+    Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
+    Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
+    Clause1_Clause0_Addresses R MB) × net.handles.TcpListener)
   := do
   let (r, ss, l) ←
     fictionet_stack.sockets.listener.SocketSet.accept
@@ -72,8 +71,8 @@ def net.Net.accept
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (Option net.handles.TcpStream)
-        net.error.Error.Insts.CoreConvertFromAcceptError residual
+        (Option net.handles.TcpStream) (core.convert.FromSame
+        fictionet_stack.sockets.listener.AcceptError) residual
     ok (r1, { self with sockets := ss }, { listening := l })
 
 end fictionet_net

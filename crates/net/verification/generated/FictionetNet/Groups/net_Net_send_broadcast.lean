@@ -5,10 +5,9 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_SocketSet_udp_mut
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_calls_UdpCallsMutAUdpSockets_send_slice
+public import FictionetStack.Groups.sockets_udp_UdpSendError
 public import FictionetNet.Groups.iface_InterfaceOf_impl_core
-public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_Net
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromUdpSendError_from
 public import FictionetNet.Groups.net_handles_BootstrapSocket
 public import FictionetNet.Groups.net_broadcast
 public section
@@ -50,8 +49,8 @@ def net.Net.send_broadcast
   Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB)
   (socket : net.handles.BootstrapSocket) (port : Std.U16) (data : Slice Std.U8)
   :
-  Result ((core.result.Result Unit net.error.Error) × (net.Net TM UM
-    Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+  Result ((core.result.Result Unit fictionet_stack.sockets.udp.UdpSendError) ×
+    (net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
     Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
     Clause1_Clause0_Addresses R MB))
@@ -65,16 +64,7 @@ def net.Net.send_broadcast
   let (r, uc1) ←
     fictionet_stack.sockets.calls.UdpCallsMutAUdpSockets.send_slice
       fictionet_stacksocketsUdpMemoryInst uc io socket.h data ut
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let ss := udp_mut_back uc1
-    ok (core.result.Result.Ok (), { self with sockets := ss })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit net.error.Error.Insts.CoreConvertFromUdpSendError residual
-    let ss := udp_mut_back uc1
-    ok (r1, { self with sockets := ss })
+  let ss := udp_mut_back uc1
+  ok (r, { self with sockets := ss })
 
 end fictionet_net

@@ -5,9 +5,10 @@ public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_tcp_TcpOptions_new
-public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.error_ConnectError
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_handles_TcpStream
+public import FictionetNet.Groups.socket_LocalPort
 public import FictionetNet.Groups.net_Net_connect_with
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,14 +44,14 @@ def net.Net.connect
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses)
   (coreconvertIntoT4EndpointInst : core.convert.Into T4
-  fictionet_stack.sockets.Endpoint) (coreconvertIntoT5ListenEndpointInst :
-  core.convert.Into T5 fictionet_stack.sockets.ListenEndpoint)
+  fictionet_stack.sockets.Endpoint) (coreconvertIntoT5LocalEndpointInst :
+  core.convert.Into T5 socket.LocalEndpoint)
   (self : net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB) (remote : T4)
   («local» : T5) :
-  Result ((core.result.Result net.handles.TcpStream net.error.Error) ×
+  Result ((core.result.Result net.handles.TcpStream error.ConnectError) ×
     (net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
     Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
@@ -59,6 +60,6 @@ def net.Net.connect
   let «to» ← fictionet_stack.sockets.tcp.TcpOptions.new
   net.Net.connect_with fictionet_stacksocketsTcpMemoryInst
     fictionet_stacksocketsUdpMemoryInst coreconvertIntoT4EndpointInst
-    coreconvertIntoT5ListenEndpointInst self remote «local» «to»
+    coreconvertIntoT5LocalEndpointInst self remote «local» «to»
 
 end fictionet_net

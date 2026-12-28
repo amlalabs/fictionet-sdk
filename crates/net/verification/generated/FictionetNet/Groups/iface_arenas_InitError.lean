@@ -35,34 +35,23 @@ inductive iface.arenas.InitError where
   iface.arenas.InitError
 | Refused : iface.arenas.InitError
 
-/-- [fictionet_net::iface::arenas::{impl core::clone::Clone for fictionet_net::iface::arenas::InitError}::clone]:
-    Source: 'crates/net/src/iface/arenas.rs'
+/-- [fictionet_net::error::{impl core::convert::From<fictionet_net::iface::arenas::InitError> for fictionet_net::error::BuildError}::from]:
+    Source: 'crates/net/src/error.rs'
     Visibility: public -/
-def iface.arenas.InitError.Insts.CoreCloneClone.clone
-  (self : iface.arenas.InitError) : Result iface.arenas.InitError := do
-  ok self
+def error.BuildError.Insts.CoreConvertFromInitError.from
+  (e : iface.arenas.InitError) : Result error.BuildError := do
+  match e with
+  | iface.arenas.InitError.Layout e1 => ok (error.BuildError.Layout e1)
+  | iface.arenas.InitError.TooSmall arena _ _ =>
+    ok (error.BuildError.TooSmall arena)
+  | iface.arenas.InitError.Refused => ok error.BuildError.ArenasRefused
 
-/-- Trait implementation: [fictionet_net::iface::arenas::{impl core::clone::Clone for fictionet_net::iface::arenas::InitError}]
-    Source: 'crates/net/src/iface/arenas.rs' -/
+/-- Trait implementation: [fictionet_net::error::{impl core::convert::From<fictionet_net::iface::arenas::InitError> for fictionet_net::error::BuildError}]
+    Source: 'crates/net/src/error.rs' -/
 @[expose, reducible]
-def iface.arenas.InitError.Insts.CoreCloneClone : core.clone.Clone
-  iface.arenas.InitError := {
-  clone := iface.arenas.InitError.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_net::iface::arenas::{impl core::marker::Copy for fictionet_net::iface::arenas::InitError}]
-    Source: 'crates/net/src/iface/arenas.rs' -/
-@[expose, reducible]
-def iface.arenas.InitError.Insts.CoreMarkerCopy : core.marker.Copy
-  iface.arenas.InitError := {
-  cloneInst := iface.arenas.InitError.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_net::iface::arenas::{impl core::marker::StructuralPartialEq for fictionet_net::iface::arenas::InitError}]
-    Source: 'crates/net/src/iface/arenas.rs' -/
-@[expose, reducible]
-def iface.arenas.InitError.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq iface.arenas.InitError := {
+def error.BuildError.Insts.CoreConvertFromInitError : core.convert.From
+  error.BuildError iface.arenas.InitError := {
+  «from» := error.BuildError.Insts.CoreConvertFromInitError.from
 }
 
 end fictionet_net

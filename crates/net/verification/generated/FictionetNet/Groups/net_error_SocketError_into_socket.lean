@@ -19,11 +19,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::error::{fictionet_net::net::error::SocketError<S>}::into_socket]:
+/-- [fictionet_net::net::error::{fictionet_net::net::error::SocketError<S, E>}::into_socket]:
     Source: 'crates/net/src/net/error.rs'
     Visibility: public -/
 def net.error.SocketError.into_socket
-  {S : Type _} (self : net.error.SocketError S) : Result S := do
+  {S : Type _} {E : Type _} (coremarkerCopyInst : core.marker.Copy E)
+  (self : net.error.SocketError S E) :
+  Result S
+  := do
   ok self.socket
 
 end fictionet_net

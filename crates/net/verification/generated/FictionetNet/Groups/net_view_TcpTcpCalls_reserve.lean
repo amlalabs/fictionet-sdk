@@ -5,9 +5,8 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_calls_TcpCalls
 public import FictionetStack.Groups.sockets_calls_TcpCallsMutATcpSockets_send_room
 public import FictionetStack.Groups.sockets_calls_TcpCalls_by_ref
+public import FictionetStack.Groups.sockets_tcp_SendError
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromSendError_from
 public import FictionetNet.Groups.net_view_Tcp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,8 +39,9 @@ def net.view.TcpTcpCalls.reserve
   Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
   Clause0_Clause0_Owed))
   (self : net.view.Tcp (fictionet_stack.sockets.calls.TcpCalls T)) :
-  Result ((core.result.Result (Slice Std.U8) net.error.Error) ×
-    (core.result.Result (Slice Std.U8) net.error.Error → net.view.Tcp
+  Result ((core.result.Result (Slice Std.U8)
+    fictionet_stack.sockets.tcp.SendError) × (core.result.Result (Slice
+    Std.U8) fictionet_stack.sockets.tcp.SendError → net.view.Tcp
     (fictionet_stack.sockets.calls.TcpCalls T)))
   := do
   let (tc, by_ref_back) ←
@@ -51,24 +51,10 @@ def net.view.TcpTcpCalls.reserve
   let (r, send_room_back) ←
     fictionet_stack.sockets.calls.TcpCallsMutATcpSockets.send_room
       fictionet_stacksocketsTcpMemoryInst tc self.h
-  match r with
-  | core.result.Result.Ok r1 =>
-    let back :=
-      fun r2 =>
-        let s := match r2 with
-                 | core.result.Result.Ok s1 => s1
-                 | _ => r1
-        let tc1 := by_ref_back (send_room_back (core.result.Result.Ok s))
-        { self with table := tc1 }
-    ok (core.result.Result.Ok r1, back)
-  | core.result.Result.Err e =>
-    let e1 ←
-      core.convert.IntoFrom.into net.error.Error.Insts.CoreConvertFromSendError
-        e
-    let back :=
-      fun r1 =>
-        let tc1 := by_ref_back (send_room_back (core.result.Result.Err e))
-        { self with table := tc1 }
-    ok (core.result.Result.Err e1, back)
+  let back :=
+    fun r1 =>
+      let tc1 := by_ref_back (send_room_back r1)
+      { self with table := tc1 }
+  ok (r, back)
 
 end fictionet_net

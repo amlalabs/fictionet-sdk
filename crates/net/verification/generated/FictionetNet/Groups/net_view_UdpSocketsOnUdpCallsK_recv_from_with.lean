@@ -5,9 +5,8 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_calls_UdpCalls
 public import FictionetStack.Groups.sockets_calls_UdpCallsMutAUdpSockets_recv
 public import FictionetStack.Groups.sockets_calls_UdpCalls_by_ref
+public import FictionetStack.Groups.sockets_udp_UdpRecvError
 public import FictionetStack.Groups.sockets_udp_UdpSockets
-public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromUdpRecvError_from
 public import FictionetNet.Groups.net_view_UdpMetadata
 public import FictionetNet.Groups.net_view_Udp
 public import FictionetNet.Groups.net_view_SocketsOn
@@ -46,8 +45,9 @@ def net.view.UdpSocketsOnUdpCallsK.recv_from_with
   core.ops.function.FnOnce T4 ((Slice Std.U8) × net.view.UdpMetadata) R)
   (self : net.view.Udp (net.view.SocketsOn
   (fictionet_stack.sockets.calls.UdpCalls S) K)) (read : T4) :
-  Result ((core.result.Result R net.error.Error) × (net.view.Udp
-    (net.view.SocketsOn (fictionet_stack.sockets.calls.UdpCalls S) K)))
+  Result ((core.result.Result R fictionet_stack.sockets.udp.UdpRecvError) ×
+    (net.view.Udp (net.view.SocketsOn (fictionet_stack.sockets.calls.UdpCalls
+    S) K)))
   := do
   let (uc, by_ref_back) ←
     fictionet_stack.sockets.calls.UdpCalls.by_ref
@@ -66,11 +66,8 @@ def net.view.UdpSocketsOnUdpCallsK.recv_from_with
     ok (core.result.Result.Ok t,
       { self with table := { self.table with sockets := uc2 } })
   | core.result.Result.Err e =>
-    let e1 ←
-      core.convert.IntoFrom.into
-        net.error.Error.Insts.CoreConvertFromUdpRecvError e
     let uc2 := by_ref_back uc1
-    ok (core.result.Result.Err e1,
+    ok (core.result.Result.Err e,
       { self with table := { self.table with sockets := uc2 } })
 
 end fictionet_net

@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_tcp_RecvError
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek
-public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromRecvError_from
 public import FictionetNet.Groups.net_view_Tcp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,18 +36,11 @@ def net.view.Tcp.peek
   (fictionet_stack.sockets.tcp.TcpSockets TM Clause0_Entries
   Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
   Clause0_Clause0_Owed)) (self : net.view.Tcp T) (max : Std.Usize) :
-  Result (core.result.Result (Slice Std.U8) net.error.Error)
+  Result (core.result.Result (Slice Std.U8)
+    fictionet_stack.sockets.tcp.RecvError)
   := do
   let ts ← coreopsderefDerefTTcpSocketsInst.deref self.table
-  let r ←
-    fictionet_stack.sockets.tcp_data.TcpSockets.peek
-      fictionet_stacksocketsTcpMemoryInst ts self.h max
-  match r with
-  | core.result.Result.Ok r1 => ok (core.result.Result.Ok r1)
-  | core.result.Result.Err e =>
-    let e1 ←
-      core.convert.IntoFrom.into net.error.Error.Insts.CoreConvertFromRecvError
-        e
-    ok (core.result.Result.Err e1)
+  fictionet_stack.sockets.tcp_data.TcpSockets.peek
+    fictionet_stacksocketsTcpMemoryInst ts self.h max
 
 end fictionet_net

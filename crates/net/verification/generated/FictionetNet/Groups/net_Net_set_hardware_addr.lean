@@ -4,10 +4,9 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetNet.Groups.wire_EthernetAddress
+public import FictionetNet.Groups.iface_HardwareAddrRefused
 public import FictionetNet.Groups.iface_InterfaceOf_set_hardware_addr
-public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_Net
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromHardwareAddrRefused_from
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,21 +45,13 @@ def net.Net.set_hardware_addr
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB)
   (addr : wire.HardwareAddress) :
-  Result ((core.result.Result Unit net.error.Error) × (net.Net TM UM
+  Result ((core.result.Result Unit iface.HardwareAddrRefused) × (net.Net TM UM
     Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
     Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
     Clause1_Clause0_Addresses R MB))
   := do
   let (r, io) ← iface.InterfaceOf.set_hardware_addr self.iface addr
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    ok (core.result.Result.Ok (), { self with iface := io })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit net.error.Error.Insts.CoreConvertFromHardwareAddrRefused residual
-    ok (r1, { self with iface := io })
+  ok (r, { self with iface := io })
 
 end fictionet_net

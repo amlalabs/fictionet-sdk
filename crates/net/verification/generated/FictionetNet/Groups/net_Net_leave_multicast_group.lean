@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
+public import FictionetNet.Groups.error_GroupError
 public import FictionetNet.Groups.iface_InterfaceOf_leave_multicast_group
 public import FictionetNet.Groups.net_Net
 public section
@@ -44,14 +45,17 @@ def net.Net.leave_multicast_group
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB) (addr : T4) :
-  Result (Bool × (net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer
-    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
-    Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-    Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB))
+  Result ((core.result.Result Unit error.GroupError) × (net.Net TM UM
+    Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+    Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
+    Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
+    Clause1_Clause0_Addresses R MB))
   := do
   let (b, io) ←
     iface.InterfaceOf.leave_multicast_group coreconvertIntoT4AddressInst
       self.iface addr
-  ok (b, { self with iface := io })
+  if b
+  then ok (core.result.Result.Ok (), { self with iface := io })
+  else ok (core.result.Result.Err (), { self with iface := io })
 
 end fictionet_net

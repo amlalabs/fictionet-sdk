@@ -5,11 +5,10 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_calls_TcpCalls
 public import FictionetStack.Groups.sockets_calls_TcpCallsMutATcpSockets_set_options
 public import FictionetStack.Groups.sockets_calls_TcpCalls_by_ref
+public import FictionetStack.Groups.sockets_tcp_OptionsError
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
 public import FictionetStack.Groups.sockets_tcp_TcpOptions_get_hop_limit
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromOptionsError_from
 public import FictionetNet.Groups.net_handles_TcpListener
 public import FictionetNet.Groups.net_view_Listener
 public section
@@ -46,8 +45,8 @@ def net.view.ListenerLTcpCalls.set_options
   Clause0_Clause0_Rows Clause0_Clause0_Owed))
   (self : net.view.Listener L (fictionet_stack.sockets.calls.TcpCalls T))
   (options : fictionet_stack.sockets.tcp.TcpOptions) :
-  Result ((core.result.Result Unit net.error.Error) × (net.view.Listener L
-    (fictionet_stack.sockets.calls.TcpCalls T)))
+  Result ((core.result.Result Unit fictionet_stack.sockets.tcp.OptionsError) ×
+    (net.view.Listener L (fictionet_stack.sockets.calls.TcpCalls T)))
   := do
   let tl ← coreopsderefDerefMutLTcpListenerInst.derefInst.deref self.handle
   match tl.listening.row with
@@ -60,7 +59,9 @@ def net.view.ListenerLTcpCalls.set_options
                   | 0#uscalar => ok true
                   | _ => ok false
     if b
-    then ok (core.result.Result.Err net.error.Error.InvalidOption, self)
+    then
+      ok (core.result.Result.Err
+        fictionet_stack.sockets.tcp.OptionsError.InvalidOption, self)
     else
       let (tl1, deref_mut_back) ←
         coreopsderefDerefMutLTcpListenerInst.deref_mut self.handle
@@ -85,7 +86,8 @@ def net.view.ListenerLTcpCalls.set_options
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit net.error.Error.Insts.CoreConvertFromOptionsError residual
+          Unit (core.convert.FromSame fictionet_stack.sockets.tcp.OptionsError)
+          residual
       let tc2 := by_ref_back tc1
       ok (r1, { self with table := tc2 })
 

@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_BootstrapError
+public import FictionetStack.Groups.sockets_udp_BootstrapError_Insts_CoreCloneClone_clone
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_error_SocketError
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromBootstrapError_from
 public import FictionetNet.Groups.net_handles_UdpSocket
 public import FictionetNet.Groups.net_handles_BootstrapSocket
 public section
@@ -48,7 +48,8 @@ def net.Net.start_bootstrap
   Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB)
   (socket : net.handles.UdpSocket) :
   Result ((core.result.Result net.handles.BootstrapSocket
-    (net.error.SocketError net.handles.UdpSocket)) × (net.Net TM UM
+    (net.error.SocketError net.handles.UdpSocket
+    fictionet_stack.sockets.udp.BootstrapError)) × (net.Net TM UM
     Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
     Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
@@ -62,10 +63,10 @@ def net.Net.start_bootstrap
   | core.result.Result.Ok _ =>
     ok (core.result.Result.Ok { h := socket.h }, { self with sockets := ss })
   | core.result.Result.Err e =>
-    let e1 ←
-      core.convert.IntoFrom.into
-        net.error.Error.Insts.CoreConvertFromBootstrapError e
-    let se ← net.error.SocketError.new socket e1
+    let se ←
+      net.error.SocketError.new
+        fictionet_stack.sockets.udp.BootstrapError.Insts.CoreMarkerCopy socket
+        e
     ok (core.result.Result.Err se, { self with sockets := ss })
 
 end fictionet_net

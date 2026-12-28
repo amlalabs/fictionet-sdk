@@ -5,10 +5,8 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_calls_TcpCalls
 public import FictionetStack.Groups.sockets_calls_TcpCallsMutATcpSockets_close
 public import FictionetStack.Groups.sockets_calls_TcpCalls_by_ref
+public import FictionetStack.Groups.sockets_tcp_CloseError
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromCloseError_from
-public import FictionetNet.Groups.P_Insts_CoreOpsFunctionFnOnceTupleCloseErrorError_call_once
 public import FictionetNet.Groups.net_view_Tcp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,8 +39,8 @@ def net.view.TcpTcpCalls.shutdown
   Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
   Clause0_Clause0_Owed))
   (self : net.view.Tcp (fictionet_stack.sockets.calls.TcpCalls T)) :
-  Result ((core.result.Result Unit net.error.Error) × (net.view.Tcp
-    (fictionet_stack.sockets.calls.TcpCalls T)))
+  Result ((core.result.Result Unit fictionet_stack.sockets.tcp.CloseError) ×
+    (net.view.Tcp (fictionet_stack.sockets.calls.TcpCalls T)))
   := do
   let (tc, by_ref_back) ←
     fictionet_stack.sockets.calls.TcpCalls.by_ref
@@ -51,11 +49,7 @@ def net.view.TcpTcpCalls.shutdown
   let (r, tc1) ←
     fictionet_stack.sockets.calls.TcpCallsMutATcpSockets.close
       fictionet_stacksocketsTcpMemoryInst tc self.h
-  let r1 ←
-    core.result.Result.map_err
-      P.Insts.CoreOpsFunctionFnOnceTupleCloseErrorError r
-      (net.error.Error.Insts.CoreConvertFromCloseError.from)
   let tc2 := by_ref_back tc1
-  ok (r1, { self with table := tc2 })
+  ok (r, { self with table := tc2 })
 
 end fictionet_net

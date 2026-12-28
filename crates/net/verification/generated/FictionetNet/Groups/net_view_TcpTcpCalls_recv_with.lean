@@ -5,11 +5,9 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_calls_TcpCalls
 public import FictionetStack.Groups.sockets_calls_TcpCallsMutATcpSockets_consume
 public import FictionetStack.Groups.sockets_calls_TcpCalls_by_ref
+public import FictionetStack.Groups.sockets_tcp_RecvError
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_readable
-public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromRecvError_from
-public import FictionetNet.Groups.P_Insts_CoreOpsFunctionFnOnceTupleRecvErrorError_call_once
 public import FictionetNet.Groups.net_view_Tcp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -46,8 +44,8 @@ def net.view.TcpTcpCalls.recv_with
   core.ops.function.FnOnce T3 (Slice Std.U8) (Std.Usize × R))
   (self : net.view.Tcp (fictionet_stack.sockets.calls.TcpCalls T)) (read : T3)
   :
-  Result ((core.result.Result R net.error.Error) × (net.view.Tcp
-    (fictionet_stack.sockets.calls.TcpCalls T)))
+  Result ((core.result.Result R fictionet_stack.sockets.tcp.RecvError) ×
+    (net.view.Tcp (fictionet_stack.sockets.calls.TcpCalls T)))
   := do
   let ts ←
     fictionet_stack.sockets.calls.TcpCalls.Insts.CoreOpsDerefDeref.deref
@@ -63,7 +61,9 @@ def net.view.TcpTcpCalls.recv_with
       coreopsfunctionFnOnceT3TupleShared0SliceU8PairUsizeRInst.call_once read
         val
     if n > run
-    then ok (core.result.Result.Err net.error.Error.InvalidCount, self)
+    then
+      ok (core.result.Result.Err
+        fictionet_stack.sockets.tcp.RecvError.InvalidCount, self)
     else
       let (tc, by_ref_back) ←
         fictionet_stack.sockets.calls.TcpCalls.by_ref
@@ -72,25 +72,23 @@ def net.view.TcpTcpCalls.recv_with
       let (r2, tc1) ←
         fictionet_stack.sockets.calls.TcpCallsMutATcpSockets.consume
           fictionet_stacksocketsTcpMemoryInst tc self.h n
-      let r3 ←
-        core.result.Result.map_err
-          P.Insts.CoreOpsFunctionFnOnceTupleRecvErrorError r2
-          (net.error.Error.Insts.CoreConvertFromRecvError.from)
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue _ =>
         let tc2 := by_ref_back tc1
         ok (core.result.Result.Ok r1, { self with table := tc2 })
       | core.ops.control_flow.ControlFlow.Break residual =>
-        let r4 ←
+        let r3 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            R (core.convert.FromSame net.error.Error) residual
+            R (core.convert.FromSame fictionet_stack.sockets.tcp.RecvError)
+            residual
         let tc2 := by_ref_back tc1
-        ok (r4, { self with table := tc2 })
+        ok (r3, { self with table := tc2 })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        R net.error.Error.Insts.CoreConvertFromRecvError residual
+        R (core.convert.FromSame fictionet_stack.sockets.tcp.RecvError)
+        residual
     ok (r1, self)
 
 end fictionet_net

@@ -38,14 +38,4 @@ impl_def iface.arenas.Arena.Insts.CoreCmpPartialEqArena : core.cmp.PartialEq
     iface.arenas.Arena.Insts.CoreCmpPartialEqArena
 }
 
-/-- Trait implementation: [fictionet_net::iface::arenas::{impl core::cmp::Eq for fictionet_net::iface::arenas::Arena}]
-    Source: 'crates/net/src/iface/arenas.rs' -/
-@[reducible]
-impl_def iface.arenas.Arena.Insts.CoreCmpEq : core.cmp.Eq iface.arenas.Arena
-  := {
-  partialEqInst := iface.arenas.Arena.Insts.CoreCmpPartialEqArena
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    iface.arenas.Arena.Insts.CoreCmpEq
-}
-
 end fictionet_net

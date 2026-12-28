@@ -6,10 +6,8 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_calls_UdpCalls
 public import FictionetStack.Groups.sockets_calls_UdpCallsMutAUdpSockets_send_written
 public import FictionetStack.Groups.sockets_calls_UdpCalls_by_ref
+public import FictionetStack.Groups.sockets_udp_UdpSendError
 public import FictionetStack.Groups.sockets_udp_UdpSockets
-public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromUdpSendError_from
-public import FictionetNet.Groups.P_Insts_CoreOpsFunctionFnOnceTupleUdpSendErrorError_call_once
 public import FictionetNet.Groups.net_view_Udp
 public import FictionetNet.Groups.net_view_SocketsOn
 public section
@@ -46,9 +44,9 @@ def net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.commit
   (self : net.view.Udp (net.view.SocketsOn
   (fictionet_stack.sockets.calls.UdpCalls S) (fictionet_stack.iface.InterfaceOf
   R MB))) :
-  Result ((core.result.Result Unit net.error.Error) × (net.view.Udp
-    (net.view.SocketsOn (fictionet_stack.sockets.calls.UdpCalls S)
-    (fictionet_stack.iface.InterfaceOf R MB))))
+  Result ((core.result.Result Unit fictionet_stack.sockets.udp.UdpSendError) ×
+    (net.view.Udp (net.view.SocketsOn (fictionet_stack.sockets.calls.UdpCalls
+    S) (fictionet_stack.iface.InterfaceOf R MB))))
   := do
   let (uc, by_ref_back) ←
     fictionet_stack.sockets.calls.UdpCalls.by_ref
@@ -57,11 +55,7 @@ def net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.commit
   let (r, uc1) ←
     fictionet_stack.sockets.calls.UdpCallsMutAUdpSockets.send_written
       fictionet_stacksocketsUdpMemoryInst uc self.table.iface self.h
-  let r1 ←
-    core.result.Result.map_err
-      P.Insts.CoreOpsFunctionFnOnceTupleUdpSendErrorError r
-      (net.error.Error.Insts.CoreConvertFromUdpSendError.from)
   let uc2 := by_ref_back uc1
-  ok (r1, { self with table := { self.table with sockets := uc2 } })
+  ok (r, { self with table := { self.table with sockets := uc2 } })
 
 end fictionet_net

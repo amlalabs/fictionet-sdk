@@ -4,9 +4,10 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpOptions_new
-public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.error_BindError
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_handles_UdpSocket
+public import FictionetNet.Groups.socket_LocalPort
 public import FictionetNet.Groups.net_Net_bind_udp_with
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,13 +42,13 @@ def net.Net.bind_udp
   (fictionet_stacksocketsUdpMemoryInst : fictionet_stack.sockets.UdpMemory UM
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses)
-  (coreconvertIntoT4ListenEndpointInst : core.convert.Into T4
-  fictionet_stack.sockets.ListenEndpoint)
+  (coreconvertIntoT4LocalEndpointInst : core.convert.Into T4
+  socket.LocalEndpoint)
   (self : net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB) («local» : T4) :
-  Result ((core.result.Result net.handles.UdpSocket net.error.Error) ×
+  Result ((core.result.Result net.handles.UdpSocket error.BindError) ×
     (net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
     Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
@@ -55,7 +56,7 @@ def net.Net.bind_udp
   := do
   let uo ← fictionet_stack.sockets.udp.UdpOptions.new
   net.Net.bind_udp_with fictionet_stacksocketsTcpMemoryInst
-    fictionet_stacksocketsUdpMemoryInst coreconvertIntoT4ListenEndpointInst
-    self «local» uo
+    fictionet_stacksocketsUdpMemoryInst coreconvertIntoT4LocalEndpointInst self
+    «local» uo
 
 end fictionet_net

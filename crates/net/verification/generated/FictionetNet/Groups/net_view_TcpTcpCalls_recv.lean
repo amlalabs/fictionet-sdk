@@ -5,10 +5,8 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_calls_TcpCalls
 public import FictionetStack.Groups.sockets_calls_TcpCallsMutATcpSockets_recv_slice
 public import FictionetStack.Groups.sockets_calls_TcpCalls_by_ref
+public import FictionetStack.Groups.sockets_tcp_RecvError
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromRecvError_from
-public import FictionetNet.Groups.P_Insts_CoreOpsFunctionFnOnceTupleRecvErrorError_call_once
 public import FictionetNet.Groups.net_view_Tcp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -42,8 +40,9 @@ def net.view.TcpTcpCalls.recv
   Clause0_Clause0_Owed))
   (self : net.view.Tcp (fictionet_stack.sockets.calls.TcpCalls T))
   (out : Slice Std.U8) :
-  Result ((core.result.Result Std.Usize net.error.Error) × (net.view.Tcp
-    (fictionet_stack.sockets.calls.TcpCalls T)) × (Slice Std.U8))
+  Result ((core.result.Result Std.Usize fictionet_stack.sockets.tcp.RecvError)
+    × (net.view.Tcp (fictionet_stack.sockets.calls.TcpCalls T)) × (Slice
+    Std.U8))
   := do
   let (tc, by_ref_back) ←
     fictionet_stack.sockets.calls.TcpCalls.by_ref
@@ -52,10 +51,7 @@ def net.view.TcpTcpCalls.recv
   let (r, tc1, out1) ←
     fictionet_stack.sockets.calls.TcpCallsMutATcpSockets.recv_slice
       fictionet_stacksocketsTcpMemoryInst tc self.h out
-  let r1 ←
-    core.result.Result.map_err P.Insts.CoreOpsFunctionFnOnceTupleRecvErrorError
-      r (net.error.Error.Insts.CoreConvertFromRecvError.from)
   let tc2 := by_ref_back tc1
-  ok (r1, { self with table := tc2 }, out1)
+  ok (r, { self with table := tc2 }, out1)
 
 end fictionet_net

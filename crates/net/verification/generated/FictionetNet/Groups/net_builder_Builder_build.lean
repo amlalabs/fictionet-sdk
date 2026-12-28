@@ -10,15 +10,15 @@ public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.time_Instant
+public import FictionetNet.Groups.iface_arenas_Arena
+public import FictionetNet.Groups.iface_arenas_InitError
 public import FictionetNet.Groups.iface_owned_OwnedTcp
 public import FictionetNet.Groups.iface_owned_OwnedUdp
 public import FictionetNet.Groups.iface_owned_owned_on
 public import FictionetNet.Groups.net_limits_Limits
-public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_builder_Builder_interface
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_limits_Limits_config
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromInitError_from
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,7 +55,7 @@ def net.builder.Builder.build
     (alloc.vec.Vec (fictionet_layer_udp.Socket (alloc.vec.Vec
     fictionet_layer_udp.Meta) (alloc.vec.Vec Std.U8)))
     (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
-    Std.U128 4#usize)) R MB) net.error.Error) × D)
+    Std.U128 4#usize)) R MB) error.BuildError) × D)
   := do
   let limits ← net.limits.Limits.config self.limits
   let (r, device1) ←
@@ -84,7 +84,7 @@ def net.builder.Builder.build
           (fictionet_layer_udp.Socket (alloc.vec.Vec fictionet_layer_udp.Meta)
           (alloc.vec.Vec Std.U8))) (fictionet_layer_udp.memory.Addresses (Array
           Std.U32 4#usize) (Array Std.U128 4#usize)) R MB)
-          net.error.Error.Insts.CoreConvertFromInitError residual
+          error.BuildError.Insts.CoreConvertFromInitError residual
       ok (r2, device1)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
@@ -100,7 +100,7 @@ def net.builder.Builder.build
         (fictionet_layer_udp.Socket (alloc.vec.Vec fictionet_layer_udp.Meta)
         (alloc.vec.Vec Std.U8))) (fictionet_layer_udp.memory.Addresses (Array
         Std.U32 4#usize) (Array Std.U128 4#usize)) R MB) (core.convert.FromSame
-        net.error.Error) residual
+        error.BuildError) residual
     ok (r1, device1)
 
 end fictionet_net

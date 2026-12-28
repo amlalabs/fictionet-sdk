@@ -20,19 +20,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::error::{impl core::convert::From<fictionet_net::net::error::SocketError<S>> for fictionet_net::net::error::Error}::from]:
+/-- [fictionet_net::net::error::{impl core::convert::From<fictionet_net::net::error::SocketError<S, E>> for fictionet_net::net::error::Error}::from]:
     Source: 'crates/net/src/net/error.rs'
     Visibility: public -/
 def net.error.Error.Insts.CoreConvertFromSocketError.from
-  {S : Type _} (e : net.error.SocketError S) : Result net.error.Error := do
-  ok e.error
+  {S : Type _} {E : Type _} (coreconvertFromErrorEInst : core.convert.From
+  net.error.Error E) (e : net.error.SocketError S E) :
+  Result net.error.Error
+  := do
+  core.convert.IntoFrom.into coreconvertFromErrorEInst e.error
 
-/-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_net::net::error::SocketError<S>> for fictionet_net::net::error::Error}]
+/-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_net::net::error::SocketError<S, E>> for fictionet_net::net::error::Error}]
     Source: 'crates/net/src/net/error.rs' -/
 @[expose, reducible]
-def net.error.Error.Insts.CoreConvertFromSocketError (S : Type _) :
-  core.convert.From net.error.Error (net.error.SocketError S) := {
+def net.error.Error.Insts.CoreConvertFromSocketError (S : Type _) {E : Type _}
+  (coreconvertFromErrorEInst : core.convert.From net.error.Error E) :
+  core.convert.From net.error.Error (net.error.SocketError S E) := {
   «from» := net.error.Error.Insts.CoreConvertFromSocketError.from
+    coreconvertFromErrorEInst
 }
 
 end fictionet_net

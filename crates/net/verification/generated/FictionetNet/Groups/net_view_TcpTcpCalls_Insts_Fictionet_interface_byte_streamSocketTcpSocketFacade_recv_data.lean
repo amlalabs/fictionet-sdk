@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetInterfaceByteStream.Groups.socket_RecvOutcome
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_calls_TcpCalls
+public import FictionetStack.Groups.sockets_tcp_RecvError
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_view_Tcp
 public import FictionetNet.Groups.net_view_TcpTcpCalls_recv
 public section
@@ -56,87 +56,30 @@ def
     | _ =>
       ok (fictionet_interface_byte_stream.socket.RecvOutcome.Data n, self1,
         buf1)
-  | core.result.Result.Err e =>
-    match e with
-    | net.error.Error.Full =>
+  | core.result.Result.Err re =>
+    match re with
+    | fictionet_stack.sockets.tcp.RecvError.InvalidHandle =>
       ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
         buf1)
-    | net.error.Error.InvalidHandle =>
+    | fictionet_stack.sockets.tcp.RecvError.InvalidState =>
       ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
         buf1)
-    | net.error.Error.InvalidState =>
+    | fictionet_stack.sockets.tcp.RecvError.WouldBlock =>
       ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
         buf1)
-    | net.error.Error.Unaddressable =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.WouldBlock =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.Finished =>
+    | fictionet_stack.sockets.tcp.RecvError.Finished =>
       ok (fictionet_interface_byte_stream.socket.RecvOutcome.Finished, self1,
         buf1)
-    | net.error.Error.Reset =>
+    | fictionet_stack.sockets.tcp.RecvError.Reset =>
       ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
         buf1)
-    | net.error.Error.Refused =>
+    | fictionet_stack.sockets.tcp.RecvError.Refused =>
       ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
         buf1)
-    | net.error.Error.TimedOut =>
+    | fictionet_stack.sockets.tcp.RecvError.TimedOut =>
       ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
         buf1)
-    | net.error.Error.InvalidCount =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.Truncated =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.TooLarge =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.InvalidOption =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.PortShared =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.InUse =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.NotLocal =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.NotBound =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.NotAnyIpv4 =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.NotAcquiring =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.Layout _ =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.TooSmall _ =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.ArenasRefused =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.Device =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.HardwareAddress =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.Address =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.RouteTableFull =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
-        buf1)
-    | net.error.Error.PrefixTooLong =>
+    | fictionet_stack.sockets.tcp.RecvError.InvalidCount =>
       ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
         buf1)
 

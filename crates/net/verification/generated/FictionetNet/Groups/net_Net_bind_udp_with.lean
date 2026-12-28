@@ -8,14 +8,13 @@ public import FictionetStack.Groups.sockets_SocketSet_remove_udp
 public import FictionetStack.Groups.sockets_SocketSet_udp_mut
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_calls_UdpCallsMutAUdpSockets_set_options
+public import FictionetStack.Groups.sockets_udp_BindError
 public import FictionetStack.Groups.sockets_udp_UdpOptions
+public import FictionetNet.Groups.error_BindError
 public import FictionetNet.Groups.iface_InterfaceOf_impl_core
-public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_Net
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromBindError_from
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromUdpOptionsError_from
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromFull_from
 public import FictionetNet.Groups.net_handles_UdpSocket
+public import FictionetNet.Groups.socket_LocalPort
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,69 +48,83 @@ def net.Net.bind_udp_with
   (fictionet_stacksocketsUdpMemoryInst : fictionet_stack.sockets.UdpMemory UM
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses)
-  (coreconvertIntoT4ListenEndpointInst : core.convert.Into T4
-  fictionet_stack.sockets.ListenEndpoint)
+  (coreconvertIntoT4LocalEndpointInst : core.convert.Into T4
+  socket.LocalEndpoint)
   (self : net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB) («local» : T4)
   (options : fictionet_stack.sockets.udp.UdpOptions) :
-  Result ((core.result.Result net.handles.UdpSocket net.error.Error) ×
+  Result ((core.result.Result net.handles.UdpSocket error.BindError) ×
     (net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
     Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
     Clause1_Clause0_Addresses R MB))
   := do
-  let local1 ← coreconvertIntoT4ListenEndpointInst.into «local»
+  let local1 ← coreconvertIntoT4LocalEndpointInst.into «local»
   let (r, ss) ←
     fictionet_stack.sockets.SocketSet.add_udp
       fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
       self.sockets
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
+  match r with
+  | core.result.Result.Ok h =>
     let (uc, udp_mut_back) ←
       fictionet_stack.sockets.SocketSet.udp_mut
         fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
         ss
     let (set, uc1) ←
       fictionet_stack.sockets.calls.UdpCallsMutAUdpSockets.set_options
-        fictionet_stacksocketsUdpMemoryInst uc val options
+        fictionet_stacksocketsUdpMemoryInst uc h options
+    let o ← socket.LocalEndpoint.for_stack local1
     match set with
     | core.result.Result.Ok _ =>
-      let io ← iface.InterfaceOf.impl.core self.iface
-      let ss1 := udp_mut_back uc1
-      let (r1, ss2) ←
-        fictionet_stack.iface.InterfaceOf.bind_udp
-          fictionet_stacksocketsTcpMemoryInst
-          fictionet_stacksocketsUdpMemoryInst io ss1 val local1
-      match r1 with
-      | core.result.Result.Ok _ =>
-        ok (core.result.Result.Ok { h := val }, { self with sockets := ss2 })
-      | core.result.Result.Err e =>
-        let refused ←
-          core.convert.IntoFrom.into
-            net.error.Error.Insts.CoreConvertFromBindError e
-        let (_, ss3) ←
+      match o with
+      | none =>
+        let ss1 := udp_mut_back uc1
+        let (_, ss2) ←
           fictionet_stack.sockets.SocketSet.remove_udp
             fictionet_stacksocketsTcpMemoryInst
-            fictionet_stacksocketsUdpMemoryInst ss2 val
-        ok (core.result.Result.Err refused, { self with sockets := ss3 })
-    | core.result.Result.Err e =>
-      let refused ←
-        core.convert.IntoFrom.into
-          net.error.Error.Insts.CoreConvertFromUdpOptionsError e
+            fictionet_stacksocketsUdpMemoryInst ss1 h
+        ok (core.result.Result.Err error.BindError.Unaddressable,
+          { self with sockets := ss2 })
+      | some local2 =>
+        let io ← iface.InterfaceOf.impl.core self.iface
+        let ss1 := udp_mut_back uc1
+        let (r1, ss2) ←
+          fictionet_stack.iface.InterfaceOf.bind_udp
+            fictionet_stacksocketsTcpMemoryInst
+            fictionet_stacksocketsUdpMemoryInst io ss1 h local2
+        match r1 with
+        | core.result.Result.Ok _ =>
+          ok (core.result.Result.Ok { h }, { self with sockets := ss2 })
+        | core.result.Result.Err be =>
+          let refused ←
+            match be with
+            | fictionet_stack.sockets.udp.BindError.InvalidHandle =>
+              ok error.BindError.Unaddressable
+            | fictionet_stack.sockets.udp.BindError.InvalidState =>
+              ok error.BindError.Unaddressable
+            | fictionet_stack.sockets.udp.BindError.Unaddressable =>
+              ok error.BindError.Unaddressable
+            | fictionet_stack.sockets.udp.BindError.InUse =>
+              ok error.BindError.InUse
+            | fictionet_stack.sockets.udp.BindError.NotLocal =>
+              ok error.BindError.NotLocal
+          let (_, ss3) ←
+            fictionet_stack.sockets.SocketSet.remove_udp
+              fictionet_stacksocketsTcpMemoryInst
+              fictionet_stacksocketsUdpMemoryInst ss2 h
+          ok (core.result.Result.Err refused, { self with sockets := ss3 })
+    | core.result.Result.Err _ =>
       let ss1 := udp_mut_back uc1
       let (_, ss2) ←
         fictionet_stack.sockets.SocketSet.remove_udp
           fictionet_stacksocketsTcpMemoryInst
-          fictionet_stacksocketsUdpMemoryInst ss1 val
-      ok (core.result.Result.Err refused, { self with sockets := ss2 })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        net.handles.UdpSocket net.error.Error.Insts.CoreConvertFromFull
-        residual
-    ok (r1, { self with sockets := ss })
+          fictionet_stacksocketsUdpMemoryInst ss1 h
+      ok (core.result.Result.Err error.BindError.InvalidOption,
+        { self with sockets := ss2 })
+  | core.result.Result.Err _ =>
+    ok (core.result.Result.Err error.BindError.Full,
+      { self with sockets := ss })
 
 end fictionet_net

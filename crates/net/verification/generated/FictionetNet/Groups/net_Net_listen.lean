@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_tcp_TcpOptions_new
-public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.error_ListenError
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_handles_TcpListener
 public import FictionetNet.Groups.net_Net_listen_with
@@ -47,7 +47,7 @@ def net.Net.listen
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB) («local» : T4) :
-  Result ((core.result.Result net.handles.TcpListener net.error.Error) ×
+  Result ((core.result.Result net.handles.TcpListener error.ListenError) ×
     (net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
     Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows

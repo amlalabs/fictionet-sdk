@@ -80,6 +80,7 @@ def net.error.Error.Insts.CoreCmpPartialEqError.eq
       | net.error.Error.HardwareAddress => ok true
       | net.error.Error.Address => ok true
       | net.error.Error.RouteTableFull => ok true
+      | net.error.Error.Group => ok true
       | net.error.Error.PrefixTooLong => ok true
     | net.error.Error.TooSmall __self_0 =>
       match other with
@@ -110,12 +111,14 @@ def net.error.Error.Insts.CoreCmpPartialEqError.eq
       | net.error.Error.HardwareAddress => ok true
       | net.error.Error.Address => ok true
       | net.error.Error.RouteTableFull => ok true
+      | net.error.Error.Group => ok true
       | net.error.Error.PrefixTooLong => ok true
     | net.error.Error.ArenasRefused => ok true
     | net.error.Error.Device => ok true
     | net.error.Error.HardwareAddress => ok true
     | net.error.Error.Address => ok true
     | net.error.Error.RouteTableFull => ok true
+    | net.error.Error.Group => ok true
     | net.error.Error.PrefixTooLong => ok true
   else ok false
 

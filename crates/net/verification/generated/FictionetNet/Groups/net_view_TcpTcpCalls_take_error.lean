@@ -2,14 +2,12 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_calls_TcpCalls
 public import FictionetStack.Groups.sockets_calls_TcpCallsMutATcpSockets_take_icmp_error
 public import FictionetStack.Groups.sockets_calls_TcpCalls_by_ref
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromInvalidHandle_from
-public import FictionetNet.Groups.P_Insts_CoreOpsFunctionFnOnceTupleInvalidHandleError_call_once
 public import FictionetNet.Groups.net_view_Tcp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,8 +41,9 @@ def net.view.TcpTcpCalls.take_error
   Clause0_Clause0_Owed))
   (self : net.view.Tcp (fictionet_stack.sockets.calls.TcpCalls T)) :
   Result ((core.result.Result (Option
-    fictionet_interface_datagrams.IcmpMessage) net.error.Error) ×
-    (net.view.Tcp (fictionet_stack.sockets.calls.TcpCalls T)))
+    fictionet_interface_datagrams.IcmpMessage)
+    fictionet_stack.sockets.InvalidHandle) × (net.view.Tcp
+    (fictionet_stack.sockets.calls.TcpCalls T)))
   := do
   let (tc, by_ref_back) ←
     fictionet_stack.sockets.calls.TcpCalls.by_ref
@@ -53,11 +52,7 @@ def net.view.TcpTcpCalls.take_error
   let (r, tc1) ←
     fictionet_stack.sockets.calls.TcpCallsMutATcpSockets.take_icmp_error
       fictionet_stacksocketsTcpMemoryInst tc self.h
-  let r1 ←
-    core.result.Result.map_err
-      P.Insts.CoreOpsFunctionFnOnceTupleInvalidHandleError r
-      (net.error.Error.Insts.CoreConvertFromInvalidHandle.from)
   let tc2 := by_ref_back tc1
-  ok (r1, { self with table := tc2 })
+  ok (r, { self with table := tc2 })
 
 end fictionet_net

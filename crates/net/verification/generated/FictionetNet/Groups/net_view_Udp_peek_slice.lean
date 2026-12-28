@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_udp_UdpRecvError
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_peek_slice
-public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromUdpRecvError_from
 public import FictionetNet.Groups.net_view_UdpMetadata
 public import FictionetNet.Groups.net_view_Udp
 public section
@@ -39,7 +38,7 @@ def net.view.Udp.peek_slice
   Clause0_Clause0_Meta Clause0_Clause0_Payload Clause0_Clause0_Rows
   Clause0_Clause0_Addresses)) (self : net.view.Udp T) (out : Slice Std.U8) :
   Result ((core.result.Result (Std.Usize × net.view.UdpMetadata)
-    net.error.Error) × (Slice Std.U8))
+    fictionet_stack.sockets.udp.UdpRecvError) × (Slice Std.U8))
   := do
   let us ← coreopsderefDerefTUdpSocketsInst.deref self.table
   let (r, out1) ←
@@ -49,10 +48,6 @@ def net.view.Udp.peek_slice
   | core.result.Result.Ok p =>
     let (n, «to») := p
     ok (core.result.Result.Ok (n, «to»), out1)
-  | core.result.Result.Err e =>
-    let e1 ←
-      core.convert.IntoFrom.into
-        net.error.Error.Insts.CoreConvertFromUdpRecvError e
-    ok (core.result.Result.Err e1, out1)
+  | core.result.Result.Err e => ok (core.result.Result.Err e, out1)
 
 end fictionet_net

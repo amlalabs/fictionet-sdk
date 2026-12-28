@@ -6,9 +6,8 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_calls_UdpCalls
 public import FictionetStack.Groups.sockets_calls_UdpCallsMutAUdpSockets_send_room
 public import FictionetStack.Groups.sockets_calls_UdpCalls_by_ref
+public import FictionetStack.Groups.sockets_udp_UdpSendError
 public import FictionetStack.Groups.sockets_udp_UdpSockets
-public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromUdpSendError_from
 public import FictionetNet.Groups.net_view_UdpMetadata
 public import FictionetNet.Groups.net_view_Udp
 public import FictionetNet.Groups.net_view_SocketsOn
@@ -47,8 +46,9 @@ def net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.reserve
   (self : net.view.Udp (net.view.SocketsOn
   (fictionet_stack.sockets.calls.UdpCalls S) (fictionet_stack.iface.InterfaceOf
   R MB))) (len : Std.Usize) («to» : T6) :
-  Result ((core.result.Result (Slice Std.U8) net.error.Error) ×
-    (core.result.Result (Slice Std.U8) net.error.Error → net.view.Udp
+  Result ((core.result.Result (Slice Std.U8)
+    fictionet_stack.sockets.udp.UdpSendError) × (core.result.Result (Slice
+    Std.U8) fictionet_stack.sockets.udp.UdpSendError → net.view.Udp
     (net.view.SocketsOn (fictionet_stack.sockets.calls.UdpCalls S)
     (fictionet_stack.iface.InterfaceOf R MB))))
   := do
@@ -60,24 +60,10 @@ def net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.reserve
   let (r, send_room_back) ←
     fictionet_stack.sockets.calls.UdpCallsMutAUdpSockets.send_room
       fictionet_stacksocketsUdpMemoryInst uc self.table.iface self.h len to1
-  match r with
-  | core.result.Result.Ok room =>
-    let back :=
-      fun r1 =>
-        let s := match r1 with
-                 | core.result.Result.Ok s1 => s1
-                 | _ => room
-        let uc1 := by_ref_back (send_room_back (core.result.Result.Ok s))
-        { self with table := { self.table with sockets := uc1 } }
-    ok (core.result.Result.Ok room, back)
-  | core.result.Result.Err e =>
-    let e1 ←
-      core.convert.IntoFrom.into
-        net.error.Error.Insts.CoreConvertFromUdpSendError e
-    let back :=
-      fun r1 =>
-        let uc1 := by_ref_back (send_room_back (core.result.Result.Err e))
-        { self with table := { self.table with sockets := uc1 } }
-    ok (core.result.Result.Err e1, back)
+  let back :=
+    fun r1 =>
+      let uc1 := by_ref_back (send_room_back r1)
+      { self with table := { self.table with sockets := uc1 } }
+  ok (r, back)
 
 end fictionet_net

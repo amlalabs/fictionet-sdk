@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_udp_UdpRecvError
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_peek_options
-public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromUdpRecvError_from
 public import FictionetNet.Groups.net_view_Udp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,18 +36,11 @@ def net.view.Udp.peek_options
   (fictionet_stack.sockets.udp.UdpSockets UM Clause0_Entries
   Clause0_Clause0_Meta Clause0_Clause0_Payload Clause0_Clause0_Rows
   Clause0_Clause0_Addresses)) (self : net.view.Udp T) :
-  Result (core.result.Result (Slice Std.U8) net.error.Error)
+  Result (core.result.Result (Slice Std.U8)
+    fictionet_stack.sockets.udp.UdpRecvError)
   := do
   let us ← coreopsderefDerefTUdpSocketsInst.deref self.table
-  let r ←
-    fictionet_stack.sockets.udp_calls.UdpSockets.peek_options
-      fictionet_stacksocketsUdpMemoryInst us self.h
-  match r with
-  | core.result.Result.Ok options => ok (core.result.Result.Ok options)
-  | core.result.Result.Err e =>
-    let e1 ←
-      core.convert.IntoFrom.into
-        net.error.Error.Insts.CoreConvertFromUdpRecvError e
-    ok (core.result.Result.Err e1)
+  fictionet_stack.sockets.udp_calls.UdpSockets.peek_options
+    fictionet_stacksocketsUdpMemoryInst us self.h
 
 end fictionet_net

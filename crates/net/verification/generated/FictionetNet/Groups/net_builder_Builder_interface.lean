@@ -8,11 +8,11 @@ public import FictionetCore.Groups.entropy_NdSource
 public import FictionetCore.Groups.entropy_PortSource
 public import FictionetCore.Groups.entropy_UdpPortSource
 public import FictionetStack.Groups.time_Instant
+public import FictionetNet.Groups.iface_arenas_Arena
 public import FictionetNet.Groups.iface_build_SetKeys
 public import FictionetNet.Groups.iface_InterfaceOf
 public import FictionetNet.Groups.iface_InterfaceOf_new
 public import FictionetNet.Groups.net_limits_Limits
-public import FictionetNet.Groups.net_error_Error
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,7 +38,7 @@ def net.builder.Builder.interface
   (self : net.builder.Builder ACQUIRE R MB) (device : D)
   (now : fictionet_stack.time.Instant) :
   Result ((core.result.Result ((iface.InterfaceOf R MB) × iface.build.SetKeys)
-    net.error.Error) × D)
+    error.BuildError) × D)
   := do
   let ik ←
     fictionet_core.entropy.IsnKey.new self.secrets.tcp_sequence_numbers
@@ -58,16 +58,11 @@ def net.builder.Builder.interface
         link_sources := { nd := ns, dad := ds },
         ipv4_ids := iik
       } device now
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok (val,
+  match r with
+  | core.result.Result.Ok on =>
+    ok (core.result.Result.Ok (on,
       { isn := ik, cookie := self.cookie_key, udp_ports := ups }), device1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        ((iface.InterfaceOf R MB) × iface.build.SetKeys)
-        net.error.Error.Insts.CoreConvertFromDeviceRefused residual
-    ok (r1, device1)
+  | core.result.Result.Err _ =>
+    ok (core.result.Result.Err error.BuildError.Device, device1)
 
 end fictionet_net

@@ -4,10 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Cidr
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
+public import FictionetNet.Groups.iface_AddressRefused
 public import FictionetNet.Groups.iface_InterfaceOf_set_ip_addrs
-public import FictionetNet.Groups.net_error_Error
 public import FictionetNet.Groups.net_Net
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromAddressRefused_from
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,7 +45,7 @@ def net.Net.set_ip_addrs
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB)
   (cidrs : Slice fictionet_core.addresses.Cidr) :
-  Result ((core.result.Result Unit net.error.Error) × (net.Net TM UM
+  Result ((core.result.Result Unit iface.AddressRefused) × (net.Net TM UM
     Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
     Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
@@ -55,14 +54,6 @@ def net.Net.set_ip_addrs
   let (r, io, ss) ←
     iface.InterfaceOf.set_ip_addrs fictionet_stacksocketsTcpMemoryInst
       fictionet_stacksocketsUdpMemoryInst self.iface cidrs self.sockets
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    ok (core.result.Result.Ok (), { iface := io, sockets := ss })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit net.error.Error.Insts.CoreConvertFromAddressRefused residual
-    ok (r1, { iface := io, sockets := ss })
+  ok (r, { iface := io, sockets := ss })
 
 end fictionet_net
