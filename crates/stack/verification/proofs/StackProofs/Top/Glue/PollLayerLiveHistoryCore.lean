@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollEgressFrameLower
 import StackProofs.Top.Glue.PollLowerRun
 import StackProofs.Top.Glue.PollTurnTrace
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
+import StackProofs.Top.Driven.Own
 
 /-! Core building blocks for live per-layer invariants along typed poll runs:
 1. The TCP relation of a joined host on the native table's rows
