@@ -286,8 +286,9 @@ public import FictionetStack.Groups.iface_InterfaceOf_impl_now
 public import FictionetStack.Groups.iface_InterfaceOf_addressing
 public import FictionetStack.Groups.iface_InterfaceOf_configure
 public import FictionetStack.Groups.iface_InterfaceOf_set_addressing
-public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
 public import FictionetStack.Groups.iface_InterfaceOf_give_ip_addrs
+public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
+public import FictionetStack.Groups.iface_InterfaceOf_tell_ip_addrs
 public import FictionetStack.Groups.iface_InterfaceOf_set_ip_addrs
 public import FictionetStack.Groups.iface_InterfaceOf_set_routes
 public import FictionetStack.Groups.Stack_set_any_ip
@@ -298,7 +299,6 @@ public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_udp_BindError
 public import FictionetStack.Groups.iface_InterfaceOf_bind_udp
-public import FictionetStack.Groups.iface_InterfaceOf_poll_maintenance
 public import FictionetStack.Groups.iface_InterfaceOf_finish_frame_cycle
 public import FictionetStack.Groups.iface_InterfaceOf_acquisition_poll
 public import FictionetStack.Groups.iface_InterfaceOf_poll_medium

@@ -65,7 +65,6 @@ public import FictionetNet.Groups.iface_InterfaceOf_new
 public import FictionetNet.Groups.iface_InterfaceOf_poll
 public import FictionetNet.Groups.iface_InterfaceOf_poll_ingress_single
 public import FictionetNet.Groups.iface_InterfaceOf_poll_egress
-public import FictionetNet.Groups.iface_InterfaceOf_poll_maintenance
 public import FictionetNet.Groups.iface_InterfaceOf_poll_at
 public import FictionetNet.Groups.iface_InterfaceOf_poll_delay
 public import FictionetNet.Groups.iface_InterfaceOf_impl_core

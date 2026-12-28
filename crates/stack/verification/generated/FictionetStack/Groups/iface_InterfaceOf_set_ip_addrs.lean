@@ -6,8 +6,8 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
 public import FictionetStack.Groups.iface_InterfaceOf_give_ip_addrs
+public import FictionetStack.Groups.iface_InterfaceOf_tell_ip_addrs
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,10 +54,10 @@ def iface.InterfaceOf.set_ip_addrs
   let (b, self1) ← iface.InterfaceOf.give_ip_addrs self cidrs
   if b
   then
-    let socket_set1 ←
-      iface.InterfaceOf.sync_sockets socketsTcpMemoryInst socketsUdpMemoryInst
+    let (self2, socket_set1) ←
+      iface.InterfaceOf.tell_ip_addrs socketsTcpMemoryInst socketsUdpMemoryInst
         self1 socket_set
-    ok (true, self1, socket_set1)
+    ok (true, self2, socket_set1)
   else ok (false, self1, socket_set)
 
 end fictionet_stack

@@ -26,8 +26,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_stack
 /-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<R, MB>}::sync_sockets]:
-    Source: 'crates/stack/src/iface.rs'
-    Visibility: public -/
+    Source: 'crates/stack/src/iface.rs' -/
 def iface.InterfaceOf.sync_sockets
   {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
   {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
