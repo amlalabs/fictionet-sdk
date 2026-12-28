@@ -297,7 +297,10 @@ pub enum NewError {
     Capacities,
 }
 
-/// The socket set.
+/// The TCP and UDP sockets of one [`InterfaceOf`](crate::iface::InterfaceOf).
+///
+/// Give it to that interface alone: moved to a second one, it may keep the
+/// addresses of the first, and its datagrams are then refused.
 pub struct SocketSet<TM: TcpMemory, UM: UdpMemory> {
     pub(crate) tcp: TcpSockets<TM>,
     pub(crate) udp: UdpSockets<UM>,

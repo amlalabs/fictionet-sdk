@@ -81,7 +81,9 @@ impl Addressing {
 /// holds `R` octets and whose ICMP message arena `MB`.
 ///
 /// Give an interface one [`SocketSet`] for all its calls, and give that set to
-/// no other interface: the proofs speak of one interface with one set.
+/// no other interface: the proofs speak of one interface with one set. A set
+/// moved to a second interface may keep the addresses of the first, and its
+/// datagrams are then refused. `fictionet_net::Net` owns the two together.
 #[derive(Clone)]
 pub struct InterfaceOf<const R: usize, const MB: usize> {
     /// The moment of the last poll.
