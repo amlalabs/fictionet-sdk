@@ -87,8 +87,8 @@ theorem ends {c : Config} {n n' : NdState} {a : _root_.Link.Nd.Ip6} {v : DadVerd
   obtain ⟨_, _, -, rfl⟩ := is
   exact push (reports _)
 
-theorem applied (n : NdState) (cap : Option Nat) (hold t : Nat) (a : _root_.Link.Nd.Ip6) (ev : Event) :
-    AddsTold clock n.owedUp (n.applyNud cap hold t a ev).owedUp := by
+theorem applied (n : NdState) (cap : Option Nat) (t : Nat) (a : _root_.Link.Nd.Ip6) (ev : Event) :
+    AddsTold clock n.owedUp (n.applyNud cap t a ev).owedUp := by
   simp only [NdState.applyNud]
   split
   · exact same _

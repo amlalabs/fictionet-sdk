@@ -36,7 +36,7 @@ selects (`passedNud`, `DefaultRouter`) when the timer passes over a router. -/
 theorem nud_pass_router {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
     {t : Nat} {ev : _root_.Link.Nd.Host.Event} {m : Bool} {mid : ArrayLink} {router : U128}
     (inv : StateInv c mid { q.at t with nd :=
-      { q.nd.applyNud c.resolutionOwedUp c.unreachableMs t (ip6Of router) ev with missedDeadline := m } })
+      { q.nd.applyNud c.resolutionOwedUp t (ip6Of router) ev with missedDeadline := m } })
     (nz : router ≠ 0#u128)
     (passes : q.nd.passesRouter c.resolutionOwedUp (ip6Of router) ev = (q.nd.routers (ip6Of router)).isSome) :
     ∃ s' r, discovery.Link.pass_router Mem mid router = ok s' ∧
@@ -50,7 +50,7 @@ theorem nud_pass_router {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.St
       StateInv c s' { q.at t with nd :=
         { q.nd.afterNud c t (ip6Of router) ev r with missedDeadline := m } } := by
   obtain ⟨s', run, result⟩ := pass_router_inv inv router nz
-  have keep := q.nd.applyNud_routers c.resolutionOwedUp c.unreachableMs t (ip6Of router) ev
+  have keep := q.nd.applyNud_routers c.resolutionOwedUp t (ip6Of router) ev
   rcases result with ⟨absent, same⟩ | ⟨listed, mid2, inv2, mid2Eq, post⟩
   · have unlisted : (q.nd.routers (ip6Of router)).isSome = false := by
       rw [← keep.1]; exact absent
@@ -65,7 +65,7 @@ theorem nud_pass_router {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.St
       rw [passes, listedQ]
     let r := routerOf (selectedRouter mid2.nd)
     have passedEq : (passedQ { q.at t with nd :=
-        { q.nd.applyNud c.resolutionOwedUp c.unreachableMs t (ip6Of router) ev with missedDeadline := m } }
+        { q.nd.applyNud c.resolutionOwedUp t (ip6Of router) ev with missedDeadline := m } }
         (ip6Of router)) =
         { q.at t with nd := { q.nd.passedNud c t (ip6Of router) ev with missedDeadline := m } } := by
       unfold passedQ _root_.Link.Calls.NdState.passedNud

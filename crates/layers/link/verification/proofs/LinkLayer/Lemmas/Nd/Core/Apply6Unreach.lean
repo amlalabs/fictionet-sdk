@@ -26,7 +26,7 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 /-- `apply6` for an exhausted INCOMPLETE entry (RFC 4861 section 7.3.3: address
 resolution failed). With room in the upward queue the link queues the
 unreachable notice, drops the advertisements waiting on the neighbour and
-keeps the row hidden while its cooldown runs; the model deletes the entry,
+keeps the row hidden until the next millisecond; the model deletes the entry,
 which the hidden row stands for. With the queue full nothing changes. -/
 theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (place : Usize) (hpl : place.val < 8) (n : nd.Neighbour6)
@@ -298,7 +298,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           change NdCooldownInv s'.nd.cache.val s.now.val q_base.nd
           rw [hcache']
           refine NdCooldownInv.update (key := n.address)
-            (expiry := some (min (2 ^ 64 - 2) (s.now.val + s.unreachable_ms.val))) inv.nd_cooldown hn ?_ ?_ ?_ ?_ ?_
+            (expiry := some (min (2 ^ 64 - 2) (s.now.val + 1))) inv.nd_cooldown hn ?_ ?_ ?_ ?_ ?_
           · intro i row hrow same
             obtain ⟨hi, _⟩ := List.getElem?_eq_some_iff.mp hrow
             by_contra different
@@ -309,7 +309,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
             exact (different rfl).elim
           · exact apply6FailureQBase_failedUntil s q n.address m
           · intro d _
-            have hdl' : dl.val = min (2 ^ 64 - 2) (s.now.val + s.unreachable_ms.val) := by
+            have hdl' : dl.val = min (2 ^ 64 - 2) (s.now.val + 1) := by
               rw [hdl, u64_max_nat]
               omega
             simp [hdl']

@@ -256,8 +256,8 @@ theorem back_observe {c : _root_.Link.Calls.Config} {T : Nat} {n : _root_.Link.C
   · exact (back_setEntry hk a e false).trans (by back_same)
 
 theorem back_applyNud {c : _root_.Link.Calls.Config} {T : Nat} {n : _root_.Link.Calls.NdState}
-    (hk : NsKind n) (cap : Option Nat) (hold : Nat) (a : Ip6) (ev : Event) :
-    Back c T n (n.applyNud cap hold T a ev) := by
+    (hk : NsKind n) (cap : Option Nat) (a : Ip6) (ev : Event) :
+    Back c T n (n.applyNud cap T a ev) := by
   have hs := back_setEntry (c := c) (T := T) hk a (nudStep (n.cache a) ev).1 false
   have hu : (∀ k, ev ≠ .retransTimeout k) →
       Back c T n ((n.setEntry T a (nudStep (n.cache a) ev).1 false).act a

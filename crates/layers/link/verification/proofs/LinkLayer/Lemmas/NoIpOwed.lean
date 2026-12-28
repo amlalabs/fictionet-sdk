@@ -53,7 +53,7 @@ theorem NoIpOwed.ends (none_ : NoIpOwed n) {a : _root_.Link.Nd.Ip6} {v : _root_.
 
 theorem NoIpOwed.afterNud (none_ : NoIpOwed n) (t : Nat) (a : _root_.Link.Nd.Ip6) (ev : _root_.Link.Nd.Host.Event)
     (router : Option _root_.Link.Nd.Ip6) : NoIpOwed (n.afterNud c t a ev router) := by
-  have applied : NoIpOwed (n.applyNud c.resolutionOwedUp c.unreachableMs t a ev) := by
+  have applied : NoIpOwed (n.applyNud c.resolutionOwedUp t a ev) := by
     have acted := NoIpOwed.act (cap := c.resolutionOwedUp)
       (show NoIpOwed (n.setEntry t a (_root_.Link.Nd.Host.nudStep (n.cache a) ev).1 false) from none_) a
       (_root_.Link.Nd.Host.nudStep (n.cache a) ev).2

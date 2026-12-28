@@ -22,9 +22,9 @@ private theorem act_owedUp_cases (n : _root_.Link.Calls.NdState) (a : Ip6)
   · exact Or.inl (List.append_nil _)
 
 private theorem applyNud_owedUp_cases (n : _root_.Link.Calls.NdState) (cap : Option Nat)
-    (hold t : Nat) (a : Ip6) (ev : Event) :
-    (n.applyNud cap hold t a ev).owedUp = n.owedUp ∨
-    (n.applyNud cap hold t a ev).owedUp = n.owedUp ++ [.unreachable a.toList true] := by
+    (t : Nat) (a : Ip6) (ev : Event) :
+    (n.applyNud cap t a ev).owedUp = n.owedUp ∨
+    (n.applyNud cap t a ev).owedUp = n.owedUp ++ [.unreachable a.toList true] := by
   unfold _root_.Link.Calls.NdState.applyNud
   dsimp only
   split_ifs
@@ -39,13 +39,13 @@ private theorem afterNud_owedUp_extra (n : _root_.Link.Calls.NdState) (c : _root
     ∃ extra, (n.afterNud c t a ev router).owedUp = n.owedUp ++ extra ∧
       ∀ u ∈ extra, u = .unreachable a.toList true ∨ ∃ p, u = .parameters p := by
   have passed : (n.passedNud c t a ev).owedUp =
-      (n.applyNud c.resolutionOwedUp c.unreachableMs t a ev).owedUp := by
+      (n.applyNud c.resolutionOwedUp t a ev).owedUp := by
     unfold _root_.Link.Calls.NdState.passedNud
     dsimp only
     split <;> rfl
-  have base : ∃ e1, (n.applyNud c.resolutionOwedUp c.unreachableMs t a ev).owedUp = n.owedUp ++ e1 ∧
+  have base : ∃ e1, (n.applyNud c.resolutionOwedUp t a ev).owedUp = n.owedUp ++ e1 ∧
       ∀ u ∈ e1, u = .unreachable a.toList true ∨ ∃ p, u = .parameters p := by
-    rcases applyNud_owedUp_cases n c.resolutionOwedUp c.unreachableMs t a ev with h | h
+    rcases applyNud_owedUp_cases n c.resolutionOwedUp t a ev with h | h
     · exact ⟨[], by simp [h], by simp⟩
     · exact ⟨_, h, by simp⟩
   obtain ⟨e1, h1, k1⟩ := base

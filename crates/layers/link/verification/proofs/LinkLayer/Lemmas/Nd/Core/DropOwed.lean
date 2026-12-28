@@ -127,7 +127,7 @@ theorem drop_owed_na_to_spec (s : ArrayLink) (dst : U128)
 failed router is passed over (`pass_router`), and `dl`. -/
 structure FailResolution6RoomPost (s : ArrayLink) (now : U64) (address : U128) (place : Usize) (n : nd.Neighbour6) (s' : ArrayLink) (dl : Aeneas.Std.U64) : Prop where
   run : discovery.Link.fail_resolution6 Mem s now address = discovery.Link.pass_router Mem s' address
-  deadline_val : dl.val = min (min U64.max (now.val + s.unreachable_ms.val)) (U64.max - 1)
+  deadline_val : dl.val = min (min U64.max (now.val + 1)) (U64.max - 1)
   deadline_lt : dl.val < U64.max
   frame : s' = { s with
       nd := { s.nd with cache := s'.nd.cache }
@@ -148,8 +148,7 @@ structure FailResolution6RoomPost (s : ArrayLink) (now : U64) (address : U128) (
 
 /-- `fail_resolution6` with room in the upward queue: it queues the
 unreachable notice, drops the advertisements waiting on the neighbour, marks
-the neighbour's row failed with the cooldown deadline (`unreachable_ms`
-from `now`) and schedules that deadline, giving `s'`; then it passes over
+the neighbour's row failed until the millisecond after `now` and schedules that deadline, giving `s'`; then it passes over
 the neighbour when it is a listed router (`pass_router`). -/
 theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
     (hst : s.owed_up_start.val < 32) (hroom : s.owed_up_len.val < 32)
@@ -183,8 +182,7 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
   rw [hs2, Std.bind_ok, cache_len_eq, Std.bind_ok,
     ite_eq_left_of_eq_true _ _ (eq_true hidx_lt)] at hrun
   have hnd2 : s2.nd = s.nd := by rw [hs2_eq]; exact hs1_owed.2.2.2
-  have hs2_hold : s2.unreachable_ms = s.unreachable_ms := by rw [hs2_eq, hs1_eq]
-  obtain ⟨dl, hdl, hdlv, hdl_lt⟩ := active_at_val (core.num.U64.saturating_add now s2.unreachable_ms)
+  obtain ⟨dl, hdl, hdlv, hdl_lt⟩ := active_at_val (core.num.U64.saturating_add now 1#u64)
   simp only [lift, Std.bind_ok, hdl, array_as_mut_eq, uncurry_apply_pair] at hrun
   have hs2_idx_len : idx.val < s2.nd.cache.val.length := by rw [cache_len_8]; omega
   obtain ⟨⟨n1, back⟩, hmut, hn1v, hback⟩ := LinkStationSend.ok_of_spec
@@ -209,7 +207,7 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
   refine ⟨_, dl, { run := hrun, deadline_val := ?_, deadline_lt := hdl_lt, frame := ?_, cache_val := ht_val,
                    due := ?_, len_eq := ?_, up_ring := ?_, owed_start_lt := ?_, owed_len_le := ?_,
                    owed_ring := ?_ }⟩
-  · rw [hdlv, Library.u64_saturating_add_val, hs2_hold]
+  · rw [hdlv, Library.u64_saturating_add_val]; rfl
   · rw [hs2_eq, hs1_eq]
   · simp only [hs2_f.2.2.2.2]
   · simp only [hs2_f.2.2.1, hs1_len]

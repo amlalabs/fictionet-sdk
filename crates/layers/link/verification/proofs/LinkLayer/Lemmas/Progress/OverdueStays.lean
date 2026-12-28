@@ -103,8 +103,8 @@ theorem nudStep_ready (e : Option Entry) (ev : Event) (h : Ready (nudStep e ev).
   · cases reach <;> cases ev <;> simp_all [nudStep]
     split at h <;> simp_all
 
-theorem stays_applyNud (n : _root_.Link.Calls.NdState) (cap : Option Nat) (hold t : Nat) (a : Ip6)
-    (ev : Event) : Stays n (n.applyNud cap hold t a ev) := by
+theorem stays_applyNud (n : _root_.Link.Calls.NdState) (cap : Option Nat) (t : Nat) (a : Ip6)
+    (ev : Event) : Stays n (n.applyNud cap t a ev) := by
   have step : Stays n ((n.setEntry t a (nudStep (n.cache a) ev).1 false).act a
       (nudStep (n.cache a) ev).2 cap) :=
     (stays_setEntry (nudStep_ready _ ev)).trans (stays_act _ a _ cap)
@@ -337,7 +337,7 @@ theorem silent_step_next {c : _root_.Link.Calls.Config} {T : Nat} {q q' : _root_
     refine ⟨stamped (by intro h; cases h), ?_⟩
     obtain ⟨m, step⟩ := LinkStep.nud_iff.mp step
     obtain ⟨_, _, _, rfl⟩ := step.next_applyNud
-    exact (stays_applyNud q.nd _ _ t a ev).trans (by stays_same)
+    exact (stays_applyNud q.nd _ t a ev).trans (by stays_same)
   | resolve t a =>
     refine ⟨stamped (by intro h; cases h), ?_⟩
     obtain ⟨m, step⟩ := LinkStep.resolve_iff.mp step

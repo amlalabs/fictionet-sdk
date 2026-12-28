@@ -147,8 +147,8 @@ theorem nsFine_ends {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.NdS
   · simp at hp
   · exact Or.inr ⟨hp, Nat.le_refl _⟩
 
-theorem nsFine_applyNud (n : _root_.Link.Calls.NdState) (cap : Option Nat) (hold t : Nat)
-    (a : Ip6) (ev : Event) : NsFine t n (n.applyNud cap hold t a ev) := by
+theorem nsFine_applyNud (n : _root_.Link.Calls.NdState) (cap : Option Nat) (t : Nat)
+    (a : Ip6) (ev : Event) : NsFine t n (n.applyNud cap t a ev) := by
   have hs := nsFine_setEntry n t a (nudStep (n.cache a) ev).1 false
   have hu : (∀ k, ev ≠ .retransTimeout k) →
       NsFine t n ((n.setEntry t a (nudStep (n.cache a) ev).1 false).act a
@@ -400,7 +400,7 @@ theorem step_nsFine {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     have hle := hstep.clock_le
     obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud
-    exact ⟨hle, ((nsFine_applyNud _ _ _ t a ev).frame rfl rfl rfl rfl rfl).mono hle⟩
+    exact ⟨hle, ((nsFine_applyNud _ _ t a ev).frame rfl rfl rfl rfl rfl).mono hle⟩
   | resolve t a =>
     replace hstep := LinkStep.resolve_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep

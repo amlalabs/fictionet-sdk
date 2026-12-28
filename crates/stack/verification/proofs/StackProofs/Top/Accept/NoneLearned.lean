@@ -79,7 +79,7 @@ theorem changed {cap : Option Nat} {d : Option Ip6} (is : n.RoutersChanged cap d
 
 theorem nud (n : NdState) (c : Config) (t : Nat) (a : Ip6) (ev : Event) (router : Option Ip6) :
     LearnsNone n.cache (n.afterNud c t a ev router).cache := by
-  have told : (n.afterNud c t a ev router).cache = (n.applyNud c.resolutionOwedUp c.unreachableMs t a ev).cache := by
+  have told : (n.afterNud c t a ev router).cache = (n.applyNud c.resolutionOwedUp t a ev).cache := by
     simp only [NdState.afterNud, NdState.passedNud]
     split <;> split <;> simp only [tell_cache]
   rw [told]

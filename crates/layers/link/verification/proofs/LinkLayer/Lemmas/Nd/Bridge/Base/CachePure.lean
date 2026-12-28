@@ -18,7 +18,6 @@ namespace LinkLayerNdBridge
 structure CachePure (s : ArrayLink) : Prop where
   retrans_pos : 0 < s.nd.retrans_ms.val
   reachable_pos : 0 < s.nd.reachable_ms.val
-  unreachable_pos : 0 < s.unreachable_ms.val
   own_len_le : s.nd.own_len.val ≤ 4
   owed_start_lt : s.owed_start.val < 8
   owed_len_le : s.owed_len.val ≤ 8
@@ -56,7 +55,6 @@ theorem CachePure.empty {s s' : ArrayLink} (pure : CachePure s) {place : Nat}
   exact {
     retrans_pos := by rw [kept.nd_retrans_ms]; exact pure.retrans_pos
     reachable_pos := by rw [kept.nd_reachable_ms]; exact pure.reachable_pos
-    unreachable_pos := by rw [kept.unreachable_ms]; exact pure.unreachable_pos
     own_len_le := by rw [kept.nd_own_len]; exact pure.own_len_le
     owed_start_lt := by rw [kept.owed_start]; exact pure.owed_start_lt
     owed_len_le := by rw [kept.owed_len]; exact pure.owed_len_le
@@ -74,7 +72,6 @@ theorem cachePure_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) : CachePure s :=
   ⟨by have := inv.retrans_bounds.1; omega,
    by have := inv.reachable_bounds.1; omega,
-   inv.unreachable_pos,
    inv.own_len_le,
    inv.owed_start_lt, inv.owed_len_le,
    inv.owed_up_start_lt, inv.owed_up_len_le,
@@ -92,7 +89,7 @@ theorem CachePure.pass_router {s s' : ArrayLink} {router : U128} (h : CachePure 
   have len := post.len_le h.owed_up_len_le
   have next := post.next_lt h.router_next_lt
   rw [post.frame]
-  exact ⟨h.retrans_pos, h.reachable_pos, h.unreachable_pos, h.own_len_le, h.owed_start_lt,
+  exact ⟨h.retrans_pos, h.reachable_pos, h.own_len_le, h.owed_start_lt,
     h.owed_len_le, h.owed_up_start_lt, len, h.cache_nodup, h.cache_deadline_eq, h.want_ns_live,
     h.upward_notices_le, next⟩
 

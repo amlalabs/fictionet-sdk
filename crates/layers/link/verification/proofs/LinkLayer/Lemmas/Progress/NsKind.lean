@@ -105,7 +105,7 @@ theorem nsKind_setTest {n : _root_.Link.Calls.NdState} (h : NsKind n) (a : Ip6) 
   h.frame rfl rfl
 
 theorem nsKind_applyNud {n : _root_.Link.Calls.NdState} (h : NsKind n) (cap : Option Nat)
-    (hold t : Nat) (a : Ip6) (ev : Event) : NsKind (n.applyNud cap hold t a ev) := by
+    (t : Nat) (a : Ip6) (ev : Event) : NsKind (n.applyNud cap t a ev) := by
   have hu := nsKind_entry_act h t a false cap (nudStep_kind (n.cache a) ev)
   unfold _root_.Link.Calls.NdState.applyNud
   dsimp only
@@ -262,7 +262,7 @@ theorem step_nsKind {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.nud_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud
-    kind_same (nsKind_applyNud h _ _ t a ev)
+    kind_same (nsKind_applyNud h _ t a ev)
   | resolve t a =>
     replace hstep := LinkStep.resolve_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep

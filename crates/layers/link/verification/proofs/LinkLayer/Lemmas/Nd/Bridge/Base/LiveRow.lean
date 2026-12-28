@@ -356,7 +356,6 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             · obtain ⟨dl, hdlv, hslot⟩ := hroom_case hroom
               rw [hslot, Option.some.injEq] at hnb; subst hnb
               dsimp only; rw [hdlv]; unfold activeAt
-              have := hcp.unreachable_pos
               omega
             · have hs1_eq := hfull_case hroom; subst hs1_eq
               rw [hn_get, Option.some.injEq] at hnb; subst hnb; rw [hfl] at hbf; cases hbf
@@ -365,7 +364,6 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             · obtain ⟨dl, hdlv, hslot⟩ := hroom_case hroom
               rw [hslot, Option.some.injEq] at hnb; subst hnb
               dsimp only; rw [hdlv]; unfold activeAt
-              have := hcp.unreachable_pos
               omega
             · have hs1_eq := hfull_case hroom; subst hs1_eq
               rw [hn_get, Option.some.injEq] at hnb; subst hnb; rw [hfl] at hbf; cases hbf

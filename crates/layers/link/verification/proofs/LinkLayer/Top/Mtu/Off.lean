@@ -81,7 +81,7 @@ theorem tell (n : NdState) (cap : Option Nat) (d : Option _root_.Link.Nd.Ip6) : 
 
 theorem nud (n : NdState) (c : Config) (t : Nat) (a : _root_.Link.Nd.Ip6) (ev : _root_.Link.Nd.Host.Event)
     (router : Option _root_.Link.Nd.Ip6) : Keeps n (n.afterNud c t a ev router) := by
-  have applied : Keeps n (n.applyNud c.resolutionOwedUp c.unreachableMs t a ev) := by
+  have applied : Keeps n (n.applyNud c.resolutionOwedUp t a ev) := by
     have acted := act (n.setEntry t a (_root_.Link.Nd.Host.nudStep (n.cache a) ev).1 false) a
       (_root_.Link.Nd.Host.nudStep (n.cache a) ev).2 c.resolutionOwedUp
     unfold NdState.applyNud

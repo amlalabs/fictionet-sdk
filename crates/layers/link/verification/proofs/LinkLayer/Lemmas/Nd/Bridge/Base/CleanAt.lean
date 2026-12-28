@@ -241,7 +241,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
         have hfl_inv : ∀ (n0 : _root_.Link.Calls.NdState),
             ¬ Late c n0 t →
             ¬ Late c (if (_root_.Link.Nd.Host.nudStep (q.nd.cache a) ev).2.contains .addressUnreachable = true then
-                { n0 with failedUntil := fun x => if x = a then some (min (2 ^ 64 - 2) (t + c.unreachableMs)) else n0.failedUntil x }
+                { n0 with failedUntil := fun x => if x = a then some (min (2 ^ 64 - 2) (t + 1)) else n0.failedUntil x }
               else n0) t := fun n0 h0 => by split_ifs <;> exact h0
         apply hfl_inv
         rcases hev_cases with hev_e | hev_e | ⟨hev_e, -, -⟩
@@ -269,7 +269,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
         have hfl_m : ∀ (n0 : _root_.Link.Calls.NdState),
             OwedNsMatched n0 →
             OwedNsMatched (if (_root_.Link.Nd.Host.nudStep (q.nd.cache a) ev).2.contains .addressUnreachable = true then
-                { n0 with failedUntil := fun x => if x = a then some (min (2 ^ 64 - 2) (t + c.unreachableMs)) else n0.failedUntil x }
+                { n0 with failedUntil := fun x => if x = a then some (min (2 ^ 64 - 2) (t + 1)) else n0.failedUntil x }
               else n0) := fun n0 h0 => by split_ifs <;> exact h0
         apply hfl_m
         rcases hev_cases with rfl | rfl | ⟨rfl, -, -⟩
@@ -496,7 +496,7 @@ theorem CanSolicit.of_same {s s' : ArrayLink} (can : CanSolicit s) (own : s'.nd.
     (len : s'.nd.own_len = s.nd.own_len) : CanSolicit s' := by
   simpa only [CanSolicit, nd.Nd.assigned_source, nd.Nd.owned, nd.Nd.has_tentative, own, len] using can
 
-/-- A cache entry that is live-active at `s.now`: a live failure-cooldown row (`failed = true ∧ now < deadline`),
+/-- A cache entry that is live-active at `s.now`: a failed row not yet let go (`failed = true ∧ now < deadline`),
 an `.Incomplete` entry, or a `.Delay` or `.Probe` entry the timers do not drop now. -/
 def IsLiveActive (s : ArrayLink) (n : nd.Neighbour6) : Prop :=
   n.address ≠ 0#u128 ∧

@@ -83,7 +83,7 @@ structure NeighbourTimerSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) 
     extends NeighboursTimed c s q s' es q' where
   run : discovery.Link.neighbour_timer Mem s s.now n = ok s'
 
-/-- Full spec for `discovery.Link.neighbour_timer`: handles a failed row's cooldown end,
+/-- Full spec for `discovery.Link.neighbour_timer`: lets a failed row go, handles
 `ReachableTimeout`, `DelayTimeout`, and `RetransTimeout` (both `sent < 3`
 re-solicitation and `sent = 3` deletion/unreachable). -/
 theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -351,7 +351,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.since_eq hlive hwn]; exact hel
         have hq_next (hspace : acts.queued = .Unreachable → s.owed_up_len.val < 32) :
             qNext = { q.at s.now.val with nd :=
-              { q.nd.applyNud c.resolutionOwedUp c.unreachableMs s.now.val (ip6Of n.address) (.retransTimeout 3)
+              { q.nd.applyNud c.resolutionOwedUp s.now.val (ip6Of n.address) (.retransTimeout 3)
                 with missedDeadline := m } } := by
           · rw [state_at_self q s.now.val inv.clock_eq]
             unfold _root_.Link.Calls.NdState.applyNud
@@ -396,7 +396,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             · have eqActs : acts = { routers := .Keep, solicit := .Nothing, queued := .Unreachable } := by
                 cases actualReach : n.entry.reach <;> simp [acts, actualReach] at hf ⊢
               let hop := ip6Of n.address
-              let expiry := min (2 ^ 64 - 2) (s.now.val + s.unreachable_ms.val)
+              let expiry := min (2 ^ 64 - 2) (s.now.val + 1)
               let cooled := { updated with
                 missedDeadline := m
                 failedUntil := fun a => if a = hop then some expiry else updated.failedUntil a }
@@ -406,7 +406,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
                   readConfirmed, ne_eq, not_true_eq_false, and_false,
                   _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
               simp only [qNext, hf, decide_true, ↓reduceIte]
-              simpa only [cooled, updated, hf, ↓reduceIte, expiry, hop, ← inv.unreachable_eq] using exactFailure
+              simpa only [cooled, updated, hf, ↓reduceIte, expiry, hop] using exactFailure
             · have exactQuiet : apply6QBase s q n.address none acts discovery.Confirmed.No m =
                   { q with nd := { updated with missedDeadline := m } } := by
                 simp only [apply6QBase, updated, readConfirmed, Option.map_none, Option.any_none,
@@ -430,7 +430,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           rcases hres with ⟨hroom, hinv'⟩ | ⟨hfull, hss⟩
           · rw [ite_eq_left hroom] at happly
             have hmid : StateInv c s' { q.at s.now.val with nd :=
-                { q.nd.applyNud c.resolutionOwedUp c.unreachableMs s.now.val (ip6Of n.address) (.retransTimeout 3)
+                { q.nd.applyNud c.resolutionOwedUp s.now.val (ip6Of n.address) (.retransTimeout 3)
                   with missedDeadline := m } } := by
               have hq := hq_next (fun _ => hroom)
               rw [show qNext = apply6FailureQBase s q n.address m from ite_eq_left (by rw [hacts])] at hq

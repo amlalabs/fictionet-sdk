@@ -118,7 +118,7 @@ theorem step_back {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud
     obtain rfl : t = T := hT'
-    exact (back_applyNud hk _ _ a ev).trans (by back_same)
+    exact (back_applyNud hk _ a ev).trans (by back_same)
   | resolve t a =>
     replace hstep := LinkStep.resolve_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep

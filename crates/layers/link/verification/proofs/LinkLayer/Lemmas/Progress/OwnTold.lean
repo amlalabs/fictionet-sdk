@@ -90,9 +90,9 @@ private theorem act_owed {actions : List Action} {cap : Option Nat} (here : u �
 
 private theorem afterNud_tells (n : NdState) (t : Nat) (a : Ip6) (ev : Event) (router : Option Ip6) :
     Tells n (n.afterNud c t a ev router) := by
-  have applied : ∀ cap hold, (n.applyNud cap hold t a ev).own = n.own ∧
-      ∀ u ∈ (n.applyNud cap hold t a ev).owedUp, u ∈ n.owedUp ∨ Other u := by
-    intro cap hold
+  have applied : ∀ cap, (n.applyNud cap t a ev).own = n.own ∧
+      ∀ u ∈ (n.applyNud cap t a ev).owedUp, u ∈ n.owedUp ∨ Other u := by
+    intro cap
     unfold NdState.applyNud
     dsimp only
     split
@@ -101,7 +101,7 @@ private theorem afterNud_tells (n : NdState) (t : Nat) (a : Ip6) (ev : Event) (r
   have passed : (n.passedNud c t a ev).own = n.own ∧ ∀ u ∈ (n.passedNud c t a ev).owedUp, u ∈ n.owedUp ∨ Other u := by
     unfold NdState.passedNud
     dsimp only
-    split <;> exact applied _ _
+    split <;> exact applied _
   unfold NdState.afterNud
   dsimp only
   split

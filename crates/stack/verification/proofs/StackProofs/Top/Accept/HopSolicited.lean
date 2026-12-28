@@ -217,8 +217,8 @@ theorem NoNewLookup.of_accepts {t ip icmp body os declined selected}
 /-- The timer of a neighbor starts no lookup. -/
 private theorem nud_quiet {t b ev router} (timer : ∀ router, ev ≠ .send router) :
     (Solicited (n.afterNud c t b ev router) a → Solicited n a) ∧ (AsksFirst n a → AsksFirst (n.afterNud c t b ev router) a) := by
-  have applied : (Solicited (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev) a → Solicited n a) ∧
-      (AsksFirst n a → AsksFirst (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev) a) := by
+  have applied : (Solicited (n.applyNud c.resolutionOwedUp t b ev) a → Solicited n a) ∧
+      (AsksFirst n a → AsksFirst (n.applyNud c.resolutionOwedUp t b ev) a) := by
     have quiet := NoNewLookup.of_entry (n := n) (t := t) (b := b) (e := (nudStep (n.cache b) ev).1)
       (confirmed := false) (nud_starts fun _ => timer)
     have acts (asks : AsksFirst n a) looks := (quiet.asks asks looks).imp_left

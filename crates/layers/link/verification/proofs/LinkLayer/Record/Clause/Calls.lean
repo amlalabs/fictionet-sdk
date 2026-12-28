@@ -371,7 +371,7 @@ changed. -/
 theorem Nud.next_applyNud {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6}
     {ev : Event} {router : Option Ip6} {m : Bool} (h : Nud c q t a ev router m q') :
     ∃ k o r, q' = { q.at t with nd :=
-      { q.nd.applyNud c.resolutionOwedUp c.unreachableMs t a ev with
+      { q.nd.applyNud c.resolutionOwedUp t a ev with
         routerNext := k, owedUp := o, routerTold := r, missedDeadline := m } } := by
   obtain ⟨k, o, r, e⟩ := q.nd.afterNud_eq c t a ev router
   exact ⟨k, o, r, by rw [h.next, e]⟩
@@ -381,7 +381,7 @@ theorem Nud.next_of_not_passes {c : Link.Calls.Config} {q q' : Link.Calls.State}
     {ev : Event} {router : Option Ip6} {m : Bool} (h : Nud c q t a ev router m q')
     (np : q.nd.passesRouter c.resolutionOwedUp a ev = false) :
     q' = { q.at t with nd :=
-      { q.nd.applyNud c.resolutionOwedUp c.unreachableMs t a ev with missedDeadline := m } } := by
+      { q.nd.applyNud c.resolutionOwedUp t a ev with missedDeadline := m } } := by
   rw [h.next, Link.Calls.NdState.afterNud_of_not_passes _ np]
 
 theorem nud_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6} {ev : Event}

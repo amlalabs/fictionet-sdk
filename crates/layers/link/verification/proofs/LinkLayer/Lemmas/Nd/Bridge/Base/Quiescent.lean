@@ -290,7 +290,7 @@ structure Apply6ExistingSlotPurePost (s : ArrayLink) (place : Usize) (n : nd.Nei
     s.owed_up_len.val < s1.owed_up_len.val)
   others_kept : (∀ j < 8, j ≠ place.val → s1.nd.cache.val[j]? = s.nd.cache.val[j]?)
   unreachable_slot : (actions.queued = .Unreachable →
-      (s.owed_up_len.val < 32 → ∃ dl : U64, dl.val = activeAt (s.now.val + s.unreachable_ms.val) ∧
+      (s.owed_up_len.val < 32 → ∃ dl : U64, dl.val = activeAt (s.now.val + 1) ∧
         s1.nd.cache.val[place.val]? = some { n with deadline := dl, failed := true }) ∧
       (¬ s.owed_up_len.val < 32 → s1 = s))
   none_slot : (actions.queued ≠ .Unreachable → after = none →
@@ -315,7 +315,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
     (hinc_sol : ∀ en, after = some en → (en.reach = .Incomplete ∨ en.reach = .Probe) →
       en.reach ≠ n.entry.reach → actions.solicit ≠ .Nothing) :
     ∃ s1 : ArrayLink, Apply6ExistingSlotPurePost s place n after actions s1 := by
-  have ⟨hret_pos, hreach_pos, hunreach_pos, hown_le, host_lt, holen_le, houst_lt, houlen_le, hnodup, hdl_inv, hwn_inv, hnotices, hrnext⟩ := hcp
+  have ⟨hret_pos, hreach_pos, hown_le, host_lt, holen_le, houst_lt, houlen_le, hnodup, hdl_inv, hwn_inv, hnotices, hrnext⟩ := hcp
   cases hqq : actions.queued with
   | Unreachable =>
     have hfirst : ∀ j < place.val, ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ n.address := by
@@ -325,7 +325,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
     · obtain ⟨s1, dl, hfr, hdlv, _, hs1_eq, hc_val, _, hulen1, _, hos1, hol1, _⟩ :=
         LinkLayerNdCore.fail_resolution6_room s s.now n.address houst_lt hroom host_lt holen_le
           place hpl8 n hn_get rfl hnz hfirst
-      have hdl_act : dl.val = activeAt (s.now.val + s.unreachable_ms.val) := by
+      have hdl_act : dl.val = activeAt (s.now.val + 1) := by
         rw [hdlv]; unfold activeAt; have := u64_max_nat; omega
       have hs1_nd : s1.nd = { s.nd with cache := s1.nd.cache } := by rw [hs1_eq]
       have hs1_now : s1.now = s.now := by rw [hs1_eq]
@@ -339,7 +339,6 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       have hs1_notices : s1.upward_notices.val ≤ 32 := by rw [hs1_eq]; exact hnotices
       have hcp1 : CachePure s1 := by
         refine ⟨by rw [hs1_nd]; exact hret_pos, by rw [hs1_nd]; exact hreach_pos,
-          by rw [hs1_eq]; exact hunreach_pos,
           by rw [hs1_nd]; exact hown_le, hos1, Nat.le_trans hol1 holen_le, hs1_ust, hs1_ulen, ?_, ?_, ?_, hs1_notices,
           by rw [hs1_eq]; exact hrnext⟩
         · intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
@@ -397,7 +396,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
         exact hff
       refine ⟨s, {
         run := happ_ok,
-        cache_pure := ⟨hret_pos, hreach_pos, hunreach_pos, hown_le, host_lt, holen_le, houst_lt, houlen_le, hnodup, hdl_inv, hwn_inv, hnotices, hrnext⟩,
+        cache_pure := ⟨hret_pos, hreach_pos, hown_le, host_lt, holen_le, houst_lt, houlen_le, hnodup, hdl_inv, hwn_inv, hnotices, hrnext⟩,
         now_eq := rfl, own_eq := rfl, own_len_eq := rfl, retrans_ms_eq := rfl, reachable_ms_eq := rfl,
         notices_eq := rfl, owed_up_len_ge := le_refl _, unreachable_len := fun _ h => absurd h hroom,
         others_kept := fun _ _ _ => rfl,
@@ -581,7 +580,6 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
           refine ⟨p0, by rw [hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)],
             hp0_addr, hp0_entry, hp0_failed, hp0_since⟩ }⟩
       refine ⟨by rw [hs1_kept.nd_retrans_ms]; exact hret_pos, by rw [hs1_kept.nd_reachable_ms]; exact hreach_pos,
-        by rw [hs1_kept.unreachable_ms]; exact hunreach_pos,
         by rw [hs1_kept.nd_own_len]; exact hown_le, hs1_ost, Nat.le_trans hs1_olen holen_le,
         by rw [hs1_kept.owed_up_start]; exact houst_lt, by rw [hs1_kept.owed_up_len]; exact houlen_le, ?_, ?_, ?_,
         by rw [hs1_kept.upward_notices]; exact hnotices, by rw [hs1_kept.nd_router_next]; exact hrnext⟩

@@ -82,8 +82,8 @@ private theorem dropped_fewer (n : NdState) (a : Ip6) (places : List (Option Ip6
     · exact is
   owed _ := id
 
-private theorem applyNud_fewer (n : NdState) (cap : Option Nat) (hold t : Nat) (a : Ip6) (ev : Event) :
-    Fewer n (n.applyNud cap hold t a ev) := by
+private theorem applyNud_fewer (n : NdState) (cap : Option Nat) (t : Nat) (a : Ip6) (ev : Event) :
+    Fewer n (n.applyNud cap t a ev) := by
   unfold NdState.applyNud
   dsimp only
   split
@@ -203,7 +203,7 @@ theorem RoutersLocal.step {q q' : _root_.Link.Calls.State} {e : _root_.Link.Call
   | nud t a ev router =>
     obtain ⟨-, -, -, m, -, selects, rfl⟩ := step
     have passed : RoutersLocal (q.nd.passedNud c t a ev) := by
-      refine was.fewer ((applyNud_fewer q.nd c.resolutionOwedUp c.unreachableMs t a ev).trans ?_)
+      refine was.fewer ((applyNud_fewer q.nd c.resolutionOwedUp t a ev).trans ?_)
       unfold NdState.passedNud
       dsimp only
       split <;> exact .of_eq

@@ -85,8 +85,8 @@ theorem accepts_deferrals {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Cal
     · exact h.elim
     · rw [h]
 
-theorem applyNud_deferrals (n : _root_.Link.Calls.NdState) (cap : Option Nat) (hold t : Nat)
-    (a : Ip6) (ev : Event) : (n.applyNud cap hold t a ev).deferrals = n.deferrals := by
+theorem applyNud_deferrals (n : _root_.Link.Calls.NdState) (cap : Option Nat) (t : Nat)
+    (a : Ip6) (ev : Event) : (n.applyNud cap t a ev).deferrals = n.deferrals := by
   unfold _root_.Link.Calls.NdState.applyNud
   dsimp only
   split
@@ -195,7 +195,7 @@ theorem step_keeps_deferrals {c : _root_.Link.Calls.Config}
     obtain ⟨m, hstep⟩ := hstep
     have hmiss := hstep.missed
     obtain ⟨_, _, _, rfl⟩ := hstep.next_applyNud
-    exact applyNud_deferrals _ _ _ _ _ _
+    exact applyNud_deferrals _ _ _ _ _
   | resolve t _ =>
     replace hstep := LinkStep.resolve_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep

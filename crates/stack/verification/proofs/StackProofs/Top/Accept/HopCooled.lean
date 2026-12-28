@@ -4,7 +4,8 @@ import StackProofs.Top.Accept.HopSolicited
 
 /-! # A failed lookup was asked for and is told
 
-After a lookup of a hop failed, Link holds the next one back for a while (`failed4`, `failedUntil`). It had asked for the hop
+After a lookup of a hop failed, Link remembers it: of IPv4 for a while in which it holds the next one back (`failed4`), of
+IPv6 for the millisecond it failed in (`failedUntil`). It had asked for the hop
 in a frame it made, and it told IP that the hop is unreachable or still owes IP that (`cooled_hop`, `cooled_hop6`). -/
 
 open Aeneas Aeneas.Std
@@ -135,8 +136,8 @@ private theorem nud_cools {ev : Event} {router : Option Ip6} (sent : ∀ k, ev =
   have fails (failed : (nudStep (n.cache b) ev).2.contains .addressUnreachable = true) : n.sent b ≠ 0 := by
     obtain ⟨k, is, some_⟩ := fails_after failed
     exact sent k is ▸ some_
-  have applied : (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev).failedUntil a = some til → n.failedUntil a = some til ∨
-      .unreachable a.toList true ∈ (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev).owedUp ∧ n.sent a ≠ 0 ∧
+  have applied : (n.applyNud c.resolutionOwedUp t b ev).failedUntil a = some til → n.failedUntil a = some til ∨
+      .unreachable a.toList true ∈ (n.applyNud c.resolutionOwedUp t b ev).owedUp ∧ n.sent a ≠ 0 ∧
         til ≤ 2 ^ 64 - 2 := by
     unfold NdState.applyNud
     dsimp only
@@ -151,13 +152,13 @@ private theorem nud_cools {ev : Event} {router : Option Ip6} (sent : ∀ k, ev =
           refine .inr ⟨?_, fails failed, ?_⟩
           simp only [failed, Bool.true_and, Bool.not_eq_true] at room
           · cases ev <;> simp [NdState.act, NdState.setEntry, pushOwedUp, room, List.contains_iff_mem.mp failed]
-          · have eq : min (2 ^ 64 - 2) (t + c.unreachableMs) = til := by
+          · have eq : min (2 ^ 64 - 2) (t + 1) = til := by
               cases ev <;> simpa using cools
             exact eq ▸ min_le_left _ _
         · left; cases ev <;> simpa [is, NdState.act, NdState.setEntry] using cools
       · intro cools; left; cases ev <;> exact cools
-  have passed : (n.passedNud c t b ev).failedUntil = (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev).failedUntil ∧
-      (n.passedNud c t b ev).owedUp = (n.applyNud c.resolutionOwedUp c.unreachableMs t b ev).owedUp := by
+  have passed : (n.passedNud c t b ev).failedUntil = (n.applyNud c.resolutionOwedUp t b ev).failedUntil ∧
+      (n.passedNud c t b ev).owedUp = (n.applyNud c.resolutionOwedUp t b ev).owedUp := by
     unfold NdState.passedNud; dsimp only; split <;> exact ⟨rfl, rfl⟩
   rw [← passed.1, ← passed.2] at applied
   unfold NdState.afterNud at cools ⊢
@@ -298,7 +299,7 @@ theorem cooled_hop6 {c : Config} {log : List LinkEvent} {x : LinkHost}
     | broadcasts | neighbour | station => cases step; exact old cools
     | dropped => obtain ⟨-, rfl⟩ := id step; exact old cools
 
-/-- A recorded IPv6 lookup cooldown expires before the never-wake sentinel. -/
+/-- The memory of a failed IPv6 lookup ends before the never-wake sentinel. -/
 theorem cooldown6_bounded {c : Config} {log : List LinkEvent} {x : LinkHost}
     (runs : Machines.Rfc.Runs (· = LinkHost.first c) (LinkStep c) log x)
     (none_ : ∀ why dropped, .rule (.deviceRefusedOwn why dropped) ∉ log) {a : Ip6} {til : Nat}
