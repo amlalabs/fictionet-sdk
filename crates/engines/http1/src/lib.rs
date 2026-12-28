@@ -224,6 +224,15 @@ pub enum Event<B> {
         /// Why the message could not be processed.
         reason: Error,
     },
+    /// The server refused a request head and owes an error response.
+    RequestRejected {
+        /// Exchange number of the rejected request.
+        number: u64,
+        /// Status code of the automatic response.
+        status: u16,
+        /// Why the request head was refused.
+        reason: Error,
+    },
     /// The body of request `number` may be sent: 100 arrived or the wait
     /// is over (RFC 9110 10.1.1).
     BodyMayProceed {

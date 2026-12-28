@@ -216,6 +216,11 @@ enum Seen {
         number: u64,
         reason: &'static str,
     },
+    RequestRejected {
+        number: u64,
+        status: u16,
+        reason: &'static str,
+    },
     MayProceed(u64),
     Stopped(u64),
     HandedOff {
@@ -314,6 +319,15 @@ fn see(engine: &Engine, event: Event<Buf>, seen: &mut Vec<Seen>) {
             reason: why,
         } => Seen::Error {
             number,
+            reason: reason(why),
+        },
+        Event::RequestRejected {
+            number,
+            status,
+            reason: why,
+        } => Seen::RequestRejected {
+            number,
+            status,
             reason: reason(why),
         },
         Event::BodyMayProceed { number } => Seen::MayProceed(number),
@@ -904,6 +918,44 @@ fn serve_raw(writes: Vec<Vec<u8>>, finish: bool) -> (End, Raw) {
     (server, raw)
 }
 
+#[test]
+fn a_rejected_head_reports_its_status_and_reason() {
+    for (request, status, why, status_line) in [
+        (
+            &b"POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 1048577\r\n\r\n"[..],
+            413,
+            "content too large",
+            &b"HTTP/1.1 413 "[..],
+        ),
+        (
+            &b"GET / HTTP/1.1\r\n\r\n"[..],
+            400,
+            "bad host",
+            &b"HTTP/1.1 400 "[..],
+        ),
+        (
+            &b"GET / HTTP/1.1 extra\r\nHost: h\r\n\r\n"[..],
+            400,
+            "malformed",
+            &b"HTTP/1.1 400 "[..],
+        ),
+    ] {
+        let (server, peer) = serve_raw(vec![request.to_vec()], true);
+        assert!(peer.got.starts_with(status_line));
+        assert_eq!(
+            server.seen,
+            [
+                Seen::RequestRejected {
+                    number: 0,
+                    status,
+                    reason: why
+                },
+                Seen::Closed
+            ]
+        );
+    }
+}
+
 const STREAM: &[u8] = b"POST /a HTTP/1.1\r\nHost: h\r\nContent-Length: 5\r\n\r\nhello\
 GET /b?q HTTP/1.1\r\nHost: h\r\nAccept: */*\r\n\r\n\
 PUT /c HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n\
@@ -1173,8 +1225,17 @@ fn a_rejected_request_is_answered_and_the_connection_closes() {
     assert!(has_close(&raw.got));
     assert!(raw.ended);
     assert!(!server.engine.live());
-    // The application never saw a request.
-    assert_eq!(server.seen, [Seen::Closed]);
+    assert_eq!(
+        server.seen,
+        [
+            Seen::RequestRejected {
+                number: 0,
+                status: 400,
+                reason: "bad host",
+            },
+            Seen::Closed,
+        ]
+    );
 }
 
 /// RFC 9112 3: an overlong request-target is answered 414.

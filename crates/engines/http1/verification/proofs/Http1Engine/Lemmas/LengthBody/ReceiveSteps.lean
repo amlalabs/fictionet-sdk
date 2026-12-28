@@ -336,8 +336,9 @@ theorem decoded_go (x : Http1 B H K C HEAD LINES PENDING USER WIRE)
           by simp⟩
       }⟩
   | rejHead _ _ hsr =>
-    obtain ⟨fr, -, p⟩ := server_rejected_spec aR aM cB hH kK cC _ _ s' hsr
-    exact go_nohead (good_of_carry (fr.carry.trans hc)) p (by simp [NoHead])
+    obtain ⟨fr, -, report⟩ := server_rejected_spec aR aM cB hH kK cC _ _ s' hsr
+    obtain ⟨_, p, hn⟩ := report
+    exact go_nohead (good_of_carry (fr.carry.trans hc)) p hn
   | respHead hev hrh =>
     by_cases hT : x.decoder.response.kind = .Tunnel
     · obtain ⟨fr, es, p, hes⟩ := response_head_tunnel aR aM cB hH kK cC
@@ -478,8 +479,9 @@ theorem decoded_end_go (y : Http1 B H K C HEAD LINES PENDING USER WIRE)
     · exact benign_nohead (hf.benign e he) m hm
   | .endOther _ _ eq => subst eq; exact ⟨Fr.of_rfl, [], Pushed.refl _, by simp [NoHead]⟩
   | .rejHead _ _ hsr =>
-    obtain ⟨fr, -, p⟩ := server_rejected_spec aR aM cB hH kK cC _ _ s' hsr
-    exact ⟨(Fr.of_rfl).trans fr, [], p, by simp [NoHead]⟩
+    obtain ⟨fr, -, report⟩ := server_rejected_spec aR aM cB hH kK cC _ _ s' hsr
+    obtain ⟨es, p, hn⟩ := report
+    exact ⟨(Fr.of_rfl).trans fr, es, p, hn⟩
   | .reqHead hc _ | .respHead hc _ | .rejResp _ hc _ | .contentBody _ hc .. | .contentOther _ hc ..
   | .brokenBody _ hc .. | .brokenOther _ hc .. =>
     rcases hev with hev | ⟨_, hev⟩ <;> rw [hc] at hev <;> cases hev

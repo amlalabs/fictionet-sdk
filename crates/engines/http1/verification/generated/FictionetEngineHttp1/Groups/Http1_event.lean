@@ -83,6 +83,7 @@ def Http1.event
         ok (o, self1)
       else ok (o, { self with user := q })
     | Event.Error _ _ => ok (o, { self with user := q })
+    | Event.RequestRejected _ _ _ => ok (o, { self with user := q })
     | Event.BodyMayProceed _ => ok (o, { self with user := q })
     | Event.StoppedBody _ => ok (o, { self with user := q })
     | Event.HandedOff _ _ => ok (o, { self with user := q })

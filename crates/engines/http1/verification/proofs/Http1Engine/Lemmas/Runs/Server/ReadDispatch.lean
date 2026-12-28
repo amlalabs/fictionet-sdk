@@ -295,7 +295,9 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
             no_due := hhd_ok.no_due, write_not_ended := hwe, errors_final := hI.errors_final
           }
           obtain ⟨evs, hsr_p⟩ := server_rejected_step aR aM cB hH kK cC hpre err hsr
-          exact ⟨evs, { inv := hsr_p.inv, user_push := ⟨[], hsr_p.user ▸ Pushed.refl _, by simp⟩ }⟩
+          obtain ⟨es, hp, hn⟩ := hsr_p.user_push
+          exact ⟨evs, { inv := hsr_p.inv, user_push := ⟨es, hp, fun num hm =>
+            False.elim (hn (.RequestHead num) hm)⟩ }⟩
   · have hbd_ok := hI.body_ok rd hlive hbd
     have hbsp := decoder_step_body s.decoder s1 hbd_ok.not_head hbd_ok.not_stopped hstep
     let s_mid : Http1 B H K C HEAD LINES PENDING USER WIRE :=
@@ -615,7 +617,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
             obtain ⟨evs1, hsr_p⟩ := server_rejected_step aR aM cB hH kK cC hpre err hsr
             exact ⟨evs1, eos_mid_of_serverInv hsr_p.inv (hsr_p.connection ▸ hlive)
               (by rw [hsr_p.reading]) (by rw [hsr_p.reading]; exact hag_ra)
-              ⟨[], hsr_p.user ▸ Pushed.refl _, by simp⟩⟩
+              hsr_p.user_push⟩
         | Body rd =>
           have hbd_ok := hI.body_ok rd hlive hread
           have hwe : s.write ≠ .Ended := fun hwe => (hI.rules_inv.opened hbd_ok.open_proc).1 (hI.closed_log (Or.inr hwe))

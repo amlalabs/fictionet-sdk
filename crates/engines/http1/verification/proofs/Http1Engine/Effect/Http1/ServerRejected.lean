@@ -1,5 +1,5 @@
 module
-public import Http1Engine.Effect.Http1.Shared
+public import Http1Engine.Effect.Http1.Emit
 public import Http1Engine.Effect.Rules.ReceiveRequest
 public import Http1Engine.Effect.Rules.EndRequests
 import all FictionetEngineHttp1.Groups.rules_Http1_server_rejected
@@ -8,7 +8,7 @@ import all FictionetEngineHttp1.Groups.rules_Http1_server_rejected
 /-! # Effect lemma for `rules.Http1.server_rejected` -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
-open Http1EngineLengthBody (ok_eq_ok Ok)
+open Http1EngineLengthBody (ok_eq_ok Ok Pushed)
 
 namespace Http1EngineRuns
 
@@ -73,21 +73,24 @@ inductive ServerRejectedRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hs' : s' = { s with read := .Discard, rules := r1, overrun := true })
   | insertNone
       (p : ServerRejectedPrefix aR aM cB hH kK cC s err)
-      (number : U64) (s1 : Http1 B H K C HEAD LINES PENDING USER WIRE)
+      (number : U64) (s1 s2 : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (ho : p.o = some number)
       (hins : rules.Http1.insert aR aM cB hH kK cC { s with rules := p.rr } number none = ok (none, s1))
-      (hs' : s' = { s1 with read := .Discard })
+      (hemit : rules.Http1.emit aR aM cB hH kK cC s1
+        (.RequestRejected number p.status p.reason) = ok s2)
+      (hs' : s' = { s2 with read := .Discard })
   | inserted
       (p : ServerRejectedPrefix aR aM cB hH kK cC s err)
-      (number : U64) (row : Usize) (s1 : Http1 B H K C HEAD LINES PENDING USER WIRE)
+      (number : U64) (row : Usize) (s1 s2 : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (o2 : Option (Exchange H))
       (gmb : Option (Exchange H) → fictionet_core.table.Table U64 (Exchange H) PENDING)
       (ho : p.o = some number)
       (hins : rules.Http1.insert aR aM cB hH kK cC { s with rules := p.rr } number none = ok (some row, s1))
       (hgm : fictionet_core.table.Table.get_mut s1.exchanges row = ok (o2, gmb))
-      (hs' : s' = { s1 with
-        read := .Discard,
-        exchanges := o2.elim (gmb none) (fun ex => gmb (some { ex with request := p.req })) })
+      (hemit : rules.Http1.emit aR aM cB hH kK cC
+        { s1 with exchanges := o2.elim (gmb none) (fun ex => gmb (some { ex with request := p.req })) }
+        (.RequestRejected number p.status p.reason) = ok s2)
+      (hs' : s' = { s2 with read := .Discard })
 
 /-- Exact two-way effect lemma for `rules.Http1.server_rejected`. -/
 theorem server_rejected_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
@@ -126,15 +129,32 @@ theorem server_rejected_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
       rw [ho] at h; ok_simp h
       obtain ⟨o1, h⟩ := h
       obtain ⟨st1, hins, h⟩ := h
+      obtain ⟨mid, hmid, h⟩ := h
       cases o1 with
-      | none => ok_simp h; exact .insertNone p number st1 ho hins h.symm
+      | none =>
+        ok_simp hmid
+        subst mid
+        obtain ⟨st2, hemit, hs'⟩ := h
+        exact .insertNone p number st1 st2 ho hins hemit hs'.symm
       | some row =>
-        ok_simp h
-        obtain ⟨o2, h⟩ := h
-        obtain ⟨gmb, hgm, h⟩ := h
+        ok_simp hmid
+        obtain ⟨o2, hmid⟩ := hmid
+        obtain ⟨gmb, hgm, hmid⟩ := hmid
         cases o2 with
-        | none => ok_simp h; exact .inserted p number row st1 none gmb ho hins hgm h.symm
-        | some ex => ok_simp h; exact .inserted p number row st1 (some ex) gmb ho hins hgm h.symm
+        | none =>
+          ok_simp hmid
+          obtain ⟨table, htable, hmid⟩ := hmid
+          subst table
+          subst mid
+          obtain ⟨st2, hemit, hs'⟩ := h
+          exact .inserted p number row st1 st2 none gmb ho hins hgm hemit hs'.symm
+        | some ex =>
+          ok_simp hmid
+          obtain ⟨table, htable, hmid⟩ := hmid
+          subst table
+          subst mid
+          obtain ⟨st2, hemit, hs'⟩ := h
+          exact .inserted p number row st1 st2 (some ex) gmb ho hins hgm hemit hs'.symm
   · intro h
     unfold rules.Http1.server_rejected
     cases h with
@@ -149,7 +169,7 @@ theorem server_rejected_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
       simp only [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12] at hrr
       subst ho
       simp [hreason, hst, hrh, hoct, hpart, hmf, hreq, hrr, hend, hs']
-    | insertNone p number st1 ho hins hs' =>
+    | insertNone p number st1 st2 ho hins hemit hs' =>
       cases p with | mk reason status rh oc s1_sl asked safe idem req info o rr hreason hst hrh hoct hpart hmf hreq hinfo hrr =>
       have h1 := hinfo.asked_eq; have h2 := hinfo.close_eq; have h3 := hinfo.received_eq
       have h4 := hinfo.work_eq; have h5 := hinfo.upgrade_eq; have h6 := hinfo.error_eq
@@ -159,8 +179,8 @@ theorem server_rejected_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
       simp only at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12
       simp only [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12] at hrr
       subst ho
-      simp [hreason, hst, hrh, hoct, hpart, hmf, hreq, hrr, hins, hs']
-    | inserted p number row st1 o2 gmb ho hins hgm hs' =>
+      simp [hreason, hst, hrh, hoct, hpart, hmf, hreq, hrr, hins, hemit, hs']
+    | inserted p number row st1 st2 o2 gmb ho hins hgm hemit hs' =>
       cases p with | mk reason status rh oc s1_sl asked safe idem req info o rr hreason hst hrh hoct hpart hmf hreq hinfo hrr =>
       have h1 := hinfo.asked_eq; have h2 := hinfo.close_eq; have h3 := hinfo.received_eq
       have h4 := hinfo.work_eq; have h5 := hinfo.upgrade_eq; have h6 := hinfo.error_eq
@@ -170,7 +190,8 @@ theorem server_rejected_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
       simp only at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12
       simp only [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12] at hrr
       subst ho
-      cases o2 <;> simp [hreason, hst, hrh, hoct, hpart, hmf, hreq, hrr, hins, hgm, hs']
+      cases o2 <;> dsimp only [Option.elim] at hemit <;>
+        simp [hreason, hst, hrh, hoct, hpart, hmf, hreq, hrr, hins, hgm, hemit, hs']
 
 /-- Witness data extracted from `rules.Http1.server_rejected`. -/
 structure ServerRejectedData (PENDING : Usize) where
@@ -188,17 +209,40 @@ structure ServerRejGetMut (s_ins s' : Http1 B H K C HEAD LINES PENDING USER WIRE
   req : RequestFacts
   get_mut : fictionet_core.table.Table.get_mut s_ins.exchanges row = ok (o2, gmb)
   eq : s' = { s_ins with
-    exchanges := o2.elim (gmb none) (fun ex => gmb (some { ex with request := req })),
-    read := .Discard }
+    exchanges := o2.elim (gmb none) (fun ex => gmb (some { ex with request := req })) }
 
 /-- Pure postcondition of `rules.Http1.server_rejected` when `receive_request` returns `some number`. -/
 structure ServerRejectedSomeTail (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (rr : connection.Rules PENDING) (number : U64) where
+    (rr : connection.Rules PENDING) (number : U64)
+    (status : U16) (reason : fictionet_engine_http1.Error) where
   o1 : Option Usize
   s_ins : Http1 B H K C HEAD LINES PENDING USER WIRE
+  s_before : Http1 B H K C HEAD LINES PENDING USER WIRE
+  s_emit : Http1 B H K C HEAD LINES PENDING USER WIRE
   insert_call : rules.Http1.insert aR aM cB hH kK cC { s with rules := rr } number none = ok (o1, s_ins)
-  on_none : o1 = none → s' = { s_ins with read := .Discard }
-  on_some : ∀ row, o1 = some row → Nonempty (ServerRejGetMut s_ins s' row)
+  on_none : o1 = none → s_before = s_ins
+  on_some : ∀ row, o1 = some row → Nonempty (ServerRejGetMut s_ins s_before row)
+  emit_call : rules.Http1.emit aR aM cB hH kK cC s_before
+    (.RequestRejected number status reason) = ok s_emit
+  eq : s' = { s_emit with read := .Discard }
+
+theorem ServerRejectedSomeTail.emitted
+    {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE}
+    {rr : connection.Rules PENDING} {number : U64} {status : U16} {reason : fictionet_engine_http1.Error}
+    (t : ServerRejectedSomeTail aR aM cB hH kK cC s s' rr number status reason) :
+    SameCore { t.s_before with read := .Discard } s' ∧
+      ∃ es, Pushed t.s_before.user s'.user es ∧
+        (es = [] ∨ es = [.RequestRejected number status reason]) := by
+  obtain ⟨sc, hp⟩ := emit_core aR aM cB hH kK cC _ _ _ t.emit_call
+  have framed : SameCore { t.s_before with read := .Discard } { t.s_emit with read := .Discard } := by
+    cases sc
+    constructor <;> first | assumption | rfl
+  have user_eq := congrArg Http1.user t.eq
+  change s'.user = t.s_emit.user at user_eq
+  refine ⟨Eq.mpr (congrArg (SameCore { t.s_before with read := .Discard }) t.eq) framed, ?_⟩
+  rcases hp with ⟨_, h⟩ | ⟨_, h⟩
+  · exact ⟨_, user_eq.symm ▸ h, Or.inr rfl⟩
+  · exact ⟨[], user_eq.symm ▸ h, Or.inl rfl⟩
 
 /-- Full pure effect postcondition of `rules.Http1.server_rejected`. -/
 structure ServerRejectedFullPost (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
@@ -214,7 +258,7 @@ structure ServerRejectedFullPost (s s' : Http1 B H K C HEAD LINES PENDING USER W
     ∃ r_end, connection.Rules.end_requests d.rr = ok r_end ∧
       s' = { s with read := .Discard, rules := r_end, overrun := true }
   on_some : ∀ number, d.o = some number →
-    Nonempty (ServerRejectedSomeTail aR aM cB hH kK cC s s' d.rr number)
+    Nonempty (ServerRejectedSomeTail aR aM cB hH kK cC s s' d.rr number d.status d.reason)
 
 private def rejDataOfPrefix (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (err : fictionet_proto_http1.http1.head.RequestError)
@@ -235,7 +279,7 @@ theorem server_rejected_full_effect (s s' : Http1 B H K C HEAD LINES PENDING USE
       on_none := fun _ => ⟨r1, hend, hs'⟩
       on_some := fun _ h' => by dsimp only [rejDataOfPrefix] at h'; rw [ho] at h'; cases h'
     }⟩
-  | insertNone p number s1 ho hins hs' =>
+  | insertNone p number s1 s2 ho hins hemit hs' =>
     refine ⟨rejDataOfPrefix aR aM cB hH kK cC s err p, {
       err_status := p.hst, info_error := p.hinfo.error_eq, info_work := p.hinfo.work_eq
       info_sent100 := p.hinfo.sent100_eq, info_close := p.hinfo.close_eq
@@ -243,10 +287,12 @@ theorem server_rejected_full_effect (s s' : Http1 B H K C HEAD LINES PENDING USE
       on_none := fun h' => by dsimp only [rejDataOfPrefix] at h'; rw [ho] at h'; cases h'
       on_some := fun num h' => by
         dsimp only [rejDataOfPrefix] at h'; rw [ho] at h'; simp only [Option.some.injEq] at h'; subst h'
-        exact ⟨{ o1 := none, s_ins := s1, insert_call := hins, on_none := fun _ => hs',
+        exact ⟨{ o1 := none, s_ins := s1, s_before := s1, s_emit := s2,
+                 insert_call := hins, emit_call := hemit, eq := hs',
+                 on_none := fun _ => rfl,
                  on_some := fun _ h'' => by cases h'' }⟩
     }⟩
-  | inserted p number row s1 o2 gmb ho hins hgm hs' =>
+  | inserted p number row s1 s2 o2 gmb ho hins hgm hemit hs' =>
     refine ⟨rejDataOfPrefix aR aM cB hH kK cC s err p, {
       err_status := p.hst, info_error := p.hinfo.error_eq, info_work := p.hinfo.work_eq
       info_sent100 := p.hinfo.sent100_eq, info_close := p.hinfo.close_eq
@@ -254,11 +300,12 @@ theorem server_rejected_full_effect (s s' : Http1 B H K C HEAD LINES PENDING USE
       on_none := fun h' => by dsimp only [rejDataOfPrefix] at h'; rw [ho] at h'; cases h'
       on_some := fun num h' => by
         dsimp only [rejDataOfPrefix] at h'; rw [ho] at h'; simp only [Option.some.injEq] at h'; subst h'
-        exact ⟨{ o1 := some row, s_ins := s1, insert_call := hins,
+        exact ⟨{ o1 := some row, s_ins := s1, s_before := _, s_emit := s2,
+                 insert_call := hins, emit_call := hemit, eq := hs',
                  on_none := (fun h'' => by cases h''),
                  on_some := fun rw' h'' => by
                    simp only [Option.some.injEq] at h''; subst h''
-                   exact ⟨{ o2 := o2, gmb := gmb, req := p.req, get_mut := hgm, eq := hs' }⟩ }⟩
+                   exact ⟨{ o2 := o2, gmb := gmb, req := p.req, get_mut := hgm, eq := rfl }⟩ }⟩
     }⟩
 
 theorem server_rejected_stopped {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE}

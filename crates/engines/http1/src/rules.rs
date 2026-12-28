@@ -1217,6 +1217,11 @@ impl<
             {
                 exchange.request = request;
             }
+            self.emit(Event::RequestRejected {
+                number,
+                status,
+                reason,
+            });
         } else {
             self.overrun = true;
             self.rules.end_requests();

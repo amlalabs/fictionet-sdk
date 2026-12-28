@@ -48,6 +48,7 @@ def rules.Http1.emit
         bytes
     | Event.EndMessage _ _ => ok 0#usize
     | Event.Error _ _ => ok 0#usize
+    | Event.RequestRejected _ _ _ => ok 0#usize
     | Event.BodyMayProceed _ => ok 0#usize
     | Event.StoppedBody _ => ok 0#usize
     | Event.HandedOff _ _ => ok 0#usize
@@ -63,6 +64,7 @@ def rules.Http1.emit
     | Event.Content _ _ => ok false
     | Event.EndMessage _ trailers => ok (trailers != 0#usize)
     | Event.Error _ _ => ok false
+    | Event.RequestRejected _ _ _ => ok false
     | Event.BodyMayProceed _ => ok false
     | Event.StoppedBody _ => ok false
     | Event.HandedOff _ _ => ok false

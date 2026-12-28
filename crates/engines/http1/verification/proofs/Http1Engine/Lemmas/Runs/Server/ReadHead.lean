@@ -373,7 +373,7 @@ structure ServerRejectedStepPost {ch : Choices} {config : Config}
   inv : ServerInv ctx s' (log ++ evs)
   connection : s'.connection = s.connection
   reading : s'.reading = s.reading
-  user : s'.user = s.user
+  user_push : ∃ es, Pushed s.user s'.user es ∧ ∀ e ∈ es, NoReqHead e
 
 theorem server_rejected_step {ch : Choices} {config : Config}
     {ctx : ServerCtx ch config HEAD LINES}
@@ -438,10 +438,12 @@ theorem server_rejected_step {ch : Choices} {config : Config}
           simp only [Option.elim_some]
           exact exchanges_get_mut hip.exchanges row hgm.o2 hgm.gmb hgm.get_mut
             (some { ex with request := hgm.req })
-      rw [hgm.eq]
-      exact ⟨[.recvRequest (Http1EngineRules.recvCount log) [] http11 []], {
-        evs_eq := Or.inr rfl
-        inv := {
+      obtain ⟨sc, es, hp, hes⟩ := ht.emitted aR aM cB hH kK cC
+      have hu : ht.s_before.user = s.user := by rw [hgm.eq]; exact hip.user
+      let recv := ServerEvent.recvRequest (Http1EngineRules.recvCount log) [] http11 []
+      have hmid : ServerInv ctx { ht.s_before with read := .Discard } (log ++ [recv]) := by
+        rw [hgm.eq]
+        exact {
           is_server := hip.server.trans pre.is_server, cfg := hip.config.trans pre.cfg
           dec_server := by rw [hip.decoder]; exact pre.dec_server
           dec_config := by rw [hip.decoder]; exact pre.dec_config
@@ -463,7 +465,12 @@ theorem server_rejected_step {ch : Choices} {config : Config}
           discard_ok := fun _ _ => by rw [hip.rules]; exact hrsr'
           errors_final := by rw [hip.rules]; exact herr'
         }
-        connection := hip.connection, reading := hip.reading, user := hip.user
+      exact ⟨[recv], {
+        evs_eq := Or.inr rfl
+        inv := hmid.of_sameCore sc
+        connection := sc.connection.trans (by rw [hgm.eq]; exact hip.connection)
+        reading := sc.reading.trans (by rw [hgm.eq]; exact hip.reading)
+        user_push := ⟨es, hu ▸ hp, by rcases hes with rfl | rfl <;> simp [NoReqHead]⟩
       }⟩
 
 /-- Postcondition of `server_receive_data_step`. -/

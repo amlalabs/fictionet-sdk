@@ -307,11 +307,7 @@ theorem server_rejected_report (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     | none => obtain ⟨_, -, hs'⟩ := hp.on_none ho; rw [hs']
     | some number =>
       obtain ⟨ht⟩ := hp.on_some number ho
-      cases ho1 : ht.o1 with
-      | none => rw [ht.on_none ho1]
-      | some row =>
-        obtain ⟨hgm⟩ := ht.on_some row ho1
-        rw [hgm.eq]
+      rw [ht.eq]
   · cases ho : d.o with
     | none =>
       obtain ⟨r_end, hrend, hs'⟩ := hp.on_none ho
@@ -321,11 +317,13 @@ theorem server_rejected_report (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
       have hr1 : ht.s_ins.rules = d.rr :=
         insert_rules aR aM cB hH kK cC { s with rules := d.rr } number none
           (ht.o1, ht.s_ins) ht.insert_call
+      have hr := (ht.emitted aR aM cB hH kK cC).1.rules
+      refine Or.inl ⟨by simp, hr.trans ?_⟩
       cases ho1 : ht.o1 with
-      | none => rw [ht.on_none ho1]; exact Or.inl ⟨by simp, hr1⟩
+      | none => rw [ht.on_none ho1]; exact hr1
       | some row =>
         obtain ⟨hgm⟩ := ht.on_some row ho1
-        rw [hgm.eq]; exact Or.inl ⟨by simp, hr1⟩
+        rw [hgm.eq]; exact hr1
 
 end ServerHead
 

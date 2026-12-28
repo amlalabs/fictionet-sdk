@@ -11,9 +11,11 @@ public import FictionetEngineHttp1.Groups.connection_Rules_end_requests
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.Clock
+public import FictionetEngineHttp1.Groups.Refusal
 public import FictionetEngineHttp1.Groups.Read
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.Http1_octets
+public import FictionetEngineHttp1.Groups.rules_Http1_emit
 public import FictionetEngineHttp1.Groups.rules_error_status
 public import FictionetEngineHttp1.Groups.rules_error_for
 public import FictionetEngineHttp1.Groups.rules_Http1_received_request
@@ -86,17 +88,23 @@ def rules.Http1.server_rejected
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst
         { self with rules := r } number none
-    match o1 with
-    | none => ok { self1 with read := Read.Discard }
-    | some row =>
-      let (o2, get_mut_back) ←
-        fictionet_core.table.Table.get_mut self1.exchanges row
-      match o2 with
-      | none =>
-        let t := get_mut_back none
-        ok { self1 with read := Read.Discard, exchanges := t }
-      | some exchange =>
-        let t := get_mut_back (some { exchange with request })
-        ok { self1 with read := Read.Discard, exchanges := t }
+    let self2 ←
+      match o1 with
+      | none => ok self1
+      | some row =>
+        do
+        let (o2, get_mut_back) ←
+          fictionet_core.table.Table.get_mut self1.exchanges row
+        let t ←
+          match o2 with
+          | none => ok (get_mut_back none)
+          | some exchange => ok (get_mut_back (some { exchange with request }))
+        ok { self1 with exchanges := t }
+    let self3 ←
+      rules.Http1.emit coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
+        (Event.RequestRejected number status reason)
+    ok { self3 with read := Read.Discard }
 
 end fictionet_engine_http1

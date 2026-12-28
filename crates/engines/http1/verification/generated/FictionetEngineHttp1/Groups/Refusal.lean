@@ -59,6 +59,7 @@ inductive Event (B : Type _) where
 | Content : Std.U64 → fictionet_core.byte_stream.octets.Octets B → Event B
 | EndMessage : Std.U64 → Std.Usize → Event B
 | Error : Std.U64 → Error → Event B
+| RequestRejected : Std.U64 → Std.U16 → Error → Event B
 | BodyMayProceed : Std.U64 → Event B
 | StoppedBody : Std.U64 → Event B
 | HandedOff : Std.U64 → Bool → Event B

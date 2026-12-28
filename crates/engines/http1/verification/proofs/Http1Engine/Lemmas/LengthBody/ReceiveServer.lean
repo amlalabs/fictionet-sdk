@@ -457,28 +457,34 @@ theorem discard_eof_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
 theorem server_rejected_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (error : fictionet_proto_http1.http1.head.RequestError) :
     Ok (rules.Http1.server_rejected aR aM cB hH kK cC s error) fun s' =>
-      Fr s s' ∧ s'.read = Read.Discard ∧ Pushed s.user s'.user [] := by
+      Fr s s' ∧ s'.read = Read.Discard ∧
+        ∃ es, Pushed s.user s'.user es ∧ NoHead es := by
   intro s' h
   obtain ⟨d, hp⟩ := Http1EngineRuns.server_rejected_full_effect aR aM cB hH kK cC s s' error h
   cases ho : d.o with
   | none =>
     obtain ⟨r_end, -, hs'⟩ := hp.on_none ho
     subst hs'
-    exact ⟨Fr.of_rfl, rfl, Pushed.refl _⟩
+    refine ⟨Fr.of_rfl, rfl, ?_⟩
+    exact ⟨[], Pushed.refl _, by simp [NoHead]⟩
   | some number =>
     obtain ⟨ht⟩ := hp.on_some number ho
     have hk := insert_keeps aR aM cB hH kK cC { s with rules := d.rr } number none
       (ht.o1, ht.s_ins) ht.insert_call
-    cases ho1 : ht.o1 with
-    | none =>
-      have hs' := ht.on_none ho1
-      rw [hs']
-      exact ⟨((Fr.of_rfl).trans hk.fr).trans Fr.of_rfl, rfl, Pushed.of_eq hk.user⟩
-    | some row =>
-      obtain ⟨hgm⟩ := ht.on_some row ho1
-      have hs' := hgm.eq
-      rw [hs']
-      exact ⟨((Fr.of_rfl).trans hk.fr).trans Fr.of_rfl, rfl, Pushed.of_eq hk.user⟩
+    have keep : Fr ht.s_ins { ht.s_before with read := .Discard } ∧
+        ht.s_before.user = ht.s_ins.user := by
+      cases ho1 : ht.o1 with
+      | none => rw [ht.on_none ho1]; exact ⟨Fr.of_rfl, rfl⟩
+      | some row =>
+        obtain ⟨hgm⟩ := ht.on_some row ho1
+        rw [hgm.eq]
+        exact ⟨Fr.of_rfl, rfl⟩
+    obtain ⟨sc, es, push, events⟩ := ht.emitted aR aM cB hH kK cC
+    have last : Fr { ht.s_before with read := .Discard } s' :=
+      Fr.of_rfl sc.config sc.server sc.carry sc.segment sc.decoder sc.reading sc.below
+    have user_eq := keep.2.trans hk.user
+    refine ⟨((Fr.of_rfl).trans hk.fr).trans (keep.1.trans last), sc.read, ?_⟩
+    exact ⟨es, user_eq ▸ push, by rcases events with rfl | rfl <;> simp [NoHead, HeadOf]⟩
 
 /-- A request body opened by `server_head`. -/
 structure ServerOpenedBody (s' : Http1 B H K C HEAD LINES PENDING USER WIRE)

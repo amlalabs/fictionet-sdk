@@ -85,7 +85,7 @@ theorem pull_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
           exact .unparked _ q hpop (by simp [pullUnparks, hgt]) (heq.2 ▸ hunp) heq.1.symm
         · simp only [hgt, ↓reduceIte, ok_eq_ok, Prod.mk.injEq] at h
           exact .other _ q hpop (by simp [pullUnparks, hgt]) (fun _ _ hc => by cases hc) h.1.symm h.2.symm
-      | Error _ _ | BodyMayProceed _ | StoppedBody _ | HandedOff _ _
+      | Error _ _ | RequestRejected _ _ _ | BodyMayProceed _ | StoppedBody _ | HandedOff _ _
       | Recovery _ _ _ _ _ | RepeatWithoutExpect _ | Closed | Refused _ =>
         simp only [ok_eq_ok, Prod.mk.injEq] at h
         exact .other _ q hpop rfl (fun _ _ hc => by cases hc) h.1.symm h.2.symm
@@ -107,7 +107,7 @@ theorem pull_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
       | EndMessage num trailers =>
         have hle : ¬ 0 < trailers.val := by simpa [pullUnparks, gt_iff_lt, UScalar.lt_equiv] using hnup
         simp [hpop, hle, ho, hs']
-      | Error _ _ | BodyMayProceed _ | StoppedBody _ | HandedOff _ _
+      | Error _ _ | RequestRejected _ _ _ | BodyMayProceed _ | StoppedBody _ | HandedOff _ _
       | Recovery _ _ _ _ _ | RepeatWithoutExpect _ | Closed | Refused _ =>
         simp [hpop, ho, hs']
 
