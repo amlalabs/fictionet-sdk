@@ -607,7 +607,7 @@ fn resolution_rate(pairing: Pairing, options: &Options) -> Vec<Cell> {
 /// user-mode network), the in-process ones when `options.sim`.
 #[must_use]
 pub fn run_all(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
-    let mut cells = Vec::new();
+    let mut cells = crate::icmp_cases::run(options, vm);
     if options.sim {
         for pairing in Pairing::each_subject() {
             cells.extend(resolution_rate(pairing, options));

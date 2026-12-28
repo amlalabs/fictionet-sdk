@@ -1739,6 +1739,9 @@ fn run_within(
     let mut frame_counts = vec![FrameCount::default(); scenario.conns.len()];
     let mut flooded: Option<usize> = None;
     let mut pending_udp: Vec<(i64, usize, Vec<u8>, bool)> = Vec::new();
+    let mut pings = super::pings::requests(scenario, !real)
+        .into_iter()
+        .peekable();
     let clock = Instant::now();
     let mut turns: u64 = 0;
     let mut now: i64 = 0;
@@ -1802,6 +1805,12 @@ fn run_within(
             };
             out.injected_lines
                 .push((now, format!("udp item {i}: {}", summary(&f))));
+            link.enqueue(d, now, f);
+        }
+        while let Some((_, f)) = pings.next_if(|(at, _)| *at <= now) {
+            let d = if real { Direction::Out } else { Direction::In };
+            out.injected_lines
+                .push((now, format!("ping: {}", summary(&f))));
             link.enqueue(d, now, f);
         }
         // Round 11: SYNs to a side in TIME-WAIT, and to a listener.
@@ -1933,6 +1942,7 @@ fn run_within(
             && udp_started.iter().all(|s| *s)
             && peer_started.iter().all(|s| *s)
             && pending_udp.is_empty()
+            && pings.peek().is_none()
             && peer.udp_done();
         for i in 0..scenario.conns.len() {
             let sync = apps.sides[i].synchronized() || apps.sides[i].entered(TcpState::SynReceived);
@@ -1984,6 +1994,7 @@ fn run_within(
             ended_at.map(|t| t + 300_000),
             Some(scenario.limit),
             pending_udp.iter().map(|p| p.0).min(),
+            pings.peek().map(|p| p.0),
             scenario
                 .events
                 .iter()
@@ -2218,14 +2229,7 @@ fn inject(scenario: &Scenario, e: &NetEvent, now: i64, link: &mut Link, out: &mu
         Net::Mtu(m) => {
             // "IPv6 requires that every link in the Internet have an MTU of
             // 1280 octets or greater" (RFC 8200 5), UDP's too.
-            let v6_udp = scenario.udp.iter().any(|u| match u.udp {
-                Udp::Inbound { v6, .. } | Udp::Outbound { v6, .. } => v6,
-            });
-            link.mtu = usize::from(m).max(if v6_udp || scenario.conns.iter().any(|c| c.v6) {
-                1280
-            } else {
-                68
-            });
+            link.mtu = usize::from(m).max(if scenario.any_v6() { 1280 } else { 68 });
             out.mtu_changes.push((now, m));
         }
         Net::Icmp(i, d, icmp) => {

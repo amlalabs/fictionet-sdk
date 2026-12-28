@@ -77,6 +77,7 @@ impl Plans {
             limit: 0,
             mtu: 1500,
             dad_conflict: false,
+            pings: Vec::new(),
         };
         for i in 0..r.range(1, 3) as usize {
             let mut c = plain(&mut r, i, base, linux);

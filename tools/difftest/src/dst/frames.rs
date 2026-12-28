@@ -4,7 +4,7 @@
 
 use std::net::IpAddr;
 
-use crate::wire::{pseudo, sum};
+use crate::wire::{self, Packet, pseudo, sum};
 
 /// The first octet of a frame's IP packet.
 pub const ETH: usize = 14;
@@ -214,13 +214,25 @@ pub fn icmp_error(
     // RFC 1812 4.3.2.3 / RFC 4443 2.4(c): as much as fits in 576 / 1280.
     let room = if v6 { 1280 - 40 - 8 } else { 576 - 20 - 8 };
     let quote = &quoted[..quoted.len().min(room)];
+    let m = icmp(src, dst, (kind, code), rest, quote);
+    ip_packet(src, dst, if v6 { 58 } else { 1 }, &m, Ip4::default())
+}
+
+/// The ICMP (or `ICMPv6`) message of `kind` and `code` from `src` to `dst`,
+/// checksummed: the 4 octets `rest`, then `data`.
+#[must_use]
+pub fn icmp(src: IpAddr, dst: IpAddr, (kind, code): (u8, u8), rest: u32, data: &[u8]) -> Vec<u8> {
     let mut m = vec![kind, code, 0, 0];
     m.extend_from_slice(&rest.to_be_bytes());
-    m.extend_from_slice(quote);
-    let base = if v6 { pseudo(src, dst, 58, m.len()) } else { 0 };
+    m.extend_from_slice(data);
+    let base = if src.is_ipv6() {
+        pseudo(src, dst, 58, m.len())
+    } else {
+        0
+    };
     let check = !(sum(base, &m) as u16);
     m[2..4].copy_from_slice(&check.to_be_bytes());
-    ip_packet(src, dst, if v6 { 58 } else { 1 }, &m, Ip4::default())
+    m
 }
 
 /// One fragment: where it starts in the fragmentable part, its octets,
@@ -353,6 +365,90 @@ pub fn view(p: &[u8]) -> Option<IpView> {
         }
         _ => None,
     }
+}
+
+/// An ICMP (or `ICMPv6`) message in the packets that carried it.
+#[derive(Debug, Clone)]
+pub struct IcmpMessage {
+    /// The length of each packet, as they went.
+    pub packets: Vec<usize>,
+    /// Whether an IPv4 packet of it has Don't Fragment.
+    pub dont_fragment: bool,
+    /// The Identification: IPv4's, or an IPv6 fragment's.
+    pub id: Option<u32>,
+    /// The message.
+    pub octets: Vec<u8>,
+    /// Whether every octet went.
+    pub whole: bool,
+    /// Its first packet.
+    pub first: Vec<u8>,
+    held: usize,
+    end: Option<usize>,
+}
+
+/// The ICMP messages from `src` to `dst` among `frames`, none of whose
+/// packets goes twice.
+pub fn icmp_messages<'a>(
+    frames: impl Iterator<Item = &'a [u8]>,
+    src: IpAddr,
+    dst: IpAddr,
+) -> Vec<IcmpMessage> {
+    let mut out: Vec<IcmpMessage> = Vec::new();
+    let v6 = src.is_ipv6();
+    for frame in frames {
+        let packet = ip_of(frame);
+        let Some(v) = view(packet).filter(|v| (v.src, v.dst) == (src, dst)) else {
+            continue;
+        };
+        let (protocol, front) = if v6 && v.fragment {
+            (packet.get(v.header).copied(), v.header + 8)
+        } else {
+            (Some(v.protocol), v.header)
+        };
+        if protocol != Some(if v6 { 58 } else { 1 }) {
+            continue;
+        }
+        let Some(Packet::Ip(ip)) = wire::parse(frame).map(|f| f.packet) else {
+            continue;
+        };
+        let (at, more, id) = match ip.fragment {
+            Some((at, more, id)) => (at as usize, more, Some(id)),
+            None => (0, false, (!v6).then_some(u32::from(v.id))),
+        };
+        let Some(octets) = packet.get(front..ip.total_len) else {
+            continue;
+        };
+        let k = out
+            .iter()
+            .position(|m| ip.fragment.is_some() && !m.whole && m.id == id)
+            .unwrap_or_else(|| {
+                out.push(IcmpMessage {
+                    packets: Vec::new(),
+                    dont_fragment: false,
+                    id,
+                    octets: Vec::new(),
+                    whole: false,
+                    first: packet.to_vec(),
+                    held: 0,
+                    end: None,
+                });
+                out.len() - 1
+            });
+        let m = &mut out[k];
+        let end = at + octets.len();
+        if m.octets.len() < end {
+            m.octets.resize(end, 0);
+        }
+        m.octets[at..end].copy_from_slice(octets);
+        m.packets.push(ip.total_len);
+        m.dont_fragment |= v.df && !v6;
+        m.held += octets.len();
+        if !more {
+            m.end = Some(end);
+        }
+        m.whole = m.end == Some(m.held);
+    }
+    out
 }
 
 /// Fragments the IPv4 packet `p` (DF clear) to fit `mtu`, as a router does

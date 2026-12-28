@@ -32,6 +32,7 @@ pub mod formal_tcpip;
 pub mod freertos;
 #[cfg(feature = "gvisor")]
 pub mod gvisor;
+pub mod icmp_cases;
 #[cfg(any(feature = "lwip", feature = "freertos"))]
 pub mod library;
 pub mod link;

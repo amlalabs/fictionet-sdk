@@ -643,6 +643,8 @@ pub struct Scenario {
     /// address detection with a Neighbor Advertisement for the address
     /// (RFC 4862 5.4.5: the address is a duplicate).
     pub dad_conflict: bool,
+    /// Echo Requests.
+    pub pings: Vec<super::pings::Ping>,
 }
 
 const STATES: [TcpState; 10] = [
@@ -1051,6 +1053,7 @@ fn draw_round9(seed: u64, linux_every: u64, stress: bool) -> Scenario {
         limit,
         mtu: 1500,
         dad_conflict: false,
+        pings: Vec::new(),
     };
     // Round 8: in-process, three seeds in ten get a device MTU other than
     // 1500: tiny (576, 1000; IPv4 only), IPv6's minimum 1280, or jumbo 9000.
@@ -1088,6 +1091,9 @@ pub struct DrawSettings {
     /// `DST_ROUND13_DRAW=1`: seeds draw as the round 13 generator did,
     /// without [`round14`] (reruns of round 13 seeds).
     pub round13: bool,
+    /// `DST_ROUND14_DRAW=1`: seeds draw as the round 14 generator did,
+    /// without pings (reruns of round 14 seeds).
+    pub round14: bool,
     /// `DST_NO_V6_SMALLER_PATH=1`: a scenario with a smaller path (an MTU
     /// change or a Packet Too Big) is all IPv4, so lwIP, which sits out
     /// IPv6 with a smaller path (`dst::v6_fragments`), takes part (round 9
@@ -1109,6 +1115,7 @@ impl DrawSettings {
             round11: is("DST_ROUND11_DRAW", "1"),
             round12: is("DST_ROUND12_DRAW", "1"),
             round13: is("DST_ROUND13_DRAW", "1"),
+            round14: is("DST_ROUND14_DRAW", "1"),
             no_v6_smaller_path: is("DST_NO_V6_SMALLER_PATH", "1"),
             stress: is("DST_PROFILE", "stress"),
         }
@@ -1137,7 +1144,12 @@ pub fn generate(seed: u64, linux_every: u64, draw: &DrawSettings) -> Scenario {
     } else {
         let r12 = round12(round11(aimed(scenario, draw.stress)), draw.stress);
         let r13 = round13(r12.clone(), draw.stress);
-        round14(&r12, r13)
+        let r14 = round14(&r12, r13);
+        if draw.round14 {
+            r14
+        } else {
+            super::pings::draw(r14)
+        }
     };
     let scenario = if draw.no_v6_smaller_path {
         ipv4_when_the_path_shrinks(scenario)
@@ -2383,6 +2395,9 @@ fn ipv4_when_the_path_shrinks(mut s: Scenario) -> Scenario {
                 Udp::Inbound { v6, .. } | Udp::Outbound { v6, .. } => *v6 = false,
             }
         }
+        for ping in &mut s.pings {
+            ping.v6 = false;
+        }
     }
     s
 }
@@ -2544,8 +2559,9 @@ fn fit_inbound_udp(r: &mut Rng, s: &mut Scenario) {
 impl Scenario {
     /// Whether a connection or a datagram is IPv6, which a link under 1280
     /// octets does not carry (RFC 8200 section 5).
-    fn any_v6(&self) -> bool {
+    pub(super) fn any_v6(&self) -> bool {
         self.conns.iter().any(|c| c.v6)
+            || self.pings.iter().any(|p| p.v6)
             || self.udp.iter().any(|u| match u.udp {
                 Udp::Inbound { v6, .. } | Udp::Outbound { v6, .. } => v6,
             })

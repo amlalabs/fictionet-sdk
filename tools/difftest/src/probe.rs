@@ -12,9 +12,10 @@ use std::time::{Duration, Instant};
 
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4};
 
+use crate::dst::frames::{ethernet, icmp_error};
 use crate::link::Direction;
 use crate::monitor::Event;
-use crate::scenarios::{SUBJECT_MAC, peer_host};
+use crate::scenarios::{SUBJECT_MAC, SUBJECT_V6, peer_host};
 use crate::stack::{Stack, TcpOptions, TcpState};
 use crate::suite::{Cell, Options, Pairing};
 use crate::vm::Vm;
@@ -88,6 +89,12 @@ pub enum Role {
     Closed,
     /// Connecting to the harness.
     Connect,
+    /// Nothing on its TCP port, and a UDP socket on it that sends each
+    /// datagram back.
+    UdpEcho {
+        /// Over IPv6.
+        v6: bool,
+    },
 }
 
 /// A probe: a role and its steps.
@@ -847,10 +854,16 @@ pub fn all() -> Vec<Probe> {
 }
 
 /// The stack being probed.
-trait Target {
+pub(crate) trait Target {
     fn send(&mut self, frame: Vec<u8>);
+    /// The frames it sends in `window_ms`; what it asks for the harness's
+    /// Ethernet address is answered.
+    fn frames(&mut self, window_ms: u64) -> Vec<Vec<u8>>;
     /// The TCP segments it sends to the harness in `window_ms`.
-    fn collect(&mut self, port: u16, window_ms: u64) -> Vec<Tcp>;
+    fn collect(&mut self, port: u16, window_ms: u64) -> Vec<Tcp> {
+        let frames = self.frames(window_ms);
+        frames.iter().filter_map(|f| tcp_to(f, port)).collect()
+    }
     /// The frames it sent and was sent so far.
     fn take_events(&mut self) -> Vec<Event>;
 }
@@ -876,7 +889,35 @@ pub(crate) fn arp_reply() -> Vec<u8> {
     wire::build_arp_reply(SUBJECT_MAC, HARNESS_IP, GUEST_MAC, GUEST_V4)
 }
 
-struct SimTarget {
+/// The answer to `frame` when it asks for the harness's Ethernet address.
+fn resolved(frame: &[u8]) -> Option<Vec<u8>> {
+    if arp_request_for_harness(frame) {
+        return Some(arp_reply());
+    }
+    let Packet::Ip(ip) = wire::parse(frame)?.packet else {
+        return None;
+    };
+    let Transport::Icmp {
+        kind: 135, body, ..
+    } = ip.transport
+    else {
+        return None;
+    };
+    let IpAddr::V6(own) = SUBJECT_V6 else {
+        return None;
+    };
+    (body.get(4..20)? == own.octets()).then(|| {
+        // Solicited, Override (RFC 4861 4.4), with its address option.
+        let mut body = own.octets().to_vec();
+        body.extend_from_slice(&[2, 1]);
+        body.extend_from_slice(&SUBJECT_MAC);
+        let mut packet = icmp_error(SUBJECT_V6, ip.src, (136, 0), 0x6000_0000, &body);
+        packet[7] = 255;
+        ethernet(SUBJECT_MAC, GUEST_MAC, &packet)
+    })
+}
+
+pub(crate) struct SimTarget {
     stack: Box<dyn Stack>,
     socket: Option<usize>,
     role: Role,
@@ -886,7 +927,7 @@ struct SimTarget {
 }
 
 impl SimTarget {
-    fn new(stack: Box<dyn Stack>, role: Role, port: u16, harness_port: u16) -> Self {
+    pub(crate) fn new(stack: Box<dyn Stack>, role: Role, port: u16, harness_port: u16) -> Self {
         let mut t = Self {
             stack,
             socket: None,
@@ -906,6 +947,7 @@ impl SimTarget {
         let options = role.tcp_options();
         match role {
             Role::Closed => {}
+            Role::UdpEcho { .. } => t.socket = Some(t.stack.udp_socket(port)),
             Role::Listen | Role::ListenHold | Role::ListenCloseFirst => {
                 let s = t.stack.tcp_socket(&options);
                 let _ = t.stack.tcp_listen(s, port);
@@ -923,6 +965,12 @@ impl SimTarget {
 
     fn app(&mut self) {
         let Some(s) = self.socket else { return };
+        if matches!(self.role, Role::UdpEcho { .. }) {
+            while let Some((data, from)) = self.stack.udp_recv(s) {
+                let _ = self.stack.udp_send(s, &data, from);
+            }
+            return;
+        }
         if self.role != Role::ListenHold {
             let mut sink = [0u8; 4096];
             while let crate::stack::Received::Data(_) = self.stack.tcp_recv(s, &mut sink) {}
@@ -949,7 +997,7 @@ impl Target for SimTarget {
         self.stack.receive(frame);
     }
 
-    fn collect(&mut self, port: u16, window_ms: u64) -> Vec<Tcp> {
+    fn frames(&mut self, window_ms: u64) -> Vec<Vec<u8>> {
         let end = self.now + (window_ms as i64) * 1000;
         let mut got = Vec::new();
         while self.now < end {
@@ -966,12 +1014,11 @@ impl Target for SimTarget {
                     frame: frame.clone(),
                     dropped: false,
                 });
-                if arp_request_for_harness(&frame) {
-                    self.stack.receive(arp_reply());
+                if let Some(answer) = resolved(&frame) {
+                    self.stack.receive(answer);
                     fed = true;
-                } else if let Some(t) = tcp_to(&frame, port) {
-                    got.push(t);
                 }
+                got.push(frame);
             }
             // After an answer it was fed, at once; else when it asks.
             let next = if fed {
@@ -989,13 +1036,21 @@ impl Target for SimTarget {
     }
 }
 
-struct LinuxTarget<'a> {
+pub(crate) struct LinuxTarget<'a> {
     vm: &'a mut Vm,
     start: Instant,
     events: Vec<Event>,
 }
 
-impl LinuxTarget<'_> {
+impl<'a> LinuxTarget<'a> {
+    pub(crate) fn new(vm: &'a mut Vm) -> Self {
+        Self {
+            vm,
+            start: Instant::now(),
+            events: Vec::new(),
+        }
+    }
+
     fn now(&self) -> i64 {
         self.start.elapsed().as_micros() as i64
     }
@@ -1014,7 +1069,7 @@ impl Target for LinuxTarget<'_> {
         self.vm.send_frame(&frame);
     }
 
-    fn collect(&mut self, port: u16, window_ms: u64) -> Vec<Tcp> {
+    fn frames(&mut self, window_ms: u64) -> Vec<Vec<u8>> {
         let deadline = Instant::now() + Duration::from_millis(window_ms);
         let mut got = Vec::new();
         while let Some(left) = deadline.checked_duration_since(Instant::now()) {
@@ -1029,11 +1084,10 @@ impl Target for LinuxTarget<'_> {
                 frame: frame.clone(),
                 dropped: false,
             });
-            if arp_request_for_harness(&frame) {
-                self.vm.send_frame(&arp_reply());
-            } else if let Some(t) = tcp_to(&frame, port) {
-                got.push(t);
+            if let Some(answer) = resolved(&frame) {
+                self.vm.send_frame(&answer);
             }
+            got.push(frame);
         }
         got
     }
@@ -1100,7 +1154,7 @@ fn fill_window(target: &mut dyn Target, ctx: &mut Ctx, window_ms: u64) {
     }
 }
 
-fn cell(
+pub(crate) fn cell(
     name: &'static str,
     pairing: Pairing,
     lines: Vec<String>,
@@ -1192,6 +1246,7 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
 fn linux_command(role: Role, port: u16, harness: u16) -> Option<String> {
     match role {
         Role::Closed => None,
+        Role::UdpEcho { v6 } => Some(format!("udp echo port={port} count=2 v6={}", u8::from(v6))),
         Role::Listen => Some(format!(
             "tcp listen port={port} v6=1 mode=sink timeout_ms=4000"
         )),
@@ -1204,6 +1259,17 @@ fn linux_command(role: Role, port: u16, harness: u16) -> Option<String> {
         Role::Connect => Some(format!(
             "tcp connect addr=10.0.0.1 port={harness} sport={port} mode=sink timeout_ms=3000"
         )),
+    }
+}
+
+/// Starts `role` in the guest, and waits until it is ready.
+pub(crate) fn start_linux(vm: &mut Vm, role: Role, port: u16, harness: u16) {
+    if let Some(command) = linux_command(role, port, harness) {
+        let id = vm.command(&command);
+        let start = Instant::now();
+        while role != Role::Connect && !vm.ready(id) && start.elapsed() < Duration::from_secs(3) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 }
 
@@ -1223,21 +1289,8 @@ fn run_linux(options: &Options, vm: &mut Vm) -> Vec<Cell> {
         let port = 26_000 + index as u16;
         let harness = 46_000 + index as u16;
         vm.flush_frames();
-        if let Some(command) = linux_command(probe.role, port, harness) {
-            let id = vm.command(&command);
-            let start = Instant::now();
-            while probe.role != Role::Connect
-                && !vm.ready(id)
-                && start.elapsed() < Duration::from_secs(3)
-            {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-        }
-        let mut target = LinuxTarget {
-            vm,
-            start: Instant::now(),
-            events: Vec::new(),
-        };
+        start_linux(vm, probe.role, port, harness);
+        let mut target = LinuxTarget::new(vm);
         let mut ctx = Ctx {
             ours: harness,
             theirs: port,

@@ -88,7 +88,7 @@ pub struct Judged {
     pub reached: std::collections::BTreeMap<&'static str, u64>,
 }
 
-const fn finding(
+pub(super) const fn finding(
     rule: &'static str,
     rfc: &'static str,
     level: Level,
@@ -549,7 +549,7 @@ fn r2_after_every_copy_or_ack_lost(out: &Outcome, c: &super::plan::Conn, i: usiz
 /// overflows "the new arrival SHOULD replace the oldest entry" (RFC 4861
 /// 7.2.2; RFC 1122 2.3.2.2 keeps "at least one (the latest)"). The address
 /// was learned when the first SYN of the family went.
-fn learned_after(s: &Scenario, out: &Outcome, v6: bool, made: i64) -> Option<i64> {
+pub(super) fn learned_after(s: &Scenario, out: &Outcome, v6: bool, made: i64) -> Option<i64> {
     let all = segments(out);
     let others: Vec<(i64, i64)> = s
         .conns
@@ -1788,8 +1788,8 @@ fn place(b: &mut Buffer, offset: usize, len: usize, more: bool, v6: bool) -> Pla
     }
 }
 
-/// Whether the reassembly of UDP item `i` may have been given up before its
-/// timeout to make room: while it was unfinished, a fragment of another
+/// Whether the reassembly of the datagram with Identification `id` may have
+/// been given up before its timeout to make room: while it was unfinished, a fragment of another
 /// datagram arrived that would start a new reassembly when every slot of the
 /// stack under test (`fictionet_layer_ip::SLOTS`, each holding up to the
 /// data octets its reassembly arena gives a slot, `data_in` of the arena
@@ -1800,7 +1800,7 @@ fn place(b: &mut Buffer, offset: usize, len: usize, more: bool, v6: bool) -> Pla
 /// in arrival order through RFC 791 3.2's procedure (`place`): a buffer per
 /// datagram, freed when complete, given up at the timeout; a fragment of a
 /// datagram with no buffer starts one.
-/// Whether a Linux peer may have refused the fragments of UDP item `i`
+/// Whether a Linux peer may have refused the fragments that came at `at`
 /// with its reassembly memory full: it refuses every new fragment while
 /// its queues of the family hold more than `ipfrag_high_thresh`, 4 MiB
 /// for IPv4 and for IPv6 (`ip_fragment.c` `ipv4_frags_init_net`:
@@ -1808,12 +1808,12 @@ fn place(b: &mut Buffer, offset: usize, len: usize, more: bool, v6: bool) -> Pla
 /// `IPV6_FRAG_HIGH_THRESH` 4194304; `inet_frag_find`: `if (!high_thresh ||
 /// frag_mem_limit(fqdir) > high_thresh) return NULL`). Its queues held
 /// more at the end of the run, and an item in fragments of the family
-/// came no later than `i`, which may have filled them first; a queue goes
+/// came no later than `at`, which may have filled them first; a queue goes
 /// only when complete or at `ipfrag_time` (30 s, IPv6 60 s). DST
 /// 1449800000996 (ours>linux): 59085 octets in fragments of 16 at 213 us
 /// left one IPv4 queue of 4194760 octets, and 6 octets in fragments of 8
 /// at 217 ms were never delivered.
-fn linux_fragments_full(s: &Scenario, out: &Outcome, i: usize, v6: bool) -> bool {
+pub(super) fn linux_fragments_full(s: &Scenario, out: &Outcome, at: i64, v6: bool) -> bool {
     const HIGH_THRESH: u64 = 4 * 1024 * 1024;
     let in_pieces = |item: &UdpItem| match item.udp {
         Udp::Inbound {
@@ -1827,13 +1827,10 @@ fn linux_fragments_full(s: &Scenario, out: &Outcome, i: usize, v6: bool) -> bool
         && out
             .peer_frag_memory
             .is_some_and(|(four, six)| if v6 { six } else { four } > HIGH_THRESH)
-        && s.udp
-            .iter()
-            .any(|other| other.at <= s.udp[i].at && in_pieces(other))
+        && s.udp.iter().any(|other| other.at <= at && in_pieces(other))
 }
 
-fn may_be_evicted(s: &Scenario, out: &Outcome, i: usize, v6: bool) -> bool {
-    let id = udp_fragment_id(s, i);
+pub(super) fn may_be_evicted(out: &Outcome, id: u32, v6: bool) -> bool {
     let id = if v6 { id } else { id & 0xffff };
     let data_max = fictionet_layer_ip::reassembly_data(9000);
     let mut buffers: Vec<((std::net::IpAddr, std::net::IpAddr, u32), Buffer)> = Vec::new();
@@ -2052,7 +2049,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                         && !near
                         && fragment_zero_delivered(s, out, i, v6)
                         && !time_exceeded_for(s, out, i, v6)
-                        && !may_be_evicted(s, out, i, v6)
+                        && !may_be_evicted(out, udp_fragment_id(s, i), v6)
                     {
                         j.findings.push(finding(
                             "reassembly-time-exceeded",
@@ -2079,8 +2076,8 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 let copies = copies(*item);
                 let evicted = delivered == 0
                     && fragments.is_some()
-                    && (!out.real_time && may_be_evicted(s, out, i, v6)
-                        || linux_fragments_full(s, out, i, v6));
+                    && (!out.real_time && may_be_evicted(out, udp_fragment_id(s, i), v6)
+                        || linux_fragments_full(s, out, item.at, v6));
                 match expect(*item) {
                     Expect::Once if (delivered == 0 && !evicted) || delivered > copies => {
                         j.findings.push(finding(
@@ -2149,7 +2146,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                         && !u.port_unreachable
                         && size + 48 <= 1500
                         && !error_replaced_while_resolving(s, out, i, v6)
-                        && !may_be_evicted(s, out, i, v6)
+                        && !may_be_evicted(out, udp_fragment_id(s, i), v6)
                     {
                         j.findings.push(finding(
                             "port-unreachable",
@@ -2186,7 +2183,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                     && !after_mtu(item.at)
                     && !(v6 && item.at < TENTATIVE_US)
                     && !datagram_replaced_while_resolving(s, out, i, v6)
-                    && !(delivered == 0 && !fits && linux_fragments_full(s, out, i, v6))
+                    && !(delivered == 0 && !fits && linux_fragments_full(s, out, item.at, v6))
                 {
                     j.findings.push(finding(
                         "udp-sent-delivery",
@@ -3818,6 +3815,7 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
     }
     tcp_checks(s, out, &mut j);
     udp_checks(s, out, &mut j);
+    j.findings.extend(super::pings::checks(s, out));
     ptb_rule(s, out, &mut j);
     let mut reneged = renege_rule(s, out, &mut j);
     reneged.extend(round11_rules(s, out, &mut j));

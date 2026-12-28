@@ -11,7 +11,8 @@
 //! exceeded, parameter problem, source quench), and UDP datagrams of every
 //! size and checksum, whole or in fragments (missing, duplicated,
 //! overlapping, out of order, late, of odd length), to open and closed
-//! ports, both ways.
+//! ports, both ways, and pings, whole or in fragments, with more data than
+//! a packet holds.
 //!
 //! The seed runs on every in-process stack as the stack under test against
 //! one peer the seed draws (Fictionet, smoltcp, or lwIP with the `lwip`
@@ -30,6 +31,7 @@ pub mod frames;
 pub mod gaps;
 pub mod judge;
 pub(crate) mod peer_faults;
+pub mod pings;
 pub mod plan;
 pub mod world;
 
@@ -243,7 +245,11 @@ pub fn v6_fragments(scenario: &Scenario) -> bool {
         .events
         .iter()
         .any(|e| matches!(e.net, Net::Mtu(_) | Net::Icmp(_, _, plan::Icmp::TooBig(_))));
-    udp || (smaller_path && scenario.conns.iter().any(|c| c.v6))
+    let pings = scenario
+        .pings
+        .iter()
+        .any(|p| p.v6 && (p.pieces.is_some() || p.size + 48 > 1500));
+    udp || pings || (smaller_path && scenario.conns.iter().any(|c| c.v6))
 }
 
 /// Whether the stack cannot run the scenario: lwIP those of
@@ -1280,6 +1286,11 @@ fn smaller(s: &Scenario) -> Vec<Scenario> {
     for i in 0..s.udp.len() {
         let mut t = s.clone();
         t.udp.remove(i);
+        out.push(t);
+    }
+    for i in 0..s.pings.len() {
+        let mut t = s.clone();
+        t.pings.remove(i);
         out.push(t);
     }
     for i in 0..s.events.len() {
