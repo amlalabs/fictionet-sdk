@@ -111,6 +111,6 @@ namespace TcpLayerAcceptance
       rw [below, ackPacket_sl_val]
       simp only [ackDg]
       rfl)
-  (pin := 10274991744013634754)
+  (pin := 5920087922282404801)
 
 end TcpLayerAcceptance

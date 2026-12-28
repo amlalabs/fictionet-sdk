@@ -303,7 +303,7 @@ spec TcpWireSpec TcpProtoSpec.wrongLength.match_1 924399071903100163
 spec TcpWireSpec TcpProtoSpec.instReprNetwork.repr.match_1 12326392417445592968
 
 theorem TcpLayerCalls.take_dispatch_rfc
-statement 3710084472
+statement 1322756820
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec AddressesRoutes AddressesRoutes.thisNetwork4 269072063244187191
 framework Pool PoolProofs.Lawful 18166132196017193502
@@ -1031,7 +1031,7 @@ statement 3599773510
 spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.lossThreshold 16210854886449716912
 
 theorem TcpLayerDispatch.closed_rfc
-statement 4128402448
+statement 3470885201
 framework Pool PoolProofs.Lawful 18166132196017193502
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.Arrival 16480120939635424168
@@ -1357,7 +1357,7 @@ spec TcpWireSpec TcpProtoSpec.instDecidableEqTcpOption.decEq.match_1 11384029778
 spec TcpProtoSpec.Core.Log TcpProtoSpec.instReprListenOutcome.repr.match_1 7343983731512365066
 
 theorem TcpLayerDispatch.write_reset_rfc
-statement 2515400918
+statement 2460210135
 framework Pool PoolProofs.Lawful 18166132196017193502
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036

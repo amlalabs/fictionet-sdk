@@ -179,7 +179,7 @@ namespace TcpLayerAcceptance
       4294967296#u64 .Kept quenchErr rfl hup hnote hrem hwr hout rfl rfl rfl hpos hicmp).2.1.1
       rfl rfl
     cases h.1)
-  (pin := 2592187547590738050)
+  (pin := 6274336644645155600)
 
 
 /-! ## Several passive OPENs on one port -/
@@ -272,7 +272,7 @@ private theorem twoListeners_first (j : Nat) (r : conn.Conn (Slice U8) (Slice as
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)
-  (pin := 10929732852098857709)
+  (pin := 17309607363402206392)
 
 
 

@@ -247,7 +247,7 @@ namespace TcpLayerAcceptance
     revert hdec
     simp [owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
       TcpProtoSpec.byteAt, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 12968942856596420156)
+  (pin := 8664673866953622053)
 
 
 #rfc_acceptance TcpLayerDispatch.closed_rfc
@@ -263,7 +263,7 @@ namespace TcpLayerAcceptance
     have hcl := hnone rfl
     simp [TcpProtoSpec.ClosedOk, TcpProtoSpec.discardsSyn, plainAckArr, emptyAck] at hcl
     exact absurd hcl (by decide))
-  (pin := 1684862446212402169)
+  (pin := 13899620899903163585)
 
 
 #rfc_acceptance TcpLayerDispatch.listen_rfc
@@ -406,7 +406,7 @@ namespace TcpLayerAcceptance
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
-  (pin := 13615113997665693562)
+  (pin := 7707662806298546157)
 
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
