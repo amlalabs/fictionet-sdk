@@ -276,6 +276,7 @@ public import FictionetStack.Groups.iface_Went_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.iface_instant_to_ms
 public import FictionetStack.Groups.iface_link_of
 public import FictionetStack.Groups.Stack_set_loopback
+public import FictionetStack.Groups.arena_data
 public import FictionetStack.Groups.ip_layer
 public import FictionetStack.Groups.link_layer
 public import FictionetStack.Groups.Stack_new

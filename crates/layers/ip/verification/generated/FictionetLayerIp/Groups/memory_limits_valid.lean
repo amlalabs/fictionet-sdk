@@ -32,9 +32,6 @@ def memory.limits_valid
     let i ← core.num.Usize.MAX / 2#usize
     if (limits.messages = 0#usize) || (limits.messages > i)
     then ok false
-    else
-      if (limits.message_bytes < mtu) || (limits.message_bytes > LENGTH_MAX)
-      then ok false
-      else memory.reassembles limits mtu
+    else memory.reassembles limits mtu
 
 end fictionet_layer_ip

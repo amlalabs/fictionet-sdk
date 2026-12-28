@@ -3,7 +3,7 @@ module
 public import FictionetLayerIp.Groups.Host_settle_owed
 import all FictionetLayerIp.Groups.Host_settle_owed
 public import FictionetLayerIpCounted.Host_tick
-public import FictionetLayerIpCounted.icmp_Icmp_front_fitting_loop
+public import FictionetLayerIpCounted.icmp_Icmp_drop_unfitting_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -48,9 +48,9 @@ def Host.settle_owed
   let (_, i) := self.payload_max
   let i1 ← _root_.Counted.lift (lift (core.cmp.impls.OrdU64.max now self.now))
   let (_, i2) := self.config.path_mtu_expiry_ms
-  let (_, i3) ←
-    icmp.Icmp.front_fitting memoryMemoryInst self.icmp entries i (i1, i2)
-  if i3.len != self.icmp.len
+  let (dropped, i3) ←
+    icmp.Icmp.drop_unfitting memoryMemoryInst self.icmp entries i (i1, i2)
+  if dropped
   then
     let (_, self1) ←
       Host.tick memoryMemoryInst
@@ -71,7 +71,7 @@ theorem Host.settle_owed.up
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)  :
     Up (fictionet_layer_ip.Host.settle_owed memoryMemoryInst self now) (Host.settle_owed memoryMemoryInst self now) := by
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.front_fitting.up
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.drop_unfitting.up
   have := @fictionet_layer_ip.Counted.Host.tick.up
   unfold fictionet_layer_ip.Host.settle_owed Host.settle_owed
   count_walk
@@ -89,7 +89,7 @@ theorem Host.settle_owed.down
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)  :
     Down (fictionet_layer_ip.Host.settle_owed memoryMemoryInst self now) (Host.settle_owed memoryMemoryInst self now) := by
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.front_fitting.down
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.drop_unfitting.down
   have := @fictionet_layer_ip.Counted.Host.tick.down
   unfold fictionet_layer_ip.Host.settle_owed Host.settle_owed
   count_walk

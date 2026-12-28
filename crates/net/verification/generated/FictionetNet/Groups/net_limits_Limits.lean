@@ -41,12 +41,12 @@ structure net.builder.Builder (ACQUIRE : Bool) (R : Std.Usize) (MB : Std.Usize)
   cookie_key : Option fictionet_core.entropy.CookieKey
   receive_limit : Std.Usize
 
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<false, 7172usize, 6000usize>}::new]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<false, 7172usize, 6080usize>}::new]:
     Source: 'crates/net/src/net/builder.rs' -/
-def net.builder.BuilderFalse71726000.new
+def net.builder.BuilderFalse71726080.new
   (hardware : wire.HardwareAddress) (secrets : net.secrets.Secrets)
   (limits : net.limits.Limits) :
-  Result (net.builder.Builder false 7172#usize 6000#usize)
+  Result (net.builder.Builder false 7172#usize 6080#usize)
   := do
   ok
     {

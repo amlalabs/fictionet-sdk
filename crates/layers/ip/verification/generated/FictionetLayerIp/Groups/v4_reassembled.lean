@@ -9,8 +9,8 @@ public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetProtoIp.Groups.ipv4_rejoin
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Host_settle_owed
 public import FictionetLayerIp.Groups.v4_taken
+public import FictionetLayerIp.Groups.Host_settle_owed
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot

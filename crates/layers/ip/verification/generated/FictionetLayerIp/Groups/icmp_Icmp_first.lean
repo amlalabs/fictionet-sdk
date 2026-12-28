@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetInterfacePackets.Groups.Frame
+public import FictionetLayerIp.Groups.icmp_Message_next_len
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
 public section
@@ -44,10 +45,11 @@ def icmp.Icmp.first
     memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
       self.queue
   let m ← Slice.index_usize s self.start
-  let i ← fictionet_interface_datagrams.length m.len
+  let len ← icmp.Message.next_len m
+  let i ← fictionet_interface_datagrams.length len
   ok
     {
-      len := m.len,
+      len,
       requested := { next_hop := m.hop, bytes := i, tos := 0#u8 },
       least := 0#usize
     }

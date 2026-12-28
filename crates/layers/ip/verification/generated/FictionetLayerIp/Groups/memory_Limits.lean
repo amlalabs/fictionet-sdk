@@ -5,6 +5,7 @@ public import FictionetCore.Groups.sizes_sat_mul_usize
 public import FictionetLayerIp.Groups.memory_Layout
 public import FictionetLayerIp.Groups.reasm_HEAD
 public import FictionetLayerIp.Groups.reasm_DATA_MAX
+public import FictionetLayerIp.Groups.memory_reply_bytes
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,7 +35,6 @@ structure memory.Limits where
   slots : Std.Usize
   data_max : Std.Usize
   messages : Std.Usize
-  message_bytes : Std.Usize
 
 /-- [fictionet_layer_ip::memory::layout]:
     Source: 'crates/layers/ip/src/memory.rs'
@@ -48,8 +48,8 @@ def memory.layout (limits : memory.Limits) : Result memory.Layout := do
   let data_max ← i * 8#usize
   let i1 ← reasm.slot_bytes data_max
   let i2 ← fictionet_core.sizes.sat_mul_usize limits.slots i1
-  let i3 ←
-    fictionet_core.sizes.sat_mul_usize limits.messages limits.message_bytes
+  let i3 ← memory.reply_bytes data_max
+  let i4 ← fictionet_core.sizes.sat_mul_usize limits.messages i3
   ok
     {
       addresses4 := limits.addresses4,
@@ -60,8 +60,8 @@ def memory.layout (limits : memory.Limits) : Result memory.Layout := do
       data_max,
       reassembly_bytes := i2,
       messages := limits.messages,
-      message_bytes := limits.message_bytes,
-      messages_bytes := i3,
+      message_bytes := i3,
+      messages_bytes := i4,
       path_mtu_entries := limits.path_mtu_entries
     }
 

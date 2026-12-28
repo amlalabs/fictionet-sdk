@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.icmp_Icmp_front_fitting_loop
+public import FictionetLayerIp.Groups.icmp_Icmp_drop_unfitting_loop
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_tick
 public section
@@ -57,9 +57,9 @@ def Host.settle_owed
   let (_, i) := self.payload_max
   let i1 ← lift (core.cmp.impls.OrdU64.max now self.now)
   let (_, i2) := self.config.path_mtu_expiry_ms
-  let (_, i3) ←
-    icmp.Icmp.front_fitting memoryMemoryInst self.icmp entries i (i1, i2)
-  if i3.len != self.icmp.len
+  let (dropped, i3) ←
+    icmp.Icmp.drop_unfitting memoryMemoryInst self.icmp entries i (i1, i2)
+  if dropped
   then
     let (_, self1) ←
       Host.tick memoryMemoryInst

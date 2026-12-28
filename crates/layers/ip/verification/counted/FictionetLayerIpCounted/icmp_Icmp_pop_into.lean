@@ -2,7 +2,10 @@
 module
 public import FictionetLayerIp.Groups.icmp_Icmp_pop_into
 import all FictionetLayerIp.Groups.icmp_Icmp_pop_into
+public import FictionetLayerIpCounted.icmp_Icmp_first_bytes
 public import FictionetLayerIpCounted.icmp_Icmp_pop
+public import FictionetLayerIpCounted.icmp_Message_next_len
+public import FictionetLayerIpCounted.icmp_write_fragment
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,21 +43,20 @@ def icmp.Icmp.pop_into
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
         self.queue)
     let m ← _root_.Counted.lift (Slice.index_usize s self.start)
-    let «from» ← _root_.Counted.lift (self.start * self.size)
     let i := Slice.len out
+    let i1 ← icmp.Message.next_len m
     let out1 ←
-      if i = m.len
+      if i = i1
       then
-        counted_do
-        let s1 ←
-          _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref
-            self.bytes)
-        let i1 ← _root_.Counted.lift («from» + m.len)
-        let s2 ←
-          _root_.Counted.lift (core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s1
-            { start := «from», «end» := i1 })
-        _root_.Counted.copy_from_slice core.marker.CopyU8 out s2
+        if m.piece = 0#usize
+        then
+          counted_do
+          let s1 ← icmp.Icmp.first_bytes memoryMemoryInst self
+          _root_.Counted.copy_from_slice core.marker.CopyU8 out s1
+        else
+          counted_do
+          let s1 ← icmp.Icmp.first_bytes memoryMemoryInst self
+          icmp.write_fragment m s1 out
       else _root_.Counted.C.pure out
     let self1 ← icmp.Icmp.pop memoryMemoryInst self
     _root_.Counted.C.pure (self1, out1)
@@ -73,6 +75,9 @@ theorem icmp.Icmp.pop_into.up
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (out : Slice Std.U8)
    :
     Up (fictionet_layer_ip.icmp.Icmp.pop_into memoryMemoryInst self out) (icmp.Icmp.pop_into memoryMemoryInst self out) := by
+  have := @fictionet_layer_ip.Counted.icmp.Message.next_len.up
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.first_bytes.up
+  have := @fictionet_layer_ip.Counted.icmp.write_fragment.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.pop.up
   unfold fictionet_layer_ip.icmp.Icmp.pop_into icmp.Icmp.pop_into
   count_walk
@@ -91,6 +96,9 @@ theorem icmp.Icmp.pop_into.down
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (out : Slice Std.U8)
    :
     Down (fictionet_layer_ip.icmp.Icmp.pop_into memoryMemoryInst self out) (icmp.Icmp.pop_into memoryMemoryInst self out) := by
+  have := @fictionet_layer_ip.Counted.icmp.Message.next_len.down
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.first_bytes.down
+  have := @fictionet_layer_ip.Counted.icmp.write_fragment.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.pop.down
   unfold fictionet_layer_ip.icmp.Icmp.pop_into icmp.Icmp.pop_into
   count_walk

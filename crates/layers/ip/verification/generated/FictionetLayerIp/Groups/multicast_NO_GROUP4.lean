@@ -14,7 +14,8 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.icmp_Limit_new
 public import FictionetLayerIp.Groups.id4_Identifications_new
-public import FictionetLayerIp.Groups.payload_limits
+public import FictionetLayerIp.Groups.id6_Identifications_new
+public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.configured6_of
 public import FictionetLayerIp.Groups.PathMtu4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.NO_PMTU4
@@ -80,6 +81,7 @@ def Host.new
   let a1 := Array.repeat 8#usize multicast.NO_GROUP6
   let p1 ← fictionet_core.siphash.fold_key config.ipv4_id_key
   let i2 ← id4.Identifications.new p1
+  let i3 ← id6.Identifications.new p1
   let c ← configured6_of config.gateway6
   let (s2, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut v4
@@ -148,6 +150,7 @@ def Host.new
       has_pmtu4 := false,
       has_pmtu6 := false,
       ident4 := i2,
+      ident6 := i3,
       link_mtu6 := 0#u32,
       six := c,
       acquiring4 := Acquiring.No,

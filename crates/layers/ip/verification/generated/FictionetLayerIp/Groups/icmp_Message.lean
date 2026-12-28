@@ -25,6 +25,9 @@ namespace fictionet_layer_ip
 structure icmp.Message where
   len : Std.Usize
   hop : fictionet_core.addresses.Address
+  piece : Std.Usize
+  gone : Std.Usize
+  identification : Std.U32
 
 /-- [fictionet_layer_ip::icmp::{impl core::clone::Clone for fictionet_layer_ip::icmp::Message}::clone]:
     Source: 'crates/layers/ip/src/icmp.rs'

@@ -6,8 +6,8 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.v4_HEADER
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_payload_max4
 public import FictionetLayerIp.Groups.header_to

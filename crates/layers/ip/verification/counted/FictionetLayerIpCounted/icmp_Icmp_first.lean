@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.icmp_Icmp_first
 import all FictionetLayerIp.Groups.icmp_Icmp_first
 public import FictionetInterfaceDatagramsCounted.length
+public import FictionetLayerIpCounted.icmp_Message_next_len
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,10 +36,11 @@ def icmp.Icmp.first
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
       self.queue)
   let m ← _root_.Counted.lift (Slice.index_usize s self.start)
-  let i ← fictionet_interface_datagrams.Counted.length m.len
+  let len ← icmp.Message.next_len m
+  let i ← fictionet_interface_datagrams.Counted.length len
   _root_.Counted.C.pure
     {
-      len := m.len,
+      len,
       requested := { next_hop := m.hop, bytes := i, tos := 0#u8 },
       least := 0#usize
     }
@@ -56,6 +58,7 @@ theorem icmp.Icmp.first.up
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Up (fictionet_layer_ip.icmp.Icmp.first memoryMemoryInst self) (icmp.Icmp.first memoryMemoryInst self) := by
+  have := @fictionet_layer_ip.Counted.icmp.Message.next_len.up
   have := @fictionet_interface_datagrams.Counted.length.up
   unfold fictionet_layer_ip.icmp.Icmp.first icmp.Icmp.first
   count_walk
@@ -73,6 +76,7 @@ theorem icmp.Icmp.first.down
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Down (fictionet_layer_ip.icmp.Icmp.first memoryMemoryInst self) (icmp.Icmp.first memoryMemoryInst self) := by
+  have := @fictionet_layer_ip.Counted.icmp.Message.next_len.down
   have := @fictionet_interface_datagrams.Counted.length.down
   unfold fictionet_layer_ip.icmp.Icmp.first icmp.Icmp.first
   count_walk

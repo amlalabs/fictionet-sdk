@@ -5,9 +5,9 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.addresses_Address_v4
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp_message_bytes
+public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.igmp_PROTOCOL
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.Host_next_hop4_for_at
 public import FictionetLayerIp.Groups.Host_sends_from4
 public section

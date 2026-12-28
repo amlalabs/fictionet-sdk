@@ -26,10 +26,7 @@ def memory.limits_valid
     let i ← _root_.Counted.lift (core.num.Usize.MAX / 2#usize)
     if (limits.messages = 0#usize) || (limits.messages > i)
     then _root_.Counted.C.pure false
-    else
-      if (limits.message_bytes < mtu) || (limits.message_bytes > LENGTH_MAX)
-      then _root_.Counted.C.pure false
-      else memory.reassembles limits mtu
+    else memory.reassembles limits mtu
 
 theorem memory.limits_valid.up
   (limits : memory.Limits) (mtu : Std.Usize)  :

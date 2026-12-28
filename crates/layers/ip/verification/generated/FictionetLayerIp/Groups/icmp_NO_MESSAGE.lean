@@ -26,6 +26,12 @@ namespace fictionet_layer_ip
 @[global_simps, irreducible]
 def icmp.NO_MESSAGE : icmp.Message :=
   let a := Array.repeat 4#usize 0#u8
-  { len := 0#usize, hop := (fictionet_core.addresses.Address.V4 a) }
+  {
+    len := 0#usize,
+    hop := (fictionet_core.addresses.Address.V4 a),
+    piece := 0#usize,
+    gone := 0#usize,
+    identification := 0#u32
+  }
 
 end fictionet_layer_ip

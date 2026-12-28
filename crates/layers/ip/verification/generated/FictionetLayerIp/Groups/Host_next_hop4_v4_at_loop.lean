@@ -6,6 +6,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.id4_Identifications
+public import FictionetLayerIp.Groups.id6_Identifications
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.mask4
@@ -55,25 +56,26 @@ def Host.next_hop4_v4_at_loop
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (destination : Std.U32) (now : Std.U64)
-  (addresses : Slice Cidr4) («at» : Std.Usize) :
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (destination : Std.U32) (now : Std.U64) (addresses : Slice Cidr4)
+  («at» : Std.Usize) :
   Result (Option Std.U32)
   := do
   if «at» < i
   then
     let cidr ← Slice.index_usize addresses «at»
     let mask ← mask4 cidr.prefix
-    let i20 ← lift (cidr.address &&& mask)
-    let i21 ← lift (destination &&& mask)
-    if i20 = i21
+    let i21 ← lift (cidr.address &&& mask)
+    let i22 ← lift (destination &&& mask)
+    if i21 = i22
     then ok (some destination)
     else
       let at1 ← «at» + 1#usize
       Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1
-        b2 i18 i19 c1 a2 t6 p3 p4 destination now addresses at1
+        b2 i18 i19 i20 c1 a2 t6 p3 p4 destination now addresses at1
   else
     Host.route4_at memoryMemoryInst
       {
@@ -113,7 +115,8 @@ def Host.next_hop4_v4_at_loop
         has_pmtu4 := b1,
         has_pmtu6 := b2,
         ident4 := i18,
-        link_mtu6 := i19,
+        ident6 := i19,
+        link_mtu6 := i20,
         six := c1,
         acquiring4 := a2,
         pmtu4 := t6,
@@ -157,8 +160,8 @@ def Host.next_hop4_v4_at
       self.redirect4_dst self.redirect4_tos self.redirect4_set
       self.redirect4_gw self.redirect4_router self.groups4_len self.groups6_len
       self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.ident4 self.link_mtu6 self.six self.acquiring4
-      self.pmtu4 self.address_limits self.route_limits destination now
-      addresses 0#usize
+      self.has_pmtu6 self.ident4 self.ident6 self.link_mtu6 self.six
+      self.acquiring4 self.pmtu4 self.address_limits self.route_limits
+      destination now addresses 0#usize
 
 end fictionet_layer_ip

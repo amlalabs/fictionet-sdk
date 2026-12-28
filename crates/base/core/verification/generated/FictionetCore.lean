@@ -182,6 +182,7 @@ public import FictionetCore.Groups.endpoints_DOMAIN_TS_OFFSET
 public import FictionetCore.Groups.endpoints_DOMAIN_PORT
 public import FictionetCore.Groups.endpoints_DOMAIN_IPV4_ID_BUCKET
 public import FictionetCore.Groups.endpoints_DOMAIN_IPV4_ID_START
+public import FictionetCore.Groups.endpoints_DOMAIN_IPV6_ID
 public import FictionetCore.Groups.siphash_State
 public import FictionetCore.Groups.siphash_finalize
 public import FictionetCore.Groups.siphash_compress
@@ -194,6 +195,7 @@ public import FictionetCore.Groups.siphash_siphash24_2blocks
 public import FictionetCore.Groups.endpoints_ipv4_id_bucket
 public import FictionetCore.Groups.endpoints_ipv4_id_start
 public import FictionetCore.Groups.siphash_siphash24_5blocks
+public import FictionetCore.Groups.endpoints_ipv6_id_offset
 public import FictionetCore.Groups.siphash_siphash24_loop0_body
 public import FictionetCore.Groups.siphash_key_word
 public import FictionetCore.Groups.siphash_fold_key

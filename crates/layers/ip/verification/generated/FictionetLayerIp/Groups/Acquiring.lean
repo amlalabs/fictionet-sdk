@@ -5,6 +5,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.id4_Identifications
+public import FictionetLayerIp.Groups.id6_Identifications
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
 public section
@@ -78,6 +79,7 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   has_pmtu4 : Bool
   has_pmtu6 : Bool
   ident4 : id4.Identifications
+  ident6 : id6.Identifications
   link_mtu6 : Std.U32
   six : Configured6
   acquiring4 : Acquiring
@@ -119,6 +121,7 @@ def Host.Insts.CoreCloneClone.clone
   let t3 ← corecloneCloneInst3.clone self.routes6
   let t4 ← corecloneCloneInst5.clone self.pmtu6
   let i1 ← id4.Identifications.Insts.CoreCloneClone.clone self.ident4
+  let i2 ← id6.Identifications.Insts.CoreCloneClone.clone self.ident6
   let t5 ← corecloneCloneInst4.clone self.pmtu4
   ok
     {
@@ -131,6 +134,7 @@ def Host.Insts.CoreCloneClone.clone
         routes6 := t3,
         pmtu6 := t4,
         ident4 := i1,
+        ident6 := i2,
         pmtu4 := t5
     }
 

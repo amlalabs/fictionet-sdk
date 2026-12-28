@@ -34,11 +34,16 @@ public import FictionetLayerIp.Groups.given_GivenRoutes_of_loop
 public import FictionetLayerIp.Groups.given_GivenRoutes_as_slice
 public import FictionetLayerIp.Groups.given_GivenRoutes_default_routers_loop
 public import FictionetLayerIp.Groups.given_GivenRoutes_routing_loop
-public import FictionetLayerIp.Groups.icmp_MESSAGE_MAX
 public import FictionetLayerIp.Groups.reasm_SLOTS
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.icmp_Message_Insts_CoreCmpPartialEqMessage_eq
 public import FictionetLayerIp.Groups.icmp_Message_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetLayerIp.Groups.icmp_FRAGMENT_HEADER
+public import FictionetLayerIp.Groups.v6_HEADER
+public import FictionetLayerIp.Groups.v4_HEADER
+public import FictionetLayerIp.Groups.icmp_Message_next_fragment
+public import FictionetLayerIp.Groups.icmp_Message_next_len
+public import FictionetLayerIp.Groups.icmp_Message_last
 public import FictionetLayerIp.Groups.icmp_NO_MESSAGE
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Phase
@@ -48,6 +53,7 @@ public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.memory_Layout
 public import FictionetLayerIp.Groups.icmp_Icmp_next
 public import FictionetLayerIp.Groups.icmp_Icmp_slot
+public import FictionetLayerIp.Groups.icmp_Icmp_push_fragmented
 public import FictionetLayerIp.Groups.icmp_Icmp_push
 public import FictionetLayerIp.Groups.icmp_Icmp_first
 public import FictionetLayerIp.Groups.icmp_Icmp_front
@@ -55,8 +61,11 @@ public import FictionetLayerIp.Groups.icmp_Icmp_message_bytes
 public import FictionetLayerIp.Groups.icmp_Icmp_first_bytes
 public import FictionetLayerIp.Groups.holds6
 public import FictionetLayerIp.Groups.path_payload6
+public import FictionetLayerIp.Groups.icmp_Icmp_drop_message
+public import FictionetLayerIp.Groups.icmp_Icmp_drop_unfitting_loop
+public import FictionetLayerIp.Groups.v4_taken
+public import FictionetLayerIp.Groups.icmp_write_fragment
 public import FictionetLayerIp.Groups.icmp_Icmp_pop
-public import FictionetLayerIp.Groups.icmp_Icmp_front_fitting_loop
 public import FictionetLayerIp.Groups.icmp_Icmp_pop_into
 public import FictionetLayerIp.Groups.icmp_Icmp_place
 public import FictionetLayerIp.Groups.icmp_same_hop
@@ -78,6 +87,9 @@ public import FictionetLayerIp.Groups.id4_Identifications_new
 public import FictionetLayerIp.Groups.id4_Identifications_bucket
 public import FictionetLayerIp.Groups.id4_Identifications_take
 public import FictionetLayerIp.Groups.id4_Identifications_left
+public import FictionetLayerIp.Groups.id6_Identifications
+public import FictionetLayerIp.Groups.id6_Identifications_new
+public import FictionetLayerIp.Groups.id6_Identifications_take
 public import FictionetLayerIp.Groups.igmp_PROTOCOL
 public import FictionetLayerIp.Groups.igmp_HEADER_LEN
 public import FictionetLayerIp.Groups.igmp_ALL_HOSTS
@@ -106,9 +118,6 @@ public import FictionetLayerIp.Groups.Refused_Insts_CoreCmpPartialEqRefused_eq
 public import FictionetLayerIp.Groups.refusal_of
 public import FictionetLayerIp.Groups.UDP
 public import FictionetLayerIp.Groups.LENGTH_MAX
-public import FictionetLayerIp.Groups.v6_HEADER
-public import FictionetLayerIp.Groups.v4_HEADER
-public import FictionetLayerIp.Groups.payload_limits
 public import FictionetLayerIp.Groups.CONFIGURED6
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCmpPartialEqCidr6_eq
@@ -179,7 +188,6 @@ public import FictionetLayerIp.Groups.v6_Host_any_ip_ours6
 public import FictionetLayerIp.Groups.Host_holds6_loop
 public import FictionetLayerIp.Groups.Host_sends_from6
 public import FictionetLayerIp.Groups.Host_owed_hop6
-public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.v4_broadcast4_loop
 public import FictionetLayerIp.Groups.v4_LINK_LOCAL_BROADCAST
@@ -289,6 +297,7 @@ public import FictionetLayerIp.Groups.memory_Arenas
 public import FictionetLayerIp.Groups.memory_REASSEMBLED6
 public import FictionetLayerIp.Groups.memory_emtu_r
 public import FictionetLayerIp.Groups.reasm_DATA_MAX
+public import FictionetLayerIp.Groups.memory_reply_bytes
 public import FictionetLayerIp.Groups.memory_Limits
 public import FictionetLayerIp.Groups.memory_reassembles
 public import FictionetLayerIp.Groups.memory_limits_valid
@@ -458,6 +467,7 @@ public import FictionetLayerIp.Groups.memory_Limits_new
 public import FictionetLayerIp.Groups.memory_Layout_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.memory_Layout_Insts_CoreCmpPartialEqLayout_eq
 public import FictionetLayerIp.Groups.memory_Layout_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetLayerIp.Groups.memory_data_answered
 public import FictionetLayerIp.Groups.memory_reassembly_data
 public import FictionetLayerIp.Groups.memory_data_in
 public import FictionetLayerIp.Groups.mld_QUERY_TYPE

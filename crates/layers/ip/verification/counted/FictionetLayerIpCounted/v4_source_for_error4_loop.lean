@@ -38,16 +38,16 @@ def v4.source_for_error4_loop
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (dst : Std.U32) (src : Std.U32)
-  (addresses : Slice Cidr4) (i20 : Std.Usize) :
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (dst : Std.U32) (src : Std.U32) (addresses : Slice Cidr4) (i21 : Std.Usize) :
   C Std.U32
   := counted_do
-  if i20 < i
+  if i21 < i
   then
     _root_.Counted.tick.{0}
-    let c2 ← _root_.Counted.lift (Slice.index_usize addresses i20)
+    let c2 ← _root_.Counted.lift (Slice.index_usize addresses i21)
     let o ←
       Host.next_hop4_for memoryMemoryInst
         {
@@ -87,7 +87,8 @@ def v4.source_for_error4_loop
           has_pmtu4 := b1,
           has_pmtu6 := b2,
           ident4 := i18,
-          link_mtu6 := i19,
+          ident6 := i19,
+          link_mtu6 := i20,
           six := c1,
           acquiring4 := a2,
           pmtu4 := t6,
@@ -98,10 +99,10 @@ def v4.source_for_error4_loop
     if b3
     then _root_.Counted.C.pure c2.address
     else
-      let i21 ← _root_.Counted.lift (i20 + 1#usize)
+      let i22 ← _root_.Counted.lift (i21 + 1#usize)
       v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1
-        b2 i18 i19 c1 a2 t6 p3 p4 dst src addresses i21
+        b2 i18 i19 i20 c1 a2 t6 p3 p4 dst src addresses i22
   else _root_.Counted.C.pure dst
 partial_fixpoint
 
@@ -137,9 +138,9 @@ def v4.source_for_error4
       host.redirect4_dst host.redirect4_tos host.redirect4_set
       host.redirect4_gw host.redirect4_router host.groups4_len host.groups6_len
       host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4
-      host.has_pmtu6 host.ident4 host.link_mtu6 host.six host.acquiring4
-      host.pmtu4 host.address_limits host.route_limits dst src addresses
-      0#usize
+      host.has_pmtu6 host.ident4 host.ident6 host.link_mtu6 host.six
+      host.acquiring4 host.pmtu4 host.address_limits host.route_limits dst src
+      addresses 0#usize
 
 theorem v4.source_for_error4_loop.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -164,21 +165,21 @@ theorem v4.source_for_error4_loop.up
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (dst : Std.U32) (src : Std.U32)
-  (addresses : Slice Cidr4) (i20 : Std.Usize)  :
-    Up (fictionet_layer_ip.v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 dst src addresses i20) (v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 dst src addresses i20) := by
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (dst : Std.U32) (src : Std.U32) (addresses : Slice Cidr4) (i21 : Std.Usize)  :
+    Up (fictionet_layer_ip.v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 dst src addresses i21) (v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 dst src addresses i21) := by
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for.up
   apply (up_iff_okThen _ _).mpr
-  revert i20
-  apply fictionet_layer_ip.v4.source_for_error4_loop.fixpoint_induct (motive := fun countedF => ∀ i20,
-    OkThen (countedF i20) (fun countedR => ∃ countedC, (v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 dst src addresses i20).run = ok (countedR, countedC)))
+  revert i21
+  apply fictionet_layer_ip.v4.source_for_error4_loop.fixpoint_induct (motive := fun countedF => ∀ i21,
+    OkThen (countedF i21) (fun countedR => ∃ countedC, (v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 dst src addresses i21).run = ok (countedR, countedC)))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
-    have ih' := fun i20 => (up_iff_okThen (recF i20) _).mpr (recIh i20)
-    intro i20
+    have ih' := fun i21 => (up_iff_okThen (recF i21) _).mpr (recIh i21)
+    intro i21
     apply (up_iff_okThen _ _).mp
     beta_reduce
     first | rw [v4.source_for_error4_loop] | rw [v4.source_for_error4_loop.eq_def]
@@ -207,21 +208,21 @@ theorem v4.source_for_error4_loop.down
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (dst : Std.U32) (src : Std.U32)
-  (addresses : Slice Cidr4) (i20 : Std.Usize)  :
-    Down (fictionet_layer_ip.v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 dst src addresses i20) (v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 dst src addresses i20) := by
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (dst : Std.U32) (src : Std.U32) (addresses : Slice Cidr4) (i21 : Std.Usize)  :
+    Down (fictionet_layer_ip.v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 dst src addresses i21) (v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 dst src addresses i21) := by
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for.down
   apply (down_iff_okThen _ _).mpr
-  revert i20
-  apply v4.source_for_error4_loop.fixpoint_induct (motive := fun countedG => ∀ i20,
-    OkThen (countedG i20).run (fun countedP => fictionet_layer_ip.v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 dst src addresses i20 = ok countedP.1))
+  revert i21
+  apply v4.source_for_error4_loop.fixpoint_induct (motive := fun countedG => ∀ i21,
+    OkThen (countedG i21).run (fun countedP => fictionet_layer_ip.v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 dst src addresses i21 = ok countedP.1))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
-    have ih' := fun i20 => (down_iff_okThen _ (recG i20)).mpr (recIh i20)
-    intro i20
+    have ih' := fun i21 => (down_iff_okThen _ (recG i21)).mpr (recIh i21)
+    intro i21
     apply (down_iff_okThen _ _).mp
     beta_reduce
     first | rw [fictionet_layer_ip.v4.source_for_error4_loop] | rw [fictionet_layer_ip.v4.source_for_error4_loop.eq_def]
@@ -250,12 +251,12 @@ theorem v4.source_for_error4_loop.erase
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (dst : Std.U32) (src : Std.U32)
-  (addresses : Slice Cidr4) (i20 : Std.Usize)  :
-    Erases (fictionet_layer_ip.v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 dst src addresses i20) (v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 dst src addresses i20) :=
-  Erases.of (v4.source_for_error4_loop.up memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 dst src addresses i20) (v4.source_for_error4_loop.down memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 dst src addresses i20)
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (dst : Std.U32) (src : Std.U32) (addresses : Slice Cidr4) (i21 : Std.Usize)  :
+    Erases (fictionet_layer_ip.v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 dst src addresses i21) (v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 dst src addresses i21) :=
+  Erases.of (v4.source_for_error4_loop.up memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 dst src addresses i21) (v4.source_for_error4_loop.down memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 dst src addresses i21)
 
 theorem v4.source_for_error4.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

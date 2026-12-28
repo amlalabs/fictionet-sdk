@@ -3,8 +3,11 @@ module
 public import FictionetLayerIp.Groups.v6_send
 import all FictionetLayerIp.Groups.v6_send
 public import FictionetLayerIpCounted.Host_next_hop6
+public import FictionetLayerIpCounted.Host_payload_max6
 public import FictionetLayerIpCounted.icmp_Icmp_push
+public import FictionetLayerIpCounted.icmp_Icmp_push_fragmented
 public import FictionetLayerIpCounted.icmp_Icmp_slot
+public import FictionetLayerIpCounted.id6_Identifications_take
 public import FictionetProtoIpCounted.icmp_seal6
 public import FictionetProtoIpCounted.icmp_write
 public import FictionetProtoIpCounted.ipv6_write
@@ -33,136 +36,131 @@ def v6.send
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (ends : (Std.U128 × Std.U128)) (message : fictionet_proto_ip.icmp.Message)
-  (data : Array (Slice Std.U8) 3#usize) (room : Std.Usize) :
+  (data : Array (Slice Std.U8) 3#usize) :
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
   let («to», «from») := ends
+  let i ← _root_.Counted.lift (v6.HEADER + 8#usize)
   let s ← _root_.Counted.lift (Array.index_usize data 0#usize)
-  let i := Slice.len s
-  if i > room
-  then _root_.Counted.C.pure host
-  else
-    let s1 ← _root_.Counted.lift (Array.index_usize data 1#usize)
-    let i1 := Slice.len s1
-    let i2 := Slice.len s
-    let i3 ← _root_.Counted.lift (room - i2)
-    if i1 > i3
-    then _root_.Counted.C.pure host
-    else
-      let s2 ← _root_.Counted.lift (Array.index_usize data 2#usize)
-      let i4 := Slice.len s2
-      let i5 := Slice.len s
-      let i6 ← _root_.Counted.lift (room - i5)
-      let i7 := Slice.len s1
-      let i8 ← _root_.Counted.lift (i6 - i7)
-      if i4 > i8
-      then _root_.Counted.C.pure host
+  let i1 := Slice.len s
+  let i2 ← _root_.Counted.lift (i + i1)
+  let s1 ← _root_.Counted.lift (Array.index_usize data 1#usize)
+  let i3 := Slice.len s1
+  let i4 ← _root_.Counted.lift (i2 + i3)
+  let s2 ← _root_.Counted.lift (Array.index_usize data 2#usize)
+  let i5 := Slice.len s2
+  let length ← _root_.Counted.lift (i4 + i5)
+  let o ← Host.next_hop6 memoryMemoryInst host «to»
+  match o with
+  | none => _root_.Counted.C.pure host
+  | some hop =>
+    let (o1, slot_back) ← icmp.Icmp.slot memoryMemoryInst host.icmp
+    match o1 with
+    | none => let i6 := slot_back none
+              _root_.Counted.C.pure { host with icmp := i6 }
+    | some place =>
+      let i6 := Slice.len place
+      if length > i6
+      then let i7 := slot_back o1
+           _root_.Counted.C.pure { host with icmp := i7 }
       else
-        let i9 ← _root_.Counted.lift (v6.HEADER + 8#usize)
-        let i10 := Slice.len s
-        let i11 ← _root_.Counted.lift (i9 + i10)
+        let (out, index_mut_back) ←
+          _root_.Counted.lift (core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) place
+            { «end» := length })
+        let i7 := Slice.len s
+        let i8 ← _root_.Counted.lift (i + i7)
+        let (s3, index_mut_back1) ←
+          _root_.Counted.lift (core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
+            { start := i, «end» := i8 })
+        let s4 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s3 s
+        let i9 := Slice.len s
+        let «at» ← _root_.Counted.lift (i + i9)
+        let out1 := index_mut_back1 s4
+        let i10 := Slice.len s1
+        let i11 ← _root_.Counted.lift («at» + i10)
+        let (s5, index_mut_back2) ←
+          _root_.Counted.lift (core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out1
+            { start := «at», «end» := i11 })
+        let s6 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s5 s1
         let i12 := Slice.len s1
-        let i13 ← _root_.Counted.lift (i11 + i12)
-        let i14 := Slice.len s2
-        let length ← _root_.Counted.lift (i13 + i14)
-        let o ← Host.next_hop6 memoryMemoryInst host «to»
-        match o with
-        | none => _root_.Counted.C.pure host
-        | some hop =>
-          let (o1, slot_back) ← icmp.Icmp.slot memoryMemoryInst host.icmp
-          match o1 with
-          | none => let i15 := slot_back none
-                    _root_.Counted.C.pure { host with icmp := i15 }
-          | some place =>
-            let i15 := Slice.len place
-            if length > i15
-            then let i16 := slot_back o1
-                 _root_.Counted.C.pure { host with icmp := i16 }
+        let at1 ← _root_.Counted.lift («at» + i12)
+        let out2 := index_mut_back2 s6
+        let (s7, index_mut_back3) ←
+          _root_.Counted.lift (core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out2
+            { start := at1 })
+        let s8 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s7 s2
+        let out3 := index_mut_back3 s8
+        let (s9, index_mut_back4) ←
+          _root_.Counted.lift (core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out3
+            { start := v6.HEADER })
+        let (r, s10) ←
+          fictionet_proto_ip.Counted.icmp.write { checksum := 0#u16, message } s9
+        match r with
+        | core.result.Result.Ok i13 =>
+          match i13.val with
+          | 8 =>
+            let out4 := index_mut_back4 s10
+            let (s11, index_mut_back5) ←
+              _root_.Counted.lift (core.slice.index.Slice.index_mut
+                (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out4
+                { start := v6.HEADER })
+            let (_, s12) ← fictionet_proto_ip.Counted.icmp.seal6 «from» «to» s11
+            let out5 := index_mut_back5 s12
+            let (b, out6) ←
+              fictionet_proto_ip.Counted.ipv6.write out5
+                {
+                  traffic_class := 0#u8,
+                  flow_label := 0#u32,
+                  next_header := v6.ICMP6,
+                  hop_limit := host.config.hop_limit,
+                  source := «from»,
+                  destination := «to»
+                }
+            if b
+            then
+              let place1 := index_mut_back out6
+              let i14 := slot_back (some place1)
+              let i15 ←
+                Host.payload_max6 memoryMemoryInst { host with icmp := i14 }
+                  «to»
+              let path ← _root_.Counted.lift (lift (UScalar.cast .Usize i15))
+              let i16 ← _root_.Counted.lift (length - v6.HEADER)
+              if i16 > path
+              then
+                let i17 ← _root_.Counted.lift (path - 8#usize)
+                let i18 ← _root_.Counted.lift (i17 / 8#usize)
+                let piece ← _root_.Counted.lift (i18 * 8#usize)
+                let (identification, i19) ←
+                  id6.Identifications.take host.ident6 «from» «to»
+                let i20 ←
+                  icmp.Icmp.push_fragmented memoryMemoryInst i14 length hop
+                    piece identification
+                _root_.Counted.C.pure { host with icmp := i20, ident6 := i19 }
+              else
+                let i17 ← icmp.Icmp.push memoryMemoryInst i14 length hop
+                _root_.Counted.C.pure { host with icmp := i17 }
             else
-              let (out, index_mut_back) ←
-                _root_.Counted.lift (core.slice.index.Slice.index_mut
-                  (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) place
-                  { «end» := length })
-              let i16 := Slice.len s
-              let i17 ← _root_.Counted.lift (i9 + i16)
-              let (s3, index_mut_back1) ←
-                _root_.Counted.lift (core.slice.index.Slice.index_mut
-                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
-                  { start := i9, «end» := i17 })
-              let s4 ←
-                _root_.Counted.copy_from_slice core.marker.CopyU8 s3 s
-              let i18 := Slice.len s
-              let «at» ← _root_.Counted.lift (i9 + i18)
-              let out1 := index_mut_back1 s4
-              let i19 := Slice.len s1
-              let i20 ← _root_.Counted.lift («at» + i19)
-              let (s5, index_mut_back2) ←
-                _root_.Counted.lift (core.slice.index.Slice.index_mut
-                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out1
-                  { start := «at», «end» := i20 })
-              let s6 ←
-                _root_.Counted.copy_from_slice core.marker.CopyU8 s5 s1
-              let i21 := Slice.len s1
-              let at1 ← _root_.Counted.lift («at» + i21)
-              let out2 := index_mut_back2 s6
-              let (s7, index_mut_back3) ←
-                _root_.Counted.lift (core.slice.index.Slice.index_mut
-                  (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out2
-                  { start := at1 })
-              let s8 ←
-                _root_.Counted.copy_from_slice core.marker.CopyU8 s7 s2
-              let out3 := index_mut_back3 s8
-              let (s9, index_mut_back4) ←
-                _root_.Counted.lift (core.slice.index.Slice.index_mut
-                  (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out3
-                  { start := v6.HEADER })
-              let (r, s10) ←
-                fictionet_proto_ip.Counted.icmp.write { checksum := 0#u16, message } s9
-              match r with
-              | core.result.Result.Ok i22 =>
-                match i22.val with
-                | 8 =>
-                  let out4 := index_mut_back4 s10
-                  let (s11, index_mut_back5) ←
-                    _root_.Counted.lift (core.slice.index.Slice.index_mut
-                      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)
-                      out4 { start := v6.HEADER })
-                  let (_, s12) ←
-                    fictionet_proto_ip.Counted.icmp.seal6 «from» «to» s11
-                  let out5 := index_mut_back5 s12
-                  let (b, out6) ←
-                    fictionet_proto_ip.Counted.ipv6.write out5
-                      {
-                        traffic_class := 0#u8,
-                        flow_label := 0#u32,
-                        next_header := v6.ICMP6,
-                        hop_limit := host.config.hop_limit,
-                        source := «from»,
-                        destination := «to»
-                      }
-                  if b
-                  then
-                    let place1 := index_mut_back out6
-                    let i23 := slot_back (some place1)
-                    let i24 ← icmp.Icmp.push memoryMemoryInst i23 length hop
-                    _root_.Counted.C.pure { host with icmp := i24 }
-                  else
-                    let place1 := index_mut_back out6
-                    let i23 := slot_back (some place1)
-                    _root_.Counted.C.pure { host with icmp := i23 }
-                | _ =>
-                  let out4 := index_mut_back4 s10
-                  let place1 := index_mut_back out4
-                  let i23 := slot_back (some place1)
-                  _root_.Counted.C.pure { host with icmp := i23 }
-              | core.result.Result.Err _ =>
-                let out4 := index_mut_back4 s10
-                let place1 := index_mut_back out4
-                let i22 := slot_back (some place1)
-                _root_.Counted.C.pure { host with icmp := i22 }
+              let place1 := index_mut_back out6
+              let i14 := slot_back (some place1)
+              _root_.Counted.C.pure { host with icmp := i14 }
+          | _ =>
+            let out4 := index_mut_back4 s10
+            let place1 := index_mut_back out4
+            let i14 := slot_back (some place1)
+            _root_.Counted.C.pure { host with icmp := i14 }
+        | core.result.Result.Err _ =>
+          let out4 := index_mut_back4 s10
+          let place1 := index_mut_back out4
+          let i13 := slot_back (some place1)
+          _root_.Counted.C.pure { host with icmp := i13 }
 
 theorem v6.send.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -177,13 +175,16 @@ theorem v6.send.up
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (ends : (Std.U128 × Std.U128)) (message : fictionet_proto_ip.icmp.Message)
-  (data : Array (Slice Std.U8) 3#usize) (room : Std.Usize)  :
-    Up (fictionet_layer_ip.v6.send memoryMemoryInst host ends message data room) (v6.send memoryMemoryInst host ends message data room) := by
+  (data : Array (Slice Std.U8) 3#usize)  :
+    Up (fictionet_layer_ip.v6.send memoryMemoryInst host ends message data) (v6.send memoryMemoryInst host ends message data) := by
   have := @fictionet_layer_ip.Counted.Host.next_hop6.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.slot.up
   have := @fictionet_proto_ip.Counted.icmp.write.up
   have := @fictionet_proto_ip.Counted.icmp.seal6.up
   have := @fictionet_proto_ip.Counted.ipv6.write.up
+  have := @fictionet_layer_ip.Counted.Host.payload_max6.up
+  have := @fictionet_layer_ip.Counted.id6.Identifications.take.up
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.push_fragmented.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.push.up
   unfold fictionet_layer_ip.v6.send v6.send
   count_walk
@@ -201,13 +202,16 @@ theorem v6.send.down
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (ends : (Std.U128 × Std.U128)) (message : fictionet_proto_ip.icmp.Message)
-  (data : Array (Slice Std.U8) 3#usize) (room : Std.Usize)  :
-    Down (fictionet_layer_ip.v6.send memoryMemoryInst host ends message data room) (v6.send memoryMemoryInst host ends message data room) := by
+  (data : Array (Slice Std.U8) 3#usize)  :
+    Down (fictionet_layer_ip.v6.send memoryMemoryInst host ends message data) (v6.send memoryMemoryInst host ends message data) := by
   have := @fictionet_layer_ip.Counted.Host.next_hop6.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.slot.down
   have := @fictionet_proto_ip.Counted.icmp.write.down
   have := @fictionet_proto_ip.Counted.icmp.seal6.down
   have := @fictionet_proto_ip.Counted.ipv6.write.down
+  have := @fictionet_layer_ip.Counted.Host.payload_max6.down
+  have := @fictionet_layer_ip.Counted.id6.Identifications.take.down
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.push_fragmented.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.push.down
   unfold fictionet_layer_ip.v6.send v6.send
   count_walk
@@ -225,8 +229,8 @@ theorem v6.send.erase
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (ends : (Std.U128 × Std.U128)) (message : fictionet_proto_ip.icmp.Message)
-  (data : Array (Slice Std.U8) 3#usize) (room : Std.Usize)  :
-    Erases (fictionet_layer_ip.v6.send memoryMemoryInst host ends message data room) (v6.send memoryMemoryInst host ends message data room) :=
-  Erases.of (v6.send.up memoryMemoryInst host ends message data room) (v6.send.down memoryMemoryInst host ends message data room)
+  (data : Array (Slice Std.U8) 3#usize)  :
+    Erases (fictionet_layer_ip.v6.send memoryMemoryInst host ends message data) (v6.send memoryMemoryInst host ends message data) :=
+  Erases.of (v6.send.up memoryMemoryInst host ends message data) (v6.send.down memoryMemoryInst host ends message data)
 
 end fictionet_layer_ip.Counted

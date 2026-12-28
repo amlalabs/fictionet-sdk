@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
-public import FictionetLayerIp.Groups.icmp_Icmp_next
+public import FictionetLayerIp.Groups.icmp_Icmp_push_fragmented
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,16 +42,6 @@ def icmp.Icmp.push
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
-  let «at» ← icmp.Icmp.next memoryMemoryInst self
-  if «at» = self.count
-  then ok self
-  else
-    let (s, as_mut_back) ←
-      memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut
-        self.queue
-    let s1 ← Slice.update s «at» ({ len, hop } : icmp.Message)
-    let i ← self.len + 1#usize
-    let t := as_mut_back s1
-    ok { self with queue := t, len := i }
+  icmp.Icmp.push_fragmented memoryMemoryInst self len hop 0#usize 0#u32
 
 end fictionet_layer_ip

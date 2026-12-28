@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.sizes_sat_mul_usize
+public import FictionetLayerIp.Groups.memory_reassembly_data
+public import FictionetLayerIp.Groups.memory_reply_bytes
 public import FictionetLayerIp.Groups.reasm_SLOTS
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,6 +26,8 @@ namespace fictionet_stack
     Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def message_arena (mtu : Std.Usize) : Result Std.Usize := do
-  fictionet_core.sizes.sat_mul_usize fictionet_layer_ip.icmp.QUEUE mtu
+  let i ← fictionet_layer_ip.memory.reassembly_data mtu
+  let i1 ← fictionet_layer_ip.memory.reply_bytes i
+  fictionet_core.sizes.sat_mul_usize fictionet_layer_ip.icmp.QUEUE i1
 
 end fictionet_stack

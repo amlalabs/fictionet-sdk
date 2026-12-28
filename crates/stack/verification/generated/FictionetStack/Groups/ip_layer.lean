@@ -14,17 +14,16 @@ public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.icmp_NO_MESSAGE
 public import FictionetLayerIp.Groups.memory_Limits_new
-public import FictionetLayerIp.Groups.memory_data_in
 public import FictionetLayerIp.Groups.reasm_FREE
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.reasm_SLOTS
 public import FictionetLayerIp.Groups.routes_NO_ROUTE4
 public import FictionetLayerIp.Groups.routes_NO_ROUTE6
 public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+public import FictionetStack.Groups.arena_data
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,9 +55,8 @@ def ip_layer
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)))
   := do
-  let i ← MB / fictionet_layer_ip.icmp.QUEUE
-  let i1 ← fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS
-  let limits ← fictionet_layer_ip.memory.Limits.new i i1
+  let i ← arena_data R MB
+  let limits ← fictionet_layer_ip.memory.Limits.new i
   let a := Array.repeat 4#usize fictionet_layer_ip.NO_CIDR4
   let a1 := Array.repeat 4#usize fictionet_layer_ip.NO_CIDR6
   let a2 := Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4

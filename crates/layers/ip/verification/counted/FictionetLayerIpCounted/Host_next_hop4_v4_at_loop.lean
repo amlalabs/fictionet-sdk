@@ -39,10 +39,11 @@ def Host.next_hop4_v4_at_loop
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (destination : Std.U32) (now : Std.U64)
-  (addresses : Slice Cidr4) («at» : Std.Usize) :
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (destination : Std.U32) (now : Std.U64) (addresses : Slice Cidr4)
+  («at» : Std.Usize) :
   C (Option Std.U32)
   := counted_do
   if «at» < i
@@ -50,15 +51,15 @@ def Host.next_hop4_v4_at_loop
     _root_.Counted.tick.{0}
     let cidr ← _root_.Counted.lift (Slice.index_usize addresses «at»)
     let mask ← mask4 cidr.prefix
-    let i20 ← _root_.Counted.lift (lift (cidr.address &&& mask))
-    let i21 ← _root_.Counted.lift (lift (destination &&& mask))
-    if i20 = i21
+    let i21 ← _root_.Counted.lift (lift (cidr.address &&& mask))
+    let i22 ← _root_.Counted.lift (lift (destination &&& mask))
+    if i21 = i22
     then _root_.Counted.C.pure (some destination)
     else
       let at1 ← _root_.Counted.lift («at» + 1#usize)
       Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1
-        b2 i18 i19 c1 a2 t6 p3 p4 destination now addresses at1
+        b2 i18 i19 i20 c1 a2 t6 p3 p4 destination now addresses at1
   else
     Host.route4_at memoryMemoryInst
       {
@@ -98,7 +99,8 @@ def Host.next_hop4_v4_at_loop
         has_pmtu4 := b1,
         has_pmtu6 := b2,
         ident4 := i18,
-        link_mtu6 := i19,
+        ident6 := i19,
+        link_mtu6 := i20,
         six := c1,
         acquiring4 := a2,
         pmtu4 := t6,
@@ -140,9 +142,9 @@ def Host.next_hop4_v4_at
       self.redirect4_dst self.redirect4_tos self.redirect4_set
       self.redirect4_gw self.redirect4_router self.groups4_len self.groups6_len
       self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.ident4 self.link_mtu6 self.six self.acquiring4
-      self.pmtu4 self.address_limits self.route_limits destination now
-      addresses 0#usize
+      self.has_pmtu6 self.ident4 self.ident6 self.link_mtu6 self.six
+      self.acquiring4 self.pmtu4 self.address_limits self.route_limits
+      destination now addresses 0#usize
 
 theorem Host.next_hop4_v4_at_loop.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -167,17 +169,18 @@ theorem Host.next_hop4_v4_at_loop.up
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (destination : Std.U32) (now : Std.U64)
-  (addresses : Slice Cidr4) («at» : Std.Usize)  :
-    Up (fictionet_layer_ip.Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 destination now addresses «at») (Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 destination now addresses «at») := by
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (destination : Std.U32) (now : Std.U64) (addresses : Slice Cidr4)
+  («at» : Std.Usize)  :
+    Up (fictionet_layer_ip.Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 destination now addresses «at») (Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 destination now addresses «at») := by
   have := @fictionet_layer_ip.Counted.mask4.up
   have := @fictionet_layer_ip.Counted.Host.route4_at.up
   apply (up_iff_okThen _ _).mpr
   revert «at»
   apply fictionet_layer_ip.Host.next_hop4_v4_at_loop.fixpoint_induct (motive := fun countedF => ∀ «at»,
-    OkThen (countedF «at») (fun countedR => ∃ countedC, (Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 destination now addresses «at»).run = ok (countedR, countedC)))
+    OkThen (countedF «at») (fun countedR => ∃ countedC, (Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 destination now addresses «at»).run = ok (countedR, countedC)))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -211,17 +214,18 @@ theorem Host.next_hop4_v4_at_loop.down
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (destination : Std.U32) (now : Std.U64)
-  (addresses : Slice Cidr4) («at» : Std.Usize)  :
-    Down (fictionet_layer_ip.Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 destination now addresses «at») (Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 destination now addresses «at») := by
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (destination : Std.U32) (now : Std.U64) (addresses : Slice Cidr4)
+  («at» : Std.Usize)  :
+    Down (fictionet_layer_ip.Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 destination now addresses «at») (Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 destination now addresses «at») := by
   have := @fictionet_layer_ip.Counted.mask4.down
   have := @fictionet_layer_ip.Counted.Host.route4_at.down
   apply (down_iff_okThen _ _).mpr
   revert «at»
   apply Host.next_hop4_v4_at_loop.fixpoint_induct (motive := fun countedG => ∀ «at»,
-    OkThen (countedG «at»).run (fun countedP => fictionet_layer_ip.Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 destination now addresses «at» = ok countedP.1))
+    OkThen (countedG «at»).run (fun countedP => fictionet_layer_ip.Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 destination now addresses «at» = ok countedP.1))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -255,12 +259,13 @@ theorem Host.next_hop4_v4_at_loop.erase
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (destination : Std.U32) (now : Std.U64)
-  (addresses : Slice Cidr4) («at» : Std.Usize)  :
-    Erases (fictionet_layer_ip.Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 destination now addresses «at») (Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 destination now addresses «at») :=
-  Erases.of (Host.next_hop4_v4_at_loop.up memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 destination now addresses «at») (Host.next_hop4_v4_at_loop.down memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 destination now addresses «at»)
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (destination : Std.U32) (now : Std.U64) (addresses : Slice Cidr4)
+  («at» : Std.Usize)  :
+    Erases (fictionet_layer_ip.Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 destination now addresses «at») (Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 destination now addresses «at») :=
+  Erases.of (Host.next_hop4_v4_at_loop.up memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 destination now addresses «at») (Host.next_hop4_v4_at_loop.down memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 destination now addresses «at»)
 
 theorem Host.next_hop4_v4_at.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

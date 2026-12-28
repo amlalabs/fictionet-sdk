@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.ipv6_fixed
+public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Limit_take
-public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v6_Host_own6_loop
@@ -95,7 +95,7 @@ def v6.report
                   let third ← v6.cut s2 i6
                   v6.send memoryMemoryInst { host with limit := l }
                     (fixed.source, fixed.destination) report.error
-                    (Array.make 3#usize [ first, second, third ]) room
+                    (Array.make 3#usize [ first, second, third ])
                 else ok { host with limit := l }
           else
             if host.v6_len > 0#usize
@@ -130,7 +130,7 @@ def v6.report
                     let third ← v6.cut s3 i6
                     v6.send memoryMemoryInst { host with limit := l }
                       (fixed.source, c.address) report.error
-                      (Array.make 3#usize [ first, second, third ]) room
+                      (Array.make 3#usize [ first, second, third ])
                   else ok { host with limit := l }
             else ok host
       | fictionet_interface_packets.LinkCast.Multicast =>
@@ -166,7 +166,7 @@ def v6.report
                   let third ← v6.cut s2 i6
                   v6.send memoryMemoryInst { host with limit := l }
                     (fixed.source, fixed.destination) report.error
-                    (Array.make 3#usize [ first, second, third ]) room
+                    (Array.make 3#usize [ first, second, third ])
                 else ok { host with limit := l }
           else
             if host.v6_len > 0#usize
@@ -201,7 +201,7 @@ def v6.report
                     let third ← v6.cut s3 i6
                     v6.send memoryMemoryInst { host with limit := l }
                       (fixed.source, c.address) report.error
-                      (Array.make 3#usize [ first, second, third ]) room
+                      (Array.make 3#usize [ first, second, third ])
                   else ok { host with limit := l }
             else ok host
       | fictionet_interface_packets.LinkCast.Broadcast =>
@@ -237,7 +237,7 @@ def v6.report
                   let third ← v6.cut s2 i6
                   v6.send memoryMemoryInst { host with limit := l }
                     (fixed.source, fixed.destination) report.error
-                    (Array.make 3#usize [ first, second, third ]) room
+                    (Array.make 3#usize [ first, second, third ])
                 else ok { host with limit := l }
           else
             if host.v6_len > 0#usize
@@ -272,7 +272,7 @@ def v6.report
                     let third ← v6.cut s3 i6
                     v6.send memoryMemoryInst { host with limit := l }
                       (fixed.source, c.address) report.error
-                      (Array.make 3#usize [ first, second, third ]) room
+                      (Array.make 3#usize [ first, second, third ])
                   else ok { host with limit := l }
             else ok host
 

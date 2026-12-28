@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.icmp_Icmp_push
 import all FictionetLayerIp.Groups.icmp_Icmp_push
-public import FictionetLayerIpCounted.icmp_Icmp_next
+public import FictionetLayerIpCounted.icmp_Icmp_push_fragmented
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,17 +33,7 @@ def icmp.Icmp.push
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
-  let «at» ← icmp.Icmp.next memoryMemoryInst self
-  if «at» = self.count
-  then _root_.Counted.C.pure self
-  else
-    let (s, as_mut_back) ←
-      _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut
-        self.queue)
-    let s1 ← _root_.Counted.lift (Slice.update s «at» ({ len, hop } : icmp.Message))
-    let i ← _root_.Counted.lift (self.len + 1#usize)
-    let t := as_mut_back s1
-    _root_.Counted.C.pure { self with queue := t, len := i }
+  icmp.Icmp.push_fragmented memoryMemoryInst self len hop 0#usize 0#u32
 
 theorem icmp.Icmp.push.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -59,7 +49,7 @@ theorem icmp.Icmp.push.up
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (len : Std.Usize)
   (hop : fictionet_core.addresses.Address)  :
     Up (fictionet_layer_ip.icmp.Icmp.push memoryMemoryInst self len hop) (icmp.Icmp.push memoryMemoryInst self len hop) := by
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.next.up
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.push_fragmented.up
   unfold fictionet_layer_ip.icmp.Icmp.push icmp.Icmp.push
   count_walk
 
@@ -77,7 +67,7 @@ theorem icmp.Icmp.push.down
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (len : Std.Usize)
   (hop : fictionet_core.addresses.Address)  :
     Down (fictionet_layer_ip.icmp.Icmp.push memoryMemoryInst self len hop) (icmp.Icmp.push memoryMemoryInst self len hop) := by
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.next.down
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.push_fragmented.down
   unfold fictionet_layer_ip.icmp.Icmp.push icmp.Icmp.push
   count_walk
 

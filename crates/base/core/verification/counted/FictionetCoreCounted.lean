@@ -6,6 +6,7 @@ public import FictionetCoreCounted.endpoints_Address_is_group
 public import FictionetCoreCounted.endpoints_endpoint_4tuple_hash
 public import FictionetCoreCounted.endpoints_ipv4_id_bucket
 public import FictionetCoreCounted.endpoints_ipv4_id_start
+public import FictionetCoreCounted.endpoints_ipv6_id_offset
 public import FictionetCoreCounted.endpoints_isn_hash
 public import FictionetCoreCounted.endpoints_put_address_loop0_body
 public import FictionetCoreCounted.endpoints_put_port

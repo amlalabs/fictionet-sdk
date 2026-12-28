@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkParameters
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.payload_limits
+public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_mtu6
 public section

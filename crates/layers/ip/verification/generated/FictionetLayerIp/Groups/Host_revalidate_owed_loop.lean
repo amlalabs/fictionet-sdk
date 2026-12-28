@@ -8,6 +8,7 @@ public import FictionetLayerIp.Groups.icmp_Icmp_place
 public import FictionetLayerIp.Groups.icmp_Icmp_move_message_loop
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.id4_Identifications
+public import FictionetLayerIp.Groups.id6_Identifications
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Acquiring
@@ -56,10 +57,11 @@ def Host.revalidate_owed_loop
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (family : reasm.Version) (now : Std.U64)
-  (kept : Std.Usize) (index : Std.Usize) :
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (family : reasm.Version) (now : Std.U64) (kept : Std.Usize)
+  (index : Std.Usize) :
   Result (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
     Std.Usize × Std.Usize)
   := do
@@ -109,7 +111,8 @@ def Host.revalidate_owed_loop
           has_pmtu4 := b1,
           has_pmtu6 := b2,
           ident4 := i18,
-          link_mtu6 := i19,
+          ident6 := i19,
+          link_mtu6 := i20,
           six := c1,
           acquiring4 := a2,
           pmtu4 := t6,
@@ -121,25 +124,25 @@ def Host.revalidate_owed_loop
       let index1 ← index + 1#usize
       Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1
-        b2 i18 i19 c1 a2 t6 p3 p4 family now kept index1
+        b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index1
     | some hop1 =>
       let «to» ← icmp.Icmp.place memoryMemoryInst i2 kept
-      let i20 ←
+      let i21 ←
         if kept != index
         then icmp.Icmp.move_message memoryMemoryInst i2 «from» «to»
         else ok i2
       let (s1, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut
-          i20.queue
+          i21.queue
       let (m, index_mut_back) ← Slice.index_mut_usize s1 «to»
       let kept1 ← kept + 1#usize
       let index1 ← index + 1#usize
       let s2 := index_mut_back { m with hop := hop1 }
       let t7 := as_mut_back s2
       Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1
-        { i20 with queue := t7 } p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13
-        b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 family now
-        kept1 index1
+        { i21 with queue := t7 } p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13
+        b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family
+        now kept1 index1
   else ok (i2.queue, i2.bytes, i2.count, i2.size, i2.start, kept)
 partial_fixpoint
 
@@ -173,9 +176,9 @@ def Host.revalidate_owed
       self.redirect4_dst self.redirect4_tos self.redirect4_set
       self.redirect4_gw self.redirect4_router self.groups4_len self.groups6_len
       self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.ident4 self.link_mtu6 self.six self.acquiring4
-      self.pmtu4 self.address_limits self.route_limits family now1 0#usize
-      0#usize
+      self.has_pmtu6 self.ident4 self.ident6 self.link_mtu6 self.six
+      self.acquiring4 self.pmtu4 self.address_limits self.route_limits family
+      now1 0#usize 0#usize
   ok
     {
       self

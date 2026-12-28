@@ -5,9 +5,9 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.icmp_Message
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_report
 public section

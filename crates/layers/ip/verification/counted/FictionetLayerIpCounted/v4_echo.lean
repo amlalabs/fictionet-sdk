@@ -51,24 +51,8 @@ def v4.echo
       let b1 ← Host.sends_from4 memoryMemoryInst host h.destination
       if b1
       then
-        let slot ←
-          _root_.Counted.lift (lift (core.num.Usize.saturating_sub host.icmp.size v4.HEADER))
-        let (i2, _) := host.payload_max
-        let max ← _root_.Counted.lift (lift (UScalar.cast .Usize i2))
-        let most ← if max < slot
-                     then _root_.Counted.C.pure max
-                     else _root_.Counted.C.pure slot
-        let room ← _root_.Counted.lift (lift (core.num.Usize.saturating_sub most 8#usize))
-        let i3 := Slice.len data
-        let data1 ←
-          if i3 > room
-          then
-            core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) data
-              { «end» := room }
-          else _root_.Counted.C.pure data
         v4.send memoryMemoryInst host (h.destination, h.source)
-          (fictionet_proto_ip.icmp.Message.V4EchoReply request) data1
+          (fictionet_proto_ip.icmp.Message.V4EchoReply request) data
       else _root_.Counted.C.pure host
 
 theorem v4.echo.up

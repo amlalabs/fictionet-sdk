@@ -47,6 +47,7 @@ public import FictionetProtoIpCounted.ipv4_put32
 public import FictionetProtoIpCounted.ipv4_put64
 public import FictionetProtoIpCounted.ipv4_rejoin
 public import FictionetProtoIpCounted.ipv4_write
+public import FictionetProtoIpCounted.ipv4_write_fragment
 public import FictionetProtoIpCounted.ipv6_ah
 public import FictionetProtoIpCounted.ipv6_ah_misaligned
 public import FictionetProtoIpCounted.ipv6_at_least
@@ -65,6 +66,7 @@ public import FictionetProtoIpCounted.ipv6_find_jumbo_loop
 public import FictionetProtoIpCounted.ipv6_fixed
 public import FictionetProtoIpCounted.ipv6_fragment
 public import FictionetProtoIpCounted.ipv6_fragment_at
+public import FictionetProtoIpCounted.ipv6_fragment_octets
 public import FictionetProtoIpCounted.ipv6_fragment_offset
 public import FictionetProtoIpCounted.ipv6_jumbo_field
 public import FictionetProtoIpCounted.ipv6_jumbo_option

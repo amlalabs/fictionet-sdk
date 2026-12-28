@@ -25,10 +25,20 @@ namespace fictionet_layer_ip
     Visibility: public -/
 def icmp.Message.Insts.CoreCmpPartialEqMessage.eq
   (self : icmp.Message) (other : icmp.Message) : Result Bool := do
-  if self.len = other.len
+  if self.identification = other.identification
   then
-    fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress.eq 
-      self.hop other.hop
+    if self.len = other.len
+    then
+      let b ←
+        fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress.eq
+          self.hop other.hop
+      if b
+      then
+        if self.piece = other.piece
+        then ok (self.gone = other.gone)
+        else ok false
+      else ok false
+    else ok false
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::cmp::PartialEq<fictionet_layer_ip::icmp::Message> for fictionet_layer_ip::icmp::Message}]

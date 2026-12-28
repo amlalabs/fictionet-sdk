@@ -41,9 +41,10 @@ def v4.Host.addressed4_loop
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (source : Std.U32) (destination : Std.U32)
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (source : Std.U32) (destination : Std.U32)
   (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
   (addresses : Slice Cidr4) («at» : Std.Usize) :
   C v4.Cast4
@@ -59,7 +60,8 @@ def v4.Host.addressed4_loop
       let at1 ← _root_.Counted.lift («at» + 1#usize)
       v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1
-        b2 i18 i19 c1 a2 t6 p3 p4 source destination link cast1 addresses at1
+        b2 i18 i19 i20 c1 a2 t6 p3 p4 source destination link cast1 addresses
+        at1
     else _root_.Counted.C.pure v4.Cast4.Not
   else
     let b3 ←
@@ -89,8 +91,8 @@ def v4.Host.addressed4_loop
         | v4.Cast4.Acquiring => _root_.Counted.C.pure false
       if b4
       then
-        let i20 ← _root_.Counted.lift (destination >>> 28#i32)
-        if i20 = 14#u32
+        let i21 ← _root_.Counted.lift (destination >>> 28#i32)
+        if i21 = 14#u32
         then
           let b5 ←
             Host.has_group4 memoryMemoryInst
@@ -131,7 +133,8 @@ def v4.Host.addressed4_loop
                 has_pmtu4 := b1,
                 has_pmtu6 := b2,
                 ident4 := i18,
-                link_mtu6 := i19,
+                ident6 := i19,
+                link_mtu6 := i20,
                 six := c1,
                 acquiring4 := a2,
                 pmtu4 := t6,
@@ -199,7 +202,8 @@ def v4.Host.addressed4_loop
                         has_pmtu4 := b1,
                         has_pmtu6 := b2,
                         ident4 := i18,
-                        link_mtu6 := i19,
+                        ident6 := i19,
+                        link_mtu6 := i20,
                         six := c1,
                         acquiring4 := a2,
                         pmtu4 := t6,
@@ -270,7 +274,8 @@ def v4.Host.addressed4_loop
                       has_pmtu4 := b1,
                       has_pmtu6 := b2,
                       ident4 := i18,
-                      link_mtu6 := i19,
+                      ident6 := i19,
+                      link_mtu6 := i20,
                       six := c1,
                       acquiring4 := a2,
                       pmtu4 := t6,
@@ -341,7 +346,8 @@ def v4.Host.addressed4_loop
                     has_pmtu4 := b1,
                     has_pmtu6 := b2,
                     ident4 := i18,
-                    link_mtu6 := i19,
+                    ident6 := i19,
+                    link_mtu6 := i20,
                     six := c1,
                     acquiring4 := a2,
                     pmtu4 := t6,
@@ -396,9 +402,9 @@ def v4.Host.addressed4
       self.redirect4_dst self.redirect4_tos self.redirect4_set
       self.redirect4_gw self.redirect4_router self.groups4_len self.groups6_len
       self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.ident4 self.link_mtu6 self.six self.acquiring4
-      self.pmtu4 self.address_limits self.route_limits source destination link
-      cast addresses 0#usize
+      self.has_pmtu6 self.ident4 self.ident6 self.link_mtu6 self.six
+      self.acquiring4 self.pmtu4 self.address_limits self.route_limits source
+      destination link cast addresses 0#usize
 
 theorem v4.Host.addressed4_loop.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -423,12 +429,13 @@ theorem v4.Host.addressed4_loop.up
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (source : Std.U32) (destination : Std.U32)
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (source : Std.U32) (destination : Std.U32)
   (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
   (addresses : Slice Cidr4) («at» : Std.Usize)  :
-    Up (fictionet_layer_ip.v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 source destination link cast addresses «at») (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 source destination link cast addresses «at») := by
+    Up (fictionet_layer_ip.v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 source destination link cast addresses «at») (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 source destination link cast addresses «at») := by
   have := @fictionet_layer_ip.Counted.v4.source_allowed_by_prefix4.up
   have := @fictionet_layer_ip.Counted.v4.classify4.up
   have := @fictionet_layer_ip.Counted.Host.has_group4.up
@@ -436,7 +443,7 @@ theorem v4.Host.addressed4_loop.up
   apply (up_iff_okThen _ _).mpr
   revert cast «at»
   apply fictionet_layer_ip.v4.Host.addressed4_loop.fixpoint_induct (motive := fun countedF => ∀ cast «at»,
-    OkThen (countedF cast «at») (fun countedR => ∃ countedC, (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 source destination link cast addresses «at»).run = ok (countedR, countedC)))
+    OkThen (countedF cast «at») (fun countedR => ∃ countedC, (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 source destination link cast addresses «at»).run = ok (countedR, countedC)))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -470,12 +477,13 @@ theorem v4.Host.addressed4_loop.down
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (source : Std.U32) (destination : Std.U32)
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (source : Std.U32) (destination : Std.U32)
   (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
   (addresses : Slice Cidr4) («at» : Std.Usize)  :
-    Down (fictionet_layer_ip.v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 source destination link cast addresses «at») (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 source destination link cast addresses «at») := by
+    Down (fictionet_layer_ip.v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 source destination link cast addresses «at») (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 source destination link cast addresses «at») := by
   have := @fictionet_layer_ip.Counted.v4.source_allowed_by_prefix4.down
   have := @fictionet_layer_ip.Counted.v4.classify4.down
   have := @fictionet_layer_ip.Counted.Host.has_group4.down
@@ -483,7 +491,7 @@ theorem v4.Host.addressed4_loop.down
   apply (down_iff_okThen _ _).mpr
   revert cast «at»
   apply v4.Host.addressed4_loop.fixpoint_induct (motive := fun countedG => ∀ cast «at»,
-    OkThen (countedG cast «at»).run (fun countedP => fictionet_layer_ip.v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 source destination link cast addresses «at» = ok countedP.1))
+    OkThen (countedG cast «at»).run (fun countedP => fictionet_layer_ip.v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 source destination link cast addresses «at» = ok countedP.1))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -517,13 +525,14 @@ theorem v4.Host.addressed4_loop.erase
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (source : Std.U32) (destination : Std.U32)
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (source : Std.U32) (destination : Std.U32)
   (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
   (addresses : Slice Cidr4) («at» : Std.Usize)  :
-    Erases (fictionet_layer_ip.v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 source destination link cast addresses «at») (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 source destination link cast addresses «at») :=
-  Erases.of (v4.Host.addressed4_loop.up memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 source destination link cast addresses «at») (v4.Host.addressed4_loop.down memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 source destination link cast addresses «at»)
+    Erases (fictionet_layer_ip.v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 source destination link cast addresses «at») (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 source destination link cast addresses «at») :=
+  Erases.of (v4.Host.addressed4_loop.up memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 source destination link cast addresses «at») (v4.Host.addressed4_loop.down memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 source destination link cast addresses «at»)
 
 theorem v4.Host.addressed4.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

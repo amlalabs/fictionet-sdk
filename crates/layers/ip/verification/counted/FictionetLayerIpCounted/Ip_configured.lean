@@ -4,7 +4,7 @@ public import FictionetLayerIp.Groups.Ip_configured
 import all FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIpCounted.Host_mtu6
 public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
-public import FictionetLayerIpCounted.payload_limits
+public import FictionetLayerIpCounted.LENGTH_MAX
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

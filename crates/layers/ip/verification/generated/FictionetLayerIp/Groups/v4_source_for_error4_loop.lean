@@ -6,6 +6,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.id4_Identifications
+public import FictionetLayerIp.Groups.id6_Identifications
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Acquiring
@@ -53,15 +54,15 @@ def v4.source_for_error4_loop
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (dst : Std.U32) (src : Std.U32)
-  (addresses : Slice Cidr4) (i20 : Std.Usize) :
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (dst : Std.U32) (src : Std.U32) (addresses : Slice Cidr4) (i21 : Std.Usize) :
   Result Std.U32
   := do
-  if i20 < i
+  if i21 < i
   then
-    let c2 ← Slice.index_usize addresses i20
+    let c2 ← Slice.index_usize addresses i21
     let o ←
       Host.next_hop4_for memoryMemoryInst
         {
@@ -101,7 +102,8 @@ def v4.source_for_error4_loop
           has_pmtu4 := b1,
           has_pmtu6 := b2,
           ident4 := i18,
-          link_mtu6 := i19,
+          ident6 := i19,
+          link_mtu6 := i20,
           six := c1,
           acquiring4 := a2,
           pmtu4 := t6,
@@ -112,10 +114,10 @@ def v4.source_for_error4_loop
     if b3
     then ok c2.address
     else
-      let i21 ← i20 + 1#usize
+      let i22 ← i21 + 1#usize
       v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1
-        b2 i18 i19 c1 a2 t6 p3 p4 dst src addresses i21
+        b2 i18 i19 i20 c1 a2 t6 p3 p4 dst src addresses i22
   else ok dst
 partial_fixpoint
 
@@ -152,8 +154,8 @@ def v4.source_for_error4
       host.redirect4_dst host.redirect4_tos host.redirect4_set
       host.redirect4_gw host.redirect4_router host.groups4_len host.groups6_len
       host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4
-      host.has_pmtu6 host.ident4 host.link_mtu6 host.six host.acquiring4
-      host.pmtu4 host.address_limits host.route_limits dst src addresses
-      0#usize
+      host.has_pmtu6 host.ident4 host.ident6 host.link_mtu6 host.six
+      host.acquiring4 host.pmtu4 host.address_limits host.route_limits dst src
+      addresses 0#usize
 
 end fictionet_layer_ip

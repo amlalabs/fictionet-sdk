@@ -8,8 +8,8 @@ public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_taken
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_Host_addressed4_loop

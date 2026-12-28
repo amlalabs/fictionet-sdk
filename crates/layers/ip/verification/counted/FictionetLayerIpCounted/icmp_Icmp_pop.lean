@@ -2,6 +2,8 @@
 module
 public import FictionetLayerIp.Groups.icmp_Icmp_pop
 import all FictionetLayerIp.Groups.icmp_Icmp_pop
+public import FictionetLayerIpCounted.icmp_Icmp_drop_message
+public import FictionetLayerIpCounted.icmp_Message_next_fragment
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,12 +36,25 @@ def icmp.Icmp.pop
   if self.len = 0#usize
   then _root_.Counted.C.pure self
   else
-    let i ← _root_.Counted.lift (self.start + 1#usize)
-    let i1 ← if i < self.count
-               then _root_.Counted.C.pure i
-               else _root_.Counted.C.pure 0#usize
-    let i2 ← _root_.Counted.lift (self.len - 1#usize)
-    _root_.Counted.C.pure { self with start := i1, len := i2 }
+    let s ←
+      _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
+        self.queue)
+    let m ← _root_.Counted.lift (Slice.index_usize s self.start)
+    if m.piece != 0#usize
+    then
+      let (header, _, data) ← icmp.Message.next_fragment m
+      let gone ← _root_.Counted.lift (m.gone + data)
+      let i ← _root_.Counted.lift (header + gone)
+      if i < m.len
+      then
+        let (s1, as_mut_back) ←
+          _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut
+            self.queue)
+        let s2 ← _root_.Counted.lift (Slice.update s1 self.start { m with gone })
+        let t := as_mut_back s2
+        _root_.Counted.C.pure { self with queue := t }
+      else icmp.Icmp.drop_message memoryMemoryInst self
+    else icmp.Icmp.drop_message memoryMemoryInst self
 
 theorem icmp.Icmp.pop.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -54,6 +69,8 @@ theorem icmp.Icmp.pop.up
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Up (fictionet_layer_ip.icmp.Icmp.pop memoryMemoryInst self) (icmp.Icmp.pop memoryMemoryInst self) := by
+  have := @fictionet_layer_ip.Counted.icmp.Message.next_fragment.up
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.drop_message.up
   unfold fictionet_layer_ip.icmp.Icmp.pop icmp.Icmp.pop
   count_walk
 
@@ -70,6 +87,8 @@ theorem icmp.Icmp.pop.down
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Down (fictionet_layer_ip.icmp.Icmp.pop memoryMemoryInst self) (icmp.Icmp.pop memoryMemoryInst self) := by
+  have := @fictionet_layer_ip.Counted.icmp.Message.next_fragment.down
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.drop_message.down
   unfold fictionet_layer_ip.icmp.Icmp.pop icmp.Icmp.pop
   count_walk
 

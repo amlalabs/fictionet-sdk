@@ -40,10 +40,11 @@ def Host.revalidate_owed_loop
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (family : reasm.Version) (now : Std.U64)
-  (kept : Std.Usize) (index : Std.Usize) :
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (family : reasm.Version) (now : Std.U64) (kept : Std.Usize)
+  (index : Std.Usize) :
   C (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
     Std.Usize × Std.Usize)
   := counted_do
@@ -94,7 +95,8 @@ def Host.revalidate_owed_loop
           has_pmtu4 := b1,
           has_pmtu6 := b2,
           ident4 := i18,
-          link_mtu6 := i19,
+          ident6 := i19,
+          link_mtu6 := i20,
           six := c1,
           acquiring4 := a2,
           pmtu4 := t6,
@@ -106,25 +108,25 @@ def Host.revalidate_owed_loop
       let index1 ← _root_.Counted.lift (index + 1#usize)
       Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1
-        b2 i18 i19 c1 a2 t6 p3 p4 family now kept index1
+        b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index1
     | some hop1 =>
       let «to» ← icmp.Icmp.place memoryMemoryInst i2 kept
-      let i20 ←
+      let i21 ←
         if kept != index
         then icmp.Icmp.move_message memoryMemoryInst i2 «from» «to»
         else _root_.Counted.C.pure i2
       let (s1, as_mut_back) ←
         _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut
-          i20.queue)
+          i21.queue)
       let (m, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 «to»)
       let kept1 ← _root_.Counted.lift (kept + 1#usize)
       let index1 ← _root_.Counted.lift (index + 1#usize)
       let s2 := index_mut_back { m with hop := hop1 }
       let t7 := as_mut_back s2
       Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1
-        { i20 with queue := t7 } p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13
-        b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 family now
-        kept1 index1
+        { i21 with queue := t7 } p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13
+        b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family
+        now kept1 index1
   else _root_.Counted.C.pure (i2.queue, i2.bytes, i2.count, i2.size, i2.start, kept)
 partial_fixpoint
 
@@ -156,9 +158,9 @@ def Host.revalidate_owed
       self.redirect4_dst self.redirect4_tos self.redirect4_set
       self.redirect4_gw self.redirect4_router self.groups4_len self.groups6_len
       self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.ident4 self.link_mtu6 self.six self.acquiring4
-      self.pmtu4 self.address_limits self.route_limits family now1 0#usize
-      0#usize
+      self.has_pmtu6 self.ident4 self.ident6 self.link_mtu6 self.six
+      self.acquiring4 self.pmtu4 self.address_limits self.route_limits family
+      now1 0#usize 0#usize
   _root_.Counted.C.pure
     {
       self
@@ -197,18 +199,19 @@ theorem Host.revalidate_owed_loop.up
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (family : reasm.Version) (now : Std.U64)
-  (kept : Std.Usize) (index : Std.Usize)  :
-    Up (fictionet_layer_ip.Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 family now kept index) (Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 family now kept index) := by
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (family : reasm.Version) (now : Std.U64) (kept : Std.Usize)
+  (index : Std.Usize)  :
+    Up (fictionet_layer_ip.Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index) (Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index) := by
   have := @fictionet_layer_ip.Counted.icmp.Icmp.place.up
   have := @fictionet_layer_ip.Counted.Host.revalidated_owed_hop.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.move_message.up
   apply (up_iff_okThen _ _).mpr
   revert i2 kept index
   apply fictionet_layer_ip.Host.revalidate_owed_loop.fixpoint_induct (motive := fun countedF => ∀ i2 kept index,
-    OkThen (countedF i2 kept index) (fun countedR => ∃ countedC, (Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 family now kept index).run = ok (countedR, countedC)))
+    OkThen (countedF i2 kept index) (fun countedR => ∃ countedC, (Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index).run = ok (countedR, countedC)))
   · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -242,18 +245,19 @@ theorem Host.revalidate_owed_loop.down
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (family : reasm.Version) (now : Std.U64)
-  (kept : Std.Usize) (index : Std.Usize)  :
-    Down (fictionet_layer_ip.Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 family now kept index) (Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 family now kept index) := by
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (family : reasm.Version) (now : Std.U64) (kept : Std.Usize)
+  (index : Std.Usize)  :
+    Down (fictionet_layer_ip.Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index) (Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index) := by
   have := @fictionet_layer_ip.Counted.icmp.Icmp.place.down
   have := @fictionet_layer_ip.Counted.Host.revalidated_owed_hop.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.move_message.down
   apply (down_iff_okThen _ _).mpr
   revert i2 kept index
   apply Host.revalidate_owed_loop.fixpoint_induct (motive := fun countedG => ∀ i2 kept index,
-    OkThen (countedG i2 kept index).run (fun countedP => fictionet_layer_ip.Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 family now kept index = ok countedP.1))
+    OkThen (countedG i2 kept index).run (fun countedP => fictionet_layer_ip.Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index = ok countedP.1))
   · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -287,12 +291,13 @@ theorem Host.revalidate_owed_loop.erase
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : Std.U32) (c1 : Configured6)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (family : reasm.Version) (now : Std.U64)
-  (kept : Std.Usize) (index : Std.Usize)  :
-    Erases (fictionet_layer_ip.Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 family now kept index) (Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 family now kept index) :=
-  Erases.of (Host.revalidate_owed_loop.up memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 family now kept index) (Host.revalidate_owed_loop.down memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 c1 a2 t6 p3 p4 family now kept index)
+  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
+  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (family : reasm.Version) (now : Std.U64) (kept : Std.Usize)
+  (index : Std.Usize)  :
+    Erases (fictionet_layer_ip.Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index) (Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index) :=
+  Erases.of (Host.revalidate_owed_loop.up memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index) (Host.revalidate_owed_loop.down memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index)
 
 theorem Host.revalidate_owed.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
