@@ -594,7 +594,7 @@ framework RfcFormLinkCalls.State Link.Calls.NdState.RoutersChanged 1367008090712
 framework RfcFormLinkCalls.State Link.Calls.NdState.WithObservation 7029882532084967238
 framework RfcFormLinkCalls.State Link.Calls.NdState.act 16732112893529465218
 framework RfcFormLinkCalls.State Link.Calls.NdState.afterNud 1298081339756896176
-framework RfcFormLinkCalls.State Link.Calls.NdState.applyNud 16346790027824244781
+framework RfcFormLinkCalls.State Link.Calls.NdState.applyNud 439520996998185801
 framework RfcFormLinkCalls.State Link.Calls.NdState.assigned 2301243618269660708
 framework RfcFormLinkCalls.State Link.Calls.NdState.cache 5905440364607110977
 framework RfcFormLinkCalls.State Link.Calls.NdState.dadFinished 12262571033286560959
@@ -617,7 +617,7 @@ framework RfcFormLinkCalls.State Link.Calls.NdState.owedNa 9326492094330985171
 framework RfcFormLinkCalls.State Link.Calls.NdState.owedNs 16909784556767439716
 framework RfcFormLinkCalls.State Link.Calls.NdState.owedUp 5963144817540868458
 framework RfcFormLinkCalls.State Link.Calls.NdState.own 5108696940665589950
-framework RfcFormLinkCalls.State Link.Calls.NdState.passedNud 2775885794049767671
+framework RfcFormLinkCalls.State Link.Calls.NdState.passedNud 4323337687675354609
 framework RfcFormLinkCalls.State Link.Calls.NdState.passesRouter 9519164109656404333
 framework RfcFormLinkCalls.State Link.Calls.NdState.ras 12039972146842907941
 framework RfcFormLinkCalls.State Link.Calls.NdState.retransChangedAt 5166947135886471419

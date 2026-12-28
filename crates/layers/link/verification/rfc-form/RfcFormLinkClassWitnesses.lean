@@ -174,6 +174,19 @@ theorem nd_cooldown_expires (missed : Bool) :
     obtain rfl := Option.some.inj date
     exact (Nat.lt_irrefl 3001) later
 
+/-- **The next lookup starts a millisecond after the failed one**, once IP has the report of the failure. -/
+theorem failed_lookup_starts_again (missed : Bool) :
+    let q := ndAfterExhaustion missed
+    ∃ q', Step Checks.x { q with nd := { q.nd with owedUp := [] } } (.resolve 3001 yLl) q' := by
+  intro q
+  obtain ⟨absent, deadline, -⟩ := nd_exhaustion_facts missed
+  obtain ⟨m, clock⟩ := exists_missedAt Checks.x { q.nd with owedUp := [] } 3001
+  refine ⟨_, by change 3000 ≤ 3001; decide, rfl, rfl, absent, ?_, fun _ => List.not_mem_nil, by decide +kernel,
+    by decide +kernel, by decide +kernel, m, clock, rfl⟩
+  rintro ⟨expiry, date, later⟩
+  obtain rfl := Option.some.inj (deadline.symm.trans date)
+  exact Nat.lt_irrefl 3001 later
+
 /-- A listed router took the place of the resolution of `yLl`, and these reports are owed to IP. -/
 private def placeTaken (owed : List Up) : State :=
   let q := withEntry .incomplete
