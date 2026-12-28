@@ -50,6 +50,7 @@ public import FictionetLayerLinkCounted.Link_forget_neighbour_hint
 public import FictionetLayerLinkCounted.Link_free
 public import FictionetLayerLinkCounted.Link_free_place
 public import FictionetLayerLinkCounted.Link_freed_at_loop
+public import FictionetLayerLinkCounted.Link_hardware_addr
 public import FictionetLayerLinkCounted.Link_has_ipv4_broadcasts_loop
 public import FictionetLayerLinkCounted.Link_has_resolution_credit_loop0
 public import FictionetLayerLinkCounted.Link_held
@@ -58,6 +59,7 @@ public import FictionetLayerLinkCounted.Link_longest
 public import FictionetLayerLinkCounted.Link_lookup_slot
 public import FictionetLayerLinkCounted.Link_mtu_for
 public import FictionetLayerLinkCounted.Link_neighbours_len
+public import FictionetLayerLinkCounted.Link_new
 public import FictionetLayerLinkCounted.Link_next_arp_loop
 public import FictionetLayerLinkCounted.Link_oldest_of_loop
 public import FictionetLayerLinkCounted.Link_ours_loop
@@ -80,6 +82,7 @@ public import FictionetLayerLinkCounted.Link_remember_neighbour
 public import FictionetLayerLinkCounted.Link_request_header
 public import FictionetLayerLinkCounted.Link_resolution_failed
 public import FictionetLayerLinkCounted.Link_resolve4
+public import FictionetLayerLinkCounted.Link_resolving
 public import FictionetLayerLinkCounted.Link_schedule
 public import FictionetLayerLinkCounted.Link_sent_here
 public import FictionetLayerLinkCounted.Link_set_addresses_loop
@@ -97,6 +100,7 @@ public import FictionetLayerLinkCounted.Link_wrap_resolved
 public import FictionetLayerLinkCounted.Link_wrapping6_loop
 public import FictionetLayerLinkCounted.Link_write_arp
 public import FictionetLayerLinkCounted.Link_write_request
+public import FictionetLayerLinkCounted.MAX_DEVICE_MTU
 public import FictionetLayerLinkCounted.Medium
 public import FictionetLayerLinkCounted.after
 public import FictionetLayerLinkCounted.arrive_ip
@@ -168,6 +172,12 @@ public import FictionetLayerLinkCounted.elapsed
 public import FictionetLayerLinkCounted.emptied
 public import FictionetLayerLinkCounted.ether_type
 public import FictionetLayerLinkCounted.input_of
+public import FictionetLayerLinkCounted.memory_ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32_arrays
+public import FictionetLayerLinkCounted.memory_Config
+public import FictionetLayerLinkCounted.memory_Layout
+public import FictionetLayerLinkCounted.memory_at_least_one
+public import FictionetLayerLinkCounted.memory_at_least_two
+public import FictionetLayerLinkCounted.memory_owed_up_places
 public import FictionetLayerLinkCounted.nd_Claim
 public import FictionetLayerLinkCounted.nd_DRAW_OCTETS
 public import FictionetLayerLinkCounted.nd_Event
@@ -196,6 +206,7 @@ public import FictionetLayerLinkCounted.nd_Nd_sample_reachable
 public import FictionetLayerLinkCounted.nd_Nd_set_dest
 public import FictionetLayerLinkCounted.nd_Nd_victim_loop
 public import FictionetLayerLinkCounted.nd_Queued
+public import FictionetLayerLinkCounted.nd_REACHABLE_TIME_MS
 public import FictionetLayerLinkCounted.nd_Reply
 public import FictionetLayerLinkCounted.nd_Verdict
 public import FictionetLayerLinkCounted.nd_cache_is_router_in_loop
@@ -248,6 +259,7 @@ public import FictionetLayerLinkCounted.shift_owed_loop
 public import FictionetLayerLinkCounted.six
 public import FictionetLayerLinkCounted.spaced
 public import FictionetLayerLinkCounted.spaced_from
+public import FictionetLayerLinkCounted.station_allowed
 public import FictionetLayerLinkCounted.unheld_PLACES
 public import FictionetLayerLinkCounted.unheld_Unheld_asked
 public import FictionetLayerLinkCounted.unheld_Unheld_note

@@ -7,6 +7,8 @@ public import FictionetProtoIpCounted.icmp_check_received_code
 public import FictionetProtoIpCounted.icmp_check_sent_code
 public import FictionetProtoIpCounted.icmp_checksum6
 public import FictionetProtoIpCounted.icmp_echo_at
+public import FictionetProtoIpCounted.icmp_encode_v4
+public import FictionetProtoIpCounted.icmp_encode_v6
 public import FictionetProtoIpCounted.icmp_header_length
 public import FictionetProtoIpCounted.icmp_kind_and_code
 public import FictionetProtoIpCounted.icmp_next_hop_mtu
@@ -18,10 +20,15 @@ public import FictionetProtoIpCounted.icmp_put_fields
 public import FictionetProtoIpCounted.icmp_quads
 public import FictionetProtoIpCounted.icmp_read
 public import FictionetProtoIpCounted.icmp_read_message
+public import FictionetProtoIpCounted.icmp_read_v4
+public import FictionetProtoIpCounted.icmp_read_v6
+public import FictionetProtoIpCounted.icmp_reportable_v4_bad_ihl
 public import FictionetProtoIpCounted.icmp_seal4
 public import FictionetProtoIpCounted.icmp_seal6
 public import FictionetProtoIpCounted.icmp_sent_length
 public import FictionetProtoIpCounted.icmp_timestamp_at
+public import FictionetProtoIpCounted.icmp_valid_v4_data
+public import FictionetProtoIpCounted.icmp_valid_v4_quote
 public import FictionetProtoIpCounted.icmp_write
 public import FictionetProtoIpCounted.ip_check_once
 public import FictionetProtoIpCounted.ip_check_v4_option_contents_loop
@@ -55,6 +62,7 @@ public import FictionetProtoIpCounted.ipv6_be128_loop
 public import FictionetProtoIpCounted.ipv6_be16
 public import FictionetProtoIpCounted.ipv6_be32
 public import FictionetProtoIpCounted.ipv6_bounded
+public import FictionetProtoIpCounted.ipv6_carries_icmp6_error_or_redirect
 public import FictionetProtoIpCounted.ipv6_chain_complete_loop
 public import FictionetProtoIpCounted.ipv6_chained
 public import FictionetProtoIpCounted.ipv6_decode
@@ -68,6 +76,7 @@ public import FictionetProtoIpCounted.ipv6_fragment
 public import FictionetProtoIpCounted.ipv6_fragment_at
 public import FictionetProtoIpCounted.ipv6_fragment_octets
 public import FictionetProtoIpCounted.ipv6_fragment_offset
+public import FictionetProtoIpCounted.ipv6_inspect_length
 public import FictionetProtoIpCounted.ipv6_jumbo_field
 public import FictionetProtoIpCounted.ipv6_jumbo_option
 public import FictionetProtoIpCounted.ipv6_jumbo_value_loop

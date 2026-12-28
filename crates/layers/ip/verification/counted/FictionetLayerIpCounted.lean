@@ -107,6 +107,11 @@ public import FictionetLayerIpCounted.LENGTH_MAX
 public import FictionetLayerIpCounted.cast6
 public import FictionetLayerIpCounted.config_valid
 public import FictionetLayerIpCounted.configured6_of
+public import FictionetLayerIpCounted.given_GivenAddrs_as_slice
+public import FictionetLayerIpCounted.given_GivenAddrs_holds_loop
+public import FictionetLayerIpCounted.given_GivenAddrs_of_loop
+public import FictionetLayerIpCounted.given_GivenAddrs_split_loop
+public import FictionetLayerIpCounted.given_same_address
 public import FictionetLayerIpCounted.header_to
 public import FictionetLayerIpCounted.held6_loop
 public import FictionetLayerIpCounted.holds6
@@ -219,6 +224,8 @@ public import FictionetLayerIpCounted.routes_pass_default4
 public import FictionetLayerIpCounted.routes_pass_default6
 public import FictionetLayerIpCounted.routes_prefer6_avoiding
 public import FictionetLayerIpCounted.routes_scope6
+public import FictionetLayerIpCounted.routes_select_source4_loop
+public import FictionetLayerIpCounted.routes_select_source6
 public import FictionetLayerIpCounted.routes_select_source6_avoiding_loop
 public import FictionetLayerIpCounted.v4_Arrived
 public import FictionetLayerIpCounted.v4_Cast4
