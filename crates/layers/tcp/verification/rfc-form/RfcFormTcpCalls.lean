@@ -317,6 +317,18 @@ def takeOldestTo (remote : Address) : List QueuedReply → Option (QueuedReply �
     if reply.remote = remote then some (reply, rest)
     else (takeOldestTo remote rest).map fun (taken, left) => (taken, reply :: left)
 
+/-- The pair a queued reply goes to, this host's socket first. -/
+def QueuedReply.pair : QueuedReply → Lookup.Pair Address
+  | .reply a _ _ => a.pair
+  | .conn source destination tx _ =>
+    ⟨⟨source, tx.seg.header.srcPort⟩, ⟨destination, tx.seg.header.dstPort⟩⟩
+
+/-- A queued reply has the SYN flag. Of the replies TCP queues, only a SYN,ACK with a cookie (RFC 4987
+section 3.6) has it. -/
+def QueuedReply.syn : QueuedReply → Bool
+  | .reply _ seg _ => seg.header.flags.syn
+  | .conn _ _ tx _ => tx.seg.header.flags.syn
+
 /-- Two-stage pending reset state matching `Tcp`:
 * `replies`: the replies in the order they came to be owed, matching `Tcp::owed`
   (CLOSED/LISTEN replies, bad-ACK connection resets, and flushed abort resets).

@@ -123,13 +123,28 @@ inductive ListenRefused (h : sockets.TcpHandle) (at_ : sockets.ListenEndpoint) :
   | reset (full : NoRoomForReset s r g h) : ListenRefused h at_ .InvalidState
   | names (used : NamesUsed r) : ListenRefused h at_ .InvalidState
 
+/-- The pair is between this port of the host and `remote`. -/
+def PairTo (pair : Lookup.Pair AddressesRoutes.Address) (remote : sockets.Endpoint) (port : U16) : Prop :=
+  pair.localSocket.port.toNat = port.val ∧ pair.remoteSocket.port.toNat = remote.port.val ∧
+  (match pair.remoteSocket.address with
+    | .v4 a => isV6 remote.address = false ∧ a.toNat = valueOf remote.address
+    | .v6 a => isV6 remote.address = true ∧ a.toNat = valueOf remote.address)
+
 /-- A connection of the host, not over, has these ends. -/
 def EndsTaken (remote : sockets.Endpoint) (port : U16) : Prop :=
-  ∃ nm, StillOpen o s r nm fun c _ =>
-    c.pair.localSocket.port.toNat = port.val ∧ c.pair.remoteSocket.port.toNat = remote.port.val ∧
-    (match c.pair.remoteSocket.address with
-      | .v4 a => isV6 remote.address = false ∧ a.toNat = valueOf remote.address
-      | .v6 a => isV6 remote.address = true ∧ a.toNat = valueOf remote.address)
+  ∃ nm, StillOpen o s r nm fun c _ => PairTo c.pair remote port
+
+/-- A SYN,ACK with a cookie (RFC 4987 3.6), the answer to a SYN from `remote` to the port, has not gone. -/
+def CookieWaits (remote : sockets.Endpoint) (port : U16) : Prop :=
+  ∃ st, owedState (TcpLayerTopJoin.project r.tcpLog) = some st ∧ ∃ q ∈ st.replies, q.syn = true ∧ PairTo q.pair remote port
+
+/-- A reset goes before a SYN between the same two sockets. The resets not sent yet of the connection that the socket had
+and aborted, and of other aborted connections between the port and `remote`, do not all fit in the places the host has for
+resets. -/
+def NoRoomForResets (h : sockets.TcpHandle) (remote : sockets.Endpoint) (port : U16) : Prop :=
+  ∃ st, owedState (TcpLayerTopJoin.project r.tcpLog) = some st ∧ ∃ first : List (Nat × QueuedReply),
+    first.Sublist st.aborts ∧ (∀ a ∈ first, (∃ nm, g.nm h = some nm ∧ a.1 = tcpNameId nm) ∨ PairTo a.2.pair remote port) ∧
+    s.tcp.resets.val < st.replies.length + first.length
 
 inductive ConnectRefused (h : sockets.TcpHandle) (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint) :
     sockets.tcp.ConnectError → Prop where
@@ -137,11 +152,14 @@ inductive ConnectRefused (h : sockets.TcpHandle) (remote : sockets.Endpoint) (fr
   /-- It has a connection past LISTEN: "error: connection already exists" (RFC 9293 3.10.1). -/
   | busy (nm : TcpName) (has : g.nm h = some nm) (live : StillOpen o s r nm fun _ log =>
       pastListen log = true) : ConnectRefused h remote from_ .InvalidState
-  /-- The port asked for, or every one it could draw, is in use to that remote. -/
+  /-- The port asked for, or every one it could draw, is in use to that remote, or the host's SYN,ACK with a cookie from
+  it to that remote has not left. The RFC asks for no refusal in the second case: it is this host's own
+  (`rfc/tcp/DEVIATIONS.md`). -/
   | ends (taken : ∀ port : U16, (if from_.port = 0#u16 then Ephemeral port else port = from_.port) →
-      EndsTaken o s r remote port) : ConnectRefused h remote from_ .InvalidState
-  /-- A reset has not gone yet: "insufficient resources" (RFC 9293 3.10.1). -/
-  | reset (owes : OwesReset r) : ConnectRefused h remote from_ .InvalidState
+      EndsTaken o s r remote port ∨ CookieWaits r remote port) : ConnectRefused h remote from_ .InvalidState
+  /-- "If there is no room to create a new connection, return "error: insufficient resources"" (RFC 9293 3.10.1). -/
+  | resets (port : U16) (asked : if from_.port = 0#u16 then Ephemeral port else port = from_.port)
+      (full : NoRoomForResets s r g h remote port) : ConnectRefused h remote from_ .InvalidState
   | names (used : NamesUsed r) : ConnectRefused h remote from_ .InvalidState
   | remote (bad : NoRemote remote.address ∨ DirectedBroadcast addressing remote.address ∨ remote.port = 0#u16) :
       ConnectRefused h remote from_ .Unaddressable

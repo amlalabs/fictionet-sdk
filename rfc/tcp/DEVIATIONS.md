@@ -280,6 +280,23 @@ Kinds:
   new segment keeps the resets already owed.
 - **Goes away:** no.
 
+## No active OPEN for a pair whose cookie SYN,ACK has not left
+
+- **Does:** while a SYN,ACK with a cookie for a pair waits in the queue of
+  resets, an active OPEN of that pair is refused with "connection already
+  exists" (`Tcp::cookie_waits`). `connect` then takes the next port when it
+  drew the port, and answers `InvalidState` when the program named it. Once
+  the SYN,ACK has left, the same call opens. A reset that waits for the pair
+  leaves before the new SYN; the OPEN is refused, for room, only if the queue
+  has no place for it.
+- **RFC 9293 3.10.1 (CLOSED):** the errors of an active OPEN name no segment
+  of the host that has not left.
+- **Kind:** Departs. No rule of an RFC asks for this refusal.
+- **Why:** the SYN,ACK would leave after the OPEN, with an initial sequence
+  number that is not the new connection's. It needs a cookie key, and an OPEN
+  from the listening port to the peer whose SYN was just answered.
+- **Goes away:** not decided.
+
 ## A SYN from an IPv4-mapped source opens nothing
 
 - **Does:** a listener silently drops a SYN without ACK, RST or FIN from an

@@ -148,20 +148,19 @@ def PlaceListens (cs : Nat → List (Inc Msg)) (l : List TcpSettleEv) (slot : Na
     (recordAt cs (toHostLog (project l)) nm).listening ≠ []
 
 /-- No room for a new connection in the place (RFC 9293 3.10.1): it holds no row (`filled`), or its
-last connection still owes a report or a reset, or the last of the host's names was given. -/
-def NoRoom (filled : Bool) (ring : Nat) (l : List TcpSettleEv) (slot : Nat) : Prop :=
-  filled = false ∨ ReportWaits l slot ∨ ResetStuck ring l slot ∨
-    ∃ nm ∈ names (toHostLog (project l)), nm % 2 ^ 64 = 2 ^ 64 - 1
+last connection still owes a report, or the last of the host's names was given. -/
+def NoRoom (filled : Bool) (l : List TcpSettleEv) (slot : Nat) : Prop :=
+  filled = false ∨ ReportWaits l slot ∨ ∃ nm ∈ names (toHostLog (project l)), nm % 2 ^ 64 = 2 ^ 64 - 1
 
-/-- The pair a queued reply goes to, this host's socket first. -/
-def replyPair : QueuedReply → Lookup.Pair Address
-  | .reply a _ _ => a.pair
-  | .conn source destination tx _ =>
-    ⟨⟨source, tx.seg.header.srcPort⟩, ⟨destination, tx.seg.header.dstPort⟩⟩
+/-- A SYN,ACK with a cookie for the pair is not sent yet. -/
+def CookieWaits (l : List TcpSettleEv) (p : Lookup.Pair Address) : Prop :=
+  ∃ owed, owedState (project l) = some owed ∧ ∃ r ∈ owed.replies, r.syn = true ∧ r.pair = p
 
-/-- A reply for the pair is not sent yet. -/
-def ReplyWaits (l : List TcpSettleEv) (p : Lookup.Pair Address) : Prop :=
-  ∃ owed, owedState (project l) = some owed ∧ ∃ r ∈ owed.replies, replyPair r = p
+/-- A reset goes before a SYN of the same pair. The resets not sent yet of the place's last connection and of other
+aborted connections of the pair do not all fit in the host's `ring` places. -/
+def ResetsStuck (ring : Nat) (l : List TcpSettleEv) (slot : Nat) (p : Lookup.Pair Address) : Prop :=
+  ∃ owed, owedState (project l) = some owed ∧ ∃ first : List (Nat × QueuedReply), first.Sublist owed.aborts ∧
+    (∀ r ∈ first, nameRow r.1 = slot ∨ r.2.pair = p) ∧ ring < owed.replies.length + first.length
 
 /-- The causes to refuse an active OPEN of the pair `p` in the place `slot` (RFC 9293 3.10.1,
 3.9.1.1). TCP chooses no local port: an OPEN from port 0 is refused (`rfc/tcp/DEVIATIONS.md`, the
@@ -180,10 +179,12 @@ inductive ActiveCause (cs : Nat → List (Inc Msg)) (filled : Bool) (ring : Nat)
       ActiveCause cs filled ring l slot p .ConnectionAlreadyExists
   | taken (elsewhere : p ∈ (held cs (toHostLog (project l))).tcbs) :
       ActiveCause cs filled ring l slot p .ConnectionAlreadyExists
-  | room (no : NoRoom filled ring l slot) : ActiveCause cs filled ring l slot p .InsufficientResources
+  /-- A refusal of this host's own, which no rule of the RFC asks for (`rfc/tcp/DEVIATIONS.md`). -/
+  | cookie (waits : CookieWaits l p) : ActiveCause cs filled ring l slot p .ConnectionAlreadyExists
+  | room (no : NoRoom filled l slot) : ActiveCause cs filled ring l slot p .InsufficientResources
+  | resets (stuck : ResetsStuck ring l slot p) : ActiveCause cs filled ring l slot p .InsufficientResources
   | listens (here : PlaceListens cs l slot) :
       ActiveCause cs filled ring l slot p .InsufficientResources
-  | reply (waits : ReplyWaits l p) : ActiveCause cs filled ring l slot p .InsufficientResources
 
 /-- The causes to refuse a passive OPEN in the place `slot` (RFC 9293 3.10.1). -/
 inductive PassiveCause (cs : Nat → List (Inc Msg)) (filled : Bool) (ring : Nat)
@@ -192,7 +193,8 @@ inductive PassiveCause (cs : Nat → List (Inc Msg)) (filled : Bool) (ring : Nat
       PassiveCause cs filled ring l slot .RemoteSocketUnspecified
   | connected (here : PlaceConnected cs l slot) :
       PassiveCause cs filled ring l slot .ConnectionAlreadyExists
-  | room (no : NoRoom filled ring l slot) : PassiveCause cs filled ring l slot .InsufficientResources
+  | room (no : NoRoom filled l slot) : PassiveCause cs filled ring l slot .InsufficientResources
+  | reset (stuck : ResetStuck ring l slot) : PassiveCause cs filled ring l slot .InsufficientResources
 
 /-- An OPEN in the place `slot` gives a name of the place when nothing refuses it, and else an error
 that has a cause. -/
@@ -324,15 +326,16 @@ theorem refused_opens_refused : ¬ CallAnswers tcpTakes Tcp.settle refusesOpens 
   have here : rowAt 0#usize = some row := Library.ok_inj ((readRow 0#usize).symm.trans found)
   cases cause with
   | room no =>
-    rcases no with empty | waits | stuck | ⟨nm, inside, -⟩
+    rcases no with empty | waits | ⟨nm, inside, -⟩
     · rw [here] at empty; cases empty
     · obtain ⟨reports, none_, r, inside, -⟩ := waits
       obtain rfl : reports = [] := (Option.some.inj none_).symm
       cases inside
-    · obtain ⟨owed, none_, ⟨r, inside, -⟩, -⟩ := stuck
-      obtain rfl : owed = OwedState.empty := (Option.some.inj none_).symm
-      cases inside
     · rw [no_names] at inside; cases inside
+  | reset stuck =>
+    obtain ⟨owed, none_, ⟨r, inside, -⟩, -⟩ := stuck
+    obtain rfl : owed = OwedState.empty := (Option.some.inj none_).symm
+    cases inside
 
 /-- A name the host never gave is no connection, and no other error says so. -/
 theorem refused_closes_refused : ¬ CallAnswers tcpTakes Tcp.settle refusesCloses := by
