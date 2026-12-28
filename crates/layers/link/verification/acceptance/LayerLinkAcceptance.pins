@@ -158,7 +158,7 @@ spec Link.Spec.HostRules Link.Arp.instDecidableEqEntry 13114419210802780373
 spec Link.Spec.HostRules Link.Arp.invalidSenderHw 12734954644763316963
 spec Link.Spec.HostRules Link.Arp.isGratuitous 13793974463036233167
 spec Link.Spec.HostRules Link.Arp.mergeOverrides 3791169075724380606
-spec Link.Spec.Wire Link.Arp.ofFrame 1181413684514969994
+spec Link.Spec.Wire.NoVlan Link.Arp.ofFrame 9560159072443853808
 spec Link.Spec.Wire Link.Arp.opReply 17011669493003494689
 spec Link.Spec.Wire Link.Arp.opRequest 4033374244608145070
 spec Link.Spec.HostRules Link.Arp.receive 3818044322050458958
@@ -166,7 +166,7 @@ spec Link.Spec.HostRules Link.Arp.receiveWithLock 11598186731260669224
 framework RfcFormLinkCalls.State Link.Calls.Above 16034097681468910514
 framework RfcFormLinkCalls.State Link.Calls.Accepts 7017778151938193166
 framework RfcFormLinkCalls.State Link.Calls.Below 10783571701613174500
-framework RfcFormLinkCalls.State Link.Calls.CarriesNd 9634427357552847700
+framework RfcFormLinkCalls.State Link.Calls.CarriesNd 15247840364397104119
 framework RfcFormLinkCalls.State Link.Calls.Config 14697491551501814758
 framework RfcFormLinkCalls.Step Link.Calls.Done 17012285878803086483
 framework RfcFormLinkCalls.State Link.Calls.Down 13357239973293235235
@@ -216,7 +216,7 @@ spec Link.Spec.Wire Link.Eth.EncodesUpTo 6008080611999209732
 spec Link.Spec.Wire Link.Eth.Error 12356548377839118349
 spec Link.Spec.Wire Link.Eth.Frame 11611754395832327811
 spec Link.Spec.Wire Link.Eth.FrameLimit 14584031991975328429
-spec Link.Spec.HostRules Link.Eth.HandsUp 16985990325075326416
+spec Link.Spec.HostRules Link.Eth.HandsUp 12921970785999673698
 spec Link.Spec.HostRules Link.Eth.HandsUpClient 5231102431054894263
 spec Link.Spec.Wire Link.Eth.Ipv4EncodesUpTo 6362320714616455007
 spec Link.Spec.HostRules Link.Eth.Ipv4Sent 581366013310945269
@@ -239,6 +239,7 @@ spec Link.Spec.Wire Link.Eth.etherTypeIPv4 11185904393260218096
 spec Link.Spec.Wire Link.Eth.etherTypeIPv6 11394711724564169254
 spec Link.Spec.Wire Link.Eth.header 7091560813723889702
 spec Link.Spec.Wire Link.Eth.headerSize 17101580696110305400
+spec Link.Spec.Wire.NoVlan Link.Eth.instDecidableNoVlan 13067086650806151000
 spec Link.Spec.HostRules Link.Eth.instDecidableOwnMulticast 17068628751603193950
 spec Link.Spec.Wire Link.Eth.instDecidablePadAllowed 5329043454036231329
 spec Link.Spec.HostRules Link.Eth.instDecidableRecognizes 13211705865911630095
@@ -491,7 +492,7 @@ spec Link.Spec.HostRules Link.Arp.Station.hw 13949275406649097071
 spec Link.Spec.HostRules Link.Arp.Station.mk 11234727694658533169
 spec Link.Spec.HostRules Link.Arp.instDecidableEqEntry.decEq 11238016337731729603
 spec Link.Spec.HostRules Link.Arp.invalidSenderHw.match_1 2849274105565886914
-spec Link.Spec.Wire Link.Arp.ofFrame.match_1 9712534726783882423
+spec Link.Spec.Wire.NoVlan Link.Arp.ofFrame.match_1 9712534726783882423
 spec Link.Spec.HostRules Link.Arp.receive.match_1 9405317251400774586
 framework RfcFormLinkCalls.State Link.Calls.Above.address4 2125598883589966525
 framework RfcFormLinkCalls.State Link.Calls.Above.confirm 13386559469139816487
@@ -752,6 +753,7 @@ spec Link.Spec.Wire Link.Eth.Error.reservedVid 11078316803336565096
 spec Link.Spec.Wire Link.Eth.Error.tooLong 11078316803336565096
 spec Link.Spec.Wire Link.Eth.Error.tooShort 11078316803336565096
 spec Link.Spec.Wire Link.Eth.Error.undefinedLengthType 11078316803336565096
+spec Link.Spec.Wire.NoVlan Link.Eth.Frame.NoVlan 17032605026418224183
 spec Link.Spec.Wire Link.Eth.Frame.client 12751806130362348000
 spec Link.Spec.Wire Link.Eth.Frame.dst 14852260282158382204
 spec Link.Spec.Wire Link.Eth.Frame.mk 7342531432810794013
@@ -791,6 +793,11 @@ spec Link.Spec.Wire Link.Eth.Tci.pcp 17243600916950319559
 spec Link.Spec.Wire Link.Eth.Tci.vid 13954561241460717049
 spec Link.Spec.Wire Link.Eth.decodeLeast.match_1 6743428287742619184
 spec Link.Spec.Wire Link.Eth.header.match_1 16974084086691226275
+spec Link.Spec.Wire.NoVlan Link.Eth.instDecidableNoVlan._proof_1 6926899957321426438
+spec Link.Spec.Wire.NoVlan Link.Eth.instDecidableNoVlan._proof_2 16643406186510136410
+spec Link.Spec.Wire.NoVlan Link.Eth.instDecidableNoVlan._proof_3 9238078259080439110
+spec Link.Spec.Wire.NoVlan Link.Eth.instDecidableNoVlan._proof_4 15747915308389434401
+spec Link.Spec.Wire.NoVlan Link.Eth.instDecidableNoVlan._proof_5 595175345584733158
 spec Link.Spec.Interface Link.Eth.isGroup._proof_2 15691296216524155540
 spec Link.Spec.Wire Link.Eth.isLocal._proof_2 15691296216524155540
 spec Link.Spec.Wire Link.Eth.tciOf._proof_3 10420867365646314769
@@ -1174,6 +1181,7 @@ framework RfcFormLinkCalls.Events Link.Calls.OwnRefused.time.match_1 11752306913
 framework RfcFormLinkCalls.Events Link.Calls.State.reportOf.match_1 10509770290194441941
 framework RfcFormLinkCalls.Events Link.Calls.State.reportOf.match_3 8693388089966529618
 framework RfcFormLinkCalls.State Link.Calls.instReprEvictClaim.repr.match_1 13240500911460635352
+spec Link.Spec.Wire.NoVlan Link.Eth.Frame.NoVlan._proof_1 9441680308459099314
 spec Link.Spec.Wire Link.Eth.instReprClient.repr.match_1 14375581629240642638
 spec Link.Spec.Wire Link.Eth.instReprFrameLimit.repr.match_1 1552423893373936336
 spec Link.Spec.HostRules Link.Eth.instReprIpv4Sent.repr.match_1 2914713136187575243

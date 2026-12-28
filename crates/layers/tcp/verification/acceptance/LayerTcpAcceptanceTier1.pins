@@ -356,12 +356,13 @@ spec TcpWireSpec TcpProtoSpec.Segment.wsValues.match_1 5665866263226067910
 
 theorem TcpLayerTier1.host_open_collision_rfc
 statement 1316091893
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError 9974934875417358932
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError 6846967849932141165
 framework StorageLaws Machines.Storage.RowsLawful 16459838221774935357
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionAlreadyExists 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionClosing 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionDoesNotExist 3520202762442818418
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionIllegal 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionRefused 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionReset 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionTimedOut 3520202762442818418
@@ -387,7 +388,7 @@ spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.Arrival 16480120939635424168
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError 9974934875417358932
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError 6846967849932141165
 spec TcpProtoSpec.Core.Log TcpProtoSpec.CloseCause 16796806297892310230
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CongestionVars 18194575671145089737
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036
@@ -424,6 +425,7 @@ spec StackBoundary StackBoundary.Arrival.mk 12283644859871294903
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionAlreadyExists 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionClosing 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionDoesNotExist 3520202762442818418
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionIllegal 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionRefused 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionReset 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionTimedOut 3520202762442818418
@@ -613,7 +615,7 @@ spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.Arrival 16480120939635424168
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
-spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError 9974934875417358932
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError 6846967849932141165
 spec TcpProtoSpec.Core.Log TcpProtoSpec.CloseCause 16796806297892310230
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CongestionVars 18194575671145089737
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036
@@ -642,6 +644,7 @@ spec StackBoundary StackBoundary.Arrival.mk 12283644859871294903
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionAlreadyExists 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionClosing 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionDoesNotExist 3520202762442818418
+spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionIllegal 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionRefused 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionReset 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionTimedOut 3520202762442818418

@@ -89,7 +89,7 @@ namespace TcpLayerAcceptance
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 0#u64 5#u64 congestion.NO_RTT none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 325984218663757074)
+  (pin := 15951313177152729605)
 
 
 #rfc_acceptance TcpLayerTier1.ip_fields_rfc
