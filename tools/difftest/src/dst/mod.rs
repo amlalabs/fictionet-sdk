@@ -390,6 +390,22 @@ fn holds_queues(answer: Option<&str>) -> bool {
     !matches!((queues("v4="), queues("v6=")), (Some(0), Some(0)))
 }
 
+/// Whether the guest's answer to `ports` says it still holds a TCP socket on
+/// a port the peer of `scenario` uses; no answer, or one that cannot be read,
+/// says it may.
+fn holds_a_port(answer: Option<&str>, scenario: &Scenario) -> bool {
+    let Some(ports) =
+        answer.and_then(|a| a.split_whitespace().find_map(|w| w.strip_prefix("ports=")))
+    else {
+        return true;
+    };
+    ports.split_terminator(',').any(|port| {
+        port.parse().map_or(true, |p: u16| {
+            scenario.conns.iter().any(|c| c.peer_port == p)
+        })
+    })
+}
+
 /// Runs `scenario` with `subject` against Linux in `vm`.
 pub fn run_linux(
     scenario: &Scenario,
@@ -1647,11 +1663,14 @@ fn linux_seed(
     // Linux keeps one until `ipfrag_time` ends it (30 s; IPv6 60 s), and
     // refuses every new fragment while they hold more than
     // `ipfrag_high_thresh` (4 MiB, inet_frag_find; 1447800002162). A guest
-    // holding any is left for a new one.
+    // holding any is left for a new one. So is one that still holds a
+    // connection of an earlier seed with this seed's ports: it would answer
+    // for that connection (500100212000 after 500100210000).
     if o.linux_fresh
         || seat.vm.as_mut().is_some_and(|vm| {
             vm.kernel() != seat.config.kernel
                 || holds_queues(vm.run("frags", Duration::from_secs(5)).as_deref())
+                || holds_a_port(vm.run("ports", Duration::from_secs(5)).as_deref(), scenario)
         })
     {
         seat.vm = None;
@@ -1962,4 +1981,21 @@ fn indent(s: &str) -> String {
         let _ = writeln!(out, "    {l}");
         out
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{holds_a_port, plan};
+
+    #[test]
+    fn a_guest_that_holds_a_connection_on_the_seeds_ports_is_not_used_again() {
+        // 500100212000 draws the ports 500100210000 had: 20000 and 20001.
+        let scenario = plan::generate(500_100_212_000, 1, &plan::DrawSettings::default());
+        assert!(holds_a_port(Some("ports=80,20001"), &scenario));
+        assert!(!holds_a_port(Some("ports=80,20003"), &scenario));
+        assert!(!holds_a_port(Some("ports="), &scenario));
+        for unread in [None, Some("err=no-sockets"), Some("ports=x")] {
+            assert!(holds_a_port(unread, &scenario), "{unread:?}");
+        }
+    }
 }

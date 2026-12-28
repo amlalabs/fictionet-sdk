@@ -1013,7 +1013,7 @@ fn draw_round9(seed: u64, linux_every: u64, stress: bool) -> Scenario {
     } else {
         n_conns
     };
-    // Against Linux, each run of a batch has ports of its own: the guest
+    // Against Linux, 2,000 runs in a row have ports of their own: the guest
     // keeps a connection's state (TIME-WAIT, a half-open one) across runs.
     let block = if linux {
         (seed / linux_every) % 2000

@@ -10,6 +10,7 @@
 //! 8 sysctl key=net/ipv4/tcp_sack value=0       ->  8 done
 //! 9 mtu value=1280                             ->  9 done
 //! 10 frags                                     -> 10 done v4=0,0 v6=0,0
+//! 11 ports                                     -> 11 done ports=5001,5002
 //! ```
 //!
 //! The words after the verb are `key=value` options; see `tcp.rs` and
@@ -90,6 +91,7 @@ fn run(reply: &Reply, verb: &str, kind: &str, options: &Options) {
         ("address", _) => reply.send(&boot::address(options)),
         ("route", _) => reply.send(&boot::route(options)),
         ("frags", _) => reply.send(&boot::frags()),
+        ("ports", _) => reply.send(&boot::ports()),
         ("iface", _) => reply.send(&boot::iface(options)),
         ("ping", _) => reply.send("done pong"),
         ("tcp", "listen") => tcp::listen(reply, options),

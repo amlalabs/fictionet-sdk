@@ -119,6 +119,31 @@ pub fn frags() -> String {
     }
 }
 
+/// The local ports of every TCP socket the kernel holds, those it keeps
+/// after their program closed them (TIME-WAIT, LAST-ACK) included:
+/// `done ports=N,N`.
+#[must_use]
+pub fn ports() -> String {
+    let read = |path| fs::read_to_string(path).ok();
+    let (Some(v4), Some(v6)) = (read("/proc/net/tcp"), read("/proc/net/tcp6")) else {
+        return "done err=no-sockets".to_owned();
+    };
+    let ports: Vec<String> = local_ports(&v4)
+        .chain(local_ports(&v6))
+        .map(|port| port.to_string())
+        .collect();
+    format!("done ports={}", ports.join(","))
+}
+
+/// The local ports in a table of `/proc/net/tcp`: a head line, then lines of
+/// `N: ADDRESS:PORT ADDRESS:PORT STATE ...`, in hexadecimal.
+fn local_ports(table: &str) -> impl Iterator<Item = u16> + '_ {
+    table.lines().skip(1).filter_map(|line| {
+        let (_, port) = line.split_whitespace().nth(1)?.rsplit_once(':')?;
+        u16::from_str_radix(port, 16).ok()
+    })
+}
+
 /// Sets the MTU of the link `dev` (`eth0`) to `value`.
 #[must_use]
 pub fn mtu(options: &Options) -> String {
@@ -244,4 +269,22 @@ pub fn port_path(name: &str) -> Option<String> {
         thread::sleep(Duration::from_millis(5));
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::local_ports;
+
+    #[test]
+    fn the_local_ports_of_both_tables_are_read() {
+        let v4 = "  sl  local_address rem_address   st tx_queue rx_queue\n   \
+                  0: 0200000A:4E21 0100000A:4E20 06 00000000:00000000\n   \
+                  1: 00000000:0050 00000000:0000 0A 00000000:00000000\n";
+        assert_eq!(local_ports(v4).collect::<Vec<_>>(), [20001, 80]);
+        let v6 = "  sl  local_address remote_address st\n   \
+                  0: 000000FD000000000000000002000000:4E23 \
+                  000000FD000000000000000001000000:4E22 09 00000000:00000000\n";
+        assert_eq!(local_ports(v6).collect::<Vec<_>>(), [20003]);
+        assert_eq!(local_ports("  sl  local_address\n").count(), 0);
+    }
 }
