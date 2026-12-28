@@ -12,6 +12,7 @@ import LayerLinkAcceptance.TaughtWrong
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Top.Nd.Bridge
+import LinkLayer.Top.WakeOwed
 import RfcFormLinkClassWitnesses
 import LinkLayer.Effect.Nd.Source
 import LinkLayer.Effect.Constants
@@ -194,6 +195,44 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
     have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
     simp [buffer, LinkEffect.min_frame_eq, zero] at etherType)
   (pin := 15225688450919243004)
+
+/-- Station X with a frame in its queue. -/
+def owing : ArrayLink := { x with owed_len := 1#usize }
+
+theorem owing_queue : _root_.Link.Nd.Host.QueueCapacity owing.owed_len.val := by
+  unfold _root_.Link.Nd.Host.QueueCapacity
+  decide
+
+#rfc_acceptance LinkNdHostRfc.wake_iff_owed_rfc
+  (witness := ⟨memory.Arrays, _, _, _, _, _, _, _, _, Mem, owing, rfl, rfl, rfl, (fun _ h => nomatch h), trivial⟩)
+  (mutant Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake :=
+    fun {M A N O N6 R6 D6 W OU} _ _ => ok core.num.U64.MAX)
+  (refutes := fun claim => by
+    have never := (claim Mem owing rfl rfl rfl (fun _ h => nomatch h)).mpr owing_queue
+    simp only [Result.ok.injEq] at never
+    exact absurd never (by decide))
+  (pin := 8488013386244636404)
+
+#rfc_acceptance LinkNdHostRfc.wake_iff_owed_rfc_deferred
+  (witness := ⟨memory.Arrays, _, _, _, _, _, _, _, _, Mem, { owing with deferred := .At 0#u64 }, rfl, rfl, rfl, rfl, trivial⟩)
+  (mutant Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake :=
+    fun {M A N O N6 R6 D6 W OU} _ _ => ok core.num.U64.MAX)
+  (refutes := fun claim => by
+    obtain ⟨_, answers, owed, -⟩ := claim Mem { owing with deferred := .At 0#u64 } rfl rfl rfl rfl
+    have next := owed owing_queue
+    simp only [Result.ok.injEq] at answers
+    rw [← answers, LinkLayerState.u64_max_val] at next
+    simp [owing, x, U64.max, U64.numBits] at next)
+  (pin := 1690063912784202242)
+
+/-- A link that always asks to be woken at once is refused: station X owes nothing. -/
+theorem wake_rejects_always_now :
+    ¬ (∀ s : ArrayLink, s.owed_up_len = 0#usize → s.due = core.num.U64.MAX → s.arp_due = core.num.U64.MAX →
+      ((ok 0#u64 : Result U64) = ok 0#u64 ↔ _root_.Link.Nd.Host.QueueCapacity s.owed_len.val)) := by
+  intro claim
+  have owed := (claim x rfl rfl rfl).mp rfl
+  unfold _root_.Link.Nd.Host.QueueCapacity at owed
+  simp [x] at owed
 
 #rfc_acceptance Link.Calls.request_meets_rfc
   (witness := by

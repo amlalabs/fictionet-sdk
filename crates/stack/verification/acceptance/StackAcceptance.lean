@@ -5,7 +5,6 @@ import StackProofs.Top.GivenTime.IpClockShipped
 import StackProofs.Top.GivenTime.IpClockWrong
 import StackProofs.Effect.Stack.DrainLinkUp
 import StackProofs.Effect.Tx.NeedsLinkDrain
-import StackProofs.Effect.Tx.HasLinkOwed
 import StackProofs.Effect.Ingress.ShortEthDelivery
 import LinkLayer.Effect.Arrive
 import StackProofs.Effect.Tx.NeedsIpDrain
@@ -19,7 +18,6 @@ witnesses and negative mutants covering every failure mode triaged in
 `difftest`:
 - Unread `owed_up` busy-poll after DAD completion (`drain_link_up_quiescent_rfc`)
 - Omitted `arp_due` in `needs_link_drain` (`needs_link_drain_complete_rfc`)
-- Ready owed-frame probe (`has_link_owed_iff_ready_rfc`)
 - Short frames reach the link unchanged, which takes a complete 42B ARP (`short_eth_accepts_complete_arp_rfc`)
 - and rejects a 41B truncated ARP (`short_eth_pad_sound_and_runt_rejected_rfc`) -/
 
@@ -240,10 +238,6 @@ def stackWithReadyOwed : StdStack :=
 def stackWithArpDueDeferred : StdStack :=
   { stackWithArpDue with link := { stackWithArpDue.link with deferred := .At 1000#u64 } }
 
-/-- `stackWithReadyOwed` with a frame deferred by the layer below at the link's time. -/
-def stackWithReadyOwedDeferred : StdStack :=
-  { stackWithReadyOwed with link := { stackWithReadyOwed.link with deferred := .At 1000#u64 } }
-
 /-- Valid 42-byte unpadded Ethernet/IPv4 ARP request (RFC 826: `hrd=1, pro=0x0800, hln=6, pln=4`). -/
 def arp42 : Slice U8 :=
   Slice.from
@@ -399,44 +393,6 @@ theorem ready_owed_prepares :
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
     simp [h2] at h)
   (pin := 8774402675157059946)
-
-/-! ### 3. `has_link_owed_iff_ready_rfc` -/
-
-#rfc_acceptance StackDifftest.has_link_owed_iff_ready_rfc
-  (witness := ⟨_, _, stackWithReadyOwed, rfl, rfl, rfl, (fun _ h => nomatch h), trivial⟩)
-  (mutant tx.Stack.has_link_owed := fun _ => ok false)
-  (refutes := fun claim => by
-    obtain ⟨hiff, -⟩ := claim stackWithReadyOwed rfl rfl rfl (fun _ h => nomatch h)
-    have hcap : Link.Nd.Host.QueueCapacity stackWithReadyOwed.link.owed_len.val := by
-      unfold Link.Nd.Host.QueueCapacity
-      decide
-    have hfalse := hiff.mpr hcap
-    simp at hfalse)
-  (pin := 628236262848949663)
-
-/-! ### 3a. `has_link_owed_iff_ready_rfc_deferred` -/
-
-#rfc_acceptance StackDifftest.has_link_owed_iff_ready_rfc_deferred
-  (witness := ⟨_, _, stackWithReadyOwedDeferred, rfl, rfl, rfl, rfl, trivial⟩)
-  (mutant tx.Stack.has_link_owed := fun _ => ok false)
-  (refutes := fun claim => by
-    obtain ⟨hiff, -⟩ := claim stackWithReadyOwedDeferred rfl rfl rfl rfl
-    have hcap : Link.Nd.Host.QueueCapacity stackWithReadyOwedDeferred.link.owed_len.val := by
-      unfold Link.Nd.Host.QueueCapacity
-      decide
-    have hfalse := hiff.mpr hcap
-    simp at hfalse)
-  (pin := 13461226966971593477)
-
-/-- Empty-row check: an always-true `has_link_owed` implementation is rejected on `baseStack`. -/
-theorem has_link_owed_rejects_always_true :
-    ¬ (∀ s : StdStack, s.link.owed_up_len = 0#usize → s.link.due = core.num.U64.MAX →
-        s.link.arp_due = core.num.U64.MAX →
-        (ok true = ok true ↔ Link.Nd.Host.QueueCapacity s.link.owed_len.val)) := by
-  intro claim
-  have hcap := (claim baseStack rfl rfl rfl).mp rfl
-  unfold Link.Nd.Host.QueueCapacity at hcap
-  simp [baseStack, baseLink] at hcap
 
 /-- The base stack two seconds on, with a link that takes no frame: any
 frame it is offered is over its receive limit, and the offer still moves

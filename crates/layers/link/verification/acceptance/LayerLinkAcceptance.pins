@@ -1515,6 +1515,14 @@ spec Link.Spec.NdHost Link.Nd.Host.Reach.stale 8841629119206580144
 spec Link.Spec.NdHost Link.Nd.Host.naUpdate.match_1 9972373924833131775
 spec Link.Spec.NdHost Link.Nd.Host.naUpdate.match_6 7607849267245363283
 
+theorem LinkNdHostRfc.wake_iff_owed_rfc
+statement 3496114274
+spec Link.Spec.NdHost Link.Nd.Host.QueueCapacity 8735441651195157591
+
+theorem LinkNdHostRfc.wake_iff_owed_rfc_deferred
+statement 1785647968
+spec Link.Spec.NdHost Link.Nd.Host.QueueCapacity 8735441651195157591
+
 theorem LinkStationSend.wrap_sends
 statement 650003092
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
