@@ -16,7 +16,8 @@ are private, and the sockets give out none with tag zero. `minted` says so. The 
 Addresses, routes and the hardware address are kept below `net`: `setIpAddrs` and
 `setRoutes` are the interface's calls (IP keeps the lists and chooses the routing), and
 `setHardwareAddr` the stack's, which is the link's. `setIpAddrs` and `setAnyIp` tell the
-sockets: what waited may go now. `learnNeighbour4` is the stack's too: the link learns the
+sockets: what waited may go now. `setIpAddrs` also gives them the interface's clock, and IP
+what the link has for it. `learnNeighbour4` is the stack's too: the link learns the
 pair, and IP and the sockets are told that they may send. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -34,7 +35,7 @@ def loanReturned {E : Type} (answer : core.result.Result (Slice U8) E) (written 
   | .Err e => .Err e
 
 inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type where
-  -- Polls, maintenance and the wake reads.
+  -- Polls and the wake reads.
   | poll (timestamp : time.Instant) (answer : iface.PollResult) (next : p.State)
       (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
         ok (answer, next.toTuple)) :
@@ -47,13 +48,6 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
         before.sockets = ok (answer, next.toTuple)) :
       PublicCall p before next
-  | pollMaintenance (timestamp : time.Instant) (next : p.Iface) (nextSockets : p.Sockets)
-      (ran : iface.InterfaceOf.poll_maintenance p.tcp p.udp before.ifaceState timestamp before.sockets =
-        ok (next, nextSockets)) :
-      PublicCall p before ((before.withIface next).withSockets nextSockets)
-  | syncSockets (next : p.Sockets)
-      (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
-      PublicCall p before (before.withSockets next)
   | pollAt (timestamp : time.Instant) (answer : Option time.Instant) (next : p.Iface)
       (ran : iface.InterfaceOf.poll_at p.tcp p.udp before.ifaceState timestamp before.sockets = ok
       (answer, next)) :

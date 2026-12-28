@@ -15,7 +15,7 @@ namespace NetAccept
 /-- The call may count up the stamp the stack puts on its addresses: a call that sets the addresses or `any_ip`, and each
 poll, in which the link may tell IP of an IPv6 address or a router. No other call does, and none more than three times. -/
 def stampCall {p : PublicProfile} {before after : p.State} : PublicCall p before after → Nat
-  | .setIpAddrs .. | .setAnyIp .. | .poll .. | .pollIngressSingle .. | .pollEgress .. | .pollMaintenance .. => 1
+  | .setIpAddrs .. | .setAnyIp .. | .poll .. | .pollIngressSingle .. | .pollEgress .. => 1
   | _ => 0
 
 /-- How many calls of the trace may have counted the stamp up. -/

@@ -75,8 +75,6 @@ inductive ProgramCall where
   | pollEgress (asked : time.Instant) (answer : iface.PollResult)
   /-- At most one frame is taken, and none sent. -/
   | pollOne (asked : time.Instant) (answer : iface.PollIngressSingleResult)
-  | maintenance (asked : time.Instant)
-  | sync
   /-- When the next poll is needed. -/
   | wakeAt (asked : time.Instant) (due : Option time.Instant)
   /-- How long until then. -/
@@ -153,8 +151,6 @@ def shownBy {p : PublicProfile} {before after : p.State} : PublicCall p before a
   | .poll asked answer _ _ => .poll asked answer
   | .pollEgress asked answer _ _ => .pollEgress asked answer
   | .pollIngressSingle asked answer _ _ => .pollOne asked answer
-  | .pollMaintenance asked _ _ _ => .maintenance asked
-  | .syncSockets _ _ => .sync
   | .pollAt asked due _ _ => .wakeAt asked due
   | .pollDelay asked wait _ _ => .wakeIn asked wait
   | .setIpAddrs asked answer _ _ _ => .addresses asked.val answer

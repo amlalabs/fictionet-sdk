@@ -100,7 +100,7 @@ theorem Replay.none_came {o : Offsets} {s : Settings} {steps : List Step} {g : P
 /-- The program gives the interface 192.0.2.1/24 and no other address, teaches it no neighbour, and polls in the first three seconds. -/
 def Calm : ProgramCall → Prop
   | .poll asked _ => asked.micros.val ≤ 3000000
-  | .pollEgress .. | .pollOne .. | .maintenance _ | .learn4 .. => False
+  | .pollEgress .. | .pollOne .. | .learn4 .. => False
   | .addresses asked _ => askedOf asked false = [(3221225985, 24)]
   | _ => True
 
@@ -133,7 +133,7 @@ theorem Replay.steady {o : Offsets} {s : Settings} {steps : List Step} {g : Prog
       generalize step.call = call at calm
       cases call with
       | poll asked _ => exact max_le now calm
-      | pollEgress | pollOne | maintenance | learn4 => exact calm.elim
+      | pollEgress | pollOne | learn4 => exact calm.elim
       | _ => exact now
     · rcases List.mem_append.mp (show _ ∈ r.linkLog ++ more.linkLog from mem) with mem | mem
       · exact ih.broadcasts all mem a here

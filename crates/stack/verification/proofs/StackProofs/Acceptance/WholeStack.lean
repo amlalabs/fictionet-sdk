@@ -224,22 +224,27 @@ def sends : ProgramCall → Bool
   | _ => false
 
 def polls : ProgramCall → Bool
-  | .poll .. | .pollEgress .. | .pollOne .. | .maintenance .. => true
+  | .poll .. | .pollEgress .. | .pollOne .. => true
   | _ => false
+
+/-- TCP has the time of the call after it: of every poll, and of a list of addresses that is taken. -/
+def setsTcpClock : ProgramCall → Bool
+  | .addresses _ answer => answer
+  | call => polls call
 
 /-- A connection runs: of a socket the program has, or of one it gave up that is not over. -/
 def ConnectionRuns (g : Program) : Prop := g.tcps ≠ [] ∨ g.leaving ≠ []
 
-/-- The time TCP has after the call: that of the call for every poll, whatever the device did in it, and no
-other call moves it. A later call on a socket runs at this time. -/
+/-- The time TCP has after the call: that of the call for every poll, whatever the device did in it, and for a list of
+addresses that is taken. No other call moves it. A later call on a socket runs at this time. -/
 def TcpClock (g : Program) (step : Step) (next : Nat) : Prop :=
-  next = if polls step.call then msOf step.now else g.tcpNow
+  next = if setsTcpClock step.call then msOf step.now else g.tcpNow
 
 /-- The clock of the call: a poll sets it to the time it was given, unless that is earlier, and no
 other call moves it. -/
 def Clocked (g : Program) (step : Step) : Prop :=
   step.now = match step.call with
-    | .poll asked _ | .pollEgress asked _ | .pollOne asked _ | .maintenance asked => max g.now asked.micros.val
+    | .poll asked _ | .pollEgress asked _ | .pollOne asked _ => max g.now asked.micros.val
     | _ => g.now
 
 /-! ## When it next needs a poll -/
@@ -513,7 +518,7 @@ structure CallShows (o : Offsets) (s : Settings) (g : Program) (r more : Records
     List.Forall₂ (fun packet frame => packet <+: packetIn s.medium frame) (packetsTaken more.linkEvents) carriers
   link : OnClock (linkRules s) r.linkLog more.linkLog (msOf step.now) ∧ OnClock (linkDuties s) r.linkLog more.linkLog (msOf step.now)
   ip : OnClock (ipRules s) r.ipLog more.ipLog (msOf step.now) ∧ OnClock (ipDuties s) r.ipLog more.ipLog (msOf step.now)
-  tcp : OnClock (tcpRules o s) r.tcpLog more.tcpLog (if polls step.call then msOf step.now else g.tcpNow)
+  tcp : OnClock (tcpRules o s) r.tcpLog more.tcpLog (if setsTcpClock step.call then msOf step.now else g.tcpNow)
   /-- A frame the device refused is no longer than the link carries; the shortest on Ethernet has 60
   octets. -/
   asked : ∀ len ∈ step.refused, len ≤ max (linkHeader s.medium + s.mtu.val) 60
