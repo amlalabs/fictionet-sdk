@@ -11,7 +11,7 @@ use fictionet_interface_datagrams::{DfMode, IpSend, TooBig};
 use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, SLOTS, Slot, reassembly_bytes,
+    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, SLOTS, Slot, layout, reassembly_bytes,
 };
 
 const ME: u32 = 0x0a00_0001;
@@ -51,7 +51,7 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
         slots: vec![FREE; limits.slots],
         reassembly: vec![0; reassembly_bytes(limits.data_max)],
         messages: vec![NO_MESSAGE; limits.messages],
-        message_bytes: vec![0; limits.messages * limits.message_bytes],
+        message_bytes: vec![0; layout(limits).messages_bytes],
         path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; limits.path_mtu_entries.0],
         path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; limits.path_mtu_entries.1],
     }
@@ -60,7 +60,7 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
 /// The layer for an MTU of 1500, reassembling 1504 data octets: this
 /// host at `ME`/24 and `ME6`/64.
 fn layer() -> Ip<Heap> {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
     assert!(l.host.add4(Cidr4 {
         address: ME,

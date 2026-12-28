@@ -57,7 +57,7 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
 fn built(messages: usize) -> Ip<Heap> {
     let limits = Limits {
         messages,
-        ..Limits::new(1500, 1504)
+        ..Limits::new(1504)
     };
     Ip::build(
         Config::new(1500),
@@ -115,8 +115,9 @@ fn frag6(id: u32, offset: u16, more: bool, data: &[u8]) -> Vec<u8> {
     v6(44, &payload)
 }
 
-fn echo4() -> Vec<u8> {
-    let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1, 1, 2, 3, 4];
+fn echo4(data: &[u8]) -> Vec<u8> {
+    let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    echo.extend_from_slice(data);
     let sum = internet(&echo);
     echo[2..4].copy_from_slice(&sum.to_be_bytes());
     v4(1, 0, 0, false, &echo)
@@ -234,7 +235,7 @@ fn run(seed: u64, messages: usize) -> (u64, u64, u64) {
         for _ in 0..rnd(4) {
             id = id.wrapping_add(1);
             let p = match rnd(5) {
-                0 => echo4(),
+                0 => echo4(&[1, 2, 3, 4]),
                 1 => v4(17, id, 0, true, &[7; 16]),
                 2 => v4(17, id, 2, false, &[7; 8]),
                 3 => frag6(u32::from(id), 0, true, &[5; 16]),
@@ -386,7 +387,7 @@ fn a_layer_below_that_defers_at_every_time_keeps_ip_waking() {
     let _ = ip.arrive(
         10,
         ToIp::Packet(IpInput::Ipv4 {
-            bytes: &echo4(),
+            bytes: &echo4(&[1, 2, 3, 4]),
             link: LinkCast::Unicast,
         }),
     );
@@ -505,7 +506,8 @@ fn silent_run(ip: &mut Ip<Heap>, now: u64, policy: u64, rnd: &mut impl FnMut(u64
 /// The longest silent run at one time with every reassembly slot open
 /// (first fragments, so each owes a Time Exceeded when it runs out), the
 /// ICMP queue full of echo replies, and the layer below refusing or
-/// deferring, against `ipTicks = slots + messages + 1`.
+/// deferring. No message here is longer than its path, so each is refused
+/// in one move and the bound is `slots + messages + 1`.
 #[test]
 fn worst_silent_run_with_full_slots_and_queue() {
     for messages in [1usize, 2, 4, 8] {
@@ -556,7 +558,7 @@ fn worst_silent_run_with_full_slots_and_queue() {
                     let _ = ip.arrive(
                         now,
                         ToIp::Packet(IpInput::Ipv4 {
-                            bytes: &echo4(),
+                            bytes: &echo4(&[1, 2, 3, 4]),
                             link: LinkCast::Unicast,
                         }),
                     );
@@ -579,7 +581,7 @@ fn worst_silent_run_with_full_slots_and_queue() {
             }
         }
         println!(
-            "slots 4, messages {messages}: ipTicks {}, worst silent run {worst} (never {}, later {}, random {}, never+one later {})",
+            "slots 4, messages {messages}: bound {}, worst silent run {worst} (never {}, later {}, random {}, never+one later {})",
             4 + messages + 1,
             by_policy[0],
             by_policy[1],
@@ -587,4 +589,30 @@ fn worst_silent_run_with_full_slots_and_queue() {
             by_policy[3]
         );
     }
+}
+
+/// The layer below refuses each fragment of a message by itself, so the
+/// silent moves of a full queue are more than one for each message.
+#[test]
+fn a_message_in_fragments_is_refused_frame_by_frame() {
+    let mut ip = built(4);
+    ip.path_too_big(
+        0,
+        fictionet_interface_datagrams::TooBig {
+            destination: Address::v4(YOU),
+            mtu: 552,
+            quoted: (1500, 20),
+        },
+    );
+    for _ in 0..4 {
+        let _ = ip.arrive(
+            0,
+            ToIp::Packet(IpInput::Ipv4 {
+                bytes: &echo4(&[7; 1400]),
+                link: LinkCast::Unicast,
+            }),
+        );
+    }
+    // 1408 octets go in three fragments of at most 528.
+    assert_eq!(silent_run(&mut ip, 0, 0, &mut |_| 0), 12);
 }

@@ -295,10 +295,7 @@ impl Layers {
             mtu as u32,
         )
         .unwrap();
-        let limits = IpLimits::new(
-            STANDARD_MESSAGES / QUEUE,
-            fictionet_layer_ip::data_in(STANDARD_REASSEMBLY, SLOTS),
-        );
+        let limits = IpLimits::new(crate::arena_data(STANDARD_REASSEMBLY, STANDARD_MESSAGES));
         let arenas = IpArenas {
             addresses4: [NO_CIDR4; IP_ADDRESSES],
             addresses6: [NO_CIDR6; IP_ADDRESSES],

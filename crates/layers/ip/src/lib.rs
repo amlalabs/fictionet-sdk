@@ -22,6 +22,7 @@
 pub mod given;
 mod icmp;
 mod id4;
+mod id6;
 pub mod igmp;
 mod memory;
 pub mod mld;
@@ -35,10 +36,11 @@ pub use given::{
     GivenAddrs, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT,
     NO_GIVEN_ROUTE, Routing,
 };
-pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, QUEUE};
+pub use icmp::{BURST, Icmp, Limit, Message, NO_MESSAGE, QUEUE};
 pub use id4::BUCKETS as ID4_BUCKETS;
 pub use memory::{
-    Arenas, Limits, Memory, data_in, emtu_r, layout, limits_valid, reassembles, reassembly_data,
+    Arenas, Limits, Memory, data_answered, data_in, emtu_r, layout, limits_valid, reassembles,
+    reassembly_data, reply_bytes,
 };
 pub use multicast::{
     GROUPS, NO_GROUP4, NO_GROUP6, has_group4, has_group6, is_link_local6, join_group4, join_group6,
@@ -650,6 +652,8 @@ pub struct Host<M: Memory> {
     has_pmtu6: bool,
     // The counters of IPv4 Identifications.
     ident4: id4::Identifications,
+    // The counter of IPv6 fragment Identifications.
+    ident6: id6::Identifications,
     /// The IPv6 link MTU the link last handed up (`LinkParameters`, RFC
     /// 4861 6.3.2 `LinkMTU`), or zero while it handed up none: then
     /// `config.mtu` (cold tail).
@@ -714,6 +718,7 @@ where
             has_pmtu4: self.has_pmtu4,
             has_pmtu6: self.has_pmtu6,
             ident4: self.ident4.clone(),
+            ident6: self.ident6.clone(),
             link_mtu6: self.link_mtu6,
             six: self.six,
             acquiring4: self.acquiring4,
@@ -812,6 +817,7 @@ impl<M: Memory> Host<M> {
             has_pmtu4: false,
             has_pmtu6: false,
             ident4: id4::Identifications::new(fold_key(&config.ipv4_id_key)),
+            ident6: id6::Identifications::new(fold_key(&config.ipv4_id_key)),
             link_mtu6: 0,
             six: configured6_of(config.gateway6),
             acquiring4: Acquiring::No,
@@ -1012,7 +1018,7 @@ impl<M: Memory> Host<M> {
     }
 
     /// Drops the owed messages at the head of the queue that outgrew their
-    /// path since they were owed ([`Icmp::front_fitting`]), so the head
+    /// path since they were owed ([`Icmp::drop_unfitting`]), so the head
     /// fits. `prepare` settles before it expires reassembly (the drops make
     /// room for Time Exceeded messages, which always fit: at most 1280
     /// octets); an arrival left for later because messages are owed settles
@@ -1022,19 +1028,18 @@ impl<M: Memory> Host<M> {
     #[cold]
     #[inline(never)]
     pub fn settle_owed(&mut self, now: u64) {
-        let owed = self.icmp.len;
         let count = if self.has_pmtu6 {
             self.path_mtu_entries.1
         } else {
             0
         };
         let entries = &self.pmtu6.as_ref()[..count];
-        let _ = self.icmp.front_fitting(
+        let dropped = self.icmp.drop_unfitting(
             entries,
             self.payload_max.1,
             (now.max(self.now), self.config.path_mtu_expiry_ms.1),
         );
-        if self.icmp.len != owed {
+        if dropped {
             let _ = self.tick(now);
         }
     }

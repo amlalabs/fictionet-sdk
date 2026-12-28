@@ -55,7 +55,7 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
 /// The layer a user of the crate builds: this host at `ME`/24 and
 /// `ME6`/64, on a link of MTU 1500.
 fn ip() -> Ip<Heap> {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     Ip::build(
         Config::new(1500),
         &limits,

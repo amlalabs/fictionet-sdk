@@ -45,7 +45,7 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
     }
 }
 
-const LIMITS: Limits = Limits::new(1500, 1504);
+const LIMITS: Limits = Limits::new(1504);
 
 /// The host's address, and the requester's on the same link.
 const ME: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;

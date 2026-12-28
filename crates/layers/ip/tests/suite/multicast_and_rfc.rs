@@ -53,7 +53,7 @@ const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
 const PEER6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0003;
 
 fn build_dual_stack() -> Ip<Heap> {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let mut cfg = Config::new(1500);
     cfg.gateway4 = GW4;
     Ip::build(
@@ -76,7 +76,7 @@ fn build_dual_stack() -> Ip<Heap> {
 
 #[test]
 fn build_validates_dual_stack_v4_only_v6_only_and_rejects_bad() {
-    let l1500 = Limits::new(1500, 1504);
+    let l1500 = Limits::new(1504);
     let ip = build_dual_stack();
     // MMS_R is the 1504 data octets a slot reassembles (RFC 1122 3.3.2).
     assert_eq!(ip.max_sizes4(0, (ME4, PEER4, 0)), (1504, 1480));
@@ -87,7 +87,7 @@ fn build_validates_dual_stack_v4_only_v6_only_and_rejects_bad() {
     );
 
     // IPv4-only at MTU 576 succeeds.
-    let l576 = Limits::new(576, 576);
+    let l576 = Limits::new(576);
     let v4_only = Ip::build(
         Config::new(576),
         &l576,
@@ -104,7 +104,7 @@ fn build_validates_dual_stack_v4_only_v6_only_and_rejects_bad() {
     assert_eq!(v4_only.max_sizes4(0, (ME4, PEER4, 0)), (576, 556));
 
     // IPv6-only at MTU 1280 succeeds.
-    let l1280 = Limits::new(1280, 1504);
+    let l1280 = Limits::new(1504);
     assert!(
         Ip::build(
             Config::new(1280),
@@ -413,7 +413,7 @@ fn rfc1122_redirect_to_a_broadcast_gateway_is_dropped() {
 /// path on its gateway.
 #[test]
 fn a_redirect_naming_a_this_network_gateway_is_dropped() {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let mut cfg = Config::new(1500);
     cfg.gateway4 = GW4;
     let mut ip = Ip::build(
@@ -511,7 +511,7 @@ fn a_redirect_naming_no_other_gateway_is_dropped() {
 /// itself, so a Redirect quoting a datagram from there is followed.
 #[test]
 fn a_redirect_about_a_datagram_from_an_address_taken_in_is_followed() {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let mut cfg = Config::new(1500);
     cfg.gateway4 = GW4;
     let mut ip = Ip::new(cfg, &limits, heap(&limits)).expect("the arenas fit");
@@ -559,7 +559,7 @@ fn a_learned_gateway_that_becomes_ours_is_not_kept() {
 fn a_gateway_taken_in_is_not_followed() {
     let remote: u32 = 0xcb00_710a; // 203.0.113.10 (off-link -> goes via GW4)
     let better: u32 = 0x0a00_00fe; // 10.0.0.254 (on-link)
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let host = || {
         let mut cfg = Config::new(1500);
         cfg.gateway4 = GW4;
@@ -600,7 +600,7 @@ fn a_gateway_taken_in_is_not_followed() {
 fn every_mask_of_the_source_counts() {
     let gw = 0x0a00_00fe;
     let hop = |held: &[Cidr4], from: u32, to: u32| {
-        let limits = Limits::new(1500, 1504);
+        let limits = Limits::new(1504);
         let mut c = Config::new(1500);
         c.gateway4 = gw;
         let ip = Ip::build(c, &limits, heap(&limits), held, &[], &[], &[]).expect("built");

@@ -131,14 +131,12 @@ fn one_arena<const R: usize, const MB: usize>(
     } else {
         near
     };
-    let mtu = device_mtu.min(holds(R) + 20).min(MB / 4);
+    let data = holds(R).min((MB / 4).saturating_sub(40) / 8 * 8);
+    let mtu = device_mtu.min(data + 20);
     // RFC 894: on an Ethernet, IP datagrams go in Ethernet frames, so the station has an address.
     let station = !on_ethernet || (ethernet && mac[0].is_multiple_of(2) && mac != [0; 6]);
-    let serves = mtu >= 68
-        && holds(R) + 20 >= mtu.max(576)
-        && (mtu < 1280 || holds(R) + 40 >= 1500)
-        && MB / 4 <= 65535
-        && station;
+    let serves =
+        mtu >= 68 && data + 20 >= mtu.max(576) && (mtu < 1280 || data + 40 >= 1500) && station;
     let valid = t.resets != 0
         && t.receive_bytes <= usize::MAX / 2
         && t.send_bytes <= usize::MAX / 2

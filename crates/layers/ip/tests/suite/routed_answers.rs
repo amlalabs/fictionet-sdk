@@ -102,7 +102,7 @@ const PEERS4: [u32; 4] = [ME + 1, 0x1402_0005, 0x1401_0005, 0x1e00_0005];
 
 const LIMITS: Limits = Limits {
     messages: 4,
-    ..Limits::new(1500, 1504)
+    ..Limits::new(1504)
 };
 
 /// The host with the routes, and the default routers if it has them.

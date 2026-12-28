@@ -6,7 +6,7 @@ use fictionet_stack::{arena_mtu, message_arena, reassembly_arena};
 /// 3.1), have their exact size.
 #[test]
 fn the_arenas_of_the_largest_datagram_are_exact() {
-    assert_eq!(message_arena(65_535), 262_140);
+    assert_eq!(message_arena(65_535), 262_240);
     assert_eq!(reassembly_arena(65_535), 295_352);
 }
 
@@ -18,8 +18,8 @@ fn an_arena_past_a_usize_is_usize_max() {
         assert_eq!(message_arena(mtu), usize::MAX, "{mtu}");
         assert_eq!(reassembly_arena(mtu), usize::MAX, "{mtu}");
     }
-    assert_eq!(message_arena(usize::MAX / 4), usize::MAX - 3);
-    assert_eq!(message_arena(usize::MAX / 4 + 1), usize::MAX);
+    assert!(message_arena(usize::MAX / 4 - 64) < usize::MAX);
+    assert_eq!(message_arena(usize::MAX / 4), usize::MAX);
 }
 
 /// The MTU that arenas of any size take is at most what a reassembled
@@ -27,6 +27,6 @@ fn an_arena_past_a_usize_is_usize_max() {
 #[test]
 fn arenas_of_any_size_have_an_mtu() {
     assert_eq!(arena_mtu(usize::MAX, usize::MAX), 65_492);
-    assert_eq!(arena_mtu(usize::MAX, 0), 0);
+    assert_eq!(arena_mtu(usize::MAX, 0), 20);
     assert_eq!(arena_mtu(0, usize::MAX), 20);
 }

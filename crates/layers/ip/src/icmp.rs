@@ -1,20 +1,18 @@
 //! The ICMP messages a host owes (echo replies and errors), each written
-//! whole, its IP header included, when it is owed, and sent in order; and
-//! the limit on the rate of the errors it sends.
+//! whole, its IP header included, when it is owed, and sent in order, one
+//! longer than its path carries in fragments; and the limit on the rate of
+//! the errors it sends.
 
 use fictionet_core::Address;
 use fictionet_core::layer::Header;
 use fictionet_interface_datagrams::length;
 use fictionet_interface_packets::Frame;
 
-use fictionet_proto_ip::ipv6;
+use fictionet_proto_ip::{ipv4, ipv6};
 
 use crate::memory::{Layout, Memory};
-use crate::{Pmtu6, path_payload6};
+use crate::{Pmtu6, path_payload6, v4, v6};
 
-/// The longest message kept by default (`Limits::message_bytes`): one
-/// full datagram of a 1500-octet link.
-pub const MESSAGE_MAX: usize = 1500;
 /// The default ICMP queue has a place for every reassembly that can expire
 /// together, including when the device can send only one reply at a time.
 pub const QUEUE: usize = crate::reasm::SLOTS;
@@ -27,12 +25,63 @@ pub struct Message {
     pub len: usize,
     /// Where it goes.
     pub hop: Address,
+    /// The data octets of each fragment but the last, a multiple of eight;
+    /// zero when it goes whole.
+    pub piece: usize,
+    /// The data octets that went in fragments.
+    pub gone: usize,
+    /// The Identification of its fragments. An IPv4 message has its own in
+    /// its header.
+    pub identification: u32,
+}
+
+/// Octets of an IPv6 Fragment header (RFC 8200 section 4.5).
+const FRAGMENT_HEADER: usize = 8;
+
+impl Message {
+    /// Of a message in fragments: the octets of its IP header, of the
+    /// headers in front of the next fragment's data, and of that data.
+    const fn next_fragment(&self) -> (usize, usize, usize) {
+        let (header, front) = match self.hop {
+            Address::V4(_) => (v4::HEADER, v4::HEADER),
+            Address::V6(_) => (v6::HEADER, v6::HEADER + FRAGMENT_HEADER),
+        };
+        let left = self.len - header - self.gone;
+        let data = if left < self.piece { left } else { self.piece };
+        (header, front, data)
+    }
+
+    /// The octets of the packet that goes next: the message, or its next
+    /// fragment.
+    const fn next_len(&self) -> usize {
+        if self.piece == 0 {
+            return self.len;
+        }
+        let (_, front, data) = self.next_fragment();
+        front + data
+    }
+
+    /// The message with nothing left but its last fragment.
+    const fn last(self) -> Self {
+        if self.piece == 0 {
+            return self;
+        }
+        let (header, _, _) = self.next_fragment();
+        let left = self.len - header - self.gone;
+        Self {
+            gone: self.gone + (left - 1) / self.piece * self.piece,
+            ..self
+        }
+    }
 }
 
 /// A place holding no message.
 pub const NO_MESSAGE: Message = Message {
     len: 0,
     hop: Address::V4([0; 4]),
+    piece: 0,
+    gone: 0,
+    identification: 0,
 };
 
 /// The messages owed, in order, in the arenas `M` names.
@@ -93,17 +142,31 @@ impl<M: Memory> Icmp<M> {
         Some(&mut self.bytes.as_mut()[from..from + self.size])
     }
 
-    /// Counts the message of `len` octets to `hop` written into `slot`.
+    /// Counts the message of `len` octets to `hop` written into `slot`, to
+    /// go whole.
     pub fn push(&mut self, len: usize, hop: Address) {
+        self.push_fragmented(len, hop, 0, 0);
+    }
+
+    /// Counts the message of `len` octets to `hop` written into `slot`, to
+    /// go in fragments of `piece` data octets with `identification`.
+    pub fn push_fragmented(&mut self, len: usize, hop: Address, piece: usize, identification: u32) {
         let at = self.next();
         if at == self.count {
             return;
         }
-        self.queue.as_mut()[at] = Message { len, hop };
+        self.queue.as_mut()[at] = Message {
+            len,
+            hop,
+            piece,
+            gone: 0,
+            identification,
+        };
         self.len += 1;
     }
 
-    /// The first message's length and next hop.
+    /// The length and next hop of the packet that goes next: the first
+    /// message, or its next fragment.
     #[must_use]
     #[inline]
     pub fn front(&self) -> Option<Header<Frame<u32>>> {
@@ -113,16 +176,17 @@ impl<M: Memory> Icmp<M> {
         Some(self.first())
     }
 
-    /// The first message's length and next hop, one being owed. Out of
-    /// line: `front` is asked in every pull, and a message is rarely owed.
+    /// `front`, a message being owed. Out of line: `front` is asked in every
+    /// pull, and a message is rarely owed.
     #[inline(never)]
     fn first(&self) -> Header<Frame<u32>> {
         let m = self.queue.as_ref()[self.start];
+        let len = m.next_len();
         Header {
-            len: m.len,
+            len,
             requested: Frame {
                 next_hop: m.hop,
-                bytes: length(m.len),
+                bytes: length(len),
                 tos: 0,
             },
             least: 0,
@@ -141,48 +205,52 @@ impl<M: Memory> Icmp<M> {
         &self.bytes.as_ref()[from..from + len]
     }
 
-    /// The first message owed that fits its path, on a link whose longest
-    /// payload is `link` with the IPv6 Path MTU entries `pmtu6`: an `ICMPv6`
-    /// message longer than the PMTU a Packet Too Big set for its path since
-    /// it was owed is dropped (RFC 8201 section 4: "After receiving a Packet
+    /// Drops the packets that go next while they do not fit their path, on a
+    /// link whose longest payload is `link` with the IPv6 Path MTU entries
+    /// `pmtu6`, and answers whether it dropped any: an `ICMPv6` message or
+    /// fragment longer than the PMTU a Packet Too Big set for its path since
+    /// it was owed does not go (RFC 8201 section 4: "After receiving a Packet
     /// Too Big message, a node must attempt to avoid eliciting more such
     /// messages in the near future. The node must reduce the size of the
     /// packets it is sending along the path").
     #[cold]
     #[inline(never)]
-    pub fn front_fitting(
-        &mut self,
-        pmtu6: &[Pmtu6],
-        link: u32,
-        clock: (u64, u64),
-    ) -> Option<Header<Frame<u32>>> {
+    pub fn drop_unfitting(&mut self, pmtu6: &[Pmtu6], link: u32, clock: (u64, u64)) -> bool {
         let (now, expiry_ms) = clock;
+        let mut dropped = false;
         while self.len > 0 {
-            let first = self.first_bytes();
-            let fits = match ipv6::fixed(first) {
-                Some(f) => {
-                    first.len()
-                        <= path_payload6(pmtu6, link, f.destination, now, expiry_ms) as usize + 40
-                }
-                None => true,
+            let Some(f) = ipv6::fixed(self.first_bytes()) else {
+                return dropped;
             };
-            if fits {
-                return self.front();
+            let most = path_payload6(pmtu6, link, f.destination, now, expiry_ms) as usize + 40;
+            let m = self.queue.as_ref()[self.start];
+            if m.next_len() <= most {
+                return dropped;
             }
-            self.pop();
+            // Its next fragments are as long, but the last may be shorter.
+            let last = m.last();
+            if last.next_len() <= most {
+                self.queue.as_mut()[self.start] = last;
+                return true;
+            }
+            self.drop_message();
+            dropped = true;
         }
-        None
+        dropped
     }
 
-    /// Copies the first message into `out`, as long, and drops it.
+    /// Writes the packet that goes next into `out`, as long, and drops it.
     pub fn pop_into(&mut self, out: &mut [u8]) {
         if self.len == 0 {
             return;
         }
-        let n = self.queue.as_ref()[self.start].len;
-        let from = self.start * self.size;
-        if out.len() == n {
-            out.copy_from_slice(&self.bytes.as_ref()[from..from + n]);
+        let m = self.queue.as_ref()[self.start];
+        if out.len() == m.next_len() {
+            if m.piece == 0 {
+                out.copy_from_slice(self.first_bytes());
+            } else {
+                write_fragment(&m, self.first_bytes(), out);
+            }
         }
         self.pop();
     }
@@ -241,10 +309,10 @@ impl<M: Memory> Icmp<M> {
         while index < self.len {
             let at = self.place(index);
             if self.on_path4(at, source, destination, tos) {
-                let len = self.queue.as_ref()[at].len;
+                let m = self.queue.as_ref()[at];
                 self.queue.as_mut()[at] = Message {
-                    len,
                     hop: Address::V4(gateway.to_be_bytes()),
+                    ..m
                 };
             }
             index += 1;
@@ -265,17 +333,74 @@ impl<M: Memory> Icmp<M> {
         (from == source) & (to == destination) & (octets[1] == tos)
     }
 
-    /// Drops the first message.
-    pub const fn pop(&mut self) {
+    /// Drops the packet that goes next: the first message, or its next
+    /// fragment and the message with its last.
+    pub fn pop(&mut self) {
         if self.len == 0 {
             return;
         }
+        let m = self.queue.as_ref()[self.start];
+        if m.piece != 0 {
+            let (header, _, data) = m.next_fragment();
+            let gone = m.gone + data;
+            if header + gone < m.len {
+                self.queue.as_mut()[self.start] = Message { gone, ..m };
+                return;
+            }
+        }
+        self.drop_message();
+    }
+
+    /// Drops the first message, of which there is one.
+    const fn drop_message(&mut self) {
         self.start = if self.start + 1 < self.count {
             self.start + 1
         } else {
             0
         };
         self.len -= 1;
+    }
+}
+
+/// Writes the next fragment of the message `m`, whose octets are `whole`,
+/// into `out`, as long as that fragment (RFC 791 section 3.2; RFC 8200
+/// section 4.5).
+#[cold]
+#[inline(never)]
+fn write_fragment(m: &Message, whole: &[u8], out: &mut [u8]) {
+    let (header, front, data) = m.next_fragment();
+    let at = header + m.gone;
+    out[front..].copy_from_slice(&whole[at..at + data]);
+    let more = at + data < m.len;
+    let offset = (m.gone / 8) as u16;
+    if let Some(h) = v4::taken(whole) {
+        let outgoing = ipv4::Outgoing {
+            tos: h.tos,
+            identification: h.identification,
+            dont_fragment: false,
+            ttl: h.ttl,
+            protocol: h.protocol,
+            source: h.source,
+            destination: h.destination,
+        };
+        let _ = ipv4::write_fragment(out, &outgoing, more, offset);
+    } else if let Some(f) = ipv6::fixed(whole) {
+        let outgoing = ipv6::Outgoing {
+            traffic_class: 0,
+            flow_label: 0,
+            next_header: ipv6::FRAGMENT,
+            hop_limit: f.hop_limit,
+            source: f.source,
+            destination: f.destination,
+        };
+        let _ = ipv6::write(out, &outgoing);
+        let fragment = ipv6::Fragment {
+            next_header: f.next_header,
+            offset,
+            more,
+            identification: m.identification,
+        };
+        out[header..front].copy_from_slice(&ipv6::fragment_octets(&fragment));
     }
 }
 

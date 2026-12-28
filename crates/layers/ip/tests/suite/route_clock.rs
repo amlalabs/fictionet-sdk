@@ -63,7 +63,7 @@ fn layer() -> Ip<Heap> {
 
 /// The same layer with `config`.
 fn layer_with(config: Config) -> Ip<Heap> {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let mut l = Ip::new(config, &limits, heap(&limits)).expect("the arenas fit");
     assert!(l.host.add4(Cidr4 {
         address: ME,

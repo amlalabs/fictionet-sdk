@@ -24,7 +24,7 @@ impl Memory for Heap {
 
 /// IP on a link of `mtu` octets, with no address and no group.
 pub(super) fn on_link(mtu: usize) -> Ip<Heap> {
-    let limits = Limits::new(mtu, 1504);
+    let limits = Limits::new(1504);
     let need = layout(&limits);
     let arenas = Arenas {
         addresses4: vec![NO_CIDR4; need.addresses4],

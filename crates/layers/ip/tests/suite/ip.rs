@@ -94,7 +94,7 @@ fn layer() -> Ip<Heap> {
 
 /// The layer `layer` makes, on the configuration `config` its user gives.
 fn layer_with(config: Config) -> Ip<Heap> {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let mut l = Ip::new(config, &limits, heap(&limits)).expect("the arenas fit");
     assert!(l.host.add4(Cidr4 {
         address: ME,
@@ -565,7 +565,7 @@ fn a_damaged_ipv4_control_message_is_dropped_while_no_place_is_free() {
             ("checksum", wrong, 0),
             ("short", short, 0),
         ] {
-            let mut limits = Limits::new(1500, 1504);
+            let mut limits = Limits::new(1504);
             limits.messages = 1;
             let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
             assert!(l.host.add4(Cidr4 {
@@ -630,10 +630,10 @@ fn an_echo_from_this_network_is_not_answered() {
 }
 
 #[test]
-fn an_echo_too_long_to_send_whole_is_answered_cut() {
-    // RFC 1122 3.2.2.6: a reply that would need fragmentation is
-    // "truncated to maximum transmission size ... and sent".
-    let limits = Limits::new(1500, 1504);
+fn an_echo_too_long_to_send_whole_is_answered_in_fragments() {
+    // RFC 1122 3.2.2.6: "Data received in an ICMP Echo Request MUST be
+    // entirely included in the resulting Echo Reply."
+    let limits = Limits::new(1504);
     let mut l = Ip::new(Config::new(68), &limits, heap(&limits)).expect("the arenas fit");
     assert!(l.host.add4(Cidr4 {
         address: ME,
@@ -642,21 +642,47 @@ fn an_echo_too_long_to_send_whole_is_answered_cut() {
     let data: Vec<u8> = (0..100u8).collect();
     let p = v4(1, YOU, ME, &echo_request(&data));
     assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
-    let h = l.prepare(0).expect("a reply is owed");
-    assert_eq!(h.len, 68);
-    let mut out = vec![0u8; h.len];
-    l.emit(0, &mut out);
-    let reply = header4(&out).expect("a well-formed reply");
+    let mut reply = Vec::new();
+    let mut identifications = Vec::new();
+    while let Some(h) = l.prepare(0) {
+        assert!(h.len <= 68, "the MTU of the link");
+        let mut out = vec![0u8; h.len];
+        l.emit(0, &mut out);
+        let fragment = header4(&out).expect("a well-formed fragment");
+        assert_eq!((fragment.source, fragment.destination), (ME, YOU));
+        assert_eq!(usize::from(fragment.fragment_offset) * 8, reply.len());
+        reply.extend_from_slice(&out[20..]);
+        assert_eq!(fragment.more_fragments, reply.len() < 108);
+        identifications.push(fragment.identification);
+    }
+    assert_eq!(identifications, [identifications[0]; 3]);
     assert_eq!(
-        (reply.total_len, reply.source, reply.destination),
-        (68, ME, YOU)
-    );
-    assert_eq!(
-        (out[20], out[21], &out[24..28]),
+        (reply[0], reply[1], &reply[4..8]),
         (0, 0, &[0x12, 0x34, 0, 1][..])
     );
-    assert_eq!(&out[28..], &data[..40]);
-    assert_eq!(internet(&out[20..]), 0);
+    assert_eq!(&reply[8..], &data);
+    assert_eq!(internet(&reply), 0);
+}
+
+#[test]
+fn the_fragments_of_a_reply_are_refused_one_at_a_time() {
+    // At most 8192 fragments carry one datagram, so a refusing layer below
+    // comes to the end of what is owed.
+    let limits = Limits::new(1504);
+    let mut l = Ip::new(Config::new(68), &limits, heap(&limits)).expect("the arenas fit");
+    assert!(l.host.add4(Cidr4 {
+        address: ME,
+        prefix: 24,
+    }));
+    let p = v4(1, YOU, ME, &echo_request(&[7; 1000]));
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    let mut refused = 0;
+    while l.prepare(0).is_some() {
+        l.unsent(0, SendRefusal::NoRoute);
+        refused += 1;
+    }
+    assert_eq!(refused, 1008 / 48);
+    assert!(refused > l.reasm.count + l.host.icmp.count + 1);
 }
 
 #[test]
@@ -697,7 +723,7 @@ fn a_refusal_is_answered_with_destination_unreachable() {
 fn layer_owing_four() -> Ip<Heap> {
     let limits = Limits {
         messages: 4,
-        ..Limits::new(1500, 1504)
+        ..Limits::new(1504)
     };
     let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
     assert!(l.host.add4(Cidr4 {
@@ -1380,7 +1406,7 @@ fn ipv4_estimate_outlasts_its_last_too_big_by_five_minutes() {
 
 #[test]
 fn build_enforces_path_mtu_expiry_minima() {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let addrs4 = [Cidr4 {
         address: ME,
         prefix: 24,
@@ -1760,10 +1786,9 @@ fn made(mtu: usize, limits: Limits) -> bool {
     Ip::new(Config::new(mtu), &limits, heap(&limits)).is_some()
 }
 
-/// Limits that reassemble a datagram of a link of `mtu` and keep an ICMP
-/// message of it.
+/// Limits that reassemble a datagram of a link of `mtu`.
 fn fits(mtu: usize) -> Limits {
-    Limits::new(mtu, fictionet_layer_ip::reassembly_data(mtu))
+    Limits::new(fictionet_layer_ip::reassembly_data(mtu))
 }
 
 /// The configured constructor takes a 1500- and a 9000-octet link.
@@ -1773,14 +1798,15 @@ fn the_configured_constructor_takes_1500_and_9000() {
     assert!(made(9000, fits(9000)));
 }
 
-/// An ICMP message past 65,535 octets, the 16-bit Total Length of a
-/// datagram (RFC 791 section 3.1), is refused, as `Ip::build` refuses it.
+/// No ICMP message is past 65,535 octets, the 16-bit Total Length of a
+/// datagram (RFC 791 section 3.1), whatever the limits ask.
 #[test]
-fn the_configured_constructor_refuses_a_message_past_the_ip_length() {
-    assert!(!made(
-        1500,
-        Limits::new(65_536, fictionet_layer_ip::reassembly_data(1500))
-    ));
+fn no_message_is_past_the_ip_length() {
+    for data in [1480, 8984, 65_472, 65_535, usize::MAX] {
+        let need = layout(&Limits::new(data));
+        assert!(need.message_bytes <= 65_535, "{data}");
+        assert_eq!(need.message_bytes, need.data_max + 40, "{data}");
+    }
 }
 
 /// An MTU past 65,535 octets (RFC 791 section 3.1) is refused, as
@@ -1789,7 +1815,7 @@ fn the_configured_constructor_refuses_a_message_past_the_ip_length() {
 fn the_configured_constructor_refuses_an_mtu_past_the_ip_length() {
     assert!(!made(
         65_536,
-        Limits::new(65_536, fictionet_layer_ip::reassembly_data(9000))
+        Limits::new(fictionet_layer_ip::reassembly_data(9000))
     ));
 }
 
@@ -1835,20 +1861,6 @@ fn messages_whose_octets_do_not_fit_a_usize_are_refused() {
     assert!(refused(&limits));
 }
 
-/// 65,535 divides `usize::MAX`, so these messages take exactly that many
-/// octets.
-#[test]
-fn messages_of_exactly_usize_max_octets_are_refused() {
-    let limits = Limits {
-        messages: usize::MAX / 65_535,
-        message_bytes: 65_535,
-        ..fits(1500)
-    };
-    assert_eq!(limits.messages * limits.message_bytes, usize::MAX);
-    assert_eq!(layout(&limits).messages_bytes, usize::MAX);
-    assert!(refused(&limits));
-}
-
 #[test]
 fn arenas_smaller_than_the_layout_are_refused() {
     let limits = Limits {
@@ -1859,8 +1871,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         slots: 3,
         data_max: 1001,
         messages: 2,
-        message_bytes: 1280,
-        ..Limits::new(1280, 1001)
+        ..Limits::new(1001)
     };
     let need = layout(&limits);
     assert_eq!(need.data_max, 1000);
@@ -1868,7 +1879,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         need.reassembly_bytes,
         3 * fictionet_layer_ip::slot_bytes(1000)
     );
-    assert_eq!(need.messages_bytes, 2 * 1280);
+    assert_eq!(need.messages_bytes, 2 * 1040);
     let make = |a: Arenas<Heap>| Ip::new(Config::new(1000), &limits, a).is_some();
     assert!(make(heap(&limits)));
     let short = [
@@ -1917,7 +1928,7 @@ fn oversized_arenas_respect_address_and_route_limits() {
         addresses6: 1,
         routes4: 1,
         routes6: 1,
-        ..Limits::new(1500, 1504)
+        ..Limits::new(1504)
     };
     let oversized = || {
         let mut arenas = heap(&limits);
@@ -2004,7 +2015,7 @@ fn add4_and_add6_refuse_addresses_a_host_may_not_hold() {
     let limits = Limits {
         addresses4: 2,
         addresses6: 2,
-        ..Limits::new(1500, 1504)
+        ..Limits::new(1504)
     };
     let v4 = |address, prefix| Cidr4 { address, prefix };
     let v6 = |address, prefix| Cidr6 { address, prefix };
@@ -2083,7 +2094,7 @@ fn add4_and_add6_refuse_addresses_a_host_may_not_hold() {
 fn the_icmp_ring_is_its_arenas_size() {
     let limits = Limits {
         messages: 1,
-        ..Limits::new(1500, 1504)
+        ..Limits::new(1504)
     };
     let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).unwrap();
     assert!(l.host.add4(Cidr4 {
@@ -2620,7 +2631,7 @@ fn malformed_ipv4_headers_are_dropped_silently() {
 
 /// An IPv4 layer with no address yet, as a host acquiring one is.
 fn unaddressed() -> Ip<Heap> {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit")
 }
 
@@ -2790,7 +2801,7 @@ fn only_dad_and_router_solicitations_go_from_unspecified6() {
 /// IPv6 gateway the router the link hands up becomes IP's default router.
 #[test]
 fn ipv6_addresses_and_default_router_follow_the_link() {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let mine = Cidr6 {
         address: ME6,
         prefix: 64,
@@ -2838,7 +2849,7 @@ fn ipv6_addresses_and_default_router_follow_the_link() {
 /// back in its place, not at the end.
 #[test]
 fn ipv6_addresses_stay_in_their_configured_order() {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let at = |n: u128| Cidr6 {
         address: 0x2001_0db8_0000_0000_0000_0000_0000_0000 + n,
         prefix: 64,
@@ -2901,7 +2912,7 @@ fn ipv6_addresses_stay_in_their_configured_order() {
 /// assigned, so nothing is sent from it).
 #[test]
 fn owed_ipv6_messages_follow_a_reconfiguration() {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let a = 0x2001_0db8_0001_0000_0000_0000_0000_0001;
     let b = 0x2001_0db8_0001_0000_0000_0000_0000_0002;
     let remote = 0x2001_0db8_0002_0000_0000_0000_0000_0001;
@@ -3032,7 +3043,7 @@ fn an_acquiring_host_takes_a_unicast_from_a_class_e_source() {
 // ---- any_ip as a call on IP ----
 
 fn arenas_fit(config: Config) -> Option<Ip<Heap>> {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     Ip::build(
         config,
         &limits,
@@ -3391,7 +3402,7 @@ const REFUSED: [(&str, Change); 9] = [
 
 #[test]
 fn the_configured_constructor_refuses_what_build_refuses() {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let mut taken = Vec::new();
     for (why, change) in REFUSED {
         let mut config = Config::new(1500);
@@ -3415,7 +3426,7 @@ fn the_configured_constructor_refuses_what_build_refuses() {
 /// octets by `Ip::new` alone.
 #[test]
 fn the_configured_constructor_takes_the_edges() {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let edges: [Change; 6] = [
         |c| c.hop_limit = 1,
         |c| c.reassembly_timeout_ms = 1,
@@ -3662,7 +3673,7 @@ struct StandsCounts {
 /// own taken Redirect, or another host's), `any_ip`, static routes and time.
 #[test]
 fn a_held_redirect_stands_on_a_connected_gateway_and_a_remote_path() {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let mut counts = StandsCounts::default();
     let mut violations: Vec<String> = Vec::new();
     let seeds = 6000u64;

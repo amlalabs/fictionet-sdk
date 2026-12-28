@@ -1,7 +1,7 @@
 //! IPv6 Path MTU Discovery (RFC 8201): a path starts at the link's MTU, a
 //! Packet Too Big a transport takes lowers it for its path and never raises
-//! it, one below 1280 octets is discarded, echo replies follow the path's
-//! PMTU, and an owed reply that outgrew its path is dropped. A Packet Too
+//! it, one below 1280 octets is discarded, echo replies longer than the path's
+//! PMTU leave in fragments, and an owed reply that outgrew its path is dropped. A Packet Too
 //! Big no transport takes changes no path.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
@@ -60,7 +60,7 @@ const PEER6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0003;
 const ROUTER6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
 
 fn build() -> Ip<Heap> {
-    build_with(Limits::new(1500, 1504))
+    build_with(Limits::new(1504))
 }
 
 fn build_with(limits: Limits) -> Ip<Heap> {
@@ -261,15 +261,55 @@ fn echo_replies_follow_the_path_mtu() {
     assert_eq!(first.len, 1448);
     let mut out = vec![0u8; first.len];
     ip.emit(10, &mut out);
+    let first_reply = &out[40..];
     assert!(ip.prepare(10).is_none());
     assert!(taken(&mut ip, 20, &too_big(PEER6, 1400)));
-    let _ = arrive(&mut ip, 30, &echo_request(1400));
-    assert!(
-        ip.prepare(30).is_none(),
-        "a reply over the path's PMTU is not sent"
-    );
+    // RFC 4443 section 4.2: the data "MUST be returned entirely and
+    // unmodified", so a reply over the path's PMTU leaves in fragments (RFC
+    // 8200 section 4.5), each reply with an Identification of its own.
+    let mut identifications = Vec::new();
+    for _ in 0..2 {
+        let _ = arrive(&mut ip, 30, &echo_request(1400));
+        let mut data = Vec::new();
+        for (len, field) in [(1400, 1u16), (104, 1352)] {
+            assert_eq!(ip.prepare(30).expect("a fragment").len, len);
+            let mut out = vec![0u8; len];
+            ip.emit(30, &mut out);
+            assert_eq!((out[6], out[40]), (44, 58));
+            assert_eq!(out[42..44], field.to_be_bytes());
+            identifications.push(out[44..48].to_vec());
+            data.extend_from_slice(&out[48..]);
+        }
+        assert!(ip.prepare(30).is_none());
+        assert_eq!(data, first_reply);
+    }
+    assert_eq!(identifications[0], identifications[1]);
+    assert_eq!(identifications[2], identifications[3]);
+    assert_ne!(identifications[0], identifications[2]);
     let _ = arrive(&mut ip, 40, &echo_request(1352));
     assert_eq!(ip.prepare(40).expect("a reply that fits").len, 1400);
+}
+
+/// What is left of a reply in fragments keeps its place in the queue: the
+/// message behind it leaves after its last fragment, and the ones to a next
+/// hop that does not resolve are dropped with what is left of them.
+#[test]
+fn a_reply_in_fragments_keeps_its_place() {
+    let mut ip = build();
+    assert!(taken(&mut ip, 10, &too_big(PEER6, 1400)));
+    let _ = arrive(&mut ip, 20, &echo_request(1400));
+    let _ = arrive(&mut ip, 20, &echo_request(4));
+    let mut lengths = Vec::new();
+    while let Some(h) = ip.prepare(20) {
+        lengths.push(h.len);
+        ip.emit(20, &mut vec![0u8; h.len]);
+    }
+    assert_eq!(lengths, [1400, 104, 52]);
+    let _ = arrive(&mut ip, 30, &echo_request(1400));
+    ip.emit(30, &mut [0u8; 1400]);
+    assert_eq!(ip.prepare(30).expect("the last fragment").len, 104);
+    ip.host.icmp.drop_to(Address::V6(PEER6.to_be_bytes()));
+    assert!(ip.prepare(30).is_none());
 }
 
 #[test]
@@ -436,7 +476,7 @@ fn the_link_mtu_handed_up_is_the_one_used() {
 
 #[test]
 fn path_mtu_buckets_use_the_selected_capacity() {
-    let mut limits = Limits::new(1500, 1504);
+    let mut limits = Limits::new(1504);
     limits.path_mtu_entries = (2, 2);
     let mut ip = build_with(limits);
     assert!(taken(&mut ip, 10, &too_big(PEER6, 1400)));
@@ -591,7 +631,7 @@ fn a_reassembled_echo_request_of_code_1_is_answered() {
 /// The layer with one place for a message it owes: an Echo Reply takes it at
 /// 10, and the layer below answers "later" for it then.
 fn full() -> Ip<Heap> {
-    let mut limits = Limits::new(1500, 1504);
+    let mut limits = Limits::new(1504);
     limits.messages = 1;
     let mut ip = build_with(limits);
     let _ = arrive(&mut ip, 10, &echo_request(4));

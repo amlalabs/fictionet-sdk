@@ -55,7 +55,7 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
 
 /// A host at `ME`/24 whose default gateway is `G1`.
 fn layer() -> Ip<Heap> {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let mut config = Config::new(1500);
     config.gateway4 = G1;
     Ip::build(

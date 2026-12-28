@@ -14,8 +14,8 @@ use fictionet_interface_frames::Wire;
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName, TcpState};
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, HEADER4,
-    Ip, Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, QUEUE, ROUTES as IP_ROUTES, Route4, Route6, SLOTS, Slot,
+    Ip, Limits as IpLimits, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_ROUTE4,
+    NO_ROUTE6, QUEUE, ROUTES as IP_ROUTES, Route4, Route6, SLOTS, Slot,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium,
@@ -115,7 +115,7 @@ fn ethernet_link(address: [u8; 4], mac_last: u8, mtu: usize) -> Link<LinkArrays>
 }
 
 fn ip(address: [u8; 4], mtu: usize) -> Ip<IpArena> {
-    let limits = IpLimits::new(MESSAGE_MAX, 3072);
+    let limits = IpLimits::new(3072);
     let need = fictionet_layer_ip::layout(&limits);
     let mut ip = Ip::new(
         IpConfig::new(mtu),

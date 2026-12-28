@@ -118,13 +118,21 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
     /// The interface's IP reassembly arena of `R2` octets and ICMP message
     /// arena of `MB2`, by default for an MTU of 1500. For a device whose MTU is
     /// above that:
-    /// `ip_arenas::<{ reassembly_arena(9000) }, { message_arena(9000) }>()`
-    /// ([`reassembly_arena`](crate::memory::reassembly_arena),
-    /// [`message_arena`](crate::memory::message_arena)). With the standard
-    /// arenas the interface takes a device MTU of 1500 at most. No network
-    /// is made on a device whose IP MTU is below 68 octets. The stack
-    /// holds the arenas inline, so their sizes are part of the network's
-    /// type.
+    /// `ip_arenas::<{ reassembly_arena(9000) }, { message_arena(9000) }>()`.
+    ///
+    /// Take both sizes from [`reassembly_arena`](crate::memory::reassembly_arena)
+    /// and [`message_arena`](crate::memory::message_arena), for the MTU of the
+    /// device. The reassembly arena holds four datagrams with what is noted of
+    /// them. The message arena holds four ICMP messages, each as long as the
+    /// Echo Reply to the longest datagram reassembled, so it is larger than
+    /// four times the MTU.
+    ///
+    /// A smaller arena lowers the MTU: the interface uses the device's MTU or
+    /// the longest IPv4 datagram that both arenas hold, whichever is less. When
+    /// they hold less than a host must take (576 octets, and 1500 where IPv6
+    /// runs), or the IP MTU is below 68 octets,
+    /// [`build`](Self::build) answers [`Error::Device`]. The stack holds the
+    /// arenas inline, so their sizes are part of the network's type.
     pub const fn ip_arenas<const R2: usize, const MB2: usize>(self) -> Builder<ACQUIRE, R2, MB2> {
         self.with_types()
     }

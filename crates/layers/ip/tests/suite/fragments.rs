@@ -73,7 +73,7 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
 /// The layer for an MTU of 1500, reassembling 1504 data octets: this
 /// host at `ME`/24 and `ME6`/64.
 fn layer() -> Ip<Heap> {
-    layer_with(Limits::new(1500, 1504))
+    layer_with(Limits::new(1504))
 }
 
 fn layer_with(limits: Limits) -> Ip<Heap> {
@@ -92,7 +92,7 @@ fn layer_with(limits: Limits) -> Ip<Heap> {
 /// The layer on a link of this MTU, reassembling 1504 data octets: this
 /// host at `ME`/24.
 fn layer_at(mtu: usize) -> Ip<Heap> {
-    let limits = Limits::new(mtu, 1504);
+    let limits = Limits::new(1504);
     let mut l = Ip::new(Config::new(mtu), &limits, heap(&limits)).expect("the arenas fit");
     assert!(l.host.add4(Cidr4 {
         address: ME,
@@ -541,8 +541,8 @@ fn fragmentation_needed_notice(protocol: u8, destination: u32) -> Vec<u8> {
 fn an_ipv6_link_reassembles_1500_octets() {
     use fictionet_layer_ip::{reassembles, reassembly_data};
     assert!(reassembly_data(1280) + 40 >= 1500);
-    assert!(!reassembles(&Limits::new(1500, 1264), 1280));
-    assert!(reassembles(&Limits::new(1500, 1464), 1280));
+    assert!(!reassembles(&Limits::new(1264), 1280));
+    assert!(reassembles(&Limits::new(1464), 1280));
     assert_eq!(reassembly_data(1000), 984);
 }
 
@@ -576,10 +576,10 @@ fn mms_r_is_what_a_slot_reassembles() {
         [560, 560, 1480, 8984]
     );
     for mtu in [576, 1280, 1500, 9000] {
-        let fits = Limits::new(1500, reassembly_data(mtu));
+        let fits = Limits::new(reassembly_data(mtu));
         assert!(reassembles(&fits, mtu), "{mtu}");
         assert!(
-            !reassembles(&Limits::new(1500, reassembly_data(mtu) - 8), mtu),
+            !reassembles(&Limits::new(reassembly_data(mtu) - 8), mtu),
             "{mtu}"
         );
         assert!(!reassembles(&Limits { slots: 0, ..fits }, mtu), "{mtu}");
@@ -588,13 +588,13 @@ fn mms_r_is_what_a_slot_reassembles() {
     assert_eq!(layer().max_sizes4(0, (ME, YOU, 0)).0, 1504);
     assert_eq!(layer().max_sizes6(YOU6).0, 1504);
     // 8984 on a 9000-octet link.
-    let limits = Limits::new(9000, reassembly_data(9000));
+    let limits = Limits::new(reassembly_data(9000));
     let l = Ip::new(Config::new(9000), &limits, heap(&limits)).expect("the arenas fit");
     assert_eq!(l.max_sizes4(0, (ME, YOU, 0)).0, 8984);
     assert_eq!(l.max_sizes6(YOU6).0, 8984);
     // A slot smaller than the link does not reassemble a datagram of it:
     // the layer is not made.
-    let limits = Limits::new(9000, 1504);
+    let limits = Limits::new(1504);
     assert!(Ip::new(Config::new(9000), &limits, heap(&limits)).is_none());
 }
 
@@ -620,7 +620,7 @@ fn reassembly_sizes_past_a_usize_are_usize_max() {
 
 #[test]
 fn ipv4_path_mtu_cache_replaces_a_colliding_destination() {
-    let mut limits = Limits::new(1500, 1504);
+    let mut limits = Limits::new(1504);
     limits.path_mtu_entries.0 = 1;
     let other = YOU + 1;
     let mut l = layer_with(limits);
@@ -1534,12 +1534,12 @@ fn a_layout_that_cannot_reassemble_emtu_r_is_refused() {
     // RFC 1122 3.3.2: reassembly MUST be implemented, EMTU_R at least 576.
     let none = Limits {
         slots: 0,
-        ..Limits::new(1500, 1504)
+        ..Limits::new(1504)
     };
     assert!(Ip::build(Config::new(1500), &none, heap(&none), &[], &[], &[], &[]).is_none());
-    let small = Limits::new(1500, 1024);
+    let small = Limits::new(1024);
     assert!(Ip::build(Config::new(1500), &small, heap(&small), &[], &[], &[], &[]).is_none());
-    let enough = Limits::new(1500, 1480);
+    let enough = Limits::new(1480);
     assert!(
         Ip::build(
             Config::new(1500),
@@ -1572,7 +1572,7 @@ fn a_reassembled_redirect_moves_the_replies_already_owed_on_its_path() {
     const GATEWAY: u32 = 0x0a00_00fe;
     const BETTER: u32 = 0x0a00_0005;
     const FAR: u32 = 0xc000_0207;
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let mut config = Config::new(1500);
     config.gateway4 = GATEWAY;
     let mut l = Ip::new(config, &limits, heap(&limits)).expect("the arenas fit");
@@ -1741,7 +1741,7 @@ fn ipv4_same_octet_overlaps_leave_room_for_the_next_datagram() {
 /// longer holds.
 #[test]
 fn a_reassembly_outlives_the_address_its_first_fragment_was_for() {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let mine = Cidr6 {
         address: ME6,
         prefix: 64,
@@ -2051,10 +2051,11 @@ fn an_icmp_error_that_waited_keeps_its_identification_to_itself() {
     assert_eq!(identification(&out[0]), first.wrapping_add(2));
 }
 
-/// An Echo Reply leaves with Don't Fragment clear, as Linux's does, so the answer to a long Echo
-/// Request arrives over a path narrower than this host's link.
+/// An Echo Reply longer than its path carries leaves in fragments that fit it, as Linux's does
+/// (`ip_append_data` cuts to `dst_mtu`), with Don't Fragment clear, so a router whose next link is
+/// narrower still passes them on.
 #[test]
-fn an_echo_reply_may_be_fragmented_on_its_path() {
+fn an_echo_reply_leaves_in_fragments_that_fit_its_path() {
     let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
     echo.extend_from_slice(&counting(1000));
     let sum = internet(&echo);
@@ -2063,10 +2064,13 @@ fn an_echo_reply_may_be_fragmented_on_its_path() {
     l.path_too_big(0, narrow_path(700));
     assert!(done(l.arrive(0, v4in(&frag4(1, 12, 0, false, 0, &echo)))));
     let out = drain(&mut l, 0);
-    assert_eq!(out.len(), 1);
+    let lengths: Vec<usize> = out.iter().map(Vec::len).collect();
+    assert_eq!(lengths, [700, 348]);
+    assert_eq!(out[0][6..8], [0x20, 0], "More Fragments alone");
+    assert_eq!(out[1][6..8], [0, 85], "the last, 680 octets in");
+    assert_eq!(out[0][4..6], out[1][4..6], "one Identification");
     assert_eq!(out[0][20], 0, "an Echo Reply");
-    assert_eq!(out[0].len(), 1028);
-    assert_eq!(out[0][6..8], [0, 0], "Don't Fragment is clear");
+    assert_eq!([&out[0][28..], &out[1][20..]].concat(), counting(1000));
 }
 
 /// The Destination Unreachable about a refused datagram comes from the address the datagram was sent
@@ -2370,7 +2374,7 @@ fn an_arrival_ends_the_expired_reassemblies_when_the_queue_is_full() {
     let sum = internet(&echo);
     echo[2..4].copy_from_slice(&sum.to_be_bytes());
     let mut l = four_reassemblies([0; 4]);
-    for _ in 1..Limits::new(1500, 1504).messages {
+    for _ in 1..Limits::new(1504).messages {
         assert!(done(
             l.arrive(59_999, v4in(&frag4(1, 40, 0, false, 0, &echo)))
         ));
@@ -2405,7 +2409,7 @@ fn echo6(n: usize) -> Vec<u8> {
 /// A host with one place for a message, which holds an Echo Reply that is
 /// too long for its path since a Packet Too Big.
 fn ring_of_an_unsendable_reply() -> Layer4 {
-    let mut limits = Limits::new(1500, 1504);
+    let mut limits = Limits::new(1504);
     limits.messages = 1;
     let mut l = layer_with(limits);
     assert!(done(l.arrive(0, v6in(&v6(58, YOU6, ME6, &echo6(1400))))));
@@ -2467,7 +2471,7 @@ fn an_ipv4_echo_in_fragments_takes_the_place_of_an_unsendable_reply() {
 /// none, however it came.
 #[test]
 fn an_echo_request_never_takes_the_place_of_a_reply_that_fits() {
-    let mut limits = Limits::new(1500, 1504);
+    let mut limits = Limits::new(1504);
     limits.messages = 1;
     let first = echo6(24);
     let request = echo6(16);

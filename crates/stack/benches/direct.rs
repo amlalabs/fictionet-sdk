@@ -119,8 +119,8 @@ mod direct {
     use fictionet_interface_streams::tcp::{TcpName, TcpState};
     use fictionet_layer_ip::{
         ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
-        Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6,
-        NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, QUEUE, ROUTES as IP_ROUTES, Route4, Route6, SLOTS, Slot,
+        Limits as IpLimits, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_ROUTE4,
+        NO_ROUTE6, QUEUE, ROUTES as IP_ROUTES, Route4, Route6, SLOTS, Slot,
     };
     use fictionet_layer_link::{
         Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link,
@@ -284,7 +284,7 @@ mod direct {
             v4_bits(last),
         ));
 
-        let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
+        let limits = IpLimits::new(REASSEMBLY_DATA);
         let need = fictionet_layer_ip::layout(&limits);
         let mut ip = Ip::new(
             IpConfig::new(1500),

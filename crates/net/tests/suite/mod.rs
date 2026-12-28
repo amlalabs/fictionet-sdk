@@ -40,6 +40,7 @@ mod learn_without_a_free_place;
 mod limit_ends_after_all_of_it;
 mod link_local_broadcast_gateway;
 mod link_mss;
+mod long_echo_reply;
 mod maintenance_tells_sockets;
 mod malformed_packets;
 mod memory;

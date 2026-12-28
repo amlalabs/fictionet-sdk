@@ -22,12 +22,13 @@ use fictionet_net::{Error, Net, OwnedNet, TcpStream, UdpSocket};
 
 use super::memory::net_sized;
 
-type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
+pub type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
-struct Wire {
-    rx: Shared,
-    tx: Shared,
-    frame: Vec<u8>,
+pub struct Wire {
+    pub rx: Shared,
+    pub tx: Shared,
+    pub frame: Vec<u8>,
+    pub mtu: usize,
 }
 
 impl Device for Wire {
@@ -47,37 +48,38 @@ impl Device for Wire {
     fn capabilities(&self) -> DeviceCapabilities {
         DeviceCapabilities {
             medium: Medium::Ip,
-            max_transmission_unit: 1500,
+            max_transmission_unit: self.mtu,
             ..DeviceCapabilities::default()
         }
     }
 }
 
-const LOCAL4: Ipv4Address = Ipv4Address::new(192, 168, 1, 1);
-const REMOTE4: Ipv4Address = Ipv4Address::new(192, 168, 1, 2);
+pub const LOCAL4: Ipv4Address = Ipv4Address::new(192, 168, 1, 1);
+pub const REMOTE4: Ipv4Address = Ipv4Address::new(192, 168, 1, 2);
 const ROUTER4: Ipv4Address = Ipv4Address::new(192, 168, 1, 254);
-const LOCAL6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
-const REMOTE6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
+pub const LOCAL6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
+pub const REMOTE6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
 const ROUTER6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00fe;
 const PORT: u16 = 4000;
-const REMOTE_PORT: u16 = 5000;
+pub const REMOTE_PORT: u16 = 5000;
 
-struct Host {
+pub struct Host {
     net: OwnedNet,
     wire: Wire,
     inbound: Shared,
-    outbound: Shared,
+    pub outbound: Shared,
     socket: UdpSocket,
 }
 
 impl Host {
-    fn new(address: Cidr) -> Self {
+    pub fn new(address: Cidr) -> Self {
         let inbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let outbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let mut wire = Wire {
             frame: Vec::new(),
             rx: inbound.clone(),
             tx: outbound.clone(),
+            mtu: 1500,
         };
         // The UDP ports are drawn from the low octet of the address.
         let id = match address.address() {
@@ -178,7 +180,7 @@ impl Host {
     }
 
     /// Sends `len` octets to `to` and returns the one packet that left.
-    fn send(&mut self, to: Endpoint, len: usize) -> Vec<u8> {
+    pub fn send(&mut self, to: Endpoint, len: usize) -> Vec<u8> {
         self.send_slice(&vec![7; len], to);
         self.poll();
         let mut sent: Vec<Vec<u8>> = self.outbound.borrow_mut().drain(..).collect();
@@ -186,13 +188,13 @@ impl Host {
         sent.pop().unwrap()
     }
 
-    fn arrive(&mut self, packet: Vec<u8>) {
+    pub fn arrive(&mut self, packet: Vec<u8>) {
         self.inbound.borrow_mut().push_back(packet);
         self.poll();
     }
 }
 
-fn sum(octets: &[u8], mut acc: u32) -> u32 {
+pub fn sum(octets: &[u8], mut acc: u32) -> u32 {
     let mut i = 0;
     while i + 1 < octets.len() {
         acc += u32::from(u16::from_be_bytes([octets[i], octets[i + 1]]));
@@ -204,7 +206,7 @@ fn sum(octets: &[u8], mut acc: u32) -> u32 {
     acc
 }
 
-fn fold(mut acc: u32) -> u16 {
+pub fn fold(mut acc: u32) -> u16 {
     while acc > 0xffff {
         acc = (acc & 0xffff) + (acc >> 16);
     }
@@ -236,7 +238,7 @@ fn frag_needed(quoted: &[u8], mtu: u16) -> Vec<u8> {
 
 /// An ICMPv6 Packet Too Big (type 2) from the router quoting as much of
 /// `quoted` as fits the minimum MTU, with MTU `mtu` (RFC 4443 section 3.2).
-fn too_big(quoted: &[u8], mtu: u32) -> Vec<u8> {
+pub fn too_big(quoted: &[u8], mtu: u32) -> Vec<u8> {
     let mut icmp = vec![2u8, 0, 0, 0];
     icmp.extend_from_slice(&mtu.to_be_bytes());
     icmp.extend_from_slice(&quoted[..quoted.len().min(1280 - 48)]);

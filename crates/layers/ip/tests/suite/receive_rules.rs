@@ -45,7 +45,7 @@ const PEER6: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0002;
 const ALL_NODES: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
 
 fn build() -> Ip<Heap> {
-    let limits = Limits::new(1500, 1504);
+    let limits = Limits::new(1504);
     let mine = Cidr6 {
         address: ME6,
         prefix: 64,

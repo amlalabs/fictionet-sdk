@@ -1,5 +1,5 @@
 //! The open-API stack built by hand on the real Rust code: `Stack::new` for a medium, address, MTU and seed;
-//! the MTU between IPv4's minimum reassembly size and ICMP's `MESSAGE_MAX`;
+//! the MTU between IPv4's minimum reassembly size and 1500;
 //! TCP's ISN key, its own secret; `Tcp::new` and `Udp::new` on lawful storage.
 //! Two such stacks then run a TCP connection (handshake, data both ways, close
 //! from each side) and a UDP exchange through the open API (`Tcp::host_call`,
@@ -19,7 +19,7 @@ use fictionet_interface_datagrams_with_ports::{
 use fictionet_interface_streams::tcp::{
     TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpState,
 };
-use fictionet_layer_ip::{Above, Cidr4, MESSAGE_MAX, NO_CIDR4, NO_CIDR6, Refusal};
+use fictionet_layer_ip::{Above, Cidr4, NO_CIDR4, NO_CIDR6, Refusal};
 use fictionet_layer_link::Medium;
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Config as TcpConfig, Conn, Memory as TcpMemory, NO_RESET, Owed, RESETS,
@@ -144,7 +144,7 @@ fn node(last: u8, seed: u64) -> Node {
     let mtu = stack.ip.mtu();
     assert_eq!(mtu, MTU);
     assert!(IPV4_MIN_REASSEMBLY <= mtu);
-    assert!(mtu <= MESSAGE_MAX);
+    assert!(mtu <= 1500);
 
     // key: TCP's ISN key, a secret of its own, not derived from `nd`.
     let mut key = [1; 32];

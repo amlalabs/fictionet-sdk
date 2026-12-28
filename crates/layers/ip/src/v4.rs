@@ -783,13 +783,17 @@ fn quoted<'a, M: Memory>(
 /// copied in first, then the ICMP header and its checksum, then the IP
 /// header (RFC 792; RFC 791 3.1). Don't Fragment is clear, as Linux's ICMP
 /// socket leaves it (`IP_PMTUDISC_DONT`): a router with a narrower next link
-/// cuts the message into fragments and does not drop it.
+/// cuts the message into fragments and does not drop it. One longer than the
+/// path carries leaves in fragments.
 fn send<M: Memory>(host: &mut Host<M>, ends: (u32, u32), message: icmp::Message, data: &[u8]) {
     let (from, to) = ends;
     let length = HEADER + 8 + data.len();
-    if length > host.config.mtu {
-        return;
-    }
+    let path = host.payload_max4(to) as usize;
+    let piece = if 8 + data.len() > path {
+        path / 8 * 8
+    } else {
+        0
+    };
     let Some(hop) = host.next_hop4_for(from, to, 0) else {
         return;
     };
@@ -829,7 +833,7 @@ fn send<M: Memory>(host: &mut Host<M>, ends: (u32, u32), message: icmp::Message,
     if !ipv4::write(out, &outgoing) {
         return;
     }
-    host.icmp.push(length, hop);
+    host.icmp.push_fragmented(length, hop, piece, 0);
 }
 
 /// An ICMP Echo `request` in the datagram `p` to this host, its header `h`,
@@ -853,20 +857,6 @@ fn echo<M: Memory>(host: &mut Host<M>, h: &V4, request: Echo, p: &[u8]) {
     if !host.sends_from4(h.destination) {
         return;
     }
-    // RFC 1122 3.2.2.6: "if sending the Echo Reply requires intentional
-    // fragmentation that is not implemented, the datagram MUST be
-    // truncated to maximum transmission size ... and sent". This host does
-    // not fragment: the reply's data is cut to what one datagram it sends
-    // carries.
-    let slot = host.icmp.size.saturating_sub(HEADER);
-    let max = host.payload_max.0 as usize;
-    let most = if max < slot { max } else { slot };
-    let room = most.saturating_sub(8);
-    let data = if data.len() > room {
-        &data[..room]
-    } else {
-        data
-    };
     let reply = icmp::Message::V4EchoReply(request);
     send(host, (h.destination, h.source), reply, data);
 }

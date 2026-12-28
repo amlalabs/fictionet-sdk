@@ -420,6 +420,9 @@ const DOMAIN_IPV4_ID_BUCKET: u8 = 0x04;
 /// ([`ipv4_id_start`]).
 const DOMAIN_IPV4_ID_START: u8 = 0x05;
 
+/// Domain separator for the IPv6 fragment Identifications ([`ipv6_id_offset`]).
+const DOMAIN_IPV6_ID: u8 = 0x06;
+
 /// The IPv4 Identification counter of `(source, destination, protocol)`.
 ///
 /// Domain-separated SipHash-2-4 under the folded key `key`, as Linux
@@ -438,6 +441,23 @@ pub const fn ipv4_id_bucket(key: (u64, u64), source: u32, destination: u32, prot
 pub const fn ipv4_id_start(key: (u64, u64), bucket: u32, now: u64) -> u16 {
     let m0 = (DOMAIN_IPV4_ID_START as u64) | ((bucket as u64) << 8);
     siphash24_2blocks(key.0, key.1, m0, now) as u16
+}
+
+/// Where the fragment Identifications from `source` to `destination` start.
+///
+/// Domain-separated SipHash-2-4 under the folded key `key`: secret, so one
+/// destination's do not tell another's (RFC 7739 section 5.3).
+#[must_use]
+pub const fn ipv6_id_offset(key: (u64, u64), source: u128, destination: u128) -> u32 {
+    siphash24_5blocks(
+        key.0,
+        key.1,
+        DOMAIN_IPV6_ID as u64,
+        (source >> 64) as u64,
+        source as u64,
+        (destination >> 64) as u64,
+        destination as u64,
+    ) as u32
 }
 
 /// Domain-separated SipHash-2-4 over a 4-tuple `(local, local_port, remote, remote_port)`.

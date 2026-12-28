@@ -68,9 +68,6 @@ pub struct Limits {
     /// as an ICMP message lost on the way (RFC 1122 section 3.2.2 lets a
     /// host limit the errors it sends; an echo reply lost is a lost reply).
     pub messages: usize,
-    /// The longest ICMP message kept, its IP header included: the link's
-    /// MTU. A message longer is not sent.
-    pub message_bytes: usize,
 }
 
 /// Written out: the comparison of a pair has no translation.
@@ -85,7 +82,6 @@ impl PartialEq for Limits {
             slots,
             data_max,
             messages,
-            message_bytes,
         } = *other;
         self.addresses4 == addresses4
             && self.addresses6 == addresses6
@@ -96,16 +92,14 @@ impl PartialEq for Limits {
             && self.slots == slots
             && self.data_max == data_max
             && self.messages == messages
-            && self.message_bytes == message_bytes
     }
 }
 
 impl Limits {
     /// Four addresses and eight static routes of each family, four datagrams
-    /// of `data_max` data octets reassembled at once, two ICMP messages of up
-    /// to `mtu` octets owed.
+    /// of `data_max` data octets reassembled at once, four ICMP messages owed.
     #[must_use]
-    pub const fn new(mtu: usize, data_max: usize) -> Self {
+    pub const fn new(data_max: usize) -> Self {
         Self {
             addresses4: crate::ADDRESSES,
             addresses6: crate::ADDRESSES,
@@ -115,7 +109,6 @@ impl Limits {
             slots: crate::reasm::SLOTS,
             data_max,
             messages: crate::icmp::QUEUE,
-            message_bytes: mtu,
         }
     }
 }
@@ -142,7 +135,7 @@ pub struct Layout {
     pub reassembly_bytes: usize,
     /// Places for ICMP messages owed.
     pub messages: usize,
-    /// Octets of each ICMP message's place.
+    /// Octets of each ICMP message's place: [`reply_bytes`] of `data_max`.
     pub message_bytes: usize,
     /// Octets of the ICMP messages' arena: `message_bytes` for each place.
     pub messages_bytes: usize,
@@ -203,10 +196,39 @@ pub const fn layout(limits: &Limits) -> Layout {
         data_max,
         reassembly_bytes: sat_mul_usize(limits.slots, slot_bytes(data_max)),
         messages: limits.messages,
-        message_bytes: limits.message_bytes,
-        messages_bytes: sat_mul_usize(limits.messages, limits.message_bytes),
+        message_bytes: reply_bytes(data_max),
+        messages_bytes: sat_mul_usize(limits.messages, reply_bytes(data_max)),
         path_mtu_entries: limits.path_mtu_entries,
     }
+}
+
+/// The longest datagram a slot of `data_max` data octets reassembles.
+///
+/// It has the IPv6 header before its data. An Echo Reply has all the data
+/// of its request (RFC 4443 section 4.2), so none owed is longer.
+/// `usize::MAX` when it does not fit a `usize`.
+#[must_use]
+pub const fn reply_bytes(data_max: usize) -> usize {
+    if data_max > usize::MAX - crate::v6::HEADER {
+        usize::MAX
+    } else {
+        data_max + crate::v6::HEADER
+    }
+}
+
+/// The [`Limits::data_max`] whose Echo Replies fit the places of a
+/// `bytes`-octet arena of `messages` ICMP messages, in whole eight-octet
+/// blocks: the inverse of [`reply_bytes`].
+#[must_use]
+pub const fn data_answered(bytes: usize, messages: usize) -> usize {
+    if messages == 0 {
+        return 0;
+    }
+    let place = bytes / messages;
+    if place <= crate::v6::HEADER {
+        return 0;
+    }
+    (place - crate::v6::HEADER) / 8 * 8
 }
 
 /// `EMTU_R` on a link of `mtu` (RFC 1122 section 3.3.2).
@@ -286,20 +308,16 @@ pub const fn reassembles(limits: &Limits, mtu: usize) -> bool {
 /// Whether `limits` suit a link of `mtu`: the one check of the limits
 /// [`Ip::new`](crate::Ip::new) and [`Ip::build`](crate::Ip::build) make.
 ///
-/// The MTU and each ICMP message are at most [`LENGTH_MAX`](crate::LENGTH_MAX)
-/// octets, the 16-bit Total Length of a datagram (RFC 791 section 3.1); an
-/// ICMP message holds a datagram of the link's MTU; at least one message is
-/// kept and at most half of `usize::MAX`; and the limits [`reassembles`] on
-/// the link (RFC 1122 section 3.3.2).
+/// The MTU is at most [`LENGTH_MAX`](crate::LENGTH_MAX) octets, the 16-bit
+/// Total Length of a datagram (RFC 791 section 3.1); at least one ICMP
+/// message is kept and at most half of `usize::MAX`; and the limits
+/// [`reassembles`] on the link (RFC 1122 section 3.3.2).
 #[must_use]
 pub const fn limits_valid(limits: &Limits, mtu: usize) -> bool {
     if mtu > crate::LENGTH_MAX {
         return false;
     }
     if (limits.messages == 0) | (limits.messages > usize::MAX / 2) {
-        return false;
-    }
-    if (limits.message_bytes < mtu) | (limits.message_bytes > crate::LENGTH_MAX) {
         return false;
     }
     reassembles(limits, mtu)

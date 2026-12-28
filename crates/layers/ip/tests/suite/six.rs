@@ -6,7 +6,7 @@ use fictionet_core::layer::{Arrival, Takes};
 use fictionet_interface_packets::{AddressReport, ToIp};
 use fictionet_layer_ip::{
     Arenas, CONFIGURED6, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, SLOTS, Slot, reassembly_bytes,
+    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, SLOTS, Slot, layout, reassembly_bytes,
 };
 
 struct Heap;
@@ -37,7 +37,7 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
         slots: vec![FREE; limits.slots],
         reassembly: vec![0; reassembly_bytes(limits.data_max)],
         messages: vec![NO_MESSAGE; limits.messages],
-        message_bytes: vec![0; limits.messages * limits.message_bytes],
+        message_bytes: vec![0; layout(limits).messages_bytes],
         path_mtu4: vec![fictionet_layer_ip::NO_PMTU4; limits.path_mtu_entries.0],
         path_mtu6: vec![fictionet_layer_ip::NO_PMTU6; limits.path_mtu_entries.1],
     }
@@ -66,7 +66,7 @@ const fn at(n: u128) -> Cidr6 {
 fn a_build_with_more_ipv6_addresses_than_it_configures_is_refused() {
     let limits = Limits {
         addresses6: CONFIGURED6 + 1,
-        ..Limits::new(1500, 1504)
+        ..Limits::new(1504)
     };
     let nine: Vec<Cidr6> = (1..=CONFIGURED6 as u128 + 1).map(at).collect();
     let built = Ip::build(
@@ -118,7 +118,7 @@ fn a_build_with_more_ipv6_addresses_than_it_configures_is_refused() {
 fn ipv6_addresses_past_the_configured_ones_are_never_held() {
     let limits = Limits {
         addresses6: CONFIGURED6 + 1,
-        ..Limits::new(1500, 1504)
+        ..Limits::new(1504)
     };
     let nine: Vec<Cidr6> = (1..=CONFIGURED6 as u128 + 1).map(at).collect();
     let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
