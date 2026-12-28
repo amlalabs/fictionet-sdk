@@ -40,45 +40,44 @@ def nativeReads : ReadsThrough where
     ok (got, back view)
 
 /-- The stack's answer as the program gets it, with what the call was lent as it was. -/
-def lentBy {E α β κ : Type} (run : Result (core.result.Result α E)) (called : E → Error) (shown : α → β) (kept : κ) :
-    Result (SocketAnswer β × κ) :=
-  showing run fun answer => (told called shown answer, kept)
+def lentBy {E α β κ : Type} (run : Result (core.result.Result α E)) (shown : α → β) (kept : κ) :
+    Result (SocketAnswer β E × κ) :=
+  showing run fun answer => (told shown answer, kept)
 
 /-- As `ReadsMeet`, `StreamMeets` and `DatagramsMeet` have it for the views that only read. -/
 structure ReadsThroughMeet (reads : ReadsThrough) : Prop where
   tcpStatus : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream),
     reads.stream p (fictionet_net.net.view.Tcp.status p.tcp) n stream =
-      lentBy (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp stream.h) dead id n
+      showing (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp stream.h) (·, n)
   tcpOptions : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream),
     reads.stream p (fictionet_net.net.view.Tcp.options p.tcp) n stream =
-      lentBy (sockets.tcp.TcpSockets.options p.tcp n.sockets.tcp stream.h) dead id n
+      showing (sockets.tcp.TcpSockets.options p.tcp n.sockets.tcp stream.h) (·, n)
   fillBuf : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream),
     reads.stream p (fictionet_net.net.view.Tcp.fill_buf p.tcp) n stream =
-      lentBy (sockets.tcp_data.TcpSockets.readable p.tcp n.sockets.tcp stream.h) recvRefused id n
+      showing (sockets.tcp_data.TcpSockets.readable p.tcp n.sockets.tcp stream.h) (·, n)
   tcpPeek : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (max : Usize),
     reads.stream p (fun table view => fictionet_net.net.view.Tcp.peek p.tcp table view max) n stream =
-      lentBy (sockets.tcp_data.TcpSockets.peek p.tcp n.sockets.tcp stream.h max) recvRefused id n
+      showing (sockets.tcp_data.TcpSockets.peek p.tcp n.sockets.tcp stream.h max) (·, n)
   udpStatus : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle),
     bound.privateUdpInst.handle socket () = ok h →
       reads.datagrams p bound (fictionet_net.net.view.Udp.status p.udp) n socket =
-        lentBy (sockets.udp_calls.UdpSockets.status p.udp n.sockets.udp h) dead id n
+        showing (sockets.udp_calls.UdpSockets.status p.udp n.sockets.udp h) (·, n)
   udpOptions : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle),
     bound.privateUdpInst.handle socket () = ok h →
       reads.datagrams p bound (fictionet_net.net.view.Udp.options p.udp) n socket =
-        lentBy (sockets.udp_calls.UdpSockets.options p.udp n.sockets.udp h) dead id n
+        showing (sockets.udp_calls.UdpSockets.options p.udp n.sockets.udp h) (·, n)
   udpPeek : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle),
     bound.privateUdpInst.handle socket () = ok h →
       reads.datagrams p bound (fictionet_net.net.view.Udp.peek p.udp) n socket =
-        lentBy (sockets.udp_calls.UdpSockets.peek p.udp n.sockets.udp h) udpRecvRefused id n
+        showing (sockets.udp_calls.UdpSockets.peek p.udp n.sockets.udp h) (·, n)
   udpPeekOptions : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S)
     (h : sockets.UdpHandle), bound.privateUdpInst.handle socket () = ok h →
       reads.datagrams p bound (fictionet_net.net.view.Udp.peek_options p.udp) n socket =
-        lentBy (sockets.udp_calls.UdpSockets.peek_options p.udp n.sockets.udp h) udpRecvRefused id n
+        showing (sockets.udp_calls.UdpSockets.peek_options p.udp n.sockets.udp h) (·, n)
   udpPeekSlice : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle)
     (out : Slice U8), bound.privateUdpInst.handle socket () = ok h →
       reads.datagrams p bound (fun table view => fictionet_net.net.view.Udp.peek_slice p.udp table view out) n socket =
-        showing (sockets.udp_calls.UdpSockets.peek_slice p.udp n.sockets.udp h out) fun got =>
-          ((told udpRecvRefused id got.1, got.2), n)
+        showing (sockets.udp_calls.UdpSockets.peek_slice p.udp n.sockets.udp h out) (·, n)
   /-- A listener that waits for a free row. -/
   waiting : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), listener.listening.row = none →
     reads.listener p (fictionet_net.net.view.Listener.status p.tcp) n listener = ok (.Ok none, n, listener) ∧
@@ -87,13 +86,13 @@ structure ReadsThroughMeet (reads : ReadsThrough) : Prop where
       ok (.Ok listener.listening.options, n, listener)
   listenerStatus : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle),
     listener.listening.row = some h → reads.listener p (fictionet_net.net.view.Listener.status p.tcp) n listener =
-      lentBy (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h) dead some (n, listener)
+      lentBy (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h) some (n, listener)
   isListening : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle),
     listener.listening.row = some h → reads.listener p (fictionet_net.net.view.Listener.is_listening p.tcp) n listener =
-      lentBy (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h) dead (takes ·.state) (n, listener)
+      lentBy (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h) (takes ·.state) (n, listener)
   listenerOptions : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle),
     listener.listening.row = some h → reads.listener p (fictionet_net.net.view.Listener.options p.tcp) n listener =
-      lentBy (sockets.tcp.TcpSockets.options p.tcp n.sockets.tcp h) dead (fun _ => listener.listening.options) (n, listener)
+      lentBy (sockets.tcp.TcpSockets.options p.tcp n.sockets.tcp h) (fun _ => listener.listening.options) (n, listener)
 
 /-- The views that can write read as the others do. -/
 def ReadsThroughAreTheSame : Prop := ReadsThroughMeet nativeReads

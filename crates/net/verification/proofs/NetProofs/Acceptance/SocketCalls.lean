@@ -5,7 +5,7 @@ import NetProofs.Lemmas.Calls.References
 
 `SocketCallsMeet` says of each call that reads a socket, sets its options, ends it or starts and ends
 its search for an address: it is the call of the stack its documentation names, on this socket, with
-the program's arguments; the program gets the stack's answer, an error under net's name for it; and
+the program's arguments; the program gets the stack's answer, its error included; and
 nothing else of the network changes. Each clause is an equation, so the call also returns whenever the
 stack's does; a premise only says which handle the socket has, and each socket has one.
 
@@ -29,41 +29,44 @@ set_option autoImplicit false
 
 namespace NetAccept
 
-abbrev Error := fictionet_net.net.error.Error
 abbrev TcpStream := fictionet_net.net.handles.TcpStream
 abbrev TcpListener := fictionet_net.net.handles.TcpListener
 abbrev BoundUdp := fictionet_net.net.handles.BoundUdp
+/-- The handle names no socket. -/
+abbrev Dead := sockets.InvalidHandle
 /-- What a call answers the program. -/
-abbrev SocketAnswer (α : Type) := core.result.Result α Error
+abbrev SocketAnswer (α E : Type) := core.result.Result α E
 /-- What a call that takes the socket away answers: the socket comes back with the error. -/
-abbrev SocketGives (α S : Type) := core.result.Result α (fictionet_net.net.error.SocketError S)
+abbrev SocketGives (α S E : Type) := core.result.Result α (fictionet_net.net.error.SocketError S E)
 
 /-- The calls. The first group reads, the second writes and leaves the network after it. -/
 structure SocketCalls where
-  tcpStatus : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer sockets.tcp.TcpStatus)
-  tcpOptions : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer sockets.tcp.TcpOptions)
-  udpStatus : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Result (SocketAnswer sockets.udp.UdpStatus)
-  udpOptions : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Result (SocketAnswer sockets.udp.UdpOptions)
-  listenerStatus : ∀ p : PublicProfile, NetOf p → TcpListener → Result (SocketAnswer (Option sockets.tcp.TcpStatus))
-  isListening : ∀ p : PublicProfile, NetOf p → TcpListener → Result (SocketAnswer Bool)
-  listenerOptions : ∀ p : PublicProfile, NetOf p → TcpListener → Result (SocketAnswer sockets.tcp.TcpOptions)
-  setTcpOptions : ∀ p : PublicProfile, NetOf p → TcpStream → sockets.tcp.TcpOptions → Result (SocketAnswer Unit × NetOf p)
-  shutdown : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer Unit × NetOf p)
+  tcpStatus : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer sockets.tcp.TcpStatus Dead)
+  tcpOptions : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer sockets.tcp.TcpOptions Dead)
+  udpStatus : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Result (SocketAnswer sockets.udp.UdpStatus Dead)
+  udpOptions : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Result (SocketAnswer sockets.udp.UdpOptions Dead)
+  listenerStatus : ∀ p : PublicProfile, NetOf p → TcpListener → Result (SocketAnswer (Option sockets.tcp.TcpStatus) Dead)
+  isListening : ∀ p : PublicProfile, NetOf p → TcpListener → Result (SocketAnswer Bool Dead)
+  listenerOptions : ∀ p : PublicProfile, NetOf p → TcpListener → Result (SocketAnswer sockets.tcp.TcpOptions Dead)
+  setTcpOptions : ∀ p : PublicProfile, NetOf p → TcpStream → sockets.tcp.TcpOptions →
+    Result (SocketAnswer Unit sockets.tcp.OptionsError × NetOf p)
+  shutdown : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer Unit sockets.tcp.CloseError × NetOf p)
   takeTcpError : ∀ p : PublicProfile, NetOf p → TcpStream →
-    Result (SocketAnswer (Option fictionet_interface_datagrams.IcmpMessage) × NetOf p)
-  takeAbandoned : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer U64 × NetOf p)
+    Result (SocketAnswer (Option fictionet_interface_datagrams.IcmpMessage) Dead × NetOf p)
+  takeAbandoned : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer U64 Dead × NetOf p)
   setUdpOptions : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → sockets.udp.UdpOptions →
-    Result (SocketAnswer Unit × NetOf p)
+    Result (SocketAnswer Unit sockets.udp.UdpOptionsError × NetOf p)
   takeUdpError : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S →
-    Result (SocketAnswer (Option sockets.udp.UdpError) × NetOf p)
+    Result (SocketAnswer (Option sockets.udp.UdpError) Dead × NetOf p)
   setListenerOptions : ∀ p : PublicProfile, NetOf p → TcpListener → sockets.tcp.TcpOptions →
-    Result (SocketAnswer Unit × NetOf p × TcpListener)
-  abortStream : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketGives Unit TcpStream × NetOf p)
-  abortListener : ∀ p : PublicProfile, NetOf p → TcpListener → Result (SocketGives Unit TcpListener × NetOf p)
+    Result (SocketAnswer Unit sockets.tcp.OptionsError × NetOf p × TcpListener)
+  abortStream : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketGives Unit TcpStream Dead × NetOf p)
+  abortListener : ∀ p : PublicProfile, NetOf p → TcpListener → Result (SocketGives Unit TcpListener Dead × NetOf p)
   startBootstrap : ∀ p : PublicProfile, NetOf p → fictionet_net.net.handles.UdpSocket →
-    Result (SocketGives fictionet_net.net.handles.BootstrapSocket fictionet_net.net.handles.UdpSocket × NetOf p)
+    Result (SocketGives fictionet_net.net.handles.BootstrapSocket fictionet_net.net.handles.UdpSocket
+      sockets.udp.BootstrapError × NetOf p)
   endBootstrap : ∀ p : PublicProfile, NetOf p → fictionet_net.net.handles.BootstrapSocket →
-    Result (SocketGives fictionet_net.net.handles.UdpSocket fictionet_net.net.handles.BootstrapSocket × NetOf p)
+    Result (SocketGives fictionet_net.net.handles.UdpSocket fictionet_net.net.handles.BootstrapSocket Dead × NetOf p)
   metadata : sockets.Endpoint → Option addresses.Address →
     Result fictionet_net.net.view.UdpMetadata
   endpoint : fictionet_net.net.view.UdpMetadata → Result sockets.Endpoint
@@ -137,38 +140,15 @@ def showing {α β : Type} (run : Result α) (shown : α → β) : Result β := 
   let answer ← run
   ok (shown answer)
 
-/-- The stack's answer as the program gets it: what it gave as `shown` turns it, an error under the
-name `called` gives it. -/
-def told {α β E : Type} (called : E → Error) (shown : α → β) : core.result.Result α E → SocketAnswer β
+/-- The stack's answer with what it gave as `shown` turns it, and its error as it is. -/
+def told {α β E : Type} (shown : α → β) : core.result.Result α E → SocketAnswer β E
   | .Ok given => .Ok (shown given)
-  | .Err e => .Err (called e)
+  | .Err e => .Err e
 
 /-- The same for a call that takes the socket: an error gives `socket` back. -/
-def gives {β E S : Type} (socket : S) (called : E → Error) (made : β) : core.result.Result Unit E → SocketGives β S
+def gives {β E S : Type} (socket : S) (made : β) : core.result.Result Unit E → SocketGives β S E
   | .Ok _ => .Ok made
-  | .Err e => .Err { socket, error := called e }
-
-def dead (_ : sockets.InvalidHandle) : Error := .InvalidHandle
-
-/-- With no connection left it is "error: connection does not exist" (RFC 9293 3.10.4, CLOSED). -/
-def closeRefused : sockets.tcp.CloseError → Error
-  | .InvalidHandle => .InvalidHandle
-  | .InvalidState => .InvalidState
-
-def tcpOptionRefused : sockets.tcp.OptionsError → Error
-  | .InvalidHandle => .InvalidHandle
-  | .InvalidOption => .InvalidOption
-
-def udpOptionRefused : sockets.udp.UdpOptionsError → Error
-  | .InvalidHandle => .InvalidHandle
-  | .InvalidOption => .InvalidOption
-
-def bootstrapRefused : sockets.udp.BootstrapError → Error
-  | .InvalidHandle => .InvalidHandle
-  | .Refused .NotBound => .NotBound
-  | .Refused .NotAnyIpv4 => .NotAnyIpv4
-  | .Refused .PortShared => .PortShared
-  | .Refused .NotHere => .NotAcquiring
+  | .Err error => .Err { socket, error }
 
 section
 
@@ -194,55 +174,56 @@ def takes : sockets.tcp.State → Bool
 /-- What the reads answer. -/
 structure ReadsMeet (calls : SocketCalls) : Prop where
   tcpStatus : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream),
-    calls.tcpStatus p n stream = showing (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp stream.h) (told dead id)
+    calls.tcpStatus p n stream = sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp stream.h
   tcpOptions : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream),
-    calls.tcpOptions p n stream = showing (sockets.tcp.TcpSockets.options p.tcp n.sockets.tcp stream.h) (told dead id)
+    calls.tcpOptions p n stream = sockets.tcp.TcpSockets.options p.tcp n.sockets.tcp stream.h
   udpStatus : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle),
     bound.privateUdpInst.handle socket () = ok h →
-      calls.udpStatus p bound n socket = showing (sockets.udp_calls.UdpSockets.status p.udp n.sockets.udp h) (told dead id)
+      calls.udpStatus p bound n socket = sockets.udp_calls.UdpSockets.status p.udp n.sockets.udp h
   udpOptions : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle),
     bound.privateUdpInst.handle socket () = ok h →
-      calls.udpOptions p bound n socket = showing (sockets.udp_calls.UdpSockets.options p.udp n.sockets.udp h) (told dead id)
+      calls.udpOptions p bound n socket = sockets.udp_calls.UdpSockets.options p.udp n.sockets.udp h
   /-- A listener that waits for a free row has no status, and takes nothing. -/
   waiting : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), listener.listening.row = none →
     calls.listenerStatus p n listener = ok (.Ok none) ∧ calls.isListening p n listener = ok (.Ok false) ∧
       calls.listenerOptions p n listener = ok (.Ok listener.listening.options)
   listenerStatus : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle),
     listener.listening.row = some h → calls.listenerStatus p n listener =
-      showing (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h) (told dead some)
+      showing (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h) (told some)
   isListening : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle),
     listener.listening.row = some h → calls.isListening p n listener =
-      showing (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h) (told dead (takes ·.state))
+      showing (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h) (told (takes ·.state))
   /-- The options every connection starts with, which the listener keeps. -/
   listenerOptions : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle),
     listener.listening.row = some h → calls.listenerOptions p n listener =
-      showing (sockets.tcp.TcpSockets.options p.tcp n.sockets.tcp h) (told dead fun _ => listener.listening.options)
+      showing (sockets.tcp.TcpSockets.options p.tcp n.sockets.tcp h) (told fun _ => listener.listening.options)
 
 /-- What the other calls answer and leave. -/
 structure ChangesMeet (calls : SocketCalls) : Prop where
   setTcpOptions : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (options : sockets.tcp.TcpOptions),
     calls.setTcpOptions p n stream options = do
       let (answer, tcp) ← sockets.tcp.TcpSockets.set_options p.tcp n.sockets.tcp stream.h options
-      ok (told tcpOptionRefused id answer, withTcp n tcp)
-  /-- "shutdown" is the CLOSE of RFC 9293 3.10.4: no more is sent, and what comes is still read. -/
+      ok (answer, withTcp n tcp)
+  /-- "shutdown" is the CLOSE of RFC 9293 3.10.4: no more is sent, and what comes is still read. With no connection
+  left it is `InvalidState`, "error: connection does not exist". -/
   shutdown : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream), calls.shutdown p n stream = do
     let (answer, tcp) ← sockets.tcp_calls.TcpSockets.close p.tcp n.sockets.tcp stream.h
-    ok (told closeRefused id answer, withTcp n tcp)
+    ok (answer, withTcp n tcp)
   takeTcpError : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream), calls.takeTcpError p n stream = do
     let (answer, tcp) ← sockets.tcp_calls.TcpSockets.take_icmp_error p.tcp n.sockets.tcp stream.h
-    ok (told dead id answer, withTcp n tcp)
+    ok (answer, withTcp n tcp)
   takeAbandoned : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream), calls.takeAbandoned p n stream = do
     let (answer, tcp) ← sockets.tcp_calls.TcpSockets.take_abandoned p.tcp n.sockets.tcp stream.h
-    ok (told dead id answer, withTcp n tcp)
+    ok (answer, withTcp n tcp)
   setUdpOptions : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S)
     (h : sockets.UdpHandle) (options : sockets.udp.UdpOptions), bound.privateUdpInst.handle socket () = ok h →
       calls.setUdpOptions p bound n socket options = do
         let (answer, udp) ← sockets.udp_calls.UdpSockets.set_options p.udp n.sockets.udp h options
-        ok (told udpOptionRefused id answer, withUdp n udp)
+        ok (answer, withUdp n udp)
   takeUdpError : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S)
     (h : sockets.UdpHandle), bound.privateUdpInst.handle socket () = ok h → calls.takeUdpError p bound n socket = do
       let (answer, udp) ← sockets.udp_calls.UdpSockets.take_error p.udp n.sockets.udp h
-      ok (told dead id answer, withUdp n udp)
+      ok (answer, withUdp n udp)
   /-- A listener with no row has only its own options to change. -/
   setWaitingOptions : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (options : sockets.tcp.TcpOptions),
     listener.listening.row = none → calls.setListenerOptions p n listener options =
@@ -253,27 +234,27 @@ structure ChangesMeet (calls : SocketCalls) : Prop where
     (options : sockets.tcp.TcpOptions), listener.listening.row = some h →
       calls.setListenerOptions p n listener options = do
         let (answer, tcp) ← sockets.tcp.TcpSockets.set_options p.tcp n.sockets.tcp h options
-        ok (told tcpOptionRefused id answer, withTcp n tcp, match answer with
+        ok (answer, withTcp n tcp, match answer with
           | .Ok _ => { listening := { listener.listening with options } }
           | .Err _ => listener)
   /-- `abort` resets the connection and frees its row. -/
   abortStream : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream), calls.abortStream p n stream = do
     let (answer, next) ← sockets.SocketSet.remove_tcp p.tcp p.udp n.sockets stream.h
-    ok (gives stream dead () answer, { n with sockets := next })
+    ok (gives stream () answer, { n with sockets := next })
   abortWaiting : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), listener.listening.row = none →
     calls.abortListener p n listener = ok (.Ok (), n)
   abortListener : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle),
     listener.listening.row = some h → calls.abortListener p n listener = do
       let (answer, next) ← sockets.SocketSet.remove_tcp p.tcp p.udp n.sockets h
-      ok (gives listener dead () answer, { n with sockets := next })
+      ok (gives listener () answer, { n with sockets := next })
   startBootstrap : ∀ (p : PublicProfile) (n : NetOf p) (socket : fictionet_net.net.handles.UdpSocket),
     calls.startBootstrap p n socket = do
       let (answer, next) ← sockets.SocketSet.permit_ipv4_bootstrap p.tcp p.udp n.sockets socket.h
-      ok (gives socket bootstrapRefused { h := socket.h } answer, { n with sockets := next })
+      ok (gives socket { h := socket.h } answer, { n with sockets := next })
   endBootstrap : ∀ (p : PublicProfile) (n : NetOf p) (socket : fictionet_net.net.handles.BootstrapSocket),
     calls.endBootstrap p n socket = do
       let (answer, next) ← sockets.SocketSet.end_ipv4_bootstrap p.tcp p.udp n.sockets socket.h
-      ok (gives socket dead { h := socket.h } answer, { n with sockets := next })
+      ok (gives socket { h := socket.h } answer, { n with sockets := next })
 
 /-- The addresses of a datagram: the stack gets the ones the program names, and the program
 reads the ones the stack tells. -/

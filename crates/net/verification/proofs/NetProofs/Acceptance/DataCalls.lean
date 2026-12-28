@@ -4,7 +4,7 @@ import NetProofs.Acceptance.SocketCalls
 
 `DataCallsMeet` says of each call that reads, takes or sends octets or a datagram: it is the call of
 the stack its documentation names, on this socket, with the program's octets, count, buffer and
-addresses; the program gets the stack's answer and octets, an error under net's name for it; and
+addresses; the program gets the stack's answer and octets, its error included; and
 nothing else of the network changes. Each clause is an equation, so the call also returns whenever
 the stack's does and the program's own closure and conversion do. The one premise says which handle a
 UDP socket has, and each has one.
@@ -35,36 +35,41 @@ namespace NetAccept
 
 abbrev UdpMetadata := fictionet_net.net.view.UdpMetadata
 abbrev BootstrapSocket := fictionet_net.net.handles.BootstrapSocket
+/-- What the calls that read and the ones that send refuse with, the stack's own errors. -/
+abbrev RecvError := sockets.tcp.RecvError
+abbrev SendError := sockets.tcp.SendError
+abbrev UdpRecvError := sockets.udp.UdpRecvError
+abbrev UdpSendError := sockets.udp.UdpSendError
 /-- What makes the addresses of a datagram out of what the program names. -/
 abbrev Names (T : Type) := core.convert.Into T UdpMetadata
 
 /-- The calls. The network is the one after the call; of `tcpReserve` and `udpReserve`, the one after
 the program left octets in the room. -/
 structure DataCalls where
-  fillBuf : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer (Slice U8))
-  tcpPeek : ∀ p : PublicProfile, NetOf p → TcpStream → Usize → Result (SocketAnswer (Slice U8))
-  tcpPeekSlice : ∀ p : PublicProfile, NetOf p → TcpStream → Slice U8 → Result (SocketAnswer Usize × NetOf p × Slice U8)
-  consume : ∀ p : PublicProfile, NetOf p → TcpStream → Usize → Result (SocketAnswer Unit × NetOf p)
-  recv : ∀ p : PublicProfile, NetOf p → TcpStream → Slice U8 → Result (SocketAnswer Usize × NetOf p × Slice U8)
+  fillBuf : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer (Slice U8) RecvError)
+  tcpPeek : ∀ p : PublicProfile, NetOf p → TcpStream → Usize → Result (SocketAnswer (Slice U8) RecvError)
+  tcpPeekSlice : ∀ p : PublicProfile, NetOf p → TcpStream → Slice U8 → Result (SocketAnswer Usize RecvError × NetOf p × Slice U8)
+  consume : ∀ p : PublicProfile, NetOf p → TcpStream → Usize → Result (SocketAnswer Unit RecvError × NetOf p)
+  recv : ∀ p : PublicProfile, NetOf p → TcpStream → Slice U8 → Result (SocketAnswer Usize RecvError × NetOf p × Slice U8)
   recvWith : ∀ (p : PublicProfile) {F R : Type}, core.ops.function.FnOnce F (Slice U8) (Usize × R) → NetOf p →
-    TcpStream → F → Result (SocketAnswer R × NetOf p)
-  send : ∀ p : PublicProfile, NetOf p → TcpStream → Slice U8 → Result (SocketAnswer Usize × NetOf p)
-  tcpReserve : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer (Slice U8) × (Slice U8 → NetOf p))
-  tcpCommit : ∀ p : PublicProfile, NetOf p → TcpStream → Usize → Result (SocketAnswer Unit × NetOf p)
-  udpPeek : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Result (SocketAnswer (Slice U8 × UdpMetadata))
-  udpPeekOptions : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Result (SocketAnswer (Slice U8))
+    TcpStream → F → Result (SocketAnswer R RecvError × NetOf p)
+  send : ∀ p : PublicProfile, NetOf p → TcpStream → Slice U8 → Result (SocketAnswer Usize SendError × NetOf p)
+  tcpReserve : ∀ p : PublicProfile, NetOf p → TcpStream → Result (SocketAnswer (Slice U8) SendError × (Slice U8 → NetOf p))
+  tcpCommit : ∀ p : PublicProfile, NetOf p → TcpStream → Usize → Result (SocketAnswer Unit SendError × NetOf p)
+  udpPeek : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Result (SocketAnswer (Slice U8 × UdpMetadata) UdpRecvError)
+  udpPeekOptions : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Result (SocketAnswer (Slice U8) UdpRecvError)
   udpPeekSlice : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Slice U8 →
-    Result (SocketAnswer (Usize × UdpMetadata) × Slice U8)
+    Result (SocketAnswer (Usize × UdpMetadata) UdpRecvError × Slice U8)
   recvFrom : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Slice U8 →
-    Result (SocketAnswer (Usize × UdpMetadata) × NetOf p × Slice U8)
+    Result (SocketAnswer (Usize × UdpMetadata) UdpRecvError × NetOf p × Slice U8)
   recvFromWith : ∀ (p : PublicProfile) {S F R : Type}, BoundUdp S →
-    core.ops.function.FnOnce F (Slice U8 × UdpMetadata) R → NetOf p → S → F → Result (SocketAnswer R × NetOf p)
+    core.ops.function.FnOnce F (Slice U8 × UdpMetadata) R → NetOf p → S → F → Result (SocketAnswer R UdpRecvError × NetOf p)
   sendTo : ∀ (p : PublicProfile) {S T : Type}, BoundUdp S → Names T → NetOf p → S → Slice U8 → T →
-    Result (SocketAnswer Unit × NetOf p)
+    Result (SocketAnswer Unit UdpSendError × NetOf p)
   udpReserve : ∀ (p : PublicProfile) {S T : Type}, BoundUdp S → Names T → NetOf p → S → Usize → T →
-    Result (SocketAnswer (Slice U8) × (Slice U8 → NetOf p))
-  udpCommit : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Result (SocketAnswer Unit × NetOf p)
-  sendBroadcast : ∀ p : PublicProfile, NetOf p → BootstrapSocket → U16 → Slice U8 → Result (SocketAnswer Unit × NetOf p)
+    Result (SocketAnswer (Slice U8) UdpSendError × (Slice U8 → NetOf p))
+  udpCommit : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Result (SocketAnswer Unit UdpSendError × NetOf p)
+  sendBroadcast : ∀ p : PublicProfile, NetOf p → BootstrapSocket → U16 → Slice U8 → Result (SocketAnswer Unit UdpSendError × NetOf p)
   /-- The three things a datagram's addresses are made of. -/
   ofEndpoint : sockets.Endpoint → Result UdpMetadata
   ofPair : ∀ {T : Type}, core.convert.Into T addresses.Address → T × U16 → Result UdpMetadata
@@ -147,34 +152,6 @@ def nativeData : DataCalls where
 
 /-! ## What they must do -/
 
-def recvRefused : sockets.tcp.RecvError → Error
-  | .InvalidHandle => .InvalidHandle
-  | .InvalidState => .InvalidState
-  | .WouldBlock => .WouldBlock
-  | .Finished => .Finished
-  | .Reset => .Reset
-  | .Refused => .Refused
-  | .TimedOut => .TimedOut
-  | .InvalidCount => .InvalidCount
-
-def sendRefused : sockets.tcp.SendError → Error
-  | .InvalidHandle => .InvalidHandle
-  | .InvalidState => .InvalidState
-  | .WouldBlock => .WouldBlock
-  | .InvalidCount => .InvalidCount
-
-def udpRecvRefused : sockets.udp.UdpRecvError → Error
-  | .InvalidHandle => .InvalidHandle
-  | .WouldBlock => .WouldBlock
-  | .Truncated => .Truncated
-
-def udpSendRefused : sockets.udp.UdpSendError → Error
-  | .InvalidHandle => .InvalidHandle
-  | .Unaddressable => .Unaddressable
-  | .WouldBlock => .WouldBlock
-  | .TooLarge => .TooLarge
-  | .InvalidCount => .InvalidCount
-
 /-- From "this host on this network", which a host may send only while it learns its address, to every
 host on the link: { 0, 0 } and { -1, -1 } of RFC 1122 3.2.1.3 (a) and (c). -/
 def everyHost (port : U16) : sockets.udp.UdpTo where
@@ -184,67 +161,66 @@ def everyHost (port : U16) : sockets.udp.UdpTo where
 /-- The TCP calls. -/
 structure StreamMeets (calls : DataCalls) : Prop where
   fillBuf : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream), calls.fillBuf p n stream =
-    showing (sockets.tcp_data.TcpSockets.readable p.tcp n.sockets.tcp stream.h) (told recvRefused id)
+    sockets.tcp_data.TcpSockets.readable p.tcp n.sockets.tcp stream.h
   peek : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (max : Usize), calls.tcpPeek p n stream max =
-    showing (sockets.tcp_data.TcpSockets.peek p.tcp n.sockets.tcp stream.h max) (told recvRefused id)
+    sockets.tcp_data.TcpSockets.peek p.tcp n.sockets.tcp stream.h max
   peekSlice : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (out : Slice U8),
     calls.tcpPeekSlice p n stream out = do
       let (answer, tcp, filled) ← sockets.tcp_data.TcpSockets.peek_slice p.tcp n.sockets.tcp stream.h out
-      ok (told recvRefused id answer, withTcp n tcp, filled)
+      ok (answer, withTcp n tcp, filled)
   consume : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (count : Usize),
     calls.consume p n stream count = do
       let (answer, tcp) ← sockets.tcp_data.TcpSockets.consume p.tcp n.sockets.tcp stream.h count
-      ok (told recvRefused id answer, withTcp n tcp)
+      ok (answer, withTcp n tcp)
   recv : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (out : Slice U8), calls.recv p n stream out = do
     let (answer, tcp, filled) ← sockets.tcp_data.TcpSockets.recv_slice p.tcp n.sockets.tcp stream.h out
-    ok (told recvRefused id answer, withTcp n tcp, filled)
+    ok (answer, withTcp n tcp, filled)
   /-- The closure says how many it took. When that is more than it was lent, nothing is taken. -/
   recvWith : ∀ (p : PublicProfile) {F R : Type} (call : core.ops.function.FnOnce F (Slice U8) (Usize × R)) (n : NetOf p)
     (stream : TcpStream) (read : F), calls.recvWith p call n stream read = do
       let ready ← sockets.tcp_data.TcpSockets.readable p.tcp n.sockets.tcp stream.h
       match ready with
-      | .Err e => ok (.Err (recvRefused e), n)
+      | .Err e => ok (.Err e, n)
       | .Ok octets => do
         let (count, result) ← call.call_once read octets
         if count.val > octets.length then
           ok (.Err .InvalidCount, n)
         else do
           let (answer, tcp) ← sockets.tcp_data.TcpSockets.consume p.tcp n.sockets.tcp stream.h count
-          ok (told recvRefused (fun _ => result) answer, withTcp n tcp)
+          ok (told (fun _ => result) answer, withTcp n tcp)
   send : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (data : Slice U8), calls.send p n stream data = do
     let (answer, tcp) ← sockets.tcp_data.TcpSockets.send_slice p.tcp n.sockets.tcp stream.h data
-    ok (told sendRefused id answer, withTcp n tcp)
+    ok (answer, withTcp n tcp)
   reserve : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream), calls.tcpReserve p n stream = do
     let (answer, back) ← sockets.tcp_data.TcpSockets.send_room p.tcp n.sockets.tcp stream.h
-    ok (told sendRefused id answer, fun written => withTcp n (back (leftIn answer written)))
+    ok (answer, fun written => withTcp n (back (leftIn answer written)))
   commit : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream) (count : Usize),
     calls.tcpCommit p n stream count = do
       let (answer, tcp) ← sockets.tcp_data.TcpSockets.send_written p.tcp n.sockets.tcp stream.h count
-      ok (told sendRefused id answer, withTcp n tcp)
+      ok (answer, withTcp n tcp)
 
 /-- The UDP calls, on a socket of either kind. -/
 structure DatagramsMeet (calls : DataCalls) : Prop where
   peek : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle),
     bound.privateUdpInst.handle socket () = ok h → calls.udpPeek p bound n socket =
-      showing (sockets.udp_calls.UdpSockets.peek p.udp n.sockets.udp h) (told udpRecvRefused id)
+      sockets.udp_calls.UdpSockets.peek p.udp n.sockets.udp h
   /-- The IP options of the datagram that `peek` gives. -/
   peekOptions : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle),
     bound.privateUdpInst.handle socket () = ok h → calls.udpPeekOptions p bound n socket =
-      showing (sockets.udp_calls.UdpSockets.peek_options p.udp n.sockets.udp h) (told udpRecvRefused id)
+      sockets.udp_calls.UdpSockets.peek_options p.udp n.sockets.udp h
   peekSlice : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle)
-    (out : Slice U8), bound.privateUdpInst.handle socket () = ok h → calls.udpPeekSlice p bound n socket out = do
-      let (answer, filled) ← sockets.udp_calls.UdpSockets.peek_slice p.udp n.sockets.udp h out
-      ok (told udpRecvRefused id answer, filled)
+    (out : Slice U8), bound.privateUdpInst.handle socket () = ok h → calls.udpPeekSlice p bound n socket out =
+      sockets.udp_calls.UdpSockets.peek_slice p.udp n.sockets.udp h out
   recvFrom : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle)
     (out : Slice U8), bound.privateUdpInst.handle socket () = ok h → calls.recvFrom p bound n socket out = do
       let (answer, udp, filled) ← sockets.udp_calls.UdpSockets.recv_slice p.udp n.sockets.udp h out
-      ok (told udpRecvRefused id answer, withUdp n udp, filled)
+      ok (answer, withUdp n udp, filled)
   recvFromWith : ∀ (p : PublicProfile) {S F R : Type} (bound : BoundUdp S)
     (call : core.ops.function.FnOnce F (Slice U8 × UdpMetadata) R) (n : NetOf p) (socket : S) (h : sockets.UdpHandle)
     (read : F), bound.privateUdpInst.handle socket () = ok h → calls.recvFromWith p bound call n socket read = do
       let (answer, udp) ← sockets.udp_calls.UdpSockets.recv p.udp n.sockets.udp h
       match answer with
-      | .Err e => ok (.Err (udpRecvRefused e), withUdp n udp)
+      | .Err e => ok (.Err e, withUdp n udp)
       | .Ok datagram => do
         let result ← call.call_once read datagram
         ok (.Ok result, withUdp n udp)
@@ -253,23 +229,23 @@ structure DatagramsMeet (calls : DataCalls) : Prop where
       calls.sendTo p bound into n socket data to_ = do
         let addresses ← into.into to_
         let (answer, udp) ← sockets.udp_calls.UdpSockets.send_slice p.udp n.sockets.udp n.iface.core h data addresses
-        ok (told udpSendRefused id answer, withUdp n udp)
+        ok (answer, withUdp n udp)
   reserve : ∀ (p : PublicProfile) {S T : Type} (bound : BoundUdp S) (into : Names T) (n : NetOf p) (socket : S)
     (h : sockets.UdpHandle) (len : Usize) (to_ : T), bound.privateUdpInst.handle socket () = ok h →
       calls.udpReserve p bound into n socket len to_ = do
         let addresses ← into.into to_
         let (answer, back) ← sockets.udp_calls.UdpSockets.send_room p.udp n.sockets.udp n.iface.core h len addresses
-        ok (told udpSendRefused id answer, fun written => withUdp n (back (leftIn answer written)))
+        ok (answer, fun written => withUdp n (back (leftIn answer written)))
   commit : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle),
     bound.privateUdpInst.handle socket () = ok h → calls.udpCommit p bound n socket = do
       let (answer, udp) ← sockets.udp_calls.UdpSockets.send_written p.udp n.sockets.udp n.iface.core h
-      ok (told udpSendRefused id answer, withUdp n udp)
+      ok (answer, withUdp n udp)
   /-- "Queues `data` from 0.0.0.0 to 255.255.255.255, port `port`." -/
   sendBroadcast : ∀ (p : PublicProfile) (n : NetOf p) (socket : BootstrapSocket) (port : U16) (data : Slice U8),
     calls.sendBroadcast p n socket port data = do
       let (answer, udp) ← sockets.udp_calls.UdpSockets.send_slice p.udp n.sockets.udp n.iface.core socket.h data
         (everyHost port)
-      ok (told udpSendRefused id answer, withUdp n udp)
+      ok (answer, withUdp n udp)
   /-- A datagram goes to the address and port the program names, and the source is left to the network. -/
   ofEndpoint : ∀ endpoint : sockets.Endpoint,
     calls.ofEndpoint endpoint = ok { remote := endpoint, «local» := none }

@@ -47,11 +47,16 @@ set_option autoImplicit false
 
 namespace NetAccept
 
-abbrev Refusable (α : Type) := core.result.Result α fictionet_net.net.error.Error
+abbrev Refusable (α E : Type) := core.result.Result α E
 abbrev Instant := time.Instant
 abbrev Cidr := addresses.Cidr
 abbrev Route := fictionet_net.iface.types.Route
 abbrev Hardware := fictionet_net.wire.HardwareAddress
+/-- The refusals of a setting. Each is one value: the call that gives it says why. -/
+abbrev AddressRefused := fictionet_net.iface.AddressRefused
+abbrev RouteTableFull := fictionet_net.iface.types.RouteTableFull
+abbrev HardwareAddrRefused := fictionet_net.iface.HardwareAddrRefused
+abbrev GroupError := fictionet_net.error.GroupError
 /-- A group is named by any value that turns into an address. -/
 abbrev NamesGroup (A : Type) := core.convert.Into A addresses.Address
 
@@ -63,16 +68,16 @@ structure NetworkCalls where
   pollEgress : ∀ p : PublicProfile, NetOf p → Instant → p.D → Result (iface.PollResult × NetOf p × p.D)
   pollAt : ∀ p : PublicProfile, NetOf p → Instant → Result (Option Instant × NetOf p)
   pollDelay : ∀ p : PublicProfile, NetOf p → Instant → Result (Option time.Duration × NetOf p)
-  setIpAddrs : ∀ p : PublicProfile, NetOf p → Slice Cidr → Result (Refusable Unit × NetOf p)
-  setRoutes : ∀ p : PublicProfile, NetOf p → Slice Route → Result (Refusable Unit × NetOf p)
-  setHardwareAddr : ∀ p : PublicProfile, NetOf p → Hardware → Result (Refusable Unit × NetOf p)
+  setIpAddrs : ∀ p : PublicProfile, NetOf p → Slice Cidr → Result (Refusable Unit AddressRefused × NetOf p)
+  setRoutes : ∀ p : PublicProfile, NetOf p → Slice Route → Result (Refusable Unit RouteTableFull × NetOf p)
+  setHardwareAddr : ∀ p : PublicProfile, NetOf p → Hardware → Result (Refusable Unit HardwareAddrRefused × NetOf p)
   setAnyIp : ∀ p : PublicProfile, NetOf p → Bool → Result (NetOf p)
   setReceiveLimit : ∀ p : PublicProfile, NetOf p → Usize → Result (NetOf p)
   setReassemblyTimeout : ∀ p : PublicProfile, NetOf p → time.Duration → Result (NetOf p)
   learnNeighbour4 : ∀ p : PublicProfile, NetOf p → fictionet_net.core.net.ip_addr.Ipv4Addr →
     fictionet_net.wire.EthernetAddress → Result (NetOf p)
-  joinGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result (Bool × NetOf p)
-  leaveGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result (Bool × NetOf p)
+  joinGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result (Refusable Unit GroupError × NetOf p)
+  leaveGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result (Refusable Unit GroupError × NetOf p)
   hasGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result Bool
   ipAddrs : ∀ p : PublicProfile, NetOf p → Result (Slice Cidr)
   routes : ∀ p : PublicProfile, NetOf p → Result (Slice Route)
@@ -125,8 +130,8 @@ end
 /-- The sockets, as the layer above IP that the stack tells. -/
 abbrev ofSockets (p : PublicProfile) := sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp
 
-/-- The answer of a call that may refuse, and why. -/
-def refusal (why : fictionet_net.net.error.Error) (taken : Bool) : Refusable Unit := if taken then .Ok () else .Err why
+/-- The answer of a call that may refuse. The stack tells whether it took what it was given. -/
+def accepted (taken : Bool) : Refusable Unit Unit := if taken then .Ok () else .Err ()
 
 /-- An address as one number, its first octet the highest (RFC 791 appendix B, RFC 4291 2.2). -/
 def number4 (octets : Std.Array U8 4#usize) : U32 := core.num.U32.from_be_bytes octets
@@ -162,23 +167,23 @@ structure PollsMeet (calls : NetworkCalls) : Prop where
 structure ListsMeet (calls : NetworkCalls) : Prop where
   setIpAddrs : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice Cidr), calls.setIpAddrs p n cidrs = do
       let (taken, core, sockets) ← iface.InterfaceOf.set_ip_addrs p.tcp p.udp n.iface.core cidrs n.sockets
-      ok (refusal .Address taken, { iface := { core }, sockets })
+      ok (accepted taken, { iface := { core }, sockets })
   tooManyAddrs : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice Cidr), 8 < cidrs.length →
-    calls.setIpAddrs p n cidrs = ok (.Err .Address, n)
+    calls.setIpAddrs p n cidrs = ok (.Err (), n)
   /-- "with the addresses as they were" -/
-  refusedAddrs : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice Cidr) (why : fictionet_net.net.error.Error),
-    calls.setIpAddrs p n cidrs = ok (.Err why, next) → next = n
+  refusedAddrs : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice Cidr),
+    calls.setIpAddrs p n cidrs = ok (.Err (), next) → next = n
   setRoutes : ∀ (p : PublicProfile) (n : NetOf p) (routes : Slice Route) (list : Slice fictionet_layer_ip.given.GivenRoute),
     routes.length ≤ 8 → list.val = routes.val.map givenRoute → calls.setRoutes p n routes = do
       let (taken, core) ← iface.InterfaceOf.set_routes n.iface.core list
-      ok (refusal .RouteTableFull taken, withInterface n core)
+      ok (accepted taken, withInterface n core)
   /-- "with the routes as they were" -/
   tooManyRoutes : ∀ (p : PublicProfile) (n : NetOf p) (routes : Slice Route), 8 < routes.length →
-    calls.setRoutes p n routes = ok (.Err .RouteTableFull, n)
+    calls.setRoutes p n routes = ok (.Err (), n)
   /-- Eight routes fit, "for more than IFACE_MAX_ROUTE_COUNT" it refuses. A list with a route by an address
   that no router has may be refused too: the two reasons that the whole-stack statement has (`SettingsAsked.noRoutes`). -/
-  routesFit : ∀ (p : PublicProfile) (n next : NetOf p) (routes : Slice Route) (why : fictionet_net.net.error.Error),
-    calls.setRoutes p n routes = ok (.Err why, next) → 8 < routes.length ∨
+  routesFit : ∀ (p : PublicProfile) (n next : NetOf p) (routes : Slice Route),
+    calls.setRoutes p n routes = ok (.Err (), next) → 8 < routes.length ∨
       ∃ route ∈ routes.val, StackAccept.NotForRouters route.via_router
   /-- Both reads return on any network, and the program is shown the stack's list. -/
   ipAddrs : ∀ (p : PublicProfile) (n : NetOf p), ∃ held, iface.InterfaceOf.ip_addrs n.iface.core = ok held ∧
@@ -192,9 +197,9 @@ section
 
 variable {p : PublicProfile}
 
-/-- A UDP bind to `address` and `port`. -/
-def bindTo (n : NetOf p) (address : addresses.Address) (port : U16) :
-    Result (Refusable fictionet_net.net.handles.UdpSocket × NetOf p) :=
+/-- A UDP bind to `address` and `port`, a number or any. -/
+def bindTo (n : NetOf p) (address : addresses.Address) (port : fictionet_net.socket.LocalPort) :
+    Result (Refusable fictionet_net.net.handles.UdpSocket fictionet_net.error.BindError × NetOf p) :=
   fictionet_net.net.Net.bind_udp p.tcp p.udp ⟨ok⟩ n { address := some address, port }
 
 /-- The program can use `address` as its own: a send that names it as the source has a source the host holds, and no
@@ -251,7 +256,7 @@ structure AddressesMeetTheirUse (calls : NetworkCalls) : Prop where
   /-- "`Address`, with the addresses as they were, for more than half of `IFACE_MAX_ADDR_COUNT` in one family ... or any
   IPv6 address on a link whose IP MTU is under 1280". -/
   fits : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice Cidr), Reached n → ¬ ListFits n cidrs →
-    calls.setIpAddrs p n cidrs = ok (.Err .Address, n)
+    calls.setIpAddrs p n cidrs = ok (.Err (), n)
   /-- A list that fits, of addresses a host may have, is taken. -/
   taken : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice Cidr), Reached n → ListFits n cidrs → HostMayHold cidrs →
     ∃ next, calls.setIpAddrs p n cidrs = ok (.Ok (), next)
@@ -341,10 +346,10 @@ structure SettingsMeet (calls : NetworkCalls) : Prop where
   setHardwareAddr : ∀ (p : PublicProfile) (n : NetOf p) (address : Option (Std.Array U8 6#usize)),
     calls.setHardwareAddr p n (hardware address) = do
       let (taken, core) ← iface.settings.InterfaceOf.set_hardware_addr n.iface.core address
-      ok (refusal .HardwareAddress taken, withInterface n core)
+      ok (accepted taken, withInterface n core)
   /-- "with nothing changed" -/
-  refusedHardware : ∀ (p : PublicProfile) (n next : NetOf p) (address : Hardware) (why : fictionet_net.net.error.Error),
-    calls.setHardwareAddr p n address = ok (.Err why, next) → next = n
+  refusedHardware : ∀ (p : PublicProfile) (n next : NetOf p) (address : Hardware),
+    calls.setHardwareAddr p n address = ok (.Err (), next) → next = n
   setAnyIp : ∀ (p : PublicProfile) (n : NetOf p) (on : Bool), calls.setAnyIp p n on = do
     let (core, sockets) ← iface.InterfaceOf.set_any_ip p.tcp p.udp n.iface.core on n.sockets
     ok { iface := { core }, sockets }
@@ -365,14 +370,15 @@ structure SettingsMeet (calls : NetworkCalls) : Prop where
       let (joined, core) ← match address with
         | .V4 a => iface.settings.InterfaceOf.join_group4 n.iface.core (number4 a)
         | .V6 a => iface.settings.InterfaceOf.join_group6 n.iface.core (number6 a)
-      ok (joined, withInterface n core)
+      ok (accepted joined, withInterface n core)
+  /-- Leaving a group the interface had not joined is refused. -/
   leaveGroup : ∀ (p : PublicProfile) {A : Type} (names : NamesGroup A) (n : NetOf p) (group : A),
     calls.leaveGroup p names n group = do
       let address ← names.into group
       let (had, core) ← match address with
         | .V4 a => iface.settings.InterfaceOf.leave_group4 n.iface.core (number4 a)
         | .V6 a => iface.settings.InterfaceOf.leave_group6 n.iface.core (number6 a)
-      ok (had, withInterface n core)
+      ok (accepted had, withInterface n core)
 
 /-- The reads. -/
 structure InterfaceReadsMeet (calls : NetworkCalls) : Prop where

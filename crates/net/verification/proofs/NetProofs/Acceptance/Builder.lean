@@ -20,7 +20,7 @@ namespace NetAccept
 
 abbrev NetSecrets := fictionet_net.net.secrets.Secrets
 abbrev NetLimits := fictionet_net.net.limits.Limits
-abbrev NetError := fictionet_net.net.error.Error
+abbrev NetError := fictionet_net.error.BuildError
 abbrev Builder := fictionet_net.net.builder.Builder
 
 /-- The memory of a socket set. -/
