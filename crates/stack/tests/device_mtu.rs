@@ -201,8 +201,8 @@ impl Host {
     /// Reads every ready octet away.
     fn read(&mut self) -> usize {
         let mut out = vec![0; BUFFER];
-        let tcp = self.sockets.tcp_mut();
-        tcp.recv_slice(self.socket, &mut out).unwrap_or(0)
+        let read = self.sockets.tcp_mut().recv_slice(self.socket, &mut out);
+        read.unwrap_or(0)
     }
 }
 

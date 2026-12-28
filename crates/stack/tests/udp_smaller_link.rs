@@ -313,8 +313,10 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
         },
         local: Some(Address::V4(source)),
     };
-    let udp = set.udp_mut();
-    let answer = udp.send_slice(&wide, first, b"small", &from(OTHER));
+    let mut udp = set.udp_mut();
+    let answer = udp
+        .by_ref()
+        .send_slice(&wide, first, b"small", &from(OTHER));
     assert_eq!(answer, Ok(()));
     let answer = udp.send_slice(&wide, second, &[7; 1400], &from(LOCAL));
     assert_eq!(answer, Ok(()));
@@ -336,8 +338,9 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
         Ok(Some(UdpError::Refused(SendRefusal::Arguments)))
     );
     assert_eq!(set.udp().status(second).expect("live").send_queue, 0);
-    let udp = set.udp_mut();
-    let answer = udp.send_slice(&again, second, b"after", &from(OTHER));
+    let answer = set
+        .udp_mut()
+        .send_slice(&again, second, b"after", &from(OTHER));
     assert_eq!(answer, Ok(()));
     settle(&mut again, &mut link, &mut set, Instant::ZERO);
     let went: Vec<_> = link.sent.iter().map(|p| (&p[12..16], &p[28..])).collect();
@@ -373,9 +376,9 @@ fn a_set_never_polled_queues_no_datagram_past_the_link() {
             local: Some(source),
         };
         let data = vec![7; most + 1];
-        let udp = set.udp_mut();
+        let mut udp = set.udp_mut();
         assert_eq!(
-            udp.send_slice(&iface, h, &data, &to),
+            udp.by_ref().send_slice(&iface, h, &data, &to),
             Err(UdpSendError::TooLarge)
         );
         assert_eq!(udp.send_slice(&iface, h, &data[1..], &to), Ok(()));

@@ -22,8 +22,8 @@ mod view;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_stack::sockets::{
-    Endpoint, ListenEndpoint, Listening, SocketSet, TcpMemory, TcpSockets, UdpMemory, UdpSockets,
-    UdpTo,
+    Endpoint, ListenEndpoint, Listening, SocketSet, TcpCalls, TcpMemory, TcpSockets, UdpMemory,
+    UdpSockets, UdpTo,
 };
 
 pub use builder::Builder;
@@ -348,9 +348,9 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ) -> Result<TcpListener, Error> {
         let local = local.into();
         let h = self.sockets.add_tcp()?;
-        let tcp = self.sockets.tcp_mut();
-        let refused = match tcp.set_options(h, &options) {
-            Ok(()) => match tcp.listen(h, local) {
+        let set = self.sockets.tcp_mut().set_options(h, &options);
+        let refused = match set {
+            Ok(()) => match self.sockets.tcp_mut().listen(h, local) {
                 Ok(()) => {
                     return Ok(TcpListener {
                         listening: Listening {
@@ -403,9 +403,13 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         let remote = remote.into();
         let local = local.into();
         let h = self.sockets.add_tcp()?;
-        let tcp = self.sockets.tcp_mut();
-        let refused = match tcp.set_options(h, &options) {
-            Ok(()) => match tcp.connect(h, self.iface.core_mut(), remote, local) {
+        let set = self.sockets.tcp_mut().set_options(h, &options);
+        let refused = match set {
+            Ok(()) => match self
+                .sockets
+                .tcp_mut()
+                .connect(h, self.iface.core_mut(), remote, local)
+            {
                 Ok(()) => return Ok(TcpStream { h }),
                 Err(e) => e.into(),
             },
@@ -444,7 +448,8 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ) -> Result<UdpSocket, Error> {
         let local = local.into();
         let h = self.sockets.add_udp()?;
-        let refused = match self.sockets.udp_mut().set_options(h, &options) {
+        let set = self.sockets.udp_mut().set_options(h, &options);
+        let refused = match set {
             Ok(()) => match self.iface.core().bind_udp(&mut self.sockets, h, local) {
                 Ok(()) => return Ok(UdpSocket { h }),
                 Err(e) => e.into(),
@@ -495,7 +500,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// After the transport finishes or aborts, give up the handle with
     /// [`Self::close`].
     #[inline]
-    pub const fn tcp_mut(&mut self, stream: &TcpStream) -> Tcp<&mut TcpSockets<TM>> {
+    pub const fn tcp_mut(&mut self, stream: &TcpStream) -> Tcp<TcpCalls<&mut TcpSockets<TM>>> {
         Tcp {
             table: self.sockets.tcp_mut(),
             h: stream.h,
@@ -546,7 +551,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     pub const fn listener_mut<'a>(
         &'a mut self,
         listener: &'a mut TcpListener,
-    ) -> Listener<&'a mut TcpListener, &'a mut TcpSockets<TM>> {
+    ) -> Listener<&'a mut TcpListener, TcpCalls<&'a mut TcpSockets<TM>>> {
         Listener {
             handle: listener,
             table: self.sockets.tcp_mut(),
@@ -669,7 +674,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         len: usize,
         fill: impl FnOnce(&mut [u8]) -> Option<R2>,
     ) -> Result<Option<R2>, Error> {
-        let (udp, iface) = (self.sockets.udp_mut(), self.iface.core());
-        view::udp_send_with(udp, iface, socket.h, len, &broadcast(port), fill)
+        let (mut udp, iface) = (self.sockets.udp_mut(), self.iface.core());
+        view::udp_send_with(&mut udp, iface, socket.h, len, &broadcast(port), fill)
     }
 }

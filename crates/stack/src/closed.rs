@@ -158,3 +158,27 @@
 //!     iface.sync_sockets(sockets);
 //! }
 //! ```
+//!
+//! Another set's table in the place of this one's (`&mut` to a table):
+//!
+//! ```compile_fail,E0596
+//! # use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
+//! fn reach<TM: TcpMemory, UM: UdpMemory>(one: &mut SocketSet<TM, UM>, two: &mut SocketSet<TM, UM>) {
+//!     core::mem::swap(&mut *one.tcp_mut(), &mut *two.tcp_mut());
+//! }
+//! ```
+//!
+//! The same of the UDP tables:
+//!
+//! ```compile_fail,E0596
+//! # use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
+//! fn reach<TM: TcpMemory, UM: UdpMemory>(one: &mut SocketSet<TM, UM>, two: &mut SocketSet<TM, UM>) {
+//!     core::mem::swap(&mut *one.udp_mut(), &mut *two.udp_mut());
+//! }
+//! ```
+//!
+//! What the interface computes its times with (`facade`):
+//!
+//! ```compile_fail,E0603
+//! use fictionet_stack::facade;
+//! ```

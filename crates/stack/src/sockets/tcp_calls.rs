@@ -130,16 +130,12 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         }
     }
 
-    /// Listens on `local` (a passive OPEN). Several sockets may listen on
-    /// one port; a SYN goes to the lowest row. The connection a SYN opens
-    /// is this socket's, on this handle: listen on another socket for the
-    /// next client.
-    ///
-    /// # Errors
-    ///
-    /// `Unaddressable` for port zero, `InvalidState` when the socket has a
-    /// connection.
-    pub fn listen(&mut self, h: TcpHandle, local: ListenEndpoint) -> Result<(), ListenError> {
+    /// [`TcpCalls::listen`](super::TcpCalls::listen).
+    pub(super) fn listen(
+        &mut self,
+        h: TcpHandle,
+        local: ListenEndpoint,
+    ) -> Result<(), ListenError> {
         let Ok(at) = self.row_of(h) else {
             return Err(ListenError::InvalidHandle);
         };
@@ -173,20 +169,8 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         }
     }
 
-    /// Connects to `remote` from `local` (an active OPEN); the SYN goes at
-    /// the next poll. A local port of zero takes an ephemeral port, the
-    /// next one when a connection of the set holds the same four ends; a
-    /// local address of none, the source `interface` chooses for the remote
-    /// ([`InterfaceOf::source_for`]).
-    ///
-    /// # Errors
-    ///
-    /// `InvalidState` when the socket has a connection or no row is free
-    /// for the OPEN; `Unaddressable` for an unspecified remote address or
-    /// port, a broadcast or multicast remote, an unspecified local address,
-    /// a remote no local address reaches, or an IPv6 remote on a link whose
-    /// MTU is under 1280 (RFC 8200 section 5).
-    pub fn connect<const R: usize, const MB: usize>(
+    /// [`TcpCalls::connect`](super::TcpCalls::connect).
+    pub(super) fn connect<const R: usize, const MB: usize>(
         &mut self,
         h: TcpHandle,
         interface: &mut InterfaceOf<R, MB>,
@@ -228,13 +212,8 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         }
     }
 
-    /// Closes this end (CLOSE): the FIN goes after the data.
-    ///
-    /// # Errors
-    ///
-    /// `InvalidHandle` when `h` names no live socket; `InvalidState` when no
-    /// connection is left.
-    pub fn close(&mut self, h: TcpHandle) -> Result<(), CloseError> {
+    /// [`TcpCalls::close`](super::TcpCalls::close).
+    pub(super) fn close(&mut self, h: TcpHandle) -> Result<(), CloseError> {
         let Ok(at) = self.row_of(h) else {
             return Err(CloseError::InvalidHandle);
         };
@@ -249,13 +228,8 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         }
     }
 
-    /// Aborts the connection (ABORT): the socket is CLOSED at once, and
-    /// the reset RFC 9293 section 3.10.5 sends goes at the next poll.
-    ///
-    /// # Errors
-    ///
-    /// `InvalidHandle` when `h` names no live socket.
-    pub fn abort(&mut self, h: TcpHandle) -> Result<(), InvalidHandle> {
+    /// [`TcpCalls::abort`](super::TcpCalls::abort).
+    pub(super) fn abort(&mut self, h: TcpHandle) -> Result<(), InvalidHandle> {
         let at = self.row_of(h)?;
         self.drop_room(at);
         if matches!(self.host.abort_at(self.now, at), Some(true)) {
@@ -265,12 +239,11 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         Ok(())
     }
 
-    /// The last soft ICMP error reported for the connection, taken.
-    ///
-    /// # Errors
-    ///
-    /// `InvalidHandle` when `h` names no live socket.
-    pub fn take_icmp_error(&mut self, h: TcpHandle) -> Result<Option<IcmpMessage>, InvalidHandle> {
+    /// [`TcpCalls::take_icmp_error`](super::TcpCalls::take_icmp_error).
+    pub(super) fn take_icmp_error(
+        &mut self,
+        h: TcpHandle,
+    ) -> Result<Option<IcmpMessage>, InvalidHandle> {
         let at = self.row_of(h)?;
         match self.entries.as_mut().get_mut(at) {
             Some(e) => Ok(e.icmp.take()),
@@ -278,13 +251,8 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         }
     }
 
-    /// The octets the connection abandoned since this was last asked,
-    /// taken.
-    ///
-    /// # Errors
-    ///
-    /// `InvalidHandle` when `h` names no live socket.
-    pub fn take_abandoned(&mut self, h: TcpHandle) -> Result<u64, InvalidHandle> {
+    /// [`TcpCalls::take_abandoned`](super::TcpCalls::take_abandoned).
+    pub(super) fn take_abandoned(&mut self, h: TcpHandle) -> Result<u64, InvalidHandle> {
         let at = self.row_of(h)?;
         match self.entries.as_mut().get_mut(at) {
             Some(e) => {

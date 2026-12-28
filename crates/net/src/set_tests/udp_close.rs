@@ -429,11 +429,11 @@ fn the_old_handle_is_refused<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>)
             iface.core().bind_udp(set, h, 7.into()),
             Err(BindError::InvalidHandle)
         );
-        let udp = set.udp_mut();
+        let mut udp = set.udp_mut();
         assert_eq!(udp.status(h).err(), Some(InvalidHandle));
-        assert_eq!(udp.close(h), Err(InvalidHandle));
+        assert_eq!(udp.by_ref().close(h), Err(InvalidHandle));
         assert_eq!(
-            udp.send_slice(iface.core(), h, b"late", &to),
+            udp.by_ref().send_slice(iface.core(), h, b"late", &to),
             Err(UdpSendError::InvalidHandle)
         );
         assert_eq!(udp.recv(h), Err(UdpRecvError::InvalidHandle));

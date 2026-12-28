@@ -59,18 +59,8 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         }
     }
 
-    /// The first run of the send buffer's free room, to write the octets
-    /// to send at its start; [`Self::send_written`] then says how many.
-    /// Writing in the room changes nothing TCP holds. Another run may
-    /// follow it, given after the octets of this one are said written.
-    /// Before the handshake is done (SYN-SENT and SYN-RECEIVED) the octets
-    /// are queued and go after it (RFC 9293 section 3.10.2).
-    ///
-    /// # Errors
-    ///
-    /// `InvalidState` when the connection takes no data, `WouldBlock` when
-    /// the buffer is full.
-    pub fn send_room(&mut self, h: TcpHandle) -> Result<&mut [u8], SendError> {
+    /// [`TcpCalls::send_room`](super::TcpCalls::send_room).
+    pub(super) fn send_room(&mut self, h: TcpHandle) -> Result<&mut [u8], SendError> {
         let Ok(at) = self.row_of(h) else {
             return Err(SendError::InvalidHandle);
         };
@@ -97,15 +87,8 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         Ok(first)
     }
 
-    /// SEND of the first `n` octets of the room [`Self::send_room`] last
-    /// gave, which the caller wrote. Zero gives the room up.
-    ///
-    /// # Errors
-    ///
-    /// `InvalidCount` when `n` is more than that room held, or no room was
-    /// given since the last poll, CLOSE, ABORT or OPEN of the socket;
-    /// `InvalidState` when the connection takes no data now.
-    pub fn send_written(&mut self, h: TcpHandle, n: usize) -> Result<(), SendError> {
+    /// [`TcpCalls::send_written`](super::TcpCalls::send_written).
+    pub(super) fn send_written(&mut self, h: TcpHandle, n: usize) -> Result<(), SendError> {
         let Ok(at) = self.row_of(h) else {
             return Err(SendError::InvalidHandle);
         };
@@ -131,12 +114,12 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 
     /// The first run of the octets ready to read, where they lie;
-    /// [`Self::consume`] then says how many were read. Another run may
+    /// [`TcpCalls::consume`](super::TcpCalls::consume) then says how many were read. Another run may
     /// follow it, given after this one is consumed.
     ///
     /// # Errors
     ///
-    /// `WouldBlock` when none is ready, else as [`Self::recv_slice`].
+    /// `WouldBlock` when none is ready, else as [`TcpCalls::recv_slice`](super::TcpCalls::recv_slice).
     pub fn readable(&self, h: TcpHandle) -> Result<&[u8], RecvError> {
         let Ok(at) = self.row_of(h) else {
             return Err(RecvError::InvalidHandle);
@@ -150,14 +133,8 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         Err(RecvError::WouldBlock)
     }
 
-    /// RECEIVE of the first `n` ready octets: any of the current readable
-    /// run, and past its end those [`Self::peek_slice`] showed.
-    ///
-    /// # Errors
-    ///
-    /// `InvalidCount` when `n` is past both, `InvalidState` with no
-    /// connection.
-    pub fn consume(&mut self, h: TcpHandle, n: usize) -> Result<(), RecvError> {
+    /// [`TcpCalls::consume`](super::TcpCalls::consume).
+    pub(super) fn consume(&mut self, h: TcpHandle, n: usize) -> Result<(), RecvError> {
         let Ok(at) = self.row_of(h) else {
             return Err(RecvError::InvalidHandle);
         };
@@ -178,18 +155,13 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         Ok(())
     }
 
-    /// Writes as much of `data` as fits the send buffer (SEND); how much,
-    /// zero when it is full.
-    ///
-    /// # Errors
-    ///
-    /// `InvalidState` when the connection takes no data.
+    /// [`TcpCalls::send_slice`](super::TcpCalls::send_slice).
     #[allow(
         clippy::inline_always,
         reason = "keeps the call fused in the caller's loop"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn send_slice(&mut self, h: TcpHandle, data: &[u8]) -> Result<usize, SendError> {
+    pub(super) fn send_slice(&mut self, h: TcpHandle, data: &[u8]) -> Result<usize, SendError> {
         let Ok(at) = self.row_of(h) else {
             return Err(SendError::InvalidHandle);
         };
@@ -207,22 +179,13 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         }
     }
 
-    /// Copies ready octets into `out` and takes them (RECEIVE); how many,
-    /// zero when none is ready, also in SYN-SENT and SYN-RECEIVED (RFC 9293
-    /// section 3.10.3), where a listener's row may be too.
-    ///
-    /// # Errors
-    ///
-    /// Once every octet was read, the end, each time: `Finished` when the
-    /// peer closed its side, else `Reset`, `Refused` or `TimedOut` as the
-    /// connection ended. `InvalidState` with no connection: in LISTEN, or
-    /// after the socket's own abort.
+    /// [`TcpCalls::recv_slice`](super::TcpCalls::recv_slice).
     #[allow(
         clippy::inline_always,
         reason = "keeps the call fused in the caller's loop"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn recv_slice(&mut self, h: TcpHandle, out: &mut [u8]) -> Result<usize, RecvError> {
+    pub(super) fn recv_slice(&mut self, h: TcpHandle, out: &mut [u8]) -> Result<usize, RecvError> {
         let Ok(at) = self.row_of(h) else {
             return Err(RecvError::InvalidHandle);
         };
@@ -275,7 +238,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     ///
     /// # Errors
     ///
-    /// As [`Self::recv_slice`].
+    /// As [`TcpCalls::recv_slice`](super::TcpCalls::recv_slice).
     pub fn peek(&self, h: TcpHandle, max: usize) -> Result<&[u8], RecvError> {
         let Ok(at) = self.row_of(h) else {
             return Err(RecvError::InvalidHandle);
@@ -293,13 +256,8 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         }
     }
 
-    /// Copies ready octets into `out`, leaving them in the buffer; how
-    /// many, zero when none is ready. [`Self::consume`] takes as many.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::recv_slice`].
-    pub fn peek_slice(&mut self, h: TcpHandle, out: &mut [u8]) -> Result<usize, RecvError> {
+    /// [`TcpCalls::peek_slice`](super::TcpCalls::peek_slice).
+    pub(super) fn peek_slice(&mut self, h: TcpHandle, out: &mut [u8]) -> Result<usize, RecvError> {
         let Ok(at) = self.row_of(h) else {
             return Err(RecvError::InvalidHandle);
         };

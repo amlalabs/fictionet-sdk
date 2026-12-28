@@ -20,7 +20,7 @@ mod closed;
 mod compose;
 
 pub mod device;
-pub mod facade;
+mod facade;
 pub mod iface;
 pub mod sockets;
 pub mod time;

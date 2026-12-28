@@ -8,6 +8,7 @@
 //! and never move: removing a socket frees its row's entry once the row
 //! has settled, and the next socket added there opens the same row again.
 
+mod calls;
 pub mod layout;
 mod listener;
 mod tcp;
@@ -23,6 +24,7 @@ use fictionet_core::Address;
 use fictionet_layer_tcp::Tcp;
 use fictionet_layer_udp::{Addresses as UdpAddresses, Udp};
 
+pub use calls::{TcpCalls, UdpCalls};
 pub use layout::{LayoutError, SocketConfig, SocketLayout, socket_layout};
 pub use listener::{AcceptError, Listening};
 pub use tcp::{
@@ -478,9 +480,9 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         &self.tcp
     }
 
-    /// The TCP table, to change.
-    pub const fn tcp_mut(&mut self) -> &mut TcpSockets<TM> {
-        &mut self.tcp
+    /// The TCP table, to change through its calls.
+    pub const fn tcp_mut(&mut self) -> TcpCalls<&mut TcpSockets<TM>> {
+        TcpCalls(&mut self.tcp)
     }
 
     /// The UDP table, to read.
@@ -489,9 +491,9 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         &self.udp
     }
 
-    /// The UDP table, to change.
-    pub const fn udp_mut(&mut self) -> &mut UdpSockets<UM> {
-        &mut self.udp
+    /// The UDP table, to change through its calls.
+    pub const fn udp_mut(&mut self) -> UdpCalls<&mut UdpSockets<UM>> {
+        UdpCalls(&mut self.udp)
     }
 
     /// The handle of the TCP socket in row `at`, if one names it.

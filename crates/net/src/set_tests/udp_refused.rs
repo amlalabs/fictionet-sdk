@@ -84,17 +84,23 @@ fn in_place_takes_what_a_buffer_did_not<TM: TcpMemory, UM: UdpMemory>(mut w: Wor
 fn the_sets_calls_leave_it_too<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
     let _s = with_waiting(&mut w, &[b"abcdef", b"next"]);
     let h = w.handle(0);
-    let udp = w.net.split().1.udp_mut();
+    let mut udp = w.net.split().1.udp_mut();
     for _ in 0..2 {
-        assert_eq!(udp.recv_slice(h, &mut [0; 5]), Err(UdpRecvError::Truncated));
+        assert_eq!(
+            udp.by_ref().recv_slice(h, &mut [0; 5]),
+            Err(UdpRecvError::Truncated)
+        );
         assert_eq!(udp.peek_slice(h, &mut [0; 5]), Err(UdpRecvError::Truncated));
     }
     let mut out = [0; 8];
-    assert_eq!(udp.recv_slice(h, &mut out).unwrap().0, 6);
+    assert_eq!(udp.by_ref().recv_slice(h, &mut out).unwrap().0, 6);
     assert_eq!(&out[..6], b"abcdef");
-    assert_eq!(udp.recv_slice(h, &mut [0; 3]), Err(UdpRecvError::Truncated));
-    assert_eq!(udp.recv(h).unwrap().0, b"next", "dropped");
-    assert_eq!(udp.recv(h), Err(UdpRecvError::WouldBlock));
+    assert_eq!(
+        udp.by_ref().recv_slice(h, &mut [0; 3]),
+        Err(UdpRecvError::Truncated)
+    );
+    assert_eq!(udp.by_ref().recv(h).unwrap().0, b"next", "dropped");
+    assert_eq!(udp.by_ref().recv(h), Err(UdpRecvError::WouldBlock));
 }
 
 #[test]
@@ -135,18 +141,22 @@ fn a_stale_handle_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: Worl
         local: None,
     };
     let (iface, set) = w.net.split();
-    let (iface, udp) = (iface.core(), set.udp_mut());
-    udp.send_room(iface, h, 4, &good)
+    let (iface, mut udp) = (iface.core(), set.udp_mut());
+    udp.by_ref()
+        .send_room(iface, h, 4, &good)
         .unwrap()
         .copy_from_slice(b"kept");
     for _ in 0..2 {
         assert_eq!(
-            udp.send_room(iface, stale, 4, &good).map(|_| ()),
+            udp.by_ref().send_room(iface, stale, 4, &good).map(|_| ()),
             Err(UdpSendError::InvalidHandle)
         );
     }
-    assert_eq!(udp.send_written(iface, h), Ok(()));
-    assert_eq!(udp.send_written(iface, h), Err(UdpSendError::InvalidCount));
+    assert_eq!(udp.by_ref().send_written(iface, h), Ok(()));
+    assert_eq!(
+        udp.by_ref().send_written(iface, h),
+        Err(UdpSendError::InvalidCount)
+    );
     w.run(20);
     assert_eq!(w.sent, [(PORT, b"kept".to_vec())]);
 }
@@ -223,18 +233,22 @@ fn an_unbound_socket_has_no_room<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, 
     let (iface, set) = w.net.split();
     let iface = iface.core();
     let h = set.add_udp().unwrap();
-    let udp = set.udp_mut();
+    let mut udp = set.udp_mut();
     assert_eq!(
-        udp.send_room(iface, h, 4, &to).map(|_| ()),
+        udp.by_ref().send_room(iface, h, 4, &to).map(|_| ()),
         Err(UdpSendError::Unaddressable)
     );
-    assert_eq!(udp.send_written(iface, h), Err(UdpSendError::InvalidCount));
+    assert_eq!(
+        udp.by_ref().send_written(iface, h),
+        Err(UdpSendError::InvalidCount)
+    );
     iface.bind_udp(set, h, PORT.into()).unwrap();
-    let udp = set.udp_mut();
-    udp.send_room(iface, h, 4, &to)
+    let mut udp = set.udp_mut();
+    udp.by_ref()
+        .send_room(iface, h, 4, &to)
         .unwrap()
         .copy_from_slice(b"kept");
-    assert_eq!(udp.send_written(iface, h), Ok(()));
+    assert_eq!(udp.by_ref().send_written(iface, h), Ok(()));
     w.run(20);
     assert_eq!(w.sent, [(PORT, b"kept".to_vec())]);
     assert_ne!(w.net.split().1.remove_udp(h), Err(InvalidHandle));

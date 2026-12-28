@@ -10,7 +10,8 @@ use fictionet_interface_byte_stream::socket::{RecvOutcome, SendOutcome, TcpSocke
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
-    Endpoint, TcpHandle, TcpMemory, TcpSockets, UdpHandle, UdpMemory, UdpSockets, UdpTo,
+    Endpoint, TcpCalls, TcpHandle, TcpMemory, TcpSockets, UdpCalls, UdpHandle, UdpMemory,
+    UdpSockets, UdpTo,
 };
 
 use super::{Error, TcpListener};
@@ -145,7 +146,7 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     }
 }
 
-impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> TcpSocketFacade for Tcp<T> {
+impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> TcpSocketFacade for Tcp<TcpCalls<T>> {
     fn recv_ready(&self) -> usize {
         let Ok(status) = self.status() else {
             return 0;
@@ -175,7 +176,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> TcpSocketFacade for Tc
     }
 
     fn abort(&mut self) {
-        let _ = self.table.abort(self.h);
+        let _ = self.table.by_ref().abort(self.h);
     }
 
     fn is_closed(&self) -> bool {
@@ -186,7 +187,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> TcpSocketFacade for Tc
     }
 }
 
-impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
+impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// Sets the connection's settings, for what it does from now on. To
     /// change one: `set_options(tcp.options()?.nagle(false))`.
     ///
@@ -200,6 +201,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     #[inline]
     pub fn set_options(&mut self, options: TcpOptions) -> Result<(), Error> {
         self.table
+            .by_ref()
             .set_options(self.h, &options)
             .map_err(Error::from)
     }
@@ -214,7 +216,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     /// is left, after a reset, a timeout or the end of both sides.
     #[inline]
     pub fn shutdown(&mut self) -> Result<(), Error> {
-        self.table.close(self.h).map_err(Error::from)
+        self.table.by_ref().close(self.h).map_err(Error::from)
     }
 
     /// The last soft ICMP error reported for the connection, taken.
@@ -224,7 +226,10 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     /// `InvalidHandle` for a stale handle.
     #[inline]
     pub fn take_error(&mut self) -> Result<Option<IcmpMessage>, Error> {
-        self.table.take_icmp_error(self.h).map_err(Error::from)
+        self.table
+            .by_ref()
+            .take_icmp_error(self.h)
+            .map_err(Error::from)
     }
 
     /// The octets the connection abandoned since this was last asked,
@@ -235,7 +240,10 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     /// `InvalidHandle` for a stale handle.
     #[inline]
     pub fn take_abandoned(&mut self) -> Result<u64, Error> {
-        self.table.take_abandoned(self.h).map_err(Error::from)
+        self.table
+            .by_ref()
+            .take_abandoned(self.h)
+            .map_err(Error::from)
     }
 
     /// Queues as much of `data` as the send buffer has room for: how much,
@@ -246,7 +254,10 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     /// `InvalidState` when the connection sends no more.
     #[inline]
     pub fn send(&mut self, data: &[u8]) -> Result<usize, Error> {
-        self.table.send_slice(self.h, data).map_err(Error::from)
+        self.table
+            .by_ref()
+            .send_slice(self.h, data)
+            .map_err(Error::from)
     }
 
     /// Copies ready octets into `out` and takes them: how many, `Ok(0)`
@@ -260,7 +271,10 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     /// handshake was done.
     #[inline]
     pub fn recv(&mut self, out: &mut [u8]) -> Result<usize, Error> {
-        self.table.recv_slice(self.h, out).map_err(Error::from)
+        self.table
+            .by_ref()
+            .recv_slice(self.h, out)
+            .map_err(Error::from)
     }
 
     /// Lends `fill` the first run of the send buffer's free room, in place:
@@ -274,13 +288,13 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     /// nothing is sent then.
     #[inline]
     pub fn send_with<R>(&mut self, fill: impl FnOnce(&mut [u8]) -> (usize, R)) -> Result<R, Error> {
-        let room = self.table.send_room(self.h)?;
+        let room = self.table.by_ref().send_room(self.h)?;
         let (n, r) = fill(room);
-        match self.table.send_written(self.h, n) {
+        match self.table.by_ref().send_written(self.h, n) {
             Ok(()) => Ok(r),
             Err(e) => {
                 // Gives the room up: nothing of it is sent.
-                let _ = self.table.send_written(self.h, 0);
+                let _ = self.table.by_ref().send_written(self.h, 0);
                 Err(e.into())
             }
         }
@@ -301,7 +315,10 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
         if n > run {
             return Err(Error::InvalidCount);
         }
-        self.table.consume(self.h, n).map_err(Error::from)?;
+        self.table
+            .by_ref()
+            .consume(self.h, n)
+            .map_err(Error::from)?;
         Ok(r)
     }
 
@@ -316,7 +333,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     where
         TM: 's,
     {
-        match self.table.send_room(self.h) {
+        match self.table.by_ref().send_room(self.h) {
             Ok(r) => Ok(r),
             Err(e) => Err(e.into()),
         }
@@ -331,7 +348,10 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     /// poll.
     #[inline]
     pub fn commit(&mut self, n: usize) -> Result<(), Error> {
-        self.table.send_written(self.h, n).map_err(Error::from)
+        self.table
+            .by_ref()
+            .send_written(self.h, n)
+            .map_err(Error::from)
     }
 
     /// Copies ready octets into `out`, leaving them: how many, zero when
@@ -342,7 +362,10 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     /// As [`Self::recv`].
     #[inline]
     pub fn peek_slice(&mut self, out: &mut [u8]) -> Result<usize, Error> {
-        self.table.peek_slice(self.h, out).map_err(Error::from)
+        self.table
+            .by_ref()
+            .peek_slice(self.h, out)
+            .map_err(Error::from)
     }
 
     /// Takes the first `n` ready octets: after [`Self::peek`],
@@ -354,7 +377,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     /// [`Self::peek_slice`] did not show as many.
     #[inline]
     pub fn consume(&mut self, n: usize) -> Result<(), Error> {
-        self.table.consume(self.h, n).map_err(Error::from)
+        self.table.by_ref().consume(self.h, n).map_err(Error::from)
     }
 }
 
@@ -369,7 +392,7 @@ pub struct Udp<T> {
 /// The table of a net's UDP sockets with the interface that sends for them: what
 /// [`Net::udp_mut`](super::Net::udp_mut) gives [`Udp`].
 pub type UdpTable<'a, UM, const R: usize, const MB: usize> =
-    SocketsOn<&'a mut UdpSockets<UM>, &'a InterfaceOf<R, MB>>;
+    SocketsOn<UdpCalls<&'a mut UdpSockets<UM>>, &'a InterfaceOf<R, MB>>;
 
 /// The sockets a call works on, and the interface it sends through. Its parts
 /// are type parameters because Aeneas returns no borrow through a field
@@ -384,13 +407,6 @@ impl<S: Deref, K> Deref for SocketsOn<S, K> {
     #[inline]
     fn deref(&self) -> &S::Target {
         &self.sockets
-    }
-}
-
-impl<S: DerefMut, K> DerefMut for SocketsOn<S, K> {
-    #[inline]
-    fn deref_mut(&mut self) -> &mut S::Target {
-        &mut self.sockets
     }
 }
 
@@ -469,7 +485,7 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
     }
 }
 
-impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
+impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCalls<S>, K>> {
     /// Sets the socket's settings, for the datagrams it queues from now on.
     ///
     /// # Errors
@@ -478,6 +494,8 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
     #[inline]
     pub fn set_options(&mut self, options: UdpOptions) -> Result<(), Error> {
         self.table
+            .sockets
+            .by_ref()
             .set_options(self.h, &options)
             .map_err(Error::from)
     }
@@ -490,7 +508,11 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
     /// `InvalidHandle` for a stale handle.
     #[inline]
     pub fn take_error(&mut self) -> Result<Option<UdpError>, Error> {
-        self.table.take_error(self.h).map_err(Error::from)
+        self.table
+            .sockets
+            .by_ref()
+            .take_error(self.h)
+            .map_err(Error::from)
     }
 
     /// Copies the oldest datagram into `out` and takes it: its length and
@@ -509,7 +531,7 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn recv_from(&mut self, out: &mut [u8]) -> Result<(usize, UdpMetadata), Error> {
-        match self.table.recv_slice(self.h, out) {
+        match self.table.sockets.by_ref().recv_slice(self.h, out) {
             Ok((n, to)) => Ok((n, UdpMetadata(to))),
             Err(e) => Err(e.into()),
         }
@@ -526,7 +548,7 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
         &mut self,
         read: impl FnOnce(&[u8], UdpMetadata) -> R,
     ) -> Result<R, Error> {
-        match self.table.recv(self.h) {
+        match self.table.sockets.by_ref().recv(self.h) {
             Ok((data, to)) => Ok(read(data, UdpMetadata(to))),
             Err(e) => Err(e.into()),
         }
@@ -535,25 +557,29 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
 
 /// Room for a datagram of `len` octets to `to`, which `fill` fills: sent
 /// when `fill` answers `Some`, else given up.
-pub(super) fn udp_send_with<UM: UdpMemory, const R: usize, const MB: usize, T>(
-    sockets: &mut UdpSockets<UM>,
+pub(super) fn udp_send_with<UM, S, const R: usize, const MB: usize, T>(
+    sockets: &mut UdpCalls<S>,
     iface: &InterfaceOf<R, MB>,
     h: UdpHandle,
     len: usize,
     to: &UdpTo,
     fill: impl FnOnce(&mut [u8]) -> Option<T>,
-) -> Result<Option<T>, Error> {
-    let room = sockets.send_room(iface, h, len, to)?;
+) -> Result<Option<T>, Error>
+where
+    UM: UdpMemory,
+    S: DerefMut<Target = UdpSockets<UM>>,
+{
+    let room = sockets.by_ref().send_room(iface, h, len, to)?;
     let filled = fill(room);
     if filled.is_some() {
-        sockets.send_written(iface, h)?;
+        sockets.by_ref().send_written(iface, h)?;
     } else {
-        sockets.give_up_room(h)?;
+        sockets.by_ref().give_up_room(h)?;
     }
     Ok(filled)
 }
 
-impl<UM, S, const R: usize, const MB: usize> Udp<SocketsOn<S, &InterfaceOf<R, MB>>>
+impl<UM, S, const R: usize, const MB: usize> Udp<SocketsOn<UdpCalls<S>, &InterfaceOf<R, MB>>>
 where
     UM: UdpMemory,
     S: DerefMut<Target = UdpSockets<UM>>,
@@ -577,6 +603,7 @@ where
         let to = to.into();
         self.table
             .sockets
+            .by_ref()
             .send_slice(self.table.iface, self.h, data, &to.0)
             .map_err(Error::from)
     }
@@ -598,7 +625,7 @@ where
     ) -> Result<Option<T>, Error> {
         let to = to.into();
         udp_send_with(
-            &mut *self.table.sockets,
+            &mut self.table.sockets,
             self.table.iface,
             self.h,
             len,
@@ -628,6 +655,7 @@ where
         match self
             .table
             .sockets
+            .by_ref()
             .send_room(self.table.iface, self.h, len, &to.0)
         {
             Ok(room) => Ok(room),
@@ -645,6 +673,7 @@ where
         let iface = self.table.iface;
         self.table
             .sockets
+            .by_ref()
             .send_written(iface, self.h)
             .map_err(Error::from)
     }
@@ -706,7 +735,7 @@ impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets
 }
 
 impl<TM: TcpMemory, L: DerefMut<Target = TcpListener>, T: DerefMut<Target = TcpSockets<TM>>>
-    Listener<L, T>
+    Listener<L, TcpCalls<T>>
 {
     /// Sets the settings every connection it takes starts with, the one it
     /// is taking now (in SYN-RECEIVED) among them. That one keeps the
@@ -719,7 +748,7 @@ impl<TM: TcpMemory, L: DerefMut<Target = TcpListener>, T: DerefMut<Target = TcpS
     #[inline]
     pub fn set_options(&mut self, options: TcpOptions) -> Result<(), Error> {
         match self.handle.listening.row {
-            Some(h) => self.table.set_options(h, &options)?,
+            Some(h) => self.table.by_ref().set_options(h, &options)?,
             None if matches!(options.get_hop_limit(), Some(0)) => return Err(Error::InvalidOption),
             None => {}
         }

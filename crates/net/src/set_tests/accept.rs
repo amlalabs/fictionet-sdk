@@ -87,10 +87,10 @@ fn a_row_whose_idle_connection_timed_out_with_nothing_unread_listens_again() {
 /// `peek_slice`, `peek` (how many octets) and `readable`.
 fn reads(n: &mut OwnedNet, row: TcpHandle) -> [Result<usize, RecvError>; 4] {
     let (_, set) = n.split();
-    let tcp = set.tcp_mut();
+    let mut tcp = set.tcp_mut();
     [
-        tcp.recv_slice(row, &mut [0; 4]),
-        tcp.peek_slice(row, &mut [0; 4]),
+        tcp.by_ref().recv_slice(row, &mut [0; 4]),
+        tcp.by_ref().peek_slice(row, &mut [0; 4]),
         tcp.peek(row, 4).map(<[u8]>::len),
         tcp.readable(row).map(<[u8]>::len),
     ]

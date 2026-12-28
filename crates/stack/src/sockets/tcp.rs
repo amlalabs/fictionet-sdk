@@ -1040,14 +1040,12 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         Ok(self.settings_at(at).options())
     }
 
-    /// Sets the socket's settings: each changed one is given to its
-    /// connection now, and every one to each later connection.
-    ///
-    /// # Errors
-    ///
-    /// `InvalidHandle` when `h` names no live socket, `InvalidOption` for a
-    /// hop limit of zero; nothing changes then.
-    pub fn set_options(&mut self, h: TcpHandle, options: &TcpOptions) -> Result<(), OptionsError> {
+    /// [`TcpCalls::set_options`](super::TcpCalls::set_options).
+    pub(super) fn set_options(
+        &mut self,
+        h: TcpHandle,
+        options: &TcpOptions,
+    ) -> Result<(), OptionsError> {
         let Ok(at) = self.row_of(h) else {
             return Err(OptionsError::InvalidHandle);
         };

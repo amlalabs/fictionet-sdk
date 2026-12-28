@@ -100,16 +100,11 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
     }
 
-    /// Sets the socket's settings, for the datagrams it queues from now on.
-    ///
-    /// # Errors
-    ///
-    /// `InvalidHandle` when `h` names no live socket, `InvalidOption` for a
-    /// hop limit of zero; nothing changes then.
-    pub fn set_options(
+    /// [`UdpCalls::set_options`](super::UdpCalls::set_options).
+    pub(super) fn set_options(
         &mut self,
         h: UdpHandle,
-        options: &UdpOptions,
+        options: UdpOptions,
     ) -> Result<(), UdpOptionsError> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpOptionsError::InvalidHandle);
@@ -149,29 +144,15 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
     }
 
-    /// Closes the socket: its handle names nothing from now on, its port is
-    /// free, and the datagrams it received are gone. Nothing is sent here:
-    /// the datagrams queued to send go at the following polls, and the row
-    /// is free again once each has gone or been refused, at once when there
-    /// are none. An error about one of them after the close is dropped.
-    /// [`SocketSet::remove_udp`](super::SocketSet::remove_udp) is this call.
-    ///
-    /// # Errors
-    ///
-    /// `InvalidHandle` when `h` names no live socket.
-    pub fn close(&mut self, h: UdpHandle) -> Result<(), InvalidHandle> {
+    /// [`UdpCalls::close`](super::UdpCalls::close).
+    pub(super) fn close(&mut self, h: UdpHandle) -> Result<(), InvalidHandle> {
         let at = self.row_of(h)?;
         self.remove(at);
         Ok(())
     }
 
-    /// The socket's last error, taken: an ICMP error about a datagram it
-    /// sent, or IP's refusal of one it queued.
-    ///
-    /// # Errors
-    ///
-    /// `InvalidHandle` when `h` names no live socket.
-    pub fn take_error(&mut self, h: UdpHandle) -> Result<Option<UdpError>, InvalidHandle> {
+    /// [`UdpCalls::take_error`](super::UdpCalls::take_error).
+    pub(super) fn take_error(&mut self, h: UdpHandle) -> Result<Option<UdpError>, InvalidHandle> {
         let at = self.row_of(h)?;
         match self.entries.as_mut().get_mut(at) {
             Some(e) => Ok(e.error.take()),
@@ -236,21 +217,13 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         Ok((local, source))
     }
 
-    /// Queues `data` as one datagram to `to`, which `interface` is to send.
-    ///
-    /// # Errors
-    ///
-    /// `Unaddressable` for an unbound socket, an unspecified remote, or an
-    /// IPv6 remote on a link whose MTU is under 1280 (RFC 8200 section 5),
-    /// `TooLarge` for a datagram the interface does not send whole, or,
-    /// under `Do`, one the path to `to` is known not to take whole,
-    /// `WouldBlock` when the send queue has no room for it.
+    /// [`UdpCalls::send_slice`](super::UdpCalls::send_slice).
     #[allow(
         clippy::inline_always,
         reason = "keeps the call fused in the caller's loop"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn send_slice<const R: usize, const MB: usize>(
+    pub(super) fn send_slice<const R: usize, const MB: usize>(
         &mut self,
         interface: &InterfaceOf<R, MB>,
         h: UdpHandle,
@@ -289,17 +262,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
     }
 
-    /// The `len` octets of the send queue the next datagram to `to` is to
-    /// fill. Nothing is queued until [`Self::send_written`] says the
-    /// datagram is written; another send, a place given anew,
-    /// [`Self::give_up_room`] or a close of the socket before then gives
-    /// the place up.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::send_slice`]. An earlier place not yet said written stays,
-    /// with what was written there.
-    pub fn send_room<const R: usize, const MB: usize>(
+    /// [`UdpCalls::send_room`](super::UdpCalls::send_room).
+    pub(super) fn send_room<const R: usize, const MB: usize>(
         &mut self,
         interface: &InterfaceOf<R, MB>,
         h: UdpHandle,
@@ -334,17 +298,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         Ok(&mut row.tx.payload.as_mut()[place..end])
     }
 
-    /// Queues the datagram [`Self::send_room`] last placed, which the
-    /// caller wrote, as [`Self::send_slice`] queues it now: the host's
-    /// addresses, the path's MTU, the socket's mode or its bootstrap
-    /// permission may have changed since the place was given.
-    ///
-    /// # Errors
-    ///
-    /// `InvalidCount` when no datagram was placed since the last send or
-    /// close of the socket, or the queue moved the place since; else as
-    /// [`Self::send_slice`]. The place is given up on any error.
-    pub fn send_written<const R: usize, const MB: usize>(
+    /// [`UdpCalls::send_written`](super::UdpCalls::send_written).
+    pub(super) fn send_written<const R: usize, const MB: usize>(
         &mut self,
         interface: &InterfaceOf<R, MB>,
         h: UdpHandle,
@@ -392,14 +347,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
     }
 
-    /// Gives up the place [`Self::send_room`] last gave: no
-    /// [`Self::send_written`] queues it. A socket without one answers the
-    /// same. What is queued already, and every other socket, stays.
-    ///
-    /// # Errors
-    ///
-    /// `InvalidHandle` when `h` names no live socket.
-    pub fn give_up_room(&mut self, h: UdpHandle) -> Result<(), InvalidHandle> {
+    /// [`UdpCalls::give_up_room`](super::UdpCalls::give_up_room).
+    pub(super) fn give_up_room(&mut self, h: UdpHandle) -> Result<(), InvalidHandle> {
         let at = self.row_of(h)?;
         if let Some(e) = self.entries.as_mut().get_mut(at) {
             e.pending = Pending::NONE;
@@ -407,18 +356,13 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         Ok(())
     }
 
-    /// Takes the oldest datagram: its octets, which no poll can change
-    /// while they are borrowed, and its addresses.
-    ///
-    /// # Errors
-    ///
-    /// `WouldBlock` when none waits.
+    /// [`UdpCalls::recv`](super::UdpCalls::recv).
     #[allow(
         clippy::inline_always,
         reason = "keeps the call fused in the caller's loop"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn recv(&mut self, h: UdpHandle) -> Result<(&[u8], UdpTo), UdpRecvError> {
+    pub(super) fn recv(&mut self, h: UdpHandle) -> Result<(&[u8], UdpTo), UdpRecvError> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpRecvError::InvalidHandle);
         };
@@ -433,21 +377,13 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         Ok((row.rx.data(&m), to_of(&m)))
     }
 
-    /// Copies the oldest datagram into `out` and takes it.
-    ///
-    /// # Errors
-    ///
-    /// `WouldBlock` when none waits; `Truncated` when it is longer than
-    /// `out`: nothing is copied and the datagram stays the oldest, until it
-    /// is read into a buffer that holds it ([`Self::peek`] gives its length)
-    /// or taken by [`Self::recv`]. Linux's `recv` cuts it short instead and
-    /// loses the rest.
+    /// [`UdpCalls::recv_slice`](super::UdpCalls::recv_slice).
     #[allow(
         clippy::inline_always,
         reason = "keeps the call fused in the caller's loop"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn recv_slice(
+    pub(super) fn recv_slice(
         &mut self,
         h: UdpHandle,
         out: &mut [u8],
