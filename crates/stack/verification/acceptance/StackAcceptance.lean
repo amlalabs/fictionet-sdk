@@ -531,6 +531,6 @@ example : tx.Stack.needs_ip_drain stackWithWantWake = ok true :=
     rw [fictionet_layer_tcp.conn.MSS_V6_val] at hfit6
     unfold TcpProtoSpec.fixedHeaderLen at hfit6
     simp at hfit6)
-  (pin := 14589526833152665113)
+  (pin := 17913310595098411450)
 
 end StackDifftestAcceptance

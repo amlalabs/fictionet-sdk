@@ -403,7 +403,7 @@ private theorem fixturePath
       change 1 ≤ 28 ∧ (0 : Nat) ≠ 4
       decide
     exact encoded.1 .badVersion bad)
-  (pin := 8913522367846492441)
+  (pin := 17249856513503849459)
 
 #rfc_acceptance IpLayerTop.prepared_size_refusal_rfc
   (witness := by
