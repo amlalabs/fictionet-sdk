@@ -92,12 +92,12 @@ fn limited_transmit_credit_from_a_block_reported_before_the_timeout() {
 }
 
 /// The same with one segment outstanding: after the timeout's
-/// retransmission SND.NXT = SND.MAX and the flight is one SMSS = cwnd, so
-/// the credit from the re-reported block is used: new data at SND.MAX, one
-/// SMSS past SND.UNA, at cwnd. `cwndBnd_new` needs `limitedTransmitAllowed`
-/// there (no other disjunct holds), and the spec's `newSackInfo` is false.
+/// retransmission SND.NXT = SND.MAX and the flight is one SMSS = cwnd. The
+/// first 100 octets are still in the pipe, so cwnd - pipe is below one SMSS
+/// and the credit from the re-reported block sends nothing (RFC 6675
+/// section 5, step 3.3).
 #[test]
-fn limited_transmit_send_from_a_block_reported_before_the_timeout() {
+fn a_credit_after_the_timeout_waits_for_room_in_the_pipe() {
     let (mut a, b) = pair(Opts::PLAIN, 5252);
     assert!(matches!(a.rows[0].incarnation.agreed.sack, Sack::On));
     let bseq = b.rows[0].incarnation.send.next;
@@ -139,11 +139,39 @@ fn limited_transmit_send_from_a_block_reported_before_the_timeout() {
     assert_eq!(r.send_cold.limited_credit, 1, "credit from an old block");
     let out = drain(&mut a, t + 1);
     show("pulled", &a);
-    let r2 = a.rows[0].incarnation;
-    assert_eq!(r2.send.una, u);
-    assert_eq!(r2.send.max, u + 2 * mss, "a Limited Transmit segment");
-    assert!(out.iter().any(|s| common::text_len(s) == mss as usize));
-    assert_eq!(r.congestion.cwnd, mss, "its octets reach cwnd past SND.UNA");
+    assert_eq!(a.rows[0].incarnation.send.max, u + mss, "no new data");
+    assert!(out.iter().all(|s| common::text_len(s) == 0));
+}
+
+/// The segments of the initial window are out, the last of them half an
+/// SMSS. A first duplicate ACK takes 100 octets out of the pipe, which
+/// leaves room for less than one SMSS, so no further segment goes, though
+/// one of half an SMSS would fit under cwnd (RFC 5681 section 3.1, RFC 6675
+/// section 5, step 3.3). A block that leaves a whole SMSS lets it go.
+#[test]
+fn a_segment_past_the_initial_window_waits_for_room_in_the_pipe() {
+    let (mut a, b) = pair(Opts::PLAIN, 5454);
+    a.rows[0].set_nagle(false);
+    assert!(matches!(a.rows[0].incarnation.agreed.sack, Sack::On));
+    let bseq = b.rows[0].incarnation.send.next;
+    let r = a.rows[0].incarnation;
+    let (mss, cwnd, u) = (r.congestion.mss, r.congestion.cwnd, r.send.una);
+    let half = mss / 2;
+    row_send(&mut a, 0, &vec![7u8; (cwnd - half) as usize]).unwrap();
+    let _ = drain(&mut a, 10);
+    let sent = u + cwnd - half;
+    assert_eq!(a.rows[0].incarnation.send.max, sent, "the initial window");
+    row_send(&mut a, 0, &vec![8u8; half as usize]).unwrap();
+    let _ = drain(&mut a, 10);
+    assert_eq!(a.rows[0].incarnation.send.max, sent, "one segment too many");
+    b_ack(&mut a, bseq, u, &[(u + mss, u + mss + 100)], 11);
+    show("100 octets", &a);
+    let _ = drain(&mut a, 11);
+    assert_eq!(a.rows[0].incarnation.send.max, sent, "no room in the pipe");
+    b_ack(&mut a, bseq, u, &[(u + mss, u + 2 * mss)], 12);
+    show("a segment", &a);
+    let _ = drain(&mut a, 12);
+    assert_eq!(a.rows[0].incarnation.send.max, sent + half);
 }
 
 fn b_ack_w(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], window: u16, now: u64) {

@@ -25,7 +25,7 @@ namespace fictionet_layer_tcp.Counted
 
 /-- One row's `output.Conn.plan` with SACKed runs in `R` places, a flight in
 `F` places and SND.MAX within `S + 2` of SND.UNA. -/
-def planWorkOf (R F S : Nat) : Nat := 110 + 3 * R + (S + 3) * (13 + 15 * F + 2 * R)
+def planWorkOf (R F S : Nat) : Nat := 130 + 10 * R + (S + 3) * (13 + 15 * F + 2 * R)
 
 /-- `plan_row` for a row with `RowWork R E F S`: its fixed steps (the ISS seated
 with its SipHash, a wait for the window resumed, the steps after the plan, the persist timer) at most `452`,

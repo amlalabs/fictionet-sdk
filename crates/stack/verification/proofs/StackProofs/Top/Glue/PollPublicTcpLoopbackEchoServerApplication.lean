@@ -218,7 +218,7 @@ theorem loopback_echo_server_reply_fields
     fields.now, fields.wake, fields.ends, fields.txBaseSum, fields.txMaxLen, cap, rfl, fields.stampsOff, fields.txWarm,
     fields.sendMss, fields.windowRoom, fields.cwndRoom⟩,
     ⟨fields.sendWindow.1, loopback_received_row_open_first (rx := rx) (next := next) fields.sendWindow.2⟩, fields.cwnd, fields.issBound, fields.nextNeIss,
-    fields.initial, fields.countZero⟩
+    fields.initial, fields.countZero, fields.sackedEmpty⟩
 
 /-- Start the actual server application sequence on the exact reached public ACK
 result. The socket lookup and owned name are carried across the same entry table. -/

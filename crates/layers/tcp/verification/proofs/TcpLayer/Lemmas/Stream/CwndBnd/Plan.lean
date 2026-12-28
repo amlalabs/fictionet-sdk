@@ -65,21 +65,21 @@ theorem plan_cwnd_walk {B E : Type}
     (hnext_max : HasFourTuple c.incarnation.state → c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (huna_max : HasFourTuple c.incarnation.state → c.incarnation.send.una.val ≤ c.incarnation.send.max.val)
     (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl)) :
-    (PlanNew c pl ∧ PlanRespectsInitialWindow c pl) ∨
+    (PlanNew eR eM c pl ∧ PlanRespectsInitialWindow eR eM c pl) ∨
       (c.incarnation.resend = .First ∧ output.Conn.plan_first iR iM eR eM c = ok (some pl)) ∨
       (c.incarnation.resend = .Lost ∧ output.Conn.plan_lost iR iM eR eM c = ok (some pl)) ∨
       (c.incarnation.resend = .No ∧ flight.Flight.has_retry c.flight = ok true ∧
         output.Conn.plan_path_retry iR iM eR eM c = ok (some pl)) := by
   have ack {p : output.Plan} (four : HasFourTuple c.incarnation.state)
       (run : output.Conn.plan_ack iR iM eR eM c = ok (some p)) :
-      PlanNew c p ∧ PlanRespectsInitialWindow c p := by
+      PlanNew eR eM c p ∧ PlanRespectsInitialWindow eR eM c p := by
     obtain ⟨facts, new⟩ := plan_ack_facts iR iM eR eM c p (hiss four) (huna_max four)
       (hiss_next four) (hnext_max four) run
     exact ⟨new, plan_initial_of_quiet facts.seq_le_max (plan_ack_quiet iR iM eR eM c p run).1⟩
   have syn {flags : U8} {p : output.Plan} (four : HasFourTuple c.incarnation.state)
       (bit : (((flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true)
       (run : output.Conn.plan_syn iR iM eR eM c flags = ok (some p)) :
-      PlanNew c p ∧ PlanRespectsInitialWindow c p := by
+      PlanNew eR eM c p ∧ PlanRespectsInitialWindow eR eM c p := by
     obtain ⟨facts, new⟩ := plan_syn_facts iR iM eR eM c flags p (hiss four) (huna_max four)
       (hiss_next four) (hnext_max four) bit run
     refine ⟨new, plan_initial_of_quiet facts.seq_le_max ?_⟩
@@ -91,7 +91,7 @@ theorem plan_cwnd_walk {B E : Type}
   have newPlan {p : output.Plan} (four : HasFourTuple c.incarnation.state)
       (openState : c.incarnation.state ≠ .TimeWait)
       (run : output.Conn.plan_no_resend iR iM eR eM c = ok (.Segment p)) :
-      PlanNew c p ∧ PlanRespectsInitialWindow c p := by
+      PlanNew eR eM c p ∧ PlanRespectsInitialWindow eR eM c p := by
     obtain ⟨⟨_, new⟩, count⟩ := plan_no_resend_counted_facts iR iM eR eM c p (hiss four)
       (huna_max four) (hiss_next four) (hnext_max four) openState run
     exact ⟨new, count⟩
@@ -139,7 +139,7 @@ theorem plan_cwnd_walk {B E : Type}
     | fresh _ _ _ h => exact Or.inl (newPlan hft hntw h)
     | owed _ resend h =>
       have goOwed : ∀ out, TcpEffect.PlanOwedRun iR iM eR eM c out → out = .Segment pl →
-          (PlanNew c pl ∧ PlanRespectsInitialWindow c pl) ∨
+          (PlanNew eR eM c pl ∧ PlanRespectsInitialWindow eR eM c pl) ∨
             (c.incarnation.resend = .First ∧ output.Conn.plan_first iR iM eR eM c = ok (some pl)) ∨
             (c.incarnation.resend = .Lost ∧ output.Conn.plan_lost iR iM eR eM c = ok (some pl)) ∨
             (c.incarnation.resend = .No ∧ flight.Flight.has_retry c.flight = ok true ∧

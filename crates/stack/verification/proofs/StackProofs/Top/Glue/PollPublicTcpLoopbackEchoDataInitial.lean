@@ -49,6 +49,7 @@ structure LoopbackTcpEchoInitialFields (row : LoopbackTcpRow)
   nextNeIss : row.incarnation.send.next ≠ row.incarnation.send.iss
   initial : row.incarnation.cold_mask &&& conn.COLD_IW ≠ 0#u8
   countZero : row.incarnation.send_cold.iw_sent = 0#u64
+  sackedEmpty : row.sacked.len = 0#usize
 
 theorem loopback_restore_tcp_row (rows : alloc.vec.Vec LoopbackTcpRow) (slot : Usize)
     (row : LoopbackTcpRow) (lookup : rows.slice.val[slot.val]? = some row) :
@@ -69,7 +70,7 @@ theorem LoopbackTcpEchoInitialFields.planned {row : LoopbackTcpRow} {localPort r
   loopback_echo_six_bytes_plan_initial { row with owes := true, send_buffer := tx } sendSeq len fields.sent.state
     fields.sent.sendNext fields.sent.sendUna fields.sent.sendMax fields.sendWindow.1 fields.sent.sendFin
     fields.sendMss fields.cwnd fields.issBound fields.nextNeIss fields.sent.noPathRetry fields.sent.resend
-    fields.txWarm fields.initial fields.countZero
+    fields.txWarm fields.initial fields.countZero fields.sackedEmpty
 
 /-- The selected row's exact native plan and emission describe the same prepared host and send
 buffer, for any row whose planner gives the six queued octets. The scheduler takes the actual

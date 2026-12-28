@@ -96,7 +96,7 @@ def pullBound (n : Nat) : Nat := 5 * n + 8
 SACKed runs, and the path-retry walk: at most `S + 3` rounds (SND.MAX lies
 within the send buffer's `S` octets, SYN and FIN of SND.UNA), each over the
 `F` flight groups and the `R` runs. -/
-def planBound (R F S : Nat) : Nat := 110 + 3 * R + (S + 3) * (13 + 15 * F + 2 * R)
+def planBound (R F S : Nat) : Nat := 130 + 10 * R + (S + 3) * (13 + 15 * F + 2 * R)
 
 /-- `wake`: one walk over the `n` rows, a row that owes a segment planned once
 (`planBound`), and one more walk at the clock's ceiling. -/

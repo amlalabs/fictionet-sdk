@@ -24,7 +24,7 @@ fn pull_bound(n: usize) -> usize {
 
 /// `planBound`.
 fn plan_bound(r: usize, f: usize, s: usize) -> usize {
-    110 + 3 * r + (s + 3) * (13 + 15 * f + 2 * r)
+    130 + 10 * r + (s + 3) * (13 + 15 * f + 2 * r)
 }
 
 /// `wakeBound`.

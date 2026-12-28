@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.output_Conn_plan_limited_transmit
 import all FictionetLayerTcp.Groups.output_Conn_plan_limited_transmit
 public import FictionetLayerTcpCounted.output_Conn_data_mss_cold
 public import FictionetLayerTcpCounted.output_Conn_initial_segments_sent
+public import FictionetLayerTcpCounted.output_Conn_limited_transmit_room
 public import FictionetLayerTcpCounted.output_Conn_ts_byte_room
 public import FictionetLayerTcpCounted.seq_min64
 public import FictionetLayerTcpCounted.seq_sub0
@@ -36,9 +37,13 @@ def output.Conn.plan_limited_transmit
       output.Conn.initial_segments_sent coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
-    if (self.incarnation.ecn.timer_hold || (self.incarnation.send.next !=
+    let b1 ←
+      output.Conn.limited_transmit_room coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    if ((self.incarnation.ecn.timer_hold || (self.incarnation.send.next !=
       self.incarnation.send.max)) || ((flight <
-      self.incarnation.congestion.cwnd) && (¬ b))
+      self.incarnation.congestion.cwnd) && (¬ b))) || (¬ b1)
     then _root_.Counted.C.pure none
     else
       let data_mss ←
@@ -51,7 +56,7 @@ def output.Conn.plan_limited_transmit
       let limit ← seq.min64 self.incarnation.send.window i1
       let usable ← seq.sub0 limit flight
       let queued ← seq.min64 unsent usable
-      let (n, b1) ←
+      let (n, b2) ←
         match self.settings.nagle with
         | conn.Nagle.On => _root_.Counted.C.pure (conn.Nagle.On, false)
         | conn.Nagle.Off => _root_.Counted.C.pure (conn.Nagle.Off, true)
@@ -64,7 +69,7 @@ def output.Conn.plan_limited_transmit
           { self with settings := { self.settings with nagle := n } }
       let text ← seq.min64 i3 i4
       if ((text = 0#u64) || (text > usable)) || ((queued < data_mss) && (¬
-        ((b1 || (flight = 0#u64)) && ((unsent <= usable) || (i2 >=
+        ((b2 || (flight = 0#u64)) && ((unsent <= usable) || (i2 >=
         self.incarnation.send.max_window)))))
       then _root_.Counted.C.pure none
       else
@@ -85,6 +90,7 @@ theorem output.Conn.plan_limited_transmit.up
     Up (fictionet_layer_tcp.output.Conn.plan_limited_transmit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent) (output.Conn.plan_limited_transmit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent) := by
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
   have := @fictionet_layer_tcp.Counted.output.Conn.initial_segments_sent.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.limited_transmit_room.up
   have := @fictionet_layer_tcp.Counted.output.Conn.data_mss_cold.up
   have := @fictionet_layer_tcp.Counted.seq.min64.up
   have := @fictionet_layer_tcp.Counted.output.Conn.ts_byte_room.up
@@ -100,6 +106,7 @@ theorem output.Conn.plan_limited_transmit.down
     Down (fictionet_layer_tcp.output.Conn.plan_limited_transmit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent) (output.Conn.plan_limited_transmit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent) := by
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
   have := @fictionet_layer_tcp.Counted.output.Conn.initial_segments_sent.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.limited_transmit_room.down
   have := @fictionet_layer_tcp.Counted.output.Conn.data_mss_cold.down
   have := @fictionet_layer_tcp.Counted.seq.min64.down
   have := @fictionet_layer_tcp.Counted.output.Conn.ts_byte_room.down
@@ -116,5 +123,3 @@ theorem output.Conn.plan_limited_transmit.erase
   Erases.of (output.Conn.plan_limited_transmit.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent) (output.Conn.plan_limited_transmit.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent)
 
 end fictionet_layer_tcp.Counted
-
-counted_cost fictionet_layer_tcp.Counted.output.Conn.plan_limited_transmit

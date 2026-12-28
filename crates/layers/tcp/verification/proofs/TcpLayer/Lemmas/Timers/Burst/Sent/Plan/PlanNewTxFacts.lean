@@ -121,7 +121,7 @@ theorem plan_ack_facts {B E : Type}
     (_hiss_next : c.incarnation.send.iss.val ≤ c.incarnation.send.next.val)
     (_hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) :
-    PlanFacts c pl ∧ PlanNew c pl := by
+    PlanFacts c pl ∧ PlanNew eR eM c pl := by
   have hq := plan_ack_quiet iR iM eR eM c pl h
   refine ⟨?_, quiet_new c pl hq.1 hq.2⟩
   cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp h with
@@ -141,7 +141,7 @@ theorem plan_syn_facts {B E : Type}
     (hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (hsyn_bit : (((flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true)
     (h : output.Conn.plan_syn iR iM eR eM c flags = ok (some pl)) :
-    PlanFacts c pl ∧ PlanNew c pl := by
+    PlanFacts c pl ∧ PlanNew eR eM c pl := by
   cases (TcpEffect.plan_syn_effect _ _ _ _ _ _ _).mp h with
   | syn heq =>
     have hni : c.incarnation.send.next.val = c.incarnation.send.iss.val := congrArg UScalar.val heq
@@ -185,7 +185,7 @@ private theorem plan_keepalive_tail_facts {B E : Type}
             let waits ← output.Conn.fin_unsent iR iM eR eM c_ack
             if waits then ok output.Planned.Held else ok output.Planned.Nothing
         | some p => ok (output.Planned.Segment p)) = ok (.Segment pl)) :
-    (PlanFacts c pl ∧ PlanNew c pl) ∧ NonExtendingOrIdle c pl := by
+    (PlanFacts c pl ∧ PlanNew eR eM c pl) ∧ NonExtendingOrIdle c pl := by
   obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
   have hb2_iff : b2 = true ↔ c.incarnation.keep_alive_owed = conn.KeepAlive.Owed := by
     cases hka : c.incarnation.keep_alive_owed <;> rw [hka] at hb2 <;> obtain rfl := ok_inj hb2 <;> simp
@@ -245,7 +245,7 @@ private theorem plan_ecn_hold_facts {B E : Type}
     (hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (hntw : c.incarnation.state ≠ .TimeWait)
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) :
-    (PlanFacts c pl ∧ PlanNew c pl) ∧ NonExtendingOrIdle c pl := by
+    (PlanFacts c pl ∧ PlanNew eR eM c pl) ∧ NonExtendingOrIdle c pl := by
   rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -276,7 +276,7 @@ private theorem plan_ecn_hold_facts {B E : Type}
                 let waits ← output.Conn.fin_unsent iR iM eR eM c
                 if waits then ok output.Planned.Held else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
-      (PlanFacts c pl ∧ PlanNew c pl) ∧ NonExtendingOrIdle c pl := by
+      (PlanFacts c pl ∧ PlanNew eR eM c pl) ∧ NonExtendingOrIdle c pl := by
     intro h0
     obtain ⟨bf, _, h0⟩ := bind_ok_inv h0
     split at h0
@@ -338,15 +338,15 @@ theorem plan_new_tx_facts {B E : Type}
     (hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (hntw : c.incarnation.state ≠ .TimeWait)
     (h : output.Conn.plan_new_tx iR iM eR eM c u counted = ok (.Segment pl)) :
-    (PlanFacts c pl ∧ PlanNew c pl) ∧
+    (PlanFacts c pl ∧ PlanNew eR eM c pl) ∧
       (counted = true → InitialWindowExhausted c → NonExtendingOrIdle c pl) := by
   have tail_facts : ∀ {mss tsRoom : U64} {epHolds : Bool} {out : output.Planned},
       TcpEffect.PlanNewTxTail iR iM eR eM c u mss tsRoom epHolds out →
       out = output.Planned.Segment pl →
-      (PlanFacts c pl ∧ PlanNew c pl) ∧ NonExtendingOrIdle c pl := by
+      (PlanFacts c pl ∧ PlanNew eR eM c pl) ∧ NonExtendingOrIdle c pl := by
     intro mss tsRoom epHolds out htail heq
     match htail with
-    | .persist_probe (fits := fits) (persist_ok := hb1) (persist_guard := hgo) .. =>
+    | .persist_probe (fits := fits) (persist_ok := hb1) (persist_guard := hgo) (fits_ok := hfit) (min_ok := hmin) =>
       unfold TcpEffect.planNewTxPersistGuard at hgo
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hgo
       have hreached : seq.reached c.incarnation.timers.persist c.now = ok true ∧
@@ -356,14 +356,19 @@ theorem plan_new_tx_facts {B E : Type}
       by_cases hf : fits > 0#u64
       · simp only [hf, ↓reduceIte]
         have hfv : 0 < fits.val := hf
+        have bound : c.incarnation.send.next.val + fits.val ≤ c.incarnation.send.una.val +
+            min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val := by
+          have least := TcpEffect.min64_val hmin
+          have := TcpLayerSegmentOut.fits_val iR iM eR eM c u mss _ hfit
+          omega
         exact ⟨⟨⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; constructor <;> omega),
           fun hlt _ _ => absurd hlt (Nat.lt_irrefl _)⟩,
-          fun _ => ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inl hreached)))⟩⟩, Or.inr hreached.2⟩
+          fun _ => ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inl ⟨hreached.1, hreached.2, .inr bound⟩)))⟩⟩, Or.inr hreached.2⟩
       · simp only [hf, ↓reduceIte]
         exact ⟨⟨⟨Or.inl hiss_next, hnext_max,
           Or.inl (by dsimp only; have : (1#u64).val = 1 := rfl; constructor <;> omega),
           fun hlt _ _ => absurd hlt (Nat.lt_irrefl _)⟩,
-          fun _ => ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inl hreached)))⟩⟩, Or.inr hreached.2⟩
+          fun _ => ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inl ⟨hreached.1, hreached.2, .inl rfl⟩)))⟩⟩, Or.inr hreached.2⟩
     | .keep_alive (ka_guard := hka) (ka_seq := hi1) .. =>
       unfold TcpEffect.planNewTxKeepAliveGuard at hka
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hka
@@ -398,7 +403,7 @@ theorem plan_new_tx_facts {B E : Type}
       split at heq <;> cases heq
   have goTx : ∀ out, TcpEffect.PlanNewTxRun iR iM eR eM c u counted out →
       out = .Segment pl →
-      (PlanFacts c pl ∧ PlanNew c pl) ∧
+      (PlanFacts c pl ∧ PlanNew eR eM c pl) ∧
         (counted = true → InitialWindowExhausted c → NonExtendingOrIdle c pl) := by
     intro out htx heq
     match htx with
@@ -492,14 +497,14 @@ theorem plan_new_text_facts {B E : Type}
     (htext_b : text.val = 0 ∨ c.incarnation.send.next.val + text.val ≤
       c.incarnation.send.una.val + min (TcpEffect.openWindow c.incarnation.send) c.incarnation.congestion.cwnd.val)
     (h : output.Conn.plan_new_text iR iM eR eM c u text = ok (.Segment pl)) :
-    (PlanFacts c pl ∧ PlanNew c pl) ∧
+    (PlanFacts c pl ∧ PlanNew eR eM c pl) ∧
       (text.val ≤ c.incarnation.send.max.val - c.incarnation.send.next.val →
         NonExtendingOrIdle c pl) := by
   have keepsMax (room : text.val ≤ c.incarnation.send.max.val - c.incarnation.send.next.val) :
       c.incarnation.send.next.val + text.val ≤ c.incarnation.send.max.val := by omega
   have haux : ∀ out, TcpEffect.PlanNewTextRun iR iM eR eM c u text out →
       out = output.Planned.Segment pl →
-      (PlanFacts c pl ∧ PlanNew c pl) ∧
+      (PlanFacts c pl ∧ PlanNew eR eM c pl) ∧
         (text.val ≤ c.incarnation.send.max.val - c.incarnation.send.next.val →
           NonExtendingOrIdle c pl) := by
     intro out hrun heq
@@ -535,7 +540,7 @@ theorem plan_new_text_facts {B E : Type}
           fun hlt _ _ => absurd hlt (Nat.lt_irrefl _)⟩,
           fun _ => ⟨rfl, Or.inr (Or.inl ⟨ht_pos, htext_b.resolve_left (by omega)⟩)⟩⟩,
           fun room => Or.inl (keepsMax room)⟩
-    | .persist (fits := fits) (persist_ok := h2) (persist_guard := hgo) .. =>
+    | .persist (fits := fits) (persist_ok := h2) (persist_guard := hgo) (fits_ok := hfit) .. =>
       unfold TcpEffect.planNewTextPersistGuard at hgo
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hgo
       have hreached : seq.reached c.incarnation.timers.persist c.now = ok true ∧
@@ -545,11 +550,12 @@ theorem plan_new_text_facts {B E : Type}
       by_cases hf : fits > 0#u64
       · simp only [hf, ↓reduceIte]
         have : 0 < fits.val := hf
+        have bound := (TcpLayerSegmentOut.fits_val iR iM eR eM c u _ fits hfit).resolve_right (by omega)
         exact ⟨⟨⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; constructor <;> omega), fun hlt _ _ => absurd hlt (Nat.lt_irrefl _)⟩,
-          fun _ => ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inl hreached)))⟩⟩, fun _ => Or.inr hreached.2⟩
+          fun _ => ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inl ⟨hreached.1, hreached.2, .inr bound⟩)))⟩⟩, fun _ => Or.inr hreached.2⟩
       · simp only [hf, ↓reduceIte]
         exact ⟨⟨⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; have : (1#u64).val = 1 := rfl; constructor <;> omega), fun hlt _ _ => absurd hlt (Nat.lt_irrefl _)⟩,
-          fun _ => ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inl hreached)))⟩⟩, fun _ => Or.inr hreached.2⟩
+          fun _ => ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inl ⟨hreached.1, hreached.2, .inl rfl⟩)))⟩⟩, fun _ => Or.inr hreached.2⟩
     | .keep_alive (ka_guard := hka) (ka_seq := hi1) .. =>
       unfold TcpEffect.planNewTextKeepAliveGuard at hka
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hka
@@ -581,15 +587,20 @@ theorem plan_new_text_facts {B E : Type}
   exact haux _ ((TcpEffect.plan_new_text_effect iR iM eR eM c u text (.Segment pl)).mp h) rfl
 
 /-- If an initial-window plan reaches fresh sequence space after the segment gate, it
-takes the idle persist path or uses a Limited Transmit credit. -/
-def PlanRespectsInitialWindow {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
+takes the idle persist path or uses a Limited Transmit credit with room in the pipe. -/
+def PlanRespectsInitialWindow {B E : Type}
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (c.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 → InitialWindowExhausted c →
     NonExtendingOrIdle c pl ∨
-      (pl.seq = c.incarnation.send.next ∧ TcpLayerSegmentOut.LimitedTransmitPlan c pl)
+      (pl.seq = c.incarnation.send.next ∧ TcpLayerSegmentOut.LimitedTransmitPlan c pl ∧
+        TcpEffect.LimitedTransmitRoomRun eR eM c true)
 
-theorem plan_initial_of_quiet {B E : Type} {c : conn.Conn B E} {pl : output.Plan}
+theorem plan_initial_of_quiet {B E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {c : conn.Conn B E} {pl : output.Plan}
     (atMost : pl.seq.val ≤ c.incarnation.send.max.val) (empty : pl.text = 0#u64) :
-    PlanRespectsInitialWindow c pl := by
+    PlanRespectsInitialWindow eR eM c pl := by
   intro _ _
   left; left
   rw [empty]

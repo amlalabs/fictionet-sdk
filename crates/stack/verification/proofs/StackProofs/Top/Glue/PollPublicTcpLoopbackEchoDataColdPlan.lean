@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataPlan
 import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Output.PlanNewInitial
+import TcpLayer.Effect.Output.LimitedTransmitRoom
 import TcpLayer.Effect.Output.PlanLimitedTransmit
 import TcpLayer.Effect.Output.SendableCounted
 import TcpLayer.Effect.Congestion.InitialWindowSegments
@@ -38,7 +39,7 @@ theorem loopback_echo_six_bytes_plan_initial
     (noRetry : row.flight.retry_end = 0#u64) (resend : row.incarnation.resend = .No)
     (txWarm : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8)
     (initial : row.incarnation.cold_mask &&& conn.COLD_IW ≠ 0#u8)
-    (countZero : row.incarnation.send_cold.iw_sent = 0#u64) :
+    (countZero : row.incarnation.send_cold.iw_sent = 0#u64) (sackedEmpty : row.sacked.len = 0#usize) :
     output.Conn.plan bRef bMut eRef eMut row =
       ok (.Segment { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }) := by
   let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
@@ -96,10 +97,12 @@ theorem loopback_echo_six_bytes_plan_initial
       change (0#u64).val < row.incarnation.congestion.cwnd.val
       have zero : (0#u64).val = 0 := rfl
       omega
+    obtain ⟨room, roomRun⟩ := limited_transmit_room_idle bRef bMut eRef eMut row rfl sackedEmpty
+      (sendMax.trans sendUna.symm)
     apply (plan_limited_transmit_effect bRef bMut eRef eMut _ _ _).2
     by_cases hcredit : row.incarnation.send_cold.limited_credit = 0#u8
     · exact .no_credit hcredit
-    · exact .skipped hcredit flightZero initSentFalse (by simp [planLimitedTransmitSkipped, flightLt])
+    · exact .skipped hcredit flightZero initSentFalse roomRun (by simp [planLimitedTransmitSkipped, flightLt])
   have counted : output.Conn.sendable_counted bRef bMut eRef eMut row 6#u64
       row.incarnation.agreed.send_mss = ok 6#u64 :=
     (sendable_counted_effect bRef bMut eRef eMut _ _ _ _).2

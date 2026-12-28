@@ -290,6 +290,20 @@ theorem pipe_ok {b : Board} {lost : Nat → Bool} {una mx edge rxt p : Nat} (hap
     simp [hl, hnl]
 
 
+/-- With HighRxt at SND.UNA the pipe is the count of the octets neither SACKed nor lost. -/
+theorem pipeWith_una (b : Board) (lost : Nat → Bool) (una mx : Nat) :
+    pipeWith b lost una mx una =
+      (List.range (mx - una)).countP fun i => !sacked b (una + i) && !lost (una + i) := by
+  unfold pipeWith
+  rw [List.range'_eq_map_range, List.filter_map, List.map_map]
+  generalize List.range (mx - una) = offsets
+  induction offsets with
+  | nil => rfl
+  | cons i rest ih =>
+    simp only [List.filter_cons, List.countP_cons, Function.comp_apply]
+    by_cases taken : sacked b (una + i) = true <;> by_cases gone : lost (una + i) = true <;>
+      simp_all [octetPipeWith, Nat.add_comm]
+
 /-- The native loss edge gives an exact pipe readback for any drop boundary. -/
 theorem pipe_kept (rows : Slice assemble.Run) (len : Usize) (mss dropped una mx edge rxt p : U64)
     (h : assemble.pipe rows len una mx edge rxt = ok p)

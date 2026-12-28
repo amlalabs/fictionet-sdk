@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
+import TcpLayer.Lemmas.Stream.CwndBnd.LimitedRoom
 import TcpLayer.Lemmas.Stream.CwndBnd.Plan
 import TcpLayer.Lemmas.Stream.CwndBnd.Row
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
@@ -115,7 +116,7 @@ theorem octet_of_cwnd (a : Agreed) (tr : List (Entry Msg)) (s : Segment) (c : Co
   · exact Or.inr (Or.inr (Or.inl ⟨hb, ho, hcw⟩))
 
 /-- A Limited Transmit octet (RFC 3042 section 2): not sent before, within cwnd plus two
-segments, with Limited Transmit allowed, and meeting the send window. -/
+segments, with Limited Transmit allowed and room in the pipe, and meeting the send window. -/
 theorem octet_of_limited (a : Agreed) (tr : List (Entry Msg)) (s : Segment) (c : CongestionVars)
     (i : Nat) (ak : UInt32) (w : Nat)
     (hpw : peerAckWindow a (proj tr) = some (ak, w))
@@ -128,7 +129,7 @@ theorem octet_of_limited (a : Agreed) (tr : List (Entry Msg)) (s : Segment) (c :
           (if off < w then 0 else if lt32 y ak then (ak - y).toNat else off - w + 1) <
             2 ^ sndShiftNow a (proj tr))))
     (hfresh : sentBefore a (proj tr) (s.firstDataSeq + UInt32.ofNat i) = false)
-    (hallowed : limitedTransmitAllowed a tr = true)
+    (hallowed : (limitedTransmitAllowed a tr && limitedTransmitRoom a tr) = true)
     (hroom : (s.firstDataSeq + UInt32.ofNat i - (sndState a (proj tr)).una).toNat <
       c.cwnd + 2 * c.smss) :
     CwndOctetOk a tr s c i := by
@@ -169,6 +170,7 @@ theorem row_initial_count {nm : Nat} {x : Tx}
     (extent : end1.val - row.incarnation.send.una.val ≤ 1073741826)
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (recovery : TcpLayerTopRowRecovery.RowRecovery row inc)
+    (sackRow : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (noRst : x.seg.header.flags.rst = false)
     (wire : x.seg.header.seq = UInt32.ofNat built.plan.seq.val)
     (length : x.seg.data.length = built.plan.text.val)
@@ -286,7 +288,7 @@ theorem row_initial_count {nm : Nat} {x : Tx}
       (fun _ => by rw [send]; exact ready.next_max)
       (fun _ => by rw [send]; exact ready.una_max) plan with
       ⟨_, count⟩ | ⟨_, first⟩ | ⟨lost, rerun⟩ | ⟨_, _, retry⟩
-    · rcases count on exhausted with kept | ⟨atNext, limited⟩
+    · rcases count on exhausted with kept | ⟨atNext, limited, pipeRoom⟩
       · rcases kept with bound | idle
         · rw [send] at bound
           omega
@@ -324,8 +326,9 @@ theorem row_initial_count {nm : Nat} {x : Tx}
           congrArg UScalar.val atMax
         have limited : limitedTransmitSend inc.agreed (entries inc.log) x.seg = true := by
           unfold limitedTransmitSend
-          rw [allow, recorded]
-          change (true &&
+          rw [allow, limitedTransmitRoom_of_run rows slot four occupied sackRow matched est sent
+            sourceEq sourceCwnd pipeRoom, recorded]
+          change (true && true &&
             decide (flightSize inc.agreed inc.proto + x.seg.data.length ≤
               ((effectiveWindow inc.agreed inc.proto).map (·.2)).getD 0) &&
             decide (flightSize inc.agreed inc.proto + x.seg.data.length ≤
@@ -370,6 +373,7 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     (hcur : SentCursor row built.plan row' end1)
     (hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826)
     (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
+    (sackRow : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (hvu : ValidTraceUntimed cfgOf secret net tol inc.agreed inc.proto)
     (hdw : DataWindowOk inc.agreed inc.proto x.seg)
     (hseq : x.seg.header.seq = UInt32.ofNat built.plan.seq.val)
@@ -429,7 +433,8 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     simp at hest
   obtain ⟨_, huna, hnxt, hsynAcked, _⟩ := hrm.snd_sync four hissMax
   have pos := pos hissMax
-  have hlt := hlt (fun t => hd (htw_data t)) hest
+  have live : row.state ≠ .TimeWait := fun t => hd (htw_data t)
+  have hlt := hlt live hest
   have hiw := hiw hest
   -- the octets outstanding within the send queue are held (`sent_before`)
   have held : ∀ k, row.send.una.val ≤ k → k < row.send.max.val →
@@ -464,6 +469,8 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.congestion.recovery) srcEq; exact e
   have eagreed : src.incarnation.agreed = row.incarnation.agreed := by
     have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.agreed) srcEq; exact e
+  have roomy := limitedTransmitRoom_of_run (source := src) rows slot four live sackRow hrm hest hissMax
+    srcEq srcCwnd
   have lost := TcpLayerTopInv.hlost_of_rowsInv rows slot
   have hpo := TcpLayerSegmentOut.plan_ok _ _ _ _ src built.plan srcPlan
     (fun hl => by rw [eresend] at hl; rw [esack, esend]; exact lost hl)
@@ -540,21 +547,22 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
       rcases (hfast.mp hF) with hr | hl
       · exact hinrec hr
       · exact hl
-    clear hwin hdw hpw hrm rows slot hvu hcur hiw srcEq srcPlan lost hspan maxSpan hev hc hfast hinrec
+    clear hwin hdw hpw hrm sackRow rows slot hvu hcur hiw srcEq srcPlan lost hspan maxSpan hev hc hfast hinrec
     simp only [conn.Conn.send, conn.Conn.congestion, conn.Conn.agreed, conn.Conn.send_cold] at *
     have ltCase : row.incarnation.send.next = row.incarnation.send.max →
         row.incarnation.send_cold.limited_credit ≠ 0#u8 →
         row.incarnation.send.max.val - row.incarnation.send.una.val + built.plan.text.val ≤
           src.incarnation.congestion.cwnd.val + 2 * row.incarnation.congestion.mss.val →
         built.plan.seq.val = row.incarnation.send.next.val →
+        limitedTransmitRoom inc.agreed (entries inc.log) = true →
         CwndOctetOk inc.agreed (entries inc.log) x.seg c i := by
-      intro atMax credit twoSeg seqNext
+      intro atMax credit twoSeg seqNext pipeRoom
       clear hpo
       have seqMax : built.plan.seq.val = row.incarnation.send.max.val := by rw [seqNext, atMax]
       apply byLimited
       · rw [hy]
         exact hfreshAt _ (by omega) (by omega)
-      · exact hlt credit
+      · rw [hlt credit, pipeRoom]; rfl
       · omega
     rcases hwalk with ⟨hnew, _⟩ | ⟨hres, hfirstP⟩ | ⟨hres, hlostP⟩ | ⟨_, _, hretryP⟩
     · -- new text, a persist probe, or Limited Transmit
@@ -563,33 +571,29 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
         rw [atNext, esend]
       unfold PlanKind at kind
       rw [esend] at kind
-      rcases kind with syn | ⟨-, room⟩ | ⟨ht0, -, -⟩ | ⟨-, hmu⟩ | ⟨lim, -⟩
-      · rw [TcpLayerTopTimersRowEmitActive.synMask_testBit, hnosyn] at syn; cases syn
-      · clear hpo
+      have cwndRoom : row.incarnation.send.next.val + built.plan.text.val ≤ row.incarnation.send.una.val +
+          min (TcpEffect.openWindow row.incarnation.send) src.incarnation.congestion.cwnd.val →
+          CwndOctetOk inc.agreed (entries inc.log) x.seg c i := by
+        intro room
+        clear hpo
         apply byCwnd
         have := Nat.min_le_right (TcpEffect.openWindow row.incarnation.send) src.incarnation.congestion.cwnd.val
         omega
+      rcases kind with syn | ⟨-, room⟩ | ⟨ht0, -, -⟩ | ⟨-, hmu, probe | room⟩ | ⟨lim, pipeRoom, -⟩
+      · rw [TcpLayerTopTimersRowEmitActive.synMask_testBit, hnosyn] at syn; cases syn
+      · exact cwndRoom room
       · rw [ht0] at htext; exact absurd htext (Nat.lt_irrefl 0)
-      · -- a persist probe: nothing outstanding
+      · -- a persist probe of one octet: nothing outstanding
         have hmuv : row.incarnation.send.max.val = row.incarnation.send.una.val := by rw [hmu]
         have cwPos := pos (Or.inr hmu)
-        rcases hpo with ⟨-, h0 | ⟨room, -⟩ | ⟨h1, -, -, -⟩ | lim⟩ | ⟨-, h0⟩ | ⟨-, h1, -, -⟩ | ⟨-, h0, -⟩
-        · omega
-        · apply byCwnd
-          have := Nat.min_le_right (TcpEffect.openWindow row.incarnation.send) src.incarnation.congestion.cwnd.val
-          omega
-        · apply byCwnd; omega
-        · obtain ⟨atMax, credit, -, -, -, -, -, twoSeg, -⟩ := lim
-          rw [ecold] at credit
-          exact ltCase atMax credit (by rw [← emss]; exact twoSeg) seqNext
-        · omega
-        · omega
-        · omega
+        clear hpo
+        apply byCwnd; omega
+      · exact cwndRoom room
       · clear hpo
         obtain ⟨atMax, credit, -, -, -, -, -, twoSeg, -⟩ := lim
         rw [esend] at atMax twoSeg
         rw [ecold] at credit
-        exact ltCase atMax credit (by rw [← emss]; exact twoSeg) seqNext
+        exact ltCase atMax credit (by rw [← emss]; exact twoSeg) seqNext (roomy pipeRoom)
     · -- the segment owed again (`plan_first`)
       clear hpo
       have room := plan_first_room _ _ _ _ src built.plan hfirstP htext

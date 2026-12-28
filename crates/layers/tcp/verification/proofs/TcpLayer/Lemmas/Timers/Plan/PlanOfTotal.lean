@@ -93,12 +93,13 @@ theorem plan_new_initial_total (row : conn.Conn B E) (unsent : U64)
 /-- `Conn::plan_new_cold` is total. -/
 theorem plan_new_cold_total (row : conn.Conn B E) (unsent : U64)
     (hiss : row.incarnation.send.iss.val < U64.max)
+    (hroom : ∃ room, output.Conn.limited_transmit_room iR iM eR eM row = ok room)
     (hnext : 1 ≤ row.incarnation.send.next.val)
     (hwin : row.incarnation.send.una.val +
       max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) (hmss : row.incarnation.congestion.mss.val ≤ 65535) :
     ∃ p, output.Conn.plan_new_cold iR iM eR eM row unsent = ok p := by
-  obtain ⟨limited, hlimited⟩ := plan_limited_transmit_total iR iM eR eM row unsent hiss hmss
+  obtain ⟨limited, hlimited⟩ := plan_limited_transmit_total iR iM eR eM row unsent hiss hroom hmss
   cases limited with
   | some p =>
     exact ⟨output.Planned.Segment p,
@@ -114,6 +115,7 @@ theorem plan_new_cold_total (row : conn.Conn B E) (unsent : U64)
 
 theorem plan_no_resend_total (row : conn.Conn B E)
     (hiss : row.incarnation.send.iss.val < U64.max)
+    (hroom : ∃ room, output.Conn.limited_transmit_room iR iM eR eM row = ok room)
     (hnext : 1 ≤ row.incarnation.send.next.val)
     (hwin : row.incarnation.send.una.val +
       max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
@@ -143,7 +145,7 @@ theorem plan_no_resend_total (row : conn.Conn B E)
         obtain ⟨p, hp⟩ := plan_new_text_total iR iM eR eM row u t1 hwin hnext
         exact ⟨p, (TcpEffect.plan_no_resend_effect iR iM eR eM row p).mpr
           (.warm_pos hu hpos hcold ht1 hp)⟩
-    · obtain ⟨p, hp⟩ := plan_new_cold_total iR iM eR eM row u hiss hnext hwin hu2 hmss
+    · obtain ⟨p, hp⟩ := plan_new_cold_total iR iM eR eM row u hiss hroom hnext hwin hu2 hmss
       exact ⟨p, (TcpEffect.plan_no_resend_effect iR iM eR eM row p).mpr
         (.cold hu hnao hcold hp)⟩
 
@@ -349,6 +351,10 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
         max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max := by omega
     have hiss : row.incarnation.send.iss.val < U64.max := by omega
     have hmss : row.incarnation.congestion.mss.val ≤ 65535 := ((hRows.connected hslot h4).congestion_wf).1
+    have hroom := limited_transmit_room_total mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (runsLaw laws) row hsack hmss hmax_lim
+      (Nat.le_trans huna_next hnext_max) (span_of_room h4w.send_room)
     by_cases hni : row.incarnation.send.next = row.incarnation.send.iss
     · obtain ⟨o, ho⟩ := plan_syn_total _ _ _ _ row (arrive.SYN ||| arrive.ACK)
       exact ⟨_, (TcpEffect.plan_open_effect _ _ _ _ row _).mpr
@@ -362,7 +368,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
             (flightRows i row hslot) h4w.max_lt_limit hsack.1
           cases o with
           | none =>
-            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
+            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hroom hnext hwin hbuf2 hmss
             exact ⟨p, (TcpEffect.plan_open_effect _ _ _ _ row p).mpr
               (.fresh hni hr (Or.inr ⟨hhas, hpr⟩) hp)⟩
           | some pl =>
@@ -382,7 +388,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
                   (.pathRetryAck hni hr hhas hpr hhb ho1)⟩
         · have hno : flight.Flight.has_retry row.flight = ok false := by
             rw [TcpEffect.flight_has_retry_eq, Bool.eq_false_iff.mpr hret]
-          obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
+          obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hroom hnext hwin hbuf2 hmss
           exact ⟨p, (TcpEffect.plan_open_effect _ _ _ _ row p).mpr
             (.fresh hni hr (Or.inl hno) hp)⟩
       | First =>
@@ -398,7 +404,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
             mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := by
           cases o with
           | none =>
-            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
+            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hroom hnext hwin hbuf2 hmss
             exact ⟨p, (TcpEffect.plan_owed_effect _ _ _ _ row p).mpr (.none hres hp)⟩
           | some p =>
             obtain ⟨hb, hhb⟩ := stamp_held_total _ _ _ _ row p
@@ -430,7 +436,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
             mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := by
           cases o with
           | none =>
-            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
+            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hroom hnext hwin hbuf2 hmss
             exact ⟨p, (TcpEffect.plan_owed_effect _ _ _ _ row p).mpr (.none hres hp)⟩
           | some p =>
             obtain ⟨hb, hhb⟩ := stamp_held_total _ _ _ _ row p

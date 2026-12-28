@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Effect.Output.LimitedTransmitRoom
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
@@ -67,10 +68,12 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 
 theorem plan_limited_transmit_bounds (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (h : output.Conn.plan_limited_transmit iR iM eR eM c u = ok (some pl)) :
-    LimitedTransmitPlanFor c u pl ∧ pl.seq = c.incarnation.send.next ∧ pl.text.val ≤ u.val := by
+    LimitedTransmitPlanFor c u pl ∧ pl.seq = c.incarnation.send.next ∧ pl.text.val ≤ u.val ∧
+      TcpEffect.LimitedTransmitRoomRun eR eM c true := by
   match (TcpEffect.plan_limited_transmit_effect iR iM eR eM c u (some pl)).mp h with
   | .planned (outOctets := flight) (counted := counted) (mss := mss) (text := text) (limit := limit) (room := left)
-      (credit := hcredit) (flight_ok := hflight) (counted_ok := hcounted) (no_skip := hunavailable)
+      (credit := hcredit) (flight_ok := hflight) (counted_ok := hcounted) (pipe_ok := hpipe)
+      (no_skip := hunavailable)
       (mss_ok := hmss) (umin_ok := havail) (text_ok := htext) (two_mss_ok := hbonus)
       (limit_ok := hlimit) (room_ok := hleft) (not_blocked := hsize) .. =>
     obtain ⟨f, hf, hfv⟩ := ok_of_spec (sub0_spec c.incarnation.send.max c.incarnation.send.una)
@@ -79,16 +82,18 @@ theorem plan_limited_transmit_bounds (c : conn.Conn B E) (u : U64) (pl : output.
       exact hfv
     have hconds : c.incarnation.ecn.timer_hold = false ∧
         c.incarnation.send.next = c.incarnation.send.max ∧
-        (c.incarnation.congestion.cwnd.val ≤ flight.val ∨ counted = true) := by
+        (c.incarnation.congestion.cwnd.val ≤ flight.val ∨ counted = true) ∧
+        TcpEffect.LimitedTransmitRoomRun eR eM c true := by
       unfold TcpEffect.planLimitedTransmitSkipped at hunavailable
       simp only [Bool.or_eq_false_iff, Bool.and_eq_false_iff, Bool.not_eq_false',
         decide_eq_false_iff_not, not_ne_iff, not_lt] at hunavailable
-      obtain ⟨⟨hunheld, hnext⟩, hcw⟩ := hunavailable
-      exact ⟨hunheld, bne_eq_false_iff_eq.mp hnext, hcw⟩
+      obtain ⟨⟨⟨hunheld, hnext⟩, hcw⟩, roomy⟩ := hunavailable
+      exact ⟨hunheld, bne_eq_false_iff_eq.mp hnext, hcw,
+        (TcpEffect.limited_transmit_room_effect iR iM eR eM c true).mp (roomy ▸ hpipe)⟩
     have hcreditNe : c.incarnation.send_cold.limited_credit ≠ 0#u8 := hcredit
     have hreached : c.incarnation.congestion.cwnd.val ≤ c.incarnation.send.max.val - c.incarnation.send.una.val ∨
         InitialSegmentsGone c := by
-      rcases hconds.2.2 with hle | hcnt
+      rcases hconds.2.2.1 with hle | hcnt
       · exact Or.inl (hfv' ▸ hle)
       · exact Or.inr (initial_segments_gone iR iM eR eM c (hcnt ▸ hcounted))
     have hcond : c.incarnation.send_cold.limited_credit ≠ 0#u8 ∧ c.incarnation.ecn.timer_hold = false ∧
@@ -118,7 +123,7 @@ theorem plan_limited_transmit_bounds (c : conn.Conn B E) (u : U64) (pl : output.
     have next : c.incarnation.send.next = c.incarnation.send.max := nextVal
     have hnv : c.incarnation.send.next.val = c.incarnation.send.max.val := congrArg UScalar.val next
     refine ⟨⟨next, credit, unheld, cwnd, hpositive, by dsimp only; omega, ?_, ?_, ?_⟩,
-      rfl, by dsimp only; omega⟩
+      rfl, by dsimp only; omega, hconds.2.2.2⟩
     · dsimp only
       omega
     · dsimp only
@@ -136,7 +141,7 @@ theorem plan_limited_transmit_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan
     PlanOk c pl ∧ pl.seq = c.incarnation.send.next ∧
       pl.flags = (if pl.text.val ≥ unsentLength c then arrive.ACK ||| arrive.PSH else arrive.ACK) ∧
       pl.text.val ≤ u.val := by
-  obtain ⟨boundsFor, seqAtNext, length⟩ := plan_limited_transmit_bounds iR iM eR eM c u pl h
+  obtain ⟨boundsFor, seqAtNext, length, _⟩ := plan_limited_transmit_bounds iR iM eR eM c u pl h
   have bounds := limitedTransmitPlan_of_for hu boundsFor
   have flags : pl.flags = if pl.text.val ≥ unsentLength c then arrive.ACK ||| arrive.PSH else arrive.ACK := by
     obtain ⟨_, _, _, _, _, _, _, _, flags⟩ := bounds

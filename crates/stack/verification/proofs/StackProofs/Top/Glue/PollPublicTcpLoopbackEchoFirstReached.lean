@@ -70,7 +70,8 @@ theorem loopback_echo_initial_client_fields
       nextNeIss := ?_
       txWarm := row.coldTxClear
       initial := initial
-      countZero := row.initialWndSent }
+      countZero := row.initialWndSent
+      sackedEmpty := row.sackedLen }
     · change c.incarnation.recv.edge.val = _
       rw [row.recvEdge, edge]
       rfl

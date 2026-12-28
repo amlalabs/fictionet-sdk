@@ -726,13 +726,13 @@ theorem rowEmitStepResidual_of_minimal
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, window, _⟩ := rules
     exact window
   have cwnd := TcpLayerTopStreamCwndBnd.row_cwndBnd_new (x := tx) hRows hslot hft ready
-    hspan hcur hend_span hrm0 hvu0 dataWindow hseq hdlen hsyn
+    hspan hcur hend_span hrm0 hsackRow hvu0 dataWindow hseq hdlen hsyn
     (TcpLayerTopStreamCwndBndRow.floor_of_row hreads.cwnd_floor hft)
     (TcpLayerTopStreamCwndBndRow.pos_of_row hreads.cwnd_floor hreads.mss_pos
       hreads.fast_una_le hrecRow hft)
     noTextInTimeWait (TcpLayerTopStreamCwndBndRow.hlt_of_row hrecRow.lt_credit hft)
     (TcpLayerTopStreamCwndBnd.row_initial_count hRows hslot ready hspan hcur hend_span
-      hrm0 hrecRow hno_rst hseq hdlen hsyn)
+      hrm0 hrecRow hsackRow hno_rst hseq hdlen hsyn)
   have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more
       (hostHandedOff (toHostLog l) cs nm inc || inc.start.isReopened) :=

@@ -446,7 +446,7 @@ theorem emit_limited_credit (C : EmitRecCtx mem laws config key cookieKey device
     have e := congrArg UScalar.val (atNext.symm.trans hseqMax)
     rw [esend] at e
     exact e
-  rcases kind with syn | ⟨_, bound⟩ | ⟨ht0, _, _⟩ | ⟨_, atUna⟩ | ⟨limited, cold⟩
+  rcases kind with syn | ⟨_, bound⟩ | ⟨ht0, _, _⟩ | ⟨_, atUna, _⟩ | ⟨limited, _, cold⟩
   · exfalso
     rw [TcpLayerTopTimersRowEmitActive.synMask_testBit] at syn
     obtain ⟨_, _, noSyn⟩ := C.hspan htext

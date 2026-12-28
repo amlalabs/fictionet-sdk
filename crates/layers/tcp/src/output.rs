@@ -553,7 +553,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         reason = "the body of plan_open: fast-path unsent and cold_mask guards stay inline"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    const fn plan_no_resend(&self) -> Planned {
+    fn plan_no_resend(&self) -> Planned {
         let unsent = self.unsent();
         #[allow(
             clippy::collapsible_if,
@@ -711,7 +711,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// is set (initial window segment count, ECN timer hold, SACK blocks reducing effective segment MSS, URG, etc.).
     #[cold]
     #[inline(never)]
-    const fn plan_new_cold(&self, unsent: u64) -> Planned {
+    fn plan_new_cold(&self, unsent: u64) -> Planned {
         if let Some(plan) = self.plan_limited_transmit(unsent) {
             return Planned::Segment(plan);
         }
@@ -721,9 +721,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.plan_new_tx(unsent, false)
     }
 
+    /// With SACK, Limited Transmit needs "(cwnd - pipe) >= 1 SMSS", with
+    /// `HighRxt` at `HighACK` (RFC 6675 section 5, steps 3.1 to 3.3).
+    fn limited_transmit_room(&self) -> bool {
+        if matches!(self.incarnation.agreed.sack, Sack::Off) {
+            return true;
+        }
+        let una = self.incarnation.send.una;
+        let mss = self.incarnation.congestion.mss;
+        let edge = self.sacked.lost_edge(mss);
+        let pipe = self.sacked.pipe(una, self.incarnation.send.max, edge, una);
+        sub0(self.incarnation.congestion.cwnd, pipe) >= mss
+    }
+
     /// One fresh segment beyond cwnd, or beyond the initial window's count
-    /// of segments, for an eligible duplicate ACK (RFC 3042 section 2).
-    const fn plan_limited_transmit(&self, unsent: u64) -> Option<Plan> {
+    /// of segments, for an eligible duplicate ACK (RFC 3042 section 2), with
+    /// SACK only while the pipe leaves room for it.
+    fn plan_limited_transmit(&self, unsent: u64) -> Option<Plan> {
         if self.incarnation.send_cold.limited_credit == 0 {
             return None;
         }
@@ -733,6 +747,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.incarnation.ecn.timer_hold
             | (send.next != send.max)
             | ((flight < cwnd) & !self.initial_segments_sent())
+            | !self.limited_transmit_room()
         {
             return None;
         }

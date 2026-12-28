@@ -63,10 +63,10 @@ private theorem plan_new_cold_facts {B E : Type}
     (hcold : (c.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8)
     (hunsent : conn.Conn.unsent iR iM eR eM c = ok u)
     (h : output.Conn.plan_new_cold iR iM eR eM c u = ok (.Segment pl)) :
-    (PlanFacts c pl ∧ PlanNew c pl) ∧ PlanRespectsInitialWindow c pl := by
+    (PlanFacts c pl ∧ PlanNew eR eM c pl) ∧ PlanRespectsInitialWindow eR eM c pl := by
   cases (TcpEffect.plan_new_cold_effect iR iM eR eM c u (.Segment pl)).mp h with
   | limited_transmit limitedRun =>
-    obtain ⟨boundsFor, atNext, _⟩ :=
+    obtain ⟨boundsFor, atNext, _, room⟩ :=
       TcpLayerSegmentOut.plan_limited_transmit_bounds iR iM eR eM c u pl limitedRun
     have bounds := TcpLayerSegmentOut.limitedTransmitPlan_of_for
       (TcpLayerSegmentOut.unsent_val iR iM eR eM c u hunsent) boundsFor
@@ -75,8 +75,8 @@ private theorem plan_new_cold_facts {B E : Type}
       exact positive
     refine ⟨⟨⟨Or.inl (by rw [atNext]; exact hiss_next), by rw [atNext]; exact hnext_max, Or.inl ?_,
       fun hlt _ _ => absurd hlt (by rw [atNext]; exact Nat.lt_irrefl _)⟩,
-      fun _ => ⟨atNext, Or.inr (Or.inr (Or.inr (Or.inr ⟨bounds, hcold⟩)))⟩⟩,
-      fun _ _ => Or.inr ⟨atNext, bounds⟩⟩
+      fun _ => ⟨atNext, Or.inr (Or.inr (Or.inr (Or.inr ⟨bounds, room, hcold⟩)))⟩⟩,
+      fun _ _ => Or.inr ⟨atNext, bounds, room⟩⟩
     rw [atNext]
     constructor <;> omega
   | initial _ _ hinit =>
@@ -115,10 +115,10 @@ theorem plan_no_resend_counted_facts {B E : Type}
     (hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (hntw : c.incarnation.state ≠ .TimeWait)
     (h : output.Conn.plan_no_resend iR iM eR eM c = ok (.Segment pl)) :
-    (PlanFacts c pl ∧ PlanNew c pl) ∧ PlanRespectsInitialWindow c pl := by
+    (PlanFacts c pl ∧ PlanNew eR eM c pl) ∧ PlanRespectsInitialWindow eR eM c pl := by
   have no_initial_of_not_cold :
       (c.incarnation.cold_mask &&& TcpEffect.planNewColdMask) = 0#u8 →
-      PlanRespectsInitialWindow c pl := by
+      PlanRespectsInitialWindow eR eM c pl := by
     intro masked initialOn _
     apply (initialOn ?_).elim
     have bit : ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&&
@@ -165,7 +165,7 @@ theorem plan_no_resend_facts {B E : Type}
     (hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (hntw : c.incarnation.state ≠ .TimeWait)
     (h : output.Conn.plan_no_resend iR iM eR eM c = ok (.Segment pl)) :
-    PlanFacts c pl ∧ PlanNew c pl :=
+    PlanFacts c pl ∧ PlanNew eR eM c pl :=
   (plan_no_resend_counted_facts iR iM eR eM c pl hiss_una huna_max hiss_next hnext_max hntw h).1
 
 /-- One walk of `output.Conn.plan` for `PlanFacts` and `PlanCursor`. -/
@@ -183,7 +183,7 @@ private theorem plan_walk {B E : Type}
         TcpProtoSpec.SackRecovery.Apart (TcpLayerSackInv.boardOf (lw.view c.sacked.rows) c.sacked.len) ∧
         ∀ r ∈ TcpLayerSackInv.boardOf (lw.view c.sacked.rows) c.sacked.len, r.2 ≤ c.incarnation.send.max.val)
     (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl)) :
-    PlanFacts c pl ∧ PlanAtMax c pl := by
+    PlanFacts c pl ∧ PlanAtMax eR eM c pl := by
   have segOf : ∀ {o : Option output.Plan}, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
     fun seg => TcpEffect.segment_or_nothing_segment.mp seg
   cases (TcpEffect.plan_effect iR iM eR eM c _).mp h with
@@ -373,7 +373,7 @@ theorem plan_gives_cursor {B E : Type}
         TcpProtoSpec.SackRecovery.Apart (TcpLayerSackInv.boardOf (lw.view c.sacked.rows) c.sacked.len) ∧
         ∀ r ∈ TcpLayerSackInv.boardOf (lw.view c.sacked.rows) c.sacked.len, r.2 ≤ c.incarnation.send.max.val)
     (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl)) :
-    PlanCursor c pl :=
+    PlanCursor eR eM c pl :=
   fun noResend occupied =>
     (plan_walk iR iM eR eM c pl hiss hiss_next huna_next hnext_max huna_max hlost h).2 occupied
       (Or.inl noResend)
@@ -397,7 +397,7 @@ theorem plan_text_at_max {B E : Type}
         ∀ r ∈ TcpLayerSackInv.boardOf (lw.view c.sacked.rows) c.sacked.len, r.2 ≤ c.incarnation.send.max.val)
     (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl))
     (positive : 0 < pl.text.val) (atMax : pl.seq = c.incarnation.send.max) :
-    pl.seq = c.incarnation.send.next ∧ PlanKind c pl :=
+    pl.seq = c.incarnation.send.next ∧ PlanKind eR eM c pl :=
   match (plan_walk iR iM eR eM c pl hiss hiss_next huna_next hnext_max huna_max hlost h).2
     (Or.inl positive) (Or.inr ⟨positive, atMax⟩) with
   | Or.inl hok => hok

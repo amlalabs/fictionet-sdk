@@ -409,6 +409,48 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
+/-- **Every position from SND.UNA to below the native loss edge is lost on the SACK history**
+(RFC 6675 section 4, `IsLost`). -/
+theorem lost_below_edge {nm : Nat} {edge : U64}
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
+    (four : HasFourTuple row.state)
+    (sackRow : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
+    (est : established inc.agreed inc.proto = true)
+    (hedge : assemble.lost_edge ((runsLaw laws).view row.sacked.rows) row.sacked.len
+      row.incarnation.congestion.mss row.sacked.dropped = ok edge)
+    {z : Nat} (zU : row.incarnation.send.una.val ≤ z) (below : z < edge.val) :
+    sackIsLost inc.agreed (entries inc.log) (UInt32.ofNat z) = true := by
+  have hinv : TcpLayerSackInv.SackBoardInv (runsLaw laws) row :=
+    (rows.slot_wf at_ row slot).sack_board
+  have hap := hinv.apart
+  have hin : ∀ r ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view row.sacked.rows) row.sacked.len,
+      r.2 ≤ row.incarnation.send.max.val := fun r hr => (hinv.within r hr).2
+  -- the edge is the start of a run with the loss evidence from it up
+  obtain ⟨k, hk, edgeAt, hev⟩ := TcpLayerScoreboard.lost_edge_suffix _ _ _ _ edge hedge (by omega)
+  have runKw := ((TcpLayerScoreboard.apart_iff _).1 hap).1 _ (List.getElem_mem hk)
+  have runKin := hin _ (List.getElem_mem hk)
+  have hwf := (rows.slot_wf at_ row slot).connected four
+  have issUna : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := hwf.iss_le_una
+  have hspanw : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
+    span_of_room hwf.send_room
+  have zM : z < row.incarnation.send.max.val := by omega
+  have issMax : row.send.iss.val < row.send.max.val := by
+    show row.incarnation.send.iss.val < row.incarnation.send.max.val
+    omega
+  -- the sending state and the congestion record of the log
+  obtain ⟨hsiss, hsuna, hsnxt, _⟩ := hrm.snd_sync four issMax
+  obtain ⟨⟨pc, hpc, _, _, hsmss⟩, _⟩ := hrm.cong_sync four est
+  refine sackIsLost_above inc.agreed (entries inc.log) (U0 := row.incarnation.send.una.val)
+    (M := row.incarnation.send.max.val) (Dr := row.sacked.dropped.val) ?_ hsnxt hpc zU
+    (Nat.le_of_lt zM) hspanw hap hin (sackRow.sack_right four)
+    (sackRow.sack_above four) (sackRow.sack_hist four) hk (by rw [← edgeAt]; exact below)
+    (by rw [hsmss]; exact hev)
+  show outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat z) = true
+  unfold outstanding
+  rw [hsiss, hsuna, hsnxt]
+  exact TcpLayerTopRowRecovery.inRange32_lift zU zM (Nat.lt_of_le_of_lt hspanw (by decide))
+
 /-- **Every position of the segment `plan_lost` plans is lost on the SACK history** (RFC 6675
 section 4, `NextSeg` rule 1 and `IsLost`), and so is the position of our FIN when the segment
 carries the FIN. The segment has text and starts at or past SND.UNA and HighRxt. -/
@@ -454,32 +496,11 @@ theorem lost_plan_lost {nm : Nat} {src : conn.Conn Bf Rn} {pl : output.Plan}
   -- the send sequence of the row
   have hwf := (rows.slot_wf at_ row slot).connected four
   have issUna := hwf.iss_le_una
-  have maxSpan := hwf.send_room
   have finSlot := hwf.fin_sent
   have issUna' : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := issUna
-  have hspanw : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
-    span_of_room maxSpan
-  have issMax : row.send.iss.val < row.send.max.val := by
-    show row.incarnation.send.iss.val < row.incarnation.send.max.val
-    omega
-  -- the sending state and the congestion record of the log
-  obtain ⟨hsiss, hsuna, hsnxt, _⟩ := hrm.snd_sync four issMax
-  obtain ⟨⟨pc, hpc, _, _, hsmss⟩, _⟩ := hrm.cong_sync four est
-  -- `IsLost` at a position from the start of the segment to below the edge
   have lostAt : ∀ z, pl.seq.val ≤ z → z < edge.val →
-      sackIsLost inc.agreed (entries inc.log) (UInt32.ofNat z) = true := by
-    intro z hz1 hz2
-    have zU : row.incarnation.send.una.val ≤ z := by omega
-    have zM : z < row.incarnation.send.max.val := by omega
-    refine sackIsLost_above inc.agreed (entries inc.log) (U0 := row.incarnation.send.una.val)
-      (M := row.incarnation.send.max.val) (Dr := row.sacked.dropped.val) ?_ hsnxt hpc zU
-      (Nat.le_of_lt zM) hspanw hap hin (sackRow.sack_right four)
-      (sackRow.sack_above four) (sackRow.sack_hist four) hk (by rw [← edgeAt]; exact hz2)
-      (by rw [hsmss]; exact hev)
-    show outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat z) = true
-    unfold outstanding
-    rw [hsiss, hsuna, hsnxt]
-    exact TcpLayerTopRowRecovery.inRange32_lift zU zM (by omega)
+      sackIsLost inc.agreed (entries inc.log) (UInt32.ofNat z) = true := fun z from_ below =>
+    lost_below_edge rows slot four sackRow hrm est hedge (Nat.le_trans seqUna from_) below
   refine ⟨tpos, seqUna, seqRxt, fun z hz1 hz2 => lostAt z hz1 (by omega), fun finBit => ?_⟩
   -- the position of the FIN: below the edge, since a run at it has no loss evidence
   obtain ⟨at0, hf, atv⟩ := pfin finBit

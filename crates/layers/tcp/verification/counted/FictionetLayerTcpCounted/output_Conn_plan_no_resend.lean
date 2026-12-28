@@ -187,5 +187,3 @@ theorem output.Conn.plan_no_resend.erase
   Erases.of (output.Conn.plan_no_resend.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (output.Conn.plan_no_resend.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self)
 
 end fictionet_layer_tcp.Counted
-
-counted_cost fictionet_layer_tcp.Counted.output.Conn.plan_no_resend

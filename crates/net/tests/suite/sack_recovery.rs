@@ -66,9 +66,14 @@ impl Sender {
 
     /// The peer has the segments `from..to`, and none before `from`.
     fn has(&mut self, from: u32, to: u32, flags: u8, text: &[u8]) {
+        self.has_octets([from * MSS, to * MSS], flags, text);
+    }
+
+    /// The peer has the octets of `block`, numbered from `una`.
+    fn has_octets(&mut self, block: [u32; 2], flags: u8, text: &[u8]) {
         let mut options = vec![1, 1, 5, 10];
-        for at in [from, to] {
-            options.extend(self.una.wrapping_add(at * MSS).to_be_bytes());
+        for at in block {
+            options.extend(self.una.wrapping_add(at).to_be_bytes());
         }
         self.arrives(self.una, ACK | flags, &options, text);
     }
@@ -126,4 +131,16 @@ fn acks_with_text_send_both_lost_segments_again() {
 fn an_ack_with_a_fin_sends_the_second_lost_segment_again() {
     let with = |arrived| (if arrived == 5 { FIN } else { 0 }, &b""[..]);
     assert_eq!(after_two_losses(with), both_again());
+}
+
+/// RFC 6675 section 5, step 3.3: "If (cwnd - pipe) >= 1 SMSS", new data goes. The first block takes half a segment
+/// out of the pipe, the second the other half.
+#[test]
+fn new_text_waits_until_a_whole_segment_left_the_pipe() {
+    let mut sender = Sender::new();
+    assert_eq!(sender.sends(18), (0..16).collect::<Vec<_>>());
+    sender.has_octets([MSS, MSS + MSS / 2], 0, b"");
+    assert_eq!(sender.poll(), []);
+    sender.has_octets([MSS, 2 * MSS], 0, b"");
+    assert_eq!(sender.poll(), [16]);
 }

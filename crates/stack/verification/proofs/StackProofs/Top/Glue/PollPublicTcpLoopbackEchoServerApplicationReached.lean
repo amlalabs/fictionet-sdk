@@ -55,7 +55,8 @@ theorem loopback_echo_reached_server_initial_fields
     nextNeIss := data.ordinary.nextNotIss
     txWarm := txWarm
     initial := initial
-    countZero := data.reply.iwSent }
+    countZero := data.reply.iwSent
+    sackedEmpty := data.reply.sackedLen }
   · change row.incarnation.recv.edge.val = recvSeq.val + (8192#u16 : U16).val
     rw [data.recvEdge, recv]
     rfl

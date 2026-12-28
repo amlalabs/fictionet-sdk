@@ -77,12 +77,18 @@ theorem recoveryEntered_eqA (a a' : Agreed) {tr : List (Entry Message)}
   rw [established_eqA a a' hq, established_eqA a a' hqe, lossEpisode_eqA a a' hqe,
     dataOutstanding_eqA a a' hq, hew]
 
+theorem limitedTransmitRoom_eqA (a a' : Agreed) {tr : List (Entry Message)}
+    (h : Same a a' (proj tr)) : limitedTransmitRoom a tr = limitedTransmitRoom a' tr := by
+  simp only [limitedTransmitRoom, limitedTransmitPipe, sndState_agreed_same a a' _ h,
+    TcpLayerTopAgreedSameRttFns.sackedBlocksSinceRto_same a a' h, sackIsLost_eqA a a' h]
+  rfl
+
 theorem limitedTransmitSend_eqA (a a' : Agreed) {tr : List (Entry Message)}
     (h : Same a a' (proj tr)) (s : Segment) :
     limitedTransmitSend a tr s = limitedTransmitSend a' tr s := by
   have hew : effectiveWindow a (proj tr) = effectiveWindow a' (proj tr) := by
     unfold effectiveWindow; rw [sndState_agreed_same a a' _ h]
-  simp only [limitedTransmitSend, limitedTransmitAllowed, dupAcks_eqA a a' h,
+  simp only [limitedTransmitSend, limitedTransmitAllowed, limitedTransmitRoom_eqA a a' h, dupAcks_eqA a a' h,
     inRecovery_eqA a a' h, newSackInfo_eqA a a' h, flightSize_eqA a a' h, hew,
     sndState_agreed_same a a' _ h]
 
@@ -99,6 +105,7 @@ theorem cwndBoundOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : Same
     simp only [sndState_agreed_same a a' _ hq, streamSend_eqA a a' hq, established_eqA a a' hq,
       firstDataAcked_eqA a a' hq, recoveryEntered_eqA a a' hq,
       newOctets_eqA a a' hq, limitedTransmitSend_eqA a a' hq, limitedTransmitAllowed,
+      limitedTransmitRoom_eqA a a' hq,
       dupAcks_eqA a a' hq, inRecovery_eqA a a' hq, newSackInfo_eqA a a' hq, lossEpisode_eqA a a' hq,
       peerAckWindow_agreed a a' hq, sentBefore_agreed a a' hq, origInWindow_agreed a a' hq]
       at H' ⊢

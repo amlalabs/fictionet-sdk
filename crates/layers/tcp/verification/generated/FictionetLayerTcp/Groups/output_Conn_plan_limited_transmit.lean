@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 public import FictionetLayerTcp.Groups.output_Conn_initial_segments_sent
+public import FictionetLayerTcp.Groups.output_Conn_limited_transmit_room
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,9 +48,13 @@ def output.Conn.plan_limited_transmit
       output.Conn.initial_segments_sent coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
-    if (self.incarnation.ecn.timer_hold || (self.incarnation.send.next !=
+    let b1 ←
+      output.Conn.limited_transmit_room coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    if ((self.incarnation.ecn.timer_hold || (self.incarnation.send.next !=
       self.incarnation.send.max)) || ((flight <
-      self.incarnation.congestion.cwnd) && (¬ b))
+      self.incarnation.congestion.cwnd) && (¬ b))) || (¬ b1)
     then ok none
     else
       let data_mss ←
@@ -62,7 +67,7 @@ def output.Conn.plan_limited_transmit
       let limit ← seq.min64 self.incarnation.send.window i1
       let usable ← seq.sub0 limit flight
       let queued ← seq.min64 unsent usable
-      let (n, b1) ←
+      let (n, b2) ←
         match self.settings.nagle with
         | conn.Nagle.On => ok (conn.Nagle.On, false)
         | conn.Nagle.Off => ok (conn.Nagle.Off, true)
@@ -75,7 +80,7 @@ def output.Conn.plan_limited_transmit
           { self with settings := { self.settings with nagle := n } }
       let text ← seq.min64 i3 i4
       if ((text = 0#u64) || (text > usable)) || ((queued < data_mss) && (¬
-        ((b1 || (flight = 0#u64)) && ((unsent <= usable) || (i2 >=
+        ((b2 || (flight = 0#u64)) && ((unsent <= usable) || (i2 >=
         self.incarnation.send.max_window)))))
       then ok none
       else

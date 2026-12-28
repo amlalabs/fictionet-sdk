@@ -5,7 +5,8 @@ import Library
 
 `plan_limited_transmit` plans one limited-transmit data segment when
 `limited_credit > 0`, no ECN timer hold is active, `send.next = send.max`, and
-either the outstanding octets reached `cwnd` or `initial_segments_sent` holds:
+either the outstanding octets reached `cwnd` or `initial_segments_sent` holds, and
+`limited_transmit_room` finds room:
 - It sizes `text` as `min (min unsent data_mss_cold) ts_byte_room` and
   `room` as `seq.sub0 (min send.window (cwnd.saturating_add (2 * mss))) outOctets`.
 - It applies the sender's short-segment rule within that room.
@@ -29,11 +30,12 @@ variable {B E : Type}
 
 /-- Guard for whether `plan_limited_transmit` skips early after seeing nonzero
 credit: ECN timer hold, pending retransmission (`next ≠ max`), or outstanding
-octets below `cwnd` while the initial window count is not yet full. -/
-def planLimitedTransmitSkipped (self : conn.Conn B E) (outOctets : U64) (counted : Bool) : Bool :=
+octets below `cwnd` while the initial window count is not yet full, or no room
+in the pipe. -/
+def planLimitedTransmitSkipped (self : conn.Conn B E) (outOctets : U64) (counted pipeRoom : Bool) : Bool :=
   (self.incarnation.ecn.timer_hold ||
     (self.incarnation.send.next != self.incarnation.send.max)) ||
-    (decide (outOctets < self.incarnation.congestion.cwnd) && !counted)
+    (decide (outOctets < self.incarnation.congestion.cwnd) && !counted) || !pipeRoom
 
 /-- Guard for whether `plan_limited_transmit` suppresses the candidate
 segment: zero text or text exceeding the remaining `cwnd + 2 * mss` room. -/
@@ -57,19 +59,21 @@ inductive PlanLimitedTransmitRun (self : conn.Conn B E) (unsent : U64) :
   | no_credit
       (no_credit : self.incarnation.send_cold.limited_credit = 0#u8) :
       PlanLimitedTransmitRun self unsent none
-  /-- ECN timer hold, un-maxed `send.next`, or below `cwnd` without the initial count full. -/
-  | skipped {outOctets : U64} {counted : Bool}
+  /-- ECN timer hold, un-maxed `send.next`, or below `cwnd` without the initial count full, or no room in the pipe. -/
+  | skipped {outOctets : U64} {counted pipeRoom : Bool}
       (credit : self.incarnation.send_cold.limited_credit ≠ 0#u8)
       (flight_ok : seq.sub0 self.incarnation.send.max self.incarnation.send.una = ok outOctets)
       (counted_ok : output.Conn.initial_segments_sent iR iM eR eM self = ok counted)
-      (skip : planLimitedTransmitSkipped self outOctets counted = true) :
+      (pipe_ok : output.Conn.limited_transmit_room iR iM eR eM self = ok pipeRoom)
+      (skip : planLimitedTransmitSkipped self outOctets counted pipeRoom = true) :
       PlanLimitedTransmitRun self unsent none
   /-- Eligible for limited transmit, but the candidate fails a sender guard. -/
-  | blocked {outOctets mss umin tsRoom text twoMss limit room queued : U64} {counted : Bool}
+  | blocked {outOctets mss umin tsRoom text twoMss limit room queued : U64} {counted pipeRoom : Bool}
       (credit : self.incarnation.send_cold.limited_credit ≠ 0#u8)
       (flight_ok : seq.sub0 self.incarnation.send.max self.incarnation.send.una = ok outOctets)
       (counted_ok : output.Conn.initial_segments_sent iR iM eR eM self = ok counted)
-      (no_skip : planLimitedTransmitSkipped self outOctets counted = false)
+      (pipe_ok : output.Conn.limited_transmit_room iR iM eR eM self = ok pipeRoom)
+      (no_skip : planLimitedTransmitSkipped self outOctets counted pipeRoom = false)
       (mss_ok : output.Conn.data_mss_cold iR iM eR eM self = ok mss)
       (umin_ok : seq.min64 unsent mss = ok umin)
       (ts_ok : output.Conn.ts_byte_room iR iM eR eM self = ok tsRoom)
@@ -83,11 +87,12 @@ inductive PlanLimitedTransmitRun (self : conn.Conn B E) (unsent : U64) :
         planLimitedTransmitShortBlocked self unsent mss room queued outOctets) = true) :
       PlanLimitedTransmitRun self unsent none
   /-- Eligible with positive text fitting within remaining room: push only when taking all unsent text. -/
-  | planned {outOctets mss umin tsRoom text twoMss limit room queued : U64} {counted : Bool}
+  | planned {outOctets mss umin tsRoom text twoMss limit room queued : U64} {counted pipeRoom : Bool}
       (credit : self.incarnation.send_cold.limited_credit ≠ 0#u8)
       (flight_ok : seq.sub0 self.incarnation.send.max self.incarnation.send.una = ok outOctets)
       (counted_ok : output.Conn.initial_segments_sent iR iM eR eM self = ok counted)
-      (no_skip : planLimitedTransmitSkipped self outOctets counted = false)
+      (pipe_ok : output.Conn.limited_transmit_room iR iM eR eM self = ok pipeRoom)
+      (no_skip : planLimitedTransmitSkipped self outOctets counted pipeRoom = false)
       (mss_ok : output.Conn.data_mss_cold iR iM eR eM self = ok mss)
       (umin_ok : seq.min64 unsent mss = ok umin)
       (ts_ok : output.Conn.ts_byte_room iR iM eR eM self = ok tsRoom)
@@ -109,7 +114,8 @@ private theorem plan_limited_transmit_eq (self : conn.Conn B E) (unsent : U64) :
        else do
         let outOctets ← seq.sub0 self.incarnation.send.max self.incarnation.send.una
         let counted ← output.Conn.initial_segments_sent iR iM eR eM self
-        if planLimitedTransmitSkipped self outOctets counted then ok none
+        let pipeRoom ← output.Conn.limited_transmit_room iR iM eR eM self
+        if planLimitedTransmitSkipped self outOctets counted pipeRoom then ok none
         else do
           let mss ← output.Conn.data_mss_cold iR iM eR eM self
           let twoMss ← 2#u64 * self.incarnation.congestion.mss
@@ -135,7 +141,7 @@ private theorem plan_limited_transmit_eq (self : conn.Conn B E) (unsent : U64) :
     rw [hn] at hframe <;>
     simp only [lift, bind_ok, decide_not, Bool.decide_eq_true, uncurry_apply_pair, hframe] <;>
     (split <;> try rfl
-     congr 1; funext _; congr 1; funext _; split <;> try rfl
+     congr 1; funext _; congr 1; funext _; congr 1; funext _; split <;> try rfl
      congr 1; funext _; congr 1; funext _; congr 1; funext _; congr 1; funext _
      congr 1; funext _; congr 1; funext _; congr 1; funext _; congr 1; funext _
      split <;> try rfl
@@ -153,11 +159,12 @@ theorem plan_limited_transmit_to_run {self : conn.Conn B E} {unsent : U64}
   · simp only [hcred, ↓reduceIte] at h
     obtain ⟨outOctets, hflight, h⟩ := Library.bind_ok_inv h
     obtain ⟨counted, hcnt, h⟩ := Library.bind_ok_inv h
-    cases hskip : planLimitedTransmitSkipped self outOctets counted with
+    obtain ⟨pipeRoom, hpipe, h⟩ := Library.bind_ok_inv h
+    cases hskip : planLimitedTransmitSkipped self outOctets counted pipeRoom with
     | true =>
       simp only [hskip, ↓reduceIte, Result.ok.injEq] at h
       subst out
-      exact .skipped hcred hflight hcnt hskip
+      exact .skipped hcred hflight hcnt hpipe hskip
     | false =>
       simp only [hskip, Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨mss, hmss, h⟩ := Library.bind_ok_inv h
@@ -173,12 +180,12 @@ theorem plan_limited_transmit_to_run {self : conn.Conn B E} {unsent : U64}
       | true =>
         simp only [hblk, ↓reduceIte, Result.ok.injEq] at h
         subst out
-        exact .blocked hcred hflight hcnt hskip hmss humin hts htext h2m hlimit hroom hqueued hblk
+        exact .blocked hcred hflight hcnt hpipe hskip hmss humin hts htext h2m hlimit hroom hqueued hblk
       | false =>
         simp only [hblk, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h
         subst out
         obtain ⟨hsize, hshort⟩ := Bool.or_eq_false_iff.mp hblk
-        exact .planned hcred hflight hcnt hskip hmss humin hts htext h2m hlimit hroom hqueued hsize hshort
+        exact .planned hcred hflight hcnt hpipe hskip hmss humin hts htext h2m hlimit hroom hqueued hsize hshort
 
 theorem plan_limited_transmit_of_run {self : conn.Conn B E} {unsent : U64}
     {out : Option output.Plan}
@@ -188,13 +195,13 @@ theorem plan_limited_transmit_of_run {self : conn.Conn B E} {unsent : U64}
   match run with
   | .no_credit hcred =>
     simp only [hcred, ↓reduceIte]
-  | .skipped hcred hflight hcnt hskip =>
-    simp only [hcred, ↓reduceIte, hflight, hcnt, bind_ok, hskip]
-  | .blocked hcred hflight hcnt hskip hmss humin hts htext h2m hlimit hroom hqueued hblk =>
-    simp only [hcred, ↓reduceIte, hflight, hcnt, bind_ok, hskip, Bool.false_eq_true, hmss,
+  | .skipped hcred hflight hcnt hpipe hskip =>
+    simp only [hcred, ↓reduceIte, hflight, hcnt, hpipe, bind_ok, hskip]
+  | .blocked hcred hflight hcnt hpipe hskip hmss humin hts htext h2m hlimit hroom hqueued hblk =>
+    simp only [hcred, ↓reduceIte, hflight, hcnt, hpipe, bind_ok, hskip, Bool.false_eq_true, hmss,
       h2m, hlimit, hroom, hqueued, humin, hts, htext, hblk]
-  | .planned hcred hflight hcnt hskip hmss humin hts htext h2m hlimit hroom hqueued hblk hshort =>
-    simp only [hcred, ↓reduceIte, hflight, hcnt, bind_ok, hskip, Bool.false_eq_true, hmss,
+  | .planned hcred hflight hcnt hpipe hskip hmss humin hts htext h2m hlimit hroom hqueued hblk hshort =>
+    simp only [hcred, ↓reduceIte, hflight, hcnt, hpipe, bind_ok, hskip, Bool.false_eq_true, hmss,
       h2m, hlimit, hroom, hqueued, humin, hts, htext, hblk, hshort, Bool.false_or]
 
 theorem PlanLimitedTransmitRun.det {self : conn.Conn B E} {unsent : U64}

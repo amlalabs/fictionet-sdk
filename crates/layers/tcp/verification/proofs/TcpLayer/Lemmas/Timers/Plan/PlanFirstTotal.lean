@@ -15,6 +15,7 @@ import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Scoreboard
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
@@ -29,6 +30,7 @@ import TcpLayer.Effect.Output.DataMssCold
 import TcpLayer.Effect.Output.InitialSegmentsSent
 import TcpLayer.Effect.Congestion.InitialWindowSegments
 import TcpLayer.Effect.Output.DataMss
+import TcpLayer.Effect.Output.LimitedTransmitRoom
 import TcpLayer.Effect.Output.PlanLimitedTransmit
 import TcpLayer.Effect.Output.PlanFirst
 import TcpLayer.Effect.Output.PlanLost
@@ -78,9 +80,45 @@ theorem data_mss_total (row : conn.Conn B E) :
   · rw [TcpEffect.data_mss_cold_eq iR iM eR eM row hc]
     exact data_mss_cold_total iR iM eR eM row
 
+theorem lost_edge_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
+    (hsack : TcpLayerSackInv.SackBoardInv lwE row)
+    (hmss : row.incarnation.congestion.mss.val ≤ 65535)
+    (hspan : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826) :
+    ∃ e, assemble.Runs.lost_edge eR eM row.sacked row.incarnation.congestion.mss = ok e ∧
+      e.val ≤ row.incarnation.send.max.val := by
+  have hok := TcpLayerSackInv.runsInv_to_sliceRunsOk (TcpLayerSackInv.SackBoardInv.runs hsack)
+  obtain ⟨e, hrun, hle⟩ := lost_edge_loop_run_total (lwE.view row.sacked.rows) row.sacked.len
+    row.incarnation.congestion.mss row.sacked.dropped row.incarnation.send.una.val
+    row.incarnation.send.max.val hok hmss hspan row.sacked.len.val 0#u64 0#u64 row.sacked.len
+    (le_refl _) (le_refl _) (fun _ _ hji => by omega) (fun _ => rfl) (by decide)
+  have hedge := (TcpEffect.lost_edge_effect (lwE.view row.sacked.rows) row.sacked.len
+    row.incarnation.congestion.mss row.sacked.dropped e).mpr hrun
+  exact ⟨e, (TcpEffect.runs_lost_edge_effect eR eM row.sacked row.incarnation.congestion.mss e).mpr
+    (.mk (lwE.as_ref row.sacked.rows) hedge), hle⟩
+
+/-- `Conn::limited_transmit_room` answers for a well-formed board. -/
+theorem limited_transmit_room_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
+    (hsack : TcpLayerSackInv.SackBoardInv lwE row)
+    (hmss : row.incarnation.congestion.mss.val ≤ 65535)
+    (hmax_lt : row.incarnation.send.max.val < seq.LIMIT.val)
+    (huna_le : row.incarnation.send.una.val ≤ row.incarnation.send.max.val)
+    (hspan : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826) :
+    ∃ room, output.Conn.limited_transmit_room iR iM eR eM row = ok room := by
+  cases sack : row.incarnation.agreed.sack with
+  | Off => exact ⟨_, (TcpEffect.limited_transmit_room_effect iR iM eR eM row _).mpr (.no_sack sack)⟩
+  | On =>
+    obtain ⟨edge, edgeRun, -⟩ := lost_edge_total eR eM lwE row hsack hmss hspan
+    obtain ⟨pipe, pipeRun, -⟩ := TcpLayerTopCloseArriveUnaSpec.runs_pipe_total eR eM lwE row.sacked
+      row.incarnation.send.una row.incarnation.send.max edge row.incarnation.send.una hsack.runs huna_le
+      (Nat.le_of_lt hmax_lt)
+    obtain ⟨room, roomRun, -⟩ := sub0_exists row.incarnation.congestion.cwnd pipe
+    exact ⟨_, (TcpEffect.limited_transmit_room_effect iR iM eR eM row _).mpr
+      (.pipe sack edgeRun pipeRun roomRun)⟩
+
 /-- Limited Transmit planning is total for a valid segment size. -/
 theorem plan_limited_transmit_total (row : conn.Conn B E) (unsent : U64)
     (hiss : row.incarnation.send.iss.val < U64.max)
+    (hroom : ∃ room, output.Conn.limited_transmit_room iR iM eR eM row = ok room)
     (hmss : row.incarnation.congestion.mss.val ≤ 65535) :
     ∃ p, output.Conn.plan_limited_transmit iR iM eR eM row unsent = ok p := by
   by_cases hcred : row.incarnation.send_cold.limited_credit = 0#u8
@@ -99,10 +137,11 @@ theorem plan_limited_transmit_total (row : conn.Conn B E) (unsent : U64)
       obtain ⟨iss1, hiss1, _⟩ := ok_of_spec (UScalar.add_spec hbound)
       exact ⟨TcpEffect.sendableIwCapGuard row iss1 s, by rw [hs, bind_ok, hiss1, bind_ok]⟩
     obtain ⟨counted, hcnt⟩ := hcntEx
-    cases hskip : TcpEffect.planLimitedTransmitSkipped row outOctets counted with
+    obtain ⟨pipeRoom, hpipe⟩ := hroom
+    cases hskip : TcpEffect.planLimitedTransmitSkipped row outOctets counted pipeRoom with
     | true =>
       exact ⟨none, TcpEffect.plan_limited_transmit_of_run iR iM eR eM
-        (.skipped hcred hflight hcnt hskip)⟩
+        (.skipped hcred hflight hcnt hpipe hskip)⟩
     | false =>
       obtain ⟨mss, hm, _⟩ := data_mss_cold_total iR iM eR eM row
       obtain ⟨available, ha, _⟩ := TcpEffect.min64_exists unsent mss
@@ -122,27 +161,11 @@ theorem plan_limited_transmit_total (row : conn.Conn B E) (unsent : U64)
         TcpEffect.planLimitedTransmitShortBlocked row unsent mss left queued outOctets) with
       | true =>
         exact ⟨none, TcpEffect.plan_limited_transmit_of_run iR iM eR eM
-          (.blocked hcred hflight hcnt hskip hm ha hr ht hb hl hv hq hblk)⟩
+          (.blocked hcred hflight hcnt hpipe hskip hm ha hr ht hb hl hv hq hblk)⟩
       | false =>
         obtain ⟨hsize, hshort⟩ := Bool.or_eq_false_iff.mp hblk
         exact ⟨_, TcpEffect.plan_limited_transmit_of_run iR iM eR eM
-          (.planned hcred hflight hcnt hskip hm ha hr ht hb hl hv hq hsize hshort)⟩
-
-theorem lost_edge_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
-    (hsack : TcpLayerSackInv.SackBoardInv lwE row)
-    (hmss : row.incarnation.congestion.mss.val ≤ 65535)
-    (hspan : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826) :
-    ∃ e, assemble.Runs.lost_edge eR eM row.sacked row.incarnation.congestion.mss = ok e ∧
-      e.val ≤ row.incarnation.send.max.val := by
-  have hok := TcpLayerSackInv.runsInv_to_sliceRunsOk (TcpLayerSackInv.SackBoardInv.runs hsack)
-  obtain ⟨e, hrun, hle⟩ := lost_edge_loop_run_total (lwE.view row.sacked.rows) row.sacked.len
-    row.incarnation.congestion.mss row.sacked.dropped row.incarnation.send.una.val
-    row.incarnation.send.max.val hok hmss hspan row.sacked.len.val 0#u64 0#u64 row.sacked.len
-    (le_refl _) (le_refl _) (fun _ _ hji => by omega) (fun _ => rfl) (by decide)
-  have hedge := (TcpEffect.lost_edge_effect (lwE.view row.sacked.rows) row.sacked.len
-    row.incarnation.congestion.mss row.sacked.dropped e).mpr hrun
-  exact ⟨e, (TcpEffect.runs_lost_edge_effect eR eM row.sacked row.incarnation.congestion.mss e).mpr
-    (.mk (lwE.as_ref row.sacked.rows) hedge), hle⟩
+          (.planned hcred hflight hcnt hpipe hskip hm ha hr ht hb hl hv hq hsize hshort)⟩
 
 theorem plan_first_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)

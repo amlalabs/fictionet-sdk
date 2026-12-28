@@ -144,12 +144,12 @@ private theorem limited_any (t : U64) {plan : Option output.Plan}
   cases run with
   | planned => cases none
   | no_credit credit => exact .no_credit credit
-  | skipped credit flight_ok counted_ok skip => exact .skipped credit flight_ok counted_ok skip
-  | blocked credit flight_ok counted_ok no_skip mss_ok umin_ok ts_ok text_ok two limit room_ok queued_ok =>
+  | skipped credit flight_ok counted_ok pipe_ok skip => exact .skipped credit flight_ok counted_ok pipe_ok skip
+  | blocked credit flight_ok counted_ok pipe_ok no_skip mss_ok umin_ok ts_ok text_ok two limit room_ok queued_ok =>
     have least (x : U64) : seq.min64 0#u64 x = ok 0#u64 := by
       rw [min64_eq]
       exact congrArg ok (UScalar.eq_of_val_eq (by rw [lesser_val]; exact Nat.zero_min _))
-    exact .blocked credit flight_ok counted_ok no_skip mss_ok (least _) reads (least _) two limit room_ok
+    exact .blocked credit flight_ok counted_ok pipe_ok no_skip mss_ok (least _) reads (least _) two limit room_ok
       queued_ok (by simp [planLimitedTransmitBlocked])
 
 private theorem initial_any (t : U64) {out : output.Planned}

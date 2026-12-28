@@ -726,6 +726,7 @@ public import FictionetLayerTcp.Groups.output_Conn_fits
 public import FictionetLayerTcp.Groups.output_Conn_plan_new_tx
 public import FictionetLayerTcp.Groups.output_Conn_plan_new_text
 public import FictionetLayerTcp.Groups.output_Conn_plan_new_initial
+public import FictionetLayerTcp.Groups.output_Conn_limited_transmit_room
 public import FictionetLayerTcp.Groups.output_Conn_plan_limited_transmit
 public import FictionetLayerTcp.Groups.output_Conn_plan_new_cold
 public import FictionetLayerTcp.Groups.output_segment_or_nothing
