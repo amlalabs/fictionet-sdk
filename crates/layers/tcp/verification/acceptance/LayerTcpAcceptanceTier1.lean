@@ -57,13 +57,13 @@ namespace TcpLayerAcceptance
       { r1r2AbortRow with
         incarnation :=
           { r1r2AbortRow.incarnation with
-            send := { r1r2AbortRow.incarnation.send with window := 0#u64 },
+            send := { r1r2AbortRow.incarnation.send with window := 0#u64, max := 4294967298#u64 },
             probe_answered := .Yes } }
     have h := (claim asRef asMut asRefRuns asMutRuns zwpRow
       { zwpRow with
         incarnation := { zwpRow.incarnation with state := .Closed },
         reports := { zwpRow.reports with close := .Aborted, pending := true } }
-      6000#u64 rfl).2.1 ⟨rfl, rfl, rfl⟩
+      6000#u64 rfl).2.1 ⟨rfl, ⟨rfl, by decide⟩, rfl⟩
     simp [zwpRow, r1r2AbortRow] at h)
   (pin := 13139908013089447472)
 

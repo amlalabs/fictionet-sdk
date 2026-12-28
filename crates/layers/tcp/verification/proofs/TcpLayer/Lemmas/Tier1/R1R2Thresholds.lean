@@ -70,8 +70,8 @@ expiry (`output.Conn.retransmit_timeout`):
   not called CLOSE) goes back to LISTEN; any other row closes (`Closed`),
   queues `CloseReport.Aborted` with `reports.pending = true`, flushes the
   send, early, and SACK buffers, and keeps the octets received in order.
-- An answered zero-window probe (`send.window = 0 ∧ probe_answered = .Yes ∧
-  ¬syn`) keeps the connection open (MUST-37).
+- Text or a FIN sent again into a closed window and answered (`send.window = 0 ∧
+  probe_answered = .Yes ∧ send.max ≠ send.una ∧ ¬syn`) keeps the connection open (MUST-37).
 - When the timeout count reaches R1 in an unanswered stall, the handler sets
   `r1_advised` and `negative_advice_owed`, and the first time, with reports
   on, `reports.r1` and `reports.pending`.
@@ -88,7 +88,8 @@ theorem r1_r2_thresholds_rfc
     let elapsed : Nat := now.val - since.val
     let counted := core.num.U8.saturating_add c.incarnation.retrans.retransmissions 1#u8
     let zwpAnswered : Prop :=
-      c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = .Yes ∧ syn = false
+      c.incarnation.send.window = 0#u64 ∧
+        (c.incarnation.probe_answered = .Yes ∧ c.incarnation.send.max ≠ c.incarnation.send.una) ∧ syn = false
     ((since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < counted.val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) →
       (c.incarnation.state = .SynReceived ∧
@@ -120,9 +121,9 @@ theorem r1_r2_thresholds_rfc
   have defaults := And.intro hdef.1 (And.intro hdef.2.1 hdef.2.2.2)
   -- The answered probe, as the tick proofs state it.
   have answered : zwpAnswered ↔ (c.incarnation.send.una ≠ c.incarnation.send.iss ∧
-      c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = conn.Answered.Yes) := by
+      c.incarnation.send.window = 0#u64 ∧ TcpEffect.resendAnswered c = true) := by
     show (_ ∧ _ ∧ decide _ = false) ↔ _
-    rw [decide_eq_false_iff_not]
+    rw [decide_eq_false_iff_not, TcpEffect.resendAnswered_iff]
     exact ⟨fun ⟨w, p, s⟩ => ⟨s, w, p⟩, fun ⟨s, w, p⟩ => ⟨w, p, s⟩⟩
   -- An eligible timeout counts one more retransmission.
   have countEq (finite : since.val < seq.FAR.val) (unanswered : ¬ zwpAnswered) :
@@ -202,7 +203,7 @@ theorem r1_r2_thresholds_rfc
     refine ⟨by rw [retrans]; exact a1, by rw [retrans]; exact a2, fun f o => ?_⟩
     rw [reportsSame]
     exact a3 f o
-  | retransmit clear elapsedRun notR2 _ _ _ _ _ refresh _ _ _ rearm =>
+  | retransmit clear elapsedRun notR2 _ _ _ _ refresh _ _ _ rearm =>
     obtain rfl := Library.ok_inj (clear.symm.trans (conn.Conn.clear_limited_transmit_eq iR iM eR eM (retransmitCancelled c)))
     obtain ⟨mask, maskRun⟩ := refresh_cold_mask_eq iR iM eR eM _
     obtain rfl := Library.ok_inj (refresh.symm.trans maskRun)
