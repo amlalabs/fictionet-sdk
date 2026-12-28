@@ -59,7 +59,7 @@ def arriveRowBound (R E F _S _V L : Nat) : Nat :=
 
 /-- SND.UNA's advance on a row (`arrive.Conn.advance_una`): walks of its `R`
 scoreboard runs and its `F` flight groups. -/
-def advanceUnaBound (R F : Nat) : Nat := 507 + 29 * R + 33 * F
+def advanceUnaBound (R F : Nat) : Nat := 514 + 29 * R + 33 * F
 
 /-- Each row-level step of an arrival: the row step (`arriveRowBound`),
 SND.UNA's advance on the header-predicted path (`advanceUnaBound`), and a SYN
