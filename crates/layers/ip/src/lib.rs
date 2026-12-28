@@ -183,6 +183,10 @@ pub struct Configured6 {
     /// Which of `addresses` the link reported deprecated, and not preferred
     /// again since (RFC 4862 section 5.5.4).
     pub deprecated: [bool; CONFIGURED6],
+    /// Which of `addresses` the link reported a duplicate or invalid, and
+    /// not unique since: none is tested any more, and none may be assigned
+    /// (RFC 4862 sections 5.4.5 and 5.5.4).
+    pub refused: [bool; CONFIGURED6],
     /// The configured default router, zero for none.
     pub gateway: u128,
     /// The default router the link last named, zero for none.
@@ -193,17 +197,17 @@ pub struct Configured6 {
 }
 
 impl Configured6 {
-    /// Whether the link reported `address` unique, and whether deprecated:
-    /// neither when it is not configured.
-    const fn reported(&self, address: u128) -> (bool, bool) {
+    /// Whether the link reported `address` unique, whether deprecated, and
+    /// whether a duplicate or invalid: none when it is not configured.
+    const fn reported(&self, address: u128) -> (bool, bool, bool) {
         let mut at = 0;
         while at < self.len {
             if self.addresses[at].address == address {
-                return (self.assigned[at], self.deprecated[at]);
+                return (self.assigned[at], self.deprecated[at], self.refused[at]);
             }
             at += 1;
         }
-        (false, false)
+        (false, false, false)
     }
 
     /// Whether `destination` is on the network of a configured address,
@@ -229,6 +233,7 @@ pub const NO_CONFIGURED6: Configured6 = Configured6 {
     len: 0,
     assigned: [false; CONFIGURED6],
     deprecated: [false; CONFIGURED6],
+    refused: [false; CONFIGURED6],
     gateway: 0,
     router: 0,
     changes: 0,
@@ -1736,15 +1741,15 @@ impl<M: Memory> Host<M> {
         false
     }
 
-    /// Whether `address` is configured and the link has not reported it
-    /// unique: no datagram goes from it yet (RFC 4862 section 5.4: a
-    /// tentative address is not assigned to an interface).
+    /// Whether `address` is configured and the link still tests it: no
+    /// datagram goes from it yet (RFC 4862 section 5.4: a tentative address
+    /// is not assigned to an interface).
     const fn testing6(&self, address: u128) -> bool {
         let six = &self.six;
         let mut at = 0;
         while (at < six.len) & (at < CONFIGURED6) {
             if six.addresses[at].address == address {
-                return !six.assigned[at];
+                return !six.assigned[at] & !six.refused[at];
             }
             at += 1;
         }
@@ -2504,10 +2509,11 @@ impl<M: Memory> Ip<M> {
         let mut at = 0;
         while (at < addresses.len()) & (at < CONFIGURED6) {
             let cidr = addresses[at];
-            let (assigned, deprecated) = old.reported(cidr.address);
+            let (assigned, deprecated, refused) = old.reported(cidr.address);
             six.addresses[at] = cidr;
             six.assigned[at] = assigned;
             six.deprecated[at] = deprecated;
+            six.refused[at] = refused;
             at += 1;
         }
         six.len = at;
@@ -2539,9 +2545,12 @@ impl<M: Memory> Ip<M> {
         let mut changed = false;
         let mut at = 0;
         while at < six.len {
-            if (six.addresses[at].address == address) & (six.assigned[at] != assigned) {
-                six.assigned[at] = assigned;
-                changed = true;
+            if six.addresses[at].address == address {
+                six.refused[at] = !assigned;
+                if six.assigned[at] != assigned {
+                    six.assigned[at] = assigned;
+                    changed = true;
+                }
             }
             at += 1;
         }

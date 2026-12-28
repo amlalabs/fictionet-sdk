@@ -11,7 +11,7 @@ false, RFC 4862 5.5.4) returns the table with only its deprecated marks changed
 and a change reported only when a place had the other mark (`deprecate6_loop_marks`); when it
 reports none, every place of the address already had mark `d` (`deprecate6_loop_unchanged`).
 Read as `rfc/ip` reads the table, the marks are `Whole.Six.deprecate`'s
-(`configuredOf_deprecated`, `configuredOf_deprecate_changes`, `configuredOf_deprecate_same`). -/
+(`configuredOf_deprecated`, `configuredOf_deprecate_changes`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerSend
@@ -32,7 +32,7 @@ theorem deprecate6_loop_ok (address : U128) (d : Bool) :
     ∀ (fuel : Nat) (six : Configured6) (changed : Bool) («at» : Usize), six.len.val ≤ 8 →
       six.len.val - «at».val = fuel →
       ∃ dep ch, Ip.deprecate6_loop address d six changed «at» =
-        ok (six.addresses, six.len, six.assigned, dep, six.gateway, six.router, six.changes, ch) := by
+        ok (six.addresses, six.len, six.assigned, dep, six.refused, six.gateway, six.router, six.changes, ch) := by
   intro fuel
   induction fuel with
   | zero =>
@@ -58,7 +58,7 @@ place of `address` from `at` on already had mark `d`. -/
 theorem deprecate6_loop_unchanged (address : U128) (d : Bool) :
     ∀ (fuel : Nat) (six : Configured6) (changed : Bool) («at» : Usize), (small : six.len.val ≤ 8) →
       six.len.val - «at».val = fuel →
-      ∀ A L S dep G R C, Ip.deprecate6_loop address d six changed «at» = ok (A, L, S, dep, G, R, C, false) →
+      ∀ A L S dep D G R C, Ip.deprecate6_loop address d six changed «at» = ok (A, L, S, dep, D, G, R, C, false) →
         changed = false ∧ dep = six.deprecated ∧
         ∀ j (hj : j < six.len.val), «at».val ≤ j →
           (six.addresses.val[j]'(by have h8 := six.addresses.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; omega)).address = address →
@@ -66,13 +66,13 @@ theorem deprecate6_loop_unchanged (address : U128) (d : Bool) :
   intro fuel
   induction fuel with
   | zero =>
-    intro six changed i small rest A L S dep G R C h
+    intro six changed i small rest A L S dep D G R C h
     rw [Ip.deprecate6_loop, ite_eq_right (by scalar_tac)] at h
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, -, -, rfl, -, -, -, rfl⟩ := h
+    obtain ⟨-, -, -, rfl, -, -, -, -, rfl⟩ := h
     exact ⟨rfl, rfl, fun j hj hij => by omega⟩
   | succ fuel ih =>
-    intro six changed i small rest A L S dep G R C h
+    intro six changed i small rest A L S dep D G R C h
     rw [Ip.deprecate6_loop, ite_eq_left (by scalar_tac)] at h
     obtain ⟨c, hc, hcv⟩ := ok_of_spec (Array.index_usize_spec six.addresses i (by scalar_tac))
     obtain ⟨b, hb, hbv⟩ := ok_of_spec (Array.index_usize_spec six.deprecated i (by scalar_tac))
@@ -83,11 +83,11 @@ theorem deprecate6_loop_unchanged (address : U128) (d : Bool) :
       obtain ⟨upd, hupd, -⟩ := ok_of_spec (Array.update_spec six.deprecated i d (by scalar_tac))
       rw [hupd, bind_ok, hnext, bind_ok] at h
       have := (ih { six with deprecated := upd } true next small (by change six.len.val - next.val = fuel; scalar_tac)
-        A L S dep G R C h).1
+        A L S dep D G R C h).1
       cases this
     · rename_i hcond
       rw [hnext, bind_ok] at h
-      obtain ⟨h1, h2, h3⟩ := ih six changed next small (by scalar_tac) A L S dep G R C h
+      obtain ⟨h1, h2, h3⟩ := ih six changed next small (by scalar_tac) A L S dep D G R C h
       refine ⟨h1, h2, fun j hj hij haddr => ?_⟩
       by_cases hji : j = i.val
       · subst hji
@@ -106,7 +106,7 @@ place that had the other mark. -/
 theorem deprecate6_loop_marks (address : U128) (d : Bool) :
     ∀ (fuel : Nat) (six : Configured6) (changed : Bool) («at» : Usize), six.len.val ≤ 8 →
       six.len.val - «at».val = fuel →
-      ∀ A L S dep G R C ch, Ip.deprecate6_loop address d six changed «at» = ok (A, L, S, dep, G, R, C, ch) →
+      ∀ A L S dep D G R C ch, Ip.deprecate6_loop address d six changed «at» = ok (A, L, S, dep, D, G, R, C, ch) →
         (∀ j, dep.val[j]? = if «at».val ≤ j ∧ j < six.len.val ∧
             (six.addresses.val[j]?.map (·.address)) = some address then some d
           else six.deprecated.val[j]?) ∧
@@ -115,14 +115,14 @@ theorem deprecate6_loop_marks (address : U128) (d : Bool) :
   intro fuel
   induction fuel with
   | zero =>
-    intro six changed i small rest A L S dep G R C ch h
+    intro six changed i small rest A L S dep D G R C ch h
     rw [Ip.deprecate6_loop, ite_eq_right (by scalar_tac)] at h
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨-, -, -, rfl, -, -, -, rfl⟩ := h
+    obtain ⟨-, -, -, rfl, -, -, -, -, rfl⟩ := h
     refine ⟨fun j => ?_, fun hc => Or.inl hc⟩
     exact (ite_no (fun h => by omega)).symm
   | succ fuel ih =>
-    intro six changed i small rest A L S dep G R C ch h
+    intro six changed i small rest A L S dep D G R C ch h
     rw [Ip.deprecate6_loop, ite_eq_left (by scalar_tac)] at h
     have hA : six.addresses.val.length = 8 := by
       have h8 := six.addresses.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; exact h8
@@ -151,7 +151,7 @@ theorem deprecate6_loop_marks (address : U128) (d : Bool) :
       obtain ⟨upd, hupd, hupdv⟩ := ok_of_spec (Array.update_spec six.deprecated i d (by scalar_tac))
       rw [hupd, bind_ok, hnext, bind_ok] at h
       obtain ⟨hm, -⟩ := ih { six with deprecated := upd } true next small
-        (by change six.len.val - next.val = fuel; omega) A L S dep G R C ch h
+        (by change six.len.val - next.val = fuel; omega) A L S dep D G R C ch h
       have hupdj : ∀ j, upd.val[j]? = if j = i.val then some d else six.deprecated.val[j]? := by
         intro j
         rw [hupdv]
@@ -175,7 +175,7 @@ theorem deprecate6_loop_marks (address : U128) (d : Bool) :
         · rw [ite_no hp, ite_no (fun h => hp ((hshift j hji).1 h))]
     · rename_i hcond
       rw [hnext, bind_ok] at h
-      obtain ⟨hm, hch⟩ := ih six changed next small (by omega) A L S dep G R C ch h
+      obtain ⟨hm, hch⟩ := ih six changed next small (by omega) A L S dep D G R C ch h
       refine ⟨fun j => ?_, fun hc' => ?_⟩
       · rw [hm j]
         by_cases hji : j = i.val
@@ -258,37 +258,6 @@ theorem configuredOf_deprecate_changes {six : Configured6} {a : U128} {b : Bool}
   simp only [FictionetSpec.Ip.Host.Whole.SixEntry.mk.injEq, true_and] at e
   exact hb (by rw [e])
 
-/-- A report that would mark every configured place of `a` as it is leaves the configured
-addresses as they are. -/
-theorem configuredOf_deprecate_same {six : Configured6} {a : U128} {b : Bool} (small : six.len.val ≤ 8)
-    (h : ∀ j (hj : j < six.len.val),
-      (six.addresses.val[j]'(by have h8 := six.addresses.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; omega)).address = a →
-      six.deprecated.val[j]'(by have h8 := six.deprecated.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; omega) = b) :
-    (configuredOf six).map (fun e => if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then
-      { e with deprecated := b } else e) = configuredOf six := by
-  unfold configuredOf placesOf
-  rw [List.map_map]
-  apply List.map_congr_left
-  intro x hx
-  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
-  have hA : six.addresses.val.length = 8 := by
-    have h8 := six.addresses.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; exact h8
-  have hB : six.assigned.val.length = 8 := by
-    have h8 := six.assigned.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; exact h8
-  have hD : six.deprecated.val.length = 8 := by
-    have h8 := six.deprecated.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; exact h8
-  simp only [List.length_zip, List.length_take, hA, hB, hD] at hj
-  have hjl : j < six.len.val := by omega
-  simp only [Function.comp_apply, List.getElem_zip, List.getElem_take, cidr6Of]
-  split
-  · rename_i heq
-    have haddr : (six.addresses.val[j]'(by omega)).address = a := by
-      have := natBytes16_inj _ _ (by have := (six.addresses.val[j]'(by omega)).address.hBounds; simpa using this)
-        (by have := a.hBounds; simpa using this) heq
-      exact UScalar.eq_of_val_eq this
-    rw [h j hjl haddr]
-  · rfl
-
 open IpLayerMoves in
 /-- `deprecate6`'s scan keeps the configured addresses. -/
 theorem deprecate6_loop_places {six : Configured6} {changed : Bool} {i : Usize} {address : U128}
@@ -309,12 +278,12 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
 /-- `Ip::deprecate6`: IP configured again when a mark changed. -/
-theorem deprecate6_run {address : U128} {d : Bool} {addresses len assigned deprecated gateway router changes} {changed : Bool}
+theorem deprecate6_run {address : U128} {d : Bool} {addresses len assigned deprecated refused gateway router changes} {changed : Bool}
     (scan : Ip.deprecate6_loop address d ip.host.six false 0#usize =
-      ok (addresses, len, assigned, deprecated, gateway, router, changes, changed)) :
+      ok (addresses, len, assigned, deprecated, refused, gateway, router, changes, changed)) :
     Ip.deprecate6 mem ip now address d =
-      if changed then Ip.apply6 mem { ip with host := { ip.host with six := { addresses, len, assigned, deprecated, gateway, router, changes } } } now
-      else ok { ip with host := { ip.host with six := { addresses, len, assigned, deprecated, gateway, router, changes } } } := by
+      if changed then Ip.apply6 mem { ip with host := { ip.host with six := { addresses, len, assigned, deprecated, refused, gateway, router, changes } } } now
+      else ok { ip with host := { ip.host with six := { addresses, len, assigned, deprecated, refused, gateway, router, changes } } } := by
   unfold Ip.deprecate6
   rw [scan, bind_ok]
   rfl
@@ -326,9 +295,9 @@ theorem deprecate6_ran {address : U128} {d : Bool} (ran : Ip.deprecate6 mem ip n
         ip' = { ip with host := { ip.host with six } }) := by
   have scanned := ran
   unfold Ip.deprecate6 at scanned
-  obtain ⟨⟨addresses, len, assigned, deprecated, gateway, router, changes, changed⟩, scan, -⟩ := Library.bind_ok_inv scanned
+  obtain ⟨⟨addresses, len, assigned, deprecated, refused, gateway, router, changes, changed⟩, scan, -⟩ := Library.bind_ok_inv scanned
   rw [deprecate6_run scan] at ran
-  refine ⟨{ addresses, len, assigned, deprecated, gateway, router, changes }, deprecate6_loop_places scan, ?_⟩
+  refine ⟨{ addresses, len, assigned, deprecated, refused, gateway, router, changes }, deprecate6_loop_places scan, ?_⟩
   cases changed
   · exact .inr (Library.ok_inj ran).symm
   · exact .inl ran

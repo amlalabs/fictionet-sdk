@@ -19,7 +19,8 @@ def Ip.deprecate6_loop
   (address : Std.U128) (deprecated : Bool) (six : Configured6) (changed : Bool)
   («at» : Std.Usize) :
   C ((Array Cidr6 8#usize) × Std.Usize × (Array Bool 8#usize) × (Array
-    Bool 8#usize) × Std.U128 × Std.U128 × Std.U64 × Bool)
+    Bool 8#usize) × (Array Bool 8#usize) × Std.U128 × Std.U128 × Std.U64 ×
+    Bool)
   := counted_do
   if «at» < six.len
   then
@@ -36,8 +37,8 @@ def Ip.deprecate6_loop
       let at1 ← _root_.Counted.lift («at» + 1#usize)
       Ip.deprecate6_loop address deprecated six changed at1
   else
-    _root_.Counted.C.pure (six.addresses, six.len, six.assigned, six.deprecated, six.gateway,
-      six.router, six.changes, changed)
+    _root_.Counted.C.pure (six.addresses, six.len, six.assigned, six.deprecated, six.refused,
+      six.gateway, six.router, six.changes, changed)
 partial_fixpoint
 
 def Ip.deprecate6
@@ -58,7 +59,7 @@ def Ip.deprecate6
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
-  let (a, i, a1, a2, i1, i2, i3, changed) ←
+  let (a, i, a1, a2, a3, i1, i2, i3, changed) ←
     Ip.deprecate6_loop address deprecated self.host.six false 0#usize
   if changed
   then
@@ -76,6 +77,7 @@ def Ip.deprecate6
                     len := i,
                     assigned := a1,
                     deprecated := a2,
+                    refused := a3,
                     gateway := i1,
                     router := i2,
                     changes := i3
@@ -97,6 +99,7 @@ def Ip.deprecate6
                     len := i,
                     assigned := a1,
                     deprecated := a2,
+                    refused := a3,
                     gateway := i1,
                     router := i2,
                     changes := i3

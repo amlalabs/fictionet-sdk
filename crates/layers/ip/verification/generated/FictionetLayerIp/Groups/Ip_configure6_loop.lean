@@ -39,13 +39,19 @@ def Ip.configure6_loop
   if («at» < i) && («at» < i1)
   then
     let cidr ← Slice.index_usize addresses «at»
-    let (assigned, deprecated) ← Configured6.reported old cidr.address
+    let (assigned, deprecated, refused) ←
+      Configured6.reported old cidr.address
     let a ← Array.update six.addresses «at» cidr
     let a1 ← Array.update six.assigned «at» assigned
     let a2 ← Array.update six.deprecated «at» deprecated
+    let a3 ← Array.update six.refused «at» refused
     let at1 ← «at» + 1#usize
     Ip.configure6_loop addresses old
-      { six with addresses := a, assigned := a1, deprecated := a2 } at1
+      {
+        six
+          with
+          addresses := a, assigned := a1, deprecated := a2, refused := a3
+      } at1
   else ok (six, «at»)
 partial_fixpoint
 

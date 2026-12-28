@@ -11,9 +11,10 @@ namespace IpLayerSix
 
 private theorem reported_loop_run (six : Configured6) (address : U128) (small : six.len.val ≤ 8) :
     ∀ (fuel : Nat) («at» : Usize), six.len.val - «at».val ≤ fuel → «at».val ≤ six.len.val →
-      Configured6.reported_loop six address «at» =
-        ok ((((placesOf six).drop «at».val).find?
-          (fun place => decide (place.1.address = address))).map (·.2) |>.getD (false, false)) := by
+      ∃ refused, Configured6.reported_loop six address «at» =
+        (let marks := (((placesOf six).drop «at».val).find?
+          (fun place => decide (place.1.address = address))).map (·.2) |>.getD (false, false)
+        ok (marks.1, marks.2, refused)) := by
   intro fuel
   induction fuel with
   | zero =>
@@ -21,8 +22,7 @@ private theorem reported_loop_run (six : Configured6) (address : U128) (small : 
     have past : ¬ (i < six.len) := by scalar_tac
     have none : (placesOf six).drop i.val = [] :=
       List.drop_eq_nil_of_le (by rw [placesOf_length six small]; omega)
-    rw [Configured6.reported_loop]
-    simp [past, none]
+    exact ⟨false, by rw [Configured6.reported_loop]; simp [past, none]⟩
   | succ fuel ih =>
     intro i rest _
     by_cases inside : i < six.len
@@ -33,6 +33,7 @@ private theorem reported_loop_run (six : Configured6) (address : U128) (small : 
       obtain ⟨c, hc, hcv⟩ := ok_of_spec (Array.index_usize_spec six.addresses i (by scalar_tac))
       obtain ⟨b, hb, hbv⟩ := ok_of_spec (Array.index_usize_spec six.assigned i (by scalar_tac))
       obtain ⟨d, hd, hdv⟩ := ok_of_spec (Array.index_usize_spec six.deprecated i (by scalar_tac))
+      obtain ⟨r, hr, -⟩ := ok_of_spec (Array.index_usize_spec six.refused i (by scalar_tac))
       obtain ⟨next, hnext, hnextv⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
       have after : next.val = i.val + 1 := by simpa using hnextv
       have place : (placesOf six).drop i.val = (c, b, d) :: (placesOf six).drop next.val := by
@@ -42,17 +43,17 @@ private theorem reported_loop_run (six : Configured6) (address : U128) (small : 
       rw [Configured6.reported_loop]
       simp only [inside, ↓reduceIte, hc, bind_ok, place]
       by_cases same : c.address = address
-      · simp [same, hb, hd]
+      · exact ⟨r, by simp [same, hb, hd, hr]⟩
       · simp only [same, ↓reduceIte, hnext, bind_ok, List.find?_cons, decide_false]
         exact ih next (by omega) (by omega)
     · have none : (placesOf six).drop i.val = [] :=
         List.drop_eq_nil_of_le (by rw [placesOf_length six small]; exact Nat.le_of_not_lt inside)
-      rw [Configured6.reported_loop]
-      simp [inside, none]
+      exact ⟨false, by rw [Configured6.reported_loop]; simp [inside, none]⟩
 
-/-- `Configured6::reported` is `reportedSix`. -/
+/-- `Configured6::reported` answers with `reportedSix`, and with whether the link refused the address. -/
 theorem reported_run (six : Configured6) (address : U128) (small : six.len.val ≤ 8) :
-    Configured6.reported six address = ok (reportedSix six address) := by
+    ∃ refused, Configured6.reported six address =
+      ok ((reportedSix six address).1, (reportedSix six address).2, refused) := by
   have run := reported_loop_run six address small six.len.val 0#usize (by simp) (Nat.zero_le _)
   simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at run
   exact run
@@ -88,6 +89,8 @@ private theorem configure6_loop_from (addrs6 : Slice Cidr6) (old : Configured6) 
       (Array.update_spec six.assigned idx (reportedSix old c.address).1 (by scalar_tac))
     obtain ⟨dp', hdp', hdp'v⟩ := ok_of_spec
       (Array.update_spec six.deprecated idx (reportedSix old c.address).2 (by scalar_tac))
+    obtain ⟨refused, hreported⟩ := reported_run old c.address small
+    obtain ⟨rf', hrf', -⟩ := ok_of_spec (Array.update_spec six.refused idx refused (by scalar_tac))
     obtain ⟨idx1, hidx1, hidx1v⟩ := ok_of_spec (Usize.add_spec (x := idx) (y := 1#usize) (by scalar_tac))
     have h1 : idx1.val = idx.val + 1 := by simpa using hidx1v
     have hlenA : six.addresses.val.length = 8 := six.addresses.property
@@ -96,7 +99,7 @@ private theorem configure6_loop_from (addrs6 : Slice Cidr6) (old : Configured6) 
     have asked : addrs6.val.take (idx.val + 1) = addrs6.val.take idx.val ++ [c] := by
       rw [List.take_succ_eq_append_getElem hltA, hcv]
     have next : ConfiguredTable addrs6 old
-        { six with addresses := a', assigned := as', deprecated := dp' } idx1 := by
+        { six with addresses := a', assigned := as', deprecated := dp', refused := rf' } idx1 := by
       refine ⟨?_, ?_, ?_⟩
       · show a'.val.take idx1.val = _
         rw [h1, ha'v, Array.set_val_eq, take_set_succ _ _ _ (by omega), table.addresses, asked]
@@ -112,12 +115,8 @@ private theorem configure6_loop_from (addrs6 : Slice Cidr6) (old : Configured6) 
     have hcond : ((idx < Slice.len addrs6) && (idx < 8#usize)) = true := by
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       exact ⟨by show idx.val < addrs6.length; omega, by show idx.val < 8; omega⟩
-    simp only [hcond, ↓reduceIte, hc, reported_run old c.address small, ha', hidx1, bind_ok]
-    change Std.bind (six.assigned.update idx (reportedSix old c.address).1) (fun a1 =>
-      Std.bind (six.deprecated.update idx (reportedSix old c.address).2) (fun a2 =>
-        Ip.configure6_loop addrs6 old
-          { six with addresses := a', assigned := a1, deprecated := a2 } idx1)) = _
-    rw [has', bind_ok, hdp', bind_ok]
+    simp only [hcond, ↓reduceIte, hc, hreported, ha', has', hdp', hrf', hidx1, bind_ok,
+      Std.uncurry_apply_pair]
     exact run
 
 /-- `Ip::configure6`'s loop answers with that table and keeps the router and the count of changes. -/

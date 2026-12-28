@@ -1,3 +1,4 @@
+import IpLayer.Top.Rfc.IpArrives
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.IpRelCore
 import IpLayer.Effect.Ip.Unblocked
@@ -45,6 +46,17 @@ theorem NoticeDone.hosts {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
     (d : NoticeDone mem H c e4 e6 g4 g6 ct s l h now b ev s' q') (hc : GatewayOf c₀ c) :
     IpRelHosts mem H c₀ e4 g4 g6 ct s' (l ++ [ev]) (h ++ .below b :: Machines.Calls.answer .Done) :=
   ⟨c, e6, hc, q', d.rel⟩
+
+/-- A notice answered `Done` meets the `arrive` clause. -/
+theorem NoticeDone.arrives {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    {ct : Whole.State → Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev}
+    {h : List IpEv} {now : U64} {b : fictionet_interface_packets.ToIp (Slice U8)} {ev : Whole.Ev}
+    {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q' : Whole.State}
+    (d : NoticeDone mem H c e4 e6 g4 g6 ct s l h now b ev s' q') (hc : GatewayOf c₀ c) :
+    IpArrives mem H c₀ e4 g4 g6 ct s l h now b :=
+  ⟨.Done, s', d.arrive, trivial, Or.inl ⟨[ev], ⟨fun _ => d.hosts hc, d.at_, d.onTime,
+    (fun h => by cases h), (fun _ h => by cases h), (fun h => by cases h)⟩⟩⟩
 
 /-- `Ip::lower_progress` changes at most the deferral and its retry. -/
 theorem lower_progress_shape (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

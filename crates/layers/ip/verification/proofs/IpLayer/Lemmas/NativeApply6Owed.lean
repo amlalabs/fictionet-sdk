@@ -49,7 +49,7 @@ private def hold6Fields (host : HostState) :=
     host.groups6_len, host.groups4, host.groups6, host.pmtu6,
     host.path_mtu_entries, host.has_pmtu4, host.has_pmtu6, host.ident4,
     host.link_mtu6, host.six.addresses, host.six.len,
-    host.six.assigned, host.six.deprecated, host.six.gateway,
+    host.six.assigned, host.six.deprecated, host.six.refused, host.six.gateway,
     host.six.router, host.six.changes, host.acquiring4, host.pmtu4,
     host.address_limits, host.route_limits)
 

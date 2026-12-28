@@ -1,6 +1,5 @@
 import IpLayer.Top.Form.Rfc
 import IpLayer.Top.Rfc.NoticeReconfig
-import IpLayer.Top.Rfc.ReportUnchanged
 import StackProofs.Top.Driven.Call
 import StackProofs.Top.Glue.IpSameReading
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
@@ -129,14 +128,5 @@ theorem router_differs {six : Whole.Six} {old new : U128}
     (held : six.router = IpLayerSend.routerOf old) (differs : old ≠ new) :
     { six with router := IpLayerSend.routerOf new } ≠ six := fun same =>
   differs (routerOf_inj ((congrArg Whole.Six.router same).trans held)).symm
-
-/-- A report after which IP's table is another one makes another table. -/
-theorem report_differs {six : Whole.Six} {s s' : StackDriven.IpState R MB} {now : U64}
-    {r_ : fictionet_interface_packets.AddressReport} (small : s.host.six.len.val ≤ 8)
-    (reads : six.configured = IpLayerSend.configuredOf s.host.six)
-    (run : (StackDriven.Prepare.ipTakes R MB).arrive s now (.Address r_) = ok (.Done, s'))
-    (moved : s'.host.six ≠ s.host.six) :
-    six.report (RfcFormIpReading.ipAddressReportOf r_) ≠ six := fun same =>
-  moved (arrive_address_unchanged _ small reads run (congrArg Whole.Six.configured same))
 
 end StackGlue.Poll

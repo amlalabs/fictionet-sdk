@@ -91,7 +91,7 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
       inv1.mtu_of_installed { st.q.six with router := seen.router } inv1.six.configured inv1.six.gateway rfl (.linkMtu seen)
       rfl hlim1
       (Or.inl ⟨seen, rfl, by dsimp only [q']; rw [atSt.hostConfig_eq, hostOf_mtu6]⟩)
-      rfl s2 post (fun _ _ _ => router_differs inv1.six.router same) (fun _ lower => arrive_parameters now p_ params router lower)
+      rfl s2 post (router_differs inv1.six.router same) (fun _ lower => arrive_parameters now p_ params router lower)
 
 /-- Link parameters on the unified relation. With an unchanged router only the IPv6
 link MTU changes; a new router runs `Ip.apply6`. Below 1280 no IPv6 address is

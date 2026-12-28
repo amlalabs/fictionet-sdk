@@ -25,25 +25,11 @@ def notOwnAnswer6 (six : Configured6) (address : U128) :
 private theorem tentative_of_stillTested {six : Configured6} {address : U128}
     (tested : IpEffect.stillTested six address = true) :
     ∃ place ∈ configuredOf six, place.cidr.1 = natBytes 16 address.val ∧ place.assigned = false := by
-  unfold IpEffect.stillTested at tested
-  cases found : (IpEffect.configuredFrom six 0).find? (fun place => place.1.address = address) with
-  | none => simp [found] at tested
-  | some place =>
-    rw [found] at tested
-    have named : place.1.address = address := by simpa using List.find?_some found
-    have member := List.mem_of_find?_eq_some found
-    obtain ⟨i, inside, at_⟩ := List.mem_iff_getElem.mp member
-    have sizes : six.addresses.val.length = 8 ∧ six.assigned.val.length = 8 ∧ six.deprecated.val.length = 8 := by simp
-    simp only [IpEffect.configuredFrom, List.drop_zero, List.length_take, List.length_zip, List.getElem_take,
-      List.getElem_zip] at inside at_
-    have room : i < (placesOf six).length := by
-      simp only [placesOf, List.length_zip, List.length_take]; omega
-    refine ⟨_, List.mem_map_of_mem (List.getElem_mem room), ?_, ?_⟩
-    · simp only [placesOf, List.getElem_zip, List.getElem_take, cidr6Of]
-      rw [← named, ← at_]
-    · simp only [placesOf, List.getElem_zip, List.getElem_take]
-      rw [← at_] at tested
-      simpa using tested
+  obtain ⟨i, inside, entry, here, named, unassigned⟩ := IpEffect.stillTested_place tested
+  refine ⟨_, List.mem_map_of_mem (List.mem_of_getElem? (i := i) (a := (entry, false, six.deprecated.val[i]!)) ?_),
+    by simp only [cidr6Of, named], rfl⟩
+  simp only [placesOf, List.getElem?_zip_eq_some, List.getElem?_take, inside, ↓reduceIte]
+  exact ⟨here, unassigned, by grind⟩
 
 /-- The send waits only for an address of the RFC's table that is still tentative. -/
 theorem notOwnAnswer6_cases (six : Configured6) (address : U128) :

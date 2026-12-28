@@ -22,6 +22,7 @@ def untested (length : U8) : Configured6 where
   len := 1#usize
   assigned := Array.make 8#usize (List.replicate 8 false)
   deprecated := Array.make 8#usize (List.replicate 8 false)
+  refused := Array.make 8#usize (List.replicate 8 false)
   gateway := 0#u128
   router := 0#u128
   changes := 0#u64
